@@ -35,7 +35,7 @@ import { composeTaskExecutionResourceBinding } from '@/modules/resource-catalog/
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import { createTaskExecutionResourceBinding } from '@/modules/task-execution/infrastructure/taskExecutionResourceSnapshots'
 import { taskExecutionResourceDependencies } from '@/bootstrap/taskExecutionResourceDependencies'
-import { getAgentById } from '@/modules/resource-catalog/infrastructure/legacy/agent'
+import { getAgentById } from './helpers/agentRows'
 import {
   developmentEmployeeRuntimeCodec,
   developmentExecutionContractRegistrations,

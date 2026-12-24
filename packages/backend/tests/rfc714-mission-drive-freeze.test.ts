@@ -51,7 +51,7 @@ import {
 import { composeDevelopmentMissionOperations } from '@/modules/development-automation/composition/missionOperations'
 import { createLocalVerificationCommandEffectsFactory } from '@/modules/development-automation/composition/localVerificationCommands'
 import { createMissionPersistence } from '@/modules/development-automation/infrastructure/missionStore'
-import { getAgentById } from '@/modules/resource-catalog/infrastructure/legacy/agent'
+import { getAgentById } from './helpers/agentRows'
 import {
   bindChangeCandidateParticipant,
   createLocalRepositoryCandidateEffects,

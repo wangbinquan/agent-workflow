@@ -49,7 +49,7 @@ import { attachWorkspaceCleanupToMultipartError } from '../src/modules/task-exec
 import { seedRepoGroup } from './helpers/repoGroupFixture'
 import { createRuntime } from './helpers/runtimeRegistryApplication'
 import { runtimeRegistryPersistence } from './helpers/runtimeRegistryPersistence'
-import { getWorkflow } from '../src/modules/resource-catalog/infrastructure/legacy/workflow'
+import { getWorkflow } from '../src/modules/resource-catalog/infrastructure/workflowPersistence'
 import { workflowDraftSnapshotOf } from '../src/modules/resource-catalog/infrastructure/workflowPersistence'
 import { abortAllActiveTasks, isTaskActive } from './helpers/taskDriverRegistry'
 import { launchTestTask as launchTestTaskBase } from './helpers/productionTaskLaunch'

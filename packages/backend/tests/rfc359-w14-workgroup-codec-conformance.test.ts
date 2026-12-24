@@ -15,8 +15,8 @@ import { ZodError } from 'zod'
 import { serializeWorkgroupEditableSnapshotV1, type Workgroup } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { workgroupRepositoryDependencies } from '@/modules/resource-catalog/composition/workgroupOperations'
-import { rowToWorkgroup } from '@/modules/resource-catalog/infrastructure/legacy/workgroups'
 import {
+  getWorkgroupById,
   workgroupDraftSnapshotOf,
   workgroupRevisionOf,
   workgroupSnapshotHashOf,
@@ -150,7 +150,7 @@ function thrownBy(run: () => unknown): unknown {
 
 describeEachProvider('RFC-359 Workgroup codec on stored rows', (harness) => {
   for (const mode of ['leader_worker', 'free_collab', 'dynamic_workflow'] as const) {
-    test(`${mode}: real repository and legacy codec preserve complete rows, order and snapshot bytes`, async () => {
+    test(`${mode}: the repository and a launch's read preserve complete rows, order and snapshot bytes`, async () => {
       await seed(harness.db, mode)
       const { repository, projection } = repositoryFor(harness.db)
       const { workgroups, workgroupMembers } = tablesOf(harness.db)
@@ -161,17 +161,16 @@ describeEachProvider('RFC-359 Workgroup codec on stored rows', (harness) => {
       expect(stored).toBeDefined()
       if (stored === undefined) throw new Error('missing stored group')
       const originalMemberOrder = members.map((member) => member.id)
-      const legacy = rowToWorkgroup(stored, members)
       const neutral = workgroupFromRows(stored, members)
-      expect(neutral).toEqual(legacy)
       expect(digest(JSON.stringify(neutral))).toBe(OLD_GOLDENS[mode].dto)
       expect(members.map((member) => member.id)).toEqual(originalMemberOrder)
       expect(neutral.members.map((member) => member.displayName)).toEqual(['Lead', 'Alpha', 'Zulu'])
       const detail = await repository.get(stored.id)
-      expect(detail).toEqual(workgroupToDetail(legacy))
+      expect(detail).toEqual(workgroupToDetail(neutral))
+      expect(await getWorkgroupById(harness.db, stored.id)).toEqual(detail)
       expect(await repository.list()).toEqual([neutral])
       const snapshot = projection.snapshotOf(neutral)
-      expect(snapshot).toEqual(workgroupDraftSnapshotOf(legacy))
+      expect(snapshot).toEqual(workgroupDraftSnapshotOf(neutral))
       expect(workgroupSnapshotHashOf(snapshot)).toBe(OLD_GOLDENS[mode].snapshot)
       expect(digest(serializeWorkgroupEditableSnapshotV1(snapshot))).toBe(
         OLD_GOLDENS[mode].snapshot,
@@ -274,7 +273,7 @@ describeEachProvider('RFC-359 Workgroup codec on stored rows', (harness) => {
     )
     const members = await harness.db.select().from(workgroupMembers)
     if (row === undefined) throw new Error('missing corrupt group')
-    const group = rowToWorkgroup(row, members)
+    const group = workgroupFromRows(row, members)
     const legacyError = thrownBy(() => workgroupDraftSnapshotOf(group))
     const neutralError = thrownBy(() => projection.snapshotOf(group))
     expect(legacyError).toBeInstanceOf(ZodError)
@@ -293,37 +292,8 @@ describeEachProvider('RFC-359 Workgroup codec on stored rows', (harness) => {
 })
 
 describe('Workgroup codec original JavaScript evaluation boundaries', () => {
-  test('legacy slice preserves holes while the neutral spread keeps its original failure', () => {
-    const sparse: MemberRow[] = []
-    sparse[1] = memberFixtures()[0]!
-    const legacy = rowToWorkgroup(rowFixture(), sparse)
-    expect(legacy.members.length).toBe(2)
-    expect(0 in legacy.members).toBe(true)
-    expect(1 in legacy.members).toBe(false)
-    expect(() => workgroupFromRows(rowFixture(), sparse)).toThrow(TypeError)
-    expect(0 in sparse).toBe(false)
-    expect(1 in sparse).toBe(true)
-  })
-
-  test('the two wrappers retain their original iterator and slice selection', () => {
-    const members = [memberFixtures()[2]!]
-    Object.defineProperty(members, Symbol.iterator, {
-      value: function* () {
-        yield memberFixtures()[0]!
-      },
-    })
-    Object.defineProperty(members, 'slice', { value: () => [memberFixtures()[1]!] })
-    expect(
-      workgroupFromRows(rowFixture(), members).members.map((member) => member.displayName),
-    ).toEqual(['Zulu'])
-    expect(
-      rowToWorkgroup(rowFixture(), members).members.map((member) => member.displayName),
-    ).toEqual(['Alpha'])
-    expect(members[0]?.displayName).toBe('Lead')
-  })
-
   test('member projection still completes before reading group row fields', () => {
-    for (const load of [rowToWorkgroup, workgroupFromRows]) {
+    {
       const row = rowFixture()
       const member = memberFixtures()[0]!
       const rowFailure = new Error('row must be evaluated later')
@@ -338,12 +308,12 @@ describe('Workgroup codec original JavaScript evaluation boundaries', () => {
           throw memberFailure
         },
       })
-      expect(thrownBy(() => load(row, [member]))).toBe(memberFailure)
+      expect(thrownBy(() => workgroupFromRows(row, [member]))).toBe(memberFailure)
     }
   })
 
   test('detail spreads the document before evaluating the editable snapshot', () => {
-    const group: Workgroup = rowToWorkgroup(rowFixture(), memberFixtures())
+    const group: Workgroup = workgroupFromRows(rowFixture(), memberFixtures())
     const spreadFailure = new Error('name spread first')
     const snapshotFailure = new Error('members snapshot later')
     Object.defineProperty(group, 'name', {

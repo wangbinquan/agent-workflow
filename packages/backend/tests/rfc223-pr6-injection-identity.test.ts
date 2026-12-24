@@ -18,7 +18,7 @@ import { eq } from 'drizzle-orm'
 import type { Logger } from '@/platform/logging/logger'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import { getAgentById } from '../src/modules/resource-catalog/infrastructure/legacy/agent'
+import { getAgentById } from './helpers/agentRows'
 import {
   findManagedInjectionNameConflict,
   formatManagedInjectionNameConflict,

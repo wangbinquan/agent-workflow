@@ -23,7 +23,7 @@ import {
   VALIDATE_CALL_POLICY,
   type Agent,
 } from '@agent-workflow/shared'
-import { getAgentById } from '../src/modules/resource-catalog/infrastructure/legacy/agent'
+import { getAgentById } from './helpers/agentRows'
 import { resolveDependsClosure } from './helpers/agentDeps'
 import { collectMcpIdsFromClosure } from './helpers/mcpClosure'
 import { collectPluginIdsFromClosure } from './helpers/pluginClosure'

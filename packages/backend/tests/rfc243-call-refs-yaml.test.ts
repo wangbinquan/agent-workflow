@@ -29,7 +29,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 
 import { calledWorkflowNames } from '../src/modules/resource-catalog/domain/callClosure'
-import { getWorkflow } from '../src/modules/resource-catalog/infrastructure/legacy/workflow'
+import { getWorkflow } from '../src/modules/resource-catalog/infrastructure/workflowPersistence'
 import { copyWorkflow, createWorkflow, updateWorkflow } from './helpers/model/resourceWrites'
 
 function actor(id: string, role: 'admin' | 'user' = 'user'): Actor {

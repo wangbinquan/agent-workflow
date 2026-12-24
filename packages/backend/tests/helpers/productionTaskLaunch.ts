@@ -45,7 +45,7 @@ import type { ChildWorkflowLaunchRequest } from '@/modules/task-execution/applic
 import { composeTaskExecutionResourceBinding } from '@/modules/resource-catalog/composition/taskExecution'
 import { createTaskExecutionResourceBinding } from '@/modules/task-execution/infrastructure/taskExecutionResourceSnapshots'
 import { taskExecutionResourceDependencies } from '@/bootstrap/taskExecutionResourceDependencies'
-import { getWorkflow } from '@/modules/resource-catalog/infrastructure/legacy/workflow'
+import { getWorkflow } from '@/modules/resource-catalog/infrastructure/workflowPersistence'
 import { getTask } from './taskDetailRead'
 import { composeDeferredRepositoryPreparationStep } from '@/modules/task-execution/composition/deferredRepositoryPreparation'
 import { runtimeConfigOpts } from '@/modules/task-execution/composition/taskDriveRuntimeOptions'

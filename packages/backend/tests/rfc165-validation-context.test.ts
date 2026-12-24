@@ -13,7 +13,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { loadWorkflowValidationContext } from '../src/modules/resource-catalog/infrastructure/legacy/workflow.validator'
+import { loadWorkflowValidationContext } from '../src/modules/resource-catalog/infrastructure/workflowValidationContext'
 import { describeEachProvider } from './helpers/eachProvider'
 
 const ROOT = join(import.meta.dir, '..')

@@ -31,7 +31,7 @@ import type { Hono } from 'hono'
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixture'
-import { listAgents } from '../src/modules/resource-catalog/infrastructure/legacy/agent'
+import { listAgents } from './helpers/agentRows'
 import { seedFusionResources } from '../src/modules/knowledge-evolution/application/fusionOrchestration'
 import {
   SKILL_FUSION_WORKFLOW_NAME,

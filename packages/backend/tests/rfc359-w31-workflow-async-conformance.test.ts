@@ -6,7 +6,7 @@ import { expect, test } from 'bun:test'
 import { ulid } from 'ulid'
 import { buildActor, type Actor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { getWorkflow } from '../src/modules/resource-catalog/infrastructure/legacy/workflow'
+import { getWorkflow } from '../src/modules/resource-catalog/infrastructure/workflowPersistence'
 import {
   workflowDraftSnapshotOf,
   workflowRevisionOf,

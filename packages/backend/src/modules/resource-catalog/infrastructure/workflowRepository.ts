@@ -14,6 +14,7 @@ import { NotFoundError, staleConflictError } from '@/platform/errors/domainError
 import type { WorkflowAclIdentity, WorkflowRepository } from '../application/workflows/ports'
 import type { WorkflowOperationContext } from '../public/participants'
 import {
+  getWorkflow,
   workflowDetailOf,
   workflowFromPersistenceRow,
   workflowRevisionOf,
@@ -107,17 +108,7 @@ export function createWorkflowRepository(input: {
   const mintId = input.id ?? ulid
   const now = input.now ?? Date.now
 
-  async function get(id: string) {
-    const { workflows } = tablesOf(input.db)
-    const row = (
-      await input.db
-        .select()
-        .from(workflows)
-        .where(workflowCatalogPredicate(workflows.id, eq(workflows.id, id)))
-        .limit(1)
-    )[0]
-    return row === undefined ? null : workflowDetailOf(workflowFromPersistenceRow(row))
-  }
+  const get = (id: string) => getWorkflow(input.db, id)
 
   const repository: WorkflowRepository = {
     async list() {

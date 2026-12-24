@@ -391,18 +391,18 @@
     },
     {
       "auditedBy": "resource-acl-catalog",
-      "claimAudit": "Save-time reference checks live in the write participants (workflowMutationParticipant.ts, agentMutationParticipant.ts, referenceUsability.ts for workgroups), each with the required id/name token-domain tag; what stays in legacy/resourceRefs.ts is how a workflow definition's call references are read (RFC-735 removed the last resolver there, which nothing called). RFC-395 II-a moves reverse lookups to resource-catalog infrastructure/referenceLookup.ts: the four agent ports share agentRelationLookup, which reads the agents' reference tables; the two workflow ports read the workflow dependency index of the current version.",
+      "claimAudit": "Save-time reference checks live in the write participants (workflowMutationParticipant.ts, agentMutationParticipant.ts, referenceUsability.ts for workgroups), each with the required id/name token-domain tag; how a workflow definition's call references are read is in the domain, with the frozen call closure that is keyed by them (RFC-738; until then legacy/resourceRefs.ts and a second copy in application/workflows/workflowValidation.ts). RFC-395 II-a moves reverse lookups to resource-catalog infrastructure/referenceLookup.ts: the four agent ports share agentRelationLookup, which reads the agents' reference tables; the two workflow ports read the workflow dependency index of the current version.",
       "core": false,
       "files": [
-        "packages/backend/src/modules/resource-catalog/infrastructure/legacy/resourceRefs.ts",
+        "packages/backend/src/modules/resource-catalog/domain/callClosure.ts",
         "packages/backend/src/modules/resource-catalog/infrastructure/referenceLookup.ts"
       ],
       "guards": [],
       "id": "resourcerefs-ts",
       "layer": "application",
       "owner": "resource-catalog",
-      "singleSourceOf": "extractWorkflowWorkflowRefs / extractWorkflowWorkgroupRefs (the names a workflow definition calls); reverse lookups now belong to the typed ports in referenceLookup.ts: createAgentMcpReferenceLookup / createAgentPluginReferenceLookup / createAgentSkillReferenceLookup / createAgentDependencyReferenceLookup share agentRelationLookup, createWorkflowAgentReferenceLookup / createWorkflowCallReferenceLookup share the workflow dependency index.",
-      "title": "resourceRefs.ts + referenceLookup.ts — call reference extraction and typed reverse lookups"
+      "singleSourceOf": "calledWorkflowNames / calledWorkgroupNames (the names a workflow definition calls); reverse lookups now belong to the typed ports in referenceLookup.ts: createAgentMcpReferenceLookup / createAgentPluginReferenceLookup / createAgentSkillReferenceLookup / createAgentDependencyReferenceLookup share agentRelationLookup, createWorkflowAgentReferenceLookup / createWorkflowCallReferenceLookup share the workflow dependency index.",
+      "title": "callClosure.ts + referenceLookup.ts — call reference extraction and typed reverse lookups"
     },
     {
       "auditedBy": "runtime-driver-port",

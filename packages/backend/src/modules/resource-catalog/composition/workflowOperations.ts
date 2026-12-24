@@ -16,7 +16,8 @@ import type {
   WorkflowRepository,
   WorkflowValidationPort,
 } from '../application/workflows/ports'
-import { loadWorkflowValidationContext } from '../infrastructure/legacy/workflow.validator'
+import { createBuiltinWorkflowCatalog } from '../infrastructure/builtinWorkflowCatalog'
+import { loadWorkflowValidationContext } from '../infrastructure/workflowValidationContext'
 import { validateWorkflowDef, type ValidatorContext } from '../domain/workflowValidator'
 import {
   createWorkflowRepository,
@@ -175,6 +176,15 @@ export function workflowBroadcastEvents(
       )
     },
   }
+}
+
+/** The built-in workflows (a digital employee's graphs): a new one is announced like any other. */
+export function composeBuiltinWorkflowCatalog(
+  db: PersistenceDb,
+  realtime: WorkflowsRealtimeTopic,
+): ReturnType<typeof createBuiltinWorkflowCatalog> {
+  const { created } = workflowBroadcastEvents(realtime)
+  return createBuiltinWorkflowCatalog(db, { created: created! })
 }
 
 /** managed skill 可用性判据只有一份；bootstrap 经这里取，不碰 infrastructure。 */

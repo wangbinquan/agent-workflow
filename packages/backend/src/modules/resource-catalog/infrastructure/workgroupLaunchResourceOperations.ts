@@ -5,7 +5,7 @@ import type { Actor } from '../application/ports/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { resourceAuthorizationFor } from './databaseResourceAuthorization'
 import { createAgentExecutionQueries } from './executionResourceQueries'
-import { getWorkgroupById } from './legacy/workgroups'
+import { getWorkgroupById } from './workgroupPersistence'
 import type { AgentLaunchResourceIntegrityParticipant } from '../public/participants'
 import type { WorkgroupRouteLaunchResources } from '../application/adapters/task-execution-adapter'
 

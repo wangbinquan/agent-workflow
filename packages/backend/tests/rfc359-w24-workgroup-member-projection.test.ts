@@ -37,7 +37,6 @@ import {
   createWorkgroupRepository,
   workgroupFromRows,
 } from '@/modules/resource-catalog/infrastructure/workgroupRepository'
-import { rowToWorkgroup } from '@/modules/resource-catalog/infrastructure/legacy/workgroups'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
@@ -343,7 +342,7 @@ describeEachProvider('RFC359 Workgroup member projection on stored rows', (harne
         .map((member) => ({ ...member }))
         .sort((left, right) => left.id.localeCompare(right.id)),
     ).toEqual(members().sort((left, right) => left.id.localeCompare(right.id)))
-    const group = rowToWorkgroup(stored, storedMembers)
+    const group = workgroupFromRows(stored, storedMembers)
     expect(JSON.stringify(projection.snapshotOf(group))).toBe(
       JSON.stringify(originalSnapshot(group)),
     )

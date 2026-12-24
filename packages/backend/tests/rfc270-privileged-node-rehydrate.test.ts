@@ -17,7 +17,7 @@ import type { WorkflowDefinition, WorkflowDetail, WorkflowNode } from '@agent-wo
 import { buildActor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import { getWorkflow } from '@/modules/resource-catalog/infrastructure/legacy/workflow'
+import { getWorkflow } from '@/modules/resource-catalog/infrastructure/workflowPersistence'
 import { workflowDraftSnapshotOf } from '@/modules/resource-catalog/infrastructure/workflowPersistence'
 import { REDACTED, workflowReadLensFor } from '@agent-workflow/shared'
 import { serializeWorkflowFor } from '@/modules/resource-catalog/domain/tokenReadRedaction'

@@ -14,7 +14,7 @@ import {
   type ProviderHttpApplicationScope,
 } from './helpers/providerHttpApplicationScope'
 import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixture'
-import { listAgents } from '../src/modules/resource-catalog/infrastructure/legacy/agent'
+import { listAgents } from './helpers/agentRows'
 import { getAgent } from './helpers/resourceLookup'
 import { ConflictError, NotFoundError } from '../src/platform/errors/domainErrors'
 import { createRuntime } from './helpers/runtimeRegistryApplication'

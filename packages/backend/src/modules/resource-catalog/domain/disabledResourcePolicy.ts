@@ -65,9 +65,9 @@ export type PluginDisabledErrorCode = 'plugin-disabled'
  *  product behavior change; four upstream launch gates consume them). */
 export const PLUGIN_DISABLED_SITES: readonly string[] = [
   // RFC-470: the `services/workflow.validator.ts` re-export is gone; the emitter is its declaration site. RFC-493: the
-  // validator moved into the domain (RFC-294 S13); its context loaders stay in `infrastructure/legacy/workflow.validator.ts`.
+  // validator moved into the domain (RFC-294 S13); its context loader is `infrastructure/workflowValidationContext.ts`.
   'modules/resource-catalog/domain/workflowValidator.ts',
-  'modules/resource-catalog/infrastructure/legacy/agent.ts',
+  'modules/resource-catalog/infrastructure/agentMutationParticipant.ts',
   'modules/resource-catalog/application/agents/agentResourceIntegrity.ts',
   // RFC-467: the task-execution emitter is the resource-catalog task-execution resource snapshot (the RFC-349 oracle
   // that used to be listed here moved to the test helpers).

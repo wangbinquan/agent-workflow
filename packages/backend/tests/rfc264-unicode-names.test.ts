@@ -23,8 +23,8 @@ import {
 } from '@agent-workflow/shared'
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { buildActor, type Actor } from './helpers/auth/actor'
-import { getWorkflow } from '../src/modules/resource-catalog/infrastructure/legacy/workflow'
-import { getWorkgroupById } from '../src/modules/resource-catalog/infrastructure/legacy/workgroups'
+import { getWorkflow } from '../src/modules/resource-catalog/infrastructure/workflowPersistence'
+import { getWorkgroupById } from '../src/modules/resource-catalog/infrastructure/workgroupPersistence'
 import { ulid } from 'ulid'
 import { createWorkflow, createWorkgroup, renameWorkgroup } from './helpers/model/resourceWrites'
 

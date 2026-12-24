@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 import type { Agent } from '@agent-workflow/shared'
 import { agentFromPersistenceRow } from '@/modules/resource-catalog/infrastructure/agentPersistence'
-import { getAgentById } from '@/modules/resource-catalog/infrastructure/legacy/agent'
+import { getAgentById } from './helpers/agentRows'
 import { describeEachProvider } from './helpers/eachProvider'
 
 const T0 = 1_700_000_000_000
@@ -379,30 +379,24 @@ test('both Agent row entries use one projection and the obsolete decoders are re
       arguments: statement.expression.arguments.map((argument) => argument.getText(file)),
     }
   }
-  const legacy = source('legacy/agent.ts')
   const common = source('agentPersistence.ts')
-  expect(
-    legacy.statements
-      .filter(ts.isFunctionDeclaration)
-      .map((node) => node.name?.text)
-      .filter((name) =>
-        [
-          'parseDependsOnColumn',
-          'parseStringArrayColumn',
-          'parseSkillRefsColumn',
-          'parseInputsColumn',
-        ].includes(name ?? ''),
-      ),
-  ).toEqual([])
-  // Every legacy read asks the common loader for the stored-JSON decoding.
-  for (const [reader, loader] of [
-    ['listAgents', 'loadAgentPersistenceRows'],
-    ['getAgentById', 'loadAgentPersistenceRow'],
-  ] as const) {
-    const call = delegatedCall(legacy, reader)
-    expect(call.name).toBe(loader)
-    expect(call.arguments.at(-1)).toBe("'stored-json'")
+  // A launch and the validation of a workflow read an agent's JSON columns as they stand; the bulk read of a workgroup
+  // turn takes the loader's default.
+  const decodings = (relative: string) => {
+    const found: string[] = []
+    const visit = (node: ts.Node): void => {
+      if (
+        ts.isCallExpression(node) &&
+        ['loadAgentPersistenceRow', 'loadAgentPersistenceRows'].includes(node.expression.getText())
+      )
+        found.push(node.arguments[2]?.getText() ?? 'default')
+      ts.forEachChild(node, visit)
+    }
+    visit(source(relative))
+    return found
   }
+  expect(decodings('executionResourceQueries.ts')).toEqual(["'stored-json'", 'default'])
+  expect(decodings('workflowValidationContext.ts')).toEqual(["'stored-json'"])
   expect(delegatedCall(common, 'agentFromPersistenceRow')).toEqual({
     name: 'decodeAgentPersistenceRow',
     arguments: ['row', 'references', "'normalized'"],

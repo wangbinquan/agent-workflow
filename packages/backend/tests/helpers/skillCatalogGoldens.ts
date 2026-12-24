@@ -83,7 +83,7 @@ import {
   writeTree,
 } from '@/modules/resource-catalog/infrastructure/databaseSkillTrees'
 import { callEdgeKey } from '@/modules/resource-catalog/domain/callClosure'
-import { createBuiltinWorkflowCatalog } from '@/modules/resource-catalog/composition'
+import { composeBuiltinWorkflowCatalog } from '@/modules/resource-catalog/composition'
 import {
   assertWorkflowSnapshotLaunchable,
   composeAgentLaunchResourceOperations,
@@ -2065,7 +2065,7 @@ scenario('beside the skills: what a launch and a workflow check read', ['files']
   await w.call('a workflow begins to call what its author can', () =>
     update(definition([callNode('d', 'middle'), callNode('e', 'middle')])),
   )
-  const builtin = createBuiltinWorkflowCatalog(w.db, {
+  const builtin = composeBuiltinWorkflowCatalog(w.db, {
     publish: (message: unknown) => note('told to everybody', message),
   } as never)
   const own = { name: 'built in', description: '', definition: definition([]) }

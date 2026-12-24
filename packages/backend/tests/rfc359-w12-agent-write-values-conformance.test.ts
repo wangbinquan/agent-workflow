@@ -383,9 +383,8 @@ test('input validation precedes prepared frontmatter encoding and later input ge
   expect(touched).toEqual([])
 })
 
-// RFC-401 T6 (proposal G5): the legacy create / update writers are deleted, so the two common persistence writers are
-// the only full content writers and `legacy/agent.ts` keeps reads only.
-test('the common content writers delegate and the legacy agent module keeps reads only', () => {
+// RFC-401 T6 (proposal G5): the two common persistence writers are the only full content writers.
+test('the common content writers delegate', () => {
   const common = ts.createSourceFile(
     'agentPersistence.ts',
     readFileSync(
@@ -393,15 +392,6 @@ test('the common content writers delegate and the legacy agent module keeps read
         '../src/modules/resource-catalog/infrastructure/agentPersistence.ts',
         import.meta.url,
       ),
-      'utf8',
-    ),
-    ts.ScriptTarget.Latest,
-    true,
-  )
-  const legacy = ts.createSourceFile(
-    'legacy/agent.ts',
-    readFileSync(
-      new URL('../src/modules/resource-catalog/infrastructure/legacy/agent.ts', import.meta.url),
       'utf8',
     ),
     ts.ScriptTarget.Latest,
@@ -444,20 +434,4 @@ test('the common content writers delegate and the legacy agent module keeps read
   }
   expect(callArguments(common, 'createAgentPersistenceValues')).toEqual([['candidate']])
   expect(callArguments(common, 'updateAgentPersistenceValues')).toEqual([['next']])
-  const legacyText = legacy.getFullText()
-  for (const call of ['agentContentPersistenceValues(', 'replaceAgentReferences(']) {
-    expect(legacyText).not.toContain(call)
-  }
-  for (const name of [
-    'commitAgentCreate',
-    'commitAgentCreateInTx',
-    'createAgent',
-    'prepareAgentUpdate',
-    'serializeInputs',
-    'serializeSkillRefs',
-  ]) {
-    expect(
-      legacy.statements.some((node) => ts.isFunctionDeclaration(node) && node.name?.text === name),
-    ).toBe(false)
-  }
 })

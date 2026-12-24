@@ -14,7 +14,7 @@ import type { DirectAuthenticatedAuthority } from '../../src/modules/identity-ac
 import { composeResourceCatalogFor } from '../../src/modules/resource-catalog/composition/providerResourceCatalog'
 import { createMcpRepository } from '../../src/modules/resource-catalog/infrastructure/mcpRepository'
 import { createPluginRepository } from '../../src/modules/resource-catalog/infrastructure/pluginRepository'
-import { getAgentById } from '../../src/modules/resource-catalog/infrastructure/legacy/agent'
+import { getAgentById } from './agentRows'
 import { mcpCatalogResource } from '../../src/modules/resource-catalog/infrastructure/mcpPersistence'
 import { pluginCatalogResource } from '../../src/modules/resource-catalog/infrastructure/pluginPersistence'
 import {
@@ -22,8 +22,8 @@ import {
   readSkillContent,
   readSkillFile,
 } from '../../src/modules/resource-catalog/infrastructure/legacy/skill'
-import { getWorkflow } from '../../src/modules/resource-catalog/infrastructure/legacy/workflow'
-import { getWorkgroupById } from '../../src/modules/resource-catalog/infrastructure/legacy/workgroups'
+import { getWorkflow } from '../../src/modules/resource-catalog/infrastructure/workflowPersistence'
+import { getWorkgroupById } from '../../src/modules/resource-catalog/infrastructure/workgroupPersistence'
 import { Paths } from '../../src/platform/configuration/installationPaths'
 import type {
   IntentResourceCatalogBinding,

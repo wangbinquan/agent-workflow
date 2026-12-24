@@ -7,7 +7,7 @@ import { ulid } from 'ulid'
 import { buildActor, type Actor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 
-import { getWorkgroupById } from '@/modules/resource-catalog/infrastructure/legacy/workgroups'
+import { getWorkgroupById } from '@/modules/resource-catalog/infrastructure/workgroupPersistence'
 import {
   workgroupDraftSnapshotOf,
   workgroupRevisionOf,

@@ -16,7 +16,7 @@ import {
   loadAgentPersistenceRows,
 } from '@/modules/resource-catalog/infrastructure/agentPersistence'
 import { createAgentRepository } from '@/modules/resource-catalog/infrastructure/agentRepository'
-import { getAgentById, listAgents } from '@/modules/resource-catalog/infrastructure/legacy/agent'
+import { getAgentById, listAgents } from './helpers/agentRows'
 import { createDigitalEmployeeAgentTemplateRepository } from '@/modules/resource-catalog/infrastructure/digitalEmployeeAgentTemplateCatalog'
 import { createDatabaseAgentResourceInventoryReadPort } from '@/modules/resource-catalog/infrastructure/agentResourceInventory'
 import { createWorkflowValidationPort } from '@/modules/resource-catalog/infrastructure/workflowValidation'

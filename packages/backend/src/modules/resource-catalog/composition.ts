@@ -48,7 +48,7 @@ export { getProbeByMcpId } from './application/mcps/probeRecords'
 export { createAgentLaunchReservation } from './application/agents/agentLaunchReservation'
 
 // RFC-504: the built-in workflow catalog lives in infrastructure; bootstrap takes it via composition.
-export { createBuiltinWorkflowCatalog } from './infrastructure/builtinWorkflowCatalog'
+export { composeBuiltinWorkflowCatalog } from './composition/workflowOperations'
 
 // RFC-518: the CrewStation / task-image adapters live in infrastructure/crewstation; bootstrap takes them here.
 export { composeCrewStationResourceArtifacts } from './infrastructure/crewstation/crewstationArtifacts'

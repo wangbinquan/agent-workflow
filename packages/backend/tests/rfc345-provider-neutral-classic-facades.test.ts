@@ -7,12 +7,13 @@ const source = (relative: string): string => readFileSync(resolve(sourceRoot, re
 
 describe('RFC-345 provider-neutral classic compatibility cutover', () => {
   test('Agent compatibility facade is retired and mechanics stay in owner infrastructure', () => {
-    const implementation = source('modules/resource-catalog/infrastructure/legacy/agent.ts')
-    // RFC-359 W4-D14：Agent 仓库只有一份中立实现（agentRepository.ts），不再经 legacy/agent 包装。
+    // RFC-359 W4-D14：Agent 仓库只有一份中立实现（agentRepository.ts）；RFC-738 起旧的 legacy/agent.ts 也不在了。
     const repository = source('modules/resource-catalog/infrastructure/agentRepository.ts')
 
-    expect(implementation).toContain("from '@/platform/persistence/sessionTables'")
-    expect(repository).not.toContain("from './legacy/agent'")
+    expect(repository).toContain("from '@/platform/persistence/sessionTables'")
+    expect(
+      existsSync(resolve(sourceRoot, 'modules/resource-catalog/infrastructure/legacy/agent.ts')),
+    ).toBe(false)
   })
 
   test('Agent ancillary transport consumes named provider-neutral queries', () => {

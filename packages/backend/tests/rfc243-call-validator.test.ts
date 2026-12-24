@@ -22,7 +22,7 @@ import type { WorkflowDefinition } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { dwCallNodeRejections } from '../src/modules/task-execution/domain/dynamicWorkflowGeneration'
-import { loadWorkflowValidationContext } from '../src/modules/resource-catalog/infrastructure/legacy/workflow.validator'
+import { loadWorkflowValidationContext } from '../src/modules/resource-catalog/infrastructure/workflowValidationContext'
 import { validateWorkflowDef } from '../src/modules/resource-catalog/domain/workflowValidator'
 
 type Node = WorkflowDefinition['nodes'][number]

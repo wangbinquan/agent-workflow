@@ -24,7 +24,7 @@ import { join } from 'node:path'
 import { openDb } from './helpers/sqliteDatabase'
 import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import { ulid } from 'ulid'
-import { getWorkflow } from '../src/modules/resource-catalog/infrastructure/legacy/workflow'
+import { getWorkflow } from '../src/modules/resource-catalog/infrastructure/workflowPersistence'
 import { createWorkflow, updateWorkflow } from './helpers/model/resourceWrites'
 
 describe('migrateWorkflowDefinitionToLatest pure helper', () => {

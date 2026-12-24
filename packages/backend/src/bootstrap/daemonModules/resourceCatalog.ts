@@ -46,7 +46,7 @@ import { type McpCatalogModule } from '@/modules/resource-catalog/public/operati
 import { type SkillCatalogBootParticipant } from '@/modules/resource-catalog/public/participants'
 import {
   createAgentLaunchReservation,
-  createBuiltinWorkflowCatalog,
+  composeBuiltinWorkflowCatalog,
   createResourceOperationCoordinator,
   getProbeByMcpId,
   mountAclEndpoints,
@@ -114,7 +114,7 @@ export function composeDaemonResourceCatalogModules(input: {
     agentLaunches,
   })
   // RFC-668: the built-in workflow catalog (digital employee's graph resources) announces on the same workflows topic.
-  const builtinWorkflowCatalog = createBuiltinWorkflowCatalog(db, input.realtime.workflows)
+  const builtinWorkflowCatalog = composeBuiltinWorkflowCatalog(db, input.realtime.workflows)
   const skillCatalogBoot: SkillCatalogBootParticipant = composeSkillCatalogBoot({
     db,
     ...selectSkillContentDependencies(input.skillContent),

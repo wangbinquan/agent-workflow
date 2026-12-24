@@ -25,7 +25,7 @@ import { assertChangedWorkflowName } from './workflowPersistence'
 import type { ResourceCatalogTransaction } from './resourceCatalogTransaction'
 import type { WorkflowDeletedAudience, WorkflowPersistenceSemantics } from './workflowRepository'
 
-interface WorkflowPersistenceEvents {
+export interface WorkflowPersistenceEvents {
   created(workflow: Workflow): Promise<void> | void
   updated(receipt: SaveWorkflowReceipt): Promise<void> | void
   deleted(

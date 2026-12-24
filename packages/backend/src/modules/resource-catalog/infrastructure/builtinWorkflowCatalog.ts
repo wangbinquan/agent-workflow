@@ -2,11 +2,10 @@
 // unchanged from composition/builtinWorkflowCatalog.ts; the factory is now createBuiltinWorkflowCatalog (the composition file is
 // gone; bootstrap takes it via resource-catalog's composition.ts).
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { broadcastWorkflowCreated, getWorkflow } from './legacy/workflow'
 import { runResourceCatalogTransaction } from './resourceCatalogTransaction'
 import { createWorkflowMutationParticipant } from './workflowMutationParticipant'
-import { workflowDetailOf } from './workflowPersistence'
-import type { WorkflowsRealtimeTopic } from './realtimeTopics'
+import { getWorkflow } from './workflowPersistence'
+import type { WorkflowPersistenceEvents } from './workflowPersistenceSemantics'
 import {
   canonicalJson,
   migrateWorkflowDefinitionToLatest,
@@ -19,9 +18,12 @@ import {
 /**
  * Resource Catalog owns built-in workflow persistence and exact-revision collisions. RFC-401 A3: a missing built-in
  * is written by the one workflow mutation participant as a system write (system owner, public, builtin); the
- * catalog keeps its own layout planning and the created broadcast.
+ * catalog keeps its own layout planning, and announces it once it is committed.
  */
-export function createBuiltinWorkflowCatalog(db: PersistenceDb, realtime: WorkflowsRealtimeTopic) {
+export function createBuiltinWorkflowCatalog(
+  db: PersistenceDb,
+  events: Required<Pick<WorkflowPersistenceEvents, 'created'>>,
+) {
   return {
     async ensure(id: string, definition: CreateWorkflow) {
       const existing = await getWorkflow(db, id)
@@ -53,7 +55,7 @@ export function createBuiltinWorkflowCatalog(db: PersistenceDb, realtime: Workfl
           },
         ),
       )
-      broadcastWorkflowCreated(realtime, workflowDetailOf(created))
+      await events.created(created)
       return { id: created.id, revision: created.version }
     },
   }

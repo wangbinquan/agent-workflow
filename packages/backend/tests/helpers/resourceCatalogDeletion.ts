@@ -17,7 +17,7 @@ import {
   type AgentLaunchReservation,
 } from '@/modules/resource-catalog/application/agents/agentLaunchReservation'
 import { createAgentRepository } from '@/modules/resource-catalog/infrastructure/agentRepository'
-import { getAgentById } from '@/modules/resource-catalog/infrastructure/legacy/agent'
+import { getAgentById } from './agentRows'
 import { createWorkflowRepository } from '@/modules/resource-catalog/infrastructure/workflowRepository'
 import { createWorkflowPersistenceSemantics } from '@/modules/resource-catalog/infrastructure/workflowPersistenceSemantics'
 import { workflowBroadcastEvents } from '@/modules/resource-catalog/composition/workflowOperations'

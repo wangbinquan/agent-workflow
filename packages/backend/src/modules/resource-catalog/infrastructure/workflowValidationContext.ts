@@ -1,30 +1,23 @@
-// Workflow static validator — context loader (P-2-01).
-//
-// RFC-493 (RFC-294 S13): the validator itself (`validateWorkflowDef`, `validateWorkflowDefinition`, the context types,
-// candidate overlays and context projection / hashes) lives in `domain/workflowValidator.ts`; this file keeps the loader
-// that reads agents, skills, plugins, MCPs and the call-workflow closure to build a `ValidatorContext`.
+// What a workflow is validated against, read from the database: agents, skills, MCPs, plugins, and the definitions it
+// calls. The rules themselves are in `domain/workflowValidator.ts` (RFC-493).
 
-import { workflowCatalogPredicate } from '../workflowCatalogPredicate'
+import { workflowCatalogPredicate } from './workflowCatalogPredicate'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { WorkflowDefinition } from '@agent-workflow/shared'
 import { collectWorkflowCallRefs } from '@agent-workflow/shared'
-import { calledWorkgroupNames, frozenCallReferences } from '../../domain/callClosure'
-import { workflowReferenceFromPersistenceRow } from '../workflowPersistence'
+import { calledWorkgroupNames, frozenCallReferences } from '../domain/callClosure'
+import { workflowReferenceFromPersistenceRow } from './workflowPersistence'
 import { asc, inArray } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { listAgents } from './agent'
-import { createPluginRepository } from '@/modules/resource-catalog/infrastructure/pluginRepository'
-import { listSkills } from '@/modules/resource-catalog/infrastructure/legacy/skill'
-import { withValidationOverlays } from '../../domain/workflowValidator'
+import { loadAgentPersistenceRows } from './agentPersistence'
+import { listSkills } from './legacy/skill'
+import { createPluginRepository } from './pluginRepository'
+import { withValidationOverlays } from '../domain/workflowValidator'
 import type {
   ValidatorContext,
   ValidatorWorkflowRef,
   WorkflowValidationCandidate,
-} from '../../domain/workflowValidator'
-
-// -----------------------------------------------------------------------------
-// Entry point
-// -----------------------------------------------------------------------------
+} from '../domain/workflowValidator'
 
 /**
  * RFC-165 (F14/R3-3): THE production validation context — agents + skills +
@@ -46,7 +39,12 @@ export async function loadWorkflowValidationContext(
 ): Promise<ValidatorContext> {
   const { mcps: mcpsTable } = tablesOf(db)
   const [agents, skills, mcps, plugins] = await Promise.all([
-    listAgents(db),
+    // In stored order, their JSON columns decoded as they stand: the order is part of the context's hash.
+    loadAgentPersistenceRows(
+      db,
+      async (tx) => tx.select().from(tablesOf(tx).agents),
+      'stored-json',
+    ),
     listSkills(db),
     db
       .select({

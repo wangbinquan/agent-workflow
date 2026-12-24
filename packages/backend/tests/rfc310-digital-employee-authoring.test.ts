@@ -47,7 +47,7 @@ import {
   digitalEmployeeBuiltinToolConfiguration,
   digitalEmployeeAgentToolPresentation,
 } from '@/modules/development-automation/domain/legacyDigitalEmployeeAgentTemplates'
-import { listAgents } from '@/modules/resource-catalog/infrastructure/legacy/agent'
+import { listAgents } from './helpers/agentRows'
 import { createUser } from './helpers/userFixture'
 import {
   designEmployeeTypePackage,

@@ -13,7 +13,7 @@ import { describe, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { buildActor } from './helpers/auth/actor'
-import { getWorkgroupById } from '../src/modules/resource-catalog/infrastructure/legacy/workgroups'
+import { getWorkgroupById } from '../src/modules/resource-catalog/infrastructure/workgroupPersistence'
 import {
   workgroupDraftSnapshotOf,
   workgroupSnapshotHashOf,

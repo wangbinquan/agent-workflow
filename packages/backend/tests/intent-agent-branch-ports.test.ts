@@ -21,7 +21,7 @@ import { ulid } from 'ulid'
 import { canonicalIntentJson, parseIntentChangeset } from '@agent-workflow/shared'
 import type { Actor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { getAgentById } from '../src/modules/resource-catalog/infrastructure/legacy/agent'
+import { getAgentById } from './helpers/agentRows'
 import {
   buildIntentDumpForTest as buildIntentDump,
   intentResourceCatalogBinding,

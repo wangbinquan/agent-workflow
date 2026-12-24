@@ -47,7 +47,7 @@ import {
   createFileFusionWorkspaceEffects,
   fusionWorkDirectory,
 } from '@/modules/source-control/infrastructure/local/fileFusionWorkspaceEffects'
-import { getWorkflow } from '@/modules/resource-catalog/infrastructure/legacy/workflow'
+import { getWorkflow } from '@/modules/resource-catalog/infrastructure/workflowPersistence'
 import { workflowDraftSnapshotOf } from '@/modules/resource-catalog/infrastructure/workflowPersistence'
 
 import { createRepoGroup } from '@/modules/source-control/application/repositoryGroups'

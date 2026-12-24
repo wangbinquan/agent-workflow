@@ -159,9 +159,6 @@ describe('rfc284 批C T9 §2.1 — 反查泛型四域结构锁', () => {
       expect(source).not.toContain('like(agents.')
       expect(source).toContain(`${collector}(`)
     }
-    expect(SRC('modules/resource-catalog/infrastructure/legacy/resourceRefs.ts')).not.toContain(
-      'findAgentsReferencingIdInJsonColumn',
-    )
     const adapter = SRC('modules/resource-catalog/infrastructure/referenceLookup.ts')
     // RFC-395 F-F1：保留集中反查与精确匹配的意图，JSON 粗过滤已由关系表取代。
     expect(adapter).not.toMatch(/\b(?:like|ilike)\s*\(|matchesStoredAgentReference|JSON\.parse/)

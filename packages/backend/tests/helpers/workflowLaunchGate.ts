@@ -9,7 +9,7 @@ import type { Actor } from './auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { canViewResource } from './resourceAuthorization'
 import { assertNotBuiltin } from '@/modules/resource-catalog/public/types'
-import { getWorkflow } from '@/modules/resource-catalog/infrastructure/legacy/workflow'
+import { getWorkflow } from '@/modules/resource-catalog/infrastructure/workflowPersistence'
 import { NotFoundError } from '@/platform/errors/domainErrors'
 import { assertWorkflowSnapshotLaunchable } from '@/modules/resource-catalog/composition/agentLaunchResources'
 

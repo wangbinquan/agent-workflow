@@ -4,7 +4,7 @@
 // ① 清单里 31 个名字在全部生产文件里只在新的 domain 文件声明（application 端口里早就有一个同名的不同类型
 //    `WorkflowValidationCandidate`，逐个钉住）：resource-catalog `domain/workflowValidator.ts`（15 个）、
 //    collaboration `domain/reviewCommentAnchor.ts`（7 个）、`domain/reviewDecisionPolicy.ts`（5 个）、`domain/reviewRounds.ts`（4 个）。
-// ② 旧位置不声明、不转出它们：`infrastructure/legacy/workflow.validator.ts` 只交出一个读库的加载器入口；`infrastructure/review.ts`
+// ② 旧位置不声明、不转出它们：`infrastructure/workflowValidationContext.ts`（RFC-738 前名 `legacy/workflow.validator.ts`）只交出一个读库的加载器入口；`infrastructure/review.ts`
 //    也不再转出 shared 的 `findAllOccurrences`。
 // ③ 全部生产文件与用例都不从旧位置取这些名字：import / export-from / type-only / 动态 import 的解构都认，带负对照（留在旧位置的
 //    名字照常可取）。
@@ -26,7 +26,7 @@ const parse = (path: string, text: string) => sourceUnit(path, text).source
 
 const RC = 'modules/resource-catalog'
 const CO = 'modules/collaboration'
-const OLD_VALIDATOR = `${RC}/infrastructure/legacy/workflow.validator`
+const OLD_VALIDATOR = `${RC}/infrastructure/workflowValidationContext`
 const OLD_REVIEW = `${CO}/infrastructure/review`
 const MOVED: Readonly<Record<string, readonly string[]>> = {
   [`${RC}/domain/workflowValidator`]: [
@@ -232,7 +232,7 @@ describe('RFC-493 ② 旧位置不声明、不转出', () => {
   const oldValidator = join(SRC, `${OLD_VALIDATOR}.ts`)
   const oldReview = join(SRC, `${OLD_REVIEW}.ts`)
 
-  test('legacy/workflow.validator.ts 只交出一个加载器入口', () => {
+  test('workflowValidationContext.ts 只交出一个加载器入口', () => {
     const source = text(oldValidator)
     expect(offeredNames(oldValidator, source).sort()).toEqual(LOADERS)
     for (const name of VALIDATOR_NAMES)
@@ -270,7 +270,7 @@ describe('RFC-493 ③ 没有文件从旧位置取它们', () => {
     const file = join(SRC, `${RC}/infrastructure/probe.ts`)
     const source = [
       `import { validateWorkflowDef, loadWorkflowValidationContext } from '@/${OLD_VALIDATOR}'`,
-      "import type { ValidatorContext } from './legacy/workflow.validator'",
+      "import type { ValidatorContext } from './workflowValidationContext'",
       `export { REVIEW_DECISION_POLICY, dispatchReviewNode } from '@/${OLD_REVIEW}'`,
       `const { canonicalizeAnchor, getReviewDetail } = await import('../../collaboration/infrastructure/review')`,
       `import { findAllOccurrences } from '@/${OLD_REVIEW}'`,

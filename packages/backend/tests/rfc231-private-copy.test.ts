@@ -43,7 +43,7 @@ import {
 } from './helpers/mcpServiceBinding'
 import { nextResourceCopyName } from '../src/modules/resource-catalog/domain/resourceCopyName'
 import { createManagedSkill } from '../src/modules/resource-catalog/infrastructure/legacy/skill'
-import { getWorkflow } from '../src/modules/resource-catalog/infrastructure/legacy/workflow'
+import { getWorkflow } from '../src/modules/resource-catalog/infrastructure/workflowPersistence'
 import { workflowRevisionOf } from '../src/modules/resource-catalog/infrastructure/workflowPersistence'
 import { workgroupRevisionOf } from '../src/modules/resource-catalog/infrastructure/workgroupPersistence'
 import {
@@ -395,7 +395,6 @@ describeEachProvider('RFC-231 private create invariant', (harness) => {
       'modules/resource-catalog/infrastructure/agentReferenceWrite.ts',
       'modules/resource-catalog/infrastructure/agentMutationParticipant.ts',
       'modules/resource-catalog/infrastructure/agentPersistence.ts',
-      'modules/resource-catalog/infrastructure/legacy/agent.ts',
       'modules/resource-catalog/infrastructure/legacy/skill.ts',
       'modules/resource-catalog/infrastructure/mcpRepository.ts',
       'modules/resource-catalog/infrastructure/pluginRepository.ts',

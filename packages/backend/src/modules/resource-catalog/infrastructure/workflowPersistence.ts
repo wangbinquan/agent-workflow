@@ -14,8 +14,12 @@ import {
   type WorkflowDraftSnapshot,
   type WorkflowRevision,
 } from '@agent-workflow/shared'
+import { eq } from 'drizzle-orm'
 import { ValidationError } from '@/platform/errors/domainErrors'
 import { sha256Hex } from '@/platform/contracts/hash'
+import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import { tablesOf } from '@/platform/persistence/sessionTables'
+import { workflowCatalogPredicate } from './workflowCatalogPredicate'
 
 export interface WorkflowPersistenceRow {
   readonly id: string
@@ -195,4 +199,15 @@ export function createWorkflowPersistenceValues(input: {
     createdAt: input.now,
     updatedAt: input.now,
   }
+}
+
+/** One workflow of the catalog by its id: for the repository, the built-in workflows and an agent launch. */
+export async function getWorkflow(db: PersistenceDb, id: string): Promise<WorkflowDetail | null> {
+  const { workflows } = tablesOf(db)
+  const [row] = await db
+    .select()
+    .from(workflows)
+    .where(workflowCatalogPredicate(workflows.id, eq(workflows.id, id)))
+    .limit(1)
+  return row === undefined ? null : workflowDetailOf(workflowFromPersistenceRow(row))
 }

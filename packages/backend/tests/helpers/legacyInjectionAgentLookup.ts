@@ -13,7 +13,7 @@
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { AgentDependencyLookup } from './agentDeps'
-import { getAgentById } from '@/modules/resource-catalog/infrastructure/legacy/agent'
+import { getAgentById } from './agentRows'
 
 export function legacyInjectionAgentLookup(db: PersistenceDb): AgentDependencyLookup {
   return Object.freeze({ get: (id: string) => getAgentById(db, id) })

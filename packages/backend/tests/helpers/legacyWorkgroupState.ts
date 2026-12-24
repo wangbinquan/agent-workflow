@@ -37,7 +37,7 @@ import {
 import { and, eq, inArray } from 'drizzle-orm'
 import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { DbTxSync } from '@/platform/persistence/sqlite/txSync'
-import { getAgentById } from '@/modules/resource-catalog/infrastructure/legacy/agent'
+import { getAgentById } from './agentRows'
 import { parseStoredTemplateMetadata } from '@/modules/task-execution/domain/workgroup/roomProjection'
 
 export type WorkgroupGateStatus =

@@ -24,7 +24,7 @@ import {
   resolveDependsClosure,
   validateDependsOn,
 } from './helpers/agentDeps'
-import { getAgentById } from '../src/modules/resource-catalog/infrastructure/legacy/agent'
+import { getAgentById } from './helpers/agentRows'
 import type { DomainError } from '../src/platform/errors/domainErrors'
 import { PREVIEW_CALL_POLICY, VALIDATE_CALL_POLICY } from '@agent-workflow/shared'
 import { createAgent } from './helpers/model/resourceWrites'

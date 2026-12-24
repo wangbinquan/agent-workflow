@@ -1,7 +1,9 @@
 // Shared Workgroup row, editable snapshot and revision projection.
 // Callers retain their database boundaries and original array-copy operation.
 
-import { type PersistenceTables } from '@/platform/persistence/sessionTables'
+import { eq } from 'drizzle-orm'
+import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import {
   QUARANTINED_SNAPSHOT_AGENT_ID,
   resolveWorkgroupOutputContract,
@@ -275,4 +277,22 @@ export function workgroupContentPersistenceValues(input: {
     fanOut: input.document.fanOut ?? false,
     version: 1,
   }
+}
+
+/**
+ * One workgroup by its id, its row and its members in two reads: a workgroup launch asks for it. The repository reads the
+ * two inside one transaction; a launch would gain a transaction by using that.
+ */
+export async function getWorkgroupById(
+  db: PersistenceDb,
+  id: string,
+): Promise<WorkgroupDetail | null> {
+  const { workgroups, workgroupMembers } = tablesOf(db)
+  const [row] = await db.select().from(workgroups).where(eq(workgroups.id, id)).limit(1)
+  if (row === undefined) return null
+  const members = await db
+    .select()
+    .from(workgroupMembers)
+    .where(eq(workgroupMembers.workgroupId, row.id))
+  return workgroupToDetail(workgroupFromCopiedRows(row, members))
 }

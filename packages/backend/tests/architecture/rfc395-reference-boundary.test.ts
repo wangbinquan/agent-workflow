@@ -34,7 +34,7 @@ const workflowWriters = [
   'aggregateAdapters/intentApplyResourcePorts.ts',
   'aggregateAdapters/resourcePackageMutationArms.ts',
 ]
-const legacyWorkflowReads = 'legacy/workflow.ts'
+const workflowReads = 'workflowPersistence.ts'
 const lookups = [
   'mcpRepository.ts',
   'pluginRepository.ts',
@@ -91,9 +91,9 @@ describe('RFC-395 F target reference boundaries', () => {
     const participantSource = read(catalog + workflowParticipant)
     expect(participantSource).toContain('createWorkflowDefinitionWriteParticipant(')
     expect(bypasses(participantSource, 'workflow')).toBe(false)
-    const legacyReads = read(catalog + legacyWorkflowReads)
-    expect(legacyReads).not.toContain('createWorkflowDefinitionWriteParticipant(')
-    expect(bypasses(legacyReads, 'workflow')).toBe(false)
+    const reads = read(catalog + workflowReads)
+    expect(reads).not.toContain('createWorkflowDefinitionWriteParticipant(')
+    expect(bypasses(reads, 'workflow')).toBe(false)
     expect(updatesThroughParticipant(read(catalog + 'agentRepository.ts'))).toBe(true)
     expect(read(catalog + 'fusionResourceSeed.ts')).toContain('runResourceCatalogTransaction(')
     const fusion = read('modules/knowledge-evolution/infrastructure/fusionRepository.ts')

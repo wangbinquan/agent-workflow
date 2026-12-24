@@ -75,7 +75,7 @@ describe('RFC-470 —— 启动资源适配器归 resource-catalog', () => {
     const implementation = read(
       'modules/resource-catalog/infrastructure/agentLaunchResourceOperations.ts',
     )
-    expect(implementation).toContain("import { getWorkflow } from './legacy/workflow'")
+    expect(implementation).toContain("import { getWorkflow } from './workflowPersistence'")
     expect(implementation).toContain(
       'readWorkflow: (workflowId: string) => getWorkflow(db, workflowId),',
     )

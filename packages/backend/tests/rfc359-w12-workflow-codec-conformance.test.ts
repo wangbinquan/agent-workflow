@@ -23,7 +23,6 @@ import { buildActor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { DirectAuthenticatedAuthority } from '@/modules/identity-access/public/participants'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
-import { rowToWorkflowDetail } from '@/modules/resource-catalog/infrastructure/legacy/workflow'
 import {
   workflowDetailOf,
   workflowDraftSnapshotOf,
@@ -47,6 +46,9 @@ function emptyDefinition(
 ): WorkflowDefinition {
   return { $schema_version: version, inputs: [], nodes: [], edges: [] }
 }
+
+const detailOfRow = (row: Parameters<typeof workflowFromPersistenceRow>[0]) =>
+  workflowDetailOf(workflowFromPersistenceRow(row))
 
 /** The hash a stored workflow is published under: production migrates its draft first and hashes the result. */
 function publishedHash(snapshot: WorkflowDraftSnapshot): string {
@@ -144,10 +146,8 @@ describeEachProvider('RFC-359 W12 —— workflow codec', (harness) => {
       const before = JSON.stringify(row)
       const recording = harness.recordStatements()
       try {
-        const legacy = rowToWorkflowDetail(row)
         const workflow = workflowFromPersistenceRow(row)
         const detail = workflowDetailOf(workflow)
-        expect(detail).toEqual(legacy)
         expect(detail).toEqual({
           id: row.id,
           name: '  Legacy  工作流  ',
@@ -198,7 +198,6 @@ describeEachProvider('RFC-359 W12 —— workflow codec', (harness) => {
     })
     const row = await storedRow(harness.db, raw)
     const detail = workflowDetailOf(workflowFromPersistenceRow(row))
-    expect(detail).toEqual(rowToWorkflowDetail(row))
     expect(detail.definition.$schema_version).toBe(WORKFLOW_SCHEMA_VERSION)
     expect(detail.definition.nodes.map((node) => node.id)).toEqual(['writer', 'rv', 'out'])
     expect(detail.definition.nodes[0]?.title).toBe('写作')
@@ -230,9 +229,7 @@ describeEachProvider('RFC-359 W12 —— workflow codec', (harness) => {
     ['{"nodes":"bad"}', 'stored definition is invalid'],
   ] as const)('真实坏行 %s 保持相同 422 错误内容', async (definition, message) => {
     const row = await storedRow(harness.db, definition)
-    const legacy = domainError(() => rowToWorkflowDetail(row))
     const neutral = domainError(() => workflowFromPersistenceRow(row))
-    expect(wireError(neutral)).toEqual(wireError(legacy))
     expect(wireError(neutral)).toMatchObject({
       ok: false,
       status: 422,
@@ -312,7 +309,7 @@ describeEachProvider('RFC-359 W12 —— workflow codec', (harness) => {
       description: 'first',
       definition: emptyDefinition(1),
     })
-    expect(created).toEqual(rowToWorkflowDetail(await readRow(harness.db, created.id)))
+    expect(created).toEqual(detailOfRow(await readRow(harness.db, created.id)))
     expect(await repository.get(created.id)).toEqual(created)
     expect(created).toMatchObject({ version: 1, createdAt: T0, updatedAt: T0 })
 
@@ -330,7 +327,7 @@ describeEachProvider('RFC-359 W12 —— workflow codec', (harness) => {
       clientMutationId,
       requestedBaseVersion: 1,
       snapshot,
-      revision: workflowRevisionOf(rowToWorkflowDetail(stored)),
+      revision: workflowRevisionOf(detailOfRow(stored)),
     })
     expect(saved.revision).toMatchObject({ version: 2, updatedAt: T0 + 500 })
     expect(stored.createdAt).toBe(T0)
@@ -353,7 +350,7 @@ describeEachProvider('RFC-359 W12 —— workflow codec', (harness) => {
       details: { current: saved.revision },
     })
     expect(await readRow(harness.db, created.id)).toEqual(stored)
-    expect(await repository.get(created.id)).toEqual(rowToWorkflowDetail(stored))
+    expect(await repository.get(created.id)).toEqual(detailOfRow(stored))
   })
 
   test('真实外层事务回滚带走仓库保存，codec 不铸额外版本或时间戳', async () => {
@@ -377,7 +374,7 @@ describeEachProvider('RFC-359 W12 —— workflow codec', (harness) => {
         })
         const inTransaction = await readRow(tx, created.id)
         expect(inTransaction).toMatchObject({ version: 2, updatedAt: T0 + 999 })
-        expect(saved.revision).toEqual(workflowRevisionOf(rowToWorkflowDetail(inTransaction)))
+        expect(saved.revision).toEqual(workflowRevisionOf(detailOfRow(inTransaction)))
         throw sentinel
       }),
     ).rejects.toBe(sentinel)

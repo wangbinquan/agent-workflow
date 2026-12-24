@@ -30,11 +30,11 @@ import { buildActor, type Actor } from './helpers/auth/actor'
 import { createInMemoryDb } from './helpers/sqliteDatabase'
 import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import { eq } from 'drizzle-orm'
-import { getAgentById } from '../src/modules/resource-catalog/infrastructure/legacy/agent'
+import { getAgentById } from './helpers/agentRows'
 import { createRuntime } from './helpers/runtimeRegistryApplication'
 import { runtimeRegistryPersistence } from './helpers/runtimeRegistryPersistence'
 import { createScheduledTaskWithIntegrationTriggerResources as createScheduledTask } from './helpers/integrationTriggerResourceBinding'
-import { getWorkgroupById } from '../src/modules/resource-catalog/infrastructure/legacy/workgroups'
+import { getWorkgroupById } from '../src/modules/resource-catalog/infrastructure/workgroupPersistence'
 import {
   createTestTaskExecutionLaunchParticipant,
   launchWorkgroupTaskViaParticipant,

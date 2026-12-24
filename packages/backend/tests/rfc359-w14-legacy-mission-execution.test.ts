@@ -51,7 +51,7 @@ import { defaultAutomationPolicyContent } from '@/modules/development-automation
 import { createActionTemplatePersistence } from '@/modules/development-automation/infrastructure/configResourceStore'
 import { createMissionPersistence } from '@/modules/development-automation/infrastructure/missionStore'
 import { createFactSnapshotReader } from '@/modules/development-automation/infrastructure/reconcilerReaders'
-import { getAgentById } from '@/modules/resource-catalog/infrastructure/legacy/agent'
+import { getAgentById } from './helpers/agentRows'
 import {
   bindChangeCandidateParticipant,
   createLocalRepositoryCandidateEffects,

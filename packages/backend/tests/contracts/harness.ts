@@ -33,7 +33,7 @@ import {
   composeDatabaseMigrationModule,
   createFileDatabaseConfiguration,
 } from '../../src/modules/system-operations/composition/databaseMigration'
-import { getWorkflow } from '../../src/modules/resource-catalog/infrastructure/legacy/workflow'
+import { getWorkflow } from '../../src/modules/resource-catalog/infrastructure/workflowPersistence'
 import { createUser } from '../helpers/userFixture'
 import { seedCompleteStatisticsCoverage } from '../helpers/statisticsCoverage'
 const openTestApplication = registerProviderHttpApplicationLifetime()

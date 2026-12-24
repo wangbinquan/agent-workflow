@@ -5,9 +5,9 @@
 // import task-execution; `tests/rfc470-workflow-facades-retirement.test.ts` locks them equal at compile time.
 import type { Agent, WorkflowDefinition, WorkflowDetail } from '@agent-workflow/shared'
 import type { Actor } from '../application/ports/actor'
-import { getAgentById } from './legacy/agent'
-import { getWorkflow } from './legacy/workflow'
-import { loadWorkflowValidationContext } from './legacy/workflow.validator'
+import { createAgentExecutionQueries } from './executionResourceQueries'
+import { getWorkflow } from './workflowPersistence'
+import { loadWorkflowValidationContext } from './workflowValidationContext'
 import { validateWorkflowDef } from '../domain/workflowValidator'
 import { resourceAuthorizationFor } from './databaseResourceAuthorization'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -63,7 +63,7 @@ export interface AgentLaunchResourceOperations {
  * RFC-359 AC-1（plan §5ge）—— **两个 provider 唯一的一份**。
  *
  * 合一前一对孪生，三件事里两件的差别都是「**自己造** vs **让人注入**」：
- *   · `loadVisibleAgent`：SQLite 那份体内 `getAgentById` + `canViewResource`，
+ *   · `loadVisibleAgent`：SQLite 那份体内按 id 读代理 + `canViewResource`，
  *     PG 那份转交给注入的 `input.agents.get`；
  *   · `validateHostWorkflow`：SQLite 那份体内 `validateWorkflowDef(def, await loadWorkflowValidationContext(db))`，
  *     PG 那份转交给注入的 `input.workflowValidation.validate`。
@@ -85,7 +85,7 @@ export function createAgentLaunchResourceOperations(input: {
   const authorization = resourceAuthorizationFor(db)
   const agents: AgentLaunchVisibleAgentQuery = input.agents ?? {
     async get(actor: Actor, agentId: string) {
-      const agent = await getAgentById(db, agentId)
+      const agent = await createAgentExecutionQueries(db).read(agentId)
       if (agent === null || !(await authorization.canViewResource(actor, 'agent', agent)))
         return null
       return agent

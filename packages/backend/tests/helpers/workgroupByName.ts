@@ -2,7 +2,7 @@
 import type { WorkgroupDetail } from '@agent-workflow/shared'
 import { eq } from 'drizzle-orm'
 
-import { getWorkgroupById } from '@/modules/resource-catalog/infrastructure/legacy/workgroups'
+import { getWorkgroupById } from '@/modules/resource-catalog/infrastructure/workgroupPersistence'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 
