@@ -69,14 +69,15 @@ test('source uses swapInStaged, not the old non-atomic cpSync(staging → filesD
       'modules',
       'resource-catalog',
       'infrastructure',
-      'legacy',
-      'skillVersion.ts',
+      'skillAtomicApply.ts',
     ),
     'utf-8',
   )
-  // RFC-370: the state machine awaits its selected store; atomic filesystem
+  // RFC-370: the write scene awaits the store it was given; atomic filesystem
   // publication is now owned by the local adapter.
-  expect(src).toContain('await content.publish(publicationOf(staged), staged.newHash)')
+  expect(src).toContain(
+    'await content.versionContent.publish(prepared.publication, prepared.contentHash)',
+  )
   const local = readFileSync(
     resolve(
       import.meta.dir,

@@ -10,7 +10,8 @@ import {
 import { createResourcePackageAtomicApplyOperations } from '../../src/modules/resource-catalog/infrastructure/resourcePackageAtomicApply'
 import { createResourcePackageReadPort } from '../../src/modules/resource-catalog/infrastructure/packageResourceRows'
 import { createFileSkillPackageContentReader } from '../../src/modules/resource-catalog/infrastructure/local/fileSkillPackageContentReader'
-import { readPackageSkillTree } from '../../src/modules/resource-catalog/infrastructure/packageSkillTree'
+import { readPackageSkillTree } from '../../src/modules/resource-catalog/application/package/skillTree'
+import { createSkillRowReads } from '../../src/modules/resource-catalog/infrastructure/skills/skillRowReads'
 import { createResourcePackageExecutionAdapter } from '../../src/modules/resource-catalog/application/package/execution'
 import { createResourcePackagePluginInstaller } from '../../src/modules/resource-catalog/composition/resourcePackagePluginInstaller'
 import { walkExportClosureFromReadPort } from '../../src/modules/resource-catalog/application/package/closure'
@@ -125,7 +126,11 @@ export function exportResourcePackage(
       createCapabilityTemplatePackageMutationOwner({ db }),
     ),
     (skillId) =>
-      readPackageSkillTree(db, createFileSkillPackageContentReader(options.appHome, db), skillId),
+      readPackageSkillTree(
+        createSkillRowReads(db),
+        createFileSkillPackageContentReader(options.appHome, db),
+        skillId,
+      ),
     actor,
     root,
     options,

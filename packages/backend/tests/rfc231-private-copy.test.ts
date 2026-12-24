@@ -395,7 +395,7 @@ describeEachProvider('RFC-231 private create invariant', (harness) => {
       'modules/resource-catalog/infrastructure/agentReferenceWrite.ts',
       'modules/resource-catalog/infrastructure/agentMutationParticipant.ts',
       'modules/resource-catalog/infrastructure/agentPersistence.ts',
-      'modules/resource-catalog/infrastructure/legacy/skill.ts',
+      'modules/resource-catalog/infrastructure/skills/skillWriteStore.ts',
       'modules/resource-catalog/infrastructure/mcpRepository.ts',
       'modules/resource-catalog/infrastructure/pluginRepository.ts',
       'modules/resource-catalog/infrastructure/mcpPersistence.ts',

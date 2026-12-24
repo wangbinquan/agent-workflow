@@ -4,18 +4,20 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { assertDeleteConfirm, assertTokenDeleteConfirm } from '@/platform/http/deleteConfirm'
 import { composeResourceAclOperationApplication } from './resourceAcl'
 import { resourceAuthorizationFor } from '../infrastructure/databaseResourceAuthorization'
-import { createSkillApplication } from '../application/skills/skillApplication'
-import type {
-  SkillAccessPort,
-  SkillDeleteConfirmationPort,
-  SkillRepository,
-} from '../application/skills/ports'
-import type { SkillRestoreMembershipPort } from '../infrastructure/legacy/skillVersion'
-import { createSkillRepository } from '../infrastructure/skillRepository'
-import { createSkillZipImportParticipant } from '../infrastructure/skillZipImportAdapter'
+import {
+  createSkillApplication,
+  type SkillApplicationPorts,
+} from '../application/skills/skillApplication'
+import type { SkillAccessPort, SkillDeleteConfirmationPort } from '../application/skills/ports'
+import { createAgentSkillReferenceLookup } from '../infrastructure/referenceLookup'
+import { createSkillRowReads } from '../infrastructure/skills/skillRowReads'
+import {
+  createSkillWriteStore,
+  type SkillRestoreMembershipPort,
+} from '../infrastructure/skills/skillWriteStore'
+import { listWritableGrantedResourceIds } from '../infrastructure/writableGrantReads'
 import { createSkillOperationDescriptors } from '../application/catalogOperationDescriptors'
 import type { SkillOperationContext } from '../public/participants'
-import type { SkillZipImportParticipant } from '../application/skills/operationContracts'
 
 import type { SkillCatalogModule } from '../application/catalogModules'
 import type { ResourceAclChangeNotice } from '../application/ports/resourceAclChangeNotice'
@@ -39,22 +41,14 @@ export interface SkillCatalogCompositionDependencies {
 
 type SkillAclOperationApplication = Parameters<typeof createSkillOperationDescriptors>[6]
 
-export interface SkillCatalogAdapterCompositionDependencies {
-  readonly repository: SkillRepository
-  readonly access: SkillAccessPort
-  readonly confirmations: SkillDeleteConfirmationPort
+export interface SkillCatalogAdapterCompositionDependencies extends SkillApplicationPorts {
   readonly acl: SkillAclOperationApplication
-  readonly zipImport: SkillZipImportParticipant
 }
 
 export function composeSkillCatalogFromAdapters(
   input: SkillCatalogAdapterCompositionDependencies,
 ): SkillCatalogModule {
-  const application = createSkillApplication({
-    repository: input.repository,
-    access: input.access,
-    confirmations: input.confirmations,
-  })
+  const application = createSkillApplication(input)
   const operations = createSkillOperationDescriptors(
     application.commands,
     application.queries,
@@ -70,7 +64,7 @@ export function composeSkillCatalogFromAdapters(
     queries: application.queries,
     fileQueries: application.fileQueries,
     versionQueries: application.versionQueries,
-    zipImport: input.zipImport,
+    zipImport: application.zipImport,
     operations,
   })
 }
@@ -85,19 +79,22 @@ export function composeSkillCatalogFromAdapters(
 export function composeSkillCatalog(
   input: SkillCatalogCompositionDependencies,
 ): SkillCatalogModule {
-  const repository = createSkillRepository(input.db, input.content, input.restoreMembership)
+  const rows = createSkillRowReads(input.db)
   const authorization = resourceAuthorizationFor(input.db)
   const access: SkillAccessPort = Object.freeze({
-    filterVisible: (authority: SkillOperationContext, rows: readonly Skill[]) =>
-      authorization.filterVisibleRows(authority, 'skill', rows),
-    canView: (authority: SkillOperationContext, row: Skill) =>
-      authorization.canViewResource(authority, 'skill', row),
+    filterVisible: (authority: SkillOperationContext, skills: readonly Skill[]) =>
+      authorization.filterVisibleRows(authority, 'skill', skills),
+    canView: (authority, row) => authorization.canViewResource(authority, 'skill', row),
+    canEdit: (authority, row) => authorization.canEditResource(authority, 'skill', row),
+    writableIds: (authority) => listWritableGrantedResourceIds(input.db, authority, 'skill'),
     requireResourceEdit: async (authority: SkillOperationContext, row: Skill) => {
       await authorization.requireResourceEdit(authority, 'skill', row)
     },
     requireResourceGovern: (authority: SkillOperationContext, row: Skill) =>
       authorization.requireResourceGovern(authority, 'skill', row),
-  })
+    discloseReferences: (authority, references) =>
+      authorization.discloseRefs(authority, 'agent', references),
+  } satisfies SkillAccessPort)
   const confirmations: SkillDeleteConfirmationPort = Object.freeze({
     assertResource: (body, expectedName) => assertDeleteConfirm(body, expectedName, 'skill'),
     assertFile: (body, expectedPath, source) =>
@@ -107,14 +104,16 @@ export function composeSkillCatalog(
     db: input.db,
     accounts: input.accounts,
     type: 'skill',
-    load: (id) => repository.get(id),
+    load: (id) => rows.get(id),
     aclChangeNotice: input.aclChangeNotice,
   })
   return composeSkillCatalogFromAdapters({
-    repository,
+    rows,
+    content: input.content,
+    writes: createSkillWriteStore(input),
+    references: createAgentSkillReferenceLookup(input.db),
     access,
     confirmations,
     acl,
-    zipImport: createSkillZipImportParticipant({ db: input.db, content: input.content }),
   })
 }

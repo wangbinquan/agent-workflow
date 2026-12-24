@@ -113,16 +113,17 @@ describe('RFC-455 —— 落位守层次', () => {
     ).toEqual([])
   })
 
-  test('decodeZip 只有 domain 那一份；skill-zip 改取它', () => {
+  test('decodeZip 只有 domain 那一份；技能的 ZIP 导入取它', () => {
     const defining = walk(SRC).filter((path) =>
       /export function decodeZip\b|export const ZIP_LIMITS\b/.test(readFileSync(path, 'utf8')),
     )
     expect(defining.map((path) => relative(SRC, path).split('\\').join('/'))).toEqual([
       RC + 'domain/zipArchive.ts',
     ])
-    expect(source(RC + 'infrastructure/legacy/skill-zip.ts')).toContain(
-      "import { decodeZip } from '../../domain/zipArchive'",
-    )
+    for (const step of ['skillZipPreview.ts', 'skillZipCommit.ts'])
+      expect(source(RC + 'application/skills/' + step)).toContain(
+        "import { decodeZip } from '../../domain/zipArchive'",
+      )
   })
 
   test('读端口与资源快照只在 ports.ts 声明一次', () => {

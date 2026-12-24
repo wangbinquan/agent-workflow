@@ -172,15 +172,15 @@ describe('RFC-353 AC-4 写入面：融合适配器不再直写 resource-catalog 
         'utf-8',
       )
     // RFC-401 T5：普通编辑、restore、fusion、Intent、资源包都经 `skillMutationParticipant` 写行，复合前置条件在那里读 live 行并
-    // 交给 domain 的判据；legacy 版本漏斗只剩把请求交给 skill 写入场景。
+    // 交给 domain 的判据；用例的写入端口（RFC-738）只把请求交给 skill 写入场景。
     const participant = read('infrastructure', 'skillMutationParticipant.ts')
     expect(participant).toContain('readSkillVersionCompositeLive(tx, input.skillId)')
     expect(participant).toContain('skillVersionCompositeDrifted(')
-    const legacy = read('infrastructure', 'legacy', 'skillVersion.ts')
-    expect(legacy).toContain('createSkillApplyScene(')
-    expect(legacy).not.toContain('readSkillVersionCompositeLive(')
+    const store = read('infrastructure', 'skills', 'skillWriteStore.ts')
+    expect(store).toContain('createSkillApplyScene(')
+    expect(store).not.toContain('readSkillVersionCompositeLive(')
     // 六项比对的字面量只应出现在 domain 那一份里。
-    for (const source of [participant, legacy])
+    for (const source of [participant, store])
       expect(source).not.toContain('live.aclRevision !== commit.expectedAclRevision')
   })
 })

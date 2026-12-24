@@ -10,7 +10,7 @@
 // # 为什么它现在才被写出来（这是合一实测出的缺陷）
 //
 // 资源包 apply 合一之前，SQLite 那条 legacy 路径经 `commitSkillVersion` 顺带打了标记
-// （`legacy/skillVersion.ts:269`），而 PostgreSQL 那台原子 apply 引擎自己写版本行、
+// （旧的版本漏斗里），而 PostgreSQL 那台原子 apply 引擎自己写版本行、
 // **一直漏打**——也就是说 **PostgreSQL 部署上导入的技能一直到重启才可见**，
 // 而那一侧没有任何 e2e 打到过这条路径。RFC-359 §5dv 把这台引擎搬到 SQLite 上之后，
 // `e2e/config-package-import.spec.ts` 的「两项都选新建」当场红：

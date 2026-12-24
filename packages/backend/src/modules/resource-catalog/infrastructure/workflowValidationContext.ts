@@ -10,7 +10,7 @@ import { workflowReferenceFromPersistenceRow } from './workflowPersistence'
 import { asc, inArray } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { loadAgentPersistenceRows } from './agentPersistence'
-import { listSkills } from './legacy/skill'
+import { createSkillRowReads } from './skills/skillRowReads'
 import { createPluginRepository } from './pluginRepository'
 import { withValidationOverlays } from '../domain/workflowValidator'
 import type {
@@ -45,7 +45,7 @@ export async function loadWorkflowValidationContext(
       async (tx) => tx.select().from(tablesOf(tx).agents),
       'stored-json',
     ),
-    listSkills(db),
+    createSkillRowReads(db).list(),
     db
       .select({
         id: mcpsTable.id,

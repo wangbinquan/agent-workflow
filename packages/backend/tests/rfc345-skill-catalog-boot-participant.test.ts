@@ -60,7 +60,7 @@ describe('RFC-345 provider-owned Skill Catalog boot participant', () => {
   })
 
   // RFC-359 W4-D23c：启动状态机也只剩一份——`composeSkillCatalogBoot` 一个入口，两个 daemon 共用，
-  // 底下是中立事务的 `legacy/skill*` 崩溃安全机器。PostgreSQL 那份 1418 行原生重写已退役，
+  // 底下是中立事务的崩溃安全机器。PostgreSQL 那份 1418 行原生重写已退役，
   // 它此前还整条略过了身份迁移屏障末尾的引用完整性复核（合一时按「好的那份」补齐）。
   test('boot binds one state machine for both engines, with no provider-native twin', () => {
     const composition = source('composition/skillCatalogBoot.ts')

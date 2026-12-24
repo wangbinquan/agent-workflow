@@ -1,4 +1,4 @@
-// RFC-454 — moved verbatim from `infrastructure/legacy/` (pure: shared types and `ValidationError`); exported
+// RFC-454 — pure: shared types and `ValidationError`; exported
 // through `public/queries` for task-execution and integration.
 import type { WorkflowInput } from '@agent-workflow/shared'
 import { ValidationError } from '@/platform/errors/domainErrors'

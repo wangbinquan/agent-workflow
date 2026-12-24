@@ -2,7 +2,7 @@
 //
 // 这条测试存在的理由（重构时别删）：
 //   ① 「回滚到 v{target} 时该退回哪些记忆」此前没有归属——SQLite 侧由
-//      `resource-catalog/infrastructure/skillRepository.ts` 直接
+//      resource-catalog 的技能仓储直接
 //      `import { unfuseAboveVersionSync } from '@/modules/memory/infrastructure/...'`
 //      （跨 context **内部** import，RFC-317 R2 明令禁止），PostgreSQL 侧由 RC 的
 //      composition 直接注入 memory 的 participant 工厂，两条路径各写一遍同一句 aboveVersion。
@@ -39,15 +39,16 @@ describe('RFC-353 T7 回滚判据：只此一份，且严格大于 target', () =
     expect(domain).toContain('v1 已知缺口')
     expect(domain).toContain('design §10')
     // 迁走之后 RC 那边不该再留一份描述，否则又是两份会漂的文字。
-    const legacy = read(
+    const store = read(
       'modules',
       'resource-catalog',
       'infrastructure',
-      'legacy',
-      'skillVersion.ts',
+      'skills',
+      'skillWriteStore.ts',
     )
-    expect(legacy).not.toContain('KNOWN v1 LIMITATION')
-    expect(legacy).toContain('memoriesToUnfuseOnRestore')
+    expect(store).not.toContain('v1 LIMITATION')
+    expect(store).not.toContain('aboveVersion')
+    expect(store).toContain('restoreMembership.unfuseForRestore(tx, {')
   })
 })
 
@@ -75,8 +76,9 @@ describe('RFC-353 T7 协调器：两个 provider 走同一条判据', () => {
 
 describe('RFC-353 T7 装配面：resource-catalog 不认识 memory，也不认识 knowledge-evolution', () => {
   test.each([
-    // RFC-359 W4-D23c：技能仓库只剩中立的一份；PostgreSQL 的 873 行内容生命周期已退役。
-    ['skillRepository.ts', ['infrastructure', 'skillRepository.ts']],
+    // RFC-738：恢复旧版是 application 的用例，协调器在写入端口的实现里于同一事务内被调用。
+    ['skills/skillWriteStore.ts', ['infrastructure', 'skills', 'skillWriteStore.ts']],
+    ['skills/skillVersions.ts', ['application', 'skills', 'skillVersions.ts']],
     ['classicCatalogs.ts', ['composition', 'classicCatalogs.ts']],
     ['composition/skillOperations.ts', ['composition', 'skillOperations.ts']],
   ] as const)('%s 既不 import memory 也不 import knowledge-evolution', (_name, parts) => {

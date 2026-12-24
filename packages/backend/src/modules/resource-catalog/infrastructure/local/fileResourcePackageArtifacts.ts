@@ -23,7 +23,7 @@ import { resourcePackageSkillRecoveryDisposition } from '../../domain/resourcePa
 
 import { ValidationError } from '@/platform/errors/domainErrors'
 import { safeJoin } from '@/platform/workspace/local/safePath'
-import { assertRegularDirectory, SKILL_MAIN } from '../packageSkillTree'
+import { assertRegularDirectory } from './fileSkillPackageContentReader'
 import {
   cleanupOpDirs,
   opCandidateDir,
@@ -92,7 +92,7 @@ function writeSkillTree(
   const payload = BundleSkillPayloadSchema.parse(mutation.payload)
   mkdirSync(root, { recursive: true, mode: 0o700 })
   // RFC-401 T5：当前版本的 SKILL.md 与新内容解析等价时保留原字节（design §2.3）。
-  const main = join(root, SKILL_MAIN)
+  const main = join(root, 'SKILL.md')
   const previous = existsSync(main) ? readFileSync(main, 'utf8') : null
   writeFileSync(main, skillMarkdown(payload, previous), { mode: 0o600 })
   for (const file of payload.files) {
@@ -184,7 +184,7 @@ function finalizeSkillPlan(db: PersistenceDb, state: SkillPlanState): void {
   // 隐藏，直到下次重启——用户看到的是「导入成功了，但技能不见了」。
   //
   // RFC-359（两台 apply 引擎合一）实测出来的缺陷：legacy SQLite 那条路径经
-  // `commitSkillVersion` 顺带打了标记（`legacy/skillVersion.ts:269`），这台引擎自己写
+  // `commitSkillVersion`（RFC-738 起是技能写入场景）顺带打了标记，这台引擎自己写
   // 版本行、于是一直漏打。也就是说**PostgreSQL 部署上导入的技能一直到重启才可见**，
   // 而那一侧没有任何 e2e 打到过。合一把这条路径搬到 SQLite 上，`config-package-import`
   // 的 e2e 当场把它照出来。恢复路径上的同一标记早就在（`resourcePackageApplyArtifactRecovery.ts`

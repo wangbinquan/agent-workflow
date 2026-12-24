@@ -304,14 +304,16 @@ test('the pre-fix bare-insert path is gone from the importer source', async () =
       'src',
       'modules',
       'resource-catalog',
-      'infrastructure',
-      'legacy',
-      'skill-zip.ts',
+      'application',
+      'skills',
+      'skillZipCommit.ts',
     ),
     'utf-8',
   )
-  // Code-shape locks (comments may still MENTION the incident): no direct
-  // skills-table insert and no post-insert "disappeared" throw in the importer.
-  expect(src).not.toMatch(/\.insert\(skills\)/)
+  // Code-shape locks: the importer orders its writes, one new skill or one new version at a
+  // time, and has no statement of its own; nor a post-insert "disappeared" throw.
+  expect(src).toContain('await create(')
+  expect(src).toContain('await writes.advance(')
+  expect(src).not.toMatch(/\.insert\(|drizzle-orm|sessionTables/)
   expect(src).not.toMatch(/new Error\('skill disappeared/)
 })

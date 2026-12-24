@@ -338,9 +338,11 @@ describe('RFC-279 source ratchet', () => {
     }
 
     const production = [
-      'modules/resource-catalog/infrastructure/legacy/skill.ts',
+      'modules/resource-catalog/application/skills/skillWrites.ts',
+      'modules/resource-catalog/application/skills/skillVersions.ts',
+      'modules/resource-catalog/infrastructure/skills/skillRowReads.ts',
       'modules/resource-catalog/infrastructure/skills/skillBootReverify.ts',
-      'modules/resource-catalog/infrastructure/legacy/skillVersion.ts',
+      'modules/resource-catalog/infrastructure/skills/skillWriteStore.ts',
       // RFC-454: the implementation (the `services/taskQuestions` re-export is deleted). RFC-688: the board moved to
       // collaboration's application, its statements to the board store and the entries' write protocol.
       'modules/collaboration/application/questions/taskQuestionBoard.ts',

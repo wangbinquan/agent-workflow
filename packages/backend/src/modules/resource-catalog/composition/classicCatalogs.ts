@@ -7,7 +7,7 @@ import type { AgentLaunchReservation } from '../application/agents/agentLaunchRe
 import type { AgentRuntimeProfileLookup } from '../infrastructure/agentMutationParticipant'
 import type { SkillContentBinding } from '../application/ports/skillContentBinding'
 import type { SkillContentAvailability } from '../application/skills/contentAvailability'
-import type { SkillRestoreMembershipPort } from '../infrastructure/legacy/skillVersion'
+import type { SkillRestoreMembershipPort } from '../infrastructure/skills/skillWriteStore'
 import { composeAgentImportQueries } from './agentImportQueries'
 import {
   composeAgentResourceIntegrity,

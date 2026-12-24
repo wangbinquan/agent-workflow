@@ -1,7 +1,6 @@
 // RFC-455 — zip decoding for skill zips and resource packages: raw bytes → normalised entries (safety limits + zip-slip).
-// Moved verbatim from `infrastructure/legacy/skill-zip.ts` (the skill-zip importer and the package parser in
-// `application/package/parse.ts` both decode through it; the application layer may not import infrastructure). Pure: fflate,
-// shared limits and `ValidationError` only.
+// The skill-zip importer (`application/skills/skillZip*.ts`) and the package parser (`application/package/parse.ts`) both
+// decode through it. Pure: fflate, shared limits and `ValidationError` only.
 
 import { Unzip, UnzipInflate, unzipSync, type UnzipFileInfo } from 'fflate'
 import { SKILL_ZIP_LIMITS, type ZipEntryRef } from '@agent-workflow/shared'

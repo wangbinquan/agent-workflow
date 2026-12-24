@@ -7,13 +7,10 @@ const source = (relative: string): string => readFileSync(resolve(sourceRoot, re
 
 describe('RFC-345 provider-neutral classic compatibility cutover', () => {
   test('Agent compatibility facade is retired and mechanics stay in owner infrastructure', () => {
-    // RFC-359 W4-D14：Agent 仓库只有一份中立实现（agentRepository.ts）；RFC-738 起旧的 legacy/agent.ts 也不在了。
+    // RFC-359 W4-D14：Agent 仓库只有一份中立实现（agentRepository.ts）。
     const repository = source('modules/resource-catalog/infrastructure/agentRepository.ts')
 
     expect(repository).toContain("from '@/platform/persistence/sessionTables'")
-    expect(
-      existsSync(resolve(sourceRoot, 'modules/resource-catalog/infrastructure/legacy/agent.ts')),
-    ).toBe(false)
   })
 
   test('Agent ancillary transport consumes named provider-neutral queries', () => {
@@ -129,17 +126,20 @@ describe('RFC-345 provider-neutral classic compatibility cutover', () => {
 
   test('Skill ZIP route consumes one provider-bound whole-tree participant', () => {
     const route = source('modules/resource-catalog/inbound/http/skillRoutes.ts')
-    // RFC-455: the ZIP decoder moved from the legacy skill-zip module into resource-catalog
-    // `domain/zipArchive.ts`; the skill ZIP participant reads it from there.
+    // RFC-455: the ZIP decoder is resource-catalog's `domain/zipArchive.ts`; both steps of the
+    // skill ZIP import (RFC-738: use cases of the application) read it from there.
     const codec = source('modules/resource-catalog/domain/zipArchive.ts')
-    const skillZip = source('modules/resource-catalog/infrastructure/legacy/skill-zip.ts')
+    const steps = ['skillZipPreview.ts', 'skillZipCommit.ts'].map((file) =>
+      source(`modules/resource-catalog/application/skills/${file}`),
+    )
 
     expect(route).toContain('readonly zipImport: SkillZipImportParticipant')
     expect(route).toContain('module.zipImport.parse(')
     expect(route).toContain('module.zipImport.commit(')
     expect(route).not.toMatch(/\bdeps\.db\b|\bDbClient\b/)
     expect(codec).toContain('export function decodeZip')
-    expect(skillZip).toContain("import { decodeZip } from '../../domain/zipArchive'")
+    for (const step of steps)
+      expect(step).toContain("import { decodeZip } from '../../domain/zipArchive'")
     // RFC-345 T9: `services/skill-zip.ts` was deleted once its last production
     // consumer (the resource-package parser) read the codec from this module,
     // so the route must reach the archive only through the participant.

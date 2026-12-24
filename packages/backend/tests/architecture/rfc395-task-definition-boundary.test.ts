@@ -463,11 +463,6 @@ test(
     // tests/helpers; the resource-catalog side of the work-group context is the task room alone. RFC-678: the room
     // moved into task-execution, so resource-catalog has no work-group runtime file left.
     expect(
-      existsSync(
-        resolve(root, 'modules/resource-catalog/infrastructure/legacy/workgroup/state.ts'),
-      ),
-    ).toBe(false)
-    expect(
       existsSync(resolve(root, 'modules/resource-catalog/infrastructure/workgroupTaskRoom.ts')),
     ).toBe(false)
     // RFC-679: the room's runtime-configuration parse is its domain rule.

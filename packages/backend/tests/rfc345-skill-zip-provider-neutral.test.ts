@@ -31,22 +31,21 @@ describe('RFC-345 Skill ZIP provider-neutral participant', () => {
     expect(application).not.toMatch(
       /DbClient|PostgresqlDatabaseClient|@\/platform\/persistence\/sqlite\/|drizzle-orm/,
     )
-    expect(ports).toContain('export interface SkillZipImportPort')
     expect(ports).not.toMatch(
       /DbClient|PostgresqlDatabaseClient|@\/platform\/persistence\/sqlite\/|drizzle-orm/,
     )
   })
 
-  // RFC-359 W4-D23c：ZIP 导入不再有 provider 孪生——一份适配器（`skillZipImportAdapter.ts`）
-  // 套中立事务的 `legacy/skill-zip` 机器，两个数据库共用。此前 PostgreSQL 那份 546 行原生实现
-  // （连同它依赖的 postgresqlSkillRepository.ts）已退役。
-  test('ZIP import has exactly one adapter and no provider-native twin', () => {
-    const adapter = source('infrastructure/skillZipImportAdapter.ts')
-
-    expect(adapter).toContain("from './legacy/skill-zip'")
-    expect(adapter).toContain('createParticipant(Object.freeze(port))')
-    expect(adapter).toContain('PersistenceDb')
-    expect(adapter).not.toMatch(/\bDbClient\b|PostgresqlDatabaseClient|createSqlite|as unknown/)
+  // RFC-359 W4-D23c：ZIP 导入不再有 provider 孪生；RFC-738 起它是 application 的两个用例（预览、提交），只经端口
+  // 读行与下令写入，两个数据库共用。此前 PostgreSQL 那份 546 行原生实现已退役。
+  test('ZIP import is two use cases over the shared ports, with no provider-native twin', () => {
+    for (const step of ['skillZipPreview.ts', 'skillZipCommit.ts']) {
+      const useCase = source(`application/skills/${step}`)
+      expect(useCase, step).toContain("import { decodeZip } from '../../domain/zipArchive'")
+      expect(useCase, step).not.toMatch(
+        /\bDbClient\b|PersistenceDb|PostgresqlDatabaseClient|drizzle-orm|as unknown/,
+      )
+    }
 
     for (const retired of ['postgresqlSkillZipImport.ts', 'postgresqlSkillRepository.ts']) {
       expect(

@@ -391,7 +391,7 @@
     },
     {
       "auditedBy": "resource-acl-catalog",
-      "claimAudit": "Save-time reference checks live in the write participants (workflowMutationParticipant.ts, agentMutationParticipant.ts, referenceUsability.ts for workgroups), each with the required id/name token-domain tag; how a workflow definition's call references are read is in the domain, with the frozen call closure that is keyed by them (RFC-738; until then legacy/resourceRefs.ts and a second copy in application/workflows/workflowValidation.ts). RFC-395 II-a moves reverse lookups to resource-catalog infrastructure/referenceLookup.ts: the four agent ports share agentRelationLookup, which reads the agents' reference tables; the two workflow ports read the workflow dependency index of the current version.",
+      "claimAudit": "Save-time reference checks live in the write participants (workflowMutationParticipant.ts, agentMutationParticipant.ts, referenceUsability.ts for workgroups), each with the required id/name token-domain tag; how a workflow definition's call references are read is in the domain, with the frozen call closure that is keyed by them (RFC-738; until then there were two copies, one of them under infrastructure). RFC-395 II-a moves reverse lookups to resource-catalog infrastructure/referenceLookup.ts: the four agent ports share agentRelationLookup, which reads the agents' reference tables; the two workflow ports read the workflow dependency index of the current version.",
       "core": false,
       "files": [
         "packages/backend/src/modules/resource-catalog/domain/callClosure.ts",

@@ -31,8 +31,7 @@
 // Types without the column have no `builtin` field, so isBuiltinRow is false
 // for them and the generic guards are no-ops; adding a built-in of those types
 // later MUST add the column to that table AND guard that type's write paths
-// (e.g. for skills: ZIP/source-conflict import, reconcile, commitSkillVersion
-// fusion approval).
+// (e.g. for skills: the write store's four writes, and the fusion's version).
 
 import { type AclResourceType } from '@agent-workflow/shared'
 import { ForbiddenError } from '@/platform/errors/domainErrors'

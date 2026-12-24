@@ -1,10 +1,10 @@
 // RFC-411: moved from resource-catalog application/workgroups/workgroupProtocol.ts.
 // RFC-359 W1-T7e —— 工作组宿主回合的输出协议块（纯函数），两个 provider 共用。
 //
-// 此前只有 SQLite 的 legacy 回合执行（`infrastructure/legacy/workgroup/turnExecution.ts`）拼这份
+// 此前只有 SQLite 的旧回合执行拼这份
 // 完整协议（角色说明、端口、信封规则、按 RFC-207 §3.7.2 判定后的 <workflow-clarify> 反问邀请）；
 // provider-中立的 `workgroupTurnsDriver.ts`（PostgreSQL 在用）只有一个 4 行 stub，agent 永远不知道
-// 可以向人提问（dual-provider-parity-audit P0-12）。渲染器从 legacy/context.ts 原样迁到这里。
+// 可以向人提问（dual-provider-parity-audit P0-12）。渲染器从旧实现原样迁到这里。
 
 import {
   CLARIFY_STRUCTURAL_RULES,

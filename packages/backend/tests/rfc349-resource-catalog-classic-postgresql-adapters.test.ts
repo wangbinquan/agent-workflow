@@ -33,17 +33,20 @@ describe('RFC-349 classic resource-catalog PostgreSQL adapters', () => {
   // RFC-359 W4-D23c：技能聚合与 Agent 一样收成一份中立实现。此前 PostgreSQL 侧是 3342 行原生
   // 重写（仓库 / 内容生命周期 / ZIP 导入 / 启动装配四个文件），与 SQLite 侧那套成熟的崩溃安全机器
   // 归一化相似度只有 7%、行为覆盖 52:6 倒挂。四份原生实现整体退役，两个数据库跑同一条技能目录。
-  test('skill repository and composition are one provider-neutral implementation (RFC-359 W4-D23c)', () => {
-    const repository = source('src/modules/resource-catalog/infrastructure/skillRepository.ts')
-    const composition = source('src/modules/resource-catalog/composition/skillOperations.ts')
-    expect(repository).toContain('PersistenceDb')
-    expect(repository).not.toMatch(
-      /PostgresqlDatabaseClient|\bDbClient\b|\bdbTxSync\b|createSqlite/,
+  test('skill rows, writes and composition are one provider-neutral implementation (RFC-359 W4-D23c)', () => {
+    const adapters = ['skillRowReads.ts', 'skillWriteStore.ts'].map((file) =>
+      source(`src/modules/resource-catalog/infrastructure/skills/${file}`),
     )
+    const composition = source('src/modules/resource-catalog/composition/skillOperations.ts')
+    for (const adapter of adapters) {
+      expect(adapter).toContain('PersistenceDb')
+      expect(adapter).not.toMatch(/PostgresqlDatabaseClient|\bDbClient\b|\bdbTxSync\b|createSqlite/)
+    }
     expect(composition).toContain('composeSkillCatalogFromAdapters')
-    expect(composition).toContain('createSkillRepository(')
+    expect(composition).toContain('createSkillRowReads(')
+    expect(composition).toContain('createSkillWriteStore(')
     expect(composition).toContain('export function composeSkillCatalog(')
-    expect(composition).not.toMatch(/composePostgresqlSkillCatalog|createSqliteSkillRepository/)
+    expect(composition).not.toMatch(/composePostgresqlSkillCatalog|createSqlite/)
   })
 
   test('one owner-native bundle supplies both providers with classic catalog semantics', () => {

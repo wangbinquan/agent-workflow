@@ -8,10 +8,7 @@ import { legacyContentRef } from '@/platform/content/contentRef'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import { first } from '@/platform/persistence/queryHelpers'
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { describe, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import type { Skill } from '@agent-workflow/shared'
 
@@ -25,11 +22,10 @@ import {
   skillFromPersistenceRow,
   type SkillPersistenceRow,
 } from '@/modules/resource-catalog/infrastructure/skillPersistence'
-import { createSkillRepository } from '@/modules/resource-catalog/infrastructure/skillRepository'
+import { createSkillRowReads } from '@/modules/resource-catalog/infrastructure/skills/skillRowReads'
 import { createWorkflowValidationPort } from '@/modules/resource-catalog/infrastructure/workflowValidation'
 import type { WorkflowValidationCandidate } from '@/modules/resource-catalog/application/workflows/ports'
 import { describeEachProvider } from './helpers/eachProvider'
-import { skillContentOf } from './helpers/skillUseCases'
 
 // Original skillPersistence.ts:38-54 at cb0403df4fc92e6b5b481548dd1baa2d7311c1ba.
 function originalInlineProjection(row: SkillPersistenceRow): Skill {
@@ -50,7 +46,7 @@ function originalInlineProjection(row: SkillPersistenceRow): Skill {
   }
 }
 
-// Original legacy/skill.ts:956-975 at the same SHA; comments alone are omitted.
+// The catalog's original projection at the same SHA; comments alone are omitted.
 function originalCatalogProjection(row: SkillPersistenceRow): Skill {
   const out: Skill = {
     id: row.id,
@@ -139,16 +135,6 @@ describe('RFC-359 original Skill projection reads', () => {
 })
 
 describeEachProvider('RFC-359 Skill codec real consumers', (harness) => {
-  let appHome: string
-
-  beforeEach(() => {
-    appHome = mkdtempSync(join(tmpdir(), 'aw-skill-codec-'))
-  })
-
-  afterEach(() => {
-    rmSync(appHome, { recursive: true, force: true })
-  })
-
   async function insertRow(index: number, managedPath: string | null) {
     const values = skillRow(index, managedPath)
     const { skills } = tablesOf(harness.db)
@@ -168,21 +154,17 @@ describeEachProvider('RFC-359 Skill codec real consumers', (harness) => {
   for (const { label, managedPath } of PATHS) {
     test(`real catalog list/get retain ${label} trailing projection and stored fields`, async () => {
       const row = await insertRow(0, managedPath)
-      const repository = createSkillRepository(
-        harness.db,
-        skillContentOf(harness.db, { appHome }),
-        { unfuseForRestore: async () => [] },
-      )
-      const fetched = await repository.get(row.id)
+      const rows = createSkillRowReads(harness.db)
+      const fetched = await rows.get(row.id)
       expect(fetched).not.toBeNull()
       if (fetched === null) throw new Error('stored skill not returned by the catalog')
       assertProjection(fetched, originalCatalogProjection(row))
-      const listed = await repository.list()
+      const listed = await rows.list()
       expect(listed).toHaveLength(1)
       const listedSkill = listed[0]
       if (listedSkill === undefined) throw new Error('stored skill not listed by the catalog')
       assertProjection(listedSkill, originalCatalogProjection(row))
-      expect(await repository.get('missing-skill')).toBeNull()
+      expect(await rows.get('missing-skill')).toBeNull()
       const { skills } = tablesOf(harness.db)
       expect((await harness.db.select().from(skills)).map(project)).toEqual([row])
     })

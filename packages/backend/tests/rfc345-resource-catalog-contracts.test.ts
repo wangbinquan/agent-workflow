@@ -1496,8 +1496,12 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       resolve(sourceRoot, 'modules/resource-catalog/application/skills/skillApplication.ts'),
       'utf8',
     )
-    const repository = readFileSync(
-      resolve(sourceRoot, 'modules/resource-catalog/infrastructure/skillRepository.ts'),
+    const rows = readFileSync(
+      resolve(sourceRoot, 'modules/resource-catalog/infrastructure/skills/skillRowReads.ts'),
+      'utf8',
+    )
+    const writes = readFileSync(
+      resolve(sourceRoot, 'modules/resource-catalog/infrastructure/skills/skillWriteStore.ts'),
       'utf8',
     )
     const composition = readFileSync(
@@ -1558,19 +1562,27 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     expect(application).toContain('DeleteSkillSchema.safeParse')
     expect(application).toContain('WriteSkillFileSchema.safeParse')
     expect(application).toContain('RestoreSkillVersionSchema.safeParse')
-    expect(application).toContain('deps.confirmations.assertResource(body, current.name)')
-    expect(application).toContain('deps.access.requireResourceEdit')
-    expect(application).toContain('deps.access.requireResourceGovern')
+    expect(application).toContain('confirmations.assertResource(body, current.name)')
+    expect(application).toContain('access.requireResourceEdit')
+    expect(application).toContain('access.requireResourceGovern')
     expect(application).not.toContain("from '@/platform/persistence/sqlite/")
     expect(application).not.toContain('/infrastructure/')
-    expect(repository).toContain("from '@/modules/resource-catalog/infrastructure/legacy/skill'")
-    expect(repository).toContain(
-      "from '@/modules/resource-catalog/infrastructure/legacy/skillVersion'",
-    )
-    expect(repository).toContain('explicit compatibility island')
-    expect(composition).toContain('createSkillRepository')
+    // RFC-738：用例在 application，由它自己组成；infrastructure 只有它们读的行与它们下令的写入。
+    for (const useCases of [
+      'createSkillContentQueries(',
+      'createSkillWrites(',
+      'createSkillVersions(',
+      'createSkillZipImportParticipant(',
+    ]) {
+      expect(application).toContain(useCases)
+      expect(composition).not.toContain(useCases)
+    }
+    expect(rows).toContain('export function createSkillRowReads(db: PersistenceDb): SkillRowReads')
+    expect(writes).toContain('createSkillApplyScene({ db, content })')
+    expect(composition).toContain('createSkillRowReads(input.db)')
+    expect(composition).toContain('createSkillWriteStore(input)')
     // RFC-359 W4-D23c：ZIP 导入参与者也只剩中立的一份，PostgreSQL 原生那份已退役。
-    expect(composition).toContain('createSkillZipImportParticipant')
+    expect(composition).toContain('zipImport: application.zipImport')
     expect(composition).not.toContain('createPostgresqlSkillZipImportParticipant')
     expect(composition).toContain('createSkillApplication')
     expect(composition).toContain('composeResourceAclOperationApplication')
@@ -1581,7 +1593,7 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       deleteCommandStart,
     )
     const requireGovern = application.indexOf(
-      'await deps.access.requireResourceGovern(authority, current)',
+      'await access.requireResourceGovern(authority, current)',
       loadVisible,
     )
     const parseSubmission = application.indexOf(
@@ -1589,7 +1601,7 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       requireGovern,
     )
     const confirmDelete = application.indexOf(
-      'deps.confirmations.assertResource(body, current.name)',
+      'confirmations.assertResource(body, current.name)',
       parseSubmission,
     )
     expect(deleteCommandStart).toBeGreaterThanOrEqual(0)
@@ -1685,10 +1697,7 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     expect(application).toContain('DeleteWorkflowSchema.safeParse')
     expect(application).not.toContain("from '@/platform/persistence/sqlite/")
     expect(application).not.toContain('/infrastructure/')
-    // RFC-359 W4-D15：Workflow 仓库只有一份中立实现，不再有 legacy 包装的 SQLite 兼容岛。
-    expect(repository).not.toContain(
-      "from '@/modules/resource-catalog/infrastructure/legacy/workflow'",
-    )
+    // RFC-359 W4-D15：Workflow 仓库只有一份中立实现，不再有旧文件包装的 SQLite 兼容岛。
     expect(repository).toContain('PersistenceDb')
     expect(repository).toContain('runResourceCatalogTransaction(')
     expect(composition).toContain('createWorkflowRepository({')
@@ -1842,9 +1851,9 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     )
     // RFC-370：同一 provider 的数据库和所选内容 reader 一起转交。
     // RFC-525: the package content is required (the package command gives the local reader).
-    expect(providerComposition).toContain("from '../infrastructure/packageSkillTree'")
+    expect(providerComposition).toContain("from '../application/package/skillTree'")
     expect(providerComposition).toContain(
-      'readPackageSkillTree(input.db, input.skillPackageContent, skillId)',
+      'readPackageSkillTree(skills, input.skillPackageContent, skillId)',
     )
     for (const operationId of [
       'resource-catalog.inspect-package.v1',

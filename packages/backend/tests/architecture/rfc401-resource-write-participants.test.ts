@@ -365,11 +365,11 @@ test('negative fixtures over the corpus: each way back is reported', () => {
   expect(
     writeStackViolations(
       replace(
-        INFRA + 'legacy/skill.ts',
+        INFRA + 'skills/skillWriteStore.ts',
         (text) => text + '\nawait tx.update(skills).set({ description }).where(condition)\n',
       ),
     ),
-  ).toEqual(['skill-row-write:' + INFRA + 'legacy/skill.ts'])
+  ).toEqual(['skill-row-write:' + INFRA + 'skills/skillWriteStore.ts'])
   expect(
     writeStackViolations(
       replace(INTENT_PORTS, (text) =>

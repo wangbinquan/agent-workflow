@@ -1,9 +1,9 @@
 import { Buffer } from 'node:buffer'
 import { SKILL_ZIP_LIMITS } from '@agent-workflow/shared'
 import { ValidationError } from '@/platform/errors/domainErrors'
-import type { SkillZipImportParticipant } from './operationContracts'
-import type { SkillZipArchiveSubmission } from './operationContracts'
-import type { SkillZipImportPort } from './ports'
+import type { SkillZipArchiveSubmission, SkillZipImportParticipant } from './operationContracts'
+import { commitSkillZip, type SkillZipCommitPorts } from './skillZipCommit'
+import { previewSkillZip, type SkillZipPreviewPorts } from './skillZipPreview'
 
 const PADDED_BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/
 const MAX_ARCHIVE_BASE64_LENGTH = Math.ceil(SKILL_ZIP_LIMITS.totalBytes / 3) * 4
@@ -21,14 +21,16 @@ function decodeArchive(submission: SkillZipArchiveSubmission): Uint8Array {
   return Buffer.from(submission.content, 'base64')
 }
 
-/** Transport-neutral public participant over one provider-selected ZIP port. */
+/** The two steps of an import as the transport submits them: the archive comes as base64 text. */
 export function createSkillZipImportParticipant(
-  port: SkillZipImportPort,
+  ports: SkillZipPreviewPorts & SkillZipCommitPorts,
 ): SkillZipImportParticipant {
-  const participant: SkillZipImportParticipant = {
-    parse: (authority, input) => port.parse(authority, decodeArchive(input.archive)),
-    commit: (authority, input) =>
-      port.commit(authority, decodeArchive(input.archive), input.decisions),
-  }
-  return Object.freeze(participant)
+  return Object.freeze({
+    async parse(authority, input) {
+      return await previewSkillZip(ports, authority, decodeArchive(input.archive))
+    },
+    async commit(authority, input) {
+      return await commitSkillZip(ports, authority, decodeArchive(input.archive), input.decisions)
+    },
+  } satisfies SkillZipImportParticipant)
 }

@@ -13,7 +13,7 @@ export function workgroupState(
   if (!state && facts.subjectKind !== 'workgroup' && config === null) return null
   return {
     row: {
-      // resource-catalog/infrastructure/legacy/workgroup/state.ts:170 — engine default row.
+      // The row the engine of that time began with.
       ...(state?.values ?? {
         task_id: text(task, 'id'),
         gate_status: 'idle',

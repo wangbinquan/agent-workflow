@@ -17,7 +17,6 @@ import { first } from '@/platform/persistence/queryHelpers'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { isOwnerNameUniqueViolation, ownerScopedNameWhere } from './ownerScopedName'
-import { ConflictError, staleConflictError } from '@/platform/errors/domainErrors'
 
 import type {
   SkillCreateMutation,
@@ -26,7 +25,9 @@ import type {
   SkillVersionMutation,
   SkillVersionMutationResult,
 } from '../application/ports/skillMutation'
+import type { ReferencingResource } from '../application/ports/referenceLookup'
 import { initialPrivateResourceAcl } from '../application/resourceDefaults'
+import { skillChanged, skillNameInUse } from '../domain/skills/skillConflicts'
 import {
   planSkillVersionCommit,
   skillVersionCompositeDrifted,
@@ -34,16 +35,12 @@ import {
 } from '../domain/skills/skillVersionCommit'
 import { capturedSkillTreeColumns } from './databaseSkillTrees'
 import { skillFilesRel, skillVersionRelPath } from '../../../platform/content/locations/skill'
-import {
-  findAgentsUsingManagedSkill,
-  type SkillReferencingAgentRow,
-} from './legacy/skillReferenceGuard'
 import { createAgentSkillReferenceLookup } from './referenceLookup'
 import { readSkillVersionCompositeLive } from './skillVersionCommitParticipant'
 
 /** 删除提交前仍被 agent 引用；场景在补偿之后按调用者可见性披露引用并转成 409 `skill-in-use`。 */
 export class SkillDeleteReferencedError extends Error {
-  constructor(public readonly refs: SkillReferencingAgentRow[]) {
+  constructor(public readonly refs: readonly ReferencingResource[]) {
     super(`managed skill gained ${refs.length} agent reference(s) before delete commit`)
     this.name = 'SkillDeleteReferencedError'
   }
@@ -53,17 +50,6 @@ export class SkillDeleteReferencedError extends Error {
 function isOwnerNameConflict(tx: PersistenceTx, error: unknown): boolean {
   const target = engineOf(tx).uniqueViolationTarget(error)
   return target !== undefined && /skills[._](?:owner|name)/i.test(target)
-}
-
-export function skillNameInUse(name: string): ConflictError {
-  return new ConflictError('skill-name-in-use', `skill '${name}' already exists`)
-}
-
-function staleSkill(skillId: string, message?: string): Error {
-  return staleConflictError(
-    'skill',
-    message ?? `skill '${skillId}' changed since this operation started; reload and retry`,
-  )
 }
 
 export function createSkillMutationParticipant(tx: PersistenceTx): SkillMutationParticipant {
@@ -136,8 +122,8 @@ export function createSkillMutationParticipant(tx: PersistenceTx): SkillMutation
         (skillVersionCompositeFenceRequested(input.fence) &&
           skillVersionCompositeDrifted(live, input.fence))
       )
-        throw staleSkill(input.skillId, input.fence.staleMessage)
-      if (input.versionIndex !== live.contentVersion + 1) throw staleSkill(input.skillId)
+        throw skillChanged(input.skillId, input.fence.staleMessage)
+      if (input.versionIndex !== live.contentVersion + 1) throw skillChanged(input.skillId)
       const { skills, skillVersions } = tablesOf(tx)
       const row = await first(
         tx
@@ -146,7 +132,7 @@ export function createSkillMutationParticipant(tx: PersistenceTx): SkillMutation
           .where(eq(skills.id, input.skillId))
           .limit(1),
       )
-      if (row === undefined) throw staleSkill(input.skillId)
+      if (row === undefined) throw skillChanged(input.skillId)
       const descriptionChanged =
         input.description !== undefined && input.description !== row.description
       if ((input.advance ?? 'on-change') === 'on-change' && !descriptionChanged) {
@@ -213,7 +199,7 @@ export function createSkillMutationParticipant(tx: PersistenceTx): SkillMutation
           )
           .returning({ id: skills.id }),
       )
-      if (changed === undefined) throw staleSkill(input.skillId, input.fence.staleMessage)
+      if (changed === undefined) throw skillChanged(input.skillId, input.fence.staleMessage)
       const { filesPath, ...versionRow } = plan.versionRow
       try {
         await insertOne(tx, skillVersions, {
@@ -228,7 +214,7 @@ export function createSkillMutationParticipant(tx: PersistenceTx): SkillMutation
       } catch (error) {
         // 上面的 CAS 已推进 contentVersion，同一版本号的行只可能是并发写入留下的：按 stale 退回。
         if (engineOf(tx).uniqueViolationTarget(error) !== undefined)
-          throw staleSkill(input.skillId, input.fence.staleMessage)
+          throw skillChanged(input.skillId, input.fence.staleMessage)
         throw error
       }
       await input.hooks?.after?.(input.versionIndex)
@@ -244,12 +230,9 @@ export function createSkillMutationParticipant(tx: PersistenceTx): SkillMutation
       if (input.fence !== undefined && skillVersionCompositeFenceRequested(input.fence)) {
         const live = await readSkillVersionCompositeLive(tx, input.skillId)
         if (skillVersionCompositeDrifted(live, input.fence))
-          throw staleSkill(input.skillId, input.fence.staleMessage)
+          throw skillChanged(input.skillId, input.fence.staleMessage)
       }
-      const refs = await findAgentsUsingManagedSkill(
-        createAgentSkillReferenceLookup(tx),
-        input.skillId,
-      )
+      const refs = await createAgentSkillReferenceLookup(tx).find(input.skillId)
       if (refs.length > 0) throw new SkillDeleteReferencedError(refs)
       const { skills } = tablesOf(tx)
       await tx.delete(skills).where(eq(skills.id, input.skillId))

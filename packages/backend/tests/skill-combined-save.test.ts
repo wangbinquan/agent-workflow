@@ -19,9 +19,11 @@ import {
   listSkills,
   readSkillContent,
   saveSkillWithToken,
+  skillWriteStoreOf,
   writeSkillContent,
 } from './helpers/skillUseCases'
 import type { SkillContentReference } from '../src/modules/resource-catalog/application/skills/contentReader'
+import { renderSkillMarkdown } from '../src/modules/resource-catalog/domain/skills/skillMarkdown'
 import { createFileSkillContentReader } from '../src/modules/resource-catalog/infrastructure/local/fileSkillContentReader'
 import { describeEachProvider } from './helpers/eachProvider'
 import { ConflictError, ValidationError } from '../src/platform/errors/domainErrors'
@@ -143,29 +145,46 @@ describeEachProvider('RFC-170 T4 — combined save with token OCC', (harness) =>
     expect(s2.bodyMd).toBe('v2')
   })
 
-  // RFC-170 T-BSAFE③ (Codex F1-review): the outer skillTokenMatches in
-  // saveSkillWithToken is only a pre-check; the ATOMIC guard is commitSkillVersion's
-  // in-tx composite fence, which saveSkillWithToken now feeds via writeSkillContent's
-  // `expected`. These lock that a stale expected — the state a request would resume
-  // with after a concurrent write slipped between its pre-check and its own tx — is
-  // rejected, so the async gap can't LWW-clobber / ABA-redirect.
-  test('managed: writeSkillContent with a stale expected.contentVersion → 409 (in-tx concurrent-save fence)', async () => {
+  // RFC-170 T-BSAFE③ (Codex F1-review): comparing the token before the save is only a
+  // pre-check; the ATOMIC guard is the fence the write store checks in its transaction.
+  // These hand it a stale one — the state a request would resume with after a concurrent
+  // write slipped between its pre-check and its own tx — and it is rejected, so the async
+  // gap can't LWW-clobber / ABA-redirect.
+  const writeMain = (
+    bodyMd: string,
+    fence: { expectedSkillId: string; expectedVersion: number; expectedMetaRevision: number },
+  ) =>
+    skillWriteStoreOf(db, fsOpts).advance({
+      skillId: fenced,
+      change: {
+        kind: 'write-main',
+        content: Buffer.from(
+          renderSkillMarkdown({ name: 'foo', description: 'd0', bodyMd, frontmatterExtra: {} }),
+        ),
+      },
+      authorUserId: 'u',
+      fence,
+    })
+  let fenced: string
+
+  test('a write with a stale content version → 409 (in-tx concurrent-save fence)', async () => {
     const foo = (await getSkill(db, 'foo'))!
-    // Another writer advances the version out-of-band (no expected → unfenced).
+    // Another writer advances the version out-of-band.
     await writeSkillContent(db, fsOpts, skillId, { bodyMd: 'other-writer' }, 'u2')
-    // Request A resumes with its pre-drift expected (the old contentVersion).
+    // Request A resumes with its pre-drift fence (the old contentVersion).
+    fenced = foo.id
     await expect(
-      writeSkillContent(db, fsOpts, skillId, { bodyMd: 'mine' }, 'u', {
-        skillId: foo.id,
-        contentVersion: foo.contentVersion,
-        metaRevision: 0, // fresh skill; a body write does not bump meta_revision
+      writeMain('mine', {
+        expectedSkillId: foo.id,
+        expectedVersion: foo.contentVersion,
+        expectedMetaRevision: 0, // fresh skill; a body write does not bump meta_revision
       }),
     ).rejects.toBeInstanceOf(ConflictError)
     // B's content stands; A's stale write did NOT apply.
     expect((await readSkillContent(db, fsOpts, skillId)).bodyMd.trim()).toBe('other-writer')
   })
 
-  test('managed: writeSkillContent with a stale skillId (delete→recreate ABA) → 409', async () => {
+  test('a write with a stale skill id (delete→recreate ABA) → 409', async () => {
     const staleId = (await getSkill(db, 'foo'))!.id
     await deleteSkill(db, fsOpts, staleId, T6_ACTOR)
     await createManagedSkill(db, fsOpts, {
@@ -177,11 +196,12 @@ describeEachProvider('RFC-170 T4 — combined save with token OCC', (harness) =>
     const recreated = (await getSkill(db, 'foo'))!
     // contentVersion + metaRevision are made to MATCH the recreated row so ONLY the
     // stale skillId differs — isolating the ABA leg of the fence.
+    fenced = recreated.id
     await expect(
-      writeSkillContent(db, fsOpts, recreated.id, { bodyMd: 'mine' }, 'u', {
-        skillId: staleId,
-        contentVersion: recreated.contentVersion,
-        metaRevision: 0, // recreated skill is fresh (meta_revision 0)
+      writeMain('mine', {
+        expectedSkillId: staleId,
+        expectedVersion: recreated.contentVersion,
+        expectedMetaRevision: 0, // recreated skill is fresh (meta_revision 0)
       }),
     ).rejects.toBeInstanceOf(ConflictError)
   })
@@ -191,7 +211,7 @@ describeEachProvider('RFC-170 T4 — combined save with token OCC', (harness) =>
   // content in the await window would otherwise hit the no-op and return the
   // substitute skill's row/token to the stale request. The prior ABA test writes
   // changed content (skips the no-op); this one writes IDENTICAL content.
-  test('managed: an IDENTICAL-content write with a stale skillId → 409 (no-op path is fenced too)', async () => {
+  test('an IDENTICAL-content write with a stale skill id → 409 (no-op path is fenced too)', async () => {
     const staleId = (await getSkill(db, 'foo'))!.id
     await deleteSkill(db, fsOpts, staleId, T6_ACTOR)
     await createManagedSkill(db, fsOpts, {
@@ -203,11 +223,12 @@ describeEachProvider('RFC-170 T4 — combined save with token OCC', (harness) =>
     const recreated = (await getSkill(db, 'foo'))!
     // Same description + body ⇒ the write is a NO-OP (hash matches the recreated
     // skill's SKILL.md). Only the stale skillId differs — must still 409.
+    fenced = recreated.id
     await expect(
-      writeSkillContent(db, fsOpts, recreated.id, { description: 'd0', bodyMd: 'body0' }, 'u', {
-        skillId: staleId,
-        contentVersion: recreated.contentVersion,
-        metaRevision: 0,
+      writeMain('body0', {
+        expectedSkillId: staleId,
+        expectedVersion: recreated.contentVersion,
+        expectedMetaRevision: 0,
       }),
     ).rejects.toBeInstanceOf(ConflictError)
   })

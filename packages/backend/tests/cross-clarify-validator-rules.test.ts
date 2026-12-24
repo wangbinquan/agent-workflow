@@ -11,8 +11,7 @@
 //
 // LOCKS:
 //   1. All 7 rule codes are referenced by literal in
-//      `packages/backend/src/modules/resource-catalog/domain/workflowValidator.ts` (RFC-493; was
-//      `infrastructure/legacy/workflow.validator.ts`).
+//      `packages/backend/src/modules/resource-catalog/domain/workflowValidator.ts`.
 //   2. All 7 rule codes appear as `toContain('<code>')` assertions in
 //      `packages/backend/tests/workflow-validator-cross-clarify-rfc056.test.ts`.
 //   3. The literal `topology-cycle` whitelist exemption for cross-clarify

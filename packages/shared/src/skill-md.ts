@@ -11,7 +11,7 @@ import { parse as parseYaml } from 'yaml'
 /**
  * RFC-169 — is `relPath` the skill's protected main file (root `SKILL.md`)?
  *
- * The file-tree endpoints (`writeSkillFile` / `deleteSkillFile`) must never
+ * The file-tree endpoints (a file written, a file deleted) must never
  * write or delete the main file through an arbitrary relative path — users edit
  * it exclusively through `PUT /api/skills/:id/content`. Before RFC-169 the
  * write path had NO check at all (adding a file literally named `SKILL.md`

@@ -37,7 +37,6 @@ import { backendUnits, importEdges, repoTsFiles, sourceUnit } from './architectu
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
-const RC = 'modules/resource-catalog/'
 
 const DELETED = [
   'services/backup',
@@ -70,9 +69,6 @@ const DELETED = [
   'services/workflowLaunchInputs',
   'services/workgroup/askerKey',
   'services/workgroup/constants',
-  RC + 'infrastructure/legacy/workflowLaunchInputs',
-  RC + 'infrastructure/legacy/workgroup/askerKey',
-  RC + 'infrastructure/legacy/workgroup/constants',
 ]
 
 /** The one-hop re-exports this RFC leaves, with their exact production consumers (design §4). */
@@ -132,7 +128,8 @@ function importsMatching(
 }
 
 describe('RFC-454 —— 转出删除', () => {
-  test('30 个转出与 3 个失去消费方的 legacy 文件都不存在', () => {
+  // 同时删掉的 3 个失去消费方的文件在 resource-catalog 的旧目录里；整个目录随 RFC-738 不在了，由它的守卫看住。
+  test('30 个转出都不存在', () => {
     for (const file of DELETED)
       expect([file, existsSync(join(SRC, `${file}.ts`))]).toEqual([file, false])
   })

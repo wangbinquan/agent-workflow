@@ -359,10 +359,10 @@ describeEachProvider('RFC-101 skill version persistence', (harness) => {
   })
 })
 
-// --- source-text guard: SKILL.md writes funnel through commitSkillVersion ---
+// --- source-text guard: a save writes through the write store, never to the files itself ---
 
 describe('write-path single funnel (source guard)', () => {
-  test('skill.ts no longer writes SKILL.md outside commitSkillVersion', async () => {
+  test('the skill use cases reach no file system: SKILL.md changes as a version', async () => {
     const src = readFileSync(
       resolve(
         import.meta.dir,
@@ -370,16 +370,15 @@ describe('write-path single funnel (source guard)', () => {
         'src',
         'modules',
         'resource-catalog',
-        'infrastructure',
-        'legacy',
-        'skill.ts',
+        'application',
+        'skills',
+        'skillWrites.ts',
       ),
       'utf-8',
     )
-    // The only writeFileSync(...) calls remaining must be inside produce()
-    // closures handed to commitSkillVersion — never a direct write to the live
-    // root's SKILL.md (which would bypass versioning).
-    expect(src).not.toContain("writeFileSync(join(root, 'SKILL.md')")
-    expect(src).toContain('await commitSkillVersion(')
+    // A direct write to the live root's SKILL.md would bypass versioning.
+    expect(src).not.toMatch(/node:fs|writeFile(?:Sync)?\(/)
+    expect(src).toContain("kind: 'write-main'")
+    expect(src).toContain('await writes.advance(')
   })
 })

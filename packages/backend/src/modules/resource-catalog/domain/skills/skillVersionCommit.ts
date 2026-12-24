@@ -1,7 +1,7 @@
 // RFC-353 T6（RFC-294 W4-E3）—— 「推进一个技能版本」这件事的**纯判据与纯写入计划**。
 //
 // 在它之前，同一件事在仓里有两处手抄：
-//   ① `infrastructure/legacy/skillVersion.ts#commitSkillVersionInTx`（编辑器 / 导入 / 回滚都走它）；
+//   ① 技能自己的版本漏斗（编辑器 / 导入 / 回滚都走它；RFC-401 起是唯一的写入参与者）；
 //   ② knowledge-evolution 的融合 `apply()`，SQLite 与 PostgreSQL 各抄一份。
 // 三份的字段集合本来一致，但 ② 的复合前置条件只比了 `contentVersion` / `metaRevision`
 // 两项，① 还比 `skillId` / owner / aclRevision / visibility ——同一判据抄多份必漂的老毛病

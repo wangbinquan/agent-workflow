@@ -1,8 +1,7 @@
 // RFC-164 follow-up — the /tasks list must link a workgroup task to its GROUP,
 // not to the builtin `__workgroup_host__` workflow it is FK-anchored to (tasks
 // .workflow_id / workflow_snapshot are NOT NULL, so every workgroup task points
-// at the shared host workflow — see
-// modules/resource-catalog/infrastructure/legacy/workgroup/launch.ts).
+// at the shared host workflow).
 //
 // Before the fix the list showed `workflowName` (=== "__workgroup_host__") and
 // linked to /workflows/$hostId. This locks the data half of the fix: listTasks

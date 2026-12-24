@@ -2,7 +2,7 @@
 // skill_operations / skill_operation_locks belong to the skill rule's groups (no longer the
 // generic copy) and that, with automatic resolution, a skill disposed of because an operation
 // was interrupted ends that operation: the operation converts with active=0 and its lock is set
-// aside, for each of the four recovery directions of skillOpRecovery.ts. The converted rows are
+// aside, for each of the four recovery directions of skillOperationHandlers.ts. The converted rows are
 // then put through the new version's skill-operation recovery boot step
 // (skillCatalogBootAdapter.recoverOperations), which must accept them — while the same rows
 // carried over unchanged are refused, which is why the settlement exists. With operator

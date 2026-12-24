@@ -13,7 +13,7 @@
 // WHERE；标记谁、写哪几列、按什么顺序返回只有 `domain/fusionMembership` 那一处。
 //
 // 为什么要有这个工厂：在它之前，PostgreSQL 侧的技能回滚已经经参与者注入拿到 memory 的半边，
-// SQLite 侧却是 resource-catalog 的 `legacy/skillVersion.ts` 直接
+// SQLite 侧却是 resource-catalog 的技能版本文件直接
 // `import { unfuseMemoriesTx } from '@/services/memory'`——同一件事两条取用路径，
 // 其中一条还穿过一个 legacy facade。
 

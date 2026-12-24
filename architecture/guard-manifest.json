@@ -5681,7 +5681,7 @@
     {
       "id": "use-cases-live-in-application",
       "source": "RFC-294 design §3 常驻规则 10；RFC-737 design §6.1",
-      "statement": "点名的用例入口（评审、反问与问题分发、任务的成员 / 修复 / 取消与删除 / 续跑与重试 / 路由命令与查询、群组房间、子任务与融合的起动、员工任务的成员）在 application 与 domain，不回到 infrastructure；语句在 infrastructure 的 store。没有点名的由对账看：技能的用例还在 resource-catalog 的 infrastructure/legacy/，由 RFC-738 搬出。"
+      "statement": "点名的用例入口（评审、反问与问题分发、任务的成员 / 修复 / 取消与删除 / 续跑与重试 / 路由命令与查询、群组房间、子任务与融合的起动、员工任务的成员、技能的正文 / 版本 / 压缩包导入）在 application 与 domain，不回到 infrastructure；语句在 infrastructure 的 store。没有点名的由对账看。"
     },
     {
       "id": "an-operation-is-declared-once-by-its-owner",

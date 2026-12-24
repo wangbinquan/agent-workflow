@@ -13,7 +13,7 @@ import { ulid } from 'ulid'
 import { createAtomicApplyClaimStore } from '@/platform/atomic-apply/infrastructure/claimStore'
 import { createAtomicApply } from '@/platform/atomic-apply/stateMachine'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
-import { NotFoundError, staleConflictError } from '@/platform/errors/domainErrors'
+import { NotFoundError } from '@/platform/errors/domainErrors'
 import { createLogger } from '@/platform/logging/logger'
 import { first } from '@/platform/persistence/queryHelpers'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -32,6 +32,7 @@ import type {
   SkillVersionContentStore,
   SkillVersionPublication,
 } from '../application/skills/versionContentStore'
+import { skillChanged } from '../domain/skills/skillConflicts'
 import type { SkillVersionCompositeExpectation } from '../domain/skills/skillVersionCommit'
 import {
   skillVersionCompositeDrifted,
@@ -129,13 +130,6 @@ export function publicationOfSkillArtifact(
     stagingRef: artifact.stagingRef,
     versionRef: artifact.versionRef,
   }
-}
-
-function staleSkill(skillId: string, message?: string): Error {
-  return staleConflictError(
-    'skill',
-    message ?? `skill '${skillId}' changed since this operation started; reload and retry`,
-  )
 }
 
 /** 提交前按工件逆序补偿；返回未完成的错误（交给 AtomicApply 记为可重试）。 */
@@ -238,7 +232,7 @@ export function createSkillApplyScene(dependencies: SkillApplySceneDependencies)
       fence.expectedVersion !== undefined &&
       fence.expectedVersion !== current.contentVersion
     )
-      throw staleSkill(
+      throw skillChanged(
         request.skillId,
         fence.staleMessage ??
           `skill '${current.name}' is at version ${current.contentVersion}, expected ${fence.expectedVersion}; reload and retry`,
@@ -286,7 +280,7 @@ export function createSkillApplyScene(dependencies: SkillApplySceneDependencies)
             (skillVersionCompositeFenceRequested(fence) &&
               skillVersionCompositeDrifted(live, fence))
           )
-            throw staleSkill(request.skillId, fence.staleMessage)
+            throw skillChanged(request.skillId, fence.staleMessage)
           result = {
             outcome: 'already-current',
             versionIndex: live.contentVersion,
@@ -423,7 +417,7 @@ export function createSkillApplyScene(dependencies: SkillApplySceneDependencies)
           request.fence,
         )
       )
-        throw staleSkill(request.skillId, request.fence.staleMessage)
+        throw skillChanged(request.skillId, request.fence.staleMessage)
     }
     const journalId = await claim(request.skillId, 'delete', assertFence)
     await machine.execute({

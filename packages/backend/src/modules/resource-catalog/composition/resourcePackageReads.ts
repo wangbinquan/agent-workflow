@@ -8,7 +8,8 @@ import {
   createResourcePackageOwnedResourceLookup,
   createResourcePackageReadPort,
 } from '../infrastructure/packageResourceRows'
-import { readPackageSkillTree } from '../infrastructure/packageSkillTree'
+import { createSkillRowReads } from '../infrastructure/skills/skillRowReads'
+import { readPackageSkillTree } from '../application/package/skillTree'
 import type { SkillPackageContentReader } from '../application/skills/packageContentReader'
 import type { ResourceCatalogAccountReadsFactory } from '../application/ports/accountReads'
 import type { CapabilityTemplatePackageRows } from '../application/ports/capabilityTemplatePackageOwner'
@@ -31,10 +32,11 @@ export function composeResourcePackageReads(input: {
   /** RFC-667: the capability template rows of their owner (the package runtime's owner arm carries them). */
   readonly capabilityTemplates: CapabilityTemplatePackageRows
 }): ResourcePackageReadsComposition {
+  const skills = createSkillRowReads(input.db)
   return Object.freeze({
     resources: createResourcePackageOwnedResourceLookup(input.db, input.capabilityTemplates),
     reads: createResourcePackageReadPort(input.db, input.accounts, input.capabilityTemplates),
     readSkillTree: (skillId: string) =>
-      readPackageSkillTree(input.db, input.skillPackageContent, skillId),
+      readPackageSkillTree(skills, input.skillPackageContent, skillId),
   })
 }

@@ -2,8 +2,7 @@
 //
 // RFC-207 §1.3 / §3.7.2：唯一的判定点——派发侧把它同时喂给协议块（是否邀请反问）与
 // `clarifyEnabled`（是否接受反问），信封侧取反；判两次就会出现「提示邀请了一个 runner 随后
-// 拒绝的问题」，白白烧掉协议重试预算。此前该判定只有 SQLite 的 legacy 实现
-// （`resource-catalog/infrastructure/legacy/workgroup/lifecycle.ts#resolveWgClarifyAllowed`），
+// 拒绝的问题」，白白烧掉协议重试预算。此前该判定只有 SQLite 的旧实现（在 resource-catalog 里），
 // PostgreSQL 走的中立回合驱动把它简化成「有人类成员且预算 > 0」（不查已问次数、不查 stop）。
 // 反问轮与节点 directive 都归 collaboration 所有，判定也落在这里。
 //

@@ -30,10 +30,24 @@ import type {
   RestoreSkillVersionCatalogInput,
   WriteSkillFileCatalogInput,
 } from './operationContracts'
-import type { SkillAccessPort, SkillDeleteConfirmationPort, SkillRepository } from './ports'
+import type { SkillContentBinding } from '../ports/skillContentBinding'
+import type { AgentSkillReferenceLookup } from '../ports/referenceLookup'
+import type {
+  SkillAccessPort,
+  SkillDeleteConfirmationPort,
+  SkillRowReads,
+  SkillWriteStore,
+} from './ports'
+import { createSkillContentQueries } from './skillContentQueries'
+import { createSkillVersions } from './skillVersions'
+import { createSkillWrites } from './skillWrites'
+import { createSkillZipImportParticipant } from './skillZipImport'
 
-export interface SkillApplicationDependencies {
-  readonly repository: SkillRepository
+export interface SkillApplicationPorts {
+  readonly rows: SkillRowReads
+  readonly content: Pick<SkillContentBinding, 'content' | 'versionReader' | 'liveFiles'>
+  readonly writes: SkillWriteStore
+  readonly references: AgentSkillReferenceLookup
   readonly access: SkillAccessPort
   readonly confirmations: SkillDeleteConfirmationPort
 }
@@ -71,13 +85,23 @@ function requireVersion(raw: string, field: string): number {
   return version
 }
 
-export function createSkillApplication(deps: SkillApplicationDependencies) {
+/**
+ * The skill operations as the transports call them: each parses its request, finds the skill the caller may see, settles
+ * whether the caller may change it, and hands on to the use case.
+ */
+export function createSkillApplication(ports: SkillApplicationPorts) {
+  const { rows, access, confirmations } = ports
+  const reader = ports.content.content
+  const pages = createSkillContentQueries({ rows, reader })
+  const writes = createSkillWrites({ ...ports, reader, liveFiles: ports.content.liveFiles, pages })
+  const versions = createSkillVersions({ ...ports, reader: ports.content.versionReader })
+
   async function loadVisible(
     authority: SkillOperationContext,
     id: string,
   ): Promise<SkillCatalogResource> {
-    const skill = await deps.repository.get(id)
-    if (skill === null || !(await deps.access.canView(authority, skill))) {
+    const skill = await rows.get(id)
+    if (skill === null || !(await access.canView(authority, skill))) {
       throw new NotFoundError('skill-not-found', 'skill not found')
     }
     return skill
@@ -85,50 +109,47 @@ export function createSkillApplication(deps: SkillApplicationDependencies) {
 
   const queries: SkillQueries = Object.freeze({
     async list(authority: SkillOperationContext): Promise<readonly SkillCatalogResource[]> {
-      return deps.access.filterVisible(authority, await deps.repository.list())
+      return access.filterVisible(authority, await rows.list())
     },
     async get(
       authority: SkillOperationContext,
       input: GetSkillCatalogInput,
     ): Promise<SkillCatalogResource | null> {
-      const skill = await deps.repository.get(input.id)
-      if (skill === null || !(await deps.access.canView(authority, skill))) return null
+      const skill = await rows.get(input.id)
+      if (skill === null || !(await access.canView(authority, skill))) return null
       return skill
     },
     async content(authority: SkillOperationContext, input: GetSkillContentCatalogInput) {
-      const skill = await loadVisible(authority, input.id)
-      return deps.repository.readContent(skill.id)
+      return pages.read(await loadVisible(authority, input.id))
     },
   } satisfies SkillQueries)
 
   const fileQueries: SkillFileQueries = Object.freeze({
     async list(authority: SkillOperationContext, input: ListSkillFilesCatalogInput) {
-      const skill = await loadVisible(authority, input.id)
-      return deps.repository.listFiles(skill.id)
+      return pages.listFiles(await loadVisible(authority, input.id))
     },
     async read(authority: SkillOperationContext, input: ReadSkillFileCatalogInput) {
       const skill = await loadVisible(authority, input.id)
       const path = requirePath(input.path)
-      return Object.freeze({ path, content: await deps.repository.readFile(skill.id, path) })
+      return Object.freeze({ path, content: await pages.readFile(skill, path) })
     },
   } satisfies SkillFileQueries)
 
   const versionQueries: SkillVersionQueries = Object.freeze({
     async list(authority: SkillOperationContext, input: ListSkillVersionsCatalogInput) {
-      const skill = await loadVisible(authority, input.id)
-      return deps.repository.listVersions(skill.id)
+      return versions.list(await loadVisible(authority, input.id))
     },
     async diff(authority: SkillOperationContext, input: DiffSkillVersionsCatalogInput) {
       const skill = await loadVisible(authority, input.id)
-      return deps.repository.diffVersions(
-        skill.id,
+      return versions.diff(
+        skill,
         requireVersion(input.from, 'from'),
         requireVersion(input.to, 'to'),
       )
     },
     async content(authority: SkillOperationContext, input: GetSkillVersionContentCatalogInput) {
       const skill = await loadVisible(authority, input.id)
-      return deps.repository.getVersionContent(skill.id, requireVersion(input.version, 'v'))
+      return versions.read(skill, requireVersion(input.version, 'v'))
     },
   } satisfies SkillVersionQueries)
 
@@ -140,7 +161,7 @@ export function createSkillApplication(deps: SkillApplicationDependencies) {
           issues: parsed.error.issues,
         })
       }
-      return deps.repository.create(authority, parsed.data)
+      return writes.create(authority, parsed.data)
     },
     async save(authority: SkillOperationContext, input: SaveSkillCatalogInput) {
       const parsed = CombinedSaveSkillSchema.safeParse(jsonOrEmpty(input.submission.body))
@@ -150,24 +171,24 @@ export function createSkillApplication(deps: SkillApplicationDependencies) {
         })
       }
       const current = await loadVisible(authority, input.id)
-      await deps.access.requireResourceEdit(authority, current)
-      return deps.repository.save(authority, current, parsed.data)
+      await access.requireResourceEdit(authority, current)
+      return writes.save(authority, current, parsed.data)
     },
     async delete(
       authority: SkillOperationContext,
       input: DeleteSkillCatalogInput,
     ): Promise<DeleteSkillCatalogReceipt> {
       const current = await loadVisible(authority, input.id)
-      await deps.access.requireResourceGovern(authority, current)
+      await access.requireResourceGovern(authority, current)
       const body = jsonOrInvalid(input.submission.body)
-      deps.confirmations.assertResource(body, current.name)
+      confirmations.assertResource(body, current.name)
       const parsed = DeleteSkillSchema.safeParse(body)
       if (!parsed.success) {
         throw new ValidationError('skill-delete-invalid', 'invalid skill delete payload', {
           issues: parsed.error.issues,
         })
       }
-      await deps.repository.delete(authority, current, parsed.data)
+      await writes.delete(authority, current, parsed.data)
       return Object.freeze({ deleted: current })
     },
   })
@@ -182,15 +203,15 @@ export function createSkillApplication(deps: SkillApplicationDependencies) {
         })
       }
       const current = await loadVisible(authority, input.id)
-      await deps.access.requireResourceEdit(authority, current)
-      return deps.repository.writeFile(authority, current, path, parsed.data)
+      await access.requireResourceEdit(authority, current)
+      return writes.writeFile(authority, current, path, parsed.data)
     },
     async delete(authority, input: DeleteSkillFileCatalogInput) {
       const current = await loadVisible(authority, input.id)
-      await deps.access.requireResourceEdit(authority, current)
+      await access.requireResourceEdit(authority, current)
       const path = requirePath(input.path)
-      deps.confirmations.assertFile(jsonOrInvalid(input.submission.body), path, authority.source)
-      return deps.repository.deleteFile(authority, current, path, input.expectedToken)
+      confirmations.assertFile(jsonOrInvalid(input.submission.body), path, authority.source)
+      return writes.deleteFile(authority, current, path, input.expectedToken)
     },
   } satisfies SkillFileCommands)
 
@@ -203,13 +224,8 @@ export function createSkillApplication(deps: SkillApplicationDependencies) {
         })
       }
       const current = await loadVisible(authority, input.id)
-      await deps.access.requireResourceEdit(authority, current)
-      return deps.repository.restoreVersion(
-        authority,
-        current,
-        requireVersion(input.version, 'v'),
-        parsed.data,
-      )
+      await access.requireResourceEdit(authority, current)
+      return versions.restore(authority, current, requireVersion(input.version, 'v'), parsed.data)
     },
   } satisfies SkillVersionCommands)
 
@@ -220,5 +236,12 @@ export function createSkillApplication(deps: SkillApplicationDependencies) {
     queries,
     fileQueries,
     versionQueries,
+    zipImport: createSkillZipImportParticipant({
+      rows,
+      access,
+      reader,
+      writes: ports.writes,
+      create: writes.createWith,
+    }),
   })
 }

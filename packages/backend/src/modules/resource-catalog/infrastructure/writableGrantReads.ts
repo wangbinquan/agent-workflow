@@ -1,5 +1,5 @@
-// 授权集的一个读法：某用户在一类资源里拿到 `write` 档的那些 id（技能 ZIP 导入判断「覆盖得了谁」，
-// `legacy/skill-zip.ts`）。其余读法都在 `resourceVisibility.ts`。
+// 授权集的一个读法：某用户在一类资源里拿到 `write` 档的那些 id（技能 ZIP 预览判断「覆盖得了谁」，
+// `application/skills/skillZipPreview.ts`）。其余读法都在 `resourceVisibility.ts`。
 
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { GrantResourceType } from '@agent-workflow/shared'

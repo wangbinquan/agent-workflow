@@ -55,7 +55,7 @@ export function composeIntentApplyResourceBinding(
 // RFC-355 T6 —— intent 恢复路径要的技能工件补偿原语，由 RC 提供、bootstrap 注入。
 //
 // intent 的 `ArtifactLifecycle` 负责编排「补偿 / 前滚」，但被补偿的对象是 RC 的技能工件。
-// 此前 intent 直接深取 `infrastructure/legacy/*`（RFC-317 R2 禁止）；现在 intent 只声明它要的
+// 此前 intent 直接深取本模块 infrastructure 里的技能文件（RFC-317 R2 禁止）；现在 intent 只声明它要的
 // 窄端口（`modules/intent/application/ports/skillArtifactCompensation.ts`），实现从这里出。
 //
 // RFC-359 —— 此处此前是一对（`composeSqliteSkillArtifactCompensation` 走 legacy 的

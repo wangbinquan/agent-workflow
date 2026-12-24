@@ -11,7 +11,7 @@ export const headReferenceTraversals = {
     ],
   },
   legacy: {
-    path: 'packages/backend/src/modules/resource-catalog/infrastructure/legacy/resourceRefs.ts',
+    path: 'resourceRefs.ts of resource-catalog, gone since RFC-738',
     names: ['extractWorkflowAgentRefs'],
     functions: [
       "export function extractWorkflowAgentRefs(def: {\n  nodes?: ReadonlyArray<Record<string, unknown>>\n}): Set<string> {\n  const out = new Set<string>()\n  for (const node of def.nodes ?? []) {\n    if (typeof node !== 'object' || node === null) continue\n    if (node.kind !== 'agent-single') continue\n    const ref = typeof node.agentId === 'string' && node.agentId.length > 0 ? node.agentId : null\n    if (ref !== null) out.add(ref)\n  }\n  return out\n}",

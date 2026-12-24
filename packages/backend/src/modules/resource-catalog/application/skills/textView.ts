@@ -10,6 +10,10 @@ export function skillTextView(bytes: Uint8Array, policy: SkillTextViewPolicy): s
     ? new TextDecoder().decode(bytes)
     : Buffer.from(bytes).toString('utf8')
 }
+/** A text file as it lies there, a byte order mark included: what a write that would change nothing has to give back. */
+export function decodeSkillText(bytes: Uint8Array): string {
+  return skillTextView(bytes, { textBom: 'preserve' })
+}
 export function skillTextBytes(text: string): Uint8Array {
   return Buffer.from(text, 'utf8')
 }

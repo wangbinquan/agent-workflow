@@ -24,9 +24,9 @@ import { contentRowColumns } from '@/platform/content/infrastructure/contentStor
 // # 这份对拍先在两个旧实现上跑过，五条差异全部是它照出来的
 //
 // 判定：**真重复**。两侧读同一张 `skills` 表、同一棵 appHome 下的技能目录、产出同一个结构体，
-// 且 DB 读法（`getSkillById`）本来就吃 `PersistenceDb`——没有任何一处需要按引擎分叉。
+// 且技能行的读法本来就吃 `PersistenceDb`——没有任何一处需要按引擎分叉。
 // 差异是 PostgreSQL 那份**重写了一遍**而没抄全 SQLite 侧攒下来的语义，外加两条 SQLite 侧的静默
-// 降级。逐条（红 → 处置，处置写在 `infrastructure/packageSkillTree.ts` 的文件头）：
+// 降级。逐条（红 → 处置，处置写在 `application/package/skillTree.ts`）：
 //
 //   ① **内容版本快照 vs 活动目录**（最重）。旧 PostgreSQL 侧读 `LIVE-HALF-WRITTEN`、
 //      SQLite 侧读 `SNAPSHOT-AUTHORITATIVE`。用户可见：技能刚提交过新版本、活动目录里还留着
@@ -47,7 +47,7 @@ import { contentRowColumns } from '@/platform/content/infrastructure/contentStor
 // # 合一后这份对拍还锁什么
 //
 // 现在两个引擎跑的是**同一份**实现，所以它锁的是：这份中立实现在两个引擎上给用户的结果逐字
-// 相同——`getSkillById` 的行读、`reservation_state` 门、快照/活动目录的取舍都不因引擎而变。
+// 相同——技能行的读取、`reservation_state` 门、快照/活动目录的取舍都不因引擎而变。
 // 第一条 test 是**正向对照**：只断言「都拒绝 / 都为空」的用例，被一个「永远抛错」或「永远返回
 // 空树」的实现也能满足；那一条逐字断言 frontmatter / 正文 / 文件路径集合 / 每个文件的字节，
 // 任何退化实现都过不去。
@@ -60,9 +60,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import type { ResourcePackageSkillTree } from '@/modules/resource-catalog/application/package/ports'
+import { readPackageSkillTree } from '@/modules/resource-catalog/application/package/skillTree'
 // 合一后的那一份实现：同一段断言在两个引擎上各跑一遍。
 import { createFileSkillPackageContentReader } from '@/modules/resource-catalog/infrastructure/local/fileSkillPackageContentReader'
-import { readPackageSkillTree } from '@/modules/resource-catalog/infrastructure/packageSkillTree'
+import { createSkillRowReads } from '@/modules/resource-catalog/infrastructure/skills/skillRowReads'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 
 const SKILL_ID = '01JW8SKT00000000000000SKIL'
@@ -146,7 +147,7 @@ describeEachProvider('RFC-359 W8 —— 资源包技能树读出的双引擎对�
 
   function readTree(appHome: string, skillId = SKILL_ID): Promise<ResourcePackageSkillTree> {
     return readPackageSkillTree(
-      harness.db,
+      createSkillRowReads(harness.db),
       createFileSkillPackageContentReader(appHome, harness.db),
       skillId,
     )

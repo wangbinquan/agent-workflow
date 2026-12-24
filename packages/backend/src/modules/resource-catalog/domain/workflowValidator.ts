@@ -19,9 +19,9 @@
 // The validator is permissive about node shape (kind discriminators are loose
 // in the M1 schema), so per-kind fields are read defensively.
 //
-// RFC-493 (RFC-294 S13): moved verbatim from `infrastructure/legacy/workflow.validator.ts` into the domain — the validator,
-// its context types, candidate overlays and context projection / hashes are synchronous rules with no IO. The context
-// loaders that read agents, skills, plugins, MCPs and the call closure stay in that infrastructure file.
+// RFC-493 (RFC-294 S13): the validator, its context types, candidate overlays and context projection / hashes are
+// synchronous rules with no IO. What reads agents, skills, plugins, MCPs and the call closure for them is
+// `infrastructure/workflowValidationContext.ts`.
 
 import type {
   Agent,
@@ -210,7 +210,7 @@ export interface ValidatorMcpResource {
 
 export interface ValidatorContext {
   agents: Agent[]
-  skills: Skill[]
+  skills: readonly Skill[]
   /** RFC-228: canonical MCP inventory. Optional only for legacy pure callers. */
   mcps?: ValidatorMcpResource[]
   /**

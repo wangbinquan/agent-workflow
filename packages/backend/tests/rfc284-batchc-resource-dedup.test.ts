@@ -31,7 +31,6 @@ import {
   createAgentDependencyReferenceLookup,
 } from '../src/modules/resource-catalog/infrastructure/referenceLookup'
 import { createForeignResourceGrantRows } from '../src/modules/resource-catalog/infrastructure/foreignResourceGrantRows'
-import { findAgentsUsingManagedSkill } from '../src/modules/resource-catalog/infrastructure/legacy/skillReferenceGuard'
 import { findAgentsDependingOn } from './helpers/agentDeps'
 import { isOwnerNameUniqueViolation } from '../src/modules/resource-catalog/infrastructure/ownerScopedName'
 import { isVisibleToAudienceSnapshot } from '../src/modules/resource-catalog/domain/resourceAccess'
@@ -107,7 +106,7 @@ describeEachProvider('rfc284 批C T9 §2.1 — 反查泛型四域行为锁', (ha
       skills: '[{"kind":"project","skillId":"S1"}]',
     })
     await convertedAgentFixture(db, [hit, likeTrap, projectKind])
-    const refs = await findAgentsUsingManagedSkill(createAgentSkillReferenceLookup(db), 'S1')
+    const refs = await createAgentSkillReferenceLookup(db).find('S1')
     expect(refs.map((r) => r.name)).toEqual(['hit'])
   })
 
@@ -135,9 +134,10 @@ describeEachProvider('rfc284 批C T9 §2.1 — 反查泛型四域行为锁', (ha
 
 describe('rfc284 批C T9 §2.1 — 反查泛型四域结构锁', () => {
   test('结构锁：四域反查统一走关系表，workflow 走当前 revision 的依赖索引', () => {
-    for (const f of ['modules/resource-catalog/infrastructure/legacy/skillReferenceGuard.ts']) {
-      expect(SRC(f)).not.toContain('like(agents.')
-    }
+    // RFC-738: the skill's look-up is this one file; what wrapped it is gone.
+    expect(SRC('modules/resource-catalog/infrastructure/referenceLookup.ts')).not.toContain(
+      'like(agents.',
+    )
     // RFC-467: `agentDeps` (only the RFC-349 injection oracle used it) moved to the test helpers.
     expect(readFileSync(resolve(import.meta.dir, 'helpers', 'agentDeps.ts'), 'utf8')).not.toContain(
       'like(agents.',
@@ -423,13 +423,13 @@ describe('rfc284 批C T11 — 错误识别收编', () => {
         'skills_owner_name_unique',
       ),
     ).toBe(false)
-    // RFC-401 T5：skills 行只由唯一的 skill 写入参与者插入，它的那一处 catch 收编了同一个识别（结构锁）；legacy 的两处
-    // reserve 插入随旧生命周期删除。
-    const legacy = SRC('modules/resource-catalog/infrastructure/legacy/skill.ts')
+    // RFC-401 T5：skills 行只由唯一的 skill 写入参与者插入，它的那一处 catch 收编了同一个识别（结构锁）。RFC-738 起技能的
+    // 用例在 application，经写入端口到它；端口的实现不另认一遍。
+    const store = SRC('modules/resource-catalog/infrastructure/skills/skillWriteStore.ts')
     const participant = SRC('modules/resource-catalog/infrastructure/skillMutationParticipant.ts')
-    for (const src of [legacy, participant])
+    for (const src of [store, participant])
       expect(src).not.toContain('skills_owner_name_unique|UNIQUE constraint failed')
-    expect(legacy).not.toContain('isOwnerNameUniqueViolation(')
+    expect(store).not.toContain('isOwnerNameUniqueViolation(')
     expect(
       participant.split("isOwnerNameUniqueViolation(error, 'skills', 'skills_owner_name_unique')")
         .length - 1,

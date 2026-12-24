@@ -12,9 +12,9 @@
       "design/RFC-626-upgrade-no-refusal-minimal-time/design.md §3.4 rows 3a-3c, §3.3「升级后的服务必须能启动」",
       "design/RFC-626-upgrade-no-refusal-minimal-time/proposal.md §5 A3, §6 item 2",
       "packages/backend/db/migrations/0090_rfc170_skills_storage_acl.sql",
-      "packages/backend/src/modules/resource-catalog/infrastructure/legacy/skillOpRecovery.ts (reserve: fs-published precedes db-committed)"
+      "packages/backend/src/modules/resource-catalog/infrastructure/skills/skillOperationHandlers.ts (reserve: fs-published precedes db-committed)"
     ],
-    "note": "Skills a v0.19.2 home can hold after files were removed or a daemon was killed: a skill whose live directory is gone but whose version snapshot remains, a skill whose version snapshot is gone, a creation (reserve) killed after publishing its files and before committing (an active operation row and its lock), and a never-published empty skill that an agent still names. One agent references the skill that loses its version snapshot, and a workflow uses that agent. The skill that loses only its live directory is restored by the new version itself: its first start copies the live files back from the version snapshot and verifies it again (skillVersion.ts reconcileSkillLiveFiles, skillBootVerify.ts). The SKILL.md bytes are the released ledger's, so the version row's content hash (copied from the ledger) matches the snapshot that remains."
+    "note": "Skills a v0.19.2 home can hold after files were removed or a daemon was killed: a skill whose live directory is gone but whose version snapshot remains, a skill whose version snapshot is gone, a creation (reserve) killed after publishing its files and before committing (an active operation row and its lock), and a never-published empty skill that an agent still names. One agent references the skill that loses its version snapshot, and a workflow uses that agent. The skill that loses only its live directory is restored by the new version itself: its first start copies the live files back from the version snapshot and verifies it again (skillLiveReconciliation.ts, skillBootReverify.ts). The SKILL.md bytes are the released ledger's, so the version row's content hash (copied from the ledger) matches the snapshot that remains."
   },
   "rows": [
     {

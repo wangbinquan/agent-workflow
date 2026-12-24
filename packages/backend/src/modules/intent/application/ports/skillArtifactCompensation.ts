@@ -3,8 +3,7 @@
 // intent 的 `ArtifactLifecycle` 负责「这次 apply 没走完，把已经落地的工件补偿掉 / 前滚完成」。
 // 编排是 intent 的，但**被补偿的东西是 resource-catalog 的**：技能的暂存目录、版本的
 // staged 记录、boot 校验标记、skill operation 的收尾。此前 intent 直接
-// `import { compensateManagedSkillStage } from '@/modules/resource-catalog/infrastructure/legacy/skill'`
-// ——RFC-317 R2 禁止的跨 context 内部 import。
+// import 了 resource-catalog infrastructure 里的技能文件——RFC-317 R2 禁止的跨 context 内部 import。
 //
 // 现在 intent 只声明它要的这几件事，实现由 resource-catalog 提供、bootstrap 注入
 // （形态与 RFC-353 给 memory / RC 落 participant 一致）。

@@ -3,7 +3,7 @@ import { contentRowColumns } from '@/platform/content/infrastructure/contentStor
 // RFC-359 W4-D23c —— 技能崩溃安全机器的**双引擎**取证。
 //
 // D23c 把 PostgreSQL 的 3342 行原生技能实现退役，两个数据库从此跑同一套崩溃安全机器
-// （`legacy/skill*`：两阶段提交的 op + 锁、恢复驱动、身份迁移屏障、启动重验）。
+// （两阶段提交的 op + 锁、恢复驱动、身份迁移屏障、启动重验）。
 // 问题是那套机器的既有套件（skill-boot-verify / skill-op-recovery / skill-identity-migration /
 // skill-versioning …共 14 个文件）**全是单引擎**的——合一之后它们描述的就是 PG 的行为，
 // 却一次都没在 PG 上跑过。合一如果只把实现并成一份、验收面仍只覆盖一个引擎，

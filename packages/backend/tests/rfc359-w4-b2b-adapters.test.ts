@@ -204,7 +204,7 @@ test('源码锁：provider 命名的孪生实现不得复活', () => {
     'sqliteAclReadRepository.ts',
     // RFC-359 W8：`sqliteLegacyResourceAccess.ts` 八个导出零消费（死代码），整份退役。
     'sqliteLegacyResourceAccess.ts',
-    // RFC-359 W8：技能树读出合成中立的 `packageSkillTree.ts`，两个 provider 共用。
+    // RFC-359 W8：技能树读出只有一份，两个 provider 共用（RFC-738 起在 `application/package/skillTree.ts`）。
     'sqlitePackageSkillTree.ts',
   ]) {
     expect(existsSync(resolve(infra, entry))).toBe(false)

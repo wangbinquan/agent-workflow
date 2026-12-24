@@ -40,7 +40,7 @@ const lookups = [
   'pluginRepository.ts',
   'agentPersistenceSemantics.ts',
   'workflowPersistenceSemantics.ts',
-  'legacy/skill.ts',
+  'skills/skillWriteStore.ts',
   // RFC-401 T5：删除前的事务内复查住在唯一的 skill 写入参与者里。
   'skillMutationParticipant.ts',
 ]
@@ -114,8 +114,12 @@ describe('RFC-395 F target reference boundaries', () => {
       expect(source).toContain(`${factory}(transaction).find(${mutation}.id)`)
       expect(source.match(new RegExp(`${factory}\\(`, 'g'))).toHaveLength(2)
     }
-    expect(read(catalog + 'legacy/skill.ts')).toContain(
-      'createAgentSkillReferenceLookup(db).find(skillId)',
+    // RFC-738: a skill's look-up before the lock is the deletion's own step in the application, through the port.
+    expect(read('modules/resource-catalog/application/skills/skillWrites.ts')).toContain(
+      'await references.find(skill.id)',
+    )
+    expect(read('modules/resource-catalog/composition/skillOperations.ts')).toContain(
+      'references: createAgentSkillReferenceLookup(input.db)',
     )
     expect(read(catalog + 'skillMutationParticipant.ts')).toContain(
       'createAgentSkillReferenceLookup(tx),',

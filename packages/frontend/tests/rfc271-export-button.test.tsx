@@ -319,13 +319,15 @@ describe('④ skill 页面：两个查询不同版时不得导出', () => {
         'src',
         'modules',
         'resource-catalog',
-        'infrastructure',
-        'legacy',
-        'skill.ts',
+        'application',
+        'skills',
+        'skillContentQueries.ts',
       ),
       'utf8',
     )
-    expect(service).toContain('contentVersion: skill.contentVersion')
-    expect(service).toContain('metaRevision: gen.metaRevision')
+    expect(service).toContain(
+      'const revision = { contentVersion: skill.contentVersion, metaRevision: row.metaRevision }',
+    )
+    expect(service).toContain('...revision,')
   })
 })
