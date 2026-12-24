@@ -1,7 +1,16 @@
 // RFC-738 — the skill catalog's goldens: what every skill operation answers, sends to the database, does to the content
-// and leaves behind, on both engines and over the three places a skill's content can be in. Recorded on the code before
-// the use cases left `infrastructure/legacy/` for `application/skills/`; `rfc738-skill-files-goldens.test.ts` and
-// `rfc738-skill-rows-goldens.test.ts` replay them through `skillGoldenSuite.ts`.
+// and leaves behind, on both engines and over the three places a skill's content can be in.
+// `rfc738-skill-files-goldens.test.ts` and `rfc738-skill-rows-goldens.test.ts` replay them through `skillGoldenSuite.ts`.
+//
+// They were recorded on the code before the use cases left `infrastructure/legacy/` for `application/skills/`, and again
+// after it. All 852 calls of the two recordings were compared step by step on each engine, and they differ only in what
+// the RFC lists (design/RFC-738-skill-use-cases/design.md, sections 4.3 and 9):
+// - the row of the skill and its versions are read less often, what an operation needs of the row in one statement; a save
+//   reads SKILL.md once, not twice; `liveFiles.has` stands where `versionContent.liveHas` did, `liveFiles.isMain` before a
+//   file is written or deleted;
+// - a SKILL.md kept in rows that begins with a byte order mark and is saved unchanged makes no new version;
+// - a skill deleted by somebody else right after the commit no longer turns a save, a file or an import into an error;
+// - the export command finds what a standalone installation keeps in rows, as the daemon does.
 //
 // The four worlds: `files` is the standalone deployment (content under the app home), `rows` the hosted one (content in
 // `skill_content_entries`), `moved` a standalone installation converted from a hosted one (what it was given lies in rows,

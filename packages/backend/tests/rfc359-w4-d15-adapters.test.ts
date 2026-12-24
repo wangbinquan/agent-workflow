@@ -10,7 +10,7 @@ import { readDaemonGraphSource } from './helpers/daemonGraphSource'
 // 附源码锁。
 
 import { expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CreateWorkflowSchema, type WorkflowDefinition } from '@agent-workflow/shared'
@@ -31,7 +31,8 @@ import {
 } from '@/modules/resource-catalog/infrastructure/workflowValidation'
 import { staleConflictError } from '@/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
-import { createFileSkillVersionPresenceQueries } from '@/modules/resource-catalog/infrastructure/local/fileSkillVersionPresenceQueries'
+import { createFileSkillContentBinding } from '@/modules/resource-catalog/infrastructure/local/fileSkillContentBinding'
+import { createManagedSkill } from './helpers/skillUseCases'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 
@@ -327,15 +328,22 @@ describeEachProvider('RFC-359 W4-D15 —— managed skill 可用性', (harness) 
   test('managed skill 可用性判据：权威版本目录缺失即不可用，目录到位即可用', async () => {
     const appHome = mkdtempSync(join(tmpdir(), 'aw-skill-availability-'))
     try {
+      const content = createFileSkillContentBinding(harness.db, appHome)
       const availability = composeSkillContentAvailability({
         db: harness.db,
-        versionPresence: createFileSkillVersionPresenceQueries(appHome, harness.db),
+        versionPresence: content.versionPresence,
       })
-      const skill = { id: `skill-${ulid()}`, contentVersion: 3 } as Parameters<
-        typeof availability.isAvailable
-      >[0]
+      const skill = await createManagedSkill(harness.db, content, {
+        name: 'availability',
+        description: '',
+        bodyMd: '',
+        frontmatterExtra: {},
+      })
+      const directory = skillVersionAbs(appHome, skill.id, skill.contentVersion)
+      expect(await availability.isAvailable(skill)).toBe(true)
+      renameSync(directory, `${directory}.away`)
       expect(await availability.isAvailable(skill)).toBe(false)
-      mkdirSync(skillVersionAbs(appHome, skill.id, skill.contentVersion), { recursive: true })
+      renameSync(`${directory}.away`, directory)
       expect(await availability.isAvailable(skill)).toBe(true)
     } finally {
       rmSync(appHome, { recursive: true, force: true })

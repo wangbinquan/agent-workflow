@@ -33,7 +33,7 @@ import {
 } from './skillTreePublish'
 import { hashRegularFileTree } from './skillTreeHash'
 import { skillBootAvailabilityOf } from '../skills/skillBootAvailability'
-import { skillFilesRel, skillVersionRelPath } from '../../../../platform/content/locations/skill'
+import { skillFilesRel, skillVersionRelPath } from '@/platform/content/locations/skill'
 import { skillFilesAbs, skillVersionAbs } from './skillPaths'
 import type {
   ResourcePackageArtifactReceipt,

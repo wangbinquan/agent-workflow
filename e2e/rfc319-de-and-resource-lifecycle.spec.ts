@@ -109,7 +109,7 @@
 //     第一阶段，所以单独起 `journeyDaemon`。
 //   * 只有 RES-06 用了一次 `page.route`：提交失败在产品里没有可复跑的自然触发点
 //     （逐条候选的失败会以 200 + `failed[]` 回来并进入结果页，见
-//     `packages/backend/src/modules/resource-catalog/infrastructure/legacy/skill-zip.ts`），
+//     `packages/backend/src/modules/resource-catalog/application/skills/skillZipCommit.ts`），
 //     唯一的 HTTP 级失败是传输层。
 //     handler 里**只有一次 `route.fulfill`**、URL 谓词精确到单条 pathname、且只吞第一发，
 //     没有 `route.fetch()`（`docs/dev-gotchas.md` §「page.route 两把锁」的锁 A）。

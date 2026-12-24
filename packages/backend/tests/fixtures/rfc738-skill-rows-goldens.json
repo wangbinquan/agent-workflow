@@ -100,24 +100,24 @@
       },
       {
         "call": "content",
-        "answer": "ok 2a0bf281fe74a29b",
-        "steps": "3 [content.readMain] 4",
+        "answer": "ok ff5d3c2ca34814f5",
+        "steps": "2 [content.readMain] 4",
         "sqlite": {
-          "digest": "6ae856e06a8642e1"
+          "digest": "cfe27f06238dbaa0"
         },
         "postgresql": {
-          "digest": "01efe759687ad336"
+          "digest": "83c3d795ea7e728f"
         }
       },
       {
         "call": "content of the bare one",
-        "answer": "ok 1a36470a80e41614",
-        "steps": "3 [content.readMain] 4",
+        "answer": "ok c4e55c2bfac48ed1",
+        "steps": "2 [content.readMain] 4",
         "sqlite": {
-          "digest": "8f9912899c1cf506"
+          "digest": "2ec1fe52533953ac"
         },
         "postgresql": {
-          "digest": "8a9873f614c20f73"
+          "digest": "b4645097ce39ae58"
         }
       },
       {
@@ -354,108 +354,108 @@
     "save: each part on its own": [
       {
         "call": "nothing given",
-        "answer": "ok 98436896ee05d185",
+        "answer": "ok b1303810e72cd172",
         "sqlite": {
-          "steps": "8 [content.readMain] 4 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.discardStage] 6 c 1 c 2 c 1 c 3 c 6 [content.readMain] 4",
-          "digest": "8853211c5a037242",
+          "steps": "5 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.discardStage] 6 c 1 c 2 c 1 c 3 c 4 [content.readMain] 4",
+          "digest": "b9d610928fcd59eb",
           "rows": "fd1543746004c495"
         },
         "postgresql": {
-          "steps": "8 [content.readMain] 4 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.discardStage] 7 c 2 c 3 c 2 c 4 c 8 [content.readMain] 4",
-          "digest": "37279d29da50f69f",
+          "steps": "5 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.discardStage] 7 c 2 c 3 c 2 c 4 c 6 [content.readMain] 4",
+          "digest": "de903f51184fbd8d",
           "rows": "ff4c4029b31e3763"
         }
       },
       {
         "call": "the same values",
-        "answer": "ok 98436896ee05d185",
+        "answer": "ok b1303810e72cd172",
         "sqlite": {
-          "steps": "8 [content.readMain] 4 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.discardStage] 6 c 1 c 2 c 1 c 3 c 6 [content.readMain] 4",
-          "digest": "f04246465b416192",
+          "steps": "5 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.discardStage] 6 c 1 c 2 c 1 c 3 c 4 [content.readMain] 4",
+          "digest": "26e69d9925edadfc",
           "rows": "0f8e1fba0b15a3ff"
         },
         "postgresql": {
-          "steps": "8 [content.readMain] 4 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.discardStage] 7 c 2 c 3 c 2 c 4 c 8 [content.readMain] 4",
-          "digest": "da3b30172bc90097",
+          "steps": "5 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.discardStage] 7 c 2 c 3 c 2 c 4 c 6 [content.readMain] 4",
+          "digest": "8cd614b8de29a98e",
           "rows": "a1163a30f4dff675"
         }
       },
       {
         "call": "the body",
-        "answer": "ok 68dcffc1c816ccea",
+        "answer": "ok 6c855ed021a9ef16",
         "sqlite": {
-          "steps": "8 [content.readMain] 4 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 6 [content.readMain] 4",
-          "digest": "9716be20b6185b6d",
+          "steps": "5 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 4 [content.readMain] 4",
+          "digest": "393ad6743d9ae541",
           "rows": "739d37dad8ff2a3c"
         },
         "postgresql": {
-          "steps": "8 [content.readMain] 4 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 8 [content.readMain] 4",
-          "digest": "71a87e1e42aa15b3",
+          "steps": "5 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 6 [content.readMain] 4",
+          "digest": "b30be3781954a901",
           "rows": "c4dd3a8e2f6a0e0e"
         }
       },
       {
         "call": "the description",
-        "answer": "ok 830144c6d117e5f3",
+        "answer": "ok 4b8bdbdfa6c7b92b",
         "sqlite": {
-          "steps": "8 [content.readMain] 4 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 6 [content.readMain] 4",
-          "digest": "020f8067173317a4",
+          "steps": "5 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 4 [content.readMain] 4",
+          "digest": "24afa802bcb58ec8",
           "rows": "d14901f2ebe56c6f"
         },
         "postgresql": {
-          "steps": "8 [content.readMain] 4 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 2 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 8 [content.readMain] 4",
-          "digest": "94c0463991150442",
+          "steps": "5 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 2 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 6 [content.readMain] 4",
+          "digest": "465ec9b9507245c7",
           "rows": "d06867fd37f9c379"
         }
       },
       {
         "call": "the rest of the frontmatter",
-        "answer": "ok 81c81a797645a135",
+        "answer": "ok 3e5fb8aabc53f896",
         "sqlite": {
-          "steps": "6 [content.readMain] 4 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 6 [content.readMain] 4",
-          "digest": "83f939578bcbfd69",
+          "steps": "3 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 4 [content.readMain] 4",
+          "digest": "0da1c4b72781f8fd",
           "rows": "5491fae1ef9d6d70"
         },
         "postgresql": {
-          "steps": "6 [content.readMain] 4 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 8 [content.readMain] 4",
-          "digest": "e780bb9892d74ce7",
+          "steps": "3 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 6 [content.readMain] 4",
+          "digest": "76e33b5357509bce",
           "rows": "3dc8896132d7b148"
         }
       },
       {
         "call": "everything",
-        "answer": "ok 5c05b6ea6aafc4bf",
+        "answer": "ok f99dab6a50a7ac20",
         "sqlite": {
-          "steps": "8 [content.readMain] 4 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 6 [content.readMain] 4",
-          "digest": "da7f51ad86765701",
+          "steps": "5 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 4 [content.readMain] 4",
+          "digest": "71c544d1a2f70bc6",
           "rows": "5cd0bc96afaf9913"
         },
         "postgresql": {
-          "steps": "8 [content.readMain] 4 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 2 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 8 [content.readMain] 4",
-          "digest": "6262a13b437b2af4",
+          "steps": "5 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 2 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 6 [content.readMain] 4",
+          "digest": "a5d4e60467396460",
           "rows": "4b2366f78a634d89"
         }
       },
       {
         "call": "content",
-        "answer": "ok 5c05b6ea6aafc4bf",
-        "steps": "3 [content.readMain] 4",
+        "answer": "ok f99dab6a50a7ac20",
+        "steps": "2 [content.readMain] 4",
         "sqlite": {
-          "digest": "29bb790d6333a6af"
+          "digest": "b13adea0862e4aa2"
         },
         "postgresql": {
-          "digest": "b28954c139b5b7e9"
+          "digest": "25d8a54a8e26386d"
         }
       },
       {
         "call": "versions",
         "answer": "ok b11ff6bdd0ba3618",
-        "steps": "4",
+        "steps": "3",
         "sqlite": {
-          "digest": "420c693f93a45445"
+          "digest": "731e1f3411132aec"
         },
         "postgresql": {
-          "digest": "a4816eadd5c02ec7"
+          "digest": "9505abf41a7d64d3"
         }
       }
     ],
@@ -504,58 +504,58 @@
       {
         "call": "a malformed token",
         "answer": "ValidationError skill-token-invalid: malformed precondition token; reload and retry",
-        "steps": "5",
+        "steps": "4",
         "sqlite": {
-          "digest": "88ebc237570fd749"
+          "digest": "d46af9c591bf0632"
         },
         "postgresql": {
-          "digest": "0ee4c0cf5d19a352"
+          "digest": "e741687a644f0428"
         }
       },
       {
         "call": "another version",
         "answer": "ConflictError resource-operation-stale: skill 'alpha' changed since you loaded it; reload and retry {\"resource\":\"skill\"}",
-        "steps": "5",
+        "steps": "4",
         "sqlite": {
-          "digest": "88ebc237570fd749"
+          "digest": "d46af9c591bf0632"
         },
         "postgresql": {
-          "digest": "0ee4c0cf5d19a352"
+          "digest": "e741687a644f0428"
         }
       },
       {
         "call": "another revision",
         "answer": "ConflictError resource-operation-stale: skill 'alpha' changed since you loaded it; reload and retry {\"resource\":\"skill\"}",
-        "steps": "5",
+        "steps": "4",
         "sqlite": {
-          "digest": "88ebc237570fd749"
+          "digest": "d46af9c591bf0632"
         },
         "postgresql": {
-          "digest": "0ee4c0cf5d19a352"
+          "digest": "e741687a644f0428"
         }
       },
       {
         "call": "another skill",
         "answer": "ConflictError resource-operation-stale: skill 'alpha' changed since you loaded it; reload and retry {\"resource\":\"skill\"}",
-        "steps": "5",
+        "steps": "4",
         "sqlite": {
-          "digest": "88ebc237570fd749"
+          "digest": "d46af9c591bf0632"
         },
         "postgresql": {
-          "digest": "0ee4c0cf5d19a352"
+          "digest": "e741687a644f0428"
         }
       },
       {
         "call": "the description changes while the files are laid down",
         "answer": "ConflictError resource-operation-stale: skill '<alpha>' changed since this operation started; reload and retry {\"resource\":\"skill\"}",
         "sqlite": {
-          "steps": "7 [content.readMain] 4 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [-- before versionContent.stage: something else happens] 1 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 [versionContent.abort] 9 c 1 c 3",
-          "digest": "e4ccc928c31e4c84",
+          "steps": "4 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [-- before versionContent.stage: something else happens] 1 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 [versionContent.abort] 9 c 1 c 3",
+          "digest": "838d44f6c9d30066",
           "rows": "829be8ef5142f4fc"
         },
         "postgresql": {
-          "steps": "7 [content.readMain] 4 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [-- before versionContent.stage: something else happens] 4 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 2 [versionContent.abort] 11 c 2 c 5",
-          "digest": "8b0ccad1238c8ae1",
+          "steps": "4 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [-- before versionContent.stage: something else happens] 4 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 2 [versionContent.abort] 11 c 2 c 5",
+          "digest": "299091ef1b19e05d",
           "rows": "b36dd7af2d7e76ee"
         }
       },
@@ -563,13 +563,13 @@
         "call": "the owner changes while the files are laid down",
         "answer": "ConflictError resource-operation-stale: skill '<alpha>' changed since this operation started; reload and retry {\"resource\":\"skill\"}",
         "sqlite": {
-          "steps": "7 [content.readMain] 4 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [-- before versionContent.stage: something else happens] 1 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 [versionContent.abort] 9 c 1 c 3",
-          "digest": "800f4ef11986427d",
+          "steps": "4 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [-- before versionContent.stage: something else happens] 1 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 [versionContent.abort] 9 c 1 c 3",
+          "digest": "cb20d3a13b3796cf",
           "rows": "4e774800f86cc297"
         },
         "postgresql": {
-          "steps": "7 [content.readMain] 4 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [-- before versionContent.stage: something else happens] 4 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 2 [versionContent.abort] 11 c 2 c 5",
-          "digest": "c43319fb6c15d2bc",
+          "steps": "4 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [-- before versionContent.stage: something else happens] 4 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 2 [versionContent.abort] 11 c 2 c 5",
+          "digest": "5a3f5a8628571ef3",
           "rows": "25e459ef60f5c118"
         }
       }
@@ -577,172 +577,172 @@
     "save: the old text": [
       {
         "call": "says the same, spelled differently: its bytes stay",
-        "answer": "ok ca2cc3f9ed10d7a3",
+        "answer": "ok 70f076df912c6968",
         "sqlite": {
-          "steps": "3 [content.readMain] 11 [content.readMain] 4 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.discardStage] 6 c 1 c 2 c 1 c 3 c 6 [content.readMain] 4",
-          "digest": "50919cb09bdc1dca",
+          "steps": "2 [content.readMain] 8 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.discardStage] 6 c 1 c 2 c 1 c 3 c 4 [content.readMain] 4",
+          "digest": "6e79ba9a88b5fe98",
           "rows": "3504f79e6ddcf29d"
         },
         "postgresql": {
-          "steps": "3 [content.readMain] 11 [content.readMain] 4 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.discardStage] 7 c 2 c 3 c 2 c 4 c 8 [content.readMain] 4",
-          "digest": "29d7142ee9fd1523",
+          "steps": "2 [content.readMain] 8 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.discardStage] 7 c 2 c 3 c 2 c 4 c 6 [content.readMain] 4",
+          "digest": "8be113a78a2f1b66",
           "rows": "7c818eb0f7ceec48"
         }
       },
       {
         "call": "begins with a byte order mark",
-        "answer": "ok 1238b056d408e2b6",
-        "steps": "3 [content.readMain] 4",
+        "answer": "ok 3e3e963976719568",
+        "steps": "2 [content.readMain] 4",
         "sqlite": {
-          "digest": "1b9f8417fa93e063"
+          "digest": "2a712135dc0a2ecb"
         },
         "postgresql": {
-          "digest": "8ed17822f3ae1c9d"
+          "digest": "33cff368e2be333e"
         }
       },
       {
         "call": "begins with one, and nothing is given",
-        "answer": "ok e1d44120c037fd72",
+        "answer": "ok 3e3e963976719568",
         "sqlite": {
-          "steps": "8 [content.readMain] 4 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 6 [content.readMain] 4",
-          "digest": "5ddf31ba9f74478a",
-          "rows": "dacb95e34d2d2a21"
+          "steps": "5 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.discardStage] 6 c 1 c 2 c 1 c 3 c 4 [content.readMain] 4",
+          "digest": "23d8f28de843559f",
+          "rows": "b2c641f6b2cca379"
         },
         "postgresql": {
-          "steps": "8 [content.readMain] 4 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 8 [content.readMain] 4",
-          "digest": "42f01ddd60b6e3d1",
-          "rows": "1f7a7a8c682b3e82"
+          "steps": "5 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.discardStage] 7 c 2 c 3 c 2 c 4 c 6 [content.readMain] 4",
+          "digest": "19239eb56352c6bf",
+          "rows": "27257659d7f3ea91"
         }
       },
       {
         "call": "begins with one, and nothing changes",
-        "answer": "ok 0c824d7ceb37f817",
+        "answer": "ok ccdeafdeecf29c91",
         "sqlite": {
-          "steps": "3 [content.readMain] 11 [content.readMain] 4 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 6 [content.readMain] 4",
-          "digest": "f80c9676beef8cae",
-          "rows": "3113cb08a659c28c"
+          "steps": "2 [content.readMain] 8 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.discardStage] 6 c 1 c 2 c 1 c 3 c 4 [content.readMain] 4",
+          "digest": "7839982b30062bd5",
+          "rows": "38e36291b552d0f2"
         },
         "postgresql": {
-          "steps": "3 [content.readMain] 11 [content.readMain] 4 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 8 [content.readMain] 4",
-          "digest": "e6aaf0e4f433cbae",
-          "rows": "cf5076b9d11c831c"
+          "steps": "2 [content.readMain] 8 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.discardStage] 7 c 2 c 3 c 2 c 4 c 6 [content.readMain] 4",
+          "digest": "ab84cef36800807f",
+          "rows": "7413710b0421fc09"
         }
       },
       {
         "call": "begins with one, and the body changes",
-        "answer": "ok 6949e4adee7c4e21",
+        "answer": "ok b57202d44c114736",
         "sqlite": {
-          "steps": "8 [content.readMain] 4 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 6 [content.readMain] 4",
-          "digest": "5252650a40047598",
-          "rows": "72c632f86ccb92a3"
+          "steps": "5 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 4 [content.readMain] 4",
+          "digest": "be6e8982a18f8c52",
+          "rows": "0af56bc8dcc1c10d"
         },
         "postgresql": {
-          "steps": "8 [content.readMain] 4 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 8 [content.readMain] 4",
-          "digest": "271029661e2290ca",
-          "rows": "ca090a2e3f2a3777"
+          "steps": "5 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 6 [content.readMain] 4",
+          "digest": "24a663f95ae24af2",
+          "rows": "0fb45afb8693dd89"
         }
       },
       {
         "call": "and what is left of it",
-        "answer": "ok 6949e4adee7c4e21",
-        "steps": "3 [content.readMain] 4",
+        "answer": "ok b57202d44c114736",
+        "steps": "2 [content.readMain] 4",
         "sqlite": {
-          "digest": "496bc31df05098af"
+          "digest": "07c99475aed25acf"
         },
         "postgresql": {
-          "digest": "d6a51d50d5be2c39"
+          "digest": "d41f916683c6270d"
         }
       },
       {
         "call": "begins with one, and an archive is imported over it",
-        "answer": "ok 926da730d4f1ac56",
+        "answer": "ok bbe9126369963519",
         "sqlite": {
-          "steps": "4 [content.readMain] 5 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 6",
-          "digest": "1cacde5075e7a7d1",
-          "rows": "c95a374abb62c603"
+          "steps": "4 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 4",
+          "digest": "3a037eb74003ec5a",
+          "rows": "974c09cd3854e891"
         },
         "postgresql": {
-          "steps": "4 [content.readMain] 5 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 2 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 8",
-          "digest": "1e971e2a333cc288",
-          "rows": "a15a6d05182fe440"
+          "steps": "4 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 2 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 6",
+          "digest": "35e0d679f4c33d27",
+          "rows": "32d367d6914ee7d0"
         }
       },
       {
         "call": "and what the import left",
-        "answer": "ok ead9e0484af96be8",
-        "steps": "3 [content.readMain] 4",
+        "answer": "ok 3e986adcb54109e2",
+        "steps": "2 [content.readMain] 4",
         "sqlite": {
-          "digest": "1debffb27b0c437f"
+          "digest": "722c958db796166f"
         },
         "postgresql": {
-          "digest": "14614bfe8012bc8d"
+          "digest": "35d9f673ded24373"
         }
       },
       {
         "call": "begins with one, and an archive with the same words is imported over it",
-        "answer": "ok 647a9d239500f34e",
+        "answer": "ok c63f45182e2d3508",
         "sqlite": {
-          "steps": "4 [content.readMain] 5 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.discardStage] 6 c 1 c 2 c 1 c 3 c 6",
-          "digest": "04897239807c062c",
-          "rows": "2d5a2f89b5af85f2"
+          "steps": "4 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.discardStage] 6 c 1 c 2 c 1 c 3 c 4",
+          "digest": "730f067930273baf",
+          "rows": "5660a829c0fa00ae"
         },
         "postgresql": {
-          "steps": "4 [content.readMain] 5 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.discardStage] 7 c 2 c 3 c 2 c 4 c 8",
-          "digest": "decc251a8506b2ad",
-          "rows": "5cfe88b40e0a75a4"
+          "steps": "4 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.discardStage] 7 c 2 c 3 c 2 c 4 c 6",
+          "digest": "ffae0b5fbdcfccd2",
+          "rows": "2b87525a8f427fe6"
         }
       },
       {
         "call": "has Windows line ends, and nothing changes",
-        "answer": "ok 8deb329816fa4a38",
+        "answer": "ok 3971ab2253e4b0af",
         "sqlite": {
-          "steps": "3 [content.readMain] 11 [content.readMain] 4 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.discardStage] 6 c 1 c 2 c 1 c 3 c 6 [content.readMain] 4",
-          "digest": "b6bc977fe752b6c1",
-          "rows": "8ccf9aea5123d52e"
+          "steps": "2 [content.readMain] 8 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.discardStage] 6 c 1 c 2 c 1 c 3 c 4 [content.readMain] 4",
+          "digest": "06a74d38790ce170",
+          "rows": "2e1b38ae09f640e8"
         },
         "postgresql": {
-          "steps": "3 [content.readMain] 11 [content.readMain] 4 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.discardStage] 7 c 2 c 3 c 2 c 4 c 8 [content.readMain] 4",
-          "digest": "120a7c0c5256cef0",
-          "rows": "ffd5e2573222983f"
+          "steps": "2 [content.readMain] 8 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.discardStage] 7 c 2 c 3 c 2 c 4 c 6 [content.readMain] 4",
+          "digest": "116c6150b7f9d0f3",
+          "rows": "306b509e2753d506"
         }
       },
       {
         "call": "is replaced by somebody else while it is read",
         "answer": "ConflictError resource-operation-stale: skill 'hand' is at version 3, expected 2; reload and retry {\"resource\":\"skill\"}",
         "sqlite": {
-          "steps": "7 [content.readMain] 3 [-- after content.readMain: something else happens] 75 [content.readMain] 4",
-          "digest": "97ebc0efb1242c6b",
-          "rows": "60c21fc01e3d62bc"
+          "steps": "4 [content.readMain] 3 [-- after content.readMain: something else happens] 66",
+          "digest": "5f967f16520ea6d5",
+          "rows": "e1d0b01b6d1ab9e2"
         },
         "postgresql": {
-          "steps": "7 [content.readMain] 3 [-- after content.readMain: something else happens] 95 [content.readMain] 4",
-          "digest": "30328ab56726ed3a",
-          "rows": "529294f84dd406e9"
+          "steps": "4 [content.readMain] 3 [-- after content.readMain: something else happens] 86",
+          "digest": "e1f12e11bd38b735",
+          "rows": "ff73fb0500b6741c"
         }
       },
       {
         "call": "cannot be read, and an archive is imported over it",
-        "answer": "ok ff121080e6e02419",
+        "answer": "ok e5c8c73a6cdbc7dc",
         "sqlite": {
-          "steps": "4 [-- before content.readMain: something else happens] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 6",
-          "digest": "8bec5052294dd571",
-          "rows": "2e855514db0f05af"
+          "steps": "4 [-- before content.readMain: something else happens] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 4",
+          "digest": "86ecf61ef6dae519",
+          "rows": "73c2d857bc420782"
         },
         "postgresql": {
-          "steps": "4 [-- before content.readMain: something else happens] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 2 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 8",
-          "digest": "35c87d37f78215ac",
-          "rows": "6d49c7f03f237732"
+          "steps": "4 [-- before content.readMain: something else happens] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 2 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 6",
+          "digest": "e52acf55d2d1f421",
+          "rows": "a8fd9ebed5cc4f01"
         }
       },
       {
         "call": "cannot be read",
         "answer": "Error null: injected: content.readMain",
-        "steps": "8 [-- before content.readMain: something else happens]",
+        "steps": "5 [-- before content.readMain: something else happens]",
         "sqlite": {
-          "digest": "34bbe9f69f818213"
+          "digest": "56aa643a75d9104d"
         },
         "postgresql": {
-          "digest": "078d997cbc764f66"
+          "digest": "5378c50d7b2bc5de"
         }
       }
     ],
@@ -751,13 +751,13 @@
         "call": "at versionContent.stage",
         "answer": "Error null: injected: versionContent.stage",
         "sqlite": {
-          "steps": "8 [content.readMain] 4 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [-- before versionContent.stage: something else happens] [versionContent.abort] 9 c 1 c 3",
-          "digest": "d0531a3697fadd84",
+          "steps": "5 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [-- before versionContent.stage: something else happens] [versionContent.abort] 9 c 1 c 3",
+          "digest": "ad7c4d385cf3bc38",
           "rows": "c9a2bac7ee70d2ab"
         },
         "postgresql": {
-          "steps": "8 [content.readMain] 4 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [-- before versionContent.stage: something else happens] [versionContent.abort] 11 c 2 c 5",
-          "digest": "524f578750ea681f",
+          "steps": "5 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [-- before versionContent.stage: something else happens] [versionContent.abort] 11 c 2 c 5",
+          "digest": "632e08fa1cb965d3",
           "rows": "b263bc7d2cbe601a"
         }
       },
@@ -765,13 +765,13 @@
         "call": "at versionContent.discardStage",
         "answer": "Error null: injected: versionContent.discardStage",
         "sqlite": {
-          "steps": "8 [content.readMain] 4 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [-- before versionContent.discardStage: something else happens] [versionContent.abort] 9 c 1 c 3",
-          "digest": "e5b7980c5d7e72e5",
+          "steps": "5 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [-- before versionContent.discardStage: something else happens] [versionContent.abort] 9 c 1 c 3",
+          "digest": "0468088f698c40e5",
           "rows": "5fe9a4ec65668651"
         },
         "postgresql": {
-          "steps": "8 [content.readMain] 4 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [-- before versionContent.discardStage: something else happens] [versionContent.abort] 11 c 2 c 5",
-          "digest": "bc97703334ab28c1",
+          "steps": "5 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [-- before versionContent.discardStage: something else happens] [versionContent.abort] 11 c 2 c 5",
+          "digest": "ee5c979cc4c9f899",
           "rows": "ba45e8d6f63ecc33"
         }
       },
@@ -779,13 +779,13 @@
         "call": "at versionContent.captureVersion",
         "answer": "Error null: injected: versionContent.captureVersion",
         "sqlite": {
-          "steps": "8 [content.readMain] 4 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [-- before versionContent.captureVersion: something else happens] [versionContent.abort] 9 c 1 c 3",
-          "digest": "6c22ec00dcbc1b15",
+          "steps": "5 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [-- before versionContent.captureVersion: something else happens] [versionContent.abort] 9 c 1 c 3",
+          "digest": "99fbf41c9b3da7dc",
           "rows": "762139acb68409c8"
         },
         "postgresql": {
-          "steps": "8 [content.readMain] 4 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [-- before versionContent.captureVersion: something else happens] [versionContent.abort] 11 c 2 c 5",
-          "digest": "a6326299ffef3de0",
+          "steps": "5 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [-- before versionContent.captureVersion: something else happens] [versionContent.abort] 11 c 2 c 5",
+          "digest": "327594cd6c2121e1",
           "rows": "4390579ce42e038d"
         }
       },
@@ -796,13 +796,13 @@
           "WARN  [skillApply] skill-apply-publication-retryable journalId=<id20> err=\"injected: versionContent.publish\""
         ],
         "sqlite": {
-          "steps": "8 [content.readMain] 4 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [-- before versionContent.publish: something else happens] 1 c 1 c 2",
-          "digest": "d95c67ecf474c08a",
+          "steps": "5 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [-- before versionContent.publish: something else happens] 1 c 1 c 2",
+          "digest": "951fbee4b32ed9dc",
           "rows": "3d75017d1cb58e92"
         },
         "postgresql": {
-          "steps": "8 [content.readMain] 4 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [-- before versionContent.publish: something else happens] 1 c 2 c 3",
-          "digest": "7353adfacf9d2b0f",
+          "steps": "5 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [-- before versionContent.publish: something else happens] 1 c 2 c 3",
+          "digest": "67accd50aadddada",
           "rows": "b2d59bc49dbeafda"
         }
       },
@@ -844,13 +844,13 @@
       },
       {
         "call": "what a reader sees after that",
-        "answer": "ok 31d119fce13dd675",
-        "steps": "3 [content.readMain] 4",
+        "answer": "ok 58d1141c9a768d0e",
+        "steps": "2 [content.readMain] 4",
         "sqlite": {
-          "digest": "0f45ada960bbb7d9"
+          "digest": "3642fbc8d4e61187"
         },
         "postgresql": {
-          "digest": "2768f0f07aad3155"
+          "digest": "d4c5eafb9199143d"
         }
       },
       {
@@ -860,13 +860,13 @@
           "WARN  [skillApply] skill-apply-left-retryable journalId=<id27> err=\"injected: versionContent.captureVersion\" cleanup=\"injected: versionContent.abort\""
         ],
         "sqlite": {
-          "steps": "8 [content.readMain] 4 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [-- before versionContent.captureVersion: something else happens] [-- before versionContent.abort: something else happens] 1 c 1 c 2",
-          "digest": "3c9f88e813913f5e",
+          "steps": "5 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [-- before versionContent.captureVersion: something else happens] [-- before versionContent.abort: something else happens] 1 c 1 c 2",
+          "digest": "f63d6c00b3049d2f",
           "rows": "6cba6c43af13d40f"
         },
         "postgresql": {
-          "steps": "8 [content.readMain] 4 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [-- before versionContent.captureVersion: something else happens] [-- before versionContent.abort: something else happens] 1 c 2 c 3",
-          "digest": "4f80a3245e2d849c",
+          "steps": "5 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [-- before versionContent.captureVersion: something else happens] [-- before versionContent.abort: something else happens] 1 c 2 c 3",
+          "digest": "0920abb2e2b9d31a",
           "rows": "0a598ab5a725f42d"
         }
       },
@@ -874,12 +874,12 @@
         "call": "who may write after that",
         "answer": "ConflictError skill-operation-busy: skill <alpha> is busy under another operation",
         "sqlite": {
-          "steps": "8 [content.readMain] 4 [content.readMain] 4 i i 2 c i 4",
-          "digest": "0479f716f491e8a0"
+          "steps": "5 [content.readMain] 4 i i 2 c i 4",
+          "digest": "35492424b0612962"
         },
         "postgresql": {
-          "steps": "8 [content.readMain] 4 [content.readMain] 4 i i 2 c i 7",
-          "digest": "a51941b7d9eed6bb"
+          "steps": "5 [content.readMain] 4 i i 2 c i 7",
+          "digest": "c2816e0ba23e2b4c"
         }
       },
       {
@@ -930,15 +930,15 @@
       },
       {
         "call": "and after the restart",
-        "answer": "ok 7740392891e2c168",
+        "answer": "ok 24fbcbbd001b76be",
         "sqlite": {
-          "steps": "8 [content.readMain] 4 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 6 [content.readMain] 4",
-          "digest": "07c95ee2fa0ca8ba",
+          "steps": "5 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 4 [content.readMain] 4",
+          "digest": "fe2a693cd7e5798b",
           "rows": "29ef1d634bf6ff7c"
         },
         "postgresql": {
-          "steps": "8 [content.readMain] 4 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 8 [content.readMain] 4",
-          "digest": "25cdaaa8d2c2ba3f",
+          "steps": "5 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 6 [content.readMain] 4",
+          "digest": "c1957e588358178e",
           "rows": "efca67480ddbc1c6"
         }
       }
@@ -946,43 +946,43 @@
     "save: deleted by somebody else right after the commit": [
       {
         "call": "a save",
-        "answer": "Error null: skill_versions row disappeared after commit",
+        "answer": "NotFoundError skill-not-found: skill '<alpha>' not found",
         "sqlite": {
-          "steps": "7 [content.readMain] 4 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [-- after versionContent.publish: something else happens] 1 [availability.markVerified] 1 c 5",
-          "digest": "89d45301140791fd",
+          "steps": "4 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [-- after versionContent.publish: something else happens] 1 [availability.markVerified] 1 c 4",
+          "digest": "c3ab66ff82b63eaa",
           "rows": "aaea8b5e0137865f"
         },
         "postgresql": {
-          "steps": "7 [content.readMain] 4 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [-- after versionContent.publish: something else happens] 4 [availability.markVerified] 1 c 7",
-          "digest": "a0393150a680fd77",
+          "steps": "4 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [-- after versionContent.publish: something else happens] 4 [availability.markVerified] 1 c 6",
+          "digest": "6cac14718c41421f",
           "rows": "e5c294733433031b"
         }
       },
       {
         "call": "a file written",
-        "answer": "Error null: skill_versions row disappeared after commit",
+        "answer": "ok {\"ok\":true,\"path\":\"a.md\",\"token\":null}",
         "sqlite": {
-          "steps": "5 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [-- after versionContent.publish: something else happens] 1 [availability.markVerified] 1 c 5",
-          "digest": "5a336dc78f3f6a43",
+          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [-- after versionContent.publish: something else happens] 1 [availability.markVerified] 1 c 4",
+          "digest": "cf8e3790da6c3a3d",
           "rows": "970aecfb69c3572f"
         },
         "postgresql": {
-          "steps": "5 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [-- after versionContent.publish: something else happens] 4 [availability.markVerified] 1 c 7",
-          "digest": "d76d1124f9b6f399",
+          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [-- after versionContent.publish: something else happens] 4 [availability.markVerified] 1 c 6",
+          "digest": "97b3565a8aee08c7",
           "rows": "77e66fa1cdeae673"
         }
       },
       {
         "call": "a file deleted",
-        "answer": "Error null: skill_versions row disappeared after commit",
+        "answer": "ok {\"deleted\":{\"skillId\":\"<gamma>\",\"name\":\"gamma\",\"path\":\"a.md\"},\"token\":null}",
         "sqlite": {
-          "steps": "4 [versionContent.liveHas] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [-- after versionContent.publish: something else happens] 1 [availability.markVerified] 1 c 5",
-          "digest": "4a5b67d7b767826b",
+          "steps": "3 [liveFiles.isMain] [liveFiles.has] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [-- after versionContent.publish: something else happens] 1 [availability.markVerified] 1 c 4",
+          "digest": "bb47c516dda0caaf",
           "rows": "29a9c715844c0465"
         },
         "postgresql": {
-          "steps": "4 [versionContent.liveHas] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [-- after versionContent.publish: something else happens] 4 [availability.markVerified] 1 c 7",
-          "digest": "f0afc51998da8f85",
+          "steps": "3 [liveFiles.isMain] [liveFiles.has] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [-- after versionContent.publish: something else happens] 4 [availability.markVerified] 1 c 6",
+          "digest": "cf7b124b9f53ff17",
           "rows": "2b21865145661fae"
         }
       },
@@ -990,30 +990,27 @@
         "call": "a version restored",
         "answer": "Error null: skill_versions row disappeared after commit",
         "sqlite": {
-          "steps": "5 [versionReader.readSnapshot] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 i 3 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [-- after versionContent.publish: something else happens] 1 [availability.markVerified] 1 c 5",
-          "digest": "5bfca1b0892caeac",
+          "steps": "4 [versionReader.readSnapshot] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 i 3 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [-- after versionContent.publish: something else happens] 1 [availability.markVerified] 1 c 4",
+          "digest": "bfe5b1f5c0d62866",
           "rows": "1e9649ef8bc7311f"
         },
         "postgresql": {
-          "steps": "5 [versionReader.readSnapshot] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 2 i 6 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [-- after versionContent.publish: something else happens] 4 [availability.markVerified] 1 c 7",
-          "digest": "fcedb4ba9c47f5e3",
+          "steps": "4 [versionReader.readSnapshot] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 2 i 6 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [-- after versionContent.publish: something else happens] 4 [availability.markVerified] 1 c 6",
+          "digest": "f34e251623d7b6ef",
           "rows": "396f16e1e5e5ae7d"
         }
       },
       {
         "call": "an import over it",
-        "answer": "ok 1a29611bd0f2ee7e",
-        "logs": [
-          "ERROR [skill-zip] zip-commit: skill write failed candidate=epsilon target=epsilon error=\"skill_versions row disappeared after commit\""
-        ],
+        "answer": "ok {\"created\":[],\"updated\":[],\"skipped\":[],\"failed\":[]}",
         "sqlite": {
-          "steps": "3 [content.readMain] 5 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [-- after versionContent.publish: something else happens] 1 [availability.markVerified] 1 c 5",
-          "digest": "79c3f2451b95e1ce",
+          "steps": "3 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [-- after versionContent.publish: something else happens] 1 [availability.markVerified] 1 c 4",
+          "digest": "3d0d4f41e24b2b57",
           "rows": "8cec3cace4f6775e"
         },
         "postgresql": {
-          "steps": "3 [content.readMain] 5 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 2 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [-- after versionContent.publish: something else happens] 4 [availability.markVerified] 1 c 7",
-          "digest": "496c5c46b17ee5cb",
+          "steps": "3 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 2 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [-- after versionContent.publish: something else happens] 4 [availability.markVerified] 1 c 6",
+          "digest": "b01f917945da744b",
           "rows": "6c76c36b777b2f0e"
         }
       }
@@ -1022,47 +1019,47 @@
       {
         "call": "listed",
         "answer": "ok ac0bab768d448b3e",
-        "steps": "3 [content.listFiles] 3",
+        "steps": "2 [content.listFiles] 3",
         "sqlite": {
-          "digest": "91f94d74587e7d9c"
+          "digest": "2443dba392721499"
         },
         "postgresql": {
-          "digest": "eda1c96802717686"
+          "digest": "8adc02849971c752"
         }
       },
       {
         "call": "read",
         "answer": "ok {\"path\":\"docs/a.md\",\"content\":\"a\\n\"}",
-        "steps": "3 [content.readFile] 3",
+        "steps": "2 [content.readFile] 3",
         "sqlite": {
-          "digest": "054c776c79ae90ac"
+          "digest": "bcdc2f8dbaeebc4f"
         },
         "postgresql": {
-          "digest": "fcf4b310800c0f97"
+          "digest": "a2e06b247a98bb02"
         }
       },
       {
         "call": "read, not text",
         "answer": "ok {\"path\":\"bin/tool\",\"content\":\"\\u0000���\"}",
-        "steps": "3 [content.readFile] 3",
+        "steps": "2 [content.readFile] 3",
         "sqlite": {
-          "digest": "f4f1f2f4232d7c5e"
+          "digest": "5b199d075e9e5d4c"
         },
         "postgresql": {
-          "digest": "4493872c307eaa73"
+          "digest": "5ae20ef9871e201d"
         }
       },
       {
         "call": "a new file",
         "answer": "ok {\"ok\":true,\"path\":\"notes/new.md\",\"token\":\"<token <alpha> v2 m0>\"}",
         "sqlite": {
-          "steps": "5 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 6",
-          "digest": "1bb97f9e7c432968",
+          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 4",
+          "digest": "f5e79950ac2dcadd",
           "rows": "96c03c04ad4be7d9"
         },
         "postgresql": {
-          "steps": "5 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 8",
-          "digest": "d1f7d45112a8509d",
+          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 6",
+          "digest": "df79ee97980b0995",
           "rows": "96d5b5a599d701a3"
         }
       },
@@ -1070,13 +1067,13 @@
         "call": "over an old one, with the token",
         "answer": "ok {\"ok\":true,\"path\":\"docs/a.md\",\"token\":\"<token <alpha> v3 m0>\"}",
         "sqlite": {
-          "steps": "6 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 6",
-          "digest": "c7d9d4c1f369d211",
+          "steps": "4 [liveFiles.isMain] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 4",
+          "digest": "2919f5e43a99c489",
           "rows": "57e3a545ac1ec86e"
         },
         "postgresql": {
-          "steps": "6 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 8",
-          "digest": "73144b24db100f5d",
+          "steps": "4 [liveFiles.isMain] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 6",
+          "digest": "e316092eba253129",
           "rows": "6baab7d47dbc5e9d"
         }
       },
@@ -1084,13 +1081,13 @@
         "call": "what is there already",
         "answer": "ok {\"ok\":true,\"path\":\"docs/a.md\",\"token\":\"<token <alpha> v3 m0>\"}",
         "sqlite": {
-          "steps": "5 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.discardStage] 6 c 1 c 2 c 1 c 3 c 6",
-          "digest": "8382fb49f34a0afa",
+          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.discardStage] 6 c 1 c 2 c 1 c 3 c 4",
+          "digest": "0290e4a5cbb0da46",
           "rows": "fb0e1dbba06572c5"
         },
         "postgresql": {
-          "steps": "5 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.discardStage] 7 c 2 c 3 c 2 c 4 c 8",
-          "digest": "ada86e8277fd4aef",
+          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.discardStage] 7 c 2 c 3 c 2 c 4 c 6",
+          "digest": "63e5e1fa620a79ca",
           "rows": "357f1b764fcce965"
         }
       },
@@ -1098,13 +1095,13 @@
         "call": "one deleted",
         "answer": "ok {\"deleted\":{\"skillId\":\"<alpha>\",\"name\":\"alpha\",\"path\":\"docs/a.md\"},\"token\":\"<token <alpha> v4 m0>\"}",
         "sqlite": {
-          "steps": "5 [versionContent.liveHas] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 6",
-          "digest": "c9242ab4f0312aef",
+          "steps": "4 [liveFiles.isMain] [liveFiles.has] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 4",
+          "digest": "d0e7c50ea96434a9",
           "rows": "33b34a05afe21d7d"
         },
         "postgresql": {
-          "steps": "5 [versionContent.liveHas] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 8",
-          "digest": "9d14bf0a3f8a4f7c",
+          "steps": "4 [liveFiles.isMain] [liveFiles.has] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 6",
+          "digest": "113c111be2f8de54",
           "rows": "e5b37c9bcfacc629"
         }
       },
@@ -1112,36 +1109,36 @@
         "call": "a directory deleted",
         "answer": "ok {\"deleted\":{\"skillId\":\"<alpha>\",\"name\":\"alpha\",\"path\":\"docs\"},\"token\":\"<token <alpha> v5 m0>\"}",
         "sqlite": {
-          "steps": "4 [versionContent.liveHas] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 6",
-          "digest": "a116945c8e48d508",
+          "steps": "3 [liveFiles.isMain] [liveFiles.has] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 4",
+          "digest": "ad2d4abffc0b5479",
           "rows": "cb8353c0bad8d540"
         },
         "postgresql": {
-          "steps": "4 [versionContent.liveHas] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 8",
-          "digest": "4c2db4a0857e4a64",
+          "steps": "3 [liveFiles.isMain] [liveFiles.has] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 6",
+          "digest": "bb9c564ef2c987e3",
           "rows": "f37eb131a0e66fef"
         }
       },
       {
         "call": "listed again",
         "answer": "ok d94393d6a437e737",
-        "steps": "3 [content.listFiles] 3",
+        "steps": "2 [content.listFiles] 3",
         "sqlite": {
-          "digest": "6ebb06bc5b18c6f6"
+          "digest": "049e7d60cbc4262d"
         },
         "postgresql": {
-          "digest": "1ba23b4b182cbcf2"
+          "digest": "ec2a9c53d1b31c90"
         }
       },
       {
         "call": "content",
-        "answer": "ok 0100694409cc2f57",
-        "steps": "3 [content.readMain] 4",
+        "answer": "ok 769c7730ec4a01f3",
+        "steps": "2 [content.readMain] 4",
         "sqlite": {
-          "digest": "1a6a807942947d67"
+          "digest": "132e60a4412ca6b0"
         },
         "postgresql": {
-          "digest": "e5b55a4071f01c7f"
+          "digest": "4b61c45742f6e58f"
         }
       }
     ],
@@ -1175,25 +1172,25 @@
       {
         "call": "read 'none.md'",
         "answer": "NotFoundError skill-file-not-found: file 'none.md' not found in skill 'alpha'",
-        "steps": "3 [content.readFile] 3 [content.readFile threw]",
+        "steps": "2 [content.readFile] 3 [content.readFile threw]",
         "sqlite": {
-          "digest": "afc1b2ad04bec5d3"
+          "digest": "2fa5385433969999"
         },
         "postgresql": {
-          "digest": "3abc3483fb4c23f4"
+          "digest": "38245f88d45b45e1"
         }
       },
       {
         "call": "write 'none.md'",
         "answer": "ok {\"ok\":true,\"path\":\"none.md\",\"token\":\"<token <alpha> v2 m0>\"}",
         "sqlite": {
-          "steps": "5 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 6",
-          "digest": "213e8b66d5873f80",
+          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 4",
+          "digest": "59d6bb18812a33ec",
           "rows": "74f2dd047784aa1b"
         },
         "postgresql": {
-          "steps": "5 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 8",
-          "digest": "cfcc45ed997daa27",
+          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 6",
+          "digest": "b069b22a53acb5e1",
           "rows": "786e444ce83bcdec"
         }
       },
@@ -1201,38 +1198,38 @@
         "call": "delete 'none.md'",
         "answer": "ok {\"deleted\":{\"skillId\":\"<alpha>\",\"name\":\"alpha\",\"path\":\"none.md\"},\"token\":\"<token <alpha> v3 m0>\"}",
         "sqlite": {
-          "steps": "4 [versionContent.liveHas] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 6",
-          "digest": "d27002b4fedb11f0",
+          "steps": "3 [liveFiles.isMain] [liveFiles.has] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 4",
+          "digest": "916b39c561706672",
           "rows": "1ec50b01f2ef7855"
         },
         "postgresql": {
-          "steps": "4 [versionContent.liveHas] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 8",
-          "digest": "e04fa15f333578fa",
+          "steps": "3 [liveFiles.isMain] [liveFiles.has] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 6",
+          "digest": "2b5e02e518d5944d",
           "rows": "613fa65625ff270f"
         }
       },
       {
         "call": "read 'docs'",
         "answer": "ValidationError skill-file-is-dir: 'docs' is a directory",
-        "steps": "3 [content.readFile] 3 [content.readFile threw]",
+        "steps": "2 [content.readFile] 3 [content.readFile threw]",
         "sqlite": {
-          "digest": "e9d60fde269f797c"
+          "digest": "977908cc897e4a5e"
         },
         "postgresql": {
-          "digest": "0607053121794d37"
+          "digest": "8cd43dbd0252ffa1"
         }
       },
       {
         "call": "write 'docs'",
         "answer": "ok {\"ok\":true,\"path\":\"docs\",\"token\":\"<token <alpha> v4 m0>\"}",
         "sqlite": {
-          "steps": "5 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 6",
-          "digest": "b774649b8dd27829",
+          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 4",
+          "digest": "7b1c99218df473ba",
           "rows": "695cfe1c3c9a998e"
         },
         "postgresql": {
-          "steps": "5 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 8",
-          "digest": "2c73e3b410157e72",
+          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 6",
+          "digest": "b0774e08de430df7",
           "rows": "b17157f4e534b111"
         }
       },
@@ -1240,182 +1237,182 @@
         "call": "delete 'docs'",
         "answer": "ok {\"deleted\":{\"skillId\":\"<alpha>\",\"name\":\"alpha\",\"path\":\"docs\"},\"token\":\"<token <alpha> v5 m0>\"}",
         "sqlite": {
-          "steps": "4 [versionContent.liveHas] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 6",
-          "digest": "00d0720ed3c8c5e1",
+          "steps": "3 [liveFiles.isMain] [liveFiles.has] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 4",
+          "digest": "6935582f99f34034",
           "rows": "a1df4276033df4e9"
         },
         "postgresql": {
-          "steps": "4 [versionContent.liveHas] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 8",
-          "digest": "a1a35a3fe968b7fd",
+          "steps": "3 [liveFiles.isMain] [liveFiles.has] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 6",
+          "digest": "d8fb27e8746c8ad3",
           "rows": "a1a414801345a9be"
         }
       },
       {
         "call": "read './docs/a.md'",
         "answer": "ValidationError skill-file-path-invalid: invalid skill file path: ./docs/a.md",
-        "steps": "3 [content.readFile] [content.readFile threw]",
+        "steps": "2 [content.readFile] [content.readFile threw]",
         "sqlite": {
-          "digest": "ff4f889cda361286"
+          "digest": "4969817f1ba550a0"
         },
         "postgresql": {
-          "digest": "560d2ddae428b76c"
+          "digest": "45bfd4ce7ea145e2"
         }
       },
       {
         "call": "write './docs/a.md'",
         "answer": "ValidationError skill-file-path-invalid: invalid skill file path: ./docs/a.md",
         "sqlite": {
-          "steps": "5 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 [versionContent.stage threw] [versionContent.abort] 9 c 1 c 3",
-          "digest": "eff32fb096410a4e",
+          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 [versionContent.stage threw] [versionContent.abort] 9 c 1 c 3",
+          "digest": "ce40d6c214d1f5f8",
           "rows": "c818220e8cfb764e"
         },
         "postgresql": {
-          "steps": "5 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 [versionContent.stage threw] [versionContent.abort] 11 c 2 c 5",
-          "digest": "1f293725b7077961",
+          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 [versionContent.stage threw] [versionContent.abort] 11 c 2 c 5",
+          "digest": "e7fd589ca1423cbd",
           "rows": "63df23748b18e78d"
         }
       },
       {
         "call": "delete './docs/a.md'",
         "answer": "ValidationError skill-file-path-invalid: invalid skill file path: ./docs/a.md",
-        "steps": "4 [versionContent.liveHas] [versionContent.liveHas threw]",
+        "steps": "3 [liveFiles.isMain] [liveFiles.has] [liveFiles.has threw]",
         "sqlite": {
-          "digest": "617e84885e38a15b"
+          "digest": "1294562046e6f70b"
         },
         "postgresql": {
-          "digest": "4f7064c5ca92b3d5"
+          "digest": "108e75996ce12ddc"
         }
       },
       {
         "call": "read 'docs//a.md'",
         "answer": "ValidationError skill-file-path-invalid: invalid skill file path: docs//a.md",
-        "steps": "3 [content.readFile] [content.readFile threw]",
+        "steps": "2 [content.readFile] [content.readFile threw]",
         "sqlite": {
-          "digest": "3b719a669683afb6"
+          "digest": "e59130a01d744c1e"
         },
         "postgresql": {
-          "digest": "c78161491dc1b63e"
+          "digest": "47bfd321314cff1f"
         }
       },
       {
         "call": "write 'docs//a.md'",
         "answer": "ValidationError skill-file-path-invalid: invalid skill file path: docs//a.md",
         "sqlite": {
-          "steps": "5 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 [versionContent.stage threw] [versionContent.abort] 9 c 1 c 3",
-          "digest": "470b24b56c2fa186",
+          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 [versionContent.stage threw] [versionContent.abort] 9 c 1 c 3",
+          "digest": "7495e76121fe1c23",
           "rows": "590870d564fc1ade"
         },
         "postgresql": {
-          "steps": "5 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 [versionContent.stage threw] [versionContent.abort] 11 c 2 c 5",
-          "digest": "12456745d1eaba71",
+          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 [versionContent.stage threw] [versionContent.abort] 11 c 2 c 5",
+          "digest": "d466f0c7545af880",
           "rows": "c3a19084a3f4dc1f"
         }
       },
       {
         "call": "delete 'docs//a.md'",
         "answer": "ValidationError skill-file-path-invalid: invalid skill file path: docs//a.md",
-        "steps": "4 [versionContent.liveHas] [versionContent.liveHas threw]",
+        "steps": "3 [liveFiles.isMain] [liveFiles.has] [liveFiles.has threw]",
         "sqlite": {
-          "digest": "275ef98c50c6c5f2"
+          "digest": "bc89cb721f0f094a"
         },
         "postgresql": {
-          "digest": "c1de589ab3881d60"
+          "digest": "f49421eb72fc6e84"
         }
       },
       {
         "call": "read '../a.md'",
         "answer": "ValidationError skill-file-path-invalid: invalid skill file path: ../a.md",
-        "steps": "3 [content.readFile] [content.readFile threw]",
+        "steps": "2 [content.readFile] [content.readFile threw]",
         "sqlite": {
-          "digest": "d0a948c0a6072860"
+          "digest": "90ce5666e11381b8"
         },
         "postgresql": {
-          "digest": "10e3541d40c07d50"
+          "digest": "bfcc32819dc107e9"
         }
       },
       {
         "call": "write '../a.md'",
         "answer": "ValidationError skill-file-path-invalid: invalid skill file path: ../a.md",
         "sqlite": {
-          "steps": "5 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 [versionContent.stage threw] [versionContent.abort] 9 c 1 c 3",
-          "digest": "41c1b9f24e5e8521",
+          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 [versionContent.stage threw] [versionContent.abort] 9 c 1 c 3",
+          "digest": "7f1402d24d4e74be",
           "rows": "e1838909c4daf3ce"
         },
         "postgresql": {
-          "steps": "5 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 [versionContent.stage threw] [versionContent.abort] 11 c 2 c 5",
-          "digest": "b030f2f88792e32c",
+          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 [versionContent.stage threw] [versionContent.abort] 11 c 2 c 5",
+          "digest": "7e61c33a923a0a1c",
           "rows": "01d594f3a1b75403"
         }
       },
       {
         "call": "delete '../a.md'",
         "answer": "ValidationError skill-file-path-invalid: invalid skill file path: ../a.md",
-        "steps": "4 [versionContent.liveHas] [versionContent.liveHas threw]",
+        "steps": "3 [liveFiles.isMain] [liveFiles.has] [liveFiles.has threw]",
         "sqlite": {
-          "digest": "c0ca4220da23160b"
+          "digest": "4453c9557cf9a695"
         },
         "postgresql": {
-          "digest": "da4bf4d4c50b9d56"
+          "digest": "931ba0deb4a1e5b2"
         }
       },
       {
         "call": "read '/a.md'",
         "answer": "ValidationError skill-file-path-invalid: invalid skill file path: /a.md",
-        "steps": "3 [content.readFile] [content.readFile threw]",
+        "steps": "2 [content.readFile] [content.readFile threw]",
         "sqlite": {
-          "digest": "b5ec4d2433408827"
+          "digest": "0bc3d603396ce7c2"
         },
         "postgresql": {
-          "digest": "def2b7619c4d9c0c"
+          "digest": "cd5549771c9790b0"
         }
       },
       {
         "call": "write '/a.md'",
         "answer": "ValidationError skill-file-path-invalid: invalid skill file path: /a.md",
         "sqlite": {
-          "steps": "5 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 [versionContent.stage threw] [versionContent.abort] 9 c 1 c 3",
-          "digest": "d239d271b23809c4",
+          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 [versionContent.stage threw] [versionContent.abort] 9 c 1 c 3",
+          "digest": "3ee5b4321c800f6d",
           "rows": "1063de7b9f766407"
         },
         "postgresql": {
-          "steps": "5 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 [versionContent.stage threw] [versionContent.abort] 11 c 2 c 5",
-          "digest": "3e4b7abb73bed87d",
+          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 [versionContent.stage threw] [versionContent.abort] 11 c 2 c 5",
+          "digest": "7369092cf2681beb",
           "rows": "333db2531a527bb0"
         }
       },
       {
         "call": "delete '/a.md'",
         "answer": "ValidationError skill-file-path-invalid: invalid skill file path: /a.md",
-        "steps": "4 [versionContent.liveHas] [versionContent.liveHas threw]",
+        "steps": "3 [liveFiles.isMain] [liveFiles.has] [liveFiles.has threw]",
         "sqlite": {
-          "digest": "ad544a917c579207"
+          "digest": "35d7d0741f2a215d"
         },
         "postgresql": {
-          "digest": "e01735c0b221017e"
+          "digest": "7e47b362a5729d89"
         }
       },
       {
         "call": "read 'docs/a.md/b.md'",
         "answer": "NotFoundError skill-file-not-found: file 'docs/a.md/b.md' not found in skill 'alpha'",
-        "steps": "3 [content.readFile] 3 [content.readFile threw]",
+        "steps": "2 [content.readFile] 3 [content.readFile threw]",
         "sqlite": {
-          "digest": "e6466f8166fc9ac7"
+          "digest": "84ed97e5f804b1d2"
         },
         "postgresql": {
-          "digest": "ca82b8afb8cc7d97"
+          "digest": "952afd1f557963bb"
         }
       },
       {
         "call": "write 'docs/a.md/b.md'",
         "answer": "ok {\"ok\":true,\"path\":\"docs/a.md/b.md\",\"token\":\"<token <alpha> v6 m0>\"}",
         "sqlite": {
-          "steps": "5 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 6",
-          "digest": "04531959e74406ec",
+          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 4",
+          "digest": "96dc539cf0574b64",
           "rows": "5ab90990d7c18da2"
         },
         "postgresql": {
-          "steps": "5 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 8",
-          "digest": "3823ec99ab247be9",
+          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 6",
+          "digest": "536779a73dfcc49b",
           "rows": "3fc5a5cf8afab32d"
         }
       },
@@ -1423,105 +1420,105 @@
         "call": "delete 'docs/a.md/b.md'",
         "answer": "ok e6f67440419f7a85",
         "sqlite": {
-          "steps": "4 [versionContent.liveHas] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 6",
-          "digest": "0ab2bfd843701668",
+          "steps": "3 [liveFiles.isMain] [liveFiles.has] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 4",
+          "digest": "d1a0d01a64880a63",
           "rows": "4c9b6573350c8c19"
         },
         "postgresql": {
-          "steps": "4 [versionContent.liveHas] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 8",
-          "digest": "b87d5dc15ee205e0",
+          "steps": "3 [liveFiles.isMain] [liveFiles.has] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 6",
+          "digest": "c0c2d82b8b4ccfbd",
           "rows": "7d954d0e6b75b9cb"
         }
       },
       {
         "call": "write 'SKILL.md'",
         "answer": "ConflictError skill-md-protected: cannot write or delete SKILL.md; edit content via POST /api/skills/:id/save",
-        "steps": "4",
+        "steps": "3",
         "sqlite": {
-          "digest": "dd2abbf95e6e2119"
+          "digest": "2f6e0f77e784f282"
         },
         "postgresql": {
-          "digest": "251cd43e0c78a836"
+          "digest": "ede9a331c3cad853"
         }
       },
       {
         "call": "delete 'SKILL.md'",
         "answer": "ConflictError skill-md-protected: cannot write or delete SKILL.md; edit content via POST /api/skills/:id/save",
-        "steps": "4",
+        "steps": "3",
         "sqlite": {
-          "digest": "dd2abbf95e6e2119"
+          "digest": "2f6e0f77e784f282"
         },
         "postgresql": {
-          "digest": "251cd43e0c78a836"
+          "digest": "ede9a331c3cad853"
         }
       },
       {
         "call": "write 'skill.md'",
         "answer": "ConflictError skill-md-protected: cannot write or delete SKILL.md; edit content via POST /api/skills/:id/save",
-        "steps": "4",
+        "steps": "3",
         "sqlite": {
-          "digest": "dd2abbf95e6e2119"
+          "digest": "2f6e0f77e784f282"
         },
         "postgresql": {
-          "digest": "251cd43e0c78a836"
+          "digest": "ede9a331c3cad853"
         }
       },
       {
         "call": "delete 'skill.md'",
         "answer": "ConflictError skill-md-protected: cannot write or delete SKILL.md; edit content via POST /api/skills/:id/save",
-        "steps": "4",
+        "steps": "3",
         "sqlite": {
-          "digest": "dd2abbf95e6e2119"
+          "digest": "2f6e0f77e784f282"
         },
         "postgresql": {
-          "digest": "251cd43e0c78a836"
+          "digest": "ede9a331c3cad853"
         }
       },
       {
         "call": "write './SKILL.md'",
         "answer": "ConflictError skill-md-protected: cannot write or delete SKILL.md; edit content via POST /api/skills/:id/save",
-        "steps": "4",
+        "steps": "3",
         "sqlite": {
-          "digest": "dd2abbf95e6e2119"
+          "digest": "2f6e0f77e784f282"
         },
         "postgresql": {
-          "digest": "251cd43e0c78a836"
+          "digest": "ede9a331c3cad853"
         }
       },
       {
         "call": "delete './SKILL.md'",
         "answer": "ConflictError skill-md-protected: cannot write or delete SKILL.md; edit content via POST /api/skills/:id/save",
-        "steps": "4",
+        "steps": "3",
         "sqlite": {
-          "digest": "dd2abbf95e6e2119"
+          "digest": "2f6e0f77e784f282"
         },
         "postgresql": {
-          "digest": "251cd43e0c78a836"
+          "digest": "ede9a331c3cad853"
         }
       },
       {
         "call": "write 'docs/../SKILL.md'",
         "answer": "ValidationError skill-file-path-invalid: invalid skill file path: docs/../SKILL.md",
         "sqlite": {
-          "steps": "5 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 [versionContent.stage threw] [versionContent.abort] 9 c 1 c 3",
-          "digest": "5f97f8d5b8b6cc5c",
+          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 [versionContent.stage threw] [versionContent.abort] 9 c 1 c 3",
+          "digest": "af924e0188d20fd8",
           "rows": "d49b2b97e9335e51"
         },
         "postgresql": {
-          "steps": "5 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 [versionContent.stage threw] [versionContent.abort] 11 c 2 c 5",
-          "digest": "9438e6200a55f59c",
+          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 [versionContent.stage threw] [versionContent.abort] 11 c 2 c 5",
+          "digest": "d8c67f60d54fe0a4",
           "rows": "dcc8785f20ed3fb0"
         }
       },
       {
         "call": "delete 'docs/../SKILL.md'",
         "answer": "ValidationError skill-file-path-invalid: invalid skill file path: docs/../SKILL.md",
-        "steps": "4 [versionContent.liveHas] [versionContent.liveHas threw]",
+        "steps": "3 [liveFiles.isMain] [liveFiles.has] [liveFiles.has threw]",
         "sqlite": {
-          "digest": "bfa6430f1e845994"
+          "digest": "ac6be0ca698394ad"
         },
         "postgresql": {
-          "digest": "1313c735e1187c67"
+          "digest": "ea90a26ca866f26b"
         }
       }
     ],
@@ -1570,23 +1567,23 @@
       {
         "call": "write, a malformed token",
         "answer": "ValidationError skill-token-invalid: malformed precondition token; reload and retry",
-        "steps": "4",
+        "steps": "3 [liveFiles.isMain]",
         "sqlite": {
-          "digest": "dd2abbf95e6e2119"
+          "digest": "8ef1c06afd181c6e"
         },
         "postgresql": {
-          "digest": "251cd43e0c78a836"
+          "digest": "ab09701ab556944e"
         }
       },
       {
         "call": "write, another version",
         "answer": "ConflictError resource-operation-stale: skill 'alpha' is at version 1, expected 99; reload and retry {\"resource\":\"skill\"}",
-        "steps": "5",
+        "steps": "3 [liveFiles.isMain] 1",
         "sqlite": {
-          "digest": "5986dfd4d28463e4"
+          "digest": "2c76394ddd75d2f7"
         },
         "postgresql": {
-          "digest": "d923213825abab69"
+          "digest": "6b2eb3ae125181c5"
         }
       },
       {
@@ -1636,23 +1633,23 @@
       {
         "call": "delete, a malformed token",
         "answer": "ValidationError skill-token-invalid: malformed precondition token; reload and retry",
-        "steps": "4 [versionContent.liveHas] 1",
+        "steps": "3 [liveFiles.isMain] [liveFiles.has] 1",
         "sqlite": {
-          "digest": "795d740f2390d50a"
+          "digest": "8f1a7fa64f847216"
         },
         "postgresql": {
-          "digest": "c7e710201914451d"
+          "digest": "9987347908eddfea"
         }
       },
       {
         "call": "delete, another version",
         "answer": "ConflictError resource-operation-stale: skill 'alpha' is at version 1, expected 99; reload and retry {\"resource\":\"skill\"}",
-        "steps": "4 [versionContent.liveHas] 2",
+        "steps": "3 [liveFiles.isMain] [liveFiles.has] 2",
         "sqlite": {
-          "digest": "0955bee829a30b91"
+          "digest": "05dde0d1dd645045"
         },
         "postgresql": {
-          "digest": "7e5afb9bc9c7bf3f"
+          "digest": "2ff0d841be84a8ed"
         }
       },
       {
@@ -1694,13 +1691,13 @@
         "call": "a file deleted without one",
         "answer": "ok {\"deleted\":{\"skillId\":\"<alpha>\",\"name\":\"alpha\",\"path\":\"docs/a.md\"},\"token\":\"<token <alpha> v3 m0>\"}",
         "sqlite": {
-          "steps": "4 [versionContent.liveHas] 1 [-- after versionContent.liveHas: something else happens] 75 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 6",
-          "digest": "54eb776ddfa33311",
+          "steps": "3 [liveFiles.isMain] [liveFiles.has] 1 [-- after liveFiles.has: something else happens] 66 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 4",
+          "digest": "9ad1e8f1898c065c",
           "rows": "fcc5cc9c1fc68c4f"
         },
         "postgresql": {
-          "steps": "4 [versionContent.liveHas] 1 [-- after versionContent.liveHas: something else happens] 95 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 8",
-          "digest": "3381d100ab04d0d3",
+          "steps": "3 [liveFiles.isMain] [liveFiles.has] 1 [-- after liveFiles.has: something else happens] 86 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 6",
+          "digest": "ab5bf3c5cc0eed67",
           "rows": "40103a22fce3b8f7"
         }
       },
@@ -1708,13 +1705,13 @@
         "call": "a file deleted with one",
         "answer": "ConflictError resource-operation-stale: skill 'alpha' is at version 4, expected 3; reload and retry {\"resource\":\"skill\"}",
         "sqlite": {
-          "steps": "4 [versionContent.liveHas] 1 [-- after versionContent.liveHas: something else happens] 75",
-          "digest": "86907293a4f9a275",
+          "steps": "3 [liveFiles.isMain] [liveFiles.has] 1 [-- after liveFiles.has: something else happens] 66",
+          "digest": "55944449360fe81b",
           "rows": "69bac3eba867476d"
         },
         "postgresql": {
-          "steps": "4 [versionContent.liveHas] 1 [-- after versionContent.liveHas: something else happens] 95",
-          "digest": "fb1fff61b0c90749",
+          "steps": "3 [liveFiles.isMain] [liveFiles.has] 1 [-- after liveFiles.has: something else happens] 86",
+          "digest": "3d50fc0f09f40849",
           "rows": "64bdbcc2be0f5327"
         }
       },
@@ -1722,13 +1719,13 @@
         "call": "a file somebody else deletes first",
         "answer": "ok {\"deleted\":{\"skillId\":\"<alpha>\",\"name\":\"alpha\",\"path\":\"docs/b.md\"},\"token\":\"<token <alpha> v5 m0>\"}",
         "sqlite": {
-          "steps": "4 [versionContent.liveHas] 1 [-- after versionContent.liveHas: something else happens] 61 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.discardStage] 6 c 1 c 2 c 1 c 3 c 6",
-          "digest": "3d1e165591595e82",
+          "steps": "3 [liveFiles.isMain] [liveFiles.has] 1 [-- after liveFiles.has: something else happens] 58 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.discardStage] 6 c 1 c 2 c 1 c 3 c 4",
+          "digest": "289b30264915db17",
           "rows": "0a42c537a9385be1"
         },
         "postgresql": {
-          "steps": "4 [versionContent.liveHas] 1 [-- after versionContent.liveHas: something else happens] 81 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.discardStage] 7 c 2 c 3 c 2 c 4 c 8",
-          "digest": "ebc6768905f9da58",
+          "steps": "3 [liveFiles.isMain] [liveFiles.has] 1 [-- after liveFiles.has: something else happens] 78 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.discardStage] 7 c 2 c 3 c 2 c 4 c 6",
+          "digest": "c229fbb34ba2bf04",
           "rows": "476e8802869586c8"
         }
       }
@@ -1738,13 +1735,13 @@
         "call": "by its owner",
         "answer": "ok 5a23c174efe7e4db",
         "sqlite": {
-          "steps": "7 i i 2 c i 5 [deletionContent.plan] 1 c 1 c 2 [deletionContent.stage] 7 c 1 c 4 c 1 c 2 [availability.unmarkVerified] [deletionContent.discard] 13 c 3",
-          "digest": "4110c11a171c0a43",
+          "steps": "6 i i 2 c i 5 [deletionContent.plan] 1 c 1 c 2 [deletionContent.stage] 7 c 1 c 4 c 1 c 2 [availability.unmarkVerified] [deletionContent.discard] 13 c 3",
+          "digest": "0339530f93eb7982",
           "rows": "12bcc727d8dc7d3e"
         },
         "postgresql": {
-          "steps": "7 i i 2 c i 8 [deletionContent.plan] 1 c 2 c 3 [deletionContent.stage] 10 c 2 c 6 c 2 c 3 [availability.unmarkVerified] [deletionContent.discard] 16 c 5",
-          "digest": "1f95b5686fa11a4b",
+          "steps": "6 i i 2 c i 8 [deletionContent.plan] 1 c 2 c 3 [deletionContent.stage] 10 c 2 c 6 c 2 c 3 [availability.unmarkVerified] [deletionContent.discard] 16 c 5",
+          "digest": "82761edfa89339ed",
           "rows": "8bd88d4a2e53da8d"
         }
       },
@@ -1763,13 +1760,13 @@
         "call": "by an administrator",
         "answer": "ok 37008062878ced82",
         "sqlite": {
-          "steps": "5 i i 2 c i 5 [deletionContent.plan] 1 c 1 c 2 [deletionContent.stage] 6 c 1 c 4 c 1 c 2 [availability.unmarkVerified] [deletionContent.discard] 10 c 3",
-          "digest": "cbffe40f69814534",
+          "steps": "4 i i 2 c i 5 [deletionContent.plan] 1 c 1 c 2 [deletionContent.stage] 6 c 1 c 4 c 1 c 2 [availability.unmarkVerified] [deletionContent.discard] 10 c 3",
+          "digest": "b34bb43e7b2e381f",
           "rows": "e050b87f8498274a"
         },
         "postgresql": {
-          "steps": "5 i i 2 c i 8 [deletionContent.plan] 1 c 2 c 3 [deletionContent.stage] 8 c 2 c 6 c 2 c 3 [availability.unmarkVerified] [deletionContent.discard] 12 c 5",
-          "digest": "231e8f5a5f85ff25",
+          "steps": "4 i i 2 c i 8 [deletionContent.plan] 1 c 2 c 3 [deletionContent.stage] 8 c 2 c 6 c 2 c 3 [availability.unmarkVerified] [deletionContent.discard] 12 c 5",
+          "digest": "018c6425ff27bfef",
           "rows": "08fb5c827b1ab81d"
         }
       },
@@ -1869,67 +1866,67 @@
       {
         "call": "a malformed token",
         "answer": "ValidationError skill-token-invalid: malformed precondition token; reload and retry",
-        "steps": "4",
+        "steps": "3",
         "sqlite": {
-          "digest": "dd2abbf95e6e2119"
+          "digest": "2f6e0f77e784f282"
         },
         "postgresql": {
-          "digest": "251cd43e0c78a836"
+          "digest": "ede9a331c3cad853"
         }
       },
       {
         "call": "another version",
         "answer": "ConflictError resource-operation-stale: skill '<alpha>' changed since this operation started; reload and retry {\"resource\":\"skill\"}",
-        "steps": "5",
+        "steps": "4",
         "sqlite": {
-          "digest": "a104773924b86101"
+          "digest": "d46af9c591bf0632"
         },
         "postgresql": {
-          "digest": "2351627fc11734cb"
+          "digest": "e741687a644f0428"
         }
       },
       {
         "call": "another access revision",
         "answer": "ConflictError resource-operation-stale: skill '<alpha>' changed since this operation started; reload and retry {\"resource\":\"skill\"}",
-        "steps": "5",
+        "steps": "4",
         "sqlite": {
-          "digest": "a104773924b86101"
+          "digest": "d46af9c591bf0632"
         },
         "postgresql": {
-          "digest": "2351627fc11734cb"
+          "digest": "e741687a644f0428"
         }
       },
       {
         "call": "an agent of the caller refers to it",
         "answer": "ConflictError skill-in-use: skill 'alpha' is referenced by 1 agent(s) {\"visible\":[{\"id\":\"mine\",\"name\":\"mine\"}],\"hiddenCount\":0}",
-        "steps": "7",
+        "steps": "6",
         "sqlite": {
-          "digest": "5592a797c5717b02"
+          "digest": "e891b04d47fc6e35"
         },
         "postgresql": {
-          "digest": "9b24ce6ae655049b"
+          "digest": "07ee0bfc71b21ba2"
         }
       },
       {
         "call": "and one the caller cannot see",
         "answer": "ConflictError skill-in-use: skill 'alpha' is referenced by 2 agent(s) {\"visible\":[{\"id\":\"mine\",\"name\":\"mine\"}],\"hiddenCount\":1}",
-        "steps": "7",
+        "steps": "6",
         "sqlite": {
-          "digest": "5592a797c5717b02"
+          "digest": "e891b04d47fc6e35"
         },
         "postgresql": {
-          "digest": "9b24ce6ae655049b"
+          "digest": "07ee0bfc71b21ba2"
         }
       },
       {
         "call": "an administrator sees both",
         "answer": "ConflictError skill-in-use: skill 'alpha' is referenced by 2 agent(s) {\"visible\":[{\"id\":\"mine\",\"name\":\"mine\"},{\"id\":\"theirs\",\"name\":\"theirs\"}],\"hiddenCount\":0}",
-        "steps": "4",
+        "steps": "3",
         "sqlite": {
-          "digest": "58ec353c9d9f47d6"
+          "digest": "fbcc3416437be07d"
         },
         "postgresql": {
-          "digest": "e69725ead60502e7"
+          "digest": "9af4e5cb57b06a08"
         }
       }
     ],
@@ -1938,38 +1935,38 @@
         "call": "an agent starts to refer to it",
         "answer": "ConflictError skill-in-use: skill 'alpha' is referenced by 1 agent(s) {\"visible\":[{\"id\":\"late\",\"name\":\"late\"}],\"hiddenCount\":0}",
         "sqlite": {
-          "steps": "6 i i 2 c i 5 [deletionContent.plan] 1 c 1 c 2 [deletionContent.stage] 5 [-- after deletionContent.stage: something else happens] 14 c 1 c 4 [deletionContent.plan] [deletionContent.rollback] 7 c 1 c 4",
-          "digest": "96c9872035d801a1",
+          "steps": "5 i i 2 c i 5 [deletionContent.plan] 1 c 1 c 2 [deletionContent.stage] 5 [-- after deletionContent.stage: something else happens] 14 c 1 c 4 [deletionContent.plan] [deletionContent.rollback] 7 c 1 c 4",
+          "digest": "7dc18a754a775ab3",
           "rows": "f335a009de23c03d"
         },
         "postgresql": {
-          "steps": "6 i i 2 c i 8 [deletionContent.plan] 1 c 2 c 3 [deletionContent.stage] 7 [-- after deletionContent.stage: something else happens] 20 c 2 c 5 [deletionContent.plan] [deletionContent.rollback] 9 c 2 c 6",
-          "digest": "2a87d0ec4583b073",
+          "steps": "5 i i 2 c i 8 [deletionContent.plan] 1 c 2 c 3 [deletionContent.stage] 7 [-- after deletionContent.stage: something else happens] 20 c 2 c 5 [deletionContent.plan] [deletionContent.rollback] 9 c 2 c 6",
+          "digest": "e7d808d9673a8512",
           "rows": "1843e6048a7e88af"
         }
       },
       {
         "call": "its content is back",
-        "answer": "ok cf4c27d410b5a3fc",
-        "steps": "3 [content.readMain] 4",
+        "answer": "ok 101a2ef30e11f33f",
+        "steps": "2 [content.readMain] 4",
         "sqlite": {
-          "digest": "7b4d12f36786f440"
+          "digest": "45c255cadeda3cab"
         },
         "postgresql": {
-          "digest": "311621348ba150df"
+          "digest": "e4011575b5a80770"
         }
       },
       {
         "call": "its access changes",
         "answer": "ConflictError resource-operation-stale: skill '<beta>' changed since this operation started; reload and retry {\"resource\":\"skill\"}",
         "sqlite": {
-          "steps": "6 i i 2 c i 5 [deletionContent.plan] 1 c 1 c 2 [deletionContent.stage] 5 [-- after deletionContent.stage: something else happens] 2 c 1 c 3 [deletionContent.plan] [deletionContent.rollback] 7 c 1 c 3",
-          "digest": "8741d4db2383587a",
+          "steps": "5 i i 2 c i 5 [deletionContent.plan] 1 c 1 c 2 [deletionContent.stage] 5 [-- after deletionContent.stage: something else happens] 2 c 1 c 3 [deletionContent.plan] [deletionContent.rollback] 7 c 1 c 3",
+          "digest": "1ceb42a7472b12e4",
           "rows": "5c6c6c0bf9e43a36"
         },
         "postgresql": {
-          "steps": "6 i i 2 c i 8 [deletionContent.plan] 1 c 2 c 3 [deletionContent.stage] 7 [-- after deletionContent.stage: something else happens] 5 c 2 c 4 [deletionContent.plan] [deletionContent.rollback] 9 c 2 c 5",
-          "digest": "0274bef976f00c80",
+          "steps": "5 i i 2 c i 8 [deletionContent.plan] 1 c 2 c 3 [deletionContent.stage] 7 [-- after deletionContent.stage: something else happens] 5 c 2 c 4 [deletionContent.plan] [deletionContent.rollback] 9 c 2 c 5",
+          "digest": "a5d1e103b09130b6",
           "rows": "242086f6ae936c73"
         }
       },
@@ -1977,13 +1974,13 @@
         "call": "the files cannot be moved",
         "answer": "Error null: injected: deletionContent.stage",
         "sqlite": {
-          "steps": "6 i i 2 c i 5 [deletionContent.plan] 1 c 1 c 2 [-- before deletionContent.stage: something else happens] [deletionContent.plan] [deletionContent.rollback] 5 c 1 c 3",
-          "digest": "dab88c49f959d380",
+          "steps": "5 i i 2 c i 5 [deletionContent.plan] 1 c 1 c 2 [-- before deletionContent.stage: something else happens] [deletionContent.plan] [deletionContent.rollback] 5 c 1 c 3",
+          "digest": "b795b013ce2d1519",
           "rows": "7afb71022a6aa4cf"
         },
         "postgresql": {
-          "steps": "6 i i 2 c i 8 [deletionContent.plan] 1 c 2 c 3 [-- before deletionContent.stage: something else happens] [deletionContent.plan] [deletionContent.rollback] 5 c 2 c 5",
-          "digest": "fc8f50f38c2c17d6",
+          "steps": "5 i i 2 c i 8 [deletionContent.plan] 1 c 2 c 3 [-- before deletionContent.stage: something else happens] [deletionContent.plan] [deletionContent.rollback] 5 c 2 c 5",
+          "digest": "2fde5d5ff0ba20de",
           "rows": "b96a40b3c1afc4dd"
         }
       },
@@ -1994,13 +1991,13 @@
           "WARN  [skillApply] skill-apply-left-retryable journalId=<id23> err=\"injected: after deletionContent.stage\" cleanup=\"injected: deletionContent.rollback\""
         ],
         "sqlite": {
-          "steps": "6 i i 2 c i 5 [deletionContent.plan] 1 c 1 c 2 [deletionContent.stage] 5 [-- after deletionContent.stage: something else happens] [deletionContent.plan] [-- before deletionContent.rollback: something else happens] 1 c 1 c 2",
-          "digest": "c6121d429acdff48",
+          "steps": "5 i i 2 c i 5 [deletionContent.plan] 1 c 1 c 2 [deletionContent.stage] 5 [-- after deletionContent.stage: something else happens] [deletionContent.plan] [-- before deletionContent.rollback: something else happens] 1 c 1 c 2",
+          "digest": "8d3b0eb4bc41b15c",
           "rows": "fbbf0004f576ec40"
         },
         "postgresql": {
-          "steps": "6 i i 2 c i 8 [deletionContent.plan] 1 c 2 c 3 [deletionContent.stage] 7 [-- after deletionContent.stage: something else happens] [deletionContent.plan] [-- before deletionContent.rollback: something else happens] 1 c 2 c 3",
-          "digest": "12b11f1be0c5a2fb",
+          "steps": "5 i i 2 c i 8 [deletionContent.plan] 1 c 2 c 3 [deletionContent.stage] 7 [-- after deletionContent.stage: something else happens] [deletionContent.plan] [-- before deletionContent.rollback: something else happens] 1 c 2 c 3",
+          "digest": "6fbea325aa3cc78a",
           "rows": "ea9f932b883357ce"
         }
       },
@@ -2008,12 +2005,12 @@
         "call": "it is busy then",
         "answer": "ConflictError skill-operation-busy: skill <beta> is busy under another operation",
         "sqlite": {
-          "steps": "7 [content.readMain] 3 [content.readMain threw] [content.readMain] 3 [content.readMain threw] 1 i i 2 c i 4",
-          "digest": "9364e3c21179d874"
+          "steps": "4 [content.readMain] 3 [content.readMain threw] 1 i i 2 c i 4",
+          "digest": "920816ecea82a357"
         },
         "postgresql": {
-          "steps": "7 [content.readMain] 3 [content.readMain threw] [content.readMain] 3 [content.readMain threw] 1 i i 2 c i 7",
-          "digest": "6fedbad36a6e300b"
+          "steps": "4 [content.readMain] 3 [content.readMain threw] 1 i i 2 c i 7",
+          "digest": "46241ee2d4ec7972"
         }
       },
       {
@@ -2032,13 +2029,13 @@
       },
       {
         "call": "its content then",
-        "answer": "ok 64a06da72b3ae314",
-        "steps": "3 [content.readMain] 4",
+        "answer": "ok cf449f3269a64c15",
+        "steps": "2 [content.readMain] 4",
         "sqlite": {
-          "digest": "5e3c696aa5363335"
+          "digest": "5b6f3f73eb4d3a51"
         },
         "postgresql": {
-          "digest": "1b3099490cad034a"
+          "digest": "1cae7fa1ef58e605"
         }
       },
       {
@@ -2048,13 +2045,13 @@
           "WARN  [skillApply] skill-apply-delete-retryable journalId=<id32> err=\"injected: deletionContent.discard\""
         ],
         "sqlite": {
-          "steps": "6 i i 2 c i 5 [deletionContent.plan] 1 c 1 c 2 [deletionContent.stage] 6 c 1 c 4 c 1 c 2 [availability.unmarkVerified] [-- before deletionContent.discard: something else happens] 1 c 1 c 2",
-          "digest": "cf6e6bff8f9ca65e",
+          "steps": "5 i i 2 c i 5 [deletionContent.plan] 1 c 1 c 2 [deletionContent.stage] 6 c 1 c 4 c 1 c 2 [availability.unmarkVerified] [-- before deletionContent.discard: something else happens] 1 c 1 c 2",
+          "digest": "dc8d7715a7292539",
           "rows": "5fd8bf32b6267549"
         },
         "postgresql": {
-          "steps": "6 i i 2 c i 8 [deletionContent.plan] 1 c 2 c 3 [deletionContent.stage] 8 c 2 c 6 c 2 c 3 [availability.unmarkVerified] [-- before deletionContent.discard: something else happens] 1 c 2 c 3",
-          "digest": "bc3707494bfa3a02",
+          "steps": "5 i i 2 c i 8 [deletionContent.plan] 1 c 2 c 3 [deletionContent.stage] 8 c 2 c 6 c 2 c 3 [availability.unmarkVerified] [-- before deletionContent.discard: something else happens] 1 c 2 c 3",
+          "digest": "bd59f86d5da9692f",
           "rows": "ab055a5df5f8c0ab"
         }
       },
@@ -2077,80 +2074,80 @@
       {
         "call": "listed",
         "answer": "ok 49e13b542f07caf1",
-        "steps": "4",
+        "steps": "3",
         "sqlite": {
-          "digest": "420c693f93a45445"
+          "digest": "731e1f3411132aec"
         },
         "postgresql": {
-          "digest": "a4816eadd5c02ec7"
+          "digest": "9505abf41a7d64d3"
         }
       },
       {
         "call": "the first",
-        "answer": "ok 260927f782744116",
-        "steps": "4 [versionReader.readSnapshot] 1",
+        "answer": "ok 8c436b9af29b7e2c",
+        "steps": "3 [versionReader.readSnapshot] 1",
         "sqlite": {
-          "digest": "132f683753192b61"
+          "digest": "c93c6b0fcbe94365"
         },
         "postgresql": {
-          "digest": "1deff07e2fd0bb5b"
+          "digest": "7c6d20ca84b3fcd7"
         }
       },
       {
         "call": "the last",
-        "answer": "ok eaec0e76dffbab75",
-        "steps": "4 [versionReader.readSnapshot] 1",
+        "answer": "ok fcf50cbbc8ba2b6b",
+        "steps": "3 [versionReader.readSnapshot] 1",
         "sqlite": {
-          "digest": "85507323782bd26d"
+          "digest": "581ef96b7a531672"
         },
         "postgresql": {
-          "digest": "600c15f0b5f33f2a"
+          "digest": "4550c3483ac949d7"
         }
       },
       {
         "call": "first against last",
         "answer": "ok c932d1f4801bb31d",
-        "steps": "5 [versionReader.readTree] 1 [versionReader.readTree] 1",
+        "steps": "3 [versionReader.readTree] 1 [versionReader.readTree] 1",
         "sqlite": {
-          "digest": "f3c56b91628fd840"
+          "digest": "152d7ae5a5876207"
         },
         "postgresql": {
-          "digest": "3f18eecd71fd9502"
+          "digest": "5b53b27424c20035"
         }
       },
       {
         "call": "last against first",
         "answer": "ok cda9901a1b05f15a",
-        "steps": "5 [versionReader.readTree] 1 [versionReader.readTree] 1",
+        "steps": "3 [versionReader.readTree] 1 [versionReader.readTree] 1",
         "sqlite": {
-          "digest": "43123b463e5f414a"
+          "digest": "713dfa9a2dd6430f"
         },
         "postgresql": {
-          "digest": "6bd10b2c3f588eb0"
+          "digest": "3c344dc12a76b9dc"
         }
       },
       {
         "call": "one against itself",
         "answer": "ok {\"from\":2,\"to\":2,\"diff\":\"\"}",
-        "steps": "5 [versionReader.readTree] 1 [versionReader.readTree] 1",
+        "steps": "3 [versionReader.readTree] 1 [versionReader.readTree] 1",
         "sqlite": {
-          "digest": "0ced1ea6d01530d3"
+          "digest": "9f2f64c2a92490ce"
         },
         "postgresql": {
-          "digest": "3688e898ff4a118b"
+          "digest": "b4f4d194be51d80e"
         }
       },
       {
         "call": "back to the first",
         "answer": "ok 26ea1e42e6c73560",
         "sqlite": {
-          "steps": "6 [versionReader.readSnapshot] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 i 3 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 6",
-          "digest": "c1b162d2bb91ffdc",
+          "steps": "5 [versionReader.readSnapshot] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 i 3 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 5",
+          "digest": "228dc9ead1350aef",
           "rows": "f76f3147f5ee272f"
         },
         "postgresql": {
-          "steps": "6 [versionReader.readSnapshot] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 2 i 6 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 8",
-          "digest": "569db94c46e450f1",
+          "steps": "5 [versionReader.readSnapshot] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 2 i 6 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 7",
+          "digest": "a9b59f80326445c0",
           "rows": "b8e8419676abfce2"
         }
       },
@@ -2158,47 +2155,47 @@
         "call": "to the current one",
         "answer": "ok 9dcf1b8118da5cb5",
         "sqlite": {
-          "steps": "5 [versionReader.readSnapshot] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 i 3 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 6",
-          "digest": "1a31a012ec8b1a4e",
+          "steps": "4 [versionReader.readSnapshot] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 i 3 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 5",
+          "digest": "3a300e1fa5dc8944",
           "rows": "b046a9c49b68f858"
         },
         "postgresql": {
-          "steps": "5 [versionReader.readSnapshot] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 2 i 6 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 8",
-          "digest": "399d5f3436685e2f",
+          "steps": "4 [versionReader.readSnapshot] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 2 i 6 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 7",
+          "digest": "6579f57a3c113beb",
           "rows": "25ab0f8df3326f2d"
         }
       },
       {
         "call": "content",
-        "answer": "ok 34e84ac5633b602b",
-        "steps": "3 [content.readMain] 4",
+        "answer": "ok 6a99ed5b7a199b79",
+        "steps": "2 [content.readMain] 4",
         "sqlite": {
-          "digest": "02905bc9fef04355"
+          "digest": "3eaae81bc4fa5b1d"
         },
         "postgresql": {
-          "digest": "521c003d8f0b7646"
+          "digest": "637749bd14754bcb"
         }
       },
       {
         "call": "files",
         "answer": "ok 9588d80dc837acbb",
-        "steps": "3 [content.listFiles] 3",
+        "steps": "2 [content.listFiles] 3",
         "sqlite": {
-          "digest": "6e87e7f96467855e"
+          "digest": "d0036a460515f776"
         },
         "postgresql": {
-          "digest": "651acd3a6dd32bbb"
+          "digest": "edea4a49b6bb3522"
         }
       },
       {
         "call": "listed again",
         "answer": "ok 97f4c0061eef68b7",
-        "steps": "4",
+        "steps": "3",
         "sqlite": {
-          "digest": "420c693f93a45445"
+          "digest": "731e1f3411132aec"
         },
         "postgresql": {
-          "digest": "a4816eadd5c02ec7"
+          "digest": "9505abf41a7d64d3"
         }
       }
     ],
@@ -2382,45 +2379,45 @@
       {
         "call": "read '9'",
         "answer": "NotFoundError skill-version-not-found: skill '<alpha>' has no version 9",
-        "steps": "4",
+        "steps": "3",
         "sqlite": {
-          "digest": "420c693f93a45445"
+          "digest": "731e1f3411132aec"
         },
         "postgresql": {
-          "digest": "a4816eadd5c02ec7"
+          "digest": "9505abf41a7d64d3"
         }
       },
       {
         "call": "restore '9'",
         "answer": "NotFoundError skill-version-not-found: skill '<alpha>' has no version 9",
-        "steps": "5",
+        "steps": "4",
         "sqlite": {
-          "digest": "82973bec17d35856"
+          "digest": "64fa21d2112bf994"
         },
         "postgresql": {
-          "digest": "46c609b01cde680b"
+          "digest": "f3be7ccb6700f5f1"
         }
       },
       {
         "call": "compare '9' with 1",
         "answer": "NotFoundError skill-version-not-found: skill '<alpha>' has no version 9",
-        "steps": "4",
+        "steps": "3",
         "sqlite": {
-          "digest": "420c693f93a45445"
+          "digest": "731e1f3411132aec"
         },
         "postgresql": {
-          "digest": "a4816eadd5c02ec7"
+          "digest": "9505abf41a7d64d3"
         }
       },
       {
         "call": "compare 1 with '9'",
         "answer": "NotFoundError skill-version-not-found: skill '<alpha>' has no version 9",
-        "steps": "5",
+        "steps": "3",
         "sqlite": {
-          "digest": "2ad936e7c4573bd7"
+          "digest": "731e1f3411132aec"
         },
         "postgresql": {
-          "digest": "9e1ae2118f0584e5"
+          "digest": "9505abf41a7d64d3"
         }
       },
       {
@@ -2485,73 +2482,73 @@
       {
         "call": "restore, a malformed token",
         "answer": "ValidationError skill-token-invalid: malformed precondition token; reload and retry",
-        "steps": "5",
+        "steps": "4",
         "sqlite": {
-          "digest": "82973bec17d35856"
+          "digest": "64fa21d2112bf994"
         },
         "postgresql": {
-          "digest": "46c609b01cde680b"
+          "digest": "f3be7ccb6700f5f1"
         }
       },
       {
         "call": "restore, another version",
         "answer": "ConflictError resource-operation-stale: skill '<alpha>' changed since this operation started; reload and retry {\"resource\":\"skill\"}",
         "sqlite": {
-          "steps": "5 [versionReader.readSnapshot] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 [versionContent.abort] 9 c 1 c 3",
-          "digest": "ad0d8a374afb344f",
+          "steps": "4 [versionReader.readSnapshot] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 [versionContent.abort] 9 c 1 c 3",
+          "digest": "4619c967ef4013f8",
           "rows": "25003164e22c4ff9"
         },
         "postgresql": {
-          "steps": "5 [versionReader.readSnapshot] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 2 [versionContent.abort] 11 c 2 c 5",
-          "digest": "2cba3a7e18c39fd3",
+          "steps": "4 [versionReader.readSnapshot] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 2 [versionContent.abort] 11 c 2 c 5",
+          "digest": "67357fd7c71076b3",
           "rows": "9567d610897e0bdd"
         }
       },
       {
         "call": "read, its files are gone",
-        "answer": "ok a8b58ae4df0ff220",
-        "steps": "4 [versionReader.readSnapshot] 1",
+        "answer": "ok ccb57d406a29bc41",
+        "steps": "3 [versionReader.readSnapshot] 1",
         "sqlite": {
-          "digest": "c44558f91284d79f"
+          "digest": "556e9b49869f1c78"
         },
         "postgresql": {
-          "digest": "39e2a15c84ae7735"
+          "digest": "b6ac086569abde43"
         }
       },
       {
         "call": "compare, its files are gone",
         "answer": "ok {\"from\":1,\"to\":1,\"diff\":\"\"}",
-        "steps": "5 [versionReader.readTree] 1 [versionReader.readTree] 1",
+        "steps": "3 [versionReader.readTree] 1 [versionReader.readTree] 1",
         "sqlite": {
-          "digest": "6344fa062f69cea3"
+          "digest": "5d6ab89fc5fd5a8e"
         },
         "postgresql": {
-          "digest": "d8451274649f2d2b"
+          "digest": "0209b29bec13d95c"
         }
       },
       {
         "call": "restore, its files are gone",
         "answer": "ok c369bc04c5959db1",
         "sqlite": {
-          "steps": "5 [versionReader.readSnapshot] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 c 4 [versionContent.captureVersion] 1 c 6 c 1 c 1 c 2 i 3 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 8 [availability.markVerified] 1 c 6",
-          "digest": "bc127ab96552d72e",
+          "steps": "4 [versionReader.readSnapshot] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 c 4 [versionContent.captureVersion] 1 c 6 c 1 c 1 c 2 i 3 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 8 [availability.markVerified] 1 c 5",
+          "digest": "e8af5464dbf4e47b",
           "rows": "e9b525d2561802d4"
         },
         "postgresql": {
-          "steps": "5 [versionReader.readSnapshot] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 c 5 [versionContent.captureVersion] 1 c 7 c 2 c 2 c 2 i 6 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 10 [availability.markVerified] 1 c 8",
-          "digest": "0df6dd1a70559222",
+          "steps": "4 [versionReader.readSnapshot] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 c 5 [versionContent.captureVersion] 1 c 7 c 2 c 2 c 2 i 6 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 10 [availability.markVerified] 1 c 7",
+          "digest": "2d16d1f6500189b0",
           "rows": "f12546f34e2cd827"
         }
       },
       {
         "call": "content, its files are gone",
         "answer": "NotFoundError skill-md-missing: SKILL.md not found for skill <alpha>",
-        "steps": "3 [content.readMain] 3 [content.readMain threw]",
+        "steps": "2 [content.readMain] 3 [content.readMain threw]",
         "sqlite": {
-          "digest": "fc03d5ad93e430c5"
+          "digest": "e9cfcd8b59aeab48"
         },
         "postgresql": {
-          "digest": "2bbb6e297dc49735"
+          "digest": "d76a850a94833853"
         }
       }
     ],
@@ -2560,13 +2557,13 @@
         "call": "back to the first",
         "answer": "ok 6dcd42a8acffc99a",
         "sqlite": {
-          "steps": "5 [versionReader.readSnapshot] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 i 3 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 6",
-          "digest": "203c43ec247cd1dc",
+          "steps": "4 [versionReader.readSnapshot] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 i 3 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 5",
+          "digest": "1f2c33f52d92dc65",
           "rows": "1e034da6bbecf8a6"
         },
         "postgresql": {
-          "steps": "5 [versionReader.readSnapshot] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 2 i 6 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 8",
-          "digest": "f7111ab477173aee",
+          "steps": "4 [versionReader.readSnapshot] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 2 i 6 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 7",
+          "digest": "b863f78618824b2a",
           "rows": "bc4806e30cf55e0a"
         }
       },
@@ -2574,13 +2571,13 @@
         "call": "nothing left to take back",
         "answer": "ok ab120942a87c6c21",
         "sqlite": {
-          "steps": "5 [versionReader.readSnapshot] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 i 3 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 6",
-          "digest": "41fa2fb80e13137b",
+          "steps": "4 [versionReader.readSnapshot] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 i 3 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 5",
+          "digest": "43d3427d42034b7d",
           "rows": "f207c9907ccdbf86"
         },
         "postgresql": {
-          "steps": "5 [versionReader.readSnapshot] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 2 i 6 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 8",
-          "digest": "60a22ff3bf3d85ba",
+          "steps": "4 [versionReader.readSnapshot] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 2 i 6 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 7",
+          "digest": "c74894e9f2fea4ee",
           "rows": "4b3221f0c9338092"
         }
       }
@@ -2677,38 +2674,38 @@
         "call": "one written over, one new, one renamed, one skipped, one left out",
         "answer": "ok 1859dc4beda7059e",
         "sqlite": {
-          "steps": "3 [content.readMain] 5 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 8 i i i 2 c i 4 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 i 1 c 1 c 2 [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 6 i i i 2 c i 4 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 i 1 c 1 c 2 [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 4",
-          "digest": "d4b0347f9e90def2",
+          "steps": "3 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 6 i i i 2 c i 4 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 i 1 c 1 c 2 [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 6 i i i 2 c i 4 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 i 1 c 1 c 2 [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 4",
+          "digest": "a0de09966b23f439",
           "rows": "4931822ff9be7448"
         },
         "postgresql": {
-          "steps": "3 [content.readMain] 5 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 2 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 10 i i i 2 c i 7 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 2 c 2 c 3 [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 8 i i i 2 c i 7 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 2 c 2 c 3 [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 6",
-          "digest": "8423c658bc4b2185",
+          "steps": "3 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 2 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 8 i i i 2 c i 7 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 2 c 2 c 3 [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 8 i i i 2 c i 7 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 2 c 2 c 3 [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 6",
+          "digest": "4f6b6709dd47b478",
           "rows": "6815f8b97bb2b593"
         }
       },
       {
         "call": "content of the one written over",
-        "answer": "ok 2dce40278d208d97",
-        "steps": "3 [content.readMain] 4",
+        "answer": "ok 8e4cdde8a3a7678f",
+        "steps": "2 [content.readMain] 4",
         "sqlite": {
-          "digest": "2db7bf9d049e4612"
+          "digest": "0792ef27d77b43c5"
         },
         "postgresql": {
-          "digest": "f2f9b33411dac79e"
+          "digest": "a7b620c83189fc27"
         }
       },
       {
         "call": "the same archive again changes nothing",
         "answer": "ok cf810a868b0f5839",
         "sqlite": {
-          "steps": "4 [content.readMain] 5 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 6",
-          "digest": "0ee7d195f9574e73",
+          "steps": "4 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 4",
+          "digest": "e62c95c6183ebe6b",
           "rows": "bad056416a023029"
         },
         "postgresql": {
-          "steps": "4 [content.readMain] 5 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 8",
-          "digest": "b41b105385e95826",
+          "steps": "4 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 6",
+          "digest": "cd03be947974d23c",
           "rows": "f1184a1a2dc7ccfb"
         }
       },
@@ -2716,13 +2713,13 @@
         "call": "and with the same files not at all",
         "answer": "ok cf810a868b0f5839",
         "sqlite": {
-          "steps": "4 [content.readMain] 5 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.discardStage] 6 c 1 c 2 c 1 c 3 c 6",
-          "digest": "16b917a8e36861bd",
+          "steps": "4 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.discardStage] 6 c 1 c 2 c 1 c 3 c 4",
+          "digest": "0b1db2337b6f88f3",
           "rows": "175ccb550e352933"
         },
         "postgresql": {
-          "steps": "4 [content.readMain] 5 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.discardStage] 7 c 2 c 3 c 2 c 4 c 8",
-          "digest": "1a5458a060e1fbf3",
+          "steps": "4 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.discardStage] 7 c 2 c 3 c 2 c 4 c 6",
+          "digest": "546aead3dc168d09",
           "rows": "c7ffe6f9ec761320"
         }
       },
@@ -2876,13 +2873,13 @@
           "ERROR [skill-zip] zip-commit: skill write failed candidate=alpha target=alpha error=\"injected: versionContent.stage\""
         ],
         "sqlite": {
-          "steps": "3 i i i 2 c i 4 i [versionContent.plan] 1 c 1 c 2 [-- before versionContent.stage: something else happens] [versionContent.abort] 8 [creationContent.plan] [creationContent.discard] 4 c 1 c 6 [content.readMain] 5 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 8 i i i 2 c i 4 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 i 1 c 1 c 2 [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 4",
-          "digest": "3fb6a6a9d251d635",
+          "steps": "3 i i i 2 c i 4 i [versionContent.plan] 1 c 1 c 2 [-- before versionContent.stage: something else happens] [versionContent.abort] 8 [creationContent.plan] [creationContent.discard] 4 c 1 c 6 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 6 i i i 2 c i 4 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 i 1 c 1 c 2 [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 4",
+          "digest": "0bc106829264723d",
           "rows": "f1552d8cafde037f"
         },
         "postgresql": {
-          "steps": "3 i i i 2 c i 7 i [versionContent.plan] 1 c 2 c 3 [-- before versionContent.stage: something else happens] [versionContent.abort] 10 [creationContent.plan] [creationContent.discard] 4 c 2 c 8 [content.readMain] 5 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 2 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 10 i i i 2 c i 7 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 2 c 2 c 3 [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 6",
-          "digest": "c1b17b8892cf66d0",
+          "steps": "3 i i i 2 c i 7 i [versionContent.plan] 1 c 2 c 3 [-- before versionContent.stage: something else happens] [versionContent.abort] 10 [creationContent.plan] [creationContent.discard] 4 c 2 c 8 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 2 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 8 i i i 2 c i 7 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 2 c 2 c 3 [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 6",
+          "digest": "d983e6ccec9d3195",
           "rows": "71dedb1510feb772"
         }
       },
@@ -2910,13 +2907,13 @@
           "ERROR [skill-zip] zip-commit: skill write failed candidate=beta target=beta error=\"skill '<beta>' changed since this operation started; reload and retry\""
         ],
         "sqlite": {
-          "steps": "3 [content.readMain] 5 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [-- before versionContent.stage: something else happens] 1 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 [versionContent.abort] 9 c 1 c 3",
-          "digest": "01b17a8d833911ba",
+          "steps": "3 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [-- before versionContent.stage: something else happens] 1 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 [versionContent.abort] 9 c 1 c 3",
+          "digest": "cf905a666a73eb4e",
           "rows": "ba2cb02fccd14c07"
         },
         "postgresql": {
-          "steps": "3 [content.readMain] 5 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [-- before versionContent.stage: something else happens] 4 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 2 [versionContent.abort] 11 c 2 c 5",
-          "digest": "724d5c07c4639afd",
+          "steps": "3 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [-- before versionContent.stage: something else happens] 4 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 2 [versionContent.abort] 11 c 2 c 5",
+          "digest": "1ec1ecca300949e0",
           "rows": "41df424a7d762c42"
         }
       },
@@ -2924,13 +2921,13 @@
         "call": "the second target is saved while the first is laid down",
         "answer": "ok 370cc56b07144a41",
         "sqlite": {
-          "steps": "3 [content.readMain] 5 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [-- before versionContent.stage: something else happens] 74 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 9",
-          "digest": "512034fc85d44ce0",
+          "steps": "3 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [-- before versionContent.stage: something else happens] 65 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 7",
+          "digest": "7fbe81f1aadccd2f",
           "rows": "3dee8d7cb97bcb43"
         },
         "postgresql": {
-          "steps": "3 [content.readMain] 5 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [-- before versionContent.stage: something else happens] 94 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 2 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 11",
-          "digest": "d74c569f727898e1",
+          "steps": "3 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [-- before versionContent.stage: something else happens] 85 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 2 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 9",
+          "digest": "3e345b2ce40d7b2e",
           "rows": "4755c924edfa1feb"
         }
       },
@@ -2942,13 +2939,13 @@
           "ERROR [skill-zip] zip-commit: skill write failed candidate=beta target=beta error=\"injected: versionContent.publish\""
         ],
         "sqlite": {
-          "steps": "4 [content.readMain] 5 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 i 2 c 1 c 2 [availability.unmarkVerified] [-- before versionContent.publish: something else happens] 1 c 1 c 2",
-          "digest": "05caa0a58d951762",
+          "steps": "4 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 2 i 2 c 1 c 2 [availability.unmarkVerified] [-- before versionContent.publish: something else happens] 1 c 1 c 2",
+          "digest": "224c011a2025c6bb",
           "rows": "a6e97f7e9ab70b65"
         },
         "postgresql": {
-          "steps": "4 [content.readMain] 5 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 2 i 4 c 2 c 3 [availability.unmarkVerified] [-- before versionContent.publish: something else happens] 1 c 2 c 3",
-          "digest": "904b445606b6c4c3",
+          "steps": "4 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 2 i 4 c 2 c 3 [availability.unmarkVerified] [-- before versionContent.publish: something else happens] 1 c 2 c 3",
+          "digest": "065304dc60ff16be",
           "rows": "bbc17ce364627fbd"
         }
       },
@@ -3288,13 +3285,13 @@
         "call": "a save, before the files are laid down",
         "answer": "crashed before versionContent.stage",
         "sqlite": {
-          "steps": "7 [content.readMain] 4 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [-- before versionContent.stage: something else happens]",
-          "digest": "0ce9c9828b7edfa9",
+          "steps": "4 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [-- before versionContent.stage: something else happens]",
+          "digest": "db00fbf2da5777ca",
           "rows": "3f7a33fbc6088dd6"
         },
         "postgresql": {
-          "steps": "7 [content.readMain] 4 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [-- before versionContent.stage: something else happens]",
-          "digest": "9355c173c87b6b61",
+          "steps": "4 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [-- before versionContent.stage: something else happens]",
+          "digest": "ecc213a9aaf1ba40",
           "rows": "d259c5521aede357"
         }
       },
@@ -3302,25 +3299,25 @@
         "call": "another save finds it busy",
         "answer": "ConflictError skill-operation-busy: skill <alpha> is busy under another operation",
         "sqlite": {
-          "steps": "7 [content.readMain] 4 [content.readMain] 4 i i 2 c i 4",
-          "digest": "a914a922fc54d05a"
+          "steps": "4 [content.readMain] 4 i i 2 c i 4",
+          "digest": "80d6bf09bfaca66c"
         },
         "postgresql": {
-          "steps": "7 [content.readMain] 4 [content.readMain] 4 i i 2 c i 7",
-          "digest": "a7ee013f114815fe"
+          "steps": "4 [content.readMain] 4 i i 2 c i 7",
+          "digest": "eb55a044909e7e5b"
         }
       },
       {
         "call": "a save, before its publication",
         "answer": "crashed before versionContent.publish",
         "sqlite": {
-          "steps": "7 [content.readMain] 4 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [-- before versionContent.publish: something else happens]",
-          "digest": "0588882c05096338",
+          "steps": "4 [content.readMain] 4 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [-- before versionContent.publish: something else happens]",
+          "digest": "04faede433542619",
           "rows": "488404a3aac1c970"
         },
         "postgresql": {
-          "steps": "7 [content.readMain] 4 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [-- before versionContent.publish: something else happens]",
-          "digest": "2df15f1fdd3f9326",
+          "steps": "4 [content.readMain] 4 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [-- before versionContent.publish: something else happens]",
+          "digest": "1675147e569de085",
           "rows": "b1d0b42a7e0cc0ed"
         }
       },
@@ -3328,13 +3325,13 @@
         "call": "a deletion, after the files are moved",
         "answer": "crashed after deletionContent.stage",
         "sqlite": {
-          "steps": "6 i i 2 c i 5 [deletionContent.plan] 1 c 1 c 2 [deletionContent.stage] 5 [-- after deletionContent.stage: something else happens]",
-          "digest": "e499f92f740cfbc3",
+          "steps": "5 i i 2 c i 5 [deletionContent.plan] 1 c 1 c 2 [deletionContent.stage] 5 [-- after deletionContent.stage: something else happens]",
+          "digest": "a76b46189b5d03e3",
           "rows": "2394258bd170cf0f"
         },
         "postgresql": {
-          "steps": "6 i i 2 c i 8 [deletionContent.plan] 1 c 2 c 3 [deletionContent.stage] 7 [-- after deletionContent.stage: something else happens]",
-          "digest": "24ca57b6593e43a4",
+          "steps": "5 i i 2 c i 8 [deletionContent.plan] 1 c 2 c 3 [deletionContent.stage] 7 [-- after deletionContent.stage: something else happens]",
+          "digest": "db761e38c7391d36",
           "rows": "954a6026f38af06d"
         }
       },
@@ -3342,13 +3339,13 @@
         "call": "a deletion, after its commit",
         "answer": "crashed before deletionContent.discard",
         "sqlite": {
-          "steps": "6 i i 2 c i 5 [deletionContent.plan] 1 c 1 c 2 [deletionContent.stage] 6 c 1 c 4 c 1 c 2 [availability.unmarkVerified] [-- before deletionContent.discard: something else happens]",
-          "digest": "b8053125e3c9144d",
+          "steps": "5 i i 2 c i 5 [deletionContent.plan] 1 c 1 c 2 [deletionContent.stage] 6 c 1 c 4 c 1 c 2 [availability.unmarkVerified] [-- before deletionContent.discard: something else happens]",
+          "digest": "105d5102fe363044",
           "rows": "f825cfc234b17a97"
         },
         "postgresql": {
-          "steps": "6 i i 2 c i 8 [deletionContent.plan] 1 c 2 c 3 [deletionContent.stage] 8 c 2 c 6 c 2 c 3 [availability.unmarkVerified] [-- before deletionContent.discard: something else happens]",
-          "digest": "3706980cc2fc7554",
+          "steps": "5 i i 2 c i 8 [deletionContent.plan] 1 c 2 c 3 [deletionContent.stage] 8 c 2 c 6 c 2 c 3 [availability.unmarkVerified] [-- before deletionContent.discard: something else happens]",
+          "digest": "43f89319ca929193",
           "rows": "e59753adec076ef0"
         }
       },
@@ -3499,24 +3496,24 @@
       },
       {
         "call": "content of the first",
-        "answer": "ok 1979d180055c87ee",
-        "steps": "3 [content.readMain] 4",
+        "answer": "ok adac1072bd549555",
+        "steps": "2 [content.readMain] 4",
         "sqlite": {
-          "digest": "7a0826e6d178e889"
+          "digest": "00b9595df271a8b2"
         },
         "postgresql": {
-          "digest": "39d623565b32097c"
+          "digest": "0fab63dfe7bce8be"
         }
       },
       {
         "call": "content of the second",
-        "answer": "ok 7de3489355f452f2",
-        "steps": "3 [content.readMain] 4",
+        "answer": "ok 549f1d53ae977e20",
+        "steps": "2 [content.readMain] 4",
         "sqlite": {
-          "digest": "6e94af84344638e4"
+          "digest": "1b0a0a7f71cabf9a"
         },
         "postgresql": {
-          "digest": "1cfb9a3ffeed20a9"
+          "digest": "24809f291d8b9d60"
         }
       }
     ],
@@ -3759,12 +3756,12 @@
         "call": "the skill is busy",
         "answer": "ConflictError skill-operation-busy: skill <alpha> is busy under another operation",
         "sqlite": {
-          "steps": "8 [content.readMain] 4 [content.readMain] 4 i i 2 c i 4",
-          "digest": "c4fa3bfc761cf4bb"
+          "steps": "5 [content.readMain] 4 i i 2 c i 4",
+          "digest": "c619607cca3a8956"
         },
         "postgresql": {
-          "steps": "8 [content.readMain] 4 [content.readMain] 4 i i 2 c i 7",
-          "digest": "457b83777082057f"
+          "steps": "5 [content.readMain] 4 i i 2 c i 7",
+          "digest": "8a1a4d0be110dac2"
         }
       }
     ],
@@ -3927,196 +3924,196 @@
     "save: each part on its own": [
       {
         "call": "nothing given",
-        "answer": "ok 98436896ee05d185",
+        "answer": "ok b1303810e72cd172",
         "files": "c9dc1092c2f1fa31",
         "sqlite": {
-          "steps": "8 [content.readMain] 5 [content.readMain] 5 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 [versionContent.discardStage] 1 c 1 c 2 c 1 c 3 c 6 [content.readMain] 5",
-          "digest": "b348c840189b5202",
+          "steps": "5 [content.readMain] 5 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 [versionContent.discardStage] 1 c 1 c 2 c 1 c 3 c 4 [content.readMain] 5",
+          "digest": "d0b796ff5613bf04",
           "rows": "e2a735bca65f1c32"
         },
         "postgresql": {
-          "steps": "8 [content.readMain] 5 [content.readMain] 5 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 [versionContent.discardStage] 1 c 2 c 3 c 2 c 4 c 8 [content.readMain] 5",
-          "digest": "880da5e2041f44c2",
+          "steps": "5 [content.readMain] 5 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 [versionContent.discardStage] 1 c 2 c 3 c 2 c 4 c 6 [content.readMain] 5",
+          "digest": "5bf8af2a38c7f426",
           "rows": "d9622172ba3cfffd"
         }
       },
       {
         "call": "the same values",
-        "answer": "ok 98436896ee05d185",
+        "answer": "ok b1303810e72cd172",
         "sqlite": {
-          "steps": "8 [content.readMain] 5 [content.readMain] 5 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 [versionContent.discardStage] 1 c 1 c 2 c 1 c 3 c 6 [content.readMain] 5",
-          "digest": "367305fe2b6ceabb",
+          "steps": "5 [content.readMain] 5 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 [versionContent.discardStage] 1 c 1 c 2 c 1 c 3 c 4 [content.readMain] 5",
+          "digest": "b58965384f47111a",
           "rows": "148df502ab3c1202"
         },
         "postgresql": {
-          "steps": "8 [content.readMain] 5 [content.readMain] 5 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 [versionContent.discardStage] 1 c 2 c 3 c 2 c 4 c 8 [content.readMain] 5",
-          "digest": "354066eab993917f",
+          "steps": "5 [content.readMain] 5 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 [versionContent.discardStage] 1 c 2 c 3 c 2 c 4 c 6 [content.readMain] 5",
+          "digest": "6e9cdd8c33359059",
           "rows": "f4af5903d0fd7d30"
         }
       },
       {
         "call": "the body",
-        "answer": "ok 68dcffc1c816ccea",
+        "answer": "ok 6c855ed021a9ef16",
         "files": "a65800394878ff33",
         "sqlite": {
-          "steps": "8 [content.readMain] 5 [content.readMain] 5 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 [versionContent.captureVersion] 1 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6 [content.readMain] 2",
-          "digest": "98b012906eabf93f",
+          "steps": "5 [content.readMain] 5 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 [versionContent.captureVersion] 1 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 4 [content.readMain] 2",
+          "digest": "3e0b5af4fc88d41e",
           "rows": "08b5e95059ef72b1"
         },
         "postgresql": {
-          "steps": "8 [content.readMain] 5 [content.readMain] 5 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 8 [content.readMain] 2",
-          "digest": "d3a2f98790f3d3c1",
+          "steps": "5 [content.readMain] 5 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6 [content.readMain] 2",
+          "digest": "346e3553a05cf2f5",
           "rows": "66ca8f7e6de6cd4f"
         }
       },
       {
         "call": "the description",
-        "answer": "ok 830144c6d117e5f3",
+        "answer": "ok 4b8bdbdfa6c7b92b",
         "files": "2848c38f3e1b7a82",
         "sqlite": {
-          "steps": "8 [content.readMain] 2 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 2 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6 [content.readMain] 2",
-          "digest": "734b5eaeef3ed0d9",
+          "steps": "5 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 2 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 4 [content.readMain] 2",
+          "digest": "5d88adc40373ac34",
           "rows": "342627b111f54c89"
         },
         "postgresql": {
-          "steps": "8 [content.readMain] 2 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 2 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 8 [content.readMain] 2",
-          "digest": "0fdbe1f3e5264215",
+          "steps": "5 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 2 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6 [content.readMain] 2",
+          "digest": "6856268fb8296533",
           "rows": "a516fff568887890"
         }
       },
       {
         "call": "the rest of the frontmatter",
-        "answer": "ok 81c81a797645a135",
+        "answer": "ok 3e5fb8aabc53f896",
         "files": "6495dc251652d0ca",
         "sqlite": {
-          "steps": "6 [content.readMain] 2 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6 [content.readMain] 2",
-          "digest": "c0339cc32e3148fd",
+          "steps": "3 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 4 [content.readMain] 2",
+          "digest": "2cda7aa0bc3e7822",
           "rows": "b2d99848d2c180ff"
         },
         "postgresql": {
-          "steps": "6 [content.readMain] 2 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 8 [content.readMain] 2",
-          "digest": "4be2c2f5930d0ea4",
+          "steps": "3 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6 [content.readMain] 2",
+          "digest": "15dc3ef5ce86c397",
           "rows": "b622e7e5fb3303b6"
         }
       },
       {
         "call": "everything",
-        "answer": "ok 5c05b6ea6aafc4bf",
+        "answer": "ok f99dab6a50a7ac20",
         "files": "c0ce06cbeb187ce3",
         "sqlite": {
-          "steps": "8 [content.readMain] 2 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 2 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6 [content.readMain] 2",
-          "digest": "e2571d4dc2775005",
+          "steps": "5 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 2 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 4 [content.readMain] 2",
+          "digest": "9b5e220832731cb7",
           "rows": "0a71e7c4a241e95a"
         },
         "postgresql": {
-          "steps": "8 [content.readMain] 2 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 2 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 8 [content.readMain] 2",
-          "digest": "6888ded6686fb9d1",
+          "steps": "5 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 2 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6 [content.readMain] 2",
+          "digest": "eb5a1fb3067a8c0a",
           "rows": "12d51b070ee2840e"
         }
       },
       {
         "call": "content",
-        "answer": "ok 5c05b6ea6aafc4bf",
-        "steps": "3 [content.readMain] 2",
+        "answer": "ok f99dab6a50a7ac20",
+        "steps": "2 [content.readMain] 2",
         "sqlite": {
-          "digest": "3fb89fc70a345dd6"
+          "digest": "496b99487844bf76"
         },
         "postgresql": {
-          "digest": "4c2b7b399cbeae65"
+          "digest": "f6d004f171780424"
         }
       },
       {
         "call": "versions",
         "answer": "ok 2ebecb520000836c",
-        "steps": "4",
+        "steps": "3",
         "sqlite": {
-          "digest": "420c693f93a45445"
+          "digest": "731e1f3411132aec"
         },
         "postgresql": {
-          "digest": "a4816eadd5c02ec7"
+          "digest": "9505abf41a7d64d3"
         }
       }
     ],
     "save: the old text": [
       {
         "call": "says the same, spelled differently: its bytes stay",
-        "answer": "ok ca2cc3f9ed10d7a3",
+        "answer": "ok 70f076df912c6968",
         "sqlite": {
-          "steps": "3 [content.readMain] 9 [content.readMain] 2 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.discardStage] 1 c 1 c 2 c 1 c 3 c 6 [content.readMain] 2",
-          "digest": "db09a0f2d73ecdae",
+          "steps": "2 [content.readMain] 6 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.discardStage] 1 c 1 c 2 c 1 c 3 c 4 [content.readMain] 2",
+          "digest": "63a546561c7f9386",
           "rows": "f1ed95ff7e133eb6"
         },
         "postgresql": {
-          "steps": "3 [content.readMain] 9 [content.readMain] 2 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.discardStage] 1 c 2 c 3 c 2 c 4 c 8 [content.readMain] 2",
-          "digest": "2bd83b792a849c70",
+          "steps": "2 [content.readMain] 6 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.discardStage] 1 c 2 c 3 c 2 c 4 c 6 [content.readMain] 2",
+          "digest": "d1b73700be333660",
           "rows": "f88911ec82c35577"
         }
       },
       {
         "call": "begins with a byte order mark",
-        "answer": "ok bd5900522f20ebc1",
-        "steps": "3 [content.readMain] 2",
+        "answer": "ok 1772bde7070ebcd2",
+        "steps": "2 [content.readMain] 2",
         "sqlite": {
-          "digest": "d11ff5c79cce158d"
+          "digest": "c84924fa6391cf45"
         },
         "postgresql": {
-          "digest": "7ff13eb55e7be3f0"
+          "digest": "c83124c8314cb9cb"
         }
       },
       {
         "call": "begins with one, and nothing is given",
-        "answer": "ok 8de91082aeb3bf57",
+        "answer": "ok 0fa58801bb32f301",
         "files": "eea23858d9449daf",
         "sqlite": {
-          "steps": "8 [content.readMain] 2 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6 [content.readMain] 2",
-          "digest": "2bef0149336cabb5",
+          "steps": "5 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 4 [content.readMain] 2",
+          "digest": "7b676842541e0f2d",
           "rows": "baadc077545c85e8"
         },
         "postgresql": {
-          "steps": "8 [content.readMain] 2 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 8 [content.readMain] 2",
-          "digest": "8c2dd5e69a1973c7",
+          "steps": "5 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6 [content.readMain] 2",
+          "digest": "f1faf326dbc74af0",
           "rows": "9e4f4b342b6f4ae4"
         }
       },
       {
         "call": "begins with one, and nothing changes",
-        "answer": "ok 02e7aa76745cba2d",
+        "answer": "ok 4264bb4410f1fbb7",
         "files": "444b61d6fd15cc8a",
         "sqlite": {
-          "steps": "3 [content.readMain] 9 [content.readMain] 2 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6 [content.readMain] 2",
-          "digest": "83bb9cff9e8d8e9e",
+          "steps": "2 [content.readMain] 6 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 4 [content.readMain] 2",
+          "digest": "054c39b2f2a98737",
           "rows": "74d6396f764c956b"
         },
         "postgresql": {
-          "steps": "3 [content.readMain] 9 [content.readMain] 2 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 8 [content.readMain] 2",
-          "digest": "99519d8b482db4af",
+          "steps": "2 [content.readMain] 6 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6 [content.readMain] 2",
+          "digest": "566a6618f9ce35bb",
           "rows": "301026263dfc5579"
         }
       },
       {
         "call": "begins with one, and the body changes",
-        "answer": "ok df7c2659d64a7fbf",
+        "answer": "ok 178f916abe074be5",
         "files": "5567597b6f458603",
         "sqlite": {
-          "steps": "8 [content.readMain] 2 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6 [content.readMain] 2",
-          "digest": "0887f9506124b907",
+          "steps": "5 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 4 [content.readMain] 2",
+          "digest": "ebd068a01028adfb",
           "rows": "ae673bca8646e0ea"
         },
         "postgresql": {
-          "steps": "8 [content.readMain] 2 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 8 [content.readMain] 2",
-          "digest": "05f3aa9a3af9907e",
+          "steps": "5 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6 [content.readMain] 2",
+          "digest": "c163bad05029af29",
           "rows": "cf1af7a569a931b5"
         }
       },
       {
         "call": "and what is left of it",
-        "answer": "ok df7c2659d64a7fbf",
-        "steps": "3 [content.readMain] 2",
+        "answer": "ok 178f916abe074be5",
+        "steps": "2 [content.readMain] 2",
         "sqlite": {
-          "digest": "b94a4d19bfc02348"
+          "digest": "fbd60dbfe831d0e3"
         },
         "postgresql": {
-          "digest": "d622b1b1dd0fd574"
+          "digest": "ffdb55f16e8e49ba"
         }
       },
       {
@@ -4124,52 +4121,52 @@
         "answer": "ok 73992168e72c3ee2",
         "files": "a6f23f329279db10",
         "sqlite": {
-          "steps": "4 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 2 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6",
-          "digest": "7565c08d527817f4",
+          "steps": "4 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 2 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 4",
+          "digest": "388fa550ef880b66",
           "rows": "bf528432863a0c76"
         },
         "postgresql": {
-          "steps": "4 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 2 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 8",
-          "digest": "a0da70d1999eceb8",
+          "steps": "4 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 2 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6",
+          "digest": "4d305fe7aaffcf65",
           "rows": "d827dd583f453301"
         }
       },
       {
         "call": "and what the import left",
-        "answer": "ok ead9e0484af96be8",
-        "steps": "3 [content.readMain] 2",
+        "answer": "ok 957387ba91409d83",
+        "steps": "2 [content.readMain] 2",
         "sqlite": {
-          "digest": "75758a497a2e9789"
+          "digest": "5c8d5878a62eadd0"
         },
         "postgresql": {
-          "digest": "f2c283c8129a564d"
+          "digest": "d3cace94f14eb206"
         }
       },
       {
         "call": "begins with one, and an archive with the same words is imported over it",
         "answer": "ok 5d0342919f5208c6",
         "sqlite": {
-          "steps": "4 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.discardStage] 1 c 1 c 2 c 1 c 3 c 6",
-          "digest": "7d4d6c6212933255",
+          "steps": "4 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.discardStage] 1 c 1 c 2 c 1 c 3 c 4",
+          "digest": "a21e70f438ab6abc",
           "rows": "15ef2dae9925988c"
         },
         "postgresql": {
-          "steps": "4 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.discardStage] 1 c 2 c 3 c 2 c 4 c 8",
-          "digest": "9f046bde3c719dd9",
+          "steps": "4 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.discardStage] 1 c 2 c 3 c 2 c 4 c 6",
+          "digest": "14c28f6124576f59",
           "rows": "b9d1919c3cf7ed56"
         }
       },
       {
         "call": "has Windows line ends, and nothing changes",
-        "answer": "ok 8deb329816fa4a38",
+        "answer": "ok 3971ab2253e4b0af",
         "sqlite": {
-          "steps": "3 [content.readMain] 9 [content.readMain] 2 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.discardStage] 1 c 1 c 2 c 1 c 3 c 6 [content.readMain] 2",
-          "digest": "84284eb900818fa6",
+          "steps": "2 [content.readMain] 6 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.discardStage] 1 c 1 c 2 c 1 c 3 c 4 [content.readMain] 2",
+          "digest": "1f111f8ecdd4ec32",
           "rows": "1844b2a5dee53214"
         },
         "postgresql": {
-          "steps": "3 [content.readMain] 9 [content.readMain] 2 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.discardStage] 1 c 2 c 3 c 2 c 4 c 8 [content.readMain] 2",
-          "digest": "6fa7bc48f981c4da",
+          "steps": "2 [content.readMain] 6 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.discardStage] 1 c 2 c 3 c 2 c 4 c 6 [content.readMain] 2",
+          "digest": "e65461fe66681f0a",
           "rows": "08e8a4283c7ab889"
         }
       },
@@ -4178,13 +4175,13 @@
         "answer": "ConflictError resource-operation-stale: skill 'hand' is at version 3, expected 2; reload and retry {\"resource\":\"skill\"}",
         "files": "87a94aed3bc24b72",
         "sqlite": {
-          "steps": "7 [content.readMain] 1 [-- after content.readMain: something else happens] 45 [content.readMain] 2",
-          "digest": "1b566ac67a420ebe",
+          "steps": "4 [content.readMain] 1 [-- after content.readMain: something else happens] 38",
+          "digest": "bfa474f4023a078d",
           "rows": "f9432690437baa4f"
         },
         "postgresql": {
-          "steps": "7 [content.readMain] 1 [-- after content.readMain: something else happens] 58 [content.readMain] 2",
-          "digest": "7dd5fae0fb4a81eb",
+          "steps": "4 [content.readMain] 1 [-- after content.readMain: something else happens] 51",
+          "digest": "b55c8d80313fd483",
           "rows": "02603be1a54917f0"
         }
       },
@@ -4193,25 +4190,25 @@
         "answer": "ok 5508570c13d55d95",
         "files": "b5ee13aec324cf77",
         "sqlite": {
-          "steps": "4 [-- before content.readMain: something else happens] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 2 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6",
-          "digest": "ebbaf3b940f8dd1b",
+          "steps": "4 [-- before content.readMain: something else happens] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 2 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 4",
+          "digest": "7efa7326f31f4197",
           "rows": "20434c8480099a47"
         },
         "postgresql": {
-          "steps": "4 [-- before content.readMain: something else happens] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 2 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 8",
-          "digest": "32a2839d105e8929",
+          "steps": "4 [-- before content.readMain: something else happens] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 2 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6",
+          "digest": "2d2159ca2882670c",
           "rows": "e280e068807d6ef0"
         }
       },
       {
         "call": "cannot be read",
         "answer": "Error null: injected: content.readMain",
-        "steps": "8 [-- before content.readMain: something else happens]",
+        "steps": "5 [-- before content.readMain: something else happens]",
         "sqlite": {
-          "digest": "34bbe9f69f818213"
+          "digest": "56aa643a75d9104d"
         },
         "postgresql": {
-          "digest": "078d997cbc764f66"
+          "digest": "5378c50d7b2bc5de"
         }
       }
     ],
@@ -4219,34 +4216,34 @@
       {
         "call": "listed",
         "answer": "ok ac0bab768d448b3e",
-        "steps": "3 [content.listFiles] 4",
+        "steps": "2 [content.listFiles] 4",
         "sqlite": {
-          "digest": "46aeaf9fbdea2eca"
+          "digest": "e6a9c55a1abaf3de"
         },
         "postgresql": {
-          "digest": "57cf50c13250928d"
+          "digest": "fc20b42217b8f927"
         }
       },
       {
         "call": "read",
         "answer": "ok {\"path\":\"docs/a.md\",\"content\":\"a\\n\"}",
-        "steps": "3 [content.readFile] 4",
+        "steps": "2 [content.readFile] 4",
         "sqlite": {
-          "digest": "e8c89ec363063a91"
+          "digest": "95d470844bcec1cf"
         },
         "postgresql": {
-          "digest": "86b90910dfc040a4"
+          "digest": "e6b3964763ac6f20"
         }
       },
       {
         "call": "read, not text",
         "answer": "ok {\"path\":\"bin/tool\",\"content\":\"\\u0000���\"}",
-        "steps": "3 [content.readFile] 4",
+        "steps": "2 [content.readFile] 4",
         "sqlite": {
-          "digest": "1eb8fc376bea0039"
+          "digest": "fbe4939c671e426c"
         },
         "postgresql": {
-          "digest": "bf1f0a331f771440"
+          "digest": "afa8ac0e422539c1"
         }
       },
       {
@@ -4254,13 +4251,13 @@
         "answer": "ok {\"ok\":true,\"path\":\"notes/new.md\",\"token\":\"<token <alpha> v2 m0>\"}",
         "files": "e0dd78a447589743",
         "sqlite": {
-          "steps": "5 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 [versionContent.captureVersion] 1 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6",
-          "digest": "099897db21abd493",
+          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 [versionContent.captureVersion] 1 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 4",
+          "digest": "f5ec1a5dbb230178",
           "rows": "d571ded678ac002d"
         },
         "postgresql": {
-          "steps": "5 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 8",
-          "digest": "3ea10824dcde5abf",
+          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6",
+          "digest": "ab6ccb32ffba1958",
           "rows": "cd04f709469da277"
         }
       },
@@ -4269,13 +4266,13 @@
         "answer": "ok {\"ok\":true,\"path\":\"docs/a.md\",\"token\":\"<token <alpha> v3 m0>\"}",
         "files": "b309dd9e998e6e9b",
         "sqlite": {
-          "steps": "6 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6",
-          "digest": "3b12fbb137cd0418",
+          "steps": "4 [liveFiles.isMain] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 4",
+          "digest": "d63e9fa6f755080f",
           "rows": "4229f0b345667571"
         },
         "postgresql": {
-          "steps": "6 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 8",
-          "digest": "9281af6f6452655e",
+          "steps": "4 [liveFiles.isMain] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6",
+          "digest": "c68e73697a025aec",
           "rows": "1b4f6d01c977c88d"
         }
       },
@@ -4283,13 +4280,13 @@
         "call": "what is there already",
         "answer": "ok {\"ok\":true,\"path\":\"docs/a.md\",\"token\":\"<token <alpha> v3 m0>\"}",
         "sqlite": {
-          "steps": "5 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.discardStage] 1 c 1 c 2 c 1 c 3 c 6",
-          "digest": "280c26fa739d1e87",
+          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.discardStage] 1 c 1 c 2 c 1 c 3 c 4",
+          "digest": "71e2edcfeaf625a2",
           "rows": "7354ac113eff21cf"
         },
         "postgresql": {
-          "steps": "5 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.discardStage] 1 c 2 c 3 c 2 c 4 c 8",
-          "digest": "8c166758de5bf7b0",
+          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.discardStage] 1 c 2 c 3 c 2 c 4 c 6",
+          "digest": "d151b37124e770b0",
           "rows": "424563934bba79b7"
         }
       },
@@ -4298,13 +4295,13 @@
         "answer": "ok {\"deleted\":{\"skillId\":\"<alpha>\",\"name\":\"alpha\",\"path\":\"docs/a.md\"},\"token\":\"<token <alpha> v4 m0>\"}",
         "files": "025ec18a5b061cdb",
         "sqlite": {
-          "steps": "5 [versionContent.liveHas] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6",
-          "digest": "479922523cadc2f6",
+          "steps": "4 [liveFiles.isMain] [liveFiles.has] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 4",
+          "digest": "06f63acfdb65ef45",
           "rows": "56379ff94587cbee"
         },
         "postgresql": {
-          "steps": "5 [versionContent.liveHas] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 8",
-          "digest": "6a609b570421a18e",
+          "steps": "4 [liveFiles.isMain] [liveFiles.has] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6",
+          "digest": "d05162558ffe995f",
           "rows": "6320ec0e7a736a70"
         }
       },
@@ -4313,36 +4310,36 @@
         "answer": "ok {\"deleted\":{\"skillId\":\"<alpha>\",\"name\":\"alpha\",\"path\":\"docs\"},\"token\":\"<token <alpha> v5 m0>\"}",
         "files": "8206f2f022b64c1a",
         "sqlite": {
-          "steps": "4 [versionContent.liveHas] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6",
-          "digest": "fdb69bf100001f79",
+          "steps": "3 [liveFiles.isMain] [liveFiles.has] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 4",
+          "digest": "b1a2fcc0c4440cbc",
           "rows": "72e23e8320b6238f"
         },
         "postgresql": {
-          "steps": "4 [versionContent.liveHas] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 8",
-          "digest": "3ec59b37a505d575",
+          "steps": "3 [liveFiles.isMain] [liveFiles.has] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6",
+          "digest": "fa594dce8ea3a5c7",
           "rows": "b4006cc12196f931"
         }
       },
       {
         "call": "listed again",
         "answer": "ok 3708b7189cc76de1",
-        "steps": "3 [content.listFiles] 1",
+        "steps": "2 [content.listFiles] 1",
         "sqlite": {
-          "digest": "84be70b3f6e0287b"
+          "digest": "af85c484a86f0f77"
         },
         "postgresql": {
-          "digest": "73337837a852ce3f"
+          "digest": "38b649efceda3ff4"
         }
       },
       {
         "call": "content",
-        "answer": "ok 0100694409cc2f57",
-        "steps": "3 [content.readMain] 2",
+        "answer": "ok 769c7730ec4a01f3",
+        "steps": "2 [content.readMain] 2",
         "sqlite": {
-          "digest": "05a96f35698e555d"
+          "digest": "a8b2594685bc2a91"
         },
         "postgresql": {
-          "digest": "06e933704ae3b799"
+          "digest": "e808a777f4bbedaa"
         }
       }
     ],
@@ -4352,13 +4349,13 @@
         "answer": "ok 75c3ada067268df4",
         "files": "d03674c43295d0c2",
         "sqlite": {
-          "steps": "7 i i 2 c i 5 [deletionContent.plan] [deletionContent.plan] 1 c 1 c 2 [deletionContent.stage] 2 [deletionContent.stage] 6 c 1 c 4 c 1 c 2 [availability.unmarkVerified] [deletionContent.discard] [deletionContent.discard] 10 c 3",
-          "digest": "8a5fa5b548bdc0eb",
+          "steps": "6 i i 2 c i 5 [deletionContent.plan] 1 c 1 c 2 [deletionContent.stage] 2 [deletionContent.stage] 6 c 1 c 4 c 1 c 2 [availability.unmarkVerified] [deletionContent.discard] [deletionContent.discard] 10 c 3",
+          "digest": "92126d95a943b044",
           "rows": "1ed5e539cf63397c"
         },
         "postgresql": {
-          "steps": "7 i i 2 c i 8 [deletionContent.plan] [deletionContent.plan] 1 c 2 c 3 [deletionContent.stage] 2 [deletionContent.stage] 8 c 2 c 6 c 2 c 3 [availability.unmarkVerified] [deletionContent.discard] [deletionContent.discard] 12 c 5",
-          "digest": "a5385cff04ec406f",
+          "steps": "6 i i 2 c i 8 [deletionContent.plan] 1 c 2 c 3 [deletionContent.stage] 2 [deletionContent.stage] 8 c 2 c 6 c 2 c 3 [availability.unmarkVerified] [deletionContent.discard] [deletionContent.discard] 12 c 5",
+          "digest": "1f505a3efc178bec",
           "rows": "3000e0e626bfc48b"
         }
       },
@@ -4377,13 +4374,13 @@
         "call": "by an administrator",
         "answer": "ok 9fbe93ff7d0ba0cd",
         "sqlite": {
-          "steps": "5 i i 2 c i 5 [deletionContent.plan] [deletionContent.plan] 1 c 1 c 2 [deletionContent.stage] 2 [deletionContent.stage] 6 c 1 c 4 c 1 c 2 [availability.unmarkVerified] [deletionContent.discard] [deletionContent.discard] 10 c 3",
-          "digest": "54bdb4c096e0a99a",
+          "steps": "4 i i 2 c i 5 [deletionContent.plan] 1 c 1 c 2 [deletionContent.stage] 2 [deletionContent.stage] 6 c 1 c 4 c 1 c 2 [availability.unmarkVerified] [deletionContent.discard] [deletionContent.discard] 10 c 3",
+          "digest": "ba35d6544da5a65a",
           "rows": "237c00014fc420fa"
         },
         "postgresql": {
-          "steps": "5 i i 2 c i 8 [deletionContent.plan] [deletionContent.plan] 1 c 2 c 3 [deletionContent.stage] 2 [deletionContent.stage] 8 c 2 c 6 c 2 c 3 [availability.unmarkVerified] [deletionContent.discard] [deletionContent.discard] 12 c 5",
-          "digest": "633a809c160cea71",
+          "steps": "4 i i 2 c i 8 [deletionContent.plan] 1 c 2 c 3 [deletionContent.stage] 2 [deletionContent.stage] 8 c 2 c 6 c 2 c 3 [availability.unmarkVerified] [deletionContent.discard] [deletionContent.discard] 12 c 5",
+          "digest": "3f45859f1cdb1e28",
           "rows": "28cb484fcd2bf2fd"
         }
       },
@@ -4407,67 +4404,67 @@
       {
         "call": "listed",
         "answer": "ok 3dccf94be067a022",
-        "steps": "4",
+        "steps": "3",
         "sqlite": {
-          "digest": "420c693f93a45445"
+          "digest": "731e1f3411132aec"
         },
         "postgresql": {
-          "digest": "a4816eadd5c02ec7"
+          "digest": "9505abf41a7d64d3"
         }
       },
       {
         "call": "the first",
-        "answer": "ok 260927f782744116",
-        "steps": "4 [versionReader.readSnapshot] 6",
+        "answer": "ok 8c436b9af29b7e2c",
+        "steps": "3 [versionReader.readSnapshot] 6",
         "sqlite": {
-          "digest": "2e83b609afdfc2b8"
+          "digest": "020eb3188dcefbdc"
         },
         "postgresql": {
-          "digest": "3d479e0f0057874b"
+          "digest": "a17b15facfac2b07"
         }
       },
       {
         "call": "the last",
-        "answer": "ok dd477b9447ec936d",
-        "steps": "4 [versionReader.readSnapshot] 2",
+        "answer": "ok 4144943cc12325ba",
+        "steps": "3 [versionReader.readSnapshot] 2",
         "sqlite": {
-          "digest": "b5232cfe77626bf9"
+          "digest": "356860322b6d7e5c"
         },
         "postgresql": {
-          "digest": "37050cfaacee443c"
+          "digest": "f31c1773098217a6"
         }
       },
       {
         "call": "first against last",
         "answer": "ok c932d1f4801bb31d",
-        "steps": "5 [versionReader.readTree] 3 [versionReader.readTree] 1",
+        "steps": "3 [versionReader.readTree] 3 [versionReader.readTree] 1",
         "sqlite": {
-          "digest": "12afed6844511c63"
+          "digest": "ecf903bfce7b3047"
         },
         "postgresql": {
-          "digest": "bb1e3f985566eda8"
+          "digest": "98e79d8df7c61073"
         }
       },
       {
         "call": "last against first",
         "answer": "ok cda9901a1b05f15a",
-        "steps": "5 [versionReader.readTree] 1 [versionReader.readTree] 3",
+        "steps": "3 [versionReader.readTree] 1 [versionReader.readTree] 3",
         "sqlite": {
-          "digest": "517c3ce08ceaef3c"
+          "digest": "8553955d52c0d3ac"
         },
         "postgresql": {
-          "digest": "736ed187e55f08c1"
+          "digest": "8e19bde7339efb45"
         }
       },
       {
         "call": "one against itself",
         "answer": "ok {\"from\":2,\"to\":2,\"diff\":\"\"}",
-        "steps": "5 [versionReader.readTree] 1 [versionReader.readTree] 1",
+        "steps": "3 [versionReader.readTree] 1 [versionReader.readTree] 1",
         "sqlite": {
-          "digest": "b6bf2863a69831ec"
+          "digest": "ec917f37432464ab"
         },
         "postgresql": {
-          "digest": "fa0eb4b6c4de90c0"
+          "digest": "ffa9d06879813e02"
         }
       },
       {
@@ -4475,13 +4472,13 @@
         "answer": "ok d985ab507d38537c",
         "files": "fc3b920dbc64ee17",
         "sqlite": {
-          "steps": "6 [versionReader.readSnapshot] 7 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 4 [versionContent.captureVersion] 1 c 1 c 1 c 2 i 3 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6",
-          "digest": "7d0a2b323d9c48a1",
+          "steps": "5 [versionReader.readSnapshot] 7 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 4 [versionContent.captureVersion] 1 c 1 c 1 c 2 i 3 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 5",
+          "digest": "6c167dd752a362e9",
           "rows": "598ca8ee34a2e9f9"
         },
         "postgresql": {
-          "steps": "6 [versionReader.readSnapshot] 7 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 4 [versionContent.captureVersion] 1 c 2 c 2 c 2 i 6 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 8",
-          "digest": "57b3b8b53a8e394f",
+          "steps": "5 [versionReader.readSnapshot] 7 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 4 [versionContent.captureVersion] 1 c 2 c 2 c 2 i 6 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 7",
+          "digest": "4f6a05901454a652",
           "rows": "af0b89cabd5c2bce"
         }
       },
@@ -4490,47 +4487,47 @@
         "answer": "ok 0ab4f23c08867179",
         "files": "0e287e6fdf146bb9",
         "sqlite": {
-          "steps": "5 [versionReader.readSnapshot] 3 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 [versionContent.captureVersion] 1 c 1 c 1 c 2 i 3 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6",
-          "digest": "960dac7b3ab5aaca",
+          "steps": "4 [versionReader.readSnapshot] 3 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 [versionContent.captureVersion] 1 c 1 c 1 c 2 i 3 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 5",
+          "digest": "a060f5e0e3526866",
           "rows": "6cec540370261943"
         },
         "postgresql": {
-          "steps": "5 [versionReader.readSnapshot] 3 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 [versionContent.captureVersion] 1 c 2 c 2 c 2 i 6 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 8",
-          "digest": "8ce8592db10d3296",
+          "steps": "4 [versionReader.readSnapshot] 3 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 [versionContent.captureVersion] 1 c 2 c 2 c 2 i 6 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 7",
+          "digest": "d12ab69f5092693f",
           "rows": "21422e67ed0ad84f"
         }
       },
       {
         "call": "content",
-        "answer": "ok 34e84ac5633b602b",
-        "steps": "3 [content.readMain] 2",
+        "answer": "ok 6a99ed5b7a199b79",
+        "steps": "2 [content.readMain] 2",
         "sqlite": {
-          "digest": "18c234dac6e6e828"
+          "digest": "c05f1f48a6504f56"
         },
         "postgresql": {
-          "digest": "31358bb4d723cde2"
+          "digest": "b6883c37fcb83585"
         }
       },
       {
         "call": "files",
         "answer": "ok 011aa3408d80514c",
-        "steps": "3 [content.listFiles] 1",
+        "steps": "2 [content.listFiles] 1",
         "sqlite": {
-          "digest": "70ed482bbca49377"
+          "digest": "bd2f44007d06c0b4"
         },
         "postgresql": {
-          "digest": "ed341a6537894548"
+          "digest": "5a89839e0797032c"
         }
       },
       {
         "call": "listed again",
         "answer": "ok 0f151a0896154924",
-        "steps": "4",
+        "steps": "3",
         "sqlite": {
-          "digest": "420c693f93a45445"
+          "digest": "731e1f3411132aec"
         },
         "postgresql": {
-          "digest": "a4816eadd5c02ec7"
+          "digest": "9505abf41a7d64d3"
         }
       }
     ],
@@ -4627,25 +4624,25 @@
         "answer": "ok 0403c3b81905aa88",
         "files": "1d4cf0d39a6f69b8",
         "sqlite": {
-          "steps": "3 [content.readMain] 5 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 [versionContent.captureVersion] 1 c 1 c 1 c 2 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 8 i i i 2 c i 4 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 2 i 1 c 1 c 2 [versionContent.publish] [availability.markVerified] 1 c 6 i i i 2 c i 4 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 2 i 1 c 1 c 2 [versionContent.publish] [availability.markVerified] 1 c 4",
-          "digest": "7177c4fa50edc9e9",
+          "steps": "3 [content.readMain] 5 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 [versionContent.captureVersion] 1 c 1 c 1 c 2 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6 i i i 2 c i 4 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 2 i 1 c 1 c 2 [versionContent.publish] [availability.markVerified] 1 c 6 i i i 2 c i 4 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 2 i 1 c 1 c 2 [versionContent.publish] [availability.markVerified] 1 c 4",
+          "digest": "40422a66bd8e5a63",
           "rows": "0a183bcfb12f51e2"
         },
         "postgresql": {
-          "steps": "3 [content.readMain] 5 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 [versionContent.captureVersion] 1 c 2 c 2 c 2 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 10 i i i 2 c i 7 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 2 c 2 c 3 [versionContent.publish] [availability.markVerified] 1 c 8 i i i 2 c i 7 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 2 c 2 c 3 [versionContent.publish] [availability.markVerified] 1 c 6",
-          "digest": "6f5ed34af51f6c05",
+          "steps": "3 [content.readMain] 5 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 [versionContent.captureVersion] 1 c 2 c 2 c 2 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 8 i i i 2 c i 7 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 2 c 2 c 3 [versionContent.publish] [availability.markVerified] 1 c 8 i i i 2 c i 7 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 2 c 2 c 3 [versionContent.publish] [availability.markVerified] 1 c 6",
+          "digest": "4cda66dc3bc949ca",
           "rows": "86c60b8ff5bea3be"
         }
       },
       {
         "call": "content of the one written over",
-        "answer": "ok 2dce40278d208d97",
-        "steps": "3 [content.readMain] 2",
+        "answer": "ok 8e4cdde8a3a7678f",
+        "steps": "2 [content.readMain] 2",
         "sqlite": {
-          "digest": "3b1f38a8965be5db"
+          "digest": "9a44602a2bba2c1a"
         },
         "postgresql": {
-          "digest": "4097d61623ca2dd6"
+          "digest": "6744a1d55759388e"
         }
       },
       {
@@ -4653,13 +4650,13 @@
         "answer": "ok 9cd33fee52cafa1f",
         "files": "93de8029ec1630b7",
         "sqlite": {
-          "steps": "4 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6",
-          "digest": "6ef1bb720a1fa511",
+          "steps": "4 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 4",
+          "digest": "b8cf01f7ab4291de",
           "rows": "25de1b3fc176e166"
         },
         "postgresql": {
-          "steps": "4 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 8",
-          "digest": "e960ca0f26d166e2",
+          "steps": "4 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6",
+          "digest": "eacfd0409e9ea4fc",
           "rows": "47b9d2c6a7f0eed2"
         }
       },
@@ -4667,13 +4664,13 @@
         "call": "and with the same files not at all",
         "answer": "ok 9cd33fee52cafa1f",
         "sqlite": {
-          "steps": "4 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.discardStage] 1 c 1 c 2 c 1 c 3 c 6",
-          "digest": "67a9bce297f78bd3",
+          "steps": "4 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.discardStage] 1 c 1 c 2 c 1 c 3 c 4",
+          "digest": "cd74672150db0ee9",
           "rows": "016e5f58acf6d7d9"
         },
         "postgresql": {
-          "steps": "4 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.discardStage] 1 c 2 c 3 c 2 c 4 c 8",
-          "digest": "9f8506892afe58ff",
+          "steps": "4 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.discardStage] 1 c 2 c 3 c 2 c 4 c 6",
+          "digest": "3be410e4cd88dd76",
           "rows": "1768ee765e3a6a80"
         }
       },
@@ -4898,13 +4895,13 @@
       },
       {
         "call": "as it was made, read by the command",
-        "answer": "ValidationError resource-package-skill-tree-invalid: resource package filesystem path is missing: <home>/skills/<alpha>/files",
-        "steps": "1 [packageContent.readTree] [packageContent.readTree threw]",
+        "answer": "ok 8a0fac771652182b",
+        "steps": "1 [packageContent.readTree] 4",
         "sqlite": {
-          "digest": "669cbe4f067a7b68"
+          "digest": "737e8a4753c53d69"
         },
         "postgresql": {
-          "digest": "a4367fe3c4ea50dd"
+          "digest": "c24ec40ad5d0d86b"
         }
       },
       {
@@ -4921,12 +4918,12 @@
       {
         "call": "after a save, read by the command",
         "answer": "ok 9e810536b048d548",
-        "steps": "1 [packageContent.readTree]",
+        "steps": "1 [packageContent.readTree] 1",
         "sqlite": {
-          "digest": "29774eb458ee8bff"
+          "digest": "6fdbbf8910a7ba70"
         },
         "postgresql": {
-          "digest": "3226a91aa9a271fc"
+          "digest": "8f17193474727d1c"
         }
       }
     ]

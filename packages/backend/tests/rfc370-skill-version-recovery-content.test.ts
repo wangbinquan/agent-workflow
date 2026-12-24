@@ -74,7 +74,8 @@ describeEachProvider('RFC-370 skill version recovery content', (harness) => {
     skillId = skill.id
   })
   afterEach(() => rmSync(directory, { recursive: true, force: true }))
-  async function seed(committed: boolean) {
+  /** A write of version 2, before or after its commit; `recorded` is whether the version's row is there. */
+  async function seed(committed: boolean, recorded = committed) {
     return await databaseSessionFor(harness.db).transaction(async (tx) => {
       const opId = await plantSkillOperation(tx, {
         skillId,
@@ -86,8 +87,8 @@ describeEachProvider('RFC-370 skill version recovery content', (harness) => {
       })
       await advancePhase(tx, opId, 'fs-staged')
       await advancePhase(tx, opId, 'fs-versioned')
-      if (committed) {
-        const { skillVersions, skills } = tablesOf(tx)
+      const { skillVersions, skills } = tablesOf(tx)
+      if (recorded) {
         await insertOne(tx, skillVersions, {
           id: ulid(),
           skillId,
@@ -98,6 +99,8 @@ describeEachProvider('RFC-370 skill version recovery content', (harness) => {
           contentHash: 'b'.repeat(64),
           createdAt: Date.now(),
         })
+      }
+      if (committed) {
         await tx.update(skills).set({ contentVersion: 2 }).where(eq(skills.id, skillId))
         await advancePhase(tx, opId, 'db-committed')
       }
@@ -147,6 +150,28 @@ describeEachProvider('RFC-370 skill version recovery content', (harness) => {
     ).toBe(1)
     expect(await activeSkillOperation(harness.db, skillId)).toBeNull()
     expect(existsSync(appHome)).toBe(false)
+  })
+
+  test('a version on record whose write says it never committed: nothing is taken away, the write stays open', async () => {
+    const opId = await seed(false, true)
+    const content: SkillVersionRecoveryContentStore = {
+      ...storage(),
+      rollback() {
+        throw new Error('a recorded version must never be taken away')
+      },
+    }
+    await expect(
+      recoverSkillOperations(
+        harness.db,
+        skillContentOf(harness.db, { appHome, versionRecovery: content }),
+        SKILL_OP_RECOVERY_REGISTRY,
+      ),
+    ).rejects.toThrow('phase disagrees with target version authority')
+    expect(await activeSkillOperation(harness.db, skillId)).toMatchObject({
+      opId,
+      active: 1,
+      phase: 'fs-versioned',
+    })
   })
 
   test('committed recovery waits for publish with the recorded hash and same references', async () => {

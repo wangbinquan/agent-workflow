@@ -87,11 +87,11 @@
 //     validateNewPath：主文件保护挡在 stage 之前；isPathReadonly（readonlyPaths + 词法判定）；
 //     只有非只读路径才渲染「Mark for deletion」
 //   packages/shared/src/skill-md.ts  isProtectedSkillMainFile（前后端共用的词法闸）
-//   packages/backend/src/modules/resource-catalog/infrastructure/legacy/skill.ts
-//     assertNotSkillMainFile → ConflictError('skill-md-protected')
+//   packages/backend/src/modules/resource-catalog/application/skills/skillWrites.ts
+//     写、删 SKILL.md（含文件系统上的别名）→ ConflictError('skill-md-protected')
 //   packages/frontend/src/components/skill/SkillVersionHistory.tsx
 //     版本行 / current 标记 / Compare 按钮；diff 弹窗
-//   packages/backend/src/modules/resource-catalog/infrastructure/legacy/skillVersion.ts
+//   packages/backend/src/modules/resource-catalog/domain/skills/skillTreeDiff.ts
 //     gitStyleDirDiff：真 unified diff
 //   packages/frontend/src/components/split/ResourceSplitPage.tsx
 //     split-count / split-search / split-empty

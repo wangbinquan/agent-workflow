@@ -50,7 +50,7 @@
 //   packages/backend/src/modules/resource-catalog/application/agents/agentResourceIntegrity.ts
 //     evaluateAgentResourceIntegrity（skill-unavailable 等七个 issue code）；
 //     assertAgentResourceIntegrity ⇒ 422 agent-resources-invalid（不外泄资源名）
-//   packages/backend/src/modules/resource-catalog/infrastructure/legacy/skillBootVerify.ts
+//   packages/backend/src/modules/resource-catalog/infrastructure/skills/skillBootReverify.ts
 //     live 树与已提交版本不一致 ⇒ 本次启动隔离
 //   packages/backend/src/modules/task-execution/application/workgroup/taskRoomCommands.ts
 //     updateConfig：终态任务不给改配置；changes 为空 ⇒ 422 workgroup-config-empty；

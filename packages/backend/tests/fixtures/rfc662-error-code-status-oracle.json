@@ -2530,7 +2530,7 @@
       "422": 2
     },
     "skill-in-use": {
-      "409": 2
+      "409": 1
     },
     "skill-invalid": {
       "422": 1
@@ -2551,7 +2551,7 @@
       "409": 1
     },
     "skill-not-found": {
-      "404": 20
+      "404": 9
     },
     "skill-operation-busy": {
       "409": 4
@@ -2566,7 +2566,7 @@
       "422": 4
     },
     "skill-operation-payload-invalid": {
-      "422": 6
+      "422": 1
     },
     "skill-quarantined": {
       "409": 1
@@ -2575,7 +2575,7 @@
       "422": 1
     },
     "skill-token-invalid": {
-      "422": 5
+      "422": 1
     },
     "skill-tree-main-invalid": {
       "422": 1

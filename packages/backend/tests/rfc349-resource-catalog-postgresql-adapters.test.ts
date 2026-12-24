@@ -125,7 +125,7 @@ describe('RFC-349 resource-catalog PostgreSQL provider adapters', () => {
       'createResourcePackageReadPort(input.db, input.accounts, input.capabilityTemplates)',
     )
     expect(sharedReads).toContain(
-      'readPackageSkillTree(input.db, input.skillPackageContent, skillId)',
+      'readPackageSkillTree(skills, input.skillPackageContent, skillId)',
     )
     // RFC-525: the package content is required (the package command gives the local reader).
     expect(sharedReads).toContain('readonly skillPackageContent: SkillPackageContentReader')

@@ -38,6 +38,10 @@ import {
 } from '@/modules/resource-catalog/composition/resourcePackageOperations'
 import type { ResourcePackageArtifactReceipt } from '@/modules/resource-catalog/application/package/artifactOwners'
 import { createAgentPersistenceValues } from '@/modules/resource-catalog/infrastructure/agentPersistence'
+import {
+  skillTreeColumns,
+  versionTree,
+} from '@/modules/resource-catalog/infrastructure/skills/databaseSkillTrees'
 import type { ResourcePackageImportDecision } from '@/modules/resource-catalog/application/package/ports'
 import { createResourcePackageAtomicApplyOperations } from '@/modules/resource-catalog/infrastructure/resourcePackageAtomicApply'
 import { registerResourcePackageRoutes } from '@/modules/resource-catalog/inbound/http/resourcePackageRoutes'
@@ -819,7 +823,16 @@ describeEachProvider('RFC-359 W12 resource package provider commit', (harness: P
       'SKILL.md': '---\nname: Alpha\n---\n\nLIVE CONTENT\n',
       'a.txt': 'live file',
     })
-    writeTree(join(f.appHome, 'skills', 'skill-a', 'versions', 'v3', 'files'), {
+    const snapshotPath = 'skills/skill-a/versions/v3/files'
+    await insertOne(harness.db, tablesOf(harness.db).skillVersions, {
+      id: 'skill-a-v3',
+      skillId: 'skill-a',
+      versionIndex: 3,
+      source: 'editor',
+      createdAt: NOW,
+      ...skillTreeColumns('skill-a', versionTree(3), 'local-file', snapshotPath),
+    })
+    writeTree(join(f.appHome, snapshotPath), {
       'SKILL.md': '---\nname: Alpha\nlicense: MIT\n---\n\nSNAPSHOT CONTENT\n',
       'b/c.txt': 'nested snapshot',
       'b.txt': 'second snapshot',

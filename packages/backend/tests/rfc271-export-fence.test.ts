@@ -24,6 +24,7 @@ import type { Actor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { expectTokenOf } from '../src/modules/resource-catalog/application/package/preview'
+import { skillTreeColumns } from '../src/modules/resource-catalog/infrastructure/skills/databaseSkillTrees'
 import { exportResourcePackage } from './helpers/resourcePackageProvider'
 
 const actorOf = (id: string): Actor =>
@@ -360,8 +361,7 @@ describeEachProvider(
         name: 'helper',
         description: '',
         sourceKind: 'managed',
-        contentRefJson: null,
-        contentInlineBytes: null,
+        ...skillTreeColumns(id, 'live', 'local-file', `skills/${id}/files`),
         ownerUserId: 'u1',
         visibility: 'private',
         contentVersion: 4,

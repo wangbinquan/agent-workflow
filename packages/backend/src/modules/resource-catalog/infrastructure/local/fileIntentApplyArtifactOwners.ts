@@ -35,7 +35,7 @@ import type {
 } from '../../application/intent/artifactOwners'
 import { cleanupOpDirs, opCandidateDir, opStagedDir, swapInStaged } from './skillTreePublish'
 import { hashRegularFileTree } from './skillTreeHash'
-import { skillFilesRel, skillVersionRelPath } from '../../../../platform/content/locations/skill'
+import { skillFilesRel, skillVersionRelPath } from '@/platform/content/locations/skill'
 import { skillFilesAbs, skillVersionAbs } from './skillPaths'
 import { installPlugin, plannedGenerationDir } from './filePluginInstallation'
 import { safeJoin } from '@/platform/workspace/local/safePath'

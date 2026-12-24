@@ -201,4 +201,39 @@ describeEachProvider('RFC-370 skill lifecycle content', (harness) => {
     await reconcileSkillLiveFiles(harness.db, { lifecycleContent: content })
     expect(readFileSync(join(live, 'SKILL.md'), 'utf8')).toBe(original)
   })
+
+  test('live restoration takes each skill as it is when its turn comes, and one failure does not stop the others', async () => {
+    const ids: string[] = []
+    for (const name of ['one', 'two', 'three'])
+      ids.push(
+        (
+          await createManagedSkill(
+            harness.db,
+            { appHome: directory },
+            { name, description: '', bodyMd: name, frontmatterExtra: {} },
+          )
+        ).id,
+      )
+    const { skills } = tablesOf(harness.db)
+    const calls: { id: string; version: number }[] = []
+    let moved: string | undefined
+    await reconcileSkillLiveFiles(harness.db, {
+      lifecycleContent: {
+        async restoreLiveIfMissing(id, version) {
+          calls.push({ id, version })
+          if (moved !== undefined) return
+          // While the first is looked at, another moves on to its second version and the third is deleted.
+          const [other, gone] = ids.filter((candidate) => candidate !== id)
+          moved = other!
+          await harness.db.update(skills).set({ contentVersion: 2 }).where(eq(skills.id, moved))
+          await harness.db.delete(skills).where(eq(skills.id, gone!))
+          throw new Error('storage unavailable')
+        },
+      },
+    })
+    expect(calls).toEqual([
+      { id: expect.any(String), version: 1 },
+      { id: moved!, version: 2 },
+    ])
+  })
 })

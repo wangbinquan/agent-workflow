@@ -15,7 +15,10 @@ import type { SkillVersionContentStore } from '../skills/versionContentStore'
 import type { SkillVersionRecoveryContentStore } from '../skills/versionRecoveryContentStore'
 import type { SkillContentKind } from './skillMutation'
 
-/** Where a deployment keeps skill content. One complete selection serves editing, availability and restart recovery. */
+/**
+ * Where a deployment keeps skill content. One complete selection serves editing, availability and restart recovery. It
+ * is handed on whole and read by member: a binding may inherit its members, and a spread copy would lose them.
+ */
 export interface SkillContentBinding {
   /** Logical namespace for the owner's existing persisted content references. */
   readonly rootReference: string

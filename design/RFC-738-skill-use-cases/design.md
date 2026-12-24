@@ -413,6 +413,111 @@ export interface SkillDeleteRequest {
 
 ## 13. 实现与实现门
 
+### 13.1 与设计写的不同
+
+- `SkillRowSnapshot`（§3.1）多带一个 `visibility`：签令牌、保存、删除、读正文从前各取一组列，合成一组之后它是并集。
+- 冲突类错误（重名、版本过期、被引用）的构造集中在 `domain/skills/skillConflicts.ts`，读取与写入两头都用它，文案各只写一遍。
+- 资源包读技能文件的 `readPackageSkillTree` 只读行与内容，不碰存储，落在 `application/package/skillTree.ts`，没有留在 `infrastructure/`。
+- `SkillRestoreMembershipPort` 只有写入端口的实现用，由它收下，用例不经手。
+- `createSkillApplication` 一并给出 `zipImport`：两步导入与其余用例共用一组端口，不再单独装配。
+- 测试接缝在 T5 就拆了，没有等到 T7：接缝挂在回调式写入上，两者只能一起走。
+- 压缩包的用例单独一个文件（`rfc738-skill-zip-use-cases`），它要换掉日志的出口，不能与别的用例同进程。
+- 守卫（§11.3）不看测试里的字符串：遍历 `tests/` 的测试要登记成元守卫，而搬完的文件不留常驻守卫是 RFC-735 定下的。改为一次性核对，没有测试的字符串再点名旧目录；只有两处注释讲来历时提到它。
+- 启动时补回现行文件的一步放在 `skillLiveReconciliation.ts`（§6 的表里已是现名）：`skillLiveFiles` 这个名字给了看现行文件的端口。
+- 写入场景的工厂只有两个取用者：写入端口的实现与融合推进版本。恢复用的是它的几段，不经工厂。
+
+### 13.2 断言改到了哪里
+
+改到 165 个既有的测试与 25 个共用的辅助文件，其中 129 个只改了 import、装配方式或夹具，断言一字未动。改了断言文字的逐条列在这里；“路径”指只把旧文件换成同一段代码的新家。
+
+| 测试                                                                              | 从                                                                                                          | 到                                                                                                                                                   |
+| --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `architecture/rfc317-registry-reverse-completeness`                               | `legacy/skillOpRegistry.ts`                                                                                 | 路径：`skills/skillOperationHandlers.ts`                                                                                                             |
+| `architecture/rfc395-content-boundary`                                            | `recoverSkillOperations(input.db, selected, …)`                                                             | `recoverSkillOperations(db, content, …)`；“不得 `await ensureInitialSkillVersion`”一条删掉，仓里早已没有这个函数                                     |
+| `architecture/rfc395-reference-boundary`                                          | `legacy/workflow.ts` 只读、不绕过写入参与者；`legacy/skill.ts` 取锁之前查一次引用                           | 对着 `workflowPersistence.ts`；那次查引用是删除用例自己的一步（`skillWrites.ts` 里 `references.find`），由装配给出按库查的实现；提交事务里的复查照旧 |
+| `architecture/rfc395-task-definition-boundary`                                    | `legacy/workgroup/state.ts` 不存在                                                                          | 删掉：整个目录不存在，由本 RFC 的守卫管                                                                                                              |
+| `architecture/rfc401-resource-write-participants`                                 | 四个 `legacy/` 文件在名单里，反例种在 `legacy/skill.ts`                                                     | 名单换成新家，反例种在 `skills/skillWriteStore.ts`                                                                                                   |
+| `architecture/rfc515-composition-assembly-only`                                   | `infrastructure/skillOperationStateQuery`                                                                   | 路径                                                                                                                                                 |
+| `helpers/rfc395A5HeadTraversals`                                                  | `legacy/resourceRefs.ts`                                                                                    | 删一行：并进 `domain/callClosure.ts`，那一行本来就在                                                                                                 |
+| `rfc222-delete-confirm`                                                           | `deps.confirmations.assertResource(body, current.name)`                                                     | 同一句，端口在用例开头取出，没有 `deps.` 了                                                                                                          |
+| `rfc231-private-copy`                                                             | `legacy/agent.ts`、`legacy/skill.ts`                                                                        | `skills/skillWriteStore.ts`；代理的读取没有写入，出了名单                                                                                            |
+| `rfc243-call-refs-yaml`                                                           | 校验草稿时用 `collectWorkflowCallRefs` 找新增的调用                                                         | 用 `domain/callClosure.ts` 的 `calledWorkflowNames`，新旧两份相减                                                                                    |
+| `rfc254-platform-surface-guard`                                                   | `legacy/skill.ts`、`legacy/skillVersion.ts`                                                                 | `local/fileSkillLiveFiles.ts`、`domain/skills/skillTreeDiff.ts`                                                                                      |
+| `rfc271-impl-gate-fixes`                                                          | `legacy/workflow.validator.ts`                                                                              | 路径：`workflowValidationContext.ts`                                                                                                                 |
+| `rfc279-database-redundancy-cleanup`                                              | 四个 `legacy/` 文件不提退役的列                                                                             | 同一批断言，对着接手它们的七个文件                                                                                                                   |
+| `rfc282-single-implementation-lock`                                               | `legacy/skillBootVerify.ts`                                                                                 | 路径：`domain/skills/skillBootAvailability.ts`                                                                                                       |
+| `rfc284-batchc-resource-dedup`                                                    | `legacy/skillReferenceGuard.ts`、`legacy/skill.ts`、`legacy/resourceRefs.ts`                                | `referenceLookup.ts`、`skills/skillWriteStore.ts`；`resourceRefs` 一条删掉，抽取只剩一份                                                             |
+| `rfc284-microhelpers`                                                             | `legacy/skillHash.ts`                                                                                       | 路径：`domain/skills/skillTreeDigest.ts`                                                                                                             |
+| `rfc345-classic-facade-provider-neutralization`                                   | 两条用例                                                                                                    | 删掉，见 §13.3                                                                                                                                       |
+| `rfc345-provider-neutral-classic-facades`                                         | `legacy/agent.ts` 取 `sessionTables`、仓储不得取 `./legacy/agent`；`legacy/skill-zip.ts` 用 `decodeZip`     | 仓储自己取 `sessionTables`；预览与提交两个用例各查一次                                                                                               |
+| `rfc345-resource-catalog-contracts`                                               | `skillRepository.ts` 从 `legacy/` 取、写着“explicit compatibility island”、装配里有 `createSkillRepository` | 行的读取与写入端口各自的签名；五组用例都由 `createSkillApplication` 装，装配里不出现；资源包读技能文件改看 `application/package/`                    |
+| `rfc345-skill-catalog-boot-participant`                                           | `input.<端口> ?? createFileSkill…` 逐个存在                                                                 | 内容整个必给；源码里不许再有 `createFileSkill` 与 `??`                                                                                               |
+| `rfc345-skill-zip-provider-neutral`                                               | 恰有一个适配器，且它从 `./legacy/skill-zip` 取                                                              | 两个用例都在共用的端口上，不碰库与存储                                                                                                               |
+| `rfc349-postgresql-resource-package-bootstrap`                                    | `readPackageSkillTree(input.db, input.appHome, skillId, content)`                                           | 读取器在类型上必给，读行与读内容两个来源各断言一次                                                                                                   |
+| `rfc349-resource-catalog-classic-postgresql-adapters`                             | `skillRepository.ts` 不分引擎；令牌的编码在 `application/`、解码在 `legacy/`                                | 行的读取、写入端口、装配各查一次；编码、解码、比对在 `domain/skills/skillToken.ts` 一处                                                              |
+| `rfc349-resource-catalog-postgresql-adapters`                                     | 同上两类                                                                                                    | 同上                                                                                                                                                 |
+| `rfc353-skill-restore-membership`                                                 | `legacy/skill.ts` 用 `memoriesToUnfuseOnRestore`、没有“KNOWN v1 LIMITATION”                                 | 写入端口在恢复的事务里调 `restoreMembership.unfuseForRestore(tx, …)`，用例里没有“v1 LIMITATION”与 `aboveVersion`                                     |
+| `rfc353-skill-version-commit-participant`                                         | `legacy/skillVersion.ts` 经 `createSkillApplyScene`、不自己读现行行                                         | 同一条断言，对着 `skills/skillWriteStore.ts`                                                                                                         |
+| `rfc359-w12-agent-codec-conformance`                                              | `legacy/agent.ts` 的两个读取按存的原样解码 JSON 列                                                          | 同一条断言，对着现在读代理行的 `executionResourceQueries.ts` 与 `workflowValidationContext.ts`                                                       |
+| `rfc359-w12-agent-write-values-conformance`                                       | 另加：`legacy/agent.ts` 只剩读取                                                                            | 这一半删掉，文件不在了                                                                                                                               |
+| `rfc359-w12-workflow-codec-conformance`、`rfc359-w14-workgroup-codec-conformance` | 仓储的解码与 `legacy/` 的解码给出同样的结果                                                                 | 只剩一份解码：对着存进去的行断言；工作组另断言启动时那条读取与仓储给出同样的结果                                                                     |
+| `rfc359-w8-package-skill-tree-conformance`                                        | 技能行没写文件在哪里时，由技能 id 推出现行目录                                                              | 看当前版本那一行自己的引用；两行都没说明时导出失败，另加一条（服务器本来就如此）                                                                     |
+| `rfc359-w4-d15-adapters`                                                          | 可用性：测试专用的替身只看目录在不在；源码清单里的 `infrastructure/skillContentAvailability.ts`             | 用生产的绑定：建一个真的技能，把版本目录移走再移回来；清单改路径                                                                                     |
+| `rfc370-skill-content-root-wiring`                                                | 装配把绑定拆成六个存储再交                                                                                  | 装配把绑定整个交给技能目录与启动步骤                                                                                                                 |
+| `rfc454-services-one-hop-facade-sweep`                                            | 名单里三个 `legacy/` 文件不存在；`legacy/resourceRefs.ts` 导出 `extractWorkflowAgentRefs`                   | 出了名单：目录整个不存在；抽取看 `domain/callClosure.ts`                                                                                             |
+| `rfc455-resource-package-family`                                                  | `legacy/skill-zip.ts` 用 domain 的 `decodeZip`                                                              | 两个用例各查一次                                                                                                                                     |
+| `rfc467-injection-oracle-relocation`                                              | `legacy/skillBootVerify`、`legacy/skillIdentityPaths`                                                       | `skills/skillBootAvailability`；算路径的函数在 `platform/content/locations/skill`                                                                    |
+| `rfc470-workflow-facades-retirement`                                              | `import { getWorkflow } from './legacy/workflow'`                                                           | `from './workflowPersistence'`                                                                                                                       |
+| `rfc493-pure-logic-out-of-infrastructure-boundary`                                | `legacy/workflow.validator.ts` 只交出一个加载器入口                                                         | 路径：`workflowValidationContext.ts`                                                                                                                 |
+| `rfc652-skill-boot-availability-instance-boundary`                                | `legacy/skillBootVerify.ts` 没有模块级可变状态                                                              | 拆出来的三个文件都没有                                                                                                                               |
+| `skill-version-atomic-publish`                                                    | `await content.publish(publicationOf(staged), staged.newHash)`                                              | `await content.versionContent.publish(prepared.publication, prepared.contentHash)`                                                                   |
+| `skill-versioning`                                                                | `skill.ts` 不自己写 SKILL.md，只经 `commitSkillVersion`                                                     | 写入用例不碰文件系统，SKILL.md 以 `write-main` 交给 `advance`                                                                                        |
+| `skill-zip-boot-gate`                                                             | `skill-zip.ts` 不直接插技能行                                                                               | 压缩包用例经 `create` 与 `advance`，不碰库                                                                                                           |
+| 前端 `rfc271-export-button`                                                       | `contentVersion: skill.contentVersion`、`metaRevision: gen.metaRevision`                                    | 正文里的两个号来自同一行（`...revision`）                                                                                                            |
+
+用例的名字跟着说法改的另有：`rfc223-reverse-delete-races`、`rfc243-call-refs-yaml`、`rfc345-*` 一族、`rfc370-skill-content-reader`、`rfc370-skill-version-content-store`、`rfc527-…-required-selections-boundary`、`rfc652-…`、`skill-boot-verify`、`skill-combined-save`（三条围栏改为把过期的围栏直接交给写入端口）、`skill-fs-publish`。
+
+四个测试的夹具补上了生产里必有的那一行：`rfc395-a4-skill-bytes`、`rfc359-w12-resource-package-commit-provider`、`rfc271-export-fence`、`rfc359-w8-package-skill-tree-conformance` 只在盘上铺文件，没有写“文件在哪里”的行；从前的本机读取没拿到库时按 id 推目录，生产里只有命令行导出如此。`skill-reserve-op` 的回滚一条改用今天的记录形状（按 id）：按旧名字的记录启动时先被拒，那条分支只有测试到得了。
+
+另有几处原来没有用例看着，这次补上，原有的断言不动：旧写入记录说还没提交、那一版的行却已经在（`rfc370-skill-version-recovery-content`）；已提交的写入被后来的版本超过、补偿再次被打断、换过部署形态之后按记录的种类收尾（`rfc401-skill-write-stack`）；从没发布过的隔离技能不因快照完好而放出来（`skill-boot-verify`）；补回现行文件时一个技能失败不影响别的、按轮到它时的版本补（`rfc370-skill-lifecycle-content`）；用令牌删技能里的文件要把路径照写一遍（`rfc359-w4-d23a-skill-conformance`）。`rfc401-skill-write-stack` 里“长描述不折行”原来用的是一整个没有空格的词，本来就折不了，改成一串词。
+
+登记与夹具：`rfc662` 的错误码清点（同一句拒绝只写一处之后，`skill-not-found` 20 → 9、`skill-token-invalid` 5 → 1、`skill-operation-payload-invalid` 6 → 1、`skill-in-use` 2 → 1，码与状态都不变）；`rfc395-direct-write-ledger.json` 登记对照的录制工具；`architecture/guard-manifest.json`（`use-cases-live-in-application` 的说明与守卫）、`architecture/commons-manifest.json`、`scripts/ci/rfc359-p0-mutations-core.ts` 的路径；两份升级夹具（`seeds/epoch1/0090_…`、`rfc626/skills.json`）只改写明出处的那一行；四个端到端用例文件里指路的注释。
+
+### 13.3 删掉的用例
+
+| 用例                                                                                           | 理由                                                       |
+| ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `rfc370-skill-version-content-store`：选定了存储时，回调式写入抛普通错误                       | 回调式写入没有了（§9 第 7 条）                             |
+| `rfc370-skill-creation-content-store`：同上的新建一半                                          | 同上；“计划失败不留行”的一半保留                           |
+| `rfc345-classic-facade-provider-neutralization`：`services/` 下的兼容门面不含数据库机制        | `services/` 早已清空，它对着空集合恒真                     |
+| `rfc345-classic-facade-provider-neutralization`：SQLite 适配器取自己的实现、不绕回门面         | 它点名的两个文件都不在了；层次由 `rfc294-design-parity` 管 |
+| `rfc359-w14-workgroup-codec-conformance`：两份解码对稀疏数组、对改写过的迭代器各保留原来的取法 | 比的是两份实现的细微差别，现在只有一份                     |
+
+### 13.4 对照
+
+82 个场景、852 次调用，两个引擎各录两遍：搬动之前与之后。未压缩的两份记录逐步比：应答、行、文件、日志、语句与绑定值、内容存储的调用、取编号与读时钟的次序。差别全部落在 §4.3 与 §9 里，没有一处多出来的；两个引擎的差别清单一样。
+
+推送前跑过的：
+
+| 跑了什么                                                       | 结果                                                                                                                                                                                                                                                                             |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 后端核心层，SQLite，四个分片                                   | 25,995 过，27 红：一条是真的差错（见下）；八条的夹具没有写“文件在哪里”的行，一条的替身、一条的记录形状跟着改；六条是读源码的锁换了路径，四条是登记与名单没有跟着改；一条是本机没有真实运行时的误报；余下五条是满载时到了时限，单独跑都过。改后在两个引擎上重跑那 11 个文件，全过 |
+| 迁移层，SQLite，381 个文件                                     | 3,191 过                                                                                                                                                                                                                                                                         |
+| 改到的与新增的用例、十四组旧的黄金用例，PostgreSQL，211 个文件 | 2,592 过；一条在满载时到了 30 秒时限，单独重跑过                                                                                                                                                                                                                                 |
+| 守卫与读源码的用例，1,253 个文件                               | 12,385 过，2 红：同一条误报，与 `rfc632` 的一条在满载时到了 15 秒上限（单独跑过）                                                                                                                                                                                                |
+| 技能的两组新黄金用例、端口与恢复等 13 个文件，Linux 容器       | 365 过                                                                                                                                                                                                                                                                           |
+| 前端；shared；system-mocks                                     | 8,475；2,462；113                                                                                                                                                                                                                                                                |
+| 端到端，本机 macOS                                             | 与技能有关的 18 份 123 过；核心集 95 过                                                                                                                                                                                                                                          |
+| 与改动前对照                                                   | HTTP 706 个请求在两个引擎上相同；命令行 55 条只差编号、时间与大小；归档 53 个文件逐字节相同；WebSocket 11 个频道里 10 个相同，观测频道只是合帧不同                                                                                                                               |
+| 真的升级一次                                                   | 用已发布的 v0.20.1 可执行文件建技能、写文件、存、导出；同一个家目录换成本 RFC 的可执行文件升级后：命令行导出只差导出时间，正文、版本、文件清单与列表的应答逐字节相同，随后的保存、删文件、恢复旧版都成功                                                                         |
+| 每一步自己                                                     | 合并后的九个提交各自过类型检查；全仓 lint、格式、依赖与各登记的核对通过                                                                                                                                                                                                          |
+
+集中验证里查出本人一处差错：启动复核把整个内容存储展开成一个新对象再往下传，而它的成员可以是继承来的（`rfc370-skill-content-root-bindings` 专有一条），展开就丢了，技能因此被隔离。改成按名取成员，端口的说明写上“整个往下传，不能展开”；用类型检查器找过全仓，没有第二处。
+
+用例有没有牙齿：在用例、端口、装配、恢复与规则里逐处改坏 167 处（检查的次序、交给写入端口的值、换一个存储、少一个分支、解码的方式）。第一遍 18 处没有用例变红，17 处补了用例，重新种下去全部变红；余下一处改了也没有差别（新建时核对“归属人就是调用者”，两者在这里是同一个值，六类资源写法一致，留着）。
+
+### 13.5 实现门
+
 （待填）
 
 ## 14. 上库

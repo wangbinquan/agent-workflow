@@ -459,6 +459,8 @@ describe('AC-3: every DomainError keeps its HEAD status per code (oracle frozen 
       // RFC-737: webhook-ingress-unavailable (409) answered for a replay without its dispatcher, which the application's
       // composition now always gives; 1123 → 1122. The two request-size limits throw their error instead of writing its answer:
       // + review-body-too-large (413), zip-limit-exceeded + 413 × 1; 1122 → 1123.
+      // RFC-738: the use cases of skills say each refusal in one place (skill-in-use 2 → 1, skill-not-found 404 20 → 9,
+      // skill-operation-payload-invalid 6 → 1, skill-token-invalid 5 → 1). No status and no code changed.
       expect(Object.keys(frozen.codes).length).toBe(1123)
       // RFC-737: the codes behind a name, `structural-diff-refs-failed` (500) among them, which RFC-735 took for gone when
       // its one written-out site left.

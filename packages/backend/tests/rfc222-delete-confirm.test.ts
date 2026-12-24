@@ -368,7 +368,7 @@ describe('RFC-222 G-2 — every destructive DELETE handler calls the confirm gat
       ),
       'utf8',
     )
-    expect(application).toContain('deps.confirmations.assertResource(body, current.name)')
+    expect(application).toContain('confirmations.assertResource(body, current.name)')
   })
 
   test('workflows DELETE delegates to the application-owned confirm gate', () => {

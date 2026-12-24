@@ -19,7 +19,7 @@ import type {
   SkillDeletionContentPlan,
   SkillDeletionContentStore,
 } from '../../application/skills/deletionContentStore'
-import { rebaseSkillOperationPath } from '../../../../platform/content/locations/skill'
+import { rebaseSkillOperationPath } from '@/platform/content/locations/skill'
 import { legacySkillRootAbs, skillRootAbs } from './skillPaths'
 
 /**

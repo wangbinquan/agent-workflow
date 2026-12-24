@@ -5,8 +5,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ulid } from 'ulid'
 import { createDatabaseSkillContent } from '@/modules/resource-catalog/infrastructure/skills/databaseSkillContent'
+import { createSkillMutationParticipant } from '@/modules/resource-catalog/infrastructure/skills/skillMutationParticipant'
 import { createFileSkillContentBinding } from '@/modules/resource-catalog/infrastructure/local/fileSkillContentBinding'
 import { skillTextView } from '@/modules/resource-catalog/application/skills/textView'
+import type { SkillContentBinding } from '@/modules/resource-catalog/application/ports/skillContentBinding'
+import type { SkillVersionPublication } from '@/modules/resource-catalog/application/skills/versionContentStore'
+import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { describeEachProvider } from './helpers/eachProvider'
 
 const cases = [
@@ -17,6 +21,43 @@ const cases = [
 ] as const
 
 describeEachProvider('A4 skill bytes', (harness) => {
+  /** The commit between a version's files and their publication: the rows that say where the store keeps them. */
+  const commit = (
+    store: SkillContentBinding,
+    publication: SkillVersionPublication,
+    contentHash: string,
+  ) =>
+    databaseSessionFor(harness.db).transaction(async (tx) => {
+      const participant = createSkillMutationParticipant(tx)
+      const { skillId, version } = publication
+      const written = {
+        contentKind: store.contentKind,
+        contentHash,
+        authorUserId: null,
+        now: version,
+      }
+      if (version === 1)
+        await participant.create({
+          ...written,
+          id: skillId,
+          name: `bytes-${store.contentKind}`,
+          description: '',
+          ownerUserId: null,
+        })
+      else
+        await participant.version({
+          ...written,
+          skillId,
+          versionIndex: version,
+          fence: {},
+          source: 'editor',
+          summary: null,
+          fusionId: null,
+          restoredFromVersion: null,
+          advance: 'always',
+        })
+    })
+
   for (const [name, bytes] of cases)
     test(`${name}: creation, reads, version writes and snapshots retain bytes in both adapters`, async () => {
       const home = mkdtempSync(join(tmpdir(), 'rfc395-a4-skills-'))
@@ -36,6 +77,7 @@ describeEachProvider('A4 skill bytes', (harness) => {
             false,
           )
           await store.versionContent.captureVersion(created)
+          await commit(store, created, first.contentHash)
           await store.versionContent.publish(created, first.contentHash)
           const ref = { id: skillId, name, contentVersion: 1 }
           expect(Buffer.from(await store.content.readMain(ref))).toEqual(bytes)
@@ -53,6 +95,7 @@ describeEachProvider('A4 skill bytes', (harness) => {
             false,
           )
           await store.versionContent.captureVersion(plan)
+          await commit(store, plan, staged.contentHash)
           await store.versionContent.publish(plan, staged.contentHash)
           expect(
             Buffer.from(await store.content.readFile({ ...ref, contentVersion: 2 }, 'written')),
@@ -64,6 +107,7 @@ describeEachProvider('A4 skill bytes', (harness) => {
             false,
           )
           await store.versionContent.captureVersion(mainPlan)
+          await commit(store, mainPlan, mainStage.contentHash)
           await store.versionContent.publish(mainPlan, mainStage.contentHash)
           const actual = await store.content.readMain({ ...ref, contentVersion: 3 })
           expect(Buffer.from(actual)).toEqual(bytes)

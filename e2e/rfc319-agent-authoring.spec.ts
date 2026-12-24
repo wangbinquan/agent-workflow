@@ -87,10 +87,10 @@
 //   packages/frontend/src/components/AgentForm.tsx  state==='unavailable' ⇒ disabled: true
 //   packages/backend/src/modules/resource-catalog/application/agents/agentResourceIntegrity.ts
 //     displayRef：可见但不可用 ⇒ 'unavailable'
-//   packages/backend/src/modules/resource-catalog/infrastructure/legacy/skillBootVerify.ts
+//   packages/backend/src/modules/resource-catalog/infrastructure/skills/skillBootReverify.ts
 //     live 树与已提交版本不一致 ⇒ 本次启动隔离
-//   packages/backend/src/modules/resource-catalog/infrastructure/legacy/skill.ts
-//     listSkills：隔离的技能从 /api/skills 里消失
+//   packages/backend/src/modules/resource-catalog/infrastructure/skills/skillRowReads.ts
+//     list：隔离的技能从 /api/skills 里消失
 //
 // ## 执行模型
 //

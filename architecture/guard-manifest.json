@@ -4943,6 +4943,20 @@
       "runner": "bun"
     },
     {
+      "assertsAbsence": true,
+      "corpusScanner": true,
+      "file": "packages/backend/tests/rfc738-skill-use-cases-application-boundary.test.ts",
+      "id": "rfc738-skill-use-cases-application-boundary",
+      "keep": {
+        "invariant": "use-cases-live-in-application",
+        "kind": "lasting"
+      },
+      "mechanism": "ast",
+      "minCorpusFiles": 3001,
+      "negativeFixture": true,
+      "runner": "bun"
+    },
+    {
       "assertsAbsence": false,
       "corpusScanner": false,
       "file": "packages/backend/tests/scheduler-boundary-canceled-fanout-status.test.ts",

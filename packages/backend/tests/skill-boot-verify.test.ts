@@ -165,6 +165,34 @@ describeEachProvider('RFC-170 T-BOOT — the boot re-hash of skill snapshots', (
     ).toBe(true)
   })
 
+  test('a quarantined skill that was never published stays set aside, whatever its snapshot says', async () => {
+    const foo = (await getSkill(db, 'foo'))!
+    const { skills } = tablesOf(db)
+    const row = () => db.select().from(skills).where(eq(skills.id, foo.id))
+    await db
+      .update(skills)
+      .set({ reservationState: 'reserving', versionState: 'quarantined' })
+      .where(eq(skills.id, foo.id))
+    boot()
+    let inspected = 0
+    const inspector = {
+      inspect: () => {
+        inspected += 1
+        return { ok: true as const }
+      },
+    }
+    expect(await runBootSnapshotReverify(db, { snapshotInspector: inspector })).toEqual({
+      verified: 0,
+      quarantined: 1,
+    })
+    expect(inspected).toBe(0)
+    expect((await row())[0]).toMatchObject({
+      reservationState: 'reserving',
+      versionState: 'quarantined',
+    })
+    expect(isVerified(availability, foo.id)).toBe(false)
+  })
+
   test('when ACTIVE, getSkill + listSkills hide a quarantined managed skill', async () => {
     await createManagedSkill(db, fsOpts, {
       name: 'bar',

@@ -95,20 +95,20 @@ describeEachProvider('RFC-170 reserve op', (harness) => {
 
   test('recovery ROLLBACK: crash pre-db-committed drops the reserving row + files', async () => {
     const id = ulid()
-    const skillDir = join(appHome, 'skills', 'half')
+    const skillDir = join(appHome, 'skills', id)
     // Plant a crashed reserve at fs-staged: reserving row + files on disk.
     const opId = await databaseSessionFor(db).transaction(async (tx) => {
       const { skills } = tablesOf(tx)
       await insertOne(tx, skills, {
         id,
         name: 'half',
-        ...contentRowColumns(legacyContentRef('skill-path', 'local-file', 'skills/half/files')),
+        ...contentRowColumns(legacyContentRef('skill-path', 'local-file', `skills/${id}/files`)),
         reservationState: 'reserving',
       })
       return await plantSkillOperation(tx, {
         skillId: id,
         kind: 'reserve',
-        preconditionJson: JSON.stringify({ name: 'half' }),
+        preconditionJson: JSON.stringify({ skillId: id }),
       })
     })
     const { mkdirSync } = await import('node:fs')

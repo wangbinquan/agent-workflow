@@ -274,7 +274,7 @@ describeEachProvider('RFC-243 §5.3 — save-time call-ref ACL (name domain, D15
       ),
       'utf8',
     )
-    expect(src).toContain('collectWorkflowCallRefs')
+    expect(src).toContain('added(calledWorkflowNames(previous), calledWorkflowNames(next))')
     expect(src).toContain("resourceType: 'workflow' as const")
     expect(src).toContain("domain: 'name' as const")
   })

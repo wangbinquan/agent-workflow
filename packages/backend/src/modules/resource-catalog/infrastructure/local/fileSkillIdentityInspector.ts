@@ -1,7 +1,7 @@
 import { lstatSync } from 'node:fs'
 import { join } from 'node:path'
 import type { SkillIdentityInspector } from '../../application/skills/identityInspector'
-import { rebaseSkillOperationPath } from '../../../../platform/content/locations/skill'
+import { rebaseSkillOperationPath } from '@/platform/content/locations/skill'
 import { legacySkillRootAbs, realDirectoryChainState, skillRootAbs } from './skillPaths'
 import { hashRegularFileTree } from './skillTreeHash'
 import { ValidationError } from '@/platform/errors/domainErrors'

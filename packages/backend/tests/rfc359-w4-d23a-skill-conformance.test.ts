@@ -215,6 +215,39 @@ describeEachProvider('RFC-359 W4-D23a —— 技能目录端口一致性', (harn
     expect(after.some((node) => node.path.toLowerCase().endsWith('skill.md'))).toBe(true)
   })
 
+  test('用令牌删技能里的文件要把路径照写一遍，会话不用', async () => {
+    const db = harness.db as unknown as PersistenceDb
+    const { catalog } = composeTestSkillCatalog(db)
+    const session = authorityOf(OWNER)
+    const token = Object.freeze({ ...session, source: 'pat' }) as SkillOperationContext
+    const { id } = await createSkill(catalog, session, `tok-${ulid().slice(-8).toLowerCase()}`)
+    for (const path of ['notes/a.md', 'notes/b.md'])
+      await catalog.fileCommands.write(session, {
+        id,
+        path,
+        submission: jsonBody({ content: path }),
+      })
+    const remove = (authority: SkillOperationContext, path: string, body: unknown) =>
+      catalog.fileCommands.delete(authority, { id, path, submission: jsonBody(body) })
+
+    await expect(remove(token, 'notes/a.md', {})).rejects.toMatchObject({
+      code: 'delete-confirm-required',
+      message: 'type the skill file name to confirm deletion',
+    })
+    await expect(remove(token, 'notes/a.md', { confirm: 'a.md' })).rejects.toMatchObject({
+      code: 'delete-confirm-mismatch',
+      message: 'the entered name does not match this skill file',
+    })
+    await remove(token, 'notes/a.md', { confirm: 'notes/a.md' })
+    await remove(session, 'notes/b.md', {})
+    expect((await catalog.fileQueries.list(session, { id })).map(({ path }) => path)).not.toContain(
+      'notes/a.md',
+    )
+    expect((await catalog.fileQueries.list(session, { id })).map(({ path }) => path)).not.toContain(
+      'notes/b.md',
+    )
+  })
+
   test('删除技能：行消失，再读是 null（两个引擎同一条收场）', async () => {
     const db = harness.db as unknown as PersistenceDb
     const { catalog } = composeTestSkillCatalog(db)

@@ -35,7 +35,8 @@ import { contentRowColumns } from '@/platform/content/infrastructure/contentStor
 //      （用户拿到静悄悄残缺的包，回导后技能没内容）；PostgreSQL 侧 422。→ 取 PostgreSQL 侧。
 //   ③ **`managed_path` 为 NULL**。旧 PostgreSQL 侧当「技能中途消失」抛 `package-invalid`，
 //      SQLite 侧照常导出。用户可见：同一行，一边 422 一边成功。→ 取 SQLite 侧：这一列的唯一
-//      写出点永远写 `skills/{id}/files`，路径可由 id 推导，NULL 只是未迁移的存量。
+//      写出点永远写 `skills/{id}/files`，NULL 只是未迁移的存量。文件在哪里由**当前版本那一行**自己的
+//      引用说明（服务器从 RFC-395 起如此，RFC-738 起命令行导出也如此）；版本行与技能行都没说明时，导出失败。
 //   ④ **条目顺序**。给定 `a.txt` / `b.txt` / `b/c.txt`，旧 SQLite 侧产出 `[a.txt, b.txt, b/c.txt]`
 //      （全路径一次排序），旧 PostgreSQL 侧产出 `[a.txt, b/c.txt, b.txt]`（逐目录深度优先）。
 //      用户可见：两个引擎导出的 ZIP 条目次序不同。→ 取全路径排序：与目录递归次序无关，是这里
@@ -63,6 +64,10 @@ import type { ResourcePackageSkillTree } from '@/modules/resource-catalog/applic
 import { readPackageSkillTree } from '@/modules/resource-catalog/application/package/skillTree'
 // 合一后的那一份实现：同一段断言在两个引擎上各跑一遍。
 import { createFileSkillPackageContentReader } from '@/modules/resource-catalog/infrastructure/local/fileSkillPackageContentReader'
+import {
+  skillTreeColumns,
+  versionTree,
+} from '@/modules/resource-catalog/infrastructure/skills/databaseSkillTrees'
 import { createSkillRowReads } from '@/modules/resource-catalog/infrastructure/skills/skillRowReads'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 
@@ -76,7 +81,7 @@ const SKILL_MD = ['---', 'name: w8-tree', 'license: MIT', '---', '', '# 树读�
 interface SeedOptions {
   /** 活动目录 `skills/{id}/files` 下的文件（相对路径 → 内容）。`null` = 整个目录都不建。 */
   readonly live: Readonly<Record<string, string>> | null
-  /** `versions/v{contentVersion}/files` 下的文件；不给就不建快照目录。 */
+  /** `versions/v{contentVersion}/files` 下的文件，连同说明它在哪里的版本行；不给就两样都没有。 */
   readonly snapshot?: Readonly<Record<string, string>>
   readonly contentVersion?: number
   readonly reservationState?: 'ready' | 'reserving'
@@ -106,11 +111,11 @@ describeEachProvider('RFC-359 W8 —— 资源包技能树读出的双引擎对�
     return root
   }
 
-  /** 落一行 `skills` + 铺好磁盘；返回 appHome。技能行不存在的用例不调它。 */
+  /** 落一行 `skills`（有快照时再落它的版本行）+ 铺好磁盘；返回 appHome。技能行不存在的用例不调它。 */
   async function seed(options: SeedOptions): Promise<string> {
     const appHome = newAppHome()
     const contentVersion = options.contentVersion ?? 1
-    const { skills } = tablesOf(harness.db)
+    const { skills, skillVersions } = tablesOf(harness.db)
     await insertOne(harness.db, skills, {
       id: SKILL_ID,
       name: 'w8-tree',
@@ -137,10 +142,16 @@ describeEachProvider('RFC-359 W8 —— 资源包技能树读出的双引擎对�
     })
     if (options.live !== null) writeTree(join(appHome, 'skills', SKILL_ID, 'files'), options.live)
     if (options.snapshot !== undefined) {
-      writeTree(
-        join(appHome, 'skills', SKILL_ID, 'versions', `v${contentVersion}`, 'files'),
-        options.snapshot,
-      )
+      const snapshotPath = `skills/${SKILL_ID}/versions/v${contentVersion}/files`
+      writeTree(join(appHome, snapshotPath), options.snapshot)
+      await insertOne(harness.db, skillVersions, {
+        id: `${SKILL_ID}-v${contentVersion}`,
+        skillId: SKILL_ID,
+        versionIndex: contentVersion,
+        source: 'editor',
+        createdAt: NOW,
+        ...skillTreeColumns(SKILL_ID, versionTree(contentVersion), 'local-file', snapshotPath),
+      })
     }
     return appHome
   }
@@ -196,14 +207,23 @@ describeEachProvider('RFC-359 W8 —— 资源包技能树读出的双引擎对�
     expect(await readError(appHome)).toBe('resource-package-skill-tree-invalid')
   })
 
-  test('差异③：managed_path 为 NULL 不影响读出——路径由技能 id 算出', async () => {
+  test('差异③：managed_path 为 NULL 不影响读出——文件在哪里由当前版本那一行说明', async () => {
     const appHome = await seed({
       managedPath: null,
-      live: { 'SKILL.md': SKILL_MD, 'kept.txt': 'KEPT' },
+      live: { 'SKILL.md': SKILL_MD, 'kept.txt': 'LIVE' },
+      snapshot: { 'SKILL.md': SKILL_MD, 'kept.txt': 'KEPT' },
     })
     const tree = await readTree(appHome)
     expect(tree.files.map((file) => file.path)).toEqual(['kept.txt'])
     expect(decode(tree.files[0]!.bytes)).toBe('KEPT')
+  })
+
+  test('差异③：技能行与版本行都没说明文件在哪里时，导出失败，不去猜目录', async () => {
+    const appHome = await seed({
+      managedPath: null,
+      live: { 'SKILL.md': SKILL_MD, 'kept.txt': 'LIVE' },
+    })
+    expect(await readError(appHome)).toBe('resource-package-skill-tree-invalid')
   })
 
   test('差异④：条目顺序按全路径排序——`b.txt` 排在 `b/c.txt` 前面（ZIP 里的条目次序）', async () => {

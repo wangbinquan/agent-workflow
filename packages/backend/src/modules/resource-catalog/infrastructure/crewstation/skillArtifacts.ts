@@ -1,4 +1,8 @@
-import { skillStagingPath } from '@/platform/content/locations/skill'
+import {
+  skillFilesRel,
+  skillStagingPath,
+  skillVersionRelPath,
+} from '@/platform/content/locations/skill'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { and, eq } from 'drizzle-orm'
 import { BundleSkillPayloadSchema, IntentSkillPayloadSchema } from '@agent-workflow/shared'
@@ -16,7 +20,6 @@ import type {
 } from '../../application/package/artifactOwners'
 import { renderResourcePackageSkillMarkdown } from '../resourcePackageSkillDocument'
 import { preserveSkillMarkdownBytes } from '../../domain/skills/skillMarkdown'
-import { skillFilesRel, skillVersionRelPath } from '../../../../platform/content/locations/skill'
 import { skillBootAvailabilityOf } from '../skills/skillBootAvailability'
 import { resourcePackageSkillRecoveryDisposition } from '../../domain/resourcePackageSkillRecovery'
 import {

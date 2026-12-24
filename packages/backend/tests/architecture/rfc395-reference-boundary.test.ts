@@ -122,7 +122,7 @@ describe('RFC-395 F target reference boundaries', () => {
       'references: createAgentSkillReferenceLookup(input.db)',
     )
     expect(read(catalog + 'skills/skillMutationParticipant.ts')).toContain(
-      'createAgentSkillReferenceLookup(tx),',
+      'await createAgentSkillReferenceLookup(tx).find(input.skillId)',
     )
     expect(
       read('modules/resource-catalog/application/agents/agentDependencyValidation.ts'),

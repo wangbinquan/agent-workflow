@@ -1,32 +1,12 @@
-// RFC-170 (Codex 4th-review [high]) — the version-write funnel re-checks the
-// skill owner INSIDE the version-bump tx. The route authorizes the actor
-// (requireResourceOwner) BEFORE the service runs; between that check and the final
-// write there is an `await` gap in which the owner can be transferred, demoting the
-// actor to a view-only grantee. Without an in-tx recheck the demoted ex-owner's
-// resumed write still passes (id/contentVersion/metaRevision unchanged) and commits
-// a post-revocation version. `commitSkillVersion` now honors an `expectedOwnerUserId`
-// (the owner the caller authorized against) and 409s on owner drift.
+// RFC-170 (Codex 4th-review [high]) — the write of a skill version compares the owner again inside the transaction that
+// adds the version. A route decides that the caller may change the skill before the use case runs; between that decision
+// and the commit the skill may be handed to somebody else, and none of the three values of the token (id, content
+// version, meta revision) would show it. The fence therefore carries the owner the caller was allowed under, and a write
+// that finds another one answers 409.
 //
-// SCOPE: the funnel-side machinery + the COMBINED-SAVE primary path are wired (the
-// POST /save route → saveSkillWithToken → writeSkillContent forward the authorized
-// owner). The remaining writers (file / restore / ZIP / fusion) still pass no
-// `expectedOwnerUserId` — tracked in IMPLEMENTATION §7. Below: the funnel guard is
-// exercised directly, then the combined-save wiring at the service boundary.
-
-// RFC-170 (Codex 4th-review [high]) — the version-write funnel re-checks the
-// skill owner INSIDE the version-bump tx. The route authorizes the actor
-// (requireResourceOwner) BEFORE the service runs; between that check and the final
-// write there is an `await` gap in which the owner can be transferred, demoting the
-// actor to a view-only grantee. Without an in-tx recheck the demoted ex-owner's
-// resumed write still passes (id/contentVersion/metaRevision unchanged) and commits
-// a post-revocation version. `commitSkillVersion` now honors an `expectedOwnerUserId`
-// (the owner the caller authorized against) and 409s on owner drift.
-//
-// SCOPE: the funnel-side machinery + the COMBINED-SAVE primary path are wired (the
-// POST /save route → saveSkillWithToken → writeSkillContent forward the authorized
-// owner). The remaining writers (file / restore / ZIP / fusion) still pass no
-// `expectedOwnerUserId` — tracked in IMPLEMENTATION §7. Below: the funnel guard is
-// exercised directly, then the combined-save wiring at the service boundary.
+// Saving, writing or deleting a file, going back to a version and importing over a skill all hand that owner over
+// (`application/skills/skillWrites.ts`, `skillVersions.ts`, `skillZipCommit.ts`; held by `rfc738-skill-use-cases`). Below:
+// the fence itself, then a save over the use case.
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { TEST_SKILL_RESTORE_MEMBERSHIP } from './helpers/skillRestoreMembership'
 import { expect, test, beforeEach, afterEach } from 'bun:test'

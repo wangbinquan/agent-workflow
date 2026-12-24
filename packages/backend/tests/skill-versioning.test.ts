@@ -377,7 +377,7 @@ describe('write-path single funnel (source guard)', () => {
       'utf-8',
     )
     // A direct write to the live root's SKILL.md would bypass versioning.
-    expect(src).not.toMatch(/node:fs|writeFile(?:Sync)?\(/)
+    expect(src).not.toMatch(/node:fs|\b(?:writeFileSync|mkdirSync|renameSync|Bun\.write)\b/)
     expect(src).toContain("kind: 'write-main'")
     expect(src).toContain('await writes.advance(')
   })
