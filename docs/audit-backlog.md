@@ -5897,7 +5897,7 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
 
 ## 清理没有人调用的操作时看见的产品缺口（2026-12-23，RFC-735，未处置，各自单独决定）
 
-都是更早就有的；RFC-735 只删掉从来没有接上的那一半，没有改它们。前三条用户会遇到：
+都是更早就有的；RFC-735 只删掉从来没有接上的那一半，没有改它们。前三条与第 8 条用户会遇到：
 
 1. **一个代码平台事件命中几条规则时，启动的先后没有定义。** `modules/integration/infrastructure/codeHostEventResponseDirectory.ts` 与
    `modules/event-center/infrastructure/eventResponseRuleStore.ts` 的 `matching` 都没有次序，同一事件的各条投递时间又完全相同，认领（`eventStore.ts` 按
@@ -5912,8 +5912,15 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
    `/health` 只报两个消费者的死信。要做给运维看，得先定哪些作业、放在哪一页。
 7. 只写不读的数据：`code_history_query_records.record_payload_json`；`employee_external_context_bindings` 里合并请求那一类行；开发任务的等待记录从不落到 `settled`
    （提前唤醒的等待到点会再看一次任务，没有害处）。
+8. **任务的子模块没有拉下来，页面上看不出。** 工作树建好、子模块拉取失败时任务照常继续，代理看到的是空目录；失败记在 `task_repos.submodule_init_ok/error`，接口也返回，
+   没有页面显示。RFC-034 写的是发 `submodule_init_failed` 事件由会话页签显示，这个事件从来没有人发。
 
 另有五样本该有人调用、却没有接上的能力，见 `design/RFC-735-unread-names-and-guard-register/design.md` §7。
+
+## RFC-317 的 79 条小问题，复核后仍成立的 34 条（2026-12-23）
+
+一条页面可见：从模板开始的选择框方向键没有反应（FE-05）。其余 33 条今天无害。逐条的位置与“什么时候会疼”在
+`design/RFC-317-commons-boundary-hardening/review-2026-12-23.md` §2；加第三个运行时、第六类工作区、第八种可打包资源的 RFC，动手前先看那张表。
 
 ## Windows e2e：SIGKILL 后立刻重启，偶发「another daemon is already running」（2026-10-28，CI 偶发，未处置）
 

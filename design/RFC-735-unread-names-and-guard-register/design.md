@@ -256,20 +256,20 @@
   4. 交付分支的名字已被别人占用时，停下来的原因不点名是这件事。
   5. 任务归档写出之后没有打开它的功能（见 proposal §4）；托管部署留存的上传原件也没有读回它的地方。
 - **插件升级总是重新安装**：`upgrade()` 等了“有没有新版本”的结果却不看；记忆审批队列里的“对比”不会出现：没有一处给候选写 `supersedesId`。两处都是更早就有的产品行为，由负责的 RFC 决定。
-- **`architecture/commons-debt.json`**：79 条里 21 条写着已解决，47 条的位置有不存在的文件。逐条重核，另成一个只改账本与它的守卫的提交。
+- **`architecture/commons-debt.json`**：79 条里 21 条写着已解决，47 条的位置有不存在的文件。随后已逐条重核，账本与只为它存在的守卫退役，结论在 `design/RFC-317-commons-boundary-hardening/review-2026-12-23.md`。
 - **登记表之外**：134 个测试文件名字里没有“守卫”一类的词，做的却是守卫的事；`rfc436`～`rfc478` 里留下的结构断言可以继续并入一般规则；单元测试注释里还有 1,309 处旧位置。都不影响对错，随各文件下一次改动处理。
 - **`packages/shared`**：不在计数里。用同一把尺子量，本 RFC 之后还有 173 个导出没有读者（168 个是类型名，多数是跟着校验规则一起写出来的，那个包的惯例），
   78 个只有测试在读。随本 RFC 失去最后一个读者的一个函数（`asBundleResourceType`）与四个类型名（`OidcProviderPublic`、`CodeHostTestCode`、`ClarifyInboxEntry` 与它引用的 `CrossClarifySessionSummary`）已删；其余单独清一次。
 - **里面两层向外取的 23 处**（§1.4）：紧接着的 RFC-736（`design/RFC-736-inward-domain-and-public/`）清零。多数是类型放错了层，移进 `domain` 即可；`public` 转出的实现改由装配或应用层交出。
 - **没有人传的选项**：计数看得见名字与操作，看不见可选成员。按名字量过一次：后台类型里 6,332 个可选成员，205 个在生产里从没有人给过值。多数是测试的接缝，或是外来数据的形状（代码托管平台的应答、模型的输出）；也有二十来个是产品从来用不到的能力（会话续接的两个 `supportsSessionResume`、
-  `HistoryFilter.childTaskOnly`、`CommitPushParams.pushRemote`、`MemoryPageInput.maxBatches`、`MissionDriveOptions.maxSteps` 等）。漏接一条线、而读它的地方写着 `x?.…`，正是这个样子：这一遍就找到一条——任务页“关联合并请求”的默认选项“按仓库推导”从写下那天起就没有接上，每次都被拒；它是产品缺陷，随后单独修。其余逐个判过之后立成第三条计数，另成一次清理。
+  `HistoryFilter.childTaskOnly`、`CommitPushParams.pushRemote`、`MemoryPageInput.maxBatches`、`MissionDriveOptions.maxSteps` 等）。漏接一条线、而读它的地方写着 `x?.…`，正是这个样子：这一遍就找到一条——任务页“关联合并请求”的默认选项“按仓库推导”从写下那天起就没有接上，每次都被拒；它是产品缺陷，随后已单独修好。其余逐个判过之后立成第三条计数，另成一次清理。
   按类型检查器再量过一次（在随后几个 RFC 的树上）：6,305 个可选成员，622 个生产处处都给（可以改成必填），827 个从没有人给，1,602 个的给值处不是字面量、判不出来，其余有的给有的不给。
 - **`infrastructure/` 里不出声的替身**：`rfc521` 只管装配里“没给就用本地的”，管不到适配器自己。今天 17 个文件里有 32 处还写着 `没给的 ?? 本机的实现`：resource-catalog 的技能存储最多（18 处，例如 `infrastructure/skillCatalogBootAdapter.ts:44`），其余是 system-operations 的备份、恢复与诊断，以及评审决定、记忆蒸馏、MCP 试连；source-control 的 git 调用另有同样的缺省（`?? defaultRunGit`）。与上一条一起逐处判：生产总是给的改成必填，从不给的连同那个可选成员一起删。
 - **没有人再构造的取值**：`ExecutionInvoker` 的 `webhook` 一种起法与 `findByOrigin` 按它查的条件（事件中心之后任务都以 `event` 起，旧任务的两列照读）。归下一次动这两处的 RFC。
 - **清理操作时看见的产品行为**：一个事件命中几条规则时没有先后、规则失效后不留触发记录、一行损坏的 MCP 或插件记录让整页目录报错、登录会话从不清理、后台作业一直失败时没有页面说得出来，等等。七条都写在
   `docs/audit-backlog.md`，没有一条是本 RFC 引入的。
 - **没有行为用例看着的几处接线**，只由文字锁守着：多仓库任务里跑代理、终态收尾的绑定、任务房间的滚动与抽屉、工作流编辑器的只读状态；任务页有四处按开始时间挑“最新一次运行”，服务端按序号。
-- **转出时改了名字的 65 处**：多数是装配把实现换成自己的叫法（`create…` 交出去叫 `compose…`），或同一个值在两个规则里各有一个名字，都有人取，留着。真正误导的是资源包导入一族：六个文件约四十个名字还带着 `Postgresql`，实现却早已两个引擎共用（RFC-359）。那是一次纯改名，单独提交。
+- **转出时改了名字的 65 处**：多数是装配把实现换成自己的叫法（`create…` 交出去叫 `compose…`），或同一个值在两个规则里各有一个名字，都有人取，留着。真正误导的是资源包导入一族：六个文件约四十个名字还带着 `Postgresql`，实现却早已两个引擎共用（RFC-359）。那是一次纯改名，随后已单独提交。
 - **分片集合视图上两个只有测试在读的字段**（`task-execution/application/ports/runSelection.ts` 的 `aggregatorInputs`、`aggregatorInputEvidence`）：计数看的是名字与操作，看不见字段。每个带聚合节点的扇出为它们多查一次；冻结的预言也写着这两个字段，去掉要连比较的范围一起收，归下一次动扇出读取的 RFC。
 - **一张只写不读的表**：`code_history_query_records`。每次建立代码历史的索引都把归档里的原始行逐条写进去（`development-automation/infrastructure/code-history/queryIndexBuilder.ts:256`），读索引的一方只取投影出来的几张表。去掉它要动 schema，归下一次动代码历史的 RFC。
 - **两份只写不读的登记**（`memory/application/memoryMembership.ts:43`、`source-control/application/repositoryScopeAuthorization.ts:39`）：能力守卫要求每个工厂都有一份。
@@ -313,4 +313,13 @@
 
 ## 10. 上库
 
-待落地。
+2026-12-23，二十一个代码提交与一个文档提交一次推送：
+
+- T1（名字）：`fc975883a`、`085523259`、`2b5da10c7`、`0508298e7`；T2（操作）：`80f2c5469`、`0ad3e13c8`、`74b893348`；
+- T3、T4（登记表与守卫）：`c3f2e1270`、`6b55aadeb`、`15dbe010c`、`81f9b6b37`、`66d595a8c`；T5（绑定）：`e345e9b74`；
+- T6（空断言）：`601aab589`；T7（夹具）：`dbfe1ff5d`；T8（零散）：`32488e5e8`、`f4e1b991b`、`ce1b10426`、`120bfe102`；
+- 设计门 `432f3fbcc`、实现门 `8cc7cb0e4`、文档 `97156a0ef`。同一次推送还带上 RFC-736 的设计文档 `557f3182a`。
+
+每个提交单独通过 shared、backend、frontend 三个包的类型检查；推送前本地跑过整个核心层（25,658 例通过）、全部守卫与读源码文本的用例、shared 2,462 例、前端 8,463 例。核心层里唯一没有通过的一例要求机器上装有 `opencode`，那次运行有意不放它进 PATH，换上一个只回答版本号的替身之后通过。
+
+CI：`557f3182a`（run 51465170355）28 个作业通过、3 个按档跳过，含 Linux、Windows 与 macOS 的端到端；同一提交的 windows-platform、git-protocols-e2e、visual-regression、evidence-soak、integration-opencode、maintenance-soak 都通过。落地之后第一次完整夜跑与 macOS 夜跑记在总纲 plan §1.2。

@@ -219,7 +219,7 @@ CI：
 - `3b2a6af84`（run 51371635328）：25 个作业通过、3 个按档跳过。迁移分片 5/8 红，原因在本 RFC：实现门补的“`migration-report` 不改动安装目录”比的是目录里的文件名，而 SQLite 的 `-wal`／`-shm` 在 macOS 上关库之后一直留着、在 Linux 上随最后一个连接走，这条用例在 macOS 上只会绿。
   命令本身没有错。`042083c96` 改比别的文件与数据库的内容，在 Linux 容器里核对过新旧两种写法；经验写进 `docs/dev-gotchas.md`。macOS 端到端没有分到机器。
 - 同一提交的 windows-platform、git-protocols-e2e、evidence-soak、integration-opencode、maintenance-soak 通过；visual-regression 红在设置页，原因是 RFC-733 之后的列表次序小修 `7b4a0518c`，它把预置的两个运行时倒了过来，`aa1fab7b9` 改正。
-- `042083c96`（run 51378708554）：26 个 job 通过、3 个按档位跳过；macOS 的端到端两次都没有分到机器（GitHub 报“not acquired by Runner of type hosted”，macOS arm64 容量不足，一步也没有跑），`CI required` 因此记为失败。同一批端到端用例在 Linux 上通过；macOS 的结果由后继提交的同名 job 与 macOS 夜跑补。同一提交的 visual-regression（run 51378782854）、windows-platform、git-protocols-e2e、maintenance-soak 通过。
+- `042083c96`（run 51378708554）：26 个 job 通过、3 个按档位跳过；macOS 的端到端两次都没有分到机器（GitHub 报“not acquired by Runner of type hosted”，macOS arm64 容量不足，一步也没有跑），`CI required` 因此记为失败。同一批端到端用例在 Linux 上通过；macOS 的结果由后继提交的同名 job 补：`557f3182a`（run 51465170355）跑到并通过。同一提交的 visual-regression（run 51378782854）、windows-platform、git-protocols-e2e、maintenance-soak 通过。
 
 紧跟着上库的八个提交，都不改本 RFC 的结论。§7、§9 列出的更早就有的缺陷各成一个：技能版本的来源接口真的挂上（`b15ebc92d`）、被打断的仓库准备可以重试（`69d2373fe`）、工作组房间的改动只叫醒能续跑的任务（`4f0e881d1`）、令牌调用记录里的 NUL（`1a9d9e1fc`）、守护进程刚放行就被杀时启动器不先走（`cb7528165`）；
 调研顺带看到的隔离快照引用随工作区清掉（`6f6d970ca`）；上面说的两处 CI 红（`aa1fab7b9`、`042083c96`）。
