@@ -16,7 +16,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'node:fs'
-import { dirname, join, relative } from 'node:path'
+import { dirname, join, relative, sep } from 'node:path'
 import { realpathWriteInside, safeJoin } from '@/platform/workspace/local/safePath'
 import { writeFileSkillTree } from './fileSkillTree'
 import type {
@@ -62,6 +62,19 @@ export function createFileSkillVersionContentStore(
         stagingJournalRef: relative(appHome, stagingRef),
         versionJournalRef: relative(appHome, versionRef),
       }
+    },
+    async liveHas(skillId, path) {
+      const reference = await fileSkillTreeReference(appHome, db, skillId)
+      const root =
+        reference?.kind === 'local-file'
+          ? fileSkillReferencePath(appHome, reference)
+          : skillFilesAbs(appHome, skillId)
+      const target = safeJoin(root, path)
+      if (reference?.kind === 'local-file') return existsSync(target)
+      // A live tree still kept as rows, as a converted database leaves it.
+      const live = await readFileSkillReference(appHome, db, reference)
+      const name = relative(root, target).split(sep).join('/')
+      return live?.nodes.some((node) => node.path === name) ?? false
     },
     async stage(publication, change, compareLive) {
       const { stagingRef } = publication

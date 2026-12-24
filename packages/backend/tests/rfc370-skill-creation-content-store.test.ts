@@ -66,6 +66,7 @@ function storage() {
       stagingJournalRef: `blob:${input.skillId}/${input.publicationId}/stage`,
       versionJournalRef: `blob:${input.skillId}/v${input.version}`,
     }),
+    liveHas: () => false,
     async stage(publication, change) {
       expect(change.kind).toBe('replace-files')
       if (change.kind === 'replace-files')

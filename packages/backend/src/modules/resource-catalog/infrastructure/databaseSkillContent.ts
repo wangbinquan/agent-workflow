@@ -215,6 +215,12 @@ export function createDatabaseSkillContent(input: {
         versionJournalRef: versionRef,
       }
     },
+    async liveHas(skillId, relPath) {
+      const path = normalizeSkillPath(relPath)
+      return (await readTreeRows(db, skillId, LIVE_TREE)).some(
+        (row) => row.path === path || isInsideSkillDirectory(row.path, path),
+      )
+    },
     async stage(publication, change, compareLive) {
       return await tx(async (handle) => {
         const live = await readTree(handle, publication.skillId, LIVE_TREE)

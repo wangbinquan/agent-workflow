@@ -228,6 +228,27 @@ describeEachProvider('RFC-370 M0 database skill content ports', (harness) => {
     ).toThrow('staging path does not match')
   })
 
+  test('the live tree says which files and folders it has', async () => {
+    const content = store()
+    await createSkill(content, {
+      mainContent: Buffer.from('# live'),
+      files: [{ path: 'docs/deep/a.md', content: enc('a') }],
+    })
+    for (const [path, there] of [
+      ['SKILL.md', true],
+      ['docs/deep/a.md', true],
+      ['docs/deep', true],
+      ['docs', true],
+      ['doc', false],
+      ['docs/deep/a', false],
+    ] as const)
+      expect([path, await content.versionContent.liveHas(SKILL, path)]).toEqual([path, there])
+    expect(await content.versionContent.liveHas(CREATION, 'SKILL.md')).toBe(false)
+    await expect(
+      (async () => await content.versionContent.liveHas(SKILL, '../docs'))(),
+    ).rejects.toMatchObject({ code: 'skill-file-path-invalid' })
+  })
+
   test('deletion moves every tree to its trash and restores or discards it', async () => {
     const content = store()
     await createSkill(content, { mainContent: Buffer.from('# keep'), files: [] })
@@ -330,6 +351,71 @@ describeEachProviderHttpApplication(
       expect(
         (await scope.harness.db.select().from(skills).where(eq(skills.id, id)))[0],
       ).toMatchObject({ reservationState: 'ready', contentVersion: 2 })
+    }, 30_000)
+
+    // The page deletes a file by its path. The server looked for the file on the local disk, where a
+    // hosted deployment keeps none, so every deletion answered 404 and the save stopped there.
+    test('delete a support file, then a whole folder; a name that is not there answers 404', async () => {
+      const selection = createDatabaseSkillContent({ db: scope.harness.db })
+      const { app } = await scope.open({ skillContent: selection })
+      const created = await app.request('/api/skills', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ name: 'db-deletes', bodyMd: 'body' }),
+      })
+      const { id } = (await created.json()) as { id: string }
+      const file = async (method: 'PUT' | 'DELETE', path: string, token?: string) => {
+        const query = new URLSearchParams({
+          path,
+          ...(token === undefined ? {} : { expectedToken: token }),
+        })
+        const answer = await app.request(`/api/skills/${id}/file?${query}`, {
+          method,
+          headers,
+          ...(method === 'PUT' ? { body: JSON.stringify({ content: path }) } : {}),
+        })
+        return { status: answer.status, body: (await answer.json()) as Record<string, unknown> }
+      }
+      const paths = async () => {
+        const answer = await app.request(`/api/skills/${id}/files`, { headers })
+        return ((await answer.json()) as { path: string }[]).map((node) => node.path)
+      }
+      await file('PUT', 'docs/a.md')
+      await file('PUT', 'docs/deep/b.md')
+      const before = await file('PUT', 'keep.md')
+      expect(await paths()).toEqual([
+        'SKILL.md',
+        'docs',
+        'docs/a.md',
+        'docs/deep',
+        'docs/deep/b.md',
+        'keep.md',
+      ])
+
+      const deleted = await file('DELETE', 'docs/a.md', before.body.token as string)
+      expect(deleted.status).toBe(200)
+      expect(typeof deleted.body.token).toBe('string')
+      expect(await paths()).toEqual(['SKILL.md', 'docs', 'docs/deep', 'docs/deep/b.md', 'keep.md'])
+      for (const absent of ['docs/a.md', 'doc'])
+        expect(await file('DELETE', absent)).toMatchObject({
+          status: 404,
+          body: { code: 'skill-file-not-found' },
+        })
+      // The token read before the first deletion is out of date now.
+      expect(await file('DELETE', 'keep.md', before.body.token as string)).toMatchObject({
+        status: 409,
+      })
+      expect(await file('DELETE', 'SKILL.md')).toMatchObject({
+        status: 409,
+        body: { code: 'skill-md-protected' },
+      })
+
+      expect((await file('DELETE', 'docs')).status).toBe(200)
+      expect(await paths()).toEqual(['SKILL.md', 'keep.md'])
+      const { skills } = tablesOf(scope.harness.db)
+      expect(
+        (await scope.harness.db.select().from(skills).where(eq(skills.id, id)))[0]?.contentVersion,
+      ).toBe(6)
     }, 30_000)
   },
 )

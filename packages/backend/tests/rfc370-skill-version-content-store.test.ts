@@ -26,6 +26,7 @@ import {
 import { createAtomicApplyRecovery } from '@/platform/atomic-apply/convergence'
 import { skillApplyContentFor } from '@/modules/resource-catalog/infrastructure/skillApplyContent'
 import { createSkillApplyRecoveryScene } from '@/modules/resource-catalog/infrastructure/skillApplyRecovery'
+import { writeTree } from '@/modules/resource-catalog/infrastructure/databaseSkillTrees'
 import { createFileSkillVersionContentStore } from '@/modules/resource-catalog/infrastructure/local/fileSkillVersionContentStore'
 import { describeEachProvider } from './helpers/eachProvider'
 
@@ -50,6 +51,7 @@ function memoryStore(overrides: Partial<SkillVersionContentStore> = {}): SkillVe
         versionJournalRef: `${prefix}/v${input.version}`,
       }
     },
+    liveHas: () => false,
     async stage() {
       return { contentHash: 'a'.repeat(64), matchesLive: false }
     },
@@ -358,6 +360,75 @@ describeEachProvider('RFC-370 skill version content store', (harness) => {
     expect(await operation()).toBeUndefined()
     expect(await versions()).toHaveLength(1)
     expect(await locks()).toHaveLength(0)
+  })
+
+  // Deleting asked the local disk whether the file was there, whichever store the deployment keeps
+  // its skills in: with the content in the database every deletion answered 404.
+  test('the selected store says whether there is a file to delete', async () => {
+    const asked: string[] = []
+    const changes: string[] = []
+    const versionContent = memoryStore({
+      liveHas(id, path) {
+        asked.push(`${id === skillId ? 'this skill' : id} ${path}`)
+        return path === 'docs/a.md'
+      },
+      async stage(_publication, change) {
+        changes.push(change.kind === 'delete-file' ? `delete-file ${change.path}` : change.kind)
+        return { contentHash: 'b'.repeat(64), matchesLive: false }
+      },
+    })
+    const opts = { appHome: 'database:skill_content_entries', versionContent }
+    await expect(deleteSkillFile(harness.db, opts, skillId, 'docs/b.md')).rejects.toMatchObject({
+      code: 'skill-file-not-found',
+    })
+    expect(changes).toEqual([])
+    await deleteSkillFile(harness.db, opts, skillId, 'docs/a.md')
+    expect(changes).toEqual(['delete-file docs/a.md'])
+    expect(asked).toEqual(['this skill docs/b.md', 'this skill docs/a.md'])
+    expect(await currentVersion()).toBe(2)
+  })
+
+  test('the file store finds files and folders of the live tree, on disk or converted to rows', async () => {
+    const file = createFileSkillVersionContentStore(appHome, undefined, harness.db)
+    await writeSkillFile(harness.db, { appHome }, skillId, 'docs/deep/a.md', 'a')
+    const answers = async () =>
+      Object.fromEntries(
+        await Promise.all(
+          ['docs/deep/a.md', './docs/deep', 'docs', 'doc', 'docs/deep/b.md'].map(async (path) => [
+            path,
+            await file.liveHas(skillId, path),
+          ]),
+        ),
+      )
+    const expected = {
+      'docs/deep/a.md': true,
+      './docs/deep': true,
+      docs: true,
+      doc: false,
+      'docs/deep/b.md': false,
+    }
+    expect(await answers()).toEqual(expected)
+    await expect((async () => await file.liveHas(skillId, '../a'))()).rejects.toMatchObject({
+      code: 'path-traversal',
+    })
+
+    // The same tree as a database converted from a hosted deployment holds it: rows, no directory.
+    await writeTree(
+      harness.db,
+      skillId,
+      'live',
+      [
+        { path: 'SKILL.md', bytes: Buffer.from('# main') },
+        { path: 'docs/deep/a.md', bytes: Buffer.from('a') },
+      ],
+      1,
+    )
+    rmSync(join(appHome, 'skills', skillId, 'files'), { recursive: true, force: true })
+    expect(await answers()).toEqual(expected)
+    await deleteSkillFile(harness.db, { appHome, versionContent: file }, skillId, 'docs/deep/a.md')
+    expect(await currentVersion()).toBe(3)
+    // Published to disk again; the folder stays when its last file goes, as on disk before.
+    expect(await answers()).toEqual({ ...expected, 'docs/deep/a.md': false })
   })
 
   test('editor and restore changes use the selected asynchronous file adapter end to end', async () => {

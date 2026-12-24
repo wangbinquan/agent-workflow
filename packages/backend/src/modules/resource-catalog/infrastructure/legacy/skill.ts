@@ -23,7 +23,7 @@ import {
 } from '@agent-workflow/shared'
 
 import { and, asc, eq } from 'drizzle-orm'
-import { existsSync, realpathSync, statSync } from 'node:fs'
+import { realpathSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
@@ -702,12 +702,16 @@ export async function deleteSkillFile(
 ): Promise<void> {
   const skill = await getSkillById(db, skillId)
   if (skill === null) throw new NotFoundError('skill-not-found', `skill '${skillId}' not found`)
-  const root = skillRoot(skill, opts)
   // RFC-169: SKILL.md is special — refuse to delete it (users edit via /save).
   // The pre-RFC-169 raw `=== 'SKILL.md'` compare was bypassable via `./SKILL.md`,
   // a trailing separator, or a case variant on a case-insensitive filesystem.
-  assertNotSkillMainFile(root, relPath)
-  if (!existsSync(safeJoin(root, relPath))) {
+  assertNotSkillMainFile(skillRoot(skill, opts), relPath)
+  // Asked of the store that keeps the live tree: a hosted deployment has no local copy of it.
+  const { versionContent } = skillApplyContentFor(db, {
+    appHome: opts.appHome,
+    ...(opts.versionContent === undefined ? {} : { versionContent: opts.versionContent }),
+  })
+  if (!(await versionContent.liveHas(skillId, relPath))) {
     throw new NotFoundError(
       'skill-file-not-found',
       `file '${relPath}' not found in skill '${skill.name}'`,
