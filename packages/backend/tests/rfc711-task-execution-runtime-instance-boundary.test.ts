@@ -650,7 +650,7 @@ const portStops = scanOncePerUnit((unit) => {
   })
   return found
 })
-/** ④ The heartbeat table: started, stopped and cleared where HEAD did, plus the port's stop after the background's drain. */
+/** ④ Stop each heartbeat on a fence or release, and the whole table after the background's drain. */
 function heartbeatFindings(units: readonly SourceUnit[]): string[] {
   const found: string[] = []
   const byPath = unitMap(units)
@@ -676,6 +676,7 @@ function heartbeatFindings(units: readonly SourceUnit[]): string[] {
       'constkey=ownershipTokenKey(token)constexisting=ownerHeartbeatTimers.get(key)existing?.stop()',
     ) ||
     !start.endsWith('timer.unref()ownerHeartbeatTimers.set(key,timer)}') ||
+    !start.includes('timer.stop()ownerHeartbeatTimers.delete(key)') ||
     !start.includes("controller.abort('task-execution-stale-owner')")
   )
     found.push('heartbeat:start')
@@ -695,7 +696,7 @@ function heartbeatFindings(units: readonly SourceUnit[]): string[] {
     )
   )
     found.push('heartbeat:attach')
-  // Each access to the table is one of the above (start: get/set; release: get/delete; stop: values/clear).
+  // The tick checks identity before renewal and on rejection, removing only the fenced timer.
   const accesses: string[] = []
   if (lifecycle !== undefined)
     walk(lifecycle.source, (node) => {
@@ -711,6 +712,9 @@ function heartbeatFindings(units: readonly SourceUnit[]): string[] {
     [
       'startOwnerHeartbeat.get',
       'startOwnerHeartbeat.set',
+      'tick.get',
+      'tick.get',
+      'tick.delete',
       'stopHeartbeat.get',
       'stopHeartbeat.delete',
       'stop.values',
@@ -1268,6 +1272,15 @@ describe('RFC-711 — negative controls (the real sources, mutated)', () => {
   }, 60_000)
 
   test('④ a heartbeat left running, or a stop not registered, is caught', () => {
+    expect(
+      heartbeatFindings(
+        edited(
+          LIFECYCLE,
+          'timer.stop()\n            ownerHeartbeatTimers.delete(key)',
+          'ownerHeartbeatTimers.delete(key)',
+        ),
+      ),
+    ).toContain('heartbeat:start')
     expect(
       heartbeatFindings(
         edited(

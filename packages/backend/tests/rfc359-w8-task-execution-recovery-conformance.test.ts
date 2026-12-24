@@ -18,6 +18,7 @@ import { o2Ports } from './helpers/o2Closure'
 //   · 08-pg-release-recovered-replay-decision-rollback —— PG 恢复后不回退未消费的重放授权。
 //
 // 合一之后这三条全部关闭：这里锁住的每一条都必须在两个引擎上同时成立。
+// 启动恢复回归：一笔损坏的执行记录曾让整个 daemon 退出，健康任务没有机会交给下一代。
 //
 // 装配形状本身曾是分叉的一部分，所以取 provider 中立的组合根 `createTaskExecutionPersistence(db)`
 // ——测试体拿不到 provider 名，只能按能力矩阵分叉（这里一条都不需要）。
@@ -33,7 +34,10 @@ import {
 } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { and, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
@@ -42,7 +46,13 @@ import {
   createProviderTaskExecutionModule,
   neverPruneTerminalWorkspaces,
 } from '@/modules/task-execution/composition'
-import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
+import {
+  createRuntimeSessionLeaseOperations,
+  createTaskExecutionPersistence,
+} from '@/modules/task-execution/composition/taskExecutionPersistence'
+import { runTaskExecutionBootRecovery } from '@/modules/task-execution/composition/bootRecovery'
+import { createLocalBootExecutionRecoveryFactory } from '@/modules/task-execution/composition/localBootExecutionRecovery'
+import { seedBundleTask, taskBundleInput } from './helpers/daemonTaskExecutionBundle'
 import type { TaskExecutionPersistence } from '@/modules/task-execution/application/ports/taskExecutionPersistence'
 import {
   buildCodeHostRecoveryDescriptor,
@@ -231,6 +241,86 @@ function lockProofFor(generation: string): ExclusiveDaemonLockProof {
 }
 
 describeEachProvider('RFC-359 W8 —— 后继 daemon 恢复端口在两个引擎上同形', (harness) => {
+  let appHome: string | undefined
+  afterEach(() => {
+    if (appHome) rmSync(appHome, { recursive: true, force: true })
+    appHome = undefined
+  })
+  test('boot defers inconsistent attempts and retained holds but drives a healthy sibling', async () => {
+    const { db } = harness
+    appHome = mkdtempSync(join(tmpdir(), 'aw-recovery-drive-'))
+    const fixture = taskBundleInput(harness, appHome)
+    const bundle = fixture.compose()
+    const { persistence } = bundle
+    const { taskExecutionEffectAttempts, taskExecutionEffectFences, tasks } = tablesOf(db)
+    const dirty = []
+    for (const fault of ['wrong-epoch', 'retained-hold', 'terminal-node'] as const) {
+      const task = await crashPreviousDaemon(db, persistence, fault)
+      const effect = await seedCodeHostEffect(db, persistence, task, {
+        action: 'pipeline.cancel',
+        candidateId: 'pipeline.cancel:c0',
+        recoveryClass: 'R-STATE',
+        method: 'POST',
+        pathname: '/projects/group%2Frepo/pipelines/31/cancel',
+      })
+      if (fault === 'terminal-node') {
+        await patchNodeRunFixture(db, { id: task.nodeRunId }, { status: 'done', finishedAt: 151 })
+      } else {
+        await db
+          .update(taskExecutionEffectAttempts)
+          .set(fault === 'wrong-epoch' ? { epoch: task.token.epoch + 1 } : { state: 'succeeded' })
+          .where(eq(taskExecutionEffectAttempts.id, effect.attemptId))
+      }
+      dirty.push(task.taskId)
+    }
+    const healthy = await seedBundleTask(harness, appHome)
+    const previous = createProviderTaskExecutionModule({ daemonGeneration: 'old', persistence })
+    const claimed = await previous.claimPersisted({ intentId: healthy.intentId })
+    previous.claimGate.leave(claimed.permit)
+    const daemonGeneration = 'gen-successor'
+    const boot = () =>
+      runTaskExecutionBootRecovery({
+        recoveryEffects: createLocalBootExecutionRecoveryFactory(),
+        persistence,
+        runtimeSessionLeases: createRuntimeSessionLeaseOperations(db),
+        lockProof: lockProofFor(daemonGeneration),
+        codeHostProbe: async () => ({
+          kind: 'applied',
+          proofCode: 'pipeline-canceled',
+          responseStatus: 200,
+          responseBody: '{"status":"canceled"}',
+        }),
+        log: { info() {}, warn() {} },
+      })
+    const first = await boot()
+    expect(first.finalization).toMatchObject({
+      deferredTaskIds: dirty.sort(),
+      releasedTaskIds: [healthy.taskId],
+      outcomeUnknownTaskIds: [],
+      recoveredCodeHostEffectIds: [],
+    })
+    // Still dirty at the next start: no false release or replay on either pass.
+    expect((await boot()).finalization).toMatchObject({
+      deferredTaskIds: dirty,
+      releasedTaskIds: [],
+    })
+    const resumed = await bundle.autoResume.run({
+      breaker: { maxPerWindow: 1, windowMs: 60_000 },
+    })
+    expect(resumed).toEqual({ resumed: [healthy.taskId], skipped: [] })
+    await fixture.waitForDrive(1)
+    await bundle.executionModule.runtimeRegistry.awaitReleasedSettled(healthy.taskId)
+    expect(fixture.driven.map((drive) => drive.taskId)).toEqual([healthy.taskId])
+    for (const id of dirty) {
+      expect((await persistence.ownership.read(id))?.state).toBe('revoked')
+      const [row] = await db.select().from(tasks).where(eq(tasks.id, id))
+      expect(row).toMatchObject({ autoRecoveryAttempts: 0, status: 'interrupted' })
+    }
+    const holds = await db.select().from(taskExecutionEffectFences)
+    expect(holds).toHaveLength(3)
+    expect(holds.every((hold) => hold.releasedAt === null)).toBe(true)
+  })
+
   test('① prepare：只撤销上一代 daemon 的 claimed owner，本代的原样留着', async () => {
     const persistence = createTaskExecutionPersistence(harness.db, {
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,

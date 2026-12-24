@@ -5,6 +5,10 @@
 // one platform cancel and waits for the result, transient platform failures only
 // delay, and an unobservable outcome (410, rejected request, identity mismatch)
 // settles the binding as an explicit unknown so it never blocks a volume.
+// Boot and the settler share the unsettled scan. Keep damaged rows visible as occupied.
+import { eq } from 'drizzle-orm'
+import { tablesOf } from '@/platform/persistence/sessionTables'
+import { insertOne } from '@/platform/persistence/singleInsert'
 import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
 import { expect, test } from 'bun:test'
 import { DAEMON_SHUTDOWN_ABORT_REASON, emptyDeclaredManifest } from '@agent-workflow/shared'
@@ -920,6 +924,56 @@ describeEachProvider('RFC-370 hosted execution settlement in the background', (h
     ])
     expect((await f.store.get('canceled'))?.result?.reason).toBe('cancelled')
     expect((await f.store.get('done'))?.result?.reason).toBe('completed')
+  })
+
+  test('an unreadable binding keeps its volume in use without blocking unrelated settlement', async () => {
+    const f = await setup()
+    await f.bind('broken', { taskId: 'broken-task' }, 1)
+    await f.bind('good', {}, 1)
+    await f.bind('restored', { taskId: 'broken-task', nodeRunId: 'pending-run' })
+    await f.store.requestCancel('restored', 'restored')
+    f.history('restored', [resultOf('restored', 'c1', 'cancelled')])
+    const { hostedExecutionBindings } = tablesOf(harness.db)
+    await harness.db
+      .update(hostedExecutionBindings)
+      .set({ requestJson: 'null' })
+      .where(eq(hostedExecutionBindings.executionId, 'broken'))
+    f.history('good', [resultOf('good', 'c1')])
+    await settlesAllBut(['broken'], f)
+    expect(await f.executions.workspaceSettled('broken-task', '/work/src')).toBe(false)
+    expect(f.transport.cancels).toMatchObject([{ subtaskId: 'sub-restored' }])
+    expect((await f.store.get('good'))?.state).toBe('settled')
+  })
+
+  test('an interrupted run awaiting owner reconciliation keeps its remote execution', async () => {
+    const f = await setup()
+    const { taskExecutionOwners } = tablesOf(harness.db)
+    await insertOne(harness.db, taskExecutionOwners, {
+      taskId: 'task-1',
+      ownerId: 'old',
+      daemonGeneration: 'old',
+      epoch: 1,
+      state: 'revoked',
+      leaseUntil: 10,
+      revision: 1,
+      lastHeartbeatAt: 1,
+      updatedAt: 1,
+    })
+    await nodeRunFixture(harness.db, {
+      id: 'interrupted-run',
+      taskId: 'task-1',
+      nodeId: 'x',
+      status: 'interrupted',
+    })
+    await f.bind('deferred', { nodeRunId: 'interrupted-run' }, 1)
+    await f.bind('good', {}, 1)
+    f.history('deferred', [resultOf('deferred', 'c1', 'cancelled')])
+    f.history('good', [resultOf('good', 'c1')])
+    await settlesAllBut(['deferred'], f)
+    expect(f.transport.cancels).toEqual([])
+    await f.store.requestCancel('deferred', 'user')
+    await settlesAllBut([], f)
+    expect(f.transport.cancels).toMatchObject([{ subtaskId: 'sub-deferred' }])
   })
 
   test('restored bindings are always stopped and settled, even for a pending run', async () => {

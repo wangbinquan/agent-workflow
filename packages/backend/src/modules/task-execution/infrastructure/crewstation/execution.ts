@@ -408,7 +408,7 @@ export function createHostedExecution(input: {
         (binding) =>
           (binding.taskId !== taskId &&
             (businessTaskId === null || binding.businessTaskId !== businessTaskId)) ||
-          !overlaps(binding.request.cwd ?? '/work'),
+          (!('unreadable' in binding) && !overlaps(binding.request.cwd ?? '/work')),
       )
     },
     async run(intent, sink, signal) {

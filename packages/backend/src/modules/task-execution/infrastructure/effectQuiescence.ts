@@ -312,7 +312,10 @@ async function upsertWatermarkTx(
       .limit(1)
   )[0]
   if ((watermark?.highestSettledGeneration ?? -1) > effect.operationGeneration) {
-    throw new Error('recovered generation regressed below retained watermark')
+    throw new TaskExecutionError(
+      'task-execution-recovery-required',
+      'recovered generation regressed below retained watermark',
+    )
   }
   if (
     watermark !== undefined &&
@@ -320,7 +323,10 @@ async function upsertWatermarkTx(
     (watermark.requestHash !== effect.requestHash ||
       watermark.slotPathDigest !== effect.slotPathDigest)
   ) {
-    throw new Error('recovered effect digest differs from retained watermark')
+    throw new TaskExecutionError(
+      'task-execution-recovery-required',
+      'recovered effect digest differs from retained watermark',
+    )
   }
   if (watermark === undefined) {
     await insertOne(tx, taskExecutionLineageOperationRecords, {
@@ -868,7 +874,10 @@ async function projectRecoveredCodeHostNodeRunTx(
       .limit(1)
   )[0]
   if (run === undefined || (run.status !== 'interrupted' && run.status !== 'running')) {
-    throw new Error(`code-host recovery node '${resolution.nodeRunId}' is not an interrupted run`)
+    throw new TaskExecutionError(
+      'task-execution-recovery-required',
+      `code-host recovery node '${resolution.nodeRunId}' is not an interrupted run`,
+    )
   }
   for (const value of [
     { nodeRunId: resolution.nodeRunId, portName: 'response', content: resolution.responseBody },
@@ -892,7 +901,10 @@ async function projectRecoveredCodeHostNodeRunTx(
     )
     .returning({ id: nodeRuns.id })
   if (projected[0] === undefined) {
-    throw new Error(`code-host recovery node '${resolution.nodeRunId}' projection lost`)
+    throw new TaskExecutionError(
+      'task-execution-recovery-required',
+      `code-host recovery node '${resolution.nodeRunId}' projection lost`,
+    )
   }
 }
 
@@ -1027,22 +1039,29 @@ export async function resolveQuiescedCodeHostMutations(
           .from(taskExecutionEffectAttempts)
           .where(eq(taskExecutionEffectAttempts.effectId, row.effect.id))
           .orderBy(asc(taskExecutionEffectAttempts.attemptNo))
-        outcome = aggregateEffectOutcome(
-          attempts.map(
-            (attempt): AttemptEvidence =>
-              attempt.attemptNo === row.attempt.attemptNo
-                ? {
-                    attemptNo: attempt.attemptNo,
-                    state: 'succeeded',
-                    applicationEvidence: 'applied',
-                  }
-                : {
-                    attemptNo: attempt.attemptNo,
-                    state: attempt.state,
-                    applicationEvidence: attempt.applicationEvidence ?? 'ambiguous',
-                  },
-          ),
-        )
+        try {
+          outcome = aggregateEffectOutcome(
+            attempts.map(
+              (attempt): AttemptEvidence =>
+                attempt.attemptNo === row.attempt.attemptNo
+                  ? {
+                      attemptNo: attempt.attemptNo,
+                      state: 'succeeded',
+                      applicationEvidence: 'applied',
+                    }
+                  : {
+                      attemptNo: attempt.attemptNo,
+                      state: attempt.state,
+                      applicationEvidence: attempt.applicationEvidence ?? 'ambiguous',
+                    },
+            ),
+          )
+        } catch {
+          throw new TaskExecutionError(
+            'task-execution-recovery-required',
+            `code-host effect '${row.effect.id}' has inconsistent attempt history`,
+          )
+        }
         if (outcome.state !== 'succeeded') {
           throw new TaskExecutionError(
             'task-execution-recovery-required',

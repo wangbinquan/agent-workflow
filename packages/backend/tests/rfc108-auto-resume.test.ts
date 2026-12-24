@@ -15,6 +15,7 @@ import { o2Ports } from './helpers/o2Closure'
 // interrupted」的任务、且穿过全部护栏。本测试锁定：① 只选 interrupted+daemon-restart
 // （放过其它状态/其它 errorSummary）；② 每条成功 resume 记 auto-resume recovery_event；
 // ③ 已隔离任务跳过；④ resume 抛错不中断循环、计入熔断；⑤ 熔断触顶后续跳过。
+// RFC-707 补充：单条任务在派发前检查失败，也必须让其余候选继续。
 
 import { nodeRunFixture, patchTaskFixture, taskFixture, workflowFixture } from './helpers/model'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -398,6 +399,63 @@ describeEachProvider('RFC-707 recovery selection, cost and history', (harness) =
     const success = await state(db, ok)
     expect(success).toMatchObject({ status: 'pending', attempts: 1, suspended: false })
     expect(success.events.map((e) => [e.taskId, e.kind])).toEqual([[ok, 'auto-resume']])
+  })
+
+  test('AC-03 bad suspension and attempt rows do not starve later resumes or preparation', async () => {
+    const { db } = harness
+    const bad = await seed(db)
+    const badPrep = await seed(db, 'prep')
+    const good = await seed(db)
+    const goodPrep = await seed(db, 'prep')
+    const operations = recovery(db)
+    const rows = await operations.listAutoResumeCandidates()
+    const ordered = [bad, badPrep, good, goodPrep].map((id) => rows.find((row) => row.id === id)!)
+    const calls: string[] = []
+    const result = await autoResumeInterruptedTasks({
+      operations: {
+        ...operations,
+        listAutoResumeCandidates: async () => ordered,
+        async isAutoRecoverySuspended(id) {
+          if (id === bad) throw new Error('unreadable suspension')
+          return operations.isAutoRecoverySuspended(id)
+        },
+        async recordAutoRecoveryAttempt(input) {
+          if (input.taskId === badPrep) throw new Error('bad counter')
+          return operations.recordAutoRecoveryAttempt(input)
+        },
+      },
+      breaker,
+      async resume(id) {
+        calls.push('resume:' + id)
+        await dispatch(db, id)
+      },
+      async retryRepoPrep(id) {
+        calls.push('prep:' + id)
+        await dispatch(db, id)
+      },
+    })
+    expect(result).toEqual({ resumed: [good, goodPrep], skipped: [bad, badPrep] })
+    expect(calls).toEqual(['resume:' + good, 'prep:' + goodPrep])
+    for (const id of [bad, badPrep])
+      expect(await state(db, id)).toMatchObject({ attempts: 0, status: 'interrupted', events: [] })
+    for (const id of [good, goodPrep])
+      expect(await state(db, id)).toMatchObject({ attempts: 1, status: 'pending' })
+  })
+
+  test('boot auto-resume still reports a failed candidate scan', async () => {
+    const failure = new Error('scan unavailable')
+    await expect(
+      autoResumeInterruptedTasks({
+        operations: {
+          ...recovery(harness.db),
+          async listAutoResumeCandidates() {
+            throw failure
+          },
+        },
+        breaker,
+        async resume() {},
+      }),
+    ).rejects.toBe(failure)
   })
 
   test('AC-04 999 / 1000 / 1001 ms from the first attempt', async () => {

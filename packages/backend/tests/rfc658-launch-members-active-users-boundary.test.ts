@@ -126,7 +126,7 @@ const WIRING = {
   taskExecutionPersistence: {
     at: `${MODULES}task-execution/composition/taskExecutionPersistence.ts`,
     says: [
-      /createTaskRecoveryAdministration\(\s*db,\s*runtimeLifecycle,\s*\{\n\s*recovery: dependencies\.collaborationReads\.recovery,\n\s*members: dependencies\.collaborationReads\.members,\n\s*activeUsers: dependencies\.activeUsers,\n\s*\},\s*dependencies\.recoveryEvents,\s*\)/,
+      /createTaskRecoveryAdministration\(\s*db,\s*runtimeLifecycle,\s*\{\n\s*recovery: dependencies\.collaborationReads\.recovery,\n\s*isRecoveryDeferred: \(taskId\) => recovery\.isRecoveryDeferred\(taskId\),\n\s*members: dependencies\.collaborationReads\.members,\n\s*activeUsers: dependencies\.activeUsers,\n\s*\},\s*dependencies\.recoveryEvents,\s*\)/,
     ],
   },
   // each consumer binds the ports to the handle it held before

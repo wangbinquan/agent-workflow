@@ -18,6 +18,8 @@ import { bootImplementation, bootDeclaration, expectBootOrder } from './helpers/
 // 上一代在跑的任务 / node_run 永久停在 running，owner 永远 claimed，此后任何启动 / 继续恒 409。
 // 四步现在是 composition/bootRecovery.ts 一份序列，两个 daemon 入口都调它；这里用「上一代 daemon
 // 认领并跑到一半、进程已死」的真实形状在两个引擎上各验一遍，并锁两个入口的顺序。
+// 单笔意图异常只延后所属任务，读库失败和进程屏障仍须终止启动。
+import { TaskExecutionError } from '@/modules/task-execution/application/taskExecutionError'
 
 import { expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
@@ -74,7 +76,7 @@ async function seedRunningTask(db: PersistenceDb, taskId: string): Promise<strin
   const snapshot = '{"$schema_version":2,"inputs":[],"nodes":[],"edges":[]}'
   await workflowFixture(db, {
     id: `wf_${taskId}`,
-    name: 'rfc359-w3-t4',
+    name: `rfc359-w3-t4-${taskId}`,
     description: '',
     definition: snapshot,
     version: 1,
@@ -134,6 +136,43 @@ async function crashPreviousDaemon(db: PersistenceDb, taskId: string) {
 const silentLog = { info: () => {}, warn: () => {} }
 
 describeEachProvider('RFC-359 W3-T4 —— boot 恢复四步（P0-3 / P0-4）', (harness) => {
+  test('boot keeps the failed orphan owner fenced while processing its sibling', async () => {
+    const { db } = harness
+    await seedRunningTask(db, 'bad')
+    const { persistence } = await crashPreviousDaemon(db, 'bad')
+    await seedRunningTask(db, 'healthy')
+    await crashPreviousDaemon(db, 'healthy')
+    const operations = persistence.recoveryAdministration
+    const boot = (failure: Error) =>
+      runTaskExecutionBootRecovery({
+        recoveryEffects: createLocalBootExecutionRecoveryFactory(),
+        persistence: {
+          recovery: persistence.recovery,
+          recoveryAdministration: {
+            ...operations,
+            async interruptBootOrphanTask(input) {
+              if (input.taskId === 'bad') throw failure
+              return operations.interruptBootOrphanTask(input)
+            },
+          },
+        },
+        runtimeSessionLeases: createRuntimeSessionLeaseOperations(db),
+        lockProof: createDaemonRecoveryAuthorityProof({
+          acquiredAt: Date.now(),
+          receiptDigest: 'startup-lease-receipt',
+          daemonGeneration: 'gen-new',
+        }),
+        log: silentLog,
+      })
+    const report = await boot(new TaskExecutionError('task-continuation-stale', 'stale intent'))
+    expect(report.finalization.deferredTaskIds).toEqual(['bad'])
+    expect(report.finalization.releasedTaskIds).toEqual(['healthy'])
+    expect(report.reap.runs).toBe(2)
+    expect((await persistence.ownership.read('bad'))?.state).toBe('revoked')
+    const unavailable = new Error('database unavailable')
+    await expect(boot(unavailable)).rejects.toBe(unavailable)
+  })
+
   test('P0-3 实际启动恢复调用释放前代 owner，持久终态后新意图可继续认领', async () => {
     const db = harness.db
     const taskId = `w3t4_${ulid()}`

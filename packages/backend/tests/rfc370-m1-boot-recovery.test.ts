@@ -8,6 +8,8 @@ import { o2Ports } from './helpers/o2Closure'
 // adopts the same platform subtask instead of paying for a second model call.
 // The earlier shape (adopt-and-wait inside `reap`) blocked activation on a
 // running model call and crash-looped on a 410/gap; these cases lock that out.
+// A corrupt binding must neither break the whole boot nor look like a missing submission.
+import { eq } from 'drizzle-orm'
 import {
   nodeRunFixture,
   patchNodeRunFixture,
@@ -254,6 +256,59 @@ describeEachProvider('RFC-370 hosted boot recovery hands remote work off', (harn
     })
     const [sessionLease] = await harness.db.select().from(runtimeSessionLeases)
     expect(sessionLease!.leaseNodeRunId).toBeNull()
+  })
+
+  test('an unreadable binding defers its task without blocking adoption of another task', async () => {
+    const f = await fixture()
+    const { hostedExecutionBindings } = tablesOf(harness.db)
+    await f.store.prepare({
+      executionId: 'bad-remote',
+      taskId: 'other',
+      nodeRunId: 'other-run',
+      businessTaskId: 'other-parent',
+      requestKey: 'other',
+      request: { kind: 'agent', name: 'other', agentProfileId: 'profile', prompt: 'other' },
+    })
+    await harness.db
+      .update(hostedExecutionBindings)
+      .set({ requestJson: '{"request":{"kind":"agent"},"agentContext":{"version":0}}' })
+      .where(eq(hostedExecutionBindings.executionId, 'bad-remote'))
+    const { finalized } = await f.run()
+    expect(finalized.deferredTaskIds).toEqual(['other'])
+    expect(finalized.releasedTaskIds).toEqual(['task'])
+    expect(f.recovery.recoveredTaskIds()).toEqual(['task'])
+    expect((await nodeRun('run')).status).toBe('pending')
+    expect((await f.store.unsettled()).map((row) => row.taskId).sort()).toEqual(['other', 'task'])
+  })
+
+  test('a damaged request retains the owner and effect instead of proving non-submission', async () => {
+    const f = await fixture()
+    const { hostedExecutionBindings, taskExecutionEffectAttempts, taskExecutionEffectFences } =
+      tablesOf(harness.db)
+    await harness.db.update(hostedExecutionBindings).set({ requestJson: '{}' })
+    const { finalized } = await f.run()
+    expect(finalized).toMatchObject({
+      deferredTaskIds: ['task'],
+      releasedTaskIds: [],
+      recoveredProcessEffectIds: [],
+      outcomeUnknownTaskIds: [],
+    })
+    expect(f.recovery.recoveredTaskIds()).toEqual([])
+    expect((await f.persistence.ownership.read('task'))?.state).toBe('revoked')
+    expect((await nodeRun('run')).status).toBe('interrupted')
+    expect((await harness.db.select().from(taskExecutionEffectAttempts))[0]?.state).toBe('acting')
+    expect((await harness.db.select().from(taskExecutionEffectFences))[0]?.releasedAt).toBeNull()
+  })
+
+  test('an unreadable binding excludes a task from auto-resume even if its owner was released', async () => {
+    const f = await fixture()
+    const { hostedExecutionBindings, taskExecutionOwners } = tablesOf(harness.db)
+    await harness.db.update(hostedExecutionBindings).set({ requestJson: '{}' })
+    await harness.db.update(taskExecutionOwners).set({ state: 'released' })
+    const { finalized } = await f.run()
+    expect(finalized.deferredTaskIds).toEqual(['task'])
+    expect((await nodeRun('run')).status).toBe('interrupted')
+    expect(await f.persistence.recoveryAdministration.listAutoResumeCandidates()).toEqual([])
   })
 
   test('a crash before the binding commit proves the remote effect was never submitted', async () => {

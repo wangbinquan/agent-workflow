@@ -70,6 +70,7 @@ export function createTaskExecutionPersistence(
   dependencies: TaskExecutionPersistenceDependencies,
 ): TaskExecutionPersistence {
   const effects = new DrizzleTaskExecutionEffectPersistence(db)
+  const recovery = new DrizzleTaskExecutionRecoveryPersistence(db)
   const runtimeLifecycle = createTaskRuntimeLifecyclePersistence(db, dependencies)
   const humanGateLifecycle = new DatabaseHumanGateTaskLifecyclePersistence(db, runtimeLifecycle, {
     humanGateOpen: dependencies.humanGateOpen,
@@ -95,7 +96,7 @@ export function createTaskExecutionPersistence(
     wrapperRuns: new DrizzleWrapperRunPersistence(db),
     runtimeLifecycle,
     intentTerminalization: new DrizzleTaskExecutionIntentTerminalPersistence(db),
-    recovery: new DrizzleTaskExecutionRecoveryPersistence(db),
+    recovery,
     humanGateLifecycle,
     reads: createTaskExecutionReadModels(
       db,
@@ -107,6 +108,7 @@ export function createTaskExecutionPersistence(
       runtimeLifecycle,
       {
         recovery: dependencies.collaborationReads.recovery,
+        isRecoveryDeferred: (taskId) => recovery.isRecoveryDeferred(taskId),
         members: dependencies.collaborationReads.members,
         activeUsers: dependencies.activeUsers,
       },

@@ -1,4 +1,3 @@
-import type { TaskWorkgroupConfig } from '@agent-workflow/shared'
 import { type RunLineageView, type TaskStatus } from '@agent-workflow/shared'
 import type { TaskSubject } from '../../domain/taskSubject'
 
@@ -89,8 +88,6 @@ export interface TaskRecoveryAutoResumeCandidate {
   /** Task at selection time. An interrupted continuation need not mean an interrupted task. */
   readonly status: 'interrupted' | 'awaiting_human'
   readonly id: string
-  readonly workgroupId: string | null
-  readonly workgroupConfig: TaskWorkgroupConfig | null
   readonly worktreePath: string
   readonly workspacePruningAt: number | null
   readonly workspacePrunedAt: number | null

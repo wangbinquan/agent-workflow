@@ -18,6 +18,7 @@
 
 import { DAEMON_RESTART_ERROR_SUMMARY } from '@agent-workflow/shared'
 import type { ReapResult } from '../../application/ports/bootExecutionRecovery'
+import { deferConflictingRecovery } from '../../application/recoverTaskExecutions'
 import type { TaskBootOrphanOperations } from '../../application/ports/taskRecoveryOperations'
 import { recordRecoveryEvent } from '../../application/recovery/recoveryEvents'
 import {
@@ -66,22 +67,31 @@ export async function reapOrphanRuns(
     return { tasks: 0, runs: 0 }
   }
 
+  const deferred = new Set<string>()
+  let tasksReaped = 0
   for (const t of runningTasks) {
     // RFC-097: CAS from the observed status; a loss means something else
     // already settled the row — skip and log, same net as the node_runs
     // branch below.
-    const won = await operations.interruptBootOrphanTask({
-      taskId: t.id,
-      from: t.status,
-      now,
-      failureCode: DAEMON_RESTART_ERROR_SUMMARY,
-      errorMessage: 'daemon restarted while this task was running; please resume',
-    })
+    let won: boolean
+    try {
+      won = await operations.interruptBootOrphanTask({
+        taskId: t.id,
+        from: t.status,
+        now,
+        failureCode: DAEMON_RESTART_ERROR_SUMMARY,
+        errorMessage: 'daemon restarted while this task was running; please resume',
+      })
+    } catch (error) {
+      deferConflictingRecovery(deferred, t.id, 'interrupt', error)
+      continue
+    }
     if (!won) {
       log.warn('orphan task reap lost a race — skipping', { taskId: t.id })
       continue
     }
     // RFC-108 T3 (AR-11): durable audit of the boot reap.
+    tasksReaped += 1
     await recordRecoveryEvent(operations, {
       taskId: t.id,
       kind: 'boot-reap',
@@ -146,5 +156,9 @@ export async function reapOrphanRuns(
       })
     }
   }
-  return { tasks: runningTasks.length, runs: runsReaped }
+  return {
+    tasks: tasksReaped,
+    runs: runsReaped,
+    ...(deferred.size > 0 ? { deferredTaskIds: [...deferred].sort() } : {}),
+  }
 }

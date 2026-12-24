@@ -96,98 +96,51 @@ export async function autoResumeInterruptedTasks(
   const skipped: string[] = []
   for (const t of candidates) {
     if (opts.taskIds !== undefined && !opts.taskIds.includes(t.id)) continue
-    // RFC-287 G7 / AC-10 —— **准备阶段的任务不走 resume**。
-    //
-    // G7 之后出现了「任务行已落、工作树还没建出来」这一段。resume 对它必然失败
-    // （`assertWorktreePresentForResume` 判 `task-repo-prep-incomplete`），可失败会被
-    // 熔断器**计数**：每次 boot 烧一次，N 次之后这行任务被隔离，恢复审计里还留下一串
-    // 归因错误的 `auto-resume failed`。它需要的是「重试准备仓库」（AC-11），不是续跑
-    // 一个还不存在的工作树。这里显式跳过，且**不计入熔断**——它不是一次失败的恢复
-    // 尝试，是一次根本不该发起的尝试。
-    //
-    // RFC-317 T50（LC-05）—— 判据现在**真的**与 `assertWorktreePresentForResume` 同源：
-    // 三处共用 shared 的 `taskWorkspacePhase`。此前这句注释是错的——那时这里少判
-    // `workspacePruningAt` 与「确有准备行」两条，对同一行给出的结论与 task.ts 不同。
-    // 打了墓碑的是老的「工作区已回收」形态，仍按既有路径处理（resume 报 410、计熔断）。
-    if (
-      taskWorkspacePhase({
-        worktreePath: t.worktreePath,
-        workspacePruningAt: t.workspacePruningAt,
-        workspacePrunedAt: t.workspacePrunedAt,
-        hasRepoPrepRow: prepRowTaskIds.has(t.id),
-      }) === 'preparing'
-    ) {
-      // plan.md T13⑥ 要的是**重跑准备**，不是跳过——daemon 在克隆中途重启，用户期望
-      // 的是它继续把仓库准备好，而不是留一个要手点重试的任务。resume 对它必然失败
-      // （`task-repo-prep-incomplete`），所以走单独的注入口。
-      // 熔断仍然计：重跑准备是一次真正的恢复尝试，一个永远拉不动的远端应当在 N 次后
-      // 被隔离，否则每次 boot 都白跑一轮克隆。
-      if (retryRepoPrep === undefined) {
+    // The failure boundary includes eligibility and accounting. A broken task must
+    // neither bypass the breaker nor prevent the next task from getting a driver.
+    let preparing = false
+    try {
+      // RFC-287 G7 / RFC-317 T50: unfinished preparation needs its own retry.
+      // No retry port means no attempt. Pruned tasks still follow normal resume.
+      preparing =
+        taskWorkspacePhase({
+          worktreePath: t.worktreePath,
+          workspacePruningAt: t.workspacePruningAt,
+          workspacePrunedAt: t.workspacePrunedAt,
+          hasRepoPrepRow: prepRowTaskIds.has(t.id),
+        }) === 'preparing'
+      const dispatch = preparing ? retryRepoPrep : resume
+      if (dispatch === undefined) {
         log.info('auto-resume skipped a task still awaiting repository preparation', {
           taskId: t.id,
         })
         skipped.push(t.id)
         continue
       }
-      if (await isAutoRecoverySuspended(operations, t.id)) {
+      if (
+        (await isAutoRecoverySuspended(operations, t.id)) ||
+        (await recordAutoRecoveryAttempt(operations, t.id, breaker, now())).suspended
+      ) {
         skipped.push(t.id)
         continue
       }
-      if ((await recordAutoRecoveryAttempt(operations, t.id, breaker, now())).suspended) {
-        skipped.push(t.id)
-        continue
-      }
-      let ok = false
-      try {
-        await retryRepoPrep(t.id)
-        await recordRecoveryEvent(operations, {
-          taskId: t.id,
-          kind: 'auto-resume',
-          reason: 'autoResumeOnBoot:repo-prep',
-          before: { status: t.status },
-          after: { status: 'pending' },
-          now: now(),
-        })
-        ok = true
-      } catch (err) {
-        log.warn('auto repo-prep retry failed', {
-          taskId: t.id,
-          error: err instanceof Error ? err.message : String(err),
-        })
-      }
-      if (ok === true) resumed.push(t.id)
-      else skipped.push(t.id)
-      continue
-    }
-    if (await isAutoRecoverySuspended(operations, t.id)) {
-      skipped.push(t.id)
-      continue
-    }
-    const { suspended } = await recordAutoRecoveryAttempt(operations, t.id, breaker, now())
-    if (suspended) {
-      skipped.push(t.id)
-      continue
-    }
-    let ran = false
-    try {
-      await resume(t.id)
+      await dispatch(t.id)
       await recordRecoveryEvent(operations, {
         taskId: t.id,
         kind: 'auto-resume',
-        reason: 'autoResumeOnBoot',
+        reason: preparing ? 'autoResumeOnBoot:repo-prep' : 'autoResumeOnBoot',
         before: { status: t.status },
         after: { status: 'pending' },
         now: now(),
       })
-      ran = true
+      resumed.push(t.id)
     } catch (err) {
-      log.warn('auto-resume failed', {
+      log.warn(preparing ? 'auto repo-prep retry failed' : 'auto-resume failed', {
         taskId: t.id,
         error: err instanceof Error ? err.message : String(err),
       })
+      skipped.push(t.id)
     }
-    if (ran === true) resumed.push(t.id)
-    else skipped.push(t.id)
   }
   if (resumed.length > 0 || skipped.length > 0) {
     log.info('boot auto-resume swept interrupted tasks', {

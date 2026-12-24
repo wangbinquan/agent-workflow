@@ -14,7 +14,7 @@
 // A detached observation (shutdown) or an unobservable outcome only affects
 // the binding at hand; the next pass retries what is still unsettled.
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { inArray } from 'drizzle-orm'
+import { eq, inArray } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { Logger } from '@/platform/logging/logger'
 import type { CrewStationMutationFence } from '@/platform/crewstation/mutationFence'
@@ -59,22 +59,32 @@ export function createHostedExecutionSettler(input: {
   const candidates = async (): Promise<
     readonly { binding: HostedExecutionBinding; cancel: boolean }[]
   > => {
-    const bindings = (await input.store.unsettled()).filter(
-      (binding) => !input.executions.observing(binding.executionId),
+    const unsettled = await input.store.unsettled()
+    const deferred = new Set(
+      unsettled.filter((row) => 'unreadable' in row).map((row) => row.taskId),
+    )
+    const bindings = unsettled.filter(
+      (binding): binding is HostedExecutionBinding =>
+        !('unreadable' in binding) && !input.executions.observing(binding.executionId),
     )
     const runIds = bindings.flatMap((binding) =>
       binding.nodeRunId === undefined ? [] : [binding.nodeRunId],
     )
-    const { nodeRuns } = tablesOf(input.db)
+    const { nodeRuns, taskExecutionOwners } = tablesOf(input.db)
     const states = new Map(
       runIds.length === 0
         ? []
         : (
             await input.db
-              .select({ id: nodeRuns.id, status: nodeRuns.status })
+              .select({
+                id: nodeRuns.id,
+                status: nodeRuns.status,
+                owner: taskExecutionOwners.state,
+              })
               .from(nodeRuns)
+              .leftJoin(taskExecutionOwners, eq(taskExecutionOwners.taskId, nodeRuns.taskId))
               .where(inArray(nodeRuns.id, runIds))
-          ).map((row) => [row.id, row.status] as const),
+          ).map((row) => [row.id, row] as const),
     )
     const epoch = input.fence.current().epoch
     return bindings.flatMap((binding) => {
@@ -90,9 +100,19 @@ export function createHostedExecutionSettler(input: {
         return binding.epoch < epoch || binding.cancelRequested
           ? [{ binding, cancel: binding.cancelRequested }]
           : []
-      const status = states.get(binding.nodeRunId)
+      const run = states.get(binding.nodeRunId)
       // A pending/running run adopts its own execution through the scheduler.
-      if (status !== undefined && ADOPTABLE_RUN_STATES.has(status)) return []
+      if (run && ADOPTABLE_RUN_STATES.has(run.status)) return []
+      // Interruption precedes handoff. A deferred owner may still adopt this exact
+      // execution after repair. Only an explicit cancel can abandon it meanwhile.
+      if (
+        run?.status === 'interrupted' &&
+        !binding.cancelRequested &&
+        (deferred.has(binding.taskId) ||
+          run.owner === 'revoked' ||
+          run.owner === 'recovery-required')
+      )
+        return []
       return [{ binding, cancel: true }]
     })
   }

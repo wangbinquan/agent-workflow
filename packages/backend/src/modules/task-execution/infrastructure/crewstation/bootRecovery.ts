@@ -6,13 +6,14 @@ import type { CrewStationMutationFence } from '@/platform/crewstation/mutationFe
 import type { ExclusiveDaemonLockProof } from '../../domain/ownership'
 import type { BootExecutionRecoveryFactory } from '../../application/ports/bootExecutionRecovery'
 import {
+  deferConflictingRecovery,
   prepareTaskExecutionRecovery,
   finalizeTaskExecutionRecovery,
 } from '../../application/recoverTaskExecutions'
 import { taskAggregateWrite } from '../taskDefinitionWriteParticipant'
 import { compareAndWriteNodeRunInTx } from '../nodeRunWriteProtocol'
 import { repairRuntimeSessionLeasesAfterOrphanReap } from '../../application/runtimeSessionLease'
-import type { HostedExecutionStore } from './executionStore'
+import type { HostedExecutionBinding, HostedExecutionStore } from './executionStore'
 
 /** RFC-370 §9.2 V1 — boot recovery never waits on the platform.
  *
@@ -44,6 +45,7 @@ export function createHostedBootRecovery(input: {
         let repaired = 0
         const counts = { tasks: 0, runs: 0 }
         const adoptableRuns = new Set<string>()
+        const deferred = new Set<string>()
         const handedOffEffects: string[] = []
         return {
           prepare: () =>
@@ -52,7 +54,19 @@ export function createHostedBootRecovery(input: {
               lockProof: proof,
             }),
           async reap() {
-            const bindings = await input.store.unsettled()
+            const unsettled = await input.store.unsettled()
+            const bindings: HostedExecutionBinding[] = []
+            for (const row of unsettled) {
+              if (!('unreadable' in row)) {
+                bindings.push(row)
+                continue
+              }
+              deferred.add(row.taskId)
+              boot.log.warn('hosted execution binding unreadable; task recovery deferred', {
+                taskId: row.taskId,
+                executionId: row.executionId,
+              })
+            }
             for (const binding of bindings) {
               if (binding.nodeRunId === undefined || binding.cancelReason === 'restored') continue
               adoptableRuns.add(binding.nodeRunId)
@@ -86,6 +100,8 @@ export function createHostedBootRecovery(input: {
                   ),
                 )
               for (const { attempt, effect } of attempts) {
+                // A damaged binding cannot prove either handoff or non-submission.
+                if (deferred.has(effect.taskId)) continue
                 const binding = bindings.find(
                   (candidate) =>
                     candidate.nodeRunId !== undefined &&
@@ -138,16 +154,20 @@ export function createHostedBootRecovery(input: {
             handedOffEffects.push(...handedOff)
             const snapshot = await boot.persistence.recoveryAdministration.loadBootOrphanSnapshot()
             for (const task of snapshot.tasks) {
-              if (
-                await boot.persistence.recoveryAdministration.interruptBootOrphanTask({
-                  taskId: task.id,
-                  from: task.status,
-                  now: Date.now(),
-                  failureCode: 'daemon-restart',
-                  errorMessage: 'remote execution retained; the next owner adopts it',
-                })
-              )
-                counts.tasks += 1
+              try {
+                if (
+                  await boot.persistence.recoveryAdministration.interruptBootOrphanTask({
+                    taskId: task.id,
+                    from: task.status,
+                    now: Date.now(),
+                    failureCode: 'daemon-restart',
+                    errorMessage: 'remote execution retained; the next owner adopts it',
+                  })
+                )
+                  counts.tasks += 1
+              } catch (error) {
+                deferConflictingRecovery(deferred, task.id, 'interrupt', error)
+              }
             }
             for (const run of snapshot.runs) {
               if (run.pid !== null) throw new Error('hosted-recovery-unexpected-local-process')
@@ -174,6 +194,7 @@ export function createHostedBootRecovery(input: {
             const finalized = await finalizeTaskExecutionRecovery({
               persistence: boot.persistence.recovery,
               lockProof: proof,
+              deferredTaskIds: [...deferred],
               processEvidence: {
                 orphanReaperCompleted: true,
                 transport: 'crewstation-v3-handoff',

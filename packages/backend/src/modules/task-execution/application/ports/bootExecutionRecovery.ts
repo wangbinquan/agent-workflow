@@ -13,6 +13,7 @@ import type { ExclusiveDaemonLockProof } from '../../domain/ownership'
 export interface ReapResult {
   tasks: number
   runs: number
+  readonly deferredTaskIds?: readonly string[]
 }
 
 export interface BootRecoveryLogger {

@@ -22,7 +22,6 @@ import { insertOne } from '@/platform/persistence/singleInsert'
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, or } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { taskSubjectFromDefinition } from '../domain/taskSubject'
-import { taskWorkgroupConfigSelection } from './taskWorkgroupConfig'
 import { taskFactsChangedAfterCommit } from './taskFactChanges'
 
 import { databaseSessionFor, engineOf } from '@/platform/persistence/databaseTransaction'
@@ -535,6 +534,7 @@ export type TaskRecoveryReadPorts = Readonly<
   Pick<TaskCollaborationReadPorts, 'recovery'> & {
     members: Pick<TaskMembershipFactsPort, 'taskMembers'>
     activeUsers: TaskActiveUserReadsFactory
+    isRecoveryDeferred?: (taskId: string) => boolean
   }
 >
 
@@ -702,14 +702,16 @@ export function createTaskRecoveryOperations(
     },
 
     async listAutoResumeCandidates(): Promise<readonly TaskRecoveryAutoResumeCandidate[]> {
-      const { nodeRuns } = tablesOf(db)
-
-      const { tasks } = tablesOf(db)
+      const { nodeRuns, tasks, taskExecutionOwners } = tablesOf(db)
+      // Deferred owners cannot be claimed. Do not spend their recovery budget or
+      // move their tasks to pending while no driver can attach.
+      const ownerAvailable = or(
+        isNull(taskExecutionOwners.taskId),
+        eq(taskExecutionOwners.state, 'released'),
+      )
       const projection = {
         id: tasks.id,
         status: tasks.status,
-        workgroupId: taskReadColumns(db).workgroupId,
-        workgroupConfig: taskWorkgroupConfigSelection(db),
         worktreePath: taskReadColumns(db).worktreePath,
         workspacePruningAt: tasks.workspacePruningAt,
         workspacePrunedAt: tasks.workspacePrunedAt,
@@ -717,8 +719,10 @@ export function createTaskRecoveryOperations(
       const interrupted = await db
         .select(projection)
         .from(tasks)
+        .leftJoin(taskExecutionOwners, eq(taskExecutionOwners.taskId, tasks.id))
         .where(
           and(
+            ownerAvailable,
             eq(tasks.status, 'interrupted'),
             eq(tasks.errorSummary, DAEMON_RESTART_ERROR_SUMMARY),
           ),
@@ -726,9 +730,11 @@ export function createTaskRecoveryOperations(
       const wedged = await db
         .select(projection)
         .from(tasks)
+        .leftJoin(taskExecutionOwners, eq(taskExecutionOwners.taskId, tasks.id))
         .innerJoin(nodeRuns, eq(nodeRuns.taskId, tasks.id))
         .where(
           and(
+            ownerAvailable,
             eq(tasks.status, 'awaiting_human'),
             eq(nodeRuns.status, 'interrupted'),
             inArray(nodeRuns.rerunCause, [...CLARIFY_RERUN_CAUSES]),
@@ -736,7 +742,7 @@ export function createTaskRecoveryOperations(
         )
       const byId = new Map<string, TaskRecoveryAutoResumeCandidate>()
       for (const row of [...interrupted, ...wedged]) {
-        if (byId.has(row.id)) continue
+        if (byId.has(row.id) || reads?.isRecoveryDeferred?.(row.id)) continue
         const { status } = row
         if (status !== 'interrupted' && status !== 'awaiting_human') {
           throw new Error('Unexpected task status in auto-resume selection')

@@ -14,7 +14,8 @@
 //   cancel of a real drive (a one-node bash script stopped through the runtime registry) waits in the same queue — the
 //   node settles, the task stays `running` and its driver attached until the holder lets go (implementation gate, A5);
 // · heartbeats: each application ticks its own owner row; a fenced tick aborts only that driver
-//   (`task-execution-stale-owner`) and its release stops only its timer; an application's terminal stop stops every
+//   (`task-execution-stale-owner`) and stops its timer even if the driver never releases (RFC-396 incident);
+//   an application's terminal stop stops every
 //   heartbeat its port still holds (a driver that never released included), and only its own;
 // · script dependency builds: one profile handed to two applications installs one hash once (the families of both
 //   applications join one in-flight build); two profiles composed separately install separately;
@@ -564,17 +565,27 @@ describeEachProvider(
       expect((await ownerOf(h.database(1).db, taskB))?.lastHeartbeatAt).toBe(
         ownerB?.lastHeartbeatAt,
       )
-      // A newer epoch fences A's owner: A's next tick aborts A's driver, whose release stops A's heartbeat only.
+      // A newer epoch fences A. A remote cancellation can hang indefinitely, so the timer
+      // must already be stopped when the driver receives the abort, before its finally runs.
       const { taskExecutionOwners } = tablesOf(h.db)
       await h.db
         .update(taskExecutionOwners)
         .set({ epoch: sql`${taskExecutionOwners.epoch} + 1` })
         .where(and(eq(taskExecutionOwners.taskId, taskA), eq(taskExecutionOwners.state, 'claimed')))
+      let stoppedAtAbort = false
+      const aborted = Promise.withResolvers<void>()
+      scheduler.signal(taskA).addEventListener('abort', () => {
+        stoppedAtAbort = beatA.stopped
+        aborted.resolve()
+      })
+      const renewA = scopedSpies.spy(a.runtime.taskExecution.persistence.ownership, 'heartbeat')
       beatA.tick()
-      await turns()
+      await aborted.promise
+      expect(stoppedAtAbort).toBe(true)
+      beatA.tick() // Even a callback already queued at stop must not try to renew again.
+      expect(renewA).toHaveBeenCalledTimes(1)
       expect(scheduler.signal(taskA).aborted).toBe(true)
       expect(scheduler.signal(taskA).reason).toBe('task-execution-stale-owner')
-      for (let turn = 0; turn < 200 && !beatA.stopped; turn += 1) await Bun.sleep(5)
       expect(beatA.stopped).toBe(true)
       expect(scheduler.signal(taskB).aborted).toBe(false)
       expect(beatB.stopped).toBe(false)
@@ -589,6 +600,20 @@ describeEachProvider(
       // B's driver never releases (its registry forgets it, as a release that failed before stopping the timer would):
       // B's terminal stop still stops the heartbeat its port holds, and only that one — A's live heartbeat runs on.
       forgetAttachedDrivers(b.runtime.taskExecution.executionModule)
+      // An I/O failure aborts the driver as before but does not prove the owner was fenced.
+      // Keep renewing during shutdown until release or an actual fence.
+      const renewB = scopedSpies.spy(b.runtime.taskExecution.persistence.ownership, 'heartbeat')
+      renewB.mockRejectedValueOnce(new Error('transient failure'))
+      beatB.tick()
+      await turns()
+      expect(scheduler.signal(taskB).aborted).toBe(true)
+      expect(beatB.stopped).toBe(false)
+      const beforeRenewal = await ownerOf(h.database(1).db, taskB)
+      beatB.tick()
+      await turns()
+      expect((await ownerOf(h.database(1).db, taskB))?.lastHeartbeatAt).not.toBe(
+        beforeRenewal?.lastHeartbeatAt,
+      )
       await b.runtime.taskExecution.background.stop()
       expect(beatB.stopped).toBe(true)
       expect(beatA2.stopped).toBe(false)

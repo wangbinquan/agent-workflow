@@ -33,7 +33,7 @@ export async function runBootExecutionRecovery(
 
   const finalization = await effects.finalize(finalizationRef)
   if (finalization.deferredTaskIds?.length) {
-    input.log.warn('remote executions require reconciliation; their task holds remain retained', {
+    input.log.warn('task executions require reconciliation; their task holds remain retained', {
       tasks: finalization.deferredTaskIds.length,
     })
   }

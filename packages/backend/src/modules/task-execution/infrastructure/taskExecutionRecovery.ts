@@ -21,6 +21,7 @@ import { tablesOf, type PersistenceTables } from '@/platform/persistence/session
 import { and, asc, eq, inArray, ne } from 'drizzle-orm'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import { deferConflictingRecovery } from '../application/recoverTaskExecutions'
 import type {
   TaskExecutionRecoveryFinalization,
   TaskExecutionRecoveryPersistence,
@@ -73,6 +74,13 @@ interface ProbedCodeHostMutation {
 
 export class DrizzleTaskExecutionRecoveryPersistence implements TaskExecutionRecoveryPersistence {
   private readonly ownership: DrizzleTaskOwnershipPersistence
+  private deferredTaskIds: ReadonlySet<string> = new Set()
+
+  // A damaged remote binding can outlive its owner row. Keep the boot decision
+  // local to this provider instance until a subsequent recovery supersedes it.
+  isRecoveryDeferred(taskId: string): boolean {
+    return this.deferredTaskIds.has(taskId)
+  }
 
   constructor(private readonly db: PersistenceDb) {
     this.ownership = new DrizzleTaskOwnershipPersistence(db)
@@ -136,11 +144,7 @@ export class DrizzleTaskExecutionRecoveryPersistence implements TaskExecutionRec
     const recoveredProcessEffectIds: string[] = []
     const recoveredCodeHostEffectIds: string[] = []
     const retryAuthorizedCodeHostEffectIds: string[] = []
-    const deferred = new Set(input.deferredTaskIds ?? [])
-    for (const owner of candidates) {
-      // No process-quiescence proof exists for these tasks. In particular an
-      // unknown remote writer must not become a manual-replay authorization.
-      if (deferred.has(owner.taskId)) continue
+    const finalizeOwner = async (owner: OwnerRow): Promise<void> => {
       const oldOwner = tuple(owner)
       const preResolutionEffectIds = await readUnresolvedEffectIds(this.db, owner.taskId)
       const processEvidenceDigest = sha256Hex(
@@ -216,7 +220,7 @@ export class DrizzleTaskExecutionRecoveryPersistence implements TaskExecutionRec
           now,
         })
         outcomeUnknownTaskIds.push(owner.taskId)
-        continue
+        return
       }
       await this.ownership.releaseRecovered({
         owner: oldOwner,
@@ -232,6 +236,17 @@ export class DrizzleTaskExecutionRecoveryPersistence implements TaskExecutionRec
       })
       releasedTaskIds.push(owner.taskId)
     }
+    const deferred = new Set(input.deferredTaskIds ?? [])
+    for (const owner of candidates) {
+      // Never turn an unconfirmed interruption or remote handoff into a replay authorization.
+      if (deferred.has(owner.taskId)) continue
+      try {
+        await finalizeOwner(owner)
+      } catch (error) {
+        deferConflictingRecovery(deferred, owner.taskId, 'finalize', error)
+      }
+    }
+    this.deferredTaskIds = deferred
     return {
       releasedTaskIds,
       ...(deferred.size === 0 ? {} : { deferredTaskIds: [...deferred].sort() }),

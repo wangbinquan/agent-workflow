@@ -10,6 +10,7 @@ import type {
 import type { TaskExecutionPersistence } from '../application/ports/taskExecutionPersistence'
 import type { TaskExecutionTopologyLogger } from '../application/ports/taskExecutionTopology'
 import { createTaskExecutionContext } from '../application/taskExecutionContext'
+import { TaskExecutionError } from '../application/taskExecutionError'
 import {
   DEFAULT_OWNERSHIP_HEARTBEAT_MS,
   DEFAULT_OWNERSHIP_LEASE_MS,
@@ -28,7 +29,7 @@ const DRIVER_ATTACHABLE_STATUSES: ReadonlySet<TaskStatus> = new Set(['pending', 
 /**
  * RFC-711 (RFC-294 S20, task-execution): the owner heartbeat of each attached task execution generation, keyed by its
  * ownership token. The table is the driver lifecycle port's (one per application): the port's attach starts a
- * heartbeat, its release stops it and its `stop` (called by the task-execution background's terminal stop and close,
+ * heartbeat, fencing or release stops it and its `stop` (called by the task-execution background's terminal stop and close,
  * after the drivers drained) stops what is left; nothing else reads or writes the table.
  */
 type OwnerHeartbeatTimers = Map<string, IntervalTimer>
@@ -160,15 +161,31 @@ function startOwnerHeartbeat(
     owner: 'task-execution.owner-heartbeat',
     everyMs: DEFAULT_OWNERSHIP_HEARTBEAT_MS,
     tick: () => {
+      if (ownerHeartbeatTimers.get(key) !== timer) return
       void persistence.ownership
         .heartbeat({ token, now: Date.now(), leaseMs: DEFAULT_OWNERSHIP_LEASE_MS })
         .catch((error: unknown) => {
+          // A late rejection must not touch a replacement timer or repeat the warning.
+          if (ownerHeartbeatTimers.get(key) !== timer) return
+          const fenced =
+            error instanceof TaskExecutionError && error.code === 'task-execution-stale-owner'
+          if (fenced) {
+            // This generation can never renew again. Remote cancellation may never drain.
+            timer.stop()
+            ownerHeartbeatTimers.delete(key)
+          }
+          // On I/O errors keep renewing until the aborted driver actually releases.
           controller.abort('task-execution-stale-owner')
-          log.warn('durable task owner heartbeat was fenced', {
-            taskId: token.taskId,
-            epoch: token.epoch,
-            error: error instanceof Error ? error.message : String(error),
-          })
+          log.warn(
+            fenced
+              ? 'durable task owner heartbeat was fenced'
+              : 'durable task owner heartbeat failed',
+            {
+              taskId: token.taskId,
+              epoch: token.epoch,
+              error: error instanceof Error ? error.message : String(error),
+            },
+          )
         })
     },
   })

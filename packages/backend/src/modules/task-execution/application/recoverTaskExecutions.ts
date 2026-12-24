@@ -2,6 +2,30 @@
 
 import type { CodeHostProbeOutcome, CodeHostRecoveryDescriptor } from '../domain/codeHostRecovery'
 import type { ExclusiveDaemonLockProof } from '../domain/ownership'
+import { TaskExecutionError } from './taskExecutionError'
+import { createLogger } from '@/platform/logging/logger'
+
+const log = createLogger('task-execution.recovery')
+
+/** Called outside the failed task's transaction. A conflicting task keeps its owner
+ * fenced for reconciliation. Database, authority and process barrier failures still
+ * stop boot, since we cannot establish which other tasks they affect. */
+export function deferConflictingRecovery(
+  deferred: Set<string>,
+  taskId: string,
+  phase: 'interrupt' | 'finalize',
+  error: unknown,
+): void {
+  if (
+    !(error instanceof TaskExecutionError) ||
+    (error.code !== 'task-continuation-stale' &&
+      error.code !== 'task-execution-stale-owner' &&
+      error.code !== 'task-execution-recovery-required')
+  )
+    throw error
+  deferred.add(taskId)
+  log.warn('task boot recovery deferred', { taskId, phase, code: error.code, error: error.message })
+}
 
 export interface TaskExecutionRecoveryPreparation {
   readonly revokedTaskIds: readonly string[]
@@ -9,8 +33,7 @@ export interface TaskExecutionRecoveryPreparation {
 
 export interface TaskExecutionRecoveryFinalization {
   readonly releasedTaskIds: readonly string[]
-  /** Remote writers with no authoritative settlement retain their owner and
-   * effect holds. They are outside this boot's completed process barrier. */
+  /** Unresolved remote writers and inconsistent task records retain their holds. */
   readonly deferredTaskIds?: readonly string[]
   readonly outcomeUnknownTaskIds: readonly string[]
   readonly recoveredProcessEffectIds: readonly string[]

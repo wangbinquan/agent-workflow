@@ -44,11 +44,19 @@ export interface HostedExecutionBinding extends HostedExecutionIntent {
   readonly createdAt: number
 }
 
+/** A binding we cannot interpret still occupies its volume and may have a remote writer. */
+type UnreadableBinding = Pick<
+  HostedExecutionIntent,
+  'executionId' | 'taskId' | 'businessTaskId'
+> & {
+  readonly unreadable: true
+}
+
 export interface HostedExecutionStore {
   prepare(intent: HostedExecutionIntent): Promise<HostedExecutionBinding>
   get(executionId: string): Promise<HostedExecutionBinding | null>
   /** Every binding whose owner has not yet committed a settled projection. */
-  unsettled(): Promise<readonly HostedExecutionBinding[]>
+  unsettled(): Promise<readonly (HostedExecutionBinding | UnreadableBinding)[]>
   replay(executionId: string): Promise<readonly BusinessEvent[]>
   accepted(executionId: string, subtask: BusinessSubtask): Promise<HostedExecutionBinding>
   /** One transaction: the event is journaled and the cursor (and the result,
@@ -68,6 +76,14 @@ function decode(
     HostedExecutionIntent,
     'request' | 'timeoutMs' | 'agentContext'
   >
+  if (
+    frozen?.request?.kind !== row.kind ||
+    (frozen.request.cwd !== undefined && typeof frozen.request.cwd !== 'string')
+  )
+    throw new Error('hosted-execution-request-invalid')
+  const result = row.resultJson === null ? null : (JSON.parse(row.resultJson) as BusinessResult)
+  if (row.resultJson !== null && typeof result?.reason !== 'string')
+    throw new Error('hosted-execution-result-invalid')
   return {
     executionId: row.executionId,
     taskId: row.taskId,
@@ -83,7 +99,7 @@ function decode(
     attempt: row.attempt,
     materialDigest: row.materialDigest,
     lastCursor: row.lastCursor,
-    result: row.resultJson === null ? null : (JSON.parse(row.resultJson) as BusinessResult),
+    result,
     state: row.state,
     cancelRequested: row.cancelRequested,
     cancelReason: row.cancelReason,
@@ -141,7 +157,19 @@ export function createHostedExecutionStore(input: {
         .select()
         .from(hostedExecutionBindings)
         .where(ne(hostedExecutionBindings.state, 'settled'))
-      return rows.map(decode)
+      return rows.map((row) => {
+        try {
+          return decode(row)
+        } catch {
+          // Retain the identity, never the untrusted payload. Direct reads still fail.
+          return {
+            unreadable: true as const,
+            executionId: row.executionId,
+            taskId: row.taskId,
+            businessTaskId: row.businessTaskId,
+          }
+        }
+      })
     },
     async prepare(intent) {
       const agentContext =
