@@ -1,5 +1,5 @@
 import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
-import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { persistenceSchema, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { getTableColumns, sql } from 'drizzle-orm'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 // RFC-311 —— 数据库性能的**结构性**防护网。**RFC-359 W6-T27 起两个引擎各跑一遍。**
@@ -128,7 +128,6 @@ const UNBOUNDED_TABLES = [
   'node_run_inputs',
   'node_run_repo_checkpoints',
   'node_runs',
-  'events',
   'cached_repos',
   'development_missions',
 ] as const
@@ -982,40 +981,235 @@ describe('RFC-311 性能防护 —— 防护面本身不许缩水', () => {
   })
 })
 
-// 注册表是**主动登记**的：它只保护有人记得加进来的路径。新写一个 `.all()` 全表读
-// 不会被它看见——这就是这套防护最大的结构性洞（本仓已有定式：枚举型守卫必须先断言
-// 自己的枚举面）。补法不是把几十处存量一次修完（那是另一个 RFC 的工作量），而是给
-// 暴露面上一条**棘轮**：只许减、不许增，并把清单打出来，让新增者当场看见自己踩到
-// 了什么。
+// 注册表是**主动登记**的：它只保护有人记得加进来的路径。新写一处整表读，不会被它看见，所以另给
+// 暴露面上一份**精确名单**：对会涨的表，凡是既没有条数上限、也没有点名要哪些行的读，都登记在下面，
+// 写明是什么把它限住的。多一处红，少一处也红。
 //
-// 判据是文本启发式，**会漏也会误**：漏掉裸 SQL、`.get()`、动态拼接的构建器；也可能
-// 把确实有界（上游已按主键取过）的链算进来。它的价值不在精确，而在**单调**——同一
-// 把尺子量出来的数只要不涨，就没有新的无界读进来。
-// 39：+1 来自 `missionReadModels.missionFacets` 的分组聚合
-// （`select(status, count(*)).from(developmentMissions).groupBy(status)`）。它**不是**
-// 无界读——返回行数被状态枚举封顶（≤13 行），而且它位于已注册路径
-// `/api/code/missions` 之内，受不变量④a（单条语句取回行数有上界）实际保护。这是文本
-// 启发式的过度计数：它看得见 `.all()`，看不见 `group by` 把结果收敛成了枚举基数，也
-// 看不见这条路径已经在注册表里。按本条自己写的处置口径「连同理由调整棘轮值」处理。
-// 40：再 +1，同因——`missionCounts`（过滤集上按状态分组的计数，服务端聚合下推之后
-// 新增）。它同样被状态枚举封顶，同样在已注册路径内。
-// 注意 group by 并不天然安全——按高基数列分组（如 cached_repo_id）仍是无界的，所以
-// 没有把 `groupBy` 一刀切地从判据里豁免；每次上调都必须像这样写明**为什么这一处是
-// 有界的**，而不是简单地把数字改大。
-const UNBOUNDED_READ_RATCHET = 40
+// 2026-12-24 改写。原来的判据是文本 `.from(<表>)….all()`，配一个只许减的上限 40。存储改成异步之后
+// 生产代码不再这样写，它一处也认不出（实测 0 处），怎么加都不会红。现在按语法树认今天的写法。
+//
+// 不算的：有 `limit`；`where` 里按某个 `…Id`、`id`、`…Hash` 列取相等或在集合内；子查询；不分组的聚合。
+// 看不见的：`sql` 模板里手写的整条语句。那些由上面实际跑一遍的路径和 PostgreSQL 的计划审计看着。
+const ROW_KEY = /(?:^id|Id|Hash)$/
+const TAKES_A_QUERY = new Set([
+  'inArray',
+  'notInArray',
+  'exists',
+  'notExists',
+  'eq',
+  'union',
+  'unionAll',
+  'from',
+  'innerJoin',
+  'leftJoin',
+  'as',
+])
+const ONE_ROW = /^(?:coalesce\()?\s*(?:count|countDistinct|max|min|sum|avg)\s*\(/i
 
-describe('RFC-311 性能防护 —— 未受保护的无界读只许减不许增', () => {
-  test('no new unbounded .all() reads on growing tables', () => {
+const nameOf = (node: ts.Node | undefined): string =>
+  node === undefined
+    ? ''
+    : ts.isIdentifier(node)
+      ? node.text
+      : ts.isPropertyAccessExpression(node)
+        ? node.name.text
+        : ''
+
+const allTables = new Set<string>(persistenceSchema.tables.map((table) => table.schemaSymbol))
+
+/** `<外层函数> · <表>`，每处一个；`tables` 是表在代码里的名字。 */
+function openReads(source: string, tables: ReadonlySet<string>): string[] {
+  const file = ts.createSourceFile('read.ts', source, ts.ScriptTarget.Latest, true)
+  // 一张表换了名字再用：`const { taskRepositoryMounts: mounts } = tablesOf(db)`、`const run = tables.nodeRuns`、`alias(tasks, …)`。
+  const renamed = new Map<string, string>()
+  const collect = (node: ts.Node): void => {
+    if (ts.isBindingElement(node) && node.propertyName !== undefined && ts.isIdentifier(node.name))
+      renamed.set(node.name.text, nameOf(node.propertyName))
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      const from = node.initializer
+      const table = nameOf(ts.isCallExpression(from) ? from.arguments[0] : from)
+      if (tables.has(table)) renamed.set(node.name.text, table)
+    }
+    ts.forEachChild(node, collect)
+  }
+  collect(file)
+  const conditions = (node: ts.Expression | undefined): ts.Expression[] =>
+    node === undefined
+      ? []
+      : ts.isParenthesizedExpression(node)
+        ? conditions(node.expression)
+        : ts.isCallExpression(node) && nameOf(node.expression) === 'and'
+          ? node.arguments.flatMap((part) => conditions(part))
+          : [node]
+  const ownerOf = (node: ts.Node): string => {
+    for (let at = node.parent; at !== undefined; at = at.parent) {
+      if ((ts.isFunctionDeclaration(at) || ts.isMethodDeclaration(at)) && at.name)
+        return nameOf(at.name)
+      if (
+        (ts.isArrowFunction(at) || ts.isFunctionExpression(at)) &&
+        (ts.isVariableDeclaration(at.parent) ||
+          ts.isPropertyAssignment(at.parent) ||
+          ts.isPropertyDeclaration(at.parent))
+      )
+        return nameOf(at.parent.name)
+    }
+    return ''
+  }
+  const found: string[] = []
+  const visit = (node: ts.Node): void => {
+    ts.forEachChild(node, visit)
+    if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return
+    if (node.expression.name.text !== 'from') return
+    const named = nameOf(node.arguments[0])
+    const table = tables.has(named) ? named : (renamed.get(named) ?? '')
+    if (!tables.has(table)) return
+    let shape: ts.Expression | undefined
+    let selects = false
+    let before: ts.Expression = node.expression.expression
+    while (ts.isCallExpression(before) && ts.isPropertyAccessExpression(before.expression)) {
+      if (before.expression.name.text.startsWith('select')) {
+        selects = true
+        shape = before.arguments[0]
+      }
+      before = before.expression.expression
+    }
+    if (!selects) return
+    const steps = new Map<string, ts.CallExpression>()
+    let whole: ts.Node = node
+    for (;;) {
+      const up = whole.parent
+      if (
+        ts.isPropertyAccessExpression(up) &&
+        up.expression === whole &&
+        ts.isCallExpression(up.parent)
+      ) {
+        steps.set(up.name.text, up.parent)
+        whole = up.parent
+      } else if (
+        ts.isParenthesizedExpression(up) ||
+        ts.isAsExpression(up) ||
+        ts.isNonNullExpression(up)
+      )
+        whole = up
+      else break
+    }
+    if (steps.has('limit') || steps.has('as') || steps.has('getSQL')) return
+    if (ts.isTemplateSpan(whole.parent)) return
+    if (ts.isCallExpression(whole.parent) && TAKES_A_QUERY.has(nameOf(whole.parent.expression)))
+      return
+    // 与另一张表的列相比是连接条件，不是点名。
+    const columnOfTable = (value: ts.Expression | undefined): boolean =>
+      value !== undefined &&
+      ts.isPropertyAccessExpression(value) &&
+      (allTables.has(nameOf(value.expression)) || renamed.has(nameOf(value.expression)))
+    const names = conditions(steps.get('where')?.arguments[0]).some(
+      (condition) =>
+        ts.isCallExpression(condition) &&
+        ['eq', 'inArray'].includes(nameOf(condition.expression)) &&
+        ROW_KEY.test(nameOf(condition.arguments[0])) &&
+        !columnOfTable(condition.arguments[1]),
+    )
+    if (names) return
+    if (
+      !steps.has('groupBy') &&
+      shape !== undefined &&
+      ts.isObjectLiteralExpression(shape) &&
+      shape.properties.length > 0 &&
+      shape.properties.every(
+        (property) =>
+          ts.isPropertyAssignment(property) &&
+          ONE_ROW.test(property.initializer.getText(file).replace(/^sql(?:<[^>]*>)?`/, '')),
+      )
+    )
+      return
+    found.push(`${ownerOf(node)} · ${table}`)
+  }
+  visit(file)
+  return found
+}
+
+/** 每一处开着口的读：在哪、是什么把它限住的。 */
+const OPEN_READS: Readonly<Record<string, string>> = {
+  'modules/development-automation/infrastructure/missionReadModels.ts · listMissionSummaries · developmentMissions':
+    '接口不带分页参数时的老应答，照旧给全部；页面走分页',
+  'modules/development-automation/infrastructure/missionReadModels.ts · missionCounts · developmentMissions':
+    '按状态分组，一个状态一行',
+  'modules/development-automation/infrastructure/missionReadModels.ts · missionFacets · developmentMissions':
+    '按状态分组，一个状态一行',
+  'modules/development-automation/infrastructure/reconcilerReaders.ts · listFencedMissionIds · developmentMissions':
+    '状态转移做到一半的使命',
+  'modules/development-automation/infrastructure/reconcilerReaders.ts · listInFlightAttempts · developmentMissions':
+    '没结束、而且有动作在跑的使命',
+  'modules/task-execution/infrastructure/childTaskBudgetQueries.ts · listCountedChildTaskIds · tasks':
+    '占着名额的子任务',
+  'modules/task-execution/infrastructure/crewstation/bootRecovery.ts · putBackWaitingRuns · nodeRuns':
+    '等着给定的这几次执行的运行（`waitingFor` 按 id 取）',
+  'modules/task-execution/infrastructure/crewstation/bootRecovery.ts · tasksWaitingFor · nodeRuns':
+    '等着给定的这几次执行的运行（`waitingFor` 按 id 取）',
+  'modules/task-execution/infrastructure/crewstation/volumeActivity.ts · activeVolumeOwners · tasks':
+    '没结束的任务',
+  'modules/task-execution/infrastructure/local/worktreeArchive.ts · captureWorktrees · tasks':
+    '工作树还活着的任务，备份时读一次',
+  'modules/task-execution/infrastructure/nodeExecutionPersistence.ts · load · nodeRuns':
+    '一个任务的运行（`whereQuery` 总带任务 id）',
+  'modules/task-execution/infrastructure/nodeRunQueries.ts · listFields · nodeRuns':
+    '调用方点名的任务或运行（`nodeRunFactsWhere`）',
+  'modules/task-execution/infrastructure/nodeRunQueries.ts · readNodeRunRowsInSnapshot · nodeRuns':
+    '调用方点名的任务或运行（`nodeRunFactsWhere`）',
+  'modules/task-execution/infrastructure/restoreNormalization.ts · normalize · nodeRuns':
+    '恢复备份之后读一次，只取正在跑的',
+  'modules/task-execution/infrastructure/restoreNormalization.ts · normalize · tasks':
+    '恢复备份之后读一次，只取正在跑的',
+  'modules/task-execution/infrastructure/sourceTerminationTargets.ts · listSourceTerminationTargets · taskLaunchContexts':
+    '同一个来源启动的任务',
+  'modules/task-execution/infrastructure/subjectTaskReferences.ts · nonTerminalTaskIds · tasks':
+    '一个代理、工作流或工作组还没结束的任务',
+  'modules/task-execution/infrastructure/taskAuthorization.ts · visibleTaskIdsFor · tasks':
+    '给定的任务 id，分块取',
+  'modules/task-execution/infrastructure/taskExecutionShutdownOperations.ts · listRunningTaskIds · tasks':
+    '正在跑的任务，停机时读一次',
+  'modules/task-execution/infrastructure/taskIdleTimeoutPersistence.ts · listIdleCandidateRoots · tasks':
+    '没结束的任务',
+  'modules/task-execution/infrastructure/taskRecoveryOperations.ts · listAutoResumeCandidates · tasks ×2':
+    '被重启打断的任务，启动时读一次',
+  'modules/task-execution/infrastructure/taskRecoveryOperations.ts · listPeriodicReconcileCandidates · nodeRuns':
+    '正在跑、而且开始得够早的运行',
+  'modules/task-execution/infrastructure/taskRecoveryOperations.ts · listStalledRunningChildren · nodeRuns':
+    '正在跑、而且有进程号的运行',
+  'modules/task-execution/infrastructure/taskRecoveryOperations.ts · loadBootOrphanSnapshot · nodeRuns':
+    '启动时还写着在跑或在等的运行',
+  'modules/task-execution/infrastructure/taskRecoveryOperations.ts · loadBootOrphanSnapshot · tasks':
+    '启动时还写着在跑或在等的任务',
+  'modules/task-execution/infrastructure/taskRecoveryOperations.ts · loadLifecycleInvariantSnapshots · tasks':
+    '不变量巡检：启动后全量一次（分批让出事件循环），之后只看近期的',
+  'modules/task-execution/infrastructure/taskRecoveryOperations.ts · loadStuckTaskSnapshots · tasks':
+    '没结束的任务，或给定的任务 id',
+  'modules/task-execution/infrastructure/taskRepositoryUsage.ts · listSources · taskRepositoryMounts':
+    '封存仓库地址里的凭据时读一次，启动与备份之前',
+  'modules/task-execution/infrastructure/taskRepositoryUsage.ts · listSources · tasks':
+    '封存仓库地址里的凭据时读一次，启动与备份之前',
+  'modules/task-execution/infrastructure/taskResourceLimitFacts.ts · listRunningTasks · tasks':
+    '正在跑的任务',
+  'modules/task-execution/infrastructure/taskRouteReads.ts · listItems · tasks':
+    '列表这一页的任务各有几个子任务（条件里总带父任务 id），一个父任务一行',
+  'modules/task-execution/infrastructure/workgroupHostLedgerParticipant.ts · loadSnapshot · nodeRuns':
+    '一个任务的主持人与成员运行（`hostRunsOf` 总带任务 id）',
+}
+
+describe('RFC-311 性能防护 —— 会涨的表，开着口的读逐处登记', () => {
+  const camel = (name: string): string =>
+    name.replace(/_([a-z])/g, (_match, letter: string) => letter.toUpperCase())
+  const tables = new Set(UNBOUNDED_TABLES.map(camel))
+
+  test('名单里的表都在今天的结构里', () => {
+    expect([...tables].filter((table) => !allTables.has(table))).toEqual([])
+  })
+
+  test('每一处没有上限、也没点名要哪些行的读，都在名单里', () => {
     const src = resolve(import.meta.dir, '..', 'src')
-    const names = UNBOUNDED_TABLES.map((name) =>
-      name.replace(/_([a-z])/g, (_match, letter: string) => letter.toUpperCase()),
-    )
-    const pattern = new RegExp(
-      `\\.from\\((${names.join('|')})\\)([\\s\\S]{0,400}?)\\.all\\(\\)`,
-      'g',
-    )
-    const hits: string[] = []
+    const hits = new Map<string, number>()
     let scanned = 0
+    let reads = 0
     const walk = (dir: string): void => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
         const full = join(dir, entry.name)
@@ -1025,15 +1219,13 @@ describe('RFC-311 性能防护 —— 未受保护的无界读只许减不许增
         }
         if (!entry.name.endsWith('.ts')) continue
         scanned += 1
-        const norm = readFileSync(full, 'utf-8').replace(/\s+/g, ' ')
-        for (const m of norm.matchAll(pattern)) {
-          // The bounded window may cross from a completed point lookup into the
-          // next query. `.get()` terminates the first builder just as `.limit()`
-          // bounds it; neither is evidence that the later `.all()` belongs to
-          // the table captured at the start of this match.
-          if (!m[2]!.includes('.limit(') && !m[2]!.includes('.get()')) {
-            hits.push(`${relative(src, full)}  ←  ${m[1]}`)
-          }
+        const text = readFileSync(full, 'utf-8')
+        if (!text.includes('.from(')) continue
+        reads += 1
+        const path = relative(src, full).replaceAll('\\', '/')
+        for (const read of openReads(text, tables)) {
+          const key = `${path} · ${read}`
+          hits.set(key, (hits.get(key) ?? 0) + 1)
         }
       }
     }
@@ -1041,14 +1233,65 @@ describe('RFC-311 性能防护 —— 未受保护的无界读只许减不许增
 
     // 失败关闭：扫描面本身要有下界，否则「没找到」与「没扫到」同形。
     expect(scanned).toBeGreaterThan(200)
+    expect(reads, '带 `.from(` 的文件太少：写法又变了，判据要跟着改').toBeGreaterThan(450)
     expect(
-      hits.length,
-      `未受保护的无界读从 ${UNBOUNDED_READ_RATCHET} 涨到了 ${hits.length}。\n` +
-        `新增的读点要么接分页、要么加进上面的 GUARDED 注册表；确实无界且可接受的，\n` +
-        `连同理由一起调低/说明这条棘轮。当前清单（重复项代表同文件多处）：\n${[...hits]
-          .sort()
-          .join('\n')}`,
-    ).toBeLessThanOrEqual(UNBOUNDED_READ_RATCHET)
+      [...hits].map(([key, times]) => (times === 1 ? key : `${key} ×${times}`)).sort(),
+      '开着口的读变了。新增的：加上限，或在 where 里点名要哪些行；确实限得住的，连同理由登记。少了的：从名单里删掉。',
+    ).toEqual(Object.keys(OPEN_READS).sort())
+  })
+
+  test('判据认得出该登记的，也不误报', () => {
+    const read = (body: string): string[] =>
+      openReads(
+        `import { tables } from 'x'\nasync function page(db, ids) {\n  const { tasks, nodeRuns: runs } = tablesOf(db)\n  const parent = alias(tasks, 'parent')\n  ${body}\n}`,
+        tables,
+      )
+    // 整表读；只按状态取；按名字之外的列取；分组的计数；换了名字的表。
+    expect(read('return await db.select().from(tasks)')).toEqual(['page · tasks'])
+    expect(read('return db.select().from(tables.tasks).orderBy(tasks.id)')).toEqual([
+      'page · tasks',
+    ])
+    expect(read("return await db.select().from(tasks).where(eq(tasks.status, 'done'))")).toEqual([
+      'page · tasks',
+    ])
+    expect(
+      read(
+        'return await db.select({ s: tasks.status, n: count() }).from(tasks).groupBy(tasks.status)',
+      ),
+    ).toEqual(['page · tasks'])
+    expect(read('return await db.selectDistinct({ id: runs.taskId }).from(runs)')).toEqual([
+      'page · nodeRuns',
+    ])
+    expect(read('return await db.select().from(parent)')).toEqual(['page · tasks'])
+    // 键不在合取的最外层，就没有限住：另一支照样取回整表。
+    expect(
+      read(
+        "return await db.select().from(tasks).where(or(eq(tasks.id, ids), eq(tasks.status, 'x')))",
+      ),
+    ).toEqual(['page · tasks'])
+
+    expect(
+      read(
+        'return await db.select().from(runs).innerJoin(tasks, x).where(eq(runs.taskId, tasks.id))',
+      ),
+    ).toEqual(['page · nodeRuns'])
+
+    // 有上限；点名要哪些行；子查询；一行的聚合；另一张表。
+    expect(read('return await db.select().from(tasks).limit(50)')).toEqual([])
+    expect(read('return await db.select().from(tasks).where(inArray(tasks.id, ids))')).toEqual([])
+    expect(
+      read(
+        "return await db.select().from(runs).where(and(eq(runs.status, 'x'), eq(runs.taskId, ids)))",
+      ),
+    ).toEqual([])
+    expect(
+      read(
+        'return await db.delete(x).where(inArray(x.taskId, db.select({ id: tasks.id }).from(tasks)))',
+      ),
+    ).toEqual([])
+    expect(read('return await db.select({ n: count() }).from(tasks)')).toEqual([])
+    expect(read('return await db.select().from(workflows)')).toEqual([])
+    expect(read('return Array.from(tasks)')).toEqual([])
   })
 })
 

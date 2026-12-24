@@ -2837,8 +2837,8 @@
         "invariant": "a-list-read-is-bounded",
         "kind": "lasting"
       },
-      "mechanism": "source-text",
-      "minCorpusFiles": 201,
+      "mechanism": "ast",
+      "minCorpusFiles": 451,
       "negativeFixture": true,
       "runner": "bun"
     },

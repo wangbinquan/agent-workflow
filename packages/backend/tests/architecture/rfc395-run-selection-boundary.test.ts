@@ -45,12 +45,12 @@ const digest = (hit: Hit) => createHash('sha256').update(key(hit)).digest('hex')
 // Private runtime pickers are not allowed. RFC-395 D4 (2026-10-29) moved the converter frame backfill
 // (migration/run/frames.ts) to the oracle legacy comparator, retiring its entry; four remain. RFC-370 (2026-12-23):
 // the workgroup ledger's statement also reads `started_at` and names its filter; order and filter are the same.
+// 2026-12-24: the converter's hash, gone from the ledger since D4, leaves this set too; the set and the ledger are equal.
 const initialExceptions = new Set<string>([
   '44b1669e0b5bddb67152236a4e0b13e7c6006867d04ecce4198ee92d066c66d6',
   '4c1127f2284e9c1b61f3707b81b5a868cd1f34be90ddbcc9d5aa109dc2e0beeb',
   'b7d6313ee8991f72c72c417f3c33411ea417617f65d7254557dc7975f5c4a1a5',
   '481d640ee54d97c5ad353a00762d42a93f6ce065d805f71da43299fa99c6d5e7',
-  'd56f405b8568571feca9eac4e2b0dfb42064a0cddd6a6f486fc176faa82ce0da',
 ])
 
 function member(node: ts.Node): string | undefined {
@@ -263,9 +263,10 @@ describe('RFC-395 II-a A3 run-selection boundary', () => {
         runSelectionBoundaryHits(relative(backend, path), readFileSync(path, 'utf8')),
       )
       expect(boundaryViolations(actual, ledger.entries as Hit[])).toEqual([])
-      expect(ledger.entries.length).toBeLessThanOrEqual(initialExceptions.size)
+      expect(ledger.entries.map((entry) => digest(entry as Hit)).sort()).toEqual(
+        [...initialExceptions].sort(),
+      )
       for (const entry of ledger.entries) {
-        expect(initialExceptions.has(digest(entry as Hit))).toBe(true)
         expect(entry.removeBy).toBe(
           entry.path.includes('/migration/')
             ? 'epoch-1-conversion-retirement'

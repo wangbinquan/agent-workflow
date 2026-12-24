@@ -159,9 +159,10 @@ const FRONTEND_FILES = walkSources(FRONTEND_SRC, /\.[cm]?tsx?$/)
 // the installation of a conversion head and the insert of a user turn without a reservation: 647 -> 644, 236 -> 235, 93 -> 92;
 // unresolved callbacks and every other scope unchanged. RFC-735 (T2): twenty transactions left with the operations nobody
 // called, in twelve files of eight modules; none came: 644 -> 624, the other three unchanged.
-const SCOPES_FLOOR = 624
-const ENTRY_DECLARATIONS_FLOOR = 235
-const FORWARDERS_FLOOR = 92
+// Before the closing of RFC-294, measured on `114ceb308`: 624 -> 626, 235 -> 237, 92 -> 93; unresolved callbacks unchanged.
+const SCOPES_FLOOR = 626
+const ENTRY_DECLARATIONS_FLOOR = 237
+const FORWARDERS_FLOOR = 93
 const UNRESOLVED_CALLBACKS_CEILING = 25
 
 interface LoadedBackendProgram {

@@ -342,12 +342,10 @@ export const NAME_BLIND_UNVERIFIED_COUNT = 0
 export const W5_INTERSECTION_PAIR_COUNT = 0
 
 /**
- * 按端口类型发现的**全部**能力对数（含 W5 也看得见的那 8 对）。
- *
- * 这里用**松棘轮**（`<=`）而不是逐字相等：其余 8 对由 W5 逐字记账，并行的合一刀随时会把
- * 它们合掉，逐字钉死会让别人的进展在这里红成「回归」。
+ * 按端口类型发现的**全部**能力对数，只减不增。W5 当初也看得见的那 8 对都已合一，剩下的就是
+ * 上面逐行记着的两对（`NAME_BLIND_PAIR_COUNT`）：10 → 2（2026-12-24，RFC-294 收口前收紧到实测）。
  */
-export const CAPABILITY_PAIR_CEILING = 10
+export const CAPABILITY_PAIR_CEILING = 2
 
 // ---------------------------------------------------------------------------
 

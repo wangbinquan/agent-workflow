@@ -69,9 +69,9 @@ const KINDS = new Set([
  * workspace-insight): the call-graph class index cache is the deployment profile's host state, 10 → 8. RFC-710 (S20,
  * platform/workspace): the materialization leases are the deployment profile's host state, 8 → 7. RFC-711 (S20,
  * task-execution): the review mutation queue is the application's, the owner heartbeats the driver lifecycle port's and
- * the script dependency builds the host's, 7 → 0.
+ * the script dependency builds the host's, 7 → 0. The exceptions: ten rows left with RFC-733, RFC-735 and RFC-737, 203 → 193.
  */
-const MAX_EXCEPTIONS = 203
+const MAX_EXCEPTIONS = 193
 const MAX_PENDING = 0
 const CORPUS_TIMEOUT = 60_000
 
