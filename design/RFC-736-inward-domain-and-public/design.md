@@ -154,7 +154,7 @@ export interface DatabaseGenerationPointer {
   | `scheduler-audit-s15`                                                                            | “等多久”的写法随端口改                                                                           |
   | `rfc527` 的必填选择                                                                              | 提交参与者的工作区与 `runGit` 加进编译期的锁；“没有作用域时要求给出索引”那条用例随它问的分支删去 |
 
-- **数目**：`names-forwarded-elsewhere` 从 116 降到 113（RFC-735 收在 119，随后的小修已减 3 个），上限同步收紧；`second-names-nobody-takes`、`unreachable-production-files`、各模块“公共符号没有消费者”都保持 0。
+- **数目**：`names-forwarded-elsewhere` 从 115 降到 112（RFC-735 收在 118，随后的小修已减 3 个；2026-12-23 按对账实测订正），上限同步收紧；`second-names-nobody-takes`、`unreachable-production-files`、各模块“公共符号没有消费者”都保持 0。
 - **承担的演进**：RFC-294 design §3 的 `domain`、`application` 两行与 §3.2 做完。没有偏离项，不留临时转出。
 
 ## 4. 失败模式

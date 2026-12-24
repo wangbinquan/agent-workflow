@@ -118,7 +118,7 @@ packages/backend/src/           # 顶层恰好五个名字，由守卫钉住（R
   打进二进制的文件在 `platform/embedded/`；构建时生成的那份会点名模块的文件（取路径，不取代码），是“platform 不点名模块”的具名例外。
 - **整文件转出**（2026-12-23，RFC-733 §1.3）只许出现在合同与装配的位置：`public/`、`composition.ts`、`composition/**`、`application/{ports,adapters}` 里给外来合同起的本模块名字，以及两个具名例外
   （`platform/persistence/persistenceDb.ts`、冻结的 `platform/persistence/migration/legacy/schemaContract.ts`）。位置之外的 21 个已由 RFC-734 解散，由 `rfc734-file-shapes` 钉住；
-  原先点名的第三个例外（`application/workgroup/turnIds.ts`）如今自己声明东西，不再是转出。位置之外零散转出的名字另计，只减不增（RFC-735 收到 119 个）。
+  原先点名的第三个例外（`application/workgroup/turnIds.ts`）如今自己声明东西，不再是转出。位置之外零散转出的名字另计，只减不增（RFC-735 收到 118 个，RFC-736 之后 112 个）。
 - **每个名字都有读者**（2026-12-23，RFC-735）：后台交出的名字有生产读者，第二个名字有人取，端口、服务与仓储声明的操作有生产调用；三个数都是 0，由 `rfc735-export-readers` 与 `rfc735-operation-callers` 判。
   只有测试需要的东西放 `tests/helpers/`；搬不走的接缝名字里写明 `ForTests`，在守卫里逐个列名。冻结的升级路径源码（`platform/persistence/migration/`、`modules/task-execution/infrastructure/migration/`）不计。
 - **不建垃圾桶**：不建 `common/`、`misc/`、`helpers/`；共享物必须有 owner 与 consumer。
@@ -685,11 +685,8 @@ RFC-310 的 development effect journal 是领域恢复，不计作 AtomicApply �
   `selected ?? createLocal…()`”的形状；`cli/` 与 `bootstrap/` 不得互相依赖；
 - SPA 部署标记等展示信息来自 profile 描述，不读端口上的模式字面量。
 
-**现状偏差（2026-11-09）**：选择只在 bootstrap 发生一次已成立（plan S2）。未成立的是模块一侧：模块 composition 里仍有 50 处
-`x ?? create… / compose…(…)`（含换行写法），其中 31 处在未注入时回落到名字带 File / Local / Native 的工厂，另有
-`x === undefined ? create…(` 一类等价写法 15 处，`select*` 助手也还在；profile 的可空选择项在装配处被转回 `undefined` 后走的正是
-这些回退。选择合同是 62 个键的扁平清单，部分槽位的类型取自本地工厂的签名（`typeof compose… / create…`），尚不是“每个模块
-一份类型化的适配器集合”。两项都由 plan S12 清偿（第 1、6 项）。
+**现状偏差（2026-11-09 记，2026-12-23 更新）**：选择只在 bootstrap 发生一次已成立（plan S2）。当时记的两项由 plan S12 清偿：模块 composition 里的 50 处 `x ?? create… / compose…(…)` 与 15 处等价写法
+（第 1 项，RFC-521～528、531、532），以本地工厂签名定型的选择槽位（第 6 项，RFC-531）。余下的是守卫当时不认得的写法——缺省一侧写成名字、函数或带方法的对象——共 14 处，由 RFC-737 收掉。
 
 ### 9.4 进程内不变量
 
@@ -731,7 +728,7 @@ RFC-370 v2 的原则（同一业务路径、端口按语义、崩溃即退出的
 - 启动恢复步骤、runtime 工厂、后台作业工厂与 close participant 由**一份** provider-neutral 程序给出，两种 provider 与两种
   profile 共同消费；两种 provider 产生的有序作业 id 清单必须相同（测试锁定）；
 - 建在已接线的 provider runtime session 上（`bootstrap/daemonProviderRuntimeSession.ts` 的有序启动、逆序停止与排空），补齐阶段
-  （boot-recovery / pre-listen / pre-ready / post-ready）、依赖、就绪、健康与停止回执；
+  （boot-recovery / pre-listen / pre-ready / post-ready）、依赖、就绪与停止回执（2026-12-23 订正：原文另有“健康”。收集过的健康信息没有任何读者，RFC-735 删去；要让人看见后台作业反复失败，是一项产品功能，另立）；
 - 周期作业只声明 cadence / overlap / run，常驻 worker 只声明 start / stop，不得在内部私设 timer；
 - 执行局部的 timer（如节点运行中的心跳）归其 aggregate 生命周期，不进入 daemon 注册表，但必须有 owner 与 stop；
 - 托管 profile 下，后台作业集在实例首次成为 active 时启动，失去执行权即退出进程（RFC-370 的崩溃即退出语义）。
@@ -779,7 +776,7 @@ SQLite → PostgreSQL 的回源决定归 [迁移运行器](../../packages/backen
 - **观测与审计**：`operationId / correlationId / causationId / taskId / nodeRunId` 关联结构化日志与审计，指标按低基数维度聚合。HTTP requestId 只在
   入站适配器映射；机器恢复不读日志文案。已提交事件的三个引用按 §4.1 的约定填（RFC-663 起任务入站命令遵守）。
 - **测试边界**（2026-12-23 改写，RFC-733 §1.5，答 proposal D20）：测试可以 import 它所测模块的内部；第二个模块经它的公开合同、`composition` 或 `tests/helpers/` 的工厂与夹具取。后者不从 public 导出、不进入生产装配。
-  直接伸进两个以上模块内部的测试文件（今天 569 个）是风险信号（§13.6）：进报告、对账时核对，不设上限——每周有十几个正常的新用例属于这一类，挡住它们换不来什么。
+  直接伸进两个以上模块内部的测试文件（写下本条时 569 个，RFC-735 之后 450 个）是风险信号（§13.6）：进报告、对账时核对，不设上限——每周有十几个正常的新用例属于这一类，挡住它们换不来什么。
   （原文“模块可有 `testing/` 工厂与 fake……跨模块集成测试只走双方 public 合同或工厂图的测试装配” → 本条。理由：每个模块一个工厂要改 569 个文件、造约 15 个工厂，保护的是同一件事。）
 - **持久化 schema**：每个模块的 infrastructure 拥有自己的 table / mapper；跨 context 不 import 对方 table 做 join。需要联合投影时，消费方读模型拥有这条语句，
   owner 经 composition 交出无状态的同语句片段（SQL 表达式或子查询，类型由消费方声明）、由 bootstrap 作为入参交入，读模型文件不点名他域的表（不设登记，RFC-676）；
@@ -808,8 +805,8 @@ SQLite → PostgreSQL 的回源决定归 [迁移运行器](../../packages/backen
 - 业务层（domain / application / engine / inbound / platform / 入口根）零部署模式分支；
 - 两种 provider 的生命周期程序产生相同的有序作业清单。
 
-另保留一份很小的已提交计数文件（`KNOWN_VIOLATIONS` 数、值级 SCC、入站 / 传输 → 持久化面、legacy 文件数、facade 数、
-可行动跨 context 边数等）：下降由检查自动接受，上升必须在同一提交里显式改数并写明原因，供评审一眼看到；不设过期、
+另保留一份很小的已提交计数文件（`architecture/counts.json`：`KNOWN_VIOLATIONS` 数、值级 SCC、入站 / 传输 → 持久化面、跨 context 的内部边与 DAG 外的边、
+没有读者的名字等；legacy 文件数与 facade 数随旧目录删除而退役）：下降由检查自动接受，上升必须在同一提交里显式改数并写明原因，供评审一眼看到；不设过期、
 不做 provenance pin。它是“减速带”，不是门。
 
 ### 13.2 按需报告
@@ -837,7 +834,7 @@ RFC-376 阶段 B 将治理切换为硬结构门、文件内双向精确例外与
 - 每条结构锁都有明确的覆盖范围（全仓或指定模块）。后继用锁证明退出门时写明范围；§14 的全仓判据只能由覆盖全仓的门或减速带
   证明（proposal C12、D16）。`composition/` 只装配的收口锁从 task-execution（RFC-414 / RFC-423）推广到全部模块，见 plan S10。
 - 减速带的 `max` 等于实测值：后继收口时收紧所触及的计数，dated review 统一核对（proposal C13）。没有精确清单兜底的计数
-  （legacy 横向文件、`services/` 业务实现、legacy 薄 facade、未消费 public 符号）尤其如此。减速带仍按“实测不高于上限即过”
+  （如各模块未消费的 public 符号）尤其如此。减速带仍按“实测不高于上限即过”
   执行，不改成逐次相等——并发 session 各自下降同一计数时，相等判据会互相打红。（沿革：RFC-479 曾把 `checkCounts` 改成相等判据，
   低于上限也红；2026-11-11 由 RFC-484 改回本条，低于上限只在减速带用例里打印。）
 - 新进入减速带的计数（plan S11）：未消费 public 符号、public 类型污染条数；各模块 `composition/` 的控制流计数在 S10 的收口锁
@@ -881,7 +878,7 @@ RFC-376 阶段 B 将治理切换为硬结构门、文件内双向精确例外与
 
 ## 14. 架构不变量与终局判据
 
-当前值见最近一次 dated review（最近为 [2026-12-22](./review-2026-12-22.md) §3）或按需报告（命令见 [status.md](./status.md)）；本表只保留“不变量 → 终局”。
+当前值见最近一次 dated review（最近为 [2026-12-23](./review-2026-12-23.md) §3：24 行里 20 行成立，第 7、10、12、23 行由 RFC-737 收）或按需报告（命令见 [status.md](./status.md)）；本表只保留“不变量 → 终局”。
 
 | 不变量                                                               | 终局                                            |
 | -------------------------------------------------------------------- | ----------------------------------------------- |
