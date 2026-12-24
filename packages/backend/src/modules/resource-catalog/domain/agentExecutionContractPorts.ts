@@ -7,34 +7,52 @@ interface ManagedContractPort {
   readonly kind: string | null
 }
 
-function executionContractPorts(
-  frontmatterExtra: Record<string, unknown>,
-): ManagedContractPort[] | null {
+/** One contract that an agent declares in its extra frontmatter. */
+export interface DeclaredExecutionContract {
+  readonly contractId: string
+  readonly version: number
+  readonly outputPort: string
+  readonly outputKind: string | null
+}
+
+/**
+ * The contracts an agent declares, read entry by entry like the agent form reads them: an entry that names no contract
+ * is skipped and the others count. `null` means that the agent has no such list.
+ */
+export function declaredExecutionContracts(
+  frontmatterExtra: Readonly<Record<string, unknown>>,
+): readonly DeclaredExecutionContract[] | null {
   const declarations = frontmatterExtra.executionContracts
-  if (!Array.isArray(declarations) || declarations.length === 0) return []
-  const ports = new Map<string, ManagedContractPort>()
-  for (const declaration of declarations) {
-    if (declaration === null || typeof declaration !== 'object' || Array.isArray(declaration)) {
-      return null
-    }
+  if (!Array.isArray(declarations)) return null
+  const declared: DeclaredExecutionContract[] = []
+  for (const declaration of declarations as readonly unknown[]) {
+    if (declaration === null || typeof declaration !== 'object') continue
     const value = declaration as Record<string, unknown>
-    if (
-      typeof value.contractId !== 'string' ||
-      value.contractId.length === 0 ||
-      typeof value.version !== 'number' ||
-      !Number.isInteger(value.version) ||
-      value.version <= 0 ||
-      (value.outputPort !== undefined &&
-        (typeof value.outputPort !== 'string' || value.outputPort.length === 0)) ||
-      (value.outputKind !== undefined &&
-        (typeof value.outputKind !== 'string' || value.outputKind.length === 0))
-    ) {
-      return null
-    }
-    const name = (value.outputPort as string | undefined) ?? EXECUTION_CONTRACT_RESULT_PORT
-    const kind = (value.outputKind as string | undefined) ?? null
-    const previous = ports.get(name)
-    ports.set(name, { name, kind: previous?.kind ?? kind })
+    if (typeof value.contractId !== 'string' || value.contractId.length === 0) continue
+    if (typeof value.version !== 'number') continue
+    if (!Number.isInteger(value.version) || value.version <= 0) continue
+    declared.push({
+      contractId: value.contractId,
+      version: value.version,
+      outputPort: nonEmptyString(value.outputPort) ?? EXECUTION_CONTRACT_RESULT_PORT,
+      outputKind: nonEmptyString(value.outputKind),
+    })
+  }
+  return declared
+}
+
+function nonEmptyString(value: unknown): string | null {
+  return typeof value === 'string' && value.length > 0 ? value : null
+}
+
+function executionContractPorts(
+  frontmatterExtra: Readonly<Record<string, unknown>>,
+): ManagedContractPort[] {
+  const ports = new Map<string, ManagedContractPort>()
+  for (const { outputPort: name, outputKind: kind } of declaredExecutionContracts(
+    frontmatterExtra,
+  ) ?? []) {
+    ports.set(name, { name, kind: ports.get(name)?.kind ?? kind })
   }
   return [...ports.values()]
 }
@@ -83,7 +101,7 @@ function withoutManagedBranchPorts(
  */
 export function reconcileCreatedAgentExecutionContractPorts(input: CreateAgent): CreateAgent {
   const after = executionContractPorts(input.frontmatterExtra)
-  if (after === null || after.length === 0) return input
+  if (after.length === 0) return input
   const outputKinds = new Map(
     after.flatMap((port) => (port.kind === null ? [] : [[port.name, port.kind] as const])),
   )
@@ -108,7 +126,7 @@ export function reconcileUpdatedAgentExecutionContractPorts(
 ): UpdateAgent {
   const before = executionContractPorts(existing.frontmatterExtra)
   const after = executionContractPorts(patch.frontmatterExtra ?? existing.frontmatterExtra)
-  if (before === null || after === null || (before.length === 0 && after.length === 0)) return patch
+  if (before.length === 0 && after.length === 0) return patch
   const outputKindsByPort = new Map(
     after.flatMap((port) => (port.kind === null ? [] : [[port.name, port.kind] as const])),
   )

@@ -103,6 +103,30 @@ describeEachProvider('RFC-359 执行合同资源读取（双引擎，单一实�
     })
   })
 
+  // 导入或接口写进来的声明里混了一条不成形的：表单照样显示其余几条为选中，而这里曾经把整份声明当作没有，再退回旧的
+  // 模板对照表，于是代理发布不成工具，页面上却看不出原因。
+  test('一条不成形的声明不遮住其余的，也不让旧模板的隐式声明顶上来', async () => {
+    const { id, revision } = await seedAgent({
+      digitalEmployeeTemplate: 'code-writing',
+      executionContracts: [
+        { contractId: 'development.implement-change', version: 2 },
+        { contractId: 'development.repair-feedback', version: '1' },
+        null,
+      ],
+    })
+
+    await expect(
+      createExecutionContractResourceAdapter(h.db, () => [
+        { contractId: 'legacy.template', version: 1 },
+      ]).inspect({
+        implementation: { kind: 'agent', agentRef: { id, revision } },
+        expectedOutputPort: 'contract-result',
+      }),
+    ).resolves.toMatchObject({
+      declaredContractRefs: [{ contractId: 'development.implement-change', version: 2 }],
+    })
+  })
+
   test('revision 过期一律拒掉，不放宽它的声明', async () => {
     const { id, revision } = await seedAgent({ executionContracts: [] })
 

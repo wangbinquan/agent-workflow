@@ -1,12 +1,7 @@
-import { z } from 'zod'
 import type { ExecutionContractResourcePort } from '@/modules/execution-contract/composition/required-ports'
 import type { ExecutionContractResourceLookup } from '../ports/executionContractResourceLookup'
+import { declaredExecutionContracts } from '../../domain/agentExecutionContractPorts'
 import { inspectExecutionContractWorkflowDefinition } from '../../domain/executionContractWorkflow'
-const declarationsSchema = z
-  .array(
-    z.object({ contractId: z.string().min(1), version: z.number().int().positive() }).passthrough(),
-  )
-  .max(200)
 export function createExecutionContractResourceAdapterFromLookup(
   lookup: ExecutionContractResourceLookup,
   implicitAgentDeclarations: (input: {
@@ -19,10 +14,7 @@ export function createExecutionContractResourceAdapterFromLookup(
         const agent = await lookup.loadAgent(implementation.agentRef.id)
         if (agent === null || agent.updatedAt !== implementation.agentRef.revision) return null
         const available = agent.outputs.includes(expectedOutputPort)
-        const declared = declarationsSchema.safeParse(agent.frontmatterExtra.executionContracts)
-        const fallbackDeclarations = implicitAgentDeclarations({
-          frontmatterExtra: agent.frontmatterExtra,
-        })
+        const declared = declaredExecutionContracts(agent.frontmatterExtra)
         return {
           kind: 'agent',
           name: agent.name,
@@ -30,7 +22,9 @@ export function createExecutionContractResourceAdapterFromLookup(
           detail: available
             ? `${agent.name}; exact ${expectedOutputPort} output port`
             : `${agent.name}; missing required output ${expectedOutputPort}`,
-          declaredContractRefs: declared.success ? declared.data : fallbackDeclarations,
+          declaredContractRefs:
+            declared?.map(({ contractId, version }) => ({ contractId, version })) ??
+            implicitAgentDeclarations({ frontmatterExtra: agent.frontmatterExtra }),
         }
       }
       const workflow = await lookup.loadWorkflow(implementation.workflowRef.id)
