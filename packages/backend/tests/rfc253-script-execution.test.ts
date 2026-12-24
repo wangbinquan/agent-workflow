@@ -22,8 +22,16 @@ import { join, sep } from 'node:path'
 import type { WorkflowNode } from '@agent-workflow/shared'
 import { extractScriptPorts } from '@/modules/task-execution/domain/scriptPorts'
 import { runManagedProcess } from '@/platform/execution/local/managedProcess'
-import { assembleScriptEnv } from '@/modules/task-execution/infrastructure/local/scriptRun'
-import { readScriptEnv, readScriptLanguage, scriptOutputMode } from '@agent-workflow/shared'
+import {
+  assembleScriptEnv,
+  classifyScriptOutcome,
+} from '@/modules/task-execution/infrastructure/local/scriptRun'
+import {
+  readScriptEnv,
+  readScriptLanguage,
+  SCRIPT_PERMANENT_FAILURE_CODES,
+  scriptOutputMode,
+} from '@agent-workflow/shared'
 
 /**
  * RFC-304 T7 decoupled `assembleScriptEnv` from `WorkflowNode` so capability
@@ -254,6 +262,25 @@ describe('managed process', () => {
       killEscalationGraceMs: 200,
     })
     expect(result.outcome).toBe('timeout')
+  })
+
+  // `sleep 30 &` as the last line of a script: the script ends with 0, its background process keeps the output open. That
+  // is a failure on purpose (the output may be cut off), but the page once said "the script process could not be started".
+  test('a script that leaves a process holding its output is named as such', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rfc253-'))
+    const result = await runManagedProcess({
+      argv: bunInline(
+        `Bun.spawn([process.execPath, '-e', 'setTimeout(() => {}, 30000)'], { stdin: 'ignore', stdout: 'inherit', stderr: 'inherit' }).unref(); process.exit(0)`,
+      ),
+      cwd: dir,
+      env: spawnEnv(),
+      killEscalationGraceMs: 200,
+    })
+    expect(result.exitCode).toBe(0)
+    expect(result.outcome).toBe('child-unkillable')
+    expect(classifyScriptOutcome(result)).toBe('script-process-left-running')
+    // The same script does the same thing again.
+    expect(SCRIPT_PERMANENT_FAILURE_CODES).toContain('script-process-left-running')
   })
 })
 

@@ -495,21 +495,21 @@ export function scriptSensitiveProjection(def: WorkflowDefinition): string // sh
 
 **契约**（纯函数，落 `packages/shared/src/scriptNode.ts`，与 `scriptEnvSuffix` 同源同文件，前端与测试共用）：
 
-| 函数                         | 签名                                                          | 产出                                                                     |
-| ---------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| 函数                         | 签名                                                             | 产出                                                                       |
+| ---------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------- |
 | `buildScriptEnvelopeSnippet` | `(language: ScriptLanguage, ports: readonly string[]) => string` | 信封样例；nonce **从环境读**再拼；ports 为空返回空串（单端口模式不出样例） |
-| `buildScriptInputSnippet`    | `(language: ScriptLanguage, ports: readonly string[]) => string` | 入参读取样例；**含 `AW_PORT_FILE_` 溢出分支**；ports 为空返回空串           |
+| `buildScriptInputSnippet`    | `(language: ScriptLanguage, ports: readonly string[]) => string` | 入参读取样例；**含 `AW_PORT_FILE_` 溢出分支**；ports 为空返回空串          |
 
 **为什么放 shared 而不是前端**：端口名 → 变量名的折叠规则（`scriptEnvSuffix`）已经在 shared，样例必须与
 执行器**同源**才不会漂移；且 AC-39 的「真跑一遍」oracle 在 backend 测试里，需要同一个生成器。
 
 **转义分档**（AC-39 的实质内容——端口名是作者自由文本，`ScriptOutputPortSchema` 只限 1..64 字符）：
 
-| 语言   | 字面量形态                    | 必须转义                                                   |
-| ------ | ----------------------------- | ---------------------------------------------------------- |
-| python | 单引号字符串                  | `\` `'`                                                    |
-| node   | 模板串                        | `` ` `` `\` `${`                                           |
-| bash   | **未加引号定界符**的 heredoc  | `\` `` ` `` `$`（定界符不能加引号——要靠 shell 展开 nonce） |
+| 语言   | 字面量形态                   | 必须转义                                                   |
+| ------ | ---------------------------- | ---------------------------------------------------------- |
+| python | 单引号字符串                 | `\` `'`                                                    |
+| node   | 模板串                       | `` ` `` `\` `${`                                           |
+| bash   | **未加引号定界符**的 heredoc | `\` `` ` `` `$`（定界符不能加引号——要靠 shell 展开 nonce） |
 
 XML 属性引号按端口名内容择 `"` 或 `'`——`envelope.ts` 的 `PORT_OPEN_RE` 两种都收。
 **已知残留（本任务不关，需用户拍板是否加校验）**：端口名**同时**含 `"` 与 `'` 时两种引号都表达不了它，
@@ -549,17 +549,18 @@ XML 属性引号按端口名内容择 `"` 或 `'`——`envelope.ts` 的 `PORT_O
 新增 `failure_code`（`shared/schemas/task.ts:254` 的 `FAILURE_CODES` 组合域里加一支
 `SCRIPT_FAILURE_CODES`，**只进读域与 emit 域、不进 `FOLLOWUP_FAILURE_CODES`**——脚本没有 same-session 补救）：
 
-| code                               | 含义                                                                        | 是否重试                     |
-| ---------------------------------- | --------------------------------------------------------------------------- | ---------------------------- |
-| `script-nonzero-exit`              | 退出码非零                                                                  | 是（D7）                     |
-| `script-timeout`                   | 超时被杀                                                                    | 是                           |
-| `script-envelope-missing`          | 信封模式下没解析到本次 nonce 的信封                                         | 是                           |
-| `script-envelope-malformed`        | 信封 framing 破损（parser 的 `malformedPorts`）                             | 是                           |
-| `script-port-missing`              | 信封里缺声明端口（parser 的 `missingDeclared`，**不会**自动失败，须显式判） | 是                           |
-| `script-interpreter-missing`       | 解释器解析不到                                                              | 否（重试无益，需管理员处理） |
-| `script-deps-install-failed`       | 依赖预装失败                                                                | 否                           |
-| `script-network-fence-unavailable` | `deny` 但围栏能力不可用（D23）                                              | 否                           |
-| `script-spawn-failed`              | 进程起不来                                                                  | 否                           |
+| code                               | 含义                                                                          | 是否重试                     |
+| ---------------------------------- | ----------------------------------------------------------------------------- | ---------------------------- |
+| `script-nonzero-exit`              | 退出码非零                                                                    | 是（D7）                     |
+| `script-timeout`                   | 超时被杀                                                                      | 是                           |
+| `script-envelope-missing`          | 信封模式下没解析到本次 nonce 的信封                                           | 是                           |
+| `script-envelope-malformed`        | 信封 framing 破损（parser 的 `malformedPorts`）                               | 是                           |
+| `script-port-missing`              | 信封里缺声明端口（parser 的 `missingDeclared`，**不会**自动失败，须显式判）   | 是                           |
+| `script-interpreter-missing`       | 解释器解析不到                                                                | 否（重试无益，需管理员处理） |
+| `script-deps-install-failed`       | 依赖预装失败                                                                  | 否                           |
+| `script-network-fence-unavailable` | `deny` 但围栏能力不可用（D23）                                                | 否                           |
+| `script-spawn-failed`              | 进程起不来                                                                    | 否                           |
+| `script-process-left-running`      | 脚本该结束时它启动的进程仍在运行并占着输出（2026-12-23 起；此前误报为上一行） | 否                           |
 
 > **RFC-251 教训**：删/加 failure code 要分清 **emit 域**与**读域**——任务列表整页用 `z.enum` 解析，读域缺一个
 > 历史码会让整页炸。新增码同时进两域即可，但测试要覆盖「历史行 + 新码」的混合分页解析。

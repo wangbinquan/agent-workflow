@@ -5494,6 +5494,10 @@ export const enUS: Resources = {
         'No interpreter for that script language is available on this host.',
       'script-deps-install-failed': 'Installing the script’s dependencies failed.',
       'script-spawn-failed': 'The script process could not be started.',
+      'script-process-left-running':
+        'A process of the script was still running when the script should have ended, and it held the output open.',
+      'script-process-left-running__hint':
+        'End background processes, or redirect their output, before the script exits.',
       'runtime-result-error':
         'The runtime reported a terminal error (auth rejected, usage limit, or a gateway error) — not a prompt or output-protocol problem. See the error detail; retrying the same input will not change it.',
       'runtime-stream-interrupted':

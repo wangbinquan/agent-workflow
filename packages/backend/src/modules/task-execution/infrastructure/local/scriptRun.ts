@@ -272,7 +272,7 @@ export function classifyScriptOutcome(result: ManagedProcessResult): ScriptFailu
       // impl-gate (Codex 6): a surviving descendant holding the pipes open is
       // never a success, even when the parent exited 0 — output may be
       // truncated and something is still running in the worktree.
-      return 'script-spawn-failed'
+      return 'script-process-left-running'
     case 'exited':
       return result.exitCode === 0 ? null : 'script-nonzero-exit'
   }

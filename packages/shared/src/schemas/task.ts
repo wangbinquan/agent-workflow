@@ -306,6 +306,8 @@ export const SCRIPT_FAILURE_CODES = [
   'script-interpreter-missing',
   'script-deps-install-failed',
   'script-spawn-failed',
+  // The script should have ended (often it did, with 0), but a process of it was still running and held its output open.
+  'script-process-left-running',
   // impl-gate M5: stdout exceeded the retained window in single-port mode, so
   // the port value would be missing its head. Distinct from a crash: the
   // script succeeded, the platform simply cannot honour "the value IS stdout".
@@ -318,6 +320,8 @@ export const SCRIPT_PERMANENT_FAILURE_CODES: ReadonlyArray<ScriptFailureCode> = 
   'script-interpreter-missing',
   'script-deps-install-failed',
   'script-spawn-failed',
+  // The same script leaves the same process behind again.
+  'script-process-left-running',
   // Retrying cannot shrink the output; the author has to declare ports or emit
   // less.
   'script-output-truncated',

@@ -12028,6 +12028,9 @@ export const zhCN: Resources = {
       'script-interpreter-missing': '宿主上找不到该脚本语言的解释器。',
       'script-deps-install-failed': '脚本依赖安装失败。',
       'script-spawn-failed': '脚本进程无法启动。',
+      'script-process-left-running': '脚本该结束时，它启动的进程还在运行，并占着输出。',
+      'script-process-left-running__hint':
+        '请在脚本退出前结束后台进程，或把它们的输出重定向到别处。',
       'runtime-result-error':
         '运行时报告了终止错误（鉴权被拒 / 用量额度 / 网关错误），不是提示词或输出协议的问题。详情见错误信息；重试同样的输入不会改变结果。',
       'runtime-stream-interrupted': '运行时输出流在结果安全持久化之前中断。',
