@@ -225,4 +225,4 @@ export interface DatabaseGenerationPointer {
 
 整套里只有一条因本 RFC 红过：`rfc405-port-bindings` 的夹具手写了一个绑定对象，少了 `sessionNotFound` 这个新成员；生产没有错，夹具补上并改成断言“问的是当前那一族”。
 
-CI：`f7e93d591`（run 51473391853）26 格通过、3 格按设计跳过；macOS 端到端那一格没有分到机器（0 步即被取消），`CI required` 因此是红的，不是代码的问题；同一份代码在本机 macOS 上跑过端到端核心集，95 例全部通过。落地之后第一次完整夜跑与 macOS 夜跑记在总纲 plan §1.2。
+CI：`f7e93d591`（run 51473391853）26 格通过、3 格按设计跳过；macOS 端到端那一格没有分到机器（0 步即被取消），`CI required` 因此是红的，不是代码的问题；同一份代码在本机 macOS 上跑过端到端核心集，95 例全部通过。2026-12-24 macOS 端到端由后继 `fc2c535fc` 的 run 51584911554 补上，通过。落地之后第一次完整夜跑与 macOS 夜跑记在总纲 plan §1.2。
