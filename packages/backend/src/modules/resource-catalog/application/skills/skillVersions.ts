@@ -81,12 +81,18 @@ export function createSkillVersions({ rows, reader, writes }: SkillVersionPorts)
       requireVersion(await rows.versions(skill), skill, versionIndex)
       const fence = skillWriteFence(skill, input.expectedToken)
       const { main } = await reader.readSnapshot({ skillId: skill.id, version: versionIndex })
+      // Every version has a SKILL.md. One without it lost its files, and restoring it would empty the skill.
+      if (main === null)
+        throw new NotFoundError(
+          'skill-md-missing',
+          `version ${versionIndex} of skill '${skill.id}' has no SKILL.md; nothing was restored`,
+        )
       const restored = await writes.restore({
         skillId: skill.id,
         version: versionIndex,
         summary: input.reason ? input.reason : `Restored from v${versionIndex}`,
         // With the file the description it declares becomes the current one.
-        description: skillMainDescription(main === null ? null : skillTextView(main, reader)),
+        description: skillMainDescription(skillTextView(main, reader)),
         authorUserId: authority.user.id,
         fence,
       })

@@ -2634,28 +2634,24 @@
       },
       {
         "call": "restore, its files are gone",
-        "answer": "ok 65c3d9030b1478b8",
-        "files": "9a8d34ac7ce7f6f4",
+        "answer": "NotFoundError skill-md-missing: version 1 of skill '<alpha>' has no SKILL.md; nothing was restored",
+        "steps": "4 [versionReader.readSnapshot] 2",
         "sqlite": {
-          "steps": "4 [versionReader.readSnapshot] 3 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 [versionContent.captureVersion] 1 c 1 c 1 c 2 i 3 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 5",
-          "digest": "0b8c7ca764d362d0",
-          "rows": "c9dac7e760e68977"
+          "digest": "02ded48e9d51d713"
         },
         "postgresql": {
-          "steps": "4 [versionReader.readSnapshot] 3 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 [versionContent.captureVersion] 1 c 2 c 2 c 2 i 6 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 7",
-          "digest": "25e716f6730babf2",
-          "rows": "85a350d04d0882a1"
+          "digest": "af0efb6730a1d85b"
         }
       },
       {
         "call": "content, its files are gone",
-        "answer": "NotFoundError skill-md-missing: SKILL.md not found for skill <alpha>",
-        "steps": "2 [content.readMain] 1 [content.readMain threw]",
+        "answer": "ok 101a2ef30e11f33f",
+        "steps": "2 [content.readMain] 3",
         "sqlite": {
-          "digest": "8e166beb2c11db30"
+          "digest": "770c0ec46adc14d1"
         },
         "postgresql": {
-          "digest": "5979967b267d9014"
+          "digest": "31fed1ba8002c9ac"
         }
       }
     ],

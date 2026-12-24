@@ -940,7 +940,7 @@ describe('versions', () => {
   test('the reason given becomes the summary; a file that declares nothing leaves the description empty', async () => {
     const world = skillWorld()
     world.trees.set(1, new Map([['SKILL.md', bytes('no frontmatter')]]))
-    world.trees.set(2, new Map())
+    world.trees.set(2, new Map([['SKILL.md', bytes('---\nname: alpha\n---\nnone')]]))
     const restore = (version: string, reason: string) =>
       world.application.versionCommands.restore(caller(), {
         id: SKILL_ID,
@@ -955,6 +955,20 @@ describe('versions', () => {
       ['it was better', ''],
       ['Restored from v2', ''],
     ])
+  })
+
+  // It used to succeed: the skill was left without a SKILL.md, and so without everything it says.
+  test('a version whose files are gone is refused, and the skill stays as it is', async () => {
+    const world = skillWorld()
+    world.trees.set(2, new Map())
+    const restored = world.application.versionCommands.restore(caller(), {
+      id: SKILL_ID,
+      version: '2',
+      submission: json({ expectedToken: TOKEN }),
+    })
+    await expect(restored).rejects.toBeInstanceOf(NotFoundError)
+    await expect(restored).rejects.toMatchObject({ code: 'skill-md-missing' })
+    expect(world.calls).not.toContain('writes.restore')
   })
 })
 
