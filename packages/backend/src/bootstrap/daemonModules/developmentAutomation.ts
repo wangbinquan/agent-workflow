@@ -151,6 +151,7 @@ export function composeDaemonDevelopmentAutomationModules(input: DaemonDevelopme
       repository.developmentDeliveryProvider.pipeline,
       developmentPurposeRoot.pipeline.staging,
     ),
+    repositoryClaimKeys: repository.developmentCodeHost.claimKeys,
     ...composeDevelopmentMrFactsCollector({
       provider: repository.developmentDeliveryProvider,
       mrFacts: repository.developmentCodeHost.mrFacts,

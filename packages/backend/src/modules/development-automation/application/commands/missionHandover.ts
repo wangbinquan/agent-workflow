@@ -33,6 +33,7 @@ import {
 import { ConflictError, NotFoundError } from '@/platform/errors/domainErrors'
 import { invalidateInFlightAction } from '../actionInvalidation'
 import type { MissionRow, MissionPersistence } from '../ports/missionStore'
+import type { RepositoryCodeHostClaimKeysPort } from '../ports/developmentDelivery'
 import type { FactSnapshotReader, ReconcilerPorts } from '../ports/reconcilerPorts'
 import { parseOr422 } from './commandInput'
 
@@ -42,11 +43,6 @@ export interface MissionHandoverDeps {
   /** attach 的 observe / handoff 的 agent cancel 走这里（RFC-603 起必填）。 */
   readonly ports: Pick<ReconcilerPorts, 'agentLauncher' | 'mrEffects'>
   readonly now: () => number
-  /** attach 的 claim 键推导（装配点注入 repo→provider/project 解析；入参可覆盖）。 */
-  readonly repoBinding?: (repositoryId: string) => {
-    readonly codeHostEndpointRef: string
-    readonly stableProjectRef: string
-  } | null
 }
 
 async function loadMission(deps: MissionHandoverDeps, missionId: string): Promise<MissionRow> {
@@ -194,7 +190,10 @@ export interface AttachMergeRequestResult {
 }
 
 export async function attachMergeRequest(
-  deps: MissionHandoverDeps,
+  deps: MissionHandoverDeps & {
+    /** claim 键的推导：仓库绑定的 provider 与项目；入参给了的以入参为准。 */
+    readonly repositoryClaimKeys: RepositoryCodeHostClaimKeysPort
+  },
   rawInput: unknown,
 ): Promise<AttachMergeRequestResult> {
   const input = parseOr422(attachMergeRequestInputSchema, rawInput)
@@ -217,7 +216,10 @@ export async function attachMergeRequest(
   const mr = observed.observation
 
   // claim 键：入参覆盖 > repo binding 推导；两者皆缺是配置问题，typed 409。
-  const derived = deps.repoBinding?.(mission.repositoryId) ?? null
+  const derived =
+    input.codeHostEndpointRef === undefined || input.stableProjectRef === undefined
+      ? await deps.repositoryClaimKeys.resolve(mission.repositoryId)
+      : null
   const codeHostEndpointRef = input.codeHostEndpointRef ?? derived?.codeHostEndpointRef
   const stableProjectRef = input.stableProjectRef ?? derived?.stableProjectRef
   if (codeHostEndpointRef === undefined || stableProjectRef === undefined) {

@@ -1,13 +1,14 @@
 // RFC-597 — development-automation 的装配不再接受缺省的 provider（RFC-294 W4-E8 第一步：可选袋的装配边界）。
 //
-// 为什么存在：`composeDevelopmentAutomation` 的 11 个 provider（需求源、两个动作启动器、审批网关、候选派生 / 发布链 / 冲突合并、仓库远端、
-// MR 效果、流水线证据、MR 事实采集）原先都是可选成员，没给的不进 `ReconcilerPorts`，mission 走到那一步被 `*-not-wired` 挡下。生产上只有
+// 为什么存在：`composeDevelopmentAutomation` 的 provider（当时 11 个：需求源、两个动作启动器、审批网关、候选派生 / 发布链 / 冲突合并、
+// 仓库远端、MR 效果、流水线证据、MR 事实采集）原先都是可选成员，没给的不进 `ReconcilerPorts`，mission 走到那一步被 `*-not-wired` 挡下。生产上只有
 // daemon 调它、11 个都给；“没给”只在用例里出现，但出过事（dual-provider-parity-audit-2026-09-04 F-H2-2：PostgreSQL daemon 漏了两个启动器，
-// `01e4b1b7b` 修复）。现在 11 个归在必填的 `DevelopmentAutomationProviders` 下，漏给即编译错误。锁四件事：
-// ① `DevelopmentAutomationProviders` 恰好是这 11 个成员、都没有 `?`；装配入参继承它、自己不再声明这些名字（判据带负对照）。
+// `01e4b1b7b` 修复）。现在它们归在必填的 `DevelopmentAutomationProviders` 下，漏给即编译错误；后来的第 12 个（按仓库推导合并请求记在哪个
+// 代码托管、哪个项目上）曾是命令里一个从没人传的可选函数，“关联合并请求”因此推导不出来。锁四件事：
+// ① `DevelopmentAutomationProviders` 恰好是这 12 个成员、都没有 `?`；装配入参继承它、自己不再声明这些名字（判据带负对照）。
 // ② 装配不再按“某个 provider 给没给”分支：没有以它为条件的条件表达式与 `if`、没有 `deps.<provider>!`；端口与物化器逐个读
 //    `deps.<provider>`（判据带负对照）。
-// ③ 用例的测试替身给全 11 个 provider，每个方法一被调用就抛出带名字的错误。
+// ③ 用例的测试替身给全 12 个 provider，每个方法一被调用就抛出带名字的错误。
 // ④ 编译期：`DevelopmentAutomationProviders` 没有可选键（typecheck 执行；daemon 漏给由 `tsc` 在装配处报错）。
 //
 // 覆盖范围（C12）：① ② 只读模块装配文件；③ 跑替身；④ 由 typecheck 执行。行为由既有用例覆盖（调用装配的 9 个用例文件）。RFC-359 的 P0 变异
@@ -39,6 +40,7 @@ const PROVIDERS = [
   'mrEffects',
   'pipelineEvidence',
   'repoRemote',
+  'repositoryClaimKeys',
   'requirementSource',
   'scriptLauncher',
 ] as const
@@ -165,7 +167,7 @@ function providerAssignments(path: string, text: string): string[] {
 describe('RFC-597 —— development-automation 的装配不再接受缺省的 provider', () => {
   const text = readFileSync(COMPOSITION, 'utf8')
 
-  test('11 个 provider 都必填，装配入参继承具名接口', () => {
+  test('12 个 provider 都必填，装配入参继承具名接口', () => {
     expect(providerShape(parse(COMPOSITION, text))).toEqual({
       providers: [...PROVIDERS],
       optionsOwnProviders: [],
@@ -226,7 +228,7 @@ describe('RFC-597 —— development-automation 的装配不再接受缺省的 p
     ).toEqual(['2: branch on agentLauncher', '3: conflictMerge!', '6: branch on mrEffects'])
   })
 
-  test('测试替身给全 11 个 provider，每个方法被调用就抛出带名字的错误', () => {
+  test('测试替身给全 12 个 provider，每个方法被调用就抛出带名字的错误', () => {
     const providers = unusedDevelopmentProviders()
     expect(Object.keys(providers).sort()).toEqual([...PROVIDERS])
     const ports = providers as unknown as Record<string, Record<string, () => unknown>>
@@ -240,7 +242,7 @@ describe('RFC-597 —— development-automation 的装配不再接受缺省的 p
         }
       }),
     )
-    expect(calls.length).toBe(27)
+    expect(calls.length).toBe(28)
     expect(calls.filter((line) => !line.endsWith(' is not used by this test'))).toEqual([])
     expect(calls).toContain('agentLauncher.launch: agentLauncher.launch is not used by this test')
   })

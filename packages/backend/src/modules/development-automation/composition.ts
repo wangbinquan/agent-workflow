@@ -63,6 +63,7 @@ import type { AdmissionLookup } from './application/ports/admissionLookup'
 import type { DevelopmentMissionAutomation } from './application/ports/developmentMissionAutomation'
 import type { MissionPersistence } from './application/ports/missionStore'
 import type { PlaybookSagaPersistence } from './application/ports/playbookSagaStore'
+import type { RepositoryCodeHostClaimKeysPort } from './application/ports/developmentDelivery'
 import type {
   ActionTemplatePersistence,
   VerificationProfilePersistence,
@@ -193,6 +194,8 @@ export interface DevelopmentAutomationProviders {
   readonly mrEffects: MrEffectsPort
   /** integration 模块组装的 pipeline provider 执行面。 */
   readonly pipelineEvidence: PipelineEvidencePort
+  /** integration 模块组装的认领键解析：一个仓库绑定在哪个 provider 的哪个项目上。 */
+  readonly repositoryClaimKeys: RepositoryCodeHostClaimKeysPort
   /** 装配点组装的 MR facts 采集面。 */
   readonly mergeRequestFacts: MergeRequestFactsCollectorPort
   /** source-control 组装的 conflict merge（prepare/finish/discard）；工作区根由本装配补齐。 */
@@ -409,7 +412,11 @@ function composeDevelopmentAutomationFromPersistence(
     drive: (missionId, options) => drive(missionId, options),
     confirmNoChange: (rawInput) => confirmNoChange(reconcileDeps, rawInput),
     handoff: (rawInput) => handoffMission(reconcileDeps, rawInput),
-    attachMr: (rawInput) => attachMergeRequest(reconcileDeps, rawInput),
+    attachMr: (rawInput) =>
+      attachMergeRequest(
+        { ...reconcileDeps, repositoryClaimKeys: deps.repositoryClaimKeys },
+        rawInput,
+      ),
     resume: (rawInput) => resumeMission(reconcileDeps, rawInput),
     submitAnswers: (rawInput) =>
       submitMissionAnswers({ store, snapshots, requirement: materializer, ports, now }, rawInput),

@@ -113,7 +113,7 @@ function notUsed(member: string): () => never {
 }
 
 /**
- * RFC-597 — `composeDevelopmentAutomation` requires every provider (the daemon gives all eleven). A test that exercises
+ * RFC-597 — `composeDevelopmentAutomation` requires every provider (the daemon gives all twelve). A test that exercises
  * only some of them spreads these first and gives its own after. Every method throws a named error, so a test that
  * reaches a provider it did not give fails loudly instead of being blocked as "not wired" (RFC-603: no use case has that
  * state any more). Each port lists its methods, so the compiler checks the doubles are complete.
@@ -157,6 +157,7 @@ export function unusedDevelopmentProviders(): DevelopmentAutomationProviders {
       trigger: notUsed('pipelineEvidence.trigger'),
       rerun: notUsed('pipelineEvidence.rerun'),
     },
+    repositoryClaimKeys: { resolve: notUsed('repositoryClaimKeys.resolve') },
     mergeRequestFacts: { collect: notUsed('mergeRequestFacts.collect') },
     conflictMerge: {
       prepare: notUsed('conflictMerge.prepare'),
@@ -177,7 +178,11 @@ export function reconcilerPortsFor(
   db: PersistenceDb,
   overrides: Partial<ReconcilerPorts> = {},
 ): ReconcilerPorts {
-  const { requirementSource: _requirementSource, ...providers } = unusedDevelopmentProviders()
+  const {
+    requirementSource: _requirementSource,
+    repositoryClaimKeys: _repositoryClaimKeys,
+    ...providers
+  } = unusedDevelopmentProviders()
   const templates = createActionTemplatePersistence(db)
   const profiles = createVerificationProfilePersistence(db)
   return {

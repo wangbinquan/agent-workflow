@@ -12,7 +12,12 @@
 // 三新点 + typed 错误码。命令层多断言收单 test 防 --randomize。
 
 import { describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { ulid } from 'ulid'
+import { composeDevelopmentAutomation } from '@/modules/development-automation/composition'
+import { createLocalVerificationCommandEffectsFactory } from '@/modules/development-automation/composition/localVerificationCommands'
 
 import {
   attachMergeRequest,
@@ -30,6 +35,10 @@ import { createUser } from './helpers/userFixture'
 import { buildPr3Fixture, type ProviderPr3Fixture } from './helpers/rfc310Pr3Fixture'
 import { describeEachProvider } from './helpers/eachProvider'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
+import {
+  composeStandaloneDevelopmentAutomationSelections,
+  unusedDevelopmentProviders,
+} from './helpers/developmentAutomation'
 import { missionEffectState } from './helpers/developmentEffects'
 
 async function seedMission(
@@ -119,8 +128,23 @@ function unobservable(): MrEffectsPort {
   }
 }
 
+/** The key the repository is bound to, and the repositories somebody asked about. */
+function boundTo(key: { codeHostEndpointRef: string; stableProjectRef: string } | null) {
+  const asked: string[] = []
+  return {
+    asked,
+    repositoryClaimKeys: {
+      async resolve(repositoryId: string) {
+        asked.push(repositoryId)
+        return key
+      },
+    },
+  }
+}
+
 function handoverDeps(fx: ProviderPr3Fixture, mrEffects?: MrEffectsPort) {
   return {
+    repositoryClaimKeys: boundTo(null).repositoryClaimKeys,
     store: fx.deps().store,
     snapshots: fx.snapshots,
     // RFC-603: the ports are required; a test that does not attach leaves MR effects to the helper's double.
@@ -354,6 +378,76 @@ describe('rfc310 pr7b — attach command', () => {
       expect(mergedRow.terminalKind).toBe('merged')
       // plan 在、无 publication receipt → unfulfilled（不是 success，只是被外部合入截断）。
       expect(mergedRow.terminalUploadFulfillment).toBe('unfulfilled')
+    }, 120_000)
+  })
+})
+
+// The page offers "derive from the repository" and starts with it. The command had an optional function for that which
+// nobody passed, so every attach that left the key open ended in `mr-binding-unresolved`.
+describe('attach — the key somebody leaves open comes from the repository', () => {
+  describeEachProvider('provider', (harness) => {
+    test('nothing given, only the project given, both given', async () => {
+      const fx = await buildPr3Fixture({ db: harness.db })
+      const claimed = async (
+        codeHostEndpointRef: string,
+        stableProjectRef: string,
+        mrIid: string,
+      ) => (await fx.store.findMrClaim({ codeHostEndpointRef, stableProjectRef, mrIid }))?.missionId
+      const attach = async (mrIid: string, given: Record<string, string>) => {
+        const missionId = await seedMission(fx.store, { automationMode: 'tracking-only' })
+        const bound = boundTo({ codeHostEndpointRef: 'gitlab', stableProjectRef: 'grp/repo' })
+        await attachMergeRequest(
+          {
+            ...handoverDeps(fx, observing('opened', 'ab'.repeat(20))),
+            repositoryClaimKeys: bound.repositoryClaimKeys,
+          },
+          { missionId, mrIid, ...given },
+        )
+        return { missionId, asked: bound.asked }
+      }
+
+      const open = await attach('21', {})
+      expect(open.asked).toEqual([(await fx.store.getMission(open.missionId))!.repositoryId])
+      expect(await claimed('gitlab', 'grp/repo', '21')).toBe(open.missionId)
+
+      const project = await attach('22', { stableProjectRef: 'grp/fork' })
+      expect(await claimed('gitlab', 'grp/fork', '22')).toBe(project.missionId)
+
+      const both = await attach('23', { codeHostEndpointRef: 'github', stableProjectRef: 'o/r' })
+      expect(both.asked).toEqual([])
+      expect(await claimed('github', 'o/r', '23')).toBe(both.missionId)
+    }, 120_000)
+
+    test('the composed module asks the resolver it was given', async () => {
+      const fx = await buildPr3Fixture({ db: harness.db })
+      const missionId = await seedMission(fx.store, { automationMode: 'tracking-only' })
+      const appHome = mkdtempSync(join(tmpdir(), 'aw-attach-'))
+      try {
+        const module = composeDevelopmentAutomation({
+          ...composeStandaloneDevelopmentAutomationSelections({ db: harness.db, appHome }),
+          ...unusedDevelopmentProviders(),
+          mrEffects: observing('opened', 'ab'.repeat(20)),
+          repositoryClaimKeys: boundTo({
+            codeHostEndpointRef: 'gitlab',
+            stableProjectRef: 'grp/composed',
+          }).repositoryClaimKeys,
+          verificationCommands: createLocalVerificationCommandEffectsFactory(),
+          db: harness.db,
+          appHome,
+        })
+        await module.attachMr({ missionId, mrIid: '24' })
+      } finally {
+        rmSync(appHome, { recursive: true, force: true })
+      }
+      expect(
+        (
+          await fx.store.findMrClaim({
+            codeHostEndpointRef: 'gitlab',
+            stableProjectRef: 'grp/composed',
+            mrIid: '24',
+          })
+        )?.missionId,
+      ).toBe(missionId)
     }, 120_000)
   })
 })
