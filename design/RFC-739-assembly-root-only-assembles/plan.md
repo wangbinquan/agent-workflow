@@ -6,7 +6,7 @@
 
 | 编号 | 内容                                                                                                                                                                                      | 依赖                                 | 做完的样子                                                                                                      |
 | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
-| T1   | 三件套、登记、设计门                                                                                                                                                                      | —                                    | 设计门 22 条发现已折入（design §13）                                                                            |
+| T1   | 三件套、登记、设计门                                                                                                                                                                      | —                                    | 设计门 22 条、复看 14 条都已折入（design §13）                                                                  |
 | T2   | platform 的机制（§6）：关库、`settleBoth`、`logsFailure`、本机错误的文字、stderr 的一行；线程入口的路径；任务镜像助手；维护线程挑零件的检查；schema 头的缓存；`managedProcessOutputProbe` | T1                                   | `bootstrap/` 里不再有算一次的缓存与命令循环；后面几项都用它                                                     |
 | T3   | §2.1、§2.2 与 §2.7 的身份一项：评审交接、评审运行、记忆提炼、协作、洞察、本机身份；端口改必填                                                                                             | T2                                   | 每样有单元测试；两个函数各有走生产装配的用例，两个引擎各一次                                                    |
 | T4   | §2.3～§2.6、§2.8 与 §3：后台一拍、画像与主机检查、启动步骤、演示内容、会话的句柄；`unstarted` 的启动块进测试助手                                                                          | T2；与 T3 有共同改的文件，接在它之后 | `daemonApplication`、`daemonSession`、`daemonHttpComposition`、两份画像、`crewstationMaintenance` 装配规则 0 处 |
@@ -22,8 +22,8 @@
 ## 2. 依赖与次序
 
 - T2 最先：后面每一项都要用它的几个小函数。
-- T5 与 T3、T4 只在 `crewstationMaintenance.ts`、`commandBootstraps.ts`、`deployment.ts`、`standalone.ts` 上相遇，可以同时做，由一个人合。
-- 几项都会改的文件：`daemonApplication.ts`（T3、T4）、`daemonSession.ts`（T2、T3、T4）、`daemonHttpComposition.ts`（T2、T3）、`commandBootstraps.ts`（T2、T3、T5）、`crewstationMaintenance.ts`（T2、T4）、`deployment.ts`（T5、T6）、`persistenceHead.ts`（T2、T5）、`main.ts`（T2、T6）。
+- T5 与 T3、T4 只在 `commandBootstraps.ts`、`standalone.ts`（子进程从哪里取）上相遇，可以同时做，由一个人合。
+- 几项都会改的文件：`daemonApplication.ts`（T3、T4）、`daemonSession.ts`（T2、T3、T4）、`daemonHttpComposition.ts`（T2、T3）、`commandBootstraps.ts`（T2、T3、T5）、`crewstationMaintenance.ts`（T2、T4）、`standalone.ts`（T4、T5）、`crewstation.ts`（T2、T4）、`deployment.ts`（T5、T6）、`persistenceHead.ts`（T2、T5）、`main.ts`（T2、T6）。
 - 没有 PR 拆分：本仓直接在 main 上提交；分几笔提交时每一笔都自己站得住。
 
 ## 3. 要一起改的登记与用例
@@ -43,14 +43,28 @@
 **按旧路径读源码的用例**
 
 - 换库：`rfc349-provider-completeness`、`rfc359-w5-t19-provider-branch`、`rfc284-spawn-site-ratchet`、`rfc637-receipt-export-guards`、`rfc223-pr5-boot-restore-wiring`、`rfc626-direct-single-pass`、`rfc395-t19-migration-prep`、`auto-upgrade-quiet-notice`、`rfc398-wal-sidecar-open`、`cli`、`cli-embedded-migrations`、`rfc715-restore-operation-guards`、`rfc716-backup-publication-guards`、`rfc532-deployment-database-installation-selection-boundary`、`rfc395-r2-history`、`rfc714-provider-switch-after-freeze-guard`。
-- 启动步骤：`rfc359-w3-t15-boot-step-parity`、`rfc395-epoch2-boot-step-contract`、`rfc474-entry-adapter-bootstrap-assembly`、`rfc359-w3-t4-boot-recovery`、`rfc359-t7c-task-delete-recovery`、`rfc359-t7d-postgresql-skill-catalog-boot`、`skill-boot-verify`、`rfc385-execution-generation-guard`。
-- 线程、会话与其余：`rfc370-v9-maintenance-worker-entry`、`rfc633-statistics-read-worker-entry`、`rfc629-ci-optimization-invariants`、`backendBatchPurityAnalyzer`、`rfc383-daemon-employee-automation-bundles`、`rfc317-work-start-bind`、`rfc436-module-inbound-http-bindings`、`rfc713-provider-switch-detached-work`、`rfc713-application-work-guard`、`rfc202-source-locks`、`source-text-rfc066-pr-b-guards`。
+- 启动步骤：`rfc359-w3-t15-boot-step-parity`、`rfc395-epoch2-boot-step-contract`、`rfc474-entry-adapter-bootstrap-assembly`、`rfc359-w3-t4-boot-recovery`、`rfc359-t7c-task-delete-recovery`、`rfc359-t7d-postgresql-skill-catalog-boot`、`skill-boot-verify`、`rfc385-execution-generation-guard`、`rfc370-task-deletion-root-bindings`、`rfc671-tasks-list-topic-websocket-exit-boundary`、`rfc359-w3-t14-serve-daemon`。
+- 线程、会话与其余：`rfc370-v9-maintenance-worker-entry`、`rfc633-statistics-read-worker-entry`、`rfc629-ci-optimization-invariants`、`backendBatchPurityAnalyzer`、`rfc383-daemon-employee-automation-bundles`、`rfc317-work-start-bind`、`rfc436-module-inbound-http-bindings`、`rfc713-provider-switch-detached-work`、`rfc713-application-work-guard`、`rfc712-application-work-guard`、`rfc202-source-locks`、`source-text-rfc066-pr-b-guards`、`rfc724-workspace-prune-boundary`、`rfc370-v4-durable-image-upgrade`（“能不能换镜像”的原句）、`rfc346-system-operations-cli`、`rfc271-cli`、`rfc347-identity-access-runtime`；改名的两个：`rfc468-node-run-mint-split`、`rfc326-tx-primitives-equivalence`。
+
+**要求的正是设计要拿掉的写法**（不是写错了：规则随设计改，用例改成锁住新的写法，或改成看行为）：
+
+| 用例                                                                             | 它要求什么                                                      | 设计哪里拿掉了                    |
+| -------------------------------------------------------------------------------- | --------------------------------------------------------------- | --------------------------------- |
+| `architecture/rfc389-maintenance-worker-root`、`rfc338-maintenance-architecture` | `maintenanceWorkerEntries.ts` 里那个三元式逐字相同、没有 import | §6 线程入口的路径                 |
+| `rfc311-backup-worker-fallback`、`rfc457-services-platform-mechanisms`           | `systemProviderBackup.ts` 里同样的三元式                        | 同上                              |
+| `rfc541-maintenance-worker-effect-modules-boundary`                              | 入口按名字挑模块的原句                                          | §2.8                              |
+| `architecture/rfc391-neutral-daemon-graph`                                       | `daemonApplication.ts` 里有查步骤表的原句                       | §2.5：`providerBootStep`          |
+| `rfc370-v9-sqlite-root-selections`                                               | `daemonApplication.ts` 里核对数据库的原句，且在某一句之前       | §2.5：`requireDeploymentProvider` |
+| `rfc370-startup-lease-root-wiring`                                               | 启动凭据在 `daemonApplication.ts` 里取                          | §2.5：由会话交                    |
+| `rfc213-dev-startup-root-inverse` 与它的助手                                     | `runtime-declarations` 一步的原文与文件字节数之差               | §2.5                              |
+
+**红不红看最后怎么写**，集中验证时留意：`rfc349-postgresql-daemon-system-identity`、`rfc370-archive-content-root-bindings`、`rfc341-collaboration-source-locks`、`rfc535-session-terminal-watch-and-instance-side-tables-boundary`、`rfc552-public-operations-exemption-lock`、`rfc639-identity-access-authentication-family-boundary`、`rfc651-legacy-test-database-explicit-seam-boundary`、`rfc654-te-collab-table-access-boundary`、`rfc659-account-directory-reads-boundary`、`rfc660-reference-checks-boundary`、`rfc667-acl-roster-owner-contributions-boundary`、`rfc668-realtime-topics-owner-instances-boundary`、`architecture/rfc431-standalone-selections`、`architecture/rfc717-archive-member-guards`。
 
 **按旧形状给替身的用例**：平台事件入口（`crewStationEvents`，约十五处）、步数警告（`rfc310-digital-employee-os-worker`、`rfc712-provider-switch-after-reply-work`）、主机检查（`rfc394-deployment-profile`、`rfc130-git-version-gate`、`rfc394-start-sequence`、`rfc709-start-command-host-state`）、外接部署的核对（`rfc370-purpose-root-selection` 等）、句柄的错误码（`rfc370-root-background-bindings`、`rfc633-statistics-bootstrap-bindings`）。
 
 **升级矩阵**：`tests/helpers/releaseUpgrade/startPreload.ts` 整个替换“组装本机依赖”的那个模块来换上固定的输入，所以它单独成一个文件（`composition/localEpochSwitch.ts`），装配命令的文件从那里取它。
 
-**“这里没有 X”的断言**：读这些文件、断言里面没有某段文字的约 83 处。文件搬走或改短之后它们永远是绿的：改成读新位置，或者由新的规则代替，不能原样留着。
+**“这里没有 X”的断言**：读这些文件、断言里面没有某段文字的有 121 处，在 50 个文件里。文件搬走或改短之后它们永远是绿的：改成读新位置，或者由新的规则代替，不能原样留着。
 
 ## 4. 验收清单
 
