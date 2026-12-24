@@ -346,6 +346,7 @@
 | — | **2026-12-23 对账**（[review-2026-12-23](./review-2026-12-23.md)，收口之前） | 以下为其后关闭的后继：plan §0 第 10 条按这一行之后的行数计 | — |
 | W9-D 第五步 | [RFC-737](../RFC-737-closing-review-gaps/proposal.md) | 收口之前独立对账查出的缺口（§14 第 7、10、12、23 行与层次矩阵的一条方向）：任务模块里六个自己排定时器的循环成为生命周期程序里六个有名字的作业，声明的停止时限就是生效的；380 个装配文件只构造与传递（167 → 0）；14 处替身改必填或删除；模块内各层的方向是一张机器核对的表，infrastructure 取 composition 14 → 0；任务页的“最新一次运行”按 `seq`；六条不变量的文字与守卫一致；看得见的变化五处（其 proposal §4）；实现 `92d6ff978`～`a3c1c1461` 四个提交（CI run 51584911554 全部通过，含 macOS 端到端，见其 design §12） | `architecture/rfc737-recurring-loops`（48 处常驻循环逐个登记）、`rfc515-composition-assembly-only`（按类型判全部装配文件）、`rfc521-composition-adapter-fallbacks`（88 处缺省分 14 类）、`architecture/rfc294-review-module-layer-rules` 与 `rfc376-structural-guards`（`module-layer-violations` 按 `MODULE_LAYERS`）、`rfc374-node-run-order-guard`（前后端）、`rfc721-single-error-family-boundary` 与 `rfc662-transport-neutral-error-categories-boundary`（44 处应答、1,123 个错误码），各有负对照；覆盖：全 src 与前端；余项：技能用例迁出 `legacy/` 连同技能存储的缺省 → RFC-738；其余 14 处 infrastructure 缺省、没有人传的选项 → RFC-735 §7；落地后第一次完整夜跑与 macOS 夜跑待补 |
 | W9-D 第六步 | [RFC-738](../RFC-738-skill-use-cases/proposal.md) | 对账的发现 7：技能的建、存、写删文件、删除、版本与压缩包导入归 `application/skills/`，不做 IO 的规则归 `domain/skills/`，`resource-catalog/infrastructure/legacy/`（21 个文件）删空；内容存储由部署一次选定、整个传，九个本机工厂的 `db` 必填；旧操作的恢复拆成锁、日志、判据、动文件四处；看得见的变化三处（其 proposal §4）；实现 `a1778a70b`～`bb44d259d` 九个提交（主 CI run 51624443401 有 26 格通过、3 格按设计跳过，macOS 端到端排队 16 分钟没有分到机器、以 0 步取消；Windows 平台与维护浸泡两条通过，见其 design §14） | `rfc738-skill-use-cases-application-boundary`（旧目录不回来、不被点名；用例与规则在各自的家里、不向外取；谁能造出或转交技能存储、谁能用写入场景，各写死一份名单，名单里也没有“没给就用另一份”；顶层没有技能专用的文件；各有反例）、`rfc738-skill-files-goldens` 与 `rfc738-skill-rows-goldens`（两个引擎、四种内容放法，852 次调用）；覆盖：技能的全部操作、启动步骤与维护作业；收口时按 C13 把落后的上限收紧到实测：转出的名字 112 → 107、模块级单例例外 203 → 193、事务作用域三个下限、能力对 10 → 2、选取运行的例外冻结集 5 → 4，另把 RFC-311 那条认不出今天写法的无界读上限换成精确名单（“RFC-294 收口前把上限量了一遍”）；余项：改动之前就有、改了会有人看得见的四处，写在 `docs/audit-backlog.md`；落地后第一次完整夜跑与 macOS 夜跑待补 |
+| — | **2026-12-24 对账**（[review-2026-12-24](./review-2026-12-24.md)，收口之前第二次） | 以下为其后关闭的后继：plan §0 第 10 条按这一行之后的行数计 | — |
 
 2026-12-04 对账补登最后 13 行（[review-2026-12-04](./review-2026-12-04.md) F20）：RFC-476～478、544、546 与 RFC-571 起的后继此前只记在各自三件套与 `STATE.md`，按族补齐；此后每个后继收口时追加一行（§0 第 11 条）。
 
@@ -1665,6 +1666,8 @@ provenance 按 RFC-395 design §5.1 不建列；先后判据只用 `seq`（RFC-3
 - **RFC-736（里面三层只往里取，Done，见 §1.2）**：RFC-735 的计数量出来的 23 处与应用层经平台转手的 8 处。
 - **收口之前的独立对账**（[review-2026-12-23](./review-2026-12-23.md)）：§14 四行与层次矩阵的一条方向不成立，三处守卫只认得其中一种写法。两个后继：[RFC-737](../RFC-737-closing-review-gaps/proposal.md)（常驻作业都登记、装配只装配、没有替身、先后只看 `seq`、守卫的文字与范围一致；Done，2026-12-24，见 §1.2），
   [RFC-738](../RFC-738-skill-use-cases/proposal.md)（技能的用例迁出 `resource-catalog/infrastructure/legacy/`，目录删除；Done，2026-12-24，见 §1.2）。
+- **第二次收口之前的独立对账**（[review-2026-12-24](./review-2026-12-24.md)）：RFC-737、RFC-738 的结论成立；`bootstrap/` 里 RFC-737 判为“程序本身”的部分仍有业务判断、查库与整套换库程序，另有余项没有归处、登记与守卫的几处出入。
+  七条由 [RFC-739](../RFC-739-assembly-root-only-assembles/proposal.md)（装配根只装配；Draft）全部承担。
 - **收口**：AC-18 核对、code map 与 onboarding 文档（2026-12-23 已先写好：`docs/code-map.md`、`docs/architecture.md`，路径与行数由 `docs-code-map` 用例核对；收口时再对一遍）、完整端到端的证据。前置：§5 其余各行全部完成，含 W4-E5 第二步。
 
   | 裁定（RFC-733 design §1） | 今天（实测，2026-12-23） | 判据 | 由谁 |
@@ -1719,7 +1722,9 @@ provenance 按 RFC-395 design §5.1 不建列；先后判据只用 `seq`（RFC-3
 | 6 之后 | 里面三层只往里取（[RFC-736](../RFC-736-inward-domain-and-public/proposal.md)）：层次矩阵（AC-1）只差的三行 | **已完成（2026-12-23）**，见 §1.2 |
 | 6 之后 | 对账的发现 1～6、9、11、12（[RFC-737](../RFC-737-closing-review-gaps/proposal.md)） | **已完成（2026-12-24）**，见 §1.2 |
 | 6 之后 | 对账的发现 7：技能的用例迁出 `infrastructure/legacy/`（[RFC-738](../RFC-738-skill-use-cases/proposal.md)） | **已完成（2026-12-24）**，见 §1.2 |
+| 6 之后 | 第二次对账的七条：装配根只装配（[RFC-739](../RFC-739-assembly-root-only-assembles/proposal.md)） | Draft，2026-12-24 |
 | 7 | W9-D 收口（§4.6） | 以上各行与 W4-E5 第二步全部完成之后，含 AC-18 |
+| 等用户 | [RFC-732](../RFC-732-code-capability-merge/proposal.md) §3 列出的五件产品事项：没有前端调用方的七个 `/api/code/*` 读端点、没有页面挂载的四个前端文件、指向不存在页面的四个修复链接、`repo_capability_config` 没有写者、仓库属于哪个代码平台的两份判断 | 各自接上、保留还是删除，由用户定；不挡任何一行 |
 | 等用户 | W4-E5 第二步：持久、可取消的叙述记录（[RFC-731](../RFC-731-change-narrative-record/proposal.md)） | 2026-12-23 草案已写好，等用户确认它的 proposal §4；不挡 1～6。第 7 项要求它完成，或由用户裁定移出必选范围 |
 | 不归本线 | 发布升级夜跑在 Windows 上恒为浅克隆（RFC-705 的 `69b8b871a`） | 待用户指定谁来修。分片 2/4 的估算与并发上限不必再动：R50 第二步之后，两个语料单元合计峰值由 14～16 GB 降到 7～8 GB（见表后） |
 
@@ -1970,7 +1975,7 @@ AC-15 的用例见各后继的 design（S20 七族 §8、RFC-711～714），AC-1
 - [x] S21 业务规则归位（2026-12-18：RFC-719、RFC-720 Done；余项按 §3 S21 的“余项与 owner”交 W9-C2 与 run-observability）；
 - [x] W9-E（2026-12-18，RFC-715～718）、W9-C2（2026-12-18，RFC-721～723）、W5（2026-12-20，RFC-724～729）按退出门完成（2026-12-22 对账复核成立；W5 的余项见 §4.3）；
 - [x] W4-E8（2026-12-23，RFC-732）；
-- [ ] W4-E5 第二步（RFC-731，草案等用户确认）完成，再完成 W9-D 最终收口（RFC-733～738 与 §4.6 的核对）。W8 仍为另行批准的可选能力；
+- [ ] W4-E5 第二步（RFC-731，草案等用户确认）完成，再完成 W9-D 最终收口（RFC-733～739 与 §4.6 的核对）。W8 仍为另行批准的可选能力；
 - [ ] design §14 的终局判据全部成立（含 2026-11-09 新增的 5 条）；
 - [x] AC-15～AC-17 的 §7.1 场景逐项有证据，未覆盖的失败分支明确留作缺口（2026-12-23：AC-15 见各后继的 design，AC-16、AC-17 见 [acceptance-ac16-ac17-2026-12-22.md](./acceptance-ac16-ac17-2026-12-22.md)，仍弱的地方在该文 §9）；
 - [ ] 在途 task、历史行、API / MCP / WS 兼容与完整 E2E 有证据；

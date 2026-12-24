@@ -6236,10 +6236,11 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
 - **`config.json` 里收下却没有人读的键，还有三个**（读码，2026-12-24；与上文 B95 第 1 条的 `largeOutputThresholdBytes` 同类）：`memoryInjectionBudget`（RFC-041 说管理员能改每个范围注入多少记忆，读它的那条线从未接上，一直用默认值）、`gitFetchOnReuse`（RFC-024）、
   `scriptEnvTtlDays`（RFC-253，环境目录的回收从未接上，见上文 RFC-253 那条）。填了都没有效果，也没有提示。
 
-## `rfc287-t13-deferred-prep`“不传 retryRepoPrep 时退回跳过”满载时偶发红（2026-12-24，本机，未处置，由引入的一方改）
+## `rfc287-t13-deferred-prep` 的两个用例偶发红（2026-12-24，本机一次、CI 一次，未处置，由引入的一方改）
 
-- **现象**：`expect(r.skipped).toContain(id)` 收到空数组（`packages/backend/tests/rfc287-t13-deferred-prep.test.ts:1712`），130 毫秒，不是到了时限；整批守卫并行时一次，单独跑都过。
+- **现象**：两个用例都等一个任务失败，再让启动清扫去收它，清扫没有看见它。“不传 retryRepoPrep 时退回跳过”：`expect(r.skipped).toContain(id)` 收到空数组（`packages/backend/tests/rfc287-t13-deferred-prep.test.ts:1712`，130 毫秒，本机整批守卫并行时一次）；
+  “传了 retryRepoPrep 时改重跑准备”：`expect(prepped).toContain(id)` 收到空数组（同文件 `:1761`，762 毫秒，CI run 51637201227 的后端分片 1/4，那次提交只改了文档）。都不是到了时限，单独跑都过。
 - **原因**：`b08f65776`（2026-12-23）起，启动清扫只收执行归属已释放的任务（`task-execution/infrastructure/taskRecoveryOperations.ts` 的 `listAutoResumeCandidates`）。用例的 `settle`（同文件 `:116`）只等任务行变成 `failed`，
   归属的释放在它之后才写；机器慢的时候，清扫赶在释放之前，就看不见这个任务。产品不受影响：启动时先收上一个进程的归属，再清扫。
-- **证据**：把释放推迟 300 毫秒，原用例三次三红；`settle` 多等一步“没有归属，或归属已释放”，三次三绿。
+- **证据**：把释放推迟 300 毫秒，两个用例三次都红；`settle` 多等一步“没有归属，或归属已释放”，两个用例三次都绿。
 - **改法**：`settle` 加上这个条件。CI 上再红，按本条归因。

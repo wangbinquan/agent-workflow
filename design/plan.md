@@ -769,6 +769,7 @@ v1 后续的产品 / 技术变更以 RFC 形式落档在 `design/RFC-NNN-{slug}/
 | [RFC-736](./RFC-736-inward-domain-and-public/proposal.md) | W9-D 收口之前（RFC-294）：领域、应用与公共入口三层只往里取。领域概念的类型声明在 `domain/`；公共入口不再交出实现，只转出别的模块真的在取的东西，带数据库句柄或运行时驱动的能力由 bootstrap 交入；平台里纯函数与读写文件的代码拆开；计数 `outward-layer-imports` 从 23 降到 0，并多管应用层经平台转手碰到文件、进程与网络的 8 处。行为不变。 | Done |
 | [RFC-737](./RFC-737-closing-review-gaps/proposal.md) | W9-D 收口之前（RFC-294）：收口前的独立对账查出的四行判据与一条层次方向。任务模块里六个自己排定时器的循环成为生命周期程序里六个有名字的作业；380 个装配文件只构造与传递（148 处判断、翻译、编解码与流程迁到各层）；14 处缺省替身改为必填；模块内各层的方向写成一张机器核对的表，infrastructure 不再取 composition；任务页的“最新一次运行”改看序号；守卫登记的文字与守卫一致，声明的停止时限就是生效的。 | Done |
 | [RFC-738](./RFC-738-skill-use-cases/proposal.md) | W9-D 收口之前（RFC-294）：技能的用例归 application，`resource-catalog/infrastructure/legacy/`（21 个文件）删除。建、存、写删文件、删除、版本与压缩包导入不再直接拼 SQL、直接碰盘；不做 IO 的规则进 `domain/skills/`；内容存储一次选定、整个传，没有“没给就用本机的”；每件事只读一次；只给测试用的接缝离开生产代码；先录两个引擎、四种内容放法的对照再动手。 | Done |
+| [RFC-739](./RFC-739-assembly-root-only-assembles/proposal.md) | W9-D 收口之前（RFC-294）：收口前第二次独立对账的七条。装配根 `bootstrap/` 只装配：二十几处业务判断、十条 SQL 与整套换数据库格式的程序回到各自的模块，评审检查与评审运行的可选端口改必填；真正的生命周期程序 11 个文件逐个登记，其余都由装配规则判；执行链的方向、状态直写、先后与定时器的守卫补齐，文字与守卫一致；前几份 RFC 的余项各有归处；计数低于上限时看得见。没有能力影响。 | Draft |
 
 > RFC-310 OS 历史实施快照（2026-08-21，PR-19 阶段；**不再作为当前状态入口**）：
 > 目标产品已收敛为可程序化扩展的“数字员工操作系统”。proposal/design §0A 新增通用 `digital-employee`、`event-center`

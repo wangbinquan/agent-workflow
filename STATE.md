@@ -55,6 +55,12 @@
 - **CI**：exact SHA `8687ecb0f` 的托管 Full CI run `48956060402` 全绿（28/28 适用作业通过，3 个按档跳过），活跃墙钟总时长 `11m38s → 9m14s`（-20.6%）：Real PostgreSQL Gate `6m55s → 2m13s`（-68% / 3.1×）、Playwright E2E macOS `7m44s → 2m22s`（-69% / 3.3×）、Linux max/4 `7m14s → 3m37s`（-50% / 2.0×）、Windows max/2 `6m30s → 3m39s`（-44% / 1.8×）、Frontend max/2 `3m14s → 2m13s`（-31%）、Backend Core max/4 `7m20s → 5m52s`（-20%）、Backend Migration max/8 `11m38s → 8m58s`（-23%，中位 `6m47s`）；`windows-platform` run `48952818638`（`2m46s`）与 `ci-timings` run `48957377609` 均绿。功能设计门 v2 与实现门均 PASS，`acceptance.md` 已落档。
 - **本 RFC**：四线 12 项零防护降级优化全部交付——Track 1：`eachProvider` 共享 PG 批跑新鲜 `DatabaseHandleContext`、`pgIsolated` 工作窃取、16 GiB 内存重型非独占拆分、`transactionEffects`/`rfc629` 加速、`source-manifest` 进程内深冻结缓存、PG Gate 缓存与 `.github/frontend-test-timings.json`（915 份）自动闭环及 19 处前端防抖改造；Track 2：88 份 Migration V2/V3/626 共享 PG 批跑池、`release-upgrade-matrix` 负控并行与双 SQLite 模板缓存、借 `scopedSpy`/`scopedRouteRegistry`/只读 `schemaFixture`/26 份 `SQLITE_GIT_HTTP_BATCH_POOL_FILES` 收回 Core 隔离池；Track 3：E2E 门控节拍接线、`OS_CORE` 队首并发、4 份重型 spec 拆分与 `sharedBasicTest` 扩至 88 份（`a11y` 保持隔离）；Track 4：PG Gate 7 文件共享批跑、前端 `setup.ts` 跳首轮恢复与 25 份 `dom-isolated → dom-shared`（129→104）、`rfc630`/`rfc633` 热点瘦身。
 
+## 2026-12-24 RFC-739 装配根只装配：业务判断、查库与换库程序各归其位（RFC-294，W9-D 收口之前）（Draft，等设计门；`design/RFC-739-assembly-root-only-assembles/`）
+
+- **为什么**：RFC-737、RFC-738 落地后的[第二次独立对账](design/RFC-294-backend-layered-target-architecture/review-2026-12-24.md)。没有找到会答错或做错的功能，但总纲还不能说“除 RFC-731 之外都做完了”：RFC-737 把 `bootstrap/` 的大半算成“程序本身”，那里其实还有业务判断、查库和整套换数据库格式的程序；另有三处登记缺口，其中一处是本人前一天的代码。
+- **做什么**：判断回到各自的模块并有单元测试，漏接一条线编译就不过；换库的程序归 system-operations，两种部署共用一份；`bootstrap/` 只剩装配与 11 个逐个登记的生命周期程序。没有能力影响，没有打算有的可见变化。
+- **下一步**：设计门（只读 subagent，只审功能）→ 折入发现 → 全部写完再集中验证。
+
 ## 2026-12-24 RFC-731 变更导读：中断看得见、能取消、结果存得住（RFC-294 W4-E5 第二步）（Draft，设计门已过一轮并改完，等用户确认；`design/RFC-731-change-narrative-record/`）
 
 - **等用户**：proposal §4 的八条用户可见行为，每条写了今天的样子、建议与另一种选法的代价；答“照建议”即可开工。确认之前不动代码。
@@ -132,7 +138,7 @@
 - **结论**：20 个后继的退出门按源码与实测都成立，没有提交抬高门计数，越 DAG 的 offered 边到 0；design §14 的 23 行 22 行达标，未达的是减速带上限（RFC-653 的下限落后 3 个）。发现 F58～F68：AC-16 / AC-17 五行没有对照也没有 owner；两个后继的夜跑从落地起就红、没有登记；分片 2/4 的内存峰值由 RFC-710 的守卫稳定抬高 1.4～3.7 GB；W5 退出门的改写没有登记；两个守卫比标题窄；RFC-715 的修复只钉住一半；W9-D 的终态没有定义。
 - **裁定**（R48～R58，见该文 §0）：采纳，三处不同——AC-16 / AC-17 的证据不另立 RFC，直接以只加用例的提交补；RFC-653 的下限收紧到 654，但不改成“落后即红”；发布升级夜跑的 Windows 浅克隆来自 RFC-705，本会话不代改。进度从此只写在 RFC-294 plan 的 §1.2 与 §5。
 - **下一步**（plan §5）：只改测试的收紧（夜间两条红、两个守卫的负对照内存、两个偏窄的守卫、RFC-715 的两条用例、RFC-698 的断言、下限；已提交，记录见 plan §5；其后按 runner 的内存复量，查清分片 2/4 的主因是守卫各留一份语料，已改为共用）→ RFC-732（W4-E8，code-capability 并入 development-automation；已完成）→ AC-16 / AC-17 的证据（已完成，逐分句的对照见 [acceptance-ac16-ac17-2026-12-22.md](design/RFC-294-backend-layered-target-architecture/acceptance-ac16-ac17-2026-12-22.md)；顺带修了四处失败不留真正原因的诊断缺口，以及重试 / 同步在工作区已不在时先改任务再拒绝的缺陷）→ W9-D 三步 RFC-733～735 → 收口。下一次对账不晚于 2027-01-05。
-- **待用户**：[RFC-731](design/RFC-731-change-narrative-record/proposal.md) §4 的八条行为（W4-E5 第二步，草案已写好）；发布升级夜跑的 Windows 浅克隆由谁修；R31——CI 环境性红格的 owner。
+- **待用户**：[RFC-731](design/RFC-731-change-narrative-record/proposal.md) §4 的八条行为（W4-E5 第二步，草案已写好）；[RFC-732](design/RFC-732-code-capability-merge/proposal.md) §3 列出的五件产品事项（七个没有前端调用方的 `/api/code/*` 读端点、四个没有页面挂载的前端文件、六个修复链接里四个指向不存在的页面、`repo_capability_config` 没有写者、仓库属于哪个代码平台有两份判断）各自接上、保留还是删除；发布升级夜跑的 Windows 浅克隆由谁修；R31——CI 环境性红格的 owner。
 
 ## 2026-12-16 RFC-294 独立对账（`design/RFC-294-backend-layered-target-architecture/review-2026-12-16.md`）
 
