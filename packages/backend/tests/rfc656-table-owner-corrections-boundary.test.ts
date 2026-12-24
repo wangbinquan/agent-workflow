@@ -47,6 +47,7 @@ import {
   admitSqliteHistorySync,
   expandOnlySuccessorOf,
 } from '@/platform/persistence/schema/history/admission'
+import { loadPostgresqlMigrationHistory } from '@/platform/persistence/schema/history/logicalHistory'
 import { compileMetaTables } from '@/platform/persistence/schema/history/meta'
 import { targetSentinelStatements } from '@/platform/persistence/schema/history/markers'
 import type {
@@ -506,25 +507,29 @@ describe('RFC-656 — epoch-2 history 0021–0024', () => {
     }
   })
 
-  test('a logical backup taken at 0020–0023 still restores into the head across the owner edges', async () => {
-    const head = getLogicalSchemaContract()
-    const { loadPostgresqlMigrationHistory } =
-      await import('@/platform/persistence/schema/history/logicalHistory')
-    const logical = await loadPostgresqlMigrationHistory({
+  let published: ReturnType<typeof loadPostgresqlMigrationHistory> | undefined
+  const publishedHistory = () =>
+    (published ??= loadPostgresqlMigrationHistory({
       schemaHistory: persistenceSchemaBinding.history,
-      headContract: head,
-    })
-    for (const version of logical.versions.slice(20, 24)) {
+      headContract: getLogicalSchemaContract(),
+    }))
+  // One case per version: each looks through the whole published history, which grows with every schema step. Together they
+  // reached the limit of a single case on the macOS runners (2026-12-24, 15.9 s).
+  test.each([20, 21, 22, 23])(
+    'a logical backup taken at 00%i still restores into the head across the owner edges',
+    async (index) => {
+      const { contract } = (await publishedHistory()).versions[index]!
+      const head = getLogicalSchemaContract()
       expect(
         await resolveLogicalDatabaseRestoreSourceContract({
           schemaHistory: persistenceSchemaBinding.history,
-          sourceSchemaDigest: version.contract.digest,
+          sourceSchemaDigest: contract.digest,
           headContract: head,
           targetContract: head,
         }),
-      ).toEqual(version.contract)
-    }
-  })
+      ).toEqual(contract)
+    },
+  )
 })
 
 describe('RFC-656 — the old owners’ reads moved with the tables', () => {
