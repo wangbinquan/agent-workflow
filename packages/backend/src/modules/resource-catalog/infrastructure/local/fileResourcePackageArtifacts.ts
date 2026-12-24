@@ -191,9 +191,8 @@ function finalizeSkillPlan(db: PersistenceDb, state: SkillPlanState): void {
   // `commitSkillVersion` 顺带打了标记（`legacy/skillVersion.ts:269`），这台引擎自己写
   // 版本行、于是一直漏打。也就是说**PostgreSQL 部署上导入的技能一直到重启才可见**，
   // 而那一侧没有任何 e2e 打到过。合一把这条路径搬到 SQLite 上，`config-package-import`
-  // 的 e2e 当场把它照出来。恢复路径上的同一标记早就在（`postgresqlResourcePackageMaintenance.ts`
-  // 与 `sqliteResourcePackageMaintenance.ts` 的 roll-forward 各一处）。
-  // 2026-10-22 RFC-395 II-a A6：旧 SQLite 格式恢复现迁至 resourcePackageLegacyRecovery.ts，两个 provider 共用。
+  // 的 e2e 当场把它照出来。恢复路径上的同一标记早就在（`resourcePackageApplyArtifactRecovery.ts`
+  // 与 `resourcePackageOperationRecovery.ts` 的 roll-forward 各一处，两个引擎共用）。
   skillBootAvailabilityOf(db).markVerified(state.artifact.skillId)
   state.finalized = true
 }

@@ -75,19 +75,34 @@ function resourcePackageReceiptDocument(receipt: ResourcePackagePersistedReceipt
   })
 }
 
-interface ResourcePackageExecutionAdapterDependencies {
-  readonly box: SecretBox
-  readonly provider: ResourcePackageReadProvider
-  readonly id?: () => string
+interface ResourcePackageAtomicApplyInput<TMutationSessionFactory> {
+  readonly authority: ResourceRequestContext
+  readonly actor: Actor
+  readonly package: ParsedPackage
+  readonly previewToken: string
+  readonly decisions: readonly ImportDecision[]
+  readonly humanMemberMappings: readonly HumanMemberMapping[]
+  readonly secretInputs: readonly PackageSecretInput[]
+  readonly mutationSessionFactory: TMutationSessionFactory
+}
+
+interface ResourcePackageAtomicApply<TMutationSessionFactory> {
   apply(
-    context: CommandContext,
-    input: Parameters<ResourcePackageExecutionAdapter['apply']>[1],
-    pkg: ParsedPackage,
+    input: ResourcePackageAtomicApplyInput<TMutationSessionFactory>,
   ): Promise<ResourcePackagePersistedReceipt>
 }
 
-function createResourcePackageExecutionAdapter(
-  dependencies: ResourcePackageExecutionAdapterDependencies,
+export interface ResourcePackageExecutionAdapterDependencies<TMutationSessionFactory> {
+  readonly box: SecretBox
+  readonly provider: ResourcePackageReadProvider & {
+    readonly mutationSessionFactory: TMutationSessionFactory
+  }
+  readonly atomicApply: ResourcePackageAtomicApply<TMutationSessionFactory>
+  readonly id?: () => string
+}
+
+export function createResourcePackageExecutionAdapter<TMutationSessionFactory>(
+  dependencies: ResourcePackageExecutionAdapterDependencies<TMutationSessionFactory>,
 ): ResourcePackageExecutionAdapter {
   const nextId = dependencies.id ?? ulid
   return Object.freeze({
@@ -111,8 +126,17 @@ function createResourcePackageExecutionAdapter(
       context: CommandContext,
       input: Parameters<ResourcePackageExecutionAdapter['apply']>[1],
     ): Promise<string> {
-      const pkg = await parseResourcePackage(input.bytes)
-      return resourcePackageReceiptDocument(await dependencies.apply(context, input, pkg))
+      const receipt = await dependencies.atomicApply.apply({
+        authority: context.authority,
+        actor: input.actor,
+        package: await parseResourcePackage(input.bytes),
+        previewToken: input.previewToken,
+        decisions: input.decisions,
+        humanMemberMappings: input.humanMemberMappings,
+        secretInputs: input.secretInputs,
+        mutationSessionFactory: dependencies.provider.mutationSessionFactory,
+      })
+      return resourcePackageReceiptDocument(receipt)
     },
     async export(
       _context: CommandContext,
@@ -129,54 +153,6 @@ function createResourcePackageExecutionAdapter(
         },
       )
       return Object.freeze({ zip: exported.zip, filename: exported.filename })
-    },
-  })
-}
-
-interface PostgresqlResourcePackageAtomicApplyInput<TMutationSessionFactory> {
-  readonly authority: ResourceRequestContext
-  readonly actor: Actor
-  readonly package: ParsedPackage
-  readonly previewToken: string
-  readonly decisions: readonly ImportDecision[]
-  readonly humanMemberMappings: readonly HumanMemberMapping[]
-  readonly secretInputs: readonly PackageSecretInput[]
-  readonly mutationSessionFactory: TMutationSessionFactory
-}
-
-interface PostgresqlResourcePackageAtomicApply<TMutationSessionFactory> {
-  apply(
-    input: PostgresqlResourcePackageAtomicApplyInput<TMutationSessionFactory>,
-  ): Promise<ResourcePackagePersistedReceipt>
-}
-
-export interface PostgresqlResourcePackageExecutionAdapterDependencies<TMutationSessionFactory> {
-  readonly box: SecretBox
-  readonly provider: ResourcePackageReadProvider & {
-    readonly mutationSessionFactory: TMutationSessionFactory
-  }
-  readonly atomicApply: PostgresqlResourcePackageAtomicApply<TMutationSessionFactory>
-  readonly id?: () => string
-}
-
-export function createPostgresqlResourcePackageExecutionAdapter<TMutationSessionFactory>(
-  dependencies: PostgresqlResourcePackageExecutionAdapterDependencies<TMutationSessionFactory>,
-): ResourcePackageExecutionAdapter {
-  return createResourcePackageExecutionAdapter({
-    box: dependencies.box,
-    provider: dependencies.provider,
-    ...(dependencies.id === undefined ? {} : { id: dependencies.id }),
-    apply(context, input, pkg) {
-      return dependencies.atomicApply.apply({
-        authority: context.authority,
-        actor: input.actor,
-        package: pkg,
-        previewToken: input.previewToken,
-        decisions: input.decisions,
-        humanMemberMappings: input.humanMemberMappings,
-        secretInputs: input.secretInputs,
-        mutationSessionFactory: dependencies.provider.mutationSessionFactory,
-      })
     },
   })
 }

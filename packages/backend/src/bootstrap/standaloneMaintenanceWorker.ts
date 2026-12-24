@@ -15,7 +15,7 @@ import {
 import { createNodeWorkspaceMaintenanceFilesystem } from '@/modules/source-control/composition'
 import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import { composeLocalIntentArtifactContent } from '@/modules/intent/composition/apply'
-import { composePostgresqlSkillArtifactCompensation } from '@/modules/resource-catalog/composition/intentApply'
+import { composeSkillArtifactCompensation } from '@/modules/resource-catalog/composition/intentApply'
 import { composeLocalIntentScratch } from '@/modules/intent/composition/maintenance'
 
 export const standaloneMaintenanceWorkerEffects: StandaloneMaintenanceWorkerEffects = Object.freeze(
@@ -62,7 +62,7 @@ export const standaloneMaintenanceWorkerEffects: StandaloneMaintenanceWorkerEffe
       composeLocalIntentArtifactContent({
         appHome,
         pluginsDir: join(appHome, 'plugins'),
-        skillArtifacts: composePostgresqlSkillArtifactCompensation(db),
+        skillArtifacts: composeSkillArtifactCompensation(db),
       }),
   },
 )

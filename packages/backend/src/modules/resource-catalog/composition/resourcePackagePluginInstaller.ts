@@ -12,7 +12,7 @@ import { installPlugin, plannedGenerationDir } from '../infrastructure/local/fil
 
 /**
  * 端口形状按**结构**声明（迁入前它在 legacy 层，取模块 composition 的类型要在 `rfc317-module-boundary` 记一条边）。
- * 真漂了在装配点就编译不过——bootstrap 把这个对象交给 `composePostgresqlResourcePackageProvider`。
+ * 真漂了在装配点就编译不过——bootstrap 把这个对象交给 `composeResourcePackageProvider`。
  */
 interface ResourcePackagePluginInstaller {
   plannedGenerationDirectory(input: {

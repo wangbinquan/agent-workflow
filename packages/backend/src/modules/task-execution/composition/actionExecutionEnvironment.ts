@@ -4,7 +4,7 @@
 // 与「取消宿主任务」——以及读模型 / agent 查询。
 //
 // RFC-359 AC-1（plan §5hi）：**两份合成一份**。此前 SQLite 那份走 `startTask` + `preCreatedWorktree`，
-// PostgreSQL 那份走启动内核 + `borrowedPostgresqlWorkspace` 租约。合并取内核那半——
+// PostgreSQL 那份走启动内核 + `borrowedWorkspace` 租约。合并取内核那半——
 // 它在**两个引擎上都真跑过**（`rfc359-w5-kernel-launch-provider-parity`，plan §5hh），
 // 而 `startTask` 那条按定义只服务 SQLite。
 

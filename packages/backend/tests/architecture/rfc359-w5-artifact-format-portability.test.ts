@@ -13,9 +13,9 @@
 //   · SQLite 侧写 `BundleArtifact`
 //     —— 写出点 `platform/persistence/sqlite/legacyResourcePackageBundleApply.ts:287`，
 //        形状 `services/bundle/provider.ts:74-85`；
-//   · PostgreSQL 侧写 `PostgresqlResourcePackageMutationArtifact`
+//   · PostgreSQL 侧写 `ResourcePackageMutationArtifact`
 //     —— 写出点 `platform/persistence/postgresqlResourcePackageAtomicApply.ts:881`，
-//        形状 `modules/resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationParticipants.ts:607-630`。
+//        形状 `modules/resource-catalog/infrastructure/aggregateAdapters/resourcePackageMutationParticipants.ts:607-630`。
 //
 // 三个 kind 的名字一样（`plugin-install` / `skill-stage` / `skill-version-stage`），字段却对不上：
 // `generationDir` vs `generationDirectory`、`skillDir` vs `stagingDirectory`+`targetDirectory`、
@@ -24,7 +24,7 @@
 //
 // 读回侧两个解码器**都是 zod `.strict()` 的 discriminatedUnion**：
 //   · `modules/resource-catalog/infrastructure/sqliteResourcePackageMaintenance.ts:27-76`
-//   · `modules/resource-catalog/infrastructure/postgresqlResourcePackageMaintenance.ts:26-101`
+//   · `modules/resource-catalog/infrastructure/resourcePackageApplyArtifactRecovery.ts:26-101`
 // 于是任一侧读到对方写的行，zod 直接抛 —— 收敛器把它记成 `resource-package-*-retryable`
 // 并**每一轮都重蹈同一个异常**，那条 journal 行**永久卡住**，它名下的技能暂存目录 /
 // 插件 generation 目录**永远收不掉**。
@@ -48,7 +48,7 @@
 // 本仓有明确教训：**SQL / 结构长得一样证明不了两个 provider 行为一样**（`rfc349-provider-cutover`
 // 那一轮的由来）。所以这条守卫不去比 schema 的源码文本，而是**把真实的生产解码器跑起来**：
 // 从生产代码 import 两侧**导出的恢复端口工厂**
-// （`createSqliteResourcePackageApplyArtifactRecovery` / `createPostgresqlResourcePackageApplyArtifactRecovery`），
+// （`createSqliteResourcePackageApplyArtifactRecovery` / `createResourcePackageApplyArtifactRecovery`），
 // 拿一侧的代表性样本喂另一侧的 `compensate()`，看它到底抛不抛。
 //
 // 选 `compensate()` 而不是 `rollForward()` 当探针，是因为两侧的 `compensate()` 都在**任何**
@@ -81,7 +81,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { ZodError } from 'zod'
 import { reencodeBundleApplyArtifacts } from '@/modules/resource-catalog/infrastructure/migration/bundleAppliesRule'
-import { createPostgresqlResourcePackageApplyArtifactRecovery } from '../../src/modules/resource-catalog/infrastructure/postgresqlResourcePackageMaintenance'
+import { createResourcePackageApplyArtifactRecovery } from '../../src/modules/resource-catalog/infrastructure/resourcePackageApplyArtifactRecovery'
 import { createResourcePackageOperationArtifactRecovery } from '../../src/modules/resource-catalog/infrastructure/resourcePackageOperationRecovery'
 import { opStagedDir } from '../../src/modules/resource-catalog/infrastructure/legacy/skillFsPublish'
 import {
@@ -89,7 +89,7 @@ import {
   skillRootAbs,
   skillVersionAbs,
 } from '../../src/modules/resource-catalog/infrastructure/legacy/skillIdentityPaths'
-import type { ResourcePackageMutationArtifact as PostgresqlResourcePackageMutationArtifact } from '../../src/modules/resource-catalog/application/package/artifactOwners'
+import type { ResourcePackageMutationArtifact } from '../../src/modules/resource-catalog/application/package/artifactOwners'
 import { createAtomicApplyRecovery } from '../../src/platform/atomic-apply/convergence'
 import { tablesOf } from '../../src/platform/persistence/sessionTables'
 import { insertOne } from '../../src/platform/persistence/singleInsert'
@@ -200,7 +200,7 @@ function sqliteSamples(
 function postgresqlSamples(
   appHome: string,
   pluginsDir: string,
-): readonly PostgresqlResourcePackageMutationArtifact[] {
+): readonly ResourcePackageMutationArtifact[] {
   const filesDir = skillFilesAbs(appHome, SKILL_ID)
   return [
     {
@@ -262,7 +262,7 @@ async function withScratch<T>(
 describe('RFC-359 W5 format corpus anchors', () => {
   test('both recovery factories and the live writer remain reachable', () => {
     expect(typeof createResourcePackageOperationArtifactRecovery).toBe('function')
-    expect(typeof createPostgresqlResourcePackageApplyArtifactRecovery).toBe('function')
+    expect(typeof createResourcePackageApplyArtifactRecovery).toBe('function')
     const entries = Object.entries(WRITERS)
     expect(entries.length).toBeGreaterThanOrEqual(1)
     for (const [, relative] of entries) {

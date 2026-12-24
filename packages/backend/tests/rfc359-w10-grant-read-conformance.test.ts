@@ -1,18 +1,7 @@
 // RFC-359 W10 —— 「这个用户被授权了哪些资源、什么档位」：合一后那一份实现的**双引擎对拍**。
 //
-// # 这一对是什么，为什么两本账本同时看不见它
-//
-// 合一前这是一对分叉：中立侧 `infrastructure/resourceVisibility.ts` 的
-// `createResourceGrantReadPort`（三个方法），SQLite 侧
-// `infrastructure/sqliteResourceGrantRepository.ts` 里**同名的三个自由函数**——逐字相同的
-// SELECT，只差参数写成 `DbClient`。
-//   - `rfc359-w5-t17-provider-file-location.test.ts` 只按**文件名**清点 provider 命名文件，
-//     它看得见 `sqliteResourceGrantRepository.ts` 是一条债，但看不见「它和谁重复」；
-//   - `rfc359-w5-provider-pair-conformance.test.ts` 的成对判据要求两侧**同目录、去掉引擎前缀后
-//     同名**——这一对一侧叫 `sqliteResourceGrantRepository`、另一侧叫 `resourceVisibility`，
-//     **判据当场失明**，于是它只以一个「独苗」的面目出现。
-// 分叉却是同一种，而且比一般的两侧分叉更险：**两份在同一个 SQLite 进程里同时被调用**
-// （中立那份喂授权应用层，另一份当时被三个 legacy 调用点直接调用）。
+// 合一前这三个读法有两份逐字相同的实现，在同一个 SQLite 进程里同时被调用（一份喂授权应用层，一份被三个 legacy 调用点直接调用）；
+// 两份的文件名不同，按名字找孪生的守卫看不见它们。现在只有 `infrastructure/resourceVisibility.ts` 一份。
 //
 // # 为什么这是**用户可见**的面
 //
@@ -31,9 +20,8 @@
 // 只断言「都为空 / 都为 null」的用例，被一个「永远返回空集」的实现也能满足；所以每一条否定
 // 断言旁边都钉着一条肯定断言，用同一次种数据同时验两侧。
 //
-// 另有一条**单一实现锁**（不进双引擎块，纯静态）：RFC-735 之后没有人再从 `sqliteResourceGrantRepository.ts`
-// 取这三个读法，那里连名字都不许有。谁再 fork 一份逐字相同的回来，这条立刻红——这比任何行为断言都早
-// 一步拦住漂移。那里原有的四个同步 `*InTx` 读法没有生产读者，同一刀删除。
+// 另有一条**单一实现锁**（不进双引擎块，纯静态）：`writableGrantReads.ts` 是同一张表的另一个读法，那里连这三个名字都不许有。
+// 谁再 fork 一份逐字相同的回来，这条立刻红——这比任何行为断言都早一步拦住漂移。
 
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -44,7 +32,7 @@ import type { Actor } from './helpers/auth/actor'
 import { buildActor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import * as neutralGrants from '@/modules/resource-catalog/infrastructure/resourceVisibility'
-import * as sqliteGrants from '@/modules/resource-catalog/infrastructure/sqliteResourceGrantRepository'
+import * as writableGrants from '@/modules/resource-catalog/infrastructure/writableGrantReads'
 import { describeEachProvider } from './helpers/eachProvider'
 
 async function seedUser(db: PersistenceDb): Promise<string> {
@@ -97,10 +85,10 @@ test('单一实现锁：授权集的三个读只在中立模块里', () => {
     'loadGrantLevelsForUser',
   ] as const) {
     expect(typeof neutralGrants[name], `${name} 在中立模块里应当是个函数`).toBe('function')
-    expect(name in sqliteGrants, `${name} 又被 fork 成了第二份实现`).toBe(false)
+    expect(name in writableGrants, `${name} 又被 fork 成了第二份实现`).toBe(false)
   }
   // 正对照：上面的 `in` 查的确实是那个还在的文件，不是一个空对象。
-  expect(Object.keys(sqliteGrants)).toEqual(['listWritableGrantedResourceIds'])
+  expect(Object.keys(writableGrants)).toEqual(['listWritableGrantedResourceIds'])
 })
 
 describeEachProvider('RFC-359 W10 —— 授权集读法的双引擎对拍', (harness) => {

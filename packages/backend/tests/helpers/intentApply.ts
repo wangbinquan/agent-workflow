@@ -18,7 +18,7 @@ import type { ResourceCatalogAclIdentityReadPort } from '../../src/modules/resou
 import {
   composeIntentApplyResourceBinding,
   composeLegacyIntentSkillArtifactCompat,
-  composePostgresqlSkillArtifactCompensation,
+  composeSkillArtifactCompensation,
   createSkillContentLocationQuery,
 } from '../../src/modules/resource-catalog/composition/intentApply'
 import {
@@ -57,7 +57,7 @@ export function composeStandaloneIntentArtifacts(input: {
       composeLocalIntentArtifactContent({
         appHome: input.appHome,
         pluginsDir,
-        skillArtifacts: composePostgresqlSkillArtifactCompensation(input.db),
+        skillArtifacts: composeSkillArtifactCompensation(input.db),
       }),
     legacySkillArtifacts:
       input.legacySkillArtifacts ?? composeLegacyIntentSkillArtifactCompat(input.db),

@@ -69,7 +69,7 @@ import { eq } from 'drizzle-orm'
 
 import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { ResourcePackageApplyArtifactRecoveryPort } from '@/modules/resource-catalog/application/resourcePackageMaintenance'
-import { createPostgresqlResourcePackageApplyArtifactRecovery } from '@/modules/resource-catalog/infrastructure/postgresqlResourcePackageMaintenance'
+import { createResourcePackageApplyArtifactRecovery } from '@/modules/resource-catalog/infrastructure/resourcePackageApplyArtifactRecovery'
 import { createResourcePackageOperationArtifactRecovery } from '@/modules/resource-catalog/infrastructure/resourcePackageOperationRecovery'
 import { hashRegularFileTree } from '@/modules/resource-catalog/infrastructure/legacy/skillHash'
 import { opStagedDir } from '@/modules/resource-catalog/infrastructure/legacy/skillFsPublish'
@@ -203,7 +203,7 @@ describeEachProvider(
             appHome,
             pluginsDir,
           })
-        : createPostgresqlResourcePackageApplyArtifactRecovery({
+        : createResourcePackageApplyArtifactRecovery({
             db: harness.db as unknown as PostgresqlDatabaseClient,
             appHome,
             pluginsDir,

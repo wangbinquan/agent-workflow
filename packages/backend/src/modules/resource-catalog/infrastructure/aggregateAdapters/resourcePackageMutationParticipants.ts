@@ -2,15 +2,16 @@ import { workflowCatalogPredicate } from '../workflowCatalogPredicate'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { first } from '@/platform/persistence/queryHelpers'
 import type {
-  ResourcePackagePendingResourceId as PostgresqlResourcePackagePendingResourceId,
-  ResourcePackageRequestIds as PostgresqlResourcePackageRequestIds,
-  ResourcePackageArtifactContext as PostgresqlResourcePackageMutationRequestContext,
-  ResourcePackageMutationArtifact as PostgresqlResourcePackageMutationArtifact,
-  ResourcePackagePluginArtifactOwner as PostgresqlResourcePackagePluginArtifactOwner,
-  ResourcePackageSkillArtifactOwner as PostgresqlResourcePackageSkillArtifactOwner,
-  ResourcePackageArtifactReceipt as PostgresqlResourcePackageApplyReceipt,
+  ResourcePackagePendingResourceId,
+  ResourcePackageRequestIds,
+  ResourcePackageArtifactContext,
+  ResourcePackageMutationArtifact,
+  ResourcePackagePluginArtifactOwner,
+  ResourcePackageSkillArtifactOwner,
+  ResourcePackageArtifactReceipt,
+  ResourcePackagePluginPublication,
+  ResourcePackageSkillPublication,
 } from '../../application/package/artifactOwners'
-export type { ResourcePackageArtifactContext as PostgresqlResourcePackageMutationRequestContext } from '../../application/package/artifactOwners'
 import { decodeBundleIdentityRef, type ResourceVisibility } from '@agent-workflow/shared'
 import { and, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
@@ -41,19 +42,17 @@ import { pluginConfigHash, pluginFromPersistenceRow } from '../pluginPersistence
 import type { McpTransactionLifecycle } from '../mcpRepository'
 import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
 import {
-  assertPostgresqlCapabilityTemplatePackageOverwrite,
-  commitPostgresqlAgentPackageMutation,
-  commitPostgresqlMcpPackageMutation,
-  commitPostgresqlPluginPackageMutation,
-  commitPostgresqlSkillPackageMutation,
-  commitPostgresqlWorkflowPackageMutation,
-  commitPostgresqlWorkgroupPackageMutation,
-  resolvePostgresqlCapabilityTemplatePackagePayload,
+  assertCapabilityTemplatePackageOverwrite,
+  commitAgentPackageMutation,
+  commitMcpPackageMutation,
+  commitPluginPackageMutation,
+  commitSkillPackageMutation,
+  commitWorkflowPackageMutation,
+  commitWorkgroupPackageMutation,
+  resolveCapabilityTemplatePackagePayload,
   resourcePackageAgentBatch,
-  type PostgresqlResourcePackagePendingName,
-  type PostgresqlResourcePackagePluginPublication,
-  type PostgresqlResourcePackageSkillPublication,
-} from './postgresqlResourcePackageMutationArms'
+  type ResourcePackagePendingName,
+} from './resourcePackageMutationArms'
 import type { AgentMutationBatch } from '../../application/ports/agentMutation'
 import type { CapabilityTemplatePackageMutationOwner } from '../../application/ports/capabilityTemplatePackageOwner'
 import type { CapabilityTemplatePackageRows } from '../../application/ports/capabilityTemplatePackageOwner'
@@ -76,7 +75,7 @@ import type {
   WorkgroupPackageMutation,
 } from '../../application/package/preparedMutations'
 
-export type PostgresqlResourcePackageSelectionFence =
+export type ResourcePackageSelectionFence =
   | Readonly<{
       kind: 'agent-revision'
       expectedUpdatedAt: number
@@ -98,7 +97,7 @@ export type PostgresqlResourcePackageSelectionFence =
       expectedAclRevision: number
     }>
 
-interface PostgresqlResourcePackageResourceBase {
+interface ResourcePackageResourceBase {
   readonly id: string
   readonly name: string
   readonly ownerUserId: string | null
@@ -106,60 +105,57 @@ interface PostgresqlResourcePackageResourceBase {
   readonly builtin: boolean
 }
 
-export type PostgresqlResourcePackageResource =
+export type ResourcePackageResource =
   | Readonly<
-      PostgresqlResourcePackageResourceBase & {
+      ResourcePackageResourceBase & {
         type: 'agent'
-        fence: Extract<PostgresqlResourcePackageSelectionFence, { kind: 'agent-revision' }>
+        fence: Extract<ResourcePackageSelectionFence, { kind: 'agent-revision' }>
       }
     >
   | Readonly<
-      PostgresqlResourcePackageResourceBase & {
+      ResourcePackageResourceBase & {
         type: 'skill'
-        fence: Extract<PostgresqlResourcePackageSelectionFence, { kind: 'skill-revision' }>
+        fence: Extract<ResourcePackageSelectionFence, { kind: 'skill-revision' }>
       }
     >
   | Readonly<
-      PostgresqlResourcePackageResourceBase & {
+      ResourcePackageResourceBase & {
         type: 'mcp'
-        fence: Extract<PostgresqlResourcePackageSelectionFence, { kind: 'mcp-config' }>
+        fence: Extract<ResourcePackageSelectionFence, { kind: 'mcp-config' }>
       }
     >
   | Readonly<
-      PostgresqlResourcePackageResourceBase & {
+      ResourcePackageResourceBase & {
         type: 'plugin'
-        fence: Extract<PostgresqlResourcePackageSelectionFence, { kind: 'plugin-config' }>
+        fence: Extract<ResourcePackageSelectionFence, { kind: 'plugin-config' }>
       }
     >
   | Readonly<
-      PostgresqlResourcePackageResourceBase & {
+      ResourcePackageResourceBase & {
         type: 'workflow'
-        fence: Extract<PostgresqlResourcePackageSelectionFence, { kind: 'workflow-version' }>
+        fence: Extract<ResourcePackageSelectionFence, { kind: 'workflow-version' }>
       }
     >
   | Readonly<
-      PostgresqlResourcePackageResourceBase & {
+      ResourcePackageResourceBase & {
         type: 'workgroup'
-        fence: Extract<PostgresqlResourcePackageSelectionFence, { kind: 'workgroup-version' }>
+        fence: Extract<ResourcePackageSelectionFence, { kind: 'workgroup-version' }>
       }
     >
   | Readonly<
-      PostgresqlResourcePackageResourceBase & {
+      ResourcePackageResourceBase & {
         type: 'capability_template'
-        fence: Extract<
-          PostgresqlResourcePackageSelectionFence,
-          { kind: 'capability-template-revision' }
-        >
+        fence: Extract<ResourcePackageSelectionFence, { kind: 'capability-template-revision' }>
       }
     >
 
-export interface PostgresqlResourcePackageActiveUserId {
+export interface ResourcePackageActiveUserId {
   readonly userId: string
 }
 
-type PostgresqlResourcePackageSelectionInput<
+type ResourcePackageSelectionInput<
   TType extends BundleResourceType,
-  TFence extends PostgresqlResourcePackageSelectionFence,
+  TFence extends ResourcePackageSelectionFence,
 > = Readonly<{
   action: 'reuse' | 'overwrite'
   type: TType
@@ -167,49 +163,42 @@ type PostgresqlResourcePackageSelectionInput<
   fence: TFence
 }>
 
-export type PostgresqlResourcePackageSelectedResource =
-  | PostgresqlResourcePackageSelectionInput<
+export type ResourcePackageSelectedResource =
+  | ResourcePackageSelectionInput<
       'agent',
-      Extract<PostgresqlResourcePackageSelectionFence, { kind: 'agent-revision' }>
+      Extract<ResourcePackageSelectionFence, { kind: 'agent-revision' }>
     >
-  | PostgresqlResourcePackageSelectionInput<
+  | ResourcePackageSelectionInput<
       'skill',
-      Extract<PostgresqlResourcePackageSelectionFence, { kind: 'skill-revision' }>
+      Extract<ResourcePackageSelectionFence, { kind: 'skill-revision' }>
     >
-  | PostgresqlResourcePackageSelectionInput<
+  | ResourcePackageSelectionInput<
       'mcp',
-      Extract<PostgresqlResourcePackageSelectionFence, { kind: 'mcp-config' }>
+      Extract<ResourcePackageSelectionFence, { kind: 'mcp-config' }>
     >
-  | PostgresqlResourcePackageSelectionInput<
+  | ResourcePackageSelectionInput<
       'plugin',
-      Extract<PostgresqlResourcePackageSelectionFence, { kind: 'plugin-config' }>
+      Extract<ResourcePackageSelectionFence, { kind: 'plugin-config' }>
     >
-  | PostgresqlResourcePackageSelectionInput<
+  | ResourcePackageSelectionInput<
       'workflow',
-      Extract<PostgresqlResourcePackageSelectionFence, { kind: 'workflow-version' }>
+      Extract<ResourcePackageSelectionFence, { kind: 'workflow-version' }>
     >
-  | PostgresqlResourcePackageSelectionInput<
+  | ResourcePackageSelectionInput<
       'workgroup',
-      Extract<PostgresqlResourcePackageSelectionFence, { kind: 'workgroup-version' }>
+      Extract<ResourcePackageSelectionFence, { kind: 'workgroup-version' }>
     >
-  | PostgresqlResourcePackageSelectionInput<
+  | ResourcePackageSelectionInput<
       'capability_template',
-      Extract<PostgresqlResourcePackageSelectionFence, { kind: 'capability-template-revision' }>
+      Extract<ResourcePackageSelectionFence, { kind: 'capability-template-revision' }>
     >
 
-export interface PostgresqlResourcePackageTransactionReader {
-  getById(type: BundleResourceType, id: string): Promise<PostgresqlResourcePackageResource | null>
-  findBuiltin(
-    type: BundleResourceType,
-    name: string,
-  ): Promise<PostgresqlResourcePackageResource | null>
-  assertVisible(type: BundleResourceType, id: string): Promise<PostgresqlResourcePackageResource>
-  assertSelected(
-    input: PostgresqlResourcePackageSelectedResource,
-  ): Promise<PostgresqlResourcePackageResource>
-  findActiveUsersByIds(
-    userIds: readonly string[],
-  ): Promise<readonly PostgresqlResourcePackageActiveUserId[]>
+export interface ResourcePackageTransactionReader {
+  getById(type: BundleResourceType, id: string): Promise<ResourcePackageResource | null>
+  findBuiltin(type: BundleResourceType, name: string): Promise<ResourcePackageResource | null>
+  assertVisible(type: BundleResourceType, id: string): Promise<ResourcePackageResource>
+  assertSelected(input: ResourcePackageSelectedResource): Promise<ResourcePackageResource>
+  findActiveUsersByIds(userIds: readonly string[]): Promise<readonly ResourcePackageActiveUserId[]>
 }
 
 function resourceBase(row: {
@@ -218,7 +207,7 @@ function resourceBase(row: {
   readonly ownerUserId: string | null
   readonly visibility: ResourceVisibility
   readonly builtin?: boolean
-}): PostgresqlResourcePackageResourceBase {
+}): ResourcePackageResourceBase {
   return Object.freeze({
     id: row.id,
     name: row.name,
@@ -234,7 +223,7 @@ async function getResourceById(
   capabilityTemplates: CapabilityTemplatePackageRows,
   type: BundleResourceType,
   id: string,
-): Promise<PostgresqlResourcePackageResource | null> {
+): Promise<ResourcePackageResource | null> {
   switch (type) {
     case 'agent': {
       const { agents } = tablesOf(transaction)
@@ -345,7 +334,7 @@ async function findBuiltinResource(
   capabilityTemplates: CapabilityTemplatePackageRows,
   type: BundleResourceType,
   name: string,
-): Promise<PostgresqlResourcePackageResource | null> {
+): Promise<ResourcePackageResource | null> {
   let id: string | undefined
   const { agents } = tablesOf(transaction)
   const { workflows } = tablesOf(transaction)
@@ -388,8 +377,8 @@ async function findBuiltinResource(
 }
 
 function fenceMatches(
-  current: PostgresqlResourcePackageSelectionFence,
-  expected: PostgresqlResourcePackageSelectionFence,
+  current: ResourcePackageSelectionFence,
+  expected: ResourcePackageSelectionFence,
 ): boolean {
   if (current.kind !== expected.kind) return false
   switch (current.kind) {
@@ -423,18 +412,18 @@ function fenceMatches(
   }
 }
 
-export function bindPostgresqlResourcePackageTransactionReader(
+export function bindResourcePackageTransactionReader(
   transaction: PersistenceTx,
   actor: Actor,
   /** RFC-659: identity-access's account reads (bootstrap binds them), bound to the apply's transaction. */
   accounts: ResourceCatalogAccountReadsFactory,
   /** RFC-667: the owner's capability template rows (the session's owner arm carries them), on this transaction. */
   capabilityTemplates: CapabilityTemplatePackageRows,
-): PostgresqlResourcePackageTransactionReader {
+): ResourcePackageTransactionReader {
   async function visibleResource(
     type: BundleResourceType,
     id: string,
-  ): Promise<PostgresqlResourcePackageResource | null> {
+  ): Promise<ResourcePackageResource | null> {
     const resource = await getResourceById(transaction, capabilityTemplates, type, id)
     if (resource === null) return null
     const { resourceGrants } = tablesOf(transaction)
@@ -458,7 +447,7 @@ export function bindPostgresqlResourcePackageTransactionReader(
   async function assertVisible(
     type: BundleResourceType,
     id: string,
-  ): Promise<PostgresqlResourcePackageResource> {
+  ): Promise<ResourcePackageResource> {
     const resource = await visibleResource(type, id)
     if (resource === null) {
       throw new ValidationError(
@@ -469,7 +458,7 @@ export function bindPostgresqlResourcePackageTransactionReader(
     return resource
   }
 
-  const reader: PostgresqlResourcePackageTransactionReader = {
+  const reader: ResourcePackageTransactionReader = {
     getById: (type, id) => getResourceById(transaction, capabilityTemplates, type, id),
     findBuiltin: (type, name) => findBuiltinResource(transaction, capabilityTemplates, type, name),
     assertVisible,
@@ -499,7 +488,7 @@ export function bindPostgresqlResourcePackageTransactionReader(
   return Object.freeze(reader)
 }
 
-export interface PostgresqlResourcePackageMutationSessionCreateInput {
+export interface ResourcePackageMutationSessionCreateInput {
   readonly actor: Actor
   readonly authority: ResourceRequestContext
   readonly humanMemberMappings: readonly ResourcePackageHumanMemberMapping[]
@@ -507,116 +496,102 @@ export interface PostgresqlResourcePackageMutationSessionCreateInput {
   readonly readSkillFile?: (ref: string) => Uint8Array
 }
 
-interface PostgresqlResourcePackagePreparationParticipant<TMutation, TPrepared> {
+interface ResourcePackagePreparationParticipant<TMutation, TPrepared> {
   prepareOpaque(mutation: TMutation): Promise<TPrepared>
 }
 
-interface PostgresqlResourcePackageTransactionParticipant<
+interface ResourcePackageTransactionParticipant<
   TPrepared,
   TResourceType extends ResourcePackageMutationReceipt['resourceType'],
 > {
   commit(prepared: TPrepared): Promise<ResourcePackageMutationReceipt<TResourceType>>
 }
 
-export interface PostgresqlResourcePackagePreparationParticipants {
-  readonly agents: PostgresqlResourcePackagePreparationParticipant<
+export interface ResourcePackagePreparationParticipants {
+  readonly agents: ResourcePackagePreparationParticipant<
     AgentPackageMutation,
     PreparedAgentPackageMutation
   >
-  readonly skills: PostgresqlResourcePackagePreparationParticipant<
+  readonly skills: ResourcePackagePreparationParticipant<
     SkillPackageMutation,
     PreparedSkillPackageMutation
   >
-  readonly mcps: PostgresqlResourcePackagePreparationParticipant<
+  readonly mcps: ResourcePackagePreparationParticipant<
     McpPackageMutation,
     PreparedMcpPackageMutation
   >
-  readonly plugins: PostgresqlResourcePackagePreparationParticipant<
+  readonly plugins: ResourcePackagePreparationParticipant<
     PluginPackageMutation,
     PreparedPluginPackageMutation
   >
-  readonly workflows: PostgresqlResourcePackagePreparationParticipant<
+  readonly workflows: ResourcePackagePreparationParticipant<
     WorkflowPackageMutation,
     PreparedWorkflowPackageMutation
   >
-  readonly workgroups: PostgresqlResourcePackagePreparationParticipant<
+  readonly workgroups: ResourcePackagePreparationParticipant<
     WorkgroupPackageMutation,
     PreparedWorkgroupPackageMutation
   >
-  readonly capabilityTemplates: PostgresqlResourcePackagePreparationParticipant<
+  readonly capabilityTemplates: ResourcePackagePreparationParticipant<
     CapabilityTemplatePackageMutation,
     PreparedCapabilityTemplatePackageMutation
   >
 }
 
-export interface PostgresqlResourcePackageTransactionParticipants {
-  readonly agents: PostgresqlResourcePackageTransactionParticipant<
-    PreparedAgentPackageMutation,
-    'agent'
-  >
-  readonly skills: PostgresqlResourcePackageTransactionParticipant<
-    PreparedSkillPackageMutation,
-    'skill'
-  >
-  readonly mcps: PostgresqlResourcePackageTransactionParticipant<PreparedMcpPackageMutation, 'mcp'>
-  readonly plugins: PostgresqlResourcePackageTransactionParticipant<
-    PreparedPluginPackageMutation,
-    'plugin'
-  >
-  readonly workflows: PostgresqlResourcePackageTransactionParticipant<
+export interface ResourcePackageTransactionParticipants {
+  readonly agents: ResourcePackageTransactionParticipant<PreparedAgentPackageMutation, 'agent'>
+  readonly skills: ResourcePackageTransactionParticipant<PreparedSkillPackageMutation, 'skill'>
+  readonly mcps: ResourcePackageTransactionParticipant<PreparedMcpPackageMutation, 'mcp'>
+  readonly plugins: ResourcePackageTransactionParticipant<PreparedPluginPackageMutation, 'plugin'>
+  readonly workflows: ResourcePackageTransactionParticipant<
     PreparedWorkflowPackageMutation,
     'workflow'
   >
-  readonly workgroups: PostgresqlResourcePackageTransactionParticipant<
+  readonly workgroups: ResourcePackageTransactionParticipant<
     PreparedWorkgroupPackageMutation,
     'workgroup'
   >
-  readonly capabilityTemplates: PostgresqlResourcePackageTransactionParticipant<
+  readonly capabilityTemplates: ResourcePackageTransactionParticipant<
     PreparedCapabilityTemplatePackageMutation,
     'capability_template'
   >
 }
 
-export interface PostgresqlResourcePackageTransactionSession {
-  readonly reader: PostgresqlResourcePackageTransactionReader
-  readonly participants: PostgresqlResourcePackageTransactionParticipants
+export interface ResourcePackageTransactionSession {
+  readonly reader: ResourcePackageTransactionReader
+  readonly participants: ResourcePackageTransactionParticipants
 }
 
-export interface PostgresqlResourcePackagePrestageInput {
+export interface ResourcePackagePrestageInput {
   /** Must durably persist the artifact before resolving. */
-  recordArtifact(artifact: PostgresqlResourcePackageMutationArtifact): Promise<void>
+  recordArtifact(artifact: ResourcePackageMutationArtifact): Promise<void>
 }
 
-export interface PostgresqlResourcePackageCompensationInput {
-  readonly artifacts: readonly PostgresqlResourcePackageMutationArtifact[]
+export interface ResourcePackageCompensationInput {
+  readonly artifacts: readonly ResourcePackageMutationArtifact[]
   readonly databaseCommitted: boolean
 }
 
-export interface PostgresqlResourcePackageRollForwardInput {
-  readonly artifacts: readonly PostgresqlResourcePackageMutationArtifact[]
-  readonly receipt: PostgresqlResourcePackageApplyReceipt
+export interface ResourcePackageRollForwardInput {
+  readonly artifacts: readonly ResourcePackageMutationArtifact[]
+  readonly receipt: ResourcePackageArtifactReceipt
 }
 
-export interface PostgresqlResourcePackageMutationSession {
-  readonly request: PostgresqlResourcePackageMutationRequestContext
-  readonly participants: PostgresqlResourcePackagePreparationParticipants
-  bindTransaction(transaction: PersistenceTx): PostgresqlResourcePackageTransactionSession
-  prestage(
-    prepared: PreparedPackageMutation,
-    input: PostgresqlResourcePackagePrestageInput,
-  ): Promise<void>
-  compensate(input: PostgresqlResourcePackageCompensationInput): Promise<void>
-  rollForward(input: PostgresqlResourcePackageRollForwardInput): Promise<void>
-  afterCommitted(receipt: PostgresqlResourcePackageApplyReceipt): Promise<void>
+export interface ResourcePackageMutationSession {
+  readonly request: ResourcePackageArtifactContext
+  readonly participants: ResourcePackagePreparationParticipants
+  bindTransaction(transaction: PersistenceTx): ResourcePackageTransactionSession
+  prestage(prepared: PreparedPackageMutation, input: ResourcePackagePrestageInput): Promise<void>
+  compensate(input: ResourcePackageCompensationInput): Promise<void>
+  rollForward(input: ResourcePackageRollForwardInput): Promise<void>
+  afterCommitted(receipt: ResourcePackageArtifactReceipt): Promise<void>
 }
 
-export interface PostgresqlResourcePackageMutationSessionFactory {
-  create(
-    input: PostgresqlResourcePackageMutationSessionCreateInput,
-  ): PostgresqlResourcePackageMutationSession
+export interface ResourcePackageMutationSessionFactory {
+  create(input: ResourcePackageMutationSessionCreateInput): ResourcePackageMutationSession
 }
 
-export interface PostgresqlResourcePackageMutationSessionFactoryInput {
+export interface ResourcePackageMutationSessionFactoryInput {
   readonly authorityResolver: ResourceCurrentAuthorityResolver
   /**
    * RFC-401 A2（proposal §5 第 10 项）：当前 plugin 的规格。覆盖保持规格不变时事务前不重新安装，沿用当前安装。
@@ -624,26 +599,26 @@ export interface PostgresqlResourcePackageMutationSessionFactoryInput {
    */
   readonly currentPluginSpec?: (pluginId: string) => Promise<string | null>
   readonly mcpLifecycle: McpTransactionLifecycle
-  readonly pluginArtifacts: PostgresqlResourcePackagePluginArtifactOwner
-  readonly skillArtifacts: PostgresqlResourcePackageSkillArtifactOwner
+  readonly pluginArtifacts: ResourcePackagePluginArtifactOwner
+  readonly skillArtifacts: ResourcePackageSkillArtifactOwner
   readonly capabilityTemplates: CapabilityTemplatePackageMutationOwner
   /** RFC-659: identity-access's account reads (bootstrap binds them): the reader's and the workgroup arm's. */
   readonly accounts: ResourceCatalogAccountReadsFactory
   /** RFC-666: Runtime Management's in-transaction runtime lookup (bootstrap hands it over): the agent arm's. */
   readonly runtimeLookup: AgentRuntimeLookupFactory
   readonly afterCommitted?: (
-    context: PostgresqlResourcePackageMutationRequestContext,
-    receipt: PostgresqlResourcePackageApplyReceipt,
+    context: ResourcePackageArtifactContext,
+    receipt: ResourcePackageArtifactReceipt,
   ) => Promise<void>
   readonly id?: () => string
   readonly now?: () => number
 }
 
-function pendingIds(id: () => string): PostgresqlResourcePackageRequestIds {
-  const byKey = new Map<string, PostgresqlResourcePackagePendingResourceId>()
+function pendingIds(id: () => string): ResourcePackageRequestIds {
+  const byKey = new Map<string, ResourcePackagePendingResourceId>()
   const keyOf = (input: { readonly type: BundleResourceType; readonly localSlug: string }) =>
     `${input.type}\u0000${input.localSlug}`
-  const ids: PostgresqlResourcePackageRequestIds = {
+  const ids: ResourcePackageRequestIds = {
     mintCreate(input) {
       const key = keyOf(input)
       const existing = byKey.get(key)
@@ -662,7 +637,7 @@ function pendingIds(id: () => string): PostgresqlResourcePackageRequestIds {
   return Object.freeze(ids)
 }
 
-type PostgresqlResourcePackagePreparedState =
+type ResourcePackagePreparedState =
   | Readonly<{
       type: 'agent'
       mutation: AgentPackageMutation
@@ -700,7 +675,7 @@ type PostgresqlResourcePackagePreparedState =
       ownerPrepared: unknown
     }>
 
-type PostgresqlResourcePackageMutationIdentity =
+type ResourcePackageMutationIdentity =
   | Readonly<{
       kind: string
       slug: string
@@ -717,10 +692,10 @@ function pendingNameKey(type: BundleResourceType, localSlug: string): string {
 }
 
 function mutationResourceId(input: {
-  readonly context: PostgresqlResourcePackageMutationRequestContext
-  readonly pendingNames: Map<string, PostgresqlResourcePackagePendingName>
+  readonly context: ResourcePackageArtifactContext
+  readonly pendingNames: Map<string, ResourcePackagePendingName>
   readonly type: BundleResourceType
-  readonly mutation: PostgresqlResourcePackageMutationIdentity
+  readonly mutation: ResourcePackageMutationIdentity
 }): string {
   if ('slug' in input.mutation) {
     const resourceId = input.context.ids.mintCreate({
@@ -749,9 +724,9 @@ function mutationResourceId(input: {
 }
 
 function preparedState(
-  states: WeakMap<object, PostgresqlResourcePackagePreparedState>,
+  states: WeakMap<object, ResourcePackagePreparedState>,
   prepared: PreparedPackageMutation,
-): PostgresqlResourcePackagePreparedState {
+): ResourcePackagePreparedState {
   assertTrustedResourcePackageCapability(prepared)
   const state = states.get(prepared)
   if (state === undefined) throw new Error('resource-package-prepared-state-missing')
@@ -779,17 +754,14 @@ type PreparedAgentState = Readonly<{ mutation: AgentPackageMutation; resourceId:
 
 function preparationParticipants(input: {
   readonly owner: CapabilityTemplatePackageMutationOwner
-  readonly context: PostgresqlResourcePackageMutationRequestContext
-  readonly states: WeakMap<object, PostgresqlResourcePackagePreparedState>
+  readonly context: ResourcePackageArtifactContext
+  readonly states: WeakMap<object, ResourcePackagePreparedState>
   readonly agentStates: PreparedAgentState[]
-  readonly pendingNames: Map<string, PostgresqlResourcePackagePendingName>
-}): PostgresqlResourcePackagePreparationParticipants {
-  const resourceId = (
-    type: BundleResourceType,
-    mutation: PostgresqlResourcePackageMutationIdentity,
-  ) =>
+  readonly pendingNames: Map<string, ResourcePackagePendingName>
+}): ResourcePackagePreparationParticipants {
+  const resourceId = (type: BundleResourceType, mutation: ResourcePackageMutationIdentity) =>
     mutationResourceId({ context: input.context, pendingNames: input.pendingNames, type, mutation })
-  const participants: PostgresqlResourcePackagePreparationParticipants = {
+  const participants: ResourcePackagePreparationParticipants = {
     agents: Object.freeze({
       async prepareOpaque(mutation: AgentPackageMutation) {
         const prepared = createPreparedAgentPackageMutation(mutation)
@@ -883,20 +855,20 @@ function preparationParticipants(input: {
 
 function transactionParticipants(input: {
   readonly transaction: PersistenceTx
-  readonly reader: PostgresqlResourcePackageTransactionReader
-  readonly context: PostgresqlResourcePackageMutationRequestContext
-  readonly states: WeakMap<object, PostgresqlResourcePackagePreparedState>
+  readonly reader: ResourcePackageTransactionReader
+  readonly context: ResourcePackageArtifactContext
+  readonly states: WeakMap<object, ResourcePackagePreparedState>
   readonly agentStates: readonly PreparedAgentState[]
-  readonly pendingNames: ReadonlyMap<string, PostgresqlResourcePackagePendingName>
-  readonly skillPublications: WeakMap<object, PostgresqlResourcePackageSkillPublication>
-  readonly pluginPublications: WeakMap<object, PostgresqlResourcePackagePluginPublication>
+  readonly pendingNames: ReadonlyMap<string, ResourcePackagePendingName>
+  readonly skillPublications: WeakMap<object, ResourcePackageSkillPublication>
+  readonly pluginPublications: WeakMap<object, ResourcePackagePluginPublication>
   readonly lifecycle: McpTransactionLifecycle
   readonly capabilityTemplates: CapabilityTemplatePackageMutationOwner
   readonly accounts: ResourceCatalogAccountReadsFactory
   readonly runtimeLookup: AgentRuntimeLookupFactory
   readonly id: () => string
   readonly now: () => number
-}): PostgresqlResourcePackageTransactionParticipants {
+}): ResourcePackageTransactionParticipants {
   const common = {
     transaction: input.transaction,
     reader: input.reader,
@@ -906,7 +878,7 @@ function transactionParticipants(input: {
     now: input.now,
   }
   let agentBatch: Promise<AgentMutationBatch> | undefined
-  const participants: PostgresqlResourcePackageTransactionParticipants = {
+  const participants: ResourcePackageTransactionParticipants = {
     agents: Object.freeze({
       async commit(prepared: PreparedAgentPackageMutation) {
         const state = preparedState(input.states, prepared)
@@ -916,7 +888,7 @@ function transactionParticipants(input: {
           context: input.context,
           agents: input.agentStates,
         })
-        return await commitPostgresqlAgentPackageMutation({
+        return await commitAgentPackageMutation({
           ...common,
           mutation: state.mutation,
           resourceId: state.resourceId,
@@ -931,7 +903,7 @@ function transactionParticipants(input: {
         if (state.type !== 'skill') throw new Error('resource-package-skill-state-mismatch')
         const publication = input.skillPublications.get(prepared)
         if (publication === undefined) throw new Error('resource-package-skill-stage-missing')
-        return await commitPostgresqlSkillPackageMutation({
+        return await commitSkillPackageMutation({
           ...common,
           mutation: state.mutation,
           resourceId: state.resourceId,
@@ -943,7 +915,7 @@ function transactionParticipants(input: {
       async commit(prepared: PreparedMcpPackageMutation) {
         const state = preparedState(input.states, prepared)
         if (state.type !== 'mcp') throw new Error('resource-package-mcp-state-mismatch')
-        return await commitPostgresqlMcpPackageMutation({
+        return await commitMcpPackageMutation({
           ...common,
           mutation: state.mutation,
           resourceId: state.resourceId,
@@ -957,7 +929,7 @@ function transactionParticipants(input: {
         if (state.type !== 'plugin') throw new Error('resource-package-plugin-state-mismatch')
         // 规格不变的覆盖在事务前不安装（RFC-401 A2，proposal §5 第 10 项）；新建必有安装，由 arm 断言。
         const publication = input.pluginPublications.get(prepared)
-        return await commitPostgresqlPluginPackageMutation({
+        return await commitPluginPackageMutation({
           ...common,
           mutation: state.mutation,
           resourceId: state.resourceId,
@@ -971,7 +943,7 @@ function transactionParticipants(input: {
         if (state.type !== 'workflow') {
           throw new Error('resource-package-workflow-state-mismatch')
         }
-        return await commitPostgresqlWorkflowPackageMutation({
+        return await commitWorkflowPackageMutation({
           ...common,
           mutation: state.mutation,
           resourceId: state.resourceId,
@@ -984,7 +956,7 @@ function transactionParticipants(input: {
         if (state.type !== 'workgroup') {
           throw new Error('resource-package-workgroup-state-mismatch')
         }
-        return await commitPostgresqlWorkgroupPackageMutation({
+        return await commitWorkgroupPackageMutation({
           ...common,
           mutation: state.mutation,
           resourceId: state.resourceId,
@@ -998,13 +970,13 @@ function transactionParticipants(input: {
         if (state.type !== 'capability_template') {
           throw new Error('resource-package-capability-template-state-mismatch')
         }
-        await assertPostgresqlCapabilityTemplatePackageOverwrite({
+        await assertCapabilityTemplatePackageOverwrite({
           reader: input.reader,
           context: input.context,
           mutation: state.mutation,
           resourceId: state.resourceId,
         })
-        const payload = await resolvePostgresqlCapabilityTemplatePackagePayload({
+        const payload = await resolveCapabilityTemplatePackagePayload({
           reader: input.reader,
           context: input.context,
           mutation: state.mutation,
@@ -1034,13 +1006,13 @@ function transactionParticipants(input: {
 
 async function prestagePreparedMutation(input: {
   readonly prepared: PreparedPackageMutation
-  readonly journal: PostgresqlResourcePackagePrestageInput
-  readonly context: PostgresqlResourcePackageMutationRequestContext
-  readonly states: WeakMap<object, PostgresqlResourcePackagePreparedState>
-  readonly pluginPublications: WeakMap<object, PostgresqlResourcePackagePluginPublication>
-  readonly skillPublications: WeakMap<object, PostgresqlResourcePackageSkillPublication>
-  readonly pluginArtifacts: PostgresqlResourcePackagePluginArtifactOwner
-  readonly skillArtifacts: PostgresqlResourcePackageSkillArtifactOwner
+  readonly journal: ResourcePackagePrestageInput
+  readonly context: ResourcePackageArtifactContext
+  readonly states: WeakMap<object, ResourcePackagePreparedState>
+  readonly pluginPublications: WeakMap<object, ResourcePackagePluginPublication>
+  readonly skillPublications: WeakMap<object, ResourcePackageSkillPublication>
+  readonly pluginArtifacts: ResourcePackagePluginArtifactOwner
+  readonly skillArtifacts: ResourcePackageSkillArtifactOwner
   readonly currentPluginSpec?: (pluginId: string) => Promise<string | null>
   readonly id: () => string
 }): Promise<void> {
@@ -1119,9 +1091,9 @@ async function prestagePreparedMutation(input: {
 }
 
 async function compensateArtifacts(input: {
-  readonly ownerInput: PostgresqlResourcePackageMutationSessionFactoryInput
-  readonly context: PostgresqlResourcePackageMutationRequestContext
-  readonly compensation: PostgresqlResourcePackageCompensationInput
+  readonly ownerInput: ResourcePackageMutationSessionFactoryInput
+  readonly context: ResourcePackageArtifactContext
+  readonly compensation: ResourcePackageCompensationInput
 }): Promise<void> {
   for (const artifact of [...input.compensation.artifacts].reverse()) {
     if (artifact.kind === 'plugin-install') {
@@ -1139,9 +1111,9 @@ async function compensateArtifacts(input: {
 }
 
 async function rollForwardArtifacts(input: {
-  readonly ownerInput: PostgresqlResourcePackageMutationSessionFactoryInput
-  readonly context: PostgresqlResourcePackageMutationRequestContext
-  readonly rollForward: PostgresqlResourcePackageRollForwardInput
+  readonly ownerInput: ResourcePackageMutationSessionFactoryInput
+  readonly context: ResourcePackageArtifactContext
+  readonly rollForward: ResourcePackageRollForwardInput
 }): Promise<void> {
   for (const artifact of input.rollForward.artifacts) {
     if (artifact.kind === 'plugin-install') {
@@ -1158,16 +1130,16 @@ async function rollForwardArtifacts(input: {
   }
 }
 
-export function createPostgresqlResourcePackageMutationSessionFactory(
-  input: PostgresqlResourcePackageMutationSessionFactoryInput,
-): PostgresqlResourcePackageMutationSessionFactory {
+export function createResourcePackageMutationSessionFactory(
+  input: ResourcePackageMutationSessionFactoryInput,
+): ResourcePackageMutationSessionFactory {
   const mintId = input.id ?? ulid
   const now = input.now ?? Date.now
-  const factory: PostgresqlResourcePackageMutationSessionFactory = {
+  const factory: ResourcePackageMutationSessionFactory = {
     create(request) {
       const actor = input.authorityResolver.resolve(request.authority)
       if (actor !== request.actor) throw new Error('foreign-resource-package-authority')
-      const context: PostgresqlResourcePackageMutationRequestContext = Object.freeze({
+      const context: ResourcePackageArtifactContext = Object.freeze({
         actor,
         authority: request.authority,
         humanMemberMappings: Object.freeze([...request.humanMemberMappings]),
@@ -1175,12 +1147,12 @@ export function createPostgresqlResourcePackageMutationSessionFactory(
         ...(request.readSkillFile === undefined ? {} : { readSkillFile: request.readSkillFile }),
         ids: pendingIds(mintId),
       })
-      const states = new WeakMap<object, PostgresqlResourcePackagePreparedState>()
+      const states = new WeakMap<object, ResourcePackagePreparedState>()
       const agentStates: PreparedAgentState[] = []
-      const pendingNames = new Map<string, PostgresqlResourcePackagePendingName>()
-      const skillPublications = new WeakMap<object, PostgresqlResourcePackageSkillPublication>()
-      const pluginPublications = new WeakMap<object, PostgresqlResourcePackagePluginPublication>()
-      const session: PostgresqlResourcePackageMutationSession = {
+      const pendingNames = new Map<string, ResourcePackagePendingName>()
+      const skillPublications = new WeakMap<object, ResourcePackageSkillPublication>()
+      const pluginPublications = new WeakMap<object, ResourcePackagePluginPublication>()
+      const session: ResourcePackageMutationSession = {
         request: context,
         participants: preparationParticipants({
           owner: input.capabilityTemplates,
@@ -1190,7 +1162,7 @@ export function createPostgresqlResourcePackageMutationSessionFactory(
           pendingNames,
         }),
         bindTransaction(transaction) {
-          const reader = bindPostgresqlResourcePackageTransactionReader(
+          const reader = bindResourcePackageTransactionReader(
             transaction,
             context.actor,
             input.accounts,

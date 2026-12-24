@@ -13,8 +13,10 @@ import {
   createFileResourcePackagePluginArtifactOwner as createPostgresqlResourcePackagePluginArtifactOwner,
   createFileResourcePackageSkillArtifactOwner as createPostgresqlResourcePackageSkillArtifactOwner,
 } from '@/modules/resource-catalog/infrastructure/local/fileResourcePackageArtifacts'
-import type { PostgresqlResourcePackageMutationRequestContext } from '../src/modules/resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationParticipants'
-import type { ResourcePackageArtifactReceipt as PostgresqlResourcePackageApplyReceipt } from '../src/modules/resource-catalog/application/package/artifactOwners'
+import type {
+  ResourcePackageArtifactContext,
+  ResourcePackageArtifactReceipt,
+} from '../src/modules/resource-catalog/application/package/artifactOwners'
 import {
   skillFilesAbs,
   skillVersionAbs,
@@ -36,7 +38,7 @@ async function temporaryRoot(): Promise<string> {
 
 function requestContext(
   files: Readonly<Record<string, Uint8Array>> = {},
-): PostgresqlResourcePackageMutationRequestContext {
+): ResourcePackageArtifactContext {
   const actor = buildActor({
     user: {
       id: 'package-owner',
@@ -81,7 +83,7 @@ function requestContext(
   })
 }
 
-function receipt(operationId: string, resourceId: string): PostgresqlResourcePackageApplyReceipt {
+function receipt(operationId: string, resourceId: string): ResourcePackageArtifactReceipt {
   return Object.freeze({
     journalId: `journal-${operationId}`,
     applied: Object.freeze([
@@ -99,15 +101,12 @@ function receipt(operationId: string, resourceId: string): PostgresqlResourcePac
 describeEachProvider('RFC-349 ResourcePackage bootstrap', (harness) => {
   test('composition exposes the seven-arm provider session to the injected W6 execution owner', () => {
     const source = readFileSync(
-      resolve(
-        backendRoot,
-        'src/modules/resource-catalog/composition/postgresqlResourcePackageCatalog.ts',
-      ),
+      resolve(backendRoot, 'src/modules/resource-catalog/composition/resourcePackageRuntime.ts'),
       'utf8',
     )
     for (const factory of [
-      'createPostgresqlResourcePackageMutationSessionFactory',
-      'composePostgresqlResourcePackageProvider',
+      'createResourcePackageMutationSessionFactory',
+      'composeResourcePackageProvider',
     ]) {
       expect(source).toContain(`${factory}(`)
     }
@@ -122,15 +121,15 @@ describeEachProvider('RFC-349 ResourcePackage bootstrap', (harness) => {
     expect(source).toContain('pluginArtifacts: input.pluginArtifacts,')
     expect(source).toContain('skillArtifacts: input.skillArtifacts,')
     expect(source).toContain('readonly execution: ResourcePackageExecutionAdapter')
-    expect(source).toContain('readonly provider: PostgresqlResourcePackageProviderComposition')
+    expect(source).toContain('readonly provider: ResourcePackageProviderComposition')
     expect(source).toContain('execution: input.execution')
     expect(source).toContain('mutationSessionFactory,')
     expect(source).toContain('registerAuthority: authorities.register')
     const sharedReads = readFileSync(
-      resolve(backendRoot, 'src/modules/resource-catalog/composition/resourcePackageProvider.ts'),
+      resolve(backendRoot, 'src/modules/resource-catalog/composition/resourcePackageReads.ts'),
       'utf8',
     )
-    expect(source).toContain('...composeResourcePackageProvider(input)')
+    expect(source).toContain('...composeResourcePackageReads(input)')
     // RFC-667: the capability template rows come from the owner arm the provider is given.
     expect(sharedReads).toContain(
       'createResourcePackageReadPort(input.db, input.accounts, input.capabilityTemplates)',
@@ -151,7 +150,7 @@ describeEachProvider('RFC-349 ResourcePackage bootstrap', (harness) => {
     // local package content and the two local artifact owners the provider used to build when they were left out.
     for (const factory of [
       'composeResourcePackageRuntime',
-      'createPostgresqlCapabilityTemplatePackageMutationOwner',
+      'createCapabilityTemplatePackageMutationOwner',
       'createMcpTransactionLifecycle',
       'createResourcePackagePluginInstaller',
       'createFileSkillPackageContentReader',
@@ -161,10 +160,10 @@ describeEachProvider('RFC-349 ResourcePackage bootstrap', (harness) => {
       expect(source).toContain(`${factory}(`)
     }
     for (const factory of [
-      'composePostgresqlResourcePackageCatalog',
-      'composePostgresqlResourcePackageProvider',
+      'composeResourcePackageCatalog',
+      'composeResourcePackageProvider',
       'createResourcePackageAtomicApplyOperations',
-      'createPostgresqlResourcePackageExecutionAdapter',
+      'createResourcePackageExecutionAdapter',
     ]) {
       expect(source).not.toContain(`${factory}(`)
     }
@@ -325,7 +324,7 @@ describeEachProvider('RFC-349 ResourcePackage bootstrap', (harness) => {
       generationId: 'generation-committed',
     })
     await committedPlan.install()
-    const committedReceipt: PostgresqlResourcePackageApplyReceipt = Object.freeze({
+    const committedReceipt: ResourcePackageArtifactReceipt = Object.freeze({
       journalId: 'journal-op-4',
       applied: Object.freeze([
         Object.freeze({

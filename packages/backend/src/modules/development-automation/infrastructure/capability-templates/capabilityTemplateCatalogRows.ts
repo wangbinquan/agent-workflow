@@ -1,8 +1,8 @@
 // RFC-667 (RFC-294 S17 batch 11): the capability template rows Resource Catalog's config packages take from their owner.
 //
 // Resource Catalog carries capability templates in config packages, but the `capability_templates` table is this module's.
-// The statements below moved here verbatim from Resource Catalog (`packageResourceRows.ts` and the PostgreSQL apply reader
-// in `postgresqlResourcePackageMutationParticipants.ts`; the catalog predicate is the identity for this type); each runs on
+// The statements below moved here verbatim from Resource Catalog (`packageResourceRows.ts` and the apply reader in
+// `resourcePackageMutationParticipants.ts`; the catalog predicate is the identity for this type); each runs on
 // the handle the caller passes, so every read stays in the catalog's transaction. They are part of the RFC-609 owner
 // contract, taken from the designated adapter. The ACL identity rows are in `../configAclIdentity.ts` (RFC-732).
 import { first } from '@/platform/persistence/queryHelpers'

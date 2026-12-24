@@ -2,12 +2,9 @@ import { createWorkflowMutationParticipant } from '../workflowMutationParticipan
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { first } from '@/platform/persistence/queryHelpers'
 import type {
-  ResourcePackageSkillPublication as PostgresqlResourcePackageSkillPublication,
-  ResourcePackagePluginPublication as PostgresqlResourcePackagePluginPublication,
-} from '../../application/package/artifactOwners'
-export type {
-  ResourcePackageSkillPublication as PostgresqlResourcePackageSkillPublication,
-  ResourcePackagePluginPublication as PostgresqlResourcePackagePluginPublication,
+  ResourcePackageArtifactContext,
+  ResourcePackageSkillPublication,
+  ResourcePackagePluginPublication,
 } from '../../application/package/artifactOwners'
 import { workgroupCreateSnapshot } from '../workgroupPersistence'
 import {
@@ -44,10 +41,7 @@ import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
 import type { ResourceCatalogAccountReadsFactory } from '../../application/ports/accountReads'
 import { createWorkgroupMutationParticipant } from '../workgroupMutationParticipant'
 
-import type {
-  PostgresqlResourcePackageMutationRequestContext,
-  PostgresqlResourcePackageTransactionReader,
-} from './postgresqlResourcePackageMutationParticipants'
+import type { ResourcePackageTransactionReader } from './resourcePackageMutationParticipants'
 import type { AgentMutationBatch } from '../../application/ports/agentMutation'
 import {
   createAgentMutationParticipant,
@@ -67,7 +61,7 @@ import type {
   WorkgroupPackageMutation,
 } from '../../application/package/preparedMutations'
 
-export interface PostgresqlResourcePackagePendingName {
+export interface ResourcePackagePendingName {
   readonly type: BundleResourceType
   readonly localSlug: string
   readonly resourceId: string
@@ -76,18 +70,18 @@ export interface PostgresqlResourcePackagePendingName {
 
 interface MutationArmInput<TMutation> {
   readonly transaction: PersistenceTx
-  readonly reader: PostgresqlResourcePackageTransactionReader
-  readonly context: PostgresqlResourcePackageMutationRequestContext
+  readonly reader: ResourcePackageTransactionReader
+  readonly context: ResourcePackageArtifactContext
   readonly mutation: TMutation
   readonly resourceId: string
-  readonly pendingNames: ReadonlyMap<string, PostgresqlResourcePackagePendingName>
+  readonly pendingNames: ReadonlyMap<string, ResourcePackagePendingName>
   readonly id: () => string
   readonly now: () => number
 }
 
 interface SkillMutationArmInput extends MutationArmInput<SkillPackageMutation> {
   readonly contentKind?: 'local-file' | 'database-bytes'
-  readonly publication: PostgresqlResourcePackageSkillPublication & {
+  readonly publication: ResourcePackageSkillPublication & {
     readonly contentKind?: 'local-file' | 'database-bytes'
   }
 }
@@ -110,8 +104,8 @@ function missingReference(type: AclResourceType, id: string): ValidationError {
 }
 
 async function resolveIdentityReference(input: {
-  readonly reader: PostgresqlResourcePackageTransactionReader
-  readonly context: PostgresqlResourcePackageMutationRequestContext
+  readonly reader: ResourcePackageTransactionReader
+  readonly context: ResourcePackageArtifactContext
   readonly type: BundleResourceType
   readonly wire: string
   readonly grandfatheredIds?: ReadonlySet<string>
@@ -153,8 +147,8 @@ async function resolveIdentityReference(input: {
  * 由唯一的 agent 写入参与者按普通编辑的判据报（不再报 `package-external-unresolved`）。
  */
 async function agentReferenceId(input: {
-  readonly reader: PostgresqlResourcePackageTransactionReader
-  readonly context: PostgresqlResourcePackageMutationRequestContext
+  readonly reader: ResourcePackageTransactionReader
+  readonly context: ResourcePackageArtifactContext
   readonly type: BundleResourceType
   readonly wire: string
 }): Promise<string> {
@@ -180,8 +174,8 @@ async function agentReferenceId(input: {
 }
 
 async function agentSkillReference(input: {
-  readonly reader: PostgresqlResourcePackageTransactionReader
-  readonly context: PostgresqlResourcePackageMutationRequestContext
+  readonly reader: ResourcePackageTransactionReader
+  readonly context: ResourcePackageArtifactContext
   readonly wire: string
 }): Promise<AgentSkillRef> {
   const decoded = decodeBundleAgentSkillRef(input.wire)
@@ -200,8 +194,8 @@ async function agentSkillReference(input: {
 
 /** 包内的 agent 定义解析为引用已是 id 的 CreateAgent；规范化（含去重）由写入参与者做。 */
 async function resolvedAgentInput(input: {
-  readonly reader: PostgresqlResourcePackageTransactionReader
-  readonly context: PostgresqlResourcePackageMutationRequestContext
+  readonly reader: ResourcePackageTransactionReader
+  readonly context: ResourcePackageArtifactContext
   readonly mutation: AgentPackageMutation
 }): Promise<CreateAgent> {
   const payload = input.mutation.payload
@@ -229,8 +223,8 @@ async function resolvedAgentInput(input: {
  * 按场景次序报错；本包新建的 managed skill 提交后才发布，闭包校验视为可用。
  */
 export async function resourcePackageAgentBatch(input: {
-  readonly reader: PostgresqlResourcePackageTransactionReader
-  readonly context: PostgresqlResourcePackageMutationRequestContext
+  readonly reader: ResourcePackageTransactionReader
+  readonly context: ResourcePackageArtifactContext
   readonly agents: readonly Readonly<{ mutation: AgentPackageMutation; resourceId: string }>[]
 }): Promise<AgentMutationBatch> {
   const dependencies = new Map<string, readonly string[]>()
@@ -265,8 +259,8 @@ export async function resourcePackageAgentBatch(input: {
 }
 
 async function assertOwnedOverwrite(input: {
-  readonly reader: PostgresqlResourcePackageTransactionReader
-  readonly context: PostgresqlResourcePackageMutationRequestContext
+  readonly reader: ResourcePackageTransactionReader
+  readonly context: ResourcePackageArtifactContext
   readonly type: BundleResourceType
   readonly resourceId: string
   readonly mutation:
@@ -397,7 +391,7 @@ function receipt<K extends ResourcePackageMutationReceipt['resourceType']>(
   })
 }
 
-export async function commitPostgresqlAgentPackageMutation(
+export async function commitAgentPackageMutation(
   input: MutationArmInput<AgentPackageMutation> & {
     readonly batch: AgentMutationBatch
     /** RFC-666: Runtime Management's in-transaction runtime lookup (bootstrap hands it over). */
@@ -450,7 +444,7 @@ export async function commitPostgresqlAgentPackageMutation(
   return receipt('agent', mutation, input.resourceId)
 }
 
-export async function commitPostgresqlSkillPackageMutation(
+export async function commitSkillPackageMutation(
   input: SkillMutationArmInput,
 ): Promise<ResourcePackageMutationReceipt<'skill'>> {
   const parsed = CreateManagedSkillSchema.parse(input.mutation.payload)
@@ -514,7 +508,7 @@ export async function commitPostgresqlSkillPackageMutation(
   return receipt('skill', input.mutation, input.resourceId)
 }
 
-export async function commitPostgresqlMcpPackageMutation(
+export async function commitMcpPackageMutation(
   input: MutationArmInput<McpPackageMutation> & {
     readonly lifecycle: McpTransactionLifecycle
   },
@@ -551,10 +545,10 @@ export async function commitPostgresqlMcpPackageMutation(
   return receipt('mcp', mutation, input.resourceId)
 }
 
-export async function commitPostgresqlPluginPackageMutation(
+export async function commitPluginPackageMutation(
   input: MutationArmInput<PluginPackageMutation> & {
     /** 本次的新安装；规格不变的覆盖在事务前不安装（proposal §5 第 10 项），为 undefined。 */
-    readonly publication: PostgresqlResourcePackagePluginPublication | undefined
+    readonly publication: ResourcePackagePluginPublication | undefined
   },
 ): Promise<ResourcePackageMutationReceipt<'plugin'>> {
   const plugins = createPluginMutationParticipant(input.transaction, { now: input.now })
@@ -596,9 +590,9 @@ export async function commitPostgresqlPluginPackageMutation(
 }
 
 async function resolveCallReference(input: {
-  readonly reader: PostgresqlResourcePackageTransactionReader
-  readonly context: PostgresqlResourcePackageMutationRequestContext
-  readonly pendingNames: ReadonlyMap<string, PostgresqlResourcePackagePendingName>
+  readonly reader: ResourcePackageTransactionReader
+  readonly context: ResourcePackageArtifactContext
+  readonly pendingNames: ReadonlyMap<string, ResourcePackagePendingName>
   readonly type: 'workflow' | 'workgroup'
   readonly wire: string
   readonly grandfatheredIds?: ReadonlySet<string>
@@ -646,9 +640,9 @@ async function resolveCallReference(input: {
 }
 
 async function resolvedWorkflowDefinition(input: {
-  readonly reader: PostgresqlResourcePackageTransactionReader
-  readonly context: PostgresqlResourcePackageMutationRequestContext
-  readonly pendingNames: ReadonlyMap<string, PostgresqlResourcePackagePendingName>
+  readonly reader: ResourcePackageTransactionReader
+  readonly context: ResourcePackageArtifactContext
+  readonly pendingNames: ReadonlyMap<string, ResourcePackagePendingName>
   readonly definition: Readonly<Record<string, unknown>>
   readonly grandfathered?: WorkflowGrandfatheredReferences
 }): Promise<ReturnType<typeof WorkflowDefinitionSchema.parse>> {
@@ -747,9 +741,9 @@ function workflowGrandfatheredReferences(
 }
 
 async function workflowCandidate(input: {
-  readonly reader: PostgresqlResourcePackageTransactionReader
-  readonly context: PostgresqlResourcePackageMutationRequestContext
-  readonly pendingNames: ReadonlyMap<string, PostgresqlResourcePackagePendingName>
+  readonly reader: ResourcePackageTransactionReader
+  readonly context: ResourcePackageArtifactContext
+  readonly pendingNames: ReadonlyMap<string, ResourcePackagePendingName>
   readonly mutation: WorkflowPackageMutation
   readonly grandfathered?: WorkflowGrandfatheredReferences
 }): Promise<ReturnType<typeof WorkflowDraftSnapshotSchema.parse>> {
@@ -769,7 +763,7 @@ async function workflowCandidate(input: {
 
 /** 本包新建的 workflow / workgroup 名称：按名字调用它们视为可见（被调方可能在本包稍后才写入）。 */
 function packageCreatedNames(
-  pendingNames: ReadonlyMap<string, PostgresqlResourcePackagePendingName>,
+  pendingNames: ReadonlyMap<string, ResourcePackagePendingName>,
 ): Readonly<{ workflow: ReadonlySet<string>; workgroup: ReadonlySet<string> }> {
   const workflow = new Set<string>()
   const workgroup = new Set<string>()
@@ -784,7 +778,7 @@ function packageCreatedNames(
  * RFC-401 A3：workflow 经唯一的写入参与者写入（design §9.4）。资源包只保留自己的规则：包内引用解析（覆盖时按当前定义
  * 保留历史引用）与已选基线（`assertOwnedOverwrite`）。
  */
-export async function commitPostgresqlWorkflowPackageMutation(
+export async function commitWorkflowPackageMutation(
   input: MutationArmInput<WorkflowPackageMutation>,
 ): Promise<ResourcePackageMutationReceipt<'workflow'>> {
   const workflows = createWorkflowMutationParticipant(input.transaction, { now: input.now })
@@ -817,7 +811,7 @@ export async function commitPostgresqlWorkflowPackageMutation(
 }
 
 function humanMappingSlug(
-  context: PostgresqlResourcePackageMutationRequestContext,
+  context: ResourcePackageArtifactContext,
   mutation: WorkgroupPackageMutation,
 ): string | null {
   if (mutation.kind === 'workgroup-create') return mutation.slug
@@ -848,8 +842,8 @@ function humanMappingSlug(
 
 async function resolvedWorkgroupMembers(input: {
   readonly transaction: PersistenceTx
-  readonly reader: PostgresqlResourcePackageTransactionReader
-  readonly context: PostgresqlResourcePackageMutationRequestContext
+  readonly reader: ResourcePackageTransactionReader
+  readonly context: ResourcePackageArtifactContext
   readonly mutation: WorkgroupPackageMutation
   readonly grandfatheredAgentIds?: ReadonlySet<string>
 }): Promise<readonly WorkgroupDraftMember[]> {
@@ -932,7 +926,7 @@ function workgroupCandidate(input: {
  * RFC-401 A3b：workgroup 经唯一的写入参与者写入（design §9.5）。资源包只保留自己的规则：人类成员映射与包内引用解析（覆盖时
  * 沿用当前成员的 agent 引用）、已选基线（`assertOwnedOverwrite`）。
  */
-export async function commitPostgresqlWorkgroupPackageMutation(
+export async function commitWorkgroupPackageMutation(
   input: MutationArmInput<WorkgroupPackageMutation> & {
     /** RFC-659: identity-access's account reads for the workgroup write participant's human-member check. */
     readonly accounts: ResourceCatalogAccountReadsFactory
@@ -976,9 +970,9 @@ export async function commitPostgresqlWorkgroupPackageMutation(
   })
   return receipt('workgroup', input.mutation, input.resourceId)
 }
-export async function resolvePostgresqlCapabilityTemplatePackagePayload(input: {
-  readonly reader: PostgresqlResourcePackageTransactionReader
-  readonly context: PostgresqlResourcePackageMutationRequestContext
+export async function resolveCapabilityTemplatePackagePayload(input: {
+  readonly reader: ResourcePackageTransactionReader
+  readonly context: ResourcePackageArtifactContext
   readonly mutation: CapabilityTemplatePackageMutation
 }): Promise<Readonly<Record<string, unknown>>> {
   const payload = Object.fromEntries(Object.entries(input.mutation.payload))
@@ -1014,9 +1008,9 @@ export async function resolvePostgresqlCapabilityTemplatePackagePayload(input: {
   return Object.freeze(payload)
 }
 
-export async function assertPostgresqlCapabilityTemplatePackageOverwrite(input: {
-  readonly reader: PostgresqlResourcePackageTransactionReader
-  readonly context: PostgresqlResourcePackageMutationRequestContext
+export async function assertCapabilityTemplatePackageOverwrite(input: {
+  readonly reader: ResourcePackageTransactionReader
+  readonly context: ResourcePackageArtifactContext
   readonly mutation: CapabilityTemplatePackageMutation
   readonly resourceId: string
 }): Promise<void> {

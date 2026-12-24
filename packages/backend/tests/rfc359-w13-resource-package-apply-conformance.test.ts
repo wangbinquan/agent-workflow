@@ -51,17 +51,17 @@ import {
 } from '@agent-workflow/shared'
 import { buildActor } from './helpers/auth/actor'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
-import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/development-automation/composition/capabilityTemplateOperations'
+import { createCapabilityTemplatePackageMutationOwner } from '@/modules/development-automation/composition/capabilityTemplateOperations'
 import { AuthorityClaimRegistry } from './helpers/operationContext'
 import type { ResourcePackageImportDecision } from '@/modules/resource-catalog/application/package/ports'
 import { createMcpTransactionLifecycle } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import {
-  composePostgresqlResourcePackageCatalog,
-  composePostgresqlResourcePackageProvider,
-} from '@/modules/resource-catalog/composition/postgresqlResourcePackageCatalog'
+  composeResourcePackageCatalog,
+  composeResourcePackageProvider,
+} from '@/modules/resource-catalog/composition/resourcePackageRuntime'
 import type { ComposedResourcePackageCatalog } from '@/modules/resource-catalog/composition/resourcePackageOperations'
 import { createResourcePackageAtomicApplyOperations } from '@/modules/resource-catalog/infrastructure/resourcePackageAtomicApply'
-import { createPostgresqlResourcePackageExecutionAdapter } from '@/modules/resource-catalog/composition/resourcePackageExecution'
+import { createResourcePackageExecutionAdapter } from '@/modules/resource-catalog/composition/resourcePackageExecution'
 import { encodeZip } from '@/platform/content/zip'
 import { buildWorkgroupPackageZip } from './fixtures/rfc271Package'
 import { removeTempDirSync } from './fixtures/tempDir'
@@ -276,7 +276,7 @@ describeEachProvider(
       }
       const box = createSecretBoxFromKey(randomBytes(32))
       const client = harness.db
-      const provider = composePostgresqlResourcePackageProvider({
+      const provider = composeResourcePackageProvider({
         runtimeLookup: createRuntimeAvailabilityLookup,
         accounts: createAccountDirectoryReads,
         ...standaloneResourcePackageProviderSelections({
@@ -295,11 +295,11 @@ describeEachProvider(
         appHome,
         authorityResolver: { resolve: () => actor },
         mcpLifecycle: createMcpTransactionLifecycle(),
-        capabilityTemplates: createPostgresqlCapabilityTemplatePackageMutationOwner({ db: client }),
+        capabilityTemplates: createCapabilityTemplatePackageMutationOwner({ db: client }),
       })
-      const catalog: ComposedResourcePackageCatalog = composePostgresqlResourcePackageCatalog({
+      const catalog: ComposedResourcePackageCatalog = composeResourcePackageCatalog({
         provider,
-        execution: createPostgresqlResourcePackageExecutionAdapter({
+        execution: createResourcePackageExecutionAdapter({
           box,
           provider,
           atomicApply: createResourcePackageAtomicApplyOperations({ db: client, box }),

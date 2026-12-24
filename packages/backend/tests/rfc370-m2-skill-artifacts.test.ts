@@ -1,5 +1,5 @@
 import { createIntentApplyResourcePortFactory } from '@/modules/resource-catalog/infrastructure/aggregateAdapters/intentApplyResourcePorts'
-import { commitPostgresqlSkillPackageMutation } from '@/modules/resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationArms'
+import { commitSkillPackageMutation } from '@/modules/resource-catalog/infrastructure/aggregateAdapters/resourcePackageMutationArms'
 import { encodeSkillToken } from '@/modules/resource-catalog/application/skills/skillToken'
 import {
   capturedSkillTreeColumns,
@@ -219,7 +219,7 @@ describeEachProvider('RFC-370 durable skill artifacts', (harness) => {
       throw new Error('unexpected package lookup')
     }
     await harness.session.transaction((transaction) =>
-      commitPostgresqlSkillPackageMutation({
+      commitSkillPackageMutation({
         transaction,
         context,
         mutation,

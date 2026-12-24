@@ -112,7 +112,7 @@ import {
   type TaskDriveCompletionMode,
 } from '@/modules/task-execution/application/drive/taskDriveTypes'
 import type { TaskDriveRuntimeOptions } from '@/modules/task-execution/application/ports/taskExecutionTopology'
-import { borrowedPostgresqlWorkspace } from '@/modules/task-execution/infrastructure/hostTaskLaunch'
+import { borrowedWorkspace } from '@/modules/task-execution/infrastructure/hostTaskLaunch'
 import { createRootTaskLaunchKernel } from '@/modules/task-execution/application/launch/rootTaskLaunch'
 import { createTestHostTaskLaunchKernel } from './hostTaskLaunchKernel'
 import type { ActionExecutionEnvironment } from '@/modules/task-execution/application/ports/actionExecution'
@@ -379,7 +379,7 @@ export async function createEachProviderTaskExecution(
       resourceAuthority: launchResources,
       invoker: { type: 'user', launchKind: 'direct-json' },
       task,
-      internal: { workspace: borrowedPostgresqlWorkspace(borrowedScene(workspace)) },
+      internal: { workspace: borrowedWorkspace(borrowedScene(workspace)) },
       subject: {
         subject: { kind: 'workflow' as const, sourceId: workflow.id },
         workflowName: workflow.name,
@@ -820,7 +820,7 @@ export async function createEachProviderTaskExecution(
         resourceAuthority: launchResources,
         invoker: { type: 'user', launchKind: 'direct-json' },
         task,
-        internal: { workspace: borrowedPostgresqlWorkspace(borrowedScene(workspace)) },
+        internal: { workspace: borrowedWorkspace(borrowedScene(workspace)) },
         subject: {
           subject: { kind: 'workflow' as const, sourceId: workflow.id },
           workflowName: workflow.name,

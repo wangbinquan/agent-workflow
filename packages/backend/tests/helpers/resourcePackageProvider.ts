@@ -1,16 +1,16 @@
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { Actor } from './auth/actor'
-import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '../../src/modules/development-automation/composition/capabilityTemplateOperations'
+import { createCapabilityTemplatePackageMutationOwner } from '../../src/modules/development-automation/composition/capabilityTemplateOperations'
 import { createMcpTransactionLifecycle } from '../../src/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import {
-  composePostgresqlResourcePackageCatalog,
-  composePostgresqlResourcePackageProvider,
-} from '../../src/modules/resource-catalog/composition/postgresqlResourcePackageCatalog'
+  composeResourcePackageCatalog,
+  composeResourcePackageProvider,
+} from '../../src/modules/resource-catalog/composition/resourcePackageRuntime'
 import { createResourcePackageAtomicApplyOperations } from '../../src/modules/resource-catalog/infrastructure/resourcePackageAtomicApply'
 import { createResourcePackageReadPort } from '../../src/modules/resource-catalog/infrastructure/packageResourceRows'
 import { readPackageSkillTree } from '../../src/modules/resource-catalog/infrastructure/packageSkillTree'
-import { createPostgresqlResourcePackageExecutionAdapter } from '../../src/modules/resource-catalog/composition/resourcePackageExecution'
+import { createResourcePackageExecutionAdapter } from '../../src/modules/resource-catalog/composition/resourcePackageExecution'
 import { createResourcePackagePluginInstaller } from '../../src/modules/resource-catalog/composition/resourcePackagePluginInstaller'
 import { walkExportClosureFromReadPort } from '../../src/modules/resource-catalog/application/package/closure'
 import { exportResourcePackageFromReadPort } from '../../src/modules/resource-catalog/application/package/export'
@@ -37,11 +37,11 @@ export function composeSqliteResourcePackageCatalogForTest(input: {
   readonly box: SecretBox
   readonly actor?: Actor
   readonly authorityResolver?: Parameters<
-    typeof composePostgresqlResourcePackageProvider
+    typeof composeResourcePackageProvider
   >[0]['authorityResolver']
 }) {
   const actor = input.actor
-  const provider = composePostgresqlResourcePackageProvider({
+  const provider = composeResourcePackageProvider({
     runtimeLookup: createRuntimeAvailabilityLookup,
     accounts: createAccountDirectoryReads,
     db: input.db,
@@ -53,7 +53,7 @@ export function composeSqliteResourcePackageCatalogForTest(input: {
       },
     },
     mcpLifecycle: createMcpTransactionLifecycle(),
-    capabilityTemplates: createPostgresqlCapabilityTemplatePackageMutationOwner({ db: input.db }),
+    capabilityTemplates: createCapabilityTemplatePackageMutationOwner({ db: input.db }),
     // RFC-525: the provider takes the standalone selections it used to default to.
     ...standaloneResourcePackageProviderSelections({
       db: input.db,
@@ -61,9 +61,9 @@ export function composeSqliteResourcePackageCatalogForTest(input: {
       pluginInstaller: createResourcePackagePluginInstaller(),
     }),
   })
-  return composePostgresqlResourcePackageCatalog({
+  return composeResourcePackageCatalog({
     provider,
-    execution: createPostgresqlResourcePackageExecutionAdapter({
+    execution: createResourcePackageExecutionAdapter({
       box: input.box,
       provider,
       atomicApply: createResourcePackageAtomicApplyOperations({
@@ -84,7 +84,7 @@ export function walkExportClosure(
     createResourcePackageReadPort(
       db,
       createAccountDirectoryReads,
-      createPostgresqlCapabilityTemplatePackageMutationOwner({ db }),
+      createCapabilityTemplatePackageMutationOwner({ db }),
     ),
     actor,
     root,
@@ -102,7 +102,7 @@ export function buildPackagePreview(
     createResourcePackageReadPort(
       db,
       createAccountDirectoryReads,
-      createPostgresqlCapabilityTemplatePackageMutationOwner({ db }),
+      createCapabilityTemplatePackageMutationOwner({ db }),
     ),
     actor,
     pkg,
@@ -121,7 +121,7 @@ export function exportResourcePackage(
     createResourcePackageReadPort(
       db,
       createAccountDirectoryReads,
-      createPostgresqlCapabilityTemplatePackageMutationOwner({ db }),
+      createCapabilityTemplatePackageMutationOwner({ db }),
     ),
     (skillId) => readPackageSkillTree(db, options.appHome, skillId),
     actor,

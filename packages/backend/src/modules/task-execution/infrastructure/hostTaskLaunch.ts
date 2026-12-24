@@ -28,7 +28,7 @@ export interface HostTaskLaunchDependencies {
  * 借用工作区的 PostgreSQL 租约：目录属于调用方（development-automation / 数字员工），任务只借用它，
  * 回滚只释放租约，物理清理仍由物化它的一方负责。
  */
-export function borrowedPostgresqlWorkspace(input: {
+export function borrowedWorkspace(input: {
   readonly workspacePath: WorkspaceRef
   readonly baselineSha: string
 }): TaskRouteWorkspaceParticipant {
@@ -103,7 +103,7 @@ export async function launchActionHostTask(
       catalogVisibility: 'internal',
       digitalEmployeeLaunch: { actionRunId: input.actionRunId },
       platformInputPaths: input.platformInputPaths,
-      workspace: borrowedPostgresqlWorkspace({
+      workspace: borrowedWorkspace({
         workspacePath: input.workspacePath,
         baselineSha: input.baselineSha,
       }),
@@ -157,7 +157,7 @@ export async function launchDigitalEmployeeHost(
       ...(request.repository !== null
         ? {
             platformInputPaths: request.repository.platformInputPaths,
-            workspace: borrowedPostgresqlWorkspace({
+            workspace: borrowedWorkspace({
               workspacePath: request.repository.workspacePath,
               baselineSha: request.repository.baselineSha,
             }),

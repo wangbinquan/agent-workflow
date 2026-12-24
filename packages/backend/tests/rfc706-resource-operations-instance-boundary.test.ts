@@ -66,7 +66,7 @@ const PROVIDER_RUNTIME = TE + 'composition/providerRuntime.ts'
 const ARMS = TE + 'application/launch/taskLaunchArms.ts'
 const ROUTE_LAUNCH = TE + 'application/launch/taskRouteLaunchOperations.ts'
 const LAUNCH_PARTICIPANT = TE + 'application/launch/taskExecutionLaunchParticipant.ts'
-const PACKAGE_RUNTIME = RC + 'composition/postgresqlResourcePackageCatalog.ts'
+const PACKAGE_RUNTIME = RC + 'composition/resourcePackageRuntime.ts'
 const COMMAND_BOOTSTRAPS = SRC + 'bootstrap/commandBootstraps.ts'
 
 const COORDINATOR_FACTORY = 'createResourceOperationCoordinator'

@@ -73,7 +73,7 @@ type ReceiptOf<K extends IntentResourceType> = Extract<
   { readonly kind: K }
 >
 
-export interface PostgresqlIntentResourceCommitEvent {
+export interface IntentResourceCommitEvent {
   readonly kind: 'workflow' | 'workgroup'
   readonly action: 'create' | 'update'
   readonly resourceId: string
@@ -92,7 +92,7 @@ export interface IntentApplyResourcePortFactoryDependencies {
   readonly skillArtifacts: PostgresqlIntentSkillArtifactLifecycle<PersistenceTx>
   readonly id?: () => string
   readonly now?: () => number
-  readonly committed?: (event: PostgresqlIntentResourceCommitEvent) => Promise<void> | void
+  readonly committed?: (event: IntentResourceCommitEvent) => Promise<void> | void
 }
 
 type PreparedAgent =

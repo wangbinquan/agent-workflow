@@ -30,7 +30,7 @@ import {
   composeRemoteRepositoryMirrors,
   createLocalRepositoryCandidateEffects,
 } from '@/modules/source-control/composition'
-import type { composeResourcePackageProvider } from '@/modules/resource-catalog/composition/resourcePackageProvider'
+import type { composeResourcePackageReads } from '@/modules/resource-catalog/composition/resourcePackageReads'
 import type { SkillCatalogCompositionDependencies } from '@/modules/resource-catalog/composition/skillOperations'
 import type { TaskRepairDependencies } from '@/modules/task-execution/application/taskRepair'
 import type { taskDiffProjection } from '@/modules/task-execution/application/taskRoutes/taskRouteQueries'
@@ -44,7 +44,7 @@ type Stated<T, K extends keyof T> = undefined extends T[K] ? never : true
 type DiffReads = Parameters<typeof taskDiffProjection>[0]
 type LaunchUploads = Parameters<typeof createTaskLaunchUploads>[0]
 type ApplyUploads = Parameters<typeof applyTaskWorkspaceUploads>[0]
-type PackageReads = Parameters<typeof composeResourcePackageProvider>[0]
+type PackageReads = Parameters<typeof composeResourcePackageReads>[0]
 /** RFC-525: where a skill's files live is the deployment's choice, store by store. */
 type SkillStore =
   | 'content'

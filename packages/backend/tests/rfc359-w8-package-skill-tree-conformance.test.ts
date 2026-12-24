@@ -9,7 +9,7 @@ import { contentRowColumns } from '@/platform/content/infrastructure/contentStor
 // 里的 `readPostgresqlPackageSkillTree`。同一个端口（`application/package/ports.ts` 的
 // `ResourcePackageSkillTree`）两份实现、两侧都是活的生产代码（SQLite 侧
 // `composition/resourcePackageOperations.ts` 装配，PostgreSQL 侧
-// `composition/postgresqlResourcePackageCatalog.ts` 装配，再上去是 `main.ts` 与
+// `composition/resourcePackageRuntime.ts` 装配，再上去是 `main.ts` 与
 // `cli/postgresqlDaemonApplication.ts` 两个 bootstrap）。
 // `rfc359-w5-provider-pair-conformance.test.ts` 的账本看不见它——那条判据要求两侧**同目录、
 // 去掉引擎前缀后同名**，而这一对一个是独立文件、一个藏在别人的文件里。**分叉却是同一种**。

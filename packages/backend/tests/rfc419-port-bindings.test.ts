@@ -5,7 +5,7 @@
 // workspace's single commit-or-rollback state machine.
 import { expect, test } from 'bun:test'
 import {
-  borrowedPostgresqlWorkspace,
+  borrowedWorkspace,
   launchActionHostTask,
 } from '@/modules/task-execution/infrastructure/hostTaskLaunch'
 import { createActionExecutionEnvironment } from '@/modules/task-execution/composition/actionExecutionEnvironment'
@@ -96,7 +96,7 @@ test('the action environment launches through the adapter and returns the launch
 })
 
 test('the borrowed workspace prepares the caller directory and settles exactly once', async () => {
-  const participant = borrowedPostgresqlWorkspace({
+  const participant = borrowedWorkspace({
     workspacePath: wsRef('/scene'),
     baselineSha: 'd'.repeat(40),
   })

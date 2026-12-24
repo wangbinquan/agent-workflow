@@ -12,10 +12,10 @@
 import type { Actor } from './auth/actor'
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '../../src/modules/development-automation/composition/capabilityTemplateOperations'
+import { createCapabilityTemplatePackageMutationOwner } from '../../src/modules/development-automation/composition/capabilityTemplateOperations'
 import { AuthorityClaimRegistry } from '../../src/modules/identity-access/application/operationContext'
 import { createMcpTransactionLifecycle } from '../../src/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
-import { composePostgresqlResourcePackageProvider } from '../../src/modules/resource-catalog/composition/postgresqlResourcePackageCatalog'
+import { composeResourcePackageProvider } from '../../src/modules/resource-catalog/composition/resourcePackageRuntime'
 import { createResourcePackageAtomicApplyOperations } from '../../src/modules/resource-catalog/infrastructure/resourcePackageAtomicApply'
 import type { BundleReceipt } from '../../src/modules/resource-catalog/domain/bundlePlan'
 import { createResourcePackagePluginInstaller } from '../../src/modules/resource-catalog/composition/resourcePackagePluginInstaller'
@@ -56,14 +56,14 @@ export async function commitResourcePackageForTest(
   actor: Actor,
   input: ResourcePackageApplyTestInput,
 ): Promise<BundleReceipt> {
-  const provider = composePostgresqlResourcePackageProvider({
+  const provider = composeResourcePackageProvider({
     runtimeLookup: createRuntimeAvailabilityLookup,
     accounts: createAccountDirectoryReads,
     db: deps.db,
     appHome: deps.appHome,
     authorityResolver: { resolve: () => actor },
     mcpLifecycle: createMcpTransactionLifecycle(),
-    capabilityTemplates: createPostgresqlCapabilityTemplatePackageMutationOwner({ db: deps.db }),
+    capabilityTemplates: createCapabilityTemplatePackageMutationOwner({ db: deps.db }),
     // RFC-525: the provider takes the standalone selections it used to default to.
     ...standaloneResourcePackageProviderSelections({
       db: deps.db,

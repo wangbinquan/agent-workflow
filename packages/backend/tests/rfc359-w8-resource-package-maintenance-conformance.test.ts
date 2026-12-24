@@ -79,7 +79,7 @@ import {
 // 两侧实现各值 import 一条：这一对的对拍见证判据锁在这里
 // （`tests/architecture/rfc359-w5-provider-pair-conformance.test.ts`），走 composition 的再导出
 // 会让这份对拍在账本里看不见。
-import { createPostgresqlResourcePackageApplyArtifactRecovery } from '@/modules/resource-catalog/infrastructure/postgresqlResourcePackageMaintenance'
+import { createResourcePackageApplyArtifactRecovery } from '@/modules/resource-catalog/infrastructure/resourcePackageApplyArtifactRecovery'
 import { createResourcePackageApplyJournalPort } from '@/modules/resource-catalog/infrastructure/resourcePackageApplyJournal'
 import { ulid } from 'ulid'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
@@ -147,7 +147,7 @@ function portsFor(
   const journal = createResourcePackageApplyJournalPort(db)
   return {
     journal,
-    artifacts: createPostgresqlResourcePackageApplyArtifactRecovery({ db, ...paths }),
+    artifacts: createResourcePackageApplyArtifactRecovery({ db, ...paths }),
   }
 }
 

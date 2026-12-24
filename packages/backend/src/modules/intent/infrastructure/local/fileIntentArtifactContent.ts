@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { safeJoin } from '@/platform/workspace/local/safePath'
 import type { IntentApplyArtifact } from '@/modules/resource-catalog/public/types'
-import type { PostgresqlSkillArtifactCompensation } from '../../ports/skillArtifactCompensation'
+import type { SkillArtifactCompensation } from '../../ports/skillArtifactCompensation'
 import type {
   IntentArtifactContentPort,
   IntentSkillArtifactPublication,
@@ -22,7 +22,7 @@ function assertManagedPath(root: string, target: string): void {
 
 function publishSkill(
   input: IntentSkillArtifactPublication & {
-    readonly rc: PostgresqlSkillArtifactCompensation
+    readonly rc: SkillArtifactCompensation
     readonly appHome: string
   },
 ): void {
@@ -84,8 +84,8 @@ function publishSkill(
   input.rc.markSkillBootVerified(input.artifact.skillId)
 }
 
-function compensatePostgresqlSkill(input: {
-  readonly rc: PostgresqlSkillArtifactCompensation
+function compensateSkill(input: {
+  readonly rc: SkillArtifactCompensation
   readonly appHome: string
   readonly artifact: Extract<IntentApplyArtifact, { kind: 'skill-stage' | 'skill-version-stage' }>
   readonly version: number
@@ -111,7 +111,7 @@ function compensatePostgresqlSkill(input: {
 export function createFileIntentArtifactContent(input: {
   readonly appHome: string
   readonly pluginsDir: string
-  readonly skillArtifacts: PostgresqlSkillArtifactCompensation
+  readonly skillArtifacts: SkillArtifactCompensation
 }): IntentArtifactContentPort {
   return Object.freeze({
     pluginExists: (reference: string) => existsSync(reference),
@@ -123,7 +123,7 @@ export function createFileIntentArtifactContent(input: {
       publishSkill({ ...publication, rc: input.skillArtifacts, appHome: input.appHome })
     },
     discardSkill(request: Parameters<IntentArtifactContentPort['discardSkill']>[0]) {
-      compensatePostgresqlSkill({ ...request, rc: input.skillArtifacts, appHome: input.appHome })
+      compensateSkill({ ...request, rc: input.skillArtifacts, appHome: input.appHome })
     },
   })
 }

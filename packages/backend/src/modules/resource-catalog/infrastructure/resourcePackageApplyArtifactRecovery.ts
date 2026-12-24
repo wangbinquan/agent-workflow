@@ -28,11 +28,11 @@ import type {
 } from './resourcePackageCurrentCodec'
 import { resourcePackageSkillRecoveryDisposition } from '../domain/resourcePackageSkillRecovery'
 
-type PostgresqlArtifact = ResourcePackageCurrentArtifact
-type PostgresqlSkillArtifact = Exclude<PostgresqlArtifact, { kind: 'plugin-install' }>
+type ApplyArtifact = ResourcePackageCurrentArtifact
+type ApplySkillArtifact = Exclude<ApplyArtifact, { kind: 'plugin-install' }>
 type ApplyReceipt = ResourcePackageCurrentReceipt
 
-function parseArtifacts(json: string): readonly PostgresqlArtifact[] {
+function parseArtifacts(json: string): readonly ApplyArtifact[] {
   return decodeResourcePackageArtifacts(json).map((artifact) => {
     if (!isCurrentResourcePackageArtifact(artifact))
       throw new Error('resource-package-current-artifact-expected')
@@ -46,7 +46,7 @@ export {
   assertOperationInReceipt as assertResourcePackageArtifactReceipt,
 }
 
-function assertOperationInReceipt(receipt: ApplyReceipt, artifact: PostgresqlArtifact): void {
+function assertOperationInReceipt(receipt: ApplyReceipt, artifact: ApplyArtifact): void {
   if (
     receipt.applied.some(
       (entry) =>
@@ -60,12 +60,12 @@ function assertOperationInReceipt(receipt: ApplyReceipt, artifact: PostgresqlArt
   throw new Error(`resource-package-artifact-receipt-missing:${artifact.operationId}`)
 }
 
-function skillArtifactVersion(artifact: PostgresqlSkillArtifact): number {
+function skillArtifactVersion(artifact: ApplySkillArtifact): number {
   return artifact.kind === 'skill-stage' ? 1 : artifact.version
 }
 
 function assertSkillArtifactPaths(input: {
-  readonly artifact: PostgresqlSkillArtifact
+  readonly artifact: ApplySkillArtifact
   readonly appHome: string
   readonly effectsFactory: ResourcePackageRecoveryEffectsFactory
   readonly liveDirectory: string
@@ -96,7 +96,7 @@ async function rollForwardSkillArtifact(input: {
   readonly db: PersistenceDb
   readonly appHome: string
   readonly effectsFactory: ResourcePackageRecoveryEffectsFactory
-  readonly artifact: PostgresqlSkillArtifact
+  readonly artifact: ApplySkillArtifact
 }): Promise<void> {
   const factory = input.effectsFactory
   const version = skillArtifactVersion(input.artifact)
@@ -186,7 +186,7 @@ async function rollForwardSkillArtifact(input: {
 async function compensateSkillArtifact(input: {
   readonly appHome: string
   readonly effectsFactory: ResourcePackageRecoveryEffectsFactory
-  readonly artifact: PostgresqlSkillArtifact
+  readonly artifact: ApplySkillArtifact
 }): Promise<void> {
   const factory = input.effectsFactory
   const version = skillArtifactVersion(input.artifact)
@@ -206,7 +206,7 @@ async function compensateSkillArtifact(input: {
   })
 }
 
-export function createPostgresqlResourcePackageApplyArtifactRecovery(input: {
+export function createResourcePackageApplyArtifactRecovery(input: {
   readonly db: PersistenceDb
   readonly appHome: string
   readonly pluginsDir: string

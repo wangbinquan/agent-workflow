@@ -26,9 +26,9 @@ import type { WorkgroupCatalogCompositionDependencies } from '@/modules/resource
 import type { WorkgroupMutationParticipantDependencies } from '@/modules/resource-catalog/infrastructure/workgroupMutationParticipant'
 import type { WorkgroupRepositoryDependencies } from '@/modules/resource-catalog/infrastructure/workgroupRepository'
 import type { IntentApplyResourcePortFactoryDependencies } from '@/modules/resource-catalog/infrastructure/aggregateAdapters/intentApplyResourcePorts'
-import type { PostgresqlResourcePackageMutationSessionFactoryInput } from '@/modules/resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationParticipants'
-import type { PostgresqlResourcePackageProviderDependencies } from '@/modules/resource-catalog/composition/postgresqlResourcePackageCatalog'
-import type { composeResourcePackageProvider } from '@/modules/resource-catalog/composition/resourcePackageProvider'
+import type { ResourcePackageMutationSessionFactoryInput } from '@/modules/resource-catalog/infrastructure/aggregateAdapters/resourcePackageMutationParticipants'
+import type { ResourcePackageProviderDependencies } from '@/modules/resource-catalog/composition/resourcePackageRuntime'
+import type { composeResourcePackageReads } from '@/modules/resource-catalog/composition/resourcePackageReads'
 import type { ScheduledTaskRuntimeInput } from '@/modules/integration/composition/scheduledTasks'
 import type { DaemonProviderCore } from '@/bootstrap/daemonModules/providerCore'
 import { getReviewNodeReviewerConfig } from '@/modules/collaboration/application/reviewNodeReviewers'
@@ -57,7 +57,7 @@ import { taskFixture, workflowFixture } from './helpers/model'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
-import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/development-automation/composition/capabilityTemplateOperations'
+import { createCapabilityTemplatePackageMutationOwner } from '@/modules/development-automation/composition/capabilityTemplateOperations'
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = 'packages/backend/src/'
 const MODULES = `${SRC}modules/`
@@ -74,7 +74,7 @@ type RequiredArgument<
 > = Prefix extends Args ? 'optional' : 'required'
 type CatalogInput = Parameters<typeof composeResourceCatalogFor>[0]
 type ForeignAclInput = Parameters<typeof composeForeignResourceAclFor>[0]
-type PackageProviderInput = Parameters<typeof composeResourcePackageProvider>[0]
+type PackageProviderInput = Parameters<typeof composeResourcePackageReads>[0]
 type McpTransitionInput = Parameters<typeof transitionMcpAclRuntimeTests>[1]
 
 const RESOURCE_CATALOG_COMPOSITION = `${MODULES}resource-catalog/composition/`
@@ -141,13 +141,13 @@ const WIRING = {
     says: ['importQueries: composeAgentImportQueries(input.db, input.accounts),'],
   },
   resourcePackageProvider: {
-    at: `${RESOURCE_CATALOG_COMPOSITION}resourcePackageProvider.ts`,
+    at: `${RESOURCE_CATALOG_COMPOSITION}resourcePackageReads.ts`,
     says: [
       'reads: createResourcePackageReadPort(input.db, input.accounts, input.capabilityTemplates),',
     ],
   },
-  postgresqlResourcePackageCatalog: {
-    at: `${RESOURCE_CATALOG_COMPOSITION}postgresqlResourcePackageCatalog.ts`,
+  resourcePackageRuntime: {
+    at: `${RESOURCE_CATALOG_COMPOSITION}resourcePackageRuntime.ts`,
     says: [/capabilityTemplates: input\.capabilityTemplates,\n\s*accounts: input\.accounts,\n/],
   },
   // RFC-660 added the grant rows after the account reads; prettier folds the call, so the lock tolerates line breaks.
@@ -189,16 +189,16 @@ const WIRING = {
     says: ['const accounts = input.accounts(transaction)'],
   },
   // The by-username active read had no production caller and was deleted (design §6, N1).
-  postgresqlResourcePackageMutationParticipants: {
-    at: `${MODULES}${RC}aggregateAdapters/postgresqlResourcePackageMutationParticipants.ts`,
+  resourcePackageMutationParticipants: {
+    at: `${MODULES}${RC}aggregateAdapters/resourcePackageMutationParticipants.ts`,
     says: [
       'await accounts(transaction).activeUserIds(requested)',
-      /bindPostgresqlResourcePackageTransactionReader\(\n\s*transaction,\n\s*context\.actor,\n\s*input\.accounts,\n/,
+      /bindResourcePackageTransactionReader\(\n\s*transaction,\n\s*context\.actor,\n\s*input\.accounts,\n/,
     ],
     never: ['findActiveUsers('],
   },
-  postgresqlResourcePackageMutationArms: {
-    at: `${MODULES}${RC}aggregateAdapters/postgresqlResourcePackageMutationArms.ts`,
+  resourcePackageMutationArms: {
+    at: `${MODULES}${RC}aggregateAdapters/resourcePackageMutationArms.ts`,
     says: [
       /createWorkgroupMutationParticipant\(input\.transaction, \{\n\s*now: input\.now,\n\s*memberId: input\.id,\n\s*accounts: input\.accounts,\n/,
     ],
@@ -261,9 +261,8 @@ describe('RFC-659 — the owner factory is bound into every consumer', () => {
       ((): RequiredKey<WorkgroupRepositoryDependencies, 'accounts'> => 'required')(),
       ((): RequiredKey<WorkgroupMutationParticipantDependencies, 'accounts'> => 'required')(),
       ((): RequiredKey<IntentApplyResourcePortFactoryDependencies, 'accounts'> => 'required')(),
-      ((): RequiredKey<PostgresqlResourcePackageMutationSessionFactoryInput, 'accounts'> =>
-        'required')(),
-      ((): RequiredKey<PostgresqlResourcePackageProviderDependencies, 'accounts'> => 'required')(),
+      ((): RequiredKey<ResourcePackageMutationSessionFactoryInput, 'accounts'> => 'required')(),
+      ((): RequiredKey<ResourcePackageProviderDependencies, 'accounts'> => 'required')(),
       ((): RequiredKey<PackageProviderInput, 'accounts'> => 'required')(),
       ((): RequiredKey<McpTransitionInput, 'accounts'> => 'required')(),
       ((): RequiredKey<ScheduledTaskRuntimeInput, 'accounts'> => 'required')(),
@@ -491,7 +490,7 @@ describeEachProvider('RFC-659 — the owner reads do what the removed statements
     const reads = createResourcePackageReadPort(
       db,
       createAccountDirectoryReads,
-      createPostgresqlCapabilityTemplatePackageMutationOwner({ db }),
+      createCapabilityTemplatePackageMutationOwner({ db }),
     )
     const found = await reads.findActiveUsersByUsername([
       'name-u-pkg-disabled',

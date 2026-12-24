@@ -405,7 +405,9 @@ describe('RFC-359 W5 —— provider 组合根必须被测试真正构造过', (
       // RFC-395 II-a A6: compose{Sqlite,Postgresql}ResourcePackageApplyMaintenance
       // becomes one neutral maintenance root; measured named roots 9 -> 7.
       // RFC-395 U4: composeSqlitePostRestoreRecovery retires with legacy boot upgrades, 7 -> 6.
-      expect(ROOTS.length, '命名式一条都派生不出来 ⇒ 清单本身失效').toBeGreaterThanOrEqual(6)
+      // Three of the six (the resource packages' two, the skill artifact compensation) carried an engine's name over code
+      // both engines run; renamed, they are no named roots any more, 6 -> 3.
+      expect(ROOTS.length, '命名式一条都派生不出来 ⇒ 清单本身失效').toBeGreaterThanOrEqual(3)
       // 架构账本排除必须是**真的排除**：该目录确实在语料里（本文件就躺在里面），
       // 才谈得上把它从「现状」证据里摘出去。目录改名会让这条当场红。
       expect(

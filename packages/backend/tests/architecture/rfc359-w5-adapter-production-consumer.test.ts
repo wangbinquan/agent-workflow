@@ -38,9 +38,9 @@
 //     `platform/persistence/`，每个都返回一个活的适配器句柄（开账时账本里的
 //     `createSqliteLogicalTarget` 就是被 `openPostgresqlLogicalTarget` 顶掉的那份，W8 已删）。
 //     人口小但语义纯粹、零噪音，收进来今天不加任何一条债，只是把改名逃逸的口堵上。
-//   · `bind` **1** 个 / 0 死 —— 只有 `bindPostgresqlResourcePackageTransactionReader`，
+//   · `bind` **1** 个 / 0 死 —— 只有 `bindResourcePackageTransactionReader`，
 //     把 port 绑到 transaction+actor 上返回实现，形状与 `createSqliteTaskAuthorizationParticipantInTx`
-//     同类；它的唯一消费者在**同文件**（`postgresqlResourcePackageMutationParticipants.ts:1339`），
+//     同类；它的唯一消费者在**同文件**（`resourcePackageMutationParticipants.ts:1339`），
 //     那是真装配、不是噪音（本判据把同文件装配算作消费，见下）。人口 1 但零噪音，同样收进来。
 //   · 其余动词**一律不收**，因为它们不是「构造适配器」而是「对适配器做一件事」：
 //     `commit`(6) / `is`(4) / `resolve`(4) / `run`(4) / `assert`(3) / `with`(3) / `verify`(3) /

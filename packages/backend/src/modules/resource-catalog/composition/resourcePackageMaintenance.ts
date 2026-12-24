@@ -5,7 +5,7 @@ import {
   type ResourcePackageApplyMaintenanceLog,
   requireExclusiveRecoverySelection,
 } from '../application/resourcePackageMaintenance'
-import { createPostgresqlResourcePackageApplyArtifactRecovery } from '../infrastructure/postgresqlResourcePackageMaintenance'
+import { createResourcePackageApplyArtifactRecovery } from '../infrastructure/resourcePackageApplyArtifactRecovery'
 import { createResourcePackageApplyJournalPort } from '../infrastructure/resourcePackageApplyJournal'
 import { createResourcePackageOperationArtifactRecovery } from '../infrastructure/resourcePackageOperationRecovery'
 import { createVersionedResourcePackageArtifactRecovery } from '../infrastructure/resourcePackageArtifactRecovery'
@@ -46,7 +46,7 @@ export function composeLocalResourcePackageArtifactRecovery(input: {
     input.appHome,
   )
   return createVersionedResourcePackageArtifactRecovery(
-    createPostgresqlResourcePackageApplyArtifactRecovery({
+    createResourcePackageApplyArtifactRecovery({
       db: input.db,
       appHome: input.appHome,
       pluginsDir: input.pluginsDir,

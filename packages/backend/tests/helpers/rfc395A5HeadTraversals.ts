@@ -41,7 +41,7 @@ export const headReferenceTraversals = {
     ],
   },
   package: {
-    path: 'packages/backend/src/modules/resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationArms.ts',
+    path: 'packages/backend/src/modules/resource-catalog/infrastructure/aggregateAdapters/resourcePackageMutationArms.ts',
     names: ['workflowGrandfatheredReferences'],
     functions: [
       "function workflowGrandfatheredReferences(\n  definition: ReturnType<typeof WorkflowDefinitionSchema.parse>,\n): WorkflowGrandfatheredReferences {\n  const agentIds = new Set<string>()\n  const workflowIds = new Set<string>()\n  const workflowNames = new Set<string>()\n  const workgroupIds = new Set<string>()\n  const workgroupNames = new Set<string>()\n  for (const node of definition.nodes) {\n    if (node.kind === 'agent-single' && typeof node.agentId === 'string') {\n      agentIds.add(node.agentId)\n    }\n    if (node.kind === 'call-workflow') {\n      if (typeof node.workflowId === 'string') workflowIds.add(node.workflowId)\n      if (typeof node.workflowName === 'string') workflowNames.add(node.workflowName)\n    }\n    if (node.kind === 'call-workgroup') {\n      if (typeof node.workgroupId === 'string') workgroupIds.add(node.workgroupId)\n      if (typeof node.workgroupName === 'string') workgroupNames.add(node.workgroupName)\n    }\n  }\n  return Object.freeze({ agentIds, workflowIds, workflowNames, workgroupIds, workgroupNames })\n}",

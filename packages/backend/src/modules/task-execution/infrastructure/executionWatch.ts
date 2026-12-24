@@ -25,10 +25,10 @@ export type TerminalWatchResult =
 
 type Resolver = (r: TerminalWatchResult) => void
 
-type LegacySqliteTaskStatusSource = Parameters<typeof createTaskExecutionOwnReadModels>[0]
+type TaskStatusDatabase = Parameters<typeof createTaskExecutionOwnReadModels>[0]
 
 function statusReader(
-  source: TaskStatusProjectionReadModel | LegacySqliteTaskStatusSource,
+  source: TaskStatusProjectionReadModel | TaskStatusDatabase,
 ): TaskStatusProjectionReadModel {
   return 'find' in source ? source : createTaskExecutionOwnReadModels(source).statusProjection
 }
@@ -60,7 +60,7 @@ export interface TaskTerminalWatch {
    * immediate read without registering anything.
    */
   watch(
-    source: TaskStatusProjectionReadModel | LegacySqliteTaskStatusSource,
+    source: TaskStatusProjectionReadModel | TaskStatusDatabase,
     taskId: string,
     opts?: { signal?: AbortSignal; pollMs?: number },
   ): Promise<TerminalWatchResult>

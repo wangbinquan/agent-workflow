@@ -23,7 +23,7 @@ import {
 } from '@/modules/resource-catalog/infrastructure/packageResourceRows'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
-import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/development-automation/composition/capabilityTemplateOperations'
+import { createCapabilityTemplatePackageMutationOwner } from '@/modules/development-automation/composition/capabilityTemplateOperations'
 
 const T0 = 1_700_000_000_000
 
@@ -124,7 +124,7 @@ describeEachProvider('RFC-359 W4-D20 —— Intent 上下文授权读取与资�
 
     const lookup = createResourcePackageOwnedResourceLookup(
       harness.db,
-      createPostgresqlCapabilityTemplatePackageMutationOwner({ db: harness.db }),
+      createCapabilityTemplatePackageMutationOwner({ db: harness.db }),
     )
     expect(await lookup.findOwnedIdsByName({ kind: 'agent', ownerUserId: owner.id, name })).toEqual(
       [mine],
@@ -136,7 +136,7 @@ describeEachProvider('RFC-359 W4-D20 —— Intent 上下文授权读取与资�
     const reads = createResourcePackageReadPort(
       harness.db,
       createAccountDirectoryReads,
-      createPostgresqlCapabilityTemplatePackageMutationOwner({ db: harness.db }),
+      createCapabilityTemplatePackageMutationOwner({ db: harness.db }),
     )
     const byId = await reads.listByIds('agent', [mine])
     expect(byId).toHaveLength(1)
@@ -162,7 +162,7 @@ describeEachProvider('RFC-359 W4-D20 —— Intent 上下文授权读取与资�
     const reads = createResourcePackageReadPort(
       harness.db,
       createAccountDirectoryReads,
-      createPostgresqlCapabilityTemplatePackageMutationOwner({ db: harness.db }),
+      createCapabilityTemplatePackageMutationOwner({ db: harness.db }),
     )
     expect(
       await reads.findActiveUsersByUsername([active.username, disabled.username, 'nobody']),

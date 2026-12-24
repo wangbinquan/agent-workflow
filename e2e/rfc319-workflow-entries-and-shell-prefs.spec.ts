@@ -42,7 +42,7 @@
 //     快速创建弹窗 → `workflow-create-package` → 导入弹窗（expectedRootType='workflow'）
 //   packages/backend/src/modules/resource-catalog/application/package/serialize.ts
 //     local slug = `${type}-${名字归一}`；导出时 `agentId` 被抬成 `agentRef`
-//   packages/backend/src/modules/resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationArms.ts
+//   packages/backend/src/modules/resource-catalog/infrastructure/aggregateAdapters/resourcePackageMutationArms.ts
 //     导入时 `agentRef` 落回 `agentId`（这就是"重新接线"；两种数据库共用这一份）
 //   packages/backend/src/modules/resource-catalog/application/package/closure.ts
 //     工作流闭包 = 定义里每个节点的 agentId

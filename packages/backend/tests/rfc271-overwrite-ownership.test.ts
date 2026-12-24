@@ -166,7 +166,7 @@ describeEachProvider('AC-15 · 包级导入链上的 overwrite 归属边界（�
       // RFC-359（两台 apply 引擎合一）**实测出的一处用户可见差异**：这个码取决于两道门
       // 谁先跑，而两台引擎的顺序不同——legacy SQLite 引擎先走域服务写门，报
       // `resource-read-only`；统一后的原子 apply 引擎先做归属检查，报
-      // `bundle-overwrite-not-owned`（`postgresqlResourcePackageMutationArms.ts:484`）。
+      // `bundle-overwrite-not-owned`（`resourcePackageMutationArms.ts:484`）。
       // 也就是说 PostgreSQL 部署上这条路径**一直**报的是后者，SQLite 上报的是前者。
       // 合一必须二选一：取统一引擎那一个，SQLite 从此与 PostgreSQL 同码。
       // 两道门一个没少，拒绝这件事本身不变；变的只是先报哪一条理由。

@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm'
 import { prepareCapabilityTemplatePackageWrite } from '../../application/capability-templates/capabilityTemplateOperations'
 import type { CapabilityTemplateRecord } from '../../application/ports/capability-templates/capabilityTemplatePersistence'
 import { createCapabilityTemplatePersistence } from './capabilityTemplatePersistence'
-import { createPostgresqlCapabilityTemplatePackageCommit } from './capabilityTemplatePackageCommit'
+import { createCapabilityTemplatePackageCommit } from './capabilityTemplatePackageCommit'
 import { createCapabilityTemplatePackageRows } from './capabilityTemplateCatalogRows'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import type { CapabilityTemplatePackageMutationOwner } from '../../application/adapters/resource-catalog-adapter'
@@ -47,7 +47,7 @@ async function ownerNameExists(
  * the template rows the package reads and the apply reader take (on the
  * caller's handle).
  */
-export function createPostgresqlCapabilityTemplatePackageMutationOwner(input: {
+export function createCapabilityTemplatePackageMutationOwner(input: {
   readonly db: PersistenceDb
   readonly now?: () => number
 }): CapabilityTemplatePackageMutationOwner {
@@ -92,7 +92,7 @@ export function createPostgresqlCapabilityTemplatePackageMutationOwner(input: {
         nameExists: (candidate) => ownerNameExists(transaction, candidate),
         now: now(),
       })
-      await createPostgresqlCapabilityTemplatePackageCommit(transaction).commit(prepared)
+      await createCapabilityTemplatePackageCommit(transaction).commit(prepared)
     },
   })
 }

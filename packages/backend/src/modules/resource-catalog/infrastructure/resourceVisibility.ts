@@ -1,15 +1,6 @@
-// RFC-359 W4-B2 —— 目录资源的 ACL 表注册 + 可见性谓词 + grant 读端口：一份实现，两个 provider 共用。
+// 目录资源的 ACL 表注册、可见性谓词与授权读法：一份实现，两个引擎共用（RFC-359 W4-B2、W10）。
 //
-// 此前 `sqliteAclRegistry` / `postgresqlAclRegistry` 各登记一份逐字相同的表注册，
-// `sqliteResourceGrantRepository` / `postgresqlResourceGrantRepository` 各写一份逐字相同的可见性阶梯 SQL。
-// 这里是唯一的一份。
-//
-// **W4-B2 这句「唯一的一份」当时只对 `visibleRowsCondition` 成立**（RFC-359 W10 逐行对过）：
-// `listGrantedResourceIds` / `loadGrantLevel` / `loadGrantLevelsForUser` 三个 async 读法在
-// `sqliteResourceGrantRepository.ts` 里还留着逐字相同的第二份，且两份在同一个 SQLite 进程里
-// 同时被调用。W10 把那三份收回这里，这句话才真正成立。
-// 教训写在这里而不是删掉：**文件头写「已经只有一份」不构成证据**，判据要么是一条能红的守卫，
-// 要么自己 grep 一遍函数名。
+// 合一前两侧各写一份逐字相同的。文件头写“只有一份”不构成证据，由 `tests/rfc359-w10-grant-read-conformance.test.ts` 钉住。
 
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { AclResourceType, GrantResourceType, ResourceGrantLevel } from '@agent-workflow/shared'
@@ -87,20 +78,8 @@ export function visibleRowsCondition(
 }
 
 /**
- * RFC-359 W10 —— 授权集读法的**唯一一份**实现。
- *
- * 本文件头（W4-B2 写的）当时就宣称「可见性阶梯 SQL 这里是唯一的一份」，但那句话只对
- * `visibleRowsCondition` 成立：下面这三个读法在 `sqliteResourceGrantRepository.ts` 里
- * **另有一份逐字相同的拷贝**（只差参数写成 `DbClient`——而 `DbClient` 本来就是
- * `PersistenceDb` 的一个实例），并且两份**在同一个 SQLite 进程里同时活着**：
- * 中立那份喂 `createResourceAuthorizationApplication`（两个引擎共用），拷贝那份被
- * `infrastructure/legacy/agent.ts` / `legacy/resourceRefs.ts` / task-execution 的
- * `legacyCallClosure.ts` 直接调用。同一个问题（「这个用户被授权了哪些资源 / 什么档位」）
- * 由两条代码路径回答，改一边漏一边就是用户可见的漂移：列表页的 access 徽章、编辑按钮的
- * 可用性、以及授权者能不能收到实时刷新推送。
- *
- * 现在实现只剩这一份，`sqliteResourceGrantRepository.ts` 里连名字都没有；
- * `tests/rfc359-w10-grant-read-conformance.test.ts` 钉住这一点，谁再 fork 回来立刻红。
+ * 授权集读法的唯一一份实现（RFC-359 W10）：“这个用户被授权了哪些资源、什么档位”。列表页的 access 徽章、编辑按钮的可用性、
+ * 授权者能不能收到实时刷新推送都由它回答；两条代码路径各答一遍时，改一边漏一边就是用户看得见的漂移。
  */
 export async function listGrantedResourceIds(
   db: PersistenceDb,

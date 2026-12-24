@@ -113,7 +113,7 @@ import {
   composeResourcePackageRuntime,
   type ResourcePackageSkillArtifactOwner,
   type SkillPackageContentReader,
-} from '@/modules/resource-catalog/composition/postgresqlResourcePackageCatalog'
+} from '@/modules/resource-catalog/composition/resourcePackageRuntime'
 import {
   composeMcpProbeOperations,
   createAgentExecutionQueries,
@@ -124,7 +124,7 @@ import {
 } from '@/modules/resource-catalog/composition'
 import {
   composeTemplateUpstreamOperations,
-  createPostgresqlCapabilityTemplatePackageMutationOwner,
+  createCapabilityTemplatePackageMutationOwner,
 } from '@/modules/development-automation/composition/capabilityTemplateOperations'
 import type { ChildTaskBudgetRuntime } from '@/modules/task-execution/composition'
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
@@ -963,7 +963,7 @@ function composeResourcePackageBinding<P extends DatabaseProvider>(
     appHome: input.appHome,
     box: input.secretBox,
     mcpLifecycle: input.modules.resourceCatalog.mcpTransactionLifecycle,
-    capabilityTemplates: createPostgresqlCapabilityTemplatePackageMutationOwner({
+    capabilityTemplates: createCapabilityTemplatePackageMutationOwner({
       db: input.db,
     }),
     skillArtifacts: input.selections.resourcePackageSkillArtifacts,

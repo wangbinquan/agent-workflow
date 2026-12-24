@@ -31,7 +31,7 @@ import { composeMemoryCatalogOperations } from '@/modules/memory/infrastructure/
 import { composeDemoResourceCatalogSeedParticipant } from '@/modules/resource-catalog/composition/demoResourceCatalogSeed'
 import { composeIntegrationTriggerSnapshots } from '@/modules/resource-catalog/composition/integrationTrigger'
 import {
-  composePostgresqlSkillArtifactCompensation,
+  composeSkillArtifactCompensation,
   composeLegacyIntentSkillArtifactCompat,
 } from '@/modules/resource-catalog/composition/intentApply'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
@@ -362,11 +362,11 @@ describeEachProvider('RFC-359 W7 —— Identity Access / Auth / Memory 组合�
 describeEachProvider('RFC-359 W7 —— 技能工件原语', (harness) => {
   test('技能工件原语：现行机制交出真路径与真哈希，旧词汇兼容面交齐它那几件', async () => {
     // RFC-359 —— 此前这里是「两个 provider 各交出自己那半套」。两台 apply 引擎合一之后不再
-    // 按 provider 分：`composePostgresqlSkillArtifactCompensation` 是**现行**机制（两个 provider
+    // 按 provider 分：`composeSkillArtifactCompensation` 是**现行**机制（两个 provider
     // 共用），`composeLegacyIntentSkillArtifactCompat` 是只在读到旧词汇 journal 行时才走的兼容面。
     // RFC-652：两者都按句柄取技能启动复核实例（harness 的库不挂实例 = 不设闸）。
     const legacy = composeLegacyIntentSkillArtifactCompat(harness.db)
-    const postgresql = composePostgresqlSkillArtifactCompensation(harness.db)
+    const postgresql = composeSkillArtifactCompensation(harness.db)
     // 兼容面的可执行面：其余（发布 / 收尾）都要一个已 claim 的操作行，
     // 这里驱动的是它唯一无副作用的读——缺行时返回 undefined。
     expect(typeof legacy.publishStagedSkillVersion).toBe('function')
@@ -397,19 +397,13 @@ describeEachProvider('RFC-359 W7 —— 技能工件原语', (harness) => {
   })
 })
 
-// `composeDynamicWorkflowValidationContext` 与 `composeSqlitePostRestoreRecovery` 都只在
-// SQLite 装配面上存在（前者装的是 legacy 同步 loader，后者的 recover 签名点名 `DbClient`），
-// 所以这一条不进 describeEachProvider，而是自己开一棵刚迁移完的内存库。
-test('动态工作流校验上下文 + restore 后置恢复：都在一棵真 SQLite 库上驱动', async () => {
-  const { createInMemoryDb } = await import('./helpers/sqliteDatabase')
-  {
-    const db = createInMemoryDb({})
-    const context = composeDynamicWorkflowValidationContext(db)
+describeEachProvider('RFC-359 W7 —— 动态工作流的校验上下文', (harness) => {
+  test('装载的是当下的库存，不是快照：写一行代理之后再装载必须看得见它', async () => {
+    const context = composeDynamicWorkflowValidationContext(harness.db)
     expect((await context.load()).agents).toEqual([])
-    // 装载的是当下的库存，不是快照：写一行 agent 之后再 load 必须看得见它。
     const agentId = `a_${ulid()}`
     const agentName = `agent-${agentId.slice(-6).toLowerCase()}`
-    await agentFixture(db, {
+    await agentFixture(harness.db, {
       id: agentId,
       name: agentName,
       description: '',
@@ -426,7 +420,5 @@ test('动态工作流校验上下文 + restore 后置恢复：都在一棵真 SQ
     expect(Array.isArray(loaded.skills)).toBe(true)
     expect(Array.isArray(loaded.mcps)).toBe(true)
     expect(Array.isArray(loaded.plugins)).toBe(true)
-
-    // Epoch-1 fusion repair is covered by rfc395-boot-fusion-conversion.test.ts.
-  }
+  })
 })

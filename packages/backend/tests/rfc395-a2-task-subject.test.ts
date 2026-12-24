@@ -81,7 +81,7 @@ import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
 import { workflowNameExpression } from './helpers/executionResourceQueries'
 import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
-import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/development-automation/composition/capabilityTemplateOperations'
+import { createCapabilityTemplatePackageMutationOwner } from '@/modules/development-automation/composition/capabilityTemplateOperations'
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 const hosts = TASK_DEFINITION_HOSTS
@@ -253,7 +253,7 @@ describeEachProvider('RFC-395 II-a A2 subject readers', (harness) => {
     const packages = createResourcePackageReadPort(
       db,
       createAccountDirectoryReads,
-      createPostgresqlCapabilityTemplatePackageMutationOwner({ db }),
+      createCapabilityTemplatePackageMutationOwner({ db }),
     )
     expect(
       (await packages.listByIds('workflow', ['authored', ...hostIds])).map((row) => row.name),

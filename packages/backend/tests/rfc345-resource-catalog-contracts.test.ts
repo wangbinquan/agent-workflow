@@ -66,7 +66,7 @@ import type { WorkgroupOperationDescriptors } from '@/modules/resource-catalog/a
 import type { PluginOperationDescriptors } from '@/modules/resource-catalog/application/plugins/operationContracts'
 import type { SkillOperationDescriptors } from '@/modules/resource-catalog/application/skills/operationContracts'
 import type { WorkflowOperationDescriptors } from '@/modules/resource-catalog/application/workflows/operationContracts'
-import type { PostgresqlResourcePackageTransactionParticipants } from '../src/modules/resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationParticipants'
+import type { ResourcePackageTransactionParticipants } from '../src/modules/resource-catalog/infrastructure/aggregateAdapters/resourcePackageMutationParticipants'
 import type {
   AgentCatalogModule,
   PluginCatalogModule,
@@ -148,7 +148,7 @@ assertType<
 // 退役（`*ParticipantInTx` / `*Participant` / `ResourcePackageMutationParticipants` /
 // `ResourcePackageApplyTx` / `ResourcePackageApplyScenarioProvider`）。它们锁的「七条臂」闭集
 // 现在钉在生产在用的那一份上——见本文件下方的
-// `PostgresqlResourcePackageTransactionParticipants` 断言，闭集逐字不变。
+// `ResourcePackageTransactionParticipants` 断言，闭集逐字不变。
 assertType<
   Equal<
     Extract<keyof ResourcePackageOperationDescriptors, string>,
@@ -160,7 +160,7 @@ assertType<Equal<Extract<keyof ResourcePackageCatalogModule, string>, 'operation
 // 七条臂的闭集判据改钉在**生产在用的那一份**上——名字变了，闭集本身逐字不变。
 assertType<
   Equal<
-    keyof PostgresqlResourcePackageTransactionParticipants,
+    keyof ResourcePackageTransactionParticipants,
     'agents' | 'skills' | 'mcps' | 'plugins' | 'workflows' | 'workgroups' | 'capabilityTemplates'
   >
 >(true)
@@ -1735,7 +1735,7 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     const adapter = readFileSync(
       resolve(
         sourceRoot,
-        'modules/resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationParticipants.ts',
+        'modules/resource-catalog/infrastructure/aggregateAdapters/resourcePackageMutationParticipants.ts',
       ),
       'utf8',
     )
@@ -1748,7 +1748,7 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       'utf8',
     )
     const providerComposition = readFileSync(
-      resolve(sourceRoot, 'modules/resource-catalog/composition/resourcePackageProvider.ts'),
+      resolve(sourceRoot, 'modules/resource-catalog/composition/resourcePackageReads.ts'),
       'utf8',
     )
     const route = readFileSync(
@@ -1822,10 +1822,10 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     expect(composition).toContain('createResourcePackageOperationDescriptors')
     expect(composition).toContain('readonly execution: ResourcePackageExecutionAdapter')
     // RFC-359 —— 两台 apply 引擎合一后，SQLite 专属的 `composeSqliteResourcePackageProvider`
-    // 已零生产消费者而退役；共享读面仍由同一个 `composeResourcePackageProvider` 装配，
+    // 已零生产消费者而退役；共享读面仍由同一个 `composeResourcePackageReads` 装配，
     // 只是现在只有带写会话的那条组合根装它。
     expect(composition).not.toContain('composeSqliteResourcePackageProvider')
-    expect(composition).toContain("from './resourcePackageProvider'")
+    expect(composition).toContain("from './resourcePackageReads'")
     expect(composition).not.toContain('createResourcePackageReadPort')
     // RFC-667: the capability template rows come from the owner arm the provider is given.
     expect(providerComposition).toContain(

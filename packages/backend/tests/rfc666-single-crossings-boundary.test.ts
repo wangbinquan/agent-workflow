@@ -50,8 +50,8 @@ import type { createAgentRepository } from '@/modules/resource-catalog/infrastru
 import type { createDigitalEmployeeAgentTemplateRepository } from '@/modules/resource-catalog/infrastructure/digitalEmployeeAgentTemplateCatalog'
 import type { composeDigitalEmployeeAgentTemplateCatalogFor } from '@/modules/resource-catalog/composition/digitalEmployeeAgentTemplateCatalog'
 import type { IntentApplyResourcePortFactoryDependencies } from '@/modules/resource-catalog/infrastructure/aggregateAdapters/intentApplyResourcePorts'
-import type { PostgresqlResourcePackageMutationSessionFactoryInput } from '@/modules/resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationParticipants'
-import type { PostgresqlResourcePackageProviderDependencies } from '@/modules/resource-catalog/composition/postgresqlResourcePackageCatalog'
+import type { ResourcePackageMutationSessionFactoryInput } from '@/modules/resource-catalog/infrastructure/aggregateAdapters/resourcePackageMutationParticipants'
+import type { ResourcePackageProviderDependencies } from '@/modules/resource-catalog/composition/resourcePackageRuntime'
 import type { createFusionPersistence } from '@/modules/knowledge-evolution/infrastructure/fusionRepository'
 import type { FusionParticipants } from '@/modules/knowledge-evolution/composition/fusion'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
@@ -133,11 +133,8 @@ const REQUIRED: readonly 'required'[] = [
     [never, never]
   >,
   'required' satisfies RequiredKey<IntentApplyResourcePortFactoryDependencies, 'runtimeLookup'>,
-  'required' satisfies RequiredKey<
-    PostgresqlResourcePackageMutationSessionFactoryInput,
-    'runtimeLookup'
-  >,
-  'required' satisfies RequiredKey<PostgresqlResourcePackageProviderDependencies, 'runtimeLookup'>,
+  'required' satisfies RequiredKey<ResourcePackageMutationSessionFactoryInput, 'runtimeLookup'>,
+  'required' satisfies RequiredKey<ResourcePackageProviderDependencies, 'runtimeLookup'>,
   'required' satisfies RequiredKey<
     Parameters<typeof createFusionPersistence>[0],
     'createSkillRows'

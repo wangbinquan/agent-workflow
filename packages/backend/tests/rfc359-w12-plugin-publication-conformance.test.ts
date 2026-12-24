@@ -16,15 +16,15 @@ import ts from 'typescript'
 import { PackageImportReceiptSchema, PackagePreviewSchema } from '@agent-workflow/shared'
 import { buildActor } from './helpers/auth/actor'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
-import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/development-automation/composition/capabilityTemplateOperations'
+import { createCapabilityTemplatePackageMutationOwner } from '@/modules/development-automation/composition/capabilityTemplateOperations'
 import { AuthorityClaimRegistry } from './helpers/operationContext'
 import type { PluginCreateRecord } from '@/modules/resource-catalog/application/plugins/ports'
 import type { ResourcePackageImportDecision } from '@/modules/resource-catalog/application/package/ports'
 import { createMcpTransactionLifecycle } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import {
-  composePostgresqlResourcePackageCatalog,
-  composePostgresqlResourcePackageProvider,
-} from '@/modules/resource-catalog/composition/postgresqlResourcePackageCatalog'
+  composeResourcePackageCatalog,
+  composeResourcePackageProvider,
+} from '@/modules/resource-catalog/composition/resourcePackageRuntime'
 import type { ComposedResourcePackageCatalog } from '@/modules/resource-catalog/composition/resourcePackageOperations'
 import {
   insertPluginRowInTx,
@@ -39,7 +39,7 @@ import {
   installPlugin,
   plannedGenerationDir,
 } from '@/modules/resource-catalog/infrastructure/local/filePluginInstallation'
-import { createPostgresqlResourcePackageExecutionAdapter } from '@/modules/resource-catalog/composition/resourcePackageExecution'
+import { createResourcePackageExecutionAdapter } from '@/modules/resource-catalog/composition/resourcePackageExecution'
 import { encodeZip } from '@/platform/content/zip'
 import { removeTempDirSync } from './fixtures/tempDir'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -164,7 +164,7 @@ describeEachProvider('RFC-359 plugin publication through shared mutation atoms',
     function compose(): ComposedResourcePackageCatalog {
       // RFC-359 —— 两台 apply 引擎合一后不再按引擎分叉：两个 provider 装同一条组合根。
       const db = harness.db
-      const provider = composePostgresqlResourcePackageProvider({
+      const provider = composeResourcePackageProvider({
         runtimeLookup: createRuntimeAvailabilityLookup,
         accounts: createAccountDirectoryReads,
         ...standaloneResourcePackageProviderSelections({
@@ -198,11 +198,11 @@ describeEachProvider('RFC-359 plugin publication through shared mutation atoms',
         appHome,
         authorityResolver: { resolve: () => actor },
         mcpLifecycle: createMcpTransactionLifecycle(),
-        capabilityTemplates: createPostgresqlCapabilityTemplatePackageMutationOwner({ db }),
+        capabilityTemplates: createCapabilityTemplatePackageMutationOwner({ db }),
       })
-      return composePostgresqlResourcePackageCatalog({
+      return composeResourcePackageCatalog({
         provider,
-        execution: createPostgresqlResourcePackageExecutionAdapter({
+        execution: createResourcePackageExecutionAdapter({
           box,
           provider,
           atomicApply: createResourcePackageAtomicApplyOperations({ db, box }),
@@ -579,7 +579,7 @@ test('plugin mutation SQL has one insert and one shared publication algorithm', 
   const roots = [
     'pluginPersistence.ts',
     'pluginRepository.ts',
-    'aggregateAdapters/postgresqlResourcePackageMutationArms.ts',
+    'aggregateAdapters/resourcePackageMutationArms.ts',
   ]
   let inserts = 0
   let updates = 0

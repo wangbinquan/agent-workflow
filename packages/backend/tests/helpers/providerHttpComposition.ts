@@ -35,7 +35,7 @@ import {
   createProviderHttpApplication,
   type ProviderHttpApplicationInput,
 } from './providerHttpApplication'
-import { createFileSkillPackageContentReader } from '@/modules/resource-catalog/composition/postgresqlResourcePackageCatalog'
+import { createFileSkillPackageContentReader } from '@/modules/resource-catalog/composition/resourcePackageRuntime'
 import { createOidcLoginFlows } from '@/modules/identity-access/composition/routes'
 
 export async function createProviderHttpCompositionFixture(

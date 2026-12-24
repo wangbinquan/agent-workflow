@@ -10,7 +10,7 @@ import type {
   ResourcePackageSkillArtifactOwner,
   ResourcePackagePluginArtifactOwner,
   SkillPackageContentReader,
-} from '@/modules/resource-catalog/composition/postgresqlResourcePackageCatalog'
+} from '@/modules/resource-catalog/composition/resourcePackageRuntime'
 import { parseResourcePackage } from '@/modules/resource-catalog/application/package/parse'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { encodeZip } from '@/platform/content/zip'

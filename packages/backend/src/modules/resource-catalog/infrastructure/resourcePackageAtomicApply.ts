@@ -11,7 +11,7 @@ import { z } from 'zod'
 
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { Actor } from '../application/ports/actor'
-import type { PostgresqlResourcePackageMutationSessionFactory } from './aggregateAdapters/postgresqlResourcePackageMutationParticipants'
+import type { ResourcePackageMutationSessionFactory } from './aggregateAdapters/resourcePackageMutationParticipants'
 import type {
   ResourcePackageImportDecision,
   ResourcePackageHumanMemberMapping,
@@ -42,6 +42,10 @@ import {
   translatedBundle,
   typeOfSlug,
 } from '../application/package/commit'
+import type {
+  ResourcePackageArtifactReceipt,
+  ResourcePackageMutationArtifact,
+} from '../application/package/artifactOwners'
 import type { ParsedPackage } from '../application/package/parse'
 import { applyPackageSecretInputs } from '../application/package/secretInputs'
 import {
@@ -58,24 +62,15 @@ import {
   preparedPackageMutation,
 } from '../application/package/preparedMutations'
 
-type PostgresqlResourcePackageMutationSession = ReturnType<
-  PostgresqlResourcePackageMutationSessionFactory['create']
+type ResourcePackageMutationSession = ReturnType<ResourcePackageMutationSessionFactory['create']>
+type ResourcePackageTransactionSession = ReturnType<
+  ResourcePackageMutationSession['bindTransaction']
 >
-type PostgresqlResourcePackageTransactionSession = ReturnType<
-  PostgresqlResourcePackageMutationSession['bindTransaction']
->
-type PostgresqlResourcePackageTransactionReader =
-  PostgresqlResourcePackageTransactionSession['reader']
-type PostgresqlResourcePackageSelectedResource = Parameters<
-  PostgresqlResourcePackageTransactionReader['assertSelected']
+type ResourcePackageTransactionReader = ResourcePackageTransactionSession['reader']
+type ResourcePackageSelectedResource = Parameters<
+  ResourcePackageTransactionReader['assertSelected']
 >[0]
-type PostgresqlResourcePackageSelectionFence = PostgresqlResourcePackageSelectedResource['fence']
-type PostgresqlResourcePackageMutationArtifact = Parameters<
-  PostgresqlResourcePackageMutationSession['compensate']
->[0]['artifacts'][number]
-type PostgresqlResourcePackageApplyReceipt = Parameters<
-  PostgresqlResourcePackageMutationSession['afterCommitted']
->[0]
+type ResourcePackageSelectionFence = ResourcePackageSelectedResource['fence']
 
 interface ResourcePackageAtomicApplyInput<TPackage> {
   readonly authority: ResourceRequestContext
@@ -85,13 +80,11 @@ interface ResourcePackageAtomicApplyInput<TPackage> {
   readonly decisions: readonly ResourcePackageImportDecision[]
   readonly humanMemberMappings: readonly ResourcePackageHumanMemberMapping[]
   readonly secretInputs: readonly ResourcePackageSecretInput[]
-  readonly mutationSessionFactory: PostgresqlResourcePackageMutationSessionFactory
+  readonly mutationSessionFactory: ResourcePackageMutationSessionFactory
 }
 
 interface ResourcePackageAtomicApplyOrchestrator<TPackage> {
-  apply(
-    input: ResourcePackageAtomicApplyInput<TPackage>,
-  ): Promise<PostgresqlResourcePackageApplyReceipt>
+  apply(input: ResourcePackageAtomicApplyInput<TPackage>): Promise<ResourcePackageArtifactReceipt>
 }
 
 const PACKAGE_IDEMPOTENCY_SCOPE = 'package'
@@ -225,7 +218,7 @@ function selectionFence(
   type: BundleResourceType,
   expectedValue: unknown,
   localSlug: string,
-): PostgresqlResourcePackageSelectionFence {
+): ResourcePackageSelectionFence {
   const expected = expectedObject(expectedValue, localSlug)
   switch (type) {
     case 'agent':
@@ -274,8 +267,8 @@ function selectedResource(
   type: BundleResourceType,
   action: 'reuse' | 'overwrite',
   id: string,
-  fence: PostgresqlResourcePackageSelectionFence,
-): PostgresqlResourcePackageSelectedResource {
+  fence: ResourcePackageSelectionFence,
+): ResourcePackageSelectedResource {
   switch (type) {
     case 'agent':
       if (fence.kind !== 'agent-revision') break
@@ -303,7 +296,7 @@ function selectedResource(
 }
 
 async function assertSelectedResources(
-  reader: PostgresqlResourcePackageTransactionReader,
+  reader: ResourcePackageTransactionReader,
   pkg: ParsedPackage,
   decisions: ResourcePackageAtomicApplyInput<ParsedPackage>['decisions'],
   baseline: ReadonlyMap<string, { readonly expectByCandidateId: Record<string, unknown> }>,
@@ -401,7 +394,7 @@ function collectReferencedResources(
 }
 
 async function assertReferencedResources(
-  reader: PostgresqlResourcePackageTransactionReader,
+  reader: ResourcePackageTransactionReader,
   operations: readonly BundleOp[],
 ): Promise<void> {
   for (const reference of collectReferencedResources(operations)) {
@@ -424,7 +417,7 @@ async function assertReferencedResources(
 }
 
 async function assertActiveHumanMappings(
-  reader: PostgresqlResourcePackageTransactionReader,
+  reader: ResourcePackageTransactionReader,
   userIds: readonly string[],
 ): Promise<void> {
   if (userIds.length === 0) return
@@ -440,7 +433,7 @@ async function assertActiveHumanMappings(
 }
 
 async function prepareOperations(
-  session: PostgresqlResourcePackageMutationSession,
+  session: ResourcePackageMutationSession,
   operations: readonly BundleOp[],
 ): Promise<PreparedOperations> {
   const items: PreparedPackageMutation[] = []
@@ -484,7 +477,7 @@ async function prepareOperations(
 }
 
 async function commitPrepared(
-  transactionSession: PostgresqlResourcePackageTransactionSession,
+  transactionSession: ResourcePackageTransactionSession,
   prepared: PreparedPackageMutation,
 ): Promise<ResourcePackageMutationReceipt> {
   switch (prepared.mutation.kind) {
@@ -536,13 +529,13 @@ async function commitPrepared(
 }
 
 async function resolveRoot(
-  reader: PostgresqlResourcePackageTransactionReader,
-  session: PostgresqlResourcePackageMutationSession,
+  reader: ResourcePackageTransactionReader,
+  session: ResourcePackageMutationSession,
   pkg: ParsedPackage,
   decisions: ResourcePackageAtomicApplyInput<ParsedPackage>['decisions'],
   selected: ReadonlyMap<string, Awaited<ReturnType<typeof reader.assertSelected>>>,
   applied: readonly ResourcePackageMutationReceipt[],
-): Promise<NonNullable<PostgresqlResourcePackageApplyReceipt['root']>> {
+): Promise<NonNullable<ResourcePackageArtifactReceipt['root']>> {
   const rootRef = pkg.bundle.rootRef
   if (rootRef === undefined) {
     throw new ValidationError('package-invalid', 'a config package must have a root')
@@ -634,7 +627,7 @@ export function createResourcePackageAtomicApplyOperations(
     claims: createAtomicApplyClaimStore('resource-package'),
     token: ulid,
     codecs: {
-      encode: (artifacts: readonly PostgresqlResourcePackageMutationArtifact[]) =>
+      encode: (artifacts: readonly ResourcePackageMutationArtifact[]) =>
         resourcePackageArtifactCodecs.encode(artifacts),
     },
     receipt: { decode: decodeResourcePackageReceiptJson, encode: JSON.stringify },
@@ -644,7 +637,7 @@ export function createResourcePackageAtomicApplyOperations(
   })
   async function applyUnlocked(
     input: ResourcePackageAtomicApplyInput<ParsedPackage>,
-  ): Promise<PostgresqlResourcePackageApplyReceipt> {
+  ): Promise<ResourcePackageArtifactReceipt> {
     const verified = verifyPreviewToken(dependencies.box, input.previewToken)
     if (verified.actorUserId !== input.actor.user.id) {
       throw new ValidationError(
@@ -760,7 +753,7 @@ export function createResourcePackageAtomicApplyOperations(
           selected,
           applied,
         )
-        const receiptValue: PostgresqlResourcePackageApplyReceipt = ReceiptSchema.parse({
+        const receiptValue: ResourcePackageArtifactReceipt = ReceiptSchema.parse({
           journalId,
           applied,
           root,

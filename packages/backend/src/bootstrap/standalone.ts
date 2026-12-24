@@ -62,7 +62,7 @@ import {
 import { composeLocalWorkspaceRollbackSnapshots } from '@/modules/collaboration/composition'
 import { composeLocalMcpDiagnostics } from '@/modules/resource-catalog/composition/localMcpDiagnostics'
 import { createLocalPluginInstaller } from '@/modules/resource-catalog/composition/pluginOperations'
-import { createFileResourcePackagePluginArtifactOwner } from '@/modules/resource-catalog/composition/postgresqlResourcePackageCatalog'
+import { createFileResourcePackagePluginArtifactOwner } from '@/modules/resource-catalog/composition/resourcePackageRuntime'
 import { composeLocalCredentialAdapters } from '@/modules/identity-access/composition/authentication'
 import { createLocalCustomObserverProgramFactory } from '@/modules/event-center/composition'
 import {
@@ -82,7 +82,7 @@ import { composeLocalDevelopmentPurposes } from './developmentPurposeRoot'
 import { createLocalRuntimeContent } from './contentRuntime'
 import { createFileSkillContentBinding } from '@/modules/resource-catalog/composition/skillContentBinding'
 import { createLocalReviewArtifacts } from '@/modules/collaboration/composition/contentArtifacts'
-import { createFileResourcePackageSkillArtifactOwner } from '@/modules/resource-catalog/composition/postgresqlResourcePackageCatalog'
+import { createFileResourcePackageSkillArtifactOwner } from '@/modules/resource-catalog/composition/resourcePackageRuntime'
 import { composeLocalIntentArtifacts } from '@/modules/intent/composition/apply'
 import { composeLocalIntentResourceArtifacts } from '@/modules/resource-catalog/composition/intentApply'
 import {

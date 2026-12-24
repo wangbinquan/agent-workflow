@@ -14,7 +14,7 @@ import { createTemplateUpstreamPersistence } from '../infrastructure/capability-
 // RFC-359 AC-1（plan §5fu）：两个品牌别名退役后，中立名从这里继续对外可见——
 // 消费者原来 import 的就是这个模块，改名不该顺带改 import 路径。
 export { createCapabilityTemplatePersistence }
-export { createPostgresqlCapabilityTemplatePackageMutationOwner } from '../infrastructure/capability-templates/postgresqlCapabilityTemplatePackageMutationOwner'
+export { createCapabilityTemplatePackageMutationOwner } from '../infrastructure/capability-templates/capabilityTemplatePackageMutationOwner'
 
 /**
  * RFC-359：此前是两个**函数体逐字相同**的孪生，唯一差别是形参上 `db` 的声明类型——

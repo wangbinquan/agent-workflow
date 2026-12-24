@@ -9,7 +9,7 @@ import { createFileIntentArtifactContent } from './local/fileIntentArtifactConte
 import type { IntentApplyArtifact } from '@/modules/resource-catalog/public/types'
 import type {
   LegacyIntentSkillArtifactCompat,
-  PostgresqlSkillArtifactCompensation,
+  SkillArtifactCompensation,
 } from '../ports/skillArtifactCompensation'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { IntentJournalArtifact } from '../domain/journalArtifacts'
@@ -78,9 +78,9 @@ type IntentArtifactLifecycleDependencies = IntentArtifactLifecycleBaseDependenci
   (
     | {
         readonly content: IntentArtifactContentPort
-        readonly skillArtifacts?: PostgresqlSkillArtifactCompensation
+        readonly skillArtifacts?: SkillArtifactCompensation
       }
-    | { readonly content?: undefined; readonly skillArtifacts: PostgresqlSkillArtifactCompensation }
+    | { readonly content?: undefined; readonly skillArtifacts: SkillArtifactCompensation }
   )
 
 export function createIntentApplyArtifactLifecycle(

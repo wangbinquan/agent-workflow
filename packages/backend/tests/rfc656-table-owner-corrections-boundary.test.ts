@@ -106,7 +106,7 @@ const CLOSED = [
   ],
   [
     'resourceGrants',
-    'resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationParticipants.ts',
+    'resource-catalog/infrastructure/aggregateAdapters/resourcePackageMutationParticipants.ts',
   ],
   [
     'resourceGrants',
@@ -117,7 +117,7 @@ const CLOSED = [
   ['resourceGrants', 'resource-catalog/infrastructure/resourceAclRepository.ts'],
   ['resourceGrants', 'resource-catalog/infrastructure/resourceAclTransaction.ts'],
   ['resourceGrants', 'resource-catalog/infrastructure/resourceVisibility.ts'],
-  ['resourceGrants', 'resource-catalog/infrastructure/sqliteResourceGrantRepository.ts'],
+  ['resourceGrants', 'resource-catalog/infrastructure/writableGrantReads.ts'],
   // RFC-678: the room's agent visibility check (the grant read) stayed in resource-catalog, in its own file, when the room
   // moved to task-execution.
   ['resourceGrants', 'resource-catalog/infrastructure/workgroupRoomAgentVisibility.ts'],

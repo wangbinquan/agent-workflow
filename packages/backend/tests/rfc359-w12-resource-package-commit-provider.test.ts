@@ -24,24 +24,24 @@ import {
 
 import { buildActor } from './helpers/auth/actor'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
-import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/development-automation/composition/capabilityTemplateOperations'
+import { createCapabilityTemplatePackageMutationOwner } from '@/modules/development-automation/composition/capabilityTemplateOperations'
 import { AuthorityClaimRegistry } from './helpers/operationContext'
 import { createMcpTransactionLifecycle } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import {
-  composePostgresqlResourcePackageCatalog,
-  composePostgresqlResourcePackageProvider,
-} from '@/modules/resource-catalog/composition/postgresqlResourcePackageCatalog'
+  composeResourcePackageCatalog,
+  composeResourcePackageProvider,
+} from '@/modules/resource-catalog/composition/resourcePackageRuntime'
 import {
   composeResourcePackageOperations,
   type ComposedResourcePackageCatalog,
-  type ResourcePackageProviderComposition,
+  type ResourcePackageReadsComposition,
 } from '@/modules/resource-catalog/composition/resourcePackageOperations'
-import type { ResourcePackageArtifactReceipt as PostgresqlResourcePackageApplyReceipt } from '@/modules/resource-catalog/application/package/artifactOwners'
+import type { ResourcePackageArtifactReceipt } from '@/modules/resource-catalog/application/package/artifactOwners'
 import { createAgentPersistenceValues } from '@/modules/resource-catalog/infrastructure/agentPersistence'
 import type { ResourcePackageImportDecision } from '@/modules/resource-catalog/application/package/ports'
 import { createResourcePackageAtomicApplyOperations } from '@/modules/resource-catalog/infrastructure/resourcePackageAtomicApply'
 import { registerResourcePackageRoutes } from '@/modules/resource-catalog/inbound/http/resourcePackageRoutes'
-import { createPostgresqlResourcePackageExecutionAdapter } from '@/modules/resource-catalog/composition/resourcePackageExecution'
+import { createResourcePackageExecutionAdapter } from '@/modules/resource-catalog/composition/resourcePackageExecution'
 import { errorHandler } from '@/platform/http/errorResponse'
 import { encodeZip } from '@/platform/content/zip'
 import { removeTempDirSync } from './fixtures/tempDir'
@@ -409,10 +409,10 @@ describeEachProvider('RFC-359 W12 resource package provider commit', (harness: P
     // RFC-359 —— 两台 apply 引擎合一后，这里不再按引擎分叉：两个 provider 装同一条组合根。
     function compose(): {
       catalog: ComposedResourcePackageCatalog
-      provider: ResourcePackageProviderComposition
+      provider: ResourcePackageReadsComposition
     } {
       const db = harness.db
-      const provider = composePostgresqlResourcePackageProvider({
+      const provider = composeResourcePackageProvider({
         runtimeLookup: createRuntimeAvailabilityLookup,
         accounts: createAccountDirectoryReads,
         ...standaloneResourcePackageProviderSelections({
@@ -431,13 +431,13 @@ describeEachProvider('RFC-359 W12 resource package provider commit', (harness: P
         appHome,
         authorityResolver: { resolve: () => actor },
         mcpLifecycle: createMcpTransactionLifecycle(),
-        capabilityTemplates: createPostgresqlCapabilityTemplatePackageMutationOwner({ db }),
+        capabilityTemplates: createCapabilityTemplatePackageMutationOwner({ db }),
       })
       return {
         provider,
-        catalog: composePostgresqlResourcePackageCatalog({
+        catalog: composeResourcePackageCatalog({
           provider,
-          execution: createPostgresqlResourcePackageExecutionAdapter({
+          execution: createResourcePackageExecutionAdapter({
             box,
             provider,
             atomicApply: createResourcePackageAtomicApplyOperations({ db, box }),
@@ -618,7 +618,7 @@ describeEachProvider('RFC-359 W12 resource package provider commit', (harness: P
     // This is the exact persisted receipt shape produced by PostgreSQL atomic
     // apply. Only its completed result is substituted here; the adapter, package
     // parser, catalog application, route, and response schema all run normally.
-    const committed: PostgresqlResourcePackageApplyReceipt = Object.freeze({
+    const committed: ResourcePackageArtifactReceipt = Object.freeze({
       journalId: 'journal-completed-package',
       applied: Object.freeze([
         Object.freeze({
@@ -640,7 +640,7 @@ describeEachProvider('RFC-359 W12 resource package provider commit', (harness: P
     let calls = 0
     const catalog = composeResourcePackageOperations({
       resources: provider.resources,
-      execution: createPostgresqlResourcePackageExecutionAdapter({
+      execution: createResourcePackageExecutionAdapter({
         box: f.box,
         provider: { ...provider, mutationSessionFactory: Object.freeze({}) },
         atomicApply: {

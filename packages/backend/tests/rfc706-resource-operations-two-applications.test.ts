@@ -27,7 +27,7 @@ import {
   PackagePreviewSchema,
   StartAgentTaskSchema,
 } from '@agent-workflow/shared'
-import { createFileResourcePackageSkillArtifactOwner } from '@/modules/resource-catalog/composition/postgresqlResourcePackageCatalog'
+import { createFileResourcePackageSkillArtifactOwner } from '@/modules/resource-catalog/composition/resourcePackageRuntime'
 import type {
   OpenClientFn,
   ProbedMcpClient,

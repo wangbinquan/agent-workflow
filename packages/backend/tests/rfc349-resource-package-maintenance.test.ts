@@ -163,7 +163,7 @@ describe('RFC-349 provider-neutral Resource Package maintenance', () => {
     const postgresql = readFileSync(
       join(
         root,
-        'src/modules/resource-catalog/infrastructure/postgresqlResourcePackageMaintenance.ts',
+        'src/modules/resource-catalog/infrastructure/resourcePackageApplyArtifactRecovery.ts',
       ),
       'utf8',
     )

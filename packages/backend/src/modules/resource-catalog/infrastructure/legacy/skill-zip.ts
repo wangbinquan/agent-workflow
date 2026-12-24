@@ -47,7 +47,7 @@ import {
   canViewResource,
 } from '@/modules/resource-catalog/composition/resourceAcl'
 import { canEditRow } from '@/modules/resource-catalog/domain/resourceAccess'
-import { listWritableGrantedResourceIds } from '@/modules/resource-catalog/infrastructure/sqliteResourceGrantRepository'
+import { listWritableGrantedResourceIds } from '@/modules/resource-catalog/infrastructure/writableGrantReads'
 import { ConflictError } from '@/platform/errors/domainErrors'
 import { decodeZip } from '../../domain/zipArchive'
 import { createLogger } from '@/platform/logging/logger'

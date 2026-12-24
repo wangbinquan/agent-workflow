@@ -5,19 +5,13 @@
 // through the one `buildNodeRunMintRecord` and insert it through the shared mint program (no INSERT here; RFC-098
 // grep guard). Callers that mint inside their own transaction use `createNodeRunMintParticipantInTx(tx)`.
 import type { NodeRunMintInput } from '../application/ports/nodeRunLifecyclePersistence'
-import {
-  createLegacySqliteNodeRunOperations,
-  type LegacySqliteNodeRunDatabase,
-} from './legacySqliteNodeRunOperations'
+import { createNodeRunOperations, type NodeRunDatabase } from './nodeRunOperations'
 
 /**
  * Mint one node_runs row. Returns the new ULID id.
  *
  * Resolution order per field: `overrides` ≻ `inheritFrom` ≻ default.
  */
-export async function mintNodeRun(
-  db: LegacySqliteNodeRunDatabase,
-  args: NodeRunMintInput,
-): Promise<string> {
-  return await createLegacySqliteNodeRunOperations(db).lifecycle.mint(args)
+export async function mintNodeRun(db: NodeRunDatabase, args: NodeRunMintInput): Promise<string> {
+  return await createNodeRunOperations(db).lifecycle.mint(args)
 }

@@ -187,7 +187,7 @@ describe('ordered Agent dependency traversal', () => {
     expect(participant).not.toMatch(/new Set|function visit/)
     for (const retired of [
       ['agentPersistenceSemantics.ts', 'assertDependencyGraph'],
-      ['aggregateAdapters/postgresqlResourcePackageMutationArms.ts', 'assertAgentDependencyGraph'],
+      ['aggregateAdapters/resourcePackageMutationArms.ts', 'assertAgentDependencyGraph'],
     ] as const) {
       expect(() => functionBody(retired[0], retired[1])).toThrow(`missing ${retired[1]}`)
     }

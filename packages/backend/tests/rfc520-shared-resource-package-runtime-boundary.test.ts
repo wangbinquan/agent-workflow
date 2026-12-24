@@ -14,7 +14,7 @@ import { join, relative, resolve } from 'node:path'
 import ts from 'typescript'
 
 import { createResourceAuthorityRegistry } from '@/modules/resource-catalog/application/participants/resourceAuthorityRegistry'
-import { composeResourcePackageRuntime } from '@/modules/resource-catalog/composition/postgresqlResourcePackageCatalog'
+import { composeResourcePackageRuntime } from '@/modules/resource-catalog/composition/resourcePackageRuntime'
 import { repositoryText, sourceUnit } from './architecture/census'
 
 const BACKEND = resolve(import.meta.dir, '..')
@@ -22,19 +22,19 @@ const SRC = join(BACKEND, 'src')
 const slash = (path: string) => path.split('\\').join('/')
 const parse = (path: string, text: string) => sourceUnit(path, text).source
 
-const RUNTIME = 'modules/resource-catalog/composition/postgresqlResourcePackageCatalog'
+const RUNTIME = 'modules/resource-catalog/composition/resourcePackageRuntime'
 const REGISTRY = 'modules/resource-catalog/application/participants/resourceAuthorityRegistry'
 /** design §3: the four resource-package factories and the one production file allowed to call each. */
 const FACTORIES: Readonly<Record<string, readonly string[]>> = {
-  composePostgresqlResourcePackageProvider: [`${RUNTIME} x1`],
-  composePostgresqlResourcePackageCatalog: [`${RUNTIME} x1`],
-  createPostgresqlResourcePackageExecutionAdapter: [`${RUNTIME} x1`],
+  composeResourcePackageProvider: [`${RUNTIME} x1`],
+  composeResourcePackageCatalog: [`${RUNTIME} x1`],
+  createResourcePackageExecutionAdapter: [`${RUNTIME} x1`],
   createResourcePackageAtomicApplyOperations: [`${RUNTIME} x1`],
 }
 const SHARED_CALLERS = ['bootstrap/commandBootstraps x1', 'bootstrap/daemonHttpComposition x1']
 /** The mutation session's own refusal when the resolved actor is not the requester (pre-existing, not moved). */
 const MUTATION_SESSION =
-  'modules/resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationParticipants'
+  'modules/resource-catalog/infrastructure/aggregateAdapters/resourcePackageMutationParticipants'
 
 /** The tests below read every production file, test and e2e file; the first pays the cold read. */
 const CORPUS_TIMEOUT = 30_000
@@ -104,18 +104,18 @@ describe('RFC-520 ① 资源包装配只在模块工厂里', () => {
     const path = join(SRC, `${RUNTIME}.ts`)
     const source = text(path)
     expect(callArguments(path, source, 'createResourceAuthorityRegistry')).toEqual([[]])
-    expect(callArguments(path, source, 'composePostgresqlResourcePackageProvider')).toEqual([
+    expect(callArguments(path, source, 'composeResourcePackageProvider')).toEqual([
       ['{...input,authorityResolver:authorities.resolver}'],
     ])
     expect(callArguments(path, source, 'createResourcePackageAtomicApplyOperations')).toEqual([
       ['{db:input.db,box:input.box}'],
     ])
-    expect(callArguments(path, source, 'createPostgresqlResourcePackageExecutionAdapter')).toEqual([
+    expect(callArguments(path, source, 'createResourcePackageExecutionAdapter')).toEqual([
       ['{box:input.box,provider,atomicApply}'],
     ])
-    expect(callArguments(path, source, 'composePostgresqlResourcePackageCatalog')).toEqual([
+    expect(callArguments(path, source, 'composeResourcePackageCatalog')).toEqual([
       [
-        '{provider,execution:createPostgresqlResourcePackageExecutionAdapter({box:input.box,provider,atomicApply})}',
+        '{provider,execution:createResourcePackageExecutionAdapter({box:input.box,provider,atomicApply})}',
       ],
     ])
     expect(source).toContain(
@@ -127,12 +127,12 @@ describe('RFC-520 ① 资源包装配只在模块工厂里', () => {
     const probe = join(SRC, 'bootstrap', 'probe.ts')
     const source = [
       `export function compose(db: never) {`,
-      `  const provider = composePostgresqlResourcePackageProvider({ db } as never)`,
-      `  return composePostgresqlResourcePackageCatalog({ provider } as never)`,
+      `  const provider = composeResourcePackageProvider({ db } as never)`,
+      `  return composeResourcePackageCatalog({ provider } as never)`,
       `}`,
     ].join('\n')
-    expect(callArguments(probe, source, 'composePostgresqlResourcePackageProvider')).toHaveLength(1)
-    expect(callArguments(probe, source, 'composePostgresqlResourcePackageCatalog')).toEqual([
+    expect(callArguments(probe, source, 'composeResourcePackageProvider')).toHaveLength(1)
+    expect(callArguments(probe, source, 'composeResourcePackageCatalog')).toEqual([
       ['{provider}asnever'],
     ])
   })

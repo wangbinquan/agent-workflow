@@ -48,12 +48,12 @@ import {
   createFileResourcePackagePluginArtifactOwner,
   createFileResourcePackageSkillArtifactOwner,
   createFileSkillPackageContentReader,
-} from '@/modules/resource-catalog/composition/postgresqlResourcePackageCatalog'
+} from '@/modules/resource-catalog/composition/resourcePackageRuntime'
 import {
   composeDisabledOwnerRuntimeTests,
   createMcpTransactionLifecycle,
 } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
-import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/development-automation/composition/capabilityTemplateOperations'
+import { createCapabilityTemplatePackageMutationOwner } from '@/modules/development-automation/composition/capabilityTemplateOperations'
 import { createResourcePackagePluginInstaller } from '@/modules/resource-catalog/composition/resourcePackagePluginInstaller'
 import { Paths } from '@/platform/configuration/installationPaths'
 import type { Lock } from '@/platform/execution/local/daemonLock'
@@ -166,7 +166,7 @@ export async function composePackageCommandBootstrap() {
     appHome: Paths.root,
     box,
     mcpLifecycle: createMcpTransactionLifecycle(),
-    capabilityTemplates: createPostgresqlCapabilityTemplatePackageMutationOwner({
+    capabilityTemplates: createCapabilityTemplatePackageMutationOwner({
       db: provider.db,
     }),
     // RFC-525: the package command is standalone — the local package content and artifact owners, built with the

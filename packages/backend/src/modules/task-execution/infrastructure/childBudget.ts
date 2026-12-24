@@ -47,10 +47,10 @@ type Waiter = {
   onAbort?: () => void
 }
 
-type LegacySqliteChildBudgetSource = ConstructorParameters<typeof DrizzleChildTaskBudgetQueries>[0]
+type ChildBudgetDatabase = ConstructorParameters<typeof DrizzleChildTaskBudgetQueries>[0]
 
 function childBudgetQueries(
-  source: ChildTaskBudgetQueries | LegacySqliteChildBudgetSource,
+  source: ChildTaskBudgetQueries | ChildBudgetDatabase,
 ): ChildTaskBudgetQueries {
   if (source === null) {
     return {
@@ -79,7 +79,7 @@ export class ChildTaskBudget {
   private readonly queries: ChildTaskBudgetQueries
 
   constructor(
-    source: ChildTaskBudgetQueries | LegacySqliteChildBudgetSource,
+    source: ChildTaskBudgetQueries | ChildBudgetDatabase,
     private readonly capacity: () => number,
   ) {
     this.queries = childBudgetQueries(source)
@@ -272,7 +272,7 @@ export interface ChildTaskBudgetRuntime {
 }
 
 export function createChildTaskBudgetRuntime(
-  source: ChildTaskBudgetQueries | LegacySqliteChildBudgetSource,
+  source: ChildTaskBudgetQueries | ChildBudgetDatabase,
 ): ChildTaskBudgetRuntime {
   const queries = childBudgetQueries(source)
   let budget: ChildTaskBudget | null = null

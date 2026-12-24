@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { standaloneSelections } from '@/bootstrap/standalone'
 import { createLocalRuntimeContent } from '@/bootstrap/contentRuntime'
 import { createLocalReviewArtifacts } from '@/modules/collaboration/composition/contentArtifacts'
-import { createFileResourcePackageSkillArtifactOwner } from '@/modules/resource-catalog/composition/postgresqlResourcePackageCatalog'
+import { createFileResourcePackageSkillArtifactOwner } from '@/modules/resource-catalog/composition/resourcePackageRuntime'
 import { createPostgresqlAdminBackupCoordinator } from '@/modules/system-operations/composition'
 import { createRepositoryPublicationTransport } from '@/modules/source-control/composition'
 import {

@@ -110,15 +110,13 @@ describe('RFC-349 resource-catalog PostgreSQL provider adapters', () => {
       'src/modules/resource-catalog/composition/resourcePackageOperations.ts',
     )
     const postgresqlComposition = source(
-      'src/modules/resource-catalog/composition/postgresqlResourcePackageCatalog.ts',
+      'src/modules/resource-catalog/composition/resourcePackageRuntime.ts',
     )
     expect(composition).toContain('composeResourcePackageOperationsFromAdapters')
     // RFC-359 —— SQLite 专属的 provider 装配已退役（零生产消费者）。
     expect(composition).not.toContain('composeSqliteResourcePackageProvider')
     expect(composition).toContain('ResourcePackageExecutionAdapter')
-    const sharedReads = source(
-      'src/modules/resource-catalog/composition/resourcePackageProvider.ts',
-    )
+    const sharedReads = source('src/modules/resource-catalog/composition/resourcePackageReads.ts')
     // RFC-667: the capability template lookup comes from the owner arm the provider is given.
     expect(sharedReads).toContain(
       'createResourcePackageOwnedResourceLookup(input.db, input.capabilityTemplates)',
@@ -129,17 +127,17 @@ describe('RFC-349 resource-catalog PostgreSQL provider adapters', () => {
     expect(sharedReads).toContain('readPackageSkillTree(input.db, input.appHome, skillId, content)')
     // RFC-525: the package content is required (the package command gives the local reader).
     expect(sharedReads).toContain('const content = input.skillPackageContent\n')
-    expect(postgresqlComposition).toContain('composePostgresqlResourcePackageProvider')
-    expect(postgresqlComposition).toContain('...composeResourcePackageProvider(input)')
-    expect(postgresqlComposition).toContain('createPostgresqlResourcePackageMutationSessionFactory')
+    expect(postgresqlComposition).toContain('composeResourcePackageProvider')
+    expect(postgresqlComposition).toContain('...composeResourcePackageReads(input)')
+    expect(postgresqlComposition).toContain('createResourcePackageMutationSessionFactory')
     expect(postgresqlComposition).toContain('readonly execution: ResourcePackageExecutionAdapter')
     expect(postgresqlComposition).toContain('execution: input.execution')
 
     const postgresqlMutationParticipants = source(
-      'src/modules/resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationParticipants.ts',
+      'src/modules/resource-catalog/infrastructure/aggregateAdapters/resourcePackageMutationParticipants.ts',
     )
     const postgresqlMutationArms = source(
-      'src/modules/resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationArms.ts',
+      'src/modules/resource-catalog/infrastructure/aggregateAdapters/resourcePackageMutationArms.ts',
     )
     const postgresqlMutations = `${postgresqlMutationParticipants}\n${postgresqlMutationArms}`
     for (const arm of [
@@ -154,12 +152,12 @@ describe('RFC-349 resource-catalog PostgreSQL provider adapters', () => {
       expect(postgresqlMutationParticipants).toContain(`readonly ${arm}:`)
     }
     for (const implementation of [
-      'commitPostgresqlAgentPackageMutation',
-      'commitPostgresqlSkillPackageMutation',
-      'commitPostgresqlMcpPackageMutation',
-      'commitPostgresqlPluginPackageMutation',
-      'commitPostgresqlWorkflowPackageMutation',
-      'commitPostgresqlWorkgroupPackageMutation',
+      'commitAgentPackageMutation',
+      'commitSkillPackageMutation',
+      'commitMcpPackageMutation',
+      'commitPluginPackageMutation',
+      'commitWorkflowPackageMutation',
+      'commitWorkgroupPackageMutation',
     ]) {
       expect(postgresqlMutationArms).toContain(`export async function ${implementation}`)
       expect(postgresqlMutationParticipants).toContain(`${implementation}({`)
@@ -249,9 +247,7 @@ describe('RFC-349 resource-catalog PostgreSQL provider adapters', () => {
     expect(postgresqlMutations).toContain('PersistenceTx')
     expect(postgresqlMutationParticipants).toContain('prepareOpaque(')
     expect(postgresqlMutationParticipants).not.toMatch(/\bprepare\s*\(/)
-    expect(postgresqlMutationParticipants).toContain(
-      'createPostgresqlResourcePackageMutationSessionFactory',
-    )
+    expect(postgresqlMutationParticipants).toContain('createResourcePackageMutationSessionFactory')
     expect(postgresqlMutationParticipants).toContain('create(request)')
     expect(postgresqlMutationParticipants).toContain(
       'input.authorityResolver.resolve(request.authority)',
@@ -274,7 +270,7 @@ describe('RFC-349 resource-catalog PostgreSQL provider adapters', () => {
     )
     expect(postgresqlMutationParticipants).toContain('bindTransaction(transaction)')
     expect(postgresqlMutationParticipants).toContain('transactionParticipants({')
-    expect(postgresqlMutationParticipants).toContain('PostgresqlResourcePackageSelectedResource')
+    expect(postgresqlMutationParticipants).toContain('ResourcePackageSelectedResource')
     expect(postgresqlMutationParticipants).toContain("action: 'reuse' | 'overwrite'")
     expect(source('src/modules/resource-catalog/application/package/artifactOwners.ts')).toContain(
       'resourceType: BundleResourceType',
@@ -352,7 +348,7 @@ describe('RFC-349 resource-catalog PostgreSQL provider adapters', () => {
     // The apply that both databases run takes this factory's sessions; the participants no longer describe that apply a second time.
     expect(
       source('src/modules/resource-catalog/infrastructure/resourcePackageAtomicApply.ts'),
-    ).toContain('readonly mutationSessionFactory: PostgresqlResourcePackageMutationSessionFactory')
+    ).toContain('readonly mutationSessionFactory: ResourcePackageMutationSessionFactory')
     expect(postgresqlMutations).not.toMatch(
       /PostgresqlDatabaseClient|\bDbClient\b|\bDbTxSync\b|createSqlite|legacyResourcePackage|runPostgresqlResourceCatalogTransaction|as unknown|node:fs|node:path|\.transaction\(/,
     )

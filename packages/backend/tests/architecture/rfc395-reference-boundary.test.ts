@@ -18,7 +18,7 @@ const agentWriters = [
   'demoResourceCatalogSeed.ts',
   'fusionResourceSeed.ts',
   'aggregateAdapters/intentApplyResourcePorts.ts',
-  'aggregateAdapters/postgresqlResourcePackageMutationArms.ts',
+  'aggregateAdapters/resourcePackageMutationArms.ts',
 ]
 /**
  * RFC-401 A3: the workflow writers hand their rows to the one Workflow mutation participant
@@ -32,7 +32,7 @@ const workflowWriters = [
   'demoResourceCatalogSeed.ts',
   'fusionResourceSeed.ts',
   'aggregateAdapters/intentApplyResourcePorts.ts',
-  'aggregateAdapters/postgresqlResourcePackageMutationArms.ts',
+  'aggregateAdapters/resourcePackageMutationArms.ts',
 ]
 const legacyWorkflowReads = 'legacy/workflow.ts'
 const lookups = [

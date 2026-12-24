@@ -61,7 +61,7 @@ export function composeIntentApplyResourceBinding(
 // RFC-359 —— 此处此前是一对（`composeSqliteSkillArtifactCompensation` 走 legacy 的
 // `publishStagedSkillVersion` / `finishOperation`，PG 这份走 `swapInStaged` + 活体哈希核对）。
 // 两台 apply 引擎合一后只剩这一份。
-export function composePostgresqlSkillArtifactCompensation(db: PersistenceDb) {
+export function composeSkillArtifactCompensation(db: PersistenceDb) {
   return Object.freeze({
     cleanupOpDirs,
     opCandidateDir,
@@ -116,6 +116,6 @@ export function composeLocalIntentResourceArtifacts(input: {
       pluginsDir: join(input.appHome, 'plugins'),
     }),
     skillArtifacts: createFileIntentSkillArtifactOwner({ appHome: input.appHome, db: input.db }),
-    skillArtifactCompensation: composePostgresqlSkillArtifactCompensation(input.db),
+    skillArtifactCompensation: composeSkillArtifactCompensation(input.db),
   })
 }

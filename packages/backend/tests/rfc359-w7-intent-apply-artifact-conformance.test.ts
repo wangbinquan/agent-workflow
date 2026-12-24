@@ -47,7 +47,7 @@ import {
 } from '@/modules/intent/infrastructure/intentApplyArtifactLifecycle'
 import type {
   LegacyIntentSkillArtifactCompat,
-  PostgresqlSkillArtifactCompensation,
+  SkillArtifactCompensation,
 } from '@/modules/intent/ports/skillArtifactCompensation'
 import type { Logger } from '@/platform/logging/logger'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
@@ -103,7 +103,7 @@ function legacySkillRecovery(operation?: {
 }
 
 /** PostgreSQL 恢复路径的技能原语替身。 */
-function postgresqlSkillArtifacts(): PostgresqlSkillArtifactCompensation & {
+function postgresqlSkillArtifacts(): SkillArtifactCompensation & {
   readonly calls: () => readonly string[]
 } {
   const calls: string[] = []

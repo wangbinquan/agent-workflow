@@ -17,7 +17,7 @@ import type { IntentArtifactContentPort } from '../application/ports/intentArtif
 import type { IntentPluginCachedPaths } from '../application/ports/intentPluginCachedPaths'
 import type {
   LegacyIntentSkillArtifactCompat,
-  PostgresqlSkillArtifactCompensation,
+  SkillArtifactCompensation,
 } from '../ports/skillArtifactCompensation'
 import { createFileIntentArtifactContent } from '../infrastructure/local/fileIntentArtifactContent'
 
@@ -59,7 +59,7 @@ export interface IntentArtifactSelection {
 export interface LocalIntentResourceArtifacts {
   readonly pluginArtifacts: IntentPluginArtifactOwner
   readonly skillArtifacts: IntentSkillArtifactOwner<PersistenceTx>
-  readonly skillArtifactCompensation: PostgresqlSkillArtifactCompensation
+  readonly skillArtifactCompensation: SkillArtifactCompensation
 }
 
 /**
@@ -88,7 +88,7 @@ export function composeLocalIntentArtifactContent(input: {
   readonly appHome: string
   readonly pluginsDir: string
   /** RFC-595: Resource Catalog's skill artifact compensation, handed over by bootstrap. */
-  readonly skillArtifacts: PostgresqlSkillArtifactCompensation
+  readonly skillArtifacts: SkillArtifactCompensation
 }): IntentArtifactContentPort {
   return createFileIntentArtifactContent({
     appHome: input.appHome,

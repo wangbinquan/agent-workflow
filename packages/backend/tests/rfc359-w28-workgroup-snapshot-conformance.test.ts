@@ -38,12 +38,12 @@ import {
 import { buildActor } from './helpers/auth/actor'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { AuthorityClaimRegistry } from './helpers/operationContext'
-import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/development-automation/composition/capabilityTemplateOperations'
+import { createCapabilityTemplatePackageMutationOwner } from '@/modules/development-automation/composition/capabilityTemplateOperations'
 import { createMcpTransactionLifecycle } from '@/modules/resource-catalog/infrastructure/mcpTransactionLifecycle'
 import {
-  composePostgresqlResourcePackageCatalog,
-  composePostgresqlResourcePackageProvider,
-} from '@/modules/resource-catalog/composition/postgresqlResourcePackageCatalog'
+  composeResourcePackageCatalog,
+  composeResourcePackageProvider,
+} from '@/modules/resource-catalog/composition/resourcePackageRuntime'
 import type { ComposedResourcePackageCatalog } from '@/modules/resource-catalog/composition/resourcePackageOperations'
 import type { ResourcePackageImportDecision } from '@/modules/resource-catalog/application/package/ports'
 import { workgroupRepositoryDependencies } from '@/modules/resource-catalog/composition/workgroupOperations'
@@ -58,7 +58,7 @@ import {
   workgroupDraftMemberOf,
 } from '@/modules/resource-catalog/infrastructure/workgroupPersistence'
 import { createResourcePackageAtomicApplyOperations } from '@/modules/resource-catalog/infrastructure/resourcePackageAtomicApply'
-import { createPostgresqlResourcePackageExecutionAdapter } from '@/modules/resource-catalog/composition/resourcePackageExecution'
+import { createResourcePackageExecutionAdapter } from '@/modules/resource-catalog/composition/resourcePackageExecution'
 import { ValidationError } from '@/platform/errors/domainErrors'
 import { encodeZip } from '@/platform/content/zip'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
@@ -424,7 +424,7 @@ describeEachProvider('RFC359 W28 Workgroup snapshot real package and repository'
     // RFC-359 —— 两台 apply 引擎合一后不再按引擎分叉：两个 provider 装同一条组合根。
     function compose(): ComposedResourcePackageCatalog {
       const db = harness.db
-      const provider = composePostgresqlResourcePackageProvider({
+      const provider = composeResourcePackageProvider({
         runtimeLookup: createRuntimeAvailabilityLookup,
         accounts: createAccountDirectoryReads,
         ...standaloneResourcePackageProviderSelections({
@@ -443,11 +443,11 @@ describeEachProvider('RFC359 W28 Workgroup snapshot real package and repository'
         appHome,
         authorityResolver: { resolve: () => actor },
         mcpLifecycle: createMcpTransactionLifecycle(),
-        capabilityTemplates: createPostgresqlCapabilityTemplatePackageMutationOwner({ db }),
+        capabilityTemplates: createCapabilityTemplatePackageMutationOwner({ db }),
       })
-      return composePostgresqlResourcePackageCatalog({
+      return composeResourcePackageCatalog({
         provider,
-        execution: createPostgresqlResourcePackageExecutionAdapter({
+        execution: createResourcePackageExecutionAdapter({
           box,
           provider,
           atomicApply: createResourcePackageAtomicApplyOperations({ db, box }),

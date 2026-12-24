@@ -20,9 +20,9 @@ import { describeEachProvider, type ProviderDatabaseHarness } from './helpers/ea
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 import { persistenceSchema } from '@/bootstrap/persistenceSchema'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
-import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/development-automation/composition/capabilityTemplateOperations'
+import { createCapabilityTemplatePackageMutationOwner } from '@/modules/development-automation/composition/capabilityTemplateOperations'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
-import type { composeResourcePackageProvider } from '@/modules/resource-catalog/composition/resourcePackageProvider'
+import type { composeResourcePackageReads } from '@/modules/resource-catalog/composition/resourcePackageReads'
 import type { ContributedAclResourceType } from '@/modules/resource-catalog/application/ports/resourceAclContributions'
 import { ACL_TABLES } from '@/modules/resource-catalog/infrastructure/aclRegistry'
 import { createResourceAclReadPort } from '@/modules/resource-catalog/infrastructure/aclReadRepository'
@@ -31,7 +31,7 @@ import {
   createResourcePackageOwnedResourceLookup,
   createResourcePackageReadPort,
 } from '@/modules/resource-catalog/infrastructure/packageResourceRows'
-import { bindPostgresqlResourcePackageTransactionReader } from '@/modules/resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationParticipants'
+import { bindResourcePackageTransactionReader } from '@/modules/resource-catalog/infrastructure/aggregateAdapters/resourcePackageMutationParticipants'
 import { catalogResourcePredicate } from '@/modules/resource-catalog/infrastructure/workflowCatalogPredicate'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
@@ -87,11 +87,11 @@ const REQUIRED: readonly 'required'[] = [
     [never, never]
   >,
   'required' satisfies RequiredArgument<
-    Parameters<typeof bindPostgresqlResourcePackageTransactionReader>,
+    Parameters<typeof bindResourcePackageTransactionReader>,
     [never, never, never]
   >,
   'required' satisfies RequiredKey<
-    Parameters<typeof composeResourcePackageProvider>[0],
+    Parameters<typeof composeResourcePackageReads>[0],
     'capabilityTemplates'
   >,
 ]
@@ -141,13 +141,13 @@ const WIRING = {
     says: ['aclContributions:composeResourceAclContributions(),'],
   },
   // The contributions: the owner's record as it is (one identity per type, `configAclIdentity`).
-  postgresqlCapabilityTemplatePackageMutationOwner: {
-    at: 'modules/development-automation/infrastructure/capability-templates/postgresqlCapabilityTemplatePackageMutationOwner.ts',
+  capabilityTemplatePackageMutationOwner: {
+    at: 'modules/development-automation/infrastructure/capability-templates/capabilityTemplatePackageMutationOwner.ts',
     compact: true,
     says: ['returnObject.freeze({...createCapabilityTemplatePackageRows(),'],
   },
   resourcePackageProvider: {
-    at: 'modules/resource-catalog/composition/resourcePackageProvider.ts',
+    at: 'modules/resource-catalog/composition/resourcePackageReads.ts',
     compact: true,
     says: [
       'resources:createResourcePackageOwnedResourceLookup(input.db,input.capabilityTemplates),',
@@ -196,13 +196,13 @@ const WIRING = {
       'returnawaitcapabilityTemplates.listByNames(db,names,orderById)',
     ],
   },
-  postgresqlResourcePackageMutationParticipants: {
-    at: 'modules/resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationParticipants.ts',
+  resourcePackageMutationParticipants: {
+    at: 'modules/resource-catalog/infrastructure/aggregateAdapters/resourcePackageMutationParticipants.ts',
     compact: true,
     says: [
       'constrow=awaitcapabilityTemplates.getById(transaction,id)',
       'id=awaitcapabilityTemplates.findBuiltinId(transaction,name)',
-      'constreader=bindPostgresqlResourcePackageTransactionReader(transaction,context.actor,input.accounts,input.capabilityTemplates,)',
+      'constreader=bindResourcePackageTransactionReader(transaction,context.actor,input.accounts,input.capabilityTemplates,)',
     ],
   },
   // The contributed types go to the owned ACL path, never the foreign one.
@@ -240,12 +240,12 @@ const WIRING = {
   daemonPackages: {
     at: 'bootstrap/daemonHttpComposition.ts',
     within: ['composeResourcePackageRuntime({', '\n  })'],
-    says: ['capabilityTemplates: createPostgresqlCapabilityTemplatePackageMutationOwner({'],
+    says: ['capabilityTemplates: createCapabilityTemplatePackageMutationOwner({'],
   },
   commandPackages: {
     at: 'bootstrap/commandBootstraps.ts',
     within: ['composeResourcePackageRuntime({', '\n  })'],
-    says: ['capabilityTemplates: createPostgresqlCapabilityTemplatePackageMutationOwner({'],
+    says: ['capabilityTemplates: createCapabilityTemplatePackageMutationOwner({'],
   },
 } satisfies Record<string, PlacedLock>
 
@@ -840,7 +840,7 @@ describeEachProvider(
         await seedUsers(handle)
         await seedContributed(handle)
       }
-      const owner = createPostgresqlCapabilityTemplatePackageMutationOwner({ db })
+      const owner = createCapabilityTemplatePackageMutationOwner({ db })
       const table = 'capability_templates'
       const ids = ['capability_template-c', 'capability_template-a', 'capability_template-missing']
       const actual = await recorded(harness, async () => ({
@@ -918,7 +918,7 @@ describeEachProvider(
 
       // The apply reader: the template's fence and the built-in lookup, on the apply transaction.
       await databaseSessionFor(db).transaction(async (tx) => {
-        const reader = bindPostgresqlResourcePackageTransactionReader(
+        const reader = bindResourcePackageTransactionReader(
           tx,
           admin,
           createAccountDirectoryReads,

@@ -44,7 +44,7 @@ const PRESTAGE_ADAPTER = resolve(
   'resource-catalog',
   'infrastructure',
   'aggregateAdapters',
-  'postgresqlResourcePackageMutationParticipants.ts',
+  'resourcePackageMutationParticipants.ts',
 )
 
 describe('I14 record-before-act —— 生产 prestage 链的每一处 recordArtifact 都必须 await', () => {

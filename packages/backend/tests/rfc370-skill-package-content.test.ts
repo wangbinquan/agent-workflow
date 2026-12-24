@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { SkillContentReference } from '@/modules/resource-catalog/application/skills/contentReader'
 import type { SkillPackageContentReader } from '@/modules/resource-catalog/application/skills/packageContentReader'
-import { composeResourcePackageProvider } from '@/modules/resource-catalog/composition/resourcePackageProvider'
+import { composeResourcePackageReads } from '@/modules/resource-catalog/composition/resourcePackageReads'
 import { createManagedSkill } from '@/modules/resource-catalog/infrastructure/legacy/skill'
 import {
   skillFilesAbs,
@@ -15,7 +15,7 @@ import {
 import { createFileSkillPackageContentReader } from '@/modules/resource-catalog/infrastructure/local/fileSkillPackageContentReader'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
-import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/development-automation/composition/capabilityTemplateOperations'
+import { createCapabilityTemplatePackageMutationOwner } from '@/modules/development-automation/composition/capabilityTemplateOperations'
 
 function barrier() {
   let release!: () => void
@@ -63,10 +63,10 @@ describeEachProvider('RFC-370 skill package content', (harness) => {
         ]
       },
     }
-    const provider = composeResourcePackageProvider({
+    const provider = composeResourcePackageReads({
       accounts: createAccountDirectoryReads,
       db: harness.db,
-      capabilityTemplates: createPostgresqlCapabilityTemplatePackageMutationOwner({
+      capabilityTemplates: createCapabilityTemplatePackageMutationOwner({
         db: harness.db,
       }),
       appHome: absentHome,
@@ -104,10 +104,10 @@ describeEachProvider('RFC-370 skill package content', (harness) => {
 
   test('missing or reserving skill is rejected before invoking the byte reader', async () => {
     let calls = 0
-    const provider = composeResourcePackageProvider({
+    const provider = composeResourcePackageReads({
       accounts: createAccountDirectoryReads,
       db: harness.db,
-      capabilityTemplates: createPostgresqlCapabilityTemplatePackageMutationOwner({
+      capabilityTemplates: createCapabilityTemplatePackageMutationOwner({
         db: harness.db,
       }),
       appHome: absentHome,
@@ -132,10 +132,10 @@ describeEachProvider('RFC-370 skill package content', (harness) => {
 
   test('storage rejection propagates without falling back to local contents', async () => {
     const error = new Error('object unavailable')
-    const provider = composeResourcePackageProvider({
+    const provider = composeResourcePackageReads({
       accounts: createAccountDirectoryReads,
       db: harness.db,
-      capabilityTemplates: createPostgresqlCapabilityTemplatePackageMutationOwner({
+      capabilityTemplates: createCapabilityTemplatePackageMutationOwner({
         db: harness.db,
       }),
       appHome: directory,
@@ -154,10 +154,10 @@ describeEachProvider('RFC-370 skill package content', (harness) => {
     writeFileSync(join(skillVersionAbs(directory, skillId, 1), 'archive.bin'), binary)
     writeFileSync(join(skillFilesAbs(directory, skillId), 'SKILL.md'), 'live differs')
     const content = createFileSkillPackageContentReader(directory)
-    const provider = composeResourcePackageProvider({
+    const provider = composeResourcePackageReads({
       accounts: createAccountDirectoryReads,
       db: harness.db,
-      capabilityTemplates: createPostgresqlCapabilityTemplatePackageMutationOwner({
+      capabilityTemplates: createCapabilityTemplatePackageMutationOwner({
         db: harness.db,
       }),
       appHome: absentHome,

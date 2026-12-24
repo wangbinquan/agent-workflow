@@ -20,7 +20,7 @@ import type { IntentScratchStore } from '@/modules/intent/application/ports/inte
 import type { IntentApplyArtifactLifecycle } from '@/modules/intent/infrastructure/intentApplyEngine'
 import {
   composeLegacyIntentSkillArtifactCompat,
-  composePostgresqlSkillArtifactCompensation,
+  composeSkillArtifactCompensation,
   createSkillContentLocationQuery,
   createPluginCachedPathReads,
 } from '@/modules/resource-catalog/composition/intentApply'
@@ -72,7 +72,7 @@ export function composeIntentMaintenanceCommandsForDatabase(input: Input) {
               composeLocalIntentArtifactContent({
                 appHome: input.appHome,
                 pluginsDir,
-                skillArtifacts: composePostgresqlSkillArtifactCompensation(input.db),
+                skillArtifacts: composeSkillArtifactCompensation(input.db),
               }),
             legacySkillArtifacts: composeLegacyIntentSkillArtifactCompat(input.db),
             // RFC-595: Resource Catalog's query, handed over by the caller as bootstrap does.

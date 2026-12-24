@@ -2,10 +2,10 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { DrizzleNodeExecutionPersistence } from './nodeExecutionPersistence'
 import { DrizzleNodeRunLifecyclePersistence } from './nodeRunLifecyclePersistence'
 
-export type LegacySqliteNodeRunDatabase = PersistenceDb
+export type NodeRunDatabase = PersistenceDb
 
-/** SQLite compatibility aggregate; new bootstrap code composes the same ports by provider. */
-export function createLegacySqliteNodeRunOperations(db: PersistenceDb) {
+/** The two node-run ports over one database handle, for callers that hold only that handle. */
+export function createNodeRunOperations(db: PersistenceDb) {
   return Object.freeze({
     lifecycle: new DrizzleNodeRunLifecyclePersistence(db),
     projections: new DrizzleNodeExecutionPersistence(db),

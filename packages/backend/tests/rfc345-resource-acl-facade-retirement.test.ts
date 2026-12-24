@@ -259,11 +259,11 @@ test('resource ACL compatibility barrels retire only consumer-zero symbols', () 
     'utf8',
   )
   const postgresqlPackageComposition = readFileSync(
-    resolve(sourceRoot, 'modules/resource-catalog/composition/postgresqlResourcePackageCatalog.ts'),
+    resolve(sourceRoot, 'modules/resource-catalog/composition/resourcePackageRuntime.ts'),
     'utf8',
   )
   const packageProviderComposition = readFileSync(
-    resolve(sourceRoot, 'modules/resource-catalog/composition/resourcePackageProvider.ts'),
+    resolve(sourceRoot, 'modules/resource-catalog/composition/resourcePackageReads.ts'),
     'utf8',
   )
 
@@ -283,11 +283,11 @@ test('resource ACL compatibility barrels retire only consumer-zero symbols', () 
   // RFC-359 W12: both provider wrappers delegate the lookup binding to one composition.
   // RFC-359（apply 引擎合一，plan §5dv/§5dw）：SQLite 专属的那个 wrapper
   // （`composeSqliteResourcePackageProvider`）零生产消费者后退役，只剩带写会话的那一条；
-  // 读装配仍然是同一个 `composeResourcePackageProvider`。
+  // 读装配仍然是同一个 `composeResourcePackageReads`。
   expect(packageComposition).not.toContain('composeSqliteResourcePackageProvider')
-  expect(postgresqlPackageComposition).toContain('...composeResourcePackageProvider(input)')
+  expect(postgresqlPackageComposition).toContain('...composeResourcePackageReads(input)')
   for (const consumer of [packageComposition, postgresqlPackageComposition]) {
-    expect(consumer).toContain("from './resourcePackageProvider'")
+    expect(consumer).toContain("from './resourcePackageReads'")
     expect(consumer).not.toContain('createResourcePackageOwnedResourceLookup')
   }
   expect(packageProviderComposition).toContain("from '../infrastructure/packageResourceRows'")

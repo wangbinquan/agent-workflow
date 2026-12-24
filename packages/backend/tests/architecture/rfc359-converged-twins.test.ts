@@ -202,7 +202,7 @@ const CONVERGED_TWINS: readonly ConvergedTwin[] = [
     ],
     forkedFrom: [
       `${B}modules/resource-catalog/infrastructure/sqliteResourcePackageMaintenance.ts`,
-      `${B}modules/resource-catalog/infrastructure/postgresqlResourcePackageMaintenance.ts`,
+      `${B}modules/resource-catalog/infrastructure/resourcePackageApplyArtifactRecovery.ts`,
     ],
     homonyms: [
       {

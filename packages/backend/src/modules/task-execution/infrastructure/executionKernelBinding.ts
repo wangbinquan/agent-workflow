@@ -4,7 +4,7 @@ import type {
 } from '../application/ports/executionKernel'
 import type { TaskExecutionEffectPersistence } from '../application/ports/taskExecutionEffectStore'
 import { createLocalEffectAttemptObserver } from '../application/localEffectObserver'
-import { currentTaskExecutionContext } from '../composition/sqliteTaskExecutionContext'
+import { currentTaskExecutionContext } from '../composition/taskExecutionDbContext'
 import { discardIsolatedWorkspace } from './isolationWorkspaceView'
 
 /** Bind the existing observer at its original creation site, with the same context lookup. */

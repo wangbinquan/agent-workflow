@@ -8,7 +8,7 @@
 // RFC-359 W57：这两条此前各被抄了一份——`assertBranchPortsDeclared` 在
 // `digitalEmployeeAgentTemplateCatalog.ts` 有一份私有副本（本文件明明已经导出了它），
 // `assertRuntimeReference` 则在该文件与
-// `aggregateAdapters/postgresqlResourcePackageMutationArms.ts` 各一份，**逐字相同**，
+// `aggregateAdapters/resourcePackageMutationArms.ts` 各一份，**逐字相同**，
 // 唯一差别是事务的类型名（两者都是 `PersistenceTx`）。它们抛的是**用户可见的校验错误**
 // （`branch-port-not-declared` / `runtime-not-found` / `runtime-disabled`），
 // 多一份实现就是多一条可能给出不同措辞或不同判据的路径。

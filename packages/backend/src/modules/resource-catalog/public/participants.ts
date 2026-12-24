@@ -216,8 +216,8 @@ export interface TaskExecutionResourceSnapshotInTx {
 //   · `ResourcePackageEventsInTx` / `ResourcePackageAuditInTx` / `ResourcePackageApplyScenarioTx`。
 //
 // 统一 apply 引擎不跨这些合同：编排层自己持有事务，逐臂调用**模块内部**的
-// `PostgresqlResourcePackagePreparationParticipants` /
-// `PostgresqlResourcePackageTransactionParticipants`（七条臂的闭集判据钉在
+// `ResourcePackagePreparationParticipants` /
+// `ResourcePackageTransactionParticipants`（七条臂的闭集判据钉在
 // `rfc345-resource-catalog-contracts` 上，名字换了、闭集逐字不变）。
 // 公共面不留没人跨的合同。
 

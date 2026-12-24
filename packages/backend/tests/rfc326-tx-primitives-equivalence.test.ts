@@ -442,7 +442,7 @@ describe('RFC-326 T7 — neither side writes the row itself (guard ledgers untou
   test('mintNodeRun delegates to the lifecycle port and inserts nothing itself', () => {
     const src = readFileSync(resolve(SRC, 'legacyNodeRunMint.ts'), 'utf8')
     const body = bodyOf(src, 'export async function mintNodeRun(')
-    expect(body).toContain('createLegacySqliteNodeRunOperations(db).lifecycle.mint(args)')
+    expect(body).toContain('createNodeRunOperations(db).lifecycle.mint(args)')
     expect(body).not.toMatch(/(?:\.insert\(\s*nodeRuns\s*\)|\binsertOne\([^,]+,\s*nodeRuns\s*,)/)
     // No raw `.transaction(` site here (s10 ledger): the write boundary lives in the port.
     expect(body).not.toContain('.transaction(')

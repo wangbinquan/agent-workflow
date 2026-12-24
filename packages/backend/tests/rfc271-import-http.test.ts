@@ -37,7 +37,7 @@ let db: PersistenceDb
 
 /**
  * RFC-359 —— apply 引擎合一后，写会话**会**读 `context.authority`：它把 authority 解回 Actor
- * 并与传入的 Actor 对照（`createPostgresqlResourcePackageMutationSessionFactory`）。此前
+ * 并与传入的 Actor 对照（`createResourcePackageMutationSessionFactory`）。此前
  * SQLite 那条路直接收 Actor、不读 authority，于是这里用一个「一读就炸」的 getter 锁住
  * 「路由层不消费请求 authority」。现在给一个真的 authority：判据从「不读」改成「读到的
  * 就是这次请求的人」，由夹具的 `authorityResolver` 认回同一个 actor。

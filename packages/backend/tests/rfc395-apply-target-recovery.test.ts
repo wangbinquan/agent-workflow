@@ -23,7 +23,7 @@ import { createDatabaseSkillArtifactOwners } from '@/modules/resource-catalog/in
 import { createFileIntentSkillArtifactOwner } from '@/modules/resource-catalog/infrastructure/local/fileIntentApplyArtifactOwners'
 import { createResourcePackageOperationArtifactRecovery } from '@/modules/resource-catalog/infrastructure/resourcePackageOperationRecovery'
 import { createVersionedResourcePackageArtifactRecovery } from '@/modules/resource-catalog/infrastructure/resourcePackageArtifactRecovery'
-import { createPostgresqlResourcePackageApplyArtifactRecovery } from '@/modules/resource-catalog/infrastructure/postgresqlResourcePackageMaintenance'
+import { createResourcePackageApplyArtifactRecovery } from '@/modules/resource-catalog/infrastructure/resourcePackageApplyArtifactRecovery'
 import { resourcePackageArtifactCodecs } from '@/modules/resource-catalog/infrastructure/resourcePackageArtifactCodec'
 import {
   reencodeBundleApplyArtifacts,
@@ -869,7 +869,7 @@ describeEachProvider('RFC-395 P target apply recovery', (h) => {
         }),
       )
       const preparedArtifactsJson = reencodeBundleApplyArtifacts(source, receiptJson)
-      const current = createPostgresqlResourcePackageApplyArtifactRecovery({
+      const current = createResourcePackageApplyArtifactRecovery({
         db: h.db,
         appHome: root,
         pluginsDir: join(root, 'plugins'),

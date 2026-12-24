@@ -46,7 +46,7 @@ export interface LegacyIntentSkillArtifactCompat {
 }
 
 /** PostgreSQL 恢复路径要的技能工件原语（目录 swap + 内容哈希 + 路径解析）。 */
-export interface PostgresqlSkillArtifactCompensation {
+export interface SkillArtifactCompensation {
   cleanupOpDirs(liveDirectory: string, operationId: string): void
   opCandidateDir(liveDirectory: string, operationId: string): string
   opStagedDir(liveDirectory: string, operationId: string): string

@@ -10,11 +10,9 @@ import type { CapabilityTemplatePackageCommit } from '../../application/ports/ca
 // 唯一消费者是通用 bundle 引擎的 legacy 依赖表。那条引擎退役后它零生产消费者，一并删掉。
 // 两个 provider 现在都走下面这个异步参与者。
 
-type PostgresqlTransaction = PersistenceTx
-
-/** Async participant bound to the caller's PostgreSQL aggregate transaction. */
-export function createPostgresqlCapabilityTemplatePackageCommit(
-  tx: PostgresqlTransaction,
+/** Async participant bound to the caller's aggregate transaction. */
+export function createCapabilityTemplatePackageCommit(
+  tx: PersistenceTx,
 ): CapabilityTemplatePackageCommit {
   return {
     async commit(prepared) {

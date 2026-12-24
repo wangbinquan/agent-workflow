@@ -9,7 +9,7 @@ import {
 import { createResourcePackageOperationDescriptors } from './catalogOperationDescriptors'
 import type { ResourcePackageCatalogModule } from '../public/operations'
 
-export type { ResourcePackageProviderComposition } from './resourcePackageProvider'
+export type { ResourcePackageReadsComposition } from './resourcePackageReads'
 // RFC-504: the staged-execution seam moved to application with the staging; re-exported for this file's existing consumers.
 export type { ResourcePackageExecutionAdapter } from '../application/package/stagedExecution'
 

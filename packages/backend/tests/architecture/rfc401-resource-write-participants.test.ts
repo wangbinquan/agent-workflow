@@ -20,7 +20,7 @@ const ROOT = resolve(import.meta.dir, '../../../..')
 const RC = 'packages/backend/src/modules/resource-catalog/'
 const INFRA = RC + 'infrastructure/'
 const INTENT_PORTS = INFRA + 'aggregateAdapters/intentApplyResourcePorts.ts'
-const PACKAGE_ARMS = INFRA + 'aggregateAdapters/postgresqlResourcePackageMutationArms.ts'
+const PACKAGE_ARMS = INFRA + 'aggregateAdapters/resourcePackageMutationArms.ts'
 const GRAPH = RC + 'domain/agentDependencies.ts'
 const GRAPH_QUERY = RC + 'application/agents/agentDependencyValidation.ts'
 
@@ -55,7 +55,7 @@ const STACKS: readonly WriteStack[] = [
     legacyImporters: [],
     scenes: [
       { path: INTENT_PORTS, fn: 'createAgentPort' },
-      { path: PACKAGE_ARMS, fn: 'commitPostgresqlAgentPackageMutation' },
+      { path: PACKAGE_ARMS, fn: 'commitAgentPackageMutation' },
       { path: INFRA + 'agentRepository.ts', fn: 'createAgentRepository' },
       {
         path: INFRA + 'digitalEmployeeAgentTemplateCatalog.ts',
@@ -72,7 +72,7 @@ const STACKS: readonly WriteStack[] = [
     legacyImporters: [],
     scenes: [
       { path: INTENT_PORTS, fn: 'createMcpPort' },
-      { path: PACKAGE_ARMS, fn: 'commitPostgresqlMcpPackageMutation' },
+      { path: PACKAGE_ARMS, fn: 'commitMcpPackageMutation' },
       { path: INFRA + 'mcpRepository.ts', fn: 'createMcpRepository' },
     ],
   },
@@ -85,7 +85,7 @@ const STACKS: readonly WriteStack[] = [
     legacyImporters: [],
     scenes: [
       { path: INTENT_PORTS, fn: 'createPluginPort' },
-      { path: PACKAGE_ARMS, fn: 'commitPostgresqlPluginPackageMutation' },
+      { path: PACKAGE_ARMS, fn: 'commitPluginPackageMutation' },
       { path: INFRA + 'pluginRepository.ts', fn: 'createPluginRepository' },
     ],
   },
@@ -99,7 +99,7 @@ const STACKS: readonly WriteStack[] = [
     legacyImporters: [],
     scenes: [
       { path: INTENT_PORTS, fn: 'createWorkflowPort' },
-      { path: PACKAGE_ARMS, fn: 'commitPostgresqlWorkflowPackageMutation' },
+      { path: PACKAGE_ARMS, fn: 'commitWorkflowPackageMutation' },
       { path: INFRA + 'workflowRepository.ts', fn: 'createWorkflowRepository' },
       // RFC-504: the built-in workflow catalog moved from composition into infrastructure.
       { path: INFRA + 'builtinWorkflowCatalog.ts', fn: 'createBuiltinWorkflowCatalog' },
@@ -118,7 +118,7 @@ const STACKS: readonly WriteStack[] = [
     legacyImporters: [],
     scenes: [
       { path: INTENT_PORTS, fn: 'createWorkgroupPort' },
-      { path: PACKAGE_ARMS, fn: 'commitPostgresqlWorkgroupPackageMutation' },
+      { path: PACKAGE_ARMS, fn: 'commitWorkgroupPackageMutation' },
       { path: INFRA + 'workgroupRepository.ts', fn: 'createWorkgroupRepository' },
     ],
   },
@@ -141,7 +141,7 @@ const STACKS: readonly WriteStack[] = [
     ],
     scenes: [
       { path: INTENT_PORTS, fn: 'createSkillPort' },
-      { path: PACKAGE_ARMS, fn: 'commitPostgresqlSkillPackageMutation' },
+      { path: PACKAGE_ARMS, fn: 'commitSkillPackageMutation' },
       { path: INFRA + 'skillAtomicApply.ts', fn: 'createSkillApplyScene' },
     ],
   },
@@ -441,14 +441,12 @@ test('negative fixtures over fabricated units alone: every matcher still bites',
     'intent-graph-semantics:' + INFRA + 'x.ts',
   ])
   // A scene that no longer calls its participant, and scenes that disappeared from the file, are both reported.
-  expect(
-    only(PACKAGE_ARMS, 'export async function commitPostgresqlMcpPackageMutation() {}'),
-  ).toEqual([
-    'scene-bypass:commitPostgresqlAgentPackageMutation',
-    'scene-bypass:commitPostgresqlMcpPackageMutation',
-    'scene-bypass:commitPostgresqlPluginPackageMutation',
-    'scene-bypass:commitPostgresqlSkillPackageMutation',
-    'scene-bypass:commitPostgresqlWorkflowPackageMutation',
-    'scene-bypass:commitPostgresqlWorkgroupPackageMutation',
+  expect(only(PACKAGE_ARMS, 'export async function commitMcpPackageMutation() {}')).toEqual([
+    'scene-bypass:commitAgentPackageMutation',
+    'scene-bypass:commitMcpPackageMutation',
+    'scene-bypass:commitPluginPackageMutation',
+    'scene-bypass:commitSkillPackageMutation',
+    'scene-bypass:commitWorkflowPackageMutation',
+    'scene-bypass:commitWorkgroupPackageMutation',
   ])
 })

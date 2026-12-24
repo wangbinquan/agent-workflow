@@ -247,7 +247,7 @@ describe('P1-5 · 收敛器必须真的被生产代码调用', () => {
     // 的四例（含「账面更新后陈旧代际不得被换回去」）。
     const command = read('src/modules/resource-catalog/infrastructure/resourcePackageRecovery.ts')
     const recovery = read(
-      'src/modules/resource-catalog/infrastructure/postgresqlResourcePackageMaintenance.ts',
+      'src/modules/resource-catalog/infrastructure/resourcePackageApplyArtifactRecovery.ts',
     )
     expect(command).toContain('artifacts.rollForward(')
     expect(recovery).toContain('rollForwardSkillArtifact(')
@@ -326,7 +326,7 @@ describe('P2-3 · lower 必须预载 payload 内 external 目标的名字', () =
     // RFC-359（plan §5dy）：lowering 那一层随通用 bundle 引擎退役，「每个引用槽都要被解析」
     // 这条判据改指统一引擎的各臂——它们逐槽解析，而不是先收集再回填。槽位清单不变。
     const src = read(
-      'src/modules/resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationArms.ts',
+      'src/modules/resource-catalog/infrastructure/aggregateAdapters/resourcePackageMutationArms.ts',
     )
     for (const slot of [
       'payload.skills',

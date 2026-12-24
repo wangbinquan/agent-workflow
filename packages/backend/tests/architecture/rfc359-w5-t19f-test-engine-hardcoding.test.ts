@@ -348,7 +348,6 @@ export const TEST_ENGINE_HARDCODING_DEBT: readonly string[] = [
   'rfc359-w25-task-page-bounded-prefix.test.ts: 1', // cross-provider-oracle
   'rfc359-w36-skill-operation-state-query.test.ts: 1', // sqlite-only-primitive
   'rfc359-w6-t26-postgresql-plan-audit.test.ts: 1', // provider-composition-root
-  'rfc359-w7-catalog-composition-roots.test.ts: 1', // provider-composition-root
   'rfc359-w8-logical-source-conformance.test.ts: 1', // real-file-database
   'rfc359-w8-migrator-conformance.test.ts: 1', // real-file-database
   'rfc370-m3-backup-http.test.ts: 1', // existing open migration debt

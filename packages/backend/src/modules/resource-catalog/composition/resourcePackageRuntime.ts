@@ -10,24 +10,24 @@ import type { CapabilityTemplatePackageMutationOwner } from '../application/port
 import type { ResourceCatalogAccountReadsFactory } from '../application/ports/accountReads'
 import type { AgentRuntimeLookupFactory } from '../infrastructure/agentBranchPorts'
 import {
-  createPostgresqlResourcePackageMutationSessionFactory,
-  type PostgresqlResourcePackageMutationSessionFactory,
-} from '../infrastructure/aggregateAdapters/postgresqlResourcePackageMutationParticipants'
+  createResourcePackageMutationSessionFactory,
+  type ResourcePackageMutationSessionFactory,
+} from '../infrastructure/aggregateAdapters/resourcePackageMutationParticipants'
 import type { McpTransactionLifecycle } from '../infrastructure/mcpRepository'
 import { currentPluginSpecReader } from '../infrastructure/pluginPersistence'
 import {
   createFileResourcePackagePluginArtifactOwner,
   createFileResourcePackageSkillArtifactOwner,
 } from '../infrastructure/local/fileResourcePackageArtifacts'
-import { composeResourcePackageProvider } from './resourcePackageProvider'
+import { composeResourcePackageReads } from './resourcePackageReads'
 import { createResourcePackageAtomicApplyOperations } from './resourcePackageAtomicApply'
-import { createPostgresqlResourcePackageExecutionAdapter } from './resourcePackageExecution'
+import { createResourcePackageExecutionAdapter } from './resourcePackageExecution'
 import { createResourceAuthorityRegistry } from '../application/participants/resourceAuthorityRegistry'
 import {
   composeResourcePackageOperations,
   type ComposedResourcePackageCatalog,
   type ResourcePackageExecutionAdapter,
-  type ResourcePackageProviderComposition,
+  type ResourcePackageReadsComposition,
 } from './resourcePackageOperations'
 
 export type {
@@ -42,13 +42,13 @@ export { createFileResourcePackageSkillArtifactOwner }
 /** RFC-525: the standalone package content — the local skill package reader under an app home. */
 export { createFileSkillPackageContentReader } from '../infrastructure/local/fileSkillPackageContentReader'
 
-export interface PostgresqlResourcePackageProviderComposition extends ResourcePackageProviderComposition {
-  readonly mutationSessionFactory: PostgresqlResourcePackageMutationSessionFactory
+export interface ResourcePackageProviderComposition extends ResourcePackageReadsComposition {
+  readonly mutationSessionFactory: ResourcePackageMutationSessionFactory
 }
 
 /** RFC-525: the package content and both artifact owners are the caller's selections (daemon: the deployment's; the
  * package command: the local ones this file offers). */
-export interface PostgresqlResourcePackageProviderDependencies {
+export interface ResourcePackageProviderDependencies {
   readonly db: PersistenceDb
   /** RFC-659: identity-access's account reads (bootstrap binds the factory): package reads, reader and workgroup arm. */
   readonly accounts: ResourceCatalogAccountReadsFactory
@@ -65,17 +65,17 @@ export interface PostgresqlResourcePackageProviderDependencies {
   readonly now?: () => number
 }
 
-export interface PostgresqlResourcePackageCatalogDependencies {
-  readonly provider: PostgresqlResourcePackageProviderComposition
+export interface ResourcePackageCatalogDependencies {
+  readonly provider: ResourcePackageProviderComposition
   readonly execution: ResourcePackageExecutionAdapter
   readonly id?: () => string
 }
 
 /** Provider-owned reads, artifact owners, and request-local seven-arm sessions. */
-export function composePostgresqlResourcePackageProvider(
-  input: PostgresqlResourcePackageProviderDependencies,
-): PostgresqlResourcePackageProviderComposition {
-  const mutationSessionFactory = createPostgresqlResourcePackageMutationSessionFactory({
+export function composeResourcePackageProvider(
+  input: ResourcePackageProviderDependencies,
+): ResourcePackageProviderComposition {
+  const mutationSessionFactory = createResourcePackageMutationSessionFactory({
     authorityResolver: input.authorityResolver,
     currentPluginSpec: currentPluginSpecReader(input.db),
     mcpLifecycle: input.mcpLifecycle,
@@ -88,7 +88,7 @@ export function composePostgresqlResourcePackageProvider(
     ...(input.now === undefined ? {} : { now: input.now }),
   })
   return Object.freeze({
-    ...composeResourcePackageProvider(input),
+    ...composeResourcePackageReads(input),
     mutationSessionFactory,
   })
 }
@@ -99,8 +99,8 @@ export function composePostgresqlResourcePackageProvider(
  * separately so the external lifecycle owner can build that adapter without a
  * Resource Catalog -> service dependency.
  */
-export function composePostgresqlResourcePackageCatalog(
-  input: PostgresqlResourcePackageCatalogDependencies,
+export function composeResourcePackageCatalog(
+  input: ResourcePackageCatalogDependencies,
 ): ComposedResourcePackageCatalog {
   return composeResourcePackageOperations({
     execution: input.execution,
@@ -113,7 +113,7 @@ export function composePostgresqlResourcePackageCatalog(
 type WithoutAuthorityResolver<T> = T extends unknown ? Omit<T, 'authorityResolver'> : never
 
 export type ResourcePackageRuntimeDependencies =
-  WithoutAuthorityResolver<PostgresqlResourcePackageProviderDependencies> & {
+  WithoutAuthorityResolver<ResourcePackageProviderDependencies> & {
     readonly box: Parameters<typeof createResourcePackageAtomicApplyOperations>[0]['box']
   }
 
@@ -124,14 +124,14 @@ export type ResourcePackageRuntimeDependencies =
  */
 export function composeResourcePackageRuntime(input: ResourcePackageRuntimeDependencies) {
   const authorities = createResourceAuthorityRegistry()
-  const provider = composePostgresqlResourcePackageProvider({
+  const provider = composeResourcePackageProvider({
     ...input,
     authorityResolver: authorities.resolver,
   })
   const atomicApply = createResourcePackageAtomicApplyOperations({ db: input.db, box: input.box })
-  const catalog = composePostgresqlResourcePackageCatalog({
+  const catalog = composeResourcePackageCatalog({
     provider,
-    execution: createPostgresqlResourcePackageExecutionAdapter({
+    execution: createResourcePackageExecutionAdapter({
       box: input.box,
       provider,
       atomicApply,

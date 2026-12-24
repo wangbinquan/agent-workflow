@@ -28,7 +28,7 @@ import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { actorOfDirectAuthority } from '@/modules/identity-access/composition/authentication'
 import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
-import { borrowedPostgresqlWorkspace } from '@/modules/task-execution/infrastructure/hostTaskLaunch'
+import { borrowedWorkspace } from '@/modules/task-execution/infrastructure/hostTaskLaunch'
 // RFC-415: the runners are task-execution application; the environment gains the task status read and the workspace
 // entry check the runners used to reach directly (the fake wires the same infrastructure the environment binding uses).
 import {
@@ -185,7 +185,7 @@ describeEachProvider('RFC-359 T3 —— 借用工作区的平台输入', (harnes
       mkdirSync(join(workspace, mountPath), { recursive: true })
       const inputFile = join(workspace, mountPath, 'requirement.md')
       writeFileSync(inputFile, 'Caller-owned requirement input.\n')
-      const participant = borrowedPostgresqlWorkspace({
+      const participant = borrowedWorkspace({
         workspacePath: workspace,
         baselineSha: BASELINE,
       })

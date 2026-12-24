@@ -1,7 +1,6 @@
 // RFC-359 W8 —— 资源包维护的两条小判据：**一份实现，两个 provider 共用**。
 //
-// 合一前 `sqliteResourcePackageMaintenance.ts` 与 `postgresqlResourcePackageMaintenance.ts`
-// 各揣一份**逐字相同**的 `assertManagedPath` 与 `errorValue`。两者都不碰数据库、没有任何方言面
+// 合一前两个引擎的维护文件各揣一份**逐字相同**的 `assertManagedPath` 与 `errorValue`。两者都不碰数据库、没有任何方言面
 // ——纯路径判据 + 一个错误归一，两份并存的唯一后果就是「改一份、漂另一份」。
 //
 // `assertManagedPath` 尤其不该有两份：它决定「哪些路径算在托管根之内」，两侧一旦漂开，

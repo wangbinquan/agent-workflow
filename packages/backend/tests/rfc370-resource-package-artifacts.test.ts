@@ -16,7 +16,7 @@ import { join } from 'node:path'
 import { PackagePreviewSchema } from '@agent-workflow/shared'
 import { buildActor } from './helpers/auth/actor'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
-import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/development-automation/composition/capabilityTemplateOperations'
+import { createCapabilityTemplatePackageMutationOwner } from '@/modules/development-automation/composition/capabilityTemplateOperations'
 import { AuthorityClaimRegistry } from './helpers/operationContext'
 import type {
   ResourcePackageMutationArtifact,
@@ -25,7 +25,7 @@ import type {
 } from '@/modules/resource-catalog/application/package/artifactOwners'
 import type { ResourcePackageApplyArtifactRecoveryPort } from '@/modules/resource-catalog/application/resourcePackageMaintenance'
 import { createMcpTransactionLifecycle } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
-import { composePostgresqlResourcePackageProvider } from '@/modules/resource-catalog/composition/postgresqlResourcePackageCatalog'
+import { composeResourcePackageProvider } from '@/modules/resource-catalog/composition/resourcePackageRuntime'
 import { composeResourcePackageApplyMaintenance } from '@/modules/resource-catalog/composition/resourcePackageMaintenance'
 import { createResourcePackageAtomicApplyOperations } from '@/modules/resource-catalog/infrastructure/resourcePackageAtomicApply'
 import { parseResourcePackage } from '@/modules/resource-catalog/application/package/parse'
@@ -153,7 +153,7 @@ describeEachProvider('RFC-370 selected resource package artifacts', (harness) =>
       skillArtifacts: ResourcePackageSkillArtifactOwner,
       pluginArtifacts: ResourcePackagePluginArtifactOwner,
     ) => {
-      const provider = composePostgresqlResourcePackageProvider({
+      const provider = composeResourcePackageProvider({
         runtimeLookup: createRuntimeAvailabilityLookup,
         accounts: createAccountDirectoryReads,
         ...standaloneResourcePackageProviderSelections({
@@ -166,7 +166,7 @@ describeEachProvider('RFC-370 selected resource package artifacts', (harness) =>
         appHome,
         authorityResolver: { resolve: () => actor },
         mcpLifecycle: createMcpTransactionLifecycle(),
-        capabilityTemplates: createPostgresqlCapabilityTemplatePackageMutationOwner({
+        capabilityTemplates: createCapabilityTemplatePackageMutationOwner({
           db: harness.db,
         }),
       })

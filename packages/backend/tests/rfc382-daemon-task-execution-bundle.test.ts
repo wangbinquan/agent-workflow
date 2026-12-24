@@ -13,7 +13,7 @@ import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { WorkflowDefinitionSchema, type Config } from '@agent-workflow/shared'
 import { actorOfDirectAuthority } from '@/modules/identity-access/composition/authentication'
-import { borrowedPostgresqlWorkspace } from '@/modules/task-execution/infrastructure/hostTaskLaunch'
+import { borrowedWorkspace } from '@/modules/task-execution/infrastructure/hostTaskLaunch'
 import { validateWorkflowDef } from '@/modules/resource-catalog/domain/workflowValidator'
 import * as deferredPreparation from '@/modules/task-execution/composition/deferredRepositoryPreparation'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -205,7 +205,7 @@ describeEachProvider('RFC-382 session task execution bundle', (harness) => {
           workflowSnapshot: WorkflowDefinitionSchema.parse(emptyWorkflow),
         },
         internal: {
-          workspace: borrowedPostgresqlWorkspace({
+          workspace: borrowedWorkspace({
             workspacePath: wsRef(appHome),
             baselineSha: 'a'.repeat(40),
           }),

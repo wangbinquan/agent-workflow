@@ -26,10 +26,10 @@ import { createDigitalEmployeeAgentTemplateRepository } from '@/modules/resource
 import { createDemoResourceCatalogSeedPersistence } from '@/modules/resource-catalog/infrastructure/demoResourceCatalogSeed'
 import { createIntentApplyResourcePortFactory } from '@/modules/resource-catalog/infrastructure/aggregateAdapters/intentApplyResourcePorts'
 import {
-  commitPostgresqlAgentPackageMutation,
+  commitAgentPackageMutation,
   resourcePackageAgentBatch,
-} from '@/modules/resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationArms'
-import { bindPostgresqlResourcePackageTransactionReader } from '@/modules/resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationParticipants'
+} from '@/modules/resource-catalog/infrastructure/aggregateAdapters/resourcePackageMutationArms'
+import { bindResourcePackageTransactionReader } from '@/modules/resource-catalog/infrastructure/aggregateAdapters/resourcePackageMutationParticipants'
 import type { ResourcePackageArtifactContext } from '@/modules/resource-catalog/application/package/artifactOwners'
 import { agentFixture, patchAgentFixture, readAgentFixtures } from './helpers/model'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -38,7 +38,7 @@ import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
 import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
-import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/development-automation/composition/capabilityTemplateOperations'
+import { createCapabilityTemplatePackageMutationOwner } from '@/modules/development-automation/composition/capabilityTemplateOperations'
 const OWNER = 'a5-writer-owner'
 const authority = buildActor({
   source: 'pat',
@@ -263,13 +263,13 @@ describeEachProvider('RFC-395 II-a A5 writer bytes', (harness) => {
     if (writer === 'package') {
       const commit = (mutation: AgentPackageMutation) =>
         harness.session.transaction(async (transaction) => {
-          const reader = bindPostgresqlResourcePackageTransactionReader(
+          const reader = bindResourcePackageTransactionReader(
             transaction,
             authority,
             createAccountDirectoryReads,
-            createPostgresqlCapabilityTemplatePackageMutationOwner({ db: harness.db }),
+            createCapabilityTemplatePackageMutationOwner({ db: harness.db }),
           )
-          return commitPostgresqlAgentPackageMutation({
+          return commitAgentPackageMutation({
             runtimeLookup: createRuntimeAvailabilityLookup,
             transaction,
             reader,

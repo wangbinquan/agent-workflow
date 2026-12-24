@@ -56,9 +56,9 @@ import { ulid } from 'ulid'
 
 import { buildActor } from './helpers/auth/actor'
 import { AuthorityClaimRegistry } from './helpers/operationContext'
-import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/development-automation/composition/capabilityTemplateOperations'
+import { createCapabilityTemplatePackageMutationOwner } from '@/modules/development-automation/composition/capabilityTemplateOperations'
 import { createMcpTransactionLifecycle } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
-import { composePostgresqlResourcePackageProvider } from '@/modules/resource-catalog/composition/postgresqlResourcePackageCatalog'
+import { composeResourcePackageProvider } from '@/modules/resource-catalog/composition/resourcePackageRuntime'
 import { createResourcePackageAtomicApplyOperations } from '@/modules/resource-catalog/infrastructure/resourcePackageAtomicApply'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { parseResourcePackage } from '@/modules/resource-catalog/application/package/parse'
@@ -78,7 +78,7 @@ const utf8 = (value: string): Uint8Array => new TextEncoder().encode(value)
 const roots: string[] = []
 
 type PackageMutationSession = ReturnType<
-  ReturnType<typeof composePostgresqlResourcePackageProvider>['mutationSessionFactory']['create']
+  ReturnType<typeof composeResourcePackageProvider>['mutationSessionFactory']['create']
 >
 
 const agentPackageZip = (name: string): Uint8Array =>
@@ -268,7 +268,7 @@ describeEachProvider('RFC-359 —— 统一 apply 引擎的 journal 三态重放
         previewToken: string,
         wrap: (session: PackageMutationSession) => PackageMutationSession,
       ) {
-        const provider = composePostgresqlResourcePackageProvider({
+        const provider = composeResourcePackageProvider({
           runtimeLookup: createRuntimeAvailabilityLookup,
           accounts: createAccountDirectoryReads,
           ...standaloneResourcePackageProviderSelections({
@@ -287,7 +287,7 @@ describeEachProvider('RFC-359 —— 统一 apply 引擎的 journal 三态重放
           appHome,
           authorityResolver: { resolve: () => actor },
           mcpLifecycle: createMcpTransactionLifecycle(),
-          capabilityTemplates: createPostgresqlCapabilityTemplatePackageMutationOwner({ db }),
+          capabilityTemplates: createCapabilityTemplatePackageMutationOwner({ db }),
         })
         const atomicApply = createResourcePackageAtomicApplyOperations({
           db,

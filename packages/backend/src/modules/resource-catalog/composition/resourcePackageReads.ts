@@ -14,7 +14,7 @@ import type { ResourceCatalogAccountReadsFactory } from '../application/ports/ac
 import type { CapabilityTemplatePackageRows } from '../application/ports/capabilityTemplatePackageOwner'
 
 /** Read capabilities consumed by the external package execution owner. */
-export interface ResourcePackageProviderComposition {
+export interface ResourcePackageReadsComposition {
   readonly resources: ResourcePackageOwnedResourceLookupPort
   readonly reads: ResourcePackageReadPort
   readonly readSkillTree: (skillId: string) => Promise<ResourcePackageSkillTree>
@@ -22,7 +22,7 @@ export interface ResourcePackageProviderComposition {
 
 /** Both mutation-session mechanisms share these exact readers and app-home
  * binding. Provider-specific artifact and transaction owners are added outside. */
-export function composeResourcePackageProvider(input: {
+export function composeResourcePackageReads(input: {
   readonly db: PersistenceDb
   /** RFC-659: identity-access's account reads (bootstrap binds the factory). */
   readonly accounts: ResourceCatalogAccountReadsFactory
@@ -31,7 +31,7 @@ export function composeResourcePackageProvider(input: {
   readonly skillPackageContent: SkillPackageContentReader
   /** RFC-667: the capability template rows of their owner (the package runtime's owner arm carries them). */
   readonly capabilityTemplates: CapabilityTemplatePackageRows
-}): ResourcePackageProviderComposition {
+}): ResourcePackageReadsComposition {
   const content = input.skillPackageContent
   return Object.freeze({
     resources: createResourcePackageOwnedResourceLookup(input.db, input.capabilityTemplates),

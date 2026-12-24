@@ -60,7 +60,7 @@ const LOCAL_CONSTRUCTIONS: Readonly<Record<string, readonly string[]>> = {
   createPluginGenerationFilesystemGcPort: ["join(appHome,'plugins')"],
   composeLocalIntentScratch: ['{appHome}'],
   composeLocalIntentArtifactContent: [
-    "{appHome,pluginsDir:join(appHome,'plugins'),skillArtifacts:composePostgresqlSkillArtifactCompensation(db)}",
+    "{appHome,pluginsDir:join(appHome,'plugins'),skillArtifacts:composeSkillArtifactCompensation(db)}",
   ],
 }
 

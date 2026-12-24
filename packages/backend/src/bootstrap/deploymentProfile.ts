@@ -65,7 +65,7 @@ import type {
 import type {
   ResourcePackageSkillArtifactOwner,
   ResourcePackagePluginArtifactOwner,
-} from '@/modules/resource-catalog/composition/postgresqlResourcePackageCatalog'
+} from '@/modules/resource-catalog/composition/resourcePackageRuntime'
 import type { TaskArchiveContentBinding } from '@/modules/task-execution/composition/taskArchiveMaintenance'
 import type { IntentArtifactSelection } from '@/modules/intent/composition/apply'
 import type { SkillContentBinding } from '@/modules/resource-catalog/composition/skillContentBinding'

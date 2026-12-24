@@ -10,7 +10,7 @@ import {
   decodeResourcePackageArtifacts,
   decodeResourcePackageReceipt,
   assertResourcePackageArtifactReceipt,
-} from '../postgresqlResourcePackageMaintenance'
+} from '../resourcePackageApplyArtifactRecovery'
 import { isCurrentResourcePackageArtifact } from '../resourcePackageArtifactCodec'
 import type { ResourcePackageApplyArtifactRecoveryPort } from '../../application/resourcePackageMaintenance'
 

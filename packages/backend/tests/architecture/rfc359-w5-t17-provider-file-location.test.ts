@@ -1,23 +1,15 @@
-// RFC-359 W5-T17 —— provider 命名的文件只允许住在 `platform/persistence/`（高水位账本，只降不升）。
+// RFC-359 W5-T17 —— 带引擎名字的文件只许住在 `platform/persistence/`，例外逐个登记。
 //
-// **这条守卫锁的是什么**：一个以 `sqlite*` / `postgresql*`（含 `legacySqlite*` / `legacyPostgresql*`）
-// 开头的文件名，是这份文件对自己的**自述**——「我只服务一个引擎」。而 RFC-359 要消灭的恰恰是这种形态：
-// 同一件事落成两份实现，一个 provider 上修了、另一个漏了，行为就此悄悄漂移（W4 手上的每一对 pair
-// 都是这么来的）。目标形态是：领域 / 应用层只认中立端口，引擎差异全部收进 `platform/persistence/`
-// ——方言 SQL、客户端、迁移器、logical source/target 这些**本来就该按引擎分叉**的东西住在那里是设计，
-// 不是债。判据因此只有一条：文件名带 provider 前缀 ⇒ 必须在 `platform/persistence/` 底下；在别处 = 债。
+// 以 `sqlite*` / `postgresql*`（含 `legacySqlite*` / `legacyPostgresql*`）开头的文件名，是文件对自己的自述：「我只服务一个引擎」。
+// RFC-359 要消灭的正是这种形态：同一件事落成两份实现，一个引擎上修了、另一个漏了。领域与应用层只认中立端口，引擎差异收在
+// `platform/persistence/`：方言 SQL、客户端、迁移器本来就该按引擎分叉。
 //
-// **为什么现在是高水位而不是 0**：W4（pair 合一）还在收敛——写下这条守卫时全树还有 136 份这样的文件、
-// 约 25 对未合。此刻钉 0 会让守卫从落地第一天就红，等于没有防守能力。所以先按 文件内双向精确清单
-// 把存量逐文件登记下来，**只降不升**：
-//   - **增**了红 —— 有人又新开了一条只有单引擎能走的分叉；要么改走中立端口，要么把新增写进账本并说明理由；
-//   - **减**了也红 —— 说明收敛真的发生了；把账本一起改小，让每一次销账都留下一次有署名的提交记录。
-// W4 收敛完后这份账本应当清空：届时把两个常量都改成 `[]`，判据自然就是钉 0
-// （`design/RFC-359-database-provider-unification/plan.md` §5 W5-T17：
-//  「**T17** provider 命名文件只允许在 `platform/persistence/`（棘轮到 0）」）。
+// 立这条守卫时全树有 136 份这样的文件，RFC-359 合一之后只剩名字没改的几份，2026-12 那次改名清掉。今天登记的五份都是 system-operations
+// 的备份与恢复：引擎自己的机制（SQLite 的快照与文件替换，PostgreSQL 的归档与整代替换），不是同一段业务逻辑的两份。
+//   - **增**了：有人又开了一条只有单引擎能走的分叉。改走中立端口，或写进登记并说明它是哪个引擎的什么机制；
+//   - **减**了：把登记一起改小。
 //
-// **第二份账本（目录）** 堵的是同一判据的绕过口：把 `sqliteFoo.ts` 改叫 `sqlite/foo.ts`，文件名判据就
-// 看不见了，分叉却一点没少。所以 provider 命名的**目录**同样登记、同样只降不升。
+// 第二份登记（目录）堵的是同一判据的绕过口：把 `sqliteFoo.ts` 改叫 `sqlite/foo.ts`。它是空的。
 
 import { describe, expect, test } from 'bun:test'
 import { readdirSync } from 'node:fs'
@@ -31,124 +23,15 @@ const PERSISTENCE_HOME = 'platform/persistence/'
 /** 「我只服务一个引擎」的自述式命名。大小写按仓内实际写法，不做宽松匹配。 */
 const PROVIDER_NAMED = /^(sqlite|postgresql|legacySqlite|legacyPostgresql)/
 
-/** 还落在 `platform/persistence/` 之外的 provider 命名文件（相对 `src`），按路径字典序。只降不升。 */
+/** 住在 `platform/persistence/` 之外的带引擎名字的文件（相对 `src`），按路径字典序。 */
 export const PROVIDER_NAMED_FILE_DEBT: readonly string[] = [
-  'modules/development-automation/infrastructure/capability-templates/postgresqlCapabilityTemplatePackageMutationOwner.ts',
-  // ┌─ RFC-359 W10 —— resource-catalog 这 13 条**逐个核过**的分类。落在这里是因为 W9 已经证明
-  // │  「这个数不等于分叉数」，而每一刀都在重新推导同一份分类；把结论钉在账本旁边，下一刀直接接。
-  // │  分类判据：**看这份实现在生产里跑在什么句柄上、它的孪生在哪**，不看文件名。
-  // │
-  // │  RFC-395 I-b：PostgresqlDatabaseClient 是原生 bun-sql；两侧结构上实现 PersistenceDb。
-  // │  文件签名使用 provider 具名类型只说明入口归属，是否分叉仍须核对业务实现和孪生。
-  // │
-  // │  ① **真分叉（两侧各写一份业务逻辑，会漂）—— 3 条，是本模块剩下的全部靶心**
-  // │     `aggregateAdapters/postgresqlResourcePackageMutation{Arms,Participants}.ts` +
-  // │     `composition/postgresqlResourcePackageCatalog.ts` 的 `mutationSessionFactory` 那一支。
-  // │     **孪生顶着 `legacy*` 前缀、且一半藏在别的目录里**，所以 T17 的成对判据与
-  // │     `rfc359-w5-provider-pair-conformance.test.ts` 的成对账本**同时看不见这一对**。
-  // │
-  // │     ✅ **intent apply 这一支已销账（RFC-359 plan §5ea + §5ek）**——不要再照下面那套
-  // │     行数去推导它。legacy 侧整条退役（`legacyIntentApplyResourceParticipants` 1062 行 +
-  // │     `composition/legacyIntentApplyResourceDependencies` 141 行 + 两个 `sqliteIntentApply*`
-  // │     共 940 行全部删除），PG 侧那三个文件成为**两个 provider 唯一的实现**，随之改名去掉
-  // │     provider 前缀（`intentApplyResource{Participants,Ports}` / `intentApplyArtifactOwners`
-  // │     / `intentApplyEngine` / `intentApplyArtifactLifecycle`）。合一照出三处用户可见缺陷，
-  // │     逐条见 plan §5ea。
-  // │
-  // │       · 资源包导入：PG 侧 `postgresqlResourcePackageMutationParticipants`(1405) +
-  // │         `…MutationArms`(1725) + `postgresqlResourcePackageArtifacts`(489) = 3619 行 ≈ 3069 行代码；
-  // │         legacy 侧 `legacyResourcePackageMutationParticipants`(1277) +
-  // │         `services/bundle/legacyResourcePackageMutationDependencies`(214) +
-  // │         `platform/persistence/sqlite/legacyResourcePackageCommit`(796) +
-  // │         `…BundleApply`(732) + `…BundleLower`(324) ⇒ **求和 ≈ 3343 行**（注入的 ~1500 行聚合
-  // │         写手与 intent apply **共用**，两行不要重复计）。逐方法对位：
-  // │         `commitPostgresql{Agent,Skill,Mcp,Plugin,Workflow,Workgroup}PackageMutation`
-  // │         ↔ legacy adapter 里同名的 `case '<kind>-create'/'-update'` 分支 → 注入的
-  // │         `commitAgentCreateInTx` / `commitSkillReadyInTx` / `insertWorkflowInTx` … ；
-  // │         `resolvePostgresqlCapabilityTemplatePackagePayload` ↔ `prepareTemplateFromBundle`。
-  // │         PG 独有：`PostgresqlResourcePackageTransactionReader`（~300 行事务内读层，legacy 用
-  // │         `getAclResourceOwnerInTx` 从组合根取）。
-  // │     **薄壳陷阱提醒**：`legacy*` 那两个文件**不是**转发壳（719 / 894 行真实现），它们通过
-  // │     依赖注入端口收下聚合写手；求和时要把 `composition/` 与 `services/bundle/` 里的注入记录
-  // │     一起算进去，否则会低估 legacy 侧一半体量、误判成「PG 侧凭空多写了一倍」。
-  // │     **处置建议（下一刀）**：体量 3000 : 2400，一刀合不完；按本波九次全中的经验先补
-  // │     `POST /api/resource-packages/commit` 的双引擎对拍——两侧 compose 方式已在 `main.ts:224-260`
-  // │     写全（SQLite 走 `composeSqliteResourcePackageProvider` +
-  // │     `createSqliteResourcePackageExecutionAdapter`；PG 走 `composePostgresqlResourcePackage
-  // │     Provider` + `createResourcePackageAtomicApplyOperations`），fork 点只在
-  // │     `services/resourcePackage/executionAdapter.ts` 的 `apply`，上游 parse/preview/closure/
-  // │     secretInputs/export 全是共用的中立代码。
-  // │
-  // │  ② **命名债（已经跑在中立句柄上，只是顶着旧名字；零行为风险）—— 4 条**
-  // │     · W12 已将 `composition/postgresqlClassicCatalogs.ts` 合到中立 `classicCatalogs.ts`；四个被调方
-  // │       (`composeAgentCatalog` / `composeSkillCatalog` / `composeDatabaseWorkflowCatalog` /
-  // │       `createSkillContentAvailability`) 全吃 `PersistenceDb` 或纯文件系统。
-  // │       `cli/start.ts` / `server.ts` 原来展开的同一串装配也已删除，三个根共用完整 bundle。
-  // │     · W12 已将 resource-package 的 `resources`/`reads`/`readSkillTree` 三个字段合到
-  // │       `composition/resourcePackageProvider.ts`，两个 provider 共用一个工厂；
-  // │       `composePostgresqlResourcePackageCatalog` 仍对中立 operations 纯转发。
-  // │       只有第四个字段 `mutationSessionFactory` 属于上面的①，不因读装配合一销账。
-  // │     · `sqlitePackageResourceRows.ts` **已销账**（RFC-359 §5dw）：它的两个 `*InTx` 只服务
-  // │       legacy 提交路径，随 apply 引擎合一一起退役，整个文件删掉。
-  // │     · `sqliteResourceGrantRepository.ts` 的 `listWritableGrantedResourceIds` 早就吃
-  // │       `PersistenceDb`。
-  // │     **改名不在本刀**：会牵动 5–7 份 architecture ledger，波尾单独一刀做。
-  // │
-  // │  ③ **机制本质不同（不该合，只该有对拍）—— 2 条**
-  // │     · `sqliteAclReadRepository.ts` **已销账**（RFC-735）：余下的一处转出与五个 `*InTx` 都没有生产读者，
-  // │       整个文件删掉。
-  // │     · `sqliteResourcePackageMaintenance.ts` / `postgresqlResourcePackageMaintenance.ts` ——
-  // │       两套互不认识的落盘工件 JSON（sqlite 的 `{staged:{…}}` vs PG 的扁平 + receipt 复核），
-  // │       合一要数据迁移。已由 `rfc359-w5-artifact-format-portability.test.ts` 12 格矩阵 +
-  // │       W8/W9 两份双引擎对拍钉住，成对账本里也有名。
-  // │     ⚠️ **plan.md §W8 交接里点名的那个「活标本」已经不在了**：
-  // │       `sqliteResourcePackageMaintenance.ts` 读 `skillOperations` 漏 `await` 那处，W9 已经补上
-  // │       并在原地留了注释（今天在 :225-231）。别再按 plan 的描述去找它。
-  // │
-  // │  ④ **死代码 —— 已在本刀清掉 1 处**：`infrastructure/postgresql/repositorySupport.ts` 的
-  // │     `runPostgresqlResourceCatalogTransaction`（零生产调用方）。它同时占着 W5-T18 与 W5-T20
-  // │     两本账本各一行，随删除一并销账。`sqliteResourceGrantRepository.ts` 里零调用方的读法由 RFC-735 删掉，
-  // │     只剩 ② 那一个。
-  // └─
-  'modules/resource-catalog/composition/postgresqlResourcePackageCatalog.ts',
-  'modules/resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationArms.ts',
-  'modules/resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationParticipants.ts',
-  'modules/resource-catalog/infrastructure/postgresqlResourcePackageMaintenance.ts',
-  'modules/resource-catalog/infrastructure/sqliteResourceGrantRepository.ts',
-  // RFC-716 (W9-E second batch): the backup use case left platform — the SQLite snapshot (`createBackup`'s VACUUM INTO +
-  // logical export, `platform/persistence/sqlite/systemProviderBackup.ts`) became `local/sqliteBackupSnapshot.ts`, the
-  // counterpart of the PostgreSQL one, and `postgresqlProviderBackup.ts` merged into the coordinator file. Net 0.
+  // RFC-716：SQLite 的备份快照（VACUUM INTO 与逻辑导出）。
   'modules/system-operations/infrastructure/local/sqliteBackupSnapshot.ts',
-  // RFC-715 (RFC-294 W9-E, first batch): the restore operation is one neutral protocol (application); each provider's
-  // stage / replace / verify mechanism is one file — four PostgreSQL restore files (admin coordinator, pending marker,
-  // provider restore, application assets) collapse into `postgresqlRestoreGeneration.ts`, and the SQLite mechanism
-  // that lived in platform gets its counterpart `local/sqliteRestoreGeneration.ts`. Net −2.
+  // RFC-715：恢复是一套中立协议，每个引擎的准备、替换与核对各一份。
   'modules/system-operations/infrastructure/local/sqliteRestoreGeneration.ts',
   'modules/system-operations/infrastructure/postgresqlAdminBackupCoordinator.ts',
   'modules/system-operations/infrastructure/postgresqlRestoreGeneration.ts',
   'modules/system-operations/infrastructure/sqliteMigrationSafetyBackup.ts',
-  'modules/task-execution/composition/sqliteTaskExecutionContext.ts',
-  'modules/task-execution/infrastructure/legacySqliteNodeRunOperations.ts',
-  // RFC-469: `legacySqliteTaskAuthorization.ts` moved to the test helpers (production-unreachable).
-  // RFC-359 AC-1（第 11 刀之后的命名债收尾，§5hj）**第二批再销一条**：
-  // `taskRouteRepairOperations` —— 它的依赖面注释早就写着「句柄是中立的……文件名与符号名里的
-  // `postgresql` 仍是历史（naming debt §5hj）」，全文里 `PostgresqlDatabaseClient` 唯一一次出现
-  // 就在那段解释「为什么不标它」的注释里。
-  // **第一批四条销账**：
-  // `childExecutionLaunchOperations` / `childTaskLifecycleParticipant` /
-  // `taskRouteLaunchOperations` / `taskRouteWorkspaceParticipant` 四份文件的实现早就是
-  // provider 中立的（零 `PostgresqlDatabaseClient`、零 provider 分支，两个引擎的根都绑同一份），
-  // 只是名字还留着 `postgresql` 前缀。去掉前缀之后它们不再是「provider 命名文件」。
-  // RFC-359 AC-1（第 14 刀）**两条一起销账**：源终止参与者两个引擎合成一份中立实现
-  //（`sourceTerminationParticipant.ts`），两份 provider 命名文件退役。
-  // RFC-359 AC-1（plan §5hm）：**删除**——驱动生命周期端口两个引擎合成一份
-  // （`taskDriverLifecycle.ts`），PG 专属那份已退役。少一个 provider 命名文件。
-  // RFC-359 AC-1（第 12 刀）：**这一对整个销账**——运行时参与者合成中立的
-  // `taskExecutionRuntimeParticipants.ts`，两侧的装配（含认领策略）回到各自组合根。
-  // 少两个 provider 命名文件。
-  // RFC-733：`postgresqlTaskLifecycleTransaction.ts` **销账**——没有生产调用方，迁入用例 helper（`withTaskAggregateTransaction`）。
-  // RFC-359 AC-1（第 13 刀收尾）**两条一起销账**：`/api/tasks` 的两个 provider 绑定合成
-  // 一个中立工厂（`taskRouteOperations.ts`），两份 provider 命名文件退役。
 ]
 
 /**
@@ -231,8 +114,7 @@ describe('RFC-359 W5-T17 —— provider 命名文件只允许在 platform/persi
         '**增**了说明有人又新开了一条只有单引擎能走的分叉——把它写成中立端口 + ' +
         '`platform/persistence/` 里的方言实现；确有理由留在原地就把新增写进 ' +
         '`PROVIDER_NAMED_FILE_DEBT` 并说明为什么。' +
-        '**减**了说明合一发生了——把账本一起改小，让这次销账留下一次有署名的提交记录。' +
-        'W4 收敛完后这份账本应当清空（plan.md §5 W5-T17：棘轮到 0）。',
+        '**减**了把账本一起改小。',
     ).toEqual([...PROVIDER_NAMED_FILE_DEBT])
   })
 
