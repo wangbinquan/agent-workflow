@@ -42,6 +42,7 @@ import {
   synthesizeDigitalEmployeeScriptHostSnapshot,
   synthesizeReviewedDigitalEmployeeHostSnapshot,
 } from '../domain/digitalEmployeeHost'
+import { programToolEnvironment } from '../domain/programToolEnvironment'
 import { taskStopProjection } from '../domain/sourceTermination'
 
 const exactRefSchema = z
@@ -448,14 +449,12 @@ export function createDigitalEmployeeExecutionCore(
             language: implementation.runtimeKind,
             script: source,
             dependencies: [],
-            env: {
-              DIGITAL_EMPLOYEE_TOOL_PARAMETERS_JSON: parametersJson,
-              DIGITAL_EMPLOYEE_TOOL_CONNECTION_REF_JSON: JSON.stringify(plan.connectionRef),
-              DIGITAL_EMPLOYEE_TOOL_SLOT: plan.toolSlotRef,
-              ...(materialInstructions
-                ? { DIGITAL_EMPLOYEE_MATERIAL_INSTRUCTIONS: materialInstructions }
-                : {}),
-            },
+            env: programToolEnvironment({
+              parametersJson,
+              connectionRef: plan.connectionRef,
+              toolSlotRef: plan.toolSlotRef,
+              materialInstructions,
+            }),
             readonly: false,
           }),
         )

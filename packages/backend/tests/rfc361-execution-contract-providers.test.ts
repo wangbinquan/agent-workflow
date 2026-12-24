@@ -12,6 +12,7 @@ import {
 } from '@/modules/execution-contract/domain/model'
 import { developmentExecutionContractRegistrations } from '@/modules/development-automation/application/employeeTypePackage'
 import { createExecutionContractProgramFixtureAdapter } from '@/modules/task-execution/composition/executionContractFixture'
+import { programToolEnvironment } from '@/modules/task-execution/domain/programToolEnvironment'
 import { createFileProgramArtifactStore } from '@/modules/digital-employee/infrastructure/local/fileProgramArtifactStore'
 import { sha256Hex } from '@/platform/contracts/hash'
 
@@ -211,6 +212,29 @@ describe('RFC-361 Task-owned real program fixture', () => {
     expect(JSON.parse(output.parameters)).toEqual({ mode: 'strict', retries: 0, enabled: false })
     expect(existsSync(output.cwd)).toBe(false)
     expect(existsSync(dirname(output.cwd))).toBe(false)
+  })
+  // The real run always sets three variables; the trial run once set only the first one. A correct program that reads one
+  // of the others (`set -u` in bash, `os.environ[…]` in Python) failed its trial and could not be published.
+  test('gives the program every variable that a real run always sets', async () => {
+    const f = await fixture(
+      `const names = Object.keys(process.env).filter((name) => name.startsWith('DIGITAL_EMPLOYEE_')).sort()
+process.stdout.write(JSON.stringify(Object.fromEntries(names.map((name) => [name, process.env[name]]))))`,
+      { mode: 'strict' },
+    )
+    const result = await f.runner.run({ implementation: f.implementation, inputJson: '{}' })
+    if (result.kind !== 'completed') throw Error('expected process output')
+    const real = programToolEnvironment({
+      parametersJson: '{"mode":"strict"}',
+      connectionRef: { id: 'connection-1', revision: 1 },
+      toolSlotRef: 'code-writing',
+    })
+    const trial = JSON.parse(result.rawStdout) as Record<string, string>
+    expect(Object.keys(trial)).toEqual(Object.keys(real).sort())
+    expect(trial).toEqual({
+      DIGITAL_EMPLOYEE_TOOL_CONNECTION_REF_JSON: 'null',
+      DIGITAL_EMPLOYEE_TOOL_PARAMETERS_JSON: '{"mode":"strict"}',
+      DIGITAL_EMPLOYEE_TOOL_SLOT: '',
+    })
   })
   test('preserves artifact, digest and parameter failures without starting the process', async () => {
     const f = await fixture('throw new Error("must not start")')

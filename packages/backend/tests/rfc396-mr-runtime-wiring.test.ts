@@ -649,6 +649,10 @@ describeEachProvider('RFC-396 MR catalog and runtime wiring', (harness) => {
         const environment = ScriptNodeSchema.parse(script).env
         expect(environment?.DIGITAL_EMPLOYEE_MATERIAL_INSTRUCTIONS).toBe(materialInstructions)
         expect(environment?.DIGITAL_EMPLOYEE_TOOL_PARAMETERS_JSON).toBe('{}')
+        expect(environment?.DIGITAL_EMPLOYEE_TOOL_CONNECTION_REF_JSON).toBe(
+          JSON.stringify(plan.connectionRef),
+        )
+        expect(environment?.DIGITAL_EMPLOYEE_TOOL_SLOT).toBe(plan.toolSlotRef)
       }
     })
   }

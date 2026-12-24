@@ -9,6 +9,7 @@ import { ulid } from 'ulid'
 import { resolveScriptInterpreter } from '@/platform/execution/local/scriptInterpreter'
 import { runScriptProcess } from './scriptRun'
 import type { ScriptFixtureProcess } from '../../application/ports/scriptFixture'
+import { programToolEnvironment } from '../../domain/programToolEnvironment'
 
 export function createLocalScriptFixtureProcess(
   input: {
@@ -34,9 +35,11 @@ export function createLocalScriptFixtureProcess(
         kind: 'script',
         language: run.runtimeKind,
         script: run.source,
-        env: {
-          DIGITAL_EMPLOYEE_TOOL_PARAMETERS_JSON: run.parameterValuesJson,
-        },
+        env: programToolEnvironment({
+          parametersJson: run.parameterValuesJson,
+          connectionRef: null,
+          toolSlotRef: '',
+        }),
       } as WorkflowNode
       try {
         mkdirSync(runDir, { recursive: true })
