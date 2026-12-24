@@ -96,7 +96,7 @@ test('SQLite, child runtime inheritance and CrewStation keep their existing gene
   expect(read('bootstrap/daemonSessionAdapters.ts')).toContain(
     'recoveryProofGeneration: (provider) => provider.runtime.generationId',
   )
-  expect(read('modules/task-execution/composition/crewstationExecution.ts')).toContain(
+  expect(read('modules/task-execution/infrastructure/crewstation/bootRecovery.ts')).toContain(
     'daemonGeneration: lease.instanceId',
   )
 })

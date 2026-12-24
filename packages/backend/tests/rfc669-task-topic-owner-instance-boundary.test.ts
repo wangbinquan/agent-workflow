@@ -34,7 +34,7 @@ import { createTaskLifecycleWsProjector } from '@/modules/task-execution/infrast
 import { createNodeStatusEvents } from '@/modules/task-execution/infrastructure/nodeStatusEvents'
 import { createWrapperStatusPublisher } from '@/modules/task-execution/composition/wrapperRuntime'
 import { buildNodeExecutionWorkgroupHooks } from '@/modules/task-execution/composition/nodeExecution'
-import { bindTaskRunRootSelection } from '@/modules/task-execution/composition/taskRunSelection'
+import { bindTaskRunRootSelection } from '@/modules/task-execution/application/taskRunSelection'
 import { composeLocalTaskRunSelection } from '@/modules/task-execution/composition/localTaskRunSelection'
 import { composeCrewStationTaskRunSelection } from '@/modules/task-execution/composition/crewstationTaskRunSelection'
 import { localTaskAgentRunProviders } from '@/bootstrap/runFamilyProviders'
@@ -289,16 +289,11 @@ export const ANCHORS: readonly Anchor[] = [
     match: prop('realtime', 'input.realtime'),
   },
   {
-    id: 'participants → drive options (port)',
+    // RFC-737: the parts a run family is bound with, which every drive's options are spread from.
+    id: 'participants → run owners and drive options (port)',
     file: `${TE}composition/taskExecutionRuntimeParticipants.ts`,
     count: 1,
     match: shorthand('nodeStatus'),
-  },
-  {
-    id: 'participants → drive owners',
-    file: `${TE}composition/taskExecutionRuntimeParticipants.ts`,
-    count: 1,
-    match: prop('nodeStatus', 'driveOptions.nodeStatus', 'bind'),
   },
   {
     id: 'agent node ports',

@@ -66,6 +66,18 @@ function revisionRecord(resourceId: string, row: RevisionRow): ConfigRevisionRec
   }
 }
 
+/** What one published revision says, decoded; `null` when there is no such revision (RFC-737: moved out of the assembly). */
+export function createRevisionContentReader(
+  store: Pick<ActionTemplatePersistence, 'getRevision'>,
+): { content(resourceId: string, revision: number): Promise<unknown> } {
+  return {
+    async content(resourceId, revision) {
+      const row = await store.getRevision(resourceId, revision)
+      return row === null ? null : (JSON.parse(row.contentJson) as unknown)
+    },
+  }
+}
+
 /** actionTemplates 具体 persistence。 */
 export function createActionTemplatePersistence(db: PersistenceDb): ActionTemplatePersistence {
   const session = databaseSessionFor(db)

@@ -34,7 +34,6 @@ import { intentResourceVisibility } from '../src/modules/intent/application/reso
 import { composeIntentPersistence } from '../src/modules/intent/composition/persistence'
 import type { IntentApplyInput } from '../src/modules/intent/application/ports/intentApplyOperations'
 import { AuthorityClaimRegistry } from './helpers/operationContext'
-import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { composeIntentContextResourceAuthorizationFactory } from '../src/modules/resource-catalog/composition/intentContextAuthorization'
 import { composeResourceCatalogFor } from '../src/modules/resource-catalog/composition/providerResourceCatalog'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
@@ -42,9 +41,9 @@ import { composeStandaloneIntentApply } from './helpers/intentApply'
 import { createAgentExecutionQueries } from './helpers/executionResourceQueries'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { createRuntimeProfileRows } from '@/modules/runtime-management/composition/runtimeProfileRows'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 const OWNER = 'user_owner_rfc355_00000000'
 
 let db: PersistenceDb
@@ -92,10 +91,7 @@ async function createIntentSession(
   input: Parameters<typeof createSession>[3],
   _appHome: string,
 ): ReturnType<typeof createSession> {
-  const identityAccess = createIdentityAccessRuntime({
-    db,
-    runtimeTests: composeDisabledOwnerRuntimeTests(),
-  })
+  const identityAccess = composeTestIdentityAccess(db)
   const current = await admitTestDirectAuthority(identityAccess.directAuthority, {
     userId: actor.user.id,
     source: 'session',

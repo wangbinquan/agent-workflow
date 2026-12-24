@@ -15,6 +15,7 @@ import * as authoringStore from '@/modules/digital-employee/infrastructure/autho
 import * as reactionComposition from '@/modules/task-execution/composition/digitalEmployeeExecution'
 import * as agentComposition from '@/modules/task-execution/composition/agentActionExecution'
 import * as fixtureComposition from '@/modules/task-execution/composition/executionContractFixture'
+import * as graphStart from '@/modules/development-automation/composition/graphDevelopment'
 import { createProgramArtifactStore } from '@/modules/digital-employee/composition'
 import { developmentEmployeeTypePackage } from '@/modules/development-automation/composition/employeeTypePackage'
 import {
@@ -112,6 +113,48 @@ describeEachProvider('RFC-383 employee and development session bundles', (harnes
       reactionSpy.mockRestore()
       agentSpy.mockRestore()
     }
+  })
+  test('RFC-737: a graph round reaches the graph adapters, a development round never does', async () => {
+    const f = employeeAutomationFixture(harness, home())
+    const employeeSpy = scopedSpies.spy(employeeComposition, 'composeDigitalEmployee')
+    const reactionSpy = scopedSpies.spy(reactionComposition, 'composeReactionExecutionProvider')
+    const startSpy = scopedSpies.spy(graphStart, 'createGraphEmployeeStart')
+    const { graph, platformTools } = composeDaemonDigitalEmployeeModules(f.employeeInput)
+    const reached: string[] = []
+    const reach = (step: string) => async () => {
+      reached.push(step)
+      return {} as never
+    }
+    scopedSpies.spy(graph.workspace, 'prepare').mockImplementation(reach('prepare'))
+    scopedSpies.spy(graph.platformWorkItems, 'execute').mockImplementation(reach('execute'))
+    const plan = (typeId: string) => ({
+      roundRef: 'round',
+      executionNonce: 'nonce',
+      caseRef: { id: 'case' },
+      employeeTypeRef: { typeId, revision: 1 },
+      workItemRef: 'design-and-clarify',
+      inputEnvelopeJson: '{}',
+    })
+    const { workspace } = reactionSpy.mock.calls[0]![0]
+    const { runtime } = employeeSpy.mock.calls[0]![0]
+    if (runtime === undefined || !('platformWorkItems' in runtime))
+      throw new Error('the employees run without work items')
+    const { platformWorkItems } = runtime
+    const steps = async (typeId: string) => {
+      reached.length = 0
+      const given = plan(typeId)
+      // What the development adapters say to such a plan is theirs; here it only matters that the graph is not asked.
+      const quiet = () => undefined
+      await workspace!.prepare({ planJson: JSON.stringify(given), attemptJson: '{}' }).catch(quiet)
+      await platformWorkItems.execute(given as never, {} as never).catch(quiet)
+      return [...reached]
+    }
+    expect(await steps('graph-development')).toEqual(['prepare', 'execute'])
+    expect(await steps('development')).toEqual([])
+    // The default job of a graph employee names the graph's own tools, whatever other catalogs list for its work items.
+    const [start] = startSpy.mock.calls[0]!
+    expect(start.platformTools).toBe(platformTools)
+    expect(start.graphTools).not.toBe(platformTools)
   })
   for (const former of [true, false]) {
     test(`${former ? 'former SQLite split' : 'shared session'}: HTTP authoring after boot ${former ? 'initializes twice' : 'reuses initialized module'}`, async () => {

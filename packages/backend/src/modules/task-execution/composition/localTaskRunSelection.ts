@@ -5,9 +5,10 @@ import type { TaskScriptRunFamily } from '../application/ports/taskScriptRunFami
 import type { TaskDriveRequest } from '../application/ports/taskExecutionTopology'
 import type {
   TaskRunContentNamespace,
+  TaskRunDriveBinding,
   TaskRunFamilyBinding,
+  TaskRunRootSelection,
 } from '../application/ports/taskRunSelection'
-import type { TaskRunDriveBinding, TaskRunRootSelection } from './taskRunSelection'
 import {
   composeLocalTaskAgentRunFamilyFor,
   type LocalTaskAgentRunFamilyBinding,

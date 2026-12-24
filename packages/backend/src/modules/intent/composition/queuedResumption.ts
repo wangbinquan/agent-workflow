@@ -3,6 +3,8 @@ import {
   type QueuedIntentResumptionDependencies,
 } from '../application/queuedResumption'
 
+export { reportFailedResumption } from '../application/queuedResumption'
+
 /** The daemon selects the reader; Intent owns the queued admission lifetime. */
 export function composeIntentQueuedResumption(
   input: Omit<QueuedIntentResumptionDependencies, 'readConfiguration'> & {

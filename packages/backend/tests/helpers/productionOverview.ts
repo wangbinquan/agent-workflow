@@ -14,10 +14,7 @@ import type { OverviewResponse } from '@agent-workflow/shared'
 import type { Actor } from './auth/actor'
 import { AuthorityClaimRegistry } from '@/modules/identity-access/application/operationContext'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import {
-  createIdentityAccessRuntime,
-  type IdentityAccessRuntime,
-} from '../../src/modules/identity-access/composition'
+import { type IdentityAccessRuntime } from '../../src/modules/identity-access/composition'
 import { composeScheduledTaskRuntimeFor } from '../../src/modules/integration/composition/scheduledTasks'
 import { composeMemoryCatalogOperations } from '../../src/modules/memory/infrastructure/memoryCatalogOperations'
 import { composeIntegrationTriggerSnapshots } from '../../src/modules/resource-catalog/composition/integrationTrigger'
@@ -36,8 +33,8 @@ import {
 } from './resourceScopeAuthority'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { taskMembershipSubquery } from './taskMembershipFacts'
+import { composeTestIdentityAccess } from './identityAccessRuntime'
 /** 概览是纯读端口；调度任务 runtime 的写能力在这条路径上永远不会被触到。 */
 function unusedCapability(): never {
   throw new Error('overview-query-invoked-unused-write-capability')
@@ -84,10 +81,7 @@ export function createProductionOverviewQuery(
 }
 
 export function runProductionOverview(db: PersistenceDb, actor: Actor): Promise<OverviewResponse> {
-  const identityAccess = createIdentityAccessRuntime({
-    db,
-    runtimeTests: composeDisabledOwnerRuntimeTests(),
-  })
+  const identityAccess = composeTestIdentityAccess(db)
   return createProductionOverviewQuery(db, identityAccess).execute({
     actor,
     authority: new AuthorityClaimRegistry().mintLocalAuthority({

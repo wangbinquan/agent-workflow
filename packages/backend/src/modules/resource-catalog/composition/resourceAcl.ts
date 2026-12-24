@@ -14,6 +14,7 @@ import {
   type ResourceAclApplication,
   type ResourceAclOperationLinearizer,
 } from '../application/resourceAcl'
+import { readVisibleResourceAcl } from '../application/resourceAclEndpoints'
 import type { ResourceAclIdentityPersistence } from '../application/ports/resourceAclPersistence'
 import type {
   ResourceCatalogOwnedAclType,
@@ -28,12 +29,15 @@ import { createResourceGrantReadPort } from '../infrastructure/resourceVisibilit
 import { createResourceAclMutationPort } from '../infrastructure/resourceAclRepository'
 import type { ResourceCatalogAccountReadsFactory } from '../application/ports/accountReads'
 
+// RFC-737: bootstrap mounts the endpoints of every resource type over the joined pair.
+export { joinResourceAclEndpoints } from '../application/resourceAclEndpoints'
+
 // RFC-383: bootstrap route persistence consumes the same audience projection through composition.
 export { resourceAclAudienceAuthority }
 
 /**
  * RFC-659: the ACL read / write use case over this database, with identity-access's account reads (the caller's
- * binding). The application keeps no state, so it is built per call over the cached authorization.
+ * binding). The application keeps no state, so it is built per call.
  * RFC-667: these per-call helpers serve the catalog's own tables only (`ResourceCatalogTableAclType`); the contributed
  * types go through `composeResourceCatalogFor`, which bootstrap hands their owners.
  */
@@ -72,7 +76,6 @@ export const RESOURCE_ACL_REVALIDATION = Object.freeze({
 })
 
 export interface ResourceAclWriteEffects {
-  readonly afterCommit?: (db: PersistenceDb) => void
   readonly updatedAt?: number
   /** RFC-649: every committed ACL write announces itself here (bootstrap binds it to the WebSocket revalidation). */
   readonly notice: ResourceAclChangeNotice
@@ -99,7 +102,6 @@ export function updateResourceAcl(
   return aclApplicationFor(db, accounts).updateResourceAcl(actor, type, row, body, {
     updatedAt: options.updatedAt,
     afterCommit: async () => {
-      await options.afterCommit?.(db)
       // Every ACL write wakes live sockets from HERE, not from each mount.
       // The retired `services/resourceAcl` facade attached this, so when the
       // digital-employee / development-config / capability-template mounts were
@@ -209,11 +211,7 @@ export function composeForeignResourceAclFor(input: {
   })
   return Object.freeze({
     authorization,
-    // 看不见即不存在：与此前 PG foreign 路径的 read 同语义（路由层的 canView 门之外再守一次，无 UI 差异）。
-    getResourceAcl: async (actor: Actor, type: AclResourceType, row: AclRow) => {
-      await authorization.requireResourceView(actor, type, row)
-      return await acl.getResourceAcl(actor, type, row)
-    },
+    getResourceAcl: readVisibleResourceAcl(authorization, acl),
     updateResourceAcl: (
       actor: Actor,
       type: AclResourceType,

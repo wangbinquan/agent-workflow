@@ -17,10 +17,8 @@ import { Hono, type Context } from 'hono'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { DEFAULT_CONFIG, canonicalIntentJson, type Config } from '@agent-workflow/shared'
-import {
-  actorOfDirectAuthority,
-  composeDurableWorkOwnerAdmission,
-} from '@/modules/identity-access/composition/authentication'
+import { composeDurableWorkOwnerAdmission } from '@/modules/identity-access/composition/authentication'
+import { actorOfDirectAuthority } from '@/modules/identity-access/infrastructure/local/localCredentialAdmission'
 import { admitDurableWorkOwner } from '@/modules/identity-access/infrastructure/local/localCredentialAdmission'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import {

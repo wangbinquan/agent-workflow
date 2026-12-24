@@ -1,3 +1,4 @@
+import { taskSourceRegistration } from '@agent-workflow/shared'
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { DeploymentSelections } from '../deploymentProfile'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -11,7 +12,6 @@ import { collaborationCommittedEventCatalogJson } from '@/modules/collaboration/
 import { createTaskMembershipProbe } from '@/modules/collaboration/composition'
 import {
   composeEventCenter,
-  deferEventCenterModule,
   createEventAutomationWorkIntentStore,
   createProcessSubjectEvents,
 } from '@/modules/event-center/composition'
@@ -33,20 +33,20 @@ import {
 import { composeWebhookDeliveryPersistenceFor } from '@/modules/integration/composition/webhookDelivery'
 import { composeWebhookEndpointServiceDependencies } from '@/modules/integration/composition/webhookEndpoints'
 import { composeWebhookDeliveryRuntimeFor } from '@/modules/integration/composition/webhookIngress'
-import { composeMrTerminalControl } from '@/modules/integration/composition/webhookTerminalControl'
+import type { composeMrTerminalControl } from '@/modules/integration/composition/webhookTerminalControl'
 import { codeHostEventCatalogJson } from '@/modules/integration/public/events'
 import { createWebhookCachedRepositoryLookup } from '@/modules/source-control/composition'
 import type { ApplicationConfigurationQueries } from '@/modules/system-operations/public/queries'
 import { createTaskTriggerQueries } from '@/modules/task-execution/composition'
-import { composeTaskSourceTermination } from '@/modules/task-execution/composition/sourceTermination'
+import {
+  composeTaskSourceTermination,
+  finalizeKeepingClaim,
+} from '@/modules/task-execution/composition/sourceTermination'
 import { createTaskAutomationWorkStartProvider } from '@/modules/task-execution/composition/taskRouteLaunch'
 import { taskLifecycleEventCatalogJson } from '@/modules/task-execution/public/events'
 import type { TaskWorkspaceFinalizationCommand } from '@/modules/task-execution/public/commands'
-import {
-  createWebhookDispatcher,
-  type WebhookDispatchDeps,
-  type WebhookDispatcher,
-} from '@/modules/integration/composition/webhookDispatch'
+import type { createWebhookDispatcher } from '@/modules/integration/composition/webhookDispatch'
+import { type WebhookDispatchDeps } from '@/modules/integration/composition/webhookDispatch'
 import { createLogger } from '@/platform/logging/logger'
 import type { DaemonScheduledTaskModules } from './scheduledTasks'
 
@@ -101,34 +101,21 @@ export function composeDaemonIntegrationModules(input: {
     DeploymentSelections,
     'customObserverPrograms' | 'beforeEventObservationWrite' | 'crewStationEvents'
   > & {
-    readonly webhookDispatcher?: WebhookDispatcher
-    readonly webhookTerminalControl?: ReturnType<typeof composeMrTerminalControl>
+    /** The two factories a test may replace; the application names the real ones otherwise. */
+    readonly webhookDispatcher: typeof createWebhookDispatcher
+    readonly webhookTerminalControl: typeof composeMrTerminalControl
   }
 }) {
-  // A failed physical cleanup retains its durable claim for maintenance recovery.
-  // It must not turn an already-applied source termination into an endlessly retried MR job.
-  const finalizeClaimedWorkspace = async (taskId: string): Promise<void> => {
-    try {
-      await input.workspaceMaintenance.finalizeClaimedWorkspace(taskId)
-    } catch (error) {
-      log.warn('MR terminal workspace cleanup failed (claim kept)', {
-        taskId,
-        error: error instanceof Error ? error.message : String(error),
-      })
-    }
-  }
-  const webhookTerminalControl =
-    input.adapters.webhookTerminalControl ??
-    composeMrTerminalControl({
+  const webhookTerminalControl = input.adapters.webhookTerminalControl({
+    db: input.db,
+    taskTermination: composeTaskSourceTermination({
       db: input.db,
-      taskTermination: composeTaskSourceTermination({
-        db: input.db,
-        runtimeRegistry: input.runtimeRegistry,
-        reviewMutationQueue: input.reviewMutationQueue,
-        finalizeWithoutDriver: finalizeClaimedWorkspace,
-        terminalWorkspacePrune: input.terminalWorkspacePrune,
-      }),
-    })
+      runtimeRegistry: input.runtimeRegistry,
+      reviewMutationQueue: input.reviewMutationQueue,
+      finalizeWithoutDriver: finalizeKeepingClaim(input.workspaceMaintenance, log),
+      terminalWorkspacePrune: input.terminalWorkspacePrune,
+    }),
+  })
   // RFC-565: Task Execution's trigger read, built once on the root db for the dispatch persistence and the delivery read
   // model (they used to build it from their own handle on every call).
   const taskTriggers = createTaskTriggerQueries(input.db)
@@ -140,18 +127,16 @@ export function composeDaemonIntegrationModules(input: {
     taskTriggers,
   )
   const webhookDeliveryPersistence = composeWebhookDeliveryPersistenceFor(input.db)
-  const webhookDispatcher =
-    input.adapters.webhookDispatcher ??
-    createWebhookDispatcher({
-      ...dispatchCore,
-      identityAccess: input.identityAccess,
-      getDefaultRuntime: async () => (await input.configuration.read()).defaultRuntime,
-      terminalControl: webhookTerminalControl,
-      ...createWebhookDispatchExecutionRuntime({
-        taskExecutions: input.taskExecutions,
-        digitalEmployeeWorkStart: input.digitalEmployeeWorkStart,
-      }),
-    })
+  const webhookDispatcher = input.adapters.webhookDispatcher({
+    ...dispatchCore,
+    identityAccess: input.identityAccess,
+    getDefaultRuntime: async () => (await input.configuration.read()).defaultRuntime,
+    terminalControl: webhookTerminalControl,
+    ...createWebhookDispatchExecutionRuntime({
+      taskExecutions: input.taskExecutions,
+      digitalEmployeeWorkStart: input.digitalEmployeeWorkStart,
+    }),
+  })
   const eventAutomationWorkIntents = createEventAutomationWorkIntentStore(input.db)
   const eventAutomationContexts = input.bindEventAutomationContexts(
     input.identityAccess.delegatedRequests,
@@ -175,52 +160,43 @@ export function composeDaemonIntegrationModules(input: {
     createDevelopmentAdapterDefinitionRows,
   )
   const missionEventContinuation = createMissionCodeHostEventContinuation(input.db)
-  const eventCenter = deferEventCenterModule(
-    composeEventCenter({
-      db: input.db,
-      beforeObservationWrite: input.adapters.beforeEventObservationWrite,
-      customObserverPrograms: input.adapters.customObserverPrograms,
-      typePackageDescriptorJsons: [
-        developmentEmployeeTypePackage.descriptorJson,
-        graphEmployeeTypePackage.descriptorJson,
-        codeHostEventCatalogJson,
-        taskLifecycleEventCatalogJson,
-        collaborationCommittedEventCatalogJson,
-        digitalEmployeeLifecycleEventCatalogJson,
-      ],
-      observer: composeDevelopmentEmployeeEventObserver({
-        binding: input.developmentCodeHostBinding,
-        gateway: developmentApprovalGateway,
-      }),
-      routingSubscriptions: createCodeHostWebhookRoutingDirectory(
-        input.db,
-        missionEventContinuation,
-      ),
-      automation: {
-        kind: 'automation',
-        workIntents: eventAutomationWorkIntents,
-        delegatedContexts: eventAutomationContexts.factory,
-        taskWorkStart: taskAutomationWorkStart,
-        employeeWorkStart: employeeAutomationWorkStart,
-      },
-      deliveryConsumers: [
-        createCodeHostWebhookDeliveryConsumer(
-          input.db,
-          webhookDispatcher,
-          missionEventContinuation,
-        ),
-      ],
-      deliveryRetryLimits: {
-        async current() {
-          const current = await input.configuration.read()
-          return {
-            defaultNodeRetries: current.defaultNodeRetries,
-            sessionRestartBudget: current.sessionRestartBudget,
-          }
-        },
-      },
+  const eventCenter = composeEventCenter({
+    db: input.db,
+    beforeObservationWrite: input.adapters.beforeEventObservationWrite,
+    customObserverPrograms: input.adapters.customObserverPrograms,
+    typePackageDescriptorJsons: [
+      developmentEmployeeTypePackage.descriptorJson,
+      graphEmployeeTypePackage.descriptorJson,
+      codeHostEventCatalogJson,
+      taskLifecycleEventCatalogJson,
+      collaborationCommittedEventCatalogJson,
+      digitalEmployeeLifecycleEventCatalogJson,
+    ],
+    // RFC-317 T30: a rule that starts a digital employee asks for the permission starting one takes; the task kinds ask
+    // for nothing beyond editing rules.
+    targetLaunchPermissions: {
+      workflow: null,
+      agent: null,
+      workgroup: null,
+      'digital-employee': taskSourceRegistration('digital-employee').creation.requiredPermission,
+    },
+    observer: composeDevelopmentEmployeeEventObserver({
+      binding: input.developmentCodeHostBinding,
+      gateway: developmentApprovalGateway,
     }),
-  )
+    routingSubscriptions: createCodeHostWebhookRoutingDirectory(input.db, missionEventContinuation),
+    automation: {
+      kind: 'automation',
+      workIntents: eventAutomationWorkIntents,
+      delegatedContexts: eventAutomationContexts.factory,
+      taskWorkStart: taskAutomationWorkStart,
+      employeeWorkStart: employeeAutomationWorkStart,
+    },
+    deliveryConsumers: [
+      createCodeHostWebhookDeliveryConsumer(input.db, webhookDispatcher, missionEventContinuation),
+    ],
+    deliveryRetryLimits: { current: () => input.configuration.read() },
+  })
   // RFC-657: the delivery detail's membership probe is Collaboration's, built on the same root db.
   const webhookDeliveryRuntime = composeWebhookDeliveryRuntimeFor(
     input.db,
@@ -229,7 +205,6 @@ export function composeDaemonIntegrationModules(input: {
   )
   return Object.freeze({
     webhookTerminalControl,
-    webhookDispatcher,
     webhookDeliveryPersistence,
     webhookDeliveryRuntime,
     webhookIngressPersistence: webhookDeliveryRuntime,
@@ -253,7 +228,6 @@ export function composeDaemonIntegrationModules(input: {
       createDevelopmentAdapterDefinitionRows,
     ),
     crewStationEvents: input.adapters.crewStationEvents,
-    finalizeClaimedWorkspace,
     // RFC-616: the event history of subjects, offered to process metrics.
     processSubjectEvents: createProcessSubjectEvents(input.db),
   })

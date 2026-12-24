@@ -11,8 +11,7 @@ import { join } from 'node:path'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { decodeRepositoryLaunchRef } from '@/modules/source-control/domain/repositoryLaunchRef'
-import { admitDaemonIdentity } from '@/modules/identity-access/composition/authentication'
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
+import { admitDaemonIdentity } from '@/modules/identity-access/infrastructure/local/localCredentialAdmission'
 import type {
   IdempotentCommandContext,
   ValidatedIdempotencyKey,
@@ -25,8 +24,8 @@ import type {
 import { createTaskWorkspaceMaterializer } from '@/modules/task-execution/infrastructure/taskRouteWorkspaceParticipant'
 import { describeEachProvider } from './helpers/eachProvider'
 import { repositoryLaunchContracts, repositoryRevision } from './helpers/repositoryLaunchContracts'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const roots: string[] = []
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
@@ -61,10 +60,7 @@ function repository() {
 
 describeEachProvider('RFC-362 real source snapshot and existing Git mechanisms', (harness) => {
   async function fixture() {
-    const runtime = createIdentityAccessRuntime({
-      runtimeTests: composeDisabledOwnerRuntimeTests(),
-      db: harness.db,
-    })
+    const runtime = composeTestIdentityAccess(harness.db)
     const identity = await admitDaemonIdentity(runtime)
     if (identity === null) throw new Error('missing daemon identity')
     const files = repository()

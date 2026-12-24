@@ -43,6 +43,7 @@ function withExecution(
 }
 
 function fixture(protocol: 'opencode' | 'claude-code' = 'opencode') {
+  const observed: object[] = []
   const calls: string[] = []
   const bindings = new Map<string, HostedExecutionBinding>()
   const row: McpDiagnosticRuntime = {
@@ -246,9 +247,10 @@ function fixture(protocol: 'opencode' | 'claude-code' = 'opencode') {
       loadRuntime: async () => row,
       isRuntimeEligible: () => true,
       observe:
-        ({ callId }) =>
+        ({ callId, resumed }) =>
         async () => {
           calls.push(`observation:${callId}`)
+          observed.push(resumed)
           return {
             callId: callId!,
             accept: async () => undefined,
@@ -363,6 +365,7 @@ function fixture(protocol: 'opencode' | 'claude-code' = 'opencode') {
     session,
     turn,
     calls,
+    observed,
     events,
     bindings,
     run,
@@ -466,6 +469,8 @@ test('MCP continuation preserves the exact native session and start admission pr
   const f = fixture()
   await f.run({ continuation: true })
   expect([...f.bindings.values()][0]?.request).toMatchObject({ resumeSessionId: 'native-session' })
+  // RFC-737: the observation of the turn is told the same.
+  expect(f.observed).toEqual([{ resumeSessionId: 'native-session' }])
   const denied = fixture()
   expect((await denied.run({ denyStart: true })).status).toBe('spawn-failed')
   expect(denied.calls).toEqual(['admission'])

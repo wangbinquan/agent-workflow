@@ -5,7 +5,7 @@
 // 指回 replayed_from；event_uuid=NULL 绕过去重（replay 就是明确要求再跑一次）。
 // GitLab 对失败投递不自动重试（设计门 F-6）——replay 是平台侧的主恢复路径。
 // RFC-437：自 routes/webhookDeliveries.ts 归入 integration 的 inbound/http；重放规则收进
-// application/replayWebhookDelivery，可用性由 composition 判定，本绑定不再接触事件中心与分发器。
+// application/replayWebhookDelivery，本绑定不接触事件中心与分发器。
 import type { Hono } from 'hono'
 import { z } from 'zod'
 
@@ -14,7 +14,7 @@ import { CodeHostEventTypeSchema, WEBHOOK_DELIVERY_STATUSES } from '@agent-workf
 import type { Actor } from '../../application/ports/actor'
 import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import { registerRoute } from '@/platform/http/routeRegistry'
-import { ConflictError, NotFoundError } from '@/platform/errors/domainErrors'
+import { NotFoundError } from '@/platform/errors/domainErrors'
 import type { WebhookDeliveryRuntime } from '../../application/ports/webhookDeliveryRuntime'
 import type { WebhookDeliveryReplay } from '../../application/replayWebhookDelivery'
 
@@ -22,8 +22,7 @@ export function mountWebhookDeliveryRoutes(
   app: Hono,
   deps: {
     readonly webhookDeliveryRuntime: WebhookDeliveryRuntime
-    /** Absent when event publishing is not wired (composition decides). */
-    readonly replay?: WebhookDeliveryReplay
+    readonly replay: WebhookDeliveryReplay
   },
 ): void {
   const runtime = deps.webhookDeliveryRuntime
@@ -120,12 +119,6 @@ export function mountWebhookDeliveryRoutes(
       tokenAccess: 'never',
       summary: 'Replay a delivery (new row, dedupe bypassed; rejected not replayable)',
     },
-    async (c) => {
-      const replay = deps.replay
-      if (replay === undefined) {
-        throw new ConflictError('webhook-ingress-unavailable', 'event publishing is not wired')
-      }
-      return c.json(await replay.replay(c.req.param('id')))
-    },
+    async (c) => c.json(await deps.replay.replay(c.req.param('id'))),
   )
 }

@@ -104,6 +104,7 @@ import type { DevelopmentAutomationMaintenanceCommands } from './public/commands
 import { createPlaybookSagaPersistence } from './infrastructure/playbookSagaStore'
 import { createChildMissionParticipant } from './infrastructure/childMissionParticipant'
 import {
+  createRevisionContentReader,
   createActionTemplatePersistence,
   createVerificationProfilePersistence,
 } from './infrastructure/configResourceStore'
@@ -112,8 +113,8 @@ import {
   repositoryFactsScanFor,
 } from './infrastructure/repositoryFactsCollector'
 import { recordUploadPublicationReceipt } from './infrastructure/uploadPublicationReceipt'
+import { createMissionCollaborationQuery } from './application/missionCollaboration'
 import { runVerificationProfileWithEffects } from './application/verificationRunner'
-import { verificationProfileContentSchema } from './domain/verificationProfile'
 import { readUploadPlan } from './infrastructure/uploadPlanStore'
 import { createUploadMaintenancePersistence } from './infrastructure/missionInputUploadPersistence'
 import { createUploadPlacementProvider } from './infrastructure/uploadPlacement'
@@ -328,29 +329,16 @@ function composeDevelopmentAutomationFromPersistence(
     },
     uploadPlanReader: persistence.uploadPlanReader,
     attemptContext: evidence.contexts,
-    actionTemplates: {
-      content: async (id, revision) => {
-        const row = await templates.getRevision(id, revision)
-        return row === null ? null : (JSON.parse(row.contentJson) as unknown)
-      },
-    },
+    actionTemplates: createRevisionContentReader(templates),
     workspaceValidation: createWorkspaceValidationAdapter(factory),
     repositoryFacts: persistence.repositoryFacts,
     candidateDelivery: deps.candidateDelivery,
     repoRemote: deps.repoRemote,
     mrEffects: deps.mrEffects,
-    verificationProfiles: {
-      content: async (id, revision) => {
-        const row = await verificationProfiles.getRevision(id, revision)
-        return row === null ? null : (JSON.parse(row.contentJson) as unknown)
-      },
-    },
+    verificationProfiles: createRevisionContentReader(verificationProfiles),
     verificationExecution: {
       run: (input) =>
-        runVerificationProfileWithEffects(deps.verificationCommands.create({ evidence }), {
-          workspacePath: input.workspacePath,
-          profile: verificationProfileContentSchema.parse(input.profile),
-        }),
+        runVerificationProfileWithEffects(deps.verificationCommands.create({ evidence }), input),
     },
     uploadPublication: persistence.uploadPublication,
     pipelineEvidence: deps.pipelineEvidence,
@@ -387,28 +375,7 @@ function composeDevelopmentAutomationFromPersistence(
     evidence,
     evidenceContents,
     evidenceDownloads,
-    async collaboration(missionId) {
-      const links = await playbookSaga.listMissionLinks(missionId)
-      const children = await Promise.all(
-        links.map(async (link) => ({
-          stepRunId: link.parentStepRunId,
-          childMissionId: link.childMissionId,
-          status: link.latestStatus,
-          completionSatisfied: link.completionSatisfied,
-          observedAt: link.observedAt,
-          deadlineAt: (await playbookSaga.getStepRun(link.parentStepRunId))?.deadlineAt ?? null,
-        })),
-      )
-      const approvals = (await playbookSaga.listApprovalSagas(missionId)).map((approval) => ({
-        stepRunId: approval.stepRunId,
-        externalRequestRef: approval.externalRequestRef,
-        status: approval.latestStatus,
-        nextObserveAt: approval.nextObserveAt,
-        deadlineAt: approval.deadlineAt,
-        updatedAt: approval.updatedAt,
-      }))
-      return { children, approvals }
-    },
+    collaboration: createMissionCollaborationQuery(playbookSaga),
     drive: (missionId, options) => drive(missionId, options),
     confirmNoChange: (rawInput) => confirmNoChange(reconcileDeps, rawInput),
     handoff: (rawInput) => handoffMission(reconcileDeps, rawInput),

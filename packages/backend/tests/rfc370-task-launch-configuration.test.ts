@@ -3,7 +3,7 @@ import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 // RFC-370: async launch settings retain the three independent live-read and
 // fallback boundaries. The coordinator must wait after attach and release its
-// lifecycle if runtime resolution fails. Standalone sync entry points remain.
+// lifecycle if runtime resolution fails.
 import { afterEach, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -12,8 +12,7 @@ import { DEFAULT_CONFIG } from '@agent-workflow/shared'
 import type { TaskLaunchConfigurationQueries } from '@/modules/task-execution/application/ports/taskLaunchConfiguration'
 import {
   resolveTaskLaunchRuntimeConfiguration,
-  resolveTaskLaunchRuntimeFromReader,
-  resolveTaskSubagentLiveCapture,
+  resolveTaskStartLaunchConfiguration,
   resolveTaskUploadLimits,
 } from '@/modules/task-execution/application/launchConfiguration'
 import {
@@ -27,8 +26,8 @@ import {
   createOwnershipToken,
   createWorkerIdentity,
 } from '@/modules/task-execution/domain/ownership'
-import { resolveCommitPushConfig, resolveLaunchRuntimeConfig } from './helpers/launchRuntimeConfig'
-import { resolveSubagentLiveCapture, buildStartTaskDeps } from './helpers/startTaskDeps'
+import { resolveLaunchRuntimeConfig } from './helpers/launchRuntimeConfig'
+import { buildStartTaskDeps } from './helpers/startTaskDeps'
 import { resolveUploadLimits } from '@/modules/task-execution/infrastructure/local/fileTaskLaunchConfiguration'
 import { DEFAULT_UPLOAD_LIMITS } from '@/modules/task-execution/domain/uploads'
 import { createTestTaskDriveCoordinator } from './helpers/legacyTaskDrive'
@@ -89,7 +88,7 @@ function currentConfiguration() {
   }
 }
 
-test('each live-read boundary is awaited, retains zero-valued policy, and matches sync projections', async () => {
+test('each live-read boundary is awaited, and each of the three sections comes from its own reading', async () => {
   const entered = [barrier(), barrier(), barrier()],
     release = [barrier(), barrier(), barrier()]
   const snapshots = [
@@ -124,22 +123,32 @@ test('each live-read boundary is awaited, retains zero-valued policy, and matche
       release[at]!.release()
     }
     const actual = await pending
-    let syncAt = 0
-    const expected = resolveTaskLaunchRuntimeFromReader(() => snapshots[syncAt++]!)
-    expect(actual).toEqual(expected)
-    expect(actual).toMatchObject({
-      commitPush: { runtime: 'commit-runtime', lang: 'zh-CN', maxRepairRetries: 0 },
+    expect(actual).toEqual({
+      commitPush: {
+        excludePatterns: ['generated/**'],
+        model: 'commit-model',
+        runtime: 'commit-runtime',
+        maxRepairRetries: 0,
+        diffMaxBytes: 12345,
+        lang: 'zh-CN',
+      },
       defaultRuntime: 'runtime-next',
+      defaultPerNodeTimeoutMs: 999,
       defaultNodeRetries: 0,
       sessionRestartBudget: 0,
+      cloneTimeoutMs: 1111,
       gitBaselineSyncWindowMs: 0,
-      maxActiveChildTasks: 19,
-      maxInvocationDepth: 9,
+      mergeAgent: { model: 'merge-model', runtime: 'merge-runtime' },
+      maxConcurrentNodes: 7,
+      maxConcurrentScriptNodes: 3,
       maxConcurrentCodeHostCalls: 2,
       codeHostRequestTimeoutMs: 777,
       codeHostResponseMaxBytes: 888,
+      multiProcessSubprocessConcurrency: 5,
       scriptInterpreters: snapshots[1]!.scriptInterpreters,
       scriptDepsInstallTimeoutMs: 2222,
+      maxActiveChildTasks: 19,
+      maxInvocationDepth: 9,
     })
     expect(reads).toBe(3)
   } finally {
@@ -158,11 +167,7 @@ test('one failed read leaves the other two original policy sections intact', asy
       },
     })
     expect(at).toBe(3)
-    expect(resolved.commitPush).toEqual(
-      failedAt === 0
-        ? undefined
-        : resolveTaskLaunchRuntimeFromReader(currentConfiguration).commitPush,
-    )
+    expect(resolved.commitPush?.runtime).toBe(failedAt === 0 ? undefined : 'commit-runtime')
     expect(resolved.defaultRuntime).toBe(failedAt === 1 ? undefined : 'runtime-live')
     expect(resolved.maxActiveChildTasks).toBe(failedAt === 2 ? undefined : 8)
   }
@@ -212,7 +217,9 @@ test('selected capture and upload reads await, stay live, and preserve independe
       current.uploadLimits,
     )
     expect(initial).toEqual({ perFile: 321, perRequest: 654, perCount: 3 })
-    expect(await resolveTaskSubagentLiveCapture(queries)).toEqual(current.subagentLiveCapture)
+    expect((await resolveTaskStartLaunchConfiguration(queries)).subagentLiveCapture).toEqual(
+      current.subagentLiveCapture,
+    )
     const failed: TaskLaunchConfigurationQueries = {
       async read() {
         throw new Error('selected source offline')
@@ -221,7 +228,7 @@ test('selected capture and upload reads await, stay live, and preserve independe
     const fallback = await resolveTaskUploadLimits(failed, DEFAULT_UPLOAD_LIMITS)
     expect(fallback).toEqual(DEFAULT_UPLOAD_LIMITS)
     expect(fallback).not.toBe(DEFAULT_UPLOAD_LIMITS)
-    expect(await resolveTaskSubagentLiveCapture(failed)).toBeUndefined()
+    expect((await resolveTaskStartLaunchConfiguration(failed)).subagentLiveCapture).toBeUndefined()
   } finally {
     release.release()
     await first.catch(() => {})
@@ -229,24 +236,24 @@ test('selected capture and upload reads await, stay live, and preserve independe
 })
 
 describeEachProvider('RFC-370 launch configuration adapters', (harness) => {
-  test('standalone entry points keep synchronous values, per-call hot reads and complete start deps', () => {
+  test('the file is read again on every call, start deps carry all of it, and a broken file leaves the defaults', async () => {
     const home = temporaryHome(),
       configPath = join(home, 'config.json')
     const current = currentConfiguration()
     writeFileSync(configPath, JSON.stringify(current))
-    const first = resolveLaunchRuntimeConfig(configPath)
-    expect(first).not.toBeInstanceOf(Promise)
+    const startDeps = () =>
+      buildStartTaskDeps(
+        harness.db,
+        composeHumanGateOpenParticipantFactory(),
+        createNoopSchedulerDriver(),
+        configPath,
+        'owner',
+      )
+    const first = await resolveLaunchRuntimeConfig(configPath)
     expect(first.defaultRuntime).toBe('runtime-live')
-    expect(resolveCommitPushConfig(configPath)?.lang).toBe('zh-CN')
-    expect(resolveSubagentLiveCapture(configPath)).toEqual(current.subagentLiveCapture)
+    expect(first.commitPush?.lang).toBe('zh-CN')
     expect(resolveUploadLimits(configPath)).toEqual(current.uploadLimits)
-    const deps = buildStartTaskDeps(
-      harness.db,
-      composeHumanGateOpenParticipantFactory(),
-      createNoopSchedulerDriver(),
-      configPath,
-      'owner',
-    )
+    const deps = await startDeps()
     expect(deps.defaultRuntime).toBe('runtime-live')
     expect(deps.subagentLiveCapture).toEqual(current.subagentLiveCapture)
     writeFileSync(
@@ -257,16 +264,13 @@ describeEachProvider('RFC-370 launch configuration adapters', (harness) => {
         subagentLiveCapture: { pollMs: 3333, consecutiveFailureLimit: 7 },
       }),
     )
-    expect(resolveLaunchRuntimeConfig(configPath).defaultRuntime).toBe('runtime-after-a-long-edit')
-    expect(resolveSubagentLiveCapture(configPath)).toEqual({
-      pollMs: 3333,
-      consecutiveFailureLimit: 7,
-    })
+    const later = await startDeps()
+    expect(later.defaultRuntime).toBe('runtime-after-a-long-edit')
+    expect(later.subagentLiveCapture).toEqual({ pollMs: 3333, consecutiveFailureLimit: 7 })
     expect(first.defaultRuntime).toBe('runtime-live')
     writeFileSync(configPath, '{')
-    expect(resolveCommitPushConfig(configPath)).toBeUndefined()
-    expect(resolveLaunchRuntimeConfig(configPath)).toEqual({})
-    expect(resolveSubagentLiveCapture(configPath)).toBeUndefined()
+    expect(await resolveLaunchRuntimeConfig(configPath)).toEqual({})
+    expect((await startDeps()).subagentLiveCapture).toBeUndefined()
     expect(resolveUploadLimits(configPath)).toEqual(DEFAULT_UPLOAD_LIMITS)
   })
 
@@ -325,7 +329,8 @@ describeEachProvider('RFC-370 launch configuration adapters', (harness) => {
     }
   })
 
-  for (const failedRead of [undefined, 0, 1, 2]) {
+  // The order of the reads: live capture, commit and push, run settings, child tasks.
+  for (const failedRead of [undefined, 1, 2, 3]) {
     test(`selected config clears boot values on ${failedRead === undefined ? 'removed optional fields' : `read failure ${failedRead}`}`, async () => {
       let reads = 0
       const removed = {
@@ -341,7 +346,7 @@ describeEachProvider('RFC-370 launch configuration adapters', (harness) => {
         deps: {
           db: harness.db,
           schedulerDriver: { async drive() {} },
-          ...resolveTaskLaunchRuntimeFromReader(currentConfiguration),
+          ...(await resolveTaskLaunchRuntimeConfiguration({ read: currentConfiguration })),
           subagentLiveCapture: currentConfiguration().subagentLiveCapture,
           binaryOverride: ['/explicit/binary'],
           configPath: '/explicit/config.json',
@@ -370,7 +375,7 @@ describeEachProvider('RFC-370 launch configuration adapters', (harness) => {
       expect(resolved.runtime.subagentLiveCapture).toBeUndefined()
       expect(resolved.runtime.binaryOverride).toEqual(['/explicit/binary'])
       expect(resolved.runtime.configPath).toBe('/explicit/config.json')
-      if (failedRead === 0) {
+      if (failedRead === 1) {
         expect(resolved.runtime.commitPushRuntime).toBeUndefined()
         expect(resolved.runtime.commitPushExcludePatterns).toBeUndefined()
       } else {
@@ -378,7 +383,7 @@ describeEachProvider('RFC-370 launch configuration adapters', (harness) => {
           removed.taskCommitExcludePatterns,
         )
       }
-      if (failedRead === 1) {
+      if (failedRead === 2) {
         expect(resolved.runtime.maxConcurrentNodes).toBeUndefined()
         expect(resolved.runtime.defaultNodeRetries).toBeUndefined()
       } else {
@@ -386,10 +391,10 @@ describeEachProvider('RFC-370 launch configuration adapters', (harness) => {
         expect(resolved.runtime.defaultNodeRetries).toBe(removed.defaultNodeRetries)
       }
       expect(resolved.runtime.maxActiveChildTasks).toBe(
-        failedRead === 2 ? undefined : removed.maxActiveChildTasks,
+        failedRead === 3 ? undefined : removed.maxActiveChildTasks,
       )
       expect(resolved.runtime.maxInvocationDepth).toBe(
-        failedRead === 2 ? undefined : removed.maxInvocationDepth,
+        failedRead === 3 ? undefined : removed.maxInvocationDepth,
       )
     })
   }

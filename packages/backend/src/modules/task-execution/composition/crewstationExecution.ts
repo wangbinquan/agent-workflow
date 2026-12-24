@@ -9,10 +9,12 @@ import type { CrewStationMutationFence } from '@/platform/crewstation/mutationFe
 import type { CrewStationObjectStorage } from '@/platform/crewstation/objectStorage'
 import type { WorkspaceHelper } from '@/platform/crewstation/workspaceProtocol'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { sha256Hex } from '@/platform/contracts/hash'
 import type { Logger } from '@/platform/logging/logger'
 import type { TaskDeletionEffects } from '../application/ports/taskDeletionContentEffects'
-import { createHostedBootRecovery } from '../infrastructure/crewstation/bootRecovery'
+import {
+  createHostedBootRecovery,
+  leaseRecoveryReceipt,
+} from '../infrastructure/crewstation/bootRecovery'
 import { createHostedExecution } from '../infrastructure/crewstation/execution'
 import { createHostedExecutionSettler } from '../infrastructure/crewstation/executionSettler'
 import { createHostedExecutionStore } from '../infrastructure/crewstation/executionStore'
@@ -110,14 +112,7 @@ export function composeCrewStationExecutionOwner(
     fence: input.fence,
     store,
     // RFC-328 FACTORY_ALLOWLIST: the proof is minted only through composition/bootRecovery.ts.
-    proof() {
-      const lease = input.fence.current()
-      return createDaemonRecoveryAuthorityProof({
-        daemonGeneration: lease.instanceId,
-        acquiredAt: Date.now(),
-        receiptDigest: sha256Hex(JSON.stringify(lease)),
-      })
-    },
+    proof: () => createDaemonRecoveryAuthorityProof(leaseRecoveryReceipt(input.fence.current())),
   })
   const settler = createHostedExecutionSettler({
     db: input.db,

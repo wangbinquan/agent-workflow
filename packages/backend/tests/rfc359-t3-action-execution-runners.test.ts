@@ -26,8 +26,7 @@ import { readFileSync } from 'node:fs'
 import { ulid } from 'ulid'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { actorOfDirectAuthority } from '@/modules/identity-access/composition/authentication'
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
+import { actorOfDirectAuthority } from '@/modules/identity-access/infrastructure/local/localCredentialAdmission'
 import { borrowedWorkspace } from '@/modules/task-execution/infrastructure/hostTaskLaunch'
 // RFC-415: the runners are task-execution application; the environment gains the task status read and the workspace
 // entry check the runners used to reach directly (the fake wires the same infrastructure the environment binding uses).
@@ -54,8 +53,8 @@ import { wsRef } from './helpers/workspaceRefs'
 import type { WorkspaceRef } from '@/modules/source-control/public/types'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
 import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const BASELINE = 'a'.repeat(40)
 
 interface FakeEnvironment {
@@ -158,10 +157,7 @@ describeEachProvider('RFC-359 T3 —— 借用工作区的平台输入', (harnes
   test('真实借用租约的任务分类可供原 artifact query 读取非空清单，提交和回滚保留调用方目录', async () => {
     const db = harness.db
     const workspace = workspaceDir()
-    const identityAccess = createIdentityAccessRuntime({
-      runtimeTests: composeDisabledOwnerRuntimeTests(),
-      db,
-    })
+    const identityAccess = composeTestIdentityAccess(db)
     try {
       const userId = ulid()
       const { users } = tablesOf(db)
@@ -564,7 +560,7 @@ test('源码锁：三个组合根接上同一对 launcher 与终态观察者；�
   expect(bundle).toContain('scriptLauncher: composeScriptActionExecution({')
   expect(bundle).toContain('createDevelopmentMissionExecutionTerminalObserver({')
   // RFC-714: the observation's drive carries the admitted work's signal.
-  expect(bundle).toContain('await automation.drive(missionId, options)')
+  expect(bundle).toContain('drive: (missionId, options) => automation.drive(missionId, options),')
   const observerAt = bundle.indexOf('createDevelopmentMissionExecutionTerminalObserver({')
   const automationAt = bundle.indexOf('const automation =')
   expect(observerAt).toBeGreaterThan(0)

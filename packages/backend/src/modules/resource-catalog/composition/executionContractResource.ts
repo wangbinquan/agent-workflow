@@ -5,7 +5,7 @@ export function createExecutionContractResourceAdapter(
   db: PersistenceDb,
   implicitAgentDeclarations: (input: {
     readonly frontmatterExtra: Readonly<Record<string, unknown>>
-  }) => readonly { readonly contractId: string; readonly version: number }[] = () => [],
+  }) => readonly { readonly contractId: string; readonly version: number }[],
 ) {
   return createExecutionContractResourceAdapterFromLookup(
     createExecutionContractResourceLookup(db),

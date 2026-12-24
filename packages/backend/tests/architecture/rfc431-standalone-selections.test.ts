@@ -421,8 +421,8 @@ const NEGATIVES: readonly [string, string, (text: string) => string, string][] =
     SESSION,
     (text) =>
       text.replace(
-        'profileJobs: input.hostedBackgroundOwners.map(',
-        'profileJobs: (input.hostedBackgroundOwners === undefined ? [] : input.hostedBackgroundOwners).map(',
+        '...input.hostedBackgroundOwners.map(',
+        '...(input.hostedBackgroundOwners === undefined ? [] : input.hostedBackgroundOwners).map(',
       ),
     `undefined check:${SESSION}:hostedBackgroundOwners`,
   ],

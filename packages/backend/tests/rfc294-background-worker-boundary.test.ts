@@ -28,15 +28,14 @@ import {
 } from '@/modules/integration/application/scheduledTaskScheduler'
 import type { BuildScheduleLaunch } from '@/modules/integration/application/ports/scheduledLaunch'
 import { createUser } from './helpers/userFixture'
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import {
   scheduledTaskRuntime,
   withIntegrationTriggerResources,
 } from './helpers/integrationTriggerResourceBinding'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createWorkflow } from './helpers/model/resourceWrites'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 function guards(): MrLaunchGuardCoordinator {
   return {
     supervisor: { abortAll: () => [] },
@@ -209,10 +208,7 @@ describeEachProvider('RFC-294 托管后台兼容（双引擎）', (harness) => {
       const claimedByB = await runDueSchedulesOnce(operations, {
         now,
         buildLaunch,
-        identityAccess: withIntegrationTriggerResources(
-          db,
-          createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
-        ),
+        identityAccess: withIntegrationTriggerResources(db, composeTestIdentityAccess(db)),
       })
       expect(claimedByB).toEqual([])
       expect(launches).toEqual([])

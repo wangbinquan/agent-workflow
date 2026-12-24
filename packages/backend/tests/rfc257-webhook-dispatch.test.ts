@@ -18,7 +18,6 @@ import { webhookTriggerContextOf, type CodeHostEvent } from '@agent-workflow/sha
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { createUser } from './helpers/userFixture'
-import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { createCodeHostWebhookRoutingDirectory } from '../src/modules/integration/composition'
 import { composeWebhookDispatchCore } from '../src/modules/integration/composition/webhookDispatch'
 import { createWebhookCachedRepositoryLookup } from '../src/modules/source-control/composition'
@@ -38,8 +37,8 @@ import {
 } from '../src/modules/integration/application/webhookDispatch'
 import type { WebhookEndpointRow } from '../src/modules/integration/application/ports/webhookDispatcher'
 import { createTaskTriggerQueries } from '@/modules/task-execution/infrastructure/taskTriggerQueries'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const box = createSecretBoxFromKey(Buffer.alloc(32, 9))
 
 /** harness 现建的库；每个用例前由 `seedFixture` 指过来（库本身每个用例被清空回迁移态）。 */
@@ -134,10 +133,7 @@ async function harness(): Promise<Harness> {
       scheduledTaskRuntime(db).operations,
       createTaskTriggerQueries(db),
     ),
-    ...integrationTriggerWebhookAuthorityDependencies(
-      db,
-      createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
-    ),
+    ...integrationTriggerWebhookAuthorityDependencies(db, composeTestIdentityAccess(db)),
     getDefaultRuntime: async () => null,
     launch: async (actor, rendered, invoker) => {
       if (launchError.current) throw launchError.current

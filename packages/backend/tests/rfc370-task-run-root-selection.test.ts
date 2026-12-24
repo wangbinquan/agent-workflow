@@ -10,12 +10,11 @@ import type {
   TaskDriveRequest,
   TaskExecutionContextRef,
 } from '@/modules/task-execution/application/ports/taskExecutionTopology'
-import type { TaskRunOwnerDependencies } from '@/modules/task-execution/application/ports/taskRunSelection'
-import {
-  bindTaskRunRootSelection,
-  taskRunBindingPending,
-  type TaskRunRootSelection,
-} from '@/modules/task-execution/composition/taskRunSelection'
+import type {
+  TaskRunOwnerDependencies,
+  TaskRunRootSelection,
+} from '@/modules/task-execution/application/ports/taskRunSelection'
+import { bindTaskRunRootSelection } from '@/modules/task-execution/application/taskRunSelection'
 import { composeLegacyTaskRunDriveBinding } from './helpers/legacyTaskRunDriveBinding'
 import { held, callablePromise } from './helpers/portArtifactContent'
 import {
@@ -42,7 +41,7 @@ function request(taskId: string): TaskDriveRequest {
 
 describe('RFC-370 complete Task run selection', () => {
   // RFC-431: there is no absent choice any more — the standalone profile selects the local task runs.
-  test('every incomplete explicit choice fails before binding any family', () => {
+  test('every incomplete explicit choice fails before binding any family', async () => {
     const chosen = chosenTaskRuns(unusedTaskRunContents())
     const runs = chosen.selection.runs
     const invalid = [
@@ -75,11 +74,11 @@ describe('RFC-370 complete Task run selection', () => {
       ...chosen.selection,
       configurationFor: () => ({ kind: 'task-run-configuration', reference: null }) as never,
     })
-    expect(() => badConfiguration.drive.bind(request('invalid'), owners)).toThrow(TypeError)
+    await expect(badConfiguration.drive.bind(request('invalid'), owners)).rejects.toThrow(TypeError)
     expect(chosen.agents).toEqual([])
   })
 
-  test('selected receivers, opaque references and owner inputs survive fresh root and child bindings', () => {
+  test('selected receivers, opaque references and owner inputs survive fresh root and child bindings', async () => {
     const contents = unusedTaskRunContents()
     const configurations: object[] = []
     const families: object[] = []
@@ -114,9 +113,7 @@ describe('RFC-370 complete Task run selection', () => {
     const root = bindTaskRunRootSelection(selection)
     for (const taskId of ['root', 'child', 'root']) {
       const drive = request(taskId)
-      const bound = root.drive.bind(drive, owners)
-      expect(taskRunBindingPending(bound)).toBe(false)
-      if (taskRunBindingPending(bound)) throw new Error('sync selection unexpectedly yielded')
+      const bound = await root.drive.bind(drive, owners)
       expect(bound.nodeRunPrompts).toBe(contents.nodeRunPrompts)
       expect(bound.portArtifacts).toBe(contents.portArtifacts)
       const binding = chosen.agents.at(-1)!
@@ -154,7 +151,6 @@ describe('RFC-370 complete Task run selection', () => {
       },
     })
     const pending = bindTaskRunRootSelection(chosen.selection).drive.bind(request('ack'), owners)
-    expect(taskRunBindingPending(pending)).toBe(true)
     expect(events).toEqual(['agent'])
     const agentFamily = unusedAgentFamily(),
       scriptFamily = unusedScriptFamily()
@@ -162,7 +158,7 @@ describe('RFC-370 complete Task run selection', () => {
     await enteredScript.promise
     expect(events).toEqual(['agent', 'script'])
     let delivered = false
-    const completion = Promise.resolve(pending).then((bound) => {
+    const completion = pending.then((bound) => {
       delivered = true
       return bound
     })
@@ -182,13 +178,9 @@ describe('RFC-370 complete Task run selection', () => {
         throw reason
       },
     })
-    let caught: unknown
-    try {
-      bindTaskRunRootSelection(sync.selection).drive.bind(request('sync'), owners)
-    } catch (error) {
-      caught = error
-    }
-    expect(caught).toBe(reason)
+    await expect(
+      bindTaskRunRootSelection(sync.selection).drive.bind(request('sync'), owners),
+    ).rejects.toBe(reason)
     expect(sync.scripts).toEqual([])
     const async = chosenTaskRuns(unusedTaskRunContents(), { agent: () => Promise.reject(reason) })
     await expect(
@@ -201,7 +193,7 @@ describe('RFC-370 complete Task run selection', () => {
     ).rejects.toBe(reason)
   })
 
-  test('the native compatibility bridge keeps four-factory order and lazy legacy inputs on every drive', () => {
+  test('the native compatibility bridge keeps four-factory order and lazy legacy inputs on every drive', async () => {
     const contents = unusedTaskRunContents(),
       calls: string[] = []
     let current: TaskDriveRequest
@@ -241,7 +233,7 @@ describe('RFC-370 complete Task run selection', () => {
           },
         },
       })
-      expect(taskRunBindingPending(binding.bind(current, owners))).toBe(false)
+      await binding.bind(current, owners)
     }
     expect(calls).toEqual([
       'prompt',

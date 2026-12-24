@@ -14,7 +14,6 @@ import {
   type WorkflowDefinition,
 } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
 import {
   WORKFLOW_NAME_INVALID_MESSAGE,
@@ -29,8 +28,8 @@ import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 import { httpStatusOf } from '@/platform/http/errorStatus'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 const T0 = 1_700_000_000_000
 const OWNER = '01AAAAAAAAAAAAAAAAAAAAAA01'
 const W1 = '01AAAAAAAAAAAAAAAAAAAAAA11'
@@ -158,11 +157,10 @@ async function owner(db: PersistenceDb) {
     createdAt: T0,
     updatedAt: T0,
   })
-  const identity = await admitTestDirectAuthority(
-    createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db })
-      .directAuthority,
-    { source: 'session', userId: OWNER },
-  )
+  const identity = await admitTestDirectAuthority(composeTestIdentityAccess(db).directAuthority, {
+    source: 'session',
+    userId: OWNER,
+  })
   if (identity === null) throw new Error('workflow boundary fixture actor unavailable')
   return identity.actor
 }

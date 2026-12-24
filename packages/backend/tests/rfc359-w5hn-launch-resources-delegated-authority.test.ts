@@ -23,7 +23,7 @@ import { beforeEach, expect, test } from 'bun:test'
 import type { Actor } from './helpers/auth/actor'
 import { describeEachProvider } from './helpers/eachProvider'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
+import type { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
 import {
   composeAgentResourceIntegrity,
@@ -31,13 +31,13 @@ import {
 } from '@/modules/resource-catalog/composition/agentResourceIntegrity'
 import { composeAgentLaunchResourceOperations } from '@/modules/resource-catalog/composition/agentLaunchResources'
 import { composeWorkgroupLaunchResourceOperations } from '@/modules/resource-catalog/composition/workgroupLaunchResources'
-import { admitDaemonIdentity } from '@/modules/identity-access/composition/authentication'
+import { admitDaemonIdentity } from '@/modules/identity-access/infrastructure/local/localCredentialAdmission'
 import { createUser } from './helpers/userFixture'
 import { createAgent, createWorkgroup } from './helpers/model/resourceWrites'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 describeEachProvider('RFC-359 AC-1 —— 启动资源面接受委派 actor', (harness) => {
   let db: PersistenceDb
   let identityAccess: ReturnType<typeof createIdentityAccessRuntime>
@@ -47,10 +47,7 @@ describeEachProvider('RFC-359 AC-1 —— 启动资源面接受委派 actor', (h
 
   beforeEach(async () => {
     db = harness.db
-    identityAccess = createIdentityAccessRuntime({
-      runtimeTests: composeDisabledOwnerRuntimeTests(),
-      db,
-    })
+    identityAccess = composeTestIdentityAccess(db)
     const owner = await createUser(db, {
       username: 'delegated-owner',
       displayName: 'D',

@@ -16,6 +16,7 @@ import {
   digitalEmployeeAgentToolPresentation,
 } from '../src/modules/development-automation/domain/legacyDigitalEmployeeAgentTemplates'
 import { composeEventCenter } from '../src/modules/event-center/composition'
+import * as routing from '../src/modules/event-center/application/routingDirectories'
 import { describeEachProvider } from './helpers/eachProvider'
 import { lifecycleFixture } from './helpers/daemonLifecycle'
 import { standaloneEventCenterSelections } from './helpers/eventCenter'
@@ -155,6 +156,19 @@ describeEachProvider('RFC-379 fresh catalog boot regression', (harness) => {
         ),
       ),
     ).toEqual(tools)
+  })
+  test("RFC-737: a fact is matched against the context's own response rules first", () => {
+    const join = scopedSpies.spy(routing, 'joinRoutingDirectories')
+    const selections = standaloneEventCenterSelections()
+    composeEventCenter({
+      ...selections,
+      db: harness.db,
+      automation: { kind: 'observation-only' },
+      typePackageDescriptorJsons: [],
+    })
+    const [directories] = join.mock.calls[0]!
+    expect(directories).toHaveLength(2)
+    expect(directories[1]).toBe(selections.routingSubscriptions)
   })
   test('event catalog registration is explicit and idempotent', async () => {
     const module = await composeEventCenter({

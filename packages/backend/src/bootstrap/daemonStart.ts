@@ -227,12 +227,7 @@ export async function startCommand(
     // RFC-431: the profile states its configuration source (standalone: the local config file).
     const applicationConfiguration = profile.selections.applicationConfiguration
     const configuration = applicationConfiguration.queries
-    // Only the local file binding reads synchronously; a selected source is read asynchronously.
-    const taskLaunchConfiguration = composeTaskLaunchConfiguration(
-      applicationConfiguration.synchronousQueries === undefined
-        ? { kind: 'selected', queries: configuration }
-        : { kind: 'local-sync', queries: applicationConfiguration.synchronousQueries },
-    )
+    const taskLaunchConfiguration = composeTaskLaunchConfiguration(configuration)
     let config = await configuration.read()
     if (config.logLevel !== 'info') {
       configureLogger({ level: config.logLevel })

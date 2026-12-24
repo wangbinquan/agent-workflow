@@ -18,12 +18,10 @@ import {
   type ProviderHttpApplicationScope,
 } from './helpers/providerHttpApplicationScope'
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
-import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { createUser } from './helpers/userFixture'
 import { createSession } from './helpers/auth/sessionStore'
 import type { WebhookDispatcher } from '../src/modules/integration/application/ports/webhookDispatcher'
-
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
 // RFC-359 AC-6 —— 迁到共用双引擎作用域。两处需要动脑的：
 //   ① 加密列（`secretEnc`）必须用**作用域装配那一份** secretBox 来封，另建一个新的
@@ -251,10 +249,7 @@ describeEachProviderHttpApplication('RFC-257 · 触发器面错误码', SCOPE_OP
 
     expect((await edit('still-denied')).status).toBe(404)
 
-    const identityAccess = createIdentityAccessRuntime({
-      db: h.db,
-      runtimeTests: composeDisabledOwnerRuntimeTests(),
-    })
+    const identityAccess = composeTestIdentityAccess(h.db)
     const operator = (await identityAccess.localOperator.forUser(SYSTEM_USER_ID))!
     const context = operator.commandContext()
     await identityAccess.updateUserAccess.execute(context, {

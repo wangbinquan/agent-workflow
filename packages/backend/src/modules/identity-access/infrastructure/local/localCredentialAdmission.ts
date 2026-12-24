@@ -213,6 +213,28 @@ export function actorOfDirectAuthority(
 }
 
 /**
+ * The owner's registered actor — the projection the authority registry itself minted, which
+ * `authorityForLegacyProjection` resolves back — or null for a disabled or deleted account, whose work the caller skips.
+ */
+export async function durableWorkOwnerActor(
+  identityAccess: DirectAuthorityAdmissionRuntime,
+  ownerUserId: string,
+): Promise<AuthenticatedAuthoritySnapshot | null> {
+  const admitted = await admitDurableWorkOwner(identityAccess, ownerUserId)
+  return admitted === null ? null : actorOfDirectAuthority(admitted)
+}
+
+/** The daemon's own actor, admitted again on every call; `errorCode` names what could not go on without it. */
+export async function requireDaemonActor(
+  identityAccess: DirectAuthorityAdmissionRuntime,
+  errorCode: string,
+): Promise<AuthenticatedAuthoritySnapshot> {
+  const identity = await admitDaemonIdentity(identityAccess)
+  if (identity === null) throw new Error(errorCode)
+  return actorOfDirectAuthority(identity)
+}
+
+/**
  * RFC-212 — re-resolve an actor from a stored credential FINGERPRINT (what
  * resolveActorWithWsCredential returned at the upgrade), for the revocation rescan. Read-only: it never writes
  * `last_used_at` (the rescan runs once per live socket on every revocation).

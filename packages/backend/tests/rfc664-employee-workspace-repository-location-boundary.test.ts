@@ -169,7 +169,7 @@ const WIRING = {
     says: [
       'createEmployeeWorkspacePersistence(input.stores.caseWorkspaces,input.stores.repositories,)',
       'createEmployeePlatformWorkItemPersistence(input.stores)',
-      'createDevelopmentEmployeeCaseWorkspaceDetailReader(input.stores,)',
+      'createDevelopmentEmployeeCaseWorkspaceDetailReader(input.stores)',
     ],
   },
   developmentAutomationQueries: {

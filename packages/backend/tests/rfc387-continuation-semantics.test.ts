@@ -78,11 +78,10 @@ async function gate(harness: ProviderDatabaseHarness, appHome: string) {
   await patchTaskFixture(harness.db, { id: seeded.taskId }, { spaceKind: 'local' })
   return seeded
 }
-// C8/C10/C7 swallowed engine errors and omitted the distillation observer. The real lifecycle is unchanged.
+// C8/C10/C7 swallowed engine errors. The real lifecycle is unchanged.
 async function formerSqlite(bundle: Bundle): Promise<TaskDriveCoordinator> {
-  const { agentRunSettled: _observer, ...runtime } = await bundle.runConfiguration()
   return new DefaultTaskDriveCoordinator({
-    runtime: resolveTaskDriveConfig(runtime),
+    runtime: resolveTaskDriveConfig(await bundle.runConfiguration()),
     lifecycle: bundle.driverLifecycle,
     repositoryPreparation: skipRepositoryPreparation,
     engineOrchestrator: {
@@ -184,12 +183,12 @@ async function fusionSeed(harness: ProviderDatabaseHarness, appHome: string) {
 describeEachProvider('RFC-387 session continuation semantics', (harness) => {
   for (const entry of ['gate', 'room', 'retry', 'fusion'] as const)
     for (const former of [true, false]) {
-      test(`${entry} ${former ? 'former SQLite wiring' : 'session'}: live settings, distillation and engine failure`, async () => {
+      test(`${entry} ${former ? 'former SQLite wiring' : 'session'}: live settings and engine failure`, async () => {
         const appHome = home(),
           fixture = taskBundleInput(harness, appHome),
           bundle = fixture.compose()
         const seeded = await gate(harness, appHome)
-        const { taskExecutionIntents, memoryDistillJobs } = tablesOf(harness.db)
+        const { taskExecutionIntents } = tablesOf(harness.db)
         if (entry === 'fusion')
           await patchTaskFixture(harness.db, { id: seeded.taskId }, { spaceKind: 'internal' })
         if (entry === 'retry' || entry === 'fusion')
@@ -210,12 +209,6 @@ describeEachProvider('RFC-387 session continuation semantics', (harness) => {
         const seen: Parameters<typeof fixture.schedulerDriver.drive>[0][] = []
         fixture.schedulerDriver.drive = async (request) => {
           seen.push(request)
-          await request.agentRunSettled?.onAgentRunSettled({
-            taskId: request.taskId,
-            nodeRunId: ulid(),
-            nodeId: 'agent',
-            status: 'done',
-          })
           throw new Error('rfc387-engine-failure')
         }
         const submitting = coordinator.submit({ ...seeded, completionMode: 'await-settle' })
@@ -227,7 +220,6 @@ describeEachProvider('RFC-387 session continuation semantics', (harness) => {
           mergeAgentModel: 'live-merge',
           defaultNodeRetries: 7,
         })
-        expect(seen[0]!.agentRunSettled !== undefined).toBe(!former)
         expect(await seeded.row()).toMatchObject(
           former
             ? { status: 'running' }
@@ -237,13 +229,6 @@ describeEachProvider('RFC-387 session continuation semantics', (harness) => {
                 errorMessage: 'rfc387-engine-failure',
               },
         )
-        expect(fixture.distillRequests).toHaveLength(former ? 0 : 1)
-        expect(
-          await harness.db
-            .select()
-            .from(memoryDistillJobs)
-            .where(eq(memoryDistillJobs.taskId, seeded.taskId)),
-        ).toHaveLength(former || entry === 'fusion' ? 0 : 1)
         const [intent] = await harness.db
           .select()
           .from(taskExecutionIntents)

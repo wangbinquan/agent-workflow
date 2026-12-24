@@ -125,7 +125,7 @@ import type {
 import type { BuildScheduleLaunch } from '@/modules/integration/composition/scheduledTasks'
 import type { ScheduleAuthorityRuntime } from '@/modules/integration/composition/scheduledTasks'
 import { type RuntimeDiagnosticDependencies } from '@/modules/runtime-management/composition/runtimeManagement'
-import { type WebhookDispatcher } from '@/modules/integration/composition/webhookDispatch'
+import { createWebhookDispatcher } from '@/modules/integration/composition/webhookDispatch'
 import { composeDurableWorkOwnerAdmission } from '@/modules/identity-access/composition/authentication'
 import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/ownerIdentityQueries'
 import { reconcileRepositoryTransportConnectionProjections } from '@/modules/source-control/composition'
@@ -150,11 +150,12 @@ import {
 import { composeResourceLimitOperations } from './resourceLimits'
 import {
   composeTaskIdleTimeoutOperations,
+  killIdleRunProcessTree,
   createTaskIdleTimeoutPersistence,
   type TaskIdleTimeoutOperations,
 } from '@/modules/task-execution/composition/taskIdleTimeout'
 import type { composeDevelopmentAutomation } from '@/modules/development-automation/composition'
-import type { composeMrTerminalControl } from '@/modules/integration/composition/webhookTerminalControl'
+import { composeMrTerminalControl } from '@/modules/integration/composition/webhookTerminalControl'
 import type { DigitalEmployeeWorkStartPort } from '@/modules/integration/public/participants'
 import { ensureDigitalEmployeeAgentTemplates } from '@/modules/development-automation/public/participants'
 import { composeWebhookTerminalWorkspacePrunePolicy } from '@/modules/integration/composition/terminalWorkspaceCleanup'
@@ -247,7 +248,7 @@ export interface DaemonApplicationTestSeams<P extends DatabaseProvider = Databas
   >['schedulerDriver']
   readonly buildScheduleLaunch?: BuildScheduleLaunch
   readonly runtimeDiagnosticTestDependencies?: Partial<RuntimeDiagnosticDependencies>
-  readonly webhookDispatcher?: WebhookDispatcher
+  readonly webhookDispatcher?: typeof createWebhookDispatcher
   readonly mcpRuntimeTestDependencies?: {
     /** RFC-488: Task Execution's local MCP diagnostic runner takes it as its fixture. */
     readonly runFn?: LocalMcpDiagnosticRunFixture['runFn']
@@ -264,7 +265,7 @@ export interface DaemonApplicationTestSeams<P extends DatabaseProvider = Databas
   >['resourceCatalog']['workflows']['runtime']
   readonly opencodeVersion?: string | null
   readonly codeHostFetch?: (url: string, init?: RequestInit) => Promise<Response>
-  readonly webhookTerminalControl?: ReturnType<typeof composeMrTerminalControl>
+  readonly webhookTerminalControl?: typeof composeMrTerminalControl
   readonly systemOperations?: SelectedDaemonProviderCore<P>['systemOperations']
   /** RFC-651: the fixture database's pre-RFC-221 daemon-token access (see `CreateAuthRuntimeInput`). */
   readonly legacyDaemonTestAccess?: boolean
@@ -504,7 +505,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
   const identityAccess = core.identityAccess
   // RFC-538: one MCP probe environment per application — the in-process probe, the probe use cases and the MCP
   // write clock all read it.
-  const mcpProbe = createMcpProbeEnvironment(input.testSeams?.mcpProbeOptions)
+  const mcpProbe = createMcpProbeEnvironment(input.testSeams?.mcpProbeOptions ?? (() => undefined))
   // RFC-706 (RFC-294 S20): one MCP operation coordinator per application — the MCP catalog and its write clock, the
   // probe use cases and the runtime tests linearize through it (the diagnostics are composed before the catalogs).
   const mcpOperationCoordinator = createResourceOperationCoordinator()
@@ -533,7 +534,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
       runtimeManagement: input.runtimeManagement,
       workspacePresence: input.workspacePresence,
     },
-    mcpRuntimeTestDependencies: input.testSeams?.mcpRuntimeTestDependencies,
+    mcpRuntimeTestDependencies: input.testSeams?.mcpRuntimeTestDependencies ?? {},
     runtimeDiagnosticTestDependencies: input.testSeams?.runtimeDiagnosticTestDependencies,
     processFactChanges: statistics.factChanges,
   })
@@ -855,8 +856,8 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
       customObserverPrograms: input.customObserverPrograms,
       beforeEventObservationWrite: input.beforeEventObservationWrite,
       crewStationEvents: input.crewStationEvents,
-      webhookDispatcher: input.testSeams?.webhookDispatcher,
-      webhookTerminalControl: input.testSeams?.webhookTerminalControl,
+      webhookDispatcher: input.testSeams?.webhookDispatcher ?? createWebhookDispatcher,
+      webhookTerminalControl: input.testSeams?.webhookTerminalControl ?? composeMrTerminalControl,
     },
   })
   const { webhookTerminalControl, eventCenter } = integrationModules
@@ -949,6 +950,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
         taskId,
         cause: { kind: 'resource-reaped', ...reason },
       }),
+    killRunProcessTree: killIdleRunProcessTree,
   })
   const intentModules = composeDaemonIntentModules({
     db: input.db,

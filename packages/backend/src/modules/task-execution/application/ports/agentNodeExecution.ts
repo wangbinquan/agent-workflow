@@ -169,8 +169,8 @@ export type AgentInjection =
 
 export interface AgentResources {
   injection(agentId: string): Promise<AgentInjection>
-  /** RFC-406: the workgroup host's injection — the orchestrator is synthetic, every other agent comes from the session. */
-  hostInjection(agent: Agent): Promise<AgentInjection>
+  /** An agent the platform declares itself (the orchestrator): no catalog row, and no resources of its own. */
+  syntheticInjection(agent: Agent): AgentInjection
   /** RFC-060 D.T7 / RFC-407: the declared kind of a fan-out source port (null when unknown). */
   sourcePortKind(nodeId: string, portName: string): Promise<string | null>
 }

@@ -1,4 +1,4 @@
-import type { TaskRunRootSelection } from './taskRunSelection'
+import type { TaskRunRootSelection } from '../application/ports/taskRunSelection'
 import { createHostedAgentParticipants } from '../infrastructure/crewstation/agentInvocationPreparation'
 import {
   openHostedTaskAgentRun,

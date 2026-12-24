@@ -9,7 +9,7 @@ import { admitDurableWorkOwner } from '@/modules/identity-access/infrastructure/
 import { HASH_OPTS, hashPassword } from '@/modules/identity-access/infrastructure/passwords'
 import { materializeTestFixtureBytes } from './testFixtureCache'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
+import type { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { composeIdentityUserOperations } from '@/modules/identity-access/composition/userOperations'
 import {
   AuthorityFenceCache,
@@ -23,8 +23,8 @@ import {
   ValidationError,
 } from '@/platform/errors/domainErrors'
 import { createTestAuthRuntime } from './auth/authRuntime'
+import { composeTestIdentityAccess } from './identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 export type UserRow = PersistenceTables['users']['$inferSelect']
 export interface CreateUserInput extends Omit<CreateUserBody, 'additionalPermissions'> {
   additionalPermissions?: CreateUserBody['additionalPermissions']
@@ -48,10 +48,7 @@ async function withIdentity<T>(
   db: PersistenceDb,
   run: (runtime: ReturnType<typeof createIdentityAccessRuntime>) => Promise<T>,
 ): Promise<T> {
-  const runtime = createIdentityAccessRuntime({
-    runtimeTests: composeDisabledOwnerRuntimeTests(),
-    db,
-  })
+  const runtime = composeTestIdentityAccess(db)
   try {
     return await run(runtime)
   } catch (error) {
@@ -182,10 +179,14 @@ export async function patchUser(
   auth: AuthRuntime = createTestAuthRuntime({ db }),
 ): Promise<UserRow> {
   return withIdentity(db, async (runtime) => {
-    await composeIdentityUserOperations({ identityAccess: runtime, auth }).updateUser.invoke(
-      await userAccessContext(runtime, now, actorId),
-      { targetUserId: id, ...patch },
-    )
+    await composeIdentityUserOperations({
+      identityAccess: runtime,
+      auth,
+      afterDisabled: async () => {},
+    }).updateUser.invoke(await userAccessContext(runtime, now, actorId), {
+      targetUserId: id,
+      ...patch,
+    })
     return (await findById(db, id))!
   })
 }
@@ -229,6 +230,7 @@ export async function resetPassword(
     await composeIdentityUserOperations({
       identityAccess: runtime,
       auth: clockedAuth,
+      afterDisabled: async () => {},
     }).resetPassword.invoke(operator.commandContext(input.now ?? Date.now()), {
       targetUserId: id,
       newPassword: input.newPassword,

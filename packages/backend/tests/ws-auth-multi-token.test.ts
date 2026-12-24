@@ -28,11 +28,10 @@ import { describeEachProvider, type ProviderDatabaseHarness } from './helpers/ea
 import { createSession } from './helpers/auth/sessionStore'
 import { createPat } from './helpers/auth/patStore'
 import { buildWebSocketAdapter } from '../src/platform/websocket/server'
-import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { composeTestProviderRealtimeRuntime } from './helpers/realtimeRuntime'
 import { createWebSocketConnections } from '@/platform/websocket/connections'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const DAEMON_TOKEN = 'd'.repeat(64)
 
 interface Harness {
@@ -46,10 +45,7 @@ interface Harness {
 // 只要把库换成 harness 的、实时运行时按 provider 判别式分派即可；`Bun.serve` 仍归本文件自管。
 async function buildHarness(harness: ProviderDatabaseHarness): Promise<Harness> {
   const db = harness.db
-  const identityAccess = createIdentityAccessRuntime({
-    runtimeTests: composeDisabledOwnerRuntimeTests(),
-    db,
-  })
+  const identityAccess = composeTestIdentityAccess(db)
   const realtime = composeTestProviderRealtimeRuntime({
     daemonToken: DAEMON_TOKEN,
     binding: harness.applicationBinding,

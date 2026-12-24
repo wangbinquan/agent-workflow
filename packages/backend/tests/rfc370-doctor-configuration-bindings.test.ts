@@ -254,9 +254,8 @@ describe('RFC-370 doctor configuration selection', () => {
     visit(root!.body!)
     const selection = declarations.filter((node) => compact(node.name) === 'configuration')
     expect(selection).toHaveLength(1)
-    expect(compact(selection[0]!.initializer!)).toBe(
-      'selected??composeFileDoctorConfigurationQueries(Paths.config)',
-    )
+    expect(compact(selection[0]!.initializer!)).toBe('selected??fileConfiguration()')
+    expect(file).toContain('const file = createFileApplicationConfiguration(Paths.config)')
     for (const expected of [
       'configuration.read()',
       'checkConfig(configuration,selected===undefined)',

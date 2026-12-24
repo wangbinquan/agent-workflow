@@ -13,8 +13,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   admitDaemonIdentity,
   actorOfDirectAuthority,
-} from '@/modules/identity-access/composition/authentication'
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
+} from '@/modules/identity-access/infrastructure/local/localCredentialAdmission'
 import { composeRepositoryPreparation } from '@/modules/source-control/composition/repositoryPreparation'
 import { composeTaskExecutionResourceBinding } from '@/modules/resource-catalog/composition/taskExecution'
 import { createTaskExecutionResourceBinding } from '@/modules/task-execution/infrastructure/taskExecutionResourceSnapshots'
@@ -33,8 +32,8 @@ import {
   MemoryWorkspaceUploadFactory,
 } from './helpers/workspaceUploadContent'
 import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 function plan(workspaceRef = 'opaque:prepared'): UploadPlan {
   return {
     worktreePath: workspaceRef,
@@ -197,10 +196,7 @@ describeEachProvider('RFC-370 selected upload journal and launch bindings', (har
       entered = held<void>(),
       release = held<void>()
     try {
-      const identityAccess = createIdentityAccessRuntime({
-          runtimeTests: composeDisabledOwnerRuntimeTests(),
-          db: harness.db,
-        }),
+      const identityAccess = composeTestIdentityAccess(harness.db),
         identity = await admitDaemonIdentity(identityAccess)
       if (identity === null) throw new Error('fixture identity missing')
       const actor = actorOfDirectAuthority(identity),

@@ -1,4 +1,8 @@
 import { TaskStartOptionsSchema } from '@agent-workflow/shared'
+import {
+  isKnownRuntimeKind,
+  type RuntimeCapabilityFacts,
+} from '@/modules/runtime-management/public/queries'
 import { ValidationError } from '@/platform/errors/domainErrors'
 import type { Actor } from './ports/actor'
 import type { RootTaskLaunchKernel } from './launch/rootTaskLaunch'
@@ -17,6 +21,7 @@ export type ReviewLaunchInput = Pick<
   'visible' | 'read' | 'diff' | 'available' | 'usage' | 'cancel'
 > & {
   kernel: RootTaskLaunchKernel
+  readonly runtimes: RuntimeCapabilityFacts
   authority(actor: Actor): TaskExecutionResourceAuthority
   delegated(ownerUserId: string, taskId: string): Promise<TaskExecutionResourceAuthority | null>
   runtime(
@@ -28,8 +33,10 @@ export type ReviewLaunchInput = Pick<
 
 export function createReviewLaunch(
   input: ReviewLaunchInput,
-  supportsToolFreeReview: (protocol: string) => boolean,
 ): Pick<ReviewRunDependencies, 'method' | 'launch'> {
+  /** A review compares what the agents say, so their runtime has to be able to work without tools. */
+  const supportsToolFreeReview = (protocol: string) =>
+    isKnownRuntimeKind(protocol) && input.runtimes.capabilitiesOf(protocol).toolFreeReview === true
   return {
     async method(actor, id) {
       const pair = input.authority(actor)

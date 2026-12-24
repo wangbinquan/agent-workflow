@@ -3,7 +3,7 @@
 // Zero third-party dependencies: runs directly under Bun in no-install CI jobs.
 // Locked by `packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts`.
 
-/** Pure read-only core backend tests (782 files). */
+/** Pure read-only core backend tests (783 files). */
 export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/agent-execution-contract-ports.test.ts',
   'packages/backend/tests/agent-multi-grep-guard.test.ts',
@@ -707,6 +707,7 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc732-code-capability-merge-boundary.test.ts',
   'packages/backend/tests/rfc732-template-snapshot-digest.test.ts',
   'packages/backend/tests/rfc734-node-run-source-termination.test.ts',
+  'packages/backend/tests/rfc737-review-launch.test.ts',
   'packages/backend/tests/root-test-entrypoint.test.ts',
   'packages/backend/tests/route-gate-single-source.test.ts',
   'packages/backend/tests/routes-no-cast.test.ts',
@@ -1015,7 +1016,7 @@ export const SQLITE_MIGRATION_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/migration-0257-rfc370-v2-retire-host-execution.test.ts',
 ] as const)
 
-/** AST-verified in-memory SQLite / dual-engine unit batch pool (410 files). */
+/** AST-verified in-memory SQLite / dual-engine unit batch pool (413 files). */
 export const SQLITE_INMEMORY_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc317-acl-column-enrolment-guard.test.ts',
   'packages/backend/tests/architecture/rfc317-registry-reverse-completeness.test.ts',
@@ -1406,6 +1407,9 @@ export const SQLITE_INMEMORY_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc725-hosted-archive-sources.test.ts',
   'packages/backend/tests/rfc725-hosted-workspace-adapters.test.ts',
   'packages/backend/tests/rfc734-provider-switch-requests.test.ts',
+  'packages/backend/tests/rfc737-development-automation-rules.test.ts',
+  'packages/backend/tests/rfc737-event-center-documents.test.ts',
+  'packages/backend/tests/rfc737-intent-and-collaboration-rules.test.ts',
   'packages/backend/tests/rfc737-interruptible-wait.test.ts',
   'packages/backend/tests/rfc737-task-round-jobs.test.ts',
   'packages/backend/tests/runtime-session-lease.test.ts',
@@ -1448,7 +1452,7 @@ export const SQLITE_INMEMORY_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc683-clarify-answer-chain-application-boundary.test.ts',
 ] as const)
 
-/** AST-verified SQLite / dual-engine application batch pool (1453 files). */
+/** AST-verified SQLite / dual-engine application batch pool (1456 files). */
 export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/admin-only-gate.test.ts',
   'packages/backend/tests/agent-depends-on-cascade-guard.test.ts',
@@ -2769,6 +2773,9 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc733-hosted-development-locations.test.ts',
   'packages/backend/tests/rfc733-preparation-failure-keeps-status.test.ts',
   'packages/backend/tests/rfc734-preparation-row-status.test.ts',
+  'packages/backend/tests/rfc737-access-and-integration-rules.test.ts',
+  'packages/backend/tests/rfc737-catalog-and-observation-rules.test.ts',
+  'packages/backend/tests/rfc737-digital-employee-documents.test.ts',
   'packages/backend/tests/routes-clarify.test.ts',
   'packages/backend/tests/routes-cross-clarify.test.ts',
   'packages/backend/tests/routes-inventory.test.ts',
@@ -2955,7 +2962,7 @@ export const SQLITE_APP_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc690-ci-zero-loss-consolidation.test.ts',
 ] as const)
 
-/** AST-verified zero-PG subset of SQLITE_INMEMORY ∪ SQLITE_APP (622 files). */
+/** AST-verified zero-PG subset of SQLITE_INMEMORY ∪ SQLITE_APP (628 files). */
 export const PURE_SQLITE_UNIT_BATCH_FILES = Object.freeze([
   'packages/backend/tests/api-contract-coverage.test.ts',
   'packages/backend/tests/api-contract.test.ts',
@@ -3535,6 +3542,12 @@ export const PURE_SQLITE_UNIT_BATCH_FILES = Object.freeze([
   'packages/backend/tests/rfc725-hosted-workspace-git-refusal.test.ts',
   'packages/backend/tests/rfc726-unbound-reference-members.test.ts',
   'packages/backend/tests/rfc734-provider-switch-requests.test.ts',
+  'packages/backend/tests/rfc737-access-and-integration-rules.test.ts',
+  'packages/backend/tests/rfc737-catalog-and-observation-rules.test.ts',
+  'packages/backend/tests/rfc737-development-automation-rules.test.ts',
+  'packages/backend/tests/rfc737-digital-employee-documents.test.ts',
+  'packages/backend/tests/rfc737-event-center-documents.test.ts',
+  'packages/backend/tests/rfc737-intent-and-collaboration-rules.test.ts',
   'packages/backend/tests/rfc737-interruptible-wait.test.ts',
   'packages/backend/tests/rfc737-task-round-jobs.test.ts',
   'packages/backend/tests/runner-plugin-load-failed.test.ts',

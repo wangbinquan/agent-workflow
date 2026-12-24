@@ -55,7 +55,7 @@ import type {
   ObservationArchiveParticipant,
   ObservationProjectionParticipants,
 } from '../application/projection/participants'
-import { coverageOf } from '../application/projection/jobs'
+import { createScopeCoverage } from '../application/projection/jobs'
 import { createReadMarks } from '../application/projection/marks'
 import {
   createArchiveParticipant,
@@ -146,7 +146,7 @@ export interface RunObservationInput {
   readonly writable?: () => boolean
   readonly clock?: () => number
   /** RFC-633: errors of the projection's and the statistic jobs' background work. */
-  readonly report?: (error: unknown) => void
+  readonly report: (error: unknown) => void
   /**
    * RFC-633 D6, SQLite: the daemon's database file the statistics read Workers open read-only, and
    * the Workers' entry. Absent or null: the statistics are read in process (PostgreSQL ignores it).
@@ -240,7 +240,7 @@ export function composeRunObservation(input: RunObservationInput): RunObservatio
     identities: input.identities,
     workflowNames: input.workflowNames,
   }
-  const report = input.report ?? (() => {})
+  const { report } = input
   const owner = processOwner()
 
   // RFC-633: the statistics projection's store, and where its statistics are read (D6): the page's
@@ -253,21 +253,7 @@ export function composeRunObservation(input: RunObservationInput): RunObservatio
     startPaused: input.statisticsReadersPaused,
   })
   const statistics = readers.page.statistics
-  const coverage = async (now: number, scopeKey: string) => {
-    const [state, versions] = await Promise.all([
-      coverageOf(projectionStore, now),
-      projectionStore.versions(),
-    ])
-    return {
-      coveredFrom: state.coveredFrom,
-      complete: state.complete,
-      backfill: state.backfill,
-      lagMs: state.lagMs,
-      failedUnits: state.failedUnits,
-      unfinishedProjected: state.unfinishedProjected,
-      version: versions.get(scopeKey) ?? 0,
-    }
-  }
+  const { coverage, versionOf } = createScopeCoverage(projectionStore)
   const memory = createObservationQueries({
     sources,
     actual: createActualSpend({ sources, clock }),
@@ -283,8 +269,6 @@ export function composeRunObservation(input: RunObservationInput): RunObservatio
   })
   const kinds = kindsOf(readers.page)
   // Design §8.10: hints at most once a minute per capability version.
-  const versionOf = async (scopeKey: string) =>
-    (await projectionStore.versions()).get(scopeKey) ?? 0
   const hintCache = createResultCache<CachedHints>({
     clock,
     monotonicClock: () => performance.now(),

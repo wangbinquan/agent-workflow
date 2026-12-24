@@ -12,7 +12,6 @@ import { eq, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { composeOidcIdentityOperations } from '@/modules/identity-access/infrastructure/oidcIdentityCrossContext'
 import {
   AuthorityFenceCache,
@@ -24,6 +23,7 @@ import { DomainError } from '@/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 const NOW = 1_700_000_000_000
 
 async function seedUser(
@@ -316,10 +316,7 @@ describeEachProvider('RFC-359 W4-D8 —— identity-access 账户 / 授权持久
     const userId = await seedUser(harness.db)
     const oidc = composeOidcIdentityOperations({
       db: harness.db,
-      identityAccess: createIdentityAccessRuntime({
-        runtimeTests: composeDisabledOwnerRuntimeTests(),
-        db: harness.db,
-      }),
+      identityAccess: composeTestIdentityAccess(harness.db),
     })
 
     const error = await rejection(
@@ -354,10 +351,7 @@ describeEachProvider('RFC-359 W4-D8 —— identity-access 账户 / 授权持久
       .update(authLoginPolicy)
       .set({ oidcDefaultRole: 'user' })
       .where(eq(authLoginPolicy.id, 'global'))
-    const runtime = createIdentityAccessRuntime({
-      runtimeTests: composeDisabledOwnerRuntimeTests(),
-      db: harness.db,
-    })
+    const runtime = composeTestIdentityAccess(harness.db)
     const oidc = composeOidcIdentityOperations({ db: harness.db, identityAccess: runtime })
     const username = `alice_${ulid()}`
 
@@ -464,10 +458,7 @@ describeEachProvider('RFC-359 W4-D8 —— identity-access 账户 / 授权持久
     const invited = await seedUser(harness.db, { status: 'invited' })
     const oidc = composeOidcIdentityOperations({
       db: harness.db,
-      identityAccess: createIdentityAccessRuntime({
-        runtimeTests: composeDisabledOwnerRuntimeTests(),
-        db: harness.db,
-      }),
+      identityAccess: composeTestIdentityAccess(harness.db),
     })
 
     await oidc.bindInvitedUserWithIdentity({

@@ -16,7 +16,6 @@ import { createTaskExecutionProviderBackground } from '@/modules/task-execution/
 import { composeTaskPeriodicRounds } from '@/modules/task-execution/composition/periodicRounds'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import type { TaskLifecycleAutoRepairPolicy } from '@/modules/task-execution/application/ports/taskLifecycleAutoRepairCommand'
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { createScheduledTaskRound } from '@/modules/integration/composition/scheduledTasks'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
@@ -24,8 +23,7 @@ import {
   taskExecutionResourceBinding,
 } from './helpers/integrationTriggerResourceBinding'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
 const scopedSpies = useScopedSpy()
 
@@ -48,10 +46,7 @@ function fixture(db: PersistenceDb, resumeWait?: () => Promise<void>) {
     activeUsers: o2Ports(db).memberAdmission.activeUsers,
     recoveryEvents: o2Ports(db).recoveryEvents,
   }).recoveryAdministration
-  const identity = createIdentityAccessRuntime({
-    db,
-    runtimeTests: composeDisabledOwnerRuntimeTests(),
-  })
+  const identity = composeTestIdentityAccess(db)
   const calls = {
     resumed: [] as Array<{ readonly maxPerWindow: number; readonly windowMs: number }>,
     repaired: [] as TaskLifecycleAutoRepairPolicy[],

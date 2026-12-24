@@ -35,6 +35,7 @@ import { createResourceOperationCoordinator } from '@/modules/resource-catalog/c
 import { defaultDistillPolicy } from './helpers/memoryDistill'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 import { composeBackupArchiveMembers } from '@/bootstrap/backupArchiveMembers'
+import { STAGED_RESTORES_ONLY } from '@/modules/system-operations/composition'
 
 const scopedSpies = useScopedSpy()
 
@@ -64,6 +65,8 @@ function graph(
           db: binding.db,
           runtime: binding.runtime,
           databaseConfig: binding.databaseConfig,
+          backup: standalone.databaseBackup,
+          restore: STAGED_RESTORES_ONLY,
           appHome,
         })
   const core = composeDaemonProviderCore({
@@ -91,7 +94,7 @@ function graph(
     configPath: join(appHome, 'config.json'),
   })
   // RFC-538: one MCP probe environment for this application, shared by the diagnostics and the catalogs.
-  const mcpProbe = createMcpProbeEnvironment()
+  const mcpProbe = createMcpProbeEnvironment(() => undefined)
   // RFC-706: one MCP operation coordinator for this application, shared by the diagnostics and the catalogs.
   const mcpOperationCoordinator = createResourceOperationCoordinator()
   // RFC-668: the application's realtime topics (built once, like the composition root does).
@@ -108,6 +111,7 @@ function graph(
     mcpCatalog: () => resourceCatalogModules.mcpCatalog,
     mcpProbe,
     mcpOperationCoordinator,
+    mcpRuntimeTestDependencies: {},
     adapters: {
       systemAgentRunFamily: standalone.systemAgentRunFamily,
       runtimeManagement: standalone.runtimeManagement,
@@ -354,7 +358,7 @@ describeEachProvider('RFC-380 injected HTTP instances', (harness) => {
       const noTaskWork = (): never => {
         throw new Error('bundle identity test must not run tasks')
       }
-      const startDeps = buildStartTaskDeps(
+      const startDeps = await buildStartTaskDeps(
         binding.db,
         composeHumanGateOpenParticipantFactory(),
         {

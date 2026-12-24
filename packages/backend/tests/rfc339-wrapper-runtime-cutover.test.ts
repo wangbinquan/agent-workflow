@@ -476,8 +476,8 @@ describe('RFC-339 WrapperRuntime cutover', () => {
     ])
     expect(containing('composeWrapperRuntime')).toEqual([
       'packages/backend/src/modules/task-execution/composition/runtimeAssembly.ts',
-      'packages/backend/src/modules/task-execution/composition/wrapperRuntime.ts',
       'packages/backend/src/modules/task-execution/composition/taskExecutionRuntimeParticipants.ts',
+      'packages/backend/src/modules/task-execution/composition/wrapperRuntime.ts',
     ])
     // RFC-413: the binding moved with the recovery's ports into composition/isolationMechanicsBinding.ts.
     expect(containing('composeExecutionMergeRecovery')).toEqual([

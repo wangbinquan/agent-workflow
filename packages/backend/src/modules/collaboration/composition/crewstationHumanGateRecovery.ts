@@ -4,7 +4,10 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { CrewStationMutationFence } from '@/platform/crewstation/mutationFence'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import type { HumanGateArtifactStore } from '../application/ports/humanGateArtifactStore'
-import { HumanGateOperationRecovery } from '../application/recoverHumanGateOperations'
+import {
+  HumanGateOperationRecovery,
+  supersededPreparationInspector,
+} from '../application/recoverHumanGateOperations'
 import { DatabaseHumanGateOperationPersistence } from '../infrastructure/humanGateOperationPersistence'
 
 /** Runs with the existing continuation owner. No second scheduler or local
@@ -36,18 +39,6 @@ export function composeCrewStationHumanGateRecovery(input: {
     operations,
     artifacts: input.artifacts,
     now: input.now,
-    preparedInspector: {
-      async inspectPreparedOperation(operation) {
-        const revision = await operations.latestGateRevision({
-          gateKind: operation.gateKind,
-          gateRef: operation.gateRef,
-        })
-        // Only a committed successor is proof that the original gate can no
-        // longer consume this preparation. Time alone does not make it stale.
-        return revision > operation.expectedGateRevision
-          ? 'cleanup-stale'
-          : 'retain-for-owner-retry'
-      },
-    },
+    preparedInspector: supersededPreparationInspector(operations),
   })
 }

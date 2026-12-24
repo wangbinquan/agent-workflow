@@ -349,7 +349,10 @@ test('hosted recovery forwards restrictions and preserves the transaction fence'
           }
         },
       },
-      '../application/recoverHumanGateOperations': { HumanGateOperationRecovery: class {} },
+      '../application/recoverHumanGateOperations': {
+        HumanGateOperationRecovery: class {},
+        supersededPreparationInspector: () => ({}),
+      },
     },
   )
   const input = {

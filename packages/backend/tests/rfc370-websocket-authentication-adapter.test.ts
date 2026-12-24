@@ -5,7 +5,6 @@ import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
 import type { ServerWebSocket } from 'bun'
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { admitDurableWorkOwner } from '@/modules/identity-access/infrastructure/local/localCredentialAdmission'
 import type { WebSocketAuthenticationParticipant } from '@/modules/identity-access/public/participants'
 import { buildWebSocketAdapter } from '@/platform/websocket/server'
@@ -17,8 +16,8 @@ import { createLogger } from '@/platform/logging/logger'
 import { mintOpaqueIdentity } from '@/platform/contracts/opaqueIdentity'
 import { describeEachProvider } from './helpers/eachProvider'
 import { composeTestProviderRealtimeRuntime } from './helpers/realtimeRuntime'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 describeEachProvider('RFC-370 selected WebSocket identity adapter', (harness) => {
   test('uses alternate credentials for upgrade, open, coalesced refresh and frame expiry', async () => {
     const { users } = tablesOf(harness.db)
@@ -32,10 +31,7 @@ describeEachProvider('RFC-370 selected WebSocket identity adapter', (harness) =>
       updatedAt: 0,
       schemaVersion: 1,
     })
-    const identityAccess = createIdentityAccessRuntime({
-      runtimeTests: composeDisabledOwnerRuntimeTests(),
-      db: harness.db,
-    })
+    const identityAccess = composeTestIdentityAccess(harness.db)
     const identity = await admitDurableWorkOwner(identityAccess, 'ws-adapter-user')
     if (identity === null) throw new Error('fixture identity missing')
     const reference = mintOpaqueIdentity<'websocket-credential'>()

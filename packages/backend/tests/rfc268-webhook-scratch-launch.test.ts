@@ -20,7 +20,6 @@ import { isTerminalTaskStatus, type CodeHostEvent } from '@agent-workflow/shared
 import { buildActor } from './helpers/auth/actor'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { createInMemoryDb } from './helpers/sqliteDatabase'
-import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { composeWebhookDispatchCore } from '../src/modules/integration/composition/webhookDispatch'
 import { createWebhookCachedRepositoryLookup } from '../src/modules/source-control/composition'
 import { createWebhookDispatchExecutionRuntime } from '../src/modules/integration/infrastructure/webhookDispatchRuntime'
@@ -40,8 +39,8 @@ import {
 } from './helpers/webhookTaskExecution'
 import { createAgent, createWorkflow, createWorkgroup } from './helpers/model/resourceWrites'
 import { createTaskTriggerQueries } from '@/modules/task-execution/infrastructure/taskTriggerQueries'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const RUNTIME = 'rfc268-opencode'
 
 const AGENT_FIELDS = {
@@ -203,7 +202,7 @@ test('RFC-268 · workflow / agent / workgroup webhook fires create real empty sc
       }
       const identityDependencies = integrationTriggerWebhookAuthorityDependencies(
         db,
-        createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
+        composeTestIdentityAccess(db),
       )
       const taskExecutionRuntime = composeTaskExecutionTestRuntime(db)
       const dispatcher = createWebhookDispatcher({
@@ -215,7 +214,7 @@ test('RFC-268 · workflow / agent / workgroup webhook fires create real empty sc
         ),
         ...createWebhookDispatchExecutionRuntime({
           digitalEmployeeWorkStart: noDigitalEmployeeWorkStart,
-          taskExecutions: createSqliteWebhookTaskExecutionParticipant({
+          taskExecutions: await createSqliteWebhookTaskExecutionParticipant({
             db,
             configPath,
             secretBox: box,

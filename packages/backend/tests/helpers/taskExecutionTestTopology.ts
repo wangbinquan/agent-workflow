@@ -1,3 +1,4 @@
+import { NO_CODE_HOST_REQUESTS, UNWATCHED_AGENT_RUNS } from './driveParticipants'
 import { testExecutionPermits } from './executionPermits'
 import { localWorkspaceGitOperations } from './workspaceGitOperations'
 import { Paths } from '@/platform/configuration/installationPaths'
@@ -54,7 +55,6 @@ import { composeLegacyTaskRunDriveBinding } from './legacyTaskRunDriveBinding'
 import { composeTaskWorkspaceExcludeProfilesFor } from './taskWorkspaceExcludeProfiles'
 import type { RunTaskOptions } from '../../src/modules/task-execution/composition/taskEngineRuntimeOptions'
 import { pickInheritableRunConfig } from '../../src/modules/task-execution/application/ports/taskExecutionTopology'
-import { createIdentityAccessRuntime } from '../../src/modules/identity-access/composition'
 import { composeTaskExecutionResourceBinding } from '../../src/modules/resource-catalog/composition/taskExecution'
 import { taskExecutionResourceDependencies } from '../../src/bootstrap/taskExecutionResourceDependencies'
 import { createTaskExecutionResourceBinding } from '../../src/modules/task-execution/infrastructure/taskExecutionResourceSnapshots'
@@ -90,11 +90,11 @@ import {
 import { TEST_MEMBER_ADMISSION } from './memberAdmission'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 import type { TaskRealtimeTopic } from '../../src/modules/task-execution/infrastructure/realtimeTopics'
 import { createNodeStatusEvents } from '../../src/modules/task-execution/infrastructure/nodeStatusEvents'
 import { testTaskRealtimeTopic } from './realtimeTopics'
+import { composeTestIdentityAccess } from './identityAccessRuntime'
 type TaskDriveRequest = Parameters<SchedulerDriverPort['drive']>[0]
 
 export function createTestRepositoryPublicationTransport(runNetwork: typeof runGit = runGit) {
@@ -119,10 +119,7 @@ export function createTestRepositoryPublicationTransport(runNetwork: typeof runG
 }
 
 export function createTaskExecutionTestIdentity(db: DbClient) {
-  const identityAccess = createIdentityAccessRuntime({
-    runtimeTests: composeDisabledOwnerRuntimeTests(),
-    db,
-  })
+  const identityAccess = composeTestIdentityAccess(db)
   return Object.freeze({
     identityAccess,
     resources: Object.freeze({
@@ -232,6 +229,7 @@ export function composeTaskExecutionTestRuntime(
     participants: createTaskExecutionRuntimeParticipants({
       memberAdmission: TEST_MEMBER_ADMISSION,
       memorySnapshots: composeTaskMemorySnapshotPort(),
+      agentRunSettled: UNWATCHED_AGENT_RUNS,
       childTaskBudget: testChildTaskBudget(persistence.childBudget),
       terminalWatch: testTaskTerminalWatch(db),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
@@ -467,6 +465,8 @@ export function runTaskWithRealTestTopology(
     participants: createTaskExecutionRuntimeParticipants({
       memberAdmission: TEST_MEMBER_ADMISSION,
       memorySnapshots: composeTaskMemorySnapshotPort(),
+      agentRunSettled: options.agentRunSettled ?? UNWATCHED_AGENT_RUNS,
+      codeHostRequests: options.codeHostRequests ?? NO_CODE_HOST_REQUESTS,
       childTaskBudget: testChildTaskBudget(persistence.childBudget),
       terminalWatch: testTaskTerminalWatch(options.db),
       historyRestrictions: epoch2RuntimeTestPorts(options.db).historyRestrictions,
@@ -525,6 +525,8 @@ export function runTaskWithRealTestTopology(
     {
       memorySnapshots: composeTaskMemorySnapshotPort(),
       ...options,
+      agentRunSettled: options.agentRunSettled ?? UNWATCHED_AGENT_RUNS,
+      codeHostRequests: options.codeHostRequests ?? NO_CODE_HOST_REQUESTS,
       realtime,
       nodeStatus,
       nodeRunPrompts,
@@ -595,7 +597,6 @@ export function runTaskWithRealTestTopology(
               commitPushMaxRepairRetries: options.commitPushMaxRepairRetries,
               commitPushDiffMaxBytes: options.commitPushDiffMaxBytes,
               commitPushLang: options.commitPushLang,
-              agentRunSettled: options.agentRunSettled,
             }),
           ),
           workgroup: composeTestChildLaunchWorkgroup(options.db),

@@ -30,7 +30,7 @@ import { SYSTEM_USER_ID } from '@agent-workflow/shared'
 import type { SchedulerDriverPort } from '@/modules/task-execution/public/commands'
 import type { TaskLifecycleAlertNotices } from '@/modules/task-execution/public/types'
 import type { RequestAuthority } from '@/modules/identity-access/public/participants'
-import { actorOfDirectAuthority } from '@/modules/identity-access/composition/authentication'
+import { actorOfDirectAuthority } from '@/modules/identity-access/infrastructure/local/localCredentialAdmission'
 import {
   assertRollbackBaselinesPresent,
   rollbackRunsForContinuation,

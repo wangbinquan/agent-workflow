@@ -123,6 +123,17 @@ export interface IdentityUserOperationDeps {
   readonly afterDisabled: (input: { userId: string; at: number }) => Promise<void>
 }
 
+/** A disabled account loses its sessions first; what else of it still runs is ended after that. */
+export function endAccessOfDisabledUser(input: {
+  readonly sessions: { revokeAllSessionsForUser(userId: string, at: number): Promise<unknown> }
+  readonly afterRevoked: (userId: string) => Promise<void>
+}): (disabled: { userId: string; at: number }) => Promise<void> {
+  return async ({ userId, at }) => {
+    await input.sessions.revokeAllSessionsForUser(userId, at)
+    await input.afterRevoked(userId)
+  }
+}
+
 function descriptorBase<I, O>(input: {
   id: string
   summary: string

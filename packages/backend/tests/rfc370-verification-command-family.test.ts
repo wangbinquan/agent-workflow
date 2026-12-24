@@ -786,7 +786,7 @@ describe('RFC-370 verification command composition contract', () => {
       expect(properties[0]!.initializer.getText(source)).toBe(receiver + '.verificationCommands')
     }
   })
-  test('the module requires the family and creates it with the original evidence before parsing its profile', () => {
+  test('the module requires the family and creates it with the original evidence; the profile arrives parsed', () => {
     const source = readSource('modules/development-automation/composition.ts')
     const options = source.statements.find(
       (node): node is ts.InterfaceDeclaration =>
@@ -808,10 +808,9 @@ describe('RFC-370 verification command composition contract', () => {
     expect(calls[0]!.arguments[0]!.getText(source).replace(/\s/g, '')).toBe(
       'deps.verificationCommands.create({evidence})',
     )
-    const argument = calls[0]!.arguments[1]!
-    expect(argument.getText(source).replace(/\s/g, '')).toBe(
-      '{workspacePath:input.workspacePath,profile:verificationProfileContentSchema.parse(input.profile),}',
-    )
+    // RFC-737: the port takes the parsed content (`VerificationProfileContent`), so it is parsed once, by its reader.
+    expect(calls[0]!.arguments[1]!.getText(source)).toBe('input')
+    expect(source.text).not.toContain('verificationProfileContentSchema.parse')
     expect(source.text).not.toContain("from './infrastructure/verificationRunner'")
     expect(source.text).not.toContain('createRepoScriptResolver')
     const policy = readSource('modules/development-automation/application/verificationRunner.ts')

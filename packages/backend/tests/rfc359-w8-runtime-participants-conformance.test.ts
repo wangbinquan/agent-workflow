@@ -1,3 +1,4 @@
+import { NO_CODE_HOST_REQUESTS, UNWATCHED_AGENT_RUNS } from './helpers/driveParticipants'
 import { testExecutionPermits } from './helpers/executionPermits'
 import { localWorkspaceGitOperations } from './helpers/workspaceGitOperations'
 import { Paths } from '@/platform/configuration/installationPaths'
@@ -145,7 +146,12 @@ const INFRASTRUCTURE = resolve(
   'infrastructure',
 )
 
-const read = (name: string): string => readFileSync(resolve(INFRASTRUCTURE, name), 'utf8')
+/** RFC-737: the participants are assembled in composition. */
+const readParticipants = (): string =>
+  readFileSync(
+    resolve(INFRASTRUCTURE, '../composition/taskExecutionRuntimeParticipants.ts'),
+    'utf8',
+  )
 
 /**
  * RFC-359 AC-1（第 11 刀勘察）—— **去注释**之后再做源码断言。
@@ -201,6 +207,8 @@ function sharedInput(
     // RFC-535: the session's terminal watch is likewise a direct dependency the factory only hands on.
     terminalWatch: createTaskTerminalWatch(),
     memorySnapshots: composeTaskMemorySnapshotPort(),
+    agentRunSettled: UNWATCHED_AGENT_RUNS,
+    codeHostRequests: NO_CODE_HOST_REQUESTS,
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
     db,
     taskRunBinding: composeLegacyTaskRunDriveBinding({
@@ -601,7 +609,7 @@ describeEachProvider('RFC-359 W8 —— runtime 参与者双引擎对拍', (harn
 // provider 中立的（同步取号 + `await db.select(...)`），不许为了「更快一点」改回同步读——
 // 那会重新把顺序正确性挂在一个引擎的特性上。
 test('第 12 刀 · 参与者已合一：仓里只剩一份实现，两个组合根各绑各的端口', () => {
-  const participants = read('taskExecutionRuntimeParticipants.ts')
+  const participants = readParticipants()
   const provider = readFileSync(
     resolve(
       import.meta.dir,
@@ -686,7 +694,7 @@ test('第 12 刀 · 参与者已合一：仓里只剩一份实现，两个组合
 // 单进程装了进程内注册表，持久化租约装了执行模块的注册表。按 plan §5fq，这种差异的处方是
 // 端口 + 两个绑定，不是两份实现。下面这条锁的正是「差异只在端口上」。
 test('第 12 刀 · 引擎差异只剩三个端口：认领策略 / 活跃度 / 停机票据', () => {
-  const participants = codeOnly(read('taskExecutionRuntimeParticipants.ts'))
+  const participants = codeOnly(readParticipants())
   const provider = codeOnly(
     readFileSync(
       resolve(
@@ -748,11 +756,11 @@ test('第 12 刀 · 引擎差异只剩三个端口：认领策略 / 活跃度 / 
 })
 
 test('第 12 刀 · drive 的内核是同一份：一处 driveTaskEngineApplication、一台子任务铸造机', () => {
-  const participants = read('taskExecutionRuntimeParticipants.ts')
+  const participants = readParticipants()
   expect(participants).toContain(
-    "import { driveTaskEngineApplication } from '../composition/taskEngineApplication'",
+    "import { driveTaskEngineApplication } from './taskEngineApplication'",
   )
-  expect(participants).toContain('await driveTaskEngineApplication(')
+  expect(participants.match(/\bdriveTaskEngineApplication\(/g)).toHaveLength(1)
   expect(participants).toContain('wrapperRuntimeFactory: composeWrapperRuntime')
   expect(participants).toContain('mergeRecoveryFactory: composeExecutionMergeRecovery')
   // RFC-695: the participant builds the application use case once over the launch store's dependencies.

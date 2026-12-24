@@ -14,12 +14,11 @@ import type { Hono } from 'hono'
 import { ulid } from 'ulid'
 
 import { createSession } from './helpers/auth/sessionStore'
-import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { admittedCommandContext } from './helpers/identityAccessAuthority'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import { createUser } from './helpers/userFixture'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const DAEMON_TOKEN = '7'.repeat(64)
 
 async function request(
@@ -120,10 +119,7 @@ describeEachProviderHttpApplication(
       ).toBe(403)
       expect((await request(app, session.token, '/api/cached-repos')).status).toBe(403)
 
-      const identity = createIdentityAccessRuntime({
-        db,
-        runtimeTests: composeDisabledOwnerRuntimeTests(),
-      })
+      const identity = composeTestIdentityAccess(db)
       const context = await admittedCommandContext(
         identity,
         { userId: admin.id, source: 'session' },

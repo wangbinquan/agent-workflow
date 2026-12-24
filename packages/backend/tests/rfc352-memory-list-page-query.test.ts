@@ -18,7 +18,6 @@ import { expect, test } from 'bun:test'
 import { buildActor, type Actor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { composeMemoryCatalogOperations } from '../src/modules/memory/infrastructure/memoryCatalogOperations'
 import type { MemoryCatalogOperations } from '../src/modules/memory/public/operations'
 import {
@@ -27,8 +26,8 @@ import {
   resourceScopeAuthority,
 } from './helpers/resourceScopeAuthority'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 function actorOfRole(role: 'admin' | 'user', id = `u_${role}`): Actor {
   return buildActor({
     user: { id, username: id, displayName: id, role, status: 'active' },
@@ -41,8 +40,7 @@ function catalogOf(db: PersistenceDb): MemoryCatalogOperations {
     realtime: createMemoriesRealtimeTopic(),
     accounts: createAccountDirectoryReads,
     db,
-    contexts: createIdentityAccessRuntime({ db, runtimeTests: composeDisabledOwnerRuntimeTests() })
-      .contexts,
+    contexts: composeTestIdentityAccess(db).contexts,
     authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
     repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
   })

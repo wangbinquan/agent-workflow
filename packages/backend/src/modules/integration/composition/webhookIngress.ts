@@ -1,7 +1,7 @@
 import type { CrewStationEventIngress } from './crewstationEvents'
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { WebhookIngressEventCenter } from '../application/ports/webhookIngressEventCenter'
-import type { WebhookDispatcher } from '../application/ports/webhookDispatcher'
+import type { VerifiedWebhookIngressDependencies } from '../application/ports/verifiedWebhookIngress'
 import { createCodeHostWebhookReceiver } from '../application/receiveCodeHostWebhook'
 import {
   createWebhookDeliveryReplay,
@@ -64,69 +64,64 @@ export function composeWebhookDeliveryRuntimeFor(
   })
 }
 
-/**
- * Bootstrap binds the existing transport availability gate and downstream
- * workers. RFC-370 v3 V8: a hosted deployment (one that supplies the
- * CrewStation event ingress) receives code-host events only through
- * CrewStation, so it has no direct webhook ingress at all.
- */
-export function composeWebhookIngressTransport(input: {
+/** What a received or replayed delivery tells the event center. */
+function deliveryEvents(eventCenter: WebhookIngressEventCenter) {
+  return {
+    observe: (observation) => eventCenter.commands.observe(observation),
+    notify: (deliveryId) => eventCenter.worker.runOneNotification(deliveryId),
+    nudge: () => eventCenter.observerControl.nudgeSource({ id: 'code-host.activity', revision: 1 }),
+  } satisfies VerifiedWebhookIngressDependencies['events']
+}
+
+interface WebhookIngressTransportInput {
   readonly webhookIngressPersistence: WebhookIngressPersistence
   /** RFC-527: the deployment's selection, given explicitly; standalone states `null`. */
   readonly crewStationEvents: CrewStationEventIngress | null
-  readonly secretBox?: SecretBox
-  readonly digitalEmployeeEventCenter?: WebhookIngressEventCenter
-  readonly webhookDispatcher?: WebhookDispatcher
-  readonly webhookTerminalControl?: MrTerminalControl
+  readonly secretBox: SecretBox
+  readonly digitalEmployeeEventCenter: WebhookIngressEventCenter
+  readonly webhookTerminalControl: Pick<MrTerminalControl, 'wake'>
   /** RFC-437：入站接收的限流器；缺省按两档默认速率新建（用例注入假时钟时传入）。 */
   readonly limiters?: WebhookRateLimiters
   /** RFC-712: the application's work admission — the recording and its detached effects run through it. */
   readonly work: ApplicationWork
   /** RFC-712: where a verified delivery waits while the admission is closed. */
   readonly spool: WebhookDeliverySpool
-}) {
-  const eventCenter = input.digitalEmployeeEventCenter
-  const enabled =
-    input.crewStationEvents === null &&
-    !!input.secretBox &&
-    !!input.webhookDispatcher &&
-    eventCenter !== undefined
-  const verifiedIngress =
-    !enabled || eventCenter === undefined
-      ? undefined
-      : createVerifiedWebhookIngress({
-          persistence: {
-            accept: (command) => input.webhookIngressPersistence.acceptVerifiedDelivery(command),
-          },
-          audit: input.webhookIngressPersistence.deliveries,
-          events: {
-            observe: async (observation) => await eventCenter.commands.observe(observation),
-            notify: (deliveryId) => eventCenter.worker.runOneNotification(deliveryId),
-            nudge: () =>
-              eventCenter.observerControl.nudgeSource({ id: 'code-host.activity', revision: 1 }),
-          },
-          wakeTerminalControl: (effectId) => input.webhookTerminalControl?.wake(effectId),
-          now: () => Date.now(),
-          work: input.work,
-        })
-  const secretBox = input.secretBox
-  // RFC-437：入站接收用例。装配缺件（无密钥箱或无已验证接收）时不构造，绑定随之不挂载入站面——
-  // 对齐 OIDC 的自我跳过惯例：管理面会以显式错误提示，而不是留一个必 500 的公开路由。
-  const receiver =
-    secretBox === undefined || verifiedIngress === undefined
-      ? undefined
-      : createCodeHostWebhookReceiver({
-          persistence: input.webhookIngressPersistence,
-          unseal: (secretEnc) => secretBox.unseal(secretEnc),
-          verifiedIngress,
-          limiters: input.limiters ?? createWebhookRateLimiters(),
-          work: input.work,
-          spool: input.spool,
-        })
+}
+
+/** RFC-437：直接入口的两件——已验证投递的接收，和它前面的入站接收用例。 */
+function composeDirectIngress(input: WebhookIngressTransportInput) {
+  const verifiedIngress = createVerifiedWebhookIngress({
+    persistence: {
+      accept: (command) => input.webhookIngressPersistence.acceptVerifiedDelivery(command),
+    },
+    audit: input.webhookIngressPersistence.deliveries,
+    events: deliveryEvents(input.digitalEmployeeEventCenter),
+    wakeTerminalControl: (effectId) => input.webhookTerminalControl.wake(effectId),
+    now: () => Date.now(),
+    work: input.work,
+  })
+  const receiver = createCodeHostWebhookReceiver({
+    persistence: input.webhookIngressPersistence,
+    unseal: (secretEnc) => input.secretBox.unseal(secretEnc),
+    verifiedIngress,
+    limiters: input.limiters ?? createWebhookRateLimiters(),
+    work: input.work,
+    spool: input.spool,
+  })
+  return { verifiedIngress, receiver }
+}
+
+/**
+ * RFC-370 v3 V8: a hosted deployment (one that supplies the CrewStation event ingress) receives code-host events only
+ * through CrewStation, so it has no direct webhook ingress at all (`null`; the binding then mounts no route).
+ */
+export function composeWebhookIngressTransport(input: WebhookIngressTransportInput) {
+  const { verifiedIngress, receiver } =
+    input.crewStationEvents === null
+      ? composeDirectIngress(input)
+      : { verifiedIngress: null, receiver: null }
   return Object.freeze({
-    webhookIngressPersistence: input.webhookIngressPersistence,
     crewStationEvents: input.crewStationEvents,
-    secretBox,
     verifiedIngress,
     receiver,
     // RFC-712: the spool's replay through this ingress, run by the application's `webhook-spool-replay` handle.
@@ -134,27 +129,18 @@ export function composeWebhookIngressTransport(input: {
   })
 }
 
-/**
- * RFC-437：投递重放的可用性与原路由同一条件——事件中心与分发器都已接线；
- * 不看密钥箱与托管事件入口。不可用时返回 undefined，绑定报 409 `webhook-ingress-unavailable`。
- */
+/** RFC-437：投递重放。两种部署都有，与有没有直接入口无关。 */
 export function composeWebhookDeliveryReplay(input: {
   readonly webhookDeliveryRuntime: WebhookDeliveryRuntime
-  readonly digitalEmployeeEventCenter?: WebhookIngressEventCenter
-  readonly webhookDispatcher?: WebhookDispatcher
-  readonly webhookTerminalControl?: MrTerminalControl
+  readonly digitalEmployeeEventCenter: WebhookIngressEventCenter
+  readonly webhookTerminalControl: Pick<MrTerminalControl, 'wake'>
   /** RFC-712: the replay's event notifications run through the application's work admission. */
   readonly work: ApplicationWork
-}): WebhookDeliveryReplay | undefined {
-  const eventCenter = input.digitalEmployeeEventCenter
-  if (eventCenter === undefined || input.webhookDispatcher === undefined) return undefined
+}): WebhookDeliveryReplay {
   return createWebhookDeliveryReplay({
     runtime: input.webhookDeliveryRuntime,
-    events: {
-      observe: async (observation) => await eventCenter.commands.observe(observation),
-      notify: (deliveryId) => eventCenter.worker.runOneNotification(deliveryId),
-    },
-    wakeTerminalControl: (effectId) => input.webhookTerminalControl?.wake(effectId),
+    events: deliveryEvents(input.digitalEmployeeEventCenter),
+    wakeTerminalControl: (effectId) => input.webhookTerminalControl.wake(effectId),
     now: () => Date.now(),
     work: input.work,
   })

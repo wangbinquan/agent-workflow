@@ -77,15 +77,7 @@ function buildGateway(
 
   const branch = createNodeBranchActivationPorts(state)
   return new NodeExecutionGateway(new ClosedNodeExecutorRegistry(executors), {
-    async judge(request) {
-      const outcome = await judgeBranchActivation(
-        branch,
-        request.node,
-        request.iteration,
-        request.containerRunId,
-      )
-      return outcome === null ? { kind: 'active' } : { kind: 'inactive', outcome }
-    },
+    judge: (request) => judgeBranchActivation(branch, request),
   })
 }
 

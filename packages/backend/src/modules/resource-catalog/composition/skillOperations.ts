@@ -17,7 +17,7 @@ import type { SkillContentReader } from '../application/skills/contentReader'
 import type { SkillCreationContentStore } from '../application/skills/creationContentStore'
 import type { SkillVersionContentStore } from '../application/skills/versionContentStore'
 import { createSkillZipImportParticipant } from '../infrastructure/skillZipImportAdapter'
-import { createSkillOperationDescriptors } from './catalogOperationDescriptors'
+import { createSkillOperationDescriptors } from '../application/catalogOperationDescriptors'
 import type { SkillOperationContext } from '../public/participants'
 import type { SkillZipImportParticipant } from '../application/skills/operationContracts'
 

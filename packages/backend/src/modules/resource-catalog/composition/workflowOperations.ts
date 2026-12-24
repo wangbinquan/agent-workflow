@@ -28,7 +28,7 @@ import type {
   SkillContentAvailability,
   SkillVersionPresenceQueries,
 } from '../application/skills/contentAvailability'
-import { createWorkflowOperationDescriptors } from './catalogOperationDescriptors'
+import { createWorkflowOperationDescriptors } from '../application/catalogOperationDescriptors'
 import type { WorkflowOperationContext } from '../public/participants'
 import {
   createWorkflowReferenceAdmissionPort,

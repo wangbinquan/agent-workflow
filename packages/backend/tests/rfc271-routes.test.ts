@@ -40,7 +40,7 @@ const OPERATIONS = readFileSync(
     'src',
     'modules',
     'resource-catalog',
-    'composition',
+    'application',
     'catalogOperationDescriptors.ts',
   ),
   'utf8',

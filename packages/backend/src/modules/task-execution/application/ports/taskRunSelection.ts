@@ -66,10 +66,7 @@ export interface TaskRunRootSelection {
 }
 
 export interface TaskRunDriveBinding {
-  bind(
-    request: TaskDriveRequest,
-    owners: TaskRunOwnerDependencies,
-  ): BoundTaskRunFamilies | Promise<BoundTaskRunFamilies>
+  bind(request: TaskDriveRequest, owners: TaskRunOwnerDependencies): Promise<BoundTaskRunFamilies>
 }
 
 export interface TaskRunRootBinding {

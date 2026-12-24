@@ -108,8 +108,10 @@ export interface CreateIdentityAccessRuntimeInput {
    * runtime tests running.
    */
   readonly runtimeTests: DisabledOwnerRuntimeTests
-  readonly events?: RuntimeIdentityAccessEventSink
-  readonly presenceProjection?: RuntimePresenceProjectionSink
+  /** Hears of a changed authority: the daemon ends the connections it covers; the command line has none. */
+  readonly events: RuntimeIdentityAccessEventSink
+  /** Hears who came and went; the command line has nobody online. */
+  readonly presenceProjection: RuntimePresenceProjectionSink
   readonly id?: () => string
   readonly now?: () => number
 }
@@ -145,7 +147,7 @@ export function createIdentityAccessRuntime(
     clock: presenceClock,
     observer: {
       presenceChanged(changes) {
-        input.presenceProjection?.publish(changes)
+        input.presenceProjection.publish(changes)
       },
     },
   })
@@ -176,7 +178,7 @@ export function createIdentityAccessRuntime(
       systemUserId: SYSTEM_USER_ID,
       events: {
         authorityRevisionChanged(event) {
-          input.events?.authorityRevisionChanged({
+          input.events.authorityRevisionChanged({
             userId: event.subjectRef.userId,
             revision: event.revision,
             onFailure(error) {

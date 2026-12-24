@@ -21,7 +21,7 @@
 //     throws RAW and each site keeps its own catch (markMergeFailed helper).
 //
 // Conflict resolution and physical workspace operations are explicit inputs.
-import { isolationCreateRequest } from './isolationEffectRequest'
+import { isolationCreateRequest, isolationRepositories } from './isolationEffectRequest'
 import type { CanonRepo, IsoHandle, IsoRepo } from '../../application/ports/isolationHandle'
 import type {
   IsolatedAgentRunBinding,
@@ -56,12 +56,7 @@ export async function createIsoUnderLock(args: {
 }): Promise<IsoHandle> {
   const scope = await args.binding.workspace.acquire({
     taskId: args.taskId,
-    repositories: args.canonRepos.map((repo) => ({
-      repositoryRef: repo.repoPath,
-      workspaceRef: repo.worktreePath,
-      mount: repo.mountPath,
-      baseBranch: repo.baseBranch,
-    })),
+    repositories: isolationRepositories(args.canonRepos),
   })
   // 聚合在锁外（纯读）；快照在锁内（防 sibling merge-back 推进 canonical）。
   const forcedContainerPaths = await args.binding.artifactPaths.forcedPaths(args.taskId)

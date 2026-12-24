@@ -57,30 +57,14 @@ function runtimeOf(coordinator: unknown) {
   return (coordinator as { options: DefaultTaskDriveCoordinatorOptions }).options.runtime
 }
 
-test('selection does no read; local startup stays sync and selected start preserves receiver and four independent reads', async () => {
+test('selection does no read; a start keeps the receiver and reads four times, each on its own', async () => {
   let calls = 0
-  const source = {
-    read() {
-      expect(this).toBe(source)
-      calls++
-      return {
-        ...DEFAULT_CONFIG,
-        defaultRuntime: 'local',
-        subagentLiveCapture: { pollMs: 42, consecutiveFailureLimit: 2 },
-      }
-    },
-  }
-  const local = composeTaskLaunchConfiguration({ kind: 'local-sync', queries: source })
-  expect(calls).toBe(0)
-  expect(local.start()).not.toBeInstanceOf(Promise)
-  expect(calls).toBe(4)
-  expect(local.selectedQueries).toBeUndefined()
   const gate = Promise.withResolvers<void>()
   const entered = Promise.withResolvers<void>()
   const selected = {
     async read() {
       expect(this).toBe(selected)
-      const index = calls++ - 4
+      const index = calls++
       if (index === 1) {
         entered.resolve()
         await gate.promise
@@ -98,12 +82,10 @@ test('selection does no read; local startup stays sync and selected start preser
       }
     },
   }
-  const binding = composeTaskLaunchConfiguration({ kind: 'selected', queries: selected })
-  expect(binding.initialRuntime()).toEqual({})
-  expect(binding.initialStart()).toEqual({})
-  expect(calls).toBe(4)
+  const binding = composeTaskLaunchConfiguration(selected)
+  expect(calls).toBe(0)
   let settled = false
-  const pending = Promise.resolve(binding.start()).then((value) => {
+  const pending = binding.start().then((value) => {
     settled = true
     return value
   })
@@ -112,7 +94,7 @@ test('selection does no read; local startup stays sync and selected start preser
     expect(settled).toBe(false)
     gate.resolve()
     const value = await pending
-    expect(calls).toBe(8)
+    expect(calls).toBe(4)
     expect(value.subagentLiveCapture?.pollMs).toBe(100)
     expect(value.commitPush?.runtime).toBe('commit-1')
     expect(value.defaultRuntime).toBe('runtime-2')
@@ -159,11 +141,11 @@ for (const failureIndex of [0, 1, 2, 3]) {
   })
 }
 
-test('default file binding exposes the same sync source; explicit overrides and selected persistence never acquire it', async () => {
+test('the file binding reads its file; an explicit reader takes its place', async () => {
   const path = join(home(), 'config.json')
   writeFileSync(path, JSON.stringify({ defaultRuntime: 'local' }))
   const local = composeApplicationConfigurationBinding({ kind: 'file', configPath: path })
-  expect(local.synchronousQueries?.read().defaultRuntime).toBe('local')
+  expect((await local.queries.read()).defaultRuntime).toBe('local')
   const other = {
     read() {
       expect(this).toBe(other)
@@ -175,25 +157,7 @@ test('default file binding exposes the same sync source; explicit overrides and 
     configPath: path,
     queries: other,
   })
-  expect(override.synchronousQueries).toBeUndefined()
   expect((await override.queries.read()).defaultRuntime).toBe('explicit')
-  const persistence = {
-    load: async () => ({ ...DEFAULT_CONFIG }),
-    previewPatch: async () => ({ ...DEFAULT_CONFIG }),
-    applyPatch: async () => ({ ...DEFAULT_CONFIG }),
-  }
-  const selected = composeApplicationConfigurationBinding({
-    kind: 'selected',
-    persistence,
-    notificationKey: 'selected:configuration',
-  })
-  expect(selected.synchronousQueries).toBeUndefined()
-  expect(() =>
-    composeTaskLaunchConfiguration({
-      kind: 'selected',
-      queries: {} as TaskLaunchConfigurationQueries,
-    }),
-  ).toThrow('task-launch-configuration-incomplete')
 })
 
 describeEachProvider('RFC-370 selected task caller and repository budget closure', (harness) => {
@@ -537,10 +501,10 @@ describeEachProvider('RFC-370 selected task caller and repository budget closure
       await awaitTaskDriverIdle(taskId)
       expect(reads).toBe(4)
       expect(drives).toHaveLength(1)
-      expect(drives[0]?.defaultRuntime).toBe('continued-1')
-      expect(drives[0]?.commitPushRuntime).toBe('commit-0')
-      expect(drives[0]?.maxActiveChildTasks).toBe(42)
-      expect(drives[0]?.subagentLiveCapture).toEqual({ pollMs: 103, consecutiveFailureLimit: 4 })
+      expect(drives[0]?.subagentLiveCapture).toEqual({ pollMs: 100, consecutiveFailureLimit: 4 })
+      expect(drives[0]?.commitPushRuntime).toBe('commit-1')
+      expect(drives[0]?.defaultRuntime).toBe('continued-2')
+      expect(drives[0]?.maxActiveChildTasks).toBe(43)
       expect(drives[0]?.defaultNodeRetries).toBe(0)
       expect(
         await harness.db

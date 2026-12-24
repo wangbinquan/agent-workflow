@@ -4,7 +4,10 @@ import type { CollaborationTaskRolePolicy } from '../application/ports/collabora
 import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
 import type { HumanGateTaskLockPort } from './required-ports'
 import { requireCommittedReviewArtifactReader } from '../application/commandContext'
-import { createClarifyFollowupOperations } from '../application/clarifyFollowup'
+import {
+  createClarifyFollowupOperations,
+  roundDetailWithFollowup,
+} from '../application/clarifyFollowup'
 import { createClarifyFollowupStore } from '../infrastructure/clarifyFollowupStore'
 import type {
   ClarifyFollowupActivity,
@@ -79,7 +82,7 @@ export function composeCollaborationRouteOperations(input: {
   readonly taskLock: HumanGateTaskLockPort
   readonly db: PersistenceDb
   readonly context: CollaborationRouteContext
-  readonly followupGenerator?: ClarifyFollowupGenerator
+  readonly followupGenerator: ClarifyFollowupGenerator
   /**
    * RFC-697: the application's follow-up registry (bootstrap's task bundle builds it once) — the follow-up operations
    * register their generations in it and the route seal refuses while one runs.
@@ -105,29 +108,18 @@ export function composeCollaborationRouteOperations(input: {
       read: (finalPath) => requireCommittedReviewArtifactReader(input.context).read(finalPath),
     },
   })
-  const followup =
-    input.followupGenerator &&
-    createClarifyFollowupOperations(
-      createClarifyFollowupStore(input.db, input.taskExecutionParticipants, events),
-      input.followupGenerator,
-      input.clarifyFollowups,
-      { work: input.work, events: createClarifyFollowupEvents(input.realtime) },
-    )
+  const followup = createClarifyFollowupOperations(
+    createClarifyFollowupStore(input.db, input.taskExecutionParticipants, events),
+    input.followupGenerator,
+    input.clarifyFollowups,
+    { work: input.work, events: createClarifyFollowupEvents(input.realtime) },
+  )
   return bindCollaborationRouteContext(input.context, {
     ...persistence,
     clarify: {
       ...persistence.clarify,
-      ...(followup
-        ? {
-            followup,
-            // RFC-372 O8: the round detail is where viewers read the generation state.
-            detail: async (intermediaryNodeRunId: string) => {
-              const round = await persistence.clarify.detail(intermediaryNodeRunId)
-              const status = followup.status(intermediaryNodeRunId)
-              return status ? { ...round, followup: status } : round
-            },
-          }
-        : {}),
+      followup,
+      detail: roundDetailWithFollowup(persistence.clarify.detail, followup),
     },
   })
 }

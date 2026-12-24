@@ -33,12 +33,12 @@ import { buildActor, type Actor } from './helpers/auth/actor'
 import {
   actorOfDirectAuthority,
   admitDaemonIdentity,
-} from '@/modules/identity-access/composition/authentication'
+} from '@/modules/identity-access/infrastructure/local/localCredentialAdmission'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
+import type { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const DAEMON_SOURCE = resolve(import.meta.dir, '..', 'src', 'bootstrap', 'daemonApplication.ts')
 
 /** daemon 组合根当年手捏的那个投影，逐字段照抄。 */
@@ -61,10 +61,7 @@ let identityAccess: ReturnType<typeof createIdentityAccessRuntime>
 describeEachProvider('RFC-349 — PostgreSQL daemon 的系统身份', (harness) => {
   beforeEach(() => {
     db = harness.db
-    identityAccess = createIdentityAccessRuntime({
-      runtimeTests: composeDisabledOwnerRuntimeTests(),
-      db,
-    })
+    identityAccess = composeTestIdentityAccess(db)
   })
 
   test('正式 admit 出来的身份能穿过两种生产接线，账号事实与手捏常量一致', async () => {
@@ -151,7 +148,16 @@ describeEachProvider('RFC-349 — PostgreSQL daemon 的系统身份', (harness) 
         resolve(import.meta.dir, '../src/bootstrap/daemonModules/providerCore.ts'),
         'utf8',
       ),
-    ).toContain('await admitDaemonIdentity(identityAccess)')
+    ).toContain('daemonActor: (errorCode) => requireDaemonActor(identityAccess, errorCode),')
+    expect(
+      readFileSync(
+        resolve(
+          import.meta.dir,
+          '../src/modules/identity-access/infrastructure/local/localCredentialAdmission.ts',
+        ),
+        'utf8',
+      ),
+    ).toContain('const identity = await admitDaemonIdentity(identityAccess)')
     expect(
       /\b(?:buildActor|actorFromAccount)\(/.test(source),
       'daemon 组合根又手捏 actor 了 ⇒ 注册表不认它，交给 authorityFor / resourceAuthorityFor 必炸',

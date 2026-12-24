@@ -36,7 +36,7 @@ const BUDGETS: readonly VocabularyBudget[] = [
     layers: ['application', 'domain'],
     vocabulary: PERMISSIONS,
     vocabularyName: 'Permission',
-    why: 'DE-04：响应规则的启动权限门原本写死 development-automation 的 `development-missions:launch`。权限点属于声明它的那个 context；event-center 只该问「这一类目标要哪个权限点」，对应关系作为数据由装配层给出（composition.ts 的 DEFAULT_TARGET_LAUNCH_PERMISSIONS）。',
+    why: 'DE-04：响应规则的启动权限门原本写死 development-automation 的 `development-missions:launch`。权限点属于声明它的那个 context；event-center 只该问「这一类目标要哪个权限点」，对应关系作为数据由装配层给出（RFC-737 起由 bootstrap 点名，模块里没有内置的一份）。',
   },
 ]
 

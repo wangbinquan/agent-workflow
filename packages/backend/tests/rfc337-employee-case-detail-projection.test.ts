@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { projectDevelopmentEmployeeCaseDetail } from '@/modules/development-automation/composition/employeeCaseDetailProjection'
+import { projectDevelopmentEmployeeCaseDetail } from '@/modules/development-automation/application/employeeCaseDetailProjection'
 import { projectEmployeeCaseArtifacts } from '@/modules/digital-employee/application/runtimeService'
 import type {
   EmployeeCaseDetailInputProjection,

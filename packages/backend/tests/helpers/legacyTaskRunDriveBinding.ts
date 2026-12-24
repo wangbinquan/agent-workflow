@@ -8,10 +8,8 @@ import {
   createLocalTaskRunConfigurationBridge,
   type LocalTaskRunFamilyFactories,
 } from '@/modules/task-execution/composition/localTaskRunSelection'
-import {
-  bindTaskRunRootSelection,
-  type TaskRunDriveBinding,
-} from '@/modules/task-execution/composition/taskRunSelection'
+import type { TaskRunDriveBinding } from '@/modules/task-execution/application/ports/taskRunSelection'
+import { bindTaskRunRootSelection } from '@/modules/task-execution/application/taskRunSelection'
 
 /** A case's complete native factory vocabulary: the two families and the per-drive content owners. */
 export interface LegacyTaskRunComposition extends LocalTaskRunFamilyFactories {

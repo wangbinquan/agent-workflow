@@ -56,14 +56,11 @@ const NOT_FOUND = { error: 'not-found' } as const
 
 export function mountWebhookIngressRoutes(
   app: Hono,
-  deps: { readonly receiver?: CodeHostWebhookReceiver },
+  deps: { readonly receiver: CodeHostWebhookReceiver | null },
 ): void {
   const receiver = deps.receiver
-  if (receiver === undefined) {
-    // 对齐 OIDC 的自我跳过惯例：装配缺件时不挂载入站面，
-    // 管理面（批次二）会以显式错误提示，而不是留一个必 500 的公开路由。
-    return
-  }
+  // RFC-370 v3 V8：托管部署没有直接入口，不挂载这条公开路由。
+  if (receiver === null) return
 
   registerRoute(
     app,

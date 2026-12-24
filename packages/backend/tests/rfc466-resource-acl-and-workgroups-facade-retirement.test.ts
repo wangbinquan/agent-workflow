@@ -91,7 +91,7 @@ describe('RFC-466 —— 原消费方改取 owner 的合同', () => {
     // RFC-470: the implementation moved to resource-catalog (it satisfies task-execution's port structurally).
     expect(
       read('modules/resource-catalog/infrastructure/agentLaunchResourceOperations.ts'),
-    ).toContain(") => canViewResource(db, actor, 'workflow', workflow),")
+    ).toContain(") => authorization.canViewResource(actor, 'workflow', workflow),")
     expect(read('modules/task-execution/composition/providerRuntime.ts')).toContain(
       'taskRouteLaunchDependencies.agent.resources.canViewWorkflow(actor, workflow)',
     )

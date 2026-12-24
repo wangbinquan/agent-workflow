@@ -28,10 +28,8 @@ import { join } from 'node:path'
 import {
   actorOfDirectAuthority,
   admitDaemonIdentity,
-} from '@/modules/identity-access/composition/authentication'
+} from '@/modules/identity-access/infrastructure/local/localCredentialAdmission'
 import { createInMemoryDb } from './helpers/sqliteDatabase'
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
 import { composeTaskExecutionResourceBinding } from '@/modules/resource-catalog/composition/taskExecution'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
@@ -69,6 +67,7 @@ import { createTestHostTaskLaunchKernel } from './helpers/hostTaskLaunchKernel'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { workflowNameExpression } from './helpers/executionResourceQueries'
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
 const roots: string[] = []
 const taskIds: string[] = []
@@ -302,10 +301,7 @@ describe('RFC-310 human-reviewed digital employee TaskEngine system mock E2E', (
       // RFC-359 AC-1（plan §5hl）：宿主任务启动合一到启动内核——组合根怎么取身份，
       // 这条 e2e 就怎么取（`admitDaemonIdentity` → `__system__`），装配与
       // `bootstrap/daemonModules/taskExecution.ts` 的 `hostTasks` 同形。
-      const identityAccess = createIdentityAccessRuntime({
-        runtimeTests: composeDisabledOwnerRuntimeTests(),
-        db,
-      })
+      const identityAccess = composeTestIdentityAccess(db)
       const admitted = await admitDaemonIdentity(identityAccess)
       if (admitted === null) throw new Error('human-review e2e daemon identity unavailable')
       const actor = actorOfDirectAuthority(admitted)

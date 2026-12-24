@@ -16,8 +16,7 @@ import {
 } from '@/modules/identity-access/composition'
 import type { DatabaseSourceWriteWindow } from '@/platform/contracts/databaseSourceWriteWindow'
 import {
-  actorOfDirectAuthority,
-  admitDaemonIdentity,
+  requireDaemonActor,
   type CredentialAdapterSelection,
 } from '@/modules/identity-access/composition/authentication'
 import { createAccountDirectoryReads } from '@/modules/identity-access/composition/accountDirectoryReads'
@@ -118,7 +117,7 @@ export interface DaemonProviderCore<
    */
   readonly accountReads: typeof createAccountDirectoryReads
   /** RFC-383: admission belongs to each call, never a boot-time actor holder. */
-  daemonActor(errorCode?: string): Promise<Actor>
+  daemonActor(errorCode: string): Promise<Actor>
   /** The selected credential mechanism's HTTP admission (WebSocket uses its twin). */
   readonly httpAuthentication: HttpAuthenticationParticipant
   readonly healthDatabase: TaskStatusCountQueries
@@ -209,11 +208,7 @@ export function composeDaemonProviderCore<P extends DatabaseProvider>(
     tokenCallAudit: createTokenCallAudit(input.db),
     identityAccess,
     accountReads: createAccountDirectoryReads,
-    async daemonActor(errorCode = 'digital-employee-host-identity-not-admitted') {
-      const identity = await admitDaemonIdentity(identityAccess)
-      if (identity === null) throw new Error(errorCode)
-      return actorOfDirectAuthority(identity)
-    },
+    daemonActor: (errorCode) => requireDaemonActor(identityAccess, errorCode),
     httpAuthentication: credentials.http,
     healthDatabase: createTaskStatusCounts(input.db),
     runtimeRegistry: composeRuntimeRegistryOperations(

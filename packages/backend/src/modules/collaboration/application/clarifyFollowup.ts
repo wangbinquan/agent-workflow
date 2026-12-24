@@ -8,6 +8,7 @@ import {
   type ClarifyFollowup,
   type ClarifyFollowupStart,
   type ClarifyFollowupStatus,
+  type ClarifyRound,
 } from '@agent-workflow/shared'
 import { ConflictError, DomainError, ValidationError } from '@/platform/errors/domainErrors'
 import { databaseMaintenanceError } from '@/platform/errors/databaseMaintenance'
@@ -31,6 +32,18 @@ export const CLARIFY_FOLLOWUP_FAILURE_TTL_MS = 10 * 60_000
 
 /** RFC-713: the application work admission's kind for one follow-up generation. */
 export const CLARIFY_FOLLOWUP_WORK_KIND = 'clarify-followup'
+
+/** RFC-372 O8: the round detail is where viewers read the state of a follow-up generation. */
+export function roundDetailWithFollowup(
+  detail: (intermediaryNodeRunId: string) => Promise<ClarifyRound>,
+  followup: Pick<ClarifyFollowupOperations, 'status'>,
+): (intermediaryNodeRunId: string) => Promise<ClarifyRound> {
+  return async (intermediaryNodeRunId) => {
+    const round = await detail(intermediaryNodeRunId)
+    const status = followup.status(intermediaryNodeRunId)
+    return status ? { ...round, followup: status } : round
+  }
+}
 
 /** Generation has no Task drive authority; only the existing round is extended. */
 export function createClarifyFollowupOperations(

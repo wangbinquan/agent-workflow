@@ -37,7 +37,6 @@ import { TASK_MEMBERS_REVALIDATION } from '../src/modules/collaboration/composit
 import type { WsConnectionData, WsCredential } from '../src/platform/websocket/registry'
 import { testSpecOf, type RealtimeChannelParams } from './helpers/realtimeWebSocketChannels'
 import type { Actor } from './helpers/auth/actor'
-import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import {
   admitWsIdentity,
   stubIdentityAccessWs,
@@ -49,8 +48,8 @@ import type { DirectRequestAuthority } from '../src/modules/identity-access/publ
 import type { RealtimeRuntime } from '../src/modules/runtime-management/public/participants'
 import { composeTestSqliteRealtimeRuntime } from './helpers/realtimeRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { authorityPass, holdsSockets } from './helpers/webSocketRevalidation'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 const log = createLogger('test')
 // RFC-649: one connection instance per case (the daemon builds one per application), so no reset is needed.
 let connections: WebSocketConnections = createWebSocketConnections({ log })
@@ -134,10 +133,7 @@ async function seedUser(
     password: 'longEnoughPassword',
   })
   const { token } = await createSession({ db, userId: user.id })
-  const identityAccessRuntime = createIdentityAccessRuntime({
-    runtimeTests: composeDisabledOwnerRuntimeTests(),
-    db,
-  })
+  const identityAccessRuntime = composeTestIdentityAccess(db)
   const identity = await admitWsIdentity(identityAccessRuntime, user.id)
   const actor = identity.actor
   const realtime = composeTestSqliteRealtimeRuntime({ db, identityAccess: identityAccessRuntime })

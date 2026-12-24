@@ -6,8 +6,8 @@ import { createFanoutAttempts } from '../engine/node/agent-single/fanoutAttempts
 // provenance are application/nodeInputs.ts, the fan-out agent and source-port-kind resolution
 // application/fanoutAgentResolution.ts, and the wrapper body's entry engine/wrapper/wrapperBodyScope.ts.
 
-import { copyPortArchive } from '@/platform/content/locations/portArchive'
 import { prepareConsumedInputs } from '../application/consumedInputs'
+import { readRunOutput, wrapperOutputRow } from '../application/wrapperOutputs'
 // RFC-271 T6d — RuntimeRef 域的单一解析点（三处 agentId 裸读收口于此）。
 // `getAgentById` 的 import 随之删除：scheduler 不再自己查 agent 行。
 import { fanoutInnerAgentRefKey } from '@agent-workflow/shared'
@@ -126,31 +126,12 @@ export function createWrapperMechanicsPorts(
         iteration,
         excludeRunId,
       ),
-    async outputOf(runId, portName) {
-      const row = (await state.opts.persistence.nodeExecution.listOutputs(runId)).find(
-        (output) => output.portName === portName,
-      )
-      return row === undefined
-        ? null
-        : {
-            content: row.content,
-            kind: row.kind,
-            archiveJson: copyPortArchive(row.archiveJson),
-            active: row.active,
-          }
-    },
+    outputOf: (runId, portName) =>
+      readRunOutput(state.opts.persistence.nodeExecution, runId, portName),
     async upsertOutput(input) {
       await state.opts.persistence.nodeExecution.upsertOutputs({
         nodeRunId: input.runId,
-        outputs: [
-          {
-            portName: input.portName,
-            content: input.content,
-            kind: input.kind ?? null,
-            archiveJson: copyPortArchive(input.archiveJson ?? null),
-            active: input.active ?? true,
-          },
-        ],
+        outputs: [wrapperOutputRow(input)],
         ...(state.opts.executionContext === undefined
           ? {}
           : { executionContext: state.opts.executionContext }),

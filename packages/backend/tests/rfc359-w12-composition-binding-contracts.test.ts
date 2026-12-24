@@ -23,7 +23,6 @@ import {
   type DigitalEmployeeModuleWithRuntime,
 } from '@/modules/digital-employee/composition'
 import type { ExecutionContractParticipant } from '@/modules/execution-contract/public/types'
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import {
   composeMemoryInjectionQueriesFor,
   composeMemoryOperationsFor,
@@ -41,8 +40,8 @@ import { standaloneDigitalEmployeeSelections } from './helpers/digitalEmployeeSe
 import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
 import { createRepositoryIdentityQueries } from '@/modules/source-control/infrastructure/repositoryIdentityQueries'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const roots: string[] = []
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
@@ -84,6 +83,8 @@ const runtime: NonNullable<DigitalEmployeeCompositionOptions['runtime']> = {
     }),
   },
   codecs: [],
+  detailProjectionParticipants: [],
+  platformWorkItems: { execute: unexpectedExecution },
 }
 
 describeEachProvider('RFC-359 W12 —— composition binding contracts', (harness) => {
@@ -109,10 +110,7 @@ describeEachProvider('RFC-359 W12 —— composition binding contracts', (harnes
       distillPolicy: defaultDistillPolicy,
       realtime: memoryRealtimeOf(),
       catalogBinding: {
-        contexts: createIdentityAccessRuntime({
-          db: harness.db,
-          runtimeTests: composeDisabledOwnerRuntimeTests(),
-        }).contexts,
+        contexts: composeTestIdentityAccess(harness.db).contexts,
         accounts: createAccountDirectoryReads,
         authorization: composeResourceScopeAccessParticipant(),
         repositoryScopes: composeRepositoryScopeAuthorization(),

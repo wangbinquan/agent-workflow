@@ -1,6 +1,12 @@
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { EventCenterService } from './application/eventCenterService'
 import {
+  createEventCenterCatalogQueries,
+  createEventCenterOperationsQueries,
+  createEventCenterParticipant,
+} from './application/eventCenterViews'
+import { joinRoutingDirectories } from './application/routingDirectories'
+import {
   createEventResponseDeliveryConsumer,
   createEventResponseRoutingDirectory,
   EventResponseRuleService,
@@ -24,13 +30,8 @@ export { createLocalCustomObserverProgramFactory } from './composition/localCust
 import { createCustomEventSourceStore } from './infrastructure/customEventSourceStore'
 import { createEventStore } from './infrastructure/eventStore'
 import { createEventResponseRuleStore } from './infrastructure/eventResponseRuleStore'
-import type { CustomEventSourceStorePort } from './application/ports/customEventSourceStore'
-import type { EventStorePort } from './application/ports/eventStore'
-import type { EventResponseRuleStorePort } from './application/ports/responseRuleStore'
 import type { EventAutomationWorkIntentStorePort } from './application/ports/eventAutomationWorkIntentStore'
-import type { EventCenterParticipant } from './public/participants'
 import type { EventCenterModule } from './application/ports/eventCenterModule'
-import type { CommittedEventDeliveryPersistencePort } from '@/platform/events/committed/persistence'
 import { createCommittedEventDeliveryPersistence } from '@/platform/events/committed/deliveryPersistence'
 
 export { runEventCenterCycle } from './application/eventCenterWorker'
@@ -49,123 +50,6 @@ export type { CustomObserverProgramFactory }
  * `bootstrap/httpRoutes.ts`. */
 export { mountEventCenterRoutes } from './inbound/http/eventCenterRoutes'
 
-/**
- * Keep the legacy synchronous HTTP app factory usable while Event Center
- * persistence performs its asynchronous catalog registration. Production
- * bootstrap awaits and injects the concrete module; direct SQLite route tests
- * use this facade, whose every operation waits for the same initialization
- * promise before touching the service.
- */
-export function deferEventCenterModule(pending: Promise<EventCenterModule>): EventCenterModule {
-  const resolve = async (): Promise<EventCenterModule> => await pending
-  const participant: EventCenterParticipant = {
-    subscribe: async (input) => await (await resolve()).participant.subscribe(input),
-    unsubscribe: async (subscriptionId) =>
-      await (await resolve()).participant.unsubscribe(subscriptionId),
-    observe: async (input) => await (await resolve()).participant.observe(input),
-    pendingDeliveries: async (subscriber, limit) =>
-      await (await resolve()).participant.pendingDeliveries(subscriber, limit),
-    acceptDelivery: async (deliveryId) =>
-      await (await resolve()).participant.acceptDelivery(deliveryId),
-  }
-
-  const deferred: EventCenterModule = {
-    initialize: async () => {
-      await (await resolve()).initialize()
-    },
-    commands: {
-      observe: async (input) => await participant.observe(input),
-    },
-    participant: Object.freeze(participant),
-    observerControl: {
-      nudgeSource: async (sourceRef) =>
-        await (await resolve()).observerControl.nudgeSource(sourceRef),
-    },
-    queries: {
-      catalog: {
-        catalogJson: async () => await (await resolve()).queries.catalog.catalogJson(),
-        subscriptionsJson: async (subscriberRef) =>
-          await (await resolve()).queries.catalog.subscriptionsJson(subscriberRef),
-        subscriptionPageJson: async (input) =>
-          await (await resolve()).queries.catalog.subscriptionPageJson(input),
-      },
-      operations: {
-        deliveryStatuses: async () => await (await resolve()).queries.operations.deliveryStatuses(),
-        deliveryStatusPage: async (input) =>
-          await (await resolve()).queries.operations.deliveryStatusPage(input),
-        eventRecordPage: async (input) =>
-          await (await resolve()).queries.operations.eventRecordPage(input),
-        observerHealth: async () => await (await resolve()).queries.operations.observerHealth(),
-      },
-    },
-    customSources: {
-      commands: {
-        create: async (input, ownerUserId) =>
-          await (await resolve()).customSources.commands.create(input, ownerUserId),
-        update: async (id, input) =>
-          await (await resolve()).customSources.commands.update(id, input),
-        validate: async (id) => await (await resolve()).customSources.commands.validate(id),
-        publish: async (id, actorUserId) =>
-          await (await resolve()).customSources.commands.publish(id, actorUserId),
-        retire: async (id) => await (await resolve()).customSources.commands.retire(id),
-      },
-      queries: {
-        list: async () => await (await resolve()).customSources.queries.list(),
-        get: async (id) => await (await resolve()).customSources.queries.get(id),
-      },
-    },
-    responseRules: {
-      commands: {
-        create: async (input, principal) =>
-          await (await resolve()).responseRules.commands.create(input, principal),
-        update: async (id, input, principal) =>
-          await (await resolve()).responseRules.commands.update(id, input, principal),
-        remove: async (id, principal) =>
-          await (await resolve()).responseRules.commands.remove(id, principal),
-      },
-      queries: {
-        list: async () => await (await resolve()).responseRules.queries.list(),
-        get: async (id) => await (await resolve()).responseRules.queries.get(id),
-      },
-    },
-    worker: {
-      runOneDueObserver: async () => await (await resolve()).worker.runOneDueObserver(),
-      runOneNotification: async (deliveryId) =>
-        await (await resolve()).worker.runOneNotification(deliveryId),
-    },
-    committedEvents: {
-      queries: {
-        deliveryPage: async (input) =>
-          await (await resolve()).committedEvents.queries.deliveryPage(input),
-      },
-      commands: {
-        retry: async (input) => await (await resolve()).committedEvents.commands.retry(input),
-      },
-    },
-  }
-  return Object.freeze(deferred)
-}
-
-/**
- * RFC-317 T30（DE-04）—— 每类响应目标的启动权限门，**装配层的数据**。
- *
- * 原先这张对应关系散在 `EventResponseRuleService` 的判据里：
- * `if (draft.target.kind === 'digital-employee' && !principal.canLaunchDigitalEmployee)`
- * 外加写死的 `'development-missions:launch'`。也就是说 event-center 的**应用层**
- * 认识了「数字员工」这一类目标，还认识了 development-automation 的权限词汇——第二类
- * 目标要加权限门，只能回来改那段判据和 `ResponseRuleWritePrincipal` 接口。
- *
- * 现在判据只问「这一类要哪个权限点」，对应关系作为数据落在装配层：跨 context 的词汇
- * 本来就该在装配处相遇，而不是渗进领域判据。类型是**穷尽** `Record`，所以
- * `eventResponseTargetSchema` 加一类目标时这里编译不过，逼作者当场决定它的权限门。
- */
-export const DEFAULT_TARGET_LAUNCH_PERMISSIONS: TargetLaunchPermissions = {
-  workflow: null,
-  agent: null,
-  workgroup: null,
-  'digital-employee': 'development-missions:launch',
-}
-
 export type EventCenterAutomationCapability =
   | Readonly<{ kind: 'observation-only' }>
   | Readonly<{
@@ -182,16 +66,18 @@ export interface ComposeEventCenterOptions {
   readonly db: PersistenceDb
   readonly typePackageDescriptorJsons: readonly string[]
   /**
-   * RFC-317 T30（DE-04）—— 每类响应目标的启动权限门。省略时用
-   * `DEFAULT_TARGET_LAUNCH_PERMISSIONS`；给了就整表覆盖。
+   * RFC-317 T30: the permission a rule's author needs for each kind of work the rule may start. The words belong to the
+   * contexts that own the work, so the assembly states them (RFC-737: there is no built-in table to fall back to).
    */
-  readonly targetLaunchPermissions?: TargetLaunchPermissions
+  readonly targetLaunchPermissions: TargetLaunchPermissions
   /** RFC-522: the deployment states the observer program and the custom observer program factory. */
   readonly observer: EventObserverProgramPort
   readonly customObserverPrograms: CustomObserverProgramFactory
-  readonly routingSubscriptions?: EventRoutingSubscriptionDirectoryPort
-  readonly deliveryConsumers?: readonly EventDeliveryConsumerPort[]
-  readonly deliveryRetryLimits?: EventDeliveryRetryLimitsPort
+  /** The selectors other contexts keep; the response rules of this context are always asked first. */
+  readonly routingSubscriptions: EventRoutingSubscriptionDirectoryPort
+  /** Who takes deliveries beside the response rules. */
+  readonly deliveryConsumers: readonly EventDeliveryConsumerPort[]
+  readonly deliveryRetryLimits: EventDeliveryRetryLimitsPort
   readonly automation: EventCenterAutomationCapability
   readonly now?: () => number
   readonly id?: () => string
@@ -200,63 +86,33 @@ export interface ComposeEventCenterOptions {
   readonly deliveryLeaseMs?: number
 }
 
-export interface EventCenterPersistence {
-  readonly events: EventStorePort
-  readonly customSources: CustomEventSourceStorePort
-  readonly responseRules: EventResponseRuleStorePort
-  readonly committedEvents: CommittedEventDeliveryPersistencePort
-}
-
-export type ComposeEventCenterWithPortsOptions = Omit<ComposeEventCenterOptions, 'db'> & {
-  readonly persistence: EventCenterPersistence
-}
-
-export async function composeEventCenterWithPorts(
-  options: ComposeEventCenterWithPortsOptions,
-): Promise<EventCenterModule> {
-  const eventStore = options.persistence.events
-  const customSources = options.persistence.customSources
-  const responseRuleStore = options.persistence.responseRules
+export function composeEventCenter(options: ComposeEventCenterOptions): EventCenterModule {
+  const { db } = options
+  const eventStore = createEventStore(db, options.beforeObservationWrite)
+  const customSources = createCustomEventSourceStore(db)
+  const responseRuleStore = createEventResponseRuleStore(db)
+  const committedEvents = createCommittedEventDeliveryPersistence(db)
   const responseRules = new EventResponseRuleService({
     rules: responseRuleStore,
     events: eventStore,
-    targetLaunchPermissions: options.targetLaunchPermissions ?? DEFAULT_TARGET_LAUNCH_PERMISSIONS,
+    targetLaunchPermissions: options.targetLaunchPermissions,
     ...(options.now === undefined ? {} : { now: options.now }),
     ...(options.id === undefined ? {} : { id: options.id }),
   })
-  const customObserver = composeCustomEventObserverProgram({
-    store: customSources,
-    programs: options.customObserverPrograms,
-    ...(options.now === undefined ? {} : { now: options.now }),
-  })
-  const responseDirectory = createEventResponseRoutingDirectory(responseRuleStore)
-  const externalDirectory =
-    options.routingSubscriptions ??
-    ({
-      async list() {
-        return []
-      },
-      async match() {
-        return []
-      },
-    } satisfies EventRoutingSubscriptionDirectoryPort)
   const service = new EventCenterService({
     store: eventStore,
     customSources,
     typePackageDescriptorJsons: options.typePackageDescriptorJsons,
     observer: options.observer,
-    customObserver,
-    routingSubscriptions: {
-      async list() {
-        return [...(await responseDirectory.list()), ...(await externalDirectory.list())]
-      },
-      async match(observation) {
-        return [
-          ...(await responseDirectory.match(observation)),
-          ...(await externalDirectory.match(observation)),
-        ]
-      },
-    },
+    customObserver: composeCustomEventObserverProgram({
+      store: customSources,
+      programs: options.customObserverPrograms,
+      ...(options.now === undefined ? {} : { now: options.now }),
+    }),
+    routingSubscriptions: joinRoutingDirectories([
+      createEventResponseRoutingDirectory(responseRuleStore),
+      options.routingSubscriptions,
+    ]),
     deliveryConsumers: [
       ...(options.automation.kind === 'observation-only'
         ? []
@@ -269,127 +125,27 @@ export async function composeEventCenterWithPorts(
               ...(options.now === undefined ? {} : { now: options.now }),
             }),
           ]),
-      ...(options.deliveryConsumers ?? []),
+      ...options.deliveryConsumers,
     ],
-    deliveryRetryLimits: options.deliveryRetryLimits ?? {
-      current: () => ({ defaultNodeRetries: 3, sessionRestartBudget: 1 }),
-    },
+    deliveryRetryLimits: options.deliveryRetryLimits,
     ...(options.now === undefined ? {} : { now: options.now }),
     ...(options.id === undefined ? {} : { id: options.id }),
     ...(options.workerId === undefined ? {} : { workerId: options.workerId }),
     ...(options.observerLeaseMs === undefined ? {} : { observerLeaseMs: options.observerLeaseMs }),
     ...(options.deliveryLeaseMs === undefined ? {} : { deliveryLeaseMs: options.deliveryLeaseMs }),
   })
-
-  const participant: EventCenterParticipant = {
-    subscribe: async (input) => await service.subscribe(input),
-    unsubscribe: async (subscriptionId) => await service.unsubscribe(subscriptionId),
-    observe: async (input) => await service.observe(input),
-    pendingDeliveries: async (subscriber, limit) =>
-      (await service.pendingDeliveries(subscriber, limit)).map((delivery) => ({
-        deliveryId: delivery.deliveryId,
-        eventId: delivery.eventId,
-        subscriptionId: delivery.subscriptionId,
-        eventTypeRef: delivery.eventTypeRef,
-        sourceRef: delivery.sourceRef,
-        subject: delivery.subject,
-        deliveryClass: delivery.deliveryClass,
-        occurredAt: delivery.occurredAt,
-        summary: delivery.summary,
-        payloadArtifactRef: delivery.payloadArtifactRef,
-      })),
-    acceptDelivery: async (deliveryId) => await service.acceptDelivery(deliveryId),
-  }
+  const participant = createEventCenterParticipant(service)
 
   let initialization: Promise<void> | undefined
   return {
+    // RFC-379: composing reads and writes nothing. The daemon registers the catalog as a start-up step of its own.
     initialize: () => (initialization ??= service.initialize()),
     commands: { observe: participant.observe },
     participant,
     observerControl: { nudgeSource: async (sourceRef) => await service.nudgeSource(sourceRef) },
     queries: {
-      catalog: {
-        catalogJson: async () => JSON.stringify(await service.listCatalog()),
-        subscriptionsJson: async (subscriberRef) =>
-          JSON.stringify(await service.listSubscriptions(subscriberRef ?? undefined)),
-        subscriptionPageJson: async (input) =>
-          JSON.stringify(
-            await service.listSubscriptionPage({
-              page: input.page,
-              limit: input.limit,
-              ...(input.subscriberRef === null ? {} : { subscriberRef: input.subscriberRef }),
-            }),
-          ),
-      },
-      operations: {
-        deliveryStatuses: async () =>
-          (await service.listDeliveryStatuses()).map((delivery) => ({
-            deliveryId: delivery.deliveryId,
-            eventId: delivery.eventId,
-            subscriptionId: delivery.subscriptionId,
-            subscriber: delivery.subscriber,
-            eventTypeRef: delivery.eventTypeRef,
-            subject: delivery.subject,
-            state: delivery.state,
-            attemptCount: delivery.attemptCount,
-            nextAttemptAt: delivery.nextAttemptAt,
-            lastError: delivery.lastError,
-            createdAt: delivery.createdAt,
-          })),
-        deliveryStatusPage: async (input) => {
-          const page = await service.listDeliveryStatusPage({
-            page: input.page,
-            limit: input.limit,
-            ...(input.state === null ? {} : { state: input.state }),
-            ...(input.subscriberRef === null ? {} : { subscriberRef: input.subscriberRef }),
-          })
-          return {
-            ...page,
-            items: page.items.map((delivery) => ({
-              deliveryId: delivery.deliveryId,
-              eventId: delivery.eventId,
-              subscriptionId: delivery.subscriptionId,
-              subscriber: delivery.subscriber,
-              eventTypeRef: delivery.eventTypeRef,
-              subject: delivery.subject,
-              state: delivery.state,
-              attemptCount: delivery.attemptCount,
-              nextAttemptAt: delivery.nextAttemptAt,
-              lastError: delivery.lastError,
-              createdAt: delivery.createdAt,
-            })),
-          }
-        },
-        eventRecordPage: async (input) => {
-          const page = await service.listEventRecordPage({
-            page: input.page,
-            limit: input.limit,
-            ...(input.sourceId === null ? {} : { sourceId: input.sourceId }),
-          })
-          return {
-            ...page,
-            items: page.items.map((event) => ({
-              eventId: event.eventId,
-              eventTypeRef: event.eventTypeRef,
-              sourceRef: event.sourceRef,
-              subject: event.subject,
-              occurredAt: event.occurredAt,
-              observedAt: event.observedAt,
-              summary: event.summary,
-              payloadArtifactRef: event.payloadArtifactRef,
-            })),
-          }
-        },
-        observerHealth: async () =>
-          (await service.observerHealth()).map((activation) => ({
-            sourceRef: activation.sourceRef,
-            subscriberCount: activation.subscriberCount,
-            state: activation.state,
-            nextScanAt: activation.nextScanAt,
-            lastSuccessAt: activation.lastSuccessAt,
-            lastErrorCode: activation.lastErrorCode,
-          })),
-      },
+      catalog: createEventCenterCatalogQueries(service),
+      operations: createEventCenterOperationsQueries(service),
     },
     customSources: {
       commands: {
@@ -420,39 +176,8 @@ export async function composeEventCenterWithPorts(
       runOneNotification: (deliveryId) => service.runOneNotification(deliveryId),
     },
     committedEvents: {
-      queries: {
-        deliveryPage: async (input) =>
-          await options.persistence.committedEvents.deliveryPage(input),
-      },
-      commands: {
-        retry: async (input) => await options.persistence.committedEvents.retry(input),
-      },
+      queries: { deliveryPage: async (input) => await committedEvents.deliveryPage(input) },
+      commands: { retry: async (input) => await committedEvents.retry(input) },
     },
   }
-}
-
-/**
- * RFC-359 AC-1（plan §5fz）—— **两个 provider 唯一的一份**。
- *
- * 合一前旁边还有一个 `composePostgresqlEventCenter`，两份函数体**逐字节相同**，
- * 唯一的差别是形参上那个更窄的 `db: PostgresqlDatabaseClient` 标注——而
- * `ComposeEventCenterOptions.db` 本来就是 `PersistenceDb`，
- * 四个 store 也早就都是中立的。**纯编译期的品牌标注，零运行期含义**（同 §5fl 的形状）。
- *
- * 为什么 `rfc359-w5-identical-provider-twins` 没咬住它：那条判据只配**两个都带品牌名**的函数，
- * 而这一对是「中立名 + 品牌名」。这正是 §5fs 那份同文件账本要补的另一半。
- */
-export async function composeEventCenter(
-  options: ComposeEventCenterOptions,
-): Promise<EventCenterModule> {
-  const { db, ...shared } = options
-  return await composeEventCenterWithPorts({
-    ...shared,
-    persistence: {
-      events: createEventStore(db, options.beforeObservationWrite),
-      customSources: createCustomEventSourceStore(db),
-      responseRules: createEventResponseRuleStore(db),
-      committedEvents: createCommittedEventDeliveryPersistence(db),
-    },
-  })
 }

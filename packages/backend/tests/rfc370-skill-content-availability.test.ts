@@ -10,7 +10,6 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CreateAgentSchema, CreateWorkflowSchema, type Skill } from '@agent-workflow/shared'
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import type { SkillVersionPresenceQueries } from '@/modules/resource-catalog/application/skills/contentAvailability'
 import { composeClassicCatalogs } from '@/modules/resource-catalog/composition/classicCatalogs'
 import { createAgentLaunchReservation } from '@/modules/resource-catalog/application/agents/agentLaunchReservation'
@@ -34,8 +33,8 @@ import { standaloneSkillVersionPresence } from './helpers/resourceCatalog'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 function barrier() {
   let release!: () => void
   const pending = new Promise<void>((resolve) => {
@@ -74,10 +73,7 @@ describeEachProvider('RFC-370 classic selected skill content', (harness) => {
       updatedAt: 1,
     })
     const identity = await admitTestDirectAuthority(
-      createIdentityAccessRuntime({
-        runtimeTests: composeDisabledOwnerRuntimeTests(),
-        db: harness.db,
-      }).directAuthority,
+      composeTestIdentityAccess(harness.db).directAuthority,
       { source: 'session', userId: 'classic-content-admin' },
     )
     if (identity === null) throw new Error('classic content fixture authority unavailable')

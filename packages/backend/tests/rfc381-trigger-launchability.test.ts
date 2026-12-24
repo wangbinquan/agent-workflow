@@ -229,7 +229,7 @@ describeEachProviderHttpApplication(
       }
       const graph = integrationBundleFixture(h.db, h.appHome)
       try {
-        const webhooks = await composeWebhookPath(h.db, graph.integrationModules.webhookDispatcher)
+        const webhooks = await composeWebhookPath(h.db, graph.webhookDispatcher)
         await webhooks.deliver(h.endpointId, event)
         const fires = await h.db
           .select()

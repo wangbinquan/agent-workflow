@@ -13,10 +13,7 @@ import { ulid } from 'ulid'
 import type { MemoryWsMessage } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import {
-  createIdentityAccessRuntime,
-  type IdentityAccessRuntime,
-} from '../src/modules/identity-access/composition'
+import { type IdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import type { CommandContext } from '../src/modules/identity-access/public/participants'
 import { admittedCommandContext } from './helpers/identityAccessAuthority'
 import {
@@ -34,8 +31,8 @@ import {
   TEST_RESOURCE_SCOPE_AUTHORIZATION,
 } from './helpers/resourceScopeAuthority'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const NOW = 1_789_747_212_066
 // RFC-668: the catalogs below publish on the topic they are handed; each case starts with a fresh one.
 let memoryTopic = createMemoriesRealtimeTopic()
@@ -84,10 +81,7 @@ describeEachProvider('RFC-342 memory scope move correctness', (harness) => {
 
   beforeEach(async () => {
     db = harness.db
-    identityAccess = createIdentityAccessRuntime({
-      db,
-      runtimeTests: composeDisabledOwnerRuntimeTests(),
-    })
+    identityAccess = composeTestIdentityAccess(db)
     contexts = identityAccess.contexts
     memoryTopic = createMemoriesRealtimeTopic()
 

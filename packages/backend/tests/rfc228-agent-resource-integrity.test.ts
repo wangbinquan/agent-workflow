@@ -31,14 +31,13 @@ import {
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
 import { composeDatabaseAgentResourceInventorySource } from '../src/modules/resource-catalog/composition/agentResourceIntegrity'
 import { composeResourceCatalogFor } from '../src/modules/resource-catalog/composition/providerResourceCatalog'
-import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { createUser } from './helpers/userFixture'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
 import { createAgent, createWorkflow, createWorkgroup } from './helpers/model/resourceWrites'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 const VALID_RUNTIME = 'rfc228-opencode'
 
 function actor(id = 'viewer'): Actor {
@@ -133,10 +132,7 @@ describe('RFC-228 Agent resource integrity', () => {
       role: 'user',
       password: 'longEnoughPassword',
     })
-    const identityAccess = createIdentityAccessRuntime({
-      runtimeTests: composeDisabledOwnerRuntimeTests(),
-      db,
-    })
+    const identityAccess = composeTestIdentityAccess(db)
     const admitted = await admitTestDirectAuthority(identityAccess.directAuthority, {
       userId: viewer.id,
       source: 'session',

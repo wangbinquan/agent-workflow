@@ -178,6 +178,8 @@ describeEachProvider('RFC-396 published evidence uses the actual Git tree', (har
         executions: {} as Input['executions'],
         workspace: {} as Input['workspace'],
         content: {} as Input['content'],
+        publication: undefined,
+        changed: () => undefined,
         candidates,
         verification,
         async readCase() {

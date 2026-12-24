@@ -11,13 +11,12 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import * as userFixture from './helpers/userFixture'
 import type { SearchInput } from './helpers/userFixture'
 import { ownerScopedNameCondition } from '@/modules/resource-catalog/infrastructure/ownerScopedName'
 import { describeEachProvider } from './helpers/eachProvider'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 describeEachProvider('RFC-359 W12 — shared compatibility inputs', (harness) => {
   test('compatibility user creation and profile updates round-trip through the shared runtime', async () => {
     const baseline = await userFixture.countNonSystemUsers(harness.db)
@@ -121,10 +120,7 @@ describeEachProvider('RFC-359 W12 — shared compatibility inputs', (harness) =>
         ids: ['mixed_disabled'],
       },
     ]
-    const runtime = createIdentityAccessRuntime({
-      runtimeTests: composeDisabledOwnerRuntimeTests(),
-      db: harness.db,
-    })
+    const runtime = composeTestIdentityAccess(harness.db)
     try {
       for (const { input, ids } of cases) {
         const actual = await userFixture.searchUsersPublic(harness.db, input)
@@ -151,10 +147,7 @@ describeEachProvider('RFC-359 W12 — shared compatibility inputs', (harness) =>
     }))
     const { users } = tablesOf(harness.db)
     await harness.db.insert(users).values([...rows].reverse())
-    const runtime = createIdentityAccessRuntime({
-      runtimeTests: composeDisabledOwnerRuntimeTests(),
-      db: harness.db,
-    })
+    const runtime = composeTestIdentityAccess(harness.db)
     try {
       for (const [requested, expected] of [
         [undefined, 20],

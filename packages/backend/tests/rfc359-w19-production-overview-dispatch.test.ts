@@ -7,7 +7,6 @@ import { describe, expect, test } from 'bun:test'
 import { BunSQLDatabase } from 'drizzle-orm/bun-sql'
 import { buildActor } from './helpers/auth/actor'
 import { AuthorityClaimRegistry } from '@/modules/identity-access/application/operationContext'
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { createTaskOverviewQuery } from '@/modules/task-execution/composition/taskOverview'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import {
@@ -17,8 +16,8 @@ import {
 import { createProductionOverviewQuery, runProductionOverview } from './helpers/productionOverview'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 interface ObservedStatement {
   readonly sql: string
   readonly parameters: readonly unknown[]
@@ -112,10 +111,7 @@ describe('RFC-359 W19 overview provider dispatch', () => {
           },
           source: 'session',
         })
-        const identityAccess = createIdentityAccessRuntime({
-          db: probe.db,
-          runtimeTests: composeDisabledOwnerRuntimeTests(),
-        })
+        const identityAccess = composeTestIdentityAccess(probe.db)
         const authority = new AuthorityClaimRegistry().mintLocalAuthority({
           userId: actor.user.id,
           source: actor.source,

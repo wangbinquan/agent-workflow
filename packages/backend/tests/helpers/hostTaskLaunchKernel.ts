@@ -4,7 +4,6 @@ import { withLocalRepositoryPreparation } from './sourceControlTaskPorts'
 //
 // RFC-382 后生产从会话模块组取得 routeLaunch.workflow；这份既有 fixture 保留
 // 调用方指定的完成模式，仍驱动相同的根启动内核与工作区参与者。
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { composeRepositoryPreparation } from '@/modules/source-control/composition/repositoryPreparation'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
@@ -29,8 +28,8 @@ import {
 import { createRootTaskLaunchKernelPorts } from '@/modules/task-execution/composition/taskRouteLaunch'
 import { createFileWorkspaceUploadContentFactory } from '@/modules/source-control/composition'
 import { TEST_MEMBER_ADMISSION } from './memberAdmission'
+import { composeTestIdentityAccess } from './identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 export function createTestHostTaskLaunchKernel(input: {
   readonly humanGateOpen: Parameters<typeof createTestTaskDriveCoordinator>[0]['humanGateOpen']
   readonly workspace?: RootTaskLaunchDependencies['workspace']
@@ -90,10 +89,7 @@ export function createTestHostTaskLaunchKernel(input: {
         db: input.db,
         appHome: input.appHome,
         materializingSpaces,
-        sourceContexts: createIdentityAccessRuntime({
-          runtimeTests: composeDisabledOwnerRuntimeTests(),
-          db: input.db,
-        }).taskPreparationContext,
+        sourceContexts: composeTestIdentityAccess(input.db).taskPreparationContext,
         repositoryPreparation: composeRepositoryPreparation(
           withLocalRepositoryPreparation({
             db: input.db,

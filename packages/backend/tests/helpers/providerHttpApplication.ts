@@ -48,6 +48,8 @@ import type { DeploymentSelections } from '@/bootstrap/deploymentProfile'
 import { composeLocalDevelopmentPurposes } from '@/bootstrap/developmentPurposeRoot'
 import type { McpDiagnosticsRuntime } from '@/modules/resource-catalog/composition/mcpDiagnostics'
 import type { ProviderDatabaseHarness, ProviderApplicationBinding } from './eachProvider'
+import type { WebhookDispatcher } from '@/modules/integration/application/ports/webhookDispatcher'
+import type { MrTerminalControl } from '@/modules/integration/application/ports/mrTerminalControl'
 
 // RFC-431: the application starts from the standalone profile's selections; a case overrides any of them.
 export type ProviderHttpApplicationInput = Pick<DaemonApplicationInput, 'token' | 'dbVersion'> &
@@ -80,7 +82,13 @@ export type ProviderHttpApplicationInput = Pick<DaemonApplicationInput, 'token' 
       | 'oidcLoginFlows'
     >
   > &
-  Omit<DaemonApplicationTestSeams, 'workflowRuntime'> & {
+  Omit<
+    DaemonApplicationTestSeams,
+    'workflowRuntime' | 'webhookDispatcher' | 'webhookTerminalControl'
+  > & {
+    /** RFC-737: these two seams are factories; a case gives the instance and the helper states the factory. */
+    readonly webhookDispatcher?: WebhookDispatcher
+    readonly webhookTerminalControl?: MrTerminalControl
     /**
      * RFC-432: these deployment selections are session factories; a case gives the session value and the helper
      * states it as the factory (a closure, as the hosted profile does).
@@ -309,12 +317,7 @@ export async function createProviderHttpApplicationFromBinding(
         configPath,
         ...(input.configuration === undefined ? {} : { queries: input.configuration }),
       })
-    const taskLaunchConfiguration = composeTaskLaunchConfiguration(
-      input.applicationConfiguration !== undefined ||
-        applicationConfiguration.synchronousQueries === undefined
-        ? { kind: 'selected', queries: applicationConfiguration.queries }
-        : { kind: 'local-sync', queries: applicationConfiguration.synchronousQueries },
-    )
+    const taskLaunchConfiguration = composeTaskLaunchConfiguration(applicationConfiguration.queries)
     const secretBox = input.secretBox ?? createSecretBoxFromKey(Buffer.alloc(32, 29))
     const provider =
       binding.provider === 'sqlite'
@@ -406,13 +409,15 @@ export async function createProviderHttpApplicationFromBinding(
         buildScheduleLaunch,
         schedulerDriver,
         runtimeDiagnosticTestDependencies,
-        webhookDispatcher,
+        ...(webhookDispatcher === undefined ? {} : { webhookDispatcher: () => webhookDispatcher }),
         mcpRuntimeTestDependencies,
         mcpProbeOptions,
         intentTestDependencies,
         opencodeVersion,
         codeHostFetch,
-        webhookTerminalControl,
+        ...(webhookTerminalControl === undefined
+          ? {}
+          : { webhookTerminalControl: () => webhookTerminalControl }),
         systemOperations,
         workflowRuntime: { workflowExactOperationHook },
         // RFC-651: a case's own value, else the fixture binding's, else a 'ready' fixture's.

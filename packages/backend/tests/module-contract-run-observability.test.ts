@@ -90,6 +90,7 @@ describeEachProvider('run-observability assembled write and query contract', (ha
       },
       schedule: async () => 'manual',
       clock: () => 3_000,
+      report: () => {},
     })
   }
 

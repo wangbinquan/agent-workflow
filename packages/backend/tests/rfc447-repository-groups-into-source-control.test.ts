@@ -139,7 +139,7 @@ describe('RFC-447 —— 位置与引用', () => {
     expect(targets.length).toBeGreaterThan(1)
     for (const target of targets)
       expect([
-        `${SC}/ports/repositoryWorkspaceStore`,
+        `${SC}/application/ports/repositoryWorkspaceStore`,
         `${SC}/application/ports/repositoryGroups`,
         'platform/errors/domainErrors',
       ]).toContain(target)

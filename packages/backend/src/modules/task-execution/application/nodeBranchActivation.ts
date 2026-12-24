@@ -1,5 +1,5 @@
 import type { WorkflowNode, WorkflowDefinition } from '@agent-workflow/shared'
-import type { NodeStepOutcome } from '../domain/nodeExecution'
+import type { NodeBranchActivationDecision, NodeStepRequest } from '../domain/nodeExecution'
 import { collectDataflowInboundEdges } from '../domain/inboundEdges'
 import { nodeOutputSlot } from '../domain/runSelection/nodeOutputSlot'
 import { resolveNodeActivationForDispatch } from './resolveNodeActivation'
@@ -34,8 +34,8 @@ export interface NodeBranchActivationPorts extends SkippedRunPorts {
 // -----------------------------------------------------------------------------
 
 /**
- * Decide whether `node` runs this iteration. Returns `null` to proceed with the
- * ordinary dispatch, or a settled outcome when the node was skipped.
+ * Decide whether `node` runs this iteration: active to proceed with the ordinary
+ * dispatch, inactive with a settled outcome when the node was skipped.
  *
  * Three details are load-bearing:
  *
@@ -57,19 +57,18 @@ export interface NodeBranchActivationPorts extends SkippedRunPorts {
  */
 export async function judgeBranchActivation(
   ports: NodeBranchActivationPorts,
-  node: WorkflowNode,
-  iteration: number,
-  /** RFC-354 — the frame the node is dispatched in; the skipped row lives there. */
-  containerRunId: string | null,
-): Promise<NodeStepOutcome | null> {
+  /** RFC-354 — with the frame the node is dispatched in; the skipped row lives there. */
+  request: Pick<NodeStepRequest, 'node' | 'iteration' | 'containerRunId'>,
+): Promise<NodeBranchActivationDecision> {
   const { taskId, definition, log } = ports
+  const { node, iteration, containerRunId } = request
   // Fast path: a node with NO inbound dependency at all can never be branched
   // away (graph roots included), so a workflow that uses no branch ports pays
   // zero extra queries per dispatch — "existing behavior is unchanged" has to
   // hold for cost as well as for outcome. RFC-354 (schema v6): review / output
   // dependencies are ordinary edges now, so edges are the whole test.
   const hasInbound = collectDataflowInboundEdges(definition.edges, node.id).length > 0
-  if (!hasInbound) return null
+  if (!hasInbound) return { kind: 'active' }
   const latest = await ports.rows.snapshotRead(async (snapshot) => {
     const existing = await snapshot.list({ taskId, nodeId: node.id, containerRunId, iteration })
     const selected = await snapshot.selection.current(
@@ -89,7 +88,7 @@ export async function judgeBranchActivation(
     parents: ports.containerOf,
     ...(forceActivated ? { forceActivated: true } : {}),
   })
-  if (decision.activation.kind === 'active') return null
+  if (decision.activation.kind === 'active') return { kind: 'active' }
 
   const consumedJson = ports.prepareConsumedInputs(decision.consumed)
   // Design-gate P1#8 — a skip must SETTLE the node's current anchor, not park a
@@ -122,7 +121,10 @@ export async function judgeBranchActivation(
       .filter((e) => e.activation.kind === 'inactive')
       .map((e) => `${e.sourceNodeId}.${e.sourcePortName}`),
   })
-  return { kind: 'ok', summary: '', message: 'branch-skipped' }
+  return {
+    kind: 'inactive',
+    outcome: { kind: 'ok', summary: '', message: 'branch-skipped' },
+  }
 }
 
 /**

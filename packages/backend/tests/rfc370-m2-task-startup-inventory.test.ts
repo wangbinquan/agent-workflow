@@ -16,7 +16,7 @@ import { createRuntimeSessionLeaseOperations } from '@/modules/task-execution/in
 import { composeRunObservationCalls } from '@/modules/run-observability/composition/runObservation'
 import { sqliteMemoryInjectionQueries } from './helpers/memoryInjection'
 import { composeRuntimeRegistryOperations } from './helpers/runtimeRegistryComposition'
-import { runSelectedTaskAgent } from '@/modules/task-execution/composition/taskAgentRun'
+import { runNode } from '@/modules/task-execution/application/taskAgentRun'
 import { createTaskAgentMaterialPreparation } from '@/modules/task-execution/application/taskAgentMaterialPreparation'
 import type { AgentMaterialWorkspace } from '@/modules/runtime-management/public/participants'
 import type { TaskAgentRunPurpose } from '@/modules/task-execution/application/ports/taskAgentMaterial'
@@ -220,7 +220,7 @@ describeEachProvider('RFC-370 Task startup inventory stream', (harness) => {
             taskEffect: Object.freeze({}) as NonNullable<AgentExecutionParticipants['taskEffect']>,
           }),
         }
-        const result = await runSelectedTaskAgent(
+        const result = await runNode(
           {
             memorySnapshots: composeTaskMemorySnapshotPort(),
             taskId,

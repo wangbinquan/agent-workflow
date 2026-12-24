@@ -1,6 +1,7 @@
 import { projectTaskEngineMounts } from '../infrastructure/taskRepositorySurface'
 import { bindWorkspaceExcludeProfile } from '@/modules/source-control/public/participants'
 import { resolveTaskDriveConfig } from '../application/drive/taskDriveTypes'
+import { admitTaskExecution } from '../application/taskExecutionAdmission'
 import type { BoundRunTaskOptions } from './taskEngineRuntimeOptions'
 import type {
   PreparedTaskDrive,
@@ -65,25 +66,14 @@ export function createTaskRunPorts(
       },
     },
     admission: {
-      async admit(input) {
-        const taskExecutionIdentity = opts.identityAccess
-        const taskExecutionAdmission =
-          await taskExecutionIdentity.delegatedRequests.forTaskExecution(
-            input.frozenReview === undefined
-              ? input
-              : { taskId: input.taskId, ownerUserId: input.ownerUserId },
-          )
-        if (taskExecutionAdmission === null) return null
-        return createTaskAgentResourceSession(
-          Object.freeze({
-            authority: taskExecutionAdmission.authority,
-            actor: taskExecutionAdmission.actor,
-            resources: taskExecutionIdentity.taskExecutionResources,
-          }),
-          opts.taskAgentRuns.materialReferences,
-          input.frozenReview,
-        )
-      },
+      admit: (request) =>
+        admitTaskExecution(opts.identityAccess, request, (authority, frozenReview) =>
+          createTaskAgentResourceSession(
+            authority,
+            opts.taskAgentRuns.materialReferences,
+            frozenReview,
+          ),
+        ),
     },
     workspace: {
       get ensureProfiles() {
@@ -206,11 +196,11 @@ function prepareTaskDrive(
       nodeRuns: opts.persistence.nodeRuns,
       validation: dynamicWorkflow.validation,
       rules: { triggerPreflightIssue },
-      host: hostHooks(),
+      host: createHostHooks(),
     }
   }
   let recovered: MergeRecoveryReport = { landed: new Set(), unmerged: new Map() }
-  const hostHooks = () =>
+  const createHostHooks = () =>
     buildNodeExecutionWorkgroupHooks(
       state,
       runtimeComponents.wrapperRuntimeFactory,
@@ -239,7 +229,7 @@ function prepareTaskDrive(
           taskId,
           log,
           ...(opts.signal ? { signal: opts.signal } : {}),
-          host: hostHooks(),
+          host: createHostHooks(),
         }),
       'dw-generate': () =>
         runDynamicWorkflowGenerate(dynamicWorkflowPorts(), {

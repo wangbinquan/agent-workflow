@@ -14,7 +14,7 @@ import { createMcpRepository, type McpTransactionLifecycle } from '../infrastruc
 import { composeProviderResourceAclOperationApplication } from './resourceAcl'
 import type { ResourceAclChangeNotice } from '../application/ports/resourceAclChangeNotice'
 import type { ProviderResourceCatalogComposition } from './providerResourceCatalog'
-import { createMcpOperationDescriptors } from './catalogOperationDescriptors'
+import { createMcpOperationDescriptors } from '../application/catalogOperationDescriptors'
 import type { McpCatalogModule } from '../public/operations'
 
 type McpAclOperationApplication = Parameters<typeof createMcpOperationDescriptors>[2]

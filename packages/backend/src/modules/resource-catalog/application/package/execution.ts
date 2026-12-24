@@ -1,16 +1,16 @@
 import { ulid } from 'ulid'
 
-import type { Actor } from '../application/ports/actor'
+import type { Actor } from '../ports/actor'
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { CommandContext } from '@/modules/identity-access/public/participants'
-import type { ResourceRequestContext } from '../public/participants'
-import type { PackageResourceRef } from '../public/types'
-import type { BundleAppliedOp, BundleReceipt, BundleSkippedSecret } from '../domain/bundlePlan'
-import type { HumanMemberMapping, ImportDecision } from '../application/package/commit'
-import { exportResourcePackageFromReadPort } from '../application/package/export'
-import { parseResourcePackage, type ParsedPackage } from '../application/package/parse'
-import { buildPackagePreviewFromReadPort } from '../application/package/preview'
-import type { PackageSecretInput } from '../application/package/secretInputs'
+import type { ResourceRequestContext } from '../../public/participants'
+import type { PackageResourceRef } from '../../public/types'
+import type { BundleAppliedOp, BundleReceipt, BundleSkippedSecret } from '../../domain/bundlePlan'
+import type { HumanMemberMapping, ImportDecision } from './commit'
+import { exportResourcePackageFromReadPort } from './export'
+import { parseResourcePackage, type ParsedPackage } from './parse'
+import { buildPackagePreviewFromReadPort } from './preview'
+import type { PackageSecretInput } from './secretInputs'
 
 interface ResourcePackageExportFence {
   readonly expectedVersion?: number

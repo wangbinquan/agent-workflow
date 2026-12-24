@@ -40,7 +40,6 @@ import { createIntentPersistence } from '../src/modules/intent/infrastructure/in
 import type { DirectAuthenticatedAuthority } from '../src/modules/identity-access/public/participants'
 import type { ResourceRequestContext } from '../src/modules/resource-catalog/public/participants'
 import { composeRuntimeRegistryOperations } from './helpers/runtimeRegistryComposition'
-import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { composeWebhookDispatchCore } from '../src/modules/integration/composition/webhookDispatch'
 import { createWebhookCachedRepositoryLookup } from '../src/modules/source-control/composition'
 import { createWebhookDispatchExecutionRuntime } from '../src/modules/integration/infrastructure/webhookDispatchRuntime'
@@ -63,8 +62,8 @@ import { applyIntentChangeset } from './helpers/intentApply'
 import { createTaskTriggerQueries } from '@/modules/task-execution/infrastructure/taskTriggerQueries'
 import { createAgentExecutionQueries } from './helpers/executionResourceQueries'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { createRuntimeProfileRows } from '@/modules/runtime-management/composition/runtimeProfileRows'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 const TOKEN = 'aw-rfc269-local-fixture-token' // gitleaks:allow
 const INTENT_RUNTIME = 'rfc292-intent-opencode'
 
@@ -251,7 +250,7 @@ test('webhook trigger vars are visible to the first code-host scheduler read', a
 
     const identityDependencies = integrationTriggerWebhookAuthorityDependencies(
       db,
-      createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
+      composeTestIdentityAccess(db),
     )
     const taskExecutionRuntime = composeTaskExecutionTestRuntime(db, {
       codeHostConnections: createCodeHostConnectionsService({
@@ -268,7 +267,7 @@ test('webhook trigger vars are visible to the first code-host scheduler read', a
       ),
       ...createWebhookDispatchExecutionRuntime({
         digitalEmployeeWorkStart: noDigitalEmployeeWorkStart,
-        taskExecutions: createSqliteWebhookTaskExecutionParticipant({
+        taskExecutions: await createSqliteWebhookTaskExecutionParticipant({
           db,
           configPath,
           secretBox: box,
@@ -456,7 +455,7 @@ test('RFC-292 Intent-generated workflow reaches webhook agent prompt without roo
     }
     const identityDependencies = integrationTriggerWebhookAuthorityDependencies(
       db,
-      createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
+      composeTestIdentityAccess(db),
     )
     const taskExecutionRuntime = composeTaskExecutionTestRuntime(db)
     const dispatcher = createWebhookDispatcher({
@@ -468,7 +467,7 @@ test('RFC-292 Intent-generated workflow reaches webhook agent prompt without roo
       ),
       ...createWebhookDispatchExecutionRuntime({
         digitalEmployeeWorkStart: noDigitalEmployeeWorkStart,
-        taskExecutions: createSqliteWebhookTaskExecutionParticipant({
+        taskExecutions: await createSqliteWebhookTaskExecutionParticipant({
           db,
           configPath,
           secretBox: box,

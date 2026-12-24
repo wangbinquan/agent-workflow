@@ -24,7 +24,6 @@ import { ulid } from 'ulid'
 import type { Actor } from './helpers/auth/actor'
 import { createAuthRuntimeFor } from '@/modules/identity-access/composition'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 
 import { createIntegrationTriggerResources } from '@/modules/integration/infrastructure/integrationTriggerResources'
 import { composeMemoryCatalogOperations } from '@/modules/memory/infrastructure/memoryCatalogOperations'
@@ -45,8 +44,8 @@ import { NotFoundError } from '@/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 const T0 = 1_700_000_000_000
 
 function asPostgresql(db: PersistenceDb): PostgresqlDatabaseClient {
@@ -261,10 +260,7 @@ describeEachProvider('RFC-359 W7 —— Resource Catalog 组合根', (harness) =
 describeEachProvider('RFC-359 W7 —— Identity Access / Auth / Memory 组合根', (harness) => {
   test('身份访问运行时：用户目录 / 档案 / 授权解析都读真库', async () => {
     const actor = await seedActor(harness.db, 'admin')
-    const runtime = createIdentityAccessRuntime({
-      runtimeTests: composeDisabledOwnerRuntimeTests(),
-      db: harness.db,
-    })
+    const runtime = composeTestIdentityAccess(harness.db)
     try {
       expect(await runtime.userDirectory.findByUsername(actor.user.username)).toMatchObject({
         id: actor.user.id,
@@ -337,10 +333,7 @@ describeEachProvider('RFC-359 W7 —— Identity Access / Auth / Memory 组合�
       realtime: createMemoriesRealtimeTopic(),
       accounts: createAccountDirectoryReads,
       db: harness.db,
-      contexts: createIdentityAccessRuntime({
-        db: harness.db,
-        runtimeTests: composeDisabledOwnerRuntimeTests(),
-      }).contexts,
+      contexts: composeTestIdentityAccess(harness.db).contexts,
       authorization: composeResourceScopeAccessParticipant(),
       repositoryScopes: composeRepositoryScopeAuthorization(),
     })

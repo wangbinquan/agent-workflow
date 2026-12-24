@@ -1401,6 +1401,7 @@ describeEachProvider('RFC-310 Type Package automatic compatible upgrades', (harn
           runtime: {
             eventCenter: eventCenter.participant,
             codecs: [runtimeCodec],
+            detailProjectionParticipants: [],
             platformWorkItems: {
               async execute() {
                 throw new Error('invocation upgrade fixture does not execute platform work')

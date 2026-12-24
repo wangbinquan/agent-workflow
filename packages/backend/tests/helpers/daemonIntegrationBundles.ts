@@ -6,10 +6,7 @@ import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { composeDaemonScheduledTaskModules } from '@/bootstrap/daemonModules/scheduledTasks'
 import { composeDaemonIntegrationModules } from '@/bootstrap/daemonModules/integration'
 import { composeDaemonFusionModules } from '@/bootstrap/daemonModules/fusion'
-import {
-  createIdentityAccessRuntime,
-  createEventAutomationDelegatedContextBinding,
-} from '@/modules/identity-access/composition'
+import { createEventAutomationDelegatedContextBinding } from '@/modules/identity-access/composition'
 import { composeMemoryCatalogOperations } from '@/modules/memory/infrastructure/memoryCatalogOperations'
 import { composeApplicationConfigurationBinding } from '@/modules/system-operations/composition/applicationConfiguration'
 import { composeDevelopmentPurposeRoot } from '@/bootstrap/developmentPurposeRoot'
@@ -24,8 +21,13 @@ import { createTaskExecutionTestModule } from './taskExecutionModule'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { QUIET_REVALIDATION } from './webSocketRevalidation'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { composeTestIdentityAccess } from './identityAccessRuntime'
+import {
+  createWebhookDispatcher,
+  type WebhookDispatcher,
+} from '@/modules/integration/composition/webhookDispatch'
+import { composeMrTerminalControl } from '@/modules/integration/composition/webhookTerminalControl'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 type IntegrationInput = Parameters<typeof composeDaemonIntegrationModules>[0]
 export function integrationBundleFixture(
   db: PersistenceDb,
@@ -57,11 +59,13 @@ export function integrationBundleFixture(
     assertAgentIntegrity: async () => {},
   })
   const identityAccess = Object.freeze({
-    ...createIdentityAccessRuntime({ db, runtimeTests: composeDisabledOwnerRuntimeTests() }),
+    ...composeTestIdentityAccess(db),
     integrationTriggerResources:
       scheduledTaskModules.scheduledTaskRuntime.integrationTriggerResources,
     taskExecutionResources: taskExecutionResourceBinding(db),
   })
+  // The bundle keeps its dispatcher to itself; a case delivers through the one it composed.
+  let webhookDispatcher: WebhookDispatcher | undefined
   const integrationModules = composeDaemonIntegrationModules({
     db,
     terminalWorkspacePrune: neverPruneTerminalWorkspaces,
@@ -96,9 +100,13 @@ export function integrationBundleFixture(
       customObserverPrograms: standalone.customObserverPrograms,
       beforeEventObservationWrite: standalone.beforeEventObservationWrite,
       crewStationEvents: standalone.crewStationEvents,
+      webhookDispatcher: (dependencies) =>
+        (webhookDispatcher = createWebhookDispatcher(dependencies)),
+      webhookTerminalControl: composeMrTerminalControl,
     },
     ...overrides,
   })
+  if (webhookDispatcher === undefined) throw new Error('the bundle composed no webhook dispatcher')
   const fusionModules = composeDaemonFusionModules({
     db,
     appHome,
@@ -125,6 +133,7 @@ export function integrationBundleFixture(
   return {
     scheduledTaskModules,
     integrationModules,
+    webhookDispatcher,
     fusionModules,
     identityAccess,
     configuration,

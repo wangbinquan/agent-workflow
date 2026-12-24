@@ -3002,9 +3002,6 @@
     "webhook-endpoint-token-mint-failed": {
       "409": 1
     },
-    "webhook-ingress-unavailable": {
-      "409": 1
-    },
     "webhook-mr-launch-terminal": {
       "409": 10
     },

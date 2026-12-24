@@ -30,6 +30,10 @@ import type {
   SqlRows,
 } from '@/platform/persistence/postgresqlRuntime'
 import { composeBackupArchiveMembers } from '@/bootstrap/backupArchiveMembers'
+import {
+  createPostgresqlAdminBackupCoordinator,
+  STAGED_RESTORES_ONLY,
+} from '@/modules/system-operations/composition'
 
 const roots: string[] = []
 
@@ -217,6 +221,8 @@ describe('RFC-349 daemon provider core', () => {
         db: fake.db,
         runtime: fake.runtime,
         databaseConfig,
+        backup: createPostgresqlAdminBackupCoordinator,
+        restore: STAGED_RESTORES_ONLY,
         appHome,
         lockPath: join(appHome, '.daemon.lock'),
       }),

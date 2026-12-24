@@ -17,7 +17,7 @@ import { createLocalPluginInstaller } from '../infrastructure/local/localPluginI
 import { composeProviderResourceAclOperationApplication } from './resourceAcl'
 import type { ResourceAclChangeNotice } from '../application/ports/resourceAclChangeNotice'
 import type { ProviderResourceCatalogComposition } from './providerResourceCatalog'
-import { createPluginOperationDescriptors } from './catalogOperationDescriptors'
+import { createPluginOperationDescriptors } from '../application/catalogOperationDescriptors'
 import type { PluginCatalogModule } from '../application/catalogModules'
 
 export type { PluginInstallerPort }

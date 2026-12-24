@@ -91,6 +91,7 @@ function compose(db: PersistenceDb, now: { value: number }) {
     },
     schedule: async () => 'manual',
     clock: () => now.value,
+    report: () => {},
   })
 }
 

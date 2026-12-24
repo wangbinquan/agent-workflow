@@ -19,8 +19,8 @@ const log = createLogger('webhook-spool')
 
 export interface WebhookSpoolReplayDependencies {
   readonly spool: WebhookDeliverySpool
-  /** Absent when this deployment has no direct ingress (nothing is ever spooled then). */
-  readonly receiver: Pick<CodeHostWebhookReceiver, 'replaySpooled'> | undefined
+  /** `null`: this deployment has no direct ingress (nothing is ever spooled then). */
+  readonly receiver: Pick<CodeHostWebhookReceiver, 'replaySpooled'> | null
   readonly work: ApplicationWork
 }
 
@@ -57,7 +57,7 @@ export function createWebhookSpoolReplay(deps: WebhookSpoolReplayDependencies): 
       const listed = new Set(entries.map((entry) => entry.id))
       for (const id of [...failures.keys()]) if (!listed.has(id)) failures.delete(id)
       const receiver = deps.receiver
-      if (entries.length === 0 || receiver === undefined) {
+      if (entries.length === 0 || receiver === null) {
         return { replayed: 0, quarantined: 0, kept: entries.length, stoppedBy: null }
       }
       let replayed = 0

@@ -40,7 +40,6 @@ import type {
   FusionEngineTaskOperations,
 } from '../src/modules/knowledge-evolution/application/ports/fusionEngineTasks'
 import type { FusionEngineTaskResult } from '../src/modules/knowledge-evolution/application/ports/fusionEngineTasks'
-import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { composeSkillMemoryFusionParticipantFactory } from '../src/modules/memory/composition'
 import { composeMemoryCatalogOperations } from '../src/modules/memory/infrastructure/memoryCatalogOperations'
 
@@ -59,8 +58,8 @@ import {
 import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { createFusionSkillRows } from '@/modules/resource-catalog/composition/fusionSkillRows'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 const enc = (text: string) => new TextEncoder().encode(text)
 const dec = (bytes: Uint8Array) => new TextDecoder().decode(bytes)
 
@@ -183,10 +182,7 @@ describeEachProvider(
           realtime: createMemoriesRealtimeTopic(),
           accounts: createAccountDirectoryReads,
           db,
-          contexts: createIdentityAccessRuntime({
-            db,
-            runtimeTests: composeDisabledOwnerRuntimeTests(),
-          }).contexts,
+          contexts: composeTestIdentityAccess(db).contexts,
           authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
           repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
         }),

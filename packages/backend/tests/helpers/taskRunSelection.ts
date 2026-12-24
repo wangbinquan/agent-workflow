@@ -4,7 +4,7 @@ import type { PortArtifactOperations } from '@/modules/task-execution/applicatio
 import type { TaskAgentRunFamily } from '@/modules/task-execution/application/ports/taskAgentRunFamily'
 import type { TaskScriptRunFamily } from '@/modules/task-execution/application/ports/taskScriptRunFamily'
 import type { TaskRunFamilyBinding } from '@/modules/task-execution/application/ports/taskRunSelection'
-import type { TaskRunRootSelection } from '@/modules/task-execution/composition/taskRunSelection'
+import type { TaskRunRootSelection } from '@/modules/task-execution/application/ports/taskRunSelection'
 
 export function unusedTaskRunEffect(): never {
   throw new Error('this selected family must stop before an execution effect')

@@ -60,7 +60,7 @@ export const noDigitalEmployeeWorkStart: DigitalEmployeeWorkStartPort = Object.f
 })
 
 /** SQLite test composition for Integration's closed TaskExecution participant. */
-export function createSqliteWebhookTaskExecutionParticipant(input: {
+export async function createSqliteWebhookTaskExecutionParticipant(input: {
   readonly db: DbClient
   readonly configPath: string
   readonly secretBox: SecretBox
@@ -69,7 +69,7 @@ export function createSqliteWebhookTaskExecutionParticipant(input: {
   readonly identityAccess: IntegrationTriggerIdentityAccess
   /** RFC-534: the session's terminal workspace prune policy (never, unless a case exercises reclamation). */
   readonly terminalWorkspacePrune?: TerminalWorkspacePrunePolicy
-}): WebhookTaskExecutionParticipant<TaskExecutionResourceAuthority, ExecutionInvoker> {
+}): Promise<WebhookTaskExecutionParticipant<TaskExecutionResourceAuthority, ExecutionInvoker>> {
   const appHome = Paths.root
   // RFC-710: the participant's lease table (an application's host state): the route workspace and both bindings share it.
   const materializingSpaces = createMaterializingSpaces()
@@ -93,7 +93,7 @@ export function createSqliteWebhookTaskExecutionParticipant(input: {
     activeUsers: o2Ports(input.db).memberAdmission.activeUsers,
     recoveryEvents: o2Ports(input.db).recoveryEvents,
   })
-  const launchRuntime = resolveLaunchRuntimeConfig(input.configPath)
+  const launchRuntime = await resolveLaunchRuntimeConfig(input.configPath)
   const launchRuntimeKnobs = Object.freeze({
     ...(launchRuntime.cloneTimeoutMs === undefined
       ? {}

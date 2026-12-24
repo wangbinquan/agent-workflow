@@ -42,9 +42,9 @@ const MOVED: Readonly<Record<string, string>> = {
   'services/resourcePackage/secretInputs': PKG + 'secretInputs',
   'services/resourcePackage/serialize': PKG + 'serialize',
   'services/resourcePackage/skillTree': PKG + 'skillTree',
-  'services/resourcePackage/executionAdapter': RC + 'composition/resourcePackageExecution',
+  'services/resourcePackage/executionAdapter': PKG + 'execution',
   'services/resourcePackage/pluginInstallerAdapter':
-    RC + 'composition/resourcePackagePluginInstaller',
+    RC + 'infrastructure/local/resourcePackagePluginInstaller',
 }
 
 function walk(dir: string): string[] {
@@ -101,7 +101,7 @@ const source = (rel: string) => readFileSync(join(SRC, rel), 'utf8')
 
 describe('RFC-455 —— 落位守层次', () => {
   const movedFiles = Object.values(MOVED)
-    .filter((to) => !to.startsWith(RC + 'composition/'))
+    .filter((to) => !to.startsWith(RC + 'infrastructure/'))
     .concat([RC + 'domain/zipArchive'])
     .map((to) => join(SRC, `${to}.ts`))
 

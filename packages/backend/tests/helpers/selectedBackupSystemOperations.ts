@@ -5,7 +5,10 @@ import type { DatabaseConfig } from '@agent-workflow/shared'
 import { composeBackupArchiveMembers } from '@/bootstrap/backupArchiveMembers'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import type { AdminBackupCoordinatorPort } from '@/modules/system-operations/application/ports/adminBackupCoordinator'
-import { composePostgresqlSystemOperations } from '@/modules/system-operations/composition'
+import {
+  composePostgresqlSystemOperations,
+  STAGED_RESTORES_ONLY,
+} from '@/modules/system-operations/composition'
 
 const DATABASE_CONFIG = {
   provider: 'postgresql',
@@ -34,6 +37,7 @@ export function systemOperationsWithBackup(appHome: string, backup: AdminBackupC
   return composePostgresqlSystemOperations({
     appHome,
     backup: () => backup,
+    restore: STAGED_RESTORES_ONLY,
     members: composeBackupArchiveMembers(),
     schemaHistory: persistenceSchemaBinding.history,
     headContract: contract,

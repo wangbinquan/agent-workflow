@@ -125,6 +125,7 @@ export function composeObservation(db: PersistenceDb, clock: () => number): RunO
     },
     schedule: async () => 'manual',
     clock,
+    report: () => {},
   })
 }
 

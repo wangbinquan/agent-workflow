@@ -7,7 +7,7 @@ import { ScriptNodeSchema } from '@agent-workflow/shared'
 import {
   actorOfDirectAuthority,
   admitDaemonIdentity,
-} from '@/modules/identity-access/composition/authentication'
+} from '@/modules/identity-access/infrastructure/local/localCredentialAdmission'
 import {
   GraphEmployeeContextSchema,
   graphEmployeeRuntimeCodec,
@@ -35,7 +35,6 @@ import { createRuntimePersistence } from '@/modules/digital-employee/infrastruct
 import { createEventStore } from '@/modules/event-center/infrastructure/eventStore'
 import { composeExecutionContract } from '@/modules/execution-contract/composition'
 import { EXECUTION_CONTRACT_SCRIPT_INPUT_PORT } from '@/modules/execution-contract/public/types'
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import {
   DIGITAL_EMPLOYEE_PROMPT_KEY,
   DIGITAL_EMPLOYEE_RESULT_PORT,
@@ -47,8 +46,8 @@ import { digitalEmployeeExecution } from './helpers/digitalEmployeeExecution'
 import { describeEachProvider } from './helpers/eachProvider'
 import { composeEventCenter, standaloneEventCenterSelections } from './helpers/eventCenter'
 import { wsRef } from './helpers/workspaceRefs'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const graph = composeGraphDeliveryLifecycleRuntimeCodec(graphEmployeeRuntimeCodec)
 const graphPackage = composeGraphDeliveryLifecycleTypePackage(graphEmployeeTypePackage)
 const graphDescriptor = employeeTypePackageDescriptorSchema.parse(
@@ -460,10 +459,7 @@ describeEachProvider('RFC-396 MR catalog and runtime wiring', (harness) => {
     test(`${implementationKind} execution receives material directions without rewriting the frozen JSON envelope`, async () => {
       const home = mkdtempSync(join(tmpdir(), 'rfc396-mr-materials-'))
       homes.push(home)
-      const identity = createIdentityAccessRuntime({
-        runtimeTests: composeDisabledOwnerRuntimeTests(),
-        db: harness.db,
-      })
+      const identity = composeTestIdentityAccess(harness.db)
       const admitted = await admitDaemonIdentity(identity)
       if (!admitted) throw new Error('fixture daemon identity unavailable')
       const actor = actorOfDirectAuthority(admitted)

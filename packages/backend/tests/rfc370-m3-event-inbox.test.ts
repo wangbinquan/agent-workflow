@@ -912,7 +912,7 @@ describeEachProvider('RFC-370 permanent CS inbox', (harness) => {
       crewStationEvents: null,
       secretBox: createSecretBoxFromKey(Buffer.alloc(32, 3)),
       digitalEmployeeEventCenter: eventCenter,
-      webhookDispatcher: { dispatch: async () => {}, dispatchSubscription: async () => {} },
+      webhookTerminalControl: { wake() {} },
       work: createApplicationWork().work,
       spool: memoryWebhookDeliverySpool(),
     }
@@ -926,8 +926,11 @@ describeEachProvider('RFC-370 permanent CS inbox', (harness) => {
         verifySource: async () => true,
       }),
     })
-    expect(hosted.verifiedIngress).toBeUndefined()
-    expect(hosted.crewStationEvents).toBeDefined()
-    expect(composeWebhookIngressTransport(common).verifiedIngress).toBeDefined()
+    expect(hosted.verifiedIngress).toBeNull()
+    expect(hosted.receiver).toBeNull()
+    expect(hosted.crewStationEvents).not.toBeNull()
+    const standalone = composeWebhookIngressTransport(common)
+    expect(standalone.verifiedIngress).not.toBeNull()
+    expect(standalone.receiver).not.toBeNull()
   })
 })

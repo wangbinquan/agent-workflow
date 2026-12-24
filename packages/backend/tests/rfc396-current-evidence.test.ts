@@ -103,6 +103,8 @@ describeEachProvider('RFC-396 current workspace evidence projection', (harness) 
       executions: {} as Input['executions'],
       workspace: {} as Input['workspace'],
       content: {} as Input['content'],
+      publication: undefined,
+      changed: () => undefined,
       candidates: {
         async stage(input: unknown) {
           calls.push(input)

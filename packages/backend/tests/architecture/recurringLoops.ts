@@ -1,12 +1,15 @@
 // RFC-737 — every recurring piece of work in a source file, whichever of three ways it is written:
 //   · `timer`: a tick handed to the platform or to the clock (`startInterval`, `setInterval` — an injected one included —,
-//     `startMaintenanceTicker`, `createManagedPeriodicJob`, `defineManagedWorker`, `defineBackgroundJob`);
+//     `startMaintenanceTicker`, `createManagedPeriodicJob`, `defineManagedWorker`, `defineBackgroundJob`, `Bun.cron`);
 //   · `rearmed-timeout`: a `setTimeout` whose callback reaches the function that set it, directly or through functions of
 //     the same file;
 //   · `waiting-loop`: a loop without an end (`while`, `do…while`, a `for` without a condition) that waits for time between
-//     its rounds: `Bun.sleep`, a promise the clock settles, a call named `sleep…` / `delay…` / `wait…`, or a function of the
-//     same file that does one of these. A bounded retry (`for` with a condition, `for…of`) is none.
-// Not recognised: a wait inside a function of another file whose name does not say so.
+//     its rounds: `Bun.sleep`, a promise the clock settles, a call named `sleep…` / `delay…` / `wait…`, a function of
+//     `node:timers/promises` under any name, or a function of the same file that does one of these. A bounded retry (`for`
+//     with a condition, `for…of`) is none.
+// Not recognised: a wait inside a function of another file whose name does not say so; a timer called by another name; a
+// function that waits and then calls itself (from outside it looks like walking down a tree with a wait on the way, which
+// the cancellation of child tasks does).
 import ts from 'typescript'
 import type { SourceUnit } from './census'
 
@@ -68,6 +71,19 @@ export function recurringLoops({ source }: Pick<SourceUnit, 'source'>): Recurrin
   }
   collect(source)
 
+  /** `import { setTimeout as pause } from 'node:timers/promises'`: each of these waits, whatever it is called here. */
+  const waitsByImport = new Set<string>()
+  for (const statement of source.statements)
+    if (
+      ts.isImportDeclaration(statement) &&
+      ts.isStringLiteral(statement.moduleSpecifier) &&
+      /^(?:node:)?timers\/promises$/.test(statement.moduleSpecifier.text) &&
+      statement.importClause?.namedBindings !== undefined &&
+      ts.isNamedImports(statement.importClause.namedBindings)
+    )
+      for (const { name } of statement.importClause.namedBindings.elements)
+        waitsByImport.add(name.text)
+
   const settledByTheClock = (node: ts.Node): boolean =>
     (ts.isCallExpression(node) && /^(?:setTimeout|startInterval)$/.test(calleeName(node))) ||
     someChild(node, settledByTheClock)
@@ -80,6 +96,7 @@ export function recurringLoops({ source }: Pick<SourceUnit, 'source'>): Recurrin
       const name = calleeName(node)
       const own = functions.get(name)
       if (own === undefined && /^(?:sleep|delay|wait)(?=[A-Z]|$)/.test(name)) return true
+      if (ts.isIdentifier(node.expression) && waitsByImport.has(name)) return true
       for (const target of own ?? []) {
         if (seen.has(target)) continue
         seen.add(target)
@@ -98,6 +115,28 @@ export function recurringLoops({ source }: Pick<SourceUnit, 'source'>): Recurrin
     return !ts.isFunctionLike(node) && someChild(node, (child) => waits(child, seen, inFunction))
   }
 
+  /** Does this code name a function of the file: itself, or through others of the file? A member counts on `this` only. */
+  const reaches = (start: ts.Node, owner: string): boolean => {
+    const seen = new Set<ts.Node>()
+    const visit = (node: ts.Node): boolean => {
+      const member =
+        ts.isIdentifier(node) &&
+        ts.isPropertyAccessExpression(node.parent) &&
+        (node.parent.expression === node ||
+          node.parent.expression.kind !== ts.SyntaxKind.ThisKeyword)
+      if (ts.isIdentifier(node) && !member) {
+        if (node.text === owner) return true
+        for (const target of functions.get(node.text) ?? []) {
+          if (seen.has(target)) continue
+          seen.add(target)
+          if (visit(target.body)) return true
+        }
+      }
+      return someChild(node, visit)
+    }
+    return visit(start)
+  }
+
   const setsItselfAgain = (call: ts.CallExpression): boolean => {
     let owner: string | null = null
     for (
@@ -106,23 +145,7 @@ export function recurringLoops({ source }: Pick<SourceUnit, 'source'>): Recurrin
       at = at.parent
     )
       owner = hasBody(at) ? nameOf(at) : null
-    if (owner === null) return false
-    const seen = new Set<ts.Node>()
-    const reaches = (node: ts.Node): boolean => {
-      if (
-        ts.isIdentifier(node) &&
-        !(ts.isPropertyAccessExpression(node.parent) && node.parent.expression === node)
-      ) {
-        if (node.text === owner) return true
-        for (const target of functions.get(node.text) ?? []) {
-          if (seen.has(target)) continue
-          seen.add(target)
-          if (reaches(target.body)) return true
-        }
-      }
-      return someChild(node, reaches)
-    }
-    return reaches(call.arguments[0]!)
+    return owner !== null && reaches(call.arguments[0]!, owner)
   }
 
   const found: RecurringLoop[] = []
@@ -131,7 +154,7 @@ export function recurringLoops({ source }: Pick<SourceUnit, 'source'>): Recurrin
       void found.push({ kind, symbol: symbolOf(node) })
     if (ts.isCallExpression(node)) {
       const name = calleeName(node)
-      if (TICKING_CALLS.has(name)) say('timer')
+      if (TICKING_CALLS.has(name) || node.expression.getText(source) === 'Bun.cron') say('timer')
       if (name === 'setTimeout' && node.arguments.length > 0 && setsItselfAgain(node))
         say('rearmed-timeout')
     }
@@ -139,7 +162,7 @@ export function recurringLoops({ source }: Pick<SourceUnit, 'source'>): Recurrin
       ts.isWhileStatement(node) ||
       ts.isDoStatement(node) ||
       (ts.isForStatement(node) && node.condition === undefined)
-    if (endless && waits((node as ts.IterationStatement).statement, new Set())) say('waiting-loop')
+    if (endless && waits(node, new Set())) say('waiting-loop')
     ts.forEachChild(node, visit)
   }
   visit(source)

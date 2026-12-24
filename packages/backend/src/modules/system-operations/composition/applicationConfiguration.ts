@@ -11,7 +11,6 @@ import type {
 import type { DatabaseConfigurationPort } from '../application/ports/databaseConfiguration'
 import { createFileApplicationConfiguration } from '../infrastructure/local/fileApplicationConfiguration'
 import type { ApplicationConfigurationQueries } from '../public/queries'
-import type { Config } from '@agent-workflow/shared'
 import {
   createConfigAppliedListeners,
   type ConfigAppliedListeners,
@@ -20,8 +19,6 @@ import { configureLogger } from '@/platform/logging/logger'
 
 export interface ApplicationConfigurationBinding {
   readonly queries: ApplicationConfigurationQueries
-  /** Present only for the original default file source. Selected readers may be async. */
-  readonly synchronousQueries?: Readonly<{ read(): Config }>
   readonly databaseConfiguration: DatabaseConfigurationPort
   readonly notificationKey: string
   /** RFC-536: this configuration's applied listeners — saving notifies them; the daemon session and the maintenance
@@ -46,19 +43,10 @@ export function composeApplicationConfigurationBinding(
         readonly queries?: ApplicationConfigurationQueries
       },
 ): ApplicationConfigurationBinding {
-  const source =
+  const persistence =
     input.kind === 'selected'
-      ? { persistence: input.persistence }
-      : (() => {
-          const persistence = createFileApplicationConfiguration(input.configPath)
-          return {
-            persistence,
-            ...(input.queries === undefined
-              ? { synchronousQueries: Object.freeze({ read: () => persistence.load() }) }
-              : {}),
-          }
-        })()
-  const { persistence } = source
+      ? input.persistence
+      : createFileApplicationConfiguration(input.configPath)
   const notificationKey = input.kind === 'selected' ? input.notificationKey : input.configPath
   const listeners = createConfigAppliedListeners(notificationKey)
   const queries =
@@ -67,7 +55,6 @@ export function composeApplicationConfigurationBinding(
       : Object.freeze({ read: () => persistence.load() })
   return Object.freeze({
     queries,
-    ...('synchronousQueries' in source ? { synchronousQueries: source.synchronousQueries } : {}),
     databaseConfiguration: Object.freeze({
       async read() {
         return (await persistence.load()).database

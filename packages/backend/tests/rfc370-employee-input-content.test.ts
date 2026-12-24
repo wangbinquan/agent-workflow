@@ -117,6 +117,7 @@ describeEachProvider('RFC-370 selected employee input presence', (harness) => {
         runtime: {
           eventCenter: eventCenter.participant,
           codecs: [developmentEmployeeRuntimeCodec],
+          detailProjectionParticipants: [],
           platformWorkItems: {
             async execute() {
               throw new Error('input admission does not execute platform work')

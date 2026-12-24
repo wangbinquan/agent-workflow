@@ -11,17 +11,8 @@
 // P2). Hoisting it here lets all routes share one resolver.
 
 import { createFileTaskLaunchConfigurationQueries } from '@/modules/task-execution/infrastructure/local/fileTaskLaunchConfiguration'
-import {
-  resolveTaskCommitPushFromReader,
-  resolveTaskLaunchRuntimeFromReader,
-} from '@/modules/task-execution/application/launchConfiguration'
-
-export function resolveCommitPushConfig(configPath: string) {
-  return resolveTaskCommitPushFromReader(createFileTaskLaunchConfigurationQueries(configPath).read)
-}
+import { resolveTaskLaunchRuntimeConfiguration } from '@/modules/task-execution/application/launchConfiguration'
 
 export function resolveLaunchRuntimeConfig(configPath: string) {
-  return resolveTaskLaunchRuntimeFromReader(
-    createFileTaskLaunchConfigurationQueries(configPath).read,
-  )
+  return resolveTaskLaunchRuntimeConfiguration(createFileTaskLaunchConfigurationQueries(configPath))
 }

@@ -18,7 +18,7 @@ import {
 import { eq } from 'drizzle-orm'
 import { buildActor, type Actor } from './auth/actor'
 import { AuthorityClaimRegistry } from '@/modules/identity-access/application/operationContext'
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
+import type { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { composeRepositoryPreparation } from '@/modules/source-control/composition/repositoryPreparation'
 import {
   materializeSpaceWithProvider,
@@ -62,8 +62,8 @@ import { createRootTaskLaunchPorts } from '@/modules/task-execution/composition/
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { TEST_MEMBER_ADMISSION } from './memberAdmission'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { taskMembershipSubquery } from './taskMembershipFacts'
+import { composeTestIdentityAccess } from './identityAccessRuntime'
 export interface TestTaskLaunchOptions extends Omit<
   TaskContinuationDependencies,
   'historyRestrictions' | 'taskExecutionParticipants'
@@ -252,9 +252,7 @@ export async function launchTestTask(
 ): Promise<Task> {
   const { db } = options
   const appHome = options.appHome ?? Paths.root
-  const identity =
-    options.identityAccess ??
-    createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db })
+  const identity = options.identityAccess ?? composeTestIdentityAccess(db)
   const actor = await fixtureActor(options)
   const authority = options.launchResources ?? {
     actor,

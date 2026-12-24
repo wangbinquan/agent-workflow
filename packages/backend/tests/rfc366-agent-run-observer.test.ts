@@ -4,19 +4,18 @@
 // 所以这里按 CLAUDE.md §Test-with-every-change「运行时巨型组件难直接覆盖时，
 // 最低限度保留一条源代码层文本断言」的口径分两层锁：
 //
-//   ① 适配器（composeAgentRunDistillObserver）与选项漏斗（runtimeConfigOpts）
-//      的行为断言——这两处才是「通知有没有变成入队」的实际逻辑；
+//   ① 适配器（composeAgentRunDistillObserver）的行为断言与装配处的绑定——「通知有没有变成入队」的实际逻辑；
 //   ② 挂点本身的源码文本断言——终态过滤必须留在引擎侧、异常必须被 swallow。
 //      这两条一旦被后来的重构挪走或改写，功能面不会红（通知只是少发/多发），
 //      但产品行为会悄悄变：多发 = canceled 的运行也烧蒸馏，不 swallow = 一次
 //      入队失败把已经成功的 agent 运行改判成失败。
 
 import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { EnqueueMemoryDistillJobInput } from '../src/modules/memory/public/commands'
 import type { MemoryDistillEnqueuer } from '../src/modules/memory/public/participants'
 import { composeAgentRunDistillObserver } from '../src/modules/task-execution/composition/agentRunDistillObserver'
-import { NOOP_AGENT_RUN_SETTLED_OBSERVER } from '../src/modules/task-execution/application/ports/agentRunSettledObserver'
-import { runtimeConfigOpts } from '@/modules/task-execution/composition/taskDriveRuntimeOptions'
 import { AGENT_NODE_SOURCE } from './helpers/executionMechanismSources'
 
 // RFC-405: the agent-run settle hook lives in the agent-single body, which left nodeMechanics.ts.
@@ -68,28 +67,19 @@ describe('RFC-366 agent-run observer — 适配器', () => {
       }),
     ).resolves.toBeUndefined()
   })
-
-  test('未装配时的 no-op 不抛（旧装配路径与测试夹具零改动）', async () => {
-    await expect(
-      NOOP_AGENT_RUN_SETTLED_OBSERVER.onAgentRunSettled({
-        taskId: 't',
-        nodeRunId: 'nr',
-        nodeId: 'n',
-        status: 'done',
-      }),
-    ).resolves.toBeUndefined()
-  })
 })
 
-describe('RFC-366 agent-run observer — 选项漏斗', () => {
-  test('deps 带 enqueuer 时组出观察者（start / resume / retry 共用这一个漏斗）', () => {
-    const { enqueuer } = recordingEnqueuer()
-    const opts = runtimeConfigOpts({ memoryDistillEnqueuer: enqueuer })
-    expect(opts.agentRunSettled).toBeDefined()
-  })
-
-  test('deps 不带 enqueuer 时不放这一项（由引擎回落 no-op）', () => {
-    expect(runtimeConfigOpts({}).agentRunSettled).toBeUndefined()
+// RFC-737：观察者是引擎的应用级参与方，装配时绑定一次、必填——新任务、续跑、重试与子任务的每次驱动用的都是它，不再随运行
+// 配置逐次转交。真实驱动里的通知由 rfc359-w5-t21b-execution-chain 覆盖。
+describe('RFC-366 agent-run observer — 装配', () => {
+  test('守护进程把 memory 的蒸馏入队绑成引擎唯一的观察者', () => {
+    const bundle = readFileSync(
+      join(import.meta.dir, '../src/bootstrap/daemonModules/taskExecution.ts'),
+      'utf8',
+    )
+    expect(bundle).toContain(
+      'agentRunSettled: composeAgentRunDistillObserver(memory.memoryOperations.distillCommands),',
+    )
   })
 })
 

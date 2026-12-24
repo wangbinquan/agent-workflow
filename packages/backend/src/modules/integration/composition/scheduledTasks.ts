@@ -1,4 +1,3 @@
-import type { Actor } from '../application/ports/actor'
 import { validateAgentLaunchShape } from '@/modules/task-execution/public/queries'
 import {
   assertTriggerPreflight,
@@ -13,6 +12,7 @@ import type {
   ScheduledTaskOperations,
   ScheduledTaskRuntime,
 } from '../application/scheduledTasks'
+import { createScheduledTaskOverview } from '../application/scheduledTasks'
 import type { IntegrationTriggerResourceQueries } from '../application/ports/scheduledTaskPersistence'
 import type { BuildScheduleLaunch } from '../application/ports/scheduledLaunch'
 import type { ScheduledTaskAccountReadsFactory } from '../application/ports/scheduledTaskAccountReads'
@@ -65,13 +65,7 @@ export function composeScheduledTaskRuntime(input: {
       }),
     }),
     integrationTriggerResources: input.integrationTriggerResources,
-    overview: Object.freeze({
-      countScheduled(actor: Actor) {
-        return actor.permissions.has('scheduled-tasks:read')
-          ? input.persistence.countVisible(actor)
-          : Promise.resolve(null)
-      },
-    }),
+    overview: createScheduledTaskOverview(input.persistence),
   })
 }
 

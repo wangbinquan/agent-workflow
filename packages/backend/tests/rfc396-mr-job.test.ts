@@ -3,8 +3,8 @@
 // versions and remains editable across daemon restarts until an adapter is chosen.
 import { describe, expect, test } from 'bun:test'
 import type { DigitalEmployeePlatformToolCatalogParticipant } from '@/modules/digital-employee/public/types'
-import { buildGraphDeliveryJobs } from '@/modules/development-automation/composition/graphDeliveryJob'
 import {
+  buildGraphDeliveryJobs,
   GRAPH_MR_JOB_ID,
   GRAPH_MR_PIPELINE_JOB_ID,
 } from '@/modules/development-automation/application/graph-development/deliveryJobs'
@@ -64,6 +64,7 @@ function catalog(missing: readonly string[] = []): DigitalEmployeePlatformToolCa
     getRevisionJson() {
       return null
     },
+    resolveCompatibleRevisionJson: () => null,
     isPlatformTool() {
       return true
     },

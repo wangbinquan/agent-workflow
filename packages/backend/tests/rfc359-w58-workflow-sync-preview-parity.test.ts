@@ -94,7 +94,7 @@ describe('RFC-359 W58 —— 预览只有一份，且它从共用判据取（源
       'computeWorkflowSyncPreview(',
     )
     // RFC-466：可见性判定改经 `AgentLaunchResourceOperations.canViewWorkflow` 注入（原先直调 `services/resourceAcl` facade），
-    // 实现处仍是同一条 `canViewResource(db, actor, 'workflow', …)`——两处一起锁，才等价于原来那一条。
+    // 实现处仍是同一条 `canViewResource`（RFC-737 起由该数据库句柄绑定的授权给出）——两处一起锁，才等价于原来那一条。
     expect(
       routes,
       '预览又走可启动性授权了 ⇒ 内置工作流会被 loadAuthorized 挡住、横幅内容直接是错的。',
@@ -103,7 +103,7 @@ describe('RFC-359 W58 —— 预览只有一份，且它从共用判据取（源
     expect(
       read('modules/resource-catalog/infrastructure/agentLaunchResourceOperations.ts'),
       '注入的可见性判定不再是 canViewResource ⇒ 预览又可能走可启动性授权。',
-    ).toContain("canViewResource(db, actor, 'workflow', workflow)")
+    ).toContain("authorization.canViewResource(actor, 'workflow', workflow)")
   })
 
   test('共用实现接的是那两条判据（不是又抄了一份）', () => {

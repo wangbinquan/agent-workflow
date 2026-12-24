@@ -1,7 +1,7 @@
 // RFC-370: bootstrap selects credential adapters; inbound middleware only
 // consumes the public authentication query. RFC-472: the legacy `auth/session`
-// facade is retired — the admission exports below serve bootstrap (daemon
-// identity, durable-work owner re-admission) and the credential test fixtures.
+// facade is retired — the admission exports below serve bootstrap (the daemon's
+// own actor, durable-work owner re-admission).
 export {
   createCrewStationSourceTokenVerifier as composeCrewStationSourceTokenVerifier,
   crewStationPlatformSourceAudiences,
@@ -9,10 +9,7 @@ export {
 export { createCrewStationRecoveryRequester as composeCrewStationRecoveryRequester } from '../infrastructure/crewstation/crewStationRecoveryRequester'
 export { createHttpAuthenticationMiddleware as composeHttpAuthenticationMiddleware } from '../inbound/http/authentication'
 export { createTokenCallRecordMiddleware as composeTokenCallRecordMiddleware } from '../inbound/http/tokenCallRecord'
-export {
-  admitDaemonIdentity,
-  actorOfDirectAuthority,
-} from '../infrastructure/local/localCredentialAdmission'
+export { requireDaemonActor } from '../infrastructure/local/localCredentialAdmission'
 
 import type { AuthRuntime } from '../application/authRuntime'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -22,8 +19,7 @@ import type {
 } from '../public/participants'
 import { createLocalHttpAuthentication } from '../infrastructure/local/httpAuthentication'
 import {
-  actorOfDirectAuthority,
-  admitDurableWorkOwner,
+  durableWorkOwnerActor,
   type DirectAuthorityAdmissionRuntime,
 } from '../infrastructure/local/localCredentialAdmission'
 import { createLocalWebSocketAuthentication } from '../infrastructure/local/webSocketAuthentication'
@@ -93,14 +89,9 @@ export function composeCrewStationCredentialAdapters(input: {
 }
 
 /** RFC-472 — re-admission of a durable-work owner, in the shape a consumer-owned port receives (intent's
- * `IntentOwnerAdmissionPort`, satisfied structurally and wired by bootstrap). The owner's registered actor —
- * the projection the authority registry itself minted, which `authorityForLegacyProjection` resolves back —
- * or null for a disabled or deleted account, whose work the caller skips. */
+ * `IntentOwnerAdmissionPort`, satisfied structurally and wired by bootstrap). */
 export function composeDurableWorkOwnerAdmission(identityAccess: DirectAuthorityAdmissionRuntime) {
   return Object.freeze({
-    async admitOwner(ownerUserId: string) {
-      const admitted = await admitDurableWorkOwner(identityAccess, ownerUserId)
-      return admitted === null ? null : actorOfDirectAuthority(admitted)
-    },
+    admitOwner: (ownerUserId: string) => durableWorkOwnerActor(identityAccess, ownerUserId),
   })
 }

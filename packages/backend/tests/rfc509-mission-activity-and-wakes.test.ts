@@ -111,8 +111,9 @@ describe('RFC-509 ④ 活动周期', () => {
 })
 
 describe('RFC-509 ④ 执行终态唤醒', () => {
-  const observerFixture = (missionId: string | null, drive: 'ok' | 'rejects') => {
+  const observerFixture = (missionId: string | null, drive: 'ok' | 'rejects' | 'step-budget') => {
     const log: unknown[] = []
+    const warnings: unknown[] = []
     let n = 0
     const observer = createMissionExecutionTerminalObserver({
       store: {
@@ -128,12 +129,15 @@ describe('RFC-509 ④ 执行终态唤醒', () => {
       drive: async (id) => {
         log.push(['drive', id])
         if (drive === 'rejects') throw new Error('drive-boom')
-        return 'driven'
+        return drive === 'ok'
+          ? { steps: 1, stop: 'fixed-point' }
+          : { steps: 64, stop: 'step-budget' }
       },
+      log: { warn: (message, fields) => void warnings.push([message, fields]) },
       newId: () => `id-${++n}`,
       now: () => 1_000 + n,
     })
-    return { observer, log }
+    return { observer, log, warnings }
   }
 
   test('找不到所属 mission 时不记唤醒提示、不驱动', async () => {
@@ -175,10 +179,30 @@ describe('RFC-509 ④ 执行终态唤醒', () => {
     expect(Object.isFrozen(observer)).toBe(true)
   })
 
-  test('驱动失败不外抛', async () => {
-    const { observer, log } = observerFixture('mission-1', 'rejects')
+  test('驱动失败不外抛，只记一条警告；唤醒提示已经落库', async () => {
+    const { observer, log, warnings } = observerFixture('mission-1', 'rejects')
     expect(await observer.agent('exec-1')).toBeUndefined()
-    expect(log[log.length - 1]).toEqual(['drive', 'mission-1'])
+    expect(log.map((entry) => (entry as unknown[])[0])).toEqual(['lookup', 'record', 'drive'])
+    expect(warnings).toEqual([
+      [
+        'development mission drive after execution terminal failed',
+        { missionId: 'mission-1', err: 'drive-boom' },
+      ],
+    ])
+  })
+
+  test('驱动用完步数预算时记一条警告；走到不动点时不出声', async () => {
+    const budget = observerFixture('mission-1', 'step-budget')
+    await budget.observer.script('exec-1')
+    expect(budget.warnings).toEqual([
+      [
+        'development mission drive reached its bounded step budget',
+        { missionId: 'mission-1', steps: 64 },
+      ],
+    ])
+    const quiet = observerFixture('mission-1', 'ok')
+    await quiet.observer.script('exec-1')
+    expect(quiet.warnings).toEqual([])
   })
 })
 

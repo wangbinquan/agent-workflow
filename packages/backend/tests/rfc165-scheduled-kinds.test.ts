@@ -64,7 +64,6 @@ import { createRootTaskLaunchPorts } from '@/modules/task-execution/composition/
 import { createTaskRouteWorkspaceParticipant } from '@/modules/task-execution/infrastructure/taskRouteWorkspaceParticipant'
 import { composeRepositoryPreparation } from '@/modules/source-control/composition/repositoryPreparation'
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
-import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { composeAgentLaunchResourceOperations } from '../src/modules/resource-catalog/composition/agentLaunchResources'
 import { createAgentLaunchReservation } from '../src/modules/resource-catalog/application/agents/agentLaunchReservation'
 import {
@@ -78,10 +77,10 @@ import { createWorkflowExecutionQueries } from './helpers/executionResourceQueri
 import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 import { useScopedEnv } from './helpers/scopedEnv'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 const scopedEnv = useScopedEnv()
 const openTestApplication = registerProviderHttpApplicationLifetime()
 
@@ -112,10 +111,7 @@ function buildRealScheduleLaunch(db: DbClient, appHome: string, configPath: stri
   const integrity = composeAgentResourceIntegrity(
     composeDatabaseAgentResourceInventorySource({ db, authorization: catalog.authorization }),
   )
-  const identityAccess = createIdentityAccessRuntime({
-    runtimeTests: composeDisabledOwnerRuntimeTests(),
-    db,
-  })
+  const identityAccess = composeTestIdentityAccess(db)
   const schedulerDriver = createTaskExecutionTestTopology({ db, driver: 'real' }).schedulerDriver
   // RFC-710: one application's lease table — its route workspace and both bindings share it, as the host does.
   const materializingSpaces = createMaterializingSpaces()
@@ -557,10 +553,7 @@ describe('RFC-165 §9b — fire dispatch by kind (K4/K5)', () => {
       row,
       buildRealScheduleLaunch(db, appHome, join(appHome, 'config.json')),
       Date.now(),
-      withIntegrationTriggerResources(
-        db,
-        createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
-      ),
+      withIntegrationTriggerResources(db, composeTestIdentityAccess(db)),
       { kind: 'manual' },
     )
     const task = (await readTaskFixtures(db, { id: taskId }))[0]!
@@ -609,10 +602,7 @@ describe('RFC-165 §9b — fire dispatch by kind (K4/K5)', () => {
         (await getScheduledTaskRow(db, created.id))!,
         buildRealScheduleLaunch(db, appHome, join(appHome, 'config.json')),
         Date.now(),
-        withIntegrationTriggerResources(
-          db,
-          createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
-        ),
+        withIntegrationTriggerResources(db, composeTestIdentityAccess(db)),
         { kind: 'manual' },
       ),
     ).rejects.toMatchObject({ code: 'schedule-payload-invalid' })
@@ -664,10 +654,7 @@ describe('RFC-165 §9b — fire dispatch by kind (K4/K5)', () => {
       row,
       buildRealScheduleLaunch(db, appHome, join(appHome, 'config.json')),
       Date.now(),
-      withIntegrationTriggerResources(
-        db,
-        createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
-      ),
+      withIntegrationTriggerResources(db, composeTestIdentityAccess(db)),
       { kind: 'manual' },
     )
     const task = (await readTaskFixtures(db, { id: taskId }))[0]!

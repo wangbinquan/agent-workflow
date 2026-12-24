@@ -8,7 +8,6 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { wsRef } from './helpers/workspaceRefs'
 import { launchDigitalEmployeeHost } from '@/modules/task-execution/infrastructure/hostTaskLaunch'
 import { createActionExecutionEnvironment } from '@/modules/task-execution/composition/actionExecutionEnvironment'
-import { localActionWorkspaceEntries } from '@/modules/task-execution/infrastructure/local/localActionWorkspaceEntries'
 
 const snapshot = { $schema_version: 2, inputs: [], nodes: [], edges: [] } as never
 const task = { name: 'employee:round-1', inputs: { prompt: 'x' }, maxDurationMs: 1000 } as never
@@ -115,15 +114,13 @@ function environmentDeps(db: unknown, overrides: Record<string, unknown> = {}) {
   } as never
 }
 
-test('the action environment selects the standalone entry check unless the deployment supplied one', () => {
-  expect(createActionExecutionEnvironment(environmentDeps({})).workspaceEntries).toBe(
-    localActionWorkspaceEntries,
-  )
-  const hosted = { exists: async () => true }
+// RFC-737: there is no fallback any more; the deployment's profile always selects one.
+test('the action environment uses the entry check the deployment selected', () => {
+  const selected = { exists: async () => true }
   expect(
-    createActionExecutionEnvironment(environmentDeps({}, { workspaceEntries: hosted }))
+    createActionExecutionEnvironment(environmentDeps({}, { workspaceEntries: selected }))
       .workspaceEntries,
-  ).toBe(hosted)
+  ).toBe(selected)
 })
 
 describeEachProvider('RFC-415 action environment status read', (harness) => {

@@ -21,11 +21,10 @@ import { describe, expect, test } from 'bun:test'
 import { createInMemoryDb } from './helpers/sqliteDatabase'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { createEmployeeReactionRoundQueries } from '@/modules/digital-employee/composition'
 import { createUser } from './helpers/userFixture'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 // RFC-359：这一块**有意留在单引擎**。`readAuthorityFence` 是 WS 发帧热路径上的**同步**读
 // ——帧要在当前 tick 内定夺，改 async 会让判定落到下一个微任务、而帧那时已经发出去了。
 // 能力矩阵的 `readRowSync` 只有 bun:sqlite 给得出；PostgreSQL 上围栏读的是进程内的
@@ -42,10 +41,7 @@ describe('RFC-317 T41 · TP-03 —— identity-access 的同步授权围栏读',
       password: 'longEnoughPassword',
     })
     // RFC-650: the runtime offers the judgement, not the record.
-    const fence = createIdentityAccessRuntime({
-      db,
-      runtimeTests: composeDisabledOwnerRuntimeTests(),
-    }).accountFence
+    const fence = composeTestIdentityAccess(db).accountFence
 
     expect(fence.verdict({ user: { id: user.id } })).toBe('current')
     expect(fence.verdict({ user: { id: user.id }, authorityRevision: 3 })).toEqual({ stale: 0 })
@@ -60,10 +56,7 @@ describe('RFC-317 T41 · TP-03 —— identity-access 的同步授权围栏读',
       role: 'user',
       password: 'longEnoughPassword',
     })
-    const fence = createIdentityAccessRuntime({
-      db,
-      runtimeTests: composeDisabledOwnerRuntimeTests(),
-    }).accountFence
+    const fence = composeTestIdentityAccess(db).accountFence
 
     const { users } = tablesOf(db)
     // 直接写库而不是走命令：这里要锁的是「围栏读到的是**已提交的**行」，
@@ -74,10 +67,7 @@ describe('RFC-317 T41 · TP-03 —— identity-access 的同步授权围栏读',
 
   test('**同步**返回，不是 Promise —— 异步化会让判定落到帧发出之后', () => {
     const db = createInMemoryDb()
-    const result = createIdentityAccessRuntime({
-      db,
-      runtimeTests: composeDisabledOwnerRuntimeTests(),
-    }).accountFence.verdict({ user: { id: 'anyone' } })
+    const result = composeTestIdentityAccess(db).accountFence.verdict({ user: { id: 'anyone' } })
     expect(result instanceof Promise).toBe(false)
   })
 })

@@ -45,7 +45,7 @@ import { mountWorkgroupTaskLaunchRoutes } from '@/modules/task-execution/inbound
 import {
   createAgentOperationDescriptors,
   createWorkgroupOperationDescriptors,
-} from '@/modules/resource-catalog/composition/catalogOperationDescriptors'
+} from '@/modules/resource-catalog/application/catalogOperationDescriptors'
 
 // Mounting is what populates the registry; the deps are never touched because
 // every assertion refuses before the handler runs.

@@ -10,6 +10,7 @@ import {
   PROVIDER_SESSION_PAUSE_ABORT_REASON,
 } from '@agent-workflow/shared'
 import { createTaskPeriodicRounds } from '@/modules/task-execution/application/periodicRounds'
+import { composeTaskPeriodicRounds } from '@/modules/task-execution/composition/periodicRounds'
 import { createTaskExecutionProviderBackground } from '@/modules/task-execution/application/providerBackground'
 import type { ProviderBackgroundControl } from '@/modules/task-execution/application/ports/providerBackground'
 import type { TaskBackgroundConfiguration } from '@/modules/task-execution/application/ports/taskBackgroundConfiguration'
@@ -120,6 +121,37 @@ describe('periodic rounds', () => {
     await rounds.orphanReconcile()
     expect(calls).toHaveLength(2)
   })
+})
+
+test('the reconciliation leaves a run alone for its first minute, and a task that has a driver', async () => {
+  const now = scopedSpies.spy(Date, 'now')
+  now.mockReturnValue(1_000_000)
+  const calls: unknown[][] = []
+  const run = { id: 'run-1', nodeId: 'n', status: 'running', pid: null, spawnBinaryPath: null }
+  const rounds = composeTaskPeriodicRounds(
+    {
+      lifecycleRepair: { run: async () => ({ repaired: [], skipped: [] }) },
+      recovery: {
+        listPeriodicReconcileCandidates: async (before: number) => {
+          calls.push(['candidates started before', before])
+          return ['driven', 'left behind'].map((taskId) => ({ ...run, taskId, startedAt: 1 }))
+        },
+        loadPeriodicReconcileSnapshot: async (taskId: string) => {
+          calls.push(['judged', taskId])
+          return null
+        },
+      } as never,
+      taskHasDriver: (taskId) => taskId === 'driven',
+    },
+    { read: () => enabled },
+  )
+  rounds.startReconcilePeriod()
+  now.mockReturnValue(1_060_000)
+  await rounds.orphanReconcile()
+  expect(calls).toEqual([
+    ['candidates started before', 1_000_000],
+    ['judged', 'left behind'],
+  ])
 })
 
 describe('provider-session control', () => {

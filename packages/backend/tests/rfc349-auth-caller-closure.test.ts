@@ -47,7 +47,10 @@ describe('RFC-349 auth caller closure（源码闭包）', () => {
     expect(resetUserPassword).toContain('await deps.credentials.writeLocalPasswordIfUnmanaged')
     expect(resetUserPassword).toContain('await deps.credentials.revokeAllSessionsForUser')
     expect(userOperations).toContain('credentials: input.auth,')
-    expect(userOperations).toContain('await input.auth.revokeAllSessionsForUser')
+    // RFC-737: the order (sessions first, then the rest) is the use case's; see rfc737-access-and-integration-rules.
+    expect(userOperations).toMatch(
+      /afterDisabled: endAccessOfDisabledUser\(\{\s*sessions: input\.auth,/,
+    )
   })
 })
 

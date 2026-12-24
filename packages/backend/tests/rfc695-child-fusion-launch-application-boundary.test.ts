@@ -818,7 +818,7 @@ describe('RFC-695 ① placement', () => {
     ).toContain('the provider runtime does not build the fusion over the store')
     expect(
       wiringFindings(
-        `import { x } from './childExecutionLaunchOperations'\n${participants}`,
+        `import { x } from '../infrastructure/childExecutionLaunchOperations'\n${participants}`,
         provider,
       ),
     ).toContain(`${PARTICIPANTS} takes ${TE}infrastructure/childExecutionLaunchOperations`)

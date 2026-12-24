@@ -8,7 +8,6 @@ import { beforeEach, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { buildActor, type Actor } from './helpers/auth/actor'
-import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { workgroupDraftSnapshotOf } from '../src/modules/resource-catalog/infrastructure/workgroupPersistence'
 import { createWorkgroupsRealtimeTopic } from '../src/modules/resource-catalog/composition'
 import type { WorkgroupsBroadcastContext } from '../src/modules/resource-catalog/public/types'
@@ -16,8 +15,8 @@ import { testChannelTable } from './helpers/realtimeWebSocketChannels'
 import { describeEachProvider } from './helpers/eachProvider'
 import { composeTestProviderRealtimeRuntime } from './helpers/realtimeRuntime'
 import { createWorkgroup, saveWorkgroup } from './helpers/model/resourceWrites'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 function actor(id: string, role: 'admin' | 'user' = 'user'): Actor {
   return buildActor({
     user: { id, username: id, displayName: id, role, status: 'active' },
@@ -155,10 +154,7 @@ describeEachProvider('RFC-225 workgroup WS frame gate', (harness) => {
       addedBy: 'alice',
       addedAt: Date.now(),
     })
-    const identityAccess = createIdentityAccessRuntime({
-      runtimeTests: composeDisabledOwnerRuntimeTests(),
-      db,
-    })
+    const identityAccess = composeTestIdentityAccess(db)
     const channels = composeTestProviderRealtimeRuntime({
       binding: harness.applicationBinding,
       neutralDb: db,
@@ -208,10 +204,7 @@ describeEachProvider('RFC-225 workgroup WS frame gate', (harness) => {
       version: 1,
     })
     await db.delete(workgroups).where(eq(workgroups.id, workgroupId))
-    const identityAccess = createIdentityAccessRuntime({
-      runtimeTests: composeDisabledOwnerRuntimeTests(),
-      db,
-    })
+    const identityAccess = composeTestIdentityAccess(db)
     const channels = composeTestProviderRealtimeRuntime({
       binding: harness.applicationBinding,
       neutralDb: db,

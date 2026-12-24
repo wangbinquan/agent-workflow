@@ -7,6 +7,7 @@
 import { RepositoryEndpointCandidateSchema, type CodeHostProvider } from '@agent-workflow/shared'
 
 import { timeoutSignal } from '@/platform/contracts/timeoutSignal'
+import type { CodeHostConnectionsService } from '../../application/ports/codeHostConnections'
 
 export interface RepositoryEndpointConnection {
   readonly provider: CodeHostProvider
@@ -14,6 +15,23 @@ export interface RepositoryEndpointConnection {
   readonly connectionGeneration: string
   readonly token: string
   readonly rejectUnauthorized: boolean
+}
+
+/** A stored connection in the shape the query needs. Without a generation there is nothing a candidate can be bound to. */
+export function repositoryEndpointConnections(
+  connections: Pick<CodeHostConnectionsService, 'resolve'>,
+): (provider: CodeHostProvider) => Promise<RepositoryEndpointConnection | null> {
+  return async (provider) => {
+    const connection = await connections.resolve(provider)
+    if (connection?.connectionGeneration === undefined) return null
+    return {
+      provider: connection.provider,
+      apiBaseUrl: connection.baseUrl,
+      connectionGeneration: connection.connectionGeneration,
+      token: connection.token,
+      rejectUnauthorized: connection.rejectUnauthorized,
+    }
+  }
 }
 
 export type RepositoryEndpointFetch = (url: string, init?: BunFetchRequestInit) => Promise<Response>

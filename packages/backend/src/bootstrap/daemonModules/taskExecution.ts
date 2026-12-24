@@ -24,6 +24,7 @@ import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
 import { createLogger } from '@/platform/logging/logger'
+import { composeAgentRunDistillObserver } from '@/modules/task-execution/composition/agentRunDistillObserver'
 import { runtimeConfigOpts } from '@/modules/task-execution/composition/taskDriveRuntimeOptions'
 import { codeHostNodeRequests } from '@/modules/integration/composition'
 import type { TerminalWorkspacePrunePolicy } from '@/modules/task-execution/public/types'
@@ -331,10 +332,7 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
       ...(fresh.gitBaselineSyncWindowMs === undefined
         ? {}
         : { gitBaselineSyncWindowMs: fresh.gitBaselineSyncWindowMs }),
-      ...runtimeConfigOpts({
-        ...fresh,
-        memoryDistillEnqueuer: memory.memoryOperations.distillCommands,
-      }),
+      ...runtimeConfigOpts(fresh),
     })
   }
   const preparationInput: RepositoryPreparationInput = {
@@ -437,6 +435,7 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
       observationInvocations: observation.observationCalls,
       memorySnapshots: memory.memorySnapshots,
       memoryInjectionQueries: memory.memoryInjectionQueries,
+      agentRunSettled: composeAgentRunDistillObserver(memory.memoryOperations.distillCommands),
       runtimeSessionLeases: observation.runtimeSessionLeases,
       runtimeRegistry: core.runtimeRegistry,
       nodeRunRuntime: composeNodeRunRuntimePersistence(db, composeRuntimeSelectionParticipantInTx),

@@ -21,7 +21,7 @@ import { createRuntimeSessionLeaseOperations } from '../src/modules/task-executi
 import { composeRunObservationCalls } from '../src/modules/run-observability/composition/runObservation'
 import { sqliteMemoryInjectionQueries } from './helpers/memoryInjection'
 import { composeRuntimeRegistryOperations } from './helpers/runtimeRegistryComposition'
-import { runSelectedTaskAgent } from '../src/modules/task-execution/composition/taskAgentRun'
+import { runNode } from '../src/modules/task-execution/application/taskAgentRun'
 import { createTaskAgentMaterialPreparation } from '../src/modules/task-execution/application/taskAgentMaterialPreparation'
 import { createAgentInvocationPreparation } from '../src/modules/task-execution/application/agentInvocationPreparation'
 import type { TaskAgentRunPolicy } from '../src/modules/task-execution/application/ports/taskAgentRun'
@@ -178,10 +178,10 @@ describeEachProvider('RFC-370 selected complete Task core', (harness) => {
         log: createLogger('selected-task-rejection'),
       }
       if (rejection === 'mount') {
-        await expect(runSelectedTaskAgent(policy, purpose)).rejects.toBe(selectedError)
+        await expect(runNode(policy, purpose)).rejects.toBe(selectedError)
         expect(calls).toEqual(['mount'])
       } else {
-        const result = await runSelectedTaskAgent(policy, purpose)
+        const result = await runNode(policy, purpose)
         expect(result.status).toBe('failed')
         expect(result.errorMessage).toBe('spawn opencode failed: selected compile rejection')
         expect(result.exitCode).toBeNull()
@@ -456,7 +456,7 @@ describeEachProvider('RFC-370 selected complete Task core', (harness) => {
       ])
         Object.defineProperty(policy, name, { get: noRead })
       expect(calls).toEqual([])
-      const result = await runSelectedTaskAgent(policy, purpose)
+      const result = await runNode(policy, purpose)
       expect(result.status).toBe('done')
       expect(result.outputs).toEqual({ summary: 'docs/report.md', closed: 'skip reason' })
       expect(result.inactiveOutputs).toEqual(['closed'])

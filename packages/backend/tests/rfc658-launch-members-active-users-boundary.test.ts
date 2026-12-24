@@ -105,7 +105,7 @@ const WIRING = {
     ],
   },
   taskExecutionRuntimeParticipants: {
-    at: `${MODULES}${TE}taskExecutionRuntimeParticipants.ts`,
+    at: `${MODULES}task-execution/composition/taskExecutionRuntimeParticipants.ts`,
     says: [
       /workgroup: input\.childLaunchWorkgroup,\n\s*memberAdmission: input\.memberAdmission,\n\s*\}\)/,
     ],

@@ -4,18 +4,15 @@
 // daemon 令牌。凭据的类型是 platform 的 `OpaqueIdentity`，WebSocket 层读它的字段过不了编译。
 import { expect, test } from 'bun:test'
 import { mintOpaqueIdentity } from '@/platform/contracts/opaqueIdentity'
-import {
-  createAuthRuntimeFor,
-  createIdentityAccessRuntime,
-} from '@/modules/identity-access/composition'
+import { createAuthRuntimeFor } from '@/modules/identity-access/composition'
 import { createLocalWebSocketAuthentication as composeLocalWebSocketAuthentication } from '@/modules/identity-access/infrastructure/local/webSocketAuthentication'
 import { createCrewStationCredentialAdapters } from '@/modules/identity-access/infrastructure/crewstation/crewStationAuthentication'
 import { CREWSTATION_IDENTITY_HEADER } from '@/modules/identity-access/infrastructure/crewstation/crewStationIdentityToken'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createSession } from './helpers/auth/sessionStore'
 import { createUser, disableUser } from './helpers/userFixture'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const DAEMON = 'd'.repeat(64)
 
 describeEachProvider('RFC-647 — 两个签发方的结局不变', (harness) => {
@@ -37,10 +34,7 @@ describeEachProvider('RFC-647 — 两个签发方的结局不变', (harness) => 
     const adapter = composeLocalWebSocketAuthentication({
       auth,
       daemonToken: DAEMON,
-      identityAccess: createIdentityAccessRuntime({
-        runtimeTests: composeDisabledOwnerRuntimeTests(),
-        db,
-      }),
+      identityAccess: composeTestIdentityAccess(db),
     })
     const upgrade = (query: string) =>
       adapter.resolveUpgrade({ url: `http://localhost/ws/tasks${query}`, header: () => null })
@@ -109,10 +103,7 @@ describeEachProvider('RFC-647 — 两个签发方的结局不变', (harness) => 
           return user.id
         },
       },
-      identityAccess: createIdentityAccessRuntime({
-        runtimeTests: composeDisabledOwnerRuntimeTests(),
-        db,
-      }),
+      identityAccess: composeTestIdentityAccess(db),
       administratorSubjects: new Set(),
     })
     const upgrade = (value: string | null) =>
@@ -152,10 +143,7 @@ describeEachProvider(
       const adapter = composeLocalWebSocketAuthentication({
         auth: createAuthRuntimeFor({ db, onCredentialRevoked: () => {} }),
         daemonToken: DAEMON,
-        identityAccess: createIdentityAccessRuntime({
-          runtimeTests: composeDisabledOwnerRuntimeTests(),
-          db,
-        }),
+        identityAccess: composeTestIdentityAccess(db),
       })
       const daemon = await adapter.resolveUpgrade({
         url: `http://localhost/ws/tasks?token=${DAEMON}`,

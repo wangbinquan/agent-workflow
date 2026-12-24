@@ -13,30 +13,24 @@ import { composeTaskLaunchConfiguration } from '@/modules/task-execution/composi
 import { freezeBinaryConfig } from '@/modules/task-execution/composition/runtimeConfigFreeze'
 
 describe('RFC-526 — 行为', () => {
-  test('启动配置：local-sync 每次读调用方的同步读取，selected 交出选定的查询与准备配置', () => {
+  // RFC-737: a drive always waits for its configuration, so the local file needs no reading of its own: one source, one entry.
+  test('启动配置：组装时不读，每次起步各读一遍选定的来源，同步异步都行', async () => {
     let reads = 0
-    const local = composeTaskLaunchConfiguration({
-      kind: 'local-sync',
-      queries: {
-        read: () => {
-          reads += 1
-          return DEFAULT_CONFIG
-        },
-      },
-    })
-    expect(reads).toBe(0)
-    expect(local.selectedQueries).toBeUndefined()
-    expect('preparationConfiguration' in local).toBe(false)
-    local.runtime()
-    const afterOne = reads
-    expect(afterOne).toBeGreaterThan(0)
-    local.runtime()
-    expect(reads).toBeGreaterThan(afterOne)
-    const queries = { read: async () => DEFAULT_CONFIG }
-    const selected = composeTaskLaunchConfiguration({ kind: 'selected', queries })
-    expect(selected.selectedQueries).toBe(queries)
-    expect(selected.continuationQueries).toBe(queries)
-    expect(typeof selected.preparationConfiguration?.read).toBe('function')
+    const count = () => {
+      reads += 1
+      return DEFAULT_CONFIG
+    }
+    for (const read of [count, async () => count()]) {
+      reads = 0
+      const configuration = composeTaskLaunchConfiguration({ read })
+      expect(reads).toBe(0)
+      const { defaultPerNodeTimeoutMs } = await configuration.start()
+      expect(defaultPerNodeTimeoutMs).toBe(DEFAULT_CONFIG.defaultPerNodeTimeoutMs)
+      const once = reads
+      expect(once).toBeGreaterThan(0)
+      await configuration.start()
+      expect(reads).toBe(2 * once)
+    }
   })
 
   test('操作配置：本机配置文件的实现每次读取时才读文件；没给就是没有配置', async () => {

@@ -14,15 +14,13 @@ export interface CrewStationSystemAgentRunProviders<Bind> {
 }
 
 /** All System Agent callers reuse the same core and normalized remote invocation. RFC-422: the hosted opener is
- * infrastructure/crewstation/systemAgentRunFamily.ts; this root selects the fixture family or the hosted family over
- * runtime-management's hosted contents (RFC-489: given by bootstrap). */
+ * infrastructure/crewstation/systemAgentRunFamily.ts over runtime-management's hosted contents (RFC-489: given by
+ * bootstrap). */
 export function createCrewStationSystemAgentRunFamily<Bind>(
   input: HostedRunFamilyInput,
   providers: CrewStationSystemAgentRunProviders<Bind>,
 ): SystemAgentRunFamilySelection<Bind> {
   return (options) => {
-    if (options.fixture !== undefined)
-      return composeLocalSystemAgentRunFamily(options, providers.local)
     const family = createHostedSystemAgentRunFamily(input, options, {
       contents: providers.contents,
     })

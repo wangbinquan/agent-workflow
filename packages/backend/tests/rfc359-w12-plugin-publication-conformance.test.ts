@@ -39,7 +39,7 @@ import {
   installPlugin,
   plannedGenerationDir,
 } from '@/modules/resource-catalog/infrastructure/local/filePluginInstallation'
-import { createResourcePackageExecutionAdapter } from '@/modules/resource-catalog/composition/resourcePackageExecution'
+import { createResourcePackageExecutionAdapter } from '@/modules/resource-catalog/application/package/execution'
 import { encodeZip } from '@/platform/content/zip'
 import { removeTempDirSync } from './fixtures/tempDir'
 import { describeEachProvider } from './helpers/eachProvider'

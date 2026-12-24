@@ -16,14 +16,11 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import {
-  createIdentityAccessRuntime,
-  type IdentityAccessRuntime,
-} from '../src/modules/identity-access/composition'
+import { type IdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { projectOwnerlessLegacyActor } from '../src/modules/identity-access/application/legacyActorProjection'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 let db: PersistenceDb
 
 async function seedFixture(harness: ProviderHarness): Promise<void> {
@@ -71,10 +68,7 @@ describeEachProvider('delegated authority 判定单源（双引擎）', (harness
 
   describe('RFC-285 B3 — delegated authority 判定单源', () => {
     test('active owner → 真实用户行重建（daemon 源 + 角色基线权限）', async () => {
-      const runtime = createIdentityAccessRuntime({
-        db,
-        runtimeTests: composeDisabledOwnerRuntimeTests(),
-      })
+      const runtime = composeTestIdentityAccess(db)
       await seedUser(db, 'u1', 'active')
       const actor = await resolveCallOwner(runtime, 'u1')
       expect(actor).not.toBeNull()
@@ -84,10 +78,7 @@ describeEachProvider('delegated authority 判定单源（双引擎）', (harness
     })
 
     test('active owner → 每次按 grant + revision 重建，撤销无需重启后台', async () => {
-      const runtime = createIdentityAccessRuntime({
-        db,
-        runtimeTests: composeDisabledOwnerRuntimeTests(),
-      })
+      const runtime = composeTestIdentityAccess(db)
       await seedUser(db, 'u-grant', 'active')
       const operator = (await runtime.localOperator.forUser(SYSTEM_USER_ID))!
       const context = operator.commandContext(1_000)
@@ -113,19 +104,13 @@ describeEachProvider('delegated authority 判定单源（双引擎）', (harness
     })
 
     test('失活 owner → null（错误形态归调用方）', async () => {
-      const runtime = createIdentityAccessRuntime({
-        db,
-        runtimeTests: composeDisabledOwnerRuntimeTests(),
-      })
+      const runtime = composeTestIdentityAccess(db)
       await seedUser(db, 'u2', 'disabled')
       expect(await resolveCallOwner(runtime, 'u2')).toBeNull()
     })
 
     test('owner 行缺失 → null', async () => {
-      const runtime = createIdentityAccessRuntime({
-        db,
-        runtimeTests: composeDisabledOwnerRuntimeTests(),
-      })
+      const runtime = composeTestIdentityAccess(db)
       expect(await resolveCallOwner(runtime, 'ghost')).toBeNull()
     })
 
@@ -137,10 +122,7 @@ describeEachProvider('delegated authority 判定单源（双引擎）', (harness
     })
 
     test("字符串 '__system__' owner → 真身查行臂（有意的行为变化，实现门 P3-3 定界）", async () => {
-      const runtime = createIdentityAccessRuntime({
-        db,
-        runtimeTests: composeDisabledOwnerRuntimeTests(),
-      })
+      const runtime = composeTestIdentityAccess(db)
       // 迁移链自带 __system__ 系统用户行（admin/active）——两个引擎的 harness 起点
       // 都是「刚迁移完」的库，PostgreSQL 侧的种子行同样来自那条迁移链。
       const actor = await resolveCallOwner(runtime, SYSTEM_USER_ID)

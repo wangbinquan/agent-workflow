@@ -625,6 +625,7 @@ export async function createRfc628Runtime(
     runtime: {
       eventCenter: eventCenter.participant,
       codecs: [developmentEmployeeRuntimeCodec],
+      detailProjectionParticipants: [],
       reactionExecution,
       platformWorkItems: {
         async execute(plan, executionContext) {

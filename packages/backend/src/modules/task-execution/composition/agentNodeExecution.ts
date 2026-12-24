@@ -17,15 +17,9 @@ import * as agentRunHistory from '../application/agentRunHistory'
 import { resolveUpstreamInputs } from '../application/nodeInputs'
 import { toContainerRelative } from '../application/portArtifacts'
 import { sourcePortKindOf, type FanoutAgentResources } from '../application/fanoutAgentResolution'
-import type {
-  AgentNodeExecutionPorts,
-  AgentRunRequest,
-} from '../application/ports/agentNodeExecution'
-import { NOOP_AGENT_RUN_SETTLED_OBSERVER } from '../application/ports/agentRunSettledObserver'
+import type { AgentNodeExecutionPorts } from '../application/ports/agentNodeExecution'
 import type { CollaborationNodeGatePort } from '../application/ports/collaborationNodeGate'
-import type { TaskAgentRunPolicy } from '../application/ports/taskAgentRun'
 import { resolveSchedulerRunRow } from '../application/resolveSchedulerRunRow'
-import { ORCHESTRATOR_AGENT_ID } from '../domain/orchestratorAgentIdentity'
 import { createIsoUnderLock, persistIsoBase } from '../engine/kernel/isolation'
 import { discardNodeIso } from '../engine/kernel/isolationCleanup'
 import { markMergeFailed, mergeBackAndSettle } from '../engine/kernel/merge'
@@ -41,30 +35,7 @@ import { isolatedRunBinding, nodeRunLedger } from './executionMechanismBindings'
 import { completeInterruptedMerge } from '../engine/kernel/mergeRecovery'
 import { createIsolationMechanicsPorts } from './isolationMechanicsBinding'
 import { bindMergeConflictPorts } from './mergeConflictResolution'
-import { runTaskAgentWithFamily } from './taskAgentRunFamily'
-
-/**
- * RFC-405 — the task-level fields of one agent run, read from the current options. The engine body
- * supplies everything else; its request is forwarded unchanged.
- */
-export function withTaskRunFields(
-  opts: TaskMechanicsState['opts'],
-  request: AgentRunRequest,
-): TaskAgentRunPolicy {
-  return {
-    ...request,
-    observationInvocations: opts.observationInvocations,
-    memorySnapshots: opts.memorySnapshots,
-    memoryInjectionQueries: opts.memoryInjectionQueries,
-    runtimeSessionLeases: opts.runtimeSessionLeases,
-    runtimeRegistry: opts.runtimeRegistry,
-    persistence: opts.persistence,
-    ...(opts.signal ? { signal: opts.signal } : {}),
-    ...(opts.subagentLiveCapture !== undefined
-      ? { subagentLiveCapture: opts.subagentLiveCapture }
-      : {}),
-  }
-}
+import { runTaskAgentWithFamily, withTaskRunFields } from '../application/runTaskAgent'
 
 /**
  * RFC-420 — the agent resolution the wrapper data binding and this binding's `resources.sourcePortKind` share
@@ -146,10 +117,8 @@ export function createAgentNodeExecutionPorts(state: TaskMechanicsState): AgentN
     },
     resources: {
       injection: (agentId) => state.taskExecutionResources.injection(agentId),
-      hostInjection: async (agent) =>
-        agent.id === ORCHESTRATOR_AGENT_ID
-          ? resolveSyntheticTaskAgentInjection(agent, state.opts.taskAgentRuns.materialReferences)
-          : await state.taskExecutionResources.injection(agent.id),
+      syntheticInjection: (agent) =>
+        resolveSyntheticTaskAgentInjection(agent, state.opts.taskAgentRuns.materialReferences),
       sourcePortKind: (nodeId, portName) =>
         sourcePortKindOf(agentResolutionResources(state), nodeId, portName),
     },
@@ -294,7 +263,7 @@ export function createAgentNodeExecutionPorts(state: TaskMechanicsState): AgentN
         ),
     },
     get observer() {
-      return state.opts.agentRunSettled ?? NOOP_AGENT_RUN_SETTLED_OBSERVER
+      return state.opts.agentRunSettled
     },
     status: state.opts.nodeStatus,
     diagnostics: { describeIsoFailure, isWorkspaceOpeningStopped },

@@ -20,7 +20,6 @@ import {
   composeMemoryCatalogOperations,
   type MemoryCatalogTestHooks,
 } from '../src/modules/memory/infrastructure/memoryCatalogOperations'
-import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import {
   TEST_REPOSITORY_SCOPE_AUTHORIZATION,
   TEST_RESOURCE_SCOPE_AUTHORIZATION,
@@ -28,8 +27,8 @@ import {
 import { createMemoriesRealtimeTopic } from '../src/modules/memory/composition'
 import type { MemoryPatchRequest, MemoryWsMessage } from '@agent-workflow/shared'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 // RFC-668: the catalog publishes on the topic it is handed; each case starts with a fresh one.
 let memories = createMemoriesRealtimeTopic()
 
@@ -38,8 +37,7 @@ function memoryCatalogOf(db: PersistenceDb, testHooks?: MemoryCatalogTestHooks) 
     realtime: memories,
     accounts: createAccountDirectoryReads,
     db,
-    contexts: createIdentityAccessRuntime({ db, runtimeTests: composeDisabledOwnerRuntimeTests() })
-      .contexts,
+    contexts: composeTestIdentityAccess(db).contexts,
     authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
     repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
     ...(testHooks === undefined ? {} : { testHooks }),

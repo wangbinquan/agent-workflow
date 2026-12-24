@@ -13,7 +13,6 @@ import {
   type ParkTaskAtHumanGateResult,
 } from '../application/parkTaskAtHumanGate'
 import type { TaskExecutionContextRef } from '../application/ports/taskExecutionTopology'
-import { assertTaskExecutionContext } from '../application/taskExecutionContext'
 import { DatabaseHumanGateTaskLifecyclePersistence } from '../infrastructure/humanGateTaskLifecyclePersistence'
 import { createTaskRuntimeLifecyclePersistence } from './taskExecutionPersistence'
 import type { TaskExecutionPersistenceDependencies } from './taskExecutionPersistence'
@@ -41,9 +40,6 @@ export async function parkPreparedHumanGate(
     readonly now?: number
   } & HumanGateParkDependencies,
 ): Promise<ParkTaskAtHumanGateResult> {
-  if (input.executionContext !== undefined) {
-    assertTaskExecutionContext(input.executionContext, input.prepared.taskId)
-  }
   return await parkTaskAtHumanGate(
     new DatabaseHumanGateTaskLifecyclePersistence(
       input.db,
@@ -52,7 +48,7 @@ export async function parkPreparedHumanGate(
     ),
     {
       prepared: input.prepared,
-      ...(input.executionContext === undefined ? {} : { token: input.executionContext.token }),
+      ...(input.executionContext === undefined ? {} : { executionContext: input.executionContext }),
       ...(input.now === undefined ? {} : { now: input.now }),
     },
   )

@@ -93,6 +93,7 @@ import {
 import { createRepositoryPreparationRetryCommand } from '../application/repositoryPreparationRetry'
 import { createRepositoryPreparationRetryStore } from '../infrastructure/taskContinuationStore'
 import { composeTaskExecutionRuntime, type TaskExecutionRuntime } from './runtimeAssembly'
+import { createServiceTaskResume } from '../application/recovery/serviceTaskResume'
 import { composeTaskAutoResumeCommand } from './taskAutoResume'
 import {
   createBuildScheduleLaunch,
@@ -432,13 +433,10 @@ export function composeTaskExecutionProviderRuntime(
     launches,
     cancellation,
   })
-  const resume = Object.freeze({
-    async resume(taskId: string) {
-      await participants.children.resume(
-        { taskId, runtime: await dependencies.rootResumeRuntime(taskId) },
-        runtime.topology,
-      )
-    },
+  const resume = createServiceTaskResume({
+    children: participants.children,
+    topology: runtime.topology,
+    runtimeOf: (taskId) => dependencies.rootResumeRuntime(taskId),
   })
   const autoResume = composeTaskAutoResumeCommand({
     recovery: persistence.recoveryAdministration,

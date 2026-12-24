@@ -9,34 +9,20 @@
 // so it is an explicit parameter (design.md R2-e).
 import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { createFileTaskLaunchConfigurationQueries } from '@/modules/task-execution/infrastructure/local/fileTaskLaunchConfiguration'
-import { resolveTaskSubagentLiveCaptureFromReader } from '@/modules/task-execution/application/launchConfiguration'
+import { resolveTaskStartLaunchConfiguration } from '@/modules/task-execution/application/launchConfiguration'
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { resolveLaunchRuntimeConfig } from './launchRuntimeConfig'
 import type { TestTaskLaunchOptions } from './productionTaskLaunch'
 import type { SchedulerDriverPort } from '@/modules/task-execution/public/commands'
 import { composeRepositoryWorkspaceStore as composeSqliteRepositoryWorkspaceStore } from '@/modules/source-control/infrastructure/repositoryWorkspaceStore'
 import { createRuntimeSessionLeaseOperations } from '@/modules/task-execution/composition/taskExecutionPersistence'
 
 /**
- * RFC-048 — subagent live-capture cadence from live config (moved verbatim from
- * routes/tasks.ts so route + scheduler share one resolution). Missing config or a
- * read error → undefined (runner falls back to its compile-time defaults).
- */
-export function resolveSubagentLiveCapture(
-  configPath: string,
-): { pollMs: number; consecutiveFailureLimit: number } | undefined {
-  return resolveTaskSubagentLiveCaptureFromReader(
-    createFileTaskLaunchConfigurationQueries(configPath).read,
-  )
-}
-
-/**
  * Build the common TestTaskLaunchOptions for a launch. Byte-equivalent to the inline object
  * the JSON launch used (routes/tasks.ts:249-256). Callers with extra deps
  * (multipart's `preCreatedWorktree` / `preResolvedSource`) spread them on top.
  */
-export function buildStartTaskDeps(
+export async function buildStartTaskDeps(
   db: PersistenceDb,
   humanGateOpen: TestTaskLaunchOptions['humanGateOpen'],
   schedulerDriver: SchedulerDriverPort,
@@ -47,8 +33,11 @@ export function buildStartTaskDeps(
   /** RFC-347: daemon/bootstrap-owned identity query; omitted only by legacy tests. */
   identityAccess?: TestTaskLaunchOptions['identityAccess'],
   moduleMembers?: Pick<TestTaskLaunchOptions, 'repositoryWorkspace' | 'runtimeSessionLeases'>,
-): TestTaskLaunchOptions {
-  const subagentLiveCapture = resolveSubagentLiveCapture(configPath)
+): Promise<TestTaskLaunchOptions> {
+  // RFC-048's capture cadence, RFC-103 T2's commit&push + maxConcurrentNodes + per-node timeout floor: one reading.
+  const { subagentLiveCapture, ...runtime } = await resolveTaskStartLaunchConfiguration(
+    createFileTaskLaunchConfigurationQueries(configPath),
+  )
   return {
     humanGateOpen,
     db,
@@ -64,7 +53,6 @@ export function buildStartTaskDeps(
     // RFC-282 C1-2: the scheduler resolves config.opencodePath itself.
     configPath,
     ...(subagentLiveCapture !== undefined ? { subagentLiveCapture } : {}),
-    // RFC-103 T2: commit&push + maxConcurrentNodes + per-node timeout floor.
-    ...resolveLaunchRuntimeConfig(configPath),
+    ...runtime,
   }
 }

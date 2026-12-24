@@ -104,33 +104,6 @@ describeEachProvider('RFC-345 resource ACL revalidation', (harness) => {
     expect(notice.count(), 'ACL 写入没有唤醒在线连接 ⇒ 被改档位的人要一直等到自己刷新页面').toBe(1)
   })
 
-  test("a caller's own post-commit effect is still run, not replaced by the notification", async () => {
-    const agent = await createAgent(
-      db,
-      { ...AGENT_FIELDS, name: 'acl-fixture-2' },
-      {
-        ownerUserId: admin.user.id,
-      },
-    )
-    const row = (await readAgentFixtures(db, { id: agent.id }, { limit: 1 }))[0]!
-    let ownEffect = 0
-    await updateResourceAcl(
-      db,
-      createAccountDirectoryReads,
-      admin,
-      'agent',
-      row,
-      {
-        visibility: 'private',
-        grants: [{ userId: bobId, level: 'write' }],
-        expectedResourceId: agent.id,
-        expectedAclRevision: row.aclRevision,
-      },
-      { afterCommit: () => void (ownEffect += 1), notice },
-    )
-    expect(ownEffect).toBe(1)
-    expect(notice.count()).toBe(1)
-  })
   test('RFC-380 owned writer preserves the caller post-commit effect', async () => {
     const agent = await createAgent(
       db,

@@ -18,7 +18,6 @@ import {
   describeEachProviderHttpApplication,
   type ProviderHttpApplicationScope,
 } from './helpers/providerHttpApplicationScope'
-import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { createUser } from './helpers/userFixture'
 import { seedBuiltinRuntimes, updateRuntime } from './helpers/runtimeRegistryApplication'
 import { runtimeRegistryPersistence } from './helpers/runtimeRegistryPersistence'
@@ -27,8 +26,8 @@ import type {
   SystemAgentRunOptions,
   SystemAgentRunResult,
 } from '@/modules/task-execution/infrastructure/local/nativeSystemAgentRun'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const DAEMON_TOKEN = 'a'.repeat(64)
 
 // RFC-359 AC-6 —— 原来是**模块级** beforeEach/afterEach（对整文件生效，混两种引擎必错，
@@ -466,10 +465,7 @@ describeEachProviderHttpApplication('intent session routes', SCOPE_OPTIONS, (sco
     const asManager = await req(managerToken, `/api/intent-sessions/${session.id}`)
     expect(asManager.status).toBe(404)
 
-    const identityAccess = createIdentityAccessRuntime({
-      db,
-      runtimeTests: composeDisabledOwnerRuntimeTests(),
-    })
+    const identityAccess = composeTestIdentityAccess(db)
     const operator = (await identityAccess.localOperator.forUser(SYSTEM_USER_ID))!
     const context = operator.commandContext()
     await identityAccess.updateUserAccess.execute(context, {

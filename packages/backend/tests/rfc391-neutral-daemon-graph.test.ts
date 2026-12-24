@@ -83,10 +83,7 @@ function fixture(harness: ProviderDatabaseHarness) {
     log: createLogger('rfc391-test'),
     sourceWriteWindow: ALWAYS_WRITABLE_DATABASE_SOURCE,
     applicationConfiguration,
-    taskLaunchConfiguration: composeTaskLaunchConfiguration({
-      kind: 'selected',
-      queries: applicationConfiguration.queries,
-    }),
+    taskLaunchConfiguration: composeTaskLaunchConfiguration(applicationConfiguration.queries),
     db: binding.db,
     provider:
       binding.provider === 'sqlite'

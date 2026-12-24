@@ -2,7 +2,6 @@
 // 函数体原样迁来；入参原是测试依赖袋 `TaskContinuationDependencies` 的 `Pick`，按字段写成 `TaskDriveRuntimeConfiguration`。
 import type { Language, ScriptLanguage } from '@agent-workflow/shared'
 import type { SchedulerDriverPort } from '../application/ports/taskExecutionTopology'
-import { composeAgentRunDistillObserver } from './agentRunDistillObserver'
 
 type TaskDriveRequest = Parameters<SchedulerDriverPort['drive']>[0]
 export type TaskDriveRuntimeOptions = Omit<
@@ -51,11 +50,6 @@ export interface TaskDriveRuntimeConfiguration {
   /** RFC-253: administrator interpreter overrides + dependency build budget. */
   scriptInterpreters?: Partial<Record<ScriptLanguage, string>>
   scriptDepsInstallTimeoutMs?: number
-  /**
-   * RFC-366: provider-selected agent-run distill participant. Typed from the observer it feeds, so this file takes no
-   * type from memory's public entry (that would be one more off-DAG offered file pair; RFC-478).
-   */
-  memoryDistillEnqueuer?: Parameters<typeof composeAgentRunDistillObserver>[0]
 }
 
 /**
@@ -69,14 +63,6 @@ export function runtimeConfigOpts(
   deps: TaskDriveRuntimeConfiguration,
 ): Partial<TaskDriveRuntimeOptions> {
   return {
-    // RFC-366: agent-run distill. Threaded through the SAME funnel as every
-    // other runtime option for the reason this funnel exists (RFC-103 T2): the
-    // three kick sites — startTask / resumeTask / retryNode — must not drift,
-    // and a resumed or retried run's agents are exactly the ones worth learning
-    // from. Absent enqueuer (legacy fixtures) → the engine's no-op observer.
-    ...(deps.memoryDistillEnqueuer === undefined
-      ? {}
-      : { agentRunSettled: composeAgentRunDistillObserver(deps.memoryDistillEnqueuer) }),
     ...(deps.maxActiveChildTasks !== undefined
       ? { maxActiveChildTasks: deps.maxActiveChildTasks }
       : {}),

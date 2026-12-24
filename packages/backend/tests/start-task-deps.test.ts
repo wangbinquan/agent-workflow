@@ -26,14 +26,14 @@ function configWith(cfgPath: string, subagentLiveCapture: unknown): void {
 // **原样透传**（用例自己就断言 `expect(withCmd.db).toBe(db)`），零方言、零 provider 分支。
 // 它当年留在单引擎上没有任何机械理由，只是没人迁。
 describeEachProvider('buildStartTaskDeps (RFC-159 T2)', (provider) => {
-  test('passes db + actorUserId through; threads configPath (RFC-282 C1-2: the scheduler resolves)', () => {
+  test('passes db + actorUserId through; threads configPath (RFC-282 C1-2: the scheduler resolves)', async () => {
     const db = provider.db
     const dir = mkdtempSync(join(tmpdir(), 'rfc159-deps-'))
     const cfgPath = join(dir, 'config.json')
     configWith(cfgPath, { pollMs: 999, consecutiveFailureLimit: 7 })
 
     const driver = createNoopSchedulerDriver()
-    const withCmd = buildStartTaskDeps(
+    const withCmd = await buildStartTaskDeps(
       db,
       composeHumanGateOpenParticipantFactory(),
       driver,
@@ -44,7 +44,7 @@ describeEachProvider('buildStartTaskDeps (RFC-159 T2)', (provider) => {
     expect(withCmd.actorUserId).toBe('alice')
     expect(withCmd.configPath).toBe(cfgPath)
 
-    const noCmd = buildStartTaskDeps(
+    const noCmd = await buildStartTaskDeps(
       db,
       composeHumanGateOpenParticipantFactory(),
       driver,
@@ -55,27 +55,31 @@ describeEachProvider('buildStartTaskDeps (RFC-159 T2)', (provider) => {
     expect('opencodeCmd' in noCmd).toBe(false) // conditional spread: absent when omitted
   })
 
-  test('reads subagentLiveCapture from LIVE config (re-read every call)', () => {
+  test('reads subagentLiveCapture from LIVE config (re-read every call)', async () => {
     const db = provider.db
     const dir = mkdtempSync(join(tmpdir(), 'rfc159-deps-'))
     const cfgPath = join(dir, 'config.json')
 
     configWith(cfgPath, { pollMs: 999, consecutiveFailureLimit: 7 })
     const driver = createNoopSchedulerDriver()
-    expect(
-      buildStartTaskDeps(db, composeHumanGateOpenParticipantFactory(), driver, cfgPath, 'alice')
-        .subagentLiveCapture,
-    ).toEqual({
+    const capture = async () =>
+      (
+        await buildStartTaskDeps(
+          db,
+          composeHumanGateOpenParticipantFactory(),
+          driver,
+          cfgPath,
+          'alice',
+        )
+      ).subagentLiveCapture
+    expect(await capture()).toEqual({
       pollMs: 999,
       consecutiveFailureLimit: 7,
     })
 
     // Edit the config → the very next build reflects it (no boot-time freeze).
     configWith(cfgPath, { pollMs: 111, consecutiveFailureLimit: 2 })
-    expect(
-      buildStartTaskDeps(db, composeHumanGateOpenParticipantFactory(), driver, cfgPath, 'alice')
-        .subagentLiveCapture,
-    ).toEqual({
+    expect(await capture()).toEqual({
       pollMs: 111,
       consecutiveFailureLimit: 2,
     })

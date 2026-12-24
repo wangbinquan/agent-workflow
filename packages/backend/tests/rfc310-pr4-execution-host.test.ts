@@ -1,3 +1,4 @@
+import { localActionWorkspaceEntries } from '@/modules/task-execution/infrastructure/local/localActionWorkspaceEntries'
 import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
@@ -30,8 +31,8 @@ import type { Actor } from './helpers/auth/actor'
 import {
   actorOfDirectAuthority,
   admitDaemonIdentity,
-} from '@/modules/identity-access/composition/authentication'
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
+} from '@/modules/identity-access/infrastructure/local/localCredentialAdmission'
+import type { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { composeTaskExecutionResourceBinding } from '@/modules/resource-catalog/composition/taskExecution'
 import type { TaskExecutionPersistence } from '@/modules/task-execution/application/ports/taskExecutionPersistence'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
@@ -59,8 +60,8 @@ import {
   createTaskTerminalWatch,
 } from '@/modules/task-execution/composition'
 import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 ensureMinDefaultTimeout(120_000)
 
 const MOCK_OPENCODE = resolve(import.meta.dir, 'fixtures', 'mock-opencode.ts')
@@ -100,10 +101,7 @@ async function buildHarness(): Promise<Harness> {
   // 组合根怎么取身份，这里就怎么取：provider 核心（`bootstrap/daemonModules/providerCore.ts` 的
   // `daemonActor`）用 `admitDaemonIdentity` admit `__system__`，
   // 而启动内核对系统用户不冻结 git identity（见下面 `gitUserName` 断言）。
-  const identityAccess = createIdentityAccessRuntime({
-    runtimeTests: composeDisabledOwnerRuntimeTests(),
-    db,
-  })
+  const identityAccess = composeTestIdentityAccess(db)
   const admitted = await admitDaemonIdentity(identityAccess)
   if (admitted === null) throw new Error('execution-host fixture daemon identity unavailable')
   const actor = actorOfDirectAuthority(admitted)
@@ -196,6 +194,7 @@ function runner(
     db: h.db,
     // RFC-714: the terminal watch runs as admitted application work.
     work: openApplicationWork(),
+    workspaceEntries: localActionWorkspaceEntries,
     createWorkflowExecutionQueries,
     agents: { get: async (id) => getAgentById(h.db, id) },
     resolveActor: async () => h.actor,

@@ -1,4 +1,5 @@
-// RFC-345 composition-owned construction for the closed Resource Catalog operation contracts.
+// RFC-345: the closed Resource Catalog operation contracts. RFC-737 moved them here from the composition, where the
+// other modules keep theirs too (`application/`).
 
 import {
   AgentSchema,
@@ -45,11 +46,11 @@ import type {
   McpOperationDescriptors,
   ResourcePackageOperationDescriptors,
 } from '../public/operations'
-import type { AgentOperationDescriptors } from '../application/agents/operationContracts'
-import type { WorkgroupOperationDescriptors } from '../application/workgroups/operationContracts'
-import type { PluginOperationDescriptors } from '../application/plugins/operationContracts'
-import type { SkillOperationDescriptors } from '../application/skills/operationContracts'
-import type { WorkflowOperationDescriptors } from '../application/workflows/operationContracts'
+import type { AgentOperationDescriptors } from './agents/operationContracts'
+import type { WorkgroupOperationDescriptors } from './workgroups/operationContracts'
+import type { PluginOperationDescriptors } from './plugins/operationContracts'
+import type { SkillOperationDescriptors } from './skills/operationContracts'
+import type { WorkflowOperationDescriptors } from './workflows/operationContracts'
 import type { CommandContext, QueryContext } from '@/modules/identity-access/public/participants'
 import { operationId } from '@/platform/operations/catalog'
 import { zodOperationCodec } from '@/platform/operations/codecs'
@@ -75,14 +76,14 @@ import type {
   RenameWorkgroupCatalogInput,
   UpdateWorkgroupCatalogInput,
   UpdateWorkgroupCatalogReceipt,
-} from '../application/workgroups/operationContracts'
+} from './workgroups/operationContracts'
 import type {
   CreateAgentCatalogInput,
   DeleteAgentCatalogInput,
   DeleteAgentCatalogReceipt,
   RenameAgentCatalogInput,
   UpdateAgentCatalogInput,
-} from '../application/agents/operationContracts'
+} from './agents/operationContracts'
 import type {
   CheckPluginUpdateCatalogInput,
   CheckPluginUpdateCatalogReceipt,
@@ -93,13 +94,13 @@ import type {
   UpdatePluginCatalogInput,
   UpgradePluginCatalogInput,
   UpgradePluginCatalogReceipt,
-} from '../application/plugins/operationContracts'
+} from './plugins/operationContracts'
 import type {
   CreateSkillCatalogInput,
   DeleteSkillCatalogInput,
   DeleteSkillCatalogReceipt,
   SaveSkillCatalogInput,
-} from '../application/skills/operationContracts'
+} from './skills/operationContracts'
 import type {
   CopyWorkflowCatalogInput,
   CreateWorkflowCatalogInput,
@@ -107,11 +108,8 @@ import type {
   DeleteWorkflowCatalogReceipt,
   UpdateWorkflowCatalogInput,
   UpdateWorkflowCatalogReceipt,
-} from '../application/workflows/operationContracts'
-import type {
-  SkillFileCommands,
-  SkillVersionCommands,
-} from '../application/skills/operationContracts'
+} from './workflows/operationContracts'
+import type { SkillFileCommands, SkillVersionCommands } from './skills/operationContracts'
 import type {
   AgentOperationContext,
   McpOperationContext,
@@ -158,7 +156,7 @@ import type {
   DeleteSkillFileCatalogInput,
   RestoreSkillVersionCatalogInput,
   WriteSkillFileCatalogInput,
-} from '../application/skills/operationContracts'
+} from './skills/operationContracts'
 
 interface AgentCommands {
   create(

@@ -22,6 +22,7 @@ import type { DaemonApplicationInput } from './daemonApplication'
 import { DAEMON_GENERATION } from '@/platform/execution/daemonGeneration'
 import { fileSnapshotTrackerOf } from '@/platform/persistence/sessionTables'
 import { openSqliteMaintenanceAdmissionStore } from '@/platform/persistence/sqlite/maintenanceAdmissionStore'
+import { STAGED_RESTORES_ONLY } from '@/modules/system-operations/composition'
 import { createMaintenanceRunStore } from '@/modules/system-operations/composition/maintenanceRunStore'
 import type { createMaintenanceService } from '@/platform/background/maintenanceService'
 import type { startMaintenanceWorkerSupervisor } from '@/platform/background/maintenanceWorkerSupervisor'
@@ -143,6 +144,7 @@ export const DAEMON_SESSION_ADAPTERS: {
         runtime: input.provider.runtime,
         databaseConfig: requireDatabaseConfig(input.config.database, 'postgresql'),
         backup: input.databaseBackup,
+        restore: STAGED_RESTORES_ONLY,
         appHome: input.appHome,
         lockPath: input.lockPath,
         // RFC-717: the daemon runs the restore door of `POST /api/restore` — its skills check is the skills member.

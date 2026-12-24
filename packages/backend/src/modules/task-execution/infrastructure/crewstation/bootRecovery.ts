@@ -2,6 +2,7 @@ import { tablesOf, type PersistenceTables } from '@/platform/persistence/session
 import { and, eq, inArray, isNull } from 'drizzle-orm'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
+import { sha256Hex } from '@/platform/contracts/hash'
 import type { CrewStationMutationFence } from '@/platform/crewstation/mutationFence'
 import type { ExclusiveDaemonLockProof } from '../../domain/ownership'
 import type { BootExecutionRecoveryFactory } from '../../application/ports/bootExecutionRecovery'
@@ -100,6 +101,15 @@ async function waitsForDecision(tx: PersistenceTx, taskId: string): Promise<bool
   if (task === undefined) return true
   const scope = readRecord(taskId, 'lineage', () => canonicalTaskLineageScope(taskId, task))
   return (await undecidedReplays(tx, scope)).length > 0
+}
+
+/** What the service recovers by: the lease it holds, where a standalone daemon shows the lock it has taken. */
+export function leaseRecoveryReceipt(lease: ReturnType<CrewStationMutationFence['current']>) {
+  return {
+    daemonGeneration: lease.instanceId,
+    acquiredAt: Date.now(),
+    receiptDigest: sha256Hex(JSON.stringify(lease)),
+  }
 }
 
 /** RFC-370 §9.2 V1 — boot recovery never waits on the platform.

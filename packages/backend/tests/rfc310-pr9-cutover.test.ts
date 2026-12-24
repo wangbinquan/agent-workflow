@@ -46,7 +46,6 @@ import {
 import { createCutoverStore } from '../src/modules/development-automation/infrastructure/cutoverStore'
 import { createMissionPersistence } from '../src/modules/development-automation/infrastructure/missionStore'
 import type { MrEffectsPort } from '../src/modules/development-automation/application/ports/reconcilerPorts'
-import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { composeWebhookDispatchCore } from '../src/modules/integration/composition/webhookDispatch'
 import { createWebhookCachedRepositoryLookup } from '../src/modules/source-control/composition'
 import {
@@ -58,8 +57,8 @@ import { composeWebhookPath } from './helpers/webhookPath'
 import { createWebhookDispatcher } from '../src/modules/integration/application/webhookDispatch'
 import { createTaskTriggerQueries } from '@/modules/task-execution/infrastructure/taskTriggerQueries'
 import { createMaintenanceStateStore } from '@/modules/system-operations/composition/maintenanceState'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const NOW = 1_755_500_000_000
 const ROUNDS_TOKEN = 'b'.repeat(64)
 const CUTOVER_TOKEN = 'c'.repeat(64)
@@ -258,10 +257,7 @@ describeEachProviderHttpApplication(
             scheduledTaskRuntime(db).operations,
             createTaskTriggerQueries(db),
           ),
-          ...integrationTriggerWebhookAuthorityDependencies(
-            db,
-            createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
-          ),
+          ...integrationTriggerWebhookAuthorityDependencies(db, composeTestIdentityAccess(db)),
           getDefaultRuntime: async () => null,
           launch: async () => {
             throw new Error('code-round tombstone must not launch')

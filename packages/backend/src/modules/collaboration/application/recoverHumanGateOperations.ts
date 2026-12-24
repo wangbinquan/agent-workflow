@@ -14,6 +14,24 @@ export interface PreparedHumanGateRecoveryInspector {
   ): PreparedHumanGateRecoveryDisposition | Promise<PreparedHumanGateRecoveryDisposition>
 }
 
+/**
+ * Only a committed successor is proof that the original gate can no longer consume a preparation; time alone does not
+ * make it stale.
+ */
+export function supersededPreparationInspector(
+  operations: Pick<HumanGateOperationStore, 'latestGateRevision'>,
+): PreparedHumanGateRecoveryInspector {
+  return {
+    async inspectPreparedOperation(operation) {
+      const revision = await operations.latestGateRevision({
+        gateKind: operation.gateKind,
+        gateRef: operation.gateRef,
+      })
+      return revision > operation.expectedGateRevision ? 'cleanup-stale' : 'retain-for-owner-retry'
+    },
+  }
+}
+
 export interface HumanGateRecoveryReport {
   readonly claimed: number
   readonly retained: number

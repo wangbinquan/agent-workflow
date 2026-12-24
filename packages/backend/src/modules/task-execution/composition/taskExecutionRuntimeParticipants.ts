@@ -2,6 +2,7 @@ import type { TaskExecutionPermitRegistry } from '../application/ports/taskExecu
 import type { ChildTaskBudgetRuntime } from '../infrastructure/childBudget'
 import type { TaskTerminalWatch } from '../infrastructure/executionWatch'
 import type { TaskReviewMutationQueueInstance } from '../infrastructure/reviewMutationQueue'
+import type { AgentRunSettledObserver } from '../application/ports/agentRunSettledObserver'
 import type { TaskMemorySnapshotPort } from '../application/ports/taskMemorySnapshots'
 import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
 import type {
@@ -76,7 +77,11 @@ import {
  * 看起来「两侧不同」，只是**谁来构造**的差别——SQLite 由装配方交、PG 在工厂里现造；
  * 那从来不是引擎差异，合并后一律由装配方交。
  */
-import { taskRunBindingPending, type TaskRunDriveBinding } from './taskRunSelection'
+import { createTaskDrive } from '../application/drive/taskDrive'
+import type {
+  TaskRunDriveBinding,
+  TaskRunOwnerDependencies,
+} from '../application/ports/taskRunSelection'
 import type { WorkflowExecutionQueriesFactory } from '../infrastructure/executionResourceReads'
 import type { TaskMemberAdmissionPorts } from '../application/ports/taskMemberAdmission'
 
@@ -91,6 +96,8 @@ export interface TaskExecutionRuntimeParticipantsInput {
   readonly runtimeSessionLeases: RuntimeSessionLeaseOperations
   readonly memorySnapshots: TaskMemorySnapshotPort
   readonly memoryInjectionQueries: TaskMemoryInjectionPort
+  /** RFC-366: hears of every settled agent run, of every drive (a new task, a resumed one, a retry, a child task). */
+  readonly agentRunSettled: AgentRunSettledObserver
   /** 运行时**档案**注册表（`getRuntime(name)`）——与下面的 `stop` 同名不同物。 */
   readonly runtimeRegistry: RuntimeExecutionQueries
   readonly nodeRunRuntime: NodeRunRuntimePersistence
@@ -125,7 +132,7 @@ export interface TaskExecutionRuntimeParticipantsInput {
   /** 装配方选定的凭据读取面；参与者自己绝不回头重建一份。 */
   readonly codeHostConnections?: CodeHostConnectionResolver
   /** RFC-449: injected with the connections. */
-  readonly codeHostRequests?: CodeHostRequestPort
+  readonly codeHostRequests: CodeHostRequestPort
   /** 进程信号量共享用的守护进程级身份。 */
   readonly executionPermits: TaskExecutionPermitRegistry
   /** RFC-533: the session's child-task budget, built next to the permit registry. */
@@ -173,66 +180,57 @@ export function createTaskExecutionRuntimeParticipants(
     }),
   )
 
-  const drive: TaskExecutionDriveParticipant = Object.freeze({
-    async drive(
-      request: Parameters<TaskExecutionDriveParticipant['drive']>[0],
-      topology: Parameters<TaskExecutionDriveParticipant['drive']>[1],
-    ) {
-      const driveOptions = {
-        ...request,
-        observationInvocations: input.observationInvocations,
-        memorySnapshots: input.memorySnapshots,
-        memoryInjectionQueries: input.memoryInjectionQueries,
-        persistence: input.persistence,
-        runtimeSessionLeases: input.runtimeSessionLeases,
-        runtimeRegistry: input.runtimeRegistry,
-        nodeRunRuntime: input.nodeRunRuntime,
-        isolationWorkspaces,
-        repositoryGitWorkspaces,
-        workspaceGitOperations: input.workspaceGitOperations,
-        ...(input.operationConfiguration === undefined
-          ? {}
-          : { operationConfiguration: input.operationConfiguration }),
-        taskDagCollaboration: input.taskDagCollaboration,
-        collaborationRuntime: input.collaborationRuntime,
-        workgroupTurns: input.workgroupTurns,
-        childLaunch,
-        realtime: input.realtime,
-        nodeStatus,
-        executionPermits: input.executionPermits,
-        childTaskBudget: input.childTaskBudget,
-        terminalWatch: input.terminalWatch,
-        reviewMutationQueue: input.reviewMutationQueue,
-        processConcurrencyScope: input.processConcurrencyScope,
-        identityAccess: input.identityAccess,
-        ...(input.codeHostConnections === undefined
-          ? {}
-          : { codeHostConnections: input.codeHostConnections }),
-        ...(input.codeHostRequests === undefined
-          ? {}
-          : { codeHostRequests: input.codeHostRequests }),
-        repositoryPublicationTransport: input.repositoryPublicationTransport,
-        dynamicWorkflow: input.dynamicWorkflow,
-      }
-      const pendingRuns = input.taskRunBinding.bind(request, {
-        nodeRunRuntime: driveOptions.nodeRunRuntime,
-        runtimeRegistry: driveOptions.runtimeRegistry,
-        nodeStatus: driveOptions.nodeStatus,
-        ...(driveOptions.operationConfiguration === undefined
-          ? {}
-          : { operationConfiguration: driveOptions.operationConfiguration }),
-      })
-      const taskRuns = taskRunBindingPending(pendingRuns) ? await pendingRuns : pendingRuns
-      await driveTaskEngineApplication(
+  const owners = Object.freeze<TaskRunOwnerDependencies>({
+    nodeRunRuntime: input.nodeRunRuntime,
+    runtimeRegistry: input.runtimeRegistry,
+    nodeStatus,
+    ...(input.operationConfiguration === undefined
+      ? {}
+      : { operationConfiguration: input.operationConfiguration }),
+  })
+  // The application's own parts, the same for every drive.
+  const facilities = Object.freeze({
+    ...owners,
+    observationInvocations: input.observationInvocations,
+    memorySnapshots: input.memorySnapshots,
+    memoryInjectionQueries: input.memoryInjectionQueries,
+    agentRunSettled: input.agentRunSettled,
+    persistence: input.persistence,
+    runtimeSessionLeases: input.runtimeSessionLeases,
+    isolationWorkspaces,
+    repositoryGitWorkspaces,
+    workspaceGitOperations: input.workspaceGitOperations,
+    taskDagCollaboration: input.taskDagCollaboration,
+    collaborationRuntime: input.collaborationRuntime,
+    workgroupTurns: input.workgroupTurns,
+    childLaunch,
+    realtime: input.realtime,
+    executionPermits: input.executionPermits,
+    childTaskBudget: input.childTaskBudget,
+    terminalWatch: input.terminalWatch,
+    reviewMutationQueue: input.reviewMutationQueue,
+    processConcurrencyScope: input.processConcurrencyScope,
+    identityAccess: input.identityAccess,
+    ...(input.codeHostConnections === undefined
+      ? {}
+      : { codeHostConnections: input.codeHostConnections }),
+    codeHostRequests: input.codeHostRequests,
+    repositoryPublicationTransport: input.repositoryPublicationTransport,
+    dynamicWorkflow: input.dynamicWorkflow,
+  })
+  const drive = createTaskDrive({
+    bind: (request) => input.taskRunBinding.bind(request, owners),
+    run: (request, families, topology) =>
+      driveTaskEngineApplication(
         {
-          ...driveOptions,
-          ...taskRuns,
-          workspaceExcludeProfiles: input.workspaceExcludeProfilesFor(driveOptions),
+          ...request,
+          ...facilities,
+          ...families,
+          workspaceExcludeProfiles: input.workspaceExcludeProfilesFor(request),
         },
         topology,
         runtimeComponents,
-      )
-    },
+      ),
   })
 
   return Object.freeze({

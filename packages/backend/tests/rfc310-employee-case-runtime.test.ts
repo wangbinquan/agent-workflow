@@ -447,6 +447,7 @@ describe('RFC-310 stateful employee Case runtime', () => {
         runtime: {
           eventCenter: eventCenter.participant,
           codecs: [developmentEmployeeRuntimeCodec],
+          detailProjectionParticipants: [],
           platformWorkItems: {
             async execute() {
               throw new Error('planning isolation does not execute platform work')

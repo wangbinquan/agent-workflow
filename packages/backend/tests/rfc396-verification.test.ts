@@ -464,14 +464,17 @@ describeEachProvider('RFC-396 candidate verification', (harness) => {
         candidateEffects: createLocalRepositoryCandidateEffects(),
       })
       let crash = true,
-        pushCount = 0
+        pushCount = 0,
+        repositoryKnown = false
       const platform = createGraphPlatformWorkItems({
         ...f,
         workspace: {
           initialize: async () => f.workspace,
           state: async () => ({ ...f.workspace, targetBranch: 'main' }),
         },
-        publication: { remoteUrl: async () => remote },
+        publication: {
+          resolveRepository: async () => (repositoryKnown ? { remoteUrl: remote } : null),
+        },
         candidates: {
           ...candidates,
           async push(input) {
@@ -490,6 +493,12 @@ describeEachProvider('RFC-396 candidate verification', (harness) => {
           },
         },
       })
+      // RFC-737: a repository that is gone is named, and nothing is pushed.
+      await expect(
+        platform.execute(plan, { publicationSubject: { kind: 'system' } }),
+      ).rejects.toThrow('graph-publication-repository-missing')
+      expect(pushCount).toBe(0)
+      repositoryKnown = true
       // Advance the configured branch before delivering: the owner must refuse it.
       writeFileSync(join(f.workspace.baselineRepoPath, 'remote.txt'), 'another change')
       git(f.workspace.baselineRepoPath, 'add', 'remote.txt')

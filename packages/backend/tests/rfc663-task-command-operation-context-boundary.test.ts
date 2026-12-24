@@ -27,7 +27,7 @@ import { asc, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
 import type { SchedulerDriverPort } from '@/modules/task-execution/public/commands'
-import { actorOfDirectAuthority } from '@/modules/identity-access/composition/authentication'
+import { actorOfDirectAuthority } from '@/modules/identity-access/infrastructure/local/localCredentialAdmission'
 // RFC-672: the tools and kinds moved to their owners; the test surface is the composition root's assembly.
 import { ALL_TOOLS } from './helpers/mcpToolSurface'
 import { createBoundOperationInvoker } from '@/platform/operations/boundOperationInvoker'

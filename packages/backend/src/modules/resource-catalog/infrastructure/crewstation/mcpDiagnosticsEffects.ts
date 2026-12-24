@@ -13,6 +13,7 @@ import {
   SYSTEM_PROMPT,
   MCP_RUNTIME_TEST_EVENT_BYTES,
   stableJson,
+  resumedNativeSession,
 } from '../../domain/mcps/runtimeDiagnostics'
 import type {
   McpDiagnosticsEffects,
@@ -281,6 +282,7 @@ export function createCrewStationMcpDiagnosticsEffects(
         targets.get(runtime.target.reference) !== runtime.snapshotJson
       )
         throw new Error('mcp-test-hosted-binding-not-owned')
+      const resumed = resumedNativeSession(session, turn)
       const profile = {
         model: runtime.row.model,
         variant: runtime.row.variant,
@@ -300,18 +302,14 @@ export function createCrewStationMcpDiagnosticsEffects(
           systemPrompt: SYSTEM_PROMPT,
           resolvedProfiles: [[AGENT_NAME, profile]],
           freshAgentRun: true,
-          ...(turn.seq > 1 && session.runtimeSessionId
-            ? { resumeSessionId: session.runtimeSessionId }
-            : {}),
+          ...resumed,
         },
         policy: {
           feature: 'mcp-runtime-test',
           abortSignal: signal,
           eventSink: sink,
           nativeIdentityAuthoritative: true,
-          ...(turn.seq > 1 && session.runtimeSessionId
-            ? { resumeSessionId: session.runtimeSessionId }
-            : {}),
+          ...resumed,
         },
         timeoutMs,
         maxEventTextBytes: MCP_RUNTIME_TEST_EVENT_BYTES,
@@ -324,6 +322,7 @@ export function createCrewStationMcpDiagnosticsEffects(
                 turn,
                 runtime,
                 callId: `aw-hosted-mcp:${session.id}:${turn.id}`,
+                resumed,
               }),
             }
           : {}),

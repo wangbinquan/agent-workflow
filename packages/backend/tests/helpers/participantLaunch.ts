@@ -24,7 +24,6 @@ import type {
   WorkflowDefinition,
 } from '@agent-workflow/shared'
 import { AuthorityClaimRegistry } from '@/modules/identity-access/application/operationContext'
-import { createIdentityAccessRuntime } from '../../src/modules/identity-access/composition'
 import { composeAgentLaunchResourceOperations } from '../../src/modules/resource-catalog/composition/agentLaunchResources'
 import { createAgentLaunchReservation } from '../../src/modules/resource-catalog/application/agents/agentLaunchReservation'
 import { composeWorkgroupLaunchResourceOperations } from '../../src/modules/resource-catalog/composition/workgroupLaunchResources'
@@ -52,9 +51,9 @@ import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/compositi
 import { TEST_MEMBER_ADMISSION } from './memberAdmission'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 import { taskMembershipSubquery } from './taskMembershipFacts'
+import { composeTestIdentityAccess } from './identityAccessRuntime'
 /**
  * 给一个**普通构造的 actor**（`buildActor({...})`）配一份任务执行鉴权句柄。
  *
@@ -173,10 +172,7 @@ export function createTestTaskExecutionLaunchParticipant(
       db: input.db,
       configPath,
     }),
-    gitCommitIdentity: createIdentityAccessRuntime({
-      db: input.db,
-      runtimeTests: composeDisabledOwnerRuntimeTests(),
-    }).getUserGitCommitIdentity,
+    gitCommitIdentity: composeTestIdentityAccess(input.db).getUserGitCommitIdentity,
     agent: {
       resources: composeAgentLaunchResourceOperations({ db: input.db }),
       integrity,
@@ -186,10 +182,7 @@ export function createTestTaskExecutionLaunchParticipant(
     workgroup: composeWorkgroupLaunchResourceOperations({ db: input.db, integrity }),
     workspace: createTaskRouteWorkspaceParticipant({
       db: input.db,
-      sourceContexts: createIdentityAccessRuntime({
-        db: input.db,
-        runtimeTests: composeDisabledOwnerRuntimeTests(),
-      }).taskPreparationContext,
+      sourceContexts: composeTestIdentityAccess(input.db).taskPreparationContext,
       materializingSpaces,
       repositoryPreparation: composeRepositoryPreparation(
         withLocalRepositoryPreparation({

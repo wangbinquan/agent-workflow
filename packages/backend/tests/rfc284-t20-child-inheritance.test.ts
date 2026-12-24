@@ -117,8 +117,8 @@ const DISPOSITION = {
   ensureWorkspaceProfiles: 'intent-kind',
   mergeAgentModel: 'session-live',
   mergeAgentRuntime: 'session-live',
-  // RFC-386: the factory supplies the session observer after reading live configuration.
-  agentRunSettled: 'session-live',
+  // RFC-737: the application's observer of settled agent runs is one of the registered participants.
+  agentRunSettled: 'dropped-registered',
 } as const satisfies Record<keyof RunTaskOptions, Disposition>
 
 const keysWith = (d: Disposition): string[] =>
@@ -167,13 +167,13 @@ describe('RFC-284 T20 — 子任务继承面双向锁', () => {
         'codeHostRequests',
         'codeHostFetch',
         'repositoryPublicationTransport',
+        'agentRunSettled',
       ].sort(),
     )
   })
 
   test('RFC-386: live session settings and intent-kind policy are explicit', () => {
     expect(keysWith('session-live')).toEqual([
-      'agentRunSettled',
       'commitPushDiffMaxBytes',
       'commitPushLang',
       'commitPushMaxRepairRetries',
@@ -222,10 +222,7 @@ describe('RFC-284 T20 — 子任务继承面双向锁', () => {
     expect('fanoutMaxShardTotal' in picked).toBe(false)
     expect('commitPushModel' in picked).toBe(false)
 
-    const sparse = pickInheritableRunConfig({
-      taskId: 't2',
-      appHome: '/h2',
-    })
+    const sparse = pickInheritableRunConfig({ appHome: '/h2' })
     expect(Object.keys(sparse)).toEqual(['appHome']) // undefined 不落键（exactOptional 同构）
   })
 

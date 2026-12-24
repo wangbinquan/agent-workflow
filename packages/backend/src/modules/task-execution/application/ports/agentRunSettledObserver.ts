@@ -24,13 +24,3 @@ export interface AgentRunSettledEvent {
 export interface AgentRunSettledObserver {
   onAgentRunSettled(event: AgentRunSettledEvent): Promise<void>
 }
-
-/**
- * RFC-366：未装配时的 no-op。引擎侧是 best-effort 通知（D13），缺了观察者既不该
- * 报错也不该改变执行路径——测试与旧装配路径因此零改动。
- */
-export const NOOP_AGENT_RUN_SETTLED_OBSERVER: AgentRunSettledObserver = Object.freeze({
-  async onAgentRunSettled() {
-    /* no observer composed */
-  },
-})

@@ -15,7 +15,6 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import ts from 'typescript'
 import { buildActor } from './helpers/auth/actor'
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { composeDurableWorkOwnerAdmission } from '@/modules/identity-access/composition/authentication'
 import { admitDurableWorkOwner } from '@/modules/identity-access/infrastructure/local/localCredentialAdmission'
 import { parseLocalBearerHeader } from '@/modules/identity-access/domain/localBearerCredential'
@@ -24,8 +23,8 @@ import type { IntentOwnerAdmissionPort } from '@/modules/intent/application/port
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createUser, disableUser } from './helpers/userFixture'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const SRC = resolve(import.meta.dir, '..', 'src')
 const slash = (path: string) => path.split('\\').join('/')
 const read = (path: string) => readFileSync(join(SRC, path), 'utf8')
@@ -174,7 +173,7 @@ describe('RFC-472 —— 装配根', () => {
     expect(intent).not.toContain('identityAccess,')
     const providerCore = read('bootstrap/daemonModules/providerCore.ts')
     expect(providerCore).toMatch(
-      /import \{\s*actorOfDirectAuthority,\s*admitDaemonIdentity,\s*type CredentialAdapterSelection,\s*\} from '@\/modules\/identity-access\/composition\/authentication'/,
+      /import \{\s*requireDaemonActor,\s*type CredentialAdapterSelection,\s*\} from '@\/modules\/identity-access\/composition\/authentication'/,
     )
   })
 })
@@ -212,10 +211,7 @@ describeEachProvider('RFC-472 —— 属主重新准入的行为', (harness) => 
   })
 
   test('在册用户 → 登记过的 actor；停用与不存在的账号 → null', async () => {
-    const runtime = createIdentityAccessRuntime({
-      runtimeTests: composeDisabledOwnerRuntimeTests(),
-      db,
-    })
+    const runtime = composeTestIdentityAccess(db)
     const admission = composeDurableWorkOwnerAdmission(runtime)
     expect(Object.isFrozen(admission)).toBe(true)
     expect(Object.keys(admission)).toEqual(['admitOwner'])

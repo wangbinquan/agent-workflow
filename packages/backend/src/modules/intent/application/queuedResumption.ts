@@ -1,4 +1,5 @@
 import type { Config } from '@agent-workflow/shared'
+import type { Logger } from '@/platform/logging/logger'
 
 export interface QueuedIntentResumptionDependencies {
   readonly readConfiguration: () => Config | Promise<Config>
@@ -20,6 +21,16 @@ export interface QueuedIntentResumptionDependencies {
   readonly onError: (error: unknown) => void | Promise<void>
   /** RFC-713: the pause between retries of deferred sessions (default 1 s). */
   readonly retryMs?: number
+}
+
+/** A round that failed is told, not raised: its sessions stay queued. */
+export function reportFailedResumption(
+  log: Pick<Logger, 'warn'>,
+): QueuedIntentResumptionDependencies['onError'] {
+  return (error) =>
+    log.warn('queued intent working-set admission failed', {
+      error: error instanceof Error ? error.message : String(error),
+    })
 }
 
 interface ResumptionBatch {

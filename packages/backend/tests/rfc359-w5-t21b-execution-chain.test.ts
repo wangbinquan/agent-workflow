@@ -10,6 +10,7 @@ import {
   readTaskFixtures,
   workflowFixture,
 } from './helpers/model'
+import type { AgentRunSettledEvent } from '@/modules/task-execution/application/ports/agentRunSettledObserver'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { WORKFLOW_SCHEMA_VERSION, type WorkflowDefinition } from '@agent-workflow/shared'
@@ -111,6 +112,7 @@ describeEachProvider(
           createdAt: now,
           updatedAt: now,
         })
+        const settledRuns: AgentRunSettledEvent[] = []
         execution = await createEachProviderTaskExecution(
           harness,
           {
@@ -119,6 +121,7 @@ describeEachProvider(
             defaultNodeRetries: 0,
           },
           userId,
+          { agentRunSettled: { onAgentRunSettled: async (event) => void settledRuns.push(event) } },
         )
         expect(
           await readTaskFixtures(harness.db).then((rows) => rows.map((row) => ({ id: row.id }))),
@@ -150,6 +153,10 @@ describeEachProvider(
         ])
         const agentRun = runs.find((row) => row.nodeId === 'agent')!
         expect(agentRun.exitCode).toBe(0)
+        // The application's observer hears of the settled run, of no other node's.
+        expect(settledRuns).toEqual([
+          { taskId: launched.id, nodeRunId: agentRun.id, nodeId: 'agent', status: 'done' },
+        ])
         const outputRun = runs.find((row) => row.nodeId === 'output')!
         const output = await readNodeRunOutputFixtures(harness.db, {
           nodeRunId: outputRun.id,

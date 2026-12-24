@@ -31,8 +31,9 @@ describe('RFC-048 subagentLiveCapture passthrough', () => {
 
   test('scheduler forwards opts.subagentLiveCapture into runNode (every call site)', () => {
     // RFC-405 / RFC-406: both agent-executor lanes (the DAG body and the workgroup host) add their
-    // task-level run fields through the agent binding's one `withTaskRunFields`.
+    // task-level run fields through the agent binding's one `withTaskRunFields` (RFC-737: an application rule).
     const src =
+      read('packages/backend/src/modules/task-execution/application/runTaskAgent.ts') +
       // RFC-412: the commit&push binding (no live subagent capture, as before) replaced services/scheduler.ts.
       read('packages/backend/src/modules/task-execution/composition/commitPushBinding.ts') +
       read('packages/backend/src/modules/task-execution/composition/wrapperMechanics.ts') +
@@ -40,7 +41,7 @@ describe('RFC-048 subagentLiveCapture passthrough', () => {
     const topology = read(
       'packages/backend/src/modules/task-execution/application/ports/taskExecutionTopology.ts',
     )
-    const matches = src.match(/subagentLiveCapture: opts\.subagentLiveCapture/g) ?? []
+    const matches = src.match(/subagentLiveCapture: task\.subagentLiveCapture/g) ?? []
     // RFC-060 PR-D added wrapper-fanout dispatch sites (dispatchFanoutShard +
     // dispatchFanoutAggregator); RFC-060 PR-E removed agent-multi's
     // runFanOutNode call site. RFC-164 added buildWorkgroupHooks.runHostNode.

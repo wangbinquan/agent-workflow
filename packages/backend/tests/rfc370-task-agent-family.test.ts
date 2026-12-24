@@ -9,7 +9,7 @@ import { composeLocalTaskAgentMaterialReferences } from '../src/modules/resource
 import type { TaskAgentInjectionSnapshot } from '../src/modules/resource-catalog/application/ports/taskAgentMaterialReferences'
 import { composeLocalTaskAgentRunFamily } from '../src/modules/task-execution/composition/localTaskAgentRunFamily'
 import { localTaskAgentRunProviders } from '@/bootstrap/runFamilyProviders'
-import { runTaskAgentWithFamily } from '../src/modules/task-execution/composition/taskAgentRunFamily'
+import { runTaskAgentWithFamily } from '../src/modules/task-execution/application/runTaskAgent'
 import type {
   TaskAgentRunFamily,
   TaskAgentRunScope,

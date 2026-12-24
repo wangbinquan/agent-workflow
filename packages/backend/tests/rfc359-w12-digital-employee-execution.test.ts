@@ -208,7 +208,7 @@ describeEachProvider('RFC-359 W12 Digital Employee real execution', (harness) =>
           },
         }
         const executionContracts = composeExecutionContract({
-          resources: createExecutionContractResourceAdapter(harness.db),
+          resources: createExecutionContractResourceAdapter(harness.db, () => []),
           programFixtures: createExecutionContractProgramFixtureAdapter({ appHome }),
           registrations: developmentExecutionContractRegistrations,
         })

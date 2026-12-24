@@ -10,12 +10,11 @@ import { ulid } from 'ulid'
 import { grantableAdditionalPermissions, REDACTED, ROLE_PERMISSIONS } from '@agent-workflow/shared'
 
 import { createSession } from './helpers/auth/sessionStore'
-import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { admittedCommandContext } from './helpers/identityAccessAuthority'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import { createUser } from './helpers/userFixture'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const DAEMON_TOKEN = 'd'.repeat(64)
 const SCRIPT_BODY = 'echo current-authority'
 const CODE_HOST_PATH = '/api/v4/projects/1/merge_requests/2/notes'
@@ -121,10 +120,7 @@ describeEachProviderHttpApplication(
       expect(node(before, 'script').script).toBe(REDACTED)
       expect((node(before, 'code-host').request as Record<string, unknown>).path).toBe(REDACTED)
 
-      const identity = createIdentityAccessRuntime({
-        db,
-        runtimeTests: composeDisabledOwnerRuntimeTests(),
-      })
+      const identity = composeTestIdentityAccess(db)
       const context = await admittedCommandContext(
         identity,
         { userId: admin.id, source: 'session' },

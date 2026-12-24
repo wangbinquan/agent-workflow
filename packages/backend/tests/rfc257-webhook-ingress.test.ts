@@ -57,7 +57,6 @@ let db: PersistenceDb
 async function harness(opts?: {
   dispatcher?: WebhookDispatcher
   enabled?: boolean
-  omitDispatcher?: boolean
   digitalEmployeeEventCenter?: EventCenterModule
 }): Promise<{
   db: PersistenceDb
@@ -96,9 +95,7 @@ async function harness(opts?: {
       typePackageDescriptorJsons: [codeHostEventCatalogJson],
       automation: { kind: 'observation-only' },
       routingSubscriptions: createCodeHostWebhookRoutingDirectory(db),
-      deliveryConsumers: opts?.omitDispatcher
-        ? []
-        : [createCodeHostWebhookDeliveryConsumer(db, dispatcher)],
+      deliveryConsumers: [createCodeHostWebhookDeliveryConsumer(db, dispatcher)],
     }))
   const app = new Hono()
   mountWebhookIngressRoutes(
@@ -110,7 +107,7 @@ async function harness(opts?: {
       crewStationEvents: null,
       secretBox: box,
       digitalEmployeeEventCenter: eventCenter,
-      ...(opts?.omitDispatcher ? {} : { webhookDispatcher: dispatcher }),
+      webhookTerminalControl: { wake() {} },
     }),
   )
   return { db, app, calls: fake.calls }
@@ -420,7 +417,7 @@ describeEachProvider('RFC-257 T5 · webhook 入站（双引擎）', (providerHar
    */
   const RATE_LIMIT_WINDOW_TIMEOUT_MS = 30_000
 
-  describe('RFC-257 T5 · 限流（fake clock）与装配自我跳过', () => {
+  describe('RFC-257 T5 · 限流（fake clock）', () => {
     test(
       'per-endpoint 300/min：超限 429，时间前进后恢复',
       async () => {
@@ -436,7 +433,6 @@ describeEachProvider('RFC-257 T5 · webhook 入站（双引擎）', (providerHar
           enabled: true,
         })
         // 直接用路由模块 + 自建 app 注入 fake clock 限流器（RFC-437：限流器随入站用例由装配注入）
-        const fake = fakeDispatcher()
         const app = new Hono()
         mountWebhookIngressRoutes(
           app,
@@ -446,7 +442,7 @@ describeEachProvider('RFC-257 T5 · webhook 入站（双引擎）', (providerHar
             webhookIngressPersistence: composeWebhookIngressPersistenceFor(db),
             crewStationEvents: null,
             secretBox: box,
-            webhookDispatcher: fake.dispatcher,
+            webhookTerminalControl: { wake() {} },
             limiters,
             digitalEmployeeEventCenter: {
               commands: {
@@ -484,12 +480,6 @@ describeEachProvider('RFC-257 T5 · webhook 入站（双引擎）', (providerHar
       },
       RATE_LIMIT_WINDOW_TIMEOUT_MS,
     )
-
-    test('装配缺 dispatcher → 路由不挂载（部分装配不暴露必 500 公开路由）', async () => {
-      const { app } = await harness({ omitDispatcher: true })
-      const res = await post(app, URL_OK, pushBody(), H_OK)
-      expect(res.status).toBe(404)
-    })
   })
 
   describe('RFC-257 T5 · daemon 重启恢复（D23）', () => {

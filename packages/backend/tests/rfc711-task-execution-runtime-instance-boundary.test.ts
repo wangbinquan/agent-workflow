@@ -1482,8 +1482,8 @@ describe('RFC-711 — negative controls (the real sources, mutated)', () => {
     const reExported = [
       ...edited(
         RUNTIME_PARTICIPANTS,
-        '          workspaceExcludeProfiles: input.workspaceExcludeProfilesFor(driveOptions),\n        },',
-        '          workspaceExcludeProfiles: input.workspaceExcludeProfilesFor(driveOptions),\n          reviewMutationQueue: createQueue(),\n        },',
+        '          workspaceExcludeProfiles: input.workspaceExcludeProfilesFor(request),\n        },',
+        '          workspaceExcludeProfiles: input.workspaceExcludeProfilesFor(request),\n          reviewMutationQueue: createQueue(),\n        },',
       ),
       sourceUnit(
         TE + 'infrastructure/queueAlias.ts',

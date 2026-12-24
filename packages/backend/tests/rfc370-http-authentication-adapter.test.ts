@@ -6,7 +6,6 @@ import { actorOf } from './helpers/auth/actor'
 import { createTokenCallAudit } from '@/modules/identity-access/composition'
 import { ALWAYS_WRITABLE_DATABASE_SOURCE } from '@/platform/contracts/databaseSourceWriteWindow'
 import { createHttpRequestApp } from '@/bootstrap/httpApplication'
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { composeHttpAuthenticationMiddleware } from '@/modules/identity-access/composition/authentication'
 import { createLocalHttpAuthentication as composeLocalHttpAuthentication } from '@/modules/identity-access/infrastructure/local/httpAuthentication'
 import { admitDurableWorkOwner } from '@/modules/identity-access/infrastructure/local/localCredentialAdmission'
@@ -16,8 +15,8 @@ import { errorHandler } from '@/platform/http/errorResponse'
 import { createSession } from './helpers/auth/sessionStore'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createTestAuthRuntime } from './helpers/auth/authRuntime'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 // RFC-370: the shared HTTP middleware must consume its chosen adapter. Keep
 // the local credential flow's coalescing and public-login behavior while an
 // independent adapter can admit the same registered Identity Access identity.
@@ -45,10 +44,7 @@ describeEachProvider('RFC-370 HTTP authentication adapter', (harness) => {
       updatedAt: 0,
       schemaVersion: 1,
     })
-    const identityAccess = createIdentityAccessRuntime({
-      runtimeTests: composeDisabledOwnerRuntimeTests(),
-      db: harness.db,
-    })
+    const identityAccess = composeTestIdentityAccess(harness.db)
     const auth = createTestAuthRuntime({ db: harness.db })
     const { token } = await createSession({
       db: harness.db,

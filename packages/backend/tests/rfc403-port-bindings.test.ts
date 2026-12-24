@@ -1,3 +1,4 @@
+import { NO_CODE_HOST_REQUESTS } from './helpers/driveParticipants'
 import { expect, test } from 'bun:test'
 import { wsRef } from './helpers/workspaceRefs'
 import type { WorkflowDefinition } from '@agent-workflow/shared'
@@ -80,6 +81,7 @@ test('code-host binding feeds the real observer the exact policy, current persis
   let selectedEffects = strictPort<TaskExecutionEffectPersistence>()
   const opts: Binding['opts'] & { executionContext?: TaskExecutionContext } = {
     nodeStatus: createNodeStatusEvents(testTaskRealtimeTopic()),
+    codeHostRequests: NO_CODE_HOST_REQUESTS,
     persistence: {
       nodeRuns: strictPort(),
       nodeExecution: strictPort(),
@@ -219,6 +221,7 @@ test('code-host connection and transport policy remain lazy binding reads', () =
     task: { workflowVersion: 1, executionLineageId: taskId, repoUrl: null, repoCount: 1 },
     opts: {
       nodeStatus: createNodeStatusEvents(testTaskRealtimeTopic()),
+      codeHostRequests: NO_CODE_HOST_REQUESTS,
       persistence: strictPort(),
       get codeHostConnections() {
         reads += 1

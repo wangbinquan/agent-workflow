@@ -29,6 +29,7 @@ import { ulid } from 'ulid'
 import { DEFAULT_DISTILL_POLICY, type Config } from '@agent-workflow/shared'
 import { buildActor } from './helpers/auth/actor'
 import { composeDaemonTaskExecutionModules } from '@/bootstrap/daemonModules/taskExecution'
+import { composeAgentRunDistillObserver } from '@/modules/task-execution/composition/agentRunDistillObserver'
 import { composeGateContinuationPreDrive } from '@/modules/task-execution/composition/gateContinuationPreDrive'
 import { createLogger } from '@/platform/logging/logger'
 import { gitDiffSnapshot } from '@/modules/source-control/infrastructure/local/gitRepository'
@@ -425,22 +426,13 @@ describeEachProvider('RFC-386 coordinator factory', (harness) => {
           expect(driven).not.toHaveProperty('autoCommitPush')
           if (former) {
             for (const key of Object.keys(liveAgentSettings)) expect(driven).not.toHaveProperty(key)
-            expect(driven.agentRunSettled).toBeUndefined()
           } else {
             expect(driven).toMatchObject({
               ...liveAgentSettings,
               commitPushModel: index === 0 ? 'live-commit' : 'resume-live',
             })
-            expect(driven.agentRunSettled).toBeDefined()
-            await driven.agentRunSettled!.onAgentRunSettled({
-              taskId: childId,
-              nodeRunId: ulid(),
-              nodeId: 'agent',
-              status: 'done',
-            })
           }
         }
-        expect(fixture.distillRequests).toHaveLength(former ? 0 : 2)
       })
     }
 
@@ -616,14 +608,7 @@ describeEachProvider('RFC-386 coordinator factory', (harness) => {
           commitPushDiffMaxBytes: 4567,
         })
         expect(request).not.toHaveProperty('autoCommitPush')
-        await request.agentRunSettled!.onAgentRunSettled({
-          taskId: seeded.taskId,
-          nodeRunId: ulid(),
-          nodeId: 'agent',
-          status: 'done',
-        })
       }
-      expect(fixture.distillRequests).toHaveLength(2)
     })
   }
 
@@ -723,24 +708,22 @@ describeEachProvider('RFC-386 coordinator factory', (harness) => {
       defaultNodeRetries: 6,
       ensureWorkspaceProfiles: true,
     })
-    expect(fixture.driven[0]!.agentRunSettled).toBeDefined()
   })
 
-  test('child observer obeys the live distillation policy, including disabled agent-run sources', async () => {
+  test('the observer obeys the live distillation policy, including disabled agent-run sources', async () => {
     // RFC-534: the bundle's memory enqueuer takes a live policy source (the daemon's re-reads the configuration on every
     // call); setting `current` stands where the process registration was.
     let current: MemoryDistillPolicySource = () => DEFAULT_DISTILL_POLICY
     const livePolicy: MemoryDistillPolicySource = () => current()
     const appHome = home(),
-      fixture = taskBundleInput(harness, appHome, 'local-sync', livePolicy),
-      bundle = fixture.compose()
+      fixture = taskBundleInput(harness, appHome, 'local-sync', livePolicy)
     const seeded = await seedBundleTask(harness, appHome)
     const { memoryDistillJobs } = tablesOf(harness.db)
     await patchTaskFixture(harness.db, { id: seeded.taskId }, { spaceKind: 'local' })
-    await bundle.coordinatorFactory
-      .coordinatorFor({ runConfig: { kind: 'inherit-parent', parent: { appHome } } })
-      .submit({ ...seeded, completionMode: 'await-settle' })
-    const observer = fixture.driven[0]!.agentRunSettled!
+    // What the bundle binds for every drive of the application.
+    const observer = composeAgentRunDistillObserver(
+      fixture.input.memory.memoryOperations.distillCommands,
+    )
     current = () => ({
       ...DEFAULT_DISTILL_POLICY,
       sources: { ...DEFAULT_DISTILL_POLICY.sources, 'agent-run': false },

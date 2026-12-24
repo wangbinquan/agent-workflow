@@ -25,7 +25,7 @@ import {
 import {
   createPluginOperationDescriptors,
   createResourcePackageOperationDescriptors,
-} from '@/modules/resource-catalog/composition/catalogOperationDescriptors'
+} from '@/modules/resource-catalog/application/catalogOperationDescriptors'
 import { invokeOperation } from '@/platform/operations/invoke'
 import { runDaemonHostApplication } from '@/modules/system-operations/application/daemonHostApplication'
 import type { ExecutionFence } from '@/modules/system-operations/application/ports/executionAuthority'

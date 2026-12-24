@@ -341,6 +341,7 @@ describeEachProvider('RFC-359 P0-9 legacy mission real execution', (harness) => 
               throw error
             }
           },
+          log: { warn: () => {} },
         })
         const notify = (executor: 'agent' | 'script', executionRef: string): Promise<void> => {
           terminalRefs.push({ kind: executor, executionRef })

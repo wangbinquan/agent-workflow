@@ -12,6 +12,7 @@ import {
   AGENT_NAME,
   SYSTEM_PROMPT,
   MCP_RUNTIME_TEST_EVENT_BYTES,
+  resumedNativeSession,
   stableJson,
 } from '../../domain/mcps/runtimeDiagnostics'
 import type {
@@ -44,6 +45,8 @@ export interface McpDiagnosticsEffectDependencies {
     readonly turn: McpRuntimeTestTurnRecord
     readonly runtime: ResolvedTestRuntime
     readonly callId?: string
+    /** The native session this turn goes on with, if it goes on with one. */
+    readonly resumed: { readonly resumeSessionId?: string }
   }) => McpDiagnosticObservation | undefined
   readonly configuration: {
     read():
@@ -251,6 +254,7 @@ export function createLocalMcpDiagnosticsEffects(
       assertSpawnAllowed,
       turnStart,
     }) {
+      const resumed = resumedNativeSession(session, turn)
       return await deps.execution.run({
         feature: 'mcp-runtime-test',
         protocol: session.runtimeProtocol,
@@ -281,10 +285,8 @@ export function createLocalMcpDiagnosticsEffects(
         ...(deps.observe === undefined
           ? {}
           : {
-              observe: deps.observe({ session, turn, runtime }),
-              ...(turn.seq > 1 && session.runtimeSessionId !== null
-                ? { resumeSessionId: session.runtimeSessionId }
-                : {}),
+              observe: deps.observe({ session, turn, runtime, resumed }),
+              ...resumed,
             }),
         timeoutMs,
         maxEventTextBytes: MCP_RUNTIME_TEST_EVENT_BYTES,

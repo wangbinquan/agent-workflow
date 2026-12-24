@@ -7,6 +7,7 @@ import type {
   WorkgroupHostExecutionResult,
 } from '../../../application/ports/workgroupHostExecution'
 import { describeEffectError } from '../../../domain/effectErrorDescription'
+import { ORCHESTRATOR_AGENT_ID } from '../../../domain/orchestratorAgentIdentity'
 import { runAssembly, type IsoLike } from '../../kernel/assembly'
 import { unresolvedMergeMessage } from '../../kernel/merge'
 
@@ -34,7 +35,11 @@ export async function runWorkgroupHost(
   const { task, policy: opts, collaboration, rules, ledger, history, workspace, log } = ports
   const { taskId, definition } = task
   const req = request.host
-  const injection = await ports.resources.hostInjection(req.agent)
+  // RFC-406: the orchestrator is the platform's own; every other host agent comes from the task's resources.
+  const injection =
+    req.agent.id === ORCHESTRATOR_AGENT_ID
+      ? ports.resources.syntheticInjection(req.agent)
+      : await ports.resources.injection(req.agent.id)
   if (injection.kind === 'failed') {
     await ledger.setNodeRunStatus({
       nodeRunId: req.nodeRunId,

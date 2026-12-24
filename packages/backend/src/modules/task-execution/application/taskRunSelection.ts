@@ -1,11 +1,41 @@
-// RFC-510 — task run selection completeness checks: the root selection, each drive configuration and a selected run binding.
+// The deployment's run families: chosen whole for the application, bound anew for every drive. RFC-510: what makes the
+// selection, a drive's configuration and a run binding complete.
 import type { TaskDriveRequest } from './ports/taskExecutionTopology'
 import type {
+  BoundTaskRunFamilies,
   TaskRunConfigurationReference,
   TaskRunDriveBinding,
   TaskRunFamilyBinding,
+  TaskRunRootBinding,
   TaskRunRootSelection,
 } from './ports/taskRunSelection'
+
+/** Every drive binds the selection's own root content receivers (RFC-431: both deployments select one). */
+export function bindTaskRunRootSelection(selected: TaskRunRootSelection): TaskRunRootBinding {
+  requireTaskRunRootSelection(selected)
+  const runs = selected.runs
+  const contents = { nodeRunPrompts: runs.nodeRunPrompts, portArtifacts: runs.portArtifacts }
+  const drive = Object.freeze<TaskRunDriveBinding>({
+    async bind(request, owners) {
+      const configuration = selected.configurationFor(request)
+      requireTaskRunConfiguration(configuration)
+      const binding: TaskRunFamilyBinding = {
+        ...owners,
+        taskId: request.taskId,
+        executionContext: request.executionContext,
+        signal: request.signal,
+        contentNamespace: runs.contentNamespace,
+        configuration,
+        ...contents,
+      }
+      // The agent family first: the script family is not asked for before the agent one is there.
+      const taskAgentRuns = await runs.taskAgentRunsFor(binding)
+      const taskScriptRuns = await runs.taskScriptRunsFor(binding)
+      return Object.freeze<BoundTaskRunFamilies>({ ...contents, taskAgentRuns, taskScriptRuns })
+    },
+  })
+  return Object.freeze({ ...contents, drive })
+}
 
 export function requireTaskRunRootSelection(selected: TaskRunRootSelection): void {
   const runs = selected?.runs

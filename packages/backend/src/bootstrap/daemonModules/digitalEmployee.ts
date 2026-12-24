@@ -45,7 +45,6 @@ import {
 } from '@/modules/source-control/composition'
 import { composeDevelopmentDeliveryDeps } from '@/modules/development-automation/composition/developmentDelivery'
 import {
-  ensureDigitalEmployeeAgentTemplates,
   DIGITAL_EMPLOYEE_AGENT_TEMPLATE_IDS,
   digitalEmployeeBuiltinAgentSuccessorId,
   digitalEmployeeBuiltinToolConfiguration,
@@ -73,7 +72,10 @@ import {
   graphEmployeeTypePackage,
   graphEmployeeRuntimeCodec,
   graphExecutionContractRegistrations,
-  isGraphPlan,
+  createGraphEmployeeStart,
+  employeeWorkspaceByPlan,
+  joinPlatformToolCatalogs,
+  platformWorkItemsByPlan,
 } from '@/modules/development-automation/composition/graphDevelopment'
 import { composeGraphBuiltinResources } from '@/modules/development-automation/composition/graphBuiltinResources'
 import { mountAclEndpoints } from '@/modules/resource-catalog/composition'
@@ -86,7 +88,6 @@ import {
 import { composeDesignAssistGeneration } from '@/modules/task-execution/composition/designAssistGeneration'
 import { graphDevelopmentRequestArtifacts } from '@/modules/development-automation/composition/graphDevelopmentBindings'
 import { composeBuiltinEmployeeJobs } from '@/modules/digital-employee/composition/builtinJobTemplates'
-import { buildGraphDeliveryJobs } from '@/modules/development-automation/composition/graphDeliveryJob'
 import {
   composeGraphDeliveryLifecycleTypePackage,
   composeGraphDeliveryLifecycleRuntimeCodec,
@@ -196,52 +197,28 @@ export function composeDaemonDigitalEmployeeModules(input: DaemonDigitalEmployee
       process: input.adapters.programFixtureProcess,
     }),
   })
-  const legacyPlatformTools = composeDigitalEmployeeBuiltinToolCatalog({
-    templateHelpers: {
-      DIGITAL_EMPLOYEE_AGENT_TEMPLATE_IDS,
-      digitalEmployeeBuiltinAgentSuccessorId,
-      digitalEmployeeBuiltinToolConfiguration,
-      digitalEmployeeAgentToolPresentation,
-    },
-    agentTemplates: resources.digitalEmployeeAgentTemplates,
-    typePackageDescriptorJsons: async () => [
-      ...(await composeDigitalEmployeeBootstrapReadsFor(db).listTypePackageDescriptorJsons()),
-      developmentEmployeeTypePackage.descriptorJson,
-      graphDeliveryTypePackage.descriptorJson,
-    ],
-  })
   const graphPlatformTools = composeGraphBuiltinResources({
     agents: resources.digitalEmployeeAgentTemplates,
     workflows: resources.builtinWorkflowCatalog,
   })
-  const platformTools: typeof legacyPlatformTools = {
-    async load() {
-      await ensureDigitalEmployeeAgentTemplates(resources.digitalEmployeeAgentTemplates)
-      await legacyPlatformTools.load()
-      await graphPlatformTools.load()
-    },
-    listJson(ref, item) {
-      return JSON.stringify([
-        ...JSON.parse(legacyPlatformTools.listJson(ref, item)),
-        ...JSON.parse(graphPlatformTools.listJson(ref, item)),
-      ])
-    },
-    getRevisionJson(ref) {
-      return graphPlatformTools.getRevisionJson(ref) ?? legacyPlatformTools.getRevisionJson(ref)
-    },
-    isPlatformTool(id) {
-      return graphPlatformTools.isPlatformTool(id) || legacyPlatformTools.isPlatformTool(id)
-    },
-    resolveCompatibleRevisionJson(...args) {
-      // RFC-628: graph tools map their own upgrade successors (type-v2 → type-v3), like the
-      // listing and revision reads above; everything else stays with the generated catalog.
-      return (
-        graphPlatformTools.resolveCompatibleRevisionJson?.(...args) ??
-        legacyPlatformTools.resolveCompatibleRevisionJson?.(...args) ??
-        null
-      )
-    },
-  }
+  const platformTools = joinPlatformToolCatalogs({
+    agentTemplates: resources.digitalEmployeeAgentTemplates,
+    generated: composeDigitalEmployeeBuiltinToolCatalog({
+      templateHelpers: {
+        DIGITAL_EMPLOYEE_AGENT_TEMPLATE_IDS,
+        digitalEmployeeBuiltinAgentSuccessorId,
+        digitalEmployeeBuiltinToolConfiguration,
+        digitalEmployeeAgentToolPresentation,
+      },
+      agentTemplates: resources.digitalEmployeeAgentTemplates,
+      typePackageDescriptorJsons: async () => [
+        ...(await composeDigitalEmployeeBootstrapReadsFor(db).listTypePackageDescriptorJsons()),
+        developmentEmployeeTypePackage.descriptorJson,
+        graphDeliveryTypePackage.descriptorJson,
+      ],
+    }),
+    graph: graphPlatformTools,
+  })
   const writerCutover = composeDigitalEmployeeWriterCutoverFor(db, input.writerInstallation)
   const employeeInputArtifacts = input.adapters.employeeInputArtifacts
   const reactionRounds = createEmployeeReactionRoundQueries(db)
@@ -319,13 +296,7 @@ export function composeDaemonDigitalEmployeeModules(input: DaemonDigitalEmployee
       inputArtifacts: employeeInputArtifacts,
     },
     candidates,
-    publication: {
-      async remoteUrl(repositoryId) {
-        const binding = await repository.developmentDeliveryProvider.resolveRepository(repositoryId)
-        if (!binding) throw new Error('graph-publication-repository-missing')
-        return binding.remoteUrl
-      },
-    },
+    publication: repository.developmentDeliveryProvider,
     content: input.repositoryRevisionContent,
     verification: input.verificationCommands,
     assist: composeDesignAssistGeneration(input.graphAssist),
@@ -348,18 +319,11 @@ export function composeDaemonDigitalEmployeeModules(input: DaemonDigitalEmployee
     ...taskExecution.hostTasks,
     programs: programToolSource,
     tasks: taskExecution.routes.tasks,
-    workspace: {
-      prepare: (request) =>
-        isGraphPlan(request.planJson)
-          ? graph.workspace.prepare(request)
-          : employeeWorkspace.prepare(request),
-      async validate(request) {
-        const frozen = await reactionRounds.frozenPlan(request.roundRef)
-        return frozen && isGraphPlan(frozen.planJson)
-          ? await graph.workspace.validate(request)
-          : await employeeWorkspace.validate(request)
-      },
-    },
+    workspace: employeeWorkspaceByPlan({
+      rounds: reactionRounds,
+      graph: graph.workspace,
+      development: employeeWorkspace,
+    }),
     committedProgress: graph.progress,
     executionContracts,
   })
@@ -401,15 +365,7 @@ export function composeDaemonDigitalEmployeeModules(input: DaemonDigitalEmployee
         ...issue,
       })
     },
-    retryLimits: {
-      async current() {
-        const current = await input.configuration.read()
-        return {
-          defaultNodeRetries: current.defaultNodeRetries,
-          sessionRestartBudget: current.sessionRestartBudget,
-        }
-      },
-    },
+    retryLimits: { current: () => input.configuration.read() },
     inputArtifacts: employeeInputArtifacts,
     connectionCatalog: integration.developmentToolConnections,
     ...factChanges,
@@ -418,12 +374,10 @@ export function composeDaemonDigitalEmployeeModules(input: DaemonDigitalEmployee
       codecs: typeCodecs,
       detailProjectionParticipants: [caseDetailProjection, graph.detailProjection],
       reactionExecution,
-      platformWorkItems: {
-        execute: (plan, context) =>
-          isGraphPlan(JSON.stringify(plan))
-            ? graph.platformWorkItems.execute(plan, context)
-            : employeePlatformWorkItems.execute(plan, context),
-      },
+      platformWorkItems: platformWorkItemsByPlan({
+        graph: graph.platformWorkItems,
+        development: employeePlatformWorkItems,
+      }),
     },
   })
   const workStart = Object.freeze<DigitalEmployeeWorkStartPort>({
@@ -452,48 +406,14 @@ export function composeDaemonDigitalEmployeeModules(input: DaemonDigitalEmployee
   return Object.freeze({
     module,
     graph,
-    async initializeGraph() {
-      await graph.recover()
-      const defaults = ['design-and-clarify', 'review-design', 'implement-change'].map(
-        (workItemRef) => {
-          const tools = JSON.parse(
-            graphPlatformTools.listJson(
-              JSON.stringify({ typeId: 'graph-development', revision: 1 }),
-              workItemRef,
-            ),
-          ) as { id: string; publishedRevision: number }[]
-          const tool = tools[0]
-          if (!tool) throw new Error(`graph-default-tool-missing:${workItemRef}`)
-          return {
-            workItemRef,
-            slotRef: 'default',
-            registrationRef: { id: tool.id, revision: tool.publishedRevision },
-          }
-        },
-      )
-      await composeBuiltinEmployeeJobs(db, (request) =>
+    initializeGraph: createGraphEmployeeStart({
+      recover: graph.recover,
+      graphTools: graphPlatformTools,
+      platformTools,
+      jobs: composeBuiltinEmployeeJobs(db, (request) =>
         module.commands.publishJobTemplate(request),
-      ).ensure({
-        id: 'platform:graph-development:job:v2',
-        name: '图驱动研发 v2',
-        content: {
-          schemaVersion: 1,
-          typeRef: { typeId: 'graph-development', revision: 1 },
-          description: '自适应视图设计、澄清、批准依据、代码和测试生成与实际验证。',
-          defaultToolBindings: defaults,
-          defaultAdapterBindings: [],
-          defaultCollaborationBindings: [],
-          orderedDispatchConfigurations: [],
-          reactionLaneOrder: [],
-        },
-      })
-      const mrJobs = buildGraphDeliveryJobs({ catalog: platformTools })
-      const builtinJobs = composeBuiltinEmployeeJobs(db, (request) =>
-        module.commands.publishJobTemplate(request),
-      )
-      await builtinJobs.ensure(mrJobs.defaultJob)
-      await builtinJobs.ensureDraft(mrJobs.pipelineJobDraft)
-    },
+      ),
+    }),
     executionContracts,
     platformTools,
     writerCutover,

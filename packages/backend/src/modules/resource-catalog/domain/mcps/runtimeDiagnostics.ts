@@ -152,3 +152,13 @@ export function resultFailureCode(
   if (result.status === 'ok') return null
   return `mcp-test-${result.status}`
 }
+
+/** A turn after the first goes on with the native session the turns before it ran in; nothing to go on with is left out. */
+export function resumedNativeSession(
+  session: { readonly runtimeSessionId: string | null },
+  turn: { readonly seq: number },
+): { readonly resumeSessionId?: string } {
+  return turn.seq > 1 && session.runtimeSessionId
+    ? { resumeSessionId: session.runtimeSessionId }
+    : {}
+}

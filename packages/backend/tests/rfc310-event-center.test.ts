@@ -39,8 +39,8 @@ const OWNER_PRINCIPAL = {
 
 function composeForProvider(
   harness: ProviderHarness,
-  options: Omit<ComposeEventCenterOptions, 'db' | 'observer' | 'customObserverPrograms'> &
-    Partial<Pick<ComposeEventCenterOptions, 'observer' | 'customObserverPrograms'>>,
+  options: Pick<ComposeEventCenterOptions, 'automation' | 'typePackageDescriptorJsons'> &
+    Partial<Omit<ComposeEventCenterOptions, 'db'>>,
 ) {
   // RFC-359 AC-1（plan §5fz）：两个 provider 同一个装配入口，`db` 收中立句柄——
   // 原来的三元（两臂只差一个 cast）与两个 cast 一起消失。

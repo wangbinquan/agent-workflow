@@ -41,7 +41,7 @@ import { createAgentPersistenceValues } from '@/modules/resource-catalog/infrast
 import type { ResourcePackageImportDecision } from '@/modules/resource-catalog/application/package/ports'
 import { createResourcePackageAtomicApplyOperations } from '@/modules/resource-catalog/infrastructure/resourcePackageAtomicApply'
 import { registerResourcePackageRoutes } from '@/modules/resource-catalog/inbound/http/resourcePackageRoutes'
-import { createResourcePackageExecutionAdapter } from '@/modules/resource-catalog/composition/resourcePackageExecution'
+import { createResourcePackageExecutionAdapter } from '@/modules/resource-catalog/application/package/execution'
 import { errorHandler } from '@/platform/http/errorResponse'
 import { encodeZip } from '@/platform/content/zip'
 import { removeTempDirSync } from './fixtures/tempDir'

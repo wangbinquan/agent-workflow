@@ -91,7 +91,7 @@ describeEachProvider('RFC-359 执行合同资源读取（双引擎，单一实�
     })
 
     await expect(
-      createExecutionContractResourceAdapter(h.db).inspect({
+      createExecutionContractResourceAdapter(h.db, () => []).inspect({
         implementation: { kind: 'agent', agentRef: { id, revision } },
         expectedOutputPort: 'contract-result',
       }),
@@ -131,7 +131,7 @@ describeEachProvider('RFC-359 执行合同资源读取（双引擎，单一实�
     const { id, revision } = await seedAgent({ executionContracts: [] })
 
     await expect(
-      createExecutionContractResourceAdapter(h.db).inspect({
+      createExecutionContractResourceAdapter(h.db, () => []).inspect({
         implementation: { kind: 'agent', agentRef: { id, revision: revision - 1 } },
         expectedOutputPort: 'contract-result',
       }),
@@ -142,7 +142,7 @@ describeEachProvider('RFC-359 执行合同资源读取（双引擎，单一实�
     const id = await seedWorkflow(JSON.stringify(CONTRACT_WORKFLOW_DEFINITION))
 
     await expect(
-      createExecutionContractResourceAdapter(h.db).inspect({
+      createExecutionContractResourceAdapter(h.db, () => []).inspect({
         implementation: { kind: 'workflow', workflowRef: { id, revision: 4 } },
         expectedOutputPort: 'contract-result',
       }),
@@ -175,7 +175,7 @@ describeEachProvider('RFC-359 执行合同资源读取（双引擎，单一实�
   test('B：坏掉的 definition 抛结构化的 workflow-definition-corrupt（合一前 PostgreSQL 那份抛裸 SyntaxError）', async () => {
     const id = await seedWorkflow('{not json at all')
 
-    const error = await createExecutionContractResourceAdapter(h.db)
+    const error = await createExecutionContractResourceAdapter(h.db, () => [])
       .inspect({
         implementation: { kind: 'workflow', workflowRef: { id, revision: 4 } },
         expectedOutputPort: 'contract-result',
@@ -192,7 +192,7 @@ describeEachProvider('RFC-359 执行合同资源读取（双引擎，单一实�
   test('两次读都是窄投影：只取端口要的那几列，不整行搬回来', async () => {
     const { id, revision } = await seedAgent({ executionContracts: [] })
     const workflowId = await seedWorkflow(JSON.stringify(CONTRACT_WORKFLOW_DEFINITION))
-    const adapter = createExecutionContractResourceAdapter(h.db)
+    const adapter = createExecutionContractResourceAdapter(h.db, () => [])
 
     const recording = h.recordStatements()
     try {

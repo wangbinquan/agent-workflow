@@ -19,7 +19,6 @@ import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { composeSkillMemoryFusionParticipantFactory } from '../src/modules/memory/composition'
 import { composeMemoryCatalogOperations } from '../src/modules/memory/infrastructure/memoryCatalogOperations'
-import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { databaseSessionFor } from '../src/platform/persistence/databaseTransaction'
 import {
   TEST_REPOSITORY_SCOPE_AUTHORIZATION,
@@ -33,8 +32,8 @@ import {
 } from '../src/modules/resource-catalog/infrastructure/legacy/skill'
 import { restoreSkillVersion } from '../src/modules/resource-catalog/infrastructure/legacy/skillVersion'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 interface H {
   db: PersistenceDb
   fsOpts: SkillFsOptions
@@ -207,10 +206,7 @@ describeEachProvider('RFC-101 memory fusion and skill restore', (harness) => {
           realtime: createMemoriesRealtimeTopic(),
           accounts: createAccountDirectoryReads,
           db: h.db,
-          contexts: createIdentityAccessRuntime({
-            db: h.db,
-            runtimeTests: composeDisabledOwnerRuntimeTests(),
-          }).contexts,
+          contexts: composeTestIdentityAccess(h.db).contexts,
           authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
           repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
         }).commands.patch(a, { title: 'new title' })

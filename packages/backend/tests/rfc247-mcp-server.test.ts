@@ -20,7 +20,6 @@ import { describe, expect, test } from 'bun:test'
 import { type Permission, type WorkflowInput } from '@agent-workflow/shared'
 import { buildActor, type Actor } from './helpers/auth/actor'
 import {} from '@/modules/collaboration/composition/decisionCommands'
-import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 // RFC-672: the tools and kinds moved to their owners; the test surface is the composition root's assembly.
 import {
   ALL_TOOLS,
@@ -47,8 +46,8 @@ import {
 import { createRuntime } from './helpers/runtimeRegistryApplication'
 import { runtimeRegistryPersistence } from './helpers/runtimeRegistryPersistence'
 import { createUser } from './helpers/userFixture'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 /** Keep this test independent of the operator's locally configured runtimes. */
 const TEST_RUNTIME = 'rfc247-test-opencode'
 
@@ -286,10 +285,7 @@ describeEachProviderHttpApplication(
     test('the trusted MCP authority clears purpose and NOTHING else', async () => {
       const h = await harness(scope)
       const actor = tokenActor(h, ['agents:create'])
-      const identityAccess = createIdentityAccessRuntime({
-        db: h.db,
-        runtimeTests: composeDisabledOwnerRuntimeTests(),
-      })
+      const identityAccess = composeTestIdentityAccess(h.db)
       const identity = await admitTestDirectAuthority(identityAccess.directAuthority, {
         userId: actor.user.id,
         source: 'pat',

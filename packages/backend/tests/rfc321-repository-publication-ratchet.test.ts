@@ -413,12 +413,12 @@ describe('RFC-321 repository publication architecture ratchet', () => {
     expect(publication).toContain('password: credential.token')
     expect(publication).not.toContain('token: credential.token')
     expect(publication).not.toContain('globalLookupToken')
+    // RFC-737: the stored connection is put into the query's shape beside the query; bootstrap only names both.
     expect(read('packages/backend/src/bootstrap/daemonModules/repositoryCredentials.ts')).toContain(
-      'const connection = await codeHostConnections.resolve(provider)',
+      'resolveConnection: repositoryEndpointConnections(codeHostConnections)',
     )
-    expect(read('packages/backend/src/bootstrap/daemonModules/repositoryCredentials.ts')).toContain(
-      'token: connection.token',
-    )
+    expect(endpointDiscovery).toContain('const connection = await connections.resolve(provider)')
+    expect(endpointDiscovery).toContain('token: connection.token')
     expect(endpointDiscovery).toContain(
       'const connection = await input.resolveConnection(request.provider)',
     )

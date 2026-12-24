@@ -55,13 +55,8 @@ import { transitionNodeRunStatusTx } from '@/modules/task-execution/infrastructu
 import { DrizzleNodeRunLifecyclePersistence } from '@/modules/task-execution/infrastructure/nodeRunLifecyclePersistence'
 import { runUserCommand } from '../src/cli/userBootstrap'
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
-import {
-  createIdentityAccessRuntime,
-  createAuthRuntimeFor,
-  hashPassword,
-} from '@/modules/identity-access/composition'
+import { createAuthRuntimeFor, hashPassword } from '@/modules/identity-access/composition'
 import { composeIdentityUserOperations } from '@/modules/identity-access/composition/userOperations'
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { createPat } from './helpers/auth/patStore'
 import { createSession } from './helpers/auth/sessionStore'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -72,6 +67,7 @@ import { routeOperationId } from './helpers/routeDeclarations'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
 import { createUser } from './helpers/userFixture'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
 // ---------------------------------------------------------------------------------------------------------------------
 // ① rendering
@@ -927,11 +923,12 @@ describeEachProvider(
     test('a taken username, a missing account and a self-disable', async () => {
       const db = harness.db
       const auth = createAuthRuntimeFor({ db, onCredentialRevoked: () => undefined })
-      const identityAccess = createIdentityAccessRuntime({
-        db,
-        runtimeTests: composeDisabledOwnerRuntimeTests(),
+      const identityAccess = composeTestIdentityAccess(db)
+      const operations = composeIdentityUserOperations({
+        auth,
+        identityAccess,
+        afterDisabled: async () => {},
       })
-      const operations = composeIdentityUserOperations({ auth, identityAccess })
       const operator = (await identityAccess.localOperator.forUser(SYSTEM_USER_ID))!
       const run = (args: string[]) =>
         runUserCommand(args, {

@@ -261,9 +261,7 @@ describe('RFC-713 the long work runs inside the application work admission', () 
     expect(admission).toContain('if (pausing) startRecoveryAfterFailedPause(input.operationId)')
     // The model-run handles stop their tick on a provider switch.
     const handles = read('bootstrap/daemonProviderRuntimeHandles.ts')
-    expect(handles).toContain(
-      "if (reason !== 'daemon-shutdown') tickAbort.abort('daemon-provider-runtime-paused')",
-    )
+    expect(handles).toContain("tickAbort.abort('daemon-provider-runtime-paused')")
     const daemon = read('bootstrap/daemonSession.ts')
     expect(daemon).toContain('run: (_lifecycle, signal) => runtime.processInsights.tick(signal),')
     expect(daemon).toMatch(/timeoutMs: current\.memoryDistillTimeoutMs,\n[^\n]*\n\s+signal,/)

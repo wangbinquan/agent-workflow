@@ -234,6 +234,8 @@ describe('负对照', () => {
       'A.b timer',
     ])
     expect(loops('const a = () => defineManagedWorker({ id: "x" })')).toEqual(['a timer'])
+    expect(loops('function a() { Bun.cron("a", "* * * * *", tick) }')).toEqual(['a timer'])
+    expect(loops('function a() { schedule.cron("* * * * *") }')).toEqual([])
     // 只有名字像、没有调用的不算。
     expect(loops('export interface P { setInterval(run: () => void): void }')).toEqual([])
   })
@@ -244,6 +246,11 @@ describe('负对照', () => {
       loops('function arm() { setTimeout(() => run(), 5) }\nfunction run() { work(); arm() }'),
     ).toEqual(['arm rearmed-timeout'])
     expect(loops('function a() { setTimeout(() => done(), 5) }\nfunction done() {}')).toEqual([])
+    // 自己的成员算；别的对象上同名的方法不算。
+    expect(loops('class A { start() { setTimeout(() => this.start(), 5) } }')).toEqual([
+      'A.start rearmed-timeout',
+    ])
+    expect(loops('class A { start() { setTimeout(() => this.worker.start(), 5) } }')).toEqual([])
   })
 
   test('没有尽头又在轮与轮之间等时间的循环：三种循环、四种等法；有限次的重试与等事件的不算', () => {
@@ -262,6 +269,15 @@ describe('负对照', () => {
     expect(
       loops(
         'const pause = () => rest()\nconst rest = async () => { await Bun.sleep(5) }\nasync function a() { while (on) { work(); await pause() } }',
+      ),
+    ).toEqual(['a waiting-loop'])
+    // 等在循环自己的条件里；换了名字的平台等待。
+    expect(loops('async function a() { while (await sleep(5)) work() }')).toEqual([
+      'a waiting-loop',
+    ])
+    expect(
+      loops(
+        'import { setTimeout as pause } from "node:timers/promises"\nasync function a() { for (;;) { work(); await pause(5) } }',
       ),
     ).toEqual(['a waiting-loop'])
     expect(

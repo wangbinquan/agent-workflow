@@ -134,11 +134,11 @@ describe('RFC-334 node-executor owner boundary', () => {
     // sites became the two bodies, which share one lane.
     expect(
       application.match(
-        /const hostHooks = \(\) =>\s*buildNodeExecutionWorkgroupHooks\(\s*state,\s*runtimeComponents\.wrapperRuntimeFactory/g,
+        /const createHostHooks = \(\) =>\s*buildNodeExecutionWorkgroupHooks\(\s*state,\s*runtimeComponents\.wrapperRuntimeFactory/g,
       ),
     ).toHaveLength(1)
     expect(application.match(/buildNodeExecutionWorkgroupHooks\(/g)).toHaveLength(1)
-    expect(application.match(/\bhost: hostHooks\(\)/g)).toHaveLength(2)
+    expect(application.match(/\bhost: createHostHooks\(\)/g)).toHaveLength(2)
     const controlPlane = read('packages/backend/src/modules/task-execution/engine/task/runTask.ts')
     expect(controlPlane).toContain("await drive.bodies['workgroup-turns']()")
     expect(controlPlane).toContain("await drive.bodies['dw-generate']()")

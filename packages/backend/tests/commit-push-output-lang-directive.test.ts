@@ -100,16 +100,16 @@ describe('RFC-157 resolveLaunchRuntimeConfig — commitPushLang passthrough', ()
   let tmp: string
   let path: string
 
-  test('config.commitPushLang surfaces on the commitPush deps (undefined stays absent)', () => {
+  test('config.commitPushLang surfaces on the commitPush deps (undefined stays absent)', async () => {
     tmp = mkdtempSync(join(tmpdir(), 'aw-rfc157-cfg-'))
     path = join(tmp, 'config.json')
     try {
       writeFileSync(path, JSON.stringify({ $schema_version: 1, commitPushLang: 'zh-CN' }))
-      expect(resolveLaunchRuntimeConfig(path).commitPush?.lang).toBe('zh-CN')
+      expect((await resolveLaunchRuntimeConfig(path)).commitPush?.lang).toBe('zh-CN')
 
       // Unset → no lang key synthesized (undefined ≡ en-US downstream).
       writeFileSync(path, JSON.stringify({ $schema_version: 1 }))
-      const out = resolveLaunchRuntimeConfig(path)
+      const out = await resolveLaunchRuntimeConfig(path)
       expect(out.commitPush?.lang).toBeUndefined()
     } finally {
       rmSync(tmp, { recursive: true, force: true })

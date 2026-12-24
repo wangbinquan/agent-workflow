@@ -27,11 +27,6 @@ import { first } from '@/platform/persistence/queryHelpers'
 import { legacyShapedReactionExecution } from './helpers/legacyShapedReactionExecution'
 import { receiveCrewStationSystemMockIssue } from './helpers/rfc370CrewStationIssueIngress'
 import { createEmployeeReactionRoundQueries } from '@/modules/digital-employee/composition'
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
-import {
-  integrationTriggerWebhookAuthorityDependencies,
-  scheduledTaskRuntime,
-} from './helpers/integrationTriggerResourceBinding'
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import {
   cpSync,
@@ -78,10 +73,7 @@ import { staticCachedRepositoryPreparation } from './helpers/staticCachedReposit
 import { createDevelopmentAdapterDefinitionRows } from '@/modules/development-automation/infrastructure/developmentAdapterDefinitionRows'
 import type { DigitalEmployeeWorkStartPort } from '@/modules/integration/public/participants'
 import { codeHostEventCatalogJson } from '@/modules/integration/public/events'
-import { composeWebhookDispatchCore } from '@/modules/integration/composition/webhookDispatch'
-import { createWebhookCachedRepositoryLookup } from '@/modules/source-control/composition'
 import { composeWebhookIngressPersistenceFor } from '@/modules/integration/composition/webhookIngress'
-import { createWebhookDispatchExecutionRuntime } from '@/modules/integration/infrastructure/webhookDispatchRuntime'
 import {
   composeDigitalEmployee,
   createEmployeeAutomationWorkStartProvider,
@@ -109,7 +101,6 @@ import { createUser } from './helpers/userFixture'
 import { EvidenceStore } from '../src/modules/development-automation/infrastructure/local/fileEvidenceStore'
 import { composeWebhookIngressTransport } from '@/modules/integration/composition/webhookIngress'
 import { exampleProgramFixture } from './helpers/executionContractFixture'
-import { createWebhookDispatcher } from '@/modules/integration/application/webhookDispatch'
 import { codeHostRequests } from '@/modules/integration/composition'
 import { standaloneDigitalEmployeeSelections } from './helpers/digitalEmployeeSelections'
 import {
@@ -117,12 +108,11 @@ import {
   graphDeliveryWithoutDesign,
   unusedEmployeePlatformProviders,
 } from './helpers/developmentAutomation'
-import { createTaskTriggerQueries } from '@/modules/task-execution/infrastructure/taskTriggerQueries'
 import { createFileAutomationWorkspaceEffectsFactory } from '@/modules/development-automation/infrastructure/local/fileAutomationWorkspaceEffects'
 import { createFileRepositoryBaselineEffectsFactory } from '@/modules/development-automation/infrastructure/local/fileRepositoryBaselineEffects'
 import { composeDevelopmentEmployeeStores } from '@/bootstrap/developmentEmployeeStores'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 setDefaultTimeout(180_000)
 
 const SYSTEM_MOCKS = resolve(import.meta.dir, '..', '..', 'system-mocks', 'src', 'development')
@@ -375,11 +365,7 @@ async function runDigitalEmployeeSystemMockJourney(
       return workStartDelegate(input)
     },
   }
-  const identityAccess = createIdentityAccessRuntime({
-    runtimeTests: composeDisabledOwnerRuntimeTests(),
-    db,
-  })
-  const identityDependencies = integrationTriggerWebhookAuthorityDependencies(db, identityAccess)
+  const identityAccess = composeTestIdentityAccess(db)
   const eventAutomationWorkIntents = createEventAutomationWorkIntentStore(db)
   const eventAutomationContexts = createEventAutomationDelegatedContextBinding(
     identityAccess.delegatedRequests,
@@ -389,25 +375,6 @@ async function runDigitalEmployeeSystemMockJourney(
     origins: eventAutomationWorkIntents,
     contexts: eventAutomationContexts,
     launchWork: (request) => digitalEmployeeWorkStart.launch(request),
-  })
-  const webhookDispatcher = createWebhookDispatcher({
-    ...composeWebhookDispatchCore(
-      db,
-      createWebhookCachedRepositoryLookup({ db, secretBox: webhookSecretBox }),
-      scheduledTaskRuntime(db).operations,
-      createTaskTriggerQueries(db),
-    ),
-    ...createWebhookDispatchExecutionRuntime({
-      taskExecutions: {
-        launch: async () => {
-          throw new Error('digital employee system mock must use its dedicated WorkStart port')
-        },
-        cancel: async () => undefined,
-      },
-      digitalEmployeeWorkStart,
-    }),
-    ...identityDependencies,
-    getDefaultRuntime: async () => null,
   })
   const eventCenter = await composeEventCenter({
     ...standaloneEventCenterSelections(),
@@ -438,7 +405,7 @@ async function runDigitalEmployeeSystemMockJourney(
       webhookIngressPersistence: composeWebhookIngressPersistenceFor(db),
       crewStationEvents: null,
       secretBox: webhookSecretBox,
-      webhookDispatcher,
+      webhookTerminalControl: { wake() {} },
       digitalEmployeeEventCenter: eventCenter,
     }),
   )
@@ -987,6 +954,7 @@ async function runDigitalEmployeeSystemMockJourney(
     runtime: {
       eventCenter: eventCenter.participant,
       codecs: [developmentEmployeeRuntimeCodec],
+      detailProjectionParticipants: [],
       reactionExecution: legacyShapedReactionExecution(execution),
       platformWorkItems: platform,
     },

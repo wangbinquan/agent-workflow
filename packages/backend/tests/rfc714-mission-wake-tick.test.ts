@@ -225,7 +225,9 @@ describe('RFC-714 — the sweep and the terminal observation honour the work sig
       missionIdOfExecutionRef: async () => 'm-1',
       drive: async (_missionId, options) => {
         seen.push(options?.signal)
+        return { steps: 0, stop: 'fixed-point' }
       },
+      log: { warn: () => {} },
       newId: () => 'hint-1',
       now: () => 1_000,
     })

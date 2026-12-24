@@ -177,13 +177,6 @@
       "reason": "Brand set of the runtime profile test invalidation participants this module mints (WeakSet); a structurally equal object that it did not mint is refused."
     },
     {
-      "file": "packages/backend/src/modules/resource-catalog/composition/resourceAcl.ts",
-      "symbol": "aclApplications",
-      "kind": "module-instance",
-      "category": "identity-keyed",
-      "reason": "ACL applications built for a database handle, keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
-    },
-    {
       "file": "packages/backend/src/modules/resource-catalog/infrastructure/local/filePluginInstallation.ts",
       "symbol": "npmProbeCache",
       "kind": "top-level-let",

@@ -3,7 +3,10 @@ import {
   composeDevelopmentAutomation,
   composeDevelopmentAdmissionLookup,
 } from '@/modules/development-automation/composition'
-import { createDevelopmentMissionExecutionTerminalObserver } from '@/modules/development-automation/composition/executionTerminalObserver'
+import {
+  createDevelopmentMissionExecutionTerminalObserver,
+  createMissionTerminalObservations,
+} from '@/modules/development-automation/composition/executionTerminalObserver'
 import { createDevelopmentMissionWakeTick } from '@/modules/development-automation/composition/missionWakeTick'
 import {
   composeDevelopmentMissionOperations,
@@ -68,9 +71,6 @@ export interface DaemonDevelopmentAutomationInput {
   readonly applicationWork: ApplicationWork
 }
 
-/** RFC-714: the admitted work an execution's terminal observation (record the wake hint, drive the mission) runs as. */
-export const MISSION_TERMINAL_OBSERVATION_WORK_KIND = 'mission-terminal-observation'
-
 export function composeDaemonDevelopmentAutomationModules(input: DaemonDevelopmentAutomationInput) {
   const {
     db,
@@ -89,34 +89,14 @@ export function composeDaemonDevelopmentAutomationModules(input: DaemonDevelopme
   // RFC-527: the deployment's selections (standalone: the local effects).
   const candidateEffects = input.repositoryCandidateEffects
   const conflictMergeEffects = input.conflictMergeWorkspaceEffects
-  const developmentTerminalObserver = createDevelopmentMissionExecutionTerminalObserver({
-    db,
-    async drive(missionId, options) {
-      try {
-        const outcome = await automation.drive(missionId, options)
-        if (outcome.stop === 'step-budget')
-          log.warn('development mission drive reached its bounded step budget', {
-            missionId,
-            steps: outcome.steps,
-          })
-        return outcome
-      } catch (err) {
-        log.warn('development mission drive after execution terminal failed', {
-          missionId,
-          err: err instanceof Error ? err.message : String(err),
-        })
-        throw err
-      }
-    },
+  const terminalObservations = createMissionTerminalObservations({
+    work: input.applicationWork,
+    observer: createDevelopmentMissionExecutionTerminalObserver({
+      db,
+      drive: (missionId, options) => automation.drive(missionId, options),
+      log,
+    }),
   })
-  // RFC-714: the observation runs as admitted, abortable work; refused, it writes nothing (the wake sweep re-derives the
-  // collect from the attempt row).
-  const observeTerminal = (observe: (signal: AbortSignal) => Promise<void>): void => {
-    const launched = input.applicationWork.launch(MISSION_TERMINAL_OBSERVATION_WORK_KIND, observe, {
-      abortOnClose: true,
-    })
-    if (launched.admitted) void launched.settled.catch(() => undefined)
-  }
   const automation = composeDevelopmentAutomation({
     verificationCommands: input.verificationCommands,
     actionWorkspaceEffects: input.workspaceEffects.actionWorkspaceEffects,
@@ -164,9 +144,7 @@ export function composeDaemonDevelopmentAutomationModules(input: DaemonDevelopme
       agents: { get: (id) => hostTasks.agents.get(id, 'agent-action-authority-not-admitted') },
       workspaceEntries: input.actionWorkspaceEntries,
       work: input.applicationWork,
-      onTerminal: (executionRef) => {
-        observeTerminal((signal) => developmentTerminalObserver.agent(executionRef, { signal }))
-      },
+      onTerminal: terminalObservations.agent,
     }),
     scriptLauncher: composeScriptActionExecution({
       ...hostTasks,
@@ -175,9 +153,7 @@ export function composeDaemonDevelopmentAutomationModules(input: DaemonDevelopme
       agents: { get: (id) => hostTasks.agents.get(id, 'agent-action-authority-not-admitted') },
       workspaceEntries: input.actionWorkspaceEntries,
       work: input.applicationWork,
-      onTerminal: (executionRef) => {
-        observeTerminal((signal) => developmentTerminalObserver.script(executionRef, { signal }))
-      },
+      onTerminal: terminalObservations.script,
     }),
   })
   const missionOperations = composeDevelopmentMissionOperations({

@@ -60,7 +60,6 @@ import { REPO_PREP_NODE_ID } from '@agent-workflow/shared'
 import { startGitHttpRemote } from './helpers/gitHttpRemote'
 import { seedRepoGroup } from './helpers/repoGroupFixture'
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
-import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import {
   integrationTriggerOptions,
   scheduledTaskRuntime,
@@ -81,10 +80,10 @@ import { createWorkflowExecutionQueries } from './helpers/executionResourceQueri
 import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 import { testTasksListRealtimeTopic } from './helpers/realtimeTopics'
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 // RFC-359 AC-6：`TestTaskLaunchOptions.db` 放宽到中立句柄之后，这里**仍然要窄回 `DbClient`**——
 // 本夹具驱动的是 SQLite 那台执行引擎（`composeTaskExecutionTestRuntime`，W5-T19f 的
 // `sqlite-execution-engine` 那一类），它按定义只收 bun:sqlite 库。约束写在这里而不是靠强转，
@@ -1236,10 +1235,7 @@ describe('RFC-287 G7 —— 定时触发与手动启动同一套语义', () => {
         authorization: resourceCatalog.authorization,
       }),
     )
-    const identityAccess2 = createIdentityAccessRuntime({
-      runtimeTests: composeDisabledOwnerRuntimeTests(),
-      db: db2,
-    })
+    const identityAccess2 = composeTestIdentityAccess(db2)
     const schedulerDriver2 = createTaskExecutionTestTopology({
       db: db2,
       driver: 'real',

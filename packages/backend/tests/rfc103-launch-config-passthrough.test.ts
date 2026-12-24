@@ -230,7 +230,7 @@ describe('RFC-103 T2 源码层接线断言（防再漂）', () => {
     expect(bundle).toContain(
       'rootResumeRuntime: async () => ({ runConfig: await runConfiguration() })',
     )
-    expect(bundle).toMatch(/runtimeConfigOpts\(\{\s*\.\.\.fresh,\s*memoryDistillEnqueuer:/)
+    expect(bundle).toContain('...runtimeConfigOpts(fresh)')
     expect(bundle).toContain('await taskLaunchConfiguration.start()')
   })
 

@@ -386,6 +386,7 @@ describeEachProvider(
         runtime: {
           eventCenter: eventCenter.participant,
           codecs: [developmentEmployeeRuntimeCodec],
+          detailProjectionParticipants: [],
           reactionExecution: legacyShapedReactionExecution(execution),
           platformWorkItems: platform,
         },

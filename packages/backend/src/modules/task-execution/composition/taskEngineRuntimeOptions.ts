@@ -180,11 +180,7 @@ export interface RunTaskOptions {
    * webhook surfaces use when `secretBox` is missing).
    */
   codeHostConnections?: CodeHostConnectionResolver
-  /**
-   * RFC-449: the code-host requests (send / project fallback / recovery probe),
-   * injected with the connections. Absent ⇒ code-host nodes fail with
-   * `code-host-not-configured`.
-   */
+  /** RFC-449: the code-host requests (send / project fallback / recovery probe), injected with the connections. */
   codeHostRequests?: CodeHostRequestPort
   /** RFC-269: outbound fetch seam; production omits it, tests inject a stub. */
   codeHostFetch?: (url: string, init?: RequestInit) => Promise<Response>
@@ -244,16 +240,13 @@ export interface RunTaskOptions {
   // RFC-113 §5: the RFC-112 P2 `claudeCodePath` thread is GONE — the built-in
   // claude binary now lives on the claude runtime row's binary_path (config
   // migrated into it) and flows through the normal runtimeBinary freeze.
-  /**
-   * RFC-366: notified once per settled agent node_run (done / failed). Optional —
-   * when bootstrap composes no observer the engine calls the no-op and behaves
-   * exactly as it did before, which is what keeps every existing test and the
-   * dynamic-workflow path unchanged.
-   */
+  /** RFC-366: notified once per settled agent node_run (done / failed). */
   agentRunSettled?: AgentRunSettledObserver
 }
 
 export type BoundRunTaskOptions = RunTaskOptions & {
+  readonly agentRunSettled: AgentRunSettledObserver
+  readonly codeHostRequests: CodeHostRequestPort
   readonly observationInvocations: CallObservations
   readonly memorySnapshots: TaskMemorySnapshotPort
   readonly memoryInjectionQueries: TaskMemoryInjectionPort

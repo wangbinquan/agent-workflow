@@ -155,8 +155,10 @@ describe('RFC-349 runtime registry provider operations', () => {
   test('RFC-360 roots inject selection without a Task-to-RM internal provider bridge', () => {
     const adapter = source('src/modules/task-execution/composition/nodeRunRuntime.ts')
     expect(adapter).not.toContain('@/modules/runtime-management/composition/')
-    expect(adapter).toContain('bindSelection(transaction, assertTaskScope)')
-    expect(adapter).toContain('selection.freeze(binding.capability')
+    expect(adapter).toContain('selectNodeRunRuntime(bindSelection(transaction, assertTaskScope))')
+    expect(source('src/modules/task-execution/application/nodeRunRuntimeSelection.ts')).toContain(
+      'participant.freeze(',
+    )
     const persistence = source('src/modules/task-execution/composition/taskExecutionPersistence.ts')
     expect(persistence).not.toContain('nodeRunRuntime:')
     for (const path of ['src/bootstrap/daemonStart.ts', 'src/bootstrap/daemonApplication.ts']) {

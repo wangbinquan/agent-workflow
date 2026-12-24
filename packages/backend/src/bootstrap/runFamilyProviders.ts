@@ -38,7 +38,7 @@ import { createCrewStationSystemAgentRunFamily } from '@/modules/task-execution/
 import type {
   SystemAgentRunFamilyBinding,
   SystemAgentRunFamilySelection,
-  SystemAgentRunFamilySelectionInput,
+  LocalSystemAgentRunFamilyInput,
 } from '@/modules/task-execution/composition/systemAgentRunFamilySelection'
 import type { SystemAgentObservationFactory } from '@/modules/task-execution/composition/systemAgentObservations'
 import type { LocalTaskAgentRunProviders } from '@/modules/task-execution/composition/localTaskAgentRunFamily'
@@ -95,7 +95,7 @@ export function composeLocalMcpDiagnosticRunnerSelection(input: LocalMcpDiagnost
 
 /** The native system agent run family selection: one family per call. */
 export function composeLocalSystemAgentRunFamilySelection(
-  input: SystemAgentRunFamilySelectionInput,
+  input: LocalSystemAgentRunFamilyInput,
 ): SystemAgentRunFamilyBinding<SystemAgentRuntimeBinder> {
   return composeLocalSystemAgentRunFamily(input, localSystemAgentRunProviders)
 }

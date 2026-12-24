@@ -6,7 +6,7 @@ const SRC = resolve(import.meta.dir, '..', 'src')
 function carriesConfiguration(source: string, factory: string) {
   return (
     /await taskLaunchConfiguration\.start\(\)/.test(source) &&
-    /runtimeConfigOpts\(\{\s*\.\.\.fresh,\s*memoryDistillEnqueuer:/.test(source) &&
+    source.includes('...runtimeConfigOpts(fresh)') &&
     /const live = await options\.runConfiguration\(\)/.test(factory) &&
     /pickInheritableRunConfig\(profile.runConfig.parent\)/.test(factory) &&
     source.includes('const coordinator = coordinatorFactory.session')
@@ -26,7 +26,9 @@ test('all root callers share one coordinator with the complete live projection',
   expect(bundle.match(/createTaskDriveCoordinatorFactory\(/g)).toHaveLength(1)
   expect(factory.match(/new DefaultTaskDriveCoordinator\(/g)).toHaveLength(1)
   expect(carriesConfiguration(bundle, factory)).toBe(true)
-  expect(carriesConfiguration(bundle.replace('...fresh,', ''), factory)).toBe(false)
+  expect(carriesConfiguration(bundle.replace('...runtimeConfigOpts(fresh)', ''), factory)).toBe(
+    false,
+  )
   expect(
     carriesConfiguration(bundle.replace('await taskLaunchConfiguration.start()', '{}'), factory),
   ).toBe(false)

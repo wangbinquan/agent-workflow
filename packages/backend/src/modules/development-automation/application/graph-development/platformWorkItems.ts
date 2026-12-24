@@ -112,7 +112,10 @@ export function createGraphPlatformWorkItems(deps: {
   }
   verification: ReturnType<typeof createGraphVerification>
   candidates: CandidateDeliveryParticipant
-  publication?: { remoteUrl(repositoryId: string): Promise<string> }
+  /** Where a repository is published to; `null` for one the platform no longer knows. */
+  publication?: {
+    resolveRepository(repositoryId: string): Promise<{ readonly remoteUrl: string } | null>
+  }
   mergeRequestDelivery?: {
     prepareHandoff(input: GraphDeliveryInput & { commitSha: string }): Promise<GraphDeliveryResult>
     resumeHandoff?(
@@ -369,13 +372,15 @@ export function createGraphPlatformWorkItems(deps: {
         if (work.request.publicationBranch && work.request.deliveryMode !== 'merge-request') {
           if (!deps.publication || !context?.publicationSubject)
             throw new Error('graph-publication-binding-missing')
+          const repository = await deps.publication.resolveRepository(work.repositoryId)
+          if (repository === null) throw new Error('graph-publication-repository-missing')
           const published = await deps.candidates.push({
             baselineRepoPath: workspace.baselineRepoPath,
             baselineSha: repositoryMaterializationCommit(workspace.baseline),
             repositoryBaseline: workspace.baseline,
             commitSha: commit.commitSha,
             expectedTreeOid: value.candidate.treeOid,
-            remoteUrl: await deps.publication.remoteUrl(work.repositoryId),
+            remoteUrl: repository.remoteUrl,
             branch: work.request.publicationBranch,
             expectedRemoteSha:
               workspace.baseline.kind === 'commit' &&

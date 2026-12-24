@@ -29,12 +29,11 @@ import {
 } from '@/modules/intent/application/workingSet'
 import { createUser } from './helpers/userFixture'
 import { seedBuiltinRuntimes } from './helpers/runtimeRegistryApplication'
-import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { composeDurableWorkOwnerAdmission } from '@/modules/identity-access/composition/authentication'
 import { composeIntentPersistence } from '../src/modules/intent/composition/persistence'
 import { composeIntentContextResourceAuthorizationFactory } from '../src/modules/resource-catalog/composition/intentContextAuthorization'
-import { composeIntentDumpAuxiliaryQueries } from '../src/modules/intent/composition/auxiliaryQueries'
-import { composeNativeIntentTurnRuntimeResolverForTest as composeIntentTurnRuntimeResolver } from './helpers/intentResourceCatalogBinding'
+import { createIntentDumpAuxiliaryQueries } from '../src/modules/intent/composition/auxiliaryQueries'
+import { composeNativeIntentTurnRuntimeResolverForTest as createIntentTurnRuntimeResolver } from './helpers/intentResourceCatalogBinding'
 import type {
   IntentContextResourceAuthorization,
   IntentPersistence,
@@ -53,8 +52,8 @@ import { runtimeRegistryPersistence } from './helpers/runtimeRegistryPersistence
 import { createAgent } from './helpers/model/resourceWrites'
 import { createAgentExecutionQueries } from './helpers/executionResourceQueries'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { createRuntimeProfileRows } from '@/modules/runtime-management/composition/runtimeProfileRows'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 let db: PersistenceDb
 let actor: Actor
 let persistence: IntentPersistence
@@ -568,13 +567,11 @@ describeEachProvider('RFC-293 Intent working state', (harness) => {
           persistence,
           events: { publish: () => {} },
           work: openApplicationWork(),
-          ownerAdmission: composeDurableWorkOwnerAdmission(
-            createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
-          ),
+          ownerAdmission: composeDurableWorkOwnerAdmission(composeTestIdentityAccess(db)),
           appHome: '/tmp',
           configSnapshot: DEFAULT_CONFIG,
-          runtimeResolver: composeIntentTurnRuntimeResolver(persistence),
-          dumpAuxiliary: composeIntentDumpAuxiliaryQueries({
+          runtimeResolver: createIntentTurnRuntimeResolver(persistence),
+          dumpAuxiliary: createIntentDumpAuxiliaryQueries({
             configuration: { read: () => ({}) },
             persistence,
             platformInventory: Object.freeze({

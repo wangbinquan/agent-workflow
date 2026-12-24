@@ -131,7 +131,6 @@ describeEachProvider('RFC-381 daemon integration bundles', (harness) => {
         expect(Object.keys(session.integrationModules).sort()).toEqual(
           [
             'webhookTerminalControl',
-            'webhookDispatcher',
             'webhookDeliveryPersistence',
             'webhookDeliveryRuntime',
             'webhookIngressPersistence',
@@ -145,7 +144,6 @@ describeEachProvider('RFC-381 daemon integration bundles', (harness) => {
             'developmentApprovalGateway',
             'developmentToolConnections',
             'crewStationEvents',
-            'finalizeClaimedWorkspace',
             // RFC-616: the event history of subjects, offered to process metrics.
             'processSubjectEvents',
           ].sort(),
@@ -157,13 +155,13 @@ describeEachProvider('RFC-381 daemon integration bundles', (harness) => {
       }
       for (const member of [
         'webhookTerminalControl',
-        'webhookDispatcher',
         'eventCenter',
         'eventAutomationContexts',
       ] as const)
         expect(sessions[0]!.integrationModules[member]).not.toBe(
           sessions[1]!.integrationModules[member],
         )
+      expect(sessions[0]!.webhookDispatcher).not.toBe(sessions[1]!.webhookDispatcher)
     } finally {
       timeout.mockRestore()
       interval.mockRestore()

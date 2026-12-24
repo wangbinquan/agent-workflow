@@ -111,6 +111,16 @@ export interface ScheduledTaskRuntime {
   readonly overview: IntegrationOverviewQueries
 }
 
+/** The number of schedules the home page shows: none at all for someone who may not read them. */
+export function createScheduledTaskOverview(
+  persistence: Pick<ScheduledTaskOperations['persistence'], 'countVisible'>,
+): IntegrationOverviewQueries {
+  return Object.freeze({
+    countScheduled: async (actor: Actor) =>
+      actor.permissions.has('scheduled-tasks:read') ? await persistence.countVisible(actor) : null,
+  })
+}
+
 export type Row = ScheduledTaskRecord
 type LaunchableWorkflow = TaskExecutionWorkflowSnapshot
 

@@ -3,9 +3,6 @@
 // replay 三规则（multica）：rejected 不可放（绕过拒绝=绕过验签）；重放新建行指回 replayed_from；
 // event_uuid=NULL 绕过去重（replay 就是明确要求再跑一次）。GitLab 对失败投递不自动重试
 // （RFC-257 设计门 F-6）——replay 是平台侧的主恢复路径。
-//
-// 可用性（事件中心与支持事件中心投递的分发器都已接线）由 composition 判定：不可用时
-// composition 不构造本用例，绑定直接报 409 `webhook-ingress-unavailable`。
 import { ConflictError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { CODE_HOST_ADAPTERS, replayHeaders } from '../domain/codeHostAdapters'
 import type { VerifiedWebhookIngressDependencies } from './ports/verifiedWebhookIngress'

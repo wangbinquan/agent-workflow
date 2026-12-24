@@ -20,12 +20,15 @@ import type {
   NativeSystemAgentContents,
 } from './nativeRunFamilyProviders'
 
-/** The explicit root's selection: native facts, optional observations and the fake-run fixture. RFC-531: what the session
- * hands either profile's System Agent run family selection (formerly `LocalSystemAgentRunFamilyInput`); it stays beside
- * the native run because its fixture is typed by the native run's options and result. */
+/** RFC-531: what the session hands either profile's System Agent run family selection: native facts and the
+ * observations. */
 export interface SystemAgentRunFamilySelectionInput {
   appHome(): string
   readonly observations?: () => SystemAgentObservationFactory
+}
+
+/** The native family also takes a fake run in place of the real one; it is typed by the native run's options and result. */
+export interface LocalSystemAgentRunFamilyInput extends SystemAgentRunFamilySelectionInput {
   readonly fixture?: {
     readonly runFn: (opts: SystemAgentRunOptions) => Promise<SystemAgentRunResult>
   }
@@ -38,7 +41,7 @@ export interface LocalSystemAgentRuntimes<Bind> extends NativeRuntimeContents {
 
 /** Native facts and fake-run projection are selected only by an explicit root. */
 export function createLocalSystemAgentRunFamily<Bind>(
-  input: SystemAgentRunFamilySelectionInput,
+  input: LocalSystemAgentRunFamilyInput,
   providers: {
     readonly runtimes: LocalSystemAgentRuntimes<Bind>
     readonly contents: NativeSystemAgentContents

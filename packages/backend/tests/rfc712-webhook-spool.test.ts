@@ -651,7 +651,7 @@ describe('RFC-712 spool replay pass', () => {
     const spool = memoryWebhookDeliverySpool()
     const replay = createWebhookSpoolReplay({
       spool,
-      receiver: undefined,
+      receiver: null,
       work: createApplicationWork().work,
     })
     expect(await replay.replay()).toEqual({ replayed: 0, quarantined: 0, kept: 0, stoppedBy: null })

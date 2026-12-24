@@ -452,7 +452,9 @@ describe('AC-3: every DomainError keeps its HEAD status per code (oracle frozen 
       // conflict now report task-execution-recovery-required (409, 11 → 16). No new code.
       // RFC-370: what a start cannot read of one task keeps that task back as a conflict in its records does:
       // task-continuation-stale (409, 18 → 19). No new code.
-      expect(Object.keys(frozen.codes).length).toBe(1123)
+      // RFC-737: webhook-ingress-unavailable (409) answered for a replay without its dispatcher, which the application's
+      // composition now always gives; 1123 → 1122.
+      expect(Object.keys(frozen.codes).length).toBe(1122)
     },
     WHOLE_TREE_CENSUS_TIMEOUT_MS,
   )

@@ -11,7 +11,6 @@ import { zipSync } from 'fflate'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import type { SkillCreationContentStore } from '@/modules/resource-catalog/application/skills/creationContentStore'
 import type { SkillVersionContentStore } from '@/modules/resource-catalog/application/skills/versionContentStore'
 import { composeSkillCatalog } from '@/modules/resource-catalog/composition/skillOperations'
@@ -28,8 +27,8 @@ import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
 import { standaloneSkillCatalogContent } from './helpers/resourceCatalog'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 function barrier() {
   let release!: () => void
   const pending = new Promise<void>((resolve) => {
@@ -288,10 +287,7 @@ describeEachProvider('RFC-370 skill creation content store', (harness) => {
       updatedAt: 1,
     })
     const admitted = await admitTestDirectAuthority(
-      createIdentityAccessRuntime({
-        runtimeTests: composeDisabledOwnerRuntimeTests(),
-        db: harness.db,
-      }).directAuthority,
+      composeTestIdentityAccess(harness.db).directAuthority,
       {
         source: 'session',
         userId: 'creation-owner',

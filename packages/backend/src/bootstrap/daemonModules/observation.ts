@@ -40,7 +40,8 @@ export interface DaemonObservationInput {
     DaemonObservationAdapters['mcpDiagnostics']
   >[0]['updates']
   readonly adapters: DaemonObservationAdapters
-  readonly mcpRuntimeTestDependencies?: Partial<
+  /** What a test replaces in the MCP runtime tests; `{}` otherwise. */
+  readonly mcpRuntimeTestDependencies: Partial<
     Pick<Parameters<DaemonObservationAdapters['mcpDiagnostics']>[0], 'now' | 'capacity' | 'appHome'>
   > & {
     /** RFC-488: in-process fake runs; they go to Task Execution's local runner as its fixture. */
@@ -74,11 +75,10 @@ export function composeDaemonObservationModules(input: DaemonObservationInput) {
   const runtimeSessionLeases = createRuntimeSessionLeaseOperations(input.db)
   // RFC-488: Task Execution's local runner does the local family's runtime work; a test fixture rides it. Which family
   // runs is the adapter's selection (daemonApplication picks the local family for a fixture in the daemon phase).
-  const { runFn: mcpRunFixture, ...mcpRuntimeTestDependencies } =
-    input.mcpRuntimeTestDependencies ?? {}
+  const { runFn: mcpRunFixture, ...mcpRuntimeTestDependencies } = input.mcpRuntimeTestDependencies
   const mcpRuntimeTests = input.adapters.mcpDiagnostics({
     observe:
-      ({ session, turn, runtime, callId }) =>
+      ({ session, turn, runtime, callId, resumed }) =>
       (startedAt) =>
         systemAgentObservations.open({
           ...(callId === undefined ? {} : { callId }),
@@ -91,9 +91,7 @@ export function composeDaemonObservationModules(input: DaemonObservationInput) {
             configurationRevision: runtime.row.probeFence,
             acceptedName: runtime.row.name,
           },
-          ...(turn.seq > 1 && session.runtimeSessionId !== null
-            ? { resumeSessionId: session.runtimeSessionId }
-            : {}),
+          ...resumed,
           demand: {
             kind: 'mcp-runtime-test',
             originalId: session.id,

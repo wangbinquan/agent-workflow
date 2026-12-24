@@ -20,16 +20,15 @@ import {
   createUserWithIdentity as createUserWithIdentityService,
   syncPreferredSnapshot as syncPreferredSnapshotService,
 } from './helpers/userIdentities'
-import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { applyEmailTrust } from '../src/modules/identity-access/domain/oidcProvisioning'
 import { DomainError } from '../src/platform/errors/domainErrors'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { randomBytes } from 'node:crypto'
 import { createTestOidcProviders } from './helpers/auth/oidcProviders'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 function identityAccessFixture(db: DbClient) {
-  return createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db })
+  return composeTestIdentityAccess(db)
 }
 
 function createIdentity(db: DbClient, args: Parameters<typeof createIdentityService>[1]) {

@@ -21,10 +21,9 @@ import type {
 } from '../application/ports/actionExecution'
 // RFC-415: the deployment profile selects a workspace's entry check through this composition export.
 export type { ActionWorkspaceEntries } from '../application/ports/actionExecution'
-import { localActionWorkspaceEntries } from '../infrastructure/local/localActionWorkspaceEntries'
 
 /** RFC-431: the standalone selection checks entries below a host action workspace. */
-export { localActionWorkspaceEntries }
+export { localActionWorkspaceEntries } from '../infrastructure/local/localActionWorkspaceEntries'
 import { readTaskStatus } from '../infrastructure/taskExecutionTaskReads'
 import type { TaskTerminalWatch } from '../infrastructure/executionWatch'
 import { getExecutionOutcome } from '../infrastructure/executionOutcome'
@@ -54,9 +53,8 @@ export interface ActionExecutionEnvironmentDependencies {
    */
   readonly onTerminal?: (executionRef: string) => void | Promise<void>
   readonly terminalPollMs?: number
-  /** RFC-370 §10 V18: the selected workspace's entry checks (hosted volumes);
-   * a standalone daemon checks its own filesystem. */
-  readonly workspaceEntries?: ActionExecutionEnvironment['workspaceEntries']
+  /** RFC-370 §10 V18: the deployment's workspace entry checks (hosted volumes, or the daemon's own filesystem). */
+  readonly workspaceEntries: ActionExecutionEnvironment['workspaceEntries']
   /** RFC-714: the application's work admission (the terminal watch runs as admitted, abortable work). */
   readonly work: ApplicationWork
 }
@@ -76,9 +74,8 @@ export function createActionExecutionEnvironment(
     },
     ...(deps.onTerminal === undefined ? {} : { onTerminal: deps.onTerminal }),
     ...(deps.terminalPollMs === undefined ? {} : { terminalPollMs: deps.terminalPollMs }),
-    // RFC-415: the runners read the task status and check workspace entries through these two ports; a standalone
-    // daemon checks its own filesystem unless the deployment selected its workspace implementation's entries.
-    workspaceEntries: deps.workspaceEntries ?? localActionWorkspaceEntries,
+    // RFC-415: the runners read the task status and check workspace entries through these two ports.
+    workspaceEntries: deps.workspaceEntries,
     taskStatus: (executionRef: string) => readTaskStatus(deps.db, executionRef),
     // RFC-568: catalog rows only, as the runner read it before — built on this database on every call.
     catalogWorkflowDefinition: async (workflowId: string) =>

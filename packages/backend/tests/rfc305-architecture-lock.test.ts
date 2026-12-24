@@ -383,9 +383,11 @@ describe('RFC-305 identity-access architecture', () => {
       'packages/backend/src/modules/memory/public/commands.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/memory/public/queries.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/resource-catalog/application/agents/importPorts.ts -> @/modules/identity-access/public/participants',
+      'packages/backend/src/modules/resource-catalog/application/catalogOperationDescriptors.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/resource-catalog/application/intent/artifactOwners.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/resource-catalog/application/mcps/diagnosticsContracts.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/resource-catalog/application/mcps/diagnosticsOperations.ts -> @/modules/identity-access/public/participants',
+      'packages/backend/src/modules/resource-catalog/application/package/execution.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/resource-catalog/application/package/packageApplication.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/resource-catalog/application/package/ports.ts -> @/modules/identity-access/public/participants',
       // RFC-504: the resource-package staging and the intent-context authority resolver moved out of composition.
@@ -393,10 +395,7 @@ describe('RFC-305 identity-access architecture', () => {
       'packages/backend/src/modules/resource-catalog/application/participants/intentContextResourceAuthorization.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/resource-catalog/application/ports/actor.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/resource-catalog/application/resourceCatalogQuery.ts -> @/modules/identity-access/public/participants',
-      'packages/backend/src/modules/resource-catalog/composition/catalogOperationDescriptors.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/resource-catalog/composition/providerResourceCatalog.ts -> @/modules/identity-access/public/participants',
-      // RFC-455: the resource-package execution adapter moved from services/resourcePackage into resource-catalog composition.
-      'packages/backend/src/modules/resource-catalog/composition/resourcePackageExecution.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/resource-catalog/inbound/http/mcpRoutes.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/resource-catalog/inbound/http/resourcePackageRoutes.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/resource-catalog/infrastructure/agentImportQueries.ts -> @/modules/identity-access/public/participants',
@@ -452,6 +451,7 @@ describe('RFC-305 identity-access architecture', () => {
       // RFC-678: the workgroup task room moved here from resource-catalog; its authority type (`WorkgroupOperationContext`)
       // is declared in the room's ports from identity-access's direct authority (RFC-642 keeps `ports/actor.ts` to its alias).
       'packages/backend/src/modules/task-execution/application/ports/workgroupTaskRoom.ts -> @/modules/identity-access/public/participants',
+      'packages/backend/src/modules/task-execution/application/taskExecutionAdmission.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/task-execution/composition/taskEngineRuntimeOptions.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/task-execution/composition/taskExecutionRuntimeParticipants.ts -> @/modules/identity-access/public/participants',
       // RFC-682: the route operations' dependency type (`owners: OwnerIdentityQueries`) moved to the composition with

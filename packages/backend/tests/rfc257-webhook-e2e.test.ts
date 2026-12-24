@@ -23,7 +23,6 @@ import { patchTaskFixture, readTaskFixtures, taskFixture, workflowFixture } from
 
 import { composeWebhookIngressTransport } from '@/modules/integration/composition/webhookIngress'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
-import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import {
   createCodeHostWebhookDeliveryConsumer,
   createCodeHostWebhookRoutingDirectory,
@@ -53,8 +52,8 @@ import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/compositi
 import { codeHostEventTypeRef } from '@/modules/integration/application/codeHostEvents'
 import type { MrTerminalControl } from '@/modules/integration/application/ports/mrTerminalControl'
 import { createTaskTriggerQueries } from '@/modules/task-execution/infrastructure/taskTriggerQueries'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const box = createSecretBoxFromKey(Buffer.alloc(32, 3))
 const SECRET = 'e2e-secret'
 
@@ -148,10 +147,7 @@ async function seedFixture(providerHarness: ProviderHarness) {
       scheduledTaskRuntime(db).operations,
       createTaskTriggerQueries(db),
     ),
-    ...integrationTriggerWebhookAuthorityDependencies(
-      db,
-      createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
-    ),
+    ...integrationTriggerWebhookAuthorityDependencies(db, composeTestIdentityAccess(db)),
     getDefaultRuntime: async () => null,
     terminalControl,
     launch: async (actor, rendered, invoker) => {
@@ -223,7 +219,6 @@ async function seedFixture(providerHarness: ProviderHarness) {
       crewStationEvents: null,
       secretBox: box,
       digitalEmployeeEventCenter: eventCenter,
-      webhookDispatcher: dispatcher,
       webhookTerminalControl: terminalControl,
     }),
   )

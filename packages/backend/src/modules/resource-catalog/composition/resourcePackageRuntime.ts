@@ -21,7 +21,7 @@ import {
 } from '../infrastructure/local/fileResourcePackageArtifacts'
 import { composeResourcePackageReads } from './resourcePackageReads'
 import { createResourcePackageAtomicApplyOperations } from './resourcePackageAtomicApply'
-import { createResourcePackageExecutionAdapter } from './resourcePackageExecution'
+import { createResourcePackageExecutionAdapter } from '../application/package/execution'
 import { createResourceAuthorityRegistry } from '../application/participants/resourceAuthorityRegistry'
 import {
   composeResourcePackageOperations,

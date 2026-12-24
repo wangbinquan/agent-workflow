@@ -909,6 +909,19 @@ export function backfillProgressOf(
   return { done: Math.min(total, Math.max(0, state.startedAt - state.coveredFrom)), total }
 }
 
+/** What a page is told beside its numbers: how far the history goes, and which version of its scope it sees. */
+export function createScopeCoverage(store: ProjectionStore) {
+  const versionOf = async (scopeKey: string): Promise<number> =>
+    (await store.versions()).get(scopeKey) ?? 0
+  return {
+    versionOf,
+    coverage: async (now: number, scopeKey: string) => {
+      const [state, version] = await Promise.all([coverageOf(store, now), versionOf(scopeKey)])
+      return { ...state, version }
+    },
+  }
+}
+
 /** For the statistic jobs and the queries: how far the history backfill has come. */
 export async function coverageOf(
   store: ProjectionStore,

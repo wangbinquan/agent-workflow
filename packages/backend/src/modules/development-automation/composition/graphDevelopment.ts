@@ -1,11 +1,6 @@
-import { canonicalJson } from '@agent-workflow/shared'
 import type { ApplicationWork } from '@/platform/contracts/applicationWork'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import type {
-  EmployeeCaseDetailProjectionParticipant,
-  EmployeeCaseDetailProjectionInputV1,
-  EmployeeReactionRoundQueryPort,
-} from '@/modules/digital-employee/public/types'
+import type { EmployeeReactionRoundQueryPort } from '@/modules/digital-employee/public/types'
 import type { GraphExecutionFacts, GraphHumanInputFacts } from '../application/ports/graphHostFacts'
 import type {
   CandidateDeliveryParticipant,
@@ -36,11 +31,7 @@ import { createGraphDesignStore } from '../infrastructure/graph-development/desi
 import { createGraphDesignArtifacts } from '../infrastructure/graph-development/designArtifacts'
 import { createGraphEmployeeWorkspace } from '../infrastructure/graph-development/employeeWorkspace'
 import { createVerificationProfilePersistence } from '../infrastructure/configResourceStore'
-import { GraphEmployeeContextSchema } from '../application/graph-development/employeeCodec'
-import {
-  GRAPH_CONTEXT_TYPE,
-  GRAPH_EMPLOYEE_TYPE,
-} from '../application/graph-development/employeeType'
+import { createGraphCaseDetailProjection } from '../application/graph-development/caseDetailProjection'
 import { mountGraphDesignRoutes } from '../inbound/http/graphDesignRoutes'
 import type { Hono } from 'hono'
 import type { Actor } from '../application/ports/actor'
@@ -48,13 +39,18 @@ import { createEmployeeWorkspacePersistence } from '../infrastructure/employeeWo
 import { createEmployeePlatformWorkItemPersistence } from '../infrastructure/employeePlatformWorkItemPersistence'
 import type { DevelopmentEmployeeStorePorts } from '../application/ports/employeePlatformWorkItemPersistence'
 import { createDevelopmentEmployeeCaseWorkspaceDetailReader } from './digitalEmployeeWorkspace'
-import { projectDevelopmentEmployeeCaseDetail } from './employeeCaseDetailProjection'
 
 export { graphEmployeeTypePackage } from '../application/graph-development/employeeType'
 export { graphEmployeeRuntimeCodec } from '../application/graph-development/employeeCodec'
 export { graphExecutionContractRegistrations } from '../application/graph-development/toolContracts'
 export { createGraphCaseIntake } from '../application/graph-development/caseIntake'
-export { isGraphPlan } from '../application/graph-development/reactionMaterial'
+// RFC-737: bootstrap wires the graph beside the other kind of employee and starts it.
+export { createGraphEmployeeStart } from '../application/graph-development/graphStart'
+export {
+  joinPlatformToolCatalogs,
+  platformWorkItemsByPlan,
+} from '../application/adapters/digital-employee-adapter'
+export { employeeWorkspaceByPlan } from '../application/adapters/task-execution-adapter'
 
 export function composeGraphDevelopment(input: {
   db: PersistenceDb
@@ -78,7 +74,7 @@ export function composeGraphDevelopment(input: {
     | 'verificationProfiles'
   >
   candidates: CandidateDeliveryParticipant & ChangeCandidateParticipant
-  publication?: Parameters<typeof createGraphPlatformWorkItems>[0]['publication']
+  publication: Parameters<typeof createGraphPlatformWorkItems>[0]['publication']
   content: RepositoryRevisionContentFactory
   verification: VerificationCommandEffectsFactory
   assist: {
@@ -89,7 +85,7 @@ export function composeGraphDevelopment(input: {
       signal: AbortSignal
     }): Promise<{ invocationRef: string; outputJson: string }>
   }
-  changed?: (caseId: string) => void
+  changed: (caseId: string) => void
   /** RFC-713: the application's work admission — every design-assist generation runs as its abortable work. */
   work: ApplicationWork
   /**
@@ -196,40 +192,6 @@ export function composeGraphDevelopment(input: {
     workspaceState: (designId) => workspace.state(designId),
     changed: input.changed,
   })
-  const detailProjection: EmployeeCaseDetailProjectionParticipant = {
-    typeId: GRAPH_EMPLOYEE_TYPE.typeId,
-    async projectJson(json) {
-      const value = JSON.parse(json) as EmployeeCaseDetailProjectionInputV1
-      const context = value.contexts.find((context) => context.typeId === GRAPH_CONTEXT_TYPE)
-      const work = context ? GraphEmployeeContextSchema.parse(JSON.parse(context.stateJson)) : null
-      const deliveryDetail = projectDevelopmentEmployeeCaseDetail({
-        snapshot: value,
-        workspace: await createDevelopmentEmployeeCaseWorkspaceDetailReader(
-          input.stores,
-        ).getByCaseId(value.case.id),
-      })
-      return canonicalJson({
-        schemaVersion: 1,
-        input: {
-          source: value.case.launchOrigin,
-          ingressRef: null,
-          kind: work?.request.kind ?? 'unknown',
-          subjectRef: value.case.id,
-          repositoryRef: work?.repositoryId ?? null,
-          body: work?.request.body ?? null,
-          externalId: null,
-          uploads: work?.request.uploads ?? [],
-          executionOptions: {},
-          advancedOptions: work?.request.targetBranch
-            ? { 'working-branch': work.request.targetBranch }
-            : {},
-        },
-        workspace: deliveryDetail.workspace,
-        changeCandidate: deliveryDetail.changeCandidate,
-        delivery: deliveryDetail.delivery,
-      })
-    },
-  }
   const graph = {
     mountRoutes(
       app: Hono,
@@ -243,7 +205,9 @@ export function composeGraphDevelopment(input: {
     workspace,
     care,
     platformWorkItems,
-    detailProjection,
+    detailProjection: createGraphCaseDetailProjection(
+      createDevelopmentEmployeeCaseWorkspaceDetailReader(input.stores),
+    ),
     progress: { observe: consumption.progress },
     recover: planning.recoverInterrupted,
     reviews: createGraphAcceptanceReview({

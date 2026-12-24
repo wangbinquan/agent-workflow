@@ -116,9 +116,9 @@ export async function composeWebhookPath(
       routingSubscriptions: createCodeHostWebhookRoutingDirectory(db),
       deliveryConsumers: [createCodeHostWebhookDeliveryConsumer(db, dispatcher)],
     }),
-    webhookDispatcher: dispatcher,
+    webhookTerminalControl: { wake() {} },
   })
-  if (verifiedIngress === undefined) throw new Error('the webhook ingress is not composed')
+  if (verifiedIngress === null) throw new Error('the webhook ingress is not composed')
   return {
     async deliver(endpointId, event) {
       const adapter = CODE_HOST_ADAPTERS[event.provider]

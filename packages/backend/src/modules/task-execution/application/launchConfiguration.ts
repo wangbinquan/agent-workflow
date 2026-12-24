@@ -129,34 +129,6 @@ function applyChildBudgetConfiguration(
   out.maxInvocationDepth = cfg.maxInvocationDepth
 }
 
-/** Compatibility for synchronous local composition. Policy projections are shared. */
-export function resolveTaskCommitPushFromReader(read: () => TaskLaunchConfigurationSnapshot) {
-  try {
-    return projectCommitPushConfiguration(read())
-  } catch {
-    return undefined
-  }
-}
-
-export function resolveTaskLaunchRuntimeFromReader(
-  read: () => TaskLaunchConfigurationSnapshot,
-): TaskLaunchRuntimeConfiguration {
-  const out: TaskLaunchRuntimeConfiguration = {}
-  const commitPush = resolveTaskCommitPushFromReader(read)
-  if (commitPush !== undefined) out.commitPush = commitPush
-  try {
-    applyRuntimeConfiguration(out, read())
-  } catch {
-    /* scheduler defaults */
-  }
-  try {
-    applyChildBudgetConfiguration(out, read())
-  } catch {
-    /* child-budget defaults */
-  }
-  return out
-}
-
 /** Three independent reads retain the original commit/runtime/child fallback boundaries. */
 export async function resolveTaskLaunchRuntimeConfiguration(
   queries: TaskLaunchConfigurationQueries,
@@ -181,17 +153,7 @@ export async function resolveTaskLaunchRuntimeConfiguration(
   return out
 }
 
-export function resolveTaskSubagentLiveCaptureFromReader(
-  read: () => TaskLaunchConfigurationSnapshot,
-) {
-  try {
-    return read().subagentLiveCapture
-  } catch {
-    return undefined
-  }
-}
-
-export async function resolveTaskSubagentLiveCapture(queries: TaskLaunchConfigurationQueries) {
+async function resolveTaskSubagentLiveCapture(queries: TaskLaunchConfigurationQueries) {
   try {
     return (await queries.read()).subagentLiveCapture
   } catch {
@@ -266,20 +228,5 @@ export async function resolveTaskUploadLimits(
     return projectUploadLimits(await queries.read(), fallback)
   } catch {
     return { ...fallback }
-  }
-}
-
-/** RFC-510 — root selection validates the reader without reading it or starting any effect. */
-export function requireTaskLaunchConfigurationInput(input: {
-  readonly kind: string
-  readonly queries: { read(): unknown } | null | undefined
-}): void {
-  if (
-    (input.kind !== 'local-sync' && input.kind !== 'selected') ||
-    input.queries === null ||
-    input.queries === undefined ||
-    typeof input.queries.read !== 'function'
-  ) {
-    throw new TypeError('task-launch-configuration-incomplete')
   }
 }

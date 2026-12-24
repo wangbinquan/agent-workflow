@@ -6,7 +6,7 @@ import {
   type ResourcePackageExecutionAdapter,
   type ResourcePackageTransport,
 } from '../application/package/stagedExecution'
-import { createResourcePackageOperationDescriptors } from './catalogOperationDescriptors'
+import { createResourcePackageOperationDescriptors } from '../application/catalogOperationDescriptors'
 import type { ResourcePackageCatalogModule } from '../public/operations'
 
 export type { ResourcePackageReadsComposition } from './resourcePackageReads'

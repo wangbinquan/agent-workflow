@@ -44,7 +44,10 @@ import {
   composeDevelopmentAutomation,
   createFileRepositoryBaselineEffectsFactory,
 } from '@/modules/development-automation/composition'
-import { createDevelopmentMissionExecutionTerminalObserver } from '@/modules/development-automation/composition/executionTerminalObserver'
+import {
+  createDevelopmentMissionExecutionTerminalObserver,
+  createMissionTerminalObservations,
+} from '@/modules/development-automation/composition/executionTerminalObserver'
 import { composeDevelopmentMissionOperations } from '@/modules/development-automation/composition/missionOperations'
 import { createLocalVerificationCommandEffectsFactory } from '@/modules/development-automation/composition/localVerificationCommands'
 import { createMissionPersistence } from '@/modules/development-automation/infrastructure/missionStore'
@@ -219,15 +222,22 @@ async function missionWorld(
     const observer = createDevelopmentMissionExecutionTerminalObserver({
       db,
       drive: (missionId, options) => automation.drive(missionId, options),
+      log: { warn: () => {} },
+    })
+    // The daemon's own wiring (RFC-737); the test only keeps hold of each admitted observation to wait for it.
+    const observations = createMissionTerminalObservations({
+      observer,
+      work: {
+        launch(kind, run, options) {
+          const launched = work.work.launch(kind, run, options)
+          if (launched.admitted) pending.push(launched.settled.catch(() => undefined))
+          return launched
+        },
+      },
     })
     const observe = (ref: string) => {
       observed.push(ref)
-      const launched = work.work.launch(
-        'mission-terminal-observation',
-        (signal) => observer.agent(ref, { signal }),
-        { abortOnClose: true },
-      )
-      if (launched.admitted) pending.push(launched.settled.catch(() => undefined))
+      observations.agent(ref)
     }
     const launchers = execution.composeLegacyMissionLaunchers({
       agents: { get: (id) => getAgentById(db, id) },

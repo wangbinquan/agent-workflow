@@ -43,7 +43,7 @@ export interface DigitalEmployeePlatformToolCatalogParticipant {
    * Provider-owned Type Package upgrade mapping. The common employee OS never
    * parses provider-private tool IDs or guesses by display name.
    */
-  resolveCompatibleRevisionJson?(
+  resolveCompatibleRevisionJson(
     sourceRefJson: string,
     targetTypeRefJson: string,
     workItemRef: string,

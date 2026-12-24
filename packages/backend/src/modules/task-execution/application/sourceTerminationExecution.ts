@@ -1,10 +1,32 @@
 // RFC-359 W12 — shared fixed-point traversal and receipt projection. Each
 // target retains its own transaction and existing post-commit stop sequence.
+import type { Logger } from '@/platform/logging/logger'
 import type { TaskStopCause } from '../domain/sourceTermination'
+import type { TaskWorkspaceFinalizationCommand } from '../public/commands'
 import type {
   TaskSourceTerminationEffectInput,
   TaskSourceTerminationReceipt,
 } from './applySourceTerminationEffect'
+
+/**
+ * The workspace of a task nobody drives. A cleanup that failed keeps its durable claim for maintenance to take up; it
+ * must not turn a termination that has been applied into a merge request job that is retried without end.
+ */
+export function finalizeKeepingClaim(
+  workspaces: Pick<TaskWorkspaceFinalizationCommand, 'finalizeClaimedWorkspace'>,
+  log: Pick<Logger, 'warn'>,
+): (taskId: string) => Promise<void> {
+  return async (taskId) => {
+    try {
+      await workspaces.finalizeClaimedWorkspace(taskId)
+    } catch (error) {
+      log.warn('MR terminal workspace cleanup failed (claim kept)', {
+        taskId,
+        error: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }
+}
 
 export async function executeSourceTermination<
   Target extends {

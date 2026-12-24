@@ -9,7 +9,6 @@ import { Hono, type MiddlewareHandler } from 'hono'
 import { eq } from 'drizzle-orm'
 import { DEFAULT_CONFIG, type Config } from '@agent-workflow/shared'
 import { buildActor } from './helpers/auth/actor'
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { composeDurableWorkOwnerAdmission } from '@/modules/identity-access/composition/authentication'
 import {
   mountIntentSessionRoutes,
@@ -28,8 +27,8 @@ import {
   intentResourceCatalogBinding,
   intentSystemAgentBindingForTest,
 } from './helpers/intentResourceCatalogBinding'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 function barrier() {
   let release!: () => void
   const pending = new Promise<void>((resolve) => {
@@ -48,10 +47,7 @@ describeEachProvider('RFC-370 Intent configuration query', (harness) => {
       password: 'longEnoughPassword',
     })
     const actor = buildActor({ user, source: 'session' })
-    const identityAccess = createIdentityAccessRuntime({
-      runtimeTests: composeDisabledOwnerRuntimeTests(),
-      db,
-    })
+    const identityAccess = composeTestIdentityAccess(db)
     const http = new Hono()
     const injectActor: MiddlewareHandler = async (context, next) => {
       context.set('actor', actor)

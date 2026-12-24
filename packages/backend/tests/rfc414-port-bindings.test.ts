@@ -174,7 +174,7 @@ test('composition binds the moved I/O where the original code ran it', () => {
   )
   // RFC-415: the runners moved to application; the environment binding supplies both defaults.
   expect(source('actionExecutionEnvironment.ts')).toContain(
-    'workspaceEntries: deps.workspaceEntries ?? localActionWorkspaceEntries,',
+    'workspaceEntries: deps.workspaceEntries,',
   )
   expect(source('actionExecutionEnvironment.ts')).toContain(
     'taskStatus: (executionRef: string) => readTaskStatus(deps.db, executionRef),',

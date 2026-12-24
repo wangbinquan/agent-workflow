@@ -79,7 +79,6 @@ import {
   resourceScopeAuthority,
   TEST_RESOURCE_SCOPE_AUTHORIZATION,
 } from './helpers/resourceScopeAuthority'
-import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { composeMemoryCatalogOperations } from '../src/modules/memory/infrastructure/memoryCatalogOperations'
 import { composeFusionOperationsFor } from '../src/modules/knowledge-evolution/composition/fusion'
 import { composeTestFusionTasks } from './helpers/fusionTaskBundle'
@@ -89,9 +88,9 @@ import { createAgent, renameAgent } from './helpers/model/resourceWrites'
 import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { createFusionSkillRows } from '@/modules/resource-catalog/composition/fusionSkillRows'
 import { useScopedEnv } from './helpers/scopedEnv'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 const scopedEnv = useScopedEnv()
 const openTestApplication = registerProviderHttpApplicationLifetime()
 
@@ -397,10 +396,7 @@ describe('RFC-223 PR-9 cross-tenant same-name adversarial suite', () => {
             realtime: createMemoriesRealtimeTopic(),
             accounts: createAccountDirectoryReads,
             db,
-            contexts: createIdentityAccessRuntime({
-              db,
-              runtimeTests: composeDisabledOwnerRuntimeTests(),
-            }).contexts,
+            contexts: composeTestIdentityAccess(db).contexts,
             authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
             repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
           }),

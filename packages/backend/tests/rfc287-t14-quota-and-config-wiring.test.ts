@@ -115,17 +115,17 @@ describe('RFC-287 T14 — 配置漏斗的导出类型必须声明新字段', () 
     expect(returnType).toContain('cloneTimeoutMs?: number')
     expect(returnType).toContain('gitBaselineSyncWindowMs?: number')
     expect(src).toMatch(
-      /export function resolveTaskLaunchRuntimeFromReader\([\s\S]*?\): TaskLaunchRuntimeConfiguration/,
+      /export async function resolveTaskLaunchRuntimeConfiguration\([\s\S]*?\): Promise<TaskLaunchRuntimeConfiguration>/,
     )
     const legacy = readFileSync(
       resolve(import.meta.dir, 'helpers', 'launchRuntimeConfig.ts'),
       'utf8',
     )
-    expect(legacy).toContain('return resolveTaskLaunchRuntimeFromReader(')
+    expect(legacy).toContain('return resolveTaskLaunchRuntimeConfiguration(')
     const exposed = {
       cloneTimeoutMs: 1000,
       gitBaselineSyncWindowMs: 2000,
-    } satisfies ReturnType<typeof resolveLaunchRuntimeConfig>
+    } satisfies Awaited<ReturnType<typeof resolveLaunchRuntimeConfig>>
     expect(exposed.cloneTimeoutMs).toBe(1000)
     expect(exposed.gitBaselineSyncWindowMs).toBe(2000)
   })

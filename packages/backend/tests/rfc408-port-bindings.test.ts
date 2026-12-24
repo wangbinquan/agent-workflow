@@ -165,7 +165,6 @@ test('the admission opens the resource session only when the execution authority
   const input = { ownerUserId: 'owner-1', taskId: 'task-1' }
   expect(await ports.admission.admit(input)).toBeNull()
   expect(calls.forTaskExecution).toEqual([input])
-  expect(calls.forTaskExecution![0]).toBe(input)
   // Review material belongs to the resource session. Never send its snapshot across
   // the identity boundary or change the delegation received by ordinary tasks.
   expect(

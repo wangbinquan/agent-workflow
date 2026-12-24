@@ -57,7 +57,12 @@ export interface MergeConflictPorts {
     readonly repositories: CanonRepo[]
     readonly repoGroupName: string | null
   }
-  readonly runtimeSelection: Parameters<TaskAgentRunFamily['runtimeBindings']['internal']>[0]
+  /** The merge agent's runtime as configured: by name, by the model alone (older settings), or the default one. */
+  readonly config: {
+    readonly mergeAgentRuntime: string | undefined
+    readonly mergeAgentModel: string | undefined
+    readonly defaultRuntime: string | undefined
+  }
   readonly signal?: AbortSignal
   readonly timeoutMs?: number
   readonly log: Logger

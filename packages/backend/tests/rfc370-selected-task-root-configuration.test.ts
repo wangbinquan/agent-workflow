@@ -20,7 +20,7 @@ import {
   type ApplicationConfigurationBinding,
 } from '@/modules/system-operations/composition/applicationConfiguration'
 import type { TaskDriveRequest } from '@/modules/task-execution/application/ports/taskExecutionTopology'
-import type { TaskRunRootSelection } from '@/modules/task-execution/composition/taskRunSelection'
+import type { TaskRunRootSelection } from '@/modules/task-execution/application/ports/taskRunSelection'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import { createSession } from './helpers/auth/sessionStore'
 import { chosenTaskRuns, unusedTaskRunContents } from './helpers/taskRunSelection'

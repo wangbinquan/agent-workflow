@@ -12,6 +12,7 @@ type Completion<T> = T | Promise<T>
 import type { FactCellValue } from '../../domain/facts'
 import type { FactCell } from '../../domain/factCell'
 import type { OperationFailureReceipt } from '../../domain/operationFailure'
+import type { VerificationProfileContent } from '../../domain/verificationProfile'
 import type {
   ApprovalObservationReceipt,
   ApprovalReceipt,
@@ -363,7 +364,10 @@ export interface VerificationProfileContentPort {
   content(id: string, revision: number): Promise<unknown | null>
 }
 export interface VerificationExecutionPort {
-  run(input: { readonly workspacePath: string; readonly profile: unknown }): Promise<{
+  run(input: {
+    readonly workspacePath: string
+    readonly profile: VerificationProfileContent
+  }): Promise<{
     readonly ok: boolean
     readonly receiptDigest: string
     readonly steps: readonly {

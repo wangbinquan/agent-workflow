@@ -54,8 +54,8 @@ import { composeIntentPersistence } from '../../src/modules/intent/composition/p
 import type { IntentPersistence } from '../../src/modules/intent/application/ports/intentPersistence'
 import { composeIntentContextResourceAuthorizationFactory } from '../../src/modules/resource-catalog/composition/intentContextAuthorization'
 import {
-  composeIntentDumpAuxiliaryQueries,
-  composeIntentTurnRuntimeResolver,
+  createIntentDumpAuxiliaryQueries,
+  createIntentTurnRuntimeResolver,
 } from '../../src/modules/intent/composition/auxiliaryQueries'
 import type {
   IntentDumpAuxiliaryQueries,
@@ -121,7 +121,7 @@ export function intentDumpAuxiliaryForTest(
   db: PersistenceDb,
   platformInventory: IntentPlatformInventoryParticipant = EMPTY_PLATFORM_INVENTORY,
 ): IntentDumpAuxiliaryQueries {
-  return composeIntentDumpAuxiliaryQueries({
+  return createIntentDumpAuxiliaryQueries({
     configuration: { read: () => ({}) },
     persistence: intentPersistenceForTest(db),
     platformInventory,
@@ -268,7 +268,7 @@ export function runIntentTurnForTest(
       turnActivity: deps.turnActivity ?? createIntentTurnActivity(),
       dumpAuxiliary:
         deps.dumpAuxiliary ??
-        composeIntentDumpAuxiliaryQueries({
+        createIntentDumpAuxiliaryQueries({
           configuration: { read: () => ({}) },
           persistence,
           platformInventory: deps.platformInventory ?? EMPTY_PLATFORM_INVENTORY,
@@ -335,7 +335,7 @@ export function intentTurnRuntimeResolverForTest(db: PersistenceDb) {
 
 /** Explicit legacy test input projection, reusing the original two-query resolver. */
 export function composeNativeIntentTurnRuntimeResolverForTest(persistence: IntentPersistence) {
-  return composeIntentTurnRuntimeResolver(persistence, (runtime) => runtime)
+  return createIntentTurnRuntimeResolver(persistence, (runtime) => runtime)
 }
 
 export function intentSystemAgentBindingForTest(
@@ -345,7 +345,7 @@ export function intentSystemAgentBindingForTest(
   const binding = composeLocalSystemAgentRunFamilySelection({ appHome: () => appHome })
   return {
     systemAgents: binding.family,
-    runtimeResolver: composeIntentTurnRuntimeResolver(persistence, binding.bindRuntime),
+    runtimeResolver: createIntentTurnRuntimeResolver(persistence, binding.bindRuntime),
   }
 }
 

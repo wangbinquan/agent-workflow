@@ -209,6 +209,8 @@ describe('RFC-282 B2 / RFC-345 T4a — all six TaskExecution entries use one res
     // application/fanoutAgentResolution.ts and reach the session through the agent binding's second
     // delegate (`agentResolutionResources`) — three literal reads (two delegates and the host's),
     // three port readers and two resolution readers, still six entries.
+    // RFC-737: the host body itself chooses between the orchestrator and the session, through the port — two
+    // delegates, four port readers and two resolution readers, still six entries.
     const resolution = readFileSync(
       resolve(SRC, 'modules/task-execution/application/fanoutAgentResolution.ts'),
       'utf8',
@@ -216,8 +218,8 @@ describe('RFC-282 B2 / RFC-345 T4a — all six TaskExecution entries use one res
     const literalReads = text.split('taskExecutionResources.injection(').length - 1
     const bindingReaders = text.split('ports.resources.injection(').length - 1
     const resolutionReaders = resolution.split('await resources.injection(').length - 1
-    expect(literalReads).toBe(3)
-    expect(bindingReaders).toBe(3)
+    expect(literalReads).toBe(2)
+    expect(bindingReaders).toBe(4)
     expect(resolutionReaders).toBe(2)
     expect(
       AGENT_BINDING_SOURCE.split(

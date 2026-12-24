@@ -41,7 +41,7 @@ import {
 import { createWorkgroupRepository } from '@/modules/resource-catalog/infrastructure/workgroupRepository'
 import type { WorkgroupOperationContext } from '@/modules/resource-catalog/public/participants'
 import { createResourcePackageAtomicApplyOperations } from '@/modules/resource-catalog/infrastructure/resourcePackageAtomicApply'
-import { createResourcePackageExecutionAdapter } from '@/modules/resource-catalog/composition/resourcePackageExecution'
+import { createResourcePackageExecutionAdapter } from '@/modules/resource-catalog/application/package/execution'
 import { encodeZip } from '@/platform/content/zip'
 import { ValidationError } from '@/platform/errors/domainErrors'
 import { removeTempDirSync } from './fixtures/tempDir'

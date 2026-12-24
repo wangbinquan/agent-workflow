@@ -16,14 +16,13 @@ import { randomBytes } from 'node:crypto'
 import { createInMemoryDb } from './helpers/sqliteDatabase'
 import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import { createUserWithIdentity } from './helpers/userIdentities'
-import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { initialGrantsForRole } from '../src/modules/identity-access/domain/initialGrants'
 import type { Role } from '@agent-workflow/shared'
 import { setOidcDefaultRole } from './helpers/auth/loginPolicy'
 import { createTestOidcProviders } from './helpers/auth/oidcProviders'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 function grantsOf(db: DbClient, userId: string): string[] {
   return (
     db.$client
@@ -97,7 +96,7 @@ describe('rfc312 默认授权覆盖 OIDC 自助建号', () => {
           expectedSubjectClaim: null,
         },
       },
-      createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
+      composeTestIdentityAccess(db),
     )
     return userId
   }

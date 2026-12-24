@@ -413,7 +413,7 @@ describe('RFC-370 Doctor native pairing and actual standalone root', () => {
     )
     expect(composition).toContain('readonly diagnostics: DoctorDiagnosticsFactory')
     expect(common).not.toMatch(
-      /Bun\.spawn|node:fs|Paths\.|getRuntimeDriver|composeFileDoctorConfigurationQueries/,
+      /Bun\.spawn|node:fs|Paths\.|getRuntimeDriver|createFileApplicationConfiguration/,
     )
   })
 })

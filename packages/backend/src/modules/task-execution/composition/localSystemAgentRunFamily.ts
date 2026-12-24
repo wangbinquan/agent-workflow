@@ -4,8 +4,9 @@ import type {
 } from '../infrastructure/local/nativeRunFamilyProviders'
 import {
   createLocalSystemAgentRunFamily,
-  type SystemAgentRunFamilySelectionInput,
+  type LocalSystemAgentRunFamilyInput,
   type LocalSystemAgentRuntimes,
+  type SystemAgentRunFamilySelectionInput,
 } from '../infrastructure/local/systemAgentRunFamily'
 
 /** RFC-489: the runtime-management providers of the native system agent run family (bootstrap passes them in). `Bind`
@@ -21,7 +22,7 @@ export interface LocalSystemAgentRunProviders<Bind> {
 /** Native facts and fake-run projection are selected only by an explicit root. RFC-422: the opener is
  * infrastructure/local/systemAgentRunFamily.ts. RFC-489: the runtime-management providers arrive from bootstrap. */
 export function composeLocalSystemAgentRunFamily<Bind>(
-  input: SystemAgentRunFamilySelectionInput,
+  input: LocalSystemAgentRunFamilyInput,
   providers: LocalSystemAgentRunProviders<Bind>,
 ) {
   return createLocalSystemAgentRunFamily(input, {

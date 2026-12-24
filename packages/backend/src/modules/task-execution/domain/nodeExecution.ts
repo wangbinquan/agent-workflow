@@ -30,6 +30,11 @@ export interface NodeStepRequest<K extends NodeKind = NodeKind> {
   readonly execution: NodeExecutionContextRef
 }
 
+/** Does the node run this time? A node on a branch that was not taken settles without running. */
+export type NodeBranchActivationDecision =
+  | Readonly<{ kind: 'active' }>
+  | Readonly<{ kind: 'inactive'; outcome: NodeStepOutcome }>
+
 /** W2-C keeps the legacy five-way result shape byte-for-byte. */
 export interface NodeStepOutcome {
   readonly kind: 'ok' | 'failed' | 'canceled' | 'awaiting_review' | 'awaiting_human'

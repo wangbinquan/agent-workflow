@@ -66,13 +66,9 @@ test('the commit session and the commit runner receive exactly the fields the sc
     binding.indexOf('runAgent: (request, launch) =>'),
     binding.indexOf('commitAgent: {'),
   )
+  // RFC-737: the task's facilities are named once (`withTaskRunFacilities`, see rfc737-task-execution-wiring-rules).
   for (const field of [
-    'observationInvocations: state.opts.observationInvocations,',
-    'memorySnapshots: state.opts.memorySnapshots,',
-    'memoryInjectionQueries: state.opts.memoryInjectionQueries,',
-    'runtimeSessionLeases: state.opts.runtimeSessionLeases,',
-    'runtimeRegistry: state.opts.runtimeRegistry,',
-    'persistence: state.opts.persistence,',
+    '...withTaskRunFacilities(state.opts, request),',
     '...(state.opts.signal ? { signal: state.opts.signal } : {}),',
   ])
     expect(runAgent).toContain(field)

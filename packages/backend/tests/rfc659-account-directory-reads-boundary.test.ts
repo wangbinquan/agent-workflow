@@ -36,7 +36,6 @@ import { DrizzleReviewNodeReviewerStore } from '@/modules/collaboration/infrastr
 import { createScheduledTaskPersistence } from '@/modules/integration/infrastructure/scheduledTaskPersistence'
 import { type MemoryCatalogBinding } from '@/modules/memory/composition'
 import { composeMemoryCatalogOperations } from '@/modules/memory/infrastructure/memoryCatalogOperations'
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import type { CommandContext } from '@/modules/identity-access/public/participants'
 import { admittedCommandContext } from './helpers/identityAccessAuthority'
 import { blindClauses, brokenPlaces, type PlacedLock } from '../../shared/tests/helpers/sourceLock'
@@ -55,9 +54,9 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { taskFixture, workflowFixture } from './helpers/model'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 import { createCapabilityTemplatePackageMutationOwner } from '@/modules/development-automation/composition/capabilityTemplateOperations'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = 'packages/backend/src/'
 const MODULES = `${SRC}modules/`
@@ -763,10 +762,7 @@ describeEachProvider('RFC-659 — the owner reads do what the removed statements
     await seedUser(db, 'u-mem-granted', 'active')
     await grant(db, 'u-mem-granted', 'resource-acl:bypass')
     await seedUser(db, 'u-mem-plain', 'active')
-    const identityAccess = createIdentityAccessRuntime({
-      db,
-      runtimeTests: composeDisabledOwnerRuntimeTests(),
-    })
+    const identityAccess = composeTestIdentityAccess(db)
     const contextOf = (userId: string) =>
       admittedCommandContext(identityAccess, { userId, source: 'session' }, NOW)
     const granted = await contextOf('u-mem-granted')

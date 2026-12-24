@@ -11,10 +11,7 @@ import {
 } from '@agent-workflow/shared'
 import { createInMemoryDb } from './helpers/sqliteDatabase'
 import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
-import {
-  createIdentityAccessRuntime,
-  type IdentityAccessRuntime,
-} from '../src/modules/identity-access/composition'
+import { type IdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import type { CommandContext } from '../src/modules/identity-access/public/participants'
 import { UpdateUserAccess } from '../src/modules/identity-access/application/commands/updateUserAccess'
 import {
@@ -34,6 +31,7 @@ import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
 import { createTestAuthRuntime } from './helpers/auth/authRuntime'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 describe('RFC-305 identity-access integration', () => {
   let db: DbClient
   let identityAccess: IdentityAccessRuntime
@@ -41,10 +39,7 @@ describe('RFC-305 identity-access integration', () => {
 
   beforeEach(() => {
     db = createInMemoryDb()
-    identityAccess = createIdentityAccessRuntime({
-      db,
-      runtimeTests: composeDisabledOwnerRuntimeTests(),
-    })
+    identityAccess = composeTestIdentityAccess(db)
     delegatedAttempt = 0
   })
 

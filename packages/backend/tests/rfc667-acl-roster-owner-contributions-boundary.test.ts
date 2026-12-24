@@ -205,15 +205,13 @@ const WIRING = {
       'constreader=bindResourcePackageTransactionReader(transaction,context.actor,input.accounts,input.capabilityTemplates,)',
     ],
   },
-  // The contributed types go to the owned ACL path, never the foreign one.
+  // The contributed types go to the owned ACL path, never the foreign one: only the types named here are foreign
+  // (RFC-737: which of the two answers is decided by `joinResourceAclEndpoints`, see rfc737-catalog-and-observation-rules).
   aclDispatch: {
     at: 'bootstrap/daemonModules/resourceCatalog.ts',
-    within: ['read: (actor, row) => {', 'notFoundCode: request.notFoundCode'],
-    says: [
-      'return ownedAcl.getResourceAcl(actor, type, row)',
-      'return ownedAcl.updateResourceAcl(actor, type, row, body, options)',
-    ],
-    never: [...CONTRIBUTED_TYPES.map((type) => `'${type}'`), [/foreign/i, 'foreignAcl.read']],
+    within: ['joinResourceAclEndpoints(ownedAcl, {', '})'],
+    says: ['development_adapter: developmentAdapterAcl,', '...digitalEmployeeAcl,'],
+    never: [...CONTRIBUTED_TYPES],
   },
   // The owner's CAS runs in the catalog's ACL write, and the catalog turns a PostgreSQL unique violation into
   // `resource-name-conflict` by constraint name — the contributed tables' names must stay listed.

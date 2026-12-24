@@ -32,6 +32,8 @@ import {
 } from './helpers/operationContext'
 import {
   composePostgresqlSystemOperations,
+  createPostgresqlAdminBackupCoordinator,
+  STAGED_RESTORES_ONLY,
   composeSystemOperations,
 } from '../src/modules/system-operations/composition'
 import { createPostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
@@ -171,6 +173,8 @@ async function appWithRoute(
             statementTimeoutMs: 30_000,
             idleTimeoutMs: 30_000,
           },
+          backup: createPostgresqlAdminBackupCoordinator,
+          restore: STAGED_RESTORES_ONLY,
           repositoryBackupPreparation,
           appHome,
         }),

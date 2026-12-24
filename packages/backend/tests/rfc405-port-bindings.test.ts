@@ -4,15 +4,12 @@
 // composition (task-level inheritance) that replaced the agent body inside nodeMechanics.ts.
 import { expect, test } from 'bun:test'
 import { join } from 'node:path'
-import {
-  createAgentNodeExecutionPorts,
-  withTaskRunFields,
-} from '@/modules/task-execution/composition/agentNodeExecution'
+import { withTaskRunFields } from '@/modules/task-execution/application/runTaskAgent'
+import { createAgentNodeExecutionPorts } from '@/modules/task-execution/composition/agentNodeExecution'
 import type {
   AgentRunLaunch,
   AgentRunRequest,
 } from '@/modules/task-execution/application/ports/agentNodeExecution'
-import { NOOP_AGENT_RUN_SETTLED_OBSERVER } from '@/modules/task-execution/application/ports/agentRunSettledObserver'
 import { findClarifyNode } from '@/modules/task-execution/domain/clarifyRules'
 import {
   computeRemaining,
@@ -318,7 +315,6 @@ test('task facts, policy, pools, observer and injection are read on use; rules a
   expect(ports.log).toBe(raw.log as never)
   expect(ports.agentSem).toBe(raw.agentSem as never)
 
-  expect(ports.observer).toBe(NOOP_AGENT_RUN_SETTLED_OBSERVER)
   const observer = { onAgentRunSettled: () => undefined }
   raw.opts.agentRunSettled = observer
   expect(ports.observer).toBe(observer as never)

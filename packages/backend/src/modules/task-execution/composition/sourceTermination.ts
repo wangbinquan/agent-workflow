@@ -10,6 +10,8 @@ import {
 } from '@/modules/task-execution/infrastructure/sourceTerminationParticipant'
 import { mintSourceTerminationEffectCapability } from '@/modules/task-execution/application/sourceTerminationCapability'
 
+export { finalizeKeepingClaim } from '@/modules/task-execution/application/sourceTerminationExecution'
+
 export function composeTaskSourceTermination(input: TaskSourceTerminationParticipantInput) {
   return {
     participant: createTaskSourceTerminationParticipant(input),

@@ -29,7 +29,11 @@ export async function resolveMergeConflicts(
   opts: MergeConflictRequest,
 ): Promise<MergeConflictResolution> {
   const { facts: task, log } = ports
-  const rt = await ports.runtime.internal(ports.runtimeSelection)
+  const rt = await ports.runtime.internal({
+    runtimeName: ports.config.mergeAgentRuntime,
+    deprecatedModel: ports.config.mergeAgentModel,
+    defaultRuntime: ports.config.defaultRuntime,
+  })
   const mergeNodeId = ports.template.mergeResolveNodeId(opts.nodeId, opts.iteration)
   const runAgent = async (
     _legacyPrompt: string,

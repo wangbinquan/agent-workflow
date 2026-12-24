@@ -22,10 +22,9 @@ import { createInMemoryDb } from './helpers/sqliteDatabase'
 import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import { createSession } from './helpers/auth/sessionStore'
 import { resolveActorWithWsCredential } from '@/modules/identity-access/infrastructure/local/localCredentialAdmission'
-import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { createTestAuthRuntime } from './helpers/auth/authRuntime'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 function seedUser(db: DbClient, id: string): void {
   db.$client
     .query(
@@ -75,7 +74,7 @@ describe('rfc312 T0 · WS 升级路径去重', () => {
       countedAuth,
       token,
       Buffer.from('daemon-token'),
-      createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
+      composeTestIdentityAccess(db),
       2_000,
     )
 
@@ -100,7 +99,7 @@ describe('rfc312 T0 · WS 升级路径去重', () => {
       createTestAuthRuntime({ db }),
       token,
       Buffer.from('daemon-token'),
-      createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
+      composeTestIdentityAccess(db),
       999_000,
     )
     const after = db.$client
@@ -117,7 +116,7 @@ describe('rfc312 T0 · WS 升级路径去重', () => {
       createTestAuthRuntime({ db }),
       bogus,
       Buffer.from('daemon-token'),
-      createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
+      composeTestIdentityAccess(db),
     )
     expect(resolved.actor).toBeNull()
     expect(resolved.credential.kind).toBe('session')
@@ -131,7 +130,7 @@ describe('rfc312 T0 · WS 升级路径去重', () => {
       createTestAuthRuntime({ db }),
       'daemon-token',
       Buffer.from('daemon-token'),
-      createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
+      composeTestIdentityAccess(db),
     )
     expect(resolved.credential).toEqual({ kind: 'daemon' })
     expect(counter.writes()).toBe(0)

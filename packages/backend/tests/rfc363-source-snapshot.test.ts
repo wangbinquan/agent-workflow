@@ -11,8 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
-import { admitDaemonIdentity } from '@/modules/identity-access/composition/authentication'
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
+import { admitDaemonIdentity } from '@/modules/identity-access/infrastructure/local/localCredentialAdmission'
 import { trustedContextMetadata } from './helpers/operationContext'
 import { repositoryPreparationRevision } from '@/modules/source-control/domain/repositoryPreparationFacts'
 import { createPublicRepositorySourceSeal } from '@/modules/source-control/infrastructure/publicRepositorySourceSeal'
@@ -21,8 +20,7 @@ import { createRepositoryPreparationJournal } from '@/modules/source-control/inf
 import { readRepositoryPreparationFactsFromJournal } from '@/modules/source-control/application/repositoryLaunchSnapshot'
 import type { FrozenRepositoryPreparationRef } from '@/modules/source-control/public/types'
 import { describeEachProvider } from './helpers/eachProvider'
-
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
 /** What the preparation step reads after a restart (`application/repositoryPreparation.ts`). */
 const preparationFacts = (
@@ -37,10 +35,7 @@ afterEach(() => {
 
 describeEachProvider('RFC-363 durable source facts', (harness) => {
   async function fixture() {
-    const identityAccess = createIdentityAccessRuntime({
-      runtimeTests: composeDisabledOwnerRuntimeTests(),
-      db: harness.db,
-    })
+    const identityAccess = composeTestIdentityAccess(harness.db)
     const identity = await admitDaemonIdentity(identityAccess)
     if (identity === null) throw new Error('daemon identity missing')
     const { authority } = identity

@@ -284,13 +284,8 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
   const boundCollaborationContext = taskExecutionProvider.collaboration
   const validationContext = taskExecutionProvider.validationContext
   const { scheduledTaskRuntime } = scheduledTasks
-  const {
-    webhookTerminalControl,
-    webhookDispatcher,
-    webhookDeliveryRuntime,
-    webhookTriggerService,
-    eventCenter,
-  } = integrationModules
+  const { webhookTerminalControl, webhookDeliveryRuntime, webhookTriggerService, eventCenter } =
+    integrationModules
   const { fusionOperations } = fusion
   const digitalEmployee = digitalEmployeeModules.module
   const executionContracts = digitalEmployeeModules.executionContracts
@@ -476,7 +471,6 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
       replay: composeWebhookDeliveryReplay({
         webhookDeliveryRuntime,
         digitalEmployeeEventCenter: eventCenter,
-        webhookDispatcher,
         webhookTerminalControl,
         work: input.applicationWork,
       }),
@@ -566,7 +560,6 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
         webhookIngressPersistence: integrationModules.webhookIngressPersistence,
         secretBox: input.secretBox,
         digitalEmployeeEventCenter: eventCenter,
-        webhookDispatcher,
         webhookTerminalControl,
         work: input.applicationWork,
         spool: input.webhookSpool,

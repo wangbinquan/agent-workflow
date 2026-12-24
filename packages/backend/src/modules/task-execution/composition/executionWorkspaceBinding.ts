@@ -1,5 +1,6 @@
 import type { TaskMechanicsState } from './taskMechanicsState'
 import type { ExecutionWorkspaceSession } from '../application/ports/executionWorkspaceSession'
+import { isolationRepositories } from '../engine/kernel/isolationEffectRequest'
 import { createExecutionWorkspaceSession } from '../infrastructure/executionWorkspaceSession'
 
 // One session per mechanics state object, exactly as the retired composition/isolationWorkspaceScene.ts side
@@ -30,12 +31,7 @@ export function createTaskWorkspaceSession(
       // RFC-725: the storage root is the selected factory's (source-control's), no longer the drive's app home.
       binding: {
         taskId: current.taskId,
-        repositories: current.repos.map((repo) => ({
-          repositoryRef: repo.repoPath,
-          workspaceRef: repo.worktreePath,
-          mount: repo.mountPath,
-          baseBranch: repo.baseBranch,
-        })),
+        repositories: isolationRepositories(current.repos),
       },
     }
   })

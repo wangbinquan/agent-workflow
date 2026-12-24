@@ -77,12 +77,12 @@ const orchestrator = (extra: Record<string, unknown> = {}) =>
     ...extra,
   }) as never
 
-test('hostInjection: the orchestrator is synthetic over the current family; any other agent comes from the session', async () => {
+test("an agent of the platform's own is described over the current family; any other agent comes from the session", async () => {
   const { raw, state, calls, family } = fixture()
   const ports = createAgentNodeExecutionPorts(state)
   // Read when the host asks: a family swapped after the ports were built is the one used.
   raw.opts.taskAgentRuns = family('family-2') as unknown
-  const synthetic = await ports.resources.hostInjection(orchestrator())
+  const synthetic = ports.resources.syntheticInjection(orchestrator())
   expect(synthetic.kind).toBe('ok')
   if (synthetic.kind === 'ok') {
     expect(synthetic.spec.agent.id).toBe(ORCHESTRATOR_AGENT_ID)
@@ -93,10 +93,10 @@ test('hostInjection: the orchestrator is synthetic over the current family; any 
   expect(calls['family-1:references']).toBeUndefined()
   expect(calls.injection).toBeUndefined()
   // An internal agent that declares managed resources keeps its typed failure.
-  const refused = await ports.resources.hostInjection(orchestrator({ skills: ['skill-1'] }))
+  const refused = ports.resources.syntheticInjection(orchestrator({ skills: ['skill-1'] }))
   expect(refused).toMatchObject({ kind: 'failed', message: 'internal-agent-resources-unsupported' })
 
-  const member = await ports.resources.hostInjection({ id: 'agent-7', name: 'member' } as never)
+  const member = await ports.resources.injection('agent-7')
   expect(calls.injection).toEqual(['agent-7'])
   expect(member).toEqual({ kind: 'failed', summary: 'gone', message: 'agent-not-found' })
 })

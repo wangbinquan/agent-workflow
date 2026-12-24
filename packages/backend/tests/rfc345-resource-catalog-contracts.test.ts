@@ -425,8 +425,17 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       resolve(sourceRoot, 'modules/resource-catalog/composition/resourceAcl.ts'),
       'utf8',
     )
-    expect(composition).toContain('createResourceAuthorizationApplication(')
-    expect(composition).toContain('createResourceGrantReadPort(db)')
+    // RFC-737: the visibility rules of a database handle are bound once, in infrastructure; everybody takes that binding.
+    expect(composition).toContain('authorization: resourceAuthorizationFor(db),')
+    const binding = readFileSync(
+      resolve(
+        sourceRoot,
+        'modules/resource-catalog/infrastructure/databaseResourceAuthorization.ts',
+      ),
+      'utf8',
+    )
+    expect(binding).toContain('createResourceAuthorizationApplication(')
+    expect(binding).toContain('createResourceGrantReadPort(db)')
     expect(composition).toContain('createResourceAclApplication<AclResourceType>({')
     // RFC-359 W4-D23c：分叉没有了——读 / 写端口各只剩中立的一份。带同步 after-write 钩子的
     // SQLite 专属装配（连同它背后 334 行的 sqliteResourceAclRepository.ts）已退役：它最后一个
@@ -973,16 +982,16 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     // (`sourcePortKindOf`) moved into the binding — four literals, three port readers.
     // RFC-420: the hydration and the source-port kind read are application/fanoutAgentResolution.ts on
     // the agent binding's second delegate — three literals, three port readers, two resolution readers.
+    // RFC-737: the host body itself chooses between the orchestrator and the session — two literals, four port readers.
     const literalReads = execution.split('taskExecutionResources.injection(').length - 1
     const bindingReaders = execution.split('ports.resources.injection(').length - 1
     const resolutionReaders = fanoutAgentResolution.split('await resources.injection(').length - 1
-    expect(literalReads).toBe(3)
-    expect(bindingReaders).toBe(3)
+    expect(literalReads).toBe(2)
+    expect(bindingReaders).toBe(4)
     expect(resolutionReaders).toBe(2)
     expect(literalReads - 2 + bindingReaders + resolutionReaders).toBe(6)
     expect(execution.split('resolveSyntheticTaskAgentInjection(').length - 1).toBe(3)
-    // RFC-406: the host's orchestrator / catalog choice is the agent binding's `hostInjection`.
-    expect(AGENT_BINDING_SOURCE).toContain('agent.id === ORCHESTRATOR_AGENT_ID')
+    expect(AGENT_BINDING_SOURCE).not.toContain('ORCHESTRATOR_AGENT_ID')
     expect(wrapperData).toContain('WrapperFanoutAgentResolution')
     expect(fanoutAgentResolution.split("return resolution.kind === 'ok'").length - 1).toBe(2)
     expect(wrapper).toContain('resolveFanoutAgent(agentResolutionResources(state), node)')
@@ -1018,7 +1027,7 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       'utf8',
     )
     const operations = readFileSync(
-      resolve(sourceRoot, 'modules/resource-catalog/composition/catalogOperationDescriptors.ts'),
+      resolve(sourceRoot, 'modules/resource-catalog/application/catalogOperationDescriptors.ts'),
       'utf8',
     )
     // RFC-672: the MCP resource kinds bind the catalog's descriptor operations through refs declared next to the routes.
@@ -1111,7 +1120,7 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       'utf8',
     )
     const operations = readFileSync(
-      resolve(sourceRoot, 'modules/resource-catalog/composition/catalogOperationDescriptors.ts'),
+      resolve(sourceRoot, 'modules/resource-catalog/application/catalogOperationDescriptors.ts'),
       'utf8',
     )
     // RFC-672: the MCP resource kinds bind the catalog's descriptor operations through refs declared next to the routes.
@@ -1214,7 +1223,7 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       'utf8',
     )
     const operations = readFileSync(
-      resolve(sourceRoot, 'modules/resource-catalog/composition/catalogOperationDescriptors.ts'),
+      resolve(sourceRoot, 'modules/resource-catalog/application/catalogOperationDescriptors.ts'),
       'utf8',
     )
     const publicTypes = readFileSync(
@@ -1335,7 +1344,7 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       'utf8',
     )
     const operations = readFileSync(
-      resolve(sourceRoot, 'modules/resource-catalog/composition/catalogOperationDescriptors.ts'),
+      resolve(sourceRoot, 'modules/resource-catalog/application/catalogOperationDescriptors.ts'),
       'utf8',
     )
     const publicTypes = readFileSync(
@@ -1496,7 +1505,7 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       'utf8',
     )
     const operations = readFileSync(
-      resolve(sourceRoot, 'modules/resource-catalog/composition/catalogOperationDescriptors.ts'),
+      resolve(sourceRoot, 'modules/resource-catalog/application/catalogOperationDescriptors.ts'),
       'utf8',
     )
     const publicTypes = readFileSync(
@@ -1633,7 +1642,7 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       'utf8',
     )
     const operations = readFileSync(
-      resolve(sourceRoot, 'modules/resource-catalog/composition/catalogOperationDescriptors.ts'),
+      resolve(sourceRoot, 'modules/resource-catalog/application/catalogOperationDescriptors.ts'),
       'utf8',
     )
     const publicTypes = readFileSync(
@@ -1855,7 +1864,7 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
         readFileSync(
           resolve(
             sourceRoot,
-            'modules/resource-catalog/composition/catalogOperationDescriptors.ts',
+            'modules/resource-catalog/application/catalogOperationDescriptors.ts',
           ),
           'utf8',
         ),
@@ -1879,7 +1888,7 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       'utf8',
     )
     const descriptorConstruction = readFileSync(
-      resolve(sourceRoot, 'modules/resource-catalog/composition/catalogOperationDescriptors.ts'),
+      resolve(sourceRoot, 'modules/resource-catalog/application/catalogOperationDescriptors.ts'),
       'utf8',
     )
     for (const aggregate of [
@@ -2012,7 +2021,7 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       const catalog = resource === 'mcp' ? 'mcp' : resource
       const operationPrefix = `${catalog}-catalog`
       const operations = readFileSync(
-        resolve(sourceRoot, 'modules/resource-catalog/composition/catalogOperationDescriptors.ts'),
+        resolve(sourceRoot, 'modules/resource-catalog/application/catalogOperationDescriptors.ts'),
         'utf8',
       )
       expect(operations).toContain(`${operationPrefix}.get-${resource}-acl.v1`)

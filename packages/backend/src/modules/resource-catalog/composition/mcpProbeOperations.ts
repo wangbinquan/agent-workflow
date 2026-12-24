@@ -25,9 +25,9 @@ export interface McpProbeEnvironment {
   readonly options: () => McpProbeOptions | undefined
 }
 
-/** RFC-538: without options the probe uses its own client factory and `Date.now`. */
+/** RFC-538: while `options` answers `undefined` the probe uses its own client factory and `Date.now`. */
 export function createMcpProbeEnvironment(
-  options: () => McpProbeOptions | undefined = () => undefined,
+  options: () => McpProbeOptions | undefined,
 ): McpProbeEnvironment {
   return Object.freeze({
     clock: () => (options()?.now ?? Date.now)(),

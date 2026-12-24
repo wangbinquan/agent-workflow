@@ -386,6 +386,7 @@ describeEachProvider('RFC-310 Digital Employee 冲突收口 System Mock E2E（�
           runtime: {
             eventCenter: eventCenter.participant,
             codecs: [developmentEmployeeRuntimeCodec],
+            detailProjectionParticipants: [],
             reactionExecution: legacyShapedReactionExecution(execution),
             platformWorkItems: platform,
           },

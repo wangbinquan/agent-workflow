@@ -4,7 +4,6 @@
 // 位置与组合文件的形状由一般规则管（rfc515-composition-assembly-only、RFC-376 的分层门）。
 import { describe, expect, test } from 'bun:test'
 
-import { requireTaskLaunchConfigurationInput } from '@/modules/task-execution/application/launchConfiguration'
 import {
   requireNodeRunPromptContentEffects,
   requireNodeRunPromptOperations,
@@ -93,26 +92,13 @@ describe('RFC-510 ④ 端口完整性核对', () => {
     )
   })
 
-  test('输出校验与启动配置：内容接收方的 resolve / readUtf8，读取器的种类与 read', () => {
+  test('输出校验：内容接收方的 resolve / readUtf8', () => {
     expect(() =>
       requirePortOutputValidationContent(methods(['resolve', 'readUtf8']) as never),
     ).not.toThrow()
     expect(() => requirePortOutputValidationContent(methods(['resolve']) as never)).toThrow(
       new TypeError('Port output validation requires a complete content receiver'),
     )
-    for (const kind of ['local-sync', 'selected'])
-      expect(() =>
-        requireTaskLaunchConfigurationInput({ kind, queries: { read: fn } }),
-      ).not.toThrow()
-    for (const input of [
-      { kind: 'other', queries: { read: fn } },
-      { kind: 'selected', queries: null },
-      { kind: 'local-sync', queries: undefined },
-      { kind: 'selected', queries: {} as never },
-    ])
-      expect(() => requireTaskLaunchConfigurationInput(input)).toThrow(
-        new TypeError('task-launch-configuration-incomplete'),
-      )
   })
 
   test('运行选择：根选择的命名空间与两个运行族工厂、每次驱动的配置引用、选定的运行绑定', () => {

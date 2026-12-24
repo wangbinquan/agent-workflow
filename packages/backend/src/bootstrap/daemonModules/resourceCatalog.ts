@@ -37,6 +37,7 @@ import { composeResourceCatalogFor } from '@/modules/resource-catalog/compositio
 import {
   composeForeignResourceAclFor,
   composeOwnedResourceAclEndpoints,
+  joinResourceAclEndpoints,
 } from '@/modules/resource-catalog/composition/resourceAcl'
 import { composeSkillCatalogBoot } from '@/modules/resource-catalog/composition/skillCatalogBoot'
 import { selectSkillContentDependencies } from '@/modules/resource-catalog/composition/skillContentBinding'
@@ -57,10 +58,6 @@ import {
 type ResourceAclRow = Parameters<
   ReturnType<typeof composeResourceCatalogFor>['authorization']['canViewResource']
 >[2]
-type DigitalEmployeeAclResourceType = Extract<
-  AclResourceType,
-  'employee_definition' | 'employee_tool' | 'employee_job_template'
->
 
 export function composeDaemonResourceCatalogModules(input: {
   readonly db: PersistenceDb
@@ -255,6 +252,10 @@ export function composeDaemonResourceCatalogModules(input: {
       aclChangeNotice,
     }),
   })
+  const aclEndpoints = joinResourceAclEndpoints(ownedAcl, {
+    development_adapter: developmentAdapterAcl,
+    ...digitalEmployeeAcl,
+  })
   const developmentAclRoutes = Object.freeze({
     mount(request: {
       readonly app: Parameters<typeof mountAclEndpoints>[0]
@@ -270,23 +271,11 @@ export function composeDaemonResourceCatalogModules(input: {
         load: request.load,
         canView: (actor, row) =>
           resourceCatalog.authorization.canViewResource(actor, request.type, row),
-        read: (actor, row) => {
-          const type = request.type
-          if (type === 'development_adapter')
-            return developmentAdapterAcl.getResourceAcl(actor, type, row)
-          if (isDigitalEmployeeAclType(type))
-            return digitalEmployeeAcl[type].getResourceAcl(actor, type, row)
-          return ownedAcl.getResourceAcl(actor, type, row)
-        },
-        update: (actor, row, body, updatedAt) => {
-          const type = request.type
-          const options = { ...(updatedAt === undefined ? {} : { updatedAt }) }
-          if (type === 'development_adapter')
-            return developmentAdapterAcl.updateResourceAcl(actor, type, row, body, options)
-          if (isDigitalEmployeeAclType(type))
-            return digitalEmployeeAcl[type].updateResourceAcl(actor, type, row, body, options)
-          return ownedAcl.updateResourceAcl(actor, type, row, body, options)
-        },
+        read: (actor, row) => aclEndpoints.getResourceAcl(actor, request.type, row),
+        update: (actor, row, body, updatedAt) =>
+          aclEndpoints.updateResourceAcl(actor, request.type, row, body, {
+            ...(updatedAt === undefined ? {} : { updatedAt }),
+          }),
         notFoundCode: request.notFoundCode,
       })
     },
@@ -321,9 +310,4 @@ export function composeDaemonResourceCatalogModules(input: {
   })
 }
 
-function isDigitalEmployeeAclType(type: string): type is DigitalEmployeeAclResourceType {
-  return (
-    type === 'employee_definition' || type === 'employee_tool' || type === 'employee_job_template'
-  )
-}
 export type DaemonResourceCatalogModules = ReturnType<typeof composeDaemonResourceCatalogModules>

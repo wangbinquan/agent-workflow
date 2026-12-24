@@ -7,7 +7,6 @@ import { removeTempDirSync } from './fixtures/tempDir'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { useScopedEnv } from './helpers/scopedEnv'
 const scopedEnv = useScopedEnv()
 let prevHome: string | undefined
@@ -19,7 +18,7 @@ async function createUserCommandFixture() {
     { runUserCommand },
     { createAuthRuntimeFor, hashPassword },
     { openDb },
-    { createIdentityAccessRuntime },
+    { composeTestIdentityAccess },
     { composeIdentityUserOperations },
     { resolveMigrationsFolder },
     { Paths },
@@ -28,7 +27,7 @@ async function createUserCommandFixture() {
     import('../src/cli/userBootstrap'),
     import('../src/modules/identity-access/composition'),
     import('./helpers/sqliteDatabase'),
-    import('../src/modules/identity-access/composition'),
+    import('./helpers/identityAccessRuntime'),
     import('../src/modules/identity-access/composition/userOperations'),
     import('../src/platform/persistence/migration/migrationsFolder'),
     import('../src/platform/configuration/installationPaths'),
@@ -37,11 +36,12 @@ async function createUserCommandFixture() {
   const db = openDb({ path: Paths.db, migrationsFolder })
   // RFC-639: the callback is required; the standalone CLI bootstrap passes a no-op (no live WS credential cache).
   const auth = createAuthRuntimeFor({ db, onCredentialRevoked: () => undefined })
-  const identityAccess = createIdentityAccessRuntime({
-    db,
-    runtimeTests: composeDisabledOwnerRuntimeTests(),
+  const identityAccess = composeTestIdentityAccess(db)
+  const operations = composeIdentityUserOperations({
+    auth,
+    identityAccess,
+    afterDisabled: async () => {},
   })
-  const operations = composeIdentityUserOperations({ auth, identityAccess })
   const operator = (await identityAccess.localOperator.forUser(SYSTEM_USER_ID))!
 
   return (args: string[]) =>

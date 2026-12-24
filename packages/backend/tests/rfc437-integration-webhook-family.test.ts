@@ -8,17 +8,14 @@
 //    限流先于读正文、读正文先于解封密钥）与落库的投递状态；绑定把每个结果映射回原状态码与响应体。
 // ③ 投递重放用例（自 routes/webhookDeliveries.ts 抽出）：每条错误码、三种标记结论、终态唤醒、
 //    通知失败被吞、重放事件不带去重 UUID、重放链指回根投递。
-// ④ 重放可用性：缺事件中心或分发器不支持事件中心投递时 composition 不构造用例，绑定先于读投递报 409；
-//    生产应用里重放已接线，Webhook 管理面路由的元数据不变。
+// ④ 生产应用里重放已接线，Webhook 管理面路由的元数据不变。
 import { memoryWebhookDeliverySpool } from './helpers/applicationWorkFixture'
 import { createApplicationWork } from '@/platform/background/applicationWork'
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
-import { Hono, type Context } from 'hono'
+import { Hono } from 'hono'
 
-import { buildActor } from './helpers/auth/actor'
-import type { EventCenterModule } from '@/modules/event-center/application/ports/eventCenterModule'
 import type { AcceptedVerifiedDelivery } from '@/modules/integration/application/acceptVerifiedWebhookDelivery'
 import type { VerifiedWebhookDeliveryInput } from '@/modules/integration/application/acceptVerifiedWebhookDelivery'
 import type { WebhookDeliveryInsertInput } from '@/modules/integration/application/ports/webhookDeliveryPersistence'
@@ -38,11 +35,6 @@ import {
   SlidingWindowLimiter,
   type WebhookRateLimiters,
 } from '@/modules/integration/application/webhookRateLimiter'
-import {
-  composeWebhookDeliveryReplay,
-  composeWebhookIngressTransport,
-} from '@/modules/integration/composition/webhookIngress'
-import { mountWebhookDeliveryRoutes } from '@/modules/integration/inbound/http/webhookDeliveryRoutes'
 import { mountWebhookIngressRoutes } from '@/modules/integration/inbound/http/webhookIngressRoutes'
 import { errorHandler } from '@/platform/http/errorResponse'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -142,11 +134,8 @@ describe('RFC-437 —— Webhook 家族的位置与依赖', () => {
     )
   })
 
-  test('重放绑定先判可用性再读投递；bootstrap/httpRoutes.ts 经 integration composition 挂载四个绑定', () => {
+  test('重放绑定不接触事件中心与分发器；bootstrap/httpRoutes.ts 经 integration composition 挂载四个绑定', () => {
     const binding = moduleFile('inbound/http/webhookDeliveryRoutes.ts')
-    const unavailable = binding.indexOf("'webhook-ingress-unavailable'")
-    expect(unavailable).toBeGreaterThan(-1)
-    expect(unavailable).toBeLessThan(binding.indexOf('replay.replay('))
     expect(binding).not.toContain('EventCenterModule')
     expect(binding).not.toContain('WebhookDispatcher')
     const server = readFileSync(join(SRC, 'bootstrap/httpRoutes.ts'), 'utf8')
@@ -527,22 +516,10 @@ describe('RFC-437 —— 入站绑定的结果映射', () => {
 
   test('没有接收器时不挂载入站面', async () => {
     const app = new Hono()
-    mountWebhookIngressRoutes(app, {})
+    mountWebhookIngressRoutes(app, { receiver: null })
     const res = await app.request('/webhooks/gitlab/aw_whk_tok', { method: 'POST', body: '{}' })
     expect(res.status).toBe(404)
     expect(await res.text()).not.toContain('"error"')
-  })
-
-  test('装配：缺密钥箱或已验证接收时不构造接收器', () => {
-    const persistence = {} as unknown as WebhookIngressPersistence
-    expect(
-      composeWebhookIngressTransport({
-        work: createApplicationWork().work,
-        spool: memoryWebhookDeliverySpool(),
-        webhookIngressPersistence: persistence,
-        crewStationEvents: null,
-      }).receiver,
-    ).toBe(undefined)
   })
 })
 
@@ -767,76 +744,7 @@ describe('RFC-437 —— 投递重放用例', () => {
 // ④ 重放可用性与生产接线
 // ---------------------------------------------------------------------------
 
-const EVENT_CENTER = {
-  commands: { observe: async () => ({ deliveryCount: 0, deliveryIds: [] }) },
-  worker: { runOneNotification: async () => 'idle' },
-  observerControl: { nudgeSource: () => false },
-} as unknown as EventCenterModule
-const RUNTIME = {} as unknown as WebhookDeliveryRuntime
-
-describe('RFC-437 —— 重放可用性', () => {
-  test('缺事件中心或缺分发器：不构造重放用例', () => {
-    const dispatcher: WebhookDispatcher = { dispatchSubscription: async () => {} }
-    expect(
-      composeWebhookDeliveryReplay({
-        work: createApplicationWork().work,
-        webhookDeliveryRuntime: RUNTIME,
-        webhookDispatcher: dispatcher,
-      }),
-    ).toBeUndefined()
-    expect(
-      composeWebhookDeliveryReplay({
-        work: createApplicationWork().work,
-        webhookDeliveryRuntime: RUNTIME,
-        digitalEmployeeEventCenter: EVENT_CENTER,
-      }),
-    ).toBeUndefined()
-    expect(
-      composeWebhookDeliveryReplay({
-        work: createApplicationWork().work,
-        webhookDeliveryRuntime: RUNTIME,
-        digitalEmployeeEventCenter: EVENT_CENTER,
-        webhookDispatcher: dispatcher,
-      }),
-    ).toBeDefined()
-  })
-
-  test('不可用时绑定先于读投递报 409 webhook-ingress-unavailable', async () => {
-    let reads = 0
-    const runtime = {
-      queries: {
-        get: async () => {
-          reads++
-          return null
-        },
-      },
-    } as unknown as WebhookDeliveryRuntime
-    const app = new Hono()
-    const admin = buildActor({
-      user: {
-        id: 'rfc437-admin',
-        username: 'rfc437-admin',
-        displayName: 'Admin',
-        role: 'admin',
-        status: 'active',
-      },
-      source: 'session',
-    })
-    app.use('*', async (c: Context, next) => {
-      c.set('actor', admin)
-      await next()
-    })
-    app.onError(errorHandler)
-    mountWebhookDeliveryRoutes(app, { webhookDeliveryRuntime: runtime })
-    const res = await app.request('/api/webhook-deliveries/missing/replay', { method: 'POST' })
-    expect(res.status).toBe(409)
-    expect(((await res.json()) as { code?: string }).code).toBe('webhook-ingress-unavailable')
-    expect(reads).toBe(0)
-  })
-})
-
 const DAEMON_TOKEN = 'c'.repeat(64)
-// 与 RFC-257 的 HTTP 用例同形：显式给出分发器，生产装配据此构造重放用例。
 const SCOPE_DISPATCHER: WebhookDispatcher = { dispatchSubscription: async () => {} }
 
 async function adminSession(db: PersistenceDb, username: string): Promise<string> {

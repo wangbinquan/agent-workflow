@@ -146,11 +146,17 @@ function operations(harness: ProviderHarness): CollaborationRouteOperations {
       ),
     }),
   )
+  const followupGenerator = {
+    generate: async (): Promise<string> => {
+      throw new Error('no follow-up is generated in this suite')
+    },
+  }
   return harness.capabilities.isolation === 'exclusive'
     ? composeCollaborationRouteOperations(
         withO2Closure({
           db,
           context,
+          followupGenerator,
           clarifyFollowups,
           realtime: testTaskRealtimeTopic(),
           work: openApplicationWork(),
@@ -160,6 +166,7 @@ function operations(harness: ProviderHarness): CollaborationRouteOperations {
         withO2Closure({
           db,
           context,
+          followupGenerator,
           clarifyFollowups,
           realtime: testTaskRealtimeTopic(),
           work: openApplicationWork(),

@@ -38,8 +38,7 @@ import {
 } from '@/modules/task-execution/public/participants'
 import type { TaskRecoveryOperations } from '@/modules/task-execution/application/ports/taskRecoveryOperations'
 import { TaskExecutionError } from '@/modules/task-execution/application/taskExecutionError'
-import { resolveTaskSubagentLiveCapture } from '@/modules/task-execution/application/launchConfiguration'
-import { resolveTaskLaunchRuntimeConfiguration } from '@/modules/task-execution/application/launchConfiguration'
+import { resolveTaskStartLaunchConfiguration } from '@/modules/task-execution/application/launchConfiguration'
 import type { TaskLaunchConfigurationQueries } from '@/modules/task-execution/application/ports/taskLaunchConfiguration'
 import type { WorkspacePresenceQueries } from '@/modules/source-control/public/queries'
 import {
@@ -195,8 +194,7 @@ export function composeTestTaskDriveFactory(input: {
         source === undefined
           ? await input.refreshLaunchConfig?.()
           : {
-              ...(await resolveTaskLaunchRuntimeConfiguration(source)),
-              subagentLiveCapture: await resolveTaskSubagentLiveCapture(source),
+              ...(await resolveTaskStartLaunchConfiguration(source)),
               ...input.deps.launchConfigurationOverrides,
             }
       const deps = { ...input.deps, ...fresh }
@@ -207,14 +205,7 @@ export function composeTestTaskDriveFactory(input: {
         ...(deps.subagentLiveCapture === undefined
           ? {}
           : { subagentLiveCapture: deps.subagentLiveCapture }),
-        ...runtimeConfigOpts(
-          source === undefined
-            ? deps
-            : {
-                ...fresh,
-                memoryDistillEnqueuer: input.deps.memoryDistillEnqueuer,
-              },
-        ),
+        ...runtimeConfigOpts(source === undefined ? deps : { ...fresh }),
       }
     },
     lifecycle: createDatabaseTaskDriverLifecyclePort({

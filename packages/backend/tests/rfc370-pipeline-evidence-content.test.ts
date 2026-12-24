@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describeEachProvider } from './helpers/eachProvider'
 import { buildPr3Fixture } from './helpers/rfc310Pr3Fixture'
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
+import type { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
 import { composeDevelopmentAutomation } from '@/modules/development-automation/composition'
 import { composeDevelopmentMissionOperations } from '@/modules/development-automation/composition/missionOperations'
@@ -32,8 +32,8 @@ import {
 import { evidenceArtifactsWith } from './helpers/evidenceSelections'
 import { EvidenceStore } from '@/modules/development-automation/infrastructure/local/fileEvidenceStore'
 import { createMaintenanceStateStore } from '@/modules/system-operations/composition/maintenanceState'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const roots: string[] = []
 const identityRuntimes: ReturnType<typeof createIdentityAccessRuntime>[] = []
 afterEach(async () => {
@@ -101,10 +101,7 @@ describeEachProvider('RFC-370 selected Mission evidence contents', (harness) => 
       createdAt: 1,
       updatedAt: 1,
     })
-    const identityAccess = createIdentityAccessRuntime({
-      runtimeTests: composeDisabledOwnerRuntimeTests(),
-      db: harness.db,
-    })
+    const identityAccess = composeTestIdentityAccess(harness.db)
     identityRuntimes.push(identityAccess)
     const admitted = await admitTestDirectAuthority(identityAccess.directAuthority, {
       userId: 'u-1',

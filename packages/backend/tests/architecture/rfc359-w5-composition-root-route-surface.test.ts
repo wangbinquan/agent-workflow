@@ -48,11 +48,8 @@ describeEachProviderHttpApplication(
     opencodeVersion: 'test',
     dbVersion: 1,
     tempPrefix: 'aw-rfc359-root-surface-',
-    // 必须显式给：webhook 入站面是**两个根所有权不同**的那一组——PG 根自己构造 dispatcher，
-    // SQLite 根当依赖收（生产里由 `cli/start.ts:2806-2808` 注入）。不给的话
-    // `mountWebhookIngressRoutes` 在 SQLite 那侧自我跳过，比出来的差异是**夹具**造成的、
-    // 不是两个根真的不一样——第一次跑本守卫时正是这么假红了一次。
-    // 事件中心两个根都按缺省装，不用注入。
+    // webhook 入站面的路由由部署方式决定（hosted 没有这一面，RFC-737 起由组合根一处说明），与引擎无关；
+    // 这里给一个什么都不发的 dispatcher，只是让本文件不真的派发。事件中心两个根都按缺省装，不用注入。
     webhookDispatcher: { dispatchSubscription: async () => {} } satisfies WebhookDispatcher,
   },
   (scope) => {

@@ -286,8 +286,7 @@ export function composeSystemOperations(deps: {
       contract: deps.contract,
       schemaHistory: deps.schemaHistory,
       databaseConfig: { provider: 'sqlite' } as DatabaseConfig,
-      liveSchema: null,
-      normalization: [],
+      ...STAGED_RESTORES_ONLY,
       members: deps.members,
     },
   })
@@ -302,6 +301,15 @@ export function composeSystemOperations(deps: {
   })
 }
 
+/** RFC-715: what drives a restore: the schema it must end at, and what the owners put in order afterwards. */
+interface RestoreDrivers {
+  readonly liveSchema: RuntimeSchemaBinding | null
+  readonly normalization: readonly RestoreNormalizationParticipant[]
+}
+
+/** A running daemon accepts, lists and cancels restores; the start-up step of the next process drives them. */
+export const STAGED_RESTORES_ONLY: RestoreDrivers = { liveSchema: null, normalization: [] }
+
 /** Compose the full PostgreSQL administration surface against the already
  * verified target runtime. No SQLite handle or fallback enters this path. */
 export function composePostgresqlSystemOperations(deps: {
@@ -315,17 +323,16 @@ export function composePostgresqlSystemOperations(deps: {
    * ——逻辑快照 / 逻辑还原目标与 advisory lock。
    */
   readonly db: PersistenceDb
-  /** RFC-432: the deployment's backup coordinator factory; other callers get the local coordinator. */
-  readonly backup?: PostgresqlBackupCoordinatorFactory
+  /** RFC-432: the coordinator factory of the deployment; the command line names the local one. */
+  readonly backup: PostgresqlBackupCoordinatorFactory
   readonly databaseConfig: Extract<DatabaseConfig, { provider: 'postgresql' }>
   readonly repositoryBackupPreparation: RepositoryBackupPreparation
   readonly appHome?: string
   readonly lockPath?: string
   readonly contract: LogicalSchemaContract
   readonly plan?: PostgresqlSchemaPlan
-  /** RFC-715: only an assembly that drives restores passes these (the CLI); the daemon stages and lists. */
-  readonly liveSchema?: RuntimeSchemaBinding
-  readonly restoreNormalization?: readonly RestoreNormalizationParticipant[]
+  /** RFC-715: what restores are driven with (the command line), or `STAGED_RESTORES_ONLY` (the daemon). */
+  readonly restore: RestoreDrivers
   /**
    * RFC-717: the archive members (bootstrap binds the owners' participants) — the backup's members and the restore
    * door's skills payload check (`POST /api/restore`), also in the daemon.
@@ -350,14 +357,14 @@ export function composePostgresqlSystemOperations(deps: {
       contract,
       schemaHistory: deps.schemaHistory,
       databaseConfig: deps.databaseConfig,
-      liveSchema: deps.liveSchema ?? null,
-      normalization: deps.restoreNormalization ?? [],
+      liveSchema: deps.restore.liveSchema,
+      normalization: deps.restore.normalization,
       members: deps.members,
     },
   })
-  // RFC-370 / RFC-426: the hosted platform backup when the deployment selects one, otherwise the local PostgreSQL
-  // backup — manual and scheduled backups alike.
-  const backup = (deps.backup ?? createPostgresqlAdminBackupCoordinator)({
+  // RFC-370 / RFC-426: one coordinator for manual and scheduled backups: the hosted platform's, or the local
+  // PostgreSQL backup.
+  const backup = deps.backup({
     headContract: deps.headContract,
     schemaHistory: deps.schemaHistory,
     contract,
@@ -462,8 +469,8 @@ function composePostgresqlLocalSystemOperations({
     appHome,
     lockPath: Paths.lock,
     contract,
-    liveSchema: restore.liveSchema,
-    restoreNormalization: restore.normalization,
+    backup: createPostgresqlAdminBackupCoordinator,
+    restore: { liveSchema: restore.liveSchema, normalization: restore.normalization },
     members: restore.members,
   })
   const prepareRestoreArtifact = async (path: string) => module.artifacts.ingestLocalPath(path)
@@ -503,11 +510,8 @@ function composeSqliteLocalSystemOperations({
     (database ??= sqliteRuntime.openClient({
       migrationsFolder: '',
     }))
-  const resolveBackupPreparation = async (): Promise<RepositoryBackupPreparation> => {
-    if (composedBackupPreparation !== null) return composedBackupPreparation
-    composedBackupPreparation = repositoryBackupPreparationFactory(await resolveDatabase())
-    return composedBackupPreparation
-  }
+  const resolveBackupPreparation = async (): Promise<RepositoryBackupPreparation> =>
+    (composedBackupPreparation ??= repositoryBackupPreparationFactory(await resolveDatabase()))
   const repositoryBackupPreparation =
     injectedBackupPreparation ??
     Object.freeze({

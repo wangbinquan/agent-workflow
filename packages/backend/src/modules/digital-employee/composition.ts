@@ -8,6 +8,12 @@ import {
 } from './application/authoringService'
 import { DigitalEmployeeRuntimeService } from './application/runtimeService'
 import { createEmployeeDefinitionViewProjection } from './application/employeeDefinitionView'
+import { createAuthoringAccessQueries } from './application/authoringAccess'
+import { createAuthoringCommands, createAuthoringQueries } from './application/authoringViews'
+import { createEmployeeCaseRuntime } from './application/caseDocuments'
+import { createInputUploadOperations } from './application/inputUploads'
+import { decodePlatformToolCatalog } from './application/platformToolCatalog'
+import { decodeTypePackage } from './application/typePackageCodec'
 import type {
   EmployeeInputArtifactPort,
   EmployeeRetryLimitsPort,
@@ -48,20 +54,6 @@ import {
 } from './composition/writerCutover'
 import type { DigitalEmployeeWriterInstallation } from './application/ports/writerCutoverPersistence'
 import { createDigitalEmployeeWriterCutoverPersistence } from './infrastructure/writerCutoverPersistence'
-import { z } from 'zod'
-import { utf16MaxLength } from '@agent-workflow/shared'
-import {
-  contractValidationCheckSchema,
-  employeeTypePackageDescriptorSchema,
-  workContractSchema,
-} from './domain/model'
-import {
-  employeeTypeRefSchema,
-  exactResourceRefSchema,
-  toolRegistrationContentSchema,
-  toolValidationReceiptSchema,
-} from './domain/model'
-import type { EmployeeTypeRuntimePackage } from './domain/model'
 import type {
   EmployeeCaseDetailProjectionParticipant,
   EmployeeTypePackageRegistration,
@@ -69,15 +61,11 @@ import type {
   EmployeeTypeContextCodec,
   EmployeeTypeReactionCodec,
 } from './public/types'
-import type { EmployeeCaseProjectionDocument } from './application/ports/caseRuntime'
 import type {
   DigitalEmployeeModule,
   DigitalEmployeeModuleWithRuntime,
-  JobTemplateView,
-  ToolRegistrationView,
 } from './application/ports/digitalEmployeeModule'
 import type { DigitalEmployeePlatformToolCatalogParticipant } from './public/types'
-import type { DigitalEmployeePlatformToolCatalog } from './application/ports/authoringStore'
 import type { DigitalEmployeeMaintenanceCommands } from './public/commands'
 import { createDigitalEmployeeIntegrationTriggerParticipantIn } from './infrastructure/integrationTriggerParticipant'
 
@@ -159,27 +147,21 @@ type EmployeeTypeRuntimeCodec = EmployeeTypeContextCodec &
 export interface DigitalEmployeeCompositionOptions {
   readonly appHome: string
   readonly typePackages: readonly EmployeeTypePackageRegistration[]
-  /** Explicit Bun-dev escape hatch; normal start and embedded builds stay immutable. */
-  readonly connectionCatalog?: ToolConnectionCatalogPort
+  readonly connectionCatalog: ToolConnectionCatalogPort
   /** RFC-522: the deployment states both artifact stores; composition never builds a local one. */
   readonly programArtifacts: ProgramArtifactPort
   readonly inputArtifacts: EmployeeInputArtifactPort
   readonly executionContracts: ExecutionContractParticipant
-  readonly platformTools?: DigitalEmployeePlatformToolCatalogParticipant
+  readonly platformTools: DigitalEmployeePlatformToolCatalogParticipant
   readonly onAutomaticUpgradeIssue?: (issue: AutomaticTypeUpgradeIssue) => void
   /** Read-only projection of Settings -> Limits; never employee-local config. */
-  readonly retryLimits?: EmployeeRetryLimitsPort
-  /**
-   * RFC-317 T41（DE-01）—— 旧 Mission 的排空视图。可选：只有迁移报告用得到它，
-   * 没接线时报告说「零条待排空」而不是去猜 development 的表长什么样。
-   * 装配方（cli/start.ts）传入 development-automation 的实现。
-   */
+  readonly retryLimits: EmployeeRetryLimitsPort
   readonly runtime?: {
     readonly eventCenter: EventCenterParticipant
     readonly reactionExecution: DigitalEmployeeReactionExecutionProvider
-    readonly platformWorkItems?: PlatformWorkItemExecutionPort
+    readonly platformWorkItems: PlatformWorkItemExecutionPort
     readonly codecs: readonly EmployeeTypeRuntimeCodec[]
-    readonly detailProjectionParticipants?: readonly EmployeeCaseDetailProjectionParticipant[]
+    readonly detailProjectionParticipants: readonly EmployeeCaseDetailProjectionParticipant[]
     readonly workerId?: string
   }
   /**
@@ -251,179 +233,18 @@ export function createEmployeeReactionRoundQueries(
 // RFC-517: Intent's platform inventory participant (and its authorization face) lives in application.
 export { composeDigitalEmployeePlatformInventoryParticipant } from './application/platformInventoryParticipant'
 
-function runtimePackageOf(
-  registration: EmployeeTypePackageRegistration,
-): EmployeeTypeRuntimePackage {
-  const descriptor = employeeTypePackageDescriptorSchema.parse(
-    JSON.parse(registration.descriptorJson) as unknown,
-  )
-  const programUpgradeResultSchema = z
-    .object({
-      runtimeKind: z.enum(['bash', 'node', 'python']),
-      source: z.string().min(1).check(utf16MaxLength(5_000_000)),
-    })
-    .strict()
-  return {
-    descriptor,
-    parseWorkScope(input) {
-      return JSON.parse(registration.parseWorkScopeJson(JSON.stringify(input))) as unknown
-    },
-    summarizeWorkScope(scope, locale) {
-      return registration.summarizeWorkScopeJson(JSON.stringify(scope), locale)
-    },
-    validateContractFixture(input) {
-      return z
-        .array(contractValidationCheckSchema)
-        .parse(
-          JSON.parse(registration.validateContractFixtureJson(JSON.stringify(input))) as unknown,
-        )
-    },
-    ...(registration.upgradeProgramSourceJson === undefined
-      ? {}
-      : {
-          upgradeProgramSource(input) {
-            const request = {
-              sourceContract: workContractSchema.parse(input.sourceContract),
-              targetContract: workContractSchema.parse(input.targetContract),
-              implementation: input.implementation,
-              source: input.source,
-            }
-            const resultJson = registration.upgradeProgramSourceJson!(JSON.stringify(request))
-            return resultJson === null
-              ? null
-              : programUpgradeResultSchema.parse(JSON.parse(resultJson) as unknown)
-          },
-        }),
-  }
-}
-
-function toolView(
-  record: Awaited<ReturnType<DigitalEmployeeAuthoringService['listTools']>>[number],
-): ToolRegistrationView {
-  return {
-    id: record.id,
-    typeRef: record.typeRef,
-    workItemRef: record.workItemRef,
-    content: record.content,
-    validationReceipt: record.validationReceipt,
-    publishedRevision: record.publishedRevision,
-    state:
-      record.retiredAt !== null
-        ? 'retired'
-        : record.publishedRevision === null
-          ? 'draft'
-          : 'published',
-    origin: record.origin ?? 'custom',
-    editable: record.origin !== 'platform',
-    selection: record.selection ?? 'selectable',
-    ownerUserId: record.origin === 'platform' ? null : record.ownerUserId,
-    visibility: record.origin === 'platform' ? 'public' : record.visibility,
-    createdAt: record.createdAt,
-    updatedAt: record.updatedAt,
-  }
-}
-
-const platformToolDraftSchema = z
-  .object({
-    id: z.string().min(1).check(utf16MaxLength(500)),
-    typeRef: employeeTypeRefSchema,
-    workItemRef: z.string().min(1).check(utf16MaxLength(160)),
-    content: toolRegistrationContentSchema,
-    validationReceipt: toolValidationReceiptSchema,
-    publishedRevision: z.number().int().positive().nullable(),
-    ownerUserId: z.string().nullable(),
-    // RFC-330 —— 平台目录项没有 ACL 行，恒 public（参与者 JSON 里不带这一列）。
-    visibility: z.enum(['private', 'public']).default('public'),
-    createdAt: z.number().int().nonnegative(),
-    updatedAt: z.number().int().nonnegative(),
-    retiredAt: z.number().int().nonnegative().nullable(),
-    origin: z.literal('platform'),
-    selection: z.enum(['selectable', 'automatic']),
-  })
-  .strict()
-
-const platformToolRevisionSchema = z
-  .object({
-    ref: exactResourceRefSchema,
-    content: toolRegistrationContentSchema,
-    contentDigest: z.string().regex(/^[a-f0-9]{64}$/),
-    validationReceipt: toolValidationReceiptSchema,
-    state: z.enum(['published', 'retired']),
-    publishedAt: z.number().int().nonnegative(),
-    publishedBy: z.string().nullable(),
-  })
-  .strict()
-
-function platformToolCatalogOf(
-  participant: DigitalEmployeePlatformToolCatalogParticipant | undefined,
-): DigitalEmployeePlatformToolCatalog {
-  if (participant === undefined) {
-    return {
-      list: () => [],
-      getRevision: () => null,
-      resolveCompatibleRevision: () => null,
-      isPlatformTool: () => false,
-    }
-  }
-  return {
-    list(typeRef, workItemRef) {
-      return z
-        .array(platformToolDraftSchema)
-        .parse(JSON.parse(participant.listJson(JSON.stringify(typeRef), workItemRef)) as unknown)
-    },
-    getRevision(ref) {
-      const encoded = participant.getRevisionJson(JSON.stringify(ref))
-      return encoded === null
-        ? null
-        : platformToolRevisionSchema.parse(JSON.parse(encoded) as unknown)
-    },
-    resolveCompatibleRevision(input) {
-      const encoded = participant.resolveCompatibleRevisionJson?.(
-        JSON.stringify(input.sourceRef),
-        JSON.stringify(input.targetTypeRef),
-        input.workItemRef,
-      )
-      return encoded == null
-        ? null
-        : platformToolRevisionSchema.parse(JSON.parse(encoded) as unknown)
-    },
-    isPlatformTool: (toolId) => participant.isPlatformTool(toolId),
-  }
-}
-
-function jobView(
-  record: Awaited<ReturnType<DigitalEmployeeAuthoringService['listJobTemplates']>>[number],
-): JobTemplateView {
-  return {
-    id: record.id,
-    typeRef: record.typeRef,
-    name: record.name,
-    draft: record.draft,
-    publishedRevision: record.publishedRevision,
-    ownerUserId: record.ownerUserId,
-    visibility: record.visibility,
-    createdAt: record.createdAt,
-    updatedAt: record.updatedAt,
-  }
-}
-
 function composeDigitalEmployeeFromPersistence(
   options: DigitalEmployeeCompositionOptions,
   persistence: DigitalEmployeePersistenceBundle,
 ): DigitalEmployeeModule {
   const store = persistence.authoring
-  const inputUploadStore = persistence.inputUploads
-  const inputArtifacts = options.inputArtifacts
-  const runtimePackages = options.typePackages.map(runtimePackageOf)
-  const platformTools = platformToolCatalogOf(options.platformTools)
+  const now = options.now ?? Date.now
+  const runtimePackages = options.typePackages.map(decodeTypePackage)
+  const platformTools = decodePlatformToolCatalog(options.platformTools)
   const service = new DigitalEmployeeAuthoringService({
     store,
     typePackages: runtimePackages,
-    connectionCatalog: options.connectionCatalog ?? {
-      async resolve() {
-        return null
-      },
-    },
+    connectionCatalog: options.connectionCatalog,
     programArtifacts: options.programArtifacts,
     executionContracts: options.executionContracts,
     platformTools,
@@ -445,35 +266,20 @@ function composeDigitalEmployeeFromPersistence(
           eventCenter: options.runtime.eventCenter,
           reactionExecution: {
             port: options.runtime.reactionExecution.port(
-              composeReactionArtifactPorts(persistence.reactionArtifacts, options.now ?? Date.now),
+              composeReactionArtifactPorts(persistence.reactionArtifacts, now),
             ),
             artifacts: persistence.reactionArtifacts,
           },
-          platformWorkItems: options.runtime.platformWorkItems ?? {
-            async execute(plan) {
-              return JSON.stringify({
-                schemaVersion: 1,
-                roundRef: plan.roundRef,
-                executionNonce: plan.executionNonce,
-                status: 'blocked',
-                summary: `No deterministic platform handler is registered for ${plan.workItemRef}`,
-                contextPatches: [],
-                effectSuggestions: [],
-                artifactRefs: [],
-              })
-            },
-          },
+          platformWorkItems: options.runtime.platformWorkItems,
           runtimeCodecs: options.runtime.codecs,
-          detailProjectionParticipants: options.runtime.detailProjectionParticipants ?? [],
+          detailProjectionParticipants: options.runtime.detailProjectionParticipants,
           currentTypeRefs: runtimePackages.map((runtime) => runtime.descriptor.typeRef),
           executionContracts: options.executionContracts,
           platformTools,
           resolveExecutionPolicy: async () =>
-            options.retryLimits === undefined
-              ? service.getExecutionPolicy()
-              : service.ensureExecutionPolicyFromLimits(await options.retryLimits.current()),
-          inputUploads: inputUploadStore,
-          inputArtifacts,
+            service.ensureExecutionPolicyFromLimits(await options.retryLimits.current()),
+          inputUploads: persistence.inputUploads,
+          inputArtifacts: options.inputArtifacts,
           ...(options.processFactChanges === undefined
             ? {}
             : { processFactChanges: options.processFactChanges }),
@@ -482,195 +288,23 @@ function composeDigitalEmployeeFromPersistence(
           ...(options.runtime.workerId === undefined ? {} : { workerId: options.runtime.workerId }),
         })
 
-  /**
-   * RFC-359 W5-T19b —— 这里曾经是 `const runtimeDocument = async (caseId) => { if
-   * (runtimeService === null) throw new Error('digital employee runtime is not composed'); … }`。
-   *
-   * 那句 throw 是**声明位置**造成的，不是真的有「运行时可能没装配」这回事：`runtimeDocument`
-   * 的全部 7 个使用点都在 `runtimeService === null ? null : { … }` 的**非 null 分支**里
-   * （同一批箭头函数里 `runtimeService.launchCase(…)` 等等本来就是直接调、不判空的——
-   * TS 对 `const` 的收窄在其后创建的闭包里保留），只是它自己声明在分支外面，收窄够不着。
-   *
-   * 改成显式接收那个已经收窄的 service，缺口就在类型层不可表达了，throw 无处可写。
-   */
-  const documentForCase = async (
-    service: DigitalEmployeeRuntimeService,
-    caseId: string,
-  ): Promise<EmployeeCaseProjectionDocument> => {
-    const projection = await service.project(caseId)
-    return {
-      caseRef: { id: projection.case.id, revision: projection.case.revision },
-      state: projection.case.state,
-      currentWorkItemRef: projection.case.currentWorkItemRef,
-      projectionJson: JSON.stringify(projection),
-      projectionRevision: projection.case.revision,
-    }
-  }
-
   return {
     maintenance: {
       ready: () => service.ready(),
       settleAutomaticUpgrades: () => service.settleAutomaticUpgrades(),
     },
-    inputUploads: {
-      async create(input) {
-        const artifact = await inputArtifacts.putFile(input.absolutePath)
-        return await inputUploadStore.create({
-          actorUserId: input.actorUserId,
-          originalName: input.originalName,
-          bytes: artifact.bytes,
-          sha256: artifact.sha256,
-          blobRef: artifact.blobRef,
-          idempotencyKey: input.idempotencyKey,
-          now: options.now?.() ?? Date.now(),
-        })
-      },
-      delete: async (uploadRef, actorUserId) =>
-        await inputUploadStore.delete(uploadRef, actorUserId),
-    },
+    inputUploads: createInputUploadOperations({
+      uploads: persistence.inputUploads,
+      artifacts: options.inputArtifacts,
+      now,
+    }),
     queries: {
-      listTypes: () => service.listTypes(),
-      getType: (ref) => service.getType(ref),
-      getAuthoringManifest: (ref) => service.getAuthoringManifest(ref),
-      listTools: async (ref, workItemRef) =>
-        (await service.listTools(ref, workItemRef)).map(toolView),
-      getToolAuthoring: async (input) => {
-        const authoring = await service.getToolAuthoring(input)
-        return { ...toolView(authoring.record), body: authoring.body }
-      },
-      listJobTemplates: async (ref) => (await service.listJobTemplates(ref)).map(jobView),
-      listEmployees: async (ref) =>
-        await Promise.all((await service.listEmployeeDefinitions(ref)).map(employeeView)),
-      listLaunchableEmployees: async () =>
-        await Promise.all((await service.listLaunchableEmployeeDefinitions()).map(employeeView)),
-      getEmployee: async (id) => await employeeView(await service.getEmployeeDefinition(id)),
-      getEmployeeAcl: async (id) => {
-        // 走 store 的**窄查询**（只选三列，不解析配置内容）：
-        //   - service.getEmployeeDefinition 对 currentRevision === null 的半成品行抛
-        //     not-found；
-        //   - store.getEmployeeDefinition 会 zod 解析 configuration_json，内容不合
-        //     schema 时抛。
-        // 授权判据必须对**任何存在的行**可答，否则那些行会从「谁都改不动」退化成
-        // 500 甚至绕过判据。archived 仍按「已消失」处理，与详情面 404 同形。
-        const record = await store.getEmployeeDefinitionAcl(id)
-        if (record === null || record.archivedAt !== null) return null
-        return {
-          id: record.id,
-          name: record.name,
-          ownerUserId: record.ownerUserId,
-          visibility: record.visibility,
-        }
-      },
-      getToolAcl: async (id) => {
-        if (platformTools.isPlatformTool(id)) {
-          return {
-            id,
-            name: id,
-            ownerUserId: null,
-            visibility: 'public',
-            builtin: true,
-            retiredAt: null,
-          }
-        }
-        const record = await store.getToolAcl(id)
-        return record === null ? null : { ...record, builtin: false }
-      },
-      getJobTemplateAcl: async (id) => {
-        const record = await store.getJobTemplateAcl(id)
-        if (record === null || record.archivedAt !== null) return null
-        return {
-          id: record.id,
-          name: record.name,
-          ownerUserId: record.ownerUserId,
-          visibility: record.visibility,
-        }
-      },
+      ...createAuthoringQueries(service, employeeView),
+      ...createAuthoringAccessQueries({ store, platformTools }),
       getMigrationStatus: () => persistence.migrationStatus(),
     },
-    commands: {
-      createTool: async (input) =>
-        toolView(
-          await service.createTool({
-            typeRef: input.typeRef,
-            workItemRef: input.workItemRef,
-            body: input.body,
-            ownerUserId: input.actorUserId,
-          }),
-        ),
-      updateTool: async (input) => toolView(await service.updateTool(input)),
-      validateTool: async (input) => toolView(await service.validateTool(input)),
-      publishTool: async (input) => (await service.publishTool(input)).ref,
-      retireTool: (input) => service.retireTool(input),
-      createJobTemplate: async (input) =>
-        jobView(
-          await service.createJobTemplate({
-            typeRef: input.typeRef,
-            body: input.body,
-            ownerUserId: input.actorUserId,
-            adapterVisibilitySubject: input.adapterVisibilitySubject,
-          }),
-        ),
-      updateJobTemplate: async (input) => jobView(await service.updateJobTemplate(input)),
-      publishJobTemplate: (input) => service.publishJobTemplate(input),
-      createEmployee: async (input) =>
-        await employeeView(
-          await service.createEmployeeDefinition({
-            typeRef: input.typeRef,
-            body: input.body,
-            ownerUserId: input.actorUserId,
-            adapterVisibilitySubject: input.adapterVisibilitySubject,
-          }),
-        ),
-      updateEmployee: async (input) =>
-        await employeeView(await service.updateEmployeeDefinition(input)),
-    },
-    runtime:
-      runtimeService === null
-        ? null
-        : {
-            commands: {
-              launchWork: async (input) => {
-                const record = await runtimeService.launchWork(input)
-                return await documentForCase(runtimeService, record.id)
-              },
-              previewPolicyUpgrade: (caseId, targetPolicyRevision) =>
-                runtimeService.previewPolicyUpgrade(caseId, targetPolicyRevision),
-              applyPolicyUpgrade: async (previewToken) => {
-                const record = await runtimeService.applyPolicyUpgrade(previewToken)
-                return await documentForCase(runtimeService, record.id)
-              },
-              terminate: async (caseId, terminalKind) => {
-                const record = await runtimeService.terminate(caseId, terminalKind)
-                return await documentForCase(runtimeService, record.id)
-              },
-              resume: async (caseId) => {
-                const record = await runtimeService.resume(caseId)
-                return await documentForCase(runtimeService, record.id)
-              },
-              replaceCaseMembers: (input) => runtimeService.replaceCaseMembers(input),
-            },
-            queries: {
-              getCase: (caseId) => documentForCase(runtimeService, caseId),
-              getCaseAcl: (caseId) => runtimeService.getCaseAcl(caseId),
-              peekPolicyUpgradeCaseId: (previewToken) =>
-                runtimeService.peekPolicyUpgradeCaseId(previewToken),
-              listCaseMembers: (caseId) => runtimeService.listCaseMembers(caseId),
-              getCaseMemberRole: (caseId, userId) =>
-                runtimeService.getCaseMemberRole(caseId, userId),
-              listTerminalOutcomeGroups: async () =>
-                JSON.stringify(await runtimeService.listTerminalOutcomeGroups()),
-              listCasePage: async (input) =>
-                JSON.stringify(await runtimeService.listCasePage(input)),
-            },
-            worker: {
-              runOneOutbox: () => runtimeService.runOneOutbox(),
-              dispatchOneReaction: () => runtimeService.dispatchOneReaction(),
-              pumpOneDelivery: () => runtimeService.pumpOneDelivery(),
-              planOneReaction: async () => (await runtimeService.planOneReaction())?.id ?? null,
-              inspectOneExecution: () => runtimeService.inspectOneExecution(),
-              publishOneChannelResult: () => runtimeService.publishOneChannelResult(),
-            },
-          },
+    commands: createAuthoringCommands(service, employeeView),
+    runtime: runtimeService === null ? null : createEmployeeCaseRuntime(runtimeService),
   }
 }
 

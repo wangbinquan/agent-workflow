@@ -1,6 +1,4 @@
 import { openApplicationWork } from './applicationWorkFixture'
-import { memoryWebhookDeliverySpool } from './applicationWorkFixture'
-import { createApplicationWork } from '@/platform/background/applicationWork'
 import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { memoryRealtimeOf, testRealtimeTopics } from './realtimeTopics'
 import { createNodeRunQueries, createNodeOutputQueries } from '@/modules/task-execution/composition'
@@ -19,7 +17,6 @@ import {
 } from '@/modules/task-execution/composition/nodeRunPrompts'
 import { createFileReviewArtifactContent } from '@/modules/collaboration/infrastructure/local/fileReviewArtifactContent'
 import { createLocalHttpAuthentication as composeLocalHttpAuthentication } from '@/modules/identity-access/infrastructure/local/httpAuthentication'
-import { composeWebhookIngressTransport } from '@/modules/integration/composition/webhookIngress'
 import { composeApplicationConfigurationBinding } from '@/modules/system-operations/composition/applicationConfiguration'
 import { createExecutionContractProgramFixtureAdapter } from '@/modules/task-execution/composition/executionContractFixture'
 // RFC-359 AC11: the original HTTP transport around the real measured owner graph.
@@ -50,9 +47,7 @@ import {
 } from '@/modules/digital-employee/composition'
 import { composeExecutionContract } from '@/modules/execution-contract/composition'
 import { createExecutionContractResourceAdapter } from '@/modules/resource-catalog/composition/executionContractResource'
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/ownerIdentityQueries'
-import { composeWebhookIngressPersistenceFor } from '@/modules/integration/composition/webhookIngress'
 import { composeMemoryOperationsFor } from '@/modules/memory/composition'
 import {
   composeWorkgroupTaskRoom,
@@ -94,11 +89,11 @@ import { workflowNameExpression } from '@/modules/resource-catalog/infrastructur
 import { createTestAuthRuntime } from './auth/authRuntime'
 import { TEST_MEMBER_ADMISSION } from './memberAdmission'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { createWorkgroupRoomAgentVisibility } from '@/modules/resource-catalog/composition'
 import { testTaskRealtimeTopic } from './realtimeTopics'
 import { taskMembershipSubquery } from './taskMembershipFacts'
 import { createClarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
+import { composeTestIdentityAccess } from './identityAccessRuntime'
 export interface ProductionPerformanceApplicationInput {
   readonly db: PersistenceDb
   readonly appHome: string
@@ -121,10 +116,7 @@ export async function createProductionPerformanceApplication(
   const taskRealtime = testTaskRealtimeTopic()
   const sourceWriteWindow = ALWAYS_WRITABLE_DATABASE_SOURCE
   const authRuntime = createTestAuthRuntime({ db, sourceWriteWindow })
-  const identityAccess = createIdentityAccessRuntime({
-    runtimeTests: composeDisabledOwnerRuntimeTests(),
-    db,
-  })
+  const identityAccess = composeTestIdentityAccess(db)
   const core: AppHttpProviderCore = {
     provider: session.engine.provider,
     authRuntime,
@@ -136,7 +128,7 @@ export async function createProductionPerformanceApplication(
   const overview = createProductionOverviewQuery(db, identityAccess)
   const executionContracts = composeExecutionContract({
     registrations: developmentExecutionContractRegistrations,
-    resources: createExecutionContractResourceAdapter(db),
+    resources: createExecutionContractResourceAdapter(db, () => []),
     programFixtures: createExecutionContractProgramFixtureAdapter({ appHome }),
   })
   const digitalEmployee = composeDigitalEmployee({
@@ -164,6 +156,7 @@ export async function createProductionPerformanceApplication(
         }),
       },
       platformWorkItems: { execute: unusedRuntimeCapability },
+      detailProjectionParticipants: [],
     },
   })
   await digitalEmployee.maintenance.ready()
@@ -234,6 +227,7 @@ export async function createProductionPerformanceApplication(
             db,
             context: collaborationContext,
             clarifyFollowups,
+            followupGenerator: { generate: unusedRuntimeCapability },
             realtime: taskRealtime,
             work: openApplicationWork(),
           }),
@@ -243,6 +237,7 @@ export async function createProductionPerformanceApplication(
             db,
             context: collaborationContext,
             clarifyFollowups,
+            followupGenerator: { generate: unusedRuntimeCapability },
             realtime: taskRealtime,
             work: openApplicationWork(),
           }),
@@ -272,7 +267,6 @@ export async function createProductionPerformanceApplication(
     broadcast: unusedRuntimeCapability,
   })
   const healthDatabase = createTaskStatusCounts(db)
-  const webhookIngressPersistence = composeWebhookIngressPersistenceFor(db)
   return createHttpRequestApp({
     authentication: composeLocalHttpAuthentication({
       auth: core.authRuntime,
@@ -298,16 +292,8 @@ export async function createProductionPerformanceApplication(
           // RFC-719: the docs' REST example path rides on the same dependencies; discovery does not read it.
           restExamplePath: '/api/tasks',
         }),
-      webhookIngress: (app) =>
-        mountWebhookIngressRoutes(
-          app,
-          composeWebhookIngressTransport({
-            work: createApplicationWork().work,
-            spool: memoryWebhookDeliverySpool(),
-            webhookIngressPersistence,
-            crewStationEvents: null,
-          }),
-        ),
+      // No code host delivers to this application.
+      webhookIngress: (app) => mountWebhookIngressRoutes(app, { receiver: null }),
       crewStationEvents() {},
     },
     frontendMarker: null,

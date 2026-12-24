@@ -58,7 +58,7 @@ import {
   workgroupDraftMemberOf,
 } from '@/modules/resource-catalog/infrastructure/workgroupPersistence'
 import { createResourcePackageAtomicApplyOperations } from '@/modules/resource-catalog/infrastructure/resourcePackageAtomicApply'
-import { createResourcePackageExecutionAdapter } from '@/modules/resource-catalog/composition/resourcePackageExecution'
+import { createResourcePackageExecutionAdapter } from '@/modules/resource-catalog/application/package/execution'
 import { ValidationError } from '@/platform/errors/domainErrors'
 import { encodeZip } from '@/platform/content/zip'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'

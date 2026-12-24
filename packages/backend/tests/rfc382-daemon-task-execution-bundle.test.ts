@@ -1,6 +1,6 @@
 // RFC-382: exercise the real session graph on both databases, including pre-fix controls.
 
-import { agentFixture } from './helpers/model'
+import { agentFixture, nodeRunFixture, readNodeRunFixtures } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { readDaemonGraphSource } from './helpers/daemonGraphSource'
@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { WorkflowDefinitionSchema, type Config } from '@agent-workflow/shared'
-import { actorOfDirectAuthority } from '@/modules/identity-access/composition/authentication'
+import { actorOfDirectAuthority } from '@/modules/identity-access/infrastructure/local/localCredentialAdmission'
 import { borrowedWorkspace } from '@/modules/task-execution/infrastructure/hostTaskLaunch'
 import { validateWorkflowDef } from '@/modules/resource-catalog/domain/workflowValidator'
 import * as deferredPreparation from '@/modules/task-execution/composition/deferredRepositoryPreparation'
@@ -218,15 +218,7 @@ describeEachProvider('RFC-382 session task execution bundle', (harness) => {
         expect(request).toMatchObject(projected)
         expect(request).not.toHaveProperty('commitPush')
         expect(request).not.toHaveProperty('mergeAgent')
-        expect(request.agentRunSettled).toBeDefined()
-        await request.agentRunSettled!.onAgentRunSettled({
-          taskId: request.taskId,
-          nodeRunId: ulid(),
-          nodeId: 'agent',
-          status: 'done',
-        })
       }
-      expect(fixture.distillRequests).toHaveLength(4)
       expect(await bundle.runConfiguration()).toMatchObject({
         ...projected,
         cloneTimeoutMs: 12345,
@@ -312,6 +304,34 @@ describeEachProvider('RFC-382 session task execution bundle', (harness) => {
     }
     expect(bundle.activeTaskIds()).not.toContain(seeded.taskId)
     expect(bundle.isTaskActive(seeded.taskId)).toBe(false)
+  })
+
+  test('RFC-737: the reconcile round ends a run nobody drives and leaves the runs of a driven task alone', async () => {
+    const appHome = home(),
+      fixture = taskBundleInput(harness, appHome)
+    let driving = true
+    fixture.schedulerDriver.isTaskActive = () => driving
+    const { taskId } = await seedBundleTask(harness, appHome, 'running', false),
+      runId = ulid()
+    await nodeRunFixture(harness.db, {
+      id: runId,
+      taskId,
+      nodeId: 'n',
+      status: 'running',
+      startedAt: Date.now() - 600_000,
+    })
+    const rounds = fixture.compose().periodicRounds({
+      read: () => ({ periodicOrphanReconcileMs: 1 }) as never,
+    })
+    const statusAfterRound = async () => {
+      await Bun.sleep(5)
+      await rounds.orphanReconcile()
+      return (await readNodeRunFixtures(harness.db, { id: runId }))[0]!.status
+    }
+    rounds.startReconcilePeriod()
+    expect(await statusAfterRound()).toBe('running')
+    driving = false
+    expect(await statusAfterRound()).toBe('interrupted')
   })
 
   test('neutral dynamic validation accepts a built-in agent; the former PG catalog context rejects it', async () => {

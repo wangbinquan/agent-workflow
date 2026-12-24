@@ -1,3 +1,6 @@
+import { UNWATCHED_AGENT_RUNS } from './driveParticipants'
+import type { AgentRunSettledObserver } from '@/modules/task-execution/application/ports/agentRunSettledObserver'
+import { localActionWorkspaceEntries } from '@/modules/task-execution/infrastructure/local/localActionWorkspaceEntries'
 import { openApplicationWork } from './applicationWorkFixture'
 import { localWorkspaceGitOperations } from './workspaceGitOperations'
 import type { ApplicationWork } from '@/platform/contracts/applicationWork'
@@ -44,10 +47,8 @@ import {
   type LegacyTaskRunComposition,
 } from './legacyTaskRunDriveBinding'
 import { composeTaskWorkspaceExcludeProfilesFor } from './taskWorkspaceExcludeProfiles'
-import {
-  bindTaskRunRootSelection,
-  type TaskRunRootSelection,
-} from '@/modules/task-execution/composition/taskRunSelection'
+import type { TaskRunRootSelection } from '@/modules/task-execution/application/ports/taskRunSelection'
+import { bindTaskRunRootSelection } from '@/modules/task-execution/application/taskRunSelection'
 import type { WorkspaceExcludeProfileFactory } from '@/modules/source-control/public/participants'
 import {
   createFileRepositoryGitWorkspaceFactory,
@@ -95,8 +96,7 @@ import { ulid } from 'ulid'
 
 import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { actorOfDirectAuthority } from '@/modules/identity-access/composition/authentication'
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
+import { actorOfDirectAuthority } from '@/modules/identity-access/infrastructure/local/localCredentialAdmission'
 import { createTaskDagCollaborationOperations } from '@/modules/collaboration/infrastructure/taskDagCollaborationOperations'
 import { createCollaborationRuntimeMechanics } from '@/modules/collaboration/infrastructure/collaborationRuntimeMechanics'
 import { createTaskDeletionCollaborationParticipantInTx } from '@/modules/collaboration/infrastructure/taskDeletionParticipant'
@@ -149,10 +149,10 @@ import {
 } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { TEST_MEMBER_ADMISSION } from './memberAdmission'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { testTaskRealtimeTopic, testTasksListRealtimeTopic } from './realtimeTopics'
 import { taskMembershipSubquery } from './taskMembershipFacts'
 import { wsRef } from './workspaceRefs'
+import { composeTestIdentityAccess } from './identityAccessRuntime'
 
 /** RFC-729: the borrowed scene, handed over as the reference development automation would hand it. */
 const borrowedScene = (workspace: {
@@ -226,6 +226,8 @@ export async function createEachProviderTaskExecution(
     readonly taskRunSelection?: TaskRunRootSelection
     readonly workspaceExcludeProfiles?: WorkspaceExcludeProfileFactory
     readonly isolationWorkspaces?: IsolationWorkspaceFactory
+    /** Hears of every settled agent run (the daemon hands memory's distillation). */
+    readonly agentRunSettled?: AgentRunSettledObserver
     /**
      * One of several services over the same database, as after a restart: it has its own execution module. (The process
      * deployment's compositions share the tests' one otherwise; a session's is always its own.)
@@ -275,10 +277,7 @@ export async function createEachProviderTaskExecution(
   )
   const workspacePresence = options.workspacePresence ?? createFileWorkspacePresenceQueries()
   const { db } = harness
-  const identityAccess = createIdentityAccessRuntime({
-    runtimeTests: composeDisabledOwnerRuntimeTests(),
-    db,
-  })
+  const identityAccess = composeTestIdentityAccess(db)
   const admitted = await admitTestDirectAuthority(identityAccess.directAuthority, {
     source: 'session',
     userId,
@@ -446,6 +445,7 @@ export async function createEachProviderTaskExecution(
           // RFC-526: every drive carries the configuration file's operation settings, as the daemon gives them.
           operationConfiguration: createFileTaskOperationConfiguration(configPath),
           memorySnapshots: composeTaskMemorySnapshotPort(),
+          agentRunSettled: options.agentRunSettled ?? UNWATCHED_AGENT_RUNS,
           taskDagCollaboration: createTaskDagCollaborationOperations(db, taskExecutionParticipants),
           executionPermits: testExecutionPermits,
           // RFC-711: the legacy fixtures' shared review mutation queue, as the shared permit registry above.
@@ -575,6 +575,7 @@ export async function createEachProviderTaskExecution(
           terminalPollMs: options.terminalPollMs,
           // RFC-714: the terminal watch runs as admitted application work.
           work: options.work ?? openApplicationWork(),
+          workspaceEntries: localActionWorkspaceEntries,
         }
         return {
           agentLauncher: composeAgentActionExecution({
@@ -665,6 +666,7 @@ export async function createEachProviderTaskExecution(
         // RFC-526: every drive carries the configuration file's operation settings, as the daemon gives them.
         operationConfiguration: createFileTaskOperationConfiguration(configPath),
         memorySnapshots: composeTaskMemorySnapshotPort(),
+        agentRunSettled: options.agentRunSettled ?? UNWATCHED_AGENT_RUNS,
         ...runBinding,
         workspaceExcludeProfilesFor,
         // RFC-527: the local workspace factories the drive participant used to build when a test gave none.
@@ -804,6 +806,7 @@ export async function createEachProviderTaskExecution(
         terminalPollMs: options.terminalPollMs,
         // RFC-714: the terminal watch runs as admitted application work.
         work: options.work ?? openApplicationWork(),
+        workspaceEntries: localActionWorkspaceEntries,
       }
       return {
         agentLauncher: composeAgentActionExecution({

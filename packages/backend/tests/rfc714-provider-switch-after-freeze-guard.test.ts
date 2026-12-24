@@ -1,7 +1,7 @@
 // RFC-714 (RFC-294 P1, third batch; design §3 "守卫") — the source shapes the provider-switch freeze relies on after
 // RFC-714, locked so a refactor cannot quietly undo them:
 //   A  the mission drive after a route mutation, the execution terminal watch and the terminal observation run as the
-//      application's admitted, abortable work (no `void automation.drive`, no `void developmentTerminalObserver`, no
+//      application's admitted, abortable work (no `void automation.drive`, no `void input.observer.agent(…)`, no
 //      signal-less terminal wait); the durable mission wake is a registered session handle whose first admitted tick
 //      after each start recovers and whose every tick sweeps, as admitted abortable work (`wakeTick`), probing an
 //      in-flight execution read-only through the launcher collect asks — and its mission progress COUNTS as a live write
@@ -45,7 +45,7 @@ function uncountedWriters(files: ReadonlyMap<string, string>): Record<string, nu
 
 const DETACHED_MISSION_WORK = [
   /void\s+automation\s*\.\s*drive\(/,
-  /void\s+developmentTerminalObserver\s*\./,
+  /void\s+(?:\w+\s*\.\s*)*\w*[oO]bserver\s*\./,
   /void\s+env\s*\.\s*awaitTerminal\(/,
 ]
 
@@ -68,7 +68,8 @@ const UNCOUNTED_WRITERS: Readonly<Record<string, number>> = Object.freeze({
 describe('RFC-714 A — mission drives, terminal watches and observations are admitted work', () => {
   test('negative control: the detached shapes are detected', () => {
     expect(detachedMissionWork('  void automation.drive(missionId).then(() => {})')).toHaveLength(1)
-    expect(detachedMissionWork('void developmentTerminalObserver.agent(ref)')).toHaveLength(1)
+    expect(detachedMissionWork('void input.observer.agent(ref)')).toHaveLength(1)
+    expect(detachedMissionWork('void terminalObserver.script(ref)')).toHaveLength(1)
     expect(detachedMissionWork('void env\n  .awaitTerminal(ref, 10)')).toHaveLength(1)
   })
 
@@ -92,11 +93,19 @@ describe('RFC-714 A — mission drives, terminal watches and observations are ad
     expect(runners).toContain(
       'await env.awaitTerminal(executionRef, env.terminalPollMs ?? 1_000, signal)',
     )
+    // RFC-737: the module admits its observations; the bundle hands it the application's admission.
+    const observations = read(
+      'modules/development-automation/application/executionTerminalObserver.ts',
+    )
+    expect(observations).toContain(
+      'input.work.launch(MISSION_TERMINAL_OBSERVATION_WORK_KIND, run, {',
+    )
+    expect(observations).toContain('abortOnClose: true,')
     const bundle = read('bootstrap/daemonModules/developmentAutomation.ts')
     expect(bundle).toContain(
-      'input.applicationWork.launch(MISSION_TERMINAL_OBSERVATION_WORK_KIND, observe, {',
+      'createMissionTerminalObservations({\n    work: input.applicationWork,',
     )
-    expect(bundle.match(/work: input\.applicationWork,/g)).toHaveLength(4)
+    expect(bundle.match(/work: input\.applicationWork,/g)).toHaveLength(5)
   })
 
   test('every drive of the composition goes through its single flight', () => {

@@ -20,7 +20,7 @@ import {
   commitPushNodeId,
 } from '../domain/commitAgent'
 import type { TaskEngineMount } from '../application/ports/taskEngineMount'
-import { runTaskAgentWithFamily } from './taskAgentRunFamily'
+import { runTaskAgentWithFamily, withTaskRunFacilities } from '../application/runTaskAgent'
 import type { TaskMechanicsState } from './taskMechanicsState'
 
 /**
@@ -81,13 +81,7 @@ export function createAutoCommitPushPorts(state: TaskMechanicsState): AutoCommit
         runTaskAgentWithFamily(
           state.opts.taskAgentRuns,
           {
-            ...request,
-            observationInvocations: state.opts.observationInvocations,
-            memorySnapshots: state.opts.memorySnapshots,
-            memoryInjectionQueries: state.opts.memoryInjectionQueries,
-            runtimeSessionLeases: state.opts.runtimeSessionLeases,
-            runtimeRegistry: state.opts.runtimeRegistry,
-            persistence: state.opts.persistence,
+            ...withTaskRunFacilities(state.opts, request),
             ...(state.opts.signal ? { signal: state.opts.signal } : {}),
           },
           launch,

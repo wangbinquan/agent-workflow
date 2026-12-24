@@ -7,12 +7,16 @@ import { hashPassword } from '../infrastructure/passwords'
 import type { IdentityAccessModule } from '@/modules/identity-access/composition'
 import { createResetUserPassword } from '@/modules/identity-access/application/commands/resetUserPassword'
 import { type IdentityUserOperations } from '@/modules/identity-access/public/operations'
-import { createIdentityUserOperations } from '../application/userOperationDescriptors'
+import {
+  createIdentityUserOperations,
+  endAccessOfDisabledUser,
+} from '../application/userOperationDescriptors'
 
 export function composeIdentityUserOperations(input: {
   readonly identityAccess: IdentityAccessModule
   readonly auth: AuthRuntime
-  readonly afterDisabled?: (userId: string) => Promise<void>
+  /** What else ends with a disabled account (the daemon: its MCP runtime tests; a command line has nothing running). */
+  readonly afterDisabled: (userId: string) => Promise<void>
 }): IdentityUserOperations {
   return createIdentityUserOperations({
     contexts: input.identityAccess.contexts,
@@ -32,9 +36,9 @@ export function composeIdentityUserOperations(input: {
       hashPassword,
       now: () => Date.now(),
     }),
-    async afterDisabled({ userId, at }) {
-      await input.auth.revokeAllSessionsForUser(userId, at)
-      await input.afterDisabled?.(userId)
-    },
+    afterDisabled: endAccessOfDisabledUser({
+      sessions: input.auth,
+      afterRevoked: input.afterDisabled,
+    }),
   })
 }

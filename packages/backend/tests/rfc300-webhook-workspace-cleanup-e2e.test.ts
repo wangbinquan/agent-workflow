@@ -27,7 +27,6 @@ import { ulid } from 'ulid'
 import { buildActor } from './helpers/auth/actor'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { createInMemoryDb } from './helpers/sqliteDatabase'
-import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { composeWebhookDispatchCore } from '../src/modules/integration/composition/webhookDispatch'
 import { createWebhookCachedRepositoryLookup } from '../src/modules/source-control/composition'
 import { composeMrTerminalControl } from '../src/modules/integration/composition/webhookTerminalControl'
@@ -57,8 +56,7 @@ import { createUser } from './helpers/userFixture'
 import { createWorkflow } from './helpers/model/resourceWrites'
 import { testTaskExecutionModule } from './helpers/taskExecutionModule'
 import { createTaskTriggerQueries } from '@/modules/task-execution/infrastructure/taskTriggerQueries'
-
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
 const scopedEnv = useScopedEnv()
 let currentRoot: string | null = null
@@ -274,7 +272,7 @@ test('real Webhook remote/scratch done/canceled delete while failed/interrupted 
 
   const identityDependencies = integrationTriggerWebhookAuthorityDependencies(
     db,
-    createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
+    composeTestIdentityAccess(db),
   )
   const taskExecutionRuntime = composeTaskExecutionTestRuntime(db, {
     terminalWorkspacePrune: prune,
@@ -288,7 +286,7 @@ test('real Webhook remote/scratch done/canceled delete while failed/interrupted 
     ),
     ...createWebhookDispatchExecutionRuntime({
       digitalEmployeeWorkStart: noDigitalEmployeeWorkStart,
-      taskExecutions: createSqliteWebhookTaskExecutionParticipant({
+      taskExecutions: await createSqliteWebhookTaskExecutionParticipant({
         db,
         configPath,
         secretBox: box,
@@ -551,7 +549,7 @@ test('RFC-303 real GitLab close stops the task driver and prunes its remote work
   terminalControl.resume()
   const identityDependencies = integrationTriggerWebhookAuthorityDependencies(
     db,
-    createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
+    composeTestIdentityAccess(db),
   )
   const taskExecutionRuntime = composeTaskExecutionTestRuntime(db, {
     terminalWorkspacePrune: prune,
@@ -565,7 +563,7 @@ test('RFC-303 real GitLab close stops the task driver and prunes its remote work
     ),
     ...createWebhookDispatchExecutionRuntime({
       digitalEmployeeWorkStart: noDigitalEmployeeWorkStart,
-      taskExecutions: createSqliteWebhookTaskExecutionParticipant({
+      taskExecutions: await createSqliteWebhookTaskExecutionParticipant({
         db,
         configPath,
         secretBox: box,

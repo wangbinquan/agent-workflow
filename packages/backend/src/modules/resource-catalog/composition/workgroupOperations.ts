@@ -27,7 +27,7 @@ import { composeProviderResourceAclOperationApplication } from './resourceAcl'
 import type { ResourceAclChangeNotice } from '../application/ports/resourceAclChangeNotice'
 import type { ProviderResourceCatalogComposition } from './providerResourceCatalog'
 import { canViewAccess } from '../domain/resourceAccess'
-import { createWorkgroupOperationDescriptors } from './catalogOperationDescriptors'
+import { createWorkgroupOperationDescriptors } from '../application/catalogOperationDescriptors'
 import type { WorkgroupOperationContext } from '../public/participants'
 import type { WorkgroupCatalogModule } from '../application/catalogModules'
 

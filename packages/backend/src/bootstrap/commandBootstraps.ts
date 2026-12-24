@@ -58,6 +58,12 @@ import { createResourcePackagePluginInstaller } from '@/modules/resource-catalog
 import { Paths } from '@/platform/configuration/installationPaths'
 import type { Lock } from '@/platform/execution/local/daemonLock'
 
+/** A command line process has no HTTP or WebSocket connection, so nobody waits to hear of authority or presence. */
+const NO_LIVE_CONNECTIONS = {
+  events: { authorityRevisionChanged() {} },
+  presenceProjection: { publish() {} },
+}
+
 export async function composeUserCommandBootstrap() {
   const provider = await resolveCommandProvider()
   // Residual fence: the bootstrap carries exactly these two provider values, so this is
@@ -72,13 +78,19 @@ export async function composeUserCommandBootstrap() {
     db: provider.db,
     // RFC-666: Resource Catalog ends a disabled account's MCP runtime tests in the account write's transaction.
     runtimeTests: composeDisabledOwnerRuntimeTests(),
+    ...NO_LIVE_CONNECTIONS,
   })
   const auth = createAuthRuntimeFor({
     db: provider.db,
     // A standalone CLI has no live HTTP/WS credential cache to invalidate.
     onCredentialRevoked: () => undefined,
   })
-  const operations = composeIdentityUserOperations({ identityAccess, auth })
+  const operations = composeIdentityUserOperations({
+    identityAccess,
+    auth,
+    // A command line runs nothing of a user's that would have to end with the account.
+    afterDisabled: async () => {},
+  })
   const localOperator = await identityAccess.localOperator.forUser(SYSTEM_USER_ID)
   if (localOperator === null) {
     identityAccess.shutdown()
@@ -148,6 +160,7 @@ export async function composePackageCommandBootstrap() {
     db: provider.db,
     // RFC-666: Resource Catalog ends a disabled account's MCP runtime tests in the account write's transaction.
     runtimeTests: composeDisabledOwnerRuntimeTests(),
+    ...NO_LIVE_CONNECTIONS,
   })
   const box = createSecretBox(Paths.secretKeyFile)
   // RFC-359 —— 资源包 apply **一台引擎两个 provider**。此处此前是一个

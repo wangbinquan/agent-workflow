@@ -4,7 +4,11 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { composePostgresqlSystemOperations } from '@/modules/system-operations/composition'
+import {
+  composePostgresqlSystemOperations,
+  createPostgresqlAdminBackupCoordinator,
+  STAGED_RESTORES_ONLY,
+} from '@/modules/system-operations/composition'
 import type { PostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
 import type { LogicalSchemaContract } from '@/platform/persistence/schemaContract'
 import type { PostgresqlSchemaPlan } from '@/platform/persistence/schema/postgresqlPlan'
@@ -42,7 +46,8 @@ function composeFixture(input: {
     runtime: RUNTIME,
     db: {} as PersistenceDb,
     // RFC-432: the deployment selects a coordinator factory; the hosted one returns its platform backup.
-    ...(selected === undefined ? {} : { backup: () => selected }),
+    backup: selected === undefined ? createPostgresqlAdminBackupCoordinator : () => selected,
+    restore: STAGED_RESTORES_ONLY,
     databaseConfig: DATABASE_CONFIG,
     appHome,
     contract: { digest: DIGEST } as LogicalSchemaContract,
@@ -75,6 +80,8 @@ describe('RFC-349 PostgreSQL System Operations composition', () => {
       appHome,
       contract,
       plan,
+      backup: createPostgresqlAdminBackupCoordinator,
+      restore: STAGED_RESTORES_ONLY,
       repositoryBackupPreparation: {
         async prepare() {
           return { sealed: 0, linked: 0, scrubbed: 0 }
@@ -120,6 +127,8 @@ describe('RFC-349 PostgreSQL System Operations composition', () => {
         appHome,
         contract: { digest: `sha256:${'a'.repeat(64)}` } as LogicalSchemaContract,
         plan: { contractDigest: `sha256:${'b'.repeat(64)}` } as PostgresqlSchemaPlan,
+        backup: createPostgresqlAdminBackupCoordinator,
+        restore: STAGED_RESTORES_ONLY,
         repositoryBackupPreparation: {
           async prepare() {
             return { sealed: 0, linked: 0, scrubbed: 0 }

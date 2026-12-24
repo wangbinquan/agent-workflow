@@ -36,21 +36,21 @@ describe('RFC-108 T4 resolveLaunchRuntimeConfig — 接线 per-node timeout floo
   })
   afterEach(() => rmSync(tmp, { recursive: true, force: true }))
 
-  test('显式 defaultPerNodeTimeoutMs 从 settings 解析出来', () => {
+  test('显式 defaultPerNodeTimeoutMs 从 settings 解析出来', async () => {
     writeFileSync(path, JSON.stringify({ $schema_version: 1, defaultPerNodeTimeoutMs: 120_000 }))
-    expect(resolveLaunchRuntimeConfig(path).defaultPerNodeTimeoutMs).toBe(120_000)
+    expect((await resolveLaunchRuntimeConfig(path)).defaultPerNodeTimeoutMs).toBe(120_000)
   })
 
-  test('default 配置也接线 30min floor（不再恒 undefined）', () => {
+  test('default 配置也接线 30min floor（不再恒 undefined）', async () => {
     writeFileSync(path, JSON.stringify({ $schema_version: 1 }))
-    const out = resolveLaunchRuntimeConfig(path)
+    const out = await resolveLaunchRuntimeConfig(path)
     expect(out.defaultPerNodeTimeoutMs).toBe(DEFAULT_CONFIG.defaultPerNodeTimeoutMs)
     expect(out.defaultPerNodeTimeoutMs).toBe(30 * 60 * 1000)
   })
 
-  test('不再泄漏 per-task 预算字段（自动接线移出 PR-B，防 stale-config 误杀）', () => {
+  test('不再泄漏 per-task 预算字段（自动接线移出 PR-B，防 stale-config 误杀）', async () => {
     writeFileSync(path, JSON.stringify({ $schema_version: 1 }))
-    const out = resolveLaunchRuntimeConfig(path) as Record<string, unknown>
+    const out = (await resolveLaunchRuntimeConfig(path)) as Record<string, unknown>
     expect('defaultPerTaskMaxDurationMs' in out).toBe(false)
     expect('defaultPerTaskMaxTotalTokens' in out).toBe(false)
   })
@@ -73,7 +73,7 @@ describe('RFC-108 T4 源码层接线断言（floor 覆盖全部 TaskContinuation
     const bundle = src('bootstrap/daemonModules/taskExecution.ts')
     expect(start).toContain('drive: runtime.driveHumanGateContinuation')
     expect(bundle).toContain('const fresh = await taskLaunchConfiguration.start()')
-    expect(bundle).toContain('...runtimeConfigOpts({')
+    expect(bundle).toContain('...runtimeConfigOpts(fresh)')
     expect(bundle).toContain('const gateContinuation = createGateContinuationDriver({')
     expect(src('modules/collaboration/inbound/http/clarifyRoutes.ts')).toContain(
       'requireClarifyOperations(operations).submitDecision({',

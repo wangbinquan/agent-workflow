@@ -16,9 +16,7 @@ import type { ServerWebSocket } from 'bun'
 import { eq } from 'drizzle-orm'
 import { resolve } from 'node:path'
 import { readFileSync } from 'node:fs'
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { resolveActorWithWsCredential } from '@/modules/identity-access/infrastructure/local/localCredentialAdmission'
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { createTestAuthRuntime } from './helpers/auth/authRuntime'
 import { createSession, hashToken, lookupActiveSessionByHash } from './helpers/auth/sessionStore'
 import { createPat, lookupActivePatByHash } from './helpers/auth/patStore'
@@ -32,6 +30,7 @@ import {
 import type { WsConnectionData } from '../src/platform/websocket/registry'
 import { WS_CHANNELS, type RealtimeChannelKind } from './helpers/realtimeWebSocketChannels'
 import { holdsSockets } from './helpers/webSocketRevalidation'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
 function fakeWs(): ServerWebSocket<WsConnectionData> {
   return { data: {} } as unknown as ServerWebSocket<WsConnectionData>
@@ -103,10 +102,7 @@ describeEachProvider('RFC-212 T2 — credential fingerprint, never the raw token
       createTestAuthRuntime({ db: harness.db }),
       raw,
       Buffer.from('daemon-token'),
-      createIdentityAccessRuntime({
-        db: harness.db,
-        runtimeTests: composeDisabledOwnerRuntimeTests(),
-      }),
+      composeTestIdentityAccess(harness.db),
     )
 
   test('classifies session / pat / daemon exactly like the actor it resolves', async () => {

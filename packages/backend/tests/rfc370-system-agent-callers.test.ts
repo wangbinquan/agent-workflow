@@ -15,7 +15,6 @@ import { ulid } from 'ulid'
 import { DEFAULT_CONFIG } from '@agent-workflow/shared'
 import { buildActor, type Actor } from './helpers/auth/actor'
 import { createIntentTurnActivity, runIntentTurn } from '@/modules/intent/application/turnEngine'
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { composeDurableWorkOwnerAdmission } from '@/modules/identity-access/composition/authentication'
 import {
   mountIntentSessionRoutes,
@@ -46,8 +45,8 @@ import {
   createSqliteMemoryDistillEnqueuer,
   createSqliteMemoryDistillTestContext,
 } from './helpers/memoryDistill'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const ownedHomes = new Set<string>()
 function home() {
   const root = mkdtempSync(join(tmpdir(), 'aw-selected-system-callers-'))
@@ -231,10 +230,7 @@ describeEachProvider('RFC-370 selected System family through actual callers', (h
       password: 'longEnoughPassword',
     })
     const actor = buildActor({ user, source: 'session' })
-    const identityAccess = createIdentityAccessRuntime({
-      runtimeTests: composeDisabledOwnerRuntimeTests(),
-      db: harness.db,
-    })
+    const identityAccess = composeTestIdentityAccess(harness.db)
     const selected = selectedFamily(async (request) => {
       const nonce = /nonce="([^"]+)"/.exec(request.prompt)?.[1]
       expect(nonce).toBeString()

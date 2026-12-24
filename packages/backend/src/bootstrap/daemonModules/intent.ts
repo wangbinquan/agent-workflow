@@ -9,8 +9,8 @@ import {
   type IntentSessionsRealtimeTopic,
 } from '@/modules/intent/composition/apply'
 import {
-  composeIntentDumpAuxiliaryQueries,
-  composeIntentTurnRuntimeResolver,
+  createIntentDumpAuxiliaryQueries,
+  createIntentTurnRuntimeResolver,
 } from '@/modules/intent/composition/auxiliaryQueries'
 import {
   createIntentTurnActivity,
@@ -31,7 +31,10 @@ import {
 import { createMcpTransactionLifecycle } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { composeIntentPersistence } from '@/modules/intent/composition/persistence'
 import { composeIntentContextResourceAuthorizationFactory } from '@/modules/resource-catalog/composition/intentContextAuthorization'
-import { composeIntentQueuedResumption } from '@/modules/intent/composition/queuedResumption'
+import {
+  composeIntentQueuedResumption,
+  reportFailedResumption,
+} from '@/modules/intent/composition/queuedResumption'
 import { composeIntentResourceCatalogBinding } from '@/modules/intent/composition/resourceCatalog'
 import type { IntentSessionRouteDependencies } from '@/modules/intent/composition/routes'
 import type { ApplicationConfigurationQueries } from '@/modules/system-operations/public/queries'
@@ -152,7 +155,7 @@ export function composeDaemonIntentModules(input: DaemonIntentInput) {
     developmentConfig: resources.developmentConfigOperations,
     digitalEmployee: input.digitalEmployee.platformInventory,
   })
-  const dumpAuxiliary = composeIntentDumpAuxiliaryQueries({
+  const dumpAuxiliary = createIntentDumpAuxiliaryQueries({
     persistence,
     configuration,
     platformInventory,
@@ -171,7 +174,7 @@ export function composeDaemonIntentModules(input: DaemonIntentInput) {
     deferQueued,
     ownerAdmission,
     appHome,
-    runtimeResolver: composeIntentTurnRuntimeResolver(
+    runtimeResolver: createIntentTurnRuntimeResolver(
       persistence,
       observation.intentSystemAgentBinding.bindRuntime,
     ),
@@ -197,7 +200,7 @@ export function composeDaemonIntentModules(input: DaemonIntentInput) {
     work: input.applicationWork,
     deferQueued,
     intentTurnRuntime: Object.freeze({
-      runtimeResolver: composeIntentTurnRuntimeResolver(persistence, httpBinding.bindRuntime),
+      runtimeResolver: createIntentTurnRuntimeResolver(persistence, httpBinding.bindRuntime),
       systemAgents: httpBinding.family,
       dumpAuxiliary,
       graphValidation,
@@ -221,11 +224,7 @@ export function composeDaemonIntentModules(input: DaemonIntentInput) {
     },
     // RFC-713: a restarted handle (a source reopened after a failed switch) lists what is still queued.
     relist: () => persistence.listQueuedWorkingSetSessionIds(),
-    onError(error) {
-      input.log.warn('queued intent working-set admission failed', {
-        error: error instanceof Error ? error.message : String(error),
-      })
-    },
+    onError: reportFailedResumption(input.log),
   })
   return Object.freeze({
     persistence,

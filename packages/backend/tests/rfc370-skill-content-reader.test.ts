@@ -9,7 +9,6 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Skill } from '@agent-workflow/shared'
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import type { SkillOperationContext } from '@/modules/resource-catalog/public/participants'
 import type {
   SkillContentReader,
@@ -29,8 +28,8 @@ import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
 import { standaloneSkillCatalogContent } from './helpers/resourceCatalog'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 function barrier() {
   let release!: () => void
   const pending = new Promise<void>((resolve) => {
@@ -56,10 +55,7 @@ describeEachProvider('RFC-370 skill content reader', (harness) => {
       updatedAt: 1,
     })
     const identity = await admitTestDirectAuthority(
-      createIdentityAccessRuntime({
-        runtimeTests: composeDisabledOwnerRuntimeTests(),
-        db: harness.db,
-      }).directAuthority,
+      composeTestIdentityAccess(harness.db).directAuthority,
       { source: 'session', userId: 'skill-content-admin' },
     )
     if (identity === null) throw new Error('skill content fixture authority unavailable')

@@ -1,4 +1,17 @@
 import { sha256Hex } from '@/platform/contracts/hash'
+import type { CanonRepo } from '../../application/ports/isolationHandle'
+
+/** The task's repositories, as an isolation binding names them. */
+export function isolationRepositories(
+  repos: readonly Pick<CanonRepo, 'repoPath' | 'worktreePath' | 'mountPath' | 'baseBranch'>[],
+) {
+  return repos.map((repo) => ({
+    repositoryRef: repo.repoPath,
+    workspaceRef: repo.worktreePath,
+    mount: repo.mountPath,
+    baseBranch: repo.baseBranch,
+  }))
+}
 
 /** Epoch-1 effect requests keep their wire keys and insertion order across mount projection. */
 export function isolationCreateRequest(

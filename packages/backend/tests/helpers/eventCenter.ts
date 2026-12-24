@@ -3,9 +3,10 @@ import type { EventObserverProgramPort } from '../../src/modules/event-center/co
 import {
   composeEventCenter as compose,
   createLocalCustomObserverProgramFactory,
+  type ComposeEventCenterOptions,
 } from '../../src/modules/event-center/composition'
 export async function composeEventCenter(...args: Parameters<typeof compose>) {
-  const module = await compose(...args)
+  const module = compose(...args)
   await module.initialize()
   return module
 }
@@ -25,12 +26,22 @@ export function createUnavailableEventObserverProgram(): EventObserverProgramPor
 }
 
 /**
- * RFC-522 — the two selections composition used to pick when a caller gave none: an observer program that refuses every run
- * and the local custom observer program factory. Tests that do not exercise observation spread these.
+ * RFC-522 and RFC-737 — what composition used to pick when a caller gave nothing: an observer program that refuses every
+ * run, the local custom observer program factory, no selectors and no consumers of other contexts, the shipped retry
+ * limits and the permission table of the daemon. Tests spread these and state only what they are about.
  */
 export function standaloneEventCenterSelections() {
   return {
     observer: createUnavailableEventObserverProgram(),
     customObserverPrograms: createLocalCustomObserverProgramFactory(),
-  }
+    targetLaunchPermissions: {
+      workflow: null,
+      agent: null,
+      workgroup: null,
+      'digital-employee': 'development-missions:launch',
+    },
+    routingSubscriptions: { list: async () => [], match: async () => [] },
+    deliveryConsumers: [],
+    deliveryRetryLimits: { current: () => ({ defaultNodeRetries: 3, sessionRestartBudget: 1 }) },
+  } satisfies Partial<ComposeEventCenterOptions>
 }

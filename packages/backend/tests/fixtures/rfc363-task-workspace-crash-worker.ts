@@ -17,11 +17,10 @@ import { openDb } from '../helpers/sqliteDatabase'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createPostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import {
   actorOfDirectAuthority,
   admitDaemonIdentity,
-} from '@/modules/identity-access/composition/authentication'
+} from '@/modules/identity-access/infrastructure/local/localCredentialAdmission'
 import { composeRepositoryPreparation } from '@/modules/source-control/composition/repositoryPreparation'
 import { createRootTaskLaunchKernelPorts } from '@/modules/task-execution/composition/taskRouteLaunch'
 import { createTaskRouteWorkspaceParticipant } from '@/modules/task-execution/infrastructure/taskRouteWorkspaceParticipant'
@@ -35,8 +34,8 @@ import { taskExecutionResourceDependencies } from '@/bootstrap/taskExecutionReso
 import { createFileWorkspaceUploadContentFactory } from '@/modules/source-control/composition'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { TEST_MEMBER_ADMISSION } from '../helpers/memberAdmission'
+import { composeTestIdentityAccess } from '../helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 interface Input {
   root: string
   taskId: string
@@ -81,10 +80,7 @@ function checkpoint(stage: string, worktreePath: string, baseCommit: string | nu
   throw new Error('crash latch unexpectedly released')
 }
 try {
-  const identityAccess = createIdentityAccessRuntime({
-    runtimeTests: composeDisabledOwnerRuntimeTests(),
-    db,
-  })
+  const identityAccess = composeTestIdentityAccess(db)
   const identity = await admitDaemonIdentity(identityAccess)
   if (identity === null) throw new Error('daemon identity missing')
   const actor = actorOfDirectAuthority(identity)

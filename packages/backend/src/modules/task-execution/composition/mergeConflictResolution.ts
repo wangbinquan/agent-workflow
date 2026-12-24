@@ -5,7 +5,7 @@ import {
   mergeResolveNodeId,
 } from '@/modules/source-control/public/participants'
 import { resolveSyntheticTaskAgentInjection } from '../infrastructure/taskExecutionResources'
-import { runTaskAgentWithFamily } from './taskAgentRunFamily'
+import { runTaskAgentWithFamily, withTaskRunFacilities } from '../application/runTaskAgent'
 import { nodeRunMintIdentityForSlot } from '../application/nodeRunMintIdentity'
 import type { MergeConflictPorts } from '../application/ports/mergeConflictResolution'
 import { resolveIsolatedConflict } from '../infrastructure/isolationWorkspaceView'
@@ -39,12 +39,16 @@ export function bindMergeConflictPorts(state: TaskMechanicsState): MergeConflict
         return state.repoGroupName
       },
     },
-    get runtimeSelection() {
-      return {
-        runtimeName: state.opts.mergeAgentRuntime,
-        deprecatedModel: state.opts.mergeAgentModel,
-        defaultRuntime: state.opts.defaultRuntime,
-      }
+    config: {
+      get mergeAgentRuntime() {
+        return state.opts.mergeAgentRuntime
+      },
+      get mergeAgentModel() {
+        return state.opts.mergeAgentModel
+      },
+      get defaultRuntime() {
+        return state.opts.defaultRuntime
+      },
     },
     get signal() {
       return state.opts.signal
@@ -71,15 +75,7 @@ export function bindMergeConflictPorts(state: TaskMechanicsState): MergeConflict
       runNode: (input, scope) =>
         runTaskAgentWithFamily(
           state.opts.taskAgentRuns,
-          {
-            ...input,
-            observationInvocations: state.opts.observationInvocations,
-            memorySnapshots: state.opts.memorySnapshots,
-            memoryInjectionQueries: state.opts.memoryInjectionQueries,
-            runtimeSessionLeases: state.opts.runtimeSessionLeases,
-            runtimeRegistry: state.opts.runtimeRegistry,
-            persistence: state.opts.persistence,
-          },
+          withTaskRunFacilities(state.opts, input),
           scope,
         ),
     },

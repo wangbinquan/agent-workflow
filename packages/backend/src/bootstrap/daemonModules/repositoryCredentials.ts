@@ -5,6 +5,7 @@ import {
   codeHostRequests,
   composeCodeHostConnections,
   createRepositoryEndpointDiscovery,
+  repositoryEndpointConnections,
 } from '@/modules/integration/composition'
 import { createDevelopmentAdapterDefinitionRows } from '@/modules/development-automation/composition/developmentAdapterDefinitionRows'
 import { composeSelectedPipelineEvidenceRunnerFor } from '@/modules/integration/composition/pipelineEvidence'
@@ -42,17 +43,7 @@ export function composeDaemonRepositoryCredentials(input: {
     repositoryTransport: repositoryTransport.adminConnections,
   })
   const repositoryEndpointDiscovery = createRepositoryEndpointDiscovery({
-    async resolveConnection(provider) {
-      const connection = await codeHostConnections.resolve(provider)
-      if (connection?.connectionGeneration === undefined) return null
-      return {
-        provider: connection.provider,
-        apiBaseUrl: connection.baseUrl,
-        connectionGeneration: connection.connectionGeneration,
-        token: connection.token,
-        rejectUnauthorized: connection.rejectUnauthorized,
-      }
-    },
+    resolveConnection: repositoryEndpointConnections(codeHostConnections),
     ...(input.codeHostFetch === undefined ? {} : { fetchImpl: input.codeHostFetch }),
   })
   const repositoryPublicationTransport = input.repositoryPublicationTransport({

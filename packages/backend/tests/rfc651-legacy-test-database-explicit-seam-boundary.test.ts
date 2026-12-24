@@ -9,13 +9,10 @@ import ts from 'typescript'
 import { backendUnits, sourceUnit, type SourceUnit } from './architecture/census'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import {
-  createIdentityAccessRuntime,
-  createAuthRuntimeFor,
-} from '@/modules/identity-access/composition'
+import { createAuthRuntimeFor } from '@/modules/identity-access/composition'
 import { resolveIdentity } from '@/modules/identity-access/infrastructure/local/localCredentialAdmission'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const REPO = resolve(import.meta.dir, '../../..')
 const SRC = 'packages/backend/src/'
 const CORPUS_TIMEOUT = 60_000
@@ -73,10 +70,7 @@ describe('RFC-651 — 开关的写点', () => {
 
 const TOKEN = 'rfc651-daemon-token'
 async function daemonSource(db: PersistenceDb, access?: boolean) {
-  const identityAccess = createIdentityAccessRuntime({
-    db,
-    runtimeTests: composeDisabledOwnerRuntimeTests(),
-  })
+  const identityAccess = composeTestIdentityAccess(db)
   try {
     const auth = createAuthRuntimeFor({
       db,

@@ -11,7 +11,7 @@ import {
   type AgentPersistenceSemantics,
 } from '../infrastructure/agentRepository'
 import type { AgentRuntimeProfileLookup } from '../infrastructure/agentMutationParticipant'
-import { createAgentOperationDescriptors } from './catalogOperationDescriptors'
+import { createAgentOperationDescriptors } from '../application/catalogOperationDescriptors'
 import type { AgentOperationContext } from '../public/participants'
 import type {
   AgentImportQueries,

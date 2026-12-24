@@ -25,14 +25,13 @@ import { createUser } from './helpers/userFixture'
 import { NotFoundError } from '../src/platform/errors/domainErrors'
 import type { CreateWorkflow, StartTask } from '@agent-workflow/shared'
 import { eq } from 'drizzle-orm'
-import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import {
   createScheduledTaskWithIntegrationTriggerResources as createScheduledTask,
   withIntegrationTriggerResources,
 } from './helpers/integrationTriggerResourceBinding'
 import { createWorkflow } from './helpers/model/resourceWrites'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const DAEMON_TOKEN = 'a'.repeat(64)
 const DEF: CreateWorkflow['definition'] = { $schema_version: 1, inputs: [], nodes: [], edges: [] }
 const TRIGGER_DEF: CreateWorkflow['definition'] = {
@@ -83,10 +82,7 @@ describeEachProvider('RFC-159 T7 — run-now service (pure-launch semantics)', (
   let identityAccess: ReturnType<typeof withIntegrationTriggerResources>
   beforeEach(async () => {
     db = harness.db
-    identityAccess = withIntegrationTriggerResources(
-      db,
-      createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
-    )
+    identityAccess = withIntegrationTriggerResources(db, composeTestIdentityAccess(db))
     const bob = await createUser(db, {
       username: 'bob',
       displayName: 'B',

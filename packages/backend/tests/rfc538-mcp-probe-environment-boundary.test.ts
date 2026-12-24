@@ -32,7 +32,7 @@ const COLLECTIONS = new Set(['Map', 'Set', 'WeakMap', 'WeakSet'])
 const CREATE = 'createMcpProbeEnvironment'
 const RUNNER = 'createInProcessMcpProbeRunner'
 const OPERATIONS = 'composeMcpProbeOperations'
-const SEAM = 'input.testSeams?.mcpProbeOptions'
+const SEAM = 'input.testSeams?.mcpProbeOptions ?? (() => undefined)'
 
 function walk(node: ts.Node, visit: (node: ts.Node) => void): void {
   visit(node)
@@ -157,7 +157,7 @@ describe('RFC-538 ② 环境随应用走的行为', () => {
   })
 
   test('选项每次读取；没有选项时取 Date.now', async () => {
-    expect(createMcpProbeEnvironment().options()).toBeUndefined()
+    expect(createMcpProbeEnvironment(() => undefined).options()).toBeUndefined()
     const seam: { current?: McpProbeOptions } = {}
     const environment = createMcpProbeEnvironment(() => seam.current)
     const before = Date.now()

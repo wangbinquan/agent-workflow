@@ -14,12 +14,11 @@ import { createResourceOperationCoordinator } from '@/modules/resource-catalog/c
 import {
   admitDaemonIdentity,
   actorOfDirectAuthority,
-} from '@/modules/identity-access/composition/authentication'
+} from '@/modules/identity-access/infrastructure/local/localCredentialAdmission'
 // RFC-382: compose the real provider task bundle with recorded scheduler delivery and real database participants.
 import { DEFAULT_CONFIG, type Config } from '@agent-workflow/shared'
 import { join } from 'node:path'
 import { ulid } from 'ulid'
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/ownerIdentityQueries'
 import {
   composeRepositoryWorkspaceStore,
@@ -31,7 +30,7 @@ import { createRuntimeSessionLeaseOperations } from '@/modules/task-execution/co
 import { composeMemoryInjectionQueriesFor } from '@/modules/memory/composition'
 import { composeLocalTaskRunSelection } from '@/modules/task-execution/composition/localTaskRunSelection'
 import { composeTaskWorkspaceExcludeProfilesFor } from './taskWorkspaceExcludeProfiles'
-import { bindTaskRunRootSelection } from '@/modules/task-execution/composition/taskRunSelection'
+import { bindTaskRunRootSelection } from '@/modules/task-execution/application/taskRunSelection'
 import { standaloneSelections } from '@/bootstrap/standalone'
 import {
   composeNodeRunPromptOperations,
@@ -63,8 +62,8 @@ import { createRepositoryIdentityQueries } from '@/modules/source-control/infras
 import { QUIET_ACL_CHANGE_NOTICE, QUIET_MEMBERSHIP_REALTIME } from './webSocketRevalidation'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { testTaskRealtimeTopic, testTasksListRealtimeTopic } from './realtimeTopics'
+import { composeTestIdentityAccess } from './identityAccessRuntime'
 function unused<T>(name: string): T {
   return new Proxy(
     {},
@@ -89,15 +88,10 @@ export function taskBundleInput(
       ? DAEMON_TASK_EXECUTION_ADAPTERS.sqlite({ db: binding.db })
       : DAEMON_TASK_EXECUTION_ADAPTERS.postgresql({ db: binding.db, runtime: binding.runtime })
   let config: Config = { ...DEFAULT_CONFIG }
-  const configuration = composeTaskLaunchConfiguration(
-    mode === 'local-sync'
-      ? { kind: 'local-sync', queries: { read: () => config } }
-      : { kind: 'selected', queries: { read: async () => config } },
-  )
-  const identityAccess = createIdentityAccessRuntime({
-    runtimeTests: composeDisabledOwnerRuntimeTests(),
-    db,
+  const configuration = composeTaskLaunchConfiguration({
+    read: mode === 'local-sync' ? () => config : async () => config,
   })
+  const identityAccess = composeTestIdentityAccess(db)
   const runtimeRegistry = composeRuntimeRegistryOperations(db)
   const realtime = testRealtimeTopics()
   const resourceCatalog = composeDaemonResourceCatalogModules({
@@ -111,7 +105,7 @@ export function taskBundleInput(
     runtimeProfiles: { get: (name) => runtimeRegistry.getRuntime(name) },
     mcpRuntime: { prepareDelete: async () => {}, reconcileDurableIntents: async () => {} },
     // RFC-538: the application's MCP probe environment (no test options here).
-    mcpProbe: createMcpProbeEnvironment(),
+    mcpProbe: createMcpProbeEnvironment(() => undefined),
     // RFC-706: the application's MCP operation coordinator (built beside the probe environment, as the root does).
     mcpOperationCoordinator: createResourceOperationCoordinator(),
   })
@@ -132,7 +126,6 @@ export function taskBundleInput(
     isTaskActive: () => false,
   }
   const distill = createSqliteMemoryDistillEnqueuer(db, distillPolicy)
-  const distillRequests: Parameters<typeof distill.enqueue>[0][] = []
   const input: DaemonTaskExecutionInput = {
     taskMembershipRealtime: QUIET_MEMBERSHIP_REALTIME,
     // RFC-669: the bundle's task topic (the application's role; nothing reads it here). RFC-671: and its tasks-list topic.
@@ -180,12 +173,7 @@ export function taskBundleInput(
         createRepositoryIdentityQueries(db),
       ),
       memoryOperations: {
-        distillCommands: {
-          async enqueue(request) {
-            distillRequests.push(request)
-            return distill.enqueue(request)
-          },
-        },
+        distillCommands: distill,
       },
     },
     repository: {
@@ -230,7 +218,6 @@ export function taskBundleInput(
     input,
     schedulerDriver,
     driven,
-    distillRequests,
     identityAccess,
     resourceCatalog,
     update(value: Partial<Config>) {

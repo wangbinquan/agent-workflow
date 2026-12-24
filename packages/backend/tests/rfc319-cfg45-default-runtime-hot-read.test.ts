@@ -17,7 +17,6 @@ import {
   type DaemonFusionModules,
 } from '@/bootstrap/daemonModules/fusion'
 import { composeTaskLaunchConfiguration } from '@/modules/task-execution/composition/launchConfiguration'
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { composeMemoryCatalogOperations } from '@/modules/memory/infrastructure/memoryCatalogOperations'
 import type {
   TaskDriveRequest,
@@ -59,8 +58,8 @@ import { resolveLaunchRuntimeConfig } from './helpers/launchRuntimeConfig'
 import { createTestTaskDriveCoordinator } from './helpers/legacyTaskDrive'
 import { createFileSkillContentBinding } from '@/modules/resource-catalog/composition/skillContentBinding'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const ROOT = resolve(import.meta.dir, '..', '..', '..')
 
 /** 协调器交给每一次 drive 的那份配置（`DefaultTaskDriveCoordinator.contextFor` 读的就是它）。 */
@@ -72,7 +71,7 @@ function writeConfig(configPath: string, defaultRuntime: string): void {
   writeFileSync(configPath, `${JSON.stringify({ defaultRuntime }, null, 2)}\n`, 'utf-8')
 }
 
-function coordinatorFor(input: {
+async function coordinatorFor(input: {
   readonly appHome: string
   readonly configPath: string
   readonly refresh: boolean
@@ -87,7 +86,7 @@ function coordinatorFor(input: {
         },
       },
       configPath: input.configPath,
-      ...resolveLaunchRuntimeConfig(input.configPath),
+      ...(await resolveLaunchRuntimeConfig(input.configPath)),
     } as unknown as Parameters<typeof createTestTaskDriveCoordinator>[0]['deps'],
     appHome: input.appHome,
     engineFailureMessage: 'test drive failed',
@@ -104,7 +103,7 @@ describe('RFC-319 CFG-45 —— 默认运行时的热读', () => {
     try {
       const configPath = join(home, 'config.json')
       writeConfig(configPath, 'runtime-before')
-      const coordinator = coordinatorFor({ appHome: home, configPath, refresh: true })
+      const coordinator = await coordinatorFor({ appHome: home, configPath, refresh: true })
       expect((await runtimeOf(coordinator)).runtime.defaultRuntime).toBe('runtime-before')
       // 用户在设置页点「设为默认」——落库的就是这个文件。
       writeConfig(configPath, 'runtime-after')
@@ -125,7 +124,7 @@ describe('RFC-319 CFG-45 —— 默认运行时的热读', () => {
     try {
       const configPath = join(home, 'config.json')
       writeConfig(configPath, 'runtime-before')
-      const coordinator = coordinatorFor({ appHome: home, configPath, refresh: false })
+      const coordinator = await coordinatorFor({ appHome: home, configPath, refresh: false })
       writeConfig(configPath, 'runtime-after')
       expect((await runtimeOf(coordinator)).runtime.defaultRuntime).toBe('runtime-before')
     } finally {
@@ -203,11 +202,9 @@ describeEachProvider('RFC-381 CFG-45 fusion live configuration', (harness) => {
           definition: JSON.stringify({ $schema_version: 5, inputs: [], nodes: [], edges: [] }),
         })
         let current: Config = { ...DEFAULT_CONFIG, defaultRuntime: 'before', maxConcurrentNodes: 1 }
-        const taskLaunchConfiguration = composeTaskLaunchConfiguration(
-          mode === 'local-sync'
-            ? { kind: 'local-sync', queries: { read: () => current } }
-            : { kind: 'selected', queries: { read: async () => current } },
-        )
+        const taskLaunchConfiguration = composeTaskLaunchConfiguration({
+          read: mode === 'local-sync' ? () => current : async () => current,
+        })
         const driven: TaskDriveRequest[] = []
         const schedulerDriver: SchedulerDriverPort = {
           drive: async (request) => {
@@ -245,10 +242,7 @@ describeEachProvider('RFC-381 CFG-45 fusion live configuration', (harness) => {
             realtime: createMemoriesRealtimeTopic(),
             accounts: createAccountDirectoryReads,
             db: harness.db,
-            contexts: createIdentityAccessRuntime({
-              db: harness.db,
-              runtimeTests: composeDisabledOwnerRuntimeTests(),
-            }).contexts,
+            contexts: composeTestIdentityAccess(harness.db).contexts,
             authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
             repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
           }),
@@ -268,9 +262,7 @@ describeEachProvider('RFC-381 CFG-45 fusion live configuration', (harness) => {
             mergeAgentRuntime: `merge-${index}`,
             subagentLiveCapture: { pollMs: 100 + index, consecutiveFailureLimit: index + 2 },
           }
-          expect((await taskLaunchConfiguration.continuationQueries.read()).defaultRuntime).toBe(
-            `live-${index}`,
-          )
+          expect((await taskLaunchConfiguration.start()).defaultRuntime).toBe(`live-${index}`)
           await fusionModules.fusionOperations.tasks.launch({
             taskId: ulid(),
             workflowId,

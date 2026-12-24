@@ -3,13 +3,13 @@ import type {
   WorkgroupHostExecutionRequest,
   WorkgroupHostExecutionResult,
 } from '../../application/ports/workgroupHostExecution'
-import type { NodeStepOutcome, NodeStepRequest } from '../../domain/nodeExecution'
+import type {
+  NodeBranchActivationDecision,
+  NodeStepOutcome,
+  NodeStepRequest,
+} from '../../domain/nodeExecution'
 import { isAgentNodeExecutor } from './nodeExecutor'
 import type { ClosedNodeExecutorRegistry } from './nodeExecutorRegistry'
-
-export type NodeBranchActivationDecision =
-  | Readonly<{ kind: 'active' }>
-  | Readonly<{ kind: 'inactive'; outcome: NodeStepOutcome }>
 
 /** Owns current branch judgment and branch-skip persistence, not branch policy. */
 export interface NodeBranchActivationPort {

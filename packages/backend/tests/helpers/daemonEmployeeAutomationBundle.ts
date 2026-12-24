@@ -29,6 +29,9 @@ import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/compositi
 import { QUIET_REVALIDATION } from './webSocketRevalidation'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 import { composeBackupArchiveMembers } from '@/bootstrap/backupArchiveMembers'
+import { STAGED_RESTORES_ONLY } from '@/modules/system-operations/composition'
+import { createWebhookDispatcher } from '@/modules/integration/composition/webhookDispatch'
+import { composeMrTerminalControl } from '@/modules/integration/composition/webhookTerminalControl'
 
 export function employeeAutomationFixture(harness: ProviderDatabaseHarness, appHome: string) {
   const binding = harness.applicationBinding,
@@ -53,6 +56,8 @@ export function employeeAutomationFixture(harness: ProviderDatabaseHarness, appH
           db: binding.db,
           runtime: binding.runtime,
           databaseConfig: binding.databaseConfig,
+          backup: standalone.databaseBackup,
+          restore: STAGED_RESTORES_ONLY,
           appHome,
         })
   const core = composeDaemonProviderCore({
@@ -133,6 +138,8 @@ export function employeeAutomationFixture(harness: ProviderDatabaseHarness, appH
       customObserverPrograms: standalone.customObserverPrograms,
       beforeEventObservationWrite: standalone.beforeEventObservationWrite,
       crewStationEvents: standalone.crewStationEvents,
+      webhookDispatcher: createWebhookDispatcher,
+      webhookTerminalControl: composeMrTerminalControl,
     },
   })
   const workspaceEffects = selectDevelopmentWorkspaceEffectBinding({

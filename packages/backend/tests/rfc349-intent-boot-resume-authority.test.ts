@@ -27,11 +27,11 @@ import { composeDurableWorkOwnerAdmission } from '@/modules/identity-access/comp
 import { admitDurableWorkOwner } from '@/modules/identity-access/infrastructure/local/localCredentialAdmission'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
+import type { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { composeIntentPersistence } from '../src/modules/intent/composition/persistence'
 import { createIntentPersistence } from '../src/modules/intent/infrastructure/intentPersistence'
-import { composeIntentDumpAuxiliaryQueries } from '../src/modules/intent/composition/auxiliaryQueries'
-import { composeNativeIntentTurnRuntimeResolverForTest as composeIntentTurnRuntimeResolver } from './helpers/intentResourceCatalogBinding'
+import { createIntentDumpAuxiliaryQueries } from '../src/modules/intent/composition/auxiliaryQueries'
+import { composeNativeIntentTurnRuntimeResolverForTest as createIntentTurnRuntimeResolver } from './helpers/intentResourceCatalogBinding'
 import type {
   IntentContextResourceAuthorization,
   IntentPersistence,
@@ -63,9 +63,9 @@ import { createAgent } from './helpers/model/resourceWrites'
 import { createAgentExecutionQueries } from './helpers/executionResourceQueries'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { createRuntimeProfileRows } from '@/modules/runtime-management/composition/runtimeProfileRows'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 let db: PersistenceDb
 let actor: Actor
 let persistence: IntentPersistence
@@ -209,10 +209,7 @@ async function seedQueuedSuccessor(): Promise<{ sessionId: string; changeId: str
 describeEachProvider('RFC-349 intent boot resume authority', (harness) => {
   beforeEach(async () => {
     db = harness.db
-    identityAccess = createIdentityAccessRuntime({
-      runtimeTests: composeDisabledOwnerRuntimeTests(),
-      db,
-    })
+    identityAccess = composeTestIdentityAccess(db)
     persistence = composeIntentPersistence({
       createRuntimeRows: createRuntimeProfileRows,
       db,
@@ -271,8 +268,8 @@ describeEachProvider('RFC-349 intent boot resume authority', (harness) => {
       ownerAdmission: composeDurableWorkOwnerAdmission(identityAccess),
       appHome: '/tmp',
       configSnapshot: DEFAULT_CONFIG,
-      runtimeResolver: composeIntentTurnRuntimeResolver(persistence),
-      dumpAuxiliary: composeIntentDumpAuxiliaryQueries({
+      runtimeResolver: createIntentTurnRuntimeResolver(persistence),
+      dumpAuxiliary: createIntentDumpAuxiliaryQueries({
         configuration: { read: () => ({}) },
         persistence,
         platformInventory: Object.freeze({
@@ -324,8 +321,8 @@ describeEachProvider('RFC-349 intent boot resume authority', (harness) => {
       ownerAdmission: composeDurableWorkOwnerAdmission(identityAccess),
       appHome: '/tmp',
       configSnapshot: DEFAULT_CONFIG,
-      runtimeResolver: composeIntentTurnRuntimeResolver(persistence),
-      dumpAuxiliary: composeIntentDumpAuxiliaryQueries({
+      runtimeResolver: createIntentTurnRuntimeResolver(persistence),
+      dumpAuxiliary: createIntentDumpAuxiliaryQueries({
         configuration: { read: () => ({}) },
         persistence,
         platformInventory: Object.freeze({

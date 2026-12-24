@@ -10,7 +10,7 @@ import { Zip, ZipPassThrough, zipSync, type Zippable } from 'fflate'
 import { buildActor } from './helpers/auth/actor'
 import type { ResourcePackageOwnedResourceLookupPort } from '../src/modules/resource-catalog/application/package/ports'
 import { composeResourcePackageOperations } from '../src/modules/resource-catalog/composition/resourcePackageOperations'
-import type { ResourcePackageExecutionAdapter } from '../src/modules/resource-catalog/composition/resourcePackageExecution'
+import type { ResourcePackageExecutionAdapter } from '../src/modules/resource-catalog/application/package/execution'
 import {
   registerResourcePackageRoutes,
   RESOURCE_PACKAGE_BODY_MAX_BYTES,

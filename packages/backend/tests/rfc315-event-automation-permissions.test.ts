@@ -305,7 +305,11 @@ describeEachProviderHttpApplication(
         ruleBody('employee', 'digital-employee'),
       )
       expect(denied.status).toBe(403)
-      expect(await responseCode(denied)).toBe('forbidden')
+      // RFC-737: the daemon's own table asks for the permission that starting a digital employee takes.
+      expect(await denied.json()).toMatchObject({
+        code: 'forbidden',
+        details: { requiredPermission: 'development-missions:launch' },
+      })
 
       const workflowRule = await h.call(
         limitedToken,

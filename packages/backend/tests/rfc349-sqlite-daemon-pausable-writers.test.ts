@@ -18,6 +18,7 @@ import { readDaemonGraphSource } from './helpers/daemonGraphSource'
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import ts from 'typescript'
 
 import {
   DAEMON_BACKGROUND_JOBS,
@@ -69,14 +70,96 @@ const INSTANCE_WRITERS = [
   { id: 'observation-version-poller', factory: 'observationVersionPollerRuntimeFactory' },
 ] as const
 
-/** RFC-737 —— 任务的周期写手：从前是任务后台里没有登记的循环，现在各是会话的一个句柄，停在任务驱动之前。 */
+/**
+ * RFC-737 —— 任务的周期写手：从前是任务后台里没有登记的循环，现在各是会话的一个句柄，停在任务驱动之前。每个作业多久一轮、日志里叫什么、
+ * 跑的是哪一轮、第一次启动之前做什么，都写在这里逐字对：两个作业接反了一样能编译，也没有别的用例看得出。
+ */
 const TASK_ROUND_WRITERS = [
-  { id: 'task-auto-repair', factory: 'taskAutoRepairFactory' },
-  { id: 'task-heartbeat-kill', factory: 'taskHeartbeatKillFactory' },
-  { id: 'task-orphan-reconcile', factory: 'taskOrphanReconcileFactory' },
-  { id: 'scheduled-tasks', factory: 'scheduledTasksFactory' },
-  { id: 'workgroup-room-continuation', factory: 'roomContinuationFactory' },
+  {
+    id: 'task-auto-repair',
+    factory: 'taskAutoRepairFactory',
+    call: {
+      intervalMs: 'DAEMON_CADENCE.autoRepair',
+      round: "'auto-repair'",
+      run: 'taskRounds.autoRepair',
+    },
+  },
+  {
+    id: 'task-heartbeat-kill',
+    factory: 'taskHeartbeatKillFactory',
+    call: {
+      intervalMs: 'DAEMON_CADENCE.autoKill',
+      round: "'heartbeat-kill'",
+      run: 'taskRounds.heartbeatKill',
+    },
+  },
+  {
+    id: 'task-orphan-reconcile',
+    factory: 'taskOrphanReconcileFactory',
+    call: {
+      intervalMs: 'DAEMON_CADENCE.orphanReconcileSupervisory',
+      round: "'orphan-reconcile'",
+      beforeStart: 'taskRounds.startReconcilePeriod',
+      run: 'taskRounds.orphanReconcile',
+    },
+  },
+  {
+    id: 'scheduled-tasks',
+    factory: 'scheduledTasksFactory',
+    call: {
+      intervalMs: 'DAEMON_CADENCE.scheduledTasks',
+      round: "'scheduled-task'",
+      run: 'createScheduledTaskRound({ operations: runtime.scheduledTasks.operations, identityAccess: runtime.scheduledTaskIdentityAccess, buildLaunch: runtime.taskExecution.trigger.buildScheduleLaunch, configuration: input.configuration, })',
+    },
+  },
+  {
+    id: 'workgroup-room-continuation',
+    factory: 'roomContinuationFactory',
+    call: {
+      intervalMs: 'DAEMON_CADENCE.workgroupRoomContinuation',
+      round: "'room-continuation'",
+      run: '() => runtime.taskExecutionModules.roomContinuation.reconcile( runtime.taskExecutionModules.persistence.roomWake, )',
+    },
+  },
 ] as const
+
+/** 托管部署才有：平台要求恢复的任务。没有工厂名，直接接在运行期作业的最后。 */
+const HOSTED_ROUND_WRITER = {
+  id: 'hosted-recovery-requests',
+  call: {
+    intervalMs: 'DAEMON_CADENCE.hostedRecoveryRequests',
+    round: "'hosted-recovery'",
+    run: 'recoveryRequests.tick',
+  },
+} as const
+
+/** `createTaskRoundFactory({ … })` 的每一次调用：作业 id → 其余成员的原文（空白压成一个）。 */
+function roundFactoryCalls(source: string): Record<string, Record<string, string>> {
+  const file = ts.createSourceFile('daemon.ts', source, ts.ScriptTarget.Latest, true)
+  const calls: Record<string, Record<string, string>> = {}
+  const visit = (node: ts.Node): void => {
+    const [options] = ts.isCallExpression(node) ? node.arguments : []
+    if (
+      ts.isCallExpression(node) &&
+      node.expression.getText(file) === 'createTaskRoundFactory' &&
+      options !== undefined &&
+      ts.isObjectLiteralExpression(options)
+    ) {
+      const { id, ...members } = Object.fromEntries(
+        options.properties.map((property) => [
+          property.name?.getText(file) ?? property.getText(file),
+          (ts.isPropertyAssignment(property) ? property.initializer : property)
+            .getText(file)
+            .replace(/\s+/g, ' '),
+        ]),
+      )
+      calls[(id ?? '').replaceAll("'", '')] = members
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(file)
+  return calls
+}
 
 describe('RFC-349 SQLite daemon periodic writers are provider-session handles', () => {
   test('RFC-737: the periodic task writers are session handles, stopped before the task drivers', () => {
@@ -91,6 +174,14 @@ describe('RFC-349 SQLite daemon periodic writers are provider-session handles', 
     // 六个都要等在跑的那一轮结束（托管的那一个接在托管段的最后）。
     expect(START.match(/createTaskRoundFactory\(\{/g)).toHaveLength(6)
     expect(START).toContain('finishRoundBeforeStop: true,')
+  })
+
+  test('RFC-737: each of them runs its own round, at its own pace, under its own name', () => {
+    expect(roundFactoryCalls(START)).toEqual(
+      Object.fromEntries(
+        [...TASK_ROUND_WRITERS, HOSTED_ROUND_WRITER].map(({ id, call }) => [id, { ...call }]),
+      ),
+    )
   })
 
   test('the SQLite session owns all four periodic writers', () => {

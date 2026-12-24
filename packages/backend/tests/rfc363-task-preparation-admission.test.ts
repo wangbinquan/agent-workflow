@@ -37,8 +37,8 @@ import { StartTaskSchema, WorkflowDefinitionSchema } from '@agent-workflow/share
 import {
   admitDaemonIdentity,
   actorOfDirectAuthority,
-} from '@/modules/identity-access/composition/authentication'
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
+} from '@/modules/identity-access/infrastructure/local/localCredentialAdmission'
+import type { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { composeRepositoryPreparation } from '@/modules/source-control/composition/repositoryPreparation'
 import { createRepositoryPreparationJournal } from '@/modules/source-control/infrastructure/repositoryPreparationJournal'
 import { createRootTaskLaunchKernelPorts } from '@/modules/task-execution/composition/taskRouteLaunch'
@@ -55,8 +55,8 @@ import { remoteUrlFor, startGitHttpRemote, stopGitHttpRemote } from './helpers/g
 import { createFileWorkspaceUploadContentFactory } from '@/modules/source-control/composition'
 import { createTestDb } from './helpers/testDatabase'
 import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 let sharedRepoRoot = ''
 let sharedBareRepo = ''
 
@@ -172,10 +172,7 @@ function registerAdmissionSuite(
     const home = realpathSync(mkdtempSync(join(tmpdir(), 'rfc363-task-admission-')))
     try {
       const appHome = join(home, 'app')
-      const identityAccess = createIdentityAccessRuntime({
-        runtimeTests: composeDisabledOwnerRuntimeTests(),
-        db: env.db,
-      })
+      const identityAccess = composeTestIdentityAccess(env.db)
       const identity = await admitDaemonIdentity(identityAccess)
       if (identity === null) throw new Error('daemon identity missing')
       const actor = actorOfDirectAuthority(identity)

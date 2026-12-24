@@ -47,7 +47,6 @@ import {
   type FusionDeps,
 } from '../src/modules/knowledge-evolution/application/fusionOrchestration'
 import { createRuntime } from './helpers/runtimeRegistryApplication'
-import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { composeMemoryCatalogOperations } from '../src/modules/memory/infrastructure/memoryCatalogOperations'
 import { composeFusionOperationsFor } from '../src/modules/knowledge-evolution/composition/fusion'
 import {
@@ -69,8 +68,8 @@ import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/compositi
 import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { createFusionSkillRows } from '@/modules/resource-catalog/composition/fusionSkillRows'
+import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 const VALID_OPENCODE_RUNTIME = 'rfc319-test-opencode'
 
 type TestFusionDeps = FusionDeps & { readonly db: DbClient }
@@ -137,8 +136,7 @@ async function build(): Promise<Harness> {
     realtime: createMemoriesRealtimeTopic(),
     accounts: createAccountDirectoryReads,
     db,
-    contexts: createIdentityAccessRuntime({ db, runtimeTests: composeDisabledOwnerRuntimeTests() })
-      .contexts,
+    contexts: composeTestIdentityAccess(db).contexts,
     authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
     repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
   })
