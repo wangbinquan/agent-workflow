@@ -9,7 +9,7 @@ import {
   readTree,
   readTreeRows,
   writeTree,
-} from '@/modules/resource-catalog/infrastructure/databaseSkillTrees'
+} from '@/modules/resource-catalog/infrastructure/skills/databaseSkillTrees'
 import { contentRefColumns, type ContentPutRequest } from '@/platform/content/contentStore'
 import {
   createContentPublicationLedger,

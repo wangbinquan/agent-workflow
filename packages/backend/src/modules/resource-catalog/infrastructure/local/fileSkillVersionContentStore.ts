@@ -4,7 +4,7 @@ import {
   readFileSkillReference,
   fileSkillReferencePath,
 } from './fileSkillReferences'
-import { hashSkillTree } from '../databaseSkillTrees'
+import { hashSkillTree } from '../skills/databaseSkillTrees'
 import {
   cpSync,
   existsSync,

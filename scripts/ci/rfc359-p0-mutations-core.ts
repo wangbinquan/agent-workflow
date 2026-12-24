@@ -763,7 +763,7 @@ export const sourceFiles = [
   'packages/backend/src/modules/development-automation/application/executionTerminalObserver.ts',
   'packages/backend/src/modules/development-automation/application/agentActionOrchestrator.ts',
   'packages/backend/src/modules/resource-catalog/composition/skillCatalogBoot.ts',
-  'packages/backend/src/modules/resource-catalog/infrastructure/skillCatalogBootAdapter.ts',
+  'packages/backend/src/modules/resource-catalog/infrastructure/skills/skillCatalogBootAdapter.ts',
   'packages/backend/src/modules/resource-catalog/infrastructure/skills/skillBootReverify.ts',
   'packages/backend/src/modules/resource-catalog/infrastructure/skills/skillBootAvailability.ts',
   'packages/backend/src/modules/task-execution/domain/executionEffect.ts',

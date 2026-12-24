@@ -1,4 +1,4 @@
-import { skillRowPath } from '@/modules/resource-catalog/infrastructure/databaseSkillTrees'
+import { skillRowPath } from '@/modules/resource-catalog/infrastructure/skills/databaseSkillTrees'
 import { contentRowColumns } from '@/platform/content/infrastructure/contentStore'
 import { legacyContentRef } from '@/platform/content/contentRef'
 // RFC-359 AC1 / AC8: preserve the two existing Skill row projections while
@@ -21,7 +21,7 @@ import {
 import {
   skillFromPersistenceRow,
   type SkillPersistenceRow,
-} from '@/modules/resource-catalog/infrastructure/skillPersistence'
+} from '@/modules/resource-catalog/infrastructure/skills/skillPersistence'
 import { createSkillRowReads } from '@/modules/resource-catalog/infrastructure/skills/skillRowReads'
 import { createWorkflowValidationPort } from '@/modules/resource-catalog/infrastructure/workflowValidation'
 import type { WorkflowValidationCandidate } from '@/modules/resource-catalog/application/workflows/ports'

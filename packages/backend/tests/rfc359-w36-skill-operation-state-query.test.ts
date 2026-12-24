@@ -5,7 +5,7 @@ import { eq } from 'drizzle-orm'
 import { createInMemoryDb } from './helpers/sqliteDatabase'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { composeLegacyIntentSkillArtifactCompat } from '@/modules/resource-catalog/composition/intentApply'
-import { skillOperationStateQuery } from '@/modules/resource-catalog/infrastructure/skillOperationStateQuery'
+import { skillOperationStateQuery } from '@/modules/resource-catalog/infrastructure/skills/skillOperationStateQuery'
 import { describeEachProvider, resolveTestProviders } from './helpers/eachProvider'
 import { recordStatements } from './helpers/statementRecorder'
 

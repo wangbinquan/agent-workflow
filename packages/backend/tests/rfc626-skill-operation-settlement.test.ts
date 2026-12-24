@@ -17,7 +17,7 @@ import {
   skillOperationDirection,
   SKILL_OPERATION_KEPT_INACTIVE,
 } from '@/modules/resource-catalog/infrastructure/migration/skillBootRules'
-import { createSkillCatalogBootAdapter } from '@/modules/resource-catalog/infrastructure/skillCatalogBootAdapter'
+import { createSkillCatalogBootAdapter } from '@/modules/resource-catalog/infrastructure/skills/skillCatalogBootAdapter'
 import { skillBootIdentityFacts } from '@/platform/persistence/migration/conversion/bootUpgradeFacts'
 import { valueDigest } from '@/platform/persistence/migration/conversion/digest'
 import { preservedRule } from '@/platform/persistence/migration/conversion/generic/preserved'

@@ -11,7 +11,7 @@ import { hashRegularFileTree } from '../infrastructure/local/skillTreeHash'
 import { skillFilesAbs, skillVersionAbs } from '../infrastructure/local/skillPaths'
 import { finishOperation } from '../infrastructure/skills/skillOperationLog'
 import { publishStagedSkillVersion } from '../infrastructure/skills/legacyIntentSkillPublication'
-import { loadSkillOperationState } from '../infrastructure/skillOperationStateQuery'
+import { loadSkillOperationState } from '../infrastructure/skills/skillOperationStateQuery'
 import type { ResourceCatalogAclIdentityReadPort } from '../application/ports/providerResourceCatalogPersistence'
 import {
   createIntentApplyResourceSession,
@@ -97,7 +97,7 @@ export function composeLegacyIntentSkillArtifactCompat(db: PersistenceDb) {
   })
 }
 
-export { createSkillContentLocationQuery } from '../infrastructure/databaseSkillTrees'
+export { createSkillContentLocationQuery } from '../infrastructure/skills/databaseSkillTrees'
 /** RFC-666: the plugin cached-path read intent's apply journal roll-forward takes as its own port. */
 export { createPluginCachedPathReads } from '../infrastructure/pluginCachedPathQuery'
 

@@ -6,8 +6,8 @@ import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persis
 
 import type { SkillContentBinding } from '../../application/ports/skillContentBinding'
 import type { SkillWriteStore } from '../../application/skills/ports'
-import { createSkillApplyScene } from '../skillAtomicApply'
-import { SkillDeleteReferencedError } from '../skillMutationParticipant'
+import { createSkillApplyScene } from './skillAtomicApply'
+import { SkillDeleteReferencedError } from './skillMutationParticipant'
 
 /**
  * Which memories a restore takes back: knowledge-evolution's rule and memory's rows, in the transaction that adds the

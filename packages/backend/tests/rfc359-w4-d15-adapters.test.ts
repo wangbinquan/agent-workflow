@@ -358,7 +358,7 @@ test('源码锁：Workflow 聚合没有 provider 命名的仓库 / 语义 / 校�
     'infrastructure/workflowRepository.ts',
     'infrastructure/workflowPersistenceSemantics.ts',
     'infrastructure/workflowValidation.ts',
-    'infrastructure/skillContentAvailability.ts',
+    'infrastructure/skills/skillContentAvailability.ts',
   ]) {
     const source = readFileSync(join(root, neutral), 'utf8')
       .split('\n')

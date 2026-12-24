@@ -173,7 +173,7 @@ describe('RFC-353 AC-4 写入面：融合适配器不再直写 resource-catalog 
       )
     // RFC-401 T5：普通编辑、restore、fusion、Intent、资源包都经 `skillMutationParticipant` 写行，复合前置条件在那里读 live 行并
     // 交给 domain 的判据；用例的写入端口（RFC-738）只把请求交给 skill 写入场景。
-    const participant = read('infrastructure', 'skillMutationParticipant.ts')
+    const participant = read('infrastructure', 'skills', 'skillMutationParticipant.ts')
     expect(participant).toContain('readSkillVersionCompositeLive(tx, input.skillId)')
     expect(participant).toContain('skillVersionCompositeDrifted(')
     const store = read('infrastructure', 'skills', 'skillWriteStore.ts')

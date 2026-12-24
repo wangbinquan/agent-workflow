@@ -37,7 +37,7 @@ import {
   UnauthorizedError,
   ValidationError,
 } from '@/platform/errors/domainErrors'
-import { SkillQuarantinedError } from '@/modules/resource-catalog/domain/skillQuarantinedError'
+import { SkillQuarantinedError } from '@/modules/resource-catalog/domain/skills/skillQuarantinedError'
 import { errorHandler } from '@/platform/http/errorResponse'
 import { HTTP_STATUS_BY_CATEGORY } from '@/platform/http/errorStatus'
 import { assertRouteMetaCoverage, RouteMetaError } from '@/platform/http/routeRegistry'

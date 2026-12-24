@@ -1,4 +1,4 @@
-import { createSkillCatalogBootAdapter } from '@/modules/resource-catalog/infrastructure/skillCatalogBootAdapter'
+import { createSkillCatalogBootAdapter } from '@/modules/resource-catalog/infrastructure/skills/skillCatalogBootAdapter'
 // RFC-395 U-4: epoch-1 identity/backfill proofs run at B's frozen converter boundary.
 import { expect, test, describe, beforeEach, afterEach } from 'bun:test'
 import {

@@ -11,7 +11,7 @@ import {
   type SkillBootFact,
 } from '@/modules/resource-catalog/infrastructure/migration/skillBootFacts'
 import { digestSortedTree } from '@/modules/resource-catalog/domain/skills/skillTreeDigest'
-import { skillRowPath } from '@/modules/resource-catalog/infrastructure/databaseSkillTrees'
+import { skillRowPath } from '@/modules/resource-catalog/infrastructure/skills/databaseSkillTrees'
 import {
   createBootUpgradeFacts,
   type BootUpgradeFact,

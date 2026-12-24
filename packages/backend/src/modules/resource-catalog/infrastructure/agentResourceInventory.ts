@@ -1,4 +1,4 @@
-import { skillRowPath } from './databaseSkillTrees'
+import { skillRowPath } from './skills/databaseSkillTrees'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { queryRows } from '@/platform/persistence/queryHelpers'
 import type { Agent, Mcp, Plugin, Skill } from '@agent-workflow/shared'
@@ -12,7 +12,7 @@ import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { loadAgentPersistenceRows } from './agentPersistence'
 import { mcpFromPersistenceRow } from './mcpPersistence'
 import { pluginFromPersistenceRow } from './pluginPersistence'
-import { skillFromPersistenceRow } from './skillPersistence'
+import { skillFromPersistenceRow } from './skills/skillPersistence'
 import { skillBootAvailabilityOf } from './skills/skillBootAvailability'
 
 export interface AgentResourceSkillInventoryEntry {

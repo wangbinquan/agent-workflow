@@ -11,7 +11,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { and, desc, eq } from 'drizzle-orm'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { createForeignResourceGrantRows } from './foreignResourceGrantRows'
+import { createForeignResourceGrantRows } from '../foreignResourceGrantRows'
 
 export function createFusionSkillRows(db: PersistenceDb) {
   return Object.freeze({

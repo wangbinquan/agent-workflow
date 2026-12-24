@@ -6,7 +6,7 @@
     "kind": "curated",
     "sources": [
       "packages/backend/db/migrations/0090_rfc170_skills_storage_acl.sql",
-      "packages/backend/src/modules/resource-catalog/infrastructure/skillAtomicApply.ts"
+      "packages/backend/src/modules/resource-catalog/infrastructure/skills/skillAtomicApply.ts"
     ],
     "note": "Small deterministic historical records; terminal execution and delivery states; original SQL performs its own backfills. Skill journal/lock cover a delete after DB commit and trash removal but before finishOperation: the deleted skill is absent, and the live skill has no unfinished operation."
   },

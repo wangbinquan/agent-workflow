@@ -1,4 +1,4 @@
-import { skillRowPath } from '../databaseSkillTrees'
+import { skillRowPath } from '../skills/databaseSkillTrees'
 import {
   CreateAgentSchema,
   CreateMcpSchema,
@@ -47,7 +47,7 @@ import type { McpTransactionLifecycle } from '../mcpRepository'
 import { normalizeWorkgroupSnapshot, workgroupCreateSnapshot } from '../workgroupPersistence'
 import type { ResourceCatalogAccountReadsFactory } from '../../application/ports/accountReads'
 import { createWorkgroupMutationParticipant } from '../workgroupMutationParticipant'
-import { createSkillMutationParticipant } from '../skillMutationParticipant'
+import { createSkillMutationParticipant } from '../skills/skillMutationParticipant'
 import type {
   IntentApplyMutationPort,
   IntentApplyPrepareContext,

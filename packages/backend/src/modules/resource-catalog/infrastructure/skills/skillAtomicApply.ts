@@ -19,27 +19,27 @@ import { first } from '@/platform/persistence/queryHelpers'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { eq } from 'drizzle-orm'
 
-import type { SkillContentBinding } from '../application/ports/skillContentBinding'
+import type { SkillContentBinding } from '../../application/ports/skillContentBinding'
 import type {
   SkillContentKind,
   SkillVersionMutation,
   SkillVersionMutationHooks,
   SkillVersionMutationResult,
-} from '../application/ports/skillMutation'
-import type { SkillInitialContent } from '../application/skills/creationContentStore'
+} from '../../application/ports/skillMutation'
+import type { SkillInitialContent } from '../../application/skills/creationContentStore'
 import type {
   SkillVersionContentChange,
   SkillVersionContentStore,
   SkillVersionPublication,
-} from '../application/skills/versionContentStore'
-import { skillChanged } from '../domain/skills/skillConflicts'
-import type { SkillVersionCompositeExpectation } from '../domain/skills/skillVersionCommit'
+} from '../../application/skills/versionContentStore'
+import { skillChanged } from '../../domain/skills/skillConflicts'
+import type { SkillVersionCompositeExpectation } from '../../domain/skills/skillVersionCommit'
 import {
   skillVersionCompositeDrifted,
   skillVersionCompositeFenceRequested,
-} from '../domain/skills/skillVersionCommit'
-import { skillBootAvailabilityOf } from './skills/skillBootAvailability'
-import { acquireOpLocks, releaseOpLocks } from './skills/skillLocks'
+} from '../../domain/skills/skillVersionCommit'
+import { skillBootAvailabilityOf } from './skillBootAvailability'
+import { acquireOpLocks, releaseOpLocks } from './skillLocks'
 import {
   createSkillApplyJournal,
   SKILL_APPLY_SCENE,

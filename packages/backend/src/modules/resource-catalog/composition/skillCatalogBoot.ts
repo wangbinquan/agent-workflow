@@ -1,6 +1,6 @@
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createSkillCatalogBootParticipant } from '../application/skills/skillCatalogBootParticipant'
-import { createSkillCatalogBootAdapter } from '../infrastructure/skillCatalogBootAdapter'
+import { createSkillCatalogBootAdapter } from '../infrastructure/skills/skillCatalogBootAdapter'
 import type { SkillContentBinding } from '../application/ports/skillContentBinding'
 import type { SkillCatalogBootParticipant } from '../public/participants'
 

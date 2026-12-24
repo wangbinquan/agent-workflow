@@ -24,8 +24,8 @@ import {
   writeSkillFile,
 } from './helpers/skillUseCases'
 import { createAtomicApplyRecovery } from '@/platform/atomic-apply/convergence'
-import { createSkillApplyRecoveryScene } from '@/modules/resource-catalog/infrastructure/skillApplyRecovery'
-import { writeTree } from '@/modules/resource-catalog/infrastructure/databaseSkillTrees'
+import { createSkillApplyRecoveryScene } from '@/modules/resource-catalog/infrastructure/skills/skillApplyRecovery'
+import { writeTree } from '@/modules/resource-catalog/infrastructure/skills/databaseSkillTrees'
 import { createFileSkillLiveFiles } from '@/modules/resource-catalog/infrastructure/local/fileSkillLiveFiles'
 import { createFileSkillVersionContentStore } from '@/modules/resource-catalog/infrastructure/local/fileSkillVersionContentStore'
 import { describeEachProvider } from './helpers/eachProvider'

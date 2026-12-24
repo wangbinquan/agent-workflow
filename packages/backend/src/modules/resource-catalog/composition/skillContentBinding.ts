@@ -1,7 +1,7 @@
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { SkillContentBinding } from '../application/ports/skillContentBinding'
 import type { SkillPackageContentReader } from '../application/skills/packageContentReader'
-import { createDatabaseSkillContent } from '../infrastructure/databaseSkillContent'
+import { createDatabaseSkillContent } from '../infrastructure/skills/databaseSkillContent'
 
 export type { SkillContentBinding } from '../application/ports/skillContentBinding'
 export { createFileSkillContentBinding } from '../infrastructure/local/fileSkillContentBinding'

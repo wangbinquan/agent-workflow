@@ -87,6 +87,7 @@ describe('RFC-208 · a failed filesystem rollback cannot strand a skill operatio
       'modules',
       'resource-catalog',
       'infrastructure',
+      'skills',
       'skillAtomicApply.ts',
     ),
     'utf8',

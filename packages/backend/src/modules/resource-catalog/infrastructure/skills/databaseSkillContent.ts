@@ -17,37 +17,40 @@ import {
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
-import type { SkillContentReader, SkillContentReference } from '../application/skills/contentReader'
+import type {
+  SkillContentReader,
+  SkillContentReference,
+} from '../../application/skills/contentReader'
 import type {
   SkillCreationContentStore,
   SkillTreeFiles,
-} from '../application/skills/creationContentStore'
-import type { SkillDeletionContentStore } from '../application/skills/deletionContentStore'
-import type { SkillIdentityInspector } from '../application/skills/identityInspector'
+} from '../../application/skills/creationContentStore'
+import type { SkillDeletionContentStore } from '../../application/skills/deletionContentStore'
+import type { SkillIdentityInspector } from '../../application/skills/identityInspector'
 import type {
   SkillLifecycleContentStore,
   SkillSnapshotInspector,
-} from '../application/skills/lifecycleContentStore'
-import type { SkillPackageContentReader } from '../application/skills/packageContentReader'
-import type { SkillLiveFiles } from '../application/skills/ports'
-import type { SkillTreeContentStore } from '../application/skills/treeContentStore'
+} from '../../application/skills/lifecycleContentStore'
+import type { SkillPackageContentReader } from '../../application/skills/packageContentReader'
+import type { SkillLiveFiles } from '../../application/skills/ports'
+import type { SkillTreeContentStore } from '../../application/skills/treeContentStore'
 import type {
   SkillVersionContentReader,
   SkillVersionTreeEntry,
-} from '../application/skills/versionContentReader'
+} from '../../application/skills/versionContentReader'
 import type {
   SkillVersionContentChange,
   SkillVersionContentStore,
   SkillVersionPublication,
-} from '../application/skills/versionContentStore'
-import type { SkillVersionRecoveryContentStore } from '../application/skills/versionRecoveryContentStore'
-import type { SkillContentBinding } from '../application/ports/skillContentBinding'
-import type { SkillVersionPresenceQueries } from '../application/skills/contentAvailability'
+} from '../../application/skills/versionContentStore'
+import type { SkillVersionRecoveryContentStore } from '../../application/skills/versionRecoveryContentStore'
+import type { SkillContentBinding } from '../../application/ports/skillContentBinding'
+import type { SkillVersionPresenceQueries } from '../../application/skills/contentAvailability'
 import {
   skillFilesRel,
   skillRootRel,
   skillVersionRelPath,
-} from '../../../platform/content/locations/skill'
+} from '../../../../platform/content/locations/skill'
 import {
   LIVE_TREE,
   copyTree,

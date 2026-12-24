@@ -1,5 +1,5 @@
 import { first } from '@/platform/persistence/queryHelpers'
-import { createSkillContentLocationQuery, skillReferencePath } from './databaseSkillTrees'
+import { createSkillContentLocationQuery, skillReferencePath } from './skills/databaseSkillTrees'
 import { createDatabaseSkillArtifactOwners } from './crewstation/skillArtifacts'
 import type { ResourcePackageRecoveryEffectsFactory } from '../application/package/recoveryContentEffects'
 import {

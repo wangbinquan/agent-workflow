@@ -10,15 +10,15 @@
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 
-import type { SkillContentBinding } from '../application/ports/skillContentBinding'
-import type { SkillPackageContentEntry } from '../application/skills/packageContentReader'
+import type { SkillContentBinding } from '../../application/ports/skillContentBinding'
+import type { SkillPackageContentEntry } from '../../application/skills/packageContentReader'
 import type {
   SkillTreeVersionFile,
   SkillTreeVersionOperations,
   SkillTreeVersionStageRequest,
   SkillVersionCommitHooks,
-} from '../public/participants'
-import { skillMainDescription } from '../domain/skills/skillMarkdown'
+} from '../../public/participants'
+import { skillMainDescription } from '../../domain/skills/skillMarkdown'
 import { createSkillApplyScene } from './skillAtomicApply'
 
 const MAIN = 'SKILL.md'

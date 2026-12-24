@@ -5,8 +5,8 @@ import type { Skill } from '@agent-workflow/shared'
 import type {
   SkillContentAvailability,
   SkillVersionPresenceQueries,
-} from '../application/skills/contentAvailability'
-import { skillBootAvailabilityOf } from './skills/skillBootAvailability'
+} from '../../application/skills/contentAvailability'
+import { skillBootAvailabilityOf } from './skillBootAvailability'
 
 export function createSkillContentAvailability(input: {
   /** RFC-652: the session database whose attached instance decides "verified this boot". */

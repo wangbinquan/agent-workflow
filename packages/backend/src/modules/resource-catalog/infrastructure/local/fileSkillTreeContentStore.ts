@@ -9,7 +9,7 @@ import {
   SKILL_CANDIDATE_ID,
   type SkillTreeContentStore,
 } from '../../application/skills/treeContentStore'
-import { normalizeSkillPath } from '../databaseSkillTrees'
+import { normalizeSkillPath } from '../skills/databaseSkillTrees'
 import { skillRootAbs } from './skillPaths'
 import { assertRegularDirectory, collectSkillFiles } from './fileSkillPackageContentReader'
 

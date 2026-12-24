@@ -64,7 +64,7 @@ describe('RFC-345 provider-owned Skill Catalog boot participant', () => {
   // 它此前还整条略过了身份迁移屏障末尾的引用完整性复核（合一时按「好的那份」补齐）。
   test('boot binds one state machine for both engines, with no provider-native twin', () => {
     const composition = source('composition/skillCatalogBoot.ts')
-    const adapter = source('infrastructure/skillCatalogBootAdapter.ts')
+    const adapter = source('infrastructure/skills/skillCatalogBootAdapter.ts')
 
     expect(composition).toContain('export function composeSkillCatalogBoot')
     expect(composition).not.toMatch(

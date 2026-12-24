@@ -18,7 +18,7 @@ import {
   writeTree,
   readTree,
   hashSkillTree,
-} from '@/modules/resource-catalog/infrastructure/databaseSkillTrees'
+} from '@/modules/resource-catalog/infrastructure/skills/databaseSkillTrees'
 import { createDatabaseSkillArtifactOwners } from '@/modules/resource-catalog/infrastructure/crewstation/skillArtifacts'
 import { createFileIntentSkillArtifactOwner } from '@/modules/resource-catalog/infrastructure/local/fileIntentApplyArtifactOwners'
 import { createResourcePackageOperationArtifactRecovery } from '@/modules/resource-catalog/infrastructure/resourcePackageOperationRecovery'

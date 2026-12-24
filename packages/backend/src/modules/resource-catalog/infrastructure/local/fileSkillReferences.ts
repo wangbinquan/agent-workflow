@@ -7,7 +7,7 @@ import {
   readTreeRows,
   fileNodesOf,
   treeExists,
-} from '../databaseSkillTrees'
+} from '../skills/databaseSkillTrees'
 import type { SkillContentReference } from '../../application/skills/contentReader'
 import type { FileNode } from '@agent-workflow/shared'
 import { realpathInside, safeJoin } from '@/platform/workspace/local/safePath'

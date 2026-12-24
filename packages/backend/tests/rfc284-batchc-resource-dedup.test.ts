@@ -426,7 +426,9 @@ describe('rfc284 批C T11 — 错误识别收编', () => {
     // RFC-401 T5：skills 行只由唯一的 skill 写入参与者插入，它的那一处 catch 收编了同一个识别（结构锁）。RFC-738 起技能的
     // 用例在 application，经写入端口到它；端口的实现不另认一遍。
     const store = SRC('modules/resource-catalog/infrastructure/skills/skillWriteStore.ts')
-    const participant = SRC('modules/resource-catalog/infrastructure/skillMutationParticipant.ts')
+    const participant = SRC(
+      'modules/resource-catalog/infrastructure/skills/skillMutationParticipant.ts',
+    )
     for (const src of [store, participant])
       expect(src).not.toContain('skills_owner_name_unique|UNIQUE constraint failed')
     expect(store).not.toContain('isOwnerNameUniqueViolation(')

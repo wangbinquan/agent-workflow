@@ -3,8 +3,8 @@
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { Logger } from '@/platform/logging/logger'
 
-import { createSkillApplyRecoveryScene } from '../infrastructure/skillApplyRecovery'
-import { skillContentOfKind } from '../infrastructure/skillContentOfKind'
+import { createSkillApplyRecoveryScene } from '../infrastructure/skills/skillApplyRecovery'
+import { skillContentOfKind } from '../infrastructure/skills/skillContentOfKind'
 
 export function composeSkillApplyRecoveryScene(input: {
   readonly db: PersistenceDb

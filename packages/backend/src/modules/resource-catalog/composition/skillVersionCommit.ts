@@ -9,7 +9,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   createSkillTreeVersionParticipant,
   type SkillTreeVersionParticipant,
-} from '../infrastructure/skillTreeVersionParticipant'
+} from '../infrastructure/skills/skillTreeVersionParticipant'
 import type { SkillContentBinding } from './skillContentBinding'
 
 export interface SkillVersionCommitParticipantFactory {

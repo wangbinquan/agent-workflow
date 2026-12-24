@@ -1,4 +1,4 @@
-import { createDatabaseSkillContent } from '../databaseSkillContent'
+import { createDatabaseSkillContent } from '../skills/databaseSkillContent'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   fileSkillTreeReference,

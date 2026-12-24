@@ -301,7 +301,7 @@ describe('RFC-349 resource-catalog PostgreSQL provider adapters', () => {
     // which creates the row private to its owner like every other write participant.
     expect(postgresqlMutationArms).not.toContain("visibility: 'private'")
     expect(
-      source('src/modules/resource-catalog/infrastructure/skillMutationParticipant.ts'),
+      source('src/modules/resource-catalog/infrastructure/skills/skillMutationParticipant.ts'),
     ).toContain('...initialPrivateResourceAcl(input.ownerUserId),')
     expect(postgresqlMutationArms).toContain('await agents.create(owner, {')
     expect(source('src/modules/resource-catalog/infrastructure/agentReferenceWrite.ts')).toContain(

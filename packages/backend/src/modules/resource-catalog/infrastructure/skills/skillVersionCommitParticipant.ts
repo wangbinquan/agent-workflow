@@ -7,7 +7,7 @@ import { eq } from 'drizzle-orm'
 
 import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
 
-import type { SkillVersionCompositeLive } from '../domain/skills/skillVersionCommit'
+import type { SkillVersionCompositeLive } from '../../domain/skills/skillVersionCommit'
 
 export async function readSkillVersionCompositeLive(
   transaction: PersistenceTx,

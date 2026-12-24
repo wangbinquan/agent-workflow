@@ -32,8 +32,8 @@ import { recoverSkillOperations } from '../src/modules/resource-catalog/infrastr
 import { SKILL_OP_RECOVERY_REGISTRY } from '../src/modules/resource-catalog/infrastructure/skills/skillOperationHandlers'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createAtomicApplyRecovery } from '@/platform/atomic-apply/convergence'
-import { skillContentOfKind } from '../src/modules/resource-catalog/infrastructure/skillContentOfKind'
-import { createSkillApplyRecoveryScene } from '../src/modules/resource-catalog/infrastructure/skillApplyRecovery'
+import { skillContentOfKind } from '../src/modules/resource-catalog/infrastructure/skills/skillContentOfKind'
+import { createSkillApplyRecoveryScene } from '../src/modules/resource-catalog/infrastructure/skills/skillApplyRecovery'
 
 describeEachProvider('RFC-170 reserve op', (harness) => {
   let db: PersistenceDb

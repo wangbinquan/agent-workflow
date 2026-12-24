@@ -24,13 +24,13 @@ import { first } from '@/platform/persistence/queryHelpers'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import type { SkillContentBinding } from '@/modules/resource-catalog/application/ports/skillContentBinding'
-import { skillContentOfKind } from '@/modules/resource-catalog/infrastructure/skillContentOfKind'
-import { createSkillApplyRecoveryScene } from '@/modules/resource-catalog/infrastructure/skillApplyRecovery'
-import { createSkillApplyScene } from '@/modules/resource-catalog/infrastructure/skillAtomicApply'
+import { skillContentOfKind } from '@/modules/resource-catalog/infrastructure/skills/skillContentOfKind'
+import { createSkillApplyRecoveryScene } from '@/modules/resource-catalog/infrastructure/skills/skillApplyRecovery'
+import { createSkillApplyScene } from '@/modules/resource-catalog/infrastructure/skills/skillAtomicApply'
 import {
   createSkillMutationParticipant,
   SkillDeleteReferencedError,
-} from '@/modules/resource-catalog/infrastructure/skillMutationParticipant'
+} from '@/modules/resource-catalog/infrastructure/skills/skillMutationParticipant'
 import {
   preserveSkillMarkdownBytes,
   renderSkillMarkdown,

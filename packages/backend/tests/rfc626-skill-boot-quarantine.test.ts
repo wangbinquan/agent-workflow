@@ -22,7 +22,7 @@ import {
   unavailableSkillTreeColumns,
 } from '@/platform/content/migration/skillContent'
 import { readOnlyProbes as contentProbes } from '@/platform/content/migration/probes'
-import { skillReferencePath } from '@/modules/resource-catalog/infrastructure/databaseSkillTrees'
+import { skillReferencePath } from '@/modules/resource-catalog/infrastructure/skills/databaseSkillTrees'
 import { probeConnection } from './helpers/rfc626CatalogRuleUnit'
 import {
   HOME,

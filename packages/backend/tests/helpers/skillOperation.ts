@@ -1,7 +1,7 @@
 // RFC-735 — an operation that a release before RFC-401 left behind, as boot recovery finds it.
 //
 // Production opens no `skill_operations` row any more: a skill write goes through the journal of the skill write scene
-// (`infrastructure/skillAtomicApply.ts`), which takes the same per-skill lock. Rows of an older release are still drained
+// (`infrastructure/skills/skillAtomicApply.ts`), which takes the same per-skill lock. Rows of an older release are still drained
 // at boot (`recoverSkillOperations`), so the cases about that drain lay one down here: the row in phase `intent` and its
 // lock, in the caller's transaction. The lock goes through production's own `acquireOpLocks`, so a busy skill is refused
 // here exactly as it is for a write.

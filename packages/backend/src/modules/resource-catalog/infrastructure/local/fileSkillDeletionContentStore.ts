@@ -2,8 +2,8 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { eq } from 'drizzle-orm'
 import { contentRefColumns } from '@/platform/content/contentStore'
-import { createDatabaseSkillContent } from '../databaseSkillContent'
-import { trashTreeNames } from '../databaseSkillTrees'
+import { createDatabaseSkillContent } from '../skills/databaseSkillContent'
+import { trashTreeNames } from '../skills/databaseSkillTrees'
 import { fileSkillReferencePath } from './fileSkillReferences'
 import {
   lstatSync,

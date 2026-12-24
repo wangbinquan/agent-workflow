@@ -1,4 +1,4 @@
-import { createSkillContentLocationQuery } from '@/modules/resource-catalog/infrastructure/databaseSkillTrees'
+import { createSkillContentLocationQuery } from '@/modules/resource-catalog/infrastructure/skills/databaseSkillTrees'
 import { resourcePackageArtifactCodecs } from '@/modules/resource-catalog/infrastructure/resourcePackageArtifactCodec'
 // RFC-395 II-a A6 — 场景回放、历史回执与共同恢复调度的双 provider 回归。
 import { beforeEach, expect, test } from 'bun:test'

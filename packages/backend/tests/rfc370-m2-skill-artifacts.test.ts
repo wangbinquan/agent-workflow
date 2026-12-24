@@ -7,7 +7,7 @@ import {
   LIVE_TREE,
   versionTree,
   stagingTree,
-} from '@/modules/resource-catalog/infrastructure/databaseSkillTrees'
+} from '@/modules/resource-catalog/infrastructure/skills/databaseSkillTrees'
 import type { VersionedIntentResourceChangesetPlan } from '@/modules/resource-catalog/public/types'
 import { skillTextView } from '@/modules/resource-catalog/application/skills/textView'
 import { insertOne } from '@/platform/persistence/singleInsert'
@@ -18,7 +18,7 @@ import { ulid } from 'ulid'
 import { buildActor } from './helpers/auth/actor'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { createDatabaseSkillArtifactOwners } from '@/modules/resource-catalog/infrastructure/crewstation/skillArtifacts'
-import { createDatabaseSkillContent } from '@/modules/resource-catalog/infrastructure/databaseSkillContent'
+import { createDatabaseSkillContent } from '@/modules/resource-catalog/infrastructure/skills/databaseSkillContent'
 import { getSkillById } from './helpers/skillUseCases'
 import { attachSkillBootAvailability } from '@/modules/resource-catalog/infrastructure/skills/skillBootAvailability'
 import { createSkillBootAvailability } from '@/modules/resource-catalog/domain/skills/skillBootAvailability'

@@ -7,9 +7,9 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 
 import type { SkillImportTarget, SkillRowReads } from '../../application/skills/ports'
-import { skillRowPath } from '../databaseSkillTrees'
+import { skillRowPath } from './databaseSkillTrees'
 import { ownerScopedNameWhere } from '../ownerScopedName'
-import { skillFromPersistenceRow } from '../skillPersistence'
+import { skillFromPersistenceRow } from './skillPersistence'
 import { skillBootAvailabilityOf } from './skillBootAvailability'
 
 type SkillRow = PersistenceTables['skills']['$inferSelect']

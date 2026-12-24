@@ -6,11 +6,11 @@ import { candidateTree as legacyCandidateTree } from '@/platform/content/locatio
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { ValidationError } from '@/platform/errors/domainErrors'
-import type { SkillPackageContentEntry } from '../application/skills/packageContentReader'
+import type { SkillPackageContentEntry } from '../../application/skills/packageContentReader'
 import {
   SKILL_CANDIDATE_ID,
   type SkillTreeContentStore,
-} from '../application/skills/treeContentStore'
+} from '../../application/skills/treeContentStore'
 import {
   deleteTree,
   readTree,

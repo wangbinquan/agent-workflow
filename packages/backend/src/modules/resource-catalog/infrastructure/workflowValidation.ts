@@ -1,4 +1,4 @@
-import { skillRowPath } from './databaseSkillTrees'
+import { skillRowPath } from './skills/databaseSkillTrees'
 import { workflowCatalogPredicate } from './workflowCatalogPredicate'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import {
@@ -20,7 +20,7 @@ import { loadAgentPersistenceRows } from './agentPersistence'
 import { mcpFromPersistenceRow } from './mcpPersistence'
 import { pluginFromPersistenceRow } from './pluginPersistence'
 import type { SkillContentAvailability } from '../application/skills/contentAvailability'
-import { skillFromPersistenceRow } from './skillPersistence'
+import { skillFromPersistenceRow } from './skills/skillPersistence'
 import { workflowReferenceFromPersistenceRow } from './workflowPersistence'
 import {
   validateWorkflowDefinition,

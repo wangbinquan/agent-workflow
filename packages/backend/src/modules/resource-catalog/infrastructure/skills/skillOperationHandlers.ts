@@ -18,7 +18,7 @@ import {
   skillVersionWriteTarget,
   type SkillOpKind,
 } from '../../domain/skills/skillOperationRecovery'
-import { skillRowPath } from '../databaseSkillTrees'
+import { skillRowPath } from './databaseSkillTrees'
 import type { SkillOperationRow } from './skillOperationLog'
 import type { OpRecoveryHandler, SkillOperationContent } from './skillOperationRecovery'
 

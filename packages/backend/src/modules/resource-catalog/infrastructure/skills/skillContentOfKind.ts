@@ -1,9 +1,9 @@
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 
-import type { SkillContentBinding } from '../application/ports/skillContentBinding'
-import type { SkillContentKind } from '../application/ports/skillMutation'
+import type { SkillContentBinding } from '../../application/ports/skillContentBinding'
+import type { SkillContentKind } from '../../application/ports/skillMutation'
 import { createDatabaseSkillContent } from './databaseSkillContent'
-import { createFileSkillContentBinding } from './local/fileSkillContentBinding'
+import { createFileSkillContentBinding } from '../local/fileSkillContentBinding'
 
 /**
  * The stores a write recorded, for finishing it after a restart: files under `appHome`, or rows of this database.

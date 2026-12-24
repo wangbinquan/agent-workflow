@@ -47,7 +47,7 @@ import {
   createAgentMutationParticipant,
   type AgentRuntimeLookupFactory,
 } from '../agentMutationParticipant'
-import { createSkillMutationParticipant } from '../skillMutationParticipant'
+import { createSkillMutationParticipant } from '../skills/skillMutationParticipant'
 import { createMcpMutationParticipant } from '../mcpMutationParticipant'
 import { createPluginMutationParticipant } from '../pluginMutationParticipant'
 import type {

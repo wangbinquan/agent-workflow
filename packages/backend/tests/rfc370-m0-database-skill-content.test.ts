@@ -1,4 +1,4 @@
-import { createSkillCatalogBootAdapter } from '@/modules/resource-catalog/infrastructure/skillCatalogBootAdapter'
+import { createSkillCatalogBootAdapter } from '@/modules/resource-catalog/infrastructure/skills/skillCatalogBootAdapter'
 // RFC-370 M0 — skill trees kept in the database for deployments without a
 // persistent disk (design/RFC-370-crewstation-hosted-deployment/redesign-v2-20261014.md §5.1).
 // Locks: the database tree hash is byte-for-byte the canonical file-tree hash
@@ -17,13 +17,13 @@ import type { SkillTreeFiles } from '@/modules/resource-catalog/application/skil
 import {
   createDatabaseSkillContent,
   type DatabaseSkillContent,
-} from '@/modules/resource-catalog/infrastructure/databaseSkillContent'
+} from '@/modules/resource-catalog/infrastructure/skills/databaseSkillContent'
 import {
   hashSkillTree,
   isInsideSkillDirectory,
   liveTreeNames,
   normalizeSkillPath,
-} from '@/modules/resource-catalog/infrastructure/databaseSkillTrees'
+} from '@/modules/resource-catalog/infrastructure/skills/databaseSkillTrees'
 import {
   hashDir,
   hashRegularFileTree,

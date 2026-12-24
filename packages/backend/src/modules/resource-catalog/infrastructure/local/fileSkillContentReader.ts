@@ -1,5 +1,5 @@
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { normalizeSkillPath } from '../databaseSkillTrees'
+import { normalizeSkillPath } from '../skills/databaseSkillTrees'
 import {
   currentFileSkillReference,
   readFileSkillReference,

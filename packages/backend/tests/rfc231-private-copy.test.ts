@@ -377,7 +377,7 @@ describeEachProvider('RFC-231 private create invariant', (harness) => {
       agents: { 'modules/resource-catalog/infrastructure/agentReferenceWrite.ts': 1 },
       // RFC-401 T5: ordinary create, ZIP, Intent and packages insert skill rows through the one
       // skill write participant (the two reserve-writers in skill.ts were removed).
-      skills: { 'modules/resource-catalog/infrastructure/skillMutationParticipant.ts': 1 },
+      skills: { 'modules/resource-catalog/infrastructure/skills/skillMutationParticipant.ts': 1 },
       // RFC-359 W12: repositories and package arms delegate the concrete inserts
       // to their shared persistence atoms. Keep the forwarding repositories scanned.
       mcps: { 'modules/resource-catalog/infrastructure/mcpPersistence.ts': 1 },
@@ -403,7 +403,7 @@ describeEachProvider('RFC-231 private create invariant', (harness) => {
       'modules/resource-catalog/infrastructure/workflowMutationParticipant.ts',
       'modules/resource-catalog/infrastructure/workflowDefinitionWrite.ts',
       'modules/resource-catalog/infrastructure/workgroupMutationParticipant.ts',
-      'modules/resource-catalog/infrastructure/skillMutationParticipant.ts',
+      'modules/resource-catalog/infrastructure/skills/skillMutationParticipant.ts',
     ]
     const sources = new Map(
       await Promise.all(
@@ -425,7 +425,9 @@ describeEachProvider('RFC-231 private create invariant', (harness) => {
       }
       expect(actual).toEqual(expected)
     }
-    for (const file of ['modules/resource-catalog/infrastructure/skillMutationParticipant.ts']) {
+    for (const file of [
+      'modules/resource-catalog/infrastructure/skills/skillMutationParticipant.ts',
+    ]) {
       expect(sources.get(file)).toContain('initialPrivateResourceAcl')
     }
     // RFC-401 T6 (G5): agents and workflows are stamped by their write participants — the creator owns a

@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path'
 import { BundleOpSchema } from '@agent-workflow/shared'
 
 import { buildActor } from './helpers/auth/actor'
-import { createSkillMutationParticipant } from '../src/modules/resource-catalog/infrastructure/skillMutationParticipant'
+import { createSkillMutationParticipant } from '../src/modules/resource-catalog/infrastructure/skills/skillMutationParticipant'
 import { AuthorityClaimRegistry } from './helpers/operationContext'
 import {
   createFileResourcePackagePluginArtifactOwner as createPostgresqlResourcePackagePluginArtifactOwner,

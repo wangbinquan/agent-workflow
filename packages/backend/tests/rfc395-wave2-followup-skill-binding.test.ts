@@ -10,7 +10,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import {
   skillTreeColumns,
   writeTree,
-} from '@/modules/resource-catalog/infrastructure/databaseSkillTrees'
+} from '@/modules/resource-catalog/infrastructure/skills/databaseSkillTrees'
 import { describeEachProvider } from './helpers/eachProvider'
 
 describeEachProvider('RFC-395 composition local skill binding', (h) => {

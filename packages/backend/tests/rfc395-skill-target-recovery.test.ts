@@ -11,7 +11,7 @@ import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { contentRefColumns } from '@/platform/content/contentStore'
-import { createDatabaseSkillContent } from '@/modules/resource-catalog/infrastructure/databaseSkillContent'
+import { createDatabaseSkillContent } from '@/modules/resource-catalog/infrastructure/skills/databaseSkillContent'
 import {
   createSkillContentLocationQuery,
   readTree,
@@ -22,7 +22,7 @@ import {
   deleteTree,
   renameTree,
   treeExists,
-} from '@/modules/resource-catalog/infrastructure/databaseSkillTrees'
+} from '@/modules/resource-catalog/infrastructure/skills/databaseSkillTrees'
 import {
   beforeStep,
   commitSkillVersion,
@@ -30,7 +30,7 @@ import {
 } from './helpers/skillUseCases'
 import { advancePhase } from '@/modules/resource-catalog/infrastructure/skills/skillOperationLog'
 import { activeSkillOperation, plantSkillOperation } from './helpers/skillOperation'
-import { createSkillCatalogBootAdapter } from '@/modules/resource-catalog/infrastructure/skillCatalogBootAdapter'
+import { createSkillCatalogBootAdapter } from '@/modules/resource-catalog/infrastructure/skills/skillCatalogBootAdapter'
 import { attachSkillBootAvailability } from '@/modules/resource-catalog/infrastructure/skills/skillBootAvailability'
 import { createSkillBootAvailability } from '@/modules/resource-catalog/domain/skills/skillBootAvailability'
 import { describeEachProvider } from './helpers/eachProvider'

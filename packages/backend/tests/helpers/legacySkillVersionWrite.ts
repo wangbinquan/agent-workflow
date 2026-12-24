@@ -14,7 +14,7 @@ import { advancePhase } from '@/modules/resource-catalog/infrastructure/skills/s
 import { plantSkillOperation } from './skillOperation'
 import type { StagedSkillVersion } from '@/modules/resource-catalog/infrastructure/skills/legacyIntentSkillPublication'
 import { createFileSkillVersionContentStore } from '@/modules/resource-catalog/infrastructure/local/fileSkillVersionContentStore'
-import { createSkillMutationParticipant } from '@/modules/resource-catalog/infrastructure/skillMutationParticipant'
+import { createSkillMutationParticipant } from '@/modules/resource-catalog/infrastructure/skills/skillMutationParticipant'
 
 export async function stageCommittedLegacyVersionWrite(input: {
   readonly db: PersistenceDb

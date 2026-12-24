@@ -44,7 +44,7 @@ import { composeSkillMemoryFusionParticipantFactory } from '../src/modules/memor
 import { composeMemoryCatalogOperations } from '../src/modules/memory/infrastructure/memoryCatalogOperations'
 
 import { composeSkillVersionCommitParticipantFactory } from '../src/modules/resource-catalog/composition/skillVersionCommit'
-import { createDatabaseSkillContent } from '../src/modules/resource-catalog/infrastructure/databaseSkillContent'
+import { createDatabaseSkillContent } from '../src/modules/resource-catalog/infrastructure/skills/databaseSkillContent'
 import { createManagedSkill } from './helpers/skillUseCases'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createAtomicApplyRecovery } from '@/platform/atomic-apply/convergence'

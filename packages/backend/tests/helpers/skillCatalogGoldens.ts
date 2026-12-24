@@ -55,7 +55,7 @@ import { createFileSkillContentBinding } from '@/modules/resource-catalog/compos
 import { composeResourcePackageReads } from '@/modules/resource-catalog/composition/resourcePackageReads'
 import { composeSkillCatalog } from '@/modules/resource-catalog/composition/skillOperations'
 import { composeSkillVersionCommitParticipantFactory } from '@/modules/resource-catalog/composition/skillVersionCommit'
-import * as databaseContentModule from '@/modules/resource-catalog/infrastructure/databaseSkillContent'
+import * as databaseContentModule from '@/modules/resource-catalog/infrastructure/skills/databaseSkillContent'
 import { attachSkillBootAvailability } from '@/modules/resource-catalog/infrastructure/skills/skillBootAvailability'
 import {
   createSkillBootAvailability,
@@ -79,7 +79,7 @@ import {
   skillTreeColumns,
   versionTree,
   writeTree,
-} from '@/modules/resource-catalog/infrastructure/databaseSkillTrees'
+} from '@/modules/resource-catalog/infrastructure/skills/databaseSkillTrees'
 import { callEdgeKey } from '@/modules/resource-catalog/domain/callClosure'
 import { composeBuiltinWorkflowCatalog } from '@/modules/resource-catalog/composition'
 import {
@@ -277,7 +277,7 @@ const original = {
   versionRecovery: fileRecovery.createFileSkillVersionRecoveryContentStore,
 }
 const LOCAL = '@/modules/resource-catalog/infrastructure/local'
-mock.module('@/modules/resource-catalog/infrastructure/databaseSkillContent', () => ({
+mock.module('@/modules/resource-catalog/infrastructure/skills/databaseSkillContent', () => ({
   ...databaseContentModule,
   createDatabaseSkillContent: (...args: Parameters<typeof original.database>) =>
     watchedBinding('rows', original.database(...args)),

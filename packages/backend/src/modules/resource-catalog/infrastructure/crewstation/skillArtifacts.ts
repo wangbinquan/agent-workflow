@@ -32,7 +32,7 @@ import {
   writeTree,
   copyTree,
   type SkillTreeFile,
-} from '../databaseSkillTrees'
+} from '../skills/databaseSkillTrees'
 
 interface SkillStage {
   readonly skillId: string

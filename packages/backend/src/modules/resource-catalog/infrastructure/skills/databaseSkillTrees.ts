@@ -24,7 +24,7 @@ import type { FileNode } from '@agent-workflow/shared'
 import { and, eq } from 'drizzle-orm'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { ValidationError } from '@/platform/errors/domainErrors'
-import { digestSortedTree } from '../domain/skills/skillTreeDigest'
+import { digestSortedTree } from '../../domain/skills/skillTreeDigest'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import {

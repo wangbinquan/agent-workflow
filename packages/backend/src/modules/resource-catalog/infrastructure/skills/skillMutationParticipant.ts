@@ -16,7 +16,7 @@ import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { first } from '@/platform/persistence/queryHelpers'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
-import { isOwnerNameUniqueViolation, ownerScopedNameWhere } from './ownerScopedName'
+import { isOwnerNameUniqueViolation, ownerScopedNameWhere } from '../ownerScopedName'
 
 import type {
   SkillCreateMutation,
@@ -24,18 +24,18 @@ import type {
   SkillMutationParticipant,
   SkillVersionMutation,
   SkillVersionMutationResult,
-} from '../application/ports/skillMutation'
-import type { ReferencingResource } from '../application/ports/referenceLookup'
-import { initialPrivateResourceAcl } from '../application/resourceDefaults'
-import { skillChanged, skillNameInUse } from '../domain/skills/skillConflicts'
+} from '../../application/ports/skillMutation'
+import type { ReferencingResource } from '../../application/ports/referenceLookup'
+import { initialPrivateResourceAcl } from '../../application/resourceDefaults'
+import { skillChanged, skillNameInUse } from '../../domain/skills/skillConflicts'
 import {
   planSkillVersionCommit,
   skillVersionCompositeDrifted,
   skillVersionCompositeFenceRequested,
-} from '../domain/skills/skillVersionCommit'
+} from '../../domain/skills/skillVersionCommit'
 import { capturedSkillTreeColumns } from './databaseSkillTrees'
-import { skillFilesRel, skillVersionRelPath } from '../../../platform/content/locations/skill'
-import { createAgentSkillReferenceLookup } from './referenceLookup'
+import { skillFilesRel, skillVersionRelPath } from '../../../../platform/content/locations/skill'
+import { createAgentSkillReferenceLookup } from '../referenceLookup'
 import { readSkillVersionCompositeLive } from './skillVersionCommitParticipant'
 
 /** 删除提交前仍被 agent 引用；场景在补偿之后按调用者可见性披露引用并转成 409 `skill-in-use`。 */

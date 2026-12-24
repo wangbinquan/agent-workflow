@@ -13,11 +13,11 @@ import { first } from '@/platform/persistence/queryHelpers'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { Logger } from '@/platform/logging/logger'
 
-import type { SkillContentBinding } from '../application/ports/skillContentBinding'
-import type { SkillContentKind } from '../application/ports/skillMutation'
-import { resourcePackageSkillRecoveryDisposition } from '../domain/resourcePackageSkillRecovery'
-import { skillBootAvailabilityOf } from './skills/skillBootAvailability'
-import { releaseOpLocks } from './skills/skillLocks'
+import type { SkillContentBinding } from '../../application/ports/skillContentBinding'
+import type { SkillContentKind } from '../../application/ports/skillMutation'
+import { resourcePackageSkillRecoveryDisposition } from '../../domain/resourcePackageSkillRecovery'
+import { skillBootAvailabilityOf } from './skillBootAvailability'
+import { releaseOpLocks } from './skillLocks'
 import { compensateSkillArtifacts, publicationOfSkillArtifact } from './skillAtomicApply'
 import {
   createSkillApplyJournal,

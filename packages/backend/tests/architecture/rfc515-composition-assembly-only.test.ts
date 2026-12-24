@@ -6,7 +6,7 @@
 // 没有例外清单：实测为 0，谁违反谁红。（RFC-515 只看循环、`switch`、`try`、`throw` 与禁止的 import，范围不含 `bootstrap/daemonModules/`；
 // 按模块的分支计数 `composition-control-flow-*` 由这条规则取代。）
 //
-// 另钉 RFC-515 唯一的归位（design D2）：`loadSkillOperationState` 只在 resource-catalog 的 `infrastructure/skillOperationStateQuery.ts` 声明，
+// 另钉 RFC-515 唯一的归位（design D2）：`loadSkillOperationState` 只在 resource-catalog 的 `infrastructure/skills/skillOperationStateQuery.ts` 声明，
 // `composition/intentApply.ts` 引用它。
 import { describe, expect, test } from 'bun:test'
 import { resolve } from 'node:path'
@@ -204,12 +204,12 @@ test('RFC-515 D2: the operation state read lives in infrastructure; the composit
     return found
   }).map((unit) => unit.path)
   expect(declaring).toEqual([
-    MODULES + 'resource-catalog/infrastructure/skillOperationStateQuery.ts',
+    MODULES + 'resource-catalog/infrastructure/skills/skillOperationStateQuery.ts',
   ])
   const intentApply = UNITS.find(
     (unit) => unit.path === MODULES + 'resource-catalog/composition/intentApply.ts',
   )!
   expect(intentApply.text).toContain(
-    "import { loadSkillOperationState } from '../infrastructure/skillOperationStateQuery'",
+    "import { loadSkillOperationState } from '../infrastructure/skills/skillOperationStateQuery'",
   )
 })

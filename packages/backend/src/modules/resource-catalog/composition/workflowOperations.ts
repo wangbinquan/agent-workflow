@@ -24,7 +24,7 @@ import {
   type WorkflowPersistenceSemantics,
 } from '../infrastructure/workflowRepository'
 import { createWorkflowPersistenceSemantics } from '../infrastructure/workflowPersistenceSemantics'
-import { createSkillContentAvailability } from '../infrastructure/skillContentAvailability'
+import { createSkillContentAvailability } from '../infrastructure/skills/skillContentAvailability'
 import type {
   SkillContentAvailability,
   SkillVersionPresenceQueries,

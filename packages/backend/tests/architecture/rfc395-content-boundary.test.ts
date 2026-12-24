@@ -53,7 +53,7 @@ const sites = [
     /`aw-event-archive:/,
   ],
   [
-    'modules/resource-catalog/infrastructure/databaseSkillContent.ts',
+    'modules/resource-catalog/infrastructure/skills/databaseSkillContent.ts',
     'decodeSkillStagingPath',
     /STAGING_REFERENCE/,
   ],
@@ -151,7 +151,7 @@ test('target content adapters never reintroduce text-encoded skill bytes or the 
   const trees = readFileSync(
     resolve(
       import.meta.dir,
-      '../../src/modules/resource-catalog/infrastructure/databaseSkillTrees.ts',
+      '../../src/modules/resource-catalog/infrastructure/skills/databaseSkillTrees.ts',
     ),
     'utf8',
   )
@@ -170,7 +170,7 @@ test('target content adapters never reintroduce text-encoded skill bytes or the 
   const boot = readFileSync(
     resolve(
       import.meta.dir,
-      '../../src/modules/resource-catalog/infrastructure/skillCatalogBootAdapter.ts',
+      '../../src/modules/resource-catalog/infrastructure/skills/skillCatalogBootAdapter.ts',
     ),
     'utf8',
   )

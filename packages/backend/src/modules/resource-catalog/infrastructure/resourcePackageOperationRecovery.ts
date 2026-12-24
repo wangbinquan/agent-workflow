@@ -14,7 +14,7 @@ import {
   decodeResourcePackageArtifacts,
   decodeResourcePackageReceipt,
 } from './resourcePackageArtifactCodec'
-import { createSkillContentLocationQuery } from './databaseSkillTrees'
+import { createSkillContentLocationQuery } from './skills/databaseSkillTrees'
 
 type SkillOperationArtifact =
   | { kind: 'skill-stage'; skillId: string; opId: string; skillDir: string }
@@ -78,7 +78,7 @@ function operationArtifacts(json: string): readonly SkillOperationArtifact[] {
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
-import { skillOperationStateQuery } from './skillOperationStateQuery'
+import { skillOperationStateQuery } from './skills/skillOperationStateQuery'
 import type {
   ResourcePackageApplyArtifactRecoveryPort,
   ResourcePackageApplyJournalSnapshot,

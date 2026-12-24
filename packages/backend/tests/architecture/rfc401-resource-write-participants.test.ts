@@ -124,7 +124,7 @@ const STACKS: readonly WriteStack[] = [
   },
   {
     kind: 'skill',
-    participant: INFRA + 'skillMutationParticipant.ts',
+    participant: INFRA + 'skills/skillMutationParticipant.ts',
     factory: 'createSkillMutationParticipant',
     program: '/skillMutationParticipant',
     programExports: [],
@@ -133,7 +133,7 @@ const STACKS: readonly WriteStack[] = [
     // Not content writes: recovery and boot bookkeeping of the skill row state (old-format operation recovery that drops a
     // never-ready row or flips it ready, quarantine, boot snapshot verdicts, the database live-tree reference).
     legacyImporters: [
-      INFRA + 'databaseSkillTrees.ts',
+      INFRA + 'skills/databaseSkillTrees.ts',
       INFRA + 'resourcePackageOperationRecovery.ts',
       INFRA + 'skills/skillBootReverify.ts',
       INFRA + 'skills/skillOperationHandlers.ts',
@@ -142,7 +142,7 @@ const STACKS: readonly WriteStack[] = [
     scenes: [
       { path: INTENT_PORTS, fn: 'createSkillPort' },
       { path: PACKAGE_ARMS, fn: 'commitSkillPackageMutation' },
-      { path: INFRA + 'skillAtomicApply.ts', fn: 'createSkillApplyScene' },
+      { path: INFRA + 'skills/skillAtomicApply.ts', fn: 'createSkillApplyScene' },
     ],
   },
 ]

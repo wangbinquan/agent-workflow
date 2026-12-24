@@ -42,7 +42,7 @@ const lookups = [
   'workflowPersistenceSemantics.ts',
   'skills/skillWriteStore.ts',
   // RFC-401 T5：删除前的事务内复查住在唯一的 skill 写入参与者里。
-  'skillMutationParticipant.ts',
+  'skills/skillMutationParticipant.ts',
 ]
 function bypasses(source: string, kind: 'agent' | 'workflow' | 'lookup'): boolean {
   if (kind === 'lookup')
@@ -121,7 +121,7 @@ describe('RFC-395 F target reference boundaries', () => {
     expect(read('modules/resource-catalog/composition/skillOperations.ts')).toContain(
       'references: createAgentSkillReferenceLookup(input.db)',
     )
-    expect(read(catalog + 'skillMutationParticipant.ts')).toContain(
+    expect(read(catalog + 'skills/skillMutationParticipant.ts')).toContain(
       'createAgentSkillReferenceLookup(tx),',
     )
     expect(

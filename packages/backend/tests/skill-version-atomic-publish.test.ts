@@ -69,6 +69,7 @@ test('source uses swapInStaged, not the old non-atomic cpSync(staging → filesD
       'modules',
       'resource-catalog',
       'infrastructure',
+      'skills',
       'skillAtomicApply.ts',
     ),
     'utf-8',

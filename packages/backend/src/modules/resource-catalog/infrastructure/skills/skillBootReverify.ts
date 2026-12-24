@@ -24,7 +24,7 @@ import type { SkillSnapshotInspector } from '../../application/skills/lifecycleC
 import { createLogger } from '@/platform/logging/logger'
 import type { SkillBootAvailability } from '../../domain/skills/skillBootAvailability'
 import { skillHistoryDefect } from '../../domain/skills/skillVersionHistory'
-import { skillRowPath } from '../databaseSkillTrees'
+import { skillRowPath } from './databaseSkillTrees'
 import { skillBootAvailabilityOf } from './skillBootAvailability'
 
 const log = createLogger('skill-boot-verify')

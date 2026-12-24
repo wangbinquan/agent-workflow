@@ -61,7 +61,7 @@ import { createAgentSkillReferenceLookup } from '@/modules/resource-catalog/infr
 import {
   createSkillApplyScene,
   type SkillVersionWriteRequest,
-} from '@/modules/resource-catalog/infrastructure/skillAtomicApply'
+} from '@/modules/resource-catalog/infrastructure/skills/skillAtomicApply'
 import { createSkillRowReads } from '@/modules/resource-catalog/infrastructure/skills/skillRowReads'
 import {
   createSkillWriteStore,
