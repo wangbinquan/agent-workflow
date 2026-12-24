@@ -263,6 +263,64 @@ describe('smokeRuntime (RFC-112 PR-B)', () => {
     SMOKE_TIMEOUT,
   )
 
+  // The start-up event of Claude Code states where its key comes from. With
+  // ANTHROPIC_API_KEY set in the daemon that reads `"apiKeySource":
+  // "ANTHROPIC_API_KEY"`, which the classifier once took for the message about a
+  // missing key: every failed test of such an installation said
+  // "authentication failed", whatever the runtime had answered.
+  test(
+    'a configured key named in the start-up event is no authentication failure',
+    async () => {
+      scopedEnv.set('MOCK_CLAUDE_SESSION_ID', 'smoke-sess-key-source')
+      scopedEnv.set(
+        'MOCK_CLAUDE_INIT_INVENTORY',
+        JSON.stringify({ tools: ['Read'], apiKeySource: 'ANTHROPIC_API_KEY' }),
+      )
+      scopedEnv.set('MOCK_CLAUDE_IS_ERROR', '1')
+      scopedEnv.set('MOCK_CLAUDE_EXIT_CODE', '1')
+      const answers = [
+        ['API Error: 429 rate limit exceeded', 'model-call-failed'],
+        ['Invalid API key · Please run /login', 'auth-missing'],
+        ['something else went wrong', 'stream-nonconforming'],
+      ] as const
+      for (const [text, outcome] of answers) {
+        scopedEnv.set('MOCK_CLAUDE_RESULT_TEXT', text)
+        const r = await smokeRuntime({
+          protocol: 'claude-code',
+          binaryPath: wrapperFor(MOCK_CLAUDE),
+          timeoutMs: SMOKE_TIMEOUT,
+        })
+        expect({ text, outcome: r.outcome }).toEqual({ text, outcome })
+        expect(r.detail).toContain(text)
+      }
+    },
+    SMOKE_TIMEOUT * 3,
+  )
+
+  // An installation with many tools announces them in one line of tens of
+  // kilobytes. The classifier reads a limited amount of text; that line must not
+  // use it up before the error arrives.
+  test(
+    'a long start-up event does not hide the error that follows it',
+    async () => {
+      scopedEnv.set('MOCK_CLAUDE_SESSION_ID', 'smoke-sess-long-start')
+      scopedEnv.set(
+        'MOCK_CLAUDE_INIT_INVENTORY',
+        JSON.stringify({ tools: Array.from({ length: 600 }, (_, i) => `mcp__server__tool_${i}`) }),
+      )
+      scopedEnv.set('MOCK_CLAUDE_IS_ERROR', '1')
+      scopedEnv.set('MOCK_CLAUDE_EXIT_CODE', '1')
+      scopedEnv.set('MOCK_CLAUDE_RESULT_TEXT', 'API Error: 429 rate limit exceeded')
+      const r = await smokeRuntime({
+        protocol: 'claude-code',
+        binaryPath: wrapperFor(MOCK_CLAUDE),
+        timeoutMs: SMOKE_TIMEOUT,
+      })
+      expect(r.outcome).toBe('model-call-failed')
+    },
+    SMOKE_TIMEOUT,
+  )
+
   // 2026-08-04 incident: an error text OUTSIDE the EN signature tables (a
   // subscription usage-limit message, a claude-protocol fork / GLM-gateway
   // error, often non-English) lands on the fallback branch. The detail used to

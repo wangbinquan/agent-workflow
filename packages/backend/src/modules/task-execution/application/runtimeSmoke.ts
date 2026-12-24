@@ -110,9 +110,12 @@ export async function runRuntimeSmokeCore(
   let stderrText = ''
   // claude reports auth / API / network errors on STDOUT (the stream-json `result`
   // event carries `is_error` + e.g. "Failed to authenticate. API Error: 403 Request
-  // not allowed"), not stderr. Accumulate stdout too so the network/auth/model
-  // classifier sees those.
+  // not allowed"), not stderr. Accumulate stdout too, for the evidence below.
   let stdoutText = ''
+  // What the classifier reads of stdout. The start-up inventory stays out of it: it says what is configured, not what
+  // went wrong. Claude names its key source there (`"apiKeySource":"ANTHROPIC_API_KEY"`), which reads like a missing
+  // key, and one such line can fill the whole allowance before the error arrives.
+  let failureText = ''
   // The terminal `result` event puts the error text NEAR THE HEAD of the line;
   // keep the LAST result-shaped line so the evidence can quote its head.
   let lastResultLine = ''
@@ -151,9 +154,11 @@ export async function runRuntimeSmokeCore(
         await usageCapture?.line(line)
         if (outBytes >= MAX_OUTPUT_BYTES) return
         outBytes += Buffer.byteLength(line, 'utf8') + 1
-        // raw line (capped) feeds the auth/model classifier — claude's error is
-        // here, not on stderr (see stdoutText decl).
+        // claude's error is here, not on stderr (see stdoutText decl).
         if (stdoutText.length < 8_192) stdoutText += line + '\n'
+        if (failureText.length < 8_192 && record.event?.data?.inventory === undefined) {
+          failureText += line + '\n'
+        }
         if (line.includes('"type":"result"') || line.includes('"is_error":true')) {
           lastResultLine = line
         }
@@ -271,8 +276,9 @@ export async function runRuntimeSmokeCore(
 
   // Scan BOTH streams: claude's auth/API errors land on stdout, opencode's on
   // stderr. Only consulted when the run didn't conform, so a healthy nonce echo
-  // never trips a false auth/model hit.
-  const haystack = `${stderrText}\n${stdoutText}`.toLowerCase()
+  // never trips a false auth/model hit. The result line is named on its own: a
+  // long turn before it uses up the allowance.
+  const haystack = `${stderrText}\n${failureText}\n${lastResultLine}`.toLowerCase()
   // RFC-116: networkHit is evaluated BEFORE authHit (see the if-chain). claude's
   // region/proxy block reads "Failed to authenticate. API Error: 403 Request not
   // allowed" — it carries the auth word AND the 403/network signal, but the root
