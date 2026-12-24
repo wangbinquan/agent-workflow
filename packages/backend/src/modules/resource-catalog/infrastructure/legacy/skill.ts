@@ -499,12 +499,18 @@ export async function writeSkillContent(
 ): Promise<SkillContent> {
   const skill = await getSkillById(db, skillId)
   if (skill === null) throw new NotFoundError('skill-not-found', `skill '${skillId}' not found`)
-  const current = await readSkillContent(db, opts, skillId).catch(() => ({
-    name: skill.name,
-    description: skill.description,
-    bodyMd: '',
-    frontmatterExtra: {} as Record<string, unknown>,
-  }))
+  // Only a missing SKILL.md counts as "nothing there yet": saving is how it gets repaired. Any other
+  // failure to read reaches the caller. Taken for an empty skill, it would write the parts this save
+  // does not bring as empty, and the page never brings the rest of the frontmatter.
+  const current = await readSkillContent(db, opts, skillId).catch((error: unknown) => {
+    if (!(error instanceof NotFoundError && error.code === 'skill-md-missing')) throw error
+    return {
+      name: skill.name,
+      description: skill.description,
+      bodyMd: '',
+      frontmatterExtra: {} as Record<string, unknown>,
+    }
+  })
 
   const next: SkillContent = {
     // 裁决 D4（2026-08-12，详见 shared/schemas/skill.ts UpdateSkillContentSchema

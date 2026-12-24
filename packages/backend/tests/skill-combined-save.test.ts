@@ -3,6 +3,8 @@
 // a stale token (another write advanced the version) → 409 with NO write applied;
 // a malformed token → 400. This is the OCC that stops a paused editor from
 // silently overwriting a concurrent change / a delete-recreate ABA.
+// Also: a save completes the parts it does not bring from the old content, so an old content that
+// cannot be read must fail the save (it used to count as empty, and the rest of the frontmatter went).
 
 import { buildActor } from './helpers/auth/actor'
 import { expect, test, beforeEach, afterEach } from 'bun:test'
@@ -13,11 +15,14 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   createManagedSkill,
   deleteSkill,
+  getSkillPreconditionTokenById,
   listSkills,
   readSkillContent,
   saveSkillWithToken,
   writeSkillContent,
 } from '../src/modules/resource-catalog/infrastructure/legacy/skill'
+import type { SkillContentReference } from '../src/modules/resource-catalog/application/skills/contentReader'
+import { createFileSkillContentReader } from '../src/modules/resource-catalog/infrastructure/local/fileSkillContentReader'
 import { describeEachProvider } from './helpers/eachProvider'
 import { ConflictError, ValidationError } from '../src/platform/errors/domainErrors'
 
@@ -78,6 +83,50 @@ describeEachProvider('RFC-170 T4 — combined save with token OCC', (harness) =>
     ).rejects.toBeInstanceOf(ConflictError)
     // The other writer's content stands; our stale write did NOT apply.
     expect((await readSkillContent(db, fsOpts, skillId)).bodyMd).toBe('other-writer')
+  })
+
+  test('an old SKILL.md that cannot be read fails the save; it is not taken for an empty one', async () => {
+    const skill = await createManagedSkill(db, fsOpts, {
+      name: 'kept',
+      description: 'd0',
+      bodyMd: 'body0',
+      frontmatterExtra: { license: 'MIT' },
+    })
+    const read = await readSkillContent(db, fsOpts, skill.id)
+    const reader = createFileSkillContentReader(appHome, db)
+    let failures = 1
+    const flaky = {
+      ...fsOpts,
+      content: {
+        ...reader,
+        async readMain(reference: SkillContentReference) {
+          if (failures-- > 0) throw new Error('the disk did not answer')
+          return await reader.readMain(reference)
+        },
+      },
+    }
+    const patch = { description: 'd1', bodyMd: 'body1' }
+    await expect(saveSkillWithToken(db, flaky, skill.id, patch, read.token!, 'u')).rejects.toThrow(
+      'the disk did not answer',
+    )
+    expect(await readSkillContent(db, fsOpts, skill.id)).toEqual(read)
+    // The same save, tried again, keeps what the page does not send.
+    expect(await saveSkillWithToken(db, flaky, skill.id, patch, read.token!, 'u')).toMatchObject({
+      ...patch,
+      frontmatterExtra: { license: 'MIT' },
+    })
+  })
+
+  test('a skill whose SKILL.md is gone is repaired by saving it', async () => {
+    const root = join(appHome, 'skills', skillId)
+    rmSync(join(root, 'files', 'SKILL.md'))
+    rmSync(join(root, 'versions', 'v1', 'files', 'SKILL.md'))
+    await expect(readSkillContent(db, fsOpts, skillId)).rejects.toMatchObject({
+      code: 'skill-md-missing',
+    })
+    const token = await getSkillPreconditionTokenById(db, skillId)
+    const saved = await saveSkillWithToken(db, fsOpts, skillId, { bodyMd: 'again' }, token!, 'u')
+    expect(saved).toMatchObject({ description: 'd0', bodyMd: 'again', frontmatterExtra: {} })
   })
 
   test('a malformed token → 400 ValidationError', async () => {
