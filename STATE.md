@@ -55,11 +55,12 @@
 - **CI**：exact SHA `8687ecb0f` 的托管 Full CI run `48956060402` 全绿（28/28 适用作业通过，3 个按档跳过），活跃墙钟总时长 `11m38s → 9m14s`（-20.6%）：Real PostgreSQL Gate `6m55s → 2m13s`（-68% / 3.1×）、Playwright E2E macOS `7m44s → 2m22s`（-69% / 3.3×）、Linux max/4 `7m14s → 3m37s`（-50% / 2.0×）、Windows max/2 `6m30s → 3m39s`（-44% / 1.8×）、Frontend max/2 `3m14s → 2m13s`（-31%）、Backend Core max/4 `7m20s → 5m52s`（-20%）、Backend Migration max/8 `11m38s → 8m58s`（-23%，中位 `6m47s`）；`windows-platform` run `48952818638`（`2m46s`）与 `ci-timings` run `48957377609` 均绿。功能设计门 v2 与实现门均 PASS，`acceptance.md` 已落档。
 - **本 RFC**：四线 12 项零防护降级优化全部交付——Track 1：`eachProvider` 共享 PG 批跑新鲜 `DatabaseHandleContext`、`pgIsolated` 工作窃取、16 GiB 内存重型非独占拆分、`transactionEffects`/`rfc629` 加速、`source-manifest` 进程内深冻结缓存、PG Gate 缓存与 `.github/frontend-test-timings.json`（915 份）自动闭环及 19 处前端防抖改造；Track 2：88 份 Migration V2/V3/626 共享 PG 批跑池、`release-upgrade-matrix` 负控并行与双 SQLite 模板缓存、借 `scopedSpy`/`scopedRouteRegistry`/只读 `schemaFixture`/26 份 `SQLITE_GIT_HTTP_BATCH_POOL_FILES` 收回 Core 隔离池；Track 3：E2E 门控节拍接线、`OS_CORE` 队首并发、4 份重型 spec 拆分与 `sharedBasicTest` 扩至 88 份（`a11y` 保持隔离）；Track 4：PG Gate 7 文件共享批跑、前端 `setup.ts` 跳首轮恢复与 25 份 `dom-isolated → dom-shared`（129→104）、`rfc630`/`rfc633` 热点瘦身。
 
-## 2026-12-24 RFC-739 装配根只装配：业务判断、查库与换库程序各归其位（RFC-294，W9-D 收口之前）（Draft，等设计门；`design/RFC-739-assembly-root-only-assembles/`）
+## 2026-12-24 RFC-739 装配根只装配：业务判断、查库与换库程序各归其位（RFC-294，W9-D 收口之前）（In Progress，设计门的发现已折入；`design/RFC-739-assembly-root-only-assembles/`）
 
 - **为什么**：RFC-737、RFC-738 落地后的[第二次独立对账](design/RFC-294-backend-layered-target-architecture/review-2026-12-24.md)。没有找到会答错或做错的功能，但总纲还不能说“除 RFC-731 之外都做完了”：RFC-737 把 `bootstrap/` 的大半算成“程序本身”，那里其实还有业务判断、查库和整套换数据库格式的程序；另有三处登记缺口，其中一处是本人前一天的代码。
 - **做什么**：判断回到各自的模块并有单元测试，漏接一条线编译就不过；换库的程序归 system-operations，两种部署共用一份；`bootstrap/` 只剩装配与 11 个逐个登记的生命周期程序。没有能力影响，没有打算有的可见变化。
-- **下一步**：设计门（只读 subagent，只审功能）→ 折入发现 → 全部写完再集中验证。
+- **设计门**（12-24，只审功能）：不通过，只需改文档、方案不用换；必须改 5、应改 11、可改 6，逐条对着源码复核过，全部折入。改动最大的是两种部署换库程序的差别表：照草稿合并会关掉托管作业共用的连接，做到一半的托管作业换了镜像也接不下去。
+- **下一步**：按 plan 写完 T2～T9 的全部代码与用例，再集中验证、过实现门。
 
 ## 2026-12-24 RFC-731 变更导读：中断看得见、能取消、结果存得住（RFC-294 W4-E5 第二步）（Draft，设计门已过一轮并改完，等用户确认；`design/RFC-731-change-narrative-record/`）
 
@@ -73,7 +74,7 @@
 - **做了什么**：用例进 `application/skills/`，不做 IO 的规则进 `domain/skills/`，21 个文件的目录删空；内容存储由部署一次选定、整个传，没有“没给就用本机的”；每件事只读一次；只给测试用的接缝离开生产代码。守卫五条拦它们回到旧处。
 - **没有能力影响**，看得见的变化三处（其 proposal §4）。
 - **怎样证明没有差别**（design §9、§13.4）：先在搬动之前的代码上录下 852 次调用（两个引擎、四种内容放法），新旧逐步比过，差别全部列在设计里；另与改动之前的程序比过 706 个请求、55 条命令与归档；用已发布的 v0.20.1 建的技能真升级过一次。本人种下 167 处故障，原来没有用例看着的 17 处各补一条；实现门（独立检视）的结论是通过，两条应修（托管启动结不了另一种存储留下的写入、守卫认不出几种写法）已改；检视者另种 92 处，原来 16 处没有用例看着，15 处各补一条，余下一处改了也没有差别。
-- **上库**：九个提交 `a1778a70b`～`bb44d259d`；另有 `e1278ea6b`（夜跑的端点覆盖对账缺的那一步）与 `28b9a2961`（SKILL.md 以 BOM 开头时，单机部署与资源包导出把设置当成正文）、`b99235683`（恢复到一个文件已丢的版本，两种部署都答成功、技能却空了；改成拒绝）、`114ceb308`（开发树用例的夹具不让 git 在后台整理，间歇红的来由）。主 CI run 51624443401 有 26 格通过、3 格按设计跳过，macOS 端到端排队 16 分钟没有分到机器、以 0 步取消；Windows 平台与维护浸泡两条通过。
+- **上库**：九个提交 `a1778a70b`～`bb44d259d`；另有 `e1278ea6b`（夜跑的端点覆盖对账缺的那一步）与 `28b9a2961`（SKILL.md 以 BOM 开头时，单机部署与资源包导出把设置当成正文）、`b99235683`（恢复到一个文件已丢的版本，两种部署都答成功、技能却空了；改成拒绝）、`114ceb308`（开发树用例的夹具不让 git 在后台整理，间歇红的来由）。主 CI run 51624443401 有 26 格通过、3 格按设计跳过；macOS 端到端那一格没有分到机器，由后继 `6e711b7f9` 的 run 51637201227 补上、通过；Windows 平台与维护浸泡两条通过。
 - **之后**：W9-D 收口（等 RFC-731 的决定）。
 
 ## 2026-12-23 RFC-737 常驻作业都登记，装配只装配，守卫说到做到（RFC-294，W9-D 收口之前）（Done；`design/RFC-737-closing-review-gaps/`）
