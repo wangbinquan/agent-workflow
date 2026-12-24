@@ -5,7 +5,11 @@ import {
   defineManagedWorker,
   type ManagedWorkerDefinition,
 } from '@/platform/background/definitions'
+import { createLogger } from '@/platform/logging/logger'
+import { recordedFailure } from '@/platform/persistence/queryErrorCause'
 import type { CommittedEventDispatcher } from './dispatcherWorker'
+
+const log = createLogger('committed-event-dispatcher')
 
 interface WakeLatch {
   wait(ms: number, signal: AbortSignal): Promise<void>
@@ -43,6 +47,29 @@ export function createWakeLatch(): WakeLatch {
   }
 }
 
+/**
+ * The loop of a managed worker: one round after another until the daemon stops it. A round that throws is reported, and the
+ * next one follows after the pause. Nothing starts a worker again before the daemon itself, so a database that was gone for a
+ * moment must not end it.
+ */
+export async function runRounds(input: {
+  readonly signal: AbortSignal
+  /** `true`: there may be more to do at once. */
+  readonly round: () => Promise<boolean>
+  readonly pause: () => Promise<void>
+  readonly onError: (failure: ReturnType<typeof recordedFailure>) => void
+}): Promise<void> {
+  while (!input.signal.aborted) {
+    let more = false
+    try {
+      more = await input.round()
+    } catch (error) {
+      input.onError(recordedFailure(error, 'worker-round-error'))
+    }
+    if (!more) await input.pause()
+  }
+}
+
 export function createCommittedEventDispatcherWorkerDefinition(input: {
   readonly dispatcher: CommittedEventDispatcher
   readonly reconcileMs?: number
@@ -59,12 +86,14 @@ export function createCommittedEventDispatcherWorkerDefinition(input: {
     kind: 'long-running',
     phase: 'after-ready',
     dependencies: ['sqlite', 'event-center'],
-    async run(context) {
-      while (!context.signal.aborted) {
-        const result = await input.dispatcher.drain(32)
-        if (!result.madeProgress) await latch.wait(reconcileMs, context.signal)
-      }
-    },
+    run: (context) =>
+      runRounds({
+        signal: context.signal,
+        round: async () => (await input.dispatcher.drain(32)).madeProgress,
+        pause: () => latch.wait(reconcileMs, context.signal),
+        onError: ({ code, message }) =>
+          log.warn('committed event round failed', { errorCode: code, errorSummary: message }),
+      }),
     stop() {
       latch.wake()
     },

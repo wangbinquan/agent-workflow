@@ -80,7 +80,7 @@ export type FirstLife = Readonly<{
   hangsBeforeAccept?: boolean
 }>
 
-/** Starts the worker. `closed` lists the terminal statuses whose gates it closed, in order. */
+/** Starts the worker. `closed` lists the terminal statuses whose gates it closed, in order; `cycles` counts the rounds begun. */
 export function startWorkerLife(
   db: PersistenceDb,
   input: FirstLife & { readonly generation: string; readonly now?: () => number },
@@ -119,9 +119,8 @@ export function startWorkerLife(
     dispatcher: {
       ...dispatcher,
       async drain(limit) {
-        const result = await dispatcher.drain(limit)
         cycles += 1
-        return result
+        return await dispatcher.drain(limit)
       },
     },
     reconcileMs: 20,

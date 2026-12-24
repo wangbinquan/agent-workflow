@@ -5,7 +5,10 @@ import {
   defineManagedWorker,
   type ManagedWorkerDefinition,
 } from '@/platform/background/definitions'
-import { createWakeLatch } from '@/platform/events/committed/workerDefinitions'
+import { createWakeLatch, runRounds } from '@/platform/events/committed/workerDefinitions'
+import { createLogger } from '@/platform/logging/logger'
+
+const log = createLogger('human-gate-continuation')
 
 export type PendingHumanGateContinuation = Readonly<{
   taskId: string
@@ -29,15 +32,24 @@ export function createHumanGateContinuationWorkerDefinition(input: {
   const latch = createWakeLatch()
   let artifactRecoveryAt = Number.NEGATIVE_INFINITY
 
-  const runCycle = async (): Promise<void> => {
-    if (
-      input.artifacts !== undefined &&
-      input.artifacts !== null &&
-      now() - artifactRecoveryAt >= 60_000
-    ) {
-      await input.artifacts.runOnce()
-      artifactRecoveryAt = now()
+  /** Has a pace of its own, and its failure keeps no continuation waiting. */
+  const recoverArtifacts = async (): Promise<void> => {
+    if (input.artifacts === undefined || input.artifacts === null) return
+    if (now() - artifactRecoveryAt < 60_000) return
+    artifactRecoveryAt = now()
+    try {
+      const { errors } = await input.artifacts.runOnce()
+      if (errors.length > 0) log.warn('human-gate artifact recovery failed', { errors })
+    } catch (error) {
+      log.warn('human-gate artifact recovery failed', {
+        errors: [error instanceof Error ? error.message : String(error)],
+      })
     }
+  }
+
+  /** The next round waits for the pause or a nudge. */
+  const round = async (): Promise<false> => {
+    await recoverArtifacts()
     for (const continuation of await input.listPending()) {
       try {
         await input.drive(continuation)
@@ -45,6 +57,7 @@ export function createHumanGateContinuationWorkerDefinition(input: {
         input.onError?.({ ...continuation, error })
       }
     }
+    return false
   }
 
   const definition = defineManagedWorker({
@@ -53,12 +66,17 @@ export function createHumanGateContinuationWorkerDefinition(input: {
     kind: 'long-running',
     phase: 'after-ready',
     dependencies: ['task-execution'],
-    async run(context) {
-      while (!context.signal.aborted) {
-        await runCycle()
-        await latch.wait(reconcileMs, context.signal)
-      }
-    },
+    run: (context) =>
+      runRounds({
+        signal: context.signal,
+        round,
+        pause: () => latch.wait(reconcileMs, context.signal),
+        onError: ({ code, message }) =>
+          log.warn('human-gate continuation round failed', {
+            errorCode: code,
+            errorSummary: message,
+          }),
+      }),
     stop() {
       latch.wake()
     },

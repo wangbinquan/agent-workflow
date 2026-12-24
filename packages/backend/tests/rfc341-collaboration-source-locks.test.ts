@@ -184,7 +184,7 @@ const WORKERS = {
     at: 'platform/events/committed/workerDefinitions.ts',
     says: [
       'const reconcileMs = input.reconcileMs ?? 1_000',
-      'await latch.wait(reconcileMs, context.signal)',
+      'pause: () => latch.wait(reconcileMs, context.signal)',
       'nudge: () => latch.wake()',
     ],
   },

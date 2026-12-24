@@ -824,8 +824,8 @@ describeEachProvider('RFC-707 AC-02 continuation owners', (harness) => {
       const worker = createHumanGateContinuationWorkerDefinition({
         listPending: () => intents.listPendingGateContinuations(),
         onError({ taskId, continuationRef, error }) {
-          if (error !== unavailable) throw error
-          failed.push({ taskId, continuationRef })
+          // Any other error stays with its row, and the comparison below shows it.
+          failed.push({ taskId, continuationRef, ...(error === unavailable ? {} : { error }) })
         },
         async drive(item) {
           calls.push(item)
