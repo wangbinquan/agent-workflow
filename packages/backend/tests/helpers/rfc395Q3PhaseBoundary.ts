@@ -12,7 +12,7 @@ import {
   type EpochSwitchPhase,
 } from '@/modules/system-operations/domain/epochSwitch/model'
 import { parseMigrationPlanDocument } from '@/modules/system-operations/domain/epochSwitch/documents'
-import { parseGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
+import { parseGenerationPointerV2 } from '@/platform/persistence/generationPointerDocument'
 import { resolvePostgresqlTestUrlEnv, resolveTestProviders } from './eachProvider'
 import {
   createQ3SharedSource,

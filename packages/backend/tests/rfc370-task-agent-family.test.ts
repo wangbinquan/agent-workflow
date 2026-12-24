@@ -135,7 +135,12 @@ test('normal family entry selects one whole purpose, waits for the original nonc
     bindExecutionParticipants: noRead,
   }
   const family: TaskAgentRunFamily = {
-    runtimeBindings: { resolve: noRead, ofSession: noRead, internal: noRead },
+    runtimeBindings: {
+      resolve: noRead,
+      ofSession: noRead,
+      internal: noRead,
+      sessionNotFound: noRead,
+    },
     materialReferences: { references: noRead },
     open(scope) {
       expect(this).toBe(family)

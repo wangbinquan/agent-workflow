@@ -22,7 +22,7 @@ import type { CommittedEventRef } from '@/platform/events/committed/types'
 import type { TaskDriveCoordinatorFactory } from '../drive/taskDriveCoordinatorFactory'
 import type { TaskDriveCoordinator } from '../drive/taskDriveTypes'
 import type { TaskCancellationCommand } from './taskCancellationCommand'
-import type { TaskCreationInput, TaskCreationReceipt } from './taskCreation'
+import type { TaskCreationInput, TaskCreationReceipt } from '../../domain/taskCreation'
 import type { TaskMemberRow } from './taskMemberAdmission'
 import type { WorkgroupRouteLaunchResources } from './taskRouteLaunch'
 

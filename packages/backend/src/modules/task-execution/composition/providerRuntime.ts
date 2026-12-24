@@ -59,9 +59,9 @@ import {
   composeTaskRouteOperations,
   type TaskRouteOperationsDependencies,
 } from './taskRouteOperations'
+import type { TaskArchiveContentBinding } from '../application/ports/taskArchiveContent'
 import {
   createDrizzleTaskArchiveMaintenanceCommand,
-  type TaskArchiveContentBinding,
   type TaskArchiveObservationPort,
 } from './taskArchiveMaintenance'
 import type { AutomaticTaskRepairOptions } from '../application/taskRepair'

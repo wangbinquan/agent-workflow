@@ -5,7 +5,7 @@
 // fixture session its pushes use (no hosted transport or durable subject: local paths and `file://` remotes).
 // RFC-622: the two participants that drive the selection moved to `application/repositoryCandidateParticipants.ts`.
 import type { RepositoryCandidateStepEffectsFactory } from '../application/ports/repositoryCandidateEffects'
-import type { RepositoryGit } from '../application/repositoryCommit'
+import type { RepositoryGit } from '../application/ports/repositoryGit'
 import { createFileRepositoryCandidateEffectsFactory } from '../infrastructure/local/fileRepositoryCandidateEffects'
 import { createFileRepositoryPublicationFixtureSession } from '../infrastructure/local/fileRepositoryPublicationFixture'
 

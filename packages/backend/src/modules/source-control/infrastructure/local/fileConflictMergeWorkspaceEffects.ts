@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { PLATFORM_WORKSPACE_DIR } from '@agent-workflow/shared'
 import { runGit as defaultRunGit } from '@/platform/execution/local/gitProcess'
-import type { RepositoryGit } from '../../application/repositoryCommit'
+import type { RepositoryGit } from '../../application/ports/repositoryGit'
 import type { ConflictMergeWorkspaceEffects } from '../../application/ports/conflictMergeWorkspaceEffects'
 import type { WorkspaceRef } from '../../domain/workspaceRef'
 

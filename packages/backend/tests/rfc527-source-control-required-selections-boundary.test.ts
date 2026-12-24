@@ -1,12 +1,13 @@
 // RFC-527 — 源代码管理的选择助手、镜像两支与候选 effect（RFC-294 S12 第八步）。
 //
 // 行为：选择助手只核对、原样交出，缺了或不全就报错；镜像两支的登记方式与手动刷新按 `kind` 分支；本机候选推送打开夹具会话、步骤替身不带；
-// 没有作用域时预览要求给出索引；单机排除档案按应用根目录绑定。
+// 单机排除档案按应用根目录绑定。
 // 选项必填：composition 与 bootstrap 里的替身由 rfc521、rfc431 两条守卫管。任务差异、任务修复与上传的选择又变回可选、带一条“没接上”的分支时能过
 // 编译，也没有别的守卫或行为用例会说（RFC-735 植入过；差异会悄悄变空），所以由类型在编译期锁住。技能目录的六个内容存储与资源包导出读技能
 // 文件的那一个（RFC-525）也一样：少给一个，`infrastructure/` 里的缺省就悄悄读写守护进程本机的磁盘，不管部署选了哪个存储。
 import { wsRef } from './helpers/workspaceRefs'
-import { bindRepositoryCommitParticipant } from '@/modules/source-control/application/repositoryCommitParticipant'
+import type { prepareRepositoryCommit } from '@/modules/source-control/application/repositoryCommit'
+import type { bindRepositoryCommitParticipant } from '@/modules/source-control/application/repositoryCommitParticipant'
 import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { describe, expect, test } from 'bun:test'
 import { createRepoImportRealtimeTopic } from '@/modules/source-control/composition'
@@ -45,6 +46,8 @@ type DiffReads = Parameters<typeof taskDiffProjection>[0]
 type LaunchUploads = Parameters<typeof createTaskLaunchUploads>[0]
 type ApplyUploads = Parameters<typeof applyTaskWorkspaceUploads>[0]
 type PackageReads = Parameters<typeof composeResourcePackageReads>[0]
+type CommitBinding = Parameters<typeof bindRepositoryCommitParticipant>[0]
+type CommitGit = Parameters<typeof prepareRepositoryCommit>[0]
 /** RFC-525: where a skill's files live is the deployment's choice, store by store. */
 type SkillStore =
   | 'content'
@@ -54,14 +57,16 @@ type SkillStore =
   | 'versionContent'
   | 'creationContent'
 
-test('RFC-527 — 任务差异、修复与上传的选择必给，可空的输入文件也要明说（编译期）', () => {
+test('RFC-527 — 任务差异、修复、上传与提交的选择必给，可空的输入文件也要明说（编译期）', () => {
   const diff: Stated<DiffReads, 'workspaceReads'> = true
   const repair: Stated<TaskRepairDependencies, 'workspaceReads'> = true
   const launch: Stated<LaunchUploads, 'workspaceUploads' | 'inputFiles'> = true
   const apply: Stated<ApplyUploads, 'inputFiles'> = true
+  const commits: Stated<CommitBinding, 'gitWorkspace'> = true
+  const commitGit: Stated<CommitGit, 'runGit'> = true
   // @ts-expect-error 负对照：可选的选择过不了编译
   const control: Stated<{ readonly reads?: object }, 'reads'> = true
-  expect([diff, repair, launch, apply, control]).toEqual([true, true, true, true, true])
+  expect([diff, repair, launch, apply, commits, commitGit, control].every(Boolean)).toBe(true)
 })
 
 test('RFC-525 — 技能目录的六个内容存储与资源包导出读技能文件的那一个，逐个必给（编译期）', () => {
@@ -210,29 +215,6 @@ describe('RFC-527 — 行为', () => {
     expect(session?.receipt.endpointSource).toBe('local-fixture')
     await session?.runNetwork(wsRef('/baseline'), ['ls-remote', '/srv/remote.git'])
     expect(calls).toEqual([['/baseline', 'ls-remote', '/srv/remote.git']])
-  })
-
-  test('没有作用域时提交预览要求给出索引；绑定本身不报错', async () => {
-    const unscoped = bindRepositoryCommitParticipant({ repoPath: '/no/such/repository' })
-    expect(() => unscoped.preview()).toThrow(
-      'Repository commit preview requires a workspace scope or a preview index',
-    )
-    const given = bindRepositoryCommitParticipant({
-      repoPath: '/no/such/repository',
-      runGit: async () => ({ stdout: '', stderr: 'no repository', exitCode: 128 }),
-      previewIndex: {
-        withIndex: async () => {
-          throw new Error('preview-index-used')
-        },
-      },
-    })
-    const outcome = await Promise.resolve()
-      .then(() => given.preview())
-      .then(
-        () => 'resolved',
-        (error: Error) => error.message,
-      )
-    expect(outcome).not.toContain('requires a workspace scope')
   })
 
   test('单机排除档案按应用根目录绑定', () => {

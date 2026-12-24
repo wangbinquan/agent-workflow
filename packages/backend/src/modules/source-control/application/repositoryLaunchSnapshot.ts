@@ -20,11 +20,8 @@ import {
   repositoryPreparationRevision,
   type RepositoryPreparationFacts,
 } from '../domain/repositoryPreparationFacts'
-import type {
-  FrozenRepositoryPreparationRef,
-  RepositoryLaunchSource,
-  VersionedRepositoryRef,
-} from '../public/types'
+import type { FrozenRepositoryPreparationRef } from '../domain/repositoryLaunchRef'
+import type { RepositoryLaunchSource, VersionedRepositoryRef } from '../public/types'
 import type {
   CachedRepositoryRecord,
   RepositoryGroupSnapshot,

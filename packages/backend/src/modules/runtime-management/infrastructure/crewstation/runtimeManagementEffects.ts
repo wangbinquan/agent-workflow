@@ -7,7 +7,8 @@ import type {
   RuntimeDiagnosticTarget,
   RuntimeSmokeRequest,
 } from '../../application/ports/runtimeManagement'
-import type { HostedRuntimeCapabilities, RuntimeKind } from '../../public/types'
+import { RUNTIME_KINDS, type RuntimeKind } from '../../domain/runtimeProfile'
+import type { HostedRuntimeCapabilities } from '../../public/types'
 import type { McpRuntimeTestReconciliationParticipant } from '@/modules/resource-catalog/public/participants'
 import { sha256Hex } from '@/platform/contracts/hash'
 
@@ -96,7 +97,7 @@ export function createCrewStationRuntimeManagementEffects(input: {
   }
   return {
     config: input.configuration,
-    protocols: ['opencode', 'claude-code'],
+    protocols: RUNTIME_KINDS,
     statusProbeTimeoutMs: 5000,
     beforeProbeReceipt() {},
     drivers: {

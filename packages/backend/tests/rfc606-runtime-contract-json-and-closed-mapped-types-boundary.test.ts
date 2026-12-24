@@ -104,7 +104,11 @@ describe('RFC-606 —— JSON 值、有限键映射与失败原因', () => {
       "import type { JsonObject as JsonEvent } from '@/platform/contracts/json'",
     )
     expect(
-      memberType('src/modules/runtime-management/public/types.ts', 'RuntimeView', 'lastProbe'),
+      memberType(
+        'src/modules/runtime-management/domain/runtimeProfile.ts',
+        'RuntimeView',
+        'lastProbe',
+      ),
     ).toBe('JsonValue | null')
     expect(
       memberType(

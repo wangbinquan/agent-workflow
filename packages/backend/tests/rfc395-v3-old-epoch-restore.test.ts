@@ -3,10 +3,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createEpochSwitchApplication } from '@/modules/system-operations/application/epochSwitch/application'
 import { createEpochRestoreFiles } from '@/modules/system-operations/infrastructure/epochSwitch/restoreFiles'
-import {
-  writeGenerationPointerV2,
-  parseGenerationPointerV2,
-} from '@/platform/persistence/generationPointerV2'
+import { writeGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
+import { parseGenerationPointerV2 } from '@/platform/persistence/generationPointerDocument'
 import { makeSwitchFixture, fixtureDigest } from './helpers/rfc395V3SwitchFixture'
 
 for (const sourceKind of ['sqlite-backup', 'logical-backup', 'hosted-backup'] as const)

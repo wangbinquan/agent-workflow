@@ -452,9 +452,12 @@ function sessionFindings(text: string, factory: string, expected: readonly strin
   }
   return findings
 }
-/** The runner: each member one inline forward to HEAD's primitive, opening its session on the primitive's handle. */
+/**
+ * The runner: each member one inline transaction, opening its session on the transaction's handle. RFC-736: the short
+ * circuit names the platform's transaction itself; the function it called at HEAD was that one line.
+ */
 const SHORT_RUNNER =
-  'shortCircuit: <T>(body: (session: CrossClarifyShortCircuitSession) => Promise<T>): Promise<T> => withTaskExecutionWrite(db, async (tx) => body(createCrossClarifyShortCircuitSession(tx, input.taskExecutionParticipants)))'
+  'shortCircuit: <T>(body: (session: CrossClarifyShortCircuitSession) => Promise<T>): Promise<T> => databaseSessionFor(db).transaction(async (tx) => body(createCrossClarifyShortCircuitSession(tx, input.taskExecutionParticipants)))'
 const DISMISSAL_RUNNER =
   'dismissal: <T>(body: (session: AutonomousDismissalSession) => Promise<T>): Promise<T> => databaseSessionFor(db).transaction(async (tx) => body(createAutonomousDismissalSession(db, tx, input.taskExecutionParticipants)))'
 function runnerFindings(text: string): string[] {
@@ -464,8 +467,7 @@ function runnerFindings(text: string): string[] {
   const findings: string[] = []
   if (!stripped.includes(SHORT_RUNNER)) findings.push('shortCircuit is not the inline forward')
   if (!stripped.includes(DISMISSAL_RUNNER)) findings.push('dismissal is not the inline forward')
-  if (count(stripped, 'withTaskExecutionWrite(') !== 1) findings.push('not one write primitive')
-  if (count(stripped, 'databaseSessionFor(') !== 1) findings.push('not one transaction primitive')
+  if (count(stripped, 'databaseSessionFor(') !== 2) findings.push('not two transactions')
   for (const other of ['.snapshotRead(', '.serializable(', 'withSerializable', 'Aggregate'])
     if (stripped.includes(other)) findings.push(`other primitive ${other}`)
   return findings
@@ -474,10 +476,11 @@ function runnerFindings(text: string): string[] {
  * HEAD's park argument object and the command context input (the round store implements both ports). RFC-687: the clock
  * is forwarded only when the caller gives one — the round open always does (its `now`); the review dispatch, which also
  * parks through this port, never did at HEAD 2dbd602 (the park draws it). RFC-734: less the workspace presence, which a
- * park never asked (it brings no task back).
+ * park never asked (it brings no task back). RFC-736: the park is a member of Task Execution's bindings, which hold its
+ * prune policy.
  */
 const PARK_CALL =
-  'return parkPreparedHumanGate({ humanGateOpen: createHumanGateOpenParticipantScope, db: input.db, historyRestrictions: input.historyRestrictions, terminalWorkspacePrune: input.taskExecutionParticipants.terminalWorkspacePrune, content: input.content, prepared: request.prepared,...(request.executionContext === undefined ? {} : { executionContext: request.executionContext }),...(request.now === undefined ? {} : { now: request.now }), });'
+  'return input.taskExecutionParticipants.parkPreparedHumanGate({ humanGateOpen: createHumanGateOpenParticipantScope, db: input.db, historyRestrictions: input.historyRestrictions, content: input.content, prepared: request.prepared,...(request.executionContext === undefined ? {} : { executionContext: request.executionContext }),...(request.now === undefined ? {} : { now: request.now }), });'
 const COMMAND_CONTEXT =
   'commandContext: () => createCollaborationCommandContext({ taskExecutionParticipants: input.taskExecutionParticipants, db: input.db, historyRestrictions: input.historyRestrictions, content: input.content, taskRolePolicy: input.taskRolePolicy, taskLock: input.taskLock, })'
 function portFindings(text: string): string[] {
@@ -938,7 +941,7 @@ describe('RFC-684 ③ the statements live in the round store', () => {
       'databaseSessionFor(db).serializable(async (tx) =>',
     )
     expect(runnerFindings(wrapped)).toEqual([
-      'dismissal is not the inline forward',
+      'shortCircuit is not the inline forward',
       'other primitive .serializable(',
     ])
     const parkWithoutDb = store.replace(

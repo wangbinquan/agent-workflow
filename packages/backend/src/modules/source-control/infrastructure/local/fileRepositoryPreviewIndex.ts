@@ -2,13 +2,14 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runGit as defaultRunGit } from '@/platform/execution/local/gitProcess'
-import type { RepositoryGit } from '../../application/repositoryCommit'
+import type { RepositoryGit } from '../../application/ports/repositoryGit'
+import type { RepositoryGitOptions } from '../../application/ports/repositoryGitWorkspace'
 import type { RepositoryPreviewIndexPort } from '../../application/ports/repositoryPreviewIndex'
 
 export function createFileRepositoryPreviewIndexPort(input: {
   repoPath: string
   runGit?: RepositoryGit
-  gitOptions?: Parameters<RepositoryGit>[2]
+  gitOptions?: RepositoryGitOptions
 }): RepositoryPreviewIndexPort {
   const runGit = input.runGit ?? defaultRunGit
   const repoPath = input.repoPath

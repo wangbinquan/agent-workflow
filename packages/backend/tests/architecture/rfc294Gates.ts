@@ -384,7 +384,7 @@ export function platformModulePairs(corpus: GateCorpus): string[] {
   )
 }
 const EFFECT_IMPORT =
-  /^(?:(?:node:)?(?:fs(?:\/promises)?|child_process|net|http|https|http2|dgram|tls|dns(?:\/promises)?|worker_threads|cluster)|bun:sqlite)$/
+  /^(?:(?:node:)?(?:fs(?:\/promises)?|child_process|net|http|https|http2|dgram|tls|dns(?:\/promises)?|worker_threads|cluster)|bun(?::(?:sqlite|ffi))?|drizzle-orm\/bun-(?:sql|sqlite))$/
 const FS_PROCESS = /^(?:node:)?(?:fs(?:\/promises)?|child_process)$/
 /**
  * RFC-733: the SQLite client, its transaction entry points and the native SQLite mechanisms beside them. Until then the
@@ -494,10 +494,6 @@ export function persistencePairs(corpus: GateCorpus, source: RegExp): string[] {
       .map((edge) => `${edge.from.path} -> ${edge.target}`),
   )
 }
-function isApplication(path: string): boolean {
-  return /^application\//.test(gateModuleLocation(path)?.rest ?? '')
-}
-
 function shadowsGlobal(node: ts.Node, name: string): boolean {
   // Inspect lexical scopes, not similarly named declarations elsewhere in the file.
   let scope: ts.Node | undefined = node.parent
@@ -534,47 +530,63 @@ function shadowsGlobal(node: ts.Node, name: string): boolean {
   }
   return false
 }
-export function applicationEffectFiles(corpus: GateCorpus): string[] {
-  return corpus.backend
-    .filter((unit) => {
-      if (!isApplication(unit.path)) return false
-      if (
-        (corpus.imports.get(unit.path) ?? []).some(
-          (edge) => edge.kind === 'value' && EFFECT_IMPORT.test(edge.specifier),
-        )
+/** Whether this file itself touches files, processes, the network or a database client. */
+function directEffect(corpus: GateCorpus, unit: SourceUnit): boolean {
+  if (
+    (corpus.imports.get(unit.path) ?? []).some(
+      (edge) => edge.kind === 'value' && EFFECT_IMPORT.test(edge.specifier),
+    )
+  )
+    return true
+  let found = false
+  walk(unit.source, (node) => {
+    // `options.fetch ?? fetch`: the client is chosen here and called under another name.
+    if (
+      ts.isBinaryExpression(node) &&
+      [node.left, node.right].some(
+        (side) =>
+          ts.isIdentifier(side) &&
+          (side.text === 'fetch' || side.text === 'WebSocket') &&
+          !shadowsGlobal(side, side.text),
       )
-        return true
-      let found = false
-      walk(unit.source, (node) => {
-        if (
-          !ts.isCallExpression(node) &&
-          !ts.isNewExpression(node) &&
-          !ts.isTaggedTemplateExpression(node)
-        )
-          return
-        const target = ts.isTaggedTemplateExpression(node) ? node.tag : node.expression
-        const name = calleeName(target)
-        if (
-          /^Bun\.(?:spawn|spawnSync|\$|file|write|connect|listen|serve)$/.test(name) &&
-          !shadowsGlobal(node, 'Bun')
-        )
-          found = true
-        if (/^process\.(?:kill|exit|chdir)$/.test(name) && !shadowsGlobal(node, 'process'))
-          found = true
-        if (
-          ts.isCallExpression(node) &&
-          (name === 'globalThis.fetch' || (name === 'fetch' && !shadowsGlobal(node, 'fetch')))
-        )
-          found = true
-        if (
-          ts.isNewExpression(node) &&
-          (name === 'globalThis.WebSocket' ||
-            (name === 'WebSocket' && !shadowsGlobal(node, 'WebSocket')))
-        )
-          found = true
-      })
-      return found
-    })
+    )
+      found = true
+    if (
+      !ts.isCallExpression(node) &&
+      !ts.isNewExpression(node) &&
+      !ts.isTaggedTemplateExpression(node)
+    )
+      return
+    const target = ts.isTaggedTemplateExpression(node) ? node.tag : node.expression
+    const name = calleeName(target)
+    if (
+      /^Bun\.(?:spawn|spawnSync|\$|file|write|connect|listen|serve)$/.test(name) &&
+      !shadowsGlobal(node, 'Bun')
+    )
+      found = true
+    if (/^process\.(?:kill|exit|chdir)$/.test(name) && !shadowsGlobal(node, 'process')) found = true
+    if (
+      ts.isCallExpression(node) &&
+      (name === 'globalThis.fetch' || (name === 'fetch' && !shadowsGlobal(node, 'fetch')))
+    )
+      found = true
+    if (
+      ts.isNewExpression(node) &&
+      (name === 'globalThis.WebSocket' ||
+        (name === 'WebSocket' && !shadowsGlobal(node, 'WebSocket')))
+    )
+      found = true
+  })
+  return found
+}
+/** The files of the three inner layers that touch files, processes, the network or a database client themselves. */
+export function innerEffectFiles(corpus: GateCorpus): string[] {
+  return corpus.backend
+    .filter(
+      (unit) =>
+        /^(?:domain|application|public)\//.test(gateModuleLocation(unit.path)?.rest ?? '') &&
+        directEffect(corpus, unit),
+    )
     .map((unit) => unit.path)
     .sort()
 }
@@ -673,14 +685,70 @@ export function moduleLayerKey(item: ModuleLayerViolation): string {
 /** What `domain/` may take from the platform: values and rules without an effect. Table files have rules of their own. */
 const NEUTRAL_PLATFORM =
   /^packages\/backend\/src\/platform\/(?:content|contracts|errors|events|persistence)\//
+const PLATFORM_ROOT = BACKEND_PREFIX + 'platform/'
+/** `application/` writes log lines; that they end in a file is the logger's own business. */
+const LOGGER = PLATFORM_ROOT + 'logging/logger.ts'
 /**
- * RFC-735 (RFC-294 design §3, §3.2): the two layers in the middle take nothing from the layers around them.
+ * The upgrade sources of past releases. They are frozen as they were released, readers of files and plain descriptions side
+ * by side, and no refactoring splits them; System Operations runs the upgrades and is the one module that takes them.
+ */
+const UPGRADE_SOURCES = PLATFORM_ROOT + 'persistence/migration/'
+/**
+ * These touch nothing themselves and stand for something that does: where this installation keeps its files, a transaction
+ * on its database, and the announcement of what one of those has committed.
+ */
+export const INSTALLATION_FILES: readonly string[] = [
+  'configuration/installationPaths.ts',
+  'events/committed/runtime.ts',
+  'persistence/databaseTransaction.ts',
+].map((file) => PLATFORM_ROOT + file)
+/**
+ * Whether loading a file brings in code with an effect: the file itself, or anything it takes by value, however far.
+ * `without` names files that are not asked, wherever they are met.
+ */
+function effectReach(
+  corpus: GateCorpus,
+  without: ReadonlySet<string> = new Set(),
+): (path: string) => boolean {
+  const own = new Map<string, boolean>()
+  const answers = new Map<string, boolean>()
+  return (start) => {
+    const known = answers.get(start)
+    if (known !== undefined) return known
+    const seen = new Set([start])
+    let answer = false
+    for (const path of seen) {
+      const unit = corpus.byPath.get(path)
+      if (unit === undefined || without.has(path)) continue
+      if (!own.has(path))
+        own.set(path, INSTALLATION_FILES.includes(path) || directEffect(corpus, unit))
+      if (own.get(path)) {
+        answer = true
+        break
+      }
+      for (const edge of corpus.imports.get(path) ?? [])
+        if (edge.kind === 'value') seen.add(edge.target)
+    }
+    answers.set(start, answer)
+    return answer
+  }
+}
+/**
+ * The layers in the middle take nothing from the layers around them (RFC-294 design §3, §3.2; RFC-735, RFC-736).
  *   - `domain/` takes its own files, shared values and the neutral platform folders; from another module only a public type.
- *   - `public/` offers what `domain/` and `application/` declare, not an implementation and not a piece of the assembly.
- * Until RFC-735 only the lock of one module said so. What `moduleLayerViolations` already reports stays with it.
+ *   - `public/` offers what `domain/` and `application/` declare, not an implementation, not a piece of the assembly, and
+ *     no value of another module or of the platform.
+ *   - Neither `domain/` nor `application/` loads an effect with a platform value: rules and descriptions stand in files of
+ *     their own, and what touches files, processes, the network or a database client comes in through a port. A type
+ *     loads nothing. Two exceptions, named above: the logger, for `application/`; the upgrade sources, for System Operations.
+ * What `moduleLayerViolations` already reports stays with it.
  */
 export function outwardLayerImports(corpus: GateCorpus): string[] {
   const found = new Set<string>()
+  const reach = {
+    domain: effectReach(corpus),
+    application: effectReach(corpus, new Set([LOGGER])),
+  }
   for (const edge of corpus.edges) {
     const from = gateModuleLocation(edge.from.path)
     if (from === null) continue
@@ -690,15 +758,21 @@ export function outwardLayerImports(corpus: GateCorpus): string[] {
     const outward =
       layer === 'domain'
         ? to === null
-          ? edge.target.startsWith(BACKEND_PREFIX + 'platform/') &&
-            !NEUTRAL_PLATFORM.test(edge.target)
+          ? edge.target.startsWith(PLATFORM_ROOT) && !NEUTRAL_PLATFORM.test(edge.target)
           : own
             ? !/^(?:domain|infrastructure)\//.test(to.rest)
             : edge.kind === 'value' || !to.rest.startsWith('public/')
         : layer === 'public' &&
-          own &&
-          /^(?:composition|engine|inbound|infrastructure)(?:\/|$)/.test(to.rest)
-    if (outward) found.add(`${edge.from.path}|${edge.specifier}`)
+          (own
+            ? /^(?:composition|engine|inbound|infrastructure)(?:\/|$)/.test(to.rest)
+            : edge.kind === 'value' && edge.target.startsWith(BACKEND_PREFIX))
+    const effect =
+      (layer === 'domain' || layer === 'application') &&
+      edge.kind === 'value' &&
+      edge.target.startsWith(PLATFORM_ROOT) &&
+      !(from.context === 'system-operations' && edge.target.startsWith(UPGRADE_SOURCES)) &&
+      reach[layer](edge.target)
+    if (outward || effect) found.add(`${edge.from.path}|${edge.specifier}`)
   }
   return [...found].sort()
 }
@@ -922,6 +996,16 @@ export function unreachableProductionFiles(
     .map((unit) => unit.path)
     .sort()
 }
+/** Every file a program loads: its entries and what they take by value, however far. A type import loads nothing. */
+export function loadedFiles(corpus: GateCorpus, entries: readonly string[]): ReadonlySet<string> {
+  for (const entry of entries)
+    if (!corpus.byPath.has(entry)) throw new Error(`missing runtime entry:${entry}`)
+  const loaded = new Set(entries)
+  for (const path of loaded)
+    for (const edge of corpus.imports.get(path) ?? [])
+      if (edge.kind === 'value' && corpus.byPath.has(edge.target)) loaded.add(edge.target)
+  return loaded
+}
 export function exactAllowlist(
   observed: readonly string[],
   allowed: readonly string[],
@@ -1026,7 +1110,7 @@ export function gateViolationSets(
     'cross-context-internal-file-pairs': crossContextInternalPairs(corpus),
     'off-dag-offered-file-context-pairs': offDagOfferedPairs(corpus),
     'platform-to-modules-file-pairs': platformModulePairs(corpus),
-    'application-direct-effect-files': applicationEffectFiles(corpus),
+    'application-direct-effect-files': innerEffectFiles(corpus),
     'module-layer-violations': moduleLayerViolations(corpus).map(moduleLayerKey),
     'outward-layer-imports': outwardLayerImports(corpus),
     'composition-forbidden-import-files': compositionForbiddenFiles(corpus),
@@ -1143,9 +1227,9 @@ const ZOD_INFERENCE_HELPERS = new Set(['infer', 'input', 'output'])
  *   - `(typeof CONST_ARRAY)[number]`                        —— 全仓 85 处
  *   - `keyof typeof CONST_MAP`                              —— 全仓 6 处
  *
- * 真正开放的是**裸** `typeof value`（`export type RepositoryGit = typeof defaultRunGit`
- * 这种：类型等于某个值恰好是什么，消费者在编译期说不出它的形状）。全仓只有 2 处，
- * 且都不在 public 合同链上——所以这条豁免收得住，不是「为了让规则变绿」。
+ * 真正开放的是**裸** `typeof value`（`export type Git = typeof runGit`
+ * 这种：类型等于某个值恰好是什么，消费者在编译期说不出它的形状）。立这条时全仓只有 2 处
+ * （其中 `RepositoryGit` 已由 RFC-736 写成签名），且都不在 public 合同链上——所以这条豁免收得住，不是「为了让规则变绿」。
  */
 function isDeterministicTypeQuery(node: ts.TypeQueryNode): boolean {
   let current: ts.Node = node
@@ -2080,9 +2164,11 @@ export function capabilityForgeViolations(units: readonly SourceUnit[]): string[
           // each; the same brand/readonly/factory/registry rules keep applying there.
           // RFC-724 moved the terminal-maintenance claim there too (its last outside consumer, source-control's workspace
           // maintenance port, is gone); its brand and its one factory are in the same file.
+          // RFC-736: the ownership token followed them; no other module names it either.
           (location.context === 'task-execution' &&
             location.rest === 'domain/ownership' &&
             (statement.name.text === 'WorkerIdentity' ||
+              statement.name.text === 'OwnershipToken' ||
               statement.name.text === 'OwnedTaskTx' ||
               statement.name.text === 'TerminalMaintenanceClaim')))
       ) {

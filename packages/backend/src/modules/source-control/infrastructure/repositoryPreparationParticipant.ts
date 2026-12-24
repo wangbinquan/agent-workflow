@@ -5,8 +5,8 @@ import type {
 import type {
   FrozenRepositoryPreparationRef,
   RepositoryPreparationOperationRef,
-  WorkspacePreparationExecutionOutcome,
-} from '../public/types'
+} from '../domain/repositoryLaunchRef'
+import type { WorkspacePreparationExecutionOutcome } from '../public/types'
 import type { RepositoryPreparationJournal } from '../application/ports/repositoryPreparationJournal'
 import type { RepositoryPreparationEffects } from '../application/ports/repositoryPreparationEffects'
 import { prepareRepositoryWorkspace } from '../application/repositoryPreparation'

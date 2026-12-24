@@ -6,7 +6,7 @@ import type {
 } from '../application/ports/virtualIoNodeExecution'
 import { nodeRunMintIdentityForSlot } from '../application/nodeRunMintIdentity'
 import { readPortRowAtFrame } from '../application/nodeInputs'
-import { prepareConsumedInputs } from '../infrastructure/consumedInputsParticipant'
+import { prepareConsumedInputs } from '../application/consumedInputs'
 import { nodeRunLedger } from './executionMechanismBindings'
 
 export function createInputNodeExecutionPorts(state: TaskMechanicsState): InputNodeExecutionPorts {

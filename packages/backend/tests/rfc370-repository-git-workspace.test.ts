@@ -89,7 +89,6 @@ describe('RFC-370 complete selected repository Git workspace', () => {
       signal: new AbortController().signal,
       timeoutMs: 3_000,
     }
-    let fallbackCalls = 0
     const transport = f.store.transport(createTestRepositoryPublicationTransport())
     const opened = await transport.open({ subject: { kind: 'system' }, remoteUrl: f.remote })
     expect(opened.ok).toBe(true)
@@ -100,15 +99,6 @@ describe('RFC-370 complete selected repository Git workspace', () => {
       configuredPatterns: ['*.tmp'],
       gitWorkspace: f.workspace,
       gitOptions: options,
-      runGit: async () => {
-        fallbackCalls += 1
-        throw new Error('legacy hook used')
-      },
-      previewIndex: {
-        async withIndex() {
-          throw new Error('legacy index used')
-        },
-      },
       runNetworkGit: (cwd, args, opts) => session.runNetwork(wsRef(cwd), args, opts),
     })
     const cleanupEntered = held<void>(),
@@ -201,7 +191,6 @@ describe('RFC-370 complete selected repository Git workspace', () => {
     ).toBe(true)
     expect(f.store.opened).toBe(1)
     expect(f.store.closed).toBe(1)
-    expect(fallbackCalls).toBe(0)
     expect<unknown>(f.store.bindings).toEqual([
       { taskId: 'task-git', workspaceRef: f.ref, repositoryRef: 'opaque:repository' },
     ])
@@ -286,34 +275,6 @@ describe('RFC-370 complete selected repository Git workspace', () => {
     }
   }, 30_000)
 
-  test('native resolve retains the call-time hook while prepare retains its captured hook', async () => {
-    const oldFailure = new Error('captured native preparation')
-    const oldCalls: string[][] = [],
-      newCalls: string[][] = []
-    const input: Parameters<typeof bindRepositoryCommitParticipant>[0] = {
-      repoPath: '/native/hook',
-      runGit: async (_cwd, args) => {
-        oldCalls.push(args)
-        throw oldFailure
-      },
-    }
-    const participant = bindRepositoryCommitParticipant(input)
-    input.runGit = async (_cwd, args) => {
-      newCalls.push(args)
-      return { stdout: 'new-head\n', stderr: '', exitCode: 0 }
-    }
-    expect(
-      await participant.resolvePushBase({
-        remote: 'origin',
-        branch: 'feature',
-        fallbackRef: 'main',
-      }),
-    ).toBe('new-head')
-    await expect<unknown>(participant.prepare()).rejects.toBe(oldFailure)
-    expect(oldCalls).toEqual([['add', '-A']])
-    expect(newCalls).toEqual([['rev-parse', '--verify', 'refs/remotes/origin/feature^{commit}']])
-  })
-
   test('invalid explicit factories and scopes fail in actual commit/SC consumers before physical IO', async () => {
     const params = { taskId: 'invalid', worktreePath: 'opaque:invalid' } as CommitPushParams
     let physicalCalls = 0
@@ -351,7 +312,6 @@ describe('RFC-370 complete selected repository Git workspace', () => {
         throw new Error('unprintable selected failure')
       },
     })
-    let fallbackCalls = 0
     const factory = Object.freeze(
       new MappedGitWorkspaceFactory(f.store, async () => {
         throw raw
@@ -365,16 +325,6 @@ describe('RFC-370 complete selected repository Git workspace', () => {
     const participant = bindRepositoryCommitParticipant({
       repoPath: f.ref,
       gitWorkspace: scope,
-      runGit: async () => {
-        fallbackCalls += 1
-        throw new Error('legacy fallback used')
-      },
-      previewIndex: {
-        async withIndex() {
-          fallbackCalls += 1
-          throw new Error('legacy preview fallback used')
-        },
-      },
     })
     await expect<unknown>(participant.prepare()).rejects.toBe(raw)
     await expect<unknown>(participant.preview()).rejects.toBe(raw)
@@ -384,7 +334,6 @@ describe('RFC-370 complete selected repository Git workspace', () => {
     ])
     const indexPath = f.store.nativeCalls.at(-1)!.options!.env!.GIT_INDEX_FILE!
     expect(existsSync(dirname(indexPath))).toBe(false)
-    expect(fallbackCalls).toBe(0)
     expect(f.store.opened).toBe(0)
   }, 30_000)
 
@@ -510,6 +459,7 @@ describe('RFC-370 complete selected repository Git workspace', () => {
             },
             resolve: unselectedTaskOperation,
             ofSession: unselectedTaskOperation,
+            sessionNotFound: unselectedTaskOperation,
           },
           materialReferences: { references: unselectedTaskOperation },
           open: unselectedTaskOperation,

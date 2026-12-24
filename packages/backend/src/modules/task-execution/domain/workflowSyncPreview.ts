@@ -20,7 +20,15 @@ import {
   type WorkflowDefinition,
   type WorkflowSyncPreview,
 } from '@agent-workflow/shared'
-import type { NodeRunFactSnapshot } from '../application/ports/nodeRunQueries'
+
+/** What the sync summary reads of one node run. */
+export interface SyncedNodeRun {
+  readonly id: string
+  readonly nodeId: string
+  readonly parentNodeRunId: string | null
+  readonly status: string
+  readonly wrapperProgressJson: string | null
+}
 
 /** 一个不可同步的任务的完整预览：理由是唯一变量，其余字段是这个形态的常量。 */
 export function notSyncableWorkflowPreview(
@@ -101,10 +109,7 @@ const WRAPPER_BREADCRUMB_TERMINAL: ReadonlySet<string> = new Set(['done', 'faile
  * only acts on `differs` + `blockers`, neither of which reads producedPorts.
  */
 export function buildSyncRunSummary(
-  runs: readonly Pick<
-    NodeRunFactSnapshot,
-    'id' | 'nodeId' | 'parentNodeRunId' | 'status' | 'wrapperProgressJson'
-  >[],
+  runs: readonly SyncedNodeRun[],
   producedPortsByNode?: ReadonlyMap<string, ReadonlySet<string>>,
 ): Map<string, NodeRunSyncSummary> {
   const runIdToNode = new Map(runs.map((r) => [r.id, r.nodeId]))

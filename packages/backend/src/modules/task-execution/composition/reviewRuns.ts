@@ -1,6 +1,6 @@
 import {
   isKnownRuntimeKind,
-  runtimeDriverCapabilities,
+  type RuntimeCapabilityFacts,
 } from '@/modules/runtime-management/public/queries'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { TaskExecutionOutcomeReadModel } from '../public/types'
@@ -8,8 +8,8 @@ import { createReviewRuns } from '../application/reviewRuns'
 import { createReviewRunFacts } from '../infrastructure/reviewRuns'
 import { createReviewLaunch, type ReviewLaunchInput } from '../application/reviewRunLaunch'
 
-function supportsToolFreeReview(protocol: string): boolean {
-  return isKnownRuntimeKind(protocol) && runtimeDriverCapabilities(protocol).toolFreeReview === true
+function supportsToolFreeReview(runtimes: RuntimeCapabilityFacts, protocol: string): boolean {
+  return isKnownRuntimeKind(protocol) && runtimes.capabilitiesOf(protocol).toolFreeReview === true
 }
 
 export function composeReviewRuns(
@@ -17,12 +17,13 @@ export function composeReviewRuns(
     caseRepository?(caseId: string): Promise<string | null>
     db: PersistenceDb
     outcome: TaskExecutionOutcomeReadModel
+    readonly runtimes: RuntimeCapabilityFacts
   },
 ) {
   return createReviewRuns({
     ...input,
     facts: createReviewRunFacts(input.db, input.outcome),
-    ...createReviewLaunch(input, supportsToolFreeReview),
+    ...createReviewLaunch(input, (protocol) => supportsToolFreeReview(input.runtimes, protocol)),
   })
 }
 

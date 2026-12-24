@@ -232,3 +232,6 @@ export {
 } from './infrastructure/childBudget'
 // RFC-535: the session's terminal watch (built next to its child-task budget).
 export { createTaskTerminalWatch } from './infrastructure/executionWatch'
+
+export { fenceTaskWrite } from './infrastructure/ownedTaskExecution'
+export { parkPreparedHumanGate } from './composition/humanGate'

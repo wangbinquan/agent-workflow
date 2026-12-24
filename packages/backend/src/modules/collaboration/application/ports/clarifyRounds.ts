@@ -3,9 +3,9 @@
 // `infrastructure/clarify/roundStore.ts`:
 //   · the reads on the root handle — one member per HEAD 752ef5deb statement or task-execution participant call, handed
 //     back as is; the round projection (row read → answer projection → `rowToRound`) hands back the DTO whole;
-//   · the transaction runner — two members, each forwarding inline to the primitive HEAD called (the cross-clarify short
-//     circuit's `withTaskExecutionWrite`, the autonomous dismissal's `databaseSessionFor(db).transaction`), opened with
-//     the transaction-scoped sessions below, whose members are one HEAD call each;
+//   · the transaction runner — two members (the cross-clarify short circuit, the autonomous dismissal), each forwarding
+//     inline to `databaseSessionFor(db).transaction`, opened with the transaction-scoped sessions below, whose members are
+//     one HEAD call each;
 //   · the use cases' dependencies (the gate park, `./humanGatePark.ts`; the command context factory; the broadcast).
 // The use cases read, decide and throw inside the runner's callbacks; the members decide nothing.
 import type {
@@ -162,11 +162,11 @@ export interface AutonomousDismissalSession {
   requeueAssignments(input: WorkgroupAssignmentRequeueRequest): Promise<readonly string[]>
 }
 
-/** The two write transactions: each member forwards, inline, to the primitive HEAD called. A throw rolls back. */
+/** The two write transactions, each a `databaseSessionFor(db).transaction`. A throw rolls back. */
 export interface ClarifyRoundTransactions {
-  /** The cross-clarify short circuit's `withTaskExecutionWrite`. */
+  /** The cross-clarify short circuit's. */
   shortCircuit<T>(body: (session: CrossClarifyShortCircuitSession) => Promise<T>): Promise<T>
-  /** The autonomous dismissal's `databaseSessionFor(db).transaction`. */
+  /** The autonomous dismissal's. */
   dismissal<T>(body: (session: AutonomousDismissalSession) => Promise<T>): Promise<T>
 }
 

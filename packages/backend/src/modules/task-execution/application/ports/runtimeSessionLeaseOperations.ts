@@ -1,7 +1,7 @@
-export type RuntimeSessionLeaseProtocol = 'opencode' | 'claude-code'
+import type { RuntimeKind } from '@/modules/runtime-management/public/types'
 
 export interface RuntimeSessionLease {
-  readonly protocol: RuntimeSessionLeaseProtocol
+  readonly protocol: RuntimeKind
   readonly sessionId: string
   readonly taskId: string
   readonly nodeId: string
@@ -13,14 +13,14 @@ export interface RuntimeSessionLease {
 }
 
 export interface RuntimeSessionLeaseToken {
-  readonly protocol: RuntimeSessionLeaseProtocol
+  readonly protocol: RuntimeKind
   readonly sessionId: string
   readonly nodeRunId: string
   readonly leaseNonceDigest: string
 }
 
 export interface RuntimeSessionLeaseClaimInput {
-  readonly protocol: RuntimeSessionLeaseProtocol
+  readonly protocol: RuntimeKind
   readonly sessionId: string
   readonly taskId: string
   readonly nodeId: string
@@ -47,10 +47,7 @@ export class RuntimeSessionLeaseError extends Error {
 
 /** Bootstrap-selected, provider-neutral runtime conversation lease atom. */
 export interface RuntimeSessionLeaseOperations {
-  load(
-    protocol: RuntimeSessionLeaseProtocol,
-    sessionId: string,
-  ): Promise<RuntimeSessionLease | undefined>
+  load(protocol: RuntimeKind, sessionId: string): Promise<RuntimeSessionLease | undefined>
   claimNew(input: NormalizedRuntimeSessionLeaseClaimInput): Promise<RuntimeSessionLeaseToken>
   preclaimResume(input: NormalizedRuntimeSessionLeaseClaimInput): Promise<RuntimeSessionLeaseToken>
   confirmResume(token: RuntimeSessionLeaseToken): Promise<boolean>

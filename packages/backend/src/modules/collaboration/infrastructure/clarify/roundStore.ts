@@ -4,8 +4,8 @@
 //   · the reads on the root handle: each member is one statement or task-execution participant call of HEAD 752ef5deb's
 //     `clarify/service.ts` / `collaborationWorkgroupClarify.ts`, verbatim, handed back as is; the round projection
 //     (row read → answer projection → `rowToRound`) hands back the DTO;
-//   · the transaction runner: the short circuit forwards, inline, to `withTaskExecutionWrite`, the autonomous dismissal
-//     to `databaseSessionFor(db).transaction`, each opening its session on that transaction (one HEAD call per member);
+//   · the transaction runner: the short circuit and the autonomous dismissal each forward, inline, to
+//     `databaseSessionFor(db).transaction` and open their session on that transaction (one HEAD call per member);
 //   · the human-gate park (task-execution's `parkPreparedHumanGate` with HEAD's argument object), the command context
 //     factory (`createCollaborationCommandContext` with HEAD's input) and the broadcast on the application's task topic.
 // It decides nothing: no business error is built or thrown here.
@@ -18,11 +18,6 @@ import {
   type ClarifyTruncationWarning,
   type TaskWsMessage,
 } from '@agent-workflow/shared'
-import { parkPreparedHumanGate } from '@/modules/task-execution/public/commands'
-import {
-  fenceTaskWrite,
-  withTaskExecutionWrite,
-} from '@/modules/task-execution/public/participants'
 import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
 import type { ContentStore } from '@/platform/content/contentStore'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
@@ -231,7 +226,7 @@ export function createCrossClarifyShortCircuitSession(
 ): CrossClarifyShortCircuitSession {
   return Object.freeze<CrossClarifyShortCircuitSession>({
     fence(input) {
-      return fenceTaskWrite(tx, input)
+      return taskExecutionParticipants.fenceTaskWrite(tx, input)
     },
     setNodeRunStatus(request) {
       return taskExecutionParticipants
@@ -292,12 +287,12 @@ export function createAutonomousDismissalSession(
   })
 }
 
-/** The two write transactions: each forwards inline to HEAD's primitive and opens its session on the transaction. */
+/** The two write transactions: each opens its session on the transaction it starts. */
 export function createClarifyRoundTransactions(input: Handle): ClarifyRoundTransactions {
   const db = input.db
   return Object.freeze<ClarifyRoundTransactions>({
     shortCircuit: <T>(body: (session: CrossClarifyShortCircuitSession) => Promise<T>): Promise<T> =>
-      withTaskExecutionWrite(db, async (tx) =>
+      databaseSessionFor(db).transaction(async (tx) =>
         body(createCrossClarifyShortCircuitSession(tx, input.taskExecutionParticipants)),
       ),
     dismissal: <T>(body: (session: AutonomousDismissalSession) => Promise<T>): Promise<T> =>
@@ -317,11 +312,10 @@ export function createHumanGateParkPort(
 ): HumanGateParkPort {
   return Object.freeze<HumanGateParkPort>({
     park(request) {
-      return parkPreparedHumanGate({
+      return input.taskExecutionParticipants.parkPreparedHumanGate({
         humanGateOpen: createHumanGateOpenParticipantScope,
         db: input.db,
         historyRestrictions: input.historyRestrictions,
-        terminalWorkspacePrune: input.taskExecutionParticipants.terminalWorkspacePrune,
         content: input.content,
         prepared: request.prepared,
         ...(request.executionContext === undefined

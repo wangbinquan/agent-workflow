@@ -1,7 +1,7 @@
 import { o2Ports } from './helpers/o2Closure'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
-import type { TaskCreationInput } from '@/modules/task-execution/application/ports/taskCreation'
+import type { TaskCreationInput } from '@/modules/task-execution/domain/taskCreation'
 import {
   createTaskCreationParticipantInTx,
   taskExecutionGenerationsParticipant,

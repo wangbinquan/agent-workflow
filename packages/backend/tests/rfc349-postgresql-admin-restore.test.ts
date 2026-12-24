@@ -23,10 +23,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { DatabaseConfig } from '@agent-workflow/shared'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
-import {
-  writeGenerationPointerV2,
-  type GenerationPointerV2,
-} from '@/platform/persistence/generationPointerV2'
+import { writeGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
+import type { GenerationPointerV2 } from '@/platform/persistence/generationPointerDocument'
 import {
   createFileRestoreOperationJournal,
   restoreArtifactFacts,

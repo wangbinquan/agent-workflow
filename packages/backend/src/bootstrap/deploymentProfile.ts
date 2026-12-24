@@ -4,7 +4,6 @@ import type { TaskInputFiles } from '@/modules/task-execution/composition/crewst
 import type { TaskRecoveryDeploymentSelection } from '@/modules/task-execution/composition/taskRecoverySelection'
 import type { PostgresqlBackupCoordinatorFactory } from '@/modules/system-operations/composition'
 import type { HumanGateArtifactRecovery } from '@/modules/collaboration/public/commands'
-import type { TaskArchivedEventsReader } from '@/modules/task-execution/public/types'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { CrewStationEventIngress } from '@/modules/integration/composition/crewstationEvents'
 import type { ReviewArtifactSelection } from '@/modules/collaboration/composition'
@@ -36,6 +35,8 @@ import type {
 } from '@/modules/source-control/public/types'
 import type { RepositoryCandidateEffectsFactory } from '@/modules/source-control/composition'
 import type {
+  TaskArchiveContentBinding,
+  TaskArchivedEventsReader,
   TaskDeletionEffects,
   TaskRuntimeInventoryContent,
 } from '@/modules/task-execution/public/types'
@@ -66,7 +67,6 @@ import type {
   ResourcePackageSkillArtifactOwner,
   ResourcePackagePluginArtifactOwner,
 } from '@/modules/resource-catalog/composition/resourcePackageRuntime'
-import type { TaskArchiveContentBinding } from '@/modules/task-execution/composition/taskArchiveMaintenance'
 import type { IntentArtifactSelection } from '@/modules/intent/composition/apply'
 import type { SkillContentBinding } from '@/modules/resource-catalog/composition/skillContentBinding'
 import type {

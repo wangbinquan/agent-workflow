@@ -25,7 +25,7 @@ import { MaintenanceWorkerInitSchema } from '@/platform/background/maintenancePr
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { DAEMON_SESSION_ADAPTERS } from '@/bootstrap/daemonSessionAdapters'
 import { pointerConfiguration } from '@/platform/persistence/databaseProviderRuntime'
-import type { GenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
+import type { GenerationPointerV2 } from '@/platform/persistence/generationPointerDocument'
 import {
   environmentPostgresqlProfileRef,
   parsePostgresqlProfileRef,

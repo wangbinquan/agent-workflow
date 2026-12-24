@@ -23,6 +23,7 @@ import {
   type DatabaseMigrationSafetyBackupPort,
 } from '../application/databaseMigrationRunner'
 import type { DatabaseMigrationCoordinatorPort } from '../application/ports/databaseMigrationCoordinator'
+import { createFileDatabaseGenerationPointer } from './fileDatabaseGenerationPointer'
 import { createFileDatabaseMigrationStore } from './fileDatabaseMigrationStore'
 import { createFileDatabaseMigrationArtifactStore } from './fileDatabaseMigrationArtifactStore'
 import { createDatabaseMigrationArtifactReader } from './databaseMigrationArtifactReader'
@@ -563,7 +564,7 @@ export function createDatabaseMigrationCoordinator(
       admission,
       safetyBackup,
       artifacts,
-      generationPointerPath: options.generationPointerPath,
+      generationPointer: createFileDatabaseGenerationPointer(options.generationPointerPath),
       now,
     })
     try {

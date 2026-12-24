@@ -7,7 +7,7 @@ import { createFanoutAttempts } from '../engine/node/agent-single/fanoutAttempts
 // application/fanoutAgentResolution.ts, and the wrapper body's entry engine/wrapper/wrapperBodyScope.ts.
 
 import { copyPortArchive } from '@/platform/content/locations/portArchive'
-import { prepareConsumedInputs } from '../infrastructure/consumedInputsParticipant'
+import { prepareConsumedInputs } from '../application/consumedInputs'
 // RFC-271 T6d — RuntimeRef 域的单一解析点（三处 agentId 裸读收口于此）。
 // `getAgentById` 的 import 随之删除：scheduler 不再自己查 agent 行。
 import { fanoutInnerAgentRefKey } from '@agent-workflow/shared'

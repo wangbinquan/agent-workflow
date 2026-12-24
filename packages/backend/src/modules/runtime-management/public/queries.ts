@@ -1,6 +1,5 @@
-import type { ResolvedRuntimeProfile } from './types'
-import type { RuntimeView } from './types'
-import type { RuntimeKind } from './types'
+import type { RuntimeDriverCapabilities } from '../application/ports/agentProtocol'
+import type { ResolvedRuntimeProfile, RuntimeKind, RuntimeView } from './types'
 
 interface RuntimeStatusView {
   readonly name: string
@@ -79,10 +78,10 @@ export interface RuntimeExecutionQueries {
   }): Promise<ResolvedRuntimeProfile>
 }
 
-export { isRuntimeMcpTestEligible } from '../infrastructure/mcpTestEligibility'
-/** RFC-491: the kind guard, the driver's static capabilities and its missing-resume-session judgment. */
-export {
-  isKnownRuntimeKind,
-  runtimeDriverCapabilities,
-  detectRuntimeSessionNotFound,
-} from '../infrastructure/runtimeProtocolFacts'
+export { isKnownRuntimeKind } from '../domain/runtimeProfile'
+
+/** What a registered runtime declares about itself. Static: nothing is probed. */
+export interface RuntimeCapabilityFacts {
+  /** An unknown kind throws, as the driver lookup does. */
+  capabilitiesOf(kind: RuntimeKind): RuntimeDriverCapabilities
+}

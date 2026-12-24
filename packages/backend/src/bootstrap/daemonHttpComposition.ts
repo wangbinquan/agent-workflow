@@ -1,3 +1,4 @@
+import { runtimeCapabilityFacts } from '@/modules/runtime-management/composition/runtimeDrivers'
 import type { TaskExecutionPermitRegistry } from '@/modules/task-execution/composition'
 import { composeTaskExecutionParticipantBindings } from './crossContextClosure'
 import { composeMcpToolSurface } from './mcpToolContributions'
@@ -362,6 +363,7 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
       nodeRunPrompts: taskExecutionProvider.routes.tasks.nodeRunPrompts,
       archivedEvents: taskExecutionProvider.routes.tasks.archivedEvents,
       runtimeInventoryContent: input.selections.runtimeInventoryContent,
+      runtimes: runtimeCapabilityFacts,
     }),
     // RFC-453: the same revision content and artifact store the route used to take one by one. RFC-370 §10 V16: hosted
     // reads answer from the task volume and persist as object publications; standalone PostgreSQL keeps native worktrees

@@ -21,9 +21,12 @@
 // RFC-733：`src/db/` 迁入 `platform/persistence/sqlite/`。`inbound-db-import` 与 `domain-adapter-import` 改认该目录；
 // `schema-table-import` 只认早已删除的 `src/db/schema`，目录不在后永远不会命中，规则删除，由上面两条接管。
 //
-// RFC-735：里面两层另有一条（`outwardLayerImports`）——domain 与 public 不向外取；存量逐条列在 rfc376 的登记里，只减不增。
+// RFC-735：里面两层另有一条（`outwardLayerImports`）——domain 与 public 不向外取。RFC-736：存量清零；它多问一件事，application 也在内：
+// 从平台取的值，不许连同它再载入的东西碰文件、进程、网络或数据库客户端。
 
 import { describe, expect, test } from 'bun:test'
+import { existsSync } from 'node:fs'
+import { resolve } from 'node:path'
 
 import { sourceUnit, type SourceUnit } from './census'
 
@@ -31,6 +34,7 @@ import {
   createGateCorpus,
   moduleLayerViolations as detectModuleLayers,
   outwardLayerImports,
+  INSTALLATION_FILES,
   exactAllowlist,
   persistencePairs,
   INBOUND_PERSISTENCE_SOURCE,
@@ -234,6 +238,9 @@ describe('RFC-376 G7 added layer rules', () => {
         ['import { x } from', '../composition/x'],
         ['import type { X } from', '@/modules/probe/composition'],
         ['export { x } from', '../engine/x'],
+        ['export { x } from', '@/modules/other/public/queries'],
+        ['export { x } from', '@/platform/contracts/hash'],
+        ['import { x } from', '@/platform/persistence/databaseProviders'],
       ],
     } as const
     for (const [layer, imports] of Object.entries(OUTWARD))
@@ -256,6 +263,8 @@ describe('RFC-376 G7 added layer rules', () => {
         "export { x } from '../domain/x'",
         "export type { X } from '../application/ports/x'",
         "import type { Y } from '@/modules/other/public/types'",
+        "export type { Z } from '@/platform/contracts/processFacts'",
+        "export { SCHEMA } from '@agent-workflow/shared'",
       ],
     }
     for (const [layer, imports] of Object.entries(inward))
@@ -263,6 +272,94 @@ describe('RFC-376 G7 added layer rules', () => {
     // Reported by `infrastructure-import` already; and no other layer is asked.
     expect(outward('domain', "import { x } from '../infrastructure/x'")).toEqual([])
     expect(outward('application', "import type { X } from '../public/types'")).toEqual([])
+  })
+  // RFC-736: a layer that loads an effect with a platform value depends on it as much as if it named the package itself.
+  test('domain and application load no effect with a platform value, however far behind it stands', () => {
+    const platform = Object.entries({
+      'content/reader': "import { readFileSync } from 'node:fs'\nexport const read = readFileSync",
+      'content/behind': "import { read } from './reader'\nexport const behind = () => read",
+      'contracts/rules': "import type { read } from '../content/reader'\nexport const rule = 1",
+      'persistence/client': "import { SQL } from 'bun'\nexport const client = SQL",
+      'events/spawner': 'export const run = () => Bun.spawn([])',
+      'logging/logger':
+        "import { appendFileSync } from 'node:fs'\nexport const log = appendFileSync",
+      'events/noted': "import { log } from '../logging/logger'\nexport const noted = () => log",
+      'persistence/migration/freeze/source':
+        "import { statSync } from 'node:fs'\nexport const at = statSync",
+    }).map(([path, code]) => sourceUnit(`packages/backend/src/platform/${path}.ts`, code))
+    const reported = (module: string, layer: string, code: string) =>
+      outwardLayerImports(
+        createGateCorpus([
+          sourceUnit(`packages/backend/src/modules/${module}/${layer}/probe.ts`, code),
+          ...platform,
+        ]),
+      ).map((entry) => entry.split('|')[1])
+    const LOADED = [
+      ['import { read } from', '@/platform/content/reader'],
+      ['import { type Read, read } from', '@/platform/content/reader'],
+      ['export { read } from', '@/platform/content/reader'],
+      ['import', '@/platform/content/reader'],
+      ['import { behind } from', '@/platform/content/behind'],
+      ['import { client } from', '@/platform/persistence/client'],
+      ['import { run } from', '@/platform/events/spawner'],
+      ['import { at } from', '@/platform/persistence/migration/freeze/source'],
+    ] as const
+    for (const layer of ['domain', 'application']) {
+      for (const [words, target] of LOADED)
+        expect([layer, words, reported('probe', layer, `${words} '${target}'`)]).toEqual([
+          layer,
+          words,
+          [target],
+        ])
+      expect([
+        layer,
+        reported('probe', layer, "const read = await import('@/platform/content/reader')"),
+      ]).toEqual([layer, ['@/platform/content/reader']])
+      const quiet = [
+        "import type { read } from '@/platform/content/reader'",
+        "import { rule } from '@/platform/contracts/rules'",
+      ]
+      expect([layer, reported('probe', layer, quiet.join('\n'))]).toEqual([layer, []])
+      // The upgrade sources of past releases stay as they were released; System Operations runs them.
+      const upgrade = "import { at } from '@/platform/persistence/migration/freeze/source'"
+      expect([layer, reported('system-operations', layer, upgrade)]).toEqual([layer, []])
+    }
+    // Writing a log line is no dependency on the file it ends in; a rule writes none.
+    const noted = "import { noted } from '@/platform/events/noted'"
+    expect(reported('probe', 'application', noted)).toEqual([])
+    expect(reported('probe', 'domain', noted)).toEqual(['@/platform/events/noted'])
+    const logger = "import { log } from '@/platform/logging/logger'"
+    expect(reported('probe', 'application', logger)).toEqual([])
+    // The layers whose work this is are not asked.
+    for (const layer of ['infrastructure', 'composition'])
+      expect(reported('probe', layer, "import { read } from '@/platform/content/reader'")).toEqual(
+        [],
+      )
+  })
+  // RFC-486 and RFC-505 said this of single modules; their locks left with RFC-735.
+  test('the inner layers do not take the installation itself: its paths, a transaction, a committed event', () => {
+    const outward = (layer: string, code: string) =>
+      outwardLayerImports(
+        createGateCorpus([
+          ...INSTALLATION_FILES.map((path) => sourceUnit(path, 'export const x = 1')),
+          sourceUnit(
+            'packages/backend/src/platform/contracts/behind.ts',
+            "import { x } from '../configuration/installationPaths'\nexport const y = x",
+          ),
+          sourceUnit(`packages/backend/src/modules/probe/${layer}/probe.ts`, code),
+        ]),
+      ).map((entry) => entry.split('|')[1])
+    const names = INSTALLATION_FILES.map((path) =>
+      path.replace('packages/backend/src/', '@/').replace(/\.ts$/, ''),
+    )
+    for (const layer of ['domain', 'application', 'public'])
+      for (const name of [...names, '@/platform/contracts/behind'])
+        expect([layer, outward(layer, `import { x } from '${name}'`)]).toEqual([layer, [name]])
+    for (const name of names)
+      expect([name, outward('application', `import type { X } from '${name}'`)]).toEqual([name, []])
+    // The list names files that exist.
+    const root = resolve(import.meta.dir, '../../../..')
+    expect(INSTALLATION_FILES.filter((path) => !existsSync(resolve(root, path)))).toEqual([])
   })
   test('domain fs and process variants, including type/import/export/require syntax, fail', () => {
     const path = 'packages/backend/src/modules/probe/domain/model.ts'

@@ -14,7 +14,7 @@ import type { TaskMechanicsState } from '@/modules/task-execution/composition/ta
 import { createWrapperRunLedgerPorts } from '@/modules/task-execution/composition/wrapperRuntime'
 import { completeFrameMerges } from '@/modules/task-execution/engine/kernel/mergeRecovery'
 import { createWrapperWorkspace } from '@/modules/task-execution/engine/wrapper/wrapperWorkspace'
-import { prepareConsumedInputs } from '@/modules/task-execution/infrastructure/consumedInputsParticipant'
+import { prepareConsumedInputs } from '@/modules/task-execution/application/consumedInputs'
 import { repoRef, wsRef } from './helpers/workspaceRefs'
 
 function logger(warnings: string[] = []) {

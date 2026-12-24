@@ -2,7 +2,10 @@ import type {
   TaskExecutionPermits,
   TaskReviewMutationQueue,
 } from '@/modules/task-execution/public/participants'
-import type { parkPreparedHumanGate } from '@/modules/task-execution/public/commands'
+import type { TaskExecutionContextRef } from '@/modules/task-execution/public/commands'
+import type { ContentStore } from '@/platform/content/contentStore'
+import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
+import type { createHumanGateOpenParticipantScope } from './humanGateOpenFactory'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import type { NodeRunStatus } from '@agent-workflow/shared'
 import type { AnyColumn, SQL } from 'drizzle-orm'
@@ -20,6 +23,7 @@ import type {
   WorkgroupAssignmentRequeueParticipantInTx,
 } from '@/modules/task-execution/public/participants'
 import type {
+  PreparedHumanGateRef,
   TaskGateQueries,
   TaskNodeOutputReads,
   TaskNodeRunReads,
@@ -39,13 +43,23 @@ export interface TaskExecutionParticipantBindings {
    * changes and task cancellation share (`infrastructure/reviewMutationLock.ts` enters it).
    */
   readonly reviewMutationQueue: TaskReviewMutationQueue
-  /**
-   * RFC-534: the session's terminal workspace prune policy, for the human-gate parks collaboration runs (a park never
-   * reaches done / canceled).
-   */
-  readonly terminalWorkspacePrune: Parameters<
-    typeof parkPreparedHumanGate
-  >[0]['terminalWorkspacePrune']
+  /** The owner fence of one task write: explicit context > ambient context > nobody owns it. */
+  readonly fenceTaskWrite: (
+    tx: PersistenceTx,
+    input: Readonly<{ taskId: string; context?: TaskExecutionContextRef; now?: number }>,
+  ) => Promise<void>
+  /** Park a prepared human gate; the terminal workspace prune policy is bound by the assembly. */
+  readonly parkPreparedHumanGate: (
+    input: Readonly<{
+      db: PersistenceDb
+      humanGateOpen: typeof createHumanGateOpenParticipantScope
+      historyRestrictions: HistoryRestrictionPort
+      content?: ContentStore
+      prepared: PreparedHumanGateRef
+      executionContext?: TaskExecutionContextRef
+      now?: number
+    }>,
+  ) => Promise<unknown>
   readonly createTaskNodeStatusEventsParticipantInTx: (
     tx: PersistenceTx,
   ) => TaskNodeStatusEventsParticipantInTx

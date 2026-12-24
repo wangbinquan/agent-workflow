@@ -22,6 +22,7 @@ import {
 } from '../src/modules/task-execution/infrastructure/local/agentExecutionEffect'
 import { requestHash } from '../src/modules/task-execution/domain/executionEffect'
 import { sha256Hex } from '../src/platform/contracts/hash'
+import type { Logger } from '../src/platform/logging/logger'
 import type { AgentProcessRequest } from '../src/platform/execution/local/agentProcess'
 import type {
   AgentSpawnPlan,
@@ -194,7 +195,7 @@ describe('RFC-370 complete native invocation binding', () => {
       },
     })
     const outcome = await binding.execute(
-      { task: { participants, taskId: 'task', nodeRunId: 'node-run' } },
+      { termGraceMs: 2_000, task: { participants, taskId: 'task', nodeRunId: 'node-run' } },
       quietSink(),
     )
     // The effect fingerprint reads cwd / policy / cwd, then the child spawns there.
@@ -217,7 +218,7 @@ describe('RFC-370 complete native invocation binding', () => {
         },
       },
     ])
-    await expect(binding.execute({}, quietSink())).rejects.toThrow(
+    await expect(binding.execute({ termGraceMs: 2_000 }, quietSink())).rejects.toThrow(
       'agent-invocation-execution-already-bound',
     )
   })
@@ -269,7 +270,7 @@ describe('RFC-370 complete native invocation binding', () => {
     })
     const seen: Array<string | AgentExecutionRecord> = []
     await binding.execute(
-      {},
+      { termGraceMs: 2_000 },
       {
         record: async (record) => {
           seen.push(record)
@@ -321,7 +322,9 @@ describe('RFC-370 complete native invocation binding', () => {
         throw new Error('receipt rejection did not propagate')
       },
     })
-    await expect(binding.execute({ acknowledgeStart: true }, quietSink())).rejects.toBe(failure)
+    await expect(
+      binding.execute({ termGraceMs: 2_000, acknowledgeStart: true }, quietSink()),
+    ).rejects.toBe(failure)
     const smoke = makeBinding(plan(), {
       cleanupReceiver: 'executor',
       async runNative(input) {
@@ -337,7 +340,40 @@ describe('RFC-370 complete native invocation binding', () => {
         }
       },
     })
-    expect((await smoke.execute({}, quietSink())).result).toBe('ok')
+    expect((await smoke.execute({ termGraceMs: 2_000 }, quietSink())).result).toBe('ok')
+  })
+
+  // RFC-736: the caller gives the grace only; how long a killed child is waited for belongs to the process code.
+  test('a child that outlives its forced stop is reported with the grace the caller gave plus the reap margin', async () => {
+    const binding = makeBinding(plan(), {
+      async runNative(input) {
+        expect(input.termGraceMs).toBe(300)
+        return {
+          outcome: 'unreaped',
+          exitCode: null,
+          pid: 719,
+          rawStdout: '',
+          stderrTail: '',
+          durationMs: 1,
+        }
+      },
+    })
+    const outcome = await binding.execute({ termGraceMs: 300 }, quietSink())
+    expect(outcome.result).toBe('unreaped')
+    expect(outcome.unreapedMessage()).toBe(
+      'child-unkillable: pid 719 survived SIGTERM→SIGKILL escalation past 5300ms; abandoned (detached process group left running)',
+    )
+    const reported: unknown[] = []
+    outcome.reportUnreaped({
+      nodeRunId: 'node-run',
+      log: { error: (...args: unknown[]) => reported.push(args) } as unknown as Logger,
+    })
+    expect(reported).toEqual([
+      [
+        'child survived SIGKILL escalation past reap deadline; abandoning',
+        { nodeRunId: 'node-run', pid: 719, deadlineMs: 5_300 },
+      ],
+    ])
   })
 
   test('an incompatible owner participant is rejected before native creation', async () => {
@@ -348,6 +384,7 @@ describe('RFC-370 complete native invocation binding', () => {
     await expect(
       unselected.execute(
         {
+          termGraceMs: 2_000,
           task: {
             participants: {
               taskEffect: Object.freeze({}) as NonNullable<

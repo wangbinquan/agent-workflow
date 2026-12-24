@@ -91,6 +91,7 @@ describe('RFC-478 —— 按内容分层', () => {
       [
         TE + 'domain/workflowSyncPreview.ts',
         [
+          'SyncedNodeRun',
           'buildSyncRunSummary',
           'builtinWorkflowSyncPreview',
           'notSyncableWorkflowPreview',

@@ -1,5 +1,9 @@
-import type { WorkgroupTurnsDriverPort } from '../../application/ports/taskEngine'
-import type { TaskEngine, TaskEngineContext, TaskEngineOutcome } from '../../domain/taskEngine'
+import type {
+  TaskEngine,
+  TaskEngineContext,
+  WorkgroupTurnsDriverPort,
+} from '../../application/ports/taskEngine'
+import type { TaskEngineOutcome } from '../../domain/taskEngine'
 
 export class WorkgroupTaskEngine implements TaskEngine {
   readonly kind = 'workgroup-turns' as const

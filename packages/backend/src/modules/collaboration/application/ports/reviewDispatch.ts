@@ -4,8 +4,8 @@
 //     back as is (the use case maps and filters what they return);
 //   · the store on the root handle — the legacy path's mint (task-execution's mint operations, its own transaction) and
 //     the document version insert, which announces its task to RFC-633's statistics after commit, as HEAD did;
-//   · the transaction runner — two members, each forwarding inline to the primitive HEAD called: the upstream's
-//     `databaseSessionFor(db).snapshotRead` and the dispatch's `withTaskExecutionWrite` (three call sites), opened with
+//   · the transaction runner — two members, each forwarding inline to its primitive: the upstream's
+//     `databaseSessionFor(db).snapshotRead` and the dispatch's `databaseSessionFor(db).transaction` (three call sites), opened with
 //     the sessions below, whose members are one HEAD call each (the empty-source refresh's comment delete and document
 //     supersede stay one member, with the one RFC-633 hint HEAD gave them);
 //   · the dependencies: the task-keyed review mutation FIFO, the reads, the store, the runner, the gate park, the command
@@ -17,8 +17,8 @@ import type {
   HumanGateNodeRunStateParticipantInTx,
   HumanGatePersistenceParticipantInTx,
   HumanGateTaskTransitionParticipantInTx,
-  fenceTaskWrite,
 } from '@/modules/task-execution/public/participants'
+import type { TaskExecutionContextRef } from '@/modules/task-execution/public/commands'
 import type { PortArtifactReader } from '@/modules/task-execution/public/queries'
 import type {
   TaskGateQueries,
@@ -126,7 +126,7 @@ export type ReviewDispatchHumanGate = Pick<
 >
 
 /**
- * The dispatch's statements inside one `withTaskExecutionWrite`: each member is one call of HEAD's transaction callback,
+ * The dispatch's statements inside one write transaction: each member is one call of HEAD's transaction callback,
  * verbatim (a statement, a task-execution participant call or a shared helper). A task-execution participant is built
  * by a getter, where HEAD built it — before the call's arguments are evaluated (one of them draws the clock) — and the
  * use case calls it as HEAD did (`humanGate()` once for several calls where HEAD reused one). Reads hand back the pending
@@ -134,7 +134,9 @@ export type ReviewDispatchHumanGate = Pick<
  */
 export interface ReviewDispatchSession {
   /** The owner fence (explicit > ambient > ownerless), with or without the clock HEAD gave it. */
-  fence(input: Parameters<typeof fenceTaskWrite>[1]): ReturnType<typeof fenceTaskWrite>
+  fence(
+    input: Readonly<{ taskId: string; context?: TaskExecutionContextRef; now?: number }>,
+  ): Promise<void>
   /** task-execution's human-gate persistence participant on this transaction (the task lock, the outputs, the event). */
   humanGate(): ReviewDispatchHumanGate
   /** task-execution's human-gate node-run state participant on this transaction. */
@@ -171,7 +173,7 @@ export interface ReviewDispatchSession {
 export interface ReviewDispatchTransactions {
   /** The upstream's `databaseSessionFor(db).snapshotRead`. */
   snapshotRead<T>(body: (session: ReviewSourceSnapshotSession) => Promise<T>): Promise<T>
-  /** task-execution's `withTaskExecutionWrite`. */
+  /** The dispatch's `databaseSessionFor(db).transaction`. */
   write<T>(body: (session: ReviewDispatchSession) => Promise<T>): Promise<T>
 }
 

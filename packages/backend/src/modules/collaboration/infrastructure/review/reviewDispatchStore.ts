@@ -4,22 +4,17 @@
 //     verbatim, handed back as is;
 //   · the store on the root handle — the legacy path's mint (task-execution's mint operations) and the document version
 //     insert, which announces its task after commit (RFC-633, the hint HEAD's `createDocVersion` gave it);
-//   · the transaction runner — its two members forward, inline, to the primitives HEAD called
-//     (`databaseSessionFor(db).snapshotRead` for the upstream, `withTaskExecutionWrite` for the three writes) and open
-//     the sessions on those transactions: each member is one call of HEAD's callbacks, verbatim, building the
-//     task-execution participant it calls where HEAD built it (the empty-source refresh's comment delete and document
-//     supersede stay one member with HEAD's one hint);
+//   · the transaction runner — its two members forward, inline, to the platform's session (`snapshotRead` for the
+//     upstream, `transaction` for the three writes) and open their sessions on those transactions: each member is one
+//     call of HEAD's callbacks, verbatim, building the task-execution participant it calls where HEAD built it (the
+//     empty-source refresh's comment delete and document supersede stay one member with HEAD's one hint);
 //   · the document body file (HEAD's path convention and local write) and the dependencies' factory: the task-keyed
 //     mutation lock, the gate park (RFC-684's port, with no clock), the command context with HEAD's input and the port
 //     artifact read through the selected reader.
 // It decides nothing: no business error is built or thrown here.
 import { and, desc, eq, inArray, isNull } from 'drizzle-orm'
 import { SYSTEM_DECIDER } from '@agent-workflow/shared'
-import {
-  fenceTaskWrite,
-  selectPortArtifactReader,
-  withTaskExecutionWrite,
-} from '@/modules/task-execution/public/participants'
+import { selectPortArtifactReader } from '@/modules/task-execution/public/participants'
 import type { PortArtifactReader } from '@/modules/task-execution/public/queries'
 import { legacyContentRef } from '@/platform/content/contentRef'
 import type { ContentStore } from '@/platform/content/contentStore'
@@ -217,7 +212,7 @@ export function createReviewSourceSnapshotSession(
   })
 }
 
-/** The dispatch's statements on one `withTaskExecutionWrite`. Reads hand back the pending query itself. */
+/** The dispatch's statements on one write transaction. Reads hand back the pending query itself. */
 export function createReviewDispatchSession(
   tx: PersistenceTx,
   taskExecutionParticipants: TaskExecutionParticipantBindings,
@@ -225,7 +220,7 @@ export function createReviewDispatchSession(
   const participants = taskExecutionParticipants
   return Object.freeze<ReviewDispatchSession>({
     fence(input) {
-      return fenceTaskWrite(tx, input)
+      return participants.fenceTaskWrite(tx, input)
     },
     humanGate() {
       return participants.createHumanGatePersistenceParticipantInTx(tx)
@@ -291,7 +286,7 @@ export function createReviewDispatchSession(
   })
 }
 
-/** The runner on the root handle: each member forwards inline to HEAD's primitive and opens its session. */
+/** The runner on the root handle: each member opens its session on the transaction it starts. */
 export function createReviewDispatchTransactions(
   db: PersistenceDb,
   taskExecutionParticipants: TaskExecutionParticipantBindings,
@@ -302,7 +297,7 @@ export function createReviewDispatchTransactions(
         body(createReviewSourceSnapshotSession(tx, taskExecutionParticipants)),
       ),
     write: <T>(body: (session: ReviewDispatchSession) => Promise<T>): Promise<T> =>
-      withTaskExecutionWrite(db, async (tx) =>
+      databaseSessionFor(db).transaction(async (tx) =>
         body(createReviewDispatchSession(tx, taskExecutionParticipants)),
       ),
   })

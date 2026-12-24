@@ -6,9 +6,9 @@ import { join } from 'node:path'
 import { WORKTREE_FILE_MAX_BYTES } from '@agent-workflow/shared'
 // RFC-526: the composition takes the caller's content (no native home to ignore), and the public reader selection only
 // checks a given reader.
+import { selectPortArtifactReader } from '@/modules/task-execution/application/portArtifacts'
 import {
   composePortArtifactOperations,
-  selectPortArtifactReader,
   createFilePortArtifactContent,
 } from '@/modules/task-execution/composition/portArtifacts'
 import type {

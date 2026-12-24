@@ -13,13 +13,14 @@ import type {
   RuntimeUsageSnapshot,
 } from '@/modules/runtime-management/public/participants'
 import { objectOf } from '@/modules/runtime-management/public/participants'
+import type { RuntimeKind } from '@/modules/runtime-management/public/types'
 import type { JsonObject } from '@/platform/contracts/json'
 
 export const HOSTED_EVENT_FORMAT = 'aw-normalized-execution-v1'
 
 export function hostedEventRecord(
   event: BusinessEvent,
-  protocol?: 'opencode' | 'claude-code',
+  protocol?: RuntimeKind,
 ): {
   readonly raw: string
   readonly event: NormalizedEvent

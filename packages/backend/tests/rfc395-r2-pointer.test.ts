@@ -6,13 +6,15 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { digestSchemaContract } from '@/platform/persistence/schema/canonical'
 import {
-  parseGenerationPointerV2,
   readGenerationPointerV2,
   restorePreviousPointerBytes,
   writeGenerationPointerV2,
-  type GenerationPointerV2Payload,
   type PointerCrashPoint,
 } from '@/platform/persistence/generationPointerV2'
+import {
+  parseGenerationPointerV2,
+  type GenerationPointerV2Payload,
+} from '@/platform/persistence/generationPointerDocument'
 import { readMigrationSourcePointer } from '@/platform/persistence/migration/generationPointerSource'
 import {
   digestGenerationPayload,

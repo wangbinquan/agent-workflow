@@ -96,7 +96,7 @@ import type { ProcessTextItem } from '@/platform/contracts/processFacts'
 // I-16
 import { createMcpRuntimeTestsRealtimeTopic } from '@/modules/resource-catalog/composition'
 import { composeApplicationConfigurationBinding } from '@/modules/system-operations/composition/applicationConfiguration'
-import { isRuntimeMcpTestEligible } from '@/modules/runtime-management/public/queries'
+import { isRuntimeMcpTestEligible } from '@/modules/runtime-management/composition/runtimeDrivers'
 import { AuthorityClaimRegistry } from './helpers/operationContext'
 import { composeMcpCatalog } from '../src/modules/resource-catalog/composition/mcpOperations'
 import { composeResourceCatalogFor } from '../src/modules/resource-catalog/composition/providerResourceCatalog'

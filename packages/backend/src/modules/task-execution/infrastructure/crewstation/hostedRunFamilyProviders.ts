@@ -18,6 +18,7 @@ export type HostedRunFamilyInput = Pick<
   | 'fence'
   | 'api'
   | 'executions'
+  | 'runtimes'
   | 'profiles'
   | 'startupInventoryAvailable'
   | 'nativeConfigAvailable'

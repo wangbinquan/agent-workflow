@@ -24,11 +24,11 @@ import {
   encodeMigrationKey,
   canonicalValue,
 } from '@/platform/persistence/migration/conversion/migrationKey'
+import { captureContentManifest } from '@/platform/content/inventory/manifest'
 import {
-  captureContentManifest,
   verifyContentManifest,
   contentManifestDigest,
-} from '@/platform/content/inventory/manifest'
+} from '@/platform/content/inventory/manifestDocument'
 import { createFreezeContentInventory } from '@/platform/content/inventory/freezeInventory'
 import { resolveContentLocation } from '@/platform/content/inventory/resolvers'
 import { skillTreeManifestBytes, contentByteFacts } from '@/platform/content/inventory/treeDigest'

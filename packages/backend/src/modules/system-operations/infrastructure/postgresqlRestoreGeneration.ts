@@ -21,7 +21,7 @@ import {
 import { join } from 'node:path'
 import { bumpRecoveryCounter } from '@/platform/health/recoveryCounters'
 import { extractTarGz } from '@/platform/persistence/archive'
-import { readLogicalArtifactManifest } from '@/platform/persistence/logicalDatabaseArtifact'
+import { readLogicalArtifactManifest } from '@/platform/persistence/logicalArtifactFiles'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import {
   readGenerationPointerV2,

@@ -23,6 +23,8 @@ import {
   nodeRunStatusCondition,
   bindTaskGateOpenCondition,
   bindTaskGateVisibleCondition,
+  fenceTaskWrite,
+  parkPreparedHumanGate,
 } from '@/modules/task-execution/composition'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
@@ -100,7 +102,10 @@ export function composeTaskExecutionParticipantBindings(
     executionPermits,
     // RFC-711: collaboration's review writes and collaborator changes take their task's turn in this queue.
     reviewMutationQueue,
-    terminalWorkspacePrune,
+    fenceTaskWrite,
+    parkPreparedHumanGate: (
+      input: Omit<Parameters<typeof parkPreparedHumanGate>[0], 'terminalWorkspacePrune'>,
+    ) => parkPreparedHumanGate({ ...input, terminalWorkspacePrune }),
     createTaskNodeStatusEventsParticipantInTx,
     createHumanGateNodeRunStateParticipantInTx,
     createTaskDecisionParticipantInTx,

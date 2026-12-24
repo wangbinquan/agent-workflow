@@ -1,7 +1,7 @@
 import { appendSqliteSuccessor } from './helpers/epoch2SqliteSuccessor'
 import { createInMemoryDb, openDb } from './helpers/sqliteDatabase'
 import { persistenceHead } from '@/bootstrap/persistenceHead'
-import { parseGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
+import { parseGenerationPointerV2 } from '@/platform/persistence/generationPointerDocument'
 import { composeRepositoryBackupPreparation } from '@/bootstrap/repositoryBackupPreparation'
 // RFC-213 PR-1a — cold restore. Tests are the design-gate corrections
 // (design/RFC-213-disaster-recovery/design.md §7):

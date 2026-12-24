@@ -22,7 +22,7 @@ export type { TaskRuntimeInventoryContent } from '../application/ports/taskRunti
 // RFC-452: where a diagnose pass reports alert changes (RFC-569: the repair command takes the same object). RFC-588: the
 // diagnostics surface itself (`TaskDiagnostics`) left with the task routes, which are this module's binding now.
 export type { TaskLifecycleAlertNotices } from '../application/ports/taskDiagnostics'
-export type { TaskArchiveContentBinding } from '../composition/taskArchiveMaintenance'
+export type { TaskArchiveContentBinding } from '../application/ports/taskArchiveContent'
 
 // RFC-303 exact public vocabulary. Cross-context callers may depend on these
 // types, never on task rows, activeTasks, scheduler, GC, or process internals.

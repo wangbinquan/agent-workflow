@@ -18,15 +18,11 @@ export type {
 } from '../application/ports/humanGateTaskParticipants'
 export type { TaskExecutionPostCommitEventRef } from '../domain/postCommitEventRef'
 
-export { selectPortArtifactReader } from '../composition/portArtifacts'
+export { selectPortArtifactReader } from '../application/portArtifacts'
 // RFC-370: provider drive bindings belong to composition; bootstrap imports them there.
 // RFC-303 — the only cross-context task-control surface.
 // It deliberately accepts a source binding, never caller-selected task ids.
 import type { DurableCodeHostEffectObserver } from '../application/codeHostEffectObserver'
-import {
-  fenceTaskWrite as fenceTaskWriteInternal,
-  withTaskExecutionWrite as withTaskExecutionWriteInternal,
-} from '../composition/ownedTaskMutation'
 // RFC-370 hosted acceptance: the ambient lookup is the provider-neutral one.
 // The SQLite compatibility wrapper hides every context without its legacy
 // connection — that is every PostgreSQL daemon context — so a gate opened from
@@ -58,27 +54,11 @@ import { humanGateNodeProjectionFence as humanGateNodeProjectionFenceInternal } 
 // RFC-359 —— 下面三个是上面那批同步原子的**中立异步孪生**（`PersistenceTx` 上的形态）。
 // 生命周期写事务从 bun:sqlite 专属同步面搬走之后，`onTransitionTx` 回调里的参与者都要用这一侧。
 
-declare const ownershipTokenBrand: unique symbol
-
 export type {
   SourceTerminationEffectCapability,
   TaskSourceTerminationEffectInput,
   TaskSourceTerminationParticipant,
 } from '../application/applySourceTerminationEffect'
-
-// RFC-328 — capability identities are owned by this participant entrypoint.
-// Constructors remain module-internal; legacy callers only receive the opaque
-// values after the task-execution composition root has performed the durable
-// claim or maintenance transaction.
-export interface OwnershipToken {
-  readonly taskId: string
-  readonly ownerId: string
-  readonly daemonGeneration: string
-  readonly epoch: number
-  readonly leaseUntil: number
-  readonly ownerRevision: number
-  readonly [ownershipTokenBrand]: true
-}
 
 export type {
   AcceptHumanGateDecisionInput,
@@ -156,8 +136,7 @@ export type CodeHostSendAttemptObserver = DurableCodeHostEffectObserver
 // context; production calls remain constrained by RFC-328's exact source
 // allowlists.
 export const currentTaskExecutionContext = currentTaskExecutionContextInternal
-export const fenceTaskWrite = fenceTaskWriteInternal
-export const withTaskExecutionWrite = withTaskExecutionWriteInternal
+
 // Composition supplies only the exact lifecycle transition participant. The
 // public task-execution surface does not close over the legacy lifecycle
 // adapter, so lifecycle.ts can consume the remaining participant aggregate
@@ -198,7 +177,7 @@ export type { ChangeNarrativeRunParticipant } from '../application/ports/changeN
 export { classifyMissingEnvelope } from '../application/systemAgentRun'
 
 export type { ConsumedInputsParticipantInTx } from '../application/ports/consumedInputs'
-export { prepareConsumedInputs } from '../infrastructure/consumedInputsParticipant'
+export { prepareConsumedInputs } from '../application/consumedInputs'
 
 // RFC-482: the consumed-inputs and human-gate persistence participants and the clarify-directive persistence reach
 // collaboration as factory references through its participant bindings (bootstrap hands them over from composition);

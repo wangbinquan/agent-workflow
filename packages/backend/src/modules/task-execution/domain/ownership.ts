@@ -6,10 +6,7 @@
 // a JSON object (or an `as OwnershipToken` cast in a legacy adapter) is not a
 // capability and is rejected before it can reach a persistence gateway.
 
-import type { OwnershipToken } from '../public/participants'
-
-export type { OwnershipToken } from '../public/participants'
-
+declare const ownershipTokenBrand: unique symbol
 declare const workerIdentityBrand: unique symbol
 declare const maintenanceClaimBrand: unique symbol
 
@@ -53,6 +50,16 @@ export interface ExclusiveDaemonLockProof {
   readonly acquiredAt: number
   readonly lockReceiptDigest: string
   readonly [daemonLockProofBrand]: true
+}
+
+export interface OwnershipToken {
+  readonly taskId: string
+  readonly ownerId: string
+  readonly daemonGeneration: string
+  readonly epoch: number
+  readonly leaseUntil: number
+  readonly ownerRevision: number
+  readonly [ownershipTokenBrand]: true
 }
 
 export interface ClaimAttachPermit {

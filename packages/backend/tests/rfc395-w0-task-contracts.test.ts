@@ -5,8 +5,10 @@ import {
   INITIAL_TASK_EXECUTION_GENERATION,
   TASK_EXECUTION_GENERATION_CAUSES,
   initialTaskExecutionGeneration,
-  type OpenTaskExecutionGeneration,
   type TaskExecutionGenerationCause,
+} from '@/modules/task-execution/domain/taskExecutionGeneration'
+import {
+  type OpenTaskExecutionGeneration,
   type TaskExecutionGenerationsParticipantInTx,
 } from '@/modules/task-execution/application/ports/taskExecutionGenerations'
 import type { TaskAggregateWritePort } from '@/modules/task-execution/application/ports/taskAggregateWrite'

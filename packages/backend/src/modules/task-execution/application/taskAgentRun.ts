@@ -118,7 +118,6 @@ import {
 // RFC-297 T18 —— 结算时构造统一清单观测（与 verifyStartup 共用同一套对账语义）。
 // RFC-297 T18 —— 结算时构造统一清单观测（与 verifyStartup 共用同一套对账语义）。
 import { buildRuntimeInventoryObservation } from '@agent-workflow/shared'
-import { FINAL_REAP_MARGIN_MS } from '@/platform/execution/local/managedProcess'
 
 /** SIGTERM → SIGKILL grace for a node's process group. */
 const KILL_ESCALATION_GRACE_MS = 10_000
@@ -1515,11 +1514,7 @@ export async function runNode(
       }
     }
     if (childUnkillable) {
-      runResult.reportUnreaped({
-        nodeRunId: opts.nodeRunId,
-        deadlineMs: graceMs + FINAL_REAP_MARGIN_MS,
-        log,
-      })
+      runResult.reportUnreaped({ nodeRunId: opts.nodeRunId, log })
     }
 
     if (!childUnkillable && sessionId !== undefined) {
@@ -1580,7 +1575,7 @@ export async function runNode(
       if (nativeSessionProtocolFailure !== undefined) {
         failureCode = 'runtime-session-identity-invalid'
       }
-      errorMessage = runResult.unreapedMessage(graceMs + FINAL_REAP_MARGIN_MS)
+      errorMessage = runResult.unreapedMessage()
     } else if (gitMutationViolation !== undefined) {
       status = 'failed'
       errorMessage = `agent-git-mutation-forbidden: ${gitMutationViolation}`

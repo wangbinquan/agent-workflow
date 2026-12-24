@@ -1,4 +1,4 @@
-import type { TaskCreationInput } from '@/modules/task-execution/application/ports/taskCreation'
+import type { TaskCreationInput } from '@/modules/task-execution/domain/taskCreation'
 import {
   createTaskCreationParticipantInTx,
   taskExecutionGenerationsParticipant,

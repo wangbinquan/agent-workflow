@@ -2,7 +2,7 @@
 import { describeRepositoryRemote } from '@agent-workflow/shared'
 import { isAbsolute } from 'node:path'
 import { runGit as defaultRunGit } from '@/platform/execution/local/gitProcess'
-import type { RepositoryGit } from '../../application/repositoryCommit'
+import type { RepositoryGit } from '../../application/ports/repositoryGit'
 import type { RepositoryPublicationSession } from '../../public/types'
 
 export function createFileRepositoryPublicationFixtureSession(

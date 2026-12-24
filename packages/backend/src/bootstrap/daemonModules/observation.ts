@@ -4,7 +4,7 @@ import { composeMcpRuntimeTestProvider } from '@/modules/resource-catalog/compos
 import { type McpCatalogModule } from '@/modules/resource-catalog/public/operations'
 import { composeRunObservationCalls } from '@/modules/run-observability/composition/runObservation'
 import { composeRuntimeProbeConfigFence } from '@/modules/runtime-management/composition/runtimeManagement'
-import { isRuntimeMcpTestEligible } from '@/modules/runtime-management/public/queries'
+import { isRuntimeMcpTestEligible } from '@/modules/runtime-management/composition/runtimeDrivers'
 import { type ApplicationConfigurationQueries } from '@/modules/system-operations/public/queries'
 import { composeSystemAgentObservations } from '@/modules/task-execution/composition/systemAgentObservations'
 import { createRuntimeSessionLeaseOperations } from '@/modules/task-execution/composition/taskExecutionPersistence'

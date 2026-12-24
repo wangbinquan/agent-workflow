@@ -65,7 +65,7 @@ import { deriveWakeSet } from '@/modules/task-execution/engine/task/workgroup/wo
 import { wakeSnapshotOf, type LegacyWakeInput as WakeInput } from './helpers/workgroupWake'
 import { createLogger } from '../src/platform/logging/logger'
 import { composeWorkgroupTaskRoomClarifyParticipantFactory } from '@/modules/collaboration/composition/workgroupTaskRoomClarify'
-import { createWorkgroupClarifyAskGate } from '@/modules/collaboration/public/participants'
+import { createWorkgroupClarifyAskGate } from '@/modules/collaboration/composition'
 import { composeWorkgroupHostLedgerParticipantFactory } from '@/modules/task-execution/composition/workgroupHostLedger'
 import { createWorkgroupTurnsOperations } from '@/modules/task-execution/engine/task/workgroup/workgroupTurns'
 import type { WorkgroupTurnsPersistencePort } from '@/modules/task-execution/application/ports/workgroupTurns'

@@ -24,7 +24,7 @@ import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { missionPublicationSubject } from '../src/modules/development-automation/application/missionDeliveryChain'
-import type { RepositoryGit } from '../src/modules/source-control/application/repositoryCommit'
+import type { RepositoryGit } from '../src/modules/source-control/application/ports/repositoryGit'
 import type { CandidatePublicationTransport } from '../src/modules/source-control/application/deliverCandidate'
 import {
   createRepositoryEndpointDiscovery,

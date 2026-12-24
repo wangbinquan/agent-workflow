@@ -4,10 +4,18 @@ import { sha256Hex } from '@/platform/contracts/hash'
 import { legacyContentRef, type ContentRef } from '../contentRef'
 
 export interface PortArchiveItem {
+  /** 容器相对源路径。 */
   path: string
+  /** appHome 相对归档副本路径；超限二进制不存副本 → null（RFC-193 D12）。 */
   file: string | null
+  /** 源文件原始字节数。 */
   size: number
   truncated: boolean
+  /**
+   * RFC-193 D19：端口值为 symlink 且目标在 worktree 内时，目标的容器相对路径。必达清单从 archive_json 重建
+   * （`TaskArtifactPathQueries.forcedPaths`）——不持久化目标的话，下游 base 快照只 add -f 链接本体、丢掉被 ignore 的
+   * 目标，得到悬挂 symlink。
+   */
   linkTarget?: string
 }
 export interface PortArchive {

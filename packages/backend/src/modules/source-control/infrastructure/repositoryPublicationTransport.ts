@@ -17,7 +17,7 @@ import {
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import { isAbsolute } from 'node:path'
 import { runGit as defaultRunGit } from '@/platform/execution/local/gitProcess'
-import type { RepositoryGit } from '../application/repositoryCommit'
+import type { RepositoryGit } from '../application/ports/repositoryGit'
 import { RepositoryTransportCredentials } from '../application/repositoryTransportCredentials'
 import {
   credentialFreeHttpUrl,

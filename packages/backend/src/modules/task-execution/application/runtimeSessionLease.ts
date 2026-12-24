@@ -1,3 +1,4 @@
+import type { RuntimeKind } from '@/modules/runtime-management/public/types'
 import type { TaskRuntimeSessionLeaseExecutionOperations } from './ports/taskRuntimeSessionLeaseExecutionOperations'
 import type { TaskRuntimeSessionLeaseRepairOperations } from './ports/runtimeSessionLeaseOperations'
 
@@ -12,7 +13,6 @@ import {
   RuntimeSessionLeaseError,
   type RuntimeSessionLease,
   type RuntimeSessionLeaseClaimInput,
-  type RuntimeSessionLeaseProtocol,
   type RuntimeSessionLeaseToken,
 } from './ports/runtimeSessionLeaseOperations'
 
@@ -48,7 +48,7 @@ function validateToken(token: RuntimeSessionLeaseToken): void {
 
 export async function getRuntimeSessionLease(
   operations: TaskRuntimeSessionLeaseExecutionOperations,
-  protocol: RuntimeSessionLeaseProtocol,
+  protocol: RuntimeKind,
   sessionId: string,
 ): Promise<RuntimeSessionLease | undefined> {
   nonEmpty(sessionId)

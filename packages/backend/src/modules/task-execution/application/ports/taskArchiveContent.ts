@@ -1,3 +1,5 @@
+import type { TaskArchiveMaintenanceOptions } from './taskArchiveMaintenanceCommand'
+
 /** Archive references are interpreted by the selected store; callers never perform physical I/O. */
 export interface TaskArchiveContentPort {
   resolve(reference: string, ...segments: readonly string[]): string
@@ -17,4 +19,15 @@ export interface TaskArchiveContentPort {
    * keeps per task outside the archive (a hosted task's volume). Repeated after
    * a crash, so it must be idempotent. */
   releaseTaskStorage(taskIds: readonly string[]): void | Promise<void>
+}
+
+/**
+ * A selected store and its logical roots travel together through every archive consumer. RFC-431: the
+ * standalone binding pins no roots — each caller keeps passing its own (`Paths` archive, runs and logs).
+ */
+export interface TaskArchiveContentBinding {
+  readonly content: TaskArchiveContentPort
+  readonly locations?: Readonly<
+    Pick<TaskArchiveMaintenanceOptions, 'archiveDir' | 'runsDir' | 'logsDir'>
+  >
 }

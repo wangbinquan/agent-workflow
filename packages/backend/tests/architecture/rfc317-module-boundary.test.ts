@@ -407,13 +407,8 @@ const OPEN_RECORD_SITES: readonly OpenRecordSite[] = [
   // integration 的 `application/codeHostEvents.ts`（模块外零消费），不再是 public 面，销账。
   // RFC-560：`knowledge-evolution/public/participants.ts` 的那处（fusion 任务启动命令的 `inputs`）随端口挪进 KE 的
   // `application/ports/fusionEngineTasks.ts`（经 required-ports 交给 task-execution），不再是 public 面，销账。
-  {
-    // RFC-358（`877c80e09`）新增的两处：`outputKinds`（review 的 markdown 判据按端口名读）
-    // 与 `outputWrapperPortNames`（wrapper-fanout 的 outlet 重命名）。理由取自那一笔自己的
-    // 类型注释，不是我的设计判断——由 RFC-357 的 canonical 重采顺带补账（守卫红在主干上）。
-    site: 'modules/resource-catalog/public/types.ts: Record<string, string>',
-    why: '工作流校验叠加里的 outputKinds / outputWrapperPortNames，键是工作流作者定义的端口名，按定义就是开放的；校验器只按端口名查表，不可能预先穷尽。',
-  },
+  // RFC-736：`resource-catalog/public/types.ts` 的那处（工作流校验叠加里的 outputKinds / outputWrapperPortNames，键是工作流作者
+  // 定义的端口名，本来就开放）随声明移进 `domain/workflowValidationOverlays.ts`，public 只转出；本表只看写在 public 里的声明，销账。
   {
     site: 'modules/source-control/public/types.ts: Record<string, string | undefined>',
     why: 'Git 子进程环境由运行器、凭据租约与调用方共同扩展，变量名属于开放的进程协议，无法伪装成仓内穷尽键联合。',

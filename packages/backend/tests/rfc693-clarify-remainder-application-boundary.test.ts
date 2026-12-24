@@ -1030,13 +1030,15 @@ describe('RFC-693 ① the clarify remainder moved, nothing forwards it', () => {
           ),
         ),
         ...Object.fromEntries(DELETED_NAMES.map((name) => [name, []])),
-        // The public participants entry hands the binding factory out under the same name (RFC-359 W1-T7e).
-        createWorkgroupClarifyAskGate: [ASK_GATE, `${CO}public/participants`].sort(),
       }
       for (const sites of Object.values(declaredAt)) sites.sort()
       expect(declaredAt).toEqual(expected)
-      // The composition root hands bootstrap the sweep's binding factory, as at HEAD.
-      expect(reExported).toEqual([`${COMPOSITION}: createHumanGateTerminalSweepCommand`])
+      // The composition root hands bootstrap the sweep's binding factory, as at HEAD, and since RFC-736 the ask gate's,
+      // which the public participants entry had handed out.
+      expect(reExported).toEqual([
+        `${COMPOSITION}: createHumanGateTerminalSweepCommand`,
+        `${COMPOSITION}: createWorkgroupClarifyAskGate`,
+      ])
       expect(takingOld).toEqual([])
       for (const [rel, list] of Object.entries(MOVED))
         for (const name of list.filter((n) => LOCAL_NAMES.has(n)))

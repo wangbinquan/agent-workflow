@@ -2,12 +2,12 @@ import type { TaskArchiveCollaborationSectionsPort } from '../application/ports/
 import type { TaskRecoveryEventRowsFactory } from '../application/ports/taskRecoveryEvents'
 // RFC-370: select archive content at composition; both providers share the original coordinator.
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import type { TaskArchiveContentPort } from '../application/ports/taskArchiveContent'
-import type { TaskArchiveObservationPort } from '../application/ports/taskStatisticsProjection'
 import type {
-  TaskArchiveMaintenanceCommand,
-  TaskArchiveMaintenanceOptions,
-} from '../application/ports/taskArchiveMaintenanceCommand'
+  TaskArchiveContentBinding,
+  TaskArchiveContentPort,
+} from '../application/ports/taskArchiveContent'
+import type { TaskArchiveObservationPort } from '../application/ports/taskStatisticsProjection'
+import type { TaskArchiveMaintenanceCommand } from '../application/ports/taskArchiveMaintenanceCommand'
 import { createTaskArchiveContentCoordinator } from '../infrastructure/taskArchiveContentCoordinator'
 import { createFileTaskArchiveContent } from '../infrastructure/local/fileTaskArchiveContent'
 
@@ -19,17 +19,6 @@ export type {
   TaskArchiveObservationPort,
   TaskDeletionObservationPort,
 } from '../application/ports/taskStatisticsProjection'
-
-/**
- * A selected store and its logical roots travel together through every archive consumer. RFC-431: the
- * standalone binding pins no roots — each caller keeps passing its own (`Paths` archive, runs and logs).
- */
-export interface TaskArchiveContentBinding {
-  readonly content: TaskArchiveContentPort
-  readonly locations?: Readonly<
-    Pick<TaskArchiveMaintenanceOptions, 'archiveDir' | 'runsDir' | 'logsDir'>
-  >
-}
 
 export function createDrizzleTaskArchiveMaintenanceCommand(
   db: PersistenceDb,

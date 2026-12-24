@@ -25,7 +25,7 @@ import { wgClarifyAskerKey, type WorkgroupRuntimeConfig } from '@agent-workflow/
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { setNodeClarifyDirective } from './helpers/clarifyDirectives'
-import { createWorkgroupClarifyAskGate } from '@/modules/collaboration/public/participants'
+import { createWorkgroupClarifyAskGate } from '@/modules/collaboration/composition'
 import {
   renderWgProtocolBlock,
   wgHostRolePorts,

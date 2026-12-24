@@ -1,6 +1,9 @@
 import { WORKTREE_FILE_MAX_BYTES, tryParseKind } from '@agent-workflow/shared'
-import { decodePortArchive } from '@/platform/content/locations/portArchive'
-import type { PortArchive, PortArchiveItem } from '../application/ports/portArtifactContent'
+import {
+  decodePortArchive,
+  type PortArchive,
+  type PortArchiveItem,
+} from '@/platform/content/locations/portArchive'
 
 export { portSegment as encodePortSegment } from '@/platform/content/locations/portArchive'
 

@@ -25,4 +25,6 @@ export interface TaskAgentRuntimeBindings {
     readonly deprecatedModel?: string | null
     readonly defaultRuntime?: string | null
   }): Promise<FrozenTaskAgentRuntime>
+  /** The driver's judgment that a resume target session does not exist; undefined when it cannot tell. */
+  sessionNotFound(kind: RuntimeKind, stderrTail: string): boolean | undefined
 }

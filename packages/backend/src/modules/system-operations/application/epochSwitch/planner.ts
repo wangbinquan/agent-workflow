@@ -7,7 +7,7 @@ import {
 import { epochDeploymentCapabilities } from '@/modules/system-operations/domain/epochSwitch/deploymentCapabilities'
 import { persistenceDialect } from '@/platform/persistence/nativeDialect'
 import { epochArtifactPath } from '@/platform/persistence/migration/run/paths'
-import { contentManifestDigest } from '@/platform/content/inventory/manifest'
+import { contentManifestDigest } from '@/platform/content/inventory/manifestDocument'
 import type { ConversionSummary } from '@/platform/persistence/migration/conversion/sink'
 import {
   CONVERTER_VERSION,

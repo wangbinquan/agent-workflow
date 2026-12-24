@@ -30,7 +30,7 @@ import {
   extractLastEnvelope,
   parseEnvelope,
 } from '../../packages/shared/src/workflowOutputEnvelope'
-import { redactSensitiveString } from '../../packages/backend/src/platform/logging/redact'
+import { redactSensitiveString } from '../../packages/backend/src/platform/contracts/redact'
 import { safeJoin } from '../../packages/backend/src/platform/workspace/local/safePath'
 import { WorkflowDefinitionSchema } from '../../packages/shared/src/schemas/workflow'
 

@@ -33,7 +33,7 @@ import { join } from 'node:path'
 
 import { ValidationError } from '../src/platform/errors/domainErrors'
 import { realpathInside, safeJoin } from '@/platform/workspace/local/safePath'
-import { redactSensitiveString } from '@/platform/logging/redact'
+import { redactSensitiveString } from '@/platform/contracts/redact'
 import { redactGitUrl } from '@agent-workflow/shared'
 
 // ---------------------------------------------------------------------------

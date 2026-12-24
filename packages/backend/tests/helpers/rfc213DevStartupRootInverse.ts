@@ -40,7 +40,7 @@ const overlayPreparation: readonly Change[] = [
 ]
 // RFC-492: the driver family moved into runtime-management's infrastructure; bootstrap takes the self-check from its
 // composition entry in one import. The inverse keeps the same shape: a static import of the registry lookup alone and
-// a lazy import inside the lifecycle step.
+// a lazy import inside the lifecycle step. RFC-736: the same import brings the runtimes' capabilities, on both sides.
 const RUNTIME_DRIVERS = '@/modules/runtime-management/composition/runtimeDrivers'
 const declarationCheck: readonly Change[] = [
   {
@@ -49,8 +49,9 @@ const declarationCheck: readonly Change[] = [
       '  assertRuntimeDeclarations,\n' +
       '  getRuntimeDriver,\n' +
       '  RUNTIME_KINDS,\n' +
+      '  runtimeCapabilityFacts,\n' +
       `} from '${RUNTIME_DRIVERS}'\n`,
-    previous: `import { getRuntimeDriver } from '${RUNTIME_DRIVERS}'\n`,
+    previous: `import {\n  getRuntimeDriver,\n  runtimeCapabilityFacts,\n} from '${RUNTIME_DRIVERS}'\n`,
     uniqueMarker: '  assertRuntimeDeclarations,\n',
   },
   {

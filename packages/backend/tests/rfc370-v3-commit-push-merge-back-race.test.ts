@@ -76,7 +76,7 @@ test('a merge-back after a commit-and-push keeps that commit on the branch', asy
 test('the commit records the prepared tree after a merge-back reset the index', async () => {
   const repo = await repository()
   writeFileSync(join(repo, 'product.txt'), 'product\n')
-  const prepared = await prepareRepositoryCommit({ repoPath: repo })
+  const prepared = await prepareRepositoryCommit({ repoPath: repo, runGit })
   if (!prepared.ok) throw new Error(prepared.error)
   expect(prepared.preparedTree).toMatch(/^[a-f0-9]{40}$/)
 
@@ -87,6 +87,7 @@ test('the commit records the prepared tree after a merge-back reset the index', 
       repoPath: repo,
       message: 'unprotected',
       verification: 'normal',
+      runGit,
     }),
   ).toEqual({
     ok: false,
@@ -98,6 +99,7 @@ test('the commit records the prepared tree after a merge-back reset the index', 
     message: 'feat: product',
     verification: 'normal',
     preparedTree: prepared.preparedTree!,
+    runGit,
   })
   if (!committed.ok) throw new Error(JSON.stringify(committed))
   expect(await git(repo, ['rev-parse', 'HEAD^{tree}'])).toBe(prepared.preparedTree!)
@@ -107,7 +109,7 @@ test('the commit records the prepared tree after a merge-back reset the index', 
 test('changes a sibling made after preparation stay uncommitted for its own commit', async () => {
   const repo = await repository()
   writeFileSync(join(repo, 'product.txt'), 'product\n')
-  const prepared = await prepareRepositoryCommit({ repoPath: repo })
+  const prepared = await prepareRepositoryCommit({ repoPath: repo, runGit })
   if (!prepared.ok) throw new Error(prepared.error)
   await git(repo, ['reset', '-q', '--mixed', 'HEAD'])
   writeFileSync(join(repo, 'sibling.txt'), 'sibling\n')
@@ -117,6 +119,7 @@ test('changes a sibling made after preparation stay uncommitted for its own comm
     message: 'feat: product',
     verification: 'normal',
     preparedTree: prepared.preparedTree!,
+    runGit,
   })
   expect(committed.ok).toBe(true)
   expect(await git(repo, ['show', '--name-only', '--format=', 'HEAD'])).toBe('product.txt')

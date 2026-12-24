@@ -13,13 +13,14 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { eq, sql } from 'drizzle-orm'
 
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
+import type { RuntimeKind } from '../domain/runtimeProfile'
 
 /** One `runtimes` row as intent reads it (aliased columns, booleans and integers decoded). */
 export interface RuntimeProfileRow {
   readonly id: string
   readonly name: string
   readonly probeFence: number
-  readonly protocol: 'opencode' | 'claude-code'
+  readonly protocol: RuntimeKind
   readonly binaryPath: string | null
   readonly enabled: boolean
   readonly model: string | null

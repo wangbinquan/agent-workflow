@@ -5,9 +5,8 @@
 // table's insert type and assignable to it (`infrastructure/taskCreationParticipant.ts`), which keeps the excess-key
 // protection the explicit insert annotations gave.
 import type { TaskLaunchOrigin } from '@agent-workflow/shared'
-import type { InitialTaskExecutionGeneration } from '../application/ports/taskExecutionGenerations'
-import type { TaskCreationInput, TaskCreationReceipt } from '../application/ports/taskCreation'
-import type { taskMountAtCreation } from './taskCreation'
+import type { taskMountAtCreation, TaskCreationInput, TaskCreationReceipt } from './taskCreation'
+import type { InitialTaskExecutionGeneration } from './taskExecutionGeneration'
 import type { TaskSubject } from './taskSubject'
 
 /** `tasks`: the input core without the parent run (it belongs to the launch context) plus the lineage root. */

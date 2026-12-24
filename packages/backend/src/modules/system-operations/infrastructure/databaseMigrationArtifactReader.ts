@@ -18,7 +18,6 @@ import type {
 import type { DatabaseMigrationManifest } from '../domain/databaseMigration'
 import { digestDatabaseArtifact } from '@/platform/persistence/generationStore'
 import {
-  logicalChunkPath,
   verifyLegacyArchiveManifest,
   verifyLogicalArtifactManifest,
   verifyLogicalTableChunk,
@@ -26,6 +25,7 @@ import {
   type LogicalDatabaseArtifactManifest,
   type LogicalTableArtifactEntry,
 } from '@/platform/persistence/logicalDatabaseArtifact'
+import { logicalChunkPath } from '@/platform/persistence/logicalArtifactFiles'
 import {
   canonicalSchemaJson,
   digestSchemaContract,

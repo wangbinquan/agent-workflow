@@ -35,6 +35,7 @@ export interface HostedTaskRunSelectionInput {
   readonly fence: CrewStationMutationFence
   readonly api: CrewStationBusinessExecution
   readonly executions: HostedExecution
+  readonly runtimes: Parameters<typeof createHostedAgentInvocationPreparation>[0]['runtimes']
   readonly helper: WorkspaceHelper
   readonly profiles: readonly HostedAgentProfile[]
   readonly materialEnvironment?: Parameters<

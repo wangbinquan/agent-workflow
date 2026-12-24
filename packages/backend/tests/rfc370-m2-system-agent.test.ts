@@ -1,3 +1,4 @@
+import { runtimeCapabilityFacts } from '@/modules/runtime-management/composition/runtimeDrivers'
 import {
   composeCrewStationRunFamilySelections,
   localSystemAgentRunProviders,
@@ -163,6 +164,7 @@ function fixture() {
     },
     api,
     executions,
+    runtimes: runtimeCapabilityFacts,
     helper,
     reference: hostedWorkspaceReference,
     profiles: [

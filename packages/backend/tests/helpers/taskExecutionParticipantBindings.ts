@@ -23,6 +23,8 @@ import {
   bindTaskGateOpenCondition,
   bindTaskGateVisibleCondition,
   neverPruneTerminalWorkspaces,
+  fenceTaskWrite,
+  parkPreparedHumanGate,
 } from '@/modules/task-execution/composition'
 import {
   createWorkflowExecutionQueries,
@@ -39,8 +41,11 @@ export const taskExecutionParticipants: TaskExecutionParticipantBindings = Objec
   executionPermits: testExecutionPermits,
   // RFC-711: the legacy fixtures' shared review mutation queue (production: the application's).
   reviewMutationQueue: testReviewMutationQueue,
+  fenceTaskWrite,
   // RFC-534: the human-gate parks take the session's terminal workspace prune policy (a park never reaches done / canceled).
-  terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+  parkPreparedHumanGate: (
+    input: Parameters<TaskExecutionParticipantBindings['parkPreparedHumanGate']>[0],
+  ) => parkPreparedHumanGate({ ...input, terminalWorkspacePrune: neverPruneTerminalWorkspaces }),
   createTaskNodeStatusEventsParticipantInTx,
   createHumanGateNodeRunStateParticipantInTx,
   createTaskDecisionParticipantInTx,

@@ -15,6 +15,7 @@ import { createOwnerRoutedWorkspaceHelper } from '@/modules/task-execution/infra
 import { createHostedWorkspaceCommandReconciliation } from '@/modules/task-execution/infrastructure/crewstation/workspaceCommandReconciliation'
 import { createHostedIntentScratchRelease } from '@/modules/task-execution/infrastructure/crewstation/intentScratchRelease'
 import { openHostedTaskAgentRun } from '@/modules/task-execution/infrastructure/crewstation/taskAgentRunScope'
+import { runtimeCapabilityFacts } from '@/modules/runtime-management/composition/runtimeDrivers'
 import { createHostedAgentParticipants } from '@/modules/task-execution/infrastructure/crewstation/agentInvocationPreparation'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { createLogger } from '@/platform/logging/logger'
@@ -192,6 +193,7 @@ function runScope(skills: readonly Record<string, unknown>[]) {
         return [{ path: 'SKILL.md', bytes: new TextEncoder().encode('hello') }]
       },
     },
+    runtimes: runtimeCapabilityFacts,
     // RFC-725: Source Control's last-hop interpretation (it replaced the `locate` / `reference` closures).
     locations: {
       resolve: (reference: string) => ({

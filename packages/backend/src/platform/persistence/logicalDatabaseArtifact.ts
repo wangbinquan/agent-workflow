@@ -1,26 +1,13 @@
-// RFC-349 — provider-neutral logical row/chunk codec and durable artifact I/O.
+// RFC-349 — provider-neutral logical row/chunk codec, manifests and their checks. Writing and reading the artifact files is
+// `logicalArtifactFiles.ts`.
 //
 // The format intentionally carries tagged scalar values instead of relying on
 // JSON's number coercion. That keeps signed 64-bit integers, booleans, NULL,
 // blobs and arbitrary JSON text byte-equivalent across SQLite and PostgreSQL.
 
 import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
-import {
-  closeSync,
-  existsSync,
-  fsyncSync,
-  mkdirSync,
-  openSync,
-  readFileSync,
-  renameSync,
-  unlinkSync,
-  writeFileSync,
-} from 'node:fs'
-import { dirname, join } from 'node:path'
 import { z } from 'zod'
-import { sha256Hex } from '@/platform/contracts/hash'
 import {
-  canonicalSchemaJson,
   digestSchemaContract,
   type LogicalColumnContract,
   type LogicalSchemaContract,
@@ -29,7 +16,7 @@ import {
 
 const DigestSchema = z.string().regex(/^sha256:[a-f0-9]{64}$/)
 const OperationIdSchema = z.string().regex(/^dbm_[A-Za-z0-9_-]{8,128}$/)
-const TableIdSchema = z.string().regex(/^[a-z][a-z0-9_]{0,127}$/)
+export const LogicalTableIdSchema = z.string().regex(/^[a-z][a-z0-9_]{0,127}$/)
 
 export const CanonicalLogicalValueSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('null') }).strict(),
@@ -68,7 +55,7 @@ const LogicalTableChunkPayloadSchema = z
     version: z.literal(1),
     operationId: OperationIdSchema,
     schemaDigest: DigestSchema,
-    table: TableIdSchema,
+    table: LogicalTableIdSchema,
     disposition: z.enum(['KEEP', 'ARCHIVE_THEN_OMIT', 'DEFER']),
     chunkIndex: z.number().int().nonnegative(),
     columns: z.array(z.string()).min(1),
@@ -87,7 +74,7 @@ export type LogicalTableChunk = z.infer<typeof LogicalTableChunkSchema>
 
 const LogicalTableArtifactEntrySchema = z
   .object({
-    table: TableIdSchema,
+    table: LogicalTableIdSchema,
     disposition: z.enum(['KEEP', 'ARCHIVE_THEN_OMIT', 'DEFER']),
     rowCount: z.number().int().nonnegative(),
     chunkCount: z.number().int().nonnegative(),
@@ -390,6 +377,11 @@ export function createLogicalTableChunk(input: {
  */
 const chunksVerifiedByConstruction = new WeakSet<LogicalTableChunk>()
 
+/** The chunk itself when `createLogicalTableChunk` built it, else the chunk after the full check. */
+export function checkedLogicalTableChunk(chunk: LogicalTableChunk): LogicalTableChunk {
+  return chunksVerifiedByConstruction.has(chunk) ? chunk : verifyLogicalTableChunk(chunk)
+}
+
 export function verifyLogicalTableChunk(value: unknown): LogicalTableChunk {
   const parsed = LogicalTableChunkSchema.safeParse(value)
   if (!parsed.success || logicalChunkDigest(parsed.data.payload) !== parsed.data.digest) {
@@ -399,136 +391,6 @@ export function verifyLogicalTableChunk(value: unknown): LogicalTableChunk {
     )
   }
   return parsed.data
-}
-
-function fsyncDirectory(path: string): void {
-  try {
-    const handle = openSync(path, 'r')
-    try {
-      fsyncSync(handle)
-    } finally {
-      closeSync(handle)
-    }
-  } catch {
-    // Directory fsync is unavailable on some Windows/filesystem combinations.
-  }
-}
-
-export interface DurableLogicalArtifactSyncMechanics {
-  readonly open: (path: string, flags: 'r+') => number
-  readonly fsync: (handle: number) => void
-  readonly close: (handle: number) => void
-}
-
-const DEFAULT_DURABLE_LOGICAL_ARTIFACT_SYNC_MECHANICS: DurableLogicalArtifactSyncMechanics = {
-  open: openSync,
-  fsync: fsyncSync,
-  close: closeSync,
-}
-
-function durableWriteOnce(
-  path: string,
-  body: string,
-  syncMechanics: DurableLogicalArtifactSyncMechanics = DEFAULT_DURABLE_LOGICAL_ARTIFACT_SYNC_MECHANICS,
-): void {
-  mkdirSync(dirname(path), { recursive: true })
-  if (existsSync(path)) {
-    if (readFileSync(path, 'utf8') === body) return
-    throw new LogicalDatabaseCodecError(
-      'logical-artifact-conflict',
-      `logical database artifact conflicts with an existing checkpoint: ${path}`,
-    )
-  }
-  const temporary = `${path}.tmp-${process.pid}-${Date.now()}-${crypto.randomUUID()}`
-  let installed = false
-  try {
-    writeFileSync(temporary, body, { encoding: 'utf8', mode: 0o600, flag: 'wx' })
-    // FlushFileBuffers on Windows requires a write-capable handle. The file is
-    // already exclusively created above, so r+ preserves write-once semantics.
-    const handle = syncMechanics.open(temporary, 'r+')
-    try {
-      syncMechanics.fsync(handle)
-    } finally {
-      syncMechanics.close(handle)
-    }
-    renameSync(temporary, path)
-    installed = true
-    fsyncDirectory(dirname(path))
-  } finally {
-    if (!installed && existsSync(temporary)) unlinkSync(temporary)
-  }
-}
-
-export function writeDurableLogicalArtifact(
-  path: string,
-  value: unknown,
-  syncMechanics: DurableLogicalArtifactSyncMechanics = DEFAULT_DURABLE_LOGICAL_ARTIFACT_SYNC_MECHANICS,
-): string {
-  const body = canonicalSchemaJson(value)
-  durableWriteOnce(path, body, syncMechanics)
-  return `sha256:${sha256Hex(body)}`
-}
-
-export function logicalChunkPath(
-  operationRoot: string,
-  table: LogicalTableContract,
-  chunkIndex: number,
-): string {
-  const area = table.disposition === 'ARCHIVE_THEN_OMIT' ? 'legacy-archive' : 'chunks'
-  return join(operationRoot, area, table.id, `chunk-${String(chunkIndex).padStart(8, '0')}.json`)
-}
-
-export interface PersistedLogicalTableChunk {
-  readonly path: string
-  /** The verified, canonical chunk exactly as written. */
-  readonly chunk: LogicalTableChunk
-  readonly bytes: number
-}
-
-/**
- * 写一块并把**写下去的那一份**原样交回。
- *
- * 拷贝循环此前的写法是 `write` 之后再 `readLogicalTableChunk(path)` 读回来——同一块因此要
- * 被 `JSON.parse` + Zod 校验 + 摘要各多做一遍。实测（250 行）：普通块 write 4.1ms /
- * readback 3.0ms，`tasks` 这种 70 列的宽表 write 32.3ms / readback 23.3ms。一次全量迁移
- * 有 5 万多块，读回这一步既是**四成**的同步耗时，也是同样比例的临时字符串垃圾——而它证明
- * 不了什么：文件刚 fsync 完，读回来命中的是页缓存。
- *
- * 写路径本来就在 `verifyLogicalTableChunk` 里做了 Zod + 摘要校验，`durableWriteOnce` 又对
- * 已存在的文件逐字节比对（不一致直接判冲突），所以交回内存里那一份与读回来完全等价。
- */
-export function persistLogicalTableChunk(
-  operationRoot: string,
-  chunk: LogicalTableChunk,
-): PersistedLogicalTableChunk {
-  const verified = chunksVerifiedByConstruction.has(chunk) ? chunk : verifyLogicalTableChunk(chunk)
-  const table = TableIdSchema.parse(verified.payload.table)
-  const area = verified.payload.disposition === 'ARCHIVE_THEN_OMIT' ? 'legacy-archive' : 'chunks'
-  const path = join(
-    operationRoot,
-    area,
-    table,
-    `chunk-${String(verified.payload.chunkIndex).padStart(8, '0')}.json`,
-  )
-  const body = canonicalSchemaJson(verified)
-  durableWriteOnce(path, body)
-  return { path, chunk: verified, bytes: Buffer.byteLength(body, 'utf8') }
-}
-
-export function writeLogicalTableChunk(operationRoot: string, chunk: LogicalTableChunk): string {
-  return persistLogicalTableChunk(operationRoot, chunk).path
-}
-
-export function readLogicalTableChunk(path: string): LogicalTableChunk {
-  try {
-    return verifyLogicalTableChunk(JSON.parse(readFileSync(path, 'utf8')))
-  } catch (error) {
-    if (error instanceof LogicalDatabaseCodecError) throw error
-    throw new LogicalDatabaseCodecError(
-      'logical-artifact-corrupt',
-      `logical database chunk is unreadable: ${path}`,
-    )
-  }
 }
 
 export function createLogicalArtifactManifest(input: {
@@ -564,27 +426,6 @@ export function verifyLogicalArtifactManifest(value: unknown): LogicalDatabaseAr
     )
   }
   return parsed.data
-}
-
-export function writeLogicalArtifactManifest(
-  operationRoot: string,
-  manifest: LogicalDatabaseArtifactManifest,
-): string {
-  const path = join(operationRoot, 'logical-manifest.json')
-  durableWriteOnce(path, canonicalSchemaJson(verifyLogicalArtifactManifest(manifest)))
-  return path
-}
-
-export function readLogicalArtifactManifest(path: string): LogicalDatabaseArtifactManifest {
-  try {
-    return verifyLogicalArtifactManifest(JSON.parse(readFileSync(path, 'utf8')))
-  } catch (error) {
-    if (error instanceof LogicalDatabaseCodecError) throw error
-    throw new LogicalDatabaseCodecError(
-      'logical-artifact-corrupt',
-      `logical database manifest is unreadable: ${path}`,
-    )
-  }
 }
 
 export function createLegacyArchiveManifest(input: {
@@ -685,8 +526,4 @@ export function createLogicalTableChunkSummary(
       })
     },
   }
-}
-
-export function logicalArtifactFileDigest(path: string): string {
-  return `sha256:${sha256Hex(readFileSync(path))}`
 }

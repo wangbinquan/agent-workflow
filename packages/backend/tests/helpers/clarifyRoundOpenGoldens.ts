@@ -4,13 +4,13 @@
 // (`dispatchTaskQuestions`, whose designer gate runs the readiness) — plus the readiness entry the suites call directly
 // (its `sources` have no production reader: the dispatch only reads `ready` and the pending ids). Recorded at HEAD
 // 752ef5deb (before the use cases moved to application) into `tests/fixtures/rfc684-clarify-round-open-goldens.json` and
-// replayed on the moved code (the test's header names what RFC-734 re-recorded). (At HEAD the readiness entry is `clarify/service.ts`'s export; the
-// recording run reached it through `./clarifyUseCases`, which then re-exported it.)
+// replayed on the moved code (the test's header names what RFC-734 and RFC-736 re-recorded). (At HEAD the readiness entry
+// is `clarify/service.ts`'s export; the recording run reached it through `./clarifyUseCases`, which then re-exported it.)
 //
 // Per call it keeps the outcome (the response's hash, or the error's class, code, category, message and details), every
 // side event in order — the gate open preparation (its input), the command context factory, the park (its argument
 // object: the handle, the gate-open scope, the policies, the prepared ref, the execution context, the clock), the
-// ambient execution context lookup, the write fence and the write primitive, task-execution's participant calls (with
+// ambient execution context lookup, the write fence, task-execution's participant calls (with
 // the handle they were given: root or transaction), the answer write port's transition, the realtime frames, clock
 // draws (`Date.now`) and id draws (`ulid`) made by backend source — each with the number of statements dispatched before
 // it, a hash of the events' details, a hash of the whole statement stream (SQL, bound values, failures and — on
@@ -36,7 +36,6 @@ import {
 import * as commandEntries from '@/modules/collaboration/application/commandEntries'
 import * as commandContextModule from '@/modules/collaboration/infrastructure/collaborationCommandContext'
 import * as answerWriteModule from '@/modules/collaboration/infrastructure/clarifyAnswerWrite'
-import * as taskCommands from '@/modules/task-execution/public/commands'
 import * as taskParticipants from '@/modules/task-execution/public/participants'
 import { createCollaborationRuntimeMechanics } from '@/modules/collaboration/infrastructure/collaborationRuntimeMechanics'
 import { dispatchTaskQuestions } from './questionUseCases'
@@ -162,12 +161,9 @@ function delegating<T extends object>(
 
 const ORIGINAL = {
   prepare: commandEntries.prepareClarifyGateOpen,
-  park: taskCommands.parkPreparedHumanGate,
   commandContext: commandContextModule.createCollaborationCommandContext,
   answerWrite: answerWriteModule.createClarifyAnswerWritePort,
   current: taskParticipants.currentTaskExecutionContext,
-  fence: taskParticipants.fenceTaskWrite,
-  write: taskParticipants.withTaskExecutionWrite,
   // Monotonic, so two ids drawn in one millisecond sort in draw order.
   ulid: ulidModule.monotonicFactory(),
   now: Date.now,
@@ -203,31 +199,6 @@ mock.module('@/modules/collaboration/infrastructure/collaborationCommandContext'
     return context
   },
 }))
-mock.module('@/modules/task-execution/public/commands', () => ({
-  ...taskCommands,
-  parkPreparedHumanGate: async (
-    input: Parameters<typeof taskCommands.parkPreparedHumanGate>[0],
-  ) => {
-    ev('park', {
-      keys: Object.keys(input),
-      root: root(input.db),
-      humanGateOpen: (input.humanGateOpen as { name?: string }).name,
-      historyRestrictions: input.historyRestrictions === state.ports?.historyRestrictions,
-      content: input.content === state.ports?.content,
-      terminalWorkspacePrune:
-        input.terminalWorkspacePrune === state.ports?.participants?.terminalWorkspacePrune,
-      prepared: input.prepared,
-      executionContext:
-        input.executionContext === undefined
-          ? 'absent'
-          : input.executionContext === state.context
-            ? 'the trusted context'
-            : 'another context',
-      now: input.now,
-    })
-    return await ORIGINAL.park(input)
-  },
-}))
 mock.module('@/modules/task-execution/public/participants', () => ({
   ...taskParticipants,
   currentTaskExecutionContext: (taskId?: string) => {
@@ -238,36 +209,6 @@ mock.module('@/modules/task-execution/public/participants', () => ({
         found: context === undefined ? 'none' : context === state.context ? 'trusted' : 'other',
       })
     return context
-  },
-  fenceTaskWrite: async (
-    tx: Parameters<typeof taskParticipants.fenceTaskWrite>[0],
-    input: Parameters<typeof taskParticipants.fenceTaskWrite>[1],
-  ) => {
-    ev('fence', {
-      root: root(tx),
-      taskId: input.taskId,
-      context:
-        input.context === undefined
-          ? 'absent'
-          : input.context === state.context
-            ? 'the trusted context'
-            : 'another context',
-      now: input.now,
-      keys: Object.keys(input),
-    })
-    return await ORIGINAL.fence(tx, input)
-  },
-  withTaskExecutionWrite: <T>(
-    db: Parameters<typeof taskParticipants.withTaskExecutionWrite>[0],
-    body: (
-      tx: Parameters<Parameters<typeof taskParticipants.withTaskExecutionWrite>[1]>[0],
-    ) => Promise<T>,
-  ) => {
-    ev('write.open', { root: root(db) })
-    return ORIGINAL.write(db, async (tx) => {
-      ev('write.body', { root: root(tx) })
-      return await body(tx)
-    })
   },
 }))
 mock.module('@/modules/collaboration/infrastructure/clarifyAnswerWrite', () => ({
@@ -311,6 +252,43 @@ function participants(): TaskExecutionParticipantBindings {
       )) as unknown as TaskExecutionParticipantBindings[K]
   return Object.freeze({
     ...base,
+    fenceTaskWrite: async (
+      ...[tx, input]: Parameters<TaskExecutionParticipantBindings['fenceTaskWrite']>
+    ) => {
+      ev('fence', {
+        root: root(tx),
+        taskId: input.taskId,
+        context:
+          input.context === undefined
+            ? 'absent'
+            : input.context === state.context
+              ? 'the trusted context'
+              : 'another context',
+        now: input.now,
+        keys: Object.keys(input),
+      })
+      return await base.fenceTaskWrite(tx, input)
+    },
+    parkPreparedHumanGate: async (
+      ...[input]: Parameters<TaskExecutionParticipantBindings['parkPreparedHumanGate']>
+    ) => {
+      ev('park', {
+        keys: Object.keys(input),
+        root: root(input.db),
+        humanGateOpen: (input.humanGateOpen as { name?: string }).name,
+        historyRestrictions: input.historyRestrictions === state.ports?.historyRestrictions,
+        content: input.content === state.ports?.content,
+        prepared: input.prepared,
+        executionContext:
+          input.executionContext === undefined
+            ? 'absent'
+            : input.executionContext === state.context
+              ? 'the trusted context'
+              : 'another context',
+        now: input.now,
+      })
+      return await base.parkPreparedHumanGate(input)
+    },
     createHumanGateNodeRunStateParticipantInTx: observed(
       'createHumanGateNodeRunStateParticipantInTx',
     ),

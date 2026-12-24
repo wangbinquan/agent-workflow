@@ -2,7 +2,7 @@ import { MAINTENANCE_WORKER_ENTRY } from '@/bootstrap/maintenanceWorkerEntries'
 import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
-import type { TaskArchiveContentBinding } from '@/modules/task-execution/composition/taskArchiveMaintenance'
+import type { TaskArchiveContentBinding } from '@/modules/task-execution/application/ports/taskArchiveContent'
 import type { ResourcePackageRecoveryEffectsFactory } from '@/modules/resource-catalog/public/types'
 import {
   openMaintenanceWorkerEffectsScope,

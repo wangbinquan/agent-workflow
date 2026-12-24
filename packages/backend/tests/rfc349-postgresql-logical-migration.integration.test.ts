@@ -18,10 +18,11 @@ import { join } from 'node:path'
 
 import { createDatabaseMigrationControlPlane } from '@/modules/system-operations/application/databaseMigrationControlPlane'
 import { createDatabaseMigrationRunner } from '@/modules/system-operations/application/databaseMigrationRunner'
+import { createFileDatabaseGenerationPointer } from '@/modules/system-operations/infrastructure/fileDatabaseGenerationPointer'
 import { createFileDatabaseMigrationStore } from '@/modules/system-operations/infrastructure/fileDatabaseMigrationStore'
 import { createFileDatabaseMigrationArtifactStore } from '@/modules/system-operations/infrastructure/fileDatabaseMigrationArtifactStore'
 import { createSqliteMigrationSafetyBackup } from '@/modules/system-operations/infrastructure/sqliteMigrationSafetyBackup'
-import { readLogicalArtifactManifest } from '@/platform/persistence/logicalDatabaseArtifact'
+import { readLogicalArtifactManifest } from '@/platform/persistence/logicalArtifactFiles'
 import { exportLogicalDatabaseArtifact } from '@/platform/persistence/logicalDatabaseExport'
 import { openVerifiedLogicalDatabaseArtifactSource } from '@/platform/persistence/logicalDatabaseRestore'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
@@ -153,7 +154,9 @@ describe('RFC-349 real SQLite to PostgreSQL logical migration', () => {
           artifacts: createFileDatabaseMigrationArtifactStore({
             operationsRoot: operationsDir,
           }),
-          generationPointerPath: join(root, 'database-generation.json'),
+          generationPointer: createFileDatabaseGenerationPointer(
+            join(root, 'database-generation.json'),
+          ),
           chunkRows: 25,
         })
         const status = await runner.run('dbm_real_postgresql_01')

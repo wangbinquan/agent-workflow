@@ -1,6 +1,6 @@
 import type { RunSlot } from './ports/runSelection'
 import { randomBytes } from 'node:crypto'
-import type { TaskExecutionGenerationCause } from './ports/taskExecutionGenerations'
+import type { TaskExecutionGenerationCause } from '../domain/taskExecutionGeneration'
 
 /** The writer names the slot and whether this command starts a task execution generation. */
 export type NodeRunMintGeneration =

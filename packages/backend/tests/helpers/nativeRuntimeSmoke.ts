@@ -17,10 +17,8 @@
 // deliberately retained for recovery instead of recursively deleted.
 
 import { randomBytes } from 'node:crypto'
-import {
-  getRuntimeDriver,
-  type RuntimeKind,
-} from '@/modules/runtime-management/infrastructure/drivers'
+import type { RuntimeKind } from '@/modules/runtime-management/public/types'
+import { getRuntimeDriver } from '@/modules/runtime-management/infrastructure/drivers'
 import { createLocalAgentMaterialEvidence } from '@/modules/runtime-management/infrastructure/local/agentMaterialEvidence'
 import { bindNativeAgentMaterialWorkspace } from '@/modules/runtime-management/infrastructure/local/agentMaterialWorkspace'
 import type { SpawnPlan } from '@/modules/runtime-management/infrastructure/drivers/types'

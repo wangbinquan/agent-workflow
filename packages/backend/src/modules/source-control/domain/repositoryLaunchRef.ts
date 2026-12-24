@@ -1,13 +1,38 @@
 /** RFC-362 wire syntax only. Decoding a reference does not resolve its record. */
-import type {
-  SealedPublicRepositorySourceRef,
-  FrozenRepositoryPreparationRef,
-  RepositoryPreparationOperationRef,
-  RepositoryPreparationReceiptRef,
-  RepositoryPreparationStopReceipt,
-  RepositoryPreparationDiagnosticsRef,
-  AuthorizedWorkspaceSnapshotRef,
-} from '../public/types'
+declare const sealedPublicRepositorySourceRefBrand: unique symbol
+export type SealedPublicRepositorySourceRef = string & {
+  readonly [sealedPublicRepositorySourceRefBrand]: 'SealedPublicRepositorySourceRef'
+}
+
+declare const frozenRepositoryPreparationRefBrand: unique symbol
+export type FrozenRepositoryPreparationRef = string & {
+  readonly [frozenRepositoryPreparationRefBrand]: 'FrozenRepositoryPreparationRef'
+}
+
+declare const repositoryPreparationOperationRefBrand: unique symbol
+export type RepositoryPreparationOperationRef = string & {
+  readonly [repositoryPreparationOperationRefBrand]: 'RepositoryPreparationOperationRef'
+}
+
+declare const repositoryPreparationReceiptRefBrand: unique symbol
+export type RepositoryPreparationReceiptRef = string & {
+  readonly [repositoryPreparationReceiptRefBrand]: 'RepositoryPreparationReceiptRef'
+}
+
+declare const repositoryPreparationStopReceiptBrand: unique symbol
+export type RepositoryPreparationStopReceipt = string & {
+  readonly [repositoryPreparationStopReceiptBrand]: 'RepositoryPreparationStopReceipt'
+}
+
+declare const repositoryPreparationDiagnosticsRefBrand: unique symbol
+export type RepositoryPreparationDiagnosticsRef = string & {
+  readonly [repositoryPreparationDiagnosticsRefBrand]: 'RepositoryPreparationDiagnosticsRef'
+}
+
+declare const authorizedWorkspaceSnapshotRefBrand: unique symbol
+export type AuthorizedWorkspaceSnapshotRef = string & {
+  readonly [authorizedWorkspaceSnapshotRefBrand]: 'AuthorizedWorkspaceSnapshotRef'
+}
 
 interface RepositoryLaunchRefs {
   source: SealedPublicRepositorySourceRef

@@ -33,12 +33,10 @@ import type { LivePollOptions, LivePollerHandle } from './opencode/subagentLiveC
 // Type-only (erased at runtime): runtimeRegistry value-imports runtime/index,
 // so a VALUE import here would close a module-init cycle. RuntimeProfile is the
 // RFC-113 resolved param set threaded through BusinessNodeSpawnContext.
-import type { RuntimeProfile } from '../../public/types'
+import type { RuntimeKind, RuntimeProfile } from '../../domain/runtimeProfile'
 // RFC-280 T1 — unified injection layer shapes (type-only; agentInjection is a
 // leaf module, see its header).
 import type { DeclaredManifestV1, RuntimePlugin } from './agentInjection'
-
-export type RuntimeKind = 'opencode' | 'claude-code'
 
 /**
  * RFC-280 T1/T2 — input to the unified injection render hook. T1 carries the

@@ -6,6 +6,7 @@
 // evidence truncated without failing the run; platform usage snapshots become
 // token deltas (so `max_total_tokens` and `tok_*` see hosted usage); a refused
 // start acknowledgement stops the remote run.
+import { runtimeCapabilityFacts } from '@/modules/runtime-management/composition/runtimeDrivers'
 import { expect, test } from 'bun:test'
 import { DAEMON_SHUTDOWN_ABORT_REASON } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -120,7 +121,7 @@ async function execute(
     sink: HostedExecutionSink,
     signal?: AbortSignal,
   ) => Promise<HostedExecutionResult>,
-  request: AgentExecutionRequest = {},
+  request: Omit<AgentExecutionRequest, 'termGraceMs'> = {},
   options: { acknowledgeStarted?: () => Promise<void> } = {},
 ) {
   const executions: HostedExecution = {
@@ -141,6 +142,7 @@ async function execute(
     },
     api,
     executions,
+    runtimes: runtimeCapabilityFacts,
     taskId: 'task',
     businessTaskId: 'parent',
     cwd: '/work/worktrees/task',
@@ -167,7 +169,7 @@ async function execute(
       truncated += 1
     },
   }
-  const pending = invocation.execute(request, sink)
+  const pending = invocation.execute({ termGraceMs: 2_000, ...request }, sink)
   return { pending, records, diagnostics, truncated: () => truncated }
 }
 

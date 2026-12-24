@@ -43,7 +43,7 @@ import type {
 // 是运行时无关层，直接 import opencode 内部会把它重新钉死在一个运行时上。
 import {
   isKnownRuntimeKind,
-  runtimeDriverCapabilities,
+  type RuntimeCapabilityFacts,
 } from '@/modules/runtime-management/public/queries'
 import type { RuntimeKind } from '@/modules/runtime-management/public/types'
 import { DomainError, NotFoundError } from '@/platform/errors/domainErrors'
@@ -128,6 +128,7 @@ export async function getRuntimeInventory(
   taskId: string,
   nodeRunId: string,
   content: TaskRuntimeInventoryContent,
+  runtimes: RuntimeCapabilityFacts,
 ): Promise<RuntimeInventoryResponse> {
   const source = await reads.find(taskId, nodeRunId)
   const run = source.nodeRun
@@ -144,7 +145,7 @@ export async function getRuntimeInventory(
 
   // NULL runtime = 早于 RFC-111 的行，那时只有 opencode（schema 注释同此）。
   const kind: RuntimeKind = isKnownRuntimeKind(run.runtime) ? run.runtime : 'opencode'
-  const caps = runtimeDriverCapabilities(kind)
+  const caps = runtimes.capabilitiesOf(kind)
   const declaration = caps.inventory
 
   const verification = parseVerification(run.startupVerificationJson)

@@ -38,6 +38,7 @@ import {
   assertRuntimeDeclarations,
   getRuntimeDriver,
   RUNTIME_KINDS,
+  runtimeCapabilityFacts,
 } from '@/modules/runtime-management/composition/runtimeDrivers'
 import { initializeRuntimeRegistryBoot } from '@/modules/runtime-management/composition/runtimeRegistry'
 import {
@@ -696,6 +697,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
       return design ? (await graph.commands.document(design.id)).repositoryId : null
     },
     db: input.db,
+    runtimes: runtimeCapabilityFacts,
     outcome: taskExecutionProvider.readModels.executionOutcome,
     kernel: taskExecutionModules.hostTasks.launch,
     authority: taskExecutionModules.hostTasks.resourceAuthorityFor,

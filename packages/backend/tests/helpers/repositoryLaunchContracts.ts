@@ -18,11 +18,13 @@ import {
   type WorkspaceContentParticipant,
 } from '@/modules/source-control/public/participants'
 import type {
+  RepositoryPreparationDiagnosticsRef,
+  RepositoryPreparationReceiptRef,
+} from '@/modules/source-control/domain/repositoryLaunchRef'
+import type {
   AuthorizedWorkspaceSnapshotRef,
   FrozenRepositoryPreparationRef,
   RepositoryPreparationOperationRef,
-  RepositoryPreparationReceiptRef,
-  RepositoryPreparationDiagnosticsRef,
   SealedPublicRepositorySourceRef,
   WorkspacePreparationExecutionOutcome,
 } from '@/modules/source-control/public/types'

@@ -164,7 +164,7 @@
           [24, "ambientContext"],
           [24, "park"]
         ],
-        "stepDetails": "3452980e595e6b5f379ded9b",
+        "stepDetails": "fd2f67e37046b2f330c84bf7",
         "statementCount": 66,
         "statements": "78f14c9bb10b852fc0fce753",
         "rows": "266bbd2a357ba52c9a50cb12",
@@ -186,7 +186,7 @@
           [24, "ambientContext"],
           [24, "park"]
         ],
-        "stepDetails": "7aaa3018db0e7fefb02514df",
+        "stepDetails": "bb27b81e86438e010265557b",
         "statementCount": 66,
         "statements": "80301d07d00ef5fdd0c4c2d6",
         "rows": "94ba6f69f8a2cd7339cf0679",
@@ -208,7 +208,7 @@
           [24, "ambientContext"],
           [24, "park"]
         ],
-        "stepDetails": "9ff9395d64d34f3e7ffa43f7",
+        "stepDetails": "ccaa737e544f6bab8d97d94e",
         "statementCount": 62,
         "statements": "a8ccc27cba1518a4d9525dc9",
         "rows": "f184524696e00c130df4d353",
@@ -255,7 +255,7 @@
           [27, "clock"],
           [38, "clock"]
         ],
-        "stepDetails": "5542b2b77aece33d30115057",
+        "stepDetails": "015ee3c617349bea71bcf8f7",
         "statementCount": 71,
         "statements": "fa70b28121c7f41bacabc28d",
         "rows": "d566a526ed4625a86510a703",
@@ -279,7 +279,7 @@
           [32, "clock"],
           [43, "clock"]
         ],
-        "stepDetails": "99bb392a45547a1bbeff9f43",
+        "stepDetails": "2026f4dc896fa2a96ef9ed1c",
         "statementCount": 78,
         "statements": "f80bd64cd22fea2cd5de3d67",
         "rows": "dd07ca4533455366cfb1bc02",
@@ -305,7 +305,7 @@
           [27, "clock"],
           [38, "clock"]
         ],
-        "stepDetails": "c8f714260df7f25638280b36",
+        "stepDetails": "09dea3aacc4c3090d8d10637",
         "statementCount": 63,
         "statements": "c2ed0a07d9c6c1b969804f7b",
         "rows": "4c3ac3b3af382cc7026eddc1",
@@ -329,7 +329,7 @@
           [28, "clock"],
           [39, "clock"]
         ],
-        "stepDetails": "8dd1a2f91d6c1a40f5403a82",
+        "stepDetails": "a2b9bebae1dc2f76982f5452",
         "statementCount": 64,
         "statements": "640bfb3b71b04dca4625607e",
         "rows": "d8083359b7062f740f34df6f",
@@ -587,7 +587,7 @@
           [27, "clock"],
           [38, "clock"]
         ],
-        "stepDetails": "7287be38b075da4724cce5bb",
+        "stepDetails": "67d94940d4b96c468ad830f0",
         "statementCount": 71,
         "statements": "164ca95f44c8a4fbdf0fa994",
         "rows": "00a1f10cc3145879f8daf3e0",
@@ -628,7 +628,7 @@
           [25, "ambientContext"],
           [25, "park"]
         ],
-        "stepDetails": "95a99135026cfaddcc6f42c6",
+        "stepDetails": "a24b643ffa306d125815dabf",
         "statementCount": 57,
         "statements": "242e08e3ad3bf45466cc3a8c",
         "rows": "e721f609daf72454c42760c7",
@@ -679,7 +679,7 @@
           [19, "prepared"],
           [19, "park"]
         ],
-        "stepDetails": "5f44ec0993e9bbf99c9c9c17",
+        "stepDetails": "ab30fe44279f40687c922cfd",
         "statementCount": 19,
         "statements": "cd63957f7f5e2342099de29b",
         "rows": "2739b569fbd23bfade86da17",
@@ -699,11 +699,9 @@
         "steps": [
           [0, "participant.createTaskClarifyDirectivePersistence.getRow"],
           [1, "clock"],
-          [1, "write.open"],
-          [2, "write.body"],
           [2, "fence"]
         ],
-        "stepDetails": "a7c0ec821a32758c1a051e89",
+        "stepDetails": "8849e7fd754a38f4a97394f5",
         "statementCount": 3,
         "statements": "23c209922117ec378b29d55c",
         "rows": "44136fa355b3678a1146ad16",
@@ -729,7 +727,7 @@
           [28, "clock"],
           [39, "clock"]
         ],
-        "stepDetails": "f16db922a8d65bcd4c090a27",
+        "stepDetails": "3324aa352a3dcfe1a7372a8a",
         "statementCount": 74,
         "statements": "9eb787af151d885d80bc0ef3",
         "rows": "ad22b5814a560a49adb32d40",
@@ -774,7 +772,7 @@
           [28, "clock"],
           [39, "clock"]
         ],
-        "stepDetails": "3736769843946d3e3ca3b7cb",
+        "stepDetails": "6899bdaca1c3398c11f8aa4d",
         "statementCount": 66,
         "statements": "39842a09944d0b2ac77b189e",
         "rows": "8ea46d8a82b45620df96a536",
@@ -826,12 +824,10 @@
         "steps": [
           [0, "participant.createTaskClarifyDirectivePersistence.getRow"],
           [1, "clock"],
-          [1, "write.open"],
-          [2, "write.body"],
           [2, "fence"],
           [3, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"]
         ],
-        "stepDetails": "28733b874414106ee5591174",
+        "stepDetails": "cd2e16551b60b12dc92c2ccf",
         "statementCount": 8,
         "statements": "e71a4aad88389a9b559ba493",
         "rows": "a8850434d90fe822b0f4cce7",
@@ -851,12 +847,10 @@
         "steps": [
           [0, "participant.createTaskClarifyDirectivePersistence.getRow"],
           [1, "clock"],
-          [1, "write.open"],
-          [2, "write.body"],
           [2, "fence"],
           [3, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"]
         ],
-        "stepDetails": "28733b874414106ee5591174",
+        "stepDetails": "cd2e16551b60b12dc92c2ccf",
         "statementCount": 5,
         "statements": "c0fdb3dc95584c9439938811",
         "rows": "44136fa355b3678a1146ad16",
@@ -961,7 +955,7 @@
           [29, "ambientContext"],
           [29, "park"]
         ],
-        "stepDetails": "1d4aa6a247ec771d7e3bc5c5",
+        "stepDetails": "4f861ee724d99a00a0270433",
         "statementCount": 71,
         "statements": "ea2049332a54344deca91792",
         "rows": "43be8d6ed99499d55011f003",
@@ -985,7 +979,7 @@
           [28, "clock"],
           [39, "clock"]
         ],
-        "stepDetails": "e696e8f8c3f11b0e9e3e81d2",
+        "stepDetails": "3d293a41829ffddb857f7a98",
         "statementCount": 64,
         "statements": "512fd67f2722552d477e090a",
         "rows": "5c2d06820c1811e45d7a121b",
@@ -1010,7 +1004,7 @@
           [33, "clock"],
           [44, "clock"]
         ],
-        "stepDetails": "e216f5c5ed033574741f6762",
+        "stepDetails": "53325736e28f2b3d15b33565",
         "statementCount": 69,
         "statements": "100c3e84c7584a5b2c6cecd5",
         "rows": "56f5e8687323b9e43058294a",
@@ -1328,13 +1322,11 @@
         "steps": [
           [0, "participant.createTaskClarifyDirectivePersistence.getRow"],
           [1, "clock"],
-          [1, "write.open"],
           [1, "clock"],
-          [2, "write.body"],
           [2, "fence"],
           [3, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"]
         ],
-        "stepDetails": "ea493f0c76b142c92ef81e9f",
+        "stepDetails": "77b63f53645116ff8350ab6b",
         "statementCount": 10,
         "statements": "f030c956ec16c4a7a5a53b3d",
         "rows": "8251cfe464e85646a16472f1",
@@ -1354,13 +1346,11 @@
         "steps": [
           [0, "participant.createTaskClarifyDirectivePersistence.getRow"],
           [1, "clock"],
-          [1, "write.open"],
           [1, "clock"],
-          [2, "write.body"],
           [2, "fence"],
           [3, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"]
         ],
-        "stepDetails": "ea493f0c76b142c92ef81e9f",
+        "stepDetails": "77b63f53645116ff8350ab6b",
         "statementCount": 5,
         "statements": "8685e29d99fb3f19bb5642e2",
         "rows": "44136fa355b3678a1146ad16",
@@ -1389,7 +1379,7 @@
           [28, "park"],
           [28, "clock"]
         ],
-        "stepDetails": "4c01b28d51da24c53d74b75b",
+        "stepDetails": "0697816ba92f7c1202ca88be",
         "statementCount": 88,
         "statements": "00345b52d4e07d67905334c5",
         "rows": "f4432ccd7ff6ebaf8c552c76",
@@ -1416,7 +1406,7 @@
           [28, "park"],
           [28, "clock"]
         ],
-        "stepDetails": "29813319cb6bfaa55188d82e",
+        "stepDetails": "57a9a9170e1728b23f3a4c87",
         "statementCount": 88,
         "statements": "0b995769225b4e78d3c1c2b7",
         "rows": "c9d8ac609276418450824201",
@@ -1443,7 +1433,7 @@
           [28, "park"],
           [28, "clock"]
         ],
-        "stepDetails": "0fc6dd3c99698a02bef91bba",
+        "stepDetails": "00d999884934ae7cf4f1819a",
         "statementCount": 82,
         "statements": "f47813ed387ad43adcca90aa",
         "rows": "bf6b29ec38ac37a277f75eff",
@@ -1667,7 +1657,7 @@
           [31, "clock"],
           [48, "clock"]
         ],
-        "stepDetails": "75b57ae20389ee78d9d3c83f",
+        "stepDetails": "134d3b11db9f3ebef09cb90e",
         "statementCount": 97,
         "statements": "4d2bc38faeff356f665a1d64",
         "rows": "397ed39b6969b73707c3bc9b",
@@ -1695,7 +1685,7 @@
           [36, "clock"],
           [53, "clock"]
         ],
-        "stepDetails": "99950e06db754946e97dd3a8",
+        "stepDetails": "4fe1233ae86adadcf0dec4ba",
         "statementCount": 104,
         "statements": "221721fc0c31456d613152e2",
         "rows": "f166f8cdae0f7c610079527a",
@@ -1725,7 +1715,7 @@
           [31, "clock"],
           [48, "clock"]
         ],
-        "stepDetails": "fb042a27efd7b4c90260d97b",
+        "stepDetails": "49c19d1d1bbd493be8e9c9f7",
         "statementCount": 84,
         "statements": "9fdccf22705542b1635db602",
         "rows": "b5363694c03722495831f8e2",
@@ -1753,7 +1743,7 @@
           [32, "clock"],
           [49, "clock"]
         ],
-        "stepDetails": "f7c3f4ec2a58cb62dc133bde",
+        "stepDetails": "6ab97a708a8be2562ca05649",
         "statementCount": 85,
         "statements": "6245186d4923bcb1ec326ebd",
         "rows": "6ea57643abe0f928caa7cea4",
@@ -1828,7 +1818,7 @@
           [22, "prepared"],
           [22, "park"]
         ],
-        "stepDetails": "6222218344ff089e27cbc576",
+        "stepDetails": "4b903cc26136bf702e40c522",
         "statementCount": 22,
         "statements": "527178b04b1dd343cb38194f",
         "rows": "24868815edb3b4f5e6e7b2b5",
@@ -1848,12 +1838,10 @@
         "steps": [
           [0, "participant.createTaskClarifyDirectivePersistence.getRow"],
           [1, "clock"],
-          [1, "write.open"],
           [1, "clock"],
-          [2, "write.body"],
           [2, "fence"]
         ],
-        "stepDetails": "a45fb9e94ea7f39e78f63e72",
+        "stepDetails": "13b88e450812b7c761845ae1",
         "statementCount": 3,
         "statements": "d630d2069e9ec07445f90216",
         "rows": "44136fa355b3678a1146ad16",
@@ -2058,7 +2046,7 @@
           [34, "park"],
           [34, "clock"]
         ],
-        "stepDetails": "716288fe353b159dbef27dc8",
+        "stepDetails": "8c7a2f2af00526fd335c9fe6",
         "statementCount": 94,
         "statements": "8c86bfb479c283fbbb1363d8",
         "rows": "3996ed9d10cab465b6d409b1",
@@ -2086,7 +2074,7 @@
           [32, "clock"],
           [49, "clock"]
         ],
-        "stepDetails": "f7b41cc0d9223aa6495bfe57",
+        "stepDetails": "ad355d4a618de51ffeb23500",
         "statementCount": 85,
         "statements": "5ab63bd154c274aa80c9de17",
         "rows": "8185d86475f8dc60c923422b",
@@ -2116,7 +2104,7 @@
           [38, "clock"],
           [55, "clock"]
         ],
-        "stepDetails": "b36059d6534a541ec29b8bed",
+        "stepDetails": "290a6353543df516b7664f78",
         "statementCount": 91,
         "statements": "4d85a671ea456c5b3a265665",
         "rows": "8c8c6066ea8ccebdb8f15c60",
@@ -2178,7 +2166,7 @@
           [32, "clock"],
           [49, "clock"]
         ],
-        "stepDetails": "4df22170092506bd44a8522d",
+        "stepDetails": "8d53f53ea6f397e023dd2b88",
         "statementCount": 101,
         "statements": "d904bc6dede4458149c38aa6",
         "rows": "9f700f638e7496aa7391232c",
@@ -2227,7 +2215,7 @@
           [32, "clock"],
           [49, "clock"]
         ],
-        "stepDetails": "eba06b651db6f53c5558f525",
+        "stepDetails": "5510d6d8a57ed21b5204fa4b",
         "statementCount": 88,
         "statements": "e933cd80ca9c5b3486abaaf4",
         "rows": "d4015164839e167e5c95c88f",
@@ -2257,7 +2245,7 @@
           [31, "clock"],
           [48, "clock"]
         ],
-        "stepDetails": "de4edea78ae6f49386d5d38b",
+        "stepDetails": "29d0473e56b4795fb7846b59",
         "statementCount": 97,
         "statements": "ab495636b765125c37123a0d",
         "rows": "914162c7d6a6f20a191bfa6d",
@@ -2305,7 +2293,7 @@
           [29, "park"],
           [29, "clock"]
         ],
-        "stepDetails": "920d9dbed5c3fe40da3879fe",
+        "stepDetails": "553d7980ead916b4d561fa5d",
         "statementCount": 73,
         "statements": "d9eca1a62f5bc7d2677b3199",
         "rows": "c7279d1af322fb12d5bd6173",

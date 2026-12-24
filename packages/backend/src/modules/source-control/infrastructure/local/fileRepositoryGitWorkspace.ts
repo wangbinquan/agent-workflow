@@ -4,7 +4,7 @@ import {
   detectSubmodules,
   listEffectiveSubmodules,
 } from '@/modules/source-control/infrastructure/local/gitSubmodule'
-import type { RepositoryGit } from '../../application/repositoryCommit'
+import type { RepositoryGit } from '../../application/ports/repositoryGit'
 import type {
   RepositoryGitWorkspaceBinding,
   RepositoryGitWorkspaceFactory,

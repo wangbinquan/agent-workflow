@@ -26,7 +26,7 @@ import {
 import { createEpochSwitchApplication } from '@/modules/system-operations/application/epochSwitch/application'
 import type { EpochSwitchPlanInput } from '@/modules/system-operations/public/types'
 import { pointerConfiguration } from '@/platform/persistence/databaseProviderRuntime'
-import type { GenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
+import type { GenerationPointerV2 } from '@/platform/persistence/generationPointerDocument'
 import { digestSchemaContract } from '@/platform/persistence/schema/canonical'
 import {
   createPostgresqlDatabaseRuntime,

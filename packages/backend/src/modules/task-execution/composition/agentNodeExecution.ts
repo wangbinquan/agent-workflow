@@ -11,7 +11,6 @@ import { parsePortValidationFailuresJson } from '../application/portOutputValida
 import { resolveSyntheticTaskAgentInjection } from '../infrastructure/taskExecutionResources'
 import type { TaskMechanicsState } from './taskMechanicsState'
 import { agentRefOfNode, fanoutInnerAgentRefKey } from '@agent-workflow/shared'
-import { detectRuntimeSessionNotFound } from '@/modules/runtime-management/public/queries'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { decideResumeSessionId } from '../domain/sessionModeFallback'
 import * as agentRunHistory from '../application/agentRunHistory'
@@ -31,7 +30,7 @@ import { createIsoUnderLock, persistIsoBase } from '../engine/kernel/isolation'
 import { discardNodeIso } from '../engine/kernel/isolationCleanup'
 import { markMergeFailed, mergeBackAndSettle } from '../engine/kernel/merge'
 import { resolveMergeConflicts } from '../engine/node/shared/resolveMergeConflicts'
-import { prepareConsumedInputs } from '../infrastructure/consumedInputsParticipant'
+import { prepareConsumedInputs } from '../application/consumedInputs'
 import { describeIsoFailure } from '../infrastructure/executionDiagnostics'
 import { workspaceRecord } from '../infrastructure/isolationWorkspaceView'
 import { bindIsolationCleanup } from '../infrastructure/executionKernelBinding'
@@ -250,7 +249,8 @@ export function createAgentNodeExecutionPorts(state: TaskMechanicsState): AgentN
         const { opts } = state
         return runTaskAgentWithFamily(opts.taskAgentRuns, withTaskRunFields(opts, request), launch)
       },
-      detectSessionNotFound: (protocol, stderr) => detectRuntimeSessionNotFound(protocol, stderr),
+      detectSessionNotFound: (protocol, stderr) =>
+        state.opts.taskAgentRuns.runtimeBindings.sessionNotFound(protocol, stderr),
     },
     workspace: {
       createIsoUnderLock: (isoKeyRunId, log) =>

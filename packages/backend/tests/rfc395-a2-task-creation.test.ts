@@ -19,7 +19,7 @@ import {
   TASK_DEFINITION_HOSTS,
   type TaskSubject,
 } from '@/modules/task-execution/domain/taskSubject'
-import type { TaskCreationInput } from '@/modules/task-execution/application/ports/taskCreation'
+import type { TaskCreationInput } from '@/modules/task-execution/domain/taskCreation'
 import { DrizzleTaskRollbackQueries } from '@/modules/task-execution/infrastructure/taskRollbackQueries'
 import { loadNodeRollbackTarget } from '@/modules/task-execution/infrastructure/nodeRollbackPersistence'
 import { planTaskCheckpointRollback } from '@/modules/task-execution/domain/taskCheckpointRollback'

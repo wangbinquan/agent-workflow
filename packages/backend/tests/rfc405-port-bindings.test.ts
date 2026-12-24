@@ -25,7 +25,6 @@ import type { TaskMechanicsState } from '@/modules/task-execution/composition/ta
 import { continuesClarifyLineage } from '@/modules/task-execution/domain/clarifyRules'
 import { isClarifyRerunCause } from '@agent-workflow/shared'
 import { agentRefOfNode } from '@agent-workflow/shared'
-import { getRuntimeDriver } from '@/modules/runtime-management/infrastructure/drivers'
 import { decideResumeSessionId } from '@/modules/task-execution/domain/sessionModeFallback'
 import { sha256Hex } from '@/platform/contracts/hash'
 
@@ -63,6 +62,10 @@ function fixture() {
     runtimeBindings: {
       ofSession: recorder(calls, label + ':ofSession', 'inherited'),
       resolve: recorder(calls, label + ':resolve', { protocol: 'opencode' }),
+      sessionNotFound: (...args: unknown[]) => {
+        ;(calls[label + ':sessionNotFound'] ??= []).push(args)
+        return label + ' looked at it'
+      },
     },
     materialReferences: {},
     open(scope: unknown) {
@@ -174,7 +177,7 @@ test('runAgent opens the family read at call time with the engine launch and the
   expect(scope.nodeRunId).toBe('run-1')
 })
 
-test('runtime bindings and the session-not-found detector use the current family and driver', async () => {
+test('runtime bindings and the session-not-found question go to the current family', async () => {
   const { raw, state, calls, family } = fixture()
   const ports = createAgentNodeExecutionPorts(state)
   raw.opts.taskAgentRuns = family('family-3') as unknown
@@ -184,9 +187,11 @@ test('runtime bindings and the session-not-found detector use the current family
   expect(calls['family-3:resolve']).toEqual([['run-1', 'opencode', 'opencode', null]])
   expect(calls['family-1:ofSession']).toBeUndefined()
   const stderr = 'Error: session not found'
-  expect(ports.runtime.detectSessionNotFound('opencode', stderr)).toBe(
-    getRuntimeDriver('opencode').detectSessionNotFound?.(stderr),
+  expect(ports.runtime.detectSessionNotFound('opencode', stderr) as unknown).toBe(
+    'family-3 looked at it',
   )
+  expect(calls['family-3:sessionNotFound']).toEqual([['opencode', stderr]])
+  expect(calls['family-1:sessionNotFound']).toBeUndefined()
 })
 
 test('collaboration forwards the three reads unchanged and adds the execution context to openAgentClarify', async () => {

@@ -21,7 +21,7 @@ import { createRunSelectionReader } from '@/modules/task-execution/infrastructur
 import { createRunSelectionParticipantInTx } from '@/modules/task-execution/infrastructure/runSelection/table/selectionWrite'
 import { encodeCanonicalRunSlot } from '@/modules/task-execution/domain/runSelection/slotKey'
 import type { RunSlot } from '@/modules/task-execution/application/ports/runSelection'
-import { TASK_EXECUTION_GENERATION_CAUSES } from '@/modules/task-execution/application/ports/taskExecutionGenerations'
+import { TASK_EXECUTION_GENERATION_CAUSES } from '@/modules/task-execution/domain/taskExecutionGeneration'
 import { createNodeRunQueries } from '@/modules/task-execution/infrastructure/nodeRunQueries'
 import { describeEachProvider } from './helpers/eachProvider'
 import { taskFixture, workflowFixture } from './helpers/model'

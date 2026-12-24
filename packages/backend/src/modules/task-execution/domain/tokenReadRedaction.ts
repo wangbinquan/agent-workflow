@@ -8,7 +8,7 @@ import {
   type Task,
   type WorkflowReadLens,
 } from '@agent-workflow/shared'
-import { redactSensitiveString } from '@/platform/logging/redact'
+import { redactSensitiveString } from '@/platform/contracts/redact'
 
 /**
  * Serialize one TASK for a specific caller (RFC-253 T28).

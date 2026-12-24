@@ -28,7 +28,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { asc, eq, or, sql } from 'drizzle-orm'
-import type { TaskArchiveContentBinding } from '../../composition/taskArchiveMaintenance'
+import type { TaskArchiveContentBinding } from '../../application/ports/taskArchiveContent'
 
 export const HOSTED_ARCHIVE_OWNER = 'task-archive'
 const ROOT = hostedArchiveRoot('tasks')

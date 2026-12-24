@@ -1,4 +1,4 @@
-import type { TaskCreationInput } from '@/modules/task-execution/application/ports/taskCreation'
+import type { TaskCreationInput } from '@/modules/task-execution/domain/taskCreation'
 import { createTaskCreationParticipantInTx } from '@/modules/task-execution/infrastructure/taskCreationParticipant'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
@@ -167,7 +167,7 @@ import { TASK_DEFINITION_HOSTS } from '@agent-workflow/shared'
 
 import { conversion as taskConversion } from '@/modules/task-execution/infrastructure/migration/task'
 import { TASK_LINEAGE } from '@/modules/task-execution/infrastructure/migration/task/lineage'
-import { initialTaskExecutionGeneration } from '@/modules/task-execution/application/ports/taskExecutionGenerations'
+import { initialTaskExecutionGeneration } from '@/modules/task-execution/domain/taskExecutionGeneration'
 import { createTaskDetailQueries } from '@/modules/task-execution/infrastructure/taskDetailQueries'
 import {
   loadTask,

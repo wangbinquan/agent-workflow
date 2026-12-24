@@ -19,7 +19,7 @@ import {
   persistLogicalTableChunk,
   writeDurableLogicalArtifact,
   writeLogicalArtifactManifest,
-} from '@/platform/persistence/logicalDatabaseArtifact'
+} from '@/platform/persistence/logicalArtifactFiles'
 
 /** RFC-713: the failure detail's file, beside the operation's `manifest.json` (which it never changes). */
 export const DATABASE_MIGRATION_FAILURE_DETAIL_FILE = 'failure-detail.json'

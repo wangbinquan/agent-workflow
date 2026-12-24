@@ -20,11 +20,13 @@ import {
   createLogicalTableChunk,
   createLogicalTableChunkSummary,
   encodeLogicalRow,
+  type CanonicalLogicalRow,
+} from '@/platform/persistence/logicalDatabaseArtifact'
+import {
   writeDurableLogicalArtifact,
   writeLogicalArtifactManifest,
   writeLogicalTableChunk,
-  type CanonicalLogicalRow,
-} from '@/platform/persistence/logicalDatabaseArtifact'
+} from '@/platform/persistence/logicalArtifactFiles'
 import { exportLogicalDatabaseArtifact } from '@/platform/persistence/logicalDatabaseExport'
 import {
   openVerifiedLogicalDatabaseArtifactSource,

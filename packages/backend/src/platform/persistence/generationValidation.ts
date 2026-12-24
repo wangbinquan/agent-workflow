@@ -1,9 +1,8 @@
-import type { GenerationPointerV2 as ImportedGenerationPointerV2 } from './generationPointerV2'
-import { parseGenerationPointerV2 } from './generationPointerV2'
 // RFC-370 A-T2 — generation validation is independent of installation storage.
 // This preserves RFC-349/359 pointer, manifest, schema and recovery decisions.
 import { z } from 'zod'
 import { sha256Hex } from '@/platform/contracts/hash'
+import { parseGenerationPointerV2, type GenerationPointerV2 } from './generationPointerDocument'
 import { canonicalSchemaJson } from './schemaContract'
 
 const DigestSchema = z.string().regex(/^sha256:[a-f0-9]{64}$/)
@@ -51,7 +50,7 @@ export interface HostedDatabaseIdentity {
 export type ResolvedDatabaseGeneration =
   | {
       readonly source: 'epoch2-pointer'
-      readonly pointer: ImportedGenerationPointerV2
+      readonly pointer: GenerationPointerV2
       readonly payload: DatabaseGenerationPayload
     }
   | { readonly source: 'legacy-missing-pointer'; readonly payload: DatabaseGenerationPayload }

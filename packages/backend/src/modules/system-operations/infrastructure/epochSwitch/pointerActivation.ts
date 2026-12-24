@@ -1,11 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { bytesDigest } from '@/platform/persistence/migration/conversion/digest'
 import {
-  parseGenerationPointerV2,
   replaceGenerationPointerBytes,
   restorePreviousPointerBytes,
   writeGenerationPointerV2,
 } from '@/platform/persistence/generationPointerV2'
+import { parseGenerationPointerV2 } from '@/platform/persistence/generationPointerDocument'
 import type { ActivationPort, EpochSwitchJournalPort } from '../../application/ports/epochSwitch'
 import { parseActivationReceipt } from '../../domain/epochSwitch/documents'
 import { EpochSwitchError, type EpochSwitchFaults } from '../../domain/epochSwitch/model'

@@ -26,7 +26,8 @@ import {
   declareSkills,
   emptyDeclaredManifest,
 } from '@agent-workflow/shared'
-import { runtimeDriverCapabilities } from '@/modules/runtime-management/public/queries'
+import type { RuntimeCapabilityFacts } from '@/modules/runtime-management/public/queries'
+import type { RuntimeKind } from '@/modules/runtime-management/public/types'
 import { freezeHostedAgentContext, hostedAgentNodeContext } from './agentContext'
 import type { AgentExecutionParticipants } from '../../application/ports/agentExecutionBinding'
 import type { TaskAgentExecutionParticipantInput } from '../../application/ports/taskAgentMaterial'
@@ -46,7 +47,7 @@ import {
 import { sha256Hex } from '@/platform/contracts/hash'
 
 export interface HostedAgentProfile {
-  readonly protocol: 'opencode' | 'claude-code'
+  readonly protocol: RuntimeKind
   readonly model: string | null
   readonly agentProfileId: string
 }
@@ -79,6 +80,7 @@ export function createHostedAgentInvocationPreparation(
     readonly fence: CrewStationMutationFence
     readonly api: CrewStationBusinessExecution
     readonly executions: HostedExecution
+    readonly runtimes: RuntimeCapabilityFacts
     readonly participants?: HostedAgentParticipants
     readonly taskId: string
     readonly businessTaskId: string
@@ -262,7 +264,7 @@ export function createHostedAgentInvocationPreparation(
       const declared = agentContext.declared
       const observedProtocol =
         existing !== null && originalContext === undefined ? undefined : agentContext.protocol
-      const nativeCapabilities = runtimeDriverCapabilities(intent.protocol)
+      const nativeCapabilities = input.runtimes.capabilitiesOf(intent.protocol)
       const protocol: AgentInvocationProtocol = {
         kind: intent.protocol,
         capabilities: {

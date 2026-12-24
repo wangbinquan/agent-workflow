@@ -55,11 +55,8 @@ import type { PostgresqlMigrationHistory } from './postgresqlMigrationSequence'
 import { existsSync } from 'node:fs'
 import { canonicalSchemaJson, digestSchemaContract } from './schema/canonical'
 import { dirname, join, relative, resolve } from 'node:path'
-import {
-  readGenerationPointerV2,
-  writeGenerationPointerV2,
-  type GenerationPointerV2,
-} from './generationPointerV2'
+import { readGenerationPointerV2, writeGenerationPointerV2 } from './generationPointerV2'
+import type { GenerationPointerV2 } from './generationPointerDocument'
 import { runtimeHistoryAdmission, type SchemaHistoryRuntime } from './schema/history/runtime'
 import {
   installHistoryHead,

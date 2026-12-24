@@ -19,8 +19,6 @@ import {
   compareCanonicalLogicalKeys,
   decodeLogicalRow,
   encodeLogicalRow,
-  logicalArtifactFileDigest,
-  logicalChunkPath,
   verifyLegacyArchiveManifest,
   verifyLogicalArtifactManifest,
   verifyLogicalTableChunk,
@@ -30,6 +28,7 @@ import {
   type LogicalTableArtifactEntry,
   type LogicalTableChunk,
 } from './logicalDatabaseArtifact'
+import { logicalArtifactFileDigest, logicalChunkPath } from './logicalArtifactFiles'
 import {
   readLogicalDatabaseBackupEnvelope,
   type LogicalDatabaseExportSource,

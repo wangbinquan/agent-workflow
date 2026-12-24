@@ -42,28 +42,6 @@ export type SynchronousPortArtifactContentEffects = {
   ) => Awaited<ReturnType<PortArtifactContentEffects[K]>>
 }
 
-export interface PortArchiveItem {
-  /** 容器相对源路径。 */
-  path: string
-  /** appHome 相对归档副本路径；超限二进制不存副本 → null（D12）。 */
-  file: string | null
-  /** 源文件原始字节数。 */
-  size: number
-  truncated: boolean
-  /**
-   * D19（Codex 实现门 P2）：端口值为 symlink 且目标在 worktree 内时，目标的
-   * 容器相对路径。必达清单从 archive_json 重建（`TaskArtifactPathQueries.forcedPaths`）——
-   * 不持久化目标的话，下游 base 快照只 add -f 链接本体、丢掉被 ignore 的
-   * 目标，得到悬挂 symlink。
-   */
-  linkTarget?: string
-}
-
-export interface PortArchive {
-  v: 1
-  items: PortArchiveItem[]
-}
-
 export interface ArchivePortArtifactsResult {
   archiveJson: string
   /** repo0 相对源路径清单（T4 必达 merge-back 用）。 */

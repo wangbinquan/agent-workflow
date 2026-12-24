@@ -11,9 +11,9 @@ import {
   resolveTaskDriveConfig,
   type TaskDriveSubmission,
 } from '../src/modules/task-execution/application/drive/taskDriveTypes'
+import type { TaskEngine } from '../src/modules/task-execution/application/ports/taskEngine'
 import {
   TASK_ENGINE_KINDS,
-  type TaskEngine,
   type TaskEngineKind,
 } from '../src/modules/task-execution/domain/taskEngine'
 import {

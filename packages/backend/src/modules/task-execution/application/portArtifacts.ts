@@ -2,6 +2,8 @@ import {
   portArchiveRoot,
   containerPath,
   decodePortArchiveFile,
+  type PortArchive,
+  type PortArchiveItem,
 } from '@/platform/content/locations/portArchive'
 import { extname } from 'node:path'
 import { WORKTREE_FILE_MAX_BYTES, tryParseKind, splitPortItems } from '@agent-workflow/shared'
@@ -9,8 +11,6 @@ import { createLogger } from '@/platform/logging/logger'
 import { parseArchiveJson, truncationNotice } from '../domain/portArtifacts'
 import type {
   ArchivePortArtifactsResult,
-  PortArchive,
-  PortArchiveItem,
   PortArtifactArchiveRequest,
   PortArtifactContentEffects,
   PortArtifactReadItem,
@@ -301,4 +301,13 @@ export function requirePortArtifactReader(reader: PortArtifactReader): void {
   if (reader === null || typeof reader !== 'object' || typeof reader.read !== 'function') {
     throw new TypeError('Port artifacts require a complete reader')
   }
+}
+
+/**
+ * Read-only consumers receive the original selected reader, with no per-method fallback. RFC-526: the selection is
+ * required (the daemon always gives it); this only checks it is complete.
+ */
+export function selectPortArtifactReader(selected: PortArtifactReader): PortArtifactReader {
+  requirePortArtifactReader(selected)
+  return selected
 }

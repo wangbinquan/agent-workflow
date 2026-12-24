@@ -29,7 +29,7 @@ import {
 import { DomainError } from '@/platform/errors/domainErrors'
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import { createLogger } from '@/platform/logging/logger'
-import { redactSensitiveString } from '@/platform/logging/redact'
+import { redactSensitiveString } from '@/platform/contracts/redact'
 import { sha1Hex } from '@/platform/contracts/hash'
 import { decodeLegacyUrlEscrow, isLegacyUrlEscrow } from '../domain/repositoryUrlEscrow'
 import type {

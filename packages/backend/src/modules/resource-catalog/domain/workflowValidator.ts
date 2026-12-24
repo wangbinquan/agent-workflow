@@ -105,7 +105,7 @@ import {
 import type {
   WorkflowValidationAgentOverlay,
   WorkflowValidationCandidateOverlays,
-} from '../public/types'
+} from './workflowValidationOverlays'
 import { PLUGIN_DISABLED_ERROR_CODE } from './disabledResourcePolicy'
 import { sha256Hex } from '@/platform/contracts/hash'
 

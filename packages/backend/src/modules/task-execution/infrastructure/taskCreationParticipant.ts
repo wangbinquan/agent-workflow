@@ -3,10 +3,8 @@ import { tablesOf, type PersistenceTables } from '@/platform/persistence/session
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { and, desc, eq } from 'drizzle-orm'
 import type { TaskCreationParticipantInTx } from '../application/ports/taskCreation'
-import {
-  type TaskExecutionGenerationsParticipantInTx,
-  TASK_EXECUTION_GENERATION_CAUSES,
-} from '../application/ports/taskExecutionGenerations'
+import { TASK_EXECUTION_GENERATION_CAUSES } from '../domain/taskExecutionGeneration'
+import type { TaskExecutionGenerationsParticipantInTx } from '../application/ports/taskExecutionGenerations'
 
 import { splitTaskCreation } from '../domain/taskCreation'
 import type { TaskCreationSplit } from '../domain/taskCreationRows'

@@ -10,6 +10,7 @@ import type { TaskRecoveryOperations } from '../application/ports/taskRecoveryOp
 import type { TaskRuntimeInventoryContent } from '../application/ports/taskRuntimeInventoryContent'
 import { clearAutoRecoverySuspension } from '../application/recovery/autoRecoveryBreaker'
 import { diagnoseTask, readTaskRecoveryHistory } from '../application/taskDiagnostics'
+import type { RuntimeCapabilityFacts } from '@/modules/runtime-management/public/queries'
 import { getRuntimeInventory } from '../infrastructure/runtimeInventoryRead'
 import { getSessionTree } from '../infrastructure/sessionTreeRead'
 import { getStartupVerification } from '../infrastructure/startupVerificationRead'
@@ -22,6 +23,7 @@ export function composeTaskDiagnostics(input: {
   /** Absent: the session read falls back to the local event archive files (as the route's call did). */
   readonly archivedEvents?: TaskArchivedEventsReader | undefined
   readonly runtimeInventoryContent: TaskRuntimeInventoryContent
+  readonly runtimes: RuntimeCapabilityFacts
 }): TaskDiagnostics {
   const { recovery, readModels } = input
   const diagnostics: TaskDiagnostics = {
@@ -44,6 +46,7 @@ export function composeTaskDiagnostics(input: {
         taskId,
         nodeRunId,
         input.runtimeInventoryContent,
+        input.runtimes,
       ),
     startupVerification: (taskId, nodeRunId) =>
       getStartupVerification(readModels.startupVerification, taskId, nodeRunId),

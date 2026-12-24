@@ -37,7 +37,7 @@ import type {
   WorkspaceChangePublicationResult,
   WorkspaceWriteLock,
 } from './ports/workspaceChangePublication'
-import type { RepositoryGit } from './repositoryCommit'
+import type { RepositoryGit } from './ports/repositoryGit'
 import type {
   RepositoryCommitCandidateParticipant,
   RepositoryCommitPublicationParticipant,
@@ -48,8 +48,7 @@ import type {
 export type RepositoryCommitBinder = (input: {
   repoPath: string
   configuredPatterns?: readonly string[]
-  runGit?: RepositoryGit
-  gitWorkspace?: RepositoryGitWorkspaceScope
+  gitWorkspace: RepositoryGitWorkspaceScope
   runNetworkGit?: RepositoryGit
 }) => RepositoryCommitCandidateParticipant & RepositoryCommitPublicationParticipant
 
@@ -211,7 +210,6 @@ export async function publishWorkspaceChanges(
         repoPath: W,
         gitWorkspace: workspace,
         configuredPatterns: request.excludePatterns,
-        runGit,
       })
       .prepare()
     if (!prepared.ok) {
@@ -310,7 +308,6 @@ export async function publishWorkspaceChanges(
           repoPath: W,
           gitWorkspace: workspace,
           configuredPatterns: request.excludePatterns,
-          runGit,
         })
         .commitPrepared({
           message,
@@ -384,7 +381,6 @@ export async function publishWorkspaceChanges(
           repoPath: W,
           gitWorkspace: workspace,
           configuredPatterns: request.excludePatterns,
-          runGit,
         })
         const pushBase = await publisher.resolvePushBase({
           remote,

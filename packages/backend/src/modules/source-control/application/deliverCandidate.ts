@@ -31,9 +31,9 @@ import type {
   RepositoryCandidateStepEffectsFactory,
   RepositoryCandidateSession,
 } from './ports/repositoryCandidateEffects'
-import type { RepositoryGit } from './repositoryCommit'
+import type { RepositoryGit } from './ports/repositoryGit'
 import { classifyRepositoryPushFailure } from '../domain/repositoryPushFailure'
-import { redactSensitiveString } from '@/platform/logging/redact'
+import { redactSensitiveString } from '@/platform/contracts/redact'
 import type {
   RepositoryPublicationSession,
   RepositoryPublicationSubject,

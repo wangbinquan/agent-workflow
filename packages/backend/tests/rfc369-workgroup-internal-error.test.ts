@@ -25,7 +25,7 @@ import {
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { composeWorkgroupTaskRoomClarifyParticipantFactory } from '@/modules/collaboration/composition/workgroupTaskRoomClarify'
-import { createWorkgroupClarifyAskGate } from '@/modules/collaboration/public/participants'
+import { createWorkgroupClarifyAskGate } from '@/modules/collaboration/composition'
 import { createWorkgroupTurnsOperations } from '@/modules/task-execution/engine/task/workgroup/workgroupTurns'
 import type {
   WorkgroupTurnLedgerOperation,

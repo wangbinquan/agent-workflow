@@ -32,7 +32,7 @@ import {
 } from '@/platform/mcp/tools'
 import type { OperationInvoker } from '@/platform/operations/contracts'
 import { isMcpSurfaceEnabled } from '@/platform/configuration/mcpSurface'
-import { redactSensitiveString } from '@/platform/logging/redact'
+import { redactSensitiveString } from '@/platform/contracts/redact'
 import { ForbiddenError, UnauthorizedError } from '@/platform/errors/domainErrors'
 import type { ApplicationWork } from '@/platform/contracts/applicationWork'
 import { createLogger } from '@/platform/logging/logger'

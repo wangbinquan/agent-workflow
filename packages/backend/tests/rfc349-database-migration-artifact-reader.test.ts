@@ -18,12 +18,14 @@ import {
   createLogicalTableChunk,
   createLogicalTableChunkSummary,
   encodeLogicalRow,
+  type LogicalTableChunk,
+} from '@/platform/persistence/logicalDatabaseArtifact'
+import {
   logicalChunkPath,
   writeDurableLogicalArtifact,
   writeLogicalArtifactManifest,
   writeLogicalTableChunk,
-  type LogicalTableChunk,
-} from '@/platform/persistence/logicalDatabaseArtifact'
+} from '@/platform/persistence/logicalArtifactFiles'
 import {
   canonicalSchemaJson,
   type LogicalColumnContract,

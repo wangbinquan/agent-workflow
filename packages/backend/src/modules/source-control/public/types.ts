@@ -1,3 +1,9 @@
+import type {
+  SealedPublicRepositorySourceRef,
+  RepositoryPreparationReceiptRef,
+  RepositoryPreparationStopReceipt,
+  RepositoryPreparationDiagnosticsRef,
+} from '../domain/repositoryLaunchRef'
 import type { RepositoryContentBaseline } from '@agent-workflow/shared'
 import type { UploadLineageEntry } from '../domain/changeCandidate'
 import type { DeliveryContextEnvelope } from '../domain/deliveryPolicy'
@@ -98,41 +104,13 @@ export interface RepositoryPublicationTransport {
   }): Promise<OpenRepositoryPublicationSessionResult>
 }
 
-// RFC-362: declared contracts; production cutover remains W4-E1/W5.
-declare const sealedPublicRepositorySourceRefBrand: unique symbol
-export type SealedPublicRepositorySourceRef = string & {
-  readonly [sealedPublicRepositorySourceRefBrand]: 'SealedPublicRepositorySourceRef'
-}
-
-declare const frozenRepositoryPreparationRefBrand: unique symbol
-export type FrozenRepositoryPreparationRef = string & {
-  readonly [frozenRepositoryPreparationRefBrand]: 'FrozenRepositoryPreparationRef'
-}
-
-declare const repositoryPreparationOperationRefBrand: unique symbol
-export type RepositoryPreparationOperationRef = string & {
-  readonly [repositoryPreparationOperationRefBrand]: 'RepositoryPreparationOperationRef'
-}
-
-declare const repositoryPreparationReceiptRefBrand: unique symbol
-export type RepositoryPreparationReceiptRef = string & {
-  readonly [repositoryPreparationReceiptRefBrand]: 'RepositoryPreparationReceiptRef'
-}
-
-declare const repositoryPreparationStopReceiptBrand: unique symbol
-export type RepositoryPreparationStopReceipt = string & {
-  readonly [repositoryPreparationStopReceiptBrand]: 'RepositoryPreparationStopReceipt'
-}
-
-declare const repositoryPreparationDiagnosticsRefBrand: unique symbol
-export type RepositoryPreparationDiagnosticsRef = string & {
-  readonly [repositoryPreparationDiagnosticsRefBrand]: 'RepositoryPreparationDiagnosticsRef'
-}
-
-declare const authorizedWorkspaceSnapshotRefBrand: unique symbol
-export type AuthorizedWorkspaceSnapshotRef = string & {
-  readonly [authorizedWorkspaceSnapshotRefBrand]: 'AuthorizedWorkspaceSnapshotRef'
-}
+// RFC-362: declared contracts (their declarations live with the decoder of the wire syntax).
+export type {
+  SealedPublicRepositorySourceRef,
+  FrozenRepositoryPreparationRef,
+  RepositoryPreparationOperationRef,
+  AuthorizedWorkspaceSnapshotRef,
+} from '../domain/repositoryLaunchRef'
 
 export interface VersionedRepositoryRef {
   readonly id: string

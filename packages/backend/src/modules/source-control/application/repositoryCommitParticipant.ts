@@ -10,12 +10,13 @@ import {
   classifyRepositoryCommitPath,
   publishRepositoryCommit,
   readRepositoryCommitPreview,
-  requireRepositoryPreviewIndex,
   resolvePushBase,
-  type RepositoryGit,
 } from './repositoryCommit'
-import type { RepositoryPreviewIndexPort } from './ports/repositoryPreviewIndex'
-import type { RepositoryGitWorkspaceScope } from './ports/repositoryGitWorkspace'
+import type { RepositoryGit } from './ports/repositoryGit'
+import type {
+  RepositoryGitOptions,
+  RepositoryGitWorkspaceScope,
+} from './ports/repositoryGitWorkspace'
 import { requireRepositoryGitWorkspaceScope } from './workspacePorts'
 import type {
   RepositoryCommitCandidateParticipant,
@@ -27,37 +28,26 @@ import type {
  * RFC-308 path binder, module-internal (RFC-725: no longer offered by `composition.ts`). Consumers receive operations
  * bound to one repository and one immutable settings slice; Git mechanics stay private to source-control.
  *
- * Without a workspace scope the commit use cases run in this process — the module's own path (a hosted scope runs the same
- * use cases in its volume). RFC-527: the preview then reads the caller's `previewIndex`; none is built here.
+ * The workspace scope brings the git and the preview index. A scope whose repository lives in a remote volume runs each
+ * commit use case there as one operation (RFC-370 §9.2 V3); the others run in this process.
  */
 export function bindRepositoryCommitParticipant(input: {
   repoPath: string
   configuredPatterns?: readonly string[]
-  runGit?: RepositoryGit
-  gitOptions?: Parameters<RepositoryGit>[2]
-  previewIndex?: RepositoryPreviewIndexPort
-  gitWorkspace?: RepositoryGitWorkspaceScope
+  gitOptions?: RepositoryGitOptions
+  gitWorkspace: RepositoryGitWorkspaceScope
   runNetworkGit?: RepositoryGit
 }): RepositoryCommitCandidateParticipant & RepositoryCommitPublicationParticipant {
   const workspace = input.gitWorkspace
-  if (workspace !== undefined) requireRepositoryGitWorkspaceScope(workspace)
-  const runGit: RepositoryGit | undefined =
-    workspace === undefined
-      ? input.runGit
-      : (_repoPath, args, options) => workspace.run(args, options)
+  requireRepositoryGitWorkspaceScope(workspace)
+  const runGit: RepositoryGit = (_repoPath, args, options) => workspace.run(args, options)
   const common = {
     repoPath: input.repoPath,
     configuredPatterns: input.configuredPatterns ?? [],
-    ...(runGit !== undefined ? { runGit } : {}),
+    runGit,
     ...(input.gitOptions !== undefined ? { gitOptions: input.gitOptions } : {}),
   }
-  const previewIndex: RepositoryPreviewIndexPort | undefined =
-    workspace === undefined
-      ? input.previewIndex
-      : { withIndex: (operation) => workspace.withPreviewIndex(operation, common.gitOptions) }
-  // RFC-370 §9.2 V3: a scope whose repository lives in a remote volume runs
-  // each commit use case there as one operation.
-  const operations = workspace?.commitOperations
+  const operations = workspace.commitOperations
   const portableOptions = (() => {
     if (input.gitOptions === undefined) return {}
     const { signal: _signal, ...gitOptions } = input.gitOptions
@@ -83,7 +73,9 @@ export function bindRepositoryCommitParticipant(input: {
         ? operations.preview({ configuredPatterns: common.configuredPatterns, ...portableOptions })
         : readRepositoryCommitPreview({
             ...common,
-            previewIndex: requireRepositoryPreviewIndex(previewIndex),
+            previewIndex: {
+              withIndex: (operation) => workspace.withPreviewIndex(operation, common.gitOptions),
+            },
           }),
     publish: (request: { baseSha: string; tipSha: string; mode: RepositoryPublishMode }) =>
       publishRepositoryCommit({
@@ -92,15 +84,7 @@ export function bindRepositoryCommitParticipant(input: {
         ...(input.runNetworkGit === undefined ? {} : { runNetworkGit: input.runNetworkGit }),
       }),
     resolvePushBase: (request: { remote: string; branch: string; fallbackRef: string }) =>
-      resolvePushBase({
-        repoPath: input.repoPath,
-        ...request,
-        ...(workspace === undefined
-          ? input.runGit !== undefined
-            ? { runGit: input.runGit }
-            : {}
-          : { runGit }),
-      }),
+      resolvePushBase({ repoPath: input.repoPath, ...request, runGit }),
     classifyPath: (request: { path: string; directory?: boolean }) =>
       classifyRepositoryCommitPath({ ...common, ...request }),
   }

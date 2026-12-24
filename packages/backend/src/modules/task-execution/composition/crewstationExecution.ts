@@ -50,6 +50,7 @@ export function composeCrewStationExecutionOwner(
     | 'profiles'
     | 'skills'
     | 'runtimeBindingsFor'
+    | 'runtimes'
     | 'pluginFiles'
     | 'materialFiles'
     | 'materialEnvironment'
@@ -83,6 +84,7 @@ export function composeCrewStationExecutionOwner(
     fence: input.fence,
     api: input.api,
     executions,
+    runtimes: input.runtimes,
     profiles: input.profiles,
     helper,
     locations: input.locations,

@@ -1,3 +1,4 @@
+import { runtimeCapabilityFacts } from '@/modules/runtime-management/composition/runtimeDrivers'
 import { createCrewStationMcpDiagnosticRunner } from '@/modules/task-execution/composition/crewstationMcpDiagnosticRunner'
 import { createMcpRuntimeTestsRealtimeTopic } from '@/modules/resource-catalog/composition'
 import { expect, test } from 'bun:test'
@@ -194,6 +195,7 @@ function fixture(protocol: 'opencode' | 'claude-code' = 'opencode') {
       }),
       api,
       executions,
+      runtimes: runtimeCapabilityFacts,
       fence: {
         current: () => ({ epoch: 1, leaseId: 'lease', instanceId: 'instance' }),
         assertHeld: async () => undefined,

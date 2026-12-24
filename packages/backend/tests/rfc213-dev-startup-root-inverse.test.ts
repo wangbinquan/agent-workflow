@@ -24,7 +24,7 @@ for (const path of [
         ? 294
         : path === 'bootstrap/developmentReload.ts'
           ? 64
-          : -116,
+          : -119,
     )
     expect(restore(original)).toBe(original)
     expect(inverseRfc213DevStartupRoot(parse(current, name.replaceAll('/', '\\'))).text).toBe(
@@ -40,7 +40,7 @@ for (const path of [
     } else {
       // RFC-492: the self-check comes from runtime-management's composition entry in one import.
       expect(original).toContain(
-        "import { getRuntimeDriver } from '@/modules/runtime-management/composition/runtimeDrivers'\n",
+        "import {\n  getRuntimeDriver,\n  runtimeCapabilityFacts,\n} from '@/modules/runtime-management/composition/runtimeDrivers'\n",
       )
       expect(
         original.split(

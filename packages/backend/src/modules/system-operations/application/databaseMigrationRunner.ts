@@ -1,9 +1,3 @@
-import {
-  writeGenerationPointerV2,
-  retainGenerationPointer,
-  restoreRetainedGenerationPointer,
-} from '@/platform/persistence/generationPointerV2'
-import type { SchemaHistoryRuntime } from '@/platform/persistence/schema/history/runtime'
 // RFC-349 — the single durable one-click migration application used by CLI,
 // Settings and recovery. Transport adapters start/query this runner; they do
 // not assemble phases, provider operations or cutover rules themselves.
@@ -12,6 +6,7 @@ import type {
   DatabaseMigrationControlPlane,
   DatabaseMigrationStatusView,
 } from './databaseMigrationControlPlane'
+import type { DatabaseGenerationPointer } from './ports/databaseGenerationPointer'
 import type { DatabaseMigrationArtifactStorePort } from './ports/databaseMigrationArtifactStore'
 import type {
   DatabaseMigrationFailure,
@@ -32,6 +27,7 @@ import {
 import type { PostgresqlLogicalTarget } from '@/platform/persistence/postgresqlLogicalTarget'
 import { preflightPostgresqlTarget } from '@/platform/persistence/postgresqlPreflight'
 import type { PostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
+import type { SchemaHistoryRuntime } from '@/platform/persistence/schema/history/runtime'
 import { type LogicalSchemaContract } from '@/platform/persistence/schemaContract'
 import type {
   SqliteLogicalSource,
@@ -347,7 +343,8 @@ export function createDatabaseMigrationRunner(deps: {
   readonly admission: DatabaseMigrationAdmissionPort
   readonly safetyBackup: DatabaseMigrationSafetyBackupPort
   readonly artifacts: DatabaseMigrationArtifactStorePort
-  readonly generationPointerPath: string
+  /** What the next start opens: kept before the switch, written with it, put back by a rollback. */
+  readonly generationPointer: DatabaseGenerationPointer
   readonly chunkRows?: number
   readonly drainTimeoutMs?: number
   readonly ownerLeaseMs?: number
@@ -422,35 +419,28 @@ export function createDatabaseMigrationRunner(deps: {
     }
   }
 
-  const retainPreviousPointer = (operationId: string): void => {
-    retainGenerationPointer(deps.generationPointerPath, operationId)
-  }
-
   const refreshPointer = (operationId: string): void => {
     const manifest = deps.controlPlane.readManifest(operationId)
     const switched = manifest.payload.checkpoints.find(
       (checkpoint) => checkpoint.phase === 'switched',
     )
     const head = deps.schemaHistory.head()
-    writeGenerationPointerV2({
-      pointerPath: deps.generationPointerPath,
-      payload: {
-        version: 2,
-        schemaEpoch: 2,
-        role: 'installed',
-        previous: null,
-        database: {
-          kind: 'postgresql-target',
-          profileRef: `env:${manifest.payload.target.urlEnv}`,
-        },
-        contractDigest: head.contract.contract.digest,
-        planDigest: head.postgresql.digest,
-        generationId: targetGenerationId(operationId),
-        provider: 'postgresql',
-        operationId,
-        manifestDigest: deps.artifacts.manifestFileDigest(operationId),
-        activatedAt: switched?.committedAt ?? now(),
+    deps.generationPointer.write({
+      version: 2,
+      schemaEpoch: 2,
+      role: 'installed',
+      previous: null,
+      database: {
+        kind: 'postgresql-target',
+        profileRef: `env:${manifest.payload.target.urlEnv}`,
       },
+      contractDigest: head.contract.contract.digest,
+      planDigest: head.postgresql.digest,
+      generationId: targetGenerationId(operationId),
+      provider: 'postgresql',
+      operationId,
+      manifestDigest: deps.artifacts.manifestFileDigest(operationId),
+      activatedAt: switched?.committedAt ?? now(),
     })
   }
 
@@ -473,7 +463,7 @@ export function createDatabaseMigrationRunner(deps: {
       firstLiveWriteAt: null,
       rolledBackAt,
     })
-    restoreRetainedGenerationPointer(deps.generationPointerPath, operationId)
+    deps.generationPointer.restoreRetained(operationId)
     const status = deps.controlPlane.markRolledBack(operationId, receiptDigest, rolledBackAt)
     await deps.admission.reopenSqlite({
       operationId,
@@ -736,7 +726,7 @@ export function createDatabaseMigrationRunner(deps: {
               break
             case 'switched': {
               const generationId = targetGenerationId(operationId)
-              retainPreviousPointer(operationId)
+              deps.generationPointer.retain(operationId)
               await deps.target.activateGeneration(generationId, now())
               refreshPointer(operationId)
               // The logical target owns the operation-scoped advisory-lock

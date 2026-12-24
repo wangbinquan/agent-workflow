@@ -27,7 +27,7 @@ import {
 } from './resolvers'
 import { readInventoryObject, statInventoryObject, type InventoryObjectReader } from './objects'
 import { contentByteFacts, skillTreeManifestBytes } from './treeDigest'
-import { verifyContentManifest } from './manifest'
+import { verifyContentManifest } from './manifestDocument'
 import { createContentManifestIndex } from './manifestIndex'
 
 interface Observation {

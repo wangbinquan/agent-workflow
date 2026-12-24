@@ -20,7 +20,7 @@ import {
   getRuntimeDriver,
   tryGetRuntimeDriver,
 } from '../src/modules/runtime-management/infrastructure/drivers'
-import type { RuntimeKind } from '../src/modules/runtime-management/infrastructure/drivers'
+import type { RuntimeKind } from '../src/modules/runtime-management/public/types'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
 const read = (rel: string): string => readFileSync(resolve(SRC, rel), 'utf8')

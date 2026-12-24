@@ -4,8 +4,8 @@ import { decodeRepositoryLaunchRef } from '../domain/repositoryLaunchRef'
 import type {
   FrozenRepositoryPreparationRef,
   RepositoryPreparationOperationRef,
-  WorkspacePreparationExecutionOutcome,
-} from '../public/types'
+} from '../domain/repositoryLaunchRef'
+import type { WorkspacePreparationExecutionOutcome } from '../public/types'
 import type {
   RepositoryPreparationJournal,
   RepositoryPreparationRecord,

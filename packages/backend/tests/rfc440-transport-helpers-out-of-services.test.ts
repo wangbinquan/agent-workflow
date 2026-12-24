@@ -51,7 +51,7 @@ describe('RFC-440 —— 引用与方向', () => {
     ]) {
       expect([path, specifiersOf(join(SRC, path)).sort()]).toEqual([
         path,
-        ['@/platform/logging/redact', '@agent-workflow/shared'],
+        ['@/platform/contracts/redact', '@agent-workflow/shared'],
       ])
     }
   })

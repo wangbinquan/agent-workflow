@@ -1,5 +1,5 @@
 import { ConflictError, NotFoundError } from '@/platform/errors/domainErrors'
-import type { RepositoryPreparationOperationRef } from '../public/types'
+import type { RepositoryPreparationOperationRef } from '../domain/repositoryLaunchRef'
 import type { RepositoryPreparationJournal } from './ports/repositoryPreparationJournal'
 
 export interface RepositoryPreparationCleanupEffects {

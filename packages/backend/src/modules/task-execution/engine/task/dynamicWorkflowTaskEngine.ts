@@ -1,5 +1,9 @@
-import type { DynamicWorkflowGenerationPort } from '../../application/ports/taskEngine'
-import type { TaskEngine, TaskEngineContext, TaskEngineOutcome } from '../../domain/taskEngine'
+import type {
+  DynamicWorkflowGenerationPort,
+  TaskEngine,
+  TaskEngineContext,
+} from '../../application/ports/taskEngine'
+import type { TaskEngineOutcome } from '../../domain/taskEngine'
 
 export class DynamicWorkflowTaskEngine implements TaskEngine {
   readonly kind = 'dw-generate' as const

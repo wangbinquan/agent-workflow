@@ -1,6 +1,6 @@
 import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
 import type { DatabaseGenerationFile } from '@/platform/persistence/generationValidation'
-import type { GenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
+import type { GenerationPointerV2 } from '@/platform/persistence/generationPointerDocument'
 import { EpochSwitchError, type EpochSwitchJournal } from './model'
 import { phaseIndex } from './transitions'
 import type { AutoUpgradeSession } from './autoUpgrade'

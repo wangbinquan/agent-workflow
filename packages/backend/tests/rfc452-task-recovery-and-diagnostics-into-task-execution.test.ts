@@ -8,6 +8,7 @@
 // ③ 诊断合同沿用原路由的编排：恢复审计与熔断态并发读取；诊断把实时扫描的通知转给接收者，再补上扫描没产出的未关闭行
 //    （`resolvedAt: null`，实时行在前）；告警详情解析与坏 JSON 回落沿用原语义。
 // ④ shared 的三个响应 schema 认得出合同的真实输出，也拒绝未知规则。
+import { runtimeCapabilityFacts } from '@/modules/runtime-management/composition/runtimeDrivers'
 import { describe, expect, test } from 'bun:test'
 import { join, relative, resolve } from 'node:path'
 import {
@@ -172,6 +173,7 @@ function diagnostics(recovery: TaskRecoveryOperations) {
     readModels: {} as TaskExecutionReadModels,
     nodeRunPrompts: {} as never,
     runtimeInventoryContent: {} as TaskRuntimeInventoryContent,
+    runtimes: runtimeCapabilityFacts,
   })
 }
 
@@ -182,6 +184,7 @@ describe('RFC-452 —— 诊断合同', () => {
       readModels: {} as TaskExecutionReadModels,
       nodeRunPrompts: {} as never,
       runtimeInventoryContent: {} as TaskRuntimeInventoryContent,
+      runtimes: runtimeCapabilityFacts,
     }
     const { recovery: _recovery, ...withoutRecovery } = complete
     const { runtimeInventoryContent: _content, ...withoutContent } = complete
@@ -190,8 +193,8 @@ describe('RFC-452 —— 诊断合同', () => {
     // @ts-expect-error the deployment's inventory content is required
     const missingContent: Parameters<typeof composeTaskDiagnostics>[0] = withoutContent
     expect([missingRecovery, missingContent].map((input) => Object.keys(input).sort())).toEqual([
-      ['nodeRunPrompts', 'readModels', 'runtimeInventoryContent'],
-      ['nodeRunPrompts', 'readModels', 'recovery'],
+      ['nodeRunPrompts', 'readModels', 'runtimeInventoryContent', 'runtimes'],
+      ['nodeRunPrompts', 'readModels', 'recovery', 'runtimes'],
     ])
     expect(Object.isFrozen(composeTaskDiagnostics(complete))).toBe(true)
   })

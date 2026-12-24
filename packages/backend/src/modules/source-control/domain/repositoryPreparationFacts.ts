@@ -5,12 +5,13 @@ import {
 } from '@agent-workflow/shared'
 import { z } from 'zod'
 import { sha256Hex } from '@/platform/contracts/hash'
-import type { CachedRepositoryRecord } from '../ports/repositoryWorkspaceStore'
 
 /** Content configuration identity. Cache paths, fetch clocks and secrets are not revisions. */
-export function repositoryPreparationRevision(
-  row: Pick<CachedRepositoryRecord, 'id' | 'urlHash' | 'defaultBranch'>,
-): string {
+export function repositoryPreparationRevision(row: {
+  readonly id: string
+  readonly urlHash: string
+  readonly defaultBranch: string | null
+}): string {
   return `sha256:${sha256Hex(canonicalJson({ version: 1, id: row.id, source: row.urlHash, defaultBranch: row.defaultBranch }))}`
 }
 

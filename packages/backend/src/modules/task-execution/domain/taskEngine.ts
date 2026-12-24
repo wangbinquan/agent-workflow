@@ -1,6 +1,4 @@
 import type { TaskWorkgroupConfig, DynamicWorkflowPhase } from '@agent-workflow/shared'
-import type { TaskExecutionContextRef } from '../application/ports/taskExecutionTopology'
-import type { ResolvedTaskDriveConfig } from '../application/drive/taskDriveTypes'
 
 export const TASK_ENGINE_KINDS = ['dag', 'workgroup-turns', 'dw-generate'] as const
 
@@ -64,16 +62,4 @@ export interface TaskEngineSnapshot {
   readonly workgroupId: string | null
   readonly workgroupConfig: TaskWorkgroupConfig | null
   readonly dynamicWorkflowPhase: DynamicWorkflowPhase | null
-}
-
-export interface TaskEngineContext {
-  readonly task: TaskEngineSnapshot
-  readonly execution: TaskExecutionContextRef
-  readonly signal: AbortSignal
-  readonly runtime: ResolvedTaskDriveConfig
-}
-
-export interface TaskEngine {
-  readonly kind: TaskEngineKind
-  drive(context: TaskEngineContext): Promise<TaskEngineOutcome>
 }

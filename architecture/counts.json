@@ -4,7 +4,7 @@
   "counts": {
     "application-direct-effect-files": {
       "max": 0,
-      "reason": "max=0: RFC-584 deletes the pre-RFC-503 intent maintenance copy (application/maintenance.ts, direct file-system effects); its tests drive the production commands, 1 -> 0, measured. max=1: RFC-554 moves integration's repository endpoint discovery HTTP adapter into infrastructure/codeHost (2 -> 1, measured; the intent maintenance cleanup stays on RFC-375's retention list). max=2: RFC-395 II-b T18 Q-2b live census decreases 3 -> 2; no growth authorized."
+      "reason": "max=0: RFC-736 asks domain/ and public/ too, measured 0. RFC-584 deletes the pre-RFC-503 intent maintenance copy (application/maintenance.ts, direct file-system effects); its tests drive the production commands, 1 -> 0, measured. max=1: RFC-554 moves integration's repository endpoint discovery HTTP adapter into infrastructure/codeHost (2 -> 1, measured; the intent maintenance cleanup stays on RFC-375's retention list). max=2: RFC-395 II-b T18 Q-2b live census decreases 3 -> 2; no growth authorized."
     },
     "backend-value-scc": {
       "max": 0,
@@ -123,8 +123,8 @@
       "reason": "max=0: RFC-735 adds the rule that a binding does not take its own module's adapters or assembly (RFC-294 design §3 rule 3); the six imports it found in three files (the sign-in routes of identity-access, the CrewStation event route of integration) are ports the composition hands in now (6 -> 0, measured); and the rule that only the assembly takes a binding of its module, which one retired lock asked of one folder (0, measured). max=0: RFC-681 (RFC-294 S15 batch 4a) types the task creation split's seven rows as structural domain types (domain/taskCreationRows.ts) and deletes task-execution application/ports/taskSplit.ts, the one registered application persistence type use (1 -> 0, measured). max=1: RFC-661 (RFC-294 S19; review-2026-12-06 F32) keys the layer rules to the persistence surface; the one application type use (task-execution application/ports/taskSplit.ts types the creation split by PersistenceTables insert rows) is registered with successor RFC-294 S15 (0 -> 1, measured); every other surface edge from domain / application / engine / inbound fails. max=0: RFC-553 (RFC-294 S9 ninth step) settles the last one (the fusion routes took task-execution's inbound projection); a module file reaching another context's internal layer fails here. max=1: RFC-395 II-b T18 source census decreases 2 -> 1; no growth authorized."
     },
     "names-forwarded-elsewhere": {
-      "max": 118,
-      "reason": "max=118: RFC-735 (RFC-733 design §1.3) — names a file offers a second time (`export … from`, or an import exported again) outside the places for it: a module's public/, a composition, application/ports and application/adapters, and two named files. Measured after 359 -> 118 (whole forwarding files are RFC-734's, at zero). An importer names the file that declares; lower only."
+      "max": 112,
+      "reason": "max=112: RFC-736 — a type stands in the innermost layer that uses it and its importers name that file (the runtime kind, the ownership token). RFC-735 (RFC-733 design §1.3) — names a file offers a second time (`export … from`, or an import exported again) outside the places for it: a module's public/, a composition, application/ports and application/adapters, and two named files. Measured after 359 -> 118 (whole forwarding files are RFC-734's, at zero). An importer names the file that declares; lower only."
     },
     "node-runs-insert-sites": {
       "max": 1,
@@ -139,8 +139,8 @@
       "reason": "max=0: RFC-735 — operations and getters that a port, a service, a class or a value without a named type declares in the backend and no production file, script, end-to-end test or system mock calls (`<path>#<type or class>.<operation>`; tests/architecture/operationCallers.ts, syntax only: an operation whose name another type has too is not found). Test seams say so in their name (`…ForTests`) and are listed in rfc735-operation-callers.test.ts; the frozen sources of the released upgrade paths are not counted. 89 -> 0, measured. Delete the operation with its implementation, or move what only a test needs to tests/helpers; no growth authorized."
     },
     "outward-layer-imports": {
-      "max": 23,
-      "reason": "max=23: RFC-735 — imports of `domain/` from its own module's outer layers, from another module by value or from a platform folder with effects (15), and of `public/` from its own module's implementations or assembly (8); RFC-294 design §3 and §3.2. Only the retired lock of development-automation asked this, for one module. Listed one by one in rfc376-structural-guards.test.ts; lower only."
+      "max": 0,
+      "reason": "max=0: RFC-736 (RFC-294 design §3, §3.2) — imports of `domain/` from its own module's outer layers, from another module by value or from a platform folder outside the neutral ones; of `public/` from its own module's implementations or assembly; and values that `domain/` or `application/` takes from a platform file that loads an effect (files, processes, network, a database client). 23 and 8 -> 0, measured; no growth authorized."
     },
     "platform-to-modules-file-pairs": {
       "max": 0,

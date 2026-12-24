@@ -16,6 +16,7 @@ export function unusedAgentFamily(): TaskAgentRunFamily {
       resolve: unusedTaskRunEffect,
       ofSession: unusedTaskRunEffect,
       internal: unusedTaskRunEffect,
+      sessionNotFound: unusedTaskRunEffect,
     }),
     materialReferences: Object.freeze({ references: unusedTaskRunEffect }),
     open: unusedTaskRunEffect,

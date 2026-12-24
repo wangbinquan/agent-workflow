@@ -61,7 +61,7 @@ import { createTaskExecutionResourceBinding } from '../../src/modules/task-execu
 import { runGit } from '../../src/platform/execution/local/gitProcess'
 import { sqliteMemoryInjectionQueries } from './memoryInjection'
 import { composeRuntimeRegistryOperations } from './runtimeRegistryComposition'
-import { createWorkgroupClarifyAskGate } from '../../src/modules/collaboration/public/participants'
+import { createWorkgroupClarifyAskGate } from '../../src/modules/collaboration/composition'
 import { composeWorkgroupTaskRoomClarifyParticipantFactory } from '../../src/modules/collaboration/composition/workgroupTaskRoomClarify'
 import { composeWorkgroupTurnsOperations } from '../../src/modules/task-execution/composition/workgroupTurns'
 import { composeWorkgroupHostLedgerParticipantFactory } from '../../src/modules/task-execution/composition/workgroupHostLedger'

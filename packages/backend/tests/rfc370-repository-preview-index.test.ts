@@ -1,7 +1,6 @@
 // RFC-370 A4: a selected index owns acquisition/release; AW retains candidate selection.
 import { describe, expect, test } from 'bun:test'
-// RFC-725: the RFC-308 binder left `composition.ts`; fixtures take the module's own.
-import { bindRepositoryCommitParticipant } from '@/modules/source-control/application/repositoryCommitParticipant'
+import { readRepositoryCommitPreview } from '@/modules/source-control/application/repositoryCommit'
 import type {
   RepositoryPreviewIndexPort,
   RepositoryPreviewIndexScope,
@@ -59,16 +58,12 @@ describe('RFC-370 selected repository preview index', () => {
         }
       },
     }
-    const participant = bindRepositoryCommitParticipant({
+    let settled = false
+    const pending = readRepositoryCommitPreview({
       repoPath: 'workspace://selected-preview',
       configuredPatterns: ['*.tmp'],
       previewIndex: port,
-      runGit: async () => {
-        throw new Error('preview must use the selected index')
-      },
-    })
-    let settled = false
-    const pending = participant.preview().finally(() => {
+    }).finally(() => {
       settled = true
     })
     try {
@@ -127,11 +122,11 @@ describe('RFC-370 selected repository preview index', () => {
           }
         },
       }
-      const result = await bindRepositoryCommitParticipant({
+      const result = await readRepositoryCommitPreview({
         repoPath: 'workspace://selected-failure',
         configuredPatterns: ['*.tmp'],
         previewIndex: port,
-      }).preview()
+      })
       expect(result).toEqual({ ok: false, error: `${message}: selected index failure` })
       expect(releases).toBe(1)
       const last = calls.at(-1)!.args
@@ -141,24 +136,18 @@ describe('RFC-370 selected repository preview index', () => {
     })
   }
 
-  test('propagates acquisition failure without invoking a local Git fallback', async () => {
+  test('propagates an acquisition failure as it is', async () => {
     const failure = new Error('selected index unavailable')
-    let physicalCalls = 0
     const port: RepositoryPreviewIndexPort = {
       async withIndex() {
         throw failure
       },
     }
-    const pending = bindRepositoryCommitParticipant({
+    const pending = readRepositoryCommitPreview({
       repoPath: 'workspace://unavailable',
       previewIndex: port,
-      runGit: async () => {
-        physicalCalls++
-        return { stdout: '', stderr: '', exitCode: 0 }
-      },
-    }).preview()
+    })
     await expect(pending).rejects.toBe(failure)
-    expect(physicalCalls).toBe(0)
   })
 
   test('an operation rejection waits for release and retains the exact error', async () => {
@@ -180,11 +169,10 @@ describe('RFC-370 selected repository preview index', () => {
         }
       },
     }
-    const pending = bindRepositoryCommitParticipant({
+    const pending = readRepositoryCommitPreview({
       repoPath: 'workspace://rejected',
       previewIndex: port,
     })
-      .preview()
       .then(
         (value) => ({ ok: true as const, value }),
         (error: unknown) => ({ ok: false as const, error }),

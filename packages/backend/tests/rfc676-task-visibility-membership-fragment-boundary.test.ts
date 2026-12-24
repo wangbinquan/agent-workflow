@@ -558,7 +558,7 @@ describe('RFC-676 ④ the wiring: composition hands them over, bootstrap hands t
         return []
       }
     })
-    expect(files.length).toBeGreaterThanOrEqual(55)
+    expect(files.length).toBeGreaterThanOrEqual(54)
     expect(
       files.flatMap((path) =>
         publicExports(slash(relative(MODULES, path)), readFileSync(path, 'utf8')),

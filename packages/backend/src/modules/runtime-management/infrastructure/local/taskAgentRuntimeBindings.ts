@@ -4,6 +4,7 @@ import type {
   TaskAgentRuntimeBindings,
 } from '../../application/ports/taskAgentRuntimeBindings'
 import type { AgentMaterialContentReference } from '../../application/ports/agentMaterial'
+import { getRuntimeDriver } from '../drivers'
 import type { RuntimeExecutionQueries } from '../../public/queries'
 import type { TaskRuntimeFreezePersistence } from '../../application/ports/taskRuntimeFreezePersistence'
 import {
@@ -57,6 +58,8 @@ export function createLocalTaskAgentRuntimeBindings(input: {
     }
   }
   const bindings: TaskAgentRuntimeBindings = Object.freeze<TaskAgentRuntimeBindings>({
+    sessionNotFound: (kind, stderrTail) =>
+      getRuntimeDriver(kind).detectSessionNotFound?.(stderrTail),
     async resolve(nodeRunId, agentRuntime, defaultRuntime, inheritFrom) {
       // Keep the original configuration await outside the freeze transaction.
       // Its failure, fallback and current-config compatibility are unchanged.

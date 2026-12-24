@@ -42,7 +42,8 @@ export interface AgentExecutionSink {
 
 export interface AgentExecutionRequest {
   readonly timeoutMs?: number
-  readonly termGraceMs?: number
+  /** How long an execution told to stop may take before it is stopped by force. */
+  readonly termGraceMs: number
   readonly signal?: AbortSignal
   /** Last product admission immediately before the execution starts. */
   readonly beforeStart?: () => void | Promise<void>
@@ -82,13 +83,9 @@ export interface AgentExecutionOutcome {
   /** A start acknowledgement rejected; the execution was aborted for it. */
   readonly acknowledgeError?: unknown
   /** Operator-facing explanation when the execution could not be reaped. */
-  unreapedMessage(deadlineMs: number): string
+  unreapedMessage(): string
   /** Log the unreaped execution for manual cleanup. */
-  reportUnreaped(input: {
-    readonly nodeRunId: string
-    readonly deadlineMs: number
-    readonly log: Logger
-  }): void
+  reportUnreaped(input: { readonly nodeRunId: string; readonly log: Logger }): void
   /** Settle the durable execution and any task effect after the caller
    * committed its projection; a no-op for untracked native execution. */
   settle(): Promise<void>

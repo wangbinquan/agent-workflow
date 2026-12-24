@@ -5,14 +5,14 @@
 // and the lifecycle repair's `S1.recreate-doc-version` (`createTaskRepairOperations`). Recorded at HEAD 2dbd602 (before
 // the dispatch moved to application; the same entry points existed there) into
 // `tests/fixtures/rfc687-review-dispatch-goldens.json` and replayed on the moved code (the test's header names
-// what RFC-734 re-recorded).
+// what RFC-734 and RFC-736 re-recorded).
 //
 // Per call it keeps the outcome (the response's hash, or the error's class, code, category, message and details), every
 // side event in order — the task-keyed review mutation lock (request, enter, exit), task-execution's participant factory
 // calls and participant calls (with the handle they were given: root or transaction, and their arguments), the owner
-// fence (handle, context, clock), `withTaskExecutionWrite`, the ambient context lookup, the port artifact reader's
-// selection and reads, the upstream agent profile reads, the document body file writes, the committed body reads, the
-// command context builds (their input), the gate open preparation and finalisation (their input), the gate park (its
+// fence (handle, context, clock), the ambient context lookup, the port artifact reader's selection and reads, the
+// upstream agent profile reads, the document body file writes, the committed body reads, the command context builds
+// (their input), the gate open preparation and finalisation (their input), the gate park (its
 // whole argument object: which keys, the handle, the context, the clock or its absence), the content releases, the
 // after-commit publication, the collaboration fact hints and their sink, clock draws (`Date.now`, except the PostgreSQL
 // runtime's own connection bookkeeping) and id draws (`ulid`) made by backend source — each with the number of statements
@@ -61,7 +61,6 @@ import {
   type CanonicalContinuationRequest,
 } from '@/modules/task-execution/domain/executionIntent'
 import { ReviewNodeExecutor } from '@/modules/task-execution/engine/node/review/reviewNodeExecutor'
-import * as taskCommands from '@/modules/task-execution/public/commands'
 import * as taskParticipants from '@/modules/task-execution/public/participants'
 import type { TaskExecutionContextRef } from '@/modules/task-execution/public/commands'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
@@ -265,11 +264,8 @@ const ORIGINAL = {
   now: Date.now,
   // RFC-711: the legacy fixtures' shared queue (collaboration takes it from the bindings, wrapped below).
   queue: testReviewMutationQueue,
-  fence: taskParticipants.fenceTaskWrite,
-  write: taskParticipants.withTaskExecutionWrite,
   current: taskParticipants.currentTaskExecutionContext,
   select: taskParticipants.selectPortArtifactReader,
-  park: taskCommands.parkPreparedHumanGate,
   prepare: commandEntriesModule.prepareReviewGateOpen,
   finalize: commandEntriesModule.finalizeCommittedHumanGate,
   commandContext: commandContextModule.createCollaborationCommandContext,
@@ -338,29 +334,6 @@ const recordingQueue: typeof testReviewMutationQueue = Object.freeze({
 mock.module('./reviewMutationQueue', () => ({ testReviewMutationQueue: recordingQueue }))
 mock.module('@/modules/task-execution/public/participants', () => ({
   ...taskParticipants,
-  fenceTaskWrite: (...args: Parameters<typeof taskParticipants.fenceTaskWrite>) => {
-    const [tx, input] = args
-    ev('fence', {
-      handle: handleOf(tx),
-      taskId: input.taskId,
-      context: contextSummary(input.context),
-      // The keys given, not their order (an argument object is read by name).
-      keys: Object.keys(input).sort(),
-      now: 'now' in input ? input.now : '<absent>',
-    })
-    // No extra wait unless a hook is armed (the fence's own timing is HEAD's).
-    if (state.hook?.call === 'fence')
-      return runHook('fence').then(() => {
-        contended('fence')
-        return ORIGINAL.fence(...args)
-      })
-    contended('fence')
-    return ORIGINAL.fence(...args)
-  },
-  withTaskExecutionWrite: <T>(db: PersistenceDb, body: (tx: never) => Promise<T>): Promise<T> => {
-    ev('withTaskExecutionWrite', { handle: handleOf(db) })
-    return ORIGINAL.write(db, body as never) as Promise<T>
-  },
   currentTaskExecutionContext: (taskId: string) => {
     const context = ORIGINAL.current(taskId)
     ev('context.current', { taskId, context: contextSummary(context) })
@@ -371,22 +344,6 @@ mock.module('@/modules/task-execution/public/participants', () => ({
   ) => {
     ev('artifacts.select')
     return ORIGINAL.select(reader)
-  },
-}))
-mock.module('@/modules/task-execution/public/commands', () => ({
-  ...taskCommands,
-  parkPreparedHumanGate: (input: Parameters<typeof taskCommands.parkPreparedHumanGate>[0]) => {
-    ev('park', {
-      // The keys given, not their order (an argument object is read by name).
-      keys: Object.keys(input).sort(),
-      handle: handleOf(input.db),
-      prepared: input.prepared,
-      executionContext: contextSummary(input.executionContext),
-      now: 'now' in input ? input.now : '<absent>',
-      humanGateOpen: typeof input.humanGateOpen,
-      content: input.content === undefined ? 'absent' : 'given',
-    })
-    return ORIGINAL.park(input)
   },
 }))
 mock.module('@/modules/collaboration/application/commandEntries', () => ({
@@ -486,6 +443,42 @@ function participants(): TaskExecutionParticipantBindings {
   const base = o2Ports(state.db as PersistenceDb).taskExecutionParticipants
   const out: Record<string, unknown> = { ...base }
   out.reviewMutationQueue = recordingQueue
+  out.fenceTaskWrite = (
+    ...args: Parameters<TaskExecutionParticipantBindings['fenceTaskWrite']>
+  ) => {
+    const [tx, input] = args
+    ev('fence', {
+      handle: handleOf(tx),
+      taskId: input.taskId,
+      context: contextSummary(input.context),
+      // The keys given, not their order (an argument object is read by name).
+      keys: Object.keys(input).sort(),
+      now: 'now' in input ? input.now : '<absent>',
+    })
+    // No extra wait unless a hook is armed (the fence's own timing is HEAD's).
+    if (state.hook?.call === 'fence')
+      return runHook('fence').then(() => {
+        contended('fence')
+        return base.fenceTaskWrite(...args)
+      })
+    contended('fence')
+    return base.fenceTaskWrite(...args)
+  }
+  out.parkPreparedHumanGate = (
+    input: Parameters<TaskExecutionParticipantBindings['parkPreparedHumanGate']>[0],
+  ) => {
+    ev('park', {
+      // The keys given, not their order (an argument object is read by name).
+      keys: Object.keys(input).sort(),
+      handle: handleOf(input.db),
+      prepared: input.prepared,
+      executionContext: contextSummary(input.executionContext),
+      now: 'now' in input ? input.now : '<absent>',
+      humanGateOpen: typeof input.humanGateOpen,
+      content: input.content === undefined ? 'absent' : 'given',
+    })
+    return base.parkPreparedHumanGate(input)
+  }
   for (const [key, value] of Object.entries(base)) {
     if (typeof value !== 'function' || !key.startsWith('create')) continue
     out[key] = (...args: unknown[]) => {

@@ -8,7 +8,7 @@ import {
   type ReadChannelSource,
   type WorkflowReadLens,
 } from '@agent-workflow/shared'
-import { redactSensitiveString } from '@/platform/logging/redact'
+import { redactSensitiveString } from '@/platform/contracts/redact'
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)

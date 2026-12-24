@@ -10,9 +10,9 @@ import { testTaskTerminalWatch } from './taskTerminalWatch'
 import { taskExecutionParticipants } from './taskExecutionParticipantBindings'
 import { composeTaskMemorySnapshotPort } from '@/modules/memory/composition'
 import { composeCollaborationTaskRolePolicy } from '@/modules/resource-catalog/composition'
-import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import {
   composeCollaborationRepairPorts,
+  composeHumanGateOpenParticipantFactory,
   composeTaskReviewersPort,
   composeTaskClarifyDirectiveRouteOperations,
 } from '@/modules/collaboration/composition'
@@ -97,7 +97,7 @@ import { createIdentityAccessRuntime } from '@/modules/identity-access/compositi
 import { createTaskDagCollaborationOperations } from '@/modules/collaboration/infrastructure/taskDagCollaborationOperations'
 import { createCollaborationRuntimeMechanics } from '@/modules/collaboration/infrastructure/collaborationRuntimeMechanics'
 import { createTaskDeletionCollaborationParticipantInTx } from '@/modules/collaboration/infrastructure/taskDeletionParticipant'
-import { createWorkgroupClarifyAskGate } from '@/modules/collaboration/public/participants'
+import { createWorkgroupClarifyAskGate } from '@/modules/collaboration/composition'
 import { composeWorkgroupTaskRoomClarifyParticipantFactory } from '@/modules/collaboration/composition/workgroupTaskRoomClarify'
 import { composeTaskExecutionResourceBinding } from '@/modules/resource-catalog/composition/taskExecution'
 import { composeWorkgroupTurnsOperations } from '@/modules/task-execution/composition/workgroupTurns'

@@ -53,7 +53,7 @@ import {
 import { hardenGitArgs } from '@/platform/execution/local/gitHardening'
 import { createLogger } from '@/platform/logging/logger'
 import { leaseGitCredential } from '@/platform/execution/local/gitCredentialLease'
-import { redactSensitiveString } from '@/platform/logging/redact'
+import { redactSensitiveString } from '@/platform/contracts/redact'
 import { Paths } from '@/platform/configuration/installationPaths'
 import { resolveSubmoduleParams } from '@/modules/source-control/infrastructure/local/submoduleParams'
 import {

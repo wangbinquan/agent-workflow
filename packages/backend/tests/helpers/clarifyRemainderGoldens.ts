@@ -79,7 +79,7 @@ import { createClarifyFollowupStore } from '@/modules/collaboration/infrastructu
 import { createCollaborationRouteOperations } from '@/modules/collaboration/infrastructure/collaborationRouteOperations'
 import { createHumanGateTerminalSweepCommand } from '@/modules/collaboration/infrastructure/humanGateTerminalSweep'
 import type { TaskExecutionParticipantBindings } from '@/modules/collaboration/infrastructure/taskExecutionParticipantBindings'
-import { createWorkgroupClarifyAskGate } from '@/modules/collaboration/public/participants'
+import { createWorkgroupClarifyAskGate } from '@/modules/collaboration/composition'
 import { createTaskLifecycleDurableConsumerDefinitions } from '@/modules/task-execution/application/taskLifecycleConsumers'
 import { createWorkgroupTurnsPersistence } from '@/modules/task-execution/infrastructure/workgroupTurnsPersistence'
 import { configureLogger, setLoggerStdoutWriterForTest } from '@/platform/logging/logger'

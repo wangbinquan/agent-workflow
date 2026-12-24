@@ -7,7 +7,7 @@ import type { TaskExecutionContext } from '../application/taskExecutionContext'
 import { createCodeHostEffectAttemptObserver } from '../application/codeHostEffectObserver'
 import { resolveSchedulerRunRow } from '../application/resolveSchedulerRunRow'
 import { resolveUpstreamInputs } from '../application/nodeInputs'
-import { prepareConsumedInputs } from '../infrastructure/consumedInputsParticipant'
+import { prepareConsumedInputs } from '../application/consumedInputs'
 import { nodeRunLedger } from './executionMechanismBindings'
 
 type CodeHostNodeExecutionBinding = Pick<

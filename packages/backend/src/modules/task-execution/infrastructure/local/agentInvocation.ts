@@ -19,6 +19,7 @@ import type {
   AgentMaterialEvidence,
   AgentMaterialWorkspace,
 } from '@/modules/runtime-management/public/participants'
+import { FINAL_REAP_MARGIN_MS } from '@/platform/execution/local/managedProcess'
 import type { DeclaredInjectionManifest } from '@agent-workflow/shared'
 
 /** RFC-491: a compiled native plan as task execution reads it — command, environment, stdin, the two lifecycle hooks,
@@ -152,6 +153,8 @@ export function bindNativeAgentInvocation(input: {
               projection: native.projection!,
               resourceKeys: (description) => description.resourceKeys,
             })
+      // The child is given up this long after it was told to stop: the caller's grace, then the process's own margin.
+      const reapDeadlineMs = request.termGraceMs + FINAL_REAP_MARGIN_MS
       const protocol = input.protocol
       const interpret = (line: string): AgentExecutionRecord => {
         const observation = protocol.observeSystemEvent?.(line)
@@ -170,7 +173,7 @@ export function bindNativeAgentInvocation(input: {
         materialRef: native.materialRef,
         workspaceRef: native.workspaceRef,
         ...(request.timeoutMs !== undefined ? { timeoutMs: request.timeoutMs } : {}),
-        ...(request.termGraceMs !== undefined ? { termGraceMs: request.termGraceMs } : {}),
+        termGraceMs: request.termGraceMs,
         ...(request.signal !== undefined ? { abortSignal: request.signal } : {}),
         ...(processEffect !== undefined || request.beforeStart !== undefined
           ? {
@@ -225,8 +228,9 @@ export function bindNativeAgentInvocation(input: {
         ...(result.drainTimedOut === undefined ? {} : { drainTimedOut: result.drainTimedOut }),
         ...(result.cleanupFailed === undefined ? {} : { cleanupFailed: result.cleanupFailed }),
         ...(acknowledgeError === undefined ? {} : { acknowledgeError }),
-        unreapedMessage: (deadlineMs) => native.unreapedMessage(result, deadlineMs),
-        reportUnreaped: (details) => native.reportUnreaped(result, details),
+        unreapedMessage: () => native.unreapedMessage(result, reapDeadlineMs),
+        reportUnreaped: (details) =>
+          native.reportUnreaped(result, { ...details, deadlineMs: reapDeadlineMs }),
         settle: async () => {
           await processEffect?.settle(result)
         },

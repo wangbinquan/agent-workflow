@@ -20,7 +20,7 @@ import type {
   RepositoryCandidateFileFacts,
   RepositoryCandidateWorkspace,
 } from '../../application/ports/repositoryCandidateEffects'
-import type { RepositoryGit } from '../../application/repositoryCommit'
+import type { RepositoryGit } from '../../application/ports/repositoryGit'
 
 function fileFacts(stat: Stats): RepositoryCandidateFileFacts {
   return {

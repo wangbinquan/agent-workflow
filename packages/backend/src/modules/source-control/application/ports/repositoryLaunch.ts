@@ -4,13 +4,15 @@ import type {
   RequestAuthority,
 } from '../../../identity-access/public/participants'
 import type {
-  PublicRepositorySourceInput,
   SealedPublicRepositorySourceRef,
-  RepositoryLaunchSource,
   FrozenRepositoryPreparationRef,
   RepositoryPreparationOperationRef,
-  WorkspacePreparationExecutionOutcome,
   AuthorizedWorkspaceSnapshotRef,
+} from '../../domain/repositoryLaunchRef'
+import type {
+  PublicRepositorySourceInput,
+  RepositoryLaunchSource,
+  WorkspacePreparationExecutionOutcome,
   WorkspaceListRequest,
   WorkspaceReadRequest,
   WorkspaceEntryPage,

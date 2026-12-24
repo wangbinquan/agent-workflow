@@ -15,7 +15,7 @@ import type {
   TargetRow,
 } from '@/platform/persistence/migration/conversion/types'
 import { canonicalSchemaJson } from '@/platform/persistence/schema/canonical'
-import { redactSensitiveString } from '@/platform/logging/redact'
+import { redactSensitiveString } from '@/platform/contracts/redact'
 import {
   decodeRequestedSourceJson,
   encodeRequestedSource,

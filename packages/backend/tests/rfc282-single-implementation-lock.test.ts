@@ -22,7 +22,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 
-import { RUNTIME_KINDS } from '@/modules/runtime-management/infrastructure/drivers'
+import { RUNTIME_KINDS } from '@/modules/runtime-management/domain/runtimeProfile'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
 

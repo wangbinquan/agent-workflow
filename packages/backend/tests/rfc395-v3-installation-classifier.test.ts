@@ -10,7 +10,7 @@ import {
 } from '@/modules/system-operations/domain/epochSwitch/classification'
 import { createEpochInstallationProbe } from '@/modules/system-operations/infrastructure/epochSwitch/installationProbe'
 import { createEpochSwitchJournal } from '@/modules/system-operations/domain/epochSwitch/model'
-import { parseGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
+import { parseGenerationPointerV2 } from '@/platform/persistence/generationPointerDocument'
 import { join } from 'node:path'
 import { fixtureDigest, plannedFixture } from './helpers/rfc395V3SwitchFixture'
 

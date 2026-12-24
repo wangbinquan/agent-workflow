@@ -178,7 +178,7 @@ describe('S-15 guard: SIGTERM→SIGKILL escalation + group kill (managedProcess.
     )
     // RFC-370 M1: the invocation's outcome carries the report and message.
     expect(runnerSrc).toContain('runResult.reportUnreaped({')
-    expect(runnerSrc).toContain('runResult.unreapedMessage(graceMs + FINAL_REAP_MARGIN_MS)')
+    expect(runnerSrc).toContain('errorMessage = runResult.unreapedMessage()')
     expect(runnerSrc).toContain("runResult.result === 'unreaped'")
   })
 })

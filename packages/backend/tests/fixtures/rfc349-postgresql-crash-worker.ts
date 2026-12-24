@@ -15,6 +15,7 @@ import {
   type DatabaseMigrationControlPlane,
 } from '@/modules/system-operations/application/databaseMigrationControlPlane'
 import { createDatabaseMigrationRunner } from '@/modules/system-operations/application/databaseMigrationRunner'
+import { createFileDatabaseGenerationPointer } from '@/modules/system-operations/infrastructure/fileDatabaseGenerationPointer'
 import { createFileDatabaseMigrationArtifactStore } from '@/modules/system-operations/infrastructure/fileDatabaseMigrationArtifactStore'
 import { createFileDatabaseMigrationStore } from '@/modules/system-operations/infrastructure/fileDatabaseMigrationStore'
 import { createSqliteMigrationSafetyBackup } from '@/modules/system-operations/infrastructure/sqliteMigrationSafetyBackup'
@@ -255,7 +256,7 @@ async function main(): Promise<void> {
       },
       safetyBackup: createSqliteMigrationSafetyBackup(createFileSnapshotTracker()),
       artifacts: createFileDatabaseMigrationArtifactStore({ operationsRoot }),
-      generationPointerPath: pointerPath,
+      generationPointer: createFileDatabaseGenerationPointer(pointerPath),
       chunkRows: 25,
     })
     const accepting = await runner.run(OPERATION_ID)

@@ -24,9 +24,9 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import {
   captureContentManifest,
-  verifyContentManifest,
   type InventoryFileSystem,
 } from '@/platform/content/inventory/manifest'
+import { verifyContentManifest } from '@/platform/content/inventory/manifestDocument'
 import {
   inventoryHomePath,
   inventoryManifestPath,

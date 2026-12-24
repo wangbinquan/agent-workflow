@@ -13,7 +13,6 @@ import {
   crossContextInternalPairs,
   offDagOfferedPairs,
   platformModulePairs,
-  applicationEffectFiles,
   compositionForbiddenFiles,
   deploymentBranchSites,
   directIntervalSites,
@@ -23,6 +22,8 @@ import {
   exactAllowlist,
   checkCounts,
   gateViolationSets,
+  innerEffectFiles,
+  loadedFiles,
   moduleLayerViolations,
   persistenceTableExports,
   PERSISTENCE_SURFACE,
@@ -31,6 +32,7 @@ import {
   COMMAND_ENTRIES,
   SQLITE_CLIENT_ROOT,
   stronglyConnected,
+  type GateCorpus,
 } from './rfc294Gates'
 import { EXPORT_READER_ROOTS } from './exportReaders'
 import { OFFERED_CONTEXT_EDGES } from './rfc294Target'
@@ -144,31 +146,9 @@ const KNOWN: Readonly<Record<string, readonly string[]>> = {
   ],
   'outward-layer-imports': [
     // RFC-735: `domain/` and `public/` take nothing from the layers around them (RFC-294 design §3, §3.2). Only the lock of
-    // development-automation said so; the rule asks it of every module. What it found is listed, lower only: a type moves
-    // to the domain that uses it, an implementation is bound by the composition instead of offered by `public/`.
-    'packages/backend/src/modules/collaboration/public/participants.ts|../infrastructure/workgroupClarifyAskGate',
-    'packages/backend/src/modules/resource-catalog/domain/tokenReadRedaction.ts|@/platform/logging/redact',
-    'packages/backend/src/modules/resource-catalog/domain/workflowValidator.ts|../public/types',
-    'packages/backend/src/modules/runtime-management/domain/runtimeProfile.ts|../public/types',
-    'packages/backend/src/modules/runtime-management/public/queries.ts|../infrastructure/mcpTestEligibility',
-    'packages/backend/src/modules/runtime-management/public/queries.ts|../infrastructure/runtimeProtocolFacts',
-    'packages/backend/src/modules/source-control/domain/repositoryLaunchRef.ts|../public/types',
-    'packages/backend/src/modules/source-control/domain/repositoryPreparationFacts.ts|../ports/repositoryWorkspaceStore',
-    'packages/backend/src/modules/task-execution/domain/ownership.ts|../public/participants',
-    'packages/backend/src/modules/task-execution/domain/portArtifacts.ts|../application/ports/portArtifactContent',
-    'packages/backend/src/modules/task-execution/domain/taskCreation.ts|../application/ports/taskCreation',
-    'packages/backend/src/modules/task-execution/domain/taskCreation.ts|../application/ports/taskExecutionGenerations',
-    'packages/backend/src/modules/task-execution/domain/taskCreationRows.ts|../application/ports/taskCreation',
-    'packages/backend/src/modules/task-execution/domain/taskCreationRows.ts|../application/ports/taskExecutionGenerations',
-    'packages/backend/src/modules/task-execution/domain/taskEngine.ts|../application/drive/taskDriveTypes',
-    'packages/backend/src/modules/task-execution/domain/taskEngine.ts|../application/ports/taskExecutionTopology',
-    'packages/backend/src/modules/task-execution/domain/tokenReadRedaction.ts|@/platform/logging/redact',
-    'packages/backend/src/modules/task-execution/domain/workflowSyncPreview.ts|../application/ports/nodeRunQueries',
-    'packages/backend/src/modules/task-execution/public/commands.ts|../composition/humanGate',
-    'packages/backend/src/modules/task-execution/public/participants.ts|../composition/ownedTaskMutation',
-    'packages/backend/src/modules/task-execution/public/participants.ts|../composition/portArtifacts',
-    'packages/backend/src/modules/task-execution/public/participants.ts|../infrastructure/consumedInputsParticipant',
-    'packages/backend/src/modules/task-execution/public/types.ts|../composition/taskArchiveMaintenance',
+    // development-automation said so; the rule asks it of every module.
+    // RFC-736: the 23 it found then are settled, and the rule asks one thing more, of `application/` as well: no value from
+    // a platform file that loads an effect. Eight such imports stood in six application files; they went with them.
   ],
   'composition-forbidden-import-files': [
     // RFC-518: the last twelve (RFC-370 task-image and hosted adapters) moved to infrastructure/crewstation.
@@ -235,9 +215,10 @@ const SUCCESSORS: Readonly<Record<string, { successor: string; reason: string }>
       'Zero since RFC-735: name the port in application/ports and let the composition hand the adapter in.',
   },
   'outward-layer-imports': {
-    successor: 'RFC-294 W9-D',
+    successor: 'RFC-736',
     reason:
-      'Declare the type in the domain, or bind the implementation in the composition; lower only.',
+      'Zero since RFC-736: declare the type in the innermost layer that uses it, bind the implementation in the ' +
+      'composition, and keep a pure platform function out of the file that touches files, processes or the network.',
   },
   'composition-forbidden-import-files': {
     successor: 'RFC-370 closure / RFC-294 S6',
@@ -506,21 +487,24 @@ describe('RFC-376 G6 application direct effects', () => {
     'worker_threads',
     'cluster',
     'bun:sqlite',
+    'bun:ffi',
+    'drizzle-orm/bun-sql',
+    'drizzle-orm/bun-sqlite',
   ])('forbidden value import %s and type-only exemption', (specifier) => {
     expect(
-      applicationEffectFiles(
+      innerEffectFiles(
         fixture('modules/a/application/probe.ts', `import * as x from '${specifier}'`),
       ),
     ).toHaveLength(1)
     expect(
-      applicationEffectFiles(
+      innerEffectFiles(
         fixture('modules/a/application/probe.ts', `import type { X } from '${specifier}'`),
       ),
     ).toEqual([])
   })
   test.each(SYNTAX)('all import syntax respects erased types: %s', (syntax, kind) => {
     expect(
-      applicationEffectFiles(
+      innerEffectFiles(
         fixture('modules/a/application/probe.ts', syntax.replace('TARGET', 'node:fs')),
       ),
     ).toHaveLength(kind === 'value' ? 1 : 0)
@@ -540,29 +524,37 @@ describe('RFC-376 G6 application direct effects', () => {
     'process.kill(1)',
     'process.exit(0)',
     'process.chdir(x)',
+    'return options.fetch ?? fetch',
+    'const Socket = options.socket || WebSocket',
   ])('direct call %s is an effect', (code) => {
     expect(
-      applicationEffectFiles(
+      innerEffectFiles(
         fixture('modules/a/application/probe.ts', `export function run() { ${code} }`),
       ),
     ).toHaveLength(1)
   })
-  test('injected calls, local names, prose and infrastructure are allowed', () => {
+  // RFC-736: until then only `application/` was asked; a rule or a public entry with an effect of its own was seen by chance.
+  test.each(['domain', 'application', 'public'])('%s is asked', (layer) => {
+    for (const code of ["import { readFileSync } from 'node:fs'", 'await fetch(url)'])
+      expect(innerEffectFiles(fixture(`modules/a/${layer}/probe.ts`, code))).toHaveLength(1)
+  })
+  test('injected calls, local names, prose and the outer layers are allowed', () => {
     expect(
-      applicationEffectFiles(
+      innerEffectFiles(
         fixture(
           'modules/a/application/probe.ts',
-          'export function run(fetch: Port) { fetch(x); port.fetch(x); } const note = "Bun.spawn()"',
+          'export function run(fetch: Port) { fetch(x); port.fetch(x); return other ?? fetch } const note = "Bun.spawn()"',
         ),
       ),
     ).toEqual([])
+    for (const layer of ['engine', 'inbound', 'infrastructure', 'composition'])
+      expect(
+        innerEffectFiles(
+          fixture(`modules/a/${layer}/probe.ts`, "import fs from 'node:fs'; fetch(x)"),
+        ),
+      ).toEqual([])
     expect(
-      applicationEffectFiles(
-        fixture('modules/a/infrastructure/probe.ts', "import fs from 'node:fs'; fetch(x)"),
-      ),
-    ).toEqual([])
-    expect(
-      applicationEffectFiles(
+      innerEffectFiles(
         fixture('modules/a/application/probe.ts', "import { fetch } from './port'; fetch(x)"),
       ),
     ).toEqual([])
@@ -1097,5 +1089,76 @@ describe('RFC-661 persistence surface completeness', () => {
     ])
     expect([...exporters.get(BACKEND_PREFIX + 'modules/a/infrastructure/star.ts')!]).toEqual(['t'])
     expect([...exporters.keys()].filter((path) => !PERSISTENCE_SURFACE.test(path))).toHaveLength(3)
+  })
+})
+
+// RFC-736: whoever takes a name from a public entry gets nothing of the module's adapters, engine or assembly with it. The
+// rules on the three inner layers say so edge by edge; this asks the entries themselves, however far the way.
+describe('RFC-736 what a public entry brings along', () => {
+  const OUTER = /\/modules\/[^/]+\/(?:composition|engine|inbound|infrastructure)(?:\/|\.ts$)/
+  const brought = (corpus: GateCorpus): string[] =>
+    [...corpus.byPath.keys()]
+      .filter((path) => /\/modules\/[^/]+\/public\//.test(path))
+      .flatMap((entry) => [...loadedFiles(corpus, [entry])].filter((path) => OUTER.test(path)))
+  test('no entry loads a file of the outer layers', () => {
+    expect(
+      [...CORPUS.byPath.keys()].filter((path) => /\/modules\/[^/]+\/public\//.test(path)).length,
+    ).toBeGreaterThanOrEqual(50)
+    expect(brought(CORPUS)).toEqual([])
+  })
+  test('negative control: a file behind another one is found, a type is not', () => {
+    const corpus = createGateCorpus([
+      unit('modules/a/public/queries.ts', "export { read } from '../application/read'"),
+      unit('modules/a/application/read.ts', "import { rows } from '@/modules/b/engine/rows'"),
+      unit('modules/b/engine/rows.ts', "import type { Row } from '../infrastructure/row'"),
+      unit('modules/b/infrastructure/row.ts', 'export interface Row {}'),
+    ])
+    expect(brought(corpus)).toEqual([BACKEND_PREFIX + 'modules/b/engine/rows.ts'])
+  })
+})
+
+// RFC-736: the program a hosted task runs inside its image is a small one: git, files and the platform's own API. What it
+// takes by value is what it carries, and nothing watched that: one name handed on by a `public/` entry was enough to bring
+// every runtime driver along.
+describe('RFC-736 the program inside a task image', () => {
+  const PROGRAM = BACKEND_PREFIX + 'bootstrap/workspaceTaskImage.ts'
+  const DRIVERS = BACKEND_PREFIX + 'modules/runtime-management/infrastructure/drivers/'
+  const burden = (corpus: GateCorpus, entry: string): string[] =>
+    [...loadedFiles(corpus, [entry])]
+      .filter(
+        (path) =>
+          path.startsWith(DRIVERS) ||
+          (corpus.imports.get(path) ?? []).some(
+            (edge) =>
+              edge.kind === 'value' &&
+              /^(?:bun(?::sqlite)?|drizzle-orm\/bun-(?:sql|sqlite))$/.test(edge.specifier),
+          ),
+      )
+      .sort()
+  test('it loads no runtime driver and no database client', () => {
+    expect(loadedFiles(CORPUS, [PROGRAM]).size).toBeGreaterThanOrEqual(400)
+    expect(burden(CORPUS, PROGRAM)).toEqual([])
+  })
+  test('negative control: a driver or a client behind a name handed on is found, a type is not', () => {
+    const driver = 'modules/runtime-management/infrastructure/drivers/index.ts'
+    const corpus = createGateCorpus([
+      unit('bootstrap/image.ts', "import { capabilities } from '@/modules/a/public/queries'"),
+      unit(
+        'modules/a/public/queries.ts',
+        "export { capabilities } from '@/modules/runtime-management/infrastructure/drivers'\nexport { rows } from '../infrastructure/rows'",
+      ),
+      unit('modules/a/infrastructure/rows.ts', "import { Database } from 'bun:sqlite'"),
+      unit(driver, 'export const capabilities = 1'),
+      unit(
+        'bootstrap/light.ts',
+        "import type { capabilities } from '@/modules/a/public/queries'\nimport { x } from '@/modules/a/domain/x'",
+      ),
+      unit('modules/a/domain/x.ts', 'export const x = 1'),
+    ])
+    expect(burden(corpus, BACKEND_PREFIX + 'bootstrap/image.ts')).toEqual([
+      BACKEND_PREFIX + 'modules/a/infrastructure/rows.ts',
+      BACKEND_PREFIX + driver,
+    ])
+    expect(burden(corpus, BACKEND_PREFIX + 'bootstrap/light.ts')).toEqual([])
   })
 })

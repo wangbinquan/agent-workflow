@@ -11,12 +11,12 @@ import {
   composeTaskClarifyDirectiveRouteOperations,
   composeTaskReviewersPort,
   composeGateContinuationSupport,
+  composeTaskMembershipOperations,
   taskMembershipSubquery,
 } from '@/modules/collaboration/composition'
 import type { ContentStore } from '@/platform/content/contentStore'
 import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
 import { composeCrossContextClosure } from '../crossContextClosure'
-import { composeTaskMembershipOperations } from '@/modules/collaboration/composition'
 import type { TaskMembershipRealtimeRevalidation } from '@/modules/collaboration/composition/required-ports'
 import { createFileTaskOperationConfiguration } from '@/modules/task-execution/composition'
 // RFC-382: one passive task-execution graph and one live configuration source per session.
@@ -58,7 +58,7 @@ import {
   createReviewDecisionCommand,
   createTaskDagCollaborationOperations,
 } from '@/modules/collaboration/composition/decisionCommands'
-import { createWorkgroupClarifyAskGate } from '@/modules/collaboration/public/participants'
+import { createWorkgroupClarifyAskGate } from '@/modules/collaboration/composition'
 import type { CollaborationRouteContext } from '@/modules/collaboration/public/types'
 import { composeWorkgroupTaskRoomClarifyParticipantFactory } from '@/modules/collaboration/composition/workgroupTaskRoomClarify'
 import { composeWorkgroupHostLedgerParticipantFactory } from '@/modules/task-execution/composition/workgroupHostLedger'

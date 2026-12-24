@@ -52,15 +52,3 @@ export function explainSpawnEnoent(
   if (findings.length === 0) return rawMessage
   return `${rawMessage} [${findings.join('; ')}]`
 }
-
-const ANSI_ESCAPES = new RegExp(String.fromCharCode(27) + '\\[[0-9;]*[A-Za-z]', 'g')
-
-/**
- * Compress a captured stream into a single-line tail (errors come LAST) capped
- * at `cap` characters, ANSI escapes stripped, whitespace runs collapsed.
- */
-export function outputTail(text: string, cap = 300): string {
-  const collapsed = text.replace(ANSI_ESCAPES, '').replace(/\s+/g, ' ').trim()
-  if (collapsed.length <= cap) return collapsed
-  return `…${collapsed.slice(-cap)}`
-}

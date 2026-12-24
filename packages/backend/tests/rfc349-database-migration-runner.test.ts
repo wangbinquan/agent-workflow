@@ -10,6 +10,7 @@ import {
   createDatabaseMigrationRunner,
   type DatabaseMigrationAdmissionPort,
 } from '@/modules/system-operations/application/databaseMigrationRunner'
+import { createFileDatabaseGenerationPointer } from '@/modules/system-operations/infrastructure/fileDatabaseGenerationPointer'
 import { createFileDatabaseMigrationStore } from '@/modules/system-operations/infrastructure/fileDatabaseMigrationStore'
 import { createFileDatabaseMigrationArtifactStore } from '@/modules/system-operations/infrastructure/fileDatabaseMigrationArtifactStore'
 import {
@@ -321,7 +322,7 @@ function harness(
       create: async () => ({ path: join(root, 'backup.sqlite'), digest: PLAN_DIGEST }),
     },
     artifacts: createFileDatabaseMigrationArtifactStore({ operationsRoot: migrationsDir }),
-    generationPointerPath: join(root, 'database-generation.json'),
+    generationPointer: createFileDatabaseGenerationPointer(join(root, 'database-generation.json')),
     chunkRows: 10,
     now: () => ++clock,
     preflightTarget: async () => ({ databaseFingerprint: 'pg:fixture' }),

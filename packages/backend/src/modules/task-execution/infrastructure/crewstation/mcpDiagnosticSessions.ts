@@ -22,6 +22,7 @@ export type HostedMcpDiagnosticInput = Pick<
   | 'fence'
   | 'api'
   | 'executions'
+  | 'runtimes'
   | 'profiles'
   | 'startupInventoryAvailable'
   | 'nativeConfigAvailable'

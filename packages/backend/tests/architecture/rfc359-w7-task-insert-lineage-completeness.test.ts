@@ -52,7 +52,7 @@ const REQUIRED_COLUMNS = ['executionLineageId', 'lineageSlotPathJson', 'launchOr
 
 const TASK_INSERT_SITES: readonly string[] = [
   // RFC-681: one import line above it (the creation rows' domain type for the participant's insert-type check).
-  'modules/task-execution/infrastructure/taskCreationParticipant.ts:21 executionLineageId+ lineageSlotPathJson+ launchOrigin+',
+  'modules/task-execution/infrastructure/taskCreationParticipant.ts:19 executionLineageId+ lineageSlotPathJson+ launchOrigin+',
 ]
 
 function sourceFiles(dir: string): string[] {

@@ -370,7 +370,7 @@ test('源码锁：每个 PG owner 围栏都先读环境上下文；effect 账本
   )
   expect(fence).toContain('currentTaskExecutionContext(input.taskId)')
   // RFC-684: the cross-clarify short circuit's fence is its session's `fence` member (on the write transaction), called
-  // by the use case in application with HEAD's input.
+  // by the use case in application with HEAD's input. RFC-736: it reaches the primitive through task-execution's bindings.
   const collaboration = readFileSync(
     resolve(
       import.meta.dir,
@@ -384,7 +384,12 @@ test('源码锁：每个 PG owner 围栏都先读环境上下文；effect 账本
     ),
     'utf8',
   )
-  expect(collaboration).toContain('return fenceTaskWrite(tx, input)')
+  expect(collaboration).toContain('return taskExecutionParticipants.fenceTaskWrite(tx, input)')
+  const bindings = readFileSync(
+    resolve(import.meta.dir, '..', 'src', 'bootstrap', 'crossContextClosure.ts'),
+    'utf8',
+  )
+  expect(bindings).toContain('\n    fenceTaskWrite,\n')
   const shortCircuit = readFileSync(
     resolve(
       import.meta.dir,

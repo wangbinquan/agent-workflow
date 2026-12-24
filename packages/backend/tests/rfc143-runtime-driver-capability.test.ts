@@ -15,10 +15,10 @@ import { afterEach, describe, expect, it } from 'bun:test'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import {
-  getRuntimeDriver,
   isKnownRuntimeKind,
   RUNTIME_KINDS,
-} from '@/modules/runtime-management/infrastructure/drivers'
+} from '@/modules/runtime-management/domain/runtimeProfile'
+import { getRuntimeDriver } from '@/modules/runtime-management/infrastructure/drivers'
 import { BUILTIN_RUNTIMES, RUNTIME_PROTOCOLS } from './helpers/runtimeRegistryApplication'
 
 /** 驱动实现目录（从 runtime 注册表派生，见 rfc282-single-implementation-lock 同名常量；RFC-492 起在 runtime-management 的 infrastructure/drivers）。 */

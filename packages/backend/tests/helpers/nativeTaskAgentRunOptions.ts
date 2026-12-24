@@ -75,8 +75,8 @@ import type { PortArtifactOperations } from '@/modules/task-execution/public/typ
 // runtime/opencode + runtime/claudeCode). The event helpers, buildCommand and
 // the inline-config surface are re-exported at the bottom so existing importers
 // (tests, memoryDistiller) used to resolve from '@/services/runner'; RFC-454 deleted that re-export, so they import the declaration sites.
-import { type RuntimeKind } from '@/modules/runtime-management/infrastructure/drivers'
 import type {
+  RuntimeKind,
   RuntimeProfile,
   RuntimeObservationIdentity,
 } from '@/modules/runtime-management/public/types'

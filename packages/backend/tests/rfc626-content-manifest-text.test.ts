@@ -11,11 +11,11 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { z, ZodError } from 'zod'
+import { writeContentManifest } from '@/platform/content/inventory/manifest'
 import {
   contentManifestDigest,
   verifyContentManifest,
-  writeContentManifest,
-} from '@/platform/content/inventory/manifest'
+} from '@/platform/content/inventory/manifestDocument'
 import { inventoryRelativePath } from '@/platform/content/inventory/resolvers'
 import { canonicalSchemaJson, digestSchemaContract } from '@/platform/persistence/schema/canonical'
 import type { FreezeContentManifest } from '@/platform/persistence/migration/run/types'

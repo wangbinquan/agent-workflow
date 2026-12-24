@@ -25,7 +25,7 @@ import type { SourcePreflight } from '@/platform/persistence/migration/sourceTyp
 import {
   parseGenerationPointerV2,
   type GenerationPointerV2Payload,
-} from '@/platform/persistence/generationPointerV2'
+} from '@/platform/persistence/generationPointerDocument'
 import { parseDatabaseGenerationText } from '@/platform/persistence/generationValidation'
 import type { TargetGenerationHandle } from '../ports/epochSwitch'
 import type { EpochSwitchApplication } from '../../public/commands'

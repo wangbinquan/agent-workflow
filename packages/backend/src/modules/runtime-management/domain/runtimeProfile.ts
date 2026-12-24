@@ -6,15 +6,95 @@ import {
   type RuntimeConfigDirProfile,
 } from '@agent-workflow/shared'
 import { ValidationError } from '@/platform/errors/domainErrors'
-import type {
-  RuntimeKind,
-  RuntimeProtocol,
-  RuntimeProfile,
-  RuntimeView,
-  RuntimeProfileInput,
-  RuntimeObservationIdentity,
-} from '../public/types'
 import type { JsonValue } from '@/platform/contracts/json'
+
+/** The registered runtimes; opencode first (the seeded runtimes keep this order). */
+export const RUNTIME_KINDS = ['opencode', 'claude-code'] as const
+/** Runtime protocol identity shared by provider-neutral module contracts. */
+export type RuntimeKind = (typeof RUNTIME_KINDS)[number]
+export function isKnownRuntimeKind(kind: string | null | undefined): kind is RuntimeKind {
+  return kind != null && (RUNTIME_KINDS as readonly string[]).includes(kind)
+}
+
+export type RuntimeProtocol = RuntimeKind
+
+/**
+ * RFC-113: the execution params a runtime spawns with (agents only SELECT a
+ * runtime). variant/temperature/steps/maxSteps are opencode-only. NULL model =
+ * "omit model" (a distinct profile from an explicit model).
+ */
+export interface RuntimeProfile {
+  model: string | null
+  variant: string | null
+  temperature: number | null
+  steps: number | null
+  maxSteps: number | null
+  /**
+   * RFC-276 — opt-in Claude CLI compatibility marker. true injects
+   * IS_SANDBOX=1 into that runtime's child process; it does not enable or
+   * attest an OS sandbox. Legacy frozen runtime_params_json is normalized to
+   * false by parseFrozenParams before it becomes a RuntimeProfile.
+   */
+  isSandbox: boolean
+  /**
+   * 2026-08-04 — extra argv tokens appended to every spawn (claude-code
+   * protocol only; fork-private flags like CodeAgent's `--skip-safe-check`).
+   * Optional so historical frozen-params JSON and profile literals stay valid;
+   * absent ≡ null ≡ none. Platform-owned flags are rejected at write time.
+   */
+  extraArgs?: readonly string[] | null
+}
+
+// RFC-463 (RFC-294 W9-D): moved verbatim from `services/execution/agentInjection.ts` to sit with the type.
+/** RFC-113: a profile that omits all params (the binary uses its own defaults). */
+export const EMPTY_RUNTIME_PROFILE: RuntimeProfile = {
+  model: null,
+  variant: null,
+  temperature: null,
+  steps: null,
+  maxSteps: null,
+  isSandbox: false,
+}
+
+export interface RuntimeView extends RuntimeProfile {
+  name: string
+  protocol: RuntimeProtocol
+  binaryPath: string | null
+  /** RFC-118: false = disabled (filtered from agent/default pickers, kept in list). */
+  enabled: boolean
+  isSandbox: boolean
+  /** RFC-113: this row is the global default (name === config.defaultRuntime). */
+  isDefault: boolean
+  /** RFC-154: raw config-dir overrides (NULL = protocol default) — edit-form prefill. */
+  configDirEnv: string | null
+  configDirName: string | null
+  /** RFC-606: the stored probe receipt's `smoke` section (JSON) when the receipt matches this runtime, else null. */
+  lastProbe: JsonValue | null
+  createdAt: number
+  updatedAt: number
+}
+
+/** RFC-113: optional per-field profile params on create/update. */
+export interface RuntimeProfileInput {
+  model?: string | null
+  variant?: string | null
+  temperature?: number | null
+  steps?: number | null
+  maxSteps?: number | null
+  /** RFC-276: inject IS_SANDBOX=1 for claude-code compatibility; default false. */
+  isSandbox?: boolean
+  /** 2026-08-04 — extra argv tokens; validated against the protocol in
+   *  create/update (NOT in profilePatch, which has no protocol context). */
+  extraArgs?: readonly string[] | null
+}
+
+/** Immutable profile facts required by execution mechanisms and dependent-agent injection. */
+export interface RuntimeObservationIdentity {
+  readonly registrationId: string
+  readonly configurationRevision: number
+  /** Original selection name; older snapshots remain unnamed. */
+  readonly acceptedName?: string
+}
 
 /** RFC-112 Codex P3: runtime names are lowercase, URL-safe (used in /:name routes). */
 export const RUNTIME_NAME_RE = /^[a-z0-9][a-z0-9-]{0,30}$/

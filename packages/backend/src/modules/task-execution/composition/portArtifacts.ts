@@ -2,14 +2,12 @@ import type {
   PortArtifactArchiveRequest,
   PortArtifactContentEffects,
   PortArtifactOperations,
-  PortArtifactReader,
   PortArtifactReadRequest,
 } from '../application/ports/portArtifactContent'
 import {
   archivePortArtifactPolicy,
   readPortArtifactPolicy,
   requirePortArtifactContentEffects,
-  requirePortArtifactReader,
   runPortArtifactPolicy,
 } from '../application/portArtifacts'
 import { createFilePortArtifactContent } from '../infrastructure/local/filePortArtifactContent'
@@ -29,13 +27,4 @@ export function composePortArtifactOperations(
       return await runPortArtifactPolicy(readPortArtifactPolicy(content, request))
     },
   })
-}
-
-/**
- * Read-only consumers receive the original selected reader, with no per-method fallback. RFC-526: the selection is
- * required (the daemon always gives it); this only checks it is complete.
- */
-export function selectPortArtifactReader(selected: PortArtifactReader): PortArtifactReader {
-  requirePortArtifactReader(selected)
-  return selected
 }

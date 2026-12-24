@@ -596,7 +596,7 @@
       "claimAudit": "Header explicitly disclaims being a security boundary (:17-20) — an honest, non-forgeable stance. No adoption ratchet exists: nothing asserts which persistence sites must call it. AUDITED BY NOBODY.",
       "core": false,
       "files": [
-        "packages/backend/src/platform/logging/redact.ts"
+        "packages/backend/src/platform/contracts/redact.ts"
       ],
       "guards": [],
       "id": "secret-redaction-kernel",

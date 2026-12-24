@@ -16,7 +16,7 @@ import {
   type PrivilegedNodeLens,
   type Task,
 } from '@agent-workflow/shared'
-import { redactSensitiveString } from '@/platform/logging/redact'
+import { redactSensitiveString } from '@/platform/contracts/redact'
 import {
   serializeMcpFor,
   serializePluginFor,
@@ -178,7 +178,7 @@ describe('RFC-643 ③ —— 接线', () => {
     // RFC-644: the MCP surface moved into platform/mcp.
     const server = read('platform/mcp/server.ts')
     expect(importSourceOf('platform/mcp/server.ts', server, 'redactSensitiveString')).toBe(
-      'platform/logging/redact',
+      'platform/contracts/redact',
     )
     expect(server).toContain("content: [{ type: 'text', text: redactSensitiveString(text) }]")
   })

@@ -1,7 +1,7 @@
 // RFC-363 query lifetime; RFC-370 chooses complete workspace content effects.
 import { ulid } from 'ulid'
 import type { WorkspaceContentParticipant } from '../public/participants'
-import type { AuthorizedWorkspaceSnapshotRef } from '../public/types'
+import type { AuthorizedWorkspaceSnapshotRef } from '../domain/repositoryLaunchRef'
 import { decodeRepositoryLaunchRef } from '../domain/repositoryLaunchRef'
 import type { WorkspaceContentEffectsFactory } from '../application/ports/workspaceContentEffects'
 import { createFileWorkspaceContentEffects } from './local/fileWorkspaceContentEffects'

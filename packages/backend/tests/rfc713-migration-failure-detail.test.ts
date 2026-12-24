@@ -22,6 +22,7 @@ import {
   failureInFlightFromError,
   type DatabaseMigrationAdmissionPort,
 } from '@/modules/system-operations/application/databaseMigrationRunner'
+import { createFileDatabaseGenerationPointer } from '@/modules/system-operations/infrastructure/fileDatabaseGenerationPointer'
 import { createDatabaseMigrationCoordinator } from '@/modules/system-operations/infrastructure/databaseMigrationCoordinator'
 import { createFileDatabaseMigrationStore } from '@/modules/system-operations/infrastructure/fileDatabaseMigrationStore'
 import {
@@ -144,7 +145,9 @@ function runnerFailingFreezeWith(fx: ReturnType<typeof operation>, error: unknow
     admission,
     safetyBackup: { create: unused },
     artifacts: fx.artifacts,
-    generationPointerPath: join(fx.root, 'database-generation.json'),
+    generationPointer: createFileDatabaseGenerationPointer(
+      join(fx.root, 'database-generation.json'),
+    ),
     now: () => (clock += 7),
   })
 }

@@ -1,5 +1,5 @@
 import { wsRef } from './workspaceRefs'
-import type { RepositoryGit } from '@/modules/source-control/application/repositoryCommit'
+import type { RepositoryGit } from '@/modules/source-control/application/ports/repositoryGit'
 import type {
   RepositoryGitOptions,
   RepositoryGitWorkspaceFactory,

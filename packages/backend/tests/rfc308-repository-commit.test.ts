@@ -3,14 +3,14 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
+  classifyRepositoryCommitPath,
   inspectOutgoingHistory,
   prepareRepositoryCommit,
   readRepositoryCommitPreview,
-  type RepositoryGit,
 } from '../src/modules/source-control/application/repositoryCommit'
+import type { RepositoryGit } from '../src/modules/source-control/application/ports/repositoryGit'
+import type { RepositoryGitOptions } from '../src/modules/source-control/application/ports/repositoryGitWorkspace'
 import { runGit } from '../src/platform/execution/local/gitProcess'
-// RFC-725: the RFC-308 binder left `composition.ts` (no reader outside the module); fixtures take the module's own.
-import { bindRepositoryCommitParticipant } from '@/modules/source-control/application/repositoryCommitParticipant'
 import { createFileRepositoryPreviewIndexPort } from '../src/modules/source-control/infrastructure/local/fileRepositoryPreviewIndex'
 
 const roots: string[] = []
@@ -46,6 +46,7 @@ describe('RFC-308 shared repository commit engine', () => {
     const prepared = await prepareRepositoryCommit({
       repoPath: repo,
       configuredPatterns: ['tracked.tmp', '*.trace', '!keep.trace', '!/.agent-workflow/**'],
+      runGit,
     })
     expect(prepared.ok).toBe(true)
     if (!prepared.ok) return
@@ -95,7 +96,7 @@ describe('RFC-308 shared repository commit engine', () => {
     await runGit(repo, ['add', 'bracket[1].tmp'])
     const before = await runGit(repo, ['diff', '--cached', '--raw', '-z'])
     const controller = new AbortController()
-    const calls: Array<{ args: string[]; options: Parameters<RepositoryGit>[2] }> = []
+    const calls: Array<{ args: string[]; options: RepositoryGitOptions | undefined }> = []
     const liveIndexOverride = join(repo, 'unused-index')
     const selectedGit: RepositoryGit = (cwd, args, options) => {
       expect(cwd).toBe(repo)
@@ -117,11 +118,10 @@ describe('RFC-308 shared repository commit engine', () => {
         timeoutMs: 3_000,
       },
     }
-    // RFC-527: without a workspace scope the preview reads the index the caller gives (the one the binding used to build).
-    const preview = await bindRepositoryCommitParticipant({
+    const preview = await readRepositoryCommitPreview({
       ...common,
       previewIndex: createFileRepositoryPreviewIndexPort(common),
-    }).preview()
+    })
     expect(preview.ok).toBe(true)
     if (!preview.ok) return
     expect(preview.diff).toContain('keep.txt')
@@ -157,6 +157,7 @@ describe('RFC-308 shared repository commit engine', () => {
       baseSha: base,
       tipSha: tip,
       configuredPatterns: ['*.trace'],
+      runGit,
     })
     expect(result.ok).toBe(false)
     if (!result.ok && result.reason === 'excluded-history') {
@@ -164,13 +165,16 @@ describe('RFC-308 shared repository commit engine', () => {
     }
   })
 
-  test('bound path classification honors the repository core.ignoreCase policy', async () => {
+  test('path classification honors the repository core.ignoreCase policy', async () => {
     const repo = await fixture()
     await runGit(repo, ['config', 'core.ignoreCase', 'true'])
-    const classified = await bindRepositoryCommitParticipant({
+    const classified = await classifyRepositoryCommitPath({
       repoPath: repo,
       configuredPatterns: ['/VENDOR/'],
-    }).classifyPath({ path: 'vendor', directory: true })
+      path: 'vendor',
+      directory: true,
+      runGit,
+    })
     expect(classified.excluded).toBe(true)
   })
 })

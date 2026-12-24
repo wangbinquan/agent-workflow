@@ -5,7 +5,6 @@
 // here so stage/preview/freeze/history can no longer drift.
 
 import { AW_INTERNAL_GIT_IDENTITY } from '@/modules/source-control/domain/gitRepositoryModel'
-import { runGit as defaultRunGit } from '@/platform/execution/local/gitProcess'
 import type { RepositoryPreviewIndexPort } from './ports/repositoryPreviewIndex'
 import { createTaskCommitPolicy, type TaskCommitPolicy } from '../domain/taskCommitPolicy'
 import type {
@@ -14,8 +13,8 @@ import type {
   PrepareRepositoryCommitResult,
 } from '../public/types'
 import type { RepositoryPublishMode, RepositoryPublishResult } from './ports/repositoryCommit'
-
-export type RepositoryGit = typeof defaultRunGit
+import type { RepositoryGit } from './ports/repositoryGit'
+import type { RepositoryGitOptions } from './ports/repositoryGitWorkspace'
 
 interface ChangedPathGroup {
   readonly status: string
@@ -52,7 +51,7 @@ async function readPolicy(input: {
   repoPath: string
   configuredPatterns?: readonly string[]
   runGit: RepositoryGit
-  gitOptions?: Parameters<RepositoryGit>[2]
+  gitOptions?: RepositoryGitOptions
 }): Promise<TaskCommitPolicy> {
   const ignoreCaseResult = await input.runGit(
     input.repoPath,
@@ -66,9 +65,9 @@ async function readPolicy(input: {
 }
 
 function mergeGitOptions(
-  options: Parameters<RepositoryGit>[2] | undefined,
+  options: RepositoryGitOptions | undefined,
   env: Record<string, string>,
-): Parameters<RepositoryGit>[2] {
+): RepositoryGitOptions {
   return { ...options, env: { ...(options?.env ?? {}), ...env } }
 }
 
@@ -76,7 +75,7 @@ async function filterPreparedIndex(input: {
   repoPath: string
   policy: TaskCommitPolicy
   runGit: RepositoryGit
-  gitOptions?: Parameters<RepositoryGit>[2]
+  gitOptions?: RepositoryGitOptions
 }): Promise<PrepareRepositoryCommitResult> {
   const inventory = await input.runGit(
     input.repoPath,
@@ -135,12 +134,12 @@ async function filterPreparedIndex(input: {
 export async function prepareRepositoryCommit(input: {
   repoPath: string
   configuredPatterns?: readonly string[]
-  runGit?: RepositoryGit
-  gitOptions?: Parameters<RepositoryGit>[2]
+  runGit: RepositoryGit
+  gitOptions?: RepositoryGitOptions
   /** A preview stages into a throwaway index and needs no tree of it. */
   forPreview?: boolean
 }): Promise<PrepareRepositoryCommitResult> {
-  const runGit = input.runGit ?? defaultRunGit
+  const runGit = input.runGit
   const staged = await runGit(input.repoPath, ['add', '-A'], input.gitOptions)
   if (staged.exitCode !== 0) {
     return {
@@ -181,10 +180,10 @@ export async function classifyRepositoryCommitPath(input: {
   path: string
   directory?: boolean
   configuredPatterns?: readonly string[]
-  runGit?: RepositoryGit
-  gitOptions?: Parameters<RepositoryGit>[2]
+  runGit: RepositoryGit
+  gitOptions?: RepositoryGitOptions
 }): Promise<{ excluded: boolean; policyDigest: string }> {
-  const runGit = input.runGit ?? defaultRunGit
+  const runGit = input.runGit
   const policy = await readPolicy({
     repoPath: input.repoPath,
     configuredPatterns: input.configuredPatterns ?? [],
@@ -209,10 +208,10 @@ export async function commitPreparedRepository(input: {
    * HEAD, and this commit must still record exactly what was prepared.
    */
   preparedTree?: string
-  runGit?: RepositoryGit
-  gitOptions?: Parameters<RepositoryGit>[2]
+  runGit: RepositoryGit
+  gitOptions?: RepositoryGitOptions
 }): Promise<CommitPreparedResult> {
-  const runGit = input.runGit ?? defaultRunGit
+  const runGit = input.runGit
   if (input.preparedTree !== undefined) {
     const current = await runGit(input.repoPath, ['write-tree'], input.gitOptions)
     if (current.exitCode !== 0 || current.stdout.trim() !== input.preparedTree) {
@@ -312,18 +311,6 @@ type CommitPreviewResult =
   | { ok: true; diff: string; receipt: CommitExclusionReceipt }
   | { ok: false; error: string }
 
-/**
- * RFC-527: without a workspace scope the preview reads the caller's index; none is built for it (no production caller reads
- * an unscoped preview).
- */
-export function requireRepositoryPreviewIndex(
-  previewIndex: RepositoryPreviewIndexPort | undefined,
-): RepositoryPreviewIndexPort {
-  if (previewIndex === undefined)
-    throw new TypeError('Repository commit preview requires a workspace scope or a preview index')
-  return previewIndex
-}
-
 export async function readRepositoryCommitPreview(input: {
   repoPath: string
   configuredPatterns?: readonly string[]
@@ -373,7 +360,7 @@ async function changedGroups(input: {
   repoPath: string
   args: string[]
   runGit: RepositoryGit
-  gitOptions?: Parameters<RepositoryGit>[2]
+  gitOptions?: RepositoryGitOptions
 }): Promise<{ ok: true; groups: ChangedPathGroup[] } | { ok: false; error: string }> {
   const result = await input.runGit(input.repoPath, input.args, input.gitOptions)
   if (result.exitCode !== 0) {
@@ -399,8 +386,8 @@ export async function inspectOutgoingHistory(input: {
   baseSha: string
   tipSha: string
   configuredPatterns?: readonly string[]
-  runGit?: RepositoryGit
-  gitOptions?: Parameters<RepositoryGit>[2]
+  runGit: RepositoryGit
+  gitOptions?: RepositoryGitOptions
 }): Promise<
   | { ok: true; policyDigest: string }
   | { ok: false; reason: 'failed'; error: string }
@@ -411,7 +398,7 @@ export async function inspectOutgoingHistory(input: {
       excludedPaths: readonly string[]
     }
 > {
-  const runGit = input.runGit ?? defaultRunGit
+  const runGit = input.runGit
   const policy = await readPolicy({
     repoPath: input.repoPath,
     configuredPatterns: input.configuredPatterns ?? [],
@@ -517,9 +504,9 @@ export async function resolvePushBase(input: {
   remote: string
   branch: string
   fallbackRef: string
-  runGit?: RepositoryGit
+  runGit: RepositoryGit
 }): Promise<string | null> {
-  const runGit = input.runGit ?? defaultRunGit
+  const runGit = input.runGit
   const candidates = [
     `refs/remotes/${input.remote}/${input.branch}^{commit}`,
     `${input.fallbackRef}^{commit}`,
@@ -539,11 +526,11 @@ export async function publishRepositoryCommit(input: {
   tipSha: string
   mode: RepositoryPublishMode
   configuredPatterns?: readonly string[]
-  runGit?: RepositoryGit
+  runGit: RepositoryGit
   runNetworkGit?: RepositoryGit
-  gitOptions?: Parameters<RepositoryGit>[2]
+  gitOptions?: RepositoryGitOptions
 }): Promise<RepositoryPublishResult> {
-  const runGit = input.runGit ?? defaultRunGit
+  const runGit = input.runGit
   const history = await inspectOutgoingHistory({
     repoPath: input.repoPath,
     baseSha: input.baseSha,

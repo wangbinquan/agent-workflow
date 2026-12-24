@@ -278,7 +278,7 @@ describe('RFC-370 selected invocation preparation', () => {
     nativePlan.env = { SELECTED: 'after-bind' }
     invocation.evidence.prepareUsageMeter!({ resumed: false, configuredModel: null })
     await invocation.execute(
-      { acknowledgeStart: true },
+      { termGraceMs: 2_000, acknowledgeStart: true },
       { record: async () => {}, diagnostic: async () => {}, checkpoint: async () => {} },
     )
     expect(nativeRequest?.cmd).toBe(command)

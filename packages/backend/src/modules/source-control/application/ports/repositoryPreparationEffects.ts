@@ -1,7 +1,7 @@
 import type { RepositoryPreparationFacts } from '../../domain/repositoryPreparationFacts'
 import type { RepositoryPreparationSafeCode } from '../../public/types'
 import type { GitCommitIdentity } from '@agent-workflow/shared'
-import type { RepositoryPreparationOperationRef } from '../../public/types'
+import type { RepositoryPreparationOperationRef } from '../../domain/repositoryLaunchRef'
 import type { RepositoryPreparationCleanupEffects } from '../repositoryPreparationCleanup'
 
 /** SC-private codecs own these serialized physical records; application never interprets paths. */

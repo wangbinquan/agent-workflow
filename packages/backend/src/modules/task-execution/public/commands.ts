@@ -23,7 +23,6 @@ import type {
 import type { ClarifyDirective, Task, TriggerContext } from '@agent-workflow/shared'
 import type { AuthenticatedAuthoritySnapshot } from '@/modules/identity-access/public/participants'
 
-import { parkPreparedHumanGate as parkPreparedHumanGateInternal } from '../composition/humanGate'
 import type { TaskCommandContext } from '../application/ports/taskCommandContext'
 import type { SourceTerminationSnapshot } from './types'
 
@@ -60,10 +59,6 @@ export type {
   TaskExecutionResourceAuthority,
   TaskExecutionResourceBinding,
 } from '../application/ports/taskExecutionResourceSnapshots'
-
-// RFC-333 temporary legacy-facing command seam. The service bridge supplies
-// the required participant; consumers never reach task-execution internals.
-export const parkPreparedHumanGate = parkPreparedHumanGateInternal
 
 export { WORKGROUP_TURN_LEADER_NODE_ID } from '@agent-workflow/shared'
 

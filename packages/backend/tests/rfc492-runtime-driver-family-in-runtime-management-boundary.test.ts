@@ -12,10 +12,8 @@ import ts from 'typescript'
 import { pickCallTarget } from '@agent-workflow/shared'
 import { taskExecutionResourceDependencies } from '@/bootstrap/taskExecutionResourceDependencies'
 import * as runtimeDrivers from '@/modules/runtime-management/composition/runtimeDrivers'
-import {
-  getRuntimeDriver,
-  RUNTIME_KINDS,
-} from '@/modules/runtime-management/infrastructure/drivers'
+import { RUNTIME_KINDS } from '@/modules/runtime-management/domain/runtimeProfile'
+import { getRuntimeDriver } from '@/modules/runtime-management/infrastructure/drivers'
 import {
   findManagedInjectionNameConflict,
   formatManagedInjectionNameConflict,

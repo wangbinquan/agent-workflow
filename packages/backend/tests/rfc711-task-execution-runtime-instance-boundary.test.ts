@@ -532,7 +532,8 @@ const HANDOFFS: ReadonlyArray<readonly [string, string, number]> = [
     'composeTaskExecutionParticipantBindings(executionPermits,terminalWorkspacePrune,reviewMutationQueue,workspaceGitOperations,)',
     1,
   ],
-  [CLOSURE, 'returnObject.freeze({executionPermits,reviewMutationQueue,terminalWorkspacePrune,', 1],
+  [CLOSURE, 'returnObject.freeze({executionPermits,reviewMutationQueue,fenceTaskWrite,', 1],
+  [CLOSURE, ')=>parkPreparedHumanGate({...input,terminalWorkspacePrune}),', 1],
   // The worker graph's own queue (its own realm).
   [
     WORKER_GRAPH,

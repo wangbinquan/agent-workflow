@@ -1,4 +1,5 @@
-import { getRuntimeDriver, RUNTIME_KINDS, CLAUDE_PLATFORM_OWNED_FLAGS } from './drivers'
+import { RUNTIME_KINDS } from '../domain/runtimeProfile'
+import { getRuntimeDriver, CLAUDE_PLATFORM_OWNED_FLAGS } from './drivers'
 import type { RuntimeRegistryEffects } from '../application/ports/runtimeRegistryEffects'
 
 export function createRuntimeRegistryEffects(): RuntimeRegistryEffects {

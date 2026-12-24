@@ -12,6 +12,10 @@
 //
 // RFC-734 step 7 re-recorded: a park is no longer handed the workspace presence, which it never asked (only a resume brings a
 // task back). Checked on the unhashed recordings of both engines: that member of the park's arguments is all that moved.
+//
+// RFC-736 re-recorded: the fence and the park are members of Task Execution's bindings, so a park is no longer handed the
+// prune policy its binding holds, and the write transaction is the platform's own call, which this file does not watch (its
+// statements it does). Checked the same way: those two entries of a write and that member of a park are all that moved.
 import { describe, expect, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

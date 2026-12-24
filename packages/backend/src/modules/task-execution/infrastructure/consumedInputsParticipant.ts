@@ -1,28 +1,8 @@
 import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
-import type {
-  ConsumedInputsParticipantInTx,
-  ConsumedInputsWrite,
-} from '../application/ports/consumedInputs'
-import {
-  consumedEdgesFromRecord,
-  decodeConsumedEdges,
-  encodeConsumedEdges,
-} from '../domain/consumedInputs'
+import { prepareConsumedInputs } from '../application/consumedInputs'
+import type { ConsumedInputsParticipantInTx } from '../application/ports/consumedInputs'
+import { decodeConsumedEdges } from '../domain/consumedInputs'
 import { writeNodeRunTablesInTx, type RecordedNodeRunInput } from './nodeRunWriteProtocol'
-
-/** Stable caller DTO; only the table participant persists it. */
-export function prepareConsumedInputs(input: ConsumedInputsWrite): {
-  consumedUpstreamRunsJson: string | null
-} {
-  return {
-    consumedUpstreamRunsJson:
-      'legacyJson' in input
-        ? input.legacyJson
-        : encodeConsumedEdges(
-            'edges' in input ? input.edges : consumedEdgesFromRecord(input.record),
-          ),
-  }
-}
 
 /** Caller holds the task root (and the owner fence when owned) before any run CAS.
  * Explicit kinds allow aggregator shard facts without collapsing equal node IDs. */

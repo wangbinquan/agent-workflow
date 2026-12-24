@@ -17,17 +17,19 @@ import {
   compareCanonicalLogicalKeys,
   createLogicalArtifactManifest,
   createLogicalTableChunk,
-  logicalArtifactFileDigest,
-  readLogicalTableChunk,
-  writeDurableLogicalArtifact,
-  writeLogicalArtifactManifest,
-  writeLogicalTableChunk,
   type CanonicalLogicalRow,
   type CanonicalLogicalValue,
   type LogicalDatabaseArtifactManifest,
   type LogicalTableArtifactEntry,
   type LogicalTableChunk,
 } from './logicalDatabaseArtifact'
+import {
+  logicalArtifactFileDigest,
+  readLogicalTableChunk,
+  writeDurableLogicalArtifact,
+  writeLogicalArtifactManifest,
+  writeLogicalTableChunk,
+} from './logicalArtifactFiles'
 import type { VerifiedLogicalDatabaseArtifactSource } from './logicalDatabaseRestore'
 import {
   canonicalSchemaJson,

@@ -532,7 +532,7 @@ function sessionFindings(text: string): string[] {
   ] as const)
     if (handsBack(members, getter) !== `participants.${factory}(tx)`)
       findings.push(`${getter}: not the participant built on the transaction`)
-  if (handsBack(members, 'fence') !== 'fenceTaskWrite(tx, input)')
+  if (handsBack(members, 'fence') !== 'participants.fenceTaskWrite(tx, input)')
     findings.push('fence: not the owner fence on the transaction')
   const supersede = member(members, 'supersedePendingDocuments')
   const deleted = supersede.body.indexOf('await tx.delete(reviewComments)')
@@ -542,7 +542,10 @@ function sessionFindings(text: string): string[] {
     findings.push('supersedePendingDocuments: not the delete, the update, then its hint')
   return findings
 }
-/** The runner: two members, each forwarding inline once to HEAD's primitive and opening its session there. */
+/**
+ * The runner: two members, each forwarding inline once to a primitive of the platform's session and opening its session
+ * there. RFC-736: the writes name `transaction` themselves; the function they called at HEAD was that one line.
+ */
 function runnerFindings(text: string): string[] {
   const body = functionBody(STORE, text, 'createReviewDispatchTransactions')
   const findings: string[] = []
@@ -556,12 +559,11 @@ function runnerFindings(text: string): string[] {
   if (
     count(
       body,
-      'withTaskExecutionWrite(db, async (tx) => body(createReviewDispatchSession(tx, taskExecutionParticipants)))',
+      'databaseSessionFor(db).transaction(async (tx) => body(createReviewDispatchSession(tx, taskExecutionParticipants)))',
     ) !== 1
   )
     findings.push('write: not one inline forward')
-  if (/\.transaction\(|\.serializable\(|Aggregate|withTaskExecutionSerializable/.test(body))
-    findings.push('another primitive')
+  if (/\.serializable\(|Aggregate|withTaskExecution/.test(body)) findings.push('another primitive')
   return findings
 }
 /** The dependencies: HEAD's lock, park, artifact read, command context input and document body write. */
@@ -990,8 +992,8 @@ describe('RFC-687 ③ the statements live in the store', () => {
     expect(
       runnerFindings(
         store.replace(
-          'withTaskExecutionWrite(db, async (tx) =>',
           'databaseSessionFor(db).transaction(async (tx) =>',
+          'databaseSessionFor(db).serializable(async (tx) =>',
         ),
       ),
     ).toEqual(['write: not one inline forward', 'another primitive'])

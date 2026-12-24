@@ -19,7 +19,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 // `advance-member-cursor`——同一条判据（CAS 的 from 匹配、游标取 max 单调推进）。
 import { createWorkgroupTurnsPersistence } from '@/modules/task-execution/infrastructure/workgroupTurnsPersistence'
 import { composeWorkgroupTaskRoomClarifyParticipantFactory } from '@/modules/collaboration/composition/workgroupTaskRoomClarify'
-import { createWorkgroupClarifyAskGate } from '@/modules/collaboration/public/participants'
+import { createWorkgroupClarifyAskGate } from '@/modules/collaboration/composition'
 import { composeWorkgroupHostLedgerParticipantFactory } from '@/modules/task-execution/composition/workgroupHostLedger'
 import {
   CLARIFY_FORMAT_EXAMPLE,

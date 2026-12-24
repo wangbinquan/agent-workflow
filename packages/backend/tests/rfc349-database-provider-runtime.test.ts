@@ -10,10 +10,8 @@ import {
   resolveDatabaseProviderRuntime,
   prepareEpoch2DatabaseProviderRuntime,
 } from '@/platform/persistence/databaseProviderRuntime'
-import {
-  writeGenerationPointerV2,
-  type GenerationPointerV2Payload,
-} from '@/platform/persistence/generationPointerV2'
+import { writeGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
+import type { GenerationPointerV2Payload } from '@/platform/persistence/generationPointerDocument'
 import {
   getLogicalSchemaContract as contract,
   persistenceSchemaBinding,

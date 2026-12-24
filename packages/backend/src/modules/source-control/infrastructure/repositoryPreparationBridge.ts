@@ -35,9 +35,9 @@ import {
 } from './workspaceMaterializer'
 import type {
   FrozenRepositoryPreparationRef,
-  RepositoryLaunchSource,
   SealedPublicRepositorySourceRef,
-} from '../public/types'
+} from '../domain/repositoryLaunchRef'
+import type { RepositoryLaunchSource } from '../public/types'
 import type { Logger } from '@/platform/logging/logger'
 import {
   reclaimStalePrepArtifacts,

@@ -12,7 +12,7 @@ import { discardNodeIso } from '../engine/kernel/isolationCleanup'
 import { markMergeFailed, mergeBackAndSettle } from '../engine/kernel/merge'
 import { restoreNodeIso } from '../engine/kernel/mergeRecovery'
 import { resolveMergeConflicts } from '../engine/node/shared/resolveMergeConflicts'
-import { prepareConsumedInputs } from '../infrastructure/consumedInputsParticipant'
+import { prepareConsumedInputs } from '../application/consumedInputs'
 import { bindIsolationCleanup } from '../infrastructure/executionKernelBinding'
 import {
   childClosureSubset,

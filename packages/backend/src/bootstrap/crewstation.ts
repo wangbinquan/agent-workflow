@@ -75,6 +75,7 @@ import {
 import { composeCrewStationExecutionOwner } from '@/modules/task-execution/composition/crewstationExecution'
 import { composeCrewStationRunFamilySelections } from './runFamilyProviders'
 import { composeCrewStationMaterialObjects } from '@/modules/task-execution/composition/crewstationMaterialObjects'
+import { runtimeCapabilityFacts } from '@/modules/runtime-management/composition/runtimeDrivers'
 import { composeLocalTaskAgentRuntimeBindings } from '@/modules/runtime-management/composition/taskAgentRuntimeBindings'
 import { selectExecutionInitialization } from './executionInitialization'
 import { createCrewStationObserverProgramFactory } from '@/modules/event-center/composition'
@@ -192,6 +193,7 @@ export async function composeCrewStationProfile(
   const materialObjects = composeCrewStationMaterialObjects({ api, publications })
   const execution = composeCrewStationExecutionOwner({
     commands: workspace.commands,
+    runtimes: runtimeCapabilityFacts,
     log: createLogger('crewstation-execution'),
     materialEnvironment: createHostedGitAgentEnvironment(env.AW_GIT_CREDENTIAL_BINDINGS),
     materialFiles: materialObjects.files,

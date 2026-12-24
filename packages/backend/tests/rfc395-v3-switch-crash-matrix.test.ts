@@ -5,7 +5,7 @@ import {
   EPOCH_SWITCH_FAULT_POINTS,
   type EpochSwitchFaultPoint,
 } from '@/modules/system-operations/domain/epochSwitch/model'
-import { parseGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
+import { parseGenerationPointerV2 } from '@/platform/persistence/generationPointerDocument'
 import { digestGenerationPayload } from '@/platform/persistence/generationValidation'
 import { createEpochSwitchApplication } from '@/modules/system-operations/application/epochSwitch/application'
 import { plannedFixture, makeSwitchFixture, fixtureDigest } from './helpers/rfc395V3SwitchFixture'

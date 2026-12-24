@@ -1,3 +1,4 @@
+import { runtimeCapabilityFacts } from '@/modules/runtime-management/composition/runtimeDrivers'
 import { createHostedTaskMaterialReferences } from '@/modules/task-execution/infrastructure/crewstation/taskMaterialReferences'
 import { expect, test } from 'bun:test'
 import type { Agent } from '@agent-workflow/shared'
@@ -97,6 +98,7 @@ function fixture(
     },
     api,
     executions,
+    runtimes: runtimeCapabilityFacts,
     taskId: 'task',
     businessTaskId: 'parent',
     cwd: '/work/worktrees/task',
@@ -320,7 +322,7 @@ test('restart uses the accepted material and original Agent request even when de
   expect(
     (
       await invocation.execute(
-        {},
+        { termGraceMs: 2_000 },
         {
           record: async () => undefined,
           diagnostic: async () => undefined,

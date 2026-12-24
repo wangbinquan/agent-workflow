@@ -4,7 +4,7 @@
 // ① 旧文件不回来、没有人取旧路径，不再由本文件逐条查（RFC-735）：旧的顶层目录由 `architecture/rfc317-module-boundary.test.ts` 的
 //    顶层名单盖住，没有人取的文件由「生产可达」盖住，取一个不存在的文件编译不过。
 // ② 迁出的判定在后端与 shared 的源码里只有 shared 一处定义，shared 入口导出的就是它；`EMPTY_RUNTIME_PROFILE` 只在 runtime-management
-//    `public/types` 定义，`services/execution/agentInjection` 不再导出它。
+//    定义一处（RFC-736：声明在 `domain/runtimeProfile.ts`，经 `public/types` 交出），`agentInjection` 不再导出它。
 // ③ task-execution 从哪里取这些判定，由跨上下文规则盖住。
 // ④ 判定读到的驱动能力就是 runtime-management 能力声明里的那两个字段：编译期双向锁住联合类型，能力声明可赋给 shared 的结构类型。
 import { describe, expect, test } from 'bun:test'
@@ -74,9 +74,9 @@ describe('RFC-463 —— 判定只在 shared、空运行参数只在 runtime-man
     )
   })
 
-  test('EMPTY_RUNTIME_PROFILE 只在 runtime-management public/types 定义，agentInjection 不再导出', () => {
+  test('EMPTY_RUNTIME_PROFILE 只在 runtime-management 的领域层定义，agentInjection 不再导出', () => {
     expect(definers('export\\s+const\\s+EMPTY_RUNTIME_PROFILE\\b')).toEqual([
-      'packages/backend/src/modules/runtime-management/public/types.ts',
+      'packages/backend/src/modules/runtime-management/domain/runtimeProfile.ts',
     ])
     expect('EMPTY_RUNTIME_PROFILE' in agentInjection).toBe(false)
     expect(EMPTY_RUNTIME_PROFILE).toEqual({

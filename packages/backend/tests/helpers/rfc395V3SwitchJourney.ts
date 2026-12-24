@@ -34,7 +34,7 @@ import { planConversion } from '@/platform/persistence/migration/conversion/plan
 import { installConversionTarget } from '@/platform/persistence/migration/target/install'
 import { EPOCH2_SENTINEL } from '@/platform/persistence/schema/history/markers'
 import { metaTableName } from '@/platform/persistence/schema/history/meta'
-import { parseGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
+import { parseGenerationPointerV2 } from '@/platform/persistence/generationPointerDocument'
 import { createTargetGenerationHandle } from '@/modules/system-operations/infrastructure/epochSwitch/targetGeneration'
 import { createMigrationMetaStore } from '@/modules/system-operations/infrastructure/epochSwitch/metaStore'
 import { createDryRunSink } from '@/modules/system-operations/infrastructure/epochSwitch/dryRunSink'

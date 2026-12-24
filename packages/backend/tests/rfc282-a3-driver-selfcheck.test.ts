@@ -12,10 +12,8 @@ import {
   declarationFaceUniverse,
   verifyRuntimeDeclarations,
 } from '../src/modules/runtime-management/infrastructure/drivers/selfCheck'
-import {
-  getRuntimeDriver,
-  RUNTIME_KINDS,
-} from '../src/modules/runtime-management/infrastructure/drivers'
+import { RUNTIME_KINDS } from '../src/modules/runtime-management/domain/runtimeProfile'
+import { getRuntimeDriver } from '../src/modules/runtime-management/infrastructure/drivers'
 import {
   DISABLED_RESOURCE_POLICY,
   notModeledDisabledKinds,

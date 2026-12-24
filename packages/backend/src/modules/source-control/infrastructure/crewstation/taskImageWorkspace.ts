@@ -374,7 +374,7 @@ export async function executeTaskImageWorkspaceOperation(
       const configuredPatterns = (input.input.configuredPatterns as readonly string[]) ?? []
       switch (input.method) {
         case 'prepare':
-          return prepareRepositoryCommit({ repoPath, configuredPatterns, ...gitOptions })
+          return prepareRepositoryCommit({ repoPath, configuredPatterns, runGit, ...gitOptions })
         case 'commitPrepared': {
           const commit = input.input as Parameters<
             RepositoryCommitWorkspaceOperations['commitPrepared']
@@ -386,6 +386,7 @@ export async function executeTaskImageWorkspaceOperation(
             ...(commit.authorName === undefined ? {} : { authorName: commit.authorName }),
             ...(commit.authorEmail === undefined ? {} : { authorEmail: commit.authorEmail }),
             ...(commit.preparedTree === undefined ? {} : { preparedTree: commit.preparedTree }),
+            runGit,
             ...gitOptions,
           })
         }
