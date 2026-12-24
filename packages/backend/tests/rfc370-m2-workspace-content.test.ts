@@ -27,10 +27,7 @@ import {
 } from '@/modules/source-control/infrastructure/crewstation/workspaceUploads'
 import { createHostedConflictMergeEffects } from '@/modules/source-control/infrastructure/crewstation/conflictMerge'
 import type { HostedTaskWorkspaces } from '@/modules/source-control/infrastructure/crewstation/taskWorkspace'
-import {
-  workspaceUploadPolicy,
-  runWorkspaceUploadPolicy,
-} from '@/modules/task-execution/application/workspaceUploads'
+import { applyWorkspaceUploads } from '@/modules/task-execution/application/workspaceUploads'
 import {
   prepareConflictMerge,
   finishConflictMerge,
@@ -140,7 +137,7 @@ test('hosted uploads preserve binary contents, rename collisions and recovery ac
       files: [{ inputKey: 'input', filename: 'binary.dat', declaredMime: '', bytes }],
       limits: { perFile: bytes.length, perRequest: bytes.length, perCount: 1 },
     }
-    const result = await runWorkspaceUploadPolicy(workspaceUploadPolicy(plan, f.uploads))
+    const result = await applyWorkspaceUploads(plan, f.uploads)
     expect(result.packedByKey.get('input')).toEqual(['inputs/binary (1).dat'])
     expect(readFileSync(join(f.root, 'workspace', 'inputs', 'binary.dat'), 'utf8')).toBe('original')
     expect(readFileSync(join(f.root, 'workspace', 'inputs', 'binary (1).dat')).equals(bytes)).toBe(
@@ -148,19 +145,17 @@ test('hosted uploads preserve binary contents, rename collisions and recovery ac
     )
     expect(f.calls.filter((name) => name === 'upload-chunk')).toHaveLength(3)
     expect(readdirSync(join(f.root, 'tmp', 'uploads'))).toEqual([])
-    const replay = await runWorkspaceUploadPolicy(
-      workspaceUploadPolicy(
-        {
-          ...plan,
-          recovery: {
-            placement: () => 'binary (1).dat',
-            reserve: async () => {
-              throw new Error('unexpected reserve')
-            },
+    const replay = await applyWorkspaceUploads(
+      {
+        ...plan,
+        recovery: {
+          placement: () => 'binary (1).dat',
+          reserve: async () => {
+            throw new Error('unexpected reserve')
           },
         },
-        f.uploads,
-      ),
+      },
+      f.uploads,
     )
     expect(replay.packedByKey.get('input')).toEqual(['inputs/binary (1).dat'])
     expect(f.calls.filter((name) => name === 'upload-commit')).toHaveLength(1)
@@ -191,23 +186,21 @@ test('hosted uploads keep exclusive creation, reject symlink escapes and compens
     expect(readdirSync(join(f.root, 'tmp', 'uploads'))).toEqual([])
     mkdirSync(join(f.root, 'workspace', 'inputs', 'bad.txt'))
     await expect(
-      runWorkspaceUploadPolicy(
-        workspaceUploadPolicy(
-          {
-            workspace: { workspaceRef: wsRef('cs-workspace:task/workspace') },
-            defs: new Map([
-              ['input', { key: 'input', targetDir: 'inputs', onConflict: 'overwrite' as const }],
-            ]),
-            files: ['first.txt', 'bad.txt'].map((filename) => ({
-              inputKey: 'input',
-              filename,
-              declaredMime: '',
-              bytes: Buffer.from('data'),
-            })),
-            limits: { perFile: 100, perRequest: 200, perCount: 2 },
-          },
-          f.uploads,
-        ),
+      applyWorkspaceUploads(
+        {
+          workspace: { workspaceRef: wsRef('cs-workspace:task/workspace') },
+          defs: new Map([
+            ['input', { key: 'input', targetDir: 'inputs', onConflict: 'overwrite' as const }],
+          ]),
+          files: ['first.txt', 'bad.txt'].map((filename) => ({
+            inputKey: 'input',
+            filename,
+            declaredMime: '',
+            bytes: Buffer.from('data'),
+          })),
+          limits: { perFile: 100, perRequest: 200, perCount: 2 },
+        },
+        f.uploads,
       ),
     ).rejects.toThrow('directory already exists')
     expect(existsSync(join(f.root, 'workspace', 'inputs', 'first.txt'))).toBe(false)

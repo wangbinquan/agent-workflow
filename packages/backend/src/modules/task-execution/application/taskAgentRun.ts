@@ -80,7 +80,7 @@ import {
   serializePortValidationFailures,
   type PortValidationFailure,
 } from './portOutputValidation'
-import { isPathishKindString } from '@/modules/task-execution/public/queries'
+import { isPathishKindString } from '../domain/portArtifacts'
 
 import type { PortArtifactWorkspaceFile } from '@/modules/task-execution/public/types'
 import { renderUserPrompt } from '@agent-workflow/shared'

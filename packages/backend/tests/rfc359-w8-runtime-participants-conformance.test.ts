@@ -99,7 +99,7 @@ import type { TaskExecutionRuntimeParticipants } from '@/modules/task-execution/
 import {
   createTaskExecutionRuntimeParticipants,
   type TaskExecutionRuntimeParticipantsInput,
-} from '@/modules/task-execution/infrastructure/taskExecutionRuntimeParticipants'
+} from '@/modules/task-execution/composition/taskExecutionRuntimeParticipants'
 import {
   composeTestChildLaunchWorkgroup,
   singleProcessDeploymentPorts,

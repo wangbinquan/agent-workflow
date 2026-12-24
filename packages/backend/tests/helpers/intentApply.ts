@@ -13,7 +13,7 @@ import type {
   IntentApplyEngine,
   ApplyIntentFaults,
 } from '../../src/modules/intent/infrastructure/intentApplyEngine'
-import type { LegacyIntentSkillArtifactCompat } from '../../src/modules/intent/ports/skillArtifactCompensation'
+import type { LegacyIntentSkillArtifactCompat } from '../../src/modules/intent/application/ports/skillArtifactCompensation'
 import type { ResourceCatalogAclIdentityReadPort } from '../../src/modules/resource-catalog/application/ports/providerResourceCatalogPersistence'
 import {
   composeIntentApplyResourceBinding,

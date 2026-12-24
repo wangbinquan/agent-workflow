@@ -2489,7 +2489,7 @@ describe('RFC-287 AC-9 —— 网络类失败在窗口内重试并最终成功',
     // RFC-363: each iteration enters the durable participant; pre-journal Tasks
     // retain the original materializer. Both calls must remain inside this loop.
     // RFC-478: the moved loop calls the same function from its definition site
-    // (`infrastructure/durableRepositoryPreparation.ts`) instead of the `taskDriveLegacy` re-export.
+    // (`infrastructure/durableRepositoryPreparation.ts`) instead of a re-export in the composition.
     expect(loop).toContain('await prepareDurableRepositoryWorkspace(')
     expect(loop).toMatch(/prepared\s*=\s*durable\s*\?\?\s*\(await prepareLegacyDeferredWorkspace\(/)
     expect(src).toContain('deps.repositoryPreparation.legacy.prepare')

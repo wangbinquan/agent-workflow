@@ -21,6 +21,42 @@ export const TARGET_PUBLIC_CONTEXTS = [
   'workspace-insight',
 ] as const
 
+/** The layers of a module: these folders, and `composition.ts` beside them. */
+export type ModuleLayer =
+  | 'domain'
+  | 'application'
+  | 'engine'
+  | 'infrastructure'
+  | 'inbound'
+  | 'public'
+  | 'composition'
+
+/**
+ * RFC-737: what a layer takes of its own module, in the words of RFC-294 design §3 (`rfc294-design-parity` compares the
+ * two). `any`: everything; `types`: further places a type may come from. `application` and `engine` name each other because
+ * one module's engine calls its application and another's is called by it; within one module it goes one way.
+ */
+export const MODULE_LAYERS: Readonly<
+  Record<ModuleLayer, { readonly any: readonly ModuleLayer[]; readonly types: readonly string[] }>
+> = {
+  domain: { any: ['domain'], types: [] },
+  application: {
+    any: ['domain', 'application', 'engine'],
+    types: ['public', 'composition/required-ports'],
+  },
+  engine: { any: ['domain', 'engine', 'application'], types: [] },
+  infrastructure: {
+    any: ['domain', 'application', 'infrastructure'],
+    types: ['public', 'composition/required-ports'],
+  },
+  inbound: { any: ['domain', 'application', 'public', 'inbound'], types: [] },
+  public: { any: ['domain', 'application', 'public'], types: [] },
+  composition: {
+    any: ['domain', 'application', 'engine', 'infrastructure', 'inbound', 'public', 'composition'],
+    types: [],
+  },
+}
+
 export type TargetContext = (typeof TARGET_PUBLIC_CONTEXTS)[number]
 export type TargetOwner = TargetContext | 'bootstrap' | 'frontend' | 'platform' | 'shared-contracts'
 

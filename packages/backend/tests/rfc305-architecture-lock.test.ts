@@ -453,6 +453,7 @@ describe('RFC-305 identity-access architecture', () => {
       // is declared in the room's ports from identity-access's direct authority (RFC-642 keeps `ports/actor.ts` to its alias).
       'packages/backend/src/modules/task-execution/application/ports/workgroupTaskRoom.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/task-execution/composition/taskEngineRuntimeOptions.ts -> @/modules/identity-access/public/participants',
+      'packages/backend/src/modules/task-execution/composition/taskExecutionRuntimeParticipants.ts -> @/modules/identity-access/public/participants',
       // RFC-682: the route operations' dependency type (`owners: OwnerIdentityQueries`) moved to the composition with
       // `TaskRouteOperationsDependencies`; the list items' owner lookup moved to the read adapter (both type-only).
       'packages/backend/src/modules/task-execution/composition/taskRouteOperations.ts -> @/modules/identity-access/public/queries',
@@ -468,8 +469,6 @@ describe('RFC-305 identity-access architecture', () => {
       'packages/backend/src/modules/task-execution/infrastructure/preMaterializedRepositoryWorkspace.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/task-execution/infrastructure/repositoryPreparationBinding.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/task-execution/infrastructure/taskCatalogSources.ts -> @/modules/identity-access/public/queries',
-      // RFC-359 AC-1（第 12 刀）：运行时参与者合一后按新文件名重新落位（账本按字典序）。
-      'packages/backend/src/modules/task-execution/infrastructure/taskExecutionRuntimeParticipants.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/task-execution/infrastructure/taskListPage/database.ts -> @/modules/identity-access/public/queries',
       'packages/backend/src/modules/task-execution/infrastructure/taskListPage/projection.ts -> @/modules/identity-access/public/queries',
       'packages/backend/src/modules/task-execution/infrastructure/taskRecoverySelection.ts -> @/modules/identity-access/public/participants',

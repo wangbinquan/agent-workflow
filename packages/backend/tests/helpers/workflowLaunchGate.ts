@@ -7,7 +7,7 @@
 // it lives with the tests that pin the gate.
 import type { Actor } from './auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { canViewResource } from '@/modules/resource-catalog/composition/resourceAcl'
+import { canViewResource } from './resourceAuthorization'
 import { assertNotBuiltin } from '@/modules/resource-catalog/public/types'
 import { getWorkflow } from '@/modules/resource-catalog/infrastructure/legacy/workflow'
 import { NotFoundError } from '@/platform/errors/domainErrors'

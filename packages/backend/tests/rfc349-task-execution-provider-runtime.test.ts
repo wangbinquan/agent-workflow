@@ -112,7 +112,7 @@ describe('RFC-349 TaskExecution selected-provider runtime', () => {
       read('modules/task-execution/application/launch/childTaskLaunch.ts') +
       read('modules/task-execution/infrastructure/taskLaunchStore.ts')
     const participants = read(
-      'modules/task-execution/infrastructure/taskExecutionRuntimeParticipants.ts',
+      'modules/task-execution/composition/taskExecutionRuntimeParticipants.ts',
     )
     const provider = read('modules/task-execution/composition/providerRuntime.ts')
     const port = read('modules/task-execution/application/ports/childExecutionLaunchOperations.ts')

@@ -74,7 +74,7 @@ import { composeNodeRunRuntimePersistence } from '@/modules/task-execution/compo
 import {
   createTaskDriveCoordinatorFactory,
   createRoomContinuation,
-} from '@/modules/task-execution/composition/taskDriveLegacy'
+} from '@/modules/task-execution/composition/taskDrive'
 import { composeGateContinuationPreDrive } from '@/modules/task-execution/composition/gateContinuationPreDrive'
 import { composeDeferredRepositoryPreparation } from '@/modules/task-execution/composition/deferredRepositoryPreparation'
 import type { composePortArtifactOperations } from '@/modules/task-execution/composition/portArtifacts'

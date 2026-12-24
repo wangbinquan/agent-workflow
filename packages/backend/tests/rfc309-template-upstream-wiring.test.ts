@@ -35,13 +35,13 @@ import { createTemplateUpstreamPersistence } from '../src/modules/development-au
 import { mountCapabilityTemplateRoutes } from '../src/modules/development-automation/composition'
 import type { CapabilityTemplateRouteDeps } from '../src/modules/development-automation/inbound/http/capabilityTemplateRoutes'
 import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
+import { composeOwnedResourceAclEndpoints } from '../src/modules/resource-catalog/composition/resourceAcl'
 import {
   canViewResource,
-  composeOwnedResourceAclEndpoints,
   filterVisibleRows,
   requireResourceEdit,
   requireResourceGovern,
-} from '../src/modules/resource-catalog/composition/resourceAcl'
+} from './helpers/resourceAuthorization'
 import { composeResourceCatalogFor } from '../src/modules/resource-catalog/composition/providerResourceCatalog'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 import { assertNameUnchangedForEditor } from '../src/modules/resource-catalog/application/resourceAccess'

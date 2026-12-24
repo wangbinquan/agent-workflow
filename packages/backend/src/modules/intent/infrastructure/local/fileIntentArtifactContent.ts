@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { safeJoin } from '@/platform/workspace/local/safePath'
 import type { IntentApplyArtifact } from '@/modules/resource-catalog/public/types'
-import type { SkillArtifactCompensation } from '../../ports/skillArtifactCompensation'
+import type { SkillArtifactCompensation } from '../../application/ports/skillArtifactCompensation'
 import type {
   IntentArtifactContentPort,
   IntentSkillArtifactPublication,

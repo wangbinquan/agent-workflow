@@ -14,7 +14,7 @@ import type {
   RepositoryTransportConnectionProjectionSource,
   RepositoryTransportCredentialRepository,
   StoredRepositoryTransportConnection,
-} from '../ports/repositoryTransportCredentialRepository'
+} from './ports/repositoryTransportCredentialRepository'
 import {
   RepositoryTransportCredentialError,
   selectRepositoryTransportCredential,

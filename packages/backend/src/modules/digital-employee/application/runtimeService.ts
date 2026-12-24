@@ -1,5 +1,5 @@
 import { ulid } from 'ulid'
-import { PLATFORM_WORK_ITEM_SLOT_REF } from '@/modules/digital-employee/public/types'
+import { PLATFORM_WORK_ITEM_SLOT_REF } from '../domain/platformWorkItem'
 import type { WorkspaceFailureClass } from '@/modules/digital-employee/public/types'
 import { z } from 'zod'
 import { utf16MaxLength, utf16MinLength, classifyTerminalKind } from '@agent-workflow/shared'

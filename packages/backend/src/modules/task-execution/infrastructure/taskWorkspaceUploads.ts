@@ -6,7 +6,7 @@ import type {
 import type { WorkspaceUploadContentFactory } from '@/modules/source-control/public/types'
 import { boundWorkspaceRef } from '@/modules/source-control/public/types'
 import type { WorkspaceUploadResult } from '../application/ports/workspaceUploads'
-import { applyWorkspaceUploads } from '../composition/workspaceUploads'
+import { applyWorkspaceUploads } from '../application/workspaceUploads'
 import { canonicalJson } from '@agent-workflow/shared'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { ConflictError } from '@/platform/errors/domainErrors'

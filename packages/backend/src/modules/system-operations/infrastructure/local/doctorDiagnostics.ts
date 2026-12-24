@@ -30,7 +30,7 @@ import { existsSync, readdirSync, statSync } from 'node:fs'
 import { createSecretBox } from '@/platform/crypto/secretBox'
 import { statMetadataIsAuthoritative } from '@/platform/execution/local/fileTrust'
 import type { Config } from '@agent-workflow/shared'
-import { composeFileDoctorConfigurationQueries } from '@/modules/system-operations/composition/doctorConfiguration'
+import { createFileApplicationConfiguration } from './fileApplicationConfiguration'
 import type { ApplicationConfigurationQueries } from '@/modules/system-operations/public/queries'
 import { countEmbeddedSqlMigrations, IS_EMBEDDED } from '@/platform/embedded/embeddedFiles'
 import {
@@ -45,6 +45,12 @@ import { Paths } from '@/platform/configuration/installationPaths'
 import { platformSpawnOptionsForHost } from '@/platform/execution/local/platformExec'
 import { doctorEpochUpgrade } from './doctorEpochUpgrade'
 import { readAutoUpgradeSessions } from './autoUpgradeState'
+
+/** Run on its own, the diagnosis reads the installation's configuration file whenever a check asks. */
+function fileConfiguration(): ApplicationConfigurationQueries {
+  const file = createFileApplicationConfiguration(Paths.config)
+  return { read: () => file.load() }
+}
 
 export async function checkPostgresqlLifecycleHealth(
   runtime: PostgresqlDatabaseRuntime,
@@ -166,7 +172,7 @@ export async function checkConfiguredDatabase(
 ): Promise<CheckResult[]> {
   let config: Config
   try {
-    config = await (configuration ?? composeFileDoctorConfigurationQueries(Paths.config)).read()
+    config = await (configuration ?? fileConfiguration()).read()
   } catch (error) {
     return [
       {
@@ -409,7 +415,7 @@ export async function checkConfig(
     return { name: 'config', ok: true, message: '(not yet created; defaults will apply)' }
   }
   try {
-    const cfg = await (configuration ?? composeFileDoctorConfigurationQueries(Paths.config)).read()
+    const cfg = await (configuration ?? fileConfiguration()).read()
     return { name: 'config', ok: true, message: `loaded ($schema_version=${cfg.$schema_version})` }
   } catch (err) {
     return {
@@ -516,7 +522,7 @@ export function createLocalDoctorDiagnostics(input: {
   readonly configuration?: ApplicationConfigurationQueries
 }): DoctorDiagnosticsFamily {
   const selected = input.configuration
-  const configuration = selected ?? composeFileDoctorConfigurationQueries(Paths.config)
+  const configuration = selected ?? fileConfiguration()
   return {
     async loadRuntimeConfiguration() {
       if (selected !== undefined || existsSync(Paths.config)) {

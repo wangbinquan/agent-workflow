@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { RepositoryMirrors } from '@/modules/source-control/application/ports/repositoryMirrors'
 import { repositoryUrlImportFor } from '@/modules/source-control/infrastructure/repositoryUrlImport'
-import type { RepositoryWorkspaceStore } from '@/modules/source-control/ports/repositoryWorkspaceStore'
+import type { RepositoryWorkspaceStore } from '@/modules/source-control/application/ports/repositoryWorkspaceStore'
 
 const unusedStore = new Proxy({} as RepositoryWorkspaceStore, {
   get(_target, member) {

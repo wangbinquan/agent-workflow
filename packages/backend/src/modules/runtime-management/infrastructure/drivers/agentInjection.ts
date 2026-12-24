@@ -14,7 +14,7 @@
 //     不再静默丢弃，T3 起在节点告警面可见）。
 //
 // Leaf module：值只取 shared 的 `partitionMcpsForInjection`（RFC-491 迁入 shared）与零 import 的 runtime-management
-// `public/types` 里的 EMPTY_RUNTIME_PROFILE（RFC-463），其余只 type-import —— 不得引入对 driver / runner / scheduler
+// `domain/runtimeProfile` 里的 EMPTY_RUNTIME_PROFILE（RFC-463），其余只 type-import —— 不得引入对 driver / runner / scheduler
 // 的运行时依赖（会成环）。
 
 import {
@@ -23,7 +23,7 @@ import {
   type DeclaredInjectionManifest,
   type Mcp,
 } from '@agent-workflow/shared'
-import { EMPTY_RUNTIME_PROFILE, type RuntimeProfile } from '../../public/types'
+import { EMPTY_RUNTIME_PROFILE, type RuntimeProfile } from '../../domain/runtimeProfile'
 import type { RuntimePlugin } from '@/modules/resource-catalog/public/types'
 
 /**

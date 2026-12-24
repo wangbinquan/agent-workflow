@@ -278,25 +278,25 @@ export const ANCHORS: readonly Anchor[] = [
   },
   {
     id: 'participants build the node status port',
-    file: `${TE}infrastructure/taskExecutionRuntimeParticipants.ts`,
+    file: `${TE}composition/taskExecutionRuntimeParticipants.ts`,
     count: 1,
     match: call('createNodeStatusEvents', ['input.realtime']),
   },
   {
     id: 'participants → drive options (topic)',
-    file: `${TE}infrastructure/taskExecutionRuntimeParticipants.ts`,
+    file: `${TE}composition/taskExecutionRuntimeParticipants.ts`,
     count: 1,
     match: prop('realtime', 'input.realtime'),
   },
   {
     id: 'participants → drive options (port)',
-    file: `${TE}infrastructure/taskExecutionRuntimeParticipants.ts`,
+    file: `${TE}composition/taskExecutionRuntimeParticipants.ts`,
     count: 1,
     match: shorthand('nodeStatus'),
   },
   {
     id: 'participants → drive owners',
-    file: `${TE}infrastructure/taskExecutionRuntimeParticipants.ts`,
+    file: `${TE}composition/taskExecutionRuntimeParticipants.ts`,
     count: 1,
     match: prop('nodeStatus', 'driveOptions.nodeStatus', 'bind'),
   },
@@ -421,7 +421,7 @@ export const ANCHORS: readonly Anchor[] = [
 /** Calls that may appear only at the anchored sites (a second one is a second instance or a stray port). */
 const ONLY_AT: Readonly<Record<string, readonly string[]>> = {
   createTaskRealtimeTopic: [TOPICS_ROOT],
-  createNodeStatusEvents: [`${TE}infrastructure/taskExecutionRuntimeParticipants.ts`],
+  createNodeStatusEvents: [`${TE}composition/taskExecutionRuntimeParticipants.ts`],
   createWrapperStatusPublisher: [`${TE}composition/wrapperRuntime.ts`],
   createCollaborationWsProjector: [SESSION],
   createCollaborationClarifyDraftEventPublisher: [
@@ -1200,7 +1200,7 @@ describe('RFC-669 ④ negative controls', () => {
     )
     expect(wiringFindings(freshSession)).toContain('session → collaboration projector: 0 (want 1)')
     const freshPort = swap(
-      `${TE}infrastructure/taskExecutionRuntimeParticipants.ts`,
+      `${TE}composition/taskExecutionRuntimeParticipants.ts`,
       'createNodeStatusEvents(input.realtime)',
       'createNodeStatusEvents(createTaskRealtimeTopic())',
     )
@@ -1226,7 +1226,7 @@ describe('RFC-669 ④ negative controls', () => {
     expect(wiringFindings(hosted)).toEqual(
       expect.arrayContaining([
         'hosted family → run purpose: 0 (want 1)',
-        `createNodeStatusEvents() called in: ${TE}infrastructure/crewstation/taskAgentRunScope.ts, ${TE}infrastructure/taskExecutionRuntimeParticipants.ts`,
+        `createNodeStatusEvents() called in: ${TE}composition/taskExecutionRuntimeParticipants.ts, ${TE}infrastructure/crewstation/taskAgentRunScope.ts`,
       ]),
     )
     const twice = swap(

@@ -17,7 +17,7 @@ import type {
   RepositoryTransportCredentialRepository,
   StoredPersonalRepositoryTransportCredential,
   StoredRepositoryTransportConnection,
-} from '../ports/repositoryTransportCredentialRepository'
+} from '../application/ports/repositoryTransportCredentialRepository'
 
 function configuredConnectionOf(
   row: RepositoryTransportConnectionProjectionSource,

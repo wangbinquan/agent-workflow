@@ -10,7 +10,7 @@ import { expect, test } from 'bun:test'
 import type { SQLWrapper } from 'drizzle-orm'
 import { RepositoryWorkspaceSqlStore } from '@/modules/source-control/infrastructure/repositoryWorkspaceSqlStore'
 import { DrizzleRepositoryWorkspaceStore } from '@/modules/source-control/infrastructure/repositoryWorkspaceStore'
-import type { CachedRepositoryRecord } from '@/modules/source-control/ports/repositoryWorkspaceStore'
+import type { CachedRepositoryRecord } from '@/modules/source-control/application/ports/repositoryWorkspaceStore'
 import { engineOf } from '@/platform/persistence/databaseTransaction'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import {

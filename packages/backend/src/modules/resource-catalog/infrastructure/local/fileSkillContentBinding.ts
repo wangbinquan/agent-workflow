@@ -1,5 +1,5 @@
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import type { SkillContentBinding } from '../../composition/skillContentBinding'
+import type { SkillContentBinding } from '../../application/ports/skillContentBinding'
 import { createFileSkillContentReader } from './fileSkillContentReader'
 import { createFileSkillVersionContentReader } from './fileSkillVersionContentReader'
 import { createFileSkillVersionPresenceQueries } from './fileSkillVersionPresenceQueries'

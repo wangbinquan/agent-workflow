@@ -7,10 +7,7 @@ import { taskWorkgroupConfigSelection } from './taskWorkgroupConfig'
 
 import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { generateEnvelopeNonce } from '@/platform/contracts/envelopeNonce'
-import {
-  type WorkgroupTaskRoomClarifyParticipantInTx,
-  WORKGROUP_TURN_LEADER_NODE_ID,
-} from '../public/commands'
+import type { WorkgroupTaskRoomClarifyParticipantInTx } from '../public/commands'
 import {
   type WorkgroupHostLedgerFailRunOperation,
   type WorkgroupHostLedgerMintReceipt,
@@ -20,7 +17,10 @@ import {
   type WorkgroupHostLedgerTakeAnswerOperation,
   type WorkgroupTurnLeftovers,
 } from '../application/ports/workgroupTurnsOperations'
-import { WORKGROUP_TURN_MEMBER_NODE_ID } from '@agent-workflow/shared'
+import {
+  WORKGROUP_TURN_LEADER_NODE_ID,
+  WORKGROUP_TURN_MEMBER_NODE_ID,
+} from '@agent-workflow/shared'
 
 import { dropNodeRunOutputsInTx } from './nodeExecutionPersistence'
 import { setNodeRunStatusTx } from './nodeRunLifecycleTransition'

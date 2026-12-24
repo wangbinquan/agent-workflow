@@ -46,7 +46,7 @@ import type { TaskClarifyDirectiveRouteOperations, TaskExecutionReadModels } fro
 import {
   createTaskExecutionRuntimeParticipants,
   type TaskExecutionRuntimeParticipantsInput,
-} from '../infrastructure/taskExecutionRuntimeParticipants'
+} from './taskExecutionRuntimeParticipants'
 import {
   bindProviderTaskRunParticipantsInput,
   type ProviderTaskRunBindingSelection,

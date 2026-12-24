@@ -2,13 +2,8 @@ import type { Skill } from '@agent-workflow/shared'
 import type { ResourceCatalogAccountReadsFactory } from '../application/ports/accountReads'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { assertDeleteConfirm, assertTokenDeleteConfirm } from '@/platform/http/deleteConfirm'
-import {
-  canViewResource,
-  composeResourceAclOperationApplication,
-  filterVisibleRows,
-  requireResourceEdit,
-  requireResourceGovern,
-} from './resourceAcl'
+import { composeResourceAclOperationApplication } from './resourceAcl'
+import { resourceAuthorizationFor } from '../infrastructure/databaseResourceAuthorization'
 import { createSkillApplication } from '../application/skills/skillApplication'
 import type {
   SkillAccessPort,
@@ -116,16 +111,17 @@ export function composeSkillCatalog(
     },
     input.restoreMembership,
   )
+  const authorization = resourceAuthorizationFor(input.db)
   const access: SkillAccessPort = Object.freeze({
     filterVisible: (authority: SkillOperationContext, rows: readonly Skill[]) =>
-      filterVisibleRows(input.db, authority, 'skill', [...rows]),
+      authorization.filterVisibleRows(authority, 'skill', rows),
     canView: (authority: SkillOperationContext, row: Skill) =>
-      canViewResource(input.db, authority, 'skill', row),
+      authorization.canViewResource(authority, 'skill', row),
     requireResourceEdit: async (authority: SkillOperationContext, row: Skill) => {
-      await requireResourceEdit(input.db, authority, 'skill', row)
+      await authorization.requireResourceEdit(authority, 'skill', row)
     },
     requireResourceGovern: (authority: SkillOperationContext, row: Skill) =>
-      requireResourceGovern(input.db, authority, 'skill', row),
+      authorization.requireResourceGovern(authority, 'skill', row),
   })
   const confirmations: SkillDeleteConfirmationPort = Object.freeze({
     assertResource: (body, expectedName) => assertDeleteConfirm(body, expectedName, 'skill'),

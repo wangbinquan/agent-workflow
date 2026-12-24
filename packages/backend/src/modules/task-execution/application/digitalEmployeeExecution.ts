@@ -4,7 +4,7 @@
 // and workspace semantic checks) and cancel. It runs on DigitalEmployeeExecutionPorts; the composition binds the
 // provider's root launch kernel behind `launchHost`.
 import { NotFoundError } from '@/platform/errors/domainErrors'
-import { createRunHistorySnapshot } from '@/modules/task-execution/public/queries'
+import { createRunHistorySnapshot } from './runHistory'
 import {
   utf16MaxLength,
   utf16MinLength,

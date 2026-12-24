@@ -79,7 +79,7 @@ import { type LineageSlot, canonicalJson } from '@/modules/task-execution/domain
 import { createTaskContinuationTransactions } from '@/modules/task-execution/infrastructure/taskContinuationStore'
 import type { SkillOperationContext } from '@/modules/resource-catalog/public/participants'
 import { DrizzleRepositoryWorkspaceStore } from '@/modules/source-control/infrastructure/repositoryWorkspaceStore'
-import type { RepositoryGroupNodeRecord } from '@/modules/source-control/ports/repositoryWorkspaceStore'
+import type { RepositoryGroupNodeRecord } from '@/modules/source-control/application/ports/repositoryWorkspaceStore'
 import { appendCommittedEvent } from '@/platform/events/committed/append'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { isPostgresqlSerializationFailure } from '@/platform/persistence/postgresqlSerializationRetry'

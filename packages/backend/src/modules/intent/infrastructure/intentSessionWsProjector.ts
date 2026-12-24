@@ -13,7 +13,10 @@
 
 import type { IntentSessionWsMessage } from '@agent-workflow/shared'
 import { RealtimeTopic } from '@/platform/websocket/broadcaster'
-import type { IntentSessionEvent, IntentSessionEventPublisher } from '../ports/intentSessionEvents'
+import type {
+  IntentSessionEvent,
+  IntentSessionEventPublisher,
+} from '../application/ports/intentSessionEvents'
 
 /** RFC-234. */
 export type IntentSessionsRealtimeTopic = RealtimeTopic<IntentSessionWsMessage>

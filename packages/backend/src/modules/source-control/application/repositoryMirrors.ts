@@ -6,7 +6,7 @@ import { sha1Hex } from '@/platform/contracts/hash'
 import type {
   CachedRepositoryRecord,
   RepositoryWorkspaceStore,
-} from '../ports/repositoryWorkspaceStore'
+} from './ports/repositoryWorkspaceStore'
 import type {
   RepositoryDirectoryReads,
   RepositoryMirrorCache,

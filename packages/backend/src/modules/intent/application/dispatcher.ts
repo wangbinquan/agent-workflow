@@ -12,7 +12,7 @@ import type { IntentOwnerAdmissionPort } from '@/modules/intent/application/port
 import type { Config } from '@agent-workflow/shared'
 import { createLogger } from '@/platform/logging/logger'
 import type { ApplicationWork } from '@/platform/contracts/applicationWork'
-import type { IntentSessionEventPublisher } from '../ports/intentSessionEvents'
+import type { IntentSessionEventPublisher } from './ports/intentSessionEvents'
 import {
   resolveIntentTurnConfig,
   runIntentTurn,

@@ -47,7 +47,7 @@ import type { SchedulerDriverPort } from '../../src/modules/task-execution/publi
 import type { SchedulerRuntimeTopology } from '@/modules/task-execution/application/ports/taskExecutionTopology'
 import { composeTaskExecutionRuntime } from '../../src/modules/task-execution/composition/runtimeAssembly'
 import { createTaskExecutionPersistence } from '../../src/modules/task-execution/composition/taskExecutionPersistence'
-import { createTaskExecutionRuntimeParticipants } from '../../src/modules/task-execution/infrastructure/taskExecutionRuntimeParticipants'
+import { createTaskExecutionRuntimeParticipants } from '../../src/modules/task-execution/composition/taskExecutionRuntimeParticipants'
 import { createRuntimeSessionLeaseOperations } from '../../src/modules/task-execution/infrastructure/runtimeSessionLeaseOperations'
 import { driveTaskEngineApplication } from '../../src/modules/task-execution/composition/taskEngineApplication'
 import { composeLegacyTaskRunDriveBinding } from './legacyTaskRunDriveBinding'

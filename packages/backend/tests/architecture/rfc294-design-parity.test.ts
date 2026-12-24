@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { TARGET_CONTEXT_EDGES, TARGET_PUBLIC_CONTEXTS } from './rfc294Target'
+import { MODULE_LAYERS, TARGET_CONTEXT_EDGES, TARGET_PUBLIC_CONTEXTS } from './rfc294Target'
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..', '..')
 const DESIGN = readFileSync(
   resolve(REPO_ROOT, 'design/RFC-294-backend-layered-target-architecture/design.md'),
@@ -81,6 +81,25 @@ function designPublicContexts(design: string): string[] {
   ].sort()
 }
 
+/**
+ * What each module layer may take of its own module, as the matrix of design §3 says it: the names between backticks that
+ * follow `本模块`, up to the first `；`; behind `类型另可取` stand the places only a type may come from.
+ */
+function designLayers(design: string): Record<string, { any: string[]; types: string[] }> {
+  const matrix = /## 3\. 层次与禁止依赖矩阵\n([\s\S]*?)\n常驻规则：/.exec(design)?.[1]
+  if (matrix === undefined) throw new Error('RFC-294 §3 layer matrix not found')
+  const names = (text: string): string[] =>
+    [...text.replaceAll(/（[^）]*）/g, '').matchAll(/`([^`]+)`/g)].map((match) => match[1]!).sort()
+  const rows: Record<string, { any: string[]; types: string[] }> = {}
+  for (const line of matrix.split('\n')) {
+    const row = /^\| module `([a-z]+)`[^|]*\| 本模块 ([^|；]+)/.exec(line)
+    if (row === null) continue
+    const [any = '', types = ''] = row[2]!.split('类型另可取')
+    rows[row[1]!] = { any: names(any), types: names(types) }
+  }
+  return rows
+}
+
 function parityErrors(design: string): string[] {
   const expected = TARGET_CONTEXT_EDGES.map(({ fromContext, toContext, role, contract }) => ({
     fromContext,
@@ -97,13 +116,25 @@ function parityErrors(design: string): string[] {
       JSON.stringify([...TARGET_PUBLIC_CONTEXTS].sort())
     )
       errors.push('public context mismatch')
+    const layers = designLayers(design)
+    for (const layer of new Set([...Object.keys(MODULE_LAYERS), ...Object.keys(layers)])) {
+      const target = Object.entries(MODULE_LAYERS).find(([name]) => name === layer)?.[1]
+      if (
+        target === undefined ||
+        !Bun.deepEquals(layers[layer], {
+          any: [...target.any].sort(),
+          types: [...target.types].sort(),
+        })
+      )
+        errors.push(`layer mismatch: ${layer}`)
+    }
   } catch (error) {
     errors.push(String(error))
   }
   return errors
 }
 describe('RFC-376 G11 design parity', () => {
-  test('design DAG and public contexts equal the independent target constants', () => {
+  test('design DAG, public contexts and module layers equal the independent target constants', () => {
     expect(parityErrors(DESIGN)).toEqual([])
   })
   test('design corpus has the complete offered, required and authority denominator', () => {
@@ -155,7 +186,35 @@ flowchart LR
       expect(parityErrors(changed).length, `design mutation ${index}`).toBeGreaterThan(0),
     )
   })
+  // RFC-737: the guard judges by the table in rfc294Target.ts, people read the matrix; neither changes alone.
+  test('a layer row that says more, says less, is renamed or is missing fails, and names the layer', () => {
+    expect(Object.keys(designLayers(DESIGN)).sort()).toEqual(Object.keys(MODULE_LAYERS).sort())
+    const mismatches = (mutate: (design: string) => string): string[] => {
+      const changed = mutate(DESIGN)
+      expect(changed).not.toBe(DESIGN)
+      return parityErrors(changed)
+    }
+    const domain = '| 本模块 `domain`；'
+    expect(mismatches((text) => text.replace(domain, '| 本模块 `domain`、`public`；'))).toEqual([
+      'layer mismatch: domain',
+    ])
+    const adapters = '本模块 `domain`、`application`、`infrastructure`，类型另可取 `public`、'
+    expect(
+      mismatches((text) => text.replace(adapters, adapters.replace('，类型另可取 ', '、'))),
+    ).toEqual(['layer mismatch: infrastructure'])
+    expect(mismatches((text) => text.replace('`public`、`inbound`；', '`public`；'))).toEqual([
+      'layer mismatch: inbound',
+    ])
+    expect(mismatches((text) => text.replace('| module `public` ', '| module `offer` '))).toEqual([
+      'layer mismatch: public',
+      'layer mismatch: offer',
+    ])
+    expect(mismatches((text) => text.replace(/^\| module `engine`[^\n]*\n/m, ''))).toEqual([
+      'layer mismatch: engine',
+    ])
+  })
   test('malformed design blocks cannot produce an empty green result', () => {
+    expect(() => designLayers('export const fixture = {};')).toThrow('layer matrix')
     expect(() => designEdges('export const fixture = {};')).toThrow('Mermaid block')
     expect(() => designPublicContexts('export const fixture = {};')).toThrow('public-surface table')
   })

@@ -25,9 +25,9 @@ import type { RepositoryLaunchSource, VersionedRepositoryRef } from '../public/t
 import type {
   CachedRepositoryRecord,
   RepositoryGroupSnapshot,
-} from '../ports/repositoryWorkspaceStore'
+} from './ports/repositoryWorkspaceStore'
 import type { RepositoryPreparationJournal } from './ports/repositoryPreparationJournal'
-import type { RepositoryWorkspaceStore } from '../ports/repositoryWorkspaceStore'
+import type { RepositoryWorkspaceStore } from './ports/repositoryWorkspaceStore'
 
 function flattened(snapshot: RepositoryGroupSnapshot, id: string) {
   const groups = new Map<string, FlattenableGroup>(

@@ -15,7 +15,7 @@ describe('RFC-349 source-control Promise contract', () => {
   test('provider mechanisms remain sealed in infrastructure adapters', () => {
     const neutralFiles = [
       'packages/backend/src/modules/source-control/application/repositoryTransportCredentials.ts',
-      'packages/backend/src/modules/source-control/ports/repositoryTransportCredentialRepository.ts',
+      'packages/backend/src/modules/source-control/application/ports/repositoryTransportCredentialRepository.ts',
       'packages/backend/src/modules/source-control/public/commands.ts',
       'packages/backend/src/modules/source-control/public/queries.ts',
       'packages/backend/src/modules/source-control/public/participants.ts',

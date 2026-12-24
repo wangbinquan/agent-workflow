@@ -1,36 +1,18 @@
-import type { ClassicCatalogCompositionDependencies } from './classicCatalogs'
-import type { composeSkillCatalogBoot } from './skillCatalogBoot'
-import type { SkillTreeContentStore } from '../application/skills/treeContentStore'
+import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import type { SkillContentBinding } from '../application/ports/skillContentBinding'
+import type { SkillPackageContentReader } from '../application/skills/packageContentReader'
+import { createDatabaseSkillContent } from '../infrastructure/databaseSkillContent'
 
+export type { SkillContentBinding } from '../application/ports/skillContentBinding'
 export { createFileSkillContentBinding } from '../infrastructure/local/fileSkillContentBinding'
 
-type CatalogContent = Required<
-  Pick<
-    ClassicCatalogCompositionDependencies,
-    | 'content'
-    | 'versionReader'
-    | 'lifecycleContent'
-    | 'deletionContent'
-    | 'versionContent'
-    | 'creationContent'
-    | 'versionPresence'
-  >
->
-type BootContent = Required<Omit<Parameters<typeof composeSkillCatalogBoot>[0], 'db' | 'appHome'>>
-
-/** One complete store selection serves editing, availability and restart recovery. */
-export interface SkillContentBinding extends CatalogContent, BootContent {
-  /** Logical namespace for the owner's existing persisted content references. */
-  readonly packageContent: SkillPackageContentReader
-  readonly rootReference: string
-  /** RFC-370 §10 V20: strict version trees and fusion candidates (RFC-525: required — both bindings give it). */
-  readonly treeContent: SkillTreeContentStore
-}
-
 /** Read every capability explicitly; complete bindings may expose prototype getters. */
-export function selectSkillContentDependencies(
-  binding: SkillContentBinding,
-): Pick<ClassicCatalogCompositionDependencies, 'appHome'> & CatalogContent & BootContent {
+export function selectSkillContentDependencies(binding: SkillContentBinding): Omit<
+  SkillContentBinding,
+  'rootReference' | 'packageContent' | 'treeContent'
+> & {
+  readonly appHome: string
+} {
   return Object.freeze({
     appHome: binding.rootReference,
     content: binding.content,
@@ -45,10 +27,6 @@ export function selectSkillContentDependencies(
     identityInspector: binding.identityInspector,
   })
 }
-
-import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import type { SkillPackageContentReader } from '../application/skills/packageContentReader'
-import { createDatabaseSkillContent } from '../infrastructure/databaseSkillContent'
 
 /** RFC-370 — skill content selections of a CrewStation-hosted control plane.
  * Plugin installation and resource-package artifacts are the hosted artifact

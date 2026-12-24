@@ -5,7 +5,7 @@ import type { CreateRepoGroup, RepoGroupNodeInput } from '@agent-workflow/shared
 import { composeRepositoryGroups } from '@/modules/source-control/composition'
 import { RepoGroupHasReferencesError } from '@/modules/source-control/application/repositoryGroups'
 import { DrizzleRepositoryWorkspaceStore } from '@/modules/source-control/infrastructure/repositoryWorkspaceStore'
-import type { RepositoryWorkspaceStore } from '@/modules/source-control/ports/repositoryWorkspaceStore'
+import type { RepositoryWorkspaceStore } from '@/modules/source-control/application/ports/repositoryWorkspaceStore'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describeEachProvider } from './helpers/eachProvider'

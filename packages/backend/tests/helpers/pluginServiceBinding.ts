@@ -21,14 +21,14 @@ import type {
   PluginRepository,
 } from '../../src/modules/resource-catalog/application/plugins/ports'
 import { composePluginCatalogFromAdapters } from '../../src/modules/resource-catalog/composition/pluginOperations'
+import { composeResourceAclOperationApplication } from '../../src/modules/resource-catalog/composition/resourceAcl'
 import {
   canViewResource,
-  composeResourceAclOperationApplication,
   discloseRefs,
   filterVisibleRows,
   requireResourceEdit,
   requireResourceGovern,
-} from '../../src/modules/resource-catalog/composition/resourceAcl'
+} from './resourceAuthorization'
 import { createPluginRepository } from '../../src/modules/resource-catalog/infrastructure/pluginRepository'
 import { createLocalPluginInstaller } from '../../src/modules/resource-catalog/infrastructure/local/localPluginInstaller'
 import type { PluginOperationContext } from '../../src/modules/resource-catalog/public/participants'

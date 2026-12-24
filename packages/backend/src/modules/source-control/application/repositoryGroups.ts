@@ -29,7 +29,7 @@ import type {
   RepositoryGroupSnapshot,
   RepositoryGroupIndexEntry,
   RepositoryWorkspaceStore,
-} from '../ports/repositoryWorkspaceStore'
+} from './ports/repositoryWorkspaceStore'
 import type {
   RepositoryGroupDeletion,
   RepositoryGroupDraft,

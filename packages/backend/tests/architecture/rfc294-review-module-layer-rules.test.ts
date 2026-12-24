@@ -23,6 +23,10 @@
 //
 // RFC-735：里面两层另有一条（`outwardLayerImports`）——domain 与 public 不向外取。RFC-736：存量清零；它多问一件事，application 也在内：
 // 从平台取的值，不许连同它再载入的东西碰文件、进程、网络或数据库客户端。
+//
+// RFC-737：本模块之内谁可以取谁，改由一张表判（`rfc294Target.ts` 的 `MODULE_LAYERS`，与总纲 §3 的矩阵同一组名字），违例一律叫 `own-layer-import`；
+// 原先只问单个方向的四条——`infrastructure-import`、`application-composition-import` 与 `outwardLayerImports` 的本模块那半、
+// `inbound-own-adapter-import`、`own-inbound-import`——并进它。漏掉的一个方向（infrastructure → composition）因此也有人问。`unknown-layer`：模块目录里只许有表里的七层。
 
 import { describe, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
@@ -101,19 +105,22 @@ describe('RFC-294 review §B2 —— 负 fixture：三条规则各自咬得动',
     ).toEqual(['persistence-surface-import'])
   })
 
-  test('application / engine 导入 infrastructure 会被报（相对路径与 @/modules 两种写法）', () => {
-    expect(
+  test('application / engine 导入 infrastructure 会被报：本模块的（相对路径与 @/modules 两种写法），别的模块的', () => {
+    const from = (module: string) =>
       moduleLayerViolations([
         sourceUnit(
           'packages/backend/src/modules/probe/application/adapters/probe.ts',
-          "import { SqliteStore } from '../../infrastructure/sqliteStore'\n",
+          module === 'probe'
+            ? "import { SqliteStore } from '../../infrastructure/sqliteStore'\n"
+            : `import { SqliteStore } from '@/modules/${module}/infrastructure/sqliteStore'\n`,
         ),
         sourceUnit(
           'packages/backend/src/modules/probe/engine/probe.ts',
-          "import type { Registry } from '@/modules/probe/infrastructure/registry'\n",
+          `import type { Registry } from '@/modules/${module}/infrastructure/registry'\n`,
         ),
-      ]).map((violation) => `${violation.rule}:${violation.edgeKind}`),
-    ).toEqual(['infrastructure-import:value', 'infrastructure-import:type'])
+      ]).map((violation) => `${violation.rule}:${violation.edgeKind}`)
+    expect(from('probe')).toEqual(['own-layer-import:value', 'own-layer-import:type'])
+    expect(from('other')).toEqual(['infrastructure-import:value', 'infrastructure-import:type'])
   })
 
   test('composition / infrastructure 层与合规的 application 文件不报', () => {
@@ -171,51 +178,128 @@ describe('RFC-376 G7 added layer rules', () => {
       ]),
     ).toEqual([])
   })
-  // RFC-735: the per-file copies of this rule (the route guards of RFC-576…590) are gone; this one looks at every binding.
-  test('inbound cannot take its own adapters or assembly, by value or by type', () => {
-    const path = 'packages/backend/src/modules/probe/inbound/http/routes.ts'
-    for (const code of [
-      "import { probe } from '../../infrastructure/probe'",
-      "import type { Probe } from '@/modules/probe/infrastructure/probe'",
-      "export { probe } from '../../composition/probe'",
-      "import { composeProbe } from '@/modules/probe/composition'",
-    ])
-      expect(moduleLayerViolations([sourceUnit(path, code)]).map((item) => item.rule)).toEqual([
-        'inbound-own-adapter-import',
-      ])
-    expect(
-      moduleLayerViolations([
-        sourceUnit(
-          path,
-          "import { probe } from '../../application/probe'; import { x } from '../../domain/x'; import { y } from './y'; import type { Z } from '../../public/types'",
-        ),
-      ]),
-    ).toEqual([])
-  })
-  // RFC-735: the retired lock of the task launch (RFC-486) forbade it for one folder.
-  test('only the assembly takes a binding of its module', () => {
-    const rules = (from: string, code: string) =>
+  // RFC-737: every pair of layers of one module, by value and by type, in every way a file can take another. The answers
+  // are written out here and not read from the table, so that a change of the table shows up as a change of this list.
+  // (RFC-735 asked single directions: a binding takes no adapter of its module, only the assembly takes a binding.)
+  test('inside a module each layer takes what the design says, and nothing else', () => {
+    const LAYERS = [
+      'domain',
+      'application',
+      'engine',
+      'infrastructure',
+      'inbound',
+      'public',
+      'composition',
+    ]
+    const ALLOWED: Record<string, { value: string[]; type?: string[] }> = {
+      domain: { value: ['domain'] },
+      application: { value: ['domain', 'application', 'engine'], type: ['public'] },
+      engine: { value: ['domain', 'application', 'engine'] },
+      infrastructure: { value: ['domain', 'application', 'infrastructure'], type: ['public'] },
+      inbound: { value: ['domain', 'application', 'inbound', 'public'] },
+      public: { value: ['domain', 'application', 'public'] },
+      composition: { value: LAYERS },
+    }
+    const refused = (from: string, code: string) =>
       moduleLayerViolations([sourceUnit(`packages/backend/src/modules/probe/${from}`, code)]).map(
         (item) => item.rule,
       )
-    for (const from of [
-      'application/launch/probe.ts',
-      'engine/node/probe.ts',
-      'infrastructure/local/probe.ts',
-    ])
-      for (const code of [
-        "import { mountProbe } from '@/modules/probe/inbound/http/routes'",
-        "import type { Probe } from '@/modules/probe/inbound/http/routes'",
-      ])
-        expect([from, code, rules(from, code)]).toEqual([from, code, ['own-inbound-import']])
-    for (const from of ['composition.ts', 'composition/http.ts', 'inbound/ws/probe.ts'])
-      expect([
+    const VALUES = [
+      "import { x } from '%'",
+      "export { x } from '%'",
+      "import '%'",
+      "const x = await import('%')",
+    ]
+    const TYPES = [
+      "import type { X } from '%'",
+      "export type { X } from '%'",
+      "type X = import('%').X",
+    ]
+    for (const from of LAYERS)
+      for (const to of LAYERS) {
+        const target = `@/modules/probe/${to}/other`
+        const value = ALLOWED[from]!.value.includes(to)
+        const type = value || (ALLOWED[from]!.type ?? []).includes(to)
+        for (const [forms, allowed] of [
+          [VALUES, value],
+          [TYPES, type],
+        ] as const)
+          for (const form of forms)
+            expect([
+              from,
+              to,
+              form,
+              refused(`${from}/probe.ts`, form.replace('%', target)),
+            ]).toEqual([from, to, form, allowed ? [] : ['own-layer-import']])
+      }
+    // A relative path reaches the same file; `composition.ts` is the assembly as much as the folder beside it.
+    expect(
+      refused('infrastructure/local/probe.ts', "import { x } from '../../composition'"),
+    ).toEqual(['own-layer-import'])
+    expect(refused('composition.ts', "import { x } from './inbound/http/routes'")).toEqual([])
+    // What a module asks of others is declared for its own inner layers too: a type, from that one file.
+    const ports = '@/modules/probe/composition/required-ports'
+    for (const from of ['application', 'infrastructure']) {
+      expect([from, refused(`${from}/a.ts`, `import type { X } from '${ports}'`)]).toEqual([
         from,
-        rules(from, "import { mountProbe } from '@/modules/probe/inbound/http/routes'"),
-      ]).toEqual([from, []])
+        [],
+      ])
+      expect([from, refused(`${from}/a.ts`, `import { x } from '${ports}'`)]).toEqual([
+        from,
+        ['own-layer-import'],
+      ])
+    }
+    for (const from of ['domain', 'engine', 'inbound', 'public'])
+      expect([from, refused(`${from}/a.ts`, `import type { X } from '${ports}'`)]).toEqual([
+        from,
+        ['own-layer-import'],
+      ])
+  })
+  test('within one module application and engine call each other one way: the rarer direction is reported', () => {
+    const inwards = (module: string, name: string) =>
+      sourceUnit(
+        `packages/backend/src/modules/${module}/engine/${name}.ts`,
+        "import { rule } from '../application/rule'",
+      )
+    const outwards = (module: string, name: string) =>
+      sourceUnit(
+        `packages/backend/src/modules/${module}/application/${name}.ts`,
+        "import type { Engine } from '../engine/run'",
+      )
+    const reported = (...units: SourceUnit[]) =>
+      moduleLayerViolations(units).map((item) => `${item.rule} ${item.file.split('/modules/')[1]}`)
+    // Two modules, each one way: nothing to report.
+    expect(reported(inwards('a', 'x'), inwards('a', 'y'), outwards('b', 'x'))).toEqual([])
+    expect(reported(inwards('a', 'x'), inwards('a', 'y'), outwards('a', 'z'))).toEqual([
+      'own-layer-import a/application/z.ts',
+    ])
+    expect(reported(inwards('a', 'x'), outwards('a', 'y'), outwards('a', 'z'))).toEqual([
+      'own-layer-import a/engine/x.ts',
+    ])
+  })
+  test('a module has the seven layers and no other folder', () => {
+    const reported = (rest: string) =>
+      moduleLayerViolations([
+        sourceUnit(`packages/backend/src/modules/probe/${rest}`, 'export const x = 1'),
+      ]).map((item) => `${item.rule} ${item.specifier}`)
+    for (const rest of [
+      'domain/x.ts',
+      'application/ports/x.ts',
+      'engine/x.ts',
+      'infrastructure/x.ts',
+      'inbound/http/x.ts',
+      'public/types.ts',
+      'composition/x.ts',
+      'composition.ts',
+    ])
+      expect([rest, reported(rest)]).toEqual([rest, []])
+    expect(reported('ports/x.ts')).toEqual(['unknown-layer ports/x'])
+    expect(reported('helpers.ts')).toEqual(['unknown-layer helpers'])
+    // A name every object has is no layer.
+    expect(reported('constructor/x.ts')).toEqual(['unknown-layer constructor/x'])
   })
   // RFC-735: the lock of development-automation was the only one that asked this; the rule asks every module.
-  test('domain and public take nothing from the layers around them', () => {
+  test('domain and public take nothing from outside their module but what the design names', () => {
     const outward = (layer: string, code: string) =>
       outwardLayerImports(
         createGateCorpus([
@@ -224,20 +308,11 @@ describe('RFC-376 G7 added layer rules', () => {
       ).map((entry) => entry.split('|')[1])
     const OUTWARD = {
       domain: [
-        ['import type { X } from', '../application/ports/x'],
-        ['import { x } from', '../engine/x'],
-        ['import { x } from', '@/modules/probe/composition'],
-        ['import type { X } from', '../ports/x'],
-        ['export type { X } from', '../public/types'],
         ['import { x } from', '@/modules/other/public/queries'],
         ['import type { X } from', '@/modules/other/domain/x'],
         ['import { x } from', '@/platform/logging/logger'],
       ],
       public: [
-        ['export { x } from', '../infrastructure/x'],
-        ['import { x } from', '../composition/x'],
-        ['import type { X } from', '@/modules/probe/composition'],
-        ['export { x } from', '../engine/x'],
         ['export { x } from', '@/modules/other/public/queries'],
         ['export { x } from', '@/platform/contracts/hash'],
         ['import { x } from', '@/platform/persistence/databaseProviders'],
@@ -269,9 +344,12 @@ describe('RFC-376 G7 added layer rules', () => {
     }
     for (const [layer, imports] of Object.entries(inward))
       expect([layer, outward(layer, imports.join('\n'))]).toEqual([layer, []])
-    // Reported by `infrastructure-import` already; and no other layer is asked.
+    // Inside the module the table of the layers answers; and no other layer is asked.
     expect(outward('domain', "import { x } from '../infrastructure/x'")).toEqual([])
-    expect(outward('application', "import type { X } from '../public/types'")).toEqual([])
+    expect(outward('public', "export { x } from '../engine/x'")).toEqual([])
+    expect(outward('application', "import type { X } from '@/modules/other/public/types'")).toEqual(
+      [],
+    )
   })
   // RFC-736: a layer that loads an effect with a platform value depends on it as much as if it named the package itself.
   test('domain and application load no effect with a platform value, however far behind it stands', () => {
@@ -373,9 +451,9 @@ describe('RFC-376 G7 added layer rules', () => {
       "import x = require('fs')",
     ])
       expect(moduleLayerViolations([sourceUnit(path, code)])).toHaveLength(1)
-    expect(
-      moduleLayerViolations([sourceUnit(path, "import type { X } from '../ports/neutral'")]),
-    ).toEqual([])
+    expect(moduleLayerViolations([sourceUnit(path, "import type { X } from './neutral'")])).toEqual(
+      [],
+    )
   })
   test('allowlist mutations expose missing and stale layer exceptions', () => {
     const observed = moduleLayerViolations([
@@ -401,7 +479,6 @@ describe('RFC-661 persistence surface (review-2026-12-06 F32)', () => {
     "import { materializeTableSets } from '@/platform/persistence/schema/nativeTables'",
     "import { nativeTableSets } from '@/bootstrap/persistenceSchema'",
     "import { contentObjects } from '@/platform/content/infrastructure/persistence/schema'",
-    "import { probes } from '@/modules/probe/composition/schema'",
     "export * from '@/platform/persistence/sessionTables'",
     "const tables = import('@/platform/persistence/sessionTables')",
     "type Tables = import('@/platform/persistence/sessionTables').PersistenceTables",
@@ -421,13 +498,13 @@ describe('RFC-661 persistence surface (review-2026-12-06 F32)', () => {
         "import { tablesOf } from '../../../platform/persistence/sessionTables'",
       ),
     ).toEqual(['persistence-surface-import'])
-    // inbound has no infrastructure rule for its own context, so its own table definitions are the surface too.
+    // The tables of another module, taken by a binding: the surface, and the inside of that module.
     expect(
       rules(
         'packages/backend/src/modules/probe/inbound/http/routes.ts',
-        "import type { probes } from '../../infrastructure/persistence/schema'",
+        "import type { probes } from '@/modules/other/infrastructure/persistence/schema'",
       ),
-    ).toEqual(['persistence-surface-import'])
+    ).toEqual(['inbound-context-internal-import', 'persistence-surface-import'])
   })
   test('the SQLite client is not the surface: it has its own rules (rfc349-provider-cutover holds application and engine)', () => {
     // RFC-733: the two table re-exports that were surface (`src/db/{observation,graphDevelopment}`) had no reader and are
@@ -464,18 +541,27 @@ describe('RFC-661 persistence surface (review-2026-12-06 F32)', () => {
     ).toEqual([`persistence-surface-import|${path}|@/platform/persistence/sessionTables`])
   })
   test('edges another rule already reports are not reported twice', () => {
-    expect(
+    const application = (target: string) =>
       rules(
         'packages/backend/src/modules/probe/application/probe.ts',
-        "import { probes } from '../infrastructure/persistence/schema'",
-      ),
-    ).toEqual(['infrastructure-import'])
-    expect(
-      rules(
-        'packages/backend/src/modules/probe/application/probe.ts',
-        "import { probes } from '../composition/schema'",
-      ),
-    ).toEqual(['application-composition-import'])
+        `import { probes } from '${target}'`,
+      )
+    expect(application('../infrastructure/persistence/schema')).toEqual(['own-layer-import'])
+    expect(application('../composition/schema')).toEqual(['own-layer-import'])
+    expect(application('@/modules/other/infrastructure/persistence/schema')).toEqual([
+      'infrastructure-import',
+    ])
+    expect(application('@/modules/other/composition/schema')).toEqual([
+      'application-composition-import',
+    ])
+    for (const layer of ['domain', 'engine', 'inbound'])
+      expect([
+        layer,
+        rules(
+          `packages/backend/src/modules/probe/${layer}/probe.ts`,
+          "import { probes } from '../infrastructure/persistence/schema'",
+        ),
+      ]).toEqual([layer, ['own-layer-import']])
   })
   test('persistence mechanisms are not the surface: migration vocabulary, providers, dialect, canonical, handle types', () => {
     for (const layer of ['domain', 'application', 'engine'])

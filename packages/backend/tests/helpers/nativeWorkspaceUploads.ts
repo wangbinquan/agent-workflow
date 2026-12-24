@@ -7,7 +7,7 @@ import type {
   WorkspaceUploadPlan,
   WorkspaceUploadResult,
 } from '@/modules/task-execution/application/ports/workspaceUploads'
-import { applyWorkspaceUploads } from '@/modules/task-execution/composition/workspaceUploads'
+import { applyWorkspaceUploads } from '@/modules/task-execution/application/workspaceUploads'
 import type {
   UploadPlan,
   UploadResult,

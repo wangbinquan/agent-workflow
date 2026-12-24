@@ -67,7 +67,7 @@ export function composeTaskMembershipOperationsPort(
   }
 }
 
-import { resolveCollaborationTaskAccess } from '@/modules/collaboration/public/queries'
+import { resolveCollaborationTaskAccess } from '../queryEntries'
 import type { CollaborationCommandContext } from '@/modules/collaboration/public/types'
 import type { TaskClarifyDirectiveRouteOperations } from '@/modules/task-execution/composition/required-ports'
 

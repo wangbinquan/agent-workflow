@@ -57,7 +57,7 @@ import {
 import { ProviderTaskExecutionModule } from '@/modules/task-execution/infrastructure/taskExecutionModule'
 import type { driveTaskEngineApplication } from '@/modules/task-execution/composition/taskEngineApplication'
 import type { TaskExecutionProviderRuntimeDependencies } from '@/modules/task-execution/composition/providerRuntime'
-import type { createTaskExecutionRuntimeParticipants } from '@/modules/task-execution/infrastructure/taskExecutionRuntimeParticipants'
+import type { createTaskExecutionRuntimeParticipants } from '@/modules/task-execution/composition/taskExecutionRuntimeParticipants'
 import type { RunTaskOptions } from '@/modules/task-execution/composition/taskEngineRuntimeOptions'
 import { createTaskExecutionTestModule } from './helpers/taskExecutionModule'
 

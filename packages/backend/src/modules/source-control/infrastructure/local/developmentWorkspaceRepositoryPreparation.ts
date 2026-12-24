@@ -4,7 +4,7 @@
 
 import type { RepositoryRef } from '../../domain/workspaceRef'
 import type { SecretBox } from '@/platform/contracts/secretBox'
-import type { RepositoryWorkspaceStore } from '../../ports/repositoryWorkspaceStore'
+import type { RepositoryWorkspaceStore } from '../../application/ports/repositoryWorkspaceStore'
 import { unsealRepoUrl } from '../repositoryUrlSealing'
 import { DomainError, NotFoundError } from '@/platform/errors/domainErrors'
 import { resolveCachedRepo } from './repositoryMirrorCache'

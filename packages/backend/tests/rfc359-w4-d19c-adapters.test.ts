@@ -513,6 +513,6 @@ test('源码锁：回合只有一份实现与一份装配，legacy 薄壳与 pro
     read('bootstrap/daemonModules/taskExecution.ts').match(/composeWorkgroupTurnsOperations\(/g),
   ).toHaveLength(1)
   expect(
-    read('modules/task-execution/infrastructure/taskExecutionRuntimeParticipants.ts'),
+    read('modules/task-execution/composition/taskExecutionRuntimeParticipants.ts'),
   ).not.toContain('runWorkgroupEngine')
 })

@@ -268,7 +268,8 @@ export const RFC349_T10_FUNCTIONAL_EVIDENCE = Object.freeze([
       {
         lane: 'backend-main',
         testFile: 'packages/backend/tests/architecture/rfc294-design-parity.test.ts',
-        testName: 'design DAG and public contexts equal the independent target constants',
+        testName:
+          'design DAG, public contexts and module layers equal the independent target constants',
       },
       {
         lane: 'backend-main',

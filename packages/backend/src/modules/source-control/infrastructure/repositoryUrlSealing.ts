@@ -23,7 +23,7 @@
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import { createLogger } from '@/platform/logging/logger'
 import { isLegacyUrlEscrow } from '../domain/repositoryUrlEscrow'
-import type { RepositoryWorkspaceStore } from '../ports/repositoryWorkspaceStore'
+import type { RepositoryWorkspaceStore } from '../application/ports/repositoryWorkspaceStore'
 
 const log = createLogger('repo-credentials')
 

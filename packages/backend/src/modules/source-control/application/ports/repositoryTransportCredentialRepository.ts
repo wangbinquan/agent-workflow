@@ -3,7 +3,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type {
   RepositoryTransportBinding,
   RepositoryTransportCredentialCandidate,
-} from '../domain/repositoryTransportCredential'
+} from '../../domain/repositoryTransportCredential'
 
 export interface StoredRepositoryTransportConnection extends RepositoryTransportBinding {
   readonly apiBaseUrl: string

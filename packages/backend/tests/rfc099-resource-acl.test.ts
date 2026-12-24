@@ -17,7 +17,7 @@ import {
   canViewResource,
   filterVisibleRows,
   requireResourceGovern,
-} from '../src/modules/resource-catalog/composition/resourceAcl'
+} from './helpers/resourceAuthorization'
 import { createResourceAuthorizationApplication } from '../src/modules/resource-catalog/application/resourceAuthorization'
 import { resolveTaskRole } from '../src/modules/resource-catalog/application/resourceDefaults'
 import { isVisibleRow, type AclRow } from '../src/modules/resource-catalog/domain/resourceAccess'

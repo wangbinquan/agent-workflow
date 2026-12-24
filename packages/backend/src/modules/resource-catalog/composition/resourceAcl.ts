@@ -1,6 +1,5 @@
 import type {
   AclResourceType,
-  ResourceAccess,
   ResourceAcl,
   UpdateResourceAclBody,
   WsControlMessage,
@@ -22,38 +21,15 @@ import type {
 } from '../application/ports/providerResourceCatalogPersistence'
 import { createResourceAuthorizationApplication } from '../application/resourceAuthorization'
 import type { ResourceAuthorizationApplication } from '../application/resourceAuthorization'
-import {
-  resourceAclAudienceAuthority,
-  type AclRow,
-  type DisclosedRefs,
-} from '../domain/resourceAccess'
+import { resourceAclAudienceAuthority, type AclRow } from '../domain/resourceAccess'
 import { createResourceAclReadPort } from '../infrastructure/aclReadRepository'
+import { resourceAuthorizationFor } from '../infrastructure/databaseResourceAuthorization'
 import { createResourceGrantReadPort } from '../infrastructure/resourceVisibility'
 import { createResourceAclMutationPort } from '../infrastructure/resourceAclRepository'
 import type { ResourceCatalogAccountReadsFactory } from '../application/ports/accountReads'
 
 // RFC-383: bootstrap route persistence consumes the same audience projection through composition.
 export { resourceAclAudienceAuthority }
-
-function buildAclApplications(db: PersistenceDb): AclApplications {
-  return Object.freeze({
-    authorization: createResourceAuthorizationApplication(createResourceGrantReadPort(db)),
-  })
-}
-
-interface AclApplications {
-  readonly authorization: ResourceAuthorizationApplication
-}
-
-const aclApplications = new WeakMap<PersistenceDb, AclApplications>()
-
-function applicationsFor(db: PersistenceDb): AclApplications {
-  const current = aclApplications.get(db)
-  if (current !== undefined) return current
-  const created = buildAclApplications(db)
-  aclApplications.set(db, created)
-  return created
-}
 
 /**
  * RFC-659: the ACL read / write use case over this database, with identity-access's account reads (the caller's
@@ -63,64 +39,10 @@ function applicationsFor(db: PersistenceDb): AclApplications {
  */
 function aclApplicationFor(db: PersistenceDb, accounts: ResourceCatalogAccountReadsFactory) {
   return createResourceAclApplication<ResourceCatalogTableAclType>({
-    authorization: applicationsFor(db).authorization,
+    authorization: resourceAuthorizationFor(db),
     mutation: createResourceAclMutationPort(db, accounts, null),
     read: createResourceAclReadPort(db, accounts, null),
   })
-}
-
-export function discloseRefs(
-  db: PersistenceDb,
-  actor: Actor,
-  type: AclResourceType,
-  rows: ReadonlyArray<AclRow & { readonly name: string }>,
-): Promise<DisclosedRefs> {
-  return applicationsFor(db).authorization.discloseRefs(actor, type, rows)
-}
-
-export function filterVisibleRows<T extends AclRow>(
-  db: PersistenceDb,
-  actor: Actor,
-  type: AclResourceType,
-  rows: readonly T[],
-): Promise<T[]> {
-  return applicationsFor(db).authorization.filterVisibleRows(actor, type, rows)
-}
-
-export function canViewResource(
-  db: PersistenceDb,
-  actor: Actor,
-  type: AclResourceType,
-  row: AclRow,
-): Promise<boolean> {
-  return applicationsFor(db).authorization.canViewResource(actor, type, row)
-}
-
-export function canEditResource(
-  db: PersistenceDb,
-  actor: Actor,
-  type: AclResourceType,
-  row: AclRow,
-): Promise<boolean> {
-  return applicationsFor(db).authorization.canEditResource(actor, type, row)
-}
-
-export function requireResourceGovern(
-  db: PersistenceDb,
-  actor: Actor,
-  type: AclResourceType,
-  row: AclRow,
-): Promise<void> {
-  return applicationsFor(db).authorization.requireResourceGovern(actor, type, row)
-}
-
-export function requireResourceEdit(
-  db: PersistenceDb,
-  actor: Actor,
-  type: AclResourceType,
-  row: AclRow,
-): Promise<ResourceAccess> {
-  return applicationsFor(db).authorization.requireResourceEdit(actor, type, row)
 }
 
 export function getResourceAcl(
@@ -251,7 +173,8 @@ export function composeResourceAclOperationApplication<Context extends Actor, Ro
   return createResourceAclOperationApplication<Context, Row>({
     type: input.type,
     load: input.load,
-    canView: (authority, row) => canViewResource(input.db, authority, input.type, row),
+    canView: (authority, row) =>
+      resourceAuthorizationFor(input.db).canViewResource(authority, input.type, row),
     assertMutable: (row) => assertNotBuiltin(input.type, row),
     read: (authority, row) => getResourceAcl(input.db, input.accounts, authority, input.type, row),
     update: (authority, row, body, updatedAt): Promise<ResourceAcl> =>

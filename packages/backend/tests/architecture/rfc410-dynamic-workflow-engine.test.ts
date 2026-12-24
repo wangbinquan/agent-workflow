@@ -32,7 +32,7 @@ const VALIDATION_PATH = [
   PORT,
   BINDING,
   TE + 'composition/taskEngineRuntimeOptions.ts',
-  TE + 'infrastructure/taskExecutionRuntimeParticipants.ts',
+  TE + 'composition/taskExecutionRuntimeParticipants.ts',
 ]
 const INVENTORY_MARKERS = [
   'ValidatorContext',

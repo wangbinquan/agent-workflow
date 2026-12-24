@@ -51,10 +51,7 @@ import { executeTaskImageWorkspaceOperation } from '@/modules/source-control/com
 import type { WorkspaceHelper } from '@/platform/crewstation/workspaceProtocol'
 import { withScopedLogger } from './helpers/scopedLogger'
 import { createFileWorkspaceUploadContentFactory } from '@/modules/source-control/composition'
-import {
-  runWorkspaceUploadPolicy,
-  workspaceUploadPolicy,
-} from '@/modules/task-execution/application/workspaceUploads'
+import { applyWorkspaceUploads } from '@/modules/task-execution/application/workspaceUploads'
 import { warnIfZeroDelta } from '@/modules/task-execution/engine/task/workgroup/workgroupTurns'
 import { taskStatusWriter } from './helpers/taskStatusWriter'
 import { DrizzleNodeRunLifecyclePersistence } from '@/modules/task-execution/infrastructure/nodeRunLifecyclePersistence'
@@ -557,17 +554,11 @@ describe('RFC-725 parity: workspace uploads', () => {
       limits: { perFile: 1024, perRequest: 4096, perCount: 8 },
     }
     const result = await settle(async () => {
-      const done = await runWorkspaceUploadPolicy(
-        workspaceUploadPolicy(plan, createFileWorkspaceUploadContentFactory()),
-      )
+      const done = await applyWorkspaceUploads(plan, createFileWorkspaceUploadContentFactory())
       return Object.fromEntries(done.packedByKey)
     })
-    const broken = await settle(() =>
-      runWorkspaceUploadPolicy(workspaceUploadPolicy(plan, {} as never)),
-    )
-    const unbound = await settle(() =>
-      runWorkspaceUploadPolicy(workspaceUploadPolicy(plan, { bind: () => ({}) } as never)),
-    )
+    const broken = await settle(() => applyWorkspaceUploads(plan, {} as never))
+    const unbound = await settle(() => applyWorkspaceUploads(plan, { bind: () => ({}) } as never))
     check('uploads/local', { result, files: files(workspace), broken, unbound }, root)
   })
 })

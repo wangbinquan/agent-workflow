@@ -187,7 +187,7 @@ describe('RFC-473 —— 依赖方向', () => {
         '../application/ports/taskExecutionResourceSnapshots',
       ],
       [
-        'infrastructure/taskExecutionRuntimeParticipants.ts',
+        'composition/taskExecutionRuntimeParticipants.ts',
         'TaskExecutionResourceBinding',
         '../application/ports/taskExecutionResourceSnapshots',
       ],

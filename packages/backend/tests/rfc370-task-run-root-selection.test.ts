@@ -280,9 +280,7 @@ describe('RFC-370 complete Task run selection', () => {
     const start = read('bootstrap/daemonStart.ts')
     expectDeploymentSelection('taskRunSelection')
     expect(start).toContain('...deploymentSelectionsOf(input)')
-    const runtime = read(
-      'modules/task-execution/infrastructure/taskExecutionRuntimeParticipants.ts',
-    )
+    const runtime = read('modules/task-execution/composition/taskExecutionRuntimeParticipants.ts')
     expect(runtime).not.toContain('LocalTaskAgentRunFamilyBinding')
     expect(runtime).toContain('input.taskRunBinding.bind(request')
   })

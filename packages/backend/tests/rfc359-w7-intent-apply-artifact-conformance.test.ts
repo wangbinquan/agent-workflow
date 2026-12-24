@@ -29,7 +29,7 @@ import { contentRowColumns } from '@/platform/content/infrastructure/contentStor
 //   B. 旧词汇的兼容面——补偿与前滚各自认得出、走得完；
 //   C. 工件词汇的纯编解码判据（不碰库，两个 provider 上结论相同，只跑一遍）。
 //
-// 端口层早有同结论的记载（`modules/intent/ports/skillArtifactCompensation.ts` 头注释：
+// 端口层早有同结论的记载（`modules/intent/application/ports/skillArtifactCompensation.ts` 头注释：
 // 「端口按消费者的真实需要划，不按对称美感划」）——这份测试把它从注释变成可跑的判据。
 
 import { insertOne } from '@/platform/persistence/singleInsert'
@@ -48,7 +48,7 @@ import {
 import type {
   LegacyIntentSkillArtifactCompat,
   SkillArtifactCompensation,
-} from '@/modules/intent/ports/skillArtifactCompensation'
+} from '@/modules/intent/application/ports/skillArtifactCompensation'
 import type { Logger } from '@/platform/logging/logger'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { legacyIntentJournal } from './helpers/legacyIntentJournal'

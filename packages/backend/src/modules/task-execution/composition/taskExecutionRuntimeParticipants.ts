@@ -1,7 +1,7 @@
 import type { TaskExecutionPermitRegistry } from '../application/ports/taskExecutionPermits'
-import type { ChildTaskBudgetRuntime } from './childBudget'
-import type { TaskTerminalWatch } from './executionWatch'
-import type { TaskReviewMutationQueueInstance } from './reviewMutationQueue'
+import type { ChildTaskBudgetRuntime } from '../infrastructure/childBudget'
+import type { TaskTerminalWatch } from '../infrastructure/executionWatch'
+import type { TaskReviewMutationQueueInstance } from '../infrastructure/reviewMutationQueue'
 import type { TaskMemorySnapshotPort } from '../application/ports/taskMemorySnapshots'
 import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
 import type {
@@ -42,18 +42,18 @@ import type { TaskExecutionPersistence } from '../application/ports/taskExecutio
 import type { TaskOperationConfigurationQueries } from '../application/ports/taskOperationConfiguration'
 import type { TaskExecutionTopologyLogger } from '../application/ports/taskExecutionTopology'
 import type { WorkgroupTurnsOperations } from '../application/ports/workgroupTurnsOperations'
-import type { TaskRealtimeTopic } from './realtimeTopics'
-import { createNodeStatusEvents } from './nodeStatusEvents'
-import { composeExecutionMergeRecovery } from '../composition/isolationMechanicsBinding'
-import { driveTaskEngineApplication } from '../composition/taskEngineApplication'
-import { composeWrapperRuntime } from '../composition/wrapperRuntime'
+import type { TaskRealtimeTopic } from '../infrastructure/realtimeTopics'
+import { createNodeStatusEvents } from '../infrastructure/nodeStatusEvents'
+import { composeExecutionMergeRecovery } from './isolationMechanicsBinding'
+import { driveTaskEngineApplication } from './taskEngineApplication'
+import { composeWrapperRuntime } from './wrapperRuntime'
 import { createChildExecutionLaunchOperations } from '../application/launch/childTaskLaunch'
 import type { ChildWorkgroupLaunchResources } from '../application/ports/taskLaunchSession'
-import { createChildExecutionLaunchDependencies } from './taskLaunchStore'
+import { createChildExecutionLaunchDependencies } from '../infrastructure/taskLaunchStore'
 import {
   createChildTaskLifecycleParticipant,
   type ChildTaskLifecycleRuntimePorts,
-} from './childTaskLifecycleParticipant'
+} from '../infrastructure/childTaskLifecycleParticipant'
 
 /**
  * RFC-359 AC-1（第 12 刀）—— 运行时参与者的**唯一**实现，两个 provider 共用。
@@ -76,8 +76,8 @@ import {
  * 看起来「两侧不同」，只是**谁来构造**的差别——SQLite 由装配方交、PG 在工厂里现造；
  * 那从来不是引擎差异，合并后一律由装配方交。
  */
-import { taskRunBindingPending, type TaskRunDriveBinding } from '../composition/taskRunSelection'
-import type { WorkflowExecutionQueriesFactory } from './executionResourceReads'
+import { taskRunBindingPending, type TaskRunDriveBinding } from './taskRunSelection'
+import type { WorkflowExecutionQueriesFactory } from '../infrastructure/executionResourceReads'
 import type { TaskMemberAdmissionPorts } from '../application/ports/taskMemberAdmission'
 
 export interface TaskExecutionRuntimeParticipantsInput {

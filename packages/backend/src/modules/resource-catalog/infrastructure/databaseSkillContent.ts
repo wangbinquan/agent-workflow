@@ -40,7 +40,7 @@ import type {
   SkillVersionPublication,
 } from '../application/skills/versionContentStore'
 import type { SkillVersionRecoveryContentStore } from '../application/skills/versionRecoveryContentStore'
-import type { SkillContentBinding } from '../composition/skillContentBinding'
+import type { SkillContentBinding } from '../application/ports/skillContentBinding'
 import type { SkillVersionPresenceQueries } from '../application/skills/contentAvailability'
 import { skillFilesRel, skillRootRel, skillVersionRelPath } from './legacy/skillIdentityPaths'
 import {

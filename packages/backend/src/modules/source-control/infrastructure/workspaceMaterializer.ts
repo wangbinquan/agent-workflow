@@ -53,7 +53,7 @@ import type {
   WorkspaceCleanupHookEvent,
   WorkspaceCleanupReport,
 } from '../application/workspaceMaterialization'
-import type { RepositoryWorkspaceStore } from '../ports/repositoryWorkspaceStore'
+import type { RepositoryWorkspaceStore } from '../application/ports/repositoryWorkspaceStore'
 import { bindWorkspaceExcludeParticipant } from './workspaceExcludeBinding'
 export type {
   MaterializedSpace,

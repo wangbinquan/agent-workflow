@@ -5596,7 +5596,7 @@
     {
       "id": "module-layers-depend-inward",
       "source": "RFC-294 design §3 层次表与常驻规则 1、2、3、9；§3.2；§14「入站 / 传输 → 持久化面」",
-      "statement": "domain 是纯的，不向外层取；application 与 engine 不取实现层、装配层与直接副作用；inbound 不碰持久化面，不取别的模块的内部，也不取本模块的适配器与装配；public 只交出 domain 与 application 声明的东西。"
+      "statement": "domain 是纯的，不向外层取；application 与 engine 不取实现层、装配层与直接副作用，两者之间在一个模块里只有一个方向；infrastructure 不取装配、入口与 engine；inbound 不碰持久化面，不取别的模块的内部，也不取本模块的适配器与装配；public 只交出 domain 与 application 声明的东西。"
     },
     {
       "id": "modules-meet-at-public-contracts",

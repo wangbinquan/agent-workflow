@@ -12,7 +12,7 @@ import type {
   RepositoryTransportConnectionProjectionInput,
   RepositoryTransportConnectionProjectionSource,
   RepositoryTransportCredentialRepository,
-} from '../ports/repositoryTransportCredentialRepository'
+} from './ports/repositoryTransportCredentialRepository'
 
 function parseTransportMappings(raw: string): RepositoryTransportMappingV1[] {
   let value: unknown

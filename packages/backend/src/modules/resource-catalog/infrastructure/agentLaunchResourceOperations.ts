@@ -9,7 +9,7 @@ import { getAgentById } from './legacy/agent'
 import { getWorkflow } from './legacy/workflow'
 import { loadWorkflowValidationContext } from './legacy/workflow.validator'
 import { validateWorkflowDef } from '../domain/workflowValidator'
-import { canViewResource } from '../composition/resourceAcl'
+import { resourceAuthorizationFor } from './databaseResourceAuthorization'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 
 export interface AgentLaunchValidationIssue {
@@ -82,10 +82,12 @@ export function createAgentLaunchResourceOperations(input: {
   readonly workflowValidation?: AgentLaunchWorkflowValidation
 }): AgentLaunchResourceOperations {
   const { db } = input
+  const authorization = resourceAuthorizationFor(db)
   const agents: AgentLaunchVisibleAgentQuery = input.agents ?? {
     async get(actor: Actor, agentId: string) {
       const agent = await getAgentById(db, agentId)
-      if (agent === null || !(await canViewResource(db, actor, 'agent', agent))) return null
+      if (agent === null || !(await authorization.canViewResource(actor, 'agent', agent)))
+        return null
       return agent
     },
   }
@@ -102,7 +104,7 @@ export function createAgentLaunchResourceOperations(input: {
     canViewWorkflow: (
       actor: Actor,
       workflow: Parameters<AgentLaunchResourceOperations['canViewWorkflow']>[1],
-    ) => canViewResource(db, actor, 'workflow', workflow),
+    ) => authorization.canViewResource(actor, 'workflow', workflow),
     readWorkflow: (workflowId: string) => getWorkflow(db, workflowId),
     async validateHostWorkflow(
       definition: Parameters<AgentLaunchResourceOperations['validateHostWorkflow']>[0],

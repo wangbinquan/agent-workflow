@@ -11,7 +11,7 @@ import {
   createRemoteRepositoryMirrors,
   readRegisteredRepository,
 } from '@/modules/source-control/application/repositoryMirrors'
-import type { CachedRepositoryRecord } from '@/modules/source-control/ports/repositoryWorkspaceStore'
+import type { CachedRepositoryRecord } from '@/modules/source-control/application/ports/repositoryWorkspaceStore'
 import type { RepositoryMirrorRegistration } from '@/modules/source-control/application/ports/repositoryMirrors'
 import { DomainError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { sha1Hex } from '@/platform/contracts/hash'

@@ -56,7 +56,7 @@ export function composeIntentApplyResourceBinding(
 //
 // intent 的 `ArtifactLifecycle` 负责编排「补偿 / 前滚」，但被补偿的对象是 RC 的技能工件。
 // 此前 intent 直接深取 `infrastructure/legacy/*`（RFC-317 R2 禁止）；现在 intent 只声明它要的
-// 窄端口（`modules/intent/ports/skillArtifactCompensation.ts`），实现从这里出。
+// 窄端口（`modules/intent/application/ports/skillArtifactCompensation.ts`），实现从这里出。
 //
 // RFC-359 —— 此处此前是一对（`composeSqliteSkillArtifactCompensation` 走 legacy 的
 // `publishStagedSkillVersion` / `finishOperation`，PG 这份走 `swapInStaged` + 活体哈希核对）。

@@ -28,7 +28,7 @@ import {
 import type {
   RepositoryTransportCredentialRepository,
   StoredRepositoryTransportConnection,
-} from '../ports/repositoryTransportCredentialRepository'
+} from '../application/ports/repositoryTransportCredentialRepository'
 import type { RepositoryPublicationSession, RepositoryPublicationTransport } from '../public/types'
 import type { RepositoryEndpointDiscoveryParticipant } from '../application/ports/repositoryEndpointDiscovery'
 

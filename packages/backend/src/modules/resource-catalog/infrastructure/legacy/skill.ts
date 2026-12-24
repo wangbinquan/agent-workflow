@@ -43,7 +43,7 @@ import {
   staleConflictError,
 } from '@/platform/errors/domainErrors'
 import { assertInitialResourceOwner } from '@/modules/resource-catalog/application/resourceDefaults'
-import { discloseRefs } from '@/modules/resource-catalog/composition/resourceAcl'
+import { resourceAuthorizationFor } from '@/modules/resource-catalog/infrastructure/databaseResourceAuthorization'
 import type { Actor } from '../../application/ports/actor'
 import { skillFilesAbs } from '@/modules/resource-catalog/infrastructure/legacy/skillIdentityPaths'
 import { findAgentsUsingManagedSkill } from '@/modules/resource-catalog/infrastructure/legacy/skillReferenceGuard'
@@ -325,7 +325,7 @@ export async function deleteSkill(
     throw new ConflictError(
       'skill-in-use',
       `skill '${existing.name}' is referenced by ${refs.length} agent(s)`,
-      await discloseRefs(db, actor, 'agent', refs),
+      await resourceAuthorizationFor(db).discloseRefs(actor, 'agent', refs),
     )
   }
 
@@ -362,7 +362,7 @@ export async function deleteSkill(
       throw new ConflictError(
         'skill-in-use',
         `skill '${existing.name}' is referenced by ${error.refs.length} agent(s)`,
-        await discloseRefs(db, actor, 'agent', error.refs),
+        await resourceAuthorizationFor(db).discloseRefs(actor, 'agent', error.refs),
       )
     }
     throw error

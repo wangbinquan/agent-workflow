@@ -21,7 +21,7 @@ import {
   createIntentSessionsRealtimeTopic,
   createIntentSessionWsPublisher,
 } from '../src/modules/intent/infrastructure/intentSessionWsProjector'
-import type { IntentSessionEvent } from '../src/modules/intent/ports/intentSessionEvents'
+import type { IntentSessionEvent } from '../src/modules/intent/application/ports/intentSessionEvents'
 
 const SRC = resolve(import.meta.dir, '..', 'src', 'modules', 'intent')
 

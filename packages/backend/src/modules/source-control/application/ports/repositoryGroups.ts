@@ -9,10 +9,7 @@ import type {
   RepoGroupLayoutResponse,
   RepoGroupNodeInput,
 } from '@agent-workflow/shared'
-import type {
-  RepositoryGroupGraphQuery,
-  RepositoryGroupSnapshot,
-} from '../../ports/repositoryWorkspaceStore'
+import type { RepositoryGroupGraphQuery, RepositoryGroupSnapshot } from './repositoryWorkspaceStore'
 
 /** The one read a group's flattening needs; every repository workspace store
  * provides it. Kept this narrow so the public layout query does not expose the

@@ -16,7 +16,7 @@ import {
   DEFAULT_OWNERSHIP_LEASE_MS,
   type ClaimedTaskExecution,
   type TaskExecutionModule,
-} from '../composition'
+} from './taskExecutionModule'
 import { ownershipTokenKey, type OwnershipToken } from '../domain/ownership'
 import { startInterval, type IntervalTimer } from '@/platform/background/intervalTimer'
 import {

@@ -2,7 +2,7 @@
 import { posix } from 'node:path'
 import ts from 'typescript'
 import { importEdges, moduleLocation, sourceUnit, type ImportEdge, type SourceUnit } from './census'
-import { OFFERED_CONTEXT_PAIRS } from './rfc294Target'
+import { MODULE_LAYERS, OFFERED_CONTEXT_PAIRS, type ModuleLayer } from './rfc294Target'
 
 function gateModuleLocation(path: string): { context: string; rest: string } | null {
   const resolved = moduleLocation(path)
@@ -596,8 +596,8 @@ export type ModuleLayerRule =
   | 'application-composition-import'
   | 'inbound-db-import'
   | 'inbound-context-internal-import'
-  | 'inbound-own-adapter-import'
-  | 'own-inbound-import'
+  | 'own-layer-import'
+  | 'unknown-layer'
   | 'persistence-surface-import'
   | 'application-persistence-type-import'
 export interface ModuleLayerViolation {
@@ -606,16 +606,65 @@ export interface ModuleLayerViolation {
   readonly specifier: string
   readonly edgeKind: 'type' | 'value'
 }
+const isModuleLayer = (name: string): name is ModuleLayer => Object.hasOwn(MODULE_LAYERS, name)
+/** Whether `layer` may take this file of its own module (RFC-294 design §3; the table is `MODULE_LAYERS`). */
+function ownLayerAllows(layer: ModuleLayer, rest: string, kind: 'type' | 'value'): boolean {
+  const { any, types } = MODULE_LAYERS[layer]
+  const target = rest.split('/')[0]!
+  return (
+    any.some((allowed) => allowed === target) ||
+    (kind === 'type' && types.some((place) => rest === place || rest.startsWith(`${place}/`)))
+  )
+}
+/**
+ * `application` and `engine` name each other in the table: one module's engine calls its application, another's is called
+ * by it. Where both happen in one module, the imports of the rarer direction are the wrong ones.
+ */
+function engineCallsBothWays(corpus: GateCorpus): ReadonlySet<ResolvedEdge> {
+  const calls = new Map<string, { inwards: ResolvedEdge[]; outwards: ResolvedEdge[] }>()
+  for (const edge of corpus.edges) {
+    const from = gateModuleLocation(edge.from.path)
+    const to = gateModuleLocation(edge.target)
+    if (from === null || to === null || from.context !== to.context) continue
+    const direction = `${from.rest.split('/')[0]}->${to.rest.split('/')[0]}`
+    if (direction !== 'engine->application' && direction !== 'application->engine') continue
+    const known = calls.get(from.context) ?? { inwards: [], outwards: [] }
+    calls.set(from.context, known)
+    known[direction === 'engine->application' ? 'inwards' : 'outwards'].push(edge)
+  }
+  return new Set(
+    [...calls.values()].flatMap(({ inwards, outwards }) => {
+      if (inwards.length === 0 || outwards.length === 0) return []
+      return inwards.length < outwards.length ? inwards : outwards
+    }),
+  )
+}
+/**
+ * What a layer takes. Inside its module the table answers, once for every pair of layers; the other rules ask what the
+ * table does not know: effects and database clients, the persistence surface, and the inside of another module.
+ */
 export function moduleLayerViolations(corpus: GateCorpus): ModuleLayerViolation[] {
   const found = new Map<string, ModuleLayerViolation>()
+  const push = (item: ModuleLayerViolation): void => {
+    found.set(moduleLayerKey(item), item)
+  }
+  for (const unit of corpus.backend) {
+    const rest = gateModuleLocation(unit.path)?.rest
+    if (rest !== undefined && !isModuleLayer(rest.split('/')[0]!))
+      push({ rule: 'unknown-layer', file: unit.path, specifier: rest, edgeKind: 'value' })
+  }
+  const bothWays = engineCallsBothWays(corpus)
   for (const edge of corpus.edges) {
     const from = gateModuleLocation(edge.from.path),
       to = gateModuleLocation(edge.target)
-    if (from === null) continue
-    const layer = from.rest.split('/')[0]
-    const push = (rule: ModuleLayerRule): void => {
-      const item = { rule, file: edge.from.path, specifier: edge.specifier, edgeKind: edge.kind }
-      found.set(`${rule}|${item.file}|${item.specifier}`, item)
+    const layer = from?.rest.split('/')[0]
+    if (from === null || layer === undefined || !isModuleLayer(layer)) continue
+    const report = (rule: ModuleLayerRule): void =>
+      push({ rule, file: edge.from.path, specifier: edge.specifier, edgeKind: edge.kind })
+    if (to?.context === from.context) {
+      if (!ownLayerAllows(layer, to.rest, edge.kind) || bothWays.has(edge))
+        report('own-layer-import')
+      continue
     }
     if (
       layer === 'domain' &&
@@ -625,57 +674,38 @@ export function moduleLayerViolations(corpus: GateCorpus): ModuleLayerViolation[
         // Not `bootstrap/`: rfc393-cli-bootstrap-separation refuses that import for every file but `main.ts` (RFC-733).
         /^packages\/backend\/src\/platform\/websocket(?:\/|$)/.test(edge.target))
     )
-      push('domain-adapter-import')
+      report('domain-adapter-import')
     // RFC-661 (RFC-294 S19): domain / engine / inbound take no persistence surface (type or value); application takes
     // none by value, and its type uses are a separate rule so that each one is registered exactly (rfc376 KNOWN). Edges
-    // another rule of the same layer already reports are left to it: a module's `infrastructure/` (domain / application /
-    // engine: `infrastructure-import`) and, for application, its `composition/` (`application-composition-import`).
+    // another rule of the same layer already reports are left to it: another module's `infrastructure/` (domain /
+    // application / engine: `infrastructure-import`) and, for application, its `composition/`
+    // (`application-composition-import`).
     if (
-      ['domain', 'application', 'engine', 'inbound'].includes(layer ?? '') &&
+      ['domain', 'application', 'engine', 'inbound'].includes(layer) &&
       PERSISTENCE_SURFACE.test(edge.target) &&
       (layer === 'inbound' || !to?.rest.startsWith('infrastructure/')) &&
       !(layer === 'application' && /^composition(?:\/|$)/.test(to?.rest ?? ''))
     )
-      push(
+      report(
         layer === 'application' && edge.kind === 'type'
           ? 'application-persistence-type-import'
           : 'persistence-surface-import',
       )
     if (
-      ['application', 'engine', 'domain'].includes(layer ?? '') &&
+      ['application', 'engine', 'domain'].includes(layer) &&
       to?.rest.startsWith('infrastructure/')
     )
-      push('infrastructure-import')
+      report('infrastructure-import')
     if (
       layer === 'application' &&
       /^composition(?:\/|$)/.test(to?.rest ?? '') &&
       !(edge.kind === 'type' && REQUIRED_PORTS.test(to!.rest))
     )
-      push('application-composition-import')
-    if (layer === 'inbound' && edge.target.startsWith(SQLITE_CLIENT_ROOT)) push('inbound-db-import')
-    if (
-      layer === 'inbound' &&
-      to !== null &&
-      to.context !== from.context &&
-      !to.rest.startsWith('public/')
-    )
-      push('inbound-context-internal-import')
-    // RFC-735: a binding decodes, calls and maps; what its own module's adapters and assembly make is handed to it.
-    if (
-      layer === 'inbound' &&
-      to?.context === from.context &&
-      /^(?:infrastructure|composition)(?:\/|$)/.test(to.rest) &&
-      !PERSISTENCE_SURFACE.test(edge.target)
-    )
-      push('inbound-own-adapter-import')
-    // RFC-735: it calls inwards, and only the assembly that mounts it takes it. `domain/` and `public/` are asked by
-    // `outwardLayerImports`.
-    if (
-      ['application', 'engine', 'infrastructure'].includes(layer ?? '') &&
-      to?.context === from.context &&
-      to.rest.startsWith('inbound/')
-    )
-      push('own-inbound-import')
+      report('application-composition-import')
+    if (layer === 'inbound' && edge.target.startsWith(SQLITE_CLIENT_ROOT))
+      report('inbound-db-import')
+    if (layer === 'inbound' && to !== null && !to.rest.startsWith('public/'))
+      report('inbound-context-internal-import')
   }
   return [...found.values()].sort((a, b) => moduleLayerKey(a).localeCompare(moduleLayerKey(b)))
 }
@@ -734,14 +764,13 @@ function effectReach(
   }
 }
 /**
- * The layers in the middle take nothing from the layers around them (RFC-294 design §3, §3.2; RFC-735, RFC-736).
- *   - `domain/` takes its own files, shared values and the neutral platform folders; from another module only a public type.
- *   - `public/` offers what `domain/` and `application/` declare, not an implementation, not a piece of the assembly, and
- *     no value of another module or of the platform.
+ * What the inner layers take from outside their module (RFC-294 design §3, §3.2; RFC-735, RFC-736).
+ *   - `domain/` takes shared values and the neutral platform folders; from another module only a public type.
+ *   - `public/` offers no value of another module or of the platform.
  *   - Neither `domain/` nor `application/` loads an effect with a platform value: rules and descriptions stand in files of
  *     their own, and what touches files, processes, the network or a database client comes in through a port. A type
  *     loads nothing. Two exceptions, named above: the logger, for `application/`; the upgrade sources, for System Operations.
- * What `moduleLayerViolations` already reports stays with it.
+ * Inside a module `moduleLayerViolations` asks, for every layer.
  */
 export function outwardLayerImports(corpus: GateCorpus): string[] {
   const found = new Set<string>()
@@ -754,18 +783,13 @@ export function outwardLayerImports(corpus: GateCorpus): string[] {
     if (from === null) continue
     const layer = from.rest.split('/')[0]
     const to = gateModuleLocation(edge.target)
-    const own = to?.context === from.context
+    if (to?.context === from.context) continue
     const outward =
       layer === 'domain'
         ? to === null
           ? edge.target.startsWith(PLATFORM_ROOT) && !NEUTRAL_PLATFORM.test(edge.target)
-          : own
-            ? !/^(?:domain|infrastructure)\//.test(to.rest)
-            : edge.kind === 'value' || !to.rest.startsWith('public/')
-        : layer === 'public' &&
-          (own
-            ? /^(?:composition|engine|inbound|infrastructure)(?:\/|$)/.test(to.rest)
-            : edge.kind === 'value' && edge.target.startsWith(BACKEND_PREFIX))
+          : edge.kind === 'value' || !to.rest.startsWith('public/')
+        : layer === 'public' && edge.kind === 'value' && edge.target.startsWith(BACKEND_PREFIX)
     const effect =
       (layer === 'domain' || layer === 'application') &&
       edge.kind === 'value' &&

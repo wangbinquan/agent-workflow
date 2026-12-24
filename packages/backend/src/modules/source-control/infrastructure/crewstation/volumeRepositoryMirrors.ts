@@ -13,7 +13,7 @@ import { runGit } from '@/platform/execution/local/gitProcess'
 import type {
   CachedRepositoryRecord,
   RepositoryWorkspaceStore,
-} from '../../ports/repositoryWorkspaceStore'
+} from '../../application/ports/repositoryWorkspaceStore'
 
 /** A cold clone in flight (`<hash>-<slug>~partial~<ulid>`) is never a mirror. */
 const PARTIAL = '~'

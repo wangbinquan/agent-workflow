@@ -6,7 +6,7 @@ import type {
 import type { WorkspaceRef } from './domain/workspaceRef'
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import { RepositoryTransportCredentials } from './application/repositoryTransportCredentials'
-import type { RepositoryTransportCredentialRepository } from './ports/repositoryTransportCredentialRepository'
+import type { RepositoryTransportCredentialRepository } from './application/ports/repositoryTransportCredentialRepository'
 export { reconcileRepositoryTransportConnectionProjections } from './application/repositoryTransportConnectionProjection'
 import {
   checkpointEmployeeCaseWorkspace,
@@ -22,7 +22,7 @@ import {
   isEmployeeCaseWorkspaceOperationHost,
   type EmployeeCaseWorkspaceEffectsFactory,
 } from './application/ports/employeeCaseWorkspaceOperations'
-import type { RepositoryWorkspaceStore } from './ports/repositoryWorkspaceStore'
+import type { RepositoryWorkspaceStore } from './application/ports/repositoryWorkspaceStore'
 import { ensureCredentialsSealed } from './application/repositoryCredentialSealing'
 
 export { createRepositoryPublicationTransport } from './infrastructure/repositoryPublicationTransport'
@@ -66,8 +66,8 @@ export { composeRepositoryWorkspaceStore } from './infrastructure/repositoryWork
 // RFC-359 W4-B6：凭据仓库只有一份；两个 bootstrap 与存量调用方仍经各自的具名绑定装配。
 export { DrizzleRepositoryTransportCredentialRepository } from './infrastructure/repositoryTransportCredentialRepository'
 
-export type { RepositoryTransportCredentialRepository } from './ports/repositoryTransportCredentialRepository'
-export type { RepositoryWorkspaceStore } from './ports/repositoryWorkspaceStore'
+export type { RepositoryTransportCredentialRepository } from './application/ports/repositoryTransportCredentialRepository'
+export type { RepositoryWorkspaceStore } from './application/ports/repositoryWorkspaceStore'
 /** The deployment's candidate selection (RFC-370 §9.2 V3): in-process step
  * effects, or a host running each whole use case in a remote volume. Only
  * daemon roots pass it through, so it stays off the public contract. */

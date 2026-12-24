@@ -52,11 +52,9 @@ import {
   ProviderTaskExecutionModule,
   TaskExecutionModule,
 } from './infrastructure/taskExecutionModule'
-// RFC-517: the module classes, their claim result, the ownership lease constants and the shutdown controller live in
-// infrastructure; the root keeps the two module factories (RFC-530: no process-level instance).
+// RFC-517: the module classes, their claim result and the shutdown controller live in infrastructure; the root keeps the
+// two module factories (RFC-530: no process-level instance).
 export {
-  DEFAULT_OWNERSHIP_HEARTBEAT_MS,
-  DEFAULT_OWNERSHIP_LEASE_MS,
   TaskExecutionModule,
   createTaskExecutionShutdownController,
   type ClaimedTaskExecution,

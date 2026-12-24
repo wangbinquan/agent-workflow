@@ -143,6 +143,8 @@ const KNOWN: Readonly<Record<string, readonly string[]>> = {
     // RFC-735: a binding does not take its own module's adapters or assembly. The route guards of RFC-576…590 said so for
     // the files each of them moved; the general rule found six such imports in three files none of them had looked at. The
     // sign-in steps, the password hash and the reading of a CrewStation delivery are handed to those routes now.
+    // RFC-737: one table says for every layer what it takes of its own module (`MODULE_LAYERS`). It found the direction
+    // nobody had asked about: 14 imports of a composition from an infrastructure file, settled with it.
   ],
   'outward-layer-imports': [
     // RFC-735: `domain/` and `public/` take nothing from the layers around them (RFC-294 design §3, §3.2). Only the lock of

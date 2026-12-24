@@ -42,10 +42,7 @@ import {
   commitSkillVersion,
   type SkillVersionFsOptions,
 } from '@/modules/resource-catalog/infrastructure/legacy/skillVersion'
-import {
-  canEditResource,
-  canViewResource,
-} from '@/modules/resource-catalog/composition/resourceAcl'
+import { resourceAuthorizationFor } from '@/modules/resource-catalog/infrastructure/databaseResourceAuthorization'
 import { canEditRow } from '@/modules/resource-catalog/domain/resourceAccess'
 import { listWritableGrantedResourceIds } from '@/modules/resource-catalog/infrastructure/writableGrantReads'
 import { ConflictError } from '@/platform/errors/domainErrors'
@@ -284,7 +281,8 @@ export async function commitSkillZipBuffer(
       // Missing and invisible targets deliberately share one response. A
       // stolen or stale preview must not become an existence or generation
       // oracle for a resource the caller can no longer inspect.
-      if (!(await canViewResource(db, aclOpts.actor, 'skill', target))) {
+      const authorization = resourceAuthorizationFor(db)
+      if (!(await authorization.canViewResource(aclOpts.actor, 'skill', target))) {
         outcome.failed.push({
           name: candidate.name,
           code: 'resource-operation-stale',
@@ -292,7 +290,7 @@ export async function commitSkillZipBuffer(
         })
         continue
       }
-      if (!(await canEditResource(db, aclOpts.actor, 'skill', target))) {
+      if (!(await authorization.canEditResource(aclOpts.actor, 'skill', target))) {
         outcome.failed.push({
           name: candidate.name,
           code: 'skill-overwrite-forbidden',

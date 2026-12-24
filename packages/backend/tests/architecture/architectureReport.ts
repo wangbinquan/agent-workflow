@@ -695,7 +695,7 @@ function observedContextEdges(
         // 它自己的 context，因此这条边归消费者所属的波；深入模块内部（composition / infrastructure /
         // application）的 legacy-inbound 才是被调模块自己的债，仍记在被调模块的波上。
         // 不这么记，已经 Done 的波（W4-C / W4-E0 / W4-E7）桶里会永远挂着别人的活。
-        // RFC-478：`services/task.ts` → `composition/taskDriveLegacy.ts` 那条记在 W4 的特例随文件删除。
+        // RFC-478：`services/task.ts` → `composition/taskDrive.ts` 那条记在 W4 的特例随文件删除。
         removeAfterWave = isPublishedSurface(item.toFile)
           ? targetRemoveAfterWaveFor(unit.path, '$file')
           : targetRemoveAfterWaveFor(

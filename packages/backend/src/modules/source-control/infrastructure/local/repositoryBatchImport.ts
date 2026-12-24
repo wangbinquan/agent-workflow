@@ -41,7 +41,7 @@ import {
 import { ulid } from 'ulid'
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { ApplicationWork } from '@/platform/contracts/applicationWork'
-import type { RepositoryWorkspaceStore } from '../../ports/repositoryWorkspaceStore'
+import type { RepositoryWorkspaceStore } from '../../application/ports/repositoryWorkspaceStore'
 import type { RepositoryRegistration } from '../../application/ports/repositoryMirrors'
 import { DomainError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { createLogger } from '@/platform/logging/logger'

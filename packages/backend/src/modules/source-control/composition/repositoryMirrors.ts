@@ -13,7 +13,7 @@ import {
   getRepoFiles,
   getRepoRefs,
 } from '../infrastructure/local/repositoryIntrospection'
-import type { RepositoryWorkspaceStore } from '../ports/repositoryWorkspaceStore'
+import type { RepositoryWorkspaceStore } from '../application/ports/repositoryWorkspaceStore'
 import type {
   RepositoryMirrors,
   RepositoryRemoteEffects,

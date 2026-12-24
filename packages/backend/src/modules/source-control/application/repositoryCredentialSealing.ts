@@ -35,7 +35,7 @@ import { decodeLegacyUrlEscrow, isLegacyUrlEscrow } from '../domain/repositoryUr
 import type {
   RepositoryCredentialSealingMutation,
   RepositoryWorkspaceStore,
-} from '../ports/repositoryWorkspaceStore'
+} from './ports/repositoryWorkspaceStore'
 
 const log = createLogger('repo-credentials')
 

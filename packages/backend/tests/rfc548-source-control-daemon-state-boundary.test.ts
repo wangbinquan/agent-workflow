@@ -43,7 +43,7 @@ const MODULE = SRC + 'modules/source-control/'
 const FILES = [
   MODULE + 'infrastructure/local/repositoryBatchImport.ts',
   MODULE + 'infrastructure/local/repositoryMirrorCache.ts',
-  MODULE + 'ports/repositoryWorkspaceStore.ts',
+  MODULE + 'application/ports/repositoryWorkspaceStore.ts',
 ]
 /** The one production site that builds the daemon's batch imports. */
 const COMPOSER = SRC + 'bootstrap/daemonApplication.ts'

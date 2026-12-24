@@ -13,7 +13,7 @@ import { type WorktreeLifecycleHookEvent } from '@/modules/source-control/infras
 import { runGit } from '@/platform/execution/local/gitProcess'
 import { redactGitUrl } from '@agent-workflow/shared'
 import { listAvailableRefs } from './repositoryMirrorCache'
-import type { RepositoryWorkspaceStore } from '../../ports/repositoryWorkspaceStore'
+import type { RepositoryWorkspaceStore } from '../../application/ports/repositoryWorkspaceStore'
 import type { RepositoryPreparationEffects } from '../../application/ports/repositoryPreparationEffects'
 import {
   materializeSpaceWithProvider,

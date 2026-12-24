@@ -128,13 +128,14 @@ packages/backend/src/           # 顶层恰好五个名字，由守卫钉住（R
 
 | 层                            | 可以依赖                                                                                                                                                        | 禁止依赖                                                                                                                                                                                              |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| module `domain`               | shared 中性值对象、本模块 domain；其他模块 `public/` 里的类型（不取值）；平台 `{contracts,content,errors,events,persistence}/` 里载入时不带来外部动作的值与规则 | Hono、Drizzle / schema、DB client、FS / Git / Runtime / WS、路径与配置、部署平台、其他模块的值与内部文件、本模块的外层（含 application 与 public）                                                    |
-| module `application`          | 本模块 domain / ports、平台里载入时不带来外部动作的值与规则（含 `platform/contracts`）、日志器、其他模块受控 public 精确入口                                    | Hono、route / server、具体 DB table、直接 FS / 进程 / 网络 effect、WS broadcaster、platform 实现（连同它再载入的文件碰文件、进程、网络或数据库客户端的）、本模块或他模块 infrastructure / composition |
-| module `engine`               | 本模块 domain、application ports、本模块机制库                                                                                                                  | route / server / Hono、具体 DB、WS、ambient config、其他模块 internal                                                                                                                                 |
-| module `infrastructure`       | 本模块 ports、platform 机制与 vendor 库（含 `platform/<vendor>/` 的厂商协议客户端）                                                                             | route、业务 command 调度、他模块 schema / internal、composition                                                                                                                                       |
+| module `domain`               | 本模块 `domain`；shared 中性值对象；其他模块 `public/` 里的类型（不取值）；平台 `{contracts,content,errors,events,persistence}/` 里载入时不带来外部动作的值与规则 | Hono、Drizzle / schema、DB client、FS / Git / Runtime / WS、路径与配置、部署平台、其他模块的值与内部文件、本模块的外层（含 application 与 public）                                                    |
+| module `application`          | 本模块 `domain`、`application`、`engine`（它不反过来取 application 的模块里），类型另可取 `public`、`composition/required-ports`；平台里载入时不带来外部动作的值与规则（含 `platform/contracts`）；日志器；其他模块受控 public 精确入口 | Hono、route / server、具体 DB table、直接 FS / 进程 / 网络 effect、WS broadcaster、platform 实现（连同它再载入的文件碰文件、进程、网络或数据库客户端的）、infrastructure 与 composition（除 required-ports 的类型） |
+| module `engine`               | 本模块 `domain`、`engine`、`application`（它不反过来取 engine 的模块里；端口声明在 `application/ports`） | route / server / Hono、具体 DB、WS、ambient config、其他模块 internal                                                                                                                                 |
+| module `infrastructure`       | 本模块 `domain`、`application`、`infrastructure`，类型另可取 `public`、`composition/required-ports`；platform 机制与 vendor 库（含 `platform/<vendor>/` 的厂商协议客户端） | route、业务 command 调度、他模块 schema / internal、composition（除 required-ports 的类型）、engine、inbound |
 | module `application/adapters` | 本模块 domain / internal ports + 一个指定的 consumer required SPI                                                                                               | 其他 SPI、外域 command / query、DB / schema                                                                                                                                                           |
-| module `composition.ts`       | 本模块各层、他模块 public 与 required-ports                                                                                                                     | DB 查询、业务 if / switch、DTO 翻译、实现代码                                                                                                                                                         |
-| inbound adapter               | 模块 public command / query / operations、transport codec                                                                                                       | DB / schema、模块 internal（含本模块的 infrastructure 与装配）、领域算法、手写授权 / OCC / saga                                                                                                       |
+| module `composition`（`composition.ts` 与 `composition/`） | 本模块 `domain`、`application`、`engine`、`infrastructure`、`inbound`、`public`、`composition`；他模块 public 与 required-ports | DB 查询、业务 if / switch、DTO 翻译、实现代码                                                                                                                                                         |
+| module `inbound` | 本模块 `domain`、`application`、`public`、`inbound`；transport codec | DB / schema、本模块的 infrastructure、engine 与装配、他模块 internal、领域算法、手写授权 / OCC / saga |
+| module `public` | 本模块 `domain`、`application`、`public`，都是转出；其他模块 `public/` 与平台里的类型 | 本模块的实现与装配（infrastructure、engine、inbound、composition）、别人的值 |
 | platform                      | 中性 contract、vendor 库                                                                                                                                        | **任何 `modules/`**、任何资源 / 任务 / 协作策略                                                                                                                                                       |
 | bootstrap                     | 所有 public 合同与模块 `composition.ts`、platform 实现                                                                                                          | 模块 infrastructure 深引用、业务 if / switch、DB 查询、状态迁移                                                                                                                                       |
 
@@ -142,17 +143,28 @@ packages/backend/src/           # 顶层恰好五个名字，由守卫钉住（R
 构造依赖与转交，不含语句与判定；今天 collaboration 有 11 个，是 S15 把用例迁进 application 时留下的，RFC-685 实现门测得两次延迟载入会把节点锁晚发九个微任务。数目进 dated review
 的跟踪表。2026-12-23（RFC-733 §1.6）裁定保留这种形态：迁到 composition 不成立——infrastructure 不得 import composition，而延迟载入它们的正是 infrastructure；形状由 `rfc734-file-shapes` 核对，只看 `modules/*/infrastructure/`；`bootstrap/` 与 `platform/` 里同样后缀的四个是 Worker 或子进程的主文件。）
 
+（2026-12-24 就地修订，RFC-737 T3。各模块层的“可以依赖”以“本模块”开头的那几个名字，与 `tests/architecture/rfc294Target.ts` 的 `MODULE_LAYERS` 是同一组，由 `rfc294-design-parity` 核对；本模块之内谁取谁一律按它判，
+违例计入 `module-layer-violations`，上限 0。模块目录里只许有这七层，加 `composition.ts`。改了意思的四行：
+
+- application：原文“本模块 domain / ports”。现在写明它可以取本模块的 engine，条件是那个模块的 engine 不反过来取它——development-automation 与 workspace-insight 的 engine 是不碰外部的计算，由用例调用；task-execution 正好相反。
+  类型可以取本模块的 `public/` 与 `composition/required-ports`：两处都是合同，声明一次，里层用同一个类型时不另写一份；取值就绕远了，从声明它的文件取。
+- engine：原文“本模块 domain、application ports、本模块机制库”。task-execution 的引擎除端口外也取 application 的规则与纯函数（提示词、输出校验），写成“application”；方向仍只有一个。
+- infrastructure：原文“本模块 ports、platform 机制与 vendor 库”。适配器落库、对外调用时用领域规则与应用层的合同，这是朝里取；原文漏写。它不取 engine（引擎要的端口声明在 `application/ports`）与装配：反过来的 14 处已在本 RFC 清零。
+- inbound：原文“模块 public command / query / operations、transport codec”，禁“模块 internal（含本模块的 infrastructure 与装配）”。`public/` 是给别的模块的合同（§3.2，proposal C7：没有模块外读者的符号不留在那里），本模块的绑定直接取本模块的应用层操作与领域类型。
+
+另加 `public` 一行，把 §3.2 与 RFC-736 已经在判的写进表里。）
+
 常驻规则：
 
 1. `domain/**` 禁 `hono|drizzle|@/platform/persistence/sqlite|node:fs|node:child_process|@/ws|@/routes|@/server`、持久化面（表对象与表行类型的来源文件，RFC-661）与路径 / 配置 / 部署平台；
    从别的模块只取 `public/` 里的类型：要存、要带对方发布的值，就得说出它的类型，另写一份会变成两个出处；类型编译后不存在，不载入对方的文件；
-2. `application/**` 禁上述具体 adapter、禁 `infrastructure/**` 与 `composition/**`，并禁直接执行 FS / 进程 / 网络 effect；
+2. `application/**` 禁上述具体 adapter、禁 `infrastructure/**` 与 `composition/**`（`required-ports` 的类型除外），并禁直接执行 FS / 进程 / 网络 effect；
    两层从平台取值时，那个文件连同它再载入的文件都不碰文件、进程、网络与数据库客户端；纯规则与带动作的代码因此分在不同的文件里，动作经端口进来。
    点名除外两样：日志器（只对 application），和旧版本升级的冻结来源 `platform/persistence/migration/`（只对 system-operations，照发布时的样子保存，不随重构拆分）。
    反过来有三个文件自己不碰却算作碰了，因为它们代表的正是这份安装：安装目录的路径、数据库句柄上的事务、提交之后的事件通知（`platform/configuration/installationPaths`、`platform/persistence/databaseTransaction`、`platform/events/committed/runtime`）；
    本条与上一条的数目是计数 `outward-layer-imports`，上限 0（2026-12-23，RFC-735 建立、RFC-736 清零；`rfc376-structural-guards`）；
 3. inbound adapter 禁 SQLite 客户端（`@/platform/persistence/sqlite`，RFC-733 前为 `@/db`）、持久化面（RFC-661）与模块 internal；本模块的适配器与装配也不自己取，
-   由装配交入；反过来，本模块的 `inbound/` 只有装配与它自己可以取（2026-12-23，RFC-735；`rfc376-structural-guards` 的分层规则）；
+   由装配交入；反过来，本模块的 `inbound/` 只有装配与它自己可以取（2026-12-23，RFC-735；2026-12-24 起由上面那张表判，RFC-737）；
 4. 跨业务模块只 import provider 的 `public/{commands,queries,participants,events,types,operations}` 精确入口；
    consumer-owned required SPI 只能由 bootstrap 与指定 adapter import `composition/required-ports`；
 5. bootstrap 之外不得有生产态的模块级可变单例 setter（`set*` / `register*Provider` / `bind*` 侧表 / reset hook）；

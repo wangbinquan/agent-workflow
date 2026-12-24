@@ -29,7 +29,7 @@ import type {
   RepositoryGroupRecord,
   RepositoryGroupWriteResult,
   RepositoryWorkspaceStore,
-} from '../ports/repositoryWorkspaceStore'
+} from '../application/ports/repositoryWorkspaceStore'
 import {
   RepositoryWorkspaceSqlStore,
   type RepositoryWorkspaceSqlExecutor,

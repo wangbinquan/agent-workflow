@@ -3,7 +3,7 @@
 // agent twin (`agentLaunchResourceOperations.ts`, RFC-470); the assembly root hands the result to Task Execution.
 import type { Actor } from '../application/ports/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { canViewResource } from '../composition/resourceAcl'
+import { resourceAuthorizationFor } from './databaseResourceAuthorization'
 import { createAgentExecutionQueries } from './executionResourceQueries'
 import { getWorkgroupById } from './legacy/workgroups'
 import type { AgentLaunchResourceIntegrityParticipant } from '../public/participants'
@@ -28,7 +28,7 @@ import type { WorkgroupRouteLaunchResources } from '../application/adapters/task
  *
  * ACL 判据两边**本来就是同一套**：`canViewResource(db, actor, …)` 与资源目录的
  * `authorization.canViewResource(authority, …)` 是同一个 application 方法的两个入口
- * （`composition/resourceAcl.ts:116`），区别只在传进去的投影对象要不要求「铸造出身」。
+ * （`databaseResourceAuthorization.ts`），区别只在传进去的投影对象要不要求「铸造出身」。
  * 所以收成读库那半**不改变任何可见性判定**，只是不再拒绝非直连 actor。
  */
 export function createWorkgroupLaunchResourceOperations(input: {
@@ -36,10 +36,12 @@ export function createWorkgroupLaunchResourceOperations(input: {
   readonly integrity: AgentLaunchResourceIntegrityParticipant
 }): WorkgroupRouteLaunchResources {
   const { db } = input
+  const authorization = resourceAuthorizationFor(db)
   return Object.freeze({
     async loadVisible(actor: Actor, workgroupId: string) {
       const group = await getWorkgroupById(db, workgroupId)
-      if (group === null || !(await canViewResource(db, actor, 'workgroup', group))) return null
+      if (group === null || !(await authorization.canViewResource(actor, 'workgroup', group)))
+        return null
       return group
     },
     /**

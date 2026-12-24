@@ -28,8 +28,16 @@ function isThenable(value: unknown): value is PromiseLike<unknown> {
   )
 }
 
+/** Land one upload plan: the policy below, run with the content the deployment gave. */
+export function applyWorkspaceUploads(
+  plan: WorkspaceUploadPlan,
+  selected: WorkspaceUploadContentFactory,
+): Promise<WorkspaceUploadResult> {
+  return runWorkspaceUploadPolicy(workspaceUploadPolicy(plan, selected))
+}
+
 /** Sync native batches finish before returning; asynchronous ACKs return to the same policy. */
-export async function runWorkspaceUploadPolicy<T>(policy: Policy<T>): Promise<T> {
+async function runWorkspaceUploadPolicy<T>(policy: Policy<T>): Promise<T> {
   let step = policy.next()
   while (!step.done) {
     let value: unknown
@@ -61,7 +69,7 @@ function* uniqueNamePolicy(
   )
 }
 
-export function* workspaceUploadPolicy(
+function* workspaceUploadPolicy(
   plan: WorkspaceUploadPlan,
   /** RFC-527: the deployment's upload content (required). */
   selected: WorkspaceUploadContentFactory,

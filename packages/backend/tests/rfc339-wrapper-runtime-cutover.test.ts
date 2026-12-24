@@ -477,13 +477,13 @@ describe('RFC-339 WrapperRuntime cutover', () => {
     expect(containing('composeWrapperRuntime')).toEqual([
       'packages/backend/src/modules/task-execution/composition/runtimeAssembly.ts',
       'packages/backend/src/modules/task-execution/composition/wrapperRuntime.ts',
-      'packages/backend/src/modules/task-execution/infrastructure/taskExecutionRuntimeParticipants.ts',
+      'packages/backend/src/modules/task-execution/composition/taskExecutionRuntimeParticipants.ts',
     ])
     // RFC-413: the binding moved with the recovery's ports into composition/isolationMechanicsBinding.ts.
     expect(containing('composeExecutionMergeRecovery')).toEqual([
       'packages/backend/src/modules/task-execution/composition/isolationMechanicsBinding.ts',
       'packages/backend/src/modules/task-execution/composition/runtimeAssembly.ts',
-      'packages/backend/src/modules/task-execution/infrastructure/taskExecutionRuntimeParticipants.ts',
+      'packages/backend/src/modules/task-execution/composition/taskExecutionRuntimeParticipants.ts',
     ])
     // RFC-408: the task control plane builds the scope index in engine/task/runTask.ts.
     expect(containing('createExecutionScopeIndex(')).toEqual([

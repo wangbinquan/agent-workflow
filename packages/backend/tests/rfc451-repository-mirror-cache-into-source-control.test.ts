@@ -15,7 +15,7 @@ import {
   createRepositoryBatchImports,
 } from '@/modules/source-control/composition'
 import type { RepositoryMirrors } from '@/modules/source-control/application/ports/repositoryMirrors'
-import type { RepositoryWorkspaceStore } from '@/modules/source-control/ports/repositoryWorkspaceStore'
+import type { RepositoryWorkspaceStore } from '@/modules/source-control/application/ports/repositoryWorkspaceStore'
 import { NotFoundError } from '@/platform/errors/domainErrors'
 import { cachedSourceUnit, importEdges, repoTsFiles } from './architecture/census'
 

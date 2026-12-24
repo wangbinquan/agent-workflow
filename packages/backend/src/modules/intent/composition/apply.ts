@@ -18,7 +18,7 @@ import type { IntentPluginCachedPaths } from '../application/ports/intentPluginC
 import type {
   LegacyIntentSkillArtifactCompat,
   SkillArtifactCompensation,
-} from '../ports/skillArtifactCompensation'
+} from '../application/ports/skillArtifactCompensation'
 import { createFileIntentArtifactContent } from '../infrastructure/local/fileIntentArtifactContent'
 
 /**

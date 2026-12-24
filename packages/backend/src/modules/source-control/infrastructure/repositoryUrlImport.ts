@@ -4,7 +4,7 @@
 // RFC-612 (RFC-294 S10 remainder): the choice depends on the selected mirrors implementation, so it lives here (moved from
 // `composition/repositoryGroups.ts`); the composition only binds the use cases.
 import type { RepositoryMirrors } from '../application/ports/repositoryMirrors'
-import type { RepositoryWorkspaceStore } from '../ports/repositoryWorkspaceStore'
+import type { RepositoryWorkspaceStore } from '../application/ports/repositoryWorkspaceStore'
 import { resolveCachedRepo, type GitRepoCacheDeps } from './local/repositoryMirrorCache'
 
 /** A standalone daemon's URL import: clone (or reuse) the mirror and return its registered id. */

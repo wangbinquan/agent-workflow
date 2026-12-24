@@ -9,7 +9,7 @@
 // remote before recording the same identity row a hosted URL launch records,
 // and a refresh verifies it again.
 import type { CachedRepo, RepoFilesResponse, RepoRefsResponse } from '@agent-workflow/shared'
-import type { CachedRepositoryRecord } from '../../ports/repositoryWorkspaceStore'
+import type { CachedRepositoryRecord } from './repositoryWorkspaceStore'
 
 /** What the remote answered while being verified. */
 export interface RepositoryRemoteFacts {

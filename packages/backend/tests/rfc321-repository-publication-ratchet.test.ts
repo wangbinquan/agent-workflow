@@ -338,7 +338,7 @@ describe('RFC-321 repository publication architecture ratchet', () => {
     )
     // RFC-359 AC-1（第 12 刀）：运行时参与者两个引擎合成**一份**，两个组合根各绑各的端口。
     const participants = read(
-      'packages/backend/src/modules/task-execution/infrastructure/taskExecutionRuntimeParticipants.ts',
+      'packages/backend/src/modules/task-execution/composition/taskExecutionRuntimeParticipants.ts',
     )
     const webhookDispatch = read(
       'packages/backend/src/modules/integration/infrastructure/webhookDispatchRuntime.ts',

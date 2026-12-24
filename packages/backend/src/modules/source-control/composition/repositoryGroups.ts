@@ -12,7 +12,7 @@ import {
 } from '../application/repositoryGroups'
 import type { RepositoryGroups } from '../application/ports/repositoryGroups'
 import type { RepositoryMirrors } from '../application/ports/repositoryMirrors'
-import type { RepositoryWorkspaceStore } from '../ports/repositoryWorkspaceStore'
+import type { RepositoryWorkspaceStore } from '../application/ports/repositoryWorkspaceStore'
 import { repositoryUrlImportFor } from '../infrastructure/repositoryUrlImport'
 
 export function composeRepositoryGroups(input: {

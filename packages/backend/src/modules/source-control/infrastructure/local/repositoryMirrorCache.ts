@@ -36,7 +36,7 @@ import type { SecretBox } from '@/platform/contracts/secretBox'
 import type {
   CachedRepositoryRecord,
   RepositoryWorkspaceStore,
-} from '../../ports/repositoryWorkspaceStore'
+} from '../../application/ports/repositoryWorkspaceStore'
 import {
   ConflictError,
   DomainError,

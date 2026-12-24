@@ -8,7 +8,7 @@ import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { ApplicationWork } from '@/platform/contracts/applicationWork'
 import type { CachedRepositoryOperations } from '../application/ports/cachedRepositoryOperations'
 import type { RepositoryMirrors } from '../application/ports/repositoryMirrors'
-import type { RepositoryWorkspaceStore } from '../ports/repositoryWorkspaceStore'
+import type { RepositoryWorkspaceStore } from '../application/ports/repositoryWorkspaceStore'
 import type { RepoImportRealtimeTopic } from './realtimeTopics'
 import {
   getBatchSnapshot,

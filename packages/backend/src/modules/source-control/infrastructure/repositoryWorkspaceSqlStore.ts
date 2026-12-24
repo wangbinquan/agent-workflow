@@ -21,7 +21,7 @@ import type {
   RepositoryGroupRecord,
   RepositoryGroupReferences,
   RepositoryScheduleRecord,
-} from '../ports/repositoryWorkspaceStore'
+} from '../application/ports/repositoryWorkspaceStore'
 import { createInFlightCoalescer, type InFlightCoalescer } from '@/platform/contracts/inFlight'
 
 export interface RepositoryWorkspaceSqlExecutor {

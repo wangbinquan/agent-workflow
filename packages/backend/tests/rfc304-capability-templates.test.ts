@@ -33,7 +33,7 @@ import {
   filterVisibleRows,
   requireResourceEdit,
   requireResourceGovern,
-} from '../src/modules/resource-catalog/composition/resourceAcl'
+} from './helpers/resourceAuthorization'
 import { assertNameUnchangedForEditor } from '../src/modules/resource-catalog/application/resourceAccess'
 import { SYSTEM_DOMAIN_POINTS, type Permission } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'

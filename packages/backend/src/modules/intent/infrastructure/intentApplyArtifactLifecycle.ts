@@ -10,7 +10,7 @@ import type { IntentApplyArtifact } from '@/modules/resource-catalog/public/type
 import type {
   LegacyIntentSkillArtifactCompat,
   SkillArtifactCompensation,
-} from '../ports/skillArtifactCompensation'
+} from '../application/ports/skillArtifactCompensation'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { IntentJournalArtifact } from '../domain/journalArtifacts'
 import { INTENT_APPLY_DIAGNOSTICS } from '../application/journalConvergence'
