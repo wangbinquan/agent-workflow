@@ -19,11 +19,8 @@ import type {
   SkillDeletionContentPlan,
   SkillDeletionContentStore,
 } from '../../application/skills/deletionContentStore'
-import {
-  legacySkillRootAbs,
-  rebaseSkillOperationPath,
-  skillRootAbs,
-} from '../legacy/skillIdentityPaths'
+import { rebaseSkillOperationPath } from '../../../../platform/content/locations/skill'
+import { legacySkillRootAbs, skillRootAbs } from './skillPaths'
 
 /**
  * Moving a skill's whole content aside and back. A converted skill may have file trees and a database initial snapshot,

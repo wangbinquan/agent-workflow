@@ -6,7 +6,7 @@ import type {
   SkillContentAvailability,
   SkillVersionPresenceQueries,
 } from '../application/skills/contentAvailability'
-import { skillBootAvailabilityOf } from './legacy/skillBootVerify'
+import { skillBootAvailabilityOf } from './skills/skillBootAvailability'
 
 export function createSkillContentAvailability(input: {
   /** RFC-652: the session database whose attached instance decides "verified this boot". */

@@ -3,7 +3,7 @@ import type {
   SkillContentRoot,
   SkillCreationContentStore,
 } from '../../application/skills/creationContentStore'
-import { skillRootAbs } from '../legacy/skillIdentityPaths'
+import { skillRootAbs } from './skillPaths'
 
 /** Compatibility for pre-existing local compensation receipts. */
 export function discardFileSkillContentRoot(root: SkillContentRoot): void {

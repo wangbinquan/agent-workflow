@@ -33,8 +33,8 @@ describe('RFC-467 —— 预言一族离开生产树', () => {
       "from './agentDeps'",
       "from './mcpClosure'",
       "from './pluginClosure'",
-      "from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'",
-      "from '@/modules/resource-catalog/infrastructure/legacy/skillIdentityPaths'",
+      "from '@/modules/resource-catalog/infrastructure/skills/skillBootAvailability'",
+      "from '@/platform/content/locations/skill'",
       "import { mcpFromPersistenceRow } from '@/modules/resource-catalog/infrastructure/mcpPersistence'",
       "import { pluginFromPersistenceRow } from '@/modules/resource-catalog/infrastructure/pluginPersistence'",
     ])
@@ -69,7 +69,9 @@ describe('RFC-467 —— 策略束只留外部策略', () => {
     )
     expect(adapter).toContain("import { assertNotBuiltin } from '../../domain/systemResources'")
     // RFC-652: the injection predicate is the session instance read from the transaction's database.
-    expect(adapter).toContain("import { skillBootAvailabilityOf } from '../legacy/skillBootVerify'")
+    expect(adapter).toContain(
+      "import { skillBootAvailabilityOf } from '../skills/skillBootAvailability'",
+    )
     expect(adapter).toContain("    assertNotBuiltin('workflow', row)\n")
     expect(adapter).toContain(
       "if (!skillBootAvailabilityOf(tx).isInjectable({ id: row.id, sourceKind: 'managed' })) {",

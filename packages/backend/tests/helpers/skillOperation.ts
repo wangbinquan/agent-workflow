@@ -7,11 +7,11 @@
 // here exactly as it is for a write.
 import { ulid } from 'ulid'
 
+import { acquireOpLocks } from '@/modules/resource-catalog/infrastructure/skills/skillLocks'
 import {
-  acquireOpLocks,
   listActiveOps,
   type SkillOperationRow,
-} from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
+} from '@/modules/resource-catalog/infrastructure/skills/skillOperationLog'
 import { type SkillOpKind } from '@/modules/resource-catalog/domain/skills/skillOperationRecovery'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'

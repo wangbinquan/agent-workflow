@@ -43,7 +43,11 @@ import type {
 import type { SkillVersionRecoveryContentStore } from '../application/skills/versionRecoveryContentStore'
 import type { SkillContentBinding } from '../application/ports/skillContentBinding'
 import type { SkillVersionPresenceQueries } from '../application/skills/contentAvailability'
-import { skillFilesRel, skillRootRel, skillVersionRelPath } from './legacy/skillIdentityPaths'
+import {
+  skillFilesRel,
+  skillRootRel,
+  skillVersionRelPath,
+} from '../../../platform/content/locations/skill'
 import {
   LIVE_TREE,
   copyTree,

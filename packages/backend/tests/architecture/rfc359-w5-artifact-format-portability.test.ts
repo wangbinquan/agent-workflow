@@ -83,12 +83,12 @@ import { ZodError } from 'zod'
 import { reencodeBundleApplyArtifacts } from '@/modules/resource-catalog/infrastructure/migration/bundleAppliesRule'
 import { createResourcePackageApplyArtifactRecovery } from '../../src/modules/resource-catalog/infrastructure/resourcePackageApplyArtifactRecovery'
 import { createResourcePackageOperationArtifactRecovery } from '../../src/modules/resource-catalog/infrastructure/resourcePackageOperationRecovery'
-import { opStagedDir } from '../../src/modules/resource-catalog/infrastructure/legacy/skillFsPublish'
+import { opStagedDir } from '../../src/modules/resource-catalog/infrastructure/local/skillTreePublish'
 import {
   skillFilesAbs,
   skillRootAbs,
   skillVersionAbs,
-} from '../../src/modules/resource-catalog/infrastructure/legacy/skillIdentityPaths'
+} from '../../src/modules/resource-catalog/infrastructure/local/skillPaths'
 import type { ResourcePackageMutationArtifact } from '../../src/modules/resource-catalog/application/package/artifactOwners'
 import { createAtomicApplyRecovery } from '../../src/platform/atomic-apply/convergence'
 import { tablesOf } from '../../src/platform/persistence/sessionTables'

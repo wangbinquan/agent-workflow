@@ -764,7 +764,8 @@ export const sourceFiles = [
   'packages/backend/src/modules/development-automation/application/agentActionOrchestrator.ts',
   'packages/backend/src/modules/resource-catalog/composition/skillCatalogBoot.ts',
   'packages/backend/src/modules/resource-catalog/infrastructure/skillCatalogBootAdapter.ts',
-  'packages/backend/src/modules/resource-catalog/infrastructure/legacy/skillBootVerify.ts',
+  'packages/backend/src/modules/resource-catalog/infrastructure/skills/skillBootReverify.ts',
+  'packages/backend/src/modules/resource-catalog/infrastructure/skills/skillBootAvailability.ts',
   'packages/backend/src/modules/task-execution/domain/executionEffect.ts',
   // RFC-400 T3: the command context split into the application registry/resolvers and the adapter.
   'packages/backend/src/modules/collaboration/application/commandContext.ts',

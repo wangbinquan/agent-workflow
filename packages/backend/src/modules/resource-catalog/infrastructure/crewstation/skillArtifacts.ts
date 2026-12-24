@@ -16,8 +16,8 @@ import type {
 } from '../../application/package/artifactOwners'
 import { renderResourcePackageSkillMarkdown } from '../resourcePackageSkillDocument'
 import { preserveSkillMarkdownBytes } from '../../domain/skills/skillMarkdown'
-import { skillFilesRel, skillVersionRelPath } from '../legacy/skillIdentityPaths'
-import { skillBootAvailabilityOf } from '../legacy/skillBootVerify'
+import { skillFilesRel, skillVersionRelPath } from '../../../../platform/content/locations/skill'
+import { skillBootAvailabilityOf } from '../skills/skillBootAvailability'
 import { resourcePackageSkillRecoveryDisposition } from '../../domain/resourcePackageSkillRecovery'
 import {
   LIVE_TREE,

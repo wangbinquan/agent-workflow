@@ -31,12 +31,12 @@ import { resolveInjection } from './helpers/legacyTaskExecutionInjectionResolver
 import { legacyInjectionAgentLookup } from './helpers/legacyInjectionAgentLookup'
 import { buildCommitAgent } from '../src/modules/task-execution/domain/commitAgent'
 import { buildMergeAgent } from '../src/modules/source-control/domain/mergeConflictResolution'
-import { attachSkillBootAvailability } from '../src/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
+import { attachSkillBootAvailability } from '../src/modules/resource-catalog/infrastructure/skills/skillBootAvailability'
 import {
   createSkillBootAvailability,
   type SkillBootAvailability,
 } from '../src/modules/resource-catalog/domain/skills/skillBootAvailability'
-import { skillFilesRel } from '../src/modules/resource-catalog/infrastructure/legacy/skillIdentityPaths'
+import { skillFilesRel } from '../src/platform/content/locations/skill'
 import { createLogger } from '../src/platform/logging/logger'
 import type { Agent } from '@agent-workflow/shared'
 

@@ -20,7 +20,7 @@ import type {
 import {
   skillFilesAbs,
   skillVersionAbs,
-} from '../src/modules/resource-catalog/infrastructure/legacy/skillIdentityPaths'
+} from '../src/modules/resource-catalog/infrastructure/local/skillPaths'
 
 const backendRoot = resolve(import.meta.dir, '..')
 const temporaryRoots: string[] = []

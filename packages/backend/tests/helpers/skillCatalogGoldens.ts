@@ -56,12 +56,12 @@ import { composeResourcePackageReads } from '@/modules/resource-catalog/composit
 import { composeSkillCatalog } from '@/modules/resource-catalog/composition/skillOperations'
 import { composeSkillVersionCommitParticipantFactory } from '@/modules/resource-catalog/composition/skillVersionCommit'
 import * as databaseContentModule from '@/modules/resource-catalog/infrastructure/databaseSkillContent'
-import { attachSkillBootAvailability } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
+import { attachSkillBootAvailability } from '@/modules/resource-catalog/infrastructure/skills/skillBootAvailability'
 import {
   createSkillBootAvailability,
   type SkillBootAvailability,
 } from '@/modules/resource-catalog/domain/skills/skillBootAvailability'
-import { advancePhase } from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
+import { advancePhase } from '@/modules/resource-catalog/infrastructure/skills/skillOperationLog'
 import * as fileContentReader from '@/modules/resource-catalog/infrastructure/local/fileSkillContentReader'
 import * as fileCreation from '@/modules/resource-catalog/infrastructure/local/fileSkillCreationContentStore'
 import * as fileDeletion from '@/modules/resource-catalog/infrastructure/local/fileSkillDeletionContentStore'

@@ -34,21 +34,21 @@ import {
 } from './helpers/skillUseCases'
 import { getSkill } from './helpers/resourceLookup'
 import {
-  attachSkillBootAvailability,
   runBootSnapshotReverify,
   verifyManagedSnapshot,
-} from '../src/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
+} from '../src/modules/resource-catalog/infrastructure/skills/skillBootReverify'
+import { attachSkillBootAvailability } from '../src/modules/resource-catalog/infrastructure/skills/skillBootAvailability'
 import {
   createSkillBootAvailability,
   type SkillBootAvailability,
 } from '../src/modules/resource-catalog/domain/skills/skillBootAvailability'
 
-import { hashDir } from '../src/modules/resource-catalog/infrastructure/legacy/skillHash'
+import { hashDir } from '../src/modules/resource-catalog/infrastructure/local/skillTreeHash'
+import { skillVersionRelPath } from '../src/platform/content/locations/skill'
 import {
   skillFilesAbs,
   skillVersionAbs,
-  skillVersionRelPath,
-} from '../src/modules/resource-catalog/infrastructure/legacy/skillIdentityPaths'
+} from '../src/modules/resource-catalog/infrastructure/local/skillPaths'
 import { isVerified } from './helpers/skillBootAvailability'
 
 async function versionStateOf(db: PersistenceDb, id: string): Promise<string> {
@@ -60,7 +60,7 @@ function snapshotSkillMd(appHome: string, skillId: string, v: number): string {
   return join(appHome, 'skills', skillId, 'versions', `v${v}`, 'files', 'SKILL.md')
 }
 
-describeEachProvider('RFC-170 T-BOOT — skillBootVerify', (harness) => {
+describeEachProvider('RFC-170 T-BOOT — the boot re-hash of skill snapshots', (harness) => {
   let db: PersistenceDb
   let appHome: string
   let fsOpts: { readonly appHome: string }

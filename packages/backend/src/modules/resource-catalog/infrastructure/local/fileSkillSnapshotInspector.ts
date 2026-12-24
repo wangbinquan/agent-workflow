@@ -1,6 +1,6 @@
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { SkillSnapshotInspector } from '../../application/skills/lifecycleContentStore'
-import { assertRegularFileTree } from '../legacy/skillHash'
+import { assertRegularFileTree } from './skillTreeHash'
 import { hashSkillTree } from '../databaseSkillTrees'
 import {
   fileSkillTreeReference,

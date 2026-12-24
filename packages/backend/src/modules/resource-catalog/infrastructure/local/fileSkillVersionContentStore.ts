@@ -24,14 +24,9 @@ import type {
   SkillVersionContentStore,
   SkillVersionPublication,
 } from '../../application/skills/versionContentStore'
-import { assertRegularFileTree, hashRegularFileTree } from '../legacy/skillHash'
-import { cleanupOpDirs, opStagedDir, swapInStaged } from '../legacy/skillFsPublish'
-import {
-  realDirectoryChainState,
-  skillFilesAbs,
-  skillRootAbs,
-  skillVersionAbs,
-} from '../legacy/skillIdentityPaths'
+import { assertRegularFileTree, hashRegularFileTree } from './skillTreeHash'
+import { cleanupOpDirs, opStagedDir, swapInStaged } from './skillTreePublish'
+import { realDirectoryChainState, skillFilesAbs, skillRootAbs, skillVersionAbs } from './skillPaths'
 
 /** Original local pre-commit cleanup, also used by old serialized journal callers. */
 export function abortFileSkillVersionPublication(publication: SkillVersionPublication): void {

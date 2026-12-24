@@ -33,7 +33,7 @@ import { describeV2Providers, emptyV2Content } from './helpers/rfc395V2Harness'
 import { frozenValues } from './helpers/rfc395V2/contentFixtures'
 import { V2MemorySink } from './helpers/rfc395V2MemorySink'
 import type { BootUpgradeCaptureInput } from '@/platform/persistence/migration/freeze/bootUpgradeEnvironment'
-import { hashDir } from '@/modules/resource-catalog/infrastructure/legacy/skillHash'
+import { hashDir } from '@/modules/resource-catalog/infrastructure/local/skillTreeHash'
 import { digestSortedTree } from '@/modules/resource-catalog/domain/skills/skillTreeDigest'
 
 const modes: readonly string[] = [
@@ -414,21 +414,20 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { contentRowColumns } from '@/platform/content/infrastructure/contentStore'
 import { legacyContentRef } from '@/platform/content/contentRef'
+import { skillFilesRel, skillVersionRelPath } from '@/platform/content/locations/skill'
 import {
   skillFilesAbs,
-  skillFilesRel,
   skillRootAbs,
   skillVersionAbs,
-  skillVersionRelPath,
-} from '@/modules/resource-catalog/infrastructure/legacy/skillIdentityPaths'
+} from '@/modules/resource-catalog/infrastructure/local/skillPaths'
 
 import { createFileSkillContentBinding } from '@/modules/resource-catalog/infrastructure/local/fileSkillContentBinding'
-import { advancePhase } from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
+import { advancePhase } from '@/modules/resource-catalog/infrastructure/skills/skillOperationLog'
 import { activeSkillOperation, plantSkillOperation } from './helpers/skillOperation'
 import {
   opBackupDir,
   opStagedDir,
-} from '@/modules/resource-catalog/infrastructure/legacy/skillFsPublish'
+} from '@/modules/resource-catalog/infrastructure/local/skillTreePublish'
 
 import { describeEachProvider } from './helpers/eachProvider'
 async function recoverNormalOperations(db: PersistenceDb, { appHome }: { appHome: string }) {

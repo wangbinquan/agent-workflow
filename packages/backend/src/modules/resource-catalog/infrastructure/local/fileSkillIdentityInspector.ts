@@ -1,13 +1,9 @@
 import { lstatSync } from 'node:fs'
 import { join } from 'node:path'
 import type { SkillIdentityInspector } from '../../application/skills/identityInspector'
-import {
-  legacySkillRootAbs,
-  realDirectoryChainState,
-  rebaseSkillOperationPath,
-  skillRootAbs,
-} from '../legacy/skillIdentityPaths'
-import { hashRegularFileTree } from '../legacy/skillHash'
+import { rebaseSkillOperationPath } from '../../../../platform/content/locations/skill'
+import { legacySkillRootAbs, realDirectoryChainState, skillRootAbs } from './skillPaths'
+import { hashRegularFileTree } from './skillTreeHash'
 import { ValidationError } from '@/platform/errors/domainErrors'
 
 /** Existing physical proofs; row/version/operation authority is selected by AW. */

@@ -23,10 +23,10 @@ import {
   skillContentOf,
 } from './helpers/skillUseCases'
 import { describeEachProvider } from './helpers/eachProvider'
-import { advancePhase } from '../src/modules/resource-catalog/infrastructure/legacy/skillOperations'
+import { advancePhase } from '../src/modules/resource-catalog/infrastructure/skills/skillOperationLog'
 import { activeSkillOperation, plantSkillOperation } from './helpers/skillOperation'
-import { recoverSkillOperations } from '../src/modules/resource-catalog/infrastructure/legacy/skillOpRecoveryDriver'
-import { SKILL_OP_RECOVERY_REGISTRY } from '../src/modules/resource-catalog/infrastructure/legacy/skillOpRegistry'
+import { recoverSkillOperations } from '../src/modules/resource-catalog/infrastructure/skills/skillOperationRecovery'
+import { SKILL_OP_RECOVERY_REGISTRY } from '../src/modules/resource-catalog/infrastructure/skills/skillOperationHandlers'
 
 async function getSkill(db: PersistenceDb, name: string) {
   return (await listSkills(db)).find((skill) => skill.name === name) ?? null

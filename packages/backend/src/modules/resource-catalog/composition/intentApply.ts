@@ -1,16 +1,16 @@
 // RFC-345 T4b — bootstrap-owned binding for the current Intent lifecycle.
 
-import { skillBootAvailabilityOf } from '../infrastructure/legacy/skillBootVerify'
+import { skillBootAvailabilityOf } from '../infrastructure/skills/skillBootAvailability'
 import {
   cleanupOpDirs,
   opCandidateDir,
   opStagedDir,
   swapInStaged,
-} from '../infrastructure/legacy/skillFsPublish'
-import { hashRegularFileTree } from '../infrastructure/legacy/skillHash'
-import { skillFilesAbs, skillVersionAbs } from '../infrastructure/legacy/skillIdentityPaths'
-import { finishOperation } from '../infrastructure/legacy/skillOperations'
-import { publishStagedSkillVersion } from '../infrastructure/legacy/skillVersion'
+} from '../infrastructure/local/skillTreePublish'
+import { hashRegularFileTree } from '../infrastructure/local/skillTreeHash'
+import { skillFilesAbs, skillVersionAbs } from '../infrastructure/local/skillPaths'
+import { finishOperation } from '../infrastructure/skills/skillOperationLog'
+import { publishStagedSkillVersion } from '../infrastructure/skills/legacyIntentSkillPublication'
 import { loadSkillOperationState } from '../infrastructure/skillOperationStateQuery'
 import type { ResourceCatalogAclIdentityReadPort } from '../application/ports/providerResourceCatalogPersistence'
 import {

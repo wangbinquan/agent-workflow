@@ -27,7 +27,7 @@ import { seedBuiltinRuntimes } from './helpers/runtimeRegistryApplication'
 import { runtimeRegistryPersistence } from './helpers/runtimeRegistryPersistence'
 import { resolveInjection } from './helpers/legacyTaskExecutionInjectionResolver'
 import { legacyInjectionAgentLookup } from './helpers/legacyInjectionAgentLookup'
-import { skillFilesRel } from '../src/modules/resource-catalog/infrastructure/legacy/skillIdentityPaths'
+import { skillFilesRel } from '../src/platform/content/locations/skill'
 import { createAgent } from './helpers/model/resourceWrites'
 
 const NOOP_LOG: Logger = {

@@ -85,9 +85,9 @@ import type {
   ResourcePackageApplyMaintenanceLog,
 } from '../application/resourcePackageMaintenance'
 
-import { skillBootAvailabilityOf } from './legacy/skillBootVerify'
+import { skillBootAvailabilityOf } from './skills/skillBootAvailability'
 import { resourcePackageSkillRecoveryDisposition } from '../domain/resourcePackageSkillRecovery'
-import { abandonOperation, finishOperation } from './legacy/skillOperations'
+import { abandonOperation, finishOperation } from './skills/skillOperationLog'
 
 async function publishStagedVersion(
   db: PersistenceDb,

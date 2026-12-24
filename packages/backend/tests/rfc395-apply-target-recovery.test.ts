@@ -37,7 +37,7 @@ import { INTENT_APPLY_COMMITTED_ROLL_FORWARD_RETRYABLE } from '@/modules/intent/
 import { createResourcePackageRecoveryScene } from '@/modules/resource-catalog/infrastructure/resourcePackageRecovery'
 import { createResourcePackageApplyJournalPort } from '@/modules/resource-catalog/infrastructure/resourcePackageApplyJournal'
 import { createFileResourcePackageRecoveryEffectsFactory } from '@/modules/resource-catalog/infrastructure/local/fileResourcePackageRecoveryEffects'
-import { finishOperation } from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
+import { finishOperation } from '@/modules/resource-catalog/infrastructure/skills/skillOperationLog'
 import type { ResourcePackageRecoveryEffectsFactory } from '@/modules/resource-catalog/application/package/recoveryContentEffects'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'

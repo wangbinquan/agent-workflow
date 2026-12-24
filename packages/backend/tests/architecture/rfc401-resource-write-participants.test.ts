@@ -134,10 +134,10 @@ const STACKS: readonly WriteStack[] = [
     // never-ready row or flips it ready, quarantine, boot snapshot verdicts, the database live-tree reference).
     legacyImporters: [
       INFRA + 'databaseSkillTrees.ts',
-      INFRA + 'legacy/skillBootVerify.ts',
-      INFRA + 'legacy/skillOpRecoveryDriver.ts',
-      INFRA + 'legacy/skillReserveOp.ts',
       INFRA + 'resourcePackageOperationRecovery.ts',
+      INFRA + 'skills/skillBootReverify.ts',
+      INFRA + 'skills/skillOperationHandlers.ts',
+      INFRA + 'skills/skillOperationRecovery.ts',
     ],
     scenes: [
       { path: INTENT_PORTS, fn: 'createSkillPort' },

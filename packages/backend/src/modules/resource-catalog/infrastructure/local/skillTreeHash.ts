@@ -1,7 +1,5 @@
-// RFC-170 — leaf hashing primitives for skill file trees. Extracted from
-// skillVersion.ts so both skillVersion (version writes) and skillBootVerify (boot
-// integrity re-hash) can import them WITHOUT a module cycle (skillBootVerify must
-// not import skillVersion, which imports skillBootVerify for the session's availability marks — RFC-652).
+// RFC-170 — the digest of a skill's file tree on disk (the digest itself is `domain/skills/skillTreeDigest.ts`), and what
+// such a tree may consist of.
 
 import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -62,6 +60,6 @@ export function collectFiles(absRoot: string, relRoot: string, out: string[]): v
     const childRel = relRoot ? `${relRoot}/${entry.name}` : entry.name
     if (entry.isDirectory()) collectFiles(absRoot, childRel, out)
     else if (entry.isFile()) out.push(childRel)
-    // symlinks intentionally skipped (parity with skill.ts walkDir)
+    // symlinks intentionally skipped (parity with the file listing, `fileSkillTree.ts`)
   }
 }

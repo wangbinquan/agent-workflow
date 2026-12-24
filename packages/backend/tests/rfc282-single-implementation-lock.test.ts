@@ -328,12 +328,12 @@ export const RFC282_DEFINITION_EXCEPTIONS: readonly DuplicateEntry[] = [
   },
   {
     // RFC-491: `managedSkillsOf` moved to shared (`declaredInjection.ts`, checked below); the backend keeps only the boot gate.
-    what: "managed-skill predicate — managedSkillsOf (+ skillBootVerify's distinct boot gate)",
+    what: "managed-skill predicate — managedSkillsOf (+ the boot availability's distinct gate)",
     owning: 'B4',
     signature: /sourceKind === 'managed'/,
     sites: [
       {
-        file: 'modules/resource-catalog/infrastructure/legacy/skillBootVerify.ts',
+        file: 'modules/resource-catalog/domain/skills/skillBootAvailability.ts',
         count: 1,
       },
     ],

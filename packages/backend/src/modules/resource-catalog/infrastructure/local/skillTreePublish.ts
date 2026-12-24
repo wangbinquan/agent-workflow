@@ -14,8 +14,8 @@
 // swapInStaged = [rename files → backup (if present)] then [rename staged → files].
 // A crash between the two leaves `files` absent + backup present → recovery's
 // roll-forward re-runs swapInStaged (idempotent) or roll-back calls
-// restoreFromBackup. Pure FS (no hashing / DB) so it stays a leaf module and
-// callers fingerprint via the existing hashDir.
+// restoreFromBackup. Pure FS (no hashing / DB): callers fingerprint through
+// `skillTreeHash.ts`.
 
 import { skillOperationDirectory } from '@/platform/content/locations/skill'
 import { existsSync, renameSync, rmSync } from 'node:fs'

@@ -249,7 +249,7 @@ const ALLOWANCES: readonly Allowance[] = [
   },
   {
     rule: 'null-device',
-    file: 'modules/resource-catalog/infrastructure/legacy/skillVersion.ts',
+    file: 'modules/resource-catalog/domain/skills/skillTreeDiff.ts',
     match: "'/dev/null'",
     count: 2,
     why: 'synthesizes the `--- /dev/null` header of a unified diff — diff-format text, never opened as a device',
@@ -258,7 +258,7 @@ const ALLOWANCES: readonly Allowance[] = [
   // --- pending migration (must only shrink) ----------------------------------
   {
     rule: 'posix-file-identity',
-    file: 'modules/resource-catalog/infrastructure/legacy/skill.ts',
+    file: 'modules/resource-catalog/infrastructure/local/fileSkillLiveFiles.ts',
     match: '.dev === ',
     count: 1,
     why: 'NOT a verified-store fence — it detects case-folding collisions in skill dirs. Failing closed here would break skill management on Windows outright, so it needs a non-fail-closed identity notion (own design question)',
@@ -266,7 +266,7 @@ const ALLOWANCES: readonly Allowance[] = [
   },
   {
     rule: 'posix-file-identity',
-    file: 'modules/resource-catalog/infrastructure/legacy/skill.ts',
+    file: 'modules/resource-catalog/infrastructure/local/fileSkillLiveFiles.ts',
     match: '.ino === ',
     count: 1,
     why: 'NOT a verified-store fence — it detects case-folding collisions in skill dirs. Failing closed here would break skill management on Windows outright, so it needs a non-fail-closed identity notion (own design question)',
@@ -400,7 +400,7 @@ describe('RFC-254 platform surface guard', () => {
     expect(
       occurrences.some(
         (o) =>
-          o.file === 'modules/resource-catalog/infrastructure/legacy/skillVersion.ts' &&
+          o.file === 'modules/resource-catalog/domain/skills/skillTreeDiff.ts' &&
           o.rule === 'null-device',
       ),
     ).toBe(true)

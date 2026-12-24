@@ -35,10 +35,8 @@ import {
 } from './helpers/skillUseCases'
 import { getSkill } from './helpers/resourceLookup'
 
-import {
-  attachSkillBootAvailability,
-  runBootSnapshotReverify,
-} from '../src/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
+import { runBootSnapshotReverify } from '../src/modules/resource-catalog/infrastructure/skills/skillBootReverify'
+import { attachSkillBootAvailability } from '../src/modules/resource-catalog/infrastructure/skills/skillBootAvailability'
 import {
   createSkillBootAvailability,
   type SkillBootAvailability,

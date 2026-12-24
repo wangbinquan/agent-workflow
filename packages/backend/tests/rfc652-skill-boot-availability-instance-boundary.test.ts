@@ -1,10 +1,10 @@
 // RFC-652 — 技能启动复核改为挂在会话数据库句柄上的实例（RFC-294 S14 第十五步）。
 //
-// 为什么存在：`legacy/skillBootVerify.ts` 曾持模块级的已复核集合与启用开关，同一进程里的多个会话 / 用例共用一份；单例普查只看顶层
+// 为什么存在：启动复核的文件曾持模块级的已复核集合与启用开关，同一进程里的多个会话 / 用例共用一份；单例普查只看顶层
 // `let` 与具名写函数，看不见 `const` 集合与 `mark*` / `activate*` 写函数。RFC-652 把它改成 bootstrap 每会话构造、挂在会话数据库句柄上
 // 的实例。锁四件事：
-// ① `skillBootVerify.ts` 顶层没有任何可变状态（直接判定：顶层 `let` / `var`、可变初值的 `const`、顶层赋值与写模块级绑定的函数），
-//    单例判据在该文件上为空，账本 pending 为空。
+// ① 判定可用的、挂到句柄上的、做复核的三个文件（RFC-738 分开）顶层没有任何可变状态（直接判定：顶层 `let` / `var`、可变初值的 `const`、顶层赋值与写模块级绑定的函数），
+//    单例判据在这三个文件上为空，账本 pending 为空。
 // ② 生产代码里构造与挂载只在 `bootstrap/daemonApplication.ts` 各一处；模块经 composition 转出，bootstrap 不取 infrastructure。
 // ③ 行为（双引擎）：两个句柄各挂各的互不相扰；没挂的句柄不设闸、标记忽略、启用报错；事务取到外层句柄的实例；卸下只撤自己。
 // ④ 负对照：① ② 的判据认得出伪造的违例。
@@ -16,11 +16,11 @@ import ts from 'typescript'
 import { mutableSingletons } from './architecture/architectureReport'
 import { backendUnits, sourceUnit, type SourceUnit } from './architecture/census'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
+import { runBootSnapshotReverify } from '@/modules/resource-catalog/infrastructure/skills/skillBootReverify'
 import {
   attachSkillBootAvailability,
-  runBootSnapshotReverify,
   skillBootAvailabilityOf,
-} from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
+} from '@/modules/resource-catalog/infrastructure/skills/skillBootAvailability'
 import { createSkillBootAvailability } from '@/modules/resource-catalog/domain/skills/skillBootAvailability'
 import { describeEachProvider } from './helpers/eachProvider'
 import { gateIsOn, isVerified } from './helpers/skillBootAvailability'
@@ -28,7 +28,13 @@ import { createFileSkillContentBinding } from '@/modules/resource-catalog/infras
 
 const REPO = resolve(import.meta.dir, '../../..')
 const SRC = 'packages/backend/src/'
-const TARGET = `${SRC}modules/resource-catalog/infrastructure/legacy/skillBootVerify.ts`
+const CATALOG = `${SRC}modules/resource-catalog/`
+const ATTACHMENT = `${CATALOG}infrastructure/skills/skillBootAvailability.ts`
+const TARGETS = [
+  `${CATALOG}domain/skills/skillBootAvailability.ts`,
+  ATTACHMENT,
+  `${CATALOG}infrastructure/skills/skillBootReverify.ts`,
+]
 const CORPUS_TIMEOUT = 60_000
 /** Top-level `const` initialisers that cannot hold mutable state. */
 const IMMUTABLE_CALLEES = new Set(['createLogger', 'Symbol', 'Object.freeze', 'databaseStateKey'])
@@ -143,7 +149,7 @@ function attachPrecedesComposition(text: string): boolean {
 function constructionCalls(units: readonly SourceUnit[]): string[] {
   const out: string[] = []
   for (const unit of units) {
-    if (!unit.path.startsWith(SRC) || unit.path === TARGET) continue
+    if (!unit.path.startsWith(SRC)) continue
     const visit = (node: ts.Node): void => {
       if (
         ts.isCallExpression(node) &&
@@ -166,7 +172,7 @@ function bootstrapInfrastructureImports(units: readonly SourceUnit[]): string[] 
     .filter(
       (unit) =>
         unit.path.startsWith(`${SRC}bootstrap/`) &&
-        unit.text.includes('modules/resource-catalog/infrastructure/legacy/skillBootVerify'),
+        /modules\/resource-catalog\/(?:infrastructure|domain)\/skills\/skillBoot/.test(unit.text),
     )
     .map((unit) => unit.path)
     .sort()
@@ -174,26 +180,28 @@ function bootstrapInfrastructureImports(units: readonly SourceUnit[]): string[] 
 
 describe('RFC-652 ① ② 源码', () => {
   test(
-    '技能启动复核文件没有模块级可变状态；构造与挂载只在 daemon 应用各一处',
+    '技能启动复核的三个文件没有模块级可变状态；构造与挂载只在 daemon 应用各一处',
     () => {
       const units = backendUnits(REPO)
       expect(units.length).toBeGreaterThanOrEqual(3000)
-      const target = units.find((unit) => unit.path === TARGET)
-      expect(target).toBeDefined()
-      expect(moduleState(target!)).toEqual([])
-      expect(mutableSingletons([target!])).toEqual([])
+      const targets = TARGETS.map((path) => units.find((unit) => unit.path === path)!)
+      expect(targets.map((unit) => unit?.path)).toEqual(TARGETS)
+      for (const target of targets) {
+        expect([target.path, moduleState(target)]).toEqual([target.path, []])
+        expect([target.path, mutableSingletons([target])]).toEqual([target.path, []])
+        expect([target.path, exportedStateKey(target)]).toEqual([target.path, []])
+      }
       const ledger = JSON.parse(
         readFileSync(resolve(REPO, 'architecture/module-singleton-exceptions.json'), 'utf8'),
       ) as { pending: readonly { readonly file: string; readonly family?: string }[] }
-      // RFC-673 widened the census and listed live service state of other files as pending; none is this file's.
+      // RFC-673 widened the census and listed live service state of other files as pending; none is in these files.
       expect(
         ledger.pending.filter(
-          (entry) => entry.file === TARGET || entry.family === 'skill-boot-reverify',
+          (entry) => TARGETS.includes(entry.file) || entry.family === 'skill-boot-reverify',
         ),
       ).toEqual([])
       expect(constructionCalls(units)).toEqual(ALLOWED_CALLS)
       expect(bootstrapInfrastructureImports(units)).toEqual([])
-      expect(exportedStateKey(target!)).toEqual([])
       const daemon = units.find((unit) => unit.path === `${SRC}bootstrap/daemonApplication.ts`)
       expect(daemon !== undefined && attachPrecedesComposition(daemon.text)).toBe(true)
       // The composed application's own instance is exercised by the cases that activate the gate on an application's
@@ -206,7 +214,7 @@ describe('RFC-652 ① ② 源码', () => {
 describe('RFC-652 ④ 负对照', () => {
   test('模块状态判据认出顶层 let、可变 const 与写模块级绑定的函数，放过不可变的常量', () => {
     const unit = sourceUnit(
-      TARGET,
+      ATTACHMENT,
       [
         "const log = createLogger('x')",
         "const key = databaseStateKey(() => ({ value: 'a' }))",
@@ -226,7 +234,7 @@ describe('RFC-652 ④ 负对照', () => {
 
   test('冻结里的容器、属性链上的写、自增减、导出的状态键与挂载顺序都认得出', () => {
     const frozen = sourceUnit(
-      TARGET,
+      ATTACHMENT,
       [
         'const state = Object.freeze({ verified: new Set<string>(), flag: { active: false } })',
         'export function mark(id: string) { state.verified.add(id) }',
@@ -263,7 +271,7 @@ describe('RFC-652 ④ 负对照', () => {
       ),
       sourceUnit(
         `${SRC}bootstrap/x.ts`,
-        "import { createSkillBootAvailability } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'\n",
+        "import { createSkillBootAvailability } from '@/modules/resource-catalog/domain/skills/skillBootAvailability'\n",
       ),
     ]
     expect(constructionCalls(units)).toEqual([

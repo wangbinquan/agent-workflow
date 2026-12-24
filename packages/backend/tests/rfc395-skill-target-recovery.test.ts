@@ -28,10 +28,10 @@ import {
   commitSkillVersion,
   createManagedSkillWithFiles,
 } from './helpers/skillUseCases'
-import { advancePhase } from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
+import { advancePhase } from '@/modules/resource-catalog/infrastructure/skills/skillOperationLog'
 import { activeSkillOperation, plantSkillOperation } from './helpers/skillOperation'
 import { createSkillCatalogBootAdapter } from '@/modules/resource-catalog/infrastructure/skillCatalogBootAdapter'
-import { attachSkillBootAvailability } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
+import { attachSkillBootAvailability } from '@/modules/resource-catalog/infrastructure/skills/skillBootAvailability'
 import { createSkillBootAvailability } from '@/modules/resource-catalog/domain/skills/skillBootAvailability'
 import { describeEachProvider } from './helpers/eachProvider'
 

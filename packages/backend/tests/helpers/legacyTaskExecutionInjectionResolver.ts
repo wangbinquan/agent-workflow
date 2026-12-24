@@ -47,11 +47,11 @@ import {
   formatManagedInjectionNameConflict,
   type ManagedInjectionIdentity,
 } from '@/modules/runtime-management/infrastructure/drivers/injectionIdentity'
-import { skillBootAvailabilityOf } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
+import { skillBootAvailabilityOf } from '@/modules/resource-catalog/infrastructure/skills/skillBootAvailability'
 import { PLUGIN_DISABLED_ERROR_CODE } from '@/modules/resource-catalog/domain/disabledResourcePolicy'
 import { mcpFromPersistenceRow } from '@/modules/resource-catalog/infrastructure/mcpPersistence'
 import { pluginFromPersistenceRow } from '@/modules/resource-catalog/infrastructure/pluginPersistence'
-import { skillFilesRel } from '@/modules/resource-catalog/infrastructure/legacy/skillIdentityPaths'
+import { skillFilesRel } from '@/platform/content/locations/skill'
 import type {
   AgentInjectionSpecV1,
   ResolvedSkill,

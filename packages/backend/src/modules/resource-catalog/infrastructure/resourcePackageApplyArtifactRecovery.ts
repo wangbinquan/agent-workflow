@@ -16,7 +16,7 @@ import type {
   ResourcePackageApplyJournalSnapshot,
 } from '../application/resourcePackageMaintenance'
 
-import { skillBootAvailabilityOf } from './legacy/skillBootVerify'
+import { skillBootAvailabilityOf } from './skills/skillBootAvailability'
 import {
   decodeResourcePackageArtifacts,
   decodeResourcePackageReceipt,

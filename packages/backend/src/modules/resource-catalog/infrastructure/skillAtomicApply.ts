@@ -37,8 +37,8 @@ import {
   skillVersionCompositeDrifted,
   skillVersionCompositeFenceRequested,
 } from '../domain/skills/skillVersionCommit'
-import { skillBootAvailabilityOf } from './legacy/skillBootVerify'
-import { acquireOpLocks, releaseOpLocks } from './legacy/skillOperations'
+import { skillBootAvailabilityOf } from './skills/skillBootAvailability'
+import { acquireOpLocks, releaseOpLocks } from './skills/skillLocks'
 import {
   createSkillApplyJournal,
   SKILL_APPLY_SCENE,

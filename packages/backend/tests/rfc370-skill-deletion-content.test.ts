@@ -21,10 +21,10 @@ import { createManagedSkill, deleteSkill, skillContentOf } from './helpers/skill
 import { createAtomicApplyRecovery } from '@/platform/atomic-apply/convergence'
 import { skillContentOfKind } from '@/modules/resource-catalog/infrastructure/skillContentOfKind'
 import { createSkillApplyRecoveryScene } from '@/modules/resource-catalog/infrastructure/skillApplyRecovery'
-import { advancePhase } from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
+import { advancePhase } from '@/modules/resource-catalog/infrastructure/skills/skillOperationLog'
 import { activeSkillOperation, plantSkillOperation } from './helpers/skillOperation'
-import { recoverSkillOperations } from '@/modules/resource-catalog/infrastructure/legacy/skillOpRecoveryDriver'
-import { SKILL_OP_RECOVERY_REGISTRY } from '@/modules/resource-catalog/infrastructure/legacy/skillOpRegistry'
+import { recoverSkillOperations } from '@/modules/resource-catalog/infrastructure/skills/skillOperationRecovery'
+import { SKILL_OP_RECOVERY_REGISTRY } from '@/modules/resource-catalog/infrastructure/skills/skillOperationHandlers'
 import { describeEachProvider } from './helpers/eachProvider'
 
 function barrier() {

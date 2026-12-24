@@ -34,20 +34,20 @@ import {
   createManagedSkill,
   skillContentOf,
 } from './helpers/skillUseCases'
+import { skillVersionRelPath } from '../src/platform/content/locations/skill'
 import {
   skillFilesAbs,
   skillRootAbs,
   skillVersionAbs,
-  skillVersionRelPath,
-} from '../src/modules/resource-catalog/infrastructure/legacy/skillIdentityPaths'
-import { hashDir } from '../src/modules/resource-catalog/infrastructure/legacy/skillHash'
-import { opStagedDir } from '../src/modules/resource-catalog/infrastructure/legacy/skillFsPublish'
-import { advancePhase } from '../src/modules/resource-catalog/infrastructure/legacy/skillOperations'
+} from '../src/modules/resource-catalog/infrastructure/local/skillPaths'
+import { hashDir } from '../src/modules/resource-catalog/infrastructure/local/skillTreeHash'
+import { opStagedDir } from '../src/modules/resource-catalog/infrastructure/local/skillTreePublish'
+import { advancePhase } from '../src/modules/resource-catalog/infrastructure/skills/skillOperationLog'
 import { activeSkillOperation, plantSkillOperation } from './helpers/skillOperation'
-import { recoverSkillOperations } from '../src/modules/resource-catalog/infrastructure/legacy/skillOpRecoveryDriver'
-import { SKILL_OP_RECOVERY_REGISTRY } from '../src/modules/resource-catalog/infrastructure/legacy/skillOpRegistry'
+import { recoverSkillOperations } from '../src/modules/resource-catalog/infrastructure/skills/skillOperationRecovery'
+import { SKILL_OP_RECOVERY_REGISTRY } from '../src/modules/resource-catalog/infrastructure/skills/skillOperationHandlers'
 import { ConflictError } from '../src/platform/errors/domainErrors'
-import { attachSkillBootAvailability } from '../src/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
+import { attachSkillBootAvailability } from '../src/modules/resource-catalog/infrastructure/skills/skillBootAvailability'
 import {
   createSkillBootAvailability,
   type SkillBootAvailability,

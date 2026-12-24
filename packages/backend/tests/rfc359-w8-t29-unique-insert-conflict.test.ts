@@ -326,7 +326,7 @@ describeEachProvider('RFC-359 W8-T29 —— 同一个技能上两次并发保存
           },
         })
       const settled = await Promise.allSettled([save('a'), save('b')])
-      // 守门人是 `legacy/skillOperations.acquireOpLocks`：`skill_operation_locks` 的 PK 冲突
+      // 守门人是 `skills/skillLocks.acquireOpLocks`：`skill_operation_locks` 的 PK 冲突
       // **已经**经能力矩阵归一成 409。版本号自增（`uq_skill_versions_skill_v`）在它下游，
       // 第二个写手根本走不到那里。
       expect(settledShapes(settled, () => 'ok').sort()).toEqual([

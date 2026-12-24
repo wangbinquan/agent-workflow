@@ -1,14 +1,11 @@
-// RFC-170 §6a / T-BOOT — boot-time crash-recovery driver.
+// RFC-170 §6a / T-BOOT — boot-time recovery of the operations an older version left behind.
 //
-// Orchestrates recovery of every in-flight skill_operations row on daemon start,
-// BEFORE HTTP/runtime open (§invariant④). It is a thin dispatcher over three
-// already-tested pieces:
-//   - listActiveOps        (skillOperations) — the crashed ops, locks still held
-//   - recoveryDirection    (skillOpRecovery) — the §6a verdict per (kind, phase)
-//   - skillFsPublish / per-kind handlers      — the concrete FS recovery
+// Settles every in-flight skill_operations row on daemon start, BEFORE HTTP/runtime open (§invariant④):
+//   - `skillOperationLog.ts` lists the crashed operations, their locks still held;
+//   - `recoveryDirection` (domain) says which way each one goes, by its kind and phase;
+//   - `skillOperationHandlers.ts` does the storage part of each kind.
 //
-// Per-kind FS recovery lives WITH each op (registered here as it lands), so the
-// forward path and its recovery can't drift. The driver owns the generic parts:
+// This file owns what all kinds share:
 //   - dispatch by direction;
 //   - quarantine (impossible state) → mark the managed skill version_state=
 //     'quarantined' + retire the op — fail-closed, never guess;
@@ -18,7 +15,7 @@
 //     the exclusion primitive during recovery, cleaned only once nothing needs
 //     them).
 //
-// Handlers do FS work OUTSIDE the tx (renames/copies aren't transactional) and
+// Handlers do storage work OUTSIDE the tx (renames/copies aren't transactional) and
 // may contribute DB writes to the terminal tx via `recoverDb`. Registering no
 // handler for a kind is a boot-stopping invariant violation: the active row and
 // its lock are preserved so a newer binary can recover it without lost evidence.
@@ -28,16 +25,15 @@ import { eq } from 'drizzle-orm'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { createLogger } from '@/platform/logging/logger'
+import type { SkillContentBinding } from '../../application/ports/skillContentBinding'
+import { recoveryDirection, type SkillOpKind } from '../../domain/skills/skillOperationRecovery'
+import { gcOrphanLocks } from './skillLocks'
 import {
   abandonOperation,
   finishOperation,
-  gcOrphanLocks,
   listActiveOps,
   type SkillOperationRow,
-} from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
-import { recoveryDirection, type SkillOpKind } from '../../domain/skills/skillOperationRecovery'
-
-import type { SkillContentBinding } from '../../application/ports/skillContentBinding'
+} from './skillOperationLog'
 
 const log = createLogger('skill-op-recovery')
 
@@ -66,7 +62,7 @@ export interface OpRecoveryHandler {
 
 // Tests deliberately pass partial registries to prove the fail-closed branch.
 // The production registry itself is compile-time exhaustive via `satisfies
-// Record<SkillOpKind, OpRecoveryHandler>` in skillOpRegistry.ts.
+// Record<SkillOpKind, OpRecoveryHandler>` in skillOperationHandlers.ts.
 export type OpRecoveryRegistry = Partial<Record<SkillOpKind, OpRecoveryHandler>>
 
 /** The stores recovery puts content back with, or finishes a publication in. */

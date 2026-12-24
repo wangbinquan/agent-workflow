@@ -20,7 +20,7 @@ import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { createDatabaseSkillArtifactOwners } from '@/modules/resource-catalog/infrastructure/crewstation/skillArtifacts'
 import { createDatabaseSkillContent } from '@/modules/resource-catalog/infrastructure/databaseSkillContent'
 import { getSkillById } from './helpers/skillUseCases'
-import { attachSkillBootAvailability } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
+import { attachSkillBootAvailability } from '@/modules/resource-catalog/infrastructure/skills/skillBootAvailability'
 import { createSkillBootAvailability } from '@/modules/resource-catalog/domain/skills/skillBootAvailability'
 
 import type { ResourcePackageArtifactContext } from '@/modules/resource-catalog/application/package/artifactOwners'

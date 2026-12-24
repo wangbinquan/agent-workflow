@@ -5,7 +5,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { safeJoin } from '@/platform/workspace/local/safePath'
 
 import type { SkillLiveFiles } from '../../application/skills/ports'
-import { skillFilesAbs } from '../legacy/skillIdentityPaths'
+import { skillFilesAbs } from './skillPaths'
 import {
   fileSkillReferencePath,
   fileSkillTreeReference,

@@ -30,11 +30,11 @@ import {
   writeSkillFile,
 } from './helpers/skillUseCases'
 import { describeEachProvider } from './helpers/eachProvider'
-import { reconcileSkillLiveFiles } from '../src/modules/resource-catalog/infrastructure/legacy/skillVersion'
+import { reconcileSkillLiveFiles } from '../src/modules/resource-catalog/infrastructure/skills/skillLiveReconciliation'
 import { gitStyleDirDiff } from '../src/modules/resource-catalog/domain/skills/skillTreeDiff'
 import type { SkillVersionTextEntry as TreeEntry } from '../src/modules/resource-catalog/domain/skills/skillTreeDiff'
 import { skillVersionRelPath } from '../src/platform/content/locations/skill'
-import { hashDir } from '../src/modules/resource-catalog/infrastructure/legacy/skillHash'
+import { hashDir } from '../src/modules/resource-catalog/infrastructure/local/skillTreeHash'
 
 async function getSkill(db: PersistenceDb, name: string) {
   return (await listSkills(db)).find((skill) => skill.name === name) ?? null

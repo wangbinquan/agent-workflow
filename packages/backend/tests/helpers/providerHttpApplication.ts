@@ -2,7 +2,7 @@ import { createFileSnapshotTracker } from '@/platform/persistence/fileSnapshots'
 import {
   attachSkillBootAvailability,
   skillBootAvailabilityOf,
-} from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
+} from '@/modules/resource-catalog/infrastructure/skills/skillBootAvailability'
 import type { TaskExecutionPermitRegistry } from '@/modules/task-execution/application/ports/taskExecutionPermits'
 import type { ChildTaskBudgetRuntime } from '@/modules/task-execution/infrastructure/childBudget'
 import { registerProviderFixtureCleanup } from './providerFixtureCleanup'

@@ -16,8 +16,8 @@ import type { Logger } from '@/platform/logging/logger'
 import type { SkillContentBinding } from '../application/ports/skillContentBinding'
 import type { SkillContentKind } from '../application/ports/skillMutation'
 import { resourcePackageSkillRecoveryDisposition } from '../domain/resourcePackageSkillRecovery'
-import { skillBootAvailabilityOf } from './legacy/skillBootVerify'
-import { releaseOpLocks } from './legacy/skillOperations'
+import { skillBootAvailabilityOf } from './skills/skillBootAvailability'
+import { releaseOpLocks } from './skills/skillLocks'
 import { compensateSkillArtifacts, publicationOfSkillArtifact } from './skillAtomicApply'
 import {
   createSkillApplyJournal,

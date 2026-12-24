@@ -11,7 +11,7 @@ import { createManagedSkill } from './helpers/skillUseCases'
 import {
   skillFilesAbs,
   skillVersionAbs,
-} from '@/modules/resource-catalog/infrastructure/legacy/skillIdentityPaths'
+} from '@/modules/resource-catalog/infrastructure/local/skillPaths'
 import { createFileSkillPackageContentReader } from '@/modules/resource-catalog/infrastructure/local/fileSkillPackageContentReader'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'

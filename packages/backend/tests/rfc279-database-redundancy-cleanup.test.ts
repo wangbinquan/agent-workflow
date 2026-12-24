@@ -339,7 +339,7 @@ describe('RFC-279 source ratchet', () => {
 
     const production = [
       'modules/resource-catalog/infrastructure/legacy/skill.ts',
-      'modules/resource-catalog/infrastructure/legacy/skillBootVerify.ts',
+      'modules/resource-catalog/infrastructure/skills/skillBootReverify.ts',
       'modules/resource-catalog/infrastructure/legacy/skillVersion.ts',
       // RFC-454: the implementation (the `services/taskQuestions` re-export is deleted). RFC-688: the board moved to
       // collaboration's application, its statements to the board store and the entries' write protocol.
@@ -353,7 +353,8 @@ describe('RFC-279 source ratchet', () => {
       'modules/source-control/application/repositoryCredentialSealing.ts',
       'modules/source-control/infrastructure/repositoryUrlSealing.ts',
       'modules/source-control/application/repositoryGroups.ts',
-      'modules/resource-catalog/infrastructure/legacy/skillOperations.ts',
+      'modules/resource-catalog/infrastructure/skills/skillOperationLog.ts',
+      'modules/resource-catalog/infrastructure/skills/skillOperationRecovery.ts',
       'modules/resource-catalog/infrastructure/migration/skillBootRules.ts',
       'modules/integration/application/webhookDispatch.ts',
       'bootstrap/daemonApplication.ts',

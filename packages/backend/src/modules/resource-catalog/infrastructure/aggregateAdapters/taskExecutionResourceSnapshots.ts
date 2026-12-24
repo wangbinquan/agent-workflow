@@ -37,7 +37,7 @@ import { workgroupFromRows } from '../workgroupRepository'
 import { agentSnapshot, workflowSnapshot, workgroupSnapshot } from './resourceSnapshotProjection'
 import { canViewResourceForTx } from '../resourceAclTransaction'
 import { assertNotBuiltin } from '../../domain/systemResources'
-import { skillBootAvailabilityOf } from '../legacy/skillBootVerify'
+import { skillBootAvailabilityOf } from '../skills/skillBootAvailability'
 import type { TaskExecutionResourceSnapshotPorts } from '../../application/participants/taskExecutionResourceSnapshot'
 import type { ResourceRequestContext } from '../../public/participants'
 import type {

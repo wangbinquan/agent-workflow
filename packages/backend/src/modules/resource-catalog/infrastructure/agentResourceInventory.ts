@@ -13,7 +13,7 @@ import { loadAgentPersistenceRows } from './agentPersistence'
 import { mcpFromPersistenceRow } from './mcpPersistence'
 import { pluginFromPersistenceRow } from './pluginPersistence'
 import { skillFromPersistenceRow } from './skillPersistence'
-import { skillBootAvailabilityOf } from './legacy/skillBootVerify'
+import { skillBootAvailabilityOf } from './skills/skillBootAvailability'
 
 export interface AgentResourceSkillInventoryEntry {
   readonly skill: Skill

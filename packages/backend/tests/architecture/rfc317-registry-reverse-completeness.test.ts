@@ -50,7 +50,7 @@ import {
 } from './census'
 import { NODE_KIND_BEHAVIORS } from '@agent-workflow/shared'
 import { DISABLED_RESOURCE_POLICY } from '@/modules/resource-catalog/domain/disabledResourcePolicy'
-import { SKILL_OP_RECOVERY_REGISTRY } from '@/modules/resource-catalog/infrastructure/legacy/skillOpRegistry'
+import { SKILL_OP_RECOVERY_REGISTRY } from '@/modules/resource-catalog/infrastructure/skills/skillOperationHandlers'
 import { OPTION_DEFINITIONS } from '@/modules/task-execution/domain/repairOptions'
 import { DAEMON_CADENCE } from '@/platform/background/daemonCadence'
 import {
@@ -126,7 +126,7 @@ const REGISTRIES: readonly RegistryUnderGuard[] = [
   {
     symbol: 'SKILL_OP_RECOVERY_REGISTRY',
     declaringFile:
-      'packages/backend/src/modules/resource-catalog/infrastructure/legacy/skillOpRegistry.ts',
+      'packages/backend/src/modules/resource-catalog/infrastructure/skills/skillOperationHandlers.ts',
     keys: Object.keys(SKILL_OP_RECOVERY_REGISTRY),
     consumption: 'direct',
     why: '技能操作的中断恢复表；daemon 重启修复路径按 op 读。',

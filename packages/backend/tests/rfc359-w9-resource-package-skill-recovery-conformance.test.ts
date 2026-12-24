@@ -71,13 +71,13 @@ import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { ResourcePackageApplyArtifactRecoveryPort } from '@/modules/resource-catalog/application/resourcePackageMaintenance'
 import { createResourcePackageApplyArtifactRecovery } from '@/modules/resource-catalog/infrastructure/resourcePackageApplyArtifactRecovery'
 import { createResourcePackageOperationArtifactRecovery } from '@/modules/resource-catalog/infrastructure/resourcePackageOperationRecovery'
-import { hashRegularFileTree } from '@/modules/resource-catalog/infrastructure/legacy/skillHash'
-import { opStagedDir } from '@/modules/resource-catalog/infrastructure/legacy/skillFsPublish'
+import { hashRegularFileTree } from '@/modules/resource-catalog/infrastructure/local/skillTreeHash'
+import { opStagedDir } from '@/modules/resource-catalog/infrastructure/local/skillTreePublish'
+import { skillVersionRelPath } from '@/platform/content/locations/skill'
 import {
   skillFilesAbs,
   skillVersionAbs,
-  skillVersionRelPath,
-} from '@/modules/resource-catalog/infrastructure/legacy/skillIdentityPaths'
+} from '@/modules/resource-catalog/infrastructure/local/skillPaths'
 import type { PostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 

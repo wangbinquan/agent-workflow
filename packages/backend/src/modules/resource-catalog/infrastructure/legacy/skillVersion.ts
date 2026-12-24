@@ -23,14 +23,9 @@ import type {
 } from '@agent-workflow/shared'
 import { eq } from 'drizzle-orm'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
-import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 
 /** RFC-359 W4-D23b：版本机器改吃中立句柄，两个 provider 共用同一套发布阶梯。 */
 type SkillVersionDb = PersistenceDb
-import {
-  advancePhase,
-  finishOperation,
-} from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { skillMainDescription, skillMarkdownView } from '../../domain/skills/skillMarkdown'
 import {
@@ -41,16 +36,10 @@ import {
 import { gitStyleDirDiff } from '../../domain/skills/skillTreeDiff'
 
 import type { SkillContentBinding } from '../../application/ports/skillContentBinding'
-import type {
-  SkillVersionContentChange,
-  SkillVersionPublication,
-} from '../../application/skills/versionContentStore'
-import { publishFileSkillVersion } from '../local/fileSkillVersionContentStore'
+import type { SkillVersionContentChange } from '../../application/skills/versionContentStore'
 
 type SkillRow = PersistenceTables['skills']['$inferSelect']
 type SkillVersionRow = PersistenceTables['skillVersions']['$inferSelect']
-
-import { skillBootAvailabilityOf } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 
 import { createSkillApplyScene } from '../skillAtomicApply'
 
@@ -137,62 +126,6 @@ export interface SkillVersionCommitOpts {
    * transaction as the version bump, given the new version number.
    */
   txExtra?: (tx: PersistenceTx, newVersion: number) => void | Promise<void>
-}
-
-/**
- * 旧格式 Intent journal 里记下的版本暂存（RFC-271 T10 的四段漏斗留下的形状）。RFC-401 T5 起新写入经 skill 写入场景，这个形状
- * 只剩兼容执行器 `composeLegacyIntentSkillArtifactCompat` 前滚旧记录时使用（`publishStagedSkillVersion`）。
- */
-export interface StagedSkillVersion {
-  contentKind?: 'local-file' | 'database-bytes'
-  skillId: string
-  skillName: string
-  /** null = 调用方已持有该技能的 op 锁（reserve / create 路径的 skipOp）。 */
-  opId: string | null
-  publishId: string
-  newVersion: number
-  newHash: string
-  filesDir: string
-  versionDir: string
-  stagingDir: string
-  /**
-   * 空写短路（编辑器 Save 内容未变）。**它仍然是一个 fence-only 的已暂存 op**：
-   * 照样进事务重验那四道 token，只跳过版本写入与 publish。整条 op 跳过会破坏
-   * 整包基线——调用方会以为这个目标没被校验过。
-   */
-  noop: SkillVersionRow | null
-}
-
-function publicationOf(staged: StagedSkillVersion): SkillVersionPublication {
-  return {
-    skillId: staged.skillId,
-    version: staged.newVersion,
-    publicationId: staged.publishId,
-    liveRef: staged.filesDir,
-    versionRef: staged.versionDir,
-    stagingRef: staged.stagingDir,
-  }
-}
-
-/**
- * 兼容执行器：把旧格式记录里的 staging 发布成 live `files/` 并收尾旧 operation。崩在两次 rename 之间只会留下一棵完整的树，
- * `reconcileSkillLiveFiles()` 在启动时从 `versions/v{cur}` 重新同步 live。
- */
-export async function publishStagedSkillVersion(
-  db: SkillVersionDb,
-  opts: { readonly appHome: string },
-  staged: StagedSkillVersion,
-): Promise<void> {
-  if (staged.noop !== null) return
-  const { opId } = staged
-  publishFileSkillVersion(opts.appHome, publicationOf(staged), staged.newHash)
-  if (opId) {
-    const session = databaseSessionFor(db)
-    await session.transaction(async (tx) => await advancePhase(tx, opId, 'fs-published'))
-    await session.transaction(async (tx) => await finishOperation(tx, opId))
-  }
-  // RFC-170 §invariant④: the snapshot we just published IS verified this boot.
-  skillBootAvailabilityOf(db).markVerified(staged.skillId)
 }
 
 /**
@@ -420,38 +353,4 @@ export async function restoreSkillVersion(
     },
   )
   return { version, unfusedMemoryIds }
-}
-
-// --- live-files reconciler (crash recovery) --------------------------------
-
-/**
- * Startup self-heal: for every managed skill, restore live files/ from the
- * current version snapshot ONLY when live is lost entirely (files/SKILL.md
- * missing — e.g. deleted out-of-band). Idempotent; safe to call repeatedly.
- *
- * Deliberately does NOT clobber an existing-but-differing live files/ from the
- * snapshot (Codex P1): an out-of-band writer (manual edits under ~/.agent-workflow;
- * every platform write path — editor, fusion, restore, and both ZIP import
- * branches — goes through the funnel now) may have legitimately changed live,
- * and overwriting it with the recorded snapshot would silently lose that write.
- * The only mismatch a fully-funneled write can leave is a crash between
- * commitSkillVersion's DB tx and its live-sync; that is rare and
- * non-destructive (live keeps the prior valid content and the next funnel
- * write re-syncs), so we accept it rather than risk data loss.
- */
-export async function reconcileSkillLiveFiles(
-  db: SkillVersionDb,
-  { lifecycleContent }: Pick<SkillContentBinding, 'lifecycleContent'>,
-): Promise<void> {
-  const { skills } = tablesOf(db)
-  const rows = (await db.select().from(skills)) as SkillRow[]
-  for (const skill of rows) {
-    try {
-      const fresh = await loadSkillRow(db, skill.id)
-      if (!fresh) continue
-      await lifecycleContent.restoreLiveIfMissing(skill.id, fresh.contentVersion)
-    } catch {
-      // best-effort per skill; never block startup
-    }
-  }
 }

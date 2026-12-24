@@ -30,15 +30,11 @@ import {
   opStagedDir,
   restoreFromBackup,
   swapInStaged,
-} from '../legacy/skillFsPublish'
-import { hashRegularFileTree } from '../legacy/skillHash'
-import { skillBootAvailabilityOf } from '../legacy/skillBootVerify'
-import {
-  skillFilesAbs,
-  skillFilesRel,
-  skillVersionAbs,
-  skillVersionRelPath,
-} from '../legacy/skillIdentityPaths'
+} from './skillTreePublish'
+import { hashRegularFileTree } from './skillTreeHash'
+import { skillBootAvailabilityOf } from '../skills/skillBootAvailability'
+import { skillFilesRel, skillVersionRelPath } from '../../../../platform/content/locations/skill'
+import { skillFilesAbs, skillVersionAbs } from './skillPaths'
 import type {
   ResourcePackageArtifactReceipt,
   ResourcePackageArtifactContext,

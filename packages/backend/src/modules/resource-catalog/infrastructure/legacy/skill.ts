@@ -28,7 +28,7 @@ import {
   commitSkillVersion,
   tokenToVersionFence,
 } from '@/modules/resource-catalog/infrastructure/legacy/skillVersion'
-import { skillBootAvailabilityOf } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
+import { skillBootAvailabilityOf } from '@/modules/resource-catalog/infrastructure/skills/skillBootAvailability'
 import { skillFromPersistenceRow } from '@/modules/resource-catalog/infrastructure/skillPersistence'
 import {
   renderSkillMarkdown,

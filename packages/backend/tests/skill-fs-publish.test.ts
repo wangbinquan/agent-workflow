@@ -19,9 +19,9 @@ import {
   opStagedDir,
   restoreFromBackup,
   swapInStaged,
-} from '../src/modules/resource-catalog/infrastructure/legacy/skillFsPublish'
+} from '../src/modules/resource-catalog/infrastructure/local/skillTreePublish'
 
-describe('skillFsPublish — op-scoped atomic publish', () => {
+describe('skillTreePublish — op-scoped atomic publish', () => {
   let root: string
   let filesDir: string
   const OP = '01OPAAAAAAAAAAAAAAAAAAAAAA'

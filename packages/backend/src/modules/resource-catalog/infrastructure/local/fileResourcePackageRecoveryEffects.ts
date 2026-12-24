@@ -10,14 +10,9 @@ import {
   opStagedDir,
   restoreFromBackup,
   swapInStaged,
-} from '../legacy/skillFsPublish'
-import { hashRegularFileTree } from '../legacy/skillHash'
-import {
-  realDirectoryChainState,
-  skillFilesAbs,
-  skillRootAbs,
-  skillVersionAbs,
-} from '../legacy/skillIdentityPaths'
+} from './skillTreePublish'
+import { hashRegularFileTree } from './skillTreeHash'
+import { realDirectoryChainState, skillFilesAbs, skillRootAbs, skillVersionAbs } from './skillPaths'
 
 /** Original native mechanisms, selected as a complete factory only at composition. */
 export function createFileResourcePackageRecoveryEffectsFactory(

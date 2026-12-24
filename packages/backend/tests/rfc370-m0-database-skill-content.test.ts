@@ -27,7 +27,7 @@ import {
 import {
   hashDir,
   hashRegularFileTree,
-} from '@/modules/resource-catalog/infrastructure/legacy/skillHash'
+} from '@/modules/resource-catalog/infrastructure/local/skillTreeHash'
 import { describeEachProvider } from './helpers/eachProvider'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 

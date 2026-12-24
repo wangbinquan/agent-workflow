@@ -21,7 +21,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 
 import type { DirectAuthenticatedAuthority } from '@/modules/identity-access/public/participants'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
-import { skillVersionAbs } from '@/modules/resource-catalog/infrastructure/legacy/skillIdentityPaths'
+import { skillVersionAbs } from '@/modules/resource-catalog/infrastructure/local/skillPaths'
 import { composeSkillContentAvailability } from '@/modules/resource-catalog/composition/workflowOperations'
 import { createWorkflowPersistenceSemantics } from '@/modules/resource-catalog/infrastructure/workflowPersistenceSemantics'
 import { createWorkflowRepository } from '@/modules/resource-catalog/infrastructure/workflowRepository'

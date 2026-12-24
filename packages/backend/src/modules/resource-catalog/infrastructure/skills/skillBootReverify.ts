@@ -1,6 +1,4 @@
-import { skillRowPath } from '../databaseSkillTrees'
-// RFC-170 §invariant④ / §10 (T-BOOT) — managed-skill snapshot integrity
-// reverification + the SINGLE availability predicate.
+// RFC-170 §invariant④ / §10 (T-BOOT) — managed-skill snapshot integrity reverification.
 //
 // A managed skill's version snapshot (versions/v<contentVersion>/files) is the
 // sole content authority (§6a/§13). But a durable `version_state='snapshot-
@@ -11,19 +9,14 @@ import { skillRowPath } from '../databaseSkillTrees'
 //
 // So: before opening HTTP the boot barrier ACTIVATES an empty availability set;
 // after HTTP opens, a background pass re-hashes every managed
-// snapshot against its recorded `content_hash`. Passing skills enter the session instance's verified set (RFC-652:
-// one `SkillBootAvailability` per session, attached to its database handle; boot-epoch scoped, NOT persisted,
-// managed only); failing ones
+// snapshot against its recorded `content_hash`. Passing skills enter the session instance's verified set
+// (`skillBootAvailability.ts`); failing ones
 // are CAS'd to `version_state='quarantined'` (fail-closed). Quarantined rows stay
 // in the boot rescan, so a later-restored snapshot (backup/re-sync) that matches
 // the recorded hash again exits quarantine on the next boot. Every gate
 // (detail/list/runtime/token-writer/scheduler) shares the instance's `isAvailable`.
-//
-// A handle with no instance attached is ungated (maintenance worker, CLI, unit tests); production attaches one per
-// session before any module is composed and activates it before any consumer/HTTP can observe persisted rows.
 
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { databaseStateKey, databaseStateOf } from '@/platform/persistence/sessionTables'
 import { and, eq, inArray } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
@@ -31,49 +24,10 @@ import type { SkillSnapshotInspector } from '../../application/skills/lifecycleC
 import { createLogger } from '@/platform/logging/logger'
 import type { SkillBootAvailability } from '../../domain/skills/skillBootAvailability'
 import { skillHistoryDefect } from '../../domain/skills/skillVersionHistory'
+import { skillRowPath } from '../databaseSkillTrees'
+import { skillBootAvailabilityOf } from './skillBootAvailability'
 
 const log = createLogger('skill-boot-verify')
-
-/** A handle no session attached an instance to (maintenance worker, CLI, tests): never gated, marks ignored. */
-const UNGATED: SkillBootAvailability = Object.freeze({
-  activate() {
-    throw new Error('skill-boot-availability-unattached')
-  },
-  ensureActive() {
-    throw new Error('skill-boot-availability-unattached')
-  },
-  markVerified: () => undefined,
-  unmarkVerified: () => undefined,
-  isAvailable: () => true,
-  isInjectable: () => true,
-})
-
-interface SkillBootAvailabilityState {
-  availability: SkillBootAvailability
-}
-const skillBootAvailabilityState = databaseStateKey<SkillBootAvailabilityState>(() => ({
-  availability: UNGATED,
-}))
-
-/**
- * Attach the session's instance to its own database (RFC-548 per-database state). Returns the detach, which restores
- * the ungated default only while this exact instance is still the attached one.
- */
-export function attachSkillBootAvailability(
-  db: object,
-  availability: SkillBootAvailability,
-): () => void {
-  const state = databaseStateOf(db, skillBootAvailabilityState)
-  state.availability = availability
-  return () => {
-    if (state.availability === availability) state.availability = UNGATED
-  }
-}
-
-/** The instance attached to `handle`'s database (its transactions share it); the ungated default when none is. */
-export function skillBootAvailabilityOf(handle: object): SkillBootAvailability {
-  return databaseStateOf(handle, skillBootAvailabilityState).availability
-}
 
 interface ReverifySkill {
   id: string

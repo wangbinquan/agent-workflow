@@ -1,8 +1,8 @@
-// RFC-223 PR-5 — canonical skill filesystem identity.
+// RFC-223 PR-5 — where a skill's files lie on disk: `platform/content/locations/skill.ts` under the app home.
 //
 // Every live/version path is keyed by the immutable skills.id. `name` is only a
-// display/portable-selector field. The legacy-name helpers below exist solely
-// for the one-way boot/restore migration and legacy operation recovery.
+// display/portable-selector field. The legacy-name helper below exists solely
+// for the recovery of operations that were recorded under it.
 
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { lstatSync } from 'node:fs'
@@ -12,11 +12,6 @@ import {
   skillFilesRel,
   skillVersionRelPath,
   assertPathSegment,
-} from '@/platform/content/locations/skill'
-export {
-  skillRootRel,
-  skillFilesRel,
-  skillVersionRelPath,
 } from '@/platform/content/locations/skill'
 
 export function skillRootAbs(appHome: string, skillId: string): string {
@@ -71,11 +66,3 @@ export function realDirectoryChainState(root: string, target: string): RealDirec
   }
   return 'real-directory'
 }
-
-/**
- * Operation path columns historically stored absolute paths. Backups can be
- * restored under a different appHome, so never touch the persisted absolute
- * prefix. Rebase the suffix rooted at `skills/` into the current appHome and
- * reject any value that cannot be proven to stay inside the current skills root.
- */
-export { rebaseSkillOperationPath } from '@/platform/content/locations/skill'

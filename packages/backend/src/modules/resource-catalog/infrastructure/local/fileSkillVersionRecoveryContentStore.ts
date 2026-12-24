@@ -1,18 +1,10 @@
 import { cpSync, mkdirSync, rmSync } from 'node:fs'
 import { relative } from 'node:path'
 import type { SkillVersionRecoveryContentStore } from '../../application/skills/versionRecoveryContentStore'
-import {
-  realDirectoryChainState,
-  rebaseSkillOperationPath,
-  skillRootAbs,
-} from '../legacy/skillIdentityPaths'
-import {
-  cleanupOpDirs,
-  opBackupDir,
-  restoreFromBackup,
-  swapInStaged,
-} from '../legacy/skillFsPublish'
-import { hashRegularFileTree } from '../legacy/skillHash'
+import { rebaseSkillOperationPath } from '../../../../platform/content/locations/skill'
+import { realDirectoryChainState, skillRootAbs } from './skillPaths'
+import { cleanupOpDirs, opBackupDir, restoreFromBackup, swapInStaged } from './skillTreePublish'
+import { hashRegularFileTree } from './skillTreeHash'
 
 type RecoveryOperation = { readonly opId: string; readonly targetVersion: number }
 

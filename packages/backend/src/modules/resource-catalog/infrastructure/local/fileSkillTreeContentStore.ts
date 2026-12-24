@@ -10,7 +10,7 @@ import {
   type SkillTreeContentStore,
 } from '../../application/skills/treeContentStore'
 import { normalizeSkillPath } from '../databaseSkillTrees'
-import { skillRootAbs } from '../legacy/skillIdentityPaths'
+import { skillRootAbs } from './skillPaths'
 import { assertRegularDirectory, collectSkillFiles } from './fileSkillPackageContentReader'
 
 /** `skills/<id>/candidates/<candidate>/files`: beside the skill's live and version trees. */

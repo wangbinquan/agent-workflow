@@ -38,7 +38,7 @@ import {
 import {
   acquireOpLocks,
   gcOrphanLocks,
-} from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
+} from '@/modules/resource-catalog/infrastructure/skills/skillLocks'
 import { describeEachProvider } from './helpers/eachProvider'
 import { agentFixture, patchAgentFixture } from './helpers/model'
 import { beforeStep, skillContentOf } from './helpers/skillUseCases'

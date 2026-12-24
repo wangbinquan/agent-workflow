@@ -14,11 +14,9 @@ import type {
 } from '@/modules/resource-catalog/application/skills/lifecycleContentStore'
 import { composeSkillCatalogBoot } from '@/modules/resource-catalog/composition/skillCatalogBoot'
 import { createManagedSkill, skillContentOf } from './helpers/skillUseCases'
-import { reconcileSkillLiveFiles } from '@/modules/resource-catalog/infrastructure/legacy/skillVersion'
-import {
-  attachSkillBootAvailability,
-  runBootSnapshotReverify,
-} from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
+import { reconcileSkillLiveFiles } from '@/modules/resource-catalog/infrastructure/skills/skillLiveReconciliation'
+import { runBootSnapshotReverify } from '@/modules/resource-catalog/infrastructure/skills/skillBootReverify'
+import { attachSkillBootAvailability } from '@/modules/resource-catalog/infrastructure/skills/skillBootAvailability'
 import {
   createSkillBootAvailability,
   type SkillBootAvailability,

@@ -115,13 +115,12 @@ describe('RFC-349 classic resource-catalog PostgreSQL adapters', () => {
     expect(route).not.toContain('digitalEmployeeAgentTemplates')
   })
 
-  test('skill precondition tokens have a module-owned byte-compatible encoder and one decoder', () => {
-    const token = source('src/modules/resource-catalog/application/skills/skillToken.ts')
-    expect(token).toContain('export function encodeSkillToken(')
+  test('skill precondition tokens have one module-owned encoder and one decoder', () => {
+    // RFC-738: both ends of the token, and what of it a write checks again, are one domain file.
+    const token = source('src/modules/resource-catalog/domain/skills/skillToken.ts')
     expect(token).not.toMatch(/DbClient|PostgresqlDatabaseClient/)
-    // RFC-735: the second decoder in that file had no reader; every token is read back here.
-    const reader = source('src/modules/resource-catalog/infrastructure/legacy/skillToken.ts')
-    expect(reader).toContain('export function decodeSkillToken(')
-    expect(reader).toContain('export function skillTokenMatches(')
+    expect(token).toContain('export function encodeSkillToken(')
+    expect(token).toContain('export function decodeSkillToken(')
+    expect(token).toContain('export function skillTokenMatches(')
   })
 })

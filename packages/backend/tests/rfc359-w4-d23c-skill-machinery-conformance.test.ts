@@ -42,16 +42,18 @@ import {
   skillContentOf,
 } from './helpers/skillUseCases'
 import {
+  gcOrphanLocks,
+  listOrphanLocks,
+} from '@/modules/resource-catalog/infrastructure/skills/skillLocks'
+import {
   abandonOperation,
   advancePhase,
   finishOperation,
-  gcOrphanLocks,
   listActiveOps,
-  listOrphanLocks,
-} from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
+} from '@/modules/resource-catalog/infrastructure/skills/skillOperationLog'
 import { plantSkillOperation } from './helpers/skillOperation'
-import { recoverSkillOperations } from '@/modules/resource-catalog/infrastructure/legacy/skillOpRecoveryDriver'
-import { SKILL_OP_RECOVERY_REGISTRY } from '@/modules/resource-catalog/infrastructure/legacy/skillOpRegistry'
+import { recoverSkillOperations } from '@/modules/resource-catalog/infrastructure/skills/skillOperationRecovery'
+import { SKILL_OP_RECOVERY_REGISTRY } from '@/modules/resource-catalog/infrastructure/skills/skillOperationHandlers'
 import { removeTempDirSync } from './fixtures/tempDir'
 import { describeEachProvider } from './helpers/eachProvider'
 

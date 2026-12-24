@@ -33,7 +33,7 @@ import {
   skillVersionCompositeFenceRequested,
 } from '../domain/skills/skillVersionCommit'
 import { capturedSkillTreeColumns } from './databaseSkillTrees'
-import { skillFilesRel, skillVersionRelPath } from './legacy/skillIdentityPaths'
+import { skillFilesRel, skillVersionRelPath } from '../../../platform/content/locations/skill'
 import {
   findAgentsUsingManagedSkill,
   type SkillReferencingAgentRow,

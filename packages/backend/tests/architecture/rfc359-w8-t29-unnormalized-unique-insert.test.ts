@@ -43,7 +43,7 @@
 //
 //   · **唯一冲突归一**——`engineOf(tx).classifyError(err) === 'unique-violation'` /
 //     `uniqueViolationTarget(err)`，把驱动错误翻译回自己的闭合错误合同。范本：
-//     `legacy/skillOperations.ts` 的 `acquireOpLocks`（PK 冲突 → `ConflictError('skill-operation-busy')`，
+//     resource-catalog `skills/skillLocks.ts` 的 `acquireOpLocks`（PK 冲突 → `ConflictError('skill-operation-busy')`，
 //     变异验证：去掉它，**两个引擎**当场都抛裸约束错）。序号自增那一子类还要配
 //     `runCatalogTransactionRetryingUniqueViolations`（换一笔事务重来，新快照才读得到对方）。
 //

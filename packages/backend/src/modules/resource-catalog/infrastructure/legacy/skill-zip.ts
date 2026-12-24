@@ -32,7 +32,7 @@ import {
   getSkillById,
   readSkillMainText,
 } from '@/modules/resource-catalog/infrastructure/legacy/skill'
-import { skillBootAvailabilityOf } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
+import { skillBootAvailabilityOf } from '@/modules/resource-catalog/infrastructure/skills/skillBootAvailability'
 import {
   decodeSkillToken,
   encodeSkillToken,

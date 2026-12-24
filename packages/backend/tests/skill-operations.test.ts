@@ -15,13 +15,15 @@ import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { eq } from 'drizzle-orm'
 import {
-  abandonOperation,
   acquireOpLocks,
+  gcOrphanLocks,
+} from '../src/modules/resource-catalog/infrastructure/skills/skillLocks'
+import {
+  abandonOperation,
   advancePhase,
   finishOperation,
-  gcOrphanLocks,
   listActiveOps,
-} from '../src/modules/resource-catalog/infrastructure/legacy/skillOperations'
+} from '../src/modules/resource-catalog/infrastructure/skills/skillOperationLog'
 import {
   activeSkillOperation,
   plantSkillOperation,
