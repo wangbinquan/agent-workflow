@@ -1,8 +1,8 @@
 // RFC-053 P-6 — stuck-task detector.
 //
-// Five rules (S1/S2/S3/S4/S5); each looks at whether a task has been parked
-// in a status for longer than its threshold AND the *evidence* matching
-// that status is missing. Together: "stuck without explanation."
+// Six rules. S1–S5 look at whether a task has been parked in a status for
+// longer than its threshold AND the *evidence* matching that status is
+// missing ("stuck without explanation"); S6 needs no waiting at all.
 //
 //   S1  task.status='awaiting_review' > 30 min, no pending doc_version
 //   S2  task.status='awaiting_human'  > 30 min, no open clarify_session
@@ -12,6 +12,8 @@
 //       exist but events stopped landing (RFC-098 WP-8 / audit S-15: the
 //       opencode child is wedged — e.g. trapped SIGTERM, hung MCP — or died
 //       without the runner settling the row)
+//   S6  task.status='awaiting_review' | 'awaiting_human', no active member
+//       who could answer (RFC-108 T14); reported at once, beside S1/S2
 //
 // "30 min" for S1/S2/S3/S5 is from the latest node_run_events for the task —
 // if events are still landing we don't flag (the task is actively talking
@@ -19,13 +21,13 @@
 // S4 uses tasks.startedAt directly because pending tasks never emit events.
 //
 // Findings land in the same lifecycle_alerts table as PR-D's invariants
-// (rule='S1'|'S2'|'S3'|'S4'|'S5'); the shared reconcileLifecycleAlerts pass
+// (rule='S1' … 'S6'); the shared reconcileLifecycleAlerts pass
 // scoped to STUCK_RULES keeps the two writers from stepping on each
 // other.
 //
 // Non-goal: this module does not "fix" stuck tasks. The UI surfaces them
-// for an operator; remediation stays on the per-incident fixup script
-// pattern that RFC-052 established (see scripts/fixup-rfc052-*).
+// for an operator, who repairs one through the task's diagnosis page
+// (`application/taskRepair.ts`, RFC-057).
 
 import {
   TERMINAL_NODE_RUN_STATUSES as SHARED_TERMINAL_NODE_RUN_STATUSES,
@@ -39,14 +41,13 @@ import type {
   TaskRecoveryOperations,
   TaskRecoveryStuckRunSnapshot,
 } from '../ports/taskRecoveryOperations'
+import { STUCK_RULES, type StuckRule } from './lifecycleInvariants'
 import { createLogger } from '@/platform/logging/logger'
 
 const log = createLogger('lifecycle.stuck')
 
 const MIN_MS = 60_000
 const ALERT_PROMOTION_MS = 24 * 60 * MIN_MS
-const STUCK_RULES = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6'] as const
-type StuckRule = (typeof STUCK_RULES)[number]
 
 interface LifecycleAlertFinding {
   taskId: string

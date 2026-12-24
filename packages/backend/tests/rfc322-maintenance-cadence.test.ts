@@ -475,7 +475,7 @@ describe('RFC-322 登记棘轮（AC-2）', () => {
   }
 
   const HOURLY_TOKEN =
-    /\b(HOUR_MS|3_600_000|3600000)\b|DAEMON_CADENCE\.(worktreeGc|lifecycleInvariants|intentScratchGc|tokenAuditGc|developmentUploadGc|developmentRetentionSweep)\b/
+    /\b(HOUR_MS|3_600_000|3600000)\b|DAEMON_CADENCE\.(lifecycleInvariants|observationRetention)\b/
 
   test('src 下不得再出现以 hourly 周期直接调用的裸 setInterval', () => {
     // 唯一豁免：原语自己（它调的是注入的 timers.setInterval，那正是收口后的唯一出口）。

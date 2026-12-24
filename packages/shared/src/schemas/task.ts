@@ -526,10 +526,8 @@ export const TaskSchema = z.object({
    * `repos` containing all entries sorted by `repoIndex` ascending. The
    * top-level columns continue to mirror `repos[0]` for legacy API callers.
    *
-   * Defaulted to 1 / [] here so existing callsites that synthesize a Task
-   * row before backend mapping (legacy fixtures, in-flight backend code
-   * during PR-A T2/T3/T4) keep parsing. The backend `getTask` mapper always
-   * populates both explicitly after PR-A T4 lands.
+   * Defaulted to 1 / [] here so a Task built without them (older fixtures)
+   * keeps parsing. The backend `getTask` mapper always fills in both.
    */
   repoCount: z.number().int().positive().default(1),
   /** RFC-066: per-repo detail, length == repoCount, sorted by repoIndex asc. */
@@ -642,8 +640,8 @@ export const TaskSummarySchema = z.object({
   failureCode: FailureCodeSchema.nullable().optional(),
   /**
    * RFC-066: surfaced in list view so the UI can render a "N repos" chip
-   * without joining `task_repos`. Always ≥ 1. Defaulted to 1 so fixtures
-   * predating PR-A T4 keep parsing.
+   * without joining `task_repos`. Always ≥ 1. Defaulted to 1 so older
+   * fixtures keep parsing.
    */
   repoCount: z.number().int().positive().default(1),
   /**

@@ -5,9 +5,7 @@
 // runtime review-specific resource shapes (DocVersion, ReviewComment,
 // decision payloads, agent output kinds) stay co-located.
 //
-// PR-A T1 (RFC-005). Backend services and routes land in PR-B; the schemas
-// here only describe transport / persistence shapes the rest of the stack
-// will consume.
+// The schemas here only describe transport / persistence shapes.
 
 import { z } from 'zod'
 import { utf16MaxLength } from './utf16Length'
@@ -379,7 +377,7 @@ export const ReviewCommentSchema = z.object({
 export type ReviewComment = z.infer<typeof ReviewCommentSchema>
 
 // -----------------------------------------------------------------------------
-// Request / response shapes for /api/reviews/* (implemented in PR-B T11).
+// Request / response shapes for /api/reviews/*.
 // Schemas live here so frontend can statically type the API client.
 // -----------------------------------------------------------------------------
 

@@ -1,10 +1,5 @@
 import { createOpencodeUsageMeter } from './usage'
-// RFC-111 PR-A — the opencode RuntimeDriver.
-//
-// PR-A slice A1 implements `parseEvent` (delegating to ./events). Later slices
-// add `buildSpawn` (argv + env + inline config + skills) and PR-B adds
-// probe/listModels/captureSession. Keeping this a thin delegator means the
-// extracted logic stays byte-identical to the pre-RFC-111 runner.ts.
+// RFC-111 — the opencode RuntimeDriver: a thin delegator to the files beside it.
 import type {
   NormalizedEvent,
   ProbeOpts,
@@ -74,8 +69,7 @@ export const opencodeDriver: RuntimeDriver = {
   },
   usageMeter: (input) => createOpencodeUsageMeter(input),
   observeSystemEvent,
-  // RFC-143 — capability methods. PR-1 delegates to the existing free functions
-  // (byte-for-byte behavior); later PRs move call sites onto these.
+  // RFC-143 — capability methods.
   defaultBinary(config: RuntimeBinaryConfig): string[] {
     return config.opencodePath ? [config.opencodePath] : ['opencode']
   },

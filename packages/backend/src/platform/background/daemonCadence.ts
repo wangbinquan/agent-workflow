@@ -1,27 +1,13 @@
-// RFC-284 T22（2026-08-12 审计 N26）——daemon 后台节奏注册表。
+// RFC-284 T22（2026-08-12 审计 N26）——daemon 后台节奏表：各后台循环多久跑一次。
 //
-// 此前「某状态最坏多久被扫到」要翻 9 个文件（各扫描器 opts 默认值 + start.ts
-// 两处连常量名都没有的裸 1h）。本表只收**周期/节奏**（多久跑一次）；阈值类
-// （stuck 30min、pending 5min 等「多久算异常」）语义不同，留在各 owner 模块
-// 并在此以注释索引。数值全部与收口前逐字相等——本表是可读性收口，不是调参。
+// 本表只收**周期**；阈值（stuck 30min、pending 5min 等「多久算异常」）语义不同，留在各 owner 模块。
 //
-// ⚠️ **不是全仓唯一**（RFC-317 T66 按源码订正；原文写的是「唯一注册表」）。
-// 本表被 10 个文件消费，而 `packages/backend/src` 下有 35 处 `setInterval(`；
-// 至少这几处仍各自带默认周期，没有进表：
-//   · platform/background/providerBackupScheduler.ts —— `setInterval(…, 3_600_000)` 裸字面量，
-//     正是本表被创造出来消灭的那种形状；
-//   · services/taskArchive.ts / maintenanceRetention.ts / eventsArchive.ts ——
-//     `intervalMs: number = 3_600_000` 形式的参数默认值；
-//   · services/pluginGenerationGc.ts / memoryDistillScheduler.ts ——
-//     模块私有 DEFAULT_INTERVAL_MS / `?? 1000`。
-// 并且**没有任何守卫**要求新的周期性循环进表：漏掉一个不会红。
-// 「唯一注册表」这句话的危害不在于数错，而在于它让读者停止去别处找——
-// 想知道「这个状态最坏多久被扫到」的人读完这句会以为翻完本表就够了。
-// RFC-322 收编了上面这些外挂周期，并补上了那条缺失的棘轮：hourly 维护循环一律走
-// `platform/background/maintenanceTicker.ts` 的 `startMaintenanceTicker` 并在下面的
-// `MAINTENANCE_PHASE` 登记相位，漏登记会被 `tests/rfc322-maintenance-cadence.test.ts`
-// 拦下。本段保留是因为它记录的危害（读者读完会以为翻完本表就够了）依然成立：
-// 本表仍只收**周期**，非 hourly 的循环（1Hz / 30s / 5min 等）不进 MAINTENANCE_PHASE。
+// 「某状态最坏多久被扫到」不能只看本表：
+//   · 清理类的维护任务（工作区、归档、保留期、上传等）按管理员选的计划跑，每小时或每天一次，算法在
+//     `maintenanceSchedule.ts`，每小时计划里各自的分钟数是下面的 `MAINTENANCE_PHASE`；
+//   · 有几个循环自带周期，找法是搜 `startInterval(`、`startMaintenanceTicker(` 与 `setInterval(`。
+// 新的裸整点循环由 `tests/rfc322-maintenance-cadence.test.ts` 拦下，模块里新的裸定时器由
+// `tests/rfc529-module-interval-timers-boundary.test.ts` 拦下。
 
 export const MINUTE_MS = 60_000
 export const HOUR_MS = 60 * 60 * 1000
@@ -136,9 +122,7 @@ export const DAEMON_CADENCE = {
   orphanReconcileSupervisory: MINUTE_MS,
   /** 生命周期不变量扫描（modules/task-execution/application/lifecycleAlerts/lifecycleInvariants.ts）。 */
   lifecycleInvariants: HOUR_MS,
-  /** worktree/iso GC ticker（services/gc.ts）。 */
-  worktreeGc: HOUR_MS,
-  /** fusion 对账（services/fusion.ts）。 */
+  /** fusion 对账（knowledge-evolution 的后台循环，由 `bootstrap/daemonSession.ts` 启动）。 */
   fusionReconcile: MINUTE_MS,
   /** 资源上限检查 1Hz（task-execution `application/resourceLimitEnforcement.ts`）。 */
   resourceLimits: 1_000,
@@ -147,14 +131,6 @@ export const DAEMON_CADENCE = {
    * 写入，平时目录不存在、一拍只是一次 readdir；与事件中心同一拍，重开或接管之后一秒内重放。
    */
   webhookSpoolReplay: 1_000,
-  /** intent 协议失败 scratch 保留 GC（cli/start.ts；RFC-273）。 */
-  intentScratchGc: HOUR_MS,
-  /** token 审计日志 GC（cli/start.ts）。 */
-  tokenAuditGc: HOUR_MS,
-  /** RFC-310 未 claim mission 上传的 TTL 回收。 */
-  developmentUploadGc: HOUR_MS,
-  /** RFC-310 T71 —— 终态 Mission 的 retention 执行（台账清理 + 证据过期标记）。 */
-  developmentRetentionSweep: HOUR_MS,
   /** RFC-310 Digital Employee OS durable Event → Reaction driver. */
   digitalEmployeeOs: 1_000,
   /**
@@ -202,7 +178,7 @@ export const DAEMON_CADENCE = {
  * RFC-322 —— 同周期维护任务的**相位偏移**。
  *
  * 为什么需要它：上表只回答「多久跑一次」，没有任何人回答「什么时候跑」。14 个 hourly
- * 循环全部在 boot 的同一秒内装配（`cli/start.ts:885–1376`），于是每小时的同一秒首尾
+ * 循环当年全部在 boot 的同一秒内装配，于是每小时的同一秒首尾
  * 相接地执行；而 daemon 只有一条 bun:sqlite **同步**连接（`databaseClient.ts` 自述：一条慢
  * 语句冻结全部 HTTP/WS）。两者叠加就是生产实测的「整点全站冻结约 30 秒、随后恢复」——
  * 现场留下的 `[db-slow] 32648ms` 是一条同库实测仅 10ms、走索引、表仅 346 行的 SELECT，
@@ -220,31 +196,31 @@ export const DAEMON_CADENCE = {
  * 这是有意的——让「又多一个整点任务」成为一次显式决策，而不是悄悄挤进同一秒。
  */
 export const MAINTENANCE_PHASE = {
-  /** services/gc.ts —— 单拍串跑 6 段遍历文件系统的 GC，是最重的一拍，排第一。 */
+  /** task-execution —— 单拍串跑几段遍历文件系统的工作区 GC，是最重的一拍，排第一。 */
   worktreeGc: 4 * MINUTE_MS,
-  /** services/webhook/webhookGc.ts */
+  /** integration —— 过期的 webhook 投递。 */
   webhookDeliveryGc: 8 * MINUTE_MS,
   /** platform/persistence/sqlite/systemEventsArchive.ts —— 2.6GB 库上一轮实测 4-6s。 */
   eventsArchive: 12 * MINUTE_MS,
-  /** services/maintenanceRetention.ts */
+  /** system-operations —— 各上下文的保留期清理。 */
   retentionSweep: 16 * MINUTE_MS,
-  /** services/taskArchive.ts */
+  /** task-execution —— 任务归档。 */
   taskArchive: 20 * MINUTE_MS,
   /** modules/system-operations（RFC-716）—— 备份保留（回执目录上的决定）、过期临时项清扫与旧包的一次校验（与备份拍本身无关）。 */
   backupPrune: 24 * MINUTE_MS,
-  /** services/repoBatchImport.ts */
+  /** source-control 的 `infrastructure/local/repositoryBatchImport.ts`（自己的一个 ticker，不在维护目录里）。 */
   batchImportGc: 28 * MINUTE_MS,
-  /** modules/resource-catalog/composition/pluginGenerationGc.ts（RFC-456 前在 `services/`） */
+  /** resource-catalog —— 没有人用的插件版本。 */
   pluginGenerationGc: 32 * MINUTE_MS,
-  /** cli/start.ts —— RFC-310 未 claim 上传的 TTL 回收。 */
+  /** development-automation —— RFC-310 未 claim 上传的 TTL 回收。 */
   developmentUploadGc: 36 * MINUTE_MS,
-  /** cli/start.ts —— RFC-310 T71 终态 Mission 的 retention 执行。 */
+  /** development-automation —— RFC-310 T71 终态 Mission 的 retention 执行。 */
   developmentRetentionSweep: 40 * MINUTE_MS,
-  /** cli/start.ts —— 数字员工输入 GC（与 developmentUploadGc 同周期、不同相位）。 */
+  /** digital-employee —— 数字员工输入 GC。 */
   employeeInputGc: 44 * MINUTE_MS,
-  /** cli/start.ts —— RFC-273 intent 协议失败 scratch 保留 GC。 */
+  /** intent —— RFC-273 协议失败 scratch 的保留期清理。 */
   intentScratchGc: 48 * MINUTE_MS,
-  /** cli/start.ts —— RFC-247 D16 token 审计日志 GC。 */
+  /** identity-access —— RFC-247 D16 token 审计日志 GC。 */
   tokenAuditGc: 52 * MINUTE_MS,
   /** modules/task-execution/application/lifecycleAlerts/lifecycleInvariants.ts —— 纯扫描，排最后。 */
   lifecycleInvariants: 56 * MINUTE_MS,

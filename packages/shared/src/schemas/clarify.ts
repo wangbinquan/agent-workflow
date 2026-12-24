@@ -300,11 +300,9 @@ export const CrossClarifySessionSchema = z.object({
 export type CrossClarifySession = z.infer<typeof CrossClarifySessionSchema>
 
 // ---------------------------------------------------------------------------
-// RFC-058 unified clarify_rounds schema (replaces both ClarifySession and
-// CrossClarifySession in the upcoming refactor). Kept additive in PR-B's
-// T9 step so the existing wire / services keep compiling while the migration
-// + service merge land in T11/T12. The old types are removed when PR-B
-// concludes (T17 grep guard).
+// RFC-058 unified clarify_rounds schema: one table and one row shape for both
+// kinds of round, and what the HTTP routes answer. ClarifySession above is
+// still what the clarify events on the socket carry (`ws.ts`).
 // ---------------------------------------------------------------------------
 
 /** RFC-058: which kind of clarify round this row represents. */

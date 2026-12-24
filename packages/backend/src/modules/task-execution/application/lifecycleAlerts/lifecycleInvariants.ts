@@ -55,8 +55,7 @@ const GRACE_MS = 24 * HOUR_MS
 
 export type InvariantRule = 'R1' | 'R2' | 'C1' | 'T1' | 'T2' | 'T3' | 'U1' | 'CR-1'
 
-/** RFC-053 P-6 stuck-task detector emits these. Shares lifecycle_alerts table.
- *  S5 added by RFC-098 WP-8 (running task, active runs, events stalled). */
+/** The stuck-task detector (`stuckTaskDetector.ts`, where each rule is described) emits these into the same table. */
 export type StuckRule = 'S1' | 'S2' | 'S3' | 'S4' | 'S5' | 'S6'
 
 /** Union of every rule kind that can appear in lifecycle_alerts.rule.
@@ -96,7 +95,7 @@ export const INVARIANT_RULES = [
   'CR-1',
 ] as const satisfies readonly InvariantRule[]
 
-/** Canonical list of the stuck-task rules. */
+/** Canonical list of the stuck-task rules — the detector's `ownedRules`. */
 export const STUCK_RULES = [
   'S1',
   'S2',

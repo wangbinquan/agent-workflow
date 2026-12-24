@@ -11,8 +11,8 @@ import { utf16MaxLength } from './utf16Length'
 import { decodeImportSelectorRef } from '../ref/codecs'
 import { ResourceVisibilitySchema } from './resourceAcl'
 
-// RFC-243 (§5.5): 'workflow' joins for call-workflow name selectors; the
-// 'workgroup' member of the design pair lands with PR-4's call-workgroup kind.
+// RFC-243 (§5.5): 'workflow' and 'workgroup' are here for the name selectors
+// of the two call node kinds.
 export const IMPORT_REF_TYPES = [
   'agent',
   'skill',

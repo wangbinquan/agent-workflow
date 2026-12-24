@@ -20,23 +20,12 @@ import type {
   SystemAgentSessionSweepOutcome,
   SystemAgentSessionSweepRequest,
 } from '../../application/ports/agentMaterialEvidence'
-// RFC-111 PR-A — runtime abstraction types.
+// RFC-111 / RFC-143 — runtime abstraction types.
 //
-// The platform drives one agent CLI per node_run. Today that CLI is opencode,
-// hardcoded throughout runner.ts. This module introduces a thin `RuntimeDriver`
-// seam (multica's Backend-factory pattern) so a second runtime (Claude Code,
-// PR-B) can plug in. PR-A extracts the opencode logic behind this seam WITHOUT
-// behavior change — the generic spawn lifecycle / kill escalation / DB
-// persistence / envelope parsing in runner.ts stay runtime-agnostic.
-//
-// The interface grows across PR-A slices: A1 adds `parseEvent`; a later slice
-// adds `buildSpawn`; PR-B adds `probe` / `listModels` / `captureSession`.
-//
-// RFC-143 (capability consolidation) fills in the PR-B promise: probe /
-// listModels / captureSessions / defaultBinary become first-class driver
-// methods (this PR-1), `buildBusinessSpawn` + optional readInventory? /
-// startLiveCapture? land in later PRs. Type-only imports below keep this a
-// compile-time module (no runtime edge into db/log/shared).
+// The platform drives one agent CLI per node_run, OpenCode or Claude Code. Everything the two do differently (building
+// the command, reading events, probing, listing models, capturing sessions, reading the inventory) is a method of
+// `RuntimeDriver`; the spawn lifecycle, kill escalation, persistence and envelope parsing know no runtime. Type-only
+// imports below keep this a compile-time module (no runtime edge into db/log/shared).
 
 import type { Logger } from '@/platform/logging/logger'
 import type { Agent, InventorySnapshot, Mcp, RuntimeConfigDirProfile } from '@agent-workflow/shared'
@@ -492,8 +481,6 @@ export interface BusinessNodeSpawnContext {
 /**
  * A pluggable agent runtime. RFC-143: a complete capability object — new runtime
  * = register a driver in DRIVERS + implement this interface, zero call-site edits.
- * `buildBusinessSpawn` + optional `readInventory?`/`startLiveCapture?` land in
- * later RFC-143 PRs; this interface reflects PR-1's surface.
  */
 
 export interface RuntimeDriver {

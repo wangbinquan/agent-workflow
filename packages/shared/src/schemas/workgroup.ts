@@ -83,7 +83,7 @@ export const WorkgroupNameSchema = ResourceDisplayNameSchema
 // + a goal, emits a workflow DAG, a human confirms it, then the ordinary engine
 // executes it. Human members / leader / the three switches / maxRounds do not
 // apply to this mode (mode-conditional, same shape as free_collab's switch
-// overrides). The generate→confirm→execute engine lands in RFC-167 PR-2.
+// overrides). The generate→confirm→execute engine is RFC-167.
 export const WORKGROUP_MODES = ['leader_worker', 'free_collab', 'dynamic_workflow'] as const
 export const WorkgroupModeSchema = z.enum(WORKGROUP_MODES)
 export type WorkgroupMode = z.infer<typeof WorkgroupModeSchema>
@@ -459,7 +459,7 @@ export type RenameWorkgroup = z.infer<typeof RenameWorkgroupSchema>
 
 /**
  * Launch-readiness oracle (决策 #21 — save is lenient, launch is strict).
- * The launch gate (PR-3) and the detail-page banner both consume this.
+ * The launch gate and the detail-page banner both consume this.
  *
  * RFC-187 TRAP-1 (AC-6): `warnings` is the ADVISORY tier — structurally
  * suspect rosters that still launch (the user may mean it), surfaced by the

@@ -1,16 +1,10 @@
-// RFC-049 — static OutputKindHandler registry.
+// RFC-049 — the first registry of output kinds, by literal name (three of them).
 //
-// Adding a new kind = (1) add a handler file in this directory, (2) import +
-// register it in HANDLERS below. The module-load-time assert at the bottom
-// of this file refuses to boot if two handlers claim the same `subReason`
-// short-code, so cross-kind namespace collisions are caught in CI rather
-// than at runtime when an unrelated kind happens to emit a colliding code.
-//
-// Do NOT export a public `register(handler)` API; do NOT load handlers from
-// `package.json` plugin fields; do NOT introduce dynamic registration. The
-// handlers are baked into the build. Future "runtime plugin loader" — if
-// ever needed — must come via a separate RFC; do not bolt it onto this
-// registry as a convenience.
+// Nothing at runtime reads it: since RFC-080 the prompt, the validation and the
+// repair text go through `./registry` (a handler per parsed kind). A new kind is
+// registered THERE; adding it here has no effect. What is left below — HANDLERS,
+// getOutputKindHandler, groupPortsByKind, composePerKindRepairBlocks — is read
+// by its own tests only.
 
 import type { AgentOutputKind } from '../schemas/review'
 import { DEFAULT_OUTPUT_KIND } from './registry'
@@ -142,9 +136,7 @@ export function composePerKindRepairBlocks(
 export { stringHandler, markdownHandler, markdownFileHandler }
 export * from './types'
 
-// RFC-060 PR-A — sibling parametric registry. Co-exists with the legacy
-// HANDLERS Record above; PR-D switches runtime callers over and removes
-// the legacy entries.
+// RFC-060 / RFC-080 — the registry the runtime uses.
 export * from './registry'
 
 // RFC-080 PR-B — frontend-facing kind UI descriptor table (cycle-safe: imports

@@ -21,18 +21,10 @@ describe('RFC-284 T22 — DAEMON_CADENCE 数值锁', () => {
       // RFC-714 新增（恢复，非调参）：使命持久唤醒的扫描拍，RFC-395 II-b 删掉的 30 秒按同值恢复。
       developmentWakeSweep: 30_000,
       lifecycleInvariants: 3_600_000,
-      worktreeGc: 3_600_000,
       fusionReconcile: 60_000,
       resourceLimits: 1_000,
       // RFC-712 新增（非调参）：webhook 暂存重放的拍，与事件中心同一秒。
       webhookSpoolReplay: 1_000,
-      intentScratchGc: 3_600_000,
-      tokenAuditGc: 3_600_000,
-      // RFC-310 上传 TTL 回收；未接线的 wake sweep 已退役。
-      developmentUploadGc: 3_600_000,
-      // RFC-310 T71 新增（非调参）：终态 Mission 的 retention 执行，与其它 GC 同
-      // 走 hourly 节拍。
-      developmentRetentionSweep: 3_600_000,
       // RFC-310 OS：durable Event → Reaction driver 1Hz。
       digitalEmployeeOs: 1_000,
       // RFC-370 v3 V6 新增（非调参）：托管对象发布日志的恢复 / 回收拍（10 分钟，非 hourly）。
