@@ -1,7 +1,7 @@
 # RFC-738 技能的用例归 application，`infrastructure/legacy/` 删除（RFC-294，W9-D 收口前）
 
-- **状态**：Draft（2026-12-24）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：本 RFC 只动结构与守卫，不关闭或收缩任何能力（§4），按授权由本会话裁定取舍（design §0），可推翻。
-  设计门（design §12）与实现门由本会话派生的只读 subagent 执行，只审功能。
+- **状态**：Done（2026-12-24）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：本 RFC 只动结构与守卫，不关闭或收缩任何能力（§4），按授权由本会话裁定取舍（design §0），可推翻。
+  设计门（design §12）与实现门（design §13.5）由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/design.md) §2 “infrastructure 的含义”、§3 常驻规则第 10 条、proposal 的 D14。
 - **来处**：[收口之前的独立对账](../RFC-294-backend-layered-target-architecture/review-2026-12-23.md)的发现 7。前一步是 [RFC-737](../RFC-737-closing-review-gaps/design.md)，本 RFC 以它落地之后的代码为基线。
 

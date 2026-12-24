@@ -102,8 +102,8 @@ packages/backend/src/           # 顶层恰好五个名字，由守卫钉住（R
 - **infrastructure 的含义**（2026-11-09 增补）：infrastructure 文件实现 application / engine 声明的端口——持久化仓储与查询
   projection、持久化写入协议（CAS、转移表、同事务事件，例如 §12 所说的任务生命周期写入序列）、部署 profile 适配器、外部 effect。
   “能不能做这件事”的准入判定与用例编排不在这一层：一个文件若导出的是“校验输入 → 判定状态 → 读写多张表 → 触发后续动作”的完整
-  用例，它属于 application（其中的规则属于 domain），与它 import 了什么无关。`infrastructure/legacy/` 一类目录只是迁移途中的
-  停放处，其中不做 IO 的部分按 proposal D14 优先迁出。
+  用例，它属于 application（其中的规则属于 domain），与它 import 了什么无关。`infrastructure/legacy/` 一类目录是迁移途中的
+  停放处；最后一个（技能，21 个文件）已由 RFC-738 删除，`rfc738-skill-use-cases-application-boundary` 不让它回来。
 - **legacy 目录的去向**：`services/` 按 owner 迁入模块后删除，只允许一跳无状态 facade；`routes/` 逐步成为各模块
   `inbound/` 或 `adapters/inbound` 的薄绑定；`util/` 中的通用原语归 `platform/`，`util/git` 归 source-control 的 infrastructure
   并恢复为叶子；`auth/` 归 identity-access；`server.ts`、`cli/start.ts`、`cli/postgresqlDaemonApplication.ts` 中的装配收进

@@ -116,6 +116,7 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
 - **同一夜间的另两类（2026-12-16 出现，未归因）**：run 49867904822 / 49706245359 的 Linux 分片里 `v0.13.3 chain` 报 `GET /api/tasks/<id>: HTTP 404 task-not-found`、`v0.16.2 sqlite-no-sidecar` 与 `v0.16.3 sqlite` 报 `$.nodeRuns[…].status: expected "running", received "interrupted"`；12-17 的 run 50076084388 因 macOS 候选没分到 runner、校验全部跳过，没有证据；12-18 的 run 50311524471（`85558fb9`）16 个 Linux 分片全过，这两类没有再现。根因未查明，owner 待定；再现时按本条记证据。
 - **再现（2026-12-23，run 51362660240，`cf398df72`）**：Linux-09 的 `v0.16.3 sqlite` 又报 `expected "running", received "interrupted"`，与 12-16 同形。同一次的 Linux-12 是另一种：`v0.18.14 chain` 报 `ECONNREFUSED`，
   汇总文件写着 `oldHomeSeeded: false`、`candidateStarted: false`——停在用旧版本造家目录那一步，今天的代码还没有参与。都不归 RFC-732～736：这次的提交只含前两个，前一处 12-16 就出现过，后一处停在今天的代码参与之前。根因未查明，owner 待定，不算通过、未重跑。
+- **没有证据的两晚**：12-22 的 run 51091247102（`3655e2b05`）与 12-24 的 run 51609556672（`bb03060aa`），macOS 候选排队没分到机器、以 0 步取消，校验等的是全部候选，于是整个跳过（Linux 与 Windows 的候选都已构建好）；与 12-17 相同。
 - 同一 run 50311524471 也是 RFC-716 降级步骤在 CI 里的第一次真实证据：抽看的两个 Linux 分片里每个 `chain` 用例都记下 `downgrade-restored:pre-migration-20-29-….tar.gz` 与 `downgrade-projections-equal`（较早的二进制恢复候选写下的迁移前拷贝、服务的状态与升级前相同），单版本的 sqlite 用例记 `downgrade-restore-not-applicable`（经纪元自动升级的家目录没有迁移前拷贝）。
 
 ## Playwright e2e（macOS）：`system-mocks.spec.ts` 的 MCP 探测拿到 SSE 404，重试时模拟器已被播种（2026-12-18，RFC-719 的 CI 顺带发现，归属待定，未修）
@@ -2486,6 +2487,7 @@ audit-backlog 里已登记的 bug#8（Windows VM + 1.18.13，业务节点侧）�
 
 | 日期                  | 结论    | 失败用例                                                                                       |
 | --------------------- | ------- | ---------------------------------------------------------------------------------------------- |
+| 12-24                 | 未跑    | macOS 的构建格没分到机器，见表后                                                               |
 | 12-23 / 12-22         | failure | `rfc703-workflow-evaluations.spec.ts:184`，见表后                                              |
 | 08-19                 | failure | `rfc244-task-operations.spec.ts:162/:267`（click 超时）+ `rfc294-…:491`（exitCode），shard 2/4 |
 | 08-18                 | success | —                                                                                              |
@@ -2498,6 +2500,10 @@ audit-backlog 里已登记的 bug#8（Windows VM + 1.18.13，业务节点侧）�
 
 **2026-12-23 补记**：run 51359462985（12-23，`cf398df72`）与 51087777221（12-22，`3655e2b05`）都红在 `rfc703-workflow-evaluations.spec.ts:184`，首跑与重试都失败，每次停的位置不同：
 12-23 两次都是按键等待超时（`:211`、`:272`），12-22 一次按键超时（`:224`）、一次等不到文字（`:331`）。看起来是慢，不是某一条断言坏了；chromium 的 `e2e-full-nightly` 在同一提交上全绿。owner 待定（RFC-703 的维护方），未修。
+
+**2026-12-24 补记**：run 51607381400（`bb03060aa`）一条 WebKit 用例都没跑。macOS 的构建格排队没分到机器，以 0 步取消；测试作业等的是整个构建矩阵（`e2e-webkit-nightly.yml` 里 `needs['build-binary'].result == 'success'`），
+Linux 的四格跟着跳过，尽管 Linux 的二进制已经构建好。12-17（50071197520）、12-18（50307603211）两晚相同。跨系统夜跑（`e2e-cross-os-nightly.yml`）的构建按系统拆成两个作业，没有这个问题。
+改法：照样拆开，或把条件改成 `!cancelled()`，让缺二进制的那半在下载那一步自己红。工作流不归 RFC-294，由谁改待用户决定。
 
 **归属核实**：它出现在某个 commit 上只是因为定时跑取到了当时的 main HEAD，与谁推了什么
 无关（`event=schedule`）。08-13 与 08-14 的失败用例毫无交集，排除「某条改动引入」。
@@ -6070,7 +6076,10 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
 - 待办（需另立 RFC，资源目录的事务语义）：check-then-insert 先按 `(owner, mcp)` 取 advisory 锁让两笔排队，或改为 READ COMMITTED + 锁 +
   唯一冲突重来（RFC-397 在 task-execution 用的同一套做法）；变异验证用 barrier 把两笔卡在同一时刻启动，证明不再耗尽重试。
 
-## 托管开发树操作：大载荷快照偶发多出 `git-meta/info/refs`，越界判定误红（2026-11-03，CI 偶发，未处置）
+## 托管开发树操作：大载荷快照偶发多出 `git-meta/info/refs`，越界判定误红（2026-11-03，CI 偶发，2026-12-24 已处置）
+
+**已处置（2026-12-24，“夹具的仓库不让 git 在后台整理”）**：本机满载时又红了一次，机制随后证实。夹具自己一次提交 3,000 个文件，git 在后台重打包，一两秒后写出 `info/refs`；
+把前后两次比对之间放宽到 4 秒，三次三红，关掉后台整理后三次三绿。产品的动作工作区是 `git clone` 出来的，照它的做法建三种大小的仓库，5 秒里 `.git` 没有变化，所以只改夹具，越界规则不动。
 
 - 现象：主 CI run 41768590656（`450abf2ca`）attempt 1 的后端 ubuntu 22/44 红在 `rfc370-v3-development-tree-operations.test.ts`
   「payloads beyond the command budget travel as released volume files」：期望校验结论 `{ ok: true, kind: 'clean' }`，实际是
@@ -6209,3 +6218,28 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
 - 2026-12-10 另一条用例、另一种症状：`multipart uploads land before Task admission and consume the same prepared receipt`〔sqlite〕在 `0189a0ac`（RFC-683 的链接修复，只改文档）的 run 48631540072 后端 4/4 分片失败——夹具的 `inspect` 在 `admit` 里读 `join(path, 'inputs', 'attachment.txt')` 报 ENOENT，路径是相对的 `inputs/attachment.txt`，即 `prepared.worktreePath` 为空串（`tests/rfc363-task-preparation-admission.test.ts:620`，经 `rootTaskAdmission.ts:205`）。同一用例在 `91f9053c` 的 run 48625235633 后端 4/4 分片通过（2,156 ms），两个提交之间只有文档改动，不属于这两次提交。带上传时内核从不延后准备（`application/launch/rootTaskLaunch.ts:298`），所以空路径不是 `deferralApplies` 那一支（`infrastructure/taskRouteWorkspaceParticipant.ts:120-125`）。复现线索：该分片的随机种子 61764（`GITHUB_RUN_NUMBER * 10 + 4`）。未重跑。待办（归属待定）：用这个种子单跑该文件，找出空 `worktreePath` 来自哪一支（疑与 `--randomize` 下同文件的用例次序有关）。
 - 2026-12-16 本机（为 RFC-713 的 CI 归因跑分片 2/4，非 CI）：又一条用例、同一症状——`synchronous preparation is accepted in the Task INSERT transaction`〔sqlite〕挂满 60 秒（内核以 `deferRepoPreparation: false` 启动）。日志里这一轮开始的 8 次镜像克隆都完成了，最后一次完成之后 52 秒没有输出直到超时。条件：整片 `--workers=4`、种子 62892，与两个 8～10 GB 的语料单元并发。同一单元（该文件与 `rfc370-native-process-location`、`rfc389-maintenance-worker-runtime`、`rfc615-test-fixture-cache`，同一种子）在 RFC-713 前后两棵树上负载下各跑 6 次全过，单跑该文件 8 次全过；CI 上 `52a9fb4c` 的同一分片通过。症状早于 RFC-713（见上），不归它；未修。
 - 2026-12-18 本机（为 RFC-720 集中验证跑核心层分片 1/4，非 CI）：整个文件一起倒——15 条〔sqlite〕用例全部挂满 60 秒（首条 `synchronous admission rollback preserves the failed Task transaction and durably compensates Git`）。日志里首条登记缓存仓身份（“registered cached repo identity (no clone yet)”）之后 51 秒没有输出，才到“cached repo dir invalid; re-cloning in place”；超时之后夹具关掉 Git HTTP 远端，仍在跑的用例体各报一条用例之间的未处理错误 `remoteUrlFor: startGitHttpRemote() must be awaited first`（`tests/helpers/gitHttpRemote.ts:150`，经该文件 `withFixture`）。条件：整片 `--workers=4`、种子 7511，与本机其他验证并发。同一候选、同一种子单跑该文件：首条相同，15 条全过（22 秒；各条 18～21 秒，用例并发、排队等槽位的时间也算进各自的 60 秒）；相近候选上的三组种子（7480、7490、7500）同一分片里该文件都过。不归 RFC-720（没有动任务准备的代码与这个用例）；未修，未重跑追绿。新的一点：一次慢的克隆会让并发的全部用例一起超时，之后的拆除再把仍在跑的用例打成另一种错误。
+
+## 修重启与搬技能用例时看见的旧行为（2026-12-24，重启修复 `916d6ada7` 与 RFC-738，未处置，各自单独决定）
+
+都是改动之前就有的；两次改动没有引入，也没有顺手改，因为改了使用者看得见。
+
+- **一个节点的冲突等人处理时，别的顶层节点一结束，就把这份冲突里干净的那一半以自己的名义提交推送**（两种部署上实测过）。自动提交在每个顶层节点完成后提交工作树里的一切（`task-execution/engine/scope/runScope.ts:435`），不看有没有别的节点停在
+  `conflict-human`；重启之后的补提交会看（同文件 `:177` 的 `leavesHalfAChange`）。
+- **托管部署上，脚本节点可能重跑一次**（读码）：执行先结清（`task-execution/infrastructure/crewstation/taskScriptRunFamily.ts:323`），运行的结束随后才写。服务恰好在两步之间崩溃，下一次启动看到一次没做完的运行，执行却已经没有了。
+- **取消一个停着的工作组任务，成员的卡片仍显示“进行中”**（读码）：停着的任务没有轮次在跑，取消只改任务、占用与运行三张表（`task-execution/infrastructure/taskCancelStore.ts`）；卡片由轮次收尾（`task-execution/engine/task/workgroup/workgroupTurns.ts:950`、`:1323`）。
+- **同名的工作流，两处按名字找到的可能不是同一个**：启动时逐层展开调用的，取同名里 id 最小的；全量校验的取第一个被选中的（RFC-738 design §7）。
+- **“这个技能能不能用”，两处看的不一样**（读码）：保存代理、启动任务看“就绪，而且本次启动复核过”（`resource-catalog/infrastructure/agentResourceInventory.ts:128`；启动时的校验经 `workflowValidationContext.ts` 取 `skills/skillRowReads.ts:19`）；工作流的全量校验还要求当前版本的内容在（`infrastructure/workflowValidation.ts:121`、`infrastructure/skills/skillContentAvailability.ts`）。
+  内容在启动之后丢了的技能，校验说缺，启动放行，到节点准备技能时才失败。
+- **技能文件的路径，两种部署收的不一样**（两种都实测）：单机收 `./b.md`、`x//c.md`，不收反斜杠；托管正相反，反斜杠当作 `/`。已有 `docs/a.md` 时，托管还能写出名叫 `docs` 的文件和 `docs/a.md/inner.md`，单机答没有说明的 `EISDIR`、`EEXIST`（500）。
+  规则分别在 `platform/workspace/local/safePath.ts:14` 与 `resource-catalog/infrastructure/skills/databaseSkillTrees.ts:59`；统一成一份要先定按哪一份，可能让某些现在写得进的路径不再写得进。
+- **旧版本留下的技能写入记录，处理它们的两段代码何时能退役**：旧 `skill_operations` 的恢复（`resource-catalog/infrastructure/skills/skillOperationRecovery.ts`）与旧 Intent 记录的前滚（`composition/intentApply.ts:88` 写着条件：没有部署会从 RFC-359 之前的版本直接升上来）。条件由发布支持的最低升级来源决定，等用户定。
+- **`config.json` 里收下却没有人读的键，还有三个**（读码，2026-12-24；与上文 B95 第 1 条的 `largeOutputThresholdBytes` 同类）：`memoryInjectionBudget`（RFC-041 说管理员能改每个范围注入多少记忆，读它的那条线从未接上，一直用默认值）、`gitFetchOnReuse`（RFC-024）、
+  `scriptEnvTtlDays`（RFC-253，环境目录的回收从未接上，见上文 RFC-253 那条）。填了都没有效果，也没有提示。
+
+## `rfc287-t13-deferred-prep`“不传 retryRepoPrep 时退回跳过”满载时偶发红（2026-12-24，本机，未处置，由引入的一方改）
+
+- **现象**：`expect(r.skipped).toContain(id)` 收到空数组（`packages/backend/tests/rfc287-t13-deferred-prep.test.ts:1712`），130 毫秒，不是到了时限；整批守卫并行时一次，单独跑都过。
+- **原因**：`b08f65776`（2026-12-23）起，启动清扫只收执行归属已释放的任务（`task-execution/infrastructure/taskRecoveryOperations.ts` 的 `listAutoResumeCandidates`）。用例的 `settle`（同文件 `:116`）只等任务行变成 `failed`，
+  归属的释放在它之后才写；机器慢的时候，清扫赶在释放之前，就看不见这个任务。产品不受影响：启动时先收上一个进程的归属，再清扫。
+- **证据**：把释放推迟 300 毫秒，原用例三次三红；`settle` 多等一步“没有归属，或归属已释放”，三次三绿。
+- **改法**：`settle` 加上这个条件。CI 上再红，按本条归因。
