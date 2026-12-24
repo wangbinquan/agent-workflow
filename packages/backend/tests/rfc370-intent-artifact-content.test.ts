@@ -38,7 +38,7 @@ import type {
   IntentSkillArtifactOwner,
 } from '@/modules/resource-catalog/public/participants'
 import type { IntentArtifactStage } from '@/modules/resource-catalog/application/intent/artifactOwners'
-import { encodeSkillToken } from '@/modules/resource-catalog/application/skills/skillToken'
+import { encodeSkillToken } from '@/modules/resource-catalog/domain/skills/skillToken'
 import { createLogger } from '@/platform/logging/logger'
 import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'

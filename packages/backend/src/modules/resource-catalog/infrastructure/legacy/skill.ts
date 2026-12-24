@@ -28,13 +28,21 @@ import { join } from 'node:path'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   commitSkillVersion,
+  tokenToVersionFence,
   type SkillVersionFsOptions,
 } from '@/modules/resource-catalog/infrastructure/legacy/skillVersion'
 import { skillBootAvailabilityOf } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 import { skillFromPersistenceRow } from '@/modules/resource-catalog/infrastructure/skillPersistence'
-import { tokenToVersionFence } from '@/modules/resource-catalog/infrastructure/legacy/skillToken'
-import { parseFrontmatter } from '@/platform/content/frontmatter'
-import { renderSkillMarkdown } from '../skillMarkdown'
+import {
+  renderSkillMarkdown,
+  savedSkillDocument,
+  skillMarkdownView,
+} from '../../domain/skills/skillMarkdown'
+import {
+  decodeSkillToken,
+  encodeSkillToken,
+  skillTokenMatches,
+} from '../../domain/skills/skillToken'
 import { safeJoin } from '@/platform/workspace/local/safePath'
 import {
   ConflictError,
@@ -267,8 +275,6 @@ export async function deleteSkill(
       }
     | undefined
   if (expected !== undefined) {
-    const { decodeSkillToken } =
-      await import('@/modules/resource-catalog/infrastructure/legacy/skillToken')
     const decoded = decodeSkillToken(expected.token)
     if (decoded === null) {
       throw new ValidationError(
@@ -396,9 +402,9 @@ export async function readSkillContent(
   // version snapshot, not live — so the returned content always matches the token's
   // contentVersion and a torn live dir can't corrupt the read.
   const reader = contentReaderFor(db, opts)
-  const raw = skillTextView(await reader.readMain(contentReferenceOf(skill)), reader)
-  const parsed = parseFrontmatter(raw)
-  const { name: _ignoredName, description: descRaw, ...rest } = parsed.data
+  const view = skillMarkdownView(
+    skillTextView(await reader.readMain(contentReferenceOf(skill)), reader),
+  )
   const { skills } = tablesOf(db)
   // RFC-170 §2/T3 + re-review-3: emit the composite precondition token AND the DB
   // description-fallback from ONE atomic row snapshot, keyed on the immutable id.
@@ -418,8 +424,6 @@ export async function readSkillContent(
   if (gen === undefined) {
     throw new ConflictError('skill-changed', `skill '${skill.name}' changed; reload and retry`)
   }
-  const { encodeSkillToken } =
-    await import('@/modules/resource-catalog/infrastructure/legacy/skillToken')
   const token = encodeSkillToken({
     skillId: skill.id,
     contentVersion: skill.contentVersion,
@@ -428,12 +432,10 @@ export async function readSkillContent(
   // The SKILL.md frontmatter description is authoritative (contentVersion-tied via
   // the token); fall back to the DB row's description (read from the SAME snapshot
   // as the token's metaRevision above) when the frontmatter has none.
-  const description = typeof descRaw === 'string' ? descRaw : gen.description
   return {
+    ...view,
     name: skill.name,
-    description,
-    bodyMd: parsed.body,
-    frontmatterExtra: rest,
+    description: view.description ?? gen.description,
     token,
     // 与 `token` 同一快照的数值形态：token 对前端不透明，前端要靠这两个数才能判断
     // 「手上这份正文与 metadata 查询是不是同一版」。
@@ -466,8 +468,6 @@ export async function getSkillPreconditionTokenById(
     .limit(1)
   const r = row[0]
   if (r === undefined) return null
-  const { encodeSkillToken } =
-    await import('@/modules/resource-catalog/infrastructure/legacy/skillToken')
   return encodeSkillToken({
     skillId: r.id,
     contentVersion: r.contentVersion,
@@ -512,26 +512,11 @@ export async function writeSkillContent(
     }
   })
 
-  const next: SkillContent = {
-    // 裁决 D4（2026-08-12，详见 shared/schemas/skill.ts UpdateSkillContentSchema
-    // 头注）：skill 不可改名是设计——名字即 FS 目录/registry key 身份，这里
-    // 强制回写 skill.name 是该裁决的服务层执行点，不是遗漏。
-    name: skill.name,
-    description: patch.description ?? current.description,
-    bodyMd: patch.bodyMd ?? current.bodyMd,
-    frontmatterExtra: patch.frontmatterExtra ?? current.frontmatterExtra,
-  }
+  // 裁决 D4（2026-08-12，详见 shared/schemas/skill.ts UpdateSkillContentSchema 头注）：skill 不可改名是设计。
+  const next = savedSkillDocument(patch, { ...current, name: skill.name })
 
   // RFC-401 T5：唯一字节合同（design §2.3）；与当前 SKILL.md 解析等价时保留原字节，内容不变即不推进版本。
-  const md = renderSkillMarkdown(
-    {
-      name: next.name,
-      description: next.description,
-      bodyMd: next.bodyMd,
-      frontmatterExtra: next.frontmatterExtra,
-    },
-    await readSkillMainText(db, opts, skill),
-  )
+  const md = renderSkillMarkdown(next, await readSkillMainText(db, opts, skill))
 
   // RFC-101: route through the single versioning funnel — archives the prior
   // files/ as a version, writes the new SKILL.md, bumps content_version, and
@@ -559,7 +544,7 @@ export async function writeSkillContent(
     },
   )
 
-  return next
+  return { ...next, frontmatterExtra: next.frontmatterExtra ?? {} }
 }
 
 /**
@@ -596,8 +581,6 @@ export async function saveSkillWithToken(
     contentVersion: skill.contentVersion,
     metaRevision: metaRow[0]?.metaRevision ?? 0,
   }
-  const { decodeSkillToken, skillTokenMatches } =
-    await import('@/modules/resource-catalog/infrastructure/legacy/skillToken')
   const decoded = decodeSkillToken(expectedToken)
   if (decoded === null) {
     throw new ValidationError(

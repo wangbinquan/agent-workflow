@@ -7,8 +7,8 @@
 import { workflowCatalogPredicate } from '../workflowCatalogPredicate'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { WorkflowDefinition } from '@agent-workflow/shared'
-import { collectWorkflowCallRefs, collectWorkgroupCallRefs } from '@agent-workflow/shared'
-import { callEdgeKey, parseCallClosure } from '../../domain/callClosure'
+import { collectWorkflowCallRefs } from '@agent-workflow/shared'
+import { calledWorkgroupNames, frozenCallReferences } from '../../domain/callClosure'
 import { workflowReferenceFromPersistenceRow } from '../workflowPersistence'
 import { asc, inArray } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -72,8 +72,10 @@ export async function loadWorkflowValidationContext(
     const frozen =
       candidate.frozenClosureJson === undefined || candidate.frozenClosureJson === null
         ? null
-        : closureFromFrozen(candidate.frozenClosureJson, {
-            id: candidate.currentWorkflow?.id ?? FROZEN_ROOT_PLACEHOLDER,
+        : frozenCallReferences(candidate.frozenClosureJson, {
+            ...(candidate.currentWorkflow === undefined
+              ? {}
+              : { id: candidate.currentWorkflow.id }),
             definition: candidate.definition,
           })
     if (frozen !== null) {
@@ -88,63 +90,6 @@ export async function loadWorkflowValidationContext(
   // RFC-358: 候选期覆盖层最后并入——它描述的是本次变更集里即将存在的资源，
   // 必须盖在 live 快照之上（合并规则与 PostgreSQL provider 共用同一个纯函数）。
   return withValidationOverlays(ctx, candidate?.overlays)
-}
-
-/** 根 id 未知时（未落库的候选）的占位——它永远不会出现在任何边键里。 */
-const FROZEN_ROOT_PLACEHOLDER = '__frozen-root__'
-
-/**
- * RFC-271 T6f2 —— 把**已冻结**的闭包投影成 validator 认得的形状，零 DB 查询。
- *
- * BFS 沿冻结图走，每条 call 边配上它自己的冻结项：v2 按边键取，v1 按名字取
- * （存量任务）。取到的项以**该选择器的名字**登记 —— 冻结时已经过了名字守卫，
- * 所以「这条边解析到了它」本身就是事实，`pickCallWorkflowRow` 据此按 id 命中。
- */
-function closureFromFrozen(
-  frozenJson: string,
-  root: { id: string; definition: WorkflowDefinition },
-): {
-  workflows: ReadonlyMap<string, ValidatorWorkflowRef>
-  workgroupNames: ReadonlySet<string>
-} | null {
-  const closure = parseCallClosure(frozenJson)
-  if (closure === null) return null
-  const v2 = closure.closureVersion === 2
-  const byId = new Map<string, ValidatorWorkflowRef>()
-  const nameWinner = new Map<string, ValidatorWorkflowRef>()
-  const workgroupNames = new Set<string>()
-  const seen = new Set<string>()
-  const queue: Array<{ id: string; definition: WorkflowDefinition }> = [root]
-  while (queue.length > 0) {
-    const cur = queue.shift()
-    if (cur === undefined) break
-    if (seen.has(cur.id)) continue
-    seen.add(cur.id)
-    for (const ref of collectWorkflowCallRefs(cur.definition)) {
-      const frozen = v2
-        ? closure.workflows[callEdgeKey(cur.id, ref.nodeId)]
-        : closure.workflows[ref.workflowName]
-      if (frozen === undefined) continue // 冻结里没有 ⇒ 4f 照常报 ref-missing
-      const entry: ValidatorWorkflowRef = {
-        id: frozen.id,
-        name: ref.workflowName,
-        definition: frozen.definition,
-      }
-      byId.set(frozen.id, entry)
-      if (!nameWinner.has(ref.workflowName)) nameWinner.set(ref.workflowName, entry)
-      queue.push({ id: frozen.id, definition: frozen.definition })
-    }
-    for (const g of collectWorkgroupCallRefs(cur.definition)) {
-      const frozen = v2
-        ? closure.workgroups[callEdgeKey(cur.id, g.nodeId)]
-        : closure.workgroups[g.workgroupName]
-      if (frozen !== undefined) workgroupNames.add(g.workgroupName)
-    }
-  }
-  // 与 live 装载同序：先 id 键、后 name 键（name 与另一行的 id 撞车时 name 胜）。
-  const out = new Map<string, ValidatorWorkflowRef>(byId)
-  for (const [name, entry] of nameWinner) out.set(name, entry)
-  return { workflows: out, workgroupNames }
 }
 
 /**
@@ -162,7 +107,7 @@ async function loadCallWorkgroupNames(
   db: PersistenceDb,
   definition: WorkflowDefinition,
 ): Promise<ReadonlySet<string>> {
-  const wanted = [...new Set(collectWorkgroupCallRefs(definition).map((r) => r.workgroupName))]
+  const wanted = [...calledWorkgroupNames(definition)]
   if (wanted.length === 0) return new Set()
   const { workgroups } = tablesOf(db)
   const rows = await db

@@ -29,10 +29,8 @@ import { advancePhase } from '@/modules/resource-catalog/infrastructure/legacy/s
 import { activeSkillOperation, plantSkillOperation } from './helpers/skillOperation'
 import { createSkillCatalogBootAdapter } from '@/modules/resource-catalog/infrastructure/skillCatalogBootAdapter'
 import { selectSkillContentDependencies } from '@/modules/resource-catalog/composition/skillContentBinding'
-import {
-  attachSkillBootAvailability,
-  createSkillBootAvailability,
-} from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
+import { attachSkillBootAvailability } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
+import { createSkillBootAvailability } from '@/modules/resource-catalog/domain/skills/skillBootAvailability'
 import { describeEachProvider } from './helpers/eachProvider'
 
 const roots: string[] = []

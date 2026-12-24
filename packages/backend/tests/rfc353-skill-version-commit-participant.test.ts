@@ -20,7 +20,7 @@ import {
   skillVersionCompositeDrifted,
   skillVersionCompositeFenceRequested,
   type SkillVersionCompositeLive,
-} from '@/modules/resource-catalog/domain/skillVersionCommit'
+} from '@/modules/resource-catalog/domain/skills/skillVersionCommit'
 
 const LIVE: SkillVersionCompositeLive = {
   id: 'skl_1',

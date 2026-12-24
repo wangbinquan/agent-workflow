@@ -7,7 +7,7 @@ import { eq } from 'drizzle-orm'
 
 import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
 
-import type { SkillVersionCompositeLive } from '../domain/skillVersionCommit'
+import type { SkillVersionCompositeLive } from '../domain/skills/skillVersionCommit'
 
 /** RFC-359 W4-D23b：legacy 版本写入路径改吃中立事务后也用这一份，同步那份随之退役。 */
 export async function readSkillVersionCompositeLive(

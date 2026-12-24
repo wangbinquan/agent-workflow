@@ -3,12 +3,10 @@
 // integrity re-hash) can import them WITHOUT a module cycle (skillBootVerify must
 // not import skillVersion, which imports skillBootVerify for the session's availability marks — RFC-652).
 
-import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { ValidationError } from '@/platform/errors/domainErrors'
-
-export const NUL = '\x00'
+import { digestSortedTree } from '../../domain/skills/skillTreeDigest'
 
 /**
  * Deterministic sha256 of a files/ tree: sorted relpath + bytes. Binary-safe
@@ -22,26 +20,6 @@ export function hashDir(dir: string): string {
   collectFiles(dir, '', rels)
   rels.sort()
   return digestSortedTree(rels, (rel) => readFileSync(join(dir, rel)))
-}
-
-/**
- * The one tree digest: each relative path (already in `Array.prototype.sort()`
- * order) followed by its bytes, NUL-separated. `hashDir` feeds it from disk and
- * RFC-370 M0's database skill trees feed it from rows, so a tree hashes the same
- * wherever it is stored.
- */
-export function digestSortedTree(
-  sortedPaths: readonly string[],
-  read: (path: string) => Uint8Array,
-): string {
-  const h = createHash('sha256')
-  for (const rel of sortedPaths) {
-    h.update(rel)
-    h.update(NUL)
-    h.update(read(rel))
-    h.update(NUL)
-  }
-  return h.digest('hex')
 }
 
 /**

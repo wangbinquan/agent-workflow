@@ -36,11 +36,11 @@ import type {
   SkillVersionContentStore,
   SkillVersionPublication,
 } from '../application/skills/versionContentStore'
-import type { SkillVersionCompositeExpectation } from '../domain/skillVersionCommit'
+import type { SkillVersionCompositeExpectation } from '../domain/skills/skillVersionCommit'
 import {
   skillVersionCompositeDrifted,
   skillVersionCompositeFenceRequested,
-} from '../domain/skillVersionCommit'
+} from '../domain/skills/skillVersionCommit'
 import { skillBootAvailabilityOf } from './legacy/skillBootVerify'
 import { acquireOpLocks, releaseOpLocks } from './legacy/skillOperations'
 import {

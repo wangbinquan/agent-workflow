@@ -1,10 +1,14 @@
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { eq } from 'drizzle-orm'
-import { recoveryDirection } from './legacy/skillOpRecovery'
-import { listActiveOps, type SkillOpPhase } from './legacy/skillOperations'
-import { decodeSkillOperationIdentity } from './legacy/skillIdentityPaths'
+import {
+  assertSkillOperationRow,
+  assertSkillOperationVersions,
+  committedSkillDeletionBackup,
+  isCommittedSkillDeletion,
+  pendingSkillOperation,
+} from '../domain/skills/skillOperationRecovery'
+import { listActiveOps } from './legacy/skillOperations'
 import { skillRowPath } from './databaseSkillTrees'
-import { ValidationError } from '@/platform/errors/domainErrors'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { SkillCatalogBootAdapter } from '../application/skills/skillCatalogBootParticipant'
 import { runBootSnapshotReverify, skillBootAvailabilityOf } from './legacy/skillBootVerify'
@@ -94,83 +98,42 @@ async function assertNativeRecoveryAuthority(
 ): Promise<void> {
   const { skills, skillVersions } = tablesOf(db)
   for (const op of await listActiveOps(db)) {
-    if (op.kind === 'migrate') throw new Error('skill-legacy-upgrade-requires-conversion')
-    const identity = decodeSkillOperationIdentity(op.preconditionJson, op.skillId)
-    const direction = recoveryDirection(op.kind, op.phase as SkillOpPhase)
-    // A committed deletion only discards its ID-bound trash. Its old display
-    // name remains evidence for the absence checks, never a rollback target.
-    if (identity.legacyName !== undefined && !(op.kind === 'delete' && direction === 'rollforward'))
-      throw new Error('skill-legacy-upgrade-requires-conversion')
-    if (direction !== 'rollback' && direction !== 'rollforward') continue
-    const invalid = (message: string): never => {
-      throw new ValidationError(
-        'skill-migration-operation-authority-invalid',
-        `${op.kind} operation ${op.opId} ${message}`,
-      )
-    }
+    const operation = pendingSkillOperation(op)
+    if (operation === null) continue
     const [row] = await db.select().from(skills).where(eq(skills.id, op.skillId)).limit(1)
-    if (op.kind === 'delete' && direction === 'rollforward') {
-      if (row || op.backupPath === null) invalid('disagrees with committed deletion authority')
+    if (isCommittedSkillDeletion(operation)) {
+      const backupReference = committedSkillDeletionBackup(operation, row !== undefined)
+      const { legacyName } = operation.identity
       await inspector.assertCommittedDelete({
         skillId: op.skillId,
-        ...(identity.legacyName === undefined ? {} : { legacyName: identity.legacyName }),
+        ...(legacyName === undefined ? {} : { legacyName }),
         operationId: op.opId,
-        backupReference: op.backupPath!,
+        backupReference,
       })
       continue
     }
-    if (!row) invalid('has no matching skills row')
-    if (skillRowPath(row!, op.skillId, 'live') === null)
-      invalid('payload does not match its DB path generation')
+    assertSkillOperationRow(
+      operation,
+      row === undefined ? null : { livePath: skillRowPath(row, op.skillId, 'live') },
+    )
     const versions = await db
       .select()
       .from(skillVersions)
       .where(eq(skillVersions.skillId, op.skillId))
-    for (const version of versions)
-      if (skillRowPath(version, op.skillId, `version:${version.versionIndex}`) === null)
-        invalid('payload does not match its DB path generation')
-    if (op.kind === 'reserve') {
-      if (row!.reservationState !== (direction === 'rollback' ? 'reserving' : 'ready'))
-        invalid('disagrees with reservation state')
-      const hasNoVersion = versions.length === 0 && row!.contentVersion === 0
-      const hasExactlyV1 =
-        versions.length === 1 && versions[0]?.versionIndex === 1 && row!.contentVersion === 1
-      // The nested v1 commit may finish before reserve advances fs-staged.
-      const validVersions =
-        op.phase === 'intent'
-          ? hasNoVersion
-          : op.phase === 'fs-staged'
-            ? hasNoVersion || hasExactlyV1
-            : hasExactlyV1
-      if (!validVersions) invalid('disagrees with v1 publication authority')
-      if (direction === 'rollforward' && row!.versionState !== 'snapshot-authoritative')
-        invalid('has incomplete published row authority')
-      if (op.phase === 'fs-published' || direction === 'rollforward') {
-        const version = versions[0]
-        if (
-          versions.length !== 1 ||
-          version?.versionIndex !== 1 ||
-          version.contentHash === null ||
-          row!.contentVersion !== 1
-        )
-          invalid('has no complete published v1 tree')
-        await inspector.assertPublishedReserve({
-          skillId: op.skillId,
-          operationId: op.opId,
-          contentHash: version!.contentHash!,
-        })
-      }
-    } else if (op.kind === 'version-write') {
-      const max = versions.reduce((value, version) => Math.max(value, version.versionIndex), 0)
-      const target = versions.find((version) => version.versionIndex === op.targetVersion)
-      if (op.targetVersion === null || op.targetVersion < 1) invalid('has no valid target version')
-      if (
-        (direction === 'rollback' ? target !== undefined : target === undefined) ||
-        row!.reservationState !== 'ready' ||
-        row!.contentVersion !== max ||
-        op.targetVersion !== (direction === 'rollback' ? max + 1 : max)
-      )
-        invalid('disagrees with version authority')
-    } else if (row!.reservationState !== 'ready') invalid('does not target a ready skill')
+    const contentHash = assertSkillOperationVersions(
+      operation,
+      row!,
+      versions.map((version) => ({
+        versionIndex: version.versionIndex,
+        contentHash: version.contentHash,
+        path: skillRowPath(version, op.skillId, `version:${version.versionIndex}`),
+      })),
+    )
+    if (contentHash !== null)
+      await inspector.assertPublishedReserve({
+        skillId: op.skillId,
+        operationId: op.opId,
+        contentHash,
+      })
   }
 }

@@ -36,7 +36,7 @@ import {
 import {
   preserveSkillMarkdownBytes,
   renderSkillMarkdown,
-} from '@/modules/resource-catalog/infrastructure/skillMarkdown'
+} from '@/modules/resource-catalog/domain/skills/skillMarkdown'
 import {
   acquireOpLocks,
   gcOrphanLocks,

@@ -18,7 +18,11 @@ import { and, eq } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { SkillOperationRow } from './skillOperations'
 import type { OpRecoveryHandler, SkillOpFsOptions } from './skillOpRecoveryDriver'
-import { decodeSkillOperationIdentity } from './skillIdentityPaths'
+import {
+  assertSkillVersionWritePhase,
+  committedSkillVersionHash,
+  skillVersionWriteTarget,
+} from '../../domain/skills/skillOperationRecovery'
 import type {
   SkillVersionRecoveryContentStore,
   SkillVersionRecoveryPlan,
@@ -26,52 +30,29 @@ import type {
 import { createFileSkillVersionRecoveryContentStore } from '../local/fileSkillVersionRecoveryContentStore'
 
 function selectedRecovery(fsOpts: SkillOpFsOptions, op: SkillOperationRow) {
-  const identity = decodeSkillOperationIdentity(op.preconditionJson, op.skillId)
-  if (op.stagingPath === null)
-    throw new Error(`version-write ${op.opId} is missing its staging path`)
-  if (op.candidatePath === null)
-    throw new Error(`version-write ${op.opId} is missing its candidate path`)
-  if (op.targetVersion === null)
-    throw new Error(
-      `version-write ${op.opId} candidate path does not match its identity/phase payload`,
-    )
+  const target = skillVersionWriteTarget(op)
   const content =
     fsOpts.versionRecovery ?? createFileSkillVersionRecoveryContentStore(fsOpts.appHome)
-  const plan = content.plan({
-    ...identity,
-    operationId: op.opId,
-    version: op.targetVersion,
-    stagingReference: op.stagingPath,
-    versionReference: op.candidatePath,
-  })
-  return { content, plan }
+  return { content, plan: content.plan(target), version: target.version }
 }
 
 export const versionWriteRecoveryHandler: OpRecoveryHandler = {
   rollbackFs: async (fsOpts, op, db) => {
-    const { content, plan } = selectedRecovery(fsOpts, op)
-    await assertVersionRow(db, content, plan, op, false)
+    const { content, plan, version } = selectedRecovery(fsOpts, op)
+    assertSkillVersionWritePhase(op, 'rollback', (await versionRow(db, op, version)) !== undefined)
     await content.rollback(plan)
   },
   rollForwardFs: async (fsOpts, op, db) => {
-    const { content, plan } = selectedRecovery(fsOpts, op)
-    const committed = await assertVersionRow(db, content, plan, op, true)
-    await content.rollForward(plan, committed.contentHash)
+    const { content, plan, version } = selectedRecovery(fsOpts, op)
+    const row = await versionRow(db, op, version)
+    assertSkillVersionWritePhase(op, 'rollforward', row !== undefined)
+    await content.rollForward(plan, await committedHash(db, content, plan, op, version, row!))
   },
 }
 
-async function assertVersionRow(
-  db: PersistenceDb,
-  content: SkillVersionRecoveryContentStore,
-  plan: SkillVersionRecoveryPlan,
-  op: SkillOperationRow,
-  expected: boolean,
-): Promise<{ contentHash: string }> {
-  if (op.targetVersion === null) {
-    throw new Error(`version-write ${op.opId} has no target version`)
-  }
-  const { skillVersions, skills } = tablesOf(db)
-  const row = (
+async function versionRow(db: PersistenceDb, op: SkillOperationRow, version: number) {
+  const { skillVersions } = tablesOf(db)
+  return (
     await db
       .select({
         contentHash: skillVersions.contentHash,
@@ -79,18 +60,20 @@ async function assertVersionRow(
         contentInlineBytes: skillVersions.contentInlineBytes,
       })
       .from(skillVersions)
-      .where(
-        and(
-          eq(skillVersions.skillId, op.skillId),
-          eq(skillVersions.versionIndex, op.targetVersion),
-        ),
-      )
+      .where(and(eq(skillVersions.skillId, op.skillId), eq(skillVersions.versionIndex, version)))
       .limit(1)
   )[0]
-  if ((row !== undefined) !== expected) {
-    throw new Error(`version-write ${op.opId} phase disagrees with target version authority`)
-  }
-  if (row === undefined) return { contentHash: '' }
+}
+
+async function committedHash(
+  db: PersistenceDb,
+  content: SkillVersionRecoveryContentStore,
+  plan: SkillVersionRecoveryPlan,
+  op: SkillOperationRow,
+  version: number,
+  row: NonNullable<Awaited<ReturnType<typeof versionRow>>>,
+): Promise<string> {
+  const { skills } = tablesOf(db)
   const skill = (
     await db
       .select({ contentVersion: skills.contentVersion })
@@ -98,19 +81,10 @@ async function assertVersionRow(
       .where(eq(skills.id, op.skillId))
       .limit(1)
   )[0]
-  if (skill?.contentVersion !== op.targetVersion) {
-    throw new Error(`version-write ${op.opId} target is not the skill's current committed version`)
-  }
-  if (
-    !content.matchesVersionReference(
-      plan,
-      skillRowPath(row, op.skillId, `version:${op.targetVersion}`)!,
-    )
-  ) {
-    throw new Error(`version-write ${op.opId} target row files_path does not match its candidate`)
-  }
-  if (row.contentHash === null) {
-    throw new Error(`version-write ${op.opId} target version has no content fingerprint`)
-  }
-  return { contentHash: row.contentHash }
+  const path = skillRowPath(row, op.skillId, `version:${version}`)
+  return committedSkillVersionHash(op, {
+    currentVersion: skill?.contentVersion ?? null,
+    namesTheSameFiles: path !== null && content.matchesVersionReference(plan, path),
+    contentHash: row.contentHash,
+  })
 }

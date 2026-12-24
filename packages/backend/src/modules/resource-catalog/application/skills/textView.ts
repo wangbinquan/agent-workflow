@@ -1,4 +1,5 @@
 import { sha256Hex } from '@/platform/contracts/hash'
+import type { SkillVersionTextEntry } from '../../domain/skills/skillTreeDiff'
 
 /** II-a preserves the adapters' historical text views, including their BOM difference. */
 export interface SkillTextViewPolicy {
@@ -12,9 +13,6 @@ export function skillTextView(bytes: Uint8Array, policy: SkillTextViewPolicy): s
 export function skillTextBytes(text: string): Uint8Array {
   return Buffer.from(text, 'utf8')
 }
-export type SkillVersionTextEntry =
-  | { readonly kind: 'text'; readonly content: string }
-  | { readonly kind: 'binary'; readonly hash: string }
 export function skillTreeTextView(
   tree: ReadonlyMap<string, Uint8Array>,
   policy: SkillTextViewPolicy,

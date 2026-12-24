@@ -34,10 +34,8 @@ import {
   gcOrphanLocks,
   listActiveOps,
   type SkillOperationRow,
-  type SkillOpKind,
-  type SkillOpPhase,
 } from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
-import { recoveryDirection } from '@/modules/resource-catalog/infrastructure/legacy/skillOpRecovery'
+import { recoveryDirection, type SkillOpKind } from '../../domain/skills/skillOperationRecovery'
 
 import type { SkillVersionRecoveryContentStore } from '../../application/skills/versionRecoveryContentStore'
 import type { SkillDeletionContentStore } from '../../application/skills/deletionContentStore'
@@ -112,7 +110,7 @@ export async function recoverSkillOperations(
   }
 
   for (const op of active) {
-    const dir = recoveryDirection(op.kind, op.phase as SkillOpPhase)
+    const dir = recoveryDirection(op.kind, op.phase)
     const handler = registry[op.kind]
 
     if (dir === 'noop') {

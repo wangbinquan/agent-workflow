@@ -12,21 +12,15 @@
 // DIRECTLY and never imports skill.ts. skill.ts imports THIS — one
 // direction only.
 
-import {
-  skillTextView,
-  skillTreeTextView,
-  type SkillVersionTextEntry as TreeEntry,
-} from '../../application/skills/textView'
+import { skillTextView, skillTreeTextView } from '../../application/skills/textView'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import type {
   ResourceVisibility,
-  SkillContent,
   SkillVersion,
   SkillVersionContent,
   SkillVersionDiff,
   SkillVersionSource,
 } from '@agent-workflow/shared'
-import { structuredPatch } from 'diff'
 import { eq } from 'drizzle-orm'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
@@ -38,8 +32,13 @@ import {
   finishOperation,
 } from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
-import { tokenToVersionFence } from '@/modules/resource-catalog/infrastructure/legacy/skillToken'
-import { parseFrontmatter } from '@/platform/content/frontmatter'
+import { skillMainDescription, skillMarkdownView } from '../../domain/skills/skillMarkdown'
+import {
+  decodeSkillToken,
+  skillTokenFence,
+  type SkillTokenFence,
+} from '../../domain/skills/skillToken'
+import { gitStyleDirDiff } from '../../domain/skills/skillTreeDiff'
 
 import type {
   SkillVersionContentChange,
@@ -74,53 +73,6 @@ import { skillBootAvailabilityOf } from '@/modules/resource-catalog/infrastructu
 import { skillApplyContentFor } from '../skillApplyContent'
 import { createSkillApplyScene } from '../skillAtomicApply'
 
-// --- pure helpers (unit-tested) --------------------------------------------
-
-function sameEntry(a: TreeEntry | undefined, b: TreeEntry | undefined): boolean {
-  if (a === undefined || b === undefined) return false
-  if (a.kind === 'text' && b.kind === 'text') return a.content === b.content
-  if (a.kind === 'binary' && b.kind === 'binary') return a.hash === b.hash
-  return false // text↔binary kind flip is a change
-}
-
-/**
- * Pure git-style unified diff between two files/ trees. Emits
- * `diff --git a/<p> b/<p>` blocks so the frontend DiffViewer (splitByFile)
- * renders it like any worktree diff. Binary changes are noted, not shown.
- */
-export function gitStyleDirDiff(
-  a: ReadonlyMap<string, TreeEntry>,
-  b: ReadonlyMap<string, TreeEntry>,
-): string {
-  const paths = Array.from(new Set([...a.keys(), ...b.keys()])).sort()
-  const blocks: string[] = []
-  for (const p of paths) {
-    const av = a.get(p)
-    const bv = b.get(p)
-    if (av === undefined && bv === undefined) continue
-    if (sameEntry(av, bv)) continue
-    const header = `diff --git a/${p} b/${p}`
-    if ((av && av.kind === 'binary') || (bv && bv.kind === 'binary')) {
-      blocks.push(`${header}\nBinary files a/${p} and b/${p} differ`)
-      continue
-    }
-    const oldStr = av && av.kind === 'text' ? av.content : ''
-    const newStr = bv && bv.kind === 'text' ? bv.content : ''
-    const oldName = av === undefined ? '/dev/null' : `a/${p}`
-    const newName = bv === undefined ? '/dev/null' : `b/${p}`
-    const patch = structuredPatch(p, p, oldStr, newStr, '', '', { context: 3 })
-    const lines: string[] = [header, `--- ${oldName}`, `+++ ${newName}`]
-    for (const hunk of patch.hunks) {
-      lines.push(
-        `@@ -${hunk.oldStart},${hunk.oldLines} +${hunk.newStart},${hunk.newLines} @@`,
-        ...hunk.lines,
-      )
-    }
-    blocks.push(lines.join('\n'))
-  }
-  return blocks.join('\n')
-}
-
 // --- db helpers ------------------------------------------------------------
 
 async function loadSkillRow(db: SkillVersionDb, skillId: string): Promise<SkillRow | null> {
@@ -150,6 +102,15 @@ function rowToSkillVersion(row: SkillVersionRow, skillName: string): SkillVersio
     contentHash: row.contentHash,
     createdAt: row.createdAt,
   }
+}
+
+/** The fence a request's token asks for: none without a token, `null` when it is not one. */
+export function tokenToVersionFence(
+  expectedToken: string | undefined,
+): SkillTokenFence | null | undefined {
+  if (expectedToken === undefined) return undefined
+  const token = decodeSkillToken(expectedToken)
+  return token === null ? null : skillTokenFence(token)
 }
 
 // --- the funnel ------------------------------------------------------------
@@ -371,18 +332,6 @@ async function requireVersionRow(
   return row
 }
 
-/**
- * The description a SKILL.md declares: the value `skills.description` must hold
- * while that SKILL.md is current. Writes that replace SKILL.md without an
- * explicit description (a fusion's tree, a restore) fold it into the version
- * bump, as the editor and ZIP import do with `setDescription`.
- */
-export function skillMainDescription(main: string | null): string {
-  if (main === null) return ''
-  const description = parseFrontmatter(main.replace(/^\uFEFF/, '')).data.description
-  return typeof description === 'string' ? description : ''
-}
-
 export async function getSkillVersionContent(
   db: SkillVersionDb,
   opts: SkillVersionFsOptions,
@@ -396,20 +345,12 @@ export async function getSkillVersionContent(
   await requireVersionRow(db, skillId, v)
   const reader = opts.versionReader ?? createFileSkillVersionContentReader(opts.appHome, db)
   const snapshot = await reader.readSnapshot({ skillId, version: v })
-  let content: SkillContent
-  if (snapshot.main !== null) {
-    const parsed = parseFrontmatter(skillTextView(snapshot.main, reader))
-    const { name: _n, description: descRaw, ...rest } = parsed.data
-    content = {
-      name: skill.name,
-      description: typeof descRaw === 'string' ? descRaw : '',
-      bodyMd: parsed.body,
-      frontmatterExtra: rest,
-    }
-  } else {
-    content = { name: skill.name, description: '', bodyMd: '', frontmatterExtra: {} }
+  const view = skillMarkdownView(snapshot.main === null ? '' : skillTextView(snapshot.main, reader))
+  return {
+    versionIndex: v,
+    content: { ...view, name: skill.name, description: view.description ?? '' },
+    files: [...snapshot.files],
   }
-  return { versionIndex: v, content, files: [...snapshot.files] }
 }
 
 export async function diffSkillVersions(

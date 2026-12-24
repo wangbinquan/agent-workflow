@@ -12,6 +12,7 @@
 // `previous` 是当前版本的 SKILL.md：与新内容解析等价时原样返回旧字节，存量内容不因换序列化器产生新版本，内容不变的写入
 // 因而不推进版本。
 
+import type { SkillContent, UpdateSkillContent } from '@agent-workflow/shared'
 import { stringify as stringifyYaml } from 'yaml'
 
 import { parseFrontmatter } from '@/platform/content/frontmatter'
@@ -61,4 +62,48 @@ export function renderSkillMarkdown(doc: SkillMarkdownDocument, previous?: strin
   const body = doc.bodyMd
   const yaml = stringifyYaml(data, { lineWidth: 0 }).replace(/\n$/, '')
   return preserveSkillMarkdownBytes(previous, `---\n${yaml}\n---\n${body}`)
+}
+
+/** What the pages show of a SKILL.md. */
+export interface SkillMarkdownView {
+  /** `null` when the frontmatter declares none; what stands in for it depends on what is being shown. */
+  readonly description: string | null
+  readonly bodyMd: string
+  readonly frontmatterExtra: Record<string, unknown>
+}
+
+export function skillMarkdownView(text: string): SkillMarkdownView {
+  const { data, body } = parseFrontmatter(text)
+  const { name: _name, description, ...frontmatterExtra } = data
+  return {
+    description: typeof description === 'string' ? description : null,
+    bodyMd: body,
+    frontmatterExtra,
+  }
+}
+
+/**
+ * What a save writes: the parts it brings, and for the others what the page showed. The name is not among them: a skill
+ * keeps the one it was created with.
+ */
+export function savedSkillDocument(
+  patch: UpdateSkillContent,
+  shown: Pick<SkillContent, 'name' | 'description' | 'bodyMd' | 'frontmatterExtra'>,
+): SkillMarkdownDocument {
+  return {
+    name: shown.name,
+    description: patch.description ?? shown.description,
+    bodyMd: patch.bodyMd ?? shown.bodyMd,
+    frontmatterExtra: patch.frontmatterExtra ?? shown.frontmatterExtra,
+  }
+}
+
+/**
+ * The description a SKILL.md declares, empty when there is no file or it declares none: what the skill's row has to say
+ * while that file is the current one. A write that brings a whole tree, or an earlier version, takes it from there.
+ */
+export function skillMainDescription(main: string | null): string {
+  if (main === null) return ''
+  const { description } = parseFrontmatter(main.replace(/^\uFEFF/, '')).data
+  return typeof description === 'string' ? description : ''
 }

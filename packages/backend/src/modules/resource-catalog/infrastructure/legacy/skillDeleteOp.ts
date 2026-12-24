@@ -23,7 +23,7 @@ import type {
   OpRecoveryHandler,
   SkillOpFsOptions,
 } from '@/modules/resource-catalog/infrastructure/legacy/skillOpRecoveryDriver'
-import { decodeSkillOperationIdentity } from './skillIdentityPaths'
+import { decodeSkillOperationIdentity } from '../../domain/skills/skillOperationRecovery'
 import { createFileSkillDeletionContentStore } from '../local/fileSkillDeletionContentStore'
 
 /** §6a recovery for a crashed `delete` op (registered into the boot driver). */

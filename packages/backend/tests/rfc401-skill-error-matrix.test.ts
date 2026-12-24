@@ -23,7 +23,7 @@ import { buildActor } from './helpers/auth/actor'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { composeIntentApplyOperations } from '@/modules/intent/composition/apply'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
-import { encodeSkillToken } from '@/modules/resource-catalog/application/skills/skillToken'
+import { encodeSkillToken } from '@/modules/resource-catalog/domain/skills/skillToken'
 import {
   createManagedSkill,
   readSkillContent,
@@ -39,10 +39,8 @@ import { encodeZip } from '@/platform/content/zip'
 import { removeTempDirSync } from './fixtures/tempDir'
 import { describeEachProvider } from './helpers/eachProvider'
 import { composeSkillCatalogBoot } from '@/modules/resource-catalog/composition/skillCatalogBoot'
-import {
-  attachSkillBootAvailability,
-  createSkillBootAvailability,
-} from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
+import { attachSkillBootAvailability } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
+import { createSkillBootAvailability } from '@/modules/resource-catalog/domain/skills/skillBootAvailability'
 import { commitResourcePackageForTest } from './helpers/resourcePackageApply'
 import { buildPackagePreview } from './helpers/resourcePackageProvider'
 import { composeStandaloneIntentApply } from './helpers/intentApply'

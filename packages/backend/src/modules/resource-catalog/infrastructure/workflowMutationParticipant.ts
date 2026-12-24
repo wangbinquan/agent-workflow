@@ -36,8 +36,8 @@ import type {
   WorkflowMutationOwner,
   WorkflowMutationParticipant,
 } from '../application/ports/workflowMutation'
+import { calledWorkflowNames, calledWorkgroupNames } from '../domain/callClosure'
 import { isVisibleRow, type AclRow } from '../domain/resourceAccess'
-import { extractWorkflowWorkflowRefs, extractWorkflowWorkgroupRefs } from './legacy/resourceRefs'
 import type { ResourceCatalogTransaction } from './resourceCatalogTransaction'
 import { grantedResourceIdsFor } from './resourceVisibility'
 import {
@@ -106,8 +106,8 @@ function referenceGroups(definition: WorkflowDefinition): ReadonlyArray<{
 }> {
   return [
     { type: 'agent', domain: 'id', values: [...extractWorkflowAgentRefs(definition)] },
-    { type: 'workflow', domain: 'name', values: extractWorkflowWorkflowRefs(definition) },
-    { type: 'workgroup', domain: 'name', values: extractWorkflowWorkgroupRefs(definition) },
+    { type: 'workflow', domain: 'name', values: calledWorkflowNames(definition) },
+    { type: 'workgroup', domain: 'name', values: calledWorkgroupNames(definition) },
   ]
 }
 

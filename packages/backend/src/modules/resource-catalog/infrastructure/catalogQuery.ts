@@ -11,7 +11,7 @@ import type {
   ResourceCatalogSummaryReadPort,
   ResourceCatalogSummaryReadQuery,
 } from '../application/ports/providerResourceCatalogPersistence'
-import { encodeSkillToken } from '../application/skills/skillToken'
+import { encodeSkillToken } from '../domain/skills/skillToken'
 import type { IntentResourceType } from '@agent-workflow/shared'
 import type { ResourceSummary } from '../public/types'
 import { mcpConfigHash, mcpFromPersistenceRow } from './mcpPersistence'

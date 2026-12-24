@@ -1,7 +1,7 @@
 // RFC-243 PR-3 (T15, design §5.3/§5.5) — call-workflow cross-resource refs +
 // YAML portability. LOCKS:
 //
-//   1. `extractWorkflowWorkflowRefs` extracts call nodes' authoritative
+//   1. `calledWorkflowNames` extracts call nodes' authoritative
 //      `workflowName` selectors (deduped; malformed nodes skipped);
 //   2. save-time D15 ACL in the NAME domain: a NEW call ref whose every
 //      matching workflow row is invisible to the editor rejects with
@@ -28,7 +28,7 @@ import { buildActor, type Actor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 
-import { extractWorkflowWorkflowRefs } from '../src/modules/resource-catalog/infrastructure/legacy/resourceRefs'
+import { calledWorkflowNames } from '../src/modules/resource-catalog/domain/callClosure'
 import { getWorkflow } from '../src/modules/resource-catalog/infrastructure/legacy/workflow'
 import { copyWorkflow, createWorkflow, updateWorkflow } from './helpers/model/resourceWrites'
 
@@ -97,9 +97,9 @@ async function seedWorkflowRow(
 }
 
 // ---------------------------------------------------------------------------
-describe('RFC-243 — extractWorkflowWorkflowRefs', () => {
+describe('RFC-243 — calledWorkflowNames', () => {
   test('dedupes call-node workflowNames in declaration order; skips malformed and other kinds', () => {
-    const refs = extractWorkflowWorkflowRefs({
+    const refs = calledWorkflowNames({
       $schema_version: 4,
       inputs: [],
       nodes: [

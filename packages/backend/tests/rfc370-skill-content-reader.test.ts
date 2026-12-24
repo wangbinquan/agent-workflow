@@ -14,7 +14,7 @@ import type {
   SkillContentReader,
   SkillContentReference,
 } from '@/modules/resource-catalog/application/skills/contentReader'
-import { decodeSkillToken } from '@/modules/resource-catalog/infrastructure/legacy/skillToken'
+import { decodeSkillToken } from '@/modules/resource-catalog/domain/skills/skillToken'
 import { composeSkillCatalog } from '@/modules/resource-catalog/composition/skillOperations'
 import {
   createManagedSkill,

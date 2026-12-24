@@ -8,7 +8,7 @@
 import { deleteRecoveryHandler } from '@/modules/resource-catalog/infrastructure/legacy/skillDeleteOp'
 import { reserveRecoveryHandler } from '@/modules/resource-catalog/infrastructure/legacy/skillReserveOp'
 import { versionWriteRecoveryHandler } from '@/modules/resource-catalog/infrastructure/legacy/skillVersionOp'
-import type { SkillOpKind } from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
+import type { SkillOpKind } from '../../domain/skills/skillOperationRecovery'
 import type { OpRecoveryHandler } from '@/modules/resource-catalog/infrastructure/legacy/skillOpRecoveryDriver'
 
 export const SKILL_OP_RECOVERY_REGISTRY = {

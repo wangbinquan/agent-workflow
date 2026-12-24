@@ -1,5 +1,5 @@
 import type { BundleSkillPayload } from '@agent-workflow/shared'
-import { renderSkillMarkdown } from './skillMarkdown'
+import { renderSkillMarkdown } from '../domain/skills/skillMarkdown'
 
 /**
  * Intent 与资源包的 SKILL.md 字节；RFC-401 T5 起与普通编辑共用 `renderSkillMarkdown`（design §2.3）。`previous` 是当前版本的

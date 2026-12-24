@@ -19,11 +19,6 @@ export {
   skillVersionRelPath,
 } from '@/platform/content/locations/skill'
 
-export interface SkillOperationIdentity {
-  skillId: string
-  legacyName?: string
-}
-
 export function skillRootAbs(appHome: string, skillId: string): string {
   return join(appHome, skillRootRel(skillId))
 }
@@ -38,70 +33,6 @@ export function skillFilesAbs(appHome: string, skillId: string): string {
 
 export function skillVersionAbs(appHome: string, skillId: string, version: number): string {
   return join(appHome, skillVersionRelPath(skillId, version))
-}
-
-/**
- * Decode only the two durable payload shapes that can exist across RFC-223:
- * legacy `{name}` and canonical `{skillId}`. Callers supply op.skillId as the
- * trusted canonical fallback for new rows whose payload was omitted.
- */
-export function decodeSkillOperationIdentity(
-  preconditionJson: string | null,
-  operationSkillId: string,
-): SkillOperationIdentity {
-  if (preconditionJson === null) {
-    throw new ValidationError(
-      'skill-operation-payload-invalid',
-      'skill operation payload is missing',
-    )
-  }
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(preconditionJson)
-  } catch {
-    throw new ValidationError(
-      'skill-operation-payload-invalid',
-      'skill operation payload is not valid JSON',
-    )
-  }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    throw new ValidationError(
-      'skill-operation-payload-invalid',
-      'skill operation payload must be an object',
-    )
-  }
-  const obj = parsed as Record<string, unknown>
-  if (typeof obj.skillId === 'string' && obj.skillId.length > 0) {
-    if (Object.keys(obj).length !== 1) {
-      throw new ValidationError(
-        'skill-operation-payload-invalid',
-        'canonical skill operation payload must contain only skillId',
-      )
-    }
-    if (obj.skillId !== operationSkillId) {
-      throw new ValidationError(
-        'skill-operation-identity-mismatch',
-        'skill operation payload does not match its skill_id',
-      )
-    }
-    return { skillId: assertPathSegment(obj.skillId, 'skill id') }
-  }
-  if (typeof obj.name === 'string' && obj.name.length > 0) {
-    if (Object.keys(obj).length !== 1) {
-      throw new ValidationError(
-        'skill-operation-payload-invalid',
-        'legacy skill operation payload must contain only name',
-      )
-    }
-    return {
-      skillId: assertPathSegment(operationSkillId, 'skill id'),
-      legacyName: assertPathSegment(obj.name, 'legacy skill name'),
-    }
-  }
-  throw new ValidationError(
-    'skill-operation-payload-invalid',
-    'skill operation payload must contain skillId or legacy name',
-  )
 }
 
 export type RealDirectoryChainState = 'missing' | 'real-directory'

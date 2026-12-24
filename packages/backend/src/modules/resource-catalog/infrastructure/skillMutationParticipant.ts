@@ -31,7 +31,7 @@ import {
   planSkillVersionCommit,
   skillVersionCompositeDrifted,
   skillVersionCompositeFenceRequested,
-} from '../domain/skillVersionCommit'
+} from '../domain/skills/skillVersionCommit'
 import { capturedSkillTreeColumns } from './databaseSkillTrees'
 import { skillFilesRel, skillVersionRelPath } from './legacy/skillIdentityPaths'
 import {

@@ -1,10 +1,6 @@
-import {
-  collectWorkflowDependencyRefs,
-  collectWorkflowCallRefs,
-  collectWorkgroupCallRefs,
-  type WorkflowDefinition,
-} from '@agent-workflow/shared'
+import { collectWorkflowDependencyRefs, type WorkflowDefinition } from '@agent-workflow/shared'
 import { ValidationError } from '@/platform/errors/domainErrors'
+import { calledWorkflowNames, calledWorkgroupNames } from '../../domain/callClosure'
 import type { WorkflowValidationQueries } from '../../public/queries'
 import type {
   ValidateStoredWorkflowCatalogInput,
@@ -23,24 +19,19 @@ export interface WorkflowValidationApplicationDependencies {
   readonly admission: WorkflowReferenceAdmissionPort
 }
 
-function agentReferences(definition: WorkflowDefinition): ReadonlySet<string> {
-  return new Set(
-    collectWorkflowDependencyRefs(definition, { throwOnNullNode: true })
-      .filter((ref) => ref.resourceType === 'agent')
-      .map((ref) => ref.value),
-  )
+function agentReferences(definition: WorkflowDefinition): readonly string[] {
+  return [
+    ...new Set(
+      collectWorkflowDependencyRefs(definition, { throwOnNullNode: true })
+        .filter((ref) => ref.resourceType === 'agent')
+        .map((ref) => ref.value),
+    ),
+  ]
 }
 
-function workflowReferences(definition: WorkflowDefinition): ReadonlySet<string> {
-  return new Set(collectWorkflowCallRefs(definition).map((reference) => reference.workflowName))
-}
-
-function workgroupReferences(definition: WorkflowDefinition): ReadonlySet<string> {
-  return new Set(collectWorkgroupCallRefs(definition).map((reference) => reference.workgroupName))
-}
-
-function added(previous: ReadonlySet<string>, next: ReadonlySet<string>): readonly string[] {
-  return [...next].filter((reference) => !previous.has(reference))
+function added(previous: readonly string[], next: readonly string[]): readonly string[] {
+  const known = new Set(previous)
+  return next.filter((reference) => !known.has(reference))
 }
 
 function referenceGroups(
@@ -55,12 +46,12 @@ function referenceGroups(
     }),
     Object.freeze({
       resourceType: 'workflow' as const,
-      references: Object.freeze(added(workflowReferences(previous), workflowReferences(next))),
+      references: Object.freeze(added(calledWorkflowNames(previous), calledWorkflowNames(next))),
       domain: 'name' as const,
     }),
     Object.freeze({
       resourceType: 'workgroup' as const,
-      references: Object.freeze(added(workgroupReferences(previous), workgroupReferences(next))),
+      references: Object.freeze(added(calledWorkgroupNames(previous), calledWorkgroupNames(next))),
       domain: 'name' as const,
     }),
   ])

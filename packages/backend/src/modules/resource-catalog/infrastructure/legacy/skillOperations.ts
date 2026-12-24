@@ -30,27 +30,7 @@ import { eq, inArray } from 'drizzle-orm'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { engineOf } from '@/platform/persistence/databaseTransaction'
 import { ConflictError, ValidationError } from '@/platform/errors/domainErrors'
-
-/**
- * The managed structural op kinds. RFC-178 removed `replace` (source-conflict —
- * source skills gone) and `adopt-managed` (external adoption — external skills
- * gone); neither was ever produced (no operation was ever opened with them). The DB CHECK
- * from migration 0090 keeps the wider superset (harmless — no row ever carries the
- * removed kinds). RFC-279 narrowed the physical CHECK to this same set.
- */
-export type SkillOpKind = 'reserve' | 'migrate' | 'delete' | 'version-write'
-
-/** Ordered lifecycle phases. Not every kind uses every phase (see §6a per-kind
- *  tables); the set is the union. `intent` < ... < `db-committed` is the rollback
- *  vs roll-forward boundary (db-committed is the roll-forward side). */
-export type SkillOpPhase =
-  | 'intent'
-  | 'fs-staged'
-  | 'fs-captured'
-  | 'fs-versioned'
-  | 'fs-published'
-  | 'db-committed'
-  | 'done'
+import type { SkillOpPhase } from '../../domain/skills/skillOperationRecovery'
 
 export type SkillOperationRow = PersistenceTables['skillOperations']['$inferSelect']
 

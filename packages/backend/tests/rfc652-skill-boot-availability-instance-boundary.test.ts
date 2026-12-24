@@ -18,10 +18,10 @@ import { backendUnits, sourceUnit, type SourceUnit } from './architecture/census
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import {
   attachSkillBootAvailability,
-  createSkillBootAvailability,
   runBootSnapshotReverify,
   skillBootAvailabilityOf,
 } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
+import { createSkillBootAvailability } from '@/modules/resource-catalog/domain/skills/skillBootAvailability'
 import { describeEachProvider } from './helpers/eachProvider'
 import { gateIsOn, isVerified } from './helpers/skillBootAvailability'
 

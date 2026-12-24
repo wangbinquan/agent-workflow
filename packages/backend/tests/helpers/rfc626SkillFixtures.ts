@@ -10,7 +10,7 @@ import {
   type FrozenSkillTree,
   type SkillBootFact,
 } from '@/modules/resource-catalog/infrastructure/migration/skillBootFacts'
-import { digestSortedTree } from '@/modules/resource-catalog/infrastructure/legacy/skillHash'
+import { digestSortedTree } from '@/modules/resource-catalog/domain/skills/skillTreeDigest'
 import { skillRowPath } from '@/modules/resource-catalog/infrastructure/databaseSkillTrees'
 import {
   createBootUpgradeFacts,

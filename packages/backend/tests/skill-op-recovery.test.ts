@@ -11,11 +11,11 @@ import { describe, expect, test } from 'bun:test'
 import type {
   SkillOpKind,
   SkillOpPhase,
-} from '../src/modules/resource-catalog/infrastructure/legacy/skillOperations'
+} from '../src/modules/resource-catalog/domain/skills/skillOperationRecovery'
 import {
   SKILL_OP_PHASE_SEQUENCES,
   recoveryDirection,
-} from '../src/modules/resource-catalog/infrastructure/legacy/skillOpRecovery'
+} from '../src/modules/resource-catalog/domain/skills/skillOperationRecovery'
 
 const ALL_PHASES: SkillOpPhase[] = [
   'intent',

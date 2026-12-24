@@ -1,6 +1,6 @@
 import { createIntentApplyResourcePortFactory } from '@/modules/resource-catalog/infrastructure/aggregateAdapters/intentApplyResourcePorts'
 import { commitSkillPackageMutation } from '@/modules/resource-catalog/infrastructure/aggregateAdapters/resourcePackageMutationArms'
-import { encodeSkillToken } from '@/modules/resource-catalog/application/skills/skillToken'
+import { encodeSkillToken } from '@/modules/resource-catalog/domain/skills/skillToken'
 import {
   capturedSkillTreeColumns,
   readTree,
@@ -20,10 +20,8 @@ import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { createDatabaseSkillArtifactOwners } from '@/modules/resource-catalog/infrastructure/crewstation/skillArtifacts'
 import { createDatabaseSkillContent } from '@/modules/resource-catalog/infrastructure/databaseSkillContent'
 import { getSkillById } from '@/modules/resource-catalog/infrastructure/legacy/skill'
-import {
-  attachSkillBootAvailability,
-  createSkillBootAvailability,
-} from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
+import { attachSkillBootAvailability } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
+import { createSkillBootAvailability } from '@/modules/resource-catalog/domain/skills/skillBootAvailability'
 
 import type { ResourcePackageArtifactContext } from '@/modules/resource-catalog/application/package/artifactOwners'
 import { describeEachProvider } from './helpers/eachProvider'

@@ -153,6 +153,69 @@ export function frozenWorkgroupFromClosure(
   return closure.workgroups[name] ?? null
 }
 
+/** The workflows a definition calls, by name: each once, in the order of its nodes. */
+export function calledWorkflowNames(definition: WorkflowDefinition): readonly string[] {
+  return [...new Set(collectWorkflowCallRefs(definition).map((ref) => ref.workflowName))]
+}
+
+/** The workgroups a definition calls, likewise. */
+export function calledWorkgroupNames(definition: WorkflowDefinition): readonly string[] {
+  return [...new Set(collectWorkgroupCallRefs(definition).map((ref) => ref.workgroupName))]
+}
+
+/** What the definitions a workflow calls are to its validation. */
+export interface FrozenCallReferences {
+  /** By id and by name; a name that is another workflow's id stands for the workflow of that name. */
+  readonly workflows: ReadonlyMap<
+    string,
+    { readonly id: string; readonly name: string; readonly definition: WorkflowDefinition }
+  >
+  readonly workgroupNames: ReadonlySet<string>
+}
+
+/** The key a definition that is not stored yet has among the edges: none of them carries it. */
+const UNSAVED_WORKFLOW = '__frozen-root__'
+
+/**
+ * RFC-271 T6f2 — the closure a launch froze, in the form the validator asks for, without a query.
+ *
+ * Walks the frozen graph; every call edge takes its own frozen entry: by edge in a v2 closure, by name in a v1 one. An
+ * entry is registered under the name its selector carries: the name was checked when the closure was frozen, so that this
+ * edge resolved to it is a fact, and the validator finds it by id. What the closure does not hold is left out: the
+ * validator reports the reference as missing.
+ */
+export function frozenCallReferences(
+  closureJson: string,
+  root: { readonly id?: string; readonly definition: WorkflowDefinition },
+): FrozenCallReferences | null {
+  const closure = parseCallClosure(closureJson)
+  if (closure === null) return null
+  const byEdge = closure.closureVersion === 2
+  const byId = new Map<string, { id: string; name: string; definition: WorkflowDefinition }>()
+  const byName: typeof byId = new Map()
+  const workgroupNames = new Set<string>()
+  const seen = new Set<string>()
+  const queue = [{ id: root.id ?? UNSAVED_WORKFLOW, definition: root.definition }]
+  while (queue.length > 0) {
+    const current = queue.shift()!
+    if (seen.has(current.id)) continue
+    seen.add(current.id)
+    for (const { nodeId, workflowName } of collectWorkflowCallRefs(current.definition)) {
+      const frozen = closure.workflows[byEdge ? callEdgeKey(current.id, nodeId) : workflowName]
+      if (frozen === undefined) continue
+      const entry = { id: frozen.id, name: workflowName, definition: frozen.definition }
+      byId.set(frozen.id, entry)
+      if (!byName.has(workflowName)) byName.set(workflowName, entry)
+      queue.push({ id: frozen.id, definition: frozen.definition })
+    }
+    for (const { nodeId, workgroupName } of collectWorkgroupCallRefs(current.definition)) {
+      const key = byEdge ? callEdgeKey(current.id, nodeId) : workgroupName
+      if (closure.workgroups[key] !== undefined) workgroupNames.add(workgroupName)
+    }
+  }
+  return { workflows: new Map([...byId, ...byName]), workgroupNames }
+}
+
 /**
  * The closure subset a CHILD task passes down to its own grandchildren: every
  * entry except definitions unreachable from the child's definition. Keeping

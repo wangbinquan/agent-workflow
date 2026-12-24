@@ -30,85 +30,17 @@ import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import type { SkillSnapshotInspector } from '../../application/skills/lifecycleContentStore'
 import { createFileSkillSnapshotInspector } from '../local/fileSkillSnapshotInspector'
 import { createLogger } from '@/platform/logging/logger'
+import type { SkillBootAvailability } from '../../domain/skills/skillBootAvailability'
+import { skillHistoryDefect } from '../../domain/skills/skillVersionHistory'
 
 const log = createLogger('skill-boot-verify')
-
-/** The minimal row shape the availability predicate needs. */
-export interface SkillAvailabilityRow {
-  id: string
-  reservationState?: string | null
-  versionState?: string | null
-}
-
-/**
- * RFC-652: one daemon session's skill boot availability (RFC-170 §invariant④). Bootstrap constructs it per session
- * and attaches it to the session's database; consumers read it from the handle they work on.
- */
-export interface SkillBootAvailability {
-  /** Production boot boundary: hide every persisted skill until this boot verifies it (clears, then activates). */
-  activate(): void
-  /** A just-written / freshly-verified managed snapshot is available immediately. */
-  markVerified(skillId: string): void
-  /** A committed generation is hidden until its exact live publish is proven. */
-  unmarkVerified(skillId: string): void
-  /**
-   * The ONE availability predicate shared by every skill entry point. True (no gating) until activated. Once active
-   * (RFC-178: skills are managed-only): reservation 'ready' + version_state 'snapshot-authoritative' + verified this
-   * boot (content re-hash passed) — a durable authoritative flag alone is NOT enough (G6-4).
-   */
-  isAvailable(row: SkillAvailabilityRow): boolean
-  /**
-   * The RUNTIME injection variant, keyed only on (id, sourceKind): a managed skill must be verified this boot to be
-   * staged into a spawn; a `project` skill is not a platform snapshot and is not gated. True until activated.
-   */
-  isInjectable(skill: { readonly id: string; readonly sourceKind: 'managed' | 'project' }): boolean
-}
-
-/** Marks that a reverify pass re-activates the gate without clearing (the boot step already cleared it). */
-const keepVerified = Symbol('skill-boot-availability-keep-verified')
-interface ReactivatableSkillBootAvailability extends SkillBootAvailability {
-  readonly [keepVerified]: () => void
-}
-
-export function createSkillBootAvailability(): SkillBootAvailability {
-  /** Managed skillIds whose CURRENT snapshot passed integrity re-hash THIS boot. */
-  const verified = new Set<string>()
-  /** The gate only restricts once activated (production boot). */
-  let active = false
-  const availability: ReactivatableSkillBootAvailability = {
-    activate() {
-      verified.clear()
-      active = true
-    },
-    [keepVerified]() {
-      active = true
-    },
-    markVerified(skillId) {
-      verified.add(skillId)
-    },
-    unmarkVerified(skillId) {
-      verified.delete(skillId)
-    },
-    isAvailable(row) {
-      if (!active) return true
-      return (
-        (row.reservationState ?? 'ready') === 'ready' &&
-        row.versionState === 'snapshot-authoritative' &&
-        verified.has(row.id)
-      )
-    },
-    isInjectable(skill) {
-      if (!active) return true
-      if (skill.sourceKind === 'managed') return verified.has(skill.id)
-      return true
-    },
-  }
-  return Object.freeze(availability)
-}
 
 /** A handle no session attached an instance to (maintenance worker, CLI, tests): never gated, marks ignored. */
 const UNGATED: SkillBootAvailability = Object.freeze({
   activate() {
+    throw new Error('skill-boot-availability-unattached')
+  },
+  ensureActive() {
     throw new Error('skill-boot-availability-unattached')
   },
   markVerified: () => undefined,
@@ -142,12 +74,6 @@ export function attachSkillBootAvailability(
 /** The instance attached to `handle`'s database (its transactions share it); the ungated default when none is. */
 export function skillBootAvailabilityOf(handle: object): SkillBootAvailability {
   return databaseStateOf(handle, skillBootAvailabilityState).availability
-}
-
-function reactivate(availability: SkillBootAvailability): void {
-  const reactivatable = availability as Partial<ReactivatableSkillBootAvailability>
-  if (reactivatable[keepVerified] === undefined) availability.activate()
-  else reactivatable[keepVerified]()
 }
 
 interface ReverifySkill {
@@ -310,28 +236,13 @@ async function inspectManagedSnapshot(
       contentInlineBytes: Uint8Array | null
       contentHash: string | null
     }>
-    const current = versions.find((version) => version.versionIndex === skill.contentVersion)
-    if (current === undefined || current.contentHash === null) {
-      return reject('no current version row / hash')
-    }
-    const indices = versions.map((version) => version.versionIndex).sort((a, b) => a - b)
-    if (
-      indices.length !== skill.contentVersion ||
-      indices.some((version, offset) => version !== offset + 1)
-    ) {
-      return reject('version history is not the complete 1..contentVersion sequence')
-    }
-    const selected: { version: number; reference: string; contentHash: string }[] = []
-    for (const version of versions) {
-      if (version.contentHash === null) {
-        return reject(`version ${version.versionIndex} has no content hash`)
-      }
-      selected.push({
-        version: version.versionIndex,
-        reference: skillRowPath(version, skill.id, `version:${version.versionIndex}`)!,
-        contentHash: version.contentHash,
-      })
-    }
+    const defect = skillHistoryDefect(skill.contentVersion, versions)
+    if (defect !== null) return reject(defect)
+    const selected = versions.map((version) => ({
+      version: version.versionIndex,
+      reference: skillRowPath(version, skill.id, `version:${version.versionIndex}`)!,
+      contentHash: version.contentHash!,
+    }))
     const inspector = opts.snapshotInspector ?? createFileSkillSnapshotInspector(opts.appHome, db)
     return await inspector.inspect({
       skillId: skill.id,
@@ -373,7 +284,7 @@ export async function runBootSnapshotReverify(
   opts: BootVerifyOptions,
 ): Promise<{ verified: number; quarantined: number }> {
   const availability = opts.availability ?? skillBootAvailabilityOf(db)
-  reactivate(availability)
+  availability.ensureActive()
   const { skills } = tablesOf(db)
   const rows = (await db
     .select({

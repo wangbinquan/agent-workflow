@@ -33,10 +33,8 @@ import { describeV2Providers, emptyV2Content } from './helpers/rfc395V2Harness'
 import { frozenValues } from './helpers/rfc395V2/contentFixtures'
 import { V2MemorySink } from './helpers/rfc395V2MemorySink'
 import type { BootUpgradeCaptureInput } from '@/platform/persistence/migration/freeze/bootUpgradeEnvironment'
-import {
-  digestSortedTree,
-  hashDir,
-} from '@/modules/resource-catalog/infrastructure/legacy/skillHash'
+import { hashDir } from '@/modules/resource-catalog/infrastructure/legacy/skillHash'
+import { digestSortedTree } from '@/modules/resource-catalog/domain/skills/skillTreeDigest'
 
 const modes: readonly string[] = [
   'initial',

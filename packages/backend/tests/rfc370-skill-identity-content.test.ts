@@ -29,7 +29,7 @@ import { describeV2Providers, emptyV2Content } from './helpers/rfc395V2Harness'
 import { frozenValues } from './helpers/rfc395V2/contentFixtures'
 import { V2MemorySink } from './helpers/rfc395V2MemorySink'
 import type { BootUpgradeCaptureInput } from '@/platform/persistence/migration/freeze/bootUpgradeEnvironment'
-import { digestSortedTree } from '@/modules/resource-catalog/infrastructure/legacy/skillHash'
+import { digestSortedTree } from '@/modules/resource-catalog/domain/skills/skillTreeDigest'
 
 // Slowest case took 3.52 s on CI run 40433510287 including hooks (0.42 s before RFC-395 II-b); allow 20 s.
 ensureMinDefaultTimeout(20_000)

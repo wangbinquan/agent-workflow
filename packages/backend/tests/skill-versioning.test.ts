@@ -29,12 +29,12 @@ import {
   commitSkillVersion,
   diffSkillVersions,
   getSkillVersionContent,
-  gitStyleDirDiff,
   listSkillVersions,
   reconcileSkillLiveFiles,
   restoreSkillVersion,
 } from '../src/modules/resource-catalog/infrastructure/legacy/skillVersion'
-import type { SkillVersionTextEntry as TreeEntry } from '../src/modules/resource-catalog/application/skills/textView'
+import { gitStyleDirDiff } from '../src/modules/resource-catalog/domain/skills/skillTreeDiff'
+import type { SkillVersionTextEntry as TreeEntry } from '../src/modules/resource-catalog/domain/skills/skillTreeDiff'
 import { skillVersionRelPath } from '../src/platform/content/locations/skill'
 import { hashDir } from '../src/modules/resource-catalog/infrastructure/legacy/skillHash'
 

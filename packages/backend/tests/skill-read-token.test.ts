@@ -17,7 +17,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import {
   decodeSkillToken,
   encodeSkillToken,
-} from '../src/modules/resource-catalog/infrastructure/legacy/skillToken'
+} from '../src/modules/resource-catalog/domain/skills/skillToken'
 
 async function getSkill(db: PersistenceDb, name: string) {
   return (await listSkills(db)).find((skill) => skill.name === name) ?? null

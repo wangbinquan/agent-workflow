@@ -17,10 +17,8 @@ import { databaseSessionFor } from '../src/platform/persistence/databaseTransact
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import {
-  advancePhase,
-  type SkillOpKind,
-} from '../src/modules/resource-catalog/infrastructure/legacy/skillOperations'
+import { advancePhase } from '../src/modules/resource-catalog/infrastructure/legacy/skillOperations'
+import { type SkillOpKind } from '../src/modules/resource-catalog/domain/skills/skillOperationRecovery'
 import { activeSkillOperation, plantSkillOperation } from './helpers/skillOperation'
 import {
   recoverSkillOperations,

@@ -39,10 +39,12 @@ import { getSkill } from './helpers/resourceLookup'
 
 import {
   attachSkillBootAvailability,
-  createSkillBootAvailability,
   runBootSnapshotReverify,
-  type SkillBootAvailability,
 } from '../src/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
+import {
+  createSkillBootAvailability,
+  type SkillBootAvailability,
+} from '../src/modules/resource-catalog/domain/skills/skillBootAvailability'
 import { buildActor, type Actor } from './helpers/auth/actor'
 import type { SkillZipDecisionMap } from '@agent-workflow/shared'
 import { isVerified } from './helpers/skillBootAvailability'

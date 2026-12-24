@@ -15,7 +15,7 @@ import type {
   ResourcePackageSkillArtifactOwner,
 } from '../../application/package/artifactOwners'
 import { renderResourcePackageSkillMarkdown } from '../resourcePackageSkillDocument'
-import { preserveSkillMarkdownBytes } from '../skillMarkdown'
+import { preserveSkillMarkdownBytes } from '../../domain/skills/skillMarkdown'
 import { skillFilesRel, skillVersionRelPath } from '../legacy/skillIdentityPaths'
 import { skillBootAvailabilityOf } from '../legacy/skillBootVerify'
 import { resourcePackageSkillRecoveryDisposition } from '../../domain/resourcePackageSkillRecovery'

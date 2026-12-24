@@ -26,8 +26,11 @@ import type {
 } from '@/platform/persistence/migration/conversion/types'
 import { DATABASE_SKILL_ROOT } from '@/platform/content/locations/skill'
 import { unavailableSkillTreeColumns } from '@/platform/content/migration/skillContent'
-import { recoveryDirection, type RecoveryDirection } from '../legacy/skillOpRecovery'
-import type { SkillOpKind, SkillOpPhase } from '../legacy/skillOperations'
+import {
+  recoveryDirection,
+  type RecoveryDirection,
+} from '../../domain/skills/skillOperationRecovery'
+import type { SkillOpKind, SkillOpPhase } from '../../domain/skills/skillOperationRecovery'
 import {
   SkillBootFactSchema,
   skillBootFactId,

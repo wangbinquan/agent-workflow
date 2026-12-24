@@ -7,7 +7,7 @@ import { ulid } from 'ulid'
 import { buildActor } from './helpers/auth/actor'
 import { AuthorityClaimRegistry, DirectOperationContextFactory } from './helpers/operationContext'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
-import { decodeSkillToken } from '@/modules/resource-catalog/infrastructure/legacy/skillToken'
+import { decodeSkillToken } from '@/modules/resource-catalog/domain/skills/skillToken'
 import type {
   CatalogSelectorKind,
   ResourceCatalogCursor,

@@ -37,7 +37,7 @@ import {
   ValidationError,
   staleConflictError,
 } from '@/platform/errors/domainErrors'
-import { encodeSkillToken } from '../../application/skills/skillToken'
+import { encodeSkillToken } from '../../domain/skills/skillToken'
 import type { IntentResourceType } from '@agent-workflow/shared'
 import type { VersionedIntentResourceChangesetPlan } from '../../public/types'
 import { loadAgentPersistenceRow } from '../agentPersistence'

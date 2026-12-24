@@ -5,7 +5,7 @@
 // 字节）由各场景的工件 owner 暂存与发布，参与者只写行。
 
 import type { SkillVersionSource } from '@agent-workflow/shared'
-import type { SkillVersionCompositeExpectation } from '../../domain/skillVersionCommit'
+import type { SkillVersionCompositeExpectation } from '../../domain/skills/skillVersionCommit'
 
 export type SkillContentKind = 'local-file' | 'database-bytes'
 

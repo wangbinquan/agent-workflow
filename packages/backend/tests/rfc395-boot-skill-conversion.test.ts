@@ -16,7 +16,7 @@ import {
   SkillBootFactSchema,
   type FrozenSkillTree,
 } from '@/modules/resource-catalog/infrastructure/migration/skillBootFacts'
-import { digestSortedTree } from '@/modules/resource-catalog/infrastructure/legacy/skillHash'
+import { digestSortedTree } from '@/modules/resource-catalog/domain/skills/skillTreeDigest'
 import {
   createBootUpgradeFacts,
   bootUpgradeEffectsFromRecords,

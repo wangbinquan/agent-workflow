@@ -19,8 +19,8 @@ import type {
   OpRecoveryHandler,
   SkillOpFsOptions,
 } from '@/modules/resource-catalog/infrastructure/legacy/skillOpRecoveryDriver'
+import { decodeSkillOperationIdentity } from '../../domain/skills/skillOperationRecovery'
 import {
-  decodeSkillOperationIdentity,
   legacySkillRootAbs,
   skillRootAbs,
 } from '@/modules/resource-catalog/infrastructure/legacy/skillIdentityPaths'

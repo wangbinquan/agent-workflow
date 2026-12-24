@@ -17,10 +17,12 @@ import { createManagedSkill } from '@/modules/resource-catalog/infrastructure/le
 import { reconcileSkillLiveFiles } from '@/modules/resource-catalog/infrastructure/legacy/skillVersion'
 import {
   attachSkillBootAvailability,
-  createSkillBootAvailability,
   runBootSnapshotReverify,
-  type SkillBootAvailability,
 } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
+import {
+  createSkillBootAvailability,
+  type SkillBootAvailability,
+} from '@/modules/resource-catalog/domain/skills/skillBootAvailability'
 import { createFileSkillLifecycleContentStore } from '@/modules/resource-catalog/infrastructure/local/fileSkillLifecycleContentStore'
 import { describeEachProvider } from './helpers/eachProvider'
 import { isVerified } from './helpers/skillBootAvailability'

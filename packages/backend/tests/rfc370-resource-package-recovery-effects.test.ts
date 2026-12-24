@@ -26,10 +26,8 @@ import {
   selectedResourcePackageRecoveryEffects,
   withResourcePackageRecoveryEffects,
 } from '@/modules/resource-catalog/infrastructure/recoveryContentEffects'
-import {
-  attachSkillBootAvailability,
-  createSkillBootAvailability,
-} from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
+import { attachSkillBootAvailability } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
+import { createSkillBootAvailability } from '@/modules/resource-catalog/domain/skills/skillBootAvailability'
 import { describeEachProvider } from './helpers/eachProvider'
 import { composeStandaloneResourcePackageApplyMaintenance } from './helpers/resourceCatalog'
 import { isVerified } from './helpers/skillBootAvailability'

@@ -22,10 +22,8 @@ import { join, resolve } from 'node:path'
 import { ulid } from 'ulid'
 
 import { composeSkillCatalogBoot } from '@/modules/resource-catalog/composition/skillCatalogBoot'
-import {
-  attachSkillBootAvailability,
-  createSkillBootAvailability,
-} from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
+import { attachSkillBootAvailability } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
+import { createSkillBootAvailability } from '@/modules/resource-catalog/domain/skills/skillBootAvailability'
 import {
   createManagedSkill,
   listSkills,

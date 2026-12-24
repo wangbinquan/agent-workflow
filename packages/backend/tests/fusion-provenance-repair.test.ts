@@ -3,7 +3,7 @@
 import { expect, test } from 'bun:test'
 import { conversion as fusion } from '@/modules/knowledge-evolution/infrastructure/migration/fusionProvenanceRule'
 import { conversion as memory } from '@/modules/memory/infrastructure/migration/legacyBootMemoryRule'
-import { encodeSkillToken } from '@/modules/resource-catalog/application/skills/skillToken'
+import { encodeSkillToken } from '@/modules/resource-catalog/domain/skills/skillToken'
 import { skillBootIdentityFacts } from '@/platform/persistence/migration/conversion/bootUpgradeFacts'
 import { memoryIds } from '@/platform/persistence/migration/conversion/generic/references'
 import { runConversion } from '@/platform/persistence/migration/conversion/engine'

@@ -31,11 +31,11 @@ import { buildActor, type Actor } from './helpers/auth/actor'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { createManagedSkillWithFiles } from '@/modules/resource-catalog/infrastructure/legacy/skill'
 import { getSkillById, listSkills } from '@/modules/resource-catalog/infrastructure/legacy/skill'
+import { attachSkillBootAvailability } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 import {
-  attachSkillBootAvailability,
   createSkillBootAvailability,
   type SkillBootAvailability,
-} from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
+} from '@/modules/resource-catalog/domain/skills/skillBootAvailability'
 import { parseResourcePackage } from '@/modules/resource-catalog/application/package/parse'
 import { describeEachProvider } from './helpers/eachProvider'
 import { commitResourcePackageForTest } from './helpers/resourcePackageApply'

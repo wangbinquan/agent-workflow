@@ -34,11 +34,13 @@ import {
 import { getSkill } from './helpers/resourceLookup'
 import {
   attachSkillBootAvailability,
-  createSkillBootAvailability,
   runBootSnapshotReverify,
   verifyManagedSnapshot,
-  type SkillBootAvailability,
 } from '../src/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
+import {
+  createSkillBootAvailability,
+  type SkillBootAvailability,
+} from '../src/modules/resource-catalog/domain/skills/skillBootAvailability'
 
 import { hashDir } from '../src/modules/resource-catalog/infrastructure/legacy/skillHash'
 import {

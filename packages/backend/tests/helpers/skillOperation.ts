@@ -11,8 +11,8 @@ import {
   acquireOpLocks,
   listActiveOps,
   type SkillOperationRow,
-  type SkillOpKind,
 } from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
+import { type SkillOpKind } from '@/modules/resource-catalog/domain/skills/skillOperationRecovery'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'

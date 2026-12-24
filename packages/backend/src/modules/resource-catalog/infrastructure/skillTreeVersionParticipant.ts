@@ -18,7 +18,8 @@ import type {
   SkillTreeVersionStageRequest,
   SkillVersionCommitHooks,
 } from '../public/participants'
-import { skillMainDescription, type SkillVersionFsOptions } from './legacy/skillVersion'
+import { type SkillVersionFsOptions } from './legacy/skillVersion'
+import { skillMainDescription } from '../domain/skills/skillMarkdown'
 import { skillApplyContentFor } from './skillApplyContent'
 import { createSkillApplyScene } from './skillAtomicApply'
 

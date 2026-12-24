@@ -37,7 +37,7 @@ import {
   decodeSkillToken,
   encodeSkillToken,
   skillTokenMatches,
-} from '@/modules/resource-catalog/infrastructure/legacy/skillToken'
+} from '@/modules/resource-catalog/domain/skills/skillToken'
 import {
   commitSkillVersion,
   type SkillVersionFsOptions,
@@ -48,7 +48,7 @@ import { listWritableGrantedResourceIds } from '@/modules/resource-catalog/infra
 import { ConflictError } from '@/platform/errors/domainErrors'
 import { decodeZip } from '../../domain/zipArchive'
 import { createLogger } from '@/platform/logging/logger'
-import { preserveSkillMarkdownBytes, renderSkillMarkdown } from '../skillMarkdown'
+import { preserveSkillMarkdownBytes, renderSkillMarkdown } from '../../domain/skills/skillMarkdown'
 import type { SkillCreationContentStore } from '../../application/skills/creationContentStore'
 
 const log = createLogger('skill-zip')

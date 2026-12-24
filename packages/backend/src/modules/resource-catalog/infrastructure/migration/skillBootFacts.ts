@@ -1,7 +1,7 @@
 import { lstat, readdir, readFile, realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { z } from 'zod'
-import { digestSortedTree } from '../legacy/skillHash'
+import { digestSortedTree } from '../../domain/skills/skillTreeDigest'
 import { decodeLegacySkillBytes } from '@/platform/content/migration/skillContent'
 import { DATABASE_SKILL_ROOT, rebaseSkillOperationPath } from '@/platform/content/locations/skill'
 import { bytesDigest, valueDigest } from '@/platform/persistence/migration/conversion/digest'
