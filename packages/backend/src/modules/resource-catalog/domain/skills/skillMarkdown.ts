@@ -48,8 +48,8 @@ export function preserveSkillMarkdownBytes(
   next: string,
 ): string {
   if (previous === undefined || previous === null) return next
-  const a = parseFrontmatter(previous.replace(/^\uFEFF/, ''))
-  const b = parseFrontmatter(next.replace(/^\uFEFF/, ''))
+  const a = parseFrontmatter(previous)
+  const b = parseFrontmatter(next)
   return canonicalJson(a.data) === canonicalJson(b.data) &&
     comparableBody(a.body) === comparableBody(b.body)
     ? previous
@@ -104,6 +104,6 @@ export function savedSkillDocument(
  */
 export function skillMainDescription(main: string | null): string {
   if (main === null) return ''
-  const { description } = parseFrontmatter(main.replace(/^\uFEFF/, '')).data
+  const { description } = parseFrontmatter(main).data
   return typeof description === 'string' ? description : ''
 }

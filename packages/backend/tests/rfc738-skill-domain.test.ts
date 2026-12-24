@@ -87,6 +87,12 @@ describe('SKILL.md as the pages show it', () => {
     expect(skillMarkdownView('')).toEqual({ description: null, bodyMd: '', frontmatterExtra: {} })
   })
 
+  test('a byte order mark in front is no part of the text', () => {
+    const text = '---\nname: n\ndescription: D\nlicense: MIT\n---\nB'
+    expect(skillMarkdownView(`\uFEFF${text}`)).toEqual(skillMarkdownView(text))
+    expect(skillMarkdownView('\uFEFFonly words').bodyMd).toBe('only words')
+  })
+
   test('a save keeps what it does not bring, and what it brings empty is empty', () => {
     const shown = {
       name: 'n',
@@ -109,7 +115,7 @@ describe('SKILL.md as the pages show it', () => {
     expect(skillMainDescription('no frontmatter')).toBe('')
     expect(skillMainDescription('---\nname: n\ndescription: D\n---\nB')).toBe('D')
     expect(skillMainDescription('---\nname: n\ndescription: [a]\n---\nB')).toBe('')
-    // A byte order mark in front of the frontmatter does not hide it here, whichever store the text came from.
+    // A byte order mark in front of the frontmatter does not hide it.
     expect(skillMainDescription('\uFEFF---\nname: n\ndescription: D\n---\nB')).toBe('D')
   })
 })

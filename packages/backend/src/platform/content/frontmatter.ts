@@ -10,7 +10,9 @@ export interface FrontmatterDoc {
 
 const FRONTMATTER_RE = /^---\s*\r?\n([\s\S]*?)\r?\n---\s*\r?\n?([\s\S]*)$/
 
-export function parseFrontmatter(input: string): FrontmatterDoc {
+export function parseFrontmatter(raw: string): FrontmatterDoc {
+  // A byte order mark says how the file is encoded. It is no part of the text, and some editors put one in front.
+  const input = raw.replace(/^\uFEFF/, '')
   const m = input.match(FRONTMATTER_RE)
   if (!m) return { data: {}, body: input }
   const yaml = m[1] ?? ''

@@ -581,25 +581,30 @@ describe('save', () => {
 
   test('the bytes stay as they are when the save changes nothing', async () => {
     const old = '---\ndescription:   "shown description"\nname: alpha\n---\n\nold body\n\n'
-    for (const start of ['', '\uFEFF']) {
-      const world = skillWorld()
-      world.textBom = 'strip'
-      world.main = bytes(start + old)
-      await save(world, { bodyMd: 'old body', description: 'shown description' })
-      expect(written(world)).toBe(start + old)
-    }
+    for (const textBom of ['strip', 'preserve'] as const)
+      for (const start of ['', '\uFEFF']) {
+        const world = skillWorld()
+        world.textBom = textBom
+        world.main = bytes(start + old)
+        await save(world, { bodyMd: 'old body', description: 'shown description' })
+        expect(written(world)).toBe(start + old)
+      }
   })
 
-  test('behind a byte order mark the rest of the frontmatter survives where the pages strip the mark', async () => {
+  // On a deployment that keeps skills on disk the mark used to hide the frontmatter: the page showed it as the body, and
+  // a save put a second one in front of it.
+  test('behind a byte order mark the rest of the frontmatter survives, wherever the skill is kept', async () => {
     const old =
       '\uFEFF---\nname: alpha\ndescription: shown description\nlicense: MIT\n---\nold body\n'
-    const stripped = skillWorld()
-    stripped.textBom = 'strip'
-    stripped.main = bytes(old)
-    await save(stripped, { bodyMd: 'new' })
-    expect(written(stripped)).toBe(
-      '---\nname: alpha\ndescription: shown description\nlicense: MIT\n---\nnew',
-    )
+    for (const textBom of ['strip', 'preserve'] as const) {
+      const world = skillWorld()
+      world.textBom = textBom
+      world.main = bytes(old)
+      await save(world, { bodyMd: 'new' })
+      expect(written(world)).toBe(
+        '---\nname: alpha\ndescription: shown description\nlicense: MIT\n---\nnew',
+      )
+    }
   })
 
   test('a skill without a SKILL.md is repaired by saving it', async () => {

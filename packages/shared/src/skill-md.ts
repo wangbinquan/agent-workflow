@@ -64,8 +64,10 @@ function trimBody(body: string): string {
   return body.replace(/^[\s\r\n]+/, '').replace(/[\s\r\n]+$/, '')
 }
 
-export function parseSkillMarkdown(raw: string): SkillMarkdownParseResult {
+export function parseSkillMarkdown(text: string): SkillMarkdownParseResult {
   const warnings: string[] = []
+  // A byte order mark says how the file is encoded; it is no part of the text.
+  const raw = text.replace(/^\uFEFF/, '')
   const match = raw.match(FRONTMATTER_RE)
   const hadFrontmatter = match !== null
 

@@ -190,6 +190,12 @@ describeEachProvider('RFC-359 W8 —— 资源包技能树读出的双引擎对�
     expect(byPath.get('assets/logo.txt')).toBe('LOGO-BYTES')
   })
 
+  test('SKILL.md 以字节序标记（BOM）开头：frontmatter 照样认得出，导出的正文里没有它', async () => {
+    const tree = await readTree(await seed({ live: { 'SKILL.md': `\uFEFF${SKILL_MD}` } }))
+    expect(tree.frontmatterExtra).toEqual({ license: 'MIT' })
+    expect(tree.bodyMd).toBe('# 树读出对拍')
+  })
+
   test('差异①：内容版本快照存在时，导出的是权威快照而不是活动目录（RFC-170 G1-1）', async () => {
     const appHome = await seed({
       contentVersion: 3,

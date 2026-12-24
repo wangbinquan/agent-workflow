@@ -604,7 +604,7 @@
       },
       {
         "call": "begins with a byte order mark",
-        "answer": "ok 1772bde7070ebcd2",
+        "answer": "ok 3e3e963976719568",
         "steps": "2 [content.readMain] 2",
         "sqlite": {
           "digest": "c84924fa6391cf45"
@@ -615,98 +615,96 @@
       },
       {
         "call": "begins with one, and nothing is given",
-        "answer": "ok 0fa58801bb32f301",
-        "files": "eea23858d9449daf",
+        "answer": "ok 3e3e963976719568",
         "sqlite": {
-          "steps": "5 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 4 [content.readMain] 2",
-          "digest": "241dfb0b8732d9bc",
-          "rows": "a6c84887f05543dd"
+          "steps": "5 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.discardStage] 1 c 1 c 2 c 1 c 3 c 4 [content.readMain] 2",
+          "digest": "1f6ade2153d64321",
+          "rows": "e18dbe1b7536375b"
         },
         "postgresql": {
-          "steps": "5 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6 [content.readMain] 2",
-          "digest": "17ffb7b2fdc4b0d0",
-          "rows": "5a1c153574683c06"
+          "steps": "5 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.discardStage] 1 c 2 c 3 c 2 c 4 c 6 [content.readMain] 2",
+          "digest": "dd7ee06b35bc61d8",
+          "rows": "3d6c73c2f3f692f8"
         }
       },
       {
         "call": "begins with one, and nothing changes",
-        "answer": "ok 4264bb4410f1fbb7",
-        "files": "444b61d6fd15cc8a",
+        "answer": "ok ccdeafdeecf29c91",
         "sqlite": {
-          "steps": "2 [content.readMain] 6 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 4 [content.readMain] 2",
-          "digest": "fa9801abb8324632",
-          "rows": "1b851f2126b57720"
+          "steps": "2 [content.readMain] 6 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.discardStage] 1 c 1 c 2 c 1 c 3 c 4 [content.readMain] 2",
+          "digest": "3f2f2a88663c9710",
+          "rows": "abe8937d0a3fe79b"
         },
         "postgresql": {
-          "steps": "2 [content.readMain] 6 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6 [content.readMain] 2",
-          "digest": "961c88a8d0385701",
-          "rows": "3433dcb4715625b0"
+          "steps": "2 [content.readMain] 6 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.discardStage] 1 c 2 c 3 c 2 c 4 c 6 [content.readMain] 2",
+          "digest": "16adef63e7e2b879",
+          "rows": "eddfe934ecf01259"
         }
       },
       {
         "call": "begins with one, and the body changes",
-        "answer": "ok 178f916abe074be5",
-        "files": "5567597b6f458603",
+        "answer": "ok b57202d44c114736",
+        "files": "1d047e90f5aabc2d",
         "sqlite": {
           "steps": "5 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 4 [content.readMain] 2",
-          "digest": "81d2ee2efb7d9d83",
-          "rows": "bd59898e4888a669"
+          "digest": "0877d0785c0c0fab",
+          "rows": "0bddf8805d91a3f6"
         },
         "postgresql": {
           "steps": "5 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6 [content.readMain] 2",
-          "digest": "2a128b3e7107ff3c",
-          "rows": "47973d1fa59604ae"
+          "digest": "e8dfe99d1e6e08c9",
+          "rows": "0cd61875fdfaf487"
         }
       },
       {
         "call": "and what is left of it",
-        "answer": "ok 178f916abe074be5",
+        "answer": "ok b57202d44c114736",
         "steps": "2 [content.readMain] 2",
         "sqlite": {
-          "digest": "fbd60dbfe831d0e3"
+          "digest": "53f09b656a4e4559"
         },
         "postgresql": {
-          "digest": "ffdb55f16e8e49ba"
+          "digest": "b374ef661224c19c"
         }
       },
       {
         "call": "begins with one, and an archive is imported over it",
-        "answer": "ok 0906182590be830f",
-        "files": "a6f23f329279db10",
+        "answer": "ok 21a04c61ba1d78a4",
+        "files": "89fec76994251ba5",
         "sqlite": {
           "steps": "4 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 2 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 4",
-          "digest": "c19cbbac2a59bb58",
-          "rows": "8de22b48a6fcc2af"
+          "digest": "94eeab9658862ff0",
+          "rows": "b78564ff5e7510f1"
         },
         "postgresql": {
           "steps": "4 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 2 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6",
-          "digest": "ad236e072a3c10f9",
-          "rows": "b5aa2f59bdacaaa1"
+          "digest": "fc0961b9b48b472b",
+          "rows": "0249740918a09a3a"
         }
       },
       {
         "call": "and what the import left",
-        "answer": "ok 957387ba91409d83",
+        "answer": "ok 3e986adcb54109e2",
         "steps": "2 [content.readMain] 2",
         "sqlite": {
-          "digest": "5c8d5878a62eadd0"
+          "digest": "bbc913a908cc4c1b"
         },
         "postgresql": {
-          "digest": "d3cace94f14eb206"
+          "digest": "0bf8cb107e725db6"
         }
       },
       {
         "call": "begins with one, and an archive with the same words is imported over it",
-        "answer": "ok 63d8d9923eb92aa7",
+        "answer": "ok 95319c8082670bf7",
         "sqlite": {
           "steps": "4 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.discardStage] 1 c 1 c 2 c 1 c 3 c 4",
-          "digest": "9d2a8f71414da781",
-          "rows": "df372ce6b4e5efcb"
+          "digest": "0ffe86124fcd5909",
+          "rows": "ffb3d3aaba8150f4"
         },
         "postgresql": {
           "steps": "4 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.discardStage] 1 c 2 c 3 c 2 c 4 c 6",
-          "digest": "0d40864ff7003423",
-          "rows": "9a214c85c281924e"
+          "digest": "feb0b893d1906c09",
+          "rows": "fd40cfb0357cef28"
         }
       },
       {
@@ -714,13 +712,13 @@
         "answer": "ok 3971ab2253e4b0af",
         "sqlite": {
           "steps": "2 [content.readMain] 6 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.discardStage] 1 c 1 c 2 c 1 c 3 c 4 [content.readMain] 2",
-          "digest": "d67986c73b4ad29a",
-          "rows": "55dc31fcc55a9ae7"
+          "digest": "4a3290d1cc2b6f89",
+          "rows": "1db49b29d90baa05"
         },
         "postgresql": {
           "steps": "2 [content.readMain] 6 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.discardStage] 1 c 2 c 3 c 2 c 4 c 6 [content.readMain] 2",
-          "digest": "d6129ae54323b547",
-          "rows": "aa1d27a746f5ea2a"
+          "digest": "9574b0a6af0e7a49",
+          "rows": "4ab2856270cfc9c9"
         }
       },
       {
@@ -729,28 +727,28 @@
         "files": "87a94aed3bc24b72",
         "sqlite": {
           "steps": "4 [content.readMain] 1 [-- after content.readMain: something else happens] 38",
-          "digest": "543101e5ebbc06c5",
-          "rows": "a2ed66576cf94590"
+          "digest": "ef2ce8fb7dfa65bf",
+          "rows": "79030cfb47ecc759"
         },
         "postgresql": {
           "steps": "4 [content.readMain] 1 [-- after content.readMain: something else happens] 51",
-          "digest": "3cbf658f1f9ff557",
-          "rows": "944b01decad5993b"
+          "digest": "8bfd72bda5235891",
+          "rows": "51ed25eb425effa8"
         }
       },
       {
         "call": "cannot be read, and an archive is imported over it",
-        "answer": "ok e3f49b2abf355f19",
+        "answer": "ok bd45c1919e1e134a",
         "files": "b5ee13aec324cf77",
         "sqlite": {
           "steps": "4 [-- before content.readMain: something else happens] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 2 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 4",
-          "digest": "213e695d7b8398c4",
-          "rows": "d2890d6e81654717"
+          "digest": "118ef82609de072f",
+          "rows": "c44cfaa496343af8"
         },
         "postgresql": {
           "steps": "4 [-- before content.readMain: something else happens] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 2 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6",
-          "digest": "23418a927e4f0bf1",
-          "rows": "80f3e412f1fdad70"
+          "digest": "fea168f6265521aa",
+          "rows": "051fe0a767d39da4"
         }
       },
       {
@@ -4462,7 +4460,7 @@
       },
       {
         "call": "begins with a byte order mark",
-        "answer": "ok 1772bde7070ebcd2",
+        "answer": "ok 3e3e963976719568",
         "steps": "2 [content.readMain] 2",
         "sqlite": {
           "digest": "c84924fa6391cf45"
@@ -4473,98 +4471,96 @@
       },
       {
         "call": "begins with one, and nothing is given",
-        "answer": "ok 0fa58801bb32f301",
-        "files": "eea23858d9449daf",
+        "answer": "ok 3e3e963976719568",
         "sqlite": {
-          "steps": "5 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 4 [content.readMain] 2",
-          "digest": "241dfb0b8732d9bc",
-          "rows": "a6c84887f05543dd"
+          "steps": "5 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.discardStage] 1 c 1 c 2 c 1 c 3 c 4 [content.readMain] 2",
+          "digest": "1f6ade2153d64321",
+          "rows": "e18dbe1b7536375b"
         },
         "postgresql": {
-          "steps": "5 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6 [content.readMain] 2",
-          "digest": "17ffb7b2fdc4b0d0",
-          "rows": "5a1c153574683c06"
+          "steps": "5 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.discardStage] 1 c 2 c 3 c 2 c 4 c 6 [content.readMain] 2",
+          "digest": "dd7ee06b35bc61d8",
+          "rows": "3d6c73c2f3f692f8"
         }
       },
       {
         "call": "begins with one, and nothing changes",
-        "answer": "ok 4264bb4410f1fbb7",
-        "files": "444b61d6fd15cc8a",
+        "answer": "ok ccdeafdeecf29c91",
         "sqlite": {
-          "steps": "2 [content.readMain] 6 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 4 [content.readMain] 2",
-          "digest": "fa9801abb8324632",
-          "rows": "1b851f2126b57720"
+          "steps": "2 [content.readMain] 6 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.discardStage] 1 c 1 c 2 c 1 c 3 c 4 [content.readMain] 2",
+          "digest": "3f2f2a88663c9710",
+          "rows": "abe8937d0a3fe79b"
         },
         "postgresql": {
-          "steps": "2 [content.readMain] 6 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6 [content.readMain] 2",
-          "digest": "961c88a8d0385701",
-          "rows": "3433dcb4715625b0"
+          "steps": "2 [content.readMain] 6 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.discardStage] 1 c 2 c 3 c 2 c 4 c 6 [content.readMain] 2",
+          "digest": "16adef63e7e2b879",
+          "rows": "eddfe934ecf01259"
         }
       },
       {
         "call": "begins with one, and the body changes",
-        "answer": "ok 178f916abe074be5",
-        "files": "5567597b6f458603",
+        "answer": "ok b57202d44c114736",
+        "files": "1d047e90f5aabc2d",
         "sqlite": {
           "steps": "5 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 4 [content.readMain] 2",
-          "digest": "81d2ee2efb7d9d83",
-          "rows": "bd59898e4888a669"
+          "digest": "0877d0785c0c0fab",
+          "rows": "0bddf8805d91a3f6"
         },
         "postgresql": {
           "steps": "5 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6 [content.readMain] 2",
-          "digest": "2a128b3e7107ff3c",
-          "rows": "47973d1fa59604ae"
+          "digest": "e8dfe99d1e6e08c9",
+          "rows": "0cd61875fdfaf487"
         }
       },
       {
         "call": "and what is left of it",
-        "answer": "ok 178f916abe074be5",
+        "answer": "ok b57202d44c114736",
         "steps": "2 [content.readMain] 2",
         "sqlite": {
-          "digest": "fbd60dbfe831d0e3"
+          "digest": "53f09b656a4e4559"
         },
         "postgresql": {
-          "digest": "ffdb55f16e8e49ba"
+          "digest": "b374ef661224c19c"
         }
       },
       {
         "call": "begins with one, and an archive is imported over it",
-        "answer": "ok 0906182590be830f",
-        "files": "a6f23f329279db10",
+        "answer": "ok 21a04c61ba1d78a4",
+        "files": "89fec76994251ba5",
         "sqlite": {
           "steps": "4 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 2 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 4",
-          "digest": "c19cbbac2a59bb58",
-          "rows": "8de22b48a6fcc2af"
+          "digest": "94eeab9658862ff0",
+          "rows": "b78564ff5e7510f1"
         },
         "postgresql": {
           "steps": "4 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 2 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6",
-          "digest": "ad236e072a3c10f9",
-          "rows": "b5aa2f59bdacaaa1"
+          "digest": "fc0961b9b48b472b",
+          "rows": "0249740918a09a3a"
         }
       },
       {
         "call": "and what the import left",
-        "answer": "ok 957387ba91409d83",
+        "answer": "ok 3e986adcb54109e2",
         "steps": "2 [content.readMain] 2",
         "sqlite": {
-          "digest": "5c8d5878a62eadd0"
+          "digest": "bbc913a908cc4c1b"
         },
         "postgresql": {
-          "digest": "d3cace94f14eb206"
+          "digest": "0bf8cb107e725db6"
         }
       },
       {
         "call": "begins with one, and an archive with the same words is imported over it",
-        "answer": "ok 63d8d9923eb92aa7",
+        "answer": "ok 95319c8082670bf7",
         "sqlite": {
           "steps": "4 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.discardStage] 1 c 1 c 2 c 1 c 3 c 4",
-          "digest": "9d2a8f71414da781",
-          "rows": "df372ce6b4e5efcb"
+          "digest": "0ffe86124fcd5909",
+          "rows": "ffb3d3aaba8150f4"
         },
         "postgresql": {
           "steps": "4 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.discardStage] 1 c 2 c 3 c 2 c 4 c 6",
-          "digest": "0d40864ff7003423",
-          "rows": "9a214c85c281924e"
+          "digest": "feb0b893d1906c09",
+          "rows": "fd40cfb0357cef28"
         }
       },
       {
@@ -4572,13 +4568,13 @@
         "answer": "ok 3971ab2253e4b0af",
         "sqlite": {
           "steps": "2 [content.readMain] 6 [content.readMain] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.discardStage] 1 c 1 c 2 c 1 c 3 c 4 [content.readMain] 2",
-          "digest": "d67986c73b4ad29a",
-          "rows": "55dc31fcc55a9ae7"
+          "digest": "4a3290d1cc2b6f89",
+          "rows": "1db49b29d90baa05"
         },
         "postgresql": {
           "steps": "2 [content.readMain] 6 [content.readMain] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.discardStage] 1 c 2 c 3 c 2 c 4 c 6 [content.readMain] 2",
-          "digest": "d6129ae54323b547",
-          "rows": "aa1d27a746f5ea2a"
+          "digest": "9574b0a6af0e7a49",
+          "rows": "4ab2856270cfc9c9"
         }
       },
       {
@@ -4587,28 +4583,28 @@
         "files": "87a94aed3bc24b72",
         "sqlite": {
           "steps": "4 [content.readMain] 1 [-- after content.readMain: something else happens] 38",
-          "digest": "543101e5ebbc06c5",
-          "rows": "a2ed66576cf94590"
+          "digest": "ef2ce8fb7dfa65bf",
+          "rows": "79030cfb47ecc759"
         },
         "postgresql": {
           "steps": "4 [content.readMain] 1 [-- after content.readMain: something else happens] 51",
-          "digest": "3cbf658f1f9ff557",
-          "rows": "944b01decad5993b"
+          "digest": "8bfd72bda5235891",
+          "rows": "51ed25eb425effa8"
         }
       },
       {
         "call": "cannot be read, and an archive is imported over it",
-        "answer": "ok e3f49b2abf355f19",
+        "answer": "ok bd45c1919e1e134a",
         "files": "b5ee13aec324cf77",
         "sqlite": {
           "steps": "4 [-- before content.readMain: something else happens] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 2 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 4",
-          "digest": "213e695d7b8398c4",
-          "rows": "d2890d6e81654717"
+          "digest": "118ef82609de072f",
+          "rows": "c44cfaa496343af8"
         },
         "postgresql": {
           "steps": "4 [-- before content.readMain: something else happens] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 2 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6",
-          "digest": "23418a927e4f0bf1",
-          "rows": "80f3e412f1fdad70"
+          "digest": "fea168f6265521aa",
+          "rows": "051fe0a767d39da4"
         }
       },
       {

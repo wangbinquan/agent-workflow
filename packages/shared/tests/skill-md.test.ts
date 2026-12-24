@@ -72,6 +72,15 @@ describe('parseSkillMarkdown', () => {
     expect(r.bodyMd).toBe('first\n\nsecond')
   })
 
+  test('a byte order mark in front hides nothing and is no part of the body', () => {
+    const marked = parseSkillMarkdown('\uFEFF---\nname: foo\ndescription: bar\n---\nbody\n')
+    expect(marked).toEqual(parseSkillMarkdown('---\nname: foo\ndescription: bar\n---\nbody\n'))
+    expect(parseSkillMarkdown('\uFEFFjust a body\n')).toMatchObject({
+      hadFrontmatter: false,
+      bodyMd: 'just a body',
+    })
+  })
+
   test('CRLF line endings parse correctly', () => {
     const r = parseSkillMarkdown('---\r\nname: foo\r\ndescription: bar\r\n---\r\nbody\r\n')
     expect(r.name).toBe('foo')
