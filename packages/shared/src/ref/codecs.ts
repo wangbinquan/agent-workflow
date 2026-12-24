@@ -154,7 +154,7 @@ export function encodeCallRef(ref: ResourceRefAst): CallRefWire | null {
 const BUNDLE_LOCAL_RE = /^local:([a-z0-9][a-z0-9_-]{0,63})$/
 const BUNDLE_EXTERNAL_RE = /^external:([A-Za-z0-9._:#/-]{1,128})$/
 
-/** `builtin:<type>/<name>` —— 只有 agent / workflow 两张表有 `builtin` 列。 */
+/** `builtin:<type>/<name>` —— 框架自带的行只有代理和工作流两类。 */
 const BUNDLE_BUILTIN_RE = /^builtin:(agent|workflow)\/(\S{1,256})$/
 
 export function decodeBundleIdentityRef(wire: string): ResourceRefAst | null {

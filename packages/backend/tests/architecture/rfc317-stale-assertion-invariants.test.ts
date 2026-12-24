@@ -24,6 +24,7 @@ import { resolve } from 'node:path'
 import ts from 'typescript'
 import { ACL_RESOURCE_TYPES } from '@agent-workflow/shared'
 import { packageSrcUnits, type SourceUnit } from './census'
+import { sourceComments } from './sourceComments'
 
 const REPO_ROOT = resolve(import.meta.dir, '../../../..')
 
@@ -35,33 +36,17 @@ const CORPUS: SourceUnit[] = [
 /** 规则③（施工期注释）与包无关，前端同样会留下分期说明，语料取全仓生产源码。 */
 const CORPUS_ALL: SourceUnit[] = [...CORPUS, ...packageSrcUnits(REPO_ROOT, 'frontend')]
 
-/**
- * 一个文件里的全部注释文本（**已剥掉引号内的历史措辞**）。
- *
- * 用 TS scanner 而不是正则：`docs/dev-gotchas.md` 记着 RFC-317 B1-a 的实撞——
- * 非贪婪块注释正则会从字符串字面量里的 `/*` 一路吃到下一个 `*` + `/`，
- * 吞掉几百行真代码。scanner 认的是词法，对字符串天然免疫。
- */
+/** 一个文件里的全部注释文本（**已剥掉引号内的历史措辞**）。 */
 function commentText(unit: SourceUnit): string {
-  const scanner = ts.createScanner(ts.ScriptTarget.Latest, false, ts.LanguageVariant.Standard)
-  scanner.setText(unit.text)
-  const parts: string[] = []
-  let token = scanner.scan()
-  while (token !== ts.SyntaxKind.EndOfFileToken) {
-    if (
-      token === ts.SyntaxKind.SingleLineCommentTrivia ||
-      token === ts.SyntaxKind.MultiLineCommentTrivia
-    ) {
-      parts.push(scanner.getTokenText())
-    }
-    token = scanner.scan()
-  }
-  return stripQuoted(parts.join('\n'))
+  return stripQuoted(
+    sourceComments(unit.source)
+      .map((comment) => comment.text)
+      .join('\n'),
+  )
 }
 
 /**
- * 一个文件里的注释**按块**切分（连续的注释 token 之间只隔空白 ⇒ 同一块），
- * 每块已剥引号。
+ * 一个文件里的注释**按块**切分（连续的注释之间只隔空白 ⇒ 同一块），每块已剥引号。
  *
  * 为什么要按块：判「这句将来时属于哪个 RFC」时，整文件粒度会把文件里提到的
  * **任何**一个已 Done 的 RFC 都算进来——实测 `outputKinds/path.ts` 因此被
@@ -69,37 +54,15 @@ function commentText(unit: SourceUnit): string {
  * 也就是说派生端根本没起作用（变异自证当场暴露了这一点）。归属必须是局部的。
  */
 function commentBlocks(unit: SourceUnit): string[] {
-  const scanner = ts.createScanner(ts.ScriptTarget.Latest, false, ts.LanguageVariant.Standard)
-  scanner.setText(unit.text)
-  const blocks: string[] = []
-  let current: string[] = []
+  const blocks: string[][] = []
   let previousEnd = -1
-  let token = scanner.scan()
-  while (token !== ts.SyntaxKind.EndOfFileToken) {
-    const isComment =
-      token === ts.SyntaxKind.SingleLineCommentTrivia ||
-      token === ts.SyntaxKind.MultiLineCommentTrivia
-    if (isComment) {
-      const start = scanner.getTokenStart()
-      // 与上一条注释之间只有空白 ⇒ 同一块；中间夹了真代码就断块。
-      const gap = previousEnd < 0 ? '' : unit.text.slice(previousEnd, start)
-      if (current.length > 0 && gap.trim() !== '') {
-        blocks.push(current.join('\n'))
-        current = []
-      }
-      current.push(scanner.getTokenText())
-      previousEnd = scanner.getTokenEnd()
-    } else if (token !== ts.SyntaxKind.NewLineTrivia && token !== ts.SyntaxKind.WhitespaceTrivia) {
-      if (current.length > 0) {
-        blocks.push(current.join('\n'))
-        current = []
-      }
-      previousEnd = scanner.getTokenEnd()
-    }
-    token = scanner.scan()
+  for (const comment of sourceComments(unit.source)) {
+    const joined = previousEnd >= 0 && unit.text.slice(previousEnd, comment.start).trim() === ''
+    if (joined) blocks.at(-1)!.push(comment.text)
+    else blocks.push([comment.text])
+    previousEnd = comment.end
   }
-  if (current.length > 0) blocks.push(current.join('\n'))
-  return blocks.map(stripQuoted)
+  return blocks.map((block) => stripQuoted(block.join('\n')))
 }
 
 /** 剥掉 「…」 / “…” / "…" 内的文本——那是**引用**，不是断言。 */
@@ -174,6 +137,27 @@ describe('RFC-317 T66 —— 过期断言不变量（散文与源码脱钩即红
       CORPUS.length,
       'backend + shared 的生产源文件枚举断了，下面的缺席断言全部失去意义',
     ).toBeGreaterThan(700)
+  })
+
+  test('⓪ 注释读得全：正则、模板串、JSX 文字之后的注释也读得到', () => {
+    // 这份守卫原来用裸的 `ts.createScanner` 取注释：它遇到正则或模板串就错位，漏掉全仓四分之一以上的注释，
+    // 第 ② 条因此对 `ref/codecs.ts` 里一句过期的「两张表」一直是绿的。
+    const text = [
+      'const a = /[/*"`]+/g // after a regular expression',
+      'const b = `${a.source}/* no comment */` // after a template string',
+      'const c = <p>it’s // no comment {/* inside JSX */} done</p>',
+      '// the last line',
+    ].join('\n')
+    const source = ts.createSourceFile('sample.tsx', text, ts.ScriptTarget.Latest, true)
+    expect(sourceComments(source).map((comment) => comment.text)).toEqual([
+      '// after a regular expression',
+      '// after a template string',
+      '/* inside JSX */',
+      '// the last line',
+    ])
+    for (const comment of sourceComments(source)) {
+      expect(text.slice(comment.start, comment.end)).toBe(comment.text)
+    }
   })
 
   test('① 注释里**列出成员**的 ACL 花名册必须与 ACL_RESOURCE_TYPES 逐项相等', () => {
