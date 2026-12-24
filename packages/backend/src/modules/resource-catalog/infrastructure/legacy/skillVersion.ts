@@ -9,7 +9,7 @@
 //   3. syncs live files/ from the snapshot.
 //
 // Module-cycle discipline (RFC-079): this file queries the `skills` table
-// DIRECTLY and never imports services/skill.ts. skill.ts imports THIS — one
+// DIRECTLY and never imports skill.ts. skill.ts imports THIS — one
 // direction only.
 
 import {

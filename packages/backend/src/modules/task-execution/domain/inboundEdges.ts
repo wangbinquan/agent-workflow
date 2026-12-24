@@ -2,7 +2,7 @@
 // node at run time". Pure: definition + edges in, edges out. No DB.
 //
 // Why this exists as its own module rather than a local helper: RFC-306 adds a
-// SECOND consumer of that projection. `resolveUpstreamInputs` (scheduler.ts)
+// SECOND consumer of that projection. `resolveUpstreamInputs` (task-execution/application/nodeInputs.ts)
 // uses it to build a node's prompt inputs; the branch-activation judgment uses
 // it to decide whether the node runs at all. If the two ever disagreed — one
 // counting an edge the other ignores — the result is the worst class of bug this

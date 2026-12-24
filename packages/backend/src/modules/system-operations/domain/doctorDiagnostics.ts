@@ -71,7 +71,7 @@ export function evaluateGitCheck(rawVersionOutput: string): CheckResult {
 
 /**
  * RFC-254 T21 — ssh is an OPTIONAL prerequisite: only `ssh://` git remotes need
- * it (`util/git.ts` sets GIT_SSH_COMMAND, which assumes `ssh` on PATH), while
+ * it (`platform/execution/local/gitProcess.ts` sets GIT_SSH_COMMAND, which assumes `ssh` on PATH), while
  * https remotes go through T20's credential subcommand. So this check is
  * ADVISORY — always `ok: true` — and just surfaces presence plus a
  * platform-specific install hint, rather than failing doctor over a feature the

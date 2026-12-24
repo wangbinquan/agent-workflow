@@ -19,7 +19,7 @@ import { DECISION_CHIP_KIND, type ReviewDecisionView } from '@/lib/review/decisi
 // 这里 re-export 类型保持既有导入路径兼容。
 export type { ReviewDecisionView }
 
-/** superseded 的机器标记（services/review.ts 刷新退休路径写死的值）。 */
+/** superseded 的机器标记（backend collaboration/infrastructure/review/reviewDispatchStore.ts 刷新退休路径写死的值）。 */
 const UPSTREAM_REFRESHED = 'upstream-refreshed'
 
 export interface ReviewDecisionInfoProps {

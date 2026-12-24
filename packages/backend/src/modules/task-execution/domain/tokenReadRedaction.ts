@@ -58,8 +58,8 @@ export function redactEventPayload(payload: unknown, source: ReadChannelSource):
 
 /**
  * Redact free-form agent output. Best-effort by nature — this is a text stream,
- * not a typed field — but it uses the same helper `pluginInstaller.ts` already
- * applies to captured stderr, so the platform is at least consistent about it.
+ * not a typed field — but it uses the same helper `resource-catalog/infrastructure/local/filePluginInstallation.ts`
+ * already applies to captured stderr, so the platform is at least consistent about it.
  */
 export function redactStdout(text: string): string {
   return redactSensitiveString(text)

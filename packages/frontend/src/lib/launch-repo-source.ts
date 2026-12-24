@@ -179,8 +179,7 @@ function repoEntryToSource(r: Record<string, unknown>): RepoSource {
 
 /**
  * RFC-066 PR-C — derive the sub-worktree basename each row will land on,
- * applying `-2` / `-3` collision suffixes the same way the backend does
- * in `services/task.ts` `resolveMultiRepoDirName`. Lets the UI show a
+ * applying `-2` / `-3` collision suffixes. Lets the UI show a
  * "Will mount as utils-2/" preview chip per row.
  *
  * Pure function — no side effects, no hooks. Single-repo callers (length

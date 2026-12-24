@@ -239,7 +239,7 @@ export interface MemoryDistillWorkStore {
    * `captureSession` SQLite walk, whose separate parse of the same output
    * drifted from the candidate parser twice (RFC-117, then 2026-09-21).
    *
-   * Observation only: the contract in `services/sessionEventSink.ts` forbids
+   * Observation only: the contract in `runtime-management/application/ports/agentSessionEvents.ts` forbids
    * letting persistence here decide the agent's business result.
    */
   eventSinkFor(input: MemoryDistillSessionSinkInput): SystemAgentEventSinkV1

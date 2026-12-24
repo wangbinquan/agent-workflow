@@ -13,8 +13,8 @@
 //     倒过来会让 passthrough 运行的工作组 clarify 再也不落库。
 //   · finally 里**释放许可先于清理隔离工作树**（RFC-208 事故；有跨文件结构锁）。
 //
-// 本模块**不得 import scheduler.ts**（模块环禁令 + 二进制构建事故先例），所需的
-// 协作方一律注入；类型也只收结构化最小切片（同 isolatedAgentRun 的 WriteSemLike）。
+// 本模块所需的协作方一律注入（模块环禁令 + 二进制构建事故先例）；
+// 类型也只收结构化最小切片（如 application/ports/executionKernel.ts 的 WriteSemLike）。
 
 import type { Logger, MergeSettleOutcome } from '../../application/ports/executionKernel'
 

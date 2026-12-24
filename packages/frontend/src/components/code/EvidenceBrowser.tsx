@@ -13,7 +13,7 @@ import { ErrorBanner } from '@/components/ErrorBanner'
 import { StatusChip } from '@/components/StatusChip'
 import { TableViewport } from '@/components/TableViewport'
 
-/** 后端 detail 投影的 pipeline 摘要（routes/developmentMissions.ts GET :id）。 */
+/** 后端 detail 投影的 pipeline 摘要（backend development-automation/inbound/http/developmentMissionRoutes.ts GET :id）。 */
 export interface PipelineEvidenceSummary {
   bundleId: string
   headSha: string

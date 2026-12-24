@@ -1,9 +1,9 @@
 // RFC-252 G1 — daemon 侧 git 执行面收口。
 //
 // 威胁模型：agent 对本任务 worktree 与其 git 公共目录持有**合法**写权限
-// （`sealedSubprocess.ts` 的 `gitCommonDirs` 是 rw allow-back —— `git commit` 必需，
+// （`git commit` 必需，
 // 拿不掉），因此它可以往仓库里放一个 hook、或往 repo-local `.git/config` 写一条
-// 可执行配置；随后 daemon 侧任何一次 git 调用都会**在沙箱外、以 daemon 身份、带完整
+// 可执行配置；随后 daemon 侧任何一次 git 调用都会**以 daemon 身份、带完整
 // process.env** 执行它，直达 `secret.key` / `db.sqlite`。这是当前 agent 可直接驱动的
 // 唯一一条完整逃逸链。
 //

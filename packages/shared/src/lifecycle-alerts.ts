@@ -1,6 +1,6 @@
 // RFC-057 — canonical lifecycle alert rule list shared across backend +
 // frontend + repair-option taxonomy. Mirrors `InvariantRule | StuckRule`
-// in `packages/backend/src/services/lifecycleInvariants.ts`, but lives in
+// in `packages/backend/src/modules/task-execution/application/lifecycleAlerts/lifecycleInvariants.ts`, but lives in
 // shared so the diagnose-repair option map (rule → option[]) can satisfy
 // the same union at compile time.
 

@@ -1,6 +1,6 @@
 // RFC-167 PR-2 — the built-in dynamic-workflow ORCHESTRATOR agent + its prompt.
 // Pure / side-effect-free so "what the orchestrator is told" is unit-tested in
-// isolation, mirroring mergeAgent.ts. The engine wiring (mint the orchestrator run
+// isolation, mirroring source-control/domain/mergeConflictResolution.ts. The engine wiring (mint the orchestrator run
 // in a dynamic_workflow workgroup's host snapshot, park awaiting_review) is
 // engine/task/dynamicWorkflowGenerate.ts; swap-and-execute on confirm is the
 // workgroup task room's confirm path.

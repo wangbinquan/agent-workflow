@@ -15,10 +15,10 @@
 // aspirational dimensions (limits / orphanReap / gc / shutdown) that nothing
 // ever consulted; they were a fake SSOT (the table said "what should happen"
 // while kind-blind status-driven code did the real work) and were REMOVED:
-//   - orphan reaping needs no per-kind knowledge: `orphans.ts` reaps rows in
+//   - orphan reaping needs no per-kind knowledge: `orphanRunReap.ts` reaps rows in
 //     status ∈ {running, pending} — review/clarify's awaiting_* rows survive a
 //     daemon restart because of the STATUS filter, not a kind table.
-//   - resource limits are task-level (`limits.ts`); per-node timeouts are
+//   - resource limits are task-level (`resourceLimitEnforcement.ts`); per-node timeouts are
 //     enforced inside the runner via SIGTERM.
 //   - worktree GC and graceful shutdown operate on TASK state; node kind
 //     never enters the decision.
@@ -46,9 +46,9 @@ import { type NodeKind } from './schemas/workflow'
  *     bug. Now an explicit value per kind.
  *   - 'skip' — No. The kind has no process state (input/output/review/
  *     clarify); minting a placeholder just produces stale rows that
- *     break `isFresherNodeRun` selection downstream.
+ *     break the newest-run selection downstream.
  *
- * Consumed by `services/task.ts retryNode`.
+ * Consumed by backend `task-execution/application/taskRoutes/retryNode.ts`.
  */
 export type RetryCascadeBehavior = 'mint-placeholder' | 'skip'
 
@@ -124,8 +124,8 @@ export const NODE_KIND_BEHAVIORS = {
   },
   // RFC-056 — cross-agent clarify shares the clarify row. The distinct
   // runtime semantics (multi-source aggregation, reject persistence,
-  // designer rerun trigger) live in services/crossClarify.ts and the
-  // scheduler hook, not in this cross-cutting table.
+  // designer rerun trigger) live in the backend (collaboration/application/clarify/,
+  // collaboration/application/questions/questionDispatch.ts), not in this cross-cutting table.
   'clarify-cross-agent': {
     retryCascade: 'skip',
     isAgent: false,

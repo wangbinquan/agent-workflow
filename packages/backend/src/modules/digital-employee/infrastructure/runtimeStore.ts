@@ -700,8 +700,8 @@ export function createRuntimePersistence(
     },
 
     async listCasesPage(input) {
-      // RFC-330 缺口 1：成员制过滤。与 `services/taskAuthorization.ts` 的
-      // `taskOwnershipScopeCondition` 同形（那边是 task_collaborators）；shared 对
+      // RFC-330 缺口 1：成员制过滤。与 `task-execution/infrastructure/taskListPage/authorization.ts` 的
+      // `taskListOwnershipScopeCondition` 同形（那边是 task_collaborators）；shared 对
       // `owner_user_id IS NULL` 也成立，否则无主案例的成员在「与我共享」里看不到它。
       const membershipCondition = (): SQL | null => {
         if (input.membership === undefined) return null

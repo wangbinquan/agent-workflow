@@ -1,9 +1,7 @@
 // RFC-132 / RFC-349 — SQLite agent-queue selection + derived-aging helper.
 //
-// The DRY extraction of the ~60 duplicated lines shared by buildClarifyNodeQueueContext
-// (clarifyRounds.ts, self / questioner) and buildNodeQueueExternalFeedback (crossClarify.ts,
-// designer): pick a node's DISPATCHED, (sealed OR manual), UN-AGED task_questions — projected by
-// effectiveTarget (override ?? default) — resolve each entry's Q&A (or manual body) for the flat
+// The selection behind buildClarifyQueueContext (below; all roles): pick a node's DISPATCHED, (sealed OR manual),
+// UN-AGED task_questions — projected by effectiveTarget (override ?? default) — resolve each entry's Q&A (or manual body) for the flat
 // renderer (T1), and — as an INDEPENDENT write — bind the picked entries' trigger_run_id to the
 // current rerun (承接 marker).
 //
@@ -53,7 +51,7 @@ export interface SelectAgentQueueArgs {
    * `node_runs.shard_key`). When provided (including `null`):
    *   - clarify entries are kept only if their origin round's `asking_shard_key === shardKey`;
    *   - the derived-aging window is scoped to `node_runs.shard_key === shardKey`
-   *     (`null` → `IS NULL`, per the eq(col,null) hazard — memoryInject.ts:427 / clarify.ts:468).
+   *     (`null` → `IS NULL`, per the eq(col,null) hazard).
    * `undefined` (the default, every existing caller) = today's node-only behavior —普通 agent-single
    * 节点 / leader 的单一 shard 身份零回归、golden-lock 不动。
    * Manual §15 entries are shard-AGNOSTIC (broadcast, never shard-filtered) — design §5 P2-1.

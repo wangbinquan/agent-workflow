@@ -2,7 +2,7 @@
 //
 // User selects text in the rendered markdown DOM; we translate that to a
 // canonical anchor whose fields match the backend ReviewCommentAnchor
-// shape. Backend (services/review.ts:canonicalizeAnchor) recomputes the
+// shape. Backend (collaboration/domain/reviewCommentAnchor.ts canonicalizeAnchor) recomputes the
 // occurrence_index on insert, so the client number is best-effort — if our
 // proportional-position heuristic picks the wrong occurrence the server's
 // context-match takes over.

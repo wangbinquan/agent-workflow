@@ -48,8 +48,7 @@ export async function runCodeHostCallNode(
   // row if one exists (that is what `retryNode` mints for a user-requested
   // retry and what the cascade mints downstream), otherwise take the next
   // retry index. Minting unconditionally would leave the placeholder pending
-  // forever and make `isFresherNodeRun` pick between two rows for the same
-  // attempt.
+  // forever and leave two rows for the same attempt to choose between.
   const consumedUpstreamJson = ports.input.prepareConsumedInputs(consumed)
   const sameNodeIterRuns = await ports.ledger.listNodeRuns({
     taskId,

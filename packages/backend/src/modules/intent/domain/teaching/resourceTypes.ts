@@ -5,7 +5,7 @@
 // A field added to any intent payload schema — top level, nested object, array
 // element, plain-union object option (agent `skills`) or discriminated-union
 // variant (mcp root, workgroup `members`) — fails to compile until it is taught
-// here or explicitly `omit`ted. The reconciliation table (reconciliation.ts)
+// here or explicitly `omit`ted. The reconciliation table (tests/helpers/intentTeachingReconciliation.ts)
 // then ties these intent keys back to the PLATFORM create schemas so a
 // platform-side field cannot silently stay unteachable.
 

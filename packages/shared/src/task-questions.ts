@@ -1,7 +1,7 @@
 // RFC-120 — 任务问题清单 / 任务中心：纯函数 oracle。
 //
 // 这三个纯函数是「问题清单」的可断言核心，不碰 IO，被 backend service
-// (`services/taskQuestions.ts`) 与前端清单共用：
+// (`collaboration/application/questions/taskQuestionBoard.ts`) 与前端清单共用：
 //
 //   * reconcileDesiredEntries — 一轮 clarify_round → 该轮应有的「承接条目」身份集合。
 //     RFC-162 归一：一条问题恒只出 ONE 承接条目 = 提问节点自己（self→{self}；

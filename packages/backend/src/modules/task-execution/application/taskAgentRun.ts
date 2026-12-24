@@ -836,11 +836,11 @@ export async function runNode(
 
   // env (PWD fix / OPENCODE_CONFIG_DIR+CONTENT / RFC-029 inventory path /
   // RFC-067 git identity) is assembled by the driver — see
-  // ./runtime/opencode/spawn.ts for the byte-for-byte construction.
+  // runtime-management/infrastructure/drivers/opencode/spawn.ts for the byte-for-byte construction.
   //
   // RFC-280 T7: the child's ENTIRE lifecycle (spawn / stdin / pid receipt /
   // timeout+cancel / TERM→KILL→reap / bounded drain) is the unified agent
-  // executor's job now (services/execution/agentProcess.ts → managedProcess,
+  // executor's job now (platform/execution/local/agentProcess.ts → managedProcess,
   // the one process-reliability authority). This function keeps only the
   // business layer: event persistence, runtime-lease claiming, envelope
   // parsing, live subagent capture, and final status resolution.
@@ -1849,7 +1849,7 @@ export async function runNode(
           // the table only ever contains rows that passed validation. This
           // makes "node_run_outputs has rows for this node_run" a clean
           // ground-truth signal for "agent successfully produced output"
-          // (consumed by the clarify-history cutoff in scheduler.ts), and
+          // (consumed by the clarify aging cutoff, collaboration/application/clarify/rerunLedger.ts), and
           // prevents a markdown_file port with a missing on-disk file from
           // leaving a ghost row that downstream readers might misuse.
           const outputKinds = opts.agent.outputKinds

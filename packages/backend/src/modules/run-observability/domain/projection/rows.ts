@@ -69,7 +69,7 @@ export interface ProjectedUnitRow {
   readonly typeJson: unknown
 }
 
-/** Every value column a fact row may carry; each kind uses some of them (`factRows.ts`). */
+/** Every value column a fact row may carry; each kind uses some of them (`flatten.ts`). */
 export interface FactValues {
   readonly kStage?: string | null
   readonly kRelated?: string | null

@@ -1,7 +1,7 @@
 // Task "execution subject" link — the single place that decides what a task row
 // points at. Every task is FK-anchored to a `workflows` row even when it is
 // really a workgroup or single-agent launch: the builtin `__workgroup_host__` /
-// `__agent_host__` anchors (services/workgroupLaunch.ts + agentLaunch.ts). So
+// `__agent_host__` anchors (packages/shared/src/schemas/task.ts). So
 // naive `workflowName` / `/workflows/$id` rendering leaks those internal anchor
 // names and links to a dead workflow page. This component resolves the REAL
 // subject via `taskExecutionKind` and links to the owning resource — by its

@@ -1,7 +1,7 @@
 // RFC-326 — string occurrence primitives shared by three consumers that must
 // agree byte-for-byte on "which occurrence is the N-th":
 //
-//   · backend `services/review.ts` — `recomputeOccurrenceIndex` / `canonicalizeAnchor`
+//   · backend `modules/collaboration/domain/reviewCommentAnchor.ts` — `recomputeOccurrenceIndex` / `canonicalizeAnchor`
 //     (the number that lands in `review_comments.occurrence_index`),
 //   · backend `modules/collaboration/domain/reviewAnchor.ts` — the simplified-anchor
 //     resolver (the number it reports in candidates and stores),

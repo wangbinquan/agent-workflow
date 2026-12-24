@@ -22,7 +22,7 @@
 // route implements them (a startup self-check enforces this — see
 // design/RFC-247-mcp-remote-access/design.md §3.2):
 //
-//   - `skills:execute`    — routes/skills.ts has no execute-semantics route
+//   - `skills:execute`    — resource-catalog/inbound/http/skillRoutes.ts has no execute-semantics route
 //   - `agents:execute`    — RFC-165 F15/N1 gates agent launch on tasks:execute
 //   - `workgroups:execute`— …and workgroup launch likewise
 //
@@ -89,7 +89,7 @@ export const PERMISSIONS = [
   // 写与跨 owner 能力由具体权限组合决定。两个 read 点都在 USER_BASELINE
   // （规则全量只读 + 端点/投递元数据只读——hook URL 明文另由响应分层保护：
   // 只有持有 webhook-endpoints:manage 的 session 请求拿明文，一切 PAT 拿掩码
-  // hint，见 routes/webhookEndpoints.ts toWire）。owner 行级门另行约束。
+  // hint，见 integration/application/webhookEndpoints.ts toWire）。owner 行级门另行约束。
   'event-automation-rules:read',
   // RFC-260 — 端点与投递审计共用的读点（投递是端点级审计，RFC-257 F-13；
   // replay/写面仍走 system 域的 webhook-endpoints:manage）。
@@ -107,8 +107,8 @@ export const PERMISSIONS = [
   'tasks:read',
   // RANGE points — how far the ACCOUNT can see. They are account-level
   // permissions, not independently selectable token grants. Consumed by handlers via
-  // `actor.permissions.has(...)` (routes/tasks.ts:183,188; clarify.ts:125,178;
-  // reviews.ts:120,162), so they never appear in a RouteMeta — see
+  // `actor.permissions.has(...)` (backend taskRoutes.ts, clarifyRoutes.ts,
+  // reviewTaskAccess.ts), so they never appear in a RouteMeta — see
   // HANDLER_CONSUMED_POINTS below.
   'tasks:read:own',
   'tasks:read:all',
@@ -855,16 +855,17 @@ export const SYSTEM_DOMAIN_POINTS: ReadonlyArray<Permission> = [
  * permissions rather than independently selectable token grants, consumed by
  * handlers through `actor.permissions.has(...)` and therefore never appear in a
  * `RouteMeta`, so the startup reverse self-check (design §3.2) must treat them
- * as handler-consumed rather than dead. Every entry carries the file:line that
+ * as handler-consumed rather than dead. Every entry carries the file that
  * consumes it — without that rule this list degrades into the reverse check's
  * dustbin.
  */
 export const RANGE_POINTS: ReadonlyArray<Permission> = [
-  // routes/tasks.ts:183,188 · clarify.ts:125,178 · reviews.ts:120,162
+  // backend task-execution/inbound/http/taskRoutes.ts · collaboration/inbound/http/clarifyRoutes.ts ·
+  // collaboration/infrastructure/reviewTaskAccess.ts
   'tasks:read:all',
-  // services/overview.ts — the "mine vs all" split
+  // backend system-operations/application/overview.ts — the "mine vs all" split
   'tasks:read:own',
-  // services/resourceAcl.ts — owner/grant visibility for private ACL rows
+  // backend resource-catalog/domain/resourceAccess.ts — owner/grant visibility for private ACL rows
   'resource-acl:private',
 ]
 

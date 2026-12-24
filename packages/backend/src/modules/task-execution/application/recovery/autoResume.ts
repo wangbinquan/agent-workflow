@@ -14,7 +14,7 @@
 //                         breaker counts those failures toward quarantine).
 //
 // The actual resume is injected so this stays unit-testable without the full
-// launch machinery; start.ts passes a thunk that calls resumeTask with real deps.
+// launch machinery; task-execution/composition/taskAutoResume.ts passes a thunk that calls the task resume command.
 
 import { taskIdsWithRepoPrepRow } from './taskWorkspacePhase'
 import { taskWorkspacePhase } from '@agent-workflow/shared'

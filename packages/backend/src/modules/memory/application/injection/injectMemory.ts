@@ -258,7 +258,7 @@ export async function injectMemoryForRun(deps: {
  * `priorDoneGenerationsForRun`: a generation STARTS at the first top-level row
  * OR at any row whose nearest prior top-level row (by id) is `done`. A process /
  * envelope-followup retry only fires when the prior attempt is `failed`
- * (scheduler.ts decideEnvelopeFollowup: `prev.status !== 'failed' → no
+ * (task-execution/domain/envelopeRetryPolicy.ts `decideEnvelopeFollowup`: `prev.status !== 'failed' → no
  * followup`), so it follows a non-`done` row and belongs to the SAME
  * generation; a clarify-driven rerun follows the prior generation's `done` row
  * and STARTS a new one. The anchor for `ctx.runId` is the latest generation

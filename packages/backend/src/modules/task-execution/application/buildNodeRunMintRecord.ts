@@ -179,7 +179,7 @@ export interface NodeRunLineageAnchor {
  *
  * 后果不是「少一列元数据」：下游按
  * `run?.lineageSlotPathJson ?? intent.slotPathJson ?? task.lineageSlotPathJson ?? '[]'` 回落
- * （`composition/nodeMechanics.ts`、`infrastructure/taskExecutionEffectPersistence.ts` 等），
+ * （`infrastructure/taskExecutionEffectPersistence.ts` 等），
  * 所以在 PostgreSQL 上**同一任务的不同节点会回落到同一条任务级路径**，
  * effect 的 `slot_path_digest` 因此在节点之间撞车；SQLite 上它们各不相同。
  * 2026-09-07 双引擎实测复现，见 `rfc359-w6-node-run-lineage-parity.test.ts`。

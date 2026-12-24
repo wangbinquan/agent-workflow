@@ -123,7 +123,7 @@ export interface RunStuckTaskDetectorArgs {
   stuckThresholdMs?: number
   /** Default 5 minutes; overridable for tests. */
   pendingThresholdMs?: number
-  /** Receives newly-detected / promoted alerts; wired in cli/start.ts. */
+  /** Receives newly-detected / promoted alerts; wired in task-execution/application/maintenanceJobs.ts. */
   onAlert?: (row: LifecycleAlertRow, transition: 'new' | 'promoted') => void
   onResolved?: (taskId: string) => void
   /**

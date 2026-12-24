@@ -9,7 +9,7 @@
 // Field naming policy: the API / DB / form use the more intuitive `env` /
 // `timeoutMs`; the runner translates to opencode's exact wire names
 // `environment` / `timeout` at inline-JSON build time (see
-// services/runner.ts buildInlineConfig). Do NOT rename here.
+// backend runtime-management/infrastructure/drivers/opencode/inlineConfig.ts buildInlineConfig). Do NOT rename here.
 
 import { z } from 'zod'
 import { utf16MaxLength } from './utf16Length'

@@ -4,7 +4,7 @@
 // consumes; it reuses the exact same extraction so the pump's behavior is
 // preserved, and hands on each event's token delta — the pump adds them up.
 //
-// Leaf module: imports ONLY runtime types (no runner.ts / scheduler.ts), so it
+// Leaf module: imports ONLY runtime types, so it
 // can't form a module-init cycle (see reference_binary_build_module_cycle).
 
 import type {

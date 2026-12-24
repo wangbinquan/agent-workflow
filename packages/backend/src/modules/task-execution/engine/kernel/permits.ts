@@ -49,17 +49,17 @@ export function createExecutionPermitRegistry(): TaskExecutionPermitRegistry {
   // bounded git reset for the self rollback) and NEVER runs an opencode agent, so the lock is held
   // briefly and never blocks behind a multi-minute agent run.
   //
-  // Why NOT reuse getTaskWriteSem: that lock is held by scheduler writer nodes for the ENTIRE agent
-  // run (scheduler.ts:1962 → :2872). Making dispatch acquire it would hang the "下发" HTTP request
-  // behind a running writer. The question-write lock is its own registry so dispatch never waits on an
-  // agent run.
+  // Why NOT reuse getTaskWriteSem: that lock is held across a node's merge-back, including the agent
+  // run that resolves a conflict (engine/kernel/merge.ts). Making dispatch acquire it would hang the
+  // "下发" HTTP request behind that run. The question-write lock is its own registry so dispatch never
+  // waits on an agent run.
   //
-  // LOCK ORDER (deadlock-free): the ONLY nesting is in submitClarifyAnswers, which holds the long
-  // worktree sem (A = getTaskWriteSem, for the rollback's writer-protection, RFC-098 B1) OUTER and the
-  // question-write lock (B = this) INNER → order A ≻ B. Every other holder takes exactly ONE: dispatch
-  // + submitCrossClarifyAnswers take B only; scheduler writer nodes take A only. No path acquires A
-  // while holding B, so there is no A→B / B→A cycle. A is acquired BEFORE B in the submit, so B is
-  // never held while waiting for A → a B-waiter (dispatch) never blocks behind A's (agent-run) wait.
+  // LOCK ORDER (deadlock-free): the ONLY nesting is in the self-clarify rollback
+  // (collaboration/application/clarify/autoDispatch.ts), which holds the worktree sem (A =
+  // getTaskWriteSem, for the rollback's writer-protection, RFC-098 B1) OUTER and the question-write
+  // lock (B = this) INNER → order A ≻ B. Every other B holder takes B only. No path acquires A while
+  // holding B, so there is no A→B / B→A cycle. A is acquired BEFORE B there, so B is never held while
+  // waiting for A → a B-waiter (dispatch) never blocks behind A's wait.
   const questionWriteLocks = new Map<string, Semaphore>()
 
   /** RFC-128 §5.2.14 — the per-task short-lived question-write lock (see module doc; lock order A ≻ B,
@@ -195,7 +195,7 @@ export function createExecutionPermitRegistry(): TaskExecutionPermitRegistry {
   //
   // The registry gives PUT /api/config a handle on every live task's pool so a
   // saved value takes effect immediately (resizeAllTaskFanoutSems), matching the
-  // daemon-wide pools in processNodeConcurrency.ts.
+  // daemon-wide pools above.
   //
   // Why a plain Map (not the WeakMap<daemonScope> the daemon pools use): the key is
   // a task id string, and hot-apply must ENUMERATE every entry — a WeakMap can do

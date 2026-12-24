@@ -42,7 +42,8 @@ export const PluginSpecSchema = z
 export const PluginOptionsSchema = z.record(z.string(), z.unknown())
 
 /**
- * Source kind, derived by the installer from `spec` (see services/pluginInstaller.ts):
+ * Source kind, derived by the installer from `spec` (see backend
+ * resource-catalog/infrastructure/local/filePluginInstallation.ts):
  *   - npm  : standard npm specifier (`pkg@version`, scoped or otherwise)
  *   - file : starts with `file://`, `/`, `./`, `../`, or a Windows drive
  *   - git  : starts with `git+`, `github:`, `gitlab:`, or `bitbucket:`

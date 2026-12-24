@@ -457,7 +457,7 @@ async function fireTrigger(
       effectiveTrigger = freshParsed.trigger
     }
 
-    // 熔断闸门（D22；evaluateCircuit 顺序见 matching.ts）。
+    // 熔断闸门（D22；evaluateCircuit 顺序见 integration/domain/webhookTriggerMatching.ts）。
     const streamRow = await deps.persistence.getTriggerStream(triggerId, streamKey)
     const circuit = evaluateCircuit(
       streamRow

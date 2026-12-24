@@ -7,7 +7,7 @@
 // owns SQLite」），daemon 入口只负责选与装，不负责开库。
 //
 // 所以它落在这里：`platform/persistence/` 本来就是 provider 感知层（也是 W5-T19 的白名单前缀），
-// 这一层开 SQLite 连接是它的本职。`cli/start.ts` 只 import 这个工厂。
+// 这一层开 SQLite 连接是它的本职。`bootstrap/daemonSessionAdapters.ts` 只 import 这个工厂。
 
 import { openDb } from '@/platform/persistence/sqlite/databaseClient'
 import type {

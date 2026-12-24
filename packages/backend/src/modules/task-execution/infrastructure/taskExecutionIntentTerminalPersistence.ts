@@ -21,8 +21,7 @@ export class DrizzleTaskExecutionIntentTerminalPersistence implements TaskExecut
 /**
  * 同上，但**不校验受影响行数**（`'unchecked'`）。
  *
- * 它存在只有一个理由：与同步孪生 `terminalizeTaskExecutionIntentsTx`
- * （`sqliteTerminalizeExecutionIntent.ts`，同样是 `'unchecked'`）**逐字同语义**。
+ * 它存在只有一个理由：
  * 取消级联与 boot-orphan 终结这两条路径历来走的是宽判据——被别的写者/触发器挡掉一行时
  * 它们照样收尾，而不是抛 `task-continuation-stale`。RFC-359 把这两处的事务换成中立原语时
  * **不该顺手收紧语义**：2026-09-11 实撞，换成严格版之后

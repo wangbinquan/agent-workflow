@@ -1067,7 +1067,7 @@ export type NodeRunStatus = z.infer<typeof NodeRunStatusSchema>
 /**
  * RFC-098 WP-10 (audit S-25): WHY a node_run row was minted, persisted on
  * `node_runs.rerun_cause` (migration 0044) by the single mint factory
- * (`backend/services/nodeRunMint.ts`). Before this column the scheduler's
+ * (backend `task-execution/application/buildNodeRunMintRecord.ts`). Before this column the scheduler's
  * injection gates had to infer the cause from proxy signals (retryIndex
  * parity, derived clarify generation), which is exactly how the crossClarify
  * "deliberately retryIndex ≥ 1" hack came to exist.
@@ -1097,9 +1097,9 @@ export const RERUN_CAUSES = [
   'revival',
   /** RFC-042 in-invocation process retry attempt (scheduler retry loop). */
   'process-retry',
-  /** RFC-023 self-clarify answer rerun (clarify.ts submitClarifyAnswers). */
+  /** RFC-023 self-clarify answer rerun (backend collaboration/application/questions/questionDispatch.ts). */
   'clarify-answer',
-  /** RFC-056 cross-clarify designer update rerun (crossClarify.ts). */
+  /** RFC-056 cross-clarify designer update rerun (backend collaboration/application/questions/questionDispatch.ts). */
   'cross-clarify-answer',
   /** RFC-056/059 cross-clarify questioner stop / reject / continue rerun. */
   'cross-clarify-questioner-rerun',
@@ -1387,7 +1387,7 @@ export const NodeRunSchema = z.object({
    */
   injectedMemories: z.array(InjectedMemorySnapshotSchema).nullable().optional(),
   /**
-   * RFC-049: structured failures captured when envelope.ts threw
+   * RFC-049: structured failures captured when backend task-execution/application/portOutputValidation.ts threw
    * PortValidationError for one of this attempt's `markdown_file` (or any
    * future kind's) ports. The scheduler reads this column to route
    * same-session follow-up to the right OutputKindHandler and to compose
@@ -1576,11 +1576,11 @@ export const NODE_EVENT_KIND = [
   // post-run opencode SQLite read fails. SessionTab treats it as a
   // captureComplete=false signal for the affected child session.
   'subagent_capture_failed',
-  // RFC-034: emitted by services/task.ts when worktree creation succeeded
-  // but the post-`worktree add` `submodule update --init --recursive` pass
-  // failed. Task continues; agents will see empty submodule directories.
+  // RFC-034: worktree creation succeeded but the post-`worktree add`
+  // `submodule update --init --recursive` pass failed. Task continues; agents will see
+  // empty submodule directories. No backend code emits this kind.
   'submodule_init_failed',
-  // RFC-034: emitted when warm-fetch / refresh on a cached repo succeeded but
+  // RFC-034: warm-fetch / refresh on a cached repo succeeded but
   // the `submodule sync && update` pass failed.
   'submodule_sync_failed',
 ] as const

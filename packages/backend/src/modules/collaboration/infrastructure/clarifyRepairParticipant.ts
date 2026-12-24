@@ -5,15 +5,6 @@
 //
 // RFC-395 II-b: reopen 交给 answer-write port，在同一事务内锁 round、CAS 终态并清理答案行。
 // 独立 attribution 与 draft 行继续保留；此处不再直接更新轮次 JSON 列。
-//
-// # 抽象层错位（本刀只记录，不动手）
-//
-// `ClarifyRepairParticipant` 这个端口**只有 PG 在消费**（`task-execution/composition/providerRuntime.ts`
-// 装配进 task-execution 的修复用例，RFC-675 起在 `application/taskRepair.ts`）。SQLite 侧的 S3 修复能力根本不走这个端口，而在
-// `platform/persistence/sqlite/taskLifecycleRepair/options-S3.ts`（S3.resurrect-clarify-run，经
-// `taskLifecycleRepair.ts` 注册），且比 participant 更全：带 preflight 复检、`setNodeRunStatus` /
-// `setTaskStatus` 的生命周期 CAS 与 before/after 审计快照。合一只消掉了那份生产零调用方的重复实现，
-// **没有**消掉错位本身：下一步应让 `options-S3.ts` 改为消费本端口，否则 SQLite 侧会永远保留第二份实现。
 
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { and, desc, eq, inArray } from 'drizzle-orm'

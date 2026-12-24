@@ -369,7 +369,7 @@ export const WorkflowDefinitionSchema = z.object({
   /**
    * v1 (pre-RFC-005), v2 (RFC-005+), and v3 (RFC-023+) are all accepted on
    * read. New writes always set the latest version — the GET path transparently
-   * upgrades older docs (see backend services/workflow.ts).
+   * upgrades older docs (see backend resource-catalog/infrastructure/workflowPersistence.ts).
    */
   $schema_version: z.union([
     z.literal(1),
@@ -852,7 +852,7 @@ export type ClarifyNode = z.infer<typeof ClarifyNodeSchema>
 // agent.outputs / DB).
 
 /** Hard-coded port names on the cross-clarify node. Do not rename without
- *  coordinating with packages/shared/src/clarify-cross.ts + the canvas drag
+ *  coordinating with packages/shared/src/clarify.ts + the canvas drag
  *  helper. */
 export const CROSS_CLARIFY_INPUT_PORT_NAME = 'questions' as const
 export const CROSS_CLARIFY_OUT_TO_DESIGNER_PORT = 'to_designer' as const

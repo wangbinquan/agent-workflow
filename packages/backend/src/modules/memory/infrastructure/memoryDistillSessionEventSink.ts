@@ -5,7 +5,7 @@
 // 历史上这两条路各解析一次同一段输出，于是出现过「会话页明明显示了 envelope、候选却是 0」
 // （RFC-117 的回归注释记过一次，2026-09-21 又复发一次，见 RFC-367 proposal §1）。
 //
-// 契约（`services/sessionEventSink.ts`）：**sink 的持久化失败绝不能改变 agent 的业务结果**。
+// 契约（`runtime-management/application/ports/agentSessionEvents.ts`）：**sink 的持久化失败绝不能改变 agent 的业务结果**。
 // 因此这里所有失败都只落日志 / marker 行，从不抛给调用方。
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -132,7 +132,7 @@ class MemoryDistillSessionEventSink implements SystemAgentEventSinkV1 {
       const { memoryDistillEvents } = tablesOf(this.db)
       await this.db.insert(memoryDistillEvents).values(values)
     } catch (err) {
-      // 观测面失败不得反噬业务结果（sessionEventSink.ts 的契约）。
+      // 观测面失败不得反噬业务结果（runtime-management/application/ports/agentSessionEvents.ts 的契约）。
       log.warn('distill-session-event-persist-failed', {
         distillJobId: this.job.distillJobId,
         attemptIndex: this.job.attemptIndex,

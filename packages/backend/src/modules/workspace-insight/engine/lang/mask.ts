@@ -17,7 +17,7 @@ import { parseSource } from './parser'
 
 /** Tree-sitter query capturing every comment + string-literal node, per language.
  *  A query referencing a node type the grammar lacks fails to COMPILE, so these
- *  are kept exact to each (0.20-era) grammar — validated by mask.test.ts. */
+ *  are kept exact to each (0.20-era) grammar — validated by tests/structural-diff-mask.test.ts. */
 const MASK_QUERIES: Partial<Record<LangId, string>> = {
   python: '(comment) @b (string) @b',
   go: '[(comment) (interpreted_string_literal) (raw_string_literal) (rune_literal)] @b',

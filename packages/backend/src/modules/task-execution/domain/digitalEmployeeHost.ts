@@ -5,9 +5,9 @@
 // 修复/资源限额/详情页）完全普通——这正是把 attempt 放上 task engine 而不是
 // 直接 runSystemAgent 的全部理由（RFC-304 D5 的同款判断）。
 //
-// 本文件保持叶子：常量 + 纯 snapshot 合成，零 service import——outcome 投影
-// （execution/outcome.ts）与装配（composition/agentActionExecution.ts）都要
-// 引用这里的 id，把它们放进会 import task.ts 的文件就闭环了（原 code-round 合同叶
+// 本文件保持叶子：常量 + 纯 snapshot 合成，零 service import——读取
+// （infrastructure/digitalEmployeeExecutionReads.ts）与装配（application/actionExecutionRunners.ts）都要
+// 引用这里的 id，把它们放进会 import 任务启动面的文件就闭环了（原 code-round 合同叶
 // 的顶注记录过同一形状的教训）。
 
 import { WORKFLOW_SCHEMA_VERSION } from '@agent-workflow/shared'

@@ -34,7 +34,7 @@ export class ApiError extends Error {
  *
  *  - `CLIENT_HARD_DEADLINE_MS` — requests whose duration does NOT scale with
  *    payload size. Comfortably above the daemon's own `idleTimeout` (255s, see
- *    backend `cli/start.ts`), so anything the daemon would still answer comes
+ *    backend `bootstrap/daemonStart.ts`), so anything the daemon would still answer comes
  *    back — or the daemon closes the socket and we get a real error.
  *
  *  - `payloadDeadlineMs(bytes)` — uploads/downloads, where a slow-but-healthy

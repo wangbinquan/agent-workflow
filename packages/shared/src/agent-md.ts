@@ -31,7 +31,7 @@ export interface AgentMarkdownParseResult {
    *  name-based selectors — NOT persisted `AgentSkillRef`s. An offline parser has
    *  no DB and cannot mint a skillId, so it must not stuff a name into
    *  `managed.skillId`; the import boundary resolves these selectors to id refs
-   *  against the actor's ACL-visible set (services/agentRefs.ts) and never
+   *  against the actor's ACL-visible set (backend resource-catalog/application/agents/agentImportQueries.ts) and never
    *  silently demotes a managed selector to a repo-local `project` ref. Absent
    *  when the source declared no (valid) `skills:` field. */
   skillSelectors?: AgentSkillSelector[]
@@ -315,7 +315,7 @@ export function parseAgentMarkdown(
   // frontmatterExtra so the UI can still surface the raw value to the
   // author for manual fixing. We only enforce shape here (array of valid
   // name strings); existence + cycle checks belong to the save-time guard
-  // in services/agentDeps.ts, which sees the full DB.
+  // in backend resource-catalog/application/agents/agentResourceIntegrity.ts, which sees the full DB.
   if (data.dependsOn !== undefined) {
     if (Array.isArray(data.dependsOn)) {
       const cleaned: string[] = []

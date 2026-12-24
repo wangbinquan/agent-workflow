@@ -14,7 +14,7 @@ import { unresolvedMergeMessage } from '../../kernel/merge'
 // onto the executor's ports. The closure state (`keepHookIso`, `hookIso`, `iso`) stays exactly as RFC-287 T6
 // wrote it; only the receivers changed (state / opts → ports).
 // -----------------------------------------------------------------------------
-// RFC-164 — workgroup engine integration. The engine (workgroupRunner.ts) owns
+// RFC-164 — workgroup engine integration. The engine (task-execution/engine/task/workgroupTaskEngine.ts) owns
 // orchestration; this hook owns the MECHANICS of one host-node run, copied
 // from the fanout-shard dispatch path (iso worktree + frozen runtime +
 // runNode + merge-back + clarify session).
@@ -119,7 +119,7 @@ export async function runWorkgroupHost(
         // P1 — the workgroup half of the RFC-023 round-trip was unwired).
         //
         // LEADER-ONLY (Codex review 2 P1): selectAgentQueue selects AND ages purely
-        // by consumerNodeId with NO shardKey scoping (clarifyQueue.ts). The leader
+        // by consumerNodeId with NO shardKey scoping (collaboration/infrastructure/clarify/queue.ts). The leader
         // is a singleton host node (shardKey=null), so its queue is unambiguous.
         // But EVERY member assignment shares the one __wg_member__ node (separated
         // only by node_runs.shard_key), so injecting there would cross-contaminate

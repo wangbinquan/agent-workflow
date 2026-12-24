@@ -86,7 +86,7 @@ export interface NativeIsoHandle {
    * 必须用它。observer 的 `beforeAct()` 会 `readLineage({taskId, intentId, nodeRunId})`，
    * 而 sqlite / postgresql 两个实现都在查不到行时返回 null ⇒ 抛
    * `task-continuation-stale`；而 `discardNodeIso` 的 `beforeAct()` 在 `try` **之外**，
-   * 调用点 `schedulerAssembly.ts` 的 `await spec.discardIso(handle)` 又是**裸 await**
+   * 调用点 `task-execution/engine/kernel/assembly.ts` 的 `await spec.discardIso(handle)` 又是**裸 await**
    * ——喂给它一个合成键，异常会直接穿出 `runAssembly`，把节点打成
    * `scheduler-node-threw`。那会是一个比 issue #13 更早触发的 wedge。
    */

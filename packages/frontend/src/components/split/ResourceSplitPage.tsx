@@ -338,7 +338,7 @@ export function ResourceSplitPage(props: ResourceSplitPageProps) {
     // would capture <body> at open time and its Stay/ESC focus restore would be
     // a no-op, stranding keyboard users at the top of the document. Same
     // rationale (and ordering requirement) as AppShell's prepareMobileNavigation.
-    // Locked by e2e/ux-consistency.spec.ts (webkit) + tests/split-page-focus.test.tsx.
+    // Locked by e2e/ux-consistency.spec.ts (webkit) + tests/resource-split-page.test.tsx.
     mobileBackRef.current?.focus({ preventScroll: true })
   }, [props.selectedKey])
 

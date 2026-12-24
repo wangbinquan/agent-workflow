@@ -9,7 +9,7 @@
 //   - getProbeByMcpId(store, mcpId)     → one probe by immutable parent id
 //   - upsertProbe(store, mcpId, result) → provider-neutral upsert
 //
-// The wire shape we return matches `McpProbeSchema` (shared/mcpProbe.ts);
+// The wire shape we return matches `McpProbeSchema` (shared/schemas/mcpProbe.ts);
 // rowToProbe is the only place where stored JSON strings get re-parsed.
 
 import { McpProbeSchema, type McpProbe } from '@agent-workflow/shared'

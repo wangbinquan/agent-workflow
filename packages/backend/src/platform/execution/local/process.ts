@@ -432,14 +432,14 @@ export async function killStaleRunProcessTree(
   if (!matchesShape) return 'command-mismatch'
 
   // RFC-356 T10：直接子进程没了**不等于**树没了。本函数的四个消费方里，
-  // `services/task.ts` 的 resume 前回滚在返回后**紧接着往那棵树里写 git**，
+  // `task-execution/application/taskResume.ts` 的 resume 前回滚在返回后**紧接着往那棵树里写 git**，
   // 逃逸的后代还占着句柄时就会复现 issue #13。所以判定「killed」之前多等一跳
   // 树静默——判据本身不变（仍由 `isProcessAlive` 决定），只是不急着返回。
   const settled = async (): Promise<StaleRunKillOutcome> => {
     await awaitProcessTreeQuiesced(pid, {
       // **带外杀树用更小的预算**（不是 TREE_QUIESCE_BUDGET_MS 的 2s）。
-      // 本函数的四个消费方里，`services/task.ts` 的 resume 前回滚挂在
-      // `resumeKick` 上、可能一路 await 到 HTTP 响应；而它自身已经等过
+      // 本函数的四个消费方里，`task-execution/application/taskResume.ts`
+      // 的 resume 前回滚可能一路 await 到 HTTP 响应；而它自身已经等过
       // 1s（SIGTERM 宽限）+ 0.5s（SIGKILL 宽限），再叠 2s 就是 2.3 倍。
       // 500ms 足以覆盖「树已经在退出、只差最后一跳」的常态；真有顽固后代时
       // 剩下的由回收阶梯的退避接着扛——那一层本来就是为这种情况准备的。

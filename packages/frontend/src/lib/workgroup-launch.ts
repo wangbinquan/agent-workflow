@@ -13,12 +13,12 @@ export type WorkgroupLaunchReadinessReason = 'no-agent-member' | 'leader-missing
 /**
  * Structured classification of a launch failure (pure — no i18n). The three
  * codes come from the backend launch path:
- *   - workgroup-not-ready              (services/workgroupLaunch.ts, with
+ *   - workgroup-not-ready              (backend task-execution/application/launch/taskLaunchArms.ts, with
  *                                       details.reasons from the shared
  *                                       workgroupLaunchReadiness oracle)
  *   - workgroup-human-members-unsupported (temporary guard on older daemons —
  *                                       copy must say a later version opens it)
- *   - workgroup-launch-invalid         (routes/workgroups.ts schema 422)
+ *   - workgroup-launch-invalid         (backend task-execution/inbound/http/workgroupTaskLaunchRoutes.ts schema 422)
  */
 export function classifyWorkgroupLaunchError(
   err: unknown,

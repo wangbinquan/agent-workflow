@@ -32,10 +32,10 @@
 //     predicate consumers.
 //
 // PURE module: only types + freshness primitives (isNodeRunFresh /
-// isFresherNodeRun / buildFreshestSettledPerNode, freshness.ts) +
+// buildFreshestSettledPerNode, task-execution/application/runProvenance.ts) +
 // containerMemberRuns. No DB / scheduler
 // import. The frontier ORCHESTRATION (read rows → latestPerNode → freshestSettled
-// → completed → ready) lives in scheduler.ts deriveFrontier (PR-B, live).
+// → completed → ready) lives in dagFrontier.ts deriveFrontier (PR-B, live).
 // Pure-function locks: dispatch-frontier.test.ts + derive-frontier.test.ts.
 //
 // RFC-409: moved from services/dispatchFrontier.ts with the DAG scope interpreter; the definition-only
@@ -316,7 +316,7 @@ export async function isDispatchable(
       // could escape (RFC-306 D10 / AC-10).
       //
       // Load-bearing prerequisite: the mint MUST stamp consumed_upstream_runs_json
-      // (scheduler.ts branch-skip mint). Without provenance `isNodeRunFresh`
+      // (task-execution/application/nodeBranchActivation.ts branch-skip mint). Without provenance `isNodeRunFresh`
       // treats the row as never-fresh and the frontier re-dispatches it on every
       // single tick — a busy loop that looks like "the branch keeps flapping".
       return !(await isNodeRunFresh(row, freshestSettledPerUpstream))

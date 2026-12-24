@@ -28,8 +28,7 @@ export { IS_EMBEDDED, SQLITE_MIGRATION_BUNDLE_DIGEST }
  * since the on-disk `Paths.migrationsDir` is meaningless in that mode
  * (`import.meta.dirname` gets baked into `/` by `bun build --compile`).
  *
- * Mirror filtering used by `start.ts`'s dbVersion calculation (.sql only —
- * `meta/_journal.json` is metadata, not a migration).
+ * Counts .sql files only — `meta/_journal.json` is metadata, not a migration.
  */
 export function countEmbeddedSqlMigrations(): number {
   return Object.keys(MIGRATION_FILES).filter((rel) => rel.endsWith('.sql')).length

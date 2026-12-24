@@ -4,9 +4,7 @@
 // reconcile, reassign's three) are callbacks inlined here, and every error is thrown where HEAD threw it.
 //
 // Collection (reconcile) + handler-run resolution + list are all LAZY / read-time:
-// derived from the existing clarify_rounds + node_runs + node_run_outputs, so the
-// ledger needs ZERO edits to clarify.ts / crossClarify.ts (the answer→dispatch
-// backend stays untouched — important while a concurrent RFC occupies those files).
+// derived from the existing clarify_rounds + node_runs + node_run_outputs.
 //
 //   * reconcileTaskQuestionsForRound — one clarify_round → its handler entries
 //     (问题 × 承接角色), upserted idempotently (preserves the manual overlay:

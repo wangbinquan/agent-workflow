@@ -1,7 +1,7 @@
 // RFC-083 PR-C — assemble a full StructuralDiff from a changed-file list + a
 // pair of blob readers (old/new). I/O is injected (readOld/readNew), so the
 // assembly is unit-testable with in-memory readers and the git-backed wiring
-// (gitBackend.ts) stays thin.
+// (workspace-insight/application/structuralDiff/revisionAnalysis.ts) stays thin.
 //
 // Per file: code files → analyzeFile (tree-sitter symbol diff); manifest files →
 // dependency set-diff. computeSummary aggregates both for the summary cards.
@@ -151,7 +151,7 @@ function applyViaImport(files: FileStructuralDiff[], deps: DependencyChange[]): 
 /**
  * RFC-248 设计门一轮 G3 —— **空 label 原样返回**。
  *
- * 现状不变量是「加前缀 ⟺ 多仓」：单仓走 `structuralDiff/service.ts:95-118` 的
+ * 现状不变量是「加前缀 ⟺ 多仓」：单仓走 `workspace-insight/application/structuralDiff/taskStructuralDiff.ts` 的
  * 早分支、完全不加前缀（`src/a.ts`），与文本 diff 单仓无分段头的形态一致。
  * 仓库组引入「挂根成员」后，它的规范 key 是空串——无条件拼 `${label}/` 会产出
  * `/src/a.ts`，而文本 diff 那边是 `src/a.ts`；前端 `lib/changeReview.ts` 靠路径

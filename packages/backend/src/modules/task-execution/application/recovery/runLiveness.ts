@@ -32,11 +32,11 @@
 // （task.ts）全部先注册 activeTasks 再启动，所以「无驱动」意味着没有任何协程
 // 会再推进这一行 —— 此时判活等于让残骸活满整个 daemon 生命周期，而不是
 // 「晚一点回收」。唯一仍然保守的是**任务快照根本解析不了**：那种情况下我们
-// 连分类都做不到，由 orphanReconcile 整任务跳过并告警。
+// 连分类都做不到，由 task-execution/infrastructure/local/deadRunReconcile.ts 整任务跳过并告警。
 //
 // PURE module：零 DB、零 Bun/Node IO。进程探针由调用方注入，定义与行集由
 // 调用方一次性读入。编排（读行 → 判定 → CAS 翻转 → 审计）留在
-// orphanReconcile.ts。
+// task-execution/infrastructure/local/deadRunReconcile.ts。
 
 import { isTerminalNodeRunStatus, type NodeKind, type NodeRunStatus } from '@agent-workflow/shared'
 import type { WorkflowDefinition } from '@agent-workflow/shared'

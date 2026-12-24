@@ -1,6 +1,6 @@
 // RFC-030 — MCP interface probe schemas.
 //
-// Wire contract for what `services/mcpProbe.ts` returns (and persists in the
+// Wire contract for what backend `resource-catalog/infrastructure/mcpProbe.ts` returns (and persists in the
 // `mcp_probes` table). Mirrors the shape returned by the official
 // `@modelcontextprotocol/sdk` clients:
 //   - listTools().tools[]               → McpToolInfoSchema

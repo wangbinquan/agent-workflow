@@ -287,7 +287,7 @@ export async function deriveFrontier(
     // WRAPPER row (awaiting_*) gets the same one-shot in-invocation release,
     // keyed on its inner REVIVAL EVIDENCE row (the pending rerun a mid-run
     // clarify answer minted, or the done∧fresh review row an approve flipped
-    // — wrapperRevivalEvidence, dispatchFrontier.ts). Without this, a wrapper
+    // — wrapperRevivalEvidence, frontierRules.ts). Without this, a wrapper
     // already in `dispatchedThisInvocation` could never pick up the human
     // action and the task fell back to awaiting_* needing a manual resume.
     //

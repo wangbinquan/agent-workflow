@@ -6,9 +6,9 @@
 // awaiting_review up from its inner scope:
 //
 //   - wrapper-loop: which iteration we parked on. This iteration is ALSO the
-//     scan window `wrapperHasFreshInnerWork` (dispatchFrontier.ts) uses to
+//     scan window `wrapperHasFreshInnerWork` (task-execution/engine/scope/frontierRules.ts) uses to
 //     decide whether a parked wrapper row may re-dispatch: the rerun row that
-//     `submitClarifyAnswers` / `submitReviewDecision` minted while we were
+//     a clarify answer / `submitReviewDecision` minted while we were
 //     suspended lives at this inner iteration, not at the wrapper row's own
 //     (outer) iteration. On resume the wrapper re-calls runScope at the same
 //     iteration and deriveFrontier picks the rerun row up. (The old

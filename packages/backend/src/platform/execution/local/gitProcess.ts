@@ -118,7 +118,7 @@ export async function runGit(
     // timer can SIGKILL the whole tree. git delegates freely (credential
     // helpers, ssh, `!`-aliases through a shell), and killing only the direct
     // child leaves those grandchildren alive holding the pipes — the exact
-    // failure util/opencode.ts already learned. Without a timeout the historical
+    // failure the version probe (process.ts spawnVersionProbe) guards against. Without a timeout the historical
     // flat spawn is kept byte-for-byte.
     ...(opts?.timeoutMs !== undefined || opts?.signal !== undefined ? { detached: true } : {}),
   })
@@ -182,7 +182,7 @@ export async function runGit(
   try {
     // Await the exit FIRST, then bound the pipe reads: a surviving grandchild
     // can inherit the write end and keep `.text()` from ever seeing EOF even
-    // after the direct child is reaped (util/opencode.ts §probe).
+    // after the direct child is reaped (process.ts spawnVersionProbe does the same).
     const outPromise = new Response(proc.stdout).text().catch(() => '')
     const errPromise = new Response(proc.stderr).text().catch(() => '')
     const exitCode = await proc.exited

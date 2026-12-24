@@ -315,7 +315,7 @@ export function WorkgroupRoom({ taskId, taskStatus, room }: WorkgroupRoomProps) 
           nodeRunId={drawerRunId}
           nodeId={drawerRun?.nodeId ?? null}
           // Member/leader turns are minted on the host graph's agent-single
-          // nodes (__wg_leader__ / __wg_member__, services/workgroupLaunch.ts),
+          // nodes (__wg_leader__ / __wg_member__, packages/shared/src/workgroupHostIdentity.ts),
           // so the Session tab renders the run's opencode conversation.
           workflowNodeKind="agent-single"
           agentId={null}

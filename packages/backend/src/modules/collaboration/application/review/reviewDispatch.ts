@@ -61,7 +61,7 @@ const log = createLogger('review')
 // ---------------------------------------------------------------------------
 
 export interface ReviewRunsPicked<R = NodeRunFactSnapshot> {
-  /** Freshest top-level review row by isFresherNodeRun. Used as the reuse
+  /** Freshest top-level review row (mint order). Used as the reuse
    *  candidate the dispatcher transitions toward awaiting_review. */
   reuse: R | undefined
   /** Freshest top-level review row whose status is `done`. Used solely for
@@ -74,10 +74,8 @@ export interface ReviewRunsPicked<R = NodeRunFactSnapshot> {
  * Pick the freshest top-level review row (`reuse`) and the freshest
  * top-level `done` review row (`latestDone`) from a list of review_runs
  * for one (taskId, nodeId, iteration). Skips fan-out child rows.
- * Comparator is `isFresherNodeRun` (pure ULID id-order — later-minted row
- * wins; the clarifyIteration/retryIndex tiers this comment used to describe
- * were retired in RFC-074) — same one the scheduler picks `latestPerNode`
- * with (comment fixed by RFC-094, audit S-26).
+ * The later-minted row wins (`seq`, RFC-374), the order the scheduler picks
+ * `latestPerNode` with.
  */
 export async function pickFreshestReviewRun<R extends RunHistoryFacts>(
   reviewRuns: readonly R[],

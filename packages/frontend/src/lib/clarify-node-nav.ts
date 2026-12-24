@@ -21,8 +21,8 @@
 // parentNodeRunId; the backend clarifyNavKind stamp (null for non-session runs) is
 // the safety gate.
 //
-// Seq-first mint order (later-minted row wins) mirrors the backend's isFresherNodeRun
-// comparator; a clarify run's `startedAt` is the createClarifySession mint tick and
+// Seq-first mint order (later-minted row wins) is the backend's own
+// comparator; a clarify run's `startedAt` is the tick its round was opened and
 // may differ from mint order; the remaining timestamp-first selectors belong to S1b.
 
 import { compareNodeRunMintOrder } from '@agent-workflow/shared'

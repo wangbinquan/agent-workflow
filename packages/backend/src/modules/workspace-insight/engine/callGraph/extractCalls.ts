@@ -4,7 +4,7 @@
 // its receiver expression (`@recv`, optional) and the called name (`@name`).
 // `extractCalls` runs the query scoped to a method's body subtree and returns the
 // raw calls ordered by source position. Resolution (receiver type → class →
-// method) happens later in resolve.ts — this file is pure structure extraction.
+// method) happens later in expandMethod.ts — this file is pure structure extraction.
 
 import type Parser from 'web-tree-sitter'
 import type { LangId } from '@agent-workflow/shared'

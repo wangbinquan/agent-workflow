@@ -22,7 +22,7 @@ import { LoadingState } from '@/components/LoadingState'
 export function MemoryFusionList() {
   const { t } = useTranslation()
   // Same feed the inbox used (admin sees all awaiting fusions, owners see
-  // their own — scoped server-side in routes/fusions.ts).
+  // their own — scoped server-side, backend knowledge-evolution/inbound/http/fusionRoutes.ts).
   const fusions = useQuery<Fusion[]>({
     queryKey: ['fusions', 'memory', 'awaiting'],
     queryFn: ({ signal }) => api.get('/api/fusions?status=awaiting_approval', undefined, signal),

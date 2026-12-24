@@ -61,7 +61,7 @@ export function numericOrZero(value: unknown, field: string): number {
   return value === null || value === undefined ? 0 : numeric(value, field)
 }
 
-/** 一页内的富化查询。两个 provider 各自绑定自己的实现（见 `sqlite.ts`）。 */
+/** 一页内的富化查询。实现在 `database.ts` 绑定。 */
 export interface TaskListPageEnrichment {
   readonly owners: OwnerIdentityQueries
   readonly failureCodes: (

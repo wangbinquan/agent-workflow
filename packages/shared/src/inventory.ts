@@ -7,7 +7,7 @@
 // child.exited and persists it to `node_runs.inventory_snapshot_json`.
 //
 // This module is pure data: schemas + a normalizer + a reason-code classifier.
-// All I/O lives in the backend `services/inventory.ts`.
+// All I/O lives in the backend (`runtime-management/infrastructure/drivers/opencode/inventory.ts` reads it).
 
 import { z } from 'zod'
 

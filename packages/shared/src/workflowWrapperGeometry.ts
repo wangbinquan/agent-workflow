@@ -1,5 +1,5 @@
 // RFC-302 — pure wrapper geometry shared by the editor and Intent planner.
-// Presentation-only port-label minimums stay in frontend/wrapperFit.ts.
+// Presentation-only port-label minimums stay in frontend components/canvas/wrapperFit.ts.
 
 import { isWrapperKind, type WorkflowDefinition, type WorkflowNode } from './schemas/workflow'
 import {

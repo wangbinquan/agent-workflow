@@ -2,7 +2,7 @@
 //
 // These produce the YAML documents placed in the intent working directory
 // (`mounted/res.<type>.<n>.yaml`). Two hard rules, both test-locked
-// (packages/shared/tests/intent-dump-serialize.test.ts):
+// (packages/shared/tests/intent-secret-slots.test.ts):
 //
 //  1. IDENTITY ISOLATION — output is built from an explicit field WHITELIST.
 //     `ownerUserId`, usernames, grants, `workgroup_members.user_id`,

@@ -40,7 +40,7 @@ export type DbClient = ReturnType<typeof drizzle<NativeTableSets['sqlite']>>
 
 /**
  * RFC-213 — the primary DB failed its integrity gate on open. The daemon fails
- * CLOSED on this (start.ts prints the available backups + a restore command and
+ * CLOSED on this (bootstrap/daemonStart.ts prints the available backups + a restore command and
  * exits non-zero) rather than serving corrupt data.
  */
 export class DbCorruptionError extends Error {

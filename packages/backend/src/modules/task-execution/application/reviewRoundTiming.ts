@@ -1,20 +1,20 @@
 // RFC-078 — review node "this-round-started" display anchor (PURE).
 //
 // A review node_run's `started_at` is stamped once, when its review slot first
-// opens (review.ts:543, the dispatch tick), and is NEVER re-stamped: the
-// awaiting-refresh reuse branch (review.ts:457-503) repoints
+// opens (collaboration/application/review/reviewDispatch.ts), and is NEVER re-stamped: the
+// awaiting-refresh reuse branch repoints
 // consumed_upstream_runs_json without touching started_at, and a human iterate
-// reuses the same row (review.ts:1474-1480). So `started_at` can predate the
+// reuses the same row. So `started_at` can predate the
 // agent run a review ultimately reviews by hours (task 01KT1HDYV6RA8EJGY5BSE20MH9
 // `rev_cbkatx` by ~25h), and `finished_at` is the human approve time — making the
 // task-detail timeline's raw started_at / duration deeply misleading.
 //
 // The CONTENT a review round is actually looking at is the latest pending
 // doc_version; each refresh / iterate mints a new doc_version with a fresh
-// created_at (review.ts:638). So the meaningful "this round started" anchor is
+// created_at. So the meaningful "this round started" anchor is
 // the current pending doc_version's created_at — already the single source of
 // truth behind ReviewSummary.createdAt. We DO NOT re-stamp started_at (it is
-// load-bearing in scheduler ORDER BY at scheduler.ts:790/1358 + resume
+// load-bearing in the ordering of task-execution/infrastructure/runSelection/table/reader.ts + resume
 // idempotence); we only DERIVE a read-only display anchor at serialization time.
 //
 // PURE module: no DB / IO. Tested exhaustively in review-round-start.test.ts.
@@ -53,7 +53,7 @@ export interface ReviewRoundTiming {
  *   only superseded       → fall back to run.startedAt (transient refresh window
  *                           where the old pending was superseded and the new one
  *                           not yet created — createDocVersion runs after the
- *                           supersede transaction, review.ts:564)
+ *                           supersede transaction)
  *
  * versionIndex (1-based, monotone with created_at since both are set together at
  * insert) is the tiebreak key — robust to equal-millisecond created_at across

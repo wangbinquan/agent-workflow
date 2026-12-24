@@ -234,7 +234,7 @@ export function mountScheduledTaskRoutes(
       // cannot express "depends on the body", and declaring the stricter gate
       // here would silently revoke a capability RFC-165 deliberately granted.
       // The conditional check lives where it can see the payload:
-      // services/scheduledTasks.ts `armsLaunchAgainst` (:549-553, :594).
+      // integration/application/scheduledTasks.ts `armsLaunchAgainst`.
       permissions: ['scheduled-tasks:update'],
       tokenAccess: 'allow',
       summary: 'Replace a scheduled task (arming edits additionally need tasks:execute)',

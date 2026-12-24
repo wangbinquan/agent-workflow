@@ -2,7 +2,7 @@ import { createRunHistorySnapshot } from '../application/runHistory'
 // RFC-243 T4 — the unified outcome projection (design §1.3). One answer to
 // "the task finished — what did it produce?" for all four execution kinds:
 //
-//   workflow  → the `output` nodes' io-virtual rows (scheduler.ts output
+//   workflow  → the `output` nodes' io-virtual rows (task-execution/engine/node/output/runOutputNode.ts output
 //               branch), row chosen via pickUpstreamSourceRun — the SAME
 //               oracle the in-task downstream read-point uses, so a caller of
 //               the executor can never observe a different generation than a

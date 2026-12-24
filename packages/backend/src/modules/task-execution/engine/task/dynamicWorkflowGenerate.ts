@@ -11,8 +11,8 @@
 //   validation failure ──▶ bounded retry with the error list injected
 //     (DW_MAX_GENERATE_ATTEMPTS total per pass) ──▶ exhausted = failed
 //
-// The confirm REST (routes/workgroupTasks.ts) swaps the generated DAG into
-// task.workflow_snapshot atomically inside resumeKick's admission CAS and
+// The confirm REST (task-execution/inbound/http/workgroupTaskRoutes.ts) swaps the generated DAG into
+// task.workflow_snapshot atomically inside the continuation admission and
 // flips dw.phase='executing'; the resumed runTask then runs the REAL DAG via
 // runScope — this engine never executes the generated graph itself.
 //

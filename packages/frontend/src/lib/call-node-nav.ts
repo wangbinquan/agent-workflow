@@ -13,7 +13,7 @@
 //
 // A newer run with NO childTaskId therefore SHADOWS an older run that has one:
 // retryNode mints a fresh generation whose child is not launched yet
-// (scheduler.ts stamps child_task_id BEFORE starting the child, so the window is
+// (backend task-execution stamps child_task_id BEFORE starting the child, so the window is
 // short), and during that window the node must be un-clickable rather than route
 // to the superseded child. This is the same invariant the RFC-161 design gate
 // converged on ("a newer null must shadow an older clickable run").
@@ -41,7 +41,7 @@ export interface CallNodeNav {
 }
 
 /** Freshest (later-minted) row of a non-empty list — the same seq-first compare
- *  as `isFresherNodeRun` (services/freshness.ts). */
+ *  as `isNewerNodeRun` (packages/shared/src/nodeRunOrder.ts). */
 function freshest(rows: NodeRun[]): NodeRun {
   let best = rows[0]!
   for (const r of rows) if (compareNodeRunMintOrder(r, best) > 0) best = r

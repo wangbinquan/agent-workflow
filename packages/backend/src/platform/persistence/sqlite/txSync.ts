@@ -9,8 +9,7 @@
 // after that await runs in autocommit, and a later throw rolls back nothing.
 // `db.transaction(async (tx) => …)` therefore LOOKS safe and provides zero
 // atomicity (verified in scheduler-audit-s10-async-transaction-decorative
-// .test.ts; the RFC-052 approve half-commit incident recorded in
-// lifecycleRepair/options-R2.ts was exactly this class).
+// .test.ts; the RFC-052 approve half-commit incident was exactly this class).
 //
 // nativeTransactionSync enforces a synchronous body twice over:
 //   - type level: a Promise-returning callback makes the NotPromise<T> return

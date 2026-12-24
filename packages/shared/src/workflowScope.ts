@@ -37,7 +37,7 @@ export type WorkflowSourceRefResolution =
        * 改造前这里是 `NodeKind`，于是两处失败返回**借用**了一个业务身份：
        * `wrapper?.kind ?? 'wrapper-git'`（找不到这个节点）与直接写死 `'wrapper-git'`
        * （父 id 根本不是 wrapper 节点）。而这个字段会**原样**渲染进用户可见的诊断文案
-       * （workflow.validator.ts 三处、scheduler.ts 一处）——于是一条「这个父节点不是
+       * （resource-catalog/domain/workflowValidator.ts、task-execution/application/nodeInputs.ts）——于是一条「这个父节点不是
        * wrapper」的错误，会告诉用户问题出在一个 git wrapper 上。
        * `null` 让「不知道 / 不适用」可表达，不必再从 git 那里借。
        */
@@ -309,9 +309,9 @@ function promoteThroughWrapperOutputEdge(
 /**
  * RFC-317 T58（findings NK-02）—— `wrapperKind` 渲染进用户文案时的**唯一**写法。
  *
- * 该字段现在可为 null（「不知道 / 不适用」）。四个消费点都把它直接插进诊断串
- * （workflow.validator.ts ×3、scheduler.ts ×1），各写各的 `?? '...'` 会让同一种情况
- * 在四条错误里说法不同。这里收成一处：未知时说「wrapper」这个通名，
+ * 该字段现在可为 null（「不知道 / 不适用」）。消费点都把它直接插进诊断串
+ * （workflowValidator.ts、nodeInputs.ts），各写各的 `?? '...'` 会让同一种情况
+ * 在各条错误里说法不同。这里收成一处：未知时说「wrapper」这个通名，
  * 而不是像改造前那样借用 `wrapper-git` 的身份——那会让「父节点不是 wrapper」这种错误
  * 告诉用户问题出在一个 git wrapper 上。
  */

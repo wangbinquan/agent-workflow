@@ -696,7 +696,7 @@ export type DocVersionWithBodyAndComments = z.infer<typeof DocVersionWithBodyAnd
 // -----------------------------------------------------------------------------
 // RFC-014: multi-markdown upstream detection.
 //
-// Pure helper used by services/review.ts on the iterate decision path.
+// Pure helper used by backend collaboration/application/review/reviewDecision.ts on the iterate decision path.
 // Inputs: upstream agent's declared output ports + the agent's
 // syncOutputsOnIterate switch. Output: `{ trigger, markdownPorts }` pair
 // driving (a) whether the iterate path regenerates every markdown[_file]

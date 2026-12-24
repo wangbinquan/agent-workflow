@@ -76,7 +76,7 @@ export async function probeOpencode(
       // path funnels through here (doctor / runtime validation / status
       // poll), so a successful probe is exactly when we know which spelling
       // of the auto-approve flag this binary takes — see
-      // opencode-version-registry.ts + spawn.ts resolveAutoApproveFlag.
+      // versionRegistry.ts + spawn.ts resolveAutoApproveFlag.
       // Only on ran=true: a transient probe failure must not clobber a good
       // record with null.
       recordOpencodeBinaryVersion(binary, version)

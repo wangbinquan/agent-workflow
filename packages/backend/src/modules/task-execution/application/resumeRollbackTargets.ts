@@ -14,7 +14,7 @@ import { createRunHistorySnapshot, type RunHistoryReader } from './runHistory'
  * 「每个节点**最新的顶层行**，且它处在 failed / interrupted，且它不是调用行」：
  *
  *   · **最新**按 RFC-374 seq 序——与调度器的取新权威同口径
- *     （`isFresherNodeRun`）。retryIndex 序是错的：clarify 驱动的重跑铸出来的行
+ *     （shared `nodeRunOrder.ts`）。retryIndex 序是错的：clarify 驱动的重跑铸出来的行
  *     retryIndex 是 0 但 id 更新，按 retryIndex 排会让一条更旧的高 retryIndex 失败行盖住它。
  *   · **顶层**（`parentNodeRunId === null`）——扇出子行不是回滚单位。
  *   · **不是调用行**（`childTaskId === null`）：RFC-243 §4.2——调用行在 canonical 工作树上

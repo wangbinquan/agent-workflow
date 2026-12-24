@@ -16,7 +16,7 @@
 //      human conclusion.
 //   3. otherwise null (not clickable).
 //
-// Seq-first mint order (later-minted row wins) mirrors the backend's isFresherNodeRun
+// Seq-first mint order (later-minted row wins) is the backend's own
 // comparator; a review row's `startedAt` is the pinned slot-open tick (RFC-078)
 // and is NOT comparable across rounds, so we never sort on it here.
 

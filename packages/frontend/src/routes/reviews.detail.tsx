@@ -321,9 +321,9 @@ function ReviewDetailPage() {
   const onReject = useCallback(() => {
     if (detail.data === undefined || !detail.data.capabilities.canDecide) return
     // Fallback mirrors `onIterate` below: when rerunnableOnReject is empty,
-    // services/review.ts still adds dv.sourceNodeId into the rerun set
+    // backend collaboration/application/review/reviewDecision.ts still adds dv.sourceNodeId into the rerun set
     // ("direct upstream always rerunnable, regardless of config" — see
-    // review.ts:1315 + workflow-validator.test.ts "rerunnableOnReject
+    // reviewDecision.ts + workflow-validator.test.ts "rerunnableOnReject
     // empty does NOT emit `review-rerunnable-empty-on-reject`"). Showing
     // "(none)" here told users nothing would re-run, which was a lie.
     const willRerun = detail.data.rerunnableOnReject.join(', ') || t('reviews.rerunDirectUpstream')

@@ -3,7 +3,7 @@
 // 规则解释器唯一的输出形状。这里没有「执行任意 capability」「任意 code-host
 // action」「运行某段脚本」：每个 arm 在 actionCatalog（PR-2）映射到一个固定
 // handler，新增 arm 必须同步 authority/状态转移/effect/恢复/测试。ref 字段在
-// wire 层是 plain string（brand 见 refs.ts；decision 持久化为 canonical JSON）。
+// wire 层是 plain string（decision 持久化为 canonical JSON）。
 
 import { z } from 'zod'
 import { utf16MaxLength } from '@agent-workflow/shared'

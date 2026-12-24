@@ -413,7 +413,7 @@ export async function retryNodeProjection(
   // wrapper ledger 原地复用这一行（`createWrapperRunLedger.openGeneration` 的 allowedFrom
   // 含 'canceled'），按持久化 progress **续跑**，git baseline 保持 pre-inner。它的
   // `pre_snapshot` 因此永远不会被恢复——`selectSyncRollbackTargets` 早已为 sync 那一侧写死
-  // 同一条豁免（services/task.ts：「rolling it back would undo completed inner work」）。
+  // 同一条豁免（task-execution/application/resumeRollbackTargets.ts：「rolling it back would undo completed inner work」）。
   // 基线既然不会被用，它在不在就与本次重试的安全性无关；拿它去拒绝只会让一条早被 gc 掉的
   // 存量快照把一次合法的复活永久封死。
   const canceledWrapperRevival =

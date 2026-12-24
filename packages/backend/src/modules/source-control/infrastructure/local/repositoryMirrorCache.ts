@@ -62,7 +62,7 @@ import {
   type SubmoduleMode,
 } from '@/modules/source-control/infrastructure/local/gitSubmodule'
 // RFC-210 G9 / RFC-377: settings and capability policy remain in this service.
-// util/git.ts imports neither config nor this module; callers inject
+// gitRepository.ts imports neither config nor this module; callers inject
 // resolveSubmoduleParams into its submodule-aware entry points.
 import { KeyedSerialQueue } from '@/platform/contracts/keyedSerialQueue'
 import { platformSpawnOptionsForHost } from '@/platform/execution/local/platformExec'
@@ -174,7 +174,7 @@ async function spawnGit(
     // RFC-252 G1: same hardening as runGit — this is the second (and only other)
     // production git spawn point, so the two must not drift.
     cmd: ['git', ...hardenGitArgs(args)],
-    // Explicit env passthrough — see runGit() in util/git.ts for rationale.
+    // Explicit env passthrough — see runGit() in platform/execution/local/gitProcess.ts for rationale.
     // nonInteractiveGitEnv() also stops ssh from hanging the daemon on first
     // connect to an unknown host (ssh reads /dev/tty, not stdin, for prompts).
     // RFC-205 G1: opts.env carries the askpass lease (paths only, no secrets).

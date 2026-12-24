@@ -388,7 +388,7 @@ async function resolveRedirectUri(
   // setups behind a proxy that doesn't forward X-Forwarded-* (e.g. vite)
   // still issue redirects that land back on the user-facing origin.
   //
-  // The precedence itself now lives in `routes/publicOrigin.ts`, shared with the
+  // The precedence itself now lives in `platform/http/publicOrigin.ts`, shared with the
   // RFC-247 documentation surfaces: they need the same answer, and two copies of
   // this rule is how the two drift. Order is unchanged (config → X-Forwarded-*
   // → Host → request URL); the one difference is that a request carrying no

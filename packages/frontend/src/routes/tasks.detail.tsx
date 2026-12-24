@@ -2127,7 +2127,7 @@ export function shouldShowReviewJump(status: NodeRun['status']): boolean {
 /**
  * True when a node_run row should render a "Clarify" jump button. The
  * `awaiting_human` status only lives on clarify-node node_runs (see
- * services/clarify.ts createClarifySession), so `r.id` is directly the
+ * backend collaboration/application/clarify/openRound.ts createClarifyRound), so `r.id` is directly the
  * clarifyNodeRunId expected by /clarify/$nodeRunId.
  */
 export function shouldShowClarifyJump(status: NodeRun['status']): boolean {
@@ -2244,7 +2244,7 @@ export function resumeStatus(
 /**
  * Whether to render the generic Resume button. Composes `resumeStatus` with the
  * workgroup-dispatch gate that mirrors the backend `/api/tasks/:id/resume` guard
- * (`assertTaskWorkflowNotBuiltin`, routes/tasks.ts): a TURN-ENGINE workgroup task
+ * (`assertManualExecutionAllowed`, backend task-execution/inbound/http/taskRoutes.ts): a TURN-ENGINE workgroup task
  * (leader_worker / free_collab) is anchored on the builtin `__workgroup_host__`
  * workflow, so the endpoint 403s `builtin-readonly` — its recovery is relaunch /
  * engine re-entry (RFC-164 §4.3/§12), never generic resume. dynamic_workflow

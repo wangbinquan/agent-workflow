@@ -1,5 +1,5 @@
 // RFC-111 PR-B — Claude Code binary discovery + observational version probe.
-// Mirrors util/opencode.ts. Agent runtimes are optional at daemon startup:
+// Mirrors runtime-management/infrastructure/drivers/opencode/util.ts. Agent runtimes are optional at daemon startup:
 // absence/incompatibility is surfaced by explicit diagnostics and only fails
 // nodes that actually select the runtime (RFC-226).
 
@@ -37,7 +37,7 @@ export interface ClaudeProbe {
   apiKeySource?: string
   /**
    * RFC-135: true iff the `--version` process exited 0 — availability without
-   * version parsing/gating (mirrors util/opencode.ts `OpencodeProbe.ran`).
+   * version parsing/gating (mirrors opencode/util.ts `OpencodeProbe.ran`).
    */
   ran?: boolean
 }

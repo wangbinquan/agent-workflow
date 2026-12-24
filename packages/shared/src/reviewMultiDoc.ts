@@ -222,9 +222,9 @@ export function allDocumentsDecided(rows: readonly SelectableDoc[]): boolean {
 // content changed since the human last judged it is flagged stale ("已变更").
 //
 // These are the pure oracles for that matching + staleness decision; the
-// service (services/review.ts, loadPriorRoundMembers) picks the immediately-
+// service (backend collaboration/application/review/reviewDispatch.ts, loadPriorRound) picks the immediately-
 // previous round's members + reads their bodies and feeds them here. No DB / IO
-// — exhaustively tested in reviewMultiDoc.inherit.test.ts.
+// — exhaustively tested in tests/review-multidoc-inherit.test.ts.
 // -----------------------------------------------------------------------------
 
 /**

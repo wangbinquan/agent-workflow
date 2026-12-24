@@ -102,7 +102,7 @@ const utf8Bytes = (s: string): number => {
 
 // -----------------------------------------------------------------------------
 // Per-type payloads (portable form; canonicalization happens server-side in
-// services/intent/resolveChangeset.ts — the single resolve seam)
+// backend intent/application/resolveChangeset.ts — the single resolve seam)
 // -----------------------------------------------------------------------------
 
 const NameSchema = z

@@ -27,7 +27,7 @@ import type { SubmoduleEntry } from '@/modules/source-control/public/types'
 // ─────────────────────────────────────────────────────────────────────────────
 // RFC-210: submodule topology and the shared object pool.
 //
-// Git primitives live in `util/git.ts`; topology and orchestration remain here.
+// Git primitives live in `gitRepository.ts`; topology and orchestration remain here.
 // Callers inject submodule settings and capability policy into the primitives,
 // so the git leaf never imports this facade or the configuration service.
 // ─────────────────────────────────────────────────────────────────────────────

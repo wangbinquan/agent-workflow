@@ -49,15 +49,6 @@ const log = createLogger('memory-distill-scheduler')
 export const DISTILL_DEBOUNCE_MS = 5_000
 
 /**
- * RFC-050: ambient provider for the per-job output language. `cli/start.ts`
- * registers a function that reads `config.memoryDistillLang` from disk on
- * every call (so edits without a daemon restart still flow through). When
- * unset (tests, early boot) the provider returns null and the runtime
- * falls back to 'en-US' (RFC-041 byte-level baseline).
- *
- * Per-call `outputLang` passed to `enqueueDistillJob` always wins.
- */
-/**
  * RFC-366: the distill POLICY — which task origins and which sources may enqueue, plus the agent-run debounce window.
  * The daemon's re-reads `config.json` on every call, so a settings edit takes effect on the next event instead of at the
  * next daemon restart (RFC-366 D10). RFC-534: it is the session's (a required input of memory's composition, handed to

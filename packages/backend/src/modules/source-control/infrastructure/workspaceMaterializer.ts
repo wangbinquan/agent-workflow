@@ -405,7 +405,7 @@ export function createMaterializedSpaceCleanup(
 
 /**
  * Consume a materialization ownership lease after a launch failed before its
- * task row committed. Every Git ref mutation is CAS-safe in util/git.ts. The
+ * task row committed. Every Git ref mutation is CAS-safe in source-control/infrastructure/local/gitRepository.ts. The
  * report is cached on the lease so route + service double-catch is idempotent,
  * and an incomplete cleanup is surfaced rather than being logged as zero
  * residue. Shared repo/cache paths never appear as `ownedRoot`.

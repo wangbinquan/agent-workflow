@@ -484,7 +484,7 @@ async function runDeferredRepoPreparation(args: {
     // 停机与用户取消**共用同一个信号**，但归宿完全相反（三轮门并发面抓到的回归：
     // 本分支上一版只判 `aborted`，把优雅停机也当成用户取消）。
     //
-    // RFC-202 T4 的既有约定写在 `scheduler.ts` 的同名判据里：`DAEMON_SHUTDOWN_ABORT_REASON`
+    // RFC-202 T4 的既有约定写在 `task-execution/application/taskAgentRun.ts` 的同名判据里：`DAEMON_SHUTDOWN_ABORT_REASON`
     // 必须落 `interrupted` + daemon-restart 摘要，好让 Resume 与 boot auto-resume 都能
     // 接得住——「daemon 重启」不是用户决定。判成 canceled 的后果是**永久楔死**：准备行
     // 落终态 canceled，boot reap 把任务翻 interrupted 却改不动已终态的行，而

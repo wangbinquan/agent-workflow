@@ -162,7 +162,7 @@ export interface FactSnapshotReader {
 
 /**
  * RFC-310 PR-3 T33/T35/T38a —— 需求取件/物化端口。实现在
- * infrastructure/requirementMaterializer.ts（EvidenceStore safe import +
+ * development-automation/application/requirementMaterializer.ts（EvidenceStore safe import +
  * 平台生成 manifest；外部程序执行经 integration 的 adapter runner 注入）。
  * DTO 只携 opaque ref/digest/closed 枚举——大字节永远留在 evidence。
  */

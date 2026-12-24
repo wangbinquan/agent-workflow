@@ -69,9 +69,9 @@ export type ResourceRefAst =
     }
   /**
    * 仓内（repo-local）技能 —— **非资源叶子**（R8-P1-1 / R10）。
-   * 它没有 DB row、没有 ACL，runner 按 `p:<name>` 去重并按名字透传给 CLI
-   * （scheduler.ts 的 skills 组装）。放进 AST 是为了让 resolver 完整、不在 runner
-   * 组装路径上留 special-case；但它**不入闭包遍历队列、不查 row、不进资源去重门**。
+   * 它没有 DB row、没有 ACL，按 `project:<name>` 去重并按名字透传给 CLI
+   * （后端 resource-catalog/infrastructure/aggregateAdapters/taskExecutionResourceSnapshots.ts 的 skills 组装）。
+   * 放进 AST 是为了让 resolver 完整、不在 runner 组装路径上留 special-case；但它**不入闭包遍历队列、不查 row、不进资源去重门**。
    */
   | { readonly k: 'project-skill'; readonly name: string }
   /**

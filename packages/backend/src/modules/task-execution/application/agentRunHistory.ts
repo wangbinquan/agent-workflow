@@ -124,7 +124,7 @@ export async function freshestPriorRunWithOutput(
 /**
  * RFC-183 (Codex design-gate P2#1/P2#4): the cause chain of this run's
  * lineage, newest-first, INCLUDING the current row — the input to
- * `continuesClarifyLineage` (nodeRunMint.ts). Top-level rows only, same
+ * `continuesClarifyLineage` (task-execution/domain/clarifyRules.ts). Top-level rows only, same
  * (taskId, nodeId, iteration, shardKey), minted no later than current. Persisted-row
  * derivation on purpose: the verdict must survive the attempt loop
  * (process-retry mints), daemon restarts (interrupted → 'revival' mints) and

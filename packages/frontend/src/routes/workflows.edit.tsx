@@ -88,7 +88,7 @@ import { Route as RootRoute } from './__root'
  * apply it when a node is actually selected, otherwise the empty grid
  * track squeezes the canvas down to ~0px on narrow viewports.
  *
- * Exported for unit testing — see tests/canvas-editor-layout.test.ts.
+ * Exported for unit testing — see tests/editor-layout-class.test.ts.
  */
 export function editorLayoutClass(
   selectedNodeId: string | null,
@@ -218,7 +218,7 @@ class WorkflowActionRevisionChangedError extends Error {
  * reference when nothing else needs fixing, so the auto-save useEffect only
  * fires when work was actually done.
  *
- * Exported pure for testing — see tests/canvas-edit-old-workflow.test.tsx.
+ * Exported pure for testing — see tests/canvas-edit-old-workflow.test.ts.
  */
 export function healLoadedDefinition(def: WorkflowDefinition): WorkflowDefinition {
   const upgraded =

@@ -458,7 +458,7 @@ function requireDecisionSlots(
 
 /** Resolve the confirmed draft + decisions into an ordered, canonical bundle.
  *  Pure given its inputs — the DB-touching prepare/commit phases run in
- *  applyChangeset.ts. Throws ValidationError on any contract violation. */
+ *  intent/infrastructure/intentApplyEngine.ts. Throws ValidationError on any contract violation. */
 export function resolveIntentBundle(input: {
   manifest: IntentContextManifest
   changeset: IntentChangeset

@@ -4,7 +4,7 @@
 // lives here so the vitest matrix runs without rendering WorkgroupRoom.
 //
 // The wire shapes below mirror GET /api/workgroup-tasks/:taskId/room
-// (packages/backend/src/routes/workgroupTasks.ts) — the endpoint serializes
+// (backend task-execution/inbound/http/workgroupTaskRoutes.ts) — the endpoint serializes
 // the shared WorkgroupMessage / WorkgroupAssignment rows minus their
 // server-only columns, so the frontend types are `Omit<>`s of the shared
 // schemas rather than hand-copied field lists.
@@ -381,7 +381,8 @@ export function mentionExecutingPills(
 /**
  * Assignments to render as cards under a `kind==='dispatch'` message.
  *
- * Two producer shapes exist (backend routes/workgroupTasks.ts + workgroupRunner):
+ * Two producer shapes exist (backend task-execution/inbound/http/workgroupTaskRoutes.ts +
+ * engine/task/workgroupTaskEngine.ts):
  *   - engine dispatches (leader / self_claim) write ONE message per
  *     assignment with `message.assignmentId` set — the direct id link wins.
  *   - a human "@a @b …" POST creates N assignments but a SINGLE message whose
@@ -471,7 +472,7 @@ export interface MentionContext {
 /**
  * The "@token" the caret is currently inside, or null when the caret is not
  * completing a mention. Token charset mirrors the backend mention parser
- * (`/@([^\s@,]+)/` in routes/workgroupTasks.ts): whitespace / '@' / ','
+ * (`/@([^\s@,]+)/` in backend task-execution/domain/workgroup/roomRules.ts): whitespace / '@' / ','
  * terminate a token, so a caret past any of those is NOT completing.
  */
 export function mentionQueryAt(text: string, caret: number): MentionContext | null {

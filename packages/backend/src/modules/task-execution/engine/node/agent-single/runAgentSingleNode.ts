@@ -1164,7 +1164,7 @@ export async function runAgentSingleNode(
       mergeBack: {
         // RFC-188: the ONE merge-back assembly (mergeBackAndSettle) — the §6.2
         // writeSem hold, conflict resolution and merge_state settling now live
-        // in isolatedAgentRun.ts; this site keeps only its own dispositions
+        // in engine/kernel/merge.ts; this site keeps only its own dispositions
         // (keepIso + awaiting_human on conflict-human; merge-failed stamp on
         // throw — RFC-130 D15 keeps downstream gated, RFC-144 §5 try-variant).
         run: async (_c, r) =>

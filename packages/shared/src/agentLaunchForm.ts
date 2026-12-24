@@ -110,7 +110,8 @@ function deriveOne(port: AgentInputPort): DerivedLaunchInput {
   const parsed = tryParseKind(kindString)
 
   // path<ext> → single-file upload; list<path<ext>> → multi-file upload.
-  // Port wire value = newline-joined repo-relative paths (upload.ts packing).
+  // Port wire value = newline-joined repo-relative paths (backend
+  // task-execution/application/launch/rootTaskLaunch.ts packing).
   const pathKind =
     parsed !== null && parsed.kind === 'path'
       ? { multi: false as const, ext: parsed.ext }

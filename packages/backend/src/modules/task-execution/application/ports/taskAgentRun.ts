@@ -129,7 +129,7 @@ export interface RunResult {
   failureCode?: FailureCode
   /** The exact user prompt sent to opencode. RFC-311 T21: 正文落在
    *  `runs/{taskId}/prompts/{nodeRunId}.md`,行里只留路径(读点走
-   *  services/nodeRunPrompt.ts 的双读)。 */
+   *  task-execution/application/nodeRunPrompt.ts 的双读)。 */
   prompt: string
   /**
    * RFC-193: repo0-relative source paths of the validated path-shaped port

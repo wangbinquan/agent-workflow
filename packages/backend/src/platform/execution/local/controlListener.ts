@@ -3,8 +3,8 @@
 // WHY IT EXISTS
 // -------------
 // `agent-workflow stop` asks the daemon to drain: finish or park in-flight
-// work, then exit. On POSIX that request is a SIGTERM, and `cli/start.ts`
-// handles it by running `gracefulShutdown(db, 30_000)`.
+// work, then exit. On POSIX that request is a SIGTERM, which the daemon handles
+// (`system-operations/infrastructure/local/nativeDaemonHostLifecycle.ts`) by running `gracefulShutdown`.
 //
 // Windows has no SIGTERM. Node accepts the NAME — `process.kill(pid,
 // 'SIGTERM')` does not throw — but it maps to `TerminateProcess`, the same

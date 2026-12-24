@@ -32,8 +32,8 @@ import { AGENT_PROMPT_BUILTIN_NAMES } from './runtimeBuiltins'
  *
  * Filled only when a node is being re-run because a downstream review decision
  * (`reject` or `iterate`) fired. All fields are pre-rendered strings — the
- * structured-to-markdown serialization lives in `services/review.ts` so this
- * module stays a pure substitution engine.
+ * structured-to-markdown serialization lives in backend
+ * `collaboration/application/review/reviewPromptContext.ts` so this module stays a pure substitution engine.
  *
  * Builtin tokens populated from this context:
  *   {{__review_rejection__}}     ← rejection (set on reject path)
@@ -70,7 +70,7 @@ export interface ReviewPromptContext {
    * of the same upstream node. Only set on iterate path when the upstream
    * declares ≥ 2 markdown[_file] outputs AND has `syncOutputsOnIterate: true`.
    * Includes the leading English consistency instruction line — see
-   * `buildSiblingOutputsBlock` in services/review.ts.
+   * `buildSiblingOutputsBlock` in backend reviewPromptContext.ts.
    */
   siblingOutputs?: string
 }
@@ -1225,7 +1225,7 @@ export function buildOptionalClarifyInlineReminder(nonce?: string): string {
 /**
  * RFC-042 — short follow-up prompt sent in the SAME opencode session when the
  * agent's previous reply did not produce a parseable envelope. Used by the
- * runner's `envelopeFollowup` branch (see services/runner.ts) which kicks in
+ * runner's `envelopeFollowup` branch (see backend task-execution/application/taskAgentRun.ts) which kicks in
  * only when scheduler's `decideEnvelopeFollowup` determines the prior attempt
  * exited cleanly (exitCode === 0), captured a session id, emitted at least one
  * text line, and failed for a recognized envelope reason

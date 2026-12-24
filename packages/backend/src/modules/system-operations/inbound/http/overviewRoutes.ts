@@ -1,7 +1,7 @@
 // RFC-190 — GET /api/overview: aggregate per-actor-visible resource counts +
 // 7-day task stats for the homepage capability portal. Read-only; sits behind
 // the global /api/* multiAuth only (no coarse permission gate) — per-key
-// permission granularity is expressed as nulls by services/overview.ts.
+// permission granularity is expressed as nulls by system-operations/application/overview.ts.
 import type { Hono } from 'hono'
 
 import type { Actor } from '../../application/ports/actor'

@@ -3,8 +3,9 @@
 //
 // RFC-254 T7 — HOW THE REQUEST IS SENT DEPENDS ON THE PLATFORM.
 //
-// POSIX sends SIGTERM, which `cli/start.ts` handles by running
-// `gracefulShutdown(db, 30_000)`. That path is unchanged.
+// POSIX sends SIGTERM, which the daemon handles
+// (`system-operations/infrastructure/local/nativeDaemonHostLifecycle.ts`) by running `gracefulShutdown`
+// (`task-execution/application/recovery/gracefulShutdown.ts`). That path is unchanged.
 //
 // Windows has no SIGTERM. `process.kill(pid, 'SIGTERM')` does not throw there
 // — it maps to `TerminateProcess`, the same hard kill as SIGKILL — so the old

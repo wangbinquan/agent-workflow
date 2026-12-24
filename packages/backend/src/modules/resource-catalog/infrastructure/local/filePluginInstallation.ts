@@ -79,7 +79,7 @@ export interface PluginGenerationManifest {
 // 任何可操作信息。翻译层放在路由里，就注定漏掉后来的入口。
 //
 // 改成 `ValidationError` 子类 ⇒ 抛出点即带 code/status/details，**所有**入口
-// 自动一致；`routes/plugins.ts` 的响应逐字节不变（同 code、同 details、同 422）。
+// 自动一致；`resource-catalog/inbound/http/pluginRoutes.ts` 的响应逐字节不变（同 code、同 details、同 422）。
 export class PluginInstallFailedError extends ValidationError {
   readonly exitCode: number
   readonly stderr: string

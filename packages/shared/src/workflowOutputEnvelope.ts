@@ -209,9 +209,8 @@ export type DetectedEnvelopeKind = 'output' | 'clarify' | 'both' | 'none'
  * clicked "Stop clarifying") yet the agent's reply was not a pure
  * `<workflow-clarify>` envelope (it emitted `<workflow-output>`, both, or
  * neither). `decideEnvelopeFollowup` matches this prefix to drive a same-session
- * follow-up that re-demands the clarify envelope. Defined here (a leaf module
- * imported by both runner.ts and scheduler.ts) so producer and matcher share
- * one literal — no runner↔scheduler import cycle.
+ * follow-up that re-demands the clarify envelope. Defined here (a leaf module)
+ * so producer and matcher share one literal.
  */
 export const CLARIFY_REQUIRED_PREFIX = 'clarify-required'
 

@@ -62,8 +62,7 @@ export interface TaskWorkspacePreparation {
    * 失败转 `failed` 且 git 原文留在行上。调用方决定何时开：JSON body 启动与
    * 定时 / webhook 触发开，multipart（要把上传物写进工作树）与代理 / 工作组直启不开。
    *
-   * 判据与 `services/task.ts` 的那份**逐条相同**（scratch / `sourceTaskId` 重放不延后），
-   * 由本函数自己兜住——让两条路的语义没有第二个人可以写错。
+   * scratch / `sourceTaskId` 重放不延后，由本函数自己兜住。
    */
   readonly defer?: boolean
 }
@@ -108,7 +107,7 @@ function repositoryProjection(
 }
 
 /**
- * RFC-287 G7 的延后判据，与 `services/task.ts` 那份逐条对齐：
+ * RFC-287 G7 的延后判据：
  *   · `scratch` —— 临时空间没有远端要克隆，延后零收益，而占位行必须先认领一个
  *     `spaceKind`，写 'remote' 对 scratch 就是错的；
  *   · `sourceTaskId` 重放 —— 占位行存不住来源（冻结布局在**源任务**的 `task_repos` 上），

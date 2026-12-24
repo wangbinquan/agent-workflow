@@ -11,7 +11,7 @@
 //
 // `validate` 通过 `ValidateIO` 注入 fs 操作，让 handler 模块本身不依赖 node:fs
 // / node:path——shared 包可以在 frontend 加载，handler 只持纯文本逻辑。
-// backend `services/outputKinds/io.ts` 提供 Node 实现。
+// backend `task-execution/infrastructure/local/filePortOutputValidation.ts` 提供 Node 实现。
 
 import type { AgentOutputKind } from '../schemas/review'
 

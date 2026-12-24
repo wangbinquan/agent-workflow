@@ -1,7 +1,6 @@
 // RFC-143 PR-5 — the SINGLE semver helper pair for runtime version probes.
 // Was duplicated byte-for-byte in util/opencode.ts and runtime/claudeCode/
-// probe.ts (dedup-audit entry); both probes now import from here. util/opencode
-// re-exports for its existing import sites (opencode-version.test.ts).
+// probe.ts (dedup-audit entry); both probes now import from here.
 //
 // Leaf module: zero imports.
 

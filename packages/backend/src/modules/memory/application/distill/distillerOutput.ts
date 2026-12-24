@@ -56,7 +56,7 @@ export function parseDistillerCandidates(
   if (envelope === null) return { ok: false, code: 'envelope-missing' }
 
   const parsed = parseEnvelope(envelope, ['candidates'], envelopeNonce)
-  // 判定序：malformed 先于 missing。`envelope.ts` 在 `</port>` 缺失时把端口放进
+  // 判定序：malformed 先于 missing。`parseEnvelope`（shared `workflowOutputEnvelope.ts`）在 `</port>` 缺失时把端口放进
   // `malformed` 且**不**放进 `collected`，而 `missingDeclared` 是 "不在 collected 里" 的补集
   // —— 一个没闭合的 port 会同时命中两者。先看 missing 就会对一个确实写了 `<port>` 的回复说
   // "你把 JSON 直接放在 envelope 里了"，又是一次把模型往错方向推。

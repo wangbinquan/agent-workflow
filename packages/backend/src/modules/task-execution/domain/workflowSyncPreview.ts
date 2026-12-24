@@ -94,7 +94,7 @@ export function parseSnapshotDefinition(snapshot: unknown): WorkflowDefinition {
 /**
  * RFC-109 (Codex impl-gate re-review P2) — the wrapper top-level statuses after
  * which `wrapper_progress_json` is a pure debug breadcrumb the runtime never
- * re-reads. Mirrors `wrapperRunLifecycle.findResumableWrapperRun` exactly, which
+ * re-reads. Mirrors `wrapperRuns.findResumable` (infrastructure/wrapperRunPersistence.ts) exactly, which
  * returns null (→ fresh wrapper row, no progress decode) for these and resumes
  * from progress for everything else (RFC-095 keeps canceled/interrupted live).
  */
@@ -120,7 +120,7 @@ export function buildSyncRunSummary(
     // Live wrapper state = state WrapperRuntime would actually RE-READ on resume.
     // Codex impl-gate re-review P2: `wrapper_progress_json` is left in place after
     // a TERMINAL wrapper transition as a debug breadcrumb and is never read again
-    // (wrapperRunLifecycle.ts). Mirror findResumableWrapperRun's gate exactly — it
+    // (task-execution/engine/wrapper/wrapperRunLedger.ts). Mirror findResumable's gate exactly — it
     // resumes (and decodes progress for) every status EXCEPT done/failed/exhausted
     // (RFC-095 keeps canceled/interrupted resumable). So a done/failed/exhausted
     // wrapper with a leftover breadcrumb must NOT count as live (else a completed

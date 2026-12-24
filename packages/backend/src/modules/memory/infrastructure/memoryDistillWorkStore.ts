@@ -240,9 +240,8 @@ export class DrizzleMemoryDistillWorkStore implements MemoryDistillWorkStore {
    * RFC-366：任务里每个节点的终态一览。
    *
    * 一个节点在一个任务里可能有很多行（重试 / loop 每轮 / fanout 每分片），这里按
-   * seq 逆序取每个 (task, node) 的**最新一行**（RFC-374；NULL 行保留 id 回退），
-   * 与 `isFresherNodeRun` 使用同一铸造顺序，所以不需要再按 finishedAt 排序，后者
-   * 在未结算的行上还是 null。
+   * seq 逆序取每个 (task, node) 的**最新一行**（RFC-374），与调度器同一铸造顺序，
+   * 所以不需要再按 finishedAt 排序，后者在未结算的行上还是 null。
    */
   async listTaskNodeStatuses(taskIds: readonly string[]) {
     return (await this.taskNodeRuns.latestHistoryPerNode(taskIds)).map((row) => ({

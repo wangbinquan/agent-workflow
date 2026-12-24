@@ -5,8 +5,8 @@
 //
 // This is the storage-layer vehicle the per-question answer endpoints (P2) and the
 // centralized-answer pane (P4) build on. It seals a SUBSET of a clarify round's
-// questions without minting any rerun (the defer/control channel; the quick-channel
-// rerun mint stays in clarify.ts/crossClarify.ts). The ENTIRE sequence runs inside ONE
+// questions without minting any rerun (the defer/control channel; reruns are minted
+// at dispatch, collaboration/application/questions/questionDispatch.ts). The ENTIRE sequence runs inside ONE
 // DatabaseSession transaction (RFC-128 P2-1; RFC-359: one body, both engines): the round + its
 // entries are re-read inside the transaction
 // and every write commits atomically, so two overlapping seals on the same round cannot
@@ -93,8 +93,8 @@ export interface SealRoundQuestionsArgs {
    *  entries INSIDE the seal tx, so a sealed question lands directly in 待下发 (staged) — ready for
    *  the board's "批量下发全下" (dispatchTaskQuestions = ALL staged) — instead of 待指派 (pending,
    *  which needs a manual 移入待下发). Opted in ONLY by the centralized-answer control channel
-   *  (routes/clarify.ts defer=true branch). NOT passed by autoDispatchClarifyRound (P5-D dispatches
-   *  immediately — staging is unnecessary and could perturb its flow) nor the raw primitive, so a
+   *  (collaboration/inbound/http/clarifyRoutes.ts defer=true branch). NOT passed by autoDispatchClarifyRound
+   *  (P5-D dispatches immediately — staging is unnecessary and could perturb its flow) nor the raw primitive, so a
    *  non-autoStage seal is BYTE-FOR-BYTE unchanged (golden-lock). Same target set + IS-NULL
    *  idempotency as the `sealed_at` stamp (step 4); `staged_by` mirrors `sealed_by` (RFC-099
    *  audit-only setter id — NEVER enters an agent prompt). Does NOT affect the park sources
@@ -104,7 +104,7 @@ export interface SealRoundQuestionsArgs {
   /** RFC-136 (D7, Codex 实现门 P2 fold) — per-question re-answer DECLARATION: a sealed
    *  question may be RE-sealed (overwritten in place) ONLY when (a) its id is in this set
    *  AND (b) its every non-echo entry is still 待指派 (un-staged, un-dispatched). Only the
-   *  centralized-answer control channel (routes/clarify.ts defer=true) forwards the
+   *  centralized-answer control channel (collaboration/inbound/http/clarifyRoutes.ts defer=true) forwards the
    *  client's `resubmitQuestionIds` here — the declaration means the pane SHOWED the
    *  committed answer and the user edited it on purpose. A per-question set (not a route
    *  boolean) closes the cross-channel race: a pane submission landing inside a QUICK
@@ -296,10 +296,9 @@ export async function sealRoundQuestions(
       // Without this the answered round's clarify node_run stays awaiting_human and
       // deriveFrontier buckets it into awaitingHuman FOREVER: loadOpenClarify keys off the
       // SESSION status (already flipped to answered here), but the node_run's own
-      // awaiting_human status is an INDEPENDENT park signal (scheduler.ts deriveFrontier) — so
-      // the deferred round parks permanently, unresolvable even by a later board dispatch of
-      // the staged designer questions. Mirrors the quick path's resume-clarify transition
-      // (clarify.ts/crossClarify.ts). DEFER semantics are kept: NO rerun is minted and NO
+      // awaiting_human status is an INDEPENDENT park signal (task-execution/engine/scope/dagFrontier.ts
+      // deriveFrontier) — so the deferred round parks permanently, unresolvable even by a later board dispatch of
+      // the staged designer questions. DEFER semantics are kept: NO rerun is minted and NO
       // resumeTask runs — the designer reruns fire later via board dispatch (P3 借壳), held
       // meanwhile by the §18 designer park (directive='continue' written above). The CAS on
       // status='awaiting_human' makes it a safe no-op if the node already left that state.

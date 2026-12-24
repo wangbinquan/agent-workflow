@@ -4,8 +4,8 @@
 // every resource `code-audit-pipeline`.
 //
 // Safe to relax because the name is nowhere near a path: REST + router + export
-// header all key on the ULID (routes/workflows.ts:106,411), worktrees/branches
-// use repo-slug + task ULID (util/git.ts:941,969), and builtin rows are
+// header all key on the ULID (backend workflowRoutes.ts), worktrees/branches
+// use repo-slug + task ULID (backend gitRepository.ts), and builtin rows are
 // discriminated by the `builtin` column (systemResources.ts). What the name
 // still IS: the owner-unique key for workgroups (workgroups_owner_name_unique)
 // and the authoritative call-node selector (schemas/workflow.ts CallWorkflow /

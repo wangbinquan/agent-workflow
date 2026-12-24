@@ -9,7 +9,7 @@
 // 已经持久化在 `node_runs.injected_memories_json` 里的快照**重建当年的注入片段**：
 //
 //   - `tests/helpers/nativeTaskAgentRunOptions.ts`（RFC-491 移出生产，只供契约用例）：RFC-042 同会话追问要逐字复刻首轮的 persona 片段；
-//   - `modules/task-execution/infrastructure/postgresqlTaskRouteOperations.ts`：
+//   - `modules/task-execution/application/taskRoutes/taskRouteQueries.ts`：
 //     REST 投影要把那一列解码成 DTO。
 //
 // 它们要的是**纯函数**，不是查询：不碰 DB、不碰端口、不看 ACL。所以这里只把 domain 的

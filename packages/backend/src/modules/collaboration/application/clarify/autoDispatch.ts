@@ -1003,7 +1003,7 @@ export async function autoDispatchClarifyRound(
  *  "rather back to manual than a wrong frontier" (design §3.2). Non-Conflict errors rethrow.
  *
  *  Runs OUTSIDE lock B (dispatchTaskQuestions acquires it internally — non-reentrant). Callers:
- *  the runTask tick top (scheduler.ts), pre-deriveFrontier, so a freshly-released home (its
+ *  the scope tick top (task-execution/engine/scope/runScope.ts), pre-deriveFrontier, so a freshly-released home (its
  *  in-flight rerun just completed) redispatches on the very tick that completion triggers. */
 export async function autoDispatchDeferredQuestions(
   dependencies: ClarifyDeferredDispatchDependencies,

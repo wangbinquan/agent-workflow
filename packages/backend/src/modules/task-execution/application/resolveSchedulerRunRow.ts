@@ -79,7 +79,7 @@ export function schedulerMintCause(
 // RFC-287 T8（G2）—— 取行前奏的单一实现。
 //
 // 迁移前四条线各手抄一份：L4 agent / L7 script / L8 call / L9 code-host。四份的
-// 骨干完全一致（查同节点同迭代的行 → 取最新一行 isFresherNodeRun → 有 pending 就
+// 骨干完全一致（查同节点同迭代的行 → 取最新一行（seq 序）→ 有 pending 就
 // 复用并盖 provenance 戳，否则按 schedulerMintCause 铸新行），差异只落在**五个
 // 维度**上（用 difflib 逐行对差实证，不是照设计文档抄的）：
 //

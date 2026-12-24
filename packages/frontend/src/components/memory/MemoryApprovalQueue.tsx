@@ -27,7 +27,7 @@ export function MemoryApprovalQueue() {
   const qc = useQueryClient()
   // `include=body` widens the list rows to full Memory shape so the card can
   // render bodyMd / sourceKind / sourceEventId / supersedesId inline — without
-  // it admins would approve candidates blind. See routes-memories.ts.
+  // it admins would approve candidates blind. See backend memory/inbound/http/memoryRoutes.ts.
   const candidates = useQuery<ListResponse>({
     queryKey: ['memories', 'candidates'],
     queryFn: ({ signal }) =>
