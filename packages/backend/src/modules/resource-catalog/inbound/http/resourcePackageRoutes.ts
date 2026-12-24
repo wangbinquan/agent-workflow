@@ -33,7 +33,7 @@ import type {
 import type { BundleResourceType } from '@agent-workflow/shared'
 import { invokeOperation } from '@/platform/operations/invoke'
 import { registerOperationRoute } from '@/platform/http/operationRoute'
-import { ValidationError } from '@/platform/errors/domainErrors'
+import { DomainError, ValidationError } from '@/platform/errors/domainErrors'
 import { z } from 'zod'
 
 /** 线上形状由 Zod 把关——routes 里禁止用 `as T` 绕过校验（RFC-054 W1-7）。 */
@@ -112,22 +112,16 @@ interface ResourcePackageRouteCatalog extends ResourcePackageCatalogModule {
   readonly transport: ResourcePackageRouteTransport
 }
 
-function packageBodyTooLarge(c: Context): Response {
-  return c.json(
-    {
-      ok: false as const,
-      code: 'zip-limit-exceeded',
-      message: `resource package request exceeds ${RESOURCE_PACKAGE_BODY_MAX_BYTES} bytes`,
-    },
-    413,
-  )
-}
-
 // RFC-326: the understated/malformed Content-Length guard is shared with the
 // review write routes (platform/http/verifiedBodyLimit.ts); the semantics are unchanged.
 const resourcePackageBodyLimit = verifiedBodyLimit({
   maxSize: RESOURCE_PACKAGE_BODY_MAX_BYTES,
-  onError: packageBodyTooLarge,
+  tooLarge: () =>
+    new DomainError(
+      'zip-limit-exceeded',
+      `resource package request exceeds ${RESOURCE_PACKAGE_BODY_MAX_BYTES} bytes`,
+      'payload-too-large',
+    ),
 })
 
 export interface ResourcePackageRouteDeps {

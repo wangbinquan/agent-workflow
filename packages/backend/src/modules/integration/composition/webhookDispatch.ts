@@ -11,7 +11,6 @@ import type { WebhookCachedRepositoryLookup } from '../application/ports/webhook
 
 // RFC-437：分发器与其合同随 Webhook 家族归入本模块，bootstrap 经此取用。
 export { createWebhookDispatcher, type WebhookDispatchDeps } from '../application/webhookDispatch'
-export type { WebhookDispatcher } from '../application/ports/webhookDispatcher'
 // RFC-359 W4-B4 / RFC-381：执行运行时只有一份，两个 provider 会话经 `cli/daemonModules/integration.ts` 装配。
 export { createWebhookDispatchExecutionRuntime } from '../infrastructure/webhookDispatchRuntime'
 

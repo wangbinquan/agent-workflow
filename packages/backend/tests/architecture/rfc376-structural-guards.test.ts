@@ -488,6 +488,7 @@ describe('RFC-376 G6 application direct effects', () => {
     'dns/promises',
     'worker_threads',
     'cluster',
+    'node:sqlite',
     'bun:sqlite',
     'bun:ffi',
     'drizzle-orm/bun-sql',
@@ -528,6 +529,11 @@ describe('RFC-376 G6 application direct effects', () => {
     'process.chdir(x)',
     'return options.fetch ?? fetch',
     'const Socket = options.socket || WebSocket',
+    'const send = fetch',
+    'const { file } = Bun',
+    'await Bun.sql`select 1`',
+    'new Bun.SQL(url)',
+    'new EventSource(url)',
   ])('direct call %s is an effect', (code) => {
     expect(
       innerEffectFiles(
@@ -536,7 +542,8 @@ describe('RFC-376 G6 application direct effects', () => {
     ).toHaveLength(1)
   })
   // RFC-736: until then only `application/` was asked; a rule or a public entry with an effect of its own was seen by chance.
-  test.each(['domain', 'application', 'public'])('%s is asked', (layer) => {
+  // RFC-737: and `engine/`, which decides what runs next and leaves the running to its ports.
+  test.each(['domain', 'application', 'engine', 'public'])('%s is asked', (layer) => {
     for (const code of ["import { readFileSync } from 'node:fs'", 'await fetch(url)'])
       expect(innerEffectFiles(fixture(`modules/a/${layer}/probe.ts`, code))).toHaveLength(1)
   })
@@ -545,11 +552,11 @@ describe('RFC-376 G6 application direct effects', () => {
       innerEffectFiles(
         fixture(
           'modules/a/application/probe.ts',
-          'export function run(fetch: Port) { fetch(x); port.fetch(x); return other ?? fetch } const note = "Bun.spawn()"',
+          'export function run(fetch: Port) { const send = fetch; send(x); port.fetch(x); return other ?? fetch } const note = "Bun.spawn()"',
         ),
       ),
     ).toEqual([])
-    for (const layer of ['engine', 'inbound', 'infrastructure', 'composition'])
+    for (const layer of ['inbound', 'infrastructure', 'composition'])
       expect(
         innerEffectFiles(
           fixture(`modules/a/${layer}/probe.ts`, "import fs from 'node:fs'; fetch(x)"),
@@ -693,6 +700,13 @@ describe('RFC-376 G9 deployment branches', () => {
     "process.env['AW_DEPLOYMENT_MODE']",
     "import '@/bootstrap/deployment'",
     "import '@/bootstrap/crewstation'",
+    "if (['crewstation'].includes(mode)) run()",
+    "const HOSTED = new Set(['crewstation'])",
+    'const run = { standalone: local, crewstation: hosted }[mode]',
+    'const run = { crewstation: hosted }[mode] ?? local',
+    "const HOSTED = 'crewstation'; if (mode === HOSTED) run()",
+    "if (deploymentMode.startsWith('crew')) run()",
+    "if (mode.includes('crewstation')) run()",
   ])('branch %s is recorded', (code) => {
     expect(
       deploymentBranchSites(fixture('modules/a/application/probe.ts', code)).length,
@@ -731,6 +745,15 @@ describe('RFC-376 G9 deployment branches', () => {
         ),
       ),
     ).toEqual([])
+    // RFC-737: what a schema admits, and an option that happens to be called like a mode.
+    for (const code of [
+      "const Mode = z.enum(['standalone', 'crewstation'])",
+      'start({ standalone: true, enabled })',
+      "if (name.startsWith('crew')) run()",
+      "const HOSTED = 'crewstation'; describe(HOSTED)",
+      'const one = { a: 1 }[key]',
+    ])
+      expect(deploymentBranchSites(fixture('modules/a/domain/a.ts', code))).toEqual([])
   })
   test('selection points and true-only exhaustive or throwing fences are exempt', () => {
     for (const path of [

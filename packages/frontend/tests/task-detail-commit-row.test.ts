@@ -36,6 +36,8 @@ describe('tasks.detail.tsx — RFC-075 commit&push row wiring', () => {
     expect(DETAIL_SRC).toMatch(/<Dialog[\s\S]*?<SessionTab/)
     // SessionTab is fed the session children (parent = the container row).
     expect(DETAIL_SRC).toMatch(/r\.parentNodeRunId === run\.id/)
+    // RFC-737: the session that opens first is the one created last, not the last one of a list sorted by time.
+    expect(DETAIL_SRC).toContain('const latestChild = newestNodeRun(sessionRuns)')
   })
 
   test('maps every push outcome to a label key', () => {

@@ -232,9 +232,6 @@ function history(
     .sort((a, b) => {
       let priority = 0
       switch (filter.order) {
-        case 'started-at':
-          priority = (a.startedAt ?? 0) - (b.startedAt ?? 0)
-          break
         case 'api-timeline':
           priority =
             a.startedAt === null

@@ -163,6 +163,29 @@ export function nodeRunInsertSites(text: string, rel: string, lineageBuilder = '
   return out
 }
 
+/**
+ * RFC-737：写成文本的 `INSERT INTO node_runs`（`REPLACE INTO`、`MERGE INTO` 也算；字符串或模板，表名直接写出、前面带着 PostgreSQL
+ * 的模式名，或以 `${…nodeRuns}` 放进去）。上面那本账只认查询构造器，文本里的插入绕得过去，所以单独认一次；分成几段再拼起来的文本认不出。
+ */
+export function rawNodeRunInserts(text: string, rel: string): string[] {
+  if (!/insert|replace|merge/i.test(text)) return []
+  const found: string[] = []
+  const visit = (node: ts.Node): void => {
+    if (ts.isStringLiteralLike(node) || ts.isTemplateExpression(node)) {
+      const statement = ts.isTemplateExpression(node) ? node.getText() : node.text
+      if (
+        /\b(?:insert\s+(?:or\s+\w+\s+)?|replace\s+|merge\s+)into\s+(?:(?:["`]?agent_workflow["`]?\.)?["`]?node_runs\b|\$\{[^}]*\bnodeRuns\b)/i.test(
+          statement,
+        )
+      )
+        found.push(`${rel}: ${statement.replace(/\s+/g, ' ').trim().slice(0, 80)}`)
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(ts.createSourceFile('probe.ts', text, ts.ScriptTarget.Latest, true))
+  return found
+}
+
 let cached: readonly string[] | undefined
 
 function observedSites(): readonly string[] {
@@ -207,6 +230,31 @@ describe('RFC-359 W6 —— insert(nodeRuns) 的 lineage 两列完整性', () =>
       expect(row.slice(row.indexOf(' ')), row).not.toContain('-')
     }
   })
+
+  test('没有一处用 SQL 文本往 node_runs 里插行', () => {
+    expect(
+      sourceFiles(SRC).flatMap((file) =>
+        rawNodeRunInserts(readFileSync(file, 'utf8'), portable(relative(SRC, file))),
+      ),
+    ).toEqual([])
+    for (const statement of [
+      'db.run(sql`INSERT INTO node_runs (id) VALUES (${id})`)',
+      'db.run(sql`insert into ${tables.nodeRuns} (id) values (${id})`)',
+      "database.exec('INSERT OR IGNORE INTO node_runs SELECT * FROM staged')",
+      'const statement = `INSERT INTO "node_runs" (id) VALUES (1)`',
+      "db.execute('INSERT INTO agent_workflow.node_runs (id) VALUES (1)')",
+      'const statement = `INSERT INTO "agent_workflow"."node_runs" (id) VALUES (1)`',
+      "database.exec('REPLACE INTO node_runs SELECT * FROM staged')",
+      "db.execute('MERGE INTO node_runs USING staged ON staged.id = node_runs.id')",
+    ])
+      expect([statement, rawNodeRunInserts(statement, 'p.ts').length]).toEqual([statement, 1])
+    for (const statement of [
+      'db.run(sql`INSERT INTO node_run_events (id) VALUES (${id})`)',
+      "db.execute('INSERT INTO agent_workflow.node_run_events (id) VALUES (1)')",
+      "const note = 'a row of node_runs is inserted in one place'",
+    ])
+      expect([statement, rawNodeRunInserts(statement, 'p.ts')]).toEqual([statement, []])
+  }, 20_000)
 
   test('判据自证：对象字面量 / 一层局部常量 / 只展开不写列，三种形状各判一次', () => {
     expect(

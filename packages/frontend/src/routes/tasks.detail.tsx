@@ -20,6 +20,7 @@ import type {
 } from '@agent-workflow/shared'
 import {
   COMMIT_PUSH_NODE_PREFIX,
+  newestNodeRun,
   REPO_PREP_NODE_ID,
   redactGitUrl,
   taskExecutionKind,
@@ -85,6 +86,7 @@ import {
 import { reviewRunDisplay } from '@/lib/reviewRunDisplay'
 import { describeTaskFailure } from '@/lib/task-failure'
 import { displayRetryForRun, formatFrameBreadcrumb } from '@/lib/node-history'
+import { shownNodeRunByNode } from '@/lib/shown-node-run'
 import {
   canOfferFailedJump,
   deriveTaskDetailCapabilities,
@@ -249,26 +251,18 @@ function TaskDetailPage() {
       isTerminal(task.data?.status) && (q.state.data?.runs.length ?? 0) > 0 ? false : 3000,
   })
 
-  const latestRunByNode = useMemo(() => {
-    const m = new Map<string, NodeRun>()
-    for (const r of nodeRuns.data?.runs ?? []) {
-      const prev = m.get(r.nodeId)
-      if (prev === undefined || (r.startedAt ?? 0) >= (prev.startedAt ?? 0)) {
-        m.set(r.nodeId, r)
-      }
-    }
-    const idMap = new Map<string, string>()
-    for (const [nodeId, r] of m) idMap.set(nodeId, r.id)
-    return idMap
+  const shownRunIdByNode = useMemo(() => {
+    const shown = shownNodeRunByNode(nodeRuns.data?.runs ?? [])
+    return new Map([...shown].map(([nodeId, run]) => [nodeId, run.id]))
   }, [nodeRuns.data?.runs])
 
   // Task and run queries settle independently. Resolve a canvas click once its
   // run arrives; explicit run picks and cleared/replaced selections win over it.
   useEffect(() => {
     if (pendingNodeId.current === null) return
-    const runId = latestRunByNode.get(pendingNodeId.current)
+    const runId = shownRunIdByNode.get(pendingNodeId.current)
     if (runId !== undefined) setSelectedNodeRunId(runId)
-  }, [latestRunByNode, setSelectedNodeRunId])
+  }, [shownRunIdByNode, setSelectedNodeRunId])
 
   // RFC-128: task-question count for the 「问题」tab badge. Same query key as the
   // canvas badges (TaskStatusCanvas) so they share one cache entry + useTaskSync
@@ -1080,7 +1074,7 @@ function TaskDetailPage() {
                     task={tk}
                     runs={nodeRuns.data?.runs ?? []}
                     branchTrace={nodeRuns.data?.branchTrace}
-                    latestRunByNode={latestRunByNode}
+                    shownRunIdByNode={shownRunIdByNode}
                     onSelectNodeRun={setSelectedNodeRunId}
                     onSelectPendingNode={selectPendingNode}
                     onJumpToQuestions={jumpToQuestions}
@@ -1472,7 +1466,7 @@ function TaskStatusCanvas({
   task,
   runs,
   branchTrace,
-  latestRunByNode,
+  shownRunIdByNode,
   onSelectNodeRun,
   onSelectPendingNode,
   onJumpToQuestions,
@@ -1484,7 +1478,7 @@ function TaskStatusCanvas({
   runs: NodeRun[]
   /** RFC-306 — server-derived run trace; the canvas renders it, never re-derives it. */
   branchTrace?: BranchTrace
-  latestRunByNode: ReadonlyMap<string, string>
+  shownRunIdByNode: ReadonlyMap<string, string>
   onSelectNodeRun: (id: string | null) => void
   onSelectPendingNode: (nodeId: string) => void
   // RFC-120 D13: invoked with a node id when a canvas question badge is clicked.
@@ -1747,7 +1741,7 @@ function TaskStatusCanvas({
             }
             return
           }
-          const runId = latestRunByNode.get(sel.id)
+          const runId = shownRunIdByNode.get(sel.id)
           if (runId === undefined) onSelectPendingNode(sel.id)
           else onSelectNodeRun(runId)
         }}
@@ -1788,25 +1782,18 @@ export function canvasStatus(s: NodeRun['status']): CanvasNodeData['status'] {
 /**
  * Project node-run state onto the task canvas.
  *
- * Non-call nodes deliberately retain the route's established startedAt picker.
- * RFC-245 call nodes override that projection with the same pure-id, top-level
- * freshness rule used by `deriveCallNodeNav`: a fresh retry placeholder often
- * has no startedAt yet, and showing the older row's colour while navigation has
- * already moved to the new generation would violate A3.
+ * A node has the colour of the run a click on it opens (`shownNodeRunByNode`).
+ * RFC-245 call nodes override that with the newest top-level run, the one
+ * `deriveCallNodeNav` follows: a rerun a person asked for has no start time yet,
+ * and showing the older row's colour while navigation has already moved to the
+ * new generation would violate A3.
  */
 export function deriveCanvasNodeStatuses(
   runs: NodeRun[],
   callNodeIds: ReadonlySet<string> = new Set<string>(),
 ): Record<string, CanvasNodeData['status']> {
-  const latest = new Map<string, NodeRun>()
-  for (const r of runs) {
-    const prev = latest.get(r.nodeId)
-    if (prev === undefined || (r.startedAt ?? 0) >= (prev.startedAt ?? 0)) {
-      latest.set(r.nodeId, r)
-    }
-  }
   const out: Record<string, CanvasNodeData['status']> = {}
-  for (const [nodeId, run] of latest) out[nodeId] = canvasStatus(run.status)
+  for (const [nodeId, run] of shownNodeRunByNode(runs)) out[nodeId] = canvasStatus(run.status)
   for (const nodeId of callNodeIds) {
     const current = deriveCurrentCallNodeRun(runs, nodeId)
     if (current !== null) out[nodeId] = canvasStatus(current.status)
@@ -2022,7 +2009,7 @@ function CommitRunRow({ run, allRuns }: { run: NodeRun; allRuns: NodeRun[] }) {
   const cp = run.commitPush!
   // Session children: same nodeId, parent = this container row.
   const sessionRuns = allRuns.filter((r) => r.parentNodeRunId === run.id)
-  const latestChild = sessionRuns[sessionRuns.length - 1]
+  const latestChild = newestNodeRun(sessionRuns)
   return (
     <tr data-testid="commit-push-row">
       <td>
@@ -2203,8 +2190,8 @@ export function taskDetailRefetchInterval(
  * 重试」，那一行根本不存在，横幅承诺的动作是空头支票——后端 AC-11 全绿、UI 半场为零。
  * 所以把重试动作直接挂到横幅上，这里负责给出它要打的 runId。
  *
- * 取**最后一条**匹配行：准备重试会铸新的 node_run（retry_index 递增），列表按时间序，
- * 重试后应指向最新那次失败而不是最早那次。
+ * 取**最后创建**的一条匹配行（按 `seq`）：准备重试会铸新的 node_run，重试后应指向最新那次
+ * 失败而不是最早那次。列表按时间排，时钟被拨回之后它的最后一条不是最新的一次。
  */
 export function findRepoPrepRetryTarget(runs: readonly NodeRun[] | undefined): string | null {
   // ⚠️ 判据是「**最新**那条准备行是不是失败态」，不是「存在某条失败的准备行」。
@@ -2214,7 +2201,7 @@ export function findRepoPrepRetryTarget(runs: readonly NodeRun[] | undefined): s
   // 任务判成 `repo-prep-failed`，UI 于是宣称「工作树还没建出来」——而工作树明明在。
   // 点下去更糟：后端只检查被点的那条自身是 failed/interrupted，于是**对一个已经准备
   // 好的任务重做准备**。
-  const latest = [...(runs ?? [])].filter((r) => r.nodeId === REPO_PREP_NODE_ID).at(-1)
+  const latest = newestNodeRun((runs ?? []).filter((r) => r.nodeId === REPO_PREP_NODE_ID))
   if (latest === undefined) return null
   if (latest.status !== 'failed' && latest.status !== 'interrupted') return null
   return latest.id

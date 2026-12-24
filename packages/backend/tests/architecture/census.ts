@@ -189,7 +189,7 @@ export const FENCED_MODULE_LAYERS = ['application', 'domain', 'engine', 'public'
 // RFC-650: likewise the WebSocket transport (ws/ → platform/websocket/): no module business layer takes it.
 export const LEGACY_TARGET_PREFIXES = ['@/platform/mcp/', '@/platform/websocket/'] as const
 
-/** R2 的禁止裸包（transport / ORM 不得出现在业务层）。 */
+/** R2 的禁止包（transport / ORM 不得出现在业务层），连同它们的子入口（RFC-737）。 */
 export const LEGACY_TARGET_PACKAGES = ['drizzle-orm', 'hono'] as const
 
 /** R2 附加：domain 必须是纯的（RFC-294 §G1）。 */
@@ -683,6 +683,10 @@ export function layerOf(unit: SourceUnit): { context: string; layer: string } | 
   return { context: location.context, layer }
 }
 
+/** The package itself or one of its entry points: `hono/http-exception` is `hono` (RFC-737). */
+const isPackage = (specifier: string, name: string): boolean =>
+  specifier === name || specifier.startsWith(`${name}/`)
+
 /** R2：模块的 domain/application/engine/public 层反向依赖 legacy 横向层的边。 */
 export function outboundBoundaryEdges(units: readonly SourceUnit[]): BoundaryEdge[] {
   const fenced = new Set<string>(FENCED_MODULE_LAYERS)
@@ -693,9 +697,9 @@ export function outboundBoundaryEdges(units: readonly SourceUnit[]): BoundaryEdg
     for (const edge of importEdges(unit)) {
       const spec = edge.specifier
       const hitsPrefix = LEGACY_TARGET_PREFIXES.some((prefix) => spec.startsWith(prefix))
-      const hitsPackage = (LEGACY_TARGET_PACKAGES as readonly string[]).includes(spec)
+      const hitsPackage = LEGACY_TARGET_PACKAGES.some((name) => isPackage(spec, name))
       const hitsDomainPure =
-        place.layer === 'domain' && (DOMAIN_FORBIDDEN_PACKAGES as readonly string[]).includes(spec)
+        place.layer === 'domain' && DOMAIN_FORBIDDEN_PACKAGES.some((name) => isPackage(spec, name))
       if (!hitsPrefix && !hitsPackage && !hitsDomainPure) continue
       out.push({
         rule: 'R2-outbound-module-to-legacy',

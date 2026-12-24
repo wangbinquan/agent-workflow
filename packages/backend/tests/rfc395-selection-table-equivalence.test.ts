@@ -314,7 +314,6 @@ describeEachProvider('RFC-395 table versus frozen oracle', (h) => {
         { consumedOnly: true },
         { order: 'retry-index' },
         { order: 'api-timeline' },
-        { order: 'started-at' },
         { order: 'iteration' },
         { order: 'running-first' },
         { statusIn: ['done', 'skipped'] },

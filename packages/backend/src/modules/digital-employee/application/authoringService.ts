@@ -2908,13 +2908,6 @@ export class DigitalEmployeeAuthoringService {
     }
   }
 
-  async getExecutionPolicy() {
-    await this.ready()
-    const current = await this.#store.getCurrentExecutionPolicy()
-    if (current === null) throw new Error('global execution policy was not seeded')
-    return current
-  }
-
   /**
    * Materialize the current Settings -> Limits retry values as an immutable
    * runtime snapshot. Identical limits reuse the existing revision, so this is

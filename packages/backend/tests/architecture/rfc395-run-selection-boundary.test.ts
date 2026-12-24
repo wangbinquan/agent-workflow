@@ -75,6 +75,29 @@ function nodes(node: ts.Node): ts.Node[] {
   return result
 }
 
+const RANK = '(?:seq|id|started_at|retry_index)'
+/** `node_runs` where a raw statement reads it, with PostgreSQL's schema in front or without. */
+const READS_RUNS = '\\b(?:from|join)\\s+(?:["`]?agent_workflow["`]?\\.)?["`]?node_runs\\b'
+const readsRuns = (sql: string): boolean => new RegExp(READS_RUNS, 'i').test(sql)
+/**
+ * Does a raw statement put runs in an order of its own: by a column named with its table, or (RFC-737) by a bare column or
+ * one named with the alias `node_runs` is read under, or by taking the largest or smallest of such a column?
+ */
+function ordersRuns(sql: string): boolean {
+  if (new RegExp(`\\border\\s+by\\b[\\s\\S]*\\bnode_runs\\.${RANK}\\b`, 'i').test(sql)) return true
+  const read = new RegExp(
+    `${READS_RUNS}["\`]?(?:\\s+(?:as\\s+)?(?!(?:where|on|using|left|right|inner|full|cross|natural|join|order|group|limit|indexed|union)\\b)(\\w+))?`,
+    'gi',
+  )
+  return [...sql.matchAll(read)].some(([, alias]) => {
+    const column = `(?:(?:${alias ?? 'node_runs'}|node_runs)\\.)?["\`]?${RANK}\\b`
+    return (
+      new RegExp(`\\border\\s+by\\b(?:[\\s\\S]*[\\s,(])?${column}`, 'i').test(sql) ||
+      new RegExp(`\\b(?:max|min)\\s*\\(\\s*${column}`, 'i').test(sql)
+    )
+  })
+}
+
 export function runSelectionBoundaryHits(path: string, text: string): Hit[] {
   path = portable(path)
   if (path.startsWith(oracle) || path === targetReader) return []
@@ -201,17 +224,13 @@ export function runSelectionBoundaryHits(path: string, text: string): Hit[] {
                 : ' expression ') + span.literal.text
         }
       }
-      if (/\b(?:from|join)\s+["`]?node_runs\b/i.test(sql) && crossContext)
-        add('cross-context-read', node)
-      if (/\border\s+by\b[\s\S]*\bnode_runs\.(?:seq|id|started_at|retry_index)\b/i.test(sql))
-        add('sql-order', node)
+      if (readsRuns(sql) && crossContext) add('cross-context-read', node)
+      if (ordersRuns(sql)) add('sql-order', node)
     }
     // Literal SQL sent through query/execute is also a read, not just tagged templates.
     if (ts.isStringLiteralLike(node) && ts.isCallExpression(node.parent)) {
-      if (crossContext && /\b(?:from|join)\s+["`]?node_runs\b/i.test(node.text))
-        add('cross-context-read', node)
-      if (/\border\s+by\b[\s\S]*\bnode_runs\.(?:seq|id|started_at|retry_index)\b/i.test(node.text))
-        add('sql-order', node)
+      if (crossContext && readsRuns(node.text)) add('cross-context-read', node)
+      if (ordersRuns(node.text)) add('sql-order', node)
     }
   }
   return hits
@@ -276,6 +295,19 @@ describe('RFC-395 II-a A3 run-selection boundary', () => {
       }
     }
   })
+  const column = (field: string) =>
+    field === 'startedAt' ? 'started_at' : field === 'retryIndex' ? 'retry_index' : field
+  test('an order of other rows in a statement that reads runs is none', () => {
+    for (const statement of [
+      'SELECT t.id FROM tasks t JOIN node_runs r ON r.task_id = t.id ORDER BY t.started_at',
+      'SELECT count(*) FROM node_runs GROUP BY status ORDER BY status',
+      'SELECT id FROM tasks ORDER BY started_at',
+    ])
+      expect([
+        statement,
+        runSelectionBoundaryHits('src/services/ok.ts', `db.all(sql\`${statement}\`)`),
+      ]).toEqual([statement, []])
+  })
   test('negative controls reject ranking by every legacy SQL column, including aliases and raw SQL', () => {
     for (const field of ['seq', 'id', 'startedAt', 'retryIndex']) {
       for (const snippet of [
@@ -283,6 +315,16 @@ describe('RFC-395 II-a A3 run-selection boundary', () => {
         `const { nodeRuns: runs } = tablesOf(db); const order = runs.${field}; q.orderBy(order)`,
         `const { ${field}: order } = nodeRuns; q['orderBy'](order)`,
         `db.get(sql\`SELECT * FROM node_runs ORDER BY node_runs.${field === 'startedAt' ? 'started_at' : field === 'retryIndex' ? 'retry_index' : field} DESC LIMIT 1\`)`,
+        // RFC-737: without the table's name, through an alias, and in a statement given as text
+        ...[
+          `SELECT id FROM node_runs WHERE task_id = 1 ORDER BY ${column(field)} DESC`,
+          `SELECT id FROM agent_workflow.node_runs WHERE task_id = 1 ORDER BY ${column(field)} DESC`,
+          `SELECT max(${column(field)}) FROM node_runs WHERE task_id = 1`,
+          `SELECT r.node_id, min(r.${column(field)}) FROM agent_workflow.node_runs r GROUP BY r.node_id`,
+          `SELECT r.id FROM node_runs AS r ORDER BY r.node_id, r.${column(field)}`,
+          `SELECT r.id FROM tasks t JOIN node_runs r ON r.task_id = t.id ORDER BY r.${column(field)}`,
+        ].flatMap((statement) => [`db.all(sql\`${statement}\`)`, `db.execute('${statement}')`]),
+        `db.all(sql\`SELECT id FROM \${nodeRuns} ORDER BY ${column(field)}\`)`,
       ]) {
         const hits = runSelectionBoundaryHits('src/services/bad.ts', snippet)
         expect(hits.some((hit) => hit.rule === 'sql-order')).toBe(true)
@@ -313,6 +355,7 @@ describe('RFC-395 II-a A3 run-selection boundary', () => {
         'db.query.nodeRuns.findMany()',
         'db.get(sql`SELECT 1 FROM ${nodeRuns} LIMIT 1`)',
         'db.execute("SELECT * FROM node_runs")',
+        'db.execute("SELECT * FROM agent_workflow.node_runs")',
       ]) {
         const hits = runSelectionBoundaryHits(`src/modules/${path}`, snippet)
         expect(hits.some((hit) => hit.rule === 'cross-context-read')).toBe(true)

@@ -10,7 +10,6 @@ import {
   createProgramArtifactStore,
   type ComposeDigitalEmployeeOptions,
 } from '../../src/modules/digital-employee/composition'
-import type { PlatformWorkItemExecutionPort } from '../../src/modules/digital-employee/composition/required-ports'
 import type { DigitalEmployeePlatformToolCatalogParticipant } from '../../src/modules/digital-employee/public/types'
 import type { PersistenceDb } from '../../src/platform/persistence/persistenceDb'
 
@@ -35,20 +34,4 @@ const NO_PLATFORM_TOOLS: DigitalEmployeePlatformToolCatalogParticipant = {
   getRevisionJson: () => null,
   resolveCompatibleRevisionJson: () => null,
   isPlatformTool: () => false,
-}
-
-/** A platform work item no handler is registered for: the round is told so and stops. */
-export const NO_PLATFORM_WORK_ITEMS: PlatformWorkItemExecutionPort = {
-  async execute(plan) {
-    return JSON.stringify({
-      schemaVersion: 1,
-      roundRef: plan.roundRef,
-      executionNonce: plan.executionNonce,
-      status: 'blocked',
-      summary: `No deterministic platform handler is registered for ${plan.workItemRef}`,
-      contextPatches: [],
-      effectSuggestions: [],
-      artifactRefs: [],
-    })
-  },
 }

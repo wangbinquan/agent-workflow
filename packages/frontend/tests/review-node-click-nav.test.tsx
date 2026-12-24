@@ -207,9 +207,9 @@ describe('tasks.detail review-node wiring', () => {
   test('review branch routes to /reviews and never opens the drawer', async () => {
     const src = await read('src/routes/tasks.detail.tsx')
     // The review branch is gated on reviewNodeIds and appears before the
-    // drawer-mapping latestRunByNode.get.
+    // drawer-mapping shownRunIdByNode.get.
     const branchIdx = src.indexOf('reviewNodeIds.has(sel.id)')
-    const drawerMapIdx = src.indexOf('latestRunByNode.get(sel.id)')
+    const drawerMapIdx = src.indexOf('shownRunIdByNode.get(sel.id)')
     expect(branchIdx).toBeGreaterThan(-1)
     expect(drawerMapIdx).toBeGreaterThan(branchIdx)
   })

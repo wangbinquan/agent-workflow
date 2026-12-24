@@ -2297,6 +2297,9 @@
     "retry-request-invalid": {
       "422": 1
     },
+    "review-body-too-large": {
+      "413": 1
+    },
     "review-comment-delete-not-allowed": {
       "403": 2
     },
@@ -3382,6 +3385,7 @@
       "422": 1
     },
     "zip-limit-exceeded": {
+      "413": 1,
       "422": 12
     },
     "zip-multipart-invalid": {
@@ -3521,5 +3525,146 @@
     "DomainError|outcome.code": 1,
     "DomainError|primary.code": 1,
     "DomainError|result.error.code": 1
+  },
+  "handedNote": "RFC-737: measured on that RFC's tree. A code found behind the name that stands at the construction: the literals the callers give for a helper's parameter, the `case` it is made in, the literals a local constant chooses between; once per call, case or branch. Every other form of `dynamicCodes` (a template, a constant's member, a code read off another error or value) is counted as a form only: which codes it can be is not known here.",
+  "handedCodes": {
+    "agent-dependency-cycle": {
+      "422": 1
+    },
+    "agent-dependency-not-found": {
+      "422": 1
+    },
+    "agent-injection-name-conflict": {
+      "422": 1
+    },
+    "agent-not-found": {
+      "422": 1
+    },
+    "automation-policy-draft-invalid": {
+      "422": 1
+    },
+    "call-owner-inactive": {
+      "422": 2
+    },
+    "digital-employee-draft-invalid": {
+      "422": 2
+    },
+    "employee-definition-name-conflict": {
+      "409": 1
+    },
+    "employee-job-template-name-conflict": {
+      "409": 2
+    },
+    "graph-basis-identity-conflict": {
+      "409": 1
+    },
+    "graph-change-receipt-incomplete": {
+      "409": 1
+    },
+    "graph-design-create-conflict": {
+      "409": 1
+    },
+    "graph-design-revision-conflict": {
+      "409": 1
+    },
+    "graph-invalid-next-revision": {
+      "409": 1
+    },
+    "graph-invalid-record-version": {
+      "409": 1
+    },
+    "graph-link-identity-conflict": {
+      "409": 1
+    },
+    "graph-presentation-revision-conflict": {
+      "409": 1
+    },
+    "graph-record-revision-conflict": {
+      "409": 1
+    },
+    "graph-request-reused-with-different-input": {
+      "409": 2
+    },
+    "last-enabled-oidc-required": {
+      "409": 1
+    },
+    "mcp-not-found": {
+      "422": 1
+    },
+    "memory-not-approved": {
+      "409": 1
+    },
+    "memory-not-archived": {
+      "409": 1
+    },
+    "oidc-display-name-claim-invalid": {
+      "422": 1
+    },
+    "oidc-git-name-claim-invalid": {
+      "422": 1
+    },
+    "oidc-provider-not-found": {
+      "404": 1
+    },
+    "oidc-slug-taken": {
+      "409": 1
+    },
+    "package-closure-changed": {
+      "409": 1
+    },
+    "package-root-changed": {
+      "409": 1
+    },
+    "package-secret-input-invalid": {
+      "422": 1
+    },
+    "package-secret-input-required": {
+      "422": 1
+    },
+    "plugin-disabled": {
+      "422": 1
+    },
+    "plugin-not-found": {
+      "422": 1
+    },
+    "provider-still-linked": {
+      "409": 1
+    },
+    "resource-package-plugin-generation-path-invalid": {
+      "422": 2
+    },
+    "resource-package-skill-path-invalid": {
+      "422": 2
+    },
+    "resource-package-skill-tree-invalid": {
+      "422": 4
+    },
+    "skill-not-found": {
+      "422": 1
+    },
+    "skill-tree-invalid": {
+      "422": 2
+    },
+    "structural-diff-refs-failed": {
+      "500": 1
+    },
+    "subject-claim-locked-by-identities": {
+      "409": 1
+    },
+    "trigger-context-missing": {
+      "422": 1
+    },
+    "workflow-call-ref-missing": {
+      "422": 4
+    },
+    "workflow-invalid": {
+      "422": 1
+    },
+    "workflow-validation-stale": {
+      "409": 1
+    },
+    "worktree-diff-failed": {
+      "500": 1
+    }
   }
 }

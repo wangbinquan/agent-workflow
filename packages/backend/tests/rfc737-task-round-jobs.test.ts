@@ -214,6 +214,36 @@ describe('RFC-737 task round jobs', () => {
     expect(others).toBe(begun)
   })
 
+  test('rounds of several jobs end side by side: the switch waits as long as the longest one', async () => {
+    let last!: ReturnType<typeof heldRound>
+    let first!: ReturnType<typeof heldRound>
+    // The session stops the jobs in reverse order: it waits for the last one first.
+    const { session, events } = await sessionWith((e) => {
+      first = heldRound(e, 'task-auto-repair')
+      last = heldRound(e, 'workgroup-room-continuation')
+      return { 'task-auto-repair': first.factory, 'workgroup-room-continuation': last.factory }
+    })
+    await session.resume(lifecycle)
+    await Promise.all([first.entered, last.entered])
+    const pause = session.pause(lifecycle)
+    await Bun.sleep(5)
+    first.release()
+    await Bun.sleep(5)
+    // It ended while the session was still waiting for the other one.
+    expect(events).toContain('round-ended:task-auto-repair')
+    expect(events).not.toContain('round-ended:workgroup-room-continuation')
+    expect(events).not.toContain('drivers:provider-switch')
+    last.release()
+    await pause
+    expect([first.rounds(), last.rounds()]).toEqual([1, 1])
+    const [longest, told] = orderOf(
+      events,
+      'round-ended:workgroup-room-continuation',
+      'drivers:provider-switch',
+    )
+    expect(told).toBeGreaterThan(longest!)
+  })
+
   test('the time a job is given to stop is the one its declaration states, in all four sections', () => {
     const declared = (jobs: readonly { readonly id: string; readonly stopTimeoutMs: number }[]) =>
       Object.fromEntries(jobs.map(({ id, stopTimeoutMs }) => [id, stopTimeoutMs]))

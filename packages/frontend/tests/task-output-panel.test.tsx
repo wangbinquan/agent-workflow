@@ -70,13 +70,13 @@ const outputs: NodeRunOutput[] = [
   { nodeRunId: 'run-a', port: 'sum', value: 'all good', kind: 'markdown' },
 ]
 
-async function renderPanel(props?: { outputs?: NodeRunOutput[] }) {
+async function renderPanel(props?: { outputs?: NodeRunOutput[]; runs?: NodeRun[] }) {
   const rootRoute = createRootRoute({ component: () => <Outlet /> })
   const index = createRoute({
     getParentRoute: () => rootRoute,
     path: '/',
     component: () => (
-      <TaskOutputPanel task={task} runs={runs} outputs={props?.outputs ?? outputs} />
+      <TaskOutputPanel task={task} runs={props?.runs ?? runs} outputs={props?.outputs ?? outputs} />
     ),
   })
   const preview = createRoute({
@@ -107,6 +107,23 @@ describe('TaskOutputPanel', () => {
     expect(screen.getByTestId('task-output-option-2')).toBeTruthy()
     // First port (file kind) value shown in the detail.
     expect(screen.getByText('out/report.md')).toBeTruthy()
+  })
+
+  // RFC-737 (D12): the output belongs to the run the page shows for the node (`shownNodeRun`): of two that have finished
+  // the one created last, although the clock was turned back and says it started first.
+  test('shows what the latest run of the source node produced, whatever its clock says', async () => {
+    await renderPanel({
+      runs: [
+        { id: 'run-a', nodeId: 'a', seq: 1, status: 'done', startedAt: 20 },
+        { id: 'run-again', nodeId: 'a', seq: 2, status: 'done', startedAt: 10 },
+      ] as unknown as NodeRun[],
+      outputs: [
+        ...outputs,
+        { nodeRunId: 'run-again', port: 'doc', value: 'out/again.md', kind: 'markdown_file' },
+      ],
+    })
+    expect(screen.getByText('out/again.md')).toBeTruthy()
+    expect(screen.queryByText('out/report.md')).toBeNull()
   })
 
   test('vertical tabs use roving focus, manual activation, and stable panel ids', async () => {

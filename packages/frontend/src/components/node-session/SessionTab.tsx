@@ -146,6 +146,8 @@ function AttemptPicker({
   // shardKey rather than by time — surprising when a shard that started
   // later sits above one that started first. Groups whose attempts have
   // no startedAt (not yet running) sink to the bottom.
+  // RFC-737: this is a timeline for the reader, so it goes by the clock on
+  // purpose; which run is the newest is asked of `seq` (`shownNodeRun`).
   const groups = useMemo(() => {
     const raw = groupAttemptsByInlineSession(attempts)
     return [...raw].sort((a, b) => groupStartTime(a) - groupStartTime(b))

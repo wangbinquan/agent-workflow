@@ -5,13 +5,13 @@
 // the contract without rendering the drawer.
 //
 //   - `sortNodeRunsForPromptHistory` orders runs by (iteration, retryIndex,
-//     parent-first-then-shards, shardKey, startedAt) so the switcher reads
+//     parent-first-then-shards, shardKey, mint order) so the switcher reads
 //     left-to-right chronologically.
 //   - `isPromptCapableKind` answers whether a workflow node kind ever has
 //     an opencode user prompt — input / output / wrappers / review do not.
 //   - `formatAttemptLabel` returns the `<option>` text for one attempt.
 
-import type { NodeRun } from '@agent-workflow/shared'
+import { compareNodeRunMintOrder, type NodeRun } from '@agent-workflow/shared'
 import { displayNoderunStatusKey } from '@/lib/noderun-status'
 
 export function sortNodeRunsForPromptHistory(runs: readonly NodeRun[]): NodeRun[] {
@@ -26,10 +26,7 @@ export function sortNodeRunsForPromptHistory(runs: readonly NodeRun[]): NodeRun[
     const ak = a.shardKey ?? ''
     const bk = b.shardKey ?? ''
     if (ak !== bk) return ak < bk ? -1 : 1
-    // startedAt tiebreaker — null sorts last (run not started yet).
-    const at = a.startedAt ?? Number.POSITIVE_INFINITY
-    const bt = b.startedAt ?? Number.POSITIVE_INFINITY
-    return at - bt
+    return compareNodeRunMintOrder(a, b)
   })
 }
 

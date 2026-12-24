@@ -342,17 +342,31 @@ describe('canRetryNodeRun', () => {
 // 修法是把动作挂到横幅自己身上。下面三层锁：判据算得对 / 动作真的接上了 / 文案不再
 // 指向不存在的入口。
 describe('RFC-287 AC-11 — 准备失败的重试入口（UI 半场）', () => {
-  const mk = (id: string, nodeId: string, status: string) => ({ id, nodeId, status }) as never
+  const mk = (id: string, nodeId: string, status: string, seq = 1) =>
+    ({ id, nodeId, status, seq }) as never
 
-  test('findRepoPrepRetryTarget：给出准备行的 runId，且取最后一条', () => {
+  test('findRepoPrepRetryTarget：给出准备行的 runId，且取最后创建的一条', () => {
     // 重试会铸新的 node_run（retry_index 递增）。指向最早那次失败的话，第二次点重试
     // 会打到一条已经被 superseded 的行上。
     expect(
       findRepoPrepRetryTarget([
-        mk('r1', '__repo_prep__', 'failed'),
-        mk('r2', '__repo_prep__', 'failed'),
+        mk('r1', '__repo_prep__', 'failed', 1),
+        mk('r2', '__repo_prep__', 'failed', 2),
       ]),
     ).toBe('r2')
+    // RFC-737：列表按开始时间排，时钟被拨回之后，后创建的一次排在前面。
+    expect(
+      findRepoPrepRetryTarget([
+        mk('r2', '__repo_prep__', 'failed', 2),
+        mk('r1', '__repo_prep__', 'failed', 1),
+      ]),
+    ).toBe('r2')
+    expect(
+      findRepoPrepRetryTarget([
+        mk('r2', '__repo_prep__', 'done', 2),
+        mk('r1', '__repo_prep__', 'failed', 1),
+      ]),
+    ).toBeNull()
     expect(findRepoPrepRetryTarget([mk('r1', '__repo_prep__', 'interrupted')])).toBe('r1')
   })
 

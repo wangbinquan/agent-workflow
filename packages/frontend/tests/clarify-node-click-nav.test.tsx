@@ -250,7 +250,7 @@ describe('tasks.detail clarify-node wiring', () => {
   test('clarify branch routes to /clarify and never opens the drawer', async () => {
     const src = await read('src/routes/tasks.detail.tsx')
     const branchIdx = src.indexOf('clarifyNodeIds.has(sel.id)')
-    const drawerMapIdx = src.indexOf('latestRunByNode.get(sel.id)')
+    const drawerMapIdx = src.indexOf('shownRunIdByNode.get(sel.id)')
     expect(branchIdx).toBeGreaterThan(-1)
     expect(drawerMapIdx).toBeGreaterThan(branchIdx)
   })

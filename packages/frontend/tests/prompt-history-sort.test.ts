@@ -12,7 +12,7 @@ import {
 
 function makeRun(partial: Partial<NodeRun> & { id: string }): NodeRun {
   return {
-    seq: 0,
+    seq: partial.seq ?? 0,
     id: partial.id,
     taskId: 't1',
     nodeId: partial.nodeId ?? 'n1',
@@ -70,10 +70,16 @@ describe('RFC-011 sortNodeRunsForPromptHistory', () => {
     expect(sortNodeRunsForPromptHistory([b, a]).map((r) => r.id)).toEqual(['a', 'b'])
   })
 
-  test('startedAt null sorts last among ties (pending row stays at the end)', () => {
-    const done = makeRun({ id: 'd', startedAt: 1000 })
-    const pending = makeRun({ id: 'p', startedAt: null })
-    expect(sortNodeRunsForPromptHistory([pending, done]).map((r) => r.id)).toEqual(['d', 'p'])
+  // RFC-737: ties go by the order of creation, as on the server; the clock at the start may say otherwise.
+  test('attempts that tie go in the order they were created', () => {
+    const done = makeRun({ id: 'd', seq: 1, startedAt: 1000 })
+    const pending = makeRun({ id: 'p', seq: 2, startedAt: null })
+    const earlierClock = makeRun({ id: 'e', seq: 3, startedAt: 500 })
+    expect(sortNodeRunsForPromptHistory([pending, earlierClock, done]).map((r) => r.id)).toEqual([
+      'd',
+      'p',
+      'e',
+    ])
   })
 })
 

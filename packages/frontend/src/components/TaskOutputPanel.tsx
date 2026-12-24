@@ -1,9 +1,9 @@
 // Top-of-task-detail "outputs" panel (P-2-11; redesigned in RFC-072).
 //
 // Resolves each output-node port via the workflow snapshot + node-run-outputs
-// table: for each declared port `{name, bind: {nodeId, portName}}`, walk the
-// most-recent run of `bind.nodeId` and pull its `bind.portName` value (and
-// resolved kind) from the task's outputs array.
+// table: for each declared port `{name, bind: {nodeId, portName}}`, take the
+// run of `bind.nodeId` the page shows (`shownNodeRunByNode`) and pull its
+// `bind.portName` value (and resolved kind) from the task's outputs array.
 //
 // RFC-072 layout: a two-pane browser mirroring the RFC-065 worktree-files tab —
 // left is the list of declared output ports (selectable), right is the selected
@@ -22,6 +22,7 @@ import {
   type PreviewSource,
 } from '@/lib/markdown-preview'
 import { isFileOutputKind, isSingleLinePath } from '@/lib/output-port'
+import { shownNodeRunByNode } from '@/lib/shown-node-run'
 import { downloadPortArtifact, downloadWorktreeFile } from '@/lib/worktree-download'
 
 interface Props {
@@ -65,17 +66,10 @@ export function TaskOutputPanel({ task, runs, outputs }: Props) {
     kindByRunPort.set(`${o.nodeRunId}:${o.port}`, o.kind ?? null)
   }
 
-  // Pick the latest run per nodeId (highest startedAt or last in list).
-  const latestRunByNodeId = new Map<string, NodeRun>()
-  for (const r of runs) {
-    const prev = latestRunByNodeId.get(r.nodeId)
-    if (prev === undefined || (r.startedAt ?? 0) >= (prev.startedAt ?? 0)) {
-      latestRunByNodeId.set(r.nodeId, r)
-    }
-  }
+  const shownRunByNodeId = shownNodeRunByNode(runs)
 
   const resolved: ResolvedPort[] = ports.map((port) => {
-    const run = latestRunByNodeId.get(port.nodeId)
+    const run = shownRunByNodeId.get(port.nodeId)
     const key = run === undefined ? null : `${run.id}:${port.portName}`
     return {
       port,

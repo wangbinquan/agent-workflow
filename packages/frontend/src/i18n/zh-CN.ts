@@ -15427,11 +15427,11 @@ export const zhCN: Resources = {
       U1: {
         cancelOlderKeepNewest: {
           label: '保留最新的活跃 run，取消其余',
-          desc: '同一节点上多个活跃 run，保留 startedAt 最新的、把其余 run 标为 canceled。',
+          desc: '同一节点上多个活跃 run，保留最后创建的一个，把其余 run 标为 canceled。',
         },
         cancelNewerKeepOldest: {
           label: '保留最旧的活跃 run，取消其余',
-          desc: '同一节点上多个活跃 run，保留 startedAt 最旧的、把其余 run 标为 canceled。',
+          desc: '同一节点上多个活跃 run，保留最先创建的一个，把其余 run 标为 canceled。',
         },
         unavailable: {
           detailMissingIds: '告警 detail 缺少 run id 列表，无法精确选择。',

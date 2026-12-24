@@ -419,6 +419,7 @@ test('an explicitly chosen history run is not replaced by newer node-runs data',
   const newest = nodeRun({
     ...h.run,
     id: 'run-newest',
+    seq: 1,
     retryIndex: 1,
     startedAt: 1_700_000_002_000,
   })
@@ -440,7 +441,13 @@ test('an explicitly chosen history run is not replaced by newer node-runs data',
   )
   fireEvent.click(screen.getByRole('tab', { name: i18n.t('nodeDrawer.tabSession') }))
   expectRunDetail(h, h.run)
-  const later = nodeRun({ ...newest, id: 'run-later', retryIndex: 2, startedAt: 1_700_000_003_000 })
+  const later = nodeRun({
+    ...newest,
+    id: 'run-later',
+    seq: 2,
+    retryIndex: 2,
+    startedAt: 1_700_000_003_000,
+  })
   await h.refetchRuns([h.run, newest, later])
   expectRunDetail(h, h.run)
   expect(h.requests.filter((path) => path.endsWith(`/${later.id}/inventory`))).toEqual([])
@@ -455,10 +462,47 @@ test('closing a resolved pending selection stays closed after refresh and permit
   expectRunDetail(h, h.run)
   fireEvent.click(screen.getByRole('button', { name: i18n.t('inspector.closeAria') }))
   expectNoRunDetail(h)
-  const later = nodeRun({ ...h.run, id: 'run-later', retryIndex: 1, startedAt: 1_700_000_003_000 })
+  const later = nodeRun({
+    ...h.run,
+    id: 'run-later',
+    seq: 1,
+    retryIndex: 1,
+    startedAt: 1_700_000_003_000,
+  })
   await h.refetchRuns([h.run, later])
   expectNoRunDetail(h)
   fireEvent.click(await nodeCard(h))
   await screen.findByTestId('runtime-inventory-section')
   expectRunDetail(h, later)
+})
+
+// RFC-737 (D12): of several shards the one at work is shown, although another one started later and has finished.
+test('a node with a shard at work is running, and a click opens that shard', async () => {
+  const h = mountTask()
+  const atWork = nodeRun({
+    ...h.run,
+    id: 'run-at-work',
+    shardKey: 'a.ts',
+    status: 'running',
+    finishedAt: null,
+    exitCode: null,
+  })
+  const finished = nodeRun({
+    ...h.run,
+    id: 'run-finished',
+    seq: 1,
+    shardKey: 'b.ts',
+    startedAt: 1_700_000_002_000,
+    finishedAt: 1_700_000_003_000,
+  })
+  await h.resolveRuns([atWork, finished])
+  await h.showTask()
+  const card = await nodeCard(h)
+  await waitFor(() => expect(card.getAttribute('data-status')).toBe('running'))
+  fireEvent.click(card)
+  await waitFor(() =>
+    expect(h.view.container.querySelector('.inspector__id')?.textContent).toBe(
+      `${atWork.nodeId} / ${atWork.id.slice(-6)}`,
+    ),
+  )
 })

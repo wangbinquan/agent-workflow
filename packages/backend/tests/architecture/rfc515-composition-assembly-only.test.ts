@@ -1,161 +1,195 @@
-// RFC-515 — 组合层只装配的全模块门（RFC-294 S10 第二十二步）。
+// RFC-515 / RFC-737 — 装配文件只装配（RFC-294 design §3 常驻规则 8；§14「composition 内实现（除装配）」）。
 //
-// RFC-294 plan §3 S10：把 RFC-414 / RFC-423 的收口锁改写为一条覆盖全部模块的门——组合层（每个模块的 `composition/` 目录与模块根的
-// `composition.ts`）没有循环与 switch、没有 `try` / `throw`，不做 DB / FS / 进程 / git 工作（禁用 import 与调用逐字取自 RFC-414）。例外清单逐文件
-// 登记、写明后继；实测有违反的文件集合必须与清单逐文件相等：清单外的违反与清单里已不违反的文件（陈旧例外）都报红，清单只减不增。例外文件内部的
-// 增长由按模块的 F13 计数（`composition-control-flow-<module>`）与 `composition-forbidden-import-files` 挡住。
+// 范围是全部装配文件（`wiringFiles.ts`）：每个模块的 `composition.ts` 与 `composition/`，以及 `bootstrap/daemonModules/`。规则在
+// `assemblyRules.ts`，逐条见 RFC-737 design §3.1：没有循环、`switch`、`try`、`throw`、类，不碰数据库、文件系统、进程与网络，没有编解码与校验；装配
+// 函数自己只能问“给了没有”“选了哪一种”，交出去的函数里没有判断、最多等一次、不把一条记录逐个成员抄成另一个对象。认不出的写法写在那个文件的开头。
+// 没有例外清单：实测为 0，谁违反谁红。（RFC-515 只看循环、`switch`、`try`、`throw` 与禁止的 import，范围不含 `bootstrap/daemonModules/`；
+// 按模块的分支计数 `composition-control-flow-*` 由这条规则取代。）
 //
 // 另钉 RFC-515 唯一的归位（design D2）：`loadSkillOperationState` 只在 resource-catalog 的 `infrastructure/skillOperationStateQuery.ts` 声明，
-// `composition/intentApply.ts` 引用它、不再取 `@/platform/persistence/queryHelpers`。
-import { expect, test } from 'bun:test'
-import { existsSync } from 'node:fs'
+// `composition/intentApply.ts` 引用它。
+import { describe, expect, test } from 'bun:test'
 import { resolve } from 'node:path'
 import ts from 'typescript'
+import { assemblyFindings } from './assemblyRules'
 import { backendUnits, sourceUnit, type SourceUnit } from './census'
+import { isWiringFile } from './wiringFiles'
 
 const ROOT = resolve(import.meta.dir, '../../../..')
 const MODULES = 'packages/backend/src/modules/'
-/** RFC-414's list, verbatim: modules a composition file may not import (type-only imports included). */
-const FORBIDDEN_IMPORTS = [
-  /^drizzle-orm(?:\/|$)/,
-  /^bun:sqlite$/,
-  /^@\/platform\/persistence\/sessionTables$/,
-  /^@\/platform\/persistence\/queryHelpers$/,
-  /^(?:node:)?fs(?:\/promises)?$/,
-  /^(?:node:)?child_process$/,
-]
-/** RFC-414's list, verbatim: calls a composition file may not make. */
-const FORBIDDEN_CALLS = ['tablesOf(', 'Bun.spawn(']
-/** design §2 D1: every composition file that may still break a rule, and the successor that clears it. */
-// RFC-519 emptied the list: every module composition only assembles.
-const EXCEPTIONS: Readonly<Record<string, string>> = {}
 const UNITS = backendUnits(ROOT)
 
-/** A `composition/` file or a module root `composition.ts`. */
-function isComposition(path: string): boolean {
-  if (!path.startsWith(MODULES) || !path.endsWith('.ts')) return false
-  const parts = path.slice(MODULES.length).split('/')
-  return parts.length === 2 ? parts[1] === 'composition.ts' : parts[1] === 'composition'
-}
-
-const forbiddenImport = (specifier: string) =>
-  FORBIDDEN_IMPORTS.some((pattern) => pattern.test(specifier))
-
-/** Every rule the unit breaks, in source order (calls last). */
-function findings(unit: SourceUnit): string[] {
-  const found: string[] = []
-  const visit = (node: ts.Node) => {
-    if (
-      ts.isForStatement(node) ||
-      ts.isForOfStatement(node) ||
-      ts.isForInStatement(node) ||
-      ts.isWhileStatement(node) ||
-      ts.isDoStatement(node)
+const violations = (units: readonly SourceUnit[]): string[] =>
+  units
+    .filter((unit) => isWiringFile(unit.path))
+    .flatMap((unit) =>
+      assemblyFindings(unit.source).map(
+        ({ rule, line, text }) => `${unit.path}:${line} ${rule}: ${text}`,
+      ),
     )
-      found.push('loop')
-    if (ts.isSwitchStatement(node)) found.push('switch')
-    if (ts.isTryStatement(node)) found.push('try')
-    if (ts.isThrowStatement(node)) found.push('throw')
-    if (
-      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
-      node.moduleSpecifier !== undefined &&
-      ts.isStringLiteral(node.moduleSpecifier) &&
-      forbiddenImport(node.moduleSpecifier.text)
-    )
-      found.push('import:' + node.moduleSpecifier.text)
-    if (
-      ts.isCallExpression(node) &&
-      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
-      node.arguments[0] !== undefined &&
-      ts.isStringLiteral(node.arguments[0]) &&
-      forbiddenImport(node.arguments[0].text)
-    )
-      found.push('import:' + node.arguments[0].text)
-    ts.forEachChild(node, visit)
-  }
-  visit(unit.source)
-  for (const call of FORBIDDEN_CALLS) if (unit.text.includes(call)) found.push('call:' + call)
-  return found
-}
 
-/** Composition files breaking a rule outside the list, and listed files that no longer break one. */
-function gate(
-  units: readonly SourceUnit[],
-  exceptions: Readonly<Record<string, string>> = EXCEPTIONS,
-): { unregistered: string[]; stale: string[] } {
-  const unregistered: string[] = []
-  const stale: string[] = []
-  for (const unit of units) {
-    if (!isComposition(unit.path)) continue
-    const found = findings(unit)
-    if (exceptions[unit.path] === undefined) {
-      if (found.length > 0) unregistered.push(`${unit.path}: ${[...new Set(found)].join(', ')}`)
-    } else if (found.length === 0) stale.push(unit.path)
-  }
-  return { unregistered: unregistered.sort(), stale: stale.sort() }
-}
+const FILE = MODULES + 'probe/composition/fabricated.ts'
+const rulesOf = (body: string): string[] => [
+  ...new Set(assemblyFindings(sourceUnit(FILE, body).source).map(({ rule }) => rule)),
+]
 
-test('live corpus: every module composition only assembles, outside the listed exceptions', () => {
+test('live corpus: every file that puts parts together only does that', () => {
   expect(UNITS.length).toBeGreaterThanOrEqual(2000)
-  const composition = UNITS.filter((unit) => isComposition(unit.path))
-  // RFC-518 moved 23 RFC-370 hosted implementations out of composition/ (358 -> 335 files).
-  expect(composition.length).toBeGreaterThanOrEqual(330)
-  expect(
-    composition.filter((unit) => unit.path.endsWith('/composition.ts')).length,
-  ).toBeGreaterThanOrEqual(15)
-  const result = gate(UNITS)
-  expect(result.unregistered).toEqual([])
-  expect(result.stale).toEqual([])
-  const listed = Object.keys(EXCEPTIONS)
-  expect(listed.filter((path) => !existsSync(resolve(ROOT, path)))).toEqual([])
-  expect(listed.filter((path) => !isComposition(path))).toEqual([])
-  expect([...listed].sort()).toEqual(listed)
-  // RFC-516 / RFC-517 cleared the module roots, RFC-518 / RFC-519 moved the RFC-370 hosted implementations to infrastructure.
-  expect(listed).toHaveLength(0)
+  const wiring = UNITS.filter((unit) => isWiringFile(unit.path)).map((unit) => unit.path)
+  expect(wiring.length).toBeGreaterThanOrEqual(330)
+  expect(wiring.filter((path) => path.endsWith('/composition.ts')).length).toBeGreaterThanOrEqual(
+    15,
+  )
+  expect(wiring.filter((path) => path.includes('/daemonModules/')).length).toBeGreaterThanOrEqual(
+    10,
+  )
+  expect(violations(UNITS)).toEqual([])
 })
 
-test('negative fixtures: each rule is caught in composition files and module roots only; listed files are judged against the list', () => {
-  const file = MODULES + 'probe/composition/fabricated.ts'
-  for (const [body, rule] of [
-    ['export function f(xs: number[]) { for (const x of xs) void x }', 'loop'],
-    ['export function f() { while (Math.random() > 2) break }', 'loop'],
-    ['export function f(k: string) { switch (k) { default: return k } }', 'switch'],
-    ['export const f = () => { try { return 1 } finally { void 0 } }', 'try'],
-    ['export function f() { throw new Error("logic") }', 'throw'],
-    ["import { eq } from 'drizzle-orm'", 'import:drizzle-orm'],
-    ["import type { Database } from 'bun:sqlite'", 'import:bun:sqlite'],
-    [
-      "export { first } from '@/platform/persistence/queryHelpers'",
-      'import:@/platform/persistence/queryHelpers',
-    ],
-    ["export const f = () => import('node:fs/promises')", 'import:node:fs/promises'],
-    ["import { spawn } from 'child_process'", 'import:child_process'],
-    ['export const f = (db: never) => tablesOf(db)', 'call:tablesOf('],
-    ["export const f = () => Bun.spawn(['true'])", 'call:Bun.spawn('],
-  ] as const)
-    expect(gate([sourceUnit(file, body)]).unregistered, body).toEqual([`${file}: ${rule}`])
-  const root = MODULES + 'probe/composition.ts'
-  expect(gate([sourceUnit(root, 'export function f() { throw 1 }')]).unregistered).toEqual([
-    `${root}: throw`,
+describe('what an assembly may not contain', () => {
+  test('work of its own: loops, `switch`, `try`, `throw`, classes, storage and processes, codecs and schemas', () => {
+    for (const [body, rule] of [
+      ['export function f(xs: number[]) { for (const x of xs) void x }', 'loop'],
+      ['export function f() { while (Math.random() > 2) break }', 'loop'],
+      ['export function f() { do {} while (false) }', 'loop'],
+      ['export function f(k: string) { switch (k) { default: return k } }', 'switch'],
+      ['export const f = () => { try { return 1 } finally { void 0 } }', 'try'],
+      ['export function f() { throw new Error("logic") }', 'throw'],
+      ['export class Store { read() { return 1 } }', 'class'],
+      ["import { eq } from 'drizzle-orm'", 'import:drizzle-orm'],
+      ["import type { Database } from 'bun:sqlite'", 'import:bun:sqlite'],
+      [
+        "export { first } from '@/platform/persistence/queryHelpers'",
+        'import:@/platform/persistence/queryHelpers',
+      ],
+      ["export const f = () => import('node:fs/promises')", 'import:node:fs/promises'],
+      ["import { spawn } from 'child_process'", 'import:child_process'],
+      ['export const f = (db: never) => tablesOf(db)', 'call:tablesOf'],
+      ["export const f = () => Bun.spawn(['true'])", 'call:Bun.spawn'],
+      ["export const f = () => Bun.file('a').text()", 'call:Bun.file'],
+      ["export const f = () => Bun.write('a', 'b')", 'call:Bun.write'],
+      ['export const f = () => Bun.$`ls`', 'call:Bun.$'],
+      ["export const f = () => fetch('https://a.example')", 'call:fetch'],
+      ['export function f(xs: number[]) { xs.forEach((x) => void x) }', 'loop'],
+      ['export const f = (text: string) => JSON.parse(text)', 'codec'],
+      ['export const f = (value: object) => JSON.stringify(value)', 'codec'],
+      ['export const createF = (input: { s: never }) => input.s.safeParse(1)', 'codec'],
+      ["import { z } from 'zod'", 'codec'],
+    ] as const)
+      expect([body, rulesOf(body)]).toEqual([body, [rule]])
+  })
+
+  test('a choice by value, where only “is it given” and “which kind” may be asked', () => {
+    for (const condition of [
+      'input.count > 3',
+      'input.names.length === 0',
+      'input.mode === other',
+      "input.names.includes('a')",
+      "input.kind === 'local' && input.count > 3",
+    ])
+      for (const body of [
+        `export function composeF(input: any, other: string) { if (${condition}) return createA(); return createB() }`,
+        `export const composeF = (input: any, other: string) => ((${condition}) ? createA() : createB())`,
+      ])
+        expect([body, rulesOf(body)]).toEqual([body, ['branch']])
+  })
+
+  test('a decision inside what is handed out, however it got there', () => {
+    for (const body of [
+      // a method of the object an assembling function returns
+      'export function composeF(input: any) { return { run(request: any) { if (request.id === undefined) return null; return input.run(request) } } }',
+      'export const composeF = (input: any) => ({ run: (request: any) => (request.id === undefined ? null : input.run(request)) })',
+      'export const composeF = (input: any) => ({ open: (actor: any) => actor.admin || input.open(actor) })',
+      'export const composeF = (input: any) => ({ open: (actor: any) => actor.known && input.open(actor) })',
+      // leaving something out by any other question than “was it given”
+      'export const composeF = (input: any) => ({ run: (turn: any) => input.run({ ...(turn.seq > 1 ? { last: turn.last } : {}) }) })',
+      "export const composeF = (input: any) => ({ run: (request: any) => input.run({ ...(request.kind === 'a' ? { a: 1 } : {}) }) })",
+      'export const composeF = (input: any) => ({ run: (turn: any) => input.run({ ...(turn.seq > 1 && turn.last !== null ? { last: turn.last } : {}) }) })',
+      // a private function that only handed-out functions use
+      'const pick = (request: any) => (request.id === undefined ? null : request.id)\nexport const composeF = (input: any) => ({ run: (request: any) => input.run(pick(request)) })',
+      // an exported function that is not named for putting something together
+      'export function runF(request: any) { if (request.id === undefined) return null; return request.id }',
+      // a method of an object at the top of the file
+      'export const defaults = { run(request: any) { return request.id === undefined ? null : request.id } }',
+    ])
+      expect([body, rulesOf(body)]).toEqual([body, ['branch']])
+  })
+
+  test('two steps in a row, and a record repeated member by member', () => {
+    for (const [body, rule] of [
+      [
+        'export const composeF = (input: any) => ({ async run(id: string) { const row = await input.read(id); return await input.write(row) } })',
+        'steps',
+      ],
+      [
+        'export const composeF = (input: any) => ({ run: async (id: string) => input.write(await input.read(id), await input.now()) })',
+        'steps',
+      ],
+      [
+        'export const composeF = (input: any) => ({ run: (id: string) => input.read(id).then(input.write).then(input.tell) })',
+        'steps',
+      ],
+      [
+        'export const composeF = () => ({ view: (row: any) => ({ id: row.id, name: row.name }) })',
+        'copy',
+      ],
+      [
+        'export const composeF = () => ({ view(row: any) { return Object.freeze({ id: row.id, at: row.at ?? 0 }) } })',
+        'copy',
+      ],
+      [
+        'export const composeF = () => ({ async view(input: any) { const row = await input.read(); return { id: row.id, name: row.meta.name } } })',
+        'copy',
+      ],
+    ] as const)
+      expect([body, rulesOf(body)]).toEqual([body, [rule]])
+  })
+})
+
+test('what an assembly is made of stays allowed', () => {
+  for (const body of [
+    // the two questions, in each way they are asked
+    'export function composeF(input: any) { return input.probe === undefined ? createA() : createB(input.probe) }',
+    "export function composeF(input: any) { if (input.kind === 'local') return createLocal(input); return createHosted(input) }",
+    "export const composeF = (selected: any) => ('hosted' in selected ? createHosted(selected) : createLocal(selected))",
+    'export const composeF = (selected: any) => (isHosted(selected) ? createHosted(selected) : createLocal(selected))',
+    'export const composeF = (input: any) => ({ log: input.log && createLog(input.log), on: !!input.probe })',
+    // leaving out what is absent, also in what is handed out
+    'export const composeF = (input: any) => ({ run: (request: any) => input.run({ ...(request.now === undefined ? {} : { now: request.now }), id: request.id }) })',
+    'export const composeF = (input: any) => ({ run: (request: any) => input.run({ ...(request.signal ? { signal: request.signal } : {}), ...(request.a !== null && request.b !== undefined ? { a: 1 } : {}) }) })',
+    "export const composeF = (input: any) => createF({ ...(input.kind === 'local' ? { local: true } : {}) })",
+    // reading a time is no codec
+    'export const composeF = (input: any) => ({ at: (request: any) => input.at(Date.parse(request.at)) })',
+    // one instance per key
+    'export function composeF(build: any) { const parts = new Map(); return (key: string) => { const known = parts.get(key); if (known !== undefined) return known; const made = build(key); parts.set(key, made); return made } }',
+    // one step; waiting for the part itself is none
+    'export const composeF = (input: any) => ({ run: async (id: string) => await input.read(id) })',
+    'export const composeF = (resolve: any) => ({ run: async (id: string) => { await (await resolve()).start(id) } })',
+    // a record with a part made on the spot in it
+    'export const composeF = () => ({ open: (request: any) => ({ id: request.id, name: request.name, runner: createRunner(request) }) })',
+    // only the shape of a schema library
+    "import type { z } from 'zod'",
+    // a private function used while assembling
+    'const pick = (input: any) => (input.a === undefined ? createA() : input.a)\nexport const composeF = (input: any) => ({ part: pick(input) })',
   ])
+    expect([body, rulesOf(body)]).toEqual([body, []])
+})
+
+test('only the files that put parts together are judged, wherever they stand', () => {
+  const body = 'export function f() { throw 1 }'
+  for (const inside of [
+    FILE,
+    MODULES + 'probe/composition/hosted/deeper.ts',
+    MODULES + 'probe/composition.ts',
+    'packages/backend/src/bootstrap/daemonModules/probe.ts',
+  ])
+    expect(violations([sourceUnit(inside, body)])).toEqual([`${inside}:1 throw: throw 1`])
   for (const outside of [
     MODULES + 'probe/application/x.ts',
     MODULES + 'probe/infrastructure/composition.ts',
     'packages/backend/src/bootstrap/x.ts',
   ])
-    expect(
-      gate([sourceUnit(outside, 'export function f() { try { throw 1 } finally {} }')])
-        .unregistered,
-      outside,
-    ).toEqual([])
-  // RFC-519: the committed list is empty; a fabricated list still proves both directions.
-  const listed = MODULES + 'probe/composition/listed.ts'
-  const fabricated = { [listed]: 'fabricated successor' }
-  expect(gate([sourceUnit(listed, 'export function f() { throw 1 }')], fabricated)).toEqual({
-    unregistered: [],
-    stale: [],
-  })
-  expect(gate([sourceUnit(listed, 'export const f = 1')], fabricated).stale).toEqual([listed])
+    expect(violations([sourceUnit(outside, body)])).toEqual([])
 })
 
 test('RFC-515 D2: the operation state read lives in infrastructure; the composition only references it', () => {
@@ -178,6 +212,4 @@ test('RFC-515 D2: the operation state read lives in infrastructure; the composit
   expect(intentApply.text).toContain(
     "import { loadSkillOperationState } from '../infrastructure/skillOperationStateQuery'",
   )
-  expect(intentApply.text).not.toContain('@/platform/persistence/queryHelpers')
-  expect(findings(intentApply)).toEqual([])
 })

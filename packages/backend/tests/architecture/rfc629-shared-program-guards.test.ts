@@ -237,7 +237,7 @@ function selectFrontendNodeRunOrderCandidates(files: readonly string[]): string[
     }
     if (
       text.includes('declare module') ||
-      /\.\s*id\b/.test(text) ||
+      /\.\s*(?:id|startedAt|attemptIndex|retryIndex)\b/.test(text) ||
       text.includes('runId') ||
       text.includes('RunId') ||
       text.includes('localeCompare') ||

@@ -22,10 +22,8 @@ import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/compositi
 import { QUIET_REVALIDATION } from './webSocketRevalidation'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 import { composeTestIdentityAccess } from './identityAccessRuntime'
-import {
-  createWebhookDispatcher,
-  type WebhookDispatcher,
-} from '@/modules/integration/composition/webhookDispatch'
+import { createWebhookDispatcher } from '@/modules/integration/composition/webhookDispatch'
+import type { WebhookDispatcher } from '@/modules/integration/application/ports/webhookDispatcher'
 import { composeMrTerminalControl } from '@/modules/integration/composition/webhookTerminalControl'
 
 type IntegrationInput = Parameters<typeof composeDaemonIntegrationModules>[0]

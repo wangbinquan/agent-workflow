@@ -411,32 +411,17 @@ describe('RFC-376 committed report contract', () => {
       first.moduleSymbolOwners.some((entry) => entry.file.startsWith('packages/system-mocks/')),
     ).toBe(false)
     expect(first.counts['node-runs-insert-sites']).toBe(1)
-    // 24 counts of the whole tree (five of them RFC-735's), one composition control-flow count per module that has a
-    // `composition/` directory in the source (RFC-479), one unconsumed-symbol count per context that has a public surface (RFC-480).
-    const compositionIds = Object.keys(first.counts).filter((id) =>
-      id.startsWith('composition-control-flow-'),
-    )
+    // 24 counts of the whole tree (five of them RFC-735's) and one unconsumed-symbol count per context that has a public
+    // surface (RFC-480). RFC-737: the control-flow counts of composition gave way to rfc515-composition-assembly-only.
     const unconsumedIds = Object.keys(first.counts).filter((id) =>
       id.startsWith('unconsumed-public-symbols-'),
     )
-    expect(Object.keys(first.counts).length - compositionIds.length - unconsumedIds.length).toBe(24)
+    expect(Object.keys(first.counts).length - unconsumedIds.length).toBe(24)
     const publicContexts = new Set(first.publicSurfaces.map((entry) => entry.context))
     // RFC-590: task-catalog is assembled through its composition only and has no public surface (18 modules, 17 with one).
     expect(publicContexts.size).toBeGreaterThanOrEqual(17)
     expect(unconsumedIds.sort()).toEqual(
       [...publicContexts].map((context) => `unconsumed-public-symbols-${context}`).sort(),
-    )
-    const compositionModules = new Set(
-      SOURCE.units.flatMap((unit) => {
-        const module = /^packages\/backend\/src\/modules\/([a-z0-9-]+)\/composition\//.exec(
-          unit.path,
-        )?.[1]
-        return module === undefined ? [] : [module]
-      }),
-    )
-    expect(compositionModules.size).toBeGreaterThanOrEqual(18)
-    expect(compositionIds.sort()).toEqual(
-      [...compositionModules].map((module) => `composition-control-flow-${module}`).sort(),
     )
     // The public-contract counts are the two report sections, entry for entry (the unconsumed ones split by context).
     for (const id of unconsumedIds) {

@@ -9228,11 +9228,11 @@ export const enUS: Resources = {
       U1: {
         cancelOlderKeepNewest: {
           label: 'Keep newest active run, cancel the rest',
-          desc: 'Multiple active runs exist on the same node — keep the one with the latest startedAt, mark the rest canceled.',
+          desc: 'Multiple active runs exist on the same node — keep the one created last, mark the rest canceled.',
         },
         cancelNewerKeepOldest: {
           label: 'Keep oldest active run, cancel the rest',
-          desc: 'Multiple active runs exist on the same node — keep the one with the earliest startedAt, mark the rest canceled.',
+          desc: 'Multiple active runs exist on the same node — keep the one created first, mark the rest canceled.',
         },
         unavailable: {
           detailMissingIds: 'Alert detail is missing the run-id list and cannot disambiguate.',

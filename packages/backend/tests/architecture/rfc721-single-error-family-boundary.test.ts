@@ -12,7 +12,12 @@
 //      users, and `platform/http` holds no copy;
 //   G7 `toPublicError` / `PublicErrorDTO` exist nowhere in `packages/backend/src`; `publicError.ts` exports only the
 //      declarable codes and their definitions (G7's other half, "no second category → status table", is the existing
-//      RFC-662 AC-2 test in `tests/rfc662-transport-neutral-error-categories-boundary.test.ts`).
+//      RFC-662 AC-2 test in `tests/rfc662-transport-neutral-error-categories-boundary.test.ts`);
+//   G8 (RFC-737 §6.2) every error answer a file writes itself (`errorAnswers.ts` states the forms) is registered with its
+//      status and with why no `DomainError` is thrown instead;
+//   G9 (RFC-737 §6.4) no error class carries an HTTP status, except the three that hold what another party answered. Not
+//      recognised: a status laid on the instance (`Object.assign(this, { status })`), and a class that neither is called
+//      `…Error` / `…Exception` nor extends one.
 // Every structural predicate runs on forged negative fixtures first.
 //
 // Coverage (C12): G3's call-site and inbound scans and G6 / G7 read every source file of `packages/backend/src` (corpus
@@ -34,6 +39,7 @@ import { nodeRunTransitionTarget } from '@/modules/task-execution/domain/nodeRun
 import { buildContractHarness } from '../contracts/harness'
 import { useScopedRouteRegistry } from '../helpers/scopedRouteRegistry'
 import { backendUnits, sourceUnit, type SourceUnit } from './census'
+import { errorAnswers } from './errorAnswers'
 
 const REPO = resolve(import.meta.dir, '..', '..', '..', '..')
 const SRC = 'packages/backend/src/'
@@ -431,5 +437,209 @@ describe('RFC-721 G6 / G7 the parser is task-execution’s; the second mapping i
       'platform/errors/publicError.ts: PublicErrorDTO',
       'platform/errors/publicError.ts: toPublicError',
     ])
+  })
+})
+
+// ---------------------------------------------------------------------------------------------------------------------
+// G8 / G9 (RFC-737)
+
+interface WrittenAnswers {
+  /** In the order of the file. */
+  readonly statuses: readonly string[]
+  readonly why: string
+}
+
+const WRITTEN_ANSWERS: Readonly<Record<string, WrittenAnswers>> = {
+  'modules/development-automation/inbound/http/codeRoutes.ts': {
+    statuses: ['404'],
+    why: '`{ error }`: the form this read has answered an unknown capability with since RFC-307',
+  },
+  'modules/identity-access/inbound/http/oidcAuthRoutes.ts': {
+    statuses: [
+      // Starting a login: two answers of its own, the first without a message.
+      ...['404', '503'],
+      // The callback: the browser stands on this address, so it is answered with a page.
+      ...['403', '400', '400', '400', '500', '503', '400', '400', '409', '409', '403'],
+      ...['400', '409', '409', '400'],
+    ],
+    why: 'the callback answers a page to a person; starting a login keeps the form it has had since RFC-036 and RFC-220',
+  },
+  'modules/integration/inbound/http/webhookIngressRoutes.ts': {
+    statuses: ['404', '429', '413', '500', '401', '400'],
+    why: 'the caller is the code host, which has always read `{ error }`',
+  },
+  'modules/runtime-management/inbound/http/runtimeRoutes.ts': {
+    statuses: ['502'],
+    why: 'the common form with one more field (`runtime`) beside the message',
+  },
+  'modules/system-operations/inbound/http/healthRoutes.ts': {
+    statuses: ['503'],
+    why: 'a readiness probe: the orchestrator reads `{ ready, reason }`',
+  },
+  'modules/system-operations/inbound/http/restoreRoutes.ts': {
+    statuses: ['409', '400', '400'],
+    why: 'staging a restore answers its older form `{ error }`, to which RFC-715 and RFC-716 added the code',
+  },
+  'modules/system-operations/infrastructure/databaseMaintenanceResponse.ts': {
+    statuses: ['503'],
+    why: 'the common form, written by the gate in front of the application while the database changes',
+  },
+  'platform/execution/local/controlListener.ts': {
+    statuses: ['404', '401'],
+    why: 'plain text for the command line on the loopback control port; no application stands behind it',
+  },
+  'platform/http/errorResponse.ts': {
+    statuses: ['httpStatusOf(err)', 'HTTP_STATUS_BY_CATEGORY.internal'],
+    why: 'the common form itself',
+  },
+  'platform/http/unmatchedRequest.ts': {
+    statuses: ['404'],
+    why: 'the common form, for a request that no route took and so nothing threw for',
+  },
+  'platform/websocket/server.ts': {
+    statuses: ['503', '404', 'resolved.rejection.status', '401', '403', '403', '403', '503', '426'],
+    why: 'the common form, for an upgrade refused before the application sees the request',
+  },
+}
+
+function answersByFile(list: readonly SourceUnit[]): Record<string, string[]> {
+  const byFile: Record<string, string[]> = {}
+  for (const { path, status } of errorAnswers(list))
+    (byFile[path.slice(SRC.length)] ??= []).push(status)
+  return byFile
+}
+
+/** Errors that hold what another party answered: the platform twice, and an operation called for an MCP tool. */
+const HOLD_ANOTHER_ANSWER = [
+  'platform/crewstation/platformApi.ts: CrewStationApiError.status',
+  'platform/crewstation/subtaskStream.ts: SubtaskObservationError.status',
+  'platform/mcp/tools.ts: McpCallError.status',
+]
+
+/** Members of error classes that hold an HTTP status: named for one, and a number (or declared without saying what it is). */
+function statusMembers(list: readonly SourceUnit[]): string[] {
+  const found: string[] = []
+  for (const unit of list) {
+    if (!/status|httpCode/i.test(unit.text)) continue
+    walk(unit.source, (node) => {
+      if (!ts.isClassLike(node)) return
+      const bases = (node.heritageClauses ?? []).flatMap(({ types }) =>
+        types.map(({ expression }) => expression.getText(unit.source)),
+      )
+      if (![node.name?.text ?? '', ...bases].some((name) => /(?:Error|Exception)$/.test(name)))
+        return
+      const say = (name: ts.Node, ...holds: (ts.Node | undefined)[]): void => {
+        const text = holds.map((hold) => hold?.getText(unit.source) ?? '').join(' ')
+        if (
+          /status|httpCode/i.test(name.getText(unit.source)) &&
+          (/\bnumber\b|\b[1-5]\d\d\b|StatusCode/.test(text) || text.trim() === '')
+        )
+          found.push(
+            `${unit.path.slice(SRC.length)}: ${node.name?.text ?? '(class)'}.${name.getText(unit.source)}`,
+          )
+      }
+      for (const member of node.members) {
+        if (ts.isPropertyDeclaration(member)) say(member.name, member.type, member.initializer)
+        if (ts.isGetAccessorDeclaration(member)) say(member.name, member.type, member.body)
+        if (ts.isConstructorDeclaration(member))
+          for (const parameter of member.parameters)
+            if ((ts.getModifiers(parameter) ?? []).length > 0)
+              say(parameter.name, parameter.type, parameter.initializer)
+      }
+    })
+  }
+  return found.sort()
+}
+
+describe('RFC-737 G8 / G9 an error is thrown, and one table gives its status', () => {
+  test('G8: every error answer that a file writes itself is registered with the reason', () => {
+    expect(answersByFile(units)).toEqual(
+      Object.fromEntries(
+        Object.entries(WRITTEN_ANSWERS).map(([file, { statuses }]) => [file, [...statuses]]),
+      ),
+    )
+  })
+
+  test('G9: an error class holds an HTTP status only where another party answered with one', () => {
+    expect(statusMembers(units)).toEqual(HOLD_ANOTHER_ANSWER)
+  })
+
+  test('negative fixtures: every form of an answer, and a status that stands behind a name', () => {
+    const answers = (text: string) =>
+      errorAnswers([fabricated('modules/probe/inbound/http/x.ts', text)]).map(
+        ({ status }) => status,
+      )
+    for (const [body, statuses] of [
+      ["export const f = (c: any) => c.json({ error: 'gone' }, 410)", ['410']],
+      ["export const f = (c: any) => c.text('no', 404 as const)", ['404']],
+      ['export const f = (c: any, e: any) => c.html(page(e), e.late ? 409 : 400)', ['409 | 400']],
+      ['export const f = (context: any) => context.body(null, { status: 500 })', ['500']],
+      ['export const f = (c: any) => { c.status(422); return c.json({}) }', ['422']],
+      ['export const f = (c: any) => c.notFound()', ['404']],
+      ["export const f = () => new Response('no', { status: 403 })", ['403']],
+      ['export const f = () => Response.json({}, { status: 400 })', ['400']],
+      ['export const f = () => { throw new HTTPException(401) }', ['401']],
+      ['export const f = (c: any, r: any) => c.json(r.body, r.code)', ['r.code']],
+      [
+        'export const f = (c: any, r: any) => new Response(r.body, { status: r.status })',
+        ['r.status'],
+      ],
+      // a helper that is given the status is read at its calls
+      [
+        "const no = (code: string, status: number) => new Response(code, { status })\nexport const f = (late: boolean) => (late ? no('late', 409) : no('ok', 200))",
+        ['409'],
+      ],
+    ] as const)
+      expect([body, answers(body)]).toEqual([body, [...statuses]])
+    for (const body of [
+      'export const f = (c: any) => c.json({ ok: true })',
+      'export const f = (c: any) => c.json({ ok: true }, 201)',
+      'export const f = (c: any) => c.body(null, 204)',
+      "export const f = (body: any) => new Response(body, { headers: { etag: 'x' } })",
+      "export const f = (t: any) => t.text('name', { nullable: true })",
+      'export const f = (lifecycle: any, id: string) => lifecycle.status(id)',
+    ])
+      expect([body, answers(body)]).toEqual([body, []])
+    // An exported helper is read in every file, with the status it answers when the call names none.
+    expect(
+      answersByFile([
+        fabricated(
+          'platform/http/probe.ts',
+          'export function answer(body: string, status = 200) { return new Response(body, { status }) }',
+        ),
+        fabricated('modules/a/inbound/http/x.ts', "export const f = () => answer('gone', 410)"),
+        fabricated('modules/b/inbound/http/y.ts', "export const f = () => answer('fine')"),
+      ]),
+    ).toEqual({ 'modules/a/inbound/http/x.ts': ['410'] })
+  })
+
+  test('negative fixtures: a status in an error class, in each way it can be held', () => {
+    const members = (text: string) =>
+      statusMembers([fabricated('modules/probe/domain/x.ts', text)]).map((found) =>
+        found.slice(found.indexOf(': ') + 2),
+      )
+    for (const [body, member] of [
+      [
+        'export class E extends Error { constructor(readonly status: number) { super() } }',
+        'E.status',
+      ],
+      ['export class E extends DomainError { readonly httpStatus = 409 }', 'E.httpStatus'],
+      ['export class E extends Error { get statusCode() { return 404 } }', 'E.statusCode'],
+      [
+        'export class PlainException { readonly httpCode: 400 | 404 = 400 }',
+        'PlainException.httpCode',
+      ],
+      [
+        'export class E extends Error { status; constructor(status: number) { super(); this.status = status } }',
+        'E.status',
+      ],
+    ] as const)
+      expect([body, members(body)]).toEqual([body, [member]])
+    for (const body of [
+      "export class E extends Error { constructor(readonly status: 'open' | 'closed') { super() } }",
+      'export class E extends Error { constructor(readonly exitCode: number) { super() } }',
+      'export class Receipt { readonly status = 200 }',
+    ])
+      expect([body, members(body)]).toEqual([body, []])
   })
 })

@@ -54,6 +54,7 @@ import { defineQueryOperation } from '@/platform/operations/definitions'
 import { UserAccessError } from '@/modules/identity-access/domain/userAccessError'
 import { z } from 'zod'
 import {
+  censusOfSources,
   censusOfTree,
   censusOfUnits,
   oracleOf,
@@ -350,6 +351,9 @@ function driftOf(frozen: CensusOracle, now: CensusOracle): Drift[] {
   for (const [key, expected] of Object.entries(frozen.dynamicCodes))
     if (!same(expected, now.dynamicCodes[key]))
       out.push({ key: `dynamic ${key}`, expected, actual: now.dynamicCodes[key] })
+  for (const [key, expected] of Object.entries(frozen.handedCodes))
+    if (!same(expected, now.handedCodes[key]))
+      out.push({ key: `handed ${key}`, expected, actual: now.handedCodes[key] })
   if (!same(frozen.passThrough, now.passThrough))
     out.push({ key: 'pass-through', expected: frozen.passThrough, actual: now.passThrough })
   return out
@@ -453,11 +457,90 @@ describe('AC-3: every DomainError keeps its HEAD status per code (oracle frozen 
       // RFC-370: what a start cannot read of one task keeps that task back as a conflict in its records does:
       // task-continuation-stale (409, 18 → 19). No new code.
       // RFC-737: webhook-ingress-unavailable (409) answered for a replay without its dispatcher, which the application's
-      // composition now always gives; 1123 → 1122.
-      expect(Object.keys(frozen.codes).length).toBe(1122)
+      // composition now always gives; 1123 → 1122. The two request-size limits throw their error instead of writing its answer:
+      // + review-body-too-large (413), zip-limit-exceeded + 413 × 1; 1122 → 1123.
+      expect(Object.keys(frozen.codes).length).toBe(1123)
+      // RFC-737: the codes behind a name, `structural-diff-refs-failed` (500) among them, which RFC-735 took for gone when
+      // its one written-out site left.
+      expect(Object.keys(frozen.handedCodes).length).toBe(46)
+      expect(frozen.handedCodes['structural-diff-refs-failed']).toEqual({ 500: 1 })
     },
     WHOLE_TREE_CENSUS_TIMEOUT_MS,
   )
+
+  test('a code behind a name is found at the calls, the case and the local constant that choose it', () => {
+    const HELPER = [
+      "import { ConflictError } from '@/platform/errors/domainErrors'",
+      'export function refuse(id: string, code: string) { throw new ConflictError(code, id) }',
+      "export const missing = (code = 'thing-gone') => new NotFoundError(code, 'x')",
+      'export function translate(code: string) {',
+      '  switch (code) {',
+      "    case 'a-taken':",
+      "    case 'b-taken':",
+      '      return new ConflictError(code, code)',
+      '    default:',
+      "      return new ValidationError(code, 'neither')",
+      '  }',
+      '}',
+      'export function choose(root: boolean) {',
+      "  const code = root ? 'root-changed' : 'part-changed'",
+      '  throw new ConflictError(code, code)',
+      '}',
+      'export function passOn(code: string) { refuse(code, code) }',
+      'export function readOff(error: { code: string }) { throw new ConflictError(error.code, error.code) }',
+      "export const own = () => refuse('1', 'same-file')",
+    ].join('\n')
+    const sources = (changed: Record<string, string> = {}) =>
+      new Map(
+        Object.entries({
+          'platform/errors/domainErrors.ts': SOURCES.get('platform/errors/domainErrors.ts')!,
+          'a/helper.ts': HELPER,
+          'a/index.ts': "export { refuse as deny } from './helper'",
+          'b/user.ts': [
+            "import { deny } from '@/a'",
+            "import { missing, passOn } from '../a/helper'",
+            "export const f = () => deny('1', 'through-a-second-name')",
+            'export const g = () => [missing(), missing("said")]',
+            "export const h = () => passOn('two-steps')",
+          ].join('\n'),
+          // The same name of another module is another function.
+          'c/other.ts':
+            "const refuse = (id: string, code: string) => [id, code]\nrefuse('1', 'not-mine')",
+          ...changed,
+        }),
+      )
+    const read = (changed?: Record<string, string>) =>
+      oracleOf(censusOfSources(sources(changed), 'category'), toStatus)
+    const handed = {
+      'a-taken': { 409: 1 },
+      'b-taken': { 409: 1 },
+      'part-changed': { 409: 1 },
+      'root-changed': { 409: 1 },
+      said: { 404: 1 },
+      'same-file': { 409: 1 },
+      'thing-gone': { 404: 1 },
+      'through-a-second-name': { 409: 1 },
+      'two-steps': { 409: 1 },
+    }
+    expect(read().handedCodes).toEqual(handed)
+    // What no name leads to stays a form: a code read off another error, and a parameter nobody gives a literal.
+    expect(Object.keys(read().dynamicCodes)).toEqual([
+      'ConflictError|code',
+      'ConflictError|error.code',
+      'NotFoundError|code',
+      'ValidationError|code',
+    ])
+    // A helper that answers another status is seen at every code its callers give.
+    const changed = read({
+      'a/helper.ts': HELPER.replace(
+        'throw new ConflictError(code, id)',
+        'throw new NotFoundError(code, id)',
+      ),
+    })
+    expect(
+      driftOf({ ...read(), codes: {}, dynamicCodes: {} }, changed).map(({ key }) => key),
+    ).toEqual(['handed same-file', 'handed through-a-second-name', 'handed two-steps'])
+  })
 })
 
 // --- AC-4 -------------------------------------------------------------------------------------------

@@ -330,6 +330,32 @@ describe('RFC-317 T26 —— R2 正反 fixture', () => {
     }
   })
 
+  test('传输与 ORM 包的子入口就是那个包（RFC-737），在四层里都报；名字相近的另一个包不报', () => {
+    for (const layer of ['domain', 'application', 'engine', 'public'])
+      for (const specifier of [
+        'hono',
+        'hono/http-exception',
+        'drizzle-orm',
+        'drizzle-orm/sqlite-core',
+      ]) {
+        const unit = fixtureUnit(
+          `packages/backend/src/modules/task-execution/${layer}/probe.ts`,
+          `import { x } from '${specifier}'\n`,
+        )
+        expect(outboundBoundaryEdges([unit]).length, `漏报：${layer} ${specifier}`).toBe(1)
+      }
+    const pure = fixtureUnit(
+      'packages/backend/src/modules/task-execution/domain/probe.ts',
+      "import { readFile } from 'node:fs/promises'\n",
+    )
+    expect(outboundBoundaryEdges([pure]).length).toBe(1)
+    const other = fixtureUnit(
+      'packages/backend/src/modules/task-execution/application/probe.ts',
+      "import { x } from 'honolulu'\n",
+    )
+    expect(outboundBoundaryEdges([other])).toEqual([])
+  })
+
   test('模块内部引用自己 / 别的模块 public ⇒ 不报', () => {
     for (const specifier of [
       '@/modules/task-execution/domain/model',

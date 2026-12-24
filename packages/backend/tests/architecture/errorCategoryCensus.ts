@@ -13,6 +13,11 @@
 //   - `category` on the current tree (third argument = AppErrorCategory, required): the RFC-662
 //                guard maps each category through `HTTP_STATUS_BY_CATEGORY` and compares.
 // The oracle is therefore never derived from the new table.
+//
+// RFC-737: a code that is not written where the error is made is looked up one step further (`handed`): the literals its
+// callers give for the parameter it stands behind (in the same file and in the files that import the function), the `case`
+// it is made in, and the literals a local constant chooses between. Any other form (a template, a constant's member, a
+// code read off another error) is only counted as a form in `dynamicCodes`; which codes it can be is not known here.
 
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
@@ -22,7 +27,7 @@ import { backendUnits, portable, type SourceUnit } from './census'
 export type CensusMode = 'status' | 'category'
 type Value =
   | { readonly kind: 'lit'; readonly value: string | number }
-  | { readonly kind: 'dyn'; readonly text: string }
+  | { readonly kind: 'dyn'; readonly text: string; readonly name?: ts.Identifier }
 type Sym = readonly Value[]
 
 export interface CensusSite {
@@ -33,9 +38,16 @@ export interface CensusSite {
   readonly value: Sym
 }
 
+/** RFC-737 — a code found behind a name, once per call (or `case`, or branch) that chooses it. */
+export interface HandedCode {
+  readonly code: string
+  readonly value: Sym
+}
+
 export interface Census {
   readonly family: ReadonlySet<string>
   readonly sites: readonly CensusSite[]
+  readonly handed: readonly HandedCode[]
 }
 
 /** Value → number of construction sites (a conditional site counts once per branch). */
@@ -48,6 +60,8 @@ export interface CensusOracle {
   readonly dynamicCodes: Readonly<Record<string, CensusCounts>>
   /** `Class|code expression` of the sites that forward a status / category they did not choose → sites. */
   readonly passThrough: CensusCounts
+  /** RFC-737: code found behind a name → status (or category) → calls that give it. */
+  readonly handedCodes: Readonly<Record<string, CensusCounts>>
 }
 
 const ROOT = 'DomainError'
@@ -254,7 +268,13 @@ export function censusOfParsedFiles(
       }
       return [...evaluate(expr.whenTrue, env, sf), ...evaluate(expr.whenFalse, env, sf)]
     }
-    return [{ kind: 'dyn', text: expr.getText(sf).replace(/\s+/g, ' ') }]
+    return [
+      {
+        kind: 'dyn',
+        text: expr.getText(sf).replace(/\s+/g, ' '),
+        ...(ts.isIdentifier(expr) ? { name: expr } : {}),
+      },
+    ]
   }
   const evaluateClass = (
     name: string,
@@ -319,7 +339,138 @@ export function censusOfParsedFiles(
     }
     visit(sf)
   }
-  return { family, sites }
+
+  /** Does an imported (or re-exported) name stand for `declared` of `home`? */
+  const standsFor = (
+    element: ts.ImportSpecifier | ts.ExportSpecifier,
+    specifier: string,
+    sf: ts.SourceFile,
+    declared: string,
+    home: ts.SourceFile,
+    depth = 0,
+  ): boolean => {
+    const target = moduleFile(specifier, relBySf.get(sf) ?? sf.fileName)
+    const next = target === null || depth > 6 ? undefined : files.get(target)
+    if (next === undefined) return false
+    const original = (element.propertyName ?? element.name).text
+    if (next === home) return original === declared
+    return namesIn(next).some(
+      (named) =>
+        named.element.name.text === original &&
+        standsFor(named.element, named.specifier, next, declared, home, depth + 1),
+    )
+  }
+  /** The named imports and re-exports of a file. */
+  const namesIn = (sf: ts.SourceFile) =>
+    sf.statements.flatMap((statement) => {
+      const isImport = ts.isImportDeclaration(statement)
+      if (!isImport && !ts.isExportDeclaration(statement)) return []
+      const from = statement.moduleSpecifier
+      const named = isImport ? statement.importClause?.namedBindings : statement.exportClause
+      if (from === undefined || !ts.isStringLiteral(from) || named === undefined) return []
+      if (!ts.isNamedImports(named) && !ts.isNamedExports(named)) return []
+      return [...named.elements].map((element) => ({ element, specifier: from.text, isImport }))
+    })
+  /** The names a function goes by in a file: its own at home, those it is imported under elsewhere. */
+  const goesBy = (sf: ts.SourceFile, declared: string, home: ts.SourceFile): ReadonlySet<string> =>
+    new Set(
+      sf === home
+        ? [declared]
+        : namesIn(sf)
+            .filter(
+              ({ element, specifier, isImport }) =>
+                isImport && standsFor(element, specifier, sf, declared, home),
+            )
+            .map(({ element }) => element.name.text),
+    )
+  /** What the calls of a function give for one of its parameters, a call that leaves it out giving its default. */
+  const givenByCalls = (
+    fn: ts.SignatureDeclaration,
+    position: number,
+    home: ts.SourceFile,
+    depth: number,
+  ): string[] => {
+    const holder = ts.isVariableDeclaration(fn.parent) ? fn.parent : fn
+    const name = holder.name !== undefined && ts.isIdentifier(holder.name) ? holder.name.text : null
+    if (name === null) return []
+    const isMethod = ts.isMethodDeclaration(fn)
+    const found: string[] = []
+    for (const sf of isMethod ? [home] : files.values()) {
+      const names = goesBy(sf, name, home)
+      if (names.size === 0) continue
+      const visit = (node: ts.Node): void => {
+        if (ts.isCallExpression(node)) {
+          const callee = node.expression
+          const calls = isMethod
+            ? ts.isPropertyAccessExpression(callee) && callee.name.text === name
+            : ts.isIdentifier(callee) && names.has(callee.text)
+          const given = node.arguments[position] ?? fn.parameters[position]!.initializer
+          if (calls && given !== undefined) found.push(...literalsOf(given, sf, depth + 1))
+        }
+        ts.forEachChild(node, visit)
+      }
+      visit(sf)
+    }
+    return found
+  }
+  /** The literals an expression can be, as far as names lead to them. */
+  const literalsOf = (expr: ts.Expression, sf: ts.SourceFile, depth: number): string[] =>
+    evaluate(expr, new Map(), sf).flatMap((value) => {
+      if (value.kind === 'lit') return typeof value.value === 'string' ? [value.value] : []
+      return value.name === undefined ? [] : behind(value.name, sf, depth)
+    })
+  /** The literals behind a name that is no constant of the module. */
+  const behind = (name: ts.Identifier, sf: ts.SourceFile, depth = 0): string[] => {
+    if (depth > 4) return []
+    for (let at: ts.Node = name; at.parent !== undefined; at = at.parent) {
+      const around = at.parent
+      if (
+        ts.isCaseClause(around) &&
+        ts.isIdentifier(around.parent.parent.expression) &&
+        around.parent.parent.expression.text === name.text &&
+        around.expression !== at
+      ) {
+        // `case 'a': case 'b': throw new …(code)`
+        const clauses = around.parent.clauses
+        const own = clauses.indexOf(around)
+        let first = own
+        while (first > 0 && clauses[first - 1]!.statements.length === 0) first -= 1
+        return clauses
+          .slice(first, own + 1)
+          .flatMap((clause) =>
+            ts.isCaseClause(clause) ? literalsOf(clause.expression, sf, depth + 1) : [],
+          )
+      }
+      if (ts.isBlock(around) || ts.isSourceFile(around))
+        for (const statement of around.statements)
+          if (ts.isVariableStatement(statement))
+            for (const local of statement.declarationList.declarations)
+              if (ts.isIdentifier(local.name) && local.name.text === name.text)
+                return local.initializer === undefined
+                  ? []
+                  : literalsOf(local.initializer, sf, depth + 1)
+      if (ts.isFunctionLike(around)) {
+        const position = around.parameters.findIndex(
+          (parameter) => ts.isIdentifier(parameter.name) && parameter.name.text === name.text,
+        )
+        if (position !== -1) return givenByCalls(around, position, sf, depth)
+      }
+    }
+    return []
+  }
+  const handed = sites.flatMap((site) =>
+    site.value.some((value) => value.kind !== 'lit')
+      ? []
+      : site.code.flatMap((code) =>
+          code.kind === 'dyn' && code.name !== undefined
+            ? behind(code.name, files.get(site.file)!).map((literal) => ({
+                code: literal,
+                value: site.value,
+              }))
+            : [],
+        ),
+  )
+  return { family, sites, handed }
 }
 
 /** Runs the census over in-memory sources (`relative path → text`). */
@@ -376,6 +527,16 @@ export function oracleOf(
   const codes = new Map<string, Map<string, number>>()
   const dynamicCodes = new Map<string, Map<string, number>>()
   const passThrough = new Map<string, number>()
+  const handedCodes = new Map<string, Map<string, number>>()
+  const count = (target: Map<string, Map<string, number>>, key: string, values: Sym): void => {
+    const counts = target.get(key) ?? new Map<string, number>()
+    for (const value of values) {
+      const projected = String(project((value as { value: string | number }).value))
+      counts.set(projected, (counts.get(projected) ?? 0) + 1)
+    }
+    target.set(key, counts)
+  }
+  for (const { code, value } of census.handed) count(handedCodes, code, value)
   for (const site of census.sites) {
     const literalValues = site.value.every((v) => v.kind === 'lit')
     for (const code of site.code) {
@@ -385,14 +546,8 @@ export function oracleOf(
         passThrough.set(key, (passThrough.get(key) ?? 0) + 1)
         continue
       }
-      const target = code.kind === 'lit' ? codes : dynamicCodes
-      const key = code.kind === 'lit' ? name : `${site.cls}|${name}`
-      const counts = target.get(key) ?? new Map<string, number>()
-      for (const value of site.value) {
-        const projected = String(project((value as { value: string | number }).value))
-        counts.set(projected, (counts.get(projected) ?? 0) + 1)
-      }
-      target.set(key, counts)
+      if (code.kind === 'lit') count(codes, name, site.value)
+      else count(dynamicCodes, `${site.cls}|${name}`, site.value)
     }
   }
   const fold = (map: Map<string, Map<string, number>>) =>
@@ -408,6 +563,7 @@ export function oracleOf(
     codes: fold(codes),
     dynamicCodes: fold(dynamicCodes),
     passThrough: Object.fromEntries([...passThrough].sort(([a], [b]) => a.localeCompare(b))),
+    handedCodes: fold(handedCodes),
   }
 }
 

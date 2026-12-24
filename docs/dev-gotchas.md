@@ -1362,9 +1362,8 @@ RFC-454 删 30 个 `services/` 一跳转出，tsc / eslint 全过，集中验证
   `\bmax=N` 校验）并写明这次减少的来由；dated review 统一核对余下的余量。普通提交顺手收紧也可以。别为了过门把计数「补回去」；抬高
   `max` 仍须在同一提交里改数并写明原因。
 - 会随日常改动变化的几项：`unconsumed-public-symbols-<context>`（RFC-480 起按 context 分项）/ `public-surface-deviations`（撤出或新增 public
-  符号、改 public 签名），
-  `composition-control-flow-<module>`（在模块 `composition/` 里增删行首的 `if` / `for` / `while` / `switch` / `try` / `throw`）。新增一个带
-  `composition/` 的模块会报 `missing count`，删掉会报 `unknown count`，都要登记。
+  符号、改 public 签名）。新增一个带 `public/` 的模块会报 `missing count`，删掉会报 `unknown count`，都要登记。装配文件里的判断从 RFC-737 起
+  不再计数：`rfc515-composition-assembly-only` 要求一处也没有，规则与认不出的写法在 `architecture/assemblyRules.ts` 开头。
 - **逐条清单另有一份**：计数背后的条目还逐条登记在 `rfc376-structural-guards.test.ts` 的 `// BEGIN COMMITTED BASELINES` 块（`KNOWN`，
   按 gate id：`cross-context-internal-file-pairs`、`off-dag-offered-file-context-pairs`、`module-layer-violations`、
   `unreachable-production-files` 等 12 项），判据双向（stale 条目也红）。所以减少这些项时，`KNOWN` 里对应的行与专项账本（如越 DAG 边的

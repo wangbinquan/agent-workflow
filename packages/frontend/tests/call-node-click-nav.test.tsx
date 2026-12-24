@@ -393,7 +393,7 @@ describe('tasks.detail call-node wiring', () => {
   test('call branch routes to /tasks and never opens the drawer', async () => {
     const src = await read('src/routes/tasks.detail.tsx')
     const branchIdx = src.indexOf('callNodeIds.has(sel.id)')
-    const drawerMapIdx = src.indexOf('latestRunByNode.get(sel.id)')
+    const drawerMapIdx = src.indexOf('shownRunIdByNode.get(sel.id)')
     expect(branchIdx).toBeGreaterThan(-1)
     expect(drawerMapIdx).toBeGreaterThan(branchIdx)
     expect(src).toMatch(/to: '\/tasks\/\$id', params: \{ id: childTaskId \}/)

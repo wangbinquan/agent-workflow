@@ -26,14 +26,19 @@ import type {
   SubmitReviewComment,
   TaskActorRole,
 } from '@agent-workflow/shared'
-import type { Context, Hono } from 'hono'
+import type { Hono } from 'hono'
 import type { Actor } from '../../application/ports/actor'
 import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import { verifiedBodyLimit } from '@/platform/http/verifiedBodyLimit'
 import type { ReviewAccessDecision } from '../../domain/reviewAccess'
 import type { CollaborationRouteOperations } from '../../application/ports/collaborationRouteOperations'
-import { ForbiddenError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
+import {
+  DomainError,
+  ForbiddenError,
+  NotFoundError,
+  ValidationError,
+} from '@/platform/errors/domainErrors'
 import { REVIEW_OPERATION_REFS } from './operationRefs'
 
 /**
@@ -43,20 +48,14 @@ import { REVIEW_OPERATION_REFS } from './operationRefs'
  */
 export const REVIEW_WRITE_BODY_MAX_BYTES = 1024 * 1024
 
-function reviewBodyTooLarge(c: Context): Response {
-  return c.json(
-    {
-      ok: false as const,
-      code: 'review-body-too-large',
-      message: `review request body exceeds ${REVIEW_WRITE_BODY_MAX_BYTES} bytes`,
-    },
-    413,
-  )
-}
-
 const reviewWriteBodyLimit = verifiedBodyLimit({
   maxSize: REVIEW_WRITE_BODY_MAX_BYTES,
-  onError: reviewBodyTooLarge,
+  tooLarge: () =>
+    new DomainError(
+      'review-body-too-large',
+      `review request body exceeds ${REVIEW_WRITE_BODY_MAX_BYTES} bytes`,
+      'payload-too-large',
+    ),
 })
 
 /**

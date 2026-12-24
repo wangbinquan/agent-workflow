@@ -68,7 +68,8 @@ export function createRunHistorySnapshot<R extends RunHistoryFacts>(
           if (filter.order === 'iteration') priority = (a.iteration ?? 0) - (b.iteration ?? 0)
           if (filter.order === 'running-first')
             priority = Number(a.status === 'running') - Number(b.status === 'running')
-          if (filter.order === 'started-at' || filter.order === 'api-timeline')
+          // A timeline for the reader of the task page, not an answer to which run is the newest.
+          if (filter.order === 'api-timeline')
             priority =
               a.startedAt == null
                 ? b.startedAt == null

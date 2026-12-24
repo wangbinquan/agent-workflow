@@ -347,15 +347,17 @@ describe('nextTabForFailedJump', () => {
     })
   })
 
-  test('picks the most-recently-started run for the failed node', () => {
+  // RFC-737: the run the page shows for the node (`shownNodeRun`, see shown-node-run.test.ts): of the finished ones the
+  // one created last, whatever the clock said when each of them started.
+  test('picks the latest run of the failed node', () => {
     const runs: NodeRun[] = [
-      makeRun({ id: 'r1', nodeId: 'agent_x', startedAt: 1000 }),
-      makeRun({ id: 'r2', nodeId: 'agent_x', startedAt: 3000 }),
-      makeRun({ id: 'r3', nodeId: 'agent_x', startedAt: 2000 }),
-      makeRun({ id: 'r4', nodeId: 'agent_y', startedAt: 5000 }), // different node
+      makeRun({ id: 'r1', seq: 1, nodeId: 'agent_x', startedAt: 1000 }),
+      makeRun({ id: 'r2', seq: 2, nodeId: 'agent_x', startedAt: 3000 }),
+      makeRun({ id: 'r3', seq: 3, nodeId: 'agent_x', startedAt: 2000 }),
+      makeRun({ id: 'r4', seq: 4, nodeId: 'agent_y', startedAt: 5000 }), // different node
     ]
     expect(nextTabForFailedJump(runs, 'agent_x')).toEqual({
-      runId: 'r2',
+      runId: 'r3',
       tab: 'workflow-status',
     })
   })
@@ -368,10 +370,10 @@ describe('nextTabForFailedJump', () => {
     })
   })
 
-  test('treats null startedAt as 0 so a pending run never beats a started one', () => {
+  test('a rerun that has not started never beats a started run', () => {
     const runs: NodeRun[] = [
-      makeRun({ id: 'r_pending', nodeId: 'n', startedAt: null }),
-      makeRun({ id: 'r_started', nodeId: 'n', startedAt: 10 }),
+      makeRun({ id: 'r_pending', seq: 2, nodeId: 'n', startedAt: null }),
+      makeRun({ id: 'r_started', seq: 1, nodeId: 'n', startedAt: 10 }),
     ]
     expect(nextTabForFailedJump(runs, 'n').runId).toBe('r_started')
   })

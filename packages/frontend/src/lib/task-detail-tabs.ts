@@ -6,6 +6,7 @@
 import { isWorkgroupTask } from '@agent-workflow/shared'
 import { isTerminalTaskStatus } from '@agent-workflow/shared'
 import type { DynamicWorkflowPhase, NodeRun, Task } from '@agent-workflow/shared'
+import { shownNodeRun } from '@/lib/shown-node-run'
 
 export type TaskDetailTab =
   | 'workflow-status'
@@ -322,9 +323,9 @@ export function canOfferFailedJump(tabs: readonly TaskDetailTab[]): boolean {
  * Resolve the `(selected node-run id, target tab)` pair the "Jump to
  * failed node" button should commit.
  *
- * - If `failedNodeId` matches a node_run row, pick the most-recently
- *   started run for that node (most users want the latest attempt's
- *   prompt / events / output).
+ * - If `failedNodeId` matches a node_run row, pick the run the page shows
+ *   for that node (`shownNodeRun`: the latest attempt, whose prompt / events
+ *   / output most users want).
  * - If there's no matching run yet (race between scheduler crash and
  *   the table refresh), still switch to the workflow-status tab so the
  *   user at least sees the canvas; selection stays null.
@@ -337,14 +338,8 @@ export function nextTabForFailedJump(
   failedNodeId: string | null,
 ): { runId: string | null; tab: TaskDetailTab } {
   if (failedNodeId === null) return { runId: null, tab: 'workflow-status' }
-  let pick: NodeRun | null = null
-  for (const r of runs) {
-    if (r.nodeId !== failedNodeId) continue
-    if (pick === null || (r.startedAt ?? 0) > (pick.startedAt ?? 0)) {
-      pick = r
-    }
-  }
-  return { runId: pick?.id ?? null, tab: 'workflow-status' }
+  const shown = shownNodeRun(runs.filter((run) => run.nodeId === failedNodeId))
+  return { runId: shown?.id ?? null, tab: 'workflow-status' }
 }
 
 /**

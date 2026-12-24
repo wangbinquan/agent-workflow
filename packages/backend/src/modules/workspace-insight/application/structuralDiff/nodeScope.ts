@@ -29,6 +29,7 @@ export function resolveNodeScope(runs: NodeRunRef[], nodeRunId: string): NodeSco
   if (target === undefined) return { kind: 'not-found' }
   if (target.snapshotRef === null || target.snapshotRef === '') return { kind: 'readonly' }
 
+  // By the clock on purpose (RFC-737): the question is which write came next, not which run is the newest.
   const writes = runs
     .filter((r) => r.snapshotRef !== null && r.snapshotRef !== '')
     .sort(compareNodeRunsForTimeline)

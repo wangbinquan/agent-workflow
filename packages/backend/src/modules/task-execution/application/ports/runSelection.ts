@@ -89,13 +89,7 @@ export interface HistoryFilter<Seq extends LegacyRunSeq = number> {
   readonly childTaskOnly?: boolean
   readonly rerunCause?: string
   /** 默认 seq；显式旧口径只给尚未统一的历史读者使用；call 收养总是 current(node)。 */
-  readonly order?:
-    | 'seq'
-    | 'started-at'
-    | 'api-timeline'
-    | 'retry-index'
-    | 'iteration'
-    | 'running-first'
+  readonly order?: 'seq' | 'api-timeline' | 'retry-index' | 'iteration' | 'running-first'
   readonly direction?: 'asc' | 'desc'
   readonly through?: { readonly id: string; readonly seq: Seq }
   readonly from?: { readonly id: string; readonly seq: Seq }

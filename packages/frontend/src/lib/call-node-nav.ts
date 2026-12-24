@@ -51,9 +51,9 @@ function freshest(rows: NodeRun[]): NodeRun {
 /**
  * The call node's current top-level run, using the same freshness authority as
  * navigation. Exported so the task canvas can paint status from the SAME
- * generation it routes to — a newly minted retry placeholder commonly has
- * `startedAt === null`, so the route's legacy startedAt picker would otherwise
- * keep showing the superseded generation's colour.
+ * generation it routes to — the rerun a person asked for has no start time until
+ * it starts, and the route's `shownNodeRunByNode` keeps showing the run it will
+ * replace until then.
  */
 export function deriveCurrentCallNodeRun(runs: NodeRun[], nodeId: string): NodeRun | null {
   const topLevel = runs.filter((r) => r.nodeId === nodeId && r.parentNodeRunId === null)

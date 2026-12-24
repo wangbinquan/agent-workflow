@@ -69,6 +69,10 @@ describe('RFC-374 NodeRun order hard guard', () => {
       TIMED_RUN_SAMPLE + '(a.startedAt ?? 0) >= (b.startedAt ?? 0)',
       TIMED_RUN_SAMPLE +
         'rows.reduce((best, row) => (row.retryIndex > best.retryIndex ? row : best))',
+      // RFC-737: the difference of two start times, and a start time that was put into a variable first.
+      TIMED_RUN_SAMPLE + 'a.startedAt - b.startedAt',
+      TIMED_RUN_SAMPLE + 'const at = a.startedAt ?? 0; const bt = b.startedAt ?? 0; at - bt',
+      TIMED_RUN_SAMPLE + 'const latest = a.startedAt; const now = latest; now < b.startedAt',
     ])
       expect(detectSample(sample).length).toBeGreaterThan(0)
   })
@@ -101,6 +105,10 @@ describe('RFC-374 NodeRun order hard guard', () => {
       RUN_SAMPLE + 'a.id === b.id',
       RUN_SAMPLE + 'a.iteration > b.iteration',
       TIMED_RUN_SAMPLE + 'a.retryIndex > 0',
+      // RFC-737: how long a run took, and the distance of two attempt numbers in a display order.
+      TIMED_RUN_SAMPLE + 'declare const finishedAt: number; finishedAt - a.startedAt',
+      TIMED_RUN_SAMPLE + 'a.retryIndex - b.retryIndex',
+      TIMED_RUN_SAMPLE + 'const since = a.startedAt; since < 10',
       'db.orderBy(desc(tasks.startedAt))',
       'declare const a: {id: string; startedAt: number}, b: {id: string; startedAt: number}; a.startedAt > b.startedAt',
       'eq(nodeRuns.id, "id")',

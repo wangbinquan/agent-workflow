@@ -384,7 +384,9 @@ export function platformModulePairs(corpus: GateCorpus): string[] {
   )
 }
 const EFFECT_IMPORT =
-  /^(?:(?:node:)?(?:fs(?:\/promises)?|child_process|net|http|https|http2|dgram|tls|dns(?:\/promises)?|worker_threads|cluster)|bun(?::(?:sqlite|ffi))?|drizzle-orm\/bun-(?:sql|sqlite))$/
+  /^(?:(?:node:)?(?:fs(?:\/promises)?|child_process|net|http|https|http2|dgram|tls|dns(?:\/promises)?|worker_threads|cluster|sqlite)|bun(?::(?:sqlite|ffi))?|drizzle-orm\/bun-(?:sql|sqlite))$/
+/** The clients every program has without an import. */
+const GLOBAL_CLIENTS = new Set(['fetch', 'WebSocket', 'EventSource'])
 const FS_PROCESS = /^(?:node:)?(?:fs(?:\/promises)?|child_process)$/
 /**
  * RFC-733: the SQLite client, its transaction entry points and the native SQLite mechanisms beside them. Until then the
@@ -530,7 +532,10 @@ function shadowsGlobal(node: ts.Node, name: string): boolean {
   }
   return false
 }
-/** Whether this file itself touches files, processes, the network or a database client. */
+/**
+ * Whether this file itself touches files, processes, the network or a database client. Not recognised: a client handed in by
+ * the caller (that is how it should be), and one reached through a file of another layer (the layer rules see that import).
+ */
 function directEffect(corpus: GateCorpus, unit: SourceUnit): boolean {
   if (
     (corpus.imports.get(unit.path) ?? []).some(
@@ -540,15 +545,22 @@ function directEffect(corpus: GateCorpus, unit: SourceUnit): boolean {
     return true
   let found = false
   walk(unit.source, (node) => {
-    // `options.fetch ?? fetch`: the client is chosen here and called under another name.
+    // `options.fetch ?? fetch`, `const send = fetch`: the client is chosen here and called under another name.
+    const isGlobalClient = (side: ts.Node | undefined): boolean =>
+      side !== undefined &&
+      ts.isIdentifier(side) &&
+      GLOBAL_CLIENTS.has(side.text) &&
+      !shadowsGlobal(side, side.text)
+    if (ts.isBinaryExpression(node) && [node.left, node.right].some(isGlobalClient)) found = true
+    // `const { file } = Bun`
     if (
-      ts.isBinaryExpression(node) &&
-      [node.left, node.right].some(
-        (side) =>
-          ts.isIdentifier(side) &&
-          (side.text === 'fetch' || side.text === 'WebSocket') &&
-          !shadowsGlobal(side, side.text),
-      )
+      ts.isVariableDeclaration(node) &&
+      (isGlobalClient(node.initializer) ||
+        (ts.isObjectBindingPattern(node.name) &&
+          node.initializer !== undefined &&
+          ts.isIdentifier(node.initializer) &&
+          node.initializer.text === 'Bun' &&
+          !shadowsGlobal(node, 'Bun')))
     )
       found = true
     if (
@@ -560,7 +572,7 @@ function directEffect(corpus: GateCorpus, unit: SourceUnit): boolean {
     const target = ts.isTaggedTemplateExpression(node) ? node.tag : node.expression
     const name = calleeName(target)
     if (
-      /^Bun\.(?:spawn|spawnSync|\$|file|write|connect|listen|serve)$/.test(name) &&
+      /^Bun\.(?:spawn|spawnSync|\$|file|write|connect|listen|serve|sql|SQL)$/.test(name) &&
       !shadowsGlobal(node, 'Bun')
     )
       found = true
@@ -573,18 +585,19 @@ function directEffect(corpus: GateCorpus, unit: SourceUnit): boolean {
     if (
       ts.isNewExpression(node) &&
       (name === 'globalThis.WebSocket' ||
-        (name === 'WebSocket' && !shadowsGlobal(node, 'WebSocket')))
+        (name === 'WebSocket' && !shadowsGlobal(node, 'WebSocket')) ||
+        (name === 'EventSource' && !shadowsGlobal(node, 'EventSource')))
     )
       found = true
   })
   return found
 }
-/** The files of the three inner layers that touch files, processes, the network or a database client themselves. */
+/** The files of the four inner layers that touch files, processes, the network or a database client themselves. */
 export function innerEffectFiles(corpus: GateCorpus): string[] {
   return corpus.backend
     .filter(
       (unit) =>
-        /^(?:domain|application|public)\//.test(gateModuleLocation(unit.path)?.rest ?? '') &&
+        /^(?:domain|application|engine|public)\//.test(gateModuleLocation(unit.path)?.rest ?? '') &&
         directEffect(corpus, unit),
     )
     .map((unit) => unit.path)
@@ -920,9 +933,20 @@ function exhaustivenessFence(node: ts.Node): boolean {
   }
   return false
 }
+const memberKey = (name: ts.PropertyName): string =>
+  ts.isIdentifier(name) || ts.isStringLiteral(name) ? name.text : ''
+/**
+ * RFC-737: the one table keyed by the deployment. A migration plan records which deployment it was made for, and the table
+ * says what such a plan may do; it does not ask which deployment this process is.
+ */
+const BY_RECORDED_DEPLOYMENT =
+  BACKEND_PREFIX + 'modules/system-operations/domain/epochSwitch/deploymentCapabilities.ts'
+/** Not recognised: a regular expression over the mode, and a comparison with a constant of another file. */
 export function deploymentBranchSites(corpus: GateCorpus): string[] {
   const sites: string[] = [],
     modes = new Set(['standalone', 'crewstation'])
+  const named = (node: ts.Node): boolean =>
+    /^(?:deploymentMode|executionHost|deployment)$/.test(memberName(node) ?? '')
   const operators = new Set([
     ts.SyntaxKind.EqualsEqualsEqualsToken,
     ts.SyntaxKind.ExclamationEqualsEqualsToken,
@@ -934,6 +958,19 @@ export function deploymentBranchSites(corpus: GateCorpus): string[] {
   for (const unit of corpus.backend) {
     if (!deploymentScope(unit.path)) continue
     const record = siteRecorder(unit.path)
+    // `const HOSTED = 'crewstation'`, compared with somewhere below.
+    const constants = new Set<string>()
+    walk(unit.source, (node) => {
+      if (
+        ts.isVariableDeclaration(node) &&
+        ts.isIdentifier(node.name) &&
+        node.initializer !== undefined &&
+        modes.has(literal(node.initializer) ?? '')
+      )
+        constants.add(node.name.text)
+    })
+    const isMode = (node: ts.Node): boolean =>
+      modes.has(literal(node) ?? '') || (ts.isIdentifier(node) && constants.has(node.text))
     for (const edge of corpus.imports.get(unit.path) ?? []) {
       if (
         unit.path === BACKEND_PREFIX + 'main.ts' ||
@@ -952,8 +989,8 @@ export function deploymentBranchSites(corpus: GateCorpus): string[] {
       if (
         ts.isBinaryExpression(node) &&
         operators.has(node.operatorToken.kind) &&
-        (modes.has(literal(node.left) ?? '') ||
-          modes.has(literal(node.right) ?? '') ||
+        (isMode(node.left) ||
+          isMode(node.right) ||
           (ts.isObjectLiteralExpression(node.right) &&
             node.right.properties.some(
               (property) =>
@@ -961,17 +998,53 @@ export function deploymentBranchSites(corpus: GateCorpus): string[] {
                 property.name.getText() === 'mode' &&
                 modes.has(literal(property.initializer) ?? ''),
             )) ||
-          /^(?:deploymentMode|executionHost|deployment)$/.test(memberName(node.left) ?? '') ||
-          /^(?:deploymentMode|executionHost|deployment)$/.test(memberName(node.right) ?? '')) &&
+          named(node.left) ||
+          named(node.right)) &&
         !exhaustivenessFence(node)
       )
         sites.push(record(node, 'comparison'))
+      // `deploymentMode.startsWith('crew')`, `mode.includes('crewstation')`
+      if (
+        ts.isCallExpression(node) &&
+        ts.isPropertyAccessExpression(node.expression) &&
+        /^(?:startsWith|endsWith|includes|indexOf|match|localeCompare)$/.test(
+          node.expression.name.text,
+        ) &&
+        (named(node.expression.expression) || node.arguments.some(isMode))
+      )
+        sites.push(record(node, 'text-test'))
+      // `{ crewstation: 1 }[mode] ?? 0`
+      if (
+        ts.isElementAccessExpression(node) &&
+        ts.isObjectLiteralExpression(node.expression) &&
+        node.expression.properties.some(
+          ({ name }) => name !== undefined && modes.has(memberKey(name)),
+        )
+      )
+        sites.push(record(node, 'table'))
       if (
         ts.isCaseClause(node) &&
         modes.has(literal(node.expression) ?? '') &&
         !(node.statements.length === 1 && fenceOnly(node.statements[0]!))
       )
         sites.push(record(node, 'case'))
+      // RFC-737: the same choice written as membership (`['crewstation'].includes(mode)`) or as a table (`{ standalone, crewstation
+      // }[mode]`). The values a schema admits (`z.enum([…])`) choose nothing.
+      if (
+        ts.isArrayLiteralExpression(node) &&
+        node.elements.some((element) => modes.has(literal(element) ?? '')) &&
+        !(ts.isCallExpression(node.parent) && memberName(node.parent.expression) === 'enum')
+      )
+        sites.push(record(node, 'collection'))
+      if (
+        ts.isObjectLiteralExpression(node) &&
+        unit.path !== BY_RECORDED_DEPLOYMENT &&
+        [...modes].every((mode) =>
+          node.properties.some(({ name }) => name !== undefined && memberKey(name) === mode),
+        ) &&
+        !(ts.isElementAccessExpression(node.parent) && node.parent.expression === node)
+      )
+        sites.push(record(node, 'table'))
       if (
         ts.isLiteralTypeNode(node) &&
         modes.has(literal(node) ?? '') &&
@@ -1077,52 +1150,6 @@ export function checkCounts(
   return { errors: errors.sort(), decreases: decreases.sort() }
 }
 
-const COMPOSITION_UNIT = /^packages\/backend\/src\/modules\/([a-z0-9-]+)\/composition\//
-const COMPOSITION_BRANCH = new Set<ts.SyntaxKind>([
-  ts.SyntaxKind.IfStatement,
-  ts.SyntaxKind.ForStatement,
-  ts.SyntaxKind.ForInStatement,
-  ts.SyntaxKind.ForOfStatement,
-  ts.SyntaxKind.WhileStatement,
-  ts.SyntaxKind.SwitchStatement,
-  ts.SyntaxKind.TryStatement,
-])
-
-/**
- * RFC-479 (RFC-294 S11; review-2026-11-09 F13): per module, the `composition/` statements that start a line — branch, loop and
- * `try` (`if`, `for`, `for … in`, `for … of`, `while`, `switch`, `try`) and `throw` — as `<path>:<line>:<branch|throw>`.
- * Counted on the syntax tree, so strings and comments that begin with these words never count; `} else if` and `do … while`
- * do not start a line with the keyword and are not counted (F13's line-start rule). Every module with a `composition/`
- * directory gets an id, also when it has no such line. A temporary speed bump until S10's "composition only assembles"
- * gate replaces it.
- */
-export function compositionControlFlowSets(corpus: GateCorpus): Record<string, string[]> {
-  const sites = new Map<string, string[]>()
-  for (const unit of corpus.backend) {
-    const module = COMPOSITION_UNIT.exec(unit.path)?.[1]
-    if (module === undefined) continue
-    const found = sites.get(module) ?? []
-    sites.set(module, found)
-    const text = unit.source.text
-    walk(unit.source, (node) => {
-      const kind = COMPOSITION_BRANCH.has(node.kind)
-        ? 'branch'
-        : node.kind === ts.SyntaxKind.ThrowStatement
-          ? 'throw'
-          : null
-      if (kind === null) return
-      const start = node.getStart(unit.source)
-      const line = unit.source.getLineAndCharacterOfPosition(start).line
-      const lineStart = unit.source.getPositionOfLineAndCharacter(line, 0)
-      if (text.slice(lineStart, start).trim() === '') found.push(`${unit.path}:${line + 1}:${kind}`)
-    })
-  }
-  return Object.fromEntries(
-    [...sites]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([module, found]) => [`composition-control-flow-${module}`, found.sort()]),
-  )
-}
 export function gateViolationSets(
   corpus: GateCorpus,
   architectureFiles: readonly string[],

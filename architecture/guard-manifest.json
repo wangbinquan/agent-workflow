@@ -1738,7 +1738,7 @@
     },
     {
       "assertsAbsence": true,
-      "corpusScanner": true,
+      "corpusScanner": false,
       "file": "packages/backend/tests/architecture/rfc479-governance-gap-fill.test.ts",
       "id": "rfc479-governance-gap-fill",
       "keep": {
@@ -1746,7 +1746,7 @@
         "kind": "lasting"
       },
       "mechanism": "ast",
-      "minCorpusFiles": 2000,
+      "minCorpusFiles": null,
       "negativeFixture": true,
       "runner": "bun"
     },
@@ -5620,13 +5620,13 @@
     },
     {
       "id": "composition-only-assembles",
-      "source": "RFC-294 design §3 常驻规则 8；§14「composition 内实现（除装配）」",
-      "statement": "composition 只构造与注入：没有分支、循环、数据库与进程访问，也没有实现。"
+      "source": "RFC-294 design §3 常驻规则 8；§14「composition 内实现（除装配）」；RFC-737 design §3.1",
+      "statement": "装配文件（各模块的 composition.ts 与 composition/，以及 bootstrap/daemonModules/）只构造与注入：没有循环、switch、try、throw 与类，不碰数据库、文件系统、进程与网络，没有编解码与校验；装配时只问“给了没有”“选了哪一种”，交出去的函数里没有判断、最多等一次、不把一条记录逐个成员抄成另一个对象。认不出的写法（在参数里抄、用解构抄、先算好再交给唯一的那次等待、用方法收窄结果、一次同时起好几个）写在 architecture/assemblyRules.ts 开头，不宣称守住。"
     },
     {
       "id": "required-ports-are-stated",
-      "source": "RFC-294 design §14「模块 composition 的适配器回退」；§9.3",
-      "statement": "需要的端口与选择都是必填入参：没有缺省的替身，也没有“没接上”的分支。"
+      "source": "RFC-294 design §14「模块 composition 的适配器回退」；§9.3；RFC-737 design §3.3",
+      "statement": "需要的端口与选择都是必填入参：装配文件里没给也继续的每一处都登记了为什么不是替身，替身没有类别可登。application 与 infrastructure 里“没给就当没有”的可选依赖不在这条的范围里，只有点名的几处由各自的守卫看。"
     },
     {
       "id": "deployment-choices-live-at-the-edge",
@@ -5645,8 +5645,8 @@
     },
     {
       "id": "node-run-order-is-seq",
-      "source": "RFC-294 design §6.1；§14「NodeRun 先后判据」",
-      "statement": "节点运行谁先谁后只用 seq 判断。"
+      "source": "RFC-294 design §6.1；§14「NodeRun 先后判据」；RFC-737 design §5",
+      "statement": "节点运行谁先谁后、当前显示哪一次，只用 seq 判断。按别的次序排的几处逐条登记在 tests/helpers/rfc629SharedProgramRules.ts，它们不回答“哪一次最新”；其中按时间的是给人读的时间线 api-timeline。守卫认不出、写在原处的按时间排的还有两处：会话下拉（前端 SessionTab.tsx）与结构化 diff 找下一次写入（workspace-insight 的 nodeScope.ts）。"
     },
     {
       "id": "node-runs-one-insert-site",
@@ -5680,8 +5680,8 @@
     },
     {
       "id": "use-cases-live-in-application",
-      "source": "RFC-294 design §3 常驻规则 10",
-      "statement": "用例与规则判定在 application 与 domain，语句在 infrastructure 的 store；infrastructure 不带用例入口。"
+      "source": "RFC-294 design §3 常驻规则 10；RFC-737 design §6.1",
+      "statement": "点名的用例入口（评审、反问与问题分发、任务的成员 / 修复 / 取消与删除 / 续跑与重试 / 路由命令与查询、群组房间、子任务与融合的起动、员工任务的成员）在 application 与 domain，不回到 infrastructure；语句在 infrastructure 的 store。没有点名的由对账看：技能的用例还在 resource-catalog 的 infrastructure/legacy/，由 RFC-738 搬出。"
     },
     {
       "id": "an-operation-is-declared-once-by-its-owner",
@@ -5690,8 +5690,8 @@
     },
     {
       "id": "one-error-family",
-      "source": "RFC-294 design §4.4；RFC-145 design",
-      "statement": "错误只有 DomainError 一族，HTTP 状态只由一张表换算；机器读错误码，不读文案。"
+      "source": "RFC-294 design §4.4；RFC-145 design；RFC-737 design §6.2",
+      "statement": "错误只有 DomainError 一族，HTTP 状态只由一张表换算，错误类自己不带状态；机器读错误码，不读文案。文件自己写出来的错误应答逐条登记了状态与为什么不能抛 DomainError。"
     },
     {
       "id": "one-operation-context",

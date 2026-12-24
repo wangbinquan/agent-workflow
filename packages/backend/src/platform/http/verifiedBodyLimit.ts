@@ -10,17 +10,22 @@
 // buffering and Request reconstruction.
 //
 // RFC-583: moved from routes/ into platform/http/ — a transport mechanism with no module behind it.
+// RFC-737: the route names the error, and the application's error handler answers it like every other one.
 
-import type { Context, MiddlewareHandler } from 'hono'
+import type { MiddlewareHandler } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
+import type { DomainError } from '@/platform/errors/domainErrors'
 
 export interface VerifiedBodyLimitOptions {
   maxSize: number
-  onError: (c: Context) => Response | Promise<Response>
+  tooLarge: () => DomainError
 }
 
 export function verifiedBodyLimit(opts: VerifiedBodyLimitOptions): MiddlewareHandler {
-  const inner = bodyLimit({ maxSize: opts.maxSize, onError: opts.onError })
+  const refuse = (): never => {
+    throw opts.tooLarge()
+  }
+  const inner = bodyLimit({ maxSize: opts.maxSize, onError: refuse })
   return async (c, next) => {
     const raw = c.req.raw
     const contentLength = raw.headers.get('content-length')
@@ -32,7 +37,7 @@ export function verifiedBodyLimit(opts: VerifiedBodyLimitOptions): MiddlewareHan
         !Number.isSafeInteger(parsedLength) ||
         parsedLength > opts.maxSize
       ) {
-        return opts.onError(c)
+        return refuse()
       }
       if (raw.body !== null) {
         const headers = new Headers(raw.headers)

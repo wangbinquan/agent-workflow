@@ -25,7 +25,7 @@
 
 三把尺子都直接变成守卫，量的和锁的是同一段代码：
 
-- **装配规则**（`tests/architecture/wiringFiles.ts` 的 `wiringFindings`）：全部 380 个装配文件里 165 处，在 40 个文件里：流程 6（`try` 2、`throw` 4）、判断 57、两步以上的调用 21、形状翻译 23、JSON 编解码与校验 58。§4.2 把一个装配文件移进 `composition/` 之后再多一处。
+- **装配规则**（`tests/architecture/wiringFiles.ts` 的 `wiringFindings`）：全部 380 个装配文件里 167 处，在 41 个文件里：流程 6（`try` 2、`throw` 4）、判断 59、两步以上的调用 21、形状翻译 23、JSON 编解码与校验 58。§4.2 把一个装配文件移进 `composition/` 之后再多一处。
 - **缺省与可选调用**（`rfc521` 扩展后）：没给就换成别的、没给就跳过的写法，不算取 `null` 与字面量，共 102 处。其中的替身见 §3.3；其余是时间、编号、目录与环境、日志器、选项与备忘，按类别逐条登记。
 - **一个模块里各层之间取值的方向**：越过总纲矩阵的有 infrastructure → composition 12 处（另有 2 处取类型）、inbound → application 25、inbound → domain 19、engine → application 20（只有 task-execution）、
   application → engine 18（development-automation 9、workspace-insight 9）、application → 本模块 `public/` 4、infrastructure → 本模块 `public/` 2。
@@ -110,15 +110,15 @@ task-execution 的 `workspaceCommandReconciliation`、`executionSettler`、`exec
 
 一个装配文件里：
 
-1. 没有循环、`switch`、`try`、`throw`；
+1. 没有循环（`forEach` 也算）、`switch`、`try`、`throw`，不直接碰数据库、文件、进程与网络；
 2. 交出去的函数里没有 `if`、三元、`&&`、`||`。装配函数自己可以按“给了没有”（与 `undefined` / `null` 比、`'x' in y`、`!!x`、`x && create…(x)`）和“选了哪一种”（`y.kind === '…'`、`option === '…'`、`isHosted(y)`）选零件；
-   `...(x === undefined ? {} : { x })` 与“按键记住同一个实例”两种写法哪里都可以；
-3. 交出去的函数最多等一次：等两次以上就是先做一步再做一步。`(await resolve()).start()` 里等的是那个零件本身，不算；
+   把自己没有拿到的东西从交下去的对象里省掉（`...(x === undefined ? {} : { x })`，条件只问“给了没有”）与“按键记住同一个实例”两种写法哪里都可以；
+3. 交出去的函数最多等一次：等两次以上就是先做一步再做一步。`(await resolve()).start()` 里等的是那个零件本身，不算；每个 `.then(…)` 也算一步；
 4. 交出去的函数不把一条记录逐个成员抄成另一个对象。对象里有一个成员是当场造的（`create…(…)`、`compose…(…)` 一类），那是把零件摆在一起，不算；
 5. 没有 JSON 编解码，没有校验规则，不 import zod。
 
 “交出去的函数”有三种：装配函数里面定义的函数，这个文件里只被它们用到的函数，和直接导出、名字又不是 `create` / `compose` / `bind` / `build` / `select` / `defer` / `prepare` / `mount` / `register` 开头的函数（它们每次请求都被调用）。
-`??` 不在第 2 条里：它给的是缺省，由 `rfc521` 逐个判（§3.3）。认不出的写法——一次等待里先算再调、对一个结果做过滤——写进登记文字，不宣称守住了。
+`??` 不在第 2 条里：它给的是缺省，由 `rfc521` 逐个判（§3.3）。认不出的写法——在实参里逐项抄写、用解构抄、一次等待里先算再调、对一个结果做过滤、一次同时起好几个——写在规则文件的开头与登记文字里，不宣称守住了。
 
 原来的 `rfc515`（循环、`switch`、`try`、`throw` 与禁止的 import）并入这条规则；`composition/` 目录的分支计数随之退役，由它取代。
 
@@ -139,6 +139,7 @@ task-execution 的 `workspaceCommandReconciliation`、`executionSettler`、`exec
 | `identity-access/composition/{authentication,userOperations}.ts`                                                                                                   | 持久工作的主人是否还在；停用用户先收回会话、再断开连接                                                                                                                                 | `application/`                                                                                                                                                     |
 | `integration/composition/scheduledTasks.ts`、`intent/composition/auxiliaryQueries.ts`                                                                              | 没有读权限时不给计数；取运行时、只给名字与协议                                                                                                                                         | 各自的 `application/`                                                                                                                                              |
 | `resource-catalog/composition/` 的 `resourceAcl`、`resourcePackageExecution`、`resourcePackagePluginInstaller`、`taskImageMcpProbe`、`catalogOperationDescriptors` | 能看才能读访问控制；资源包的预览与回执；插件装好的结果；任务镜像里 MCP 探测的请求格式；操作的声明与参数格式                                                                            | 前两个进 `application/`；插件安装与探测格式进 `infrastructure/`（它们取的就是那一层的东西）；操作声明进 `application/`，与 development-automation 的三个同一种放法 |
+| `bootstrap/daemonModules/observation.ts`                                                                                                                           | MCP 诊断的一轮接着哪个原生会话跑（实现门查出）                                                                                                                                         | `resource-catalog/domain/mcps/runtimeDiagnostics.ts`                                                                                                               |
 | `run-observability/composition/runObservation.ts`                                                                                                                  | 统计覆盖到哪里                                                                                                                                                                         | `application/projection/`                                                                                                                                          |
 | `system-operations/composition.ts`                                                                                                                                 | 只造一次的备份准备                                                                                                                                                                     | 改写成 `??=`，同文件已有的写法                                                                                                                                     |
 
@@ -231,17 +232,19 @@ task-execution 的 `workspaceCommandReconciliation`、`executionSettler`、`exec
 
 - `packages/frontend/src/lib/shown-node-run.ts`：`shownNodeRun(runs)`，规则是 D12。先后由 `packages/shared/src/nodeRunOrder.ts` 已有的 `isNewerNodeRun` 判。只有页面用它，所以放在前端。
 - 取代四处：`components/TaskOutputPanel.tsx:72`、`lib/task-detail-tabs.ts:343`、`routes/tasks.detail.tsx:256`、`:1804`。
+- 任务页还有两处取运行列表的最后一条，而列表按时间排：准备失败时“重试”打到哪一次（`findRepoPrepRetryTarget`）、提交记录先打开哪一个会话（`CommitRunRow`）。改用 `packages/shared` 已有的 `newestNodeRun`；时钟被拨回时，从前会指向较早的一次。
 - 与今天的差别，逐种对过（今天取开始时间最晚的；行在铸出时就带当时的时间，真正开跑时改写成新的时间）：
 
-| 情形                                   | 今天                 | 之后                                                             |
-| -------------------------------------- | -------------------- | ---------------------------------------------------------------- |
-| 一个节点有多片，片数多于名额           | 最近开跑的一片       | 正在跑的里面序号最大的一片：颜色都是“运行中”，点开的可能是另一片 |
-| 最近开跑的一片先跑完，别的片还在跑     | “已完成”             | “运行中”                                                         |
-| 中断之后原地续跑的分片                 | 它（开始时间被改写） | 它（正在跑）                                                     |
-| 自动重试已经排上、还没开跑             | 新的一次             | 新的一次（它有开始时间，序号更大）                               |
-| 退回评审、答完追问之后的重跑，还没开跑 | 上一次               | 上一次（新的一次还没有开始时间）                                 |
-| 时间相同，或时钟被拨回                 | 看时间与列表次序     | 看序号，与服务端一致                                             |
-| 一次都没有开始，跳到失败的节点         | 列表里第一个         | 序号最大的                                                       |
+| 情形                                       | 今天                       | 之后                                                                   |
+| ------------------------------------------ | -------------------------- | ---------------------------------------------------------------------- |
+| 一个节点有多片，片数多于名额               | 最近开跑的一片             | 正在跑的里面序号最大的一片：颜色都是“运行中”，点开的可能是另一片       |
+| 最近开跑的一片先跑完，别的片还在跑         | “已完成”                   | “运行中”                                                               |
+| 中断之后原地续跑的分片                     | 它（开始时间被改写）       | 它（正在跑）                                                           |
+| 原地续跑的分片已经结束，后面的分片也结束了 | 它（开始时间被改写成最晚） | 序号最大的一片：从前画布可能是红的，之后是绿的，任务自己的状态不受影响 |
+| 自动重试已经排上、还没开跑                 | 新的一次                   | 新的一次（它有开始时间，序号更大）                                     |
+| 退回评审、答完追问之后的重跑，还没开跑     | 上一次                     | 上一次（新的一次还没有开始时间）                                       |
+| 时间相同，或时钟被拨回                     | 看时间与列表次序           | 看序号，与服务端一致                                                   |
+| 一次都没有开始，跳到失败的节点             | 列表里第一个               | 序号最大的                                                             |
 
 - `lib/node-prompt.ts:30-32` 的最后先后改看 `seq`：它决定同一个会话里哪一次算最近，不影响下拉的次序（下一条）。
 - 会话下拉按开始时间排（`components/node-session/SessionTab.tsx:149-152`、`:282-288`）是有意的：它给人看的是一条时间线，分片开跑的先后不同于铸出的先后。保留，在原处写明；`/node-runs` 应答的次序（`reviewRoundTiming.ts:85-103`）与结构化 diff 找“下一次写入”（`workspace-insight/application/structuralDiff/nodeScope.ts:34`）同理。
@@ -303,7 +306,7 @@ task-execution 的 `workspaceCommandReconciliation`、`executionSettler`、`exec
 
 - **换数据库时某一轮一直不结束**：今天会等到暂停预算用完，这次切换失败，可以重试；之后相同，等的仍是最长的一轮（§2.2）。
 - **第一次启动失败**：回退不带原因，按“其余”处理，在跑的一轮先跑完，驱动才停。`task-execution` 自己读配置失败时，今天六个循环已经开始计时、却不在句柄表里，要到最后关闭才停；之后没有这个窗口。
-- **装配漏给一个零件**：编译不过。运行时不再有“没有登记”“没有配置”之类的回答来自替身；真的没有登记时，回答仍由原来的 application 代码给出。
+- **装配漏给一个零件**：装配这一侧要的，编译不过。模块自己的 application 声明为可以不给的，漏掉时编译照过：bootstrap 交下去的有 22 个是这样（实现门逐个试过），今天一个都没有漏。运行时不再有“没有登记”“没有配置”之类的回答来自替身；真的没有登记时，回答仍由原来的 application 代码给出。
 - **判断搬错地方**：每条被搬的判断先在新地方有用例，再删旧处；HTTP、WebSocket、命令行、归档的对照覆盖接线。
 - **作业名对不上**：程序启动时就报错（`daemon lifecycle missing or mismatched implementation`），已有用例。
 
@@ -347,9 +350,71 @@ task-execution 的 `workspaceCommandReconciliation`、`executionSettler`、`exec
 另有八条可以改的（等待有一处不同、四处相近的等待、WebSocket 的拒绝应答、40 种写法的口径、托管恢复作业从哪里交出、两个没有人用的选项、请求体超限可以直接改、过时的注释）也都折入。拿不准的三条：
 操作声明能不能进 application——能，development-automation 的三个已经这样放；对照评测的一轮会不会超过 10 秒——D13 之后不再相关；托管取得执行权时各作业同时启动——第一轮最早在 1 秒之后，且都要先读配置，保留为实现门要实跑的一条。
 
-## 11. 实现门
+## 11. 实现与实现门
 
-（待填）
+### 11.1 与前几节的出入
+
+动工时量出来不同、或有更直接的做法的，按节列在这里；没有列出的照原文。
+
+作业（§2）
+
+- `hosted-recovery-requests` 声明的停止时限是 10 秒，与托管一段的别的作业相同；§2.1 只写了前五个。
+- 登记的循环是 48 处，不是 46 处：多出的两处是重启修复里新写的等待（托管部署等平台恢复应答、等前一个执行结束），都在一次调用之内。
+
+装配（§3.2）
+
+- 编排代理的注入由引擎自己选（它知道自己在派谁），不并进合成代理的注入规则；`launchConfiguration.ts` 里只剩“起哪一种”一处选择。
+- `humanGate.ts` 留在 composition，只有“先核对再停下”搬进 `application/parkTaskAtHumanGate.ts`：造持久化本来就是装配。
+- 托管的系统代理遇到用例替身走本机一族的那条分支删掉，没有搬：用例自己给替身。运行族的 `bind` 一律异步，同步的那一种只有用例在用；`runTaskAgentWithFamily` 进 application，两个只转手的文件删除。
+- 事件中心改成一次装配好，为它写的延后门面删除。起任务 / 起员工要的权限点由登记任务来源的那一份给出，不另拼。
+- 图式员工发布时查仓库：装配处把查仓库的端口整个交进去，“查不到就报错”由发布的用例自己判。跑校验时不再把已经解析过的校验配置再解析一遍。
+- 持久工作的主人与守护进程自己的操作者放在 `identity-access/infrastructure/local/`，紧挨着登录凭据的准入：三样取的是同一份存储。
+- 追问状态在 `collaboration/application/clarifyFollowup.ts`，恢复时旧关卡怎么办在 `application/recoverHumanGateOperations.ts`，紧挨着用它们的函数，没有另立目录。
+- 终态工作区的收尾里“保留认领”的那一步归 task-execution。按进程号停进程树在 `task-execution/infrastructure/idleRunProcessTree.ts`。
+- 一次执行结束后推进任务失败，由观察者记日志，不再往外抛；从前是装配处记了日志再抛，观察者接住就丢。
+
+层次（§4）
+
+- 矩阵除了改四行，还补了 `module public` 一行：它本来就在代码里，矩阵漏写。
+- “每个数据库一份”的访问控制构造没有搬，删掉了：它只是备忘，造一份没有代价。登记的单例因此少一处（194 → 193）。
+
+替身（§3.3）
+
+- webhook 入口与重放的 `webhookDispatcher` 只被用来问“给了没有”，删掉，不改必填。两个 webhook 的用例接缝改成工厂，由应用点名；用例没有给接缝时用真的那一份，全仓只有 `bootstrap/daemonApplication.ts` 一处这样选。
+- “恢复靠什么驱动”改成一个写明的零件（`restore`）：命令行交真的；守护进程只收下、列出、取消恢复，由下一次启动去做，写作 `STAGED_RESTORES_ONLY`。
+- 数字员工的重试次数改必填之后，`getExecutionPolicy` 没有人调用了，删除；同样删掉的还有两个没有人取的凭据转出与 `composition/graphDeliveryJob.ts`。
+- `limiters` 保留登记过的进程内缺省：生产真的在用。
+
+守卫（§3.1、§6）
+
+- 新规则的守卫沿用文件名 `rfc515-composition-assembly-only`。第 4 条只看交出去的函数答出来的东西；写在实参里的逐项抄写允许，登记文字里写明它看不见。
+- 缺省共 88 处（连“为真才用”的写法一起数），分 14 类。没有“替身”这一类，而不是有这一类、数目为 0：出现一处替身就没有类别可归，直接红。
+- 路由自己写的应答是 44 处，仍在 11 个文件里：认的写法比 §6.2 列的多，并跟进到导出的小函数。两处请求体超限改成抛 `DomainError` 时，`platform/http/verifiedBodyLimit.ts` 的参数由“怎么应答”改成“什么算太大”。
+- 以名字传入的错误码比 §6.3 走得远：`case` 的分支、本地常量、换名与转出也跟；共 46 个码，单列一节，不与冻结的清单混在一起。
+- 错误类里不许有数字状态的一条放进 `rfc721`，点名的例外三处。部署模式的一条还认“以两种模式为键的表”，点名的例外一处（迁移计划按记录下的部署给出能力）。
+- 由几段拼起来的 SQL 文本认不出，写进登记文字。
+- 共用守卫挑前端候选文件的条件放宽了，否则新写法落在它不看的文件里。
+
+### 11.2 实现门
+
+2026-12-24，独立只读 subagent，只审功能，在自己的副本里做。结论写的是 FAIL，只因为两条机械的：格式检查有五个文件没过、有一处没用到的 import；检视还在进行时已经修好。除此以外的结论是“可以发布，有几条该修”，没有查到影响使用者或已存数据的问题。
+
+它实际跑过的：两棵树各起真的守护进程（换数据库时有一轮在跑、换库失败再重试、SIGTERM、托管的待命 → 主 → 丢租约 → 第二个进程接手），差别只有 §7 写明的；任务页的规则推了 28 种情形、枚举了 30,940 份运行列表；种下 45 处反向 import，全部被点名；56 个超大请求体的应答逐字节相同；49 处改坏，37 处有用例变红。
+
+| 发现 | 说的是什么                                       | 处理                                                                                                         |
+| ---- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| 1、2 | 格式、没用到的 import                            | 修好；发布前从仓库根跑整仓的 `lint` 与 `format:check`，不只看改过的文件                                      |
+| 3    | 六个作业各跑哪一轮、多久一轮，接反了没有用例会红 | `rfc349-sqlite-daemon-pausable-writers` 逐字对每个作业的周期、日志里的名字、跑的那一轮、第一次启动之前做什么 |
+| 4    | 判断写成展开就能通过装配规则                     | 省掉成员只认“给了没有”；现存的一处移进 resource-catalog 的 domain                                            |
+| 5    | §8“漏给一个零件编译不过”说得过大                 | 图式员工的 `publication`、`changed` 改必填；文字写明哪些不在内                                               |
+| 6    | 任务页另有两处按时间挑                           | 改用 `newestNodeRun`，各有用例（§5）                                                                         |
+| 7    | 守卫认不出、开头也没有写的写法                   | 便宜的补上，其余写在各条规则的开头；两种误报（`Date.parse` 当成编解码、启动别人的作业当成循环）一起改掉      |
+| 8    | §5 的表少一种情形                                | 补上                                                                                                         |
+| 9    | 一处引文、一处计数、一条登记文字                 | 更正                                                                                                         |
+| 10   | 十处改坏没有用例变红                             | 九处各补一条用例，把同样的改坏重新种下去，全部变红；余下一处是两份工具目录装载的先后，没有差别               |
+
+第 7 条补认的：常驻循环的 `Bun.cron`、写在循环条件里的等待、改了名的 `timers/promises`；原始 SQL 的 `REPLACE INTO`、`MERGE INTO`、带库名前缀的表名、取最大最小的时间；装配里一串 `.then`、`forEach`、`Bun.file` / `Bun.write` / `Bun.$` 与 `fetch`；
+没写类型的状态成员；部署模式的 `startsWith` / `includes`、存进常量的名字、只有一个键的表；里层的 `node:sqlite`、`Bun.sql`、`EventSource`、换名的 `fetch` 与从 `Bun` 里拆出来的方法。“等一会儿再调自己”试过又放弃：它会把取消子任务的递归当成循环，写在开头。
 
 ## 12. 上库
 

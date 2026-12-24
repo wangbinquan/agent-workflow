@@ -38,7 +38,6 @@ import {
 } from './rfc328TaskExecutionLedger'
 import {
   BACKEND_PREFIX,
-  compositionControlFlowSets,
   createGateCorpus,
   gateViolationSets,
   publicSurfaceViolations,
@@ -3469,7 +3468,6 @@ export function reportGateSets(
     'transport-to-db': persistencePairs(corpus, TRANSPORT_PERSISTENCE_SOURCE),
     'node-runs-insert-sites': buildNodeRunInsertSites(corpus.backend).map((entry) => entry.id),
     ...publicContractGateSets(publicContract),
-    ...compositionControlFlowSets(corpus),
   }
 }
 /** C7 remains report-only; type and ordinary production consumers both count. */

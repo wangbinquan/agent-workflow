@@ -605,13 +605,7 @@ describeEachProvider(
         { nodeId: 'timeline' },
         { order: 'api-timeline' },
       )
-      const callOrder = await reader.familyHistory(
-        taskId,
-        { nodeId: 'timeline' },
-        { order: 'started-at' },
-      )
       expect(timeline[0]?.startedAt).toBeNull()
-      expect(callOrder[0]?.startedAt).toBe(-1)
       const family = { nodeId: 'random-review', iteration: 1, shardKey: 'a', reviewIteration: 2 }
       const expected = rows
         .filter(

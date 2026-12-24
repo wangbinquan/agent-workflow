@@ -345,10 +345,15 @@ const RELATIONS = new Set([
 ])
 
 /**
- * RFC-096 / RFC-735: neither says which run is the newest. A rerun's row is born without a start time, a resumed row gets a
- * new one, and an attempt number starts again in every round.
+ * RFC-096 / RFC-735: neither says which run is the newest. The rerun a person asked for is born without a start time, a
+ * resumed row gets a new one, and an attempt number starts again in every round.
+ *
+ * RFC-737: read off a run, directly or through a variable. Not recognised: such a value taken apart (`({ startedAt }) => …`),
+ * handed to a function first (`Number(…)`, `Math.max(…)`, one of the file's own), and the last row of a list that somebody
+ * else sorted by time (`runs.at(-1)` over the runs of a task, which the server lists by the clock).
  */
 const RUN_MOMENTS = ['startedAt', 'attemptIndex', 'retryIndex']
+const START_TIME = ['startedAt']
 
 export function detectNodeRunIdOrder(
   source: ts.SourceFile,
@@ -479,21 +484,32 @@ export function detectNodeRunIdOrder(
       return operand(node.left) || operand(node.right)
     return false
   }
-  const runMoment = (node: ts.Expression): boolean => {
+  /** Read off a run, with or without a fallback, directly or through a variable it was put into first (RFC-737). */
+  const runMoment = (node: ts.Expression, moments = RUN_MOMENTS, variables = 0): boolean => {
     if (
       ts.isParenthesizedExpression(node) ||
       ts.isNonNullExpression(node) ||
       ts.isAsExpression(node)
     )
-      return runMoment(node.expression)
+      return runMoment(node.expression, moments, variables)
     if (
       ts.isBinaryExpression(node) &&
       node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken
     )
-      return runMoment(node.left)
+      return runMoment(node.left, moments, variables)
+    if (ts.isIdentifier(node)) {
+      const declared = checker.getSymbolAtLocation(node)?.valueDeclaration
+      return (
+        variables < 3 &&
+        declared !== undefined &&
+        ts.isVariableDeclaration(declared) &&
+        declared.initializer !== undefined &&
+        runMoment(declared.initializer, moments, variables + 1)
+      )
+    }
     return (
       ts.isPropertyAccessExpression(node) &&
-      RUN_MOMENTS.includes(node.name.text) &&
+      moments.includes(node.name.text) &&
       runShape(node.expression)
     )
   }
@@ -550,6 +566,14 @@ export function detectNodeRunIdOrder(
       RELATIONS.has(node.operatorToken.kind) &&
       runMoment(node.left) &&
       runMoment(node.right)
+    )
+      report(node, 'R6')
+    // RFC-737: `a.startedAt - b.startedAt` in a sort is the same comparison.
+    if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.MinusToken &&
+      runMoment(node.left, START_TIME) &&
+      runMoment(node.right, START_TIME)
     )
       report(node, 'R6')
   })
@@ -629,18 +653,20 @@ export const NODE_RUN_ORDER_EXCEPTIONS: Readonly<Record<string, NodeRunOrderExce
     count: 1,
     reason: 'A later repository preparation attempt keeps the selection of its slot.',
   },
-  // The task page shows the run of a node that started last; a rerun is not shown before it starts (RFC-245: call nodes are).
-  'packages/frontend/src/components/TaskOutputPanel.tsx': {
+  // RFC-737: a timeline is for reading, it answers no question about the newest run. One order, `api-timeline`, in its
+  // three implementations: the statement's rows, the same rows from a snapshot, and the frozen epoch-1 rules.
+  'packages/backend/src/modules/task-execution/infrastructure/runSelection/table/reader.ts': {
     count: 1,
-    reason: 'The output panel reads the ports of the run that started last.',
+    reason:
+      'The `api-timeline` order of a run list: by the clock, runs that have not started first.',
   },
-  'packages/frontend/src/lib/task-detail-tabs.ts': {
+  'packages/backend/src/modules/task-execution/application/runHistory.ts': {
     count: 1,
-    reason: 'The jump to the failed node opens the run that started last.',
+    reason: 'The `api-timeline` order over a snapshot of the runs, as the table reader gives it.',
   },
-  'packages/frontend/src/routes/tasks.detail.tsx': {
-    count: 2,
-    reason: 'The canvas colours a node, and a click opens it, by the run that started last.',
+  'packages/backend/src/modules/task-execution/infrastructure/migration/oracle/pickers.ts': {
+    count: 1,
+    reason: 'The `api-timeline` order of the frozen epoch-1 rules the conversion is compared with.',
   },
 }
 

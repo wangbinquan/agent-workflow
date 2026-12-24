@@ -130,11 +130,8 @@ export function oracleHistory(
   return rows.sort((a, b) => {
     let priority = 0
     switch (filter.order) {
-      case 'started-at':
-        priority = (a.startedAt ?? 0) - (b.startedAt ?? 0)
-        break
       case 'api-timeline':
-        // DTO 保留 NULLS FIRST；started-at 仅是历史排序，不能用作 call 收养。
+        // DTO 保留 NULLS FIRST。
         priority =
           a.startedAt === null
             ? b.startedAt === null
