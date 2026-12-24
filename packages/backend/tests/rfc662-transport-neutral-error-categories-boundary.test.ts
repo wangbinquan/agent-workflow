@@ -448,6 +448,8 @@ describe('AC-3: every DomainError keeps its HEAD status per code (oracle frozen 
       // node-run-task-mismatch, task-id-filesystem-unsafe; 1137 → 1123. Fewer sites: identity-not-found 3 → 2,
       // intent-session-not-found 20 → 19, intent-turn-in-flight 10 → 9, mcp-not-found 404 10 → 9, source-task-not-replayable
       // 4 → 2, task-continuation-conflict 20 → 19. No status changed.
+      // RFC-359 boot recovery: two watermark, two node projection and one attempt-history
+      // conflict now report task-execution-recovery-required (409, 11 → 16). No new code.
       expect(Object.keys(frozen.codes).length).toBe(1123)
     },
     WHOLE_TREE_CENSUS_TIMEOUT_MS,

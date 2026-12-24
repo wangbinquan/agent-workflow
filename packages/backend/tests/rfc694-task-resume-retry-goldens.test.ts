@@ -16,6 +16,8 @@
 //
 // RFC-734 step 7 re-recorded: the live status writer's read (R09) has three columns less, because it no longer brings a terminal
 // task back itself. Checked on the unhashed recordings of both engines: that statement's text is all that moved.
+// 2026-12-24: T04's two boot candidate reads join owner state and omit workgroup configuration. Both engines'
+// full records agree with dab7fd8b4 on every other field, including bindings, connections, events and row diffs.
 import { describe, expect, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

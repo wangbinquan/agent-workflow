@@ -29,6 +29,7 @@ import {
   patchTaskFixture,
   readNodeRunFixtures,
   readNodeRunOutputFixtures,
+  readTaskFixtures,
   taskFixture,
   workflowFixture,
 } from './helpers/model'
@@ -53,6 +54,7 @@ import {
 import { runTaskExecutionBootRecovery } from '@/modules/task-execution/composition/bootRecovery'
 import { createLocalBootExecutionRecoveryFactory } from '@/modules/task-execution/composition/localBootExecutionRecovery'
 import { seedBundleTask, taskBundleInput } from './helpers/daemonTaskExecutionBundle'
+import { recovery } from './helpers/recoveryAdministration'
 import type { TaskExecutionPersistence } from '@/modules/task-execution/application/ports/taskExecutionPersistence'
 import {
   buildCodeHostRecoveryDescriptor,
@@ -252,7 +254,7 @@ describeEachProvider('RFC-359 W8 —— 后继 daemon 恢复端口在两个引�
     const fixture = taskBundleInput(harness, appHome)
     const bundle = fixture.compose()
     const { persistence } = bundle
-    const { taskExecutionEffectAttempts, taskExecutionEffectFences, tasks } = tablesOf(db)
+    const { taskExecutionEffectAttempts, taskExecutionEffectFences } = tablesOf(db)
     const dirty = []
     for (const fault of ['wrong-epoch', 'retained-hold', 'terminal-node'] as const) {
       const task = await crashPreviousDaemon(db, persistence, fault)
@@ -304,6 +306,10 @@ describeEachProvider('RFC-359 W8 —— 后继 daemon 恢复端口在两个引�
       deferredTaskIds: dirty,
       releasedTaskIds: [],
     })
+    // A fresh reader without the boot report must also respect durable holds.
+    expect((await recovery(db).listAutoResumeCandidates()).map((row) => row.id)).toEqual([
+      healthy.taskId,
+    ])
     const resumed = await bundle.autoResume.run({
       breaker: { maxPerWindow: 1, windowMs: 60_000 },
     })
@@ -313,7 +319,7 @@ describeEachProvider('RFC-359 W8 —— 后继 daemon 恢复端口在两个引�
     expect(fixture.driven.map((drive) => drive.taskId)).toEqual([healthy.taskId])
     for (const id of dirty) {
       expect((await persistence.ownership.read(id))?.state).toBe('revoked')
-      const [row] = await db.select().from(tasks).where(eq(tasks.id, id))
+      const [row] = await readTaskFixtures(db, { id })
       expect(row).toMatchObject({ autoRecoveryAttempts: 0, status: 'interrupted' })
     }
     const holds = await db.select().from(taskExecutionEffectFences)

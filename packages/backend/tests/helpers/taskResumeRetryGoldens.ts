@@ -8,7 +8,8 @@
 // frozen trigger preflight, with HEAD c5d064a's input shapes; `tests/helpers/resumeEngine.ts`). Recorded at HEAD c5d064a
 // (before the resume, the retry and the two guards moved to application; the same entry points existed there) into
 // `tests/fixtures/rfc694-task-resume-retry-goldens.json` and replayed on the moved code (the test's header names
-// what RFC-734 re-recorded).
+// what RFC-734 re-recorded). 2026-12-24: T04 boot selection now reads owner state instead of unused workgroup
+// fields. Compared both engines' full traces with dab7fd8b4 before re-recording. Only the two SELECT texts changed.
 //
 // Per call it keeps the outcome (the response's hash, or the error's class, code, category, message and details), every
 // side event in order — the activity port (settle wait, activity), the workspace presence probes, the history

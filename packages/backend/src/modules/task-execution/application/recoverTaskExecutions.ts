@@ -16,13 +16,16 @@ export function deferConflictingRecovery(
   phase: 'interrupt' | 'finalize',
   error: unknown,
 ): void {
-  if (
-    !(error instanceof TaskExecutionError) ||
-    (error.code !== 'task-continuation-stale' &&
-      error.code !== 'task-execution-stale-owner' &&
-      error.code !== 'task-execution-recovery-required')
-  )
-    throw error
+  if (!(error instanceof TaskExecutionError)) throw error
+  // At interruption a stale-owner refusal means prepare did not fence the
+  // writer (e.g. a reused daemon generation, RFC-385). Do not reap its runs.
+  // Finalization only visits owners already revoked or requiring recovery.
+  const isolated =
+    error.code === 'task-continuation-stale' ||
+    (phase === 'finalize' &&
+      (error.code === 'task-execution-stale-owner' ||
+        error.code === 'task-execution-recovery-required'))
+  if (!isolated) throw error
   deferred.add(taskId)
   log.warn('task boot recovery deferred', { taskId, phase, code: error.code, error: error.message })
 }

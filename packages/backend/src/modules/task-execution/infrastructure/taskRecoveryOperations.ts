@@ -705,13 +705,10 @@ export function createTaskRecoveryOperations(
       const { nodeRuns, tasks, taskExecutionOwners } = tablesOf(db)
       // Deferred owners cannot be claimed. Do not spend their recovery budget or
       // move their tasks to pending while no driver can attach.
-      const ownerAvailable = or(
-        isNull(taskExecutionOwners.taskId),
-        eq(taskExecutionOwners.state, 'released'),
-      )
       const projection = {
         id: tasks.id,
         status: tasks.status,
+        ownerState: taskExecutionOwners.state,
         worktreePath: taskReadColumns(db).worktreePath,
         workspacePruningAt: tasks.workspacePruningAt,
         workspacePrunedAt: tasks.workspacePrunedAt,
@@ -722,7 +719,6 @@ export function createTaskRecoveryOperations(
         .leftJoin(taskExecutionOwners, eq(taskExecutionOwners.taskId, tasks.id))
         .where(
           and(
-            ownerAvailable,
             eq(tasks.status, 'interrupted'),
             eq(tasks.errorSummary, DAEMON_RESTART_ERROR_SUMMARY),
           ),
@@ -734,14 +730,14 @@ export function createTaskRecoveryOperations(
         .innerJoin(nodeRuns, eq(nodeRuns.taskId, tasks.id))
         .where(
           and(
-            ownerAvailable,
             eq(tasks.status, 'awaiting_human'),
             eq(nodeRuns.status, 'interrupted'),
             inArray(nodeRuns.rerunCause, [...CLARIFY_RERUN_CAUSES]),
           ),
         )
       const byId = new Map<string, TaskRecoveryAutoResumeCandidate>()
-      for (const row of [...interrupted, ...wedged]) {
+      for (const { ownerState, ...row } of [...interrupted, ...wedged]) {
+        if (ownerState !== null && ownerState !== 'released') continue
         if (byId.has(row.id) || reads?.isRecoveryDeferred?.(row.id)) continue
         const { status } = row
         if (status !== 'interrupted' && status !== 'awaiting_human') {
