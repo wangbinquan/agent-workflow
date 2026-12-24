@@ -31,6 +31,9 @@ describe('RFC-284 T22 — DAEMON_CADENCE 数值锁', () => {
       hostedObjectRecovery: 600_000,
       // RFC-438 移入（非调参）：定时任务节拍，原 services/scheduledTaskScheduler.ts 的 SCHEDULE_TICK_MS。
       scheduledTasks: 30_000,
+      // RFC-737 移入（非调参）：任务后台里两个没有登记的循环成了作业，周期照原来写在代码里的值。
+      workgroupRoomContinuation: 1_000,
+      hostedRecoveryRequests: 5_000,
       // RFC-616 新增（非调参）：过程度量文本主题分析队列的认领拍，每拍至多处理一条。
       processInsight: 2_000,
       reviewExperiments: 2_000,

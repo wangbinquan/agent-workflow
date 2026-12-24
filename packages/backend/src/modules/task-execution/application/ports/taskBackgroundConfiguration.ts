@@ -1,6 +1,6 @@
 import type { Config } from '@agent-workflow/shared'
 
-/** Settings facts consumed by Task Execution's existing provider-session loops. */
+/** Settings facts that Task Execution's start-up recovery and periodic rounds go by. */
 export type TaskBackgroundConfiguration = Pick<
   Config,
   | 'autoRepair'
@@ -9,9 +9,6 @@ export type TaskBackgroundConfiguration = Pick<
   | 'autoKillStalledChild'
   | 'heartbeatStallMs'
   | 'periodicOrphanReconcileMs'
-  | 'scheduledTasksEnabled'
-  | 'scheduledTasksMaxFailures'
-  | 'defaultRuntime'
   | 'autoResumeOnBoot'
 >
 

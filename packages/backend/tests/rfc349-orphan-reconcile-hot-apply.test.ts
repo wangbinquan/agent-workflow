@@ -1,7 +1,7 @@
 // RFC-349 回归防护 —— 周期孤儿对账的节奏旋钮必须**保存即生效**，不需要重启 daemon。
 //
 // 为什么这条测试存在：RFC-349 把这个循环从 `services/orphanReconcile.ts` 的
-// `startOrphanReconcileLoop` 搬进了 provider session 的 `createRestartableLoop`，
+// `startOrphanReconcileLoop` 搬进了 provider session 的后台循环（RFC-737 起是守护进程的作业），
 // 搬家时把它的 `registerConfigAppliedListener(…, cfg => job.reconfigure(…))` 丢了，
 // 并且**把睡多久这件事接到了旋钮上**。于是节奏改动只在循环下一次醒来时才被看见，
 // 而下一次醒来的时刻由**改动前**那个值决定：旋钮在「关」时它按
@@ -15,32 +15,15 @@
 // ③「关」就是一拍都不扫，不是「扫了但放过」。
 
 import { describe, expect, test } from 'bun:test'
-import { readFileSync, existsSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 import { DEFAULT_CONFIG, SETTINGS_NUMERIC_BOUNDS } from '@agent-workflow/shared'
 import { DAEMON_CADENCE } from '@/platform/background/daemonCadence'
-import { isPeriodicReconcileDue } from '@/modules/task-execution/application/providerBackground'
+import { isPeriodicReconcileDue } from '@/modules/task-execution/application/periodicRounds'
 
-const LOOP_SOURCE = resolve(
-  import.meta.dir,
-  '..',
-  'src',
-  'modules',
-  'task-execution',
-  'application',
-  'providerBackground.ts',
-)
-// RFC-418: the loops moved to application; the binding supplies the cadence constants through ports.
-const BINDING_SOURCE = resolve(
-  import.meta.dir,
-  '..',
-  'src',
-  'modules',
-  'task-execution',
-  'composition',
-  'providerBackground.ts',
-)
+// RFC-737：循环成了守护进程的作业 `task-orphan-reconcile`；睡多久由登记它的地方写，要不要扫由 application 的那一轮判。
+const SESSION_SOURCE = resolve(import.meta.dir, '..', 'src', 'bootstrap', 'daemonSession.ts')
 
 describe('RFC-349 periodic orphan reconcile cadence is hot-apply', () => {
   test('the sweep is due only once the configured cadence has elapsed', () => {
@@ -85,27 +68,13 @@ describe('RFC-349 periodic orphan reconcile cadence is hot-apply', () => {
     ).toBe(DAEMON_CADENCE.orphanReconcile)
   })
 
-  test('the loop sleeps a fixed supervisory tick and decides on wake, not on sleep', () => {
-    expect(existsSync(LOOP_SOURCE), 'orphan-reconcile 循环所在文件被挪走了？').toBe(true)
-    const source = readFileSync(LOOP_SOURCE, 'utf8')
-    const loop = /const orphanReconcile = createRestartableLoop\(\{[\s\S]*?\n {2}\}\)/.exec(
-      source,
-    )?.[0]
-    expect(loop, 'orphan-reconcile 循环块没找到（结构变了？）').toBeDefined()
-    // 整段 `delayMs:` 属性（箭头体可能是表达式，也可能是块），到 `async run(` 为止。
-    const sleep = /delayMs:[\s\S]*?async run\(/.exec(loop ?? '')?.[0] ?? ''
+  test('the job sleeps a fixed supervisory tick; the round decides on wake (rfc418-port-bindings runs it)', () => {
     expect(
-      sleep,
+      readFileSync(SESSION_SOURCE, 'utf8'),
       '睡多久又读回了配置 ⇒ 旋钮改动要等**改动前**那个周期走完才被看见，' +
         '「关」的时候那是十分钟，等价于要重启 daemon',
-    ).not.toMatch(/loadConfig|periodicOrphanReconcileMs/)
-    expect(sleep).toContain('runtime.cadence.orphanReconcileSupervisoryMs()')
-    // The getter is bound to the fixed supervisory constant, never to the hot-apply knob.
-    expect(readFileSync(BINDING_SOURCE, 'utf8')).toContain(
-      'orphanReconcileSupervisoryMs: () => DAEMON_CADENCE.orphanReconcileSupervisory,',
+    ).toContain(
+      "id: 'task-orphan-reconcile',\n    intervalMs: DAEMON_CADENCE.orphanReconcileSupervisory,",
     )
-    // 判据在醒来时才下，并且下完要记账，否则每个监督拍都会扫一遍。
-    expect(loop).toContain('isPeriodicReconcileDue({')
-    expect(loop).toContain('lastReconcileAt = now')
   })
 })

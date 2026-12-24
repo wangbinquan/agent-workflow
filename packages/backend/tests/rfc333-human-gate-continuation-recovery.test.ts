@@ -8,8 +8,7 @@ import { createReviewDecisionCommand } from '@/modules/collaboration/infrastruct
 import { autoResumeInterruptedTasks } from '@/modules/task-execution/application/recovery/autoResume'
 import { createTaskExecutionContext } from '@/modules/task-execution/application/taskExecutionContext'
 import { createRoomContinuation } from '@/modules/task-execution/application/drive/roomContinuation'
-import { createTaskExecutionProviderBackground } from '@/modules/task-execution/application/providerBackground'
-import { DEFAULT_CONFIG } from '@agent-workflow/shared'
+import { createPollingDaemonRuntimeHandleFactory } from '@/bootstrap/daemonProviderRuntimeHandles'
 import type { RoomWakeRef } from '@/modules/task-execution/application/ports/roomWake'
 import { createLogger } from '@/platform/logging/logger'
 import type { DirectAuthenticatedAuthority } from '@/modules/identity-access/public/participants'
@@ -679,69 +678,44 @@ describeEachProvider('RFC-708 online room handoff', (harness) => {
         calls.push(item.continuationRef)
       },
     })
-    const configuration = { read: () => ({ ...DEFAULT_CONFIG, autoResumeOnBoot: false }) }
-    const idle = () => 60_000
-    const control = createTaskExecutionProviderBackground({
-      module: {
-        async pause() {
-          return []
-        },
-        resume() {},
-        async dispose() {
-          return []
-        },
-        async awaitIdle() {},
-        runtimeRegistry: { async awaitStopped() {} },
-      },
-      lifecycleRepair: {
-        async run() {
-          return { repaired: [], skipped: [] }
-        },
-      },
-      autoResume: {
-        async run() {
-          return { resumed: [], skipped: [] }
-        },
-      },
-      cadence: {
-        autoRepairMs: idle,
-        autoKillMs: idle,
-        orphanReconcileSupervisoryMs: idle,
-        scheduleTickMs: idle,
-      },
-      fileConfiguration: () => configuration,
-      sweeps: { async heartbeatKill() {}, async orphanReconcile() {} },
-    })
+    // RFC-737: the round is a job of the daemon; a pause stops this handle, and going on starts another one.
     const firstTick = Promise.withResolvers<void>()
     const fourthTick = Promise.withResolvers<void>()
     let ticks = 0
+    const job = createPollingDaemonRuntimeHandleFactory({
+      id: 'workgroup-room-continuation',
+      intervalMs: 5,
+      finishRoundBeforeStop: true,
+      async run() {
+        now += 1_000
+        await driver.reconcile(roomWake)
+        ticks++
+        if (ticks === 1) firstTick.resolve()
+        if (ticks === 4) fourthTick.resolve()
+      },
+      onError(error) {
+        firstTick.reject(error)
+        fourthTick.reject(error)
+      },
+    })
+    const session = { provider: 'sqlite', generationId: 'rfc708', operationId: 'pause' } as const
+    await driver.driveAfterCommit(ref)
+    let handle = await job.start(session)
     try {
-      await driver.driveAfterCommit(ref)
-      await control.start({
-        configuration,
-        scheduled: { async runDue() {} },
-        async reconcileRoomWakes() {
-          now += 1_000
-          await driver.reconcile(roomWake)
-          ticks++
-          if (ticks === 1) firstTick.resolve()
-          if (ticks === 4) fourthTick.resolve()
-        },
-      })
       await firstTick.promise
-      await control.pause()
+      await handle.stop('provider-switch')
       expect(calls).toEqual([ref.intentId, ref.intentId])
       expect(await roomWake.isPending(ref)).toBe(true)
-      await control.resume()
+      handle = await job.start(session)
       await fourthTick.promise
-      await control.pause()
+      await handle.stop('provider-switch')
       expect(calls).toEqual(Array(4).fill(ref.intentId))
       expect((await readTaskFixtures(db, { id: ref.taskId }))[0]).toMatchObject({
         status: 'interrupted',
         errorSummary: 'room-wake-exhausted',
       })
     } finally {
-      await control.stop()
+      await handle.stop('provider-switch')
     }
   }, 20_000)
 })

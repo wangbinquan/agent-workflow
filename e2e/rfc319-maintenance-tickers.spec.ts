@@ -159,7 +159,7 @@ async function uptimeSeconds(daemon: DaemonHandle): Promise<number> {
  * 「尺子」的那条腿：在 daemon uptime 到 `targetSeconds` 之前反复跑 `probe`。
  *
  * 用 uptime 而不是本地 `Date.now()` 起算，是因为相位是从**进程启动**那一刻算的
- * （`maintenanceSchedule.ts` 与 `providerBackground.ts` 在 boot 装配时就把 setTimeout
+ * （`maintenanceSchedule.ts` 与守护进程的周期作业在启动时就把 setTimeout
  * 挂上了），而夹具落库、建仓、起任务都发生在 ready 之后若干秒。拿本地时钟当起点会
  * 系统性地高估余量。
  */
@@ -738,7 +738,7 @@ test('RFC-319 OPS-X3/OPS-X5: 心跳停滞的 runtime 子进程与 S4 卡死任�
   await holdUntilUptime(daemon, 240, async () => {
     expect(
       healSnapshot(daemon, child),
-      'autoKill / autoRepair 的周期都是 5 分钟且**没有 boot 首拍**（providerBackground.ts）——' +
+      'autoKill / autoRepair 的周期都是 5 分钟且**没有 boot 首拍**（作业 task-heartbeat-kill / task-auto-repair）——' +
         '第 5 分钟之前谁也不该被杀、被修：提前发生就意味着有人给自愈闭环加了开机即跑的路径，' +
         '而这两条闭环都是 DEFAULT OFF 的破坏性操作，开机风暴里跑它们没有任何护栏',
     ).toBe(HEAL_BEFORE)

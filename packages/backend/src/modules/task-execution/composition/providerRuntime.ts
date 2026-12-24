@@ -104,15 +104,11 @@ import {
   type WorkgroupTaskRoomClarifyParticipantFactory,
   type WorkgroupTaskRoomTaskParticipantFactory,
 } from './workgroupTaskRoomTask'
-import {
-  composeTaskExecutionProviderBackground,
-  type TaskExecutionProviderBackgroundControl,
-  type TaskExecutionProviderBackgroundStartDependencies,
-} from './providerBackground'
-
-export type TaskExecutionBackgroundControl = TaskExecutionProviderBackgroundControl
-export type TaskExecutionBackgroundStartDependencies =
-  TaskExecutionProviderBackgroundStartDependencies
+import { composeTaskPeriodicRounds } from './periodicRounds'
+import { createTaskExecutionProviderBackground } from '../application/providerBackground'
+import type { ProviderBackgroundControl } from '../application/ports/providerBackground'
+import type { TaskPeriodicRounds } from '../application/ports/periodicRounds'
+import type { TaskBackgroundConfigurationQuery } from '../application/ports/taskBackgroundConfiguration'
 
 export interface SelectedTaskExecutionProviderRuntime {
   /**
@@ -158,7 +154,11 @@ export interface SelectedTaskExecutionProviderRuntime {
     readonly children: TaskChildrenQuery
     readonly clarifyDirective: TaskClarifyDirectiveRouteOperations
   }>
-  readonly background: TaskExecutionBackgroundControl
+  readonly background: ProviderBackgroundControl
+  /** RFC-737: one round of each periodic task job; the daemon's lifecycle program runs them. */
+  readonly periodicRounds: (configuration: TaskBackgroundConfigurationQuery) => TaskPeriodicRounds
+  /** RFC-737: one round over the tasks a hosted platform asked to be recovered; null on a standalone deployment. */
+  readonly recoveryRequests: { tick(): Promise<void> } | null
 }
 
 /** Late route composition breaks the Collaboration↔TaskExecution read-model cycle. */
@@ -459,7 +459,7 @@ export function composeTaskExecutionProviderRuntime(
   })
   const buildScheduleLaunch = createBuildScheduleLaunch(taskExecutions)
   const recoverySelection = dependencies.recoverySelection
-  const recoveryConsumer =
+  const recoveryRequests =
     recoverySelection === null
       ? null
       : recoverySelection({
@@ -470,13 +470,9 @@ export function composeTaskExecutionProviderRuntime(
             await taskRoutes.resume({ actor, taskId, context: null })
           },
         })
-  const background = composeTaskExecutionProviderBackground({
-    ...(recoveryConsumer === null ? {} : { recoveryConsumer }),
+  const background = createTaskExecutionProviderBackground({
     module: executionModule,
-    lifecycleRepair,
     autoResume,
-    recovery: persistence.recoveryAdministration,
-    taskHasDriver: runtime.schedulerDriver.isTaskActive,
     // RFC-711: the port's owner heartbeats end with the background's terminal stop / close (after the drivers drained).
     driverLifecycle,
   })
@@ -538,5 +534,15 @@ export function composeTaskExecutionProviderRuntime(
       memberTaskIds: dependencies.memberTaskIds,
     }),
     background,
+    periodicRounds: (configuration: TaskBackgroundConfigurationQuery) =>
+      composeTaskPeriodicRounds(
+        {
+          lifecycleRepair,
+          recovery: persistence.recoveryAdministration,
+          taskHasDriver: runtime.schedulerDriver.isTaskActive,
+        },
+        configuration,
+      ),
+    recoveryRequests,
   })
 }

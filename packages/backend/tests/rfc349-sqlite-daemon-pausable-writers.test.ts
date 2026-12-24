@@ -22,6 +22,7 @@ import { resolve } from 'node:path'
 import {
   DAEMON_BACKGROUND_JOBS,
   DAEMON_INSTANCE_JOBS,
+  DAEMON_RUNTIME_JOBS,
 } from '../src/bootstrap/daemonLifecycleProgram'
 import { propertyBodies } from './helpers/daemonProgramSource'
 
@@ -68,7 +69,30 @@ const INSTANCE_WRITERS = [
   { id: 'observation-version-poller', factory: 'observationVersionPollerRuntimeFactory' },
 ] as const
 
+/** RFC-737 —— 任务的周期写手：从前是任务后台里没有登记的循环，现在各是会话的一个句柄，停在任务驱动之前。 */
+const TASK_ROUND_WRITERS = [
+  { id: 'task-auto-repair', factory: 'taskAutoRepairFactory' },
+  { id: 'task-heartbeat-kill', factory: 'taskHeartbeatKillFactory' },
+  { id: 'task-orphan-reconcile', factory: 'taskOrphanReconcileFactory' },
+  { id: 'scheduled-tasks', factory: 'scheduledTasksFactory' },
+  { id: 'workgroup-room-continuation', factory: 'roomContinuationFactory' },
+] as const
+
 describe('RFC-349 SQLite daemon periodic writers are provider-session handles', () => {
+  test('RFC-737: the periodic task writers are session handles, stopped before the task drivers', () => {
+    const runtimeList = propertyBodies(START, 'runtimeJobs')
+    expect(runtimeList).toHaveLength(1)
+    const order: readonly string[] = DAEMON_RUNTIME_JOBS.map((job) => job.id)
+    for (const writer of TASK_ROUND_WRITERS) {
+      expect(propertyBodies(runtimeList[0]!, writer.id)).toEqual([writer.factory])
+      // 句柄按表的反序停：排在 task-execution 后面，就停在它前面。
+      expect(order.indexOf(writer.id)).toBeGreaterThan(order.indexOf('task-execution'))
+    }
+    // 六个都要等在跑的那一轮结束（托管的那一个接在托管段的最后）。
+    expect(START.match(/createTaskRoundFactory\(\{/g)).toHaveLength(6)
+    expect(START).toContain('finishRoundBeforeStop: true,')
+  })
+
   test('the SQLite session owns all four periodic writers', () => {
     expect(propertyBodies(START, 'backgroundJobs')).toHaveLength(1)
     for (const writer of PAUSABLE_WRITERS)

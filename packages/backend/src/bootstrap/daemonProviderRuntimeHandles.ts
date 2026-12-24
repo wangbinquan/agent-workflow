@@ -2,6 +2,7 @@
 // provider-session handle contract. Provider clients and business operations
 // deliberately stay outside this module.
 
+import { waitOrAborted } from '@/platform/background/interruptibleWait'
 import type { DaemonProviderSessionLifecycleInput } from './daemonProviderSession'
 import type {
   DaemonProviderCloseParticipant,
@@ -37,6 +38,12 @@ export interface PollingDaemonRuntimeHandleFactoryInput {
   readonly id: string
   readonly intervalMs: number
   readonly runImmediately?: boolean
+  /**
+   * RFC-737: the round in progress needs what stops after this job (a task round needs the task drivers), so every stop
+   * but a shutdown's returns when that round has ended, and does not abort it. On a shutdown the round may itself be
+   * waiting for a driver: `stop` returns at once, as every other polling job's does.
+   */
+  readonly finishRoundBeforeStop?: boolean
   readonly beforeStart?: (input: DaemonProviderSessionLifecycleInput) => MaybePromise<void>
   /**
    * One tick. RFC-713: `signal` aborts when the handle stops for a provider switch (a pause) — a tick that runs a model
@@ -97,22 +104,6 @@ export function createManagedWorkerRuntimeHandleFactory(
   })
 }
 
-function waitForPollingInterval(ms: number, signal: AbortSignal): Promise<void> {
-  if (signal.aborted) return Promise.resolve()
-  return new Promise<void>((resolve) => {
-    let settled = false
-    const settle = (): void => {
-      if (settled) return
-      settled = true
-      clearTimeout(timer)
-      signal.removeEventListener('abort', settle)
-      resolve()
-    }
-    const timer = setTimeout(settle, ms)
-    signal.addEventListener('abort', settle, { once: true })
-  })
-}
-
 /**
  * Own one provider-bound best-effort polling loop. Aborting prevents the next
  * tick, while `drain` awaits the exact in-flight tick before provider close.
@@ -134,7 +125,7 @@ export function createPollingDaemonRuntimeHandleFactory(
       const tickAbort = new AbortController()
       const done = (async (): Promise<void> => {
         if (input.runImmediately !== true) {
-          await waitForPollingInterval(input.intervalMs, controller.signal)
+          await waitOrAborted(input.intervalMs, controller.signal)
         }
         while (!controller.signal.aborted) {
           try {
@@ -142,17 +133,22 @@ export function createPollingDaemonRuntimeHandleFactory(
           } catch (error) {
             await input.onError(error, lifecycleInput)
           }
-          await waitForPollingInterval(input.intervalMs, controller.signal)
+          await waitOrAborted(input.intervalMs, controller.signal)
         }
       })()
+      const startNoMoreRounds = (): void => controller.abort('daemon-provider-runtime-paused')
+      const finishRound = input.finishRoundBeforeStop === true
       let stopped = false
       return Object.freeze({
+        ...(finishRound ? { quiesce: startNoMoreRounds } : {}),
         stop(reason?: 'provider-switch' | 'daemon-shutdown') {
           if (!stopped) {
             stopped = true
-            controller.abort('daemon-provider-runtime-paused')
-            if (reason !== 'daemon-shutdown') tickAbort.abort('daemon-provider-runtime-paused')
+            startNoMoreRounds()
+            if (reason !== 'daemon-shutdown' && !finishRound)
+              tickAbort.abort('daemon-provider-runtime-paused')
           }
+          return finishRound && reason !== 'daemon-shutdown' ? done : undefined
         },
         drain() {
           if (!stopped) {

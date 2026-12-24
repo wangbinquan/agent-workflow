@@ -39,7 +39,7 @@ export function createRoomContinuation(input: {
       wakes.set(ref.intentId, { ref, eligibleAt: clock() + FIRST_WAKE_GRACE_MS, retries: 0 })
       await drive(ref)
     },
-    // Called by the provider's serial, drainable background loop. An early
+    // One round of the daemon's `workgroup-room-continuation` job, one at a time. An early
     // return from the driver (busy task) is not evidence of a durable claim.
     async reconcile(persistence: RoomWakePersistence): Promise<void> {
       const now = clock()

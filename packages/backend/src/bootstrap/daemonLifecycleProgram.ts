@@ -70,6 +70,23 @@ export const DAEMON_RUNTIME_JOBS = [
     stopTimeoutMs: 10000,
   },
   { id: 'task-execution', phase: 'pre-listen', requiresExecution: true, stopTimeoutMs: 30000 },
+  // RFC-737: the periodic task work. It stops before `task-execution` does, so a round in progress still finds the task
+  // drivers; until 2026-12 these were loops inside that job, whose limit they keep.
+  { id: 'task-auto-repair', phase: 'pre-listen', requiresExecution: true, stopTimeoutMs: 30000 },
+  { id: 'task-heartbeat-kill', phase: 'pre-listen', requiresExecution: true, stopTimeoutMs: 30000 },
+  {
+    id: 'task-orphan-reconcile',
+    phase: 'pre-listen',
+    requiresExecution: true,
+    stopTimeoutMs: 30000,
+  },
+  { id: 'scheduled-tasks', phase: 'pre-listen', requiresExecution: true, stopTimeoutMs: 30000 },
+  {
+    id: 'workgroup-room-continuation',
+    phase: 'pre-listen',
+    requiresExecution: true,
+    stopTimeoutMs: 30000,
+  },
   { id: 'maintenance', phase: 'pre-listen', requiresExecution: true, stopTimeoutMs: 10000 },
   { id: 'mcp-runtime-tests', phase: 'pre-listen', requiresExecution: true, stopTimeoutMs: 10000 },
 ] as const
@@ -115,7 +132,7 @@ export const DAEMON_BACKGROUND_JOBS = [
   { id: 'scheduled-backup', phase: 'pre-listen', requiresExecution: true, stopTimeoutMs: 10000 },
   { id: 'submodule-refresh', phase: 'pre-listen', requiresExecution: true, stopTimeoutMs: 10000 },
   { id: 'batch-import-gc', phase: 'pre-listen', requiresExecution: true, stopTimeoutMs: 10000 },
-  { id: 'review-experiments', phase: 'pre-listen', requiresExecution: true, stopTimeoutMs: 30000 },
+  { id: 'review-experiments', phase: 'pre-listen', requiresExecution: true, stopTimeoutMs: 10000 },
   { id: 'process-insight', phase: 'pre-listen', requiresExecution: true, stopTimeoutMs: 10000 },
   // RFC-714: the durable mission wake (recovery at start, then the 30 s sweep).
   { id: 'development-wake', phase: 'pre-listen', requiresExecution: true, stopTimeoutMs: 10000 },
@@ -161,6 +178,14 @@ export const DAEMON_BACKGROUND_JOBS = [
   },
   {
     id: 'hosted-workspace-lifecycle',
+    phase: 'pre-listen',
+    requiresExecution: true,
+    stopTimeoutMs: 10_000,
+    profile: 'crewstation',
+  },
+  // RFC-737: the tasks the hosted platform asks to be recovered.
+  {
+    id: 'hosted-recovery-requests',
     phase: 'pre-listen',
     requiresExecution: true,
     stopTimeoutMs: 10_000,
@@ -275,21 +300,28 @@ export function composeDaemonLifecycle(input: DaemonLifecycleInput) {
         throw new Error(`daemon lifecycle missing or mismatched implementation: ${id}`)
       return implementation
     })
-  const instanceFactories = ordered(DAEMON_INSTANCE_JOBS, input.instanceJobs).map((factory, i) => ({
-    ...factory,
-    stopTimeoutMs: DAEMON_INSTANCE_JOBS[i]!.stopTimeoutMs,
-  }))
-  const runtimeFactories = ordered(DAEMON_RUNTIME_JOBS, input.runtimeJobs).map((factory, i) => ({
-    ...factory,
-    stopTimeoutMs: DAEMON_RUNTIME_JOBS[i]!.stopTimeoutMs,
-  }))
+  /** The limit written in the table is the one that holds, whatever the factory brings along. */
+  const withDeclaredLimit = (
+    declarations: readonly { readonly stopTimeoutMs: number }[],
+    factories: readonly DaemonProviderRuntimeHandleFactory[],
+  ): DaemonProviderRuntimeHandleFactory[] =>
+    factories.map((factory, i) => ({
+      ...factory,
+      stopTimeoutMs: declarations[i]!.stopTimeoutMs,
+    }))
+  const instanceFactories = withDeclaredLimit(
+    DAEMON_INSTANCE_JOBS,
+    ordered(DAEMON_INSTANCE_JOBS, input.instanceJobs),
+  )
+  const runtimeFactories = withDeclaredLimit(
+    DAEMON_RUNTIME_JOBS,
+    ordered(DAEMON_RUNTIME_JOBS, input.runtimeJobs),
+  )
+  const commonDeclarations = DAEMON_BACKGROUND_JOBS.filter((job) => !('profile' in job))
   const backgroundWriterFactories = [
-    ...ordered(
-      DAEMON_BACKGROUND_JOBS.filter((job) => !('profile' in job)),
-      input.backgroundJobs,
-    ),
-    ...profileJobs,
-  ].map((factory) => ({ ...factory, stopTimeoutMs: 10_000 }))
+    ...withDeclaredLimit(commonDeclarations, ordered(commonDeclarations, input.backgroundJobs)),
+    ...withDeclaredLimit(profileDeclarations, profileJobs),
+  ]
   validateDaemonJobFactories([
     ...instanceFactories,
     ...runtimeFactories,

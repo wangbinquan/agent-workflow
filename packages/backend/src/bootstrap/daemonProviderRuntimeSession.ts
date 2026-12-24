@@ -49,6 +49,12 @@ export interface DaemonProviderRuntimeAdmission {
  */
 export interface DaemonProviderRuntimeHandle {
   readonly ready?: Promise<void>
+  /**
+   * RFC-737: begin nothing new. The session calls it on every handle before it stops the first one: handles are stopped
+   * one after the other, and one whose `stop` waits for its work would otherwise go on beginning new work while the
+   * handles before it are waited for. It returns at once and does not fail; the handle's own `stop` always follows.
+   */
+  readonly quiesce?: () => void
   readonly stop: (reason?: 'provider-switch' | 'daemon-shutdown') => MaybePromise<void>
   readonly drain: () => MaybePromise<void>
 }
@@ -314,6 +320,7 @@ export async function createDaemonProviderRuntimeSession<UpgradeServer, WebSocke
         if (inProgress?.id === active.id) inProgress = null
       }
     }
+    for (const active of activeHandles) active.handle.quiesce?.()
     for (const active of [...activeHandles].reverse()) {
       if (!active.stopped && (await attempt(active, 'stop', () => active.handle.stop(reason))))
         active.stopped = true

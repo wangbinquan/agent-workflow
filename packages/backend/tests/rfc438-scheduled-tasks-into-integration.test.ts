@@ -6,8 +6,9 @@
 //    顶层名单盖住，没有人取的文件由「生产可达」盖住，取一个不存在的文件编译不过。
 // ② 方向：task-execution 的源码不再 import 任何定时任务文件；迁入的文件不碰 legacy `services/`、WS 与 git
 //    （RFC-440 起两个 HTTP 传输助手迁入 platform/http，绑定也不再例外）。
-// ③ 端口：`composeScheduledTaskRunner` 的 `runDue` 跑一轮，限额 `SCHEDULE_MAX_IN_FLIGHT`；节拍间隔在节奏登记表里；
-//    变更通知连到 WS 广播；校验运行时补上的三条 legacy 校验与原函数同一判定。
+// ③ 端口：`createScheduledTaskRound` 跑一轮，限额 `SCHEDULE_MAX_IN_FLIGHT`，开关、失败上限与默认运行时取自这一轮读到的
+//    配置；节拍间隔在节奏登记表里（RFC-737 起是作业 `scheduled-tasks`）；变更通知连到 WS 广播；校验运行时补上的三条
+//    legacy 校验与原函数同一判定。
 // ④ 生产应用里定时任务管理面的路由元数据不变。
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
@@ -15,8 +16,8 @@ import { join, resolve } from 'node:path'
 
 import type { ScheduledTaskWsMessage } from '@agent-workflow/shared'
 import {
-  composeScheduledTaskRunner,
   composeScheduledTaskRuntime,
+  createScheduledTaskRound,
 } from '@/modules/integration/composition/scheduledTasks'
 import { SCHEDULE_MAX_IN_FLIGHT } from '@/modules/integration/application/scheduledTaskScheduler'
 import type {
@@ -106,14 +107,11 @@ describe('RFC-438 —— 位置与方向', () => {
     expect(offenders).toEqual([])
   })
 
-  test('节拍间隔在节奏登记表里，task-execution 的后台从那里取', () => {
+  test('节拍间隔在节奏登记表里，作业 scheduled-tasks 从那里取', () => {
     expect(DAEMON_CADENCE.scheduledTasks).toBe(30_000)
-    const binding = readFileSync(
-      join(SRC, 'modules', 'task-execution', 'composition', 'providerBackground.ts'),
-      'utf8',
+    expect(readFileSync(join(SRC, 'bootstrap', 'daemonSession.ts'), 'utf8')).toContain(
+      "id: 'scheduled-tasks',\n    intervalMs: DAEMON_CADENCE.scheduledTasks,",
     )
-    expect(binding).toContain('scheduleTickMs: () => DAEMON_CADENCE.scheduledTasks,')
-    expect(binding).toContain('scheduled: dependencies.scheduled,')
   })
 })
 
@@ -136,25 +134,75 @@ function runtimeWith(
 }
 
 describe('RFC-438 —— 端口', () => {
-  test('runDue 跑一轮：认领限额是 SCHEDULE_MAX_IN_FLIGHT，没有到期行就不启动', async () => {
+  test('一轮：认领限额是 SCHEDULE_MAX_IN_FLIGHT，没有到期行就不启动；关着的时候一行也不认领', async () => {
     const limits: number[] = []
     const runtime = runtimeWith(async (input) => {
       limits.push(input.limit)
       return []
     })
     let launches = 0
-    const runner = composeScheduledTaskRunner({
+    let enabled = false
+    const round = createScheduledTaskRound({
       operations: runtime.operations,
       identityAccess: {} as never,
       buildLaunch: () => async () => {
         launches++
         return { id: 'never' }
       },
+      configuration: {
+        read: () => ({
+          scheduledTasksEnabled: enabled,
+          scheduledTasksMaxFailures: 10,
+          defaultRuntime: undefined,
+        }),
+      },
     })
-    await runner.runDue({ maxFailures: 10, defaultRuntime: undefined })
+    await round()
+    expect(limits).toEqual([])
+    // 开关在每一轮读一次：打开之后下一轮就认领，不用重启。
+    enabled = true
+    await round()
     expect(limits).toEqual([SCHEDULE_MAX_IN_FLIGHT])
     expect(SCHEDULE_MAX_IN_FLIGHT).toBe(32)
     expect(launches).toBe(0)
+  })
+
+  test('一轮里连续失败的上限取自这一轮读到的配置', async () => {
+    const failures: Array<{ readonly id: string; readonly maxFailures: number }> = []
+    const runtime = composeScheduledTaskRuntime({
+      persistence: {
+        pollAndClaim: async () => [{ id: 'sched-1', ownerUserId: 'owner-1', nextRunAt: 1_000 }],
+        recordFailure: async (input: { readonly id: string; readonly maxFailures: number }) => {
+          failures.push({ id: input.id, maxFailures: input.maxFailures })
+          return { autoDisabled: false }
+        },
+      } as unknown as ScheduledTaskOperations['persistence'],
+      integrationTriggerResources: {} as never,
+      validation: VALIDATION,
+      resourceAclChanged: () => {},
+      realtime: createScheduledTasksRealtimeTopic(),
+    })
+    let maxFailures = 3
+    const round = createScheduledTaskRound({
+      operations: runtime.operations,
+      // 没有给身份：这一次触发必然失败，正好看上限取自哪里。
+      identityAccess: {} as never,
+      buildLaunch: () => async () => ({ id: 'never' }),
+      configuration: {
+        read: () => ({
+          scheduledTasksEnabled: true,
+          scheduledTasksMaxFailures: maxFailures,
+          defaultRuntime: undefined,
+        }),
+      },
+    })
+    await round()
+    maxFailures = 8
+    await round()
+    expect(failures).toEqual([
+      { id: 'sched-1', maxFailures: 3 },
+      { id: 'sched-1', maxFailures: 8 },
+    ])
   })
 
   // RFC-668: the topic is the one the composition is handed (the application's, built by bootstrap).

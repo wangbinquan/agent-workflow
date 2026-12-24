@@ -113,8 +113,8 @@ export const DAEMON_CADENCE = {
    */
   orphanReconcile: 10 * MINUTE_MS,
   /**
-   * 上面那条的**监督拍**：循环实际睡多久、多久看一眼旋钮。循环按本拍醒来、在醒来
-   * 时才判断这一拍要不要真扫（modules/task-execution/application/providerBackground.ts `isPeriodicReconcileDue`，RFC-418 起），
+   * 上面那条的**监督拍**：作业 `task-orphan-reconcile` 实际睡多久、多久看一眼旋钮。作业按本拍醒来、在醒来
+   * 时才判断这一拍要不要真扫（modules/task-execution/application/periodicRounds.ts `isPeriodicReconcileDue`），
    * 于是旋钮改动最迟一分钟生效——关→开、以及把节奏改小，都不必重启 daemon。
    * 取值等于该旋钮允许的最小正周期（settingsNumericBounds.ts `positiveMin: 60_000`），
    * 所以监督拍永远不会比用户配得出来的最细节奏更粗。
@@ -134,10 +134,14 @@ export const DAEMON_CADENCE = {
   /** RFC-310 Digital Employee OS durable Event → Reaction driver. */
   digitalEmployeeOs: 1_000,
   /**
-   * 定时任务节拍（task-execution 后台循环 `scheduled-task` 的间隔；每拍跑一轮 integration 的认领与触发）。
+   * 定时任务节拍（作业 `scheduled-tasks` 的周期；每拍跑一轮 integration 的认领与触发）。
    * 预设以分钟为粒度，30 s 足够细，又比 1Hz 轻。RFC-438 自原节拍文件的 `SCHEDULE_TICK_MS` 移入本表，值不变。
    */
   scheduledTasks: 30_000,
+  /** 工作组任务房间里有话要接着说的，接上（作业 `workgroup-room-continuation`；一拍通常只是一次索引查询）。 */
+  workgroupRoomContinuation: 1_000,
+  /** 托管平台要求恢复的任务（作业 `hosted-recovery-requests`，只在托管部署）。 */
+  hostedRecoveryRequests: 5_000,
   /**
    * RFC-370 v3 V6 —— 托管对象发布日志的恢复 / 回收（maintenanceJobRunner `hostedObjectRecovery`）。
    * 非 hourly：被放弃的上传与 owner 释放的固定引用要在分钟级收敛，不进 MAINTENANCE_PHASE。

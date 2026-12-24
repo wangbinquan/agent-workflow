@@ -17,6 +17,7 @@ import {
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { ConflictError, diagnosticTextOf } from '@/platform/errors/domainErrors'
+import { waitOrAborted } from '@/platform/background/interruptibleWait'
 import { createLogger } from '@/platform/logging/logger'
 import type {
   RepositoryPreparationDescriptorReader,
@@ -466,18 +467,7 @@ async function runDeferredRepoPreparation(args: {
     })
     await prepEffect?.retry(new Error(prepared.earlyError), 'transport-policy')
     if (signal.aborted) break
-    await new Promise<void>((resolve) => {
-      const settle = (): void => {
-        signal.removeEventListener('abort', onAbort)
-        resolve()
-      }
-      const onAbort = (): void => {
-        clearTimeout(timer)
-        settle()
-      }
-      const timer = setTimeout(settle, Math.min(backoffMs, remaining))
-      signal.addEventListener('abort', onAbort, { once: true })
-    })
+    await waitOrAborted(Math.min(backoffMs, remaining), signal)
     backoffMs = Math.min(backoffMs * 2, 15_000)
   }
   if (prepared.earlyError !== null && signal.aborted) {

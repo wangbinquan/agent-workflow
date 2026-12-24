@@ -51,6 +51,12 @@ test('the canonical program declares every step, phase, failure policy and profi
   expect(DAEMON_RUNTIME_JOBS.map(({ id }) => id)).toEqual([
     'intent-queued-resumption',
     'task-execution',
+    // RFC-737: the periodic task work; it stops before the task drivers do.
+    'task-auto-repair',
+    'task-heartbeat-kill',
+    'task-orphan-reconcile',
+    'scheduled-tasks',
+    'workgroup-room-continuation',
     'maintenance',
     'mcp-runtime-tests',
   ])
@@ -82,6 +88,8 @@ test('the canonical program declares every step, phase, failure policy and profi
     'hosted-execution-settlement',
     'hosted-workspace-command-reconciliation',
     'hosted-workspace-lifecycle',
+    // RFC-737: the tasks the hosted platform asks to be recovered.
+    'hosted-recovery-requests',
   ])
   // RFC-633 D6 / D9: the every-instance jobs, the only ones not gated by execution authority.
   expect(DAEMON_INSTANCE_JOBS.map(({ id }) => id)).toEqual([
@@ -120,7 +128,7 @@ test('G12: full provider records yield identical standalone lists and only the d
     local = lists('postgresql', 'standalone')
   expect(hosted[0]!.filter((id) => id !== 'hosted-targeted-resume')).toEqual(local[0]!)
   expect(hosted[1]).toEqual(local[1])
-  expect(hosted[2]!.slice(0, -3)).toEqual(local[2]!)
+  expect(hosted[2]!.slice(0, -4)).toEqual(local[2]!)
   expect(hosted[3]).toEqual(local[3])
   // RFC-633 D6 / D9: both deployments run the same every-instance jobs.
   expect(hosted[4]).toEqual(local[4])

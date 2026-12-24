@@ -11,6 +11,7 @@ import type {
   BusinessResult,
   CrewStationBusinessExecution,
 } from './businessExecution'
+import { waitOrAborted } from '../background/interruptibleWait'
 import { isCrewStationApiError } from './platformApi'
 
 export interface SubtaskObservationTarget {
@@ -53,19 +54,6 @@ class ConsumerFailure {
   constructor(readonly error: unknown) {}
 }
 
-export function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
-  if (signal.aborted) return Promise.resolve()
-  return new Promise((resolve) => {
-    const timer = setTimeout(done, ms)
-    function done(): void {
-      clearTimeout(timer)
-      signal.removeEventListener('abort', done)
-      resolve()
-    }
-    signal.addEventListener('abort', done, { once: true })
-  })
-}
-
 /** Transport outages and 5xx/429 never end an observation: the remote
  * execution keeps running, so the observer keeps reconnecting from its last
  * durable cursor until the caller's signal stops it. */
@@ -95,7 +83,7 @@ export async function observeSubtask(input: {
   readonly onReconnecting?: (error: unknown, attempt: number) => void
   readonly sleep?: (ms: number, signal: AbortSignal) => Promise<void>
 }): Promise<SubtaskObservationEnd> {
-  const sleep = input.sleep ?? abortableSleep
+  const sleep = input.sleep ?? waitOrAborted
   const { businessTaskId, subtaskId, attempt } = input.target
   let cursor = input.after
   let failures = 0

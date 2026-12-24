@@ -25,8 +25,8 @@ import { liveSqlitePath } from './storage'
 //
 // 判据全部取自源码单一事实源（纯文本引用，禁 GitHub 外链，见 CLAUDE.md）：
 //
-//   * 周期孤儿对账与它的热生效：packages/backend/src/modules/task-execution/application/providerBackground.ts
-//     （循环每分钟醒一次，当场热读 periodicOrphanReconcileMs，到期才扫；0 = 关）与
+//   * 周期孤儿对账与它的热生效：packages/backend/src/modules/task-execution/application/periodicRounds.ts
+//     （作业每分钟醒一次，当场热读 periodicOrphanReconcileMs，到期才扫；0 = 关）与
 //     packages/backend/src/modules/task-execution/infrastructure/local/deadRunReconcile.ts
 //     （候选 = status='running' 且 startedAt < now-graceMs；进程探针：pid 活着**且**命令行仍含
 //     当初 spawn 的二进制；run 翻 interrupted + periodic-reap 审计，任务行随后翻 interrupted）。

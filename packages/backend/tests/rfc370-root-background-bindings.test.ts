@@ -74,12 +74,14 @@ for (const [name, query, listeners] of [
       expect(maintenance.pos).toBeLessThan(create[0]!.pos)
       expect(compact(create[0]!, start)).toContain('loadConfig:()=>maintenanceConfiguration,')
       expect(compact(create[0]!, start)).toContain(`configApplied:${listeners},`)
-      const bindings = calls(root, start, '_bindTaskExecutionProviderBackground')
-      expect(bindings).toHaveLength(1)
-      const dependencies = compact(bindings[0]!.arguments[1]!, start)
-      expect(dependencies).toContain('configuration:input.configuration,')
-      expect(dependencies).not.toContain('loadConfig:')
-      expect(dependencies).not.toContain('configPath:')
+      // RFC-737: the start-up recovery, the periodic task rounds and the scheduled round read that one query.
+      const recovery = calls(root, start, 'runtime.taskExecution.background.start')
+      expect(recovery.map((call) => compact(call.arguments[0]!, start))).toEqual([query])
+      const rounds = calls(root, start, 'runtime.taskExecution.periodicRounds')
+      expect(rounds.map((call) => compact(call.arguments[0]!, start))).toEqual([query])
+      const scheduled = calls(root, start, 'createScheduledTaskRound')
+      expect(scheduled).toHaveLength(1)
+      expect(compact(scheduled[0]!.arguments[0]!, start)).toContain(`configuration:${query},`)
     })
 
     test('backup and refresh await settings before starting and drain their admitted work', () => {

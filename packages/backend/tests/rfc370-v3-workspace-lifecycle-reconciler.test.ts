@@ -367,4 +367,23 @@ describeEachProvider('RFC-370 V3 hosted parent lifecycle reconciler', (harness) 
     await owner.run(loop.signal)
     expect(passes).toBe(3)
   })
+
+  // RFC-737: until 2026-12 the wait after a pass did not look at a signal that had aborted during it, so the instance
+  // waited out the interval (a minute) or the job's stop limit.
+  test('a stop in the middle of a pass ends the job when that pass has ended', async () => {
+    const loop = new AbortController()
+    let passes = 0
+    const owner = hostedWorkspaceLifecycleOwner(
+      {
+        async pass() {
+          passes++
+          loop.abort('daemon-shutdown')
+          return { paused: [], closed: [], failed: [] }
+        },
+      },
+      { intervalMs: 60_000 },
+    )
+    await owner.run(loop.signal)
+    expect(passes).toBe(1)
+  }, 5_000)
 })

@@ -1,12 +1,6 @@
-// RFC-418: ports of the provider-session background control (application/providerBackground.ts). Legacy sweeps,
-// cadence constants, the file configuration source and the scheduled-task runner are bound by composition.
-import type { Config } from '@agent-workflow/shared'
-import type {
-  TaskBackgroundConfiguration,
-  TaskBackgroundConfigurationQuery,
-} from './taskBackgroundConfiguration'
+// RFC-418: ports of the provider-session background control (application/providerBackground.ts).
 import type { TaskAutoResumeCommand } from './taskAutoResumeCommand'
-import type { TaskLifecycleAutoRepairCommand } from './taskLifecycleAutoRepairCommand'
+import type { TaskBackgroundConfigurationQuery } from './taskBackgroundConfiguration'
 
 /** The execution module's admission freeze; its stop tickets stay opaque here. */
 export interface ProviderBackgroundModule<
@@ -19,61 +13,27 @@ export interface ProviderBackgroundModule<
   readonly runtimeRegistry: { awaitStopped(ticket: TTicket): Promise<unknown> }
 }
 
-/** Read on every timer arm, exactly where the loops used to read the cadence constants. */
-export interface ProviderBackgroundCadence {
-  autoRepairMs(): number
-  autoKillMs(): number
-  orphanReconcileSupervisoryMs(): number
-  scheduleTickMs(): number
-}
-
-/** The two legacy sweeps a due loop runs; whether a loop is on or due stays in the application. */
-export interface ProviderBackgroundSweeps {
-  heartbeatKill(input: {
-    readonly breaker: {
-      readonly maxPerWindow: TaskBackgroundConfiguration['maxAutoRecoveriesPerWindow']
-      readonly windowMs: TaskBackgroundConfiguration['autoRecoveryWindowMs']
-    }
-    readonly heartbeatStallMs: TaskBackgroundConfiguration['heartbeatStallMs']
-    readonly occurredAt: number
-  }): Promise<void>
-  orphanReconcile(): Promise<void>
-}
-
 export interface TaskExecutionProviderBackgroundPorts<
   TTicket extends { readonly token: { readonly taskId: string } },
 > {
-  readonly recoveryConsumer?: { tick(): Promise<void> }
   readonly module: ProviderBackgroundModule<TTicket>
-  readonly lifecycleRepair: TaskLifecycleAutoRepairCommand
   readonly autoResume: TaskAutoResumeCommand
-  readonly cadence: ProviderBackgroundCadence
-  readonly fileConfiguration: (configPath: string) => TaskBackgroundConfigurationQuery
-  readonly sweeps: ProviderBackgroundSweeps
-}
-
-/** Start-time inputs; the scheduled-task runner arrives already bound to its operations. */
-export interface ProviderBackgroundStart {
-  readonly reconcileRoomWakes?: () => Promise<void>
-  readonly configPath?: string
-  readonly configuration?: TaskBackgroundConfigurationQuery
-  readonly scheduled: {
-    readonly loadConfig?: () => Config | Promise<Config>
-    runDue(input: {
-      readonly maxFailures: TaskBackgroundConfiguration['scheduledTasksMaxFailures']
-      readonly defaultRuntime: TaskBackgroundConfiguration['defaultRuntime']
-    }): Promise<void>
-  }
+  /**
+   * RFC-711 (RFC-294 S20, task-execution): the application's driver lifecycle. Its owner heartbeats stop when each driver
+   * releases; once the terminal stop (or close) has drained the drivers, its `stop` ends any heartbeat a driver left
+   * behind; that terminal stop and close are its only production callers (RFC-294 design §10.4).
+   */
+  readonly driverLifecycle: { stop(): void }
 }
 
 export interface ProviderBackgroundControl {
-  /** Bind and start every TaskExecution-owned provider-session loop exactly once. */
-  start(dependencies: ProviderBackgroundStart): Promise<void>
-  /** Reversible admission freeze; waits for loop work and runtime handles to drain. */
+  /** Goes on, once, with the tasks a restart interrupted, when the configuration says so. */
+  start(configuration: TaskBackgroundConfigurationQuery): Promise<void>
+  /** Reversible admission freeze; waits for the start's work and the task drivers to drain. */
   pause(reason?: 'provider-switch' | 'daemon-shutdown'): Promise<void>
-  /** Re-arm the same provider-bound loops and execution module. */
+  /** Admits drivers again. */
   resume(): Promise<void>
-  /** One-way terminal stop; drains loops before sealing the execution module. */
+  /** One-way terminal stop. */
   stop(): Promise<void>
   /** Compatibility final-close face; equivalent to stop with an explicit reason. */
   close(reason: string): Promise<readonly string[]>

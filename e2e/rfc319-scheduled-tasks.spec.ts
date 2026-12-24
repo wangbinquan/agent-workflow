@@ -31,7 +31,7 @@ import { liveSqlitePath } from './storage'
 //     `integration/application/scheduledTasks.ts` 与 `lib/schedule-view.ts`。
 //   * 【EVENT-X1】总开关是管理员的急停闸。关了却还在跑 = 急停闸失灵；关了以后再打开
 //     却不恢复 = 一次误操作把全平台的排期永久废掉。它是 per-tick 热读，不是启动期
-//     快照：`task-execution/application/providerBackground.ts` 的 scheduled-task 循环。
+//     快照：`integration/application/scheduledTaskScheduler.ts` 的 `createScheduledTaskRound`。
 //   * 【EVENT-X3】删除只有一次机会。少一道确认就是误删，多一道却删不掉就是删不干净。
 //
 // 判据全部取自源码单一事实源（纯文本引用，禁 GitHub 外链）：
@@ -41,7 +41,7 @@ import { liveSqlitePath } from './storage'
 //   * 内置的连败阈值 10：packages/backend/src/modules/integration/application/scheduledTaskScheduler.ts
 //   * tick 周期 30s：packages/backend/src/platform/background/daemonCadence.ts
 //   * 总开关与阈值的 per-tick 热读：
-//     packages/backend/src/modules/task-execution/application/providerBackground.ts
+//     packages/backend/src/modules/integration/application/scheduledTaskScheduler.ts（`createScheduledTaskRound`）
 //   * 创建时排下次触发、停用清空 / 重启用重算并清零连败、run-now 的语义边界（不动节奏字段）、
 //     逐字段容错三态（degraded / legacy）：
 //     packages/backend/src/modules/integration/application/scheduledTasks.ts
@@ -1016,7 +1016,7 @@ test('EVENT-X1 定时任务总开关：关掉之后已经到点的排期一个 t
     expect(silent.consecutiveFailures, '总开关关着，失败水位却在上涨').toBe(0)
     expect(silent.enabled, '总开关不该改动单条排期自己的启停状态').toBe(true)
 
-    // 总开关关的是**自动**触发（那个 return 在 tick 里，task-execution 的 providerBackground.ts），
+    // 总开关关的是**自动**触发（那个 return 在 tick 里，integration 的 scheduledTaskScheduler.ts），
     // 手动「立即运行」走的是路由，不经过 tick。把它一起关掉，管理员在停摆期间就
     // 既不能验证修复、也不能补跑任何一条排期，只能先把急停闸放开——那等于没有急停闸。
     const manualRun = await runNow(manual.id)
@@ -1072,7 +1072,7 @@ test('EVENT-43 连续失败到达配置的阈值当场自动停用，而且只�
   const suffix = tag()
   const wf = await createWorkflow(`evt43-wf-${suffix}`)
 
-  // 阈值从**配置**取（providerBackground.ts 每个 tick 热读）。这里设成 2，
+  // 阈值从**配置**取（scheduledTaskScheduler.ts 每个 tick 热读）。这里设成 2，
   // 而代码里的内置默认是 10（scheduledTaskScheduler.ts）——所以「第 2 次失败就
   // 停用」这件事本身就证明了配置真的接上了线；配置没接线的实现会一直数到 10。
   await putConfig({ scheduledTasksEnabled: true, scheduledTasksMaxFailures: 2 })

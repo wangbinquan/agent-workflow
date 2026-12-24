@@ -16,6 +16,7 @@
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { eq, inArray } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import { waitOrAborted } from '@/platform/background/interruptibleWait'
 import type { Logger } from '@/platform/logging/logger'
 import type { CrewStationMutationFence } from '@/platform/crewstation/mutationFence'
 import {
@@ -168,17 +169,7 @@ export function createHostedExecutionSettler(input: {
             reason: error instanceof Error ? error.message : String(error),
           })
         })
-        await new Promise<void>((resolve) => {
-          const timer = setTimeout(resolve, interval)
-          signal.addEventListener(
-            'abort',
-            () => {
-              clearTimeout(timer)
-              resolve()
-            },
-            { once: true },
-          )
-        })
+        await waitOrAborted(interval, signal)
       }
     },
   }

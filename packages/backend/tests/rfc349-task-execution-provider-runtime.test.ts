@@ -54,7 +54,7 @@ describe('RFC-349 TaskExecution selected-provider runtime', () => {
 
   test('provider session owns restartable task writers and late route composition', () => {
     const provider = read('modules/task-execution/composition/providerRuntime.ts')
-    // RFC-418: the loops and the session control moved to application.
+    // RFC-418: the session control moved to application. RFC-737: its periodic work became jobs of the daemon.
     const background = read('modules/task-execution/application/providerBackground.ts')
 
     expect(provider).toContain('routes: (')
@@ -68,18 +68,9 @@ describe('RFC-349 TaskExecution selected-provider runtime', () => {
       'collaborationRepair: composeCollaborationRepairPorts(db, closure.taskExecutionParticipants)',
     )
     expect(provider).toContain('...dependencies.collaborationRepair')
-    expect(provider).toContain('composeTaskExecutionProviderBackground({')
-
-    for (const loop of ['auto-repair', 'heartbeat-kill', 'orphan-reconcile', 'scheduled-task']) {
-      expect(background).toContain(`name: '${loop}'`)
-    }
-    // RFC-371 v2: usage is written by the call itself; no background usage loop remains.
-    expect(background).not.toContain(`name: 'observation-usage'`)
-    expect(background).toContain('await Promise.all(loops.map((loop) => loop.pause()))')
+    expect(provider).toContain('createTaskExecutionProviderBackground({')
     expect(background).toContain('runtime.module.pause(')
-    expect(background).toContain('await Promise.all(loops.map((loop) => loop.stop()))')
     expect(background).toContain('runtime.module.dispose(')
-    expect(background).not.toContain('void runDueSchedulesOnce')
   })
 
   test('task transport fails closed when any selected-provider dependency is absent', () => {

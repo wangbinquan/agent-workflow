@@ -20,6 +20,7 @@ import { createProviderSessionHttpAdmission } from '@/modules/system-operations/
 import type { ApplicationWorkControl } from '@/platform/contracts/applicationWork'
 import { runUncountedWrites, type LiveWriteHorizon } from '@/platform/persistence/liveWriteHorizon'
 import type { DatabaseWriteFence } from '@/platform/persistence/databaseProviderRuntime'
+import { createLogger } from '@/platform/logging/logger'
 
 // RFC-366: the stored budget may carry only the RFC-044 pair; the resolver is the
 // single place the newer per-source caps get their defaults.
@@ -28,10 +29,6 @@ import {
   resolveSourceContextBudget,
   type ObservationWsMessage,
 } from '@agent-workflow/shared'
-import {
-  type TaskExecutionBackgroundControl,
-  type TaskExecutionBackgroundStartDependencies,
-} from '@/modules/task-execution/composition/providerRuntime'
 import type { createComposedApp } from '@/bootstrap/httpApplication'
 import { reconcileRunningFusions } from '@/modules/knowledge-evolution/composition/fusion'
 import { DAEMON_GENERATION } from '@/platform/execution/daemonGeneration'
@@ -100,7 +97,7 @@ import {
   type TasksListRealtimeTopic,
 } from '@/modules/task-execution/composition'
 import type { MaintenanceWorkerDelta } from '@/platform/background/maintenanceProtocol'
-import { composeScheduledTaskRunner } from '@/modules/integration/composition/scheduledTasks'
+import { createScheduledTaskRound } from '@/modules/integration/composition/scheduledTasks'
 
 interface DaemonProviderRuntimeComposition {
   readonly provider: DatabaseProvider
@@ -123,15 +120,27 @@ interface DaemonProviderRuntimeComposition {
   }
 }
 
-function _bindTaskExecutionProviderBackground(
-  background: TaskExecutionBackgroundControl,
-  dependencies: TaskExecutionBackgroundStartDependencies,
-) {
-  return createLazyPausableDaemonRuntimeServiceBindings({
-    runtimeId: 'task-execution',
-    closeParticipantId: 'task-execution-final-close',
-    service: background,
-    start: () => background.start(dependencies),
+const taskRoundLog = createLogger('task-execution.provider-background')
+
+/** RFC-737: a job of one periodic task round; the log line of a failed round keeps the name it had before. */
+function createTaskRoundFactory(job: {
+  readonly id: string
+  readonly intervalMs: number
+  readonly round: string
+  readonly beforeStart?: () => void
+  readonly run: () => Promise<void>
+}): DaemonProviderRuntimeHandleFactory {
+  return createPollingDaemonRuntimeHandleFactory({
+    id: job.id,
+    intervalMs: job.intervalMs,
+    finishRoundBeforeStop: true,
+    ...(job.beforeStart === undefined ? {} : { beforeStart: job.beforeStart }),
+    run: () => job.run(),
+    onError(error) {
+      taskRoundLog.warn(`${job.round} tick failed`, {
+        error: error instanceof Error ? error.message : String(error),
+      })
+    },
   })
 }
 
@@ -336,22 +345,67 @@ export async function composeDaemonSession(
       stop: () => runtime.mcpRuntimeTests.stop(),
     },
   })
-  const taskExecutionBindings = await _bindTaskExecutionProviderBackground(
-    runtime.taskExecution.background,
-    {
+  const taskExecutionBindings = createLazyPausableDaemonRuntimeServiceBindings({
+    runtimeId: 'task-execution',
+    closeParticipantId: 'task-execution-final-close',
+    service: runtime.taskExecution.background,
+    start: () => runtime.taskExecution.background.start(input.configuration),
+  })
+  // RFC-737: the periodic task work, one job each. A round may start, resume or wait for a task, so on every stop but a
+  // shutdown's it ends before the task drivers stop.
+  const taskRounds = runtime.taskExecution.periodicRounds(input.configuration)
+  const taskAutoRepairFactory = createTaskRoundFactory({
+    id: 'task-auto-repair',
+    intervalMs: DAEMON_CADENCE.autoRepair,
+    round: 'auto-repair',
+    run: taskRounds.autoRepair,
+  })
+  const taskHeartbeatKillFactory = createTaskRoundFactory({
+    id: 'task-heartbeat-kill',
+    intervalMs: DAEMON_CADENCE.autoKill,
+    round: 'heartbeat-kill',
+    run: taskRounds.heartbeatKill,
+  })
+  const taskOrphanReconcileFactory = createTaskRoundFactory({
+    id: 'task-orphan-reconcile',
+    intervalMs: DAEMON_CADENCE.orphanReconcileSupervisory,
+    round: 'orphan-reconcile',
+    beforeStart: taskRounds.startReconcilePeriod,
+    run: taskRounds.orphanReconcile,
+  })
+  const scheduledTasksFactory = createTaskRoundFactory({
+    id: 'scheduled-tasks',
+    intervalMs: DAEMON_CADENCE.scheduledTasks,
+    round: 'scheduled-task',
+    run: createScheduledTaskRound({
+      operations: runtime.scheduledTasks.operations,
+      identityAccess: runtime.scheduledTaskIdentityAccess,
+      buildLaunch: runtime.taskExecution.trigger.buildScheduleLaunch,
       configuration: input.configuration,
-      reconcileRoomWakes: () =>
-        runtime.taskExecutionModules.roomContinuation.reconcile(
-          runtime.taskExecutionModules.persistence.roomWake,
-        ),
-      // RFC-438：一轮定时任务由 integration 提供，task-execution 的后台循环只持有节奏与开关。
-      scheduled: composeScheduledTaskRunner({
-        operations: runtime.scheduledTasks.operations,
-        identityAccess: runtime.scheduledTaskIdentityAccess,
-        buildLaunch: runtime.taskExecution.trigger.buildScheduleLaunch,
-      }),
-    },
-  )
+    }),
+  })
+  const roomContinuationFactory = createTaskRoundFactory({
+    id: 'workgroup-room-continuation',
+    intervalMs: DAEMON_CADENCE.workgroupRoomContinuation,
+    round: 'room-continuation',
+    run: () =>
+      runtime.taskExecutionModules.roomContinuation.reconcile(
+        runtime.taskExecutionModules.persistence.roomWake,
+      ),
+  })
+  // Only a hosted deployment has a platform that asks for tasks to be recovered.
+  const recoveryRequests = runtime.taskExecution.recoveryRequests
+  const recoveryRequestsFactories =
+    recoveryRequests === null
+      ? []
+      : [
+          createTaskRoundFactory({
+            id: 'hosted-recovery-requests',
+            intervalMs: DAEMON_CADENCE.hostedRecoveryRequests,
+            round: 'hosted-recovery',
+            run: recoveryRequests.tick,
+          }),
+        ]
 
   // RFC-654: the pending continuations are Task Execution's intents; its intent persistence lists them for the worker.
   const taskExecutionIntents = runtime.taskExecutionModules.persistence.intents
@@ -891,6 +945,11 @@ export async function composeDaemonSession(
     runtimeJobs: {
       'intent-queued-resumption': intentQueuedResumption.runtimeFactory,
       'task-execution': taskExecutionBindings.runtimeFactory,
+      'task-auto-repair': taskAutoRepairFactory,
+      'task-heartbeat-kill': taskHeartbeatKillFactory,
+      'task-orphan-reconcile': taskOrphanReconcileFactory,
+      'scheduled-tasks': scheduledTasksFactory,
+      'workgroup-room-continuation': roomContinuationFactory,
       maintenance: maintenanceBindings.runtimeFactory,
       'mcp-runtime-tests': mcpRuntimeBindings.runtimeFactory,
     },
@@ -931,9 +990,12 @@ export async function composeDaemonSession(
       'task-execution-graceful-shutdown': gracefulTaskShutdown,
       'webhook-terminal-control': webhookTerminalClose,
     },
-    profileJobs: input.hostedBackgroundOwners.map((owner) =>
-      createSignalledDaemonRuntimeHandleFactory(owner, DAEMON_SHUTDOWN_ABORT_REASON),
-    ),
+    profileJobs: [
+      ...input.hostedBackgroundOwners.map((owner) =>
+        createSignalledDaemonRuntimeHandleFactory(owner, DAEMON_SHUTDOWN_ABORT_REASON),
+      ),
+      ...recoveryRequestsFactories,
+    ],
   })
   await lifecycleProgram.initialize(input.initializeExecution)
   const session = await _createComposedDaemonProviderRuntimeSession({

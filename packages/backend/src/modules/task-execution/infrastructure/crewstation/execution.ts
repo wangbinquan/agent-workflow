@@ -12,6 +12,7 @@
 //   observation; expired history or a rejected request ends it with an
 //   explicit unknown outcome and settles the binding so it never blocks a volume.
 import { DAEMON_SHUTDOWN_ABORT_REASON } from '@agent-workflow/shared'
+import { waitOrAborted } from '@/platform/background/interruptibleWait'
 import { DomainError } from '@/platform/errors/domainErrors'
 import {
   isParentNotRunningError,
@@ -23,7 +24,6 @@ import {
 import { isCrewStationApiError } from '@/platform/crewstation/platformApi'
 import type { CrewStationMutationFence } from '@/platform/crewstation/mutationFence'
 import {
-  abortableSleep,
   isTransientObservationError,
   observeSubtask,
   SubtaskObservationError,
@@ -115,16 +115,7 @@ export async function untilDaemonShutdown(
   signal: AbortSignal | undefined,
   limitMs = 60_000,
 ): Promise<void> {
-  if (signal === undefined || signal.aborted) return
-  await new Promise<void>((resolve) => {
-    const timer = setTimeout(done, limitMs)
-    function done(): void {
-      clearTimeout(timer)
-      signal!.removeEventListener('abort', done)
-      resolve()
-    }
-    signal.addEventListener('abort', done, { once: true })
-  })
+  if (signal !== undefined) await waitOrAborted(limitMs, signal)
 }
 
 /** Repeats a request about an execution until the platform answers it; a refusal is an answer. Detaches when the run is
@@ -144,7 +135,7 @@ export async function untilPlatformAnswers<T>(
     } catch (error) {
       if (!isTransientObservationError(error)) throw error
     }
-    await abortableSleep(backoff(failures), signal)
+    await waitOrAborted(backoff(failures), signal)
     if (signal.aborted || !authorityHeld(wait.fence))
       throw new HostedExecutionDetachedError(wait.executionId)
   }

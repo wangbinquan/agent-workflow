@@ -1,0 +1,147 @@
+// RFC-737 — every recurring piece of work in a source file, whichever of three ways it is written:
+//   · `timer`: a tick handed to the platform or to the clock (`startInterval`, `setInterval` — an injected one included —,
+//     `startMaintenanceTicker`, `createManagedPeriodicJob`, `defineManagedWorker`, `defineBackgroundJob`);
+//   · `rearmed-timeout`: a `setTimeout` whose callback reaches the function that set it, directly or through functions of
+//     the same file;
+//   · `waiting-loop`: a loop without an end (`while`, `do…while`, a `for` without a condition) that waits for time between
+//     its rounds: `Bun.sleep`, a promise the clock settles, a call named `sleep…` / `delay…` / `wait…`, or a function of the
+//     same file that does one of these. A bounded retry (`for` with a condition, `for…of`) is none.
+// Not recognised: a wait inside a function of another file whose name does not say so.
+import ts from 'typescript'
+import type { SourceUnit } from './census'
+
+export interface RecurringLoop {
+  readonly kind: 'timer' | 'rearmed-timeout' | 'waiting-loop'
+  /** The named functions and classes around it, outermost first. */
+  readonly symbol: string
+}
+
+type FunctionWithBody = ts.FunctionLikeDeclaration & { readonly body: ts.Node }
+
+const TICKING_CALLS = new Set([
+  'setInterval',
+  'startInterval',
+  'startMaintenanceTicker',
+  'createManagedPeriodicJob',
+  'defineManagedWorker',
+  'defineBackgroundJob',
+])
+
+export function calleeName(node: ts.CallExpression): string {
+  if (ts.isIdentifier(node.expression)) return node.expression.text
+  return ts.isPropertyAccessExpression(node.expression) ? node.expression.name.text : ''
+}
+
+const hasBody = (node: ts.Node): node is FunctionWithBody =>
+  ts.isFunctionLike(node) && 'body' in node && node.body !== undefined
+
+function nameOf(node: ts.Node): string | null {
+  if (ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) return node.name?.text ?? null
+  if (ts.isMethodDeclaration(node) && ts.isIdentifier(node.name)) return node.name.text
+  if (!ts.isArrowFunction(node) && !ts.isFunctionExpression(node)) return null
+  const parent = node.parent
+  return (ts.isVariableDeclaration(parent) || ts.isPropertyAssignment(parent)) &&
+    ts.isIdentifier(parent.name)
+    ? parent.name.text
+    : null
+}
+
+function symbolOf(node: ts.Node): string {
+  const names: string[] = []
+  for (let at: ts.Node | undefined = node; at !== undefined; at = at.parent) {
+    const name = nameOf(at)
+    if (name !== null) names.unshift(name)
+  }
+  return names.join('.')
+}
+
+const someChild = (node: ts.Node, test: (child: ts.Node) => boolean): boolean =>
+  ts.forEachChild(node, test) ?? false
+
+export function recurringLoops({ source }: Pick<SourceUnit, 'source'>): RecurringLoop[] {
+  const functions = new Map<string, FunctionWithBody[]>()
+  const collect = (node: ts.Node): void => {
+    const name = hasBody(node) ? nameOf(node) : null
+    if (name !== null)
+      functions.set(name, [...(functions.get(name) ?? []), node as FunctionWithBody])
+    ts.forEachChild(node, collect)
+  }
+  collect(source)
+
+  const settledByTheClock = (node: ts.Node): boolean =>
+    (ts.isCallExpression(node) && /^(?:setTimeout|startInterval)$/.test(calleeName(node))) ||
+    someChild(node, settledByTheClock)
+
+  /** Does evaluating this expression wait for time? `seen` holds the functions already looked into. */
+  const isWait = (node: ts.Node, seen: Set<ts.Node>): boolean => {
+    if (ts.isNewExpression(node) && node.expression.getText(source) === 'Promise')
+      return settledByTheClock(node)
+    if (ts.isCallExpression(node)) {
+      const name = calleeName(node)
+      const own = functions.get(name)
+      if (own === undefined && /^(?:sleep|delay|wait)(?=[A-Z]|$)/.test(name)) return true
+      for (const target of own ?? []) {
+        if (seen.has(target)) continue
+        seen.add(target)
+        if (waits(target.body, seen, true)) return true
+      }
+    }
+    return !ts.isFunctionLike(node) && someChild(node, (child) => isWait(child, seen))
+  }
+  /** Does this code wait for time before it goes on? A function that returns such a wait counts as well. */
+  const waits = (node: ts.Node, seen: Set<ts.Node>, inFunction = false): boolean => {
+    if (ts.isAwaitExpression(node) && isWait(node.expression, seen)) return true
+    if (inFunction) {
+      const answer = ts.isReturnStatement(node) ? node.expression : node
+      if (answer !== undefined && ts.isExpression(answer) && isWait(answer, seen)) return true
+    }
+    return !ts.isFunctionLike(node) && someChild(node, (child) => waits(child, seen, inFunction))
+  }
+
+  const setsItselfAgain = (call: ts.CallExpression): boolean => {
+    let owner: string | null = null
+    for (
+      let at: ts.Node | undefined = call.parent;
+      at !== undefined && owner === null;
+      at = at.parent
+    )
+      owner = hasBody(at) ? nameOf(at) : null
+    if (owner === null) return false
+    const seen = new Set<ts.Node>()
+    const reaches = (node: ts.Node): boolean => {
+      if (
+        ts.isIdentifier(node) &&
+        !(ts.isPropertyAccessExpression(node.parent) && node.parent.expression === node)
+      ) {
+        if (node.text === owner) return true
+        for (const target of functions.get(node.text) ?? []) {
+          if (seen.has(target)) continue
+          seen.add(target)
+          if (reaches(target.body)) return true
+        }
+      }
+      return someChild(node, reaches)
+    }
+    return reaches(call.arguments[0]!)
+  }
+
+  const found: RecurringLoop[] = []
+  const visit = (node: ts.Node): void => {
+    const say = (kind: RecurringLoop['kind']): void =>
+      void found.push({ kind, symbol: symbolOf(node) })
+    if (ts.isCallExpression(node)) {
+      const name = calleeName(node)
+      if (TICKING_CALLS.has(name)) say('timer')
+      if (name === 'setTimeout' && node.arguments.length > 0 && setsItselfAgain(node))
+        say('rearmed-timeout')
+    }
+    const endless =
+      ts.isWhileStatement(node) ||
+      ts.isDoStatement(node) ||
+      (ts.isForStatement(node) && node.condition === undefined)
+    if (endless && waits((node as ts.IterationStatement).statement, new Set())) say('waiting-loop')
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  return found
+}

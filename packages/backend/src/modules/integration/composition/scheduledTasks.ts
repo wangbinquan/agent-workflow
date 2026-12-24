@@ -1,5 +1,3 @@
-import type { Config } from '@agent-workflow/shared'
-
 import type { Actor } from '../application/ports/actor'
 import { validateAgentLaunchShape } from '@/modules/task-execution/public/queries'
 import {
@@ -15,7 +13,6 @@ import type {
   ScheduledTaskOperations,
   ScheduledTaskRuntime,
 } from '../application/scheduledTasks'
-import { runDueSchedulesOnce, SCHEDULE_MAX_IN_FLIGHT } from '../application/scheduledTaskScheduler'
 import type { IntegrationTriggerResourceQueries } from '../application/ports/scheduledTaskPersistence'
 import type { BuildScheduleLaunch } from '../application/ports/scheduledLaunch'
 import type { ScheduledTaskAccountReadsFactory } from '../application/ports/scheduledTaskAccountReads'
@@ -24,6 +21,9 @@ import { createIntegrationTriggerResources } from '../infrastructure/integration
 import { createScheduledTaskPersistence } from '../infrastructure/scheduledTaskPersistence'
 
 export type { BuildScheduleLaunch, IntegrationTriggerResourceQueries, ScheduleAuthorityRuntime }
+
+// RFC-737: one round of the daemon's `scheduled-tasks` job.
+export { createScheduledTaskRound } from '../application/scheduledTaskScheduler'
 
 // RFC-668: the realtime topic this context publishes on; bootstrap builds it once per daemon application.
 export { createScheduledTasksRealtimeTopic } from '../infrastructure/realtimeTopics'
@@ -107,32 +107,5 @@ export function composeScheduledTaskRuntimeFor(
     validation: input.validation,
     resourceAclChanged: input.resourceAclChanged,
     realtime: input.realtime,
-  })
-}
-
-/**
- * RFC-438：定时任务的「跑一轮」。task-execution 的后台循环持有节奏与开关，每拍调用这里的 `runDue`；
- * 与原先 task-execution composition 里的闭包逐字等价（限额 `SCHEDULE_MAX_IN_FLIGHT`、失败上限与默认 runtime 取自本拍配置）。
- */
-export function composeScheduledTaskRunner(input: {
-  readonly operations: ScheduledTaskOperations
-  readonly identityAccess: ScheduleAuthorityRuntime
-  readonly buildLaunch: BuildScheduleLaunch
-  readonly onAutoDisable?: (id: string) => void
-}) {
-  return Object.freeze({
-    async runDue(due: {
-      readonly maxFailures: Config['scheduledTasksMaxFailures']
-      readonly defaultRuntime: Config['defaultRuntime']
-    }): Promise<void> {
-      await runDueSchedulesOnce(input.operations, {
-        buildLaunch: input.buildLaunch,
-        identityAccess: input.identityAccess,
-        maxFailures: due.maxFailures,
-        limit: SCHEDULE_MAX_IN_FLIGHT,
-        defaultRuntime: due.defaultRuntime,
-        ...(input.onAutoDisable === undefined ? {} : { onAutoDisable: input.onAutoDisable }),
-      })
-    },
   })
 }

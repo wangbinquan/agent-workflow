@@ -20,12 +20,14 @@ export function startOnExecutionActive(
     ...factory,
     start(input) {
       let phase: 'waiting' | 'starting' | 'started' | 'stopped' = 'waiting'
+      let quiesced = false
       let handle: DaemonProviderRuntimeHandle | undefined
       const starting = authority.whenActive().then(async () => {
-        if (phase !== 'waiting') return
+        if (phase !== 'waiting' || quiesced) return
         phase = 'starting'
         try {
           handle = await factory.start(input)
+          if (quiesced) handle.quiesce?.()
           await handle.ready
           if (phase === 'starting') phase = 'started'
         } catch (error) {
@@ -33,6 +35,10 @@ export function startOnExecutionActive(
         }
       })
       return Object.freeze({
+        quiesce() {
+          quiesced = true
+          handle?.quiesce?.()
+        },
         async stop(reason) {
           const previous = phase
           phase = 'stopped'

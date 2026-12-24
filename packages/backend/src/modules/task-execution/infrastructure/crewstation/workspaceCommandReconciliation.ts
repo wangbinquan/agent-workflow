@@ -1,5 +1,6 @@
 // RFC-417: the hosted workspace command reconciliation owner, moved verbatim from composition/crewstationExecution.ts.
 import type { HostedWorkspaceCommands } from '@/modules/source-control/public/participants'
+import { waitOrAborted } from '@/platform/background/interruptibleWait'
 import type { Logger } from '@/platform/logging/logger'
 
 const SETTLEMENT_INTERVAL_MS = 60_000
@@ -19,15 +20,7 @@ export function createHostedWorkspaceCommandReconciliation(input: {
             reason: error instanceof Error ? error.message : String(error),
           })
         })
-        await new Promise<void>((resolve) => {
-          const timer = setTimeout(done, SETTLEMENT_INTERVAL_MS)
-          function done(): void {
-            clearTimeout(timer)
-            signal.removeEventListener('abort', done)
-            resolve()
-          }
-          signal.addEventListener('abort', done, { once: true })
-        })
+        await waitOrAborted(SETTLEMENT_INTERVAL_MS, signal)
       }
     },
   }

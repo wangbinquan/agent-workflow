@@ -756,7 +756,7 @@ const ORDER: Readonly<Record<string, readonly string[]>> = {
     // RFC-713: the second (late) kick runs as the application's admitted work, its wait cut short by a freeze.
     'await continueIfStillParked(input.taskId, context) // RFC-713: the second beat',
     'const lateKick = dependencies.work.launch(',
-    'await waitOrAbort(LATE_KICK_DELAY_MS, signal)',
+    'await waitOrAborted(LATE_KICK_DELAY_MS, signal)',
     "if (applicationWorkAbortCause(signal) === 'daemon-shutdown') return await continueIfStillParked(input.taskId, context)",
     'void lateKick.settled.catch(',
   ],

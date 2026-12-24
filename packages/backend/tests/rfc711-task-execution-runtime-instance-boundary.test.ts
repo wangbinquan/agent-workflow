@@ -54,7 +54,8 @@ const APPLICATION = SRC + 'bootstrap/daemonApplication.ts'
 const INTEGRATION = SRC + 'bootstrap/daemonModules/integration.ts'
 const TE_COMPOSITION = TE + 'composition.ts'
 const PROVIDER_RUNTIME = TE + 'composition/providerRuntime.ts'
-const PROVIDER_BACKGROUND = TE + 'composition/providerBackground.ts'
+const PROVIDER_BACKGROUND = TE + 'application/providerBackground.ts'
+const PROVIDER_BACKGROUND_PORTS = TE + 'application/ports/providerBackground.ts'
 const ENGINE_APPLICATION = TE + 'composition/taskEngineApplication.ts'
 const RUN_OPTIONS = TE + 'composition/taskEngineRuntimeOptions.ts'
 const RUN_SELECTION = TE + 'composition/localTaskRunSelection.ts'
@@ -728,18 +729,21 @@ function heartbeatFindings(units: readonly SourceUnit[]): string[] {
   // close stop it after draining; the session's task-execution close participant is that background.
   if (
     !codeOfUnit(byPath.get(PROVIDER_RUNTIME)).includes(
-      'constbackground=composeTaskExecutionProviderBackground({...(recoveryConsumer===null?{}:{recoveryConsumer}),module:executionModule,lifecycleRepair,autoResume,recovery:persistence.recoveryAdministration,taskHasDriver:runtime.schedulerDriver.isTaskActive,driverLifecycle,})',
+      'constbackground=createTaskExecutionProviderBackground({module:executionModule,autoResume,driverLifecycle,})',
     )
   )
     found.push('stop:registered')
   const background = functionText(
     byPath.get(PROVIDER_BACKGROUND),
-    'composeTaskExecutionProviderBackground',
+    'createTaskExecutionProviderBackground',
   )
   if (
     background === null ||
     !background.includes(
-      'asyncstop(){awaitcontrol.stop()runtime.driverLifecycle.stop()},asyncclose(reason:string){constdrained=awaitcontrol.close(reason)runtime.driverLifecycle.stop()returndrained},',
+      'awaitdrainTickets(awaitruntime.module.dispose(PROVIDER_SESSION_CLOSE_ABORT_REASON))})runtime.driverLifecycle.stop()},',
+    ) ||
+    !background.includes(
+      'returnawaitdrainTickets(awaitruntime.module.dispose(reason))})runtime.driverLifecycle.stop()returndrained},',
     )
   )
     found.push('stop:after-drain')
@@ -752,7 +756,7 @@ function heartbeatFindings(units: readonly SourceUnit[]): string[] {
     found.push('stop:callers:' + stopCalls.join('|'))
   if (
     !codeOfUnit(byPath.get(SESSION)).includes(
-      'consttaskExecutionBindings=await_bindTaskExecutionProviderBackground(runtime.taskExecution.background,',
+      "closeParticipantId:'task-execution-final-close',service:runtime.taskExecution.background,",
     )
   )
     found.push('stop:session')
@@ -766,7 +770,7 @@ const REQUIRED: ReadonlyArray<readonly [string, string, string]> = [
   [RUNTIME_PARTICIPANTS, 'TaskExecutionRuntimeParticipantsInput', 'reviewMutationQueue'],
   [SOURCE_TERMINATION, 'TaskSourceTerminationParticipantInput', 'reviewMutationQueue'],
   [COLLAB_BINDINGS, 'TaskExecutionParticipantBindings', 'reviewMutationQueue'],
-  [PROVIDER_BACKGROUND, 'ProviderBackgroundRuntime', 'driverLifecycle'],
+  [PROVIDER_BACKGROUND_PORTS, 'TaskExecutionProviderBackgroundPorts', 'driverLifecycle'],
 ]
 /** What one file says about the instances' contracts: fallbacks, HEAD's exports, the queue file's importers. */
 const contractSites = scanOncePerUnit((unit) => {
@@ -1312,8 +1316,8 @@ describe('RFC-711 — negative controls (the real sources, mutated)', () => {
       heartbeatFindings(
         edited(
           PROVIDER_BACKGROUND,
-          '      await control.stop()\n      runtime.driverLifecycle.stop()',
-          '      runtime.driverLifecycle.stop()\n      await control.stop()',
+          '        await drainTickets(await runtime.module.dispose(PROVIDER_SESSION_CLOSE_ABORT_REASON))\n      })\n      runtime.driverLifecycle.stop()',
+          '        runtime.driverLifecycle.stop()\n        await drainTickets(await runtime.module.dispose(PROVIDER_SESSION_CLOSE_ABORT_REASON))\n      })',
         ),
       ),
     ).toEqual(['stop:after-drain'])
@@ -1321,8 +1325,8 @@ describe('RFC-711 — negative controls (the real sources, mutated)', () => {
       heartbeatFindings(
         edited(
           PROVIDER_BACKGROUND,
-          '      const drained = await control.close(reason)\n      runtime.driverLifecycle.stop()\n      return drained',
-          '      return await control.close(reason)',
+          '      runtime.driverLifecycle.stop()\n      return drained',
+          '      return drained',
         ),
       ),
     ).toEqual(['stop:after-drain', `stop:callers:${short(PROVIDER_BACKGROUND)}:stop`])
@@ -1513,8 +1517,8 @@ describe('RFC-711 — negative controls (the real sources, mutated)', () => {
     // A port stop through a local alias (the provider-switch pause stopping the heartbeats before the drain).
     const aliasedStop = edited(
       PROVIDER_BACKGROUND,
-      '    pause: control.pause,\n',
-      "    async pause(reason?: 'provider-switch' | 'daemon-shutdown') {\n      const heartbeats = runtime.driverLifecycle\n      heartbeats.stop()\n      await control.pause(reason)\n    },\n",
+      "    async pause(reason?: 'provider-switch' | 'daemon-shutdown') {\n",
+      "    async pause(reason?: 'provider-switch' | 'daemon-shutdown') {\n      const heartbeats = runtime.driverLifecycle\n      heartbeats.stop()\n",
     )
     expect(heartbeatFindings(aliasedStop)).toEqual([])
     expect(aliasFindings(aliasedStop)).toEqual([

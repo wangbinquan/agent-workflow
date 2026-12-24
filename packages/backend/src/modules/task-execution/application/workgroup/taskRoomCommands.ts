@@ -9,6 +9,7 @@ import {
   workgroupHasHumanMember,
   type WorkgroupAssignmentStatus,
 } from '@agent-workflow/shared'
+import { waitOrAborted } from '@/platform/background/interruptibleWait'
 import { ConflictError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { createLogger } from '@/platform/logging/logger'
 import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
@@ -49,23 +50,6 @@ type AdmittedContinuation = string | null
 export const WORKGROUP_LATE_KICK_WORK_KIND = 'workgroup-late-kick'
 /** The late kick's wait (the shape the pre-merge SQLite configActions had). */
 const LATE_KICK_DELAY_MS = 2_500
-
-/** Resolves after `ms`, or at once when `signal` aborts. */
-function waitOrAbort(ms: number, signal: AbortSignal): Promise<void> {
-  if (signal.aborted) return Promise.resolve()
-  return new Promise<void>((resolve) => {
-    const done = (): void => {
-      clearTimeout(timer)
-      signal.removeEventListener('abort', done)
-      resolve()
-    }
-    // Not unref'd: this timer settles an awaited promise (RFC-254 bans unref'ing such a deadline — on Windows Bun it can
-    // wedge the process). A shutdown does not wait for it either: the late kick is `abortOnClose` work, so closing the
-    // application's work admission aborts the wait.
-    const timer = setTimeout(done, ms)
-    signal.addEventListener('abort', done, { once: true })
-  })
-}
 
 const log = createLogger('workgroup-room')
 
@@ -858,7 +842,7 @@ export function createWorkgroupTaskRoomCommands(
         const lateKick = dependencies.work.launch(
           WORKGROUP_LATE_KICK_WORK_KIND,
           async (signal) => {
-            await waitOrAbort(LATE_KICK_DELAY_MS, signal)
+            await waitOrAborted(LATE_KICK_DELAY_MS, signal)
             if (applicationWorkAbortCause(signal) === 'daemon-shutdown') return
             await continueIfStillParked(input.taskId, context)
           },

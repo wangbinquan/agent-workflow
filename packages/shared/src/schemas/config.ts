@@ -291,7 +291,7 @@ export const ConfigSchema = z.object({
     .int()
     .nonnegative()
     .default(10 * 60 * 1000),
-  /** RFC-159: master switch for the scheduled-task background loop. false → the daemon never fires schedules. */
+  /** RFC-159: master switch for scheduled tasks. false → the daemon never fires schedules on its own. */
   scheduledTasksEnabled: z.boolean().default(true),
   /** RFC-159: consecutive fire failures before a schedule auto-disables. */
   scheduledTasksMaxFailures: z.number().int().positive().default(10),

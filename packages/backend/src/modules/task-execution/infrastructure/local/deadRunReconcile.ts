@@ -24,8 +24,8 @@
 //     no pid.
 //
 // The process probe and the driver gate are injected so the sweep is
-// unit-testable without real processes; the provider session's orphan-reconcile
-// loop (application/providerBackground.ts; its composition binding, since RFC-418) wires the real
+// unit-testable without real processes; the round of the daemon's `task-orphan-reconcile`
+// job (application/periodicRounds.ts, bound in composition/periodicRounds.ts) wires the real
 // isProcessAlive + binary-identity check and the real activeTasks registry.
 
 import type { TaskPeriodicRecoveryOperations } from '../../application/ports/taskRecoveryOperations'

@@ -27,6 +27,7 @@
 // it runs another one (§10 V21, CS RFC-043); its next use resumes it on it.
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { and, eq, inArray, isNotNull, or } from 'drizzle-orm'
+import { waitOrAborted } from '@/platform/background/interruptibleWait'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import type { CrewStationMutationFence } from '@/platform/crewstation/mutationFence'
@@ -235,15 +236,7 @@ export function hostedWorkspaceLifecycleOwner(
             reason: error instanceof Error ? error.message : String(error),
           })
         }
-        await new Promise<void>((resolve) => {
-          const timer = setTimeout(done, intervalMs)
-          function done(): void {
-            clearTimeout(timer)
-            signal.removeEventListener('abort', done)
-            resolve()
-          }
-          signal.addEventListener('abort', done, { once: true })
-        })
+        await waitOrAborted(intervalMs, signal)
       }
     },
   }

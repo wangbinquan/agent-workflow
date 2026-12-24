@@ -1,10 +1,11 @@
 // RFC-159/RFC-375 — claim due schedules and run a bounded batch.
-// The task-execution background loop owns the periodic cadence (`DAEMON_CADENCE.scheduledTasks`).
+// The daemon's `scheduled-tasks` job says when (`DAEMON_CADENCE.scheduledTasks`); whether anything runs is decided here.
 // RFC-438：自 services/scheduledTaskScheduler.ts 迁入 integration application；广播改走变更通知端口。
 
 import { computeNextRunAt, ScheduleSpecSchema } from '@agent-workflow/shared'
 
 import type { BuildScheduleLaunch } from './ports/scheduledLaunch'
+import type { ScheduledTaskConfigurationQuery } from './ports/scheduledTaskConfiguration'
 import {
   fireSchedule,
   type Row,
@@ -127,7 +128,26 @@ async function fireClaimed(
   }
 }
 
-/** Deterministic single pass (poll+claim+fire, awaiting every fire). Used by tests + run-now. */
+/** RFC-737: one round of the daemon's `scheduled-tasks` job; nothing runs while scheduled tasks are switched off. */
+export function createScheduledTaskRound(input: {
+  readonly operations: ScheduledTaskOperations
+  readonly identityAccess: ScheduleAuthorityRuntime
+  readonly buildLaunch: BuildScheduleLaunch
+  readonly configuration: ScheduledTaskConfigurationQuery
+}): () => Promise<void> {
+  return async () => {
+    const current = await input.configuration.read()
+    if (current.scheduledTasksEnabled === false) return
+    await runDueSchedulesOnce(input.operations, {
+      buildLaunch: input.buildLaunch,
+      identityAccess: input.identityAccess,
+      maxFailures: current.scheduledTasksMaxFailures,
+      defaultRuntime: current.defaultRuntime,
+    })
+  }
+}
+
+/** Deterministic single pass (poll+claim+fire, awaiting every fire). */
 export async function runDueSchedulesOnce(
   operations: ScheduledTaskOperations,
   opts: {

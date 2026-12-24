@@ -55,7 +55,7 @@ const ALERT_NOTICES_SOURCE = readFileSync(
   ),
   'utf8',
 )
-const TASK_PROVIDER_BACKGROUND_SOURCE = readFileSync(
+const TASK_PERIODIC_ROUNDS_SOURCE = readFileSync(
   resolve(
     import.meta.dir,
     '..',
@@ -63,7 +63,7 @@ const TASK_PROVIDER_BACKGROUND_SOURCE = readFileSync(
     'modules',
     'task-execution',
     'application',
-    'providerBackground.ts',
+    'periodicRounds.ts',
   ),
   'utf8',
 )
@@ -109,7 +109,7 @@ describe('RFC-244 lifecycle alert resolution boot wiring', () => {
     // RFC-349 moved the timer into the selected-provider TaskExecution
     // background participant. RFC-671: the runtime builds the one notices object and
     // passes it through the selected repair engine to the shared automatic command,
-    // and the background loop invokes that command.
+    // and the periodic round invokes that command.
     expect(
       TASK_PROVIDER_RUNTIME_SOURCE.match(
         /const lifecycleRepair = createTaskLifecycleAutoRepairCommand/g,
@@ -128,6 +128,10 @@ describe('RFC-244 lifecycle alert resolution boot wiring', () => {
         /taskRoutes\.automaticRepair\(\{\s*resume,\s*notices: lifecycleAlerts,\s*\.\.\.dependencies\.lifecycleRepair,?\s*\}\)/g,
       ),
     ).toHaveLength(1)
-    expect(TASK_PROVIDER_BACKGROUND_SOURCE).toContain('await runtime.lifecycleRepair.run({')
+    // RFC-737: the round is the daemon's `task-auto-repair` job; it runs that same command.
+    expect(TASK_PROVIDER_RUNTIME_SOURCE).toMatch(
+      /composeTaskPeriodicRounds\(\s*\{\s*lifecycleRepair,/,
+    )
+    expect(TASK_PERIODIC_ROUNDS_SOURCE).toContain('await dependencies.lifecycleRepair.run({')
   })
 })

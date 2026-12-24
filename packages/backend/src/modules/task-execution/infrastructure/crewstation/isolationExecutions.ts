@@ -5,7 +5,7 @@ import { posix } from 'node:path'
 import { DAEMON_SHUTDOWN_ABORT_REASON } from '@agent-workflow/shared'
 import type { WorkspaceLocations } from '@/modules/source-control/public/participants'
 import type { IsolationExecutions } from '@/modules/source-control/public/types'
-import { abortableSleep } from '@/platform/crewstation/subtaskStream'
+import { waitOrAborted } from '@/platform/background/interruptibleWait'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { parseIsoSubmodules } from '../../domain/isoSubmodules'
 import { taskCheckpointRefs } from '../../domain/taskCheckpoint'
@@ -70,7 +70,7 @@ export function createHostedIsolationExecutions(input: {
               throw error
           }
         }
-        await abortableSleep(END_POLL_MS, signal)
+        await waitOrAborted(END_POLL_MS, signal)
         if (signal.aborted) return false
       }
     } finally {
