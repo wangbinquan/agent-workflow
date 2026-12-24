@@ -23,8 +23,15 @@ import type {
 } from '@/modules/task-execution/application/ports/workgroupTurnsOperations'
 import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 
+/** For hosts whose runs all end within one drive: an earlier drive has left no answer behind. */
+export const noEarlierAnswers = {
+  finishedTurn: (nodeRunId: string): Promise<never> =>
+    Promise.reject(new Error(`no earlier drive has ended the run ${nodeRunId}`)),
+}
+
 export interface WorkgroupTurnsTestHooks {
   runHostNode: (request: WorkgroupTurnHostRequest) => Promise<WorkgroupTurnHostResult>
+  finishedTurn?: (nodeRunId: string) => Promise<WorkgroupTurnHostResult>
   broadcastNodeStatus?: (nodeRunId: string, nodeId: string, status: string) => void
   getCanonicalFilesChanged?: () => Promise<number>
 }
@@ -58,6 +65,7 @@ export async function runWorkgroupTurns(args: {
     ...(args.signal === undefined ? {} : { signal: args.signal }),
     host: {
       runHost: (request) => args.hooks.runHostNode(request),
+      finishedTurn: args.hooks.finishedTurn ?? noEarlierAnswers.finishedTurn,
       // 默认接的是**生产**那一条广播（`buildNodeExecutionWorkgroupHooks` 用的同一个函数）：
       // 合一前 legacy 引擎自己直连 `taskBroadcaster`，套件不给这个 hook 也能收到帧；中立驱动把
       // 广播收成了宿主的可选能力，测试要照生产形态接上，断言才还锁得住「每次真 mint 一帧 pending」。

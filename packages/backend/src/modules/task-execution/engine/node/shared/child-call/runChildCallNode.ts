@@ -632,6 +632,9 @@ export async function runChildCallNode(
               iteration,
             }),
         })
+        // The child is done and its files are pinned; the next start merges them.
+        if (merge.kind === 'interrupted')
+          return { kind: 'canceled', summary: 'daemon shutdown', message: 'merge interrupted' }
         if (merge.kind === 'conflict-human') {
           log.warn('call merge-back conflict unresolved → awaiting_human', {
             nodeId: node.id,

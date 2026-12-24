@@ -1,7 +1,9 @@
+import { isDaemonInterruptionAbortReason } from '@agent-workflow/shared'
 import type {
   MergeConflictPorts,
   MergeConflictRequest,
   MergeConflictManifest,
+  MergeConflictResolution,
 } from '../../../application/ports/mergeConflictResolution'
 
 /**
@@ -15,6 +17,9 @@ import type {
  * success the resolution is materialized into the canonical worktree and the
  * resolve-iso discarded, on failure the resolve-iso is preserved for awaiting_human.
  *
+ * An agent that was stopped together with the daemon has not failed: its half-finished tree is not judged and the
+ * answer is `interrupted`, so that the merge stays open and the next start resolves it again from the beginning.
+ *
  * Runtime: `resolveInternalAgentRuntime(mergeAgentRuntime → mergeAgentModel →
  * defaultRuntime)`. Threading `mergeAgentRuntime`/`mergeAgentModel` from config →
  * the runtime selection port keeps the same commit/push configuration fallback order.
@@ -22,7 +27,7 @@ import type {
 export async function resolveMergeConflicts(
   ports: MergeConflictPorts,
   opts: MergeConflictRequest,
-): Promise<{ allResolved: boolean; detail: string }> {
+): Promise<MergeConflictResolution> {
   const { facts: task, log } = ports
   const rt = await ports.runtime.internal(ports.runtimeSelection)
   const mergeNodeId = ports.template.mergeResolveNodeId(opts.nodeId, opts.iteration)
@@ -119,15 +124,27 @@ export async function resolveMergeConflicts(
     if (mergeAgentResult.processUnreaped === true) {
       throw ports.diagnostics.mergeAgentChildUnreapedError()
     }
+    if (
+      mergeAgentResult.status === 'canceled' &&
+      isDaemonInterruptionAbortReason(ports.signal?.reason)
+    )
+      throw ports.diagnostics.mergeAgentInterruptedError()
   }
   let allResolved = true
   const parts: string[] = []
   for (const conflict of opts.conflicts) {
-    const outcome = await ports.workspace.resolveIsolatedConflict(conflict, {
-      containerPath: opts.containerPath,
-      runAgent,
-      log,
-    })
+    const outcome = await ports.workspace
+      .resolveIsolatedConflict(conflict, {
+        containerPath: opts.containerPath,
+        runAgent,
+        log,
+        signal: ports.signal,
+      })
+      .catch((error: unknown) => {
+        if (ports.diagnostics.isMergeAgentInterrupted(error)) return null
+        throw error
+      })
+    if (outcome === null) return { allResolved: false, detail: '', interrupted: true }
     if (!outcome.resolved) {
       allResolved = false
       // RFC-187 §4-2 — say what DID land: per-path salvage already

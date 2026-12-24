@@ -62,7 +62,7 @@ function hostRun(
     Pick<WorkgroupRoomHostRun, 'nodeId'>,
 ): WorkgroupRoomHostRun {
   return {
-    selection: { sequence, legacyGroupCurrent: true },
+    selection: { sequence },
     seq: sequence,
     id,
     shardKey: null,

@@ -5,6 +5,7 @@ import type { NodeExecutionPersistence } from './nodeExecutionPersistence'
 import type { TaskExecutionContextRef } from './taskExecutionTopology'
 import type { TaskExecutionEffectPersistence } from './taskExecutionEffectStore'
 import type { ProcessEffectProjection } from './processEffectProjection'
+import type { ScriptProcessOutcome } from '../../domain/scriptOutcome'
 
 /** Identities belong to the selected family. Ordinary Task policy forwards
  * them without interpreting a binary, run directory, dependency path or PID. */
@@ -37,13 +38,7 @@ export interface TaskScriptStartReceipt {
 }
 
 export interface TaskScriptResult {
-  readonly outcome:
-    | 'exited'
-    | 'spawn-failed'
-    | 'timeout'
-    | 'aborted'
-    | 'child-unkillable'
-    | 'unreaped'
+  readonly outcome: ScriptProcessOutcome
   readonly exitCode: number | null
   readonly rawStdout: string
   readonly stderrTail: string

@@ -43,6 +43,7 @@ import {
 import {
   aggregateEffectOutcome,
   assertAttemptTransition,
+  HOSTED_EXECUTION_RECOVERY_CLASS,
   type AttemptEvidence,
 } from '../domain/executionEffect'
 import {
@@ -289,6 +290,28 @@ export async function readUnreapedProcessCode(
       .limit(1)
   )[0]
   return row === undefined ? null : 'child-unkillable'
+}
+
+/** Whether the task still has an open attempt whose process runs on the platform. Works on a client or a tx. */
+export async function readHostedExecutionOpen(db: PersistenceDb, taskId: string): Promise<boolean> {
+  const { taskExecutionEffects, taskExecutionEffectAttempts } = tablesOf(db)
+  const rows = await db
+    .select({ id: taskExecutionEffectAttempts.id })
+    .from(taskExecutionEffectAttempts)
+    .innerJoin(
+      taskExecutionEffects,
+      eq(taskExecutionEffects.id, taskExecutionEffectAttempts.effectId),
+    )
+    .where(
+      and(
+        eq(taskExecutionEffects.taskId, taskId),
+        eq(taskExecutionEffects.state, 'open'),
+        eq(taskExecutionEffectAttempts.recoveryClass, HOSTED_EXECUTION_RECOVERY_CLASS),
+        inArray(taskExecutionEffectAttempts.state, [...UNRESOLVED_ATTEMPT_STATES]),
+      ),
+    )
+    .limit(1)
+  return rows.length > 0
 }
 
 async function upsertWatermarkTx(

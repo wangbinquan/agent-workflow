@@ -30,6 +30,11 @@ export interface HostedExecutionIntent {
  * restored database snapshot; it is stopped and settled, never resumed (§9.2 V5). */
 export type HostedCancelReason = 'user' | 'timeout' | 'restored'
 
+/** A run in one of these states takes its execution up itself, through the scheduler of its task … */
+export const AWAITING_RUN_STATES: ReadonlySet<string> = new Set(['pending', 'running'])
+/** … unless that task is over: then nobody waits for the execution any more. */
+export const OVER_TASK_STATES: ReadonlySet<string> = new Set(['done', 'failed', 'canceled'])
+
 export interface HostedExecutionBinding extends HostedExecutionIntent {
   readonly subtaskId: string | null
   readonly attempt: number | null
@@ -57,6 +62,8 @@ export interface HostedExecutionStore {
   get(executionId: string): Promise<HostedExecutionBinding | null>
   /** Every binding whose owner has not yet committed a settled projection. */
   unsettled(): Promise<readonly (HostedExecutionBinding | UnreadableBinding)[]>
+  /** The unsettled bindings of one task. */
+  unsettledIn(taskId: string): Promise<readonly HostedExecutionBinding[]>
   replay(executionId: string): Promise<readonly BusinessEvent[]>
   accepted(executionId: string, subtask: BusinessSubtask): Promise<HostedExecutionBinding>
   /** One transaction: the event is journaled and the cursor (and the result,
@@ -170,6 +177,19 @@ export function createHostedExecutionStore(input: {
           }
         }
       })
+    },
+    async unsettledIn(taskId) {
+      const { hostedExecutionBindings } = tablesOf(input.db)
+      const rows = await input.db
+        .select()
+        .from(hostedExecutionBindings)
+        .where(
+          and(
+            eq(hostedExecutionBindings.taskId, taskId),
+            ne(hostedExecutionBindings.state, 'settled'),
+          ),
+        )
+      return rows.map(decode)
     },
     async prepare(intent) {
       const agentContext =

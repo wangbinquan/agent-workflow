@@ -131,12 +131,14 @@ describe('RFC-334 node-executor owner boundary', () => {
     )
     // RFC-408: the registry engines and the ownerless seam share one body per engine (the control
     // plane in engine/task/runTask.ts calls `drive.bodies` on both paths), so the four construction
-    // sites became the two bodies.
+    // sites became the two bodies, which share one lane.
     expect(
       application.match(
-        /buildNodeExecutionWorkgroupHooks\(\s*state,\s*runtimeComponents\.wrapperRuntimeFactory/g,
+        /const hostHooks = \(\) =>\s*buildNodeExecutionWorkgroupHooks\(\s*state,\s*runtimeComponents\.wrapperRuntimeFactory/g,
       ),
-    ).toHaveLength(2)
+    ).toHaveLength(1)
+    expect(application.match(/buildNodeExecutionWorkgroupHooks\(/g)).toHaveLength(1)
+    expect(application.match(/\bhost: hostHooks\(\)/g)).toHaveLength(2)
     const controlPlane = read('packages/backend/src/modules/task-execution/engine/task/runTask.ts')
     expect(controlPlane).toContain("await drive.bodies['workgroup-turns']()")
     expect(controlPlane).toContain("await drive.bodies['dw-generate']()")

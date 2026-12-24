@@ -13,10 +13,15 @@ export interface MergeConflictRequest {
   readonly nodeId: string
   readonly iteration: number
 }
+export interface MergeConflictResolution {
+  readonly allResolved: boolean
+  /** The paths still in conflict; empty when all are resolved. */
+  readonly detail: string
+  /** The daemon stopped the merge agent in the middle of its work: nothing was judged, and the merge stays open. */
+  readonly interrupted?: true
+}
 export interface MergeConflictResolver {
-  resolveMergeConflicts(
-    input: MergeConflictRequest,
-  ): Promise<{ allResolved: boolean; detail: string }>
+  resolveMergeConflicts(input: MergeConflictRequest): Promise<MergeConflictResolution>
 }
 export type MergeAgentRunInput = Pick<
   TaskAgentRunPolicy,
@@ -86,11 +91,16 @@ export interface MergeConflictPorts {
         containerPath: WorkspaceRef
         runAgent(prompt: string, cwd: WorkspaceRef, manifest: MergeConflictManifest): Promise<void>
         log: Logger
+        signal: AbortSignal | undefined
       },
     ): Promise<{
       readonly resolved: boolean
       readonly unresolved: readonly { readonly path: string }[]
     }>
   }
-  readonly diagnostics: { mergeAgentChildUnreapedError(): Error }
+  readonly diagnostics: {
+    mergeAgentChildUnreapedError(): Error
+    mergeAgentInterruptedError(): Error
+    isMergeAgentInterrupted(error: unknown): boolean
+  }
 }

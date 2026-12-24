@@ -19,6 +19,7 @@ export function bindIsolationKernel(
     mergeStates: input.mergeStates,
     nodeExecution: input.nodeExecution,
     ...(input.executionContext === undefined ? {} : { executionContext: input.executionContext }),
+    ...(input.signal === undefined ? {} : { signal: input.signal }),
     createLocalEffectAttemptObserver: (request) =>
       createLocalEffectAttemptObserver({ ...request, persistence: input.effects }),
   }

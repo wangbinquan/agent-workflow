@@ -17,9 +17,13 @@ import { capabilitiesFromVersion, parseGitVersion } from '@/platform/contracts/g
 import { getRuntimeDriver } from '@/modules/runtime-management/infrastructure/drivers'
 import * as hosted from '@/modules/system-operations/composition/crewstationDeployment'
 import { composeApplicationConfigurationBinding } from '@/modules/system-operations/composition/applicationConfiguration'
+import { createHostedExecutionStore } from '@/modules/task-execution/infrastructure/crewstation/executionStore'
 import { createStandbyExecutionAuthority } from './helpers/standbyExecutionAuthority'
 import { createLogger } from '@/platform/logging/logger'
+import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
+import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
+import { repoRef, wsRef } from './helpers/workspaceRefs'
 import {
   NULLABLE_SELECTIONS,
   REQUIRED_SELECTIONS,
@@ -247,6 +251,50 @@ test('another default runtime does not trigger a claude-code probe', async () =>
   }
 })
 
+/** A run whose agent a stopped service left working on the platform. */
+async function runLeftWorking(db: PersistenceDb) {
+  const snapshot = '{"$schema_version":2,"inputs":[],"nodes":[],"edges":[]}'
+  const isolated = wsRef('cs-workspace:task/iso/task/run')
+  await workflowFixture(db, { id: 'workflow', name: 'hosted', definition: snapshot })
+  await taskFixture(db, {
+    id: 'task',
+    name: 'hosted',
+    workflowId: 'workflow',
+    workflowSnapshot: snapshot,
+    repoPath: 'cs-workspace:task/repos/repo',
+    worktreePath: 'cs-workspace:task/worktrees/task',
+    baseBranch: 'main',
+    branch: 'aw/task',
+    status: 'interrupted',
+    inputs: '{}',
+    startedAt: 1,
+  })
+  await nodeRunFixture(db, {
+    id: 'run',
+    taskId: 'task',
+    nodeId: 'writer',
+    status: 'pending',
+    startedAt: 1,
+    isoWorktreePath: isolated,
+    mergeState: 'isolating',
+  })
+  await createHostedExecutionStore({
+    db,
+    fence: {
+      current: () => ({ epoch: 1, leaseId: 'lease', instanceId: 'rfc394' }),
+      assertHeld: async () => {},
+    },
+  }).prepare({
+    executionId: 'agent:run',
+    taskId: 'task',
+    nodeRunId: 'run',
+    businessTaskId: 'parent',
+    requestKey: 'agent:run',
+    request: { kind: 'command', name: 'agent', cwd: '/work', argv: ['true'] },
+  })
+  return isolated
+}
+
 describeEachProvider('RFC-394 hosted factory with provider-owned storage', (harness) => {
   test('factory and selector retain the exact hosted keys and verify database before reading capabilities', async () => {
     const order: string[] = []
@@ -325,6 +373,7 @@ describeEachProvider('RFC-394 hosted factory with provider-owned storage', (harn
     const probe = scopedSpies.spy(getRuntimeDriver('claude-code'), 'probe')
     const indexes: unknown[] = []
     const leaseTables: unknown[] = []
+    const isolated = await runLeftWorking(harness.db)
     try {
       for (const factory of [
         composeCrewStationProfile,
@@ -347,6 +396,30 @@ describeEachProvider('RFC-394 hosted factory with provider-owned storage', (harn
         expect(await filesystem.isMaterializingTask('rfc710-task')).toBe(true)
         leases.delete('rfc710-task')
         expect(order).toEqual(['verify-database', 'compose-system', 'read-capabilities'])
+        // RFC-370: Source Control is told what still runs on the platform; without a word from there, the workspace of
+        // that run is left as it is.
+        const isolation = await profile.selections.isolationWorkspaces.bind({
+          taskId: 'task',
+          repositories: [
+            {
+              repositoryRef: repoRef('cs-workspace:task/repos/repo'),
+              workspaceRef: wsRef('cs-workspace:task/worktrees/task'),
+              mount: '',
+              baseBranch: 'main',
+            },
+          ],
+        })
+        expect(
+          await isolation.discard({
+            taskId: 'task',
+            key: 'run',
+            dbNodeRunId: 'run',
+            isolationRef: isolated,
+            workspaceRef: isolated,
+            passthrough: false,
+            repositories: [],
+          }),
+        ).toEqual({ retained: true })
         expect(profile.kind).toBe('crewstation')
         expect(profile.requiredProvider).toBe('postgresql')
         expect(profile.listen).toEqual({ host: '0.0.0.0', port: 4010 })

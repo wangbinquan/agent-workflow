@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { WorkspaceRef } from '@/modules/source-control/public/types'
 import type { CrewStationMutationFence } from '@/platform/crewstation/mutationFence'
@@ -17,6 +18,7 @@ import type {
   TaskScriptDependencyEnvironment,
   TaskScriptResult,
 } from '../../application/ports/taskScriptRunFamily'
+import { classifyScriptOutcome } from '../../domain/scriptOutcome'
 import type { ResolvedInterpreter } from '@/platform/execution/local/scriptInterpreter'
 import type { ScriptRunOutcome } from '../local/scriptRun'
 import type { ScriptDepsEnv } from '../local/scriptDepsEnv'
@@ -26,9 +28,11 @@ import {
 } from './processEffectProjection'
 import { DAEMON_SHUTDOWN_ABORT_REASON } from '@agent-workflow/shared'
 import {
+  currentExecutionId,
   HostedExecutionDetachedError,
   HostedExecutionUnknownError,
   untilDaemonShutdown,
+  untilPlatformAnswers,
   type HostedExecution,
 } from './execution'
 import { sha256Hex } from '@/platform/contracts/hash'
@@ -41,6 +45,17 @@ const UNBOUNDED_SCRIPT_TIMEOUT_MS = 86_400_000
 type HostedScriptOutcome = Omit<ScriptRunOutcome, 'result'> & {
   readonly result: Omit<ScriptRunOutcome['result'], 'rawStdout'>
 }
+
+/** What a task image of any release says about the end of a script; with less than this it has said nothing. */
+const hostedScriptOutcomeSchema = z.looseObject({
+  result: z.looseObject({
+    outcome: z.string(),
+    exitCode: z.number().nullable(),
+    stderrTail: z.string(),
+    truncated: z.looseObject({ stdout: z.boolean(), stderr: z.boolean() }),
+  }),
+  failureCode: z.string().nullable(),
+})
 
 /** RFC-370 §9.2 V1/V2 — a script node is a task execution: it is journaled
  * with the node run and adopted after a restart like an agent. Interpreter
@@ -68,24 +83,32 @@ export function createHostedTaskScriptRunFamily(input: {
   const interpreter = (value: TaskScriptInterpreter) => get(interpreters, value.reference)
   const dependencies = (value: TaskScriptDependencyEnvironment | null) =>
     value === null ? null : get(environments, value.reference)
+  /** What the helper in the container wrote about the script's end; `null` when it was ended before it could write. */
   const readOutcome = async (
-    businessTaskId: string,
-    resultPath: string,
+    execution: { executionId: string; businessTaskId: string; resultPath: string },
+    signal: AbortSignal | undefined,
   ): Promise<HostedScriptOutcome | null> => {
-    try {
-      const page = await input.api.readFile(businessTaskId, {
-        path: resultPath.replace(/^\/work\/?/, ''),
-        offset: 0,
-        limit: WORKSPACE_RESULT_MAX_BYTES,
-      })
-      if (page.nextOffset !== null) throw new Error('hosted-script-result-too-large')
-      return workspaceHelperValue<HostedScriptOutcome>(
-        parseWorkspaceHelperOutcome(Buffer.from(page.contentBase64, 'base64').toString('utf8')),
-      )
-    } catch (error) {
-      if (isCrewStationApiError(error) && error.status === 404) return null
-      throw error
-    }
+    const wait = { executionId: execution.executionId, fence: input.fence, signal }
+    const page = await untilPlatformAnswers(wait, () =>
+      input.api
+        .readFile(execution.businessTaskId, {
+          path: execution.resultPath.replace(/^\/work\/?/, ''),
+          offset: 0,
+          limit: WORKSPACE_RESULT_MAX_BYTES,
+        })
+        .catch((error: unknown) => {
+          if (isCrewStationApiError(error) && error.status === 404) return null
+          throw error
+        }),
+    )
+    if (page === null) return null
+    if (page.nextOffset !== null) throw new Error('hosted-script-result-too-large')
+    const outcome = workspaceHelperValue<HostedScriptOutcome>(
+      parseWorkspaceHelperOutcome(Buffer.from(page.contentBase64, 'base64').toString('utf8')),
+    )
+    if (!hostedScriptOutcomeSchema.safeParse(outcome).success)
+      throw new Error('hosted-script-result-invalid')
+    return outcome
   }
   return {
     async resolveInterpreter(language, overrides) {
@@ -197,7 +220,10 @@ export function createHostedTaskScriptRunFamily(input: {
           }
         },
       })
-      const executionId = `script:${request.taskId}:${request.nodeRunId}`
+      const executionId = await currentExecutionId(
+        input.executions,
+        `script:${request.taskId}:${request.nodeRunId}`,
+      )
       const resultPath = workspaceResultPath(sha256Hex(executionId))
       const timeoutMs =
         (request.timeoutMs ?? UNBOUNDED_SCRIPT_TIMEOUT_MS - 60_000) +
@@ -282,7 +308,18 @@ export function createHostedTaskScriptRunFamily(input: {
             await line(stream, buffers[stream])
             buffers[stream] = ''
           }
-        const helper = await readOutcome(businessTaskId, resultPath)
+        const helper = await readOutcome(
+          { executionId, businessTaskId, resultPath },
+          request.signal,
+        ).catch(async (error: unknown) => {
+          if (error instanceof HostedExecutionDetachedError) throw error
+          await outcome.settle()
+          const reason = error instanceof Error ? error.message : String(error)
+          throw new HostedExecutionUnknownError(
+            executionId,
+            `the script ended and its result could not be read: ${reason}`,
+          )
+        })
         await outcome.settle()
         if (helper !== null) {
           failureCode = helper.failureCode
@@ -294,6 +331,9 @@ export function createHostedTaskScriptRunFamily(input: {
               stderr: helper.result.truncated.stderr || outputGap,
             },
           }
+        } else if (!outcome.timedOut && !outcome.cancelled && outcome.result.exitCode === 0) {
+          // The helper ends with 0 only after it has written the result, whatever the script did: the file is gone.
+          throw new HostedExecutionUnknownError(executionId, 'the script ended without a result')
         } else {
           result = {
             outcome: outcome.timedOut ? 'timeout' : outcome.cancelled ? 'aborted' : 'exited',
@@ -305,18 +345,19 @@ export function createHostedTaskScriptRunFamily(input: {
               stderr: outcome.result.truncated,
             },
           }
+          // Killed before it could write its outcome: the platform's word is all there is.
+          failureCode = classifyScriptOutcome(result)
         }
       } catch (error) {
         if (error instanceof HostedExecutionDetachedError) {
           // The remote script continues for the next execution owner; the run
           // ends interrupted with the daemon (a user cancel ends at once).
-          if (
-            request.signal?.aborted !== true ||
-            request.signal.reason === DAEMON_SHUTDOWN_ABORT_REASON
-          )
-            await untilDaemonShutdown(request.signal)
+          const userCancel =
+            request.signal?.aborted === true &&
+            request.signal.reason !== DAEMON_SHUTDOWN_ABORT_REASON
+          if (!userCancel) await untilDaemonShutdown(request.signal)
           result = {
-            outcome: 'aborted',
+            outcome: userCancel ? 'aborted' : 'detached',
             exitCode: null,
             rawStdout,
             stderrTail: error.message,
@@ -330,6 +371,7 @@ export function createHostedTaskScriptRunFamily(input: {
             stderrTail: error.message,
             truncated: { stdout: true, stderr: true },
           }
+          failureCode = 'script-result-unavailable'
         } else throw error
       }
       return {

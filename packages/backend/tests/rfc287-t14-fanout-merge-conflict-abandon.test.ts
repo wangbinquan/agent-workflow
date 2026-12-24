@@ -53,7 +53,7 @@ describe('RFC-287 T14 — fanout 撞冲突必须落 abandon（既存缺陷，用
     // 话，`void` 版本照样全绿。
     // RFC-407: the line abandons through its workspace port; the binding writes the event (below).
     expect(decl).toMatch(
-      /onConflictHuman:[\s\S]{0,800}await workspace\.abandonMerge\(shardRunId, 'fanout-shard-merge-conflict-unresolved'\)[\s\S]{0,400}merge-back-conflict/,
+      /onConflictHuman:[\s\S]{0,800}await workspace\.abandonMerge\(shardRunId, 'fanout-shard-merge-conflict-unresolved'\)[\s\S]{0,400}unresolvedMergeMessage\(detail\)/,
     )
   })
 
@@ -64,7 +64,7 @@ describe('RFC-287 T14 — fanout 撞冲突必须落 abandon（既存缺陷，用
     // 是「库里留下一句没人兑现的承诺」，落库时序就是全部。只锁三个片段依次出现的
     // 话，`void` 版本照样全绿。
     expect(decl).toMatch(
-      /onConflictHuman:[\s\S]{0,800}await workspace\.abandonMerge\(aggRunId, 'fanout-agg-merge-conflict-unresolved'\)[\s\S]{0,400}merge-back-conflict/,
+      /onConflictHuman:[\s\S]{0,800}await workspace\.abandonMerge\(aggRunId, 'fanout-agg-merge-conflict-unresolved'\)[\s\S]{0,400}unresolvedMergeMessage\(detail\)/,
     )
   })
 

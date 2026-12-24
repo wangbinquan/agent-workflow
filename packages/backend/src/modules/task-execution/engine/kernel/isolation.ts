@@ -88,7 +88,7 @@ export async function createIsoUnderLock(args: {
     // 它是对「本任务自己那条路径」的幂等清理：同一 iso 键不可能有并发创建者（同一
     // node run），整段又在 writeSem 内；崩在回收中途没有 receipt 也无妨，下一次尝试
     // 会重新派生。把每一代都各起一个 effect 反而会让一次逻辑创建落多条账。
-    const chosen = await scope.chooseGeneration(args.isoKeyRunId, args.log)
+    const chosen = await scope.chooseGeneration(args.isoKeyRunId, args.log, args.binding.signal)
     await effect?.beforeAct()
     try {
       const handle = await scope.create({

@@ -50,6 +50,11 @@ export interface WorkgroupTurnHostResult {
 
 export interface WorkgroupTurnHostOperations {
   runHost(request: WorkgroupTurnHostRequest): Promise<WorkgroupTurnHostResult>
+  /**
+   * The result of a run that had ended before this drive began and whose answer the room has not taken (see
+   * `take-host-answer`): what `runHost` would have returned. `canceled`: its change is still being merged.
+   */
+  finishedTurn(nodeRunId: string): Promise<WorkgroupTurnHostResult>
   broadcastNodeStatus?(nodeRunId: string, nodeId: string, status: string): void
   getCanonicalFilesChanged?(): Promise<number>
 }
@@ -86,6 +91,8 @@ export interface WorkgroupHostLedgerRun {
   readonly retryIndex: number
   readonly wgRound: number | null
   readonly envelopeNonce: string
+  /** Null only for a clarify continuation that has not started: every other run is minted with it. */
+  readonly startedAt: number | null
 }
 
 export interface WorkgroupHostLedgerSnapshot {
@@ -135,10 +142,30 @@ export interface WorkgroupHostLedgerFailRunOperation {
   readonly message: string
 }
 
+/**
+ * The room has taken a run's answer, or has no use for it any more: the stored ports go, in the transaction that records
+ * what came of the turn. So a `done` run that still has them is one whose answer was never taken, because the service
+ * stopped or was replaced in between, and the next drive takes it instead of asking again.
+ */
+export interface WorkgroupHostLedgerTakeAnswerOperation {
+  readonly kind: 'take-host-answer'
+  readonly operationKey: string
+  readonly runId: string
+}
+
 export type WorkgroupHostLedgerOperation =
   | WorkgroupHostLedgerMintOperation
   | WorkgroupHostLedgerStampOperation
   | WorkgroupHostLedgerFailRunOperation
+  | WorkgroupHostLedgerTakeAnswerOperation
+
+/** What an earlier drive of the task left half recorded. */
+export interface WorkgroupTurnLeftovers {
+  /** Ended runs whose answer the room has not taken. */
+  readonly untakenRunIds: ReadonlySet<string>
+  /** Runs that wait for a person's answer to their question. */
+  readonly askingRunIds: ReadonlySet<string>
+}
 
 export interface WorkgroupHostLedgerMintReceipt {
   readonly operationKey: string
@@ -155,6 +182,7 @@ export interface WorkgroupHostLedgerParticipantInTx {
   /** Before any ledger write: fence an ambient owner, then acquire the L-1 task root. */
   lockTask(taskId: string): Promise<void>
   load(taskId: string): Promise<WorkgroupHostLedgerSnapshot | null>
+  loadLeftovers(taskId: string): Promise<WorkgroupTurnLeftovers>
   apply(input: {
     readonly taskId: string
     readonly operations: readonly WorkgroupHostLedgerOperation[]

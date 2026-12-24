@@ -19,13 +19,18 @@ import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { ulid } from 'ulid'
 
+import { DAEMON_SHUTDOWN_ABORT_REASON } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   createProviderTaskExecutionModule,
   neverPruneTerminalWorkspaces,
 } from '@/modules/task-execution/composition'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
-import { operationFamilyKey, requestHash } from '@/modules/task-execution/domain/executionEffect'
+import {
+  HOSTED_EXECUTION_RECOVERY_CLASS,
+  operationFamilyKey,
+  requestHash,
+} from '@/modules/task-execution/domain/executionEffect'
 import {
   canonicalJson,
   type CanonicalContinuationRequest,
@@ -104,6 +109,7 @@ async function seedOwnedProcessEffect(
     readonly runStatus?: 'done' | 'failed' | 'running'
     readonly spawned?: boolean
     readonly errorMessage?: string
+    readonly recoveryClass?: string
   } = {},
 ) {
   const taskId = `t7b_${ulid()}`
@@ -161,7 +167,7 @@ async function seedOwnedProcessEffect(
     slotPathJson: pathJson,
     slotPathDigest: requestHash(pathJson),
     candidateId: `agent:${runId}`,
-    recoveryClass: 'managed-process-preactivation',
+    recoveryClass: over.recoveryClass ?? 'managed-process-preactivation',
     classifierVersion: 'rfc328-managed-process-v1',
     transportPolicyVersion: 'rfc328-preactivation-v1',
     retryAuthority: 'none',
@@ -364,6 +370,56 @@ describeEachProvider('RFC-359 T7b —— 驱动释放清算 process effect（P0-
     expect(effect.state).toBe('open')
     expect(attempt.state).toBe('acting')
   })
+
+  // 2026-12 之前，有序停机把仍在平台上运行的执行当作「结果未知」闭合并交还 owner：下一个服务找不到
+  // 可恢复的东西，于是取消了那个仍在工作的 agent，任务停在等人手动继续。
+  for (const [name, recoveryClass, abortReason, left] of [
+    [
+      '托管执行 + 守护进程停机',
+      HOSTED_EXECUTION_RECOVERY_CLASS,
+      DAEMON_SHUTDOWN_ABORT_REASON,
+      true,
+    ],
+    ['托管执行 + 用户取消', HOSTED_EXECUTION_RECOVERY_CLASS, 'user-cancel', false],
+    ['本机进程 + 守护进程停机', undefined, DAEMON_SHUTDOWN_ABORT_REASON, false],
+  ] as const)
+    test(`仍开着的执行：${name} → ${left ? '原样留给下一个服务的恢复' : '照旧闭合并交还 owner'}`, async () => {
+      const db = harness.db
+      // 另一个任务仍开着的托管执行与本任务无关。
+      await seedOwnedProcessEffect(db, {
+        spawned: true,
+        runStatus: 'running',
+        recoveryClass: HOSTED_EXECUTION_RECOVERY_CLASS,
+      })
+      const seeded = await seedOwnedProcessEffect(db, {
+        spawned: true,
+        runStatus: 'running',
+        ...(recoveryClass === undefined ? {} : { recoveryClass }),
+      })
+      seeded.controller.abort(abortReason)
+      await releaseTaskDriverAndFinalize(
+        {
+          registry: seeded.module.runtimeRegistry,
+          persistence: seeded.persistence,
+          log: createLogger('rfc359-release'),
+          stopHeartbeat: () => {},
+          finalizeWorkspace: async () => {},
+        },
+        { taskId: seeded.taskId, controller: seeded.controller },
+      )
+      const { effect, attempt } = await readEffect(db, seeded.effect.effectId)
+      expect([effect.state, attempt.state]).toEqual(
+        left ? ['open', 'acting'] : ['outcome-unknown', 'outcome-unknown'],
+      )
+      const owner = await readOwner(db, seeded.taskId)
+      expect([owner.state, owner.recoveryCode]).toEqual(
+        left
+          ? ['recovery-required', 'hosted-execution-retained']
+          : ['released', 'task-execution-outcome-unknown'],
+      )
+      // 本进程不再驱动它；这两种结局都不挡停机。
+      expect(seeded.module.runtimeRegistry.hasTask(seeded.taskId)).toBe(false)
+    })
 
   test('两阶段停机：awaitStopped 只在库里 owner 行转移后才被唤醒，successor 随即可认领（RFC-092 S-1 回归）', async () => {
     const db = harness.db

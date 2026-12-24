@@ -111,9 +111,11 @@ const MOCK_OPENCODE = resolve(import.meta.dir, 'fixtures', 'mock-opencode.ts')
 const OPENCODE_CMD = ['bun', 'run', MOCK_OPENCODE]
 const log = createLogger('rfc167-dw-engine-test')
 
+type OrchestratorHost = Pick<WorkgroupTurnHostOperations, 'runHost'>
+
 // RFC-410: the engine runs on ports; this wrapper binds them over one test database.
 const runDynamicWorkflowGenerate = (
-  args: DynamicWorkflowGenerateArgs & { db: DbClient; hooks: WorkgroupTurnHostOperations },
+  args: DynamicWorkflowGenerateArgs & { db: DbClient; hooks: OrchestratorHost },
 ) => {
   const { db, hooks, ...rest } = args
   return runDynamicWorkflowGenerateWithPorts(
@@ -293,7 +295,7 @@ async function seedDynamicTask(
 
 /** Scripted hooks: pops results in order; records every request. */
 function scriptedHooks(queue: WorkgroupHostRunResult[]): {
-  hooks: WorkgroupTurnHostOperations
+  hooks: OrchestratorHost
   requests: WorkgroupTurnHostRequest[]
 } {
   const requests: WorkgroupTurnHostRequest[] = []
@@ -553,7 +555,7 @@ describe('RFC-167 engine — generation pass', () => {
   test('a mid-generation config edit survives the dw persist (json_set slot write, Codex P2)', async () => {
     const { taskId } = await seedDynamicTask(db, { dw: initialDwState() })
     const requests: WorkgroupTurnHostRequest[] = []
-    const hooks: WorkgroupTurnHostOperations = {
+    const hooks: OrchestratorHost = {
       runHost: async (r) => {
         requests.push(r)
         // simulate a PUT config landing WHILE the orchestrator runs: a new

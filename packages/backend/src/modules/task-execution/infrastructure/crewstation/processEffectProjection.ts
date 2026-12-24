@@ -7,7 +7,7 @@ import type {
   ProcessEffectOutcome,
 } from '../../application/ports/processEffectProjection'
 import { lockNodeRunTaskRootInTx, writeNodeRunTablesInTx } from '../nodeRunWriteProtocol'
-import { requestHash } from '../../domain/executionEffect'
+import { HOSTED_EXECUTION_RECOVERY_CLASS, requestHash } from '../../domain/executionEffect'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { assertTaskOwnerTx, withTaskExecutionAggregateWrite } from '../ownedTaskExecution'
 
@@ -33,7 +33,7 @@ export function createHostedProcessEffectProjection<Outcome extends ProcessEffec
         input.writerWorkspace === undefined
           ? []
           : [`workspace:${sha256Hex(input.writerWorkspace)}`],
-      recoveryClass: 'crewstation-v3-execution',
+      recoveryClass: HOSTED_EXECUTION_RECOVERY_CLASS,
       classifierVersion: 'crewstation-v3-result',
       transportPolicyVersion: 'crewstation-v3-request-key',
     }),

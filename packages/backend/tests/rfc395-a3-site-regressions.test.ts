@@ -22,10 +22,17 @@ import {
   type RepositoryPreparationMechanicsPort,
 } from '@/modules/task-execution/application/drive/repositoryPreparationStep'
 import type { TaskDriveContext } from '@/modules/task-execution/application/drive/taskDriveCoordinator'
+import { leavesHalfAChange } from '@/modules/task-execution/engine/scope/frontierRules'
 import { ConflictError, DomainError, NotFoundError } from '@/platform/errors/domainErrors'
 import { createLogger } from '@/platform/logging/logger'
 import { describeEachProvider } from './helpers/eachProvider'
-import { taskFixture, workflowFixture, nodeRunFixture, patchTaskFixture } from './helpers/model'
+import {
+  taskFixture,
+  workflowFixture,
+  nodeRunFixture,
+  patchTaskFixture,
+  type NodeRunFixtureSpec,
+} from './helpers/model'
 import { wakeSnapshotOf } from './helpers/workgroupWake'
 import { rfc395SourceFunction } from './helpers/rfc395SourceFunction'
 import { parseConsumedJson as headParseConsumedJson } from './helpers/rfc395HeadConsumed'
@@ -198,7 +205,9 @@ describeEachProvider('RFC-395 A3 migrated synthetic sites', (harness) => {
       'modules/task-execution/engine/scope/runScope.ts',
       'resumeInterruptedCommitPush',
       {
+        args: {},
         commitPushResumePending: true,
+        leavesHalfAChange,
         scopeNodeById: new Map([['agent', { id: 'agent' }]]),
         ports: {
           task: { rowId: 'site-task', topLevelIds: new Set(['agent']) },
@@ -227,6 +236,134 @@ describeEachProvider('RFC-395 A3 migrated synthetic sites', (harness) => {
     await resume(facts.filter((row) => row.id !== 'late-commit'))
     expect(started).toEqual(['agent'])
   })
+  // 2026-12: the drive before this one may have left changes unpublished. Which runs are looked at again, and which of
+  // their repositories not: a commit that has ended, well or not, is never repeated.
+  const second = { id: 'second', startedAt: 30, finishedAt: 40 }
+  const first = { id: 'first', startedAt: 10, finishedAt: 20 }
+  const beside = { id: 'first', startedAt: 10, finishedAt: 35 }
+  const later = { id: 'third', startedAt: 50, finishedAt: 60 }
+  const wrapper = { id: 'wrapper', startedAt: 45, status: 'running', mergeState: null } as const
+  const committed = (id: string, status: 'done' | 'failed' | 'interrupted', repository = '') => ({
+    id: `commit-${id}${repository}`,
+    nodeId: `__commit_push__:${id}${repository}`,
+    parentNodeRunId: id,
+    rerunCause: 'commit-push' as const,
+    status,
+    mergeState: null,
+  })
+  const cases: readonly {
+    readonly what: string
+    readonly rows: readonly (Partial<NodeRunFixtureSpec> & { readonly id: string })[]
+    readonly landed?: readonly string[]
+    readonly looksAt: readonly (readonly [string, readonly string[]])[]
+  }[] = [
+    { what: 'nothing was committed yet', rows: [first, second], looksAt: [['second', []]] },
+    {
+      what: 'a conflict waits for a person',
+      rows: [first, second, { ...later, mergeState: 'conflict-human' }],
+      looksAt: [],
+    },
+    {
+      what: 'a person repeats the node in conflict',
+      rows: [
+        first,
+        second,
+        { ...later, mergeState: 'abandoned' },
+        { id: 'again', nodeId: 'third', startedAt: 70, status: 'running', mergeState: null },
+      ],
+      looksAt: [],
+    },
+    {
+      what: 'a conflict inside a wrapper waits for a person',
+      rows: [first, wrapper, { ...later, mergeState: 'conflict-human', containerRunId: 'wrapper' }],
+      looksAt: [['first', []]],
+    },
+    {
+      what: 'a run was merged into the worktree of a wrapper',
+      rows: [first, wrapper, { ...later, containerRunId: 'wrapper' }],
+      looksAt: [['first', []]],
+    },
+    {
+      what: 'the last run was committed',
+      rows: [first, second, committed('second', 'done', ':a')],
+      looksAt: [['second', ['__commit_push__:second:a']]],
+    },
+    {
+      what: 'another run ended while the committed one was at work',
+      rows: [beside, second, committed('second', 'done')],
+      looksAt: [
+        ['second', ['__commit_push__:second']],
+        ['first', []],
+      ],
+    },
+    {
+      what: 'the last commit failed',
+      rows: [beside, second, committed('second', 'failed')],
+      looksAt: [['second', ['__commit_push__:second']]],
+    },
+    {
+      what: 'a run ended after the one whose commit failed',
+      rows: [second, later, committed('second', 'failed')],
+      looksAt: [
+        ['second', ['__commit_push__:second']],
+        ['third', []],
+      ],
+    },
+    {
+      what: 'this start has finished the merge of an older run',
+      rows: [first, second, committed('second', 'done')],
+      landed: ['first'],
+      looksAt: [
+        ['first', []],
+        ['second', ['__commit_push__:second']],
+      ],
+    },
+    {
+      what: 'the commit of the second repository was cut short',
+      rows: [
+        first,
+        second,
+        committed('second', 'done', ':a'),
+        committed('second', 'interrupted', ':b'),
+      ],
+      looksAt: [['second', ['__commit_push__:second:a']]],
+    },
+  ]
+  for (const { what, rows, landed, looksAt } of cases)
+    test(`RFC-370 what a start looks for to publish: ${what}`, async () => {
+      await seed()
+      for (const row of rows)
+        await nodeRunFixture(harness.db, {
+          taskId: 'site-task',
+          nodeId: row.id,
+          status: 'done',
+          mergeState: 'merged',
+          ...row,
+        })
+      const started: [string, string[]][] = []
+      const nodes = ['first', 'second', 'third']
+      const resume = rfc395SourceFunction<(rows: unknown) => Promise<void>>(
+        'modules/task-execution/engine/scope/runScope.ts',
+        'resumeInterruptedCommitPush',
+        {
+          args: { landed: landed === undefined ? undefined : new Set(landed) },
+          commitPushResumePending: true,
+          leavesHalfAChange,
+          scopeNodeById: new Map(nodes.map((id) => [id, { id }])),
+          ports: {
+            task: { rowId: 'site-task', topLevelIds: new Set(nodes) },
+            execution: undefined,
+            persistence: { selection: createRunSelectionReader(harness.db), nodeRuns: {} },
+          },
+          log: { info() {} },
+          startCommitPush: (node: { id: string }, settled: ReadonlySet<string>) => {
+            started.push([node.id, [...settled]])
+          },
+        },
+      )
+      await resume(await createNodeRunQueries(harness.db).list({ taskId: 'site-task' }))
+      expect(started).toEqual(looksAt.map(([id, settled]) => [id, [...settled]]))
+    })
 })
 
 describe('RFC-395 A3 source lookup and designer anchors', () => {

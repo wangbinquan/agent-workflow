@@ -4,9 +4,9 @@
 // expects its execution is put back to `pending` with its original id and
 // the scheduler adopts it. Everything else is settled here, in the
 // background, one binding at a time:
-// - bindings of a node run that already ended (task cancelled before
-//   adoption, a crash between projection and settlement): a missing result is
-//   cancelled, since no run consumes it any more;
+// - bindings of a node run that already ended, or whose task did (task
+//   cancelled before adoption, a crash between projection and settlement): a
+//   missing result is cancelled, since no run consumes it any more;
 // - bindings restored from a database snapshot (§9.2 V5) — always stopped;
 // - executions owned by no node (system agents, runtime smoke) whose
 //   process ended; an owner that comes back reads the stored result;
@@ -24,9 +24,13 @@ import {
   nullHostedExecutionSink,
   type HostedExecution,
 } from './execution'
-import type { HostedExecutionBinding, HostedExecutionStore } from './executionStore'
+import {
+  AWAITING_RUN_STATES,
+  OVER_TASK_STATES,
+  type HostedExecutionBinding,
+  type HostedExecutionStore,
+} from './executionStore'
 
-const ADOPTABLE_RUN_STATES = new Set(['pending', 'running'])
 const SETTLEMENT_CONCURRENCY = 8
 
 export interface HostedExecutionSettler {
@@ -70,8 +74,8 @@ export function createHostedExecutionSettler(input: {
     const runIds = bindings.flatMap((binding) =>
       binding.nodeRunId === undefined ? [] : [binding.nodeRunId],
     )
-    const { nodeRuns, taskExecutionOwners } = tablesOf(input.db)
-    const states = new Map(
+    const { nodeRuns, tasks, taskExecutionOwners } = tablesOf(input.db)
+    const runs = new Map(
       runIds.length === 0
         ? []
         : (
@@ -79,9 +83,11 @@ export function createHostedExecutionSettler(input: {
               .select({
                 id: nodeRuns.id,
                 status: nodeRuns.status,
+                task: tasks.status,
                 owner: taskExecutionOwners.state,
               })
               .from(nodeRuns)
+              .innerJoin(tasks, eq(tasks.id, nodeRuns.taskId))
               .leftJoin(taskExecutionOwners, eq(taskExecutionOwners.taskId, nodeRuns.taskId))
               .where(inArray(nodeRuns.id, runIds))
           ).map((row) => [row.id, row] as const),
@@ -100,9 +106,8 @@ export function createHostedExecutionSettler(input: {
         return binding.epoch < epoch || binding.cancelRequested
           ? [{ binding, cancel: binding.cancelRequested }]
           : []
-      const run = states.get(binding.nodeRunId)
-      // A pending/running run adopts its own execution through the scheduler.
-      if (run && ADOPTABLE_RUN_STATES.has(run.status)) return []
+      const run = runs.get(binding.nodeRunId)
+      if (run && AWAITING_RUN_STATES.has(run.status) && !OVER_TASK_STATES.has(run.task)) return []
       // Interruption precedes handoff. A deferred owner may still adopt this exact
       // execution after repair. Only an explicit cancel can abandon it meanwhile.
       if (

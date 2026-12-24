@@ -8,9 +8,10 @@
 //
 // 本文件锁：
 //   1. `deriveBudgetUsed` 与 RFC-209 之前的 `countBudgetUsed` 口径**互 oracle**
-//      （允许的差异只有两条：① 被取代的被杀反问续跑行排除【T7】；② fc 分支豁免
-//      `interrupted` 前身行【2026-07-21 T3B 回归，见文件尾 describe】）；
-//   2. 被取代行排除在 **lw 与 fc 都**生效（v1 的打戳方案对 fc 是 no-op —— fc 分支
+//      （允许的差异只有一条：被打断的回合不计，由重跑它的那一行计。它分三次长成：
+//      T7 只排除被取代的反问续跑行；2026-07-21 T3B 让 fc 豁免全部 `interrupted`；
+//      RFC-370 起 lw 同一口径——此前重启落在最后一轮，任务会以 `max_rounds` 失败）；
+//   2. 这条在 **lw 与 fc 都**生效（v1 的打戳方案对 fc 是 no-op —— fc 分支
 //      根本不读 wg_round，这一条是它的红→绿）；
 //   3. `resolveMessageRound` 的两模式语义：lw = 账本读数、fc 恒 0；
 //   4. 写入闸口：`buildRoomMessageRow` 的 `round` 必填（类型层）＋ 路由源码里不再有
@@ -124,15 +125,24 @@ describe('RFC-209 §1 — deriveBudgetUsed 与旧口径互 oracle', () => {
     })
   }
 
-  test('未被取代的被杀反问续跑行仍计入（既有语义不变）', async () => {
+  test('RFC-370：被打断、还没有重跑的续跑行不计入（旧口径计）', async () => {
     const rows = [
       row({ nodeId: WG_LEADER, wgRound: 3, rerunCause: 'wg-leader-round' }),
       row({ nodeId: WG_LEADER, rerunCause: 'clarify-answer', status: 'interrupted' }),
     ]
-    expect(await deriveBudgetUsed('leader_worker', rows)).toBe(4)
-    expect(await deriveBudgetUsed('leader_worker', rows)).toBe(
-      legacyCountRoundsUsed('leader_worker', rows),
-    )
+    expect(await deriveBudgetUsed('leader_worker', rows)).toBe(3)
+    expect(legacyCountRoundsUsed('leader_worker', rows)).toBe(4)
+  })
+
+  test('RFC-370：被打断的打戳回合不计入，重跑的同号回合计一次；它的协议重试被打断也一样', async () => {
+    const leader = (wgRound: number, status = 'done', rerunCause = 'wg-leader-round') =>
+      row({ nodeId: WG_LEADER, wgRound, status, rerunCause })
+    const used = (...rows: RoundLedgerRow[]) => deriveBudgetUsed('leader_worker', rows)
+    const [first, killed] = [leader(1), leader(2, 'interrupted')]
+    expect(await used(first, killed)).toBe(1)
+    expect(await used(first, killed, leader(2, 'running'))).toBe(2)
+    const [again, retry] = [leader(3), leader(3, 'interrupted', 'wg-protocol-retry')]
+    expect(await used(first, again, retry)).toBe(1)
   })
 })
 
@@ -204,21 +214,17 @@ describe('RFC-209 T7 — 被重铸的反问续跑不再双计', () => {
     expect(legacyCountRoundsUsed('leader_worker', rows)).toBe(6)
   })
 
-  test('分组按 (nodeId, shardKey)：不同 shard 之间不互相取代（lw 口径）', async () => {
-    // 原 fc 版本断言「shard a 的 interrupted 未被 shard b 取代 ⇒ 仍计入 ⇒ 2」。
-    // 2026-07-21 起 fc 直接豁免全部 interrupted（见下一个 describe），
-    // 「不互相取代」这个分组语义改用 lw 场景锁：a 的 interrupted NULL 尾不被
-    // b 的 pending 取代 ⇒ 两条 NULL 尾各计 1。
+  test('分组按 (nodeId, shardKey)：协议重试归它那个 shard 的回合', async () => {
+    // 两张卡交错重试，只有 a 的重试被打断 ⇒ 只有 a 那一回合不计。
+    const member = (shardKey: string, rerunCause: string, status = 'done') =>
+      row({ nodeId: WG_MEMBER, shardKey, rerunCause, status })
     const rows = [
-      row({
-        nodeId: WG_LEADER,
-        shardKey: 'a',
-        status: 'interrupted',
-        rerunCause: 'clarify-answer',
-      }),
-      row({ nodeId: WG_LEADER, shardKey: 'b', status: 'pending', rerunCause: 'clarify-answer' }),
+      member('a', 'wg-assignment'),
+      member('b', 'wg-assignment'),
+      member('a', 'wg-protocol-retry', 'interrupted'),
+      member('b', 'wg-protocol-retry'),
     ]
-    expect(await deriveBudgetUsed('leader_worker', rows)).toBe(2)
+    expect(await deriveBudgetUsed('free_collab', rows)).toBe(1)
   })
 })
 
@@ -230,7 +236,7 @@ describe('2026-07-21 T3B 回归 — fc 的 interrupted 前身行不计费', () =
   // 烧在 interrupted 前身行上，任务被逼进 max-rounds-wrapup 假触顶——8 张 open 卡
   // 明明还有真实预算可用。修法与 `wg-protocol-retry` 豁免同构：一次逻辑消耗只计一次
   // （协议重试豁免重试行；中断豁免前身行，重跑行照常计费）。
-  // lw 故意不在本次范围（max+NULL 尾口径另有 T7 窄口，见上一个 describe）。
+  // lw 当时故意不在范围，RFC-370 起同一口径（见第一个 describe）。
 
   test('fc：interrupted 前身 + 重跑 done ⇒ 只计重跑那 1 格', async () => {
     const rows = [
@@ -259,14 +265,6 @@ describe('2026-07-21 T3B 回归 — fc 的 interrupted 前身行不计费', () =
       row({ nodeId: WG_MEMBER, status: 'interrupted' }),
     ]
     expect(await deriveBudgetUsed('free_collab', rows)).toBe(2)
-  })
-
-  test('lw 口径不受影响：interrupted NULL 尾仍按 T7 既有裁定计入', async () => {
-    const rows = [
-      row({ nodeId: WG_LEADER, wgRound: 3, rerunCause: 'wg-leader-round' }),
-      row({ nodeId: WG_LEADER, rerunCause: 'clarify-answer', status: 'interrupted' }),
-    ]
-    expect(await deriveBudgetUsed('leader_worker', rows)).toBe(4)
   })
 })
 

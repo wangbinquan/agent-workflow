@@ -34,7 +34,7 @@ export function createIsolationWorkspacePort(
       const scope = await acquire(binding)
       requireIsolationWorkspaceScope(scope)
       return {
-        chooseGeneration: (key, log) => scope.chooseGeneration(key, log),
+        chooseGeneration: (key, log, signal) => scope.chooseGeneration(key, log, signal),
         async create(input) {
           return workspaceView(scope, await scope.create(input))
         },
@@ -185,6 +185,7 @@ export async function resolveIsolatedConflict(
     readonly containerPath: ScopeConflictInput['containerRef']
     readonly runAgent: ScopeConflictInput['runAgent']
     readonly log?: Logger
+    readonly signal?: AbortSignal | undefined
   },
 ): Promise<{
   readonly resolved: boolean
@@ -196,6 +197,7 @@ export async function resolveIsolatedConflict(
     containerRef: input.containerPath,
     runAgent: input.runAgent,
     ...(input.log === undefined ? {} : { log: input.log }),
+    ...(input.signal === undefined ? {} : { signal: input.signal }),
   })
   return { resolved: result.resolved, unresolved: result.unresolved }
 }

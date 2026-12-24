@@ -8,6 +8,7 @@ import { createHostedWorkspaceLocations } from '@/modules/source-control/infrast
 import type { WorkspaceHelper } from '@/platform/crewstation/workspaceProtocol'
 import type { IsolationWorkspace } from '@/modules/source-control/application/ports/isolationWorkspace'
 import { describeEachProvider } from './helpers/eachProvider'
+import { noOpenIsolationExecutions } from './helpers/isolationExecutions'
 import { createHostedTaskDeletionContent } from '@/modules/task-execution/infrastructure/crewstation/taskDeletionContent'
 import { cleanupDeletedTaskResources } from '@/modules/task-execution/infrastructure/taskDeleteRecovery'
 import { createHostedWorkspaceMaintenance } from '@/modules/source-control/infrastructure/crewstation/workspaceMaintenance'
@@ -141,7 +142,7 @@ test('child isolation keeps logical task identity while every filesystem referen
       } as T
     },
   }
-  const scope = await createHostedIsolationWorkspaces(helper).bind({
+  const scope = await createHostedIsolationWorkspaces(helper, noOpenIsolationExecutions).bind({
     taskId: 'child',
     repositories: [
       {
@@ -168,7 +169,7 @@ test('child isolation keeps logical task identity while every filesystem referen
     },
   })
   expect(() =>
-    createHostedIsolationWorkspaces(helper).bind({
+    createHostedIsolationWorkspaces(helper, noOpenIsolationExecutions).bind({
       taskId: 'child',
       repositories: [
         {

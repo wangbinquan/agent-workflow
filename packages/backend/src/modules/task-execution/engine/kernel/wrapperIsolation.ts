@@ -184,6 +184,7 @@ export async function mergeBackWrapperIso(
   // is; callers translate conflict-human → awaiting_human scope outcome).
   | { kind: 'merged' }
   | { kind: 'conflict-human'; detail: string }
+  | { kind: 'interrupted' }
   | { kind: 'merge-failed'; msg: string }
 > {
   const { taskId } = ports
@@ -207,10 +208,12 @@ export async function mergeBackWrapperIso(
         nodeId: node.id,
         iteration,
       })
+      if (res.interrupted === true) return { kind: 'interrupted' as const }
       return res.allResolved
         ? { kind: 'merged' as const }
         : { kind: 'conflict-human' as const, detail: res.detail }
     })
+    if (merge.kind === 'interrupted') return merge
     if (merge.kind !== 'merged') {
       await ports.persistence.mergeStates.transition({
         nodeRunId: wrapperRunId,

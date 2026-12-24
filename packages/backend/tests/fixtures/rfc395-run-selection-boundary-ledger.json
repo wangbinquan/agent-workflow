@@ -5,7 +5,7 @@
     {
       "path": "src/modules/task-execution/infrastructure/workgroupHostLedgerParticipant.ts",
       "rule": "sql-order",
-      "source": "transaction .select({ id: nodeRuns.id, seq: nodeRuns.seq, nodeId: nodeRuns.nodeId, shardKey: nodeRuns.shardKey, status: nodeRuns.status, rerunCause: nodeRuns.rerunCause, retryIndex: nodeRuns.attemptIndex, wgRound: nodeRuns.wgRound, envelopeNonce: nodeRuns.envelopeNonce, }) .from(nodeRuns) .where( and( eq(nodeRuns.taskId, taskId), eq(nodeRuns.recordMode, 'executable'), inArray(nodeRuns.nodeId, [WORKGROUP_TURN_LEADER_NODE_ID, WORKGROUP_TURN_MEMBER_NODE_ID]), ), ) .orderBy(asc(nodeRuns.seq))",
+      "source": "transaction .select({ id: nodeRuns.id, seq: nodeRuns.seq, nodeId: nodeRuns.nodeId, shardKey: nodeRuns.shardKey, status: nodeRuns.status, rerunCause: nodeRuns.rerunCause, retryIndex: nodeRuns.attemptIndex, wgRound: nodeRuns.wgRound, envelopeNonce: nodeRuns.envelopeNonce, startedAt: nodeRuns.startedAt, }) .from(nodeRuns) .where(hostRunsOf(transaction, taskId)) .orderBy(asc(nodeRuns.seq))",
       "why": "II-b replaces the reviewed owner/display ordering with non-null target seq; no NULL/ID fallback. The owner query preserves its caller filters and executable/history boundary.",
       "removeBy": "owner-query-retirement"
     },

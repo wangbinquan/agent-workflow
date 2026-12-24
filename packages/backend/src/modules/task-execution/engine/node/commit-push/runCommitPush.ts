@@ -29,6 +29,7 @@ export async function runAutoCommitPush(
   node: WorkflowNode,
   iteration: number,
   log: Logger,
+  settled: ReadonlySet<string> = new Set(),
 ): Promise<{ processUnreaped?: true }> {
   const { task } = ports
   // The triggering node's latest done run at this iteration → parent of the
@@ -65,6 +66,9 @@ export async function runAutoCommitPush(
     // RFC-098 B1: a cancel that lands mid-commit&push stops at the next repo
     // boundary (the in-repo opencode session already holds the shared signal).
     if (ports.signal?.aborted === true) return {}
+    const repoSlug = repo.mountPath
+    const nodeId = ports.commitAgent.nodeId(node.id, repoSlug || undefined)
+    if (settled.has(nodeId)) continue // the run's commit of this repository has ended, well or not
     const status = await ports.repository.statusPorcelain(repo)
     // RFC-248 D11: 只读成员不参与自动提交推送。它被改动了不是「无事发生」——
     // 框架不在文件系统层面阻止写入，所以 agent 确实可能改了它。静默丢弃最难
@@ -78,8 +82,6 @@ export async function runAutoCommitPush(
     if (publicationTransport === undefined) {
       throw new Error('repository-publication-transport-not-composed')
     }
-    const repoSlug = repo.mountPath
-    const nodeId = ports.commitAgent.nodeId(node.id, repoSlug || undefined)
     const baseRef = repo.baseBranch || task.baseBranch
     const repoName = repoSlug || repo.repoPath.split('/').pop() || 'repo'
 

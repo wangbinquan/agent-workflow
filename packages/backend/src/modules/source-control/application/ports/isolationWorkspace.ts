@@ -95,9 +95,11 @@ export interface IsolationCanonicalWriteWindow {
 /** One complete receiver retained for one effective canonical scene. */
 export interface IsolationWorkspaceScope {
   recoverKey(workspaceRef: WorkspaceRef | null, rowId: string): Effect<string>
+  /** Until `signal` stops it, a hosted workspace may wait here for the process of an earlier service to end. */
   chooseGeneration(
     baseKey: string,
     log?: Logger,
+    signal?: AbortSignal,
   ): Effect<{
     readonly key: string
     readonly generation: number
@@ -152,6 +154,8 @@ export interface IsolationWorkspaceScope {
         manifest: MergeConflictManifest,
       ): Promise<void>
       readonly log?: Logger
+      /** Ends a wait for the directory; an agent at work has this signal from its caller. */
+      readonly signal?: AbortSignal
     },
   ): Effect<{
     readonly resolved: boolean

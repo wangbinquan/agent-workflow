@@ -22,10 +22,8 @@ import { join, sep } from 'node:path'
 import type { WorkflowNode } from '@agent-workflow/shared'
 import { extractScriptPorts } from '@/modules/task-execution/domain/scriptPorts'
 import { runManagedProcess } from '@/platform/execution/local/managedProcess'
-import {
-  assembleScriptEnv,
-  classifyScriptOutcome,
-} from '@/modules/task-execution/infrastructure/local/scriptRun'
+import { classifyScriptOutcome } from '@/modules/task-execution/domain/scriptOutcome'
+import { assembleScriptEnv } from '@/modules/task-execution/infrastructure/local/scriptRun'
 import {
   readScriptEnv,
   readScriptLanguage,
@@ -281,6 +279,34 @@ describe('managed process', () => {
     expect(classifyScriptOutcome(result)).toBe('script-process-left-running')
     // The same script does the same thing again.
     expect(SCRIPT_PERMANENT_FAILURE_CODES).toContain('script-process-left-running')
+  })
+
+  test('only a script that has ended by itself can have succeeded', () => {
+    const codes = (exitCode: number) =>
+      Object.fromEntries(
+        (
+          [
+            'exited',
+            'spawn-failed',
+            'timeout',
+            'child-unkillable',
+            'unreaped',
+            // Cancelled, or left to the next service: the run says so, the script is not to blame.
+            'aborted',
+            'detached',
+          ] as const
+        ).map((outcome) => [outcome, classifyScriptOutcome({ outcome, exitCode })]),
+      )
+    expect(codes(0)).toEqual({
+      exited: null,
+      'spawn-failed': 'script-spawn-failed',
+      timeout: 'script-timeout',
+      'child-unkillable': 'script-process-left-running',
+      unreaped: 'script-process-left-running',
+      aborted: null,
+      detached: null,
+    })
+    expect(codes(1)).toEqual({ ...codes(0), exited: 'script-nonzero-exit' })
   })
 })
 

@@ -54,6 +54,16 @@ export interface ExecutionIsolationWorkspace {
   ): Promise<MergeBackResult>
   repoRelForcedPaths(paths: readonly string[], mountPath: string): string[]
 }
+/** How merging a run's isolated work back into its canonical worktree ended. */
+export interface MergeSettleOutcome {
+  /**
+   * `interrupted`: the daemon stopped while a merge agent was at work. The row stays `pending-merge`, as after a crash,
+   * and the next start merges again from the pinned trees.
+   */
+  readonly kind: 'merged' | 'conflict-human' | 'interrupted'
+  /** Unresolved-conflict summary (conflict-human only). */
+  readonly detail?: string
+}
 export interface IsolatedAgentRunBinding {
   readonly workspace: ExecutionIsolationWorkspace
   readonly artifactPaths: Pick<TaskArtifactPathQueries, 'forcedPaths'>
@@ -61,6 +71,8 @@ export interface IsolatedAgentRunBinding {
   readonly nodeExecution: Pick<NodeExecutionPersistence, 'patch'>
   readonly createLocalEffectAttemptObserver: IsolationEffectFactory
   readonly executionContext?: TaskExecutionContextRef
+  /** Stops with the drive: opening a workspace may wait for the process of an earlier service to end. */
+  readonly signal?: AbortSignal
 }
 export interface IsolationCleanupBinding {
   /** The caller preserves the original provider participation predicate and lookup timing. */

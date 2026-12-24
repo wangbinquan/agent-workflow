@@ -308,6 +308,8 @@ export const SCRIPT_FAILURE_CODES = [
   'script-spawn-failed',
   // The script should have ended (often it did, with 0), but a process of it was still running and held its output open.
   'script-process-left-running',
+  // The platform ran the script and cannot say how it ended: its record or the file with the result is gone or unreadable.
+  'script-result-unavailable',
   // impl-gate M5: stdout exceeded the retained window in single-port mode, so
   // the port value would be missing its head. Distinct from a crash: the
   // script succeeded, the platform simply cannot honour "the value IS stdout".

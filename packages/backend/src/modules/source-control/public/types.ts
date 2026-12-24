@@ -193,6 +193,8 @@ export type {
   IsolationRestoreInput,
 } from '../application/ports/isolationWorkspace'
 
+export type { IsolationExecutions } from '../application/ports/isolationExecutions'
+
 export type {
   RepositoryGitOptions,
   RepositoryGitOutcome,
@@ -381,4 +383,9 @@ export {
 } from '../domain/workspaceRef'
 
 // RFC-585: the node-isolation errors Task Execution's diagnostics recognise (declared in the domain).
-export { IsoWorkspaceBlockedError, MergeAgentChildUnreapedError } from '../domain/isolationErrors'
+export {
+  IsoWorkspaceBlockedError,
+  MergeAgentChildUnreapedError,
+  MergeAgentInterruptedError,
+  WorkspaceOpeningStoppedError,
+} from '../domain/isolationErrors'

@@ -5,6 +5,7 @@
 //   - the call node's error decisions, moved to application so the engine body stays free of
 //     `@/platform/errors/domainErrors`.
 import { describe, expect, test } from 'bun:test'
+import type { ChildCallNodeExecutionPorts } from '@/modules/task-execution/application/ports/childCallNodeExecution'
 import {
   childCallRefusal,
   childLaunchFailureCode,
@@ -14,6 +15,7 @@ import {
   decodeCallHumanWait,
   encodeCallHumanWait,
 } from '@/modules/task-execution/domain/resourceLimitUsage'
+import { runChildCallNode } from '@/modules/task-execution/engine/node/shared/child-call/runChildCallNode'
 import {
   ConflictError,
   DomainError,
@@ -85,6 +87,81 @@ describe('RFC-404 call human-wait ledger has one owner', () => {
       '{"callHumanWaitMs":1234,"callHumanWaitSince":null}',
     )
   })
+})
+
+// The child is done and its files are in the call's own workspace. Until 2026-12 a service that stopped while a merge
+// agent was at work on them went on to judge the half-finished tree; now the next service finishes the merge.
+describe('RFC-370 the merge of what a child task changed', () => {
+  for (const [kind, outcome, discarded] of [
+    ['merged', { kind: 'ok', summary: 'child task child done', message: '' }, true],
+    [
+      'interrupted',
+      { kind: 'canceled', summary: 'daemon shutdown', message: 'merge interrupted' },
+      false,
+    ],
+    [
+      'conflict-human',
+      {
+        kind: 'awaiting_human',
+        summary: 'merge conflict unresolved: a',
+        message: 'merge-conflict',
+      },
+      false,
+    ],
+  ] as const)
+    test(`${kind}: the workspace is ${discarded ? 'given back' : 'kept'}`, async () => {
+      const row = {
+        id: 'call-run',
+        status: 'interrupted',
+        childTaskId: 'child',
+        mergeState: 'isolating',
+        wrapperProgressJson: null,
+        checkpoints: [{ mountPath: '', isolationBase: 'base' }],
+      }
+      const ended: string[] = []
+      const nothing = async () => {}
+      const ports = {
+        task: { taskId: 'parent', workflowAnchorId: 'workflow', refClosureJson: null },
+        policy: { signal: undefined },
+        log: { info() {}, warn() {} },
+        closure: { frozenWorkflow: () => ({}) },
+        input: {
+          resolveUpstreamInputs: async () => ({ inputs: {}, consumed: [] }),
+          prepareConsumedInputs: () => null,
+        },
+        ledger: {
+          listNodeRuns: async () => [row],
+          resolveSchedulerRunRow: async (request: {
+            preResolve(latest: typeof row): Promise<{ nodeRunId: string }>
+          }) => ({ ...(await request.preResolve(row)), latestExisting: row, adopted: true }),
+          setNodeRunStatus: async (input: { to: string }) => ended.push(input.to),
+          read: async () => ({ ...row, status: 'running' }),
+          upsertOutputs: nothing,
+          patch: async () => true,
+        },
+        children: {
+          findStatus: async () => ({ status: 'done', errorSummary: null }),
+          watchTerminal: async () => ({ kind: 'terminal', status: 'done' }),
+          outcome: async () => ({ status: 'done', outputs: {} }),
+        },
+        workspace: {
+          restoreIso: async () => ({ passthrough: false }),
+          mergeBackAndSettle: async () => ({ kind, detail: 'a' }),
+          discardNodeIso: async () => ended.push('discarded'),
+          markMergeFailed: async () => ended.push('merge-failed'),
+        },
+        conflicts: { resolveMergeConflicts: nothing },
+        status: { broadcastNodeStatus() {} },
+      } as unknown as ChildCallNodeExecutionPorts
+      expect(
+        await runChildCallNode(ports, {
+          node: { id: 'call', kind: 'call-workflow', workflowName: 'child' },
+          containerRunId: null,
+          iteration: 0,
+        } as unknown as Parameters<typeof runChildCallNode>[1]),
+      ).toEqual(outcome)
+      expect(ended).toEqual(['running', 'done', ...(discarded ? ['discarded'] : [])])
+    })
 })
 
 describe('RFC-404 call-node error decisions', () => {

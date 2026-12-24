@@ -1932,14 +1932,7 @@ export async function runNode(
           // 相对形态只进 archive_json）。归档写失败 = 环境级故障，fail loud。
           const mountPath = opts.templateMeta.repos?.[0]?.mountPath ?? ''
           const archiveJsonByPort = new Map<string, string>()
-          if (
-            status === 'done' &&
-            pathishArchives.size > 0 &&
-            // D14: workgroup host runs persist no node_run_outputs rows, so an
-            // archive would have no reference mount point (orphan). Their wg_*
-            // protocol ports are text-kinded anyway — this is defensive.
-            opts.persistDeclaredOutputs !== false
-          ) {
+          if (status === 'done' && pathishArchives.size > 0) {
             try {
               for (const [name, arch] of pathishArchives) {
                 const res = await portArtifacts.archive({
@@ -1976,14 +1969,9 @@ export async function runNode(
           // above bails on the first invalid port without setting status back
           // to 'done', so this branch runs iff every declared port passed
           // (status still 'done').
-          // RFC-184: workgroup host runs pass persistDeclaredOutputs=false so their
-          // projected wg_* protocol ports never land in node_run_outputs (design.md
-          // §2.4) — result.outputs below still carries them for live consumption.
-          // RFC-193 D14：host run 不归档（无 node_run_outputs 行 = 归档引用无挂载
-          // 点）——上面的归档段不看 persistDeclaredOutputs 是因为 workgroup hook
-          // 的 agent 没有 path 形声明端口（wg_* 协议端口皆文本）；防御性地，此处
-          // persist=false 时归档引用同样不落库。
-          if (status === 'done' && opts.persistDeclaredOutputs !== false) {
+          // A group's turn stores its answer like any other run, until the room
+          // has taken it: a restart in between must not lose it.
+          if (status === 'done') {
             try {
               const inactiveSet = new Set(parsed.inactivePorts)
               await persistRunnerWrite('node-run-output/batch', () =>

@@ -423,6 +423,22 @@ export class DrizzleNodeExecutionPersistence implements NodeExecutionPersistence
   }
 }
 
+/** Caller holds owner fence and Task root. */
+export async function dropNodeRunOutputsInTx(
+  tx: PersistenceTx,
+  nodeRunId: string,
+  now = Date.now(),
+): Promise<void> {
+  const { nodeRunOutputs } = tablesOf(tx)
+  const stored = await tx
+    .select()
+    .from(nodeRunOutputs)
+    .where(eq(nodeRunOutputs.nodeRunId, nodeRunId))
+  if (stored.length === 0) return
+  await releaseContentRowsInTx(tx, 'node-run-output', stored, now)
+  await tx.delete(nodeRunOutputs).where(eq(nodeRunOutputs.nodeRunId, nodeRunId))
+}
+
 /** Caller holds owner fence and Task root. Preserve unspecified output metadata on replacement. */
 export async function writeNodeRunOutputInTx(
   tx: PersistenceTx,

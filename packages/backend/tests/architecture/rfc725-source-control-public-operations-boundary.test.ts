@@ -149,7 +149,8 @@ const LOCATION_ADAPTERS = new Set([
   'modules/task-execution/composition/crewstationExecution.ts',
   'modules/task-execution/composition/crewstationTaskRunSelection.ts',
   'modules/task-execution/infrastructure/crewstation/executionWorkspaces.ts',
-
+  // Which executions work in a directory Source Control is about to make again.
+  'modules/task-execution/infrastructure/crewstation/isolationExecutions.ts',
   'modules/task-execution/infrastructure/crewstation/portArtifactContent.ts',
   'modules/task-execution/infrastructure/crewstation/taskAgentRunScope.ts',
   'modules/task-execution/infrastructure/crewstation/taskArchiveSources.ts',
@@ -192,6 +193,8 @@ const OWNER_MEMBERS = new Set([
   'openFile',
   'locations',
   'gitOperations',
+  // The node runs' isolated workspaces: task-execution's facts about the processes in them come in, no reference goes out.
+  'isolationWorkspaces',
   'bind',
 ])
 

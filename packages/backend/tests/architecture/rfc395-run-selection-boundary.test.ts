@@ -43,9 +43,10 @@ const digest = (hit: Hit) => createHash('sha256').update(key(hit)).digest('hex')
 // Eleven epoch-1 entries retire; five target entries remain. T18 P3B makes the two
 // owner retry-order clauses explicitly NULLS LAST; only their exact hashes change.
 // Private runtime pickers are not allowed. RFC-395 D4 (2026-10-29) moved the converter frame backfill
-// (migration/run/frames.ts) to the oracle legacy comparator, retiring its entry; four remain.
+// (migration/run/frames.ts) to the oracle legacy comparator, retiring its entry; four remain. RFC-370 (2026-12-23):
+// the workgroup ledger's statement also reads `started_at` and names its filter; order and filter are the same.
 const initialExceptions = new Set<string>([
-  '3650a7d35c8bc5bc13c6e748caa16b17578eec2568f733bcfa2bafb593cb18a3',
+  '44b1669e0b5bddb67152236a4e0b13e7c6006867d04ecce4198ee92d066c66d6',
   '4c1127f2284e9c1b61f3707b81b5a868cd1f34be90ddbcc9d5aa109dc2e0beeb',
   'b7d6313ee8991f72c72c417f3c33411ea417617f65d7254557dc7975f5c4a1a5',
   '481d640ee54d97c5ad353a00762d42a93f6ce065d805f71da43299fa99c6d5e7',

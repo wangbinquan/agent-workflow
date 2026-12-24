@@ -321,7 +321,8 @@ function isHostLedgerOperation(
   return (
     operation.kind === 'mint-host-run' ||
     operation.kind === 'stamp-host-run-round' ||
-    operation.kind === 'fail-host-run'
+    operation.kind === 'fail-host-run' ||
+    operation.kind === 'take-host-answer'
   )
 }
 
@@ -536,7 +537,8 @@ export function createWorkgroupTurnsPersistence(
     clarifyAllowed: (input: WorkgroupClarifyAllowedInput) =>
       dependencies.clarifyAskGate.allowed(input),
     async load(taskId: string): Promise<WorkgroupTurnsSnapshot | null> {
-      return await databaseSessionFor(dependencies.db).snapshotRead(
+      const readAt = Date.now()
+      const snapshot = await databaseSessionFor(dependencies.db).snapshotRead(
         async (transaction) =>
           await loadSnapshot(
             transaction,
@@ -545,7 +547,12 @@ export function createWorkgroupTurnsPersistence(
             dependencies.createAgentExecutionQueries,
           ),
       )
+      return snapshot === null ? null : { ...snapshot, readAt }
     },
+    loadLeftovers: (taskId: string) =>
+      databaseSessionFor(dependencies.db).snapshotRead((transaction) =>
+        dependencies.hostLedgerFactory.inTransaction(transaction).loadLeftovers(taskId),
+      ),
     async commit(
       input: Parameters<WorkgroupTurnsPersistencePort['commit']>[0],
     ): Promise<WorkgroupTurnsLedgerCommitReceipt> {

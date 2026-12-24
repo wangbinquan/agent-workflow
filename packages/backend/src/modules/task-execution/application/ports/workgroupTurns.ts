@@ -18,6 +18,8 @@ import type {
   WorkgroupHostLedgerMintReceipt,
   WorkgroupHostLedgerRun,
   WorkgroupHostLedgerStampOperation,
+  WorkgroupHostLedgerTakeAnswerOperation,
+  WorkgroupTurnLeftovers,
 } from './workgroupTurnsOperations'
 import type { WorkgroupTurnGateStatus } from '../../domain/workgroup/turnTransitions'
 
@@ -53,6 +55,8 @@ export interface WorkgroupTurnsSnapshot {
   readonly memberAgents: readonly WorkgroupTurnMemberAgent[]
   readonly hostRuns: readonly WorkgroupTurnHostRun[]
   readonly leaderClarifyParked: boolean
+  /** When the read began. What was written since then may be missing here. */
+  readonly readAt?: number
 }
 
 export interface WorkgroupTurnMessageDraft {
@@ -108,6 +112,8 @@ export type WorkgroupTurnMintHostRunOperation = WorkgroupHostLedgerMintOperation
 export type WorkgroupTurnStampHostRunOperation = WorkgroupHostLedgerStampOperation
 
 export type WorkgroupTurnFailHostRunOperation = WorkgroupHostLedgerFailRunOperation
+
+export type WorkgroupTurnTakeHostAnswerOperation = WorkgroupHostLedgerTakeAnswerOperation
 
 export interface WorkgroupTurnTransitionAssignmentOperation extends WorkgroupTurnLedgerOperationBase {
   readonly kind: 'transition-assignment'
@@ -173,6 +179,7 @@ export type WorkgroupTurnLedgerOperation =
   | WorkgroupTurnMintHostRunOperation
   | WorkgroupTurnStampHostRunOperation
   | WorkgroupTurnFailHostRunOperation
+  | WorkgroupTurnTakeHostAnswerOperation
   | WorkgroupTurnTransitionAssignmentOperation
   | WorkgroupTurnRepointAssignmentOperation
   | WorkgroupTurnCreateAssignmentOperation
@@ -219,6 +226,8 @@ export interface WorkgroupClarifyAllowedPort {
 
 export interface WorkgroupTurnsPersistencePort {
   load(taskId: string): Promise<WorkgroupTurnsSnapshot | null>
+  /** Read once, when a drive begins. */
+  loadLeftovers(taskId: string): Promise<WorkgroupTurnLeftovers>
   commit(input: WorkgroupTurnsLedgerCommit): Promise<WorkgroupTurnsLedgerCommitReceipt>
   /** RFC-207 §3.7.2 / RFC-359 T7e：这个 asker 此刻能否向人反问——协议块与 clarifyEnabled 共用这一个答案。 */
   clarifyAllowed(input: WorkgroupClarifyAllowedInput): Promise<boolean>

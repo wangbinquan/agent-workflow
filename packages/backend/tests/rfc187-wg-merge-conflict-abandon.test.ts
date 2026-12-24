@@ -50,9 +50,9 @@ describe('RFC-187 T8 — source lock (the wg hook abandons instead of stranding)
     // merge-back-conflict failure it returns.
     // RFC-287 T6 改锚：该处置已从「函数体里的 conflict-human 分支」变成 spec 上的
     // `disposition.onConflictHuman` 声明。语义逐字不变——abandon 紧接着 failed，
-    // 且错误信息仍是 merge-back-conflict。
+    // 且错误信息仍是 merge-back-conflict（RFC-370 起这句话只写在 `unresolvedMergeMessage` 一处）。
     expect(NODE_MECHANICS).toMatch(
-      /onConflictHuman:[\s\S]{0,900}wg-merge-conflict-unresolved[\s\S]{0,400}merge-back-conflict/,
+      /onConflictHuman:[\s\S]{0,900}wg-merge-conflict-unresolved[\s\S]{0,400}unresolvedMergeMessage\(detail\)/,
     )
   })
 

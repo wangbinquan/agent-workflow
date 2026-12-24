@@ -5,6 +5,7 @@ import type { MaterializingSpaces } from '@/platform/workspace/materializingSpac
 import type { Logger } from '@/platform/logging/logger'
 import { createHostedRepositoryPublicationTransport } from './publicationTransport'
 import type { MaterializedSpace } from '../../application/workspaceMaterialization'
+import type { IsolationExecutions } from '../../application/ports/isolationExecutions'
 import type { HostedVolumeActivity } from '../../public/participants'
 import type { WorkspaceExcludeProfileReceipt } from '../../public/types'
 import { createHostedTaskWorkspaces } from './taskWorkspace'
@@ -175,6 +176,9 @@ export function composeCrewStationWorkspaceOwner(
     locations: createHostedWorkspaceLocations(),
     /** RFC-725: the daemon of a hosted deployment runs no git on workspaces — the explicit refusal. */
     gitOperations: createUnavailableWorkspaceGitOperations('hosted'),
+    /** RFC-370: the isolated workspaces of node runs; Task Execution says which of them a remote process still uses. */
+    isolationWorkspaces: (executions: IsolationExecutions) =>
+      createHostedIsolationWorkspaces(helper, executions),
     /** RFC-710: `materializingSpaces` is the deployment profile's lease table (a Worker realm hands its own, never written). */
     bind(materializingSpaces: MaterializingSpaces) {
       const workspaceMaintenanceFilesystem = createHostedWorkspaceMaintenance({
@@ -236,7 +240,6 @@ export function composeCrewStationWorkspaceOwner(
         },
         workspacePresence: hostedWorkspacePresence(workspaceMaintenanceFilesystem),
         workspaceMaintenanceFilesystem,
-        isolationWorkspaces: createHostedIsolationWorkspaces(helper),
         repositoryCandidateEffects: createHostedRepositoryCandidateOperations({
           helper,
           writerHeld: (reference) => retained.has(reference),

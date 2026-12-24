@@ -207,7 +207,10 @@ function handleFor(id: string, repos: IsoHandle['repos'] = []): IsoHandle {
   }
 }
 
-function recoveryPorts(rows: { pinned: unknown[]; interrupted: unknown[] }) {
+function recoveryPorts(
+  rows: { pinned: unknown[]; interrupted: unknown[]; parked?: unknown[] },
+  resolved: (handle: IsoHandle) => boolean = () => true,
+) {
   const calls: string[] = []
   const events: string[] = []
   const restored: Record<string, unknown>[] = []
@@ -260,7 +263,11 @@ function recoveryPorts(rows: { pinned: unknown[]; interrupted: unknown[] }) {
         read: async () => null,
         list: async (query: { mergeState: string }) => {
           calls.push('list:' + query.mergeState)
-          return query.mergeState === 'pending-merge' ? rows.pinned : rows.interrupted
+          return query.mergeState === 'pending-merge'
+            ? rows.pinned
+            : query.mergeState === 'isolating'
+              ? rows.interrupted
+              : (rows.parked ?? [])
         },
       },
       mergeStates,
@@ -282,15 +289,51 @@ function recoveryPorts(rows: { pinned: unknown[]; interrupted: unknown[] }) {
       },
     },
     conflicts: { resolveMergeConflicts: async () => ({ allResolved: true, detail: '' }) },
-    completeHumanConflict: async () => ({ allResolved: true, unresolvedRepos: [] }),
+    completeHumanConflict: async (handle: IsoHandle) => {
+      calls.push('complete:' + handle.dbNodeRunId)
+      return resolved(handle)
+        ? { allResolved: true, unresolvedRepos: [] }
+        : { allResolved: false, unresolvedRepos: ['repo'] }
+    },
   }
   return { ports: ports as unknown as IsolationMechanicsPorts, calls, events, restored }
 }
 
-test('a frame with nothing to complete reads its two row sets and never opens the workspace scope', async () => {
+test('a frame with nothing to complete reads its three row sets and never opens the workspace scope', async () => {
   const { ports, calls } = recoveryPorts({ pinned: [], interrupted: [] })
-  await completeFrameMerges(ports, { containerRunId: null, iteration: 0 }, logger())
-  expect(calls).toEqual(['list:pending-merge', 'list:isolating'])
+  expect(
+    await completeFrameMerges(ports, { containerRunId: null, iteration: 0 }, logger()),
+  ).toEqual({ landed: new Set(), unmerged: new Map() })
+  expect(calls).toEqual(['list:pending-merge', 'list:isolating', 'list:conflict-human'])
+})
+
+// Until 2026-12 this was done once for the whole task, into the task's own worktrees: a conflict inside a wrapper was
+// merged past it.
+test('the conflicts of a frame that a person has resolved are merged into that frame; the others stay', async () => {
+  const parked = ['resolved', 'untouched'].map((id) => ({
+    id,
+    nodeId: id,
+    iteration: 1,
+    isoWorktreePath: `/iso/${id}`,
+    mergeState: 'conflict-human',
+    checkpoints: [{ mountPath: '', isolationBase: 'base', nodeTree: 'tree' }],
+  }))
+  const { ports, calls, events } = recoveryPorts(
+    { pinned: [], interrupted: [], parked },
+    (handle) => handle.dbNodeRunId === 'resolved',
+  )
+  expect(
+    await completeFrameMerges(ports, { containerRunId: 'wrapper', iteration: 1 }, logger()),
+  ).toEqual({ landed: new Set(['resolved']), unmerged: new Map() })
+  expect(calls.slice(3)).toEqual([
+    'scope',
+    'restore:resolved',
+    'complete:resolved',
+    'discard:resolved',
+    'restore:untouched',
+    'complete:untouched',
+  ])
+  expect(events).toEqual(['resolved:complete-human-resolution'])
 })
 
 test('pinned rows replay before interrupted ones; each is restored by its physical key and discarded after merging', async () => {
@@ -314,10 +357,13 @@ test('pinned rows replay before interrupted ones; each is restored by its physic
     pinned: [pinned],
     interrupted: [interrupted],
   })
-  await completeFrameMerges(ports, { containerRunId: null, iteration: 0 }, logger())
+  expect(
+    await completeFrameMerges(ports, { containerRunId: null, iteration: 0 }, logger()),
+  ).toEqual({ landed: new Set(['pinned', 'interrupted']), unmerged: new Map() })
   expect(calls).toEqual([
     'list:pending-merge',
     'list:isolating',
+    'list:conflict-human',
     'scope',
     'restore:pinned',
     'merge:pinned',

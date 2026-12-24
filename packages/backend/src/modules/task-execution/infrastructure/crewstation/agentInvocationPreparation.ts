@@ -38,6 +38,7 @@ import {
   type HostedProcessReceipt,
 } from './processEffectProjection'
 import {
+  currentExecutionId,
   HostedExecutionDetachedError,
   HostedExecutionUnknownError,
   untilDaemonShutdown,
@@ -102,7 +103,10 @@ export function createHostedAgentInvocationPreparation(
   return {
     workspace: input.workspace,
     async compile(intent) {
-      const executionId = `agent:${input.taskId}:${intent.nodeRunId}`
+      const first = `agent:${input.taskId}:${intent.nodeRunId}`
+      // A system agent that is asked for again answers with the end it had; a run of the task starts over.
+      const executionId =
+        input.participants === undefined ? first : await currentExecutionId(input.executions, first)
       const existing = await input.executions.find(executionId)
       if (existing !== null && existing.request.kind !== 'agent')
         throw new Error('hosted-agent-binding-kind-mismatch')
@@ -413,6 +417,14 @@ export function createHostedAgentInvocationPreparation(
                       await sink.diagnostic(event.data.text, `${executionId}:${event.cursor}`)
                     return
                   }
+                  // What this service has ended itself was interrupted or ran out of its time: no error of the agent.
+                  const terminalError =
+                    event.type !== 'result' ||
+                    event.data.exitCode === 0 ||
+                    (event.data.reason.startsWith('cancelled') &&
+                      (await input.executions.find(executionId))?.cancelRequested === true)
+                      ? undefined
+                      : event.data.reason
                   const record = hostedEventRecord(event, observedProtocol)
                   const tokens =
                     event.type === 'usage' ? tokenDeltas(JSON.parse(record.raw)) : undefined
@@ -430,9 +442,7 @@ export function createHostedAgentInvocationPreparation(
                             : 'error'
                           : null,
                     },
-                    ...(event.type === 'result' && event.data.exitCode !== 0
-                      ? { terminalError: event.data.reason }
-                      : {}),
+                    ...(terminalError === undefined ? {} : { terminalError }),
                   })
                 },
                 async checkpoint() {

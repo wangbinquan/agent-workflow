@@ -269,6 +269,11 @@ export async function runScriptNode(
           })
           return merge
         },
+        onInterrupted: () => ({
+          kind: 'canceled',
+          summary: 'task canceled',
+          message: 'merge interrupted',
+        }),
         disposition: {
           onConflictHuman: (detail) => ({
             // 显式保留（T5a 起不再依赖 finally 谓词碰巧为假）。

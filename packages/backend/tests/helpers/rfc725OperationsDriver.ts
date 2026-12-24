@@ -73,9 +73,13 @@ export function rfc725WorkgroupHooks(
     repos,
     opts: { workspaceGitOperations: gitOperations(deployment) },
   } as unknown as TaskMechanicsState
-  return buildNodeExecutionWorkgroupHooks(state, () => {
-    throw new Error('the gateway is only built when a host turn runs')
-  })
+  return buildNodeExecutionWorkgroupHooks(
+    state,
+    () => {
+      throw new Error('the gateway is only built when a host turn runs')
+    },
+    new Map(),
+  )
 }
 
 /** The review gate's per-target rollback, as the deployment's assembly binds it for collaboration. */

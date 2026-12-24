@@ -137,7 +137,7 @@ describe('RFC-374 pure selection', () => {
     )
     expect(await isTargetNodeConsumed('n', 0, anchor.id, [anchor, next], new Set())).toBe(false)
   })
-  test('a later revival excludes an interrupted clarify continuation from the workgroup budget', async () => {
+  test('an interrupted clarify continuation is not in the workgroup budget, its revival is', async () => {
     const old = {
       ...row('z', 1, { nodeId: '__wg_leader__', status: 'interrupted' }),
       rerunCause: 'clarify-answer',
@@ -149,7 +149,10 @@ describe('RFC-374 pure selection', () => {
       wgRound: null,
     }
     expect(await deriveBudgetUsed('leader_worker', [next, old])).toBe(1)
-    expect(await deriveBudgetUsed('leader_worker', [{ ...next, shardKey: 'other' }, old])).toBe(2)
+    expect(await deriveBudgetUsed('leader_worker', [{ ...next, shardKey: 'other' }, old])).toBe(1)
+    expect(await deriveBudgetUsed('leader_worker', [{ ...next, rerunCause: 'wg-gate' }, old])).toBe(
+      0,
+    )
   })
   test('all sanctioned freshness pickers prefer mint order, preserving scope and status boundaries', async () => {
     const old = row('z', 1),

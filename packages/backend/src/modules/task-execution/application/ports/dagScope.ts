@@ -13,6 +13,8 @@ export interface DagScopeArgs {
   /** RFC-354 — the wrapper generation row whose body is being driven; null at the workflow root. */
   readonly containerRunId: string | null
   readonly iteration: number
+  /** Runs whose change the recovery right before this drive has merged into the task (the root scope only). */
+  readonly landed?: ReadonlySet<string>
   readonly log: Logger
 }
 
@@ -62,10 +64,14 @@ export interface DagScopePorts {
     readonly iteration: number
     readonly log: Logger
   }): Promise<DagNodeOutcome>
-  /** RFC-075 auto commit&push after a top-level node completes. */
+  /**
+   * RFC-075 auto commit&push after a top-level node completes. `settled` names the commit rows the node's run already
+   * has: those repositories are left as they are.
+   */
   commitPush(
     node: WorkflowNode,
     iteration: number,
     log: Logger,
+    settled?: ReadonlySet<string>,
   ): Promise<{ processUnreaped?: true }>
 }

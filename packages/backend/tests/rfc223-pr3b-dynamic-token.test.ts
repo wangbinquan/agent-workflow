@@ -96,9 +96,11 @@ const openTestApplication = registerProviderHttpApplicationLifetime()
 const MOCK_OPENCODE = resolve(import.meta.dir, 'fixtures', 'mock-opencode.ts')
 const log = createLogger('rfc223-pr3b-test')
 
+type OrchestratorHost = Pick<WorkgroupTurnHostOperations, 'runHost'>
+
 // RFC-410: the engine runs on ports; this wrapper binds them over one test database.
 const runDynamicWorkflowGenerate = (
-  args: DynamicWorkflowGenerateArgs & { db: DbClient; hooks: WorkgroupTurnHostOperations },
+  args: DynamicWorkflowGenerateArgs & { db: DbClient; hooks: OrchestratorHost },
 ) => {
   const { db, hooks, ...rest } = args
   return runDynamicWorkflowGenerateWithPorts(
@@ -289,7 +291,7 @@ describe('RFC-223 PR-3b — pure token indirection invariants', () => {
 // ---------------------------------------------------------------------------
 
 function scriptedHooks(queue: WorkgroupHostRunResult[]): {
-  hooks: WorkgroupTurnHostOperations
+  hooks: OrchestratorHost
   requests: WorkgroupTurnHostRequest[]
 } {
   const requests: WorkgroupTurnHostRequest[] = []

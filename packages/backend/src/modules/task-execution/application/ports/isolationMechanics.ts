@@ -29,6 +29,14 @@ export interface HumanConflictOutcome {
   readonly unresolvedRepos: string[]
 }
 
+/** What the recovery finished. The body that runs after it has no other way to know. */
+export interface MergeRecoveryReport {
+  /** Runs whose change has only now reached the task. */
+  readonly landed: ReadonlySet<string>
+  /** Runs whose change did not reach the task, each with the reason a person is told. */
+  readonly unmerged: ReadonlyMap<string, string>
+}
+
 export interface IsolationMechanicsPorts {
   readonly taskId: string
   readonly repos: TaskEngineMount[]

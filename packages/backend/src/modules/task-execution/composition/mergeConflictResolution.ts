@@ -9,7 +9,11 @@ import { runTaskAgentWithFamily } from './taskAgentRunFamily'
 import { nodeRunMintIdentityForSlot } from '../application/nodeRunMintIdentity'
 import type { MergeConflictPorts } from '../application/ports/mergeConflictResolution'
 import { resolveIsolatedConflict } from '../infrastructure/isolationWorkspaceView'
-import { mergeAgentChildUnreapedError } from '../infrastructure/executionDiagnostics'
+import {
+  isMergeAgentInterrupted,
+  mergeAgentChildUnreapedError,
+  mergeAgentInterruptedError,
+} from '../infrastructure/executionDiagnostics'
 import { nodeRunLedger } from './executionMechanismBindings'
 
 /** Bind capabilities only; runtime resolution, minting and agent construction stay lazy. */
@@ -80,6 +84,10 @@ export function bindMergeConflictPorts(state: TaskMechanicsState): MergeConflict
         ),
     },
     workspace: { resolveIsolatedConflict },
-    diagnostics: { mergeAgentChildUnreapedError },
+    diagnostics: {
+      mergeAgentChildUnreapedError,
+      mergeAgentInterruptedError,
+      isMergeAgentInterrupted,
+    },
   }
 }

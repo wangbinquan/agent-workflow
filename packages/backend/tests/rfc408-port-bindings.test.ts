@@ -90,7 +90,12 @@ function fixture() {
       },
     },
   }
-  const recovery = { recoverBeforeScope: recorder(calls, 'recoverBeforeScope') }
+  const recovery = {
+    recoverBeforeScope: recorder(calls, 'recoverBeforeScope', {
+      landed: new Set(),
+      unmerged: new Map(),
+    }),
+  }
   const runtimeComponents = {
     wrapperRuntimeFactory: () => ({}) as never,
     mergeRecoveryFactory: (state: unknown, log: unknown) => {

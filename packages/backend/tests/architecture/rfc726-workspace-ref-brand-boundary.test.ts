@@ -638,6 +638,7 @@ export const BRANDED_RECORDS = [
   'MaterializedRepo',
   'MaterializedSpace',
   'MaterializedSpaceCleanup',
+  'OpenIsolationScene',
   'ResolvedRepoSource',
   'WorkspaceCleanupFailure',
   'WorkspaceCleanupHookEvent',

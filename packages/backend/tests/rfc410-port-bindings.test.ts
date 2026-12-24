@@ -92,7 +92,12 @@ function fixture() {
       },
     },
   }
-  const recovery = { recoverBeforeScope: recorder(calls, 'recoverBeforeScope') }
+  const recovery = {
+    recoverBeforeScope: recorder(calls, 'recoverBeforeScope', {
+      landed: new Set(),
+      unmerged: new Map(),
+    }),
+  }
   const runtimeComponents = {
     wrapperRuntimeFactory: () => ({}) as never,
     mergeRecoveryFactory: (state: unknown, log: unknown) => {
@@ -209,12 +214,17 @@ test('the trigger rule and the workgroup host lane are the composition implement
     'nodeRuns: opts.persistence.nodeRuns,',
     'validation: dynamicWorkflow.validation,',
     'rules: { triggerPreflightIssue },',
-    'host: buildNodeExecutionWorkgroupHooks(state, runtimeComponents.wrapperRuntimeFactory),',
+    'host: hostHooks(),',
     "import { runDynamicWorkflowGenerate } from '../engine/task/dynamicWorkflowGenerate'",
     // RFC-477: trigger preflight moved from services/execution/ into resource-catalog (taken through its public queries).
     "import { triggerPreflightIssue } from '@/modules/resource-catalog/public/queries'",
   ])
     expect(binding).toContain(line)
+  // Both engines that drive host turns share this lane; it knows which merges the recovery before it gave up.
+  expect(binding.split('host: hostHooks(),')).toHaveLength(3)
+  expect(binding).toMatch(
+    /const hostHooks = \(\) =>\s*buildNodeExecutionWorkgroupHooks\(\s*state,\s*runtimeComponents\.wrapperRuntimeFactory,\s*recovered\.unmerged,\s*\)/,
+  )
 })
 
 describeEachProvider('RFC-410 layer-one validation port', (harness) => {

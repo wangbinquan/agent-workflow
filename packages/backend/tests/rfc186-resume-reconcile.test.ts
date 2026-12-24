@@ -77,7 +77,7 @@ describe('RFC-186 PR-2 — source wiring locks', () => {
   })
 
   test('reconcileRunningAssignments is wired into the engine (re)entry', () => {
-    expect(turnsDriver).toContain('await reconcileRunningAssignments(persistence, first)')
+    expect(turnsDriver).toContain('await reconcileRunningAssignments(persistence, first, untaken, ')
   })
 
   // RFC-186 T5 (audit §5 F6): the normal cursor advances no longer sit immediately

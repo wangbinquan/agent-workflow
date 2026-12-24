@@ -8,7 +8,7 @@ import type {
 } from '../../../application/ports/workgroupHostExecution'
 import { describeEffectError } from '../../../domain/effectErrorDescription'
 import { runAssembly, type IsoLike } from '../../kernel/assembly'
-import type { MergeSettleOutcome } from '../../kernel/merge'
+import { unresolvedMergeMessage } from '../../kernel/merge'
 
 // RFC-406 — the workgroup host lane of the agent-single executor, moved from composition/nodeMechanics.ts
 // onto the executor's ports. The closure state (`keepHookIso`, `hookIso`, `iso`) stays exactly as RFC-287 T6
@@ -19,6 +19,13 @@ import type { MergeSettleOutcome } from '../../kernel/merge'
 // from the fanout-shard dispatch path (iso worktree + frozen runtime +
 // runNode + merge-back + clarify session).
 // -----------------------------------------------------------------------------
+
+/** The ports a turn really emitted: a declared port it left out is stored and returned as ''. */
+export function emittedPorts(
+  ports: Iterable<readonly [name: string, content: string]>,
+): Record<string, string> {
+  return Object.fromEntries([...ports].filter(([, content]) => content !== ''))
+}
 
 export async function runWorkgroupHost(
   ports: AgentNodeExecutionPorts,
@@ -59,6 +66,10 @@ export async function runWorkgroupHost(
   type HostSpawn =
     | { kind: 'early'; out: WorkgroupHostExecutionResult }
     | { kind: 'ran'; result: RunResult; projected: Record<string, string> }
+  const settled = (s: HostSpawn): WorkgroupHostExecutionResult =>
+    s.kind === 'ran'
+      ? { status: 'done', outputs: s.projected }
+      : { status: 'failed', outputs: {}, errorMessage: 'unreachable' }
   return await runAssembly<
     Record<string, never>,
     HostSpawn,
@@ -82,6 +93,8 @@ export async function runWorkgroupHost(
         },
       },
       onIsoSetupFailure: (err) => {
+        if (ports.diagnostics.isWorkspaceOpeningStopped(err))
+          return { status: 'canceled', outputs: {} }
         const message = describeEffectError(err)
         log.warn('workgroup host-node iso setup failed', { nodeRunId: req.nodeRunId, message })
         return { status: 'failed', outputs: {}, errorMessage: `iso-setup-failed: ${message}` }
@@ -151,11 +164,10 @@ export async function runWorkgroupHost(
             nodeId: req.nodeId,
             agent: hostAgent,
             triggerContext: null,
-            // RFC-184 §2.4: host runs never persist their protocol ports into
-            // node_run_outputs (they'd trip clarify-aging runIdsWithOutput).
-            ...(req.hostOutputPorts !== undefined
-              ? { persistDeclaredOutputs: false, warnMissingDeclaredPorts: false }
-              : {}),
+            // A turn's protocol ports are stored like any other output, before the run is `done`, and the room
+            // removes them when it takes the answer (`take-host-answer`): what is still there after a restart is an
+            // answer nobody has taken. Until 2026-12 (RFC-184 §2.4) they were not stored at all.
+            ...(req.hostOutputPorts !== undefined ? { warnMissingDeclaredPorts: false } : {}),
             runtime: frozen.protocol,
 
             runtimeParams: frozen.params,
@@ -395,9 +407,7 @@ export async function runWorkgroupHost(
         // "omitted" (undefined), not an empty string that would fail JSON.parse and
         // be mis-flagged a protocol violation. No-op when not a host run.
         const projectOutputs = (outputs: Record<string, string>): Record<string, string> =>
-          req.hostOutputPorts !== undefined
-            ? Object.fromEntries(Object.entries(outputs).filter(([, v]) => v !== ''))
-            : outputs
+          req.hostOutputPorts !== undefined ? emittedPorts(Object.entries(outputs)) : outputs
         if (early !== null) return { kind: 'early', out: early }
         return { kind: 'ran', result, projected: projectOutputs(result.outputs) }
       },
@@ -434,25 +444,23 @@ export async function runWorkgroupHost(
         return 'merge'
       },
       mergeBack: {
-        run: async () => {
-          const merge = await (async (): Promise<MergeSettleOutcome> => {
-            return await workspace.mergeBackAndSettle({
-              handle: iso,
-              nodeRunId: req.nodeRunId,
-              via: 'live',
-              conflictResolver: (conflicts, containerPath) =>
-                ports.conflicts.resolveMergeConflicts({
-                  conflicts,
-                  containerPath,
-                  conflictNodeRunId: req.nodeRunId,
-                  nodeId: req.nodeId,
-                  iteration: 0,
-                }),
-            })
-            return merge
-          })()
-          return merge
-        },
+        run: () =>
+          workspace.mergeBackAndSettle({
+            handle: iso,
+            nodeRunId: req.nodeRunId,
+            via: 'live',
+            conflictResolver: (conflicts, containerPath) =>
+              ports.conflicts.resolveMergeConflicts({
+                conflicts,
+                containerPath,
+                conflictNodeRunId: req.nodeRunId,
+                nodeId: req.nodeId,
+                iteration: 0,
+              }),
+          }),
+        // The daemon stops: the run has ended, its files are pinned and its answer is stored. The next start merges the
+        // files and then hands the answer to the room (`finishedHostTurn`).
+        onInterrupted: () => ({ status: 'canceled', outputs: {} }),
         disposition: {
           // RFC-187 T8：本线的 finally 无条件清理 iso，许不起「留着给人解」的承诺；
           // 留状态不留树会让下次 resume 去找已 GC 的提交并打挂整个任务。故 abandon。
@@ -463,7 +471,7 @@ export async function runWorkgroupHost(
               return {
                 status: 'failed',
                 outputs: {},
-                errorMessage: `merge-back-conflict (merge agent could not resolve): ${detail}`,
+                errorMessage: unresolvedMergeMessage(detail),
               }
             },
           }),
@@ -480,10 +488,7 @@ export async function runWorkgroupHost(
       discardIso: async (h: IsoHandle) => {
         await workspace.discardNodeIso(h)
       },
-      settle: async (_c, s) =>
-        s.kind === 'ran'
-          ? { status: 'done', outputs: s.projected }
-          : { status: 'failed', outputs: {}, errorMessage: 'unreachable' },
+      settle: async (_c, s) => settled(s),
       log,
     },
   )

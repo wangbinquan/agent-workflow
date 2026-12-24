@@ -445,6 +445,8 @@ export async function composeCrewStationProfile(
         fence,
       }),
       ...workspaceSelections,
+      // RFC-370: a run's isolated workspace belongs to its remote process until that ends, across restarts.
+      isolationWorkspaces: workspace.isolationWorkspaces(execution.isolationExecutions),
       // RFC-725: the daemon of a hosted deployment runs no git on workspaces — Source Control's explicit refusal.
       workspaceGitOperations: workspace.gitOperations,
       repositoryPublicationTransport: () => repositoryPublicationTransport,

@@ -23,6 +23,7 @@ import { createWorkgroupTurnsPersistence } from '@/modules/task-execution/infras
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { createAgent } from './helpers/model/resourceWrites'
 import { createAgentExecutionQueries } from './helpers/executionResourceQueries'
+import { noEarlierAnswers } from './helpers/workgroupTurns'
 
 function deferred() {
   let resolve = () => {}
@@ -231,6 +232,7 @@ async function scenario(harness: ProviderHarness, holdSettlement: boolean) {
     signal: controller.signal,
     log: createLogger('w26-abort-load'),
     host: {
+      ...noEarlierAnswers,
       async runHost(request) {
         if ((request.hostOutputPorts ?? []).includes('wg_task_results')) await loadWindow.promise
         else await batchStarted.promise

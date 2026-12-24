@@ -605,6 +605,11 @@ export const NODE_RUN_ORDER_EXCEPTIONS: Readonly<Record<string, NodeRunOrderExce
     count: 1,
     reason: 'Legacy leader rounds compare message IDs with run IDs across entities.',
   },
+  'packages/backend/src/modules/task-execution/engine/task/workgroup/workgroupTurns.ts': {
+    count: 1,
+    reason:
+      'What a turn has read are the messages below the id of its first run, drawn when its prompt was made.',
+  },
   'packages/frontend/src/lib/workgroup-room.ts': {
     count: 1,
     reason: 'Message/run interleaving is a cross-entity legacy display boundary.',

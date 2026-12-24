@@ -12031,6 +12031,9 @@ export const zhCN: Resources = {
       'script-process-left-running': '脚本该结束时，它启动的进程还在运行，并占着输出。',
       'script-process-left-running__hint':
         '请在脚本退出前结束后台进程，或把它们的输出重定向到别处。',
+      'script-result-unavailable': '平台没有拿到脚本的结果。',
+      'script-result-unavailable__hint':
+        '脚本可能已经跑完，也可能没有；缺什么见错误信息。重试会把整个脚本重新跑一遍。',
       'runtime-result-error':
         '运行时报告了终止错误（鉴权被拒 / 用量额度 / 网关错误），不是提示词或输出协议的问题。详情见错误信息；重试同样的输入不会改变结果。',
       'runtime-stream-interrupted': '运行时输出流在结果安全持久化之前中断。',

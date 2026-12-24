@@ -217,6 +217,8 @@ export interface TaskExecutionEffectPersistence {
   unresolvedEffectIds(taskId: string): Promise<readonly string[]>
   /** Runtime evidence the exact owner cannot hand back as a clean stop (`child-unkillable`). */
   unreapedProcessCode(taskId: string): Promise<string | null>
+  /** Whether the task still has an open attempt whose process runs on the platform and outlives this daemon. */
+  hostedExecutionOpen(taskId: string): Promise<boolean>
   /**
    * Resolve only RFC-328 pre-activated managed-process attempts after the task's
    * runtime went quiet. A durable spawn receipt means the launch happened; its

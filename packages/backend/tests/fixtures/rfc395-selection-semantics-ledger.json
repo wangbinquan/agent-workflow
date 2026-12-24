@@ -374,6 +374,16 @@
       "whyFrameless": "旧任务输出汇总不指定 frame。"
     },
     {
+      "site": "src/modules/task-execution/engine/scope/frontierRules.ts#leavesHalfAChange:1",
+      "path": "src/modules/task-execution/engine/scope/frontierRules.ts",
+      "symbol": "leavesHalfAChange",
+      "ordinal": 1,
+      "source": "createRunHistorySnapshot('', rows).familyHistory( '', { nodeId: run.nodeId }, { statusIn: ['done'], after: run }, )",
+      "reference": "RFC-370",
+      "today": "放弃了冲突的那次运行之后，同一节点有没有已完成、改动也已落定的一次；没有，就还留着半份改动，启动时的补交要等。",
+      "whyFrameless": "只对任务最外层的运行问；最外层的节点不在哪一圈里，节点号已经定下范围。"
+    },
+    {
       "site": "src/modules/task-execution/engine/scope/frontierRules.ts#wrapperRevivalEvidence:1",
       "path": "src/modules/task-execution/engine/scope/frontierRules.ts",
       "symbol": "wrapperRevivalEvidence",

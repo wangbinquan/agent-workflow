@@ -22,6 +22,8 @@ export interface WrapperGitEntrySnapshot {
 export type WrapperWorkspaceMergeResult =
   | { readonly kind: 'merged' }
   | { readonly kind: 'conflict-human'; readonly detail: string }
+  /** The daemon stopped the merge agent; the merge stays open for the next start. */
+  | { readonly kind: 'interrupted' }
   | { readonly kind: 'merge-failed'; readonly message: string }
 
 export interface WrapperWorkspacePort {

@@ -50,6 +50,7 @@ import type { EvidenceArtifactPort } from '@/modules/development-automation/appl
 import { createHostedEmployeeCaseWorkspaceOperations } from '@/modules/source-control/infrastructure/crewstation/employeeCaseWorkspace'
 import { createHostedWorkspaceLocations } from '@/modules/source-control/infrastructure/crewstation/workspaceLocations'
 import { useScopedEnv } from './helpers/scopedEnv'
+import { noOpenIsolationExecutions } from './helpers/isolationExecutions'
 const scopedEnv = useScopedEnv()
 
 function fixture() {
@@ -289,7 +290,7 @@ test('remote merge Agent resolution uses task-volume references and preserves an
     writeFileSync(join(baseline, 'file.txt'), 'base\n')
     await git(baseline, ['add', '.'])
     await git(baseline, ['commit', '-m', 'base'])
-    const scope = await createHostedIsolationWorkspaces(f.helper).bind({
+    const scope = await createHostedIsolationWorkspaces(f.helper, noOpenIsolationExecutions).bind({
       taskId: 'task',
       repositories: [
         {
@@ -385,17 +386,19 @@ for (const decision of ['resolved', 'unresolved', 'unreaped'] as const) {
       }
       await git(baseline, ['add', '.'])
       await git(baseline, ['commit', '-m', 'base with submodules'])
-      const scope = await createHostedIsolationWorkspaces(f.helper).bind({
-        taskId: 'task',
-        repositories: [
-          {
-            repositoryRef: repoRef('cs-workspace:task/baseline'),
-            workspaceRef: wsRef('cs-workspace:task/baseline'),
-            mount: '',
-            baseBranch: 'main',
-          },
-        ],
-      })
+      const scope = await createHostedIsolationWorkspaces(f.helper, noOpenIsolationExecutions).bind(
+        {
+          taskId: 'task',
+          repositories: [
+            {
+              repositoryRef: repoRef('cs-workspace:task/baseline'),
+              workspaceRef: wsRef('cs-workspace:task/baseline'),
+              mount: '',
+              baseBranch: 'main',
+            },
+          ],
+        },
+      )
       const workspace = await scope.create({ key: 'node', dbNodeRunId: 'node' })
       const isolated = join(f.root, parseHostedWorkspaceReference(workspace.workspaceRef).relative)
       for (const name of ['first', 'second']) {

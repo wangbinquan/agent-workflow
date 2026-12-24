@@ -118,7 +118,7 @@ test('node execution and auto commit&push stay the composition implementations',
     'executeNode: (input) => executeNode(state, input, wrapperRuntimeFactory),',
   )
   expect(binding).toContain(
-    'runAutoCommitPush(createAutoCommitPushPorts(state), node, iteration, log),',
+    'runAutoCommitPush(createAutoCommitPushPorts(state), node, iteration, log, settled),',
   )
   // RFC-412: the commit&push tail is an engine body on its own ports.
   expect(binding).toContain(

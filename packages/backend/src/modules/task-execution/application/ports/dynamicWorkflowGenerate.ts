@@ -31,7 +31,7 @@ export interface DynamicWorkflowGeneratePorts {
     }): TriggerDependencyIssue | null
   }
   /** The workgroup host lane that runs the orchestrator agent (same hooks as the turn engine). */
-  readonly host: WorkgroupTurnHostOperations
+  readonly host: Pick<WorkgroupTurnHostOperations, 'runHost'>
 }
 
 export interface DynamicWorkflowGenerateArgs {

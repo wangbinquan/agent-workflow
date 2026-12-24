@@ -179,6 +179,71 @@ describe('S-3 — wrapper-loop ∋ review 被 approve 后复活（机制核心�
   })
 })
 
+// RFC-370（2026-12）：wrapper 的第二种停靠 —— 等人解决合并冲突，同样没有任何 pending 行会来放行它。此前人解决了 wrapper
+// 自身的冲突，行翻成 merged 却永远停在 awaiting_human；成员的冲突则被合到 wrapper 之外，wrapper 照样停着。
+describe('wrapper 停在合并冲突上：解决之后要能走完', () => {
+  const loopRow = (over: Partial<Row> = {}) =>
+    run({
+      id: '01W',
+      nodeId: 'lw',
+      status: 'awaiting_human',
+      wrapperProgressJson: encodeWrapperProgress({ kind: 'loop', iteration: 1, phase: 'awaiting' }),
+      ...over,
+    })
+  const member = (over: Partial<Row>) =>
+    run({ id: '01A', nodeId: 'worker', containerRunId: '01W', iteration: 1, ...over })
+  const nested = def([
+    { id: 'lw', kind: 'wrapper-loop', nodeIds: ['gw'] },
+    { id: 'gw', kind: 'wrapper-git', nodeIds: ['worker'] },
+    { id: 'worker', kind: 'agent-single' },
+  ])
+  const cases: readonly (readonly [string, Row, readonly Row[], boolean, WorkflowDefinition?])[] = [
+    ['自身的冲突已并入', loopRow({ mergeState: 'merged' }), [], true],
+    ['自身的冲突还没人解决', loopRow({ mergeState: 'conflict-human' }), [], false],
+    [
+      '本轮有成员的冲突等人（只有 wrapper 能把它并进自己的工作树）',
+      loopRow(),
+      [member({ mergeState: 'conflict-human' })],
+      true,
+    ],
+    ['成员都已并入', loopRow(), [member({ mergeState: 'merged' })], false],
+    ['冲突在别的一轮', loopRow(), [member({ mergeState: 'conflict-human', iteration: 0 })], false],
+    [
+      '冲突在别的一代',
+      loopRow(),
+      [member({ mergeState: 'conflict-human', containerRunId: '00W' })],
+      false,
+    ],
+    [
+      '冲突在里层 wrapper 的成员上',
+      loopRow(),
+      [
+        member({ id: '01G', nodeId: 'gw', status: 'awaiting_human' }),
+        member({ containerRunId: '01G', mergeState: 'conflict-human' }),
+      ],
+      true,
+      nested,
+    ],
+  ]
+  for (const [what, wrapper, members, dispatchable, definition] of cases)
+    test(`${what} → ${dispatchable ? '放行' : '继续停着'}`, async () => {
+      expect(
+        await isDispatchable(
+          wrapper,
+          'wrapper-loop',
+          NO_FRESH,
+          [wrapper, ...members],
+          definition ?? LOOP_DEF,
+        ),
+      ).toBe(dispatchable)
+    })
+
+  test('叶子节点不受影响：停在评审 / 反问上的行不会因为 merge 状态放行', async () => {
+    const parked = run({ nodeId: 'worker', status: 'awaiting_human', mergeState: 'merged' })
+    expect(await isDispatchable(parked, 'agent-single', NO_FRESH, [parked], LOOP_DEF)).toBe(false)
+  })
+})
+
 describe('S-3 — wrapper-git ∋ review 被 approve 后复活（同型，已修）', () => {
   // git wrapper 的 inner 共享 wrapper 行自身的 iteration（dispatchFrontier.ts）；
   // progress 是 {kind:'git', baseline} 不含 iteration。这里把 wrapper 放在

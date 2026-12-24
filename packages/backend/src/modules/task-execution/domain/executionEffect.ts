@@ -38,6 +38,9 @@ export type TaskExecutionAttemptState = (typeof TASK_EXECUTION_ATTEMPT_STATES)[n
 export const APPLICATION_EVIDENCE = ['applied', 'definitely-not-applied', 'ambiguous'] as const
 export type ApplicationEvidence = (typeof APPLICATION_EVIDENCE)[number]
 
+/** The process runs on the platform: it outlives the daemon that started it, and the next daemon adopts it. */
+export const HOSTED_EXECUTION_RECOVERY_CLASS = 'crewstation-v3-execution'
+
 export const RETRY_AUTHORITIES = ['none', 'probe', 'convergent', 'transport-policy'] as const
 export type RetryAuthority = (typeof RETRY_AUTHORITIES)[number]
 

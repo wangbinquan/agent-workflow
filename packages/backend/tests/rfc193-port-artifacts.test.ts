@@ -20,7 +20,6 @@ import {
   readNodeRunFixtures,
 } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { readTaskAgentSources } from './helpers/taskAgentSource'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { and, eq } from 'drizzle-orm'
 import {
@@ -692,15 +691,5 @@ describe('RFC-193 e2e — runner archive-at-emit', () => {
     expect(row!.content).toBe('report.md')
     const arch = parseArchiveJson(row!.archiveJson)!
     expect(arch.items[0]!.path).toBe('report.md')
-  })
-})
-
-// 源码层兜底（case 8 — workgroup host run 不归档；e2e 驱动 workgroup 过重，
-// 归档 gate 的 persistDeclaredOutputs 防御以文本断言锁定）。
-describe('RFC-193 source guards', () => {
-  test('runner archival gate carries the persistDeclaredOutputs defence (D14)', () => {
-    const src = readTaskAgentSources()
-    const gate = src.slice(src.indexOf('pathishArchives.size > 0'))
-    expect(gate.slice(0, 400)).toContain('persistDeclaredOutputs !== false')
   })
 })

@@ -20,6 +20,7 @@ import type { NodeKind, WorkflowDefinition } from '@agent-workflow/shared'
 // graph to domain/wrapperGraph.ts.
 import {
   isDispatchable,
+  leavesHalfAChange,
   wrapperHasFreshInnerWork,
   wrapperRevivalEvidence,
 } from '../src/modules/task-execution/engine/scope/frontierRules'
@@ -686,5 +687,37 @@ describe('RFC-098 B3 — wrapperExternalUpstreamSources', () => {
       [],
     )
     expect(wrapperExternalUpstreamSources('lw', d).size).toBe(0)
+  })
+})
+
+// RFC-370: what a drive finds unpublished it commits, unless a part of it is the clean half of a conflict (until 2026-12
+// that half was published under the name of another node, while the person had the node in conflict repeated).
+describe('leavesHalfAChange', () => {
+  test('a conflict does while it waits for a person, a merge that is settled or never began does not', async () => {
+    for (const [mergeState, half] of [
+      ['conflict-human', true],
+      ['merged', false],
+      ['pending-merge', false],
+      ['isolating', false],
+      [null, false],
+    ] as const) {
+      const row = run({ mergeState })
+      expect([mergeState, await leavesHalfAChange(row, [row])]).toEqual([mergeState, half])
+    }
+  })
+
+  test('one that was given up does until a later run of its node has been merged', async () => {
+    const before = run({ id: 'before', mergeState: 'merged' })
+    const givenUp = run({ id: 'given-up', mergeState: 'abandoned' })
+    const other = run({ id: 'other', nodeId: 'm', mergeState: 'merged' })
+    for (const [again, half] of [
+      [[], true],
+      [[run({ id: 'again', status: 'running', mergeState: 'isolating' })], true],
+      [[run({ id: 'again', status: 'failed' })], true],
+      [[run({ id: 'again', mergeState: 'conflict-human' })], true],
+      [[run({ id: 'again', mergeState: 'merged' })], false],
+      [[run({ id: 'again' })], false],
+    ] as const)
+      expect(await leavesHalfAChange(givenUp, [before, givenUp, other, ...again])).toBe(half)
   })
 })

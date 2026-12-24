@@ -107,6 +107,7 @@ function fixture(snapshot: HostSnapshot = null) {
             if (loadError !== undefined) throw loadError
             return snapshot
           },
+          loadLeftovers: async () => ({ untakenRunIds: new Set(), askingRunIds: new Set() }),
           async apply() {
             return { committed: true, mintedRuns: [], failedRunIds: [] }
           },

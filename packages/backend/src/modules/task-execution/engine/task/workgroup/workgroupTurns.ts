@@ -8,6 +8,7 @@ import {
   WORKGROUP_TURN_MEMBER_NODE_ID,
   DEFAULT_PROTOCOL_RETRY_BUDGET,
   fenceUntrusted,
+  isDaemonInterruptionAbortReason,
   isTransientRuntimeFailure,
   WG_FC_CLAIM_BATCH_LIMIT,
   WG_LEADER_IDLE_NUDGE_LIMIT,
@@ -48,6 +49,7 @@ import type {
   WorkgroupTurnsOperations,
 } from '../../../application/ports/workgroupTurnsOperations'
 import { renderWgProtocolBlock, wgHostRolePorts } from '../../../domain/workgroup/protocol'
+import { deriveBudgetUsed, roundedModeOf } from '../../../domain/workgroup/roomProjection'
 import { buildSystemMessage } from '../../../domain/workgroup/systemMessages'
 import type { WorkgroupSystemTemplate } from '@agent-workflow/shared'
 import {
@@ -92,10 +94,22 @@ interface RejectedTurn {
 
 type TurnParse<T> = ParsedTurn<T> | RejectedTurn
 
+/** 回合跑在什么上面：宿主的能力，加上“此刻是不是 daemon 自己在停”——用户取消任务不算。 */
+interface TurnHost extends WorkgroupTurnHostOperations {
+  daemonStopping(): boolean
+}
+
 type HostTurnOutcome<T> =
   | Readonly<{ kind: 'done'; value: T; runId: string }>
   | Readonly<{ kind: 'awaiting'; runId: string }>
   | Readonly<{ kind: 'canceled'; runId: string }>
+  /**
+   * daemon 在停，这一轮没有结束。等着它的东西（卡片、没读完的消息）一样都不动，留成崩溃时的样子：下次启动按
+   * 这条 run 的下场决定——已经答完、只差合并的，答案还在库里，直接收下；没答完的，托管部署里它还在平台上跑、
+   * 会被接回来，单机上它停了、重新做一遍。
+   * 2026-12 以前这里与用户取消同路：卡片记成 canceled、消息记成已读，重启之后这份活再没有人做。
+   */
+  | Readonly<{ kind: 'interrupted'; runId: string }>
   | Readonly<{
       kind: 'failed'
       runId: string
@@ -114,7 +128,7 @@ type HostTurnOutcome<T> =
 interface HostTurnSpec<T> {
   readonly taskId: string
   readonly snapshot: WorkgroupTurnsSnapshot
-  readonly host: WorkgroupTurnHostOperations
+  readonly host: TurnHost
   readonly nodeId: string
   readonly agent: Agent
   readonly role: 'leader' | 'worker' | 'fc-member'
@@ -143,6 +157,32 @@ function maxMessageId(messages: readonly WorkgroupMessage[]): string {
   return max
 }
 
+/**
+ * 给出答案的那条 run 读到了房间里的哪一条。本次驱动里开跑的，提示词就是照这份快照写的，全部读过；接手来的不是——
+ * 它的提示词早就写好了，读到的是这一轮头一条 run 铸出之前的消息（那条 run 的 id 取自读快照的时刻，见铸 run 处）。
+ * 它干活期间人写进来的还没有人读过，算成已读就再也送不到了。
+ */
+function readPosition(
+  snapshot: WorkgroupTurnsSnapshot,
+  runId: string,
+  adopted: WorkgroupTurnHostRun | undefined,
+): string {
+  if (adopted === undefined || adopted.id !== runId || adopted.startedAt === null)
+    return maxMessageId(snapshot.messages)
+  const starts = snapshot.hostRuns.filter(
+    (run) =>
+      run.nodeId === adopted.nodeId &&
+      run.shardKey === adopted.shardKey &&
+      run.rerunCause !== 'wg-protocol-retry' &&
+      run.selection.sequence <= adopted.selection.sequence,
+  )
+  const first = starts.reduce(
+    (left, right) => (right.selection.sequence > left.selection.sequence ? right : left),
+    starts[0] ?? adopted,
+  )
+  return maxMessageId(snapshot.messages.filter((message) => message.id < first.id))
+}
+
 function memberAgent(
   snapshot: WorkgroupTurnsSnapshot,
   memberId: string,
@@ -166,24 +206,9 @@ function gateDeclared(state: WorkgroupTurnTaskState): boolean {
   )
 }
 
+/** 与房间页显示的是同一个数。 */
 function roundBudget(snapshot: WorkgroupTurnsSnapshot): number {
-  if (snapshot.config.mode === 'leader_worker') {
-    let stamped = 0
-    let unstamped = 0
-    for (const run of snapshot.hostRuns) {
-      if (run.nodeId !== WORKGROUP_TURN_LEADER_NODE_ID || run.status === 'canceled') continue
-      if (run.wgRound !== null) stamped = Math.max(stamped, run.wgRound)
-      else if (run.rerunCause !== 'wg-gate' && run.rerunCause !== 'wg-protocol-retry') unstamped++
-    }
-    return stamped + unstamped
-  }
-  return snapshot.hostRuns.filter(
-    (run) =>
-      run.nodeId === WORKGROUP_TURN_MEMBER_NODE_ID &&
-      run.status !== 'canceled' &&
-      run.status !== 'interrupted' &&
-      run.rerunCause !== 'wg-protocol-retry',
-  ).length
+  return deriveBudgetUsed(roundedModeOf(snapshot.config.mode) ?? 'free_collab', snapshot.hostRuns)
 }
 
 function messageRound(snapshot: WorkgroupTurnsSnapshot): number {
@@ -300,6 +325,11 @@ function mintedRun(
   return receipt.mintedRuns.find((run) => run.operationKey === operationKey) ?? null
 }
 
+/** 房间收下了这条 run 的答案，或者不再需要它。凡是给一轮收场的提交都带上这一笔，见 `take-host-answer`。 */
+function takeAnswer(runId: string): WorkgroupTurnLedgerOperation {
+  return { kind: 'take-host-answer', operationKey: `take-host-answer:${runId}`, runId }
+}
+
 /** 一次 executeHostTurn 的进度痕迹：出内部错误时据此决定卡片的起点状态与要终结的孤儿 run。 */
 interface HostTurnTrace {
   started: boolean
@@ -322,23 +352,7 @@ async function executeHostTurn<T>(
     return await runHostTurnAttempts(persistence, spec, trace)
   } catch (error) {
     const message = `internal error: ${error instanceof Error ? error.message : String(error)}`
-    if (trace.runIds.length > 0) {
-      const receipt = await commit(
-        persistence,
-        spec.taskId,
-        trace.runIds.map((runId) => ({
-          kind: 'fail-host-run' as const,
-          operationKey: `fail-host-run:${runId}`,
-          runId,
-          message,
-        })),
-      )
-      if (receipt.committed) {
-        for (const runId of receipt.failedRunIds ?? []) {
-          spec.host.broadcastNodeStatus?.(runId, spec.nodeId, 'failed')
-        }
-      }
-    }
+    await failPendingHostRuns(persistence, spec, trace.runIds, message)
     return {
       kind: 'failed',
       // 一条 run 都没铸出时用合成 id：只作为调用方账本操作的幂等键，不据此读写 node_runs。
@@ -347,6 +361,91 @@ async function executeHostTurn<T>(
       internal: { started: trace.started },
     }
   }
+}
+
+/** 把这些 run 里仍是 pending 的收成 failed；已经跑起来或收场了的不动。 */
+async function failPendingHostRuns(
+  persistence: WorkgroupTurnsPersistencePort,
+  turn: Pick<HostTurnSpec<unknown>, 'taskId' | 'host' | 'nodeId'>,
+  runIds: readonly string[],
+  message: string,
+): Promise<void> {
+  if (runIds.length === 0) return
+  const receipt = await commit(
+    persistence,
+    turn.taskId,
+    runIds.map((runId) => ({
+      kind: 'fail-host-run' as const,
+      operationKey: `fail-host-run:${runId}`,
+      runId,
+      message,
+    })),
+  )
+  if (!receipt.committed) return
+  for (const runId of receipt.failedRunIds ?? []) {
+    turn.host.broadcastNodeStatus?.(runId, turn.nodeId, 'failed')
+  }
+}
+
+/** 接手来的 run 还有没有卡片在等。已经答完的那种只认当初派给它的卡：别的卡它没有做过。 */
+function waitsForRun(card: WorkgroupTurnAssignment, run: WorkgroupTurnHostRun): boolean {
+  return run.status === 'done'
+    ? card.status === 'running' && card.nodeRunId === run.id
+    : !CLOSED_CARD_STATUSES.has(card.status)
+}
+
+/** 接手来的 run 已经没有卡片在等它：收掉它。留着不收，驱动每一圈都会再捡到它，永远转下去。 */
+async function endRunWithoutCard(
+  persistence: WorkgroupTurnsPersistencePort,
+  input: { readonly snapshot: WorkgroupTurnsSnapshot; readonly host: TurnHost },
+  run: WorkgroupTurnHostRun,
+): Promise<DriveStep> {
+  if (run.status === 'done') {
+    await commit(persistence, input.snapshot.taskId, [takeAnswer(run.id)])
+    return { kind: 'progress' }
+  }
+  await failPendingHostRuns(
+    persistence,
+    { taskId: input.snapshot.taskId, host: input.host, nodeId: run.nodeId },
+    [run.id],
+    'no card waits for this run any more',
+  )
+  return { kind: 'progress' }
+}
+
+async function askHost<T>(
+  persistence: WorkgroupTurnsPersistencePort,
+  spec: HostTurnSpec<T>,
+  run: WorkgroupTurnMintedRun,
+  errorNotice: string | null,
+): Promise<WorkgroupTurnHostResult> {
+  // RFC-207 §3.7.2 — resolve ONCE per attempt and feed BOTH the protocol block (whether to
+  // invite an ask-back) and clarifyEnabled (whether to accept one); split derivations invite
+  // questions the gate then rejects. RFC-359 T7e：判定由 persistence 端口给出，两 provider 同一份。
+  const clarifyAllowed = await persistence.clarifyAllowed({
+    taskId: spec.taskId,
+    nodeId: spec.nodeId,
+    shardKey: spec.shardKey,
+    members: spec.snapshot.config.members,
+    clarifyBudget: spec.snapshot.config.clarifyBudget,
+  })
+  const protocolRole = spec.role === 'fc-member' ? 'fc_member' : spec.role
+  const batch = spec.batchCount === undefined ? null : { count: spec.batchCount }
+  return await spec.host.runHost({
+    nodeRunId: run.runId,
+    nodeId: spec.nodeId,
+    agent: spec.agent,
+    promptTemplate: spec.prompt(run.envelopeNonce, errorNotice),
+    workgroupProtocolBlock: renderWgProtocolBlock(
+      protocolRole,
+      spec.snapshot.config,
+      run.envelopeNonce,
+      clarifyAllowed,
+      batch,
+    ),
+    clarifyEnabled: clarifyAllowed,
+    hostOutputPorts: wgHostRolePorts(protocolRole, batch),
+  })
 }
 
 async function runHostTurnAttempts<T>(
@@ -368,9 +467,12 @@ async function runHostTurnAttempts<T>(
   // 采纳来的那条已经占住 retryBase，因此偏移从 1 起。
   let freshMintOffset = adopted === undefined ? 0 : 1
   let transientRetryPending = false
+  /** 答案不合协议、要重新问的那条 run：重试铸出来的同一笔提交里把它的答案收走。 */
+  let rejectedRunId: string | null = null
   let attempt = 0
   while (attempt <= maxProtocolRetries) {
     let run: WorkgroupTurnMintedRun
+    const ended = attempt === 0 && adopted?.status === 'done'
     if (adopted !== undefined && attempt === 0) {
       const prepared = await commit(persistence, spec.taskId, spec.firstStartOperations(adopted.id))
       if (!prepared.committed) return { kind: 'lost' }
@@ -381,10 +483,11 @@ async function runHostTurnAttempts<T>(
         envelopeNonce: adopted.envelopeNonce,
       }
     } else {
-      const runId = ulid()
-      const operationKey = `mint-host-run:${runId}`
       // 瞬态重跑不增加协议 attempt，但卡片已处于 running；此时只改指新 run，不能重做派单认领。
       const isFirstStart = attempt === 0 && !transientRetryPending
+      // 一轮的头一条 run 的 id 取自读快照的时刻：比它小的消息正是提示词里有的那些（`readPosition`）。
+      const runId = isFirstStart ? ulid(spec.snapshot.readAt) : ulid()
+      const operationKey = `mint-host-run:${runId}`
       const started = await commit(persistence, spec.taskId, [
         {
           kind: 'mint-host-run',
@@ -404,6 +507,7 @@ async function runHostTurnAttempts<T>(
           wgRound: spec.wgRound,
         },
         ...(isFirstStart ? spec.firstStartOperations(runId) : spec.retryStartOperations(runId)),
+        ...(rejectedRunId === null ? [] : [takeAnswer(rejectedRunId)]),
       ])
       const minted = mintedRun(started, operationKey)
       if (minted === null) return { kind: 'lost' }
@@ -416,35 +520,13 @@ async function runHostTurnAttempts<T>(
     }
     adopted = undefined
     transientRetryPending = false
+    rejectedRunId = null
     lastRunId = run.runId
-    // RFC-207 §3.7.2 — resolve ONCE per attempt and feed BOTH the protocol block (whether to
-    // invite an ask-back) and clarifyEnabled (whether to accept one); split derivations invite
-    // questions the gate then rejects. RFC-359 T7e：判定由 persistence 端口给出，两 provider 同一份。
-    const clarifyAllowed = await persistence.clarifyAllowed({
-      taskId: spec.taskId,
-      nodeId: spec.nodeId,
-      shardKey: spec.shardKey,
-      members: spec.snapshot.config.members,
-      clarifyBudget: spec.snapshot.config.clarifyBudget,
-    })
-    const protocolRole = spec.role === 'fc-member' ? 'fc_member' : spec.role
-    const batch = spec.batchCount === undefined ? null : { count: spec.batchCount }
-    const result: WorkgroupTurnHostResult = await spec.host.runHost({
-      nodeRunId: run.runId,
-      nodeId: spec.nodeId,
-      agent: spec.agent,
-      promptTemplate: spec.prompt(run.envelopeNonce, errorNotice),
-      workgroupProtocolBlock: renderWgProtocolBlock(
-        protocolRole,
-        spec.snapshot.config,
-        run.envelopeNonce,
-        clarifyAllowed,
-        batch,
-      ),
-      clarifyEnabled: clarifyAllowed,
-      hostOutputPorts: wgHostRolePorts(protocolRole, batch),
-    })
-    if (result.status === 'canceled') return { kind: 'canceled', runId: run.runId }
+    const result = ended
+      ? await spec.host.finishedTurn(run.runId)
+      : await askHost(persistence, spec, run, errorNotice)
+    if (result.status === 'canceled')
+      return { kind: spec.host.daemonStopping() ? 'interrupted' : 'canceled', runId: run.runId }
     if (result.status === 'awaiting') return { kind: 'awaiting', runId: run.runId }
     if (result.status === 'failed') {
       const message = result.errorMessage ?? 'workgroup host run failed'
@@ -485,6 +567,7 @@ async function runHostTurnAttempts<T>(
       return { kind: 'protocol-exhausted', runId: run.runId, errors: parsed.errors }
     }
     errorNotice = parsed.errors.map((error) => `- ${error}`).join('\n')
+    rejectedRunId = run.runId
     attempt += 1
   }
   return { kind: 'failed', runId: lastRunId, message: 'workgroup turn retry budget exhausted' }
@@ -777,14 +860,22 @@ function assignmentFailureOperations(input: {
   return operations
 }
 
+const CLOSED_CARD_STATUSES: ReadonlySet<WorkgroupAssignmentStatus> = new Set([
+  'done',
+  'failed',
+  'canceled',
+])
+
 async function driveAssignmentTurn(input: {
   readonly persistence: WorkgroupTurnsPersistencePort
   readonly snapshot: WorkgroupTurnsSnapshot
-  readonly host: WorkgroupTurnHostOperations
+  readonly host: TurnHost
   readonly assignment: WorkgroupTurnAssignment
   readonly adoptedRun?: WorkgroupTurnHostRun
   readonly registerMint?: (runId: string) => void
 }): Promise<DriveStep> {
+  if (input.adoptedRun !== undefined && !waitsForRun(input.assignment, input.adoptedRun))
+    return await endRunWithoutCard(input.persistence, input, input.adoptedRun)
   const memberId = input.assignment.assigneeMemberId
   if (memberId === null) return { kind: 'lost' }
   const projection = memberAgent(input.snapshot, memberId)
@@ -855,6 +946,7 @@ async function driveAssignmentTurn(input: {
     },
   })
   if (outcome.kind === 'lost') return { kind: 'lost' }
+  if (outcome.kind === 'interrupted') return { kind: 'progress' }
   if (outcome.kind === 'canceled') {
     const receipt = await commit(input.persistence, input.snapshot.taskId, [
       transitionAssignment({
@@ -863,6 +955,7 @@ async function driveAssignmentTurn(input: {
         from: 'running',
         to: 'canceled',
       }),
+      takeAnswer(outcome.runId),
     ])
     return receipt.committed ? { kind: 'progress' } : { kind: 'lost' }
   }
@@ -874,6 +967,7 @@ async function driveAssignmentTurn(input: {
         from: 'running',
         to: 'awaiting_human',
       }),
+      takeAnswer(outcome.runId),
     ])
     return receipt.committed ? { kind: 'progress' } : { kind: 'lost' }
   }
@@ -891,10 +985,8 @@ async function driveAssignmentTurn(input: {
       outcome.kind === 'failed' && outcome.internal?.started === false
         ? input.assignment.status
         : 'running'
-    const receipt = await commit(
-      input.persistence,
-      input.snapshot.taskId,
-      assignmentFailureOperations({
+    const receipt = await commit(input.persistence, input.snapshot.taskId, [
+      ...assignmentFailureOperations({
         snapshot: input.snapshot,
         assignment: input.assignment,
         from,
@@ -902,7 +994,8 @@ async function driveAssignmentTurn(input: {
         keyPrefix: `assignment-host-failed:${input.assignment.id}:${outcome.runId}`,
         ...(outcome.kind === 'protocol-exhausted' ? { protocolViolation: true } : {}),
       }),
-    )
+      takeAnswer(outcome.runId),
+    ])
     return receipt.committed ? { kind: 'progress' } : { kind: 'lost' }
   }
   const switches = resolveWorkgroupSwitches(
@@ -943,13 +1036,14 @@ async function driveAssignmentTurn(input: {
       to: 'done',
       set: { resultMessageId: resultMessage.id },
     }),
+    takeAnswer(outcome.runId),
   ]
   if (input.snapshot.config.mode === 'leader_worker') {
     operations.push(
       cursorOperation(
         `assignment-cursor:${outcome.runId}`,
         memberId,
-        maxMessageId(input.snapshot.messages),
+        readPosition(input.snapshot, outcome.runId, input.adoptedRun),
       ),
     )
   }
@@ -1078,7 +1172,7 @@ function batchSettleOperations(input: {
 async function driveBatchTurn(input: {
   readonly persistence: WorkgroupTurnsPersistencePort
   readonly snapshot: WorkgroupTurnsSnapshot
-  readonly host: WorkgroupTurnHostOperations
+  readonly host: TurnHost
   readonly memberId: string
   readonly candidateIds: readonly string[]
   readonly adoptedRun?: WorkgroupTurnHostRun
@@ -1087,13 +1181,17 @@ async function driveBatchTurn(input: {
   const cards = input.candidateIds.flatMap((id) => {
     const card = input.snapshot.assignments.find((candidate) => candidate.id === id)
     if (card === undefined) return []
+    if (input.adoptedRun !== undefined && !waitsForRun(card, input.adoptedRun)) return []
     if (card.status === 'open') return [card]
     if (card.assigneeMemberId !== input.memberId) return []
     if (card.status === 'dispatched' || card.status === 'running') return [card]
     if (card.status === 'awaiting_human' && input.adoptedRun !== undefined) return [card]
     return []
   })
-  if (cards.length === 0) return { kind: 'progress' }
+  if (cards.length === 0)
+    return input.adoptedRun === undefined
+      ? { kind: 'progress' }
+      : await endRunWithoutCard(input.persistence, input, input.adoptedRun)
   const projection = memberAgent(input.snapshot, input.memberId)
   if (projection === null) {
     const operations: WorkgroupTurnLedgerOperation[] = [
@@ -1221,12 +1319,11 @@ async function driveBatchTurn(input: {
     },
   })
   if (outcome.kind === 'lost') return { kind: 'lost' }
+  if (outcome.kind === 'interrupted') return { kind: 'progress' }
   if (outcome.kind === 'canceled' || outcome.kind === 'awaiting') {
     const to = outcome.kind === 'canceled' ? 'canceled' : 'awaiting_human'
-    const receipt = await commit(
-      input.persistence,
-      input.snapshot.taskId,
-      cards.map((card) =>
+    const receipt = await commit(input.persistence, input.snapshot.taskId, [
+      ...cards.map((card) =>
         transitionAssignment({
           key: `batch-${to}:${card.id}:${outcome.runId}`,
           assignmentId: card.id,
@@ -1234,7 +1331,8 @@ async function driveBatchTurn(input: {
           to,
         }),
       ),
-    )
+      takeAnswer(outcome.runId),
+    ])
     return receipt.committed ? { kind: 'progress' } : { kind: 'lost' }
   }
   if (outcome.kind === 'failed' || outcome.kind === 'clarify-forbidden-exhausted') {
@@ -1255,6 +1353,7 @@ async function driveBatchTurn(input: {
           },
         }),
       ),
+      takeAnswer(outcome.runId),
     ]
     // RFC-369 §4.4 —— 开跑提交没落库的内部错误：卡片还停在认领前的状态，按实际状态落 failed。认领中的
     // open 卡先 `open → dispatched` 并 **bump** 尝试次数（与 agent-missing 分支同形）——不 bump 的话
@@ -1296,7 +1395,7 @@ async function driveBatchTurn(input: {
     input.snapshot.config.mode,
     input.snapshot.config.switches,
   )
-  const operations: WorkgroupTurnLedgerOperation[] = []
+  const operations: WorkgroupTurnLedgerOperation[] = [takeAnswer(outcome.runId)]
   if (outcome.kind === 'protocol-exhausted') {
     operations.push(
       ...batchSettleOperations({
@@ -1415,7 +1514,7 @@ export function messageTurnBoundary(
 async function driveMessageTurn(input: {
   readonly persistence: WorkgroupTurnsPersistencePort
   readonly snapshot: WorkgroupTurnsSnapshot
-  readonly host: WorkgroupTurnHostOperations
+  readonly host: TurnHost
   readonly memberId: string
   readonly initial: boolean
   readonly adoptedRun?: WorkgroupTurnHostRun
@@ -1445,6 +1544,8 @@ async function driveMessageTurn(input: {
         boundary.maxId,
       ),
     ])
+    if (input.adoptedRun !== undefined)
+      return await endRunWithoutCard(input.persistence, input, input.adoptedRun)
     return receipt.committed ? { kind: 'progress' } : { kind: 'lost' }
   }
   const round = messageRound(input.snapshot)
@@ -1478,7 +1579,7 @@ async function driveMessageTurn(input: {
     retryStartOperations: () => [],
     prompt: (nonce) =>
       composeMemberPrompt(input.snapshot, input.memberId, null, nonce) +
-      (input.initial ? `\n\n${FC_INITIAL_PLANNING_BLOCK}` : ''),
+      (input.initial ? `\n\n${initialPlanningBlock(input.snapshot)}` : ''),
     parse: (outputs) => {
       const raw = outputs[WG_PORT_MESSAGES]
       const messages: ReturnType<typeof parseWgMessagesPort> =
@@ -1496,12 +1597,14 @@ async function driveMessageTurn(input: {
     },
   })
   if (outcome.kind === 'lost') return { kind: 'lost' }
+  if (outcome.kind === 'interrupted') return { kind: 'progress' }
   const operations: WorkgroupTurnLedgerOperation[] = [
     cursorOperation(
       `message-cursor:${input.memberId}:${boundary.maxId}:${outcome.runId}`,
       input.memberId,
       boundary.maxId,
     ),
+    takeAnswer(outcome.runId),
   ]
   if (
     outcome.kind === 'failed' ||
@@ -1684,6 +1787,33 @@ function trailingNudgeCount(messages: readonly WorkgroupMessage[]): number {
   return count
 }
 
+/**
+ * 自由协作组里，规划到一半被重启打断的成员：别人的计划已经在了，他的还没有。规划一直到有人领第一张卡为止——全员先
+ * 规划完才开始领卡，所以那之后不会再有欠着的规划。
+ */
+function interruptedPlanners(
+  snapshot: WorkgroupTurnsSnapshot,
+  inflight: InflightTurns,
+): readonly string[] {
+  const turns = new Map<string, WorkgroupTurnHostRun[]>()
+  for (const run of snapshot.hostRuns) {
+    if (run.nodeId !== WORKGROUP_TURN_MEMBER_NODE_ID) continue
+    const message = run.shardKey === null ? null : parseMsgShardKey(run.shardKey)
+    if (message === null) return []
+    const known = turns.get(message.memberId)
+    if (known === undefined) turns.set(message.memberId, [run])
+    else known.push(run)
+  }
+  return agentMemberIds(snapshot).filter((memberId) => {
+    const own = turns.get(memberId)
+    return (
+      own !== undefined &&
+      own.every((run) => run.status === 'interrupted') &&
+      !inflight.messageTurnMemberIds.has(memberId)
+    )
+  })
+}
+
 export function deriveWakeSet(snapshot: WorkgroupTurnsSnapshot, inflight: InflightTurns): WakeSet {
   if (snapshot.state.gateStatus === 'awaiting_confirmation') {
     return { items: [], capExceeded: false }
@@ -1759,6 +1889,11 @@ export function deriveWakeSet(snapshot: WorkgroupTurnsSnapshot, inflight: Inflig
     }
     return { items, capExceeded }
   }
+  for (const memberId of interruptedPlanners(snapshot, inflight)) {
+    if (budgetUsed + items.length >= snapshot.config.maxRounds) break
+    items.push({ kind: 'fc-initial', memberId })
+  }
+  if (items.length > 0) return { items, capExceeded: false }
   if (inflight.initialPlanningMemberIds.size > 0) {
     return { items: [], capExceeded: false }
   }
@@ -1962,7 +2097,7 @@ function markAdoptedRun(
 async function driveWakeItem(input: {
   readonly persistence: WorkgroupTurnsPersistencePort
   readonly snapshot: WorkgroupTurnsSnapshot
-  readonly host: WorkgroupTurnHostOperations
+  readonly host: TurnHost
   readonly item: WakeItem
   readonly registerMint: (runId: string) => void
 }): Promise<DriveStep> {
@@ -2024,10 +2159,17 @@ export function isLeaderWrapUpContinuation(snapshot: WorkgroupTurnsSnapshot): bo
   )
 }
 
+/** 接手来的领队 run 算不算收尾轮：盖过轮次的看它自己是第几轮——封顶那一轮不是收尾，它派出的活有效。 */
+function adoptedRunWrapsUp(snapshot: WorkgroupTurnsSnapshot, run: WorkgroupTurnHostRun): boolean {
+  return run.wgRound === null
+    ? isLeaderWrapUpContinuation(snapshot)
+    : run.wgRound > snapshot.config.maxRounds && hasSalvageableWork(snapshot)
+}
+
 async function driveAdoptedRun(input: {
   readonly persistence: WorkgroupTurnsPersistencePort
   readonly snapshot: WorkgroupTurnsSnapshot
-  readonly host: WorkgroupTurnHostOperations
+  readonly host: TurnHost
   readonly run: WorkgroupTurnHostRun
   readonly registerMint: (runId: string) => void
 }): Promise<DriveStep> {
@@ -2037,7 +2179,7 @@ async function driveAdoptedRun(input: {
       snapshot: input.snapshot,
       host: input.host,
       adoptedRun: input.run,
-      wrapUp: isLeaderWrapUpContinuation(input.snapshot),
+      wrapUp: adoptedRunWrapsUp(input.snapshot, input.run),
       registerMint: input.registerMint,
     })
   }
@@ -2049,7 +2191,10 @@ async function driveAdoptedRun(input: {
       snapshot: input.snapshot,
       host: input.host,
       memberId: message.memberId,
-      initial: false,
+      // 自由协作组的消息回合只有两种来历：被人点名，或者开局规划。
+      initial:
+        input.snapshot.config.mode === 'free_collab' &&
+        messageTurnBoundary(input.snapshot, message.memberId, input.run).triggerId === null,
       adoptedRun: input.run,
       registerMint: input.registerMint,
     })
@@ -2310,6 +2455,10 @@ async function reviveKilledClarifyContinuations(
 async function reconcileRunningAssignments(
   persistence: WorkgroupTurnsPersistencePort,
   snapshot: WorkgroupTurnsSnapshot,
+  /** 已经答完、答案还没有人收的 run：它们的卡由驱动接着收场，这里不动。 */
+  untakenRunIds: ReadonlySet<string>,
+  /** 问了人、还在等回答的 run。 */
+  askingRunIds: ReadonlySet<string>,
 ): Promise<void> {
   const operations: WorkgroupTurnLedgerOperation[] = []
   for (const assignment of snapshot.assignments) {
@@ -2318,10 +2467,24 @@ async function reconcileRunningAssignments(
       assignment.nodeRunId === null
         ? undefined
         : snapshot.hostRuns.find((run) => run.id === assignment.nodeRunId)
-    const byShard = snapshot.hostRuns.filter(
-      (run) => run.nodeId === WORKGROUP_TURN_MEMBER_NODE_ID && run.shardKey === assignment.id,
+    if (direct !== undefined && untakenRunIds.has(direct.id)) continue
+    if (direct !== undefined && askingRunIds.has(direct.id)) {
+      operations.push(
+        transitionAssignment({
+          key: `reconcile-asking:${assignment.id}`,
+          assignmentId: assignment.id,
+          from: 'running',
+          to: 'awaiting_human',
+        }),
+      )
+      continue
+    }
+    const shardKey = direct?.shardKey ?? assignment.id
+    const onShard = snapshot.hostRuns.filter(
+      (run) => run.nodeId === WORKGROUP_TURN_MEMBER_NODE_ID && run.shardKey === shardKey,
     )
-    const latest = direct ?? byShard.find((run) => run.selection.current)
+    // 回答铸出来的续跑不改卡上的指向，但接着做这张卡的是它。
+    const latest = onShard.find((run) => run.selection.legacyGroupCurrent) ?? direct
     const verdict = decideAssignmentReconcile(latest?.status)
     if (verdict === 'none') continue
     operations.push(
@@ -2431,6 +2594,20 @@ const FC_INITIAL_PLANNING_BLOCK = [
   'wg_result.',
 ].join('\n')
 
+/** 被重启打断、晚一步规划的成员：任务单上已经有别人的计划，不能再说它是空的。 */
+const FC_LATE_PLANNING_BLOCK = [
+  '## Initial planning turn',
+  '',
+  'Teammates have already added tasks to the shared task list. Break what',
+  'is still missing from the group goal into concrete tasks (wg_tasks_add)',
+  '— check the blackboard first to avoid duplicating what they proposed.',
+  'You may also record findings via wg_result.',
+].join('\n')
+
+function initialPlanningBlock(snapshot: WorkgroupTurnsSnapshot): string {
+  return snapshot.assignments.length === 0 ? FC_INITIAL_PLANNING_BLOCK : FC_LATE_PLANNING_BLOCK
+}
+
 /** 触顶那一轮的领队块——与合一前 SQLite 的 `leaderWorker` 逐字相同。 */
 const LEADER_WRAP_UP_BLOCK =
   '\n\n## FINAL round — the round cap has been reached\n\nThis is your LAST turn. Do NOT dispatch new work (there are no rounds left to run it). ' +
@@ -2465,6 +2642,12 @@ export function createWorkgroupTurnsOperations(
     async drive(
       input: Parameters<WorkgroupTurnsOperations['drive']>[0],
     ): Promise<WorkgroupTurnsDriveOutcome> {
+      const host: TurnHost = {
+        ...input.host,
+        daemonStopping: () => isDaemonInterruptionAbortReason(input.signal?.reason),
+      }
+      // 先读它，再读快照：两次读之间人回答了问题，快照里就有那条续跑，卡片照常交给它。
+      const leftovers = await persistence.loadLeftovers(input.taskId)
       const first = await persistence.load(input.taskId)
       if (first === null || first.config.mode === 'dynamic_workflow') {
         return {
@@ -2500,11 +2683,19 @@ export function createWorkgroupTurnsOperations(
           }),
         })
       }
+      // 没有人收的答案里，只有每一轮最新的那条还有用。
+      const untaken = new Set(
+        first.hostRuns
+          .filter((run) => leftovers.untakenRunIds.has(run.id) && run.selection.legacyGroupCurrent)
+          .map((run) => run.id),
+      )
+      for (const runId of leftovers.untakenRunIds)
+        if (!untaken.has(runId)) initialOperations.push(takeAnswer(runId))
       await commit(persistence, input.taskId, initialOperations)
       // RFC-187 T13：先把重启杀掉的已回答澄清续跑复活，再收 running 卡——两者都是「进门先收拾
       // 上一轮的残局」，顺序与合一前 legacy engine 的入口一致。
       await reviveKilledClarifyContinuations(persistence, first, input.log)
-      await reconcileRunningAssignments(persistence, first)
+      await reconcileRunningAssignments(persistence, first, untaken, leftovers.askingRunIds)
 
       const inflightState: InflightTurns = {
         leaderRunning: false,
@@ -2549,17 +2740,20 @@ export function createWorkgroupTurnsOperations(
             },
           }
         }
-        const adoptable = snapshot.hostRuns.filter(
-          (run) =>
-            run.status === 'pending' && !inflight.has(`run:${run.id}`) && !mintedHere.has(run.id),
+        const adoptable = snapshot.hostRuns.filter((run) =>
+          run.status === 'pending'
+            ? !inflight.has(`run:${run.id}`) && !mintedHere.has(run.id)
+            : untaken.has(run.id),
         )
+        // 上一次驱动留下的答案只在第一圈收；收不下的（提交落空）留给下一次驱动。
+        untaken.clear()
         for (const run of adoptable) {
           const key = `run:${run.id}`
           markAdoptedRun(inflightState, snapshot, run, true)
           const pending = driveAdoptedRun({
             persistence,
             snapshot,
-            host: input.host,
+            host,
             run,
             registerMint,
           })
@@ -2597,7 +2791,7 @@ export function createWorkgroupTurnsOperations(
           const pending = driveWakeItem({
             persistence,
             snapshot,
-            host: input.host,
+            host,
             item,
             registerMint,
           })
@@ -2776,7 +2970,7 @@ interface LeaderTurnValue {
 async function driveLeaderTurn(input: {
   readonly persistence: WorkgroupTurnsPersistencePort
   readonly snapshot: WorkgroupTurnsSnapshot
-  readonly host: WorkgroupTurnHostOperations
+  readonly host: TurnHost
   readonly adoptedRun?: WorkgroupTurnHostRun
   readonly wrapUp: boolean
   readonly registerMint?: (runId: string) => void
@@ -2906,7 +3100,7 @@ async function driveLeaderTurn(input: {
     },
   })
   if (outcome.kind === 'lost') return { kind: 'lost' }
-  if (outcome.kind === 'canceled') {
+  if (outcome.kind === 'canceled' || outcome.kind === 'interrupted') {
     return { kind: 'terminal', outcome: { kind: 'canceled' } }
   }
   if (outcome.kind === 'awaiting') return { kind: 'progress' }
@@ -2917,30 +3111,35 @@ async function driveLeaderTurn(input: {
       cursorOperation(
         `leader-clarify-suppressed:${outcome.runId}`,
         leaderId,
-        maxMessageId(input.snapshot.messages),
+        readPosition(input.snapshot, outcome.runId, input.adoptedRun),
       ),
+      takeAnswer(outcome.runId),
     ])
     return receipt.committed ? { kind: 'progress' } : { kind: 'lost' }
   }
   if (outcome.kind === 'failed' || outcome.kind === 'protocol-exhausted') {
     const detail =
       outcome.kind === 'failed' ? outcome.message : `protocol: ${outcome.errors.join('; ')}`
-    if (outcome.kind === 'failed' && outcome.internal !== undefined) {
+    await commit(input.persistence, input.snapshot.taskId, [
       // RFC-369 §4.4 —— 领队内部错误：房间里补一条内部错误消息（与驱动 catch 分支同一模板），再让任务失败。
-      await commit(input.persistence, input.snapshot.taskId, [
-        createMessage(
-          `internal-error:leader:${outcome.runId}`,
-          messageDraft({
-            round: messageRound(input.snapshot),
-            authorKind: 'system',
-            kind: 'system',
-            bodyMd: `workgroup turn leader failed internally: ${outcome.message}`,
-            templateKey: 'internalDriveError',
-            templateParams: { item: 'leader', detail: outcome.message },
-          }),
-        ),
-      ])
-    }
+      ...(outcome.kind === 'failed' && outcome.internal !== undefined
+        ? [
+            createMessage(
+              `internal-error:leader:${outcome.runId}`,
+              messageDraft({
+                round: messageRound(input.snapshot),
+                authorKind: 'system',
+                kind: 'system',
+                bodyMd: `workgroup turn leader failed internally: ${outcome.message}`,
+                templateKey: 'internalDriveError',
+                templateParams: { item: 'leader', detail: outcome.message },
+              }),
+            ),
+          ]
+        : []),
+      // 收不进来的答案不能留着：任务恢复之后会把它当成没人收的，再失败一次。
+      takeAnswer(outcome.runId),
+    ])
     return {
       kind: 'terminal',
       outcome: {
@@ -3012,8 +3211,13 @@ async function driveLeaderTurn(input: {
     )
     dispatchIndex++
   }
+  const readTo = readPosition(input.snapshot, outcome.runId, input.adoptedRun)
   for (const assignment of input.snapshot.assignments) {
-    if (assignment.status === 'delivered') {
+    // 接手来的那一轮只看过它的提示词里有的交付；之后交的留给下一轮。
+    if (
+      assignment.status === 'delivered' &&
+      (assignment.resultMessageId === null || assignment.resultMessageId <= readTo)
+    ) {
       operations.push(
         transitionAssignment({
           key: `leader-consume-delivery:${assignment.id}`,
@@ -3054,11 +3258,8 @@ async function driveLeaderTurn(input: {
     })
   }
   operations.push(
-    cursorOperation(
-      `leader-cursor:${outcome.runId}`,
-      leaderId,
-      maxMessageId(input.snapshot.messages),
-    ),
+    cursorOperation(`leader-cursor:${outcome.runId}`, leaderId, readTo),
+    takeAnswer(outcome.runId),
   )
   const receipt = await commit(input.persistence, input.snapshot.taskId, operations)
   return receipt.committed ? { kind: 'progress' } : { kind: 'lost' }

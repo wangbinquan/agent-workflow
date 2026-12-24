@@ -15,6 +15,31 @@ import type {
 } from '../../../application/ports/scriptNodeExecution'
 import type { ScriptAttemptArgs, ScriptAttemptOutcome } from './types'
 
+/** A stop, a provider switch or a cancel has cut the attempt short: nothing about the script has failed. */
+async function endCutShort(
+  ports: ScriptNodeExecutionPorts,
+  a: ScriptAttemptArgs,
+  ended?: { readonly exitCode: number | null; settle(): Promise<void> },
+): Promise<ScriptAttemptOutcome> {
+  const interrupted = isDaemonInterruptionAbortReason(a.signal?.reason)
+  const to = interrupted ? 'interrupted' : 'canceled'
+  await ports.ledger.setNodeRunStatus({
+    nodeRunId: a.nodeRunId,
+    to,
+    allowedFrom: ended === undefined ? ['pending', 'running'] : ['running'],
+    reason: 'script-aborted',
+    extra: {
+      identity: {
+        finishedAt: Date.now(),
+        ...(ended === undefined ? {} : { exitCode: ended.exitCode }),
+      },
+    },
+  })
+  await ended?.settle()
+  ports.status.broadcastNodeStatus(ports.task.taskId, a.nodeRunId, a.node.id, to)
+  return { kind: 'canceled', message: interrupted ? 'daemon-shutdown' : 'canceled' }
+}
+
 /** One attempt: dependencies -> spawn -> ports -> terminal row. */
 export async function runOneScriptAttempt(
   ports: ScriptNodeExecutionPorts,
@@ -65,6 +90,7 @@ export async function runOneScriptAttempt(
         log,
       })
     } catch (err) {
+      if (signal?.aborted === true) return await endCutShort(ports, a)
       const detail = err instanceof ScriptDepsInstallError ? err.detail : String(err)
       const message = err instanceof Error ? err.message : String(err)
       await ports.ledger.setNodeRunStatus({
@@ -192,29 +218,14 @@ export async function runOneScriptAttempt(
     log,
   })
 
-  if (outcome.result.outcome === 'aborted') {
-    const daemonShutdown = isDaemonInterruptionAbortReason(signal?.reason)
-    await ports.ledger.setNodeRunStatus({
-      nodeRunId: a.nodeRunId,
-      to: daemonShutdown ? 'interrupted' : 'canceled',
-      allowedFrom: ['running'],
-      reason: 'script-aborted',
-      extra: {
-        identity: {
-          finishedAt: Date.now(),
-          exitCode: outcome.result.exitCode,
-        },
+  if (outcome.result.outcome === 'aborted' || outcome.result.outcome === 'detached')
+    return await endCutShort(ports, a, {
+      exitCode: outcome.result.exitCode,
+      // The effect of a script that goes on stays open for the next service's recovery to hand off.
+      settle: async () => {
+        if (outcome.result.outcome === 'aborted') await processEffect?.settle(outcome.result)
       },
     })
-    await processEffect?.settle(outcome.result)
-    ports.status.broadcastNodeStatus(
-      taskId,
-      a.nodeRunId,
-      a.node.id,
-      daemonShutdown ? 'interrupted' : 'canceled',
-    )
-    return { kind: 'canceled', message: daemonShutdown ? 'daemon-shutdown' : 'canceled' }
-  }
 
   if (outcome.result.truncated.stdout) {
     await ports.ledger.appendEvent({

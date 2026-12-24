@@ -184,9 +184,9 @@ describe('RFC-287 T9 ② — 装配散写的终局灭绝锁（三处显式挖洞
     expect(bodyOf('export async function createOrRebuildWrapperIso(')).toContain(
       'createIsoUnderLock(',
     )
-    // ③ 恢复 replay 段：它复原的是**别人已落库的** node_tree，不铸行也不进窗口。
+    // ③ 恢复 replay 段：它复原的是**别人已落库的** node_tree，不铸行也不进窗口。两种重放共用一段收尾（清工作区在那里）。
     const replay = EXECUTION_MERGE_RECOVERY.slice(
-      EXECUTION_MERGE_RECOVERY.indexOf('pending-merge replay'),
+      EXECUTION_MERGE_RECOVERY.indexOf('async function settleCompletion('),
       EXECUTION_MERGE_RECOVERY.indexOf('conflict-human resume: human resolution merged back'),
     )
     expect(replay.length).toBeGreaterThan(0)

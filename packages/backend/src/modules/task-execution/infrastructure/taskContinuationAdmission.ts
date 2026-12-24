@@ -187,6 +187,34 @@ export async function submitCanonicalTaskExecutionIntent(
   return { intentId, state: 'pending', idempotent: false, requestHash: hash }
 }
 
+/** 这一段 lineage 里结局未知、要等人发话才能重放的操作；没有人发话，续跑准入就拒绝。 */
+export async function undecidedReplays(
+  tx: PersistenceTx,
+  scope: ReturnType<typeof canonicalTaskLineageScope>,
+) {
+  const { taskExecutionLineageOperationRecords } = tablesOf(tx)
+  const retained = await tx
+    .select()
+    .from(taskExecutionLineageOperationRecords)
+    .where(
+      and(
+        eq(taskExecutionLineageOperationRecords.recordKind, 'replay-decision'),
+        eq(taskExecutionLineageOperationRecords.executionLineageId, scope.executionLineageId),
+        eq(taskExecutionLineageOperationRecords.decisionState, 'requires-actor'),
+      ),
+    )
+  return retained.filter((decision) => {
+    try {
+      return lineagePathHasPrefix(decodeLineageSlotPath(decision.slotPathJson), scope.slotPath)
+    } catch {
+      throw new TaskExecutionError(
+        'task-continuation-stale',
+        `retained replay decision '${decision.id}' has an invalid lineage path`,
+      )
+    }
+  })
+}
+
 /**
  * 从任务当前 lineage 派生 continuation 请求并准入；同事务把命中的「需要 actor 授权重放」
  * 决定绑定到新 intent 上。
@@ -246,26 +274,7 @@ export async function submitTaskContinuation(
       })
     : null
 
-  const retained = await tx
-    .select()
-    .from(taskExecutionLineageOperationRecords)
-    .where(
-      and(
-        eq(taskExecutionLineageOperationRecords.recordKind, 'replay-decision'),
-        eq(taskExecutionLineageOperationRecords.executionLineageId, executionLineageId),
-        eq(taskExecutionLineageOperationRecords.decisionState, 'requires-actor'),
-      ),
-    )
-  const selected = retained.filter((decision) => {
-    try {
-      return lineagePathHasPrefix(decodeLineageSlotPath(decision.slotPathJson), slotPath)
-    } catch {
-      throw new TaskExecutionError(
-        'task-continuation-stale',
-        `retained replay decision '${decision.id}' has an invalid lineage path`,
-      )
-    }
-  })
+  const selected = await undecidedReplays(tx, { executionLineageId, slotPath })
   if (selected.length > 0 && replayAuthorizationId === null) {
     throw new TaskExecutionError(
       'task-execution-outcome-unknown',

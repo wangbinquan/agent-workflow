@@ -231,8 +231,12 @@ describe('RFC-187 §3-7 — wrap-up round dispatch-ban + directive (Codex P0-3)'
     expect(RUNNER).toContain('FINAL round — the round cap has been reached')
     // 从 wake item 线程进来的那条…
     expect(RUNNER).toContain("wrapUp: input.item.reason === 'wrap-up'")
-    // …以及采纳（澄清回答）路径上重新推导的那条。
-    expect(RUNNER).toContain('wrapUp: isLeaderWrapUpContinuation(input.snapshot)')
+    // …以及采纳路径上重新推导的那条：盖过轮次的看它自己是第几轮（RFC-370：封顶那一轮被重启打断、由下一个服务接着做时
+    // 不是收尾轮，它派出的活有效），没盖过的（澄清回答）按当前账本推。
+    expect(RUNNER).toContain('wrapUp: adoptedRunWrapsUp(input.snapshot, input.run)')
+    expect(RUNNER).toMatch(
+      /return run\.wgRound === null\s*\? isLeaderWrapUpContinuation\(snapshot\)\s*: run\.wgRound > snapshot\.config\.maxRounds && hasSalvageableWork\(snapshot\)/,
+    )
   })
 
   test('new dispatch on a wrap-up round is DROPPED (not dispatched, not errored)', () => {

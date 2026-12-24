@@ -549,18 +549,19 @@ XML 属性引号按端口名内容择 `"` 或 `'`——`envelope.ts` 的 `PORT_O
 新增 `failure_code`（`shared/schemas/task.ts:254` 的 `FAILURE_CODES` 组合域里加一支
 `SCRIPT_FAILURE_CODES`，**只进读域与 emit 域、不进 `FOLLOWUP_FAILURE_CODES`**——脚本没有 same-session 补救）：
 
-| code                               | 含义                                                                          | 是否重试                     |
-| ---------------------------------- | ----------------------------------------------------------------------------- | ---------------------------- |
-| `script-nonzero-exit`              | 退出码非零                                                                    | 是（D7）                     |
-| `script-timeout`                   | 超时被杀                                                                      | 是                           |
-| `script-envelope-missing`          | 信封模式下没解析到本次 nonce 的信封                                           | 是                           |
-| `script-envelope-malformed`        | 信封 framing 破损（parser 的 `malformedPorts`）                               | 是                           |
-| `script-port-missing`              | 信封里缺声明端口（parser 的 `missingDeclared`，**不会**自动失败，须显式判）   | 是                           |
-| `script-interpreter-missing`       | 解释器解析不到                                                                | 否（重试无益，需管理员处理） |
-| `script-deps-install-failed`       | 依赖预装失败                                                                  | 否                           |
-| `script-network-fence-unavailable` | `deny` 但围栏能力不可用（D23）                                                | 否                           |
-| `script-spawn-failed`              | 进程起不来                                                                    | 否                           |
-| `script-process-left-running`      | 脚本该结束时它启动的进程仍在运行并占着输出（2026-12-23 起；此前误报为上一行） | 否                           |
+| code                               | 含义                                                                                          | 是否重试                     |
+| ---------------------------------- | --------------------------------------------------------------------------------------------- | ---------------------------- |
+| `script-nonzero-exit`              | 退出码非零                                                                                    | 是（D7）                     |
+| `script-timeout`                   | 超时被杀                                                                                      | 是                           |
+| `script-envelope-missing`          | 信封模式下没解析到本次 nonce 的信封                                                           | 是                           |
+| `script-envelope-malformed`        | 信封 framing 破损（parser 的 `malformedPorts`）                                               | 是                           |
+| `script-port-missing`              | 信封里缺声明端口（parser 的 `missingDeclared`，**不会**自动失败，须显式判）                   | 是                           |
+| `script-interpreter-missing`       | 解释器解析不到                                                                                | 否（重试无益，需管理员处理） |
+| `script-deps-install-failed`       | 依赖预装失败                                                                                  | 否                           |
+| `script-network-fence-unavailable` | `deny` 但围栏能力不可用（D23）                                                                | 否                           |
+| `script-spawn-failed`              | 进程起不来                                                                                    | 否                           |
+| `script-process-left-running`      | 脚本该结束时它启动的进程仍在运行并占着输出（2026-12-23 起；此前误报为上一行）                 | 否                           |
+| `script-result-unavailable`        | 托管：脚本结束了，结果却没有、读不到、太大或读不懂（2026-12-23 起；此前任务失败，或误记成功） | 是                           |
 
 > **RFC-251 教训**：删/加 failure code 要分清 **emit 域**与**读域**——任务列表整页用 `z.enum` 解析，读域缺一个
 > 历史码会让整页炸。新增码同时进两域即可，但测试要覆盖「历史行 + 新码」的混合分页解析。

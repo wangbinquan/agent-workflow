@@ -25,6 +25,7 @@ import {
   hostedProfileCapability,
 } from '../infrastructure/crewstation/hostedCapabilities'
 import { createHostedIntentScratchRelease } from '../infrastructure/crewstation/intentScratchRelease'
+import { createHostedIsolationExecutions } from '../infrastructure/crewstation/isolationExecutions'
 import { createHostedPortArtifactContent } from '../infrastructure/crewstation/portArtifactContent'
 import { createHostedTaskDeletionContent } from '../infrastructure/crewstation/taskDeletionContent'
 import { createHostedVolumeActivity } from '../infrastructure/crewstation/volumeActivity'
@@ -130,6 +131,13 @@ export function composeCrewStationExecutionOwner(
     executions,
     /** Volume-use facts for Source Control's hosted parent lifecycle (§9.2 V3). */
     volumeActivity: createHostedVolumeActivity({ db: input.db, store, locations: input.locations }),
+    /** Which isolated workspaces a remote process still works in, for Source Control's isolation adapter. */
+    isolationExecutions: createHostedIsolationExecutions({
+      db: input.db,
+      store,
+      executions,
+      locations: input.locations,
+    }),
     /** Inputs every hosted Agent family (System Agent, MCP diagnostics,
      * runtime smoke) shares; assembled by bootstrap. RFC-489: bootstrap also pairs the hosted System Agent family and
      * runtime management with runtime-management's hosted contents and management. */

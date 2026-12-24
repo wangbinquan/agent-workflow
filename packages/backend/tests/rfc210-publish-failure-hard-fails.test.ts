@@ -242,11 +242,13 @@ describe('RFC-210 — submodule publish failures fail the snapshot', () => {
     expect(nodeMechanics).toMatch(/onThrow: \(\) => \(\{ keep: true, then: 'rethrow' as const \}\)/)
     // Round 5 (P2): successfully REPLAYED merges must close the iso lifecycle
     // too — without these, node pool refs leak forever and a new path's
-    // worktree anchor is never handed over.
+    // worktree anchor is never handed over. Both kinds of replay (a pinned
+    // tree, and one snapshotted only now) end in the same settlement.
     const replayMerged = src.match(
-      /pending-merge replay merged[\s\S]{0,600}?discardNodeIso\(ports\.cleanup, handle, log, ports\.writeSem\)/,
+      /if \(merge\.kind === 'merged'\) \{[\s\S]{0,600}?discardNodeIso\(ports\.cleanup, handle, log, ports\.writeSem\)/,
     )
     expect(replayMerged).not.toBeNull()
+    expect(src.split('return await settleCompletion(ports, r, handle, merge, log)')).toHaveLength(3)
     const humanResolved = src.match(
       /human resolution merged back[\s\S]{0,600}?discardNodeIso\(ports\.cleanup, handle, log, ports\.writeSem\)/,
     )

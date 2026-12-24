@@ -16,7 +16,7 @@
 // 本模块**不得 import scheduler.ts**（模块环禁令 + 二进制构建事故先例），所需的
 // 协作方一律注入；类型也只收结构化最小切片（同 isolatedAgentRun 的 WriteSemLike）。
 
-import type { Logger } from '../../application/ports/executionKernel'
+import type { Logger, MergeSettleOutcome } from '../../application/ports/executionKernel'
 
 /**
  * 模式 B 重试循环的防御性硬上限。取值远高于任何真实重试预算（脚本线与 agent 线
@@ -101,12 +101,13 @@ export interface AssemblySpec<TCtx, TOutcome, TResult, H extends IsoLike = IsoLi
   mergeBack: {
     // outcome 是必需入参：L4/L6 的 extraForcedContainerPaths 取自 spawn 结果的
     // portFilePaths（T3 首条迁移实证的契约缺口）。
-    // 形状对齐既有原语 `mergeBackAndSettle` 的返回（T3 首条迁移实证）：
-    // kind 为 'merged' | 'conflict-human'，detail 仅冲突时给。
-    run(
-      ctx: TCtx,
-      outcome: TOutcome,
-    ): Promise<{ kind: 'merged' | 'conflict-human'; detail?: string }>
+    // 形状就是既有原语 `mergeBackAndSettle` 的返回（T3 首条迁移实证）。
+    run(ctx: TCtx, outcome: TOutcome): Promise<MergeSettleOutcome>
+    /**
+     * 正在解决冲突的合并代理随 daemon 一起停下：合并仍开着，下次启动从头重放，iso 一律保留。每条线在这里交出自己的
+     * 结果——本次产出已经完整，只差合并。
+     */
+    onInterrupted(ctx: TCtx, outcome: TOutcome): TResult
     disposition?: Disposition<TCtx, TResult>
   } | null
   /**
@@ -282,6 +283,10 @@ export async function runAssembly<TCtx, TOutcome, TResult, H extends IsoLike = I
         }
         await spec.markMergeFailed(err instanceof Error ? err.message : String(err), ctx)
         return await spec.settle(ctx, outcome)
+      }
+      if (merge.kind === 'interrupted') {
+        keep = true
+        return spec.mergeBack.onInterrupted(ctx, outcome)
       }
       if (merge.kind === 'conflict-human') {
         const over = d?.onConflictHuman?.(merge.detail ?? '', ctx)

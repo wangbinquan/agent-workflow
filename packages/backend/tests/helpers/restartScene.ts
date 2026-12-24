@@ -1,0 +1,420 @@
+// One task under several services in a row, as after a restart: one database, one repository, real git and the real
+// scheduler. The agents and scripts of the task are held: each ends when the test says so, whichever service is there.
+//
+// A deployment says how a service is composed and what a stop does to the work under way: on a standalone deployment the
+// process ends with its service and the next one starts it again; on a hosted one it goes on (`hostedRestartScene.ts`).
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { ulid } from 'ulid'
+import {
+  DAEMON_RESTART_ERROR_SUMMARY,
+  DAEMON_SHUTDOWN_ABORT_REASON,
+  PROVIDER_SESSION_PAUSE_ABORT_REASON,
+  type WorkflowDefinition,
+} from '@agent-workflow/shared'
+import { runGit } from '@/platform/execution/local/gitProcess'
+import { insertOne } from '@/platform/persistence/singleInsert'
+import { tablesOf } from '@/platform/persistence/sessionTables'
+import { buildActor } from './auth/actor'
+import type { ProviderHarness } from './eachProvider'
+import { createEachProviderTaskExecution } from './eachProviderTaskExecution'
+import { eventually } from './eventually'
+import {
+  agentFixture,
+  readNodeRunFixtures,
+  readTaskFixtures,
+  taskFixture,
+  workflowFixture,
+} from './model'
+import { seedBuiltinRuntimes } from './runtimeRegistryApplication'
+import { runtimeRegistryPersistence } from './runtimeRegistryPersistence'
+import { testTaskCommandContext } from './taskCommandContext'
+
+/** The agents and scripts of the task, in the order the services started them. */
+export interface HeldWork {
+  count(): number
+  /** Waits until this one is at work; what it was asked (nothing for a script) and the directory it works in. */
+  started(index: number): Promise<{ readonly prompt: string; readonly directory: string }>
+  /** An agent answers with these ports, a script ends well. With `null` the agent ends without a word, the script fails. */
+  finish(index: number, ports: Readonly<Record<string, string>> | null): void
+  /** An agent ends with questions to a person. */
+  ask(index: number, questions: readonly unknown[]): void
+}
+
+export interface RestartService {
+  /** Takes over what the service before it left, and resumes the task. */
+  start(): Promise<void>
+  /** Ends the drives the way a stopping daemon does, and waits for them. */
+  stop(): Promise<void>
+  /** Ends the drives before the database is switched, and waits for them; the service itself goes on. */
+  pause(): Promise<void>
+  /** A person resumes the task. */
+  resumeByHand(): Promise<void>
+  /** A person cancels the task. */
+  cancel(): Promise<void>
+  /** A person repeats one of the task's nodes, by its run. */
+  repeat(nodeRunId: string): Promise<void>
+}
+
+export interface RestartDeploymentScene {
+  /** How the task names a directory below the scene's root. */
+  reference(directory: string): string
+  /** The bash text of a script that is held like an agent. */
+  readonly heldScript: string
+  readonly work: HeldWork
+  service(): Promise<RestartService>
+}
+
+/** What the installation allows a node; without a limit it may take as long as it likes, and it has one attempt. */
+export interface RestartSceneLimits {
+  readonly defaultNodeRetries?: number
+  readonly defaultPerNodeTimeoutMs?: number
+}
+
+export interface RestartDeployment<Scene extends RestartDeploymentScene = RestartDeploymentScene> {
+  readonly name: string
+  /** Whether an agent or a script goes on while no service is there. */
+  readonly workOutlivesService: boolean
+  open(input: {
+    readonly harness: ProviderHarness
+    readonly root: string
+    readonly taskId: string
+    readonly userId: string
+    readonly limits: RestartSceneLimits
+    readonly cleanups: (() => unknown)[]
+  }): Scene
+}
+
+export type SceneAgent = (name: string) => { readonly agentId: string; readonly agentName: string }
+
+export interface RestartSceneSpec extends RestartSceneLimits {
+  /** The agents by name, each with what differs from a writer that answers `summary`. */
+  readonly agents: Readonly<Record<string, Partial<Parameters<typeof agentFixture>[1]>>>
+  definition(agent: SceneAgent, heldScript: string): WorkflowDefinition
+  task?(agent: SceneAgent): Partial<Parameters<typeof taskFixture>[1]>
+  seed?(scene: { readonly db: ProviderHarness['db']; readonly taskId: string }): Promise<void>
+  /** The repositories of the task, each by the directory it has in the task; without it there is one, the task's own. */
+  readonly mounts?: readonly string[]
+  /** Adds to a repository before the task gets its worktree. */
+  repository?(directory: string, git: (args: string[]) => Promise<void>): Promise<void>
+}
+
+/** The last nonce a prompt names: the envelope of the answer must carry it. */
+export const promptNonce = (prompt: string): string =>
+  [...prompt.matchAll(/\bnonce="([^"]+)"/g)].at(-1)?.[1] ?? ''
+
+export const answerEnvelope = (nonce: string, ports: Readonly<Record<string, string>>): string =>
+  `<workflow-output nonce="${nonce}">${Object.entries(ports)
+    .map(([name, value]) => `<port name="${name}">${value}</port>`)
+    .join('')}</workflow-output>`
+
+export const questionEnvelope = (nonce: string, questions: readonly unknown[]): string =>
+  `<workflow-clarify nonce="${nonce}">${JSON.stringify({ questions })}</workflow-clarify>`
+
+async function git(cwd: string, args: string[]): Promise<void> {
+  const result = await runGit(cwd, args)
+  if (result.exitCode !== 0) throw new Error(result.stderr)
+}
+
+export async function openRestartScene<Deployed extends RestartDeploymentScene>(
+  harness: ProviderHarness,
+  deployment: RestartDeployment<Deployed>,
+  spec: RestartSceneSpec,
+  cleanups: (() => unknown)[],
+) {
+  const { db } = harness
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'aw-restart-')))
+  cleanups.push(() => rmSync(root, { recursive: true, force: true }))
+  const [userId, workflowId, taskId] = [ulid(), ulid(), ulid()]
+  const worktree = join(root, 'worktrees', taskId)
+  const branch = `agent-workflow/${taskId}`
+  const repositories: { mount: string; repository: string; worktree: string }[] = []
+  for (const mount of spec.mounts ?? ['']) {
+    const repository = join(root, 'repos', mount === '' ? 'repo' : mount)
+    const checkout = join(worktree, mount)
+    mkdirSync(repository, { recursive: true })
+    await git(repository, ['init', '-q', '-b', 'main'])
+    await git(repository, ['config', 'user.name', 'Fixture'])
+    await git(repository, ['config', 'user.email', 'fixture@example.test'])
+    writeFileSync(join(repository, 'notes.md'), '# notes\n')
+    await git(repository, ['add', '.'])
+    await git(repository, ['commit', '-q', '-m', 'fixture'])
+    await spec.repository?.(repository, (args) => git(repository, args))
+    await git(repository, ['worktree', 'add', '-q', '-b', branch, checkout])
+    await git(checkout, ['submodule', 'update', '--init', '-q'])
+    repositories.push({ mount, repository, worktree: checkout })
+  }
+
+  await insertOne(db, tablesOf(db).users, {
+    id: userId,
+    username: userId,
+    displayName: userId,
+    role: 'admin',
+    status: 'active',
+    createdAt: 1,
+    updatedAt: 1,
+  })
+  await seedBuiltinRuntimes(runtimeRegistryPersistence(db))
+  const agentIds = new Map<string, string>()
+  for (const [name, patch] of Object.entries(spec.agents)) {
+    const id = ulid()
+    agentIds.set(name, id)
+    await agentFixture(db, {
+      id,
+      name,
+      outputs: '["summary"]',
+      bodyMd: 'Write the notes.',
+      runtime: 'opencode',
+      ...patch,
+    })
+  }
+  const agent: SceneAgent = (name) => ({ agentId: agentIds.get(name)!, agentName: name })
+  const deployed = deployment.open({
+    harness,
+    root,
+    taskId,
+    userId,
+    limits: {
+      defaultNodeRetries: spec.defaultNodeRetries ?? 0,
+      ...(spec.defaultPerNodeTimeoutMs === undefined
+        ? {}
+        : { defaultPerNodeTimeoutMs: spec.defaultPerNodeTimeoutMs }),
+    },
+    cleanups,
+  })
+  const definition = JSON.stringify(spec.definition(agent, deployed.heldScript))
+  await workflowFixture(db, { id: workflowId, name: workflowId, definition })
+  await taskFixture(db, {
+    id: taskId,
+    name: taskId,
+    ownerUserId: userId,
+    workflowId,
+    workflowSnapshot: definition,
+    repoPath: deployed.reference(repositories[0]!.repository),
+    worktreePath: deployed.reference(worktree),
+    baseBranch: 'main',
+    branch,
+    ...(spec.mounts === undefined
+      ? {}
+      : {
+          repos: repositories.map((each, repoIndex) => ({
+            repoIndex,
+            repoPath: deployed.reference(each.repository),
+            branch,
+            baseBranch: 'main',
+            worktreePath: deployed.reference(each.worktree),
+            mountPath: each.mount,
+          })),
+        }),
+    // As a task waits for the service that takes it up.
+    status: 'interrupted',
+    errorSummary: DAEMON_RESTART_ERROR_SUMMARY,
+    inputs: '{}',
+    startedAt: Date.now(),
+    executionLineageId: taskId,
+    lineageSlotPathJson: JSON.stringify([
+      { stableNodeKey: 'task-root', frozenOccurrenceKey: taskId, workflowRevision: null },
+    ]),
+    ...spec.task?.(agent),
+  })
+  await spec.seed?.({ db, taskId })
+
+  const task = async () => (await readTaskFixtures(db, { id: taskId }))[0]!
+  return {
+    db,
+    root,
+    taskId,
+    branch,
+    /** What this deployment has besides: the platform of a hosted one. */
+    deployed,
+    work: deployed.work,
+    service: () => deployed.service() as ReturnType<Deployed['service']>,
+    task,
+    /** The runs of the task, or of one of its nodes, in the order they were minted. */
+    runs: async (nodeId?: string) =>
+      (await readNodeRunFixtures(db, { taskId, ...(nodeId === undefined ? {} : { nodeId }) })).sort(
+        (a, b) => (a.id < b.id ? -1 : 1),
+      ),
+    inTask: (file: string) =>
+      existsSync(join(worktree, file)) ? readFileSync(join(worktree, file), 'utf8') : null,
+    /** Waits until the task has settled; its status. */
+    settled: () =>
+      eventually(
+        async () => (await task()).status,
+        (status) => !['pending', 'running', 'interrupted'].includes(status),
+        { what: 'the task settles', timeoutMs: 30_000 },
+      ),
+  }
+}
+
+export type RestartScene<Deployed extends RestartDeploymentScene = RestartDeploymentScene> =
+  Awaited<ReturnType<typeof openRestartScene<Deployed>>>
+
+/** Runs a case and ends its services before it returns, while the database is still open. */
+export async function withRestartScene<Deployed extends RestartDeploymentScene>(
+  harness: ProviderHarness,
+  deployment: RestartDeployment<Deployed>,
+  spec: RestartSceneSpec,
+  run: (scene: RestartScene<Deployed>) => Promise<void>,
+): Promise<void> {
+  const cleanups: (() => unknown)[] = []
+  try {
+    await run(await openRestartScene(harness, deployment, spec, cleanups))
+  } finally {
+    for (const cleanup of cleanups.reverse()) await cleanup()
+  }
+}
+
+type Execution = Awaited<ReturnType<typeof createEachProviderTaskExecution>>
+
+/** Stops the drives of an execution composition, the way a stopping daemon does if not said otherwise. */
+export async function stopDrives(
+  { provider }: Execution,
+  reason: string = DAEMON_SHUTDOWN_ABORT_REASON,
+): Promise<void> {
+  const tickets = await provider.executionModule.pause(reason)
+  await Promise.all(
+    tickets.map((ticket) => provider.executionModule.runtimeRegistry.awaitStopped(ticket)),
+  )
+}
+
+/** What a service does with a task the same way on every deployment. */
+export function taskActions(execution: Execution, taskId: string, userId: string) {
+  const { autoResume, routes } = execution.provider
+  const person = () =>
+    buildActor({
+      user: {
+        id: userId,
+        username: userId,
+        displayName: userId,
+        role: 'admin',
+        status: 'active',
+      },
+      source: 'session',
+    })
+  return {
+    /** The daemon goes on with the task. */
+    async resume(): Promise<void> {
+      const { resumed } = await autoResume.run({
+        taskIds: [taskId],
+        breaker: { maxPerWindow: 10, windowMs: 60_000 },
+      })
+      if (!resumed.includes(taskId)) throw new Error('the task was not resumed')
+    },
+    async resumeByHand(): Promise<void> {
+      await routes.tasks.resume({ actor: person(), taskId, context: null })
+    },
+    async repeat(nodeRunId: string): Promise<void> {
+      await routes.tasks.retry({
+        actor: person(),
+        taskId,
+        nodeRunId,
+        cascade: true,
+        context: testTaskCommandContext(),
+      })
+    },
+    async cancel(): Promise<void> {
+      await routes.tasks.cancel(taskId, null)
+    },
+    pause: () => stopDrives(execution, PROVIDER_SESSION_PAUSE_ABORT_REASON),
+  }
+}
+
+/** The program that stands in for a model or a script: it says that it is there and waits for `<number>.end`. */
+const heldProgram = (directory: string) => `
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+const at = (name) => join(${JSON.stringify(directory)}, name)
+const args = process.argv.slice(2)
+const script = args[0] === 'script'
+const prompt = script ? '' : args.includes('--') ? args.slice(args.indexOf('--') + 1).join(' ') : (args[1] ?? '')
+let number = 0
+for (;;) {
+  try {
+    writeFileSync(at(number + '.taken'), '', { flag: 'wx' })
+    break
+  } catch {
+    number += 1
+  }
+}
+writeFileSync(at(number + '.new'), JSON.stringify({ prompt, directory: process.cwd() }))
+renameSync(at(number + '.new'), at(number + '.started'))
+while (!existsSync(at(number + '.end'))) await Bun.sleep(10)
+const text = readFileSync(at(number + '.end'), 'utf8')
+if (script) process.exit(text === '' ? 1 : 0)
+if (text !== '')
+  console.log(JSON.stringify({ type: 'text', timestamp: Date.now(), part: { type: 'text', text } }))
+`
+
+/** One process, local worktrees, and agents that are children of the service. */
+export const standaloneDeployment: RestartDeployment = {
+  name: 'standalone',
+  workOutlivesService: false,
+  open({ harness, root, taskId, userId, limits, cleanups }) {
+    const held = join(root, 'held')
+    mkdirSync(held)
+    const program = join(root, 'held-program.ts')
+    writeFileSync(program, heldProgram(held))
+    const count = () => readdirSync(held).filter((name) => name.endsWith('.started')).length
+    const read = (index: number) =>
+      JSON.parse(readFileSync(join(held, `${index}.started`), 'utf8')) as {
+        prompt: string
+        directory: string
+      }
+    const end = (index: number, words: string) => {
+      writeFileSync(join(held, `${index}.answer`), words)
+      renameSync(join(held, `${index}.answer`), join(held, `${index}.end`))
+    }
+    return {
+      reference: (directory) => directory,
+      heldScript: `exec '${process.execPath}' run '${program}' script`,
+      work: {
+        count,
+        async started(index) {
+          await eventually(
+            async () => count(),
+            (number) => number > index,
+            { what: `agent ${index} is at work`, timeoutMs: 20_000 },
+          )
+          return read(index)
+        },
+        finish: (index, ports) =>
+          end(index, ports === null ? '' : answerEnvelope(promptNonce(read(index).prompt), ports)),
+        ask: (index, questions) =>
+          end(index, questionEnvelope(promptNonce(read(index).prompt), questions)),
+      },
+      async service() {
+        const execution = await createEachProviderTaskExecution(
+          harness,
+          {
+            // The task's worktree lies in the platform's home.
+            appHome: root,
+            binaryOverride: [process.execPath, 'run', program],
+            defaultRuntime: 'opencode',
+            ...limits,
+            sessionRestartBudget: 0,
+          },
+          userId,
+          { ownExecutionModule: true },
+        )
+        cleanups.push(async () => {
+          await stopDrives(execution)
+          await execution.shutdown()
+        })
+        const { resume, ...actions } = taskActions(execution, taskId, userId)
+        return { ...actions, start: resume, stop: () => stopDrives(execution) }
+      },
+    }
+  },
+}

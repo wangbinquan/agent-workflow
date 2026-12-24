@@ -5,6 +5,8 @@
 // parsed out of output. Interruptions follow the agent rules: a daemon
 // shutdown detaches and the run ends with the daemon, a user cancel ends at
 // once, an unobservable outcome is a failure, an output gap marks truncation.
+// So is a result that cannot be read (until 2026-12 it ended the whole task)
+// or is not there although the helper ended well (which counted as success).
 // RFC-728 (design gate S4): the frozen run-script request carries the workspace's and each repository's own volume
 // path (a repository's path comes from its own reference, not the workspace's).
 import { expect, test } from 'bun:test'
@@ -71,6 +73,12 @@ const platformResult = {
 function fixture(options: {
   readonly existing?: HostedExecutionBinding | null
   readonly outcomeFile?: unknown | null
+  /** What the platform answers the first requests for the file with. */
+  readonly refusals?: readonly CrewStationApiError[]
+  /** The file goes on after what one request returns. */
+  readonly tooLarge?: boolean
+  /** Whether this service still holds the execution lease. */
+  readonly leased?: () => boolean
   readonly run?: (
     value: HostedExecutionIntent,
     sink: HostedExecutionSink,
@@ -78,6 +86,7 @@ function fixture(options: {
   ) => Promise<HostedExecutionResult>
 }) {
   const calls: string[] = []
+  const refusals = [...(options.refusals ?? [])]
   let submitted: HostedExecutionIntent | undefined
   const defaultRun = async (
     value: HostedExecutionIntent,
@@ -100,7 +109,8 @@ function fixture(options: {
   }
   const executions: HostedExecution = {
     workspaceSettled: async () => true,
-    find: async () => options.existing ?? null,
+    find: async (executionId) =>
+      options.existing?.executionId === executionId ? options.existing : null,
     async run(value, sink, signal) {
       calls.push('run')
       submitted = value
@@ -135,7 +145,10 @@ function fixture(options: {
     taskId: 'task',
     db: {} as PersistenceDb,
     fence: {
-      current: () => ({ epoch: 1, leaseId: 'l', instanceId: 'i' }),
+      current: () => {
+        if (options.leased?.() === false) throw new Error('execution authority lost')
+        return { epoch: 1, leaseId: 'l', instanceId: 'i' }
+      },
       assertHeld: unavailable,
     },
     helper,
@@ -143,6 +156,8 @@ function fixture(options: {
     api: {
       async readFile(_task, query) {
         calls.push(`read:${query.path}`)
+        const refused = refusals.shift()
+        if (refused !== undefined) throw refused
         if (options.outcomeFile === null || options.outcomeFile === undefined)
           throw new CrewStationApiError(404, 'not-found', 'no outcome', {})
         const bytes = Buffer.from(JSON.stringify(options.outcomeFile))
@@ -152,7 +167,7 @@ function fixture(options: {
           size: bytes.length,
           offset: 0,
           contentBase64: bytes.toString('base64'),
-          nextOffset: null,
+          nextOffset: options.tooLarge === true ? bytes.length : null,
         }
       },
     },
@@ -265,8 +280,21 @@ test('an existing binding is adopted after a restart instead of resubmitted', as
   await f.family.execute((await request(f.family)).value)
   expect(f.calls).toContain('adopt')
   expect(f.calls).not.toContain('run')
+
+  // A settled one has been read to its end: the run starts over, with a result file of its own.
+  const over = fixture({
+    existing: { ...existing, state: 'settled' },
+    outcomeFile: helperOutcome,
+  })
+  await over.family.execute((await request(over.family)).value)
+  expect(over.calls).not.toContain('adopt')
+  expect(over.submitted()?.executionId).toBe('script:task:run:2')
+  const files = [f, over].map(({ calls }) => calls.find((call) => call.startsWith('read:')))
+  expect(files[0]).not.toBe(files[1])
 })
 
+// Until 2026-12 the last two said nothing: a script that ran out of time or was killed before it could write its outcome
+// ended `done`, with whatever it had printed so far as its result.
 test('without a result file the platform outcome is reported', async () => {
   const f = fixture({
     outcomeFile: null,
@@ -288,6 +316,96 @@ test('without a result file the platform outcome is reported', async () => {
     exitCode: null,
     stderrTail: 'platform stderr',
   })
+  expect(outcome.failureCode).toBe('script-timeout')
+
+  const end = async (exitCode: number, { cancelled = false, timedOut = false } = {}) => {
+    const { family } = fixture({
+      outcomeFile: null,
+      run: async (value, sink) => {
+        const binding = bindingOf(value)
+        await sink.started(binding)
+        return {
+          binding,
+          result: { ...platformResult, exitCode },
+          timedOut,
+          cancelled,
+          settle: async () => undefined,
+        }
+      },
+    })
+    const { result, failureCode } = await family.execute((await request(family)).value)
+    return [result.outcome, failureCode]
+  }
+  expect(await end(137)).toEqual(['exited', 'script-nonzero-exit'])
+  expect(await end(0)).toEqual(['exited', 'script-result-unavailable'])
+  expect(await end(143, { cancelled: true })).toEqual(['aborted', null])
+  // Ended from outside at the last moment: who asked for the end knows more than the exit code.
+  expect(await end(0, { cancelled: true })).toEqual(['aborted', null])
+  expect(await end(0, { cancelled: true, timedOut: true })).toEqual(['timeout', 'script-timeout'])
+})
+
+const refusal = (status: number) =>
+  new CrewStationApiError(status, 'refused', `status ${status}`, {})
+
+test('a result that is not handed out at once is asked for again; the execution stays open meanwhile', async () => {
+  const f = fixture({ outcomeFile: helperOutcome, refusals: [refusal(503)] })
+  const outcome = await f.family.execute((await request(f.family)).value)
+  expect(outcome).toMatchObject({ failureCode: null, result: { outcome: 'exited', exitCode: 0 } })
+  expect(f.calls.map((call) => call.split(':')[0])).toEqual(['run', 'read', 'read', 'settle'])
+})
+
+for (const [what, options, reason] of [
+  ['is refused', { outcomeFile: helperOutcome, refusals: [refusal(422)] }, 'status 422'],
+  ['is too large', { outcomeFile: helperOutcome, tooLarge: true }, 'too-large'],
+  ['makes no sense', { outcomeFile: { ok: 'perhaps' } }, 'invalid'],
+  ['is not there although the helper is content', { outcomeFile: { ok: true } }, 'invalid'],
+  ['says nothing about the script', { outcomeFile: { ok: true, value: {} } }, 'invalid'],
+  [
+    'says that the helper failed',
+    { outcomeFile: { ok: false, error: { code: 'EACCES', message: 'cannot start the script' } } },
+    'cannot start the script',
+  ],
+] as const)
+  test(`a script whose result ${what} has failed, and the execution is closed`, async () => {
+    const f = fixture(options)
+    const outcome = await f.family.execute((await request(f.family)).value)
+    expect(outcome).toMatchObject({
+      failureCode: 'script-result-unavailable',
+      result: { outcome: 'exited', exitCode: null },
+    })
+    expect(outcome.result.stderrTail).toContain(reason)
+    expect(f.calls.at(-1)).toBe('settle')
+  })
+
+test('whoever stops while the result is not handed out leaves the execution open', async () => {
+  for (const [abort, outcome] of [
+    [DAEMON_SHUTDOWN_ABORT_REASON, 'detached'],
+    ['user-cancel', 'aborted'],
+  ] as const) {
+    const stop = new AbortController()
+    const f = fixture({
+      outcomeFile: null,
+      refusals: Array.from({ length: 50 }, () => refusal(503)),
+    })
+    const ended = f.family.execute((await request(f.family, { signal: stop.signal })).value)
+    while (!f.calls.some((call) => call.startsWith('read'))) await Bun.sleep(1)
+    stop.abort(abort)
+    expect((await ended).result.outcome).toBe(outcome)
+    expect(f.calls).not.toContain('settle')
+  }
+  // Another service holds the lease: this one asks no more.
+  let leased = true
+  const f = fixture({
+    outcomeFile: null,
+    refusals: Array.from({ length: 50 }, () => refusal(503)),
+    leased: () => leased,
+  })
+  const ended = f.family.execute((await request(f.family)).value)
+  while (!f.calls.some((call) => call.startsWith('read'))) await Bun.sleep(1)
+  leased = false
+  expect((await ended).result.outcome).toBe('detached')
+  expect(f.calls.filter((call) => call.startsWith('read'))).toHaveLength(1)
+  expect(f.calls).not.toContain('settle')
 })
 
 test('a retention gap marks both streams truncated', async () => {
@@ -334,7 +452,7 @@ test('a daemon shutdown detaches and the run ends with the daemon; a user cancel
   await new Promise((resolve) => setTimeout(resolve, 0))
   expect(ended).toBe(false)
   daemon.abort(DAEMON_SHUTDOWN_ABORT_REASON)
-  expect((await pending).result.outcome).toBe('aborted')
+  expect((await pending).result.outcome).toBe('detached')
 
   const user = new AbortController()
   user.abort('user-cancel')
@@ -351,6 +469,7 @@ test('an unobservable outcome is a failure carrying its reason', async () => {
   const outcome = await f.family.execute((await request(f.family)).value)
   expect(outcome.result).toMatchObject({ outcome: 'exited', exitCode: null })
   expect(outcome.result.stderrTail).toContain('expired: history expired')
+  expect(outcome.failureCode).toBe('script-result-unavailable')
 })
 
 test('dependency installation is a workspace command whose output arrives as lines', async () => {

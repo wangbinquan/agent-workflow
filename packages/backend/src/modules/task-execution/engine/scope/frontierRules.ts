@@ -41,7 +41,7 @@
 // RFC-409: moved from services/dispatchFrontier.ts with the DAG scope interpreter; the definition-only
 // wrapper graph is in domain/wrapperGraph.ts.
 
-import { WRAPPER_NODE_KINDS } from '@agent-workflow/shared'
+import { isMergeStateSettled, WRAPPER_NODE_KINDS } from '@agent-workflow/shared'
 import type { NodeKind, WorkflowDefinition } from '@agent-workflow/shared'
 import { createRunHistorySnapshot } from '../../application/runHistory'
 import {
@@ -57,6 +57,23 @@ import { readWrapperRevivalIteration } from '../../domain/wrapperProgress'
  *  deriveFrontier's wrapper-anchor release and retryNode's ⑥-11 carve-out).
  *  flag-audit W0: membership now derives from shared WRAPPER_NODE_KINDS. */
 export const WRAPPER_KINDS: ReadonlySet<NodeKind> = new Set<NodeKind>(WRAPPER_NODE_KINDS)
+
+/**
+ * Whether the clean half of this run's change lies in the worktree while the other half is not decided: a person has yet
+ * to resolve the conflict, or chose to repeat the node instead and the repetition has not been merged either.
+ */
+export async function leavesHalfAChange(
+  run: NodeRunRow,
+  rows: readonly NodeRunRow[],
+): Promise<boolean> {
+  if (run.mergeState !== 'abandoned') return run.mergeState === 'conflict-human'
+  const repetitions = await createRunHistorySnapshot('', rows).familyHistory(
+    '',
+    { nodeId: run.nodeId },
+    { statusIn: ['done'], after: run },
+  )
+  return !repetitions.some((repetition) => isMergeStateSettled(repetition.mergeState))
+}
 
 /**
  * RFC-095 — keeps review-superseded canceled rows PARKED (the pending rerun
@@ -76,6 +93,24 @@ export function isReviewSupersededRow(row: Pick<NodeRunRow, 'supersededByReview'
   // Normalize undefined (plain test-fixture rows) → null (real DB column):
   // a row is superseded iff the column carries a decision.
   return (row.supersededByReview ?? null) !== null
+}
+
+/**
+ * RFC-354 — the wrapper generation's MEMBERSHIP in the round it is parked on (every row whose frame chain reaches this
+ * generation row through a direct member of that round, at any depth). Evidence born inside a nested loop lives in that
+ * loop's own frame and is found here all the same — the depth-1 blind spot (RFC-098 §B3 revision #8) is gone. The round
+ * is the loop counter the progress recorded when it parked; git / fan-out bodies run at the wrapper row's own iteration.
+ */
+function wrapperBodyMembers(
+  wrapperRow: NodeRunRow,
+  rows: readonly NodeRunRow[],
+  definition: WorkflowDefinition,
+): readonly NodeRunRow[] {
+  const isLoop = definition.nodes.find((n) => n.id === wrapperRow.nodeId)?.kind === 'wrapper-loop'
+  const round = isLoop
+    ? readWrapperRevivalIteration(wrapperRow.wrapperProgressJson)
+    : wrapperRow.iteration
+  return containerMemberRunsInRound(wrapperRow.id, round, rows)
 }
 
 /** The revival-evidence row a parked wrapper may be released on. */
@@ -129,19 +164,8 @@ export async function wrapperRevivalEvidence(
   rows: readonly NodeRunRow[],
   definition: WorkflowDefinition,
 ): Promise<WrapperRevivalEvidence | null> {
-  // RFC-354 — the scan window is the wrapper generation's MEMBERSHIP in the
-  // round it is parked on (every row whose frame chain reaches this generation
-  // row through a direct member of that round, at any depth). Evidence born
-  // inside a nested loop lives in that loop's own frame and is found here all
-  // the same — the depth-1 blind spot (RFC-098 §B3 revision #8) is gone. The
-  // round is the loop counter the progress recorded when it parked; git /
-  // fan-out bodies run at the wrapper row's own iteration.
   const kindById = new Map(definition.nodes.map((n) => [n.id, n.kind]))
-  const round =
-    kindById.get(wrapperRow.nodeId) === 'wrapper-loop'
-      ? readWrapperRevivalIteration(wrapperRow.wrapperProgressJson)
-      : wrapperRow.iteration
-  const members = containerMemberRunsInRound(wrapperRow.id, round, rows)
+  const members = wrapperBodyMembers(wrapperRow, rows, definition)
   const inner = wrapperInnerDescendants(wrapperRow.nodeId, definition)
   // A done review row is evidence only while it is the FRESH settled row of
   // its node inside its own frame; the map is built lazily per frame.
@@ -205,7 +229,10 @@ export async function wrapperHasFreshInnerWork(
  *   wrapper awaiting_*   → wrapperHasFreshInnerWork (N2 resume anchor + HIGH-1;
  *                                  RFC-098 S-3 extends the evidence to inner
  *                                  review done∧fresh rows — see
- *                                  wrapperRevivalEvidence)
+ *                                  wrapperRevivalEvidence), or a conflict that a
+ *                                  person resolves: the wrapper's own, once it has
+ *                                  merged, or one in its body, which only the
+ *                                  wrapper can merge into its worktree
  *   leaf awaiting_*      → !fresh (stale parked re-runs; fresh parked stays — C2)
  *   skipped              → !fresh (RFC-306: a closed branch is settled, not
  *                                  terminal — a stale skip re-evaluates)
@@ -246,7 +273,16 @@ export async function isDispatchable(
       return !isReviewSupersededRow(row)
     case 'awaiting_human':
     case 'awaiting_review': {
-      if (WRAPPER_KINDS.has(kind)) return wrapperHasFreshInnerWork(row, rows, definition)
+      if (WRAPPER_KINDS.has(kind)) {
+        return (
+          // A person has resolved the wrapper's own conflict: it has merged, and only has to end.
+          row.mergeState === 'merged' ||
+          wrapperBodyMembers(row, rows, definition).some(
+            (member) => member.mergeState === 'conflict-human',
+          ) ||
+          wrapperHasFreshInnerWork(row, rows, definition)
+        )
+      }
       // Leaf parked (review / clarify). C2 keeps a FRESH parked leaf parked — it
       // is genuinely waiting on a human, and re-dispatching it every tick would
       // busy-loop. But a parked leaf whose consumed upstream has since advanced is

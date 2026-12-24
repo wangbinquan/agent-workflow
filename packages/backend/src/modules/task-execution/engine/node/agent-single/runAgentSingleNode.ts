@@ -1184,6 +1184,10 @@ export async function runAgentSingleNode(
                 iteration,
               }),
           }),
+        onInterrupted: () => ({
+          kind: 'settled',
+          out: { kind: 'canceled', summary: 'node canceled', message: 'merge interrupted' },
+        }),
         disposition: {
           // §6.3 — merge agent could not resolve → park human. Conflict is NEVER
           // silently lost; canonical stays clean for siblings; the resolve-iso(s)

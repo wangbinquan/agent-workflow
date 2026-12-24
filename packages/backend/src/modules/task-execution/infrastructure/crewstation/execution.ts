@@ -23,6 +23,7 @@ import {
 import { isCrewStationApiError } from '@/platform/crewstation/platformApi'
 import type { CrewStationMutationFence } from '@/platform/crewstation/mutationFence'
 import {
+  abortableSleep,
   isTransientObservationError,
   observeSubtask,
   SubtaskObservationError,
@@ -41,7 +42,7 @@ export class HostedExecutionUnknownError extends Error {
     readonly executionId: string,
     reason: string,
   ) {
-    super(`hosted execution ${executionId} requires reconciliation: ${reason}`)
+    super(`no usable outcome of hosted execution ${executionId}: ${reason}`)
     this.name = 'HostedExecutionUnknownError'
   }
 }
@@ -90,6 +91,22 @@ export interface HostedExecution {
   observing(executionId: string): boolean
 }
 
+/**
+ * The execution a task's run goes on with. A settled one has been read to its end: a run that starts over in its own row
+ * (a child of a fan-out, a run whose workspace is gone) begins another. Until 2026-12 it read the old end again, so that
+ * a fan-out which a database switch had interrupted failed with the cancellation of its own children.
+ */
+export async function currentExecutionId(
+  executions: Pick<HostedExecution, 'find'>,
+  first: string,
+): Promise<string> {
+  let executionId = first
+  for (let attempt = 2; ; attempt += 1) {
+    if ((await executions.find(executionId))?.state !== 'settled') return executionId
+    executionId = `${first}:${attempt}`
+  }
+}
+
 /** After a detach, the run reports its interruption only once the daemon
  * stops (a lost execution authority ends in a shutdown), so its persisted
  * state is `interrupted` and adoptable, never a user cancellation. A user
@@ -108,6 +125,29 @@ export async function untilDaemonShutdown(
     }
     signal.addEventListener('abort', done, { once: true })
   })
+}
+
+/** Repeats a request about an execution until the platform answers it; a refusal is an answer. Detaches when the run is
+ * cancelled, the daemon stops or the execution authority moves on: whoever owns the execution then asks again. */
+export async function untilPlatformAnswers<T>(
+  wait: {
+    readonly executionId: string
+    readonly fence: CrewStationMutationFence
+    readonly signal?: AbortSignal | undefined
+  },
+  request: () => Promise<T>,
+): Promise<T> {
+  const signal = wait.signal ?? new AbortController().signal
+  for (let failures = 0; ; failures += 1) {
+    try {
+      return await request()
+    } catch (error) {
+      if (!isTransientObservationError(error)) throw error
+    }
+    await abortableSleep(backoff(failures), signal)
+    if (signal.aborted || !authorityHeld(wait.fence))
+      throw new HostedExecutionDetachedError(wait.executionId)
+  }
 }
 
 const NULL_SINK: HostedExecutionSink = {
@@ -282,23 +322,34 @@ export function createHostedExecution(input: {
       // platform ends a process that cannot start: failed-before-start).
       // Counted from the binding's creation, it cancelled every run that had
       // waited for capacity longer than its timeout the moment it was admitted.
+      // It counts from the moment everything the platform has recorded was
+      // read: the start may lie far behind, and what ended while nobody
+      // watched has ended by itself, however long ago it began.
       const timeoutMs = binding.timeoutMs
-      const armDeadline = (event: BusinessEvent) => {
+      let startedAt: number | null = null
+      let caughtUp = false
+      const armDeadline = () => {
         if (timeoutMs === undefined || deadlineTimer !== undefined) return
-        if (event.type !== 'execution-state' || event.data.process === 'not-started') return
-        const startedAt = Date.parse(event.occurredAt)
+        if (startedAt === null || !caughtUp) return
         deadlineTimer = setTimeout(
           () => {
             timedOut = true
             wake()
           },
-          Math.max(0, (Number.isNaN(startedAt) ? now() : startedAt) + timeoutMs - now()),
+          Math.max(0, startedAt + timeoutMs - now()),
         )
+      }
+      const noteStart = (event: BusinessEvent) => {
+        if (startedAt !== null) return
+        if (event.type !== 'execution-state' || event.data.process === 'not-started') return
+        const occurredAt = Date.parse(event.occurredAt)
+        startedAt = Number.isNaN(occurredAt) ? now() : occurredAt
+        armDeadline()
       }
       for (const event of await input.store.replay(executionId)) {
         await sink.event(event)
         cursor = event.cursor
-        armDeadline(event)
+        noteStart(event)
         if (event.type === 'result') result = event.data
       }
       await sink.checkpoint()
@@ -354,7 +405,11 @@ export function createHostedExecution(input: {
               await sink.event(event)
               await sink.checkpoint()
               cursor = event.cursor
-              armDeadline(event)
+              noteStart(event)
+            },
+            onCaughtUp() {
+              caughtUp = true
+              armDeadline()
             },
           })
         } catch (error) {
@@ -377,7 +432,8 @@ export function createHostedExecution(input: {
       return {
         binding: { ...settled, lastCursor: cursor, result },
         result,
-        timedOut: timedOut || settled.cancelReason === 'timeout',
+        // Only what was asked to end for its time ran out of it.
+        timedOut: settled.cancelReason === 'timeout',
         cancelled: settled.cancelRequested,
         settle: () => input.store.settle(executionId),
       }

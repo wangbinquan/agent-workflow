@@ -8,9 +8,14 @@ import type {
   ResolvedSchedulerRunRow,
 } from '../resolveSchedulerRunRow'
 import type { ProcessEffectAttemptObserver } from '../processEffectObserver'
-import type { NodeRunLedger, NodeRunIdentityFactory, Logger } from './executionKernel'
+import type {
+  NodeRunLedger,
+  NodeRunIdentityFactory,
+  Logger,
+  MergeSettleOutcome,
+} from './executionKernel'
 import type { MergeStateLifecyclePersistence } from './mergeStateLifecyclePersistence'
-import type { MergeConflictResolver } from './mergeConflictResolution'
+import type { MergeConflictResolution, MergeConflictResolver } from './mergeConflictResolution'
 import type {
   TaskScriptRunFamily,
   TaskScriptStartProjection,
@@ -72,8 +77,8 @@ export interface ScriptWorkspacePort {
     conflictResolver(
       conflicts: MergeBackConflict[],
       containerPath: IsoHandle['containerPath'],
-    ): Promise<{ allResolved: boolean; detail: string }>
-  }): Promise<{ kind: 'merged' | 'conflict-human'; detail?: string }>
+    ): Promise<MergeConflictResolution>
+  }): Promise<MergeSettleOutcome>
   markMergeFailed(nodeRunId: string, message: string): Promise<void>
   discardNodeIso(handle: IsoHandle): Promise<void>
   transitionMergeState(

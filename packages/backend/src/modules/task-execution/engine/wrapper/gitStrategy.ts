@@ -132,26 +132,34 @@ export class GitStrategy implements WrapperStrategy<'wrapper-git'> {
       })
     }
 
-    let paths: readonly string[]
-    try {
-      paths = await this.workspace.changedFiles(scene, baselines, preDirtyByRepo)
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      return wrapperSettlement(
-        'failed',
-        {
-          kind: 'failed',
-          summary: `git diff failed: ${message}`,
-          message: 'git-diff-failed',
-        },
-        `git-diff-failed:${message}`,
-      )
+    // A restart can come between the merge and the end of the wrapper. The wrapper is then opened again, on a tree that
+    // already holds what it merged; its body has nothing left to do, and the list written before the merge stands.
+    const listed =
+      freshGeneration && result.idle === true
+        ? await this.data.outputOf(generation.runId, 'git_diff')
+        : null
+    if (listed === null) {
+      let paths: readonly string[]
+      try {
+        paths = await this.workspace.changedFiles(scene, baselines, preDirtyByRepo)
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        return wrapperSettlement(
+          'failed',
+          {
+            kind: 'failed',
+            summary: `git diff failed: ${message}`,
+            message: 'git-diff-failed',
+          },
+          `git-diff-failed:${message}`,
+        )
+      }
+      await this.data.upsertOutput({
+        runId: generation.runId,
+        portName: 'git_diff',
+        content: paths.join('\n'),
+      })
     }
-    await this.data.upsertOutput({
-      runId: generation.runId,
-      portName: 'git_diff',
-      content: paths.join('\n'),
-    })
 
     if (!scene.passthrough) {
       const merge = await this.workspace.merge({
@@ -160,6 +168,13 @@ export class GitStrategy implements WrapperStrategy<'wrapper-git'> {
         node,
         iteration,
       })
+      if (merge.kind === 'interrupted') {
+        return wrapperSettlement('canceled', {
+          kind: 'canceled',
+          summary: 'wrapper canceled',
+          message: 'merge interrupted',
+        })
+      }
       if (merge.kind === 'conflict-human') {
         return wrapperSettlement('awaiting_human', {
           kind: 'awaiting_human',

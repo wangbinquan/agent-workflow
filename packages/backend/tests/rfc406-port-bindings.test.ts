@@ -152,9 +152,13 @@ test('repo mounts are read on use and the clarify-forbidden prefix is the shared
 
 test('the workgroup engine hook refuses a canonical delta when no repository has a base commit', async () => {
   const { state } = fixture()
-  const hooks = buildNodeExecutionWorkgroupHooks(state, () => {
-    throw new Error('the gateway is only built when a host turn runs')
-  })
+  const hooks = buildNodeExecutionWorkgroupHooks(
+    state,
+    () => {
+      throw new Error('the gateway is only built when a host turn runs')
+    },
+    new Map(),
+  )
   expect(typeof hooks.broadcastNodeStatus).toBe('function')
   await expect(hooks.getCanonicalFilesChanged!()).rejects.toThrow(
     'no base commit on any repo — cannot compute canonical delta',

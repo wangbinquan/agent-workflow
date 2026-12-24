@@ -31,7 +31,10 @@ import { discardNodeIso } from '../engine/kernel/isolationCleanup'
 import { markMergeFailed, mergeBackAndSettle } from '../engine/kernel/merge'
 import { resolveMergeConflicts } from '../engine/node/shared/resolveMergeConflicts'
 import { prepareConsumedInputs } from '../application/consumedInputs'
-import { describeIsoFailure } from '../infrastructure/executionDiagnostics'
+import {
+  describeIsoFailure,
+  isWorkspaceOpeningStopped,
+} from '../infrastructure/executionDiagnostics'
 import { workspaceRecord } from '../infrastructure/isolationWorkspaceView'
 import { bindIsolationCleanup } from '../infrastructure/executionKernelBinding'
 import { isolatedRunBinding, nodeRunLedger } from './executionMechanismBindings'
@@ -294,7 +297,7 @@ export function createAgentNodeExecutionPorts(state: TaskMechanicsState): AgentN
       return state.opts.agentRunSettled ?? NOOP_AGENT_RUN_SETTLED_OBSERVER
     },
     status: state.opts.nodeStatus,
-    diagnostics: { describeIsoFailure },
+    diagnostics: { describeIsoFailure, isWorkspaceOpeningStopped },
     conflicts: {
       resolveMergeConflicts: (input) => resolveMergeConflicts(bindMergeConflictPorts(state), input),
     },

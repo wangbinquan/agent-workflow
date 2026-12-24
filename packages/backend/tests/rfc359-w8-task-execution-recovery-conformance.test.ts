@@ -69,6 +69,7 @@ import {
 } from '@/modules/task-execution/domain/executionIntent'
 import {
   createExclusiveDaemonLockProof,
+  createVerifiedOutcomeUnknownClosure,
   type ExclusiveDaemonLockProof,
   type OwnershipToken,
 } from '@/modules/task-execution/domain/ownership'
@@ -768,4 +769,76 @@ describeEachProvider('RFC-359 W8 —— 后继 daemon 恢复端口在两个引�
       }),
     ).rejects.toThrow(/daemon-lock-proof/)
   })
+
+  // 托管：上一个服务丢了租约，正在停自己的驱动、把任务交回来，新的服务同时在接手。它在接手中途写了归属行，不是冲突：
+  // 暂缓这个任务，就要等人来继续，平台上的代理也会被取消。探针正好落在“读归属行”与“写归属行”之间。
+  for (const left of ['recovery-required', 'released'] as const)
+    test(`⑩ finalize 按归属行现在的样子收场：上一个服务在接手中途把它写成 ${left}`, async () => {
+      const persistence = createTaskExecutionPersistence(harness.db, {
+        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+        humanGateOpen: composeHumanGateOpenParticipantFactory(),
+        historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
+        collaborationReads: o2Ports(harness.db).collaborationReads,
+        activeUsers: o2Ports(harness.db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(harness.db).recoveryEvents,
+      })
+      const leaving = await crashPreviousDaemon(harness.db, persistence, `w8k_${ulid()}`)
+      const { taskId, intentId, token } = leaving
+      const effect = await seedCodeHostEffect(harness.db, persistence, leaving, {
+        action: 'pipeline.cancel',
+        candidateId: 'pipeline.cancel:c0',
+        recoveryClass: 'R-STATE',
+        method: 'POST',
+        pathname: '/projects/group%2Frepo/pipelines/31/cancel',
+      })
+      const lockProof = lockProofFor(`gen-new-${ulid()}`)
+      await persistence.recovery.prepare({ lockProof, now: 201 })
+      await reapOrphans(harness.db, leaving)
+      const givesTheTaskBack = async () => {
+        const owner = await persistence.ownership.read(taskId)
+        if (owner?.state !== 'revoked') return
+        if (left === 'recovery-required')
+          await persistence.ownership.markRecoveryRequired({
+            token,
+            expectedRevision: owner.revision,
+            code: 'hosted-execution-retained',
+            now: 202,
+          })
+        else
+          await persistence.effects.closeOutcomeUnknownAndRelease({
+            token,
+            intentId,
+            proof: createVerifiedOutcomeUnknownClosure({
+              taskId,
+              ownerRevision: owner.revision,
+              epoch: token.epoch,
+              quiescenceDigest: 'a'.repeat(64),
+              unresolvedEffectIds: [effect.effectId],
+              verifiedAt: 202,
+            }),
+            now: 202,
+          })
+      }
+      const finalized = await persistence.recovery.finalize({
+        lockProof,
+        processEvidence: { orphanReaperCompleted: true },
+        codeHostProbe: async () => {
+          await givesTheTaskBack()
+          return {
+            kind: 'applied',
+            proofCode: 'pipeline-canceled',
+            responseStatus: 200,
+            responseBody: '{"status":"canceled"}',
+          }
+        },
+        now: 203,
+      })
+      expect(finalized).toMatchObject({
+        releasedTaskIds: [taskId],
+        outcomeUnknownTaskIds: [],
+        recoveredCodeHostEffectIds: left === 'released' ? [] : [effect.effectId],
+      })
+      expect(finalized.deferredTaskIds).toBeUndefined()
+      expect((await persistence.ownership.read(taskId))?.state).toBe('released')
+    })
 })

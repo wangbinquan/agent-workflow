@@ -53,7 +53,7 @@ class ConsumerFailure {
   constructor(readonly error: unknown) {}
 }
 
-function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
+export function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
   if (signal.aborted) return Promise.resolve()
   return new Promise((resolve) => {
     const timer = setTimeout(done, ms)
@@ -89,6 +89,8 @@ export async function observeSubtask(input: {
    * (for example, the execution authority moved to another instance). */
   readonly active?: () => boolean
   readonly onEvent: (event: BusinessEvent) => Promise<void>
+  /** Everything the platform had recorded when it was asked has been delivered. */
+  readonly onCaughtUp?: () => void
   /** Observed transient failure (for status display); never ends observation. */
   readonly onReconnecting?: (error: unknown, attempt: number) => void
   readonly sleep?: (ms: number, signal: AbortSignal) => Promise<void>
@@ -162,6 +164,7 @@ export async function observeSubtask(input: {
       }
       failures = 0
       if (page.hasMore) continue
+      input.onCaughtUp?.()
       if (input.signal.aborted) break
       for await (const event of input.api.streamEvents(
         businessTaskId,

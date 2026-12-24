@@ -22,8 +22,8 @@ import type { PortValidationFailure } from '../portOutputValidation'
 import type { TaskClarifyDirectiveReads } from './taskClarifyDirectivePersistence'
 import type { AgentRunSettledObserver } from './agentRunSettledObserver'
 import type { AgentClarifyGateReceipt, AgentClarifyGateRequest } from './collaborationNodeGate'
-import type { Logger } from './executionKernel'
-import type { MergeConflictResolver } from './mergeConflictResolution'
+import type { Logger, MergeSettleOutcome } from './executionKernel'
+import type { MergeConflictResolution, MergeConflictResolver } from './mergeConflictResolution'
 import type { NodeExecutionPersistence, NodeExecutionSnapshot } from './nodeExecutionPersistence'
 import type { ExecutionDiagnostics, NodeStatusEvents } from './nodeExecutionSupport'
 import type { RunSelectionReader } from './runSelection'
@@ -223,9 +223,9 @@ export interface AgentWorkspacePort {
     conflictResolver(
       conflicts: MergeBackConflict[],
       containerPath: IsoHandle['containerPath'],
-    ): Promise<{ allResolved: boolean; detail: string }>
+    ): Promise<MergeConflictResolution>
     log?: Logger
-  }): Promise<{ kind: 'merged' | 'conflict-human'; detail?: string }>
+  }): Promise<MergeSettleOutcome>
   markMergeFailed(nodeRunId: string, message: string, log?: Logger): Promise<void>
   /** RFC-167 / RFC-187 T8: close this run's merge state as abandoned (its delta never reaches canonical). */
   abandonMerge(
@@ -235,8 +235,14 @@ export interface AgentWorkspacePort {
   discardNodeIso(handle: IsoHandle, log?: Logger): Promise<void>
   /** RFC-193 K1: this run's own port files, relative to the port fallback mount. */
   portFileContainerPaths(portFilePaths: readonly string[]): string[]
-  /** RFC-370 / RFC-407: finish a fan-out row's interrupted merge-back before it can be reused. */
-  completeInterruptedMerge(run: NodeExecutionSnapshot, log: Logger): Promise<void>
+  /**
+   * RFC-370 / RFC-407: finish a fan-out row's interrupted merge-back before it can be reused. `interrupted`: it was
+   * interrupted once more, so there is nothing to reuse and nothing to run again.
+   */
+  completeInterruptedMerge(
+    run: NodeExecutionSnapshot,
+    log: Logger,
+  ): Promise<'settled' | 'interrupted'>
   /** RFC-407: whether this iso adopted a still-running execution (its delta must not be undone). */
   adoptedExecution(handle: IsoHandle): boolean
   /** RFC-130 D9 / RFC-407: undo a shard's previously merged delta inside its fresh iso. */
@@ -287,6 +293,9 @@ export interface AgentNodeExecutionPorts {
   readonly workspace: AgentWorkspacePort
   readonly observer: AgentRunSettledObserver
   readonly status: NodeStatusEvents
-  readonly diagnostics: ExecutionDiagnostics
+  readonly diagnostics: ExecutionDiagnostics & {
+    /** The drive was stopped while it waited to open a workspace: nothing went wrong with the run. */
+    isWorkspaceOpeningStopped(error: unknown): boolean
+  }
   readonly conflicts: MergeConflictResolver
 }

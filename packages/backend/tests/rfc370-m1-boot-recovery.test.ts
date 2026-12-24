@@ -9,11 +9,13 @@ import { o2Ports } from './helpers/o2Closure'
 // The earlier shape (adopt-and-wait inside `reap`) blocked activation on a
 // running model call and crash-looped on a 410/gap; these cases lock that out.
 // A corrupt binding must neither break the whole boot nor look like a missing submission.
-import { eq } from 'drizzle-orm'
+import { eq, inArray } from 'drizzle-orm'
 import {
   nodeRunFixture,
   patchNodeRunFixture,
+  patchTaskFixture,
   taskFixture,
+  unreadablePlaceFixture,
   workflowFixture,
   readNodeRunFixtures,
 } from './helpers/model'
@@ -28,6 +30,7 @@ import {
   createTaskExecutionPersistence,
   createRuntimeSessionLeaseOperations,
 } from '@/modules/task-execution/composition/taskExecutionPersistence'
+import { createLocalEffectAttemptObserver } from '@/modules/task-execution/application/localEffectObserver'
 import { createTaskExecutionContext } from '@/modules/task-execution/application/taskExecutionContext'
 import { createProcessEffectAttemptObserver } from '@/modules/task-execution/application/processEffectObserver'
 import { createHostedProcessEffectProjection } from '@/modules/task-execution/infrastructure/crewstation/processEffectProjection'
@@ -48,8 +51,35 @@ const proof = createExclusiveDaemonLockProof({
   lockReceiptDigest: 'a'.repeat(64),
 })
 
+const taskOf = (id: string) => ({
+  id,
+  name: 'hosted',
+  workflowId: 'workflow',
+  workflowSnapshot: snapshot,
+  workflowVersion: 1,
+  repoPath: `cs-workspace:${id}/repos/repo`,
+  worktreePath: `cs-workspace:${id}/worktrees/${id}`,
+  baseBranch: 'main',
+  branch: `aw/${id}`,
+  status: 'running' as const,
+  inputs: '{}',
+  startedAt: Date.now(),
+  executionLineageId: id,
+  lineageSlotPathJson: JSON.stringify([
+    { stableNodeKey: 'task-root', frozenOccurrenceKey: id, workflowRevision: 1 },
+  ]),
+})
+
 describeEachProvider('RFC-370 hosted boot recovery hands remote work off', (harness) => {
-  async function fixture(options: { binding?: boolean; runStatus?: 'running' | 'done' } = {}) {
+  async function fixture(
+    options: {
+      binding?: boolean
+      runStatus?: 'running' | 'done'
+      rerunCause?: string
+      /** The service died inside one of its own steps: nobody can say whether that one was carried out. */
+      openStep?: boolean
+    } = {},
+  ) {
     const db = harness.db
     const { runtimeSessionLeases } = tablesOf(db)
     await workflowFixture(db, {
@@ -59,24 +89,7 @@ describeEachProvider('RFC-370 hosted boot recovery hands remote work off', (harn
       version: 1,
       schemaVersion: 2,
     })
-    await taskFixture(db, {
-      id: 'task',
-      name: 'hosted',
-      workflowId: 'workflow',
-      workflowSnapshot: snapshot,
-      workflowVersion: 1,
-      repoPath: 'cs-workspace:task/repos/repo',
-      worktreePath: 'cs-workspace:task/worktrees/task',
-      baseBranch: 'main',
-      branch: 'aw/task',
-      status: 'running',
-      inputs: '{}',
-      startedAt: Date.now(),
-      executionLineageId: 'task',
-      lineageSlotPathJson: JSON.stringify([
-        { stableNodeKey: 'task-root', frozenOccurrenceKey: 'task', workflowRevision: 1 },
-      ]),
-    })
+    await taskFixture(db, taskOf('task'))
     await nodeRunFixture(db, [
       {
         id: 'wrapper',
@@ -95,6 +108,7 @@ describeEachProvider('RFC-370 hosted boot recovery hands remote work off', (harn
         startedAt: Date.now(),
         envelopeNonce: 'original-nonce',
         opencodeSessionId: 'session',
+        ...(options.rerunCause === undefined ? {} : { rerunCause: options.rerunCause }),
         ...(options.runStatus === 'done' ? { finishedAt: Date.now() } : {}),
       },
     ])
@@ -183,21 +197,37 @@ describeEachProvider('RFC-370 hosted boot recovery hands remote work off', (harn
         requestKey: 'stable',
         request: { kind: 'agent', name: 'agent', agentProfileId: 'profile', prompt: 'original' },
       })
-    const recovery = createHostedBootRecovery({ db, fence, store, proof: () => proof })
-    const family = recovery.factory.create({
-      persistence,
-      lockProof: proof,
-      runtimeSessionLeases: createRuntimeSessionLeaseOperations(db),
-      log: createLogger('hosted-recovery-test'),
-    })
-    const run = async () => {
-      const prepared = await family.prepare()
-      const reaped = await family.reap()
-      const repaired = await family.repair(reaped.reapRef)
-      const finalized = await family.finalize(repaired.finalizationRef)
-      return { prepared, reaped, repaired, finalized }
+    if (options.openStep === true)
+      await createLocalEffectAttemptObserver({
+        persistence: persistence.effects,
+        context,
+        taskId: 'task',
+        nodeRunId: 'run',
+        kind: 'isolation-create',
+        stableActionOrdinal: 'isolation',
+        candidateId: 'create',
+        request: { v: 1 },
+        resourceKeys: ['isolation:task:run'],
+      })!.beforeAct()
+    /** A service takes over; the next call is the one after it. */
+    const start = () => {
+      const recovery = createHostedBootRecovery({ db, fence, store, proof: () => proof })
+      const family = recovery.factory.create({
+        persistence,
+        lockProof: proof,
+        runtimeSessionLeases: createRuntimeSessionLeaseOperations(db),
+        log: createLogger('hosted-recovery-test'),
+      })
+      const run = async () => {
+        const prepared = await family.prepare()
+        const reaped = await family.reap()
+        const repaired = await family.repair(reaped.reapRef)
+        const finalized = await family.finalize(repaired.finalizationRef)
+        return { prepared, reaped, repaired, finalized }
+      }
+      return { family, recovery, run }
     }
-    return { family, recovery, persistence, context, store, run }
+    return { ...start(), start, persistence, context, store }
   }
   const nodeRun = async (id: string) => {
     return (await readNodeRunFixtures(harness.db, { id }))[0]!
@@ -205,6 +235,8 @@ describeEachProvider('RFC-370 hosted boot recovery hands remote work off', (harn
 
   test('an unsettled remote execution is handed off without any platform call and keeps its original run', async () => {
     const f = await fixture()
+    // What a service that stops in order writes on the run it leaves behind.
+    await patchNodeRunFixture(harness.db, { id: 'run' }, { errorMessage: 'stopped mid-run' })
     // No execution client is wired at all: boot cannot wait on the platform.
     const { prepared, reaped, repaired, finalized } = await f.run()
     expect(prepared.revokedTaskIds).toEqual(['task'])
@@ -219,6 +251,8 @@ describeEachProvider('RFC-370 hosted boot recovery hands remote work off', (harn
       envelopeNonce: 'original-nonce',
       pid: null,
       finishedAt: null,
+      // It goes on, so nothing went wrong.
+      errorMessage: null,
     })
     expect(
       await f.persistence.wrapperRuns.findResumable({
@@ -311,6 +345,96 @@ describeEachProvider('RFC-370 hosted boot recovery hands remote work off', (harn
     expect(await f.persistence.recoveryAdministration.listAutoResumeCandidates()).toEqual([])
   })
 
+  // Until 2026-12 only the start that ended the task's ownership put the run back: a service replaced before it had taken
+  // the run up left it interrupted, and the settler cancelled the agent.
+  test('a run that was put back and not taken up is put back again by the start after it', async () => {
+    const f = await fixture()
+    await f.run()
+    const next = f.start()
+    const { finalized } = await next.run()
+    expect(finalized.releasedTaskIds).toEqual([])
+    expect(await nodeRun('run')).toMatchObject({ status: 'pending', finishedAt: null })
+    expect(next.recovery.recoveredTaskIds()).toEqual(['task'])
+  })
+
+  // The task itself waits for a person, who has to say whether the open step may be repeated. Its agent does not wait.
+  test('a task with a step nobody can vouch for is not resumed at boot, but keeps its run', async () => {
+    const f = await fixture({ openStep: true })
+    await f.run()
+    expect(f.recovery.recoveredTaskIds()).toEqual([])
+    expect(await nodeRun('run')).toMatchObject({ status: 'pending', finishedAt: null })
+  })
+
+  // Until 2026-12 the runs of all tasks were put back together: what could not be read of one task ended every start, and
+  // no task of the service went on.
+  for (const { what, openStep = false, damage, run } of [
+    {
+      what: 'the open decision of a person',
+      openStep: true,
+      damage: () =>
+        harness.db
+          .update(tablesOf(harness.db).taskExecutionLineageOperationRecords)
+          .set({ slotPathJson: '[]' }),
+      run: 'pending',
+    },
+    {
+      what: 'the lineage',
+      damage: () => patchTaskFixture(harness.db, { id: 'task' }, { lineageSlotPathJson: '[' }),
+      run: 'pending',
+    },
+    {
+      what: 'the place of a run',
+      damage: () => unreadablePlaceFixture(harness.db, 'run'),
+      run: 'interrupted',
+    },
+  ])
+    test(`${what} cannot be read: that task waits for a person, the others go on`, async () => {
+      const f = await fixture({ openStep })
+      await f.run()
+      await damage()
+      await taskFixture(harness.db, taskOf('task-2'))
+      await nodeRunFixture(harness.db, [
+        {
+          id: 'run-2',
+          taskId: 'task-2',
+          nodeId: 'agent',
+          status: 'running',
+          startedAt: Date.now(),
+        },
+      ])
+      await f.store.prepare({
+        executionId: 'agent:task-2:run-2',
+        taskId: 'task-2',
+        nodeRunId: 'run-2',
+        businessTaskId: 'parent-2',
+        requestKey: 'stable-2',
+        request: { kind: 'agent', name: 'agent', agentProfileId: 'profile', prompt: 'original' },
+      })
+
+      const next = f.start()
+      expect((await next.run()).finalized.deferredTaskIds).toEqual(['task'])
+      expect(next.recovery.recoveredTaskIds()).toEqual(['task-2'])
+      const { nodeRuns } = tablesOf(harness.db)
+      expect(
+        await harness.db
+          .select({ id: nodeRuns.id, status: nodeRuns.status })
+          .from(nodeRuns)
+          .where(inArray(nodeRuns.id, ['run', 'run-2']))
+          .orderBy(nodeRuns.id),
+      ).toEqual([
+        { id: 'run', status: run as 'pending' },
+        { id: 'run-2', status: 'pending' },
+      ])
+    })
+
+  test('a run whose task is over is not put back', async () => {
+    const f = await fixture()
+    await patchTaskFixture(harness.db, { id: 'task' }, { status: 'canceled', finishedAt: 1 })
+    await f.run()
+    expect((await nodeRun('run')).status).toBe('interrupted')
+    expect(f.recovery.recoveredTaskIds()).toEqual([])
+  })
+
   test('a crash before the binding commit proves the remote effect was never submitted', async () => {
     const f = await fixture({ binding: false })
     const { finalized } = await f.run()
@@ -326,6 +450,24 @@ describeEachProvider('RFC-370 hosted boot recovery hands remote work off', (harn
     expect((await harness.db.select().from(taskExecutionEffects))[0]!.state).toBe('failed')
     // Ordinary standalone semantics: the run stays interrupted for resume/retry.
     expect((await nodeRun('run')).status).toBe('interrupted')
+  })
+
+  // The scheduler takes up a node's run again, but a merge agent and a workflow generator are started anew by whoever
+  // needs them. Until 2026-12 boot put such a run back to `pending` as well: the generator's then waited for ever, its
+  // execution counted as in use and was never ended, and its task's volume could not be given back.
+  test('a run nobody takes up again stays interrupted, and its task goes on', async () => {
+    const f = await fixture({ rerunCause: 'merge-resolve' })
+    await f.run()
+    expect(await nodeRun('run')).toMatchObject({
+      slot: { kind: 'synthetic', syntheticKind: 'merge-resolve' },
+      status: 'interrupted',
+    })
+    expect(f.recovery.recoveredTaskIds()).toEqual(['task'])
+    // Its execution is left to the settler, which ends what no live run answers for.
+    expect(await f.store.get('agent:task:run')).toMatchObject({
+      state: 'submitting',
+      cancelRequested: false,
+    })
   })
 
   test('a binding restored from a database snapshot is never adopted', async () => {

@@ -431,6 +431,13 @@ export class FanoutStrategy implements WrapperStrategy<'wrapper-fanout'> {
         scope: shardScope,
         reuseDisabled,
       })
+      if (result.kind === 'canceled' || request.execution.signal?.aborted === true) {
+        return wrapperSettlement('canceled', {
+          kind: 'canceled',
+          summary: `wrapper-fanout ${node.id} canceled`,
+          message: 'canceled',
+        })
+      }
       if (result.kind === 'failed') {
         return wrapperSettlement('failed', result, `aggregator-failed:${result.message}`)
       }

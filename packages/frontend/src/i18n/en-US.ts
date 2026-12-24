@@ -5498,6 +5498,9 @@ export const enUS: Resources = {
         'A process of the script was still running when the script should have ended, and it held the output open.',
       'script-process-left-running__hint':
         'End background processes, or redirect their output, before the script exits.',
+      'script-result-unavailable': 'The platform did not get the script’s result.',
+      'script-result-unavailable__hint':
+        'The script may have finished or not; the error detail says what is missing. A retry runs the whole script again.',
       'runtime-result-error':
         'The runtime reported a terminal error (auth rejected, usage limit, or a gateway error) — not a prompt or output-protocol problem. See the error detail; retrying the same input will not change it.',
       'runtime-stream-interrupted':

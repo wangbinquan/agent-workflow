@@ -55,7 +55,12 @@ function persistenceOn(db: PersistenceDb, apply: Apply = async () => committed()
     hostLedgerFactory: {
       inTransaction(transaction) {
         participants.push(transaction)
-        return { lockTask: async () => {}, load: async () => null, apply }
+        return {
+          lockTask: async () => {},
+          load: async () => null,
+          loadLeftovers: async () => ({ untakenRunIds: new Set(), askingRunIds: new Set() }),
+          apply,
+        }
       },
     },
     clarifyAskGate: { allowed: async () => false },

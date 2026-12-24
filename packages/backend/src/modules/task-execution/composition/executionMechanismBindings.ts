@@ -22,5 +22,6 @@ export function isolatedRunBinding(state: TaskMechanicsState): IsolatedAgentRunB
     nodeExecution: state.opts.persistence.nodeExecution,
     effects: state.opts.persistence.effects,
     ...nodeRunLedger(state).executionContextInput(),
+    ...(state.opts.signal === undefined ? {} : { signal: state.opts.signal }),
   })
 }

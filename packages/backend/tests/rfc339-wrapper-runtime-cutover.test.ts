@@ -495,7 +495,8 @@ describe('RFC-339 WrapperRuntime cutover', () => {
 
   test('recovery order and immutable wrapper membership stay single-owner', () => {
     // RFC-413: the pre-drive recovery is engine/kernel/mergeRecovery.ts; the top frame's merges (RFC-370's
-    // completeFrameMerges, formerly replayPendingMerges) still complete before the human-conflict replay.
+    // completeFrameMerges, formerly replayPendingMerges) complete once every superseded row is out of the way, those
+    // a person has resolved after the interrupted ones (in the same function since 2026-12, for every frame).
     const recovery = read(
       'packages/backend/src/modules/task-execution/engine/kernel/mergeRecovery.ts',
     )
@@ -506,9 +507,12 @@ describe('RFC-339 WrapperRuntime cutover', () => {
       'await completeFrameMerges(ports, { containerRunId: null, iteration: 0 }, log)',
     )
     expect(topFrameMerges).toBeGreaterThan(-1)
-    expect(topFrameMerges).toBeLessThan(
-      recovery.indexOf('await replayConflictHumanResolutions(ports, log)'),
-    )
+    const superseded = recovery.indexOf("await abandonSupersededRuns(ports, 'conflict-human', log)")
+    expect(superseded).toBeGreaterThan(-1)
+    expect(superseded).toBeLessThan(topFrameMerges)
+    const resolved = recovery.indexOf('await completeResolvedConflict(')
+    expect(resolved).toBeGreaterThan(recovery.indexOf('await complete(ports, scope'))
+    expect(resolved).toBeLessThan(topFrameMerges)
     expect(taskEnginePorts).not.toContain('TaskPreDriveReplayPort')
     expect(taskEnginePorts).not.toContain('TaskReplayRequest')
     expect(taskEnginePorts).not.toContain('replayPendingMerges')

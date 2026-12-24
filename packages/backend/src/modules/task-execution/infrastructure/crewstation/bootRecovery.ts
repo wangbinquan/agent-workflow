@@ -1,6 +1,6 @@
-import { tablesOf } from '@/platform/persistence/sessionTables'
+import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import { and, eq, inArray, isNull } from 'drizzle-orm'
-import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import type { CrewStationMutationFence } from '@/platform/crewstation/mutationFence'
 import type { ExclusiveDaemonLockProof } from '../../domain/ownership'
@@ -10,10 +10,97 @@ import {
   prepareTaskExecutionRecovery,
   finalizeTaskExecutionRecovery,
 } from '../../application/recoverTaskExecutions'
+import { TaskExecutionError } from '../../application/taskExecutionError'
 import { taskAggregateWrite } from '../taskDefinitionWriteParticipant'
+import { HOSTED_EXECUTION_RECOVERY_CLASS } from '../../domain/executionEffect'
+import { canonicalTaskLineageScope } from '../../domain/executionIntent'
+import { decodeCanonicalRunSlot } from '../../domain/runSelection/slotKey'
 import { compareAndWriteNodeRunInTx } from '../nodeRunWriteProtocol'
+import { undecidedReplays } from '../taskContinuationAdmission'
+import { taskReadColumns } from '../taskRepositorySql'
 import { repairRuntimeSessionLeasesAfterOrphanReap } from '../../application/runtimeSessionLease'
-import type { HostedExecutionBinding, HostedExecutionStore } from './executionStore'
+import {
+  OVER_TASK_STATES,
+  type HostedExecutionBinding,
+  type HostedExecutionStore,
+} from './executionStore'
+
+/** What is stored about one task and cannot be read keeps this task back, as a record in conflict does, not the service. */
+function readRecord<T>(taskId: string, what: string, read: () => T): T {
+  try {
+    return read()
+  } catch (error) {
+    throw new TaskExecutionError(
+      'task-continuation-stale',
+      `the ${what} of task '${taskId}' cannot be read: ${error instanceof Error ? error.message : String(error)}`,
+    )
+  }
+}
+
+const waitingFor = ({ nodeRuns }: PersistenceTables, adoptableRuns: ReadonlySet<string>) =>
+  and(inArray(nodeRuns.id, [...adoptableRuns]), eq(nodeRuns.status, 'interrupted'))
+
+async function tasksWaitingFor(
+  db: PersistenceDb,
+  adoptableRuns: ReadonlySet<string>,
+): Promise<readonly string[]> {
+  if (adoptableRuns.size === 0) return []
+  const tables = tablesOf(db)
+  const owners = await db
+    .selectDistinct({ taskId: tables.nodeRuns.taskId })
+    .from(tables.nodeRuns)
+    .where(waitingFor(tables, adoptableRuns))
+  return owners.map((row) => row.taskId).sort()
+}
+
+/** Puts the runs of a task that wait for these executions back to `pending`; `true` when the task waits for nothing else. */
+async function putBackWaitingRuns(
+  tx: PersistenceTx,
+  taskId: string,
+  adoptableRuns: ReadonlySet<string>,
+): Promise<boolean> {
+  const tables = tablesOf(tx)
+  const { nodeRuns, tasks } = tables
+  await taskAggregateWrite.lockTaskAggregateRoot(tx, taskId)
+  const [task] = await tx.select({ status: tasks.status }).from(tasks).where(eq(tasks.id, taskId))
+  if (task === undefined || OVER_TASK_STATES.has(task.status)) return false
+  const waiting = and(waitingFor(tables, adoptableRuns), eq(nodeRuns.taskId, taskId))!
+  const runs = await tx
+    .select({ id: nodeRuns.id, slotKey: nodeRuns.slotKey })
+    .from(nodeRuns)
+    .where(waiting)
+  for (const { id, slotKey } of runs) {
+    const slot =
+      slotKey === null
+        ? null
+        : readRecord(taskId, `place of run ${id}`, () => decodeCanonicalRunSlot(slotKey))
+    // Put back to `pending`, such a run would wait for ever, and its execution with it.
+    if (slot?.kind === 'synthetic') continue
+    await compareAndWriteNodeRunInTx(
+      tx,
+      id,
+      waiting,
+      // It goes on: what the stopping service noted about its end no longer holds.
+      { status: 'pending', finishedAt: null, errorMessage: null },
+      { runtime: { pid: null, spawnBinaryPath: null, spawnLaunchNonce: null } },
+    )
+  }
+  // A task that waits for a review or an answer goes on when the person has given it, and takes these runs up then.
+  return task.status === 'interrupted' && runs.length > 0
+}
+
+/** Whether a person has to say first if one of the task's operations may be repeated. */
+async function waitsForDecision(tx: PersistenceTx, taskId: string): Promise<boolean> {
+  const { tasks } = tablesOf(tx)
+  const { executionLineageId, lineageSlotPathJson } = taskReadColumns(tx)
+  const [task] = await tx
+    .select({ executionLineageId, lineageSlotPathJson })
+    .from(tasks)
+    .where(eq(tasks.id, taskId))
+  if (task === undefined) return true
+  const scope = readRecord(taskId, 'lineage', () => canonicalTaskLineageScope(taskId, task))
+  return (await undecidedReplays(tx, scope)).length > 0
+}
 
 /** RFC-370 §9.2 V1 — boot recovery never waits on the platform.
  *
@@ -23,8 +110,15 @@ import type { HostedExecutionBinding, HostedExecutionStore } from './executionSt
  * - orphan tasks and runs are interrupted exactly as standalone does;
  * - a run whose execution is still unsettled (and not restored from a
  *   snapshot) goes back to `pending` with its ORIGINAL id, so the scheduler
- *   adopts the same platform subtask instead of starting a second model call;
- * - everything no run will adopt is settled by the background settler. */
+ *   adopts the same platform subtask instead of starting a second model call.
+ *   That holds until its task goes on or is over: also when an earlier start
+ *   put the run back and went away before it took it up, when the task waits
+ *   for a review or an answer beside which the agent works, and when it waits
+ *   for a person because another of its operations may or may not have been
+ *   applied — whoever lets it go on finds the agent's work;
+ * - everything no run will adopt is settled by the background settler: a
+ *   merge agent, a commit message session and the workflow generator get a
+ *   new run when their owner starts over, so theirs stay interrupted. */
 export function createHostedBootRecovery(input: {
   readonly db: PersistenceDb
   readonly fence: CrewStationMutationFence
@@ -91,7 +185,7 @@ export function createHostedBootRecovery(input: {
                 )
                 .where(
                   and(
-                    eq(taskExecutionEffectAttempts.recoveryClass, 'crewstation-v3-execution'),
+                    eq(taskExecutionEffectAttempts.recoveryClass, HOSTED_EXECUTION_RECOVERY_CLASS),
                     inArray(taskExecutionEffectAttempts.state, [
                       'prepared',
                       'acting',
@@ -203,38 +297,32 @@ export function createHostedBootRecovery(input: {
               },
               ...(boot.codeHostProbe === undefined ? {} : { codeHostProbe: boot.codeHostProbe }),
             })
-            // Keep the original run identity so the scheduler adopts the same
-            // platform subtask. Terminal runs are never reset.
             const lease = input.fence.current()
-            await databaseSessionFor(input.db).transaction(async (tx) => {
-              await input.fence.assertHeld(tx, lease)
-              if (adoptableRuns.size === 0 || finalized.releasedTaskIds.length === 0) return
-              for (const taskId of [...finalized.releasedTaskIds].sort())
-                await taskAggregateWrite.lockTaskAggregateRoot(tx, taskId)
-              const { nodeRuns } = tablesOf(tx)
-              const adoptable = and(
-                inArray(nodeRuns.id, [...adoptableRuns]),
-                eq(nodeRuns.status, 'interrupted'),
-                inArray(nodeRuns.taskId, [...finalized.releasedTaskIds]),
-              )
-              const reset = await tx
-                .select({ id: nodeRuns.id, taskId: nodeRuns.taskId })
-                .from(nodeRuns)
-                .where(adoptable)
-              for (const row of reset) {
-                await compareAndWriteNodeRunInTx(
-                  tx,
-                  row.id,
-                  adoptable!,
-                  { status: 'pending', finishedAt: null },
-                  { runtime: { pid: null, spawnBinaryPath: null, spawnLaunchNonce: null } },
+            const inTransaction = <T>(act: (tx: PersistenceTx) => Promise<T>) =>
+              databaseSessionFor(input.db).transaction(async (tx) => {
+                await input.fence.assertHeld(tx, lease)
+                return act(tx)
+              })
+            // Each task by itself: what is wrong with the records of one keeps no other from going on.
+            const keptBack = new Set(finalized.deferredTaskIds)
+            for (const taskId of await tasksWaitingFor(input.db, adoptableRuns)) {
+              // Its runs stay as they are, and the settler keeps their executions: no driver can take the task up
+              // before a later start has settled what is in its way.
+              if (keptBack.has(taskId)) continue
+              try {
+                // Only tasks that really kept remote work are resumed at boot.
+                if (
+                  (await inTransaction((tx) => putBackWaitingRuns(tx, taskId, adoptableRuns))) &&
+                  !(await inTransaction((tx) => waitsForDecision(tx, taskId)))
                 )
+                  recovered.add(taskId)
+              } catch (error) {
+                deferConflictingRecovery(keptBack, taskId, 'finalize', error)
               }
-              // Only tasks that really kept remote work are resumed at boot.
-              for (const row of reset) recovered.add(row.taskId)
-            })
+            }
             return {
               ...finalized,
+              ...(keptBack.size === 0 ? {} : { deferredTaskIds: [...keptBack].sort() }),
               recoveredProcessEffectIds: [
                 ...finalized.recoveredProcessEffectIds,
                 ...handedOffEffects,

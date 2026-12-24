@@ -17,9 +17,12 @@ import {
   type WorkgroupHostLedgerOperation,
   type WorkgroupHostLedgerParticipantInTx,
   type WorkgroupHostLedgerSnapshot,
+  type WorkgroupHostLedgerTakeAnswerOperation,
+  type WorkgroupTurnLeftovers,
 } from '../application/ports/workgroupTurnsOperations'
 import { WORKGROUP_TURN_MEMBER_NODE_ID } from '@agent-workflow/shared'
 
+import { dropNodeRunOutputsInTx } from './nodeExecutionPersistence'
 import { setNodeRunStatusTx } from './nodeRunLifecycleTransition'
 import { createNodeRunMintParticipantInTx } from './nodeRunMintParticipant'
 import { currentTaskExecutionContext } from '../application/taskExecutionContext'
@@ -30,6 +33,35 @@ class WorkgroupHostLedgerConflict extends Error {
   constructor(readonly operationKey: string) {
     super(`workgroup host-ledger operation '${operationKey}' lost its fence`)
     this.name = 'WorkgroupHostLedgerConflict'
+  }
+}
+
+function hostRunsOf(transaction: PersistenceTx, taskId: string) {
+  const { nodeRuns } = tablesOf(transaction)
+  return and(
+    eq(nodeRuns.taskId, taskId),
+    eq(nodeRuns.recordMode, 'executable'),
+    inArray(nodeRuns.nodeId, [WORKGROUP_TURN_LEADER_NODE_ID, WORKGROUP_TURN_MEMBER_NODE_ID]),
+  )
+}
+
+async function loadLeftovers(
+  transaction: PersistenceTx,
+  clarify: WorkgroupTaskRoomClarifyParticipantInTx,
+  taskId: string,
+): Promise<WorkgroupTurnLeftovers> {
+  const { nodeRuns, nodeRunOutputs } = tablesOf(transaction)
+  const [answers, clarifyProjection] = await Promise.all([
+    transaction
+      .select({ runId: nodeRunOutputs.nodeRunId })
+      .from(nodeRunOutputs)
+      .innerJoin(nodeRuns, eq(nodeRunOutputs.nodeRunId, nodeRuns.id))
+      .where(and(hostRunsOf(transaction, taskId), eq(nodeRuns.status, 'done'))),
+    clarify.loadProjection(taskId),
+  ])
+  return {
+    untakenRunIds: new Set(answers.map((row) => row.runId)),
+    askingRunIds: new Set(clarifyProjection.askingNodeRunIds),
   }
 }
 
@@ -60,15 +92,10 @@ async function loadSnapshot(
         retryIndex: nodeRuns.attemptIndex,
         wgRound: nodeRuns.wgRound,
         envelopeNonce: nodeRuns.envelopeNonce,
+        startedAt: nodeRuns.startedAt,
       })
       .from(nodeRuns)
-      .where(
-        and(
-          eq(nodeRuns.taskId, taskId),
-          eq(nodeRuns.recordMode, 'executable'),
-          inArray(nodeRuns.nodeId, [WORKGROUP_TURN_LEADER_NODE_ID, WORKGROUP_TURN_MEMBER_NODE_ID]),
-        ),
-      )
+      .where(hostRunsOf(transaction, taskId))
       .orderBy(asc(nodeRuns.seq)),
     clarify.loadProjection(taskId),
   ])
@@ -90,6 +117,7 @@ async function loadSnapshot(
           retryIndex: row.retryIndex,
           wgRound: row.wgRound,
           envelopeNonce: row.envelopeNonce,
+          startedAt: row.startedAt,
         }
       }),
       createRunSelectionReader(transaction),
@@ -155,7 +183,10 @@ async function failPendingHostRun(
 async function applyOperation(
   transaction: PersistenceTx,
   taskId: string,
-  operation: Exclude<WorkgroupHostLedgerOperation, WorkgroupHostLedgerFailRunOperation>,
+  operation: Exclude<
+    WorkgroupHostLedgerOperation,
+    WorkgroupHostLedgerFailRunOperation | WorkgroupHostLedgerTakeAnswerOperation
+  >,
 ): Promise<WorkgroupHostLedgerMintReceipt | null> {
   if (operation.kind === 'mint-host-run') {
     // Returning the inserted value avoids a SERIALIZABLE predicate read on
@@ -233,6 +264,7 @@ export function createWorkgroupHostLedgerParticipantInTx(
       await taskAggregateWrite.lockTaskAggregateRoot(transaction, taskId)
     },
     load: (taskId: string) => loadSnapshot(transaction, clarify, taskId),
+    loadLeftovers: (taskId: string) => loadLeftovers(transaction, clarify, taskId),
     async apply(input: Parameters<WorkgroupHostLedgerParticipantInTx['apply']>[0]) {
       try {
         const mintedRuns: WorkgroupHostLedgerMintReceipt[] = []
@@ -242,6 +274,10 @@ export function createWorkgroupHostLedgerParticipantInTx(
             if (await failPendingHostRun(transaction, input.taskId, operation)) {
               failedRunIds.push(operation.runId)
             }
+            continue
+          }
+          if (operation.kind === 'take-host-answer') {
+            await dropNodeRunOutputsInTx(transaction, operation.runId)
             continue
           }
           const minted = await applyOperation(transaction, input.taskId, operation)

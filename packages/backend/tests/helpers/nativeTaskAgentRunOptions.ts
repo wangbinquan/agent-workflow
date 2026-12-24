@@ -206,14 +206,6 @@ export interface RunNodeOptions {
   /** RFC-164: workgroup protocol block replacing the agent-outputs protocol
    *  (threaded to renderUserPrompt.workgroupProtocolBlock; design §5). */
   workgroupProtocolBlock?: string
-  /** RFC-184: when `false`, skip persisting parsed ports into node_run_outputs
-   *  (default/undefined ⇒ persist as before). Workgroup host runs pass `false`
-   *  so their projected wg_* protocol ports — consumed live from result.outputs
-   *  and re-materialized into workgroup_assignments/messages, never read back
-   *  from node_run_outputs — do NOT leave rows that would trip the clarify-aging
-   *  `runIdsWithOutput` signal (design.md §2.4). Preserves the pre-RFC-184
-   *  invariant that host runs write zero node_run_outputs rows. */
-  persistDeclaredOutputs?: boolean
   /**
    * Defaults to true. Workgroup host turns set false because their projected
    * wg_* list contains both required and optional protocol ports; the

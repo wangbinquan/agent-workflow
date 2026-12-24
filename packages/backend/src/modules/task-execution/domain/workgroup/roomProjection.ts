@@ -43,12 +43,11 @@ export function resolveMessageTurnTriggerId(
 }
 
 /**
- * RFC-570: the run-selection facts this projection reads off a host run — its own shape. Task Execution computes the
- * selection and hands rows carrying its full projection; these two fields are all the room and budget grammar uses.
+ * RFC-570: the run-selection fact this projection reads off a host run — its own shape. Task Execution computes the
+ * selection and hands rows carrying its full projection; the mint order is all the room and budget grammar uses.
  */
 export interface WorkgroupRoomRunSelection {
   readonly sequence: number
-  readonly legacyGroupCurrent: boolean
 }
 
 /** Minimal host-run snapshot consumed by the room projection. */
@@ -251,8 +250,6 @@ export function deriveMemberCurrentRuns(
 /** Minimal host-ledger row consumed by the round-budget projection. */
 export interface RoundLedgerRow {
   readonly selection: WorkgroupRoomRunSelection
-  readonly seq: number
-  readonly id: string
   readonly nodeId: string
   readonly shardKey: string | null
   readonly status: string
@@ -266,46 +263,53 @@ export function roundedModeOf(mode: WorkgroupMode): RoundedWorkgroupMode | null 
   return mode === 'leader_worker' || mode === 'free_collab' ? mode : null
 }
 
-const CLARIFY_CONTINUATION_CAUSES = new Set(['clarify-answer', 'cross-clarify-questioner-rerun'])
+type TurnRuns = [first: RoundLedgerRow, ...retries: RoundLedgerRow[]]
 
-function supersededKilledClarifyIds(rows: readonly RoundLedgerRow[]): Set<string> {
-  const superseded = new Set<string>()
-  for (const row of rows) {
-    if (row.status !== 'interrupted' || !CLARIFY_CONTINUATION_CAUSES.has(row.rerunCause ?? '')) {
+/** A turn is one run, and the protocol retries that follow it on its shard. */
+function turnsOf(rows: readonly RoundLedgerRow[]): readonly TurnRuns[] {
+  const turns: TurnRuns[] = []
+  const latest = new Map<string, TurnRuns>()
+  const inOrder = [...rows].sort(
+    (left, right) => left.selection.sequence - right.selection.sequence,
+  )
+  for (const row of inOrder) {
+    const shard = JSON.stringify([row.nodeId, row.shardKey ?? ''])
+    const current = row.rerunCause === 'wg-protocol-retry' ? latest.get(shard) : undefined
+    if (current !== undefined) {
+      current.push(row)
       continue
     }
-    if (!row.selection.legacyGroupCurrent) superseded.add(row.id)
+    const started: TurnRuns = [row]
+    latest.set(shard, started)
+    turns.push(started)
   }
-  return superseded
+  return turns
 }
 
-/** Used round budget, shared by room projections and the turn engine. */
+/**
+ * Used round budget, shared by room projections and the turn engine. A turn that a restart cut short has used none of
+ * it: the same turn is taken again by a run of its own. Until 2026-12 a leader's did count, so that a restart in the
+ * last round ended the task with `max_rounds`.
+ */
 export function deriveBudgetUsed(
   mode: RoundedWorkgroupMode,
   rows: readonly RoundLedgerRow[],
 ): number {
-  const superseded = supersededKilledClarifyIds(rows)
+  const used = turnsOf(rows).filter((turn) =>
+    turn.every((run) => run.status !== 'canceled' && run.status !== 'interrupted'),
+  )
   if (mode === 'leader_worker') {
     let maxRound = 0
-    let unstampedQualifying = 0
-    for (const row of rows) {
-      if (row.nodeId !== WORKGROUP_TURN_LEADER_NODE_ID || row.status === 'canceled') continue
-      if (superseded.has(row.id)) continue
-      if (row.wgRound !== null) {
-        if (row.wgRound > maxRound) maxRound = row.wgRound
-      } else if (row.rerunCause !== 'wg-gate' && row.rerunCause !== 'wg-protocol-retry') {
-        unstampedQualifying++
-      }
+    let unstamped = 0
+    for (const [first] of used) {
+      if (first.nodeId !== WORKGROUP_TURN_LEADER_NODE_ID) continue
+      if (first.wgRound !== null) maxRound = Math.max(maxRound, first.wgRound)
+      else if (first.rerunCause !== 'wg-gate') unstamped++
     }
-    return maxRound + unstampedQualifying
+    return maxRound + unstamped
   }
-
-  return rows.filter(
-    (row) =>
-      row.nodeId === WORKGROUP_TURN_MEMBER_NODE_ID &&
-      row.status !== 'canceled' &&
-      row.status !== 'interrupted' &&
-      row.rerunCause !== 'wg-protocol-retry' &&
-      !superseded.has(row.id),
+  return used.filter(
+    ([first]) =>
+      first.nodeId === WORKGROUP_TURN_MEMBER_NODE_ID && first.rerunCause !== 'wg-protocol-retry',
   ).length
 }

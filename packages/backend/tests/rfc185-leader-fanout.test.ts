@@ -56,6 +56,7 @@ import type {
   WorkgroupTurnHostResult as WorkgroupHostRunResult,
 } from '@/modules/task-execution/application/ports/workgroupTurnsOperations'
 import {
+  noEarlierAnswers,
   runWorkgroupTurns as runWorkgroupEngine,
   type WorkgroupTurnsTestHooks as WorkgroupEngineHooks,
 } from './helpers/workgroupTurns'
@@ -880,6 +881,7 @@ describeEachProvider('RFC-185 T6 — engine hard guarantees (Codex P1/P2)', (har
       log,
       signal: controller.signal,
       host: {
+        ...noEarlierAnswers,
         async runHost(req) {
           if (req.nodeId !== WG_MEMBER_NODE_ID) {
             // Keep the first completion after the member has reached its held

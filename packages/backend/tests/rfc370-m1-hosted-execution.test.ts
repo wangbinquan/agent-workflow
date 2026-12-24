@@ -9,7 +9,7 @@
 import { eq } from 'drizzle-orm'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
-import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
+import { nodeRunFixture, patchTaskFixture, taskFixture, workflowFixture } from './helpers/model'
 import { expect, test } from 'bun:test'
 import { DAEMON_SHUTDOWN_ABORT_REASON, emptyDeclaredManifest } from '@agent-workflow/shared'
 import type {
@@ -27,6 +27,7 @@ import {
 } from '@/modules/task-execution/infrastructure/crewstation/executionStore'
 import {
   createHostedExecution,
+  currentExecutionId,
   HostedExecutionDetachedError,
   HostedExecutionUnknownError,
   type HostedExecutionSink,
@@ -189,11 +190,12 @@ describeEachProvider('RFC-370 hosted execution binding, journal and lifecycle', 
     }
     const store = createHostedExecutionStore({ db: harness.db, fence })
     const transport = platform()
-    const execute = () =>
+    const execute = (now = Date.now) =>
       createHostedExecution({
         api: transport.api,
         store,
         fence,
+        now,
         sleep: async () => undefined,
         workspaceTaskId: async () => 'parent-1',
       })
@@ -480,6 +482,111 @@ describeEachProvider('RFC-370 hosted execution binding, journal and lifecycle', 
     expect(completed).toMatchObject({ timedOut: true, result: { reason: 'cancelled' } })
     expect(f.transport.cancels).toHaveLength(1)
     expect((await f.store.get(intent.executionId))?.cancelReason).toBe('timeout')
+  })
+
+  // Until 2026-12 the timer of an execution that was picked up late fired while what it had done meanwhile was still
+  // being read: work that had ended in time was reported as out of time.
+  test('what has ended while nobody watched has not run out of time, however late it is picked up', async () => {
+    const f = await setup()
+    let clock = 1_000_000
+    const limited = { ...intent, timeoutMs: 60_000 }
+    const shutdown = new AbortController()
+    f.transport.api.streamEvents = async function* (_task, _query, signal) {
+      yield live('c1', clock)
+      shutdown.abort(DAEMON_SHUTDOWN_ABORT_REASON)
+      yield* idleUntilAbort(signal)
+    }
+    await expect(
+      f.execute(() => clock).run(limited, sink().consumer, shutdown.signal),
+    ).rejects.toBeInstanceOf(HostedExecutionDetachedError)
+
+    clock += 10 * 60_000
+    f.transport.pages(
+      [output('c2', 'the work\n')],
+      [output('c3', 'and its answer\n')],
+      [result('c4')],
+    )
+    const { events } = f.transport.api
+    f.transport.api.events = async (...query) => {
+      await Bun.sleep(5)
+      return events(...query)
+    }
+    const next = sink()
+    const adopted = await f.execute(() => clock).adopt(intent.executionId, next.consumer)
+    expect(adopted).toMatchObject({
+      timedOut: false,
+      cancelled: false,
+      result: { reason: 'completed' },
+    })
+    expect(next.records.map(({ cursor }) => cursor)).toEqual(['c1', 'c2', 'c3', 'c4'])
+    expect(f.transport.cancels).toEqual([])
+    expect((await f.store.get(intent.executionId))?.cancelReason).toBeNull()
+  })
+
+  test('what is still at work when it is picked up after its time is ended then', async () => {
+    const f = await setup()
+    let clock = 1_000_000
+    const shutdown = new AbortController()
+    f.transport.api.streamEvents = async function* (_task, _query, signal) {
+      if (f.transport.cancels.length > 0) {
+        yield result('c9', 'cancelled')
+        return
+      }
+      if (!shutdown.signal.aborted) {
+        yield live('c1', clock)
+        shutdown.abort(DAEMON_SHUTDOWN_ABORT_REASON)
+      }
+      yield* idleUntilAbort(signal)
+    }
+    await expect(
+      f
+        .execute(() => clock)
+        .run({ ...intent, timeoutMs: 60_000 }, sink().consumer, shutdown.signal),
+    ).rejects.toBeInstanceOf(HostedExecutionDetachedError)
+    clock += 10 * 60_000
+    const adopted = await f.execute(() => clock).adopt(intent.executionId, sink().consumer)
+    expect(adopted).toMatchObject({ timedOut: true, result: { reason: 'cancelled' } })
+    expect(f.transport.cancels).toHaveLength(1)
+    expect((await f.store.get(intent.executionId))?.cancelReason).toBe('timeout')
+  })
+
+  test('a result that is being recorded while the time runs out counts as it is', async () => {
+    const f = await setup()
+    f.transport.api.streamEvents = async function* () {
+      yield live('c1', Date.now())
+      yield result('c2')
+    }
+    const slow = sink()
+    const completed = await f.execute().run(
+      { ...intent, timeoutMs: 0 },
+      {
+        ...slow.consumer,
+        async event(event) {
+          if (event.type === 'result') await Bun.sleep(20)
+          await slow.consumer.event(event)
+        },
+      },
+    )
+    expect(completed).toMatchObject({ timedOut: false, result: { reason: 'completed' } })
+    expect(f.transport.cancels).toEqual([])
+  })
+
+  // Until 2026-12 a run that started over in its own row read the end of its first execution once more: the shards of a
+  // fan-out which a database switch had interrupted all failed with their own cancellation.
+  test('a run goes on with its execution until that is settled; then it begins another', async () => {
+    const f = await setup()
+    const current = () => currentExecutionId(f.execute(), intent.executionId)
+    expect(await current()).toBe('run-1')
+    await f.store.prepare(intent)
+    expect(await current()).toBe('run-1')
+    await f.store.requestCancel('run-1', 'user')
+    expect(await current()).toBe('run-1')
+    await f.store.abandon('run-1', 'cancelled')
+    expect(await current()).toBe('run-1:2')
+    await f.store.prepare({ ...intent, executionId: 'run-1:2', requestKey: 'request-2' })
+    expect(await current()).toBe('run-1:2')
+    await f.store.abandon('run-1:2', 'cancelled')
+    expect(await current()).toBe('run-1:3')
   })
 
   // 2026-10-19 hosted acceptance: a change narrative (120 s budget) waited six
@@ -975,6 +1082,23 @@ describeEachProvider('RFC-370 hosted execution settlement in the background', (h
     await settlesAllBut([], f)
     expect(f.transport.cancels).toMatchObject([{ subtaskId: 'sub-deferred' }])
   })
+
+  // A drive that ends with its task leaves such runs behind; nothing will ever take them up. An interrupted task is not
+  // over: its run waits for whoever resumes it.
+  for (const [status, left] of [
+    ['done', []],
+    ['failed', []],
+    ['canceled', []],
+    ['interrupted', ['pending']],
+  ] as const)
+    test(`the pending run of a task that is ${status} ${left.length === 0 ? 'does not keep' : 'keeps'} its execution`, async () => {
+      const f = await setup()
+      await patchTaskFixture(harness.db, { id: 'task-1' }, { status })
+      await f.bind('pending', { nodeRunId: 'pending-run' })
+      f.history('pending', [resultOf('pending', 'c1', 'cancelled')])
+      await settlesAllBut(left, f)
+      expect(f.transport.cancels).toHaveLength(1 - left.length)
+    })
 
   test('restored bindings are always stopped and settled, even for a pending run', async () => {
     const f = await setup()

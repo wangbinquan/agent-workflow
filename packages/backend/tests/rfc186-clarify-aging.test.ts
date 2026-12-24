@@ -1,6 +1,6 @@
 // RFC-186 (audit design/workgroup-e2e-audit.md §5 F4) — an answered workgroup
-// clarify used to re-inject into EVERY future host round forever: RFC-184 makes
-// host runs write zero node_run_outputs, but the derived-aging oracle
+// clarify used to re-inject into EVERY future host round forever: a host run has
+// no node_run_outputs once its turn has settled, but the derived-aging oracle
 // (isTargetNodeConsumed) only ages an entry when the target node has a done run
 // WITH an output row — so host nodes never aged. Fix: a DONE top-level host run
 // at id ≥ trigger is itself the produced/consumed signal for host nodes.

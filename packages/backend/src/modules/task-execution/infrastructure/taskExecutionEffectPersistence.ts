@@ -64,6 +64,7 @@ import {
 import {
   closeOutcomeUnknownAndRelease,
   lockEffectFamiliesTx,
+  readHostedExecutionOpen,
   readUnreapedProcessCode,
   readUnresolvedEffectIds,
   releaseAttemptFencesTx,
@@ -1010,6 +1011,10 @@ export class DrizzleTaskExecutionEffectPersistence implements TaskExecutionEffec
 
   async unreapedProcessCode(taskId: string): Promise<string | null> {
     return await readUnreapedProcessCode(this.db, taskId)
+  }
+
+  async hostedExecutionOpen(taskId: string): Promise<boolean> {
+    return await readHostedExecutionOpen(this.db, taskId)
   }
 
   async resolveQuiescedManagedProcesses(

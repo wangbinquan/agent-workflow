@@ -2,6 +2,8 @@
 import {
   IsoWorkspaceBlockedError,
   MergeAgentChildUnreapedError,
+  MergeAgentInterruptedError,
+  WorkspaceOpeningStoppedError,
 } from '@/modules/source-control/public/types'
 import { processTreeOwnershipStatus } from '@/platform/execution/local/process'
 import { describeEffectError } from '../domain/effectErrorDescription'
@@ -32,4 +34,16 @@ export function describeIsoFailure(code: string, error: unknown): string {
 
 export function mergeAgentChildUnreapedError(): Error {
   return new MergeAgentChildUnreapedError()
+}
+
+export function mergeAgentInterruptedError(): Error {
+  return new MergeAgentInterruptedError()
+}
+
+export function isMergeAgentInterrupted(error: unknown): boolean {
+  return error instanceof MergeAgentInterruptedError
+}
+
+export function isWorkspaceOpeningStopped(error: unknown): boolean {
+  return error instanceof WorkspaceOpeningStoppedError
 }

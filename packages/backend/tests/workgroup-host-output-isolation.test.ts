@@ -13,9 +13,8 @@ import { composeTaskMemorySnapshotPort } from '@/modules/memory/composition'
 //      防协议块加/删端口而声明列表漂移）。
 //   2. runNode 真实路径 红→绿：不投影（原样带 markdown_file outputKinds）→ 秒挂；
 //      投影（outputs=wg 端口、outputKinds 清空）→ done、outputs 带 wg 端口、无校验错。
-//   3. §2.4 持久化守卫：投影 + persistDeclaredOutputs:false → node_run_outputs 零行
-//      （保持"host 轮零 output 行"不变式，防 clarify 老化 runIdsWithOutput 误吞已答 Q&A）；
-//      缺省则落库——证明守卫只作用 host 轮。
+//   3. 答复落库：host 轮的 wg 端口与其它运行一样写进 node_run_outputs，房间在收下这一轮的同一次
+//      提交里取走它们（RFC-370，2026-12：此前不落库，重启落在「答完」与「房间收下」之间时答复就丢了）。
 // 外加源码文本锁，兜住 scheduler runHostNode / workgroupRunner 三处接线（真实 runHostNode
 // 需 iso+git，单测难触，故文本锁兜底）。
 
@@ -241,7 +240,6 @@ function runLeader(
   nodeRunId: string,
   agent: Agent,
   opts: {
-    persistDeclaredOutputs?: boolean
     warnMissingDeclaredPorts?: boolean
     log?: Logger
   } = {},
@@ -273,9 +271,6 @@ function runLeader(
         binaryOverride: ['bun', 'run', MOCK_OPENCODE],
         db: h.db,
         ...(opts.log === undefined ? {} : { log: opts.log }),
-        ...(opts.persistDeclaredOutputs !== undefined
-          ? { persistDeclaredOutputs: opts.persistDeclaredOutputs }
-          : {}),
         ...(opts.warnMissingDeclaredPorts !== undefined
           ? { warnMissingDeclaredPorts: opts.warnMissingDeclaredPorts }
           : {}),
@@ -306,25 +301,13 @@ describeEachProvider('RFC-184 — host projection over real runNode', (harness) 
   // 绿：投影后（outputs=wg 端口、outputKinds 清空）→ done、拿到 wg 端口、无校验错。
   test('WITH projection: leader turn succeeds and returns wg ports', async () => {
     const nodeRunId = await insertNodeRun(h.db, h.taskId)
-    const result = await runLeader(h, nodeRunId, projectLeader(makeCoderAgent()), {
-      persistDeclaredOutputs: false,
-    })
+    const result = await runLeader(h, nodeRunId, projectLeader(makeCoderAgent()))
     expect(result.status).toBe('done')
     expect(result.errorMessage).toBeUndefined()
     expect(result.outputs[WG_PORT_ASSIGNMENTS]).toContain('planner')
     expect(result.outputs[WG_PORT_DECISION]).toContain('continue')
     // 漏产的 wg_messages 以空串回到 result.outputs——正是 scheduler projectOutputs 过滤的对象。
     expect(result.outputs[WG_PORT_MESSAGES]).toBe('')
-  })
-
-  // §2.4 守卫：投影 + persistDeclaredOutputs:false → node_run_outputs 零行。
-  test('host run persists ZERO node_run_outputs rows (clarify-aging invariant)', async () => {
-    const nodeRunId = await insertNodeRun(h.db, h.taskId)
-    const result = await runLeader(h, nodeRunId, projectLeader(makeCoderAgent()), {
-      persistDeclaredOutputs: false,
-    })
-    expect(result.status).toBe('done')
-    expect(await outputRows(h.db, nodeRunId)).toHaveLength(0)
   })
 
   test('valid host omission of optional wg_messages does not emit a false warning', async () => {
@@ -338,7 +321,6 @@ describeEachProvider('RFC-184 — host projection over real runNode', (harness) 
     }
     const nodeRunId = await insertNodeRun(h.db, h.taskId)
     const result = await runLeader(h, nodeRunId, projectLeader(makeCoderAgent()), {
-      persistDeclaredOutputs: false,
       warnMissingDeclaredPorts: false,
       log,
     })
@@ -348,13 +330,17 @@ describeEachProvider('RFC-184 — host projection over real runNode', (harness) 
     expect(warnings).not.toContain('agent omitted declared ports')
   })
 
-  // 对照：同样投影 agent，但不传守卫（缺省 persist）→ 落库。证明"零行"确由守卫产生，
-  // 而非投影本身；也证明守卫只作用于 host 轮（缺省＝普通节点行为）。
-  test('WITHOUT the guard the same run WOULD persist rows (guard is load-bearing)', async () => {
+  test('the answer of a turn is stored, for the room to take it', async () => {
     const nodeRunId = await insertNodeRun(h.db, h.taskId)
     const result = await runLeader(h, nodeRunId, projectLeader(makeCoderAgent()))
     expect(result.status).toBe('done')
-    expect((await outputRows(h.db, nodeRunId)).length).toBeGreaterThan(0)
+    const stored = await outputRows(h.db, nodeRunId)
+    expect(stored.map((row) => row.portName).sort()).toEqual(
+      [WG_PORT_ASSIGNMENTS, WG_PORT_DECISION, WG_PORT_MESSAGES].sort(),
+    )
+    expect(stored.find((row) => row.portName === WG_PORT_ASSIGNMENTS)?.content).toBe(
+      result.outputs[WG_PORT_ASSIGNMENTS]!,
+    )
   })
 })
 
@@ -364,7 +350,6 @@ describeEachProvider('RFC-184 — host projection over real runNode', (harness) 
 
 describe('RFC-184 — source wiring locks', () => {
   const SRC = resolve(import.meta.dir, '..', 'src')
-  const read = (f: string) => readFileSync(join(SRC, 'services', f), 'utf8')
 
   test('hostOutputPorts wiring lives ONLY in the turn skeleton', () => {
     // 投影布线唯一存在于回合骨架（`wgHostRolePorts(<角色>, …)` 单点）；绕开骨架直连宿主
@@ -377,7 +362,7 @@ describe('RFC-184 — source wiring locks', () => {
     expect(skeleton).toContain('wgHostRolePorts(protocolRole')
   })
 
-  test('scheduler runHostNode projects (clears outputKinds), skips persistence, and filters empties', () => {
+  test('scheduler runHostNode projects (clears outputKinds) and filters empties', () => {
     const src = readFileSync(
       // RFC-406: the host body moved from nodeMechanics.ts to engine/node/agent-single/.
       join(
@@ -392,13 +377,7 @@ describe('RFC-184 — source wiring locks', () => {
       'utf8',
     )
     expect(src).toContain('outputKinds: undefined')
-    expect(src).toContain('persistDeclaredOutputs: false')
     expect(src).toContain('warnMissingDeclaredPorts: false')
-    expect(src).toContain("v !== ''")
-  })
-
-  test('runner persist block is guarded by persistDeclaredOutputs !== false', () => {
-    const src = read('../modules/task-execution/application/taskAgentRun.ts')
-    expect(src).toContain('opts.persistDeclaredOutputs !== false')
+    expect(src).toContain("content !== ''")
   })
 })

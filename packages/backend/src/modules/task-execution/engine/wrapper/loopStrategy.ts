@@ -163,6 +163,13 @@ export class LoopStrategy implements WrapperStrategy<'wrapper-loop'> {
         node: request.node,
         iteration,
       })
+      if (merge.kind === 'interrupted') {
+        return wrapperSettlement('canceled', {
+          kind: 'canceled',
+          summary: 'loop canceled',
+          message: 'merge interrupted',
+        })
+      }
       if (merge.kind === 'conflict-human') {
         return wrapperSettlement('awaiting_human', {
           kind: 'awaiting_human',

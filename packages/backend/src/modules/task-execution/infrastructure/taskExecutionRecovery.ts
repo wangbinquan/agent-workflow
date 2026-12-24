@@ -26,6 +26,7 @@ import type {
   TaskExecutionRecoveryFinalization,
   TaskExecutionRecoveryPersistence,
 } from '../application/recoverTaskExecutions'
+import { TaskExecutionError } from '../application/taskExecutionError'
 import {
   decodeCodeHostRecoveryDescriptor,
   type CodeHostProbeOutcome,
@@ -237,14 +238,19 @@ export class DrizzleTaskExecutionRecoveryPersistence implements TaskExecutionRec
       releasedTaskIds.push(owner.taskId)
     }
     const deferred = new Set(input.deferredTaskIds ?? [])
-    for (const owner of candidates) {
-      // Never turn an unconfirmed interruption or remote handoff into a replay authorization.
-      if (deferred.has(owner.taskId)) continue
+    const finalizeTask = async (owner: OwnerRow): Promise<void> => {
       try {
         await finalizeOwner(owner)
       } catch (error) {
-        deferConflictingRecovery(deferred, owner.taskId, 'finalize', error)
+        const since = await this.givenBackSince(owner, error)
+        if (since === null) deferConflictingRecovery(deferred, owner.taskId, 'finalize', error)
+        else if (since.state === 'released') releasedTaskIds.push(owner.taskId)
+        else await finalizeTask(since)
       }
+    }
+    for (const owner of candidates) {
+      // Never turn an unconfirmed interruption or remote handoff into a replay authorization.
+      if (!deferred.has(owner.taskId)) await finalizeTask(owner)
     }
     this.deferredTaskIds = deferred
     return {
@@ -255,6 +261,22 @@ export class DrizzleTaskExecutionRecoveryPersistence implements TaskExecutionRec
       recoveredCodeHostEffectIds: [...new Set(recoveredCodeHostEffectIds)].sort(),
       retryAuthorizedCodeHostEffectIds: [...new Set(retryAuthorizedCodeHostEffectIds)].sort(),
     }
+  }
+
+  /**
+   * The owner row as it is now, when it was written since this one was read; null when the refusal has another reason.
+   * A hosted service that has lost its lease gives its tasks back while the next one takes them over. That is no
+   * conflict: deferred for it, a task waited for a person, and its agent was cancelled.
+   */
+  private async givenBackSince(owner: OwnerRow, refusal: unknown): Promise<OwnerRow | null> {
+    if (!(refusal instanceof TaskExecutionError) || refusal.code !== 'task-execution-stale-owner')
+      return null
+    const { taskExecutionOwners } = tablesOf(this.db)
+    const [now] = await this.db
+      .select()
+      .from(taskExecutionOwners)
+      .where(eq(taskExecutionOwners.taskId, owner.taskId))
+    return now === undefined || now.revision === owner.revision ? null : now
   }
 
   /**

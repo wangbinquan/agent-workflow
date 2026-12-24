@@ -449,3 +449,13 @@ const adapter = createFixtureAdapter<
 export const nodeRunFixture = adapter.insert
 export const readNodeRunFixtures = adapter.read
 export const patchNodeRunFixture = adapter.patch
+
+/** A run whose place cannot be read. As long as it is the chosen run, the database itself holds on to its place. */
+export async function unreadablePlaceFixture(db: FixtureHandle, id: string): Promise<void> {
+  const { nodeRunSelections, nodeRuns } = tablesOf(db)
+  await db
+    .update(nodeRunSelections)
+    .set({ selectedRunId: null })
+    .where(eq(nodeRunSelections.selectedRunId, id))
+  await db.update(nodeRuns).set({ slotKey: 'rs1:[' }).where(eq(nodeRuns.id, id))
+}

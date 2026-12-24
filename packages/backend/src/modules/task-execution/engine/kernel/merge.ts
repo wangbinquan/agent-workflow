@@ -26,9 +26,11 @@ import { persistIsoNodeTree } from './isolation'
 import type { IsoHandle, MergeBackConflict } from '../../application/ports/isolationHandle'
 import type {
   IsolatedAgentRunBinding,
+  MergeSettleOutcome,
   WriteSemLike,
   Logger,
 } from '../../application/ports/executionKernel'
+import type { MergeConflictResolution } from '../../application/ports/mergeConflictResolution'
 import { sha256Hex } from '@/platform/contracts/hash'
 
 function contextInput(binding: IsolatedAgentRunBinding) {
@@ -37,17 +39,12 @@ function contextInput(binding: IsolatedAgentRunBinding) {
     : { executionContext: binding.executionContext }
 }
 
-export interface MergeSettleOutcome {
-  kind: 'merged' | 'conflict-human'
-  /** Unresolved-conflict summary (conflict-human only). */
-  detail?: string
-}
-
 /**
  * RFC-130 §段③ / §6.2-§6.3, extracted (RFC-188): snapshot the iso final state,
  * persist the node trees, then — under ONE brief writeSem window — 3-way
  * merge-back into canonical and (on conflict) run the injected resolver; settle
- * the row's merge_state to 'merged' or 'conflict-human'.
+ * the row's merge_state to 'merged' or 'conflict-human', or leave it 'pending-merge' when the daemon stopped the
+ * resolver.
  *
  * - `nodeTrees` given (crash REPLAY: the iso worktree may be gone) ⇒ the
  *   snapshot+persist phase is skipped and the persisted trees drive the merge.
@@ -76,7 +73,7 @@ export async function mergeBackAndSettle(args: {
   conflictResolver: (
     conflicts: MergeBackConflict[],
     containerPath: IsoHandle['containerPath'],
-  ) => Promise<{ allResolved: boolean; detail: string }>
+  ) => Promise<MergeConflictResolution>
   log?: Logger
 }): Promise<MergeSettleOutcome> {
   const { binding, writeSem, handle, nodeRunId, via, log } = args
@@ -117,6 +114,12 @@ export async function mergeBackAndSettle(args: {
   // failing merely because it reached mergeBackAndSettle concurrently.
   return writeSem.run(async () => {
     let prepared = false
+    let interrupted = false
+    const resolve = async (conflicts: MergeBackConflict[]): Promise<MergeConflictResolution> => {
+      const resolution = await args.conflictResolver(conflicts, handle.containerPath)
+      if (resolution.interrupted === true) interrupted = true
+      return resolution
+    }
     try {
       await effect?.beforeAct()
       prepared = effect !== undefined
@@ -128,14 +131,14 @@ export async function mergeBackAndSettle(args: {
         // It runs synchronously inside merge-back, so a resolution folds straight
         // into the parent's tree and the merge continues — no separate convergence
         // path, and nothing new for the caller to wire.
-        async (subConflict) => {
-          const res = await args.conflictResolver([subConflict], handle.containerPath)
-          return { resolved: res.allResolved }
-        },
+        async (subConflict) => ({ resolved: (await resolve([subConflict])).allResolved }),
       )
-      const resolution = mergeRes.clean
-        ? undefined
-        : await args.conflictResolver(mergeRes.conflicts, handle.containerPath)
+      const resolution =
+        mergeRes.clean || interrupted ? undefined : await resolve(mergeRes.conflicts)
+      if (interrupted) {
+        await effect?.succeed({ outcome: 'interrupted', via, repoCount: handle.repos.length })
+        return { kind: 'interrupted' }
+      }
       const merge =
         resolution === undefined || resolution.allResolved
           ? ({ kind: 'merged' } as const)
@@ -167,6 +170,11 @@ export async function mergeBackAndSettle(args: {
       throw error
     }
   })
+}
+
+/** What a run whose conflict nobody is asked to resolve fails with (group turns, fan-out children). */
+export function unresolvedMergeMessage(detail = ''): string {
+  return `merge-back-conflict (merge agent could not resolve): ${detail}`
 }
 
 /**

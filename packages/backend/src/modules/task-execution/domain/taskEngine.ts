@@ -24,6 +24,8 @@ export interface TaskScopeOutcome {
   readonly kind: 'ok' | 'handoff' | 'failed' | 'canceled' | 'awaiting_review' | 'awaiting_human'
   readonly detail?: TaskFailureDetail
   readonly processUnreaped?: true
+  /** With `ok`: an earlier drive had finished every node; this one started none. */
+  readonly idle?: true
 }
 
 /** A nested drive yields control without completing its wrapper or task. */

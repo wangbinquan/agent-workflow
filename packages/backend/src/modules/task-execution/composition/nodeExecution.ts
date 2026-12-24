@@ -22,6 +22,7 @@ import type { WorkgroupTurnHostOperations } from '../application/ports/workgroup
 import type { WorkgroupHostExecutionRequest } from '../application/ports/workgroupHostExecution'
 import { publishNodeStatus, type NodeStatus } from '../infrastructure/nodeStatusEvents'
 import { AgentSingleNodeExecutor } from '../engine/node/agent-single/agentSingleNodeExecutor'
+import { finishedHostTurn } from '../engine/node/agent-single/finishedHostTurn'
 import { CallWorkflowNodeExecutor } from '../engine/node/call-workflow/callWorkflowNodeExecutor'
 import { CallWorkgroupNodeExecutor } from '../engine/node/call-workgroup/callWorkgroupNodeExecutor'
 import { CodeHostCallNodeExecutor } from '../engine/node/code-host-call/codeHostCallNodeExecutor'
@@ -131,7 +132,7 @@ export function executeWorkgroupHost(
  */
 function workgroupEngineSupport(
   state: TaskMechanicsState,
-): Omit<WorkgroupTurnHostOperations, 'runHost'> {
+): Omit<WorkgroupTurnHostOperations, 'runHost' | 'finishedTurn'> {
   const { taskId } = state
   return {
     // RFC-669: the drive's task topic (the application's), through the concrete publish.
@@ -149,9 +150,16 @@ function workgroupEngineSupport(
 export function buildNodeExecutionWorkgroupHooks(
   state: TaskMechanicsState,
   wrapperRuntimeFactory: WrapperRuntimeFactory,
+  /** Runs whose change the recovery before this drive could not merge, with the reason. */
+  unmerged: ReadonlyMap<string, string>,
 ): WorkgroupTurnHostOperations {
   return {
     ...workgroupEngineSupport(state),
+    finishedTurn: (nodeRunId) =>
+      finishedHostTurn(createAgentNodeExecutionPorts(state), {
+        nodeRunId,
+        unmerged: unmerged.get(nodeRunId),
+      }),
     runHost: (host) =>
       executeWorkgroupHost(
         state,

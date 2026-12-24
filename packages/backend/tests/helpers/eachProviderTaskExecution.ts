@@ -25,7 +25,10 @@ import { readAgentFixtures } from './model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { launchTestTask } from './productionTaskLaunch'
 import { workspaceMaintenanceForTest } from './workspaceMaintenance'
-import { composeSessionTaskExecutionBinding } from '@/modules/task-execution/composition/taskExecutionBinding'
+import {
+  composeProcessTaskExecutionBinding,
+  composeSessionTaskExecutionBinding,
+} from '@/modules/task-execution/composition/taskExecutionBinding'
 // RFC-530: the SQLite runtime here drives the tests' shared execution module (as it drove the process-level instance).
 import { testProcessTaskExecutionBinding } from './taskExecutionModule'
 
@@ -224,6 +227,11 @@ export async function createEachProviderTaskExecution(
     readonly workspaceExcludeProfiles?: WorkspaceExcludeProfileFactory
     readonly isolationWorkspaces?: IsolationWorkspaceFactory
     /**
+     * One of several services over the same database, as after a restart: it has its own execution module. (The process
+     * deployment's compositions share the tests' one otherwise; a session's is always its own.)
+     */
+    readonly ownExecutionModule?: boolean
+    /**
      * RFC-359 AC-1（第 9 刀第 1 步）：SQLite 的路由壳在调用 `retryNode` / `resumeTask`
      * **之前**就展开这个对象，所以缺省那个「一调用就炸」的桩会让 retry / resume 两个动词
      * 在 SQLite lane 上根本驱动不起来（对拍拿不到真实答案）。要驱动它们的用例把真的交进来；
@@ -414,7 +422,13 @@ export async function createEachProviderTaskExecution(
         // RFC-431: the provider runtime takes the deployment's workspace reads as stated.
         workspaceReads: createFileRepositoryWorkspaceReadQueries({ appHome }),
         persistence,
-        execution: testProcessTaskExecutionBinding(sqlite),
+        execution:
+          options.ownExecutionModule === true
+            ? composeProcessTaskExecutionBinding({
+                db: sqlite,
+                daemonGeneration: `own-module-${ulid()}`,
+              })
+            : testProcessTaskExecutionBinding(sqlite),
         log: createLogger('task'),
         finalizeWorkspace: async (taskId) => {
           await workspaceMaintenanceForTest(sqlite).finalizeClaimedWorkspace(taskId)

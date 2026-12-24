@@ -14,6 +14,7 @@ import { inspectReadonlyRepos } from '../engine/task/readonlyInspection'
 import { createReadonlyInspectionPorts } from './commitPushBinding'
 import { driveDagScope } from './taskDagScope'
 import { buildNodeExecutionWorkgroupHooks } from './nodeExecution'
+import type { MergeRecoveryReport } from '../application/ports/isolationMechanics'
 import type { TaskExecutionRuntimeComponents } from './taskExecutionComponents'
 import type { TaskMechanicsState } from './taskMechanicsState'
 import { runDynamicWorkflowGenerate } from '../engine/task/dynamicWorkflowGenerate'
@@ -205,12 +206,20 @@ function prepareTaskDrive(
       nodeRuns: opts.persistence.nodeRuns,
       validation: dynamicWorkflow.validation,
       rules: { triggerPreflightIssue },
-      host: buildNodeExecutionWorkgroupHooks(state, runtimeComponents.wrapperRuntimeFactory),
+      host: hostHooks(),
     }
   }
+  let recovered: MergeRecoveryReport = { landed: new Set(), unmerged: new Map() }
+  const hostHooks = () =>
+    buildNodeExecutionWorkgroupHooks(
+      state,
+      runtimeComponents.wrapperRuntimeFactory,
+      recovered.unmerged,
+    )
   return {
-    recoverBeforeScope: () =>
-      runtimeComponents.mergeRecoveryFactory(state, log).recoverBeforeScope(),
+    recoverBeforeScope: async () => {
+      recovered = await runtimeComponents.mergeRecoveryFactory(state, log).recoverBeforeScope()
+    },
     bodies: Object.freeze({
       dag: () =>
         driveDagScope(
@@ -220,6 +229,7 @@ function prepareTaskDrive(
             scopeIds: topLevelIds,
             containerRunId: null,
             iteration: 0,
+            landed: recovered.landed,
             log,
           },
           runtimeComponents.wrapperRuntimeFactory,
@@ -229,7 +239,7 @@ function prepareTaskDrive(
           taskId,
           log,
           ...(opts.signal ? { signal: opts.signal } : {}),
-          host: buildNodeExecutionWorkgroupHooks(state, runtimeComponents.wrapperRuntimeFactory),
+          host: hostHooks(),
         }),
       'dw-generate': () =>
         runDynamicWorkflowGenerate(dynamicWorkflowPorts(), {

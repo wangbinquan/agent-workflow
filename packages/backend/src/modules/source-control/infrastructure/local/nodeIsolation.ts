@@ -57,7 +57,7 @@ import { repoRelForcedPaths } from '@/platform/workspace/forcedWorkspacePaths'
 // RFC-585: the two isolation errors Task Execution reads are declared in Source Control's domain (offered through public/types).
 import {
   IsoWorkspaceBlockedError,
-  MergeAgentChildUnreapedError,
+  MergeAgentWithoutVerdictError,
 } from '../../domain/isolationErrors'
 
 // RFC-210 / RFC-377: orchestration owns policy; git primitives stay in util/git.
@@ -850,7 +850,7 @@ async function tryAgentResolveSubmodule(
   try {
     outcome = await ctx.resolveSubConflict(conflict)
   } catch (err) {
-    if (err instanceof MergeAgentChildUnreapedError) throw err
+    if (err instanceof MergeAgentWithoutVerdictError) throw err
     ctx.log?.warn('submodule merge agent threw — withholding repo', {
       subPath,
       error: err instanceof Error ? err.message : String(err),
@@ -1482,7 +1482,7 @@ export async function resolveConflictWithAgent(
   try {
     await opts.runAgent(prepared.prompt, prepared.resolveIso, prepared.manifest)
   } catch (error) {
-    if (error instanceof MergeAgentChildUnreapedError) throw error
+    if (error instanceof MergeAgentWithoutVerdictError) throw error
     agentError = error instanceof Error ? error.message : String(error)
   }
   return finishConflictResolution(prepared, { agentError, log: opts.log })
@@ -1614,7 +1614,6 @@ export async function finishConflictResolution(
       })
     }
   } catch (err) {
-    if (err instanceof MergeAgentChildUnreapedError) throw err
     log?.warn('merge agent run failed → treat as unresolved', {
       resolveIso,
       error: err instanceof Error ? err.message : String(err),

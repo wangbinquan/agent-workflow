@@ -837,6 +837,7 @@ describe('RFC-669 ③ frames through the real topic and table are HEAD-identical
     buildNodeExecutionWorkgroupHooks(
       { taskId: TASK, opts: { realtime: topics.task } } as never,
       (() => {}) as never,
+      new Map(),
     ).broadcastNodeStatus!('nr-5', 'n-5', 'awaiting_review')
     expect(delivered()).toBe(5)
     void createCollaborationClarifyDraftEventPublisher(topics.task).publish({

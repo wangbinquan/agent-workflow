@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { RERUN_CAUSES } from '@agent-workflow/shared'
 import { isClarifyRerunCause } from '@agent-workflow/shared'
+import { deriveBudgetUsed } from './helpers/workgroupSelection'
 
 describe('RFC-187 §3-3 — wg-protocol-retry cause', () => {
   test('the cause exists and is NOT a clarify rerun (safe enum default)', () => {
@@ -36,22 +37,6 @@ describe('RFC-187 §3-3 — source locks', () => {
     ),
     'utf8',
   )
-  // RFC-345 —— provider-neutral 回合账本推导本体。SQLite/PG room adapters
-  // 共用 application owner；legacy rounds.ts 只保留 DB read/write mechanics。RFC-678：房间投影随房间进
-  // task-execution 的 domain。
-  const ROUNDS = readFileSync(
-    resolve(
-      import.meta.dir,
-      '..',
-      'src',
-      'modules',
-      'task-execution',
-      'domain',
-      'workgroup',
-      'roomProjection.ts',
-    ),
-    'utf8',
-  )
 
   test('重跑一律铸 wg-protocol-retry：骨架里唯一一处决策，角色只给主 cause', () => {
     // 首轮用角色的主 cause，其余（协议重跑与「换进程」的传输重跑）一律 wg-protocol-retry。
@@ -65,13 +50,23 @@ describe('RFC-187 §3-3 — source locks', () => {
     expect(RUNNER).toContain("primaryCause: 'wg-message-turn'")
   })
 
-  test('countBudgetUsed excludes wg-protocol-retry in BOTH modes', () => {
-    // there must be a rerunCause !== 'wg-protocol-retry' guard for both the lw (leader)
-    // and fc (member) counting branches.
-    //
-    // RFC-345 —— 推导本体搬到 provider-neutral application owner；引擎、
-    // SQLite/PG room projection 仍共用一个 exact grammar。
-    const occurrences = ROUNDS.split("row.rerunCause !== 'wg-protocol-retry'").length - 1
-    expect(occurrences).toBeGreaterThanOrEqual(2)
+  // 引擎与房间投影共用一份推导；一个回合 = 一条 run 加上紧跟它的协议重跑（RFC-370 起按回合归组，不再是两处行内判断）。
+  test('a protocol retry uses no round of its own, in both modes', async () => {
+    const turn = (nodeId: string, primaryCause: string) =>
+      [primaryCause, 'wg-protocol-retry', 'wg-protocol-retry', 'wg-protocol-retry'].map(
+        (rerunCause, index) => ({
+          id: `${nodeId}-${index}`,
+          seq: index + 1,
+          nodeId,
+          shardKey: null,
+          status: index === 3 ? 'done' : 'failed',
+          rerunCause,
+          wgRound: null,
+        }),
+      )
+    expect(await deriveBudgetUsed('leader_worker', turn('__wg_leader__', 'wg-leader-round'))).toBe(
+      1,
+    )
+    expect(await deriveBudgetUsed('free_collab', turn('__wg_member__', 'wg-message-turn'))).toBe(1)
   })
 })

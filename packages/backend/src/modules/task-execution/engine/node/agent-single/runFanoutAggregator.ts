@@ -20,6 +20,7 @@ import type { computeShardScope } from '../../../domain/fanoutScope'
 import { pickString } from '../../../domain/nodeFields'
 import { nodeRunAttemptIndex } from '../../../domain/nodeRunAttempt'
 import { runAssembly, type IsoLike } from '../../kernel/assembly'
+import { unresolvedMergeMessage } from '../../kernel/merge'
 
 // RFC-407 — the fan-out aggregator assembly line (RFC-287 L6), moved from composition/wrapperMechanics.ts onto
 // the agent executor's ports; only the receivers changed (state / opts → ports).
@@ -220,7 +221,13 @@ async function dispatchFanoutAggregatorAttempt(
     selectedAggregator.aggregatorNewerThanInputs &&
     (freshestAgg.mergeState === 'pending-merge' || freshestAgg.mergeState === 'isolating')
   ) {
-    await workspace.completeInterruptedMerge(freshestAgg, log)
+    if ((await workspace.completeInterruptedMerge(freshestAgg, log)) === 'interrupted')
+      return {
+        kind: 'canceled',
+        summary: 'aggregator canceled',
+        message: 'merge interrupted',
+        outputs: {},
+      }
     aggCandidates = await readAggCandidates()
     selectedAggregator = await selectAggregator()
     freshestAgg = aggCandidates.find((row) => row.id === selectedAggregator.aggregator?.id)
@@ -483,6 +490,12 @@ async function dispatchFanoutAggregatorAttempt(
           })
           return merge
         },
+        onInterrupted: () => ({
+          kind: 'canceled',
+          summary: 'aggregator canceled',
+          message: 'merge interrupted',
+          outputs: {},
+        }),
         disposition: {
           // 与分片线同款、同理由（见那边的长注释）：keep:false 之后 iso 就没了，
           // 所以不能把行留在 conflict-human——否则下次 resume 找不到树，整任务打挂。
@@ -493,7 +506,7 @@ async function dispatchFanoutAggregatorAttempt(
               return {
                 kind: 'failed' as const,
                 summary: 'aggregator merge conflict',
-                message: `merge-back-conflict (merge agent could not resolve): ${detail}`,
+                message: unresolvedMergeMessage(detail),
                 outputs: {},
               }
             },

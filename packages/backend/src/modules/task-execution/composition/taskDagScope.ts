@@ -60,8 +60,8 @@ export function createDagScopePorts(
       return state.opts.taskDagCollaboration
     },
     executeNode: (input) => executeNode(state, input, wrapperRuntimeFactory),
-    commitPush: (node, iteration, log) =>
-      runAutoCommitPush(createAutoCommitPushPorts(state), node, iteration, log),
+    commitPush: (node, iteration, log, settled) =>
+      runAutoCommitPush(createAutoCommitPushPorts(state), node, iteration, log, settled),
   }
 }
 

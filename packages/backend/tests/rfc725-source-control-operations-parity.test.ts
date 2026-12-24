@@ -59,6 +59,7 @@ import { warnIfZeroDelta } from '@/modules/task-execution/engine/task/workgroup/
 import { taskStatusWriter } from './helpers/taskStatusWriter'
 import { DrizzleNodeRunLifecyclePersistence } from '@/modules/task-execution/infrastructure/nodeRunLifecyclePersistence'
 import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
+import { noOpenIsolationExecutions } from './helpers/isolationExecutions'
 import { runGit } from '@/platform/execution/local/gitProcess'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
@@ -901,7 +902,7 @@ describe('RFC-725 parity: storage root and hosted locations', () => {
     const session = scene(
       {
         appHome: '/home/agent-workflow/.agent-workflow',
-        isolationWorkspaces: createHostedIsolationWorkspaces(helper),
+        isolationWorkspaces: createHostedIsolationWorkspaces(helper, noOpenIsolationExecutions),
       },
       [
         {

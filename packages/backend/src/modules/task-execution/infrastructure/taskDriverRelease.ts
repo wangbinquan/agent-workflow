@@ -5,7 +5,8 @@
 // `releaseAfterStop`，而 PG 的 owner 释放一看到还开着的 effect 就抛 `task-execution-recovery-required`
 // ——每个跑过子进程的任务在 PG 上都以 owner 卡死收场。这里把顺序只写一次，两个 lifecycle 都委托：
 //
-//   registry 校验（token / controller）→ 读 unreaped 证据 → registry.release（第一阶段）→ 停心跳
+//   registry 校验（token / controller）→ 读 unreaped 证据（停机时含仍在平台上运行的远程执行）
+//   → registry.release（第一阶段）→ 停心跳
 //   → 读 owner → [released] 清算 managed-process → 仍有未决 effect ? outcome-unknown 闭合 : releaseAfterStop
 //              → [unreaped]  markRecoveryRequired
 //   → registry.settle（第二阶段：此时才唤醒 awaitStopped / awaitTaskDriverIdle 的等待者）
@@ -17,6 +18,7 @@
 //
 // 全部持久化动作走 `TaskExecutionPersistence` 的命名端口，provider 只在 bootstrap 选。
 
+import { DAEMON_SHUTDOWN_ABORT_REASON } from '@agent-workflow/shared'
 import type { TaskExecutionTopologyLogger } from '../application/ports/taskExecutionTopology'
 import type { TaskExecutionPersistence } from '../application/ports/taskExecutionPersistence'
 import { sha256Hex } from '@/platform/contracts/hash'
@@ -51,7 +53,15 @@ export async function releaseTaskDriverAndFinalize(
   if (token === null || registry.controllerFor(token) !== input.controller) return
   const intentId = registry.intentFor(token)
   if (intentId === null) return
-  const unreaped = await persistence.effects.unreapedProcessCode(input.taskId)
+  const unreaped =
+    (await persistence.effects.unreapedProcessCode(input.taskId)) ??
+    // A remote execution goes on when the daemon stops, so nothing here is quiet: the next daemon's recovery takes the
+    // task over, as after a crash. Until 2026-12 it was closed as an unknown outcome, and the next daemon, finding
+    // nothing to recover, cancelled the agent and left the task to a manual resume.
+    (input.controller.signal.reason === DAEMON_SHUTDOWN_ABORT_REASON &&
+    (await persistence.effects.hostedExecutionOpen(input.taskId))
+      ? 'hosted-execution-retained'
+      : null)
   const stopResult = registry.release({
     token,
     controller: input.controller,

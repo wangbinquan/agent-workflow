@@ -3,7 +3,7 @@ import type { DagNodeOutcome, DagScopeArgs, DagScopePorts } from '../../applicat
 import { TaskScopeHandoffSignal, type TaskScopeOutcome } from '../../domain/taskEngine'
 import { deriveFrontier } from './dagFrontier'
 import { buildScopeUpstreams, findScopeCycle } from './dagGraph'
-import { decideScopeOutcome } from './frontierRules'
+import { decideScopeOutcome, leavesHalfAChange } from './frontierRules'
 
 // RFC-409 — the DAG scope interpreter (design §5.2): the completion-driven scope loop that every root
 // drive and every wrapper's recursive scope runs. Moved verbatim from composition/taskDagScope.ts; node
@@ -120,10 +120,13 @@ export async function runScope(
   // dispatch loop keeps racing node completions and dispatching ready
   // nodes while the commit session runs. The synthetic resolves kind 'ok'
   // unconditionally (failures are logged inside).
-  const startCommitPush = (node: (typeof scopeNodes)[number]): void => {
+  const startCommitPush = (
+    node: (typeof scopeNodes)[number],
+    settled?: ReadonlySet<string>,
+  ): void => {
     const nodeId = node.id
     const syntheticKey = `commitpush:${nodeId}:${iteration}:${nextCommitPushSequence++}`
-    const commitWork = commitPushTail.then(() => ports.commitPush(node, iteration, log))
+    const commitWork = commitPushTail.then(() => ports.commitPush(node, iteration, log, settled))
     commitPushTail = commitWork.then(
       () => undefined,
       () => undefined,
@@ -157,32 +160,62 @@ export async function runScope(
     )
   }
 
-  // RFC-370 — an auto commit&push that a daemon restart or a lost execution
-  // lease interrupted is never re-triggered by this invocation (its node is
-  // already complete), so the changes it was publishing would stay
-  // unpublished. The first frontier read re-runs it once, diff-driven like
-  // every commit synthetic.
+  // RFC-370 — the drive before this one may have left changes unpublished: a
+  // daemon restart or a lost execution lease cut their auto commit&push short
+  // (within a repository, or before its next one), or their merge was only
+  // finished when this drive took the task up (the daemon stopped during it, or
+  // it waited for a person). Their node is already complete, so nothing in this
+  // invocation triggers their commit. The first frontier read does so once,
+  // diff-driven like every commit synthetic: the first of these runs publishes
+  // all there is in the worktree, and the others then find it clean.
   let commitPushResumePending = scopeId === null && ports.task.autoCommitPush
   const resumeInterruptedCommitPush = async (
     rows: Awaited<ReturnType<DagScopePorts['persistence']['nodeExecution']['list']>>,
   ): Promise<void> => {
     commitPushResumePending = false
+    for (const row of rows)
+      if (row.containerRunId === null && (await leavesHalfAChange(row, rows))) return
     // RFC-395 II-a: HEAD selects by the persisted cause across the task, without role labels.
-    const history = await ports.persistence.selection.familyHistory(
+    const commits = await ports.persistence.selection.familyHistory(
       ports.task.rowId,
       {},
       { rerunCause: 'commit-push' },
     )
-    const latest = history.at(-1)
-    if (latest?.status !== 'interrupted' || latest.parentNodeRunId === null) return
-    const trigger = rows.find((row) => row.id === latest.parentNodeRunId)
-    const node = trigger === undefined ? undefined : scopeNodeById.get(trigger.nodeId)
-    if (node === undefined || !ports.task.topLevelIds.has(node.id)) return
+    const last = commits.at(-1)
+    const interrupted = last?.status === 'interrupted' ? last : undefined
+    const lastRun = rows.find((row) => row.id === last?.parentNodeRunId)
+    const commitsOf = (runId: string | undefined) =>
+      commits.filter((commit) => commit.parentNodeRunId === runId)
+    // A run that ended while the last committed one was at work may have been merged after that commit. A commit that
+    // failed has left its files behind: only a run that ended later still has a claim to be tried.
+    const since =
+      (commitsOf(lastRun?.id).some((commit) => commit.status === 'failed')
+        ? lastRun?.finishedAt
+        : lastRun?.startedAt) ??
+      last?.startedAt ??
+      0
+    const merged = rows
+      .filter(
+        (row) =>
+          row.parentNodeRunId === null &&
+          row.containerRunId === null &&
+          row.status === 'done' &&
+          row.mergeState === 'merged',
+      )
+      .sort((left, right) => (left.finishedAt ?? 0) - (right.finishedAt ?? 0))
+    const triggers = new Set([
+      interrupted === undefined ? undefined : lastRun,
+      merged.filter((row) => args.landed?.has(row.id) === true).at(-1),
+      lastRun,
+      merged
+        .filter((row) => commitsOf(row.id).length === 0 && (row.finishedAt ?? 0) >= since)
+        .at(-1),
+    ])
     // A message session the interruption left adoptable belongs to the
     // superseded attempt: nothing re-dispatches it, so it is retired here and
     // the hosted settler stops its remote execution.
     for (const session of rows) {
-      if (session.parentNodeRunId !== latest.id) continue
+      if (interrupted === undefined || session.parentNodeRunId !== interrupted.id) continue
       if (session.status !== 'pending' && session.status !== 'running') continue
       try {
         await ports.persistence.nodeRuns.transition({
@@ -201,11 +234,22 @@ export async function runScope(
           throw error
       }
     }
-    log.info('re-running an interrupted auto commit&push', {
-      nodeId: node.id,
-      interruptedRunId: latest.id,
-    })
-    startCommitPush(node)
+    for (const run of triggers) {
+      const node = run === undefined ? undefined : scopeNodeById.get(run.nodeId)
+      if (run === undefined || node === undefined || !ports.task.topLevelIds.has(node.id)) continue
+      log.info('looking for changes the previous drive left unpublished', {
+        nodeId: node.id,
+        interruptedRunId: run === lastRun ? (interrupted?.id ?? null) : null,
+      })
+      startCommitPush(
+        node,
+        new Set(
+          commitsOf(run.id)
+            .filter((commit) => commit.status !== 'interrupted')
+            .map((commit) => commit.nodeId),
+        ),
+      )
+    }
   }
 
   // RFC-712 (I-13): a daemon-level interruption (shutdown, provider-session pause or close) waits for every in-flight
@@ -319,7 +363,9 @@ export async function runScope(
       if (outcome.kind === 'awaiting_human' || outcome.kind === 'awaiting_review') {
         return { kind: outcome.kind, detail: detailFor(outcome.nodeId, parkedDetail) }
       }
-      return outcome
+      return outcome.kind === 'ok' && dispatchedThisInvocation.size === 0
+        ? { kind: 'ok', idle: true }
+        : outcome
     }
 
     const { nodeId, result } = await Promise.race(inFlight.values()).catch(

@@ -21,6 +21,7 @@ import { pickString } from '../../../domain/nodeFields'
 import { nodeRunAttemptIndex } from '../../../domain/nodeRunAttempt'
 import { taskCheckpointRefs } from '../../../domain/taskCheckpoint'
 import { runAssembly, type IsoLike } from '../../kernel/assembly'
+import { unresolvedMergeMessage } from '../../kernel/merge'
 
 // RFC-407 — the fan-out shard assembly line (RFC-287 L5), moved from composition/wrapperMechanics.ts onto the
 // agent executor's ports. Local state (iso handle, undo baseline, reuse selection) stays as it was; only the
@@ -175,7 +176,8 @@ async function dispatchFanoutShardAttempt(args: DispatchShardArgs): Promise<Disp
     interrupted.id === selected.current?.id &&
     (interrupted.mergeState === 'pending-merge' || interrupted.mergeState === 'isolating')
   ) {
-    await workspace.completeInterruptedMerge(interrupted, log)
+    if ((await workspace.completeInterruptedMerge(interrupted, log)) === 'interrupted')
+      return { kind: 'canceled', shardKey, outputs: {}, message: 'merge interrupted' }
     candidates = await readCandidates()
     selected = await selectShard()
   }
@@ -504,6 +506,12 @@ async function dispatchFanoutShardAttempt(args: DispatchShardArgs): Promise<Disp
           })
           return merge
         },
+        onInterrupted: () => ({
+          kind: 'canceled',
+          shardKey,
+          outputs: {},
+          message: 'merge interrupted',
+        }),
         disposition: {
           // RFC-287 T14（用户拍板在本 RFC 内补掉的既存缺陷）：与 L1 同款，本线也
           // 许不起「留着给人解」的承诺——`keep: false` 意味着骨架随即丢弃 iso 并删
@@ -523,7 +531,7 @@ async function dispatchFanoutShardAttempt(args: DispatchShardArgs): Promise<Disp
                 kind: 'failed' as const,
                 shardKey,
                 outputs: {},
-                message: `merge-back-conflict (merge agent could not resolve): ${detail}`,
+                message: unresolvedMergeMessage(detail),
               }
             },
           }),
