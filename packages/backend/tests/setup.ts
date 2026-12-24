@@ -7,6 +7,7 @@
 
 import { afterAll, afterEach, beforeEach } from 'bun:test'
 import { readdirSync } from 'node:fs'
+import { withoutInstalledModelRuntimes } from './helpers/modelRuntimesOff'
 import { getActiveWithScopedEnvDepth, restoreAllUseScopedEnv } from './helpers/scopedEnv'
 import { getActiveWithScopedSpyDepth, restoreAllUseScopedSpies } from './helpers/scopedSpy'
 
@@ -41,6 +42,10 @@ if (shardTemp !== undefined) {
   process.env.TMP = shardTemp
   process.env.TEMP = shardTemp
 }
+
+// No test starts the model runtime installed on the machine it runs on.
+if (process.env.PATH !== undefined)
+  process.env.PATH = withoutInstalledModelRuntimes(process.env.PATH)
 
 // RFC-635 Track B1: load the shared-app-pool singleton resetter at preload time ONLY inside
 // non-isolated app-pool batches so pure read-only and isolated tests pay zero import cost.
