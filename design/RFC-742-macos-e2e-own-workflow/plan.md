@@ -1,0 +1,140 @@
+# RFC-742 实施计划
+
+路径约定与 [design](./design.md) 相同：`WF` = `.github/workflows`，`CI` = `scripts/ci`，`BT` = `packages/backend/tests`。行号以提交 `5db8247e9` 为准。
+
+## 1. 前置
+
+- 设计门通过，发现折入三份文档。
+- 用户确认 [proposal](./proposal.md) §4.4 的 13 件（§4、§5 里“已告知用户”为“否”的各条，去掉了重复）。**确认之前不改工作流、脚本、用例，也不改 `CLAUDE.md` 与 `AGENTS.md`。**
+- 不依赖别的 RFC。
+
+一个 RFC，全部实现与用例写完之后集中验证一次。
+
+## 2. 任务
+
+| 编号 | 内容 | 依赖 | 做完的样子 |
+| --- | --- | --- | --- |
+| **RFC-742-T1** | 三件套；登记 `design/plan.md` 索引与 `STATE.md`；设计门；用户确认 | — | §1 的条件满足 |
+| **RFC-742-T2** | `CI/classify-ci-changes.ts` 导出与参数化（design §2.6），主 CI 的请求地址与分档不变 | T1 | 现有分档用例的断言不改 |
+| **RFC-742-T3** | `CI/macos-e2e.ts` 的 `decide` 与 `evidence`（design §2.3～§2.6）；新用例的历史表、不变量、输出的名字与退出码；脚本分类清单、批池清单 | T2 | design §8.1 的表逐行有用例 |
+| **RFC-742-T4** | `WF/e2e-macos.yml`；主 CI 去掉作业、输出与三处判定（design §2.1、§3.1）；相应用例 | T3 | 步骤与今天的作业逐项对得上 |
+| **RFC-742-T5** | 耗时统计：`WF/ci-timings.yml` 五处计数，`CI/workflow-source.ts` 与 `CI/refresh-e2e-timings.ts`（design §3.2）；相应用例 | T4 | 新旧两种运行都判断正确 |
+| **RFC-742-T6** | 发版：`WF/release.yml` 的新作业与 `publish` 的依赖（design §4）；相应用例 | T3 | 没有证据就不发布 |
+| **RFC-742-T7** | 值守规则写进 `CLAUDE.md` 与 `AGENTS.md`；比对两份的用例 `BT/rfc742-oncall-rule-text.test.ts`，登记进文档检查的两份名单；§4.3 的其余文档 | T3～T6 | 现行说法没有互相冲突的；§4.3 末尾的搜索逐行看过 |
+| **RFC-742-T8** | 集中验证（§5） | T2～T7 | 全绿或逐条归因 |
+| **RFC-742-T9** | 实现门（独立只读检视，只审功能），修发现并复验 | T8 | 结论写进 design §11 |
+| **RFC-742-T10** | 发布；按 design §9 的六步看真实运行，填运行号；索引与 `STATE.md` 标 Done | T9 | 第 1～5 步有运行号；本 RFC 最后一个改了非文档文件的提交，`evidence` 退出 0 |
+
+## 3. 提交与推送
+
+直接在 `main` 上，没有 PR 拆分。
+
+- T2～T6 必须**一次推上去**。只推 T4 不推 T5，耗时统计会坏；新工作流先上、主 CI 的作业后删，中间每次推送要两台 macOS 机器。
+- T7 里 `CLAUDE.md` 与 `AGENTS.md` 的改动与 T4 同一次推送：规则里写的命令和工作流那时才存在。
+- 落地的推送碰了 `ci.yml` 与 `ci-work.yml`，主 CI 走完整档（`CI/classify-ci-changes.ts:137-138`）。
+- `e2e/README.md:41` 与 `playwright.config.ts:19` 两处片数**不随落地推**，留到 `e2e-macos` 第一次真正通过之后。它们会要求跑 macOS，design §9 第 4 步没有现成的运行可用时就用这一次。推了它们之后，本 RFC“最后一个改了非文档文件的提交”就是这一个，T10 核对它。
+
+**与正在进行的改动的交叠**（2026-12-25）：`BT/rfc705-ci-wave5-consolidation.test.ts`、`docs/audit-backlog.md`、`STATE.md` 与 RFC-294 的 `plan.md` 在共用的工作树里有未提交的修改（发布升级夜跑的 Windows 浅克隆那一件）。后落地的一方在对方的版本上改，逐段核对，原样保留对方的行。
+
+## 4. 要跟着改的清单
+
+### 4.1 旧用例
+
+| 用例 | 改什么 |
+| --- | --- |
+| `BT/rfc615-ci-calculation-admission.test.ts` | `:35-43` 两份名单去掉 `e2e-macos`；`:206-262` 13 组 → 12 组、去掉 25 分钟的特例、18 → 17、26 → 25；`:515-530` 加新脚本；`:566-589` 加 RFC-690 那份历史名单 |
+| `BT/root-test-entrypoint.test.ts` | `:505-513`、`:657-685` 平台表去掉 macOS，macOS 的断言改读新文件；`:988-1002` 时限表去掉一行，另加新工作流两个作业的时限；`:1098-1113`、`:1148` 的条件与 `needs` 断言改读新文件；`:1172-1184` 去掉一项 |
+| `BT/rfc690-ci-zero-loss-consolidation.test.ts` | `:224-252` 改读 `e2e-macos.yml`（没有 matrix，有 `needs: decide`），并断言 `ci-work.yml` 里没有 `e2e-macos` |
+| `BT/rfc705-ci-wave5-consolidation.test.ts` | `:193-204` 主 CI 只剩两个作业；macOS 的缓存条件改读新文件，写法是 `needs.decide.outputs.e2e_only` |
+| `BT/ci-e2e-timing-refresh.test.ts` | `:676-737` 当前拓扑改为 4 / 0 / 2，4 / 1 / 2 移到历史；`workflowFixture`（`:1022-1050`）片数为 0 的平台不写那个作业；加“没有 `e2e-macos` 键才记 0”。`:499-573` 的断言不改：那组夹具是 3 / 3 / 4 与 3 / 4 / 4，去掉 macOS 后仍须报错 |
+| `BT/rfc632-ci-parallel-and-acceleration.test.ts` | `:944-1155` 按改后的真实名单喂，保留旧形状；`:1112-1119` 的“有一个跨系统作业跑过”改用 Windows；`:1122-1129` 的反例改成只剩 1 个；`:516-521` 的构造随类型扩展复核 |
+| `BT/rfc635-ci-e2e-lpt-backend-pool-pg-smart-reset-toolchain-and-tiering.test.ts` | `:1420-1431` 加一份历史名单，标题里的 4 改 5 |
+| `BT/rfc634-ci-pg-tmpfs-scheduler-vitest-e2e-and-tiering.test.ts` | `:732-737` 数目 10 → 11（`:735`）、13 → 14（`:737`） |
+| `BT/rfc627-backend-shard-planner.test.ts` | `:142`、`:158-159` 文档检查的后端用例 18 → 19 |
+| `BT/rfc631-ci-batch-and-tiering.test.ts` | `:329` 18 → 19 |
+| `BT/rfc627-ci-change-classification.test.ts` | 加三条：主 CI 的请求地址不变；新脚本与新工作流都落在普通档；`:361-367` 的构造随类型扩展复核 |
+| `BT/architecture/rfc319-ci-topology.test.ts` | 加一条：新工作流排除 `@nightly` |
+| `.github/scripts/release-upgrade.test.ts` | `:422-428` `publish` 依赖三个作业；新作业同样不碰正式资产。主 CI 不跑这个文件，新用例里另有一条断言 |
+
+读过、预计不用改：`BT/ci-playwright-runner-image.test.ts`（只管 Ubuntu）、`BT/rfc349-postgresql-hosted-evidence.test.ts`、`BT/architecture/rfc359-w8-ci-dual-engine-wiring.test.ts`（只看后端作业与后端 macOS 夜跑）、`BT/rfc276-runtime-hardening-deprecation.test.ts:121-140`（扫 `CLAUDE.md` 的几个词，规则原文没有用到）。
+`BT/ci-backend-timing-refresh.test.ts` 从 `CI_WORK_JOB_IDS` 取名单，会跟着变。
+
+### 4.2 账本与清单
+
+design §10 那张表，含文档检查的两份名单。两个新用例用 `bun run sync:backend-pool` 登记，写完看差异只有自己的行。
+
+### 4.3 文档
+
+| 文件 | 改什么 |
+| --- | --- |
+| `CLAUDE.md:12`、`AGENTS.md:12` | 第 4 条，design §5 的原文 |
+| `CLAUDE.md:45` | RFC 标 Done 之前先查 macOS 证据，指向第 4 条的最后一条 |
+| `CLAUDE.md:81-82` | 主 CI 的覆盖面写明 macOS 端到端在 `e2e-macos`；“等待其自行修复”后面指向值守规则 |
+| `CLAUDE.md:217-220` | 发版前先查证据 |
+| `docs/release-upgrade-rollback.md:36-47`、`:67-71` | 发版流程多一道检查，缺证据时怎么补；上一次通过之后有过前端改动时要先手动触发；提交与 tag 一起推时要等 macOS 跑完再重跑；推 tag 的命令前加核对命令 |
+| `docs/dev-gotchas.md:7-9`、`:60` | “他人的等待其自行修复”后面补值守规则 |
+| `docs/dev-gotchas.md:5842` | 叫人用重跑判断偶发，改为指向值守规则 |
+| `docs/dev-gotchas.md:9742-9800` | 保留怎样认出没跑起来；`:9772-9779` 的重跑写明：macOS 端到端平时只登记，收口或发版缺证据才补跑 |
+| `docs/dev-gotchas.md:10516` | 同样的限定。**只限 macOS 端到端**，这一条里夜跑的处置不动 |
+| `docs/dev-gotchas.md:10446`、`:10518` | 前者把 `e2e-macos` 列在主 CI 的普通档；后者以“macOS 没分到机器”说明升档。改成现状。`:10445` 写的“23 个后端文档契约测试”也已过时（今天 18 个，改后 19 个），一并改对 |
+| `docs/dev-gotchas.md:10529`、`:10532` | 前者叫人重跑没有日志的作业，加同样的限定：macOS 端到端按值守规则。后者说被跳过的端到端矩阵“macOS 与 Windows 各一条”，改后主 CI 只剩 Windows 一条 |
+| `docs/audit-backlog.md` 开头的写法规范（`:5-8`） | 加一条总的说明：偶发失败与两条 macOS 夜跑归做 RFC-294 的会话，到收口为止；下文旧条目里“归属待定”“owner 待定”“等作者会话”凡属这两类，以这一条为准 |
+| `docs/audit-backlog.md:10`、`:45`、`:47`、`:51` | 归属已定：做 RFC-294 的会话，到收口为止 |
+| `docs/audit-backlog.md:31-32` | `ci-work.yml` 的 `e2e-macos` 与 20 分钟都已过时，改指新文件与 25 分钟 |
+| `docs/audit-backlog.md:60`、`:64` | “等 RFC-701 那段用例的作者会话处理”改为归做 RFC-294 的会话 |
+| `docs/audit-backlog.md:6004` | macOS 端到端贴着 20 分钟时限、“按环境性红记录、不重跑”：已过时。今天是 1 片、25 分钟（`WF/ci-work.yml:1667-1670`），跑起来之后超时算真红，指向值守规则 |
+| `docs/audit-backlog.md` 各条偶发失败：标题 `:102`、`:122`、`:130`、`:136`、`:150`、`:158`、`:6264`；归因与待办 `:43`、`:106`、`:109`、`:116`、`:118`、`:126`、`:134`、`:143`、`:156`、`:168`、`:2502`、`:6173` | “归属待定”“owner 待定”改为按值守规则归做 RFC-294 的会话；其余内容不动 |
+| `docs/audit-backlog.md` 不改的 | `:66-90` 已修好并关闭；`:6177-6187` 已修好；`:111`、`:115` 的 Windows 浅克隆不是偶发，用户已另行指定；`:6432` 用户已另行指定；`:6424`、`:6430` 不是红格；带日期的再现记录 |
+| `WF/e2e-cross-os-nightly.yml:3`、`scripts/run-e2e-shard.sh:2-3`、`CI/e2e-shards.ts:11-14` | 注释里的位置与片数（现写 macOS 2 片，今天已是 1 片） |
+| `e2e/README.md:41`、`playwright.config.ts:19` | 片数早已过时，改对。单独推，见 §3 |
+| RFC-294 `proposal.md:352`、`:365` | R25、R31 写上处置：用户 2026-12-25 指定，RFC-742 落地 |
+| RFC-294 `plan.md:2074` | “仍等用户”里去掉 CI 环境性红格的 owner，写明答复与去处 |
+| `design/plan.md`、`STATE.md` | T1 登记，T10 收口；`STATE.md` 里“仍等用户”的那几处同步 |
+
+写完之后再搜一遍，逐行看还有没有漏的现行说法：
+
+```bash
+/usr/bin/grep -nE '归属待|归属不明|归属依据不足|归属未|owner ?待|没有 owner|作者会话|由维护 CI 的会话|自行修复|gh run rerun' docs/audit-backlog.md docs/dev-gotchas.md docs/release-upgrade-rollback.md
+```
+
+`design/plan.md` 里历史 RFC 的描述、RFC-294 的历次对账记录都是当时的事实，不改。
+
+## 5. 验证
+
+写完全部代码、用例与文档之后集中做一次：
+
+- **静态**：四个包的类型检查；`lint`（`--max-warnings 0`）；格式检查（含 `WF`）；`design/` 的本地链接。
+- **用例**：两个新用例与 §4.1 的全部文件；`.github/scripts/release-upgrade.test.ts`；文档检查那一组（`WF/ci.yml:118-151` 列着，含新登记的一个）。
+- **守卫全集**：`BT/architecture/` 整个目录，加三份语料守卫名单。
+- **种回缺陷**，各要有用例红：把跳过的绿当基线；把步骤数 0 的当基线；只查 `event=push`；`ci-timings.yml` 的计数改回 5 与 3；`publish` 去掉新依赖；作业改名；`jobs.decide.outputs` 里的 `run` 改名；macOS 作业的条件改回 `== 'true'`；`evidence` 接口失败时退出 0；`evidence` 抛异常时退出 1；“被顶掉”与“判断作业失败”调换先后；只改 `CLAUDE.md` 一份。
+- **搬步骤对照**：把旧作业与新作业的步骤各自解析出来，换掉 design §2.1 说的两类表达式之后逐项比较，差异应为空。这是一次性的核对，不入库。
+- **真实接口的只读核对**：用今天主 CI 的几次运行喂 `describeRun`，至少含一次通过、一次步骤数 0。
+
+数据库、前端、黄金语句都没有改动，不另跑全量，由落地那次完整档的主 CI 覆盖。
+
+## 6. 验收清单
+
+- [ ] AC-1：每次推送与手动触发都有 `e2e-macos`；没有路径过滤与 PR；检查内容与今天相同。
+- [ ] AC-2：主 CI 没有 macOS 作业；Windows、Linux 仍必过。
+- [ ] AC-3：基线只认 macOS 作业真的成功。
+- [ ] AC-4：没跑成之后只推文档会补跑；通过之后只推文档会跳过。
+- [ ] AC-5：没有基线、查询出错、判断结果没传到时照跑。
+- [ ] AC-6：两种跳过的说明分得清，带基线。
+- [ ] AC-7：`evidence` 的三个退出码（程序出错是 2）与各种状态；不改动本机克隆。
+- [ ] AC-8：主 CI 的分档与查询不变。
+- [ ] AC-9：耗时统计对新旧运行都正确；macOS 耗时保留。
+- [ ] AC-10：没有证据不发布。
+- [ ] AC-11：两份规则一字不差，只改一份的推送自己就红；没有冲突的现行说法。
+- [ ] AC-12：每一项收缩都有用例。
+- [ ] AC-13：真实运行的证据，design §9 第 1～5 步有运行号。
+- [ ] 用户确认了 proposal §4.4 的 13 件。
+- [ ] 设计门与实现门的结论写进 design §11。
+
+## 7. 落地之后先修什么
+
+不属于本 RFC 的验收，是值守规则生效之后做 RFC-294 的会话要接的几件：
+
+1. 前端澄清草稿的保存漏进下一个用例（`docs/audit-backlog.md:136`）：12-16 至 12-23 在主 CI 上出现 5 次。
+2. `rfc398-rfc349-finalize` 挂满 180 秒（`:102`）：12-18 与 12-23 各一次，同一种报错。
+3. `rfc287-t13-deferred-prep` 的两个用例（`:6264`）：原因和改法都已写明。
+4. 两条 macOS 夜跑：逐次查清每次红是没分到机器还是用例失败，再修后一类。
