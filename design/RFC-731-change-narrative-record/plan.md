@@ -60,15 +60,23 @@ design §7 全部；另跑任务工作台相关的端到端用例、升级矩阵
 
 ## 4. 验收清单
 
-- [ ] AC-1：重启、换库、交接之后显示中断，点「重试」真的开始一次。
-- [ ] AC-2：取消立即生效并留一句话，迟到的结果不出现，重复取消没有副作用。
-- [ ] AC-3：失败一直可见、有原因，旧导读同时可看；被拒有中文原因。
-- [ ] AC-4：同时的请求只生成一次；在跑时再请求不重算差异。
-- [ ] AC-5：没过期的导读也能重新生成；接口与今天相同。
-- [ ] AC-6：升级前的导读照常能看，失败、中断、取消之后也是；查看不写数据库。
-- [ ] AC-7：清理之后看得到已有的导读；请求生成答真正的原因。
-- [ ] AC-8：任务删除或归档后没有残留。
-- [ ] AC-9：没有执行权时答 503，原来的记录不变。
+2026-12-25 勾选，每条后面是证据。`T/` = `packages/backend/tests/`，“两个引擎”指 SQLite 与 PostgreSQL 17；标“夜跑”的只在完整夜跑里执行，结果在本节末尾。没有实测的部分写在条目里，汇总在 design §12。
+
+- [x] AC-1：重启、换库、交接之后显示中断，点「重试」真的开始一次。四种情形的证据不一样齐：
+  - 单机 SQLite 重启：端到端“生成到一半守护进程被杀掉”一例（`e2e/rfc319-task-detail-tabs.spec.ts`，真进程、页面、重试，夜跑）；`T/rfc731-change-narrative-lifecycle.test.ts`。
+  - 单机 PostgreSQL 重启：`T/rfc731-change-narrative-lifecycle.test.ts`（夜跑）与 `T/rfc731-change-narrative-record.test.ts`（每次推送）。只有用例层的证据，没有杀进程看页面的一例。
+  - 换数据库：`T/rfc712-real-provider-switch.integration.test.ts`（真的从 SQLite 切到 PostgreSQL，生成到一半的那一行在目标库里是 `interrupted`）与 `T/rfc713-provider-switch-request-work.test.ts`。在目标库的应用上点「重试」没有单独的一例；从 `interrupted` 再请求会开始一次，由 record 用例在两个引擎上证明。
+  - 托管交接：`T/rfc731-change-narrative-two-applications.test.ts`（两个应用共用一个库：一个停在半途，另一个的启动步骤记为中断，迟到的结果不改变它，重试在后一个上跑）。两个应用都是单机装配；托管装配下的真实发布没有实测，远端那次执行的下场没有核对。
+- [x] AC-2：取消立即生效并留一句话，迟到的结果不出现，重复取消没有副作用。record 用例（两个引擎：取消与结束的两种先后、重复取消）、two-applications（另一个应用取消正在跑的那一次）、`packages/frontend/tests/change-narrative-card.test.tsx`、端到端取消一例（夜跑）。
+- [x] AC-3：失败一直可见、有原因，旧导读同时可看；被拒有中文原因。record 用例（失败码与原文，两个引擎）、卡片用例（折叠与窄屏时仍看得见）、`packages/frontend/tests/rfc203-error-resolver.test.ts`（每个码的中文）。失败原文留错误输出的结尾，见 design §11 第 3、19、21 条。
+- [x] AC-4：同时的请求只生成一次；在跑时再请求不重算差异。record 用例（四个同时到达的请求只占到一个；在跑时不读任务与差异）、two-applications（两个应用四个请求）。
+- [x] AC-5：没过期的导读也能重新生成；接口与今天相同。record 用例；`packages/frontend/tests/change-review-panel.test.tsx` 与卡片用例（按钮在，点了发出请求）。
+- [x] AC-6：升级前的导读照常能看，失败、中断、取消之后也是；查看不写数据库。record 用例（文件与对象两种旧位置；查看只发 SELECT，两个引擎）、`T/rfc370-v16-code-review-artifacts.test.ts`、端到端“从旧位置读回”一例（夜跑）。旧导读是用例写进旧位置的；从旧版本真实升级上来的库只验证了“多出一张空表”（§3）。
+- [x] AC-7：清理之后看得到已有的导读；请求生成答真正的原因。record 用例（单仓、多仓、有没有存下的结构差异）、two-applications（结束的任务工作树没了：GET 200、POST 410）、面板与任务页的用例。用例里的清理是直接删目录，没有跑自动清理作业。
+- [x] AC-8：任务删除或归档后没有残留。外键级联（record 用例：任务删除后迟到的结果不留行）、`T/rfc311-task-archive.test.ts`。
+- [x] AC-9：没有执行权时答 503，原来的记录不变。two-applications（没有执行权、恢复中两例），用的是单机装配加替换的执行权。
+
+夜跑的结果（2026-12-25 手动触发，提交 `1021757e7`）：完整端到端夜跑 run 51754381193 全部通过：四个分片与覆盖账本对账，取消与中断两例都跑到。后端双引擎夜跑取当天定时的 run 51754894699（同一提交；手动触发的 51754386639 被它顶掉）：18 格里 17 格通过，三份 rfc731 用例在两个引擎上都跑到、全过（record 各 42 条、另 6 条与引擎无关，lifecycle 各 5 条，two-applications 各 9 条）；红的一格是分片 15/16 里的 `rfc370-restart-continues-workgroups`：本 RFC 没有改它走到的代码，新增的用例文件让它换了分片之后才开始间歇红（`docs/audit-backlog.md`）。
 
 ## 5. 发版说明
 

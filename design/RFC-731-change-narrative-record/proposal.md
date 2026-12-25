@@ -1,7 +1,7 @@
 # RFC-731 变更导读：中断看得见、能取消、结果存得住（RFC-294 W4-E5 第二步）
 
-- **状态**：In Progress。2026-12-23 起草，2026-12-24 按设计门的意见改过（见 design §8）。**用户 2026-12-24 确认 §4：八条全按“建议”一列**（会话里逐条列出情形与建议之后，答复「都按你的建议做」）。
-- **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/plan.md) plan §4.1 的 W4-E5 第二步；第一步 [RFC-730](../RFC-730-workspace-insight-snapshot-participants/proposal.md) 已完成。W9-D 的收口要等它，或由用户裁定移出必选范围。
+- **状态**：Done（2026-12-25；实现 `2c4a96ca8`，CI 上一条用例的修正 `1021757e7`；实现门与验证的经过见 design §12，逐条验收见 plan §4）。2026-12-23 起草，2026-12-24 按设计门的意见改过（见 design §8）。**用户 2026-12-24 确认 §4：八条全按“建议”一列**（会话里逐条列出情形与建议之后，答复「都按你的建议做」）。
+- **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/plan.md) plan §4.1 的 W4-E5 第二步；第一步 [RFC-730](../RFC-730-workspace-insight-snapshot-participants/proposal.md) 已完成。W9-D 的收口等的几件里有它；它已完成。
 
 ## 1. 背景
 
