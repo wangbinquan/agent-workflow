@@ -6257,3 +6257,28 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
   根因是“输入按边命名”这件事在前端手写了三份名单（拖线、对话框、改名），互不一致。改的时候两种分开：按边命名的三种接受任意名字，call-workflow 按声明的端口判。
 - **根是能力模板的资源包，导入成功后“打开”按钮没有动作**。可打包的资源有七类（`packages/shared/src/schemas/resourceAcl.ts:75`），导入对话框的跳转只处理六类、没有缺省分支
   （`packages/frontend/src/components/ResourcePackageImportDialog.tsx:112`），刷新的列表也只有六类。影响小：前端没有能力模板的详情页。改法是没有目的页就不显示按钮，名单按可打包类型穷尽。
+
+## 运行观测：事务里唤醒投影排空循环，SQLite 上偶发一条误导人的 ERROR（2026-12-24，RFC-731 集中验证时顺带看到，未处置，等用户定谁修）
+
+- **现象**：单机、SQLite。守护进程日志偶发 `ERROR [run-observation] run observation background work failed`，错误是 RFC-359 的 `CrossContextTransactionError`
+  （`a statement was executed while an explicit transaction is open on this client from another async context`）。升级演练（v0.20.1 → 新程序，升级后第一次启动）里，
+  未改动的主干 `81742f7fc` 自编程序 20 次出现 10 次，RFC-731 的候选 13 次出现 9 次，看过的几次都紧跟在反问自动派发的两条 INFO 之后。演练本身都通过，它不查这条日志。
+  已发布的 v0.20.1 的二进制里就有这段代码。
+- **根因**（读码，另由一名只读检视者独立复核；没有实跑复现）：`marks.mark(change, reason, tx)` 带着调用方的事务时也无条件唤醒投影排空循环
+  （`packages/backend/src/modules/run-observability/application/projection/marks.ts:74-80`）。循环的续体与事务体排在同一条微任务队列里：循环醒来先刷提示
+  （`application/projection/jobs.ts:543` → `marks.ts:177-191`），发出一条事务外的读（任务的祖先，`packages/backend/src/modules/task-execution/infrastructure/processTaskFacts.ts:954-960`），
+  这时调用方的事务还没提交，被 `guardForeignStatements` 打掉。带 `tx` 的生产调用方只有一处，`packages/backend/src/bootstrap/daemonSession.ts:470-478` 的 `markStatistics`，
+  它在提交之后已经唤醒了一次，事务里那次是多余的。属 `docs/dev-gotchas.md`「SQLite 统一事务的『旁观者』」一节讲的那一类；错误文案里“事务体 await 了非数据库操作”
+  对本例不成立（全日志没有 `[db-tx] … yielded` 记录）。
+- **后果**：不丢数据。失败的提示 id 全部放回（`marks.ts:200-204`），合并器 100 毫秒后再刷；开着的那笔事务照常提交。演练留下的备份库里全部 6 个单元
+  `dirty_seq = projected_seq`、`failures = 0`。页面上看不出来，只是日志多一条 ERROR。同一处提前唤醒若撞上每 60 秒的 sweep 或每分钟的年龄复核，那一轮顺延
+  （读码推断，没有见到）。PostgreSQL 上没有这个守卫，不报错；但提前唤醒时标记还没提交，可能白认领一轮。
+- **触发条件**：循环空闲，有带任务 id 的 transition 提示还没刷（发这种提示的写点不多，如 `packages/backend/src/modules/collaboration/infrastructure/clarifyAnswerWrite.ts:229`），
+  几十毫秒内又有一次持久事件置标记。与升级无关；演练里常见，只是因为它启动后马上走反问派发。平时的频率没有统计。
+- **建议的修法**（没有实现）：`marks.ts` 里只在自己开事务时唤醒（`if (tx === undefined) deps.wake()`），并在 `MarkCommands.mark` 与
+  `application/projection/participants.ts` 的注释里写明“带 tx 时不唤醒，由调用方提交后唤醒”；`docs/dev-gotchas.md` 那一节补一条“带 tx 的写口不得唤醒本进程的闩”。
+  不要吞错误、降日志级别或把后台的读包进事务。复核者另指出：不要顺手把 `jobs.ts:368` 的 `lastSweep` 挪到 sweep 成功之后，sweep 持续失败时认领会一直轮不到。
+- **回归用例**（没有写）：`packages/backend/tests/rfc633-projection-pipeline.test.ts` 加一条合同用例（带 `tx` 置标记，事务体内、提交后、回滚后唤醒次数都是 0；不带 `tx` 是 1），
+  两个引擎修复前都应红；`packages/backend/tests/rfc633-projection-jobs.test.ts` 加一条行为用例（循环停在闩上时，在事务里带 `tx` 置标记并再发几条语句，提交后唤醒，
+  断言没有上报错误、单元被认领），用真实的合并器与带任务 id 的 transition 提示。
+- **归属**：相关代码都出自 RFC-633（`47283934d` 起）。是否修、由谁修，等用户定。
