@@ -691,6 +691,12 @@ stdout / stderr，失败时紧接着 `process.exit(code)`。Bun 在 `process.exi
 `planBackendShards` 与 `run-backend-shard.ts` 的 `buildShardExecutionUnits`，按日志里的 tier、分片与 `--workers` 重建单元清单（只算清单、不跑用例），
 再在仓库根用日志里的种子跑那个单元：`bun test --randomize --seed=<seed> <清单>`（单元不带 `--isolate` 就别加）。
 
+**再撞（2026-12-25，RFC-731 的 run 51749750125）**：同一件事出在被测的假模型程序上。`packages/backend/tests/fixtures/mock-opencode.ts` 逐行 `process.stderr.write` 之后
+`process.exit`；RFC-731 起有用例读一段长错误输出的结尾（`packages/backend/tests/rfc234-system-agent-run.test.ts`），Ubuntu 上写出的 400 行只到了 313 行。macOS 上不丢：
+本机每次都过，上库后分片 3/4 才红。在 `oven/bun:1.4.3-slim` 容器里，原写法 8 遍红 1 遍，改成同步写（`writeSync(2, …)`）后 36 遍全绿。
+**定式**：以 `process.exit` 结束的测试桩，结束前要让读端读到的输出用同步写，或者设 `process.exitCode` 让它自然结束。把整段并成一次写不行：超过套接字缓冲的部分照丢
+（容器里 3000 行只到 1735 行）。用例依赖子进程输出的结尾时，上库前在 Linux 容器里跑几遍。真的运行时若自己这样退出，结尾同样到不了守护进程，平台补不回来。
+
 ## 本机全量用 `--isolate` 跑绿不等于 CI 的共享单元绿：进程级登记只在多个文件同进程时才撞（2026-12-18，RFC-716 的 run 50218286145）
 
 **现象**：本机全量（每个文件一个进程）全绿，CI 后端分片 4/4 同一瞬间红了 33 条“应用生命周期”用例（托管备份、webhook、触发规则、worktree 文件……），

@@ -586,6 +586,15 @@ describe('runSystemAgent', () => {
     expect(r.stderrTail).toContain('api.example.com')
   })
 
+  // The cases below read the END of a long error output. The mock ends with `process.exit`; on Linux Bun drops what an
+  // ordinary `process.stderr.write` has not handed to the kernel yet, so 400 lines written in a row arrived as 313 and
+  // the first of these cases was red on CI (run 51749750125) while green on macOS.
+  test('the mock writes its error output before it exits', () => {
+    const source = readFileSync(MOCK_OPENCODE, 'utf8')
+    expect(source).toContain("writeAllSync(2, line + '\\n')")
+    expect(source).not.toMatch(/process\.stderr\.write\(line\b/)
+  })
+
   // RFC-731: the start was kept and the end dropped, so a program that logs first and says last why it stopped lost its
   // reason in every place that shows this text.
   test('a long error output keeps its end, not its start', async () => {

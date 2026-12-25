@@ -6297,3 +6297,13 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
 - **与 RFC-731 的关系**：RFC-731 把共用的系统代理运行改成留错误输出的结尾（`packages/backend/src/modules/task-execution/application/systemAgentRun.ts`，原来留的是最前面的 8 KiB，字段却叫 tail）。
   错误输出不超过 8 KiB 时蒸馏看到的内容不变；超过时，它以前显示整段输出的开头，现在显示“最后 8 KiB 的开头”，两种都未必含最后一行。
 - **改法**：两处改成取末尾（同仓的先例：`packages/backend/src/modules/event-center/application/customObserverProgram.ts` 的 `slice(-2_000)`），摘录的“已截断”说明跟着改，补一例“长日志在前、原因在最后”。属 memory 模块，RFC-731 没有动。
+
+## `rfc370-restart-continues-workgroups` 的托管崩溃交接一例在 CI 上红过一次（2026-12-25，RFC-731 上库的 run 51749750125，未处置，不是本会话的用例）
+
+- **现象**：`Backend tests (ubuntu-latest shard 2/4)`，SQLite，`hosted, a crash or a hand-over to a new release > a member goes on reading the message that woke it`
+  在 620 毫秒时失败。报错来自场景助手自己的检查 `this daemon leaves the task to a person`（`packages/backend/tests/helpers/hostedRestartScene.ts:470`）：
+  接手的服务做完恢复之后，没有把这个任务列为自动继续。同一文件里 SQLite 的其余用例都通过，同一条用例在“托管、正常停止”一组里也通过。
+- **归因**（读码与本机对照，没有复现）：这份用例与助手是 `916d6ada7`（2026-12-24）加的。RFC-731 的提交 `2c4a96ca8` 没有改任务恢复、工作组、执行权租约的任何文件；
+  它对 `bootstrap/` 只加了一个启动步骤，而这个场景不走生命周期程序（助手直接调 `bootExecutionRecovery`）。本机 SQLite 上，`2c4a96ca8` 的内容与它动工前的基线各跑 6 遍，这一条都通过。
+- **推测**（没有证实）：用例等到队长那一轮记为 `done` 就让第一个服务失去执行权；若此刻收尾的合并还没记完，接手的一方会按“合并做到一半，要人来放行”处理。慢的 runner 更容易落进这个窗口。
+- **处置**：没有改，也没有靠重跑追绿。再红按本条归因；怎么收由加这份用例的会话定。

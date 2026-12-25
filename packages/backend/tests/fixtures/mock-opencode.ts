@@ -28,7 +28,8 @@
 //                                closes that branch and the content is its reason.
 //   MOCK_OPENCODE_EXIT_CODE      number; default 0
 //   MOCK_OPENCODE_DELAY_MS       sleep this long before exiting (for timeout tests)
-//   MOCK_OPENCODE_STDERR         emit this string on stderr (line by line)
+//   MOCK_OPENCODE_STDERR         emit this string on stderr (line by line, written
+//                                synchronously: see `writeAllSync`)
 //   MOCK_OPENCODE_REQUIRE_TOKEN  '1' to assert OPENCODE_CONFIG_CONTENT contains a marker
 //   MOCK_OPENCODE_REQUIRE_CONFIG_DIR_EXISTS  '1' to write a `.gitignore` into
 //                                OPENCODE_CONFIG_DIR (like real opencode 1.17+) and
@@ -119,8 +120,18 @@
 //                                    documenting.
 
 import process from 'node:process'
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, writeFileSync, writeSync } from 'node:fs'
 import { join } from 'node:path'
+
+/**
+ * Writes all of `text` to `fd` before it returns. This script ends with `process.exit`, and on Linux Bun drops what an
+ * ordinary `process.stderr.write` has not handed to the kernel yet: a few hundred lines written in a row lost their
+ * end (CI run 51749750125: 400 lines written, 313 arrived). macOS does not show it.
+ */
+function writeAllSync(fd: number, text: string): void {
+  const bytes = Buffer.from(text, 'utf8')
+  for (let at = 0; at < bytes.byteLength; ) at += writeSync(fd, bytes, at)
+}
 
 function fail(msg: string, code = 2): never {
   process.stderr.write(`mock-opencode: ${msg}\n`)
@@ -448,7 +459,7 @@ try {
 const stderr = env.MOCK_OPENCODE_STDERR
 if (stderr) {
   for (const line of stderr.split('\n')) {
-    if (line.length > 0) process.stderr.write(line + '\n')
+    if (line.length > 0) writeAllSync(2, line + '\n')
   }
 }
 
