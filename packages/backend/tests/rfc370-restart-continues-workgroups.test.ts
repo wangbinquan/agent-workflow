@@ -292,30 +292,45 @@ describeEachProvider('RFC-370 a workgroup goes on after a restart', (harness) =>
       test('a member goes on reading the message that woke it', async () => {
         const spec = workgroup('leader_worker', ['lead', 'tester'], [], talking)
         await scene(deployment, spec, async (f) => {
-          await says(f, 'look at the tests', 'tester')
-          const first = await f.service()
-          await first.start()
-          await f.work.started(1)
-          const tester = ofLeader((await f.work.started(0)).prompt) ? 1 : 0
+          const { first, tester } = await untilTesterReads(f)
           f.work.finish(1 - tester, allDone)
           await runIs(f, LEADER, 'done')
-          await change(f, first)
-          const reader = again === 1 ? 2 : tester
-          const { prompt } = await f.work.started(reader)
-          expect(prompt).toContain('## Message turn')
-          expect(prompt).toContain('look at the tests')
-          f.work.finish(reader, {
-            wg_messages: JSON.stringify([{ to: 'lead', body: 'they are red' }]),
-          })
-          const said = await eventually(
-            async () =>
-              (await f.db.select().from(tablesOf(f.db).workgroupMessages)).map((m) => m.bodyMd),
-            (all) => all.some((text) => text.includes('they are red')),
-            { what: 'the answer is in the room', timeoutMs: 20_000 },
+          // The turn is not over yet: the service merges what the leader changed and removes its workspace, and a crash in
+          // there may be for a person (the cases after this one). It is over when the room has the answer.
+          await eventually(
+            () => outputs(f, LEADER),
+            (left) => Object.keys(left).length === 0,
+            { what: 'the room has the answer of the leader', timeoutMs: 20_000 },
           )
-          expect(said.filter((text) => text.includes('they are red'))).toHaveLength(1)
+          await change(f, first)
+          await answersTheMessage(f, again === 1 ? 2 : tester)
         })
       }, 60_000)
+
+      // The same with a hand-over in the middle of the leader's turn. Nobody can say whether a merge that was under way
+      // has been applied, so the task waits for a person, and the tester works on. The removal of the workspace is written
+      // down on SQLite only (`rfc370-isolation-cleanup-context.test.ts`): without a record nothing is in doubt.
+      if (crash)
+        for (const at of ['merge', 'discard'])
+          test(`a member goes on reading after a service that ended at the ${at} of the leader's turn`, async () => {
+            const spec = workgroup('leader_worker', ['lead', 'tester'], [], talking)
+            await withRestartScene(harness, hostedDeployment, spec, async (f) => {
+              const { first, tester } = await untilTesterReads(f)
+              const held = f.deployed.holdCommand(new RegExp(`^${at}`))
+              f.work.finish(1 - tester, allDone)
+              await held.reached
+              await end(first)
+              const inDoubt = at === 'merge' || harness.capabilities.isolation === 'exclusive'
+              const next = await f.service()
+              await (inDoubt ? goesOnByHand(next) : next.start())
+              held.release()
+              await answersTheMessage(f, tester)
+              await ends(f)
+              // Neither of them was asked again.
+              expect(f.work.count()).toBe(2)
+              expect(await answers(f)).toHaveLength(1)
+            })
+          }, 60_000)
 
       test('a turn cut short does not use up a round, and what the last round hands out is done', async () => {
         const spec = workgroup('leader_worker', ['lead', 'coder'], [], { maxRounds: 1 })
@@ -405,8 +420,46 @@ describeEachProvider('RFC-370 a workgroup goes on after a restart', (harness) =>
     await write(f, 2, { 'notes.md': '# notes\n- two\n' })
     f.work.finish(1, reports('the first report'))
     await inTask(f, 'notes.md', '- one')
+    // Its change is merged, but the service still removes its workspace: the turn is over when the card says so.
+    await eventually(
+      () => statuses(f),
+      (all) => all.includes('done'),
+      { what: 'the first report is in the room', timeoutMs: 20_000 },
+    )
     f.work.finish(2, reports('the second report'))
     await mergeAgent(f, 3)
+  }
+
+  /** A message has woken the tester, and the leader is at work beside it: one is work 0, the other work 1. */
+  async function untilTesterReads(f: RestartScene) {
+    await says(f, 'look at the tests', 'tester')
+    const first = await f.service()
+    await first.start()
+    await f.work.started(1)
+    const tester = ofLeader((await f.work.started(0)).prompt) ? 1 : 0
+    return { first, tester }
+  }
+
+  /** What the room says of the tester's answer. */
+  const answers = async (f: RestartScene) =>
+    (await f.db.select().from(tablesOf(f.db).workgroupMessages))
+      .map((m) => m.bodyMd)
+      .filter((text) => text.includes('they are red'))
+
+  /** This work reads the message that woke the tester, and its answer reaches the room once. */
+  async function answersTheMessage(f: RestartScene, reader: number) {
+    const { prompt } = await f.work.started(reader)
+    expect(prompt).toContain('## Message turn')
+    expect(prompt).toContain('look at the tests')
+    f.work.finish(reader, {
+      wg_messages: JSON.stringify([{ to: 'lead', body: 'they are red' }]),
+    })
+    const said = await eventually(
+      () => answers(f),
+      (all) => all.length > 0,
+      { what: 'the answer is in the room', timeoutMs: 20_000 },
+    )
+    expect(said).toHaveLength(1)
   }
 
   // The moment between the end of a turn and the room's word for it can only be held where the merge is a command.

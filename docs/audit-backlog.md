@@ -6298,7 +6298,7 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
   错误输出不超过 8 KiB 时蒸馏看到的内容不变；超过时，它以前显示整段输出的开头，现在显示“最后 8 KiB 的开头”，两种都未必含最后一行。
 - **改法**：两处改成取末尾（同仓的先例：`packages/backend/src/modules/event-center/application/customObserverProgram.ts` 的 `slice(-2_000)`），摘录的“已截断”说明跟着改，补一例“长日志在前、原因在最后”。属 memory 模块，RFC-731 没有动。
 
-## `rfc370-restart-continues-workgroups` 的托管崩溃交接一例在 CI 上间歇红（2026-12-25 起，一天三次运行里红两次；根因已查明，是用例的时序，未处置，不是本会话的用例）
+## `rfc370-restart-continues-workgroups` 的托管崩溃交接一例在 CI 上间歇红（2026-12-25 首见，一天三次运行里红两次；是用例的时序，同日已修复，只动用例）
 
 - **现象**：`Backend tests (ubuntu-latest shard 2/4)`，SQLite，`hosted, a crash or a hand-over to a new release > a member goes on reading the message that woke it`
   在 620 毫秒时失败。报错来自场景助手自己的检查 `this daemon leaves the task to a person`（`packages/backend/tests/helpers/hostedRestartScene.ts:470`）：
@@ -6321,13 +6321,45 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
   库里是 `isolation-merge` 或 `workspace-cleanup` 的结果不明，加一条 `requires-actor` 决定。按在合并登记之前（`snapshot`），或等清理结算之后再交接，通过。
 - **CI 上那两次断在哪**：两份日志里，失败那一例的队长一轮都以 `workgroup host-node run failed … BEGIN IMMEDIATE` 收场，即场景收场关库时它还没走出快照与合并；清理失败写的是另一句。
   所以推断两次都断在合并窗口（日志没有直接打印步骤的状态）。
-- **是测试场景的问题**：交接的时刻没有钉住，却断言任务自己继续。产品在这个窗口里把任务留给人放行是有意的（`design/RFC-370-crewstation-hosted-deployment/status.md:310`，
-  同一份用例里 “ends at the merge / discard of a turn” 两例断言的就是它）；真的崩溃或交接落在合并、清理中途也是这个结果，代理的工作不丢。只断在清理时要不要人确认，是另一个产品问题。
+- **是测试场景的问题**：交接的时刻没有钉住，却断言任务自己继续。产品在合并中途被交接时把任务留给人放行是有意的（`design/RFC-370-crewstation-hosted-deployment/status.md:310`，
+  同一份用例里 “ends at the merge / discard of a turn” 两例断言的就是它），代理的工作不丢。
+  **更正（2026-12-25）**：本条最初把清理中途也算作托管部署会留给人的窗口，不对。清理这一步只有 SQLite 的执行绑定登记
+  （`packages/backend/src/modules/task-execution/composition/taskExecutionBinding.ts:19-41`，由 `packages/backend/tests/rfc370-isolation-cleanup-context.test.ts` 锁住）；
+  PostgreSQL 上不登记，交接落在清理中途时没有结果不明的步骤，任务自己继续（实跑）。托管部署的装配只接 PostgreSQL
+  （`packages/backend/src/modules/system-operations/composition/crewstationDeployment.ts:128-136`，读码），所以真实的托管部署上只有合并窗口要人放行。
+  CI 上红的是测试里才有的“托管场景 + SQLite”组合；PostgreSQL 上这一例只可能败在合并窗口。
 - **还有一条路会得到同一句报错**（复核者把时间撑开后 3 次都复现；CI 那两次不是它）：旧服务在下一个服务的 prepare 与 reap 之间撞上已被撤销的归属，它自己的收场把成员还在平台上跑的那次执行
-  关成结果不明并写下决定（`packages/backend/src/modules/task-execution/infrastructure/taskDriverRelease.ts:119-142`）。真实部署上，失去执行权之后的写库屏障应当挡住它，场景没有装这道屏障；这一句是读码，没有验证。
-- **建议的改法**（没有做，只动用例）：这一例在 `runIs(f, LEADER, 'done')` 之后，再等队长那一轮真的收完——`outputs(f, LEADER)` 变空，即房间收走了它的回答，在合并与清理之后——再交接。
-  拷贝里三组各跑一次都过，从“合并已登记”“清理已登记”开始等也过。只等 `mergeState` 不够：合并成功后立刻交接，仍败在清理。另在崩溃一组补两例把这个窗口钉住：旁边有成员在跑，
-  分别按住队长的 `merge` 与 `discard`，断言 `recover()` 返回空、由人放行后成员仍是原来那次执行、回答只出现一次。不加睡眠或重试，不去掉 `start()` 里的检查。
-- **没有确定的**：PostgreSQL 会不会同样失败（代码是共用的，按理会；夜跑那次通过，日志显示只是撤销早于合并登记）。换分片有没有关系：约 8 次通过之后 3 次里红 2 次，
-  纯属碰巧的机会约 7%，CPU 争用变了只是推测。各窗口在 Linux 上的实际长短。
-- **处置**：没有改，也没有靠重跑追绿。再红按本条归因；由加这份用例的会话收，或由用户指定。
+  关成结果不明并写下决定（`packages/backend/src/modules/task-execution/infrastructure/taskDriverRelease.ts:119-142`）。
+  **是场景的缺口，不是产品的行为**（2026-12-25 查清）：真实部署上每笔写事务先过写库屏障（`packages/backend/src/platform/persistence/postgresqlDatabaseClient.ts:143-151`），
+  本实例已知失去执行权、或控制行写着别的持有者时拒绝（`packages/backend/src/modules/system-operations/infrastructure/crewstation/databaseWriteBarrier.ts:85-99`，
+  装配在 `packages/backend/src/modules/system-operations/composition/crewstationDeployment.ts:131-158`）；接手的一方取得执行权之后才做恢复
+  （`packages/backend/src/bootstrap/executionInitialization.ts:56-60`）。所以 prepare 之后旧服务的写都被拒，那一笔写不进去。
+  在一次性拷贝的场景里装上真实的屏障（PostgreSQL，时间窗照样撑开）：不装，同一句报错；装上，通过，旧服务的写被拒 6 次。
+  场景没有补：屏障挂在 PostgreSQL 的客户端上，而场景里前后两个服务与用例共用一个库句柄，SQLite 的客户端也没有这个口子；要补得给每个服务单独造句柄，不小，也不全忠于生产。
+  同类的还有一处：旧服务的归属心跳每 15 秒一次（`packages/backend/src/modules/task-execution/infrastructure/taskExecutionModule.ts:19`），`loseLease()` 不停它；
+  它若正落在接手者恢复的中途，旧服务同样自己收场、报同一句错（在 prepare 与 reap 之间停 20 秒能复现，停 5 秒不能）。平时那一段很短，旧服务也要先活满 15 秒，
+  而这几例在 Linux 上只要一到三秒，所以碰不到。这两处是场景原有的，这次的修复没有带来也没有消除。
+  **待办**（没有 owner，等用户指定）：场景的两个服务各用自己的库句柄并装上屏障，`loseLease()` 同时停掉旧服务的心跳。
+- **改法**（2026-12-25 已做，只动 `packages/backend/tests/rfc370-restart-continues-workgroups.test.ts`，产品代码与场景助手没有动）：
+  1. 这一例在 `runIs(f, LEADER, 'done')` 之后，再等队长那一轮真的收完——`outputs(f, LEADER)` 变空，即房间收走了它的回答，在合并与清理之后——再交接。原有断言不变。
+     只等 `mergeState` 不够：合并成功后立刻交接，仍败在清理。
+  2. 崩溃一组补两例，把原来碰巧撞上的窗口钉住：旁边有成员在读消息，分别按住队长的 `merge` 与 `discard` 再交接。合并一例两个引擎都由人放行；
+     清理一例 SQLite 由人放行、PostgreSQL 自己继续。两例都断言成员仍是原来那次执行、读到那条消息、回答在房间里只出现一次、没有人被重新问。
+  3. 同一份文件里还有一处同样的竞争，是把合并与清理整体放慢、跑整份文件查出来的：`untilMembersMeet` 只等第一名成员的改动进了任务，没有等它那一轮收完（清理之后卡片才记 done）。
+     只把清理放慢 400 毫秒，崩溃组的 “what a member reported while its change was being merged reaches the leader” 3 次都红，不放慢 3 次都过；改成再等它的卡片记 done。
+     改后把合并、清理各放慢 400～2500 毫秒，整份都过；崩溃组其余用例逐例读过，没有第三处。
+  没有加睡眠或重试，没有放长时限，`start()` 里的检查还在。
+- **验证**：整份 43 例全过——macOS SQLite 5 次、Linux 容器 SQLite 3 次、PostgreSQL 17 两次（用例进程在 Linux 容器里）；独立复核者另各跑一次。
+  确定性的对照：从“该步已登记”起按住 1.5 秒与 10 秒，有新等待三组都过；去掉新等待，崩溃组必红，报的就是那一句。
+  复核者植入 7 类故障，起作用的 6 类里新增两例抓到 5 类（任务不再留给人、成员有了第二次执行、回答写两遍、接手者不认队长留下的回答、旧服务的写不再被拒）；
+  没抓到的一类（接手时补完快照与合并必然失败）由 `packages/backend/tests/rfc370-v3-interrupted-merge-recovery.test.ts` 抓到。
+  没有做到的：本机 macOS 直连 PostgreSQL 的整份运行在负载 100 以上时撞 60 秒的用例时限（同两例在未改动的拷贝与改后的拷贝上用时相同，16～18 秒）；真实的托管部署没有验证。
+- **没有确定的**：换分片有没有关系：约 8 次通过之后 3 次里红 2 次，纯属碰巧的机会约 7%，CPU 争用变了只是推测。各窗口在 Linux 上的实际长短。
+  （原先列在这里的“PostgreSQL 会不会同样失败”已有答案：合并窗口会，清理窗口不会，见上。）
+- **处置**：2026-12-25 用户指定本会话修。修复与本条的这次更新在同一个提交里（标题以 `test(task-execution): rfc370-restart-continues-workgroups 间歇红修复` 开头），没有靠重跑追绿。此后这一例再红，不属于本条的原因，重新归因。
+- **顺带看到**：Linux 上崩溃一组三个“正在合并时交接”的用例各约 16.5 秒，同名的用例在另两组只要两三秒（`916d6ada7` 起就这样，不是这次带来的）。
+  读码：场景里前后两个服务共用同一份任务写锁登记（`packages/backend/tests/helpers/executionPermits.ts:4`，经 `packages/backend/tests/helpers/eachProviderTaskExecution.ts:450`、`:691`；
+  每个服务都由 `packages/backend/tests/helpers/hostedRestartScene.ts:393` 建），生产里每个守护进程一份（`packages/backend/src/modules/task-execution/engine/kernel/permits.ts:7`）。
+  日志里接手的一方总在旧服务的心跳被拒（15 秒）之后才往下走。两者合起来能解释这 15 秒：接手的一方在等旧服务还握着的那把锁；没有插桩证实。
+  只影响这份用例的用时（两个引擎合计约一分半钟），不影响结果，真实部署上两个服务不在同一个进程里。
+  **待办**（没有 owner，等用户指定；与上面那条场景的待办可以一起做）：场景给每个服务各建一份登记，再看这三例是否回到两三秒。
