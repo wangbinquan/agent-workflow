@@ -6298,16 +6298,36 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
   错误输出不超过 8 KiB 时蒸馏看到的内容不变；超过时，它以前显示整段输出的开头，现在显示“最后 8 KiB 的开头”，两种都未必含最后一行。
 - **改法**：两处改成取末尾（同仓的先例：`packages/backend/src/modules/event-center/application/customObserverProgram.ts` 的 `slice(-2_000)`），摘录的“已截断”说明跟着改，补一例“长日志在前、原因在最后”。属 memory 模块，RFC-731 没有动。
 
-## `rfc370-restart-continues-workgroups` 的托管崩溃交接一例在 CI 上间歇红（2026-12-25 起，一天三次运行里红两次，未处置，不是本会话的用例）
+## `rfc370-restart-continues-workgroups` 的托管崩溃交接一例在 CI 上间歇红（2026-12-25 起，一天三次运行里红两次；根因已查明，是用例的时序，未处置，不是本会话的用例）
 
 - **现象**：`Backend tests (ubuntu-latest shard 2/4)`，SQLite，`hosted, a crash or a hand-over to a new release > a member goes on reading the message that woke it`
   在 620 毫秒时失败。报错来自场景助手自己的检查 `this daemon leaves the task to a person`（`packages/backend/tests/helpers/hostedRestartScene.ts:470`）：
   接手的服务做完恢复之后，没有把这个任务列为自动继续。同一文件里 SQLite 的其余用例都通过，同一条用例在“托管、正常停止”一组里也通过。
 - **同一天又红一次**：后端夜跑 run 51754894699 的分片 15/16，同一例，仍只在 SQLite 上（347 毫秒），PostgreSQL 的那一例通过。两次失败之间，`1021757e7` 的推送 CI（run 51753100642）里它通过，用了 922 毫秒；
   RFC-731 之前最后一次（run 51664417107）是 954 毫秒。失败的两次都比通过时快：接手的一方很早就判定这个任务不自动继续。
-- **为什么这一天才出现**：此前它在推送 CI 的分片 1/4 里跑，大约七次都过。RFC-731 新增了用例文件，排在后面的文件都换了分片（`docs/dev-gotchas.md`「增删测试文件会让排在后面的所有文件换分片」），
+- **这一天有什么不同**（有没有关系没有证据，见下）：此前它在推送 CI 的分片 1/4 里跑，大约七次都过。RFC-731 新增了用例文件，排在后面的文件都换了分片（`docs/dev-gotchas.md`「增删测试文件会让排在后面的所有文件换分片」），
   它换到分片 2/4，同进程的邻居与 CPU 争用都变了。两次失败时排在它前面的文件没有共同的一个（推送那次是 `rfc154-runtime-config-dir`，夜跑那次是 `memory-service`），看不出是某个邻居留下的状态。
-- **归因**（读码与本机对照，没有复现）：这份用例与助手是 `916d6ada7`（2026-12-24）加的。RFC-731 的提交 `2c4a96ca8` 没有改任务恢复、工作组、执行权租约的任何文件；
+- **归因**（读码与本机对照；根因见下）：这份用例与助手是 `916d6ada7`（2026-12-24）加的。RFC-731 的提交 `2c4a96ca8` 没有改任务恢复、工作组、执行权租约的任何文件；
   它对 `bootstrap/` 只加了一个启动步骤，而这个场景不走生命周期程序（助手直接调 `bootExecutionRecovery`）。本机 SQLite 上，`2c4a96ca8` 的内容与它动工前的基线各跑 6 遍，这一条都通过。
-- **推测**（没有证实）：用例等到队长那一轮记为 `done` 就让第一个服务失去执行权；若此刻收尾的合并还没记完，接手的一方会按“合并做到一半，要人来放行”处理。慢的 runner 更容易落进这个窗口。
-- **处置**：没有改，也没有靠重跑追绿。再红按本条归因；怎么收由加这份用例的会话定。根因另在只读地查，有结论补在这里。
+- **根因**（两名只读调查者各自在拷贝里确定性复现，第三名逐条反驳后确认；仓库没有改）：用例只等队长那一轮的运行记为 `done` 就让第一个服务失去执行权
+  （`packages/backend/tests/rfc370-restart-continues-workgroups.test.ts:300-302`；`runIs` 只看状态，`packages/backend/tests/helpers/restartWorkflows.ts:54-59`）。
+  `done` 之后第一个服务还要取快照、登记并结算“合并”（`packages/backend/src/modules/task-execution/engine/kernel/merge.ts`），再登记并结算“清理隔离目录”
+  （`packages/backend/src/modules/task-execution/engine/kernel/isolationCleanup.ts`）；`loseLease()` 不停也不等这些步骤（`packages/backend/tests/helpers/hostedRestartScene.ts:477-480`）。
+  下一个服务的恢复在 prepare 里撤销旧归属（`packages/backend/src/modules/task-execution/infrastructure/taskExecutionRecovery.ts:108-114`）。撤销若落在合并或清理“已登记、没结算”之间，
+  finalize 把那一步记成结果不明，并写一条要人来定的决定（同文件 `:208-223`），`waitsForDecision` 为真，任务不进自动继续的名单
+  （`packages/backend/src/modules/task-execution/infrastructure/crewstation/bootRecovery.ts:324-328`），场景助手抛错。任务状态、等待中的运行、冲突扣留都不是原因。
+  失败更快，是因为在 `start()` 就抛错，后面的续跑与等待都没有走。
+- **复现**（SQLite，托管崩溃一组，只改拷贝里的用例与诊断输出）：不改时机，通过。用场景自带的 `holdCommand` 把第一个服务按在 `merge` 或 `discard` 上再交接，每次都以同一句报错失败，
+  库里是 `isolation-merge` 或 `workspace-cleanup` 的结果不明，加一条 `requires-actor` 决定。按在合并登记之前（`snapshot`），或等清理结算之后再交接，通过。
+- **CI 上那两次断在哪**：两份日志里，失败那一例的队长一轮都以 `workgroup host-node run failed … BEGIN IMMEDIATE` 收场，即场景收场关库时它还没走出快照与合并；清理失败写的是另一句。
+  所以推断两次都断在合并窗口（日志没有直接打印步骤的状态）。
+- **是测试场景的问题**：交接的时刻没有钉住，却断言任务自己继续。产品在这个窗口里把任务留给人放行是有意的（`design/RFC-370-crewstation-hosted-deployment/status.md:310`，
+  同一份用例里 “ends at the merge / discard of a turn” 两例断言的就是它）；真的崩溃或交接落在合并、清理中途也是这个结果，代理的工作不丢。只断在清理时要不要人确认，是另一个产品问题。
+- **还有一条路会得到同一句报错**（复核者把时间撑开后 3 次都复现；CI 那两次不是它）：旧服务在下一个服务的 prepare 与 reap 之间撞上已被撤销的归属，它自己的收场把成员还在平台上跑的那次执行
+  关成结果不明并写下决定（`packages/backend/src/modules/task-execution/infrastructure/taskDriverRelease.ts:119-142`）。真实部署上，失去执行权之后的写库屏障应当挡住它，场景没有装这道屏障；这一句是读码，没有验证。
+- **建议的改法**（没有做，只动用例）：这一例在 `runIs(f, LEADER, 'done')` 之后，再等队长那一轮真的收完——`outputs(f, LEADER)` 变空，即房间收走了它的回答，在合并与清理之后——再交接。
+  拷贝里三组各跑一次都过，从“合并已登记”“清理已登记”开始等也过。只等 `mergeState` 不够：合并成功后立刻交接，仍败在清理。另在崩溃一组补两例把这个窗口钉住：旁边有成员在跑，
+  分别按住队长的 `merge` 与 `discard`，断言 `recover()` 返回空、由人放行后成员仍是原来那次执行、回答只出现一次。不加睡眠或重试，不去掉 `start()` 里的检查。
+- **没有确定的**：PostgreSQL 会不会同样失败（代码是共用的，按理会；夜跑那次通过，日志显示只是撤销早于合并登记）。换分片有没有关系：约 8 次通过之后 3 次里红 2 次，
+  纯属碰巧的机会约 7%，CPU 争用变了只是推测。各窗口在 Linux 上的实际长短。
+- **处置**：没有改，也没有靠重跑追绿。再红按本条归因；由加这份用例的会话收，或由用户指定。
