@@ -1,6 +1,6 @@
 import { createSwitchReceipt, parseSwitchReceipt } from '../../domain/epochSwitch/documents'
 import { EpochSwitchError } from '../../domain/epochSwitch/model'
-import type { EpochSwitchSession } from './session'
+import { epochSourceLocation, type EpochSwitchSession } from './session'
 import { epochSwitchStatus } from './status'
 
 export async function verifyEpochSwitch(session: EpochSwitchSession) {
@@ -102,7 +102,7 @@ export async function completeEpochSwitch(session: EpochSwitchSession) {
         })
       const retained = await session.deps.retention.retain({
         operationId: p.operationId,
-        source: p.source.location,
+        source: epochSourceLocation(session),
       })
       receipt = createSwitchReceipt({
         ...verified.payload,

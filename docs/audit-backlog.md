@@ -5957,19 +5957,6 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
   （RFC-735 说编辑器的只读、任务房间的滚动与抽屉都只有文字锁，那只对单元测试成立：端到端用例 `rfc324-graded-grants`、`rfc229-workgroup-message-quotes` 与夜跑的
   `rfc319-workgroup-room-and-delivery` 看着它们。）
 
-## 自动升级过的安装搬家或复制之后，换库留下的记录仍指着原来的目录（2026-12-25 实跑得出，未处置）
-
-换库的日志记的是当时的绝对路径。`packages/backend/src/modules/system-operations/application/epochSwitch/session.ts` 的 `epochLocalPath` 只为托管作业与从旧归档恢复的安装换算到今天的位置；
-单机自动升级的（v0.19.2 及更早升上来，SQLite），旧库文件与内容文件都照旧路径去找。拿一个真的从 v0.19.2 升级过的安装试，RFC-739 之前的程序也一样：
-
-- **安装目录改名或搬到别处之后，恢复备份会失败**：`restore failed: v3-retained-source-missing`。恢复之前要先了结那次换库、收走旧库文件
-  （`infrastructure/epochSwitch/pointerReplacement.ts` → `sourceRetention.ts`），它到原来的目录里去找。
-- **把安装复制一份、原目录还在时，在副本里恢复备份，会把原安装留着的旧库文件（`db.sqlite`）搬进副本**。原安装照常运行，但再也退不回去，要重读旧库的追溯也答不出。
-- `db migration trace` 遇到要重读旧库的行，以 `unable to open database file` 收场；收据就能回答的行不受影响。
-
-改法：记下的路径在当时的安装目录之下时，换算到今天的安装目录；凡是取用那次换库记下的路径的地方（冻结、收走旧库、追溯、内容）都经同一个函数。
-旧库的水印与内容的摘要照样核对，指错了仍会被拒。
-
 ## RFC-317 的 79 条小问题，复核后仍成立的 34 条（2026-12-23）
 
 一条页面可见：从模板开始的选择框方向键没有反应（FE-05）。其余 33 条今天无害。逐条的位置与“什么时候会疼”在

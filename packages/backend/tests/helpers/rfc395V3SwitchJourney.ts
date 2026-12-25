@@ -406,6 +406,7 @@ function providerJourney(h: V3Harness, selected: string) {
         expect((await app.verify({ operationId: f.operationId })).phase).toBe('verified')
         const replay = await createEpochTrace(material, {
           journal: f.deps.journal,
+          defaultContentRoot: f.deps.defaultContentRoot,
           content: f.deps.content,
           sourceFor: () => f.deps.source,
           postgresqlArchive: f.deps.postgresqlArchive!,

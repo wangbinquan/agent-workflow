@@ -16,7 +16,7 @@ import type {
 import {
   epochContentManifest,
   epochContentRoot,
-  epochLocalPath,
+  epochSourceLocation,
   epochRunArtifacts,
   materializeEpochBackup,
   type EpochRecordedFiles,
@@ -29,7 +29,7 @@ import { epochConversionInput } from './conversionSteps'
 
 export function createEpochTrace(
   material: Pick<EpochSwitchMaterial, 'schema' | 'contributions' | 'conversionInput'>,
-  deps: Pick<EpochSwitchDependencies, 'journal' | 'content'> &
+  deps: Pick<EpochSwitchDependencies, 'journal' | 'content' | 'defaultContentRoot'> &
     Required<
       Pick<EpochSwitchDependencies, 'sourceFor' | 'postgresqlArchive' | 'materializeBackup'>
     >,
@@ -53,9 +53,7 @@ export function createEpochTrace(
         journal: operation,
         materializedBackupRoot: await materializeEpochBackup(deps, operation),
       }
-      let location = operation.payload.source.location
-      if (location.kind === 'backup')
-        location = { ...location, root: epochLocalPath(recorded, location.root) }
+      let location = epochSourceLocation(recorded)
       if (location.kind === 'sqlite-file') {
         const name = `runs/${run.runId}/trace/source-pointer.json`
         if (operation.payload.source.pointer.bytesBase64 !== null)

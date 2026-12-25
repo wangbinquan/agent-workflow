@@ -9,6 +9,7 @@
 // is opened once for a question, and not once for every task it held, is counted in `rfc395-v3-trace`.)
 import { expect, test } from 'bun:test'
 import { Database, type SQLQueryBindings } from 'bun:sqlite'
+import { mkdirSync, readdirSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import type { DecodedSourceRow } from '@/platform/persistence/migration/sourceTypes'
 import { frozenValues } from './helpers/rfc395V2/frozenValues'
@@ -84,13 +85,17 @@ const LEFT_BEHIND: readonly OldRow[] = [
   ],
 ]
 
-/** Upgrades, asks, completes the upgrade and asks again: completing moves an old file into the folder of the operation. */
+/**
+ * Upgrades and asks; moves the installation to another folder and asks for a row that is read again; completes the upgrade,
+ * which takes the old file into the folder of the operation, and asks a last time.
+ */
 async function expectExplained(
-  f: AutoUpgradeFixture,
+  f: Pick<AutoUpgradeFixture, 'home' | 'spawn' | 'sessions'>,
   proof: Readonly<Record<'workflows' | 'workgroup_task_state' | 'node_runs', string>>,
 ): Promise<void> {
+  let home = f.home
   const ask = async (...args: string[]) => {
-    const child = f.spawn(['db', 'migration', ...args, '--json'])
+    const child = f.spawn(['db', 'migration', ...args, '--json'], { AGENT_WORKFLOW_HOME: home })
     expect({ code: await child.exited, said: child.error + child.output }).toMatchObject({
       code: 0,
     })
@@ -106,17 +111,27 @@ async function expectExplained(
     expect(answer.targets).toContainEqual(expect.objectContaining({ table, present: true }))
   }
 
+  /** The receipts do not say what became of this row, on either engine: the old database is read once more. */
+  const readAgain = async () =>
+    expect(await trace('employee_os_writer_state', 'global')).toMatchObject({
+      proof: 'replay',
+      class: 'converted',
+    })
+
   await converted('workflows', 'flow')
   await converted('workgroup_task_state', TASK)
   await converted('node_runs', 'finished-run')
-  expect(await trace('employee_os_writer_state', 'global')).toMatchObject({
-    proof: 'replay',
-    class: 'converted',
-  })
+  await readAgain()
   expect(await trace('tasks', 'never-existed', '--replay')).toMatchObject({
     proof: 'not-found',
     targets: [],
   })
+  // The operation recorded where everything was; the installation has moved since.
+  home = join(f.home, 'moved')
+  mkdirSync(home)
+  for (const name of readdirSync(f.home))
+    if (name !== 'moved') renameSync(join(f.home, name), join(home, name))
+  await readAgain()
   await ask('complete', operation)
   await converted('workgroup_task_state', TASK)
 }

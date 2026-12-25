@@ -101,6 +101,7 @@ export function composeLocalEpochSwitchDependencies(
   // RFC-626 §4.4: in one pass the execution step takes the listing of the plan step as it is.
   const content = createContentInventoryAdapter({ objects: null, handOver: automatic !== null })
   const oldBackups = createOldBackups({ download: null })
+  const defaultContentRoot = installationContentRoot(appHome)
   return {
     direct: automatic !== null,
     // RFC-626 §4.7: between its steps a single pass collects what the step before left behind.
@@ -155,7 +156,7 @@ export function composeLocalEpochSwitchDependencies(
       journal,
       targetState: createGenerationState({ journal, targetEvidence }),
     }),
-    defaultContentRoot: installationContentRoot(appHome),
+    defaultContentRoot,
     candidateBuild: switchCandidate(env, automatic !== null),
     progress: options.progress,
     ...oldBackups,
@@ -166,6 +167,7 @@ export function composeLocalEpochSwitchDependencies(
     // asked for that again.
     trace: createEpochTrace(material, {
       journal,
+      defaultContentRoot,
       sourceFor,
       content,
       materializeBackup: oldBackups.materializeBackup,

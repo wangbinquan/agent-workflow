@@ -1,9 +1,11 @@
 import { expect, test } from 'bun:test'
+import { join } from 'node:path'
 import {
   canonicalValue,
   encodeMigrationKey,
 } from '@/platform/persistence/migration/conversion/migrationKey'
 import { valueDigest } from '@/platform/persistence/migration/conversion/digest'
+import type { EpochSourceLocation } from '@/platform/persistence/migration/run/types'
 import { createEpochSwitchApplication } from '@/modules/system-operations/application/epochSwitch/application'
 import { plannedFixture, makeSwitchFixture, fixtureDigest } from './helpers/rfc395V3SwitchFixture'
 
@@ -195,6 +197,76 @@ test('hosted plans describe the concrete backup adapter rather than a retention 
     const plan = await f.app.plan({ target: { provider: 'postgresql', urlEnv: 'TARGET_URL' } })
     expect(plan.plan.payload.deployment).toBe('crewstation')
     expect(plan.plan.payload.backup.kind).toBe('sqlite-vacuum')
+  } finally {
+    f.close()
+  }
+})
+
+test('an operator may move the installation between two plans: its old file is looked at where it lies now', async () => {
+  const f = makeSwitchFixture()
+  try {
+    await f.app.plan({})
+    const lookedAt: EpochSourceLocation[] = []
+    f.deps.resolveEmptyTables = async ({ source }) => {
+      lookedAt.push(source)
+      return []
+    }
+    const { source } = f.deps
+    f.deps.source = {
+      ...source,
+      discover(request) {
+        lookedAt.push(request.location)
+        return source.discover(request)
+      },
+    }
+    const root = join(f.root, 'moved')
+    f.deps.defaultContentRoot = { ...f.deps.defaultContentRoot, root }
+    await f.app.plan({
+      operationId: f.operationId,
+      emptyTables: [{ table: 'tasks', reason: 'It never had a row.' }],
+    })
+    const today = {
+      kind: 'sqlite-file',
+      path: join(root, 'db.sqlite'),
+      pointerPath: join(root, 'database-generation.json'),
+    } as const
+    // Once for the tables that are to be empty, once for the plan itself.
+    expect(lookedAt).toEqual([today, today])
+  } finally {
+    f.close()
+  }
+})
+
+test('an operator may move the installation into a folder of its own between the plan and the run: its content is taken from there', async () => {
+  const f = makeSwitchFixture()
+  try {
+    const { content, backup } = f.deps
+    const taken: (readonly string[])[] = []
+    f.deps.content = {
+      ...content,
+      capture: async (request) => ({
+        ...(await content.capture(request)),
+        roots: [request.root.root],
+      }),
+      open(request) {
+        taken.push(request.manifest.roots)
+        return content.open(request)
+      },
+    }
+    f.deps.backup = {
+      ...backup,
+      create(request) {
+        taken.push(request.contentManifest!.roots)
+        return backup.create(request)
+      },
+    }
+    const { plan } = await f.app.plan({})
+    taken.length = 0
+    const root = join(f.root, 'moved')
+    f.deps.defaultContentRoot = { ...f.deps.defaultContentRoot, root }
+    await f.app.run({ operationId: f.operationId, approve: plan.approvalDigest })
+    expect(taken.length).toBeGreaterThan(1)
+    for (const roots of taken) expect(roots).toEqual([root])
   } finally {
     f.close()
   }

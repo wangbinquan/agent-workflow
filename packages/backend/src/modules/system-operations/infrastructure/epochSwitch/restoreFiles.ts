@@ -11,6 +11,7 @@ import {
   statSync,
 } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { pathInMovedFolder } from '@/platform/content/locations/movedFolder'
 import type { EpochRestoreFiles } from '../../application/epochSwitch/session'
 import { RestoreFileChangeSchema, type RestoreFileChange } from '../../domain/epochSwitch/documents'
 import { EpochSwitchError, type EpochSwitchFaults } from '../../domain/epochSwitch/model'
@@ -40,6 +41,17 @@ export function createEpochRestoreFiles(input: {
     syncEpochDirectory(dirname(from))
     syncEpochDirectory(dirname(to))
     input.faults?.('after-restore-file')
+  }
+  /** A plan records three places in the installation, and the installation may have been moved or copied since. */
+  const today = (change: RestoreFileChange): RestoreFileChange => {
+    const at = (path: string) =>
+      pathInMovedFolder(path, dirname(change.destinationPath), input.appHome)
+    return {
+      kind: change.kind,
+      sourcePath: at(change.sourcePath),
+      destinationPath: at(change.destinationPath),
+      replacedPath: change.replacedPath && at(change.replacedPath),
+    }
   }
   return {
     async plan({ operationRoot, sourceRoot, restoreConfig }) {
@@ -78,7 +90,7 @@ export function createEpochRestoreFiles(input: {
       return changes
     },
     async apply(changes) {
-      for (const change of changes) {
+      for (const change of changes.map(today)) {
         if (
           change.replacedPath &&
           !existsSync(change.replacedPath) &&
@@ -101,7 +113,7 @@ export function createEpochRestoreFiles(input: {
       }
     },
     async rollback(changes) {
-      for (const change of [...changes].reverse()) {
+      for (const change of changes.map(today).reverse()) {
         if (!existsSync(change.sourcePath) && existsSync(change.destinationPath))
           move(change.destinationPath, change.sourcePath)
         if (change.replacedPath && existsSync(change.replacedPath)) {

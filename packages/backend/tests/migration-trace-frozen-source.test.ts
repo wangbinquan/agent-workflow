@@ -16,7 +16,9 @@ import type {
   MigrationMetaReadPort,
 } from '@/modules/system-operations/application/ports/epochSwitch'
 import type { EpochSwitchJournal } from '@/modules/system-operations/domain/epochSwitch/model'
+import { recordedPathToday } from '@/modules/system-operations/domain/epochSwitch/recordedPlaces'
 import { createEpochTrace } from '@/modules/system-operations/infrastructure/epochSwitch/conversionTrace'
+import { pathInMovedFolder } from '@/platform/content/locations/movedFolder'
 import type {
   ContentRootSpec,
   EpochSwitchArtifactPort,
@@ -62,6 +64,8 @@ let operations = 0
 async function opened(given: {
   readonly location: (operationRoot: string) => EpochSwitchJournal['payload']['source']['location']
   readonly contentRoot?: ContentRootSpec
+  /** The folder of the installation when it is asked; the recorded one unless it was moved since. */
+  readonly today?: (operationRoot: string) => string
   readonly pointer?: string
   readonly unattended: boolean
 }) {
@@ -112,6 +116,7 @@ async function opened(given: {
   const source = { close: async () => void closed++ } as unknown as FrozenSourceHandle
   const trace = createEpochTrace(composeEpochSwitchMaterial(), {
     journal: journal as EpochSwitchJournalPort,
+    defaultContentRoot: { ...HOME_CONTENT, ...(given.today ? { root: given.today(root) } : {}) },
     sourceFor: (of) => {
       expect(of).toBe(operation)
       return {
@@ -163,6 +168,40 @@ async function opened(given: {
 }
 
 const onAServer = () => ({ kind: 'postgresql-database', profileRef: 'env:OLD_URL' }) as const
+
+test('only what lay below the folder moves with it', () => {
+  const today = (path: string) => pathInMovedFolder(path, '/homes/one', '/elsewhere/two')
+  expect(today('/homes/one')).toBe('/elsewhere/two')
+  for (const below of ['skills/a/files', '..data/files'])
+    expect(today(`/homes/one/${below}`)).toBe(join('/elsewhere/two', below))
+  for (const elsewhere of ['/homes/one-more/db.sqlite', '/homes', 'homes/one/db.sqlite'])
+    expect(today(elsewhere)).toBe(elsewhere)
+  // However the folder was written down when the operation ran.
+  for (const was of ['/homes/one/', './one', 'one/'])
+    expect(pathInMovedFolder(join(was, 'db.sqlite'), was, '/elsewhere/two')).toBe(
+      join('/elsewhere/two', 'db.sqlite'),
+    )
+})
+
+// `--content-root` may name the installation itself: the runs of the restore are then its own.
+test('what a restore recorded below the installation moves with it; a folder elsewhere stays', () => {
+  const backup = `/homes/one/database-migrations/${OPERATION}/inputs/backup/old`
+  const today = (path: string, root = backup) =>
+    recordedPathToday(
+      {
+        operationId: OPERATION,
+        source: { location: { kind: 'backup', root } },
+        inputs: { contentRoot: { kind: 'backup', root } },
+      } as EpochSwitchJournal['payload'],
+      path,
+      '/elsewhere/two',
+    )
+  expect(today(backup)).toBe(backup.replace('/homes/one', '/elsewhere/two'))
+  expect(today('/homes/one')).toBe('/elsewhere/two')
+  expect(today('/archive')).toBe('/archive')
+  // Not laid out by an operation of this machine: nothing says where the installation was.
+  expect(today('/homes/one', '/homes/one/backup')).toBe('/homes/one')
+})
 
 describe('the old database is opened again as its run opened it', () => {
   test('whoever asks: what the run decided, counted and found is what is asked for', async () => {
@@ -227,6 +266,36 @@ describe('the old database is opened again as its run opened it', () => {
     // Where neither is there, the place that was recorded is the one to name.
     const gone = await opened({ location: at('elsewhere/db.sqlite'), unattended: true })
     expect(gone.request.location).toMatchObject({ path: join(gone.root, 'home/db.sqlite') })
+  })
+
+  test('an installation that was moved or copied since is read, with its files, where it lies now', async () => {
+    const at = (path: string) => (root: string) => {
+      const file = join(root, path)
+      mkdirSync(dirname(file), { recursive: true })
+      writeFileSync(file, '')
+      return {
+        kind: 'sqlite-file',
+        path: join(HOME_CONTENT.root, 'db.sqlite'),
+        pointerPath: '',
+      } as const
+    }
+    const today = (root: string) => join(root, 'moved')
+    for (const lies of ['moved/db.sqlite', 'source/db.sqlite']) {
+      const { root, request, content } = await opened({
+        location: at(lies),
+        today,
+        unattended: true,
+      })
+      expect(request.location).toMatchObject({ path: join(root, lies) })
+      expect(content).toMatchObject({
+        root: { ...HOME_CONTENT, root: today(root) },
+        manifest: { roots: [today(root)] },
+      })
+    }
+    // A database on a server did not move with the folder.
+    const server = await opened({ location: onAServer, today, unattended: true })
+    expect(server.request.location).toEqual(server.location)
+    expect(server.content.root).toMatchObject({ root: today(server.root) })
   })
 
   test('a backup is read, with its files, from the copy the operation keeps: the recorded folder may be gone', async () => {

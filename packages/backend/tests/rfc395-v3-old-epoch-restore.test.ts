@@ -1,5 +1,16 @@
 import { expect, test } from 'bun:test'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createEpochSwitchApplication } from '@/modules/system-operations/application/epochSwitch/application'
 import { createEpochRestoreFiles } from '@/modules/system-operations/infrastructure/epochSwitch/restoreFiles'
@@ -109,6 +120,46 @@ test('file replacement resumes every move and leaves config alone without --rest
   }
 })
 
+// The plan recorded where the files were. In a copy those places are still there, and they are the original's: rolling the copy
+// back took the restored skills away from the installation it was copied from. In one that was moved, nothing was put back.
+for (const how of ['copied', 'moved'] as const)
+  for (const step of ['apply', 'rollback'] as const)
+    test(`${step} in an installation that was ${how} since the plan touches its own files, and no others`, async () => {
+      const at = mkdtempSync(join(tmpdir(), 'restored-files-'))
+      const [was, is] = [join(at, 'was'), join(at, 'is')]
+      const backup = join(at, 'backup')
+      const files = (home: string) => createEpochRestoreFiles({ appHome: home })
+      const holds = (home: string) => ({
+        skills: readdirSync(join(home, 'skills')),
+        config: readFileSync(join(home, 'config.json'), 'utf8'),
+      })
+      try {
+        for (const [home, name] of [
+          [was, 'installed'],
+          [backup, 'restored'],
+        ] as const) {
+          mkdirSync(join(home, 'skills', name), { recursive: true })
+          writeFileSync(join(home, 'config.json'), name)
+        }
+        const installed = { skills: ['installed'], config: 'installed' }
+        const restored = { skills: ['restored'], config: 'restored' }
+        const changes = await files(was).plan({
+          operationRoot: join(was, 'database-migrations/dbm'),
+          sourceRoot: backup,
+          restoreConfig: true,
+        })
+        if (step === 'rollback') await files(was).apply(changes)
+        if (how === 'copied') cpSync(was, is, { recursive: true })
+        else renameSync(was, is)
+        await files(is)[step](changes)
+        expect(holds(is)).toEqual(step === 'apply' ? restored : installed)
+        if (how === 'copied') expect(holds(was)).toEqual(step === 'apply' ? installed : restored)
+        else expect(existsSync(was)).toBeFalse()
+      } finally {
+        rmSync(at, { recursive: true, force: true })
+      }
+    })
+
 test('an originally absent backup skills directory replaces installed skills with an empty tree', async () => {
   const f = makeSwitchFixture()
   try {
@@ -162,6 +213,35 @@ test('restore retry reuses its operation and supplied run content never replaces
     await f.app.run({ operationId: f.operationId, approve: plan.plan.approvalDigest })
     expect(readFileSync(join(f.root, 'skills/proof'), 'utf8')).toBe('backup')
     expect((await f.app.restoreBackup(request)).requiresApproval).toBe(false)
+  } finally {
+    f.close()
+  }
+})
+
+test('an installation that lends a restore its own runs may be moved before the run: they are read where it is then', async () => {
+  const f = makeSwitchFixture()
+  try {
+    const { content } = f.deps
+    const read: (string | undefined)[] = []
+    f.deps.content = {
+      ...content,
+      open(request) {
+        read.push(request.root.runContentRoot)
+        return content.open(request)
+      },
+    }
+    f.deps.unpackBackup = async () => ({
+      sourceKind: 'sqlite-backup',
+      root: join(f.root, 'database-migrations', f.operationId, 'inputs/backup/old'),
+      digest: fixtureDigest,
+    })
+    const { plan } = await f.app.restoreBackup({ artifact: 'backup', contentRoot: f.root })
+    expect(new Set(read)).toEqual(new Set([f.root]))
+    read.length = 0
+    const root = join(f.root, 'moved')
+    f.deps.defaultContentRoot = { ...f.deps.defaultContentRoot, root }
+    await f.app.run({ operationId: f.operationId, approve: plan.approvalDigest })
+    expect(new Set(read)).toEqual(new Set([root]))
   } finally {
     f.close()
   }

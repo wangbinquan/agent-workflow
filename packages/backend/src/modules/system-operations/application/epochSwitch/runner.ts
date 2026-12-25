@@ -148,7 +148,7 @@ async function createBackup(
       session.deps.journal.operationRoot(p.operationId),
       `backup/${p.run!.ordinal}/${stage}`,
     ),
-    contentManifest: manifest,
+    contentManifest: epochContentManifest(session, manifest),
     artifacts: session.artifacts(),
     postgresqlArchive:
       persistenceDialect(source.preflight.fingerprint.provider).externalArchive &&

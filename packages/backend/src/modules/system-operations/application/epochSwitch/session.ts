@@ -1,10 +1,12 @@
 import type { MigrationProgressCallback } from '@/platform/persistence/migration/run/progress'
 import type { PhysicalOperationsView } from '../ports/restoreOperations'
 import { canonicalSchemaJson } from '@/platform/persistence/schema/canonical'
+import { pathInMovedFolder } from '@/platform/content/locations/movedFolder'
 import { relocateEpochPath } from '@/platform/persistence/migration/run/paths'
 export { relocateEpochPath } from '@/platform/persistence/migration/run/paths'
 import { epochDeploymentCapabilities } from '@/modules/system-operations/domain/epochSwitch/deploymentCapabilities'
 import { epochArtifactPath } from '@/platform/persistence/migration/run/paths'
+import { recordedPathToday, sourceToday } from '../../domain/epochSwitch/recordedPlaces'
 import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
 import { bytesDigest } from '@/platform/persistence/migration/conversion/digest'
 import { valueDigest } from '@/platform/persistence/migration/conversion/digest'
@@ -326,10 +328,7 @@ export function sourceRequest(session: EpochSwitchSession) {
           },
         }
       : {}),
-    location:
-      p.source.location.kind === 'backup'
-        ? { ...p.source.location, root: epochLocalPath(session, p.source.location.root) }
-        : p.source.location,
+    location: epochSourceLocation(session),
     artifacts: epochRunArtifacts(session.journal, session.artifacts()),
     emptyTables: p.inputs.emptyTables,
     operationRoot: epochArtifactPath(
@@ -358,7 +357,7 @@ export function epochRunArtifacts(
 }
 /** What it takes to find the files an operation recorded: its journal, and the copy its artifact store keeps of a backup. */
 export type EpochRecordedFiles = Pick<EpochSwitchSession, 'journal' | 'materializedBackupRoot'> & {
-  readonly deps: Pick<EpochSwitchDependencies, 'journal'>
+  readonly deps: Pick<EpochSwitchDependencies, 'journal' | 'defaultContentRoot'>
 }
 /** Where a recorded path is today. The installation, or the worker of a hosted job, may have moved since. */
 export function epochLocalPath(session: EpochRecordedFiles, path: string): string {
@@ -372,9 +371,15 @@ export function epochLocalPath(session: EpochRecordedFiles, path: string): strin
       session.materializedBackupRoot,
       path.slice(p.source.location.root.length),
     )
-  return epochDeploymentCapabilities(p.deployment).localPaths
-    ? path
-    : relocateEpochPath(path, p.operationId, session.deps.journal.operationRoot(p.operationId))
+  if (!epochDeploymentCapabilities(p.deployment).localPaths)
+    return relocateEpochPath(path, p.operationId, session.deps.journal.operationRoot(p.operationId))
+  return recordedPathToday(p, path, session.deps.defaultContentRoot.root)
+}
+/** Where the source is today that an operation recorded. */
+export function epochSourceLocation(session: EpochRecordedFiles): EpochSourceLocation {
+  return sourceToday(session.journal.payload.source.location, (path) =>
+    epochLocalPath(session, path),
+  )
 }
 export function epochContentRoot(session: EpochRecordedFiles): ContentRootSpec {
   const root = session.journal.payload.inputs.contentRoot!
@@ -386,11 +391,15 @@ export function epochContentRoot(session: EpochRecordedFiles): ContentRootSpec {
       : {}),
   }
 }
+/** A listing that was kept begins with the folder it was made of; the content may lie in another one today. */
 export function epochContentManifest(
   session: EpochRecordedFiles,
   manifest: FreezeContentManifest,
 ): FreezeContentManifest {
-  return { ...manifest, roots: manifest.roots.map((root) => epochLocalPath(session, root)) }
+  const [was] = manifest.roots
+  const { root } = epochContentRoot(session)
+  if (root === was) return manifest
+  return { ...manifest, roots: manifest.roots.map((path) => pathInMovedFolder(path, was!, root)) }
 }
 export async function materializeEpochArtifacts(
   deps: EpochSwitchDependencies,

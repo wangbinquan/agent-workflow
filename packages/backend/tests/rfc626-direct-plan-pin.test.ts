@@ -15,6 +15,7 @@
 // describes: nothing after the point is written and no failure is recorded.
 import { afterEach, describe, expect, test } from 'bun:test'
 import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { CONVERTER_VERSION } from '@/platform/persistence/migration/conversion/plan'
 import { valueDigest } from '@/platform/persistence/migration/conversion/digest'
 import { readPlanPin } from '@/modules/system-operations/application/epochSwitch/session'
@@ -401,6 +402,27 @@ describe('RFC-626 —— 中途被杀后再启动，从停下的地方继续', (
       expect(await f.recordKinds()).toEqual(COMPLETE)
       expect(journal.payload.approvals).toHaveLength(2)
     })
+
+  test('停在备份之前，安装改了名再启动：留着的清单是原来那个目录的，备份抄今天这个目录', async () => {
+    const f = fixture()
+    f.killAt({ fault: 'after-content-manifest' })
+    expect((await f.start()).outcome).toBe('error')
+    f.disarm()
+    const root = join(f.root, 'renamed')
+    f.deps.defaultContentRoot = { ...f.deps.defaultContentRoot, root }
+    const copied: unknown[] = []
+    const { backup } = f.deps
+    f.deps.backup = {
+      ...backup,
+      create(input) {
+        copied.push(input.contentManifest?.roots)
+        return backup.create(input)
+      },
+    }
+    expect((await f.start()).outcome).toBe('done')
+    expect(f.calls.capture).toBe(1)
+    expect(copied).toEqual([[root]])
+  })
 
   test('盘点做到一半被杀：冻结沿用，重新盘点后继续', async () => {
     const f = fixture()

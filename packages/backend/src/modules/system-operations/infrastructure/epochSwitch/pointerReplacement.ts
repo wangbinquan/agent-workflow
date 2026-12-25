@@ -23,6 +23,7 @@ import {
 } from '@/platform/persistence/schema/history/connection'
 import { metaTableName } from '@/platform/persistence/schema/history/meta'
 import { digestSchemaContract } from '@/platform/persistence/schema/canonical'
+import { recordedPathToday, sourceToday } from '../../domain/epochSwitch/recordedPlaces'
 import {
   createSwitchReceipt,
   parseSwitchReceipt,
@@ -211,7 +212,9 @@ export async function settleEpochSwitchBeforePointerReplacement(input: {
           health: verified?.payload.health ?? health,
           retained: await createEpochSourceRetention({ journal: store }).retain({
             operationId,
-            source: p.source.location,
+            source: sourceToday(p.source.location, (path) =>
+              recordedPathToday(p, path, input.appHome),
+            ),
           }),
           recordedAt: Date.now(),
         })

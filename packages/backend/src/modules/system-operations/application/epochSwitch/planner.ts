@@ -70,6 +70,7 @@ import {
   type EpochSwitchWithdrawalInput,
   epochContentRoot,
   epochLocalPath,
+  epochSourceLocation,
   relocateEpochPath,
 } from './session'
 
@@ -526,7 +527,7 @@ export async function planEpochOperation(
     )
     const emptyTables = input.emptyTables
       ? await session.deps.resolveEmptyTables?.({
-          source: p.source.location,
+          source: epochSourceLocation(session),
           decisions: input.emptyTables,
           operationRoot: session.deps.journal.operationRoot(p.operationId),
         })
