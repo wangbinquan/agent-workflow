@@ -1474,7 +1474,7 @@ export const SQLITE_INMEMORY_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc683-clarify-answer-chain-application-boundary.test.ts',
 ] as const)
 
-/** AST-verified SQLite / dual-engine application batch pool (1473 files). */
+/** AST-verified SQLite / dual-engine application batch pool (1472 files). */
 export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/admin-only-gate.test.ts',
   'packages/backend/tests/agent-depends-on-cascade-guard.test.ts',
@@ -2722,7 +2722,6 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc633-scale-and-load.test.ts',
   'packages/backend/tests/rfc633-statistics-bootstrap-bindings.test.ts',
   'packages/backend/tests/rfc633-statistics-read-worker-readers.test.ts',
-  'packages/backend/tests/rfc633-statistics-read-worker-real.test.ts',
   'packages/backend/tests/rfc633-statistics-read-worker.test.ts',
   'packages/backend/tests/rfc633-task-archive-statistics.test.ts',
   'packages/backend/tests/rfc633-task-deletion-statistics.test.ts',
@@ -3001,7 +3000,7 @@ export const SQLITE_APP_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc690-ci-zero-loss-consolidation.test.ts',
 ] as const)
 
-/** AST-verified zero-PG subset of SQLITE_INMEMORY ∪ SQLITE_APP (639 files). */
+/** AST-verified zero-PG subset of SQLITE_INMEMORY ∪ SQLITE_APP (638 files). */
 export const PURE_SQLITE_UNIT_BATCH_FILES = Object.freeze([
   'packages/backend/tests/api-contract-coverage.test.ts',
   'packages/backend/tests/api-contract.test.ts',
@@ -3549,7 +3548,6 @@ export const PURE_SQLITE_UNIT_BATCH_FILES = Object.freeze([
   'packages/backend/tests/rfc633-projection-call-announcements.test.ts',
   'packages/backend/tests/rfc633-projection-result-cache.test.ts',
   'packages/backend/tests/rfc633-statistics-bootstrap-bindings.test.ts',
-  'packages/backend/tests/rfc633-statistics-read-worker-real.test.ts',
   'packages/backend/tests/rfc633-statistics-read-worker.test.ts',
   'packages/backend/tests/rfc633-workgroup-assembly.test.ts',
   'packages/backend/tests/rfc635-memory-heavy-units-on-small-runners.test.ts',

@@ -6,7 +6,7 @@
 //   method's arguments; the Worker answers each call by its id, one call at a time, with `result`
 //   (the method's value) or `error` (a code, a name and a message, and the category of a domain
 //   error, RFC-662). An `error` without an id is the Worker's own failure: the supervisor replaces it.
-// - `close` closes the connection; the Worker answers `closed` and ends.
+// - `close` closes the connection; the Worker answers `closed`, and the supervisor ends its thread.
 //
 // Only the envelope is validated here. Arguments and results are the ports' structured-cloneable
 // data and stay as they are.

@@ -23,7 +23,8 @@
 //     what it was sent, then closes it, fails new calls at once and resolves once the Worker has
 //     ended; resume starts a fresh Worker;
 //     close resolves once the Worker has ended, and a Worker that does not end in time (on close or
-//     when replaced) is terminated and reported.
+//     when replaced) is terminated and reported; one that said closed is terminated too, without a report: left to end
+//     itself, its thread stayed (2026-12-25).
 import { describe, expect, test } from 'bun:test'
 import { DrizzleQueryError } from 'drizzle-orm'
 import type { StatisticsScope } from '@/modules/run-observability/application/statistics/ports'
@@ -971,7 +972,9 @@ describe('RFC-633 statistics read supervisor', () => {
     expect(answered.value).toEqual(NOTE)
     // Pausing resolves once the Worker has closed its connection and ended.
     expect(pausing.done).toBe(false)
+    expect(first.terminated).toBe(false)
     first.closed()
+    expect(first.terminated).toBe(true)
     first.exit()
     await flush()
     expect(pausing.done).toBe(true)
@@ -1037,10 +1040,14 @@ describe('RFC-633 statistics read supervisor', () => {
     const answered = track(h.ports.statistics.note(SCOPE))
     const closing = track(h.supervisor.close())
     first.answer(first.lastCall().id, NOTE)
+    await flush()
+    expect(first.terminated).toBe(false)
     first.closed()
     await flush()
     expect(answered.value).toEqual(NOTE)
     expect(closing.done).toBe(true)
-    expect(first.terminated).toBe(false)
+    // Nothing is cut short, the connection is closed; only the thread is ended.
+    expect(first.terminated).toBe(true)
+    expect(h.reports).toEqual([])
   })
 })

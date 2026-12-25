@@ -10,11 +10,15 @@
 //   - an unknown method is an error of that call, not "统计暂不可用", and the Worker serves on;
 //   - on a file database both readers of `createStatisticsReaders` are Workers that read the same
 //     projection, pause (calls answer 503) and resume with a fresh Worker, and close so the file can
-//     be removed.
+//     be removed;
+//   - a paused or closed Worker's thread ends. It did not until 2026-12-25: every pause left a thread and some 50 MB in
+//     the daemon, and here it kept the event loop of the test process busy, so that every pending `expect(…).rejects` of
+//     the files after this one waited a second (CI run 51821479557: three cases over 15 s).
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { eventually } from './helpers/eventually'
 import { openDb } from './helpers/sqliteDatabase'
 import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import { STATISTICS_READ_WORKER_ENTRY } from '@/bootstrap/statisticsReadWorkerPath'
@@ -26,7 +30,10 @@ import {
 } from '@/modules/run-observability/infrastructure/statistics/readWorker/protocol'
 import { buildStatisticsReadPorts } from '@/modules/run-observability/infrastructure/statistics/readWorker/readPorts'
 import { createStatisticsReaders } from '@/modules/run-observability/infrastructure/statistics/readWorker/readers'
-import { startStatisticsReadSupervisor } from '@/modules/run-observability/infrastructure/statistics/readWorker/statisticsReadSupervisor'
+import {
+  startStatisticsReadSupervisor,
+  type StatisticsReadWorkerLike,
+} from '@/modules/run-observability/infrastructure/statistics/readWorker/statisticsReadSupervisor'
 import { OBSERVATION_STATISTICS_UNAVAILABLE_CODE } from '@/modules/run-observability/infrastructure/statistics/readWorker/unavailable'
 import { createWorkerStatisticsReadPorts } from '@/modules/run-observability/infrastructure/statistics/readWorker/workerPorts'
 import { DomainError } from '@/platform/errors/domainErrors'
@@ -179,6 +186,53 @@ describe('RFC-633 real statistics read Workers', () => {
         await supervisor.close()
       }
       expect(supervisor.state()).toBe('closed')
+    } finally {
+      file.close()
+    }
+  }, 30_000)
+
+  test('the thread of a paused or closed Worker ends', async () => {
+    const file = fileDatabase()
+    try {
+      let started = 0
+      let ended = 0
+      const supervisor = startStatisticsReadSupervisor({
+        name: 'page',
+        workerEntry: STATISTICS_READ_WORKER_ENTRY,
+        database: file.database,
+        workerFactory: () => {
+          const worker = new Worker(STATISTICS_READ_WORKER_ENTRY)
+          started += 1
+          worker.addEventListener('close', () => {
+            ended += 1
+          })
+          return worker as unknown as StatisticsReadWorkerLike
+        },
+      })
+      const ports = createWorkerStatisticsReadPorts(
+        supervisor,
+        statisticsReadPortShape(buildStatisticsReadPorts(file.db)),
+      )
+      const threads = () => ({ started, ended })
+      const settled = (count: number) =>
+        eventually(
+          async () => ended,
+          (now) => now === count,
+          { what: `${count} ended Worker threads` },
+        )
+      try {
+        expect(await ports.jobs.count(SCOPE)).toBe(0)
+        expect(threads()).toEqual({ started: 1, ended: 0 })
+        await supervisor.pause()
+        await settled(1)
+        supervisor.resume()
+        expect(await ports.jobs.count(SCOPE)).toBe(0)
+        expect(threads()).toEqual({ started: 2, ended: 1 })
+      } finally {
+        await supervisor.close()
+      }
+      await settled(2)
+      expect(threads()).toEqual({ started: 2, ended: 2 })
     } finally {
       file.close()
     }

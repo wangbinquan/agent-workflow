@@ -289,7 +289,9 @@ export function startStatisticsReadSupervisor(
         return
       }
       case 'closed':
-        finish(gen, 'closed its connection')
+        // Its connection is closed and it has asked its own thread to end, but on Bun 1.4.3 that request is lost while a
+        // promise of the Worker is still to settle: the thread and its memory would stay for as long as the daemon runs.
+        terminate(gen, 'closed its connection')
     }
   }
 
