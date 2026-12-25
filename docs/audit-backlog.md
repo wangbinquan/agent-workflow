@@ -6258,13 +6258,13 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
 - **根是能力模板的资源包，导入成功后“打开”按钮没有动作**。可打包的资源有七类（`packages/shared/src/schemas/resourceAcl.ts:75`），导入对话框的跳转只处理六类、没有缺省分支
   （`packages/frontend/src/components/ResourcePackageImportDialog.tsx:112`），刷新的列表也只有六类。影响小：前端没有能力模板的详情页。改法是没有目的页就不显示按钮，名单按可打包类型穷尽。
 
-## 运行观测：事务里唤醒投影排空循环，SQLite 上偶发一条误导人的 ERROR（2026-12-24，RFC-731 集中验证时顺带看到，未处置，等用户定谁修）
+## 运行观测：事务里唤醒投影排空循环，SQLite 上偶发一条误导人的 ERROR（2026-12-24，RFC-731 集中验证时顺带看到；已修复于 `063bd8bc4`）
 
 - **现象**：单机、SQLite。守护进程日志偶发 `ERROR [run-observation] run observation background work failed`，错误是 RFC-359 的 `CrossContextTransactionError`
   （`a statement was executed while an explicit transaction is open on this client from another async context`）。升级演练（v0.20.1 → 新程序，升级后第一次启动）里，
   未改动的主干 `81742f7fc` 自编程序 20 次出现 10 次，RFC-731 的候选 13 次出现 9 次，看过的几次都紧跟在反问自动派发的两条 INFO 之后。演练本身都通过，它不查这条日志。
   已发布的 v0.20.1 的二进制里就有这段代码。
-- **根因**（读码，另由一名只读检视者独立复核；没有实跑复现）：`marks.mark(change, reason, tx)` 带着调用方的事务时也无条件唤醒投影排空循环
+- **根因**（读码，另由一名只读检视者独立复核；当时没有实跑复现，2026-12-25 已用用例与演练复现，见处置）：`marks.mark(change, reason, tx)` 带着调用方的事务时也无条件唤醒投影排空循环
   （`packages/backend/src/modules/run-observability/application/projection/marks.ts:74-80`）。循环的续体与事务体排在同一条微任务队列里：循环醒来先刷提示
   （`application/projection/jobs.ts:543` → `marks.ts:177-191`），发出一条事务外的读（任务的祖先，`packages/backend/src/modules/task-execution/infrastructure/processTaskFacts.ts:954-960`），
   这时调用方的事务还没提交，被 `guardForeignStatements` 打掉。带 `tx` 的生产调用方只有一处，`packages/backend/src/bootstrap/daemonSession.ts:470-478` 的 `markStatistics`，
@@ -6275,13 +6275,35 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
   （读码推断，没有见到）。PostgreSQL 上没有这个守卫，不报错；但提前唤醒时标记还没提交，可能白认领一轮。
 - **触发条件**：循环空闲，有带任务 id 的 transition 提示还没刷（发这种提示的写点不多，如 `packages/backend/src/modules/collaboration/infrastructure/clarifyAnswerWrite.ts:229`），
   几十毫秒内又有一次持久事件置标记。与升级无关；演练里常见，只是因为它启动后马上走反问派发。平时的频率没有统计。
-- **建议的修法**（没有实现）：`marks.ts` 里只在自己开事务时唤醒（`if (tx === undefined) deps.wake()`），并在 `MarkCommands.mark` 与
+- **建议的修法**（2026-12-25 已照此实现，见处置）：`marks.ts` 里只在自己开事务时唤醒（`if (tx === undefined) deps.wake()`），并在 `MarkCommands.mark` 与
   `application/projection/participants.ts` 的注释里写明“带 tx 时不唤醒，由调用方提交后唤醒”；`docs/dev-gotchas.md` 那一节补一条“带 tx 的写口不得唤醒本进程的闩”。
   不要吞错误、降日志级别或把后台的读包进事务。复核者另指出：不要顺手把 `jobs.ts:368` 的 `lastSweep` 挪到 sweep 成功之后，sweep 持续失败时认领会一直轮不到。
-- **回归用例**（没有写）：`packages/backend/tests/rfc633-projection-pipeline.test.ts` 加一条合同用例（带 `tx` 置标记，事务体内、提交后、回滚后唤醒次数都是 0；不带 `tx` 是 1），
+- **回归用例**（2026-12-25 已写，见处置）：`packages/backend/tests/rfc633-projection-pipeline.test.ts` 加一条合同用例（带 `tx` 置标记，事务体内、提交后、回滚后唤醒次数都是 0；不带 `tx` 是 1），
   两个引擎修复前都应红；`packages/backend/tests/rfc633-projection-jobs.test.ts` 加一条行为用例（循环停在闩上时，在事务里带 `tx` 置标记并再发几条语句，提交后唤醒，
   断言没有上报错误、单元被认领），用真实的合并器与带任务 id 的 transition 提示。
-- **归属**：相关代码都出自 RFC-633（`47283934d` 起）。是否修、由谁修，等用户定。
+- **归属**：相关代码都出自 RFC-633（`47283934d` 起）。2026-12-25 用户答复「修」，指定本会话修。
+- **处置**（2026-12-25，已修复于 `063bd8bc4`）：
+  - **改动**：`marks.ts` 只在没有带 `tx` 时唤醒（`if (tx === undefined) deps.wake()`），生产代码就改这一处判断；`MarkCommands.mark` 与 `participants.ts` 的注释写明“带 `tx` 时不唤醒，由调用方提交后唤醒”；
+    `docs/dev-gotchas.md` 的旁观者一节补了一条。`markStatistics` 原有的提交后唤醒没有动，`jobs.ts` 没有动。
+  - **用例**（都加在既有文件里）：合同用例（`packages/backend/tests/rfc633-projection-pipeline.test.ts`）——带 `tx` 时事务体内、提交后、回滚后唤醒都是 0 次，不带 `tx` 是 1 次，且唤醒那一刻标记已经在库里。
+    行为用例（`packages/backend/tests/rfc633-projection-jobs.test.ts`）——真实的提示合并器、循环与存储，循环停着、有带任务 id 的 transition 提示没刷时，在事务里置标记并再发几条语句，断言没有上报错误，提交并唤醒后两个单元都投影。
+    源码规则（`packages/backend/tests/rfc633-statistics-bootstrap-bindings.test.ts`）——`packages/backend/src` 下每一处 `markTasksInTx` 调用：事务要 await，提交之后同一函数里要有唤醒，事务回调里不得唤醒；一处调用都找不到也红。
+    规则按名字与语句顺序判断，不钉文件名，调用连同唤醒搬到别的文件仍然绿。它看不到的写法（事务与唤醒之间提前 return、唤醒的是别的作业、回调里没有 await 置标记、用下标或变量间接调用）写在用例上方的注释里。
+  - **修复前确实红**：把无条件唤醒放回去，SQLite 上合同用例与行为用例都红（行为用例收到的就是 `CrossContextTransactionError`；合同用例里事务体内唤醒了 1、2 次，提交后 1 次，回滚后 2 次）；
+    PostgreSQL 上只有合同用例红，那里没有这个守卫，行为用例只说明提交后两个单元都投影了（空闲轮询也能做到），用例的注释照实写了。
+  - **植入故障**（两轮，各由独立的复核者做）：第一轮 10 类抓到 6 类，漏了 4 类——不带 `tx` 时先唤醒后写、去掉行为用例里提交后的唤醒、删掉 `markStatistics` 提交后的唤醒、把那次唤醒挪进事务回调。
+    补了“唤醒时标记已入库”的断言与源码规则之后，第一、三、四类都红（先唤醒后写在两个引擎上各 20 次全红）。第二类说明行为用例证明不了“提交后的唤醒是必需的”（不唤醒，空闲轮询 1 秒后也会投影）：
+    改的是那条用例的注释，不再这样说；这件事由源码规则守着。第二轮对着源码规则试了 34 种写法（故障与合法写法都有）：该红而没红的 5 种，就是注释里写明看不到的那几种；
+    合法却被判红的 10 种今天的代码里没有，报错里写了怎样改写。
+  - **实跑对照**（升级演练 v0.20.1 → 自编程序，SQLite，本机，一次一个，先后顺序逐轮对调）：不改时间参数时区分不开——未修 30 次里 1 次出现这条 ERROR，修复后 30 次里 0 次；
+    上面“20 次出现 10 次”的比例这次没有重现（负载 36～171，提示到投递的间隔 44～987 毫秒，多数长过合并器的 100 毫秒）。
+    于是两边都把提示合并器的周期由 100 毫秒改成 10 分钟（`packages/backend/src/platform/background/daemonCadence.ts` 的 `observationHintMerger`），让“提示还没刷”一直成立，其余不动：
+    未修 20 次里 14 次出现，修复后 20 次里 0 次（单侧 Fisher 精确检验 p = 1.7e-6）；40 次演练都通过，候选日志里没有别的 ERROR 行，备份库里 6 个单元都是 `dirty_seq = projected_seq`、`failures = 0`。
+    另用带日志行的程序两边各跑 8 次，确认修复后的一侧不是没碰上窗口：未修碰上 7 次、7 次都报；修复后碰上 6 次、一次没报，每次在事务里置标记之后 1 毫秒内循环就开始下一轮（提交后的那次唤醒都到了）。
+  - **其余验证**：三份用例文件 68 例在 SQLite 与 PostgreSQL 17 上都过（macOS 与 Linux 容器，多个种子）；其中一次 SQLite 运行红了一例，是下面另记的 `rfc633-projection-jobs` 旧用例的间歇红，这次没有碰它。
+    RFC-633 其余的用例文件加 5 份相关文件共 41 份、`rfc633-scale-and-load` 在两个引擎上都过；15 份录制套件 SQLite 全过，PostgreSQL 上 3 份各红一例，未改动的代码同样红（下面另记一条）；
+    类型检查、lint、格式、`lint:promises`、`depcheck` 通过。
+  - **没有量的**：不改时间参数时平时多久碰上一次（只有 1/30 对 0/30 这一组数）；演练没有在 PostgreSQL 与 Linux 上跑；没有启动整个守护进程长时间观察。
 
 ## 旧位置的变更导读何时能退役（2026-12-24，RFC-731，未处置，条件等用户定）
 
@@ -6298,7 +6320,7 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
   错误输出不超过 8 KiB 时蒸馏看到的内容不变；超过时，它以前显示整段输出的开头，现在显示“最后 8 KiB 的开头”，两种都未必含最后一行。
 - **改法**：两处改成取末尾（同仓的先例：`packages/backend/src/modules/event-center/application/customObserverProgram.ts` 的 `slice(-2_000)`），摘录的“已截断”说明跟着改，补一例“长日志在前、原因在最后”。属 memory 模块，RFC-731 没有动。
 
-## `rfc370-restart-continues-workgroups` 的托管崩溃交接一例在 CI 上间歇红（2026-12-25 首见，一天三次运行里红两次；是用例的时序，同日已修复，只动用例）
+## `rfc370-restart-continues-workgroups` 的托管崩溃交接一例在 CI 上间歇红（2026-12-25 首见，一天三次运行里红两次；是用例的时序，已修复于 `2d11e99f6`，只动用例）
 
 - **现象**：`Backend tests (ubuntu-latest shard 2/4)`，SQLite，`hosted, a crash or a hand-over to a new release > a member goes on reading the message that woke it`
   在 620 毫秒时失败。报错来自场景助手自己的检查 `this daemon leaves the task to a person`（`packages/backend/tests/helpers/hostedRestartScene.ts:470`）：
@@ -6348,18 +6370,72 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
   3. 同一份文件里还有一处同样的竞争，是把合并与清理整体放慢、跑整份文件查出来的：`untilMembersMeet` 只等第一名成员的改动进了任务，没有等它那一轮收完（清理之后卡片才记 done）。
      只把清理放慢 400 毫秒，崩溃组的 “what a member reported while its change was being merged reaches the leader” 3 次都红，不放慢 3 次都过；改成再等它的卡片记 done。
      改后把合并、清理各放慢 400～2500 毫秒，整份都过；崩溃组其余用例逐例读过，没有第三处。
+  4. 复核后再补一例（`01849b9e2`），把队长收尾的那次快照也钉住：按住 `snapshot` 再交接。这个窗口里没有结果不明的步骤，接手的服务重取快照并合并，自己继续，两个引擎都一样。
+     用例断言交接那一刻队长的运行是 `done` / `isolating`（按到的确实是收尾的快照，不是更早的），成员仍是原来那次执行并读到消息，回答只出现一次，没有人被重新问，队长写的文件进了任务。
+     旧服务被按住的那次快照到用例收场才放行：两次快照把结果钉在同一个 git 引用上（引用名由任务与运行的 id 决定，`packages/backend/src/modules/source-control/infrastructure/local/nodeIsolation.ts:565-566`），
+     同时写可能有一方被拒（读码；复核者在两个引擎上各同时放行一次，没有相撞）。
   没有加睡眠或重试，没有放长时限，`start()` 里的检查还在。
 - **验证**：整份 43 例全过——macOS SQLite 5 次、Linux 容器 SQLite 3 次、PostgreSQL 17 两次（用例进程在 Linux 容器里）；独立复核者另各跑一次。
   确定性的对照：从“该步已登记”起按住 1.5 秒与 10 秒，有新等待三组都过；去掉新等待，崩溃组必红，报的就是那一句。
   复核者植入 7 类故障，起作用的 6 类里新增两例抓到 5 类（任务不再留给人、成员有了第二次执行、回答写两遍、接手者不认队长留下的回答、旧服务的写不再被拒）；
   没抓到的一类（接手时补完快照与合并必然失败）由 `packages/backend/tests/rfc370-v3-interrupted-merge-recovery.test.ts` 抓到。
   没有做到的：本机 macOS 直连 PostgreSQL 的整份运行在负载 100 以上时撞 60 秒的用例时限（同两例在未改动的拷贝与改后的拷贝上用时相同，16～18 秒）；真实的托管部署没有验证。
+  **上库之后**：`2d11e99f6` 的推送 CI（run 51784564342）通过。那次只改了一份用例与文档，CI 按变更范围只跑定向一档：这份文件在两个引擎上各 43 例全过，原来红的那一例 SQLite 396 毫秒、PostgreSQL 780 毫秒；全量分片没有跑。
+  **快照一例**（`01849b9e2`）：整份 44 例在 macOS SQLite、Linux 容器 SQLite、PostgreSQL 17 上都过（实现者与复核者三种环境都跑过，上库前本会话又在 macOS SQLite 与 PostgreSQL 17 上各跑一次）；单跑这一例 8 次都过，6～19 秒。
+  复核者植入 7 类故障：补做快照与合并必然失败、任务留给人、成员有了第二次执行、回答写两遍、队长被重新问，这一例在两个引擎上都红；补做合并时丢掉队长的改动却仍记为已合并，加了“队长写的文件进了任务”的断言之后也红（两个引擎）。
+  这一例守不住的一类是旧服务的写不再被拒：它的快照到收场才放行，看不到旧服务在快照之后接着做；那一类由合并一例守着。
 - **没有确定的**：换分片有没有关系：约 8 次通过之后 3 次里红 2 次，纯属碰巧的机会约 7%，CPU 争用变了只是推测。各窗口在 Linux 上的实际长短。
   （原先列在这里的“PostgreSQL 会不会同样失败”已有答案：合并窗口会，清理窗口不会，见上。）
-- **处置**：2026-12-25 用户指定本会话修。修复与本条的这次更新在同一个提交里（标题以 `test(task-execution): rfc370-restart-continues-workgroups 间歇红修复` 开头），没有靠重跑追绿。此后这一例再红，不属于本条的原因，重新归因。
+- **处置**：2026-12-25 用户指定本会话修。已修复于 `2d11e99f6`，快照一例在 `01849b9e2`，没有靠重跑追绿。此后这一例再红，不属于本条的原因，重新归因。
+- **另一处没有查的**（补快照一例时提出）：真实的托管部署上，被替换的实例已经发出的快照命令，会不会与接手实例对同一运行的快照同时执行、在同一个 git 引用上相撞。
+  用例避开了它（旧快照到收场才放行）。本仓发命令的一侧与平台执行命令的一侧都没有读。
+  **待办**（没有 owner，等用户指定）：查平台对同一棵开发树的命令是否串行；不串行的话，接手者的快照被拒之后任务怎样收场。
 - **顺带看到**：Linux 上崩溃一组三个“正在合并时交接”的用例各约 16.5 秒，同名的用例在另两组只要两三秒（`916d6ada7` 起就这样，不是这次带来的）。
   读码：场景里前后两个服务共用同一份任务写锁登记（`packages/backend/tests/helpers/executionPermits.ts:4`，经 `packages/backend/tests/helpers/eachProviderTaskExecution.ts:450`、`:691`；
   每个服务都由 `packages/backend/tests/helpers/hostedRestartScene.ts:393` 建），生产里每个守护进程一份（`packages/backend/src/modules/task-execution/engine/kernel/permits.ts:7`）。
   日志里接手的一方总在旧服务的心跳被拒（15 秒）之后才往下走。两者合起来能解释这 15 秒：接手的一方在等旧服务还握着的那把锁；没有插桩证实。
   只影响这份用例的用时（两个引擎合计约一分半钟），不影响结果，真实部署上两个服务不在同一个进程里。
   **待办**（没有 owner，等用户指定；与上面那条场景的待办可以一起做）：场景给每个服务各建一份登记，再看这三例是否回到两三秒。
+
+## 运行观测：`rfc633-projection-jobs` 的“停在半路把剩下的交还”一例间歇红（2026-12-25，本机与本机的 Linux 容器；是用例的时序，原因已查明，未处置，等用户定谁修）
+
+- **现象**：`packages/backend/tests/rfc633-projection-jobs.test.ts:844` 的 `stopping in the middle of that hands the rest back instead of leaving it claimed`，SQLite。失败在投影调用清单的断言（`:869`）：
+  期望 `[[a,b,c],[a]]`，实得多一项 `[b,c]`。未改动的代码上，一名调查者 macOS 整份文件 10 次红 2 次、Linux 容器 20 次红 5 次；另一名用同样的代码 macOS 32 次、Linux 24 次都没有红，
+  单跑这一例 60 遍红 1 次。比例随机器状态变，不是固定概率。PostgreSQL 上自然运行 18 次没有红过，按住时序才红。两名调查者见到的 8 次自然失败都在这一处、都是这个差异；同文件其它用例没有红过。
+- **原因**（一名调查者确定性复现，另一名换一种按法独立复现并逐条复核）：测试世界用两个工人的预算。一个工人认领 `[a,b,c]`，整片失败后逐个投影，停在 `a`；这时另一个工人的认领已经发出、还没读库。
+  用例看到两次投影调用就 `stop()`。`a` 结束后第一个工人见到在停止，把 `b`、`c` 交还（`packages/backend/src/modules/run-observability/application/projection/jobs.ts:504-512`）；
+  另一个工人的认领这时才读库，`b`、`c` 空闲（`packages/backend/src/modules/run-observability/infrastructure/projection/projectionStore.ts:593`），被它领走；认领返回之后不再看是否在停止（`jobs.ts:547-575`），于是多投影一片。
+  决定红绿的是“迟到的认领读在交还之后”，不是“停止时有认领在途”：让它在交还之前读完，每次都绿。把迟到的认领按到交还之后，SQLite 6/6、PostgreSQL 3/3 红，都多出 `[b,c]`；
+  停止前先等两个工人的认领都返回，macOS 10/10、Linux 5/5 绿；只用一个工人，10/10 绿。
+- **是用例的问题**：它没有钉住停止的时刻，却断言投影调用恰好两次。停止之后不再发新的认领，每个工人至多一笔在途，所以最多多出这一片；其余断言（交还的参数、认领清空）在这个次序下仍成立。
+- **真实守护进程上**（读装配代码，加真实循环与真实存储的探针用例；没有启动真实守护进程）：工人数跟着数据库引擎走（`application/projection/projection.ts:217`、`jobs.ts:71-87`）：
+  PostgreSQL 两个，SQLite 一个；托管部署必为 PostgreSQL（`packages/backend/src/bootstrap/crewstation.ts:303`）。所以这个次序在 PostgreSQL 上会出现，SQLite 上不会。
+  停止在时限内做完时，用户看不到差别：迟到的那一片在 `stop()` 返回之前要么写完，要么再次交还（两个引擎，真实投影器与真实写入）。
+  **有一种少见的坏结果**：关闭守护进程时每个作业只等 10 秒（`packages/backend/src/bootstrap/daemonLifecycleProgram.ts:142-147`、`packages/backend/src/bootstrap/daemonProviderRuntimeSession.ts:300-308`）。
+  迟到的一片若拖过上限，已经交还的单元又成了“已认领”，下一个实例启动时领不到，要等 120 秒的租约过期（`jobs.ts:29`；用 1.5 秒的上限代替 10 秒，两个引擎都跑出来了）。
+  要同时撞上“共用读取失败、正好在停止、有迟到的认领、那一片又慢”，应当少见（推测，没有量）。数不丢，标记还在；受影响的至多是那一片（最多 200 个单元），这些任务的统计最多迟约 2 分钟，
+  落后超过 30 秒时页面显示“统计延迟”（页面行为只读了代码）。
+- **顺带看到的另一种留下认领**（与这个次序无关）：托管部署失去执行权之后写入一律被拒
+  （`packages/backend/src/modules/system-operations/infrastructure/crewstation/databaseWriteBarrier.ts:85-99`），交还也写不进，当时在途的片都留在“已认领”，同样等 120 秒租约
+  （PostgreSQL，装上真实的写屏障，4 次都如此；执行权状态是手工置的）。进程被杀、交还那一笔写失败时也一样。没有判断这要不要改：统计最多迟约 2 分钟，换实例时本来就有停顿。
+- **修法**（都没有落到仓库里）：
+  1. 用例（建议做）：`stop()` 之前先等两个工人的认领都已返回、没有在途的，原有断言不变，约 6 行。同时必须加一例：强制出迟到的认领，断言 `stop()` 返回后 `b`、`c` 已写、认领为空。
+     只改等待不够——植入“停止时直接丢下领到的单元、不交还”，改后的原用例仍然绿。
+  2. 产品（可选）：认领返回后若已在停止，就交还并结束这个工人。复核者写过一份，整份文件在两个引擎上都绿，上面那种少见的坏结果消失；代价是普通停止时在途认领领到的单元不再投影，留给下次启动。
+     它不解决失去执行权的那一种。
+- **归属与处置**：用例与循环都出自 RFC-633。本会话 2026-12-25 修上面“事务里唤醒投影排空循环”一条时撞见（那次改动没有碰这条用例，也不走这段代码），只查了原因，没有改。
+  **待办**（没有 owner，等用户指定）：修法 1；修法 2 做不做一并定。在那之前这一例再红，按本条归因，不以重跑通过为准。
+
+## RFC-738 两份录制套件的 `boot: what a crash leaves` 在本机高负载的 PostgreSQL 上间歇红，`rfc694` 的 G01 到点（2026-12-25，本机，原因没有查明，未处置）
+
+- **现象**（本机，负载 40～107，PostgreSQL 17 在 tmpfs 容器里，用例进程在 macOS 上直连）：15 份录制套件在 SQLite 上全过；PostgreSQL 上 12 份全过，3 份各红一例。
+  1. `packages/backend/tests/rfc738-skill-files-goldens.test.ts` 与 `packages/backend/tests/rfc738-skill-rows-goldens.test.ts` 的 `boot: what a crash leaves`：录下来的步骤串与预言不同，
+     例如预言 `1 i c c 3 i c c 3 i c c 3 …`，实得 `1 i c c 3 i c c 4 i c c c c 6 i c c 3 …`（共 6 行不同）。单跑这一例，未改动的代码 10 次红 3 次，带运行观测那处修复的拷贝 10 次红 4 次，两边都有通过的。
+     红的两次（两份文件各一次）这一例分别用了 38 秒与 30 秒。
+  2. `packages/backend/tests/rfc694-task-resume-retry-goldens.test.ts` 的 `G01 the history check batches 401 dependencies`：撞用例自己的 120 秒时限。未改动的代码单跑 1 次，超时；带修复的拷贝第一次也超时，负载降下来后再跑通过。
+- **与运行观测那处修复无关**（确定性的证据）：把 `marks.ts` 与 `participants.ts` 改成一加载就抛错，15 份录制套件在 SQLite 上有 14 份照样全过，说明它们不加载改动的文件；
+  加载它们的只有 `rfc692`，它在两个引擎上都通过。未改动的代码上同样红。
+- **没有查明的**：第 1 项步骤串为什么不同。调查者读作“跑得慢时多出几步读时钟”，是推测；数字的含义与多出来的步骤来自哪里，都没有对着录制器的代码核对。第 2 项只见到本机负载下超时，没有别的迹象。
+- **归属与处置**：RFC-738 的录制套件是 2026-12-24 另一个会话加的，本会话没有改，也没有重录任何东西；按规矩留证据，由引入的一方判断。
+  **待办**（RFC-738 的一方，或用户另行指定）：查第 1 项的步骤串在慢的时候为什么不同，决定是让录制不受快慢影响，还是确认只在过载的机器上出现；顺带核对 CI 上这两例有没有红过（本会话没有查）。
+  在那之前，本机高负载下 PostgreSQL 的录制套件红不能单独当作回归的证据，要与未改动的代码对照。
