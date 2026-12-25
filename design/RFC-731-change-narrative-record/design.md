@@ -1,6 +1,6 @@
 # RFC-731 设计：变更导读的持久记录
 
-路径相对 `packages/backend/src/`；WI = `modules/workspace-insight/`，FE = `packages/frontend/src/`。行为以 proposal §4 的确认结果为准，本文按“建议”一列写；用户另选时要改哪几步见 §9。
+路径相对 `packages/backend/src/`；WI = `modules/workspace-insight/`，FE = `packages/frontend/src/`。行为以 proposal §4 的确认结果为准，本文按“建议”一列写；用户另选时要改哪几步见 §9。用户 2026-12-24 确认八条全按建议，本文照此实现。
 
 ## 0. 本次裁定（架构，按用户 2026-12-04 授权，可推翻）
 
