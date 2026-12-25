@@ -16,10 +16,12 @@ import {
 } from '@/modules/source-control/infrastructure/crewstation/workspaceReference'
 import type { HostedWorkspaceCommands } from '@/modules/source-control/public/participants'
 import type { WorkspaceExcludeProfileReceipt } from '@/modules/source-control/public/types'
-import { createDatabaseHostedExecutionControl } from '@/modules/system-operations/infrastructure/hostedExecutionControl'
+import {
+  createDatabaseHostedExecutionControl,
+  HostedExecutionLeaseLostError,
+} from '@/modules/system-operations/infrastructure/hostedExecutionControl'
 import { composeCrewStationExecutionOwner } from '@/modules/task-execution/composition/crewstationExecution'
 import { createRuntimeSessionLeaseOperations } from '@/modules/task-execution/composition/taskExecutionPersistence'
-import { TaskExecutionError } from '@/modules/task-execution/application/taskExecutionError'
 import { createExclusiveDaemonLockProof } from '@/modules/task-execution/domain/ownership'
 import type {
   BusinessEvent,
@@ -32,7 +34,9 @@ import { CrewStationApiError } from '@/platform/crewstation/platformApi'
 import { writeWorkspaceHelperOutcome } from '@/platform/crewstation/workspaceHelper'
 import { decodeWorkspaceHelperArguments } from '@/platform/crewstation/workspaceProtocol'
 import { createLogger } from '@/platform/logging/logger'
+import { inheritDatabaseHandle } from '@/platform/persistence/sessionTables'
 import { NO_CODE_HOST_ANSWER } from './driveParticipants'
+import type { ProviderHarness } from './eachProvider'
 import { createEachProviderTaskExecution } from './eachProviderTaskExecution'
 import { eventually } from './eventually'
 import {
@@ -300,11 +304,33 @@ function fakePlatform(root: string) {
   }
 }
 
+const WRITES = new Set<PropertyKey>(['transaction', 'insert', 'update', 'delete', 'run', 'execute'])
+
+/**
+ * What one service has of the database. A hosted service that has lost its lease writes nothing any more
+ * (`databaseWriteBarrier.ts`), so that the next one finds what a crash would have left; only a transaction that is
+ * already open ends.
+ */
+function databaseOfService(db: ProviderHarness['db'], holdsLease: () => boolean) {
+  const { $client } = db as { $client?: { readonly inTransaction?: boolean } }
+  const own = new Proxy(db, {
+    get(target, name) {
+      const member = Reflect.get(target, name) as unknown
+      if (typeof member !== 'function') return member
+      return (...args: unknown[]) => {
+        if (WRITES.has(name) && !holdsLease() && $client?.inTransaction !== true)
+          throw new HostedExecutionLeaseLostError('lease lost')
+        return member.apply(target, args) as unknown
+      }
+    },
+  })
+  return inheritDatabaseHandle(own, db)
+}
+
 export const hostedDeployment: RestartDeployment<HostedRestartScene> = {
   name: 'hosted',
   workOutlivesService: true,
   open({ harness, root, taskId, userId, limits, cleanups }) {
-    const { db } = harness
     const remote = fakePlatform(root)
     let beforeCommand = async (_operation: string, _input: unknown): Promise<void> => undefined
     const commands = volumeCommands(root, (operation, input) => beforeCommand(operation, input))
@@ -336,7 +362,7 @@ export const hostedDeployment: RestartDeployment<HostedRestartScene> = {
       async service() {
         epoch += 1
         const lease = { epoch, leaseId: `lease-${epoch}`, instanceId: `daemon-${epoch}` }
-        const control = createDatabaseHostedExecutionControl({ db })
+        const control = createDatabaseHostedExecutionControl({ db: harness.db })
         for (const phase of ['preparing', 'active'] as const)
           await control.write({
             epoch: lease.epoch,
@@ -346,6 +372,7 @@ export const hostedDeployment: RestartDeployment<HostedRestartScene> = {
             expiresAt: Date.now() + 60_000,
           })
         let holdsLease = true
+        const db = databaseOfService(harness.db, () => holdsLease)
         const fence: CrewStationMutationFence = {
           current() {
             if (!holdsLease) throw new Error('execution authority lost')
@@ -390,7 +417,7 @@ export const hostedDeployment: RestartDeployment<HostedRestartScene> = {
         const appHome = mkdtempSync(join(tmpdir(), 'aw-hosted-restart-home-'))
         cleanups.push(() => rmSync(appHome, { recursive: true, force: true }))
         const execution = await createEachProviderTaskExecution(
-          harness,
+          { ...harness, db },
           { appHome, defaultRuntime: 'opencode', ...limits, sessionRestartBudget: 0 },
           userId,
           {
@@ -447,17 +474,7 @@ export const hostedDeployment: RestartDeployment<HostedRestartScene> = {
           ...actions,
           resume,
           async recover() {
-            for (let start = 1; ; start += 1)
-              try {
-                await recoverTasks()
-                break
-              } catch (error) {
-                // A service that has lost the lease may give its task back while the next one is taking it over. The next
-                // one is refused then: it exits (`execution-initialization-failed`), and the platform starts it again.
-                const refused =
-                  error instanceof TaskExecutionError && error.code === 'task-execution-stale-owner'
-                if (!refused || start === 3) throw error
-              }
+            await recoverTasks()
             settled = Promise.allSettled(
               owner.backgroundOwners.map(({ run }) => run(settling.signal)),
             )

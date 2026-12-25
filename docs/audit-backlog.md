@@ -6398,11 +6398,13 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
   装配在 `packages/backend/src/modules/system-operations/composition/crewstationDeployment.ts:131-158`）；接手的一方取得执行权之后才做恢复
   （`packages/backend/src/bootstrap/executionInitialization.ts:56-60`）。所以 prepare 之后旧服务的写都被拒，那一笔写不进去。
   在一次性拷贝的场景里装上真实的屏障（PostgreSQL，时间窗照样撑开）：不装，同一句报错；装上，通过，旧服务的写被拒 6 次。
-  场景没有补：屏障挂在 PostgreSQL 的客户端上，而场景里前后两个服务与用例共用一个库句柄，SQLite 的客户端也没有这个口子；要补得给每个服务单独造句柄，不小，也不全忠于生产。
+  当时场景没有补：屏障挂在 PostgreSQL 的客户端上，而场景里前后两个服务与用例共用一个库句柄，SQLite 的客户端也没有这个口子；要补得给每个服务单独造句柄，不小，也不全忠于生产。
   同类的还有一处：旧服务的归属心跳每 15 秒一次（`packages/backend/src/modules/task-execution/infrastructure/taskExecutionModule.ts:19`），`loseLease()` 不停它；
   它若正落在接手者恢复的中途，旧服务同样自己收场、报同一句错（在 prepare 与 reap 之间停 20 秒能复现，停 5 秒不能）。平时那一段很短，旧服务也要先活满 15 秒，
   而这几例在 Linux 上只要一到三秒，所以碰不到。这两处是场景原有的，这次的修复没有带来也没有消除。
-  **待办**（没有 owner，等用户指定）：场景的两个服务各用自己的库句柄并装上屏障，`loseLease()` 同时停掉旧服务的心跳。
+  **已补**（2026-12-25，由加这个场景的会话做）：每个服务拿到自己的一份库句柄，是包在同一个库外面的一层（`packages/backend/tests/helpers/hostedRestartScene.ts` 的 `databaseOfService`）。
+  失去租约后，写与新开的事务报 `execution-standby` 那个错误，已经开着的事务照常结束，读不受影响，两个引擎都这样。把撤销与接手之间撑开 400 毫秒，没有屏障 5 次红 5 次，有屏障 5 次都过；
+  撑开 20 秒让心跳落在中间，没有屏障红，报的就是那一句，有屏障通过。所以心跳不用停：生产里它也不停，只是写不进去。
 - **改法**（2026-12-25 已做，只动 `packages/backend/tests/rfc370-restart-continues-workgroups.test.ts`，产品代码与场景助手没有动）：
   1. 这一例在 `runIs(f, LEADER, 'done')` 之后，再等队长那一轮真的收完——`outputs(f, LEADER)` 变空，即房间收走了它的回答，在合并与清理之后——再交接。原有断言不变。
      只等 `mergeState` 不够：合并成功后立刻交接，仍败在清理。
