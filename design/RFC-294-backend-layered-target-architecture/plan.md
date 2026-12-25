@@ -2004,6 +2004,11 @@ AC-15 的用例见各后继的 design（S20 七族 §8、RFC-711～714），AC-1
 
 - **虚线边与代码不一致**（发现 4）。design §3.1 的表规定，required-SPI 的实现就是图上的全部虚线边；基线上有 2 对模块在代码里实现了对方的端口、却不在图与常量里（RFC-737 引入）。
   owner：RFC-294，收口之前对齐，见 §9.1 第 1 项。补登会改目标常量与图，届时同批改、并在 design §3.1 就地登记。AC-1 的原文不变。
+  **2026-12-25 了结。** 逐对核过之后，把虚线的意思写死在 design §3.1，按 §0 第 12 条就地记录：
+  - 原文：“虚线：左侧的 provider adapter 实现右侧 consumer-owned required SPI”，每条边带一个端口名；§9.1 第 1 项写“在 bootstrap 里找得到把 provider 的实现交给该端口的一行的，保留并写明绑定处”。
+  - 新文：虚线只登记到模块对，一对一条，恰好是代码里取了对方 `composition/required-ports` 类型的那些对；装配根按形状交入的不画。
+  - 理由：六对都找得到绑定处，可是同样的交接还有 64 对不在图上（用类型检查器量得），单留六对会让人以为别的不存在，全画上又没有守卫能让图跟着代码走。端口名的 59 行里有 12 行已经不是任何类型的名字；端口有哪些，看 adapter 就是准的。
+  - 结果：补登两对，删去六对，26 对与代码两向相等，由 `rfc294-review-offered-edge-dag` 核对，带负对照。
 - **D10 的“跨进程协议类型化”一句没有兑现**（发现 6）。它在 AC-11 的范围里（“部署 profile 规则（D10）……都有结构门或行为对拍证据”），今天既没有实现，也没有证据；review-2026-12-24 判 AC-11 成立时没有核这一句。
   登记时保持开放、等用户裁定，两条路：收口之前做；或由用户裁定把这一句移出本轮必选范围、归 §9.2。评估的建议是后者。
   **2026-12-24 用户裁定：移出本轮必选范围。** 按 §0 第 12 条就地记录：
@@ -2029,7 +2034,7 @@ owner：RFC-294。第 1 项只动测试常量、守卫与文档，第 8 项是�
 
 | # | 做什么 | 位置 | 何时 |
 | --- | --- | --- | --- |
-| 1 | 虚线边与代码对齐。补登 development-automation 对 digital-employee、对 task-execution 两对；常量里有、代码里找不到引用的 6 对逐条核：在 bootstrap 里找得到把 provider 的实现交给该端口的一行的，保留并写明绑定处，找不到的删。加一条“代码里实现别的模块 required 端口的模块对都在常量里”的单向核对，带负对照，并登记进守卫登记表。做完的标志：代码里的模块对全部在常量里，那 6 对各有绑定处或已删，图、常量与总数同批改 | `tests/architecture/rfc294Target.ts`、`rfc294Gates.ts`、`rfc294-design-parity` 里的总数、`architecture/guard-manifest.json`、design §3.1 的图 | 置 Done 之前 |
+| 1 | 虚线边与代码对齐。补登 development-automation 对 digital-employee、对 task-execution 两对；常量里有、代码里找不到引用的 6 对逐条核：在 bootstrap 里找得到把 provider 的实现交给该端口的一行的，保留并写明绑定处，找不到的删。加一条“代码里实现别的模块 required 端口的模块对都在常量里”的单向核对，带负对照，并登记进守卫登记表。做完的标志：代码里的模块对全部在常量里，那 6 对各有绑定处或已删，图、常量与总数同批改。**已完成（2026-12-25）**：6 对都删了，核对做成双向的，见 §8 的登记 | `tests/architecture/rfc294Target.ts`、`rfc294Gates.ts`、`rfc294-design-parity` 里的总数、`architecture/guard-manifest.json`、design §3.1 的图 | 置 Done 之前 |
 | 2 | 连接对话框与“在边上插入步骤”不再对这几种目标恒判 unknown。两种原因分开改：script、code-host-call、call-workgroup 的输入按边命名，应接受任意名字；call-workflow 的输入来自被调工作流声明的端口，是封闭的，要把被调工作流交给判定、按声明的端口判（后一种由只读 subagent 指出，动手前先核）。输入端口的策略做成按节点种类穷尽的一处——按边命名、按声明、固定——拖线、对话框与改名三处共用 | `packages/frontend/src/lib/workflow-connection-plan.ts`、`packages/shared/src/nodePorts.ts` | 不挡收口；产品缺陷，另记 `docs/audit-backlog.md` |
 | 3 | 能力模板包导入成功后的“打开”：没有目的页就不显示按钮；跳转与刷新名单按可打包类型穷尽 | `packages/frontend/src/components/ResourcePackageImportDialog.tsx` | 同上 |
 | 4 | 任务引擎的选择规则合成一个按主体种类与派发方式穷尽的函数，创建任务与运行时共用。冻结的旧库转换代码里另有一份同样的推导（`modules/task-execution/infrastructure/migration/task/subject.ts`），不并入 | `modules/task-execution/engine/task/taskEngineRegistry.ts`、`modules/task-execution/domain/taskCreation.ts` | 不挡收口 |

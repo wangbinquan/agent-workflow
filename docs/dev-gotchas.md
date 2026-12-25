@@ -74,8 +74,9 @@ context 值级 DAG 与 `platform` 不 import `modules` 已由结构门锁死（`
 
 - 合同放 consumer 的 `application/ports/`，由 consumer 的 `composition/required-ports.ts` `export type` 转出；provider 在
   `application/adapters/<consumer>-adapter.ts` 只 `import type` 这个合同并实现；bootstrap（`crossContextClosure.ts`、
-  `daemonModules/*`）构造后注入，测试构造入口同样显式注入，不留「没传就静态 import provider」的默认分支。新端口同批登记进
-  RFC-294 design §3.1 的虚线与 `rfc294Target.ts` 的 `REQUIRED_CONTEXT_EDGES`（`rfc294-design-parity` 两向比对）。
+  `daemonModules/*`）构造后注入，测试构造入口同样显式注入，不留「没传就静态 import provider」的默认分支。这一对模块第一次出现时，同批登记进
+  RFC-294 design §3.1 的虚线与 `rfc294Target.ts` 的 `REQUIRED_CONTEXT_EDGES`（只到模块对，不写端口名；图、常量、代码三者相等，
+  `rfc294-design-parity` 与 `rfc294-review-offered-edge-dag` 核对）。
 - 常量、纯函数放错 owner 就迁到真正的 owner；两个 context 都要用、谁也不能依赖谁时进 `@agent-workflow/shared` 或 `platform/`。
 - **经 required-ports 交出的合同用中立的名字**（RFC-609 集中验证查出）：指定 adapter 在 application 层，`rfc349-provider-cutover` 不许
   application / domain / engine / public 按名字取带 `Sqlite` / `Postgresql` 的符号。把 infrastructure 里的 `PostgresqlXxx` 合同挪进端口、

@@ -5634,7 +5634,7 @@
     {
       "id": "context-dependencies-follow-the-dag",
       "source": "RFC-294 design §3.1；§14「`KNOWN_VIOLATIONS`」「context 级值依赖」「后端 / 全仓值级 SCC」",
-      "statement": "context 之间的值依赖没有环，只走登记过的方向。"
+      "statement": "context 之间的值依赖没有环，只走登记过的方向；谁实现谁的端口也有登记，与代码一致。"
     },
     {
       "id": "platform-knows-no-business",

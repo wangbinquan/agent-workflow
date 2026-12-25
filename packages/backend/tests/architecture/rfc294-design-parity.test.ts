@@ -26,14 +26,13 @@ function designEdges(design: string): Array<{
   const edges: Array<{ fromContext: string; toContext: string; role: string; contract: string }> =
     []
   for (const line of mermaid.split('\n')) {
-    const required =
-      /^\s*([A-Z]+)(?:\[[^\]]+\])?\s+-\.\s+"implements ([^"]+)"\s+\.->\s+([A-Z]+)/.exec(line)
+    const required = /^\s*([A-Z]+)(?:\[[^\]]+\])?\s+-\.->\s+([A-Z]+)/.exec(line)
     if (required !== null) {
       edges.push({
         fromContext: aliases.get(required[1]!) ?? required[1]!,
-        toContext: aliases.get(required[3]!) ?? required[3]!,
+        toContext: aliases.get(required[2]!) ?? required[2]!,
         role: 'required-implementation',
-        contract: required[2]!,
+        contract: 'composition/required-ports',
       })
       continue
     }
@@ -198,18 +197,9 @@ describe('RFC-376 G11 design parity', () => {
     expect(parityErrors(DESIGN)).toEqual([])
   })
   test('design corpus has the complete offered, required and authority denominator', () => {
-    // RFC-395 O adds 4 SC, 8 O2 closure and 1 Doctor required-SPI edges; RFC-488 adds the local MCP diagnostic
-    // execution required-SPI edge (99 -> 100); RFC-489 adds the four run-family binding edges bootstrap now binds
-    // (smoke into runtime management, native providers, task agent material references, workspace contents) (-> 104);
-    // RFC-491 adds runtime-management's in-flight inventory read bound to Task Execution's port (-> 105); RFC-555 adds
-    // Development Automation's integration adapter implementing the code-host event continuation (-> 106); RFC-556 adds
-    // Task Execution's webhook participant and Resource Catalog's runtime profile usage reader (-> 108); RFC-557 adds
-    // Resource Catalog's workgroup launch resources (-> 109); RFC-560 adds Task Execution's fusion engine task operations
-    // (-> 110); RFC-562 adds Task Execution's hosted restore normalization participant for System Operations (-> 111).
-    // RFC-724 replaces Task Execution's two workspace-GC ports for Source Control (the task facts and the prune CAS) with
-    // the one anchor query Source Control's scratch / orphan phases still need (-> 110). RFC-732 adds Development
-    // Automation's capability-template package owner for Resource Catalog (-> 111).
-    expect(designEdges(DESIGN)).toHaveLength(111)
+    // 35 modules that read another one's public surface, 26 that implement a port another one declared (the pairs the code
+    // has: `rfc294-review-offered-edge-dag`), 17 that take identity-access's authority types.
+    expect(designEdges(DESIGN)).toHaveLength(35 + 26 + 17)
     expect(designPublicContexts(DESIGN)).toHaveLength(18)
   })
   test('in-memory design mutations add and remove edges, rename a context, or delete the IA row', () => {
@@ -239,6 +229,8 @@ flowchart LR
     const mutations = [
       mutateDiagram((diagram) => diagram.replace('flowchart LR', 'flowchart LR\n  TE --> IA')),
       mutateDiagram((diagram) => diagram.replace(/^.* --> .*\n/m, '')),
+      mutateDiagram((diagram) => diagram.replace('flowchart LR', 'flowchart LR\n  MEM -.-> RM')),
+      mutateDiagram((diagram) => diagram.replace(/^.* -\.-> .*\n/m, '')),
       mutateDiagram((diagram) => diagram.replace('["task-execution"]', '["renamed-context"]')),
       DESIGN.replace(/^\| IA[^\n]*\n/m, ''),
     ]

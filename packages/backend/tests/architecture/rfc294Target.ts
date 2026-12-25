@@ -115,82 +115,44 @@ export const OFFERED_CONTEXT_PAIRS = new Set(
   OFFERED_CONTEXT_EDGES.map(([fromContext, toContext]) => `${fromContext}->${toContext}`),
 )
 
-export const REQUIRED_CONTEXT_EDGES: ReadonlyArray<
-  readonly [TargetContext, TargetContext, string]
-> = [
-  ['integration', 'source-control', 'RepositoryProviderEndpointDiscoveryPort'],
-  ['integration', 'source-control', 'GlobalRepositoryTransportProjectionPort'],
-  ['task-execution', 'system-operations', 'DoctorTaskLifecyclePort'],
-  // RFC-724: the reclamation reads Task Execution's own rows; source-control's scratch / orphan phases keep one anchor query.
-  ['task-execution', 'source-control', 'WorkspaceAnchorQueries'],
-  ['task-execution', 'source-control', 'CachedRepositoryTaskUsagePort'],
-  ['task-execution', 'source-control', 'TaskRepositorySourceSealingPort'],
-  ['collaboration', 'task-execution', 'HumanGatePreparationPort/HumanGateOpenParticipantInTx'],
-  ['task-execution', 'runtime-management', 'RealtimeTaskFactsPort'],
-  ['resource-catalog', 'runtime-management', 'RealtimeResourceAclPort'],
-  ['task-execution', 'resource-catalog', 'SubjectTaskReferencePort'],
-  ['resource-catalog', 'collaboration', 'ReviewUpstreamAgentPort'],
-  ['task-execution', 'collaboration', 'HumanGateTaskLockPort'],
-  ['collaboration', 'task-execution', 'TaskArchiveCollaborationSectionsPort'],
-  ['collaboration', 'task-execution', 'TaskRecoveryHumanGateFactsPort'],
-  ['collaboration', 'task-execution', 'TaskNodeRunClarifyNavPort'],
-  ['memory', 'task-execution', 'TaskMemoryInjectionPort'],
-  ['integration', 'task-execution', 'CodeHostExecutionPort'],
-  ['task-execution', 'development-automation', 'AgentActionExecutionPort'],
-  ['task-execution', 'digital-employee', 'ReactionExecutionPortV1'],
-  ['task-execution', 'digital-employee', 'ReactionExecutionAdmissionParticipantV1'],
-  ['integration', 'development-automation', 'development-effect-spi'],
-  ['task-execution', 'task-catalog', 'TaskCatalogSource'],
-  ['digital-employee', 'task-catalog', 'TaskCatalogSource'],
-  ['task-execution', 'event-center', 'TaskAutomationWorkStartPort'],
-  ['digital-employee', 'event-center', 'EmployeeAutomationWorkStartPort'],
-  ['identity-access', 'event-center', 'EventAutomationDelegatedContextFactory'],
-  ['integration', 'event-center', 'event-source-routing-spi'],
-  ['resource-catalog', 'execution-contract', 'contract-resource-projection-spi'],
-  ['task-execution', 'execution-contract', 'contract-fixture-spi'],
-  // RFC-399: consumer-owned ports implemented through type-only adapters.
-  ['resource-catalog', 'collaboration', 'CollaborationTaskRolePolicy'],
-  ['collaboration', 'task-execution', 'TaskMembershipOperationsPort'],
-  ['resource-catalog', 'integration', 'IntegrationTriggerSnapshotFactory'],
-  ['task-execution', 'resource-catalog', 'McpDiagnosticExecution'],
-  ['task-execution', 'resource-catalog', 'McpDiagnosticExecutionFactory'],
-  ['task-execution', 'resource-catalog', 'LocalMcpDiagnosticExecution'],
-  ['task-execution', 'runtime-management', 'RuntimeManagementSmoke'],
-  ['runtime-management', 'task-execution', 'NativeRunFamilyProviders'],
-  // RFC-491: bootstrap binds runtime-management's in-flight inventory read to Task Execution's port.
-  ['runtime-management', 'task-execution', 'TaskRuntimeInventoryContent'],
-  ['resource-catalog', 'task-execution', 'NativeTaskAgentMaterialReferences'],
-  [
-    'source-control',
-    'task-execution',
-    'NativeTaskAgentWorkspaceContents/NativeGitControlObservation',
-  ],
-  ['collaboration', 'task-execution', 'GateWorkspaceRollbackExecutor'],
-  ['collaboration', 'task-execution', 'TaskClarifyContinuationPort'],
-  ['collaboration', 'task-execution', 'CollaborationRepairPorts'],
-  ['collaboration', 'task-execution', 'TaskClarifyRepairPort'],
-  ['collaboration', 'task-execution', 'TaskReviewRepairPort'],
-  ['collaboration', 'task-execution', 'TaskClarifyDirectiveRouteOperations'],
-  ['collaboration', 'task-execution', 'TaskReviewersPort'],
-  ['collaboration', 'task-execution', 'HumanGateOpenParticipantFactory'],
-  ['collaboration', 'task-execution', 'HumanGateOpenParticipantScope'],
-  ['collaboration', 'task-execution', 'HumanGateOpenParticipantInTx'],
-  ['memory', 'task-execution', 'TaskMemorySnapshotPort'],
-  ['source-control', 'task-execution', 'RepositoryPreparationLookup'],
-  // RFC-555: Development Automation's integration adapter implements the code-host event continuation.
-  ['development-automation', 'integration', 'CodeHostEventContinuationPort'],
-  // RFC-556: Task Execution's integration adapter and Resource Catalog's runtime-management adapter.
-  ['task-execution', 'integration', 'WebhookTaskExecutionParticipant'],
-  ['resource-catalog', 'runtime-management', 'RuntimeProfileUsageReader'],
-  // RFC-557: Resource Catalog's task-execution adapter (the workgroup launch resources).
-  ['resource-catalog', 'task-execution', 'WorkgroupRouteLaunchResources'],
-  // RFC-560: Task Execution's knowledge-evolution adapter (the fusion engine task operations).
-  ['task-execution', 'knowledge-evolution', 'FusionEngineTaskOperations'],
-  // RFC-562: Task Execution's system-operations adapter also carries the hosted restore normalization participant.
-  ['task-execution', 'system-operations', 'RestoreNormalizationParticipant'],
-  // RFC-732: Development Automation's resource-catalog adapter (capability templates in the resource package commit).
-  ['development-automation', 'resource-catalog', 'CapabilityTemplatePackageMutationOwner'],
+/**
+ * Who implements a port another module declared: the left module's `application/adapters/*-adapter.ts` takes the type from
+ * the right one's `composition/required-ports`. One row for a pair, whatever the number of ports: the names are in the
+ * adapter. The rows are what the code does, no more and no less (`rfc294-review-offered-edge-dag`). An implementation the
+ * assembly root hands over because its shape fits is no row: neither module names the other.
+ */
+export const REQUIRED_CONTEXT_EDGES: ReadonlyArray<readonly [TargetContext, TargetContext]> = [
+  ['collaboration', 'task-execution'],
+  ['development-automation', 'digital-employee'],
+  ['development-automation', 'integration'],
+  ['development-automation', 'resource-catalog'],
+  ['development-automation', 'task-execution'],
+  ['digital-employee', 'event-center'],
+  ['digital-employee', 'task-catalog'],
+  ['identity-access', 'event-center'],
+  ['integration', 'event-center'],
+  ['memory', 'task-execution'],
+  ['resource-catalog', 'collaboration'],
+  ['resource-catalog', 'execution-contract'],
+  ['resource-catalog', 'integration'],
+  ['resource-catalog', 'runtime-management'],
+  ['resource-catalog', 'task-execution'],
+  ['task-execution', 'collaboration'],
+  ['task-execution', 'digital-employee'],
+  ['task-execution', 'event-center'],
+  ['task-execution', 'execution-contract'],
+  ['task-execution', 'integration'],
+  ['task-execution', 'knowledge-evolution'],
+  ['task-execution', 'resource-catalog'],
+  ['task-execution', 'runtime-management'],
+  ['task-execution', 'source-control'],
+  ['task-execution', 'system-operations'],
+  ['task-execution', 'task-catalog'],
 ]
+
+export const REQUIRED_CONTEXT_PAIRS = new Set(
+  REQUIRED_CONTEXT_EDGES.map(([fromContext, toContext]) => `${fromContext}->${toContext}`),
+)
 
 const AUTHORITY_CONTEXTS = TARGET_PUBLIC_CONTEXTS.filter((context) => context !== 'identity-access')
 
@@ -211,12 +173,12 @@ export const TARGET_CONTEXT_EDGES: readonly TargetContextEdge[] = [
     role: 'offered-consumption' as const,
     contract: 'exact-public-entrypoint',
   })),
-  ...REQUIRED_CONTEXT_EDGES.map(([fromContext, toContext, contract]) => ({
-    id: edgeId('required-implementation', fromContext, toContext, contract),
+  ...REQUIRED_CONTEXT_EDGES.map(([fromContext, toContext]) => ({
+    id: edgeId('required-implementation', fromContext, toContext, 'required-ports'),
     fromContext,
     toContext,
     role: 'required-implementation' as const,
-    contract,
+    contract: 'composition/required-ports',
   })),
   ...AUTHORITY_CONTEXTS.map((fromContext) => ({
     id: edgeId('authority-type-only', fromContext, 'identity-access', 'public-types'),

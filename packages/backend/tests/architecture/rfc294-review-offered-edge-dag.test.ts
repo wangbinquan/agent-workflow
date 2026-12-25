@@ -13,6 +13,10 @@
 // DAG 外的存量边逐条入 `OFF_DAG_OFFERED_EDGE_DEBT`，只降不升，每条点名清偿波次；
 // 边被删掉后必须同批销账（stale ⇒ 红）。
 //
+// 虚线边（实现别的模块声明的端口）同样与代码两向相等：provider 的代码从 consumer 的 `composition/required-ports` 取了类型，
+// 这一对就须在图上；图上的一对没有代码取了，同批删掉。2026-12-24 的评估查出常量与代码对不上（发现 4：两对漏登、六对过期），
+// 此前虚线边只有“图 === 常量”一道核对。
+//
 // 判据是 census.ts 的 AST import 边，与按需报告使用相同的边语法。
 
 import { describe, expect, test } from 'bun:test'
@@ -30,7 +34,7 @@ import {
   targetModule,
   type SourceUnit,
 } from './census'
-import { TARGET_CONTEXT_EDGES } from './rfc294Target'
+import { REQUIRED_CONTEXT_PAIRS, TARGET_CONTEXT_EDGES } from './rfc294Target'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..', '..')
 
@@ -196,6 +200,21 @@ export function offDagOfferedEdges(
   )
 }
 
+/** 取了别的模块 `composition/required-ports` 的模块对，写作 `provider->consumer`；转出（`export … from`）与动态导入同样算。 */
+export function requiredPortPairs(units: readonly SourceUnit[]): string[] {
+  const pairs = new Set<string>()
+  for (const unit of units) {
+    const from = moduleLocation(unit.path)
+    if (from === null) continue
+    for (const edge of importEdges(unit)) {
+      const to = targetModule(edge)
+      if (to === null || to.context === from.context) continue
+      if (to.rest === 'composition/required-ports') pairs.add(`${from.context}->${to.context}`)
+    }
+  }
+  return [...pairs].sort()
+}
+
 /**
  * 存量 DAG 外 offered 边（RFC-376 阶段 B，committed HEAD `2a70c9328` 重算）。
  * 每条一个 `(from 文件, to context)`；只降不升。
@@ -253,6 +272,40 @@ describe('RFC-294 review §B1 —— observed offered 边 ⊆ design §3.1 DAG',
       (entry) => !/^W\d/.test(entry.removeAfterWave) || entry.why.trim().length < 20,
     ).map((entry) => `${entry.from}|${entry.to}`)
     expect(bad).toEqual([])
+  })
+})
+
+describe('RFC-294 design §3.1 的虚线边 === 代码里实现别的模块端口的模块对', () => {
+  test('没登记的实现 ⇒ 红；登记了却没有代码实现 ⇒ 红', () => {
+    const observed = requiredPortPairs(UNITS)
+    expect(
+      observed.filter((pair) => !REQUIRED_CONTEXT_PAIRS.has(pair)),
+      '这几对模块实现了对方声明的端口，图上没有：补进 design.md §3.1 的虚线与 REQUIRED_CONTEXT_EDGES',
+    ).toEqual([])
+    expect(
+      [...REQUIRED_CONTEXT_PAIRS].filter((pair) => !observed.includes(pair)),
+      '这几对在图上，代码里已经没有：从 design.md §3.1 与 REQUIRED_CONTEXT_EDGES 同批删掉',
+    ).toEqual([])
+  })
+
+  test('判据自己咬得动：引用、转出、相对路径都算；取自己的端口、取对方的 public 不算', () => {
+    const pairs = (path: string, text: string): string[] =>
+      requiredPortPairs([sourceUnit(`packages/backend/src/modules/${path}`, text)])
+    const adapter = 'intent/application/adapters/memory-adapter.ts'
+    expect(
+      pairs(adapter, "import type { APort } from '@/modules/memory/composition/required-ports'"),
+    ).toEqual(['intent->memory'])
+    expect(
+      pairs(adapter, "export type { APort } from '@/modules/memory/composition/required-ports'"),
+    ).toEqual(['intent->memory'])
+    expect(
+      pairs(adapter, "import type { APort } from '../../../memory/composition/required-ports'"),
+    ).toEqual(['intent->memory'])
+    expect(
+      pairs(adapter, "import type { APort } from '@/modules/intent/composition/required-ports'"),
+    ).toEqual([])
+    expect(pairs(adapter, "import type { AType } from '@/modules/memory/public/types'")).toEqual([])
+    expect(REQUIRED_CONTEXT_PAIRS.has('intent->memory')).toBe(false)
   })
 })
 

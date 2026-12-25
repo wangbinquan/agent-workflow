@@ -218,13 +218,6 @@ flowchart LR
   INTENT["intent"] --> RC
   INTEG["integration"] --> TE
   INTEG --> RC
-  INTEG -. "implements RepositoryProviderEndpointDiscoveryPort" .-> SC
-  INTEG -. "implements GlobalRepositoryTransportProjectionPort" .-> SC
-  TE -. "implements DoctorTaskLifecyclePort" .-> SO["system-operations"]
-  TE -. "implements RestoreNormalizationParticipant" .-> SO
-  TE -. "implements WorkspaceAnchorQueries" .-> SC
-  TE -. "implements CachedRepositoryTaskUsagePort" .-> SC
-  TE -. "implements TaskRepositorySourceSealingPort" .-> SC
   KE["knowledge-evolution"] --> MEM
   KE --> RC
   KE --> TE
@@ -244,61 +237,39 @@ flowchart LR
   TE --> XC
   INTEG --> EC
   INTEG --> DA
-  COL -. "implements HumanGatePreparationPort/HumanGateOpenParticipantInTx" .-> TE
-  TE -. "implements RealtimeTaskFactsPort" .-> RM
-  RC -. "implements RealtimeResourceAclPort" .-> RM
-  TE -. "implements SubjectTaskReferencePort" .-> RC
-  RC -. "implements ReviewUpstreamAgentPort" .-> COL
-  TE -. "implements HumanGateTaskLockPort" .-> COL
-  COL -. "implements TaskArchiveCollaborationSectionsPort" .-> TE
-  COL -. "implements TaskRecoveryHumanGateFactsPort" .-> TE
-  COL -. "implements TaskNodeRunClarifyNavPort" .-> TE
-  MEM -. "implements TaskMemoryInjectionPort" .-> TE
-  INTEG -. "implements CodeHostExecutionPort" .-> TE
-  TE -. "implements AgentActionExecutionPort" .-> DA
-  TE -. "implements ReactionExecutionPortV1" .-> DE
-  TE -. "implements ReactionExecutionAdmissionParticipantV1" .-> DE
-  INTEG -. "implements development-effect-spi" .-> DA
-  TE -. "implements TaskCatalogSource" .-> TC
-  DE -. "implements TaskCatalogSource" .-> TC
-  TE -. "implements TaskAutomationWorkStartPort" .-> EC
-  DE -. "implements EmployeeAutomationWorkStartPort" .-> EC
-  IA -. "implements EventAutomationDelegatedContextFactory" .-> EC
-  INTEG -. "implements event-source-routing-spi" .-> EC
-  RC -. "implements contract-resource-projection-spi" .-> XC
-  TE -. "implements contract-fixture-spi" .-> XC
-  RC -. "implements CollaborationTaskRolePolicy" .-> COL
-  COL -. "implements TaskMembershipOperationsPort" .-> TE
-  RC -. "implements IntegrationTriggerSnapshotFactory" .-> INTEG
-  TE -. "implements McpDiagnosticExecution" .-> RC
-  TE -. "implements McpDiagnosticExecutionFactory" .-> RC
-  TE -. "implements LocalMcpDiagnosticExecution" .-> RC
-  TE -. "implements RuntimeManagementSmoke" .-> RM
-  RM -. "implements NativeRunFamilyProviders" .-> TE
-  RM -. "implements TaskRuntimeInventoryContent" .-> TE
-  RC -. "implements NativeTaskAgentMaterialReferences" .-> TE
-  SC -. "implements NativeTaskAgentWorkspaceContents/NativeGitControlObservation" .-> TE
-  COL -. "implements GateWorkspaceRollbackExecutor" .-> TE
-  COL -. "implements TaskClarifyContinuationPort" .-> TE
-  COL -. "implements CollaborationRepairPorts" .-> TE
-  COL -. "implements TaskClarifyRepairPort" .-> TE
-  COL -. "implements TaskReviewRepairPort" .-> TE
-  COL -. "implements TaskClarifyDirectiveRouteOperations" .-> TE
-  COL -. "implements TaskReviewersPort" .-> TE
-  COL -. "implements HumanGateOpenParticipantFactory" .-> TE
-  COL -. "implements HumanGateOpenParticipantScope" .-> TE
-  COL -. "implements HumanGateOpenParticipantInTx" .-> TE
-  MEM -. "implements TaskMemorySnapshotPort" .-> TE
-  SC -. "implements RepositoryPreparationLookup" .-> TE
-  DA -. "implements CodeHostEventContinuationPort" .-> INTEG
-  TE -. "implements WebhookTaskExecutionParticipant" .-> INTEG
-  RC -. "implements RuntimeProfileUsageReader" .-> RM
-  RC -. "implements WorkgroupRouteLaunchResources" .-> TE
-  TE -. "implements FusionEngineTaskOperations" .-> KE
-  DA -. "implements CapabilityTemplatePackageMutationOwner" .-> RC
+  COL -.-> TE
+  DA -.-> DE
+  DA -.-> INTEG
+  DA -.-> RC
+  DA -.-> TE
+  DE -.-> EC
+  DE -.-> TC
+  IA -.-> EC
+  INTEG -.-> EC
+  MEM -.-> TE
+  RC -.-> COL
+  RC -.-> XC
+  RC -.-> INTEG
+  RC -.-> RM
+  RC -.-> TE
+  TE -.-> COL
+  TE -.-> DE
+  TE -.-> EC
+  TE -.-> XC
+  TE -.-> INTEG
+  TE -.-> KE
+  TE -.-> RC
+  TE -.-> RM
+  TE -.-> SC
+  TE -.-> SO["system-operations"]
+  TE -.-> TC
 ```
 
-虚线上的端口名是当时设计的称呼；代码中的实际类型名以实现它的后继 RFC 为准（例如 RFC-368 对 Reaction 两个端口的命名）。
+虚线只登记到模块对，不写端口名：实现了哪些端口，看 provider 的 `application/adapters/*-adapter.ts` 从 consumer 的 `composition/required-ports` 取了哪些类型。
+图、`rfc294Target.ts` 的常量与代码三者相等（`rfc294-design-parity`、`rfc294-review-offered-edge-dag`）：代码里多一对、图上多一对，都红。
+
+装配根按形状交入的实现不是虚线边：provider 的对象恰好满足 consumer 的端口时，`bootstrap/` 直接交进去，两个模块互不认识，对不上时是装配根编译不过。
+2026-12-25 用类型检查器量过一次，这样的交接有 366 处、92 对模块，其中 70 对没有虚线边。
 
 同一对 context 若同时存在 offered 消费与 required-SPI 实现，两条边分别登记，不得折叠成一个万能接口。`platform` 不在业务
 DAG 中。所有含 command / query 的 context 还对 `identity-access/public/types` 有一条 type-only authority 边：
@@ -328,13 +299,12 @@ RFC-400 进一步把 collaboration → task-execution 的 17 个内部文件对�
 2026-12-13 补注：W5 仍须处理 `source-control/application/ports/workspaceMaintenance.ts` 对 task-execution 终态维护类型的依赖。（2026-12-18 由 RFC-724 了结，越 DAG 边归零。）
 值依赖无环与类型合同归位分别核验。
 
-**现状偏差（2026-12-24）**：上图的虚线边只与 `tests/architecture/rfc294Target.ts` 的常量对拍，不与代码对拍（[2026-12-24 评估](./review-2026-12-24-extensibility.md) 发现 4，proposal R62）。
-基线上，代码里经 `application/adapters` 引用别的模块 `composition/required-ports` 的模块对有 26 个，其中 development-automation 对 digital-employee、对 task-execution 两对不在图里；
-图里另有 6 对在代码中找不到这种引用——有的经 bootstrap 按结构绑定，有的可能已经失效，没有逐条核。图仍是手写的规范，不改成由代码生成；
-下面的表规定 required-SPI 的实现就是图上的全部虚线边，所以这是违反既定合同的发现：收口之前对齐它，并补一条从代码到常量的单向核对（plan §8 的登记、§9.1 第 1 项）。图与常量须同批修改，本次刷新没有动它们。
-当日另量了一个数：实线与虚线合起来才是运行时谁调用谁，按图算有 12 个模块互相可达。
+**现状偏差（2026-12-24，2026-12-25 了结）**：此前虚线边只与常量对拍，不与代码对拍（[2026-12-24 评估](./review-2026-12-24-extensibility.md) 发现 4，proposal R62），图与代码差了八对。
+漏登的两对（development-automation 对 digital-employee、对 task-execution）已补；图上有、代码里没有引用的六对逐条核过，都是装配根按形状交入的，按上面的规则删去：
+只留下它们，图就会让人以为其余 64 对同样的交接不存在。端口名一并撤下：对照代码时，59 行里有 12 行的名字已经不是任何类型的名字。
 
-评估一次改动的影响面时，实线与虚线都要看；只看实线会低估。
+编译期依赖无环，运行时谁调用谁不是：按实线与虚线算，两组模块互相可达（九个与两个）；再加上装配根按形状交入的，18 个全部互相可达。
+评估一次改动的影响面时，实线、虚线与装配根里这个端口由谁交入都要看；只看实线会低估。
 
 ### 3.2 受控 public entrypoints
 

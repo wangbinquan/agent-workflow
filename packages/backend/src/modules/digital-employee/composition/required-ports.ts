@@ -190,7 +190,7 @@ export interface ReactionExecutionAdmissionReceiptV1 {
  * `(tx) => ReactionExecutionAdmissionParticipantV1`，在 `session.transaction` 内部取用；
  * 参与者不持裸 DB handle，作用域退出即失效。
  *
- * ⚠️ 类型名**刻意不叫** `…InTxV1`（RFC-294 §3.5 与 `REQUIRED_CONTEXT_EDGES` 的原名），
+ * ⚠️ 类型名**刻意不叫** `…InTxV1`（RFC-294 §3.5 的原名），
  * 也不带 `__brand`。本仓把名字以 `…InTx`/`…Authority`/`…Token` 结尾的类型当作**能力令牌**，
  * 由 `rfc294-architecture-preflight` 强制「只能由**声明它的 context** 里的 `create*` 工厂铸造、
  * 且该类型须声明在 `public/`」。而这是「DE 声明、TaskExecution 实现」的 **required port**——
