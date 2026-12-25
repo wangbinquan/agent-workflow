@@ -95,7 +95,7 @@ export function createComposedApp(deps: ComposedAppDeps): Hono {
       registerMcpToolSurface(deps.mcpTools)
 
       assertRouteMetaCoverage(
-        app.routes.map((route) => ({ method: route.method, path: route.path })),
+        app.routes,
         // RFC-721: the exact-path middleware mounts their owners declared on this application.
         declaredExactPathMiddleware(app),
       )

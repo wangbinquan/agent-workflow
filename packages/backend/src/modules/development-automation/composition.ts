@@ -80,9 +80,7 @@ export type { EvidenceDocumentCommands }
 import type { EvidenceArtifactPort } from './application/ports/evidenceArtifacts'
 export type { EvidenceArtifactPort }
 // RFC-566: the development purpose selection (the deployment's three purposes) is declared in bootstrap, which is the only
-// reader — this root no longer names Integration's adapter bindings or its pipeline execution type. The selection's
-// pipeline staging is this module's, handed to bootstrap as a type.
-export type { PipelineStagingFactories } from './application/ports/evidenceStaging'
+// reader — this root no longer names Integration's adapter bindings or its pipeline execution type.
 import { createActionBaselineResolver } from './infrastructure/gitBaselineReader'
 import {
   createSelectedRequirementMaterializer,

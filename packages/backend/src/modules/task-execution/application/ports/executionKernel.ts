@@ -35,11 +35,13 @@ export type IsolationEffectFactory = (
 ) => IsolationEffectObserver | undefined
 
 export interface ExecutionIsolationScope {
+  /** What the workspace is bound to: every isolated worktree is made for each of them. */
+  readonly repositories: IsolationWorkspaceBinding['repositories']
   chooseGeneration: IsolationWorkspaceScope['chooseGeneration']
   create(input: Parameters<IsolationWorkspaceScope['create']>[0]): Promise<IsoHandle>
 }
 export interface ExecutionIsolationWorkspace {
-  acquire(binding: IsolationWorkspaceBinding): Promise<ExecutionIsolationScope>
+  acquire(): Promise<ExecutionIsolationScope>
   /** RFC-413: `forcedPaths` is the wrapper-final re-aggregated roster (the implementation always accepted it). */
   snapshotIsolatedWorkspace(
     handle: IsoHandle,

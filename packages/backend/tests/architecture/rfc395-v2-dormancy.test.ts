@@ -1,5 +1,8 @@
 import {
   executableReachability,
+  laterLoads,
+  startReachability,
+  EPOCH2_COMMAND_ENTRIES,
   EPOCH2_RUNTIME_ENTRIES,
 } from '../helpers/epochMigrationReachability'
 // RFC-395 V2: module-free mechanisms and unreachable offline conversion assembly.
@@ -39,6 +42,17 @@ function violations(
       out.push(`runtime-reaches-conversion: ${unit.path}`)
   return out.sort()
 }
+/** RFC-739: the command line and the deployments reach the conversion through the switch alone, never from their start. */
+function commandViolations(
+  units: readonly SourceUnit[],
+  entries: readonly string[] = EPOCH2_COMMAND_ENTRIES,
+): string[] {
+  const { corpus, reachable } = startReachability(units, entries)
+  return [
+    ...[...reachable].filter(isV2).map((path) => `command-starts-with-conversion: ${path}`),
+    ...laterLoads(corpus, isV2).map((load) => `conversion-loaded-on-its-own: ${load}`),
+  ].sort()
+}
 describe('RFC-395 V2 migration entry boundary', () => {
   test(
     'runtime entries cannot reach any V2 engine, domain migration or assembly file',
@@ -47,6 +61,30 @@ describe('RFC-395 V2 migration entry boundary', () => {
       expect(units.length).toBeGreaterThan(1000)
       expect(units.filter((unit) => isV2(unit.path)).length).toBeGreaterThan(30)
       expect(violations(units)).toEqual([])
+    },
+    TEST_TIMEOUT_MS,
+  )
+  test(
+    'the command line and the deployments never load the conversion themselves',
+    () => {
+      const units = packageSrcUnits(resolve(import.meta.dir, '../../../..'), 'backend')
+      expect(commandViolations(units)).toEqual([])
+      const rules = 'bootstrap/conversionRules.ts'
+      const probe = (main: string) =>
+        commandViolations(
+          [
+            sourceUnit(BACKEND_PREFIX + 'main.ts', main),
+            sourceUnit(BACKEND_PREFIX + rules, 'export const value=1'),
+          ],
+          [BACKEND_PREFIX + 'main.ts'],
+        )
+      expect(probe("import './bootstrap/conversionRules'")).toEqual([
+        `command-starts-with-conversion: ${BACKEND_PREFIX + rules}`,
+      ])
+      expect(probe("export const load=()=>import('./bootstrap/conversionRules')")).toEqual([
+        `conversion-loaded-on-its-own: main.ts -> ${rules}`,
+      ])
+      expect(probe('export const load=()=>null')).toEqual([])
     },
     TEST_TIMEOUT_MS,
   )
@@ -105,7 +143,7 @@ test(
     expect(runtime.has(BACKEND_PREFIX + 'platform/content/contentRefCodec.ts')).toBe(true)
     expect(runtime.has(BACKEND_PREFIX + 'platform/content/contentStore.ts')).toBe(true)
     const cli = executableReachability(units, [
-      BACKEND_PREFIX + 'bootstrap/epochMigrationEntry.ts',
+      BACKEND_PREFIX + 'bootstrap/epochSwitchProgram.ts',
     ]).reachable
     expect(cli.has(BACKEND_PREFIX + 'platform/persistence/migration/conversion/engine.ts')).toBe(
       true,

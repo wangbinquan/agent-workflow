@@ -1,3 +1,4 @@
+import { recordedLog } from './helpers/recordedLog'
 import { repoRef, wsRef } from './helpers/workspaceRefs'
 import { testExecutionPermits } from './helpers/executionPermits'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
@@ -38,6 +39,7 @@ import { snapshotRefPrefix } from '@/modules/source-control/infrastructure/local
 import { describeEachProvider } from './helpers/eachProvider'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { testTasksListRealtimeTopic } from './helpers/realtimeTopics'
+import { NO_DELETION_STATISTICS } from './helpers/taskDeletionStatistics'
 
 function gate() {
   let release!: () => void
@@ -402,14 +404,15 @@ describeEachProvider('RFC-370 task deletion complete selected effects', (harness
         return release.promise
       }
     })
-    const pending = recoverInterruptedTaskDeletes(
+    const pending = recoverInterruptedTaskDeletes({
       db,
-      testExecutionPermits,
-      persistence.terminalMaintenance,
-      chosen,
-      createTaskDeletionCollaborationParticipantInTx,
-      testTasksListRealtimeTopic(),
-    )
+      executionPermits: testExecutionPermits,
+      effects: chosen,
+      collaboration: createTaskDeletionCollaborationParticipantInTx,
+      tasksList: testTasksListRealtimeTopic(),
+      observation: NO_DELETION_STATISTICS,
+      log: recordedLog(),
+    })
     await entered.promise
     expect(await exists(db, taskId)).toBe(false)
     expect(await exists(db, childId)).toBe(false)
@@ -463,14 +466,15 @@ describeEachProvider('RFC-370 task deletion complete selected effects', (harness
     const retryTrace: string[] = [],
       retry = effects(retryTrace)
     expect(
-      await recoverInterruptedTaskDeletes(
+      await recoverInterruptedTaskDeletes({
         db,
-        testExecutionPermits,
-        persistence.terminalMaintenance,
-        retry,
-        createTaskDeletionCollaborationParticipantInTx,
-        testTasksListRealtimeTopic(),
-      ),
+        executionPermits: testExecutionPermits,
+        effects: retry,
+        collaboration: createTaskDeletionCollaborationParticipantInTx,
+        tasksList: testTasksListRealtimeTopic(),
+        observation: NO_DELETION_STATISTICS,
+        log: recordedLog(),
+      }),
     ).toEqual({ completed: [taskId], cleanupPending: [], recoveryRequired: [] })
     expect(retryTrace.some((x) => x.startsWith('directories:'))).toBe(false)
     expect(retryTrace.filter((x) => x.startsWith('remove:'))).toEqual([

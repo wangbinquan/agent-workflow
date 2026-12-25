@@ -140,7 +140,8 @@ export function registrationViolations(units: readonly SourceUnit[]): string[] {
     for (const [bundle, prop, value] of [
       ['composeDaemonTaskExecutionModules', 'terminalWorkspacePrune', 'terminalWorkspacePrune'],
       ['composeDaemonIntegrationModules', 'terminalWorkspacePrune', 'terminalWorkspacePrune'],
-      ['composeDaemonMemoryModules', 'distillPolicy', 'distillPolicy'],
+      // RFC-739: memory itself turns the application's settings into the policy; the daemon says which settings.
+      ['composeDaemonMemoryModules', 'distillPolicy', 'createDistillPolicySource(configuration)'],
     ] as const) {
       const sites = calls(application, bundle)
       if (sites.length !== 1 || propertyOf(sites[0]!, prop, application) !== value)
@@ -254,8 +255,7 @@ describe('RFC-534 负对照', () => {
       APPLICATION,
       [
         'const terminalWorkspacePrune = composeWebhookTerminalWorkspacePrunePolicy({ db })',
-        'const distillPolicy = async () => policy',
-        'composeDaemonMemoryModules({ db, distillPolicy })',
+        'composeDaemonMemoryModules({ db, distillPolicy: createDistillPolicySource(configuration) })',
         'composeDaemonTaskExecutionModules({ db, terminalWorkspacePrune })',
         'composeDaemonIntegrationModules({ db, terminalWorkspacePrune })',
       ].join('\n'),

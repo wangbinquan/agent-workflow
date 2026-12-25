@@ -39,7 +39,7 @@ export class DrizzleTaskExecutionShutdownOperations implements TaskExecutionShut
       )[0]
       if (current === undefined) return null
       const nextRevision = current.lifecycleEventRevision + 1
-      // rfc097-allow-direct-task-status-write -- 停机幸存者的控制面 CAS（s14 清单登记）
+      // rfc097-allow-direct-task-status-write -- 停机幸存者的控制面 CAS（登记在 tests/helpers/directWrites.ts）
       const updated = await tx
         .update(tasks)
         .set({

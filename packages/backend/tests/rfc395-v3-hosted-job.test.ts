@@ -13,18 +13,22 @@ import {
 import { seedRequiredRows } from './helpers/rfc395V2/integrationFixtures'
 import { resolvePostgresqlTestUrlEnv } from './helpers/eachProvider'
 import {
-  composeHostedEpochSwitch,
   parseHostedEpochJob,
   runHostedEpochSwitchJob,
   verifyHostedEpochSwitch,
   restoreHostedEpoch1Backup,
   type HostedEpochJobEntryDependencies,
-} from '@/bootstrap/epochMigrationHosted'
+} from '@/modules/system-operations/application/epochSwitch/hostedJob'
+import {
+  composeHostedEpochSwitch,
+  type HostedEpochSwitchOptions,
+} from '@/modules/system-operations/composition/hostedEpochSwitch'
 import {
   createHostedEpochActivation,
   type HostedEpochSwitchControl,
 } from '@/modules/system-operations/infrastructure/epochSwitch/hostedActivation'
 import { createMetaEpochSwitchJournal } from '@/modules/system-operations/infrastructure/epochSwitch/metaJournal'
+import { harnessSwitchMaterial, hostedPlatform } from './helpers/epochSwitchProgram'
 import { describeV3Providers } from './helpers/rfc395V3Harness'
 import { takeOverEpochSwitch } from '@/modules/system-operations/domain/epochSwitch/transitions'
 import { createEpochSwitchJournal } from '@/modules/system-operations/domain/epochSwitch/model'
@@ -363,20 +367,15 @@ describeV3Providers(
       try {
         const contract = parseHostedEpochJob(await jobEnv())
         await expect(
-          composeHostedEpochSwitch(contract, {
-            head: h.head,
-            catalogArtifacts: [await h.catalog()],
-            sourceManifest: () => h.source.sourceHarness.manifest(),
-            artifacts: durableArtifacts().store,
-            verifyFreeze: async () => true,
-            control: {
-              async prepared() {},
-              async observe() {
-                return { pointsAt: 'source', pointerDigest: null }
-              },
-              async rollback() {},
+          composeHostedEpochSwitch(
+            harnessSwitchMaterial({ head: h.head, catalogs: [await h.catalog()] }),
+            contract,
+            {
+              testSeams: { sourceManifest: () => h.source.sourceHarness.manifest() },
+              platform: hostedPlatform({ artifacts: durableArtifacts().store }),
+              progress: undefined,
             },
-          }),
+          ),
         ).rejects.toThrow('target-not-empty')
         expect(
           (
@@ -400,31 +399,34 @@ describeV3Providers(
       try {
         let interrupt = true
         let prepared: Parameters<HostedEpochSwitchControl['prepared']>[0] | undefined
-        const options = {
-          head: h.head,
-          catalogArtifacts: [await h.catalog()],
-          sourceManifest: () => h.source.sourceHarness.manifest(),
-          artifacts: durableArtifacts().store,
-          sourceBornOnPostgresql: true,
-          verifyFreeze: async () => true,
-          control: {
-            async prepared(input: Parameters<HostedEpochSwitchControl['prepared']>[0]) {
-              prepared = input
+        const material = harnessSwitchMaterial({ head: h.head, catalogs: [await h.catalog()] })
+        const options: HostedEpochSwitchOptions = {
+          progress: undefined,
+          platform: hostedPlatform({
+            artifacts: durableArtifacts().store,
+            sourceBornOnPostgresql: true,
+            control: {
+              async prepared(input: Parameters<HostedEpochSwitchControl['prepared']>[0]) {
+                prepared = input
+              },
+              async observe() {
+                return { pointsAt: 'source' as const, pointerDigest: null }
+              },
+              async rollback() {},
             },
-            async observe() {
-              return { pointsAt: 'source' as const, pointerDigest: null }
+          }),
+          testSeams: {
+            sourceManifest: () => h.source.sourceHarness.manifest(),
+            faults(point) {
+              if (interrupt && point === 'after-target-install') {
+                interrupt = false
+                throw new Error('stop on installed target')
+              }
             },
-            async rollback() {},
-          },
-          faults(point: string) {
-            if (interrupt && point === 'after-target-install') {
-              interrupt = false
-              throw new Error('stop on installed target')
-            }
           },
         }
         const deps: HostedEpochJobEntryDependencies = {
-          compose: (contract) => composeHostedEpochSwitch(contract, options),
+          compose: (contract) => composeHostedEpochSwitch(material, contract, options),
         }
         const line = await runHostedEpochSwitchJob(sourceEnv, deps)
         const plan = JSON.parse(line.slice(line.indexOf('=') + 1)) as {
@@ -498,34 +500,37 @@ describeV3Providers(
       await h.source.install()
       await seedRequiredRows(h.source)
       const durable = durableArtifacts()
-      const options = {
-        head: h.head,
-        catalogArtifacts: [await h.catalog()],
-        sourceManifest: () => h.source.sourceHarness.manifest(),
-        artifacts: durable.store,
-        sourceBornOnPostgresql: true,
-        verifyFreeze: async () => true,
-        control: {
-          async prepared() {},
-          async observe() {
-            return { pointsAt: pointsAt, pointerDigest: null }
+      const material = harnessSwitchMaterial({ head: h.head, catalogs: [await h.catalog()] })
+      const options: HostedEpochSwitchOptions = {
+        progress: undefined,
+        platform: hostedPlatform({
+          artifacts: durable.store,
+          sourceBornOnPostgresql: true,
+          control: {
+            async prepared() {},
+            async observe() {
+              return { pointsAt: pointsAt, pointerDigest: null }
+            },
+            async rollback() {
+              pointsAt = 'source'
+            },
           },
-          async rollback() {
-            pointsAt = 'source'
+        }),
+        testSeams: {
+          sourceManifest: () => h.source.sourceHarness.manifest(),
+          faults(point) {
+            if (interrupt && point === 'after-frozen-preflight') {
+              interrupt = false
+              throw new Error('Job interrupted after freeze')
+            }
           },
-        },
-        faults(point: string) {
-          if (interrupt && point === 'after-frozen-preflight') {
-            interrupt = false
-            throw new Error('Job interrupted after freeze')
-          }
         },
       }
       let pointsAt: 'source' | 'target' = 'source'
       let interrupt = true
       const firstEnv = await jobEnv()
       const deps: HostedEpochJobEntryDependencies = {
-        compose: (contract) => composeHostedEpochSwitch(contract, options),
+        compose: (contract) => composeHostedEpochSwitch(material, contract, options),
       }
       const planLine = await runHostedEpochSwitchJob(firstEnv, deps)
       const plan = JSON.parse(planLine.slice(planLine.indexOf('=') + 1)) as {
@@ -547,6 +552,10 @@ describeV3Providers(
       }
       const receipt = await runHostedEpochSwitchJob(resumed, deps)
       expect(receipt).toStartWith('CS_DATABASE_MIGRATION_RECEIPT=')
+      // The disk of a Job goes with the Job, so the receipts of the run lie in the store of the platform.
+      expect([...durable.files.keys()].some((name) => name.includes('/receipt-export-v2/'))).toBe(
+        true,
+      )
       const generations = await h.target.execute(
         'SELECT state, activation_receipt_digest FROM agent_workflow_meta.generations',
       )

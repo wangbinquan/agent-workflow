@@ -1,3 +1,4 @@
+import { NO_CODE_HOST_ANSWER } from './helpers/driveParticipants'
 import { testExecutionPermits } from './helpers/executionPermits'
 import { createTaskDeletionCollaborationParticipantInTx } from '@/modules/collaboration/composition'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
@@ -71,6 +72,7 @@ import {
   type LineageSlot,
 } from '@/modules/task-execution/domain/executionIntent'
 import { recoverInterruptedTaskDeletes } from '@/modules/task-execution/infrastructure/taskDeleteRecovery'
+import { recordedLog } from './helpers/recordedLog'
 import { createTaskExecutionContext } from '@/modules/task-execution/application/taskExecutionContext'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import { createLocalEffectAttemptObserver } from '@/modules/task-execution/application/localEffectObserver'
@@ -81,6 +83,7 @@ import { composeStandaloneTaskDeletionEffects } from './helpers/standaloneTaskDe
 import { createTaskExecutionTestModule } from './helpers/taskExecutionModule'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { testTasksListRealtimeTopic } from './helpers/realtimeTopics'
+import { NO_DELETION_STATISTICS } from './helpers/taskDeletionStatistics'
 import { submitIntent } from './helpers/continuationAdmission'
 
 const rootPath = (taskId: string): readonly LineageSlot[] => [
@@ -943,6 +946,7 @@ describeEachProvider('RFC-328 归属与持久执行（双引擎）', (harness) =
         await new DrizzleTaskExecutionRecoveryPersistence(database).finalize({
           lockProof,
           processEvidence: { orphanReaperCompleted: true },
+          codeHostProbe: NO_CODE_HOST_ANSWER,
           now: 202,
         }),
       ).toMatchObject({ releasedTaskIds: [taskId], outcomeUnknownTaskIds: [] })
@@ -1111,6 +1115,7 @@ describeEachProvider('RFC-328 归属与持久执行（双引擎）', (harness) =
           orphanRuns: 2,
           repairedRuntimeLeases: 0,
         },
+        codeHostProbe: NO_CODE_HOST_ANSWER,
         now: 203,
       })
       expect([...finalized.releasedTaskIds].sort()).toEqual([
@@ -1459,14 +1464,15 @@ describeEachProvider('RFC-328 归属与持久执行（双引擎）', (harness) =
       })
 
       expect(
-        await recoverInterruptedTaskDeletes(
-          database,
-          testExecutionPermits,
-          undefined,
-          composeStandaloneTaskDeletionEffects(),
-          createTaskDeletionCollaborationParticipantInTx,
-          testTasksListRealtimeTopic(),
-        ),
+        await recoverInterruptedTaskDeletes({
+          db: database,
+          executionPermits: testExecutionPermits,
+          effects: composeStandaloneTaskDeletionEffects(),
+          collaboration: createTaskDeletionCollaborationParticipantInTx,
+          tasksList: testTasksListRealtimeTopic(),
+          observation: NO_DELETION_STATISTICS,
+          log: recordedLog(),
+        }),
       ).toEqual({
         completed: ['task-delete-recovery'],
         cleanupPending: [],

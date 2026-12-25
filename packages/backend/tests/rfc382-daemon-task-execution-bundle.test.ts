@@ -297,7 +297,7 @@ describeEachProvider('RFC-382 session task execution bundle', (harness) => {
       expect(source.replace(/\s+/g, '')).toContain(
         'activeTaskIds:()=>snapshotMaintenanceTaskIds(runtime.taskExecutionModules.activeTaskIds,input.hostState.materializingSpaces,)',
       )
-      expect(source).toContain('runtime.taskExecutionModules.isTaskActive(taskId)')
+      expect(source).toContain('isTaskActive: runtime.taskExecutionModules.isTaskActive,')
     } finally {
       release()
       await running

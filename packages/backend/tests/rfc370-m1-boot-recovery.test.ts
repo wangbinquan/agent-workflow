@@ -1,4 +1,5 @@
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
+import { NO_CODE_HOST_ANSWER } from './helpers/driveParticipants'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { o2Ports } from './helpers/o2Closure'
 // RFC-370 §9.2 V1 — hosted boot recovery never waits on the platform. A remote
@@ -216,6 +217,7 @@ describeEachProvider('RFC-370 hosted boot recovery hands remote work off', (harn
         persistence,
         lockProof: proof,
         runtimeSessionLeases: createRuntimeSessionLeaseOperations(db),
+        codeHostProbe: NO_CODE_HOST_ANSWER,
         log: createLogger('hosted-recovery-test'),
       })
       const run = async () => {

@@ -6,11 +6,12 @@ import type {
   RequirementAdapterBinding,
 } from './ports/developmentPurposeBinding'
 
-/** Invalid complete choices fail before stage allocation or program preparation. */
+/** What a deployment chose for a purpose is checked once, where the purpose's adapter is made: before anything is staged
+ * and before a program is prepared. */
 export function assertDevelopmentAdapterBinding(
   binding: RequirementAdapterBinding | PipelineAdapterBinding | ApprovalAdapterBinding,
   members: readonly string[],
-  staging: readonly EvidenceStagingFactory[] = [],
+  staging: readonly EvidenceStagingFactory[],
 ): void {
   if (typeof binding?.configurationFor !== 'function') {
     throw new Error('development-adapter-configuration-binding-incomplete')

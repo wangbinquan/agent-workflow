@@ -14,6 +14,7 @@
 // host-binding verdict + the env-driven subcommand directly, so they run on every
 // platform without spawning a script.
 
+import { recordedLog } from './helpers/recordedLog'
 import { afterEach, describe, expect, test } from 'bun:test'
 import {
   chmodSync,
@@ -174,7 +175,19 @@ describe('leaseGitCredential', () => {
       utimesSync(wrongMode, new Date(now - 120_000), new Date(now - 120_000))
     }
 
-    expect(cleanupOrphanedGitCredentialLeases(home, { now, minAgeMs: 60_000 })).toBe(2)
+    const log = recordedLog()
+    expect(cleanupOrphanedGitCredentialLeases(home, { log, now, minAgeMs: 60_000 })).toBe(2)
+    expect(log.lines).toEqual([
+      { level: 'info', message: 'orphaned git credential leases removed', fields: { count: 2 } },
+    ])
+    // Nothing left to remove is nothing to say.
+    expect(cleanupOrphanedGitCredentialLeases(home, { log, now, minAgeMs: 60_000 })).toBe(0)
+    expect(log.lines).toHaveLength(1)
+    // A single one is.
+    writeFileSync(old, '{}', { mode: 0o600 })
+    utimesSync(old, new Date(now - 120_000), new Date(now - 120_000))
+    expect(cleanupOrphanedGitCredentialLeases(home, { log, now, minAgeMs: 60_000 })).toBe(1)
+    expect(log.lines[1]?.fields).toEqual({ count: 1 })
     expect(existsSync(old)).toBe(false)
     expect(existsSync(oldHelper)).toBe(false)
     expect(existsSync(young)).toBe(true)

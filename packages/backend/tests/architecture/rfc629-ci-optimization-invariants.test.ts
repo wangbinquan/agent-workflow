@@ -1672,8 +1672,11 @@ export function findFrontendTestOnlyReferences(relPath: string, sourceText: stri
 }
 
 describe('RFC-632 SQLite migration batch pool, persistenceHead purity & frontend test-only isolation', () => {
-  test('persistenceHead.ts contains zero FS-write imports/calls and zero mutator exports', () => {
-    const relPath = 'packages/backend/src/bootstrap/persistenceHead.ts'
+  // RFC-739: the assembly states where the history is; what reads it and keeps what it read is platform's. Both are watched.
+  test.each([
+    'packages/backend/src/bootstrap/persistenceHead.ts',
+    'packages/backend/src/platform/persistence/schema/schemaHeadSource.ts',
+  ])('%s contains zero FS-write imports/calls and zero mutator exports', (relPath) => {
     const text = readFileSync(resolve(REPO_ROOT, relPath), 'utf8')
     const source = ts.createSourceFile(relPath, text, ts.ScriptTarget.Latest, true)
     const findings: string[] = []

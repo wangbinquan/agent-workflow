@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
-import { mintNodeRun } from '../src/modules/task-execution/infrastructure/legacyNodeRunMint'
+import { mintNodeRun } from '../src/modules/task-execution/infrastructure/singleNodeRunMint'
 import { runNode } from './helpers/runner'
 import { withScopedEnv as withEnv } from './helpers/scopedEnv'
 

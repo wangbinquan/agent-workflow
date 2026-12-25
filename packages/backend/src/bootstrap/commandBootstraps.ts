@@ -2,21 +2,17 @@
 // selects the deployment and dispatches. `bootstrap/` never imports `cli/` (RFC-393), so the CLI handler types
 // (`UserCommandIdentityHandle`, `PackageCommandBootstrap`) are checked structurally where `main.ts` hands these results
 // to the handlers.
-import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { composeRestoreDrivers } from './restoreDrivers'
 import { composeRepositoryBackupPreparation } from './repositoryBackupPreparation'
 import { createLocalDoctorDiagnosticsFactory } from './doctorDiagnostics'
 import { createLocalRuntimeContent } from './contentRuntime'
 import { readActiveEpochInstallation } from '@/modules/system-operations/composition/epochInstallation'
-import { createCodeHistoryIndexCommands } from '@/modules/development-automation/composition/codeHistoryQueries'
+import { rebuildCodeHistoryIndex } from '@/modules/development-automation/composition/codeHistoryQueries'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from './persistenceSchema'
 import { unhandledDatabaseProvider } from '@/platform/persistence/databaseProviders'
-import {
-  resolveDatabaseProviderRuntime,
-  resolveDatabaseProviderRuntimeForRestore,
-} from '@/platform/persistence/databaseProviderRuntime'
-import { SYSTEM_USER_ID } from '@agent-workflow/shared'
+import { resolveDatabaseProviderRuntimeForRestore } from '@/platform/persistence/databaseProviderRuntime'
+import { closeAfter, closeOnFailure } from '@/platform/contracts/closing'
 import { createSecretBox } from '@/platform/crypto/secretBox'
 import { loadConfig } from '@/platform/configuration/fileConfiguration'
 import {
@@ -25,7 +21,8 @@ import {
 } from '@/modules/system-operations/composition/doctorDiagnostics'
 import { composeFileCliConfiguration } from '@/modules/system-operations/composition/cliConfiguration'
 import { createFileDaemonRuntimeQueries } from '@/modules/system-operations/composition/daemonHostLifecycle'
-import { composeLegacyAssetMigrationReport } from '@/modules/development-automation/composition/migrationReport'
+import { openInstalledDatabase } from '@/modules/system-operations/composition/installedDatabase'
+import { createLegacyAssetReading } from '@/modules/development-automation/composition/migrationReport'
 import {
   composeLocalBackupOperations,
   composeLocalSystemOperations,
@@ -91,11 +88,13 @@ export async function composeUserCommandBootstrap() {
     // A command line runs nothing of a user's that would have to end with the account.
     afterDisabled: async () => {},
   })
-  const localOperator = await identityAccess.localOperator.forUser(SYSTEM_USER_ID)
-  if (localOperator === null) {
+  const shutdown = async () => {
     identityAccess.shutdown()
-    throw new Error('local-system-operator-not-active')
+    await provider.close()
   }
+  const localOperator = await closeOnFailure({ close: shutdown }, () =>
+    identityAccess.localOperator.forSystem(),
+  )
   const identity = Object.freeze({
     operations,
     commandContext: () => localOperator.commandContext(),
@@ -107,10 +106,7 @@ export async function composeUserCommandBootstrap() {
     identity,
     // RFC-639: `cli/` never imports a composition root; the first-administrator bootstrap gets the hasher from here.
     hashPassword,
-    async shutdown() {
-      identityAccess.shutdown()
-      await provider.runtime.close()
-    },
+    shutdown,
   }
 }
 
@@ -128,22 +124,20 @@ async function resolveCommandProvider(lock?: Lock) {
     ...(lock === undefined ? {} : { lock }),
     sqliteOptions: {},
   })
-  const runtime = prepared.runtime
-  try {
-    // RFC-359 AC-10 —— bootstrap 客户端由 `prepareDatabaseProviderForBoot`（白名单层、品牌
-    // 已知处）交出来，这里不再按品牌分叉。原来两支的唯一差别是 `openClient` 的入参个数，
-    // 而 SQLite 那支还会**多算一次** `await resolveMigrationsFolder()` 然后把结果丢掉：
-    // prepare 阶段早已用同一个值把库打开并 adopt 进 runtime，`openClient(input)` 此时
-    // 根本不看 `input`。
-    return Object.freeze({
+  const { runtime } = prepared
+  // RFC-359 AC-10 —— bootstrap 客户端由 `prepareDatabaseProviderForBoot`（白名单层、品牌
+  // 已知处）交出来，这里不再按品牌分叉。原来两支的唯一差别是 `openClient` 的入参个数，
+  // 而 SQLite 那支还会**多算一次** `await resolveMigrationsFolder()` 然后把结果丢掉：
+  // prepare 阶段早已用同一个值把库打开并 adopt 进 runtime，`openClient(input)` 此时
+  // 根本不看 `input`。
+  return closeOnFailure(runtime, () =>
+    Object.freeze({
       provider: runtime.provider,
       runtime,
       db: prepared.openBootstrapClient(),
-    })
-  } catch (error) {
-    await runtime.close()
-    throw error
-  }
+      close: () => runtime.close(),
+    }),
+  )
 }
 
 export async function composePackageCommandBootstrap() {
@@ -196,58 +190,32 @@ export async function composePackageCommandBootstrap() {
   })
   const catalog = packages.catalog
   const identity = Object.freeze({
-    async resolveLocalIdentityByUsername(username: string) {
-      const user = await identityAccess.userDirectory.findByUsername(username)
-      if (user === null) return null
-      if (user.status !== 'active') return Object.freeze({ status: user.status, identity: null })
-      const local = await identityAccess.localOperator.forUser(user.id)
-      return Object.freeze({
-        status: user.status,
-        identity:
-          local === null
-            ? null
-            : Object.freeze({
-                actor: local.actor,
-                commandContext() {
-                  const context = local.commandContext()
-                  packages.registerAuthority(context.authority, local.actor)
-                  return context
-                },
-                queryContext() {
-                  const context = local.queryContext()
-                  packages.registerAuthority(context.authority, local.actor)
-                  return context
-                },
-              }),
-      })
-    },
+    // The package commands check the authority of whoever asks: both contexts of a local identity are made known there.
+    resolveLocalIdentityByUsername: (username: string) =>
+      identityAccess.localOperator.forUsername(username, packages.registerAuthority),
   })
   return {
     identity,
     catalog,
     async shutdown() {
       identityAccess.shutdown()
-      await provider.runtime.close()
+      await provider.close()
     },
   }
 }
 
 /** `backup`: the local system operations over the configured provider; the runtime closes if composition fails. */
 export async function composeBackupCommandOperations() {
-  const provider = await resolveCommandProvider()
-  try {
-    return composeLocalSystemOperations({
+  return closeOnFailure(await resolveCommandProvider(), ({ runtime }) =>
+    composeLocalSystemOperations({
       repositoryBackupPreparationFactory: composeRepositoryBackupPreparation,
       contract: getLogicalSchemaContract(),
       schemaHistory: persistenceSchemaBinding.history,
-      providerRuntime: provider.runtime,
+      providerRuntime: runtime,
       databaseConfig: loadConfig(Paths.config).database,
       restore: composeRestoreDrivers(),
-    })
-  } catch (error) {
-    await provider.runtime.close()
-    throw error
-  }
+    }),
+  )
 }
 
 /** RFC-716: `backup list | verify` — the local catalog of receipts (no database is opened). */
@@ -260,10 +228,11 @@ export function composeBackupCatalogCommand() {
   })
 }
 
+/** `restore` takes one verifier for the question which epoch an archive is from and for the restore itself. */
+export { createRestoreArtifactVerifier }
+
 /** `restore` (epoch-2 archives): the local system operations over the provider a restore targets. */
-export function composeRestoreCommandOperations(
-  artifactVerifier: RestoreArtifactVerifier = createRestoreArtifactVerifier(),
-) {
+export function composeRestoreCommandOperations(artifactVerifier: RestoreArtifactVerifier) {
   const contract = getLogicalSchemaContract()
   const databaseConfig = loadConfig(Paths.config).database
   const providerRuntime = resolveDatabaseProviderRuntimeForRestore({
@@ -300,19 +269,14 @@ export function composeLocalDatabaseMigrationCommandOperations() {
   )
   return {
     ...migration,
-    async codeHistoryRebuild(lock: Lock) {
-      const provider = await resolveCommandProvider(lock)
-      try {
-        const installation = await readActiveEpochInstallation(provider.db)
-        return await createCodeHistoryIndexCommands({
-          db: provider.db,
-          content: createLocalRuntimeContent(provider.db, Paths.root),
-          installation: installation.history,
-        }).rebuild()
-      } finally {
-        await provider.runtime.close()
-      }
-    },
+    codeHistoryRebuild: async (lock: Lock) =>
+      closeAfter(await resolveCommandProvider(lock), ({ db }) =>
+        rebuildCodeHistoryIndex({
+          db,
+          content: createLocalRuntimeContent(db, Paths.root),
+          readInstallation: readActiveEpochInstallation,
+        }),
+      ),
   }
 }
 
@@ -328,28 +292,20 @@ export function composeStatusCommandDaemonRuntime() {
 
 /**
  * `migration-report` (RFC-474): the legacy asset analysis over the installed database. The database is opened as it is
- * (nothing is created, prepared or migrated; RFC-395 AF-D10) and closed before the command prints.
+ * (nothing is created, prepared or migrated; RFC-395 AF-D10) and closed before the command prints: on Windows a leaked
+ * database handle keeps the folder locked.
  */
 export async function readLegacyAssetMigrationReport() {
-  if (!existsSync(Paths.databaseGenerationPointer))
-    throw new Error('migration-report requires an installed database generation')
-  const runtime = resolveDatabaseProviderRuntime({
-    config: loadConfig(Paths.config).database,
-    sqlitePath: Paths.db,
-    generationPointerPath: Paths.databaseGenerationPointer,
-    operationsRoot: Paths.databaseMigrationsDir,
-    contract: getLogicalSchemaContract(),
-    liveSchema: persistenceSchemaBinding,
-  })
-  try {
-    if ('sqlitePath' in runtime && !existsSync(runtime.sqlitePath))
-      throw new Error('migration-report requires an installed database generation')
-    const analysis = composeLegacyAssetMigrationReport(runtime.openClient({ skipMigrations: true }))
-    // `now` is read after the rows are collected.
-    const report = await analysis.analyze(() => Date.now())
-    return Object.freeze({ report, render: () => analysis.render(report) })
-  } finally {
-    // 与 migrate.ts 相同的收尾纪律：Windows 上泄漏的 bun:sqlite 句柄会锁目录。
-    await runtime.close()
-  }
+  const installed = await openInstalledDatabase(
+    {
+      config: () => loadConfig(Paths.config).database,
+      sqlitePath: Paths.db,
+      generationPointerPath: Paths.databaseGenerationPointer,
+      operationsRoot: Paths.databaseMigrationsDir,
+      contract: getLogicalSchemaContract(),
+      liveSchema: persistenceSchemaBinding,
+    },
+    'migration-report',
+  )
+  return closeAfter(installed, ({ db }) => createLegacyAssetReading(db))
 }

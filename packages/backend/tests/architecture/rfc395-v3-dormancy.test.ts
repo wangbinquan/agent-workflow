@@ -1,5 +1,8 @@
 import {
   executableReachability,
+  laterLoads,
+  startReachability,
+  EPOCH2_COMMAND_ENTRIES,
   EPOCH2_RUNTIME_ENTRIES,
 } from '../helpers/epochMigrationReachability'
 // RFC-395 AD-7/BF-D2: conversion stays offline; boot recovery uses only durable pointer/journal mechanics.
@@ -25,16 +28,42 @@ const runtimeConnection =
   BACKEND_PREFIX + 'platform/persistence/migration/freeze/postgresqlDatabases.ts'
 const runtimeMechanisms = new Set([...runtimeRecovery, runtimeConnection])
 
+/**
+ * RFC-739: the files of the switch that live next to files the daemon needs, by their exact names. A rule by folder or by
+ * the beginning of a name would also take in what the daemon loads for good (`autoUpgradeChild.ts`, `epochBootAdmission.ts`).
+ */
+const SWITCH_FILES = [
+  'bootstrap/epochSwitchProgram.ts',
+  'cli/databaseMigrationDispatch.ts',
+  'cli/epochMigration.ts',
+  'modules/system-operations/application/ports/epochSwitch.ts',
+  'modules/system-operations/composition/epochMigration.ts',
+  'modules/system-operations/composition/hostedEpochSwitch.ts',
+  'modules/system-operations/composition/localEpochSwitch.ts',
+  'modules/system-operations/infrastructure/crewstation/epochSwitchControl.ts',
+  'modules/system-operations/infrastructure/crewstation/epochSwitchInstallation.ts',
+  'modules/system-operations/infrastructure/crewstation/epochSwitchTargets.ts',
+  'modules/system-operations/infrastructure/local/epochSwitchEmptyTables.ts',
+  'modules/system-operations/infrastructure/local/epochSwitchInstallation.ts',
+  'modules/system-operations/infrastructure/local/epochSwitchQuiesce.ts',
+  'modules/system-operations/infrastructure/local/restoreArtifactClassification.ts',
+] as const
+const switchFiles = new Set<string>(SWITCH_FILES.map((file) => BACKEND_PREFIX + file))
+
+/** RFC-739: where the command line and the deployments load the switch, each in the command that needs it. */
+const SWITCH_LOADS = [
+  'bootstrap/deployment.ts -> bootstrap/epochSwitchProgram.ts',
+  'bootstrap/migrate.ts -> bootstrap/epochSwitchProgram.ts',
+  'main.ts -> bootstrap/epochSwitchProgram.ts',
+  'main.ts -> cli/databaseMigrationDispatch.ts',
+]
+
 function isV3(path: string): boolean {
   return (
     /\/platform\/persistence\/migration\/(run|target|freeze)\//.test(path) ||
     /\/platform\/content\/inventory\//.test(path) ||
     /\/modules\/system-operations\/(application|infrastructure)\/epochSwitch\//.test(path) ||
-    /\/modules\/system-operations\/(application\/ports\/epochSwitch|public\/epochSwitch|infrastructure\/local\/epochSwitchQuiesce)\.ts$/.test(
-      path,
-    ) ||
-    /\/bootstrap\/epochMigration[^/]*\.ts$/.test(path) ||
-    path.endsWith('/cli/epochMigration.ts')
+    switchFiles.has(path)
   )
 }
 function violations(
@@ -85,6 +114,16 @@ function violations(
   }
   return out.sort()
 }
+/** RFC-739: `start` begins in the command line too, so a command entry must not carry the switch along from its start. */
+function commandViolations(
+  units: readonly SourceUnit[],
+  entries: readonly string[] = EPOCH2_COMMAND_ENTRIES,
+): string[] {
+  return [...startReachability(units, entries).reachable]
+    .filter((path) => isV3(path) && !runtimeMechanisms.has(path))
+    .map((path) => `command-starts-with-v3: ${path}`)
+    .sort()
+}
 const destinations = [
   'platform/persistence/migration/run/types.ts',
   'platform/persistence/migration/target/install.ts',
@@ -92,12 +131,7 @@ const destinations = [
   'platform/content/inventory/manifest.ts',
   'modules/system-operations/application/epochSwitch/runner.ts',
   'modules/system-operations/infrastructure/epochSwitch/metaStore.ts',
-  'modules/system-operations/application/ports/epochSwitch.ts',
-  'modules/system-operations/public/epochSwitch.ts',
-  'modules/system-operations/infrastructure/local/epochSwitchQuiesce.ts',
-  'bootstrap/epochMigration.ts',
-  'bootstrap/epochMigrationHosted.ts',
-  'cli/epochMigration.ts',
+  ...SWITCH_FILES,
 ] as const
 describe('RFC-395 V3 migration entry boundary', () => {
   test(
@@ -106,11 +140,56 @@ describe('RFC-395 V3 migration entry boundary', () => {
       const units = packageSrcUnits(resolve(import.meta.dir, '../../../..'), 'backend')
       expect(units.length).toBeGreaterThan(1000)
       expect(units.filter((unit) => isV3(unit.path)).length).toBeGreaterThanOrEqual(6)
+      // A file that moves takes its name in the list along; one that stays behind would watch nothing.
+      const present = new Set(units.map((unit) => unit.path))
+      expect([...switchFiles].filter((file) => !present.has(file))).toEqual([])
       expect(violations(units)).toEqual([])
       const reachable = executableReachability(units, EPOCH2_RUNTIME_ENTRIES).reachable
       expect([...runtimeMechanisms].filter((path) => reachable.has(path)).sort()).toEqual(
         [...runtimeMechanisms].sort(),
       )
+    },
+    TEST_TIMEOUT_MS,
+  )
+  test(
+    'the command line and the deployments load the switch only inside the commands that need it',
+    () => {
+      const units = packageSrcUnits(resolve(import.meta.dir, '../../../..'), 'backend')
+      expect(commandViolations(units)).toEqual([])
+      // Exact: a new place that loads the switch is a decision, and a place that is gone leaves the list.
+      const { corpus, reachable } = startReachability(units, EPOCH2_COMMAND_ENTRIES)
+      expect(laterLoads(corpus, isV3)).toEqual(SWITCH_LOADS)
+      expect(reachable.has(BACKEND_PREFIX + 'bootstrap/crewstation.ts')).toBe(true)
+    },
+    TEST_TIMEOUT_MS,
+  )
+  test(
+    'a command entry that loads the switch at its start is reported, an import made later is listed',
+    () => {
+      for (const destination of destinations) {
+        const target = BACKEND_PREFIX + destination
+        const corpusOf = (main: string, child: string) => [
+          sourceUnit(BACKEND_PREFIX + 'main.ts', main),
+          sourceUnit(BACKEND_PREFIX + 'bootstrap/child.ts', child),
+          sourceUnit(target, 'export const value=1'),
+        ]
+        const main = [BACKEND_PREFIX + 'main.ts']
+        for (const units of [
+          corpusOf(`import '@/${destination}'`, ''),
+          corpusOf(`export * from '@/${destination}'`, ''),
+          corpusOf(`const value=require('./${destination}')`, ''),
+          corpusOf("import './bootstrap/child'", `export * from '@/${destination}'`),
+        ])
+          expect(commandViolations(units, main)).toEqual([`command-starts-with-v3: ${target}`])
+        const later = corpusOf(
+          "import './bootstrap/child'",
+          `export const load=()=>import('@/${destination}')`,
+        )
+        expect(commandViolations(later, main)).toEqual([])
+        expect(laterLoads(startReachability(later, main).corpus, isV3)).toEqual([
+          `bootstrap/child.ts -> ${destination}`,
+        ])
+      }
     },
     TEST_TIMEOUT_MS,
   )

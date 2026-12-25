@@ -1,7 +1,7 @@
-// RFC-521 / RFC-737 — 装配里“没给就用别的顶上”的地方逐条登记（RFC-294 S12 第 1 项；RFC-737 design §3.3）。
+// RFC-521 / RFC-737 / RFC-739 — 装配里“没给就用别的顶上”的地方逐条登记（RFC-294 S12 第 1 项；RFC-737 design §3.3）。
 //
 // 少给一块零件，装配应当编译不过，不该悄悄换成别的、让行为少一块。本门覆盖全部装配文件（`wiringFiles.ts`：各模块的 `composition.ts` 与
-// `composition/`，以及 `bootstrap/daemonModules/`），把“没给也继续”的每一处与下面的登记表逐条相等：清单外的与清单里已不存在的都报红。认得的
+// `composition/`，以及 `bootstrap/` 里除登记的程序文件之外的全部），把“没给也继续”的每一处与下面的登记表逐条相等：清单外的与清单里已不存在的都报红。认得的
 // 写法见 `assemblyDefaults.ts` 开头。每一条带一个类别，说明为什么它不是替身；替身没有类别可登——把那块零件改成必填，由调用方点名交入。
 //
 // 认不出的写法：放在展开前面的缺省（`{ report, ...input }`），以及藏在被调函数里的缺省。application 与 infrastructure 里“没给就当没有”的
@@ -22,7 +22,6 @@ const CLASSES = {
   id: 'a fresh id when none was given',
   logger: 'a logger for the composed object',
   path: 'a path of this installation, or one derived from an injected root',
-  environment: 'the environment this process was started with',
   limit: 'the stated limit that holds while its setting is absent',
   empty: 'no options, or no entries, were given',
   value: 'what an absent field of a stored row, or of the request itself, means',
@@ -37,6 +36,20 @@ type Entry = readonly [text: string, why: keyof typeof CLASSES]
 
 /** Every default of every assembly file (paths under `packages/backend/src/`), both sorted. */
 const REGISTERED: Readonly<Record<string, readonly Entry[]>> = {
+  // The test seams: what an unstarted application or a test gives in place of the daemon's own part.
+  'bootstrap/daemonApplication.ts': [
+    ['() => undefined', 'empty'],
+    ['composeMrTerminalControl', 'option'],
+    ['createWebhookDispatcher', 'option'],
+    ['input.mcpDiagnostics', 'option'],
+    ['selectedCore', 'option'],
+    ['{}', 'empty'],
+  ],
+  'bootstrap/daemonHttpComposition.ts': [
+    ['Object.freeze', 'empty'],
+    ['taskExecutionProvider.trigger.buildScheduleLaunch', 'option'],
+    ['{}', 'empty'],
+  ],
   'bootstrap/daemonModules/digitalEmployee.ts': [['{}', 'empty']],
   'bootstrap/daemonModules/intent.ts': [['observation.intentHttpSystemAgentBinding', 'option']],
   'bootstrap/daemonModules/observation.ts': [
@@ -46,6 +59,29 @@ const REGISTERED: Readonly<Record<string, readonly Entry[]>> = {
   'bootstrap/daemonModules/resourceCatalog.ts': [['0', 'value']],
   'bootstrap/daemonModules/taskExecution.ts': [
     ["'digital-employee-catalog-authority-not-admitted'", 'value'],
+  ],
+  // Standalone has no platform that asks for tasks to be recovered.
+  'bootstrap/daemonSession.ts': [['[]', 'empty']],
+  // An installation without a settings file runs with the shipped ones.
+  'bootstrap/databaseCompaction.ts': [['DEFAULT_CONFIG', 'value']],
+  // Standalone has no platform that sends events.
+  'bootstrap/httpRoutes.ts': [['() => undefined', 'empty']],
+  // Without an effects descriptor (standalone) the worker builds these families itself; a hosted one must give every one
+  // (`HostedMaintenanceWorkerEffects`).
+  'bootstrap/maintenanceWorkerGraph.ts': [
+    ['standalone.contentStore', 'option'],
+    ['standalone.intentArtifactContent', 'option'],
+    ['standalone.intentScratch', 'option'],
+    ['standalone.pluginGenerationGc', 'option'],
+    ['standalone.resourcePackageRecovery', 'option'],
+    ['standalone.taskArchive', 'option'],
+    ['standalone.workspaceMaintenance', 'option'],
+  ],
+  'bootstrap/persistenceHead.ts': [
+    [
+      "() => schemaHistoryFiles(resolve(import.meta.dir, '../../db/schema-history/epoch2'))",
+      'path',
+    ],
   ],
   'modules/development-automation/composition.ts': [
     ['deps.appHome', 'path'],
@@ -66,6 +102,7 @@ const REGISTERED: Readonly<Record<string, readonly Entry[]>> = {
     ['{}', 'empty'],
     ['{}', 'empty'],
   ],
+  'modules/integration/composition/crewstationEvents.ts': [['[]', 'empty']],
   'modules/integration/composition/developmentAdapterConfigOperations.ts': [
     ['() => Date.now()', 'clock'],
   ],
@@ -130,9 +167,6 @@ const REGISTERED: Readonly<Record<string, readonly Entry[]>> = {
     ['repositoryBackupPreparationFactory', 'injected'],
     ['repositoryBackupPreparationFactory', 'injected'],
     ['sqliteRuntime.openClient', 'memo'],
-  ],
-  'modules/system-operations/composition/crewstationDeployment.ts': [
-    ['process.env', 'environment'],
   ],
   'modules/system-operations/composition/databaseMigration.ts': [
     ['Paths.databaseGenerationPointer', 'path'],
@@ -238,6 +272,14 @@ test('negative fixtures: a part made on the spot is found in every form a defaul
     ],
     ['export const f = (x?: object | null) => (x == null ? localThing() : x)', 'localThing'],
     [
+      "export const f = (x?: object) => (typeof x === 'undefined' ? createLocalThing() : x)",
+      'createLocalThing',
+    ],
+    [
+      "export const f = (x?: object) => (typeof x !== 'undefined' ? x : createLocalThing())",
+      'createLocalThing',
+    ],
+    [
       "export const f = (x?: object) => (x !== undefined ? x : new FileStore('/'))",
       'new FileStore',
     ],
@@ -332,6 +374,7 @@ test('the register is compared entry by entry, in every assembly file and nowher
     FILE,
     SOURCE + 'modules/probe/composition.ts',
     SOURCE + 'bootstrap/daemonModules/probe.ts',
+    SOURCE + 'bootstrap/probe.ts',
   ])
     expect(gate([sourceUnit(inside, fallback)], {})).toEqual({
       unregistered: [`${inside.slice(SOURCE.length)}: createLocalThing`],
@@ -340,7 +383,7 @@ test('the register is compared entry by entry, in every assembly file and nowher
   for (const outside of [
     SOURCE + 'modules/probe/application/x.ts',
     SOURCE + 'modules/probe/infrastructure/composition.ts',
-    SOURCE + 'bootstrap/standalone.ts',
+    SOURCE + 'bootstrap/daemonStart.ts',
   ])
     expect(gate([sourceUnit(outside, fallback)], {}).unregistered, outside).toEqual([])
   // An entry counts once: a second identical default is unregistered; one that is gone, with its file or without, is stale.

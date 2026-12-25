@@ -3,7 +3,7 @@
 // Zero third-party dependencies: runs directly under Bun in no-install CI jobs.
 // Locked by `packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts`.
 
-/** Pure read-only core backend tests (787 files). */
+/** Pure read-only core backend tests (798 files). */
 export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/agent-execution-contract-ports.test.ts',
   'packages/backend/tests/agent-multi-grep-guard.test.ts',
@@ -132,6 +132,9 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc734-file-shapes.test.ts',
   'packages/backend/tests/architecture/rfc735-export-readers.test.ts',
   'packages/backend/tests/architecture/rfc735-operation-callers.test.ts',
+  'packages/backend/tests/architecture/rfc739-bootstrap-programs.test.ts',
+  'packages/backend/tests/architecture/rfc739-direct-writes.test.ts',
+  'packages/backend/tests/architecture/rfc739-worker-entries.test.ts',
   'packages/backend/tests/architecture/source-path-reads.test.ts',
   'packages/backend/tests/audit-gate.test.ts',
   'packages/backend/tests/auto-commit-push-parent.test.ts',
@@ -200,7 +203,6 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/intent-teaching-registry.test.ts',
   'packages/backend/tests/isfresher-noderun-baseline.test.ts',
   'packages/backend/tests/keyed-serial-queue.test.ts',
-  'packages/backend/tests/lifecycle-grep-guard.test.ts',
   'packages/backend/tests/lifecycle-repair-grep-guard.test.ts',
   'packages/backend/tests/lifecycle-transition-table.test.ts',
   'packages/backend/tests/memory-distiller-grep-output-lang-directive.test.ts',
@@ -289,7 +291,6 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc200-envelope-nonce.test.ts',
   'packages/backend/tests/rfc200-source-lock.test.ts',
   'packages/backend/tests/rfc201-mcp-operation-source-ratchet.test.ts',
-  'packages/backend/tests/rfc202-source-locks.test.ts',
   'packages/backend/tests/rfc207-human-derived-clarify.test.ts',
   'packages/backend/tests/rfc209-leader-card-anchor.test.ts',
   'packages/backend/tests/rfc209-round-ledger.test.ts',
@@ -712,6 +713,18 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc738-skill-domain.test.ts',
   'packages/backend/tests/rfc738-skill-use-cases-application-boundary.test.ts',
   'packages/backend/tests/rfc738-skill-use-cases.test.ts',
+  'packages/backend/tests/rfc739-design-review-handoffs.test.ts',
+  'packages/backend/tests/rfc739-distill-configuration.test.ts',
+  'packages/backend/tests/rfc739-failure-lines.test.ts',
+  'packages/backend/tests/rfc739-hosted-maintenance-thread.test.ts',
+  'packages/backend/tests/rfc739-hosted-runtime-readers.test.ts',
+  'packages/backend/tests/rfc739-maintenance-effect-selection.test.ts',
+  'packages/backend/tests/rfc739-review-check-sources.test.ts',
+  'packages/backend/tests/rfc739-review-trial-plans.test.ts',
+  'packages/backend/tests/rfc739-switch-automatic-session.test.ts',
+  'packages/backend/tests/rfc739-switch-hosted-job.test.ts',
+  'packages/backend/tests/rfc739-task-lifecycle-consumers.test.ts',
+  'packages/backend/tests/rfc739-worker-entry.test.ts',
   'packages/backend/tests/root-test-entrypoint.test.ts',
   'packages/backend/tests/route-gate-single-source.test.ts',
   'packages/backend/tests/routes-no-cast.test.ts',
@@ -728,7 +741,6 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/scheduler-audit-s01-pending-rerun-dispatch-dedup.test.ts',
   'packages/backend/tests/scheduler-audit-s03-wrapper-approve-stuck.test.ts',
   'packages/backend/tests/scheduler-audit-s12-status-bucket-universe.test.ts',
-  'packages/backend/tests/scheduler-audit-s14-tasks-status-blind-write-inventory.test.ts',
   'packages/backend/tests/scheduler-boundary-loop-exit-condition-validation.test.ts',
   'packages/backend/tests/scheduler-clarify-baseline.test.ts',
   'packages/backend/tests/scheduler-envelope-followup-branch.test.ts',
@@ -743,7 +755,6 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/skill-token.test.ts',
   'packages/backend/tests/skill-zip-decode.test.ts',
   'packages/backend/tests/smoke.test.ts',
-  'packages/backend/tests/source-text-rfc066-pr-b-guards.test.ts',
   'packages/backend/tests/source-text-rfc067-guards.test.ts',
   'packages/backend/tests/spawn-diagnostics.test.ts',
   'packages/backend/tests/sqlite-write-retry.test.ts',
@@ -794,8 +805,9 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/wrapper-progress-schema.test.ts',
 ] as const)
 
-/** Subset of SHARED_BATCH_POOL_FILES reading the shared TS/file corpus (136 files). */
+/** Subset of SHARED_BATCH_POOL_FILES reading the shared TS/file corpus (139 files). */
 export const SHARED_CORPUS_CLUSTER_FILES = Object.freeze([
+  'packages/backend/tests/architecture/rfc294-design-parity.test.ts',
   'packages/backend/tests/architecture/rfc294-review-module-layer-rules.test.ts',
   'packages/backend/tests/architecture/rfc294-review-offered-edge-dag.test.ts',
   'packages/backend/tests/architecture/rfc317-acl-mounter-type-neutrality.test.ts',
@@ -877,6 +889,8 @@ export const SHARED_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc734-file-shapes.test.ts',
   'packages/backend/tests/architecture/rfc735-export-readers.test.ts',
   'packages/backend/tests/architecture/rfc735-operation-callers.test.ts',
+  'packages/backend/tests/architecture/rfc739-bootstrap-programs.test.ts',
+  'packages/backend/tests/architecture/rfc739-worker-entries.test.ts',
   'packages/backend/tests/rfc294-architecture-preflight.test.ts',
   'packages/backend/tests/rfc303-architecture-lock.test.ts',
   'packages/backend/tests/rfc310-architecture-lock.test.ts',
@@ -1022,7 +1036,7 @@ export const SQLITE_MIGRATION_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/migration-0257-rfc370-v2-retire-host-execution.test.ts',
 ] as const)
 
-/** AST-verified in-memory SQLite / dual-engine unit batch pool (412 files). */
+/** AST-verified in-memory SQLite / dual-engine unit batch pool (415 files). */
 export const SQLITE_INMEMORY_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc317-acl-column-enrolment-guard.test.ts',
   'packages/backend/tests/architecture/rfc317-registry-reverse-completeness.test.ts',
@@ -1417,6 +1431,9 @@ export const SQLITE_INMEMORY_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc737-intent-and-collaboration-rules.test.ts',
   'packages/backend/tests/rfc737-interruptible-wait.test.ts',
   'packages/backend/tests/rfc737-task-round-jobs.test.ts',
+  'packages/backend/tests/rfc739-closing.test.ts',
+  'packages/backend/tests/rfc739-provider-steps.test.ts',
+  'packages/backend/tests/rfc739-started-job-handles.test.ts',
   'packages/backend/tests/runtime-session-lease.test.ts',
   'packages/backend/tests/scheduler-audit-s10-async-transaction-decorative.test.ts',
   'packages/backend/tests/scheduler-cross-clarify-no-runaway.test.ts',
@@ -1457,7 +1474,7 @@ export const SQLITE_INMEMORY_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc683-clarify-answer-chain-application-boundary.test.ts',
 ] as const)
 
-/** AST-verified SQLite / dual-engine application batch pool (1460 files). */
+/** AST-verified SQLite / dual-engine application batch pool (1472 files). */
 export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/admin-only-gate.test.ts',
   'packages/backend/tests/agent-depends-on-cascade-guard.test.ts',
@@ -2785,6 +2802,18 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc737-catalog-and-observation-rules.test.ts',
   'packages/backend/tests/rfc737-digital-employee-documents.test.ts',
   'packages/backend/tests/rfc738-skill-ports.test.ts',
+  'packages/backend/tests/rfc739-agents-in-several-repositories.test.ts',
+  'packages/backend/tests/rfc739-background-rounds.test.ts',
+  'packages/backend/tests/rfc739-command-dispatch.test.ts',
+  'packages/backend/tests/rfc739-design-handoffs-http.test.ts',
+  'packages/backend/tests/rfc739-hosted-workspace-release.test.ts',
+  'packages/backend/tests/rfc739-local-identity-and-membership.test.ts',
+  'packages/backend/tests/rfc739-migrate-command.test.ts',
+  'packages/backend/tests/rfc739-schema-head-source.test.ts',
+  'packages/backend/tests/rfc739-statistics-change-signals.test.ts',
+  'packages/backend/tests/rfc739-switch-databases.test.ts',
+  'packages/backend/tests/rfc739-upgrade-child.test.ts',
+  'packages/backend/tests/rfc739-workspace-helper.test.ts',
   'packages/backend/tests/routes-clarify.test.ts',
   'packages/backend/tests/routes-cross-clarify.test.ts',
   'packages/backend/tests/routes-inventory.test.ts',
@@ -2971,7 +3000,7 @@ export const SQLITE_APP_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc690-ci-zero-loss-consolidation.test.ts',
 ] as const)
 
-/** AST-verified zero-PG subset of SQLITE_INMEMORY ∪ SQLITE_APP (628 files). */
+/** AST-verified zero-PG subset of SQLITE_INMEMORY ∪ SQLITE_APP (638 files). */
 export const PURE_SQLITE_UNIT_BATCH_FILES = Object.freeze([
   'packages/backend/tests/api-contract-coverage.test.ts',
   'packages/backend/tests/api-contract.test.ts',
@@ -3559,6 +3588,16 @@ export const PURE_SQLITE_UNIT_BATCH_FILES = Object.freeze([
   'packages/backend/tests/rfc737-intent-and-collaboration-rules.test.ts',
   'packages/backend/tests/rfc737-interruptible-wait.test.ts',
   'packages/backend/tests/rfc737-task-round-jobs.test.ts',
+  'packages/backend/tests/rfc739-background-rounds.test.ts',
+  'packages/backend/tests/rfc739-closing.test.ts',
+  'packages/backend/tests/rfc739-command-dispatch.test.ts',
+  'packages/backend/tests/rfc739-migrate-command.test.ts',
+  'packages/backend/tests/rfc739-provider-steps.test.ts',
+  'packages/backend/tests/rfc739-schema-head-source.test.ts',
+  'packages/backend/tests/rfc739-started-job-handles.test.ts',
+  'packages/backend/tests/rfc739-switch-databases.test.ts',
+  'packages/backend/tests/rfc739-upgrade-child.test.ts',
+  'packages/backend/tests/rfc739-workspace-helper.test.ts',
   'packages/backend/tests/runner-plugin-load-failed.test.ts',
   'packages/backend/tests/runner-resume-session-flag.test.ts',
   'packages/backend/tests/runner-stream-bounds.test.ts',
@@ -3790,7 +3829,7 @@ export const PURE_SQLITE_MIGRATION_TEST_FILES = Object.freeze([
   'packages/backend/tests/upgrade-rolling.test.ts',
 ] as const)
 
-/** RFC-705 T2b: AST-verified zero-PG migration unit batch pool (96 files). */
+/** RFC-705 T2b: AST-verified zero-PG migration unit batch pool (94 files). */
 export const PURE_SQLITE_MIGRATION_UNIT_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/epoch1-permission-text-contract.test.ts',
   'packages/backend/tests/rfc349-postgresql-migration-history-load.test.ts',
@@ -3823,7 +3862,6 @@ export const PURE_SQLITE_MIGRATION_UNIT_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc395-q3-restore-file-boundaries.test.ts',
   'packages/backend/tests/rfc395-r2-artifacts.test.ts',
   'packages/backend/tests/rfc395-r2-pointer.test.ts',
-  'packages/backend/tests/rfc395-restore-epoch-routing.test.ts',
   'packages/backend/tests/rfc395-run-selection-domain.test.ts',
   'packages/backend/tests/rfc395-staging-page-cost.test.ts',
   'packages/backend/tests/rfc395-v2-core-staging.test.ts',
@@ -3843,7 +3881,6 @@ export const PURE_SQLITE_MIGRATION_UNIT_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc398-legacy-url-key.test.ts',
   'packages/backend/tests/rfc398-release-registry.test.ts',
   'packages/backend/tests/rfc398-split-test-coverage.test.ts',
-  'packages/backend/tests/rfc398-wal-sidecar-open.test.ts',
   'packages/backend/tests/rfc398-windows-artifact-names.test.ts',
   'packages/backend/tests/rfc398-windows-file-flush.test.ts',
   'packages/backend/tests/rfc401-epoch2-history-bridge.test.ts',
@@ -4012,11 +4049,12 @@ export const SQLITE_GIT_SUBPROCESS_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/worktree-submodule-init.test.ts',
 ] as const)
 
-/** RFC-705 T2d: AST-verified zero-PG core loopback Bun.serve batch pool (3 files). */
+/** RFC-705 T2d: AST-verified zero-PG core loopback Bun.serve batch pool (4 files). */
 export const SQLITE_LOOPBACK_HTTP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/mcp-probe-http-integration.test.ts',
   'packages/backend/tests/rfc269-webhook-code-host-context-e2e.test.ts',
   'packages/backend/tests/rfc573-util-small-files-placement-boundary.test.ts',
+  'packages/backend/tests/rfc739-switch-platform.test.ts',
 ] as const)
 
 /** RFC-696 T2a / RFC-700 T2a: AST-verified migration PG V1/R2/V2/V3/626 shared batch pool (114 files). */

@@ -24,10 +24,8 @@ import {
   LIVE_TREE,
   readTree,
 } from '@/modules/resource-catalog/infrastructure/skills/databaseSkillTrees'
-import {
-  composeCrewStationWorkerFence,
-  crewStationDatabaseConfig,
-} from '@/modules/system-operations/composition/crewstationDeployment'
+import { composeCrewStationWorkerFence } from '@/modules/system-operations/composition/crewstationDeployment'
+import { crewStationDatabaseConfig } from '@/modules/system-operations/infrastructure/crewstation/deploymentDatabase'
 import { composeCrewStationMaintenanceDescriptor } from '@/bootstrap/crewstationMaintenance'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { createMaintenanceWorkerEffectsInit } from '@/platform/background/maintenanceWorkerEffectsProtocol'
@@ -269,7 +267,7 @@ describeEachProvider('RFC-370 hosted resource production families', (harness) =>
 test('worker serialization snapshots the spawn-time fence and validates the complete Intent recovery family', async () => {
   let epoch = 1
   const descriptor = composeCrewStationMaintenanceDescriptor({
-    database: crewStationDatabaseConfig(),
+    database: crewStationDatabaseConfig({}),
     generationId: 'generation',
     fence: {
       current: () => ({ epoch, leaseId: 'lease', instanceId: 'instance' }),

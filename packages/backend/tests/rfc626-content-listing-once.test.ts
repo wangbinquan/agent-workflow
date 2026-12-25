@@ -181,7 +181,7 @@ describeV1Providers(
       const root = home()
       populate(root.root)
       try {
-        const adapter = createContentInventoryAdapter({ handOver: true })
+        const adapter = createContentInventoryAdapter({ objects: null, handOver: true })
         const first = join(h.operationRoot, 'plan-content/1.json')
         const manifest = await adapter.capture({ source, root, destination: first })
         // Another file: nothing, and the listing stays for the file it belongs to.
@@ -208,7 +208,7 @@ describeV1Providers(
       const root = home()
       populate(root.root)
       try {
-        const adapter = createContentInventoryAdapter()
+        const adapter = createContentInventoryAdapter({ objects: null, handOver: false })
         const destination = join(h.operationRoot, 'plan-content/1.json')
         await adapter.capture({ source, root, destination })
         expect(adapter.takeCaptured!(destination)).toBeNull()

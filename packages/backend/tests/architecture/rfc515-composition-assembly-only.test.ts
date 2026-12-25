@@ -1,10 +1,10 @@
-// RFC-515 / RFC-737 — 装配文件只装配（RFC-294 design §3 常驻规则 8；§14「composition 内实现（除装配）」）。
+// RFC-515 / RFC-737 / RFC-739 — 装配文件只装配（RFC-294 design §3 常驻规则 8；§14「composition 内实现（除装配）」）。
 //
-// 范围是全部装配文件（`wiringFiles.ts`）：每个模块的 `composition.ts` 与 `composition/`，以及 `bootstrap/daemonModules/`。规则在
+// 范围是全部装配文件（`wiringFiles.ts`）：每个模块的 `composition.ts` 与 `composition/`，以及 `bootstrap/` 里除登记的程序文件之外的全部。规则在
 // `assemblyRules.ts`，逐条见 RFC-737 design §3.1：没有循环、`switch`、`try`、`throw`、类，不碰数据库、文件系统、进程与网络，没有编解码与校验；装配
 // 函数自己只能问“给了没有”“选了哪一种”，交出去的函数里没有判断、最多等一次、不把一条记录逐个成员抄成另一个对象。认不出的写法写在那个文件的开头。
-// 没有例外清单：实测为 0，谁违反谁红。（RFC-515 只看循环、`switch`、`try`、`throw` 与禁止的 import，范围不含 `bootstrap/daemonModules/`；
-// 按模块的分支计数 `composition-control-flow-*` 由这条规则取代。）
+// 没有例外清单：实测为 0，谁违反谁红。（RFC-515 只看循环、`switch`、`try`、`throw` 与禁止的 import，范围不含 `bootstrap/`；
+// 按模块的分支计数 `composition-control-flow-*` 由这条规则取代。RFC-737 只把 `bootstrap/daemonModules/` 算进来，其余当作程序，RFC-739 改正。）
 //
 // 另钉 RFC-515 唯一的归位（design D2）：`loadSkillOperationState` 只在 resource-catalog 的 `infrastructure/skills/skillOperationStateQuery.ts` 声明，
 // `composition/intentApply.ts` 引用它。
@@ -40,8 +40,8 @@ test('live corpus: every file that puts parts together only does that', () => {
   expect(wiring.filter((path) => path.endsWith('/composition.ts')).length).toBeGreaterThanOrEqual(
     15,
   )
-  expect(wiring.filter((path) => path.includes('/daemonModules/')).length).toBeGreaterThanOrEqual(
-    10,
+  expect(wiring.filter((path) => path.includes('/src/bootstrap/')).length).toBeGreaterThanOrEqual(
+    60,
   )
   expect(violations(UNITS)).toEqual([])
 })
@@ -75,6 +75,22 @@ describe('what an assembly may not contain', () => {
       ['export const f = (value: object) => JSON.stringify(value)', 'codec'],
       ['export const createF = (input: { s: never }) => input.s.safeParse(1)', 'codec'],
       ["import { z } from 'zod'", 'codec'],
+      // the same in other words
+      ['export const f = (xs: number[]) => xs.reduce((sum, x) => sum + x, 0)', 'loop'],
+      ['export const f = () => load().catch(() => null)', 'try'],
+      ['export const f = () => load().then(done, () => null)', 'try'],
+      ['export const f = () => load().finally(done)', 'try'],
+      ['export const f = () => Promise.reject(new Error("logic"))', 'throw'],
+      ["import { spawn } from 'bun'", 'import:bun'],
+      ["const fs = require('node:fs')", 'import:node:fs'],
+      [
+        "import { tablesOf } from '../../../platform/persistence/sessionTables'",
+        'import:../../../platform/persistence/sessionTables',
+      ],
+      ["import { z } from 'zod/v4'", 'codec'],
+      ["export const f = () => Bun.spawnSync(['true'])", 'call:Bun.spawnSync'],
+      ['export const f = () => Bun.serve({ fetch: done })', 'call:Bun.serve'],
+      ["export const f = () => globalThis.fetch('https://a.example')", 'call:globalThis.fetch'],
     ] as const)
       expect([body, rulesOf(body)]).toEqual([body, [rule]])
   })
@@ -182,12 +198,15 @@ test('only the files that put parts together are judged, wherever they stand', (
     MODULES + 'probe/composition/hosted/deeper.ts',
     MODULES + 'probe/composition.ts',
     'packages/backend/src/bootstrap/daemonModules/probe.ts',
+    'packages/backend/src/bootstrap/probe.ts',
   ])
     expect(violations([sourceUnit(inside, body)])).toEqual([`${inside}:1 throw: throw 1`])
   for (const outside of [
     MODULES + 'probe/application/x.ts',
     MODULES + 'probe/infrastructure/composition.ts',
-    'packages/backend/src/bootstrap/x.ts',
+    // the daemon's program, held to its own rules in rfc739-bootstrap-programs
+    'packages/backend/src/bootstrap/daemonStart.ts',
+    'packages/backend/src/cli/probe.ts',
   ])
     expect(violations([sourceUnit(outside, body)])).toEqual([])
 })

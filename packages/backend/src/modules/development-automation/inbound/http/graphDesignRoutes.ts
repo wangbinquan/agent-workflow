@@ -12,6 +12,7 @@ import {
   GraphLimitationReviewRequestSchema,
 } from '@agent-workflow/shared'
 import type { Actor } from '../../application/ports/actor'
+import type { EmployeeCaseAccess } from '../../application/ports/employeeCaseAccess'
 import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
@@ -29,9 +30,7 @@ async function body<T extends z.ZodType>(context: Context, schema: T): Promise<z
 export function mountGraphDesignRoutes(
   app: Hono,
   graph: GraphDesignRouteHandle,
-  access: {
-    authorize(actor: Actor, caseId: string, edit: boolean): Promise<unknown>
-  },
+  access: EmployeeCaseAccess,
 ) {
   async function authorize(context: Context, edit: boolean) {
     const identity = await graph.queries.identity(id.parse(context.req.param('id')))

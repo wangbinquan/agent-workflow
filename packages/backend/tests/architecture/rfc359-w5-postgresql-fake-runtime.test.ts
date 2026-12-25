@@ -65,6 +65,10 @@ const FAKE_RUNTIME_TYPES: ReadonlySet<string> = new Set([
  * 落地时 69 个文件、183 处。
  */
 export const FAKE_POSTGRESQL_RUNTIME_LITERALS: readonly string[] = [
+  // RFC-739 — the legitimate kind: the subject is who opens and who closes a pool in a database
+  // switch, and how often the source is asked who it is, which a real pool does not report. The
+  // same openers run on real PostgreSQL in rfc739-switch-postgresql.
+  'helpers/switchDatabaseServer.ts: 2',
   'rfc349-code-attempts-postgresql-adapter.test.ts: 3',
   'rfc349-code-delivery-postgresql-adapter.test.ts: 3',
   'rfc349-code-demo-seed-provider.test.ts: 3',

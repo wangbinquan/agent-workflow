@@ -25,7 +25,12 @@ import type {
   ResolvedDistillScope,
   SourceContextBudget,
 } from '@agent-workflow/shared'
-import { QUARANTINED_SNAPSHOT_AGENT_ID, type WorkgroupRuntimeConfig } from '@agent-workflow/shared'
+import {
+  DEFAULT_DISTILL_POLICY,
+  QUARANTINED_SNAPSHOT_AGENT_ID,
+  resolveDistillPolicy,
+  type WorkgroupRuntimeConfig,
+} from '@agent-workflow/shared'
 import { distillAdmission } from '@/modules/memory/domain/distillAdmission'
 import {
   runDistill,
@@ -42,6 +47,7 @@ import type {
 } from '@/modules/memory/application/ports/distillWorkStore'
 import type { NodeRunPromptReader } from '@/modules/task-execution/public/queries'
 import type { MemoryDistillJobRecord } from '@/modules/memory/application/ports/distillReadStore'
+import type { MemoryDistillConfigurationQuery } from '@/modules/memory/application/ports/distillConfiguration'
 
 const log = createLogger('memory-distill-scheduler')
 
@@ -56,6 +62,20 @@ export const DISTILL_DEBOUNCE_MS = 5_000
  * `() => DEFAULT_DISTILL_POLICY` (the fresh-install shape).
  */
 export type MemoryDistillPolicySource = () => DistillPolicy | Promise<DistillPolicy>
+
+/** The daemon's policy source: a configuration that cannot be read leaves a fresh installation's policy in force. */
+export function createDistillPolicySource(
+  configuration: MemoryDistillConfigurationQuery,
+): MemoryDistillPolicySource {
+  return async () => {
+    try {
+      return resolveDistillPolicy(await configuration.read())
+    } catch {
+      return DEFAULT_DISTILL_POLICY
+    }
+  }
+}
+
 /** Cap how many distill jobs we kick off per tick to bound LLM concurrency. */
 export const DISTILL_BATCH_LIMIT = 5
 /** Failed jobs flip to permanent `failed` after this many attempts. */

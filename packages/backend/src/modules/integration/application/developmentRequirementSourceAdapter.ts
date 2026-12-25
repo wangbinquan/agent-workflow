@@ -121,7 +121,11 @@ async function resolveFor(
 export function createSelectedRequirementSourceAdapter(
   deps: RequirementSourceAdapterDeps,
 ): SelectedRequirementSourceExecution {
-  assertDevelopmentAdapterBinding(deps.binding, ['acquire', 'questionsWriteback', 'answersCollect'])
+  assertDevelopmentAdapterBinding(
+    deps.binding,
+    ['acquire', 'questionsWriteback', 'answersCollect'],
+    [deps.binding.staging],
+  )
   return {
     async acquire(input) {
       const resolved = await resolveFor(deps, input.adapterBindingRef, 'acquire')

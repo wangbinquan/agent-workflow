@@ -406,7 +406,9 @@ export function composeDaemonDigitalEmployeeModules(input: DaemonDigitalEmployee
   return Object.freeze({
     module,
     graph,
-    initializeGraph: createGraphEmployeeStart({
+    /** Employees can be used: their types are published, planning goes on and the jobs the platform ships exist. */
+    ready: createGraphEmployeeStart({
+      employeesReady: () => module.maintenance.ready(),
       recover: graph.recover,
       graphTools: graphPlatformTools,
       platformTools,

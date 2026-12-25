@@ -1,13 +1,19 @@
-// RFC-370: the actual manual CLI entry chooses the existing selected
-// installation ports, waits for their ACKs and closes the prepared lifetime.
+// RFC-370: `migrate` on a selected installation (the hosted release's) uses the
+// ports it is given, waits for their ACKs and closes the prepared lifetime.
+// RFC-739: that is `migrateDatabase` over `prepareManualDatabaseMigration`, the
+// two parts the hosted command is made of (`composition/databaseMigrateCommand.ts`).
 // Effects are explicit fakes; existing cli/RFC-359 suites retain real file/DB
 // migration coverage. No daemon, worker or provider connection is started here.
 import { describe, expect, test } from 'bun:test'
 import { DatabaseConfigSchema } from '@agent-workflow/shared'
-import { migrateCommand } from '@/bootstrap/migrate'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import {
+  migrateDatabase,
+  type MigratedDatabase,
+} from '@/modules/system-operations/application/databaseMigrateCommand'
 import type { DatabaseConfigurationPort } from '@/modules/system-operations/application/ports/databaseConfiguration'
 import type { DatabaseInstallationPort } from '@/modules/system-operations/application/ports/databaseInstallation'
-import type { PreparedManualDatabaseMigration } from '@/modules/system-operations/composition/manualDatabaseMigration'
+import { prepareManualDatabaseMigration } from '@/modules/system-operations/composition/manualDatabaseMigration'
 import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
 import type { LogicalSchemaContract } from '@/platform/persistence/schemaContract'
 import {
@@ -59,7 +65,7 @@ function fixture(provider: DatabaseProvider) {
       throw new Error('current-generation preparation must not activate new config')
     },
   }
-  async function closePrepared(this: PreparedManualDatabaseMigration['runtime']) {
+  async function closePrepared(this: MigratedDatabase['runtime']) {
     expect<unknown>(this).toBe(runtime)
     calls.push('close-start')
     close.entered.resolve()
@@ -67,11 +73,8 @@ function fixture(provider: DatabaseProvider) {
     if (closeFailure !== null) throw closeFailure
     calls.push('closed')
   }
-  const runtime: PreparedManualDatabaseMigration['runtime'] =
-    provider === 'sqlite'
-      ? { provider: 'sqlite', close: closePrepared }
-      : { provider: 'postgresql', close: closePrepared }
-  const prepared: PreparedManualDatabaseMigration = {
+  const runtime: MigratedDatabase['runtime'] = { close: closePrepared }
+  const prepared: MigratedDatabase = {
     runtime,
     describeSchemaOutcome() {
       expect<unknown>(this).toBe(prepared)
@@ -80,7 +83,7 @@ function fixture(provider: DatabaseProvider) {
       return `${provider}: selected schema ready`
     },
   }
-  const installation: DatabaseInstallationPort<PreparedManualDatabaseMigration> = {
+  const installation: DatabaseInstallationPort<MigratedDatabase> = {
     async readGeneration({ contract }): Promise<DatabaseGenerationBootstrapCandidate> {
       expect<unknown>(this).toBe(installation)
       calls.push('read-generation')
@@ -197,7 +200,14 @@ function fixture(provider: DatabaseProvider) {
     prepare,
     release,
     close,
-    run: () => migrateCommand({ kind: 'selected', configuration, installation }),
+    run: () =>
+      migrateDatabase(() =>
+        prepareManualDatabaseMigration(getLogicalSchemaContract(), persistenceSchemaBinding, {
+          kind: 'selected',
+          configuration,
+          installation,
+        }),
+      ),
     failRead: (error: Error) => {
       readFailure = error
     },
@@ -219,7 +229,7 @@ function fixture(provider: DatabaseProvider) {
 describe.each(['sqlite', 'postgresql'] as const)(
   'RFC-370 manual migration selected %s lifetime',
   (provider) => {
-    test('awaits config, preparation, release and close through the actual CLI', async () => {
+    test('awaits config, preparation, release and close', async () => {
       const f = fixture(provider)
       let settled = false
       const pending = f.run().then((result) => {

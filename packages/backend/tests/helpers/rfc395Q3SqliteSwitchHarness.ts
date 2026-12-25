@@ -7,11 +7,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { persistenceSchema } from '@/bootstrap/persistenceSchema'
 import { composeBootUpgradeEnvironment, composeConversionInput } from '@/bootstrap/conversionRules'
-import {
-  epochConversionInput,
-  loadSqliteSourceManifestWithOptionalTestCache,
-} from '@/bootstrap/epochMigration'
 import { createEpochSwitchApplication } from '@/modules/system-operations/application/epochSwitch/application'
+import { epochConversionInput } from '@/modules/system-operations/infrastructure/epochSwitch/conversionSteps'
 import { createDryRunSink } from '@/modules/system-operations/infrastructure/epochSwitch/dryRunSink'
 import { createMigrationMetaStore } from '@/modules/system-operations/infrastructure/epochSwitch/metaStore'
 import { readEpochTargetEvidence } from '@/modules/system-operations/infrastructure/epochSwitch/installationProbe'
@@ -22,6 +19,7 @@ import { valueDigest } from '@/platform/persistence/migration/conversion/digest'
 import { planConversion } from '@/platform/persistence/migration/conversion/plan'
 import { createSourceWatch } from '@/platform/persistence/migration/freeze/sourceWatch'
 import { openFrozenSource } from '@/platform/persistence/migration/freeze/sourceAccess'
+import { loadSqliteSourceManifestWithOptionalTestCache } from '@/platform/persistence/migration/freeze/sqliteSourceManifest'
 import type { SupportedSourceManifest } from '@/platform/persistence/migration/supportedSources'
 import type { ConversionTargetConnection } from '@/platform/persistence/migration/run/types'
 import { installConversionTarget } from '@/platform/persistence/migration/target/install'
@@ -44,6 +42,9 @@ const Q3_RETAINED_CONFIGURATIONS = [
   { table: 'digital_employees', draft: ' { "legacy-development": true }\r\n' },
   { table: 'employee_definitions', draft: ' { "employee-os": true }\n' },
 ] as const
+
+/** The conversion rules of this release, which a run converts with. */
+const rules = { conversionInput: composeConversionInput }
 
 const Q3_SQLITE_TEMPLATE_GENERATION_ID = 'dbg_q3_sqlite_template_v1'
 
@@ -368,7 +369,7 @@ export async function q3SqliteSwitchFixtureFromSharedSource(
       ...(await backup(request)),
       kind: restore ? 'immutable-backup-source' : 'sqlite-vacuum',
     })
-    f.deps.conversionPlan = (request) => planConversion(epochConversionInput(request))
+    f.deps.conversionPlan = (request) => planConversion(epochConversionInput(rules, request))
     f.deps.conversion = {
       bootUpgradeEnvironment: composeBootUpgradeEnvironment({
         async open() {
@@ -377,10 +378,10 @@ export async function q3SqliteSwitchFixtureFromSharedSource(
       }),
       async dryRun(request) {
         const sink = createDryRunSink()
-        await runConversion(epochConversionInput(request), sink)
+        await runConversion(epochConversionInput(rules, request), sink)
         return sink.result
       },
-      run: (request, sink) => runConversion(epochConversionInput(request), sink),
+      run: (request, sink) => runConversion(epochConversionInput(rules, request), sink),
     }
     const open = (generationId: string) =>
       createTargetGenerationHandle({

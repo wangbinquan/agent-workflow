@@ -65,7 +65,8 @@ import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 // Reversing that comment restores 8c885108… with the same probe inverse and identical statements.
 // RFC-735: the returned object no longer offers `listActive` itself; `listVisibleActive`, its only caller, runs the same
 // statement and then checks which of the rows the reader may see. Reversing that line restores 4b694b76….
-const ORIGINAL_SOURCE_HASH = '212ad5b41a8d69d5697c55f50b0ac133a0b893eb590575ba78ed38fa7ad50097'
+// RFC-739: one comment line says that the room's status write is meant. Dropping it restores 212ad5b4….
+const ORIGINAL_SOURCE_HASH = 'd301702eed4ef687ce22a590d180b516826ce80a9fab43c9aa74e8c12980485b'
 const SOURCE_PATH = resolve(
   import.meta.dir,
   '../src/modules/task-execution/infrastructure/workgroupTaskRoomTaskParticipant.ts',

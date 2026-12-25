@@ -16,7 +16,8 @@
 
 import { taskFixture, workflowFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
-import { fileSnapshotTrackerOf, tablesOf } from '@/platform/persistence/sessionTables'
+import { fileSnapshotTrackerOf } from '@/platform/persistence/fileSnapshots'
+import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
 import { mkdtempSync, rmSync } from 'node:fs'

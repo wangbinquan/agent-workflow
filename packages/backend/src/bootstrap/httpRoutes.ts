@@ -478,6 +478,7 @@ function freezeComposedAppDeps<TCore extends AppHttpProviderCore>(
 export function composeProviderAppDeps<TCore extends AppHttpProviderCore>(
   input: ProviderAppCompositionInput<TCore>,
 ): ProviderComposedAppDeps<TCore> {
+  const { crewStationEvents } = input.public.webhookIngress
   const publicRoutes = Object.freeze({
     health: (app: Hono) =>
       mountHealthRoutes(
@@ -488,10 +489,9 @@ export function composeProviderAppDeps<TCore extends AppHttpProviderCore>(
       ),
     wellKnown: (app: Hono) => mountWellKnownRoutes(app, input.public.documentation),
     webhookIngress: (app: Hono) => mountWebhookIngressRoutes(app, input.public.webhookIngress),
-    crewStationEvents: (app: Hono) => {
-      const events = input.public.webhookIngress.crewStationEvents
-      if (events !== null) events.mount(app)
-    },
+    // Only a hosted deployment has one.
+    crewStationEvents:
+      crewStationEvents === null ? () => undefined : (app: Hono) => crewStationEvents.mount(app),
   } satisfies AppPublicRouteMounts)
 
   const apiRoutes = Object.freeze({

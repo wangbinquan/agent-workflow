@@ -4,7 +4,29 @@ import type { EpochSwitchArtifactReference } from '@/platform/persistence/migrat
 import { EpochSwitchError } from '../../domain/epochSwitch/model'
 import { environmentProfile, resolveEpochProfile } from '../../domain/epochSwitch/supportMatrix'
 import { discoverEpochOperation, planEpochOperation, planView } from './planner'
-import { withEpochOperation, readEpochPlan, type EpochSwitchDependencies } from './session'
+import {
+  withEpochOperation,
+  readEpochPlan,
+  type EpochSwitchApplicationWithWithdrawal,
+  type EpochSwitchDependencies,
+} from './session'
+
+/**
+ * The operator's commands on this machine: a backup is restored only after a switch that was interrupted has been settled,
+ * for both decide which generation the installation points at.
+ */
+export function settleBeforeRestore(
+  application: EpochSwitchApplicationWithWithdrawal,
+  settle: () => Promise<unknown>,
+): EpochSwitchApplicationWithWithdrawal {
+  return {
+    ...application,
+    async restoreBackup(input) {
+      await settle()
+      return application.restoreBackup(input)
+    },
+  }
+}
 
 export async function restoreEpochBackup(
   deps: EpochSwitchDependencies,

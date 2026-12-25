@@ -1,5 +1,6 @@
 // RFC-379 also locks the canonical lifecycle order of every real spawned SQLite daemon.
 import { DAEMON_BOOT_STEPS } from '../src/bootstrap/daemonLifecycleProgram'
+import { DEMO_AGENT_ID } from '../src/modules/resource-catalog/composition/demoResourceCatalogSeed'
 // RFC-226 regression: OpenCode is an optional runtime. Daemon startup must
 // neither execute its configured binary nor fail because that binary is
 // missing/incompatible; version admission belongs to explicit runtime checks.
@@ -18,6 +19,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { applyConfigPatch, loadConfig } from '../src/platform/configuration/fileConfiguration'
 import { statMetadataIsAuthoritative } from '@/platform/execution/local/fileTrust'
+import { eventually } from './helpers/eventually'
 import { resolveBackendCliCommand } from './helpers/releaseUpgrade/cliCommand'
 
 // Tests 1-3 share one daemon and complete the RFC-221 bootstrap handoff in
@@ -161,6 +163,36 @@ describe('daemon start — HTTP contract on a shared bootstrapped daemon (M1 P-1
     expect(nfRes.status).toBe(404)
     const nf = (await nfRes.json()) as Record<string, unknown>
     expect(nf.code).toBe('route-not-found')
+  })
+
+  // `rfc307-demo-seed` offers the samples itself; that the daemon does so was watched by nothing (RFC-739).
+  test('a new installation has the samples: the agent, and a template staffed with it', async () => {
+    const read = async (path: string) => {
+      const headers = { Authorization: `Bearer ${sessionToken}` }
+      return (await (await fetch(`${url}api/${path}`, { headers })).json()) as unknown
+    }
+    expect(await read('agents')).toContainEqual(expect.objectContaining({ id: DEMO_AGENT_ID }))
+    expect(await read('capability-templates')).toEqual([
+      expect.objectContaining({ agentBySlot: { reviewer: DEMO_AGENT_ID } }),
+    ])
+  })
+
+  // Implementation gate of RFC-739: these steps could be lost, or taken by the session as well (only a session that a
+  // provider switch moves to takes its own), and nothing noticed.
+  test('the last steps of a start are taken after it answers, and once', async () => {
+    const log = () => readFileSync(join(tmp, 'logs', 'daemon.log'), 'utf8')
+    const said = (text: string) => log().split(text).length - 1
+    const verified = 'boot snapshot reverify verified='
+    // The start does not wait for the verification; a new installation has nothing to verify, so it is soon done.
+    await eventually(
+      async () => said(verified),
+      (times) => times > 0,
+      { what: verified },
+    )
+    const hint = 'first multi-user run? create your admin'
+    expect([said('listening url='), said(verified), said(hint)]).toEqual([1, 1, 1])
+    for (const step of [verified, hint])
+      expect(log().indexOf(step)).toBeGreaterThan(log().indexOf('listening url='))
   })
 
   // LAST: mutates config (PUT). Keep after the read-only tests above.

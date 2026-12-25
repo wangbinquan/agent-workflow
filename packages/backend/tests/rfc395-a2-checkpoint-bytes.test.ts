@@ -133,7 +133,7 @@ describe('RFC-395 II-a A2 persisted checkpoint bytes', () => {
       }
       const after = isolationCreateRequest(
         'run',
-        [{ mountPath, worktreePath: '/workspace' }],
+        [{ mount: mountPath, workspaceRef: '/workspace' }],
         ['out.txt'],
       )
       expect(JSON.stringify(after)).toBe(JSON.stringify(before))

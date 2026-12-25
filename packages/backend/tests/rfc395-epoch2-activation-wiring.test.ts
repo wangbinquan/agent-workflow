@@ -28,9 +28,9 @@ import {
   readGenerationPointerV2,
   writeGenerationPointerV2,
 } from '@/platform/persistence/generationPointerV2'
-import { classifyEpochInstallation } from '@/modules/system-operations/composition/epochBootAdmission'
+import { classifyEpochInstallation } from '@/modules/system-operations/domain/epochSwitch/classification'
 import { readEpochBootFacts } from '@/modules/system-operations/infrastructure/epochSwitch/bootAdmission'
-import { epochMigrationKeys } from '@/bootstrap/epochMigrationKeys'
+import { createLegacyRepositoryUrlKeys } from '@/modules/source-control/composition/conversion'
 import type { BootUpgradeCaptureInput } from '@/platform/persistence/migration/freeze/bootUpgradeEnvironment'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import {
@@ -233,12 +233,15 @@ test('metadata replay retains lineage and retires the previous active generation
     b.$client.close()
   }
 })
+/** The keys of an installation, or of none. */
+const repositoryUrlKeys = (installationRoot: string | null) =>
+  createLegacyRepositoryUrlKeys({ installationRoot, hostedKey: null })
 test('converter key provider reopens the original backup key and never creates missing keys', async () => {
   const root = home(),
     input = {
       root: { kind: 'backup', root, runsSupplied: false, objects: 'none' },
     } as BootUpgradeCaptureInput
-  const provider = epochMigrationKeys()
+  const provider = repositoryUrlKeys(null)
   expect(await provider.open(input)).toBeNull()
   const key = Buffer.alloc(32, 8)
   mkdirSync(root, { recursive: true })
@@ -405,12 +408,12 @@ test('AF-D8 a backup uses its own key or an installation key that decrypts the s
     },
   } as unknown as BootUpgradeCaptureInput
   writeFileSync(join(installationRoot, 'secret.key'), key)
-  const selected = await epochMigrationKeys(undefined, installationRoot).open(input)
+  const selected = await repositoryUrlKeys(installationRoot).open(input)
   expect(selected!.box.unseal(sealed)).toBe('https://fixture.invalid/repo')
   writeFileSync(join(installationRoot, 'secret.key'), wrong)
-  await expect(epochMigrationKeys(undefined, installationRoot).open(input)).rejects.toThrow()
+  await expect(repositoryUrlKeys(installationRoot).open(input)).rejects.toThrow()
   writeFileSync(join(backupRoot, 'secret.key'), key)
-  expect((await epochMigrationKeys(undefined, installationRoot).open(input))!.identity).toBe(
+  expect((await repositoryUrlKeys(installationRoot).open(input))!.identity).toBe(
     join(backupRoot, 'secret.key'),
   )
 })

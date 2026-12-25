@@ -110,11 +110,12 @@ describeEachProvider('RFC-702 durable check revisions, observations and effects'
       unverified: '',
       handoffs: [] as Array<{ candidateId: string; title: string }>,
       reads: 0,
+      hidden: new Set<string>(),
     }
     const open = () =>
       createReviewChecks({
         store,
-        visible: async () => true,
+        designTargets: async () => [],
         watchDestination: async (_actor, repoId, ref, marker) =>
           repoId === 'repo' && ref.revision === 5 && marker.includes('/2/')
             ? {
@@ -135,23 +136,34 @@ describeEachProvider('RFC-702 durable check revisions, observations and effects'
                 comment: { ...source.comment, id: key.commentId },
               }
             : null,
-        target: async (_actor, ref) => {
-          state.reads++
-          return taskTarget(ref.taskId, ref.paths, state.stamp)
-        },
-        method: async () => method().method,
-        prepare: async (_actor, request, _ref, _input, id) =>
-          prepared(
-            'run-' + id,
-            id,
-            taskTarget(request.target.taskId, request.target.paths, state.stamp),
-          ),
-        async reconcile(intent) {
-          state.invocations++
-          if (intent.plan.sampleId === state.unavailable) throw new Error('receipt-offline')
-          if (intent.plan.sampleId === state.unverified)
-            return { ...intent.receipt, state: 'unverified' }
-          return state.finish ? settled(intent.plan) : { ...intent.receipt, state: 'running' }
+        runs: {
+          visible: async (_actor, taskId) => !state.hidden.has(taskId),
+          target: async (_actor, ref) => {
+            state.reads++
+            return {
+              target: taskTarget(ref.taskId, ref.paths, state.stamp),
+              files: ref.paths.map((path) => ({
+                path,
+                digest: checkDigest(path),
+                content: 'send(event)',
+              })),
+            }
+          },
+          method: async () => method(),
+          planTrial: async (_actor, request, _ref, _example, id) =>
+            prepared(
+              'run-' + id,
+              id,
+              taskTarget(request.target.taskId, request.target.paths, state.stamp),
+            ),
+          async reconcile(intent) {
+            state.invocations++
+            if (intent.plan.sampleId === state.unavailable) throw new Error('receipt-offline')
+            if (intent.plan.sampleId === state.unverified)
+              return { ...intent.receipt, state: 'unverified' }
+            return state.finish ? settled(intent.plan) : { ...intent.receipt, state: 'running' }
+          },
+          commentOrigin: async () => undefined,
         },
         async suggest() {
           return { expected: 'suggestion only' }
@@ -288,11 +300,94 @@ describeEachProvider('RFC-702 durable check revisions, observations and effects'
     expect(read.originalReceipts![0]!.ref).toContain(early.trialId)
     expect((await cmd.detail(reviewer, one.id, early.trialId)).originalReceipts).toEqual([])
   })
+  // RFC-739: the checks ask the review runs which tasks a person may see; until then no test had a task somebody cannot see.
+  test('what belongs to a task that somebody cannot see is left out for them: receipts, sources, trials, the check itself', async () => {
+    const f = fixture(),
+      cmd = f.open(),
+      one = await f.ready(),
+      two = await f.ready(false, { ...opening, commentId: 'c2', requestId: 'another-comment' }),
+      list = { repoId: 'repo', page: 1, size: 10, filter: 'all' as const }
+    await cmd.action(author, one.id, {
+      action: 'link-source',
+      expectedVersion: 3,
+      requestId: 'attach',
+      source: { ...ref, taskId: 'second-origin', commentId: 'c3' },
+    })
+    const early = await cmd.start(reviewer, one.id, {
+      ...(await f.request(one.id)),
+      expectedVersion: 4,
+    })
+    await cmd.trialCommand(reviewer, early.trialId, {
+      requestId: 'record',
+      expectedSequence: 0,
+      actual: 'first review',
+      result: 'passed',
+      evidence: [
+        { name: 'delivery log', content: 'log' },
+        { name: 'original checks', content: 'green' },
+      ],
+    })
+    const current = await cmd.start(reviewer, two.id, await f.request(two.id))
+    const read = () => cmd.detail(reviewer, one.id)
+    expect((await read()).sources.map((s) => s.taskId)).toEqual(['origin', 'second-origin'])
+    expect((await read()).trials.map((t) => t.id)).toEqual([early.trialId])
+    expect((await cmd.preview(reviewer, one.id, input)).priorTrials).toBe(1)
+    // A trial counts for the task whatever files are chosen, and for no other task.
+    const priorOf = async (change: Partial<typeof input.target>) =>
+      (await cmd.preview(reviewer, one.id, { ...input, target: { ...input.target, ...change } }))
+        .priorTrials
+    expect(await priorOf({ paths: ['another.ts'] })).toBe(1)
+    expect(await priorOf({ taskId: 'later' })).toBe(0)
+
+    f.state.hidden.add('second-origin')
+    expect((await read()).sources.map((s) => s.taskId)).toEqual(['origin'])
+    f.state.hidden.add('next')
+    expect((await read()).trials).toEqual([])
+    expect((await cmd.preview(reviewer, one.id, input)).priorTrials).toBe(0)
+    await expect(
+      cmd.trialCommand(reviewer, early.trialId, { requestId: 'cancel' }),
+    ).rejects.toMatchObject({ code: 'forbidden' })
+    f.state.hidden.delete('next')
+
+    const receipts = async () =>
+      (await cmd.detail(reviewer, two.id, current.trialId)).originalReceipts?.map((r) => r.actual)
+    expect(await receipts()).toEqual(['first review'])
+    // The receipts of a check that came from a task they cannot see, for a check that came from one they can.
+    const three = await f.ready(false, {
+      ...opening,
+      taskId: 'another-origin',
+      commentId: 'c4',
+      requestId: 'from-another-task',
+    })
+    const third = await cmd.start(reviewer, three.id, await f.request(three.id))
+    const ofThird = async () =>
+      (await cmd.detail(reviewer, three.id, third.trialId)).originalReceipts?.map((r) => r.actual)
+    expect(await ofThird()).toEqual(['first review'])
+    f.state.hidden.add('origin')
+    expect(await ofThird()).toEqual([])
+    f.state.hidden.delete('origin')
+    expect((await cmd.list(reviewer, list)).total).toBe(3)
+    f.state.hidden.add('origin')
+    await expect(read()).rejects.toMatchObject({ code: 'review-check-not-found' })
+    expect((await cmd.list(reviewer, list)).total).toBe(1)
+  })
+  test('a preview shows the workflow an automatic check would run, and none for a check done by hand', async () => {
+    const f = fixture(),
+      byWorkflow = await f.ready(true),
+      byHand = await f.ready(false, { ...opening, commentId: 'c2', requestId: 'by-hand' })
+    const planOf = (id: string) => f.open().preview(reviewer, id, input)
+    expect((await planOf(byWorkflow.id)).executionMethod).toEqual(method().method)
+    expect(await planOf(byHand.id)).not.toHaveProperty('executionMethod')
+  })
   test('no stale previews, incomplete proof remains unverified, grouped attempts and superseding judgments', async () => {
     const f = fixture(),
       cmd = f.open(),
       row = await f.ready()
     const request = await f.request(row.id)
+    // The plan shows the files that were read together with the target.
+    expect((await cmd.preview(reviewer, row.id, input)).files).toEqual([
+      { path: 'notification.ts', digest: checkDigest('notification.ts'), content: 'send(event)' },
+    ])
     f.state.stamp = 'after'
     await expect(cmd.start(reviewer, row.id, request)).rejects.toThrow()
     f.state.stamp = 'before'
@@ -338,6 +433,11 @@ describeEachProvider('RFC-702 durable check revisions, observations and effects'
       independentExpectation: judgment.independentExpectation,
     })
     await expect(cmd.confirmed(reviewer, row.id, 1, trialId)).rejects.toThrow()
+    f.state.hidden.add('next')
+    await expect(cmd.confirmed(reviewer, row.id, 2, trialId)).rejects.toMatchObject({
+      code: 'review-trial-unavailable',
+    })
+    f.state.hidden.delete('next')
     const second = await cmd.start(reviewer, row.id, { ...request, requestId: 'another-trial' })
     expect(second.check.stats.independent).toBe(1)
     expect(second.check.stats.attempts).toBe(2)
@@ -1086,6 +1186,7 @@ test('RFC-702 an existing generation is reconciled before launch, absence after 
         production: async () => false,
         choices: async () => [],
         source: async () => null,
+        reviewCase: async () => null,
         existing: async () =>
           exists
             ? {
@@ -1100,6 +1201,7 @@ test('RFC-702 an existing generation is reconciled before launch, absence after 
               }
             : null,
       },
+      caseRepository: async () => null,
       visible: async () => true,
       available: async () => [],
       method: async () => method(),

@@ -4,8 +4,10 @@ import { dirname, join } from 'node:path'
 import { plannedFixture } from './helpers/rfc395V3SwitchFixture'
 import { createSqliteBaseline } from './helpers/persistenceBaseline'
 import { openDb } from './helpers/sqliteDatabase'
+import { composeEpochSwitchMaterial } from '@/bootstrap/conversionRules'
 import { persistenceHead } from '@/bootstrap/persistenceHead'
 import { persistenceSchema, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { composeEpochMigrationCommand } from '@/modules/system-operations/composition/epochMigration'
 import { createMigrationMetaStore } from '@/modules/system-operations/infrastructure/epochSwitch/metaStore'
 import { sqliteHistoryConnection } from '@/platform/persistence/schema/history/connection'
 import { parseSwitchReceipt } from '@/modules/system-operations/domain/epochSwitch/switchReceipt'
@@ -15,7 +17,7 @@ import {
   readGenerationPointerV2,
 } from '@/platform/persistence/generationPointerV2'
 import { settleEpochSwitchBeforePointerReplacement } from '@/modules/system-operations/infrastructure/epochSwitch/pointerReplacement'
-import { classifyEpochInstallation } from '@/modules/system-operations/composition/epochBootAdmission'
+import { classifyEpochInstallation } from '@/modules/system-operations/domain/epochSwitch/classification'
 import { readEpochBootFacts } from '@/modules/system-operations/infrastructure/epochSwitch/bootAdmission'
 
 test('AF-D7 refuses an open rollback window, then completes and records a used switch before pointer replacement', async () => {
@@ -136,6 +138,13 @@ test('BF-D11 a never-activated restore plan names its discard and continuation c
         schemaHistory: persistenceSchemaBinding.history,
         appHome: f.root,
       }),
+    ).rejects.toThrow(`continue with db migration plan ${f.operationId}`)
+    // RFC-739: the command settles the open operation before it looks at the backup, which need not even exist.
+    await expect(
+      composeEpochMigrationCommand(composeEpochSwitchMaterial(), {
+        appHome: f.root,
+        env: {},
+      }).restoreBackup({ artifact: join(f.root, 'no-such-backup.tar.gz') }),
     ).rejects.toThrow(`continue with db migration plan ${f.operationId}`)
     expect(await f.deps.journal.read(f.operationId)).toEqual(journal)
     expect(readFileSync(f.pointerPath)).toEqual(before)

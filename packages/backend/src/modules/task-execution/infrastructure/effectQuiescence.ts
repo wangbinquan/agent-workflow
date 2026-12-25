@@ -912,6 +912,7 @@ async function projectRecoveredCodeHostNodeRunTx(
   ]) {
     await writeNodeRunOutputInTx(tx, resolution.nodeRunId, value, now)
   }
+  // rfc053-allow-direct-status-write -- the code host's recorded answer settles its run in this recovery's transaction
   const projected = await tx
     .update(nodeRuns)
     .set({ status: 'done', finishedAt: now, errorMessage: null, failureCode: null })

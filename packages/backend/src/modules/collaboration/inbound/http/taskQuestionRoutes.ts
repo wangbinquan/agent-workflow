@@ -18,7 +18,8 @@ import type { Actor } from '../../application/ports/actor'
 import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import type { CollaborationRouteOperations } from '../../application/ports/collaborationRouteOperations'
-import { ForbiddenError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
+import { requireTaskActorRole } from '../../application/taskActorRole'
+import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { TASK_QUESTION_CONFLICT } from '../../domain/taskQuestionConflicts'
 import { TASK_QUESTION_OPERATION_REFS } from './operationRefs'
 
@@ -41,14 +42,6 @@ async function loadVisibleTask(
   return access
 }
 
-function requireActorRole(access: Awaited<ReturnType<typeof loadVisibleTask>>): TaskActorRole {
-  if (access.actorRole !== null) return access.actorRole
-  throw new ForbiddenError(
-    'not-task-member',
-    'only task members or an actor with the required global task authority can do this',
-  )
-}
-
 /** Member-gated write entry: 404 if task invisible, 403 if not a member, 404 if
  *  the entry belongs to another task. Returns the role snapshot + actor. */
 async function gateMemberEntry(
@@ -59,7 +52,7 @@ async function gateMemberEntry(
   const entryId = c.req.param('entryId') ?? ''
   const actor = requestPrincipalOf<Actor>(c)
   const access = await loadVisibleTask(operations, taskId, actor)
-  const role = requireActorRole(access)
+  const role = requireTaskActorRole(access.actorRole)
   const entryTaskId = await operations.access.questionTaskId(entryId)
   if (entryTaskId !== taskId) {
     throw new NotFoundError(TASK_QUESTION_CONFLICT.notFound, `task question ${entryId} not found`)
@@ -127,7 +120,7 @@ export function mountTaskQuestionRoutes(app: Hono, operations: CollaborationRout
       const taskId = c.req.param('id')
       const actor = requestPrincipalOf<Actor>(c)
       const access = await loadVisibleTask(operations, taskId, actor)
-      const role = requireActorRole(access)
+      const role = requireTaskActorRole(access.actorRole)
       const body = (await c.req.json().catch(() => ({}))) as {
         title?: unknown
         body?: unknown
@@ -250,7 +243,7 @@ export function mountTaskQuestionRoutes(app: Hono, operations: CollaborationRout
       const taskId = c.req.param('id')
       const actor = requestPrincipalOf<Actor>(c)
       const access = await loadVisibleTask(operations, taskId, actor)
-      const role = requireActorRole(access)
+      const role = requireTaskActorRole(access.actorRole)
       // RFC-132 PR-D' 步骤1 (T8 flag 停读): 统一模型下所有任务都是 deferred-dispatch——
       // batch-dispatch 恒适用（旧 deferred-only 门移除；dispatchTaskQuestions 仍防御性去重）。
       const body = (await c.req.json().catch(() => ({}))) as { entryIds?: unknown }

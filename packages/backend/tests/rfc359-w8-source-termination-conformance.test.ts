@@ -581,17 +581,19 @@ describeEachProvider('RFC-359 W8 —— 源终止参与者在两个引擎上同�
 
     // SQLite 侧在这条「没有活着的 owner」的分支上还会**当场**调一次
     // `finalizeCanceledTaskWithoutDriver`，PG 侧没有那一句。它只是快路径：真正把工作树从盘上
-    // 删掉的是下面这个持久消费者，两个 bootstrap 都接了它（`cli/start.ts` 的两个
-    // `nudgeWorkspacePrune`）。判据因此落在「认领进没进事件、消费者认不认它」，而不是
+    // 删掉的是下面这个持久消费者（`task-workspace-prune-nudge`），会话把它和工作区的收尾接在一起。判据因此落在「认领进没进事件、消费者认不认它」，而不是
     // 「本次调用返回前 `workspace_pruned_at` 有没有落章」——后者会把机制差异读成能力缺口。
     const nudged: string[] = []
     const consumers = createTaskLifecycleDurableConsumerDefinitions({
+      isProductionTask: async () => true,
+      markStatistics: async () => undefined,
       events: { observe: async () => ({}) } as unknown as EventObservationParticipant,
-      closeTerminalGates: async () => {},
+      terminalGates: { run: async () => undefined },
       notifyChildBudget: async () => {},
       notifyExecutionWatch: async () => {},
-      nudgeWorkspacePrune: async (id) => {
-        nudged.push(id)
+      workspaces: {
+        isTaskActive: () => false,
+        finalizeClaimedWorkspace: async (id) => void nudged.push(id),
       },
       enqueueTaskRunDistill: async () => {},
     })

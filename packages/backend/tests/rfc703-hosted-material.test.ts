@@ -79,6 +79,7 @@ test('RFC-702/703 hosted volume adapter freezes only selected bytes and rechecks
       production: async () => true,
       choices: async () => [],
       existing: async () => null,
+      reviewCase: async () => null,
       source: async () => ({
         taskId,
         name: 'ref',
@@ -92,6 +93,7 @@ test('RFC-702/703 hosted volume adapter freezes only selected bytes and rechecks
         mount: 'sub',
       }),
     },
+    caseRepository: unused,
     visible: async () => true,
     read: (id, path) => ws.readDisplay(id, path),
     diff: effects.workspaceReads.gitDiffSnapshot,
@@ -242,6 +244,7 @@ describeEachProvider('RFC-702/703 hosted review journey', (h) => {
       facts: {
         production: async () => true,
         choices: async () => [],
+        reviewCase: async () => null,
         source: async (taskId, repoId) => ({
           taskId,
           repoId,
@@ -270,6 +273,7 @@ describeEachProvider('RFC-702/703 hosted review journey', (h) => {
             : null
         },
       },
+      caseRepository: async () => null,
       visible: async () => true,
       read: (id, path) => ws.readDisplay(id, path),
       diff: workspaces.workspaceReads.gitDiffSnapshot,
@@ -374,20 +378,9 @@ describeEachProvider('RFC-702/703 hosted review journey', (h) => {
       catalog: undefined as never,
       system: undefined as never,
       runtime: undefined as never,
-      visible: runs.visible,
-      reconcile: runs.reconcile,
-      target: async (actor, ref) => (await runs.target(actor, ref)).target,
-      method: async (actor, ref) => (await runs.method(actor, ref)).method,
-      prepare: async (actor, request, ref, input, trialId) =>
-        runs.plan({
-          taskId: 'run-' + trialId,
-          purpose: 'check-trial',
-          sampleId: trialId,
-          input,
-          budget: request.budget,
-          snapshot: await runs.target(actor, request.target),
-          selected: await runs.method(actor, ref),
-        }),
+      runs,
+      designTargets: async () => [],
+      watchDestination: async () => null,
     })
     const { id } = await checks.create(author, {
       repoId: 'repo',
@@ -436,7 +429,7 @@ describeEachProvider('RFC-702/703 hosted review journey', (h) => {
       runs,
       check: checks.confirmed,
       price: async (runtime, model) => ({ runtime, model, priceId: 'price-1', maxRate: 1e-6 }),
-      activeReviewer: async (id) => id === 'reviewer',
+      accounts: { activeUserIds: async (ids) => ids.filter((id) => id === 'reviewer') },
     })
     const input = spec(1)
     input.cases[0]!.checkRef = { id, revision: 2 }

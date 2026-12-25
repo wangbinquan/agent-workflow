@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { sha256Hex } from '@/platform/contracts/hash'
 import type { JsonObject } from '@/platform/contracts/json'
+import type { DatabaseProvisioningReceipt } from '@/platform/persistence/migration/databaseProvisioning'
 import type { AutoUpgradeRecordPort } from '../../application/ports/epochSwitch'
 import {
   foldAutoUpgradeSession,
@@ -10,6 +11,17 @@ import {
 import { EpochOperationIdSchema } from '../../domain/epochSwitch/model'
 import { autoUpgradeRoot, readAutoUpgradeSessions } from '../local/autoUpgradeState'
 import { writeEpochFile } from './fileJournal'
+
+/** A session records the databases allocated for a run once; a repeated allocation answers the same receipt again. */
+export function recordProvisionedOnce(
+  records: AutoUpgradeRecordPort,
+): (receipt: DatabaseProvisioningReceipt) => Promise<void> {
+  return async (receipt) => {
+    const session = (await records.list()).find((s) => s.operationId === receipt.sessionOperationId)
+    if (!session?.records.some((r) => r.kind === 'provisioned' && r.data.runId === receipt.runId))
+      await records.append(receipt.sessionOperationId, 'provisioned', { ...receipt })
+  }
+}
 
 export function createAutoUpgradeRecords(appHome: string): AutoUpgradeRecordPort {
   const root = autoUpgradeRoot(appHome)

@@ -104,6 +104,8 @@ function createMcpDiagnosticsApplication(input: McpDiagnosticsApplicationInput) 
   })
 }
 
+type McpDiagnosticsApplicationUnderTest = ReturnType<typeof createMcpDiagnosticsApplication>
+
 function runtimeTestDependencies(db: PersistenceDb, root: string): McpDiagnosticsApplicationInput {
   const runtimeRegistry = new DrizzleRuntimeRegistryPersistence(db)
   const mcp = mcpBinding(db)
@@ -1717,60 +1719,81 @@ describeEachProvider('RFC-238 MCP runtime test service', (harness) => {
     expect(canceled.session.cleanupState).toBe('complete')
   })
 
-  test('boot safely settles a never-spawned queued turn without quarantining it', async () => {
-    const { db, mcp, root } = await seed(harness.db)
-    const scratchRoot = join(root, 'mcp-runtime-tests', 'queued-session')
-    mkdirSync(scratchRoot, { recursive: true })
-    const hash = (
-      await import('../src/modules/resource-catalog/domain/mcpOperationRevision')
-    ).mcpOperationConfigHashOf(mcp)
-    const { mcpRuntimeTestSessions, mcpRuntimeTestTurns } = tablesOf(db)
-    await insertOne(db, mcpRuntimeTestSessions, {
-      id: 'queued-session',
-      mcpId: mcp.id,
-      ownerUserId: SYSTEM_USER_ID,
-      clientCreateId: 'queued-create',
-      clientCreateDigest: 'a'.repeat(64),
-      status: 'active',
-      mcpConfigHash: hash,
-      runtimeRowId: 'runtime-1',
-      runtimeName: 'claude-code',
-      runtimeProtocol: 'claude-code',
-      runtimeSnapshotJson: '{}',
-      runtimeBinaryPath: '/mock/claude',
-      nativeSessionState: 'pending',
-      inFlightTurnId: 'queued-turn',
-      turnSeq: 1,
-      sessionVersion: 1,
-      scratchRoot,
-      cleanupState: 'not-started',
-      createdAt: 1,
-      updatedAt: 1,
-    })
+  // RFC-739: a daemon session starts the service with `startInSession`: the same recovery, and tests are admitted afterwards.
+  for (const [start, begin] of [
+    ['boot', (service: McpDiagnosticsApplicationUnderTest) => service.start()],
+    ['the start in a daemon session', (service) => service.startInSession()],
+  ] satisfies [string, (service: McpDiagnosticsApplicationUnderTest) => Promise<void>][])
+    test(`${start} safely settles a never-spawned queued turn without quarantining it, then admits new tests`, async () => {
+      const { db, mcp, root } = await seed(harness.db)
+      const scratchRoot = join(root, 'mcp-runtime-tests', 'queued-session')
+      mkdirSync(scratchRoot, { recursive: true })
+      const hash = (
+        await import('../src/modules/resource-catalog/domain/mcpOperationRevision')
+      ).mcpOperationConfigHashOf(mcp)
+      const { mcpRuntimeTestSessions, mcpRuntimeTestTurns } = tablesOf(db)
+      await insertOne(db, mcpRuntimeTestSessions, {
+        id: 'queued-session',
+        mcpId: mcp.id,
+        ownerUserId: SYSTEM_USER_ID,
+        clientCreateId: 'queued-create',
+        clientCreateDigest: 'a'.repeat(64),
+        status: 'active',
+        mcpConfigHash: hash,
+        runtimeRowId: 'runtime-1',
+        runtimeName: 'claude-code',
+        runtimeProtocol: 'claude-code',
+        runtimeSnapshotJson: '{}',
+        runtimeBinaryPath: '/mock/claude',
+        nativeSessionState: 'pending',
+        inFlightTurnId: 'queued-turn',
+        turnSeq: 1,
+        sessionVersion: 1,
+        scratchRoot,
+        cleanupState: 'not-started',
+        createdAt: 1,
+        updatedAt: 1,
+      })
 
-    await insertOne(db, mcpRuntimeTestTurns, {
-      id: 'queued-turn',
-      sessionId: 'queued-session',
-      seq: 1,
-      clientMessageId: 'queued-message',
-      promptText: 'never spawned',
-      status: 'queued',
-      hardDeadlineAt: 600_001,
-      captureState: 'live',
-      createdAt: 1,
-    })
+      await insertOne(db, mcpRuntimeTestTurns, {
+        id: 'queued-turn',
+        sessionId: 'queued-session',
+        seq: 1,
+        clientMessageId: 'queued-message',
+        promptText: 'never spawned',
+        status: 'queued',
+        hardDeadlineAt: 600_001,
+        captureState: 'live',
+        createdAt: 1,
+      })
 
-    const service = createMcpDiagnosticsApplication({
-      ...runtimeTestDependencies(db, root),
-      now: () => 10,
+      const service = createMcpDiagnosticsApplication({
+        ...runtimeTestDependencies(db, root),
+        now: () => 10,
+        runFn: async (opts) => {
+          await opts.eventSink?.setRootSessionId('native-after-start')
+          await opts.eventSink?.markTerminal('complete')
+          return successResult(opts, 'native-after-start')
+        },
+      })
+      await begin(service)
+      const recovered = await service.get(actor, mcp.id, 'queued-session')
+      expect(recovered.status).toBe('ended')
+      expect(recovered.cleanupState).toBe('complete')
+      expect(recovered.turns[0]?.status).toBe('interrupted')
+      expect(existsSync(scratchRoot)).toBe(false)
+
+      const created = await service.create(actor, mcp, {
+        expectedMcpConfigHash: hash,
+        runtimeName: 'test-opencode',
+        message: 'after the start',
+        clientCreateId: 'create-after-start',
+        clientMessageId: 'message-after-start',
+      })
+      await waitFor(
+        async () => (await service.get(actor, mcp.id, created.sessionId)).inFlightTurnId === null,
+      )
     })
-    await service.start()
-    const recovered = await service.get(actor, mcp.id, 'queued-session')
-    expect(recovered.status).toBe('ended')
-    expect(recovered.cleanupState).toBe('complete')
-    expect(recovered.turns[0]?.status).toBe('interrupted')
-    expect(existsSync(scratchRoot)).toBe(false)
-  })
 
   test('boot keeps a proven native session active when a later queued turn never spawned', async () => {
     const { db, mcp, root } = await seed(harness.db)

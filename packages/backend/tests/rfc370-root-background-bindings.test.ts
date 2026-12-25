@@ -51,6 +51,19 @@ function namedVariable(node: ts.Node, name: string): ts.VariableDeclaration {
   expect(found).toHaveLength(1)
   return found[0]!
 }
+/** How the job is started: its `start`, written as a method or as a function valued property. */
+function jobStart(node: ts.Node): ts.MethodDeclaration | ts.ArrowFunction {
+  const found = descendants(
+    node,
+    (item) =>
+      (ts.isMethodDeclaration(item) && item.name.getText(start) === 'start') ||
+      (ts.isArrowFunction(item) &&
+        ts.isPropertyAssignment(item.parent) &&
+        item.parent.name.getText(start) === 'start'),
+  )
+  expect(found).toHaveLength(1)
+  return found[0] as ts.MethodDeclaration | ts.ArrowFunction
+}
 function method(node: ts.Node, name: string): ts.MethodDeclaration {
   const found = descendants(
     node,
@@ -84,23 +97,23 @@ for (const [name, query, listeners] of [
       expect(compact(scheduled[0]!.arguments[0]!, start)).toContain(`configuration:${query},`)
     })
 
-    test('backup and refresh await settings before starting and drain their admitted work', () => {
-      for (const [factory, error] of [
-        ['backupRuntimeFactory', 'scheduled-backup-drain-before-stop'],
-        ['submoduleRefreshRuntimeFactory', 'submodule-refresh-drain-before-stop'],
-      ] as const) {
+    test('backup and refresh await settings before starting and hand their ticker to the shared handle', () => {
+      // RFC-739: that a drain before the stop is refused and that a drain waits for the admitted work is the shared
+      // handle's behaviour now (`rfc739-started-job-handles.test.ts`); here, that it is given what was started.
+      for (const factory of ['backupRuntimeFactory', 'submoduleRefreshRuntimeFactory'] as const) {
         const value = namedVariable(root, factory)
-        const begin = method(value, 'start')
+        expect(compact(value.initializer!, start)).toStartWith(
+          'createStartedDaemonRuntimeHandleFactory({',
+        )
+        const begin = jobStart(value)
         expect(begin.modifiers?.some((item) => item.kind === ts.SyntaxKind.AsyncKeyword)).toBe(true)
-        const drain = method(value, 'drain')
-        const body = compact(drain.body!, start)
-        expect(body).toContain(`if(!stopped)thrownewError('${error}')`)
-        expect(body).toContain('awaitticker.awaitIdle()')
-        expect(body.indexOf(error)).toBeLessThan(body.indexOf('awaitticker.awaitIdle()'))
         expect(compact(value, start)).not.toContain('loadConfig(')
       }
       const backup = namedVariable(root, 'backupRuntimeFactory')
-      expect(compact(backup, start)).toContain(`constcurrent=await${query}.read()`)
+      expect(compact(jobStart(backup).body!, start)).toStartWith('startBackupScheduler({')
+      expect(compact(backup, start)).toContain(
+        `intervalMs:(await${query}.read()).backupIntervalMs,`,
+      )
       expect(compact(backup, start)).not.toContain('loadRetention:')
       // RFC-716: the ticker only keeps the beat (it has no prune mode any more); retention is the maintenance job's,
       // woken after each scheduled backup settles.
@@ -125,7 +138,13 @@ for (const [name, query, listeners] of [
         configuration === undefined ? undefined : compact(configuration.initializer, start),
       ).toBe(query)
       expect(compact(refresh, start)).toContain('ticker.reconfigure().then(()=>undefined)')
-      expect(compact(refresh, start)).toContain('unregister()')
+      // The settings listener is there only while the ticker is: registered after the start, gone before the stop.
+      expect(compact(method(refresh, 'stop').body!, start)).toBe('{unregister()ticker.stop()}')
+      expect(compact(refresh, start)).toContain('awaitIdle:()=>ticker.awaitIdle(),')
+      const begun = compact(jobStart(refresh).body!, start)
+      expect(begun.indexOf('awaitinput.repositoryMirrorRefresh(')).toBeLessThan(
+        begun.indexOf(`${listeners}.register(`),
+      )
       const listener = calls(refresh, start, `${listeners}.register`)
       expect(listener).toHaveLength(1)
       expect(compact(listener[0]!.arguments[0]!, start)).toBe(
@@ -139,7 +158,7 @@ for (const [name, query, listeners] of [
       expect(compact(run, start)).toContain(`(await${query}.read()).taskIdleTimeout`)
       expect(compact(run, start)).not.toContain('loadConfig(')
       const batches = namedVariable(root, 'batchImportRuntimeFactory')
-      const begin = method(batches, 'start')
+      const begin = jobStart(batches)
       expect(begin.modifiers?.some((item) => item.kind === ts.SyntaxKind.AsyncKeyword)).toBe(true)
       expect(compact(begin, start)).toContain(`(await${query}.read()).repoBatchImportRetentionMs`)
       expect(compact(begin, start)).not.toContain('loadConfig(')

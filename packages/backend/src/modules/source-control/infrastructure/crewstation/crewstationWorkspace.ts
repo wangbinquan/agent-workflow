@@ -45,30 +45,39 @@ import {
 import { sha256Hex } from '@/platform/contracts/hash'
 import { createUnavailableWorkspaceGitOperations } from '../unavailableWorkspaceGitOperations'
 import { createHostedWorkspaceLocations } from './workspaceLocations'
+import {
+  releaseTaskImageOf,
+  runningReleaseOf,
+  type WorkspaceReleaseCapabilities,
+} from './workspaceRelease'
 
 /** Source Control owns both parent volumes, all interpretations of their
  * references and every non-node helper command run inside them (§9.2 V2),
  * and the parents' pause / resume / close lifecycle (§9.2 V3). */
 export function composeCrewStationWorkspaceOwner(
-  input: Parameters<typeof createHostedTaskWorkspaces>[0] & {
+  input: Omit<Parameters<typeof createHostedTaskWorkspaces>[0], 'release'> & {
     readonly taskPorts: RepositoryWorkspaceTaskPorts
     readonly secretBox: SecretBox
     readonly commandEnvironment?: (
       operation: string,
     ) => Readonly<Record<string, BusinessEnvironmentValue>> | undefined
-    /** The task image version the running release declares; null while the
-     * platform cannot upgrade a parent's image (§10 V21, CS RFC-043). */
-    readonly taskImage?: () => Promise<string | null>
+    /** What the parents follow of the running release (§10 V21): scratch owners get a parent per release, durable
+     * parents its task image. Null in a maintenance thread, which follows none: it serves the parents that exist. */
+    readonly capabilities: WorkspaceReleaseCapabilities | null
   },
 ) {
-  const workspaces = createHostedTaskWorkspaces(input)
+  const { capabilities } = input
+  const workspaces = createHostedTaskWorkspaces({
+    ...input,
+    ...(capabilities === null ? {} : { release: runningReleaseOf(capabilities) }),
+  })
   // §10 V21: AW task and durable shared owners keep their parent, whose task
   // image follows the release's.
   const imageUpgrades = createHostedWorkspaceImageUpgrades({
     db: input.db,
     api: input.api,
     fence: input.fence,
-    releaseTaskImage: input.taskImage ?? (async () => null),
+    releaseTaskImage: capabilities === null ? async () => null : releaseTaskImageOf(capabilities),
     hasUnsettledCommands: (businessTaskId) => commands.hasUnsettledCommands(businessTaskId),
   })
   const commands = createHostedWorkspaceCommands({

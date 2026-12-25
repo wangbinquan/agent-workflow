@@ -13,7 +13,10 @@ export function composeMaintenanceSystemOperations(input: {
   readonly eventsArchiveContent?: Parameters<
     typeof createEventsArchiveMaintenanceCommand
   >[0]['content']
+  /** The database's own upkeep: a checkpoint, or the platform database's analysis. */
   readonly storage: MaintenanceSystemOperations['storage']
+  /** The content store's: what nothing holds any more. */
+  readonly content: { run(): Promise<Readonly<Record<string, number>>> }
   readonly databaseBackups?: MaintenanceSystemOperations['databaseBackups']
   readonly objectPublications?: MaintenanceSystemOperations['objectPublications']
   readonly logsDir: string
@@ -45,6 +48,11 @@ export function composeMaintenanceSystemOperations(input: {
         }
       },
     }),
-    storage: input.storage,
+    // One job, one receipt with the counters of both. The content is left alone when the database's own upkeep failed.
+    storage: Object.freeze({
+      async run() {
+        return { ...(await input.storage.run()), ...(await input.content.run()) }
+      },
+    }),
   })
 }

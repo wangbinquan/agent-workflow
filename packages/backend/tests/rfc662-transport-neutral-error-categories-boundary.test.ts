@@ -165,9 +165,9 @@ describe('AC-1: platform/errors is free of Hono and DomainError of HTTP statuses
 
   test('no file under platform/errors imports hono', () => {
     // domainErrors, publicError, the category vocabulary (errorCategory), RFC-713's maintenance answer for a request the
-    // application's work admission refused (databaseMaintenance) and the code a failure is logged under (errorCode,
-    // RFC-294 AC-17).
-    expect([...SOURCES.keys()].filter((path) => path.startsWith('platform/errors/')).length).toBe(5)
+    // application's work admission refused (databaseMaintenance), the code a failure is logged under (errorCode,
+    // RFC-294 AC-17) and what a failure says (errorText, RFC-739).
+    expect([...SOURCES.keys()].filter((path) => path.startsWith('platform/errors/')).length).toBe(6)
     expect(honoImports(SOURCES, 'platform/errors/')).toEqual([])
   })
 
@@ -461,6 +461,8 @@ describe('AC-3: every DomainError keeps its HEAD status per code (oracle frozen 
       // + review-body-too-large (413), zip-limit-exceeded + 413 × 1; 1122 → 1123.
       // RFC-738: the use cases of skills say each refusal in one place (skill-in-use 2 → 1, skill-not-found 404 20 → 9,
       // skill-operation-payload-invalid 6 → 1, skill-token-invalid 5 → 1). No status and no code changed.
+      // RFC-739: who is a member of a task is asked in one place per owner instead of once per route group
+      // (not-task-member 403 6 → 2). No status and no code changed.
       // RFC-731: a narrative request says itself that no repository has a base commit or can be opened, before the stored
       // structural diff could answer (task-no-base-commit 409 6 → 7, task-worktree-missing 410 11 → 12). No new code: what a
       // failed generation stores (narrative-*) is data in its row, not an error a request answers.

@@ -12,7 +12,7 @@
 import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { createQuietUpgradeNotice } from '@/bootstrap/autoUpgradeChild'
+import { createQuietUpgradeNotice } from '@/modules/system-operations/infrastructure/local/autoUpgradeChild'
 
 function fixture(options: { quietMs?: number; repeatMs?: number } = {}) {
   let clock = 1_000_000
@@ -118,9 +118,15 @@ test('long durations stay readable: minutes with seconds, hours with minutes', (
 })
 
 test('the parent of the upgrade child announces the upgrade, relays through the notice and stops its timer', () => {
-  // `runAutoUpgradeChild` spawns this binary's own CLI and cannot run inside a unit test; the
-  // release-upgrade matrix runs it for real. This pins the wiring the cases above depend on.
-  const text = readFileSync(join(import.meta.dir, '../src/bootstrap/autoUpgradeChild.ts'), 'utf8')
+  // What `runAutoUpgradeChild` says and relays is run in `rfc739-upgrade-child`; the notice itself comes after fifteen
+  // seconds of silence, too long for a unit test. This pins the wiring the cases above depend on.
+  const text = readFileSync(
+    join(
+      import.meta.dir,
+      '../src/modules/system-operations/infrastructure/local/autoUpgradeChild.ts',
+    ),
+    'utf8',
+  )
   expect(text).toContain("'[db migration] automatic database upgrade started: ")
   expect(text).toContain('const quiet = createQuietUpgradeNotice({ now: Date.now, write: line })')
   expect(text).toContain('tick: () => quiet.tick(),')

@@ -86,6 +86,17 @@ export const CrewStationEventSourcesSchema = z.array(
 )
 export type CrewStationEventSource = z.infer<typeof CrewStationEventSourcesSchema>[number]
 
+/** `AW_EVENT_SOURCES` checked against the subscriptions the manifest declares (`AW_EVENT_TYPE_IDS`); RFC-739: read here,
+ * the hosted deployment profile only hands the two texts over. */
+export function readCrewStationEventSources(text: {
+  readonly sources: string | undefined
+  readonly eventTypeIds: string | undefined
+}): readonly CrewStationEventSource[] {
+  const sources = validateCrewStationEventSources(JSON.parse(text.sources ?? '[]'))
+  validateCrewStationEventSubscriptions(sources, JSON.parse(text.eventTypeIds ?? '[]'))
+  return sources
+}
+
 /** The manifest renderer injects the subscribed ids independently from the
  * mutable source configuration. A missing or extra binding fails before DB
  * startup instead of silently leaving an event family undeliverable. */

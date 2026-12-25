@@ -78,6 +78,11 @@ function fixture(harness: ProviderDatabaseHarness) {
     // RFC-431: the application graph receives the standalone profile's selections.
     ...standaloneSelections({ appHome }),
     requiredProvider: null,
+    digitalEmployeeTypePackageDriftPolicy: 'reject',
+    dbPath: join(appHome, 'db.sqlite'),
+    recoveryProof: async () => {
+      throw new Error('this fixture recovers no predecessor')
+    },
     deploymentKind: 'standalone',
     frontendMarker: null,
     log: createLogger('rfc391-test'),

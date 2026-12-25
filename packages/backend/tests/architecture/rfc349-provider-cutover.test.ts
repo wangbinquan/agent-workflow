@@ -57,10 +57,11 @@ const PROVIDER_SPECIFIC_BUSINESS_DEPENDENCY_DEBT = [
 
 /** Only these roots may resolve the durable provider generation. */
 const PROVIDER_SELECTION_SITES = [
-  // RFC-734: `migration-report` and `db compact` selected in `cli/` until bootstrap handed them a ready function.
-  'packages/backend/src/bootstrap/commandBootstraps.ts',
   'packages/backend/src/bootstrap/daemonStart.ts',
   'packages/backend/src/modules/system-operations/infrastructure/local/doctorDiagnostics.ts',
+  // RFC-734 / RFC-739: `migration-report` selected in `cli/`, then in its command bootstrap; it is handed an open database.
+  'packages/backend/src/modules/system-operations/infrastructure/local/installedDatabase.ts',
+  // RFC-734: `db compact` selected in `cli/` until bootstrap handed it a ready function.
   'packages/backend/src/platform/persistence/offlineCompaction.ts',
 ] as const
 
@@ -398,13 +399,19 @@ describe('RFC-349 provider cutover', () => {
 
     expect(source).not.toMatch(SQLITE_CLIENT_IMPORT) // user/package/ops share provider bootstrap
     expect(source).not.toMatch(/\bopenDb\s*\(/)
-    // RFC-427: the command bootstraps moved from `main.ts` to bootstrap/; the same rule follows them.
+    // RFC-427: the command bootstraps moved from `main.ts` to bootstrap/; the same rule follows them. RFC-734 / RFC-739:
+    // and the report's database, which system-operations opens as it is installed (`cli/migrationReport.ts` only prints).
     const bootstraps = unit('packages/backend/src/bootstrap/commandBootstraps.ts').text
-    expect(bootstraps).not.toMatch(SQLITE_CLIENT_IMPORT)
-    expect(bootstraps).not.toMatch(/\bopenDb\s*\(/)
+    const installed = unit(
+      'packages/backend/src/modules/system-operations/infrastructure/local/installedDatabase.ts',
+    ).text
+    for (const text of [bootstraps, installed]) {
+      expect(text).not.toMatch(SQLITE_CLIENT_IMPORT)
+      expect(text).not.toMatch(/\bopenDb\s*\(/)
+    }
     expect(bootstraps).toContain('prepareDatabaseProviderForBoot')
-    // RFC-734: the report's database is resolved here too; its handler (`cli/migrationReport.ts`) only prints.
-    expect(bootstraps).toContain('resolveDatabaseProviderRuntime({')
+    expect(bootstraps).toContain('await openInstalledDatabase(')
+    expect(installed).toContain('resolveDatabaseProviderRuntime({ ...options,')
     expect(source).toContain('migrationReportCommand')
   })
 

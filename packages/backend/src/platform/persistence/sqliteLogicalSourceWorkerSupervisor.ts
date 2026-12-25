@@ -3,6 +3,7 @@ import type { SchemaHistoryRuntime } from './schema/history/runtime'
 // There is deliberately no main-thread fallback: a missing or failed Worker
 // stops migration instead of turning a data-plane operation into UI latency.
 
+import { workerEntry } from '@/platform/execution/workerEntry'
 import type { CanonicalLogicalValue } from './logicalDatabaseArtifact'
 import type { LogicalSchemaContract, LogicalTableContract } from './schemaContract'
 import {
@@ -16,8 +17,6 @@ import {
   type SqliteLogicalSourceWorkerEvent,
   type SqliteLogicalSourceWorkerRequest,
 } from './sqliteLogicalSourceProtocol'
-
-declare const AW_COMPILED_BUILD: boolean | undefined
 
 export interface SqliteLogicalSourceWorkerLike {
   onmessage: ((event: MessageEvent<unknown>) => void) | null
@@ -37,10 +36,10 @@ export interface SqliteLogicalSourceWorkerOptions {
   readonly clearTimer?: (handle: unknown) => void
 }
 
-const SQLITE_LOGICAL_SOURCE_WORKER_ENTRY =
-  typeof AW_COMPILED_BUILD === 'boolean' && AW_COMPILED_BUILD
-    ? './platform/persistence/sqliteLogicalSourceWorker.ts'
-    : new URL('./sqliteLogicalSourceWorker.ts', import.meta.url).href
+const SQLITE_LOGICAL_SOURCE_WORKER_ENTRY = workerEntry({
+  compiled: './platform/persistence/sqliteLogicalSourceWorker.ts',
+  source: new URL('./sqliteLogicalSourceWorker.ts', import.meta.url),
+})
 
 const DEFAULT_FACTORY = (): SqliteLogicalSourceWorkerLike =>
   new Worker(SQLITE_LOGICAL_SOURCE_WORKER_ENTRY) as unknown as SqliteLogicalSourceWorkerLike

@@ -34,6 +34,7 @@ import type { RepositoryRevisionContent } from '@/modules/source-control/public/
 import type { TaskInsightSnapshot } from '@/modules/task-execution/public/types'
 import { createChangeNarrativeGeneration } from '@/modules/task-execution/infrastructure/changeNarrativeGeneration'
 import { composeSystemRuntimeSnapshotParticipant } from '@/modules/runtime-management/composition/systemRuntimeSnapshot'
+import { requireTaskActorRole } from '@/modules/collaboration/application/taskActorRole'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 
 import { insertOne } from '@/platform/persistence/singleInsert'
@@ -81,7 +82,7 @@ import { computeContentDigest } from '../src/modules/workspace-insight/domain/st
 import { emptySystemAgentOutputEvidence } from '@/modules/task-execution/application/systemAgentRun'
 import type { SystemAgentRunResult } from '@/modules/task-execution/infrastructure/local/nativeSystemAgentRun'
 import { getTask } from './helpers/taskDetailRead'
-import { DomainError, ForbiddenError } from '@/platform/errors/domainErrors'
+import { DomainError } from '@/platform/errors/domainErrors'
 import type { ApplicationWork, ApplicationWorkControl } from '@/platform/contracts/applicationWork'
 import { createApplicationWork } from '@/platform/background/applicationWork'
 import { taskActorRole } from './helpers/taskMembership'
@@ -354,14 +355,10 @@ describeEachProvider('triggerChangeNarrative', (harness) => {
       pause: (ms) => Bun.sleep(ms),
       log: createLogger('change-narrative-test'),
       workspace: localCodeReviewReads(createTaskInsightSnapshotQuery(db)),
-      // RFC-674: as the daemon binds it (`bootstrap/daemonHttpComposition.ts`): no answer-rights role → 403.
-      async requireMember(actor, taskId) {
-        if ((await taskActorRole(db, actor, taskId)) === null)
-          throw new ForbiddenError(
-            'not-task-member',
-            'only task members or an actor with the required global task authority can do this',
-          )
-      },
+      // RFC-674: as the daemon binds it (`bootstrap/daemonHttpComposition.ts`): no answer-rights role → 403, by
+      // collaboration's own rule (RFC-739).
+      requireMember: async (actor, taskId) =>
+        void requireTaskActorRole(await taskActorRole(db, actor, taskId)),
       // RFC-730: the registry the daemon binds (the runtime snapshot and the narrative run both read it).
       registry: { resolveRuntimeByName: (name) => resolveRuntimeByName(runtimes, name) },
     }

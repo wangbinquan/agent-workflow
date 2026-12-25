@@ -492,3 +492,16 @@ export function createCodeHistoryIndexCommands(input: {
     },
   })
 }
+
+/** The maintenance command: what is installed decides what there is to rebuild, so it is read first. */
+export async function rebuildCodeHistoryIndex(input: {
+  readonly db: PersistenceDb
+  readonly content: Pick<ContentStore, 'read'>
+  readonly readInstallation: (
+    db: PersistenceDb,
+  ) => Promise<{ readonly history: CodeHistoryInstallation }>
+}): Promise<CodeHistoryIndexBuildReceipt> {
+  const { db, content } = input
+  const { history } = await input.readInstallation(db)
+  return await createCodeHistoryIndexCommands({ db, content, installation: history }).rebuild()
+}

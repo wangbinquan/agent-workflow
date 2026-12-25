@@ -205,7 +205,7 @@ test('in automatic mode a registered-missing receipt is left alone even when its
 
 test('the content inventory adapter hands the resolution to the platform inventory', async () => {
   const { manifest, receipts } = await scenario()
-  const adapter = createContentInventoryAdapter()
+  const adapter = createContentInventoryAdapter({ objects: null, handOver: false })
   const reasons = async (resolution?: ConversionResolution) =>
     (
       await (

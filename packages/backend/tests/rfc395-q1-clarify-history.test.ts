@@ -2,11 +2,13 @@ import { humanGateBadgeViewer } from '@/modules/collaboration/application/humanG
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
 import { composeCollaborationTaskRolePolicy } from '@/modules/resource-catalog/composition'
 import { initializeClarifyHistory } from '@/modules/collaboration/composition/clarifyHistory'
+import { primeClarifyHistory } from '@/modules/collaboration/infrastructure/clarifyHistoryProjection'
 import { readClarifyHistory } from '@/modules/collaboration/infrastructure/clarifyHistoryProjection'
 import { expect, test } from 'bun:test'
 import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { eq, sql } from 'drizzle-orm'
 import { describeEachProvider } from './helpers/eachProvider'
+import { recordedLog, type RecordedLogLine } from './helpers/recordedLog'
 import {
   workflowFixture,
   taskFixture,
@@ -120,7 +122,7 @@ describeEachProvider('RFC-395 Q-1 disposition history projection', (h) => {
   }
   test('history detail/list/export/access retain answers, drafts and attribution without activating a round', async () => {
     const { bytes } = await seed()
-    await initializeClarifyHistory(h.db)
+    await primeClarifyHistory(h.db)
     const detail = ClarifyRoundSchema.parse(
       await getClarifyRoundDetail(h.db, taskExecutionParticipants, 'carrier'),
     )
@@ -177,16 +179,45 @@ describeEachProvider('RFC-395 Q-1 disposition history projection', (h) => {
   test('missing archive bytes are a conversion defect, not an empty history result', async () => {
     const { meta } = await seed()
     await rawRows(h.db, sql`DELETE FROM ${meta('migration_archives')} WHERE run_id = 'q1-run'`)
-    await expect(initializeClarifyHistory(h.db)).rejects.toThrow('disposition-archive-missing:key')
+    await expect(primeClarifyHistory(h.db)).rejects.toThrow('disposition-archive-missing:key')
     await expect(readDispositionArchives(h.db, 'clarify_rounds')).rejects.toThrow(
       'disposition-archive-missing:key',
     )
   })
 
+  // RFC-739: what a start makes of the same failure. It is said once and stops nothing; the next read loads the index again.
+  test('a start that cannot load the history says so and goes on, and the next read tries again', async () => {
+    const { meta } = await seed()
+    const archiveIsKeptAs = (ref: string) =>
+      rawRows(
+        h.db,
+        sql`UPDATE ${meta('migration_archives')} SET archive_ref = ${ref} WHERE run_id = 'q1-run'`,
+      )
+    const log = recordedLog()
+
+    await archiveIsKeptAs('elsewhere')
+    await initializeClarifyHistory(h.db, log)
+    const said: RecordedLogLine[] = [
+      {
+        level: 'warn',
+        message: 'clarify history initialization failed; reads will retry',
+        fields: { error: 'disposition-archive-missing:key' },
+      },
+    ]
+    expect(log.lines).toEqual(said)
+
+    await archiveIsKeptAs('archive')
+    const history = await readClarifyHistory(h.db, taskExecutionParticipants, { taskId: 't' })
+    expect(history.map((round) => round.id)).toEqual(['archived-round'])
+    // A start that can load it says nothing.
+    await initializeClarifyHistory(h.db, log)
+    expect(log.lines).toEqual(said)
+  })
+
   // BF-D22: a converted installation must keep the RFC-311 poll cost and SQL window.
   test('BF-D22 inbox status and kind eliminate unmatched history before any live checks', async () => {
     await seed()
-    await initializeClarifyHistory(h.db)
+    await primeClarifyHistory(h.db)
     for (const filter of [
       {},
       { status: 'awaiting_human' },
@@ -243,7 +274,7 @@ describeEachProvider('RFC-395 Q-1 disposition history projection', (h) => {
         createdAt,
       })
     }
-    await initializeClarifyHistory(h.db)
+    await primeClarifyHistory(h.db)
     for (const status of ['answered', 'all'] as const) {
       const recording = h.recordStatements()
       try {
@@ -270,9 +301,7 @@ describeEachProvider('RFC-395 Q-1 disposition history projection', (h) => {
     for (const mode of ['lazy', 'initialized'] as const) {
       await rawRows(h.db, sql`DELETE FROM ${meta('migration_archives')} WHERE run_id = 'q1-run'`)
       // Re-admit the restored harness connection before exercising each load path.
-      await expect(initializeClarifyHistory(h.db)).rejects.toThrow(
-        'disposition-archive-missing:key',
-      )
+      await expect(primeClarifyHistory(h.db)).rejects.toThrow('disposition-archive-missing:key')
       if (mode === 'lazy')
         await expect(readClarifyHistory(h.db, taskExecutionParticipants)).rejects.toThrow(
           'disposition-archive-missing:key',
@@ -305,7 +334,7 @@ describeEachProvider('RFC-395 Q-1 disposition history projection', (h) => {
       h.db,
       sql`UPDATE ${meta('migration_archives')} SET bytes = ${malformed}, byte_size = ${malformed.length} WHERE run_id = 'q1-run'`,
     )
-    await expect(initializeClarifyHistory(h.db)).rejects.toThrow('clarify-history-identity-missing')
+    await expect(primeClarifyHistory(h.db)).rejects.toThrow('clarify-history-identity-missing')
     await expect(readClarifyHistory(h.db, taskExecutionParticipants)).rejects.toThrow(
       'clarify-history-identity-missing',
     )
@@ -338,7 +367,7 @@ describeEachProvider('RFC-395 Q-1 disposition history projection', (h) => {
 
   test('AF-D20 fresh runtime primes once without touching archives; every hot path keeps its bound', async () => {
     const initialization = h.recordStatements()
-    await initializeClarifyHistory(h.db)
+    await primeClarifyHistory(h.db)
     initialization.stop()
     expect(initialization.statements).toHaveLength(1)
     expect(initialization.statements[0]?.sql).toContain('migration_row_dispositions')
@@ -440,7 +469,7 @@ describeEachProvider('RFC-395 Q-1 disposition history projection', (h) => {
       sql`UPDATE ${meta('generations')} SET run_id = NULL, source_generation_id = 'q1-parent' WHERE state = 'active'`,
     )
     const initialization = h.recordStatements()
-    await initializeClarifyHistory(h.db)
+    await primeClarifyHistory(h.db)
     initialization.stop()
     expect(initialization.statements).toHaveLength(2)
     expect(
@@ -526,7 +555,7 @@ describeEachProvider('RFC-395 Q-1 disposition history projection', (h) => {
         )}`,
       )
     }
-    await initializeClarifyHistory(h.db)
+    await primeClarifyHistory(h.db)
     const admin = buildActor({
       user: {
         id: 'admin',
@@ -559,7 +588,7 @@ describeEachProvider('RFC-395 Q-1 disposition history projection', (h) => {
       .values({ id: 'owner', username: 'owner', displayName: 'owner', createdAt: 1, updatedAt: 1 })
       .onConflictDoNothing()
     await patchTaskFixture(h.db, { id: 't' }, { status: 'awaiting_human', ownerUserId: 'owner' })
-    await initializeClarifyHistory(h.db)
+    await primeClarifyHistory(h.db)
     const actor = (id: string, role: 'user' | 'admin' = 'user') =>
       buildActor({
         user: { id, username: id, displayName: id, role, status: 'active' },

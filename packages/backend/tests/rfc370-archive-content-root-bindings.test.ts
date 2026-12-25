@@ -43,6 +43,15 @@ function calls(node: ts.Node, file: ts.SourceFile, name: string): ts.CallExpress
 const compact = (node: ts.Node, file: ts.SourceFile): string =>
   node.getText(file).replace(/\s/g, '')
 
+/** RFC-739: the start's recovery is the module's; what is handed to it is the command the routes use. */
+function expectRecoveryOfTheSelectedArchive(root: ts.Node, file: ts.SourceFile): void {
+  const recovery = calls(root, file, 'recoverTaskArchivesAtBoot')
+  expect(recovery).toHaveLength(1)
+  expect(compact(recovery[0]!.arguments[0]!, file)).toContain(
+    'archive:taskExecutionProvider.archive,',
+  )
+}
+
 const start = source('bootstrap/daemonStart.ts')
 const pg = source('bootstrap/daemonApplication.ts')
 const server = source('bootstrap/httpRoutes.ts')
@@ -76,7 +85,7 @@ test('daemon selected archive binding survives provider creation and re-composit
   expect(http).toHaveLength(1)
   expect(compact(http[0]!.arguments[0]!, start)).toContain('taskExecution:taskExecutionModules,')
   expect(compact(owner, owner)).toContain('taskArchiveMaintenance:taskExecutionProvider.archive,')
-  expect(calls(sqlite, start, 'taskExecutionProvider.archive.recover')).toHaveLength(1)
+  expectRecoveryOfTheSelectedArchive(sqlite, start)
 })
 
 test('both provider aggregates use the selected binding with their original database client', () => {
@@ -106,7 +115,7 @@ test('PostgreSQL boot and HTTP retain the same selected command', () => {
   const http = calls(root, pg, 'composeProviderAppComposition')
   expect(http).toHaveLength(1)
   expect(compact(http[0]!.arguments[0]!, pg)).toContain('taskExecution:taskExecutionModules,')
-  expect(calls(root, pg, 'taskExecutionProvider.archive.recover')).toHaveLength(1)
+  expectRecoveryOfTheSelectedArchive(root, pg)
 })
 
 test('the shared HTTP archive uses the bundle command without rebuilding the selected content', () => {

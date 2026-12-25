@@ -56,6 +56,7 @@ describeEachProvider('RFC-370 real purpose root content', (harness) => {
     let configurations = 0
     const binding: RequirementAdapterBinding = {
       effects,
+      staging: content.staging,
       configurationFor(configured) {
         expect(this).toBe(requirement)
         expect(configured.purpose).toBe('requirement-source')
@@ -64,11 +65,7 @@ describeEachProvider('RFC-370 real purpose root content', (harness) => {
         return configuration
       },
     }
-    const requirement = {
-      ...binding,
-      staging: content.staging,
-      documentCommands: content.documents,
-    }
+    const requirement = { ...binding, documentCommands: content.documents }
     const materializer = createSelectedRequirementMaterializer({
       store: fx.store,
       snapshots: fx.snapshots,

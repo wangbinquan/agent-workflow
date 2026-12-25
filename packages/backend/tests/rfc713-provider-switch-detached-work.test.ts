@@ -885,12 +885,12 @@ describeEachProvider('RFC-713 I-16: the runtime-test pause for a provider switch
   }, 30_000)
 
   test('a budget that runs out ends a capped pause but not a provider switch’s (no cap of its own)', async () => {
-    // Control: with every budget timer elapsing at once, the old capped pause (30 s, the default) answers at once.
+    // Control: with every budget timer elapsing at once, a shutdown's pause (30 s, the default) answers at once.
     const cappedTimers = { budgetsElapse: false }
     const capped = await runningTurn(600, 'budget-capped', cappedTimers)
     cappedTimers.budgetsElapse = true
     const cappedStart = performance.now()
-    await capped.service.pause(30_000)
+    await capped.service.pauseFor('daemon-shutdown')
     expect(capped.settledAt()).toBeNull()
     expect(performance.now() - cappedStart).toBeLessThan(400)
     await waitFor(() => capped.settledAt() !== null)
@@ -903,17 +903,22 @@ describeEachProvider('RFC-713 I-16: the runtime-test pause for a provider switch
     await capped.service.stop(1_000)
   }, 30_000)
 
-  test('a provider switch’s pause outlasts any budget timer: it ends only when the aborted turn has settled', async () => {
-    const timers = { budgetsElapse: false }
-    const uncapped = await runningTurn(600, 'budget-uncapped', timers)
-    timers.budgetsElapse = true
-    const start = performance.now()
-    await uncapped.service.pause(null)
-    expect(uncapped.settledAt()).not.toBeNull()
-    expect(performance.now() - start).toBeGreaterThanOrEqual(550)
-    timers.budgetsElapse = false
-    await uncapped.service.stop(1_000)
-  }, 30_000)
+  // RFC-739: which stop waits how long is the service's own answer; the daemon session only passes the reason on.
+  for (const [name, reason] of [
+    ['a provider switch’s pause', 'provider-switch'],
+    ['a pause that names no reason', undefined],
+  ] as const)
+    test(`${name} outlasts any budget timer: it ends only when the aborted turn has settled`, async () => {
+      const timers = { budgetsElapse: false }
+      const uncapped = await runningTurn(600, `budget-uncapped-${reason}`, timers)
+      timers.budgetsElapse = true
+      const start = performance.now()
+      await uncapped.service.pauseFor(reason)
+      expect(uncapped.settledAt()).not.toBeNull()
+      expect(performance.now() - start).toBeGreaterThanOrEqual(550)
+      timers.budgetsElapse = false
+      await uncapped.service.stop(1_000)
+    }, 30_000)
 
   test('a reconcile a timer started is awaited by the pause', async () => {
     const { root } = await seedRuntimeTest(harness.db)
@@ -957,15 +962,12 @@ describeEachProvider('RFC-713 I-16: the runtime-test pause for a provider switch
 })
 
 describe('RFC-713 I-16: the daemon binding of the runtime-test pause', () => {
-  test('a provider-switch (or unnamed) stop pauses with no cap of its own; a shutdown keeps the 30 s cap', () => {
-    const session = readFileSync(
-      join(import.meta.dir, '..', 'src', 'bootstrap', 'daemonSession.ts'),
-      'utf8',
-    ).replace(/\s+/g, ' ')
-    expect(session).toContain(
-      "pause: (reason) => runtime.mcpRuntimeTests.pause(reason === 'daemon-shutdown' ? undefined : null),",
+  test('the reason of a stop reaches the service: the session hands it over as it is, and the runtime passes it on', () => {
+    const read = (file: string) => readFileSync(join(import.meta.dir, '..', 'src', file), 'utf8')
+    expect(read('bootstrap/daemonSession.ts')).toContain('service: runtime.mcpRuntimeTests,')
+    expect(read('modules/resource-catalog/composition/mcpDiagnostics.ts')).toMatch(
+      /pause: \(reason\?: [^)]+\) => application\.pauseFor\(reason\),/,
     )
-    expect(session).not.toContain('pause: () => runtime.mcpRuntimeTests.pause(),')
   })
 })
 
@@ -1563,7 +1565,7 @@ describeEachProvider(
           },
         },
         texts: createProcessTexts(sources),
-        schedule: async () => 'manual',
+        configuration: { read: async () => ({}) },
         activity: createSubjectActivity(sources),
         clock: () => clock.now,
       })

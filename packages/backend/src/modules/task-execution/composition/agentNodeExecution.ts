@@ -231,7 +231,6 @@ export function createAgentNodeExecutionPorts(state: TaskMechanicsState): AgentN
           taskId: state.taskId,
           binding: isolatedRunBinding(state),
           isoKeyRunId,
-          canonRepos: state.repos,
           log: log ?? state.log,
         }),
       persistIsoBase: (nodeRunId, handle) =>

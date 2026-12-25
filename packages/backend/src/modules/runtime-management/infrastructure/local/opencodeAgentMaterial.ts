@@ -1,4 +1,4 @@
-import { compileLegacyNativeAgentMaterial } from './legacyAgentMaterialBinding'
+import { compileNativeAgentMaterial } from './nativeAgentMaterialBinding'
 // The part of the opencode driver that touches this machine's file system: what a spawn needs on disk and reads back.
 import type {
   AgentInjectionSpecV1,
@@ -353,7 +353,7 @@ export const opencodeLocalAgentMaterial = {
   // Byte parity with the legacy paths is the contract; the parity suite
   // (rfc282-b1a) is live while both paths exist.
   async buildSpawn(ctx: AgentSpawnContext): Promise<AgentSpawnPlan> {
-    return compileLegacyNativeAgentMaterial({
+    return compileNativeAgentMaterial({
       protocol: 'opencode',
       context: ctx,
       buildNative: buildOpencodeNativeMaterial,

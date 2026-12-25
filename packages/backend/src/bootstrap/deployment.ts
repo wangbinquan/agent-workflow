@@ -8,56 +8,32 @@
 // RFC-427: the mode is read once, by `selectDeployment`; `migrate` and the two
 // hosted verification commands are operations of the selected deployment, and
 // an operation a deployment does not offer fails with one error type.
-import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
-import { composeCrewStationRestoreNormalization, composeCrewStationProfile } from './crewstation'
+//
+// RFC-739: what the mode may be, the refusal, and the steps of the hosted
+// commands are system-operations'. The commands that need the converter load it
+// when they run: no deployment reaches it at its start.
+import { composeHostedDatabaseCommands } from '@/modules/system-operations/composition/databaseMigrateCommand'
 import {
-  composeCrewStationMigrationInstallation,
-  crewStationDatabaseConfig,
-  readCrewStationDatabaseEnvironment,
-  prepareCrewStationDatabase,
-} from '@/modules/system-operations/composition/crewstationDeployment'
-import { verifyCrewStationDatabaseRestore } from '@/modules/system-operations/composition'
-import { prepareManualDatabaseMigration } from '@/modules/system-operations/composition/manualDatabaseMigration'
+  readDeploymentMode,
+  unavailableOperation,
+} from '@/modules/system-operations/composition/deploymentMode'
+import { composeCrewStationProfile, composeCrewStationRestoreNormalization } from './crewstation'
 import type { Deployment, DeploymentKind } from './deploymentProfile'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from './persistenceSchema'
 import { composeStandaloneProfile } from './standalone'
 
 export type DeploymentMode = DeploymentKind
 
 type DeploymentEnvironment = Readonly<Record<string, string | undefined>>
 
-export class DeploymentModeError extends Error {
-  constructor(value: string) {
-    super(`AW_DEPLOYMENT_MODE must be "standalone" or "crewstation", got ${JSON.stringify(value)}`)
-    this.name = 'DeploymentModeError'
-  }
-}
-
-/** RFC-427: the one refusal for an operation the selected deployment does not offer. */
-export class DeploymentOperationUnavailableError extends Error {
-  constructor(operation: string, required: string) {
-    super(`${operation} requires ${required} deployment`)
-    this.name = 'DeploymentOperationUnavailableError'
-  }
-}
-
-export function readDeploymentMode(env: DeploymentEnvironment): DeploymentMode {
-  const value = env.AW_DEPLOYMENT_MODE?.trim() ?? ''
-  if (value === '' || value === 'standalone') return 'standalone'
-  if (value === 'crewstation') return 'crewstation'
-  throw new DeploymentModeError(value)
+const DEPLOYMENTS: Readonly<Record<DeploymentMode, (env: DeploymentEnvironment) => Deployment>> = {
+  standalone: standaloneDeployment,
+  crewstation: crewStationDeployment,
 }
 
 /** The selected deployment; the only place that reads the deployment mode. */
 export function selectDeployment(env: DeploymentEnvironment): Deployment {
-  return readDeploymentMode(env) === 'standalone'
-    ? standaloneDeployment()
-    : crewStationDeployment(env)
-}
-
-function unavailable(operation: string, required: string): () => Promise<never> {
-  return async () => {
-    throw new DeploymentOperationUnavailableError(operation, required)
-  }
+  return DEPLOYMENTS[readDeploymentMode(env)](env)
 }
 
 function standaloneDeployment(): Deployment {
@@ -65,12 +41,9 @@ function standaloneDeployment(): Deployment {
     kind: 'standalone',
     profile: async () => composeStandaloneProfile(),
     /** `agent-workflow migrate`: the local recovery path. */
-    async migrate() {
-      const { migrateCommand } = await import('./migrate')
-      return await migrateCommand()
-    },
-    verifyDatabaseRestore: unavailable('database restore verification', 'CrewStation'),
-    verifyDatabaseMigration: unavailable('database migration verification', 'CrewStation'),
+    migrate: () => import('./migrate').then((command) => command.migrateCommand()),
+    verifyDatabaseRestore: unavailableOperation('database restore verification', 'CrewStation'),
+    verifyDatabaseMigration: unavailableOperation('database migration verification', 'CrewStation'),
   } satisfies Deployment)
 }
 
@@ -80,80 +53,22 @@ function standaloneDeployment(): Deployment {
  * verified runtime is then handed to that boot.
  */
 function crewStationDeployment(env: DeploymentEnvironment): Deployment {
+  const loadSwitchJob = () =>
+    import('./epochSwitchProgram').then((program) => program.composeHostedSwitchJob(env))
+  const databaseCommands = () =>
+    composeHostedDatabaseCommands({
+      contract: getLogicalSchemaContract(),
+      liveSchema: persistenceSchemaBinding,
+      env,
+      normalization: composeCrewStationRestoreNormalization(),
+      loadSwitchJob,
+    })
   return Object.freeze({
     kind: 'crewstation',
     profile: () => composeCrewStationProfile(env),
-    migrate: () => migrateCrewStation(env),
-    verifyDatabaseRestore: () => verifyCrewStationRestore(env),
-    async verifyDatabaseMigration() {
-      const { verifyHostedEpochSwitch } = await import('./epochMigrationHosted')
-      const { composeHostedEpochJobEntry } = await import('./epochMigrationHostedEntry')
-      return verifyHostedEpochSwitch(env, composeHostedEpochJobEntry(env))
-    },
+    /** `agent-workflow migrate`: the platform's release migration Job. */
+    migrate: () => databaseCommands().migrate(),
+    verifyDatabaseRestore: () => databaseCommands().verifyRestore(),
+    verifyDatabaseMigration: () => loadSwitchJob().then((job) => job.verify()),
   } satisfies Deployment)
-}
-
-/** `agent-workflow migrate` on CrewStation: the hosted release migration Job, or a manual migration. */
-async function migrateCrewStation(
-  env: DeploymentEnvironment,
-): Promise<{ readonly output: string }> {
-  if (env.CS_DATABASE_MIGRATION_OPERATION_ID) {
-    const { composeHostedEpochJobEntry } = await import('./epochMigrationHostedEntry')
-    const { runHostedEpochSwitchJob, restoreHostedEpoch1Backup } =
-      await import('./epochMigrationHosted')
-    const deps = composeHostedEpochJobEntry(env)
-    return {
-      output: env.CS_DATABASE_RESTORE_REFERENCE
-        ? await restoreHostedEpoch1Backup(env, deps)
-        : await runHostedEpochSwitchJob(env, deps),
-    }
-  }
-  const environment = readCrewStationDatabaseEnvironment(env)
-  const prepared = await prepareManualDatabaseMigration(
-    getLogicalSchemaContract(),
-    persistenceSchemaBinding,
-    {
-      kind: 'selected',
-      configuration: {
-        read: () => crewStationDatabaseConfig(env),
-        write: () => {
-          throw new Error('the CrewStation database connection is provided by the platform')
-        },
-      },
-      installation: composeCrewStationMigrationInstallation(
-        getLogicalSchemaContract(),
-        persistenceSchemaBinding,
-        environment,
-        env,
-        composeCrewStationRestoreNormalization(),
-      ),
-    },
-  )
-  try {
-    return { output: prepared.describeSchemaOutcome() }
-  } finally {
-    await prepared.runtime.close()
-  }
-}
-
-async function verifyCrewStationRestore(env: DeploymentEnvironment): Promise<string> {
-  const environment = readCrewStationDatabaseEnvironment(env)
-  const prepared = await prepareCrewStationDatabase({
-    contract: getLogicalSchemaContract(),
-    liveSchema: persistenceSchemaBinding,
-    environment,
-    env,
-    schema: 'verify',
-  })
-  await prepared.runtime.close()
-  const receipt = await verifyCrewStationDatabaseRestore({
-    contract: getLogicalSchemaContract(),
-    environment,
-    env,
-    // RFC-718: the receipt is derived from facts — the owners the restore Job binds must have normalized the database.
-    requiredNormalization: composeCrewStationRestoreNormalization().map(
-      (participant) => participant.name,
-    ),
-  })
-  return `CS_DATABASE_RESTORE_RECEIPT=${JSON.stringify(receipt)}\n`
 }

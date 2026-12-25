@@ -53,7 +53,7 @@ interface RestoreEnvironmentInput {
 export async function restoreCrewStationDatabaseFromEnvironment(
   input: RestoreEnvironmentInput & {
     /** Owner participants, composed by bootstrap (`composeCrewStationRestoreNormalization`). */
-    readonly normalization?: readonly RestoreNormalizationParticipant[]
+    readonly normalization: readonly RestoreNormalizationParticipant[]
     /** RFC-545: the live schema the restored database's client is built with. */
     readonly liveSchema: RuntimeSchemaBinding
   },
@@ -61,7 +61,6 @@ export async function restoreCrewStationDatabaseFromEnvironment(
   const prepared = prepareRestore(input)
   if (!prepared) return undefined
   try {
-    if (input.normalization === undefined) throw new Error('hosted-restore-normalization-unwired')
     const history = await loadPostgresqlMigrationHistory({
       headContract: input.contract,
       schemaHistory: input.liveSchema.history,

@@ -10,6 +10,7 @@ export { createCrewStationRecoveryRequester as composeCrewStationRecoveryRequest
 export { createHttpAuthenticationMiddleware as composeHttpAuthenticationMiddleware } from '../inbound/http/authentication'
 export { createTokenCallRecordMiddleware as composeTokenCallRecordMiddleware } from '../inbound/http/tokenCallRecord'
 export { requireDaemonActor } from '../infrastructure/local/localCredentialAdmission'
+export { hintFirstAdministratorAtBoot } from '../application/firstAdministratorHint'
 
 import type { AuthRuntime } from '../application/authRuntime'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'

@@ -8,6 +8,7 @@ import {
   renameSync,
 } from 'node:fs'
 import { join } from 'node:path'
+import { startMaintenanceTicker } from '@/platform/background/maintenanceTicker'
 import {
   acquireLock,
   adoptCurrentProcessLock,
@@ -25,6 +26,17 @@ import type { SessionLockPort } from '../../application/ports/epochSwitch'
 import { writeEpochFile, syncEpochDirectory } from '../epochSwitch/fileJournal'
 import { autoUpgradeRoot, liveAutoUpgrade, readActiveAutoUpgrade } from './autoUpgradeState'
 import { autoUpgradeTestCheckpoint } from './autoUpgradeTestHooks'
+
+/** Every 200 ms, and for as long as the session lasts: the process may have nothing else that keeps it alive. */
+export function startSessionLockMonitor(onTick: () => Promise<void>): { stop(): void } {
+  return startMaintenanceTicker({
+    job: 'auto-upgrade-lock',
+    intervalMs: 200,
+    phaseOffsetMs: 200,
+    keepAlive: true,
+    onTick,
+  })
+}
 
 export function createAutoUpgradeSessionLock(input: {
   appHome: string

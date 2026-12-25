@@ -34,7 +34,10 @@ export interface PresenceChange {
   readonly online: boolean
 }
 
+/** 一批净变化：至少一条。 */
+export type PresenceChanges = readonly [PresenceChange, ...PresenceChange[]]
+
 export interface UserPresenceObserver {
-  /** 合并窗口出口。changes 非空，且同一 userId 在一批里只出现一次（末态）。 */
-  presenceChanged(changes: ReadonlyArray<PresenceChange>): void
+  /** 合并窗口出口。同一 userId 在一批里只出现一次（末态）。 */
+  presenceChanged(changes: PresenceChanges): void
 }

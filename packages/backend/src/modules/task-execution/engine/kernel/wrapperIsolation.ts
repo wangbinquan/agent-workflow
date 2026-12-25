@@ -153,7 +153,6 @@ export async function createOrRebuildWrapperIso(
     writeSem: ports.writeSem,
     taskId,
     isoKeyRunId: wrapperRunId,
-    canonRepos: ports.repos,
     binding: ports.binding,
     log: ports.log,
   })

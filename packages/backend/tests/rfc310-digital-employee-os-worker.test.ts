@@ -3,12 +3,23 @@ import { describe, expect, test } from 'bun:test'
 import { runDigitalEmployeeOsCycle } from '@/modules/digital-employee/application/osWorker'
 import { runEventCenterCycle } from '@/modules/event-center/application/eventCenterWorker'
 
+/** Records the warnings of a cycle. */
+function warnings() {
+  const said: Array<readonly [string, unknown]> = []
+  return {
+    said,
+    log: { warn: (message: string, fields?: unknown) => void said.push([message, fields]) },
+  }
+}
+
 describe('RFC-310 durable Digital Employee OS worker', () => {
   test('drives delivery, reaction, outbox and settlement in deterministic order', async () => {
     const calls: string[] = []
     let cycle = 0
+    const { said, log } = warnings()
     const result = await runDigitalEmployeeOsCycle(
       {
+        log,
         runtime: {
           async publishOneChannelResult() {
             return 'idle'
@@ -62,11 +73,14 @@ describe('RFC-310 durable Digital Employee OS worker', () => {
       channelResults: 0,
       madeProgress: true,
     })
+    expect(said).toEqual([])
   })
 
-  test('is bounded even when every durable owner continuously reports progress', async () => {
+  test('is bounded even when every durable owner continuously reports progress, and says so', async () => {
+    const { said, log } = warnings()
     const result = await runDigitalEmployeeOsCycle(
       {
+        log,
         runtime: {
           publishOneChannelResult: async () => 'idle',
           pumpOneDelivery: async () => true,
@@ -80,34 +94,110 @@ describe('RFC-310 durable Digital Employee OS worker', () => {
     )
     expect(result.steps).toBe(3)
     expect(result.plannedRounds).toBe(3)
+    // RFC-739: the cycle knows its own budget, so it is the cycle that says when it was used up (the daemon's session
+    // compared the steps with a second 32 of its own).
+    expect(said).toEqual([
+      [
+        'digital employee OS reached its bounded step budget',
+        {
+          steps: 3,
+          deliveries: 3,
+          plannedRounds: 3,
+          outboxSettlements: 3,
+          reactionDispatches: 0,
+          executionSettlements: 3,
+          channelResults: 0,
+          madeProgress: true,
+        },
+      ],
+    ])
   })
 
   test('keeps the global event worker independent from employee business processing', async () => {
     const calls: string[] = []
     let cycle = 0
+    const { said, log } = warnings()
     const result = await runEventCenterCycle(
       {
-        async runOneDueObserver() {
-          calls.push(`observer:${cycle}`)
-          return cycle === 0 ? 'completed' : 'idle'
-        },
-        async runOneNotification() {
-          calls.push(`notification:${cycle}`)
-          const outcome = cycle === 0 ? 'completed' : 'idle'
-          cycle += 1
-          return outcome
+        log,
+        // RFC-739: what a deployment's platform delivered is observed first, once per cycle, in the sources' order.
+        sources: ['first', 'second'].map((name) => ({
+          drain: async () => void calls.push(`source:${name}`),
+        })),
+        worker: {
+          async runOneDueObserver() {
+            calls.push(`observer:${cycle}`)
+            return cycle === 0 ? 'completed' : 'idle'
+          },
+          async runOneNotification() {
+            calls.push(`notification:${cycle}`)
+            const outcome = cycle === 0 ? 'completed' : 'idle'
+            cycle += 1
+            return outcome
+          },
         },
       },
       8,
     )
 
-    expect(calls).toEqual(['observer:0', 'notification:0', 'observer:1', 'notification:1'])
+    expect(calls).toEqual([
+      'source:first',
+      'source:second',
+      'observer:0',
+      'notification:0',
+      'observer:1',
+      'notification:1',
+    ])
+    expect(said).toEqual([])
     expect(result).toEqual({
       steps: 1,
       publicationRuns: 0,
       observerRuns: 1,
       notificationDeliveries: 1,
       madeProgress: true,
+    })
+  })
+
+  test('a source that fails ends the event cycle before its steps; a used-up budget is said by the cycle', async () => {
+    const { said, log } = warnings()
+    let steps = 0
+    const worker = {
+      runOneDueObserver: async () => {
+        steps += 1
+        return 'completed' as const
+      },
+      runOneNotification: async () => 'idle' as const,
+    }
+    await expect(
+      runEventCenterCycle({
+        log,
+        sources: [
+          {
+            drain: async () => {
+              throw new Error('the inbox cannot be read')
+            },
+          },
+        ],
+        worker,
+      }),
+    ).rejects.toThrow('the inbox cannot be read')
+    expect({ steps, said }).toEqual({ steps: 0, said: [] })
+
+    await runEventCenterCycle({ log, sources: [], worker }, 2)
+    expect({ steps, said }).toEqual({
+      steps: 2,
+      said: [
+        [
+          'event center reached its bounded step budget',
+          {
+            steps: 2,
+            publicationRuns: 0,
+            observerRuns: 2,
+            notificationDeliveries: 0,
+            madeProgress: true,
+          },
+        ],
+      ],
     })
   })
 })

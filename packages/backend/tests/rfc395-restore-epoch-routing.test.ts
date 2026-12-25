@@ -1,16 +1,27 @@
 import { restoreArtifactRegistry } from './helpers/rfc395V3/successor'
 import { expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+  existsSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { classifyRestoreArtifact } from '@/bootstrap/epochMigrationEntry'
-import { composeLocalEpochSwitch } from '@/bootstrap/epochMigration'
-import { persistenceHead, persistencePostgresqlCatalogs } from '@/bootstrap/persistenceHead'
+import { persistenceHead } from '@/bootstrap/persistenceHead'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import type { EpochSwitchJournal } from '@/modules/system-operations/domain/epochSwitch/model'
 import { resolveConfigurationValue } from '@/platform/configuration/configurationValues'
 import { openDb } from './helpers/sqliteDatabase'
 import { createBackup } from './helpers/backups'
-import { writeManifest } from '@/platform/persistence/sqlite/systemBackupManifest'
+import { databasesClosedBy } from './helpers/closedDatabases'
+import { epochOfBackup, localEpochSwitch } from './helpers/epochSwitchProgram'
+import {
+  type BackupManifestV2,
+  writeManifest,
+} from '@/platform/persistence/sqlite/systemBackupManifest'
 import { tarGz } from '@/platform/persistence/archive'
 import { openFrozenEpoch1Db, FROZEN_MIGRATIONS } from './migration-freeze'
 import { materializeFrozenEpoch1Sqlite } from './helpers/rfc398FrozenSqliteFixture'
@@ -26,6 +37,7 @@ import {
   validateBackupForStage,
 } from '@/platform/persistence/sqlite/systemProviderRestore'
 import { parseRestoreArguments } from '@/cli/restore'
+import { resolveBackendCliCommand } from './helpers/releaseUpgrade/cliCommand'
 import { readGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
 import { removeTempDirSync } from './fixtures/tempDir'
 
@@ -45,10 +57,10 @@ test('non-backup archives retain the restore and stage refusal before epoch rout
     const tarball = join(root, 'junk.tar.gz')
     await tarGz(contents, tarball)
     for (const artifact of [contents, tarball]) {
-      await expect(classifyRestoreArtifact(artifact, 'stage')).rejects.toThrow(
+      await expect(epochOfBackup(artifact, { operation: 'stage' })).rejects.toThrow(
         'stage refused: backup contains no db.sqlite (not a backup tarball?)',
       )
-      await expect(classifyRestoreArtifact(artifact)).rejects.toThrow(
+      await expect(epochOfBackup(artifact)).rejects.toThrow(
         'restore refused: backup contains no db.sqlite (not a backup tarball?)',
       )
     }
@@ -97,10 +109,10 @@ test('an aliased epoch-1 SQLite backup is frozen conversion input and cannot ent
   })
   const original = readFileSync(sourcePath)
   try {
-    expect(await classifyRestoreArtifact(artifact)).toBe('epoch1')
+    expect(await epochOfBackup(artifact)).toBe('epoch1')
     const tarball = join(root, 'old.tar.gz')
     await tarGz(artifact, tarball)
-    expect(await classifyRestoreArtifact(tarball)).toBe('epoch1')
+    expect(await epochOfBackup(tarball)).toBe('epoch1')
     await expect(
       coldRestoreForTest(tarball, {
         schemaHistory: persistenceSchemaBinding.history,
@@ -111,19 +123,72 @@ test('an aliased epoch-1 SQLite backup is frozen conversion input and cannot ent
     // RFC-715: refused at the door — no restore operation, no generation.
     expect(existsSync(join(appHome, 'restore-operations'))).toBeFalse()
     expect(existsSync(join(appHome, 'databases'))).toBeFalse()
-    const application = composeLocalEpochSwitch({
+    const application = localEpochSwitch({
       appHome,
       config: resolveConfigurationValue({}),
       env: process.env,
-      head: persistenceHead(),
-      catalogArtifacts: () => persistencePostgresqlCatalogs(),
     })
     const result = await application.restoreBackup({ artifact: tarball })
     expect(result.operationId).toBeTruthy()
     expect(result.plan.payload.role).toBe('restored')
     expect(result.plan.payload.blocks).toEqual([])
     expect(result.plan.approvalDigest).toMatch(/^sha256:/)
+    // The space the plan asks for contains what the rehearsal had to keep aside at its peak.
+    const { stagingBytes, requiredBytes } = result.plan.payload.estimates
+    expect(stagingBytes).toBeGreaterThan(1)
+    expect(requiredBytes).toBeGreaterThan(stagingBytes!)
     expect(readFileSync(sourcePath)).toEqual(original)
+  } finally {
+    removeTempDirSync(root)
+  }
+})
+
+// RFC-739: which command answers which line is `rfc739-command-dispatch`; here the program itself is given such a backup.
+test('`restore` of an epoch-1 backup prints the plan, with the run files named beside it, and the command that runs it', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'rfc395-old-restore-line-'))
+  try {
+    const [artifact, appHome, runFiles] = ['artifact', 'home', 'run-files'].map((name) => {
+      mkdirSync(join(root, name))
+      return join(root, name)
+    }) as [string, string, string]
+    writeFileSync(join(appHome, 'config.json'), '{}')
+    const sourcePath = join(artifact, 'db.sqlite')
+    await materializeFrozenEpoch1Sqlite(sourcePath)
+    writeManifest(artifact, {
+      manifestVersion: 1,
+      kind: 'manual',
+      createdAt: 1,
+      appVersion: 'frozen-epoch-1',
+      includesWorktrees: false,
+      migration: readDbMigrationIdentity(sourcePath)!,
+    })
+    const tarball = join(root, 'old.tar.gz')
+    await tarGz(artifact, tarball)
+    const child = Bun.spawn(
+      [...resolveBackendCliCommand(), 'restore', tarball, '--content-root', runFiles],
+      { env: { ...process.env, AGENT_WORKFLOW_HOME: appHome }, stdout: 'pipe', stderr: 'pipe' },
+    )
+    const [exit, printed, said] = await Promise.all([
+      child.exited,
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+    ])
+    // While it plans it says how far it is, and nothing else.
+    const progress = /^\[db migration\] .*\n/gm
+    expect([exit, said.replaceAll(progress, '')]).toEqual([0, ''])
+    expect(said).toMatch(progress)
+    const end = printed.lastIndexOf('\nRun db migration run ')
+    const { operationId, plan } = JSON.parse(printed.slice(0, end)) as {
+      readonly operationId: string
+      readonly plan: { readonly approvalDigest: string }
+    }
+    expect(printed.slice(end)).toBe(
+      `\nRun db migration run ${operationId} --approve ${plan.approvalDigest} after reviewing this conversion plan.\n`,
+    )
+    const { payload } = JSON.parse(
+      readFileSync(join(appHome, 'database-migrations', operationId, 'epoch-switch.json'), 'utf8'),
+    ) as EpochSwitchJournal
+    expect(payload.inputs.contentRoot).toMatchObject({ runContentRoot: runFiles })
   } finally {
     removeTempDirSync(root)
   }
@@ -178,12 +243,10 @@ test('AC-7 an epoch-1 SQLite backup restores through the production entry over a
     const tarball = join(root, 'old.tar.gz')
     await tarGz(artifact, tarball)
 
-    const application = composeLocalEpochSwitch({
+    const application = localEpochSwitch({
       appHome,
       config: resolveConfigurationValue({}),
       env: process.env,
-      head: persistenceHead(),
-      catalogArtifacts: () => persistencePostgresqlCatalogs(),
     })
     const planned = await application.restoreBackup({ artifact: tarball })
     expect(planned.plan.payload.blocks).toEqual([])
@@ -191,6 +254,10 @@ test('AC-7 an epoch-1 SQLite backup restores through the production entry over a
       operationId: planned.operationId,
       approve: planned.plan.approvalDigest,
     })
+    // The receipts of a switch on this machine lie with the operation, one folder for each run.
+    const runs = join(appHome, 'database-migrations', planned.operationId, 'runs')
+    const kept = (run: string) => existsSync(join(runs, run, 'receipt-export-v2/receipt.json'))
+    expect(readdirSync(runs).map(kept)).toEqual([true])
     await application.verify({ operationId: planned.operationId })
     await application.complete({ operationId: planned.operationId })
 
@@ -229,7 +296,7 @@ test('an epoch-2 native backup is selected for native restore and retains busine
       appHome: root,
       now: 1,
     })
-    expect(await classifyRestoreArtifact(backup.path)).toBe('epoch2')
+    expect(await epochOfBackup(backup.path)).toBe('epoch2')
     await workflowFixture(db, {
       id: 'after-backup',
       name: 'later',
@@ -261,7 +328,7 @@ test('AF-D8 value flags are consumed before the artifact, and missing files reta
     contentRoot: '/content',
   })
   expect(() => parseRestoreArguments(['--content-root'])).toThrow('requires a value')
-  await expect(classifyRestoreArtifact('/missing-af1-backup.tar.gz')).rejects.toThrow(
+  await expect(epochOfBackup('/missing-af1-backup.tar.gz')).rejects.toThrow(
     'restore failed: no such file:',
   )
 })
@@ -348,6 +415,94 @@ test('AF-D8 native restore into a new home publishes a generation only after res
   }
 })
 
+/** The manifest of a portable backup: it names the contract of the data. */
+const portableManifest = (schemaDigest: string): BackupManifestV2 => ({
+  manifestVersion: 2,
+  kind: 'manual',
+  createdAt: 1,
+  appVersion: 'future-binary',
+  includesWorktrees: false,
+  migration: { lastHash: null, lastCreatedAt: null },
+  database: {
+    format: 'agent-workflow-logical-database-v1',
+    provider: 'sqlite',
+    sourceGenerationId: 'dbg_future',
+    schemaDigest,
+    logicalPath: 'database/logical',
+    envelopeFileDigest: `sha256:${'a'.repeat(64)}`,
+    rawSqlitePath: 'db.sqlite',
+  },
+})
+
+test('a backup is recognised by the contract it records, in whichever of the three places', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'rfc739-recorded-contract-'))
+  const { digest } = getLogicalSchemaContract()
+  const envelope = JSON.stringify({ payload: { schemaDigest: digest } })
+  // No database file lies beside it here: what is recorded decides alone.
+  const places: readonly ((artifact: string) => void)[] = [
+    (artifact) => writeManifest(artifact, portableManifest(digest)),
+    (artifact) => writeFileSync(join(artifact, 'logical-backup.json'), envelope),
+    (artifact) => {
+      mkdirSync(join(artifact, 'database/logical'), { recursive: true })
+      writeFileSync(join(artifact, 'database/logical/logical-backup.json'), envelope)
+    },
+  ]
+  try {
+    for (const [index, record] of places.entries()) {
+      const artifact = join(root, `place-${index}`)
+      mkdirSync(artifact)
+      record(artifact)
+      expect(await epochOfBackup(artifact), `place ${index}`).toBe('epoch2')
+    }
+  } finally {
+    removeTempDirSync(root)
+  }
+})
+
+// The last word when no contract this release knows is recorded beside the file (RFC-739 moved the question here).
+test('a database file without a known contract is judged by its own history', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'rfc739-database-file-epoch-'))
+  const { version } = persistenceHead().contract
+  const backupOf = (name: string, schemaEpoch: number, schemaDigest?: string) => {
+    const artifact = join(root, name)
+    mkdirSync(artifact)
+    const { $client: file } = openDb({ path: join(artifact, 'db.sqlite') })
+    try {
+      file.exec('DROP TABLE aw_meta_schema_history')
+      file.exec('CREATE TABLE aw_meta_schema_history (version INTEGER, artifact_json TEXT)')
+      file
+        .query('INSERT INTO aw_meta_schema_history VALUES (?, ?)')
+        .run(version, JSON.stringify({ contract: { contract: { schemaEpoch } } }))
+    } finally {
+      file.close()
+    }
+    if (schemaDigest !== undefined)
+      writeFileSync(
+        join(artifact, 'logical-backup.json'),
+        JSON.stringify({ payload: { schemaDigest } }),
+      )
+    return artifact
+  }
+  try {
+    const current = backupOf('current', 2)
+    const closed = await databasesClosedBy(async () => {
+      expect(await epochOfBackup(current)).toBe('epoch2')
+    })
+    expect(closed).toEqual([join(current, 'db.sqlite')])
+    await expect(epochOfBackup(backupOf('another-epoch', 3))).rejects.toThrow(
+      'restore-artifact-contract-unsupported',
+    )
+    // A contract is recorded, and it is none of ours: the file's own history does not outvote it.
+    await expect(
+      epochOfBackup(backupOf('unknown-contract', 2, `sha256:${'f'.repeat(64)}`)),
+    ).rejects.toThrow(
+      'restore refused: backup is NEWER than this binary or has an unsupported recorded epoch-2 contract; you cannot downgrade',
+    )
+  } finally {
+    removeTempDirSync(root)
+  }
+})
+
 for (const envelope of ['raw', 'portable', 'logical'] as const)
   test(`BF-D14 a newer epoch-2 ${envelope} backup is refused before converter selection`, async () => {
     const { appendSqliteSuccessor } = await import('./helpers/epoch2SqliteSuccessor')
@@ -362,24 +517,7 @@ for (const envelope of ['raw', 'portable', 'logical'] as const)
       const future = await appendSqliteSuccessor(db.$client)
       const digest = projectLogicalSchemaContract(restoreArtifactRegistry(future)).digest
       db.$client.close()
-      if (envelope === 'portable')
-        writeManifest(artifact, {
-          manifestVersion: 2,
-          kind: 'manual',
-          createdAt: 1,
-          appVersion: 'future-binary',
-          includesWorktrees: false,
-          migration: { lastHash: null, lastCreatedAt: null },
-          database: {
-            format: 'agent-workflow-logical-database-v1',
-            provider: 'sqlite',
-            sourceGenerationId: 'dbg_future',
-            schemaDigest: digest,
-            logicalPath: 'database/logical',
-            envelopeFileDigest: `sha256:${'a'.repeat(64)}`,
-            rawSqlitePath: 'db.sqlite',
-          },
-        })
+      if (envelope === 'portable') writeManifest(artifact, portableManifest(digest))
       if (envelope === 'logical') {
         const { unlinkSync } = await import('node:fs')
         unlinkSync(path)
@@ -391,8 +529,8 @@ for (const envelope of ['raw', 'portable', 'logical'] as const)
       const tarball = join(root, 'future.tar.gz')
       await tarGz(artifact, tarball)
       for (const input of [artifact, tarball]) {
-        await expect(classifyRestoreArtifact(input)).rejects.toThrow('cannot downgrade')
-        await expect(classifyRestoreArtifact(input)).rejects.toThrow(
+        await expect(epochOfBackup(input)).rejects.toThrow('cannot downgrade')
+        await expect(epochOfBackup(input)).rejects.toThrow(
           'upgrade the binary or pick an older backup',
         )
       }

@@ -2,6 +2,7 @@
 // mechanics live in this module's infrastructure; ingress and recovery
 // receive this explicit Promise port from bootstrap composition.
 // RFC-437：自 services/webhook/deliveryStore.ts 迁入 integration application。
+import type { Logger } from '@/platform/logging/logger'
 import type {
   WebhookDeliveryInsertInput,
   WebhookDeliveryInsertReceipt,
@@ -18,8 +19,12 @@ export function insertDelivery(
   return persistence.insert(input)
 }
 
-export function recoverInterruptedDeliveries(
-  persistence: WebhookDeliveryPersistencePort,
+/** Deliveries an earlier daemon was still working on when it ended. */
+export async function recoverInterruptedDeliveries(
+  persistence: Pick<WebhookDeliveryPersistencePort, 'recoverInterrupted'>,
+  log: Pick<Logger, 'info'>,
 ): Promise<number> {
-  return persistence.recoverInterrupted()
+  const count = await persistence.recoverInterrupted()
+  if (count > 0) log.info('webhook deliveries marked interrupted', { count })
+  return count
 }

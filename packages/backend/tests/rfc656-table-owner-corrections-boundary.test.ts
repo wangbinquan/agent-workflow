@@ -204,18 +204,8 @@ describe('RFC-656 — the table-ownership gate', () => {
     expect(CLOSED_KEYS.filter((pair) => live.has(pair))).toEqual([])
     const ledger = new Set(MODULE_DEBT.map(key))
     expect(CLOSED_KEYS.filter((pair) => ledger.has(pair))).toEqual([])
-    // RFC-657: later S17 batches keep shrinking the ledger; exact equality with the live crossings is rfc317's job.
-    expect(MODULE_DEBT.length).toBeLessThanOrEqual(87)
-    expect(
-      MODULE_DEBT.filter((entry) => MOVED.has(entry.table)).map((entry) => [
-        entry.table,
-        entry.owner,
-        entry.module,
-      ]),
-    ).toEqual([
-      // RFC-660 closed the two integration readers (scheduled tasks, development tool connections); RFC-666 the last one
-      // (knowledge-evolution's fusion persistence reads the grant through Resource Catalog's fusion skill rows).
-    ])
+    // The later batches emptied the ledger (RFC-660 and RFC-666 closed the last three readers of the moved tables).
+    expect(MODULE_DEBT).toEqual([])
   })
 
   test('identity-access and system-operations read none of the four tables; the new owners do, uncounted', () => {

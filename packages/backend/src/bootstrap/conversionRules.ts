@@ -11,6 +11,7 @@ import {
 import { convertFrozenSkillContent } from '@/platform/content/migration/skillContent'
 import {
   conversion as sourceControlBoot,
+  createLegacyRepositoryUrlKeys,
   repositoryUrlEnvironment,
   type RepositoryUrlKeyProvider,
 } from '@/modules/source-control/composition/conversion'
@@ -37,7 +38,13 @@ import { conversion as archiveConversion } from '@/platform/persistence/migratio
 import { conversion as genericConversion } from '@/platform/persistence/migration/conversion/generic'
 import { conversion as alignmentConversion } from '@/platform/persistence/migration/conversion/alignment'
 import type { ConversionInput } from '@/platform/persistence/migration/conversion/plan'
-import { persistenceSchema } from './persistenceSchema'
+import type { EpochSwitchMaterial } from '@/modules/system-operations/composition/epochMigration'
+import { persistencePostgresqlCatalogs } from './persistenceHead'
+import {
+  getLogicalSchemaContract,
+  persistenceSchema,
+  persistenceSchemaBinding,
+} from './persistenceSchema'
 import targetRoster from './targetSchemaRoster.json'
 
 export const conversionContributions = [
@@ -86,4 +93,19 @@ export function composeBootUpgradeEnvironment(keys: RepositoryUrlKeyProvider) {
     scheduledPayloadEnvironment(),
     runtimeConfigEnvironment(),
   ])
+}
+
+/** Everything of this release that a database switch works with (RFC-739). */
+export function composeEpochSwitchMaterial(): EpochSwitchMaterial {
+  return {
+    schema: persistenceSchema,
+    logicalContract: getLogicalSchemaContract,
+    schemaHistory: persistenceSchemaBinding.history,
+    postgresqlCatalogs: persistencePostgresqlCatalogs,
+    contributions: conversionContributions,
+    conversionInput: composeConversionInput,
+    probes: conversionReadOnlyProbes,
+    bootUpgradeEnvironment: (keys) =>
+      composeBootUpgradeEnvironment(createLegacyRepositoryUrlKeys(keys)),
+  }
 }

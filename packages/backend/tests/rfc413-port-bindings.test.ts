@@ -446,6 +446,7 @@ function workspacePorts(git: {
   const binding = {
     workspace: {
       acquire: async () => ({
+        repositories: [],
         chooseGeneration: async () => ({ key: 'wrapper-1', generation: 1, reclaimed: 0 }),
         create: async () => handle,
       }),

@@ -41,14 +41,12 @@ import { ulid } from 'ulid'
 import { runGit } from '@/platform/execution/local/gitProcess'
 import { openFrozenEpoch1Db, migrateFrozenSqlite } from './migration-freeze'
 import { openDb } from './helpers/sqliteDatabase'
-import { composeLocalEpochSwitch } from '@/bootstrap/epochMigration'
-import { runAutomaticEpochUpgrade } from '@/bootstrap/epochMigrationAuto'
-import { persistenceHead, persistencePostgresqlCatalogs } from '@/bootstrap/persistenceHead'
 import { resolveConfigurationValue } from '@/platform/configuration/configurationValues'
 import { readGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
-import { classifyEpochInstallation } from '@/modules/system-operations/composition/epochBootAdmission'
+import { classifyEpochInstallation } from '@/modules/system-operations/domain/epochSwitch/classification'
 import { readEpochBootFacts } from '@/modules/system-operations/infrastructure/epochSwitch/bootAdmission'
 import type { PersistenceDb as DbClient } from '@/platform/persistence/persistenceDb'
+import { automaticUpgradeOf, localEpochSwitch } from './helpers/epochSwitchProgram'
 import { agentFixture, taskFixture, workflowFixture } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { runTaskWithRealTestTopology as runTask } from './helpers/taskExecutionTestTopology'
@@ -665,16 +663,14 @@ describe('RFC-054 W1-6 — rolling upgrade from old home reaches HEAD + runs toy
         // Freeze/replay remains historical evidence. Continue this SAME installation
         // through the admitted conversion protocol before using any live builder.
         source.$client.close()
-        const migration = composeLocalEpochSwitch({
+        const migration = localEpochSwitch({
           appHome: h.home,
           config: resolveConfigurationValue({}),
           env: process.env,
-          head: persistenceHead(),
-          catalogArtifacts: () => persistencePostgresqlCatalogs(),
         })
         // RFC-398: the same CLI composition owns approval, activation, verify and
         // the automatic receipt. Freeze points and offline replay above stay fixed.
-        const automatic = await runAutomaticEpochUpgrade({ appHome: h.home, env: process.env })
+        const automatic = await automaticUpgradeOf({ appHome: h.home, env: process.env })
         expect(automatic, JSON.stringify(automatic)).toMatchObject({
           mode: 'auto',
           outcome: 'done',
@@ -690,9 +686,9 @@ describe('RFC-054 W1-6 — rolling upgrade from old home reaches HEAD + runs toy
             join(h.home, 'database-migrations/auto-upgrade/sessions', operationId, 'receipt.json'),
           ),
         ).toBe(true)
-        expect(
-          (await runAutomaticEpochUpgrade({ appHome: h.home, env: process.env })).outcome,
-        ).toBe('noop')
+        expect((await automaticUpgradeOf({ appHome: h.home, env: process.env })).outcome).toBe(
+          'noop',
+        )
         // Retention registration remains explicit, after successful automatic verification.
         expect((await migration.complete({ operationId })).phase).toBe('completed')
         const pointer = readGenerationPointerV2(join(h.home, 'database-generation.json')).payload

@@ -10,7 +10,8 @@ import { deploymentSelectionsOf, DEPLOYMENT_SELECTION_KEYS } from '@/bootstrap/d
 import type {
   DeploymentSelections,
   DeploymentSessionSelections,
-  HostProbeInput,
+  DeploymentProfile,
+  HostCheckInput,
 } from '@/bootstrap/deploymentProfile'
 import * as git from '@/platform/workspace/local/gitVersion'
 import { capabilitiesFromVersion, parseGitVersion } from '@/platform/contracts/gitVersion'
@@ -106,13 +107,13 @@ const HOSTED_SELECTION_KEYS = [
   'workspaceReads',
   'workspaceUploads',
 ] as const satisfies readonly (keyof DeploymentSelections)[]
-function probeInput(defaultRuntime: 'opencode' | 'claude-code' = 'opencode') {
+function probeInput(defaultRuntime?: string) {
   const log = createLogger('rfc394-probe')
   const info = scopedSpies.spy(log, 'info').mockImplementation(() => {})
   const warn = scopedSpies.spy(log, 'warn').mockImplementation(() => {})
   const error = scopedSpies.spy(log, 'error').mockImplementation(() => {})
   return {
-    input: { log, config: { ...DEFAULT_CONFIG, defaultRuntime } } satisfies HostProbeInput,
+    input: { log, config: { ...DEFAULT_CONFIG, defaultRuntime } } satisfies HostCheckInput,
     info,
     warn,
     error,
@@ -123,14 +124,23 @@ function probeInput(defaultRuntime: 'opencode' | 'claude-code' = 'opencode') {
     },
   }
 }
+/** RFC-739: a deployment states what it checks on its host; the start program asks in that order and ends at the first refusal
+ * (rfc394-start-sequence holds it to that). */
+async function firstRefusal(profile: DeploymentProfile, input: HostCheckInput) {
+  for (const check of profile.hostChecks) {
+    const refusal = await check(input)
+    if (refusal !== null) return refusal
+  }
+  return null
+}
 // RFC-425 added the sixth profile field, `frontendMarker` (the SPA marker that used to come from the authority).
 test('standalone selection needs no environment and has exactly the six profile fields', async () => {
   const profile = composeStandaloneProfile()
   expect(Object.keys(profile).sort()).toEqual([
     'frontendMarker',
+    'hostChecks',
     'kind',
     'listen',
-    'probeHost',
     'requiredProvider',
     'selections',
   ])
@@ -180,7 +190,7 @@ for (const version of ['git version 2.37.9', null])
     const detect = scopedSpies.spy(git, 'detectGitCapabilities').mockResolvedValue(caps)
     const runtime = scopedSpies.spy(getRuntimeDriver('claude-code'), 'probe')
     try {
-      expect(await composeStandaloneProfile().probeHost(f.input)).toBe(
+      expect(await firstRefusal(composeStandaloneProfile(), f.input)).toBe(
         `agent-workflow: ${git.mergeTreeGateError(caps)}\n` +
           `  upgrade git to >= ${git.MIN_GIT_VERSION} and restart; the daemon's PATH must resolve the upgraded binary.`,
       )
@@ -196,8 +206,12 @@ for (const version of ['git version 2.37.9', null])
       f.restore()
     }
   })
-for (const compatible of [false, true])
-  test('the configured claude-code probe remains soft: ' + compatible, async () => {
+for (const [compatible, incompatibleReason] of [
+  [false, 'missing fixture binary'],
+  [false, undefined],
+  [true, undefined],
+] as const)
+  test(`the configured claude-code probe remains soft: ${compatible}, ${incompatibleReason ?? 'without a reason'}`, async () => {
     const f = probeInput('claude-code')
     const caps = capabilitiesFromVersion(parseGitVersion('git version 2.38.0'))
     const detect = scopedSpies.spy(git, 'detectGitCapabilities').mockResolvedValue(caps)
@@ -206,10 +220,10 @@ for (const compatible of [false, true])
       binary: 'claude',
       version: compatible ? '2.0.0' : null,
       compatible,
-      incompatibleReason: compatible ? undefined : 'missing fixture binary',
+      incompatibleReason,
     })
     try {
-      expect(await composeStandaloneProfile().probeHost(f.input)).toBeNull()
+      expect(await firstRefusal(composeStandaloneProfile(), f.input)).toBeNull()
       expect(f.info).toHaveBeenCalledWith('git probe ok', { version: 'git version 2.38.0' })
       expect(probe).toHaveBeenCalledWith(driver.defaultBinary(f.input.config)[0]!)
       if (compatible) {
@@ -225,7 +239,7 @@ for (const compatible of [false, true])
             binary: 'claude',
             found: null,
             requiredMinimum: driver.minVersion,
-            reason: 'missing fixture binary',
+            reason: incompatibleReason ?? 'not found',
           },
         )
       expect(f.error).not.toHaveBeenCalled()
@@ -235,21 +249,23 @@ for (const compatible of [false, true])
       f.restore()
     }
   })
-test('another default runtime does not trigger a claude-code probe', async () => {
-  const f = probeInput()
-  const detect = scopedSpies
-    .spy(git, 'detectGitCapabilities')
-    .mockResolvedValue(capabilitiesFromVersion(parseGitVersion('git version 2.50.1')))
-  const probe = scopedSpies.spy(getRuntimeDriver('claude-code'), 'probe')
-  try {
-    expect(await composeStandaloneProfile().probeHost(f.input)).toBeNull()
-    expect(probe).not.toHaveBeenCalled()
-  } finally {
-    probe.mockRestore()
-    detect.mockRestore()
-    f.restore()
-  }
-})
+// The default runtime is a name: a profile made by the installation may bear any, and an installation need not name one.
+for (const defaultRuntime of ['opencode', 'a-profile-of-ours', undefined])
+  test(`another default runtime (${defaultRuntime ?? 'none named'}) does not trigger a claude-code probe`, async () => {
+    const f = probeInput(defaultRuntime)
+    const detect = scopedSpies
+      .spy(git, 'detectGitCapabilities')
+      .mockResolvedValue(capabilitiesFromVersion(parseGitVersion('git version 2.50.1')))
+    const probe = scopedSpies.spy(getRuntimeDriver('claude-code'), 'probe')
+    try {
+      expect(await firstRefusal(composeStandaloneProfile(), f.input)).toBeNull()
+      expect(probe).not.toHaveBeenCalled()
+    } finally {
+      probe.mockRestore()
+      detect.mockRestore()
+      f.restore()
+    }
+  })
 
 /** A run whose agent a stopped service left working on the platform. */
 async function runLeftWorking(db: PersistenceDb) {
@@ -375,6 +391,17 @@ describeEachProvider('RFC-394 hosted factory with provider-owned storage', (harn
     const leaseTables: unknown[] = []
     const isolated = await runLeftWorking(harness.db)
     try {
+      // RFC-739: the profile hands both texts about the event sources to their reader, which refuses before the database is
+      // touched.
+      for (const [changed, refusal] of [
+        [{ AW_EVENT_SOURCES: '{' }, 'JSON'],
+        [
+          { AW_EVENT_TYPE_IDS: '["01900000-0000-7000-8000-000000000394"]' },
+          'AW_EVENT_SOURCES does not match the manifest event subscriptions',
+        ],
+      ] as const)
+        await expect(composeCrewStationProfile({ ...env, ...changed })).rejects.toThrow(refusal)
+      expect(order).toEqual([])
       for (const factory of [
         composeCrewStationProfile,
         (environment: typeof env) => selectDeployment(environment).profile(),
@@ -426,9 +453,9 @@ describeEachProvider('RFC-394 hosted factory with provider-owned storage', (harn
         expect(profile.frontendMarker).toBe('crewstation')
         expect(Object.keys(profile).sort()).toEqual([
           'frontendMarker',
+          'hostChecks',
           'kind',
           'listen',
-          'probeHost',
           'requiredProvider',
           'selections',
         ])
@@ -482,7 +509,7 @@ describeEachProvider('RFC-394 hosted factory with provider-owned storage', (harn
         // RFC-433: the platform's box, handed out after the startup lock by a closure over it.
         expect(typeof profile.selections.secretBox).toBe('function')
         expect(profile.selections.secretBox()).toBe(system.secretBox)
-        expect(await profile.probeHost(f.input)).toBeNull()
+        expect(await firstRefusal(profile, f.input)).toBeNull()
         expect(f.info).toHaveBeenCalledWith(
           'execution runs on the platform; local git and runtime probes skipped',
         )

@@ -58,7 +58,7 @@ export function createLocalBootExecutionRecovery(
           repairedRuntimeLeases,
         },
         ...(reap.deferredTaskIds === undefined ? {} : { deferredTaskIds: reap.deferredTaskIds }),
-        ...(input.codeHostProbe === undefined ? {} : { codeHostProbe: input.codeHostProbe }),
+        codeHostProbe: input.codeHostProbe,
       })
     },
   }

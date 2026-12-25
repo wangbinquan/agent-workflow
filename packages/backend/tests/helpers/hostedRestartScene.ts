@@ -5,10 +5,7 @@ import { expect } from 'bun:test'
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import {
-  executeWorkspaceTaskImageOperation,
-  writeWorkspaceHelperOutcome,
-} from '@/bootstrap/workspaceTaskImage'
+import { executeWorkspaceTaskImageOperation } from '@/bootstrap/workspaceTaskImage'
 import { composeLocalTaskAgentRuntimeBindings } from '@/modules/runtime-management/composition/taskAgentRuntimeBindings'
 import { runtimeCapabilityFacts } from '@/modules/runtime-management/composition/runtimeDrivers'
 import { createHostedIsolationWorkspaces } from '@/modules/source-control/infrastructure/crewstation/isolationWorkspace'
@@ -32,8 +29,10 @@ import type {
 import type { CrewStationMutationFence } from '@/platform/crewstation/mutationFence'
 import type { CrewStationObjectStorage } from '@/platform/crewstation/objectStorage'
 import { CrewStationApiError } from '@/platform/crewstation/platformApi'
+import { writeWorkspaceHelperOutcome } from '@/platform/crewstation/workspaceHelper'
 import { decodeWorkspaceHelperArguments } from '@/platform/crewstation/workspaceProtocol'
 import { createLogger } from '@/platform/logging/logger'
+import { NO_CODE_HOST_ANSWER } from './driveParticipants'
 import { createEachProviderTaskExecution } from './eachProviderTaskExecution'
 import { eventually } from './eventually'
 import {
@@ -436,6 +435,7 @@ export const hostedDeployment: RestartDeployment<HostedRestartScene> = {
               lockReceiptDigest: 'a'.repeat(64),
             }),
             runtimeSessionLeases: createRuntimeSessionLeaseOperations(db),
+            codeHostProbe: NO_CODE_HOST_ANSWER,
             log,
           })
           await recovery.prepare()

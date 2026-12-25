@@ -92,6 +92,7 @@ async function closeHolders(
   if (close === undefined) return []
   const { nodeRuns } = tablesOf(tx)
 
+  // rfc053-allow-direct-status-write -- the runs that hold the room open end in the transaction that fails its task
   return await tx
     .update(nodeRuns)
     .set({ status: 'done', finishedAt: occurredAt, errorMessage: null })

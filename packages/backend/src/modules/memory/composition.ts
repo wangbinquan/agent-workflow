@@ -230,6 +230,10 @@ export {
 
 export { createDistillEventRetentionPhase } from './infrastructure/retentionPhase'
 
+// RFC-739: what is distilled follows the configuration; bootstrap hands over its read and schedules the round.
+export { createDistillPolicySource } from './application/distill/schedule'
+export { createMemoryDistillRound } from './application/distill/distillRound'
+
 export { composeTaskMemorySnapshotPort } from './application/adapters/task-execution-adapter'
 
 // RFC-578: the two HTTP bindings live in this module's inbound layer; `bootstrap/httpRoutes.ts` mounts them through here.

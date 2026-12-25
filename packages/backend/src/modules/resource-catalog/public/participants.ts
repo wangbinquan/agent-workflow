@@ -8,7 +8,6 @@ import type {
   RequestAuthority,
 } from '@/modules/identity-access/public/participants'
 import type {
-  demoResourceCatalogSeedParticipantBrand,
   agentLaunchResourceIntegrityParticipantBrand,
   intentContextResourceAuthorizationSessionBrand,
   skillCatalogBootParticipantBrand,
@@ -106,53 +105,6 @@ export interface SkillCatalogBootParticipant {
   activateAvailabilityGate(): void
   reconcileLiveFiles(): Promise<void>
   reverifySnapshots(): Promise<SkillSnapshotReverifyReceipt>
-}
-
-export interface DemoResourceCatalogSeedMarkerContext {
-  readonly kind: 'initial-demo-offer'
-  readonly ownerUserId: string
-  readonly offeredAt: number
-}
-
-export interface DemoResourceCatalogAgentSample {
-  readonly id: string
-  readonly name: string
-  readonly description: string
-  readonly outputs: readonly string[]
-  readonly syncOutputsOnIterate: boolean
-  readonly readonly: boolean
-  readonly bodyMd: string
-}
-
-interface DemoResourceCatalogWorkflowSample {
-  readonly id: string
-  readonly name: string
-  readonly description: string
-  readonly definition: WorkflowDefinition
-}
-
-export interface DemoResourceCatalogSeedInput {
-  readonly marker: DemoResourceCatalogSeedMarkerContext
-  readonly agent: DemoResourceCatalogAgentSample
-  readonly workflows: readonly DemoResourceCatalogWorkflowSample[]
-}
-
-interface DemoResourceCatalogOccupiedIdWarning {
-  readonly resourceType: 'agent' | 'workflow'
-  readonly resourceId: string
-  readonly expectedName: string
-  readonly occupiedBy: string
-}
-
-export interface DemoResourceCatalogSeedReceipt {
-  readonly createdAgent: boolean
-  readonly createdWorkflowIds: readonly string[]
-  readonly occupiedIdWarnings: readonly DemoResourceCatalogOccupiedIdWarning[]
-}
-
-export interface DemoResourceCatalogSeedParticipant {
-  readonly [demoResourceCatalogSeedParticipantBrand]: 'demo-resource-catalog-seed-participant'
-  seed(input: DemoResourceCatalogSeedInput): Promise<DemoResourceCatalogSeedReceipt>
 }
 
 declare const taskExecutionResourceSnapshotInTxBrand: unique symbol

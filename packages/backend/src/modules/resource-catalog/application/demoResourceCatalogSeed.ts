@@ -1,12 +1,9 @@
 import { CreateAgentSchema, CreateWorkflowSchema } from '@agent-workflow/shared'
-import { demoResourceCatalogSeedParticipantBrand } from '../domain/participantBrands'
 import type {
   DemoResourceCatalogSeedInput,
   DemoResourceCatalogSeedParticipant,
-  DemoResourceCatalogSeedReceipt,
-} from '../public/participants'
-import type {
   DemoResourceCatalogSeedPersistence,
+  DemoResourceCatalogSeedReceipt,
   PreparedDemoResourceCatalogSeed,
 } from './ports/demoResourceCatalogSeed'
 
@@ -74,7 +71,6 @@ export function createDemoResourceCatalogSeedParticipant(
   persistence: DemoResourceCatalogSeedPersistence,
 ): DemoResourceCatalogSeedParticipant {
   return Object.freeze({
-    [demoResourceCatalogSeedParticipantBrand]: 'demo-resource-catalog-seed-participant' as const,
     async seed(input: DemoResourceCatalogSeedInput): Promise<DemoResourceCatalogSeedReceipt> {
       return persistence.seed(prepare(input))
     },

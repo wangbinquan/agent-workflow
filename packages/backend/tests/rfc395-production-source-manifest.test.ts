@@ -4,14 +4,12 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { resolveConfigurationValue } from '@/platform/configuration/configurationValues'
+import { composeEpochSwitchMaterial } from '@/bootstrap/conversionRules'
+import { composeHostedSwitchJob } from '@/bootstrap/epochSwitchProgram'
 import {
-  composeLocalEpochSwitch,
   composeLocalEpochSwitchDependencies,
   type LocalEpochSwitchOptions,
-} from '@/bootstrap/epochMigration'
-import { composeHostedEpochJobEntry } from '@/bootstrap/epochMigrationHostedEntry'
-import { runHostedEpochSwitchJob, verifyHostedEpochSwitch } from '@/bootstrap/epochMigrationHosted'
-import { persistenceHead, persistencePostgresqlCatalogs } from '@/bootstrap/persistenceHead'
+} from '@/modules/system-operations/composition/localEpochSwitch'
 import { bytesDigest } from '@/platform/persistence/migration/conversion/digest'
 import { readGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
 import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
@@ -24,6 +22,7 @@ import {
 } from './helpers/rfc395V1Harness'
 import { writeV2SourceRows } from './helpers/rfc395V2SourceRows'
 import type { V2Harness } from './helpers/rfc395V2Harness'
+import { localEpochSwitch, operatedSwitch } from './helpers/epochSwitchProgram'
 import {
   createRfc395FixtureDatabase,
   createRfc395FixtureRuntime,
@@ -68,15 +67,15 @@ async function runAndVerify(options: LocalEpochSwitchOptions, plan: EpochSwitchP
   // Separate compositions model separate CLI invocations; neither injects a manifest.
   expect(
     (
-      await composeLocalEpochSwitch(options).run({
+      await localEpochSwitch(options).run({
         operationId: plan.operationId,
         approve: plan.plan.approvalDigest,
       })
     ).phase,
   ).toBe('activated')
-  expect(
-    (await composeLocalEpochSwitch(options).verify({ operationId: plan.operationId })).phase,
-  ).toBe('verified')
+  expect((await localEpochSwitch(options).verify({ operationId: plan.operationId })).phase).toBe(
+    'verified',
+  )
 }
 
 async function withProductionCase(
@@ -111,8 +110,9 @@ async function withProductionCase(
         CIC_SOURCE_URL: sourceUrl.toString(),
         CIC_TARGET_URL: target.url,
         CIC_SCRATCH_URL: scratch.url,
+        AGENT_WORKFLOW_SOURCE_BORN_ON_POSTGRESQL: '1',
       }
-      const options: LocalEpochSwitchOptions = {
+      const options = operatedSwitch({
         appHome,
         config: resolveConfigurationValue(
           sourceProvider === 'postgresql'
@@ -120,10 +120,7 @@ async function withProductionCase(
             : {},
         ),
         env,
-        head: persistenceHead(),
-        catalogArtifacts: () => persistencePostgresqlCatalogs(),
-        sourceBornOnPostgresql: true,
-      }
+      })
       return {
         sourceProvider,
         source,
@@ -195,7 +192,7 @@ async function runCase(
       const reference = new SQL(c.scratchUrl, { max: 1 })
       try {
         const before = await c.source.fingerprint()
-        const plan = await composeLocalEpochSwitch(c.options).plan(planInput)
+        const plan = await localEpochSwitch(c.options).plan(planInput)
         expect(plan.plan.payload.source.provider).toBe('postgresql')
         expect(plan.plan.payload.source.sourceVersion).toStartWith('postgresql:')
         expect(existsSync(catalogFile(c.appHome, plan.operationId))).toBe(true)
@@ -226,7 +223,7 @@ async function runCase(
       const backup = await c.source.backup(version)
       try {
         expect(existsSync(join(backup.artifactRoot, 'source-evidence/binding.json'))).toBe(true)
-        const plan = await composeLocalEpochSwitch(c.options).restoreBackup({
+        const plan = await localEpochSwitch(c.options).restoreBackup({
           ...planInput,
           artifact: backup.artifactRoot,
         })
@@ -252,7 +249,9 @@ async function runCase(
         operationRoot: join(c.appHome, 'negative-source'),
         emptyTables: [],
       }
-      const discover = () => composeLocalEpochSwitchDependencies(c.options).source.discover(request)
+      const material = composeEpochSwitchMaterial()
+      const discover = () =>
+        composeLocalEpochSwitchDependencies(material, c.options).source.discover(request)
       try {
         const before = await c.source.fingerprint()
         await reference.unsafe('CREATE TABLE public.occupied_reference (id integer)')
@@ -337,7 +336,7 @@ async function runCase(
         CS_DATABASE_MIGRATION_SCRATCH_ROOT: join(c.appHome, 'job-one'),
       }
       try {
-        const line = await runHostedEpochSwitchJob(jobEnv, composeHostedEpochJobEntry(jobEnv))
+        const line = await composeHostedSwitchJob(jobEnv).run()
         const plan = JSON.parse(line.slice(line.indexOf('=') + 1)) as EpochSwitchPlanView
         expect(plan.plan.payload.blocks).toEqual([])
         expect(plan.plan.payload.source.provider).toBe('postgresql')
@@ -374,14 +373,14 @@ async function runCase(
           CS_DATABASE_MIGRATION_ACTION: 'run',
           CS_DATABASE_MIGRATION_APPROVE: plan.plan.approvalDigest,
         }
-        expect(
-          await runHostedEpochSwitchJob(resumed, composeHostedEpochJobEntry(resumed)),
-        ).toStartWith('CS_DATABASE_MIGRATION_RECEIPT=')
+        expect(await composeHostedSwitchJob(resumed).run()).toStartWith(
+          'CS_DATABASE_MIGRATION_RECEIPT=',
+        )
         expect(prepared).toBe(true)
         pointsAt = 'target'
-        expect(
-          await verifyHostedEpochSwitch(resumed, composeHostedEpochJobEntry(resumed)),
-        ).toStartWith('CS_DATABASE_MIGRATION_RECEIPT=')
+        expect(await composeHostedSwitchJob(resumed).verify()).toStartWith(
+          'CS_DATABASE_MIGRATION_RECEIPT=',
+        )
         expect(artifacts.get(catalogNames[0]!)).toEqual(originalCatalog)
       } finally {
         await server.stop(true)
@@ -395,7 +394,7 @@ async function runCase(
     const version = await c.source.install('pre-seq')
     const backup = await c.source.backup(version)
     try {
-      const plan = await composeLocalEpochSwitch(c.options).restoreBackup({
+      const plan = await localEpochSwitch(c.options).restoreBackup({
         ...planInput,
         artifact: backup.artifactRoot,
       })

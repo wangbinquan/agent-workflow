@@ -83,8 +83,8 @@ export interface SourceAccessInput {
   readonly postgresqlArchive?: (source: FrozenSourceHandle) => Promise<SourceArchiveInput>
   /** The returned runtime is borrowed; bootstrap owns its pool lifetime. */
   readonly postgresql?: () => PostgresqlDatabaseRuntime
-  readonly createScratchPostgresql?: () => Promise<OfflinePostgresqlDatabase>
-  readonly reopenScratchPostgresql?: () => Promise<OfflinePostgresqlDatabase>
+  /** The operation's scratch database: the handle that upgrades a copy into it opens it, and so does every later one. */
+  readonly openScratchPostgresql?: () => Promise<OfflinePostgresqlDatabase>
   /**
    * RFC-626 §4.1: what the process remembers about the old database from one handle to the
    * next. Borrowed: the assembly of the automatic upgrade owns it for the whole session and a
@@ -617,10 +617,7 @@ async function access(
     let evidenceRoot: string | null = null
     let preUpgrade: FrozenSourceHandle['preUpgrade'] = null
     const pendingScratch =
-      originalPreflight.requiresOfflineUpgrade &&
-      !sqlite &&
-      !input.createScratchPostgresql &&
-      !input.reopenScratchPostgresql
+      originalPreflight.requiresOfflineUpgrade && !sqlite && !input.openScratchPostgresql
     if (pendingScratch && mode === 'frozen')
       throw new Error('postgresql-scratch-required: offline upgrade needs a scratch database')
     // Live discovery returns the original preflight so S can render the scratch block first.
@@ -695,8 +692,7 @@ async function access(
           const reopened = reader
           releases.push(() => reopened.close())
         } else {
-          if (!input.reopenScratchPostgresql) throw new Error('postgresql-scratch-reopen-required')
-          const scratch = await input.reopenScratchPostgresql()
+          const scratch = await input.openScratchPostgresql!()
           releases.push(() => scratch.close())
           const runtime = migrationPostgresqlRuntime(scratch.runtime)
           const fingerprint = await preparePostgresqlScratch({
@@ -783,7 +779,6 @@ async function access(
           releases.push(() => upgradedReader.close())
           reader = workCopy
         } else {
-          const openScratch = input.reopenScratchPostgresql ?? input.createScratchPostgresql!
           const upgraded = await upgradeEpoch1Copy({
             progress: input.progress,
             source: original,
@@ -797,7 +792,7 @@ async function access(
               ? { watch: scopedWatch(input.watch, `work-copy:${directoryName}`) }
               : {}),
             async createEmptyDatabase() {
-              const scratch = await openScratch()
+              const scratch = await input.openScratchPostgresql!()
               const runtime = migrationPostgresqlRuntime(scratch.runtime)
               try {
                 scratchFingerprint = await preparePostgresqlScratch({

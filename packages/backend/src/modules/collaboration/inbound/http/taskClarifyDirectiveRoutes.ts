@@ -6,7 +6,7 @@
 //
 // Auth: token middleware applies via createApp's app.use('/api/*', ...). Read
 // inherits task visibility (canViewTask → 404 mirrors the task routes); the
-// write requires task membership (requireTaskMember → 403). The node must be an
+// write requires task membership (requireTaskActorRole → 403). The node must be an
 // asking-agent node in the task's workflow snapshot (isClarifyAskingNode) — a
 // clarify / clarify-cross-agent CHANNEL node or any non-asking node → 422, so
 // the toggle can never be set where the runtime would ignore it.
@@ -18,8 +18,9 @@ import type { Actor } from '../../application/ports/actor'
 import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import type { TaskClarifyDirectiveRouteOperations } from '@/modules/task-execution/public/types'
+import { requireTaskActorRole } from '../../application/taskActorRole'
 import { isAskingNodeInSnapshot } from '../../domain/clarifyAskingNode'
-import { ForbiddenError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
+import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { CLARIFY_DIRECTIVE_OPERATION_REFS } from './operationRefs'
 
 const SetDirectiveBodySchema = z.object({
@@ -89,12 +90,7 @@ export function mountTaskClarifyDirectiveRoutes(
       // Member gate (403 if not owner/collaborator/admin). The role snapshot is
       // not persisted on the directive row — the toggle is a runtime control, not
       // an attributed answer — so the return value is intentionally discarded.
-      if (access.actorRole === null) {
-        throw new ForbiddenError(
-          'not-task-member',
-          'only task members or an actor with the required global task authority can do this',
-        )
-      }
+      requireTaskActorRole(access.actorRole)
 
       const parsed = SetDirectiveBodySchema.safeParse(await c.req.json().catch(() => ({})))
       if (!parsed.success) {

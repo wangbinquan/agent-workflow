@@ -80,13 +80,8 @@ export const MODULE_TOP_LEVEL_ENTRIES = [
 export const BOOTSTRAP_FILES = [
   // RFC-395 II-b activation: explicit registry, conversion and content assembly roots.
   'packages/backend/src/bootstrap/conversionRules.ts',
-  'packages/backend/src/bootstrap/epochMigration.ts',
-  // RFC-398 design §1 / §2: exact offline automatic-upgrade composition root.
-  'packages/backend/src/bootstrap/epochMigrationAuto.ts',
-  'packages/backend/src/bootstrap/epochMigrationEntry.ts',
-  'packages/backend/src/bootstrap/epochMigrationHosted.ts',
-  'packages/backend/src/bootstrap/epochMigrationHostedEntry.ts',
-  'packages/backend/src/bootstrap/epochMigrationKeys.ts',
+  // RFC-739: the offline database switch, handed over as finished functions; its program is System Operations'.
+  'packages/backend/src/bootstrap/epochSwitchProgram.ts',
   'packages/backend/src/bootstrap/persistenceHead.ts',
   'packages/backend/src/bootstrap/contentRuntime.ts',
   'packages/backend/src/bootstrap/historyRestrictions.ts',

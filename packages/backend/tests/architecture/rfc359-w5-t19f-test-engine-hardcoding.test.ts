@@ -404,6 +404,9 @@ export const TEST_ENGINE_HARDCODING_DEBT: readonly string[] = [
   // RFC-717 T1: the byte oracle's SQLite source home makes the archive both engines restore (the producer goldens run on
   // both engines through describeEachProvider, the PostgreSQL restore on a real server).
   'rfc717-archive-member-oracle.test.ts: 1', // sqlite-only-primitive
+  // RFC-739: the old database of a switch is one released SQLite file here; a server as the source stands beside it, played in
+  // this file and real in `rfc739-switch-postgresql` and `rfc395-v3-source-access`.
+  'rfc739-switch-source-access.test.ts: 1', // real-file-database
   'runner-subagent-live-capture.test.ts: 6', // real-file-database
   'scheduler-audit-gap1-limits-resume-startedat.test.ts: 1', // sqlite-execution-engine
   'scheduler-audit-gap4-loop-exit-out-of-scope-port.test.ts: 1', // sqlite-execution-engine

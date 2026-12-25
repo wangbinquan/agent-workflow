@@ -7,6 +7,7 @@ import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestric
 import type { ProcessFactChangeSink } from '@/platform/contracts/processFactChanges'
 import type { ApplicationWork } from '@/platform/contracts/applicationWork'
 import { createLogger } from '@/platform/logging/logger'
+import { logsFailureWithStack } from '@/platform/logging/logsFailure'
 import type { CodeHistoryQueryReader as ImportedCodeHistoryReader } from '@/modules/development-automation/composition/codeHistoryQueries'
 import { composeHumanGateTaskLockPort } from '@/modules/task-execution/composition'
 import { createTaskWorktreeLocator } from '@/modules/task-execution/composition'
@@ -93,11 +94,10 @@ import {
   type RepositoryBatchImports,
 } from '@/modules/source-control/composition'
 import type { ResourcePackageApplyActivityQuery } from '@/modules/resource-catalog/public/queries'
-import { resolveCollaborationTaskAccess } from '@/modules/collaboration/public/queries'
+import { requireCollaborationTaskMember } from '@/modules/collaboration/public/queries'
 import { composeResourceCatalogOverviewQuery } from '@/modules/resource-catalog/composition/resourceCatalogOverview'
 import { composeSystemOverviewQuery } from '@/modules/system-operations/composition/overview'
 import { composeRuntimeProbeConfigFence } from '@/modules/runtime-management/composition/runtimeManagement'
-import { ForbiddenError, NotFoundError } from '@/platform/errors/domainErrors'
 import { composeCodeHistoryQueries } from '@/modules/development-automation/composition/codeHistoryQueries'
 import { composeCodeHistoryCodeHostPorts } from './codeHistoryCodeHost'
 import { createTaskInsightSnapshotQuery } from '@/modules/task-execution/composition'
@@ -387,21 +387,8 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
       },
     }),
     changeNarrativeAccess: Object.freeze({
-      async requireMember(actor: Actor, taskId: string) {
-        const access = await resolveCollaborationTaskAccess(boundCollaborationContext, {
-          actor,
-          taskId,
-        })
-        if (access.task === null) {
-          throw new NotFoundError('task-not-found', `task '${taskId}' not found`)
-        }
-        if (access.actorRole === null) {
-          throw new ForbiddenError(
-            'not-task-member',
-            'only task members or an actor with the required global task authority can do this',
-          )
-        }
-      },
+      requireMember: (actor: Actor, taskId: string) =>
+        requireCollaborationTaskMember(boundCollaborationContext, { actor, taskId }),
     }),
   })
   const worktreeFiles = Object.freeze({
@@ -614,23 +601,12 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
     runner: composeProcessInsightRunner({
       registry: core.runtimeRegistry,
       binding: narrativeSystemAgentBinding,
-      runtimeSelection: async () => {
-        const current = await configuration.read()
-        return {
-          runtimeName: current.processInsightRuntime ?? null,
-          defaultRuntime: current.defaultRuntime ?? null,
-        }
-      },
+      configuration,
     }),
-    schedule: async () => (await configuration.read()).processInsightSchedule ?? 'manual',
+    configuration,
     writable: () => core.sourceWriteWindow.writable(),
     // RFC-633: the projection's and the statistic jobs' background failures go to the daemon log.
-    report: (error: unknown) => {
-      observationLog.error('run observation background work failed', {
-        error: error instanceof Error ? error.message : String(error),
-        ...(error instanceof Error && error.stack !== undefined ? { stack: error.stack } : {}),
-      })
-    },
+    report: logsFailureWithStack(observationLog, 'error', 'run observation background work failed'),
     statisticsDatabase: input.statisticsDatabase,
     statisticsReadersPaused: input.statisticsReadersPaused,
   })

@@ -9,15 +9,14 @@ import type { FileSnapshotTracker } from '@/platform/persistence/fileSnapshots'
 import { readDatabaseGeneration } from '@/platform/persistence/generationStore'
 import { quickCheckSqlite } from './systemBackupVacuum'
 import { createLogger } from '@/platform/logging/logger'
+import { workerEntry } from '@/platform/execution/workerEntry'
 
 const log = createLogger('backup')
 
-declare const AW_COMPILED_BUILD: boolean | undefined
-
-const BACKUP_VACUUM_WORKER_ENTRY =
-  typeof AW_COMPILED_BUILD === 'boolean' && AW_COMPILED_BUILD
-    ? './platform/persistence/sqlite/backupVacuumWorker.ts'
-    : new URL('./backupVacuumWorker.ts', import.meta.url).href
+const BACKUP_VACUUM_WORKER_ENTRY = workerEntry({
+  compiled: './platform/persistence/sqlite/backupVacuumWorker.ts',
+  source: new URL('./backupVacuumWorker.ts', import.meta.url),
+})
 
 /** RFC-311 — see backupVacuumWorker.ts: the copy runs off-thread so the
  *  daemon's synchronous connection keeps serving during a backup.

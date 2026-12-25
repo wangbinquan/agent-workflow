@@ -111,7 +111,7 @@ const ALLOWLIST: Record<string, { governance: SpawnGovernance; count: number; wh
     count: 1,
     why: 'git spawn 双点之二（镜像 platform/execution/local/gitProcess.ts 的 runGit，注释互指防漂移；RFC-284 T18 加文本锁）。',
   },
-  'bootstrap/autoUpgradeChild.ts': {
+  'modules/system-operations/infrastructure/local/autoUpgradeChild.ts': {
     governance: 'short-lived',
     count: 1,
     why:

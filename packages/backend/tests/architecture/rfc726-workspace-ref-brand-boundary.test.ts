@@ -658,6 +658,7 @@ export const BRANDED_RECORDS = [
   'ChildWorkflowLaunchRequest',
   'ChildWorkgroupLaunchRequest',
   'CommitPushParams',
+  'ExecutionIsolationScope',
   'IsoHandle',
   'IsoRepo',
   'IsolationMechanicsPorts',

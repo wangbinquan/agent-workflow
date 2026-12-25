@@ -1,22 +1,24 @@
-import { composeAutomaticUpgradeProvisioning } from '@/bootstrap/epochMigrationAuto'
 import { startMaintenanceTicker } from '@/platform/background/maintenanceTicker'
 // RFC-398 §7.3: the same automatic application as the CLI, and the real daemon preparation entry.
 import { readFileSync, existsSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { composeLocalEpochSwitchDependencies } from '@/bootstrap/epochMigration'
+import { composeEpochSwitchMaterial } from '@/bootstrap/conversionRules'
 import { createSourceWatch } from '@/platform/persistence/migration/freeze/sourceWatch'
-import { persistenceHead, persistencePostgresqlCatalogs } from '@/bootstrap/persistenceHead'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { loadConfig } from '@/platform/configuration/fileConfiguration'
-import {
-  autoUpgrade,
-  createAutoUpgradeRecords,
-  createAutoUpgradeSessionLock,
-  createEpochSwitchApplication,
-  createLegacyMigrationFinalize,
-} from '@/modules/system-operations/composition/epochMigration'
+import { createEpochSwitchApplication } from '@/modules/system-operations/application/epochSwitch/application'
+import { autoUpgrade } from '@/modules/system-operations/application/epochSwitch/autoUpgrade'
 import { prepareDaemonDatabaseProviderForBoot } from '@/modules/system-operations/composition/daemonDatabase'
+import { composeLocalEpochSwitchDependencies } from '@/modules/system-operations/composition/localEpochSwitch'
 import { parseEpochSwitchJournal } from '@/modules/system-operations/domain/epochSwitch/model'
+import {
+  createAutoUpgradeRecords,
+  recordProvisionedOnce,
+} from '@/modules/system-operations/infrastructure/epochSwitch/autoUpgradeRecords'
+import { createLegacyMigrationFinalize } from '@/modules/system-operations/infrastructure/epochSwitch/legacyMigrationFinalize'
+import { createAutoUpgradeSessionLock } from '@/modules/system-operations/infrastructure/local/autoUpgradeSessionLock'
+import { autoUpgradeTestCheckpoint } from '@/modules/system-operations/infrastructure/local/autoUpgradeTestHooks'
+import { createUpgradeProvisioning } from '@/modules/system-operations/infrastructure/local/epochSwitchInstallation'
 import { equal, invariant } from './data'
 import type { BuiltRelease } from './build'
 import type { SourceCensus } from './source'
@@ -40,34 +42,34 @@ export async function automaticUpgrade(built: BuiltRelease, expected: { rows: Sn
       }),
   })
   const records = createAutoUpgradeRecords(appHome)
-  const provisioning =
-    config.database.provider === 'postgresql'
-      ? composeAutomaticUpgradeProvisioning({
-          appHome,
-          env,
-          config: config.database,
-          sourceProfileRef: 'env:RFC398_URL',
-          async recordProvisioned(receipt) {
-            await records.append(receipt.sessionOperationId, 'provisioned', { ...receipt })
-          },
-        })
-      : undefined
+  const provisioning = createUpgradeProvisioning({
+    appHome,
+    env,
+    database: config.database,
+    recordProvisioned: recordProvisionedOnce(records),
+  })
   const sourceWatch = createSourceWatch()
   try {
-    const epoch = composeLocalEpochSwitchDependencies({
+    const epoch = composeLocalEpochSwitchDependencies(composeEpochSwitchMaterial(), {
       appHome,
       env,
       config,
-      head: persistenceHead(),
-      catalogArtifacts: () => persistencePostgresqlCatalogs(),
       ...(config.database.provider === 'sqlite'
-        ? { sourceManifest: () => prepareRfc395SourceManifest({ provider: 'sqlite' }) }
+        ? {
+            testSeams: {
+              sourceManifest: () => prepareRfc395SourceManifest({ provider: 'sqlite' }),
+            },
+          }
         : {}),
-      sourceWatch,
-      autoUpgrade: true,
-      sessionLock: lock,
       autoUpgradeRecords: records,
-      nextTargetLocation: provisioning?.nextTargetLocation,
+      retainedDatabases: provisioning?.retained,
+      progress: undefined,
+      automatic: {
+        sourceWatch,
+        sessionLock: lock,
+        checkpoint: autoUpgradeTestCheckpoint,
+        nextTargetLocation: provisioning?.nextTargetLocation,
+      },
     })
     let census: SourceCensus | undefined
     supplyMatrixInputs(epoch, built, expected, (value) => {

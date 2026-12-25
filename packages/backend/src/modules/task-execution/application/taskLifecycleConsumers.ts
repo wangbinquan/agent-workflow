@@ -39,20 +39,27 @@ export function taskStatisticsMarkUrgency(
 }
 
 export function createTaskLifecycleDurableConsumerDefinitions(input: {
-  readonly isProductionTask?: (taskId: string) => Promise<boolean>
+  /** False for a trial run of a check or of an evaluation: no event, no distillation and no statistics come of it. */
+  readonly isProductionTask: (taskId: string) => Promise<boolean>
   readonly events: EventObservationParticipant
-  readonly closeTerminalGates: (taskId: string, status: 'done' | 'canceled') => Promise<void>
+  /** Closes the reviews and questions a finished task leaves open; the reason says how the task ended. */
+  readonly terminalGates: {
+    run(input: { readonly taskId: string; readonly cause: string }): Promise<unknown>
+  }
   readonly notifyChildBudget: (taskId: string, status: TaskStatus) => Promise<void>
   readonly notifyExecutionWatch: (taskId: string, status: TaskStatus) => Promise<void>
-  readonly nudgeWorkspacePrune: (taskId: string) => Promise<void>
+  /** The workspace of a task that is still driven is left alone: its driver finalizes it. */
+  readonly workspaces: {
+    isTaskActive(taskId: string): boolean
+    finalizeClaimedWorkspace(taskId: string): Promise<unknown>
+  }
   /** RFC-366: enqueue a `task-run` distill for a task that just settled. */
   readonly enqueueTaskRunDistill: (taskId: string) => Promise<void>
   /**
    * RFC-633 §2.3: mark the tasks for the statistics projection, durably (bootstrap binds run
-   * observation's marks in a transaction of their own). Absent outside a daemon: the delivery is
-   * accepted with nothing to mark.
+   * observation's marks in a transaction of their own).
    */
-  readonly markStatistics?: (
+  readonly markStatistics: (
     taskIds: readonly string[],
     urgency: TaskStatisticsMarkUrgency,
   ) => Promise<void>
@@ -66,7 +73,7 @@ export function createTaskLifecycleDurableConsumerDefinitions(input: {
       async handle(value) {
         const event = decodeTaskLifecycleCommittedEvent(value)
         if (event.type === 'task.node-statuses-transitioned.v1') return
-        if (input.isProductionTask && !(await input.isProductionTask(event.payload.taskId))) return
+        if (!(await input.isProductionTask(event.payload.taskId))) return
         await input.events.observe(
           taskLifecycleObservation({
             taskId: event.payload.taskId,
@@ -89,7 +96,8 @@ export function createTaskLifecycleDurableConsumerDefinitions(input: {
           event.type === 'task.lifecycle-transitioned.v1' &&
           (event.payload.status === 'done' || event.payload.status === 'canceled')
         ) {
-          await input.closeTerminalGates(event.payload.taskId, event.payload.status)
+          const { taskId, status } = event.payload
+          await input.terminalGates.run({ taskId, cause: `task-${status}` })
         }
       },
     },
@@ -152,7 +160,7 @@ export function createTaskLifecycleDurableConsumerDefinitions(input: {
         if (event.type !== 'task.lifecycle-transitioned.v1') return
         if (event.payload.status !== 'done' && event.payload.status !== 'failed') return
         if (event.payload.continuationHandoff) return
-        if (input.isProductionTask && !(await input.isProductionTask(event.payload.taskId))) return
+        if (!(await input.isProductionTask(event.payload.taskId))) return
         await input.enqueueTaskRunDistill(event.payload.taskId)
       },
     },
@@ -165,9 +173,10 @@ export function createTaskLifecycleDurableConsumerDefinitions(input: {
         const event = decodeTaskLifecycleCommittedEvent(value)
         if (
           event.type === 'task.lifecycle-transitioned.v1' &&
-          event.payload.workspacePruneClaim !== null
+          event.payload.workspacePruneClaim !== null &&
+          !input.workspaces.isTaskActive(event.payload.taskId)
         ) {
-          await input.nudgeWorkspacePrune(event.payload.taskId)
+          await input.workspaces.finalizeClaimedWorkspace(event.payload.taskId)
         }
       },
     },
@@ -196,8 +205,8 @@ export function createTaskLifecycleDurableConsumerDefinitions(input: {
       settle: 'durable-effect-recorded',
       async handle(value) {
         const event = decodeTaskLifecycleCommittedEvent(value)
-        if (input.isProductionTask && !(await input.isProductionTask(event.payload.taskId))) return
-        await input.markStatistics?.([event.payload.taskId], taskStatisticsMarkUrgency(event.type))
+        if (!(await input.isProductionTask(event.payload.taskId))) return
+        await input.markStatistics([event.payload.taskId], taskStatisticsMarkUrgency(event.type))
       },
     },
   ]

@@ -100,12 +100,12 @@
 //
 // 一处**刻意的环境设置**：daemon 跑在一个预先写好 `.demo-seeded` 标记的 home 上，
 // 于是 RFC-307 的样例内容（`[demo] reviewer` 等）不会被种下
-// （bootstrap/demoSeed.ts 的 marker 门；标记路径见 platform/configuration/installationPaths.ts）。
+// （system-operations `application/demoContent.ts` 的 marker 门；标记路径见 platform/configuration/installationPaths.ts）。
 // 理由不是「样例碍事」，而是它把本行要验的状态**变得不可达**：`[demo] reviewer`
-// 是 `__system__` 名下的 **public** 行（demoSeed.ts），对每个账号都可见，
+// 是 `__system__` 名下的 **public** 行（resource-catalog `application/demoContent.ts`），对每个账号都可见，
 // 于是任何账号的代理列表都永远不为空——AGENT-08 的「删完回到空态列表」与 AGENT-40 的
 // 「真空态」就再也走不到。而「样例已经被删掉的实例」是产品明文支持的一等状态
-// （demoSeed.ts：每个安装只种一次，deleted stays deleted），这里模拟的正是它。
+// （每个安装只种一次，deleted stays deleted），这里模拟的正是它。
 // 顺带把「这个账号看到的恰好是它自己建的那几条」重新变成一条可断言的强事实。
 
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test'

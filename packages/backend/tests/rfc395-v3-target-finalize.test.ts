@@ -187,6 +187,7 @@ describeV3Providers(
       ).toEqual([])
       await runConversion(f.input, f.sink)
       const handle = createTargetGenerationHandle({
+        receiptStorage: 'operation-root',
         target: h.target,
         generationId: h.generationId,
         registry: persistenceSchema,

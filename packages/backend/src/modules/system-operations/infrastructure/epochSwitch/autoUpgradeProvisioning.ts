@@ -1,6 +1,17 @@
 // RFC-398 design §1 / §3.4: adapt the module's journal identities to the database provisioning port.
 import type { DatabaseProvisioning } from '@/platform/persistence/migration/databaseProvisioning'
+import { createPostgresqlProvisioning } from '@/platform/persistence/migration/postgresqlProvisioning'
 import type { EpochTargetProvisioningPort } from '../../application/ports/epochSwitch'
+import { readEpochTargetEvidence } from './installationProbe'
+
+/** The target and scratch databases of an automatic upgrade, on the server the installation already uses. */
+export function createServerUpgradeProvisioning(
+  input: Omit<Parameters<typeof createPostgresqlProvisioning>[0], 'readTargetEvidence'>,
+): EpochTargetProvisioningPort {
+  return createAutoUpgradeProvisioning(
+    createPostgresqlProvisioning({ ...input, readTargetEvidence: readEpochTargetEvidence }),
+  )
+}
 
 export function createAutoUpgradeProvisioning(
   database: DatabaseProvisioning,

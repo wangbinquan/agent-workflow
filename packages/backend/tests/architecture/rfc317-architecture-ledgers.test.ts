@@ -455,7 +455,7 @@ describe('RFC-317 T14 —— matcher 自证：守卫文件名判据的边界', (
       'rfc281-boundary.integration.test.ts',
       'rfc284-spawn-site-ratchet.test.ts',
       'rfc305-architecture-lock.test.ts',
-      'lifecycle-grep-guard.test.ts',
+      'rfc098-node-run-mint-grep-guard.test.ts',
       'scheduler-invariants.test.ts',
     ]) {
       expect(GUARD_FILE_NAME_PATTERN.test(name), `没认出守卫：${name}`).toBe(true)

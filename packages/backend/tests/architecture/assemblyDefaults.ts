@@ -7,8 +7,11 @@
 // the default of a parameter or of a destructured member; and a call that is made only when its part is there (`x?.(…)`,
 // `x?.y(…)`) without a default behind it. Leaving a member out (`...(x === undefined ? {} : { x })`) is none.
 //
-// Not recognised: a default laid under the options (`Object.assign({ x: … }, options)`, `{ x: …, ...options }`), the question
-// `'x' in options`, and an optional part that is handed on as it is: what is missing there is the receiver's to say.
+// Not recognised: a default laid under the options (`Object.assign({ x: … }, options)`, `{ x: …, ...options }`), the question asked
+// in other words (`'x' in options`, `Object.is(x, undefined)`, `Boolean(x)`, a `switch`), a bare name behind `||` (`given || usual`;
+// it reads like two questions), the first of a list that is there (`[given, usual].find(Boolean)`), both values assigned by an
+// `if` and its `else`, a guard whose block does more than return, and an optional part that is handed on as it is: what is missing
+// there is the receiver's to say.
 import ts from 'typescript'
 
 const DEFAULT_OPERATORS = new Set([
@@ -95,6 +98,9 @@ function isNamed(expression: ts.Expression): boolean {
   return ts.isIdentifier(node) && !absent(node)
 }
 
+const isTypeQuestion = (left: ts.Expression, right: ts.Expression): boolean =>
+  ts.isTypeOfExpression(unwrap(left)) && ts.isStringLiteral(right) && right.text === 'undefined'
+
 /** true when the condition holds for an absent subject (`x === undefined`, `!x`), false for its negation, null otherwise. */
 function absenceCheck(condition: ts.Expression): boolean | null {
   const expression = unwrap(condition)
@@ -106,7 +112,8 @@ function absenceCheck(condition: ts.Expression): boolean | null {
   )
     return true
   if (!ts.isBinaryExpression(expression)) return null
-  if (!absent(expression.left) && !absent(expression.right)) return null
+  const { left, right } = expression
+  if (!absent(left) && !absent(right) && !isTypeQuestion(left, right)) return null
   const operator = expression.operatorToken.kind
   if (
     operator === ts.SyntaxKind.EqualsEqualsEqualsToken ||

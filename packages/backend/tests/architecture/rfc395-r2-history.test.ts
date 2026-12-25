@@ -23,12 +23,18 @@ describe('RFC-395 R2 contract-history guard', () => {
     ).toThrow('digest-mismatch')
   })
   test('activation loads artifacts and delegates provider DDL to the shared compilers', () => {
+    // RFC-739: bootstrap states where the artifacts are, platform's head source reads them.
     const head = readFileSync(
       resolve(root, 'packages/backend/src/bootstrap/persistenceHead.ts'),
       'utf8',
     )
-    expect(head).toContain('readSchemaHistoryFiles')
-    expect(head).not.toContain('createHistoryVersion')
+    const source = readFileSync(
+      resolve(root, 'packages/backend/src/platform/persistence/schema/schemaHeadSource.ts'),
+      'utf8',
+    )
+    expect(head).toContain('createSchemaHeadSource({')
+    expect(source).toContain('readSchemaHistoryFiles(files()')
+    for (const text of [head, source]) expect(text).not.toContain('createHistoryVersion')
     expect(head).not.toContain("from './persistenceSchema'")
     const compiler = readFileSync(
       resolve(root, 'packages/backend/src/platform/persistence/schema/history/compiler.ts'),

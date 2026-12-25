@@ -1,3 +1,4 @@
+import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
 import { persistenceDialect } from '@/platform/persistence/nativeDialect'
 import { existsSync, mkdirSync, renameSync, statfsSync } from 'node:fs'
 import { dirname, join, resolve, relative } from 'node:path'
@@ -11,7 +12,7 @@ import { parameters } from '@/platform/persistence/schema/history/connection'
 import { valueDigest, bytesDigest } from '@/platform/persistence/migration/conversion/digest'
 import { canonicalSchemaJson } from '@/platform/persistence/schema/canonical'
 import { requiredSeedKeys } from '@/platform/persistence/migration/conversion/requiredSeeds'
-import { errorCode, errorText } from '@/platform/persistence/migration/errorText'
+import { errorCode, errorText } from '@/platform/errors/errorText'
 import {
   FINALIZE_REFERENCE_CODE,
   FINALIZE_REFERENCE_UNIT,
@@ -61,13 +62,18 @@ import { createMigrationTraceStore } from './traceStore'
 import { validateConversionRun, runReadOnlyProbes } from './validation'
 import { exportMigrationReceipts } from './receiptExport'
 
+const PROVIDER_AT = {
+  'sqlite-file': 'sqlite',
+  'postgresql-target': 'postgresql',
+} as const satisfies Readonly<Record<EpochTargetLocation['kind'], DatabaseProvider>>
+
 export interface TargetGenerationOptions {
   readonly appHome: string
   readonly registry: SchemaRegistry
   readonly head: HistoryVersion
   readonly catalogCache: HistoryCatalogCache
   readonly now?: () => number
-  readonly postgresql?: {
+  readonly postgresql: {
     open(
       location: Extract<EpochTargetLocation, { kind: 'postgresql-target' }>,
     ): Promise<ConversionTargetConnection>
@@ -78,7 +84,7 @@ export interface TargetGenerationOptions {
    * local operation root; `artifact-port` (hosted, whose operation root is only the Job's scratch)
    * streams them into the operation's artifact store.
    */
-  readonly receiptStorage?: 'operation-root' | 'artifact-port'
+  readonly receiptStorage: 'operation-root' | 'artifact-port'
 }
 /** Shared by the opened handle and by the retirement that does not open one (RFC-626). */
 async function retireUnwrittenGeneration(
@@ -143,7 +149,7 @@ export function createTargetGenerationHandle(input: {
   head: HistoryVersion
   catalogCache: HistoryCatalogCache
   now?: () => number
-  receiptStorage?: TargetGenerationOptions['receiptStorage']
+  receiptStorage: TargetGenerationOptions['receiptStorage']
   faults?: EpochSwitchFaults
 }): TargetGenerationHandle {
   const { target, generationId, registry, head, catalogCache } = input
@@ -328,10 +334,10 @@ export function createTargetGenerationHandle(input: {
         target,
         meta,
         runId,
-        destination:
-          input.receiptStorage === 'artifact-port'
-            ? { kind: 'artifact-port', artifacts }
-            : { kind: 'operation-root', operationRoot },
+        destination: {
+          'operation-root': { kind: 'operation-root', operationRoot } as const,
+          'artifact-port': { kind: 'artifact-port', artifacts } as const,
+        }[input.receiptStorage],
         published: exportPublished,
         progress,
       }),
@@ -511,7 +517,6 @@ export function createTargetGenerationPort(options: TargetGenerationOptions): Ta
         databasePath: resolve(options.appHome, location.relativePath),
         create,
       })
-    if (!options.postgresql) throw new Error('v3-postgresql-target-adapter-required')
     return options.postgresql.open(location)
   }
   const port: TargetGenerationPort = {
@@ -519,7 +524,6 @@ export function createTargetGenerationPort(options: TargetGenerationOptions): Ta
       if (persistenceDialect(input.provider).targetLocationKind !== input.location.kind)
         throw new Error('v3-target-provider-mismatch')
       if (input.location.kind === 'postgresql-target') {
-        if (!options.postgresql) throw new Error('v3-postgresql-target-adapter-required')
         const result = await options.postgresql.preflight(input)
         await options.catalogCache.expected(
           options.head.postgresql,
@@ -668,7 +672,7 @@ export function createTargetGenerationPort(options: TargetGenerationOptions): Ta
       }
     },
     async discard(input) {
-      const provider = input.location.kind === 'sqlite-file' ? 'sqlite' : 'postgresql'
+      const provider = PROVIDER_AT[input.location.kind]
       const source =
         input.location.kind === 'sqlite-file'
           ? resolve(options.appHome, input.location.relativePath)

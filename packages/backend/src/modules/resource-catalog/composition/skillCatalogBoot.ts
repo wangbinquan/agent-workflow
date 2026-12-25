@@ -4,6 +4,8 @@ import { createSkillCatalogBootAdapter } from '../infrastructure/skills/skillCat
 import type { SkillContentBinding } from '../application/ports/skillContentBinding'
 import type { SkillCatalogBootParticipant } from '../public/participants'
 
+export { reverifySkillSnapshotsAtBoot } from '../application/skills/skillCatalogBootParticipant'
+
 /**
  * RFC-359 W4-D23c —— 技能目录启动：一份装配，两个数据库共用。
  *

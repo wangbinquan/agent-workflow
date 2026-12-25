@@ -4,8 +4,8 @@
 //     exclusive (SQLite's one synchronous connection) the page's and the statistic jobs' reads each
 //     go to a read Worker of their own, opened over the file the caller names; on a pooled engine
 //     (PostgreSQL) they run in process and the file is ignored;
-//   - without a file (an in-memory database) both engines read in process, and the page's and the
-//     jobs' ports read the same projection;
+//   - without a file (none named, or a database that is only in memory) both engines read in process,
+//     and the page's and the jobs' ports read the same projection;
 //   - pause makes both readers answer observation-statistics-unavailable (503) at once, resume
 //     serves again, close ends them for good and asks every read Worker to close.
 import { expect, test } from 'bun:test'
@@ -229,6 +229,28 @@ describeEachProvider('RFC-633 statistics readers', (harness) => {
     }
     expect(readers.state()).toEqual({ page: 'closed', jobs: 'closed' })
     expect(workers.map((worker) => worker.closeAsked)).toEqual(workers.map(() => true))
+  })
+
+  // RFC-739: the daemon names its database whatever it is; a second connection to `:memory:` would open an empty one.
+  test('a database that is only in memory is read in process: no read Worker is started for it', async () => {
+    const db = harness.db
+    await seedScope(db)
+    const spawned: StatisticsReaderName[] = []
+    const readers = createStatisticsReaders({
+      db,
+      sqliteFile: { ...SQLITE_FILE, database: { ...SQLITE_FILE.database, path: ':memory:' } },
+      workerFactory: (reader) => {
+        spawned.push(reader)
+        return new AnsweringWorker({})
+      },
+    })
+    try {
+      expect(await readers.page.statistics.note(SCOPE)).toEqual(NOTE)
+      expect(await readers.jobs.jobs.count(SCOPE)).toBe(2)
+      expect(spawned).toEqual([])
+    } finally {
+      await readers.close()
+    }
   })
 
   test('startPaused defers spawning Workers until resume (passive daemon composition)', async () => {

@@ -7,9 +7,9 @@
 // ② 三个 CLI 文件与五个入口文件取模块内部由 census 的 `R1` 全仓判定。
 // ③ 路由：knowledge-evolution `composition/routes` 恰好转出两个挂载、与 inbound 的是同一函数；`bootstrap/httpRoutes.ts` 从它取。
 // ④ 命令装配：`main.ts` 把 bootstrap 组装的依赖交给 config / migration-report，doctor 分支取 bootstrap 的 `runDoctorCommand()`；三个 CLI
-//    文件不取任何 `@/modules/`；Doctor composition 交出的 `formatDoctor` 与 domain 的是同一函数；development-automation 的 `render` 就是
-//    `printMigrationReport`。
-// ⑤ 首启示例：`bootstrap/demoSeed.ts`（RFC-544 从 services/ 迁来）不取任何 composition；development-automation `public/types` 转出示例参与方与代码
+//    文件不取任何 `@/modules/`；Doctor composition 交出的 `formatDoctor` 与 domain 的是同一函数；development-automation 的一次读取先读完旧行再取
+//    时间，给人看的那份就是 `printMigrationReport`（RFC-739；库按原样打开、用完关上由 `rfc395-af1-cli-selection` 看着）。
+// ⑤ 首启示例：给一次、哪天给归 system-operations `application/demoContent.ts`（RFC-739 从装配根迁来）；development-automation `public/types` 转出示例参与方与代码
 //    历史重建回执的类型（RFC-453 退役的 `public/participants.ts` 随目录一起不在）；`daemonApplication` 的
 //    `demo-seed` 启动步骤体内组装完成标记并作为 `completion` 传入（每次启动调用时选，不在模块加载时选）。
 // 行为由既有用例覆盖（都改为走注入）：`cli`、`rfc370-cli-configuration-bindings`、doctor 族、`rfc395-af1-cli-selection`、`rfc307-demo-seed`、
@@ -24,9 +24,8 @@ import { mountFusionRoutes } from '@/modules/knowledge-evolution/inbound/http/fu
 import { mountSkillProvenanceRoutes } from '@/modules/knowledge-evolution/inbound/http/skillProvenanceRoutes'
 import { formatDoctor as compositionFormatDoctor } from '@/modules/system-operations/composition/doctorDiagnostics'
 import { formatDoctor } from '@/modules/system-operations/domain/doctorDiagnostics'
-import { composeLegacyAssetMigrationReport } from '@/modules/development-automation/composition/migrationReport'
+import { readLegacyAssets } from '@/modules/development-automation/application/legacyAssetReading'
 import { printMigrationReport } from '@/modules/development-automation/application/migrationAnalyzer'
-import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 const SRC = resolve(import.meta.dir, '..', 'src')
 const read = (path: string) => readFileSync(join(SRC, path), 'utf8')
 /** Source text with whitespace and trailing commas removed, so the locks below do not depend on line wrapping. */
@@ -142,22 +141,12 @@ function mainCase(label: string): string {
 }
 
 describe('RFC-474 —— 五个入口不再取模块内部', () => {
-  test('三个 CLI 文件与首启示例编排不取任何 @/modules/ 内部（示例编排只取 public）', () => {
+  test('两个 CLI 文件不取任何 @/modules/ 内部', () => {
     for (const path of ['cli/config-cli.ts', 'cli/migrationReport.ts'])
       expect([path, specifiersIn(read(path)).filter((s) => s.startsWith('@/modules/'))]).toEqual([
         path,
         [],
       ])
-    const seed = specifiersIn(read('bootstrap/demoSeed.ts')).filter((s) =>
-      s.startsWith('@/modules/'),
-    )
-    expect(seed.filter((s) => !/^@\/modules\/[a-z-]+\/public\/[a-z]+$/.test(s))).toEqual([])
-    // Positive control: the seed still takes the two participant types and the completion port through public.
-    expect(seed.sort()).toEqual([
-      '@/modules/development-automation/public/types',
-      '@/modules/resource-catalog/public/participants',
-      '@/modules/system-operations/public/participants',
-    ])
   })
 })
 
@@ -210,45 +199,44 @@ describe('RFC-474 —— 命令依赖由 bootstrap 组装、main.ts 注入', () 
       sourceOfName('bootstrap/commandBootstraps.ts', bootstraps, 'composeFileCliConfiguration'),
     ).toBe('@/modules/system-operations/composition/cliConfiguration')
     expect(
-      sourceOfName(
-        'bootstrap/commandBootstraps.ts',
-        bootstraps,
-        'composeLegacyAssetMigrationReport',
-      ),
+      sourceOfName('bootstrap/commandBootstraps.ts', bootstraps, 'createLegacyAssetReading'),
     ).toBe('@/modules/development-automation/composition/migrationReport')
+    expect(
+      sourceOfName('bootstrap/commandBootstraps.ts', bootstraps, 'openInstalledDatabase'),
+    ).toBe('@/modules/system-operations/composition/installedDatabase')
     const text = compact(bootstraps)
     expect(text).toContain('return{ok:result.ok,output:formatDoctor(result)}')
     expect(text).toContain('returncomposeFileCliConfiguration(Paths.config)')
-    // RFC-734: bootstrap runs the analysis over the database it opened as it is (no migration, nothing prepared).
-    expect(text).toContain(
-      'composeLegacyAssetMigrationReport(runtime.openClient({skipMigrations:true}))',
-    )
   })
 
-  test('Doctor composition 交出的 formatDoctor 与 domain 的是同一函数；migration report 的 render 就是 printMigrationReport', () => {
+  test('Doctor composition 交出的 formatDoctor 与 domain 的是同一函数', () => {
     expect(compositionFormatDoctor).toBe(formatDoctor)
-    // The composition only binds the client; render is the analyzer's own renderer.
-    expect(composeLegacyAssetMigrationReport({} as PersistenceDb).render).toBe(printMigrationReport)
   })
 
-  test('migration report 在 legacy 行读完之后才取时间（与原 CLI 的求值顺序相同）', () => {
-    expect(
-      compact(read('modules/development-automation/composition/migrationReport.ts')),
-    ).toContain('analyzeLegacyAssets(awaitcollectLegacyAssets(db),now())')
-    expect(compact(read('bootstrap/commandBootstraps.ts'))).toContain(
-      'analysis.analyze(()=>Date.now())',
+  test('migration report 在 legacy 行读完之后才取时间，给人看的那份由分析器自己的渲染给出', async () => {
+    const order: string[] = []
+    const { report, render } = await readLegacyAssets(
+      async () => {
+        await Promise.resolve()
+        order.push('rows')
+        return { templates: [], matrix: [] }
+      },
+      () => {
+        order.push('clock')
+        return 1_700_000_000_000
+      },
     )
+    expect(order).toEqual(['rows', 'clock'])
+    expect(report.generatedAt).toBe(1_700_000_000_000)
+    expect(render()).toBe(printMigrationReport(report))
   })
 })
 
-describe('RFC-474 —— 首启示例：参与方类型经 public、完成标记由 bootstrap 启动步骤组装', () => {
-  test('development-automation public/types 转出示例参与方与 RFC-602 重建回执；RFC-453 退役入口不复活', () => {
+describe('RFC-474 —— 首启示例：完成标记由 bootstrap 启动步骤组装', () => {
+  test('development-automation public/types 转出 RFC-602 重建回执；RFC-453 退役入口不复活', () => {
     const path = 'modules/development-automation/public/types.ts'
     expect(reExportedNames(path, read(path))).toEqual(
-      expect.arrayContaining([
-        'CapabilityTemplateDemoSeedParticipant',
-        'CodeHistoryIndexBuildReceipt',
-      ]),
+      expect.arrayContaining(['CodeHistoryIndexBuildReceipt']),
     )
     // RFC-453 moved the code-review artifact participant that file held to workspace-insight and locks the path absent.
     expect(existsSync(join(SRC, 'modules/code-capability/public/participants.ts'))).toBe(false)
@@ -257,7 +245,7 @@ describe('RFC-474 —— 首启示例：参与方类型经 public、完成标记
   test('demo-seed 启动步骤体内组装完成标记并传入', () => {
     const step = compact(bootImplementation(read('bootstrap/daemonApplication.ts'), 'demo-seed'))
     // RFC-524: the step selects the local marker (the only selection there ever was).
-    expect(step).toContain('completion:composeLocalInstallationSeedCompletion()})')
+    expect(step).toContain('completion:composeLocalInstallationSeedCompletion(),')
     expect(
       sourceOfName(
         'bootstrap/daemonApplication.ts',
@@ -265,8 +253,8 @@ describe('RFC-474 —— 首启示例：参与方类型经 public、完成标记
         'composeLocalInstallationSeedCompletion',
       ),
     ).toBe('@/modules/system-operations/composition/installationSeedCompletion')
-    // The seed itself no longer selects a default: the completion is required.
-    expect(compact(read('bootstrap/demoSeed.ts'))).toContain(
+    // The offer itself selects no default: the completion is required.
+    expect(compact(read('modules/system-operations/application/demoContent.ts'))).toContain(
       'readonlycompletion:InstallationSeedCompletionPort',
     )
   })

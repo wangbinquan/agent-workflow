@@ -73,7 +73,7 @@ const WIRING = {
   daemonApplication: {
     at: 'packages/backend/src/bootstrap/daemonApplication.ts',
     says: [
-      /input\.taskDeletionEffects,(?:\s*\/\/[^\n]*\n)*\s*createTaskDeletionCollaborationParticipantInTx,/,
+      /effects: input\.taskDeletionEffects,(?:\s*\/\/[^\n]*\n)*\s*collaboration: createTaskDeletionCollaborationParticipantInTx,/,
       // #12: the daemon's idle-timeout reaper reads committed decisions through collaboration's facts.
       // RFC-665: system operations' recovery event rows (the reap audit) follow as the third argument.
       /createTaskIdleTimeoutPersistence\(\s*input\.db,\s*composeTaskRecoveryHumanGateFacts\(input\.db\),\s*createRecoveryEventRows,\s*\)/,

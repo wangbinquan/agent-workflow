@@ -60,12 +60,21 @@ test('restore classifies the recorded contract before opening the active provide
   expect(source('bootstrap/commandBootstraps.ts')).toContain(
     'resolveDatabaseProviderRuntimeForRestore(',
   )
-  expect(main.slice(start)).toContain('composeEpochMigrationCommand().restoreBackup')
-  const entry = source('bootstrap/epochMigrationEntry.ts')
-  expect(entry).toContain('manifest.database.schemaDigest')
-  expect(entry).toContain('restore-artifact-contract-unsupported')
-  expect(source('bootstrap/epochMigration.ts')).toContain(
-    'bootUpgradeEnvironment: composeBootUpgradeEnvironment(epochMigrationKeys(undefined, appHome))',
+  // RFC-739: what an old backup is offered instead of a restore is the command's own (`rfc739-command-dispatch.test.ts`
+  // has its behaviour); the entry root hands it the classification and the switch.
+  const conversion = main.indexOf('await restoreLegacyBackup(', artifactPath)
+  expect(conversion).toBeGreaterThan(artifactPath)
+  expect(classify).toBeGreaterThan(conversion)
+  expect(source('cli/restoreLegacy.ts')).toContain('composeSwitchCommand().restoreBackup(')
+  // RFC-739: the classification and the switch live in System Operations; `bootstrap/` hands them the conversion rules.
+  const classification = source(
+    'modules/system-operations/infrastructure/local/restoreArtifactClassification.ts',
+  )
+  expect(classification).toContain('manifest.database.schemaDigest')
+  expect(classification).toContain('restore-artifact-contract-unsupported')
+  // An old backup is brought to the last structure of its epoch with the key of this installation.
+  expect(source('modules/system-operations/composition/localEpochSwitch.ts')).toContain(
+    'bootUpgradeEnvironment: material.bootUpgradeEnvironment({\n        installationRoot: appHome,',
   )
 })
 test('same-epoch restore validates before it replaces and retains current recovery without legacy repair', () => {

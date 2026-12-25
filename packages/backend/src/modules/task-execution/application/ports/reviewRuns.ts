@@ -24,7 +24,8 @@ export interface ReviewTaskSource {
   mount: string
 }
 export interface ReviewRunFacts {
-  reviewCase?(id: string): Promise<{ caseId: string; name: string; startedAt: number } | null>
+  /** The case whose document this task reviewed, for a task that reviewed one. */
+  reviewCase(id: string): Promise<{ caseId: string; name: string; startedAt: number } | null>
   choices(search: ReviewTargetSearch): Promise<ReviewTaskOption[]>
   production(taskId: string): Promise<boolean>
   source(taskId: string, repoId: string): Promise<ReviewTaskSource | null>
@@ -49,7 +50,8 @@ export type ReviewUsage = Pick<
 >
 export interface ReviewRunDependencies {
   facts: ReviewRunFacts
-  caseRepository?(caseId: string): Promise<string | null>
+  /** The repository a case's design is about. */
+  caseRepository(caseId: string): Promise<string | null>
   visible(actor: Actor, taskId: string): Promise<boolean>
   read(taskId: string, path: string): Promise<{ content: string; oversized: boolean; size: number }>
   diff(workspace: WorkspaceRef, from: string): Promise<string>

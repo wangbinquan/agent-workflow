@@ -4,7 +4,7 @@
 import { readFileSync, readdirSync, type Dirent } from 'node:fs'
 import { join } from 'node:path'
 import { inventoryHomePath } from '@/platform/content/inventory/resolvers'
-import { errorText } from '@/platform/persistence/migration/errorText'
+import { errorText } from '@/platform/errors/errorText'
 import { availableDiskBytes } from '@/platform/persistence/migration/freeze/diskBudget'
 import type { ContentRootSpec } from '@/platform/persistence/migration/run/types'
 import type { AutoUpgradeEnvironmentPort } from '../../application/ports/epochSwitch'

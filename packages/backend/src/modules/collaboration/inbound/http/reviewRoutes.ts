@@ -33,6 +33,7 @@ import { registerRoute } from '@/platform/http/routeRegistry'
 import { verifiedBodyLimit } from '@/platform/http/verifiedBodyLimit'
 import type { ReviewAccessDecision } from '../../domain/reviewAccess'
 import type { CollaborationRouteOperations } from '../../application/ports/collaborationRouteOperations'
+import { requireTaskActorRole } from '../../application/taskActorRole'
 import {
   DomainError,
   ForbiddenError,
@@ -79,13 +80,7 @@ async function ensureReviewMember(
   if (access.task === null || access.taskId === null) {
     throw new NotFoundError('task-not-found', `task '${access.taskId ?? ''}' not found`)
   }
-  if (access.actorRole === null) {
-    throw new ForbiddenError(
-      'not-task-member',
-      'only task members or an actor with the required global task authority can do this',
-    )
-  }
-  return access.actorRole
+  return requireTaskActorRole(access.actorRole)
 }
 
 /**

@@ -106,10 +106,7 @@ const MOVED: Readonly<Record<string, readonly string[]>> = {
 const HOMONYMS: Readonly<Record<string, readonly string[]>> = {
   // RFC-682: the task detail read moved verbatim into the task route read adapter.
   loadTask: [`${TE}infrastructure/taskRouteReads`],
-  unavailable: [
-    'bootstrap/deployment',
-    'modules/source-control/infrastructure/crewstation/taskWorkspace',
-  ],
+  unavailable: ['modules/source-control/infrastructure/crewstation/taskWorkspace'],
   // RFC-689: the question dispatch's snapshot parse moved verbatim to its domain rules.
   parseDefinition: ['modules/collaboration/domain/questionDispatchPlan'],
 }

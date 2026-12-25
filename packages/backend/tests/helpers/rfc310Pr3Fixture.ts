@@ -417,17 +417,22 @@ export async function buildPr3Fixture(
     namespace: folders.namespace,
     resolveStaging: (reference) => folders.resolve(reference),
   })
+  const staging = createLocalEvidenceStagingFactory(folders, {
+    kind: 'requirement',
+    root: stagingRoot,
+  })
   const materializer = createSelectedRequirementMaterializer({
     bundleRefs: createRequirementBundleRefPersistence(db),
     store: persistence,
     snapshots,
     evidence,
-    staging: createLocalEvidenceStagingFactory(folders, { kind: 'requirement', root: stagingRoot }),
+    staging,
     documentCommands: createFileEvidenceDocumentCommands({ evidence, stagingRoot }),
     source: composeSelectedRequirementSourceRunnerFor(
       db,
       {
         effects: adapters.requirement,
+        staging,
         configurationFor: (adapterContent) =>
           adapters.configurationFor({
             adapterContent,

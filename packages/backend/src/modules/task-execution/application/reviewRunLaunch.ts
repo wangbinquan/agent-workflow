@@ -1,4 +1,5 @@
 import { TaskStartOptionsSchema } from '@agent-workflow/shared'
+import type { DelegatedRequestAuthorityFactory } from '@/modules/identity-access/public/participants'
 import {
   isKnownRuntimeKind,
   type RuntimeCapabilityFacts,
@@ -6,7 +7,10 @@ import {
 import { ValidationError } from '@/platform/errors/domainErrors'
 import type { Actor } from './ports/actor'
 import type { RootTaskLaunchKernel } from './launch/rootTaskLaunch'
-import type { TaskExecutionResourceAuthority } from './ports/taskExecutionResourceSnapshots'
+import type {
+  TaskExecutionResourceAuthority,
+  TaskExecutionResourceBinding,
+} from './ports/taskExecutionResourceSnapshots'
 import type { ReviewRunDependencies } from './ports/reviewRuns'
 import { canonicalJson } from '../domain/executionIntent'
 import {
@@ -23,7 +27,9 @@ export type ReviewLaunchInput = Pick<
   kernel: RootTaskLaunchKernel
   readonly runtimes: RuntimeCapabilityFacts
   authority(actor: Actor): TaskExecutionResourceAuthority
-  delegated(ownerUserId: string, taskId: string): Promise<TaskExecutionResourceAuthority | null>
+  /** Who a run acts as after the request that started it is gone: its owner, with the catalog's resources. */
+  delegatedRequests: Pick<DelegatedRequestAuthorityFactory, 'forTaskExecution'>
+  resources: TaskExecutionResourceBinding
   runtime(
     name: string | undefined,
   ): Promise<
@@ -85,11 +91,15 @@ export function createReviewLaunch(
       return freezeReviewMethod(current.workflow, agents, unavailable)
     },
     async launch(owner, plan, workflow, sample) {
-      const pair = await input.delegated(owner, plan.taskId)
-      if (!pair) throw new ValidationError('review-owner-unavailable', 'Task owner unavailable')
+      const delegated = await input.delegatedRequests.forTaskExecution({
+        ownerUserId: owner,
+        taskId: plan.taskId,
+      })
+      if (!delegated)
+        throw new ValidationError('review-owner-unavailable', 'Task owner unavailable')
       await input.kernel.launch({
-        actor: pair.actor,
-        resourceAuthority: pair,
+        actor: delegated.actor,
+        resourceAuthority: { ...delegated, resources: input.resources },
         invoker: { type: 'user', launchKind: 'direct-json' },
         task: TaskStartOptionsSchema.parse({
           name: plan.purpose + ' ' + plan.taskId,

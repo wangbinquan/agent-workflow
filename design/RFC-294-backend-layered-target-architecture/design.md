@@ -118,6 +118,7 @@ packages/backend/src/           # 顶层恰好五个名字，由守卫钉住（R
   （由 bootstrap 交一个做好的函数）。HTTP 应用由 `bootstrap/` 组装：`httpRoutes.ts` 写各模块路由的绑定与挂载次序，`httpApplication.ts` 写每个请求经过的步骤。
   按请求内容做的决定各归其主：请求日志与没有路由匹配时的页面 / 404 在 `platform/http/`，哪些请求记一条令牌调用、`/api/whoami` 在 identity-access，换数据库期间哪些请求照常应答、会话没开时的 503 在 system-operations。
   `bootstrap/` 可以把请求往下传，不看它的内容，也不造响应，由按类型判的守卫钉住（RFC-734）。
+  2026-12-24（RFC-739）：`main.ts` 只剩选项与分派，`db` 的几种动作与旧归档的恢复各是 `cli/` 里的一个文件；部署方式怎么读、`migrate` 怎么走在 system-operations。
   打进二进制的文件在 `platform/embedded/`；构建时生成的那份会点名模块的文件（取路径，不取代码），是“platform 不点名模块”的具名例外。
 - **整文件转出**（2026-12-23，RFC-733 §1.3）只许出现在合同与装配的位置：`public/`、`composition.ts`、`composition/**`、`application/{ports,adapters}` 里给外来合同起的本模块名字，以及两个具名例外
   （`platform/persistence/persistenceDb.ts`、冻结的 `platform/persistence/migration/legacy/schemaContract.ts`）。位置之外的 21 个已由 RFC-734 解散，由 `rfc734-file-shapes` 钉住；
@@ -140,11 +141,15 @@ packages/backend/src/           # 顶层恰好五个名字，由守卫钉住（R
 | module `inbound` | 本模块 `domain`、`application`、`public`、`inbound`；transport codec | DB / schema、本模块的 infrastructure、engine 与装配、他模块 internal、领域算法、手写授权 / OCC / saga |
 | module `public` | 本模块 `domain`、`application`、`public`，都是转出；其他模块 `public/` 与平台里的类型 | 本模块的实现与装配（infrastructure、engine、inbound、composition）、别人的值 |
 | platform                      | 中性 contract、vendor 库                                                                                                                                        | **任何 `modules/`**、任何资源 / 任务 / 协作策略                                                                                                                                                       |
-| bootstrap                     | 所有 public 合同与模块 `composition.ts`、platform 实现                                                                                                          | 模块 infrastructure 深引用、业务 if / switch、DB 查询、状态迁移                                                                                                                                       |
+| bootstrap                     | 所有 public 合同与模块 `composition.ts`、platform 实现                                                                                                          | 模块 infrastructure 深引用、业务 if / switch、DB 查询、状态迁移、编解码、领域错误、权限点                                                                                                             |
 
 （2026-12-16 补注，review-2026-12-16 F53、R44：infrastructure 一行另允许一种具名形态——为保持一次延迟载入而静态绑定本模块用例与其依赖的入口模块（`*Entry.ts`），只有 import、
 构造依赖与转交，不含语句与判定；今天 collaboration 有 11 个，是 S15 把用例迁进 application 时留下的，RFC-685 实现门测得两次延迟载入会把节点锁晚发九个微任务。数目进 dated review
 的跟踪表。2026-12-23（RFC-733 §1.6）裁定保留这种形态：迁到 composition 不成立——infrastructure 不得 import composition，而延迟载入它们的正是 infrastructure；形状由 `rfc734-file-shapes` 核对，只看 `modules/*/infrastructure/`；`bootstrap/` 与 `platform/` 里同样后缀的四个是 Worker 或子进程的主文件。）
+
+（2026-12-24 就地修订，RFC-739。bootstrap 一行原文“模块 infrastructure 深引用、业务 if / switch、DB 查询、状态迁移”，补上编解码、领域错误与权限点。`bootstrap/` 里除
+`tests/architecture/wiringFiles.ts` 登记的十一个程序文件之外，全部按 composition 一行判；程序文件写的是守护进程怎么起、怎么换库、怎么停，可以有次序与失败处理的判断、循环与 `try`，但不把有判断的函数交给模块，
+也不许有没登记的开关（`programRules.ts`、`rfc739-bootstrap-programs`）。这一行“禁止依赖”里的每一样各有一段两类文件都会被拒掉的样例，由 `rfc294-design-parity` 逐条核对。）
 
 （2026-12-24 就地修订，RFC-737 T3。各模块层的“可以依赖”以“本模块”开头的那几个名字，与 `tests/architecture/rfc294Target.ts` 的 `MODULE_LAYERS` 是同一组，由 `rfc294-design-parity` 核对；本模块之内谁取谁一律按它判，
 违例计入 `module-layer-violations`，上限 0。模块目录里只许有这七层，加 `composition.ts`。改了意思的四行：
@@ -337,8 +342,9 @@ RFC-400 进一步把 collaboration → task-execution 的 17 个内部文件对�
 与 `public/operations.ts`（OperationCatalog 的操作描述，只供入站绑定使用）。值级 facade 与 type-only surface 分开；
 只允许导出 application facade、跨域 DTO / value、tx-bound participant、版本化领域事件与操作描述。禁止导出 Drizzle
 table / row、repository 实现、内部 aggregate、Hono 类型、模块单例与 composition 内部实现；禁止 `export *`。
-入口只转交本模块 `domain/` 与 `application/` 里声明的东西，不转交平台或别的模块的值：实现文件里的函数不从这里交出，取用方在自己的绑定接口里说出它要的函数，
-由装配绑上实现（2026-12-23，RFC-736 D3；同计数）。
+入口里是合同：在这里声明的只有类型与随合同的少数常量，函数与类由本模块的 `domain/` 与 `application/` 声明、从这里转出；不转交平台或别的模块的值：实现文件里的函数不从这里交出，取用方在自己的绑定接口里说出它要的函数，
+由装配绑上实现（2026-12-23，RFC-736 D3；同计数。2026-12-24 就地修订，RFC-739：原文只写了“转交”，而入口里自己声明的接口、类型与常量
+一直有三百多处，它们就是合同本身。）
 
 2026-11-09 增补（proposal D15，证据见 [review-2026-11-09](./review-2026-11-09.md) F12）：
 
@@ -515,7 +521,7 @@ domain 根据输入和事实推导允许的迁移、重跑与选择策略。事�
 
 ## 5. Task Execution 模块
 
-### 5.1 现状结构（2026-10-16，供迁移对照）
+### 5.1 2026-10-16 时的结构（迁移之前，供对照；今天的见 §5.2）
 
 ```text
 TaskDriveCoordinator（application/drive；目前在 5 处构造）
@@ -582,7 +588,7 @@ assembly 只拥有装配顺序与双模式窗口（每次尝试 / 跨尝试）�
 
 `services/task.ts` 的旧启动路径只剩一个生产调用方（fusion），在其改走根启动内核后退役；它不在热路径上，排在上述步骤之后。
 
-### 5.6 现状与余项（2026-11-09）
+### 5.6 2026-11-09 时的状况与余项（当时的迁移清单，不是今天的）
 
 > 以下为当时的迁移清单。路由用例、公开操作、装配分别按 plan S15、S9、S12 的后续记录核对。RFC-530 已将执行模块改为按会话构造。
 
@@ -681,7 +687,8 @@ RFC-310 的 development effect journal 是领域恢复，不计作 AtomicApply �
   `code-capability` 的 `codeWorkspaceRead` 端口。（2026-11-05 [RFC-453](../RFC-453-workspace-insight-module/proposal.md) 完成模块抽取，
   code-capability 的 code-review 产物存储一并迁入；`codeWorkspaceRead` 已不存在，任务代码工作区查询由 task-execution 的
   `TaskCodeWorkspaceQueries`（`public/types`）提供，本模块经它读。）
-- **system-operations**：备份 / 恢复编排与执行权端口；物理恢复 generation 协议（W9-E）按 provider 能力分别实现。
+- **system-operations**：备份 / 恢复编排与执行权端口；物理恢复 generation 协议（W9-E）按 provider 能力分别实现。换数据库格式的程序也在这里：两种部署共用一份步骤，
+  各自给来源、目标与取证的端口（RFC-739）。
 - **digital-employee / event-center / execution-contract / development-automation**：保持 RFC-310 的四域分工；development-automation
   的真实 SPI 由可选袋拆为按用例、非可选的 required 端口；无实现无调用的声明删除。
 - **task-catalog**：public 查询改为 typed query / page，不接 full Actor、不返回 JSON 字符串（W4-E10）。
@@ -742,6 +749,10 @@ RFC-370 v2 的原则（同一业务路径、端口按语义、崩溃即退出的
 
 允许多个入口根：daemon（服务槽）、Worker 线程、CLI 命令、任务镜像助手、迁移作业。入口根只做参数解析、profile 选择、
 调用 bootstrap 的工厂图并启动对应生命周期；不写业务判断、不查 DB、不单独构造模块。
+
+`bootstrap/` 自己也只装配（2026-12-24，RFC-739）。目录里每个文件要么是装配文件，与各模块的 `composition` 用同一把尺子：没有循环、`try`、抛错、类、编解码、查库、进程与文件，
+只许看一样东西有没有给；要么在 `tests/architecture/wiringFiles.ts` 里登记为生命周期程序，写明它编排什么、许有哪几处开关。登记与目录相互核对，新文件默认按装配文件判。
+此前“`bootstrap/` 是装配根，不在装配规则的范围里”（RFC-737 D4、RFC-544 D1）是错的：那句话让业务判断、查库与换库程序在里面留到了第二次收口对账。
 
 ### 10.2 唯一模块工厂图
 

@@ -1,5 +1,6 @@
 import { encodeContentRefColumns } from '@/platform/content/contentRefCodec'
 import type { ContentLocation, ContentRef } from '@/platform/content/contentRef'
+import { errorText } from '@/platform/errors/errorText'
 import {
   artifactReceipt,
   legacyLocationToContentRef,
@@ -51,9 +52,6 @@ async function observe(ctx: RuleContext, location: ContentLocation): Promise<Con
       throw new Error('v2-content-inventory-bytes-mismatch')
   }
   return stat
-}
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 /**
  * RFC-626 §3.4 row 2b②: with automatic resolution, bytes that cannot be proven — a file that
@@ -413,7 +411,7 @@ export async function convertContentReference(
         rowBlock(
           'v2-content-bytes-unprovable',
           row,
-          { column: slot.column, message: error instanceof Error ? error.message : String(error) },
+          { column: slot.column, message: errorText(error) },
           [slot.column],
         ),
       )

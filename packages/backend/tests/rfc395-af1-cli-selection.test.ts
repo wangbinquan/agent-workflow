@@ -1,6 +1,5 @@
 import type { LocalSystemOperationContext } from '@/modules/system-operations/public/types'
-import { Database } from 'bun:sqlite'
-import { expect, spyOn, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { withScopedEnv } from './helpers/scopedEnv'
 import { createHash } from 'node:crypto'
 import {
@@ -24,6 +23,7 @@ import {
   currentSqlitePath,
   prepareEpoch2DatabaseProviderRuntime,
 } from '@/platform/persistence/databaseProviderRuntime'
+import { databasesClosedBy } from './helpers/closedDatabases'
 import { applyDueRestoreForTest, stageRestoreForTest } from './helpers/restoreOperations'
 import { persistenceHead } from '@/bootstrap/persistenceHead'
 import {
@@ -159,24 +159,16 @@ test('migration-report reads an installation one schema version behind, changes 
       head: () => successor,
       history: () => [head, successor],
     }))
-    const closed: string[] = []
-    const close = Database.prototype.close
-    const closing = spyOn(Database.prototype, 'close').mockImplementation(function (
-      this: Database,
-      ...args: Parameters<Database['close']>
-    ) {
-      closed.push(this.filename)
-      close.apply(this, args)
-    })
     try {
-      const { output } = await migrationReportCommand(['--json'], readLegacyAssetMigrationReport)
-      expect(JSON.parse(output)).toBeObject()
+      const closed = await databasesClosedBy(async () => {
+        const { output } = await migrationReportCommand(['--json'], readLegacyAssetMigrationReport)
+        expect(JSON.parse(output)).toBeObject()
+      })
+      expect(closed).toEqual([file])
     } finally {
-      closing.mockRestore()
       restore()
     }
     expect(state()).toEqual(before)
-    expect(closed).toEqual([file])
   }))
 // RFC-715: the staged restore is a restore operation that the boot's restore step drives; a legacy
 // `.restore-pending/` marker left by an older binary is adopted by that step.

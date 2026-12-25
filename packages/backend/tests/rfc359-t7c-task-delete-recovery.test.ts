@@ -16,18 +16,22 @@ import { o2Ports } from './helpers/o2Closure'
 // 的 SQLite 黄金锁（仍保留），并补齐 claimed / recovery-required / 计划损坏 / 树变化 / 清理挂起分支。
 
 import { expect, test } from 'bun:test'
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { ulid } from 'ulid'
 
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
+import type { TaskDeletionObservationPort } from '@/modules/task-execution/composition/taskArchiveMaintenance'
 import { recoverInterruptedTaskDeletes } from '@/modules/task-execution/infrastructure/taskDeleteRecovery'
+import { recordedLog } from './helpers/recordedLog'
+import { databaseTransactionIsActive } from '@/platform/persistence/databaseTransaction'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { composeStandaloneTaskDeletionEffects } from './helpers/standaloneTaskDeletionEffects'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { testTasksListRealtimeTopic } from './helpers/realtimeTopics'
+import { NO_DELETION_STATISTICS } from './helpers/taskDeletionStatistics'
 
 async function seedTask(
   db: PersistenceDb,
@@ -109,6 +113,30 @@ async function taskExists(db: PersistenceDb, taskId: string): Promise<boolean> {
 }
 
 describeEachProvider('RFC-359 T7c —— 删除认领崩溃恢复', (harness) => {
+  /** 一次启动的恢复。RFC-739：收拾了什么由它自己记一行（三张名单都在），没有可收拾的就不记。 */
+  async function recovered(
+    db: PersistenceDb,
+    observation: TaskDeletionObservationPort = NO_DELETION_STATISTICS,
+  ) {
+    const log = recordedLog()
+    const result = await recoverInterruptedTaskDeletes({
+      db,
+      executionPermits: testExecutionPermits,
+      effects: composeStandaloneTaskDeletionEffects(),
+      collaboration: createTaskDeletionCollaborationParticipantInTx,
+      tasksList: testTasksListRealtimeTopic(),
+      observation,
+      log,
+    })
+    const nothing = Object.values(result).every((taskIds) => taskIds.length === 0)
+    expect(log.lines).toEqual(
+      nothing
+        ? []
+        : [{ level: 'info', message: 'terminal task delete recovery', fields: { ...result } }],
+    )
+    return result
+  }
+
   test('io-complete 之后崩溃 → 恢复删掉整棵树、认领 completed、成员占位释放', async () => {
     const db = harness.db
     const root = `t7c_${ulid()}`
@@ -118,16 +146,7 @@ describeEachProvider('RFC-359 T7c —— 删除认领崩溃恢复', (harness) =>
     const { persistence, claim } = await claimTree(db, root, plan(root))
     await persistence.terminalMaintenance.transition({ claim, to: 'io-complete', now: 51 })
 
-    expect(
-      await recoverInterruptedTaskDeletes(
-        db,
-        testExecutionPermits,
-        undefined,
-        composeStandaloneTaskDeletionEffects(),
-        createTaskDeletionCollaborationParticipantInTx,
-        testTasksListRealtimeTopic(),
-      ),
-    ).toEqual({
+    expect(await recovered(db)).toEqual({
       completed: [root],
       cleanupPending: [],
       recoveryRequired: [],
@@ -146,6 +165,7 @@ describeEachProvider('RFC-359 T7c —— 删除认领崩溃恢复', (harness) =>
         ),
       )
     expect(active).toHaveLength(0)
+    expect(await recovered(db)).toEqual({ completed: [], cleanupPending: [], recoveryRequired: [] })
   })
 
   test('还停在 claimed（IO 前崩溃）→ 先推到 io-complete 再收尾', async () => {
@@ -153,22 +173,47 @@ describeEachProvider('RFC-359 T7c —— 删除认领崩溃恢复', (harness) =>
     const root = `t7c_${ulid()}`
     await seedTask(db, root)
     const { claim } = await claimTree(db, root, plan(root))
-    expect(
-      await recoverInterruptedTaskDeletes(
-        db,
-        testExecutionPermits,
-        undefined,
-        composeStandaloneTaskDeletionEffects(),
-        createTaskDeletionCollaborationParticipantInTx,
-        testTasksListRealtimeTopic(),
-      ),
-    ).toEqual({
+    expect(await recovered(db)).toEqual({
       completed: [root],
       cleanupPending: [],
       recoveryRequired: [],
     })
     expect(await taskExists(db, root)).toBe(false)
     expect(await claimState(db, claim.claimId)).toBe('completed')
+  })
+
+  // RFC-633 §7.2：与没中断的删除一样（`rfc633-task-deletion-statistics`）。RFC-739 之前，续做时漏了这一步没有用例会红。
+  test('续做的删除同样带走统计：删行的事务里报整棵子树和它上面的任务，提交之后再报一次', async () => {
+    const db = harness.db
+    const above = `t7c_${ulid()}`
+    const root = `${above}_root`
+    const child = `${root}_child`
+    await seedTask(db, above)
+    await seedTask(db, root, { parentTaskId: above })
+    await seedTask(db, child, { parentTaskId: root })
+    await claimTree(db, root, plan(root))
+    const told: unknown[] = []
+    await recovered(db, {
+      async deletedInTx(tx, { taskIds, ancestorTaskIds }) {
+        const { tasks } = tablesOf(tx)
+        const still = await tx
+          .select({ id: tasks.id })
+          .from(tasks)
+          .where(inArray(tasks.id, [...taskIds]))
+        told.push({
+          inTransaction: databaseTransactionIsActive(tx),
+          deleting: [...taskIds].sort(),
+          still: still.length,
+          above: ancestorTaskIds,
+        })
+      },
+      afterDeletedCommit: (taskIds) => void told.push({ deleted: [...taskIds].sort() }),
+    })
+    expect(told).toEqual([
+      { inTransaction: true, deleting: [root, child], still: 2, above: [above] },
+      { deleted: [root, child] },
+    ])
+    expect(await taskExists(db, above)).toBe(true)
   })
 
   test('recovery-required 且行已不在 → 视作 db-finalized 直接清理收尾', async () => {
@@ -179,16 +224,7 @@ describeEachProvider('RFC-359 T7c —— 删除认领崩溃恢复', (harness) =>
     await persistence.terminalMaintenance.transition({ claim, to: 'recovery-required', now: 51 })
     const { tasks } = tablesOf(db)
     await db.delete(tasks).where(eq(tasks.id, root))
-    expect(
-      await recoverInterruptedTaskDeletes(
-        db,
-        testExecutionPermits,
-        undefined,
-        composeStandaloneTaskDeletionEffects(),
-        createTaskDeletionCollaborationParticipantInTx,
-        testTasksListRealtimeTopic(),
-      ),
-    ).toEqual({
+    expect(await recovered(db)).toEqual({
       completed: [root],
       cleanupPending: [],
       recoveryRequired: [],
@@ -201,34 +237,14 @@ describeEachProvider('RFC-359 T7c —— 删除认领崩溃恢复', (harness) =>
     const root = `t7c_${ulid()}`
     await seedTask(db, root)
     const { claim } = await claimTree(db, root, '{"v":9}')
-    expect(
-      await recoverInterruptedTaskDeletes(
-        db,
-        testExecutionPermits,
-        undefined,
-        composeStandaloneTaskDeletionEffects(),
-        createTaskDeletionCollaborationParticipantInTx,
-        testTasksListRealtimeTopic(),
-      ),
-    ).toEqual({
+    expect(await recovered(db)).toEqual({
       completed: [],
       cleanupPending: [],
       recoveryRequired: [root],
     })
     expect(await claimState(db, claim.claimId)).toBe('recovery-required')
     expect(await taskExists(db, root)).toBe(true)
-    expect(
-      (
-        await recoverInterruptedTaskDeletes(
-          db,
-          testExecutionPermits,
-          undefined,
-          composeStandaloneTaskDeletionEffects(),
-          createTaskDeletionCollaborationParticipantInTx,
-          testTasksListRealtimeTopic(),
-        )
-      ).recoveryRequired,
-    ).toEqual([root])
+    expect((await recovered(db)).recoveryRequired).toEqual([root])
     expect(await claimState(db, claim.claimId)).toBe('recovery-required')
   })
 
@@ -240,14 +256,15 @@ describeEachProvider('RFC-359 T7c —— 删除认领崩溃恢复', (harness) =>
     await persistence.terminalMaintenance.transition({ claim, to: 'io-complete', now: 51 })
     await seedTask(db, `${root}_late`, { parentTaskId: root })
     await expect(
-      recoverInterruptedTaskDeletes(
+      recoverInterruptedTaskDeletes({
         db,
-        testExecutionPermits,
-        undefined,
-        composeStandaloneTaskDeletionEffects(),
-        createTaskDeletionCollaborationParticipantInTx,
-        testTasksListRealtimeTopic(),
-      ),
+        executionPermits: testExecutionPermits,
+        effects: composeStandaloneTaskDeletionEffects(),
+        collaboration: createTaskDeletionCollaborationParticipantInTx,
+        tasksList: testTasksListRealtimeTopic(),
+        observation: NO_DELETION_STATISTICS,
+        log: recordedLog(),
+      }),
     ).rejects.toMatchObject({
       code: 'task-terminal-maintenance-conflict',
     })
@@ -267,16 +284,7 @@ describeEachProvider('RFC-359 T7c —— 删除认领崩溃恢复', (harness) =>
         worktrees: [{ repoPath: missingRepo, worktreePath: `${missingRepo}/wt` }],
       }),
     )
-    expect(
-      await recoverInterruptedTaskDeletes(
-        db,
-        testExecutionPermits,
-        undefined,
-        composeStandaloneTaskDeletionEffects(),
-        createTaskDeletionCollaborationParticipantInTx,
-        testTasksListRealtimeTopic(),
-      ),
-    ).toEqual({
+    expect(await recovered(db)).toEqual({
       completed: [],
       cleanupPending: [root],
       recoveryRequired: [],
@@ -294,9 +302,11 @@ test('源码锁：PG daemon 在可用性闸之后、HTTP 之前续做 delete 认
     phase: 'execution-recovery',
     failure: 'best-effort',
   })
+  // RFC-739: most of what the recovery works with is required by its type. Only the text shows that the application's own
+  // task list hears of a resumed deletion (RFC-671) and that the statistics' share goes with it (RFC-633 §7.2: optional,
+  // since a deletion outside a daemon has none).
   expect(bootImplementation(daemon, 'task-delete-recovery')).toMatch(
-    // RFC-671: the 6th argument is the application's tasks-list topic (a resumed deletion announces there).
-    /await recoverInterruptedTaskDeletes\(\s*input\.db,\s*taskExecutionProvider\.executionPermits,\s*undefined,\s*input\.taskDeletionEffects,(?:\s*\/\/[^\n]*\n)*\s*createTaskDeletionCollaborationParticipantInTx,(?:\s*\/\/[^\n]*\n)*\s*realtimeTopics\.tasksList,(?:\s*\/\/[^\n]*\n)*\s*statistics\.deletion,?\s*\)/,
+    /^\(\) =>\s*recoverInterruptedTaskDeletes\(\{[\s\S]*\btasksList: realtimeTopics\.tasksList,[\s\S]*\bobservation: statistics\.deletion,[\s\S]*\}\)$/,
   )
   // RFC-476: the deletion moved into task-execution (`infrastructure/taskDelete.ts`); the boot step takes the
   // recovery from task-execution's boot recovery composition, which re-exports the one implementation.

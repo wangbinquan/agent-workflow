@@ -39,6 +39,7 @@ export function createExecutionWorkspaceSession(
     return scope
   }
   return {
+    repositories: () => selection().binding.repositories,
     scope: scopeFor,
     async restore(input) {
       const scope = await scopeFor()

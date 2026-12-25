@@ -6,10 +6,7 @@ import { createCheckSources, type CheckSourcesInput } from '../application/revie
 
 export function composeReviewChecks(
   input: CheckSourcesInput &
-    Pick<
-      CheckDependencies,
-      'method' | 'prepare' | 'reconcile' | 'snapshot' | 'designTargets' | 'watchDestination'
-    > & {
+    Pick<CheckDependencies, 'runs' | 'designTargets' | 'watchDestination'> & {
       db: PersistenceDb
     },
 ) {

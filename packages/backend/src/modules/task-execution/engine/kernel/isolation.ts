@@ -21,8 +21,8 @@
 //     throws RAW and each site keeps its own catch (markMergeFailed helper).
 //
 // Conflict resolution and physical workspace operations are explicit inputs.
-import { isolationCreateRequest, isolationRepositories } from './isolationEffectRequest'
-import type { CanonRepo, IsoHandle, IsoRepo } from '../../application/ports/isolationHandle'
+import { isolationCreateRequest } from './isolationEffectRequest'
+import type { IsoHandle, IsoRepo } from '../../application/ports/isolationHandle'
 import type {
   IsolatedAgentRunBinding,
   WriteSemLike,
@@ -48,16 +48,12 @@ export async function createIsoUnderLock(args: {
   /** Iso path/ref key — the mainline passes its ORIGINAL row id across the
    *  whole retry loop (D17); other sites pass the run's own id. */
   isoKeyRunId: string
-  canonRepos: CanonRepo[]
   /** RFC-193 K1：必达清单在原语内部聚合（archive_json → 容器相对），调用方
    *  结构性无法忘带——base 快照缺清单会让 ignored 端口文件断在下游 iso 跳。 */
   binding: IsolatedAgentRunBinding
   log?: Logger
 }): Promise<IsoHandle> {
-  const scope = await args.binding.workspace.acquire({
-    taskId: args.taskId,
-    repositories: isolationRepositories(args.canonRepos),
-  })
+  const scope = await args.binding.workspace.acquire()
   // 聚合在锁外（纯读）；快照在锁内（防 sibling merge-back 推进 canonical）。
   const forcedContainerPaths = await args.binding.artifactPaths.forcedPaths(args.taskId)
   const effect = args.binding.createLocalEffectAttemptObserver({
@@ -67,10 +63,10 @@ export async function createIsoUnderLock(args: {
     stableActionOrdinal: 'isolation-create',
     candidateId: 'node-isolation-create',
     // 基键；选键阶段换代后的物理键仍落在 succeed 的 isoGeneration 上。
-    request: isolationCreateRequest(args.isoKeyRunId, args.canonRepos, forcedContainerPaths),
+    request: isolationCreateRequest(args.isoKeyRunId, scope.repositories, forcedContainerPaths),
     resourceKeys: [
       `isolation:${args.taskId}:${args.isoKeyRunId}`,
-      ...args.canonRepos.map((repo) => `workspace:${sha256Hex(repo.worktreePath)}`),
+      ...scope.repositories.map((repo) => `workspace:${sha256Hex(repo.workspaceRef)}`),
     ],
   })
   // The existing task write semaphore is a queue, not a rejection boundary.

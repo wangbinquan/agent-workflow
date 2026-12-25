@@ -438,16 +438,13 @@ function sweep(db: PersistenceDb, input: { taskId: string; cause: string; now?: 
 /** The task-lifecycle consumer `task-terminal-gate-close`, bound to the sweep as the daemon binds it. */
 async function terminalConsumer(db: PersistenceDb, taskId: string, status: 'done' | 'canceled') {
   const consumer = createTaskLifecycleDurableConsumerDefinitions({
+    isProductionTask: async () => true,
+    markStatistics: async () => undefined,
     events: {} as never,
-    async closeTerminalGates(id, terminal) {
-      await createHumanGateTerminalSweepCommand(db, observedParticipants()).run({
-        taskId: id,
-        cause: `task-${terminal}`,
-      })
-    },
+    terminalGates: createHumanGateTerminalSweepCommand(db, observedParticipants()),
     notifyChildBudget: async () => {},
     notifyExecutionWatch: async () => {},
-    nudgeWorkspacePrune: async () => {},
+    workspaces: { isTaskActive: () => false, finalizeClaimedWorkspace: async () => undefined },
     enqueueTaskRunDistill: async () => {},
   }).find((definition) => definition.id === 'task-terminal-gate-close')!
   const iso = '2026-12-11T00:00:00.000Z'

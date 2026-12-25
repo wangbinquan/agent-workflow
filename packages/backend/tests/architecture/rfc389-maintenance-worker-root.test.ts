@@ -1,30 +1,19 @@
+/** RFC-739: the file states both forms of its one entry and nothing else, so importing it from the main thread does nothing. */
 function isStandaloneWorkerEntry(unit: SourceUnit | undefined): boolean {
   if (unit?.path !== PREFIX + 'bootstrap/maintenanceWorkerEntries.ts') return false
-  const statements = unit.source.statements
-  if (statements.length !== 2) return false
-  const declarations = statements.map((statement) => {
-    if (
-      !ts.isVariableStatement(statement) ||
-      (statement.declarationList.flags & ts.NodeFlags.Const) === 0 ||
-      statement.declarationList.declarations.length !== 1
-    )
-      return undefined
-    return { statement, declaration: statement.declarationList.declarations[0]! }
-  })
-  const flag = declarations[0],
-    entry = declarations[1]
+  const [load, entry, ...others] = unit.source.statements
+  if (load === undefined || entry === undefined || others.length > 0) return false
+  if (!ts.isImportDeclaration(load) || !ts.isVariableStatement(entry)) return false
+  const [declaration, ...declared] = entry.declarationList.declarations
   return (
-    flag !== undefined &&
-    entry !== undefined &&
-    flag.statement.modifiers?.length === 1 &&
-    flag.statement.modifiers[0]?.kind === ts.SyntaxKind.DeclareKeyword &&
-    flag.declaration.name.getText() === 'AW_COMPILED_BUILD' &&
-    flag.declaration.initializer === undefined &&
-    entry.statement.modifiers?.length === 1 &&
-    entry.statement.modifiers[0]?.kind === ts.SyntaxKind.ExportKeyword &&
-    entry.declaration.name.getText() === 'MAINTENANCE_WORKER_ENTRY' &&
-    entry.declaration.initializer?.getText().replace(/\s+/g, '') ===
-      "typeofAW_COMPILED_BUILD==='boolean'&&AW_COMPILED_BUILD?'./bootstrap/maintenanceWorker.ts':newURL('./maintenanceWorker.ts',import.meta.url).href"
+    load.getText() === "import { workerEntry } from '@/platform/execution/workerEntry'" &&
+    (entry.declarationList.flags & ts.NodeFlags.Const) !== 0 &&
+    declared.length === 0 &&
+    entry.modifiers?.length === 1 &&
+    entry.modifiers[0]?.kind === ts.SyntaxKind.ExportKeyword &&
+    declaration?.name.getText() === 'MAINTENANCE_WORKER_ENTRY' &&
+    declaration.initializer?.getText().replace(/\s+/g, '') ===
+      "workerEntry({compiled:'./bootstrap/maintenanceWorker.ts',source:newURL('./maintenanceWorker.ts',import.meta.url),})"
   )
 }
 
@@ -362,13 +351,15 @@ ${name}(input)`,
         BINARY_ENTRIES,
       ),
     ).toContain('sessions do not pass entry')
-    expect(
-      workerRootViolations(
-        changed(ENTRIES, (text) => text + "\nimport './maintenanceWorker'"),
-        BUILD,
-        BINARY_ENTRIES,
-      ),
-    ).toContain('standalone entry forms differ')
+    for (const change of [
+      (text: string) => text + "\nimport './maintenanceWorker'",
+      // The name the binary asks for and the file that runs from source are two files.
+      (text: string) =>
+        text.replace("'./bootstrap/maintenanceWorker.ts'", "'./maintenanceWorker.ts'"),
+    ])
+      expect(workerRootViolations(changed(ENTRIES, change), BUILD, BINARY_ENTRIES)).toContain(
+        'standalone entry forms differ',
+      )
   }, 30_000)
   test('keeps original counter keys, timings and lazy selected-effect fallbacks', () => {
     const runtime = UNITS.find((unit) => unit.path === PREFIX + RUNTIME)!

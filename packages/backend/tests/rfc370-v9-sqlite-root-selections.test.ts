@@ -73,7 +73,7 @@ test('the direct graph checks its requirement before composing any owner', () =>
     new URL('../src/bootstrap/daemonApplication.ts', import.meta.url),
     'utf8',
   )
-  const admission = text.indexOf('input.requiredProvider !== null')
+  const admission = text.indexOf('requireDeploymentProvider(input.requiredProvider')
   expect(admission).toBeGreaterThan(0)
   expect(admission).toBeLessThan(text.indexOf('const developmentPurposeRoot ='))
 })

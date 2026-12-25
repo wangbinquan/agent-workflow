@@ -10,8 +10,8 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 //   收到就同步重读该行（useTaskSync 的失效、s07-s28 的测试台），写之前先播，界面会显示一个库里还没有的状态，刷新后又弹回去。
 //   本文件不广播：调用方提交后再发。
 // · 没有哪条 lint 规则拦着直写 `node_runs.status`（RFC-317 T49 订正过一句说有的注释）。防线是
-//   `packages/backend/tests/lifecycle-grep-guard.test.ts` 的源码扫描，按文件精确计数；`rfc053-allow-direct-status-write`
-//   这个标记只是说明，不放行。
+//   `packages/backend/tests/architecture/rfc629-shared-program-guards.test.ts`：按类型认出每一处直写，与
+//   `tests/helpers/directWrites.ts` 的清单逐文件核对；`rfc053-allow-direct-status-write` 这个标记只是说明，不放行。
 
 import {
   isTerminalNodeRunStatus,

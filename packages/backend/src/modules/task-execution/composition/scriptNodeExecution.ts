@@ -109,7 +109,6 @@ export function createScriptNodeExecutionPorts(
           taskId: state.taskId,
           binding: isolatedRunBinding(state),
           isoKeyRunId,
-          canonRepos: state.repos,
           log: state.log,
         }),
       persistIsoBase: (nodeRunId, handle) =>

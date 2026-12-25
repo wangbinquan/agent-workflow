@@ -8,8 +8,7 @@
 // shared TaskExecution mint program. The sync and async entries drive that one
 // INSERT; every other source file must contain none.
 //
-// Mechanism mirrors lifecycle-grep-guard.test.ts (RFC-053): production
-// source files under packages/backend/src must contain ZERO direct inserts
+// Mechanism: production source files under packages/backend/src must contain ZERO direct inserts
 // except these adapters; a deliberate future exception can opt out with
 // `// rfc098-allow-direct-node-run-insert` on (or within 5 lines above) the
 // insert line — and must justify itself in review.
@@ -115,7 +114,7 @@ describe('RFC-317 T13 —— 语料非空', () => {
 
 // RFC-317 T14 —— 负 fixture：把伪造的违规喂给**本文件自己的 matcher**。
 //
-// 见 lifecycle-grep-guard 同名 describe 的说明：语料还在但正则不咬了，与「合规」同形。
+// 语料下限挡的是「扫了个寂寞」；这一条挡的是另一半：语料还在但正则不咬了，与「合规」同形。
 describe('RFC-317 T14 —— matcher 自证：伪造的违规必须被抓到', () => {
   test('绕过 mint 工厂直接 insert(nodeRuns) 的几种写法都命中', () => {
     for (const fabricated of [

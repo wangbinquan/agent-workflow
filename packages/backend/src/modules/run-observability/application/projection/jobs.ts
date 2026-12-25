@@ -17,7 +17,7 @@ import type { ObservationWsMessage } from '@agent-workflow/shared'
 import { DAEMON_CADENCE } from '@/platform/background/daemonCadence'
 import type { ProcessSources } from '../process/sources'
 import type { ProjectionMarkReason } from '../../domain/projection/vocabulary'
-import type { ObservationFrameSource, ObservationJob } from './participants'
+import type { ObservationDrainJob, ObservationFrameSource, ObservationJob } from './participants'
 import type { MarkCommands } from './marks'
 import type { ClaimedUnit, ProjectionStore, UnitMark } from './ports'
 import type { ProjectionRun, Projector } from './projector'
@@ -563,6 +563,8 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
               drainedWrittenAt = started
             }
           }
+          // A stop that came while this loop was looking woke only the loops that were waiting.
+          if (!running) break
           await latch.wait(DAEMON_CADENCE.observationProjectionIdle)
           continue
         }
@@ -619,7 +621,7 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
       }
     }
   }
-  const projection: ObservationJob = {
+  const projection: ObservationDrainJob = {
     id: 'observation-projection',
     start() {
       if (running) return
@@ -877,9 +879,9 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
   )
 
   return {
-    executionJobs: [projection, backfill, retention] as readonly ObservationJob[],
-    instanceJobs: [hintMerger, versionPoller] as readonly ObservationJob[],
-    wake: () => projection.wake?.(),
+    executionJobs: { projection, backfill, retention },
+    instanceJobs: { hintMerger, versionPoller },
+    wake: projection.wake,
   }
 }
 

@@ -84,17 +84,21 @@ import type { Config } from '@agent-workflow/shared'
 
 export type DeploymentKind = 'standalone' | 'crewstation'
 
-export interface HostProbeInput {
+export interface HostCheckInput {
   readonly log: Logger
   readonly config: Config
 }
+
+/** RFC-739: one thing the host is checked for before the daemon starts; a refusal is the text the operator reads. */
+export type HostCheck = (input: HostCheckInput) => Promise<string | null>
 
 export interface DeploymentProfile {
   readonly kind: DeploymentKind
   /** RFC-425: the deployment marker the embedded SPA reads before routing; null serves the page unchanged. */
   readonly frontendMarker: string | null
   readonly requiredProvider: DatabaseProvider | null
-  readonly probeHost: (input: HostProbeInput) => Promise<string | null>
+  /** What this deployment checks on its host, asked in this order: the first refusal ends the start. */
+  readonly hostChecks: readonly HostCheck[]
   readonly listen: { readonly host?: string; readonly port?: number }
   readonly selections: DeploymentSelections
 }

@@ -1,20 +1,16 @@
-// RFC-394: the standalone profile owns local dependency probes and their existing diagnostics.
+// RFC-394: the standalone profile states what is checked on the local host (RFC-739: each check is its owner's).
 // RFC-431: it is also the standalone assembly root — it states every selection a standalone daemon uses.
 // RFC-528: the standalone maintenance worker's effects are the profile's worker part, ./standaloneMaintenanceWorker.ts
 // (a worker thread does not load this file).
-import { join } from 'node:path'
-import {
-  detectGitCapabilities,
-  mergeTreeGateError,
-  MIN_GIT_VERSION,
-} from '@/platform/workspace/local/gitVersion'
-import { composeDefaultRuntimeBinaryProbe } from '@/modules/runtime-management/composition/defaultRuntimeBinaryProbe'
+import { join, resolve } from 'node:path'
+import { composeDefaultRuntimeHostCheck } from '@/modules/runtime-management/composition/defaultRuntimeBinaryProbe'
 import { createResourcePackagePluginInstaller } from '@/modules/resource-catalog/composition/resourcePackagePluginInstaller'
 import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import { createFileArchivedEventsReader } from '@/platform/background/eventsArchiveReader'
 import { Paths } from '@/platform/configuration/installationPaths'
 import { composeApplicationConfigurationBinding } from '@/modules/system-operations/composition/applicationConfiguration'
 import {
+  checkHostGit,
   composeLocalRepositoryMirrorRefresh,
   composeLocalRepositoryMirrors,
   composeLocalWorkspaceExcludeProfiles,
@@ -96,8 +92,10 @@ import {
   composeLocalScratchWorkspaceEffects,
 } from '@/modules/source-control/composition/repositoryPreparation'
 import type { DeploymentProfile, DeploymentSelections } from './deploymentProfile'
-import { runAutoUpgradeChild } from './autoUpgradeChild'
-import { composeLocalDaemonDatabaseInstallation } from '@/modules/system-operations/composition/daemonDatabaseInstallation'
+import {
+  composeLocalDaemonDatabaseInstallation,
+  runAutoUpgradeChild,
+} from '@/modules/system-operations/composition/daemonDatabaseInstallation'
 import { composeRestoreDrivers } from './restoreDrivers'
 
 /**
@@ -225,7 +223,7 @@ export function standaloneSelections(input: { readonly appHome: string }): Deplo
     // local file preparation.
     databaseInstallation: composeLocalDaemonDatabaseInstallation({
       appHome,
-      runAutoUpgrade: runAutoUpgradeChild,
+      runAutoUpgrade: () => runAutoUpgradeChild(resolve(import.meta.dir, '..', 'main.ts')),
       restore: composeRestoreDrivers(),
     }),
   }
@@ -238,52 +236,6 @@ export function composeStandaloneProfile(): DeploymentProfile {
     requiredProvider: null,
     listen: {},
     selections: standaloneSelections({ appHome: Paths.root }),
-    async probeHost({ log, config }) {
-      // 4. git version probe — RFC-130 D7: every node run merge-backs via
-      // `git merge-tree --write-tree` (git >= 2.38). On older git the daemon boots
-      // fine and every task dies at merge-back (AFTER its agent already ran) with a
-      // cryptic `merge-back-failed: git merge-tree: usage: ...` — refuse at boot
-      // instead. Unlike optional agent runtimes, git is a platform dependency for
-      // repository/worktree/snapshot/merge-back operations. Side effect: populate
-      // the RFC-034 capability cache read by resolveSubmoduleParams.
-      const gitCaps = await detectGitCapabilities()
-      const gitGateError = mergeTreeGateError(gitCaps)
-      if (gitGateError !== null) {
-        log.error('git incompatible', {
-          found: gitCaps.version?.raw ?? null,
-          requiredMinimum: MIN_GIT_VERSION,
-        })
-        return (
-          `agent-workflow: ${gitGateError}\n` +
-          `  upgrade git to >= ${MIN_GIT_VERSION} and restart; the daemon's PATH must resolve the upgraded binary.`
-        )
-      }
-      log.info('git probe ok', { version: gitCaps.version?.raw ?? null })
-
-      // RFC-111 D10: claude-code is optional — probe it SOFT (warn only, NEVER
-      // refuse to start) when it is the configured default. RFC-226 makes OpenCode
-      // optional too, but deliberately does not probe it here at all: its
-      // version/build admission belongs to explicit runtime validation and use.
-      if (config.defaultRuntime === 'claude-code') {
-        // RFC-487: the same default-binary probe the native doctor receives from runtime-management.
-        const runtimeBinary = composeDefaultRuntimeBinaryProbe()
-        const claudeProbe = await runtimeBinary.probe('claude-code', config)
-        if (!claudeProbe.compatible) {
-          log.warn('claude-code default runtime unavailable (nodes selecting it will fail)', {
-            binary: claudeProbe.binary,
-            found: claudeProbe.version,
-            requiredMinimum: runtimeBinary.minVersion('claude-code'),
-            reason: claudeProbe.incompatibleReason ?? 'not found',
-          })
-        } else {
-          log.info('claude-code probe ok', {
-            version: claudeProbe.version,
-            binary: claudeProbe.binary,
-          })
-        }
-      }
-
-      return null
-    },
+    hostChecks: [checkHostGit, composeDefaultRuntimeHostCheck()],
   }
 }

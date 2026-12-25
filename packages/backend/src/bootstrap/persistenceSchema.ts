@@ -28,7 +28,7 @@ import { schemaContribution as contribution19 } from '@/modules/workspace-insigh
 import type { RuntimeSchemaBinding } from '@/platform/persistence/schema/tables'
 import { materializeTableSets } from '@/platform/persistence/schema/nativeTables'
 import { createSchemaRegistry } from '@/platform/persistence/schema/registry'
-import { projectLogicalSchemaContract } from '@/platform/persistence/schema/logicalContract'
+import { createLogicalContractSource } from '@/platform/persistence/schema/schemaHeadSource'
 import { compileSchemaRowRuleCodes } from '@/platform/persistence/schema/rowRules'
 
 export const persistenceSchema = createSchemaRegistry(
@@ -279,19 +279,5 @@ export const persistenceSchemaBinding: RuntimeSchemaBinding = Object.freeze({
   rowRuleCodes,
   history: persistenceSchemaHistory,
 })
-const cachedLogicalSchemaContract: {
-  value: ReturnType<typeof projectLogicalSchemaContract> | null
-} = {
-  value: null,
-}
-
-/**
- * RFC-634 Track A2: compile and memoize the Epoch-2 logical contract on first access, so a process that never asks for it
- * does not pay for it at module evaluation time.
- */
-export function getLogicalSchemaContract(): ReturnType<typeof projectLogicalSchemaContract> {
-  if (cachedLogicalSchemaContract.value === null) {
-    cachedLogicalSchemaContract.value = projectLogicalSchemaContract(persistenceSchema)
-  }
-  return cachedLogicalSchemaContract.value
-}
+/** The epoch-2 logical contract, compiled on first access (RFC-634 Track A2). */
+export const getLogicalSchemaContract = createLogicalContractSource(persistenceSchema)

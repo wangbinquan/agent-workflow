@@ -298,6 +298,33 @@ describe('RFC-376 G7 added layer rules', () => {
     // A name every object has is no layer.
     expect(reported('constructor/x.ts')).toEqual(['unknown-layer constructor/x'])
   })
+  // RFC-739: the entries had held to it but for one function, and no guard asked.
+  test('a public entry declares types and constants; what is done is declared in domain or application', () => {
+    const declared = (layer: string, code: string) =>
+      moduleLayerViolations([
+        sourceUnit(`packages/backend/src/modules/probe/${layer}/probe.ts`, code),
+      ]).map(({ rule, specifier }) => `${rule} ${specifier}`)
+    for (const code of [
+      'export function read(path: string): string { return path }',
+      'export async function read() {}',
+      'export const read = (path: string) => path',
+      'export const read = function (path: string) { return path }',
+      'export const read = ((path: string) => path) satisfies Reader',
+      'function read() {}\nexport { read }',
+      'export class read {}',
+    ])
+      expect([code, declared('public', code)]).toEqual([code, ['public-behaviour read']])
+    for (const code of [
+      'export interface Reader { read(path: string): string }',
+      'export type Read = (path: string) => string',
+      "export const EVENT = { type: 'probe.read', version: 1 } as const",
+      "export const catalog = JSON.stringify({ events: ['probe.read'] })",
+      "export { read } from '../application/read'",
+      "import { read as own } from '../application/read'\nexport const read = own",
+    ])
+      expect([code, declared('public', code)]).toEqual([code, []])
+    expect(declared('application', 'export function read() {}')).toEqual([])
+  })
   // RFC-735: the lock of development-automation was the only one that asked this; the rule asks every module.
   test('domain and public take nothing from outside their module but what the design names', () => {
     const outward = (layer: string, code: string) =>

@@ -17,6 +17,9 @@ import {
   type DisableableResourceKind,
 } from '@/modules/resource-catalog/public/types'
 import { emptyDeclaredManifest } from '@agent-workflow/shared'
+import type { Logger } from '@/platform/logging/logger'
+import { RUNTIME_KINDS } from '../../domain/runtimeProfile'
+import { getRuntimeDriver } from './index'
 import type { DeclarationFace, RuntimeDriver } from './types'
 
 const LEGAL_OBSERVATIONS = new Set(['inventory-file', 'init-event', 'none'])
@@ -109,7 +112,7 @@ export function verifyRuntimeDeclarations(
   }
 }
 
-/** Boot wrapper: throw (refusing startup) on any problem; log-friendly report otherwise. */
+/** Throws (refusing startup) on any problem; a report of what is not modeled otherwise. */
 export function assertRuntimeDeclarations(drivers: readonly RuntimeDriver[]): {
   notModeled: readonly string[]
 } {
@@ -120,4 +123,11 @@ export function assertRuntimeDeclarations(drivers: readonly RuntimeDriver[]): {
     )
   }
   return { notModeled: report.notModeled }
+}
+
+/** RFC-739: the start's check of the registered drivers. What nobody models yet is said in the log and stops nothing. */
+export function checkRuntimeDeclarationsAtBoot(log: Pick<Logger, 'info'>): void {
+  const { notModeled } = assertRuntimeDeclarations(RUNTIME_KINDS.map(getRuntimeDriver))
+  if (notModeled.length > 0)
+    log.info('runtime declaration self-check: not-modeled dispositions', { notModeled })
 }

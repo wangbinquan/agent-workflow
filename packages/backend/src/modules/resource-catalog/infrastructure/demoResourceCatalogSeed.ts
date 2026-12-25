@@ -9,9 +9,9 @@ import { eq } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type {
   DemoResourceCatalogSeedPersistence,
+  DemoResourceCatalogSeedReceipt,
   PreparedDemoResourceCatalogSeed,
 } from '../application/ports/demoResourceCatalogSeed'
-import type { DemoResourceCatalogSeedReceipt } from '../public/participants'
 import { runResourceCatalogTransaction } from './resourceCatalogTransaction'
 import { createWorkflowPersistenceValues } from './workflowPersistence'
 

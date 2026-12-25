@@ -11,6 +11,7 @@ import {
   createIdentityAccessRuntime,
   createTokenCallAudit,
   type AuthRuntime,
+  type CreateIdentityAccessRuntimeInput,
   type IdentityAccessRuntime,
   type TokenCallAuditParticipant,
 } from '@/modules/identity-access/composition'
@@ -66,9 +67,7 @@ export interface DaemonIdentityAccessEventSink {
 }
 
 /** Bootstrap presence sink shared by both database-provider compositions. */
-export interface DaemonPresenceProjectionSink {
-  publish(changes: ReadonlyArray<{ readonly userId: string; readonly online: boolean }>): void
-}
+export type DaemonPresenceProjectionSink = CreateIdentityAccessRuntimeInput['presenceProjection']
 
 type AuthRevalidation = NonNullable<
   Parameters<typeof createAuthRuntimeFor>[0]['onCredentialRevoked']

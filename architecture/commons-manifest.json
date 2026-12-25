@@ -271,7 +271,7 @@
     },
     {
       "auditedBy": "lifecycle-state",
-      "claimAudit": "Re-audited in RFC-733, which deleted the second copy this row used to name (`setTaskStatus` / `trySetTaskStatus`). `packages/backend/tests/scheduler-audit-s14-tasks-status-blind-write-inventory.test.ts` lists every file that writes `tasks.status`, compared for equality: this writer's CAS and the named atoms that write inside their own transaction (retry, shutdown, human gates, the workgroup room, cancel, resume and repository-preparation retry). The scanner reads `.update(tasks)`; no production file writes `UPDATE tasks` as raw SQL.",
+      "claimAudit": "Re-audited in RFC-733, which deleted the second copy this row used to name (`setTaskStatus` / `trySetTaskStatus`). `packages/backend/tests/helpers/directWrites.ts` lists every file that writes `tasks.status`, compared for equality in `packages/backend/tests/architecture/rfc629-shared-program-guards.test.ts`: this writer's CAS and the named atoms that write inside their own transaction (retry, shutdown, human gates, the workgroup room, cancel, resume and repository-preparation retry). The scan knows the table by its type, whatever it is called (RFC-739); no production file writes `UPDATE tasks` as raw SQL.",
       "core": true,
       "files": [
         "packages/backend/src/modules/task-execution/infrastructure/taskRuntimeLifecyclePersistence.ts",

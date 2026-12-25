@@ -14,6 +14,8 @@
 //      its checker (`transactionEffects.ts`; fixtures in `rfc653-transaction-effects.test.ts`).
 //   5. RFC-734: `bootstrap/` reads no request and builds no answer (`bootstrapRequests.ts`; fixtures in
 //      `rfc734-bootstrap-requests.test.ts`).
+//   6. RFC-053 / RFC-097 / RFC-144 / RFC-739: who writes a task's or a node run's row directly (`tests/helpers/directWrites.ts`;
+//      fixtures in `rfc739-direct-writes.test.ts`).
 //
 // Each original guard file retains its isolated negative fixtures, unit tests and behavior proofs.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
@@ -38,12 +40,24 @@ import {
   RFC199_EXPECTED_SEMANTIC_SOURCES,
 } from '../helpers/rfc199ValidationContextRatchet'
 import {
+  inserts,
+  MERGE_STATE_WRITES,
+  NODE_RUN_STATUS_WRITES,
+  OTHER_TASK_WRITES,
+  TASK_STATUS_WRITES,
+  tableWrites,
+  updates,
+  updatesOthersThan,
+  writesPerFile,
+} from '../helpers/directWrites'
+import {
   BARE_TRANSACTION_DEBT,
   EXPECTED_ASYNC_TX_SITES,
   MINT_ORDER_EXCEPTIONS,
   MINT_ORDER_MIGRATION_PREFIX,
   NODE_RUN_ORDER_EXCEPTIONS,
   RAW_TRANSACTION_SITES,
+  RUN_ORDER_TEXT,
   TRANSACTION_PRIMITIVES,
   UNATTENDED_VOID_PROMISE_DEBT,
   checkNodeRunOrderExceptions,
@@ -238,7 +252,7 @@ function selectFrontendNodeRunOrderCandidates(files: readonly string[]): string[
     }
     if (
       text.includes('declare module') ||
-      /\.\s*(?:id|startedAt|attemptIndex|retryIndex)\b/.test(text) ||
+      RUN_ORDER_TEXT.test(text) ||
       text.includes('runId') ||
       text.includes('RunId') ||
       text.includes('localeCompare') ||
@@ -552,6 +566,44 @@ describe('RFC-629 shared TypeScript program guards', () => {
     loadedBackend = undefined
     loadedFrontend = undefined
   })
+})
+
+describe('RFC-053 / RFC-097 / RFC-144: a status and a merge state change through their state machines only', () => {
+  test('the direct writes of a task and of a node run, known by their types, equal their ledgers', () => {
+    const { backendSharedProgram, backendChecker } = requireBackendLoaded()
+    const writes = BACKEND_FILES.flatMap((file) => {
+      const rel = slash(relative(BACKEND_SRC, file))
+      const source = backendSharedProgram.getSourceFile(file)
+      if (source === undefined) throw new Error(`direct-write corpus missing ${rel}`)
+      return tableWrites(source, backendChecker).map((write) => ({ file: rel, ...write }))
+    })
+    expect(writes.length).toBeGreaterThanOrEqual(600)
+    // An update whose table nobody can name would be in no ledger.
+    expect(writes.filter(({ tables, kind }) => kind === 'update' && tables.length === 0)).toEqual(
+      [],
+    )
+    expect(writesPerFile(writes, 'tasks', updates('status'))).toEqual({ ...TASK_STATUS_WRITES })
+    expect(writesPerFile(writes, 'tasks', updatesOthersThan('status'))).toEqual({
+      ...OTHER_TASK_WRITES,
+    })
+    expect(writesPerFile(writes, 'node_runs', updates('status'))).toEqual({
+      ...NODE_RUN_STATUS_WRITES,
+    })
+    expect(
+      writes
+        .filter(
+          (write) => write.tables.includes('node_runs') && updates('status')(write) && !write.meant,
+        )
+        .map(({ file, line }) => `${file}:${line} does not say that it is meant`),
+    ).toEqual([])
+    for (const [table, expected] of [
+      ['node_run_runtime_states', { ...MERGE_STATE_WRITES }],
+      // The column stood here until RFC-395; a run is born without a merge state.
+      ['node_runs', {}],
+    ] as const)
+      for (const written of [updates('mergeState'), inserts('mergeState')])
+        expect([table, writesPerFile(writes, table, written)]).toEqual([table, expected])
+  }, 120_000)
 })
 
 describe('RFC-629 shared program guard negative fixtures', () => {

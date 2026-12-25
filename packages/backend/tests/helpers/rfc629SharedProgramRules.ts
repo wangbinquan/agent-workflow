@@ -352,19 +352,18 @@ const RELATIONS = new Set([
  * handed to a function first (`Number(…)`, `Math.max(…)`, one of the file's own), and the last row of a list that somebody
  * else sorted by time (`runs.at(-1)` over the runs of a task, which the server lists by the clock).
  */
-const RUN_MOMENTS = ['startedAt', 'attemptIndex', 'retryIndex']
-const START_TIME = ['startedAt']
+const RUN_MOMENTS = ['startedAt', 'finishedAt', 'attemptIndex', 'retryIndex']
+/** The columns a sort may subtract; `finishedAt - startedAt` of one run is how long it took and orders nothing. */
+const CLOCK_TIMES = ['startedAt', 'finishedAt']
+/** A file that reads none of these can hold no order of runs; both corpora are narrowed by it before any type is asked for. */
+export const RUN_ORDER_TEXT = /\.\s*(?:id|startedAt|finishedAt|attemptIndex|retryIndex)\b/
 
 export function detectNodeRunIdOrder(
   source: ts.SourceFile,
   checker: ts.TypeChecker,
 ): NodeRunOrderViolation[] {
   const text = source.text
-  if (
-    !text.includes('runId') &&
-    !text.includes('RunId') &&
-    !/\.\s*(?:id|startedAt|attemptIndex|retryIndex)\b/.test(text)
-  ) {
+  if (!text.includes('runId') && !text.includes('RunId') && !RUN_ORDER_TEXT.test(text)) {
     return []
   }
   if (
@@ -484,8 +483,8 @@ export function detectNodeRunIdOrder(
       return operand(node.left) || operand(node.right)
     return false
   }
-  /** Read off a run, with or without a fallback, directly or through a variable it was put into first (RFC-737). */
-  const runMoment = (node: ts.Expression, moments = RUN_MOMENTS, variables = 0): boolean => {
+  /** The moment read off a run, with or without a fallback, directly or through a variable it was put into first (RFC-737). */
+  const runMoment = (node: ts.Expression, moments = RUN_MOMENTS, variables = 0): string | null => {
     if (
       ts.isParenthesizedExpression(node) ||
       ts.isNonNullExpression(node) ||
@@ -497,21 +496,31 @@ export function detectNodeRunIdOrder(
       node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken
     )
       return runMoment(node.left, moments, variables)
+    // One moment or another, whichever of the two the run has: either makes it an order in time.
+    if (ts.isConditionalExpression(node))
+      return (
+        runMoment(node.whenTrue, moments, variables) ??
+        runMoment(node.whenFalse, moments, variables)
+      )
     if (ts.isIdentifier(node)) {
       const declared = checker.getSymbolAtLocation(node)?.valueDeclaration
-      return (
-        variables < 3 &&
+      return variables < 3 &&
         declared !== undefined &&
         ts.isVariableDeclaration(declared) &&
-        declared.initializer !== undefined &&
-        runMoment(declared.initializer, moments, variables + 1)
-      )
+        declared.initializer !== undefined
+        ? runMoment(declared.initializer, moments, variables + 1)
+        : null
     }
-    return (
-      ts.isPropertyAccessExpression(node) &&
+    return ts.isPropertyAccessExpression(node) &&
       moments.includes(node.name.text) &&
       runShape(node.expression)
-    )
+      ? node.name.text
+      : null
+  }
+  /** Both sides are the same moment: that one of a run is later than that of another says which run comes later. */
+  const sameMoment = (node: ts.BinaryExpression, moments = RUN_MOMENTS): boolean => {
+    const left = runMoment(node.left, moments)
+    return left !== null && left === runMoment(node.right, moments)
   }
   const report = (node: ts.Node, rule: NodeRunOrderViolation['rule']): void => {
     const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line
@@ -561,19 +570,13 @@ export function detectNodeRunIdOrder(
       (operand(node.left) || operand(node.right))
     )
       report(node, 'R3')
-    if (
-      ts.isBinaryExpression(node) &&
-      RELATIONS.has(node.operatorToken.kind) &&
-      runMoment(node.left) &&
-      runMoment(node.right)
-    )
+    if (ts.isBinaryExpression(node) && RELATIONS.has(node.operatorToken.kind) && sameMoment(node))
       report(node, 'R6')
-    // RFC-737: `a.startedAt - b.startedAt` in a sort is the same comparison.
+    // RFC-737: `a.startedAt - b.startedAt` in a sort is the same comparison; RFC-739: so is that of `finishedAt`.
     if (
       ts.isBinaryExpression(node) &&
       node.operatorToken.kind === ts.SyntaxKind.MinusToken &&
-      runMoment(node.left, START_TIME) &&
-      runMoment(node.right, START_TIME)
+      sameMoment(node, CLOCK_TIMES)
     )
       report(node, 'R6')
   })
@@ -663,6 +666,14 @@ export const NODE_RUN_ORDER_EXCEPTIONS: Readonly<Record<string, NodeRunOrderExce
   'packages/backend/src/modules/task-execution/application/runHistory.ts': {
     count: 1,
     reason: 'The `api-timeline` order over a snapshot of the runs, as the table reader gives it.',
+  },
+  // RFC-739: which run's files were merged last. The runner writes the end of a run first and its files are merged after that,
+  // one run at a time, so this asks the clock and not the number of a run. Whichever run a late commit is written under, it
+  // commits every difference that is left.
+  'packages/backend/src/modules/task-execution/engine/scope/runScope.ts': {
+    count: 2,
+    reason:
+      'Which run a commit that an interruption cut short is tried again under: the last one merged, and one that ended since the last commit.',
   },
   'packages/backend/src/modules/task-execution/infrastructure/migration/oracle/pickers.ts': {
     count: 1,

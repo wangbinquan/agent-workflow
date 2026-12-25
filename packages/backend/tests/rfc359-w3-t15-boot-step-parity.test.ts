@@ -23,12 +23,12 @@ test('both providers bind the common boot program to the original operations', (
     'skill-operation-recovery': 'skillCatalogBoot.recoverOperations()',
     'task-execution-recovery': 'runTaskExecutionBootRecovery({',
     'task-delete-recovery': 'recoverInterruptedTaskDeletes(',
-    'archive-recovery': 'archive.recover({',
-    'workspace-maintenance-recovery': 'Maintenance.recover({',
+    'archive-recovery': 'recoverTaskArchivesAtBoot({',
+    'workspace-maintenance-recovery': 'recoverTaskWorkspacesAtBoot({',
     'fusion-decision-recovery': 'recoverFusionDecisions(',
     'fusion-resource-seed': 'seedFusionResources(',
     'employee-agent-templates': 'ensureDigitalEmployeeAgentTemplates(',
-    'demo-seed': 'seedDemoContent({',
+    'demo-seed': 'offerDemoContent({',
   } as const
   for (const [id, operation] of Object.entries(bindings))
     expect(bootImplementation(APPLICATION, id as keyof typeof bindings)).toContain(operation)
@@ -54,16 +54,25 @@ test('delivery recovery directly follows MR terminal reconciliation inside execu
   })
   for (const source of [APPLICATION]) {
     expect(bootImplementation(source, 'mr-terminal-reconcile')).toContain(
-      'await webhookTerminalControl.reconcileOnBoot()',
+      'webhookTerminalControl.reconcileOnBoot()',
     )
     expect(bootImplementation(source, 'webhook-delivery-recovery')).toContain(
-      'await recoverInterruptedDeliveries(',
+      'recoverInterruptedDeliveries(',
     )
   }
 })
 
 test('fusion upgrade is converter-only, with explicit rule coverage', () => {
-  expect(APPLICATION).not.toContain('repairFusionProvenance')
+  // RFC-739: what a start still does about fusions is in the module's file.
+  const recovery = readFileSync(
+    resolve(
+      import.meta.dir,
+      '../src/modules/knowledge-evolution/application/fusionOrchestration.ts',
+    ),
+    'utf8',
+  )
+  expect(recovery).toContain('export async function recoverFusionDecisions(')
+  for (const text of [APPLICATION, recovery]) expect(text).not.toContain('repairFusionProvenance')
   const assembly = readFileSync(
     resolve(import.meta.dir, '../src/bootstrap/conversionRules.ts'),
     'utf8',
@@ -81,7 +90,7 @@ test('fusion upgrade is converter-only, with explicit rule coverage', () => {
 })
 
 test('one application graph initializes the runtime registry once for both adapters', () => {
-  expect(APPLICATION.split('await initializeRuntimeRegistryBoot({').length - 1).toBe(1)
+  expect(APPLICATION.split('initializeRuntimeRegistryBoot({').length - 1).toBe(1)
   expect(bootImplementation(APPLICATION, 'runtime-registry')).toContain(
     'operations: core.runtimeRegistry',
   )

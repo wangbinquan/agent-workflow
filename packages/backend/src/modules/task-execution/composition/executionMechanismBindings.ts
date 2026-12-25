@@ -16,7 +16,7 @@ export function nodeRunLedger(state: {
 
 export function isolatedRunBinding(state: TaskMechanicsState): IsolatedAgentRunBinding {
   return bindIsolationKernel({
-    workspace: createIsolationWorkspacePort(() => workspaceSessionFor(state).scope()),
+    workspace: createIsolationWorkspacePort(() => workspaceSessionFor(state)),
     artifactPaths: state.opts.persistence.artifactPaths,
     mergeStates: state.opts.persistence.mergeStates,
     nodeExecution: state.opts.persistence.nodeExecution,

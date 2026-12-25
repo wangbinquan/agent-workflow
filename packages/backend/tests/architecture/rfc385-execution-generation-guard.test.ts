@@ -43,8 +43,10 @@ test('execution module, provider runtime, fusion, run configuration and standalo
     read('bootstrap/daemonApplication.ts'),
     'task-execution-recovery',
   )
-  expect(compact(recovery)).toContain(
-    'createDaemonRecoveryAuthorityProof(awaitreadDaemonStartupRecoveryAuthority(requireStartupLease(input.daemonStartupLease),adapter.recoveryProofGeneration(input.provider),),)',
+  // RFC-739: the recovery step asks for the proof; the session, which holds the lease, makes it for this generation.
+  expect(compact(recovery)).toContain('input.recoveryProof().then((lockProof)=>')
+  expect(compact(read('bootstrap/daemonSession.ts'))).toContain(
+    'recoveryProof:async()=>createDaemonRecoveryAuthorityProof(awaitreadDaemonStartupRecoveryAuthority(input.lock,adapter.recoveryProofGeneration(input.provider),),)',
   )
 })
 

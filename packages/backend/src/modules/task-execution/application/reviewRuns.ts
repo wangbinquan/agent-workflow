@@ -8,7 +8,9 @@ import {
   type ReviewSample,
   type ReviewTargetSearch,
   type ReviewTargetRef,
+  type ReviewTrialPreviewRequest,
 } from '@agent-workflow/shared'
+import { ulid } from 'ulid'
 import { ConflictError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import type { Actor } from './ports/actor'
 import type { ReviewFileSnapshot, ReviewRunDependencies } from './ports/reviewRuns'
@@ -267,8 +269,8 @@ export function createReviewRuns(deps: ReviewRunDependencies) {
       !results.length &&
       (await deps.visible(actor, search.taskId))
     ) {
-      const row = await deps.facts.reviewCase?.(search.taskId)
-      const repo = row && (await deps.caseRepository?.(row.caseId))
+      const row = await deps.facts.reviewCase(search.taskId)
+      const repo = row && (await deps.caseRepository(row.caseId))
       if (row && repo && (!search.repoId || search.repoId === repo))
         results.push({
           id: search.taskId,
@@ -280,12 +282,39 @@ export function createReviewRuns(deps: ReviewRunDependencies) {
     }
     return results
   }
+  /** The case behind a comment, when the task it was made in reviewed a case's document. */
+  async function commentOrigin(actor: Actor, taskId: string, repoId: string) {
+    const options = await choices(actor, { source: 'comment', taskId, repoId })
+    return options.find((option) => option.sourceCaseId)
+  }
+  /** One trial of a check: a task of its own that runs the check's example over the target as it is now. */
+  async function planTrial(
+    actor: Actor,
+    request: ReviewTrialPreviewRequest,
+    ref: ReviewMethodRef,
+    example: string,
+    trialId: string,
+  ): Promise<ReviewRunPlan> {
+    const snapshot = await target(actor, request.target)
+    const selected = await method(actor, ref)
+    return plan({
+      taskId: ulid(),
+      purpose: 'check-trial',
+      sampleId: trialId,
+      input: example,
+      budget: request.budget,
+      snapshot,
+      selected,
+    })
+  }
   return Object.freeze({
     choices,
+    commentOrigin,
     target,
     method,
     available,
     plan,
+    planTrial,
     reconcile,
     production: deps.facts.production,
     visible: deps.visible,

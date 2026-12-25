@@ -19,9 +19,15 @@ import type {
 
 export type { BootExecutionRecoveryFactory } from '../application/ports/bootExecutionRecovery'
 import { createExclusiveDaemonLockProof, type ExclusiveDaemonLockProof } from '../domain/ownership'
+export type { ExclusiveDaemonLockProof }
 // RFC-476: the terminal task deletes' crash recovery (one provider-neutral implementation) reaches the
 // `task-delete-recovery` boot step from here, next to the execution recovery it follows.
 export { recoverInterruptedTaskDeletes } from '../infrastructure/taskDeleteRecovery'
+// RFC-739: and with it the starts of the two other terminal maintenances.
+export {
+  recoverTaskArchivesAtBoot,
+  recoverTaskWorkspacesAtBoot,
+} from '../application/recovery/bootMaintenanceRecovery'
 
 /**
  * 单实例锁 + 本代 daemon 世代铸成的独占证明——successor 恢复的唯一权威来源。

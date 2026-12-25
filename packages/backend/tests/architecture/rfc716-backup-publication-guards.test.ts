@@ -134,9 +134,9 @@ describe('RFC-716 backup publication guards', () => {
         .filter((entry) => entry.text.includes('aw-restore-contract-'))
         .map((entry) => entry.file),
     ).toEqual([])
-    expect(source('bootstrap/epochMigrationEntry.ts')).toContain(
-      '`.classify-${process.pid}-${crypto.randomUUID()',
-    )
+    expect(
+      source('modules/system-operations/infrastructure/local/restoreArtifactClassification.ts'),
+    ).toContain('`.classify-${process.pid}-${crypto.randomUUID()')
     expect(
       pidlessTemporaries([
         {
@@ -186,13 +186,13 @@ describe('RFC-716 backup publication guards', () => {
       source('modules/system-operations/infrastructure/local/localBackupOperations.ts'),
     ).toContain('.sweep({ underDaemonLock: true })')
     for (const file of [
-      'bootstrap/daemonStart.ts',
+      'modules/system-operations/infrastructure/local/databaseCorruptionGuidance.ts',
       'modules/system-operations/infrastructure/local/doctorDiagnostics.ts',
     ]) {
       const text = source(file)
       expect(text).not.toMatch(/readdirSync\(Paths\.backupsDir\)/)
     }
-    expect(source('bootstrap/daemonStart.ts')).toContain('localRecoveryCandidates(Paths.root)')
+    // That the guidance for a damaged database names the catalog's candidates: rfc716-backup-readers.
     expect(source('modules/system-operations/infrastructure/local/doctorDiagnostics.ts')).toContain(
       'describeLocalBackups(Paths.root)',
     )

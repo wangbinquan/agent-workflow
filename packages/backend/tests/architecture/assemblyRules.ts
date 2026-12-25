@@ -7,8 +7,12 @@
 //
 // Not seen, and not claimed: a record mapped inside an argument (handing parts on under other names is what an adapter
 // does) or copied by destructuring, a value worked out first and then given to the one awaited call, a result narrowed by a
-// method (`filter`, `find`), many calls started at once (`Promise.all` over a `map`).
-// A default (`??`) is judged one by one in rfc521-composition-adapter-fallbacks.
+// method (`filter`, `find`), many calls started at once (`Promise.all` over a `map`), two calls one after the other when neither
+// is waited for, a function that calls itself, a comparison that is the answer itself (`(row) => row.owner === id`), a table
+// that is looked up instead of a decision (`ANSWERS[row.kind]`), and the steps inside an exported function that is named for
+// putting something together (`prepare…`, `select…`) but works with every call.
+// A default (`??`) is judged one by one in rfc521-composition-adapter-fallbacks. The daemon's own program branches and catches;
+// what it may contain is said in `programRules.ts`.
 import ts from 'typescript'
 
 export type AssemblyRule =
@@ -33,20 +37,13 @@ export interface AssemblyFinding {
 /** Database, file system and process access (RFC-414's list), type-only imports included. */
 const FORBIDDEN_IMPORTS = [
   /^drizzle-orm(?:\/|$)/,
-  /^bun:sqlite$/,
-  /^@\/platform\/persistence\/sessionTables$/,
-  /^@\/platform\/persistence\/queryHelpers$/,
+  /^bun(?::sqlite)?$/,
+  /\/persistence\/(?:sessionTables|queryHelpers)$/,
   /^(?:node:)?fs(?:\/promises)?$/,
   /^(?:node:)?child_process$/,
 ]
-const FORBIDDEN_CALLS = new Set([
-  'tablesOf',
-  'Bun.spawn',
-  'Bun.file',
-  'Bun.write',
-  'Bun.$',
-  'fetch',
-])
+const FORBIDDEN_CALLS =
+  /^(?:globalThis\.)?(?:tablesOf|fetch|Bun\.(?:spawn|spawnSync|file|write|serve|connect|listen|\$))$/
 
 /** A function named like this puts something together; any other exported function is called with every request. */
 const ASSEMBLES = /^(?:compose|create|bind|build|select|defer|prepare|mount|register)(?=[A-Z]|$)/
@@ -230,6 +227,30 @@ function assemblingFunctions(source: ts.SourceFile): Set<ts.Node> {
   )
 }
 
+/**
+ * Does this node decide by more than the questions an assembly may ask? In a function that is handed out no question is free,
+ * except leaving out what was not given.
+ */
+export function decides(node: ts.Node, handedOut: boolean): boolean {
+  if (ts.isIfStatement(node)) return !isMemo(node) && (handedOut || !asksForAPart(node.expression))
+  if (ts.isConditionalExpression(node)) {
+    let outer: ts.Node = node.parent
+    while (ts.isParenthesizedExpression(outer)) outer = outer.parent
+    const leavesOutWhatIsAbsent =
+      (ts.isSpreadAssignment(outer) || ts.isSpreadElement(outer)) &&
+      (isEmpty(strip(node.whenTrue)) || isEmpty(strip(node.whenFalse))) &&
+      asksWhetherGiven(node.condition)
+    return !leavesOutWhatIsAbsent && (handedOut || !asksForAPart(node.condition))
+  }
+  if (!isLogic(node)) return false
+  const outer = node.parent
+  const partOfACondition =
+    isLogic(outer) ||
+    (ts.isIfStatement(outer) && outer.expression === node) ||
+    (ts.isConditionalExpression(outer) && outer.condition === node)
+  return !partOfACondition && (handedOut || !asksForAPart(node))
+}
+
 export function assemblyFindings(source: ts.SourceFile): AssemblyFinding[] {
   const found: AssemblyFinding[] = []
   const say = (rule: AssemblyRule, node: ts.Node): void => {
@@ -257,47 +278,35 @@ export function assemblyFindings(source: ts.SourceFile): AssemblyFinding[] {
     const specifier =
       ts.isImportDeclaration(node) || ts.isExportDeclaration(node)
         ? node.moduleSpecifier
-        : ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword
+        : ts.isCallExpression(node) &&
+            (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+              node.expression.getText(source) === 'require')
           ? node.arguments[0]
           : undefined
     if (specifier !== undefined && ts.isStringLiteral(specifier)) {
       const from = specifier.text
       if (FORBIDDEN_IMPORTS.some((pattern) => pattern.test(from))) say(`import:${from}`, node)
       const typeOnly = ts.isImportDeclaration(node) && node.importClause?.isTypeOnly === true
-      if (from === 'zod' && !typeOnly) say('codec', node)
+      if (/^zod(?:\/|$)/.test(from) && !typeOnly) say('codec', node)
     }
     if (ts.isCallExpression(node) || ts.isTaggedTemplateExpression(node)) {
       const callee = (ts.isCallExpression(node) ? node.expression : node.tag).getText(source)
-      if (FORBIDDEN_CALLS.has(callee)) say(`call:${callee}`, node)
-      if (/\.forEach$/.test(callee)) say('loop', node)
+      if (FORBIDDEN_CALLS.test(callee)) say(`call:${callee}`, node)
+      if (/\.(?:forEach|reduce|reduceRight)$/.test(callee)) say('loop', node)
+      // What a failure turns into, said without `try`: `.catch(…)`, `.finally(…)`, the second function of `.then(…)`.
+      if (
+        ts.isCallExpression(node) &&
+        ts.isPropertyAccessExpression(node.expression) &&
+        (/^(?:catch|finally)$/.test(node.expression.name.text) ||
+          (node.expression.name.text === 'then' && node.arguments.length > 1))
+      )
+        say('try', node)
+      if (callee === 'Promise.reject') say('throw', node)
       if (
         callee === 'JSON.stringify' ||
         (/\.(?:parse|safeParse)$/.test(callee) && callee !== 'Date.parse')
       )
         say('codec', node)
-    }
-  }
-
-  const judgeBranch = (node: ts.Node, handedOut: boolean): void => {
-    if (ts.isIfStatement(node) && !isMemo(node) && (handedOut || !asksForAPart(node.expression)))
-      say('branch', node)
-    if (ts.isConditionalExpression(node)) {
-      let outer: ts.Node = node.parent
-      while (ts.isParenthesizedExpression(outer)) outer = outer.parent
-      const leavesOutWhatIsAbsent =
-        (ts.isSpreadAssignment(outer) || ts.isSpreadElement(outer)) &&
-        (isEmpty(strip(node.whenTrue)) || isEmpty(strip(node.whenFalse))) &&
-        asksWhetherGiven(node.condition)
-      if (!leavesOutWhatIsAbsent && (handedOut || !asksForAPart(node.condition)))
-        say('branch', node)
-    }
-    if (isLogic(node)) {
-      const outer = node.parent
-      const partOfACondition =
-        isLogic(outer) ||
-        (ts.isIfStatement(outer) && outer.expression === node) ||
-        (ts.isConditionalExpression(outer) && outer.condition === node)
-      if (!partOfACondition && (handedOut || !asksForAPart(node))) say('branch', node)
     }
   }
 
@@ -334,7 +343,7 @@ export function assemblyFindings(source: ts.SourceFile): AssemblyFinding[] {
 
   const visit = (node: ts.Node, handedOut: boolean): void => {
     judgeStructure(node)
-    judgeBranch(node, handedOut)
+    if (decides(node, handedOut)) say('branch', node)
     let inside = handedOut
     if (isFunction(node)) {
       inside = !assembles.has(node)

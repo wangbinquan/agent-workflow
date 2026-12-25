@@ -1,5 +1,8 @@
 import { composeHostedWorkflowArchiveExport } from './backupArchiveMembers'
-import type { MaintenanceWorkerEffectsFactory } from './maintenanceWorkerEffects'
+import type {
+  HostedMaintenanceWorkerEffects,
+  MaintenanceWorkerEffectsFactory,
+} from './maintenanceWorkerEffects'
 import {
   createContentStore,
   createObjectContentTransport,
@@ -7,10 +10,9 @@ import {
 } from '@/platform/content/composition'
 import { composeRepositoryWorkspacePorts } from './repositoryWorkspacePorts'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
-import { PostgresqlDatabaseConfigSchema, type DatabaseConfig } from '@agent-workflow/shared'
+import type { DatabaseConfig } from '@agent-workflow/shared'
 import { composeCrewStationDatabaseBackups } from '@/modules/system-operations/composition/crewstationDatabaseBackups'
 import { composeCrewStationObjectPublications } from '@/modules/system-operations/composition/crewstationObjectPublications'
-import { z } from 'zod'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import {
@@ -28,51 +30,37 @@ import { composeCrewStationIntentScratchStore } from '@/modules/intent/compositi
 import { composeCrewStationWorkspaceOwner } from '@/modules/source-control/composition'
 import {
   HOSTED_TASK_CONTRACT_VERSION,
-  composeCrewStationWorkerFence,
-  readCrewStationEnvironment,
+  composeCrewStationMaintenanceWrites,
+  readCrewStationObjectEnvironment,
+  readHostedMaintenanceConfiguration,
+  writeHostedMaintenanceConfiguration,
 } from '@/modules/system-operations/composition/crewstationDeployment'
 import { composeCrewStationTaskArchive } from '@/modules/task-execution/composition/crewstationArchive'
 import { composeCrewStationNodeEventArchive } from '@/modules/task-execution/composition/crewstationNodeEventArchive'
 import { composeCrewStationTaskObjectSweep } from '@/modules/task-execution/composition/crewstationObjectSweep'
 import { composeCrewStationIntentScratchRelease } from '@/modules/task-execution/composition/crewstationExecution'
 import type { MaintenanceWorkerEffectsDescriptor } from '@/platform/background/maintenanceWorkerEffects'
+import { closeOnFailure } from '@/platform/contracts/closing'
 import { createCrewStationBusinessExecution } from '@/platform/crewstation/businessExecution'
 import type { CrewStationMutationFence } from '@/platform/crewstation/mutationFence'
 import { createCrewStationObjectStorage } from '@/platform/crewstation/objectStorage'
 import { createCrewStationPlatformApi } from '@/platform/crewstation/platformApi'
+import { workerEntry } from '@/platform/execution/workerEntry'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import { createPostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
-import { composeCrewStationDatabaseWriteBarrier } from '@/modules/system-operations/composition/crewstationDeployment'
-
-const Configuration = z
-  .object({
-    version: z.literal(1),
-    database: PostgresqlDatabaseConfigSchema,
-    generationId: z.string().min(1),
-    fence: z
-      .object({
-        epoch: z.number().int().positive(),
-        leaseId: z.string().min(1),
-        instanceId: z.string().min(1),
-      })
-      .strict(),
-  })
-  .strict()
-
-/** Evaluated by the supervisor at each actual worker spawn, after main has
- * acquired execution authority. Only non-secret configuration crosses threads. */
-declare const AW_COMPILED_BUILD: boolean | undefined
 
 /** Symbolic name the hosted Worker entry registers (see maintenanceWorkerEntry.ts). */
 export const CREWSTATION_MAINTENANCE_EFFECTS_MODULE = 'aw:crewstation-maintenance'
 
 // Same rule as the platform entry: a compiled binary opens a separately
 // bundled Worker by its relative entry name (scripts/build-binary.ts lists it).
-const HOSTED_MAINTENANCE_WORKER_ENTRY =
-  typeof AW_COMPILED_BUILD === 'boolean' && AW_COMPILED_BUILD
-    ? './bootstrap/maintenanceWorkerEntry.ts'
-    : new URL('./maintenanceWorkerEntry.ts', import.meta.url).href
+const HOSTED_MAINTENANCE_WORKER_ENTRY = workerEntry({
+  compiled: './bootstrap/maintenanceWorkerEntry.ts',
+  source: new URL('./maintenanceWorkerEntry.ts', import.meta.url),
+})
 
+/** Evaluated by the supervisor at each actual worker spawn, after main has
+ * acquired execution authority. Only non-secret configuration crosses threads. */
 export function composeCrewStationMaintenanceDescriptor(input: {
   readonly database: DatabaseConfig
   readonly generationId: string
@@ -96,14 +84,11 @@ export function composeCrewStationMaintenanceDescriptor(input: {
       'contentStore',
     ],
     get configurationJson() {
-      return JSON.stringify(
-        Configuration.parse({
-          version: 1,
-          database: input.database,
-          generationId: input.generationId,
-          fence: input.fence.current(),
-        }),
-      )
+      return writeHostedMaintenanceConfiguration({
+        database: input.database,
+        generationId: input.generationId,
+        fence: input.fence.current(),
+      })
     },
   }
 }
@@ -111,26 +96,17 @@ export function composeCrewStationMaintenanceDescriptor(input: {
 export const createCrewStationMaintenanceEffects: MaintenanceWorkerEffectsFactory = async (
   context,
 ) => {
-  const configuration = Configuration.parse(JSON.parse(context.configurationJson))
-  const environment = readCrewStationEnvironment(process.env)
-  if (!environment.objectsUrl || !environment.objectSpaceId)
-    throw new Error('CS_OBJECTS_URL and CS_OBJECT_SPACE_ID are required for hosted maintenance')
+  const configuration = readHostedMaintenanceConfiguration(context.configurationJson)
+  const environment = readCrewStationObjectEnvironment(process.env, 'hosted maintenance')
   const runtime = createPostgresqlDatabaseRuntime({
-    config: { ...configuration.database, poolMax: Math.min(2, configuration.database.poolMax) },
+    config: configuration.database,
     generationId: configuration.generationId,
   })
-  try {
-    const writeBarrier = composeCrewStationDatabaseWriteBarrier()
-    const fence = composeCrewStationWorkerFence(
+  return closeOnFailure(runtime, () => {
+    const { fence, databaseWrites } = composeCrewStationMaintenanceWrites(
       createPostgresqlDatabaseClient(runtime, { liveSchema: persistenceSchemaBinding }),
       configuration.fence,
     )
-    const databaseWrites = {
-      async assertHeld(tx: Parameters<CrewStationMutationFence['assertHeld']>[0]) {
-        await writeBarrier.beforeWrite(tx)
-        await fence.assertHeld(tx, configuration.fence)
-      },
-    }
     const db = createPostgresqlDatabaseClient(runtime, {
       liveSchema: persistenceSchemaBinding,
       beforeWrite: databaseWrites.assertHeld,
@@ -153,6 +129,8 @@ export const createCrewStationMaintenanceEffects: MaintenanceWorkerEffectsFactor
       secretBox: createSecretBoxFromKey(environment.secretKey),
       installation: `${environment.project}/${environment.service}`,
       taskContractVersion: HOSTED_TASK_CONTRACT_VERSION,
+      // The thread serves the parents that exist; which release they belong to is the daemon's business.
+      capabilities: null,
     })
     const helper = workspace.commands
     const maintenanceExecution = composeCrewStationIntentScratchRelease({
@@ -238,9 +216,6 @@ export const createCrewStationMaintenanceEffects: MaintenanceWorkerEffectsFactor
         eventFiles: eventsArchive.files,
       }),
       dispose: () => runtime.close(),
-    }
-  } catch (error) {
-    await runtime.close()
-    throw error
-  }
+    } satisfies HostedMaintenanceWorkerEffects & { readonly dispose: () => Promise<void> }
+  })
 }

@@ -2,11 +2,11 @@
 // verification commands are operations of the selected deployment, and an operation a deployment does not offer fails
 // with one error type whose text is unchanged from before RFC-427 (scripts and runbooks match on it).
 import { expect, test } from 'bun:test'
+import { selectDeployment } from '@/bootstrap/deployment'
 import {
   DeploymentModeError,
   DeploymentOperationUnavailableError,
-  selectDeployment,
-} from '@/bootstrap/deployment'
+} from '@/modules/system-operations/infrastructure/deploymentMode'
 
 test('each mode selects its deployment; an invalid mode is refused at selection', () => {
   expect(selectDeployment({}).kind).toBe('standalone')
@@ -55,5 +55,7 @@ test('a hosted deployment keeps the environment it was selected with', async () 
   }
   expect(verification).not.toBeInstanceOf(DeploymentOperationUnavailableError)
   expect(String(verification)).toContain('CS_PROJECT')
+  // RFC-739: `migrate` reads the platform's inputs first, too: nothing is connected or loaded without them.
+  await expect(deployment.migrate()).rejects.toThrow('CS_PROJECT')
   await expect(deployment.profile()).rejects.toThrow('CS_PROJECT')
 })

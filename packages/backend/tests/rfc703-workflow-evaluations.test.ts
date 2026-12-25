@@ -83,6 +83,7 @@ describeEachProvider('RFC-703 frozen operations and reports', (h) => {
           input: { taskId },
         }),
         choices: async () => [],
+        reviewCase: async () => null,
         production: async () => false,
         existing: async (id) => {
           const task = tasks.get(id)
@@ -104,6 +105,7 @@ describeEachProvider('RFC-703 frozen operations and reports', (h) => {
           }
         },
       },
+      caseRepository: async () => null,
       visible: async () => true,
       read: async (taskId) => ({ oversized: false, content: state.content + taskId, size: 8 }),
       diff: async () => state.content,
@@ -137,7 +139,7 @@ describeEachProvider('RFC-703 frozen operations and reports', (h) => {
         check: async () => {
           throw new Error('No optional check provider')
         },
-        activeReviewer: async (id) => id === 'reviewer',
+        accounts: { activeUserIds: async (ids) => ids.filter((id) => id === 'reviewer') },
         price: async (runtime, model) => ({ runtime, model, priceId: 'price-1', maxRate: 1e-6 }),
       })
     async function start(s: EvaluationSpec = spec(1), requestId = 'freeze') {

@@ -25,7 +25,7 @@ import { backendUnits } from './architecture/census'
 import type { ServerWebSocket } from 'bun'
 import type { DirectRequestAuthority } from '@/modules/identity-access/public/participants'
 import { createRealtimeTopics } from '@/bootstrap/realtimeTopics'
-import { relayObservationFrames } from '@/bootstrap/daemonSession'
+import { relayObservationFrames } from '@/modules/run-observability/composition/runObservation'
 import { buildRealtimeWebSocketChannels } from '@/modules/runtime-management/composition'
 import { workflowBroadcastEvents } from '@/modules/resource-catalog/composition/workflowOperations'
 import { createWorkgroupEvents } from '@/modules/resource-catalog/composition/workgroupOperations'
@@ -752,33 +752,42 @@ describeEachProviderHttpApplication(
       }
     })
 
-    test('presence: a session lease reaches application.realtimeTopics.presence through the root projection', async () => {
+    test('presence: session leases reach application.realtimeTopics.presence through the root projection', async () => {
       const opened = await scope.open()
-      const user = await createUser(scope.harness.db, {
-        username: 'rfc668-presence',
-        displayName: 'RFC-668 presence',
-        role: 'user',
-        password: 'longEnoughPassword',
-      })
-      const identity = await admitTestDirectAuthority(opened.identityAccess.directAuthority, {
-        userId: user.id,
-        source: 'session',
-      })
+      const admitted: { userId: string; authority: DirectRequestAuthority }[] = []
+      for (const username of ['rfc668-presence', 'rfc668-presence-too']) {
+        const user = await createUser(scope.harness.db, {
+          username,
+          displayName: `RFC-668 ${username}`,
+          role: 'user',
+          password: 'longEnoughPassword',
+        })
+        const identity = await admitTestDirectAuthority(opened.identityAccess.directAuthority, {
+          userId: user.id,
+          source: 'session',
+        })
+        admitted.push({ userId: user.id, authority: identity!.authority })
+      }
       const presence = captureTopic(opened.realtimeTopics.presence)
-      const lease = opened.identityAccess.presenceConnections.open(identity!.authority)
+      const leases = admitted.map(({ authority }) =>
+        opened.identityAccess.presenceConnections.open(authority),
+      )
       try {
-        expect(lease).not.toBeNull()
-        // The tracker batches a window (500 ms) before the application root's projection publishes it.
+        expect(leases).not.toContain(null)
+        // The tracker batches a window (500 ms) before the application root's projection publishes it: one frame for both.
         await eventually(
           () => Promise.resolve(presence.messages.length),
           (count) => count > 0,
           { what: 'the presence frame' },
         )
         expect(presence.messages.map((message) => JSON.stringify(message))).toEqual([
-          `{"type":"presence.changed","changes":[{"userId":"${user.id}","online":true}]}`,
+          JSON.stringify({
+            type: 'presence.changed',
+            changes: admitted.map(({ userId }) => ({ userId, online: true })),
+          }),
         ])
       } finally {
-        lease?.release()
+        for (const lease of leases) lease?.release()
         presence.stop()
       }
     }, 30_000)

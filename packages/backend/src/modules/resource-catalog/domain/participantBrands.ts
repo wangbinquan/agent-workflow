@@ -3,11 +3,6 @@ export const intentContextResourceAuthorizationSessionBrand: unique symbol = Sym
   'intent-context-resource-authorization-session',
 )
 
-/** Runtime-only nominal key for the provider-owned demo seed capability. */
-export const demoResourceCatalogSeedParticipantBrand: unique symbol = Symbol(
-  'demo-resource-catalog-seed-participant',
-)
-
 /** Runtime-only nominal key for the Skill Catalog boot capability. */
 export const skillCatalogBootParticipantBrand: unique symbol = Symbol(
   'skill-catalog-boot-participant',

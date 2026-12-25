@@ -1,4 +1,21 @@
-import { epochSourceArchiveInput } from '@/bootstrap/epochMigration'
+import { epochSourceArchiveInput } from '@/modules/system-operations/infrastructure/epochSwitch/sourceArchive'
+import { createEpochSwitchJournal } from '@/modules/system-operations/domain/epochSwitch/model'
+import { createEmptyTableProof } from '@/modules/system-operations/infrastructure/local/epochSwitchEmptyTables'
+import {
+  composeLocalEpochSwitchDependencies,
+  type LocalEpochSwitchOptions,
+} from '@/modules/system-operations/composition/localEpochSwitch'
+import { composeEpochSwitchMaterial } from '@/bootstrap/conversionRules'
+import type { SessionLockPort } from '@/modules/system-operations/application/ports/epochSwitch'
+import type { SourceWatch } from '@/platform/persistence/migration/freeze/sourceWatch'
+import { DEFAULT_CONFIG } from '@agent-workflow/shared'
+import { tableCatalogDigest } from '@/platform/persistence/migration/sourceDispositions'
+import { bytesDigest } from '@/platform/persistence/migration/conversion/digest'
+import { resolvePostgresqlTestUrlEnv } from './helpers/eachProvider'
+import { hostedPlatform, hostedSwitchParts, operatedSwitch } from './helpers/epochSwitchProgram'
+import { createRfc395FixtureDatabase } from './helpers/rfc395FixturePostgresql'
+import { movedToPostgresql } from './helpers/movedInstallation'
+import { plannedFixture } from './helpers/rfc395V3SwitchFixture'
 import { SQL } from 'bun'
 import type { PostgresqlPool } from '@/platform/persistence/postgresqlRuntime'
 import { loadFrozenEpoch1History } from '@/platform/persistence/migration/epoch1/bundle'
@@ -148,7 +165,7 @@ describeV1Providers('RFC-395 V3 source access', (h) => {
       const valid: SourceAccessInput = {
         ...request,
         postgresqlArchive: async (source) =>
-          epochSourceArchiveInput(source, { bornOnPostgresql: true }),
+          epochSourceArchiveInput(source, { retained: null, bornOnPostgresql: true }),
       }
       const source = await openLiveSnapshotSource(valid)
       try {
@@ -163,7 +180,10 @@ describeV1Providers('RFC-395 V3 source access', (h) => {
         const forged: SourceAccessInput = {
           ...request,
           postgresqlArchive: async (source) => {
-            const archive = epochSourceArchiveInput(source, { bornOnPostgresql: true })
+            const archive = epochSourceArchiveInput(source, {
+              retained: null,
+              bornOnPostgresql: true,
+            })
             if (archive.kind !== 'never-installed') throw new Error('expected provenance')
             return { ...archive, evidence: { ...archive.evidence, sourceWatermark: 'wrong' } }
           },
@@ -173,6 +193,152 @@ describeV1Providers('RFC-395 V3 source access', (h) => {
         ).rejects.toThrow('postgresql-never-installed-evidence-mismatch')
       }
     })
+
+  if (h.provider === 'postgresql')
+    // RFC-739 §4.3 (the archive of an earlier move itself: `rfc739-switch-installation`).
+    test('an installation without an archive passes for one born on PostgreSQL when its operator says so, or in an automatic upgrade', async () => {
+      await h.install()
+      const request = await input()
+      const appHome = join(h.operationRoot, 'home')
+      const planned = await plannedFixture()
+      try {
+        const { payload } = (await planned.deps.journal.read(planned.operationId))!
+        const never = createEpochSwitchJournal(payload)
+        const { pointer } = movedToPostgresql(appHome, null)
+        const moved = createEpochSwitchJournal({
+          ...payload,
+          source: { ...payload.source, pointer },
+        })
+        const automatic: LocalEpochSwitchOptions['automatic'] = {
+          sessionLock: {} as SessionLockPort,
+          sourceWatch: {} as SourceWatch,
+          checkpoint: async () => undefined,
+          nextTargetLocation: undefined,
+        }
+        const open = (
+          by: Partial<Pick<LocalEpochSwitchOptions, 'automatic' | 'env'>>,
+          operation = never,
+        ) => {
+          const { postgresqlArchive } = composeLocalEpochSwitchDependencies(
+            composeEpochSwitchMaterial(),
+            operatedSwitch({ appHome, config: DEFAULT_CONFIG, env: {}, ...by }),
+          )
+          return openLiveSnapshotSource({
+            ...request,
+            postgresqlArchive: (source) => postgresqlArchive!(source, operation),
+          })
+        }
+        for (const passes of [
+          () => open({ env: { AGENT_WORKFLOW_SOURCE_BORN_ON_POSTGRESQL: '1' } }),
+          () => open({ automatic }),
+          // The move kept no archive: the catalog of the source is the proof that there was nothing to keep.
+          () => open({ automatic }, moved),
+        ]) {
+          const source = await passes()
+          expect(source.watermark).toBe(frozenSourceDetails(source).originalPreflight.watermark)
+          await source.close()
+        }
+        for (const env of [{}, { AGENT_WORKFLOW_SOURCE_BORN_ON_POSTGRESQL: 'true' }])
+          await expect(open({ env })).rejects.toMatchObject({
+            code: 'v3-postgresql-archive-required',
+            category: 'backup-failed',
+          })
+      } finally {
+        planned.close()
+      }
+    })
+
+  if (h.provider === 'postgresql')
+    // RFC-739 implementation gate: the platform's word was tested where it is read, not that the assembly of a job takes it.
+    test('a hosted job converts a source without an archive only when the platform says it was born on PostgreSQL', async () => {
+      await h.install()
+      const request = await input()
+      const server = process.env[resolvePostgresqlTestUrlEnv(process.env)!]!
+      // The job is given two databases when it is assembled; the source of this case is the one of the harness.
+      const [given, target] = [
+        await createRfc395FixtureDatabase(server),
+        await createRfc395FixtureDatabase(server),
+      ]
+      const planned = await plannedFixture()
+      try {
+        const operation = (await planned.deps.journal.read(planned.operationId))!
+        const convert = async (sourceBornOnPostgresql: boolean) => {
+          const { dependencies, close } = await hostedSwitchParts({
+            sourceUrl: given.url,
+            targetUrl: target.url,
+            scratchRoot: h.operationRoot,
+            platform: hostedPlatform({
+              artifacts: {
+                writeOnce: async (_operationId, name, bytes) => ({
+                  path: name,
+                  digest: bytesDigest(bytes),
+                }),
+                read: async () => null,
+              },
+              sourceBornOnPostgresql,
+            }),
+          })
+          try {
+            const source = await openLiveSnapshotSource({
+              ...request,
+              postgresqlArchive: (opened) => dependencies.postgresqlArchive!(opened, operation),
+            })
+            await source.close()
+          } finally {
+            await close()
+          }
+        }
+        await convert(true)
+        await expect(convert(false)).rejects.toThrow('v3-postgresql-archive-required')
+      } finally {
+        planned.close()
+        await given.drop()
+        await target.drop()
+      }
+    })
+
+  // RFC-739 §4.3: the operator's word is checked in the source itself, on both engines.
+  test('a table is archived as empty only when the source has no row in it', async () => {
+    await h.install()
+    await h.seed()
+    const { location } = await input()
+    const operationRoot = join(h.operationRoot, 'empty-tables')
+    let closed = 0
+    const prove = createEmptyTableProof({
+      source: () =>
+        h.provider === 'postgresql'
+          ? {
+              runtime: h.runtime,
+              fingerprint: async () => 'nobody asks who the source is',
+              close: async () => void closed++,
+            }
+          : null,
+    })
+    const named = (table: string) =>
+      h.provider === 'postgresql' ? `agent_workflow.${table}` : table
+    const decide = (table: string) =>
+      prove({
+        source: location,
+        operationRoot,
+        decisions: [{ table: named(table), reason: 'never used' }],
+      })
+    expect(await decide('recovery_events')).toEqual([
+      {
+        table: named('recovery_events'),
+        reason: 'never used',
+        disposition: 'archived',
+        catalogDigest: tableCatalogDigest(await h.fingerprint(), named('recovery_events')),
+      },
+    ])
+    for (const table of ['maintenance_state', 'no_such_table'])
+      await expect(decide(table)).rejects.toMatchObject({
+        code: 'v3-empty-table-not-empty',
+        category: 'source-blocked',
+      })
+    expect(closed).toBe(h.provider === 'postgresql' ? 3 : 0)
+    // The copy a file is counted in does not outlive the question.
+    expect(existsSync(operationRoot) ? readdirSync(operationRoot) : []).toEqual([])
+  })
 
   if (h.provider === 'sqlite') {
     test('BF-D20 the observed 0141 shape upgrades offline with recovery rows and retired evidence intact', async () => {
@@ -578,8 +744,7 @@ describeV3Providers(
         emptyTables: [],
         manifest: await h.source.sourceHarness.manifest(),
         postgresql: () => sourceRuntime,
-        createScratchPostgresql: scratch,
-        reopenScratchPostgresql: scratch,
+        openScratchPostgresql: scratch,
       }
       try {
         await expect(openLiveSnapshotSource(request)).rejects.toThrow('injected-partial-copy')
@@ -644,8 +809,7 @@ describeV3Providers(
           manifest: await h.source.sourceHarness.manifest(),
           operationRoot: h.operationRoot,
           emptyTables: [],
-          createScratchPostgresql: scratch,
-          reopenScratchPostgresql: scratch,
+          openScratchPostgresql: scratch,
         })
         try {
           expect(source.reader.kind).toBe('logical-backup')
@@ -669,14 +833,14 @@ describeV3Providers(
       const major = (await h.catalog()).postgresqlMajor
       const sourceRuntime = h.source.sourceHarness.runtime
       const sourceFingerprint = (await sourceRuntime.readiness()).databaseFingerprint
-      const scratch = async (requireEmpty: boolean) => {
+      const scratch = async () => {
         // The harness owns the database lifetime; production closes only the pool.
         await openPostgresqlScratch({
           runtime: h.runtime,
           sourceFingerprint,
           supportedMajors: [major],
           profileRef: 'env:V3_SCRATCH',
-          requireEmpty,
+          requireEmpty: false,
         })
         return { runtime: h.runtime, async close() {} }
       }
@@ -690,8 +854,7 @@ describeV3Providers(
       await expect(openFrozenSource(request)).rejects.toThrow('postgresql-scratch-required')
       const options = {
         ...request,
-        createScratchPostgresql: () => scratch(true),
-        reopenScratchPostgresql: () => scratch(false),
+        openScratchPostgresql: scratch,
       }
       try {
         const planned = await openLiveSnapshotSource(request)
@@ -770,8 +933,7 @@ describeV3CrossProvider(
           operationRoot: h.operationRoot,
           emptyTables: [],
           manifest,
-          createScratchPostgresql: scratch,
-          reopenScratchPostgresql: scratch,
+          openScratchPostgresql: scratch,
         }
         const source = await openFrozenSource(request)
         const expected = {

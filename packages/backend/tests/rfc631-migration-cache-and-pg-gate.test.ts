@@ -6,8 +6,8 @@ import { describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { composeLocalEpochSwitchDependencies } from '@/bootstrap/epochMigration'
-import { persistenceHead } from '@/bootstrap/persistenceHead'
+import { composeEpochSwitchMaterial } from '@/bootstrap/conversionRules'
+import { composeLocalEpochSwitchDependencies } from '@/modules/system-operations/composition/localEpochSwitch'
 import { effectiveObserverPollIntervalMs } from '@/platform/background/daemonCadence'
 import { resolveConfigurationValue } from '@/platform/configuration/configurationValues'
 import { loadFrozenEpoch1History } from '@/platform/persistence/migration/epoch1/bundle'
@@ -29,6 +29,7 @@ import {
   type Provider,
 } from '../../../scripts/ci/rfc359-p0-mutations-core'
 import { orderGateFilesLpt, runPostgresqlGate } from '../../../scripts/ci/run-postgresql-gate'
+import { operatedSwitch } from './helpers/epochSwitchProgram'
 
 const REPO_ROOT = resolve(import.meta.dir, '../../..')
 
@@ -277,16 +278,16 @@ describe('RFC-631 T3 / T5 — lazy catalogArtifacts & AW_E2E_BUILD observer poll
     const dir = mkdtempSync(join(tmpdir(), 'aw-rfc631-lazy-cat-'))
     try {
       let localCalls = 0
-      const deps = composeLocalEpochSwitchDependencies({
-        appHome: dir,
-        config: resolveConfigurationValue({}),
-        env: {},
-        head: persistenceHead(),
-        catalogArtifacts: () => {
-          localCalls++
-          return []
+      const deps = composeLocalEpochSwitchDependencies(
+        {
+          ...composeEpochSwitchMaterial(),
+          postgresqlCatalogs: () => {
+            localCalls++
+            return []
+          },
         },
-      })
+        operatedSwitch({ appHome: dir, config: resolveConfigurationValue({}), env: {} }),
+      )
       expect(deps).toBeDefined()
       expect(localCalls).toBe(0)
 

@@ -73,6 +73,7 @@ export function readCrewStationDatabaseEnvironment(
   return Object.freeze({ project, service })
 }
 
+/** The whole environment, with every problem named at once. The object storage may be missing: not every reader needs it. */
 export function readCrewStationEnvironment(
   env: Readonly<Record<string, string | undefined>>,
 ): CrewStationDeploymentEnvironment {
@@ -117,4 +118,22 @@ export function readCrewStationEnvironment(
     secretKey,
     adminSubjects: Object.freeze(parseAdminSubjects(env.AW_ADMIN_SUBJECTS)),
   })
+}
+
+/** The environment of a part that keeps its content in the platform's object storage, which then has to be there. */
+export type CrewStationObjectEnvironment = CrewStationDeploymentEnvironment & {
+  readonly objectsUrl: string
+  readonly objectSpaceId: string
+}
+
+/** RFC-739: asked after everything else is known to be right. `purpose` ends the sentence an operator reads. */
+export function readCrewStationObjectEnvironment(
+  env: Readonly<Record<string, string | undefined>>,
+  purpose: 'hosted artifacts' | 'hosted maintenance',
+): CrewStationObjectEnvironment {
+  const environment = readCrewStationEnvironment(env)
+  const { objectsUrl, objectSpaceId } = environment
+  if (objectsUrl === null || objectSpaceId === null)
+    throw new Error(`CS_OBJECTS_URL and CS_OBJECT_SPACE_ID are required for ${purpose}`)
+  return Object.freeze({ ...environment, objectsUrl, objectSpaceId })
 }

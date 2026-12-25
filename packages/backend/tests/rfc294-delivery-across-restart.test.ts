@@ -341,7 +341,7 @@ describeEachProvider('RFC-294 AC-17: a delivery across a process restart', (harn
       await until('the delivery is accepted', async () =>
         (await world.deliveries()).every((delivery) => delivery.state === 'accepted'),
       )
-      expect(second.closed).toEqual(['canceled'])
+      expect(second.closed).toEqual(['task-canceled'])
       expect(await world.business()).toEqual(effect)
       // One delivery per consumer, each settled for itself: only the interrupted one needed a second attempt.
       const settled = await world.deliveries(null)
@@ -443,7 +443,7 @@ describeEachProvider('RFC-294 AC-17: a delivery across a process restart', (harn
       await until('both deliveries are accepted', async () =>
         (await world.deliveries()).every((delivery) => delivery.state === 'accepted'),
       )
-      expect(second.closed).toEqual(['canceled', 'done'])
+      expect(second.closed).toEqual(['task-canceled', 'task-done'])
       expect(await world.deliveries()).toMatchObject([
         { attemptCount: MAX_ATTEMPTS + 1, replayGeneration: 1 },
         { attemptCount: 1, replayGeneration: 0 },

@@ -1,4 +1,5 @@
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
+import { NO_CODE_HOST_ANSWER } from './helpers/driveParticipants'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { o2Ports } from './helpers/o2Closure'
 // RFC-359 W8 —— 后继 daemon 恢复（`TaskExecutionRecoveryPersistence`）端口的双引擎取证基线。
@@ -390,6 +391,7 @@ describeEachProvider('RFC-359 W8 —— 后继 daemon 恢复端口在两个引�
         processEvidence: { orphanReaperCompleted: false } as unknown as {
           readonly orphanReaperCompleted: true
         },
+        codeHostProbe: NO_CODE_HOST_ANSWER,
         now: 203,
       }),
     ).rejects.toThrow(/orphan-process barrier/)
@@ -412,6 +414,7 @@ describeEachProvider('RFC-359 W8 —— 后继 daemon 恢复端口在两个引�
     const finalized = await persistence.recovery.finalize({
       lockProof,
       processEvidence: { orphanReaperCompleted: true },
+      codeHostProbe: NO_CODE_HOST_ANSWER,
       now: 203,
     })
     expect(finalized.releasedTaskIds).toEqual([crashed.taskId])
@@ -473,6 +476,7 @@ describeEachProvider('RFC-359 W8 —— 后继 daemon 恢复端口在两个引�
         await persistence.recovery.finalize({
           lockProof,
           processEvidence: { orphanReaperCompleted: true },
+          codeHostProbe: NO_CODE_HOST_ANSWER,
           now: 203,
         })
       ).releasedTaskIds,
@@ -765,6 +769,7 @@ describeEachProvider('RFC-359 W8 —— 后继 daemon 恢复端口在两个引�
       persistence.recovery.finalize({
         lockProof: forged,
         processEvidence: { orphanReaperCompleted: true },
+        codeHostProbe: NO_CODE_HOST_ANSWER,
         now: 203,
       }),
     ).rejects.toThrow(/daemon-lock-proof/)

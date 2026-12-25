@@ -143,6 +143,10 @@ describe('what a start does for the graph employees', () => {
   ]
   const start = (steps: unknown[], own: (workItemRef: string) => readonly object[]) =>
     createGraphEmployeeStart({
+      employeesReady: async () => {
+        await Bun.sleep(1)
+        steps.push('employees ready')
+      },
       recover: async () => {
         await Bun.sleep(1)
         steps.push('recovered')
@@ -160,13 +164,14 @@ describe('what a start does for the graph employees', () => {
       },
     })
 
-  test('interrupted planning goes on first, then the shipped jobs exist: two published, one a draft', async () => {
+  test('employees are ready first, then interrupted planning goes on, then the shipped jobs exist: two published, one a draft', async () => {
     const steps: unknown[] = []
     await start(steps, (workItemRef) => [
       { id: `first:${workItemRef}`, publishedRevision: 4 },
       { id: `second:${workItemRef}`, publishedRevision: 9 },
     ])()
     expect(steps).toMatchObject([
+      'employees ready',
       'recovered',
       [
         'published',
@@ -195,7 +200,7 @@ describe('what a start does for the graph employees', () => {
       workItemRef === 'review-design' ? [] : [{ id: 'x', publishedRevision: 1 }],
     )
     expect(await rejectionOf(missing())).toBe('graph-default-tool-missing:review-design')
-    expect(steps).toEqual(['recovered'])
+    expect(steps).toEqual(['employees ready', 'recovered'])
   })
 })
 

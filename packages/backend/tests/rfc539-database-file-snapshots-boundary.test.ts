@@ -12,12 +12,11 @@
 import { describe, expect, test } from 'bun:test'
 import { resolve } from 'node:path'
 import ts from 'typescript'
-import { createFileSnapshotTracker } from '@/platform/persistence/fileSnapshots'
 import {
-  bindDatabaseHandle,
+  createFileSnapshotTracker,
   fileSnapshotTrackerOf,
-  inheritDatabaseHandle,
-} from '@/platform/persistence/sessionTables'
+} from '@/platform/persistence/fileSnapshots'
+import { bindDatabaseHandle, inheritDatabaseHandle } from '@/platform/persistence/sessionTables'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { createSqliteCapabilities } from '@/platform/persistence/capabilities'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
@@ -231,7 +230,8 @@ describe('RFC-539 ② 随句柄走的行为', () => {
     ]).toEqual([true, false])
     running.resolve()
     await snapshot
-    expect(() => fileSnapshotTrackerOf({})).toThrow('file-snapshot-handle-unbound')
+    // RFC-739: the tracker is per-database state like any other; an object no provider bound has none.
+    expect(() => fileSnapshotTrackerOf({})).toThrow('has no session table set')
   })
 })
 

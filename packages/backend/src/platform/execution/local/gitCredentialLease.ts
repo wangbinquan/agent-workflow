@@ -12,6 +12,7 @@ import { ulid } from 'ulid'
 import { IS_EMBEDDED } from '@/platform/embedded/embeddedFiles'
 import { GIT_CREDENTIAL_HELPER_SOURCE } from '@/platform/embedded/embeddedFiles.generated'
 import { Paths } from '@/platform/configuration/installationPaths'
+import type { Logger } from '@/platform/logging/logger'
 
 export const GIT_CREDENTIAL_SUBCOMMAND = '__git-credential'
 const LEASE_NAME_RE = /^\.gitcred-[0-9A-HJKMNP-TV-Z]{26}$/
@@ -301,8 +302,12 @@ export function leaseGitCredential(
 
 /** Remove only old, owner-controlled RFC-321 lease/helper files after an unclean daemon exit. */
 export function cleanupOrphanedGitCredentialLeases(
-  appHome: string = Paths.root,
-  input: { readonly now?: number; readonly minAgeMs?: number } = {},
+  appHome: string,
+  input: {
+    readonly log: Pick<Logger, 'info'>
+    readonly now?: number
+    readonly minAgeMs?: number
+  },
 ): number {
   const now = input.now ?? Date.now()
   const minAgeMs = input.minAgeMs ?? 15 * 60_000
@@ -334,5 +339,6 @@ export function cleanupOrphanedGitCredentialLeases(
       // Best effort and deliberately narrow: never broaden the target set.
     }
   }
+  if (removed > 0) input.log.info('orphaned git credential leases removed', { count: removed })
   return removed
 }

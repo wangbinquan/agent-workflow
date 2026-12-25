@@ -2,14 +2,14 @@
 // No conversion or acceptance implementation is replaced.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { composeLocalEpochSwitchDependencies } from '@/bootstrap/epochMigration'
-import { createContentInventoryAdapter } from '@/modules/system-operations/composition/epochMigration'
+import type { EpochSwitchDependencies } from '@/modules/system-operations/application/epochSwitch/session'
+import { createContentInventoryAdapter } from '@/modules/system-operations/infrastructure/epochSwitch/contentInventoryAdapter'
 import type { BuiltRelease } from './build'
 import { invariant, UPGRADE_TIME, type Snapshot } from './data'
 import { captureSource, type SourceCensus } from './source'
 
 export function supplyMatrixInputs(
-  epoch: ReturnType<typeof composeLocalEpochSwitchDependencies>,
+  epoch: EpochSwitchDependencies,
   built: Pick<BuiltRelease, 'release' | 'provider' | 'before' | 'contract' | 'home' | 'seeds'>,
   expected: { rows: Snapshot },
   captured: (census: SourceCensus) => void,
@@ -52,6 +52,7 @@ export function supplyMatrixInputs(
         return new Response(readFileSync(join(built.home, file.path))).body!
       },
     },
+    handOver: false,
   })
   epoch.defaultContentRoot = {
     kind: 'app-home',

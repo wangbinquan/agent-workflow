@@ -34,9 +34,10 @@ import { packageSrcUnits, sourceUnit, type SourceUnit } from './census'
 
 const root = resolve(import.meta.dir, '../../../..')
 const migration = 'platform/persistence/migration/'
-// V3's epoch switch is the migration runner itself; its dormancy guard keeps runtime away from it.
+// V3's epoch switch is the migration runner itself; its dormancy guard keeps runtime away from it. RFC-739: `bootstrap/` has
+// no part in it any more, and next to the daemon's files only these two of `infrastructure/local/` read a frozen source.
 const epochSwitch =
-  /^(?:bootstrap\/epochMigration(?:Hosted)?(?:Entry)?\.ts|cli\/epochMigration\.ts|modules\/system-operations\/(?:application|infrastructure)\/epochSwitch\/|modules\/system-operations\/application\/ports\/epochSwitch\.ts)/
+  /^(?:cli\/epochMigration\.ts|modules\/system-operations\/(?:application|infrastructure)\/epochSwitch\/|modules\/system-operations\/application\/ports\/epochSwitch\.ts|modules\/system-operations\/infrastructure\/local\/(?:epochSwitchEmptyTables|restoreArtifactClassification)\.ts)/
 function violations(unit: SourceUnit): string[] {
   const path = unit.path.replace(/^packages\/backend\/src\//, '')
   if (
@@ -274,15 +275,18 @@ describe('RFC-395 V1 frozen source guard', () => {
     const sourceTypes =
       "import type { SourcePreflight } from '@/platform/persistence/migration/sourceTypes'"
     for (const path of [
-      'bootstrap/epochMigration.ts',
       'cli/epochMigration.ts',
+      'modules/system-operations/infrastructure/local/epochSwitchEmptyTables.ts',
+      'modules/system-operations/infrastructure/local/restoreArtifactClassification.ts',
       'modules/system-operations/application/epochSwitch/runner.ts',
       'modules/system-operations/application/ports/epochSwitch.ts',
     ])
       expect(violations(sourceUnit(`packages/backend/src/${path}`, sourceTypes))).toEqual([])
     for (const path of [
       'bootstrap/daemonApplication.ts',
+      'bootstrap/epochSwitchProgram.ts',
       'modules/system-operations/application/maintenance.ts',
+      'modules/system-operations/composition/localEpochSwitch.ts',
       'modules/system-operations/infrastructure/epochSwitchLike.ts',
     ])
       expect(violations(sourceUnit(`packages/backend/src/${path}`, sourceTypes))).toHaveLength(1)

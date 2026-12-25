@@ -48,5 +48,8 @@ export function composeCodeHistoryQueries(
 
 export type { CodeHistoryCodeHostPorts } from '../application/ports/code-history/repoEndpointRead'
 export type { CodeHistoryQueryReader } from '../application/ports/code-history/historyQueryIndex'
-export { createCodeHistoryIndexCommands } from '../infrastructure/code-history/queryIndexBuilder'
+export {
+  createCodeHistoryIndexCommands,
+  rebuildCodeHistoryIndex,
+} from '../infrastructure/code-history/queryIndexBuilder'
 export { createCodeHistoryQueryReader } from '../infrastructure/code-history/queryIndexRead'

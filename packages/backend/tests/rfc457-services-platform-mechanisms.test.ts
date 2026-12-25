@@ -116,9 +116,9 @@ describe('RFC-457 —— 备份 VACUUM Worker 的三处入口路径', () => {
     const backupFile = srcFile('platform/persistence/sqlite/systemProviderBackup.ts')
     const backup = readFileSync(backupFile, 'utf8')
     // 编译态：`$bunfs` 里按入口共同根 `src/` 的相对路径
-    expect(backup).toContain(`? './${WORKER}'`)
+    expect(backup).toContain(`compiled: './${WORKER}'`)
     // 源码态：相对 systemProviderBackup.ts 解析
-    const devUrl = backup.match(/: new URL\('([^']+)', import\.meta\.url\)\.href/)?.[1]
+    const devUrl = backup.match(/source: new URL\('([^']+)', import\.meta\.url\)/)?.[1]
     expect(devUrl).toBeDefined()
     expect(slash(relative(SRC, resolve(dirname(backupFile), devUrl!)))).toBe(WORKER)
   })

@@ -7,7 +7,7 @@ import {
   precheckSource,
   type SourcePrecheckInput,
 } from '@/platform/persistence/migration/freeze/sourcePrecheck'
-import { errorCode, errorText } from '@/platform/persistence/migration/errorText'
+import { errorCode, errorText } from '@/platform/errors/errorText'
 import type {
   EpochSourcePort,
   SourcePrecheck,
@@ -22,12 +22,7 @@ export interface EpochSourceAdapterDependencies {
    */
   resolve(
     input: SourceSnapshotRequest,
-  ): Promise<
-    Pick<
-      SourceAccessInput,
-      'manifest' | 'postgresql' | 'createScratchPostgresql' | 'reopenScratchPostgresql' | 'watch'
-    >
-  >
+  ): Promise<Pick<SourceAccessInput, 'manifest' | 'postgresql' | 'openScratchPostgresql' | 'watch'>>
   /**
    * RFC-626 §3.5: what the read-only check before an automatic upgrade needs, obtained without
    * creating anything — no scratch database and no file of the operation. A PostgreSQL source

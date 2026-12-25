@@ -134,10 +134,7 @@ test('complete production corpus has one graph pair, one lifecycle and the exact
   const units = backendUnits(resolve(import.meta.dir, '../../../..'))
   expect(units.length).toBeGreaterThanOrEqual(2000)
   expect(neutralDaemonViolations(units)).toEqual([])
-  const application = units.find((unit) => unit.path === APPLICATION)!.text
   const session = units.find((unit) => unit.path === SESSION)!.text
-  expect(application).toContain('DAEMON_BOOT_STEPS.find')
-  expect(application).toContain('!declaration.providers.includes(provider)')
   // RFC-710: the session hands the profile's lease table (its host state) beside its drivers.
   expect(session.replace(/\s+/g, '')).toContain(
     'snapshotMaintenanceTaskIds(runtime.taskExecutionModules.activeTaskIds,input.hostState.materializingSpaces,)',

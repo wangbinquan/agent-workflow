@@ -23,6 +23,7 @@ import {
   type DaemonApplicationTestSeams,
   type UnstartedApplicationScope,
 } from '@/bootstrap/daemonApplication'
+import { NotApplicable } from '@/bootstrap/daemonLifecycleProgram'
 import {
   invalidateReadConfigCache,
   loadConfig,
@@ -158,9 +159,14 @@ export interface ProviderHttpApplication extends Pick<
   dispose(): Promise<void>
 }
 
+/** What a composition under test may use of its owner: work the owner waits for, and the runtime tests it ends. */
+export interface UnstartedCompositionScope extends UnstartedApplicationScope {
+  readonly trackReady: <T>(ready: Promise<T>) => Promise<T>
+}
+
 /** Await finite module initialization and dispose only application-owned services. */
 export async function composeUnstartedApplication<T extends object>(
-  compose: (scope: UnstartedApplicationScope) => T | Promise<T>,
+  compose: (scope: UnstartedCompositionScope) => T | Promise<T>,
 ): Promise<T & { readonly dispose: () => Promise<void> }> {
   const initializations: Promise<unknown>[] = []
   const runtimeTests: McpDiagnosticsRuntime[] = []
@@ -176,7 +182,7 @@ export async function composeUnstartedApplication<T extends object>(
     })()
     return disposal
   }
-  const scope = Object.freeze<UnstartedApplicationScope>({
+  const scope = Object.freeze<UnstartedCompositionScope>({
     trackReady<TReady>(ready: Promise<TReady>): Promise<TReady> {
       initializations.push(ready)
       // Composition can fail before reaching its readiness await.
@@ -208,6 +214,30 @@ export async function composeUnstartedApplication<T extends object>(
     }
     throw error
   }
+}
+
+/** The steps of a daemon's start without which its routes cannot answer, in the start's own order. */
+const READY_TO_ANSWER = [
+  'daemon-identity',
+  'event-catalog',
+  'employee-tool-catalog',
+  'employee-authoring-ready',
+] as const
+
+/**
+ * An application whose routes can answer: composed as the daemon composes it, then taken through the few steps of the start
+ * that its catalogs need. Nothing recovers, seeds or runs in the background.
+ */
+export async function composeReadyApplication(
+  input: DaemonApplicationInput,
+  scope: UnstartedCompositionScope,
+): Promise<DaemonApplication> {
+  const application = await composeDaemonApplication(input, { kind: 'unstarted', scope })
+  for (const id of READY_TO_ANSWER) {
+    const step = application.lifecycleSteps[id]
+    if (step !== NotApplicable) await scope.trackReady(Promise.resolve(step()))
+  }
+  return application
 }
 
 /** Borrow a harness binding; the harness retains ownership of its database. */
@@ -277,9 +307,7 @@ export async function createProviderHttpApplicationFromBinding(
     return disposal
   }
   const compose = (graphInput: DaemonApplicationInput) =>
-    composeUnstartedApplication((scope) =>
-      composeDaemonApplication(graphInput, { kind: 'unstarted', scope }),
-    )
+    composeUnstartedApplication((scope) => composeReadyApplication(graphInput, scope))
   try {
     const config = {
       ...loadConfig(configPath),
@@ -382,6 +410,10 @@ export async function createProviderHttpApplicationFromBinding(
         approval: selections.developmentPurposes?.approval ?? localPurposes.approval,
       },
       requiredProvider: input.requiredProvider ?? null,
+      digitalEmployeeTypePackageDriftPolicy: 'reject',
+      recoveryProof: async () => {
+        throw new Error('provider HTTP fixture recovers no predecessor')
+      },
       // RFC-425: the test application is a standalone deployment.
       deploymentKind: 'standalone',
       frontendMarker: null,

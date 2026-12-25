@@ -3,7 +3,7 @@
 //   A  the mission drive after a route mutation, the execution terminal watch and the terminal observation run as the
 //      application's admitted, abortable work (no `void automation.drive`, no `void input.observer.agent(…)`, no
 //      signal-less terminal wait); the durable mission wake is a registered session handle whose first admitted tick
-//      after each start recovers and whose every tick sweeps, as admitted abortable work (`wakeTick`), probing an
+//      after each start recovers and whose every tick sweeps, as admitted abortable work (`wakeRounds`), probing an
 //      in-flight execution read-only through the launcher collect asks — and its mission progress COUNTS as a live write
 //      (never inside the uncounted scope);
 //   B  `runUncountedWrites` appears only in the registered writers (a new exemption must edit this ledger: an exemption
@@ -137,19 +137,20 @@ describe('RFC-714 A — mission drives, terminal watches and observations are ad
     expect(at).toBeGreaterThan(0)
     const handle = session.slice(at, session.indexOf('})', session.indexOf('onError', at)))
     expect(handle).toContain('intervalMs: DAEMON_CADENCE.developmentWakeSweep')
-    // `beforeStart` only marks recovery due (no I/O: it would hold start-up and resume behind every recovered drive).
-    expect(handle).toMatch(/beforeStart: \(\) => \{\s+missionRecoveryDue = true\s+\}/)
-    expect(handle).not.toContain('.recover(')
-    expect(handle).toMatch(
-      /runtime\.developmentAutomationModules\.wakeTick\(\{\s+recover: missionRecoveryDue,\s+\}\)/,
+    // RFC-739: that a start only marks the recovery due (no I/O: it would hold start-up and resume behind every recovered
+    // drive) and which round makes it is behaviour now (`rfc739-background-rounds.test.ts`); the handle hands on both halves.
+    expect(session).toContain(
+      'const missionWakeRounds = runtime.developmentAutomationModules.wakeRounds',
     )
-    expect(handle).toContain('if (ran) missionRecoveryDue = false')
+    expect(handle).toContain('beforeStart: missionWakeRounds.startPeriod,')
+    expect(handle).toContain('run: missionWakeRounds.run,')
+    expect(handle).not.toContain('.recover(')
     expect(handle).not.toContain('runUncountedWrites')
     expect(session).toContain("'development-wake': developmentWakeRuntimeFactory,")
     // The tick is admitted, abortable work: a freeze aborts its drives with the route drives.
     const bundle = read('bootstrap/daemonModules/developmentAutomation.ts')
     expect(bundle).toMatch(
-      /const wakeTick = createDevelopmentMissionWakeTick\(\{\s+work: input\.applicationWork,/,
+      /const wakeRounds = createDevelopmentMissionWakeRounds\(\{\s+work: input\.applicationWork,/,
     )
     const tick = read('modules/development-automation/application/missionWakeTick.ts')
     expect(tick).toMatch(/deps\.work\.launch\(\s+MISSION_WAKE_SWEEP_WORK_KIND,/)
@@ -243,7 +244,7 @@ describe('RFC-714 C — a frozen source closes without writing', () => {
     const session = read('bootstrap/daemonSession.ts')
     expect(session).not.toContain("id: 'memory-distill-recover-running'")
     expect(session).toContain(
-      'runUncountedWrites(() => runtime.memory.distillWorker.recoverRunning().then(() => undefined)),',
+      'beforeStart: () => runUncountedWrites(() => runtime.memory.distillWorker.recoverRunning()),',
     )
   })
 

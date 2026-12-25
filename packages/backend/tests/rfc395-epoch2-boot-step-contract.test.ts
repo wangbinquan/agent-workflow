@@ -45,18 +45,29 @@ test('epoch-2 has the exact 28 steps and preserves recovery ordering', () => {
   expect(bootImplementation(application, 'skill-operation-recovery')).toContain(
     'skillCatalogBoot.recoverOperations()',
   )
-  expect(bootImplementation(application, 'resource-reverify')).toContain('reverifySnapshots')
-  expect(bootImplementation(application, 'resource-reverify')).not.toContain(
-    'backfillLegacyVersions',
+  expect(bootImplementation(application, 'resource-reverify')).toContain(
+    'reverifySkillSnapshotsAtBoot(skillCatalogBoot, log)',
   )
+  // RFC-739: what these steps do is in their owners' files, so a retired upgrade may not come back there either.
+  const steps = [
+    'modules/identity-access/application/firstAdministratorHint.ts',
+    'modules/integration/application/webhookDeliveryStore.ts',
+    'modules/knowledge-evolution/application/fusionOrchestration.ts',
+    'modules/resource-catalog/application/skills/skillCatalogBootParticipant.ts',
+    'modules/run-observability/application/interruptedCalls.ts',
+    'modules/task-execution/application/recovery/bootMaintenanceRecovery.ts',
+    'modules/task-execution/infrastructure/taskDeleteRecovery.ts',
+  ]
   for (const retired of [
+    'backfillLegacyVersions',
     'runIdentityMigrationBarrier',
     'ensureCredentialsSealed',
     'repairFusionProvenance',
     'healScheduledLaunchPayloads',
     'recoverWhileDraining',
   ])
-    expect(application).not.toContain(retired)
+    for (const path of ['bootstrap/daemonApplication.ts', ...steps])
+      expect(source(path), path).not.toContain(retired)
   expect(source('modules/task-execution/application/bootExecutionRecovery.ts')).not.toMatch(
     /backfill/i,
   )

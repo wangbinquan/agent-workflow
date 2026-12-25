@@ -163,7 +163,9 @@ export function installationSelectionViolations(units: readonly SourceUnit[]): s
       value === undefined ||
       !ts.isCallExpression(value) ||
       compact(standalone, value.expression) !== 'composeLocalDaemonDatabaseInstallation' ||
-      !compact(standalone, value).includes('runAutoUpgrade:runAutoUpgradeChild')
+      !compact(standalone, value).includes(
+        "runAutoUpgrade:()=>runAutoUpgradeChild(resolve(import.meta.dir,'..','main.ts'))",
+      )
     )
       errors.add(`${STANDALONE} does not state the local installation`)
   }
@@ -300,7 +302,7 @@ describe('RFC-532 负对照', () => {
   const clean = [
     profile('  readonly databaseInstallation: DaemonDatabaseInstallation'),
     standalone(
-      'composeLocalDaemonDatabaseInstallation({ appHome, runAutoUpgrade: runAutoUpgradeChild })',
+      "composeLocalDaemonDatabaseInstallation({ appHome, runAutoUpgrade: () => runAutoUpgradeChild(resolve(import.meta.dir, '..', 'main.ts')) })",
     ),
     hosted('composeSelectedDaemonDatabaseInstallation(system.databaseInstallation)'),
   ]
@@ -328,8 +330,8 @@ describe('RFC-532 负对照', () => {
         sourceUnit(
           SRC + 'bootstrap/daemonThing.ts',
           [
-            "import { runAutoUpgradeChild } from './autoUpgradeChild'",
-            "import { readEpochBootFactsForConfig as facts } from '@/modules/system-operations/composition/epochBootAdmission'",
+            "import { runAutoUpgradeChild } from '@/modules/system-operations/composition/daemonDatabaseInstallation'",
+            "import { readEpochBootFactsForConfig as facts } from '@/modules/system-operations/infrastructure/epochSwitch/bootAdmission'",
             'if (profile.selections.databaseInstallation === null) await runAutoUpgradeChild()',
             'const local = undefined !== databaseInstallation',
           ].join('\n'),
@@ -367,8 +369,8 @@ describe('RFC-532 负对照', () => {
       installationSelectionViolations([
         ...clean,
         sourceUnit(
-          SRC + 'bootstrap/migrate.ts',
-          "import { readEpochBootFactsForConfig } from '@/modules/system-operations/composition/epochBootAdmission'",
+          SRC + 'modules/system-operations/composition/databaseMigrateCommand.ts',
+          "import { readEpochBootFactsForConfig } from '../infrastructure/epochSwitch/bootAdmission'",
         ),
       ]),
     ).toEqual([])

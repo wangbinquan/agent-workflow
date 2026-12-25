@@ -60,8 +60,8 @@ export function bindMcpDiagnosticsRuntime(
     stop: (budgetMs?: number) => application.stop(budgetMs),
     shutdown: (budgetMs?: number) => application.shutdown(budgetMs),
     dispose: (budgetMs?: number) => application.dispose(budgetMs),
-    /** RFC-713: `null` — a provider switch's pause, no budget of its own (the switch's pause budget bounds it). */
-    pause: (budgetMs?: number | null) => application.pause(budgetMs),
+    startInSession: () => application.startInSession(),
+    pause: (reason?: 'provider-switch' | 'daemon-shutdown') => application.pauseFor(reason),
     resume: () => application.resume(),
     /** A deployment that runs Agents elsewhere selects where probes run too; standalone probes in-process
      * (RFC-525: an explicit selection, not an absent one). */

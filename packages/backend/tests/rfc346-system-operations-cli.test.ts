@@ -59,10 +59,13 @@ describe('RFC-346 CLI typed cutover', () => {
     const composeRestore = bootstraps
       .split('export function composeRestoreCommandOperations(')[1]!
       .split('\nexport ')[0]!
-    expect(composeBackup).toContain('const provider = await resolveCommandProvider()')
+    // RFC-739: what was opened is closed again when the operations cannot be composed over it.
+    expect(composeBackup).toContain(
+      'closeOnFailure(await resolveCommandProvider(), ({ runtime }) =>',
+    )
     expect(composeBackup.replace(/\s+/g, '')).toContain(
       // RFC-715: every local system-operations assembly binds the restore drivers.
-      'composeLocalSystemOperations({repositoryBackupPreparationFactory:composeRepositoryBackupPreparation,contract:getLogicalSchemaContract(),schemaHistory:persistenceSchemaBinding.history,providerRuntime:provider.runtime,databaseConfig:loadConfig(Paths.config).database,restore:composeRestoreDrivers(),})',
+      'composeLocalSystemOperations({repositoryBackupPreparationFactory:composeRepositoryBackupPreparation,contract:getLogicalSchemaContract(),schemaHistory:persistenceSchemaBinding.history,providerRuntime:runtime,databaseConfig:loadConfig(Paths.config).database,restore:composeRestoreDrivers(),})',
     )
     expect(composeRestore.replace(/\s+/g, '')).toContain(
       // RFC-716: the restore command binds the door verifier its classification used (the archive is read once).
@@ -72,10 +75,12 @@ describe('RFC-346 CLI typed cutover', () => {
     const restore = source.split("case 'restore': {")[1]!.split("case '")[0]!
     expect(backup).toContain('const operations = await composeBackupCommandOperations()')
     expect(backup).toContain('backupCommand(Bun.argv.slice(3), operations)')
-    expect(restore).toContain('const operations = composeRestoreCommandOperations()')
-    expect(restore).toContain(
-      'const operations = composeRestoreCommandOperations(artifactVerifier)',
-    )
+    // RFC-739: the verifier is handed over by both branches (the operation verbs and the restore of a file); the assembly
+    // has none of its own any more.
+    expect(
+      restore.match(/const operations = composeRestoreCommandOperations\(artifactVerifier\)/g),
+    ).toHaveLength(2)
+    expect(composeRestore).not.toContain('createRestoreArtifactVerifier')
     expect(restore).toContain('restoreCommand(Bun.argv.slice(3), operations)')
     for (const command of [backup, restore])
       expect(command).toContain('await operations.shutdown()')

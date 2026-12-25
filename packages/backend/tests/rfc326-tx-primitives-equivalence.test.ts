@@ -13,9 +13,8 @@ import { withTargetMintIdentity } from './helpers/rfc395Mint'
 //   - same refusal → same DomainError subclass + code (not found / illegal
 //     transition / RFC-303 source-termination fence);
 //   - neither side writes the row itself: both go through the one CAS of
-//     `nodeRunWriteProtocol.ts` (the lifecycle-grep-guard count
-//     `KERNEL_DIRECT_WRITES = 1` and the s10 `RAW_TRANSACTION_SITES` ledger stay
-//     untouched by construction).
+//     `nodeRunWriteProtocol.ts` (its one row in `NODE_RUN_STATUS_WRITES` and the
+//     s10 `RAW_TRANSACTION_SITES` ledger stay untouched by construction).
 // RFC-735: the standalone transition is the lifecycle persistence's `transition` (what the engine's ledger calls); the
 // `transitionNodeRunStatus` wrapper this file used to compare had no reader but tests. Every side takes the neutral
 // handle, so the pairs run on both engines (two databases of the same engine per case).
@@ -43,7 +42,7 @@ import { describeEachProvider, type ProviderHarness } from './helpers/eachProvid
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { DrizzleNodeRunLifecyclePersistence } from '@/modules/task-execution/infrastructure/nodeRunLifecyclePersistence'
 import { transitionNodeRunStatusTx } from '@/modules/task-execution/infrastructure/nodeRunLifecycleTransition'
-import { mintNodeRun } from '../src/modules/task-execution/infrastructure/legacyNodeRunMint'
+import { mintNodeRun } from '../src/modules/task-execution/infrastructure/singleNodeRunMint'
 import type { NodeRunMintInput } from '../src/modules/task-execution/application/ports/nodeRunLifecyclePersistence'
 import { createNodeRunMintParticipantInTx } from '@/modules/task-execution/infrastructure/nodeRunMintParticipant'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
@@ -440,7 +439,7 @@ describe('RFC-326 T7 — neither side writes the row itself (guard ledgers untou
   // RFC-359：同步孪生 `mintNodeRunTx` 已退役（生产零调用方），所以这里只剩「入口本身不写行」
   // 这一半。要在自己的事务里铸行的调用方走中立的 `createNodeRunMintParticipantInTx(tx)`。
   test('mintNodeRun delegates to the lifecycle port and inserts nothing itself', () => {
-    const src = readFileSync(resolve(SRC, 'legacyNodeRunMint.ts'), 'utf8')
+    const src = readFileSync(resolve(SRC, 'singleNodeRunMint.ts'), 'utf8')
     const body = bodyOf(src, 'export async function mintNodeRun(')
     expect(body).toContain('createNodeRunOperations(db).lifecycle.mint(args)')
     expect(body).not.toMatch(/(?:\.insert\(\s*nodeRuns\s*\)|\binsertOne\([^,]+,\s*nodeRuns\s*,)/)

@@ -1,12 +1,16 @@
 import * as epochBoot from '@/modules/system-operations/infrastructure/epochSwitch/bootAdmission'
-// RFC-394: exercise the real startup sequence for listen precedence, profile forwarding and fatal probes.
+// RFC-394: exercise the real startup sequence for listen precedence, profile forwarding and what the host is checked for.
 import { expect, mock, test } from 'bun:test'
 import { useScopedSpy } from './helpers/scopedSpy'
 import { DEFAULT_CONFIG } from '@agent-workflow/shared'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { startCommand } from '@/bootstrap/daemonStart'
 import { standaloneSelections } from '@/bootstrap/standalone'
-import type { DeploymentProfile, DeploymentSelections } from '@/bootstrap/deploymentProfile'
+import type {
+  DeploymentProfile,
+  DeploymentSelections,
+  HostCheckInput,
+} from '@/bootstrap/deploymentProfile'
 import type { DevelopmentOverlay } from '@/bootstrap/developmentReload'
 import * as sessionGraph from '@/bootstrap/daemonSession'
 import type { ComposedDaemonProviderSession } from '@/bootstrap/daemonSessionInput'
@@ -23,7 +27,8 @@ const scopedSpies = useScopedSpy()
 function fixture(input: {
   launch?: { host?: string; port?: number }
   listen?: DeploymentProfile['listen']
-  fatal?: string | null
+  /** What the deployment's host checks answer, in order. */
+  refusals?: readonly (string | null)[]
   development?: DevelopmentOverlay
   deployment?: Pick<DeploymentProfile, 'kind' | 'frontendMarker'>
 }) {
@@ -66,13 +71,15 @@ function fixture(input: {
       // RFC-433: the secret box is opened after the startup lock; the fixture's factory hands out one box.
       secretBox: () => secretBox,
     },
-    probeHost: mock(async (facts) => {
-      expect(Object.keys(facts).sort()).toEqual(['config', 'log'])
-      expect(facts.config).toBe(configuration)
-      expect(facts.log).toBe(log)
-      events.push('probe')
-      return input.fatal ?? null
-    }),
+    hostChecks: (input.refusals ?? [null]).map(
+      (refusal, index) => async (facts: HostCheckInput) => {
+        expect(Object.keys(facts).sort()).toEqual(['config', 'log'])
+        expect(facts.config).toBe(configuration)
+        expect(facts.log).toBe(log)
+        events.push(`check ${index + 1}`)
+        return refusal
+      },
+    ),
   }
   // RFC-428: the startup lease is no deployment selection; the fixture replaces the composed native lease.
   const startupLease = scopedSpies
@@ -207,14 +214,19 @@ for (const [name, launch, listen, expected] of [
       f.restore()
     }
   })
-for (const fatal of ['fatal host diagnostic', ''])
+// RFC-739: a deployment states several checks. They are asked in order, and the first refusal ends the start.
+for (const [name, refusals, expected] of [
+  ['a refusal', ['fatal host diagnostic', null], ['check 1', 'print:fatal host diagnostic']],
+  ['an empty refusal', ['', null], ['check 1', 'print:']],
+  ['the refusal of a later check', [null, 'later'], ['check 1', 'check 2', 'print:later']],
+] as const)
   test(
-    'every non-null probe result prints, awaits release and exits 1: ' + JSON.stringify(fatal),
+    'every non-null answer of a host check prints, awaits release and exits 1: ' + name,
     async () => {
-      const f = fixture({ fatal })
+      const f = fixture({ refusals })
       try {
         await expect(f.run()).rejects.toThrow(f.exit.message)
-        expect(f.events.slice(0, 4)).toEqual(['probe', 'print:' + fatal, 'release', 'exit'])
+        expect(f.events.slice(0, expected.length + 2)).toEqual([...expected, 'release', 'exit'])
         expect(f.terminate).toHaveBeenCalledWith(1)
         expect(f.prepared).not.toHaveBeenCalled()
         expect(f.composeSession).not.toHaveBeenCalled()

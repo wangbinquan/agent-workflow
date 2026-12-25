@@ -68,10 +68,9 @@ export function createCollaborationDurableConsumerDefinitions(input: {
   }) => Promise<void> | void
   /**
    * RFC-633 §2.3: mark the gate's task for the statistics projection, durably (bootstrap binds run
-   * observation's marks in a transaction of their own). Absent outside a daemon: the delivery is
-   * accepted with nothing to mark.
+   * observation's marks in a transaction of their own).
    */
-  readonly markStatistics?: (taskIds: readonly string[], urgency: 'live') => Promise<void>
+  readonly markStatistics: (taskIds: readonly string[], urgency: 'live') => Promise<void>
 }): readonly CommittedEventConsumerDefinition[] {
   return [
     {
@@ -130,7 +129,7 @@ export function createCollaborationDurableConsumerDefinitions(input: {
       settle: 'durable-effect-recorded',
       async handle(value) {
         const event = decodeCollaborationCommittedEvent(value)
-        await input.markStatistics?.([event.payload.gate.taskId], 'live')
+        await input.markStatistics([event.payload.gate.taskId], 'live')
       },
     },
   ]

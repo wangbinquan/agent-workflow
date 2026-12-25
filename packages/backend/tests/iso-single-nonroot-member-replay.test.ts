@@ -109,6 +109,14 @@ describeEachProvider('single non-root member isolation checkpoint regression', (
     })
     const binding = createTestIsolationBinding({
       appHome,
+      task: {
+        id: task.id,
+        repos: task.repos.map((repo) => ({
+          ...repo,
+          repoPath: repoRef(repo.repoPath),
+          worktreePath: wsRef(repo.worktreePath),
+        })),
+      },
       persistence: createTaskExecutionPersistence(db, {
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
@@ -143,11 +151,6 @@ describeEachProvider('single non-root member isolation checkpoint regression', (
         writeSem,
         taskId: task.id,
         isoKeyRunId: runId,
-        canonRepos: task.repos.map((repo) => ({
-          ...repo,
-          repoPath: repoRef(repo.repoPath),
-          worktreePath: wsRef(repo.worktreePath),
-        })),
       })
       expect(handle.passthrough).toBe(false)
       return { runId, handle }

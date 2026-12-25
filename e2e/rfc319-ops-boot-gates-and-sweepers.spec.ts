@@ -26,15 +26,16 @@ import { liveSqlitePath } from './storage'
 //        * **1Hz**：资源限额巡检本来就是每秒一拍（`DAEMON_CADENCE.resourceLimits`）。
 //
 // 判据全部取自源码：
-//   * 库损坏拒绝文案 → `packages/backend/src/bootstrap/daemonStart.ts` 的
-//     `formatDbCorruptionGuidance`；
+//   * 库损坏拒绝文案 →
+//     `packages/backend/src/modules/system-operations/infrastructure/local/databaseCorruptionGuidance.ts`；
 //     损坏判定 → `packages/backend/src/platform/persistence/sqlite/databaseClient.ts` 的 `openDb`。
 //   * schema 漂移拒绝文案 →
 //     `packages/backend/src/modules/system-operations/infrastructure/local/schemaDriftGuidance.ts`；
 //     两个 stage 的判据 → `packages/backend/src/platform/persistence/schema/history/admission.ts`
 //     （历史收据比对与物理目录比对）。
 //   * git 地板与拒绝文案 → `packages/backend/src/platform/contracts/gitVersion.ts` 的
-//     `mergeTreeGateError`，闸门 → `packages/backend/src/bootstrap/standalone.ts` 的 `probeHost`。
+//     `mergeTreeGateError`，闸门 → `packages/backend/src/modules/source-control/infrastructure/local/hostGitCheck.ts`
+//     的 `checkHostGit`（独立部署的画像把它列进 `hostChecks`）。
 //   * pre-migration 原始备份 →
 //     `packages/backend/src/modules/system-operations/application/backupOperations.ts` 的
 //     `preMigrationCopy` 与 `platform/persistence/sqlite/rawDbSnapshot.ts`

@@ -17,6 +17,9 @@ test.concurrent(
       expect(f.sessions()).toHaveLength(1)
       expect(f.sessions()[0]!.outcome).toBe('completed')
       expect(f.sessions()[0]!.records[0]!.data.candidateBuild).toBe('rfc398-test-candidate')
+      // Whoever waits for the start sees how far the upgrade is, and how it ended.
+      expect(daemon.error).toContain('[db migration] ')
+      expect(daemon.error).toContain('Automatic database upgrade completed: ')
       const id = f.sessions()[0]!.operationId
       const receipt = JSON.parse(
         readFileSync(

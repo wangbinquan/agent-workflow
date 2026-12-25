@@ -1,5 +1,6 @@
 // Module contract audit: exercise owner composition for recovery and resumable
 // retention. Cutoffs remain fixed across slices even when the worker clock advances.
+import { recordedLog } from './helpers/recordedLog'
 import { describe, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import {
@@ -79,8 +80,19 @@ describeEachProvider('module contract: integration delivery lifecycle', (harness
     for (const status of ['received', 'processing', 'matched', 'ignored', 'failed'] as const) {
       await deliveries.insert({ endpointId: 'module-contract-endpoint', eventUuid: status, status })
     }
-    expect(await recoverInterruptedDeliveries(deliveries)).toBe(2)
-    expect(await recoverInterruptedDeliveries(deliveries)).toBe(0)
+    const log = recordedLog()
+    expect(await recoverInterruptedDeliveries(deliveries, log)).toBe(2)
+    const said = [
+      {
+        level: 'info' as const,
+        message: 'webhook deliveries marked interrupted',
+        fields: { count: 2 },
+      },
+    ]
+    expect(log.lines).toEqual(said)
+    // A second start finds none, and says nothing.
+    expect(await recoverInterruptedDeliveries(deliveries, log)).toBe(0)
+    expect(log.lines).toEqual(said)
     const { webhookDeliveries } = tablesOf(harness.db)
     const rows = new Map(
       (await harness.db.select().from(webhookDeliveries)).map((row) => [row.eventUuid, row]),

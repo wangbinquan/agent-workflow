@@ -10,6 +10,7 @@ import {
   composeMaintenanceJobBindings,
   type MaintenanceOwnerCommands,
 } from '@/bootstrap/maintenanceJobBindings'
+import { composeMaintenanceSystemOperations } from '@/modules/system-operations/infrastructure/maintenanceSystemOperations'
 import { runMaintenanceJob } from '@/platform/background/maintenanceJobRunner'
 import { syntheticArchive } from './helpers/backups'
 import type {
@@ -514,4 +515,35 @@ test('tokenAuditGc retains both counters and schedules only unfinished slices', 
     counters: { audits: 2, snapshots: 5 },
     delta: none,
   })
+})
+
+// RFC-739: until then the worker's assembly put the two halves together.
+test('storageMaintenance is one receipt: the upkeep of the database, then that of the content store', async () => {
+  const ran: string[] = []
+  const system = (storage: () => Promise<Record<string, number>>) =>
+    composeMaintenanceSystemOperations({
+      retentionPhases: [],
+      eventsArchiveStore: {} as never,
+      logsDir: '/rfc399/home/logs',
+      storage: {
+        run: () => {
+          ran.push('database')
+          return storage()
+        },
+      },
+      content: {
+        run: async () => {
+          ran.push('content')
+          return { released: 2, purged: 1, protected: 3 }
+        },
+      },
+    })
+  const { storage } = system(async () => ({ checkpointed: 1 }))
+  expect(await storage.run()).toEqual({ checkpointed: 1, released: 2, purged: 1, protected: 3 })
+  expect(ran).toEqual(['database', 'content'])
+  // A database whose own upkeep fails is left alone: the job fails and nothing of the content store is given up.
+  ran.length = 0
+  const failure = new Error('database is locked')
+  await expect(system(() => Promise.reject(failure)).storage.run()).rejects.toBe(failure)
+  expect(ran).toEqual(['database'])
 })

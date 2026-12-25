@@ -88,7 +88,7 @@ describeEachProvider('run-observability assembled write and query contract', (ha
           return { ok: false, code: 'contract-no-model', message: 'no model in the contract' }
         },
       },
-      schedule: async () => 'manual',
+      configuration: { read: async () => ({}) },
       clock: () => 3_000,
       report: () => {},
     })

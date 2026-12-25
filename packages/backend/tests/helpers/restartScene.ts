@@ -45,7 +45,12 @@ import { testTaskCommandContext } from './taskCommandContext'
 export interface HeldWork {
   count(): number
   /** Waits until this one is at work; what it was asked (nothing for a script) and the directory it works in. */
-  started(index: number): Promise<{ readonly prompt: string; readonly directory: string }>
+  started(index: number): Promise<{
+    readonly prompt: string
+    readonly directory: string
+    /** What OpenCode was configured with, of an agent on a standalone deployment. */
+    readonly config?: string
+  }>
   /** An agent answers with these ports, a script ends well. With `null` the agent ends without a word, the script fails. */
   finish(index: number, ports: Readonly<Record<string, string>> | null): void
   /** An agent ends with questions to a person. */
@@ -348,7 +353,8 @@ for (;;) {
     number += 1
   }
 }
-writeFileSync(at(number + '.new'), JSON.stringify({ prompt, directory: process.cwd() }))
+const config = process.env.OPENCODE_CONFIG_CONTENT
+writeFileSync(at(number + '.new'), JSON.stringify({ prompt, directory: process.cwd(), config }))
 renameSync(at(number + '.new'), at(number + '.started'))
 while (!existsSync(at(number + '.end'))) await Bun.sleep(10)
 const text = readFileSync(at(number + '.end'), 'utf8')
@@ -368,10 +374,9 @@ export const standaloneDeployment: RestartDeployment = {
     writeFileSync(program, heldProgram(held))
     const count = () => readdirSync(held).filter((name) => name.endsWith('.started')).length
     const read = (index: number) =>
-      JSON.parse(readFileSync(join(held, `${index}.started`), 'utf8')) as {
-        prompt: string
-        directory: string
-      }
+      JSON.parse(readFileSync(join(held, `${index}.started`), 'utf8')) as Awaited<
+        ReturnType<HeldWork['started']>
+      >
     const end = (index: number, words: string) => {
       writeFileSync(join(held, `${index}.answer`), words)
       renameSync(join(held, `${index}.answer`), join(held, `${index}.end`))

@@ -25,12 +25,8 @@ import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import { assertExecutionAvailable } from '@/platform/http/executionAvailability'
 import type { CollaborationRouteOperations } from '../../application/ports/collaborationRouteOperations'
-import {
-  DomainError,
-  ForbiddenError,
-  NotFoundError,
-  ValidationError,
-} from '@/platform/errors/domainErrors'
+import { requireTaskActorRole } from '../../application/taskActorRole'
+import { DomainError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { CLARIFY_OPERATION_REFS } from './operationRefs'
 
 function requireClarifyOperations(
@@ -68,13 +64,7 @@ async function ensureClarifyMember(
   if (access.task === null || access.taskId === null) {
     throw new NotFoundError('task-not-found', `task '${access.taskId ?? ''}' not found`)
   }
-  if (access.actorRole === null) {
-    throw new ForbiddenError(
-      'not-task-member',
-      'only task members or an actor with the required global task authority can do this',
-    )
-  }
-  return access.actorRole
+  return requireTaskActorRole(access.actorRole)
 }
 
 /** RFC-099 (D5) — read gate: clarify inherits task visibility. RFC-285 B1: non-viewers get a 404 shaped like a missing session. */

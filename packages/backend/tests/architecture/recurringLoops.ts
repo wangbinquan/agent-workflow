@@ -2,14 +2,17 @@
 //   · `timer`: a tick handed to the platform or to the clock (`startInterval`, `setInterval` — an injected one included —,
 //     `startMaintenanceTicker`, `createManagedPeriodicJob`, `defineManagedWorker`, `defineBackgroundJob`, `Bun.cron`);
 //   · `rearmed-timeout`: a `setTimeout` whose callback reaches the function that set it, directly or through functions of
-//     the same file;
+//     the same file; also when the file wraps the clock in a function of another name, one inside the other included, and when
+//     it arms a timer it was given (`timer.arm(ms, tick)`);
 //   · `waiting-loop`: a loop without an end (`while`, `do…while`, a `for` without a condition) that waits for time between
 //     its rounds: `Bun.sleep`, a promise the clock settles, a call named `sleep…` / `delay…` / `wait…`, a function of
 //     `node:timers/promises` under any name, or a function of the same file that does one of these. A bounded retry (`for`
 //     with a condition, `for…of`) is none.
-// Not recognised: a wait inside a function of another file whose name does not say so; a timer called by another name; a
-// function that waits and then calls itself (from outside it looks like walking down a tree with a wait on the way, which
-// the cancellation of child tasks does).
+// Not recognised: a wait inside a function of another file whose name does not say so; a timer another file calls by another
+// name, or `setInterval` given another name here; a timer started again by its own `refresh()`; a chain of `setImmediate` or
+// `queueMicrotask`, which waits for no time; `Atomics.wait`; an endless `for` whose condition is written out (`for (; true; )`); a timer whose callback comes back through a member
+// of something else (`loop.arm()`); a function that waits and then calls itself (from outside it looks like walking down a tree
+// with a wait on the way, which the cancellation of child tasks does).
 import ts from 'typescript'
 import type { SourceUnit } from './census'
 
@@ -137,7 +140,42 @@ export function recurringLoops({ source }: Pick<SourceUnit, 'source'>): Recurrin
     return visit(start)
   }
 
-  const setsItselfAgain = (call: ts.CallExpression): boolean => {
+  /**
+   * The names the clock's `setTimeout` goes by in this file: `const setTimer = input.setTimer ?? ((fn, ms) => setTimeout(fn,
+   * ms))`, and a function that hands its own parameter to one of them.
+   */
+  const clocks = new Set(['setTimeout'])
+  const isClock = (call: ts.CallExpression): boolean => clocks.has(calleeName(call))
+  const wrapsTheClock = (node: ts.Node, parameters: ReadonlySet<string>): boolean => {
+    if (ts.isCallExpression(node) && isClock(node)) {
+      const given = node.arguments[0]
+      if (given !== undefined && ts.isIdentifier(given) && parameters.has(given.text)) return true
+    }
+    const own = ts.isFunctionLike(node)
+      ? new Set(node.parameters.map(({ name }) => name.getText(source)))
+      : parameters
+    return someChild(node, (child) => wrapsTheClock(child, own))
+  }
+  const declared: { readonly name: string; readonly node: ts.Node }[] = []
+  const declare = (node: ts.Node): void => {
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.initializer !== undefined &&
+      !ts.isCallExpression(node.initializer)
+    )
+      declared.push({ name: node.name.text, node: node.initializer })
+    if (ts.isFunctionDeclaration(node) && node.name !== undefined)
+      declared.push({ name: node.name.text, node })
+    ts.forEachChild(node, declare)
+  }
+  declare(source)
+  for (let before = 0; before !== clocks.size; ) {
+    before = clocks.size
+    for (const { name, node } of declared) if (wrapsTheClock(node, new Set())) clocks.add(name)
+  }
+
+  const setsItselfAgain = (call: ts.CallExpression, callback: ts.Node): boolean => {
     let owner: string | null = null
     for (
       let at: ts.Node | undefined = call.parent;
@@ -145,7 +183,7 @@ export function recurringLoops({ source }: Pick<SourceUnit, 'source'>): Recurrin
       at = at.parent
     )
       owner = hasBody(at) ? nameOf(at) : null
-    return owner !== null && reaches(call.arguments[0]!, owner)
+    return owner !== null && reaches(callback, owner)
   }
 
   const found: RecurringLoop[] = []
@@ -155,8 +193,13 @@ export function recurringLoops({ source }: Pick<SourceUnit, 'source'>): Recurrin
     if (ts.isCallExpression(node)) {
       const name = calleeName(node)
       if (TICKING_CALLS.has(name) || node.expression.getText(source) === 'Bun.cron') say('timer')
-      if (name === 'setTimeout' && node.arguments.length > 0 && setsItselfAgain(node))
-        say('rearmed-timeout')
+      // The clock takes what to run first; a timer that is given takes it second.
+      const callback = isClock(node)
+        ? node.arguments[0]
+        : name === 'arm' && ts.isPropertyAccessExpression(node.expression)
+          ? node.arguments[1]
+          : undefined
+      if (callback !== undefined && setsItselfAgain(node, callback)) say('rearmed-timeout')
     }
     const endless =
       ts.isWhileStatement(node) ||

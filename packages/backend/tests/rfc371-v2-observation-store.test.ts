@@ -89,7 +89,7 @@ function compose(db: PersistenceDb, now: { value: number }) {
         return { ok: false, code: 'store-no-model', message: 'no model in the store test' }
       },
     },
-    schedule: async () => 'manual',
+    configuration: { read: async () => ({}) },
     clock: () => now.value,
     report: () => {},
   })

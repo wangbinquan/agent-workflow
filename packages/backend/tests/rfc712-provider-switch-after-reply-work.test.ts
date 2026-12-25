@@ -515,12 +515,15 @@ describeEachProvider('RFC-712 a provider switch drains after-reply work', (h) =>
     // The serving application (here also a second one on the same home racing it) delivers the durable row.
     const other = await openSwitchFixture(h, { appHome: fx.appHome, dispatched: fx.dispatched })
     fx.app.applicationWork.reopen()
-    await Promise.all([
-      runEventCenterCycle(fx.app.runtime.eventCenter.worker),
-      runEventCenterCycle(other.app.runtime.eventCenter.worker),
-    ])
+    const cycle = ({ app }: typeof fx) =>
+      runEventCenterCycle({
+        worker: app.runtime.eventCenter.worker,
+        sources: app.runtime.eventSources,
+        log: { warn: () => undefined },
+      })
+    await Promise.all([cycle(fx), cycle(other)])
     expect(fx.dispatched).toHaveLength(1)
-    await runEventCenterCycle(other.app.runtime.eventCenter.worker)
+    await cycle(other)
     expect(fx.dispatched).toHaveLength(1)
   })
 

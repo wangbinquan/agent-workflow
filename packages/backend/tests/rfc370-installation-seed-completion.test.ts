@@ -2,15 +2,30 @@ import { readAgentFixtures, readWorkflowFixtures } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
 import { composeCapabilityTemplateDemoSeedParticipant } from '@/modules/development-automation/composition/capabilityTemplateDemoSeed'
-import { composeDemoResourceCatalogSeedParticipant } from '@/modules/resource-catalog/composition/demoResourceCatalogSeed'
-import type { InstallationSeedCompletionPort } from '@/modules/system-operations/public/participants'
-import { DEMO_AGENT_ID, seedDemoContent } from '@/bootstrap/demoSeed'
+import {
+  composeDemoResourceCatalogSeedParticipant,
+  DEMO_AGENT_ID,
+  offerDemoResources,
+} from '@/modules/resource-catalog/composition/demoResourceCatalogSeed'
+import type { InstallationSeedCompletionPort } from '@/modules/system-operations/application/ports/installationSeedCompletion'
+import { offerDemoContent } from '@/modules/system-operations/composition/installationSeedCompletion'
 import { describeEachProvider } from './helpers/eachProvider'
+import { recordedLog } from './helpers/recordedLog'
 
 describeEachProvider('RFC-370 selected installation seed completion', (harness) => {
-  const participants = () => ({
-    resourceCatalog: composeDemoResourceCatalogSeedParticipant(harness.db),
-    capabilityTemplates: composeCapabilityTemplateDemoSeedParticipant(harness.db),
+  /** The two owners' offers, in the order of the start; a test may put another in the place of the second. */
+  const offerings = (
+    templates = async () => {
+      await composeCapabilityTemplateDemoSeedParticipant(harness.db).ensure({
+        agentId: DEMO_AGENT_ID,
+      })
+    },
+  ) => ({
+    offers: [
+      () => offerDemoResources(composeDemoResourceCatalogSeedParticipant(harness.db)),
+      templates,
+    ],
+    log: recordedLog(),
   })
   const snapshot = async () => {
     const { capabilityTemplates } = tablesOf(harness.db)
@@ -40,7 +55,7 @@ describeEachProvider('RFC-370 selected installation seed completion', (harness) 
       }
       const before = await snapshot()
       let settled = false
-      const result = seedDemoContent({ ...participants(), completion }).then((value) => {
+      const result = offerDemoContent({ ...offerings(), completion }).then((value) => {
         settled = true
         return value
       })
@@ -81,7 +96,7 @@ describeEachProvider('RFC-370 selected installation seed completion', (harness) 
       },
     }
     let settled = false
-    const result = seedDemoContent({ ...participants(), completion }).then((value) => {
+    const result = offerDemoContent({ ...offerings(), completion }).then((value) => {
       settled = true
       return value
     })
@@ -94,7 +109,7 @@ describeEachProvider('RFC-370 selected installation seed completion', (harness) 
     }
     expect(await result).toEqual({ seeded: true })
     const before = await snapshot()
-    expect(await seedDemoContent({ ...participants(), completion })).toEqual({
+    expect(await offerDemoContent({ ...offerings(), completion })).toEqual({
       seeded: false,
       reason: 'already-offered',
     })
@@ -102,7 +117,6 @@ describeEachProvider('RFC-370 selected installation seed completion', (harness) 
   })
 
   test('partial owner failure leaves completion absent and retries the original owner sequence', async () => {
-    const actual = participants()
     let completeCount = 0
     const completion: InstallationSeedCompletionPort = {
       hasCompleted: () => completeCount > 0,
@@ -111,20 +125,17 @@ describeEachProvider('RFC-370 selected installation seed completion', (harness) 
       },
     }
     expect(
-      await seedDemoContent({
-        ...actual,
+      await offerDemoContent({
+        ...offerings(async () => {
+          throw new Error('second owner unavailable')
+        }),
         completion,
-        capabilityTemplates: {
-          ensure: async () => {
-            throw new Error('second owner unavailable')
-          },
-        },
       }),
     ).toEqual({ seeded: false, reason: 'error' })
     expect(completeCount).toBe(0)
     expect((await snapshot()).agents.map((row) => row.id)).toContain(DEMO_AGENT_ID)
     expect((await snapshot()).templates).toEqual([])
-    expect(await seedDemoContent({ ...actual, completion })).toEqual({ seeded: true })
+    expect(await offerDemoContent({ ...offerings(), completion })).toEqual({ seeded: true })
     expect(completeCount).toBe(1)
     expect((await snapshot()).agents).toHaveLength(1)
     expect((await snapshot()).workflows).toHaveLength(2)
@@ -135,8 +146,8 @@ describeEachProvider('RFC-370 selected installation seed completion', (harness) 
     const before = await snapshot()
     const failure = new Error('installation completion unavailable')
     await expect(
-      seedDemoContent({
-        ...participants(),
+      offerDemoContent({
+        ...offerings(),
         completion: {
           hasCompleted: async () => {
             throw failure
@@ -153,8 +164,8 @@ describeEachProvider('RFC-370 selected installation seed completion', (harness) 
   test('selected completion failure propagates and permits an idempotent owner retry', async () => {
     const failure = new Error('completion acknowledgement unavailable')
     await expect(
-      seedDemoContent({
-        ...participants(),
+      offerDemoContent({
+        ...offerings(),
         completion: {
           hasCompleted: async () => false,
           recordCompleted: async () => {
@@ -166,8 +177,8 @@ describeEachProvider('RFC-370 selected installation seed completion', (harness) 
     const before = await snapshot()
     let recorded = 0
     expect(
-      await seedDemoContent({
-        ...participants(),
+      await offerDemoContent({
+        ...offerings(),
         completion: {
           hasCompleted: async () => false,
           recordCompleted: async () => {

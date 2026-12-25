@@ -7,7 +7,7 @@ import {
   createDevelopmentMissionExecutionTerminalObserver,
   createMissionTerminalObservations,
 } from '@/modules/development-automation/composition/executionTerminalObserver'
-import { createDevelopmentMissionWakeTick } from '@/modules/development-automation/composition/missionWakeTick'
+import { createDevelopmentMissionWakeRounds } from '@/modules/development-automation/composition/missionWakeRounds'
 import {
   composeDevelopmentMissionOperations,
   createLegacyMissionAdmissionsEnabledQuery,
@@ -173,8 +173,8 @@ export function composeDaemonDevelopmentAutomationModules(input: DaemonDevelopme
     db,
     artifacts: input.evidenceArtifacts,
   })
-  // RFC-714: the `development-wake` handle's tick — recovery (when due), then the wake sweep, as admitted, abortable work.
-  const wakeTick = createDevelopmentMissionWakeTick({
+  // RFC-714: the `development-wake` job's rounds — recovery (when due), then the wake sweep, as admitted, abortable work.
+  const wakeRounds = createDevelopmentMissionWakeRounds({
     work: input.applicationWork,
     recover: (options) => automation.recover(options),
     sweepWakes: (options) => automation.sweepWakes(options),
@@ -184,7 +184,7 @@ export function composeDaemonDevelopmentAutomationModules(input: DaemonDevelopme
     automation,
     missionOperations,
     missionInputUploads,
-    wakeTick,
+    wakeRounds,
   })
 }
 export type DaemonDevelopmentAutomationModules = ReturnType<

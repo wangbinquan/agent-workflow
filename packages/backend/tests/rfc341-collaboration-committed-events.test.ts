@@ -146,6 +146,7 @@ describe('RFC-341 collaboration committed-event contracts', () => {
 
   test('consumer registry has durable coverage for the complete collaboration union', () => {
     const definitions = createCollaborationDurableConsumerDefinitions({
+      markStatistics: async () => undefined,
       events: {
         async observe(input) {
           return { eventId: input.dedupeKey, duplicate: false, deliveryCount: 0, deliveryIds: [] }
@@ -305,6 +306,7 @@ describeEachProvider('RFC-341 collaboration committed-event contracts', (harness
     expect(continuationNudges).toBe(0)
 
     const durable = createCollaborationDurableConsumerDefinitions({
+      markStatistics: async () => undefined,
       events: {
         async observe(input) {
           return { eventId: input.dedupeKey, duplicate: false, deliveryCount: 0, deliveryIds: [] }

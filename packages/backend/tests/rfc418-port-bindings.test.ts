@@ -182,6 +182,7 @@ describe('provider-session control', () => {
           calls.push(['autoResumed'])
           return { resumed: [], skipped: [] }
         },
+        resumeRecovered: async () => {},
       },
       driverLifecycle: { stop: () => void calls.push(['heartbeatsStop']) },
     })

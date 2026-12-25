@@ -66,7 +66,7 @@ function standaloneProfile(appHome: string): DeploymentProfile {
       taskArchive: {} as NonNullable<DeploymentSelections['taskArchive']>,
       secretBox: () => secretBox,
     },
-    probeHost: mock(async () => null),
+    hostChecks: [],
   }
 }
 

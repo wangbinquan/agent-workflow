@@ -176,7 +176,6 @@ describe('RFC-349 daemon provider core', () => {
         contract: getLogicalSchemaContract(),
         db,
         appHome,
-        dbPath: join(appHome, 'db.sqlite'),
         lockPath: join(appHome, '.daemon.lock'),
         secretBox: createSecretBoxFromKey(Buffer.alloc(32, 1)),
       }),

@@ -27,11 +27,21 @@ import { join } from 'node:path'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
-import { DEMO_AGENT_ID, DEMO_WORKFLOW_REVIEW_ID, seedDemoContent } from '../src/bootstrap/demoSeed'
 import { lookupStageContract } from '../src/modules/development-automation/domain/capability-templates/capabilityRegistry'
 import { composeCapabilityTemplateDemoSeedParticipant } from '../src/modules/development-automation/composition/capabilityTemplateDemoSeed'
-import { composeDemoResourceCatalogSeedParticipant } from '../src/modules/resource-catalog/composition/demoResourceCatalogSeed'
-import { composeLocalInstallationSeedCompletion } from '../src/modules/system-operations/composition/installationSeedCompletion'
+import {
+  composeDemoResourceCatalogSeedParticipant,
+  DEMO_AGENT_ID,
+  offerDemoResources,
+} from '../src/modules/resource-catalog/composition/demoResourceCatalogSeed'
+import {
+  composeLocalInstallationSeedCompletion,
+  offerDemoContent,
+} from '../src/modules/system-operations/composition/installationSeedCompletion'
+import { recordedLog } from './helpers/recordedLog'
+
+/** What users find the first sample workflow by. */
+const DEMO_WORKFLOW_REVIEW_ID = 'aw-demo-workflow-review'
 
 let db: PersistenceDb
 let home: string
@@ -39,10 +49,16 @@ const scopedEnv = useScopedEnv()
 
 // RFC-474: the completion marker is handed in, selected at each call like bootstrap's boot step (so it follows this test's home).
 const seed = () =>
-  seedDemoContent({
-    resourceCatalog: composeDemoResourceCatalogSeedParticipant(db),
-    capabilityTemplates: composeCapabilityTemplateDemoSeedParticipant(db),
+  offerDemoContent({
     completion: composeLocalInstallationSeedCompletion(),
+    offers: [
+      () => offerDemoResources(composeDemoResourceCatalogSeedParticipant(db)),
+      () =>
+        composeCapabilityTemplateDemoSeedParticipant(db).ensure({
+          agentId: DEMO_AGENT_ID,
+        }),
+    ],
+    log: recordedLog(),
   })
 
 function seedFixture(harness: ProviderHarness): void {

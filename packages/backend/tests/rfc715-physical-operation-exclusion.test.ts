@@ -6,6 +6,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DEFAULT_CONFIG } from '@agent-workflow/shared'
 import { discoverEpochOperation } from '@/modules/system-operations/application/epochSwitch/planner'
 import type { EpochSwitchDependencies } from '@/modules/system-operations/application/epochSwitch/session'
 import { assertNoConflictingPhysicalOperation } from '@/modules/system-operations/application/physicalOperations'
@@ -22,6 +23,7 @@ import {
 import { createDatabaseMigrationControlPlane } from '@/modules/system-operations/application/databaseMigrationControlPlane'
 import { createFileDatabaseMigrationStore } from '@/modules/system-operations/infrastructure/fileDatabaseMigrationStore'
 import { getLogicalSchemaContract } from '@/bootstrap/persistenceSchema'
+import { localEpochSwitch } from './helpers/epochSwitchProgram'
 
 const homes: string[] = []
 afterEach(() => {
@@ -67,6 +69,19 @@ describe('RFC-715 physical operation exclusion', () => {
       details: { kind: 'restore', operationId, phase: 'accepted' },
     })
     expect(probed).toBeFalse()
+  })
+
+  // RFC-739 implementation gate: the case above hands the view in, so it cannot see an assembly that leaves restores out.
+  test('`db migration plan` refuses the same way as it is assembled for this machine', async () => {
+    const { appHome, operationId } = await homeWithOpenRestore()
+    await expect(
+      localEpochSwitch({ appHome, config: DEFAULT_CONFIG, env: {} }).plan({
+        target: { provider: 'sqlite' },
+      }),
+    ).rejects.toMatchObject({
+      code: 'recovery-operation-open',
+      details: { kind: 'restore', operationId },
+    })
   })
 
   test('the view lists provider moves and epoch switches for the restore; each kind ignores its own', async () => {

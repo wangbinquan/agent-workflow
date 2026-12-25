@@ -2,8 +2,7 @@
 //
 // 规范写者（MCP 目录 / ACL）在同一笔事务里先调用这些函数写下**持久意图**（结束 / 阻塞），提交后由 daemon 侧
 // 协调器执行 abort / reap / cleanup。ACL 变更那条判定（失去可见性的观众结束、保留的观众阻塞到本回合后）
-// 此前只有 SQLite 有，PG 版漏了——现在两边同一份。
-// `legacy/mcpRuntimeTestTransitions.ts` 的同步版仍服务 runtime / user 写者（它们尚未迁到统一事务），随其各自合一退役。
+// 此前只有 SQLite 有，PG 版漏了——现在两边同一份。runtime 与 user 的写者也走这里，没有第二份实现。
 
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import { and, eq, sql } from 'drizzle-orm'
@@ -211,8 +210,7 @@ export async function endDisabledOwnerRuntimeTests(
 /**
  * RFC-359 W4-D28b —— runtime 写者的会话失效：一份实现，两个 provider 共用。
  *
- * 此前 SQLite 走 `legacy/mcpRuntimeTestTransitions.ts` 的同步版，PostgreSQL 则在
- * `postgresqlRuntimeRegistryPersistence.ts` 里**内联重写了一份**（本地 `transitionRuntimeTests` /
+ * 此前 SQLite 走一份同步的旧实现，PostgreSQL 则在 runtime 注册表的持久化里**内联重写了一份**（本地 `transitionRuntimeTests` /
  * `transitionRuntimeTest`）。两份逐字段对过账：`runtime-profile-changed` 走「本回合后阻塞」、
  * 其余两个原因走「立即结束」，写入的列与取值完全一致——属纯重复，合一到这里。
  */

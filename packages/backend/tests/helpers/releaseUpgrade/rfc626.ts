@@ -21,19 +21,21 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
 import { performance } from 'node:perf_hooks'
-import { composeAutomaticUpgradeProvisioning } from '@/bootstrap/epochMigrationAuto'
-import { composeLocalEpochSwitchDependencies } from '@/bootstrap/epochMigration'
+import { composeEpochSwitchMaterial } from '@/bootstrap/conversionRules'
 import { createSourceWatch } from '@/platform/persistence/migration/freeze/sourceWatch'
-import { persistenceHead, persistencePostgresqlCatalogs } from '@/bootstrap/persistenceHead'
 import { loadConfig } from '@/platform/configuration/fileConfiguration'
-import {
-  autoUpgrade,
-  createAutoUpgradeRecords,
-  createAutoUpgradeSessionLock,
-  createEpochSwitchApplication,
-  createLegacyMigrationFinalize,
-} from '@/modules/system-operations/composition/epochMigration'
+import { createEpochSwitchApplication } from '@/modules/system-operations/application/epochSwitch/application'
+import { autoUpgrade } from '@/modules/system-operations/application/epochSwitch/autoUpgrade'
+import { composeLocalEpochSwitchDependencies } from '@/modules/system-operations/composition/localEpochSwitch'
 import { parseEpochSwitchJournal } from '@/modules/system-operations/domain/epochSwitch/model'
+import {
+  createAutoUpgradeRecords,
+  recordProvisionedOnce,
+} from '@/modules/system-operations/infrastructure/epochSwitch/autoUpgradeRecords'
+import { createLegacyMigrationFinalize } from '@/modules/system-operations/infrastructure/epochSwitch/legacyMigrationFinalize'
+import { createAutoUpgradeSessionLock } from '@/modules/system-operations/infrastructure/local/autoUpgradeSessionLock'
+import { autoUpgradeTestCheckpoint } from '@/modules/system-operations/infrastructure/local/autoUpgradeTestHooks'
+import { createUpgradeProvisioning } from '@/modules/system-operations/infrastructure/local/epochSwitchInstallation'
 import { startMaintenanceTicker } from '@/platform/background/maintenanceTicker'
 import { runGit } from '@/platform/execution/local/gitProcess'
 import { readRegistry, sha256 } from '../../../../../scripts/release-upgrade/lib/io'
@@ -384,34 +386,34 @@ export async function automaticUpgradeDirect(
       }),
   })
   const records = createAutoUpgradeRecords(appHome)
-  const provisioning =
-    config.database.provider === 'postgresql'
-      ? composeAutomaticUpgradeProvisioning({
-          appHome,
-          env,
-          config: config.database,
-          sourceProfileRef: 'env:RFC398_URL',
-          async recordProvisioned(receipt) {
-            await records.append(receipt.sessionOperationId, 'provisioned', { ...receipt })
-          },
-        })
-      : undefined
+  const provisioning = createUpgradeProvisioning({
+    appHome,
+    env,
+    database: config.database,
+    recordProvisioned: recordProvisionedOnce(records),
+  })
   const sourceWatch = createSourceWatch()
   try {
-    const epoch = composeLocalEpochSwitchDependencies({
+    const epoch = composeLocalEpochSwitchDependencies(composeEpochSwitchMaterial(), {
       appHome,
       env,
       config,
-      head: persistenceHead(),
-      catalogArtifacts: () => persistencePostgresqlCatalogs(),
       ...(config.database.provider === 'sqlite'
-        ? { sourceManifest: () => prepareRfc395SourceManifest({ provider: 'sqlite' }) }
+        ? {
+            testSeams: {
+              sourceManifest: () => prepareRfc395SourceManifest({ provider: 'sqlite' }),
+            },
+          }
         : {}),
-      sourceWatch,
-      autoUpgrade: true,
-      sessionLock: lock,
       autoUpgradeRecords: records,
-      nextTargetLocation: provisioning?.nextTargetLocation,
+      retainedDatabases: provisioning?.retained,
+      progress: undefined,
+      automatic: {
+        sourceWatch,
+        sessionLock: lock,
+        checkpoint: autoUpgradeTestCheckpoint,
+        nextTargetLocation: provisioning?.nextTargetLocation,
+      },
     })
     epoch.now = () => UPGRADE_TIME
     const result = await autoUpgrade({

@@ -65,7 +65,7 @@ import { legacyContentRef } from '@/platform/content/contentRef'
 import { contentRowColumns } from '@/platform/content/infrastructure/contentStore'
 import { testTaskCommandContext } from './taskCommandContext'
 import { composeTaskRouteOperations } from '@/modules/task-execution/composition/taskRouteOperations'
-import { initializeClarifyHistory } from '@/modules/collaboration/composition/clarifyHistory'
+import { primeClarifyHistory } from '@/modules/collaboration/infrastructure/clarifyHistoryProjection'
 import type { TaskRouteOperations } from '@/modules/task-execution/public/commands'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { ProviderHarness } from './eachProvider'
@@ -924,7 +924,7 @@ export async function recordTaskRouteReadGolden(
   // only when no earlier file of the same process had (a fresh process recorded it, a shared nightly PostgreSQL batch did
   // not — `N01`'s first call, 18 statements against 17). Priming here, unrecorded, records what the daemon does in any
   // process.
-  await initializeClarifyHistory(harness.db)
+  await primeClarifyHistory(harness.db)
   await SCENARIOS[name]!(harness)
   return calls
 }

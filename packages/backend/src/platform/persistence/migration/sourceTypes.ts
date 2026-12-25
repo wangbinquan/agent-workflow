@@ -1,6 +1,6 @@
 // RFC-395 II-b V1: source-side contracts; run/receipt persistence belongs to V3.
 import type { DatabaseProvider } from '../databaseProviders'
-import { errorText } from './errorText'
+import { errorText } from '@/platform/errors/errorText'
 import type { CanonicalLogicalRow, CanonicalLogicalValue } from './legacy/logicalDatabaseArtifact'
 import type { LogicalSchemaContract } from '../schema/contractTypes'
 import type { HistoryCatalog } from '../schema/history/catalog'

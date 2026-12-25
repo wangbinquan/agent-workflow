@@ -28,6 +28,7 @@ import {
   prepareInsightItems,
   type PreparedInsight,
 } from '../../domain/process/themes'
+import type { ProcessInsightConfigurationQuery } from './ports/insightConfiguration'
 import type { InsightRunner } from './ports/insightRunner'
 import {
   INSIGHT_KEEP,
@@ -113,7 +114,7 @@ export function createInsightAnalyses(deps: {
   readonly store: InsightStore
   readonly runner: InsightRunner
   readonly texts: ProcessTexts
-  readonly schedule: () => Promise<ProcessInsightSchedule>
+  readonly configuration: ProcessInsightConfigurationQuery
   /** Subjects with units in the window, across every unit. */
   readonly activity: (
     kind: ProcessSubjectKind,
@@ -123,6 +124,10 @@ export function createInsightAnalyses(deps: {
 }): InsightAnalyses {
   const clock = deps.clock ?? Date.now
   let scheduleCheckedAt: number | null = null
+
+  /** Without the setting an analysis runs only when somebody asks for one. */
+  const chosenSchedule = async (): Promise<ProcessInsightSchedule> =>
+    (await deps.configuration.read()).processInsightSchedule ?? 'manual'
 
   const collect = (
     viewer: ProcessViewer,
@@ -212,7 +217,7 @@ export function createInsightAnalyses(deps: {
       const asOf = clock()
       const viewer = viewerOf(actor)
       const scope = scopeOf(viewer)
-      const schedule = await deps.schedule()
+      const schedule = await chosenSchedule()
       const empty: ProcessInsightView = {
         asOf,
         scope: viewer.canReadAll ? 'all' : 'own',
@@ -308,7 +313,7 @@ export function createInsightAnalyses(deps: {
     },
 
     async scheduleDue() {
-      if ((await deps.schedule()) !== 'weekly') return 0
+      if ((await chosenSchedule()) !== 'weekly') return 0
       const now = clock()
       const window = { from: now - INSIGHT_SCHEDULE_WINDOW_MS, to: now }
       const scope: InsightScope = { kind: 'all' }

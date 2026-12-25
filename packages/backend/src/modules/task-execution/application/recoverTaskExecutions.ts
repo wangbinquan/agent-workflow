@@ -60,7 +60,7 @@ export interface TaskExecutionRecoveryPersistence {
     readonly lockProof: ExclusiveDaemonLockProof
     readonly processEvidence: TaskExecutionProcessRecoveryEvidence
     readonly deferredTaskIds?: readonly string[]
-    readonly codeHostProbe?: (
+    readonly codeHostProbe: (
       descriptor: CodeHostRecoveryDescriptor,
     ) => Promise<CodeHostProbeOutcome>
     readonly now?: number
@@ -83,14 +83,14 @@ export async function finalizeTaskExecutionRecovery(input: {
   readonly lockProof: ExclusiveDaemonLockProof
   readonly processEvidence: TaskExecutionProcessRecoveryEvidence
   readonly deferredTaskIds?: readonly string[]
-  readonly codeHostProbe?: (descriptor: CodeHostRecoveryDescriptor) => Promise<CodeHostProbeOutcome>
+  readonly codeHostProbe: (descriptor: CodeHostRecoveryDescriptor) => Promise<CodeHostProbeOutcome>
   readonly now?: number
 }): Promise<TaskExecutionRecoveryFinalization> {
   return await input.persistence.finalize({
     lockProof: input.lockProof,
     processEvidence: input.processEvidence,
     ...(input.deferredTaskIds === undefined ? {} : { deferredTaskIds: input.deferredTaskIds }),
-    ...(input.codeHostProbe === undefined ? {} : { codeHostProbe: input.codeHostProbe }),
+    codeHostProbe: input.codeHostProbe,
     ...(input.now === undefined ? {} : { now: input.now }),
   })
 }

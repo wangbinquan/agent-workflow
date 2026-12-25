@@ -422,6 +422,14 @@ test('post-ready boot reverify does not repeat the epoch-1 backfill', () => {
     resolve(import.meta.dir, '..', 'src', 'bootstrap', 'daemonApplication.ts'),
     'utf8',
   )
-  expect(src).toContain('skillCatalogBoot.reverifySnapshots()')
-  expect(src).not.toContain('skillCatalogBoot.backfillLegacyVersions()')
+  expect(src).toContain('reverifySkillSnapshotsAtBoot(skillCatalogBoot, log)')
+  // RFC-739: what the step does is in the catalog's file.
+  const step = readFileSync(
+    resolve(
+      import.meta.dir,
+      '../src/modules/resource-catalog/application/skills/skillCatalogBootParticipant.ts',
+    ),
+    'utf8',
+  )
+  for (const text of [src, step]) expect(text).not.toContain('backfillLegacyVersions')
 })

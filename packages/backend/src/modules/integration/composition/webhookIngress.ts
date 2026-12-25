@@ -25,6 +25,7 @@ import type { MrTerminalControl } from '../application/ports/mrTerminalControl'
 import type { ApplicationWork } from '@/platform/contracts/applicationWork'
 import type { WebhookDeliverySpool } from '../application/ports/webhookDeliverySpool'
 import { createWebhookSpoolReplay } from '../application/webhookSpoolReplay'
+export { runWebhookSpoolReplayRound } from '../application/webhookSpoolReplay'
 import { createLocalWebhookDeliverySpool } from '../infrastructure/local/webhookDeliverySpool'
 
 /** RFC-712: the host-level webhook spool under the application home (the switch's source and candidate share it). */

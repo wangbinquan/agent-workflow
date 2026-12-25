@@ -1,10 +1,14 @@
 import type { CrewStationMutationFence } from '@/platform/crewstation/mutationFence'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
+import { createHostedDatabaseWriteBarrier } from '../infrastructure/crewstation/databaseWriteBarrier'
 import {
-  createHostedDatabaseWriteBarrier,
-  type HostedDatabaseWriteBarrier,
-} from '../infrastructure/crewstation/databaseWriteBarrier'
-import type { restoreCrewStationDatabaseFromEnvironment } from '../infrastructure/crewstation/crewstationDatabaseRestore'
+  createHostedMaintenanceWrites,
+  type HostedMaintenanceWrites,
+} from '../infrastructure/crewstation/maintenanceThread'
+export {
+  readHostedMaintenanceConfiguration,
+  writeHostedMaintenanceConfiguration,
+} from '../infrastructure/crewstation/maintenanceThread'
 import type { BusinessExecutionFence } from '@/platform/crewstation/businessExecution'
 // RFC-370 M0 — system-operations selections of a CrewStation-hosted instance.
 // The platform injects every input through environment variables; a missing
@@ -17,6 +21,7 @@ import { type PreparedPostgresqlProviderSchema } from '@/platform/persistence/da
 import type { LogicalSchemaContract } from '@/platform/persistence/schemaContract'
 import type { RuntimeSchemaBinding } from '@/platform/persistence/schema/tables'
 import type { DatabaseInstallationPort } from '../application/ports/databaseInstallation'
+import type { RestoreNormalizationParticipant } from '../application/ports/restoreNormalization'
 import { createDatabaseApplicationConfiguration } from '../infrastructure/databaseApplicationConfiguration'
 import { createHostedDatabaseInstallation } from '../infrastructure/crewstation/hostedDatabaseInstallation'
 import {
@@ -35,29 +40,20 @@ import {
 } from './applicationConfiguration'
 import {
   HOSTED_TASK_CONTRACT_VERSION,
-  readCrewStationDatabaseEnvironment,
-  readCrewStationEnvironment,
+  readCrewStationObjectEnvironment,
   type CrewStationDeploymentEnvironment,
 } from '../infrastructure/crewstation/deploymentEnvironment'
 import {
   createHostedMutationFence,
   crewStationControlClient,
-  crewStationDatabaseConfig,
   prepareCrewStationDatabase,
   prepareCrewStationMigrationInstallation,
 } from '../infrastructure/crewstation/deploymentDatabase'
 // RFC-519: the deployment environment and the hosted database live in infrastructure/crewstation; this file assembles them.
 export {
   HOSTED_TASK_CONTRACT_VERSION,
-  crewStationDatabaseConfig,
   prepareCrewStationDatabase,
-  readCrewStationDatabaseEnvironment,
-  readCrewStationEnvironment,
-}
-
-/** A worker's write window: it starts after its owner serves, so it enforces from the start. */
-export function composeCrewStationDatabaseWriteBarrier(): HostedDatabaseWriteBarrier {
-  return createHostedDatabaseWriteBarrier()
+  readCrewStationObjectEnvironment,
 }
 
 /** A worker borrows its launching owner's exact fence. It never acquires or
@@ -75,6 +71,23 @@ export function composeCrewStationWorkerFence(
   return { current: () => frozen, assertHeld: (tx, expected) => control.assertHeld(tx, expected) }
 }
 
+/** RFC-739: the checks of a maintenance thread's writes and the fence they use. The thread starts after its owner serves, so
+ * its write window is enforced from the start. */
+export function composeCrewStationMaintenanceWrites(
+  db: PersistenceDb,
+  held: BusinessExecutionFence,
+): { readonly fence: CrewStationMutationFence; readonly databaseWrites: HostedMaintenanceWrites } {
+  const fence = composeCrewStationWorkerFence(db, held)
+  return {
+    fence,
+    databaseWrites: createHostedMaintenanceWrites({
+      barrier: createHostedDatabaseWriteBarrier(),
+      fence,
+      held,
+    }),
+  }
+}
+
 /**
  * The migration Job's installation: apply the schema history, give a fresh
  * database its initial rows once, and report both.
@@ -83,14 +96,14 @@ export function composeCrewStationMigrationInstallation(
   contract: LogicalSchemaContract,
   liveSchema: RuntimeSchemaBinding,
   environment: Pick<CrewStationDeploymentEnvironment, 'project' | 'service'>,
-  env?: Readonly<Record<string, string | undefined>>,
+  env: Readonly<Record<string, string | undefined>>,
   /** Restore normalization participants of the owning modules (bootstrap). */
-  normalization?: Parameters<typeof restoreCrewStationDatabaseFromEnvironment>[0]['normalization'],
+  normalization: readonly RestoreNormalizationParticipant[],
 ): DatabaseInstallationPort<PreparedPostgresqlProviderSchema> {
   return createHostedDatabaseInstallation({
     project: environment.project,
     service: environment.service,
-    env: env ?? process.env,
+    env,
     prepare: () =>
       prepareCrewStationMigrationInstallation({
         contract,

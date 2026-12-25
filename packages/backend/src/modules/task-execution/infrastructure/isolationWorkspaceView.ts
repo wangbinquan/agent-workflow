@@ -1,17 +1,16 @@
 import type { ExecutionIsolationWorkspace } from '../application/ports/executionKernel'
+import type { ExecutionWorkspaceSession } from '../application/ports/executionWorkspaceSession'
 import { repoRelForcedPaths } from '@/platform/workspace/forcedWorkspacePaths'
 // Private compatibility views for the remaining Task mechanics, never persistence authority.
 import type {
   IsolationConflict,
   IsolationWorkspace,
-  IsolationWorkspaceBinding,
   IsolationWorkspaceScope,
 } from '@/modules/source-control/public/types'
 import { requireIsolationWorkspaceScope } from '@/modules/source-control/public/participants'
 import { type IsoHandle, type MergeBackConflict } from '../application/ports/isolationHandle'
 import type { Logger } from '@/platform/logging/logger'
 
-type ScopeAcquisition = () => IsolationWorkspaceScope | Promise<IsolationWorkspaceScope>
 interface WorkspaceRecord {
   readonly scope: IsolationWorkspaceScope
   workspace: IsolationWorkspace
@@ -25,15 +24,18 @@ const conflicts = new WeakMap<
   }
 >()
 
-/** The caller selects a session or factory explicitly; acquisition remains lazy. */
+/** The caller selects the task's session explicitly; acquisition remains lazy. */
 export function createIsolationWorkspacePort(
-  acquire: (binding: IsolationWorkspaceBinding) => ReturnType<ScopeAcquisition>,
+  session: () => Pick<ExecutionWorkspaceSession, 'repositories' | 'scope'>,
 ): ExecutionIsolationWorkspace {
   return {
-    async acquire(binding) {
-      const scope = await acquire(binding)
+    async acquire() {
+      const workspace = session()
+      const repositories = workspace.repositories()
+      const scope = await workspace.scope()
       requireIsolationWorkspaceScope(scope)
       return {
+        repositories,
         chooseGeneration: (key, log, signal) => scope.chooseGeneration(key, log, signal),
         async create(input) {
           return workspaceView(scope, await scope.create(input))

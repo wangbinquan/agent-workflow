@@ -277,7 +277,8 @@ describe('RFC-143 (D) PR-4 业务/smoke spawn 收口 + 旁路清零终锁', () =
       // RFC-237: boot-time probe prewarm keyed off config.defaultRuntime — a
       // startup probability optimization, not spawn assembly; removing it
       // needs a driver boot-probe declaration, out of proportion (design §5).
-      'bootstrap/standalone.ts',
+      // RFC-739: asked by runtime-management itself; the standalone profile only lists it.
+      'modules/runtime-management/application/hostRuntimeCheck.ts',
       // RFC-317 T33（RT-03）—— `RuntimeBinaryConfig` 的 `opencodePath` /
       // `claudeCodePath` 两个键**镜像的是用户可见的 config schema 字段名**，不是这里
       // 自己发明的 kind 判别。把它收成 `Record<RuntimeKind, string | null>` 要连
@@ -507,7 +508,7 @@ describe('RFC-317 T19 —— kind 判别豁免表无死条目', () => {
   // 与上面扫描用的是同一个集合语义；这里重新声明是因为原表声明在 it() 体内。
   // 两处一旦不一致，下面第一条断言会红。
   const ALLOWLIST = [
-    'bootstrap/standalone.ts',
+    'modules/runtime-management/application/hostRuntimeCheck.ts',
     'modules/runtime-management/infrastructure/drivers/types.ts',
   ] as const
 
@@ -546,7 +547,7 @@ describe('RFC-317 T19 —— kind 判别豁免表无死条目', () => {
 
   it('自证：豁免机制确实会跳过文件（否则上一条断言可能只是恰好为空）', () => {
     const allowlisted = new Set<string>(ALLOWLIST)
-    expect(allowlisted.has('bootstrap/standalone.ts')).toBe(true)
+    expect(allowlisted.has('modules/runtime-management/application/hostRuntimeCheck.ts')).toBe(true)
     expect(allowlisted.has('services/scheduler.ts')).toBe(false)
     expect(KIND_DISCRIMINATION.test("if (config.defaultRuntime === 'claude-code') prewarm()")).toBe(
       true,

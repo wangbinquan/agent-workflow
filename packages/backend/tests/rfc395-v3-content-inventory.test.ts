@@ -399,7 +399,7 @@ describeV2Providers(
       }
       const objects = objectReader(new Map([[objectId, contentBytes]]))
       const hostedRoot = { ...root, objects: 'crewstation' as const }
-      const adapter = createContentInventoryAdapter({ objects })
+      const adapter = createContentInventoryAdapter({ objects, handOver: false })
       try {
         const manifest = await adapter.capture({
           source,

@@ -57,6 +57,7 @@ import type {
   PresenceConnectionTracker,
   PresenceQuery,
 } from './public/participants'
+import type { PresenceChanges } from './application/ports/presence'
 import type { PublicUserDirectory } from './application/ports/userAccessRepository'
 import type { DisabledOwnerRuntimeTests } from './application/ports/disabledOwnerRuntimeTests'
 
@@ -69,7 +70,7 @@ interface RuntimeIdentityAccessEventSink {
 }
 
 interface RuntimePresenceProjectionSink {
-  publish(changes: ReadonlyArray<{ readonly userId: string; readonly online: boolean }>): void
+  publish(changes: PresenceChanges): void
 }
 
 export interface IdentityAccessRuntime {
@@ -164,7 +165,7 @@ export function createIdentityAccessRuntime(
     contexts: publicContexts,
     taskPreparationContext: contexts.forTaskPreparation.bind(contexts),
     directAuthority,
-    localOperator: new LocalOperatorContextFactory(resolveAuthority, contexts),
+    localOperator: new LocalOperatorContextFactory(resolveAuthority, contexts, repository),
     delegatedRequests,
     createManagedUser: new CreateManagedUser({
       transactions,

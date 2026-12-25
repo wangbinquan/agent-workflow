@@ -3,7 +3,7 @@ import { selectedSqlitePath } from '@/platform/persistence/databaseProviderRunti
 // RFC-391 — the sole daemon session graph and lifecycle composition.
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { deploymentSelectionsOf } from './deploymentSelections'
-import { composeDaemonApplication, type DaemonApplicationRuntime } from './daemonApplication'
+import { composeDaemonApplication } from './daemonApplication'
 import { DAEMON_SESSION_ADAPTERS, type DaemonSessionAdapter } from './daemonSessionAdapters'
 import type {
   DaemonProviderSessionComposeInput,
@@ -13,22 +13,26 @@ import {
   createTaskExecutionShutdownController,
   gracefulShutdown,
 } from '@/modules/task-execution/composition'
-import { composeDaemonLifecycle, type DaemonLifecycle } from '@/bootstrap/daemonLifecycleProgram'
+import {
+  composeDaemonLifecycle,
+  requireDeploymentProvider,
+  type DaemonLifecycle,
+} from '@/bootstrap/daemonLifecycleProgram'
 import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
 import type { ExecutionAuthorityPort } from '@/modules/system-operations/public/participants'
-import { createProviderSessionHttpAdmission } from '@/modules/system-operations/composition'
+import {
+  createProviderSessionHttpAdmission,
+  readDaemonStartupRecoveryAuthority,
+} from '@/modules/system-operations/composition'
+import { createDaemonRecoveryAuthorityProof } from '@/modules/task-execution/composition/bootRecovery'
 import type { ApplicationWorkControl } from '@/platform/contracts/applicationWork'
 import { runUncountedWrites, type LiveWriteHorizon } from '@/platform/persistence/liveWriteHorizon'
 import type { DatabaseWriteFence } from '@/platform/persistence/databaseProviderRuntime'
+import { settleBoth } from '@/platform/contracts/closing'
 import { createLogger } from '@/platform/logging/logger'
+import { logsFailure } from '@/platform/logging/logsFailure'
 
-// RFC-366: the stored budget may carry only the RFC-044 pair; the resolver is the
-// single place the newer per-source caps get their defaults.
-import {
-  DAEMON_SHUTDOWN_ABORT_REASON,
-  resolveSourceContextBudget,
-  type ObservationWsMessage,
-} from '@agent-workflow/shared'
+import { DAEMON_SHUTDOWN_ABORT_REASON } from '@agent-workflow/shared'
 import type { createComposedApp } from '@/bootstrap/httpApplication'
 import { reconcileRunningFusions } from '@/modules/knowledge-evolution/composition/fusion'
 import { DAEMON_GENERATION } from '@/platform/execution/daemonGeneration'
@@ -36,8 +40,9 @@ import { runTaskIdleTimeoutSweep } from '@/modules/task-execution/composition/ta
 import { startBatchImportGc } from '@/modules/source-control/composition'
 import type { MaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import { startBackupScheduler } from '@/platform/background/providerBackupScheduler'
-import type { ObservationRealtimeTopic } from '@/modules/runtime-management/composition'
-import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
+import { relayObservationFrames } from '@/modules/run-observability/composition/runObservation'
+import { createMemoryDistillRound } from '@/modules/memory/composition'
+import { runWebhookSpoolReplayRound } from '@/modules/integration/composition/webhookIngress'
 import { Paths } from '@/platform/configuration/installationPaths'
 import type { buildWebSocketAdapter } from '@/platform/websocket/server'
 import {
@@ -70,33 +75,28 @@ import {
   startManagedWorkerDefinition,
 } from '@/platform/events/committed/workerDefinitions'
 import { attachAfterCommitEventPump } from '@/platform/events/committed/runtime'
-import { fileSnapshotTrackerOf } from '@/platform/persistence/sessionTables'
+import { fileSnapshotTrackerOf } from '@/platform/persistence/fileSnapshots'
 import {
   composeDatabaseMigrationModule,
   createFileDatabaseConfiguration,
 } from '@/modules/system-operations/composition/databaseMigration'
 import {
   createDaemonProviderRuntimeSession,
-  type DaemonProviderCloseParticipant,
   type DaemonProviderRuntimeHandleFactory,
 } from '@/bootstrap/daemonProviderRuntimeSession'
 import {
   createLazyPausableDaemonRuntimeServiceBindings,
   createManagedWorkerRuntimeHandleFactory,
   createPollingDaemonRuntimeHandleFactory,
+  createShutdownCloseParticipant,
   createSignalledDaemonRuntimeHandleFactory,
+  createStartedDaemonRuntimeHandleFactory,
   createStartStopDaemonRuntimeHandleFactory,
 } from '@/bootstrap/daemonProviderRuntimeHandles'
 import { MAINTENANCE_WORKER_ENTRY } from '@/bootstrap/maintenanceWorkerEntries'
 import { startMaintenanceWorkerSupervisor } from '@/platform/background/maintenanceWorkerSupervisor'
 import { createHumanGateTerminalSweepCommand } from '@/modules/collaboration/composition'
-import {
-  enforceLimits,
-  publishLifecycleAlert,
-  publishLifecycleAlertResolved,
-  type TasksListRealtimeTopic,
-} from '@/modules/task-execution/composition'
-import type { MaintenanceWorkerDelta } from '@/platform/background/maintenanceProtocol'
+import { enforceLimits, relayLifecycleAlertDelta } from '@/modules/task-execution/composition'
 import { createScheduledTaskRound } from '@/modules/integration/composition/scheduledTasks'
 
 interface DaemonProviderRuntimeComposition {
@@ -107,13 +107,17 @@ interface DaemonProviderRuntimeComposition {
   /** RFC-712: the application's work admission — the session's third admission pair. */
   readonly applicationWork: ApplicationWorkControl
   readonly lifecycle: DaemonLifecycle
-  readonly readyOnResume?: boolean
+  /** A session composed for a change of the engine takes its last steps itself when it resumes; a start takes them later. */
+  readonly readyOnResume: boolean
   readonly shutdownIdentity: () => void | Promise<void>
   readonly closeProvider: () => void | Promise<void>
   /** RFC-714: the provider runtime's write fence (SQLite) and live-write horizon. */
   readonly writeFence: Pick<DatabaseWriteFence, 'engage' | 'release'>
   readonly liveWriteHorizon: Pick<LiveWriteHorizon, 'startServing' | 'onWindowClosed'>
-  /** RFC-370 v2 §3.2 — background handles start when this authority is first active (RFC-433: always stated). */
+  /**
+   * RFC-370 v2 §3.2 — background handles start when this authority is first active. RFC-433: every deployment states one;
+   * the standalone authority is always active, so the gate hands each factory back unchanged (`startOnExecutionActive`).
+   */
   readonly execution: {
     readonly authority: Pick<ExecutionAuthorityPort, 'current' | 'whenActive'>
     readonly onActivationFailure: (error: unknown) => void
@@ -136,31 +140,8 @@ function createTaskRoundFactory(job: {
     finishRoundBeforeStop: true,
     ...(job.beforeStart === undefined ? {} : { beforeStart: job.beforeStart }),
     run: () => job.run(),
-    onError(error) {
-      taskRoundLog.warn(`${job.round} tick failed`, {
-        error: error instanceof Error ? error.message : String(error),
-      })
-    },
+    onError: logsFailure(taskRoundLog, 'warn', `${job.round} tick failed`),
   })
-}
-
-/**
- * RFC-370 v2 §3.2 — the deployment's authority gates the background set. RFC-433: every deployment states one; the
- * standalone authority is always active, so the gate hands each factory back unchanged (`startOnExecutionActive`).
- */
-function executionActivationOf(
-  input: Pick<
-    DaemonProviderSessionComposeInput,
-    'executionAuthority' | 'onExecutionActivationFailure'
-  >,
-): Pick<DaemonProviderRuntimeComposition, 'execution'> {
-  const authority = input.executionAuthority
-  const onActivationFailure =
-    input.onExecutionActivationFailure ??
-    ((error: unknown) => {
-      throw error
-    })
-  return { execution: { authority, onActivationFailure } }
 }
 
 /** Join one provider's already-composed application and background lifetimes. */
@@ -197,8 +178,7 @@ export async function composeDaemonSession(
 ): Promise<ComposedDaemonProviderSession> {
   const input = composeInput
   const adapter = DAEMON_SESSION_ADAPTERS[input.provider.provider] as DaemonSessionAdapter
-  if (input.requiredProvider !== null && input.requiredProvider !== input.provider.provider)
-    throw new Error('hosted-deployment-requires-postgresql')
+  requireDeploymentProvider(input.requiredProvider, input.provider.provider)
   const db = adapter.open(input.provider, input.migrationsFolder)
   // RFC-714: this session's composition, boot steps and recovery never count as live writes; its `resume` starts
   // serving. Held here, not in the runtime: a process that composes no session (the CLI) counts every write.
@@ -228,12 +208,10 @@ export async function composeDaemonSession(
     executionMode: 'background',
     // RFC-714: a committed finalize closes this composition's rollback window.
     onFinalized: () => liveWriteHorizon.closeWindow('finalized'),
-    onBackgroundFailure({ operationId, error }) {
-      input.log.error('database migration background operation failed', {
+    onBackgroundFailure: ({ operationId, error }) =>
+      logsFailure(input.log, 'error', 'database migration background operation failed', {
         operationId,
-        error: error instanceof Error ? error.message : String(error),
-      })
-    },
+      })(error),
   })
 
   const application = await composeDaemonApplication(
@@ -249,7 +227,14 @@ export async function composeDaemonSession(
       dbPath: activeDbPath,
       taskLaunchConfiguration: input.taskLaunchConfiguration,
       daemonRuntime: input.daemonRuntime,
-      daemonStartupLease: input.lock,
+      // The lease this daemon holds, asked for this generation once the recovery step runs.
+      recoveryProof: async () =>
+        createDaemonRecoveryAuthorityProof(
+          await readDaemonStartupRecoveryAuthority(
+            input.lock,
+            adapter.recoveryProofGeneration(input.provider),
+          ),
+        ),
       token: input.token,
       oidcLoginFlows: input.oidcLoginFlows,
       appHome: Paths.root,
@@ -304,11 +289,7 @@ export async function composeDaemonSession(
     onLifecycleDelta(delta) {
       // RFC-671: on the application's tasks-list topic, through the frame writers its repairs' notices use.
       relayLifecycleAlertDelta(delta, application.realtimeTopics.tasksList)
-      // RFC-633 §2.3: the Worker's alert writer has no sink of its own; the daemon hears its
-      // opened, promoted and resolved alerts here and tells the statistics projection.
-      const alertTaskIds = [...delta.alerts.map((alert) => alert.taskId), ...delta.resolvedTaskIds]
-      if (alertTaskIds.length > 0)
-        runtime.observationProjection.factChanges.changed({ taskIds: alertTaskIds })
+      runtime.observationProjection.alertsChanged(delta)
     },
     onIntentQueued(sessionIds) {
       intentQueuedResumption.enqueue(sessionIds)
@@ -332,18 +313,8 @@ export async function composeDaemonSession(
   const mcpRuntimeBindings = createLazyPausableDaemonRuntimeServiceBindings({
     runtimeId: 'mcp-runtime-tests',
     closeParticipantId: 'mcp-runtime-tests-final-close',
-    start: async () => {
-      await runtime.mcpRuntimeTests.pause()
-      await runtime.mcpRuntimeTests.resume()
-    },
-    service: {
-      // RFC-713: a provider switch's pause waits for every aborted turn (no own 30 s cap); the switch's pause budget
-      // bounds it. A shutdown keeps the 30 s cap.
-      pause: (reason) =>
-        runtime.mcpRuntimeTests.pause(reason === 'daemon-shutdown' ? undefined : null),
-      resume: () => runtime.mcpRuntimeTests.resume(),
-      stop: () => runtime.mcpRuntimeTests.stop(),
-    },
+    start: () => runtime.mcpRuntimeTests.startInSession(),
+    service: runtime.mcpRuntimeTests,
   })
   const taskExecutionBindings = createLazyPausableDaemonRuntimeServiceBindings({
     runtimeId: 'task-execution',
@@ -413,29 +384,21 @@ export async function composeDaemonSession(
     artifacts: input.humanGateArtifactRecovery,
     listPending: () => taskExecutionIntents.listPendingGateContinuations(),
     drive: runtime.driveHumanGateContinuation,
-    onError(continuation) {
-      input.log.warn('pending human-gate continuation drive failed', {
-        taskId: continuation.taskId,
-        continuationRef: continuation.continuationRef,
-        error:
-          continuation.error instanceof Error
-            ? continuation.error.message
-            : String(continuation.error),
-      })
-    },
+    onError: ({ taskId, continuationRef, error }) =>
+      logsFailure(input.log, 'warn', 'pending human-gate continuation drive failed', {
+        taskId,
+        continuationRef,
+      })(error),
   })
   const humanGateRuntimeFactory = createManagedWorkerRuntimeHandleFactory({
     id: 'human-gate-continuation',
     stopReason: 'provider-session-paused',
-    start() {
-      const worker = startManagedWorkerDefinition(humanGateWorker.definition, DAEMON_GENERATION)
-      void worker.done.catch((error) => {
-        input.log.error('human-gate continuation worker stopped unexpectedly', {
-          error: error instanceof Error ? error.message : String(error),
-        })
-      })
-      return worker
-    },
+    start: () => startManagedWorkerDefinition(humanGateWorker.definition, DAEMON_GENERATION),
+    onUnexpectedEnd: logsFailure(
+      input.log,
+      'error',
+      'human-gate continuation worker stopped unexpectedly',
+    ),
   })
 
   const committedEventCodecs = combineCommittedEventCodecRegistries(
@@ -461,21 +424,8 @@ export async function composeDaemonSession(
   const committedEventPersistence = createCommittedEventDeliveryPersistence(db)
   const terminalSweep = createHumanGateTerminalSweepCommand(db, taskExecutionParticipants)
   // RFC-633 §2.3 / §5.2: the run statistics projection. Its two durable consumers (one per producer, created by the
-  // producer's own factory) mark the event's tasks in a transaction of their own, then wake the drain loop.
+  // producer's own factory) mark the event's tasks.
   const observationProjection = runtime.observationProjection
-  const observationProjectionJob = observationJobById(
-    observationProjection.executionJobs,
-    'observation-projection',
-  )
-  const markStatistics = async (
-    taskIds: readonly string[],
-    urgency: 'transition' | 'live',
-  ): Promise<void> => {
-    await databaseSessionFor(db).transaction(
-      async (tx) => await observationProjection.marks.markTasksInTx(tx, taskIds, urgency),
-    )
-    observationProjectionJob.wake?.()
-  }
   const committedEventDispatcher = createCommittedEventDispatcher({
     persistence: committedEventPersistence,
     workerId: `committed-events-${DAEMON_GENERATION}`,
@@ -484,9 +434,7 @@ export async function composeDaemonSession(
       ...createTaskLifecycleDurableConsumerDefinitions({
         isProductionTask: runtime.reviewRuns.production,
         events: runtime.eventCenter.commands,
-        async closeTerminalGates(taskId, status) {
-          await terminalSweep.run({ taskId, cause: `task-${status}` })
-        },
+        terminalGates: terminalSweep,
         async notifyChildBudget(taskId, status) {
           // RFC-533: the session's own child-task budget.
           runtime.taskExecutionModules.childTaskBudget.notifyStatus(taskId, status)
@@ -495,9 +443,10 @@ export async function composeDaemonSession(
           // RFC-535: the session's own terminal watch.
           runtime.taskExecutionModules.terminalWatch.notify(taskId, status)
         },
-        async nudgeWorkspacePrune(taskId) {
-          if (runtime.taskExecutionModules.isTaskActive(taskId)) return
-          await runtime.workspaceMaintenance.finalizeClaimedWorkspace(taskId)
+        workspaces: {
+          isTaskActive: runtime.taskExecutionModules.isTaskActive,
+          finalizeClaimedWorkspace: (taskId) =>
+            runtime.workspaceMaintenance.finalizeClaimedWorkspace(taskId),
         },
         async enqueueTaskRunDistill(taskId) {
           await runtime.memory.distillCommands.enqueue({
@@ -506,7 +455,7 @@ export async function composeDaemonSession(
             taskId,
           })
         },
-        markStatistics,
+        markStatistics: observationProjection.markTasks,
       }),
       ...createCollaborationDurableConsumerDefinitions({
         events: runtime.eventCenter.commands,
@@ -518,7 +467,7 @@ export async function composeDaemonSession(
             taskId: request.taskId,
           })
         },
-        markStatistics,
+        markStatistics: observationProjection.markTasks,
       }),
       ...committedEventProjectors,
     ],
@@ -534,18 +483,12 @@ export async function composeDaemonSession(
   const committedEventRuntimeFactory = createManagedWorkerRuntimeHandleFactory({
     id: 'committed-event-dispatcher',
     stopReason: 'provider-session-paused',
-    start() {
-      const worker = startManagedWorkerDefinition(
-        committedEventWorker.definition,
-        DAEMON_GENERATION,
-      )
-      void worker.done.catch((error) => {
-        input.log.error('committed-event dispatcher stopped unexpectedly', {
-          error: error instanceof Error ? error.message : String(error),
-        })
-      })
-      return worker
-    },
+    start: () => startManagedWorkerDefinition(committedEventWorker.definition, DAEMON_GENERATION),
+    onUnexpectedEnd: logsFailure(
+      input.log,
+      'error',
+      'committed-event dispatcher stopped unexpectedly',
+    ),
   })
   const committedEventPump = createAfterCommitEventPump({
     persistence: committedEventPersistence,
@@ -554,66 +497,29 @@ export async function composeDaemonSession(
     projectionLedger: committedEventProjectionLedger,
     nudgeDispatcher: committedEventWorker.nudge,
   })
-  const afterCommitPumpFactory: DaemonProviderRuntimeHandleFactory = Object.freeze({
+  const afterCommitPumpFactory = createStartedDaemonRuntimeHandleFactory({
     id: 'after-commit-event-pump',
-    start() {
-      // RFC-537: the session's pump rides on its own database (the writers publish on the database they committed to).
-      const detachPump = attachAfterCommitEventPump(db, committedEventPump)
-      let stopped = false
-      return Object.freeze({
-        stop() {
-          if (stopped) return
-          stopped = true
-          detachPump()
-        },
-        async drain() {
-          if (!stopped) throw new Error('after-commit-event-pump-drain-before-stop')
-          await committedEventPump.awaitDrained()
-        },
-      })
-    },
+    // RFC-537: the session's pump rides on its own database (the writers publish on the database they committed to).
+    start: () => ({
+      stop: attachAfterCommitEventPump(db, committedEventPump),
+      awaitIdle: () => committedEventPump.awaitDrained(),
+    }),
   })
 
-  // RFC-366: the ONE ambient provider the distill path needs. The admission gate
-  // runs inside `enqueueDistillJob`, which is reached from clarify / review /
-  // feedback / the two execution-end triggers, none of which have a config path
-  // to thread. Re-reading here means a settings edit gates the very next event
-  // instead of the next daemon restart (D10). A broken config file falls back to
-  // the defaults (manual-only, every source on) rather than silently admitting
-  // everything.
-  //
-  // RFC-366 T6/T8 (2026-09-22): this also carries RFC-050's `memoryDistillLang`
-  // as `DistillPolicy.outputLang`. It used to be a second provider with its own
-  // setter and its own live configuration read, registered in the common
-  // compositions — four registration sites for two knobs that are read at the
-  // same instant, from the same file, by the same function. One provider now.
+  const memoryDistillRound = createMemoryDistillRound({
+    configuration: input.configuration,
+    worker: runtime.memory.distillWorker,
+  })
   const memoryDistillRuntimeFactory = createPollingDaemonRuntimeHandleFactory({
     id: 'memory-distill',
     intervalMs: 1_000,
     // RFC-714: the jobs a previous holder left `running` go back to `pending` when this session starts (it moved here
     // from a close participant: a frozen source's close must write nothing). A repair the source recomputes: uncounted.
-    beforeStart: () =>
-      runUncountedWrites(() => runtime.memory.distillWorker.recoverRunning().then(() => undefined)),
-    async run(_lifecycle, signal) {
-      const current = await input.configuration.read()
-      if (current.memoryDistillerEnabled === false) return
-      await runtime.memory.distillWorker.tick({
-        runtimeName: current.memoryDistillRuntime ?? null,
-        defaultRuntime: current.defaultRuntime ?? null,
-        model: current.memoryDistillModel ?? null,
-        sourceContextBudget: resolveSourceContextBudget(current.memoryDistillSourceContext),
-        timeoutMs: current.memoryDistillTimeoutMs,
-        // RFC-713: a provider switch's pause aborts the distill run; the tick puts its batch back to pending first.
-        signal,
-      })
-    },
-    onError(error) {
-      input.log.warn('memory distill tick failed', {
-        error: error instanceof Error ? error.message : String(error),
-      })
-    },
+    beforeStart: () => runUncountedWrites(() => runtime.memory.distillWorker.recoverRunning()),
+    // RFC-713: a provider switch's pause aborts the distill run; the round puts its batch back to pending first.
+    run: (_lifecycle, signal) => memoryDistillRound(signal),
+    onError: logsFailure(input.log, 'warn', 'memory distill tick failed'),
   })
-  const employeeRuntime = runtime.digitalEmployee.runtime
   const digitalEmployeeOsIntervalMs = effectiveDigitalEmployeeOsCadenceMs(
     process.env,
     undefined,
@@ -623,42 +529,24 @@ export async function composeDaemonSession(
     id: 'digital-employee-os',
     intervalMs: digitalEmployeeOsIntervalMs,
     runImmediately: true,
-    async run() {
-      const result = await runDigitalEmployeeOsCycle({ runtime: employeeRuntime.worker })
-      if (result.steps >= 32) {
-        input.log.warn('digital employee OS reached its bounded step budget', {
-          ...result,
-        })
-      }
-    },
-    onError(error) {
-      input.log.warn('digital employee OS cycle failed', {
-        error: error instanceof Error ? error.message : String(error),
-      })
-    },
+    run: () =>
+      runDigitalEmployeeOsCycle({
+        runtime: runtime.digitalEmployee.runtime.worker,
+        log: input.log,
+      }),
+    onError: logsFailure(input.log, 'warn', 'digital employee OS cycle failed'),
   })
   const eventCenterRuntimeFactory = createPollingDaemonRuntimeHandleFactory({
     id: 'event-center',
     intervalMs: digitalEmployeeOsIntervalMs,
     runImmediately: true,
-    async run() {
-      // RFC-433: only a hosted deployment has CrewStation events to drain.
-      const crewStationEvents = runtime.crewStationEvents
-      if (crewStationEvents !== null)
-        await crewStationEvents.runPending({
-          observe: (observation) => runtime.eventCenter.commands.observe(observation),
-          wakeTerminalControl: (effectId) => runtime.webhookTerminalControl.wake(effectId),
-        })
-      const result = await runEventCenterCycle(runtime.eventCenter.worker)
-      if (result.steps >= 32) {
-        input.log.warn('event center reached its bounded step budget', { ...result })
-      }
-    },
-    onError(error) {
-      input.log.warn('event center cycle failed', {
-        error: error instanceof Error ? error.message : String(error),
-      })
-    },
+    run: () =>
+      runEventCenterCycle({
+        worker: runtime.eventCenter.worker,
+        sources: runtime.eventSources,
+        log: input.log,
+      }),
+    onError: logsFailure(input.log, 'warn', 'event center cycle failed'),
   })
   // RFC-712 (design §2.4): replay the host-level webhook spool through this application's ingress. Each pass runs
   // inside the application's work admission, so a pass that meets a closed admission stops and the next one (after
@@ -667,16 +555,8 @@ export async function composeDaemonSession(
     id: 'webhook-spool-replay',
     intervalMs: DAEMON_CADENCE.webhookSpoolReplay,
     runImmediately: true,
-    async run() {
-      const result = await runtime.webhookSpoolReplay.replay()
-      if (result.replayed > 0 || result.quarantined > 0)
-        input.log.info('webhook spool replay pass', { ...result })
-    },
-    onError(error) {
-      input.log.warn('webhook spool replay failed', {
-        error: error instanceof Error ? error.message : String(error),
-      })
-    },
+    run: () => runWebhookSpoolReplayRound(runtime.webhookSpoolReplay, input.log),
+    onError: logsFailure(input.log, 'warn', 'webhook spool replay failed'),
   })
   const fusionRuntimeFactory = createPollingDaemonRuntimeHandleFactory({
     id: 'fusion-reconcile',
@@ -687,12 +567,8 @@ export async function composeDaemonSession(
   const limitsRuntimeFactory = createPollingDaemonRuntimeHandleFactory({
     id: 'resource-limits',
     intervalMs: DAEMON_CADENCE.resourceLimits,
-    run: () => enforceLimits(runtime.resourceLimits).then(() => undefined),
-    onError(error) {
-      input.log.error('resource limit enforcement failed', {
-        error: error instanceof Error ? error.message : String(error),
-      })
-    },
+    run: () => enforceLimits(runtime.resourceLimits),
+    onError: logsFailure(input.log, 'error', 'resource limit enforcement failed'),
   })
   // RFC-350: inactivity reaping remains disabled by default for both providers.
   const idleTimeoutRuntimeFactory = createPollingDaemonRuntimeHandleFactory({
@@ -704,39 +580,21 @@ export async function composeDaemonSession(
         (await input.configuration.read()).taskIdleTimeout,
       )
     },
-    onError(error) {
-      input.log.error('task idle-timeout sweep failed', {
-        error: error instanceof Error ? error.message : String(error),
-      })
-    },
+    onError: logsFailure(input.log, 'error', 'task idle-timeout sweep failed'),
   })
 
-  const backupRuntimeFactory: DaemonProviderRuntimeHandleFactory = Object.freeze({
+  const backupRuntimeFactory = createStartedDaemonRuntimeHandleFactory({
     id: 'scheduled-backup',
-    async start() {
-      const current = await input.configuration.read()
-      const ticker = startBackupScheduler({
+    start: async () =>
+      startBackupScheduler({
         // RFC-426: the deployment's backup choice is already the system operations module's coordinator.
         createScheduledBackup: application.core.systemOperations.scheduledBackup,
-        intervalMs: current.backupIntervalMs,
+        intervalMs: (await input.configuration.read()).backupIntervalMs,
         // RFC-716: retention is the maintenance job's (boot + hourly, whatever the interval); a settled backup wakes it.
         onBackupSettled: () => maintenanceService.runSoon('backupPrune'),
-      })
-      let stopped = false
-      return Object.freeze({
-        stop() {
-          if (stopped) return
-          stopped = true
-          ticker.stop()
-        },
-        async drain() {
-          if (!stopped) throw new Error('scheduled-backup-drain-before-stop')
-          await ticker.awaitIdle()
-        },
-      })
-    },
+      }),
   })
-  const submoduleRefreshRuntimeFactory: DaemonProviderRuntimeHandleFactory = Object.freeze({
+  const submoduleRefreshRuntimeFactory = createStartedDaemonRuntimeHandleFactory({
     id: 'submodule-refresh',
     async start() {
       // RFC-531: the deployment's mirror refresh (standalone: its mirrors' submodules; hosted: nothing to refresh — each
@@ -752,86 +610,61 @@ export async function composeDaemonSession(
       const unregister = input.applicationConfiguration.listeners.register(() =>
         ticker.reconfigure().then(() => undefined),
       )
-      let stopped = false
-      return Object.freeze({
+      return {
         stop() {
-          if (stopped) return
-          stopped = true
           unregister()
           ticker.stop()
         },
-        async drain() {
-          if (!stopped) throw new Error('submodule-refresh-drain-before-stop')
-          await ticker.awaitIdle()
-        },
-      })
+        awaitIdle: () => ticker.awaitIdle(),
+      }
     },
   })
-  const batchImportRuntimeFactory: DaemonProviderRuntimeHandleFactory = Object.freeze({
+  const batchImportRuntimeFactory = createStartedDaemonRuntimeHandleFactory({
     id: 'batch-import-gc',
-    async start() {
-      const ticker = startBatchImportGc(
+    start: async () => ({
+      ...startBatchImportGc(
         application.runtime.repositoryBatchImports,
         undefined,
         (await input.configuration.read()).repoBatchImportRetentionMs,
-      )
-      let stopped = false
-      return Object.freeze({
-        stop() {
-          if (stopped) return
-          stopped = true
-          ticker.stop()
-        },
-        drain() {
-          if (!stopped) throw new Error('batch-import-gc-drain-before-stop')
-        },
-      })
-    },
+      ),
+      // One pass over a list in memory, done at once: nothing is under way at a stop.
+      awaitIdle: null,
+    }),
   })
   // RFC-616: the queue of process-metrics text-theme analyses. One analysis per beat, so one model call at a time;
   // an analysis the previous session left running can no longer finish and is failed before the first beat.
   const reviewExperimentRuntimeFactory = createPollingDaemonRuntimeHandleFactory({
     id: 'review-experiments',
     intervalMs: DAEMON_CADENCE.reviewExperiments,
-    run: async () => {
-      const results = await Promise.allSettled([
-        runtime.reviewChecks.tick(),
-        runtime.workflowEvaluations.tick(),
-      ])
-      for (const result of results) if (result.status === 'rejected') throw result.reason
-    },
-    onError(error) {
-      input.log.warn('Review experiment reconciliation failed', {
-        error: error instanceof Error ? error.message : String(error),
-      })
-    },
+    run: () =>
+      settleBoth(
+        () => runtime.reviewChecks.tick(),
+        () => runtime.workflowEvaluations.tick(),
+      ),
+    onError: logsFailure(input.log, 'warn', 'Review experiment reconciliation failed'),
   })
   const processInsightRuntimeFactory = createPollingDaemonRuntimeHandleFactory({
     id: 'process-insight',
     intervalMs: DAEMON_CADENCE.processInsight,
     // RFC-714: a start-up repair the source recomputes — uncounted.
-    beforeStart: () =>
-      runUncountedWrites(() => runtime.processInsights.repairInterrupted().then(() => undefined)),
+    beforeStart: () => runUncountedWrites(() => runtime.processInsights.repairInterrupted()),
     // RFC-713: a provider switch's pause aborts the analysis's model run; it stays `running` for `repairInterrupted()`.
     run: (_lifecycle, signal) => runtime.processInsights.tick(signal),
-    onError(error) {
-      input.log.warn('process insight tick failed', {
-        error: error instanceof Error ? error.message : String(error),
-      })
-    },
+    onError: logsFailure(input.log, 'warn', 'process insight tick failed'),
   })
   // RFC-633 §5.2 / §6 / §7.1 / §9: the run statistics projection's writers that need execution authority (the drain
   // loop, the backfill marker, the daily retention, the statistic jobs). Their cadences are the projection's own.
-  const observationProjectionRuntimeFactory =
-    createStartStopDaemonRuntimeHandleFactory(observationProjectionJob)
+  const observationProjectionRuntimeFactory = createStartStopDaemonRuntimeHandleFactory(
+    observationProjection.executionJobs.projection,
+  )
   const observationBackfillRuntimeFactory = createStartStopDaemonRuntimeHandleFactory(
-    observationJobById(observationProjection.executionJobs, 'observation-backfill'),
+    observationProjection.executionJobs.backfill,
   )
   const observationRetentionRuntimeFactory = createStartStopDaemonRuntimeHandleFactory(
-    observationJobById(observationProjection.executionJobs, 'observation-retention'),
+    observationProjection.executionJobs.retention,
   )
   const observationStatisticJobsRuntimeFactory = createStartStopDaemonRuntimeHandleFactory(
-    observationJobById(observationProjection.executionJobs, 'observation-statistic-jobs'),
+    observationProjection.executionJobs.statisticJobs,
   )
   // RFC-633 D6: SQLite read Workers (or PostgreSQL read limiters) start on every serving instance
   // and pause/drain before any database freeze or migration snapshot touches the database file.
@@ -852,10 +685,10 @@ export async function composeDaemonSession(
   // RFC-633 D9: every serving instance — a hosted standby too — merges the hints its writes leave and polls the
   // versions to push its own pages; the poller's handle also carries the `/ws/observation` frame relay.
   const observationHintMergerRuntimeFactory = createStartStopDaemonRuntimeHandleFactory(
-    observationJobById(observationProjection.instanceJobs, 'observation-hint-merger'),
+    observationProjection.instanceJobs.hintMerger,
   )
   const observationVersionPollerRuntimeFactory = createStartStopDaemonRuntimeHandleFactory(
-    observationJobById(observationProjection.instanceJobs, 'observation-version-poller'),
+    observationProjection.instanceJobs.versionPoller,
     {
       attach: () =>
         relayObservationFrames(
@@ -869,44 +702,31 @@ export async function composeDaemonSession(
   // in flight (a terminal notice lost to a freeze or a restart is re-derived from the attempt row); the first admitted
   // tick after each start recovers fences, stale effects and due wakes first — not in `beforeStart`, which would hold
   // daemon start-up, a candidate's resume and the reopen after a failed freeze behind every recovered drive (design gate
-  // S6). The tick is admitted, abortable work (`wakeTick`, design gate N4): a freeze aborts its drives together with the
-  // route drives. Mission progress is business work: it counts as a live write.
-  let missionRecoveryDue = true
+  // S6). The tick is admitted, abortable work (design gate N4): a freeze aborts its drives together with the route
+  // drives. Mission progress is business work: it counts as a live write.
+  const missionWakeRounds = runtime.developmentAutomationModules.wakeRounds
   const developmentWakeRuntimeFactory = createPollingDaemonRuntimeHandleFactory({
     id: 'development-wake',
     intervalMs: DAEMON_CADENCE.developmentWakeSweep,
-    beforeStart: () => {
-      missionRecoveryDue = true
-    },
-    async run() {
-      const ran = await runtime.developmentAutomationModules.wakeTick({
-        recover: missionRecoveryDue,
-      })
-      if (ran) missionRecoveryDue = false
-    },
-    onError(error) {
-      input.log.warn('development mission wake sweep failed', {
-        error: error instanceof Error ? error.message : String(error),
-      })
-    },
+    beforeStart: missionWakeRounds.startPeriod,
+    run: missionWakeRounds.run,
+    onError: logsFailure(input.log, 'warn', 'development mission wake sweep failed'),
   })
 
   // RFC-359 W3-T14 / RFC-391: both providers retain the same close participants and order.
-  const gracefulTaskShutdown: DaemonProviderCloseParticipant = Object.freeze({
-    id: 'task-execution-graceful-shutdown',
-    async close({ reason }: Parameters<DaemonProviderCloseParticipant['close']>[0]) {
-      if (reason !== 'daemon-shutdown') return
-      await gracefulShutdown(
+  const gracefulTaskShutdown = createShutdownCloseParticipant(
+    'task-execution-graceful-shutdown',
+    () =>
+      gracefulShutdown(
         {
           controller: createTaskExecutionShutdownController(runtime.taskExecution.executionModule),
           operations: runtime.taskExecution.shutdown,
           recovery: runtime.taskExecution.recovery,
         },
         0,
-      )
-    },
-  })
-  const webhookTerminalClose: DaemonProviderCloseParticipant = Object.freeze({
+      ),
+  )
+  const webhookTerminalClose = Object.freeze({
     id: 'webhook-terminal-control',
     close: () => runtime.webhookTerminalControl.stop(),
   })
@@ -914,21 +734,11 @@ export async function composeDaemonSession(
   // holds an interval timer plus a fire-and-forget drain bound to this
   // generation's client, so a pause has to stop it, not just a close. The close
   // participant above still runs for the retired session; `stop` is idempotent.
-  const webhookTerminalRuntimeFactory: DaemonProviderRuntimeHandleFactory = Object.freeze({
+  const webhookTerminalRuntimeFactory = createStartedDaemonRuntimeHandleFactory({
     id: 'webhook-terminal-control',
     start() {
       runtime.webhookTerminalControl.resume()
-      let stopping: Promise<void> | null = null
-      return Object.freeze({
-        stop() {
-          stopping ??= runtime.webhookTerminalControl.stop()
-          return stopping
-        },
-        async drain() {
-          if (stopping === null) throw new Error('webhook-terminal-control-drain-before-stop')
-          await stopping
-        },
-      })
+      return { stop: () => runtime.webhookTerminalControl.stop(), awaitIdle: null }
     },
   })
 
@@ -1001,7 +811,10 @@ export async function composeDaemonSession(
   const session = await _createComposedDaemonProviderRuntimeSession({
     provider: input.provider.provider,
     generationId: input.provider.generation.payload.generationId,
-    ...executionActivationOf(input),
+    execution: {
+      authority: input.executionAuthority,
+      onActivationFailure: input.onExecutionActivationFailure,
+    },
     app: application.app,
     webSocket: application.webSocket,
     applicationWork: application.applicationWork,
@@ -1021,54 +834,4 @@ export function snapshotMaintenanceTaskIds(
   materializingSpaces: MaterializingSpaces,
 ): string[] {
   return [...new Set([...activeTaskIds(), ...materializingSpaces.keys()])]
-}
-
-type ObservationProjection = DaemonApplicationRuntime['observationProjection']
-type ObservationProjectionJob = ObservationProjection['executionJobs'][number]
-/** Who a projection frame is for, beside the frame: a job frame names the job's watchers. */
-interface ObservationFrameAudience {
-  readonly jobWatchers?: readonly string[]
-}
-
-/** RFC-633: one of the projection's jobs, by the id the lifecycle program declares for it. */
-export function observationJobById(
-  jobs: readonly ObservationProjectionJob[],
-  id: string,
-): ObservationProjectionJob {
-  const job = jobs.find((candidate) => candidate.id === id)
-  if (job === undefined) throw new Error(`observation-projection-job-missing:${id}`)
-  return job
-}
-
-/**
- * RFC-671: relay a maintenance Worker's lifecycle alert delta to the application's task list through Task Execution's
- * two alert frame writers — the ones its diagnose / repair routes and its automatic repair report through (HEAD wrote the
- * two frames here a third time). Alerts first, then resolutions; an alert leaves with its three public fields and its
- * transition. The writers, not the notices port: this handler is itself a port member (RFC-653's one-port rule).
- */
-export function relayLifecycleAlertDelta(
-  delta: Extract<MaintenanceWorkerDelta, { kind: 'lifecycle-alerts' }>,
-  tasksList: TasksListRealtimeTopic,
-): void {
-  for (const alert of delta.alerts) publishLifecycleAlert(tasksList, alert, alert.transition)
-  for (const taskId of delta.resolvedTaskIds) publishLifecycleAlertResolved(tasksList, taskId)
-}
-
-/**
- * RFC-633 §10: relay the projection's frames to `/ws/observation` until the returned detach. A job
- * frame carries its watchers beside it (never on the wire); the registry's frame gate keeps it to them.
- */
-export function relayObservationFrames(
-  frames: ObservationProjection['frames'],
-  /** RFC-668: the application's `/ws/observation` topic (the one its channel table subscribes on). */
-  observation: ObservationRealtimeTopic,
-): () => void {
-  return frames.subscribe((frame: ObservationWsMessage, audience: ObservationFrameAudience) => {
-    observation.publish(
-      frame,
-      audience.jobWatchers === undefined
-        ? undefined
-        : { kind: 'observation.job-watchers', userIds: new Set(audience.jobWatchers) },
-    )
-  })
 }

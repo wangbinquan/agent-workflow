@@ -22,16 +22,27 @@ export function developmentAdapterFolders(
   })
   const configurationFor = (adapterContent: AdapterConfiguration['adapterContent']) =>
     native.configurationFor({ adapterContent, ...environment })
+  const temporary = (prefix: string) =>
+    createLocalEvidenceStagingFactory(folders, { kind: 'temporary', prefix })
   return {
-    requirement: { effects: native.requirement, configurationFor },
-    pipeline: { effects: native.pipeline, configurationFor },
+    requirement: {
+      effects: native.requirement,
+      configurationFor,
+      staging: temporary('aw-requirement-adapter-'),
+    },
+    pipeline: {
+      effects: native.pipeline,
+      configurationFor,
+      staging: {
+        collect: temporary('aw-pipeline-sink-'),
+        trigger: temporary('aw-pipeline-trigger-'),
+        rerun: temporary('aw-pipeline-rerun-'),
+      },
+    },
     approval: {
       effects: native.approval,
       configurationFor,
-      staging: createLocalEvidenceStagingFactory(folders, {
-        kind: 'temporary',
-        prefix: 'aw-approval-adapter-',
-      }),
+      staging: temporary('aw-approval-adapter-'),
     },
     /** The staging reference that stands for `folder`. */
     stagingAt: (folder: string) => folders.adopt(folder).reference,

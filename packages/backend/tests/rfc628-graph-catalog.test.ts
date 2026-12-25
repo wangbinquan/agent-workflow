@@ -288,7 +288,7 @@ describeEachProvider('RFC-628 graph-development@3 built-in catalog and upgrade',
     )
     await current.employee.platformTools.load()
     await module.maintenance.ready()
-    await current.employee.initializeGraph()
+    await current.employee.ready()
     await current.employeeInput.integration.eventCenter.initialize()
 
     expect(GRAPH_MR_JOB_ID).toBe('platform:graph-development:job:mr-v3')

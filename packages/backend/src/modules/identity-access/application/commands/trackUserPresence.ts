@@ -92,7 +92,8 @@ export class TrackUserPresence {
     }
     // 先清缓冲再通知：observer 抛错时同一批不得被重复发出。
     this.buffer.clear()
-    if (changes.length > 0) this.deps.observer.presenceChanged(changes)
+    const [first, ...others] = changes
+    if (first !== undefined) this.deps.observer.presenceChanged([first, ...others])
   }
 
   private record(userId: string, before: boolean, after: boolean): void {

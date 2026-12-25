@@ -25,8 +25,7 @@ import type { TaskExecutionPermitRegistry } from '../application/ports/taskExecu
 import type { TaskDeletionCollaborationInTx } from '../application/ports/taskDeletionCollaboration'
 import type { TaskDeletionObservationPort } from '../application/ports/taskStatisticsProjection'
 import { ConflictError } from '@/platform/errors/domainErrors'
-import { createLogger } from '@/platform/logging/logger'
-import type { TerminalMaintenanceStore } from '../application/ports/terminalMaintenanceStore'
+import { createLogger, type Logger } from '@/platform/logging/logger'
 import { DrizzleTerminalMaintenancePersistence } from './terminalMaintenancePersistence'
 import type { TasksListRealtimeTopic } from './realtimeTopics'
 import type { TerminalMaintenanceClaim } from '../domain/ownership'
@@ -184,8 +183,8 @@ async function finalizeDeleteRowsTx(input: {
   readonly plan: DeleteCleanupPlanV2
   /** RFC-654: the deletion's collaboration half (RFC-476's participant), bound to this transaction. */
   readonly collaboration: TaskDeletionCollaborationInTx
-  /** RFC-633 §7.2: the run statistics projection's half of the deletion (absent: none). */
-  readonly observation?: TaskDeletionObservationPort
+  /** RFC-633 §7.2: the run statistics projection's half of the deletion. */
+  readonly observation: TaskDeletionObservationPort
 }): Promise<{ claim: TerminalMaintenanceClaim; audiences: readonly DeletedAudience[] }> {
   return await databaseSessionFor(input.db).transaction(async (tx) => {
     const { taskExecutionMaintenanceClaims } = tablesOf(tx)
@@ -261,12 +260,10 @@ async function finalizeDeleteRowsTx(input: {
       await collaboration.deleteFeedback(cascadeIds)
       // RFC-633 §7.2: the resumed deletion takes the subtree's statistics with it, in the same
       // transaction and before the task rows go (as `deleteTask` does), and marks the tasks above.
-      if (input.observation !== undefined) {
-        await input.observation.deletedInTx(tx, {
-          taskIds: cascadeIds,
-          ancestorTaskIds: await ancestorChain(tx, fresh.parentTaskId ?? input.plan.parentTaskId),
-        })
-      }
+      await input.observation.deletedInTx(tx, {
+        taskIds: cascadeIds,
+        ancestorTaskIds: await ancestorChain(tx, fresh.parentTaskId ?? input.plan.parentTaskId),
+      })
       await tx.delete(tasks).where(eq(tasks.id, input.rootTaskId))
 
       let cursor = fresh.parentTaskId ?? input.plan.parentTaskId
@@ -301,21 +298,28 @@ async function finalizeDeleteRowsTx(input: {
   })
 }
 
+export interface TaskDeleteRecoveryInput {
+  readonly db: PersistenceDb
+  readonly executionPermits: TaskExecutionPermitRegistry
+  /** RFC-526: the deployment's deletion effects (the daemon gives its selection's). */
+  readonly effects: TaskDeletionEffects
+  /** RFC-654: the deletion's collaboration half (audience snapshot, feedback rows), as the user delete takes it. */
+  readonly collaboration: TaskDeletionCollaborationInTx
+  /** RFC-671: the application's tasks-list topic; a resumed deletion announces its tasks there, like a fresh one. */
+  readonly tasksList: TasksListRealtimeTopic
+  /** RFC-633 §7.2: the run statistics projection's half of a resumed deletion. */
+  readonly observation: TaskDeletionObservationPort
+  /** RFC-739: where the start says what it resumed. */
+  readonly log: Pick<Logger, 'info'>
+}
+
 /** Resume exact RFC-328 delete claims left by a daemon/process crash. */
 export async function recoverInterruptedTaskDeletes(
-  db: PersistenceDb,
-  executionPermits: TaskExecutionPermitRegistry,
-  terminalMaintenance: TerminalMaintenanceStore = new DrizzleTerminalMaintenancePersistence(db),
-  /** RFC-526: the deployment's deletion effects (required; the daemon gives its selection's). */
-  effects: TaskDeletionEffects,
-  /** RFC-654: the deletion's collaboration half (audience snapshot, feedback rows), as the user delete takes it. */
-  collaboration: TaskDeletionCollaborationInTx,
-  /** RFC-671: the application's tasks-list topic; a resumed deletion announces its tasks there, like a fresh one. */
-  tasksList: TasksListRealtimeTopic,
-  /** RFC-633 §7.2: the run statistics projection's half of a resumed deletion (absent: none). */
-  observation?: TaskDeletionObservationPort,
+  input: TaskDeleteRecoveryInput,
 ): Promise<DeleteRecoveryResult> {
+  const { db, executionPermits, effects, collaboration, tasksList, observation } = input
   requireTaskDeletionEffects(effects)
+  const terminalMaintenance = new DrizzleTerminalMaintenancePersistence(db)
   const completed: string[] = []
   const cleanupPending: string[] = []
   const recoveryRequired: string[] = []
@@ -355,7 +359,7 @@ export async function recoverInterruptedTaskDeletes(
           members: item.members,
           plan,
           collaboration,
-          ...(observation === undefined ? {} : { observation }),
+          observation,
         })
         claim = finalized.claim
         audiences = finalized.audiences
@@ -365,7 +369,7 @@ export async function recoverInterruptedTaskDeletes(
       state = 'db-finalized'
       // RFC-633 §7.2: the resumed deletion committed — the statistics pages hear about it.
       if (audiences.length > 0)
-        observation?.afterDeletedCommit(audiences.map((audience) => audience.taskId))
+        observation.afterDeletedCommit(audiences.map((audience) => audience.taskId))
       for (const audience of audiences) {
         tasksList.publish(
           { type: 'task.deleted', taskId: audience.taskId },
@@ -391,5 +395,8 @@ export async function recoverInterruptedTaskDeletes(
       }
     }
   }
-  return { completed, cleanupPending, recoveryRequired }
+  const result = { completed, cleanupPending, recoveryRequired }
+  if (completed.length > 0 || cleanupPending.length > 0 || recoveryRequired.length > 0)
+    input.log.info('terminal task delete recovery', { ...result })
+  return result
 }

@@ -25,7 +25,7 @@ export interface TaskExecutionBootRecoveryInput {
   readonly persistence: Pick<TaskExecutionPersistence, 'recovery' | 'recoveryAdministration'>
   readonly runtimeSessionLeases: RuntimeSessionLeaseOperations
   readonly lockProof: ExclusiveDaemonLockProof
-  readonly codeHostProbe?: (descriptor: CodeHostRecoveryDescriptor) => Promise<CodeHostProbeOutcome>
+  readonly codeHostProbe: (descriptor: CodeHostRecoveryDescriptor) => Promise<CodeHostProbeOutcome>
   readonly log: BootRecoveryLogger
 }
 

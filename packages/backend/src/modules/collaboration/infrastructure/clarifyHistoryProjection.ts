@@ -3,6 +3,8 @@ import {
   readDispositionArchives,
   initializeDispositionArchives,
 } from '@/platform/persistence/schema/history/dispositionArchive'
+import type { Logger } from '@/platform/logging/logger'
+import { logsFailure } from '@/platform/logging/logsFailure'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   databaseHandleContext,
@@ -40,12 +42,21 @@ function cacheHistoryIndex(db: PersistenceDb, pending: Promise<ClarifyHistoryInd
   return pending
 }
 
-/** Bootstrap primes this once before serving; failed loads remain retryable by reads. */
-export async function initializeClarifyHistory(db: PersistenceDb): Promise<void> {
+/** Loads the index once before serving; a failed load remains retryable by reads. */
+export async function primeClarifyHistory(db: PersistenceDb): Promise<void> {
   const pending = initializeDispositionArchives(db, 'clarify_rounds').then(() =>
     loadHistoryIndex(db),
   )
   await cacheHistoryIndex(db, pending)
+}
+/** The start loads the index before anything reads it. A failure does not stop the start: the next read loads it again. */
+export function initializeClarifyHistory(
+  db: PersistenceDb,
+  log: Pick<Logger, 'warn' | 'error'>,
+): Promise<void> {
+  return primeClarifyHistory(db).catch(
+    logsFailure(log, 'warn', 'clarify history initialization failed; reads will retry'),
+  )
 }
 function historyIndex(db: PersistenceDb): Promise<ClarifyHistoryIndex> {
   const runtime = databaseHandleContext(db)

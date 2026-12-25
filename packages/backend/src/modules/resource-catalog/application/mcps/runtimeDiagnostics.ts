@@ -196,6 +196,20 @@ export class McpDiagnosticsApplication {
     await this.drainRunningTurns(budgetMs)
   }
 
+  /** The first start inside a daemon session: what the previous process left is settled, then the service admits work. */
+  async startInSession(): Promise<void> {
+    await this.pause()
+    await this.resume()
+  }
+
+  /**
+   * RFC-713: a provider switch waits for every aborted turn, without a limit of its own (the switch's pause budget bounds
+   * it), and so does a pause that nobody gave a reason for; a shutdown keeps the 30 s one.
+   */
+  pauseFor(reason: 'provider-switch' | 'daemon-shutdown' | undefined): Promise<void> {
+    return this.pause(reason === 'daemon-shutdown' ? undefined : null)
+  }
+
   /** RFC-713: a timer's reconcile, tracked until it settles so a pause can wait for it. */
   private reconcileFromTimer(failure: string): void {
     const run = this.reconcile().catch((error: unknown) => {

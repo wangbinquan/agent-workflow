@@ -44,7 +44,7 @@ import {
   hasDurableRepositoryPreparation,
   prepareDurableRepositoryWorkspace,
 } from './durableRepositoryPreparation'
-import { mintNodeRun } from './legacyNodeRunMint'
+import { mintNodeRun } from './singleNodeRunMint'
 import { createNodeRunQueries } from './nodeRunQueries'
 import { setNodeRunStatusTx as setNodeRunStatusInTransaction } from './nodeRunLifecycleTransition'
 import { fenceTaskWrite, withTaskExecutionWrite } from './ownedTaskExecution'

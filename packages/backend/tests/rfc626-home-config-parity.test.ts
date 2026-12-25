@@ -26,7 +26,7 @@ import {
   type HomeConfigObservation,
 } from '@/modules/system-operations/domain/epochSwitch/environmentPrecheck'
 import { readHomeConfigFile } from '@/modules/system-operations/infrastructure/local/autoUpgradeEnvironment'
-import { errorText } from '@/platform/persistence/migration/errorText'
+import { errorText } from '@/platform/errors/errorText'
 import type { BootUpgradeCaptureInput } from '@/platform/persistence/migration/freeze/bootUpgradeEnvironment'
 
 const text = (value: string) => new TextEncoder().encode(value)

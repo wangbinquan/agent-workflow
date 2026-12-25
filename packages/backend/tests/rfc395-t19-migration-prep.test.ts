@@ -545,12 +545,19 @@ test('T19 CLI JSON is byte-identical with a progress callback writing stderr', a
       expect(stderr).toContain('[db migration]')
       expect(observed.output).not.toContain('[db migration]')
     }
-    // Keep the actual entry-to-stderr wiring under regression coverage as well.
-    for (const entry of ['epochMigrationEntry.ts', 'epochMigrationHostedEntry.ts']) {
-      const text = readFileSync(join(import.meta.dir, '../src/bootstrap', entry), 'utf8')
-      expect(text).toContain('progress: createMigrationProgressReporter(')
-      expect(text).toContain('writeSync(2, line)')
-    }
+    // Keep the actual entry-to-stderr wiring under regression coverage as well: the command and the hosted job write to it
+    // directly, the automatic upgrade while its parent reads.
+    const read = (path: string) =>
+      readFileSync(join(import.meta.dir, '../src', path), 'utf8').replace(/\s+/g, ' ')
+    const entries = read('modules/system-operations/composition/epochMigration.ts')
+    expect(entries.match(/progress: createMigrationProgressReporter\(\w+\)/g)).toEqual([
+      'progress: createMigrationProgressReporter(writeStderr)',
+      'progress: createMigrationProgressReporter(writeStderrWhileRead)',
+      'progress: createMigrationProgressReporter(writeStderr)',
+    ])
+    const line = read('platform/logging/stderrLine.ts')
+    expect(line).toContain('const STDERR_FD = 2 ')
+    expect(line).toContain('writeSync(STDERR_FD, text)')
   } finally {
     f.close()
   }

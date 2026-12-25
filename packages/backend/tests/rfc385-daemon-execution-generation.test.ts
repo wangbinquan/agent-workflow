@@ -1,5 +1,6 @@
 // RFC-385: reproduce former standalone wiring through real boot recovery on both providers,
 // then prove process generations release crash/shutdown owners for a real successor claim.
+import { NO_CODE_HOST_ANSWER } from './helpers/driveParticipants'
 import { nodeRunFixture, readNodeRunFixtures } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { afterEach, expect, test } from 'bun:test'
@@ -95,6 +96,7 @@ describeEachProvider('RFC-385 process execution generation', (harness) => {
           recoveryEffects: createLocalBootExecutionRecoveryFactory(),
           persistence,
           runtimeSessionLeases: createRuntimeSessionLeaseOperations(harness.db),
+          codeHostProbe: NO_CODE_HOST_ANSWER,
           lockProof: createDaemonRecoveryAuthorityProof({
             daemonGeneration: generation,
             acquiredAt: Date.now(),

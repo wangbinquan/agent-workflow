@@ -233,6 +233,8 @@ export const MIGRATION_TIER_PATTERNS: readonly RegExp[] = Object.freeze([
   // RFC-637: the paged reads of the per-row receipt tables, on both engines (V3 harness).
   /^packages\/backend\/tests\/rfc637-meta-store-scan\.test\.ts$/,
   /^packages\/backend\/tests\/rfc625-source-manifest-native\.test\.ts$/,
+  // RFC-739: a hosted job's journal, lock and shared pool in its own target (a pure-PostgreSQL gated suite).
+  /^packages\/backend\/tests\/rfc739-switch-postgresql\.test\.ts$/,
   /^packages\/backend\/tests\/rfc349-postgresql-logical-target-finalization\.test\.ts$/,
   /^packages\/backend\/tests\/rfc349-database-migration-coordinator\.integration\.test\.ts$/,
   // RFC-712: the real provider switch built on the coordinator harness above (a pure-PostgreSQL gated suite).

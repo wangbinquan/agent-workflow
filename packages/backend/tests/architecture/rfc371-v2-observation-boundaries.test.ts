@@ -107,6 +107,8 @@ describe('RFC-371 v2 observation boundaries', () => {
       // RFC-713: a deletion's and an archive's follow-up projection writes run as the application's admitted work.
       '@/platform/contracts/applicationWork',
       '@/platform/background/daemonCadence',
+      // RFC-739: what a start settled is said by the module, in the start's log (type only).
+      '@/platform/logging/logger',
       '@/platform/persistence/batchInsert',
       // RFC-714: its derived writers (projection, backfill, retention, hint merger, statistic jobs) are uncounted.
       '@/platform/persistence/liveWriteHorizon',

@@ -174,6 +174,7 @@ describeV3Providers(
       const f = await fixture(h, true)
       await runConversion(f.input, f.sink)
       const handle = createTargetGenerationHandle({
+        receiptStorage: 'operation-root',
         target: h.target,
         generationId: h.generationId,
         registry: persistenceSchema,
@@ -361,6 +362,7 @@ describeV3Providers(
         ),
       ).rejects.toThrow('v3-activation-evidence-mismatch')
       const port = createTargetGenerationPort({
+        receiptStorage: 'operation-root',
         appHome: h.appHome,
         registry: persistenceSchema,
         head: h.head,
@@ -464,6 +466,7 @@ describeV3Providers(
         }),
       )
       const handle = createTargetGenerationHandle({
+        receiptStorage: 'operation-root',
         target: h.target,
         generationId: h.generationId,
         registry: persistenceSchema,
@@ -522,6 +525,7 @@ describeV3Providers(
       const f = await fixture(h)
       await runConversion(f.input, f.sink)
       const handle = createTargetGenerationHandle({
+        receiptStorage: 'operation-root',
         target: h.target,
         generationId: h.generationId,
         registry: persistenceSchema,
@@ -712,6 +716,7 @@ describeV3Providers(
         expect(result.checks.find((entry) => entry.check === check)?.passed).toBe(false)
         expect(result.passed).toBe(false)
         const handle = createTargetGenerationHandle({
+          receiptStorage: 'operation-root',
           target: h.target,
           generationId: h.generationId,
           registry: persistenceSchema,

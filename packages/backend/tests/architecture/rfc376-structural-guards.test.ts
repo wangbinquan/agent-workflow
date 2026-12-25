@@ -1016,9 +1016,12 @@ describe('RFC-376 counts speed bump', () => {
     console.info('[RFC-376 measured counts]', JSON.stringify(measured))
     // RFC-294 design §13.4 (restored by RFC-484): a count may sit below its max; it is reported here and tightened when a
     // successor closes (C13) or at the dated review. Only a count above its max fails.
+    // RFC-739: on GitHub it stands on the page of the run. In the job's log alone nobody saw four of them for weeks.
     const result = checkCounts(measured, limits.counts)
     expect(result.errors).toEqual([])
-    for (const decrease of result.decreases) console.info(`[RFC-376 counts below max] ${decrease}`)
+    const below = process.env.GITHUB_ACTIONS === 'true' ? '::warning::' : ''
+    for (const decrease of result.decreases)
+      console.info(`${below}[RFC-376 counts below max] ${decrease}`)
     // Every gate set over the full corpus: 2.4-6.4 s on the macOS nightly after the RFC-395
     // corpus (runs 40859820668, 40909866975; the default 5 s timed out); allow 20 s. RFC-479's
     // public surfaces (36.5 s on a developer machine at 1-minute load 26) are built at load above.

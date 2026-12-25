@@ -503,8 +503,7 @@ describeV1Providers(
           resolution: 'automatic',
           watch,
           onMeasure,
-          createScratchPostgresql: async () => borrowed,
-          reopenScratchPostgresql: async () => borrowed,
+          openScratchPostgresql: async () => borrowed,
         }
         try {
           const planned = await openFrozenSource(request)

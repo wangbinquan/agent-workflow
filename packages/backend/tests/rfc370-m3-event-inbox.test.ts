@@ -41,6 +41,7 @@ import {
   crewStationRepository,
   inboundCrewStationDelivery,
   normalizeCrewStationEvent,
+  readCrewStationEventSources,
   routeCrewStationEvent,
   validateCrewStationEventSources,
   validateCrewStationEventSubscriptions,
@@ -252,6 +253,30 @@ test('manifest subscriptions and the mutable event source configuration must agr
   expect(() => validateCrewStationEventSubscriptions([source], [...ids.slice(1), ids[1]!])).toThrow(
     'manifest',
   )
+})
+
+// RFC-739: both texts are read here; the hosted deployment profile only hands them over.
+test('the event sources are read from the two variables of the manifest and agree with each other', () => {
+  const { source } = fixture()
+  const ids = source.eventTypes.map((type) => type.id)
+  const text = (value: unknown) => JSON.stringify(value)
+  expect(readCrewStationEventSources({ sources: undefined, eventTypeIds: undefined })).toEqual([])
+  expect(readCrewStationEventSources({ sources: text([source]), eventTypeIds: text(ids) })).toEqual(
+    [source],
+  )
+  expect(() =>
+    readCrewStationEventSources({ sources: text([source]), eventTypeIds: undefined }),
+  ).toThrow('AW_EVENT_SOURCES does not match the manifest event subscriptions')
+  expect(() => readCrewStationEventSources({ sources: '[', eventTypeIds: undefined })).toThrow(
+    SyntaxError,
+  )
+  // A source that is wrong in itself is said before the subscriptions are compared.
+  expect(() =>
+    readCrewStationEventSources({
+      sources: text([{ ...source, apiBaseUrl: `${source.apiBaseUrl}/` }]),
+      eventTypeIds: text([]),
+    }),
+  ).toThrow('invalid approved code host URL')
 })
 
 test('a binding channel is crewstation or shadow; a paused channel or two channels for one endpoint fail at startup', () => {

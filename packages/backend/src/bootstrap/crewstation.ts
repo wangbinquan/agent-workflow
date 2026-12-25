@@ -32,7 +32,6 @@ import { composeCrewStationNodeEventArchive } from '@/modules/task-execution/com
 import {
   composeCrewStationEventIngress,
   readCrewStationEventSources,
-  validateCrewStationEventSubscriptions,
 } from '@/modules/integration/composition/crewstationEvents'
 import { composeCrewStationDevelopmentAdapters } from '@/modules/integration/composition'
 import { composeCrewStationReviewArtifacts } from '@/modules/collaboration/composition/crewstationReviewArtifacts'
@@ -51,14 +50,13 @@ import {
   composeCrewStationIntentPluginRetention,
 } from '@/modules/intent/composition/crewstationArtifacts'
 import { composeCrewStationTaskArchive } from '@/modules/task-execution/composition/crewstationArchive'
-import { z } from 'zod'
 import type { DeploymentProfile } from './deploymentProfile'
 import { composeCrewStationResourceContent } from '@/modules/resource-catalog/composition/skillContentBinding'
 import {
   HOSTED_TASK_CONTRACT_VERSION,
   composeCrewStationSystemSelections,
   prepareCrewStationDatabase,
-  readCrewStationEnvironment,
+  readCrewStationObjectEnvironment,
 } from '@/modules/system-operations/composition/crewstationDeployment'
 import { createCrewStationBusinessExecution } from '@/platform/crewstation/businessExecution'
 import {
@@ -86,8 +84,10 @@ import {
   composeCrewStationEvidenceStaging,
 } from '@/modules/development-automation/composition'
 import { composeCrewStationEmployeeContent } from '@/modules/digital-employee/composition'
-import { HostedRuntimeCapabilitiesSchema } from '@/modules/runtime-management/composition/crewstationRuntimeManagement'
-import type { HostedRuntimeCapabilities } from '@/modules/runtime-management/public/types'
+import {
+  createHostedCapabilities,
+  readHostedAgentProfiles,
+} from '@/modules/runtime-management/composition/crewstationRuntimeManagement'
 import { composeStreamTaskRuntimeInventoryContent } from '@/modules/task-execution/composition/taskRuntimeInventoryContent'
 
 /** RFC-370 v3 V5: owner restore-normalization participants for the CS RFC-042
@@ -96,30 +96,18 @@ export function composeCrewStationRestoreNormalization(): readonly RestoreNormal
   return composeRestoreNormalization()
 }
 
-const Profiles = z
-  .array(
-    z.object({
-      protocol: z.enum(['opencode', 'claude-code']),
-      model: z.string().nullable(),
-      agentProfileId: z.guid({ error: 'Invalid uuid' }).meta({ format: 'uuid' }),
-    }),
-  )
-  .min(1)
-
 /** The only hosted assembly root. Business applications consume the same
  * owner ports as standalone; no deployment branch enters a task or engine. */
 export async function composeCrewStationProfile(
   env: Readonly<Record<string, string | undefined>>,
 ): Promise<DeploymentProfile> {
-  const environment = readCrewStationEnvironment(env)
-  if (environment.objectsUrl === null || environment.objectSpaceId === null)
-    throw new Error('CS_OBJECTS_URL and CS_OBJECT_SPACE_ID are required for hosted artifacts')
-  const profiles = Profiles.parse(JSON.parse(env.AW_AGENT_PROFILES ?? '[]'))
-  const eventSources = readCrewStationEventSources(JSON.parse(env.AW_EVENT_SOURCES ?? '[]'))
-  validateCrewStationEventSubscriptions(eventSources, JSON.parse(env.AW_EVENT_TYPE_IDS ?? '[]'))
-  const profileKeys = profiles.map((profile) => `${profile.protocol}:${profile.model ?? ''}`)
-  if (new Set(profileKeys).size !== profileKeys.length)
-    throw new Error('AW_AGENT_PROFILES contains duplicate runtime/model mappings')
+  // Each reader refuses what is wrong in its own variables, in this order, before the database is touched.
+  const environment = readCrewStationObjectEnvironment(env, 'hosted artifacts')
+  const profiles = readHostedAgentProfiles(env.AW_AGENT_PROFILES)
+  const eventSources = readCrewStationEventSources({
+    sources: env.AW_EVENT_SOURCES,
+    eventTypeIds: env.AW_EVENT_TYPE_IDS,
+  })
   const prepared = await prepareCrewStationDatabase({
     contract: getLogicalSchemaContract(),
     liveSchema: persistenceSchemaBinding,
@@ -137,19 +125,8 @@ export async function composeCrewStationProfile(
   const initialized = selectExecutionInitialization(system.executionAuthority)
   const fence = system.mutationFence
   const api = createCrewStationBusinessExecution(system.platform)
-  const capabilities = async () =>
-    HostedRuntimeCapabilitiesSchema.parse(
-      await system.platform.get('/v3/business-execution/capabilities'),
-    )
-  // The control plane serves reads even while the platform API is down; the
-  // capability snapshot is re-read before every dispatch (§9.2 V7).
-  const initialCapabilities = await capabilities().catch(
-    (): HostedRuntimeCapabilities => ({
-      protocolVersion: 3,
-      releaseId: 'unavailable',
-      agentProfiles: [],
-    }),
-  )
+  const { read: capabilities, initial } = createHostedCapabilities(system.platform)
+  const initialCapabilities = await initial()
   const objects = createCrewStationObjectStorage({ baseUrl: environment.objectsUrl, fence })
   const objectPublications = composeCrewStationObjectPublications({
     db,
@@ -159,10 +136,6 @@ export async function composeCrewStationProfile(
   })
   const publications = objectPublications.publications
   const resources = composeCrewStationResourceContent({ db })
-  // Scratch owners' parents follow the running release; its id never changes
-  // within a process and is re-read until the platform answers.
-  let releaseId: string | null =
-    initialCapabilities.releaseId === 'unavailable' ? null : initialCapabilities.releaseId
   const workspace = composeCrewStationWorkspaceOwner({
     taskPorts: composeRepositoryWorkspacePorts(db),
     db,
@@ -171,17 +144,7 @@ export async function composeCrewStationProfile(
     secretBox: system.secretBox,
     installation: `${environment.project}/${environment.service}`,
     taskContractVersion: HOSTED_TASK_CONTRACT_VERSION,
-    release: async () =>
-      (releaseId ??= await capabilities().then(
-        (current) => current.releaseId,
-        () => null,
-      )),
-    // §10 V21 (CS RFC-043): durable parents follow the task image this
-    // release declares, once the platform can upgrade a parent's image.
-    taskImage: async () => {
-      const current = await capabilities()
-      return current.runtimeImageUpgrade === 1 ? (current.taskRuntimeImageVersionId ?? null) : null
-    },
+    capabilities: { initial: initialCapabilities, read: capabilities },
     commandEnvironment: createHostedGitCommandEnvironment(env.AW_GIT_CREDENTIAL_BINDINGS),
   })
   // §9.2 V7 (CS RFC-027): during a migration or restore freeze this release
@@ -301,10 +264,12 @@ export async function composeCrewStationProfile(
     kind: 'crewstation',
     frontendMarker: 'crewstation',
     requiredProvider: 'postgresql',
-    async probeHost({ log }) {
-      log.info('execution runs on the platform; local git and runtime probes skipped')
-      return null
-    },
+    hostChecks: [
+      async ({ log }) => {
+        log.info('execution runs on the platform; local git and runtime probes skipped')
+        return null
+      },
+    ],
     listen: { host: '0.0.0.0', port: environment.port },
     selections: {
       // RFC-432: session-scoped selections — closures over the objects this profile built.

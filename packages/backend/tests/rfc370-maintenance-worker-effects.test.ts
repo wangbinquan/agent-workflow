@@ -6,10 +6,12 @@ import type { TaskArchiveContentBinding } from '@/modules/task-execution/applica
 import type { ResourcePackageRecoveryEffectsFactory } from '@/modules/resource-catalog/public/types'
 import {
   openMaintenanceWorkerEffectsScope,
-  type MaintenanceWorkerEffectsEnvironment,
   type MaintenanceWorkerEffectsSelections,
 } from '@/bootstrap/maintenanceWorkerEffects'
-import { type MaintenanceWorkerEffectsDescriptor } from '@/platform/background/maintenanceWorkerEffects'
+import type {
+  MaintenanceWorkerEffectsDescriptor,
+  MaintenanceWorkerEffectsEnvironment,
+} from '@/platform/background/maintenanceWorkerEffects'
 import {
   createMaintenanceWorkerEffectsInit,
   readMaintenanceWorkerEffectsFrame,
@@ -185,7 +187,7 @@ for (const conflict of [false, true]) {
   })
 }
 
-class PrototypeEnvironment implements MaintenanceWorkerEffectsEnvironment {
+class PrototypeEnvironment implements MaintenanceWorkerEffectsEnvironment<MaintenanceWorkerEffectsSelections> {
   readonly #calls: string[]
   readonly #wait: Promise<void> | undefined
   readonly #entered: (() => void) | undefined

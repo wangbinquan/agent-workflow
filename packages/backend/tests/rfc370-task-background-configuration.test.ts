@@ -59,6 +59,7 @@ function fixture(db: PersistenceDb, resumeWait?: () => Promise<void>) {
         await resumeWait?.()
         return { resumed: [], skipped: [] }
       },
+      resumeRecovered: async () => {},
     },
     // RFC-711: no driver attaches here, so the driver lifecycle's heartbeat table is always empty.
     driverLifecycle: { stop: () => undefined },

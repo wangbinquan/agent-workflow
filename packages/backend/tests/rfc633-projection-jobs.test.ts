@@ -63,6 +63,7 @@ import {
 } from '@/modules/run-observability/application/projection/projector'
 import { createObservationProjection } from '@/modules/run-observability/application/projection/projection'
 import { createProjectionStore } from '@/modules/run-observability/infrastructure/projection/projectionStore'
+import { DAEMON_CADENCE } from '@/platform/background/daemonCadence'
 import { createProcessTaskFacts } from '@/modules/task-execution/composition/processFacts'
 import type { ProcessTaskUnitRow } from '@/platform/contracts/processFacts'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -93,6 +94,7 @@ import {
   waiting,
 } from './helpers/rfc633ProjectionFixtures'
 import { factsOf, unitOf } from './helpers/rfc630ProcessBuilders'
+import { useScopedSpy } from './helpers/scopedSpy'
 import { processTaskMembership } from './helpers/taskMembershipFacts'
 
 const NOW = T0 + 30 * DAY_MS
@@ -191,12 +193,8 @@ function jobsWorld(
     drainedWriteMs: over.drainedWriteMs ?? 0,
     ...(over.jobFrames === undefined ? {} : { jobFrames: over.jobFrames }),
   })
-  const [drain, backfill, retention] = jobs.executionJobs as readonly [
-    ObservationJob,
-    ObservationJob,
-    ObservationJob,
-  ]
-  const [hintMerger, poller] = jobs.instanceJobs as readonly [ObservationJob, ObservationJob]
+  const { projection: drain, backfill, retention } = jobs.executionJobs
+  const { hintMerger, versionPoller: poller } = jobs.instanceJobs
   const start = (job: ObservationJob) => {
     started.push(job)
     job.start()
@@ -608,7 +606,7 @@ describeEachProvider('RFC-633 projection jobs — the drain loop', (harness) => 
       owner: 'instance-1',
       report: (error) => void reported.push(error),
     })
-    const drain = projection.executionJobs.find((job) => job.id === 'observation-projection')!
+    const drain = projection.executionJobs.projection
     started.push(drain)
     drain.start()
     // The first idle slice ends with the drain time; after it the loop is parked on its latch.
@@ -633,7 +631,7 @@ describeEachProvider('RFC-633 projection jobs — the drain loop', (harness) => 
       const { observationUnits } = tablesOf(tx)
       for (let index = 0; index < 5; index++) await tx.select().from(observationUnits)
     })
-    drain.wake?.()
+    drain.wake()
     await eventually(
       async () => await Promise.all(ended.map((id) => unitState(harness.db, id))),
       (units) => units.every((unit) => unit?.rowState === 'projected' && !waiting(unit)),
@@ -663,6 +661,34 @@ describeEachProvider('RFC-633 projection jobs — the drain loop', (harness) => 
     gate.resolve()
     await stopping
     expect(w.recording.count('claim')).toBe(claims)
+  }, 30_000)
+
+  // RFC-739: with two loops (PostgreSQL) a stop used to be held up by the whole idle pause of the one it did not wake.
+  test('a stop that finds one loop waiting and the other still looking does not sit out the idle pause', async () => {
+    const w = jobsWorld(harness)
+    const look = deferred<ClaimedUnit[]>()
+    let looks = 0
+    w.recording.replace('claim', async () => (++looks === 1 ? await look.promise : []))
+    const arm = globalThis.setTimeout
+    let pauses = 0
+    useScopedSpy()
+      .spy(globalThis, 'setTimeout')
+      .mockImplementation(((run: () => void, ms?: number, ...rest: unknown[]) => {
+        if (ms !== DAEMON_CADENCE.observationProjectionIdle) return arm(run, ms, ...rest)
+        pauses += 1
+        return arm(run, pauses === 1 ? 2 ** 30 : 0)
+      }) as typeof setTimeout)
+
+    w.start(w.drain)
+    await eventually(
+      async () => pauses,
+      (count) => count === 1,
+      { what: 'one loop waiting' },
+    )
+    const stopping = w.drain.stop()
+    look.resolve([])
+    await stopping
+    expect(pauses).toBe(1)
   }, 30_000)
 
   test('each slice keeps a share for the background marks; the budgets of the two engines', async () => {
@@ -696,15 +722,18 @@ describeEachProvider('RFC-633 projection jobs — the drain loop', (harness) => 
     expect(input.background / (input.live + input.background)).toBeGreaterThanOrEqual(0.25)
     expect(input.throttleMs).toBe(2_000)
     expect(input.owner).toBe('instance-1')
-    expect(w.jobs.executionJobs.map((job) => job.id)).toEqual([
-      'observation-projection',
-      'observation-backfill',
-      'observation-retention',
-    ])
-    expect(w.jobs.instanceJobs.map((job) => job.id)).toEqual([
-      'observation-hint-merger',
-      'observation-version-poller',
-    ])
+    // The ids are the ones the daemon's lifecycle program declares (a handle under another id is refused there).
+    const ids = (jobs: Readonly<Record<string, ObservationJob>>) =>
+      Object.fromEntries(Object.entries(jobs).map(([name, job]) => [name, job.id]))
+    expect(ids(w.jobs.executionJobs)).toEqual({
+      projection: 'observation-projection',
+      backfill: 'observation-backfill',
+      retention: 'observation-retention',
+    })
+    expect(ids(w.jobs.instanceJobs)).toEqual({
+      hintMerger: 'observation-hint-merger',
+      versionPoller: 'observation-version-poller',
+    })
   }, 30_000)
 
   test('the hint merger writes the merged hints every 100 ms', async () => {

@@ -167,57 +167,6 @@ export function declaredFunctions(file: Unit): string[] {
 
 const PROTOCOL = ['ensureClaim', 'resumeClaim', 'finishClaimedWorkspace', 'runWorktree', 'runIso']
 
-/**
- * The squashed arguments of every `<receiver>.recover(...)` call inside the property `step` of an object literal (the daemon
- * application's boot steps). Boot takes over every webhook-terminal claim; the periodic job only the stale ones.
- */
-/**
- * The statements of a method named `name`, each with its whitespace removed (the session's lifecycle consumer bindings
- * are object methods). Statement by statement, so `if (active) return` followed by a call cannot pass for a single
- * `if (active) return <call>`.
- */
-export function methodStatements(file: Unit, name: string): string[] | null {
-  let found: string[] | null = null
-  const visit = (node: ts.Node): void => {
-    if (
-      ts.isMethodDeclaration(node) &&
-      node.name.getText(file.source) === name &&
-      node.body !== undefined
-    )
-      found = node.body.statements.map((statement) =>
-        statement.getText(file.source).replace(/\s+/g, ''),
-      )
-    ts.forEachChild(node, visit)
-  }
-  visit(file.source)
-  return found
-}
-
-export function bootStepRecoverArguments(file: Unit, step: string): string[] {
-  const out: string[] = []
-  const visit = (node: ts.Node, inside: boolean): void => {
-    const here =
-      inside ||
-      (ts.isPropertyAssignment(node) &&
-        ts.isStringLiteralLike(node.name) &&
-        node.name.text === step)
-    if (
-      here &&
-      ts.isCallExpression(node) &&
-      ts.isPropertyAccessExpression(node.expression) &&
-      node.expression.name.text === 'recover'
-    )
-      out.push(
-        `${node.expression.expression.getText(file.source)}.recover(${node.arguments
-          .map((argument) => argument.getText(file.source).replace(/\s+/g, ''))
-          .join(',')})`,
-      )
-    ts.forEachChild(node, (child) => visit(child, here))
-  }
-  visit(file.source, false)
-  return out
-}
-
 describe('RFC-724 P1 —— source-control reaches task-execution only through its designated adapter', () => {
   test('corpus floor: the scan reads the whole source-control tree', () => {
     expect(SOURCE_CONTROL.length).toBeGreaterThanOrEqual(200)
@@ -319,42 +268,21 @@ describe('RFC-724 P2 —— the protocol and its jobs are task-execution applica
     )
   })
 
-  test("the daemon's boot recovery step takes over every webhook-terminal claim through the reclamation", () => {
-    const application = readUnit(resolve(SRC, 'bootstrap', 'daemonApplication.ts'))
-    expect(bootStepRecoverArguments(application, 'workspace-maintenance-recovery')).toEqual([
-      "workspaceMaintenance.recover({activeTaskIds:[],webhookClaims:'all',})",
-    ])
-    expect(application.source.getFullText()).toContain(
-      'const workspaceMaintenance = composeTaskWorkspacePruneCommand({',
+  // RFC-739: what the two bindings below do with the reclamation is behaviour now: the boot step takes over every
+  // webhook-terminal claim, not only the stale ones (`rfc739-boot-recoveries.test.ts`), and the lifecycle consumer's nudge
+  // (`task-workspace-prune-nudge`, implementation gate N1) finalizes unless the task is still driven
+  // (`rfc739-task-lifecycle-consumers.test.ts`). That both reach task-execution's own command shows only in the assembly.
+  test("the daemon's boot recovery and the session's prune nudge go through the task-execution command", () => {
+    const squashed = (file: string) =>
+      readFileSync(resolve(SRC, 'bootstrap', file), 'utf8').replace(/\s+/g, '')
+    const application = squashed('daemonApplication.ts')
+    expect(application).toContain('constworkspaceMaintenance=composeTaskWorkspacePruneCommand({')
+    expect(application).toContain(
+      "'workspace-maintenance-recovery':()=>recoverTaskWorkspacesAtBoot({workspaces:workspaceMaintenance,log}),",
     )
-    const probe = parseUnit(
-      resolve(SRC, 'bootstrap', 'probe.ts'),
-      "const steps = { 'workspace-maintenance-recovery': async () => { await other.recover({ activeTaskIds: [], webhookClaims: 'stale' }) }, 'x': async () => { await workspaceMaintenance.recover({}) } }",
+    expect(squashed('daemonSession.ts')).toContain(
+      'workspaces:{isTaskActive:runtime.taskExecutionModules.isTaskActive,finalizeClaimedWorkspace:(taskId)=>runtime.workspaceMaintenance.finalizeClaimedWorkspace(taskId),},',
     )
-    expect(bootStepRecoverArguments(probe, 'workspace-maintenance-recovery')).toEqual([
-      "other.recover({activeTaskIds:[],webhookClaims:'stale'})",
-    ])
-  })
-
-  // Implementation gate N1: the lifecycle consumer's nudge (`task-workspace-prune-nudge`) is one of the rebound
-  // finalization triggers; a no-op binding was caught by no test.
-  test("the session's prune nudge finalizes through the task-execution command unless the task is still active", () => {
-    const session = readUnit(resolve(SRC, 'bootstrap', 'daemonSession.ts'))
-    expect(methodStatements(session, 'nudgeWorkspacePrune')).toEqual([
-      'if(runtime.taskExecutionModules.isTaskActive(taskId))return',
-      'awaitruntime.workspaceMaintenance.finalizeClaimedWorkspace(taskId)',
-    ])
-    // Negative controls: a no-op binding, and the inverted single statement that a whitespace-compacted body would hide.
-    const probe = parseUnit(
-      resolve(SRC, 'bootstrap', 'probe.ts'),
-      'const a = { async nudgeWorkspacePrune(taskId) { return } }\n' +
-        'const b = { async inverted(taskId) { if (runtime.taskExecutionModules.isTaskActive(taskId)) return await runtime.workspaceMaintenance.finalizeClaimedWorkspace(taskId) } }',
-    )
-    expect(methodStatements(probe, 'nudgeWorkspacePrune')).toEqual(['return'])
-    expect(methodStatements(probe, 'inverted')).toEqual([
-      'if(runtime.taskExecutionModules.isTaskActive(taskId))returnawaitruntime.workspaceMaintenance.finalizeClaimedWorkspace(taskId)',
-    ])
-    expect(methodStatements(probe, 'missing')).toBeNull()
   })
 
   test('negative controls: an extra claim port, a stray protocol step and a missing member are all seen', () => {

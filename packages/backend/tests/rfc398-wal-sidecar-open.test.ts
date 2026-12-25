@@ -6,13 +6,13 @@ import { useScopedEnv } from './helpers/scopedEnv'
 import { Database } from 'bun:sqlite'
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 import ts from 'typescript'
 import { DEFAULT_CONFIG } from '@agent-workflow/shared'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
-import { persistenceHead, persistencePostgresqlCatalogs } from '@/bootstrap/persistenceHead'
-import { composeLocalEpochSwitchDependencies } from '@/bootstrap/epochMigration'
-import { classifyRestoreArtifact } from '@/bootstrap/epochMigrationEntry'
+import { persistenceHead } from '@/bootstrap/persistenceHead'
+import { composeEpochSwitchMaterial } from '@/bootstrap/conversionRules'
+import { composeLocalEpochSwitchDependencies } from '@/modules/system-operations/composition/localEpochSwitch'
 import { openSqliteForRead } from '@/platform/persistence/sqlite/openForRead'
 import { openReadonlySqliteDatabase } from '@/platform/persistence/sqlite/readonlySqliteDatabase'
 import { quickCheckDbFile } from '@/platform/persistence/sqlite/integrity'
@@ -53,6 +53,8 @@ import type { ConversionTargetConnection } from '@/platform/persistence/migratio
 import { prepareEpoch2DatabaseProviderRuntime } from '@/platform/persistence/databaseProviderRuntime'
 import { writeGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
 import { preMigrationCopy } from './helpers/backups'
+import { databasesClosedBy } from './helpers/closedDatabases'
+import { epochOfBackup, operatedSwitch } from './helpers/epochSwitchProgram'
 import {
   planRestore,
   validateBackupForStage,
@@ -112,14 +114,15 @@ function publish(home: string) {
   })
 }
 function composition(home: string) {
-  return composeLocalEpochSwitchDependencies({
-    appHome: home,
-    config: DEFAULT_CONFIG,
-    env: {},
-    head: persistenceHead(),
-    catalogArtifacts: () => persistencePostgresqlCatalogs(),
-    sourceManifest: async () => manifest,
-  })
+  return composeLocalEpochSwitchDependencies(
+    composeEpochSwitchMaterial(),
+    operatedSwitch({
+      appHome: home,
+      config: DEFAULT_CONFIG,
+      env: {},
+      testSeams: { sourceManifest: async () => manifest },
+    }),
+  )
 }
 beforeAll(async () => {
   templates = mkdtempSync(join(tmpdir(), 'aw-rfc398-templates-'))
@@ -301,8 +304,8 @@ const simpleReaders: readonly [
   ],
   ['migration/target/connection', (f) => expect(sqliteTargetIsEmpty(f.path)).toBe(false)],
   [
-    'bootstrap/epochMigrationEntry',
-    async (f) => expect(await classifyRestoreArtifact(f.home)).toBe('epoch1'),
+    'local/restoreArtifactClassification',
+    async (f) => expect(await epochOfBackup(f.home)).toBe('epoch1'),
   ],
   [
     'sqliteMigrationSafetyBackup',
@@ -533,7 +536,7 @@ test('migration/target/admission reads the physical catalog without opening a wr
   f.unchanged()
 }, 30_000)
 
-test('bootstrap/epochMigration targetEvidence reads the target and empty-table decisions read a private snapshot', async () => {
+test('epochSwitch/targetEvidence reads the target and local/epochSwitchEmptyTables a private snapshot', async () => {
   const current = fixture('epoch2')
   const deps = composition(current.home)
   expect(
@@ -541,17 +544,26 @@ test('bootstrap/epochMigration targetEvidence reads the target and empty-table d
   ).toEqual({ state: 'active', activationReceiptDigest: null })
   current.unchanged()
   const legacy = fixture()
-  const decisions = await composition(legacy.home).resolveEmptyTables!({
-    source: {
-      kind: 'sqlite-file',
-      path: legacy.path,
-      pointerPath: join(legacy.home, 'pointer.json'),
-    },
-    decisions: [{ table: 'tasks', reason: 'RFC-398 empty-table read regression' }],
-    operationRoot: join(legacy.home, 'decision'),
+  const operationRoot = join(legacy.home, 'decision')
+  const closed = await databasesClosedBy(async () => {
+    const decisions = await composition(legacy.home).resolveEmptyTables!({
+      source: {
+        kind: 'sqlite-file',
+        path: legacy.path,
+        pointerPath: join(legacy.home, 'pointer.json'),
+      },
+      decisions: [{ table: 'tasks', reason: 'RFC-398 empty-table read regression' }],
+      operationRoot,
+    })
+    expect(decisions).toHaveLength(1)
+    expect(decisions[0]?.table).toBe('tasks')
   })
-  expect(decisions).toHaveLength(1)
-  expect(decisions[0]?.table).toBe('tasks')
+  // The snapshot is let go twice: by the copy that was made, and by the count that was made in it.
+  expect(
+    closed.map((path) =>
+      path.startsWith(operationRoot) ? 'snapshot' : relative(legacy.home, path),
+    ),
+  ).toEqual(['db.sqlite', 'snapshot', 'snapshot'])
   legacy.unchanged()
 }, 30_000)
 
@@ -586,7 +598,7 @@ const readOnlyAllowList = [
       'sourceAccess.sqlitePath is sqliteSourceReader.offlinePath(), a new VACUUM INTO snapshot.',
   },
   {
-    path: 'bootstrap/epochMigration.ts',
+    path: 'modules/system-operations/infrastructure/local/epochSwitchEmptyTables.ts',
     expression: 'new Database(snapshot.path, { readonly: true })',
     reason: 'captureLiveSqliteSnapshot just produced a non-WAL VACUUM INTO snapshot.',
   },

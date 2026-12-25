@@ -352,11 +352,8 @@ export const composeMaintenanceWorkerGraph = async (
     retentionPhases: composeRetentionSweepPhases(client),
     eventsArchiveStore: adapter.eventsArchiveStore,
     eventsArchiveContent: effects.eventsArchive,
-    storage: {
-      async run() {
-        return { ...(await adapter.storage.run()), ...(await adapter.contentMaintenance.run()) }
-      },
-    },
+    storage: adapter.storage,
+    content: adapter.contentMaintenance,
     databaseBackups: effects.databaseBackups,
     objectPublications: effects.objectPublications,
     logsDir: join(appHome, 'logs'),

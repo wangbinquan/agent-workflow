@@ -1,6 +1,6 @@
 import type { JsonObject } from '@/platform/contracts/json'
 import { DomainError } from '@/platform/errors/domainErrors'
-import { errorCode, errorText } from '@/platform/persistence/migration/errorText'
+import { errorCode, errorText } from '@/platform/errors/errorText'
 import { epochArtifactPath } from '@/platform/persistence/migration/run/paths'
 import { persistenceDialect } from '@/platform/persistence/nativeDialect'
 import type { EpochSwitchApplication } from '../../public/commands'

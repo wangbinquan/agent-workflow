@@ -5,7 +5,7 @@
 //    顶层名单盖住，没有人取的文件由「生产可达」盖住，取一个不存在的文件编译不过。
 // ② 冻结运行时在 runtime-management：任务运行时绑定与冻结算法零取 task-execution、取 runtime-management 自己的窄端口；编译期锁
 //    task-execution 的 `NodeRunRuntimePersistence` 可交给这个窄端口（组合层的交接不会漂移），两边的行记录类型双向相等。
-// ③ 铸行入口：唯一定义在 task-execution `infrastructure/legacyNodeRunMint.ts`。RFC-478：模块外唯一的读者 `services/task.ts`（延后仓库
+// ③ 铸行入口：唯一定义在 task-execution `infrastructure/singleNodeRunMint.ts`。RFC-478：模块外唯一的读者 `services/task.ts`（延后仓库
 //    准备）迁进 task-execution 后改取定义处的 `mintNodeRun` / `nextRetryIndex`，`mintNodeRun` 随之撤出 `public/operations`。
 // ④ `continuesClarifyLineage` 在 task-execution `domain/clarifyRules.ts`，agent 节点执行从那里取。
 // ⑤ `schedulerMintCause` 全仓只有一个定义（task-execution `application/resolveSchedulerRunRow.ts`）。
@@ -20,7 +20,7 @@ import type {
   FrozenTaskRuntimeRecord,
   TaskRuntimeFreezePersistence,
 } from '@/modules/runtime-management/application/ports/taskRuntimeFreezePersistence'
-import { mintNodeRun } from '@/modules/task-execution/infrastructure/legacyNodeRunMint'
+import { mintNodeRun } from '@/modules/task-execution/infrastructure/singleNodeRunMint'
 import { importEdges, sourceUnit } from './architecture/census'
 const SRC = resolve(import.meta.dir, '..', 'src')
 const BINDINGS = 'modules/runtime-management/infrastructure/local/taskAgentRuntimeBindings.ts'
@@ -88,7 +88,7 @@ describe('RFC-468 —— 铸行入口归 task-execution', () => {
     const preparation = read(
       'modules/task-execution/infrastructure/deferredRepositoryPreparation.ts',
     )
-    expect(preparation).toContain("import { mintNodeRun } from './legacyNodeRunMint'")
+    expect(preparation).toContain("import { mintNodeRun } from './singleNodeRunMint'")
     expect(preparation).toContain("import { nextRetryIndex } from '../application/nextRetryIndex'")
     expect(preparation).not.toContain('@/modules/task-execution/public/')
     expect(preparation).not.toContain('@/services/nodeRunMint')

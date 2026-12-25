@@ -52,7 +52,6 @@ export {
   createAuthorityRealtimeTopic,
   createObservationRealtimeTopic,
   createPresenceRealtimeTopic,
-  type ObservationRealtimeTopic,
   type RealtimeWebSocketTopics,
 } from './infrastructure/realtimeTopics'
 

@@ -27,7 +27,7 @@ describeEachProvider('RFC-396 durable Case work requests', (harness) => {
     await ensureDigitalEmployeeAgentTemplates(f.tasks.resourceCatalog.digitalEmployeeAgentTemplates)
     await f.employee.platformTools.load()
     await module.maintenance.ready()
-    await f.employee.initializeGraph()
+    await f.employee.ready()
     await f.employeeInput.integration.eventCenter.initialize()
     // The current build executes only the newest graph revision; a fresh database registers no
     // older one, so the job and employee follow the built-in constants (RFC-628 moved them to @3).

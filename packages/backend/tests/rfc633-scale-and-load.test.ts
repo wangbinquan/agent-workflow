@@ -496,7 +496,7 @@ describeEachProvider('RFC-633 T19 scale, sustained-load and calibration', (harne
             return { ok: false, code: 'observation-fixture-no-model', message: 'no model here' }
           },
         },
-        schedule: async () => 'manual',
+        configuration: { read: async () => ({}) },
         clock: currentClock,
         report: (error) => {
           console.error('[rfc633-t19 report]', error)
@@ -749,15 +749,9 @@ describeEachProvider('RFC-633 T19 scale, sustained-load and calibration', (harne
 
         // Start the REAL composed projection jobs (`hint-merger`, `projection`, `version-poller`).
         const store = createProjectionStore(db)
-        const drainJob = observation.projection.executionJobs.find(
-          (j) => j.id === 'observation-projection',
-        )!
-        const mergerJob = observation.projection.instanceJobs.find(
-          (j) => j.id === 'observation-hint-merger',
-        )!
-        const pollerJob = observation.projection.instanceJobs.find(
-          (j) => j.id === 'observation-version-poller',
-        )!
+        const drainJob = observation.projection.executionJobs.projection
+        const mergerJob = observation.projection.instanceJobs.hintMerger
+        const pollerJob = observation.projection.instanceJobs.versionPoller
 
         const frames: { at: number; frame: ObservationWsMessage }[] = []
         let latestAllVersion = (await store.versions()).get('all') ?? 0
@@ -1021,9 +1015,7 @@ describeEachProvider('RFC-633 T19 scale, sustained-load and calibration', (harne
         // actually discover, mark, and re-project tasks before draining back to 0.
         await store.setState(PROJECTION_STATE_KEYS.drainedAt, NOW - 30 * MINUTE, NOW)
         await store.setState(PROJECTION_STATE_KEYS.reviewedTo, NOW, NOW)
-        const restartedDrain = restartedJobs.executionJobs.find(
-          (j) => j.id === 'observation-projection',
-        )!
+        const restartedDrain = restartedJobs.executionJobs.projection
         restartedDrain.start()
         try {
           // Wait until startup marks + 1h age-review marks have run AND drained cleanly to 0.

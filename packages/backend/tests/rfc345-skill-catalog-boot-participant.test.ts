@@ -43,7 +43,7 @@ describe('RFC-345 provider-owned Skill Catalog boot participant', () => {
     const participants = source('public/participants.ts')
     const contract = participants.slice(
       participants.indexOf('export interface SkillCatalogBootParticipant'),
-      participants.indexOf('export interface DemoResourceCatalogSeedMarkerContext'),
+      participants.indexOf('declare const taskExecutionResourceSnapshotInTxBrand'),
     )
     const application = source('application/skills/skillCatalogBootParticipant.ts')
     const brands = source('domain/participantBrands.ts')

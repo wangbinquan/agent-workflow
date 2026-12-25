@@ -4803,7 +4803,7 @@ CI 把 backend 分成四片、跑在干净 checkout 上，所以这个顺序在 
 而它们的名字恰好也不命中词汇表。实测 11 处（判据：被等值断言 + 文件本身会扫仓）：
 
 - `tests/scheduler-audit-s10-async-transaction-decorative.test.ts` — `EXPECTED_ASYNC_TX_SITES`、`RAW_TRANSACTION_SITES`
-- `tests/scheduler-audit-s14-tasks-status-blind-write-inventory.test.ts` — `NON_STATUS_UPDATE_TASKS_SNAPSHOT`
+- `tests/scheduler-audit-s14-tasks-status-blind-write-inventory.test.ts` — `NON_STATUS_UPDATE_TASKS_SNAPSHOT`（RFC-739 换成按类型认的清单 `tests/helpers/directWrites.ts`，文件已不在）
 - `tests/rfc321-repository-publication-ratchet.test.ts` — `CALL_SITE_SUBJECTS`（文件名里就写着 ratchet，本身却没被棘轮盯住）
 - `tests/rfc199-workflow-writer-inventory.test.ts` — `EXPECTED_WRITERS`
 - `tests/test-suite-policy.test.ts` — `REQUIRED_GATE_ACTIVATIONS`
@@ -5932,6 +5932,44 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
 
 另有五样本该有人调用、却没有接上的能力，见 `design/RFC-735-unread-names-and-guard-register/design.md` §7。
 
+## RFC-735 记下而没有归处的几件事（2026-12-24 由 RFC-739 归到这里，未处置）
+
+第二次收口对账指出它们只写在 RFC-735 的设计里，没有人接。前两条用户看得见，要先定产品行为；后两条谁动到那里谁一起做：
+
+1. **插件的“升级”不管有没有新版本，总是重新安装一遍。** `modules/resource-catalog/application/plugins/pluginApplication.ts` 的 `upgrade` 等了
+   `installer.checkForUpdate` 的结果却不用，接着照样重新解析、安装、发布一份。没有新版本时，点“升级”的人也要等一次完整的安装。要定的是：没有新版本就直接回答
+   “已经是最新”，还是保留“重装一遍”（它也能救一份装坏了的）。
+2. **记忆审批队列里的“对比”从来不出现。** 按钮只在候选写着它要取代哪一条时才显示（`packages/frontend/src/components/memory/MemoryApprovalQueue.tsx` 的 `supersedesId`），
+   而蒸馏写候选时这一格恒为空（`modules/memory/application/distill/memoryDistiller.ts`、`infrastructure/memoryDistillWorkStore.ts`），到批准那一刻才写。要定的是：蒸馏时就把要取代的那一条
+   记下来，还是把按钮与对比弹窗拿掉。
+3. **`webhook` 这一种启动来源没有人再构造**（`modules/task-execution/public/commands.ts` 的 `ExecutionInvoker`，与 `findByOrigin` 按它查的条件）：事件中心之后任务都以 `event` 起，
+   旧任务的两列照读。归下一次动启动合同的 RFC。
+4. **每个带聚合节点的扇出，为两个只有测试在读的字段多查一次**（`modules/task-execution/application/ports/runSelection.ts` 的 `aggregatorInputs`、`aggregatorInputEvidence`）。
+   冻结的预言里也写着这两个字段，去掉时比较的范围要一起收。归下一次动扇出读取的 RFC。
+
+**结构上的余项**，没有一样影响行为，所以不另立 RFC：谁改到那个文件，谁把那一处一起收掉。
+
+- 205 个在生产里从来没有人给过值的可选成员（量法写在 RFC-735 design §7）。读它的地方写着 `x?.…` 时，漏接的线就是这个样子；其中二十来个是产品用不到的能力。
+- `infrastructure/` 里 14 处“没给就用本机的实现”。装配这一层已经由 `rfc521` 看着，适配器自己还没有。
+- `packages/shared` 里 173 个没有读者的导出，168 个是跟着校验规则一起写出来的类型名。
+- 守卫登记表之外，134 个名字里看不出、做的却是守卫的事的测试；单元测试注释里还有一千多处旧位置。
+- 工作流编辑器正在保存时被改成只读，那一次拒绝不能说成“工作流可能已删除”：只有 `packages/frontend/tests/rfc324-editor-readonly-source-lock.test.ts` 的文字看着，缺一条单元用例。
+  （RFC-735 说编辑器的只读、任务房间的滚动与抽屉都只有文字锁，那只对单元测试成立：端到端用例 `rfc324-graded-grants`、`rfc229-workgroup-message-quotes` 与夜跑的
+  `rfc319-workgroup-room-and-delivery` 看着它们。）
+
+## 自动升级过的安装搬家或复制之后，换库留下的记录仍指着原来的目录（2026-12-25 实跑得出，未处置）
+
+换库的日志记的是当时的绝对路径。`packages/backend/src/modules/system-operations/application/epochSwitch/session.ts` 的 `epochLocalPath` 只为托管作业与从旧归档恢复的安装换算到今天的位置；
+单机自动升级的（v0.19.2 及更早升上来，SQLite），旧库文件与内容文件都照旧路径去找。拿一个真的从 v0.19.2 升级过的安装试，RFC-739 之前的程序也一样：
+
+- **安装目录改名或搬到别处之后，恢复备份会失败**：`restore failed: v3-retained-source-missing`。恢复之前要先了结那次换库、收走旧库文件
+  （`infrastructure/epochSwitch/pointerReplacement.ts` → `sourceRetention.ts`），它到原来的目录里去找。
+- **把安装复制一份、原目录还在时，在副本里恢复备份，会把原安装留着的旧库文件（`db.sqlite`）搬进副本**。原安装照常运行，但再也退不回去，要重读旧库的追溯也答不出。
+- `db migration trace` 遇到要重读旧库的行，以 `unable to open database file` 收场；收据就能回答的行不受影响。
+
+改法：记下的路径在当时的安装目录之下时，换算到今天的安装目录；凡是取用那次换库记下的路径的地方（冻结、收走旧库、追溯、内容）都经同一个函数。
+旧库的水印与内容的摘要照样核对，指错了仍会被拒。
+
 ## RFC-317 的 79 条小问题，复核后仍成立的 34 条（2026-12-23）
 
 一条页面可见：从模板开始的选择框方向键没有反应（FE-05）。其余 33 条今天无害。逐条的位置与“什么时候会疼”在
@@ -6194,7 +6232,7 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
 
 - **PostgreSQL 旧 epoch 逻辑备份经生产入口的单条整链**：SQLite 已有整链用例（`rfc395-restore-epoch-routing` 的 AC-7）。PostgreSQL 目前分段覆盖：
   真实逻辑备份 / 托管备份读者在 `rfc395-v3-source-access`，转换与激活在 `rfc395-v3-switch-providers`，真实实例在托管 T19。
-  待补：在 PostgreSQL 上装冻结 epoch-1 schema 并写入业务行，用冻结的逻辑导出器产出备份；当前安装另放不同的行；经 `composeLocalEpochSwitch`
+  待补：在 PostgreSQL 上装冻结 epoch-1 schema 并写入业务行，用冻结的逻辑导出器产出备份；当前安装另放不同的行；经 `composeLocalEpochSwitchDependencies`
   （目标与 scratch 走 URL 环境变量）`restoreBackup → run → verify → complete` 后，从新代次读出备份里的行。
 - **单条双 provider 连续用户旅程**（AC-9）：各段都有双 provider 的真实链路用例（清单见 RFC-395 plan），连续旅程由编译后二进制上的 e2e（SQLite）承担。
   待补：用确定性执行器在同一任务上走完 启动 → 执行 → 等待人工 → 作答 → 完成 → 回滚 / 重试 → 历史查询 → 导出，断言任务状态、run 身份与 seq、
@@ -6267,7 +6305,7 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
 - **根因**（读码，另由一名只读检视者独立复核；当时没有实跑复现，2026-12-25 已用用例与演练复现，见处置）：`marks.mark(change, reason, tx)` 带着调用方的事务时也无条件唤醒投影排空循环
   （`packages/backend/src/modules/run-observability/application/projection/marks.ts:74-80`）。循环的续体与事务体排在同一条微任务队列里：循环醒来先刷提示
   （`application/projection/jobs.ts:543` → `marks.ts:177-191`），发出一条事务外的读（任务的祖先，`packages/backend/src/modules/task-execution/infrastructure/processTaskFacts.ts:954-960`），
-  这时调用方的事务还没提交，被 `guardForeignStatements` 打掉。带 `tx` 的生产调用方只有一处，`packages/backend/src/bootstrap/daemonSession.ts:470-478` 的 `markStatistics`，
+  这时调用方的事务还没提交，被 `guardForeignStatements` 打掉。带 `tx` 的生产调用方只有一处，`packages/backend/src/modules/run-observability/composition/runObservation.ts:431-436` 的 `markTasks`（写这条时在装配根的 `markStatistics` 里，RFC-739 搬了过来），
   它在提交之后已经唤醒了一次，事务里那次是多余的。属 `docs/dev-gotchas.md`「SQLite 统一事务的『旁观者』」一节讲的那一类；错误文案里“事务体 await 了非数据库操作”
   对本例不成立（全日志没有 `[db-tx] … yielded` 记录）。
 - **后果**：不丢数据。失败的提示 id 全部放回（`marks.ts:200-204`），合并器 100 毫秒后再刷；开着的那笔事务照常提交。演练留下的备份库里全部 6 个单元

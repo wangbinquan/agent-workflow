@@ -62,7 +62,7 @@ import {
   splitAppClusteredChunks,
 } from '../../../scripts/ci/run-backend-shard'
 import { openDb } from './helpers/sqliteDatabase'
-import { loadSqliteSourceManifestWithOptionalTestCache } from '@/bootstrap/epochMigration'
+import { loadSqliteSourceManifestWithOptionalTestCache } from '@/platform/persistence/migration/freeze/sqliteSourceManifest'
 import {
   persistenceCatalogCache,
   persistenceHead,
@@ -306,13 +306,12 @@ describe('RFC-704 Wave 1: scheduling, cold-boot elimination, full-channel poolin
       rmSync(cacheDir, { recursive: true, force: true })
     }
 
-    // Lock poll intervals tightened to 200ms.
+    // Lock poll intervals tightened to 200ms: the waits, and the timer that asks while the session lasts.
     const lockSrc = readRepoFile(
       'packages/backend/src/modules/system-operations/infrastructure/local/autoUpgradeSessionLock.ts',
     )
-    const autoSrc = readRepoFile('packages/backend/src/bootstrap/epochMigrationAuto.ts')
-    expect(lockSrc).toContain('200')
-    expect(autoSrc).toContain('200')
+    expect(lockSrc).toContain('await Bun.sleep(200)')
+    expect(lockSrc).toContain('intervalMs: 200,')
   }, 30_000)
 
   test('T1c: shared partitionBackendCoreExecutionChannels powers windows-platform and contract fast-path', () => {

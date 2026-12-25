@@ -6,8 +6,11 @@
  * chooses the next work item. A daemon restart therefore resumes from the
  * stores instead of from a timer callback.
  */
+import type { Logger } from '@/platform/logging/logger'
 
 export interface DigitalEmployeeOsWorkerDependencies {
+  /** Hears of a cycle that used up its steps: there may be more to do than one cycle can. */
+  readonly log: Pick<Logger, 'warn'>
   readonly runtime: {
     runOneOutbox(): Promise<'completed' | 'retried' | 'idle'>
     /** RFC-368 T8 —— Reaction 派发臂（取代 outbox 的 `execution-launch`）。 */
@@ -80,7 +83,7 @@ export async function runDigitalEmployeeOsCycle(
     }
     if (!progressed) break
   }
-  return {
+  const result: DigitalEmployeeOsCycleResult = {
     steps,
     deliveries,
     plannedRounds,
@@ -97,4 +100,7 @@ export async function runDigitalEmployeeOsCycle(
         channelResults >
       0,
   }
+  if (steps >= maxSteps)
+    deps.log.warn('digital employee OS reached its bounded step budget', { ...result })
+  return result
 }

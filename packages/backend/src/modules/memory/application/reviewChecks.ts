@@ -98,7 +98,7 @@ function requireSource(available: boolean) {
 export function createReviewChecks(deps: CheckDependencies) {
   async function get(actor: Actor, id: string) {
     const row = await deps.store.byId(id)
-    if (!row || !(await deps.visible(actor, row.sources[0]!.taskId)))
+    if (!row || !(await deps.runs.visible(actor, row.sources[0]!.taskId)))
       throw new NotFoundError('review-check-not-found', 'Check unavailable')
     return row
   }
@@ -134,7 +134,7 @@ export function createReviewChecks(deps: CheckDependencies) {
         other.id === row.id ||
         other.destination === row.id ||
         row.destination === other.id ||
-        !(await deps.visible(actor, other.sources[0]!.taskId))
+        !(await deps.runs.visible(actor, other.sources[0]!.taskId))
       )
         continue
       for (const t of other.trials) {
@@ -170,14 +170,14 @@ export function createReviewChecks(deps: CheckDependencies) {
     const relationOf = trialRelations(row, origin?.sources ?? null)
     const digests = new Map<string, string | null>()
     for (const trial of row.trials) {
-      if (!(await deps.visible(actor, trial.target.taskId))) continue
+      if (!(await deps.runs.visible(actor, trial.target.taskId))) continue
       const key = checkDigest([trial.target.taskId, trial.target.paths])
       if (!digests.has(key))
         digests.set(
           key,
-          await deps
+          await deps.runs
             .target(actor, trial.target)
-            .then((t) => t.digest)
+            .then((current) => current.target.digest)
             .catch(() => null),
         )
       const { currentRelation, automaticRelation, relationHistory } = relationOf(trial)
@@ -191,7 +191,7 @@ export function createReviewChecks(deps: CheckDependencies) {
     }
     const sources = []
     for (const source of row.sources)
-      if (await deps.visible(actor, source.taskId)) sources.push(source)
+      if (await deps.runs.visible(actor, source.taskId)) sources.push(source)
     const handoffs = await Promise.all(
       row.handoffs.map(async (h) =>
         h.kind === 'memory' && h.reference
@@ -201,7 +201,7 @@ export function createReviewChecks(deps: CheckDependencies) {
     )
     const encounters = []
     for (const e of row.encounters)
-      if (await deps.visible(actor, e.targetTaskId)) encounters.push(e)
+      if (await deps.runs.visible(actor, e.targetTaskId)) encounters.push(e)
     return {
       ...checkSummary(row),
       ...(originalFor
@@ -253,14 +253,14 @@ export function createReviewChecks(deps: CheckDependencies) {
         continue
       if ((input.filter === 'disabled' || input.filter === 'merged') && row.status !== input.filter)
         continue
-      if (!(await deps.visible(actor, summary.source.taskId))) continue
+      if (!(await deps.runs.visible(actor, summary.source.taskId))) continue
       if (input.filter === 'pending') {
         if (!row.trials.length) continue
         const origin = await trialOrigin(row, byId)
         const relationOf = trialRelations(row, origin?.sources ?? null)
         const trials: ReviewTrial[] = []
         for (const t of row.trials) {
-          if (await deps.visible(actor, t.target.taskId))
+          if (await deps.runs.visible(actor, t.target.taskId))
             trials.push({ ...t, currentRelation: relationOf(t).currentRelation })
         }
         if (
@@ -369,7 +369,7 @@ export function createReviewChecks(deps: CheckDependencies) {
     return detail(actor, id)
   }
   async function requireVisibleTarget(actor: Actor, taskId: string) {
-    if (!(await deps.visible(actor, taskId))) throw new ForbiddenError()
+    if (!(await deps.runs.visible(actor, taskId))) throw new ForbiddenError()
   }
   async function encounter(
     actor: Actor,
@@ -417,7 +417,7 @@ export function createReviewChecks(deps: CheckDependencies) {
   async function designTargets(actor: Actor, id: string, term: string) {
     const row = await get(actor, id)
     requireManager(actor, row)
-    return (await deps.designTargets?.(actor, row.repoId, term)) ?? []
+    return deps.designTargets(actor, row.repoId, term)
   }
   async function action(actor: Actor, id: string, input: ReviewCheckAction) {
     if (input.action === 'shown' || input.action === 'selected') {
@@ -468,7 +468,7 @@ export function createReviewChecks(deps: CheckDependencies) {
           )
         const design =
           input.watch &&
-          (await deps.watchDestination?.(
+          (await deps.watchDestination(
             actor,
             row.repoId,
             input.watch,
@@ -526,7 +526,7 @@ export function createReviewChecks(deps: CheckDependencies) {
       requireSource(await exact(actor, row))
       const method = revisionOf(row, input.expectedRevision).content.method
       if (method.kind === 'workflow') {
-        const choice = await deps.method(actor, method.workflow)
+        const { method: choice } = await deps.runs.method(actor, method.workflow)
         if (choice.limitations.length)
           throw new ValidationError(
             'review-method-unavailable',
@@ -632,12 +632,13 @@ export function createReviewChecks(deps: CheckDependencies) {
         'Check the unknown receipt before starting a new attempt',
         { trialId: unknown.id },
       )
-    const frozen = await deps.snapshot?.(actor, input.target)
-    const target = frozen?.target ?? (await deps.target(actor, input.target))
+    const { target, files } = await deps.runs.target(actor, input.target)
     const method = content.method
     const limitations = [...target.limitations]
     const executionMethod =
-      method.kind === 'workflow' ? await deps.method(actor, method.workflow) : undefined
+      method.kind === 'workflow'
+        ? (await deps.runs.method(actor, method.workflow)).method
+        : undefined
     if (executionMethod) {
       limitations.push(...executionMethod.limitations)
       if (!target.files.length) limitations.push('files-required')
@@ -654,7 +655,7 @@ export function createReviewChecks(deps: CheckDependencies) {
     {
       const key = targetKey({ revision: input.revision, target })
       for (const trial of [...row.trials].reverse()) {
-        if (targetKey(trial) === key && (await deps.visible(actor, trial.target.taskId))) {
+        if (targetKey(trial) === key && (await deps.runs.visible(actor, trial.target.taskId))) {
           priorTrials++
           if (relationHistory.length) prior ??= trial
         }
@@ -664,7 +665,7 @@ export function createReviewChecks(deps: CheckDependencies) {
       target,
       priorTrials,
       ...(executionMethod ? { executionMethod } : {}),
-      ...(frozen ? { files: frozen.files } : {}),
+      files,
       ...(prior ? { priorTrialId: prior.id } : {}),
       methodDigest: method.kind === 'workflow' ? method.workflow.digest : checkDigest(method),
       relation,
@@ -692,7 +693,7 @@ export function createReviewChecks(deps: CheckDependencies) {
     const trialId = id + '~' + ulid()
     const run =
       plan.method.kind === 'workflow'
-        ? await deps.prepare(actor, input, plan.method.workflow, plan.input, trialId)
+        ? await deps.runs.planTrial(actor, input, plan.method.workflow, plan.input, trialId)
         : null
     if (run && run.target.digest !== input.targetDigest)
       throw new ConflictError('review-reselect-target', 'Candidate changed during preparation')
@@ -783,7 +784,7 @@ export function createReviewChecks(deps: CheckDependencies) {
     const trial = trialOf(row, trialId)
     if (
       (trial.requestedBy !== actor.user.id && !canManage(actor, row)) ||
-      !(await deps.visible(actor, trial.target.taskId))
+      !(await deps.runs.visible(actor, trial.target.taskId))
     )
       throw new ForbiddenError()
     if ('classification' in input && input.classification === 'new-finding') {
@@ -863,7 +864,7 @@ export function createReviewChecks(deps: CheckDependencies) {
         for (const [trialId, intent] of Object.entries(row.intents)) {
           if (reviewReceiptSettled(intent.receipt.state)) continue
           try {
-            const result = await deps.reconcile(intent)
+            const result = await deps.runs.reconcile(intent)
             if (checkDigest(intent.receipt) === checkDigest(result)) continue
             await deps.store.update(id, (record) => {
               const run = record.intents[trialId]!
@@ -899,7 +900,7 @@ export function createReviewChecks(deps: CheckDependencies) {
         !latest?.confirmed ||
         latest.effective === 'unverified' ||
         selected.receipt.state !== 'completed' ||
-        !(await deps.visible(actor, selected.target.taskId)) ||
+        !(await deps.runs.visible(actor, selected.target.taskId)) ||
         (latest.effective === 'new-finding' &&
           (!origin ||
             trialRelations(row, origin.sources)(selected).currentRelation !== 'independent'))

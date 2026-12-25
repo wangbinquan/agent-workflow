@@ -4,9 +4,10 @@
 //
 // The daemon TOKEN actor is the '__system__' user; seeding the task with
 // ownerUserId='__system__' makes it the owner so the member/visibility gates
-// pass (member-vs-non-member ACL itself is covered by the RFC-099 taskCollab
-// tests; a source-level assertion below locks that the write path is
-// requireTaskMember-gated). Locks: GET map shape, set stop/continue happy paths +
+// pass (who counts as a member is covered by the RFC-099 taskCollab tests; a case
+// below locks that somebody who only sees the task cannot set the toggle: until
+// RFC-739 it looked for a name in the route's source, which stayed there with the
+// check gone). Locks: GET map shape, set stop/continue happy paths +
 // persistence, non-asking-node → 422, invalid directive → 422, missing task → 404,
 // contract-registry registration.
 
@@ -14,8 +15,11 @@ import { taskFixture, workflowFixture } from './helpers/model'
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import type { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
+import { buildActor } from './helpers/auth/actor'
 import { getNodeClarifyDirective } from './helpers/clarifyDirectives'
+import { mountTaskClarifyDirectiveRoutes } from '@/modules/collaboration/inbound/http/taskClarifyDirectiveRoutes'
+import { errorHandler } from '@/platform/http/errorResponse'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { ProviderHarness } from './helpers/eachProvider'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
@@ -168,21 +172,51 @@ describe('RFC-122 clarify-directive route', () => {
     })
   })
 
-  test('write path is member-gated + registered in the contract registry', () => {
-    const routeSrc = readFileSync(
-      resolve(
-        import.meta.dir,
-        '..',
-        'src',
-        'modules',
-        'collaboration',
-        'inbound',
-        'http',
-        'taskClarifyDirectiveRoutes.ts',
-      ),
-      'utf8',
-    )
-    expect(routeSrc).toContain('requireTaskMember')
+  test('somebody who sees the task without taking part in it reads the toggle and cannot set it', async () => {
+    const reader = buildActor({
+      user: {
+        id: 'u_reader',
+        username: 'reader',
+        displayName: 'Reader',
+        role: 'user',
+        status: 'active',
+      },
+      source: 'session',
+      additionalPermissions: ['tasks:read:all'],
+    })
+    const written: unknown[] = []
+    const appFor = (actorRole: 'user' | null) => {
+      const app = new Hono()
+      app.use('*', async (c: Context, next) => {
+        c.set('actor', reader)
+        await next()
+      })
+      app.onError(errorHandler)
+      mountTaskClarifyDirectiveRoutes(app, {
+        operations: {
+          resolveAccess: async () => ({ workflowSnapshot: SNAPSHOT, actorRole }),
+          list: async () => [{ nodeId: 'questioner', directive: 'stop' }],
+          set: async (input) => void written.push(input),
+        },
+      })
+      return app
+    }
+
+    const read = await appFor(null).request('/api/tasks/task1/clarify-directives')
+    expect(await read.json()).toEqual({ questioner: 'stop' })
+    const refused = await post(appFor(null), 'task1', 'selfAgent', { directive: 'stop' })
+    expect(refused.status).toBe(403)
+    expect(await refused.json()).toMatchObject({ code: 'not-task-member' })
+    expect(written).toEqual([])
+
+    const accepted = await post(appFor('user'), 'task1', 'selfAgent', { directive: 'stop' })
+    expect(accepted.status).toBe(200)
+    expect(written).toEqual([
+      { taskId: 'task1', nodeId: 'selfAgent', directive: 'stop', setBy: 'u_reader' },
+    ])
+  })
+
+  test('both routes are registered in the contract registry', () => {
     const registry = readFileSync(resolve(import.meta.dir, 'contracts', 'registry.ts'), 'utf8')
     expect(registry).toContain("path: '/api/tasks/:id/clarify-directives'")
     expect(registry).toContain("path: '/api/tasks/:id/nodes/:nodeId/clarify-directive'")

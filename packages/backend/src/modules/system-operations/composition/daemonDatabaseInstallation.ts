@@ -15,13 +15,16 @@ import {
   type EpochBootConfiguration,
 } from '../application/epochBootAdmission'
 import type { SchemaHistoryRuntime } from '@/platform/persistence/schema/history/runtime'
-import { readEpochBootFactsForConfig } from './epochBootAdmission'
+import { readEpochBootFactsForConfig } from '../infrastructure/epochSwitch/bootAdmission'
 import {
   prepareDaemonDatabaseProviderForBoot,
   type DaemonDatabaseBootPreparation,
   type DaemonDatabaseInstallationPort,
   type PreparedDaemonDatabase,
 } from './daemonDatabase'
+
+/** The upgrade runs in a child of the daemon: the process that serves never loads the converter. */
+export { runAutoUpgradeChild } from '../infrastructure/local/autoUpgradeChild'
 
 export interface DaemonDatabaseAdmissionInput {
   /** The configuration the daemon has read at this point of its boot. */

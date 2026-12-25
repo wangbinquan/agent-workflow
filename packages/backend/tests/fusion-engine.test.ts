@@ -1,3 +1,4 @@
+import { recordedLog } from './helpers/recordedLog'
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
 import { createMemoriesRealtimeTopic } from '@/modules/memory/composition'
 import { nodeRunFixtureColumns } from './helpers/model/nodeRun'
@@ -984,7 +985,7 @@ describe('RFC-170 T6 F9 — recoverFusionDecisions (crash recovery)', () => {
       authorUserId: '__system__',
       createdAt: Date.now(),
     })
-    const r = await recoverFusionDecisions(h.deps.operations.persistence)
+    const r = await recoverFusionDecisions(h.deps.operations.persistence, recordedLog())
     expect(r.rolledForward).toBe(1)
     expect(rawStatus('fz-fwd')).toBe('done')
   }, 60_000)
@@ -1011,7 +1012,7 @@ describe('RFC-170 T6 F9 — recoverFusionDecisions (crash recovery)', () => {
         createdAt: Date.now(),
       })
     }
-    const r = await recoverFusionDecisions(h.deps.operations.persistence)
+    const r = await recoverFusionDecisions(h.deps.operations.persistence, recordedLog())
     expect(r.rolledForward).toBe(0)
     expect(r.rolledBack).toBe(1)
     expect(rawStatus('fz-duplicate')).toBe('failed')
@@ -1037,7 +1038,7 @@ describe('RFC-170 T6 F9 — recoverFusionDecisions (crash recovery)', () => {
       authorUserId: '__system__',
       createdAt: Date.now(),
     })
-    const r = await recoverFusionDecisions(h.deps.operations.persistence)
+    const r = await recoverFusionDecisions(h.deps.operations.persistence, recordedLog())
     expect(r.rolledForward).toBe(0)
     expect(r.rolledBack).toBe(1)
     expect(rawStatus('fz-applied-mismatch')).toBe('failed')
@@ -1045,21 +1046,21 @@ describe('RFC-170 T6 F9 — recoverFusionDecisions (crash recovery)', () => {
 
   test("'applying' with NO committed version rolls BACK to failed", async () => {
     seedFusion('fz-back', { status: 'applying', currentTaskId: null })
-    const r = await recoverFusionDecisions(h.deps.operations.persistence)
+    const r = await recoverFusionDecisions(h.deps.operations.persistence, recordedLog())
     expect(r.rolledBack).toBe(1)
     expect(rawStatus('fz-back')).toBe('failed')
   }, 60_000)
 
   test("'running' with currentTaskId=null (reject that never attached) → failed", async () => {
     seedFusion('fz-rej', { status: 'running', currentTaskId: null })
-    const r = await recoverFusionDecisions(h.deps.operations.persistence)
+    const r = await recoverFusionDecisions(h.deps.operations.persistence, recordedLog())
     expect(r.rejectFailed).toBe(1)
     expect(rawStatus('fz-rej')).toBe('failed')
   }, 60_000)
 
   test('a normal running fusion (task in flight) is NOT touched', async () => {
     seedFusion('fz-live', { status: 'running', currentTaskId: 'task-live' })
-    const r = await recoverFusionDecisions(h.deps.operations.persistence)
+    const r = await recoverFusionDecisions(h.deps.operations.persistence, recordedLog())
     expect(r.rolledForward + r.rolledBack + r.rejectFailed).toBe(0)
     expect(rawStatus('fz-live')).toBe('running')
   }, 60_000)

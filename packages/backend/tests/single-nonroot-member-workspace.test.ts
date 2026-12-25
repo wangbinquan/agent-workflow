@@ -334,6 +334,14 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
           expect(task.worktreePath).toContain(join('worktrees', 'group'))
         const binding = createTestIsolationBinding({
           appHome,
+          task: {
+            id: task.id,
+            repos: task.repos.map((repo) => ({
+              ...repo,
+              repoPath: repoRef(repo.repoPath),
+              worktreePath: wsRef(repo.worktreePath),
+            })),
+          },
           persistence: createTaskExecutionPersistence(harness.db, {
             terminalWorkspacePrune: neverPruneTerminalWorkspaces,
             humanGateOpen: composeHumanGateOpenParticipantFactory(),
@@ -356,11 +364,6 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
           writeSem,
           taskId: task.id,
           isoKeyRunId: runId,
-          canonRepos: task.repos.map((repo) => ({
-            ...repo,
-            repoPath: repoRef(repo.repoPath),
-            worktreePath: wsRef(repo.worktreePath),
-          })),
         })
         cleanup.push(() => discardNodeIso(bindIsolationCleanup(), handle))
         const childId = ulid()

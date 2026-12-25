@@ -35,7 +35,7 @@ export interface DaemonProviderSessionComposeInput extends DeploymentSessionSele
   /** RFC-698: the daemon's OIDC login flow table; both provider sessions of one daemon start receive the same one. */
   readonly oidcLoginFlows: DaemonApplicationInput['oidcLoginFlows']
   /** Reported when a background handle fails to start on activation. */
-  readonly onExecutionActivationFailure?: (error: unknown) => void
+  readonly onExecutionActivationFailure: (error: unknown) => void
   readonly dbVersion: number
   readonly migrationAdmission: DatabaseMigrationAdmission
   readonly sourceWriteWindow: DatabaseSourceWriteWindow

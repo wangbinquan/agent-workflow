@@ -356,7 +356,12 @@ export function epochRunArtifacts(
     get: (name, digest) => port.get(prefix + name, digest),
   }
 }
-export function epochLocalPath(session: EpochSwitchSession, path: string): string {
+/** What it takes to find the files an operation recorded: its journal, and the copy its artifact store keeps of a backup. */
+export type EpochRecordedFiles = Pick<EpochSwitchSession, 'journal' | 'materializedBackupRoot'> & {
+  readonly deps: Pick<EpochSwitchDependencies, 'journal'>
+}
+/** Where a recorded path is today. The installation, or the worker of a hosted job, may have moved since. */
+export function epochLocalPath(session: EpochRecordedFiles, path: string): string {
   const p = session.journal.payload
   if (
     session.materializedBackupRoot &&
@@ -371,7 +376,7 @@ export function epochLocalPath(session: EpochSwitchSession, path: string): strin
     ? path
     : relocateEpochPath(path, p.operationId, session.deps.journal.operationRoot(p.operationId))
 }
-export function epochContentRoot(session: EpochSwitchSession): ContentRootSpec {
+export function epochContentRoot(session: EpochRecordedFiles): ContentRootSpec {
   const root = session.journal.payload.inputs.contentRoot!
   return {
     ...root,
@@ -382,7 +387,7 @@ export function epochContentRoot(session: EpochSwitchSession): ContentRootSpec {
   }
 }
 export function epochContentManifest(
-  session: EpochSwitchSession,
+  session: EpochRecordedFiles,
   manifest: FreezeContentManifest,
 ): FreezeContentManifest {
   return { ...manifest, roots: manifest.roots.map((root) => epochLocalPath(session, root)) }
@@ -399,13 +404,20 @@ export async function materializeEpochArtifacts(
   }
   for (const reference of journal.payload.artifacts ?? [])
     await artifacts.get(reference.name, reference.digest)
-  if (journal.payload.source.location.kind === 'backup' && deps.materializeBackup) {
-    const bytes = await deps.journal.readArtifact(journal.payload.operationId, 'inputs/backup.json')
-    if (!bytes) throw new EpochSwitchError('v3-backup-input-missing')
-    const input = JSON.parse(Buffer.from(bytes).toString('utf8')) as { digest: string }
-    return (await deps.materializeBackup(input.digest, artifacts)).root
-  }
-  return undefined
+  return materializeEpochBackup(deps, journal)
+}
+/** The backup an operation restores, as its artifact store keeps it; undefined for an operation that restores none. */
+export async function materializeEpochBackup(
+  deps: Pick<EpochSwitchDependencies, 'journal' | 'materializeBackup'>,
+  journal: EpochSwitchJournal,
+): Promise<string | undefined> {
+  const { operationId, source } = journal.payload
+  const artifacts = deps.journal.artifacts?.(operationId)
+  if (source.location.kind !== 'backup' || !artifacts || !deps.materializeBackup) return undefined
+  const bytes = await deps.journal.readArtifact(operationId, 'inputs/backup.json')
+  if (!bytes) throw new EpochSwitchError('v3-backup-input-missing')
+  const input = JSON.parse(Buffer.from(bytes).toString('utf8')) as { digest: string }
+  return (await deps.materializeBackup(input.digest, artifacts)).root
 }
 
 export async function openEpochTargetIfCreated(session: EpochSwitchSession) {

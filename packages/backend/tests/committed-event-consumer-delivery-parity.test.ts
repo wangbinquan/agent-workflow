@@ -94,11 +94,13 @@ describe('committed event 投递名单 ↔ 消费者定义 两向对账', () => 
 
   test('task 家族：每一个建出来的消费者都在投递名单上，且三条判据逐条相等', () => {
     const definitions = createTaskLifecycleDurableConsumerDefinitions({
+      isProductionTask: async () => true,
+      markStatistics: async () => undefined,
       events: { observe: async () => ({}) as never },
-      closeTerminalGates: async () => {},
+      terminalGates: { run: async () => undefined },
       notifyChildBudget: async () => {},
       notifyExecutionWatch: async () => {},
-      nudgeWorkspacePrune: async () => {},
+      workspaces: { isTaskActive: () => false, finalizeClaimedWorkspace: async () => undefined },
       enqueueTaskRunDistill: async () => {},
     })
     expect(
@@ -111,6 +113,7 @@ describe('committed event 投递名单 ↔ 消费者定义 两向对账', () => 
 
   test('collaboration 家族：同一个判据也跑一遍', () => {
     const definitions = createCollaborationDurableConsumerDefinitions({
+      markStatistics: async () => undefined,
       events: { observe: () => undefined },
       nudgeContinuation: () => {},
       enqueueReviewDistill: async () => {},

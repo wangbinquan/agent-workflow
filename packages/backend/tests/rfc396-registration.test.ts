@@ -240,7 +240,7 @@ describeEachProvider('RFC-396 registered graph resources and legacy compatibilit
         (job) => job.id === 'platform:graph-development:job:v1',
       )
       expect(legacyJob).toBeDefined()
-      await f.employee.initializeGraph()
+      await f.employee.ready()
       const jobs = await f.employee.module.queries.listJobTemplates(typeRef)
       const mrJobs = await f.employee.module.queries.listJobTemplates({
         typeId: 'graph-development',
@@ -297,11 +297,11 @@ describeEachProvider('RFC-396 registered graph resources and legacy compatibilit
           (type) => type.typeRef.typeId === 'development',
         ),
       ).toEqual(legacy)
-      await f.employee.initializeGraph()
+      await f.employee.ready()
       expect(f.employee.graph).toBeDefined()
       const restarted = employeeAutomationFixture(harness, home)
       await restarted.employee.platformTools.load()
-      await restarted.employee.initializeGraph()
+      await restarted.employee.ready()
       expect(
         await restarted.tasks.resourceCatalog.digitalEmployeeAgentTemplates.get(legacyId),
       ).toEqual(installed)

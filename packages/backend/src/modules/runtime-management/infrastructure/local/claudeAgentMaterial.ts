@@ -1,4 +1,4 @@
-import { compileLegacyNativeAgentMaterial } from './legacyAgentMaterialBinding'
+import { compileNativeAgentMaterial } from './nativeAgentMaterialBinding'
 // RFC-111 PR-B — the Claude Code RuntimeDriver.
 //
 // The shared seam exposes `parseEvent` (the generic stdout pump consumes it for
@@ -473,7 +473,7 @@ export const claudeLocalAgentMaterial = {
   // RFC-282 B1a — unified assembly facade (see the opencode twin for the
   // contract; parity suite rfc282-b1a is live while both paths exist).
   async buildSpawn(ctx: AgentSpawnContext): Promise<AgentSpawnPlan> {
-    return compileLegacyNativeAgentMaterial({
+    return compileNativeAgentMaterial({
       protocol: 'claude-code',
       context: ctx,
       buildNative: buildClaudeNativeMaterial,

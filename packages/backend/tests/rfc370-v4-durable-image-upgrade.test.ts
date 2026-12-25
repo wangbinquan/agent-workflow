@@ -28,7 +28,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { HostedRuntimeCapabilitiesSchema } from '@/modules/runtime-management/composition/crewstationRuntimeManagement'
+import { HostedRuntimeCapabilitiesSchema } from '@/modules/runtime-management/infrastructure/crewstation/runtimeManagementEffects'
 import {
   createHostedTaskWorkspaces,
   hostedLifecycleRequestKey,
@@ -687,10 +687,7 @@ test('the release image is declared only when the platform can upgrade a parent'
   const older = HostedRuntimeCapabilitiesSchema.parse(base)
   expect(older.runtimeImageUpgrade).toBeUndefined()
   expect(older.taskRuntimeImageVersionId).toBeUndefined()
-  const bootstrap = readFileSync(join(import.meta.dir, '../src/bootstrap/crewstation.ts'), 'utf8')
-  expect(bootstrap).toContain(
-    'current.runtimeImageUpgrade === 1 ? (current.taskRuntimeImageVersionId ?? null) : null',
-  )
+  // Which image a release declares for its parents: rfc739-hosted-workspace-release.
   const owner = readFileSync(
     join(
       import.meta.dir,

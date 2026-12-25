@@ -1,3 +1,5 @@
+import { errorText } from '@/platform/errors/errorText'
+import type { Logger } from '@/platform/logging/logger'
 import type {
   SkillCatalogBootParticipant,
   SkillSnapshotReverifyReceipt,
@@ -29,4 +31,17 @@ export function createSkillCatalogBootParticipant(
     reverifySnapshots: () => adapter.reverifySnapshots(),
   })
   return participant
+}
+
+/** RFC-739: the start's check of the stored skill versions. A failed check is said in the log and handed to the start. */
+export async function reverifySkillSnapshotsAtBoot(
+  participant: Pick<SkillCatalogBootParticipant, 'reverifySnapshots'>,
+  log: Pick<Logger, 'info' | 'warn'>,
+): Promise<void> {
+  try {
+    log.info('boot snapshot reverify', { ...(await participant.reverifySnapshots()) })
+  } catch (error) {
+    log.warn('boot snapshot reverify failed', { error: errorText(error) })
+    throw error
+  }
 }

@@ -67,7 +67,10 @@ const LOCKS = {
     never: [...wholeRun, ...wholeTrace],
   },
   // A hosted deployment keeps the receipt files in its artifact store.
-  hosted: { at: 'bootstrap/epochMigrationHosted.ts', says: ["receiptStorage: 'artifact-port'"] },
+  hosted: {
+    at: 'modules/system-operations/composition/hostedEpochSwitch.ts',
+    says: ["receiptStorage: 'artifact-port'"],
+  },
 } satisfies Record<string, PlacedLock>
 
 describe('RFC-637 —— 逐行回执表不再整表读进内存', () => {

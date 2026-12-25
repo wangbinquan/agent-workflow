@@ -26,16 +26,12 @@ import { removeTempDirSync } from './fixtures/tempDir'
 import { statMetadataIsAuthoritative } from '@/platform/execution/local/fileTrust'
 import { readControlFile, requestShutdown } from '../src/platform/execution/local/controlListener'
 import { resolveBackendCliCommand } from './helpers/releaseUpgrade/cliCommand'
-
-// 这四条会 spawn 一个真的 daemon 并等它打出 ready；bun 的**每条用例默认超时是 5s**，于是
-// 它们在慢机器上必然先被 5s 掐掉——不是偶发，是等待预算天生大于用例预算。2026-09-02 macOS
-// shard 1/4 就以 `[5025.77ms]` 红在 RFC-300 那条上。给它们一个大于自身等待预算的显式超时，
-// 让超时真的由 `waitForReady` 的诊断信息来报。
-const DAEMON_TEST_TIMEOUT_MS = 60_000
-// 等 ready 的上限。四条并发地各起一个 daemon，macOS 夜间机器上 10s 不够：RFC-300 那条在
-// backend-macos-nightly run 46918116011（分片 1/6，2026-12-02）等了 10s 没等到，整条 16.8s。
-// 这是上限不是预期；本机与 Ubuntu 上 ready 在 1~3s 内。留在用例预算之内。
-const DAEMON_READY_TIMEOUT_MS = 30_000
+import {
+  DAEMON_READY_TIMEOUT_MS,
+  DAEMON_TEST_TIMEOUT_MS,
+  stopIsolatedDaemon,
+  waitForReady,
+} from './helpers/daemonProcess'
 
 describe('CLI subcommands (P-1-05)', () => {
   let tmp: string
@@ -156,28 +152,24 @@ describe('CLI subcommands (P-1-05)', () => {
   // whole cli.test.ts describe reads as a teardown flake. The Windows regression
   // is the afterEach itself; this source anchor makes a revert red on POSIX CI
   // too. (Root-caused on the ARM64 VM: 0 lingering processes, leaked DB handle.)
+  //
+  // RFC-739：次序进了 `application/databaseMigrateCommand.ts`。「准备好之后不论成败都关、关完才答」由
+  // `rfc739-migrate-command.test.ts` 与 `rfc370-manual-migration-bindings.test.ts` 按行为看着；这里只留源码上
+  // 看得见的两件事：打开的库只有一处、经 `closeAfter` 关，输出走的是定稿好的那句话。
   test('migrateCommand closes its DB handle (no leaked bun:sqlite lock)', () => {
     const source = readFileSync(
-      resolve(import.meta.dir, '..', 'src', 'bootstrap', 'migrate.ts'),
+      resolve(
+        import.meta.dir,
+        '../src/modules/system-operations/application/databaseMigrateCommand.ts',
+      ),
       'utf8',
     )
-    // RFC-359 AC-10 起这条判据**变强了**。此前两条 provider 路径各有一处关闭（PG 在
-    // `finally`、SQLite 先关再返回），所以只能分别钉两个源码位置、并数出「恰好两处 close」。
-    // 现在两条路径合成一条：消息在 `prepareDatabaseProviderForBoot` 里就定稿，这里只剩
-    // 「拿来输出」，于是关闭**只有一处、且在 `finally` 里**——这同时覆盖了原来的两件事
-    //（拼消息途中抛也要关；返回给调用方之前一定已经关）。
-    const openAt = source.indexOf('await prepareManualDatabaseMigration(')
-    expect(openAt).toBeGreaterThan(-1)
     // ① 恰好一处关闭——多出一处就说明又长出了一条分支路径。
-    expect(source.match(/await provider\.close\(\)/g)).toHaveLength(1)
-    // ② 那一处必须在 `finally` 里，且在 prepare 之后。`[\s\S]*?` 只跨到第一个 `finally`，
-    //    所以把 close 挪出 `finally`（例如挪回 `return` 之前）这条就会红。
-    const finallyClose = /\} finally \{\s*await provider\.close\(\)\s*\}/.exec(source)
-    expect(finallyClose, 'provider.close() 必须留在 finally 里').not.toBeNull()
-    expect(finallyClose!.index).toBeGreaterThan(openAt)
-    // ③ 输出走的是定稿好的那句话，不是就地按 provider 拼的。
-    expect(source).toContain('prepared.describeSchemaOutcome()')
-    expect(source).not.toContain("prepared.provider === 'postgresql'")
+    expect(source.match(/\bcloseAfter\(/g)).toHaveLength(1)
+    expect(source).toContain('closeAfter(migrated.runtime, () => (')
+    // ② 输出走的是 `prepareDatabaseProviderForBoot` 里定稿好的那句话（RFC-359 AC-10），不是就地拼的。
+    expect(source).toContain('output: migrated.describeSchemaOutcome()')
+    expect(source).not.toMatch(/'(?:sqlite|postgresql)'/)
   })
 
   // --- doctor ---
@@ -293,20 +285,6 @@ describe('CLI subcommands (P-1-05)', () => {
   })
 })
 
-async function stopIsolatedDaemon(
-  localTmp: string,
-  child: ReturnType<typeof Bun.spawn>,
-): Promise<void> {
-  if (process.platform === 'win32') {
-    const endpoint = readControlFile(join(localTmp, '.daemon.control'))
-    if (endpoint !== null) await requestShutdown(endpoint)
-    else child.kill('SIGTERM')
-  } else {
-    child.kill('SIGTERM')
-  }
-  await child.exited
-}
-
 describe('CLI isolated daemon spawns (concurrent)', () => {
   // ⚠️ RFC-319 T36（审计条目 OPS-002）—— 「`--port` 压过 config.json 的 bindPort」
   test.concurrent(
@@ -354,6 +332,50 @@ describe('CLI isolated daemon spawns (concurrent)', () => {
         } finally {
           await stopIsolatedDaemon(localTmp, child)
         }
+      } finally {
+        removeTempDirSync(localTmp)
+      }
+    },
+    DAEMON_TEST_TIMEOUT_MS,
+  )
+
+  // RFC-739: what `main.ts` still does with `db migration …` and `restore <file>`: hand the line over, print the answer and
+  // end with its code. Which command answers which line is `rfc739-command-dispatch.test.ts`.
+  test.concurrent(
+    'db migration and restore lines reach the command that has them and end with its exit code',
+    async () => {
+      const localTmp = mkdtempSync(join(tmpdir(), 'aw-cli-dispatch-'))
+      const run = async (...argv: string[]) => {
+        const child = Bun.spawn({
+          cmd: [...resolveBackendCliCommand(), ...argv],
+          env: { ...(process.env as Record<string, string>), AGENT_WORKFLOW_HOME: localTmp },
+          stdout: 'pipe',
+          stderr: 'pipe',
+        })
+        const [exit, out, err] = await Promise.all([
+          child.exited,
+          new Response(child.stdout).text(),
+          new Response(child.stderr).text(),
+        ])
+        return { exit, out, err }
+      }
+      try {
+        const missing = join(localTmp, 'missing.tar.gz')
+        const [forTheSwitch, forTheMove, forTheRestore] = await Promise.all([
+          run('db', 'migration', 'plan', '--wrong'),
+          run('db', 'migration', 'resume'),
+          run('restore', missing),
+        ])
+        expect(forTheSwitch).toMatchObject({ exit: 2, out: 'unknown option: --wrong' })
+        const failed = await run('db', 'migration', 'verify', 'dbm_e2_nobody_made_this')
+        expect(failed.exit).toBe(1)
+        expect(failed.out).toEndWith('v3-operation-not-found')
+        expect(forTheMove).toMatchObject({
+          exit: 1,
+          out: 'database command failed: database migration operation id is required\n',
+        })
+        expect(forTheRestore).toMatchObject({ exit: 1, out: '' })
+        expect(forTheRestore.err).toContain(`restore failed: no such file: ${missing}`)
       } finally {
         removeTempDirSync(localTmp)
       }
@@ -491,83 +513,3 @@ describe('CLI isolated daemon spawns (concurrent)', () => {
     DAEMON_TEST_TIMEOUT_MS,
   )
 })
-
-/**
- * `stderr` 是**诊断必需**,不是可选:daemon 崩溃时把原因写在 stderr,而这里只
- * 读 stdout。2026-08-19 CI 上「daemon exited before ready」红过一次,失败信息里
- * 只有到「pre-migration backup written」为止的 stdout,真正的错误一个字都没有,
- * 本地又复现不出来——查不下去正是因为这个盲区。传进来就一起打出来。
- */
-/**
- * 等 daemon 打印出 ready 行。
- *
- * `child` 是可选的**诊断**参数（2026-08-24 加）：`daemon exited before ready` 这条失败
- * 此前只带 stdout/stderr，而 CI 上真出现过一次**日志停在 `git probe ok`、之后一个字都没有**
- * 的静默退出——`main().catch` 会打印 `err.message`，所以「什么都没打印」本身就说明它不是
- * 抛错退出的（`process.exit` 路径在 `bootstrap/daemonStart.ts` 里也都先写了 stderr）。
- * 剩下的可能是被信号杀死或原生崩溃，而**退出码与信号恰恰是当时唯一没被记下来的东西**。
- * 传入 child 之后，下一次再发生时失败信息里直接带 `exit=… signal=…`，不必再猜。
- */
-/** ` (exit=0 signal=SIGKILL)`；拿不到 child 或超时就返回空串，绝不把诊断变成新的挂起点。 */
-async function exitDetail(child?: {
-  readonly exited: Promise<number>
-  readonly signalCode: Bun.Subprocess['signalCode']
-}): Promise<string> {
-  if (child === undefined) return ''
-  const code = await Promise.race([
-    child.exited,
-    new Promise<null>((resolve) => setTimeout(() => resolve(null), 2_000)),
-  ])
-  const signal = child.signalCode
-  if (code === null && signal === null) return ''
-  return ` (exit=${code ?? 'unknown'} signal=${signal ?? 'none'})`
-}
-
-async function waitForReady(
-  stdout: ReadableStream<Uint8Array>,
-  timeoutMs: number,
-  stderr?: ReadableStream<Uint8Array>,
-  child?: { readonly exited: Promise<number>; readonly signalCode: Bun.Subprocess['signalCode'] },
-): Promise<{ url: string; token: string }> {
-  const reader = stdout.getReader()
-  const decoder = new TextDecoder()
-  let buffer = ''
-  let errBuffer = ''
-  const errReader = stderr?.getReader()
-  if (errReader !== undefined) {
-    void (async () => {
-      const errDecoder = new TextDecoder()
-      try {
-        for (;;) {
-          const { value, done } = await errReader.read()
-          if (done) break
-          errBuffer += errDecoder.decode(value, { stream: true })
-        }
-      } catch {
-        /* best-effort diagnostics */
-      }
-    })()
-  }
-  const withStderr = (message: string): string =>
-    errBuffer === '' ? message : `${message}\n--- stderr ---\n${errBuffer}`
-  const deadline = Date.now() + timeoutMs
-
-  try {
-    while (Date.now() < deadline) {
-      const { value, done } = await reader.read()
-      if (done) {
-        throw new Error(
-          withStderr(`daemon exited before ready${await exitDetail(child)}:\n${buffer}`),
-        )
-      }
-      buffer += decoder.decode(value, { stream: true })
-      const m = buffer.match(/(http:\/\/[0-9.]+:\d+\/)\?token=([0-9a-f]+)/)
-      if (m && m[1] !== undefined && m[2] !== undefined) {
-        return { url: m[1], token: m[2] }
-      }
-    }
-    throw new Error(withStderr(`timed out within ${timeoutMs}ms; stdout so far:\n${buffer}`))
-  } finally {
-    reader.releaseLock()
-  }
-}

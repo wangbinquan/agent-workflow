@@ -288,7 +288,7 @@ export class DrizzleTaskExecutionRecoveryPersistence implements TaskExecutionRec
    */
   private async probeCodeHostCandidates(
     owner: OwnerRow,
-    probe: ((descriptor: CodeHostRecoveryDescriptor) => Promise<CodeHostProbeOutcome>) | undefined,
+    probe: (descriptor: CodeHostRecoveryDescriptor) => Promise<CodeHostProbeOutcome>,
   ): Promise<readonly ProbedCodeHostMutation[]> {
     const { taskExecutionEffects, taskExecutionEffectAttempts } = tablesOf(this.db)
     const candidates = (
@@ -320,7 +320,7 @@ export class DrizzleTaskExecutionRecoveryPersistence implements TaskExecutionRec
     )
     const probed = await Promise.all(
       candidates.map(async (candidate): Promise<ProbedCodeHostMutation | null> => {
-        if (candidate.recoveryDescriptorJson === null || probe === undefined) return null
+        if (candidate.recoveryDescriptorJson === null) return null
         let descriptor: CodeHostRecoveryDescriptor
         try {
           descriptor = decodeCodeHostRecoveryDescriptor(candidate.recoveryDescriptorJson)

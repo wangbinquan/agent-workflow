@@ -217,7 +217,7 @@ interface Setup {
   readonly data: FakeProcessData
   readonly calls: InsightRunRequest[]
   readonly clock: { now: number }
-  readonly settings: { schedule: ProcessInsightSchedule }
+  readonly settings: { schedule?: ProcessInsightSchedule }
 }
 
 function setup(
@@ -228,7 +228,7 @@ function setup(
   const { rows, store } = memoryInsightStore()
   const calls: InsightRunRequest[] = []
   const clock = { now: 50 * DAY }
-  const settings: { schedule: ProcessInsightSchedule } = { schedule: 'manual' }
+  const settings: { schedule?: ProcessInsightSchedule } = {}
   const queue = [...answers]
   const analyses = createInsightAnalyses({
     store,
@@ -242,7 +242,7 @@ function setup(
       },
     },
     texts: createProcessTexts(sources),
-    schedule: async () => settings.schedule,
+    configuration: { read: async () => ({ processInsightSchedule: settings.schedule }) },
     activity: createSubjectActivity(sources),
     clock: () => clock.now,
   })
@@ -632,11 +632,18 @@ describe('RFC-616 text themes: the weekly schedule', () => {
     ),
   })
 
-  test('manual: nothing is ever queued', async () => {
-    const { analyses, rows } = setup([], many(3))
-    expect(await analyses.scheduleDue()).toBe(0)
-    expect(rows).toEqual([])
-  })
+  // RFC-739: what an installation without the setting gets is said by the analyses, not by whoever composes them.
+  for (const [name, schedule] of [
+    ['without the setting', undefined],
+    ['set to by hand', 'manual'],
+  ] as const)
+    test(`${name}: nothing is ever queued, and the page says analyses are made by hand`, async () => {
+      const { analyses, rows, settings } = setup([], many(3))
+      settings.schedule = schedule
+      expect(await analyses.scheduleDue()).toBe(0)
+      expect(rows).toEqual([])
+      expect((await analyses.view(admin, 'workflow', 'wf-0', WINDOW)).schedule).toBe('manual')
+    })
 
   test('weekly: subjects with units in the last 30 days, at most five a pass, for everyone', async () => {
     const { analyses, rows, settings } = setup([], {

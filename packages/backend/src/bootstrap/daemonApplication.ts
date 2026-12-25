@@ -33,11 +33,8 @@ import {
   type ProviderAppOwnerInput,
 } from './daemonHttpComposition'
 import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
-import { DEFAULT_DISTILL_POLICY, resolveDistillPolicy } from '@agent-workflow/shared'
 import {
-  assertRuntimeDeclarations,
-  getRuntimeDriver,
-  RUNTIME_KINDS,
+  checkRuntimeDeclarationsAtBoot,
   runtimeCapabilityFacts,
 } from '@/modules/runtime-management/composition/runtimeDrivers'
 import { initializeRuntimeRegistryBoot } from '@/modules/runtime-management/composition/runtimeRegistry'
@@ -87,22 +84,15 @@ import {
   createSkillBootAvailability,
 } from '@/modules/resource-catalog/composition/skillBootAvailability'
 import {
-  DAEMON_BOOT_STEPS,
-  NotApplicable,
-  type DaemonBootStepId,
+  providerBootStep,
+  requireDeploymentProvider,
   type DaemonBootSteps,
-  type DaemonBootStepDeclaration,
 } from '@/bootstrap/daemonLifecycleProgram'
 import type { TaskArchivedEventsReader } from '@/modules/task-execution/public/types'
-import type { CrewStationEventIngress } from '@/modules/integration/composition/crewstationEvents'
 import type { composeTaskLaunchConfiguration } from '@/modules/task-execution/composition/launchConfiguration'
 import { composeDevelopmentPurposeRoot } from './developmentPurposeRoot'
 import { bindTaskRunRootSelection } from '@/modules/task-execution/composition/taskRunSelection'
 import { selectDevelopmentWorkspaceEffectBinding } from '@/modules/development-automation/composition'
-import {
-  readDaemonStartupRecoveryAuthority,
-  type DaemonStartupLease,
-} from '@/modules/system-operations/composition'
 import type { DaemonRuntimeQueries } from '@/modules/system-operations/public/queries'
 import type { CollaborationRouteContext } from '@/modules/collaboration/public/types'
 import {
@@ -110,9 +100,11 @@ import {
   type DigitalEmployeeModuleWithRuntime,
 } from '@/modules/digital-employee/composition'
 import {
-  createDaemonRecoveryAuthorityProof,
   recoverInterruptedTaskDeletes,
+  recoverTaskArchivesAtBoot,
+  recoverTaskWorkspacesAtBoot,
   runTaskExecutionBootRecovery,
+  type ExclusiveDaemonLockProof,
 } from '@/modules/task-execution/composition/bootRecovery'
 import { codeHostNodeRequests } from '@/modules/integration/composition'
 import type { Config } from '@agent-workflow/shared'
@@ -126,20 +118,25 @@ import type { BuildScheduleLaunch } from '@/modules/integration/composition/sche
 import type { ScheduleAuthorityRuntime } from '@/modules/integration/composition/scheduledTasks'
 import { type RuntimeDiagnosticDependencies } from '@/modules/runtime-management/composition/runtimeManagement'
 import { createWebhookDispatcher } from '@/modules/integration/composition/webhookDispatch'
-import { composeDurableWorkOwnerAdmission } from '@/modules/identity-access/composition/authentication'
+import {
+  composeDurableWorkOwnerAdmission,
+  hintFirstAdministratorAtBoot,
+} from '@/modules/identity-access/composition/authentication'
 import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/ownerIdentityQueries'
 import { reconcileRepositoryTransportConnectionProjections } from '@/modules/source-control/composition'
 import type { composeMemoryOperationsFor } from '@/modules/memory/composition'
 import type { ResourcePackageApplyActivityQuery } from '@/modules/resource-catalog/public/queries'
 import { type SelectedTaskExecutionProviderRuntime } from '@/modules/task-execution/composition/providerRuntime'
-import { ulid } from 'ulid'
 import { composeReviewRuns } from '@/modules/task-execution/composition/reviewRuns'
 import { composeWorkflowEvaluations } from '@/modules/task-execution/composition/workflowEvaluations'
+import { interruptEarlierCallsAtBoot } from '@/modules/run-observability/composition/runObservation'
 import {
   composeReviewUsage,
   composeReviewPricing,
 } from '@/modules/run-observability/composition/reviewUsage'
 import { composeReviewChecks } from '@/modules/memory/composition/reviewChecks'
+import { createDistillPolicySource } from '@/modules/memory/composition'
+import { createDesignReviewHandoffs } from '@/modules/development-automation/composition/reviewHandoffs'
 import { composeChangeNarrativeInterrupt } from '@/modules/workspace-insight/composition'
 import { createArchivedReviewQueries } from '@/modules/collaboration/composition'
 import { composeTaskWorkspaceQueries } from '@/modules/task-execution/composition'
@@ -163,9 +160,21 @@ import { composeWebhookTerminalWorkspacePrunePolicy } from '@/modules/integratio
 import { cleanupOrphanedGitCredentialLeases } from '@/platform/execution/local/gitCredentialLease'
 import { recoverInterruptedDeliveries } from '@/modules/integration/composition/webhookDelivery'
 import { Paths } from '@/platform/configuration/installationPaths'
-import { composeDemoResourceCatalogSeedParticipant } from '@/modules/resource-catalog/composition/demoResourceCatalogSeed'
+import {
+  composeDemoResourceCatalogSeedParticipant,
+  DEMO_AGENT_ID,
+  offerDemoResources,
+} from '@/modules/resource-catalog/composition/demoResourceCatalogSeed'
+import { reverifySkillSnapshotsAtBoot } from '@/modules/resource-catalog/composition/skillCatalogBoot'
+import {
+  recoverFusionDecisions,
+  seedFusionResources,
+} from '@/modules/knowledge-evolution/composition/fusion'
 import { composeCapabilityTemplateDemoSeedParticipant } from '@/modules/development-automation/composition/capabilityTemplateDemoSeed'
-import { composeLocalInstallationSeedCompletion } from '@/modules/system-operations/composition/installationSeedCompletion'
+import {
+  composeLocalInstallationSeedCompletion,
+  offerDemoContent,
+} from '@/modules/system-operations/composition/installationSeedCompletion'
 import { createRecoveryEventRows } from '@/modules/system-operations/composition/recoveryEventRows'
 import type { createLogger } from '@/platform/logging/logger'
 import type { DatabaseMigrationModule } from '@/modules/system-operations/composition/databaseMigration'
@@ -200,16 +209,15 @@ import type {
   McpDiagnosticsSelection,
 } from '@/modules/resource-catalog/composition/mcpDiagnostics'
 
-/** Owned finite resource initialization and runtime-test composition for one application. */
+/** An application nobody started: its owner builds the runtime tests, to end them with the application. */
 export interface UnstartedApplicationScope {
-  readonly trackReady: <T>(ready: Promise<T>) => Promise<T>
   readonly createMcpRuntimeTests: McpDiagnosticsSelection
 }
 
 export interface DaemonApplicationInput<
   P extends DatabaseProvider = DatabaseProvider,
 > extends DeploymentSessionSelections {
-  readonly digitalEmployeeTypePackageDriftPolicy?: 'reject' | 'draft-overlay'
+  readonly digitalEmployeeTypePackageDriftPolicy: 'reject' | 'draft-overlay'
   readonly requiredProvider: DatabaseProvider | null
   /** RFC-425: the deployment kind and SPA marker of the selected profile (tests state standalone). */
   readonly deploymentKind: DeploymentKind
@@ -218,7 +226,7 @@ export interface DaemonApplicationInput<
   readonly db: DaemonApplicationDatabase<P>
   readonly config: Config
   readonly log: ReturnType<typeof createLogger>
-  readonly dbPath?: string
+  readonly dbPath: string
   readonly token: string
   /** RFC-698: the host's OIDC login flow table (the daemon start builds it; tests build one per application). */
   readonly oidcLoginFlows: ProviderAppOwnerInput<P>['oidcLoginFlows']
@@ -227,7 +235,8 @@ export interface DaemonApplicationInput<
   readonly taskLaunchConfiguration: ReturnType<typeof composeTaskLaunchConfiguration>
   /** RFC-524: required — the session passes the daemon host. */
   readonly daemonRuntime: DaemonRuntimeQueries
-  readonly daemonStartupLease?: DaemonStartupLease
+  /** Asked for when the start recovers its predecessor's executions: the proof that this daemon is the only one. */
+  readonly recoveryProof: () => Promise<ExclusiveDaemonLockProof>
   readonly lockPath: string
   readonly secretBox: SecretBox
   /** RFC-349 T10 — see `DatabaseSourceWriteWindow`; bootstrap supplies the live one. */
@@ -329,9 +338,9 @@ export interface DaemonApplicationRuntime<P extends DatabaseProvider = DatabaseP
   readonly digitalEmployeeModules: DaemonDigitalEmployeeModules
   readonly developmentAutomationModules: DaemonDevelopmentAutomationModules
   readonly archivedNodeEvents?: TaskArchivedEventsReader
-  /** RFC-433: the hosted CrewStation event ingress; `null` in a standalone deployment. */
-  readonly crewStationEvents: CrewStationEventIngress | null
   readonly eventCenter: DaemonIntegrationModules['eventCenter']
+  /** What the event center's cycle empties first (a hosted deployment's platform events). */
+  readonly eventSources: DaemonIntegrationModules['eventSources']
   readonly fusion: DaemonFusionModules['fusionOperations']
   readonly resourceLimits: ReturnType<typeof composeResourceLimitOperations>
   /** RFC-350：不活跃超时收割（僵尸任务）的 provider-bound operations。 */
@@ -366,8 +375,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
   phase: DaemonApplicationPhase,
 ): Promise<DaemonApplication<P>> {
   const adapter = DAEMON_SESSION_ADAPTERS[input.provider.provider] as DaemonSessionAdapter<P>
-  if (input.requiredProvider !== null && input.requiredProvider !== input.provider.provider)
-    throw new Error('hosted-deployment-requires-postgresql')
+  requireDeploymentProvider(input.requiredProvider, input.provider.provider)
   const log = input.log
   // RFC-432: the session-scoped selections are built here, from this session's own database.
   const session = Object.freeze({ db: input.db, appHome: input.appHome })
@@ -380,11 +388,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
   const { nodeRunHistoryRestrictions, gateHistoryRestrictions } =
     createHistoryRestrictionBindings(historyRestrictions)
   const installation = await readActiveEpochInstallation(input.db)
-  await initializeClarifyHistory(input.db).catch((error: unknown) => {
-    log.warn('clarify history initialization failed; reads will retry', {
-      error: error instanceof Error ? error.message : String(error),
-    })
-  })
+  await initializeClarifyHistory(input.db, log)
   const skillContent = input.skillContent(session)
   const reviewArtifacts = input.reviewArtifacts({ ...session, content })
   await createCodeHistoryIndexCommands({
@@ -481,14 +485,8 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
       },
     },
     presenceProjection: {
-      publish(changes) {
-        const [head, ...rest] = changes
-        if (head === undefined) return
-        realtimeTopics.presence.publish({
-          type: 'presence.changed',
-          changes: [head, ...rest],
-        })
-      },
+      publish: (changes) =>
+        realtimeTopics.presence.publish({ type: 'presence.changed', changes: [...changes] }),
     },
   })
   const core =
@@ -586,17 +584,10 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     taskTriggers: createTaskTriggerQueries(input.db),
     enabled: async () => (await configuration.read()).webhookTaskWorkspaceAutoCleanup,
   })
-  const distillPolicy = async () => {
-    try {
-      return resolveDistillPolicy(await configuration.read())
-    } catch {
-      return DEFAULT_DISTILL_POLICY
-    }
-  }
   const memoryModules = composeDaemonMemoryModules({
     db: input.db,
     accounts: core.accountReads,
-    distillPolicy,
+    distillPolicy: createDistillPolicySource(configuration),
     nodeRunPrompts,
     systemAgentBinding: memorySystemAgentBinding,
     // RFC-487: the distiller resolves its runtime through runtime-management's internal-agent resolution.
@@ -692,118 +683,6 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     load: taskExecutionProvider.routes.tasks.get,
     contentScope: (workspaceRef) =>
       createWorkspaceContentScope(workspaceRef, input.workspaceContent),
-  })
-  const reviewRuns = composeReviewRuns({
-    caseRepository: async (caseId): Promise<string | null> => {
-      const graph = digitalEmployeeModules.graph
-      const design = await graph.queries.byCase(caseId)
-      return design ? (await graph.commands.document(design.id)).repositoryId : null
-    },
-    db: input.db,
-    runtimes: runtimeCapabilityFacts,
-    outcome: taskExecutionProvider.readModels.executionOutcome,
-    kernel: taskExecutionModules.hostTasks.launch,
-    authority: taskExecutionModules.hostTasks.resourceAuthorityFor,
-    delegated: async (ownerUserId, taskId) => {
-      const delegated = await identityAccess.delegatedRequests.forTaskExecution({
-        ownerUserId,
-        taskId,
-      })
-      return delegated ? { ...delegated, resources: taskExecutionResources } : null
-    },
-    available: (actor) =>
-      resourceCatalogModules.workflowCatalog.queries.list(
-        identityAccess.directAuthority.authenticatedAuthorityForLegacyProjection(actor),
-      ),
-    runtime: (name) => core.runtimeRegistry.resolveAgentRuntime(name, undefined),
-    visible: async (actor, taskId) =>
-      (await resolveCollaborationTaskAccess(boundCollaborationContext, { actor, taskId })).visible,
-    read: (taskId, path) => workspaceQueries.readDisplay(taskId, path),
-    diff: (ref, from) => workspaceReads.gitDiffSnapshot(ref, from),
-    cancel: (taskId) => taskExecutionModules.hostTasks.cancelTask(taskId),
-    usage: composeReviewUsage(input.db),
-  })
-  const reviewChecks = composeReviewChecks({
-    designTargets: async (actor, repoId, term) => {
-      if (
-        !actor.permissions.has('digital-employees:read') ||
-        !actor.permissions.has('development-missions:interact')
-      )
-        return []
-      const access = employeeCaseRouteAccess(digitalEmployeeModules.module.runtime)
-      return digitalEmployeeModules.graph.queries.repositoryDesigns(repoId, term, (caseId) =>
-        access.authorize(actor, caseId, true).then(
-          () => true,
-          () => false,
-        ),
-      )
-    },
-    watchDestination: async (actor, repoId, ref, marker) => {
-      const graph = digitalEmployeeModules.graph
-      const row = await graph.queries.identity(ref.designId)
-      if (!row || !actor.permissions.has('digital-employees:read')) return null
-      await employeeCaseRouteAccess(digitalEmployeeModules.module.runtime).authorize(
-        actor,
-        row.caseId,
-        false,
-      )
-      const doc = await graph.commands.document(ref.designId, ref.revision)
-      const watch = doc.decisionWatches?.find(
-        (w) => w.id === ref.watchId && w.alternatives.endsWith(marker),
-      )
-      return doc.repositoryId === repoId && watch
-        ? {
-            ...ref,
-            caseId: doc.caseId,
-            requirementId: watch.requirementId,
-            sourceRevision: watch.source.revision,
-            anchor: watch.anchor,
-          }
-        : null
-    },
-    commentOrigin: async (actor, taskId, repoId) =>
-      (await reviewRuns.choices(actor, { source: 'comment', taskId, repoId })).find(
-        (t) => t.sourceCaseId,
-      ),
-    db: input.db,
-    archives: createArchivedReviewQueries(input.db),
-    catalog: memoryCatalog,
-    readBody: (path) => readCommittedReviewArtifactBody(boundCollaborationContext, path),
-    authority: (actor) => ({
-      actor,
-      authority: identityAccess.directAuthority.authorityForLegacyProjection(actor),
-    }),
-    system: memorySystemAgentBinding,
-    runtime: {
-      resolve: async (request) =>
-        core.runtimeRegistry.resolveInternalAgentRuntime({
-          ...request,
-          defaultRuntime: (await configuration.read()).defaultRuntime,
-        }),
-    },
-    visible: reviewRuns.visible,
-    reconcile: reviewRuns.reconcile,
-    snapshot: reviewRuns.target,
-    target: async (actor, ref) => (await reviewRuns.target(actor, ref)).target,
-    method: async (actor, ref) => (await reviewRuns.method(actor, ref)).method,
-    prepare: async (actor, request, ref, example, trialId) =>
-      reviewRuns.plan({
-        taskId: ulid(),
-        purpose: 'check-trial',
-        sampleId: trialId,
-        input: example,
-        budget: request.budget,
-        snapshot: await reviewRuns.target(actor, request.target),
-        selected: await reviewRuns.method(actor, ref),
-      }),
-  })
-  const workflowEvaluations = composeWorkflowEvaluations({
-    db: input.db,
-    runs: reviewRuns,
-    price: composeReviewPricing(input.db),
-    check: reviewChecks.confirmed,
-    activeReviewer: async (id) =>
-      (await core.accountReads(input.db).activeUserIds([id])).includes(id),
   })
   // RFC-724: Task Execution's workspace reclamation over its own rows and claims; the deployment's maintenance filesystem
   // is the reclamation participant.
@@ -904,6 +783,62 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
       programFixtureProcess: input.programFixtureProcess,
     },
     processFactChanges: statistics.factChanges,
+  })
+  // RFC-702: a check may be linked to a design and to one of its watches; the designs are Development Automation's, who may
+  // see their cases is Digital Employee's rule.
+  const designHandoffs = createDesignReviewHandoffs({
+    queries: digitalEmployeeModules.graph.queries,
+    commands: digitalEmployeeModules.graph.commands,
+    caseAccess: employeeCaseRouteAccess(digitalEmployeeModules.module.runtime),
+  })
+  const reviewRuns = composeReviewRuns({
+    caseRepository: designHandoffs.caseRepository,
+    db: input.db,
+    runtimes: runtimeCapabilityFacts,
+    outcome: taskExecutionProvider.readModels.executionOutcome,
+    kernel: taskExecutionModules.hostTasks.launch,
+    authority: taskExecutionModules.hostTasks.resourceAuthorityFor,
+    delegatedRequests: identityAccess.delegatedRequests,
+    resources: taskExecutionResources,
+    available: (actor) =>
+      resourceCatalogModules.workflowCatalog.queries.list(
+        identityAccess.directAuthority.authenticatedAuthorityForLegacyProjection(actor),
+      ),
+    runtime: (name) => core.runtimeRegistry.resolveAgentRuntime(name, undefined),
+    visible: async (actor, taskId) =>
+      (await resolveCollaborationTaskAccess(boundCollaborationContext, { actor, taskId })).visible,
+    read: (taskId, path) => workspaceQueries.readDisplay(taskId, path),
+    diff: (ref, from) => workspaceReads.gitDiffSnapshot(ref, from),
+    cancel: (taskId) => taskExecutionModules.hostTasks.cancelTask(taskId),
+    usage: composeReviewUsage(input.db),
+  })
+  const reviewChecks = composeReviewChecks({
+    designTargets: designHandoffs.designTargets,
+    watchDestination: designHandoffs.watchDestination,
+    runs: reviewRuns,
+    db: input.db,
+    archives: createArchivedReviewQueries(input.db),
+    catalog: memoryCatalog,
+    readBody: (path) => readCommittedReviewArtifactBody(boundCollaborationContext, path),
+    authority: (actor) => ({
+      actor,
+      authority: identityAccess.directAuthority.authorityForLegacyProjection(actor),
+    }),
+    system: memorySystemAgentBinding,
+    runtime: {
+      resolve: async (request) =>
+        core.runtimeRegistry.resolveInternalAgentRuntime({
+          ...request,
+          defaultRuntime: (await configuration.read()).defaultRuntime,
+        }),
+    },
+  })
+  const workflowEvaluations = composeWorkflowEvaluations({
+    db: input.db,
+    runs: reviewRuns,
+    price: composeReviewPricing(input.db),
+    check: reviewChecks.confirmed,
+    accounts: core.accountReads(input.db),
   })
   const developmentAutomationModules = composeDaemonDevelopmentAutomationModules({
     db: input.db,
@@ -1043,206 +978,101 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
   // 撤销旧 daemon 的 owner → 收割孤儿 run → 修 runtime session lease → 清算 effect 并释放 / 闭合 owner。
   // 必须在 HTTP 与任何自动续跑之前；此前 PG daemon 从未跑过，重启一次就把上一代任务永久卡在 running。
   const lifecycleSteps: DaemonApplication<P>['lifecycleSteps'] = {
-    'runtime-declarations': async () => {
-      const { notModeled } = assertRuntimeDeclarations(RUNTIME_KINDS.map(getRuntimeDriver))
-      if (notModeled.length > 0) {
-        log.info('runtime declaration self-check: not-modeled dispositions', { notModeled })
-      }
-    },
-    'runtime-registry': async () => {
-      await initializeRuntimeRegistryBoot({
-        operations: core.runtimeRegistry,
-        configuration: await configuration.read(),
-        onRecoverableFailure(error) {
-          log.warn('builtin runtime seed on boot failed', {
-            error: error instanceof Error ? error.message : String(error),
-          })
-        },
-      })
-    },
-    'transport-projections': async () => {
-      await reconcileRepositoryTransportConnectionProjections(
+    'runtime-declarations': () => checkRuntimeDeclarationsAtBoot(log),
+    'runtime-registry': () =>
+      initializeRuntimeRegistryBoot({ operations: core.runtimeRegistry, configuration, log }),
+    'transport-projections': () =>
+      reconcileRepositoryTransportConnectionProjections(
         repositoryTransportRepository,
         repositoryTransport.adminConnections,
-      )
+      ),
+    'git-credential-lease-cleanup': () => {
+      cleanupOrphanedGitCredentialLeases(input.appHome, { log })
     },
-    'git-credential-lease-cleanup': async () => {
-      const removedCredentialLeases = cleanupOrphanedGitCredentialLeases(input.appHome)
-      if (removedCredentialLeases > 0) {
-        log.info('orphaned git credential leases removed', { count: removedCredentialLeases })
-      }
-    },
-    'daemon-identity': providerBootStep(input.provider.provider, 'daemon-identity', async () => {
-      await core.daemonActor('postgresql-daemon-system-identity-not-admitted')
-    }),
-    'skill-operation-recovery': async () => {
-      await skillCatalogBoot.recoverOperations()
-    },
-    'skill-availability-gate': async () => {
-      skillCatalogBoot.activateAvailabilityGate()
-    },
-    'skill-live-files': async () => {
-      await skillCatalogBoot.reconcileLiveFiles()
-    },
-    'task-delete-recovery': async () => {
-      const deleteRecovery = await recoverInterruptedTaskDeletes(
-        input.db,
-        taskExecutionProvider.executionPermits,
-        undefined,
-        input.taskDeletionEffects,
+    'daemon-identity': providerBootStep(input.provider.provider, 'daemon-identity', () =>
+      core.daemonActor('postgresql-daemon-system-identity-not-admitted'),
+    ),
+    'skill-operation-recovery': () => skillCatalogBoot.recoverOperations(),
+    'skill-availability-gate': () => skillCatalogBoot.activateAvailabilityGate(),
+    'skill-live-files': () => skillCatalogBoot.reconcileLiveFiles(),
+    'task-delete-recovery': () =>
+      recoverInterruptedTaskDeletes({
+        db: input.db,
+        executionPermits: taskExecutionProvider.executionPermits,
+        effects: input.taskDeletionEffects,
         // RFC-654: the collaboration half of a resumed deletion is the user delete's (RFC-476).
-        createTaskDeletionCollaborationParticipantInTx,
+        collaboration: createTaskDeletionCollaborationParticipantInTx,
         // RFC-671: a resumed deletion announces its tasks on the application's task list, like a fresh one.
-        realtimeTopics.tasksList,
+        tasksList: realtimeTopics.tasksList,
         // RFC-633 §7.2: a resumed deletion takes the subtree's statistics with it, like a fresh one.
-        statistics.deletion,
-      )
-      if (
-        deleteRecovery.completed.length > 0 ||
-        deleteRecovery.cleanupPending.length > 0 ||
-        deleteRecovery.recoveryRequired.length > 0
-      ) {
-        log.info('terminal task delete recovery', { ...deleteRecovery })
-      }
-    },
-    'archive-recovery': async () => {
-      const archiveRecovery = await taskExecutionProvider.archive.recover({
-        archiveDir: Paths.taskArchiveDir,
-        runsDir: Paths.runsDir,
-        logsDir: Paths.logsDir,
-      })
-      if (archiveRecovery.promoted.length > 0 || archiveRecovery.discarded.length > 0) {
-        log.info('terminal task archive recovery', { ...archiveRecovery })
-      }
-    },
-    'workspace-maintenance-recovery': async () => {
-      const workspaceRecovery = await workspaceMaintenance.recover({
-        activeTaskIds: [],
-        webhookClaims: 'all',
-      })
-      if (
-        workspaceRecovery.completed > 0 ||
-        workspaceRecovery.failed > 0 ||
-        workspaceRecovery.healed > 0
-      ) {
-        log.info('terminal workspace maintenance recovery', { ...workspaceRecovery })
-      }
-    },
-    'fusion-decision-recovery': async () => {
-      const { recoverFusionDecisions } =
-        await import('@/modules/knowledge-evolution/composition/fusion')
-      const r = await recoverFusionDecisions(fusionOperations.persistence)
-      if (r.rolledForward + r.rolledBack + r.rejectFailed > 0) {
-        log.info('fusion decision recovery on boot', { ...r })
-      }
-    },
-    'fusion-resource-seed': async () => {
-      const { seedFusionResources } =
-        await import('@/modules/knowledge-evolution/composition/fusion')
-      await seedFusionResources(fusionOperations.persistence)
-    },
-    'demo-seed': async () => {
-      const { seedDemoContent } = await import('./demoSeed')
-      const result = await seedDemoContent({
-        resourceCatalog: composeDemoResourceCatalogSeedParticipant(input.db),
-        capabilityTemplates: composeCapabilityTemplateDemoSeedParticipant(input.db),
-        // RFC-474: the standalone marker is selected here, at each boot call (it was the seed's own default).
-        completion: composeLocalInstallationSeedCompletion(),
-      })
-      if (result.seeded) log.info('demo content seeded (delete it and it stays deleted)')
-    },
-    'event-catalog': async () => {
-      await eventCenter.initialize()
-    },
-    'employee-agent-templates': async () => {
-      await ensureDigitalEmployeeAgentTemplates(digitalEmployeeAgentTemplates)
-    },
-    'employee-tool-catalog': async () => {
-      await digitalEmployeePlatformTools.load()
-    },
-    'employee-authoring-ready': async () => {
-      await digitalEmployee.maintenance.ready()
-      await digitalEmployeeModules.initializeGraph()
-    },
-    'task-execution-recovery': async () => {
-      await runTaskExecutionBootRecovery({
-        recoveryEffects: input.bootExecutionRecovery,
-        persistence: taskExecutionPersistence,
-        runtimeSessionLeases,
-        lockProof: createDaemonRecoveryAuthorityProof(
-          await readDaemonStartupRecoveryAuthority(
-            requireStartupLease(input.daemonStartupLease),
-            adapter.recoveryProofGeneration(input.provider),
-          ),
-        ),
-        codeHostProbe: (descriptor) =>
-          codeHostNodeRequests.probeCodeHostMutation({
-            descriptor,
-            resolveConnection: (provider) => codeHostConnections.resolve(provider),
-          }),
+        observation: statistics.deletion,
         log,
-      })
-    },
-    'observation-interrupt': async () => {
-      const interruptedCalls = await observationCalls.repairInterrupted(Date.now())
-      if (interruptedCalls > 0)
-        log.info('observation calls interrupted', { count: interruptedCalls })
-    },
+      }),
+    'archive-recovery': () =>
+      recoverTaskArchivesAtBoot({
+        archive: taskExecutionProvider.archive,
+        directories: {
+          archiveDir: Paths.taskArchiveDir,
+          runsDir: Paths.runsDir,
+          logsDir: Paths.logsDir,
+        },
+        log,
+      }),
+    'workspace-maintenance-recovery': () =>
+      recoverTaskWorkspacesAtBoot({ workspaces: workspaceMaintenance, log }),
+    'fusion-decision-recovery': () => recoverFusionDecisions(fusionOperations.persistence, log),
+    'fusion-resource-seed': () => seedFusionResources(fusionOperations.persistence),
+    'demo-seed': () =>
+      offerDemoContent({
+        // RFC-474: the standalone marker is selected here, at each boot call.
+        completion: composeLocalInstallationSeedCompletion(),
+        // The sample template is staffed with the sample agent, so the agent comes first.
+        offers: [
+          () => offerDemoResources(composeDemoResourceCatalogSeedParticipant(input.db)),
+          () =>
+            composeCapabilityTemplateDemoSeedParticipant(input.db).ensure({
+              agentId: DEMO_AGENT_ID,
+            }),
+        ],
+        log,
+      }),
+    'event-catalog': () => eventCenter.initialize(),
+    'employee-agent-templates': () =>
+      ensureDigitalEmployeeAgentTemplates(digitalEmployeeAgentTemplates),
+    'employee-tool-catalog': () => digitalEmployeePlatformTools.load(),
+    'employee-authoring-ready': digitalEmployeeModules.ready,
+    'task-execution-recovery': () =>
+      input.recoveryProof().then((lockProof) =>
+        runTaskExecutionBootRecovery({
+          recoveryEffects: input.bootExecutionRecovery,
+          persistence: taskExecutionPersistence,
+          runtimeSessionLeases,
+          lockProof,
+          codeHostProbe: (descriptor) =>
+            codeHostNodeRequests.probeCodeHostMutation({
+              descriptor,
+              resolveConnection: (provider) => codeHostConnections.resolve(provider),
+            }),
+          log,
+        }),
+      ),
+    'observation-interrupt': () => interruptEarlierCallsAtBoot(observationCalls, log),
     // RFC-731: a generation the previous process left running has nobody to finish it.
     'change-narrative-interrupt': composeChangeNarrativeInterrupt({ db: input.db, log }),
-    'mr-terminal-reconcile': async () => {
-      await webhookTerminalControl.reconcileOnBoot()
-    },
-    'webhook-delivery-recovery': async () => {
-      const recoveredDeliveries = await recoverInterruptedDeliveries(
-        integrationModules.webhookDeliveryPersistence,
-      )
-      if (recoveredDeliveries > 0) {
-        log.info('webhook deliveries marked interrupted', { count: recoveredDeliveries })
-      }
-    },
-    'employee-upgrade-settlement': async () => {
-      await digitalEmployee.maintenance.settleAutomaticUpgrades()
-    },
-    'hosted-targeted-resume': async () => {
-      const recoveredTaskIds = input.recoveredExecutionTaskIds()
-      if (recoveredTaskIds.length > 0) {
-        await taskExecutionProvider.autoResume.run({
-          taskIds: recoveredTaskIds,
-          breaker: {
-            maxPerWindow: input.config.maxAutoRecoveriesPerWindow,
-            windowMs: input.config.autoRecoveryWindowMs,
-          },
-        })
-      }
-    },
-    'resource-reverify': async () => {
-      try {
-        const r = await skillCatalogBoot.reverifySnapshots()
-        log.info('boot snapshot reverify', {
-          ...r,
-        })
-      } catch (error) {
-        log.warn('boot snapshot reverify failed', {
-          error: error instanceof Error ? error.message : String(error),
-        })
-        throw error
-      }
-    },
-    'bootstrap-admin-hint': async () => {
-      if (await core.authRuntime.isBootstrapRequired())
-        log.info(
-          'first multi-user run? create your admin via `agent-workflow user create --admin --username <name>`',
-        )
-    },
-  }
-  if (phase.kind === 'unstarted') {
-    const identity = lifecycleSteps['daemon-identity']
-    if (identity !== NotApplicable) await identity()
-    await eventCenter.initialize()
-    await digitalEmployeePlatformTools.load()
-    await phase.scope.trackReady(digitalEmployee.maintenance.ready())
-    await digitalEmployeeModules.initializeGraph()
+    'mr-terminal-reconcile': () => webhookTerminalControl.reconcileOnBoot(),
+    'webhook-delivery-recovery': () =>
+      recoverInterruptedDeliveries(integrationModules.webhookDeliveryPersistence, log),
+    'employee-upgrade-settlement': () => digitalEmployee.maintenance.settleAutomaticUpgrades(),
+    'hosted-targeted-resume': () =>
+      taskExecutionProvider.autoResume.resumeRecovered({
+        taskIds: input.recoveredExecutionTaskIds(),
+        breaker: {
+          maxPerWindow: input.config.maxAutoRecoveriesPerWindow,
+          windowMs: input.config.autoRecoveryWindowMs,
+        },
+      }),
+    'resource-reverify': () => reverifySkillSnapshotsAtBoot(skillCatalogBoot, log),
+    'bootstrap-admin-hint': () => hintFirstAdministratorAtBoot(core.authRuntime, log),
   }
   const app = createComposedApp(composeProviderAppDeps(http.composition))
   // RFC-650: the platform adapter takes the channel table runtime-management builds, identity-access's credential
@@ -1278,8 +1108,8 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     digitalEmployeeModules,
     developmentAutomationModules,
     archivedNodeEvents: input.archivedNodeEvents,
-    crewStationEvents: integrationModules.crewStationEvents,
     eventCenter,
+    eventSources: integrationModules.eventSources,
     fusion: fusionOperations,
     resourceLimits: resourceLimitOperations,
     taskIdleTimeout: taskIdleTimeoutOperations,
@@ -1327,20 +1157,4 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
       resourcePackageApplyActivity: http.resourcePackageApplyActivity,
     }),
   })
-}
-
-function providerBootStep(
-  provider: DatabaseProvider,
-  id: DaemonBootStepId,
-  run: () => Promise<void>,
-): DaemonBootSteps[DaemonBootStepId] {
-  const declaration: DaemonBootStepDeclaration = DAEMON_BOOT_STEPS.find((step) => step.id === id)!
-  return declaration.providers !== undefined && !declaration.providers.includes(provider)
-    ? NotApplicable
-    : run
-}
-
-function requireStartupLease(lease: DaemonStartupLease | undefined): DaemonStartupLease {
-  if (lease === undefined) throw new Error('daemon-startup-lease-required')
-  return lease
 }

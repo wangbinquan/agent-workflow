@@ -22,7 +22,7 @@ import { beforeEach, describe, expect, test } from 'bun:test'
 import { describeEachProvider } from './helpers/eachProvider'
 import { eq } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { mintNodeRun } from '../src/modules/task-execution/infrastructure/legacyNodeRunMint'
+import { mintNodeRun } from '../src/modules/task-execution/infrastructure/singleNodeRunMint'
 import { schedulerMintCause } from '../src/modules/task-execution/application/resolveSchedulerRunRow'
 
 const TASK_ID = 'task-mint'

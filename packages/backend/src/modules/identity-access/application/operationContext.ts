@@ -25,6 +25,7 @@ import type {
   RequestAuthority,
   ValidatedIdempotencyKey,
 } from '../public/participants'
+import type { PublicUserDirectory, PublicUserRecord } from './ports/userAccessRepository'
 import {
   projectOwnerlessLegacyActor,
   projectDelegatedLegacyActor,
@@ -357,11 +358,51 @@ export interface LocalOperatorIdentity {
   queryContext(): QueryContext
 }
 
+/** The person a local command was told to act as; `identity` is null for an account that may not act. */
+export interface LocalUserIdentity {
+  readonly status: PublicUserRecord['status']
+  readonly identity: LocalOperatorIdentity | null
+}
+
 export class LocalOperatorContextFactory {
   constructor(
     private readonly currentSubjects: CurrentSubjectAccessResolver,
     private readonly contexts: DirectOperationContextFactory,
+    private readonly users: Pick<PublicUserDirectory, 'findByUsername'>,
   ) {}
+
+  /** The installation's own operator, which the local user commands act as. */
+  async forSystem(): Promise<LocalOperatorIdentity> {
+    const operator = await this.forUser(SYSTEM_USER_ID)
+    if (operator === null) throw new Error('local-system-operator-not-active')
+    return operator
+  }
+
+  /**
+   * RFC-739: the person with this username, null when there is none. `minted` hears of every context made for them before
+   * it is handed out, so that whoever checks its authority later knows it.
+   */
+  async forUsername(
+    username: string,
+    minted: (authority: CommandContext['authority'], actor: LegacyActorProjection) => void,
+  ): Promise<LocalUserIdentity | null> {
+    const user = await this.users.findByUsername(username)
+    if (user === null) return null
+    const operator = await this.forUser(user.id)
+    if (operator === null) return Object.freeze({ status: user.status, identity: null })
+    const announce = <Context extends CommandContext | QueryContext>(context: Context): Context => {
+      minted(context.authority, operator.actor)
+      return context
+    }
+    return Object.freeze({
+      status: user.status,
+      identity: Object.freeze({
+        actor: operator.actor,
+        commandContext: (at?: number) => announce(operator.commandContext(at)),
+        queryContext: () => announce(operator.queryContext()),
+      }),
+    })
+  }
 
   async forUser(userId: string): Promise<LocalOperatorIdentity | null> {
     const current = await this.currentSubjects.resolveCurrentSubject(userId)

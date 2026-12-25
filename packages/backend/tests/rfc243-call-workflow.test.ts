@@ -231,7 +231,10 @@ interface Seeded {
 async function seedParentTask(
   h: Harness,
   workerId: string,
-  workspace?: { repoPath: string; worktreePath: string; mountPath: string; baseCommit: string },
+  workspace?: {
+    worktreePath: string
+    members: readonly { repoPath: string; mountPath: string; baseCommit: string }[]
+  },
 ): Promise<Seeded> {
   const childDef = childDefinition(workerId)
   const childWorkflowId = ulid()
@@ -256,7 +259,7 @@ async function seedParentTask(
     name: 'rfc243-parent',
     workflowId: parentWorkflowId,
     workflowSnapshot: JSON.stringify(parentDef),
-    repoPath: workspace?.repoPath ?? h.repoPath,
+    repoPath: workspace?.members[0]!.repoPath ?? h.repoPath,
     worktreePath: workspace?.worktreePath ?? h.worktreePath,
     baseBranch: 'main',
     branch: `agent-workflow/${parentTaskId}`,
@@ -267,18 +270,16 @@ async function seedParentTask(
     ...(workspace === undefined
       ? {}
       : {
-          baseCommit: workspace.baseCommit,
-          repos: [
-            {
-              repoIndex: 0,
-              repoPath: workspace.repoPath,
-              worktreePath: workspace.repoPath,
-              mountPath: workspace.mountPath,
-              baseBranch: 'main',
-              branch: `agent-workflow/${parentTaskId}`,
-              baseCommit: workspace.baseCommit,
-            },
-          ],
+          baseCommit: workspace.members[0]!.baseCommit,
+          repos: workspace.members.map((member, repoIndex) => ({
+            repoIndex,
+            repoPath: member.repoPath,
+            worktreePath: member.repoPath,
+            mountPath: member.mountPath,
+            baseBranch: 'main',
+            branch: `agent-workflow/${parentTaskId}`,
+            baseCommit: member.baseCommit,
+          })),
         }),
   })
   return { parentTaskId, childWorkflowId }
@@ -291,24 +292,31 @@ describe('RFC-243 e2e — call-workflow 全链', () => {
   })
   afterEach(() => h?.cleanup())
 
-  for (const mountPath of ['', 'svc']) {
-    test(`D→L→W→F→M：继承派生、子任务独立行、输出回填、合并回父、父任务 done (${mountPath || 'root'})`, async () => {
+  // The last one is RFC-739's: the child works in every repository of its parent, not only in the first.
+  for (const mountPaths of [[''], ['svc'], ['svc-a', 'svc-b']]) {
+    test(`D→L→W→F→M：继承派生、子任务独立行、输出回填、合并回父、父任务 done (${mountPaths.join(' + ') || 'root'})`, async () => {
       // single non-root member，site 1：子任务根必须等于 call iso 容器，挂载行仍指向成员。
       let workspace: Parameters<typeof seedParentTask>[2]
-      if (mountPath !== '') {
+      if (mountPaths[0] !== '') {
         const container = join(h.appHome, 'group')
-        const member = join(container, mountPath)
-        mkdirSync(member, { recursive: true })
-        await runGit(member, ['init', '-b', 'main'])
-        await runGit(member, ['config', 'user.email', 't@t.test'])
-        await runGit(member, ['config', 'user.name', 't'])
-        writeFileSync(join(member, 'README.md'), '# member\n')
-        await runGit(member, ['add', '.'])
-        await runGit(member, ['commit', '-m', 'init'])
-        const baseCommit = (await runGit(member, ['rev-parse', 'HEAD'])).stdout.trim()
-        workspace = { repoPath: member, worktreePath: container, mountPath, baseCommit }
+        const members: { repoPath: string; mountPath: string; baseCommit: string }[] = []
+        for (const mountPath of mountPaths) {
+          const member = join(container, mountPath)
+          mkdirSync(member, { recursive: true })
+          await runGit(member, ['init', '-b', 'main'])
+          await runGit(member, ['config', 'user.email', 't@t.test'])
+          await runGit(member, ['config', 'user.name', 't'])
+          writeFileSync(join(member, 'README.md'), '# member\n')
+          await runGit(member, ['add', '.'])
+          await runGit(member, ['commit', '-m', 'init'])
+          const baseCommit = (await runGit(member, ['rev-parse', 'HEAD'])).stdout.trim()
+          members.push({ repoPath: member, mountPath, baseCommit })
+        }
+        workspace = { worktreePath: container, members }
       }
-      const parentWorktreePath = workspace?.repoPath ?? h.worktreePath
+      const parentWorktreePath = workspace?.members[0]!.repoPath ?? h.worktreePath
+      // The agent works in the first repository, the others are beside it.
+      const beside = mountPaths.slice(1).map((mountPath) => `../${mountPath}/child-artifact.txt`)
       const workerId = await seedAgent(h.db, 'worker', ['out', 'echo'])
       // 父 canonical 的未提交文件 —— 子 agent 用 __FILE__ 读它证明继承可见。
       writeFileSync(join(parentWorktreePath, 'parent-seed.txt'), 'UNCOMMITTED PARENT STATE')
@@ -316,7 +324,9 @@ describe('RFC-243 e2e — call-workflow 全链', () => {
         h.planFile,
         JSON.stringify({
           worker: {
-            files: { 'src/child-artifact.txt': 'WRITTEN BY CHILD' },
+            files: Object.fromEntries(
+              ['src/child-artifact.txt', ...beside].map((path) => [path, 'WRITTEN BY CHILD']),
+            ),
             output: { out: 'CHILD SAYS HI', echo: '__FILE__:parent-seed.txt' },
           },
         }),
@@ -347,9 +357,9 @@ describe('RFC-243 e2e — call-workflow 全链', () => {
         await readNodeRunFixtures(h.db, { $and: [{ taskId: parentTaskId }, { nodeId: 'call1' }] })
       ).find((r) => r.parentNodeRunId === null)!
       expect<unknown>(child.worktreePath).toBe(callRow.isoWorktreePath!)
-      expect(child.repos.map((repo) => [repo.mountPath, repo.worktreePath])).toEqual([
-        [mountPath, join(child.worktreePath, mountPath)],
-      ])
+      expect(child.repos.map((repo) => [repo.mountPath, repo.worktreePath])).toEqual(
+        mountPaths.map((mountPath) => [mountPath, join(child.worktreePath, mountPath)]),
+      )
       expect(callRow.childTaskId).toBe(child.id)
       expect(callRow.status).toBe('done')
       expect(callRow.mergeState).toBe('merged')
@@ -361,9 +371,11 @@ describe('RFC-243 e2e — call-workflow 全链', () => {
       expect(byPort.get('echo')).toBe('UNCOMMITTED PARENT STATE')
 
       // M 合并回：子任务写盘的文件出现在父 canonical。
-      const merged = join(parentWorktreePath, 'src', 'child-artifact.txt')
-      expect(existsSync(merged)).toBe(true)
-      expect(readFileSync(merged, 'utf8')).toBe('WRITTEN BY CHILD')
+      for (const path of ['src/child-artifact.txt', ...beside]) {
+        const merged = join(parentWorktreePath, path)
+        expect(existsSync(merged)).toBe(true)
+        expect(readFileSync(merged, 'utf8')).toBe('WRITTEN BY CHILD')
+      }
 
       // 父 output 节点消费 call 端口。
       const outRow = (

@@ -16,10 +16,12 @@ import type {
 } from '@/modules/resource-catalog/public/types'
 
 import {
+  createMaintenanceWorkerEffectsSelector,
+  effectMethods,
+  effectPart,
+  effectTexts,
+  everyEffectCheck,
   openMaintenanceWorkerEffectsScope as openPlatformEffectsScope,
-  assertMaintenanceWorkerEffectMethods,
-  maintenanceWorkerEffectRecord,
-  type MaintenanceWorkerEffectsEnvironment as PlatformEffectsEnvironment,
   type MaintenanceWorkerEffectsFactory as PlatformEffectsFactory,
   type MaintenanceWorkerEffectsScope,
 } from '@/platform/background/maintenanceWorkerEffects'
@@ -69,6 +71,14 @@ export type MaintenanceWorkerEffects = Required<
     'databaseWrites' | 'eventsArchive' | 'databaseBackups' | 'objectPublications'
   >
 
+/**
+ * RFC-739: what a hosted worker's effects give — every family. One left out would be built for this machine by the worker
+ * graph, and nothing would say so. The recovery content is the other way to state the resource-package recovery.
+ */
+export type HostedMaintenanceWorkerEffects = Required<
+  Omit<MaintenanceWorkerEffectsSelections, 'resourcePackageRecoveryContent'>
+>
+
 /** RFC-528: the standalone profile's worker part (`bootstrap/standaloneMaintenanceWorker.ts`), one constructor per family. */
 export type StandaloneMaintenanceWorkerEffects = {
   readonly [F in Exclude<StandaloneMaintenanceWorkerFamily, 'resourcePackageRecovery'>]: (
@@ -82,172 +92,66 @@ export type StandaloneMaintenanceWorkerEffects = {
   ) => NonNullable<MaintenanceWorkerEffectsSelections['resourcePackageRecovery']>
 }
 
-export type MaintenanceWorkerEffectsEnvironment =
-  PlatformEffectsEnvironment<MaintenanceWorkerEffectsSelections>
 export type MaintenanceWorkerEffectsFactory =
   PlatformEffectsFactory<MaintenanceWorkerEffectsSelections>
 
-function selectEffects(
-  environment: MaintenanceWorkerEffectsEnvironment,
-  capabilities: readonly string[],
-): MaintenanceWorkerEffectsSelections {
-  assertMaintenanceWorkerEffectMethods(environment, ['dispose'], 'environment')
-  if (
-    capabilities.length === 0 ||
-    new Set(capabilities).size !== capabilities.length ||
-    (capabilities.includes('resourcePackageRecovery') &&
-      capabilities.includes('resourcePackageRecoveryContent'))
-  )
-    throw new Error('maintenance-worker-effects-invalid-selection')
-  const selection: {
-    contentStore?: MaintenanceWorkerEffectsSelections['contentStore']
-    objectPublications?: HostedObjectPublicationMaintenance
-    databaseBackups?: DatabaseBackupMaintenance
-    eventsArchive?: EventsArchiveContent
-    databaseWrites?: MaintenanceWorkerEffectsSelections['databaseWrites']
-    taskArchive?: TaskArchiveContentBinding
-    resourcePackageRecovery?: ResourcePackageApplyArtifactRecoveryPort
-    resourcePackageRecoveryContent?: ResourcePackageRecoveryEffectsFactory
-    pluginGenerationGc?: PluginGenerationFilesystemGcPort
-    intentArtifactContent?: IntentArtifactContentPort
-    intentScratch?: IntentScratchStore
-    workspaceMaintenance?: WorkspaceMaintenanceEffects
-  } = {}
-  for (const family of capabilities) {
-    switch (family) {
-      case 'contentStore': {
-        assertMaintenanceWorkerEffectMethods(
-          environment.contentStore,
-          ['put', 'read', 'release'],
-          family,
-        )
-        selection.contentStore = environment.contentStore
-        break
-      }
-      case 'objectPublications': {
-        assertMaintenanceWorkerEffectMethods(environment.objectPublications, ['run'], family)
-        selection.objectPublications = environment.objectPublications
-        break
-      }
-      case 'databaseBackups': {
-        assertMaintenanceWorkerEffectMethods(environment.databaseBackups, ['prune'], family)
-        selection.databaseBackups = environment.databaseBackups
-        break
-      }
-      case 'eventsArchive': {
-        assertMaintenanceWorkerEffectMethods(
-          environment.eventsArchive,
-          ['recover', 'archive'],
-          family,
-        )
-        selection.eventsArchive = environment.eventsArchive
-        break
-      }
-      case 'databaseWrites': {
-        assertMaintenanceWorkerEffectMethods(environment.databaseWrites, ['assertHeld'], family)
-        selection.databaseWrites = environment.databaseWrites
-        break
-      }
-      case 'workspaceMaintenance': {
-        const workspace = environment.workspaceMaintenance
-        assertMaintenanceWorkerEffectMethods(workspace, ['filesystem'], family)
-        assertMaintenanceWorkerEffectMethods(
-          workspace?.preparation,
-          ['create'],
-          `${family}-preparation`,
-        )
-        assertMaintenanceWorkerEffectMethods(
-          workspace?.scratch,
-          ['prepare', 'restore', 'cleanup'],
-          `${family}-scratch`,
-        )
-        selection.workspaceMaintenance = workspace
-        break
-      }
-      case 'intentScratch': {
-        const scratch = environment.intentScratch
-        assertMaintenanceWorkerEffectMethods(scratch, ['staleTurnIds', 'remove'], family)
-        selection.intentScratch = scratch
-        break
-      }
-      case 'intentArtifactContent': {
-        const content = environment.intentArtifactContent
-        assertMaintenanceWorkerEffectMethods(
-          content,
-          ['pluginExists', 'discardPlugin', 'publishSkill', 'discardSkill'],
-          family,
-        )
-        selection.intentArtifactContent = content
-        break
-      }
-      case 'taskArchive': {
-        const binding = environment.taskArchive
-        assertMaintenanceWorkerEffectMethods(
-          binding?.content,
-          [
-            'resolve',
-            'exists',
-            'list',
-            'createDirectory',
-            'remove',
-            'move',
-            'appendText',
-            'writeText',
-            'restoreMovedDirectories',
-            'releaseTaskStorage',
-          ],
-          family,
-        )
-        const locations = binding?.locations
-        if (
-          locations === undefined ||
-          ['archiveDir', 'runsDir', 'logsDir'].some(
-            (name) => typeof maintenanceWorkerEffectRecord(locations)?.[name] !== 'string',
-          )
-        )
-          throw new Error('maintenance-worker-effects-incomplete:taskArchive-locations')
-        selection.taskArchive = binding
-        break
-      }
-      case 'resourcePackageRecovery': {
-        const recovery = environment.resourcePackageRecovery
-        assertMaintenanceWorkerEffectMethods(recovery, ['rollForward', 'compensate'], family)
-        selection.resourcePackageRecovery = recovery
-        break
-      }
-      case 'resourcePackageRecoveryContent': {
-        const recovery = environment.resourcePackageRecoveryContent
-        assertMaintenanceWorkerEffectMethods(
-          recovery,
-          [
-            'root',
-            'live',
-            'version',
-            'staged',
-            'candidate',
-            'normalize',
-            'parent',
-            'storedReference',
-            'assertManaged',
-            'acquire',
-          ],
-          family,
-        )
-        selection.resourcePackageRecoveryContent = recovery
-        break
-      }
-      case 'pluginGenerationGc': {
-        const gc = environment.pluginGenerationGc
-        assertMaintenanceWorkerEffectMethods(gc, ['hasCandidates', 'collect'], family)
-        selection.pluginGenerationGc = gc
-        break
-      }
-      default:
-        throw new Error(`maintenance-worker-effects-unknown-selection:${String(family)}`)
-    }
-  }
-  return Object.freeze(selection)
-}
+/** What the worker calls on each family; an effect module that built a family without it is refused before any job runs. */
+const selectEffects = createMaintenanceWorkerEffectsSelector<MaintenanceWorkerEffectsSelections>({
+  families: {
+    contentStore: effectMethods('put', 'read', 'release'),
+    objectPublications: effectMethods('run'),
+    databaseBackups: effectMethods('prune'),
+    eventsArchive: effectMethods('recover', 'archive'),
+    databaseWrites: effectMethods('assertHeld'),
+    workspaceMaintenance: everyEffectCheck(
+      effectMethods('filesystem'),
+      effectPart('preparation', effectMethods('create'), 'preparation'),
+      effectPart('scratch', effectMethods('prepare', 'restore', 'cleanup'), 'scratch'),
+    ),
+    intentScratch: effectMethods('staleTurnIds', 'remove'),
+    intentArtifactContent: effectMethods(
+      'pluginExists',
+      'discardPlugin',
+      'publishSkill',
+      'discardSkill',
+    ),
+    taskArchive: everyEffectCheck(
+      effectPart(
+        'content',
+        effectMethods(
+          'resolve',
+          'exists',
+          'list',
+          'createDirectory',
+          'remove',
+          'move',
+          'appendText',
+          'writeText',
+          'restoreMovedDirectories',
+          'releaseTaskStorage',
+        ),
+        null,
+      ),
+      effectPart('locations', effectTexts('archiveDir', 'runsDir', 'logsDir'), 'locations'),
+    ),
+    resourcePackageRecovery: effectMethods('rollForward', 'compensate'),
+    resourcePackageRecoveryContent: effectMethods(
+      'root',
+      'live',
+      'version',
+      'staged',
+      'candidate',
+      'normalize',
+      'parent',
+      'storedReference',
+      'assertManaged',
+      'acquire',
+    ),
+    pluginGenerationGc: effectMethods('hasCandidates', 'collect'),
+  },
+  // The recovery itself, or the file effects it is built from: a worker gets one of them.
+  notTogether: [['resourcePackageRecovery', 'resourcePackageRecoveryContent']],
+})
 
 export function openMaintenanceWorkerEffectsScope(
   input: Omit<

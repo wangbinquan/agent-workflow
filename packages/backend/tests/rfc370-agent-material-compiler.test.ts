@@ -25,9 +25,9 @@ import {
   type NativeAgentMaterialContents,
 } from '../src/modules/runtime-management/infrastructure/local/agentMaterialCompiler'
 import {
-  bindLegacyNativeAgentMaterial,
-  compileLegacyNativeAgentMaterial,
-} from '../src/modules/runtime-management/infrastructure/local/legacyAgentMaterialBinding'
+  bindNativeAgentMaterial,
+  compileNativeAgentMaterial,
+} from '../src/modules/runtime-management/infrastructure/local/nativeAgentMaterialBinding'
 import type { RuntimeProfile } from '../src/modules/runtime-management/public/types'
 import { type RuntimePlugin } from '../src/modules/runtime-management/infrastructure/drivers/agentInjection'
 import { getRuntimeDriver } from '../src/modules/runtime-management/infrastructure/drivers'
@@ -153,7 +153,7 @@ describe('RFC-370 selected material compiler', () => {
       configDir: { ...DEFAULT_CONFIG_DIR_PROFILE.opencode },
       extraArgs: args,
     } satisfies AgentSpawnContext
-    const selected = bindLegacyNativeAgentMaterial('opencode', original)
+    const selected = bindNativeAgentMaterial('opencode', original)
     root.bodyMd = 'changed'
     root.outputs.push('changed')
     first.name = 'changed'
@@ -197,7 +197,7 @@ describe('RFC-370 selected material compiler', () => {
   })
 
   test('omitted, explicit undefined and null stay distinct; sessions are independent facts', () => {
-    const omitted = bindLegacyNativeAgentMaterial('opencode', context()).intent
+    const omitted = bindNativeAgentMaterial('opencode', context()).intent
     for (const key of [
       'runtimeBinding',
       'configDir',
@@ -208,7 +208,7 @@ describe('RFC-370 selected material compiler', () => {
     ]) {
       expect(key in omitted).toBe(false)
     }
-    const explicit = bindLegacyNativeAgentMaterial('opencode', {
+    const explicit = bindNativeAgentMaterial('opencode', {
       ...context(),
       runtimeBinary: undefined,
       configDir: undefined,
@@ -227,7 +227,7 @@ describe('RFC-370 selected material compiler', () => {
     expect(explicit.resumeSessionId).toBe('resume-native')
     expect(explicit.freshAgentRun).toBe(true)
     expect(
-      bindLegacyNativeAgentMaterial('opencode', { ...context(), runtimeBinary: null }).intent
+      bindNativeAgentMaterial('opencode', { ...context(), runtimeBinary: null }).intent
         .runtimeBinding,
     ).toBeNull()
   })
@@ -258,7 +258,7 @@ describe('RFC-370 selected material compiler', () => {
       runtimeBinary: '/original-runtime',
       taskMounts: ['/first-mount', '/second-mount'],
     } satisfies AgentSpawnContext
-    const bound = bindLegacyNativeAgentMaterial('opencode', original)
+    const bound = bindNativeAgentMaterial('opencode', original)
     let versionReads = 0
     class PhysicalSkill implements ResolvedSkill {
       name = 'locator-name'
@@ -387,7 +387,7 @@ describe('RFC-370 selected material compiler', () => {
       },
     }
     const original = { ...context(), injection: { mcps: [], skills: [skill] } }
-    const selected = bindLegacyNativeAgentMaterial('opencode', original)
+    const selected = bindNativeAgentMaterial('opencode', original)
     expect(reads).toBe(0)
     const compiler = createLocalAgentMaterialCompiler({
       references: createNativeAgentMaterialReferences(),
@@ -428,7 +428,7 @@ describe('RFC-370 selected material compiler', () => {
         return 'once-plugin@1'
       },
     }
-    const bound = bindLegacyNativeAgentMaterial('opencode', {
+    const bound = bindNativeAgentMaterial('opencode', {
       ...context(),
       injection: { mcps: [], skills: [skill], plugins: [plugin] },
     })
@@ -451,7 +451,7 @@ describe('RFC-370 selected material compiler', () => {
   })
 
   test('selected content plugin locator getter is not read again by a material spread', async () => {
-    const bound = bindLegacyNativeAgentMaterial('opencode', {
+    const bound = bindNativeAgentMaterial('opencode', {
       ...context(),
       injection: {
         mcps: [],
@@ -501,7 +501,7 @@ describe('RFC-370 selected material compiler', () => {
   test('fixture commands and probe stay outside the neutral intent', async () => {
     const binaryOverride = ['fixture-runtime', '--fixture']
     const boundaryHostProbe = { platform: 'linux', hasExecutable: () => true } as const
-    const bound = bindLegacyNativeAgentMaterial('opencode', {
+    const bound = bindNativeAgentMaterial('opencode', {
       ...context(),
       binaryOverride,
       boundaryHostProbe,
@@ -523,7 +523,7 @@ describe('RFC-370 selected material compiler', () => {
   })
 
   test('mismatched protocol rejects before any selected content resolution or material creation', async () => {
-    const bound = bindLegacyNativeAgentMaterial('opencode', context())
+    const bound = bindNativeAgentMaterial('opencode', context())
     let created = 0
     const selected = createLocalAgentMaterialCompiler({
       references: createNativeAgentMaterialReferences(),
@@ -558,7 +558,7 @@ describe('RFC-370 selected material compiler', () => {
   })
 
   test('unknown references and native preparation rejection preserve the original failure', async () => {
-    const bound = bindLegacyNativeAgentMaterial('opencode', context())
+    const bound = bindNativeAgentMaterial('opencode', context())
     let created = 0
     const selected = createLocalAgentMaterialCompiler({
       references: createNativeAgentMaterialReferences(),
@@ -579,7 +579,7 @@ describe('RFC-370 selected material compiler', () => {
     expect(created).toBe(0)
     const failure = new Error('original-material-preparation-failed')
     await expect<unknown>(
-      compileLegacyNativeAgentMaterial({
+      compileNativeAgentMaterial({
         protocol: 'opencode',
         context: context(),
         evidenceCapabilities: capabilities,
@@ -647,7 +647,7 @@ describe('RFC-370 selected material compiler', () => {
         // Exercise both the raw native compatibility API and a bound neutral
         // compilation, each against the actual unchanged native assembler.
         const driver = getRuntimeDriver(kind)
-        const bound = bindLegacyNativeAgentMaterial(kind, original)
+        const bound = bindNativeAgentMaterial(kind, original)
         const selected = createLocalAgentMaterialCompiler({
           references: createNativeAgentMaterialReferences(),
           protocol: kind,

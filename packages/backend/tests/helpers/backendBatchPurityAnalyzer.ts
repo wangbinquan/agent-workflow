@@ -118,7 +118,6 @@ export const HISTORY_CATALOG_DB_SYMBOLS = new Set([
 
 export const SHARED_BATCH_AUDITED_READONLY_LEAVES = new Set([
   'packages/backend/src/platform/logging/logger.ts',
-  'packages/backend/src/bootstrap/persistenceHead.ts',
   'packages/backend/src/platform/persistence/schema/history/artifacts.ts',
   'packages/backend/src/platform/persistence/schema/history/catalog.ts',
   'packages/backend/src/platform/persistence/sqliteWriteRetry.ts',
@@ -2858,7 +2857,6 @@ export const SQLITE_MIGRATION_AUDITED_SUPPORT_FILES = new Set([
   'packages/backend/tests/migration-freeze.ts',
   'packages/backend/src/platform/persistence/sqlite/databaseClient.ts',
   'packages/backend/src/platform/logging/logger.ts',
-  'packages/backend/src/bootstrap/persistenceHead.ts',
   'packages/backend/src/platform/persistence/sqliteWriteRetry.ts',
   'packages/backend/src/platform/persistence/postgresqlSerializationRetry.ts',
 ])
@@ -3068,7 +3066,6 @@ export const SQLITE_INMEMORY_AUDITED_SUPPORT_FILES = new Set([
   'packages/backend/tests/helpers/taskLifecycleEffectDrain.ts',
   'packages/backend/src/platform/persistence/sqlite/databaseClient.ts',
   'packages/backend/src/platform/logging/logger.ts',
-  'packages/backend/src/bootstrap/persistenceHead.ts',
   'packages/backend/src/bootstrap/persistenceSchema.ts',
   'packages/backend/src/platform/persistence/sqliteWriteRetry.ts',
   'packages/backend/src/platform/persistence/postgresqlSerializationRetry.ts',

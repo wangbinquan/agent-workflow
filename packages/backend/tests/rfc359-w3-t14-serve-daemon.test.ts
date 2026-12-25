@@ -14,12 +14,11 @@ import { propertyBodies } from './helpers/daemonProgramSource'
 
 const START = readDaemonGraphSource()
 
+/** 会话自己写的收尾，按出现的次序：只在关停时收的（`createShutdownCloseParticipant`），与每次关都收的。 */
 function closeParticipantIds(section: string): string[] {
-  const ids: string[] = []
-  const re = /const (\w+): DaemonProviderCloseParticipant = Object\.freeze\(\{\n\s+id: '([^']+)'/g
-  let match: RegExpExecArray | null
-  while ((match = re.exec(section)) !== null) ids.push(match[2]!)
-  return ids
+  const written =
+    /const \w+ = (?:createShutdownCloseParticipant\(\s*|Object\.freeze\(\{\s*id: )'([^']+)'/g
+  return [...section.matchAll(written)].map((match) => match[1]!)
 }
 
 test('监听器只有一份：一个 Bun.serve、一个 serveDaemon 定义、没有 servePostgresqlDaemon', () => {

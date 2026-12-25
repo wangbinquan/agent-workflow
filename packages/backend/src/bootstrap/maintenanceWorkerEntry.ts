@@ -4,6 +4,7 @@
 // descriptor names `aw:crewstation-maintenance`; the loader it hands the effects
 // scope maps that name to the CrewStation effects module (still loaded on demand)
 // and imports any other module by name. No Worker-wide registration remains.
+import { effectModuleLoader } from '@/platform/background/maintenanceWorkerEffects'
 import { runMaintenanceWorker } from '@/platform/background/maintenanceWorkerRuntime'
 import { openMaintenanceWorkerEffectsScope } from './maintenanceWorkerEffects'
 import { composeMaintenanceWorkerGraph } from './maintenanceWorkerGraph'
@@ -13,9 +14,8 @@ runMaintenanceWorker({
   openEffectsScope: (input) =>
     openMaintenanceWorkerEffectsScope({
       ...input,
-      importModule: (specifier) =>
-        specifier === 'aw:crewstation-maintenance'
-          ? import('./crewstationMaintenance')
-          : import(specifier),
+      importModule: effectModuleLoader({
+        'aw:crewstation-maintenance': () => import('./crewstationMaintenance'),
+      }),
     }),
 })

@@ -11,7 +11,7 @@
 // A crash between the recording and the removal replays the entry again: the delivery id (`eventUuid`, migration
 // 0138's partial unique index) turns that second recording into a duplicate.
 import type { ApplicationWork, ApplicationWorkOutcome } from '@/platform/contracts/applicationWork'
-import { createLogger } from '@/platform/logging/logger'
+import { createLogger, type Logger } from '@/platform/logging/logger'
 import type { WebhookDeliverySpool } from './ports/webhookDeliverySpool'
 import type { CodeHostWebhookOutcome, CodeHostWebhookReceiver } from './receiveCodeHostWebhook'
 
@@ -123,4 +123,14 @@ export function createWebhookSpoolReplay(deps: WebhookSpoolReplayDependencies): 
       return { replayed, quarantined, kept: 0, stoppedBy: null }
     },
   })
+}
+
+/** One round of the application's replay job: a pass that moved something says so. */
+export async function runWebhookSpoolReplayRound(
+  replay: WebhookSpoolReplay,
+  roundLog: Pick<Logger, 'info'>,
+): Promise<void> {
+  const result = await replay.replay()
+  if (result.replayed > 0 || result.quarantined > 0)
+    roundLog.info('webhook spool replay pass', { ...result })
 }

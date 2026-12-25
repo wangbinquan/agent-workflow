@@ -44,6 +44,7 @@ describeV3Providers(
      */
     function port() {
       return createTargetGenerationPort({
+        receiptStorage: 'operation-root',
         appHome: h.appHome,
         registry: persistenceSchema,
         head: h.head,

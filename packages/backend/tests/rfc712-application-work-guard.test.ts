@@ -116,7 +116,10 @@ describe('RFC-712 application work admission wiring', () => {
   test("the daemon session controls the application's own admission and its handle replays the spool", () => {
     const session = read('bootstrap/daemonSession.ts')
     expect(session).toContain('applicationWork: application.applicationWork,')
-    expect(session).toContain('const result = await runtime.webhookSpoolReplay.replay()')
+    // RFC-739: that a round replays, and what it says, is behaviour (`rfc739-background-rounds.test.ts`).
+    expect(session).toContain(
+      'run: () => runWebhookSpoolReplayRound(runtime.webhookSpoolReplay, input.log),',
+    )
     expect(session).toContain("'webhook-spool-replay': webhookSpoolReplayRuntimeFactory,")
     const application = read('bootstrap/daemonApplication.ts')
     expect(application.match(/createApplicationWork\(\)/g)).toHaveLength(1)

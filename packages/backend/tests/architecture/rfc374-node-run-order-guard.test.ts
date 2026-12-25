@@ -38,7 +38,7 @@ const RUN_SAMPLE =
   'type Run = { id: string; seq: number | null; nodeId: string; iteration: number }; declare const a: Run, b: Run; '
 
 const TIMED_RUN_SAMPLE =
-  'type Run = { id: string; nodeId: string; iteration: number; startedAt: number; retryIndex: number }; declare const a: Run, b: Run; interface Rows { reduce(pick: (best: Run, row: Run) => Run): Run }; declare const rows: Rows; '
+  'type Run = { id: string; nodeId: string; iteration: number; startedAt: number; finishedAt: number | null; retryIndex: number }; declare const a: Run, b: Run; interface Rows { reduce(pick: (best: Run, row: Run) => Run): Run }; declare const rows: Rows; '
 
 describe('RFC-374 NodeRun order hard guard', () => {
   test('each detection branch bites on virtual violations', () => {
@@ -73,6 +73,13 @@ describe('RFC-374 NodeRun order hard guard', () => {
       TIMED_RUN_SAMPLE + 'a.startedAt - b.startedAt',
       TIMED_RUN_SAMPLE + 'const at = a.startedAt ?? 0; const bt = b.startedAt ?? 0; at - bt',
       TIMED_RUN_SAMPLE + 'const latest = a.startedAt; const now = latest; now < b.startedAt',
+      // RFC-739: the end of a run orders as well as its start: compared, subtracted, in a statement, and as one of two moments.
+      // The first reads nothing else of a run, so the narrowing of the corpus has to know the name too.
+      TIMED_RUN_SAMPLE + '(a.finishedAt ?? 0) > (b.finishedAt ?? 0)',
+      TIMED_RUN_SAMPLE + '(a.finishedAt ?? 0) - (b.finishedAt ?? 0)',
+      'db.orderBy(desc(nodeRuns.finishedAt))',
+      TIMED_RUN_SAMPLE +
+        'const since = (a.retryIndex > 0 ? a.finishedAt : a.startedAt) ?? 0; (b.finishedAt ?? 0) >= since',
     ])
       expect(detectSample(sample).length).toBeGreaterThan(0)
   })
@@ -107,6 +114,7 @@ describe('RFC-374 NodeRun order hard guard', () => {
       TIMED_RUN_SAMPLE + 'a.retryIndex > 0',
       // RFC-737: how long a run took, and the distance of two attempt numbers in a display order.
       TIMED_RUN_SAMPLE + 'declare const finishedAt: number; finishedAt - a.startedAt',
+      TIMED_RUN_SAMPLE + '(a.finishedAt ?? 0) - (a.startedAt ?? 0)',
       TIMED_RUN_SAMPLE + 'a.retryIndex - b.retryIndex',
       TIMED_RUN_SAMPLE + 'const since = a.startedAt; since < 10',
       'db.orderBy(desc(tasks.startedAt))',

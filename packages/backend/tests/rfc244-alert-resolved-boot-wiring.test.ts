@@ -102,8 +102,11 @@ describe('RFC-244 lifecycle alert resolution boot wiring', () => {
     expect(workerConsumer).toContain(
       'relayLifecycleAlertDelta(delta, application.realtimeTopics.tasksList)',
     )
-    const relay = assemblySlice('export function relayLifecycleAlertDelta(', '\n}\n')
-    expect(relay).toContain(
+    // The statistics learn of the same delta there; which tasks it marks: rfc739-statistics-change-signals.test.ts.
+    expect(workerConsumer).toContain('runtime.observationProjection.alertsChanged(delta)')
+    // RFC-739: the relay itself stands beside the notices; what it publishes is checked by
+    // rfc671-tasks-list-topic-websocket-exit-boundary.test.ts.
+    expect(ALERT_NOTICES_SOURCE).toContain(
       'for (const taskId of delta.resolvedTaskIds) publishLifecycleAlertResolved(tasksList, taskId)',
     )
     // RFC-349 moved the timer into the selected-provider TaskExecution

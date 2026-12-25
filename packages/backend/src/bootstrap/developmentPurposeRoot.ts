@@ -1,77 +1,39 @@
 // RFC-392: select one development purpose binding for all application participants.
 // RFC-431: every deployment selects all three purposes; the standalone ones are composed here.
 // RFC-566: the selection types are declared here — they join Integration's adapter bindings with Development Automation's
-// staging, document writer and evidence store, and only bootstrap reads them.
+// document writer and evidence store, and only bootstrap reads them.
 import type {
   ApprovalAdapterBinding,
   PipelineAdapterBinding,
   RequirementAdapterBinding,
 } from '@/modules/integration/public/participants'
 import { createLocalDevelopmentAdapterEffects } from '@/modules/integration/composition/developmentAdapterProgram'
-import type { EvidenceStagingFactory } from '@/modules/development-automation/public/types'
 import {
   createLocalEvidenceStagingFactory,
   createLocalEvidenceStagingNamespace,
   createFileEvidenceDocumentCommandsOnFirstWrite,
 } from '@/modules/development-automation/composition/evidenceStaging'
-import { assertEvidenceStagingFactory } from '@/modules/development-automation/public/participants'
 import { join } from 'node:path'
 import type {
   EvidenceArtifactPort,
   EvidenceDocumentCommands,
-  PipelineStagingFactories,
 } from '@/modules/development-automation/composition'
 
+/** Integration's requirement binding with Development Automation's document writer. */
 export interface RequirementPurposeSelection extends RequirementAdapterBinding {
-  readonly staging: EvidenceStagingFactory
   readonly documentCommands: EvidenceDocumentCommands
-}
-
-export interface PipelinePurposeSelection extends PipelineAdapterBinding {
-  readonly staging: PipelineStagingFactories
 }
 
 /** RFC-431: each deployment selects all three purposes (standalone: `composeLocalDevelopmentPurposes`). */
 export interface DevelopmentPurposeSelection {
   readonly requirement: RequirementPurposeSelection
-  readonly pipeline: PipelinePurposeSelection
+  readonly pipeline: PipelineAdapterBinding
   readonly approval: ApprovalAdapterBinding
 }
 
-export interface SelectedDevelopmentPurposeRoot {
-  readonly requirement: RequirementPurposeSelection
-  readonly pipeline: PipelinePurposeSelection
-  readonly approval: ApprovalAdapterBinding
+/** The selected purposes with the evidence store their documents belong to. */
+export interface SelectedDevelopmentPurposeRoot extends DevelopmentPurposeSelection {
   readonly evidenceArtifacts: EvidenceArtifactPort
-}
-
-function assertPurposePair(
-  selection: RequirementPurposeSelection | PipelinePurposeSelection | ApprovalAdapterBinding,
-  names: readonly string[],
-  factories: readonly EvidenceStagingFactory[],
-): void {
-  if (typeof selection?.configurationFor !== 'function') {
-    throw new Error('development-purpose-configuration-binding-incomplete')
-  }
-  const effects = selection.effects
-  if (
-    typeof effects?.programs?.bind !== 'function' ||
-    effects.namespace?.kind !== 'evidence-staging-namespace'
-  ) {
-    throw new Error('development-purpose-program-binding-incomplete')
-  }
-  const members = effects as unknown as Record<string, unknown>
-  for (const name of names) {
-    if (typeof members[name] !== 'function') {
-      throw new Error(`development-purpose-effects-incomplete:${name}`)
-    }
-  }
-  for (const factory of factories) {
-    assertEvidenceStagingFactory(factory)
-    if (factory.namespace.reference !== effects.namespace?.reference) {
-      throw new Error('development-purpose-staging-namespace-mismatch')
-    }
-  }
 }
 
 /**
@@ -143,25 +105,12 @@ export function composeLocalDevelopmentPurposes(input: {
   }
 }
 
-/** Bootstrap checks each selected purpose pair once and forwards it to every subcomposition. */
+/** One object for every sub-composition. RFC-739: whether a purpose is complete is checked by the owner that uses it, where it
+ * is composed — Integration its programs and their staging, Development Automation the document writer. */
 export function composeDevelopmentPurposeRoot(input: {
   readonly selection: DevelopmentPurposeSelection
   readonly evidenceArtifacts: EvidenceArtifactPort
 }): SelectedDevelopmentPurposeRoot {
   const { requirement, pipeline, approval } = input.selection
-  assertPurposePair(
-    requirement,
-    ['acquire', 'questionsWriteback', 'answersCollect'],
-    [requirement.staging],
-  )
-  if (typeof requirement.documentCommands?.writeDocument !== 'function') {
-    throw new Error('development-purpose-document-commands-incomplete')
-  }
-  assertPurposePair(
-    pipeline,
-    ['collect', 'trigger', 'rerun'],
-    [pipeline.staging.collect, pipeline.staging.trigger, pipeline.staging.rerun],
-  )
-  assertPurposePair(approval, ['submit', 'lookup', 'observe'], [approval.staging])
   return { requirement, pipeline, approval, evidenceArtifacts: input.evidenceArtifacts }
 }

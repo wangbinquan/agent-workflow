@@ -136,9 +136,8 @@ const PROVIDER_FORK_LEDGER = {
   // 自己在装哪个 provider），`provider` 字段只留给 traits 查表，fork 与围栏一并消失。
   // RFC-359 AC-10 第十一波销账：条目退役（1 → 0）。Worker `init` 帧的连库那一半由装配方交出
   // （`databaseInit`），监工只补协议头；判别联合与 fork 一并消失。
-  // RFC-398 §3: the automatic-upgrade composition root provisions a server database only;
-  // SQLite returns early and every other provider sinks into `unhandledDatabaseProvider`.
-  'bootstrap/epochMigrationAuto.ts': { forks: 1, fence: 'fenced-dispatch' },
+  // RFC-739 销账：`bootstrap/epochMigrationAuto.ts` 的条目退役（1 → 0）。要不要为升级先建一个服务端数据库，问的是
+  // 旧库**在哪里**（`createUpgradeProvisioning`：`source.kind === 'postgresql-database'`），不再另问一次品牌。
   // T18: the one place that prepares a runtime from the configuration. (RFC-735: the two forks that adopted an already
   // prepared mechanism had no reader but tests and are gone.)
   'platform/persistence/databaseProviderRuntime.ts': { forks: 1, fence: 'fenced-dispatch' },

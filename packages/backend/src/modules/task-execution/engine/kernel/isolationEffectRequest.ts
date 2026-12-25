@@ -16,15 +16,15 @@ export function isolationRepositories(
 /** Epoch-1 effect requests keep their wire keys and insertion order across mount projection. */
 export function isolationCreateRequest(
   isoKeyRunId: string,
-  repos: readonly { mountPath: string; worktreePath: string }[],
+  repositories: readonly { mount: string; workspaceRef: string }[],
   forcedContainerPaths: readonly string[],
 ) {
   return {
     v: 1,
     isoKeyRunId,
-    repos: repos.map((repo) => ({
-      worktreeDirName: repo.mountPath,
-      worktreePathDigest: sha256Hex(repo.worktreePath),
+    repos: repositories.map((repo) => ({
+      worktreeDirName: repo.mount,
+      worktreePathDigest: sha256Hex(repo.workspaceRef),
     })),
     forcedContainerPaths,
   }

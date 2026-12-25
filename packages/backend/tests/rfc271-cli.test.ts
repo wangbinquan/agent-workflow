@@ -87,7 +87,9 @@ describe('① --as-user 强制', () => {
     expect(SRC).toContain('identity.resolveLocalIdentityByUsername(username)')
     expect(SRC).not.toContain("from '@/platform/persistence/sqlite/")
     expect(MAIN).toContain('composePackageCommandBootstrap')
-    expect(BOOTSTRAPS).toContain('identityAccess.localOperator.forUser(user.id)')
+    expect(BOOTSTRAPS).toContain(
+      'identityAccess.localOperator.forUsername(username, packages.registerAuthority)',
+    )
     // RFC-359 —— 两台 apply 引擎合一后，bootstrap 只剩这一条装配（此前 SQLite 走
     // `composeResourcePackageOperations({` + `commitResourcePackage`，PostgreSQL 走这一条）。
     // RFC-520: the package command and the daemon routes share the module's one resource-package graph.

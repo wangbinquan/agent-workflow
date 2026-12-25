@@ -19,7 +19,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { ulid } from 'ulid'
-import { mintNodeRun } from '../src/modules/task-execution/infrastructure/legacyNodeRunMint'
+import { mintNodeRun } from '../src/modules/task-execution/infrastructure/singleNodeRunMint'
 
 import { describeEachProvider } from './helpers/eachProvider'
 import { Paths } from '@/platform/configuration/installationPaths'

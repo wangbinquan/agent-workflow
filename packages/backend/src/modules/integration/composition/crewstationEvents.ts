@@ -53,7 +53,16 @@ export function composeCrewStationEventIngress(input: {
   })
 }
 
-export {
-  validateCrewStationEventSources as readCrewStationEventSources,
-  validateCrewStationEventSubscriptions,
-} from '../infrastructure/crewstation/eventContract'
+/**
+ * RFC-739: what the event center empties before each of its cycles. A hosted deployment's events arrive only through the
+ * platform and wait in the inbox; a standalone deployment (`null`) has nothing to empty. The ingress is one per process, the
+ * publisher one per application, so they are joined where the application is composed.
+ */
+export function createCrewStationEventSources(
+  ingress: CrewStationEventIngress | null,
+  publisher: CrewStationEventPublisher,
+): readonly { drain(): Promise<unknown> }[] {
+  return ingress === null ? [] : [{ drain: () => ingress.runPending(publisher) }]
+}
+
+export { readCrewStationEventSources } from '../infrastructure/crewstation/eventContract'

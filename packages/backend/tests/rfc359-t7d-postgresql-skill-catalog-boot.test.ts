@@ -79,8 +79,16 @@ test('PostgreSQL daemon：屏障紧跟 restore、fail-closed、闸在 HTTP 之�
     }
   }
   const reverify = bootImplementation(source, 'resource-reverify')
-  expect(reverify).not.toContain('backfillLegacyVersions')
-  expect(reverify).toContain('skillCatalogBoot.reverifySnapshots()')
+  expect(reverify).toContain('reverifySkillSnapshotsAtBoot(skillCatalogBoot, log)')
+  // RFC-739: what the step does is in the catalog's file.
+  const step = readFileSync(
+    resolve(
+      import.meta.dir,
+      '../src/modules/resource-catalog/application/skills/skillCatalogBootParticipant.ts',
+    ),
+    'utf8',
+  )
+  for (const text of [reverify, step]) expect(text).not.toContain('backfillLegacyVersions')
 })
 
 describeEachProvider('RFC-359 T7d —— 技能启动屏障在两个引擎上各跑一遍', (harness) => {

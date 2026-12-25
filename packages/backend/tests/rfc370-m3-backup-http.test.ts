@@ -19,6 +19,7 @@ import { HostedBackupWorktreesUnsupportedError } from '@/modules/system-operatio
 import { DomainError, NotFoundError } from '@/platform/errors/domainErrors'
 import { createUser } from './helpers/userFixture'
 import { createSession } from './helpers/auth/sessionStore'
+import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
 
 const openTestApplication = registerProviderHttpApplicationLifetime()
 
@@ -31,6 +32,9 @@ const BUILDING = '01a13e6d-3e00-7000-9e3c-0000000000a2'
 const UNKNOWN = '01a13e6d-3e00-7000-9e3c-0000000000a3'
 
 async function setup(standby = false) {
+  // These routes exist on a hosted deployment only. Left behind in the catalog of a shared test process, their
+  // operations make the next standalone application there refuse to start (`rfc329-mcp-surface-guard`, 2026-12-24).
+  useScopedRouteRegistry()
   const appHome = mkdtempSync(join(tmpdir(), 'rfc370-backup-http-'))
   cleanup.push(() => rmSync(appHome, { recursive: true, force: true }))
   const db = createInMemoryDb()

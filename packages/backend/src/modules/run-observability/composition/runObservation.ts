@@ -17,7 +17,7 @@ import type { ApplicationWork } from '@/platform/contracts/applicationWork'
 import { randomUUID } from 'node:crypto'
 import type { Hono } from 'hono'
 import { ulid } from 'ulid'
-import type { ProcessInsightSchedule } from '@agent-workflow/shared'
+import type { ProcessInsightConfigurationQuery } from '../application/process/ports/insightConfiguration'
 import type {
   ProcessAlertFacts,
   ProcessEmployeeFacts,
@@ -26,12 +26,13 @@ import type {
   ProcessTaskFacts,
   ProcessWorkgroupFacts,
 } from '@/platform/contracts/processFacts'
-import { engineOf } from '@/platform/persistence/databaseTransaction'
+import { databaseSessionFor, engineOf } from '@/platform/persistence/databaseTransaction'
 import { runUncountedWrites } from '@/platform/persistence/liveWriteHorizon'
 import type { ProcessFactChangeSink } from '@/platform/contracts/processFactChanges'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { attachRouteOperationSink } from '@/platform/http/routeRegistry'
 import type { CallObservationLifecycle, CallObservations } from '../application/callObservations'
+export { interruptEarlierCallsAtBoot } from '../application/interruptedCalls'
 import { createObservationPricing, type ObservationPricing } from '../application/pricing'
 import type { RuntimeDirectoryPort } from '../application/ports/runtimeDirectory'
 import { createActualSpend } from '../application/process/actualSpend'
@@ -53,6 +54,7 @@ import { createSubjectActivity } from '../application/process/subjectActivity'
 import { createCallRecorder } from '../application/recordCalls'
 import type {
   ObservationArchiveParticipant,
+  ObservationJob,
   ObservationProjectionParticipants,
 } from '../application/projection/participants'
 import { createScopeCoverage } from '../application/projection/jobs'
@@ -82,6 +84,7 @@ import {
 import { createProjectedLists } from '../application/statistics/lists/lists'
 import type { StatisticsReadWorkerSource } from '../infrastructure/statistics/readWorker/statisticsReadSupervisor'
 export type { StatisticsReadWorkerSource }
+export { relayObservationFrames } from '../application/projection/frameRelay'
 import {
   listQueriesOf,
   type StatisticsReadPorts,
@@ -98,6 +101,19 @@ import { mountInsightRoutes } from '../inbound/http/insightRoutes'
 import { mountObservabilityRoutes } from '../inbound/http/observabilityRoutes'
 import { mountPricingRoutes } from '../inbound/http/pricingRoutes'
 
+/** The projection's participants as a daemon session uses them. */
+export interface RunObservationProjection extends Omit<
+  ObservationProjectionParticipants,
+  'marks' | 'executionJobs'
+> {
+  /** A durable consumer's effect: the event's tasks are marked in a transaction of their own, then the drain loop wakes. */
+  markTasks(taskIds: readonly string[], urgency: 'transition' | 'live'): Promise<void>
+  /** The projection's, and the statistic jobs' runner: it runs where the projection's writers run. */
+  readonly executionJobs: ObservationProjectionParticipants['executionJobs'] & {
+    readonly statisticJobs: ObservationJob
+  }
+}
+
 export interface RunObservation {
   /** The write side: one row per runtime child process. */
   readonly calls: CallObservations & CallObservationLifecycle
@@ -112,7 +128,7 @@ export interface RunObservation {
    * RFC-633: the statistics projection — the sink and participants the owners' writes reach it
    * through, its background jobs (execution authority / every serving instance) and its frames.
    */
-  readonly projection: ObservationProjectionParticipants
+  readonly projection: RunObservationProjection
   /**
    * RFC-633 D6: where the statistics are read — on SQLite two read Workers (the page's, the
    * statistic jobs'), on PostgreSQL the pool with capped concurrency. They follow the provider
@@ -141,7 +157,7 @@ export interface RunObservationInput {
   readonly identities: ProcessIdentityDirectory
   readonly workflowNames: ProcessWorkflowNames
   readonly runner: InsightRunner
-  readonly schedule: () => Promise<ProcessInsightSchedule>
+  readonly configuration: ProcessInsightConfigurationQuery
   /** false while the database must not be written; human operations are then not recorded. */
   readonly writable?: () => boolean
   readonly clock?: () => number
@@ -382,7 +398,7 @@ export function composeRunObservation(input: RunObservationInput): RunObservatio
     store: createInsightPersistence(input.db),
     runner: input.runner,
     texts: createProcessTexts(sources),
-    schedule: input.schedule,
+    configuration: input.configuration,
     activity: createSubjectActivity(sources),
     clock,
   })
@@ -406,13 +422,31 @@ export function composeRunObservation(input: RunObservationInput): RunObservatio
     pricing,
     insights,
     projection: {
-      ...projection,
-      // The statistic jobs run where the projection's writers run: with execution authority.
+      factChanges: projection.factChanges,
+      alertsChanged: projection.alertsChanged,
+      deletion: projection.deletion,
+      archive: projection.archive,
+      frames: projection.frames,
+      health: projection.health,
+      async markTasks(taskIds, urgency) {
+        await databaseSessionFor(input.db).transaction((tx) =>
+          projection.marks.markTasksInTx(tx, taskIds, urgency),
+        )
+        projection.executionJobs.projection.wake()
+      },
       // RFC-714: every job here writes only what run observation derives from the facts (projections, merged hints,
       // statistic results, retention, the backfill cursor); the source recomputes all of it, so none of it closes a
       // moved-in generation's rollback window. The scope covers each job's loop from its start.
-      executionJobs: [...projection.executionJobs, jobs.runner].map(uncountedObservationJob),
-      instanceJobs: projection.instanceJobs.map(uncountedObservationJob),
+      executionJobs: {
+        projection: uncountedObservationJob(projection.executionJobs.projection),
+        backfill: uncountedObservationJob(projection.executionJobs.backfill),
+        retention: uncountedObservationJob(projection.executionJobs.retention),
+        statisticJobs: uncountedObservationJob(jobs.runner),
+      },
+      instanceJobs: {
+        hintMerger: uncountedObservationJob(projection.instanceJobs.hintMerger),
+        versionPoller: uncountedObservationJob(projection.instanceJobs.versionPoller),
+      },
     },
     statisticsReaders: {
       state: () => readers.state(),

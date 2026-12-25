@@ -451,6 +451,8 @@ describe('RFC-305 identity-access architecture', () => {
       // RFC-678: the workgroup task room moved here from resource-catalog; its authority type (`WorkgroupOperationContext`)
       // is declared in the room's ports from identity-access's direct authority (RFC-642 keeps `ports/actor.ts` to its alias).
       'packages/backend/src/modules/task-execution/application/ports/workgroupTaskRoom.ts -> @/modules/identity-access/public/participants',
+      // RFC-739: launching a review run acts for its author; the delegated requests came here from the daemon application.
+      'packages/backend/src/modules/task-execution/application/reviewRunLaunch.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/task-execution/application/taskExecutionAdmission.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/task-execution/composition/taskEngineRuntimeOptions.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/task-execution/composition/taskExecutionRuntimeParticipants.ts -> @/modules/identity-access/public/participants',

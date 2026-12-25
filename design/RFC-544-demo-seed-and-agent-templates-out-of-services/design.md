@@ -20,6 +20,9 @@
 
 ### D1 演示种子归 bootstrap
 
+> 2026-12-24 由 RFC-739 改正：演示内容有判断、有次序、写多个模块的数据，不是装配。代理与技能的演示内容归 resource-catalog，起一条演示任务的次序归
+> system-operations，`bootstrap/` 只把两者接起来。下面是当时的做法，留作记录。
+
 - `services/demoSeed.ts` 原样迁为 `bootstrap/demoSeed.ts`（全用 `@/` 绝对 import，内容不变）；`daemonApplication.ts` 的动态 import 改为
   `./demoSeed`。
 

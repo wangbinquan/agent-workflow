@@ -5,6 +5,7 @@ import type {
 } from '@/modules/run-observability/public/participants'
 import type { RuntimeExecutionQueries } from '@/modules/runtime-management/public/queries'
 import { createLogger } from '@/platform/logging/logger'
+import type { Config } from '@agent-workflow/shared'
 import type {
   SystemAgentRunFamily,
   SystemAgentRunRequest,
@@ -16,6 +17,8 @@ const SYSTEM_PROMPT =
   'You group short pieces of text people wrote into recurring themes and suggest what to change ' +
   'so a theme stops recurring. You only analyse the text you are given: you do not perform ' +
   'tasks, read files or call tools. You answer with the one JSON object you are asked for.'
+
+type ProcessInsightRuntimeChoice = Pick<Config, 'processInsightRuntime' | 'defaultRuntime'>
 
 /**
  * RFC-616 §9.3 — the model call of a text-theme analysis, run through the
@@ -36,16 +39,19 @@ export function createProcessInsightGeneration(input: {
    * The settings read at the moment of the call: the runtime chosen for process insight, and the default
    * runtime it falls back to through the registry's rule for internal agents.
    */
-  readonly runtimeSelection: () => Promise<{
-    readonly runtimeName: string | null
-    readonly defaultRuntime: string | null
-  }>
+  readonly configuration: {
+    read(): ProcessInsightRuntimeChoice | Promise<ProcessInsightRuntimeChoice>
+  }
 }): InsightRunner {
   const log = createLogger('process-insight')
   return {
     async run(request: InsightRunRequest): Promise<InsightRunResult> {
+      const current = await input.configuration.read()
       const runtime = input.bindRuntime(
-        await input.registry.resolveInternalAgentRuntime(await input.runtimeSelection()),
+        await input.registry.resolveInternalAgentRuntime({
+          runtimeName: current.processInsightRuntime ?? null,
+          defaultRuntime: current.defaultRuntime ?? null,
+        }),
       )
       const result = await input.family.run({
         feature: 'process-insight',

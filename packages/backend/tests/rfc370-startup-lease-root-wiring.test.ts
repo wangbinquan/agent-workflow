@@ -47,9 +47,10 @@ test('the real startup root selects one lazy lease and encloses boot in its fail
   expect(boot).toContain('await initial.session.resume(lifecycle)')
   expect(boot).toContain('await serveDaemon({')
   const releases = calls(start, 'lock.release')
-  // Installation classification now throws through runDaemonStartupWithLease; the three
-  // explicit process-exit paths must still await release.
-  expect(releases).toHaveLength(3)
+  // Installation classification now throws through runDaemonStartupWithLease; the explicit
+  // process-exit paths must still await release. RFC-739: they are two, a host that is refused
+  // and a database the operator has to look at (damage and schema drift end in one place).
+  expect(releases).toHaveLength(2)
   for (const call of releases) expect(ts.isAwaitExpression(call.parent)).toBe(true)
   for (const native of [
     'acquireLock',
@@ -63,22 +64,24 @@ test('the real startup root selects one lazy lease and encloses boot in its fail
   expect(start.text).not.toContain('lock.path')
 })
 
-test('provider recompose keeps the acquired lease and both boot roots wait for its proof', () => {
+test('a recomposed provider session keeps the acquired lease, and its recovery waits for the proof of it', () => {
   const start = load('bootstrap/daemonStart.ts')
-  const pg = load('bootstrap/daemonApplication.ts')
-  const pgBinding = calls(start, 'composeDaemonApplication')[0]!.arguments[0]!
-  expect(pgBinding.getText(start)).toContain('daemonStartupLease: input.lock')
+  const application = load('bootstrap/daemonApplication.ts')
   expect(start.text).toContain('...sessionInput,')
-  const selected = calls(pg, 'readDaemonStartupRecoveryAuthority')
+  // RFC-739: the session answers for the lease it holds; the application only asks, when its recovery step runs.
+  const composed = calls(start, 'composeDaemonApplication')[0]!.arguments[0]!.getText(start)
+  expect(composed).toContain('recoveryProof: async () =>')
+  const selected = calls(start, 'readDaemonStartupRecoveryAuthority')
   expect(selected).toHaveLength(1)
-  expect(selected[0]!.arguments.map((node) => node.getText(pg))).toEqual([
-    'requireStartupLease(input.daemonStartupLease)',
+  expect(selected[0]!.arguments.map((node) => node.getText(start))).toEqual([
+    'input.lock',
     'adapter.recoveryProofGeneration(input.provider)',
   ])
   expect(ts.isAwaitExpression(selected[0]!.parent)).toBe(true)
+  expect(calls(application, 'input.recoveryProof')).toHaveLength(1)
   const adapters = load('bootstrap/daemonSessionAdapters.ts').text
   expect(adapters).toContain('recoveryProofGeneration: () => DAEMON_GENERATION')
   expect(adapters).toContain('recoveryProofGeneration: (provider) => provider.runtime.generationId')
   expect(calls(start, 'createDaemonRecoveryAuthorityProof')).toHaveLength(1)
-  expect(calls(pg, 'createDaemonRecoveryAuthorityProof')).toHaveLength(1)
+  expect(calls(application, 'createDaemonRecoveryAuthorityProof')).toHaveLength(0)
 })

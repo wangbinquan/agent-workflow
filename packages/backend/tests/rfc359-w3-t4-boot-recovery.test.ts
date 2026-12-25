@@ -1,4 +1,5 @@
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
+import { NO_CODE_HOST_ANSWER } from './helpers/driveParticipants'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { o2Ports } from './helpers/o2Closure'
 import {
@@ -157,6 +158,7 @@ describeEachProvider('RFC-359 W3-T4 —— boot 恢复四步（P0-3 / P0-4）', 
           },
         },
         runtimeSessionLeases: createRuntimeSessionLeaseOperations(db),
+        codeHostProbe: NO_CODE_HOST_ANSWER,
         lockProof: createDaemonRecoveryAuthorityProof({
           acquiredAt: Date.now(),
           receiptDigest: 'startup-lease-receipt',
@@ -188,6 +190,7 @@ describeEachProvider('RFC-359 W3-T4 —— boot 恢复四步（P0-3 / P0-4）', 
       recoveryEffects: createLocalBootExecutionRecoveryFactory(),
       persistence,
       runtimeSessionLeases: createRuntimeSessionLeaseOperations(db),
+      codeHostProbe: NO_CODE_HOST_ANSWER,
       lockProof: createDaemonRecoveryAuthorityProof({
         acquiredAt: Date.now(),
         receiptDigest: 'startup-lease-receipt',
@@ -280,6 +283,7 @@ describeEachProvider('RFC-359 W3-T4 —— boot 恢复四步（P0-3 / P0-4）', 
       recoveryEffects: createLocalBootExecutionRecoveryFactory(),
       persistence,
       runtimeSessionLeases: createRuntimeSessionLeaseOperations(db),
+      codeHostProbe: NO_CODE_HOST_ANSWER,
       lockProof: createDaemonRecoveryAuthorityProof({
         acquiredAt: Date.now(),
         receiptDigest: 'startup-lease-receipt',
@@ -346,6 +350,7 @@ describeEachProvider('RFC-359 W3-T4 —— boot 恢复四步（P0-3 / P0-4）', 
       recoveryEffects: createLocalBootExecutionRecoveryFactory(),
       persistence,
       runtimeSessionLeases: createRuntimeSessionLeaseOperations(db),
+      codeHostProbe: NO_CODE_HOST_ANSWER,
       lockProof: createDaemonRecoveryAuthorityProof({
         acquiredAt: Date.now(),
         receiptDigest: 'startup-lease-receipt',
@@ -374,7 +379,7 @@ test('both provider recovery bindings follow skill gates and precede task deleti
       ? readDaemonGraphSource()
       : readFileSync(resolve(cli, file), 'utf8')
     expect(bootImplementation(source, 'task-execution-recovery')).toContain(
-      'await runTaskExecutionBootRecovery({',
+      'runTaskExecutionBootRecovery({',
     )
     // RFC-402 / RFC-633: delete recovery receives the daemon-scope permit registry and the statistics deletion participant;
     // RFC-671: and the application's tasks-list topic before it.
@@ -383,7 +388,7 @@ test('both provider recovery bindings follow skill gates and precede task deleti
         .replace(/\/\/[^\n]*/g, '')
         .replace(/\s/g, ''),
     ).toContain(
-      `awaitrecoverInterruptedTaskDeletes(${database},taskExecutionProvider.executionPermits,undefined,input.taskDeletionEffects,createTaskDeletionCollaborationParticipantInTx,realtimeTopics.tasksList,statistics.deletion,)`,
+      `recoverInterruptedTaskDeletes({db:${database},executionPermits:taskExecutionProvider.executionPermits,effects:input.taskDeletionEffects,collaboration:createTaskDeletionCollaborationParticipantInTx,tasksList:realtimeTopics.tasksList,observation:statistics.deletion,log,})`,
     )
     expect(source).not.toContain('createExclusiveDaemonLockProof(')
   }

@@ -732,7 +732,7 @@ describe('RFC-395 V3 durable contracts', () => {
     >().toEqualTypeOf<EpochSwitchArtifactPort>()
   })
   test('K-7 PostgreSQL archive inputs distinguish retained bytes from born-PostgreSQL catalog evidence', () => {
-    // Nothing parses an archive input: bootstrap builds it in process (`epochSourceArchiveInput`) and the backup
+    // Nothing parses an archive input: the switch builds it in process (`epochSourceArchiveInput`) and the backup
     // checks it against the frozen catalog (`resolvePostgresqlSourceArchive`: rfc395-v3-switch-backup and
     // rfc395-v3-source-access). The type is the contract.
     expectTypeOf<Extract<SourceArchiveInput, { kind: 'retained-epoch1-archive' }>>().toEqualTypeOf<{

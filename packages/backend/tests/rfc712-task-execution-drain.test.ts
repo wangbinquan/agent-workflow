@@ -157,6 +157,7 @@ describe('RFC-712 the collaboration consumer awaits the event center observation
     const observed = Promise.withResolvers<void>()
     const events: string[] = []
     const [consumer] = createCollaborationDurableConsumerDefinitions({
+      markStatistics: async () => undefined,
       events: {
         async observe() {
           events.push('observe-started')

@@ -611,6 +611,7 @@ export type ModuleLayerRule =
   | 'inbound-context-internal-import'
   | 'own-layer-import'
   | 'unknown-layer'
+  | 'public-behaviour'
   | 'persistence-surface-import'
   | 'application-persistence-type-import'
 export interface ModuleLayerViolation {
@@ -653,6 +654,31 @@ function engineCallsBothWays(corpus: GateCorpus): ReadonlySet<ResolvedEdge> {
   )
 }
 /**
+ * The functions and classes a file declares itself. A public entry declares none: it is a contract, types and the few
+ * constants that belong to them, and hands on what `domain/` and `application/` do (RFC-294 design §3.2; RFC-739).
+ */
+function declaredBehaviour(source: ts.SourceFile): string[] {
+  const bare = (node: ts.Expression | undefined): ts.Expression | undefined =>
+    node !== undefined &&
+    (ts.isParenthesizedExpression(node) ||
+      ts.isAsExpression(node) ||
+      ts.isSatisfiesExpression(node))
+      ? bare(node.expression)
+      : node
+  return source.statements.flatMap((node) => {
+    if (ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node))
+      return [node.name?.text ?? 'default']
+    if (!ts.isVariableStatement(node)) return []
+    return node.declarationList.declarations.flatMap(({ name, initializer }) => {
+      const value = bare(initializer)
+      return value !== undefined &&
+        (ts.isArrowFunction(value) || ts.isFunctionExpression(value) || ts.isClassExpression(value))
+        ? [name.getText(source)]
+        : []
+    })
+  })
+}
+/**
  * What a layer takes. Inside its module the table answers, once for every pair of layers; the other rules ask what the
  * table does not know: effects and database clients, the persistence surface, and the inside of another module.
  */
@@ -665,6 +691,9 @@ export function moduleLayerViolations(corpus: GateCorpus): ModuleLayerViolation[
     const rest = gateModuleLocation(unit.path)?.rest
     if (rest !== undefined && !isModuleLayer(rest.split('/')[0]!))
       push({ rule: 'unknown-layer', file: unit.path, specifier: rest, edgeKind: 'value' })
+    if (rest?.startsWith('public/'))
+      for (const specifier of declaredBehaviour(unit.source))
+        push({ rule: 'public-behaviour', file: unit.path, specifier, edgeKind: 'value' })
   }
   const bothWays = engineCallsBothWays(corpus)
   for (const edge of corpus.edges) {

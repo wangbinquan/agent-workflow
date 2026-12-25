@@ -1322,7 +1322,7 @@ describeEachProvider(
         },
       })
       const versions = async () => Object.fromEntries(await w.store.versions())
-      const merger = projection.instanceJobs.find((job) => job.id === 'observation-hint-merger')!
+      const merger = projection.instanceJobs.hintMerger
       const mergerTurn = async () => {
         merger.start()
         await merger.stop()

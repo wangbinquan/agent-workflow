@@ -80,7 +80,7 @@ export type FirstLife = Readonly<{
   hangsBeforeAccept?: boolean
 }>
 
-/** Starts the worker. `closed` lists the terminal statuses whose gates it closed, in order; `cycles` counts the rounds begun. */
+/** Starts the worker. `closed` lists what the gates it closed were closed for, in order; `cycles` counts the rounds begun. */
 export function startWorkerLife(
   db: PersistenceDb,
   input: FirstLife & { readonly generation: string; readonly now?: () => number },
@@ -93,6 +93,8 @@ export function startWorkerLife(
     workerId: `committed-events-${input.generation}`,
     codecs: taskLifecycleCommittedEventCodec,
     consumers: createTaskLifecycleDurableConsumerDefinitions({
+      isProductionTask: async () => true,
+      markStatistics: async () => undefined,
       events: {
         observe: async ({ dedupeKey }: { readonly dedupeKey: string }) => ({
           eventId: dedupeKey,
@@ -101,14 +103,16 @@ export function startWorkerLife(
           deliveryIds: [],
         }),
       },
-      async closeTerminalGates(taskId, status) {
-        await sweep.run({ taskId, cause: `task-${status}` })
-        closed.push(status)
-        if (input.hangsBeforeAccept === true) await new Promise<never>(() => {})
+      terminalGates: {
+        async run({ taskId, cause }) {
+          await sweep.run({ taskId, cause })
+          closed.push(cause)
+          if (input.hangsBeforeAccept === true) await new Promise<never>(() => {})
+        },
       },
       async notifyChildBudget() {},
       async notifyExecutionWatch() {},
-      async nudgeWorkspacePrune() {},
+      workspaces: { isTaskActive: () => false, finalizeClaimedWorkspace: async () => undefined },
       async enqueueTaskRunDistill() {},
     }),
     maxAttempts: () => input.maxAttempts,

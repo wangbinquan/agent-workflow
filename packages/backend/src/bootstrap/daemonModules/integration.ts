@@ -34,6 +34,7 @@ import { composeWebhookDeliveryPersistenceFor } from '@/modules/integration/comp
 import { composeWebhookEndpointServiceDependencies } from '@/modules/integration/composition/webhookEndpoints'
 import { composeWebhookDeliveryRuntimeFor } from '@/modules/integration/composition/webhookIngress'
 import type { composeMrTerminalControl } from '@/modules/integration/composition/webhookTerminalControl'
+import { createCrewStationEventSources } from '@/modules/integration/composition/crewstationEvents'
 import { codeHostEventCatalogJson } from '@/modules/integration/public/events'
 import { createWebhookCachedRepositoryLookup } from '@/modules/source-control/composition'
 import type { ApplicationConfigurationQueries } from '@/modules/system-operations/public/queries'
@@ -228,6 +229,11 @@ export function composeDaemonIntegrationModules(input: {
       createDevelopmentAdapterDefinitionRows,
     ),
     crewStationEvents: input.adapters.crewStationEvents,
+    // RFC-739: what the event center empties before each of its cycles.
+    eventSources: createCrewStationEventSources(input.adapters.crewStationEvents, {
+      observe: (observation) => eventCenter.commands.observe(observation),
+      wakeTerminalControl: (effectId) => webhookTerminalControl.wake(effectId),
+    }),
     // RFC-616: the event history of subjects, offered to process metrics.
     processSubjectEvents: createProcessSubjectEvents(input.db),
   })

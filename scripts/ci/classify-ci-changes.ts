@@ -88,6 +88,7 @@ export const FULL_TRIGGER_EXACT_PATHS = Object.freeze([
   'packages/backend/src/bootstrap/doctorDiagnostics.ts',
   'packages/backend/src/bootstrap/repositoryBackupPreparation.ts',
   'packages/backend/src/bootstrap/conversionRules.ts',
+  'packages/backend/src/bootstrap/epochSwitchProgram.ts',
   'packages/backend/src/bootstrap/persistenceSchema.ts',
   'packages/backend/src/bootstrap/persistenceHead.ts',
   'packages/backend/src/bootstrap/migrate.ts',
@@ -100,6 +101,7 @@ export const FULL_TRIGGER_EXACT_PATHS = Object.freeze([
   'packages/backend/src/bootstrap/daemonProviderSession.ts',
   'packages/backend/src/bootstrap/daemonProviderRuntimeSession.ts',
   'packages/backend/src/bootstrap/daemonProviderRuntimeHandles.ts',
+  'packages/backend/src/cli/databaseMigrationDispatch.ts',
   'packages/backend/src/cli/epochMigration.ts',
   'packages/backend/src/cli/epochMigrationLegacy.ts',
   'packages/backend/src/cli/database.ts',
@@ -108,6 +110,7 @@ export const FULL_TRIGGER_EXACT_PATHS = Object.freeze([
   'packages/backend/src/bootstrap/databaseCompaction.ts',
   'packages/backend/src/cli/backup.ts',
   'packages/backend/src/cli/restore.ts',
+  'packages/backend/src/cli/restoreLegacy.ts',
   'packages/backend/tests/migration-freeze.ts',
   'packages/backend/tests/helpers/eachProvider.ts',
   'packages/backend/tests/helpers/persistenceBaseline.ts',
@@ -115,6 +118,7 @@ export const FULL_TRIGGER_EXACT_PATHS = Object.freeze([
   'packages/backend/tests/helpers/testDatabase.ts',
   'packages/backend/tests/helpers/testFixtureCache.ts',
   'packages/backend/tests/helpers/epochMigrationReachability.ts',
+  'packages/backend/tests/helpers/epochSwitchProgram.ts',
   'scripts/schema-history.ts',
   'scripts/rfc359-p0-mutations.ts',
   'scripts/ci/backend-shards.ts',
@@ -278,8 +282,6 @@ export const FULL_TRIGGER_DIR_PREFIXES = Object.freeze([
 
 /** Filename prefixes (directory + leading filename stem) promoting CI to `mode=full`. */
 export const FULL_TRIGGER_FILE_PREFIXES = Object.freeze([
-  'packages/backend/src/bootstrap/epochMigration',
-  'packages/backend/src/bootstrap/autoUpgrade',
   'packages/backend/tests/release-upgrade',
   'packages/backend/tests/helpers/epoch2',
 ] as const)

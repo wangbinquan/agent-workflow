@@ -38,8 +38,8 @@ export interface StatisticsReadersInput {
   readonly db: PersistenceDb
   /**
    * SQLite: the daemon's database file the two read Workers open read-only, with the read
-   * connection's budgets, and the Workers' entry. `null` reads in process (a database with no file).
-   * PostgreSQL ignores it.
+   * connection's budgets, and the Workers' entry. `null`, or a database that is only in memory, reads
+   * in process: there is no file for a second connection to open. PostgreSQL ignores it.
    */
   readonly sqliteFile: StatisticsReadWorkerSource | null
   /** Told when a read Worker failed or ended unexpectedly (it is replaced). */
@@ -68,7 +68,7 @@ type Isolation = ReturnType<typeof engineOf>['isolation']
 
 const READERS_BY_ISOLATION = {
   exclusive: (input: StatisticsReadersInput) =>
-    input.sqliteFile === null
+    input.sqliteFile === null || input.sqliteFile.database.path === ':memory:'
       ? inProcessReaders(input.db, input.startPaused)
       : workerReaders(input, input.sqliteFile),
   'read-committed': (input: StatisticsReadersInput) =>

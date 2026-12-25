@@ -318,7 +318,6 @@ async function create(f: Awaited<ReturnType<typeof fixture>>, id: string, state 
     writeSem: state.writeSem,
     taskId: f.taskId,
     isoKeyRunId: id,
-    canonRepos: state.repos,
     binding: isolatedRunBinding(state),
     log: state.log,
   })
@@ -387,6 +386,36 @@ describeEachProvider('RFC-370 complete isolation scope in real Task mechanics', 
         generationAck.resolve()
         createAck.resolve()
         settleAck.resolve()
+        f.reset()
+      }
+    },
+    TIMEOUT,
+  )
+
+  test(
+    'while isolated worktrees are made, the workspace of every repository they are made for is held',
+    async () => {
+      const f = await fixture(harness.db, ['one', 'two']),
+        id = await f.row()
+      const { taskExecutionEffectFences } = tablesOf(harness.db)
+      let held: string[] = []
+      try {
+        f.store.before = async (call) => {
+          if (call.method !== 'create') return
+          const rows = await harness.db
+            .select({ key: taskExecutionEffectFences.fenceKey })
+            .from(taskExecutionEffectFences)
+          held = rows.map(({ key }) => key).sort()
+        }
+        const handle = await runWithTaskExecutionContext(f.context, async () => await create(f, id))
+        expect(handle.repos.map((repo) => repo.mountPath)).toEqual(['one', 'two'])
+        expect(held).toEqual(
+          [
+            `isolation:${f.taskId}:${id}`,
+            ...f.state.repos.map((repo) => `workspace:${sha256Hex(repo.worktreePath)}`),
+          ].sort(),
+        )
+      } finally {
         f.reset()
       }
     },

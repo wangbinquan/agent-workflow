@@ -160,7 +160,7 @@ describe('RFC-395 F target reference boundaries', () => {
     const publicSource = read('modules/resource-catalog/public/participants.ts')
     const boot = publicSource.slice(
       publicSource.indexOf('export interface SkillCatalogBootParticipant'),
-      publicSource.indexOf('export interface DemoResourceCatalogSeedMarkerContext'),
+      publicSource.indexOf('declare const taskExecutionResourceSnapshotInTxBrand'),
     )
     expect(boot).toContain('recoverOperations()')
     expect(boot).not.toMatch(/runIdentityMigrationBarrier|backfillLegacyVersions/)

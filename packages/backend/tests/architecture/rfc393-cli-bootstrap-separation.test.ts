@@ -235,7 +235,7 @@ export function cliDatabaseOpenings(corpus: GateCorpus): string[] {
 test('no command handler opens a database; the forms the two of them used are reported', () => {
   const root = resolve(import.meta.dir, '../../../..')
   const units = backendUnits(root)
-  expect(units.filter(({ path }) => path.startsWith(BACKEND_PREFIX + 'cli/')).length).toBe(14)
+  expect(units.filter(({ path }) => path.startsWith(BACKEND_PREFIX + 'cli/')).length).toBe(16)
   const corpus = createGateCorpus(units)
   expect(cliDatabaseOpenings(corpus)).toEqual([])
   // Exact both ways: a file no handler takes any more leaves the list.

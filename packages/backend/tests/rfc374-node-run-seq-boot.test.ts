@@ -31,6 +31,9 @@ function bootInput(
     get lockProof(): never {
       throw new Error('unexpected proof')
     },
+    get codeHostProbe(): never {
+      throw new Error('unexpected probe')
+    },
     log: { info() {}, warn() {} },
     recoveryEffects: factory,
   }

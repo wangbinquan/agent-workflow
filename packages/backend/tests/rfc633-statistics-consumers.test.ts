@@ -9,7 +9,7 @@
 // two consumers explicitly), (b) mark exactly the event's task with the urgency the design gives
 // it — creation and lifecycle transitions are `transition`, node status batches and every gate
 // step are `live` — and (c) settle as `durable-effect-recorded`: the mark is written before the
-// delivery is accepted. A consumer built without a mark port (outside a daemon) accepts silently.
+// delivery is accepted.
 import { describe, expect, test } from 'bun:test'
 
 import {
@@ -140,15 +140,18 @@ function questionDispatchEvent(taskId: string): CommittedEventEnvelopeV1 {
 }
 
 const TASK_INPUT = {
+  isProductionTask: async () => true,
+  markStatistics: async () => undefined,
   events: { observe: async () => ({}) as never },
-  closeTerminalGates: async () => {},
+  terminalGates: { run: async () => undefined },
   notifyChildBudget: async () => {},
   notifyExecutionWatch: async () => {},
-  nudgeWorkspacePrune: async () => {},
+  workspaces: { isTaskActive: () => false, finalizeClaimedWorkspace: async () => undefined },
   enqueueTaskRunDistill: async () => {},
 }
 
 const COLLABORATION_INPUT = {
+  markStatistics: async () => undefined,
   events: { observe: () => undefined },
   nudgeContinuation: () => {},
   enqueueReviewDistill: async () => {},
@@ -207,15 +210,6 @@ describe('RFC-633 observation-projection-task', () => {
       Promise.resolve(consumer.handle(taskEvent('task.created.v1', 'task-x'))),
     ).rejects.toThrow('mark failed')
   })
-
-  test('without a mark port the delivery is accepted with nothing to mark', async () => {
-    const consumer = createTaskLifecycleDurableConsumerDefinitions(TASK_INPUT).find(
-      (definition) => definition.id === 'observation-projection-task',
-    )!
-    await expect(
-      Promise.resolve(consumer.handle(taskEvent('task.created.v1', 'task-y'))),
-    ).resolves.toBeUndefined()
-  })
 })
 
 describe('RFC-633 observation-projection-collaboration', () => {
@@ -255,14 +249,5 @@ describe('RFC-633 observation-projection-collaboration', () => {
       { taskIds: ['task-clarify'], urgency: 'live' },
       { taskIds: ['task-questions'], urgency: 'live' },
     ])
-  })
-
-  test('without a mark port the delivery is accepted with nothing to mark', async () => {
-    const consumer = createCollaborationDurableConsumerDefinitions(COLLABORATION_INPUT).find(
-      (definition) => definition.id === 'observation-projection-collaboration',
-    )!
-    await expect(
-      Promise.resolve(consumer.handle(clarifyOpenedEvent('task-z'))),
-    ).resolves.toBeUndefined()
   })
 })

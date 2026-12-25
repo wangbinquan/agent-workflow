@@ -2,7 +2,11 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { assemblyFindings } from './assemblyRules'
+import { inboundBoundaryEdges, sourceUnit, type SourceUnit } from './census'
+import { moduleWorkFindings, programFindings } from './programRules'
 import { MODULE_LAYERS, TARGET_CONTEXT_EDGES, TARGET_PUBLIC_CONTEXTS } from './rfc294Target'
+import { isWiringFile } from './wiringFiles'
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..', '..')
 const DESIGN = readFileSync(
   resolve(REPO_ROOT, 'design/RFC-294-backend-layered-target-architecture/design.md'),
@@ -100,6 +104,60 @@ function designLayers(design: string): Record<string, { any: string[]; types: st
   return rows
 }
 
+/**
+ * What the bootstrap row forbids, phrase by phrase: a piece of code, and the rule that refuses it in a file that puts parts
+ * together and in one of the daemon's program. A phrase nobody can point to a rule for is a wish, not a rule.
+ */
+const BOOTSTRAP_FORBIDS: Readonly<
+  Record<string, { readonly sample: string; readonly assembly: string; readonly program: string }>
+> = {
+  '模块 infrastructure 深引用': {
+    sample: "import { a } from '@/modules/task-execution/infrastructure/a'",
+    assembly: 'R1-inbound-module-internals',
+    program: 'R1-inbound-module-internals',
+  },
+  '业务 if / switch': {
+    sample:
+      "import { createA } from '@/modules/task-execution/composition'\nexport const composeA = () => createA({ run: (request: any) => (request.id === 1 ? 1 : 2) })",
+    assembly: 'branch',
+    program: 'decides-for-a-module',
+  },
+  'DB 查询': {
+    sample: "const rows = db.query('SELECT id FROM tasks')",
+    assembly: 'sql',
+    program: 'sql',
+  },
+  状态迁移: {
+    sample: "const { tasks } = tablesOf(db)\nvoid db.update(tasks).set({ status: 'done' })",
+    assembly: 'call:tablesOf',
+    program: 'call:tablesOf',
+  },
+  编解码: {
+    sample: 'const read = (text: string) => JSON.parse(text)',
+    assembly: 'codec',
+    program: 'codec',
+  },
+  领域错误: {
+    sample: "import { NotFoundError } from '@/platform/errors/domainErrors'",
+    assembly: 'domain-error',
+    program: 'domain-error',
+  },
+  权限点: {
+    sample: "const may = (actor: any) => actor.permissions.has('tasks:read')",
+    assembly: 'permissions',
+    program: 'permissions',
+  },
+}
+
+function designBootstrapForbids(design: string): string[] {
+  const cell = /^\| bootstrap +\|[^|\n]*\|([^|\n]*)\|/m.exec(design)?.[1]
+  if (cell === undefined) throw new Error('RFC-294 §3 bootstrap row not found')
+  return cell
+    .split('、')
+    .map((phrase) => phrase.trim())
+    .sort()
+}
+
 function parityErrors(design: string): string[] {
   const expected = TARGET_CONTEXT_EDGES.map(({ fromContext, toContext, role, contract }) => ({
     fromContext,
@@ -128,6 +186,8 @@ function parityErrors(design: string): string[] {
       )
         errors.push(`layer mismatch: ${layer}`)
     }
+    if (!Bun.deepEquals(designBootstrapForbids(design), Object.keys(BOOTSTRAP_FORBIDS).sort()))
+      errors.push('bootstrap row mismatch')
   } catch (error) {
     errors.push(String(error))
   }
@@ -211,6 +271,40 @@ flowchart LR
     ])
     expect(mismatches((text) => text.replace(/^\| module `engine`[^\n]*\n/m, ''))).toEqual([
       'layer mismatch: engine',
+    ])
+  })
+  // RFC-739: until 2026-12-24 nothing held `bootstrap/` to this row outside `daemonModules/`.
+  test('each thing the bootstrap row forbids is refused in both kinds of file there', () => {
+    const bootstrap = (file: string) => `packages/backend/src/bootstrap/${file}`
+    for (const [phrase, { sample, assembly, program }] of Object.entries(BOOTSTRAP_FORBIDS)) {
+      const parts = sourceUnit(bootstrap('daemonApplication.ts'), sample)
+      const start = sourceUnit(bootstrap('daemonStart.ts'), sample)
+      expect([isWiringFile(parts.path), isWiringFile(start.path)]).toEqual([true, false])
+      const refused = (
+        unit: SourceUnit,
+        own: (source: SourceUnit['source']) => { rule: string }[],
+      ) =>
+        [...own(unit.source), ...moduleWorkFindings(unit.source), ...inboundBoundaryEdges([unit])]
+          .map(({ rule }) => rule)
+          .filter((rule) => rule === assembly || rule === program)
+      expect(refused(parts, assemblyFindings), phrase).toEqual([assembly])
+      expect(refused(start, programFindings), phrase).toEqual([program])
+    }
+  })
+  test('a bootstrap row that forbids more, less or is missing fails', () => {
+    const errors = (mutate: (design: string) => string): string[] => {
+      const changed = mutate(DESIGN)
+      expect(changed).not.toBe(DESIGN)
+      return parityErrors(changed)
+    }
+    expect(errors((text) => text.replace('、领域错误、权限点', '、权限点'))).toEqual([
+      'bootstrap row mismatch',
+    ])
+    expect(
+      errors((text) => text.replace('、领域错误、权限点', '、领域错误、网络、权限点')),
+    ).toEqual(['bootstrap row mismatch'])
+    expect(errors((text) => text.replace(/^\| bootstrap [^\n]*\n/m, ''))).toEqual([
+      'Error: RFC-294 §3 bootstrap row not found',
     ])
   })
   test('malformed design blocks cannot produce an empty green result', () => {

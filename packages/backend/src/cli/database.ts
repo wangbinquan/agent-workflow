@@ -1,4 +1,3 @@
-import type { EpochSwitchApplication } from '@/modules/system-operations/public/commands'
 import type { CodeHistoryIndexBuildReceipt } from '@/modules/development-automation/public/types'
 // RFC-349 — `agent-workflow db ...` adapter. It calls the same
 // system-operations application as Settings; only human/JSON projection and
@@ -29,7 +28,6 @@ import type {
 
 export interface LocalDatabaseMigrationOperations {
   readonly codeHistoryRebuild: (lock: Lock) => Promise<CodeHistoryIndexBuildReceipt>
-  readonly epochSwitch?: EpochSwitchApplication
   readonly context: LocalSystemOperationContext
   readonly application: Readonly<{
     readonly commands: DatabaseMigrationCommands
@@ -221,18 +219,6 @@ export async function databaseCommand(
   operations: LocalDatabaseMigrationOperations,
   lockFactory: (path: string) => Lock = acquireLock,
 ): Promise<DatabaseCliResult> {
-  if (
-    argv[0] === 'migration' &&
-    operations.epochSwitch &&
-    !['resume', 'cancel', 'finalize', 'artifact'].includes(argv[1] ?? '') &&
-    (!['status', 'rollback'].includes(argv[1] ?? '') ||
-      !argv[2] ||
-      argv[2].startsWith('--') ||
-      argv[2].startsWith('dbm_e2_'))
-  ) {
-    const { epochMigrationCommand } = await import('./epochMigration')
-    return epochMigrationCommand(argv.slice(1), { application: operations.epochSwitch })
-  }
   const json = argv.includes('--json')
   const render = (status: DatabaseMigrationStatusView): DatabaseCliResult => ({
     status: 'ok',

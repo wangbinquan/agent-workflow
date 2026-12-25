@@ -11,6 +11,7 @@ import type {
   ReviewTarget,
   ReviewSample,
   ReviewTargetRef,
+  ReviewTaskOption,
   ReviewTrialPreviewRequest,
 } from '@agent-workflow/shared'
 import type { Actor } from './actor'
@@ -28,35 +29,46 @@ export interface CheckStore {
     lockOther?: string,
   ): Promise<T>
 }
+/**
+ * RFC-739: what a review check needs of the review runs, which Task Execution owns — which tasks a person may see, what a
+ * task's repository holds now, a workflow's current method, one trial from its plan to its receipt, and the case behind a
+ * comment on a case's document.
+ */
+export interface CheckReviewRuns {
+  visible(actor: Actor, taskId: string): Promise<boolean>
+  target(
+    actor: Actor,
+    ref: ReviewTargetRef,
+  ): Promise<{ readonly target: ReviewTarget; readonly files: ReviewSample['files'] }>
+  method(actor: Actor, ref: ReviewMethodRef): Promise<{ readonly method: ReviewMethod }>
+  planTrial(
+    actor: Actor,
+    request: ReviewTrialPreviewRequest,
+    method: ReviewMethodRef,
+    example: string,
+    trialId: string,
+  ): Promise<ReviewRunPlan>
+  reconcile(intent: ReviewRunIntent): Promise<ReviewRunReceipt>
+  commentOrigin(actor: Actor, taskId: string, repoId: string): Promise<ReviewTaskOption | undefined>
+}
+
 export interface CheckDependencies {
   store: CheckStore
-  designTargets?(
+  runs: CheckReviewRuns
+  /** The designs of a repository this person may link a check to. */
+  designTargets(
     actor: Actor,
     repoId: string,
     term: string,
   ): Promise<Array<{ id: string; title: string; revision: number }>>
-  watchDestination?(
+  /** The saved watch a reconsideration points at; null when it cannot be verified. */
+  watchDestination(
     actor: Actor,
     repoId: string,
     ref: Pick<ReviewWatchDestination, 'designId' | 'revision' | 'watchId'>,
     marker: string,
   ): Promise<ReviewWatchDestination | null>
   source(actor: Actor, ref: ReviewCheckSourceRef): Promise<ReviewCheckSource | null>
-  visible(actor: Actor, taskId: string): Promise<boolean>
-  snapshot?(
-    actor: Actor,
-    ref: ReviewTargetRef,
-  ): Promise<{ target: ReviewTarget; files: ReviewSample['files'] }>
-  target(actor: Actor, ref: ReviewTargetRef): Promise<ReviewTarget>
-  method(actor: Actor, ref: ReviewMethodRef): Promise<ReviewMethod>
-  prepare(
-    actor: Actor,
-    input: ReviewTrialPreviewRequest,
-    method: ReviewMethodRef,
-    example: string,
-    trialId: string,
-  ): Promise<ReviewRunPlan>
-  reconcile(intent: ReviewRunIntent): Promise<ReviewRunReceipt>
   suggest(
     source: ReviewCheckSource,
     revision: number,

@@ -238,9 +238,8 @@ describe('RFC-713 the long work runs inside the application work admission', () 
     expect(read('modules/run-observability/composition/runObservation.ts')).toContain(
       'jobMarks.mark(() => readMarks(taskIds, when))',
     )
-    expect(read('bootstrap/daemonSession.ts')).toMatch(
-      /pause: \(reason\) =>\s+runtime\.mcpRuntimeTests\.pause\(reason === 'daemon-shutdown' \? undefined : null\),/,
-    )
+    // RFC-739: how long each kind of stop waits is behaviour (`rfc713-provider-switch-detached-work.test.ts`, I-16).
+    expect(read('bootstrap/daemonSession.ts')).toContain('service: runtime.mcpRuntimeTests,')
     const diagnostics = read('modules/resource-catalog/application/mcps/runtimeDiagnostics.ts')
     expect(diagnostics).toContain('await Promise.allSettled([...this.timerReconciles])')
     expect(diagnostics).not.toMatch(/void this\.reconcile\(\)/)
@@ -269,7 +268,8 @@ describe('RFC-713 the long work runs inside the application work admission', () 
     expect(handles).toContain("tickAbort.abort('daemon-provider-runtime-paused')")
     const daemon = read('bootstrap/daemonSession.ts')
     expect(daemon).toContain('run: (_lifecycle, signal) => runtime.processInsights.tick(signal),')
-    expect(daemon).toMatch(/timeoutMs: current\.memoryDistillTimeoutMs,\n[^\n]*\n\s+signal,/)
+    // RFC-739: that the round hands the signal to the tick is behaviour (`rfc739-distill-configuration.test.ts`).
+    expect(daemon).toContain('run: (_lifecycle, signal) => memoryDistillRound(signal),')
   })
 
   test('the failure detail is recorded beside the manifest, never in it', () => {

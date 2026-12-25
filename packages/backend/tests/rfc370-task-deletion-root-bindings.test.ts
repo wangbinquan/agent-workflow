@@ -97,25 +97,32 @@ test('both actual provider route closures and standalone HTTP bind the same whol
   expect(text(route.arguments[0]!, runtime)).toContain('...routeDependencies,')
 })
 
-test('both real boot recovery calls retain db and default store before the whole selected record', () => {
+test("the real boot recovery call takes the selected effects and this application's own participants", () => {
   for (const [path, fn, db] of [
     ['bootstrap/daemonApplication.ts', 'composeDaemonApplication', 'input.db'],
   ]) {
     const source = load(path!),
       call = oneCall(source, 'recoverInterruptedTaskDeletes')
     expect(owner(call).name!.text).toBe(fn!)
-    // RFC-402 / RFC-633: the permit registry is the daemon-scope instance shared with the task engine,
-    // and the last argument tombstones deleted tasks in the run statistics projection; RFC-671: the one before it is
-    // the application's tasks-list topic (a resumed deletion announces its tasks there).
-    expect(call.arguments.map((argument) => text(argument, source))).toEqual([
-      db!,
-      'taskExecutionProvider.executionPermits',
-      'undefined',
-      'input.taskDeletionEffects',
-      'createTaskDeletionCollaborationParticipantInTx',
-      'realtimeTopics.tasksList',
-      'statistics.deletion',
-    ])
+    // RFC-402 / RFC-633: the permit registry is the daemon-scope instance shared with the task engine, and `observation`
+    // tombstones deleted tasks in the run statistics projection; RFC-671: `tasksList` is the application's topic (a resumed
+    // deletion announces its tasks there).
+    expect(call.arguments).toHaveLength(1)
+    const participants = object(call.arguments[0]!)
+    expect(
+      Object.fromEntries(
+        ['db', 'executionPermits', 'effects', 'collaboration', 'tasksList', 'observation'].map(
+          (name) => [name, text(property(participants, source, name), source)],
+        ),
+      ),
+    ).toEqual({
+      db: db!,
+      executionPermits: 'taskExecutionProvider.executionPermits',
+      effects: 'input.taskDeletionEffects',
+      collaboration: 'createTaskDeletionCollaborationParticipantInTx',
+      tasksList: 'realtimeTopics.tasksList',
+      observation: 'statistics.deletion',
+    })
   }
 })
 

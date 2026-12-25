@@ -9,7 +9,7 @@
 // nothing when the operator named the databases or created them by hand, and it must leave no
 // file behind. The first test needs no server: the module's port offers the check only when the
 // provisioner has one (SQLite has none).
-import { composeAutomaticUpgradeProvisioning } from '@/bootstrap/epochMigrationAuto'
+import { createServerUpgradeProvisioning } from '@/modules/system-operations/infrastructure/epochSwitch/autoUpgradeProvisioning'
 import { SQL } from 'bun'
 import { expect, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
@@ -59,7 +59,7 @@ describeRfc398Postgresql('RFC-626 PostgreSQL provisioning precheck', () => {
     const f = await rfc398Postgresql()
     try {
       const source = await f.create()
-      const port = composeAutomaticUpgradeProvisioning({
+      const port = createServerUpgradeProvisioning({
         appHome: f.root,
         sourceProfileRef: 'env:SOURCE',
         config: null,
@@ -92,7 +92,7 @@ describeRfc398Postgresql('RFC-626 PostgreSQL provisioning precheck', () => {
         config: null,
         env: { SOURCE: url.toString() },
       }
-      const port = composeAutomaticUpgradeProvisioning(options)
+      const port = createServerUpgradeProvisioning(options)
       const refused = await port.precheck!()
       if (refused.ok) throw new Error('a role without CREATEDB must be refused')
       expect(refused.code).toBe('postgresql-create-database-denied')
@@ -113,7 +113,7 @@ describeRfc398Postgresql('RFC-626 PostgreSQL provisioning precheck', () => {
 
       // What `prepare` refuses with for the same role in a home of its own — the same
       // statements, but only after it has written its allocations.
-      const error = await composeAutomaticUpgradeProvisioning({ ...options, appHome: otherHome })
+      const error = await createServerUpgradeProvisioning({ ...options, appHome: otherHome })
         .prepare(request)
         .catch((caught: unknown) => caught)
       expect(error).toBeInstanceOf(PostgresqlProvisioningError)
@@ -169,7 +169,7 @@ describeRfc398Postgresql('RFC-626 PostgreSQL provisioning precheck', () => {
         config: null,
       }
       expect(
-        await composeAutomaticUpgradeProvisioning({
+        await createServerUpgradeProvisioning({
           ...options,
           env: {
             SOURCE: url.toString(),
@@ -178,7 +178,7 @@ describeRfc398Postgresql('RFC-626 PostgreSQL provisioning precheck', () => {
           },
         }).precheck!(),
       ).toEqual({ ok: true })
-      const partial = await composeAutomaticUpgradeProvisioning({
+      const partial = await createServerUpgradeProvisioning({
         ...options,
         env: { SOURCE: url.toString(), AGENT_WORKFLOW_EPOCH_TARGET_URL: target.url },
       }).precheck!()

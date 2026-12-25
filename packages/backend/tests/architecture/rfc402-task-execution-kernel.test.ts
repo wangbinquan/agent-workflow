@@ -1,5 +1,6 @@
 import { buildTaskOwnedEffectEntries } from './rfc328TaskExecutionLedger'
 // RFC-402: imports and construction sites are checked from source, without loading production.
+// RFC-739: so is the direction of the whole execution chain, not only that of its innermost part.
 import { expect, test } from 'bun:test'
 import { resolve } from 'node:path'
 import ts from 'typescript'
@@ -12,6 +13,36 @@ const TE = PREFIX + 'modules/task-execution/'
 const KERNEL = TE + 'engine/kernel/'
 const SCRIPT = TE + 'engine/node/script/'
 const UNITS = backendUnits(ROOT)
+
+/**
+ * RFC-294 design §5.2: TaskEngine → WrapperRuntime → NodeExecutor → ExecutionKernel. The driver of a scope stands beside the
+ * wrappers: each calls the other, through a port and never by an import.
+ */
+const CHAIN: Readonly<Record<string, number>> = {
+  task: 3,
+  scope: 2,
+  wrapper: 2,
+  node: 1,
+  kernel: 0,
+}
+
+/** Imports of the engine that do not go inward, a type as well as a value; and what stands in no part of the chain. */
+function chainViolations(units: readonly SourceUnit[]): string[] {
+  const partOf = (path: string): string | null =>
+    path.startsWith(TE + 'engine/') ? path.slice((TE + 'engine/').length).split('/')[0]! : null
+  const violations = units.flatMap(({ path }) => {
+    const part = partOf(path)
+    return part === null || Object.hasOwn(CHAIN, part) ? [] : [`no part of the chain: ${path}`]
+  })
+  for (const { from, target, kind } of createGateCorpus(units).edges) {
+    const outer = partOf(from.path)
+    const inner = partOf(target)
+    if (outer === null || inner === null || outer === inner) continue
+    if ((CHAIN[inner] ?? Infinity) >= (CHAIN[outer] ?? -Infinity))
+      violations.push(`${outer} -> ${inner} (${kind}): ${from.path}`)
+  }
+  return violations.sort()
+}
 
 function boundaryViolations(units: readonly SourceUnit[]): string[] {
   const corpus = createGateCorpus(units)
@@ -91,6 +122,56 @@ test('live corpus: kernel imports stay inward, script owns its execution', () =>
   expect(UNITS.filter((unit) => unit.path.startsWith(SCRIPT))).toHaveLength(4)
   expect(boundaryViolations(UNITS)).toEqual([])
   expect(permitViolations(UNITS)).toEqual([])
+})
+
+test('live corpus: the execution chain goes inward only', () => {
+  const engine = UNITS.filter((unit) => unit.path.startsWith(TE + 'engine/'))
+  expect(engine.length).toBeGreaterThanOrEqual(60)
+  expect(chainViolations(UNITS)).toEqual([])
+  // Not empty for want of imports: each step of the chain that is taken by an import today is seen.
+  const steps = createGateCorpus(UNITS).edges.flatMap(({ from, target }) => {
+    const [outer, inner] = [from.path, target].map((path) =>
+      path.startsWith(TE + 'engine/') ? path.slice((TE + 'engine/').length).split('/')[0] : null,
+    )
+    return outer && inner && outer !== inner ? [`${outer} -> ${inner}`] : []
+  })
+  expect([...new Set(steps)].sort()).toEqual([
+    'node -> kernel',
+    'task -> scope',
+    'wrapper -> kernel',
+  ])
+})
+
+test('negative fixtures: a part of the chain that takes one further out, or beside it, is rejected', () => {
+  const imports = (from: string, specifier: string, type = false) =>
+    chainViolations([
+      sourceUnit(TE + 'engine/' + from, `import ${type ? 'type ' : ''}{ X } from '${specifier}'`),
+    ])
+  const at = '@/modules/task-execution/engine/'
+  for (const [from, to] of [
+    ['kernel/a.ts', 'node/agent-single/b'],
+    ['node/review/a.ts', 'wrapper/b'],
+    ['node/review/a.ts', 'scope/b'],
+    ['wrapper/a.ts', 'task/dag/b'],
+    ['scope/a.ts', 'task/dag/b'],
+    // beside it
+    ['scope/a.ts', 'wrapper/b'],
+    ['wrapper/a.ts', 'scope/b'],
+  ] as const) {
+    const [outer, inner] = [from, to].map((path) => path.split('/')[0])
+    expect(imports(from, at + to)).toEqual([`${outer} -> ${inner} (value): ${TE}engine/${from}`])
+    expect(imports(from, at + to, true)).toEqual([
+      `${outer} -> ${inner} (type): ${TE}engine/${from}`,
+    ])
+  }
+  expect(imports('node/review/a.ts', '../../task/dag/b')).toHaveLength(1)
+  // inward, and inside its own part
+  expect(imports('task/dag/a.ts', at + 'kernel/b')).toEqual([])
+  expect(imports('node/review/a.ts', at + 'node/shared/b')).toEqual([])
+  // what stands beside the parts
+  expect(chainViolations([sourceUnit(TE + 'engine/helpers/a.ts', '')])).toEqual([
+    `no part of the chain: ${TE}engine/helpers/a.ts`,
+  ])
 })
 
 test('negative fixtures: every forbidden kernel target and nested script owner is rejected', () => {

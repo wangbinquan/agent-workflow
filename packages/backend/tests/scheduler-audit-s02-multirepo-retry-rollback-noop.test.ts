@@ -385,7 +385,7 @@ function registerNativeCases2() {
       ),
       'utf-8',
     )
-    // The resume rollback (PB-G4 of source-text-rfc066-pr-b-guards.test.ts)
+    // The resume rollback
     // delegates to the shared function…
     expect(resumeSrc.includes('async function rollbackForResume(')).toBe(true)
     expect(resumeSrc.includes('await dependencies.effects.rollbackRunWorktrees(')).toBe(true)

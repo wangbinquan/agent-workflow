@@ -179,6 +179,7 @@ export function convertedTarget(
 /** The handle of the generation under test; `target` lets a test put a connection of its own in between. */
 export function fixtureHandle(h: V3Harness, target: ConversionTargetConnection = h.target) {
   return createTargetGenerationHandle({
+    receiptStorage: 'operation-root',
     target,
     generationId: h.generationId,
     registry: fixtureTarget,

@@ -85,7 +85,7 @@ describeEachProvider('the event dispatcher', (harness) => {
         await until('everything is delivered', async () =>
           (await states()).every((state) => state === 'accepted'),
         )
-        expect(life.closed).toEqual(['done'])
+        expect(life.closed).toEqual(['task-done'])
       } finally {
         await dropAbortTrigger(harness, FAULT)
         await life.stop()

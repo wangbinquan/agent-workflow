@@ -148,6 +148,10 @@ function assumedKinds({ rel, text }: Source): string[] {
  * return; under a later spread that replaces what it has; after an attempt that failed. One taken under another name is
  * reported too: the rest would not know it. A store made at its first use and kept (a variable of the function's own that
  * starts empty) was not left out by anybody.
+ *
+ * Not seen, and not claimed: a store put into a constant first and taken from there (`const usual = createFileSkillStore(…)`,
+ * then `given ?? usual`), and one a helper of another file hands out under a name that says nothing of a store. The list of
+ * files that make a store is what shows either.
  */
 function fallbacks({ rel, text }: Source): string[] {
   if (!STORE.test(text)) return []

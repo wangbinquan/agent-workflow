@@ -5,18 +5,23 @@ import { readMigrationSourcePointer } from '@/platform/persistence/migration/gen
 import { formatDatabaseMigrationStatus, type DatabaseCliResult } from '@/cli/database'
 import { acquireLock } from '@/platform/execution/local/daemonLock'
 
+/** What a line asks of a provider move that a release before the epoch switch began, or null for any other line. */
+export function olderProviderMove(argv: readonly string[]) {
+  const [verb, operationId, ...flags] = argv
+  if (verb !== 'status' && verb !== 'finalize') return null
+  if (!operationId?.startsWith('dbm_') || operationId.startsWith('dbm_e2_')) return null
+  return { verb, operationId, flags }
+}
+
+/** Answers null, too, when the installation has the current epoch: then the operation belongs to `cli/database.ts`. */
 export async function legacyEpochMigrationCommand(input: {
   readonly appHome: string
   readonly createApplication: () => LegacyMigrationFinalizePort
   readonly argv: readonly string[]
 }): Promise<DatabaseCliResult | null> {
-  const [verb, operationId, ...flags] = input.argv
-  if (
-    !['status', 'finalize'].includes(verb ?? '') ||
-    !operationId?.startsWith('dbm_') ||
-    operationId.startsWith('dbm_e2_')
-  )
-    return null
+  const move = olderProviderMove(input.argv)
+  if (move === null) return null
+  const { verb, operationId, flags } = move
   if (
     readMigrationSourcePointer(join(input.appHome, 'database-generation.json')).pointer?.payload
       .version === 2

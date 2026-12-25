@@ -7,7 +7,7 @@
 // carries. This file locks the three wrappers: the reader-level `sourceFailure`, the source
 // adapter (which also decides the failure category from that text) and the backup adapter.
 import { describe, expect, test } from 'bun:test'
-import { errorCode, errorText } from '@/platform/persistence/migration/errorText'
+import { errorCode, errorText } from '@/platform/errors/errorText'
 import { SourceBlockedError, sourceFailure } from '@/platform/persistence/migration/sourceTypes'
 import { createEpochSourceAdapter } from '@/modules/system-operations/infrastructure/epochSwitch/sourceAdapter'
 import { createEpochBackupAdapter } from '@/modules/system-operations/infrastructure/epochSwitch/backupAdapter'

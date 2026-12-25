@@ -547,8 +547,10 @@ async function deliverLifecycleEvents(
       workerId: 'rfc359-w8-lifecycle',
       codecs: taskLifecycleCommittedEventCodec,
       consumers: createTaskLifecycleDurableConsumerDefinitions({
+        isProductionTask: async () => true,
+        markStatistics: async () => undefined,
         events: { async observe() {} } as never,
-        async closeTerminalGates() {},
+        terminalGates: { run: async () => undefined },
         // `cli/start.ts` 的两行，原样接过来。
         async notifyChildBudget(taskId, status: TaskStatus) {
           input.budget.onChildTaskStatus(taskId, status)
@@ -556,7 +558,7 @@ async function deliverLifecycleEvents(
         async notifyExecutionWatch(taskId, status: TaskStatus) {
           input.terminalWatch.notify(taskId, status)
         },
-        async nudgeWorkspacePrune() {},
+        workspaces: { isTaskActive: () => false, finalizeClaimedWorkspace: async () => undefined },
         async enqueueTaskRunDistill() {},
       }),
     })
@@ -705,6 +707,31 @@ describeEachProvider('RFC-359 W8 —— TaskRouteOperations 能力抬齐', (harn
     expect(row?.status).toBe('failed')
     expect(row?.errorSummary).toBe('snapshot-lost')
     expect(await retryPlaceholders(db, taskId)).toEqual([])
+  })
+
+  // RFC-739：此前只有一把文字锁（`source-text-rfc066-pr-b-guards`）看着这次检查带着 `checkOnly`。不带它，检查本身
+  // 就是重置：准入还没落库、上一次的进程还没杀，工作树已经没了。
+  test('① 重试只看基线在不在：工作树原样留到任务交棒之后才重置', async () => {
+    const db = harness.db
+    const { repoPath, snapshot } = await seedDirtyWorktree()
+    const taskId = await seedTask(db, { repoPath, worktreePath: repoPath })
+    const runId = await seedRun(db, taskId, {
+      nodeId: WRITER,
+      checkpoints: [{ mountPath: '', preSnapshot: snapshot }],
+    })
+
+    await ops().retry({
+      context: testTaskCommandContext(),
+      actor: actorOf(OWNER),
+      taskId,
+      nodeRunId: runId,
+      cascade: true,
+    })
+
+    // 重置是续跑的事，这份装配把续跑换成了记录。
+    expect(calls.resumed).toContain(taskId)
+    expect(readFileSync(join(repoPath, 'a.txt'), 'utf8')).toBe('half-written-by-canceled-node\n')
+    expect(existsSync(join(repoPath, 'leftover.txt'))).toBe(true)
   })
 
   // ═══════════════════════════════════════════════════════════════════════════

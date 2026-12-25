@@ -124,7 +124,12 @@ async function resolveFor(
 export function createSelectedPipelineEvidenceAdapter(
   deps: PipelineEvidenceAdapterDeps,
 ): SelectedPipelineEvidenceExecution {
-  assertDevelopmentAdapterBinding(deps.binding, ['collect', 'trigger', 'rerun'])
+  const { staging } = deps.binding
+  assertDevelopmentAdapterBinding(
+    deps.binding,
+    ['collect', 'trigger', 'rerun'],
+    [staging.collect, staging.trigger, staging.rerun],
+  )
   return {
     async collect(input) {
       const resolved = await resolveFor(deps, input.adapterBindingRef, 'collect')

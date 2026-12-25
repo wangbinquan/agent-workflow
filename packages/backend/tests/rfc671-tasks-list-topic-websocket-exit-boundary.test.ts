@@ -34,10 +34,12 @@ import type { ServerWebSocket } from 'bun'
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 import type { DirectRequestAuthority } from '@/modules/identity-access/public/participants'
 import { createRealtimeTopics } from '@/bootstrap/realtimeTopics'
-import { relayLifecycleAlertDelta } from '@/bootstrap/daemonSession'
 import { buildRealtimeWebSocketChannels } from '@/modules/runtime-management/composition'
 import { createTaskLifecycleWsProjector } from '@/modules/task-execution/infrastructure/taskLifecycleWsProjector'
-import { createTaskLifecycleAlertNotices } from '@/modules/task-execution/infrastructure/taskLifecycleAlertNotices'
+import {
+  createTaskLifecycleAlertNotices,
+  relayLifecycleAlertDelta,
+} from '@/modules/task-execution/infrastructure/taskLifecycleAlertNotices'
 import {
   mountTaskRoutes,
   type TaskRouteDependencies,
@@ -333,15 +335,7 @@ export const ANCHORS: readonly Anchor[] = [
     id: 'root → boot delete recovery',
     file: ROOT,
     count: 1,
-    match: call('recoverInterruptedTaskDeletes', [
-      'input.db',
-      'taskExecutionProvider.executionPermits',
-      'undefined',
-      'input.taskDeletionEffects',
-      'createTaskDeletionCollaborationParticipantInTx',
-      'realtimeTopics.tasksList',
-      'statistics.deletion',
-    ]),
+    match: prop('tasksList', 'realtimeTopics.tasksList', 'recoverInterruptedTaskDeletes'),
   },
   {
     id: 'root → membership announcement',
@@ -462,22 +456,16 @@ export const ANCHORS: readonly Anchor[] = [
     match: call('publishLifecycleAlert', ['tasksList', 'notice', 'transition']),
   },
   {
-    id: 'the notices write through the resolution writer',
+    id: 'the notices and the relay of a maintenance delta write through the resolution writer',
+    file: NOTICES,
+    count: 2,
+    match: call('publishLifecycleAlertResolved', ['tasksList', 'taskId']),
+  },
+  {
+    id: 'the relay of a maintenance delta writes through the alert writer',
     file: NOTICES,
     count: 1,
-    match: call('publishLifecycleAlertResolved', ['tasksList', 'taskId']),
-  },
-  {
-    id: 'the session relay writes through the alert writer',
-    file: SESSION,
-    count: 1,
     match: call('publishLifecycleAlert', ['tasksList', 'alert', 'alert.transition']),
-  },
-  {
-    id: 'the session relay writes through the resolution writer',
-    file: SESSION,
-    count: 1,
-    match: call('publishLifecycleAlertResolved', ['tasksList', 'taskId']),
   },
   {
     id: 'collaboration announces through its port',
@@ -553,13 +541,14 @@ export const ANCHORS: readonly Anchor[] = [
   },
 ]
 
-/** Calls that may appear only at the anchored sites (a second one is a second instance or a stray writer). */
+/** Calls that may appear only at the anchored sites (one more is a second instance or a stray writer): a file once a call. */
 const ONLY_AT: Readonly<Record<string, readonly string[]>> = {
   createTasksListRealtimeTopic: [TOPICS_ROOT],
   createTaskLifecycleAlertNotices: [RUNTIME],
   relayLifecycleAlertDelta: [SESSION],
-  publishLifecycleAlert: [NOTICES, SESSION],
-  publishLifecycleAlertResolved: [NOTICES, SESSION],
+  // RFC-739: by the notices, and by the relay of a maintenance Worker's delta, which moved here from the session.
+  publishLifecycleAlert: [NOTICES, NOTICES],
+  publishLifecycleAlertResolved: [NOTICES, NOTICES],
 }
 
 /** The local names a file binds to platform's `RealtimeTopic` (aliases included: `import { X as Y }`). */
@@ -1639,8 +1628,8 @@ describe('RFC-671 ④ negative controls', () => {
     )
     const recovery = swap(
       ROOT,
-      '        realtimeTopics.tasksList,\n',
-      '        createRealtimeTopics().tasksList,\n',
+      '        tasksList: realtimeTopics.tasksList,\n',
+      '        tasksList: createRealtimeTopics().tasksList,\n',
     )
     expect(wiringFindings(recovery)).toContain('root → boot delete recovery: 0 (want 1)')
     const table = swap(

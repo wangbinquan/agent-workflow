@@ -3,8 +3,8 @@
 // 合一前是 247 行（SQLite，`dbTxSync`）对 336 行（PostgreSQL，`SET TRANSACTION ISOLATION LEVEL
 // SERIALIZABLE` + 40001 重放），十二个方法逐个同名同序、业务判据逐行相同——纯重复。PG 那份还把
 // 会话失效逻辑（`transitionRuntimeTests` / `transitionRuntimeTest`）**内联重写了一遍**，与
-// `legacy/mcpRuntimeTestTransitions.ts` 的同步版并存；两份逐字段对过账后合并进中立的
-// `infrastructure/mcpRuntimeTestTransitions.ts`。
+// SQLite 那份同步的旧实现并存；两份逐字段对过账后合并进中立的
+// `resource-catalog/infrastructure/mcpRuntimeTestTransitions.ts`。
 //
 // **隔离级别按 PG 那份逐方法保留**（SQLite 的 `BEGIN IMMEDIATE` 本就全库独占，两种都满足）：
 //   · `updateRuntime` / `invalidateInheritedRuntimeProbeReceipts` —— 普通写事务；

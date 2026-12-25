@@ -13,9 +13,9 @@ const inputPath = process.env.AW_RELEASE_UPGRADE_START_INPUT
 if (!inputPath) throw new Error('RFC-398 start preload requires independent fixture inputs')
 const { built, expected } = deserialize(readFileSync(inputPath)) as MatrixStartInput
 if (process.argv.includes('auto')) {
-  const composition = await import('@/bootstrap/epochMigration')
+  const composition = await import('@/modules/system-operations/composition/localEpochSwitch')
   const compose = composition.composeLocalEpochSwitchDependencies
-  mock.module('@/bootstrap/epochMigration', () => ({
+  mock.module('@/modules/system-operations/composition/localEpochSwitch', () => ({
     ...composition,
     composeLocalEpochSwitchDependencies: (...args: Parameters<typeof compose>) => {
       const epoch = compose(...args)

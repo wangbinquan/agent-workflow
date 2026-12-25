@@ -10,6 +10,7 @@
 import type { Hono } from 'hono'
 
 import type { Actor } from '../../application/ports/actor'
+import type { EmployeeCaseAccess } from '../../application/ports/employeeCaseAccess'
 import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import type { DirectAuthorityBinding } from '@/modules/identity-access/public/participants'
 import { registerOperationRoute } from '@/platform/http/operationRoute'
@@ -18,15 +19,10 @@ import {
   type DevelopmentActivityOperations,
 } from '../../application/activityOperations'
 
-/** Visible-case (read) or operator (edit) authorization for one employee case. */
-export interface EmployeeCaseRouteAccess {
-  authorize(actor: Actor, caseId: string, edit: boolean): Promise<unknown>
-}
-
 export interface DevelopmentCaseRoutes {
   /** The graph-driven development composition; it owns the design route bindings. */
-  readonly graph: { mountRoutes(app: Hono, access: EmployeeCaseRouteAccess): void }
-  readonly caseAccess: EmployeeCaseRouteAccess
+  readonly graph: { mountRoutes(app: Hono, access: EmployeeCaseAccess): void }
+  readonly caseAccess: EmployeeCaseAccess
   readonly activity: {
     readonly operations: DevelopmentActivityOperations
     readonly contexts: DirectAuthorityBinding

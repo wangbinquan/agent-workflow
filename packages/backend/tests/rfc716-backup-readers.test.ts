@@ -22,7 +22,7 @@ import { join } from 'node:path'
 import { getLogicalSchemaContract } from '@/bootstrap/persistenceSchema'
 import { persistenceHead } from '@/bootstrap/persistenceHead'
 import { createInMemoryDb } from './helpers/sqliteDatabase'
-import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
+import { DbCorruptionError, type DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import { writeGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
 import { tarGz } from '@/platform/persistence/archive'
 import { createLocalBackupOperations } from '@/modules/system-operations/infrastructure/local/localBackupOperations'
@@ -30,6 +30,7 @@ import {
   describeLocalBackups,
   recoveryCandidateLines,
 } from '@/modules/system-operations/infrastructure/local/backupGuidance'
+import { databaseCorruptionGuidance } from '@/modules/system-operations/infrastructure/local/databaseCorruptionGuidance'
 import { pruneLocalBackups } from '@/modules/system-operations/infrastructure/local/localBackupPrune'
 import { createRestoreArtifactVerifier } from '@/modules/system-operations/infrastructure/local/restoreArtifactVerification'
 import { restoreCommand } from '@/cli/restore'
@@ -37,8 +38,10 @@ import type { LocalSystemOperationContext } from '@/modules/system-operations/pu
 import { createBackup, rawCopy } from './helpers/backups'
 import { failedPostgresqlQuery } from './helpers/failedQuery'
 import { restoreOperationsForTest } from './helpers/restoreOperations'
+import { useScopedEnv } from './helpers/scopedEnv'
 import { removeTempDirSync } from './fixtures/tempDir'
 
+const scopedEnv = useScopedEnv()
 const homes: string[] = []
 const dbs: DbClient[] = []
 afterEach(() => {
@@ -243,6 +246,100 @@ describe('doctor and the guidance read the catalog', () => {
       /pre-restore-fs-\d+\.tar\.gz — configuration and skills only \(no database\)/,
     )
     expect(text).toContain('scheduled-legacy.tar.gz — damaged:')
+  })
+
+  // RFC-213 / RFC-739: the start program prints this and ends; until RFC-739 it wrote the text itself.
+  test('a damaged database: which file, what the check found, and the restore command of the newest backup', async () => {
+    const home = installedHome()
+    const good = await backup(home)
+    scopedEnv.set('AGENT_WORKFLOW_HOME', home.appHome)
+    const failure = new DbCorruptionError(
+      '/somewhere/db.sqlite',
+      ['row 1 missing', 'page 2', 'page 3', 'page 4'],
+      'disk full',
+    )
+    expect(databaseCorruptionGuidance(failure)?.split('\n')).toEqual([
+      '',
+      '✖ agent-workflow: database corruption detected — refusing to start.',
+      '  db:          /somewhere/db.sqlite',
+      '  quick_check: row 1 missing; page 2; page 3',
+      '',
+      '  (the forensic copy of this database was not written: disk full)',
+      '',
+      ...recoveryCandidateLines(home.appHome).lines,
+      '',
+      `  Recover with: agent-workflow restore ${good.path}`,
+      '  (Last resort, unsafe: AGENT_WORKFLOW_SKIP_INTEGRITY_CHECK=1 agent-workflow start)',
+      '',
+    ])
+  })
+
+  test('without a backup, or with a folder that cannot be read, the guidance still says where one was looked for', () => {
+    const home = installedHome()
+    scopedEnv.set('AGENT_WORKFLOW_HOME', home.appHome)
+    const expected = [
+      '',
+      '✖ agent-workflow: database corruption detected — refusing to start.',
+      '  db:          db.sqlite',
+      '  quick_check: malformed',
+      '',
+      `  No restorable backup found under ${join(home.appHome, 'backups')}.`,
+      '  If you have a backup tarball elsewhere: agent-workflow restore <tarball>',
+      '  (Last resort, unsafe: AGENT_WORKFLOW_SKIP_INTEGRITY_CHECK=1 agent-workflow start)',
+      '',
+    ]
+    const guidance = () =>
+      databaseCorruptionGuidance(new DbCorruptionError('db.sqlite', ['malformed']))?.split('\n')
+    expect(guidance()).toEqual(expected)
+    writeFileSync(join(home.appHome, 'backups'), 'not a folder')
+    expect(guidance()).toEqual(expected)
+  })
+
+  test('a catalog that cannot be told costs the list of backups, not the rest of the guidance', async () => {
+    const home = installedHome()
+    const { path } = await backup(home)
+    scopedEnv.set('AGENT_WORKFLOW_HOME', home.appHome)
+    const receipt = JSON.parse(readFileSync(`${path}.receipt.json`, 'utf8')) as {
+      times: { verifiedAt: number }
+    }
+    // A time no calendar holds: a receipt may carry it, and writing it out as a date throws.
+    receipt.times.verifiedAt = Number.MAX_SAFE_INTEGER
+    writeFileSync(`${path}.receipt.json`, JSON.stringify(receipt))
+    expect(() => recoveryCandidateLines(home.appHome)).toThrow(RangeError)
+    const guidance = databaseCorruptionGuidance(new DbCorruptionError('db.sqlite', ['malformed']))
+    expect(guidance?.split('\n').slice(3, 8)).toEqual([
+      '  quick_check: malformed',
+      '',
+      `  No restorable backup found under ${join(home.appHome, 'backups')}.`,
+      '  If you have a backup tarball elsewhere: agent-workflow restore <tarball>',
+      '  (Last resort, unsafe: AGENT_WORKFLOW_SKIP_INTEGRITY_CHECK=1 agent-workflow start)',
+    ])
+  })
+
+  test('any other failure has no guidance of its own here', () => {
+    expect(databaseCorruptionGuidance(new Error('database is locked'))).toBeNull()
+    expect(databaseCorruptionGuidance('database corruption detected')).toBeNull()
+    // The name alone does not make one: the guidance names the file and what the check found.
+    const facts = { name: 'DbCorruptionError', dbPath: 'db.sqlite', checkErrors: ['malformed'] }
+    const failure = (change: object) => Object.assign(new Error('damaged'), { ...facts, ...change })
+    expect(databaseCorruptionGuidance(failure({}))).toContain('db.sqlite')
+    for (const change of [
+      { name: 'SchemaDriftError' },
+      { dbPath: 7 },
+      { checkErrors: 'malformed' },
+      { checkErrors: ['malformed', 7] },
+    ])
+      expect(databaseCorruptionGuidance(failure(change)), JSON.stringify(change)).toBeNull()
+    expect(databaseCorruptionGuidance({ ...facts, message: 'damaged' })).toBeNull()
+  })
+
+  test('an empty reason for the missing forensic copy is no reason, and is not shown', () => {
+    const home = installedHome()
+    scopedEnv.set('AGENT_WORKFLOW_HOME', home.appHome)
+    for (const reason of ['', undefined])
+      expect(
+        databaseCorruptionGuidance(new DbCorruptionError('db.sqlite', ['malformed'], reason)),
+      ).not.toContain('forensic copy')
   })
 })
 
@@ -490,13 +587,11 @@ describe('the restore door (research P13)', () => {
       receiptPath,
       JSON.stringify({ ...receipt, archiveDigest: `sha256:${'0'.repeat(64)}` }),
     )
-    const { classifyRestoreArtifact } = await import('@/bootstrap/epochMigrationEntry')
-    await expect(classifyRestoreArtifact(good.path)).rejects.toMatchObject({
+    const { epochOfBackup } = await import('./helpers/epochSwitchProgram')
+    await expect(epochOfBackup(good.path)).rejects.toMatchObject({
       code: 'restore-artifact-damaged',
     })
-    expect(await classifyRestoreArtifact(good.path, 'restore', { skipIntegrityCheck: true })).toBe(
-      'epoch2',
-    )
+    expect(await epochOfBackup(good.path, { skipIntegrityCheck: true })).toBe('epoch2')
     // The classification extract lives under the home's backups/ with the pid, and is removed.
     const { Paths } = await import('@/platform/configuration/installationPaths')
     expect(

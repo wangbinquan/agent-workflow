@@ -116,7 +116,10 @@ export function createWorkflowEvaluations(deps: EvaluationDependencies) {
       if (!(error instanceof DomainError)) throw error
       problems.push({ code: error.code, field, detail: error.message })
     }
-    if (spec.reviewerId === actor.user.id || !(await deps.activeReviewer(spec.reviewerId)))
+    if (
+      spec.reviewerId === actor.user.id ||
+      !(await deps.accounts.activeUserIds([spec.reviewerId])).includes(spec.reviewerId)
+    )
       problems.push({ code: 'independent-reviewer', field: 'reviewerId' })
     for (const variant of spec.variants)
       try {

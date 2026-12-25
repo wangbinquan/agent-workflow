@@ -49,7 +49,7 @@ import {
   composePortArtifactOperations,
   createFilePortArtifactContent,
 } from '@/modules/task-execution/composition/portArtifacts'
-import { mintNodeRun } from '@/modules/task-execution/infrastructure/legacyNodeRunMint'
+import { mintNodeRun } from '@/modules/task-execution/infrastructure/singleNodeRunMint'
 import { createWebSocketConnections } from '@/platform/websocket/connections'
 import { erasedSpecOf, gatedSubscribe, type WsConnectionData } from '@/platform/websocket/registry'
 import { tablesOf } from '@/platform/persistence/sessionTables'

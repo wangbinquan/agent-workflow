@@ -112,7 +112,8 @@ async function main(): Promise<void> {
       }
       const target = readFlag(Bun.argv, '--target')
       if (target === undefined) process.exit(2)
-      const { runManagedProcessOutputProbe } = await import('./bootstrap/managedProcessOutputProbe')
+      const { runManagedProcessOutputProbe } =
+        await import('./platform/execution/local/managedProcessOutputProbe')
       const probe = await runManagedProcessOutputProbe(target, process.env)
       console.log(probe.output)
       process.exit(probe.exitCode)
@@ -199,47 +200,18 @@ async function main(): Promise<void> {
     // RFC-311 T20 —— 停机回收 DB 内部空洞。只提供 CLI:VACUUM 持写锁重写整库,
     // 几 GB 上是分钟级,跑在 daemon 的单条同步连接上等于全站冻结那么久。
     case 'db': {
-      if (
-        Bun.argv[3] === 'migration' &&
-        ['status', 'finalize'].includes(Bun.argv[4] ?? '') &&
-        Bun.argv[5]?.startsWith('dbm_') &&
-        !Bun.argv[5]?.startsWith('dbm_e2_')
-      ) {
-        const { legacyEpochMigrationCommand } = await import('./cli/epochMigrationLegacy')
-        const { createLegacyMigrationFinalize } = await import('./bootstrap/epochMigrationEntry')
-        const legacy = await legacyEpochMigrationCommand({
+      if (Bun.argv[3] === 'migration') {
+        const { dispatchDatabaseMigration } = await import('./cli/databaseMigrationDispatch')
+        const answer = await dispatchDatabaseMigration(Bun.argv.slice(4), {
           appHome: Paths.root,
-          createApplication: () =>
-            createLegacyMigrationFinalize({ appHome: Paths.root, env: process.env }),
-          argv: Bun.argv.slice(4),
+          load: () => import('./bootstrap/epochSwitchProgram'),
         })
-        if (legacy) {
-          process.stdout.write(legacy.output)
-          if (legacy.status !== 'ok') process.exit(legacy.status === 'usage-error' ? 2 : 1)
+        // Null: the line is for a provider move of this release, which `databaseCommand` below answers.
+        if (answer !== null) {
+          process.stdout.write(answer.output)
+          if (answer.exitCode !== 0) process.exit(answer.exitCode)
           break
         }
-      }
-      if (
-        Bun.argv[3] === 'migration' &&
-        !['resume', 'cancel', 'finalize', 'artifact'].includes(Bun.argv[4] ?? '') &&
-        (!['status', 'rollback'].includes(Bun.argv[4] ?? '') ||
-          !Bun.argv[5] ||
-          Bun.argv[5].startsWith('--') ||
-          Bun.argv[5].startsWith('dbm_e2_'))
-      ) {
-        const { composeEpochMigrationCommand, runAutomaticEpochUpgrade } =
-          await import('./bootstrap/epochMigrationEntry')
-        const { epochMigrationCommand } = await import('./cli/epochMigration')
-        const result = await epochMigrationCommand(Bun.argv.slice(4), {
-          get application() {
-            return composeEpochMigrationCommand()
-          },
-          autoUpgrade: runAutomaticEpochUpgrade,
-        })
-        process.stdout.write(result.output)
-        if (result.status !== 'ok')
-          process.exit(result.exitCode ?? (result.status === 'usage-error' ? 2 : 1))
-        break
       }
       if (Bun.argv[3] === 'compact') {
         const [{ dbCompactCommand }, { compactDatabase }] = await Promise.all([
@@ -349,7 +321,6 @@ async function main(): Promise<void> {
 
     case 'restore': {
       const [
-        { classifyRestoreArtifact, composeEpochMigrationCommand, createRestoreArtifactVerifier },
         {
           restoreCommand,
           restoreOperationCommand,
@@ -357,12 +328,13 @@ async function main(): Promise<void> {
           parseRestoreArguments,
           RESTORE_USAGE,
         },
-      ] = await Promise.all([import('./bootstrap/epochMigrationEntry'), import('./cli/restore')])
+        { composeRestoreCommandOperations, createRestoreArtifactVerifier },
+      ] = await Promise.all([import('./cli/restore'), import('./bootstrap/commandBootstraps')])
+      const artifactVerifier = createRestoreArtifactVerifier()
       // RFC-715: `restore status | resume <op> | rollback <op> | cancel`.
       const verb = Bun.argv[3]
       if (isRestoreOperationVerb(verb)) {
-        const { composeRestoreCommandOperations } = await import('./bootstrap/commandBootstraps')
-        const operations = composeRestoreCommandOperations()
+        const operations = composeRestoreCommandOperations(artifactVerifier)
         try {
           const result = await restoreOperationCommand(
             verb,
@@ -377,35 +349,25 @@ async function main(): Promise<void> {
         }
         break
       }
-      const { artifact, contentRoot } = parseRestoreArguments(Bun.argv.slice(3))
+      const { artifact, contentRoot, flags } = parseRestoreArguments(Bun.argv.slice(3))
       if (!artifact) {
         process.stdout.write(RESTORE_USAGE)
         process.exit(1)
       }
-      // RFC-716: one door verifier for the classification and the restore operations (the archive is read once).
-      const artifactVerifier = createRestoreArtifactVerifier()
-      if (
-        (await classifyRestoreArtifact(
-          artifact,
-          Bun.argv.includes('--stage') ? 'stage' : 'restore',
-          { skipIntegrityCheck: Bun.argv.includes('--skip-integrity-check'), artifactVerifier },
-        )) === 'epoch1'
-      ) {
-        if (Bun.argv.includes('--stage'))
-          throw new Error(
-            'epoch-1 backup requires offline db migration restore-backup; --stage is unavailable',
-          )
-        const plan = await composeEpochMigrationCommand().restoreBackup({
-          artifact,
-          restoreConfig: Bun.argv.includes('--restore-config'),
-          contentRoot,
-        })
-        process.stdout.write(
-          `${JSON.stringify(plan, null, 2)}\nRun db migration run ${plan.operationId} --approve ${plan.plan.approvalDigest} after reviewing this conversion plan.\n`,
-        )
+      const [{ restoreLegacyBackup }, { classifyRestoreArtifact, composeSwitchCommand }] =
+        await Promise.all([import('./cli/restoreLegacy'), import('./bootstrap/epochSwitchProgram')])
+      // RFC-716: the classification and the restore share one door verifier (the archive is read once).
+      const conversion = await restoreLegacyBackup(
+        { artifact, contentRoot, flags },
+        {
+          classify: (request) => classifyRestoreArtifact({ ...request, artifactVerifier }),
+          composeSwitchCommand,
+        },
+      )
+      if (conversion !== null) {
+        process.stdout.write(conversion)
         break
       }
-      const { composeRestoreCommandOperations } = await import('./bootstrap/commandBootstraps')
       const operations = composeRestoreCommandOperations(artifactVerifier)
       try {
         const result = await restoreCommand(Bun.argv.slice(3), operations)

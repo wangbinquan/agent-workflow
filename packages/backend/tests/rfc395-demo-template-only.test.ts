@@ -4,9 +4,9 @@ import { eq } from 'drizzle-orm'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { composeCapabilityTemplateDemoSeedParticipant } from '@/modules/development-automation/composition/capabilityTemplateDemoSeed'
 import { createCapabilityTemplateDemoSeedParticipant } from '@/modules/development-automation/application/capability-templates/demoSeed'
-import { seedDemoContent } from '@/bootstrap/demoSeed'
-import { composeDemoResourceCatalogSeedParticipant } from '@/modules/resource-catalog/composition/demoResourceCatalogSeed'
+import { offerDemoContent } from '@/modules/system-operations/composition/installationSeedCompletion'
 import { describeEachProvider } from './helpers/eachProvider'
+import { recordedLog } from './helpers/recordedLog'
 import { seedCodeHistoryRows, historyFixtureReader } from './helpers/legacyCapabilitySeed'
 
 /** The id users find the demo template by; the seed participant owns it. */
@@ -56,17 +56,15 @@ describeEachProvider('RFC-395 demo template only', (h) => {
     expect(await participant.ensure({ agentId: 'replacement' })).toEqual(expected)
     expect((await h.db.select().from(capabilityTemplates))[0]?.description).toBe('user content')
     let completed = false
-    let resources = 0
-    const catalog = composeDemoResourceCatalogSeedParticipant(h.db)
-    const participants = {
-      capabilityTemplates: participant,
-      resourceCatalog: {
-        ...catalog,
-        async seed(input: Parameters<typeof catalog.seed>[0]) {
-          resources += 1
-          return await catalog.seed(input)
+    let offered = 0
+    const offer = {
+      offers: [
+        async () => {
+          offered += 1
+          await participant.ensure({ agentId: 'reviewer' })
         },
-      },
+      ],
+      log: recordedLog(),
       completion: {
         async hasCompleted() {
           return completed
@@ -76,13 +74,13 @@ describeEachProvider('RFC-395 demo template only', (h) => {
         },
       },
     }
-    expect(await seedDemoContent(participants)).toEqual({ seeded: true })
+    expect(await offerDemoContent(offer)).toEqual({ seeded: true })
     await h.db.delete(capabilityTemplates).where(eq(capabilityTemplates.id, DEMO_TEMPLATE_ID))
-    expect(await seedDemoContent(participants)).toEqual({
+    expect(await offerDemoContent(offer)).toEqual({
       seeded: false,
       reason: 'already-offered',
     })
-    expect(resources).toBe(1)
+    expect(offered).toBe(1)
     expect(await h.db.select().from(capabilityTemplates)).toEqual([])
   })
   test('stopping the seed never purges already archived demo work', async () => {

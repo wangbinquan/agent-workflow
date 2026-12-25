@@ -12,7 +12,7 @@ import { DomainError } from '@/platform/errors/domainErrors'
 import { readFileSync } from 'node:fs'
 import { Hono } from 'hono'
 import { parse as parseYaml } from 'yaml'
-import { selectDeployment, DeploymentModeError, readDeploymentMode } from '@/bootstrap/deployment'
+import { selectDeployment } from '@/bootstrap/deployment'
 import {
   createExecutionExitRequests,
   startOnExecutionActive,
@@ -29,12 +29,17 @@ import {
 import { invokeOperation } from '@/platform/operations/invoke'
 import { runDaemonHostApplication } from '@/modules/system-operations/application/daemonHostApplication'
 import type { ExecutionFence } from '@/modules/system-operations/application/ports/executionAuthority'
+import { crewStationDatabaseConfig } from '@/modules/system-operations/infrastructure/crewstation/deploymentDatabase'
 import {
-  crewStationDatabaseConfig,
+  CrewStationEnvironmentError,
   readCrewStationDatabaseEnvironment,
   readCrewStationEnvironment,
-} from '@/modules/system-operations/composition/crewstationDeployment'
-import { CrewStationEnvironmentError } from '@/modules/system-operations/infrastructure/crewstation/deploymentEnvironment'
+  readCrewStationObjectEnvironment,
+} from '@/modules/system-operations/infrastructure/crewstation/deploymentEnvironment'
+import {
+  DeploymentModeError,
+  readDeploymentMode,
+} from '@/modules/system-operations/infrastructure/deploymentMode'
 import {
   createCrewStationExecutionAuthority,
   CREWSTATION_STANDBY_REASONS,
@@ -136,6 +141,31 @@ test('hosted inputs are validated at once and parsed', () => {
     CrewStationEnvironmentError,
   )
 })
+
+// RFC-739: the hosted daemon and its maintenance thread both keep content in the platform's object storage; the reader says so
+// for both, naming who asked.
+for (const purpose of ['hosted artifacts', 'hosted maintenance'] as const)
+  test(`${purpose} need the object storage of the platform`, () => {
+    const objects = { CS_OBJECTS_URL: 'http://objects/v3/objects', CS_OBJECT_SPACE_ID: 'space' }
+    expect(readCrewStationObjectEnvironment({ ...HOSTED_ENV, ...objects }, purpose)).toMatchObject({
+      project: 'agent-workflow',
+      objectsUrl: 'http://objects/v3/objects',
+      objectSpaceId: 'space',
+    })
+    const missing = `CS_OBJECTS_URL and CS_OBJECT_SPACE_ID are required for ${purpose}`
+    for (const given of [
+      {},
+      { CS_OBJECTS_URL: objects.CS_OBJECTS_URL },
+      { CS_OBJECT_SPACE_ID: objects.CS_OBJECT_SPACE_ID },
+    ])
+      expect(() => readCrewStationObjectEnvironment({ ...HOSTED_ENV, ...given }, purpose)).toThrow(
+        missing,
+      )
+    // Everything else that is wrong is said first, and all of it at once.
+    expect(() => readCrewStationObjectEnvironment({ PORT: '3000' }, purpose)).toThrow(
+      CrewStationEnvironmentError,
+    )
+  })
 
 // RFC-733: until then this case tested the M0 double (`standbyExecutionAuthority.ts`, no production caller since M1).
 test('a hosted instance whose lease another instance holds stays on standby with its reason', async () => {

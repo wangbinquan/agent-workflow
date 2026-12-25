@@ -39,7 +39,10 @@ function callCount(unit: SourceUnit, callee: string): number {
   })
   return count
 }
-/** Whether the unit's `importModule` loader maps the hosted symbolic name to the CrewStation effects module. */
+/**
+ * Whether the unit's `importModule` loader maps the hosted symbolic name to the CrewStation effects module. RFC-739: that any
+ * other name is an ordinary import is `effectModuleLoader`'s own behaviour (`rfc739-maintenance-effect-selection.test.ts`).
+ */
 function mapsHostedModule(unit: SourceUnit): boolean {
   let maps = false
   walk(unit.source, (node) => {
@@ -50,8 +53,8 @@ function mapsHostedModule(unit: SourceUnit): boolean {
     ) {
       const text = node.initializer.getText(unit.source).replace(/\s+/g, ' ')
       if (
-        text.includes(`specifier === '${HOSTED_NAME}' ? import('./crewstationMaintenance')`) &&
-        text.includes(': import(specifier)')
+        text.startsWith('effectModuleLoader(') &&
+        text.includes(`'${HOSTED_NAME}': () => import('./crewstationMaintenance')`)
       )
         maps = true
     }
@@ -173,7 +176,7 @@ describe('RFC-541 负对照', () => {
     sourceUnit(ROOT, 'runMaintenanceWorker({ composeGraph, openEffectsScope })'),
     sourceUnit(
       HOSTED,
-      `runMaintenanceWorker({ composeGraph, openEffectsScope: (input) => open({ ...input, importModule: (specifier) => specifier === '${HOSTED_NAME}' ? import('./crewstationMaintenance') : import(specifier) }) })`,
+      `runMaintenanceWorker({ composeGraph, openEffectsScope: (input) => open({ ...input, importModule: effectModuleLoader({ '${HOSTED_NAME}': () => import('./crewstationMaintenance') }) }) })`,
     ),
   ]
   const replace = (path: string, text: string) =>
@@ -209,13 +212,14 @@ describe('RFC-541 负对照', () => {
       'hosted:loader does not map the hosted effects module',
       'root:maintenanceWorkerEntry.ts runs the Worker runtime once',
     ])
-    expect(
-      effectModuleViolations(
-        replace(
-          HOSTED,
-          'runMaintenanceWorker({ composeGraph, openEffectsScope: (input) => open({ ...input, importModule: (specifier) => import(specifier) }) })',
+    for (const loader of ['(specifier) => import(specifier)', 'effectModuleLoader({})'])
+      expect(
+        effectModuleViolations(
+          replace(
+            HOSTED,
+            `runMaintenanceWorker({ composeGraph, openEffectsScope: (input) => open({ ...input, importModule: ${loader} }) })`,
+          ),
         ),
-      ),
-    ).toEqual(['hosted:loader does not map the hosted effects module'])
+      ).toEqual(['hosted:loader does not map the hosted effects module'])
   })
 })

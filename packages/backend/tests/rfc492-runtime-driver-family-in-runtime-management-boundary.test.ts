@@ -18,13 +18,17 @@ import {
   findManagedInjectionNameConflict,
   formatManagedInjectionNameConflict,
 } from '@/modules/runtime-management/infrastructure/drivers/injectionIdentity'
-import { assertRuntimeDeclarations } from '@/modules/runtime-management/infrastructure/drivers/selfCheck'
+import {
+  assertRuntimeDeclarations,
+  checkRuntimeDeclarationsAtBoot,
+} from '@/modules/runtime-management/infrastructure/drivers/selfCheck'
 import {
   OPENCODE_PROBE_SUFFIXES,
   opencodeDriverPath,
   opencodeProbePath,
 } from '../../../scripts/release-upgrade/lib/model'
 import { repositoryText, sourceUnit } from './architecture/census'
+import { recordedLog } from './helpers/recordedLog'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
 const REPO_ROOT = resolve(SRC, '..', '..', '..')
@@ -68,9 +72,7 @@ function specifiers(path: string, text: string): string[] {
 
 describe('RFC-492 ⑤ bootstrap 经 composition 取一族', () => {
   test('转出的就是一族的同一组函数，策略束三个字段与之引用相等', () => {
-    expect(runtimeDrivers.getRuntimeDriver).toBe(getRuntimeDriver)
-    expect(runtimeDrivers.RUNTIME_KINDS).toBe(RUNTIME_KINDS)
-    expect(runtimeDrivers.assertRuntimeDeclarations).toBe(assertRuntimeDeclarations)
+    expect(runtimeDrivers.checkRuntimeDeclarationsAtBoot).toBe(checkRuntimeDeclarationsAtBoot)
     expect(runtimeDrivers.findManagedInjectionNameConflict).toBe(findManagedInjectionNameConflict)
     expect(runtimeDrivers.formatManagedInjectionNameConflict).toBe(
       formatManagedInjectionNameConflict,
@@ -90,12 +92,20 @@ describe('RFC-492 ⑤ bootstrap 经 composition 取一族', () => {
     expect(taskExecutionResourceDependencies.pickCallTarget).toBe(pickCallTarget)
   })
 
-  test('启动自检对注册的全部驱动给出同样结论', () => {
-    const { notModeled } = runtimeDrivers.assertRuntimeDeclarations(
-      runtimeDrivers.RUNTIME_KINDS.map(runtimeDrivers.getRuntimeDriver),
-    )
-    expect(notModeled).toEqual(
-      assertRuntimeDeclarations(RUNTIME_KINDS.map(getRuntimeDriver)).notModeled,
+  test('启动自检查的是注册的全部驱动，没有给策略的资源类型记进日志', () => {
+    const log = recordedLog()
+    runtimeDrivers.checkRuntimeDeclarationsAtBoot(log)
+    const { notModeled } = assertRuntimeDeclarations(RUNTIME_KINDS.map(getRuntimeDriver))
+    expect(log.lines).toEqual(
+      notModeled.length === 0
+        ? []
+        : [
+            {
+              level: 'info',
+              message: 'runtime declaration self-check: not-modeled dispositions',
+              fields: { notModeled },
+            },
+          ],
     )
   })
 })

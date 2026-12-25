@@ -8,7 +8,7 @@ import { readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { resolvePostgresqlMigrationsFolder } from '@/platform/persistence/migration/migrationsFolder'
-import { errorText } from '../errorText'
+import { errorText } from '@/platform/errors/errorText'
 import { OBSERVATION_SOURCE_REVISION } from './observationSourceRevisionSchema'
 import {
   buildPostgresqlSchemaPlan,

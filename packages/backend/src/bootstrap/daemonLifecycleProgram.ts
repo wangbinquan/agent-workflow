@@ -1,4 +1,5 @@
 // RFC-379: the sole ordered daemon program. Provider roots supply implementations by id.
+import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
 import type { DaemonProviderKind } from './daemonProviderSession'
 import type {
   DaemonProviderRuntimeHandleFactory,
@@ -233,6 +234,15 @@ export const DAEMON_CLOSE_PARTICIPANTS = [
 ] as const
 
 export type DaemonBootStepId = (typeof DAEMON_BOOT_STEPS)[number]['id']
+
+/** A deployment may run on one database only; it refuses to start on the other before anything is opened. */
+export function requireDeploymentProvider(
+  required: DatabaseProvider | null,
+  selected: DatabaseProvider,
+): void {
+  if (required !== null && required !== selected)
+    throw new Error('hosted-deployment-requires-postgresql')
+}
 export type DaemonRuntimeJobId = (typeof DAEMON_RUNTIME_JOBS)[number]['id']
 export type DaemonInstanceJobId = (typeof DAEMON_INSTANCE_JOBS)[number]['id']
 type BackgroundDeclaration = (typeof DAEMON_BACKGROUND_JOBS)[number]
@@ -242,8 +252,20 @@ export type DaemonBackgroundJobId = Exclude<
 >['id']
 export type DaemonCloseParticipantId = (typeof DAEMON_CLOSE_PARTICIPANTS)[number]['id']
 export const NotApplicable = Symbol('daemon-step-not-applicable')
-export type DaemonBootStep = () => void | Promise<void>
+/** What a step answers is nobody's: the program waits for it and goes on. */
+export type DaemonBootStep = () => void | Promise<unknown>
 export type DaemonBootSteps = Record<DaemonBootStepId, DaemonBootStep | typeof NotApplicable>
+/** A step the program declares for some databases only is not applicable on the others. */
+export function providerBootStep(
+  provider: DaemonProviderKind,
+  id: DaemonBootStepId,
+  run: DaemonBootStep,
+): DaemonBootSteps[DaemonBootStepId] {
+  const declaration: DaemonBootStepDeclaration = DAEMON_BOOT_STEPS.find((step) => step.id === id)!
+  return declaration.providers !== undefined && !declaration.providers.includes(provider)
+    ? NotApplicable
+    : run
+}
 export interface DaemonLifecycleInput {
   readonly provider: DaemonProviderKind
   readonly profile?: 'standalone' | 'crewstation'
@@ -335,7 +357,7 @@ export function composeDaemonLifecycle(input: DaemonLifecycleInput) {
   const phases = new Map<DaemonPhase, Promise<void>>()
   const detached = new Set<Promise<void>>()
   /** RFC-712 (I-19): the detached steps whose implementation is running now (past any authority wait). */
-  const executingDetached = new Set<Promise<void>>()
+  const executingDetached = new Set<Promise<unknown>>()
   let closed = false
   let authority: Pick<ExecutionAuthorityPort, 'current' | 'whenActive'> | undefined
   const record = (

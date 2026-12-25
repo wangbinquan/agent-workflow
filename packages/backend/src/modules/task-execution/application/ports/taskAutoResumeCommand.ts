@@ -38,4 +38,9 @@ export interface TaskAutoResumeCommand {
     readonly breaker: TaskRecoveryBreakerConfig
     readonly taskIds?: readonly string[]
   }): Promise<TaskAutoResumeResult>
+  /** RFC-739: goes on with exactly the tasks a start recovered. No task is none here; for `run`, no list is every task. */
+  resumeRecovered(input: {
+    readonly breaker: TaskRecoveryBreakerConfig
+    readonly taskIds: readonly string[]
+  }): Promise<void>
 }

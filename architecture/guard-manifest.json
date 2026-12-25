@@ -2101,6 +2101,48 @@
       "runner": "bun"
     },
     {
+      "assertsAbsence": true,
+      "corpusScanner": true,
+      "file": "packages/backend/tests/architecture/rfc739-bootstrap-programs.test.ts",
+      "id": "rfc739-bootstrap-programs",
+      "keep": {
+        "invariant": "composition-only-assembles",
+        "kind": "lasting"
+      },
+      "mechanism": "ast",
+      "minCorpusFiles": 2000,
+      "negativeFixture": true,
+      "runner": "bun"
+    },
+    {
+      "assertsAbsence": true,
+      "corpusScanner": false,
+      "file": "packages/backend/tests/architecture/rfc739-direct-writes.test.ts",
+      "id": "rfc739-direct-writes",
+      "keep": {
+        "invariant": "status-changes-go-through-the-state-machine",
+        "kind": "lasting"
+      },
+      "mechanism": "ast",
+      "minCorpusFiles": null,
+      "negativeFixture": true,
+      "runner": "bun"
+    },
+    {
+      "assertsAbsence": true,
+      "corpusScanner": true,
+      "file": "packages/backend/tests/architecture/rfc739-worker-entries.test.ts",
+      "id": "rfc739-worker-entries",
+      "keep": {
+        "invariant": "background-work-in-one-lifecycle-program",
+        "kind": "lasting"
+      },
+      "mechanism": "ast",
+      "minCorpusFiles": 2000,
+      "negativeFixture": true,
+      "runner": "bun"
+    },
+    {
       "assertsAbsence": false,
       "corpusScanner": false,
       "file": "packages/backend/tests/architecture/source-path-reads.test.ts",
@@ -2154,20 +2196,6 @@
       "mechanism": "behaviour",
       "minCorpusFiles": null,
       "negativeFixture": false,
-      "runner": "bun"
-    },
-    {
-      "assertsAbsence": true,
-      "corpusScanner": true,
-      "file": "packages/backend/tests/lifecycle-grep-guard.test.ts",
-      "id": "lifecycle-grep-guard",
-      "keep": {
-        "invariant": "status-changes-go-through-the-state-machine",
-        "kind": "lasting"
-      },
-      "mechanism": "source-text",
-      "minCorpusFiles": 300,
-      "negativeFixture": true,
       "runner": "bun"
     },
     {
@@ -2485,20 +2513,6 @@
       "id": "rfc201-mcp-operation-source-ratchet",
       "keep": {
         "invariant": "an-edit-is-not-lost",
-        "kind": "lasting"
-      },
-      "mechanism": "source-text",
-      "minCorpusFiles": null,
-      "negativeFixture": true,
-      "runner": "bun"
-    },
-    {
-      "assertsAbsence": true,
-      "corpusScanner": false,
-      "file": "packages/backend/tests/rfc202-source-locks.test.ts",
-      "id": "rfc202-source-locks",
-      "keep": {
-        "invariant": "a-human-gate-continues-the-task-once",
         "kind": "lasting"
       },
       "mechanism": "source-text",
@@ -5140,20 +5154,6 @@
     },
     {
       "assertsAbsence": true,
-      "corpusScanner": false,
-      "file": "packages/backend/tests/source-text-rfc066-pr-b-guards.test.ts",
-      "id": "source-text-rfc066-pr-b-guards",
-      "keep": {
-        "invariant": "a-task-works-in-its-own-worktree",
-        "kind": "lasting"
-      },
-      "mechanism": "source-text",
-      "minCorpusFiles": null,
-      "negativeFixture": true,
-      "runner": "bun"
-    },
-    {
-      "assertsAbsence": true,
       "corpusScanner": true,
       "file": "packages/backend/tests/source-text-rfc067-guards.test.ts",
       "id": "source-text-rfc067-guards",
@@ -5624,7 +5624,7 @@
     {
       "id": "module-layers-depend-inward",
       "source": "RFC-294 design §3 层次表与常驻规则 1、2、3、9；§3.2；§14「入站 / 传输 → 持久化面」",
-      "statement": "domain 是纯的，不向外层取；application 与 engine 不取实现层、装配层与直接副作用，两者之间在一个模块里只有一个方向；infrastructure 不取装配、入口与 engine；inbound 不碰持久化面，不取别的模块的内部，也不取本模块的适配器与装配；public 只交出 domain 与 application 声明的东西。"
+      "statement": "domain 是纯的，不向外层取；application 与 engine 不取实现层、装配层与直接副作用，两者之间在一个模块里只有一个方向；infrastructure 不取装配、入口与 engine；inbound 不碰持久化面，不取别的模块的内部，也不取本模块的适配器与装配；public 是合同：在自己这里声明的只有类型与随合同的少数常量，函数与类由 domain 与 application 声明、从这里转出；不转交平台或别的模块的值。"
     },
     {
       "id": "modules-meet-at-public-contracts",
@@ -5649,7 +5649,7 @@
     {
       "id": "composition-only-assembles",
       "source": "RFC-294 design §3 常驻规则 8；§14「composition 内实现（除装配）」；RFC-737 design §3.1",
-      "statement": "装配文件（各模块的 composition.ts 与 composition/，以及 bootstrap/daemonModules/）只构造与注入：没有循环、switch、try、throw 与类，不碰数据库、文件系统、进程与网络，没有编解码与校验；装配时只问“给了没有”“选了哪一种”，交出去的函数里没有判断、最多等一次、不把一条记录逐个成员抄成另一个对象。认不出的写法（在参数里抄、用解构抄、先算好再交给唯一的那次等待、用方法收窄结果、一次同时起好几个）写在 architecture/assemblyRules.ts 开头，不宣称守住。"
+      "statement": "装配文件（各模块的 composition.ts 与 composition/，以及 bootstrap/ 里除守护进程的程序之外的全部；程序文件逐个登记在 architecture/wiringFiles.ts）只构造与注入：没有循环、switch、try、throw 与类，不碰数据库、文件系统、进程与网络，没有编解码与校验；装配时只问“给了没有”“选了哪一种”，交出去的函数里没有判断、最多等一次、不把一条记录逐个成员抄成另一个对象。认不出的写法（在参数里抄、用解构抄、先算好再交给唯一的那次等待、用方法收窄结果、一次同时起好几个）写在 architecture/assemblyRules.ts 开头，不宣称守住。"
     },
     {
       "id": "required-ports-are-stated",
@@ -5674,7 +5674,7 @@
     {
       "id": "node-run-order-is-seq",
       "source": "RFC-294 design §6.1；§14「NodeRun 先后判据」；RFC-737 design §5",
-      "statement": "节点运行谁先谁后、当前显示哪一次，只用 seq 判断。按别的次序排的几处逐条登记在 tests/helpers/rfc629SharedProgramRules.ts，它们不回答“哪一次最新”；其中按时间的是给人读的时间线 api-timeline。守卫认不出、写在原处的按时间排的还有两处：会话下拉（前端 SessionTab.tsx）与结构化 diff 找下一次写入（workspace-insight 的 nodeScope.ts）。"
+      "statement": "节点运行谁先谁后、当前显示哪一次，只用 seq 判断。按别的次序排的几处逐条登记在 tests/helpers/rfc629SharedProgramRules.ts，它们不回答“哪一次最新”；其中按时间的有两种：给人读的时间线 api-timeline，与被打断的提交该记在哪一次运行名下（task-execution 的 engine/scope/runScope.ts，问的是谁最后并回工作区）。守卫认不出、写在原处的按时间排的还有两处：会话下拉（前端 SessionTab.tsx）与结构化 diff 找下一次写入（workspace-insight 的 nodeScope.ts）。"
     },
     {
       "id": "node-runs-one-insert-site",

@@ -1073,7 +1073,7 @@ describeEachProviderHttpApplication(
       const { workgroupAssignments } = tablesOf(db)
       const { clarifyRounds } = tablesOf(db)
       const { mintNodeRun } =
-        await import('../src/modules/task-execution/infrastructure/legacyNodeRunMint')
+        await import('../src/modules/task-execution/infrastructure/singleNodeRunMint')
 
       // RFC-207 — the autonomous switch this test used to drive is gone. Losing the
       // LAST human is the equivalent transition: nobody is left to answer, so an

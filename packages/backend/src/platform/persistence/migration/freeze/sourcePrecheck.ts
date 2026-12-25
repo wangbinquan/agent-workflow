@@ -17,7 +17,7 @@ import type {
 import { readPostgresqlMajor } from '../../schema/history/catalog'
 import { postgresqlHistoryConnection } from '../../schema/history/connection'
 import { openSqliteForRead } from '../../sqlite/openForRead'
-import { errorCode, errorText } from '../errorText'
+import { errorCode, errorText } from '@/platform/errors/errorText'
 import type { EpochSourceLocation } from '../run/types'
 import { collectSourceStructure } from '../sourceCatalog'
 import type { EmptyTableDecision } from '../sourceDispositions'

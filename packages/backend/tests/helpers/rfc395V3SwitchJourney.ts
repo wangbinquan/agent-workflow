@@ -11,19 +11,23 @@ import { createEpochBackupAdapter } from '@/modules/system-operations/infrastruc
 import { frozenSourceDetails } from '@/platform/persistence/migration/freeze/sourceAccess'
 import { canonicalSchemaJson } from '@/platform/persistence/schema/canonical'
 import { logicalArtifactFileDigest } from '@/platform/persistence/migration/legacy/logicalDatabaseArtifact'
-import { composeLocalEpochSwitchDependencies } from '@/bootstrap/epochMigration'
-import { DEFAULT_CONFIG, PostgresqlDatabaseConfigSchema } from '@agent-workflow/shared'
+import { composeLocalEpochSwitchDependencies } from '@/modules/system-operations/composition/localEpochSwitch'
+import { PostgresqlDatabaseConfigSchema } from '@agent-workflow/shared'
 import { createDatabaseMigrationManifest } from '@/modules/system-operations/domain/databaseMigration'
 import { writeDatabaseGenerationAtomic } from '@/platform/persistence/generationStore'
 import { seedRequiredRows } from './rfc395V2/integrationFixtures'
 import { persistenceSchema } from '@/bootstrap/persistenceSchema'
-import { composeBootUpgradeEnvironment } from '@/bootstrap/conversionRules'
+import {
+  composeBootUpgradeEnvironment,
+  composeEpochSwitchMaterial,
+} from '@/bootstrap/conversionRules'
 import {
   parseReceiptExportManifest,
   RECEIPT_EXPORT_DIRECTORY,
   RECEIPT_EXPORT_FORMAT,
 } from '@/modules/system-operations/infrastructure/epochSwitch/receiptExport'
-import { epochConversionInput, composeEpochTrace } from '@/bootstrap/epochMigration'
+import { epochConversionInput } from '@/modules/system-operations/infrastructure/epochSwitch/conversionSteps'
+import { createEpochTrace } from '@/modules/system-operations/infrastructure/epochSwitch/conversionTrace'
 import { canonicalValue } from '@/platform/persistence/migration/conversion/migrationKey'
 import {
   assertMigrationHistory,
@@ -42,6 +46,9 @@ import { createEpochSwitchApplication } from '@/modules/system-operations/applic
 import type { TargetGenerationHandle } from '@/modules/system-operations/application/ports/epochSwitch'
 import { recordFirstLiveWrite } from './firstWriteMarker'
 import { makeSwitchFixture } from './rfc395V3SwitchFixture'
+import { operatedSwitch } from './epochSwitchProgram'
+
+const material = composeEpochSwitchMaterial()
 
 function providerJourney(h: V3Harness, selected: string) {
   const scenarios = [
@@ -126,13 +133,10 @@ function providerJourney(h: V3Harness, selected: string) {
           })
           sourcePointerBytes = readFileSync(f.pointerPath)
         }
-        const resolveInstalledArchive = composeLocalEpochSwitchDependencies({
-          appHome: f.root,
-          config: { ...DEFAULT_CONFIG, database },
-          env: {},
-          head: h.head,
-          catalogArtifacts: [],
-        }).postgresqlArchive!
+        const resolveInstalledArchive = composeLocalEpochSwitchDependencies(
+          material,
+          operatedSwitch({ appHome: f.root, config: { database }, env: {} }),
+        ).postgresqlArchive!
         f.deps.postgresqlArchive = async (source, journal) => {
           resolvedStages.push(journal.payload.phase)
           const physical = frozenSourceDetails(source).originalPreflight
@@ -167,7 +171,7 @@ function providerJourney(h: V3Harness, selected: string) {
         f.deps.targetContractDigest = h.head.contract.contract.digest
         f.deps.targetPlanDigest = (provider) => h.head[provider].digest
         f.deps.backup = createEpochBackupAdapter()
-        f.deps.conversionPlan = (request) => planConversion(epochConversionInput(request))
+        f.deps.conversionPlan = (request) => planConversion(epochConversionInput(material, request))
         f.deps.conversion = {
           bootUpgradeEnvironment: composeBootUpgradeEnvironment({
             async open() {
@@ -184,10 +188,10 @@ function providerJourney(h: V3Harness, selected: string) {
                 frozenSourceDetails(request.source).originalPreflight.watermark,
               )
             const sink = createDryRunSink()
-            await runConversion(epochConversionInput(request), sink)
+            await runConversion(epochConversionInput(material, request), sink)
             return sink.result
           },
-          run: (request, sink) => runConversion(epochConversionInput(request), sink),
+          run: (request, sink) => runConversion(epochConversionInput(material, request), sink),
         }
         f.deps.target = {
           async preflight({ location }) {
@@ -400,7 +404,13 @@ function providerJourney(h: V3Harness, selected: string) {
             : { kind: 'postgresql-target', profileRef: 'env:TARGET_URL' },
         )
         expect((await app.verify({ operationId: f.operationId })).phase).toBe('verified')
-        const replay = await composeEpochTrace(f.deps)(
+        const replay = await createEpochTrace(material, {
+          journal: f.deps.journal,
+          content: f.deps.content,
+          sourceFor: () => f.deps.source,
+          postgresqlArchive: f.deps.postgresqlArchive!,
+          materializeBackup: f.deps.materializeBackup!,
+        })(
           {
             ...target!.trace(),
             async unitSources() {

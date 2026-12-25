@@ -399,7 +399,7 @@ describeEachProvider('RFC-396 MR catalog and runtime wiring', (harness) => {
     await ensureDigitalEmployeeAgentTemplates(f.tasks.resourceCatalog.digitalEmployeeAgentTemplates)
     await f.employee.platformTools.load()
     await f.employee.module.maintenance.ready()
-    await f.employee.initializeGraph()
+    await f.employee.ready()
     await f.employeeInput.integration.eventCenter.initialize()
     const jobs = await f.employee.module.queries.listJobTemplates(GRAPH_DELIVERY_EMPLOYEE_TYPE)
     const job = jobs.find((item) => item.id === GRAPH_MR_JOB_ID)!

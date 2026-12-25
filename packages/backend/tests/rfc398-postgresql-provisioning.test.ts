@@ -1,4 +1,4 @@
-import { composeAutomaticUpgradeProvisioning } from '@/bootstrap/epochMigrationAuto'
+import { createServerUpgradeProvisioning } from '@/modules/system-operations/infrastructure/epochSwitch/autoUpgradeProvisioning'
 // RFC-398 §7.6: real servers, executable DBA instructions and durable cross-run allocation.
 import { postgresqlAutoUpgradeFixture } from './helpers/rfc398AutoUpgradePostgresql'
 import { businessRoundTrip } from './helpers/rfc398AutoUpgrade'
@@ -104,7 +104,7 @@ describeRfc398Postgresql('RFC-398 PostgreSQL provisioning', () => {
       const f = await rfc398Postgresql()
       try {
         const source = await f.create()
-        const port = composeAutomaticUpgradeProvisioning({
+        const port = createServerUpgradeProvisioning({
           appHome: f.root,
           sourceProfileRef: 'env:SOURCE',
           config: null,
@@ -157,7 +157,7 @@ describeRfc398Postgresql('RFC-398 PostgreSQL provisioning', () => {
           config: null,
           env: { SOURCE: source.url },
         }
-        const port = composeAutomaticUpgradeProvisioning(options)
+        const port = createServerUpgradeProvisioning(options)
         const first = await port.prepare(request)
         for (const row of [first.target, first.scratch]) f.databases.add(row.database)
         expect(first.target.database).toBe(`${source.database}_epoch2`)
@@ -166,7 +166,7 @@ describeRfc398Postgresql('RFC-398 PostgreSQL provisioning', () => {
         const bytes = readdirSync(ledger)
           .sort()
           .map((name) => readFileSync(join(ledger, name), 'utf8'))
-        expect(await composeAutomaticUpgradeProvisioning(options).prepare(request)).toEqual(first)
+        expect(await createServerUpgradeProvisioning(options).prepare(request)).toEqual(first)
         const scratch = f.runtime(first.scratch.database)
         await preparePostgresqlScratch({
           runtime: scratch,
@@ -183,7 +183,7 @@ describeRfc398Postgresql('RFC-398 PostgreSQL provisioning', () => {
         f.databases.add(second.target.database)
         expect(second.scratch.n).toBe(first.scratch.n)
         expect(second.target.database).not.toBe(first.target.database)
-        const third = await composeAutomaticUpgradeProvisioning(options).prepare({
+        const third = await createServerUpgradeProvisioning(options).prepare({
           ...request,
           sessionOperationId: 'dbm_e2_second_session',
         })
@@ -228,7 +228,7 @@ describeRfc398Postgresql('RFC-398 PostgreSQL provisioning', () => {
         const source = await f.create(
           "TEMPLATE template0 ENCODING 'UTF8' LOCALE_PROVIDER icu ICU_LOCALE 'en-US' LC_COLLATE 'C' LC_CTYPE 'C'",
         )
-        const result = await composeAutomaticUpgradeProvisioning({
+        const result = await createServerUpgradeProvisioning({
           appHome: f.root,
           sourceProfileRef: 'env:SOURCE',
           config: null,
@@ -264,7 +264,7 @@ describeRfc398Postgresql('RFC-398 PostgreSQL provisioning', () => {
         const url = new URL(source.url)
         url.username = role
         url.password = password
-        const port = composeAutomaticUpgradeProvisioning({
+        const port = createServerUpgradeProvisioning({
           appHome: f.root,
           sourceProfileRef: 'env:SOURCE',
           config: null,
@@ -312,7 +312,7 @@ describeRfc398Postgresql('RFC-398 PostgreSQL provisioning', () => {
           AGENT_WORKFLOW_EPOCH_TARGET_URL: target.url,
           AGENT_WORKFLOW_EPOCH_SCRATCH_URL: scratch.url,
         }
-        const port = composeAutomaticUpgradeProvisioning({
+        const port = createServerUpgradeProvisioning({
           appHome: f.root,
           sourceProfileRef: 'env:SOURCE',
           config: null,
@@ -360,7 +360,7 @@ describeRfc398Postgresql('RFC-398 PostgreSQL provisioning', () => {
           sourceProfileRef: 'env:SOURCE',
           config: null,
         }
-        const derived = composeAutomaticUpgradeProvisioning({
+        const derived = createServerUpgradeProvisioning({
           ...options,
           env: { SOURCE: source.url },
         })
@@ -369,9 +369,7 @@ describeRfc398Postgresql('RFC-398 PostgreSQL provisioning', () => {
         })
         const explicit = await f.create()
         const env = { SOURCE: source.url, AGENT_WORKFLOW_EPOCH_TARGET_URL: explicit.url }
-        const receipt = await composeAutomaticUpgradeProvisioning({ ...options, env }).prepare(
-          request,
-        )
+        const receipt = await createServerUpgradeProvisioning({ ...options, env }).prepare(request)
         f.databases.add(receipt.scratch.database)
         expect(receipt.target).toMatchObject({
           profileRef: 'env:AGENT_WORKFLOW_EPOCH_TARGET_URL',
@@ -390,13 +388,13 @@ describeRfc398Postgresql('RFC-398 PostgreSQL provisioning', () => {
           explicit.database,
         ])
         // Same run, explicit binding now provisioned: replaying keeps it.
-        expect(
-          await composeAutomaticUpgradeProvisioning({ ...options, env }).prepare(request),
-        ).toEqual(receipt)
+        expect(await createServerUpgradeProvisioning({ ...options, env }).prepare(request)).toEqual(
+          receipt,
+        )
         // Once provisioned, a different explicit database cannot silently move this run.
         const other = await f.create()
         await expect(
-          composeAutomaticUpgradeProvisioning({
+          createServerUpgradeProvisioning({
             ...options,
             env: { ...env, AGENT_WORKFLOW_EPOCH_TARGET_URL: other.url },
           }).prepare(request),
@@ -429,7 +427,7 @@ describeRfc398Postgresql('RFC-398 PostgreSQL provisioning', () => {
         })
         const initial = (await fixture.deps.journal.read(initialPlan.operationId))!
         const identity = epochRunIdentity(initial.payload.operationId, 0)
-        const port = composeAutomaticUpgradeProvisioning({
+        const port = createServerUpgradeProvisioning({
           ...options,
           async recordProvisioned(receipt) {
             for (const row of [receipt.target, receipt.scratch]) f.databases.add(row.database)
@@ -437,7 +435,7 @@ describeRfc398Postgresql('RFC-398 PostgreSQL provisioning', () => {
             expect(persisted!.payload.run?.runId).not.toBe(receipt.runId)
           },
         })
-        const first = await composeAutomaticUpgradeProvisioning(options).prepare({
+        const first = await createServerUpgradeProvisioning(options).prepare({
           sessionOperationId: initial.payload.operationId,
           ...identity,
         })

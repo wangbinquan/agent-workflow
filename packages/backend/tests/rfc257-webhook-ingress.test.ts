@@ -1,3 +1,4 @@
+import { recordedLog } from './helpers/recordedLog'
 import { memoryWebhookDeliverySpool } from './helpers/applicationWorkFixture'
 import { createApplicationWork } from '@/platform/background/applicationWork'
 import { insertOne } from '@/platform/persistence/singleInsert'
@@ -496,7 +497,10 @@ describeEachProvider('RFC-257 T5 · webhook 入站（双引擎）', (providerHar
         'x-gitlab-token': 'wrong',
         'x-gitlab-event-uuid': 'uuid-X',
       }) // rejected（终态）
-      const n = await recoverInterruptedDeliveries(createWebhookDeliveryPersistence(db))
+      const n = await recoverInterruptedDeliveries(
+        createWebhookDeliveryPersistence(db),
+        recordedLog(),
+      )
       expect(n).toBe(1)
       const rows = await deliveryRows(db)
       const byStatus = rows.map((r) => [r.status, r.statusReason]).sort()

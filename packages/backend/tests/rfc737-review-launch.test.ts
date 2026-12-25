@@ -46,7 +46,7 @@ function launchWith(change: {
   readonly runtime?: ReviewLaunchInput['runtime']
   readonly toolFree?: readonly string[]
   readonly workflows?: readonly unknown[]
-  readonly delegated?: ReviewLaunchInput['delegated']
+  readonly delegated?: ReviewLaunchInput['delegatedRequests']['forTaskExecution']
 }) {
   const launched: unknown[] = []
   const asked: string[] = []
@@ -71,7 +71,8 @@ function launchWith(change: {
       },
     },
     authority: () => pair,
-    delegated: change.delegated ?? (async () => pair),
+    delegatedRequests: { forTaskExecution: change.delegated ?? (async () => ({ actor: author })) },
+    resources: pair.resources,
     runtime: change.runtime ?? (async () => RUNTIME),
   } as unknown as ReviewLaunchInput)
   return { launch, launched, asked, pair }
@@ -139,13 +140,13 @@ describe('starting one run of a comparison', () => {
   test('it is an internal task of its owner, without a repository, under the planned id and budget', async () => {
     const owners: unknown[] = []
     const { launch, launched, pair } = launchWith({
-      delegated: async (...asked) => {
+      delegated: async (asked) => {
         owners.push(asked)
-        return pair as never
+        return { actor: author } as never
       },
     })
     await launch.launch('author', plan, WORKFLOW, sample)
-    expect(owners).toEqual([['author', 'task-1']])
+    expect(owners).toEqual([{ ownerUserId: 'author', taskId: 'task-1' }])
     expect(launched).toMatchObject([
       {
         actor: author,

@@ -6,12 +6,13 @@ import { eq } from 'drizzle-orm'
 import { databaseCommand, type LocalDatabaseMigrationOperations } from '@/cli/database'
 import { composeLocalDatabaseMigrationCommandOperations } from '@/bootstrap/commandBootstraps'
 import {
-  createCodeHistoryIndexCommands,
   createCodeHistoryQueryReader,
+  rebuildCodeHistoryIndex,
 } from '@/modules/development-automation/composition/codeHistoryQueries'
 import type { CodeHistoryIndexBuildReceipt } from '@/modules/development-automation/public/types'
 import { acquireLock, readPidFromLock, type Lock } from '@/platform/execution/local/daemonLock'
 import { Paths } from '@/platform/configuration/installationPaths'
+import type { ContentStore } from '@/platform/content/contentStore'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describeEachProvider } from './helpers/eachProvider'
 import { withScopedEnv } from './helpers/scopedEnv'
@@ -59,18 +60,14 @@ describeEachProvider('RFC-602 code history rebuild CLI with the real owner', (ha
 
   function operations() {
     const locks: Lock[] = []
-    const owner = createCodeHistoryIndexCommands({
-      db: harness.db,
-      installation,
-      content: {
-        async read(ref) {
-          // The outer command owns the lock through every archive read; the
-          // owner and its content reader neither release it nor reacquire it.
-          expect(readPidFromLock(Paths.lock)).toBe(process.pid)
-          return historyFixtureContent.read(ref)
-        },
+    const content: Pick<ContentStore, 'read'> = {
+      async read(ref) {
+        // The outer command owns the lock through every archive read; the
+        // owner and its content reader neither release it nor reacquire it.
+        expect(readPidFromLock(Paths.lock)).toBe(process.pid)
+        return historyFixtureContent.read(ref)
       },
-    })
+    }
     const migration = composeLocalDatabaseMigrationCommandOperations()
     return {
       locks,
@@ -80,7 +77,11 @@ describeEachProvider('RFC-602 code history rebuild CLI with the real owner', (ha
           locks.push(lock)
           expect(lock.path).toBe(Paths.lock)
           expect(readPidFromLock(lock.path)).toBe(lock.pid)
-          const result = await owner.rebuild()
+          const result = await rebuildCodeHistoryIndex({
+            db: harness.db,
+            content,
+            readInstallation: async () => ({ history: installation }),
+          })
           expect(readPidFromLock(lock.path)).toBe(lock.pid)
           return result
         },

@@ -386,13 +386,15 @@ describe('RFC-347 exact production source locks', () => {
 
     // RFC-427: the CLI identity assembly moved from main.ts to bootstrap/commandBootstraps.ts.
     const mainRoot = source('src/bootstrap/commandBootstraps.ts')
-    expect(mainRoot).toContain('.localOperator.forUser(')
+    expect(mainRoot).toContain('.localOperator.forSystem()')
     expect(mainRoot).not.toMatch(/directAuthority\.(?:fromSession|fromPat|fromDaemon)\(/)
     expect(mainRoot).not.toContain('fromAuthenticatedPrincipal(')
 
     const packageConsumer = source('src/cli/package.ts')
     expect(packageConsumer).toContain('resolveLocalIdentityByUsername(username)')
-    expect(mainRoot).toContain('identityAccess.localOperator.forUser(user.id)')
+    expect(mainRoot).toContain(
+      'identityAccess.localOperator.forUsername(username, packages.registerAuthority)',
+    )
     expect(packageConsumer).not.toContain('identity-access/composition')
     expect(packageConsumer).not.toMatch(/directAuthority\.(?:fromSession|fromPat|fromDaemon)\(/)
     expect(packageConsumer).not.toContain('fromAuthenticatedPrincipal(')

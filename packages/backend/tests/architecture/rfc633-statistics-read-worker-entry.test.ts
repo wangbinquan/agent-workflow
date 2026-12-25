@@ -133,9 +133,9 @@ function registrationIssues(input: {
   if (!workerEntriesOf(input.build).includes(ENTRY)) issues.push('WORKER_ENTRIES')
   if (!binaryEntries(input.build).includes(PREFIX + ENTRY)) issues.push('report binary entries')
   // ② the compiled path: relative to the entries' common root `src/`
-  if (!input.path.includes(`? './${ENTRY}'`)) issues.push('compiled path')
+  if (!input.path.includes(`compiled: './${ENTRY}',`)) issues.push('compiled path')
   // ③ the source URL: relative to the file that states it
-  const url = /: new URL\('([^']+)', import\.meta\.url\)\.href/.exec(input.path)?.[1]
+  const url = /source: new URL\('([^']+)', import\.meta\.url\),/.exec(input.path)?.[1]
   if (
     url === undefined ||
     slash(relative(SRC, resolve(dirname(resolve(SRC, ENTRY_PATH)), url))) !== ENTRY
@@ -168,8 +168,8 @@ describe('RFC-633 statistics read Worker entry registrations', () => {
       registrationIssues({
         ...base,
         path: PATH_TEXT.replace(
-          `? './${ENTRY}'`,
-          "? './modules/run-observability/statisticsReadWorker.ts'",
+          `compiled: './${ENTRY}'`,
+          "compiled: './modules/run-observability/statisticsReadWorker.ts'",
         ),
       }),
     ).toEqual(['compiled path'])

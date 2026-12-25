@@ -8,6 +8,7 @@
 // read at the moment of each call; the answer is the run's text; a run that did
 // not end well is reported with its reason; retained content is always let go.
 import { describe, expect, test } from 'bun:test'
+import type { Config } from '@agent-workflow/shared'
 import { composeProcessInsightRunner } from '@/modules/task-execution/composition/processInsightRunner'
 import { emptySystemAgentOutputEvidence } from '@/modules/task-execution/application/systemAgentRun'
 import type {
@@ -57,7 +58,9 @@ function setup(next: () => PreparedSystemAgentRunResult = result) {
   const runs: SystemAgentRunRequest[] = []
   const resolved: unknown[] = []
   const forgotten: string[] = []
-  const settings = { runtimeName: null as string | null, defaultRuntime: 'main' as string | null }
+  const settings: Pick<Config, 'processInsightRuntime' | 'defaultRuntime'> = {
+    defaultRuntime: 'main',
+  }
   const family: SystemAgentRunFamily = {
     workspaces: {
       capture: (input) => Object.freeze({ namespace: input.namespace, name: input.name }),
@@ -90,7 +93,7 @@ function setup(next: () => PreparedSystemAgentRunResult = result) {
       // What the session's binding does: the executable path becomes an opaque runtime reference.
       bindRuntime: ({ binaryPath: _binaryPath, ...rest }) => ({ ...rest, runtimeBinding }),
     },
-    runtimeSelection: async () => ({ ...settings }),
+    configuration: { read: async () => ({ ...settings }) },
   })
   return { runner, runs, resolved, forgotten, settings }
 }
@@ -142,10 +145,10 @@ describe('RFC-616 process insight runner', () => {
   test('the runtime is the configured one, else the default, read at the moment of each call', async () => {
     const { runner, runs, resolved, settings } = setup()
     await runner.run(request)
-    settings.runtimeName = 'analysis'
+    settings.processInsightRuntime = 'analysis'
     await runner.run(request)
-    settings.runtimeName = null
-    settings.defaultRuntime = null
+    delete settings.processInsightRuntime
+    delete settings.defaultRuntime
     await runner.run(request)
     expect(resolved).toEqual([
       { runtimeName: null, defaultRuntime: 'main' },

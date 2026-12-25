@@ -9,7 +9,7 @@ import {
   materializeSwitchBackup,
 } from '@/platform/persistence/migration/freeze/backup'
 import { frozenSourceDetails } from '@/platform/persistence/migration/freeze/sourceAccess'
-import { errorText } from '@/platform/persistence/migration/errorText'
+import { errorText } from '@/platform/errors/errorText'
 import type {
   EpochBackupPort,
   FrozenSourceHandle,

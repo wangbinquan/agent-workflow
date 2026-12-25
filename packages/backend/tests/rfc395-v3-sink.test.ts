@@ -88,6 +88,7 @@ function unit(id = 'unit-a', key = 'a'): UnitOutput {
 }
 function nativePort(h: V3Harness) {
   return createTargetGenerationPort({
+    receiptStorage: 'operation-root',
     appHome: h.appHome,
     registry: persistenceSchema,
     head: h.head,

@@ -95,9 +95,8 @@ describe('RFC-345 provider-owned demo Resource Catalog seed', () => {
       'utf8',
     )
 
-    expect(publicParticipants).toContain('export interface DemoResourceCatalogSeedParticipant')
-    expect(publicParticipants).toContain('readonly occupiedIdWarnings:')
-    expect(publicParticipants).not.toContain('DemoResourceCatalogSeedParticipant extends DbClient')
+    // RFC-739: the samples and who writes them are both this module's, so the contract between them is not public.
+    expect(publicParticipants).not.toContain('DemoResourceCatalog')
     expect(composition).toContain('composeDemoResourceCatalogSeedParticipant')
     expect(composition).toContain('composeDemoResourceCatalogSeedParticipant')
     expect(shared).toContain('runResourceCatalogTransaction(db, async (transaction) =>')

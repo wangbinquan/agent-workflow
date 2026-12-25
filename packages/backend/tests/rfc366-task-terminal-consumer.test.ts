@@ -55,11 +55,13 @@ function transition(input: {
 function consumerUnderTest() {
   const enqueued: string[] = []
   const definitions = createTaskLifecycleDurableConsumerDefinitions({
+    isProductionTask: async () => true,
+    markStatistics: async () => undefined,
     events: { async observe() {} } as never,
-    async closeTerminalGates() {},
+    terminalGates: { run: async () => undefined },
     async notifyChildBudget() {},
     async notifyExecutionWatch() {},
-    async nudgeWorkspacePrune() {},
+    workspaces: { isTaskActive: () => false, finalizeClaimedWorkspace: async () => undefined },
     async enqueueTaskRunDistill(taskId) {
       enqueued.push(taskId)
     },
@@ -139,12 +141,10 @@ test('RFC-702/703: experiment tasks settle normally but do not start product eff
         observed.push(current)
       },
     } as never,
-    async closeTerminalGates(id) {
-      closed.push(id)
-    },
+    terminalGates: { run: async ({ taskId }) => void closed.push(taskId) },
     async notifyChildBudget() {},
     async notifyExecutionWatch() {},
-    async nudgeWorkspacePrune() {},
+    workspaces: { isTaskActive: () => false, finalizeClaimedWorkspace: async () => undefined },
     async enqueueTaskRunDistill(id) {
       distilled.push(id)
     },

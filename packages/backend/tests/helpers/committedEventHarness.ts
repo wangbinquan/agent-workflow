@@ -90,16 +90,19 @@ function durableTestConsumers(db: PersistenceDb) {
   }
   return [
     ...createTaskLifecycleDurableConsumerDefinitions({
+      isProductionTask: async () => true,
+      markStatistics: async () => undefined,
       events,
-      async closeTerminalGates() {},
+      terminalGates: { run: async () => undefined },
       async notifyChildBudget() {},
       async notifyExecutionWatch() {},
-      async nudgeWorkspacePrune() {},
+      workspaces: { isTaskActive: () => false, finalizeClaimedWorkspace: async () => undefined },
       // RFC-366: this harness only exercises delivery bookkeeping; the distill
       // enqueue has its own coverage in rfc366-task-terminal-consumer.test.ts.
       async enqueueTaskRunDistill() {},
     }),
     ...createCollaborationDurableConsumerDefinitions({
+      markStatistics: async () => undefined,
       events,
       nudgeContinuation() {},
       async enqueueReviewDistill(input) {

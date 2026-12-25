@@ -26,7 +26,7 @@
 //    identity oracle checks the composed catalog against the same registry at runtime.
 // ⑤ negative and neutral fixtures for ①–④.
 //
-// Coverage (C12): ① reads exactly the 40 files of the five directories (exact witness below); ③④ scan every source
+// Coverage (C12): ① reads exactly the 41 files of the five directories (exact witness below); ③④ scan every source
 // file of `packages/backend/src` (corpus floor 3000).
 //
 // RFC-721 (RFC-294 W9-C2 step 1, exit gate G1) extends ① to `platform/http` and `platform/errors`: S21 handed their five
@@ -92,12 +92,14 @@ const SCOPE: Readonly<Record<string, readonly string[]>> = {
     'unmatchedRequest',
     'verifiedBodyLimit',
   ],
-  // RFC-294 AC-17 (2026-12-22) adds `errorCode`: the code of any failure, whatever it was about.
+  // RFC-294 AC-17 (2026-12-22) adds `errorCode`: the code of any failure, whatever it was about. RFC-739 adds `errorText`:
+  // what any failure says.
   'platform/errors': [
     'databaseMaintenance',
     'domainErrors',
     'errorCategory',
     'errorCode',
+    'errorText',
     'publicError',
   ],
 }
@@ -312,7 +314,7 @@ const unitAt = (path: string): SourceUnit => {
 }
 
 describe('RFC-719 ① the five platform directories hold mechanism only', () => {
-  test('corpus: every backend source file; the five directories are exactly the listed 40 files', () => {
+  test('corpus: every backend source file; the five directories are exactly the listed 41 files', () => {
     expect(units.length).toBeGreaterThanOrEqual(3000)
     for (const dir of Object.keys(SCOPE))
       expect([
@@ -322,7 +324,7 @@ describe('RFC-719 ① the five platform directories hold mechanism only', () => 
           .map((unit) => unit.path)
           .sort(),
       ]).toEqual([dir, SCOPE_FILES.filter((path) => path.startsWith(`${SRC}${dir}/`)).sort()])
-    expect(SCOPE_FILES.length).toBe(40)
+    expect(SCOPE_FILES.length).toBe(41)
   })
 
   test('no vocabulary word, owner reason or business /api/ path in a code literal or a declared name', () => {

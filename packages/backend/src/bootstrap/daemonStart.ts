@@ -10,15 +10,18 @@ import { composeTaskLaunchConfiguration } from '@/modules/task-execution/composi
 import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
 import { createExecutionExitRequests } from './executionActivation'
 import { ensureTokenFile } from '@/platform/crypto/tokenFile'
-import { schemaDriftGuidance } from '@/modules/system-operations/composition/schemaDriftGuidance'
+import {
+  databaseCorruptionGuidance,
+  schemaDriftGuidance,
+} from '@/modules/system-operations/composition/schemaDriftGuidance'
 import { IS_EMBEDDED } from '@/platform/embedded/embeddedFiles'
 import {
   composeDaemonHostApplication,
   composeDaemonStartupLease,
-  localRecoveryCandidates,
   runDaemonStartupWithLease,
   type DaemonStartupLease,
 } from '@/modules/system-operations/composition'
+import { errorText } from '@/platform/errors/errorText'
 import { configureLogger, createLogger, type LogLevel } from '@/platform/logging/logger'
 import { Paths } from '@/platform/configuration/installationPaths'
 import { resolveDatabaseProviderRuntime } from '@/platform/persistence/databaseProviderRuntime'
@@ -128,62 +131,6 @@ function devLockHandoffMs(): number {
  * the fail-fast singleton contract.
  */
 
-interface DbCorruptionFailure extends Error {
-  readonly dbPath: string
-  readonly checkErrors: readonly string[]
-  /** RFC-716: why the forensic copy of the corrupt database was not written (the guidance still prints). */
-  readonly forensicCopyFailure?: unknown
-}
-
-function isDbCorruptionFailure(error: unknown): error is DbCorruptionFailure {
-  return (
-    error instanceof Error &&
-    error.name === 'DbCorruptionError' &&
-    'dbPath' in error &&
-    typeof error.dbPath === 'string' &&
-    'checkErrors' in error &&
-    Array.isArray(error.checkErrors) &&
-    error.checkErrors.every((entry) => typeof entry === 'string')
-  )
-}
-
-/**
- * RFC-213 — human-facing fail-closed message: list backups + the restore command. RFC-716: the candidates come from the
- * receipt catalog — verified restorable archives first, receipt-less ones after them, and forensic copies (the raw copy
- * of a corrupt database), configuration-only copies and damaged archives listed apart, never in "Recover with:".
- */
-function formatDbCorruptionGuidance(err: DbCorruptionFailure): string {
-  const lines = [
-    '',
-    '✖ agent-workflow: database corruption detected — refusing to start.',
-    `  db:          ${err.dbPath}`,
-    `  quick_check: ${err.checkErrors.slice(0, 3).join('; ')}`,
-    '',
-  ]
-  if (typeof err.forensicCopyFailure === 'string' && err.forensicCopyFailure !== '')
-    lines.push(
-      `  (the forensic copy of this database was not written: ${err.forensicCopyFailure})`,
-      '',
-    )
-  let candidates: ReturnType<typeof localRecoveryCandidates> = { lines: [], recommended: null }
-  try {
-    candidates = localRecoveryCandidates(Paths.root)
-  } catch {
-    /* no backups dir / unreadable catalog */
-  }
-  lines.push(...candidates.lines)
-  if (candidates.recommended === null) {
-    lines.push(`  No restorable backup found under ${Paths.backupsDir}.`)
-    lines.push('  If you have a backup tarball elsewhere: agent-workflow restore <tarball>')
-  } else {
-    lines.push('')
-    lines.push(`  Recover with: agent-workflow restore ${candidates.recommended}`)
-  }
-  lines.push('  (Last resort, unsafe: AGENT_WORKFLOW_SKIP_INTEGRITY_CHECK=1 agent-workflow start)')
-  lines.push('')
-  return lines.join('\n')
-}
-
 export async function startCommand(
   profile: DeploymentProfile,
   launch: { host?: string; port?: number },
@@ -238,11 +185,14 @@ export async function startCommand(
       theme: config.theme,
     })
 
-    const fatal = await profile.probeHost({ log, config })
-    if (fatal !== null) {
-      console.error(fatal)
-      await lock.release()
-      process.exit(1)
+    // 4. What this deployment checks on its host; the first refusal ends the start.
+    for (const check of profile.hostChecks) {
+      const refusal = await check({ log, config })
+      if (refusal !== null) {
+        console.error(refusal)
+        await lock.release()
+        process.exit(1)
+      }
     }
 
     // RFC-532: the deployment's database installation admits the installation before the secret box opens
@@ -306,16 +256,10 @@ export async function startCommand(
       },
     })
     const preparedDatabase = await preparation.catch(async (err: unknown) => {
-      if (isDbCorruptionFailure(err)) {
-        // RFC-213 fail-closed: never serve a corrupt DB. Print the available
-        // backups + the exact restore command, then exit non-zero. The DB is
-        // unwritable, so this does NOT record a recovery_event.
-        await lock.release()
-        process.stderr.write(formatDbCorruptionGuidance(err))
-        process.exit(1)
-      }
-      const guidance = schemaDriftGuidance(err)
-      if (guidance) {
+      // RFC-213 fail-closed: never serve a corrupt DB, nor one whose schema is not the recorded one. Print what the
+      // operator can do, then exit non-zero. A corrupt DB is unwritable, so this does NOT record a recovery_event.
+      const guidance = databaseCorruptionGuidance(err) ?? schemaDriftGuidance(err)
+      if (guidance !== null) {
         await lock.release()
         process.stderr.write(guidance)
         process.exit(1)
@@ -352,9 +296,7 @@ export async function startCommand(
       secretBox,
       oidcLoginFlows,
       onExecutionActivationFailure(error: unknown) {
-        log.error('background activation failed', {
-          error: error instanceof Error ? error.message : String(error),
-        })
+        log.error('background activation failed', { error: errorText(error) })
         executionExit.request('execution-activation-failed')
       },
       dbVersion,

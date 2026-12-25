@@ -47,7 +47,7 @@ import {
   createAutoUpgradeEnvironment,
   estimateContentFiles,
 } from '@/modules/system-operations/infrastructure/local/autoUpgradeEnvironment'
-import { runAutomaticEpochUpgrade } from '@/bootstrap/epochMigrationAuto'
+import { automaticUpgradeOf } from './helpers/epochSwitchProgram'
 import { directSwitchFixture, type DirectSwitchFixture } from './helpers/rfc626DirectSwitch'
 
 const GIB = 1024 ** 3
@@ -562,7 +562,7 @@ describe('RFC-626 —— config.json 不合法：装配之前就拒绝', () => {
     const appHome = home()
     writeFileSync(join(appHome, 'config.json'), '{"database": ')
     writeFileSync(join(appHome, 'db.sqlite'), 'left exactly as it is')
-    const result = await runAutomaticEpochUpgrade({ appHome, env: {} })
+    const result = await automaticUpgradeOf({ appHome, env: {} })
     expect(result).toMatchObject({
       mode: 'auto',
       outcome: 'refused',
@@ -587,7 +587,7 @@ describe('RFC-626 —— config.json 不合法：装配之前就拒绝', () => {
   test('路径字段不是文本同样在这里拒绝，而不是等到转换', async () => {
     const appHome = home()
     writeFileSync(join(appHome, 'config.json'), '{"opencodePath": 7}')
-    const result = await runAutomaticEpochUpgrade({ appHome, env: {} })
+    const result = await automaticUpgradeOf({ appHome, env: {} })
     expect(result).toMatchObject({
       outcome: 'refused',
       exitCode: 3,
@@ -670,7 +670,7 @@ describe('RFC-626 —— config.json 的检查只在新会话之前做', () => {
         previous: null,
       },
     })
-    const result = await runAutomaticEpochUpgrade({ appHome, env: {} })
+    const result = await automaticUpgradeOf({ appHome, env: {} })
     expect(result).toMatchObject({ mode: 'auto', outcome: 'noop', exitCode: 0, operationId: null })
     expect(result.code).toBeUndefined()
   })
@@ -682,7 +682,7 @@ describe('RFC-626 —— config.json 的检查只在新会话之前做', () => {
     const source = join(appHome, 'db.sqlite')
     copyFileSync(join(import.meta.dir, 'fixtures/rfc395-v1/prefix-0000.sqlite'), source)
     const before = readFileSync(source)
-    const result = await runAutomaticEpochUpgrade({ appHome, env: {} })
+    const result = await automaticUpgradeOf({ appHome, env: {} })
     expect(result).toMatchObject({
       outcome: 'refused',
       exitCode: 3,
@@ -805,9 +805,7 @@ describe('RFC-626 —— 磁盘满到连锁文件都写不出：同样按空间�
         throw error
       },
       release: async () => {},
-    })) as unknown as NonNullable<
-      Parameters<typeof runAutomaticEpochUpgrade>[0]
-    >['createSessionLock']
+    })) as unknown as NonNullable<Parameters<typeof automaticUpgradeOf>[0]['createSessionLock']>
 
   test('只有 ENOSPC 才算；文案写明是锁文件写不出，给出可用空间与处理办法', () => {
     expect(
@@ -837,7 +835,7 @@ describe('RFC-626 —— 磁盘满到连锁文件都写不出：同样按空间�
     const appHome = home()
     writeFileSync(join(appHome, 'config.json'), '{}')
     writeFileSync(join(appHome, 'db.sqlite'), 'left exactly as it is')
-    const result = await runAutomaticEpochUpgrade({
+    const result = await automaticUpgradeOf({
       appHome,
       env: {},
       createSessionLock: failing(Object.assign(new Error(ENOSPC), { code: 'ENOSPC' })),
@@ -862,7 +860,7 @@ describe('RFC-626 —— 磁盘满到连锁文件都写不出：同样按空间�
     writeFileSync(join(appHome, 'config.json'), '{}')
     const denied = Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' })
     await expect(
-      runAutomaticEpochUpgrade({ appHome, env: {}, createSessionLock: failing(denied) }),
+      automaticUpgradeOf({ appHome, env: {}, createSessionLock: failing(denied) }),
     ).rejects.toBe(denied)
   })
 })

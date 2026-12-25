@@ -1,5 +1,5 @@
 // RFC-633 D6 — the path of the statistics read Worker's entry; side-effect-free, safe to import from the main thread.
-declare const AW_COMPILED_BUILD: boolean | undefined
+import { workerEntry } from '@/platform/execution/workerEntry'
 
 /**
  * `new Worker(...)` is not followed by the bundler, so the entry is an extra entry of the single binary, registered in
@@ -7,7 +7,7 @@ declare const AW_COMPILED_BUILD: boolean | undefined
  * the compiled path here (relative to the entries' common root `src/`), the source URL here (relative to this file), and
  * `tests/architecture/rfc294Gates.ts` `BINARY_ENTRIES`.
  */
-export const STATISTICS_READ_WORKER_ENTRY =
-  typeof AW_COMPILED_BUILD === 'boolean' && AW_COMPILED_BUILD
-    ? './bootstrap/statisticsReadWorker.ts'
-    : new URL('./statisticsReadWorker.ts', import.meta.url).href
+export const STATISTICS_READ_WORKER_ENTRY = workerEntry({
+  compiled: './bootstrap/statisticsReadWorker.ts',
+  source: new URL('./statisticsReadWorker.ts', import.meta.url),
+})

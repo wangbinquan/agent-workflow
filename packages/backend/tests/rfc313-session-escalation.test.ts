@@ -35,7 +35,7 @@ import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient
 import { countAgentTextEvents } from '../src/modules/task-execution/application/agentRunHistory'
 import { DrizzleNodeExecutionPersistence } from '../src/modules/task-execution/infrastructure/nodeExecutionPersistence'
 import { runTaskWithRealTestTopology as runTask } from './helpers/taskExecutionTestTopology'
-import { mintNodeRun } from '../src/modules/task-execution/infrastructure/legacyNodeRunMint'
+import { mintNodeRun } from '../src/modules/task-execution/infrastructure/singleNodeRunMint'
 import { ASSEMBLY_MAX_ATTEMPTS } from '../src/modules/task-execution/engine/kernel/assembly'
 import { readNodeRunPrompt } from './helpers/nodeRunPromptRead'
 

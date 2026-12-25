@@ -20,14 +20,13 @@ import type {
 import type { DaemonTaskExecutionAdapters } from '@/bootstrap/daemonModules/taskExecution'
 import type { DaemonApplicationInput } from './daemonApplication'
 import { DAEMON_GENERATION } from '@/platform/execution/daemonGeneration'
-import { fileSnapshotTrackerOf } from '@/platform/persistence/sessionTables'
+import { fileSnapshotTrackerOf } from '@/platform/persistence/fileSnapshots'
 import { openSqliteMaintenanceAdmissionStore } from '@/platform/persistence/sqlite/maintenanceAdmissionStore'
 import { STAGED_RESTORES_ONLY } from '@/modules/system-operations/composition'
 import { createMaintenanceRunStore } from '@/modules/system-operations/composition/maintenanceRunStore'
 import type { createMaintenanceService } from '@/platform/background/maintenanceService'
 import type { startMaintenanceWorkerSupervisor } from '@/platform/background/maintenanceWorkerSupervisor'
 import type { StatisticsReadWorkerSource } from '@/modules/run-observability/composition/runObservation'
-import { join } from 'node:path'
 import { composeBackupArchiveMembers } from './backupArchiveMembers'
 import { STATISTICS_READ_WORKER_ENTRY } from './statisticsReadWorkerPath'
 
@@ -84,7 +83,6 @@ export const DAEMON_SESSION_ADAPTERS: {
         schemaHistory: persistenceSchemaBinding.history,
         db: input.db,
         appHome: input.appHome,
-        dbPath: input.dbPath ?? join(input.appHome, 'db.sqlite'),
         lockPath: input.lockPath,
         secretBox: input.secretBox,
         // RFC-717: the daemon runs the restore door of `POST /api/restore` — its skills check is the skills member.
@@ -120,18 +118,15 @@ export const DAEMON_SESSION_ADAPTERS: {
         },
       }),
     }),
-    statisticsDatabase: (input) =>
-      input.dbPath === undefined || input.dbPath === ':memory:'
-        ? null
-        : {
-            workerEntry: STATISTICS_READ_WORKER_ENTRY,
-            database: {
-              path: input.dbPath,
-              busyTimeoutMs: 5_000,
-              pageCacheMib: input.config.sqlitePageCacheMib,
-              mmapMib: input.config.sqliteMmapMib,
-            },
-          },
+    statisticsDatabase: (input) => ({
+      workerEntry: STATISTICS_READ_WORKER_ENTRY,
+      database: {
+        path: input.dbPath,
+        busyTimeoutMs: 5_000,
+        pageCacheMib: input.config.sqlitePageCacheMib,
+        mmapMib: input.config.sqliteMmapMib,
+      },
+    }),
     recoveryProofGeneration: () => DAEMON_GENERATION,
   },
   postgresql: {

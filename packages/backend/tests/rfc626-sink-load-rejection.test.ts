@@ -363,6 +363,7 @@ describeV3Providers(
     test('a target handle passes the resolution of the run on to its sink', async () => {
       const f = await byHand()
       const handle = createTargetGenerationHandle({
+        receiptStorage: 'operation-root',
         target: h.target,
         generationId: h.generationId,
         registry: persistenceSchema,

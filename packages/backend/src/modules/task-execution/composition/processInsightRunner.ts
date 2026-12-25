@@ -4,12 +4,12 @@ import { createProcessInsightGeneration } from '../infrastructure/processInsight
 export function composeProcessInsightRunner(input: {
   registry: Parameters<typeof createProcessInsightGeneration>[0]['registry']
   binding: Pick<Parameters<typeof createProcessInsightGeneration>[0], 'family' | 'bindRuntime'>
-  runtimeSelection: Parameters<typeof createProcessInsightGeneration>[0]['runtimeSelection']
+  configuration: Parameters<typeof createProcessInsightGeneration>[0]['configuration']
 }) {
   return createProcessInsightGeneration({
     registry: input.registry,
     family: input.binding.family,
     bindRuntime: input.binding.bindRuntime,
-    runtimeSelection: input.runtimeSelection,
+    configuration: input.configuration,
   })
 }

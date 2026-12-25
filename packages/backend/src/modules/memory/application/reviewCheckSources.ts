@@ -1,15 +1,11 @@
-import {
-  type ReviewTaskOption,
-  MemoryCreateRequestSchema,
-  ReviewCheckDraftFieldsSchema,
-} from '@agent-workflow/shared'
+import { MemoryCreateRequestSchema, ReviewCheckDraftFieldsSchema } from '@agent-workflow/shared'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { ForbiddenError, ValidationError } from '@/platform/errors/domainErrors'
 import type { ArchivedReviewQueries } from '@/modules/collaboration/public/queries'
 import type { MemoryCatalogOperations } from '../public/operations'
 import type { MemoryScopeAuthority } from '../public/queries'
 import type { Actor } from './ports/actor'
-import type { CheckDependencies } from './ports/reviewChecks'
+import type { CheckDependencies, CheckReviewRuns } from './ports/reviewChecks'
 import type { SystemAgentRunFamily } from '@/modules/task-execution/public/participants'
 import type {
   NativeMemoryDistillRuntimeResolver,
@@ -18,13 +14,9 @@ import type {
 } from './ports/distillWorkStore'
 import { distillRuntimeProfile } from './distill/distillRuntimeProfile'
 
-export type CheckSourcesInput = Pick<CheckDependencies, 'target' | 'visible'> & {
+export interface CheckSourcesInput {
+  runs: Pick<CheckReviewRuns, 'visible' | 'target' | 'commentOrigin'>
   archives: ArchivedReviewQueries
-  commentOrigin?(
-    actor: Actor,
-    taskId: string,
-    repoId: string,
-  ): Promise<ReviewTaskOption | undefined>
   readBody(path: string): Promise<string>
   authority(actor: Actor): MemoryScopeAuthority
   catalog: MemoryCatalogOperations
@@ -40,14 +32,17 @@ export function createCheckSources(
 ): Pick<CheckDependencies, 'source' | 'suggest' | 'handoff' | 'memoryStatus'> {
   return {
     async source(actor, { taskId, repoId, docVersionId, commentId }) {
-      if (!(await input.visible(actor, taskId))) return null
+      if (!(await input.runs.visible(actor, taskId))) return null
       const row = await input.archives.committedComment({ taskId, docVersionId, commentId })
       if (!row) return null
       const body = await input.readBody(row.bodyPath).catch(() => null)
       if (!body) return null
       const { selectedText, contextBefore, contextAfter } = row.comment.anchor
-      const target = await input.target(actor, { repoId, taskId, paths: [] }).catch(() => null)
-      const origin = !target ? await input.commentOrigin?.(actor, taskId, repoId) : undefined
+      const target = await input.runs.target(actor, { repoId, taskId, paths: [] }).then(
+        (current) => current.target,
+        () => null,
+      )
+      const origin = !target ? await input.runs.commentOrigin(actor, taskId, repoId) : undefined
       const caseId = origin?.sourceCaseId
       if (!target && (!caseId || !origin?.repos.some((r) => r.id === repoId))) return null
       const bodyDigest = sha256Hex(body)

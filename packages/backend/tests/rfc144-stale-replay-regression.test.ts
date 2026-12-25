@@ -63,7 +63,7 @@ import {
 } from '@/modules/source-control/infrastructure/local/nodeIsolation'
 import { discardNodeIso } from '@/modules/task-execution/engine/kernel/isolationCleanup'
 import type { NativeCanonRepo as CanonRepo } from '@/modules/source-control/infrastructure/local/nativeIsolationHandle'
-import { mintNodeRun } from '../src/modules/task-execution/infrastructure/legacyNodeRunMint'
+import { mintNodeRun } from '../src/modules/task-execution/infrastructure/singleNodeRunMint'
 // RFC-413: the wrapper iso helper moved into engine/kernel/wrapperIsolation.ts on the isolation mechanics ports;
 // the cases drive it through the real binding over the fake execution state.
 import { createOrRebuildWrapperIso } from '../src/modules/task-execution/engine/kernel/wrapperIsolation'

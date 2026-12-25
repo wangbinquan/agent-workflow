@@ -34,7 +34,7 @@ import { createVerificationProfilePersistence } from '../infrastructure/configRe
 import { createGraphCaseDetailProjection } from '../application/graph-development/caseDetailProjection'
 import { mountGraphDesignRoutes } from '../inbound/http/graphDesignRoutes'
 import type { Hono } from 'hono'
-import type { Actor } from '../application/ports/actor'
+import type { EmployeeCaseAccess } from '../application/ports/employeeCaseAccess'
 import { createEmployeeWorkspacePersistence } from '../infrastructure/employeeWorkspacePersistence'
 import { createEmployeePlatformWorkItemPersistence } from '../infrastructure/employeePlatformWorkItemPersistence'
 import type { DevelopmentEmployeeStorePorts } from '../application/ports/employeePlatformWorkItemPersistence'
@@ -193,10 +193,7 @@ export function composeGraphDevelopment(input: {
     changed: input.changed,
   })
   const graph = {
-    mountRoutes(
-      app: Hono,
-      access: { authorize(actor: Actor, caseId: string, edit: boolean): Promise<unknown> },
-    ): void {
+    mountRoutes(app: Hono, access: EmployeeCaseAccess): void {
       mountGraphDesignRoutes(app, graph, access)
     },
     commands,

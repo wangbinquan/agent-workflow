@@ -38,7 +38,7 @@ import {
   composePortArtifactOperations,
   createFilePortArtifactContent,
 } from '@/modules/task-execution/composition/portArtifacts'
-import { mintNodeRun } from '@/modules/task-execution/infrastructure/legacyNodeRunMint'
+import { mintNodeRun } from '@/modules/task-execution/infrastructure/singleNodeRunMint'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'

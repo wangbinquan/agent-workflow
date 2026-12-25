@@ -1,12 +1,15 @@
-// RFC-737 — 业务模块里每一处常驻的循环都有主。
+// RFC-737 / RFC-739 — 业务模块与 `bootstrap/` 里每一处常驻的循环都有主。
 //
 // 为什么有这一条：任务后台里有六个循环，2026-12 之前没有登记在生命周期程序里，也没有谁拦得住第七个：RFC-529 只看“谁直接调全局的
 // `setInterval`”，RFC-379 只看“谁另写一份作业名单”。循环有三种写法（`recurringLoops.ts`），这里把认到的每一处与下面的清单逐条比，
 // 每一条说清它归谁：
 //   · job —— 它是哪个作业的，名字必须在生命周期程序的表里；
 //   · within —— 只在一次调用之内，写明是什么调用；
-//   · heldBy —— 由谁持有、随它关闭（只有两处，它们不可能是表里的作业）。
-// 多一处、少一处、作业名对不上、没有理由，都红。装配文件里不许有任何定时器。
+//   · heldBy —— 由谁持有、什么时候停（只有三处，它们不可能是表里的作业）。
+// 多一处、少一处、作业名对不上、没有理由，都红；同一个函数里有几处同一种的，行末写 `×几`。装配文件里不许有任何定时器。
+//
+// RFC-739 起 `bootstrap/` 也在内：RFC-737 只看业务模块，作业的轮询本身写在 `bootstrap/` 里，不在清单上。同时补认两种写法：在交进来的定时器上
+// 重排自己（在线状态的宽限），与换了名字的时钟（统计读取线程的重启退避）；这两处当时都没有登记。
 import { describe, expect, test } from 'bun:test'
 import { resolve } from 'node:path'
 import ts from 'typescript'
@@ -20,7 +23,8 @@ import { calleeName, recurringLoops } from './recurringLoops'
 import { isWiringFile } from './wiringFiles'
 
 const ROOT = resolve(import.meta.dir, '../../../..')
-const MODULES = 'packages/backend/src/modules/'
+const SOURCE = 'packages/backend/src/'
+const MODULES = SOURCE + 'modules/'
 const CORPUS_TIMEOUT = 30_000
 
 type Owner =
@@ -67,6 +71,13 @@ const OWNERS: Readonly<Record<string, Owner>> = {
   },
   'run-observability/application/statistics/statisticJobs.ts createStatisticJobs.start waiting-loop':
     { job: 'observation-statistic-jobs' },
+  // 统计读取的线程死了隔一会儿再起一个，越来越久；握手、出错与收尾的几个定时器都绕回这里。作业停下时它们一起停。
+  'run-observability/infrastructure/statistics/readWorker/statisticsReadSupervisor.ts startStatisticsReadSupervisor.scheduleRestart rearmed-timeout':
+    { job: 'observation-statistics-readers' },
+  'run-observability/infrastructure/statistics/readWorker/statisticsReadSupervisor.ts startStatisticsReadSupervisor.retire rearmed-timeout':
+    { job: 'observation-statistics-readers' },
+  'run-observability/infrastructure/statistics/readWorker/statisticsReadSupervisor.ts startStatisticsReadSupervisor.spawn rearmed-timeout ×2':
+    { job: 'observation-statistics-readers' },
   'source-control/infrastructure/crewstation/workspaceLifecycle.ts hostedWorkspaceLifecycleOwner.run waiting-loop':
     { job: 'hosted-workspace-lifecycle' },
   'source-control/infrastructure/local/repositoryBatchImport.ts startBatchImportGc timer': {
@@ -78,8 +89,29 @@ const OWNERS: Readonly<Record<string, Owner>> = {
     { job: 'hosted-execution-settlement' },
   'task-execution/infrastructure/crewstation/workspaceCommandReconciliation.ts createHostedWorkspaceCommandReconciliation.run waiting-loop':
     { job: 'hosted-workspace-command-reconciliation' },
+  // 隔一段时间跑一轮的作业共用这一个轮询，逐个在 `daemonSession.ts` 里装好。
+  'bootstrap/daemonProviderRuntimeHandles.ts createPollingDaemonRuntimeHandleFactory.start waiting-loop':
+    {
+      job: [
+        'task-auto-repair',
+        'task-heartbeat-kill',
+        'task-orphan-reconcile',
+        'scheduled-tasks',
+        'workgroup-room-continuation',
+        'memory-distill',
+        'digital-employee-os',
+        'event-center',
+        'webhook-spool-replay',
+        'fusion-reconcile',
+        'resource-limits',
+        'task-idle-timeout',
+        'review-experiments',
+        'process-insight',
+        'development-wake',
+      ],
+    },
 
-  // --- 由谁持有、随它关闭 ------------------------------------------------------------------------------------------------
+  // --- 由谁持有、什么时候停 ----------------------------------------------------------------------------------------------
   'system-operations/infrastructure/crewstation/crewStationExecutionAuthority.ts createCrewStationExecutionAuthority.schedule rearmed-timeout':
     {
       heldBy:
@@ -87,6 +119,11 @@ const OWNERS: Readonly<Record<string, Owner>> = {
     },
   'run-observability/application/statistics/resultCache.ts createResultCache.schedulePending rearmed-timeout':
     { heldBy: '统计结果的缓存：一条结果过期后延后刷新一次，随应用关闭；没有人看的统计不刷新' },
+  'identity-access/application/commands/trackUserPresence.ts TrackUserPresence.armGrace rearmed-timeout':
+    {
+      heldBy:
+        '在线状态：有人断线后等一会儿再算离线，只排最早到期的那一次；没有人在等的时候不排，也不占住进程',
+    },
 
   // --- 只在一次调用之内 ---------------------------------------------------------------------------------------------------
   'run-observability/application/statistics/statisticJobs.ts createStatisticJobs.run waiting-loop':
@@ -109,6 +146,11 @@ const OWNERS: Readonly<Record<string, Owner>> = {
     { within: '一次失败的备份：把它记成失败，数据库一时不可用就再试' },
   'system-operations/infrastructure/databaseMigrationCoordinator.ts createDatabaseMigrationCoordinator.afterRunSettles waiting-loop':
     { within: '一条换数据库的命令：等正在跑的那一步结束' },
+  'system-operations/infrastructure/local/autoUpgradeChild.ts runAutoUpgradeChild timer': {
+    within: '一次启动里的自动升级：子进程很久没有输出就说一句它还在做，子进程结束就停',
+  },
+  'system-operations/infrastructure/local/autoUpgradeSessionLock.ts startSessionLockMonitor timer':
+    { within: '一次自动升级：看着启动它的进程还在不在，交还锁的时候停' },
   'system-operations/infrastructure/local/autoUpgradeSessionLock.ts createAutoUpgradeSessionLock.takeover waiting-loop':
     { within: '一次自动升级：等旧进程退出' },
   'system-operations/infrastructure/local/autoUpgradeSessionLock.ts createAutoUpgradeSessionLock.acquire waiting-loop':
@@ -158,15 +200,19 @@ const JOBS = new Set<string>(
 )
 const UNITS = backendUnits(ROOT)
 
+/** What the ledger calls a file: a module's from its context on, one of `bootstrap/` with the folder's name. */
+const ledgerName = (path: string): string =>
+  path.slice((isInBootstrap(path) ? SOURCE : MODULES).length)
+const isInBootstrap = (path: string): boolean => path.startsWith(SOURCE + 'bootstrap/')
+
 function loopsOf(units: readonly SourceUnit[]): string[] {
-  return units
-    .filter(isModuleUnit)
-    .flatMap((unit) =>
-      recurringLoops(unit).map(
-        ({ symbol, kind }) => `${unit.path.slice(MODULES.length)} ${symbol} ${kind}`,
-      ),
-    )
-    .sort()
+  const counts = new Map<string, number>()
+  for (const unit of units.filter((one) => isModuleUnit(one) || isInBootstrap(one.path)))
+    for (const { symbol, kind } of recurringLoops(unit)) {
+      const loop = `${ledgerName(unit.path)} ${symbol} ${kind}`
+      counts.set(loop, (counts.get(loop) ?? 0) + 1)
+    }
+  return [...counts].map(([loop, count]) => (count === 1 ? loop : `${loop} ×${count}`)).sort()
 }
 
 /** What the ledger says wrongly: a job the program does not know, or an owner without a reason. */
@@ -207,7 +253,7 @@ test(
     expect(UNITS.length).toBeGreaterThanOrEqual(3000)
     expect(loopsOf(UNITS)).toEqual(Object.keys(OWNERS).sort())
     expect(ownerErrors(OWNERS)).toEqual([])
-    expect(Object.values(OWNERS).filter((owner) => 'heldBy' in owner)).toHaveLength(2)
+    expect(Object.values(OWNERS).filter((owner) => 'heldBy' in owner)).toHaveLength(3)
   },
   CORPUS_TIMEOUT,
 )
@@ -251,6 +297,63 @@ describe('负对照', () => {
       'A.start rearmed-timeout',
     ])
     expect(loops('class A { start() { setTimeout(() => this.worker.start(), 5) } }')).toEqual([])
+  })
+
+  test('在交进来的定时器上重排自己；安排一次、不再绕回来的不算', () => {
+    expect(
+      loops(
+        'class A { grace() { this.deps.timer.arm(5, () => this.reap()) } reap() { work(); this.grace() } }',
+      ),
+    ).toEqual(['A.grace rearmed-timeout'])
+    expect(
+      loops(
+        'class A { record() { this.deps.timer.arm(5, () => this.flush()) } flush() { work() } }',
+      ),
+    ).toEqual([])
+    // 名字像、不是定时器的成员：第二个参数不会再走到自己这里。
+    expect(loops('function a() { robot.arm(5, () => done()) }\nfunction done() {}')).toEqual([])
+  })
+
+  test('换了名字的时钟：注入时的替身，与再包一层的函数', () => {
+    const wrapped =
+      'function watch(o) { const setTimer = o.setTimer ?? ((fn, ms) => setTimeout(fn, ms))\n' +
+      'const startTimer = (fn, ms) => { const h = setTimer(fn, ms); return h }\n'
+    expect(
+      loops(
+        wrapped +
+          'function restart() { startTimer(() => spawn(), 5) }\nfunction spawn() { restart() } }',
+      ),
+    ).toEqual(['watch.restart rearmed-timeout'])
+    expect(loops(wrapped + 'function restart() { setTimer(() => restart(), 5) } }')).toEqual([
+      'watch.restart rearmed-timeout',
+    ])
+    expect(
+      loops(wrapped + 'function once() { startTimer(() => done(), 5) }\nfunction done() {} }'),
+    ).toEqual([])
+    // 一个函数用了时钟，但不是替别人转手，它的名字不是时钟的别名。
+    expect(
+      loops(
+        'const later = (fn) => { setTimeout(() => done(), 5); fn() }\nfunction a() { later(() => a()) }\nfunction done() {}',
+      ),
+    ).toEqual([])
+  })
+
+  test('同一个函数里有两处，清单上写得出来', () => {
+    expect(loops('function a() { setTimeout(() => a(), 5); setTimeout(() => a(), 9) }')).toEqual([
+      'a rearmed-timeout ×2',
+    ])
+  })
+
+  test('`bootstrap/` 里的也算，名字带着目录', () => {
+    expect(
+      loopsOf([
+        sourceUnit(
+          SOURCE + 'bootstrap/daemonSession.ts',
+          'export function createProbe() { startInterval({ owner: "x", everyMs: 1, tick }) }',
+        ),
+        sourceUnit(SOURCE + 'platform/probe.ts', 'export function a() { setTimeout(a, 5) }'),
+      ]),
+    ).toEqual(['bootstrap/daemonSession.ts createProbe timer'])
   })
 
   test('没有尽头又在轮与轮之间等时间的循环：三种循环、四种等法；有限次的重试与等事件的不算', () => {

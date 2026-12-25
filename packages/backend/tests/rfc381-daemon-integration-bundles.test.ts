@@ -144,6 +144,8 @@ describeEachProvider('RFC-381 daemon integration bundles', (harness) => {
             'developmentApprovalGateway',
             'developmentToolConnections',
             'crewStationEvents',
+            // RFC-739: what the event center empties before each of its cycles.
+            'eventSources',
             // RFC-616: the event history of subjects, offered to process metrics.
             'processSubjectEvents',
           ].sort(),

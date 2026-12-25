@@ -590,13 +590,26 @@ describe('RFC-626 —— 源码层兜底：单遍路径里没有预演，新行�
     )
     expect(planner).toContain('? await sourcePort(session).freeze(sourceInput)')
     expect(runner).toContain("if (!deps.direct && session.journal.payload.phase === 'planned')")
-    const assembly = read('bootstrap/epochMigration.ts')
-    expect(assembly).toContain('...(options.autoUpgrade === true ? { direct: true } : {})')
-    expect(assembly.match(/direct: true/g)).toHaveLength(1)
-    const automatic = read('bootstrap/epochMigrationAuto.ts')
-    expect(automatic).toContain('autoUpgrade: true')
-    expect(automatic).toContain('environment: createAutoUpgradeEnvironment()')
-    // The entry of the manual command and of the hosted Job never asks for it.
-    expect(read('bootstrap/epochMigrationEntry.ts')).not.toContain('direct: true')
+    const assembly = read('modules/system-operations/composition/localEpochSwitch.ts')
+    expect(assembly).toContain('direct: automatic !== null,')
+    expect(assembly).toContain('reclaim: automatic === null ? undefined : () => Bun.gc(true),')
+    expect(assembly.match(/\bdirect:/g)).toHaveLength(1)
+    // Of the entries only the automatic upgrade gives the part that asks for it; the manual command and the hosted job do not.
+    const entries = read('modules/system-operations/composition/epochMigration.ts')
+    const command = entries.indexOf('export function composeEpochMigrationCommand(')
+    const upgrade = entries.indexOf('export function composeAutomaticEpochUpgrade(')
+    const hosted = entries.indexOf('export function composeHostedEpochJob(')
+    expect([command > 0, upgrade > command, hosted > upgrade]).toEqual([true, true, true])
+    expect(entries.slice(command, upgrade).match(/automatic: \S+/g)).toEqual(['automatic: null,'])
+    expect(entries.slice(upgrade, hosted).match(/automatic: \{/g)).toHaveLength(1)
+    expect(entries.slice(upgrade, hosted)).toContain(
+      'const environment = createAutoUpgradeEnvironment()',
+    )
+    expect(entries.slice(hosted)).not.toContain('automatic')
+    const job = read('modules/system-operations/composition/hostedEpochSwitch.ts')
+    expect(job.match(/\b(?:direct|reclaim): \S+/g)).toEqual([
+      'direct: false,',
+      'reclaim: undefined,',
+    ])
   })
 })

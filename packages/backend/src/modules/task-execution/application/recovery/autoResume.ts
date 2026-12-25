@@ -19,6 +19,7 @@
 import { taskIdsWithRepoPrepRow } from './taskWorkspacePhase'
 import { taskWorkspacePhase } from '@agent-workflow/shared'
 
+import type { TaskAutoResumeCommand } from '../ports/taskAutoResumeCommand'
 import type { TaskRecoveryOperations } from '../ports/taskRecoveryOperations'
 import { recordRecoveryEvent } from './recoveryEvents'
 import {
@@ -149,4 +150,17 @@ export async function autoResumeInterruptedTasks(
     })
   }
   return { resumed, skipped }
+}
+
+export function createTaskAutoResumeCommand(
+  deps: Required<Pick<AutoResumeOptions, 'operations' | 'resume' | 'retryRepoPrep'>>,
+): TaskAutoResumeCommand {
+  const run: TaskAutoResumeCommand['run'] = (command) =>
+    autoResumeInterruptedTasks({ ...deps, ...command })
+  return Object.freeze<TaskAutoResumeCommand>({
+    run,
+    async resumeRecovered(command) {
+      if (command.taskIds.length > 0) await run(command)
+    },
+  })
 }

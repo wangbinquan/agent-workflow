@@ -50,6 +50,8 @@ export type {
   ScratchWorkspaceEffectsSelection,
 } from './composition/deploymentSelections'
 export { createFileWorkspacePresenceQueries } from './infrastructure/local/fileWorkspacePresence'
+// RFC-739: the standalone profile asks it before the daemon starts.
+export { checkHostGit } from './infrastructure/local/hostGitCheck'
 // RFC-431: the standalone profile's local selections (the hosted profile selects its own).
 export { createFileWorkspaceUploadContentFactory } from './infrastructure/local/fileWorkspaceUploadContent'
 export { createLocalIsolationWorkspaceFactory } from './infrastructure/local/localIsolationWorkspace'

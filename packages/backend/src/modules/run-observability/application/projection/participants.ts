@@ -72,8 +72,19 @@ export interface ObservationJob {
   start(): void
   /** Resolves once the slice in progress has finished; no new one starts. */
   stop(): Promise<void>
-  /** Called when a mark is written in this process: the drain loop wakes at once. */
+  /** Begins the next slice now instead of at its interval. */
   wake?(): void
+}
+
+/** The loop that projects the marked units; a mark written in this process wakes it at once. */
+export interface ObservationDrainJob extends ObservationJob {
+  wake(): void
+}
+
+/** What alerts of tasks a pass of the lifecycle checks opened, promoted or resolved. */
+export interface ObservationAlertChange {
+  readonly alerts: readonly { readonly taskId: string }[]
+  readonly resolvedTaskIds: readonly string[]
 }
 
 /** Frames for `/ws/observation`; the registry fans them out to its connections. */
@@ -90,13 +101,25 @@ export interface ObservationFrameSource {
 export interface ObservationProjectionParticipants {
   /** The hint merger behind `ProcessFactChangeSink` (design §2.3): every serving instance runs it. */
   readonly factChanges: ProcessFactChangeSink
+  /**
+   * Design §2.3: the maintenance Worker writes alerts in a process of its own, where no sink hears of them; the daemon
+   * is told of the pass and tells the projection here.
+   */
+  alertsChanged(change: ObservationAlertChange): void
   readonly marks: ObservationMarkParticipant
   readonly deletion: ObservationDeletionParticipant
   readonly archive: ObservationArchiveParticipant
-  /** Run while this instance holds execution (design §5.2, §6, §7.1, §9). */
-  readonly executionJobs: readonly ObservationJob[]
+  /** Run while this instance holds execution (design §5.2, §6, §7.1). */
+  readonly executionJobs: {
+    readonly projection: ObservationDrainJob
+    readonly backfill: ObservationJob
+    readonly retention: ObservationJob
+  }
   /** Run on every serving instance, a hosted standby included (design D9). */
-  readonly instanceJobs: readonly ObservationJob[]
+  readonly instanceJobs: {
+    readonly hintMerger: ObservationJob
+    readonly versionPoller: ObservationJob
+  }
   readonly frames: ObservationFrameSource
   /** Design §12 / plan T15: the projection's state for the health probe. */
   health(now: number): Promise<ObservationProjectionHealth>

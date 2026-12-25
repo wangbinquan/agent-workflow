@@ -51,10 +51,9 @@ describe('RFC-383 single employee and lexical work-start forwarding', () => {
     expect(appAt).toBeGreaterThan(bundleAt)
     expect(root.slice(appAt)).toContain('digitalEmployee: digitalEmployeeModules,')
     expect(root.slice(appAt)).toContain('developmentAutomation: developmentAutomationModules,')
-    expect(
-      session.indexOf('const employeeRuntime = runtime.digitalEmployee.runtime'),
-    ).toBeGreaterThan(session.indexOf('const application = await composeDaemonApplication('))
-    expect(session).toContain('runDigitalEmployeeOsCycle({ runtime: employeeRuntime.worker })')
+    expect(session.indexOf('runtime: runtime.digitalEmployee.runtime.worker,')).toBeGreaterThan(
+      session.indexOf('const application = await composeDaemonApplication('),
+    )
     expect(DAEMON_BACKGROUND_JOBS.filter((j) => j.id === 'digital-employee-os')).toHaveLength(1)
     const records = propertyBodies(session, 'backgroundJobs')
     expect(records).toHaveLength(1)

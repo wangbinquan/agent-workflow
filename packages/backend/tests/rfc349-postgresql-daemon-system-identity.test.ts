@@ -139,8 +139,9 @@ describeEachProvider('RFC-349 — PostgreSQL daemon 的系统身份', (harness) 
       failure: 'fail-closed',
       providers: ['postgresql'],
     })
-    expect(body).toContain(
-      "await core.daemonActor('postgresql-daemon-system-identity-not-admitted')",
+    // RFC-739：这一步把 admit 的 Promise 交回给启动程序，admit 不出来就起不来（步骤的失败策略是 fail-closed）。
+    expect(body.replace(/\s+/g, ' ')).toContain(
+      "() => core.daemonActor('postgresql-daemon-system-identity-not-admitted')",
     )
     expect(source).not.toContain('let systemActor')
     expect(

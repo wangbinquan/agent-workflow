@@ -289,6 +289,11 @@ export function createObservationProjection(
 
   return {
     factChanges: merger.sink,
+    alertsChanged({ alerts, resolvedTaskIds }) {
+      merger.sink.changed({
+        taskIds: [...alerts.map((alert) => alert.taskId), ...resolvedTaskIds],
+      })
+    },
     marks: {
       async markTasksInTx(tx, taskIds, urgency) {
         await marks.mark({ taskIds }, urgency === 'transition' ? 'transition' : 'live', tx)

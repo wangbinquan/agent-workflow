@@ -225,8 +225,7 @@ describeV3Providers('AF-D21 permission-text epoch-1 artifact conversion', (v3) =
           operationRoot: join(h.sourceHarness.operationRoot, 'permission-convert'),
           ...(h.sourceHarness.provider === 'postgresql'
             ? {
-                createScratchPostgresql: scratch,
-                reopenScratchPostgresql: scratch,
+                openScratchPostgresql: scratch,
               }
             : {}),
         }

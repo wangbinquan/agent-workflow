@@ -255,7 +255,6 @@ export function composeSystemOperations(deps: {
    */
   readonly members: BackupArchiveMembers
   readonly appHome?: string
-  readonly dbPath?: string
   readonly lockPath?: string
 }): SystemOperationsModule {
   const appHome = deps.appHome ?? Paths.root
@@ -658,9 +657,6 @@ export async function applyDueLocalRestoreOperation(
   return lazyLocalRestoreOperations({ ...input, appHome: input.appHome ?? Paths.root })().applyDue()
 }
 
-/** RFC-715: every open physical recovery operation (restore, provider move, epoch switch) of a standalone home. */
-export { createFilePhysicalOperationsView as composeFilePhysicalOperationsView } from './infrastructure/local/filePhysicalOperationsView'
-
 export { composeMaintenanceSystemOperations } from './infrastructure/maintenanceSystemOperations'
 
 // RFC-399 B1: bootstrap's maintenance job table takes these handlers via composition; the
@@ -672,9 +668,6 @@ export function createSystemOperationsMaintenanceJobHandlers(
   return createSystemJobHandlers(system, { prune: pruneLocalBackups })
 }
 
-// RFC-518: the CrewStation / task-image adapters live in infrastructure/crewstation; bootstrap takes them here.
-export { verifyCrewStationDatabaseRestore } from './infrastructure/crewstation/crewstationDatabaseRestore'
-
 // RFC-716: the local backups of a standalone home — the use cases without a live database (CLI `backup list|verify`,
 // the daemon's start sweep), the restore door's archive check and the recovery candidates the guidance prints.
 export {
@@ -685,5 +678,4 @@ export {
   createRestoreArtifactVerifier,
   type RestoreArtifactVerifier,
 } from './infrastructure/local/restoreArtifactVerification'
-export { recoveryCandidateLines as localRecoveryCandidates } from './infrastructure/local/backupGuidance'
 export { projectLocalBackupCatalog } from './application/systemOperations'

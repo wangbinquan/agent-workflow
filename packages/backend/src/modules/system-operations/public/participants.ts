@@ -1,4 +1,3 @@
-export type { InstallationSeedCompletionPort } from '../application/ports/installationSeedCompletion'
 export type {
   ExecutionAuthorityPort,
   ExecutionAuthorityState,

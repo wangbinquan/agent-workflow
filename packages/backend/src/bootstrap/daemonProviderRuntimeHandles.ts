@@ -21,6 +21,8 @@ export interface ManagedWorkerRuntimeHandleFactoryInput {
   readonly id: string
   readonly stopReason: string
   readonly start: (input: DaemonProviderSessionLifecycleInput) => MaybePromise<ManagedWorkerRuntime>
+  /** Hears of a worker that ended by itself with an error; the drain at the stop reports it once more. */
+  readonly onUnexpectedEnd: (error: unknown) => void
 }
 
 export interface PausableDaemonRuntimeService {
@@ -44,13 +46,16 @@ export interface PollingDaemonRuntimeHandleFactoryInput {
    * waiting for a driver: `stop` returns at once, as every other polling job's does.
    */
   readonly finishRoundBeforeStop?: boolean
-  readonly beforeStart?: (input: DaemonProviderSessionLifecycleInput) => MaybePromise<void>
+  readonly beforeStart?: (input: DaemonProviderSessionLifecycleInput) => MaybePromise<unknown>
   /**
    * One tick. RFC-713: `signal` aborts when the handle stops for a provider switch (a pause) — a tick that runs a model
    * stops it and leaves its job for the next start's recovery; a daemon shutdown leaves the tick to finish within the
    * handle's stop budget, as before.
    */
-  readonly run: (input: DaemonProviderSessionLifecycleInput, signal: AbortSignal) => Promise<void>
+  readonly run: (
+    input: DaemonProviderSessionLifecycleInput,
+    signal: AbortSignal,
+  ) => Promise<unknown>
   readonly onError: (
     error: unknown,
     input: DaemonProviderSessionLifecycleInput,
@@ -86,6 +91,7 @@ export function createManagedWorkerRuntimeHandleFactory(
     id: input.id,
     async start(lifecycleInput: DaemonProviderSessionLifecycleInput) {
       const worker = await input.start(lifecycleInput)
+      void worker.done.catch(input.onUnexpectedEnd)
       let stopPromise: Promise<void> | null = null
 
       const handle: DaemonProviderRuntimeHandle = {
@@ -253,6 +259,66 @@ export function createLazyPausableDaemonRuntimeServiceBindings(
   return Object.freeze({ runtimeFactory, closeParticipant })
 }
 
+/** What something that was started leaves: how it is stopped, and what may still be under way then. */
+export interface StartedDaemonRuntime {
+  readonly stop: () => MaybePromise<unknown>
+  /** Resolves once the work in progress at the stop has settled; null when `stop` itself answers only then. */
+  readonly awaitIdle: (() => Promise<unknown>) | null
+}
+
+/**
+ * RFC-739 — own something whose start answers how to stop it: a ticker, an attached pump, a control loop. A stop that
+ * succeeded is not repeated however often the session asks; after one that failed, the next one stops it again (as the
+ * pausable services do). The drain waits for the stop, then for what was still under way.
+ */
+export function createStartedDaemonRuntimeHandleFactory(input: {
+  readonly id: string
+  readonly start: () => MaybePromise<StartedDaemonRuntime>
+}): DaemonProviderRuntimeHandleFactory {
+  return Object.freeze({
+    id: input.id,
+    async start() {
+      const started = await input.start()
+      let stopping: Promise<void> | null = null
+      return Object.freeze({
+        stop() {
+          if (stopping !== null) return stopping
+          const attempt = invokeAsPromise(async () => void (await started.stop()))
+          stopping = attempt
+          void attempt.catch(() => {
+            if (stopping === attempt) stopping = null
+          })
+          return attempt
+        },
+        drain() {
+          if (stopping === null) {
+            return Promise.reject(
+              new DaemonProviderRuntimeHandleAdapterError(
+                'daemon-provider-runtime-handle-drain-before-stop',
+                `daemon provider runtime handle ${input.id} cannot drain before stop`,
+              ),
+            )
+          }
+          return stopping.then(async () => void (await started.awaitIdle?.()))
+        },
+      } satisfies DaemonProviderRuntimeHandle)
+    },
+  })
+}
+
+/** What only the daemon's own end closes: a provider switch hands the work to the session that takes over. */
+export function createShutdownCloseParticipant(
+  id: string,
+  close: () => Promise<unknown>,
+): DaemonProviderCloseParticipant {
+  return Object.freeze({
+    id,
+    async close({ reason }: Parameters<DaemonProviderCloseParticipant['close']>[0]) {
+      if (reason === 'daemon-shutdown') await close()
+    },
+  })
+}
+
 /**
  * RFC-633 — a job that starts synchronously and whose `stop` resolves once the work it had in
  * progress has settled (the run statistics projection's loops, merger and poller).
@@ -272,7 +338,7 @@ export function createStartStopDaemonRuntimeHandleFactory(
   job: StartStopDaemonJob,
   options: { readonly attach?: () => () => void } = {},
 ): DaemonProviderRuntimeHandleFactory {
-  return Object.freeze({
+  return createStartedDaemonRuntimeHandleFactory({
     id: job.id,
     start() {
       const detach = options.attach?.()
@@ -282,24 +348,10 @@ export function createStartStopDaemonRuntimeHandleFactory(
         detach?.()
         throw error
       }
-      let stopping: Promise<void> | null = null
-      return Object.freeze({
-        stop() {
-          stopping ??= invokeAsPromise(() => job.stop()).finally(() => detach?.())
-          return stopping
-        },
-        drain() {
-          if (stopping === null) {
-            return Promise.reject(
-              new DaemonProviderRuntimeHandleAdapterError(
-                'daemon-provider-runtime-handle-drain-before-stop',
-                `daemon provider runtime handle ${job.id} cannot drain before stop`,
-              ),
-            )
-          }
-          return stopping
-        },
-      } satisfies DaemonProviderRuntimeHandle)
+      return {
+        stop: () => invokeAsPromise(() => job.stop()).finally(() => detach?.()),
+        awaitIdle: null,
+      }
     },
   })
 }

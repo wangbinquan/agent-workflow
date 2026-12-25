@@ -146,23 +146,29 @@ describe('RFC-243 e2e — call-workgroup 全链', () => {
     h?.cleanup()
   }, FLOW_TIMEOUT_MS + 10_000)
 
-  for (const mountPath of ['', 'svc']) {
+  // The last one is RFC-739's: the child gets every repository of its parent, and its goal names them.
+  for (const mountPaths of [[''], ['svc'], ['svc-a', 'svc-b']]) {
+    const single = mountPaths[0] === ''
     test(
-      `冻结闭包起工作组子任务 → leader/worker 真实回合 → result 锚回填父端口 (${mountPath || 'root'})`,
+      `冻结闭包起工作组子任务 → leader/worker 真实回合 → result 锚回填父端口 (${mountPaths.join(' + ') || 'root'})`,
       async () => {
         // single non-root member，site 2：工作组子任务也必须记录 call iso 容器及其成员挂载。
-        const parentWorktreePath = mountPath === '' ? h.worktreePath : join(h.appHome, 'group')
-        const memberPath = join(parentWorktreePath, mountPath)
-        if (mountPath !== '') {
-          mkdirSync(memberPath, { recursive: true })
-          await runGit(memberPath, ['init', '-b', 'main'])
-          await runGit(memberPath, ['config', 'user.email', 't@t.test'])
-          await runGit(memberPath, ['config', 'user.name', 't'])
-          writeFileSync(join(memberPath, 'README.md'), '# member\n')
-          await runGit(memberPath, ['add', '.'])
-          await runGit(memberPath, ['commit', '-m', 'init'])
+        const parentWorktreePath = single ? h.worktreePath : join(h.appHome, 'group')
+        const members: { mountPath: string; memberPath: string; baseCommit: string }[] = []
+        for (const mountPath of mountPaths) {
+          const memberPath = join(parentWorktreePath, mountPath)
+          if (!single) {
+            mkdirSync(memberPath, { recursive: true })
+            await runGit(memberPath, ['init', '-b', 'main'])
+            await runGit(memberPath, ['config', 'user.email', 't@t.test'])
+            await runGit(memberPath, ['config', 'user.name', 't'])
+            writeFileSync(join(memberPath, 'README.md'), '# member\n')
+            await runGit(memberPath, ['add', '.'])
+            await runGit(memberPath, ['commit', '-m', 'init'])
+          }
+          const baseCommit = (await runGit(memberPath, ['rev-parse', 'HEAD'])).stdout.trim()
+          members.push({ mountPath, memberPath, baseCommit })
         }
-        const baseCommit = (await runGit(memberPath, ['rev-parse', 'HEAD'])).stdout.trim()
         const leadId = await seedAgent(h.db, 'wg-lead')
         const writerId = await seedAgent(h.db, 'wg-writer')
         const group = await createWorkgroup(
@@ -220,7 +226,7 @@ describe('RFC-243 e2e — call-workgroup 全链', () => {
               id: 'callwg',
               kind: 'call-workgroup',
               workgroupName: 'e2e-wg',
-              goalTemplate: '目标：{{req}}',
+              goalTemplate: '目标：{{req}}（{{__repo_count__}}：{{__repo_names__}}）',
             } as WorkflowNode,
             {
               id: 'pout',
@@ -253,7 +259,7 @@ describe('RFC-243 e2e — call-workgroup 全链', () => {
           name: 'rfc243-wg-parent',
           workflowId: parentWorkflowId,
           workflowSnapshot: JSON.stringify(parentDef),
-          repoPath: mountPath === '' ? h.repoPath : memberPath,
+          repoPath: single ? h.repoPath : members[0]!.memberPath,
           worktreePath: parentWorktreePath,
           baseBranch: 'main',
           branch: `agent-workflow/${parentTaskId}`,
@@ -262,21 +268,19 @@ describe('RFC-243 e2e — call-workgroup 全链', () => {
           startedAt: Date.now(),
           launchOrigin: 'webhook',
           refClosureJson: closure,
-          ...(mountPath === ''
+          ...(single
             ? {}
             : {
-                baseCommit,
-                repos: [
-                  {
-                    repoIndex: 0,
-                    repoPath: memberPath,
-                    worktreePath: memberPath,
-                    mountPath,
-                    baseBranch: 'main',
-                    branch: `agent-workflow/${parentTaskId}`,
-                    baseCommit,
-                  },
-                ],
+                baseCommit: members[0]!.baseCommit,
+                repos: members.map(({ mountPath, memberPath, baseCommit }, repoIndex) => ({
+                  repoIndex,
+                  repoPath: memberPath,
+                  worktreePath: memberPath,
+                  mountPath,
+                  baseBranch: 'main',
+                  branch: `agent-workflow/${parentTaskId}`,
+                  baseCommit,
+                })),
               }),
         })
 
@@ -303,8 +307,10 @@ describe('RFC-243 e2e — call-workgroup 全链', () => {
         expect(child.spaceKind).toBe('inherited')
         expect(child.workgroupId).toBe(group.id)
         expect(child.launchOrigin).toBe(parent.launchOrigin)
-        // goalTemplate 渲染进冻结 config（{{req}} → 上游端口值）。
-        expect(child.workgroupConfigJson ?? '').toContain('目标：产出 alpha')
+        // goalTemplate 渲染进冻结 config（{{req}} → 上游端口值；仓库是子任务拿到的那些）。
+        expect(child.workgroupConfigJson ?? '').toContain(
+          `目标：产出 alpha（${mountPaths.length}：${mountPaths.map((mount) => mount || '(root)').join(', ')}）`,
+        )
 
         // 结果锚已 stamp 且指向 leader done decision。
         const state = (
@@ -321,9 +327,9 @@ describe('RFC-243 e2e — call-workgroup 全链', () => {
           })
         ).find((r) => r.parentNodeRunId === null)!
         expect<unknown>(child.worktreePath).toBe(callRow.isoWorktreePath!)
-        expect(child.repos.map((repo) => [repo.mountPath, repo.worktreePath])).toEqual([
-          [mountPath, join(child.worktreePath, mountPath)],
-        ])
+        expect(child.repos.map((repo) => [repo.mountPath, repo.worktreePath])).toEqual(
+          mountPaths.map((mountPath) => [mountPath, join(child.worktreePath, mountPath)]),
+        )
         expect(callRow.status).toBe('done')
         expect(callRow.childTaskId).toBe(child.id)
         const callOutputs = await readNodeRunOutputFixtures(h.db, { nodeRunId: callRow.id })

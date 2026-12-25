@@ -62,7 +62,8 @@ describeEachProvider('RFC-383 employee and development session bundles', (harnes
         [
           'module',
           'graph',
-          'initializeGraph',
+          // RFC-739: the employees' whole start (their types, what a planning left open, the shipped jobs).
+          'ready',
           'executionContracts',
           'platformTools',
           'writerCutover',
@@ -83,8 +84,9 @@ describeEachProvider('RFC-383 employee and development session bundles', (harnes
           'automation',
           'missionOperations',
           'missionInputUploads',
-          // RFC-714: the `development-wake` handle's tick (recovery when due, then the wake sweep) as admitted work.
-          'wakeTick',
+          // RFC-714, RFC-739: the `development-wake` handle's rounds (recovery when due, then the wake sweep) as admitted
+          // work.
+          'wakeRounds',
         ].sort(),
       )
       // RFC-395 design D11 retires legacy writer drain from the epoch-2 root.

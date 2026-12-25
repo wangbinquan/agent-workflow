@@ -7,15 +7,40 @@ import type {
   CollaborationNodeRunTaskAccessDecision,
   CollaborationClarifyTaskAccessDecision,
 } from './ports/collaborationTaskAccess'
-import { requireCollaborationTaskAccess } from './commandContext'
+import {
+  requireCollaborationTaskAccess,
+  requireCommittedReviewArtifactReader,
+} from './commandContext'
+import { requireTaskActorRole } from './taskActorRole'
 import type { ClarifyDirectiveStore } from './ports/clarifyDirectiveStore'
 import type { ClarifyDirective } from '@agent-workflow/shared'
+import { NotFoundError } from '@/platform/errors/domainErrors'
+
+/** RFC-739: declared here like the others, and no longer in `public/queries.ts`, which hands it on. */
+export function readCommittedReviewArtifactBody(
+  context: CollaborationCommandContext,
+  finalPath: string,
+): Promise<string> {
+  return requireCommittedReviewArtifactReader(context).read(finalPath)
+}
 
 export function resolveCollaborationTaskAccess(
   context: CollaborationCommandContext,
   input: { readonly actor: ReviewActor; readonly taskId: string },
 ): Promise<CollaborationTaskAccessDecision> {
   return requireCollaborationTaskAccess(context).resolveTask(input.actor, input.taskId)
+}
+
+/** RFC-739: the member check for a use of the task outside this module's own routes; a task nobody has answers as missing. */
+export async function requireCollaborationTaskMember(
+  context: CollaborationCommandContext,
+  input: { readonly actor: ReviewActor; readonly taskId: string },
+): Promise<void> {
+  const access = await resolveCollaborationTaskAccess(context, input)
+  if (access.task === null) {
+    throw new NotFoundError('task-not-found', `task '${input.taskId}' not found`)
+  }
+  requireTaskActorRole(access.actorRole)
 }
 
 export function resolveCollaborationNodeRunTaskAccess(

@@ -50,6 +50,9 @@ describe('RFC-349 daemon provider runtime handle adapters', () => {
           done: done.promise,
         }
       },
+      onUnexpectedEnd: (error) => {
+        throw error
+      },
     })
 
     const handle = await factory.start(lifecycle)
@@ -82,6 +85,9 @@ describe('RFC-349 daemon provider runtime handle adapters', () => {
           },
           done: Promise.resolve(),
         }
+      },
+      onUnexpectedEnd: (error) => {
+        throw error
       },
     })
     const handle = await factory.start(lifecycle)

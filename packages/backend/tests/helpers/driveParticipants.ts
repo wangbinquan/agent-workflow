@@ -7,6 +7,15 @@ export const UNWATCHED_AGENT_RUNS: AgentRunSettledObserver = Object.freeze({
   async onAgentRunSettled() {},
 })
 
+/** What a recovery learns about a call that was cut off while no connection is configured: nothing, it stays open. */
+export const NO_CODE_HOST_ANSWER = async () =>
+  ({
+    kind: 'unknown',
+    proofCode: 'code-host-not-configured',
+    responseStatus: null,
+    responseBody: '',
+  }) as const
+
 /** What the requests answer while no connection is configured. */
 export const NO_CODE_HOST_REQUESTS: CodeHostRequestPort = {
   executeCodeHostCall: async (spec) => ({
@@ -20,10 +29,5 @@ export const NO_CODE_HOST_REQUESTS: CodeHostRequestPort = {
     code: 'code-host-not-configured',
     message: `no ${input.provider} code-host requests are configured`,
   }),
-  probeCodeHostMutation: async () => ({
-    kind: 'unknown',
-    proofCode: 'code-host-not-configured',
-    responseStatus: null,
-    responseBody: '',
-  }),
+  probeCodeHostMutation: NO_CODE_HOST_ANSWER,
 }

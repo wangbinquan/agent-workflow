@@ -1,5 +1,5 @@
-// RFC-737: what a daemon does for the graph employees when it starts: interrupted planning goes on, and the jobs the
-// platform ships exist. The default job names the first tool of each work item it needs.
+// RFC-737: what a daemon does for the graph employees when it starts: once the employee types can be used, interrupted
+// planning goes on, and the jobs the platform ships exist. The default job names the first tool of each work item it needs.
 import type { DigitalEmployeePlatformToolCatalogParticipant } from '@/modules/digital-employee/public/types'
 import { buildGraphDeliveryJobs } from './deliveryJobs'
 import { GRAPH_EMPLOYEE_TYPE } from './employeeType'
@@ -45,6 +45,8 @@ function buildGraphDevelopmentJob(catalog: ToolCatalog): BuiltinJob {
 }
 
 export function createGraphEmployeeStart(input: {
+  /** RFC-739: the employee types and their packages; planning and jobs refer to them. */
+  readonly employeesReady: () => Promise<unknown>
   readonly recover: () => Promise<unknown>
   /** The graph's own tools, for the default job. */
   readonly graphTools: ToolCatalog
@@ -56,6 +58,7 @@ export function createGraphEmployeeStart(input: {
   }
 }): () => Promise<void> {
   return async () => {
+    await input.employeesReady()
     await input.recover()
     await input.jobs.ensure(buildGraphDevelopmentJob(input.graphTools))
     const delivery = buildGraphDeliveryJobs({ catalog: input.platformTools })

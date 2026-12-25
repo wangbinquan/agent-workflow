@@ -29,11 +29,8 @@ export {
   createTasksListRealtimeTopic,
   type TasksListRealtimeTopic,
 } from './infrastructure/realtimeTopics'
-// RFC-671: the two lifecycle alert frame writers (the session relays a maintenance Worker's delta through them).
-export {
-  publishLifecycleAlert,
-  publishLifecycleAlertResolved,
-} from './infrastructure/taskLifecycleAlertNotices'
+// RFC-671: a maintenance Worker's lifecycle alert delta as task list frames; the session hands it over.
+export { relayLifecycleAlertDelta } from './infrastructure/taskLifecycleAlertNotices'
 import {
   bindTaskWorkspaceReadScope,
   type TaskWorkspaceReadDependencies,

@@ -455,6 +455,19 @@ describeRfc398Postgresql('profileRef full process chain', () => {
       expect(after.payload.phase).toBe('verified')
       expect(after.payload.target.location).toEqual(before.payload.target.location)
       expect(f.allocations()).toHaveLength(2)
+      // The receipt names the databases the session was given, once although it was interrupted.
+      const receipt = JSON.parse(
+        readFileSync(
+          `${f.home}/database-migrations/auto-upgrade/sessions/${after.payload.operationId}/receipt.json`,
+          'utf8',
+        ),
+      )
+      expect(receipt.provisioning).toEqual([
+        expect.objectContaining({
+          target: expect.objectContaining({ database: `${f.source.database}_epoch2` }),
+          scratch: expect.objectContaining({ database: `${f.source.database}_epoch2_scratch` }),
+        }),
+      ])
       const pointer = JSON.parse(readFileSync(`${f.home}/database-generation.json`, 'utf8'))
       expect(pointer.payload.database).toEqual(after.payload.target.location)
       f.start()

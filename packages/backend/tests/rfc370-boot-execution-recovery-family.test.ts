@@ -339,7 +339,7 @@ describe('RFC-370 selected boot recovery family', () => {
 function unexpected(): never {
   throw new Error('unexpected native operation')
 }
-function nativeInput(failureAt?: Member, probePresent = true) {
+function nativeInput(failureAt?: Member) {
   const order: string[] = []
   const failure = new Error('native:' + failureAt)
   const proof = createExclusiveDaemonLockProof({
@@ -348,8 +348,7 @@ function nativeInput(failureAt?: Member, probePresent = true) {
     lockReceiptDigest: 'native-selected-receipt',
   })
   const finalization = emptyFinalization()
-  const probe: NonNullable<TaskExecutionBootRecoveryInput['codeHostProbe']> = async () =>
-    unexpected()
+  const probe: TaskExecutionBootRecoveryInput['codeHostProbe'] = async () => unexpected()
   const recovery: TaskExecutionRecoveryPersistence = {
     async prepare(input) {
       order.push('prepare')
@@ -366,8 +365,7 @@ function nativeInput(failureAt?: Member, probePresent = true) {
         orphanRuns: 0,
         repairedRuntimeLeases: 2,
       })
-      expect(Object.hasOwn(input, 'codeHostProbe')).toBe(probePresent)
-      if (probePresent) expect(input.codeHostProbe).toBe(probe)
+      expect(input.codeHostProbe).toBe(probe)
       if (failureAt === 'finalize') throw failure
       return finalization
     },
@@ -431,7 +429,7 @@ function nativeInput(failureAt?: Member, probePresent = true) {
     },
     get codeHostProbe() {
       order.push('probe')
-      return probePresent ? probe : undefined
+      return probe
     },
     log,
   }
@@ -469,15 +467,13 @@ describe('RFC-370 original local boot pairing', () => {
       'persistence',
       'proof',
       'probe',
-      'probe',
       'finalize',
     ])
   })
-  test('undefined probe retains the original omitted finalization property', async () => {
-    const { input, order, finalization } = nativeInput(undefined, false)
+  test('the common sequence takes the four steps in order and answers what the last one found', async () => {
+    const { input, order, finalization } = nativeInput()
     const report = await runBootExecutionRecovery(createLocalBootExecutionRecoveryFactory(), input)
     expect(report.finalization).toBe(finalization)
-    expect(order.filter((entry) => entry === 'probe')).toHaveLength(1)
     expect<readonly string[]>(order.filter((entry) => members.includes(entry as Member))).toEqual(
       members,
     )

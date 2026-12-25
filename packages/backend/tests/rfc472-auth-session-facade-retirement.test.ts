@@ -158,8 +158,8 @@ describe('RFC-472 —— 结构同形与依赖方向', () => {
 describe('RFC-472 —— 装配根', () => {
   test('应用根组装一份属主重新准入交给 intent 束，dispatch 与会话路由都收它；守护进程准入直取 composition', () => {
     const application = read('bootstrap/daemonApplication.ts')
-    expect(application).toContain(
-      "import { composeDurableWorkOwnerAdmission } from '@/modules/identity-access/composition/authentication'",
+    expect(application).toMatch(
+      /import \{[^}]*\bcomposeDurableWorkOwnerAdmission\b[^}]*\} from '@\/modules\/identity-access\/composition\/authentication'/,
     )
     expect(
       application.match(/ownerAdmission: composeDurableWorkOwnerAdmission\(identityAccess\),/g) ??

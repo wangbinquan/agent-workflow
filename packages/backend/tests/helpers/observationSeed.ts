@@ -22,6 +22,10 @@ import {
 import { buildActor, type Actor } from './auth/actor'
 import { createProcessGateFacts } from '@/modules/collaboration/composition/processFacts'
 import { createProcessEmployeeFacts } from '@/modules/digital-employee/composition/processFacts'
+import {
+  contentDigest,
+  digitalEmployeeDefinitionContentSchema,
+} from '@/modules/digital-employee/domain/model'
 import { createProcessSubjectEvents } from '@/modules/event-center/composition/processFacts'
 import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/ownerIdentityQueries'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/composition'
@@ -123,7 +127,7 @@ export function composeObservation(db: PersistenceDb, clock: () => number): RunO
         return { ok: false, code: 'observation-fixture-no-model', message: 'no model here' }
       },
     },
-    schedule: async () => 'manual',
+    configuration: { read: async () => ({}) },
     clock,
     report: () => {},
   })
@@ -581,6 +585,37 @@ export async function seedEmployee(
     configurationJson: '{}',
     createdAt: input.at,
     updatedAt: input.at,
+  })
+}
+
+/** The revision of an employee that its cases were started with: a case is not shown without it. */
+export async function seedEmployeeRevision(
+  db: PersistenceDb,
+  input: {
+    readonly employeeId: string
+    readonly name: string
+    readonly typeId: string
+    readonly at: number
+  },
+): Promise<void> {
+  const { employeeDefinitionRevisions } = tablesOf(db)
+  const content = digitalEmployeeDefinitionContentSchema.parse({
+    schemaVersion: 1,
+    typeRef: { typeId: input.typeId, revision: 1 },
+    jobTemplateRef: { id: `${input.employeeId}-job`, revision: 1 },
+    displayName: input.name,
+    workScopeRef: { id: `${input.employeeId}-scope`, revision: 1 },
+    workScopeSummary: 'seeded',
+    exactToolBindings: [],
+    exactCollaborationBindings: [],
+    compiledClosureDigest: contentDigest({ seeded: input.employeeId }),
+  })
+  await insertOne(db, employeeDefinitionRevisions, {
+    employeeId: input.employeeId,
+    revision: 1,
+    contentJson: JSON.stringify(content),
+    contentDigest: contentDigest(content),
+    createdAt: input.at,
   })
 }
 

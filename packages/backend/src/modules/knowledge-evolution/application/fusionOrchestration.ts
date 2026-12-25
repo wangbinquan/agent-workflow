@@ -39,6 +39,7 @@ import type { FusionTreeFile } from '../domain/fusionTree'
 import type { FusionEngineTaskOperations } from './ports/fusionEngineTasks'
 import { hasResourceAclBypass } from '@/modules/resource-catalog/public/types'
 import { ConflictError, NotFoundError } from '@/platform/errors/domainErrors'
+import type { Logger } from '@/platform/logging/logger'
 
 // Built-in resource identities live in resource-catalog's domain list (single source of truth
 // shared with the list-hiding filter and the RFC-104 read-only lock).
@@ -473,8 +474,12 @@ export async function reconcileRunningFusions(deps: FusionDeps): Promise<void> {
  */
 export async function recoverFusionDecisions(
   persistence: FusionPersistence,
+  log: Pick<Logger, 'info'>,
 ): Promise<FusionDecisionRecoveryReceipt> {
-  return await persistence.recoverDecisions()
+  const receipt = await persistence.recoverDecisions()
+  if (receipt.rolledForward + receipt.rolledBack + receipt.rejectFailed > 0)
+    log.info('fusion decision recovery on boot', { ...receipt })
+  return receipt
 }
 
 // ---------------------------------------------------------------------------

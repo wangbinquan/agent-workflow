@@ -23,6 +23,8 @@ import { hostedDatabaseGeneration } from '@/platform/persistence/generationValid
 import { seedHostedInstallation } from '@/platform/persistence/hostedInstallationSeed'
 import type { LogicalSchemaContract } from '@/platform/persistence/schemaContract'
 import type { RuntimeSchemaBinding } from '@/platform/persistence/schema/tables'
+import type { DatabaseConfigurationPort } from '../../application/ports/databaseConfiguration'
+import type { RestoreNormalizationParticipant } from '../../application/ports/restoreNormalization'
 import { type CrewStationExecutionAuthorityPort } from './crewStationExecutionAuthority'
 import type { createDatabaseHostedExecutionControl } from '../hostedExecutionControl'
 import { hostedLeaseOf, HostedExecutionLeaseLostError } from '../hostedExecutionControl'
@@ -41,7 +43,7 @@ import {
 const HOSTED_DATABASE_POOL_MAX = 8
 
 export function crewStationDatabaseConfig(
-  env: Readonly<Record<string, string | undefined>> = process.env,
+  env: Readonly<Record<string, string | undefined>>,
 ): DatabaseConfig {
   const raw = env.AW_DATABASE_POOL_MAX?.trim()
   const poolMax = raw === undefined || raw === '' ? HOSTED_DATABASE_POOL_MAX : Number(raw)
@@ -54,6 +56,18 @@ export function crewStationDatabaseConfig(
     urlEnv: CREWSTATION_DATABASE_URL_ENV,
     poolMax,
   })
+}
+
+/** The hosted database's configuration comes from the platform with the environment: it is read there and never written. */
+export function createCrewStationDatabaseConfiguration(
+  env: Readonly<Record<string, string | undefined>>,
+): DatabaseConfigurationPort {
+  return {
+    read: () => crewStationDatabaseConfig(env),
+    write() {
+      throw new Error('the CrewStation database connection is provided by the platform')
+    },
+  }
 }
 
 /**
@@ -89,25 +103,23 @@ export async function prepareCrewStationMigrationInstallation(input: {
   readonly contract: LogicalSchemaContract
   readonly liveSchema: RuntimeSchemaBinding
   readonly environment: Pick<CrewStationDeploymentEnvironment, 'project' | 'service'>
-  readonly env: Readonly<Record<string, string | undefined>> | undefined
-  readonly normalization:
-    | Parameters<typeof restoreCrewStationDatabaseFromEnvironment>[0]['normalization']
-    | undefined
+  readonly env: Readonly<Record<string, string | undefined>>
+  readonly normalization: readonly RestoreNormalizationParticipant[]
 }) {
   const { contract, liveSchema, environment, env, normalization } = input
   const restore = await restoreCrewStationDatabaseFromEnvironment({
     contract,
     liveSchema,
     environment,
-    env: env ?? process.env,
-    ...(normalization === undefined ? {} : { normalization }),
+    env,
+    normalization,
   })
   const prepared = await prepareCrewStationDatabase({
     contract,
     liveSchema,
     environment,
     schema: 'apply',
-    ...(env === undefined ? {} : { env }),
+    env,
   })
   try {
     const seed = await seedHostedInstallation({

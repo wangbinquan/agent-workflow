@@ -143,8 +143,9 @@ describeEachProvider('RFC-349 digital employee platform tool wiring', (harness) 
     expect(bundle).toContain('composeDigitalEmployeeBuiltinToolCatalog({')
     expect(bundle).toContain('platformTools,')
     expect(source).toContain('const digitalEmployee = digitalEmployeeModules.module')
-    expect(bootImplementation(source, 'employee-tool-catalog')).toContain(
-      'await digitalEmployeePlatformTools.load()',
+    // RFC-739：这一步把载入的 Promise 交回给启动程序，下一步等它。
+    expect(bootImplementation(source, 'employee-tool-catalog')).toBe(
+      '() => digitalEmployeePlatformTools.load()',
     )
     expectBootOrder(['employee-agent-templates', 'employee-tool-catalog'])
     // 单一实例：不允许再出现第二次组装（两份目录 = 两种真值）。

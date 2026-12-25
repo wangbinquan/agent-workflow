@@ -11,7 +11,8 @@
 // since T1 (459f3ae) — but the flag had ZERO production consumers and
 // `detectGitCapabilities()` was never called at boot (which also left the
 // RFC-034 submodule-caps cache permanently null). This file locks the wiring:
-// the pure gate, the doctor floor (2.5.0 → 2.38.0), and the start.ts order.
+// the pure gate, the doctor floor (2.5.0 → 2.38.0), and that the standalone
+// deployment asks it before it starts.
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -24,6 +25,8 @@ import {
   mergeTreeGateError,
 } from '../src/platform/workspace/local/gitVersion'
 import { capabilitiesFromVersion, parseGitVersion } from '../src/platform/contracts/gitVersion'
+import { composeStandaloneProfile } from '../src/bootstrap/standalone'
+import { checkHostGit } from '../src/modules/source-control/infrastructure/local/hostGitCheck'
 
 describe('mergeTreeGateError — RFC-130 D7 boot gate (pure)', () => {
   test('git 2.34.1 (Ubuntu 22.04, the incident shape) → refusal names found version + floor', () => {
@@ -77,20 +80,10 @@ describe('doctor evaluateGitCheck — floor raised 2.5.0 → 2.38.0', () => {
 })
 
 describe('boot wiring (source locks + real probe)', () => {
-  test('the profile wires detectGitCapabilities and startup awaits its gate before DB preparation', () => {
-    const src = readFileSync(resolve(import.meta.dir, '../src/bootstrap/daemonStart.ts'), 'utf8')
-    const profile = readFileSync(resolve(import.meta.dir, '../src/bootstrap/standalone.ts'), 'utf8')
-    expect(profile).toContain('detectGitCapabilities()')
-    expect(profile).toContain('mergeTreeGateError(gitCaps)')
-    const probeIdx = src.indexOf('await profile.probeHost({ log, config })')
-    const gateIdx = src.indexOf('if (fatal !== null)')
-    // RFC-532: the deployment's database installation prepares the database.
-    const dbIdx = src.indexOf('databaseInstallation.prepare({')
-    expect(probeIdx).toBeGreaterThan(-1)
-    expect(gateIdx).toBeGreaterThan(-1)
-    expect(dbIdx).toBeGreaterThan(-1)
-    expect(probeIdx).toBeLessThan(dbIdx)
-    expect(gateIdx).toBeLessThan(dbIdx)
+  // RFC-739: a deployment states what it checks on its host. What this check answers for an old or a missing git is
+  // rfc394-deployment-profile's; that a refusal ends the start before the database is prepared, rfc394-start-sequence's.
+  test('git is the first thing the standalone deployment checks on its host', () => {
+    expect(composeStandaloneProfile().hostChecks[0]).toBe(checkHostGit)
   })
 
   test('doctor checkGit routes through evaluateGitCheck (no private 2.5.0 floor left)', () => {

@@ -7,7 +7,8 @@
 // closures over `http.observationProjection` (RFC-359 W11: no nullable holder / late-bind slot).
 // On SQLite, `DAEMON_SESSION_ADAPTERS` supplies the Workers' entry and the database file path and
 // budgets, so the daemon spawns the two read Workers on session resume and pauses/closes them on
-// freeze/shutdown. The
+// freeze/shutdown. That a database only in memory is read in process is the readers' own answer
+// (RFC-739; `rfc633-statistics-read-worker-readers.test.ts`). The
 // projection's jobs reach the lifecycle program through `createStartStopDaemonRuntimeHandleFactory`
 // (a resumable, single-use handle per session resume), and its frames reach `/ws/observation`
 // through `relayObservationFrames`, which carries a job frame's watchers beside it, never on the wire.
@@ -21,12 +22,12 @@ import ts from 'typescript'
 import { DEFAULT_CONFIG, type ObservationWsMessage } from '@agent-workflow/shared'
 import { DAEMON_SESSION_ADAPTERS } from '../src/bootstrap/daemonSessionAdapters'
 import { createStartStopDaemonRuntimeHandleFactory } from '../src/bootstrap/daemonProviderRuntimeHandles'
-import { observationJobById, relayObservationFrames } from '../src/bootstrap/daemonSession'
 import { STATISTICS_READ_WORKER_ENTRY } from '../src/bootstrap/statisticsReadWorkerPath'
+import { relayObservationFrames } from '../src/modules/run-observability/composition/runObservation'
 import { createObservationRealtimeTopic } from '../src/modules/runtime-management/composition'
 
 describe('RFC-633 D6 statistics read worker database selection', () => {
-  test('SQLite supplies read Worker database settings for a file DB and null for in-memory/omitted DB', () => {
+  test("SQLite says which database the read Workers open, with the read connection's budgets", () => {
     const config = { ...DEFAULT_CONFIG, sqlitePageCacheMib: 64, sqliteMmapMib: 128 }
     expect(
       DAEMON_SESSION_ADAPTERS.sqlite.statisticsDatabase({
@@ -42,18 +43,6 @@ describe('RFC-633 D6 statistics read worker database selection', () => {
         mmapMib: 128,
       },
     })
-    expect(
-      DAEMON_SESSION_ADAPTERS.sqlite.statisticsDatabase({
-        dbPath: ':memory:',
-        config,
-      } as never),
-    ).toBeNull()
-    expect(
-      DAEMON_SESSION_ADAPTERS.sqlite.statisticsDatabase({
-        dbPath: undefined,
-        config,
-      } as never),
-    ).toBeNull()
   })
 
   test('PostgreSQL returns null so statistics reads run over the pool with concurrency limits', () => {
@@ -132,18 +121,7 @@ describe('RFC-633 createStartStopDaemonRuntimeHandleFactory', () => {
   })
 })
 
-describe('RFC-633 projection jobs and frames in the session', () => {
-  test('a job is found by its declared id, and a missing one fails the composition', () => {
-    const jobs = [
-      { id: 'observation-projection', start() {}, stop: async () => {} },
-      { id: 'observation-backfill', start() {}, stop: async () => {} },
-    ]
-    expect(observationJobById(jobs, 'observation-backfill')).toBe(jobs[1]!)
-    expect(() => observationJobById(jobs, 'observation-retention')).toThrow(
-      'observation-projection-job-missing:observation-retention',
-    )
-  })
-
+describe('RFC-633 projection frames in the session', () => {
   test('the relay broadcasts every frame, a job frame with its watchers beside it, until detached', () => {
     type FrameListener = (
       frame: ObservationWsMessage,
@@ -248,7 +226,9 @@ describe('RFC-633 the call recorder and the background error report are bound (s
   test('run observation gets a report for its background failures and read Worker settings', () => {
     const composed = callArguments('daemonHttpComposition.ts', 'composeRunObservation')
     expect(composed).toHaveLength(1)
-    expect(composed[0]!.get('report')).toContain('observationLog.error(')
+    expect(composed[0]!.get('report')).toBe(
+      "logsFailureWithStack(observationLog, 'error', 'run observation background work failed')",
+    )
     expect(composed[0]!.get('statisticsDatabase')).toBe('input.statisticsDatabase')
     expect(composed[0]!.get('statisticsReadersPaused')).toBe('input.statisticsReadersPaused')
     const httpCalls = callArguments('daemonApplication.ts', 'composeProviderAppComposition')

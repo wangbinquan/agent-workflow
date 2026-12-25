@@ -305,7 +305,7 @@ export function createHostedBootRecovery(input: {
                 ...counts,
                 repairedRuntimeLeases: repaired,
               },
-              ...(boot.codeHostProbe === undefined ? {} : { codeHostProbe: boot.codeHostProbe }),
+              codeHostProbe: boot.codeHostProbe,
             })
             const lease = input.fence.current()
             const inTransaction = <T>(act: (tx: PersistenceTx) => Promise<T>) =>

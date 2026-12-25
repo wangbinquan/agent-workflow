@@ -137,10 +137,12 @@ function canonRepos(worktreePath: string): CanonRepo[] {
 function isolatedRunBinding(
   db: PersistenceDb,
   appHome: string = Paths.root,
+  task?: { readonly id: string; readonly repos: readonly CanonRepo[] },
 ): IsolatedAgentRunBinding {
   return Object.freeze(
     createTestIsolationBinding({
       appHome,
+      ...(task === undefined ? {} : { task }),
       persistence: createTaskExecutionPersistence(db, {
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
@@ -175,14 +177,13 @@ describeEachProvider(
       const runId = await mintedRow(db, taskId)
       const appHome = mkdtempSync(join(tmpdir(), 'aw-rfc188-home-'))
       const writeSem = stubWriteSem()
-      const binding = isolatedRunBinding(db, appHome)
+      const binding = isolatedRunBinding(db, appHome, { id: taskId, repos: canonRepos(repo) })
 
       const iso: IsoHandle = await createIsoUnderLock({
         writeSem,
         taskId,
         binding,
         isoKeyRunId: runId,
-        canonRepos: canonRepos(repo),
       })
       expect(writeSem.maxDepth()).toBeGreaterThanOrEqual(1)
       await persistIsoBase(binding, runId, iso)
@@ -217,7 +218,7 @@ describeEachProvider(
       const taskId = await seedTaskRow(db, repo)
       const appHome = mkdtempSync(join(tmpdir(), 'aw-rfc188-home2-'))
       const writeSem = stubWriteSem()
-      const binding = isolatedRunBinding(db, appHome)
+      const binding = isolatedRunBinding(db, appHome, { id: taskId, repos: canonRepos(repo) })
 
       for (const resolved of [false, true]) {
         const runId = await mintedRow(db, taskId)
@@ -226,7 +227,6 @@ describeEachProvider(
           taskId,
           binding,
           isoKeyRunId: runId,
-          canonRepos: canonRepos(repo),
         })
         await persistIsoBase(binding, runId, iso)
         // iso 与 canonical 同文件分叉 → 真冲突。
@@ -270,14 +270,13 @@ describeEachProvider(
       const runId = await mintedRow(db, taskId)
       const appHome = mkdtempSync(join(tmpdir(), 'aw-rfc188-home3-'))
       const writeSem = stubWriteSem()
-      const binding = isolatedRunBinding(db, appHome)
+      const binding = isolatedRunBinding(db, appHome, { id: taskId, repos: canonRepos(repo) })
 
       const iso = await createIsoUnderLock({
         writeSem,
         taskId,
         binding,
         isoKeyRunId: runId,
-        canonRepos: canonRepos(repo),
       })
       await persistIsoBase(binding, runId, iso)
       writeFileSync(join(iso.repos[0]!.isoWorktreePath, 'crash.txt'), 'survived\n')
