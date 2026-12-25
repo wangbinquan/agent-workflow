@@ -11,7 +11,9 @@
 // The oracle: an application work admission is closed and drained the way the freeze does it; from the drain's
 // completion the statement recorder (`h.recordStatements()`) must see no insert / update / delete / replace until the
 // model (or clone) is released and everything has settled. A launch the closed admission refuses settles inside the
-// caller (a 503 `database-maintenance`, an `interrupted` action, an `repository-import-interrupted` row). Outside a
+// caller (a 503 `database-maintenance`, an `interrupted` action, an `repository-import-interrupted` row). RFC-731: the
+// narrative's state is a row of the source too, so the freeze's abort is recorded there as `interrupted` inside the
+// drain — it used to live in the process's memory, as `failed`, and the new database knew nothing of it. Outside a
 // switch the behaviour is unchanged (the per-module suites cover it in depth; each section keeps one positive case).
 //
 // I-11 is a property of `resolveCachedRepo` itself: a resolve that timed out used to answer while its clone (and its
@@ -19,7 +21,7 @@
 // job still queued behind the URL lock runs nothing.
 import { afterAll, beforeEach, expect, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -31,12 +33,11 @@ import {
   gitUrlCacheKeyWith,
   parseGitUrl,
   type ClarifyFollowup,
-  type Task,
 } from '@agent-workflow/shared'
 import { createApplicationWork } from '@/platform/background/applicationWork'
 import { APPLICATION_WORK_CLOSED_REASON } from '@/platform/contracts/applicationWork'
 import { ConflictError } from '@/platform/errors/domainErrors'
-import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import { createLogger } from '@/platform/logging/logger'
 import { runGit } from '@/platform/execution/local/gitProcess'
 import { createClarifyFollowupOperations } from '@/modules/collaboration/application/clarifyFollowup'
 import type {
@@ -46,18 +47,14 @@ import type {
 import { createClarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
 import { createClarifyFollowupStore } from '@/modules/collaboration/infrastructure/clarifyFollowupStore'
 import {
-  createChangeNarrativeState,
-  getChangeNarrativeStatus,
   triggerChangeNarrative,
+  type ChangeNarrativeDeps,
 } from '@/modules/workspace-insight/application/changeNarrative'
-import { composeLocalCodeReviewArtifacts } from '@/modules/workspace-insight/composition/codeReviewArtifacts'
+import { createRunningNarratives } from '@/modules/workspace-insight/application/changeNarrativeRuns'
+import { createChangeNarrativeRecords } from '@/modules/workspace-insight/infrastructure/changeNarrativeRecords'
 import { createTaskInsightSnapshotQuery } from '@/modules/task-execution/infrastructure/taskInsightSnapshotQuery'
 import { createChangeNarrativeGeneration } from '@/modules/task-execution/infrastructure/changeNarrativeGeneration'
-import type {
-  SystemAgentRunFamily,
-  SystemAgentRunRequest,
-} from '@/modules/task-execution/public/participants'
-import { emptySystemAgentOutputEvidence } from '@/modules/task-execution/application/systemAgentRun'
+import type { SystemAgentRunFamily } from '@/modules/task-execution/public/participants'
 import { createGraphViewPlanning } from '@/modules/development-automation/application/graph-development/viewPlanning'
 import {
   createRepositoryBatchImports,
@@ -77,12 +74,19 @@ import { createClarifyRound } from './helpers/clarifyUseCases'
 import { withO2Closure } from './helpers/o2Closure'
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
 import { localCodeReviewReads } from './helpers/workspaceInsightReads'
-import { getTask } from './helpers/taskDetailRead'
 import { createUser } from './helpers/userFixture'
 import { useScopedEnv } from './helpers/scopedEnv'
 import { graphFixture, bookingView } from './helpers/graphDesign'
 import { appendFollowup } from './helpers/clarifyFollowups'
 import { workInFlight } from './helpers/applicationWorkFixture'
+import {
+  GOOD_OUTPUT,
+  holdingNarrativeFamily,
+  narrativeRow,
+  seedNarrativeRow,
+  seedNarrativeTask,
+  settleAfterCase,
+} from './helpers/changeNarrativeFixture'
 
 const scopedEnv = useScopedEnv()
 const dirs: string[] = []
@@ -348,109 +352,6 @@ describeEachProvider(
 // I-6 — the change narrative
 // ---------------------------------------------------------------------------------------------------------------------
 
-const GOOD_OUTPUT = {
-  overview: 'A.m now returns 2 and a note was added.',
-  groups: [{ key: 'code', summary: 'Logic.' }],
-  readingOrder: [{ ref: 'a.py', why: 'The only logic change.' }],
-}
-
-async function seedNarrativeTask(db: PersistenceDb): Promise<Task> {
-  const dir = tempDir('aw-rfc713-narr-repo-')
-  await runGit(dir, ['init', '-q', '-b', 'main'])
-  await runGit(dir, ['config', 'user.email', 't@t.test'])
-  await runGit(dir, ['config', 'user.name', 't'])
-  writeFileSync(join(dir, 'a.py'), 'class A:\n    def m(self):\n        return 1\n')
-  await runGit(dir, ['add', '.'])
-  await runGit(dir, ['commit', '-q', '-m', 'init'])
-  const commit = (await runGit(dir, ['rev-parse', 'HEAD'])).stdout.trim()
-  writeFileSync(join(dir, 'a.py'), 'class A:\n    def m(self):\n        return 2\n')
-  writeFileSync(join(dir, 'notes.md'), '# notes\nhello\n')
-  const owner = await createUser(db, {
-    username: `rfc713n${Math.random().toString(36).slice(2, 8)}`,
-    displayName: 'RFC-713',
-    role: 'user',
-    password: 'pw12345678',
-  })
-  const taskId = `01RFC713${Math.random().toString(36).slice(2, 10).toUpperCase()}`
-  const workflowId = `wf-${taskId}`
-  await workflowFixture(db, {
-    id: workflowId,
-    name: 'w',
-    definition: JSON.stringify({ nodes: [], edges: [] }),
-  })
-  await taskFixture(db, {
-    id: taskId,
-    name: 'rfc713-narrative',
-    workflowId,
-    workflowSnapshot: JSON.stringify({
-      nodes: [{ id: 'n1', agentName: 'coder', prompt: 'implement X' }],
-    }),
-    repoPath: dir,
-    worktreePath: dir,
-    baseBranch: 'main',
-    branch: `agent-workflow/${taskId}`,
-    status: 'running',
-    inputs: '{}',
-    startedAt: Date.now(),
-    baseCommit: commit,
-    ownerUserId: owner.id,
-  })
-  const task = await getTask(db, taskId)
-  if (task === null) throw new Error('seed failed')
-  return task
-}
-
-type FamilyResult = Awaited<ReturnType<SystemAgentRunFamily['run']>>
-
-/**
- * A narrative system-agent family whose run holds until it is released or its abort signal fires; when it ends it
- * writes once (the real family settles the run's observation call: a write the drain must wait for).
- */
-function holdingNarrativeFamily(onEnd: () => Promise<void>) {
-  const requests: SystemAgentRunRequest[] = []
-  const entered = Promise.withResolvers<void>()
-  const release = Promise.withResolvers<void>()
-  const family = Object.freeze<SystemAgentRunFamily>({
-    workspaces: {
-      capture(scope) {
-        return Object.freeze({ ...scope })
-      },
-      withName(scope, name) {
-        return Object.freeze({ ...scope, name })
-      },
-    },
-    async run(request: SystemAgentRunRequest): Promise<FamilyResult> {
-      requests.push(request)
-      entered.resolve()
-      const outcome = await new Promise<'aborted' | 'released'>((resolve) => {
-        const signal = request.abortSignal
-        if (signal?.aborted === true) resolve('aborted')
-        signal?.addEventListener('abort', () => resolve('aborted'), { once: true })
-        void release.promise.then(() => resolve('released'))
-      })
-      await Bun.sleep(30)
-      await onEnd()
-      return {
-        status: outcome === 'aborted' ? 'aborted' : 'ok',
-        exitCode: outcome === 'aborted' ? null : 0,
-        eventText: outcome === 'aborted' ? '' : JSON.stringify(GOOD_OUTPUT),
-        stderrTail: '',
-        durationMs: 5,
-        scratchRetained: false,
-        outputEvidence: emptySystemAgentOutputEvidence(),
-        retainedRef: `rfc713-narrative-${requests.length}`,
-      } as unknown as FamilyResult
-    },
-    retainedContents: {
-      forget() {},
-      release() {
-        throw new Error('the narrative does not release its scratch separately')
-      },
-    },
-  })
-  return { family, requests, entered: entered.promise, release: () => release.resolve() }
-}
-
 describeEachProvider('RFC-713 I-6: a change narrative is abortable application work', (h) => {
   let home = ''
   beforeEach(() => {
@@ -461,10 +362,14 @@ describeEachProvider('RFC-713 I-6: a change narrative is abortable application w
   const narrativeDeps = (
     admission: ReturnType<typeof createApplicationWork>,
     family: SystemAgentRunFamily,
-    state = createChangeNarrativeState(),
-  ) => ({
+  ): ChangeNarrativeDeps => ({
     work: admission.work,
-    state,
+    // RFC-731: the task's row decides everything; the controllers of the runs are this application's own.
+    records: createChangeNarrativeRecords(h.db),
+    running: createRunningNarratives(),
+    now: Date.now,
+    pause: (ms) => Bun.sleep(ms),
+    log: createLogger('change-narrative'),
     workspace: localCodeReviewReads(createTaskInsightSnapshotQuery(h.db)),
     // RFC-730: the runtime frozen through the system runtime snapshot, the run is task execution's narrative run.
     runtimes: {
@@ -500,82 +405,119 @@ describeEachProvider('RFC-713 I-6: a change narrative is abortable application w
     }),
   })
 
-  test('the freeze aborts the run through `abortSignal`; it ends `failed` before the drain completes, then 0 writes', async () => {
+  test('the freeze aborts the run through `abortSignal`; its row is `interrupted` before the drain completes, then 0 writes', async () => {
     const task = await seedNarrativeTask(h.db)
+    const earlier = await seedNarrativeRow(h.db, { taskId: task.id })
     let ends = 0
     // The run's own end write (the observation call it settles), emulated through a production write path.
-    const model = holdingNarrativeFamily(async () => {
-      ends += 1
-      await createUser(h.db, {
-        username: `rfc713-narrative-end-${randomUUID().slice(0, 8)}`,
-        displayName: 'narrative end',
-        role: 'user',
-        password: 'pw12345678',
-      })
+    const model = holdingNarrativeFamily({
+      onEnd: async () => {
+        ends += 1
+        await createUser(h.db, {
+          username: `rfc713-narrative-end-${randomUUID().slice(0, 8)}`,
+          displayName: 'narrative end',
+          role: 'user',
+          password: 'pw12345678',
+        })
+      },
     })
     const admission = createApplicationWork()
-    const state = createChangeNarrativeState()
-    expect(
-      (await triggerChangeNarrative(narrativeDeps(admission, model.family, state), task.id)).status,
-    ).toBe('generating')
+    settleAfterCase(h.db, { held: [model], work: [admission.control] })
+    const deps = narrativeDeps(admission, model.family)
+    const { startedAt } = await triggerChangeNarrative(deps, task.id)
     await model.entered
-    expect(model.requests[0]!.abortSignal).toBeDefined()
     expect(await workInFlight(admission.control)).toEqual({ 'change-narrative': 1 })
 
     const { drained, ms } = await closeAndDrain(admission.control)
     expect(drained).toEqual({ drained: true })
     expect(ms).toBeGreaterThanOrEqual(20)
-    expect(model.requests[0]!.abortSignal?.reason).toBe(APPLICATION_WORK_CLOSED_REASON)
+    expect(model.signal().reason).toBe(APPLICATION_WORK_CLOSED_REASON)
     // The run's own end write landed inside the drain, not after it.
     expect(ends).toBe(1)
+    // RFC-731: so did the row's. The switch copies the source right after the drain, and no process of the new database
+    // would end a generation copied as running. The narrative it was to replace stays.
+    const interrupted = await narrativeRow(h.db, task.id)
+    expect(interrupted).toEqual({
+      ...earlier,
+      attemptId: expect.any(String),
+      attemptState: 'interrupted',
+      attemptStartedAt: startedAt,
+      attemptFinishedAt: expect.any(Number),
+    })
+    expect(interrupted?.attemptId).not.toBe(earlier.attemptId)
     const writes = await writesWhile(h, async () => {
       model.release()
       await Bun.sleep(150)
     })
     expect(writes).toEqual([])
-    await eventually(
-      async () =>
-        (await getChangeNarrativeStatus(state, task.id, composeLocalCodeReviewArtifacts()))
-          ?.status === 'failed',
-      'the narrative to fail',
-    )
-    expect(existsSync(join(home, 'structural-diffs', task.id, 'narrative-task.json'))).toBe(false)
+    expect(await narrativeRow(h.db, task.id)).toEqual(interrupted)
+
+    // The source serves again: the interrupted generation is started anew and succeeds.
+    admission.control.reopen()
+    await triggerChangeNarrative(deps, task.id)
+    expect(await admission.control.drain(Date.now() + 10_000)).toEqual({ drained: true })
+    expect(model.requests).toHaveLength(2)
+    expect(await narrativeRow(h.db, task.id)).toMatchObject({
+      attemptState: 'done',
+      narrativeJson: expect.stringContaining(GOOD_OUTPUT.overview),
+    })
   })
 
-  test('a closed admission refuses a trigger with 503 `database-maintenance`; nothing generates', async () => {
-    const task = await seedNarrativeTask(h.db)
-    const model = holdingNarrativeFamily(async () => {})
+  test('a closed admission refuses a trigger with 503 `database-maintenance`; nothing generates and no row changes', async () => {
+    const generated = await seedNarrativeTask(h.db)
+    const before = await seedNarrativeRow(h.db, { taskId: generated.id })
+    const never = await seedNarrativeTask(h.db)
+    const model = holdingNarrativeFamily()
     const admission = createApplicationWork()
-    const state = createChangeNarrativeState()
+    settleAfterCase(h.db, { held: [model], work: [admission.control] })
+    const deps = narrativeDeps(admission, model.family)
     admission.control.close()
-    await expect(
-      triggerChangeNarrative(narrativeDeps(admission, model.family, state), task.id),
-    ).rejects.toMatchObject({ code: 'database-maintenance', category: 'unavailable' })
+    const writes = await writesWhile(h, async () => {
+      for (const task of [generated, never]) {
+        await expect(triggerChangeNarrative(deps, task.id)).rejects.toMatchObject({
+          code: 'database-maintenance',
+          category: 'unavailable',
+        })
+      }
+    })
+    expect(writes).toEqual([])
     expect(model.requests).toHaveLength(0)
-    expect(state.generating.size).toBe(0)
-    expect(
-      await getChangeNarrativeStatus(state, task.id, composeLocalCodeReviewArtifacts()),
-    ).toBeNull()
+    expect(await workInFlight(admission.control)).toEqual({})
+    expect(await narrativeRow(h.db, generated.id)).toEqual(before)
+    expect(await narrativeRow(h.db, never.id)).toBeNull()
   })
 
-  test('outside a switch: the narrative generates and persists; the admission counts it until it settles', async () => {
+  test('outside a switch: the narrative generates and its row holds it; the admission counts it until it settles', async () => {
     const task = await seedNarrativeTask(h.db)
-    const model = holdingNarrativeFamily(async () => {})
+    const model = holdingNarrativeFamily()
     const admission = createApplicationWork()
-    const state = createChangeNarrativeState()
-    await triggerChangeNarrative(narrativeDeps(admission, model.family, state), task.id)
+    settleAfterCase(h.db, { held: [model], work: [admission.control] })
+    const { startedAt } = await triggerChangeNarrative(
+      narrativeDeps(admission, model.family),
+      task.id,
+    )
     await model.entered
     expect(await workInFlight(admission.control)).toEqual({ 'change-narrative': 1 })
+    expect(await narrativeRow(h.db, task.id)).toMatchObject({
+      narrativeJson: null,
+      attemptState: 'running',
+      attemptStartedAt: startedAt,
+      attemptFinishedAt: null,
+    })
     model.release()
-    await eventually(
-      async () =>
-        (await getChangeNarrativeStatus(state, task.id, composeLocalCodeReviewArtifacts()))
-          ?.status === 'ready',
-      'the narrative to be ready',
-    )
-    expect(await workInFlight(admission.control)).toEqual({})
-    expect(model.requests[0]!.abortSignal?.aborted).toBe(false)
-    expect(existsSync(join(home, 'structural-diffs', task.id, 'narrative-task.json'))).toBe(true)
+    expect(await admission.control.drain(Date.now() + 10_000)).toEqual({ drained: true })
+    expect(model.signal().aborted).toBe(false)
+    const row = await narrativeRow(h.db, task.id)
+    expect(row).toMatchObject({
+      attemptState: 'done',
+      attemptStartedAt: startedAt,
+      attemptFinishedAt: expect.any(Number),
+      attemptErrorCode: null,
+      attemptError: null,
+    })
+    expect(JSON.parse(row!.narrativeJson!)).toMatchObject(GOOD_OUTPUT)
+    // RFC-731: the file earlier versions kept it in is not written any more.
+    expect(existsSync(join(home, 'structural-diffs', task.id, 'narrative-task.json'))).toBe(false)
   })
 })
 

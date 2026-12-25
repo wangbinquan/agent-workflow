@@ -1,6 +1,7 @@
 import { existingTaskIds } from '@/modules/task-execution/composition'
 // RFC-370 §10 V16 — the code-review artifact store (structural diffs of a
-// terminal generation, the change narrative) on both deployments.
+// terminal generation, the change narratives earlier versions left) on both
+// deployments.
 //
 // Why these tests exist: RFC-370 hosted sweep (2026-10-19). The Changes tab of
 // a finished hosted task had to wake its volume to recompute; the stored
@@ -9,13 +10,16 @@ import { existingTaskIds } from '@/modules/task-execution/composition'
 // These cases lock:
 //   - the standalone store keeps today's file layout and adds the terminal
 //     generation, so a resumed-then-finished task is never served stale;
-//   - the hosted store keys immutable publications by generation and chains
-//     narratives, so a regeneration never collides with an earlier one;
+//   - the hosted store keys immutable publications by generation;
+//   - RFC-731 (design §1): narratives moved to the database, and what earlier versions
+//     stored here — a file, or a numbered chain of publications — is only read:
+//     the last one is served, an unreadable one is none, reading writes nothing.
+//     Production has no way to write them any more, so the cases seed them;
 //   - the hosted owner sweep releases the artifacts of deleted tasks only,
 //     against real task rows on both database providers.
 import { taskFixture, workflowFixture } from './helpers/model'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { computeSummary, type ChangeNarrative, type StructuralDiff } from '@agent-workflow/shared'
@@ -124,6 +128,26 @@ function hostedStore() {
   return { journal, store }
 }
 
+/** RFC-731: publication `index` of a task's narrative chain, under the key and scope versions before it used. */
+async function publishLegacyNarrative(
+  journal: HostedCodeReviewPublications,
+  taskId: string,
+  index: number,
+  content: string,
+): Promise<void> {
+  await journal.publish([
+    {
+      owner: HOSTED_CODE_REVIEW_OWNER,
+      key: `${taskId}/narrative/${index}`,
+      scope: taskId,
+      bytes: Buffer.from(content, 'utf8'),
+    },
+  ])
+}
+
+/** Stored narratives that are none: not JSON, and JSON without a required field. */
+const UNREADABLE_NARRATIVES = ['{"version":1,"overview":', '{"version":1,"groups":[]}'] as const
+
 describe('RFC-370 §10 V16 standalone code-review artifacts', () => {
   test('a diff is served for its own generation; null asks for whatever is stored', async () => {
     const store = composeLocalCodeReviewArtifacts()
@@ -149,16 +173,23 @@ describe('RFC-370 §10 V16 standalone code-review artifacts', () => {
     expect(await store.readStructuralDiff({ ...key, generation: null })).toEqual(diff(taskId))
   })
 
-  test('the narrative keeps its file and leaves with the task', async () => {
+  test('RFC-731: the narrative file an earlier version left is read, not changed; an unreadable one is none', async () => {
     const store = composeLocalCodeReviewArtifacts()
     const taskId = 'task_v16_narrative'
-    expect(await store.readNarrative(taskId)).toBeNull()
-    await store.writeNarrative(taskId, narrative('first'))
-    await store.writeNarrative(taskId, narrative('second'))
-    expect(existsSync(join(home, 'structural-diffs', taskId, 'narrative-task.json'))).toBe(true)
-    expect((await store.readNarrative(taskId))?.overview).toBe('second')
-    await store.removeTask(taskId)
-    expect(existsSync(join(home, 'structural-diffs', taskId))).toBe(false)
+    expect(await store.readLegacyNarrative(taskId)).toBeNull()
+    const directory = join(home, 'structural-diffs', taskId)
+    const path = join(directory, 'narrative-task.json')
+    mkdirSync(directory, { recursive: true })
+    const legacy = narrative('left by an earlier version')
+    for (const [content, expected] of [
+      [JSON.stringify(legacy), legacy],
+      ...UNREADABLE_NARRATIVES.map((text) => [text, null] as const),
+    ] as const) {
+      writeFileSync(path, content)
+      expect(await store.readLegacyNarrative(taskId)).toEqual(expected)
+      expect(readFileSync(path, 'utf8')).toBe(content)
+    }
+    expect(await store.readLegacyNarrative('task_v16_another')).toBeNull()
   })
 })
 
@@ -179,21 +210,41 @@ describe('RFC-370 §10 V16 hosted code-review artifacts', () => {
     expect(await store.readStructuralDiff({ ...key, generation: null })).toBeNull()
   })
 
-  test('each narrative takes the next number; the latest is served; removal releases the task', async () => {
+  test("RFC-731: the last narrative of an earlier version's chain is read, without publishing; released with the task", async () => {
     const { journal, store } = hostedStore()
     const taskId = 'task_v16_chain'
-    expect(await store.readNarrative(taskId)).toBeNull()
-    await store.writeNarrative(taskId, narrative('first'))
-    await store.writeNarrative(taskId, narrative('second'))
-    expect((await store.readNarrative(taskId))?.overview).toBe('second')
-    // A fresh process finds the same latest by probing the chain.
-    const reopened = composeCrewStationCodeReviewArtifacts({
+    expect(await store.readLegacyNarrative(taskId)).toBeNull()
+    await publishLegacyNarrative(journal, taskId, 1, JSON.stringify(narrative('first')))
+    expect(await store.readLegacyNarrative(taskId)).toEqual(narrative('first'))
+    await publishLegacyNarrative(journal, taskId, 2, JSON.stringify(narrative('second')))
+    const published = [...journal.rows.keys()]
+    expect(await store.readLegacyNarrative(taskId)).toEqual(narrative('second'))
+    expect(await store.readLegacyNarrative('task_v16_another')).toBeNull()
+    expect([...journal.rows.keys()]).toEqual(published)
+    expect(await journal.release({ owner: HOSTED_CODE_REVIEW_OWNER, scope: taskId })).toBe(2)
+    expect(await store.readLegacyNarrative(taskId)).toBeNull()
+  })
+
+  test('RFC-731: an unreadable last narrative is none, not the one before it', async () => {
+    for (const [index, content] of UNREADABLE_NARRATIVES.entries()) {
+      const { journal, store } = hostedStore()
+      const taskId = `task_v16_unreadable_${index}`
+      await publishLegacyNarrative(journal, taskId, 1, JSON.stringify(narrative('first')))
+      await publishLegacyNarrative(journal, taskId, 2, content)
+      expect(await store.readLegacyNarrative(taskId)).toBeNull()
+    }
+    // The publication is there and its object is not.
+    const { journal } = hostedStore()
+    await publishLegacyNarrative(journal, 'task_v16_lost', 1, JSON.stringify(narrative('lost')))
+    const store = composeCrewStationCodeReviewArtifacts({
       publications: journal,
-      objects: { read: async (id) => journal.rows.get(id)!.bytes },
+      objects: {
+        read: async () => {
+          throw new Error('hosted-object-missing')
+        },
+      },
     })
-    expect((await reopened.readNarrative(taskId))?.overview).toBe('second')
-    await store.removeTask(taskId)
-    expect(await reopened.readNarrative(taskId)).toBeNull()
+    expect(await store.readLegacyNarrative('task_v16_lost')).toBeNull()
   })
 })
 
@@ -233,7 +284,7 @@ describeEachProvider('RFC-370 §10 V16 hosted code-review object sweep', (harnes
     const { journal, store } = hostedStore()
     for (const taskId of [live, deleted]) {
       await store.writeStructuralDiff({ taskId, scope: 'task', generation: '1' }, diff(taskId))
-      await store.writeNarrative(taskId, narrative(taskId))
+      await publishLegacyNarrative(journal, taskId, 1, JSON.stringify(narrative(taskId)))
     }
     const sweep = composeCrewStationCodeReviewObjectSweep({
       tasks: { existingTaskIds: (ids) => existingTaskIds(harness.db, ids) },
@@ -242,11 +293,11 @@ describeEachProvider('RFC-370 §10 V16 hosted code-review object sweep', (harnes
     })
     expect(sweep.name).toBe('code-review')
     expect(await sweep.sweep({ now: Date.now() })).toBe(2)
-    expect(await store.readNarrative(deleted)).toBeNull()
+    expect(await store.readLegacyNarrative(deleted)).toBeNull()
     expect(
       await store.readStructuralDiff({ taskId: deleted, scope: 'task', generation: '1' }),
     ).toBeNull()
-    expect((await store.readNarrative(live))?.overview).toBe(live)
+    expect((await store.readLegacyNarrative(live))?.overview).toBe(live)
     expect(await sweep.sweep({ now: Date.now() })).toBe(0)
   })
 })

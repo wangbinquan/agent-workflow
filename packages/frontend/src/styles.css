@@ -15979,17 +15979,24 @@ mark.prior-comment-anchor[data-active='true'] {
   gap: 6px;
   flex: 0 0 auto;
   min-height: 0;
+}
+.changes__narrative-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+/* RFC-731 — only the text scrolls: the status lines and buttons above it must
+   stay visible however long the narrative is. */
+.changes__narrative-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
   max-height: min(24dvh, 180px);
   overflow-y: auto;
   overscroll-behavior-y: contain;
-}
-.changes__narrative--idle,
-.changes__narrative--generating {
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--font-xs);
-  color: var(--muted);
 }
 .changes__narrative-overview {
   font-size: 12px;
@@ -16007,28 +16014,19 @@ mark.prior-comment-anchor[data-active='true'] {
   background: none;
   border: none;
   padding: 0;
-  color: var(--accent);
-  cursor: pointer;
   font: inherit;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
-.changes__narrative-ref:hover {
+button.changes__narrative-ref {
+  color: var(--accent);
+  cursor: pointer;
+}
+button.changes__narrative-ref:hover {
   text-decoration: underline;
 }
 .changes__narrative-why {
   color: var(--muted);
   margin-left: 6px;
-}
-.changes__narrative-error {
-  color: var(--danger);
-  font-size: var(--font-xs);
-}
-.changes__narrative-stale {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--font-xs);
-  color: var(--muted);
 }
 .changes__body {
   flex: 1 1 0%;
@@ -16491,7 +16489,6 @@ mark.prior-comment-anchor[data-active='true'] {
   font: inherit;
 }
 .changes__narrative-fold {
-  align-self: flex-start;
   font-weight: 600;
 }
 

@@ -1,6 +1,6 @@
 // RFC-588 — 任务路由与工作区洞察路由的分工（RFC-294 W9-D）。
 //
-// 七个洞察端点只在 workspace-insight 的绑定里注册；`/api/tasks/:id/*` 的可见性中间件只在任务路由里注册，Hono 只让它管住后挂的路由，
+// 八个洞察端点只在 workspace-insight 的绑定里注册；`/api/tasks/:id/*` 的可见性中间件只在任务路由里注册，Hono 只让它管住后挂的路由，
 // 所以 tasks 一步里任务路由必须先挂。把次序反过来，2026-12-23 时没有一条行为用例会红，因此由这里锁住。带负对照。
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
@@ -11,10 +11,11 @@ const SRC = join(BACKEND, 'src')
 
 const TASKS = 'modules/task-execution/inbound/http/taskRoutes'
 const INSIGHT = 'modules/workspace-insight/inbound/http/taskWorkspaceInsightRoutes'
-/** The seven workspace-insight endpoints. */
+/** The paths of the eight workspace-insight endpoints (the narrative is read and generated at one path). */
 const INSIGHT_PATHS = [
   '/api/tasks/:id/structural-diff',
   '/api/tasks/:id/change-narrative',
+  '/api/tasks/:id/change-narrative/cancel',
   '/api/tasks/:id/file-content',
   '/api/tasks/:id/file-symbols',
   '/api/tasks/:id/code-intel',
@@ -30,7 +31,7 @@ function tasksStep(text: string): string {
 }
 
 describe('RFC-588 —— 端点、中间件与挂载顺序', () => {
-  test('七个端点只在工作区洞察绑定里注册；可见性中间件只在任务路由里注册', () => {
+  test('八个端点只在工作区洞察绑定里注册；可见性中间件只在任务路由里注册', () => {
     const tasks = readFileSync(join(SRC, `${TASKS}.ts`), 'utf8')
     const insight = readFileSync(join(SRC, `${INSIGHT}.ts`), 'utf8')
     for (const path of INSIGHT_PATHS) {

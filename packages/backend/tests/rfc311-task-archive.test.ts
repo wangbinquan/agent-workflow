@@ -280,6 +280,17 @@ describeEachProvider('RFC-311 T19 — task archive', (harness) => {
       assignedByUserId: 'u1',
       assignedAt: NOW - 250 * DAY,
     })
+    // RFC-731: the change narrative is for online reading only; it goes with the task and is not exported.
+    await insertOne(db, tablesOf(db).changeNarratives, {
+      taskId: 'root',
+      narrativeJson: null,
+      attemptId: 'digest:attempt',
+      attemptState: 'failed',
+      attemptStartedAt: NOW - 300 * DAY,
+      attemptFinishedAt: NOW - 300 * DAY,
+      attemptErrorCode: 'narrative-failed',
+      attemptError: 'x',
+    })
     for (const id of ['root', 'child']) {
       mkdirSync(join(dirs.runsDir, id), { recursive: true })
       writeFileSync(join(dirs.runsDir, id, 'prompt.md'), `prompt of ${id}`, 'utf-8')
@@ -311,6 +322,7 @@ describeEachProvider('RFC-311 T19 — task archive', (harness) => {
     expect(runsLeft[0]?.n ?? 0).toBe(0)
     const eventsLeft = await db.select({ n: count() }).from(nodeRunEvents)
     expect(eventsLeft[0]?.n ?? 0).toBe(0)
+    expect(await db.select().from(tablesOf(db).changeNarratives)).toEqual([])
 
     // 目录自描述:manifest + 逐表 JSONL。
     const dir = join(dirs.archiveDir, 'root')
@@ -332,6 +344,7 @@ describeEachProvider('RFC-311 T19 — task archive', (harness) => {
     // RFC-371 v2: run-observation calls are accounting facts outside the task
     // tree (no FK); archival neither copies nor deletes them.
     expect(manifest.rows.task_execution_observation_sources).toBeUndefined()
+    expect(manifest.rows.change_narratives).toBeUndefined()
     expect(manifest.rows.task_repository_mounts).toBe(2)
     expect(manifest.rows.review_node_reviewers).toBe(1)
     expect(manifest.rows.task_execution_owners).toBe(0)
@@ -675,8 +688,10 @@ describe('RFC-311 T19 / RFC-317 R8 — 级联闭包与导出清单的对账', ()
 
   /** 会随删库级联消失、但**故意**不归档的表。豁免是有代价的（数据真的没了），所以清单必须短且逐条有理由：
    *  `runtime_session_leases` 是「哪个进程当前持有该原生会话」的活跃运行态租约，对一棵整树终态的
-   *  任务没有任何事后价值，归档它等于归档一把过期的锁。 */
-  const ARCHIVE_EXEMPT_TABLES = ['runtime_session_leases']
+   *  任务没有任何事后价值，归档它等于归档一把过期的锁。
+   *  `change_narratives` 是任务的变更导读：只供在线查看，归档后任务不能在线打开（RFC-731 proposal §4 第 8 行，
+   *  用户确认不进归档）。 */
+  const ARCHIVE_EXEMPT_TABLES = ['runtime_session_leases', 'change_narratives']
 
   test('每一张随 tasks/node_runs **传递**级联删除的表,要么被归档,要么显式豁免', () => {
     const reachable = cascadeClosure(tablesOf(schemaFixtureDb()), ROOTS)

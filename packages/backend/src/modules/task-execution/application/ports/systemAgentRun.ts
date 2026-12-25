@@ -30,7 +30,7 @@ export interface PreparedSystemAgentRunResult {
   exitCode: number | null
   /** Concatenated PARSED-event text — the envelope extraction source. */
   eventText: string
-  /** Capped stderr tail, credential-masked. */
+  /** The end of the error output (at most 8 KiB, all of it when it is shorter), credential-masked. */
   stderrTail: string
   durationMs: number
   /** RFC-237 (P2-4): masked terminal error text for `status: 'result-error'`. */

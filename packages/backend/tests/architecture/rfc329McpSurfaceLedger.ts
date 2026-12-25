@@ -1195,6 +1195,11 @@ export const MCP_SURFACE_EXEMPTION_LEAVES: ReadonlyArray<ExemptLeaf> = [
   { leaf: 'GET /api/tasks/:id/worktree-tree', group: '/api/tasks', category: 'not-in-scope' },
   { leaf: 'POST /api/tasks/:id/change-narrative', group: '/api/tasks', category: 'not-in-scope' },
   {
+    leaf: 'POST /api/tasks/:id/change-narrative/cancel',
+    group: '/api/tasks',
+    category: 'not-in-scope',
+  },
+  {
     leaf: 'POST /api/tasks/:id/clear-recovery-suspension',
     group: '/api/tasks',
     category: 'not-in-scope',

@@ -22,6 +22,7 @@ const expected = [
   'demo-seed',
   'task-execution-recovery',
   'observation-interrupt',
+  'change-narrative-interrupt',
   'task-delete-recovery',
   'archive-recovery',
   'workspace-maintenance-recovery',
@@ -34,9 +35,9 @@ const expected = [
   'resource-reverify',
   'bootstrap-admin-hint',
 ]
-test('epoch-2 has the exact 27 steps and preserves recovery ordering', () => {
+test('epoch-2 has the exact 28 steps and preserves recovery ordering', () => {
   expect<string[]>(DAEMON_BOOT_STEPS.map((step) => step.id)).toEqual(expected)
-  expect(expected).toHaveLength(27)
+  expect(expected).toHaveLength(28)
   expect(expected.indexOf('skill-operation-recovery')).toBeLessThan(
     expected.indexOf('skill-availability-gate'),
   )

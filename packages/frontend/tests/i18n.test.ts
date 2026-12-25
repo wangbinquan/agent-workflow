@@ -3,6 +3,8 @@
 import { describe, expect, test } from 'vitest'
 import { ApiError } from '@/api/client'
 import i18n, { describeApiError, setLanguage } from '@/i18n'
+import { enUS } from '@/i18n/en-US'
+import { zhCN } from '@/i18n/zh-CN'
 
 describe('i18n init', () => {
   test('defaults to zh-CN', () => {
@@ -18,6 +20,29 @@ describe('i18n init', () => {
     setLanguage('en-US')
     expect(i18n.t('nav.agents')).toBe('Agents')
     setLanguage('zh-CN')
+  })
+})
+
+// RFC-731 — the pages called one thing by two names, 「变更叙述」 and 「导读」; only the second is left.
+describe('RFC-731: the change walkthrough has one name', () => {
+  const texts = (value: unknown): string[] =>
+    typeof value === 'string'
+      ? [value]
+      : value !== null && typeof value === 'object'
+        ? Object.values(value).flatMap(texts)
+        : []
+
+  test('the old name is in no Chinese text', () => {
+    const all = texts(zhCN)
+    expect(all.filter((text) => text.includes('变更导读'))).not.toEqual([])
+    expect(all.filter((text) => text.includes('变更叙述'))).toEqual([])
+  })
+
+  test('the database switch names the work it waits on the same way', () => {
+    expect(zhCN.settings.database.failureInFlight.kinds['change-narrative']).toBe('变更导读')
+    expect(enUS.settings.database.failureInFlight.kinds['change-narrative']).toBe(
+      'Change walkthrough',
+    )
   })
 })
 

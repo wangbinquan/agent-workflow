@@ -4337,6 +4337,7 @@ export interface Resources {
     tabChanges: string
     changesEmptyScratch: string
     changesEmptyNoChanges: string
+    changesEmptyUnlistable: string
     changesStructuralUnavailable: string
     changesGroupCode: string
     changesGroupMiscCode: string
@@ -4358,6 +4359,8 @@ export interface Resources {
     changesNarrativeGenerate: string
     changesNarrativeGenerating: string
     changesNarrativeFailed: string
+    changesNarrativeInterrupted: string
+    changesNarrativeCanceled: string
     changesNarrativeRetry: string
     changesNarrativeRegenerate: string
     changesNarrativeStale: string
@@ -9479,7 +9482,7 @@ export const zhCN: Resources = {
         kinds: {
           'intent-turn': '意图轮次',
           'clarify-followup': '澄清追问',
-          'change-narrative': '变更叙述',
+          'change-narrative': '变更导读',
           'design-assist': '设计辅助',
           'repository-import': '仓库批量导入',
           'workgroup-late-kick': '工作组延迟续跑',
@@ -12201,6 +12204,7 @@ export const zhCN: Resources = {
     changesEmptyScratch:
       '该任务运行于临时空间,未产生 git 可识别的文件变更;产物请查看「输出」页签。',
     changesEmptyNoChanges: '本次任务未修改任何文件。',
+    changesEmptyUnlistable: '没有可列出的改动。',
     changesStructuralUnavailable: '结构分析不可用,以下仅按文本 diff 呈现。',
     changesGroupCode: '代码',
     changesGroupMiscCode: '其他代码',
@@ -12221,7 +12225,9 @@ export const zhCN: Resources = {
     changesDrillFocusLabel: '图聚焦',
     changesNarrativeGenerate: '生成 AI 导读',
     changesNarrativeGenerating: 'AI 导读生成中…',
-    changesNarrativeFailed: 'AI 导读生成失败。',
+    changesNarrativeFailed: '上次 AI 导读生成失败：{{reason}}',
+    changesNarrativeInterrupted: '上次 AI 导读生成被中断。',
+    changesNarrativeCanceled: '上次 AI 导读生成已取消。',
     changesNarrativeRetry: '重试',
     changesNarrativeRegenerate: '重新生成',
     changesNarrativeStale: '导读基于旧版变更。',
@@ -14563,6 +14569,13 @@ export const zhCN: Resources = {
     'task-host-sync-unsupported': '代理 / 工作组任务没有可同步的工作流。',
     'task-no-base-commit': '任务缺少基准 commit 记录，无法计算改动。',
     'task-worktree-missing': '任务工作区已不存在（可能已被回收）。',
+    // RFC-731: the `narrative-run/output/failed` codes are stored with the last generation, not sent as HTTP errors.
+    'narrative-nothing-to-narrate': '这个任务没有改动文件，没有内容可以生成导读。',
+    'narrative-run-timeout': '模型调用超时。',
+    'narrative-run-failed': '模型没有跑成功。',
+    'narrative-output-invalid': '模型的回答不是约定的格式。',
+    'narrative-failed': '生成过程出现异常。',
+    'database-maintenance': '正在切换数据库，暂时不能操作，请稍后再试。',
     'task-upload-failed': '上传文件写入任务工作区失败。',
     'task-launch-cleanup-incomplete': '任务启动失败，且启动现场清理未完成，可能残留工作区目录。',
     'task-launch-cleanup-incomplete__hint': '检查磁盘上对应的任务工作区目录，必要时手动清理。',

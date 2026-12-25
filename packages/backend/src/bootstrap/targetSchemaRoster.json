@@ -90,6 +90,12 @@
     "definition": "reused"
   },
   {
+    "table": "change_narratives",
+    "owner": "workspace-insight",
+    "sources": [],
+    "definition": "target"
+  },
+  {
     "table": "clarify_answer_attributions",
     "owner": "collaboration",
     "sources": ["clarify_rounds"],

@@ -44,6 +44,7 @@ export const DAEMON_BOOT_STEPS = [
   { id: 'demo-seed', phase: 'prepare', failure: 'best-effort' },
   { id: 'task-execution-recovery', phase: 'execution-recovery', failure: 'fail-closed' },
   { id: 'observation-interrupt', phase: 'execution-recovery', failure: 'fail-closed' },
+  { id: 'change-narrative-interrupt', phase: 'execution-recovery', failure: 'best-effort' },
   { id: 'task-delete-recovery', phase: 'execution-recovery', failure: 'best-effort' },
   { id: 'archive-recovery', phase: 'execution-recovery', failure: 'best-effort' },
   { id: 'workspace-maintenance-recovery', phase: 'execution-recovery', failure: 'best-effort' },

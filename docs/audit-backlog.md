@@ -6282,3 +6282,18 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
   两个引擎修复前都应红；`packages/backend/tests/rfc633-projection-jobs.test.ts` 加一条行为用例（循环停在闩上时，在事务里带 `tx` 置标记并再发几条语句，提交后唤醒，
   断言没有上报错误、单元被认领），用真实的合并器与带任务 id 的 transition 提示。
 - **归属**：相关代码都出自 RFC-633（`47283934d` 起）。是否修、由谁修，等用户定。
+
+## 旧位置的变更导读何时能退役（2026-12-24，RFC-731，未处置，条件等用户定）
+
+- **现状**：RFC-731 起，变更导读存在 `change_narratives` 表里，旧位置只读不写。读它的两小段还在：单机的 `structural-diffs/<任务>/narrative-task.json`（`packages/backend/src/modules/workspace-insight/infrastructure/local/fileCodeReviewArtifacts.ts`）
+  与托管的 `code-review` 导读对象（`packages/backend/src/modules/workspace-insight/infrastructure/crewstation/objectCodeReviewArtifacts.ts`），都叫 `readLegacyNarrative`，条件也写在端口的注释里。
+- **条件**：支持的最低升级来源已经带这张表。删之前先把没有重新生成过的旧导读搬进表一次，否则它们从此看不到。
+- **为什么现在不能删**：没有声明过最低升级来源。发布登记（`packages/backend/tests/fixtures/release-upgrade/releases.json`）里从 v0.1.0 到 v0.20.1 的 82 个版本都算在内，没有一个带这张表。与上文“旧版本留下的技能写入记录”是同一个条件，等用户定。
+
+## 记忆蒸馏的失败摘录取的是错误输出的开头（2026-12-24，RFC-731 实现门顺带看到，未处置）
+
+- **现状**：蒸馏失败时存下的摘录与错误信息从 `stderrTail` 的开头截：`packages/backend/src/modules/memory/application/distill/memoryDistiller.ts` 的 `clipAndRedactStderr(result.stderrTail, 2048)`
+  与 `result.stderrTail.slice(0, 400)`。程序先打一段日志、最后一行才是失败原因时，摘录里看不到原因。
+- **与 RFC-731 的关系**：RFC-731 把共用的系统代理运行改成留错误输出的结尾（`packages/backend/src/modules/task-execution/application/systemAgentRun.ts`，原来留的是最前面的 8 KiB，字段却叫 tail）。
+  错误输出不超过 8 KiB 时蒸馏看到的内容不变；超过时，它以前显示整段输出的开头，现在显示“最后 8 KiB 的开头”，两种都未必含最后一行。
+- **改法**：两处改成取末尾（同仓的先例：`packages/backend/src/modules/event-center/application/customObserverProgram.ts` 的 `slice(-2_000)`），摘录的“已截断”说明跟着改，补一例“长日志在前、原因在最后”。属 memory 模块，RFC-731 没有动。

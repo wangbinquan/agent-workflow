@@ -13,7 +13,8 @@
 //    a configured row, the default, the empty configured name (not replaced by the default), the unknown name's fallback;
 // ③ the narrative run re-binds a registered runtime's binary by its frozen name and runs an unregistered fallback on the
 //    protocol default binary (as its resolution did, even when a row named like the protocol exists); a run that did not
-//    finish ok answers its status and the runtime's error text;
+//    finish ok answers its status and the runtime's error text, or without one the process's last error output (RFC-731:
+//    a run that never started explains itself there only);
 // ④ the intended change: the call-graph index is keyed by the content's snapshot identity, so a running task whose class
 //    moved is expanded against the new tree once the identity is read again, while an unchanged tree reuses the index;
 // ⑤ composed as the daemon binds it, the narrative freezes the configured runtime through runtime-management and runs on
@@ -52,6 +53,7 @@ import {
 } from '@/modules/workspace-insight/composition'
 import { emptySystemAgentOutputEvidence } from '@/modules/task-execution/application/systemAgentRun'
 import { openApplicationWork } from './helpers/applicationWorkFixture'
+import { narrativeRow } from './helpers/changeNarrativeFixture'
 import { describeEachProvider } from './helpers/eachProvider'
 import { nodeRunFixture, taskFixture, taskRepoFixture, workflowFixture } from './helpers/model'
 import { resolveRuntimeByName } from './helpers/runtimeRegistryApplication'
@@ -455,7 +457,7 @@ describe('RFC-730 ③ the narrative run re-binds a registered binary only', () =
         kind: 'change-narrative',
         originalId: 't',
         originalAttempt: 'd:1',
-        name: '变更叙述',
+        name: '变更导读',
         parentTaskId: 't',
         purpose: 'system',
       },
@@ -464,13 +466,22 @@ describe('RFC-730 ③ the narrative run re-binds a registered binary only', () =
     expect(requests[0]?.abortSignal).toBe(signal)
   })
 
-  test('a run that did not finish ok answers its status and the runtime’s error text, if any', async () => {
+  test('a run that did not finish ok answers its status and the runtime’s error text, else the last error output, if any', async () => {
     for (const [outcome, answer] of [
       [
         { status: 'result-error', resultError: 'model refused' },
         { ok: false, status: 'result-error', resultError: 'model refused' },
       ],
       [{ status: 'timeout' }, { ok: false, status: 'timeout' }],
+      // RFC-731: the row's failure text would otherwise be the bare `spawn-failed`.
+      [
+        { status: 'spawn-failed', stderrTail: 'binary failed to start: x' },
+        { ok: false, status: 'spawn-failed', resultError: 'binary failed to start: x' },
+      ],
+      [
+        { status: 'result-error', resultError: 'model refused', stderrTail: 'noise' },
+        { ok: false, status: 'result-error', resultError: 'model refused' },
+      ],
     ] as const) {
       const runner = createChangeNarrativeGeneration({
         registry: { resolveRuntimeByName: () => Promise.reject(new Error('not reached')) },
@@ -508,6 +519,8 @@ async function repository(prefix: string, files: Readonly<Record<string, string>
   return { dir, head, write }
 }
 
+const notReached = () => Promise.reject(new Error('not reached'))
+
 /** Workspace insight over local content, its narrative not reached. */
 const localInsight = (input: {
   readonly tasks: TaskInsightSnapshotQuery
@@ -519,9 +532,16 @@ const localInsight = (input: {
     content: input.content ?? composeLocalRepositoryRevisionContent(),
     artifacts: composeLocalCodeReviewArtifacts(),
     callGraphIndex: input.callGraphIndex ?? createCallGraphIndexCache(),
+    narrativeRecords: {
+      read: notReached,
+      claim: notReached,
+      finish: notReached,
+      cancel: notReached,
+      interruptRunning: notReached,
+    },
     narrative: {
-      runtimes: { freeze: () => Promise.reject(new Error('not reached')) },
-      runner: { run: () => Promise.reject(new Error('not reached')) },
+      runtimes: { freeze: notReached },
+      runner: { run: notReached },
       work: openApplicationWork(),
     },
   })
@@ -787,5 +807,10 @@ describeEachProvider('RFC-730 ⑤ the composed narrative freezes the configured 
     expect(run.observationDemand?.originalAttempt).toMatch(
       new RegExp(`^${status.narrative?.inputDigest}:[0-9A-HJKMNP-TV-Z]{26}$`),
     )
+    // RFC-731: the composition writes the task's row in the application's own database, under the run's attempt.
+    expect(await narrativeRow(h.db, id)).toMatchObject({
+      attemptId: run.observationDemand?.originalAttempt,
+      attemptState: 'done',
+    })
   }, 60_000)
 })

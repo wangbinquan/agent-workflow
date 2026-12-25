@@ -1,4 +1,4 @@
-// RFC-588 — the task workspace-insight endpoints: structural diff, AI change narrative (read and trigger), file content,
+// RFC-588 — the task workspace-insight endpoints: structural diff, AI change narrative (read, trigger, cancel), file content,
 // file symbols, code intelligence and call targets. Moved verbatim from the task routes (formerly `routes/tasks.ts`, now
 // task-execution's `inbound/http/taskRoutes.ts`) because they are workspace-insight's capabilities and the task routes may
 // not take this module (the DAG has workspace-insight -> task-execution only).
@@ -56,11 +56,11 @@ export interface TaskWorkspaceInsightRouteDependencies {
   readonly configuration: TaskWorkspaceInsightConfiguration
   /** RFC-453: the structural diff, change narrative, file content / symbols, code intel and call targets. */
   readonly workspaceInsight: TaskWorkspaceInsight
-  /** RFC-239 — the change narrative's member gate (owner / collaborator / admin), run right before the trigger. */
+  /** RFC-239 — the change narrative's member gate (owner / collaborator / admin), run right before the trigger and the cancel. */
   readonly changeNarrativeAccess: {
     requireMember(actor: Actor, taskId: string): Promise<void>
   }
-  /** The task operation the change narrative trigger uses (the operator gate). RFC-730: the trigger reads the task as
+  /** The task operation the change narrative trigger and cancel use (the operator gate). RFC-730: the trigger reads the task as
    *  its insight snapshot, not the task DTO. */
   readonly operations: Pick<TaskRouteOperations, 'requireOperator'>
 }
@@ -104,9 +104,10 @@ export function mountTaskWorkspaceInsightRoutes(
   )
 
   // RFC-239 §3.2 — AI change narrative. GET follows the task-visibility
-  // middleware (read = can see the task); POST additionally requires the
-  // member gate (owner / collaborator / admin) inside the service. 404 body
-  // means "not generated yet" — the frontend's button state.
+  // middleware (read = can see the task); both POSTs additionally require the
+  // member gate (owner / collaborator / admin). RFC-731: GET answers from the
+  // task's stored row, and 404 means "never generated" — how the last
+  // generation ended is a status of its own.
   registerRoute(
     app,
     {
@@ -133,6 +134,8 @@ export function mountTaskWorkspaceInsightRoutes(
     {
       method: 'POST',
       path: '/api/tasks/:id/change-narrative',
+      // RFC-731: an instance without execution authority would take the row and could not run the model.
+      executionGroup: 'task',
       permissions: ['tasks:execute'],
       tokenAccess: 'allow',
       summary: 'Generate the change narrative (model call)',
@@ -153,6 +156,25 @@ export function mountTaskWorkspaceInsightRoutes(
         defaultRuntime: narrativeCfg.defaultRuntime ?? null,
       })
       return c.json(state, 202)
+    },
+  )
+  // RFC-731 — stop the running generation. Same authority as generating; no execution group: it only changes the row, so
+  // any instance can answer it. Nothing running answers 204 as well.
+  registerRoute(
+    app,
+    {
+      method: 'POST',
+      path: '/api/tasks/:id/change-narrative/cancel',
+      permissions: ['tasks:execute'],
+      tokenAccess: 'allow',
+      summary: 'Cancel the change narrative generation',
+    },
+    async (c) => {
+      const id = c.req.param('id')
+      await operations.requireOperator(requestPrincipalOf<Actor>(c), id)
+      await changeNarrativeAccess.requireMember(requestPrincipalOf<Actor>(c), id)
+      await workspaceInsight.cancelChangeNarrative(id)
+      return c.body(null, 204)
     },
   )
 

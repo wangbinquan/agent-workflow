@@ -103,7 +103,10 @@ import { composeCodeHistoryCodeHostPorts } from './codeHistoryCodeHost'
 import { createTaskInsightSnapshotQuery } from '@/modules/task-execution/composition'
 import { composeChangeNarrativeRunner } from '@/modules/task-execution/composition/changeNarrativeRunner'
 import { composeSystemRuntimeSnapshotParticipant } from '@/modules/runtime-management/composition/systemRuntimeSnapshot'
-import { composeTaskWorkspaceInsight } from '@/modules/workspace-insight/composition'
+import {
+  composeChangeNarrativeRecords,
+  composeTaskWorkspaceInsight,
+} from '@/modules/workspace-insight/composition'
 import {
   createCollaborationTaskAccessPort,
   readTaskMemberships,
@@ -366,6 +369,8 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
     // and the narrative run (task execution, on the narrative's system agent family) replace the code workspace, task
     // worktree and call-graph reads and the bootstrap runtime closure.
     workspaceInsight: composeTaskWorkspaceInsight({
+      // RFC-731: one row per task holds the last narrative and the state of its last generation.
+      narrativeRecords: composeChangeNarrativeRecords(input.db),
       tasks: createTaskInsightSnapshotQuery(input.db),
       content: input.selections.repositoryRevisionContent,
       artifacts: input.selections.codeReviewArtifacts,

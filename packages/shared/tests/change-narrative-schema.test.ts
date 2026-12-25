@@ -46,16 +46,66 @@ describe('RFC-239 change narrative schema', () => {
     expect(n.overview).toBe(BASE.overview)
   })
 
-  test('status union parses all three arms and rejects unknown status', () => {
-    expect(changeNarrativeStatusSchema.parse({ status: 'ready', narrative: BASE }).status).toBe(
-      'ready',
+  // RFC-731: a stored record, not an in-memory flag — every outcome has its own arm. Compared whole: zod drops an
+  // undeclared key, so comparing `status` alone would stay green without `lastAttempt`.
+  test('status union parses every arm and rejects unknown status', () => {
+    const arms = [
+      { status: 'ready', narrative: BASE },
+      {
+        status: 'ready',
+        narrative: BASE,
+        lastAttempt: { outcome: 'failed', code: 'narrative-run-timeout', message: 'x', at: 2 },
+      },
+      { status: 'ready', narrative: BASE, lastAttempt: { outcome: 'interrupted', at: 2 } },
+      { status: 'ready', narrative: BASE, lastAttempt: { outcome: 'canceled', at: 2 } },
+      { status: 'generating', startedAt: 1 },
+      { status: 'generating', startedAt: 1, narrative: BASE },
+      { status: 'failed', code: 'narrative-run-failed', message: 'x', at: 2 },
+      { status: 'interrupted', at: 2 },
+      { status: 'canceled', at: 2 },
+    ]
+    for (const arm of arms) expect<unknown>(changeNarrativeStatusSchema.parse(arm)).toEqual(arm)
+  })
+
+  test('a failure without its code or time, and an unknown status or outcome, are rejected', () => {
+    for (const bad of [
+      { status: 'failed', message: 'x' },
+      { status: 'failed', code: 'narrative-failed', message: 'x' },
+      { status: 'interrupted' },
+      { status: 'ready', narrative: BASE, lastAttempt: { outcome: 'failed', at: 2 } },
+      { status: 'ready', narrative: BASE, lastAttempt: { outcome: 'done', at: 2 } },
+      { status: 'other' },
+    ]) {
+      expect(() => changeNarrativeStatusSchema.parse(bad)).toThrow()
+    }
+  })
+
+  // One field missing at a time, from an answer that is otherwise accepted: with two missing, one required field hides
+  // that the other became optional.
+  const COMPLETE = {
+    failed: { code: 'narrative-failed', message: 'x', at: 2 },
+    interrupted: { at: 2 },
+    canceled: { at: 2 },
+  }
+  test.each([
+    ['failed', 'code'],
+    ['failed', 'message'],
+    ['failed', 'at'],
+    ['interrupted', 'at'],
+    ['canceled', 'at'],
+  ] as const)('%s without its %s is rejected, by itself and as the last attempt', (kind, field) => {
+    const byItself = { status: kind, ...COMPLETE[kind] }
+    const lastAttempt = { outcome: kind, ...COMPLETE[kind] }
+    const accepts = (value: unknown): boolean =>
+      changeNarrativeStatusSchema.safeParse(value).success
+    const without = (value: object): object =>
+      Object.fromEntries(Object.entries(value).filter(([key]) => key !== field))
+
+    expect(accepts(byItself)).toBe(true)
+    expect(accepts(without(byItself))).toBe(false)
+    expect(accepts({ status: 'ready', narrative: BASE, lastAttempt })).toBe(true)
+    expect(accepts({ status: 'ready', narrative: BASE, lastAttempt: without(lastAttempt) })).toBe(
+      false,
     )
-    expect(changeNarrativeStatusSchema.parse({ status: 'generating', startedAt: 1 }).status).toBe(
-      'generating',
-    )
-    expect(changeNarrativeStatusSchema.parse({ status: 'failed', message: 'x' }).status).toBe(
-      'failed',
-    )
-    expect(() => changeNarrativeStatusSchema.parse({ status: 'other' })).toThrow()
   })
 })

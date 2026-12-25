@@ -9,6 +9,7 @@
 // domain/fallback tiers ONLY (design-gate P1 — string-only surfaces must
 // not lose the diagnostic while exact matches stay clean sentences).
 
+import { CHANGE_NARRATIVE_FAILURE_CODES } from '@agent-workflow/shared'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { ApiError } from '../src/api/client'
 import i18n, { describeApiError, setLanguage } from '../src/i18n'
@@ -73,6 +74,37 @@ describe('resolveApiError', () => {
         setLanguage(language)
         expect(resolveApiError(new ApiError(409, code, 'raw english')).matched).toBe('exact')
       }
+    },
+  )
+
+  // RFC-731 — why a change narrative was not generated: the stored failure codes, and the two refusals of the request.
+  test.each([
+    ...CHANGE_NARRATIVE_FAILURE_CODES,
+    'narrative-nothing-to-narrate',
+    'database-maintenance',
+  ])('%s has its own sentence in both languages', (code) => {
+    const titles = (['zh-CN', 'en-US'] as const).map((language) => {
+      setLanguage(language)
+      const resolved = resolveApiError(new ApiError(409, code, 'raw text'))
+      expect(resolved.matched).toBe('exact')
+      return resolved.title
+    })
+    expect(titles[0]).toMatch(/[\u4e00-\u9fff]/)
+    expect(titles[1]).not.toMatch(/[\u4e00-\u9fff]/)
+  })
+
+  // The status line shows nothing but this sentence, so two codes sharing one would hide which of them happened.
+  test.each(['zh-CN', 'en-US'] as const)(
+    'every way a change narrative fails has a different sentence: %s',
+    (language) => {
+      setLanguage(language)
+      const titles = [
+        'narrative-run-timeout',
+        'narrative-run-failed',
+        'narrative-output-invalid',
+        'narrative-failed',
+      ].map((code) => resolveApiError(new ApiError(0, code, 'raw text')).title)
+      expect(new Set(titles).size).toBe(4)
     },
   )
 

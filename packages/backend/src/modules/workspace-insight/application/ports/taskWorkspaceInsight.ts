@@ -1,5 +1,5 @@
 // RFC-453 — what the tasks route reaches in workspace-insight: the structural diff overlay, the change narrative
-// (read and trigger), a diff file's full text, a file's symbol table, identifier resolution and call-chain
+// (read, trigger and cancel), a diff file's full text, a file's symbol table, identifier resolution and call-chain
 // expansion. Results are the shared response types; queries are closed shapes. Authentication, the operator gate,
 // the narrative member gate and the configuration reads stay in the route.
 
@@ -73,12 +73,15 @@ export interface TaskWorkspaceInsight {
   ): Promise<StructuralDiff>
   /** null: nothing generated yet (the route answers 404). */
   changeNarrativeStatus(taskId: string): Promise<ChangeNarrativeStatus | null>
-  /** Single-flighted per task; the caller has already passed the member gate. RFC-730: the task is read inside, as its
+  /** One generation per task at a time, held by the task's row in the database (RFC-731): a request while one runs
+   *  answers that one's start. The caller has already passed the member gate. RFC-730: the task is read inside, as its
    *  insight snapshot (the route no longer reads the task DTO). */
   triggerChangeNarrative(
     taskId: string,
     runtime: ChangeNarrativeRuntimeSelection,
   ): Promise<ChangeNarrativeGenerating>
+  /** RFC-731: cancel the running generation, if any; the caller has already passed the member gate. */
+  cancelChangeNarrative(taskId: string): Promise<void>
   fileContent(taskId: string, query: TaskFileContentQuery): Promise<FileContentResult>
   fileSymbols(taskId: string, query: FileSymbolsQuery): Promise<FileSymbolsResult>
   codeIntel(taskId: string, query: CodeIntelQuery): Promise<SymbolResolution>

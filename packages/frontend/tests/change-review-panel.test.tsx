@@ -9,10 +9,12 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import '../src/i18n'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import i18n from '../src/i18n'
 import {
   computeSummary,
+  type ChangeNarrative,
+  type ChangeNarrativeStatus,
   type StructuralDiff,
   type SymbolNode,
   type TaskDiff,
@@ -146,7 +148,7 @@ function renderPanel(
   } = {},
 ) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
+  const view = render(
     <QueryClientProvider client={qc}>
       <ChangeReviewPanel
         taskId="t1"
@@ -166,7 +168,59 @@ function renderPanel(
       />
     </QueryClientProvider>,
   )
+  return { ...view, qc }
 }
+
+/** RFC-731: every read of the narrative waits until the case answers it. */
+function holdNarrativeReads() {
+  const other = vi.mocked(api.get).getMockImplementation()
+  const reads: Array<{ resolve: (value: null) => void; reject: (error: Error) => void }> = []
+  vi.mocked(api.get).mockImplementation(((url: string) =>
+    url.includes('/change-narrative')
+      ? new Promise<null>((resolve, reject) => reads.push({ resolve, reject }))
+      : other?.(url)) as never)
+  return reads
+}
+
+/** RFC-731: until "never generated" has been answered and drawn; before that no card proves nothing. */
+async function narrativeAnswered(qc: QueryClient): Promise<void> {
+  await waitFor(() =>
+    expect(qc.getQueryState(['tasks', 't1', 'change-narrative'])?.status).toBe('success'),
+  )
+  // The observers are told in a timer of their own.
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+}
+
+/** RFC-731: a stored narrative for this task; every other read keeps its default answer. */
+function answerNarrative(
+  fields: Partial<ChangeNarrative> = {},
+  statusOf: (narrative: ChangeNarrative) => ChangeNarrativeStatus = (narrative) => ({
+    status: 'ready',
+    narrative,
+  }),
+): void {
+  const answer = vi.mocked(api.get).getMockImplementation()
+  vi.mocked(api.get).mockImplementation(((url: string) =>
+    url.includes('/change-narrative')
+      ? Promise.resolve(
+          statusOf({
+            version: 1,
+            overview: 'STORED-OVERVIEW',
+            groups: [],
+            readingOrder: [],
+            generatedAt: 1,
+            inputDigest: 'digest-1',
+            ...fields,
+          }),
+        )
+      : answer?.(url)) as never)
+}
+
+/** Every button that would start a generation, whatever the state calls it. */
+const generateButtons = (): HTMLElement[] =>
+  screen.queryAllByRole('button', { name: /生成|Generate|Regenerate/ })
 
 function fileSelectors(): HTMLButtonElement[] {
   return Array.from(document.querySelectorAll<HTMLButtonElement>('.changes__file-tab'))
@@ -248,6 +302,90 @@ describe('ChangeReviewPanel — structural degradation + empty states', () => {
     renderPanel({ diff: taskDiff(''), structuralData: none })
     expect(screen.getByText(/未修改任何文件|modified no files/)).toBeTruthy()
   })
+
+  // RFC-731 design §4: a narrative outlives the changes it describes, so it is read here too — but there is nothing to
+  // generate from. Before, the empty state returned early and a stored narrative could not be reached.
+  const nothingChanged = () =>
+    structural({ files: [], emptyHint: 'no-changes', callChainAvailable: false })
+
+  test('no changes and no narrative: no card, and no button that can only be refused', async () => {
+    const { qc } = renderPanel({ diff: taskDiff(''), structuralData: nothingChanged() })
+    await narrativeAnswered(qc)
+    expect(document.querySelector('.changes__narrative')).toBeNull()
+    expect(generateButtons()).toEqual([])
+  })
+
+  test('no changes and a stored narrative: both are shown, its steps are not buttons, nothing generates', async () => {
+    answerNarrative({ readingOrder: [{ ref: 'src/ui/a.ts', why: 'start here' }] })
+    renderPanel({ diff: taskDiff(''), structuralData: nothingChanged() })
+    const card = await screen.findByTestId('change-narrative')
+    expect(screen.getByText(/未修改任何文件|modified no files/)).toBeTruthy()
+    expect(within(card).getByText('STORED-OVERVIEW')).toBeTruthy()
+    expect(within(card).getByText('src/ui/a.ts')).toBeTruthy()
+    expect(within(card).queryByRole('button', { name: 'src/ui/a.ts' })).toBeNull()
+    expect(generateButtons()).toEqual([])
+  })
+
+  // The empty state passes the read state on by itself, apart from the panel's body.
+  test('no changes and a narrative that cannot be read: its card stays while it is read again', async () => {
+    const reads = holdNarrativeReads()
+    renderPanel({ diff: taskDiff(''), structuralData: nothingChanged() })
+    await waitFor(() => expect(reads).toHaveLength(1))
+    await act(async () => reads[0]?.reject(new Error('unreadable')))
+    const line = await screen.findByTestId('change-narrative-read-error')
+    const card = line.closest('.changes__narrative')
+
+    fireEvent.click(within(line).getByRole('button', { name: /重试|Retry/ }))
+    await waitFor(() => expect(screen.queryByTestId('change-narrative-read-error')).toBeNull())
+    expect(reads).toHaveLength(2)
+    expect(card).not.toBeNull()
+    expect(document.querySelector('.changes__narrative')).toBe(card)
+
+    // Never generated, and nothing to generate from: only now there is nothing to keep.
+    await act(async () => reads[1]?.resolve(null))
+    await waitFor(() => expect(document.querySelector('.changes__narrative')).toBeNull())
+  })
+
+  test.each([
+    ['digest-1', false],
+    ['digest-0', true],
+  ])(
+    'no changes: a narrative of %s against digest-1 is marked outdated: %s',
+    async (inputDigest, outdated) => {
+      answerNarrative({ inputDigest })
+      renderPanel({ diff: taskDiff(''), structuralData: nothingChanged() })
+      await screen.findByTestId('change-narrative')
+      expect(screen.queryByTestId('change-narrative-stale') !== null).toBe(outdated)
+      expect(generateButtons()).toEqual([])
+    },
+  )
+
+  // Without a text diff an empty list says nothing about the task: its worktree is gone, or its files are of a kind the
+  // structural analysis does not cover. It used to say that the task had modified no files.
+  test.each([
+    ['no-changes', /^(本次任务未修改任何文件。|This task modified no files\.)$/],
+    ['scratch-space', /临时空间|scratch space/],
+    [undefined, null],
+  ] as const)(
+    'nothing listed without a text diff: no claim about what the task did (hint: %s)',
+    (emptyHint, claim) => {
+      const data = structural({
+        files: [],
+        callChainAvailable: false,
+        ...(emptyHint === undefined ? {} : { emptyHint }),
+      })
+      const unlistable = /^(没有可列出的改动。|No changes can be listed\.)$/
+      const withDiff = claim ?? i18n.t('tasks.diffNoChanges')
+      const gone = renderPanel({ diff: undefined, structuralData: data })
+      expect(screen.getByText(unlistable)).toBeTruthy()
+      expect(screen.queryByText(withDiff)).toBeNull()
+      gone.unmount()
+
+      renderPanel({ diff: taskDiff(''), structuralData: data })
+      expect(screen.getByText(withDiff)).toBeTruthy()
+      expect(screen.queryByText(unlistable)).toBeNull()
+    },
+  )
 })
 
 /** The outline column defaults collapsed (2026-08-06 directive: 不常驻占位) —
@@ -419,6 +557,89 @@ describe('ChangeReviewPanel — drilldown gating + narrative states', () => {
     renderPanel({ structuralData: structural() })
     expect(await screen.findByRole('button', { name: /生成 AI 导读|Generate AI/ })).toBeTruthy()
   })
+
+  test('a stored narrative with the changes still there can be generated again (RFC-731)', async () => {
+    answerNarrative()
+    renderPanel({ structuralData: structural() })
+    const card = await screen.findByTestId('change-narrative')
+    expect(within(card).getByRole('button', { name: /^(重新生成|Regenerate)$/ })).toBeTruthy()
+  })
+
+  test.each([
+    ['digest-1', false],
+    ['digest-0', true],
+  ])(
+    'a narrative of %s against the digest-1 on the page is marked outdated: %s (RFC-731)',
+    async (inputDigest, outdated) => {
+      answerNarrative({ inputDigest })
+      renderPanel({ structuralData: structural() })
+      await screen.findByTestId('change-narrative')
+      expect(screen.queryByTestId('change-narrative-stale') !== null).toBe(outdated)
+    },
+  )
+
+  // The sentences are half of what a narrative says; the card shows only the other half, so nothing in the card's own
+  // tests would notice that they no longer reach the sidebar.
+  test.each<[string, (narrative: ChangeNarrative) => ChangeNarrativeStatus]>([
+    ['ready', (narrative) => ({ status: 'ready', narrative })],
+    [
+      'while another is generated',
+      (narrative) => ({ status: 'generating', startedAt: 2, narrative }),
+    ],
+    [
+      'after one that failed',
+      (narrative) => ({
+        status: 'ready',
+        narrative,
+        lastAttempt: { outcome: 'failed', code: 'narrative-run-failed', message: 'x', at: 2 },
+      }),
+    ],
+  ])(
+    'the sentence of a group is drawn in that group and in no other (RFC-731): %s',
+    async (_name, statusOf) => {
+      answerNarrative(
+        {
+          groups: [
+            { key: 'mod:ui', summary: 'SENTENCE-UI' },
+            { key: 'docs', summary: 'SENTENCE-DOCS' },
+          ],
+        },
+        statusOf,
+      )
+      renderPanel({ structuralData: structural() })
+      await screen.findByText('SENTENCE-UI')
+      const drawn = screen
+        .getAllByTestId('change-group')
+        .map((group) => [
+          group.querySelector('.changes__group-title')?.getAttribute('title'),
+          [...group.querySelectorAll('.changes__group-sentence')].map((line) => line.textContent),
+        ])
+      expect(Object.fromEntries(drawn)).toEqual({
+        'mod:core': [],
+        'mod:ui': ['SENTENCE-UI'],
+        docs: ['SENTENCE-DOCS'],
+      })
+    },
+  )
+
+  // The panel passes the read state on by itself; the card's own test cannot see it missing here.
+  test('a narrative that cannot be read says so, and its card stays while it is read again (RFC-731)', async () => {
+    const reads = holdNarrativeReads()
+    renderPanel({ structuralData: structural() })
+    await waitFor(() => expect(reads).toHaveLength(1))
+    await act(async () => reads[0]?.reject(new Error('unreadable')))
+    const line = await screen.findByTestId('change-narrative-read-error')
+    const card = line.closest('.changes__narrative')
+
+    fireEvent.click(within(line).getByRole('button', { name: /重试|Retry/ }))
+    await waitFor(() => expect(screen.queryByTestId('change-narrative-read-error')).toBeNull())
+    expect(reads).toHaveLength(2)
+    expect(card).not.toBeNull()
+    expect(document.querySelector('.changes__narrative')).toBe(card)
+
+    await act(async () => reads[1]?.resolve(null))
+    expect(await screen.findByRole('button', { name: /生成 AI 导读|Generate AI/ })).toBeTruthy()
+  })
 })
 
 describe('ChangeReviewPanel — survives-GC fallback', () => {
@@ -432,6 +653,51 @@ describe('ChangeReviewPanel — survives-GC fallback', () => {
     expandOutline()
     expect(screen.getByTestId('symbol-outline')).toBeTruthy()
     expect(screen.getByText(/文本 diff|text diff/i)).toBeTruthy()
+  })
+
+  // RFC-731 design §4: the worktree is gone, so generating is refused with 410; the stored narrative is still useful.
+  // Before, it was not even read without a text diff.
+  test('text diff missing: the stored narrative is shown and its steps select files; nothing generates', async () => {
+    const files: StructuralDiff['files'] = ['src/ui/a.ts', 'src/core/c.ts'].map((filePath) => ({
+      filePath,
+      lang: 'typescript',
+      status: 'ok',
+      edges: [],
+      impact: [],
+      changes: [
+        {
+          changeType: 'modified',
+          kind: 'method',
+          after: sym('A.run', 'method', filePath),
+          bodyChanged: true,
+        },
+      ],
+    }))
+    answerNarrative({
+      readingOrder: [
+        { ref: 'src/ui/a.ts', why: 'start here' },
+        { ref: 'src/core/c.ts', why: 'then here' },
+      ],
+    })
+    renderPanel({
+      diff: undefined,
+      structuralData: structural({ files, summary: computeSummary(files, []) }),
+    })
+    const card = await screen.findByTestId('change-narrative')
+    // Both ways, so that neither passes by being the file selected at first.
+    for (const ref of ['src/ui/a.ts', 'src/core/c.ts', 'src/ui/a.ts']) {
+      fireEvent.click(within(card).getByRole('button', { name: ref }))
+      const selected = fileSelectors().find((el) => el.getAttribute('aria-current') === 'true')
+      expect(selected?.getAttribute('title')).toBe(ref)
+    }
+    expect(generateButtons()).toEqual([])
+  })
+
+  test('text diff missing and never generated: no card and no button (RFC-731)', async () => {
+    const { qc } = renderPanel({ diff: undefined, structuralData: structural() })
+    await narrativeAnswered(qc)
+    expect(document.querySelector('.changes__narrative')).toBeNull()
+    expect(generateButtons()).toEqual([])
   })
 })
 

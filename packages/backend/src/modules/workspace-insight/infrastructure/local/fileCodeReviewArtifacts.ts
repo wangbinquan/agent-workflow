@@ -1,13 +1,13 @@
 // RFC-370 §10 V16 — standalone code-review artifacts: the RFC-083 / RFC-239
-// files under `<appHome>/structural-diffs/<taskId>/` (`<scope>[-<nodeRunId>].json`
-// and `narrative-task.json`). A structural diff file also records the terminal
-// generation it was computed in; files written before that carry none.
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+// files under `<appHome>/structural-diffs/<taskId>/`: `<scope>[-<nodeRunId>].json`,
+// and the `narrative-task.json` earlier versions left there (RFC-731: only read). A
+// structural diff file also records the terminal generation it was computed in;
+// files written before that carry none.
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import {
   changeNarrativeSchema,
   structuralDiffSchema,
-  type ChangeNarrative,
   type StructuralDiff,
 } from '@agent-workflow/shared'
 import { appHome } from '@/platform/configuration/installationPaths'
@@ -60,22 +60,12 @@ export function createFileCodeReviewArtifactStore(): CodeReviewArtifactStore {
         // storage is an optimization; a failure must not affect the live response.
       }
     },
-    async readNarrative(taskId) {
+    // RFC-731: written by versions before the `change_narratives` table (retirement: see the port).
+    async readLegacyNarrative(taskId) {
       const parsed = changeNarrativeSchema.safeParse(
         await readJson(join(taskDirectory(taskId), 'narrative-task.json')),
       )
       return parsed.success ? parsed.data : null
-    },
-    async writeNarrative(taskId, narrative: ChangeNarrative) {
-      await mkdir(taskDirectory(taskId), { recursive: true })
-      await writeFile(
-        join(taskDirectory(taskId), 'narrative-task.json'),
-        JSON.stringify(narrative),
-        'utf8',
-      )
-    },
-    async removeTask(taskId) {
-      await rm(taskDirectory(taskId), { recursive: true, force: true })
     },
   })
 }

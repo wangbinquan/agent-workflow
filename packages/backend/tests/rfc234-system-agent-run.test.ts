@@ -586,6 +586,125 @@ describe('runSystemAgent', () => {
     expect(r.stderrTail).toContain('api.example.com')
   })
 
+  // RFC-731: the start was kept and the end dropped, so a program that logs first and says last why it stopped lost its
+  // reason in every place that shows this text.
+  test('a long error output keeps its end, not its start', async () => {
+    const reason = 'FATAL: the last line says why it stopped'
+    // More than twice the cap, so the kept part was cut while the output still arrived, and again at the end.
+    const log = Array.from({ length: 400 }, (_, n) => `log line ${n} ${'错误x'.repeat(16)}`)
+    scopedEnv.set('MOCK_OPENCODE_ECHO_PROMPT', '1')
+    scopedEnv.set('MOCK_OPENCODE_EXIT_CODE', '1')
+    scopedEnv.set('MOCK_OPENCODE_STDERR', [...log, reason].join('\n'))
+    const r = await runSystemAgent(baseOpts(scratchParentDir(), wrapperFor(MOCK_OPENCODE)))
+    expect(r.status).toBe('exit-nonzero')
+    // As many whole lines as fit, the reason last.
+    const kept = r.stderrTail.split('\n').length - 2
+    expect(r.stderrTail).toBe(`${[...log.slice(-kept), reason].join('\n')}\n`)
+    const bytes = Buffer.byteLength(r.stderrTail, 'utf8')
+    expect(bytes).toBeLessThanOrEqual(8 * 1024)
+    expect(bytes + Buffer.byteLength(`${log.at(-kept - 1)}\n`, 'utf8')).toBeGreaterThan(8 * 1024)
+  })
+
+  // Half a line can start inside a color code: `1m` of `\u001b[31m` stays, and no later step can tell it from text.
+  test('a cut error output starts with a whole line, wherever the cut falls', async () => {
+    const reason = 'why it stopped'
+    const colored = `\u001b[31m${'x'.repeat(989)}\u001b[0m` // 998 bytes; 999 with its line end
+    scopedEnv.set('MOCK_OPENCODE_ECHO_PROMPT', '1')
+    scopedEnv.set('MOCK_OPENCODE_EXIT_CODE', '1')
+    // 8,192 bytes hold eight colored lines and a last line of 200 bytes. With a shorter last line the cut falls into the
+    // ninth line from the end; with 200 bytes right at the start of the eighth, which is whole and stays; with more it
+    // falls into the eighth line's color code.
+    for (const [last, whole] of [
+      [reason.length + 1, 8],
+      [200, 8],
+      [201, 7],
+      [203, 7],
+      [450, 7],
+    ] as const) {
+      const end = reason.padEnd(last - 1, '.')
+      // Ten: cut only at the end. Thirty: cut while the output arrives as well, and again at the end. Sixteen with the
+      // last line of 450 bytes: the last line is the one that goes over twice the cap, so the result is what the cut
+      // made while the output arrived, with no later cut to tidy it.
+      for (const count of [10, 16, 30]) {
+        scopedEnv.set('MOCK_OPENCODE_STDERR', [...Array(count).fill(colored), end].join('\n'))
+        const r = await runSystemAgent(baseOpts(scratchParentDir(), wrapperFor(MOCK_OPENCODE)))
+        expect(r.stderrTail).toBe(`${[...Array(whole).fill(colored), end].join('\n')}\n`)
+      }
+    }
+  })
+
+  // The reason can stand at the end of a line longer than the cap, with a short line after it (a color reset, an exit
+  // note). Starting with a whole line at any price would keep only that short line.
+  test('the end of a long line is kept when a short line follows it', async () => {
+    scopedEnv.set('MOCK_OPENCODE_ECHO_PROMPT', '1')
+    scopedEnv.set('MOCK_OPENCODE_EXIT_CODE', '1')
+    for (const after of ['\u001b[0m', 'exit status 1']) {
+      scopedEnv.set('MOCK_OPENCODE_STDERR', `${'x'.repeat(9_000)} REASON\n${after}`)
+      const r = await runSystemAgent(baseOpts(scratchParentDir(), wrapperFor(MOCK_OPENCODE)))
+      expect(r.stderrTail).toEndWith(`x REASON\n${after}\n`)
+      expect(Buffer.byteLength(r.stderrTail, 'utf8')).toBe(8 * 1024)
+    }
+  })
+
+  // Up to an eighth of the cap is given up for a whole first line; a longer piece of a line stays.
+  test('a piece of a line is dropped up to 1 KiB and kept beyond it', async () => {
+    const line = 'a'.repeat(1_499) // 1,500 bytes with its line end
+    scopedEnv.set('MOCK_OPENCODE_ECHO_PROMPT', '1')
+    scopedEnv.set('MOCK_OPENCODE_EXIT_CODE', '1')
+    // 8,192 bytes hold the last line, four whole lines, and a piece of the fifth: 1,024 bytes of it after a last line
+    // of 1,168 bytes, 1,025 after one of 1,167.
+    for (const [last, piece] of [
+      [1_168, ''],
+      [1_167, `${'a'.repeat(1_024)}\n`],
+    ] as const) {
+      const end = 'why it stopped'.padEnd(last - 1, '.')
+      scopedEnv.set('MOCK_OPENCODE_STDERR', [...Array(8).fill(line), end].join('\n'))
+      const r = await runSystemAgent(baseOpts(scratchParentDir(), wrapperFor(MOCK_OPENCODE)))
+      expect(r.stderrTail).toBe(`${piece}${[...Array(4).fill(line), end].join('\n')}\n`)
+    }
+  })
+
+  test('of one line longer than the cap the end is kept, cut between characters', async () => {
+    scopedEnv.set('MOCK_OPENCODE_ECHO_PROMPT', '1')
+    scopedEnv.set('MOCK_OPENCODE_EXIT_CODE', '1')
+    // The second one is followed by a blank line, which is not a line worth keeping instead.
+    for (const end of ['why it stopped', 'why it stopped\n  ']) {
+      scopedEnv.set('MOCK_OPENCODE_STDERR', `${'错误'.repeat(4_000)}${end}`)
+      const r = await runSystemAgent(baseOpts(scratchParentDir(), wrapperFor(MOCK_OPENCODE)))
+      expect(r.stderrTail).toEndWith(`错误${end}\n`)
+      expect(r.stderrTail).not.toContain('\ufffd')
+      const bytes = Buffer.byteLength(r.stderrTail, 'utf8')
+      expect(bytes).toBeLessThanOrEqual(8 * 1024)
+      expect(bytes).toBeGreaterThan(8 * 1024 - 3)
+    }
+  })
+
+  test('an error output within the cap comes back as it was, the last line end included', async () => {
+    const lines = ['  first line', 'second\tline', 'why it stopped  ']
+    // Exactly the cap, line ends included.
+    lines.push('x'.repeat(8 * 1024 - lines.join('\n').length - 2))
+    scopedEnv.set('MOCK_OPENCODE_ECHO_PROMPT', '1')
+    scopedEnv.set('MOCK_OPENCODE_EXIT_CODE', '1')
+    for (const given of [lines.slice(0, 3), lines]) {
+      scopedEnv.set('MOCK_OPENCODE_STDERR', given.join('\n'))
+      const r = await runSystemAgent(baseOpts(scratchParentDir(), wrapperFor(MOCK_OPENCODE)))
+      expect(r.stderrTail).toBe(`${given.join('\n')}\n`)
+    }
+    expect(Buffer.byteLength(`${lines.join('\n')}\n`)).toBe(8 * 1024)
+  })
+
+  test('a credential the cut falls into is masked, not left without its start', async () => {
+    const reason = 'FATAL: the last line says why it stopped'
+    scopedEnv.set('MOCK_OPENCODE_ECHO_PROMPT', '1')
+    scopedEnv.set('MOCK_OPENCODE_EXIT_CODE', '1')
+    // Cut while the output arrives (over twice the cap), and only at the end (between the cap and twice the cap).
+    for (const length of [20_000, 10_000]) {
+      scopedEnv.set('MOCK_OPENCODE_STDERR', `run --token ${'S'.repeat(length)}\n${reason}`)
+      const r = await runSystemAgent(baseOpts(scratchParentDir(), wrapperFor(MOCK_OPENCODE)))
+      expect(r.stderrTail).toBe(`run --token ‹redacted›\n${reason}\n`)
+    }
+  })
+
   test('ordered event sink observes stdout/stderr and settles independently', async () => {
     scopedEnv.set('MOCK_OPENCODE_ECHO_PROMPT', '1')
     scopedEnv.set('MOCK_OPENCODE_STDERR', 'runtime diagnostic')

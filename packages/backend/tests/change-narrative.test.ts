@@ -1,19 +1,24 @@
-import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 // RFC-395 II-pre：用户夹具改接生产 identity-access 运行时，保留原用例意图。
 // RFC-239 §3.2 — the change-narrative service. Locks:
 //  - member gate: owner / collaborator / non-member ADMIN may trigger; a plain
 //    non-member gets 403 (the daemon's change-narrative gate: the answer-rights role, design P1-5)
 //  - single-flight: concurrent triggers run ONE generation
-//  - success → persisted next to the structural artifact → GET serves 'ready'
+//  - success → the task's row holds the narrative → GET serves 'ready'
 //    with inputDigest === the diff's backend contentDigest
-//  - failure → 'failed' state, nothing persisted
-//  - deletion race: task deleted while the agent runs → no husk directory
+//  - failure → the row records why (code, text, time) and holds no narrative
+//  - deletion race: task deleted while the agent runs → its row goes with it, the
+//    late result updates nothing
 //  - unknown group keys in model output are pruned (lenient schema + key drift)
 //  - prompt is pure: carries node intents, never user ids (rfc099 isolation)
 //  - extractJsonObject / parseNumstatZ / computeContentDigest unit matrices
 //  - RFC-730: the narrative runs on task execution's narrative run (over the selected family) with the runtime frozen
 //    through runtime-management's system runtime snapshot; the task is read as its insight snapshot
+//  - RFC-731: narrative and generation state used to be a file and process memory, gone or wrong after a restart. The
+//    cases assert the task's row (`change_narratives`) and that nothing is written to the old file any more; the
+//    conditional updates, cancel, interruption and the old location are in `rfc731-change-narrative-record.test.ts`
+//  - RFC-731 (implementation gate): the rules that turn git's list and the structural diff into the input, the prompt's
+//    two limits, the digest a narrative is stored with and the runtime request could each be broken without a red case
 
 import type { AgentMaterialContentReference } from '@/modules/runtime-management/public/participants'
 import { composeLocalSystemAgentRunFamilySelection } from '@/bootstrap/runFamilyProviders'
@@ -25,6 +30,8 @@ import type {
   FrozenSystemRuntime,
   SystemRuntimeSnapshotParticipant,
 } from '@/modules/runtime-management/public/participants'
+import type { RepositoryRevisionContent } from '@/modules/source-control/public/participants'
+import type { TaskInsightSnapshot } from '@/modules/task-execution/public/types'
 import { createChangeNarrativeGeneration } from '@/modules/task-execution/infrastructure/changeNarrativeGeneration'
 import { composeSystemRuntimeSnapshotParticipant } from '@/modules/runtime-management/composition/systemRuntimeSnapshot'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -32,8 +39,18 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { triggerChangeNarrative as triggerSelectedNarrative } from '@/modules/workspace-insight/application/changeNarrative'
 import { createLogger } from '@/platform/logging/logger'
-import { computeSummary, type StructuralDiff, type Task } from '@agent-workflow/shared'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import {
+  computeSummary,
+  type ChangeGroupEntry,
+  type ChangeType,
+  type DependencyChange,
+  type FileStructuralDiff,
+  type StructuralDiff,
+  type SymbolChange,
+  type SymbolNode,
+  type Task,
+} from '@agent-workflow/shared'
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import {
   existsSync,
@@ -52,16 +69,21 @@ import {
   buildNarrativeInput as buildNarrativeInputWithPort,
   buildNarrativePrompt,
   extractJsonObject,
-  createChangeNarrativeState,
-  getChangeNarrativeStatus as getChangeNarrativeStatusInStore,
+  readChangeNarrativeStatus,
+  type ChangeNarrativeDeps as SelectedChangeNarrativeDeps,
 } from '../src/modules/workspace-insight/application/changeNarrative'
+import { createRunningNarratives } from '../src/modules/workspace-insight/application/changeNarrativeRuns'
+import type { ChangeNarrativeOutcome } from '../src/modules/workspace-insight/domain/changeNarrativeAttempt'
+import { composeChangeNarrativeRecords } from '../src/modules/workspace-insight/composition/changeNarrativeRecords'
 import { composeLocalCodeReviewArtifacts } from '../src/modules/workspace-insight/composition/codeReviewArtifacts'
-import { localCodeReviewReads } from './helpers/workspaceInsightReads'
+import { localCodeReviewReads, localRevisionContent } from './helpers/workspaceInsightReads'
 import { computeContentDigest } from '../src/modules/workspace-insight/domain/structuralDiff/digest'
 import { emptySystemAgentOutputEvidence } from '@/modules/task-execution/application/systemAgentRun'
 import type { SystemAgentRunResult } from '@/modules/task-execution/infrastructure/local/nativeSystemAgentRun'
 import { getTask } from './helpers/taskDetailRead'
-import { ForbiddenError } from '@/platform/errors/domainErrors'
+import { DomainError, ForbiddenError } from '@/platform/errors/domainErrors'
+import type { ApplicationWork, ApplicationWorkControl } from '@/platform/contracts/applicationWork'
+import { createApplicationWork } from '@/platform/background/applicationWork'
 import { taskActorRole } from './helpers/taskMembership'
 import { parseNumstatZ } from '../src/modules/source-control/infrastructure/local/gitRepository'
 import { runGit } from '../src/platform/execution/local/gitProcess'
@@ -69,6 +91,7 @@ import {
   triggerChangeNarrative,
   type NativeChangeNarrativeDeps as ChangeNarrativeDeps,
 } from './helpers/changeNarrativeSystemAgents'
+import { narrativeRow, settleAfterCase } from './helpers/changeNarrativeFixture'
 import { describeEachProvider } from './helpers/eachProvider'
 import { taskFixture, workflowFixture } from './helpers/model'
 import { resolveRuntimeByName } from './helpers/runtimeRegistryApplication'
@@ -97,10 +120,26 @@ function bindTo(runtimeBinding: AgentMaterialContentReference) {
   }
 }
 // RFC-453: the artifact store is a required parameter; these tests read the standalone appHome files.
-// RFC-547: the generation state belongs to the composed module; each test gets a fresh one (afterEach).
-let narrativeState = createChangeNarrativeState()
-const getChangeNarrativeStatus = (taskId: string) =>
-  getChangeNarrativeStatusInStore(narrativeState, taskId, composeLocalCodeReviewArtifacts())
+// RFC-731: the state is the task's row; the store only holds what earlier versions left.
+const getChangeNarrativeStatus = (db: PersistenceDb, taskId: string) =>
+  readChangeNarrativeStatus(
+    composeChangeNarrativeRecords(db),
+    composeLocalCodeReviewArtifacts(),
+    taskId,
+  )
+/** Where versions before RFC-731 stored the narrative. */
+const legacyNarrativeFile = (taskId: string) =>
+  join(home, 'structural-diffs', taskId, 'narrative-task.json')
+
+/** The admissions this case's generations run under. */
+let admissions: ApplicationWorkControl[] = []
+/** An admission of the case's own, emptied before the harness lets go of the database, however the case ends. */
+function caseWork(db: PersistenceDb): ApplicationWork {
+  const admission = createApplicationWork()
+  admissions.push(admission.control)
+  settleAfterCase(db, { held: [], work: [admission.control] })
+  return admission.work
+}
 
 let home: string
 beforeAll(() => {
@@ -108,12 +147,10 @@ beforeAll(() => {
 })
 beforeEach(() => {
   scopedEnv.set('AGENT_WORKFLOW_HOME', home)
+  admissions = []
 })
 afterAll(() => {
   rmSync(home, { recursive: true, force: true })
-})
-afterEach(() => {
-  narrativeState = createChangeNarrativeState()
 })
 
 const dirs: string[] = []
@@ -216,28 +253,16 @@ function okRun(json: unknown): SystemAgentRunResult {
 }
 
 /**
- * 等这条任务的导读生成**落定**（离开 `generating`）。
+ * 等本例发起的导读生成全部结束：等的是这几份准入排空，不是某个状态。
  *
- * 为什么不再用固定 sleep：`triggerChangeNarrative` 是 fire-and-forget 的，本文件
- * 此前一律 `await new Promise((r) => setTimeout(r, 50~80))` 之后就断言 `ready`。
- * 那个 80ms 是本机的经验值，在忙碌的 CI runner 上不够——2026-08-25 主干实撞：
- * `Backend tests (ubuntu-latest shard 3/4)` 红在
- * 「RFC-239 config: deps.runtimeName selects the per-feature runtime row」，
- * `Expected: "ready" / Received: "generating"`。这类红与提交者的改动毫无关系，
- * 只会让下一个人先花时间排除自己（本仓禁止「重跑就过了」当通过依据）。
- *
- * 轮询到终态而不是等一个猜出来的时长：快的时候更快，慢的时候不会假红。
+ * 为什么不用固定 sleep：`triggerChangeNarrative` 应答时模型还在跑，本文件最早一律睡 50～80ms 就断言 `ready`，在忙碌的
+ * CI 上不够（2026-08-25 主干实撞，`Expected: "ready" / Received: "generating"`）。
+ * 为什么不轮询状态（RFC-731）：任务删掉时行级联消失，状态立刻不再是 `generating`，迟到的写入却还没发生。
  */
-async function settleNarrative(taskId: string): Promise<void> {
-  const deadline = Date.now() + 10_000
-  for (;;) {
-    const status = await getChangeNarrativeStatus(taskId)
-    if (status?.status !== 'generating') return
-    if (Date.now() > deadline) {
-      throw new Error(`导读生成 10s 内没有落定，仍停在 generating（task=${taskId}）`)
-    }
-    await new Promise((r) => setTimeout(r, 10))
-  }
+async function settleNarrative(): Promise<void> {
+  expect(admissions.length).toBeGreaterThan(0)
+  for (const control of admissions)
+    expect(await control.drain(Date.now() + 10_000)).toEqual({ drained: true })
 }
 
 const GOOD_OUTPUT = {
@@ -322,8 +347,12 @@ describeEachProvider('triggerChangeNarrative', (harness) => {
   function deps(db: PersistenceDb, runFn: ChangeNarrativeDeps['runFn']): ChangeNarrativeDeps {
     const runtimes = runtimeRegistryPersistence(db)
     const base: ChangeNarrativeDeps = {
-      work: openApplicationWork(),
-      state: narrativeState,
+      work: caseWork(db),
+      records: composeChangeNarrativeRecords(db),
+      running: createRunningNarratives(),
+      now: Date.now,
+      pause: (ms) => Bun.sleep(ms),
+      log: createLogger('change-narrative-test'),
       workspace: localCodeReviewReads(createTaskInsightSnapshotQuery(db)),
       // RFC-674: as the daemon binds it (`bootstrap/daemonHttpComposition.ts`): no answer-rights role → 403.
       async requireMember(actor, taskId) {
@@ -409,9 +438,7 @@ describeEachProvider('triggerChangeNarrative', (harness) => {
     }
     await triggerSelectedNarrative(
       {
-        work: openApplicationWork(),
-        state: original.state,
-        workspace: original.workspace,
+        ...original,
         runtimes,
         runner: createChangeNarrativeGeneration({
           registry: original.registry,
@@ -421,8 +448,8 @@ describeEachProvider('triggerChangeNarrative', (harness) => {
       },
       world.task.id,
     )
-    await settleNarrative(world.task.id)
-    const ready = await getChangeNarrativeStatus(world.task.id)
+    await settleNarrative()
+    const ready = await getChangeNarrativeStatus(db, world.task.id)
     if (ready?.status !== 'ready')
       throw new Error(`expected selected narrative ready, got ${JSON.stringify(ready)}`)
     expect(requests).toHaveLength(1)
@@ -430,9 +457,15 @@ describeEachProvider('triggerChangeNarrative', (harness) => {
     expect(ready.narrative.overview).toBe(GOOD_OUTPUT.overview)
     expect(ready.narrative.groups.map((group) => group.key).sort()).toEqual(['code', 'docs'])
     expect(ready.narrative.inputDigest).toBe((await buildNarrativeInput(db, world.task)).digest)
-    expect(existsSync(join(home, 'structural-diffs', world.task.id, 'narrative-task.json'))).toBe(
-      true,
-    )
+    const row = await narrativeRow(db, world.task.id)
+    expect(row).toMatchObject({
+      attemptId: requests[0]?.observationDemand?.originalAttempt,
+      attemptState: 'done',
+      attemptErrorCode: null,
+      attemptError: null,
+    })
+    expect(JSON.parse(row?.narrativeJson ?? 'null')).toEqual(ready.narrative)
+    expect(existsSync(legacyNarrativeFile(world.task.id))).toBe(false)
   })
 
   // RFC-370 v0.6.27 hosted acceptance (2026-10-19): the narrative's attempt was
@@ -474,9 +507,7 @@ describeEachProvider('triggerChangeNarrative', (harness) => {
     const trigger = () =>
       triggerSelectedNarrative(
         {
-          work: openApplicationWork(),
-          state: original.state,
-          workspace: original.workspace,
+          ...original,
           runtimes: composeSystemRuntimeSnapshotParticipant(original.registry),
           runner: createChangeNarrativeGeneration({
             registry: original.registry,
@@ -493,11 +524,17 @@ describeEachProvider('triggerChangeNarrative', (harness) => {
         world.task.id,
       )
     await trigger()
-    await settleNarrative(world.task.id)
-    expect((await getChangeNarrativeStatus(world.task.id))?.status).toBe('failed')
+    await settleNarrative()
+    expect(await getChangeNarrativeStatus(db, world.task.id)).toMatchObject({
+      status: 'failed',
+      code: 'narrative-run-timeout',
+    })
     await trigger()
-    await settleNarrative(world.task.id)
-    expect((await getChangeNarrativeStatus(world.task.id))?.status).toBe('ready')
+    await settleNarrative()
+    const ready = await getChangeNarrativeStatus(db, world.task.id)
+    expect(ready?.status).toBe('ready')
+    // RFC-731: the failure before it is no longer told.
+    expect(ready).not.toHaveProperty('lastAttempt')
     expect(attempts).toHaveLength(2)
     expect(attempts[0]).not.toBe(attempts[1])
     const digest = (await buildNarrativeInput(db, world.task)).digest
@@ -506,38 +543,43 @@ describeEachProvider('triggerChangeNarrative', (harness) => {
 
   // RFC-730: the runtime is frozen where the bootstrap closure resolved it — when the generation starts — so a freeze
   // failure fails the generation (the POST still answers `generating`, GET then `failed`), and nothing runs.
-  test('a runtime freeze failure fails the generation, not the trigger', async () => {
-    const db = harness.db
-    const world = await seedWorld(db)
-    const original = deps(db, undefined)
-    let runs = 0
-    const state = await triggerSelectedNarrative(
-      {
-        work: openApplicationWork(),
-        state: original.state,
-        workspace: original.workspace,
-        runtimes: {
-          async freeze() {
-            throw new Error('runtime registry unavailable')
+  // RFC-731: a selection's own code is kept, anything else is the narrative's general one.
+  for (const [error, code] of [
+    [new Error('runtime registry unavailable'), 'narrative-failed'],
+    [new DomainError('runtime-disabled', 'runtime is disabled', 'conflict'), 'runtime-disabled'],
+  ] as const) {
+    test(`a runtime freeze failure fails the generation, not the trigger: ${code}`, async () => {
+      const db = harness.db
+      const world = await seedWorld(db)
+      let runs = 0
+      const state = await triggerSelectedNarrative(
+        {
+          ...deps(db, undefined),
+          runtimes: {
+            async freeze() {
+              throw error
+            },
+          },
+          runner: {
+            async run() {
+              runs += 1
+              return { ok: true, text: '{}' }
+            },
           },
         },
-        runner: {
-          async run() {
-            runs += 1
-            return { ok: true, text: '{}' }
-          },
-        },
-      },
-      world.task.id,
-    )
-    expect(state.status).toBe('generating')
-    await settleNarrative(world.task.id)
-    expect(await getChangeNarrativeStatus(world.task.id)).toEqual({
-      status: 'failed',
-      message: 'runtime registry unavailable',
+        world.task.id,
+      )
+      expect(state.status).toBe('generating')
+      await settleNarrative()
+      expect(await getChangeNarrativeStatus(db, world.task.id)).toEqual({
+        status: 'failed',
+        code,
+        message: error.message,
+        at: expect.any(Number),
+      })
+      expect(runs).toBe(0)
     })
-    expect(runs).toBe(0)
-  })
+  }
 
   test('member gate: owner/collaborator/non-member admin pass, outsider 403', async () => {
     const db = harness.db
@@ -551,32 +593,37 @@ describeEachProvider('triggerChangeNarrative', (harness) => {
       /only task members/,
     )
     expect(calls.length).toBe(0)
+    expect(await narrativeRow(db, w.task.id)).toBeNull()
     const state = await triggerChangeNarrative(deps(db, runFn), w.task.id, w.collaborator)
     expect(state.status).toBe('generating')
     // wait for the async generation to settle, then admin can re-trigger
-    await settleNarrative(w.task.id)
-    const ready = await getChangeNarrativeStatus(w.task.id)
+    await settleNarrative()
+    const ready = await getChangeNarrativeStatus(db, w.task.id)
     expect(ready?.status).toBe('ready')
     const again = await triggerChangeNarrative(deps(db, runFn), w.task.id, w.admin)
     expect(again.status).toBe('generating')
+    await settleNarrative()
+    expect(calls).toHaveLength(2)
   })
 
   test('single-flight: concurrent triggers share one generation', async () => {
     const db = harness.db
     const w = await seedWorld(db)
     let runs = 0
+    // Held until both have answered: a run that ended before the second request came would let it start another.
+    const answered = Promise.withResolvers<void>()
     const runFn: ChangeNarrativeDeps['runFn'] = async () => {
       runs += 1
-      await new Promise((r) => setTimeout(r, 30))
+      await answered.promise
       return okRun(GOOD_OUTPUT)
     }
     const [a, b] = await Promise.all([
       triggerChangeNarrative(deps(db, runFn), w.task.id, w.owner),
       triggerChangeNarrative(deps(db, runFn), w.task.id, w.owner),
-    ])
+    ]).finally(() => answered.resolve())
     expect(a.status).toBe('generating')
     expect(b.startedAt).toBe(a.startedAt)
-    await settleNarrative(w.task.id)
+    await settleNarrative()
     expect(runs).toBe(1)
   })
 
@@ -589,8 +636,8 @@ describeEachProvider('triggerChangeNarrative', (harness) => {
       return okRun(GOOD_OUTPUT)
     }
     await triggerChangeNarrative(deps(db, runFn), w.task.id, w.owner)
-    await settleNarrative(w.task.id)
-    const status = await getChangeNarrativeStatus(w.task.id)
+    await settleNarrative()
+    const status = await getChangeNarrativeStatus(db, w.task.id)
     if (status?.status !== 'ready') throw new Error(`expected ready, got ${JSON.stringify(status)}`)
     // digest equality with the backend structural response
     const input = await buildNarrativeInput(db, w.task)
@@ -601,31 +648,46 @@ describeEachProvider('triggerChangeNarrative', (harness) => {
     // prompt: node intent present, owner user id NEVER present
     expect(seenPrompt).toContain('实现功能 X')
     expect(seenPrompt).not.toContain(w.owner.user.id)
-    // persisted on disk under the structural-diffs family
-    expect(existsSync(join(home, 'structural-diffs', w.task.id, 'narrative-task.json'))).toBe(true)
+    // RFC-731: stored in the task's row, no longer on disk under the structural-diffs family
+    const row = await narrativeRow(db, w.task.id)
+    expect(row).toMatchObject({ attemptState: 'done', attemptFinishedAt: expect.any(Number) })
+    expect(JSON.parse(row?.narrativeJson ?? 'null')).toEqual(status.narrative)
+    expect(existsSync(legacyNarrativeFile(w.task.id))).toBe(false)
   })
 
-  test('failure → failed state, nothing persisted', async () => {
+  test('failure → failed state; the row records why and holds no narrative', async () => {
     const db = harness.db
     const w = await seedWorld(db)
     const runFn: ChangeNarrativeDeps['runFn'] = async () => {
       throw new Error('boom')
     }
     await triggerChangeNarrative(deps(db, runFn), w.task.id, w.owner)
-    await settleNarrative(w.task.id)
-    const status = await getChangeNarrativeStatus(w.task.id)
-    expect(status?.status).toBe('failed')
-    expect(existsSync(join(home, 'structural-diffs', w.task.id, 'narrative-task.json'))).toBe(false)
+    await settleNarrative()
+    const row = await narrativeRow(db, w.task.id)
+    expect(row).toMatchObject({
+      attemptState: 'failed',
+      attemptErrorCode: 'narrative-failed',
+      attemptError: 'boom',
+      narrativeJson: null,
+    })
+    expect(await getChangeNarrativeStatus(db, w.task.id)).toEqual({
+      status: 'failed',
+      code: 'narrative-failed',
+      message: 'boom',
+      at: row!.attemptFinishedAt!,
+    })
+    expect(existsSync(legacyNarrativeFile(w.task.id))).toBe(false)
   })
 
   test('RFC-730: a run that did not finish ok shows its status and the runtime’s error text', async () => {
     const db = harness.db
-    for (const [outcome, message] of [
+    for (const [outcome, code, message] of [
       [
         { status: 'result-error', resultError: 'model refused' },
+        'narrative-run-failed',
         'narrative agent run failed: result-error (model refused)',
       ],
-      [{ status: 'timeout' }, 'narrative agent run failed: timeout'],
+      [{ status: 'timeout' }, 'narrative-run-timeout', 'narrative agent run failed: timeout'],
     ] as const) {
       const w = await seedWorld(db)
       await triggerChangeNarrative(
@@ -633,15 +695,22 @@ describeEachProvider('triggerChangeNarrative', (harness) => {
         w.task.id,
         w.owner,
       )
-      await settleNarrative(w.task.id)
-      expect(await getChangeNarrativeStatus(w.task.id)).toEqual({ status: 'failed', message })
+      await settleNarrative()
+      expect(await getChangeNarrativeStatus(db, w.task.id)).toEqual({
+        status: 'failed',
+        code,
+        message,
+        at: expect.any(Number),
+      })
     }
   })
 
-  test('deletion race: task deleted mid-run leaves no husk directory', async () => {
+  test('deletion race: a task deleted mid-run takes its row; the late result brings nothing back', async () => {
     const db = harness.db
     const w = await seedWorld(db)
+    const stateWhileRunning: (string | undefined)[] = []
     const runFn: ChangeNarrativeDeps['runFn'] = async () => {
+      stateWhileRunning.push((await narrativeRow(db, w.task.id))?.attemptState)
       const { taskCollaborators } = tablesOf(db)
       const { tasks } = tablesOf(db)
       await db.delete(taskCollaborators).where(eq(taskCollaborators.taskId, w.task.id))
@@ -649,7 +718,10 @@ describeEachProvider('triggerChangeNarrative', (harness) => {
       return okRun(GOOD_OUTPUT)
     }
     await triggerChangeNarrative(deps(db, runFn), w.task.id, w.owner)
-    await settleNarrative(w.task.id)
+    await settleNarrative()
+    expect(stateWhileRunning).toEqual(['running'])
+    expect(await getTask(db, w.task.id)).toBeNull()
+    expect(await narrativeRow(db, w.task.id)).toBeNull()
     expect(existsSync(join(home, 'structural-diffs', w.task.id))).toBe(false)
   })
 
@@ -674,13 +746,13 @@ describeEachProvider('triggerChangeNarrative', (harness) => {
       w.task.id,
       w.owner,
     )
-    await settleNarrative(w.task.id)
+    await settleNarrative()
     expect(seen.protocol).toBe('claude-code')
     expect(seen.model).toBe('claude-sonnet-5')
-    expect((await getChangeNarrativeStatus(w.task.id))?.status).toBe('ready')
+    expect((await getChangeNarrativeStatus(db, w.task.id))?.status).toBe('ready')
   })
 
-  test('nothing to narrate → 409', async () => {
+  test('nothing to narrate → 409, and no row', async () => {
     const db = harness.db
     const w = await seedWorld(db)
     // reset the worktree to clean (no changes)
@@ -693,6 +765,7 @@ describeEachProvider('triggerChangeNarrative', (harness) => {
         w.owner,
       ),
     ).rejects.toThrow(/changed no files/)
+    expect(await narrativeRow(db, w.task.id)).toBeNull()
   })
 
   for (const mode of [
@@ -758,9 +831,7 @@ describeEachProvider('triggerChangeNarrative', (harness) => {
         }
       await triggerSelectedNarrative(
         {
-          work: openApplicationWork(),
-          state: original.state,
-          workspace: original.workspace,
+          ...original,
           runtimes: composeSystemRuntimeSnapshotParticipant(original.registry),
           runner: createChangeNarrativeGeneration({
             registry: original.registry,
@@ -771,12 +842,13 @@ describeEachProvider('triggerChangeNarrative', (harness) => {
         },
         world.task.id,
       )
-      await settleNarrative(world.task.id)
-      const state = await getChangeNarrativeStatus(world.task.id)
+      await settleNarrative()
+      const state = await getChangeNarrativeStatus(db, world.task.id)
       if (mode === 'runtime-failure') {
         expect(state?.status).toBe('failed')
         if (state?.status !== 'failed') throw new Error('original Narrative failure was lost')
         expect(state.message).toBe('narrative agent run failed: exit-nonzero')
+        expect(state.code).toBe('narrative-run-failed')
       } else {
         expect(state?.status).toBe('ready')
         if (state?.status !== 'ready')
@@ -811,5 +883,354 @@ describeEachProvider('buildNarrativePrompt', (harness) => {
     expect(prompt).toContain('# Change groups')
     expect(prompt).toContain('## code')
     expect(prompt).toContain('Respond with ONE JSON object')
+  })
+})
+
+// The rules below need exact git entries and structural facts, some of which a real repository cannot be made to give on
+// purpose (a manifest only the dependency changes name, an empty digest), so both sides are stated: git's answer, and the
+// stored diff a finished task is served from. No database.
+
+const FINISHED_TASK: TaskInsightSnapshot = {
+  taskId: 'stated-task',
+  status: 'done',
+  spaceKind: 'repo',
+  generation: '2',
+  worktreePath: '',
+  baseCommit: 'base',
+  repos: [{ mountPath: '', worktreePath: '', baseCommit: 'base' }],
+}
+
+type GitEntry = Awaited<ReturnType<RepositoryRevisionContent['changes']>>['entries'][number]
+
+interface StatedChange {
+  /** What git enumerates; `lines` absent = git counted none (a binary file). */
+  readonly git: readonly (GitEntry & {
+    readonly lines?: readonly [added: number, removed: number]
+  })[]
+  readonly files?: readonly FileStructuralDiff[]
+  readonly dependencyChanges?: DependencyChange[]
+  readonly contentDigest?: string
+}
+
+function statedReads(change: StatedChange) {
+  const diff: StructuralDiff = {
+    scope: 'task',
+    taskId: FINISHED_TASK.taskId,
+    fromRef: 'base',
+    toRef: 'WORKTREE',
+    engine: 'baseline',
+    status: 'ok',
+    files: [...(change.files ?? [])],
+    dependencyChanges: change.dependencyChanges ?? [],
+    impact: [],
+    classEdges: [],
+    summary: computeSummary([], []),
+    contentDigest: change.contentDigest ?? 'stated-digest',
+  }
+  return localCodeReviewReads(
+    { find: async () => FINISHED_TASK },
+    {
+      content: {
+        bind: (workspaceRef) => ({
+          ...localRevisionContent.bind(workspaceRef),
+          presence: async () => 'git',
+          changes: async () => ({
+            entries: change.git.map(({ lines: _lines, ...entry }) => entry),
+            lineStats: new Map(
+              change.git.flatMap(({ path, lines }) =>
+                lines === undefined ? [] : [[path, { added: lines[0], removed: lines[1] }]],
+              ),
+            ),
+          }),
+        }),
+      },
+      artifacts: {
+        readStructuralDiff: async () => diff,
+        writeStructuralDiff: async () => undefined,
+        readLegacyNarrative: async () => null,
+      },
+    },
+  )
+}
+
+const statedInput = (change: StatedChange) =>
+  buildNarrativeInputWithPort(statedReads(change), FINISHED_TASK)
+
+/** The input's files by path, whichever group each is in. */
+async function statedEntries(change: StatedChange): Promise<Record<string, ChangeGroupEntry>> {
+  const { groups } = await statedInput(change)
+  return Object.fromEntries(groups.flatMap((g) => g.files.map((file) => [file.filePath, file])))
+}
+
+function structuralFile(
+  filePath: string,
+  changes: SymbolChange[],
+  patch: Partial<FileStructuralDiff> = {},
+): FileStructuralDiff {
+  return { filePath, lang: 'typescript', status: 'ok', changes, edges: [], impact: [], ...patch }
+}
+
+/** A changed method. Its visibility decides the severity: removing a public one breaks, an unknown one is a risk. */
+function symbolChange(
+  changeType: ChangeType,
+  name: string,
+  visibility?: SymbolNode['visibility'],
+): SymbolChange {
+  const node: SymbolNode = {
+    id: `${name}:method`,
+    kind: 'method',
+    name,
+    qualifiedName: name,
+    lang: 'typescript',
+    filePath: 'x.ts',
+    confidence: 'extracted',
+    ...(visibility === undefined ? {} : { visibility }),
+  }
+  return {
+    changeType,
+    kind: 'method',
+    ...(changeType === 'added' ? {} : { before: node }),
+    ...(changeType === 'removed' ? {} : { after: node }),
+  }
+}
+
+describe('buildNarrativeInput: what git and the structural diff say about one file', () => {
+  test('a pure move is a rename without a content change: symbols decide for an analyzed file, lines for any other', async () => {
+    const change = [symbolChange('modified', 'm')]
+    const files = await statedEntries({
+      git: [
+        // The symbols decide even where the lines say otherwise.
+        { path: 'same.ts', oldPath: 'old/same.ts', status: 'R', lines: [1, 1] },
+        { path: 'edited.ts', oldPath: 'old/edited.ts', status: 'R', lines: [0, 0] },
+        { path: 'not-moved.ts', status: 'M', lines: [0, 0] },
+        { path: 'same.md', oldPath: 'old/same.md', status: 'R', lines: [0, 0] },
+        { path: 'grown.md', oldPath: 'old/grown.md', status: 'R', lines: [1, 0] },
+        { path: 'shrunk.md', oldPath: 'old/shrunk.md', status: 'R', lines: [0, 1] },
+        { path: 'uncounted.md', oldPath: 'old/uncounted.md', status: 'R' },
+        { path: 'mode-only.md', status: 'M', lines: [0, 0] },
+      ],
+      files: [
+        structuralFile('same.ts', []),
+        structuralFile('edited.ts', change),
+        structuralFile('not-moved.ts', []),
+      ],
+    })
+    expect(
+      Object.fromEntries(Object.values(files).map((file) => [file.filePath, file.pureMove])),
+    ).toEqual({
+      'same.ts': true,
+      'edited.ts': false,
+      'not-moved.ts': false,
+      'same.md': true,
+      'grown.md': false,
+      'shrunk.md': false,
+      'uncounted.md': false,
+      'mode-only.md': false,
+    })
+  })
+
+  test('symbols are counted by their change type; a moved one counts as renamed', async () => {
+    const types: [ChangeType, number][] = [
+      ['added', 1],
+      ['modified', 2],
+      ['removed', 3],
+      ['renamed', 4],
+      ['moved', 5],
+    ]
+    const changes = types.flatMap(([type, count]) =>
+      Array.from({ length: count }, (_, n) => symbolChange(type, `${type}${n}`)),
+    )
+    const files = await statedEntries({
+      git: [{ path: 'a.ts', status: 'M', lines: [9, 9] }],
+      files: [structuralFile('a.ts', changes)],
+    })
+    expect(files['a.ts']?.symbolCounts).toEqual({ added: 1, modified: 2, removed: 3, renamed: 9 })
+  })
+
+  test('without line counts a file is binary, a deleted one is not; one the analysis skipped as binary is', async () => {
+    const files = await statedEntries({
+      git: [
+        { path: 'deleted.dat', status: 'D' },
+        { path: 'changed.dat', status: 'M' },
+        { path: 'added.dat', status: 'A' },
+        { path: 'counted.dat', status: 'M', lines: [1, 0] },
+        { path: 'skipped.dat', status: 'M', lines: [1, 0] },
+      ],
+      files: [structuralFile('skipped.dat', [], { lang: 'unknown', status: 'skipped-binary' })],
+    })
+    expect(
+      Object.fromEntries(Object.values(files).map((file) => [file.filePath, file.kind])),
+    ).toEqual({
+      'deleted.dat': 'other',
+      'changed.dat': 'binary',
+      'added.dat': 'binary',
+      'counted.dat': 'other',
+      'skipped.dat': 'binary',
+    })
+  })
+
+  test('a renamed file carries its old path; a file without one does not have the field', async () => {
+    const files = await statedEntries({
+      git: [
+        { path: 'new.md', oldPath: 'old.md', status: 'R', lines: [1, 0] },
+        { path: 'plain.md', status: 'M', lines: [1, 0] },
+      ],
+    })
+    expect(files['new.md']?.renamedFrom).toBe('old.md')
+    expect(files['plain.md']).not.toHaveProperty('renamedFrom')
+  })
+
+  test('breaking and risky changes are each counted as what they are', async () => {
+    const files = await statedEntries({
+      git: [{ path: 'a.ts', status: 'M', lines: [0, 9] }],
+      files: [
+        structuralFile('a.ts', [
+          symbolChange('removed', 'open', 'public'),
+          symbolChange('removed', 'unknown1'),
+          symbolChange('removed', 'unknown2'),
+          symbolChange('added', 'safe', 'public'),
+        ]),
+      ],
+    })
+    expect(files['a.ts']?.severity).toEqual({ breaking: 1, risky: 2 })
+  })
+
+  test('a manifest is a file the dependency changes name, or one with the name of a known manifest', async () => {
+    const files = await statedEntries({
+      git: [
+        { path: 'build/versions.toml', status: 'M', lines: [1, 0] },
+        { path: 'app/package.json', status: 'M', lines: [1, 0] },
+        { path: 'app/settings.json', status: 'M', lines: [1, 0] },
+      ],
+      dependencyChanges: [
+        {
+          ecosystem: 'gradle',
+          packageName: 'okio',
+          changeType: 'added',
+          viaManifest: true,
+          viaImport: false,
+          manifestPath: 'build/versions.toml',
+        },
+        // Found through an import: it names no manifest.
+        {
+          ecosystem: 'npm',
+          packageName: 'zod',
+          changeType: 'added',
+          viaManifest: false,
+          viaImport: true,
+        },
+      ],
+    })
+    expect(
+      Object.fromEntries(Object.values(files).map((file) => [file.filePath, file.kind])),
+    ).toEqual({
+      'build/versions.toml': 'deps',
+      'app/package.json': 'deps',
+      'app/settings.json': 'config',
+    })
+  })
+})
+
+describe('buildNarrativePrompt: its two limits', () => {
+  test("a group's file sample is its first twelve files", async () => {
+    const paths = Array.from({ length: 13 }, (_, n) => `doc-${String(n + 1).padStart(2, '0')}.md`)
+    const input = await statedInput({
+      git: paths.map((path) => ({ path, status: 'M', lines: [1, 0] })),
+    })
+    // One group, in the order of the paths.
+    expect(input.groups.map((g) => g.files.map((file) => file.filePath))).toEqual([paths])
+    const prompt = buildNarrativePrompt({ name: 'limits', nodeIntents: [] }, input)
+    const sample = prompt.split('\n').find((line) => line.startsWith('files sample: '))
+    expect(sample).toBe(`files sample: ${paths.slice(0, 12).join(', ')}`)
+  })
+
+  test('a prompt of 30,000 characters stays whole; a longer one is cut to that length', async () => {
+    const input = await statedInput({ git: [{ path: 'a.md', status: 'M', lines: [1, 0] }] })
+    const promptNamed = (name: string) => buildNarrativePrompt({ name, nodeIntents: [] }, input)
+    const around = promptNamed('').length
+    const whole = promptNamed('n'.repeat(30_000 - around))
+    expect(whole).toHaveLength(30_000)
+    expect(whole).toEndWith('(Chinese task → Chinese prose).')
+    const cut = promptNamed('n'.repeat(30_000 - around + 5))
+    expect(cut).toBe(whole.replace('# Task\nname: ', '# Task\nname: nnnnn').slice(0, 30_000))
+  })
+})
+
+describe('a generation: what it hands on and what it stores', () => {
+  /** One generation over a stated change; the runtime request it made and the end it recorded. */
+  async function generated(
+    change: Partial<StatedChange>,
+    names: Pick<SelectedChangeNarrativeDeps, 'runtimeName' | 'defaultRuntime'> = {},
+  ) {
+    const { work, control } = createApplicationWork()
+    const selections: Parameters<SystemRuntimeSnapshotParticipant['freeze']>[0][] = []
+    const outcomes: ChangeNarrativeOutcome[] = []
+    await triggerSelectedNarrative(
+      {
+        workspace: statedReads({
+          git: [{ path: 'a.md', status: 'M', lines: [1, 0] }],
+          ...change,
+        }),
+        records: {
+          read: async () => null,
+          claim: async () => ({ kind: 'claimed' }),
+          async finish(_taskId, _attemptId, outcome) {
+            outcomes.push(outcome)
+            return true
+          },
+          cancel: async () => null,
+          interruptRunning: async () => 0,
+        },
+        running: createRunningNarratives(),
+        runtimes: {
+          async freeze(selection) {
+            selections.push(selection)
+            return {
+              purpose: 'change-narrative',
+              name: 'opencode',
+              protocol: 'opencode',
+              model: null,
+              isSandbox: false,
+              configDir: { env: 'OPENCODE_CONFIG_DIR', name: '.opencode' },
+            }
+          },
+        },
+        runner: { run: async () => ({ ok: true, text: JSON.stringify(GOOD_OUTPUT) }) },
+        work,
+        now: () => 1,
+        pause: async () => undefined,
+        log: createLogger('change-narrative-test'),
+        ...names,
+      },
+      FINISHED_TASK.taskId,
+    )
+    expect(await control.drain(Date.now() + 10_000)).toEqual({ drained: true })
+    expect(outcomes).toHaveLength(1)
+    return { selections, outcome: outcomes[0]! }
+  }
+
+  test("the narrative keeps its input's digest; an empty one is stored as 'unknown'", async () => {
+    for (const [contentDigest, inputDigest] of [
+      ['digest-7', 'digest-7'],
+      ['', 'unknown'],
+    ] as const) {
+      const { outcome } = await generated({ contentDigest })
+      expect(outcome).toMatchObject({ state: 'done', narrative: { inputDigest } })
+    }
+  })
+
+  test("the runtime request carries the feature's runtime and the default one, each null when unset", async () => {
+    for (const [names, expected] of [
+      [{}, { runtimeName: null, defaultRuntime: null }],
+      [{ runtimeName: 'own' }, { runtimeName: 'own', defaultRuntime: null }],
+      [{ defaultRuntime: 'usual' }, { runtimeName: null, defaultRuntime: 'usual' }],
+      [
+        { runtimeName: 'own', defaultRuntime: 'usual' },
+        { runtimeName: 'own', defaultRuntime: 'usual' },
+      ],
+    ] as const) {
+      const { selections } = await generated({}, names)
+      expect(selections).toEqual([{ purpose: 'change-narrative', ...expected }])
+    }
   })
 })

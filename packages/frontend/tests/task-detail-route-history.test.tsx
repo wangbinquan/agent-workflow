@@ -15,7 +15,13 @@ import {
   createRouter,
 } from '@tanstack/react-router'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import type { NodeRun, Task } from '@agent-workflow/shared'
+import type { ComponentProps } from 'react'
+import {
+  computeSummary,
+  type NodeRun,
+  type StructuralDiff,
+  type Task,
+} from '@agent-workflow/shared'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const actorState = vi.hoisted(() => ({
@@ -25,6 +31,8 @@ const actorState = vi.hoisted(() => ({
   requestAllowed: true,
   refetch: vi.fn(),
 }))
+/** RFC-731: the one case below that needs the real changes panel turns this on. */
+const changesPanel = vi.hoisted(() => ({ real: false }))
 
 vi.mock('@/hooks/useTaskSync', () => ({ useTaskSync: vi.fn() }))
 vi.mock('@/hooks/useActor', () => ({
@@ -108,9 +116,17 @@ vi.mock('@/components/TaskOutputPanel', () => ({
 vi.mock('@/components/WorktreeFilesPanel', () => ({
   WorktreeFilesPanel: () => <div data-testid="worktree-files-stub" />,
 }))
-vi.mock('@/components/changes/ChangeReviewPanel', () => ({
-  ChangeReviewPanel: () => <div data-testid="change-review-stub" />,
-}))
+vi.mock('@/components/changes/ChangeReviewPanel', async (importOriginal) => {
+  const actual = await importOriginal<{ ChangeReviewPanel: typeof RealChangeReviewPanel }>()
+  return {
+    ChangeReviewPanel: (props: ComponentProps<typeof RealChangeReviewPanel>) =>
+      changesPanel.real ? (
+        <actual.ChangeReviewPanel {...props} />
+      ) : (
+        <div data-testid="change-review-stub" />
+      ),
+  }
+})
 vi.mock('@/components/workgroup/room/WorkgroupRoom', () => ({
   WorkgroupRoom: ({ taskId }: { taskId: string }) => (
     <div data-testid={`workgroup-room-${taskId}`} />
@@ -121,6 +137,7 @@ vi.mock('@/components/workgroup/DynamicWorkflowPanel', () => ({
 }))
 
 import '../src/i18n'
+import type { ChangeReviewPanel as RealChangeReviewPanel } from '../src/components/changes/ChangeReviewPanel'
 import { Route as TaskDetailRoute } from '../src/routes/tasks.detail'
 import { workgroupRoomKey, type WorkgroupRoomResponse } from '../src/lib/workgroup-room'
 import { setBaseUrl, setToken } from '../src/stores/auth'
@@ -228,14 +245,16 @@ function dynamicRoom(
   } as unknown as WorkgroupRoomResponse
 }
 
-function primeTask(qc: QueryClient, row: Task, primeNodeRuns = true): void {
+function primeTask(qc: QueryClient, row: Task, primeNodeRuns = true, primeDiff = true): void {
   qc.setQueryData(['tasks', row.id], row)
   if (primeNodeRuns) qc.setQueryData(['tasks', row.id, 'node-runs'], { runs: [], outputs: [] })
-  qc.setQueryData(['tasks', row.id, 'diff'], {
-    diff: '',
-    baseCommit: row.baseCommit,
-    truncated: false,
-  })
+  if (primeDiff) {
+    qc.setQueryData(['tasks', row.id, 'diff'], {
+      diff: '',
+      baseCommit: row.baseCommit,
+      truncated: false,
+    })
+  }
   qc.setQueryData(['task-questions', row.id], [])
   qc.setQueryData(['task-clarify-directives', row.id], {})
   qc.setQueryData(['tasks', 'children', row.id], [])
@@ -290,14 +309,21 @@ function installFetch(
 function renderTaskRoute(
   initialEntry: string,
   rows: Task[],
-  options: { room?: WorkgroupRoomResponse; staleTime?: number; primeNodeRuns?: boolean } = {},
+  options: {
+    room?: WorkgroupRoomResponse
+    staleTime?: number
+    primeNodeRuns?: boolean
+    primeDiff?: boolean
+  } = {},
 ) {
   const qc = new QueryClient({
     defaultOptions: {
       queries: { retry: false, staleTime: options.staleTime ?? Number.POSITIVE_INFINITY },
     },
   })
-  for (const row of rows) primeTask(qc, row, options.primeNodeRuns ?? true)
+  for (const row of rows) {
+    primeTask(qc, row, options.primeNodeRuns ?? true, options.primeDiff ?? true)
+  }
   if (options.room !== undefined) {
     qc.setQueryData(workgroupRoomKey(options.room.taskId), options.room)
   }
@@ -371,11 +397,13 @@ beforeEach(() => {
   actorState.fetchStatus = 'idle'
   actorState.requestAllowed = true
   actorState.refetch.mockReset()
+  changesPanel.real = false
   setBaseUrl('http://daemon.test')
   setToken('tok')
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   cleanup()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
@@ -631,6 +659,287 @@ describe('/tasks/$id rendered URL-backed panels', () => {
       expectActivePanel('changes')
     })
     expect(screen.getByTestId('change-review-stub')).toBeTruthy()
+  })
+
+  // RFC-731 design §4 (AC-6, AC-7): a finished task whose changes can no longer be computed still shows its narrative.
+  // `/diff` never gets data then, so asking again every 6 s turned the pane into its loading state each time and
+  // unmounted the card: it flickered, and a refusal shown on it or its fold was lost. "Still there after 6 s" proves
+  // nothing — a card that flickered is back by then — hence the request count and the DOM node itself.
+  const goneRepo = (repoIndex: number, name: string): Task['repos'][number] => ({
+    repoIndex,
+    repoPath: `/repo/${name}`,
+    repoUrl: null,
+    cachedRepoId: null,
+    baseBranch: 'main',
+    branch: `task/${name}`,
+    workingBranch: null,
+    baseCommit: `base-${name}`,
+    worktreePath: `/worktree/gone/${name}`,
+    worktreeDirName: name,
+    mountPath: name,
+    subdir: '',
+    readonly: false,
+    readonlyDirtyCount: null,
+    hasSubmodules: null,
+    submoduleInitOk: null,
+    submoduleInitError: null,
+  })
+  const GONE = { worktreePath: '/worktree/gone', baseCommit: 'abc123' } satisfies Partial<Task>
+
+  /** Read on every request, so a case can change what the server answers from then on. */
+  type ChangesServer = {
+    row: Task
+    /** What both change queries are refused with; null: they have content. */
+    refusal: { status: number; code: string } | null
+    structural?: StructuralDiff
+  }
+
+  function serveChanges(server: ChangesServer) {
+    const id = server.row.id
+    const fetchSpy = installFetch((path) => {
+      const { row, refusal, structural } = server
+      if (path === `/api/tasks/${row.id}`) return json(row)
+      if (path === `/api/tasks/${row.id}/node-runs`) return json({ runs: [], outputs: [] })
+      if (structural !== undefined && path === `/api/tasks/${row.id}/structural-diff`) {
+        return json(structural)
+      }
+      if (path === `/api/tasks/${row.id}/diff` || path === `/api/tasks/${row.id}/structural-diff`) {
+        return refusal === null
+          ? json({ diff: '', baseCommit: row.baseCommit, truncated: false })
+          : json({ ok: false, code: refusal.code, message: 'raw' }, refusal.status)
+      }
+      if (path === `/api/tasks/${row.id}/change-narrative`) {
+        return json({
+          status: 'ready',
+          narrative: {
+            version: 1,
+            overview: 'STORED-OVERVIEW',
+            groups: [],
+            readingOrder: [{ ref: 'src/a.ts', why: 'start here' }],
+            generatedAt: 1,
+            inputDigest: 'digest-1',
+          },
+        })
+      }
+      return undefined
+    })
+    return (resource: string): number =>
+      fetchSpy.mock.calls.filter(
+        ([request]: [RequestInfo | URL, RequestInit?]) =>
+          new URL(request.toString()).pathname === `/api/tasks/${id}/${resource}`,
+      ).length
+  }
+
+  const refuseChanges = (row: Task, status: number, code: string, structural?: StructuralDiff) =>
+    serveChanges({
+      row,
+      refusal: { status, code },
+      ...(structural === undefined ? {} : { structural }),
+    })
+
+  test.each<[string, Partial<Task>, number, string]>([
+    ['one repository, worktree gone (410)', GONE, 410, 'task-worktree-missing'],
+    [
+      'several repositories, none of them usable (409)',
+      { ...GONE, repoCount: 2, repos: [goneRepo(0, 'a'), goneRepo(1, 'b')] },
+      409,
+      'task-no-base-commit',
+    ],
+  ])(
+    'a finished task without computable changes keeps its narrative card in place: %s',
+    async (_name, overrides, status, code) => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      const row = task('gone', { status: 'done', ...overrides })
+      const requests = refuseChanges(row, status, code)
+      renderTaskRoute('/tasks/gone?tab=changes', [row], { primeDiff: false })
+
+      const card = await screen.findByTestId('change-narrative')
+      expect(within(card).getByText('STORED-OVERVIEW')).toBeTruthy()
+      expect(
+        within(card).queryByRole('button', { name: /重新生成|Regenerate|重试|Retry/ }),
+      ).toBeNull()
+      expect(requests('diff')).toBe(1)
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(6_500)
+      })
+      expect(requests('diff')).toBe(1)
+      expect(requests('structural-diff')).toBe(1)
+      expect(requests('change-narrative')).toBe(1)
+      expect(screen.getByTestId('change-narrative')).toBe(card)
+    },
+  )
+
+  // The structural diff is stored, so it can outlive the worktree. The panel is drawn from it then, and it has the
+  // narrative card itself: a second one next to it would show the same narrative twice.
+  test('changes refused but the structural diff stored: the panel is drawn, with the only narrative card', async () => {
+    changesPanel.real = true
+    const row = task('stored', { status: 'done', ...GONE })
+    const files: StructuralDiff['files'] = [
+      {
+        filePath: 'src/a.ts',
+        lang: 'typescript',
+        status: 'ok',
+        edges: [],
+        impact: [],
+        changes: [
+          {
+            changeType: 'modified',
+            kind: 'method',
+            after: {
+              id: 'src/a.ts#A.run:method:1',
+              kind: 'method',
+              name: 'run',
+              qualifiedName: 'A.run',
+              lang: 'typescript',
+              filePath: 'src/a.ts',
+              confidence: 'extracted',
+              range: { startLine: 1, endLine: 2 },
+            },
+            bodyChanged: true,
+          },
+        ],
+      },
+    ]
+    refuseChanges(row, 410, 'task-worktree-missing', {
+      scope: 'task',
+      taskId: row.id,
+      fromRef: 'abc123',
+      toRef: 'WORKTREE',
+      engine: 'baseline',
+      status: 'ok',
+      files,
+      dependencyChanges: [],
+      impact: [],
+      classEdges: [],
+      callChainAvailable: false,
+      contentDigest: 'digest-1',
+      summary: computeSummary(files, []),
+    })
+    renderTaskRoute('/tasks/stored?tab=changes', [row], { primeDiff: false })
+
+    const panel = await screen.findByTestId('change-review')
+    expect(panel.querySelector('.changes__file-tab')?.getAttribute('title')).toBe('src/a.ts')
+    const card = await within(panel).findByTestId('change-narrative')
+    expect(within(card).getByText('STORED-OVERVIEW')).toBeTruthy()
+    expect([...document.querySelectorAll('.changes__narrative')]).toEqual([card])
+  })
+
+  // The other side of the same rule: a running task may still be preparing its repository.
+  test('a running task that answers 410 for its changes is asked again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const row = task('preparing', { status: 'running', finishedAt: null, ...GONE })
+    const requests = refuseChanges(row, 410, 'task-worktree-missing')
+    renderTaskRoute('/tasks/preparing?tab=changes', [row], { primeDiff: false })
+    await screen.findByTestId('change-narrative')
+    const before = requests('diff')
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6_500)
+    })
+    expect(requests('diff')).toBeGreaterThan(before)
+  })
+
+  // A refusal from before the end says nothing about a finished task: its repository was still being prepared. No WS
+  // frame reaches this page (useTaskSync is a stub), so nothing but the interval itself can ask again. Exactly one more
+  // request each: the rule must not be bought with an extra one at the end of the task either.
+  test('a 410 from while the task was running is asked again once the task has finished', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const running = task('late', { status: 'running', finishedAt: null, ...GONE })
+    const server: ChangesServer = {
+      row: running,
+      refusal: { status: 410, code: 'task-worktree-missing' },
+    }
+    const requests = serveChanges(server)
+    const { qc } = renderTaskRoute('/tasks/late?tab=changes', [running], { primeDiff: false })
+    await screen.findByTestId('change-narrative')
+
+    server.row = task('late', { status: 'done', ...GONE })
+    server.refusal = null
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_500)
+    })
+    // The page knows about the end by its own poll, and still holds the refusal from before it.
+    expect(qc.getQueryData<Task>(['tasks', 'late'])?.status).toBe('done')
+    expect([requests('diff'), requests('structural-diff')]).toEqual([1, 1])
+    expect(screen.queryByTestId('change-review-stub')).toBeNull()
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000)
+    })
+    expect([requests('diff'), requests('structural-diff')]).toEqual([2, 2])
+    expect(screen.getByTestId('change-review-stub')).toBeTruthy()
+  })
+
+  // The same after a resume: the page has seen this task finished before, but not since the refusal.
+  test('a 410 from while a resumed task was running is asked again once it has finished again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const done = task('resumed', { status: 'done', ...GONE })
+    const running = task('resumed', { status: 'running', finishedAt: null, ...GONE })
+    const server: ChangesServer = {
+      row: done,
+      refusal: { status: 410, code: 'task-worktree-missing' },
+    }
+    const requests = serveChanges(server)
+    const { qc } = renderTaskRoute('/tasks/resumed?tab=changes', [done], { primeDiff: false })
+    await screen.findByTestId('change-narrative')
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20_000)
+    })
+    expect([requests('diff'), requests('structural-diff')]).toEqual([1, 1])
+
+    server.row = running
+    await act(async () => {
+      qc.setQueryData(['tasks', 'resumed'], running)
+      await vi.advanceTimersByTimeAsync(6_500)
+    })
+    // Refused once more, this time while it runs; the next task poll tells about the end.
+    expect([requests('diff'), requests('structural-diff')]).toEqual([2, 2])
+    server.row = done
+    server.refusal = null
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_500)
+    })
+    expect(qc.getQueryData<Task>(['tasks', 'resumed'])?.status).toBe('done')
+    expect([requests('diff'), requests('structural-diff')]).toEqual([2, 2])
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000)
+    })
+    expect([requests('diff'), requests('structural-diff')]).toEqual([3, 3])
+    expect(screen.getByTestId('change-review-stub')).toBeTruthy()
+  })
+
+  // The clock stands still until the refusal is in, so both moments are the same millisecond.
+  test('a refusal in the very millisecond the page sees the task finished is final', async () => {
+    vi.useFakeTimers()
+    const openedAt = Date.now()
+    const row = task('instant', { status: 'done', ...GONE })
+    const requests = refuseChanges(row, 410, 'task-worktree-missing')
+    const { qc } = renderTaskRoute('/tasks/instant?tab=changes', [row], { primeDiff: false })
+    for (let i = 0; i < 20; i += 1) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+    }
+    expect(qc.getQueryState(['tasks', 'instant', 'diff'])?.errorUpdatedAt).toBe(openedAt)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20_000)
+    })
+    expect([requests('diff'), requests('structural-diff')]).toEqual([1, 1])
+  })
+
+  // Only 409 and 410 are final. Anything else can pass, and nothing but the interval would notice.
+  test('a finished task whose changes answer 500 is asked again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const row = task('broken', { status: 'done', ...GONE })
+    const requests = refuseChanges(row, 500, 'internal-error')
+    renderTaskRoute('/tasks/broken?tab=changes', [row], { primeDiff: false })
+    await screen.findByTestId('change-narrative')
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20_000)
+    })
+    expect(requests('diff')).toBeGreaterThanOrEqual(3)
+    expect(requests('structural-diff')).toBeGreaterThanOrEqual(3)
   })
 
   test('feedback leaf follows memory:read and unavailable deep links canonicalize', async () => {

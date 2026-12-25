@@ -23,7 +23,8 @@ export interface ChangeNarrativeRunRequest {
 
 export type ChangeNarrativeRunResult =
   | { readonly ok: true; readonly text: string }
-  /** The run finished without `ok`: its status and the runtime's terminal error text, if any. */
+  /** The run finished without `ok`: its status and the runtime's terminal error text — without one, the end of the
+   *  process's error output (RFC-731); absent when there is neither. */
   | { readonly ok: false; readonly status: string; readonly resultError?: string }
 
 export interface ChangeNarrativeRunParticipant {

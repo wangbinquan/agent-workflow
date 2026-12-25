@@ -43,6 +43,7 @@ import { DrilldownOverlay, type DrilldownKind } from './DrilldownOverlay'
 import {
   ChangeNarrativeCard,
   narrativeGroupSummaries,
+  narrativeReadState,
   useChangeNarrative,
 } from './ChangeNarrativeCard'
 
@@ -170,7 +171,8 @@ export function ChangeReviewPanel({
   )
 
   // ---- narrative ----
-  const narrative = useChangeNarrative(taskId, diff !== undefined)
+  const narrative = useChangeNarrative(taskId)
+  const narrativeRead = narrativeReadState(narrative)
   const groupSummaries = narrativeGroupSummaries(narrative.data)
 
   // ---- drilldown ----
@@ -515,15 +517,29 @@ export function ChangeReviewPanel({
   if (entries.length === 0) {
     const hint = structural.data?.emptyHint
     return (
-      <EmptyState
-        title={
-          hint === 'scratch-space'
-            ? t('tasks.changesEmptyScratch')
-            : hint === 'no-changes'
-              ? t('tasks.changesEmptyNoChanges')
-              : t('tasks.diffNoChanges')
-        }
-      />
+      <>
+        <EmptyState
+          title={
+            // Without a text diff (the worktree is gone) an empty list does
+            // not mean that the task changed nothing.
+            diff === undefined
+              ? t('tasks.changesEmptyUnlistable')
+              : hint === 'scratch-space'
+                ? t('tasks.changesEmptyScratch')
+                : hint === 'no-changes'
+                  ? t('tasks.changesEmptyNoChanges')
+                  : t('tasks.diffNoChanges')
+          }
+        />
+        {/* RFC-731: a narrative outlives the changes it describes; here there
+            is nothing to jump to and nothing to generate from. */}
+        <ChangeNarrativeCard
+          taskId={taskId}
+          {...narrativeRead}
+          contentDigest={structural.data?.contentDigest}
+          canGenerate={false}
+        />
+      </>
     )
   }
 
@@ -607,9 +623,11 @@ export function ChangeReviewPanel({
         ))}
       <ChangeNarrativeCard
         taskId={taskId}
-        status={narrative.data}
+        {...narrativeRead}
         contentDigest={structural.data?.contentDigest}
         onJumpToRef={jumpToRef}
+        // Without a text diff the worktree is gone, and generating needs it.
+        canGenerate={diff !== undefined}
       />
       <div className="changes__body">
         <aside className="changes__sidebar">

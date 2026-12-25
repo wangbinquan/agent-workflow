@@ -95,6 +95,24 @@ describe('changes pane layout (RFC-239 merged view)', () => {
     expect(body).toMatch(/min-height:\s*clamp\(22rem,\s*52dvh,\s*34rem\)/)
   })
 
+  // RFC-731: the title and its buttons wrap on a narrow screen instead of being pushed out of the card.
+  test('the narrative card head wraps', () => {
+    expect(ruleBody('.changes__narrative-head')).toMatch(/flex-wrap:\s*wrap/)
+  })
+
+  // RFC-731: the same class is on the plain text drawn where there is nothing to jump to; that must not look like a link.
+  test('only a reading-order step that jumps has the color of a link', () => {
+    const colored = [...STYLES.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter(([, selector, body]) => {
+        return (
+          selector?.includes('.changes__narrative-ref') === true &&
+          /(^|[;\s])color:/.test(body ?? '')
+        )
+      })
+      .map(([, selector, body]) => [selector?.trim(), /color:\s*([^;]+)/.exec(body ?? '')?.[1]])
+    expect(colored).toEqual([['button.changes__narrative-ref', 'var(--accent)']])
+  })
+
   // Regression: an expanded AI walkthrough plus the symbol outline could
   // shrink the actual diff/code surface to ~170px on an 817px viewport. The
   // navigation aids must scroll within a bounded budget; code stays primary.
@@ -109,10 +127,15 @@ describe('changes pane layout (RFC-239 merged view)', () => {
 
     const narrative = ruleBody('.changes__narrative')
     expect(narrative).toMatch(/flex:\s*0 0 auto/)
-    expect(narrative).toMatch(/max-height:\s*min\(24dvh,\s*180px\)/)
     expect(narrative).toMatch(/min-height:\s*0/)
-    expect(narrative).toMatch(/overflow-y:\s*auto/)
-    expect(narrative).toMatch(/overscroll-behavior-y:\s*contain/)
+    // RFC-731: only the text scrolls. A bound on the whole card would scroll
+    // the status lines and their buttons (Cancel, Retry) out of view.
+    expect(narrative).not.toMatch(/max-height|overflow/)
+    const narrativeBody = ruleBody('.changes__narrative-body')
+    expect(narrativeBody).toMatch(/max-height:\s*min\(24dvh,\s*180px\)/)
+    expect(narrativeBody).toMatch(/min-height:\s*0/)
+    expect(narrativeBody).toMatch(/overflow-y:\s*auto/)
+    expect(narrativeBody).toMatch(/overscroll-behavior-y:\s*contain/)
 
     const reviewWorkspace = ruleBody('.changes__review-workspace')
     expect(reviewWorkspace).toMatch(/display:\s*flex/)

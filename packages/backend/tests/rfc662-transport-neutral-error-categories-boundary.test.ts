@@ -461,6 +461,9 @@ describe('AC-3: every DomainError keeps its HEAD status per code (oracle frozen 
       // + review-body-too-large (413), zip-limit-exceeded + 413 × 1; 1122 → 1123.
       // RFC-738: the use cases of skills say each refusal in one place (skill-in-use 2 → 1, skill-not-found 404 20 → 9,
       // skill-operation-payload-invalid 6 → 1, skill-token-invalid 5 → 1). No status and no code changed.
+      // RFC-731: a narrative request says itself that no repository has a base commit or can be opened, before the stored
+      // structural diff could answer (task-no-base-commit 409 6 → 7, task-worktree-missing 410 11 → 12). No new code: what a
+      // failed generation stores (narrative-*) is data in its row, not an error a request answers.
       expect(Object.keys(frozen.codes).length).toBe(1123)
       // RFC-737: the codes behind a name, `structural-diff-refs-failed` (500) among them, which RFC-735 took for gone when
       // its one written-out site left.

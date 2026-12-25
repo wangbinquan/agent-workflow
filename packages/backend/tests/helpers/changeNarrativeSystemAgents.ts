@@ -13,6 +13,26 @@ import { composeChangeNarrativeRunner } from '@/modules/task-execution/compositi
 import { composeSystemRuntimeSnapshotParticipant } from '@/modules/runtime-management/composition/systemRuntimeSnapshot'
 import type { RuntimeRegistryOperations } from '@/modules/runtime-management/application/ports/runtimeRegistry'
 
+/**
+ * The fields read from the caller's deps when the use case asks for them. A record over the exact keys, because the
+ * object built from it is cast: a dependency the use case gains must not arrive here as `undefined` unnoticed.
+ */
+const FORWARDED: Readonly<
+  Record<keyof Omit<SelectedChangeNarrativeDeps, 'runtimes' | 'runner'>, true>
+> = {
+  workspace: true,
+  // RFC-731: the task's row, and the abort controllers of what runs here.
+  records: true,
+  running: true,
+  runtimeName: true,
+  defaultRuntime: true,
+  // RFC-713: the application work admission the generation runs as abortable work of.
+  work: true,
+  now: true,
+  pause: true,
+  log: true,
+}
+
 export type NativeChangeNarrativeDeps = Omit<SelectedChangeNarrativeDeps, 'runtimes' | 'runner'> & {
   /** RFC-453: the tasks route's member gate, which the route runs right before the trigger. */
   requireMember(actor: Actor, taskId: string): Promise<void>
@@ -36,16 +56,7 @@ export async function triggerChangeNarrative(
 ): ReturnType<typeof triggerSelectedNarrative> {
   const binding = composeLocalSystemAgentRunFamilySelection({ appHome })
   const descriptors: PropertyDescriptorMap = {}
-  for (const field of [
-    'state',
-    'workspace',
-    'runtimeName',
-    'defaultRuntime',
-    'now',
-    'log',
-    // RFC-713: the application work admission the generation runs as abortable work of.
-    'work',
-  ] as const) {
+  for (const field of Object.keys(FORWARDED) as (keyof typeof FORWARDED)[]) {
     descriptors[field] = { enumerable: true, get: () => deps[field] }
   }
   const selected = Object.defineProperties<object>(

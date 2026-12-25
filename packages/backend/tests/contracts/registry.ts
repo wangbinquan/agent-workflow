@@ -847,6 +847,12 @@ export const ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/api/tasks/:id/code-intel' }, // RFC-258
   { method: 'GET', path: '/api/tasks/:id/change-narrative' },
   { method: 'POST', path: '/api/tasks/:id/change-narrative' },
+  {
+    method: 'POST',
+    path: '/api/tasks/:id/change-narrative/cancel',
+    // RFC-731: nothing is running for the seeded task, and that still answers 204.
+    happy: { pathParams: (h) => ({ id: h.fixtures.taskId }), status: 204 },
+  },
   { method: 'GET', path: '/api/tasks/:id/call-targets' },
   { method: 'GET', path: '/api/tasks/:id/node-runs' },
   { method: 'GET', path: '/api/tasks/:id/node-runs/:nodeRunId/events' },

@@ -2763,7 +2763,7 @@ export const enUS: Resources = {
         kinds: {
           'intent-turn': 'Intent turn',
           'clarify-followup': 'Clarify follow-up',
-          'change-narrative': 'Change narrative',
+          'change-narrative': 'Change walkthrough',
           'design-assist': 'Design assist',
           'repository-import': 'Repository import',
           'workgroup-late-kick': 'Workgroup late kick',
@@ -5686,6 +5686,7 @@ export const enUS: Resources = {
     changesEmptyScratch:
       'This task ran in a scratch space and produced no git-visible file changes; see the Outputs tab for its artifacts.',
     changesEmptyNoChanges: 'This task modified no files.',
+    changesEmptyUnlistable: 'No changes can be listed.',
     changesStructuralUnavailable:
       'Structural analysis is unavailable; showing the plain text diff only.',
     changesGroupCode: 'Code',
@@ -5707,7 +5708,9 @@ export const enUS: Resources = {
     changesDrillFocusLabel: 'Graph focus',
     changesNarrativeGenerate: 'Generate AI walkthrough',
     changesNarrativeGenerating: 'Generating the AI walkthrough…',
-    changesNarrativeFailed: 'AI walkthrough generation failed.',
+    changesNarrativeFailed: 'The last AI walkthrough generation failed: {{reason}}',
+    changesNarrativeInterrupted: 'The last AI walkthrough generation was interrupted.',
+    changesNarrativeCanceled: 'The last AI walkthrough generation was canceled.',
     changesNarrativeRetry: 'Retry',
     changesNarrativeRegenerate: 'Regenerate',
     changesNarrativeStale: 'The walkthrough was generated from an older version of this change.',
@@ -8277,6 +8280,13 @@ export const enUS: Resources = {
     'task-no-base-commit': 'This task has no recorded base commit; cannot compute its diff.',
     'task-worktree-missing':
       'The task workspace no longer exists (it may have been garbage-collected).',
+    // RFC-731: the `narrative-run/output/failed` codes are stored with the last generation, not sent as HTTP errors.
+    'narrative-nothing-to-narrate': 'This task changed no files, so there is nothing to describe.',
+    'narrative-run-timeout': 'The model call timed out.',
+    'narrative-run-failed': 'The model run did not succeed.',
+    'narrative-output-invalid': "The model's answer was not in the expected format.",
+    'narrative-failed': 'Something went wrong during generation.',
+    'database-maintenance': 'The database is being switched. Try again in a moment.',
     'task-upload-failed': 'Failed to place uploaded files into the task workspace.',
     'task-launch-cleanup-incomplete':
       'Task launch failed and its workspace could not be fully cleaned up.',

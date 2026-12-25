@@ -186,6 +186,11 @@ describe('RFC-713 the long work runs inside the application work admission', () 
     expect(read('modules/workspace-insight/application/changeNarrative.ts')).toContain(
       '    runtime,\n    signal,\n',
     )
+    // RFC-731: that the admission stopped the run is asked of the admission's own signal (a user's cancel aborts the
+    // combined one too), so a switch or a shutdown is recorded as interrupted, not as a failure.
+    expect(read('modules/workspace-insight/application/changeNarrative.ts')).toContain(
+      'applicationWorkAbortCause(admission)',
+    )
     expect(read('modules/task-execution/infrastructure/changeNarrativeGeneration.ts')).toContain(
       'abortSignal: request.signal,',
     )

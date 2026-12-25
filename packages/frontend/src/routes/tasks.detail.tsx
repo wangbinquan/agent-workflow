@@ -25,10 +25,9 @@ import {
   redactGitUrl,
   taskExecutionKind,
 } from '@agent-workflow/shared'
-import { api } from '@/api/client'
+import { api, ApiError } from '@/api/client'
 // RFC-286 F4（D16 定界）：仅 WS 失效关联 key 换工厂符号，与规则表单源。
 import { TASK_QUERY_KEYS } from '@/lib/query-keys'
-import type { ApiError } from '@/api/client'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { LoadingState } from '@/components/LoadingState'
@@ -67,6 +66,7 @@ import { RepoLayoutTree } from '@/components/repos/RepoLayoutTree'
 import { StatusChip } from '@/components/StatusChip'
 import { ShaRange } from '@/components/ShaRange'
 import { TaskStatusChip } from '@/components/TaskStatusChip'
+import { StandaloneChangeNarrative } from '@/components/changes/ChangeNarrativeCard'
 import { ChangeReviewPanel } from '@/components/changes/ChangeReviewPanel'
 import { WorktreeFilesPanel } from '@/components/WorktreeFilesPanel'
 import {
@@ -141,6 +141,26 @@ function bannerErrorSignature(error: unknown): string {
   } catch {
     return String(error)
   }
+}
+
+/**
+ * RFC-731: an answer that a finished task's changes will keep getting: 410 (the worktree is gone) or 409 (no usable
+ * base commit). Asking again every few seconds would turn the pane into its loading state each time and unmount the
+ * narrative card below it. Only an answer given once the page knew the task as finished counts (`finishedSince`, null
+ * while it is not): a running task may still be preparing its repository, so a refusal from then can be untrue by the
+ * time the task ends, and without a WS frame nothing but this interval asks again.
+ */
+function isSettledRefusal(
+  state: { error: unknown; errorUpdatedAt: number },
+  finishedSince: number | null,
+): boolean {
+  const { error, errorUpdatedAt } = state
+  return (
+    finishedSince !== null &&
+    errorUpdatedAt >= finishedSince &&
+    error instanceof ApiError &&
+    (error.status === 409 || error.status === 410)
+  )
 }
 
 function TaskDetailPage() {
@@ -457,6 +477,13 @@ function TaskDetailPage() {
     [task.data?.workflowSnapshot],
   )
 
+  // When this page first saw the task finished; a resumed task starts over. See isSettledRefusal.
+  const finished = isTerminal(task.data?.status)
+  const [finishedSince, setFinishedSince] = useState<number | null>(null)
+  useEffect(() => {
+    setFinishedSince((since) => (finished ? (since ?? Date.now()) : null))
+  }, [finished])
+
   const diff = useQuery<TaskDiff>({
     queryKey: TASK_QUERY_KEYS.diff(id),
     queryFn: ({ signal }) =>
@@ -465,7 +492,9 @@ function TaskDetailPage() {
     // have top-level baseCommit=null while repos[] still contain usable shards.
     enabled: tab === 'changes' && taskCapabilities.changes,
     refetchInterval: (q) =>
-      isTerminal(task.data?.status) && q.state.data !== undefined ? false : 6000,
+      finished && (q.state.data !== undefined || isSettledRefusal(q.state, finishedSince))
+        ? false
+        : 6000,
     retry: false,
   })
   // RFC-239 (AC-9): node scope is offered for multi-repo tasks too — the
@@ -496,7 +525,9 @@ function TaskDetailPage() {
     // other tabs (else a page-wide `[role=combobox]` locator grabs it).
     enabled: tab === 'changes' && taskCapabilities.changes,
     refetchInterval: (q) =>
-      isTerminal(task.data?.status) && q.state.data !== undefined ? false : 6000,
+      finished && (q.state.data !== undefined || isSettledRefusal(q.state, finishedSince))
+        ? false
+        : 6000,
     retry: false,
   })
 
@@ -1353,10 +1384,11 @@ function TaskDetailPage() {
               ) : diff.error !== null && diff.error !== undefined ? (
                 // A GC'd worktree 410s the text diff while the persisted
                 // structural artifact may still exist — render from it so the
-                // survives-GC guarantee carries into the merged pane.
+                // survives-GC guarantee carries into the merged pane. With no
+                // artifact either, an existing narrative still shows (RFC-731).
                 <>
                   <ErrorBanner error={diff.error} onRetry={() => void diff.refetch()} />
-                  {structuralDiff.data !== undefined && (
+                  {structuralDiff.data !== undefined ? (
                     <ChangeReviewPanel
                       taskId={tk.id}
                       storageKey={tk.id}
@@ -1373,6 +1405,8 @@ function TaskDetailPage() {
                       engineMode={engineMode}
                       onEngineChange={setEngineMode}
                     />
+                  ) : (
+                    <StandaloneChangeNarrative taskId={tk.id} />
                   )}
                 </>
               ) : null}

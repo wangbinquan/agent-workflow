@@ -3,7 +3,7 @@ import { liveSqlitePath } from './storage'
 //
 // 这一域的共同点是「任务已经跑完（或卡住）之后，人在详情页上还能做什么」：
 // 把产出物读出来（Outputs / Markdown 预览）、把自动提交的回执读明白（commit&push 行）、
-// 把变更读懂（变更叙述）、以及四条运维出口（单节点重试 / 重试仓库准备 /
+// 把变更读懂（变更导读）、以及四条运维出口（单节点重试 / 重试仓库准备 /
 // 解除自动恢复隔离 / 同步最新工作流定义）。它们的失效形态都是**静默的**——
 // 按钮点下去什么也没发生、横幅挂在那里但动作是空头支票、开关拨到另一边结果却一样——
 // 而这些正是浏览器 e2e 之外任何一层都照不到的地方。
@@ -21,7 +21,7 @@ import { liveSqlitePath } from './storage'
 //   packages/frontend/src/components/NodeDetailDrawer.tsx  retry?cascade=<开关>
 //   packages/frontend/src/components/tasks/RecoverySection.tsx  隔离态 + 一键解除
 //   packages/frontend/src/components/tasks/WorkflowSyncBanner.tsx  「工作流已更新」横幅 + 同步
-//   packages/frontend/src/components/changes/ChangeNarrativeCard.tsx  变更叙述四态
+//   packages/frontend/src/components/changes/ChangeNarrativeCard.tsx  变更导读的各种状态
 //   packages/backend/src/modules/task-execution/application/recovery/autoRecoveryBreaker.ts
 //     隔离标志的读 / 置 / 清
 //   packages/backend/src/modules/task-execution/application/recovery/autoResume.ts
@@ -29,7 +29,7 @@ import { liveSqlitePath } from './storage'
 //   packages/backend/src/modules/task-execution/application/taskRoutes/retryNode.ts
 //     cascade=true 才把下游算进重铸集合；`__repo_prep__` 走自己的重试路径
 //   packages/backend/src/modules/workspace-insight/application/changeNarrative.ts
-//     ready 从磁盘缓存读；404 = 按钮态
+//     ready 从记录读，记录里没有导读再读旧位置的文件；404 = 从没生成过（按钮态）
 //   packages/backend/src/modules/task-execution/engine/task/readonlyInspection.ts
 //     只读成员的脏检查落 readonly_dirty_count
 //
@@ -48,11 +48,13 @@ import { liveSqlitePath } from './storage'
 //   * TASK-X1 的「子仓逐项结果」需要一棵真带 submodule 且 submodule 工作树被改脏的
 //     任务工作树才可达（workspaceChangePublication.ts 的 `commitPushSubmodules`）。
 //     本文件覆盖结果 chip / 排除项 / 会话入口三项，子仓那一项如实留空并在报告里点名。
-//   * TASK-X2 的「按需生成」在 e2e 里**必然以失败收场**：用例给变更叙述选了一个起不来的
+//   * TASK-X2 的「按需生成」在 e2e 里**必然以失败收场**：用例给变更导读选了一个起不来的
 //     runtime（否则本机若真有模型凭据，生成会真的成功）。所以「按需生成」这一支锁的是
 //     **接线**——按钮真的
 //     发了 POST、守护进程真的跑了一次生成、界面真的把结果轮询回来并改写了自己。
-//     「查看」那一支按产品的真实读路径（磁盘缓存 → GET → ready）写。
+//     「查看」那一支按产品的真实读路径（记录 → 旧位置的文件 → GET → ready）写。
+//     取消与中断两例用 `slow` 桩把模型调用挂住；所有桩对导读都以 3 退出，所以「迟到的**成功**
+//     结果不出现」在这里证明不了，由后端的 rfc731-* 用例负责。
 //   * 执行模型：**刻意不加** `describe.configure({ mode: 'serial' })`——`fullyParallel`
 //     本就是 false，声明顺序即执行顺序；而 serial 会让第一条红之后其余全部
 //     `did not run`，变异验证时无法按「红了几条」归因。每条用例**自带夹具**、
@@ -860,10 +862,10 @@ test('RFC-319 TASK-X1: 详情页的 commit&push 行如实呈现两种结局—�
 })
 
 // ===========================================================================
-// TASK-X2 [P3] —— 变更叙述：尚未生成时的空态 / 按需生成
+// TASK-X2 [P3] —— 变更导读：尚未生成时的空态 / 按需生成 / 旧位置的导读 / 取消 / 中断
 // ===========================================================================
 
-test('RFC-319 TASK-X2: 尚未生成变更叙述时给的是「生成」按钮而不是空白，点下去真的驱动了一次服务端生成并把结果回写到界面上 @nightly', async ({
+test('RFC-319 TASK-X2: 尚未生成变更导读时给的是「生成」按钮而不是空白，点下去真的驱动了一次服务端生成并把结果回写到界面上 @nightly', async ({
   page,
 }) => {
   const { taskId } = await runKindsTask('rfc319-taskx2-idle')
@@ -886,25 +888,25 @@ test('RFC-319 TASK-X2: 尚未生成变更叙述时给的是「生成」按钮而
   try {
     await primePage(page, matrixDaemon)
 
-    // 夹具自证：磁盘上没有叙述、接口给 404 ⇒ 界面现在必须是「按钮态」。
+    // 夹具自证：没有生成过、旧位置也没有导读、接口给 404 ⇒ 界面现在必须是「按钮态」。
     const before = await req(matrixDaemon, `/api/tasks/${taskId}/change-narrative`)
-    expect(before.status, '任务刚跑完就已经有变更叙述了 ⇒ 空态判据无从谈起').toBe(404)
+    expect(before.status, '任务刚跑完就已经有变更导读了 ⇒ 空态判据无从谈起').toBe(404)
 
     await page.goto(`${matrixDaemon.baseUrl}/tasks/${taskId}?tab=changes`)
     await expect(page.getByTestId('change-review'), '变更页签没有渲染出来').toBeVisible({
       timeout: 60_000,
     })
-    // 判据钉在叙述卡片自己的容器里：`changesNarrativeRetry` 的英文就是裸的
+    // 判据钉在导读卡片自己的容器里：`changesNarrativeRetry` 的英文就是裸的
     // "Retry"，页面上另有 ErrorBanner 的同名按钮，不限定作用域会认错人。
-    const idle = page.locator('.changes__narrative--idle')
+    const idle = page.getByTestId('change-narrative-empty')
     const generate = idle.getByRole('button', { name: 'Generate AI walkthrough' })
     await expect(
       generate,
-      '还没生成过变更叙述时既没有卡片也没有生成按钮 ⇒ 这条能力在界面上根本没有入口',
+      '还没生成过变更导读时既没有卡片也没有生成按钮 ⇒ 这条能力在界面上根本没有入口',
     ).toBeVisible({ timeout: 60_000 })
     await expect(
       page.getByTestId('change-narrative'),
-      '什么都还没生成，却已经渲染出了叙述卡片',
+      '什么都还没生成，却已经渲染出了导读卡片',
     ).toHaveCount(0)
 
     // 按需生成：按钮必须真的打到服务端，而不是只在本地翻个 state。
@@ -921,12 +923,22 @@ test('RFC-319 TASK-X2: 尚未生成变更叙述时给的是「生成」按钮而
       `生成请求被服务端拒了：${triggered.status()} ⇒ 按钮点得动但生成起不来`,
     ).toBe(true)
 
-    // The daemon attempts generation with the selected unavailable runtime.
-    // The UI must poll the failure and replace Generate with Retry.
+    // The daemon attempts generation with the selected unavailable runtime; the
+    // failure stays, with its reason, until the next generation (RFC-731).
     await expect(
-      idle.locator('.changes__narrative-error').first(),
-      '一次生成跑完了，卡片上却没有任何结果 ⇒ 结果没有被轮询回来，用户点了等于没点',
-    ).toHaveText('AI walkthrough generation failed.', { timeout: 60_000 })
+      idle.getByTestId('change-narrative-failed'),
+      '一次生成跑完并失败了，卡片上却没有写明结果与原因 ⇒ 用户点了等于没点',
+    ).toContainText('The last AI walkthrough generation failed: The model run did not succeed.', {
+      timeout: 60_000,
+    })
+    const recorded = await api<{ status: string; code?: string }>(
+      matrixDaemon,
+      `/api/tasks/${taskId}/change-narrative`,
+    )
+    expect(recorded, '失败没有按错误码记下来').toMatchObject({
+      status: 'failed',
+      code: 'narrative-run-failed',
+    })
     await expect(
       idle.getByRole('button', { name: 'Retry', exact: true }),
       '失败之后按钮文案没有从「生成」改成「重试」⇒ 界面没有按结果改写自己',
@@ -944,13 +956,13 @@ test('RFC-319 TASK-X2: 尚未生成变更叙述时给的是「生成」按钮而
   }
 })
 
-test('RFC-319 TASK-X2: 已生成的变更叙述从磁盘缓存读回并完整渲染——总述、阅读顺序与每一步的理由都在，折叠开关真的把正文收走 @nightly', async ({
+test('RFC-319 TASK-X2: 已生成的变更导读从旧位置读回并完整渲染——总述、阅读顺序与每一步的理由都在，折叠开关真的把正文收走 @nightly', async ({
   page,
 }) => {
   const { taskId } = await runKindsTask('rfc319-taskx2-ready')
 
-  // 产品的真实读路径是「磁盘缓存 → GET → ready」（changeNarrative.ts），
-  // 生成侧在 e2e 里不可达（见上一条注释），所以按真实形态把缓存种进去。
+  // 产品的真实读路径是「记录 → 旧位置的文件」（changeNarrative.ts）。这里没有生成过、也就
+  // 没有记录，所以读到种下的文件——旧版本留下的导读只读不搬，升级之后仍然看得到（RFC-731）。
   const structural = await api<{ contentDigest?: string }>(
     matrixDaemon,
     `/api/tasks/${taskId}/structural-diff?scope=task`,
@@ -979,18 +991,18 @@ test('RFC-319 TASK-X2: 已生成的变更叙述从磁盘缓存读回并完整渲
     matrixDaemon,
     `/api/tasks/${taskId}/change-narrative`,
   )
-  expect(status.status, '种下缓存之后接口仍不认为叙述已就绪').toBe('ready')
+  expect(status.status, '旧位置种下导读之后接口仍不认为它已就绪').toBe('ready')
 
   await primePage(page, matrixDaemon)
   await page.goto(`${matrixDaemon.baseUrl}/tasks/${taskId}?tab=changes`)
   const card = page.getByTestId('change-narrative')
-  await expect(card, '已经有叙述了，变更页签却没有渲染叙述卡片').toBeVisible({ timeout: 60_000 })
-  await expect(card, '叙述卡片里没有总述 ⇒ 卡片渲染的是别人的数据').toContainText(
+  await expect(card, '已经有导读了，变更页签却没有渲染导读卡片').toBeVisible({ timeout: 60_000 })
+  await expect(card, '导读卡片里没有总述 ⇒ 卡片渲染的是别人的数据').toContainText(
     'rfc319-overview-sentence',
   )
   await expect(
     card.locator('.changes__narrative-order li'),
-    '阅读顺序的步数与缓存里的对不上',
+    '阅读顺序的步数与种下的导读对不上',
   ).toHaveCount(2)
   await expect(
     card.locator('.changes__narrative-order'),
@@ -1003,6 +1015,201 @@ test('RFC-319 TASK-X2: 已生成的变更叙述从磁盘缓存读回并完整渲
     card.locator('.changes__narrative-overview'),
     '收起之后总述还在 ⇒ 折叠开关没有作用到内容上',
   ).toHaveCount(0)
+})
+
+/** RFC-731：`slow` 桩能把导读的模型调用挂住（hold 排在信封检查之前）；登记一个指向它的运行时，
+ *  不碰本机真的模型程序。桩不改文件，没有改动时生成会被 409 拒绝，所以先往工作树写一个文件——
+ *  必须赶在第一次读差异之前：已结束的任务第一次算出的结构差异会存下来。 */
+async function seedHeldNarrative(
+  daemon: DaemonHandle,
+  taskId: string,
+  runtimeName: string,
+): Promise<void> {
+  const { worktreePath } = await getTask(daemon, taskId)
+  writeFileSync(join(worktreePath, 'rfc731-change.md'), '# changed\n', 'utf-8')
+  await api(daemon, '/api/runtimes', {
+    method: 'POST',
+    body: JSON.stringify({
+      name: runtimeName,
+      protocol: 'opencode',
+      binaryPath: daemon.stubOpencode,
+      probe: false,
+    }),
+  })
+  await api(daemon, '/api/config', {
+    method: 'PUT',
+    body: JSON.stringify({ changeNarrativeRuntime: runtimeName }),
+  })
+}
+
+test('RFC-731 TASK-X2: 生成中的变更导读可以取消——卡片回到「生成」按钮并留一句「已取消」，放开模型之后也不再变，重复取消没有副作用 @nightly', async ({
+  page,
+}) => {
+  const startedMarker = `${holdFile}.started`
+  const runtimeName = 'rfc731-taskx2-held'
+  rmSync(holdFile, { force: true })
+  const repo = seedPlainRepo('rfc731-cancel')
+  const taskId = await launchTask(slowDaemon, slowFixture, {
+    name: 'rfc731-taskx2-cancel',
+    repoUrl: repoRemoteUrl(repo),
+  })
+  await waitForStatus(slowDaemon, taskId, 'done', '取消夹具任务没有跑完')
+  await seedHeldNarrative(slowDaemon, taskId, runtimeName)
+
+  const narrativePath = `/api/tasks/${taskId}/change-narrative`
+  const statusOf = async (): Promise<string> =>
+    (await api<{ status: string }>(slowDaemon, narrativePath)).status
+  try {
+    await primePage(page, slowDaemon)
+    await page.goto(`${slowDaemon.baseUrl}/tasks/${taskId}?tab=changes`)
+    const card = page.getByTestId('change-narrative-empty')
+
+    rmSync(startedMarker, { force: true })
+    writeFileSync(holdFile, '')
+    await card.getByRole('button', { name: 'Generate AI walkthrough' }).click({ timeout: 60_000 })
+    // 桩最多挂 120 秒：从这里到点「取消」之间不要塞别的等待。
+    await expect
+      .poll(() => existsSync(startedMarker), {
+        timeout: 60_000,
+        message: '模型桩没有起来 ⇒ 取消的不是一次真的在跑的生成',
+      })
+      .toBe(true)
+    const generating = card.getByTestId('change-narrative-generating')
+    await expect(generating, '生成在跑，卡片上却没有写明').toBeVisible()
+    expect(await statusOf()).toBe('generating')
+
+    // 生成中才切到窄屏：「取消」在卡片上方，正文滚动或折叠都收不走它。
+    await page.setViewportSize({ width: 390, height: 800 })
+    const cancel = generating.getByRole('button', { name: 'Cancel', exact: true })
+    await cancel.scrollIntoViewIfNeeded()
+    await expect(cancel, '窄屏下「取消」滚不到可视区里').toBeInViewport()
+    const [canceled] = await Promise.all([
+      page.waitForResponse(
+        (res) =>
+          res.request().method() === 'POST' &&
+          new URL(res.url()).pathname === `${narrativePath}/cancel`,
+      ),
+      cancel.click(),
+    ])
+    expect(canceled.status(), '取消没有被受理').toBe(204)
+
+    const notice = card.getByTestId('change-narrative-canceled')
+    await expect(notice, '取消之后没有留下说明').toContainText(
+      'The last AI walkthrough generation was canceled.',
+    )
+    await expect(
+      card.getByRole('button', { name: 'Generate AI walkthrough' }),
+      '取消之后没有回到「生成」按钮 ⇒ 用户没有办法再来一次',
+    ).toBeVisible()
+    expect(await statusOf()).toBe('canceled')
+
+    // 放开模型：桩（若还活着）会以 3 退出，迟到的结局不许盖掉「已取消」。
+    // 严格的先后（等那次工作真的结束再读）由后端的 rfc731-* 用例证明。
+    rmSync(holdFile, { force: true })
+    // 204 没有正文，`api()` 会拿空串去 JSON.parse，所以用 `req()`。
+    const again = await req(slowDaemon, `${narrativePath}/cancel`, { method: 'POST' })
+    expect(again.status, '重复取消不是无副作用的').toBe(204)
+    await page.reload()
+    await expect(notice).toBeVisible({ timeout: 60_000 })
+    expect(await statusOf(), '迟到的结局盖掉了「已取消」').toBe('canceled')
+  } finally {
+    rmSync(holdFile, { force: true })
+    await api(slowDaemon, '/api/config', {
+      method: 'PUT',
+      body: JSON.stringify({ changeNarrativeRuntime: null }),
+    })
+    await api(slowDaemon, `/api/runtimes/${runtimeName}`, { method: 'DELETE' })
+  }
+})
+
+test('RFC-731 TASK-X2: 生成到一半守护进程被杀掉，重启之后页面写明「上次 AI 导读生成被中断」，点「重试」真的又开始一次 @nightly', async ({
+  page,
+}) => {
+  const startedMarker = `${holdFile}.started`
+  const runtimeName = 'rfc731-taskx2-restart'
+  rmSync(holdFile, { force: true })
+  const repo = seedPlainRepo('rfc731-interrupt')
+  const extraEnv = { STUB_OPENCODE_SLEEP_MS: '0', STUB_OPENCODE_HOLD_FILE: holdFile }
+  // 自带守护进程：共用的 slowDaemon 不能杀。
+  const daemonA = await startDaemon({ stubMode: 'slow', extraEnv })
+  const home = daemonA.home
+  let daemonB: DaemonHandle | undefined
+  try {
+    const fixture = await seedPlainWorkflow(daemonA, 'rfc731tdt-interrupt')
+    const taskId = await launchTask(daemonA, fixture, {
+      name: 'rfc731-taskx2-interrupt',
+      repoUrl: repoRemoteUrl(repo),
+    })
+    await waitForStatus(daemonA, taskId, 'done', '中断夹具任务没有跑完')
+    await seedHeldNarrative(daemonA, taskId, runtimeName)
+
+    const narrativePath = `/api/tasks/${taskId}/change-narrative`
+    const statusOf = async (daemon: DaemonHandle): Promise<string> =>
+      (await api<{ status: string }>(daemon, narrativePath)).status
+    rmSync(startedMarker, { force: true })
+    writeFileSync(holdFile, '')
+    const triggered = await req(daemonA, narrativePath, {
+      method: 'POST',
+      body: JSON.stringify({ scope: 'task' }),
+    })
+    expect(triggered.status, `生成没有被受理：${await triggered.text()}`).toBe(202)
+    await expect
+      .poll(() => existsSync(startedMarker), {
+        timeout: 60_000,
+        message: '模型桩没有起来 ⇒ 杀掉守护进程时并没有一次真的在跑的生成',
+      })
+      .toBe(true)
+    expect(await statusOf(daemonA)).toBe('generating')
+    await daemonA.killChild('SIGKILL')
+
+    // 每次启动都重写 config.json，所以运行时的选择要再给一次；运行时本身登记在库里，还在。
+    daemonB = await startDaemon({
+      stubMode: 'slow',
+      extraEnv,
+      configOverrides: { changeNarrativeRuntime: runtimeName },
+      home,
+    })
+    // 启动步骤在接口开放之前跑完，不需要轮询。
+    expect(
+      await statusOf(daemonB),
+      '重启之后仍说在生成 ⇒ 那一次早就没有人在跑了，用户会一直等下去',
+    ).toBe('interrupted')
+
+    await primePage(page, daemonB)
+    await page.goto(`${daemonB.baseUrl}/tasks/${taskId}?tab=changes`)
+    const card = page.getByTestId('change-narrative-empty')
+    const interrupted = card.getByTestId('change-narrative-interrupted')
+    await expect(interrupted, '页面没有写明上次 AI 导读生成被中断').toContainText(
+      'The last AI walkthrough generation was interrupted.',
+      { timeout: 60_000 },
+    )
+
+    // 先清掉上一次留下的标记，再重试：它重新出现才说明模型真的又起了一次。
+    rmSync(startedMarker, { force: true })
+    const [retried] = await Promise.all([
+      page.waitForResponse(
+        (res) => res.request().method() === 'POST' && new URL(res.url()).pathname === narrativePath,
+      ),
+      interrupted.getByRole('button', { name: 'Retry', exact: true }).click(),
+    ])
+    expect(retried.status(), '重试没有被受理').toBe(202)
+    await expect(
+      card.getByTestId('change-narrative-generating'),
+      '重试被受理了，页面却没有回到生成中',
+    ).toBeVisible()
+    await expect
+      .poll(() => existsSync(startedMarker), {
+        timeout: 60_000,
+        message: '重试之后模型没有再起来 ⇒ 「重试」只改了页面',
+      })
+      .toBe(true)
+  } finally {
+    rmSync(holdFile, { force: true })
+    // 后起的先停：家目录归 daemonA，它的 stop() 会把目录删掉，那时 daemonB 必须已经退出。
+    if (daemonB !== undefined) await daemonB.stop()
+    await daemonA.stop()
+    rmSync(home, { recursive: true, force: true })
+  }
 })
 
 // ===========================================================================

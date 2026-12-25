@@ -58,11 +58,16 @@ function setup() {
     artifacts: {
       readStructuralDiff: unused,
       writeStructuralDiff: unused,
-      readNarrative: unused,
-      writeNarrative: unused,
-      removeTask: unused,
+      readLegacyNarrative: unused,
     },
     callGraphIndex: createCallGraphIndexCache(),
+    narrativeRecords: {
+      read: unused,
+      claim: unused,
+      finish: unused,
+      cancel: unused,
+      interruptRunning: unused,
+    },
     narrative: {
       work: openApplicationWork(),
       runtimes: { freeze: unused },

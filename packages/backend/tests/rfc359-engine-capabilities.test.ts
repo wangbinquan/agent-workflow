@@ -7,6 +7,9 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 //
 // SQLite 侧用内存库；PostgreSQL 侧按环境门控（无 URL 时 skip，与 rfc357-postgresql-page 同一约定；
 // RFC-359 W5-T21 落地后由全量 PG lane 保证「有库时必跑」）。
+//
+// RFC-731 加了 `foreign-key-violation` 一类：占用变更导读那一行时任务可能刚被删掉，调用方要据此答「任务不存在」，
+// 而不是把外键冲突当成未知错误；两个引擎报这件事的形态不同，所以两侧各撞一次真的外键。
 
 import { decodeRawValue, rawExec, rawRows } from '@/platform/persistence/queryHelpers'
 
@@ -194,6 +197,10 @@ describe('RFC-359 能力矩阵 —— SQLite 真实执行', () => {
       cause: Object.assign(new Error('y'), { code: 'SQLITE_BUSY_SNAPSHOT' }),
     })
     expect(cap.classifyError(busy)).toBe('busy')
+    const foreignKey = new Error('x', {
+      cause: Object.assign(new Error('y'), { code: 'SQLITE_CONSTRAINT_FOREIGNKEY' }),
+    })
+    expect(cap.classifyError(foreignKey)).toBe('foreign-key-violation')
   })
 
   test('classifyError：真实 UNIQUE 冲突被分类为 unique-violation', async () => {
@@ -207,6 +214,21 @@ describe('RFC-359 能力矩阵 —— SQLite 真实执行', () => {
     }
     expect(cap.classifyError(caught)).toBe('unique-violation')
     expect(cap.classifyError(new Error('anything else'))).toBe('other')
+  })
+
+  test('classifyError：真实外键冲突被分类为 foreign-key-violation', async () => {
+    const db = scratch()
+    await rawExec(
+      db,
+      sql.raw('create table cap_child(parent_id integer not null references cap_scratch(id))'),
+    )
+    let caught: unknown
+    try {
+      await rawExec(db, sql`insert into cap_child(parent_id) values (404)`)
+    } catch (error) {
+      caught = error
+    }
+    expect(cap.classifyError(caught)).toBe('foreign-key-violation')
   })
 
   test('readRowSync：驱动本身同步，直接给行 / 无行给 null；uniqueViolationTarget 给撞上的列', async () => {
@@ -360,6 +382,7 @@ describe('RFC-359 能力矩阵 —— PostgreSQL 真实执行', () => {
         await raw('DROP SCHEMA IF EXISTS agent_workflow_meta CASCADE')
         await createPostgresqlTestDatabase(runtime)
         // 进程级 provider 投影必须还原：一个 bun 进程跑多个文件，留着会渗进后面的文件（本仓有前科）。
+        await raw('drop table if exists public.cap_child')
         await raw('drop table if exists public.cap_scratch')
         await raw(
           'create table public.cap_scratch(id serial primary key, name text unique, v bigint)',
@@ -463,6 +486,19 @@ describe('RFC-359 能力矩阵 —— PostgreSQL 真实执行', () => {
         expect(cap.uniqueViolationTarget(caught)).toBe('cap_scratch_name_key')
         expect(cap.uniqueViolationTarget(new Error('anything else'))).toBeUndefined()
         expect(cap.readRowSync(db, sql`select 1 as one`)).toBeUndefined()
+
+        // ⑫ RFC-731：真实 23503（引用的行不存在）自成一类，不落进 other
+        await raw(
+          'create table public.cap_child(parent_name text not null references public.cap_scratch(name))',
+        )
+        let orphan: unknown
+        try {
+          await rawExec(db, sql`insert into cap_child(parent_name) values ('absent')`)
+        } catch (error) {
+          orphan = error
+        }
+        expect(cap.classifyError(orphan)).toBe('foreign-key-violation')
+        await raw('drop table public.cap_child')
 
         // ⑧ serializable()：两个并发事务对同一行读—改—写，SERIALIZABLE 下必有一方 40001；
         //    重试后两次自增都落地。这条证明 opt-in 的重试路径真的在真库上工作。

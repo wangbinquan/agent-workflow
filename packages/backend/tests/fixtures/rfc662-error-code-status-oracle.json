@@ -2725,7 +2725,7 @@
       "422": 1
     },
     "task-no-base-commit": {
-      "409": 6
+      "409": 7
     },
     "task-not-cancelable": {
       "409": 1
@@ -2829,7 +2829,7 @@
     },
     "task-worktree-missing": {
       "404": 1,
-      "410": 11
+      "410": 12
     },
     "task-worktree-not-ready": {
       "404": 2

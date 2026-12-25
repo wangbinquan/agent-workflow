@@ -12201,18 +12201,26 @@
     {
       "id": "TASK-X2",
       "domain": "任务启动、执行与生命周期操作",
-      "title": "变更叙述（change-narrative）：按需生成、查看、以及尚未生成时的空态",
+      "title": "变更导读（change-narrative）：按需生成、取消、中断、查看、以及尚未生成时的空态",
       "risk": "P3",
       "tier": "nightly",
       "status": "covered",
       "evidence": [
         {
           "file": "e2e/rfc319-task-detail-tabs.spec.ts",
-          "test": "RFC-319 TASK-X2: 尚未生成变更叙述时给的是「生成」按钮而不是空白，点下去真的驱动了一次服务端生成并把结果回写到界面上 @nightly"
+          "test": "RFC-319 TASK-X2: 尚未生成变更导读时给的是「生成」按钮而不是空白，点下去真的驱动了一次服务端生成并把结果回写到界面上 @nightly"
         },
         {
           "file": "e2e/rfc319-task-detail-tabs.spec.ts",
-          "test": "RFC-319 TASK-X2: 已生成的变更叙述从磁盘缓存读回并完整渲染——总述、阅读顺序与每一步的理由都在，折叠开关真的把正文收走 @nightly"
+          "test": "RFC-319 TASK-X2: 已生成的变更导读从旧位置读回并完整渲染——总述、阅读顺序与每一步的理由都在，折叠开关真的把正文收走 @nightly"
+        },
+        {
+          "file": "e2e/rfc319-task-detail-tabs.spec.ts",
+          "test": "RFC-731 TASK-X2: 生成中的变更导读可以取消——卡片回到「生成」按钮并留一句「已取消」，放开模型之后也不再变，重复取消没有副作用 @nightly"
+        },
+        {
+          "file": "e2e/rfc319-task-detail-tabs.spec.ts",
+          "test": "RFC-731 TASK-X2: 生成到一半守护进程被杀掉，重启之后页面写明「上次 AI 导读生成被中断」，点「重试」真的又开始一次 @nightly"
         }
       ]
     },

@@ -9,9 +9,10 @@
 //    取扩展名与原来的 posix `extname` 逐例相同。
 // ③ `composeTaskWorkspaceInsight` 只接必填参数（缺依赖在类型层不可表达），结果冻结；合同的方法落到装配时给的那批对象上。
 // ④ 深度索引端口每次现取索引缓存单例（清空后拿到新实例，与用例原来自己取单例同语义）。
-// ⑤ 叙述的成员门在路由里、配置读取之后紧挨触发调用；时间线比较器经 task-execution `public/queries`、repo key 经 shared 可用。
+// ⑤ 导读的成员门在路由里、配置读取之后紧挨触发调用，取消过同样两道门；时间线比较器经 task-execution `public/queries`、repo key 经 shared 可用。
 // RFC-730：合同装配改接 task-execution 的洞察快照（它取代了代码工作区查询、工作树定位与调用图读模型）、runtime-management 的
 // 系统运行时快照与 task-execution 的叙述运行；路由不再读任务 DTO，触发按任务 id。
+// RFC-731：导读与上一次生成怎样结束存在数据库的一行里（必填的 `narrativeRecords`）；旧位置只在那一行没有导读时才读，不再写。
 import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
@@ -31,6 +32,8 @@ import {
 import { composeStructuralDeepIndexing } from '@/modules/workspace-insight/composition/structuralDeepIndexing'
 import { EXT_RESOLUTION, resolveLang } from '@/modules/workspace-insight/domain/lang/languages'
 import { ScipIndexCache } from '@/modules/workspace-insight/infrastructure/deep/scipIndexCache'
+import type { ChangeNarrativeRecords } from '@/modules/workspace-insight/application/ports/changeNarrativeRecords'
+import type { ChangeNarrativeRecord } from '@/modules/workspace-insight/domain/changeNarrativeAttempt'
 import type { CodeReviewArtifactStore } from '@/modules/workspace-insight/public/types'
 import { compareNodeRunsForTimeline } from '@/modules/task-execution/public/queries'
 import { compareNodeRunsForTimeline as declared } from '@/modules/task-execution/application/reviewRoundTiming'
@@ -146,7 +149,8 @@ describe('RFC-453 —— 语言判定', () => {
   })
 })
 
-function fakeInputs() {
+/** `record`: what the task's row holds (absent: there is none). The legacy location always holds `narrative`. */
+function fakeInputs(record: ChangeNarrativeRecord | null = null) {
   const calls: string[] = []
   const narrative = { inputDigest: 'd1' } as unknown as ChangeNarrative
   const tasks: TaskInsightSnapshotQuery = {
@@ -160,12 +164,26 @@ function fakeInputs() {
       return null
     },
     async writeStructuralDiff() {},
-    async readNarrative(taskId) {
-      calls.push(`artifacts.readNarrative:${taskId}`)
+    async readLegacyNarrative(taskId) {
+      calls.push(`artifacts.readLegacyNarrative:${taskId}`)
       return narrative
     },
-    async writeNarrative() {},
-    async removeTask() {},
+  }
+  const notStarted = async (): Promise<never> => {
+    throw new Error('no generation starts for an unknown task')
+  }
+  const narrativeRecords: ChangeNarrativeRecords = {
+    async read(taskId) {
+      calls.push(`narratives.read:${taskId}`)
+      return record
+    },
+    async cancel(taskId) {
+      calls.push(`narratives.cancel:${taskId}`)
+      return null
+    },
+    claim: notStarted,
+    finish: notStarted,
+    interruptRunning: notStarted,
   }
   const content = {
     bind() {
@@ -193,6 +211,7 @@ function fakeInputs() {
       content,
       artifacts,
       callGraphIndex: createCallGraphIndexCache(),
+      narrativeRecords,
       narrative: narrativeDeps,
     },
   }
@@ -205,6 +224,7 @@ describe('RFC-453 —— 合同装配', () => {
     const { artifacts: _artifacts, ...withoutArtifacts } = complete
     const { tasks: _tasks, ...withoutTasks } = complete
     const { callGraphIndex: _callGraphIndex, ...withoutCallGraphIndex } = complete
+    const { narrativeRecords: _narrativeRecords, ...withoutNarrativeRecords } = complete
     // @ts-expect-error the artifact store is required
     const missingArtifacts: Parameters<typeof composeTaskWorkspaceInsight>[0] = withoutArtifacts
     // RFC-730: the task insight snapshot (every view's one task read) is required.
@@ -213,9 +233,15 @@ describe('RFC-453 —— 合同装配', () => {
     // RFC-709: so is the host's call-graph index cache — the route never falls back to a cache of its own.
     // @ts-expect-error the call-graph index cache is required
     const missingIndex: Parameters<typeof composeTaskWorkspaceInsight>[0] = withoutCallGraphIndex
+    // RFC-731: and the narrative records — a composition without them would have to keep the state in its own memory.
+    // @ts-expect-error the narrative records are required
+    const missingRecords: Parameters<typeof composeTaskWorkspaceInsight>[0] =
+      withoutNarrativeRecords
     expect(
-      [missingArtifacts, missingTasks, missingIndex].map((value) => 'content' in value),
-    ).toEqual([true, true, true])
+      [missingArtifacts, missingTasks, missingIndex, missingRecords].map(
+        (value) => 'content' in value,
+      ),
+    ).toEqual([true, true, true, true])
     expect(Object.isFrozen(composeTaskWorkspaceInsight(complete))).toBe(true)
   })
 
@@ -223,6 +249,10 @@ describe('RFC-453 —— 合同装配', () => {
     const { calls, narrative, input } = fakeInputs()
     const insight = composeTaskWorkspaceInsight(input)
     expect(await insight.changeNarrativeStatus('t-status')).toEqual({ status: 'ready', narrative })
+    await expect(
+      insight.triggerChangeNarrative('t-trigger', { runtimeName: null, defaultRuntime: null }),
+    ).rejects.toMatchObject({ code: 'task-not-found' })
+    await insight.cancelChangeNarrative('t-cancel')
     await expect(
       insight.structuralDiff('t-diff', 'task', undefined, { mode: 'baseline' }),
     ).rejects.toMatchObject({ code: 'task-not-found' })
@@ -245,15 +275,49 @@ describe('RFC-453 —— 合同装配', () => {
     await expect(insight.callTargets('t-calls', 'a.ts#A.run')).rejects.toMatchObject({
       code: 'task-not-found',
     })
-    // RFC-730: every view reads the one task insight snapshot.
+    // RFC-730: every view reads the one task insight snapshot. RFC-731: the narrative's status is the row's, then the
+    // legacy location's while the row has no narrative; the trigger asks the row first; the cancel touches the row only.
     expect(calls).toEqual([
-      'artifacts.readNarrative:t-status',
+      'narratives.read:t-status',
+      'artifacts.readLegacyNarrative:t-status',
+      'narratives.read:t-trigger',
+      'tasks.find:t-trigger',
+      'narratives.cancel:t-cancel',
       'tasks.find:t-diff',
       'tasks.find:t-content',
       'tasks.find:t-symbols',
       'tasks.find:t-intel',
       'tasks.find:t-calls',
     ])
+  })
+
+  test('RFC-731：行里有导读就不碰旧位置；行里没有导读（上次失败）才读它', async () => {
+    const stored = { inputDigest: 'd2' } as unknown as ChangeNarrative
+    const done = fakeInputs({
+      narrative: stored,
+      attempt: { state: 'done', startedAt: 1, finishedAt: 2 },
+    })
+    expect(await composeTaskWorkspaceInsight(done.input).changeNarrativeStatus('t')).toEqual({
+      status: 'ready',
+      narrative: stored,
+    })
+    expect(done.calls).toEqual(['narratives.read:t'])
+
+    const failed = fakeInputs({
+      narrative: null,
+      attempt: {
+        state: 'failed',
+        startedAt: 1,
+        finishedAt: 2,
+        failure: { code: 'narrative-run-failed', message: 'x' },
+      },
+    })
+    expect(await composeTaskWorkspaceInsight(failed.input).changeNarrativeStatus('t')).toEqual({
+      status: 'ready',
+      narrative: failed.narrative,
+      lastAttempt: { outcome: 'failed', code: 'narrative-run-failed', message: 'x', at: 2 },
+    })
+    expect(failed.calls).toEqual(['narratives.read:t', 'artifacts.readLegacyNarrative:t'])
   })
 })
 
@@ -269,17 +333,24 @@ describe('RFC-453 —— 深度索引端口', () => {
 })
 
 describe('RFC-453 —— 路由与新入口', () => {
-  test('叙述的成员门在配置读取之后、紧挨触发调用', () => {
-    // RFC-588: the change narrative endpoints moved with the other workspace-insight endpoints into this module's binding.
-    const route = readFileSync(
-      join(SRC, 'modules', 'workspace-insight', 'inbound', 'http', 'taskWorkspaceInsightRoutes.ts'),
-      'utf8',
-    )
+  // RFC-588: the change narrative endpoints moved with the other workspace-insight endpoints into this module's binding.
+  const route = readFileSync(
+    join(SRC, 'modules', 'workspace-insight', 'inbound', 'http', 'taskWorkspaceInsightRoutes.ts'),
+    'utf8',
+  )
+
+  test('导读的成员门在配置读取之后、紧挨触发调用', () => {
     // RFC-730: the trigger takes the task id (the use case reads the task as its insight snapshot); no task DTO read.
     expect(route).toMatch(
       /const narrativeCfg = await deps\.configuration\.read\(\)\n\s*await changeNarrativeAccess\.requireMember\(requestPrincipalOf<Actor>\(c\), id\)\n\s*const state = await workspaceInsight\.triggerChangeNarrative\(id, \{/,
     )
     expect(route).not.toContain('operations.get(')
+  })
+
+  test('RFC-731：取消导读与生成过同样两道门，紧挨取消调用', () => {
+    expect(route).toMatch(
+      /await operations\.requireOperator\(requestPrincipalOf<Actor>\(c\), id\)\n\s*await changeNarrativeAccess\.requireMember\(requestPrincipalOf<Actor>\(c\), id\)\n\s*await workspaceInsight\.cancelChangeNarrative\(id\)\n/,
+    )
   })
 
   test('时间线比较器经 task-execution public/queries；repo key 经 shared', () => {

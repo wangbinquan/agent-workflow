@@ -1,13 +1,13 @@
 // RFC-370 §10 V16 — hosted code-review artifacts as neutral object
 // publications (owner `code-review`, scope = task id). Keys are immutable, so a
-// structural diff is keyed by its terminal generation and each narrative takes
-// the next number of its task's chain; the latest narrative is the last
-// number still published. The publications and object store are injected by
-// the hosted bootstrap; only their structural shape is named here.
+// structural diff is keyed by its terminal generation. The change narratives here
+// are what versions before RFC-731 published, one number after the other per task:
+// the last number is the task's latest, and the chain is only read. The
+// publications and object store are injected by the hosted bootstrap; only their
+// structural shape is named here.
 import {
   changeNarrativeSchema,
   structuralDiffSchema,
-  type ChangeNarrative,
   type StructuralDiff,
 } from '@agent-workflow/shared'
 import type {
@@ -59,8 +59,6 @@ export function createHostedCodeReviewArtifactStore(input: {
   readonly publications: HostedCodeReviewPublications
   readonly objects: HostedCodeReviewObjects
 }): CodeReviewArtifactStore {
-  /** Last narrative number seen per task: the chain is probed from there. */
-  const latestSeen = new Map<string, number>()
   const readJson = async (key: string): Promise<unknown> => {
     const receipt = await input.publications.find(HOSTED_CODE_REVIEW_OWNER, key)
     if (receipt === null) return null
@@ -72,22 +70,14 @@ export function createHostedCodeReviewArtifactStore(input: {
       return null
     }
   }
-  /** The highest published narrative number of the task (0 when none). */
-  const latestNarrative = async (taskId: string): Promise<number> => {
-    let index = latestSeen.get(taskId) ?? 0
-    if (
-      index > 0 &&
-      (await input.publications.find(HOSTED_CODE_REVIEW_OWNER, narrativeKey(taskId, index))) ===
-        null
-    )
-      index = 0
+  /** RFC-731: the last narrative an earlier version published — its numbers run from 1 without a gap (0: none). */
+  const latestLegacyNarrative = async (taskId: string): Promise<number> => {
+    let index = 0
     while (
       (await input.publications.find(HOSTED_CODE_REVIEW_OWNER, narrativeKey(taskId, index + 1))) !==
       null
     )
       index += 1
-    if (index > 0) latestSeen.set(taskId, index)
-    else latestSeen.delete(taskId)
     return index
   }
   const publish = async (taskId: string, key: string, value: unknown): Promise<void> => {
@@ -116,20 +106,12 @@ export function createHostedCodeReviewArtifactStore(input: {
         // Best effort (a standby process or a concurrent identical generation).
       }
     },
-    async readNarrative(taskId) {
-      const index = await latestNarrative(taskId)
+    // RFC-731: published by versions before the `change_narratives` table (retirement: see the port).
+    async readLegacyNarrative(taskId) {
+      const index = await latestLegacyNarrative(taskId)
       if (index === 0) return null
       const parsed = changeNarrativeSchema.safeParse(await readJson(narrativeKey(taskId, index)))
       return parsed.success ? parsed.data : null
-    },
-    async writeNarrative(taskId, narrative: ChangeNarrative) {
-      const index = (await latestNarrative(taskId)) + 1
-      await publish(taskId, narrativeKey(taskId, index), narrative)
-      latestSeen.set(taskId, index)
-    },
-    async removeTask(taskId) {
-      latestSeen.delete(taskId)
-      await input.publications.release({ owner: HOSTED_CODE_REVIEW_OWNER, scope: taskId })
     },
   })
 }

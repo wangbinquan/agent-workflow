@@ -5,19 +5,23 @@
 // binds. RFC-730: the module consumes participants given for its purpose — task execution's insight snapshot (it replaced
 // the code-workspace queries, the worktree locator and the call-graph read model), runtime-management's system runtime
 // snapshot and task execution's narrative run (it replaced the bootstrap runtime closure and the system agent run family).
+// RFC-731: which narrative generation runs, and how the last one ended, is the task's row in the database.
 
 import type { TaskInsightSnapshotQuery } from '@/modules/task-execution/public/types'
 import type { RepositoryRevisionContentFactory } from '@/modules/source-control/public/participants'
+import { createLogger } from '@/platform/logging/logger'
 import { getCallTargets, type CallGraphIndexCache } from '../application/callGraph/callTargets'
 import {
-  createChangeNarrativeState,
-  getChangeNarrativeStatus,
+  cancelChangeNarrative,
+  readChangeNarrativeStatus,
   triggerChangeNarrative,
   type ChangeNarrativeDeps,
 } from '../application/changeNarrative'
+import { createRunningNarratives } from '../application/changeNarrativeRuns'
 import { getCodeIntel } from '../application/codeIntel/codeIntel'
 import { getTaskFileSymbols } from '../application/codeIntel/fileSymbols'
 import { getTaskFileContent } from '../application/fileContent'
+import type { ChangeNarrativeRecords } from '../application/ports/changeNarrativeRecords'
 import type { CodeReviewArtifactStore } from '../application/ports/codeReviewArtifacts'
 import type { TaskWorkspaceInsight } from '../application/ports/taskWorkspaceInsight'
 import {
@@ -33,6 +37,8 @@ export function composeTaskWorkspaceInsight(input: {
   readonly artifacts: CodeReviewArtifactStore
   /** RFC-709: the host's call-graph index cache (its deployment profile builds it). */
   readonly callGraphIndex: CallGraphIndexCache
+  /** RFC-731: the record of each task's narrative and its last generation. */
+  readonly narrativeRecords: ChangeNarrativeRecords
   /**
    * RFC-713: `work` — the application's work admission every narrative generation runs as abortable work of. RFC-730:
    * `runtimes` — runtime-management's system runtime snapshot; `runner` — task execution's narrative run.
@@ -45,26 +51,33 @@ export function composeTaskWorkspaceInsight(input: {
     artifacts: input.artifacts,
     deep: composeStructuralDeepIndexing(),
   }
-  // RFC-547: one generation state per composed module (the daemon composes it once).
-  const narrativeState = createChangeNarrativeState()
+  // RFC-547 / RFC-731: one table of abort controllers per composed module (the daemon composes it once).
+  const running = createRunningNarratives()
+  const log = createLogger('change-narrative')
   const insight: TaskWorkspaceInsight = {
     structuralDiff: (taskId, scope, nodeRunId, options) =>
       getTaskStructuralDiff(reads, taskId, scope, nodeRunId, options),
     changeNarrativeStatus: (taskId) =>
-      getChangeNarrativeStatus(narrativeState, taskId, input.artifacts),
+      readChangeNarrativeStatus(input.narrativeRecords, input.artifacts, taskId),
     triggerChangeNarrative: (taskId, runtime) =>
       triggerChangeNarrative(
         {
-          state: narrativeState,
           workspace: reads,
+          records: input.narrativeRecords,
+          running,
           runtimes: input.narrative.runtimes,
           runner: input.narrative.runner,
           work: input.narrative.work,
           runtimeName: runtime.runtimeName,
           defaultRuntime: runtime.defaultRuntime,
+          now: Date.now,
+          pause: (ms) => Bun.sleep(ms),
+          log,
         },
         taskId,
       ),
+    cancelChangeNarrative: (taskId) =>
+      cancelChangeNarrative({ records: input.narrativeRecords, running, now: Date.now }, taskId),
     fileContent: (taskId, query) =>
       getTaskFileContent(input.tasks, taskId, query, { content: input.content }),
     fileSymbols: (taskId, query) => getTaskFileSymbols(reads, taskId, query),

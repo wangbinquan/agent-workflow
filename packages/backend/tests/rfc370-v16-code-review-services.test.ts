@@ -9,7 +9,9 @@
 //     so no volume wake — and a computed terminal diff is stored for it;
 //   - a live diff reads each side once and in batches;
 //   - deep mode degrades to the baseline with `indexing-unavailable`;
-//   - file content, call targets and the narrative status use the selections.
+//   - file content, call targets and the narrative status use the selections
+//     (RFC-731: the status reads the task's row first, and the selected store
+//     only for the narrative an earlier version left there).
 import { wsRef } from './helpers/workspaceRefs'
 import { describe, expect, test } from 'bun:test'
 import { Hono } from 'hono'
@@ -43,10 +45,7 @@ import {
   createCallGraphIndexCache,
   getCallTargets,
 } from '@/modules/workspace-insight/application/callGraph/callTargets'
-import {
-  createChangeNarrativeState,
-  getChangeNarrativeStatus,
-} from '@/modules/workspace-insight/application/changeNarrative'
+import { readChangeNarrativeStatus } from '@/modules/workspace-insight/application/changeNarrative'
 import { composeStructuralDeepIndexing } from '@/modules/workspace-insight/composition/structuralDeepIndexing'
 
 const TASK = '01V16CODEREVIEWSERVICES000'
@@ -134,9 +133,7 @@ function artifactStore(stored: StructuralDiff | null = null) {
     async writeStructuralDiff(key, diff) {
       writes.push({ key, diff })
     },
-    readNarrative: async () => null,
-    writeNarrative: async () => undefined,
-    removeTask: async () => undefined,
+    readLegacyNarrative: async () => null,
   }
   return { store, writes, reads }
 }
@@ -358,7 +355,7 @@ describe('RFC-370 §10 V16 file content, call targets and narrative through the 
     expect(content.calls).toContain('worktree:src/a.ts')
   })
 
-  test('the narrative status reads the selected artifact store', async () => {
+  test("without a row the narrative status reads the selected store's earlier narrative", async () => {
     const narrative: ChangeNarrative = {
       version: 1,
       overview: 'hosted narrative',
@@ -367,11 +364,31 @@ describe('RFC-370 §10 V16 file content, call targets and narrative through the 
       generatedAt: 1,
       inputDigest: 'digest',
     }
-    const status = await getChangeNarrativeStatus(createChangeNarrativeState(), TASK, {
+    const asked: string[] = []
+    const records = {
+      read: async (taskId: string) => {
+        asked.push(`row:${taskId}`)
+        return null
+      },
+    }
+    const stored = {
       ...artifactStore().store,
-      readNarrative: async (taskId) => (taskId === TASK ? narrative : null),
+      readLegacyNarrative: async (taskId: string) => {
+        asked.push(`store:${taskId}`)
+        return taskId === TASK ? narrative : null
+      },
+    }
+    expect(await readChangeNarrativeStatus(records, stored, TASK)).toEqual({
+      status: 'ready',
+      narrative,
     })
-    expect(status).toEqual({ status: 'ready', narrative })
+    expect(await readChangeNarrativeStatus(records, stored, 'another-task')).toBeNull()
+    expect(asked).toEqual([
+      `row:${TASK}`,
+      `store:${TASK}`,
+      'row:another-task',
+      'store:another-task',
+    ])
   })
 })
 

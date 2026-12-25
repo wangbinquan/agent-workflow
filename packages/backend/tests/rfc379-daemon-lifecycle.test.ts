@@ -33,6 +33,7 @@ const expectedSteps = [
   'demo-seed',
   'task-execution-recovery',
   'observation-interrupt',
+  'change-narrative-interrupt',
   'task-delete-recovery',
   'archive-recovery',
   'workspace-maintenance-recovery',
@@ -326,6 +327,25 @@ test('fail-closed aborts its phase; best-effort records error and continues', as
   expect(best.events).toContain('task-execution-recovery')
   expect(best.lines.find(({ id }) => id === 'skill-live-files')).toMatchObject({
     outcome: 'failed',
+  })
+})
+
+// RFC-731: a narrative left `running` can still be canceled by hand, so failing to mark it must not keep the daemon down.
+test('a failing change-narrative interrupt is recorded and every later recovery step still runs', async () => {
+  const fixture = lifecycleFixture()
+  fixture.input.steps['change-narrative-interrupt'] = async () => {
+    throw new Error('narrative rows unavailable')
+  }
+  await fixture.compose().initialize()
+  const recovery = DAEMON_BOOT_STEPS.filter(
+    (step) => step.phase === 'execution-recovery' && !('profile' in step),
+  ).map(({ id }) => id)
+  expect(fixture.events.filter((id) => (recovery as string[]).includes(id))).toEqual(
+    recovery.filter((id) => id !== 'change-narrative-interrupt'),
+  )
+  expect(fixture.lines.find(({ id }) => id === 'change-narrative-interrupt')).toMatchObject({
+    outcome: 'failed',
+    error: 'Error: narrative rows unavailable',
   })
 })
 

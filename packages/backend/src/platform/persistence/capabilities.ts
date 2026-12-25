@@ -67,7 +67,13 @@ const POSTGRESQL_MAX_BIND_PARAMETERS = 65_535
  */
 export const BOUNDED_DELETE_MAX_ROWS = 5_000
 
-export type EngineErrorClass = 'unique-violation' | 'serialization' | 'busy' | 'other'
+export type EngineErrorClass =
+  | 'unique-violation'
+  /** RFC-731: the referenced row is gone, e.g. a task deleted while its narrative is being claimed. */
+  | 'foreign-key-violation'
+  | 'serialization'
+  | 'busy'
+  | 'other'
 
 export interface EngineCapabilities {
   /** RFC-398 design §2.7: server database name, absent for an embedded database. */
@@ -389,8 +395,10 @@ function classifySqliteError(error: unknown): EngineErrorClass {
   // 包装的 cause 里；外层 DrizzleError 没有 code。message 正则只作兜底，且逐层扫。
   const code = codeOf(error)
   if (code === 'SQLITE_CONSTRAINT_UNIQUE') return 'unique-violation'
+  if (code === 'SQLITE_CONSTRAINT_FOREIGNKEY') return 'foreign-key-violation'
   if (code === 'SQLITE_BUSY' || code === 'SQLITE_BUSY_SNAPSHOT') return 'busy'
   if (anyMessageMatches(error, /UNIQUE constraint failed/i)) return 'unique-violation'
+  if (anyMessageMatches(error, /FOREIGN KEY constraint failed/i)) return 'foreign-key-violation'
   if (anyMessageMatches(error, /SQLITE_BUSY|database is locked/i)) return 'busy'
   return 'other'
 }
@@ -619,6 +627,7 @@ export function createPostgresqlCapabilities(): EngineCapabilities {
       if (postgresqlSerializationFailureCode(error) !== undefined) return 'serialization'
       if (postgresqlUniqueViolationConstraint(error) !== undefined) return 'unique-violation'
       const state = postgresqlSqlState(error)
+      if (state === '23503') return 'foreign-key-violation'
       if (state === '55P03') return 'busy' // lock_not_available（NOWAIT）
       return 'other'
     },

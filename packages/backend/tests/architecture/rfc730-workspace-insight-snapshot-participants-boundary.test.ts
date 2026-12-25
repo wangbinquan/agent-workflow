@@ -54,7 +54,7 @@ const TASK_EXECUTION_ALLOWED: Readonly<Record<string, readonly string[]>> = {
     'TaskRepositoryCheckpoint',
   ],
   queries: ['compareNodeRunsForTimeline'],
-  // the operator gate the narrative trigger runs first (`requireOperator`)
+  // the operator gate the narrative trigger and cancel run first (`requireOperator`)
   commands: ['TaskRouteOperations'],
 }
 
@@ -76,6 +76,7 @@ const PORTS = WI + 'application/ports/'
 /** What each port file exports. A new port is listed here, with a purpose that is not a task row, a path or a process. */
 const PORT_EXPORTS: Readonly<Record<string, readonly string[]>> = {
   'actor.ts': ['Actor'],
+  'changeNarrativeRecords.ts': ['ChangeNarrativeClaim', 'ChangeNarrativeRecords'],
   'codeReviewArtifacts.ts': ['CodeReviewArtifactStore', 'StructuralDiffArtifactKey'],
   'codeReviewTaskExistence.ts': ['CodeReviewTaskExistence'],
   'structuralDeepIndexing.ts': [
@@ -99,6 +100,7 @@ const PORT_EXPORTS: Readonly<Record<string, readonly string[]>> = {
 const PORT_STRINGS: Readonly<Record<string, string>> = {
   taskId: 'an id',
   nodeRunId: 'an id',
+  attemptId: 'the identity of one narrative generation',
   ids: 'task ids',
   'existingTaskIds=>': 'task ids',
   generation: "the task's terminal generation",

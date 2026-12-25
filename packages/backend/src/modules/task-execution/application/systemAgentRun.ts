@@ -64,6 +64,26 @@ export function emptySystemAgentOutputEvidence(): SystemAgentOutputEvidence {
   }
 }
 
+/**
+ * The end of `text`, at most `cap` UTF-8 bytes. A cut one starts with a whole line where that costs little: half of a
+ * line can start inside a color code, whose rest would then show as text. A longer piece (over an eighth of the cap) is
+ * the end of a long line and is kept, starting with a whole character: what a process says last may be why it stopped,
+ * also when a short line follows it.
+ */
+function lastUtf8Bytes(text: string, cap: number): string {
+  const bytes = Buffer.from(text, 'utf8')
+  if (bytes.byteLength <= cap) return text
+  let start = bytes.byteLength - cap
+  // From the byte before the cut: a line that starts right at the cut is whole.
+  const lineEnd = bytes.indexOf(0x0a, start - 1)
+  if (lineEnd !== -1 && lineEnd + 1 - start <= cap / 8) {
+    const lines = bytes.subarray(lineEnd + 1).toString('utf8')
+    if (lines.trim() !== '') return lines
+  }
+  while (start < bytes.byteLength && (bytes[start]! & 0xc0) === 0x80) start += 1
+  return bytes.subarray(start).toString('utf8')
+}
+
 function saturatingAdd(left: number, right: number): number {
   return Math.min(Number.MAX_SAFE_INTEGER, left + right)
 }
@@ -393,9 +413,11 @@ export async function runSystemAgentCore(
             })
           },
           diagnostic: async (line, sourceKey) => {
-            const remaining = STDERR_TAIL_CAP - Buffer.byteLength(stderrText, 'utf8')
-            if (remaining > 0) {
-              stderrText += Buffer.from(`${line}\n`, 'utf8').subarray(0, remaining).toString('utf8')
+            // RFC-731: the end is kept, where a process says why it stopped. Cut only once it holds twice the cap, not at
+            // every line; masked first, because a credential whose start is cut off is no longer recognised.
+            stderrText += `${line}\n`
+            if (Buffer.byteLength(stderrText, 'utf8') > 2 * STDERR_TAIL_CAP) {
+              stderrText = lastUtf8Bytes(maskDiagnosticsText(stderrText), STDERR_TAIL_CAP)
             }
             await appendSink({
               ...(sourceKey === undefined ? {} : { externalEventId: sourceKey }),
@@ -468,7 +490,12 @@ export async function runSystemAgentCore(
         )
       }
 
-      const stderrTail = maskDiagnosticsText(stderrText.slice(0, STDERR_TAIL_CAP))
+      // An error output within the cap is masked and otherwise returned as it came, the last line's end included.
+      const maskedStderr = maskDiagnosticsText(stderrText)
+      const stderrTail =
+        Buffer.byteLength(stderrText, 'utf8') <= STDERR_TAIL_CAP
+          ? maskedStderr
+          : lastUtf8Bytes(maskedStderr, STDERR_TAIL_CAP)
       // RFC-237 — post-exit child-session sweep is a driver capability now
       // (opencode: private-store SQLite walk; claude omits it — the full main
       // session already streamed through parseEvent into the sink).

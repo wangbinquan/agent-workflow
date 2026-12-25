@@ -52,7 +52,7 @@ export function createChangeNarrativeGeneration(input: {
             kind: 'change-narrative',
             originalId: request.taskId,
             originalAttempt: request.attempt,
-            name: '变更叙述',
+            name: '变更导读',
             parentTaskId: request.taskId,
             purpose: 'system',
           },
@@ -74,12 +74,15 @@ export function createChangeNarrativeGeneration(input: {
         })
         const retainedRef = result.retainedRef
         forgetRetainedContents = () => forget.call(retainedContents, { retainedRef })
-        if (result.status !== 'ok')
+        if (result.status !== 'ok') {
+          // RFC-731: a run that never got to a runtime error (it did not start, or died) explains itself on stderr only.
+          const reason = result.resultError ?? result.stderrTail
           return {
             ok: false,
             status: result.status,
-            ...(result.resultError === undefined ? {} : { resultError: result.resultError }),
+            ...(reason === '' ? {} : { resultError: reason }),
           }
+        }
         return { ok: true, text: result.eventText }
       } finally {
         try {

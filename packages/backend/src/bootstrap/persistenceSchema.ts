@@ -24,6 +24,7 @@ import { schemaContribution as contribution15 } from '@/modules/runtime-manageme
 import { schemaContribution as contribution16 } from '@/modules/source-control/composition/schema'
 import { schemaContribution as contribution17 } from '@/modules/system-operations/composition/schema'
 import { schemaContribution as contribution18 } from '@/modules/task-execution/composition/schema'
+import { schemaContribution as contribution19 } from '@/modules/workspace-insight/composition/schema'
 import type { RuntimeSchemaBinding } from '@/platform/persistence/schema/tables'
 import { materializeTableSets } from '@/platform/persistence/schema/nativeTables'
 import { createSchemaRegistry } from '@/platform/persistence/schema/registry'
@@ -220,6 +221,8 @@ export const persistenceSchema = createSchemaRegistry(
         },
       ],
     },
+    // RFC-731: the change narrative record (epoch-2 history 0030).
+    contribution19,
   ],
   { schemaEpoch: 2 },
 )

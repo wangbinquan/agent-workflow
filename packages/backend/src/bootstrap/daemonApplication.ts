@@ -140,6 +140,7 @@ import {
   composeReviewPricing,
 } from '@/modules/run-observability/composition/reviewUsage'
 import { composeReviewChecks } from '@/modules/memory/composition/reviewChecks'
+import { composeChangeNarrativeInterrupt } from '@/modules/workspace-insight/composition'
 import { createArchivedReviewQueries } from '@/modules/collaboration/composition'
 import { composeTaskWorkspaceQueries } from '@/modules/task-execution/composition'
 import { createWorkspaceContentScope } from '@/modules/source-control/composition'
@@ -1187,6 +1188,8 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
       if (interruptedCalls > 0)
         log.info('observation calls interrupted', { count: interruptedCalls })
     },
+    // RFC-731: a generation the previous process left running has nobody to finish it.
+    'change-narrative-interrupt': composeChangeNarrativeInterrupt({ db: input.db, log }),
     'mr-terminal-reconcile': async () => {
       await webhookTerminalControl.reconcileOnBoot()
     },

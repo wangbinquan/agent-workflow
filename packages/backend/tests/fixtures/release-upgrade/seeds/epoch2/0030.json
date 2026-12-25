@@ -1,0 +1,60 @@
+{
+  "formatVersion": 1,
+  "epoch": 2,
+  "after": "0030_rfc731_change_narratives",
+  "provenance": {
+    "kind": "curated",
+    "sources": [
+      "design/RFC-731-change-narrative-record/design.md"
+    ],
+    "note": "RFC-731 independently authored rows, one per task. A finished generation keeps its narrative; a failed one keeps the earlier narrative together with its error; a running one has neither an end nor a narrative. An ordinary upgrade adds an empty table: older narratives stay at their previous location. JSON columns hold raw JSON text. No generation, converter or query was used to author values."
+  },
+  "rows": [
+    {
+      "table": "change_narratives",
+      "values": {
+        "task_id": "01K3980000085154084C742759",
+        "narrative_json": "{\"version\":1,\"overview\":\"Retries are now idempotent.\",\"groups\":[{\"key\":\"src\",\"summary\":\"The callback handler ignores a repeated request.\"}],\"readingOrder\":[{\"ref\":\"src\",\"why\":\"The behavior changes here.\"}],\"generatedAt\":1778459580000,\"inputDigest\":\"rfc731-digest-done\"}",
+        "attempt_id": "rfc731-digest-done:01K39800RFC731000000000001",
+        "attempt_state": "done",
+        "attempt_started_at": 1778459570000,
+        "attempt_finished_at": 1778459580000,
+        "attempt_error_code": null,
+        "attempt_error": null
+      }
+    },
+    {
+      "table": "change_narratives",
+      "values": {
+        "task_id": "01K398000037CCE521AC9029CB",
+        "narrative_json": "{\"version\":1,\"overview\":\"The earlier narrative stays readable.\",\"groups\":[],\"readingOrder\":[],\"generatedAt\":1778459580000,\"inputDigest\":\"rfc731-digest-before\"}",
+        "attempt_id": "rfc731-digest-failed:01K39800RFC731000000000002",
+        "attempt_state": "failed",
+        "attempt_started_at": 1778459590000,
+        "attempt_finished_at": 1778459600000,
+        "attempt_error_code": "narrative-output-invalid",
+        "attempt_error": "The model did not answer in the requested format."
+      }
+    },
+    {
+      "table": "change_narratives",
+      "values": {
+        "task_id": "01K3980000E157014A45EA029A",
+        "narrative_json": null,
+        "attempt_id": "rfc731-digest-running:01K39800RFC731000000000003",
+        "attempt_state": "running",
+        "attempt_started_at": 1778459610000,
+        "attempt_finished_at": null,
+        "attempt_error_code": null,
+        "attempt_error": null
+      }
+    }
+  ],
+  "historyExpectations": [
+    {
+      "table": "change_narratives",
+      "rows": []
+    }
+  ],
+  "content": []
+}

@@ -2018,6 +2018,20 @@
     },
     {
       "assertsAbsence": true,
+      "corpusScanner": true,
+      "file": "packages/backend/tests/architecture/rfc731-change-narrative-state-boundary.test.ts",
+      "id": "rfc731-change-narrative-state-boundary",
+      "keep": {
+        "invariant": "service-state-belongs-to-an-instance",
+        "kind": "lasting"
+      },
+      "mechanism": "ast",
+      "minCorpusFiles": 3000,
+      "negativeFixture": true,
+      "runner": "bun"
+    },
+    {
+      "assertsAbsence": true,
       "corpusScanner": false,
       "file": "packages/backend/tests/architecture/rfc734-bootstrap-requests.test.ts",
       "id": "rfc734-bootstrap-requests",
