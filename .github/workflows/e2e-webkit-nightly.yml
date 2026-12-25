@@ -1,7 +1,10 @@
 # RFC-054 W1-8 / RFC-635 — nightly cross-browser webkit sanity sweep.
 #
-# RFC-635 Track D5: adds shared `build-binary` (`--e2e-only` per OS) + frontend/mocks/bun/Playwright caches
+# RFC-635 Track D5: adds a shared build (`--e2e-only` per OS) + frontend/mocks/bun/Playwright caches
 # so the 8 webkit shards skip redundant compilation and dependency installation.
+#
+# Each system has a build and shards of its own, as in e2e-cross-os-nightly: with one build job for both, the nights
+# without a macOS machine (12-17, 12-18, 12-24 and 12-25 of 2026) ran no WebKit case on Linux either.
 
 name: e2e-webkit-nightly
 
@@ -17,15 +20,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-binary:
+  build-binary-linux:
     name: Build webkit e2e binary (${{ matrix.os }})
     strategy:
-      fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest]
+        os: [ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
-    steps:
+    steps: &webkit-build-steps
       - uses: actions/checkout@v5
 
       - name: Setup Bun
@@ -111,16 +113,25 @@ jobs:
           compression-level: 1
           if-no-files-found: error
 
+  build-binary-macos:
+    name: Build webkit e2e binary (${{ matrix.os }})
+    strategy:
+      matrix:
+        os: [macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps: *webkit-build-steps
+
   e2e-webkit:
     name: Playwright webkit (${{ matrix.os }} shard ${{ matrix.shard }}/4)
-    needs: build-binary
-    if: ${{ !cancelled() && needs['build-binary'].result == 'success' }}
+    needs: build-binary-linux
+    if: ${{ !cancelled() && needs['build-binary-linux'].result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
         # Pinned, not ubuntu-latest: Playwright 1.60.0 cannot install WebKit on ubuntu-26.04
         # (ubuntu-latest since 2026-11-03).
-        os: [ubuntu-24.04, macos-latest]
+        os: [ubuntu-24.04]
         shard: [1, 2, 3, 4]
     runs-on: ${{ matrix.os }}
     # Ubuntu runs the full suite (including @nightly) serially (`--workers=1`), so give it the
@@ -128,7 +139,7 @@ jobs:
     timeout-minutes: 60
     env:
       PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.ms-playwright
-    steps:
+    steps: &webkit-e2e-steps
       - uses: actions/checkout@v5
 
       - name: Setup Bun
@@ -283,3 +294,18 @@ jobs:
             test-results/
             playwright-report/
           if-no-files-found: ignore
+
+  e2e-webkit-macos:
+    name: Playwright webkit (${{ matrix.os }} shard ${{ matrix.shard }}/4)
+    needs: build-binary-macos
+    if: ${{ !cancelled() && needs['build-binary-macos'].result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest]
+        shard: [1, 2, 3, 4]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.ms-playwright
+    steps: *webkit-e2e-steps

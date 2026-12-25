@@ -17,6 +17,8 @@ const PLAYWRIGHT_INSTALL = /\bplaywright install(?:-deps)?\b/
 
 interface WorkflowJob {
   readonly 'runs-on'?: unknown
+  readonly needs?: string | readonly string[]
+  readonly if?: unknown
   readonly strategy?: { readonly matrix?: { readonly os?: unknown; readonly include?: unknown } }
   readonly steps?: readonly { readonly run?: unknown }[]
 }
@@ -66,6 +68,32 @@ export function playwrightRunnerIssues(
     }
   }
   return issues
+}
+
+/**
+ * The jobs of a nightly that run only when a job on several systems has succeeded on every one of them. macOS machines are
+ * short: a night on which one build gets none then tests nothing on the other systems either, and says so nowhere.
+ * `!cancelled()` lifts that, unless the condition asks for that very job's success.
+ */
+export function nightlyJobsHeldByAnotherSystem(
+  workflows: Readonly<Record<string, unknown>>,
+): string[] {
+  const held: string[] = []
+  for (const [file, workflow] of Object.entries(workflows)) {
+    const { on, jobs = {} } = workflow as { on?: object; jobs?: Record<string, WorkflowJob> }
+    if (typeof on !== 'object' || on === null || !('schedule' in on)) continue
+    for (const [id, job] of Object.entries(jobs))
+      for (const needed of [job.needs ?? []].flat()) {
+        const systems = new Set(runnerLabels(jobs[needed]!).map((label) => label.split('-')[0]!))
+        if (systems.size < 2) continue
+        const condition = typeof job.if === 'string' ? job.if.replaceAll(/\s+/g, '') : ''
+        const goesOn = /!cancelled\(\)|always\(\)/.test(condition)
+        const asks = [`needs.${needed}.result=='success'`, `needs['${needed}'].result=='success'`]
+        if (!goesOn || asks.some((text) => condition.includes(text)))
+          held.push(`${file}#${id} waits for ${needed} on ${[...systems].sort().join(', ')}`)
+      }
+  }
+  return held.sort()
 }
 
 function realWorkflows(): Record<string, unknown> {
@@ -148,5 +176,47 @@ describe('CI Playwright runner images', () => {
       'a.yml#latest: ubuntu-latest is not a versioned Ubuntu image',
       'b.yml#matrix: the installed Playwright does not support ubuntu26.04-x64',
     ])
+  })
+})
+
+describe('A night without a machine of one system', () => {
+  test('the other systems are still tested: no job of a nightly waits for a job on several systems', () => {
+    const workflows = realWorkflows()
+    const nightlies = Object.entries(workflows).filter(([, workflow]) => {
+      const on = (workflow as { on?: object }).on
+      return typeof on === 'object' && on !== null && 'schedule' in on
+    })
+    expect(nightlies.length).toBeGreaterThanOrEqual(8)
+    expect(nightlyJobsHeldByAnotherSystem(workflows)).toEqual([])
+  })
+
+  test('negative control: waiting for every system is reported, going on without one is not', () => {
+    const build = {
+      'runs-on': '${{ matrix.os }}',
+      strategy: { matrix: { os: ['ubuntu-24.04', 'macos-latest'] } },
+    }
+    const jobs = {
+      build,
+      plain: { 'runs-on': 'ubuntu-24.04', needs: 'build' },
+      asks: {
+        'runs-on': 'ubuntu-24.04',
+        needs: ['build'],
+        if: "${{ !cancelled() && needs['build'].result == 'success' }}",
+      },
+      goesOn: { 'runs-on': 'ubuntu-24.04', needs: ['build'], if: '${{ !cancelled() }}' },
+      oneSystem: { 'runs-on': 'ubuntu-24.04', needs: 'plain' },
+    }
+    expect(
+      nightlyJobsHeldByAnotherSystem({
+        'n.yml': { on: { schedule: [{ cron: '0 1 * * *' }] }, jobs },
+      }),
+    ).toEqual([
+      'n.yml#asks waits for build on macos, ubuntu',
+      'n.yml#plain waits for build on macos, ubuntu',
+    ])
+    // A release waits for every system on purpose.
+    expect(
+      nightlyJobsHeldByAnotherSystem({ 'release.yml': { on: { push: { tags: ['v*'] } }, jobs } }),
+    ).toEqual([])
   })
 })

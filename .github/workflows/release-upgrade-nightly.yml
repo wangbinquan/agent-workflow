@@ -261,6 +261,9 @@ jobs:
   verify:
     name: Verify ${{ matrix.id }}
     needs: [plan, candidate]
+    # A system whose candidate could not be built fails where it downloads it; the others are verified all the same. With
+    # the default (every candidate built) the nights without a macOS machine (12-17, 12-22 and 12-24 of 2026) tested nothing.
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
     # Aligned with release.yml (`dfabe146d`): healthy Windows/Linux gate legs run 20–30 min and
     # hit 30m 13s while passing in nightly 47073868276 (`Verify windows-latest`).
     timeout-minutes: 60
