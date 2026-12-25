@@ -97,9 +97,11 @@ jobs:
           sudo -u postgres dropdb --if-exists rfc349_evidence
           sudo -u postgres dropdb --if-exists rfc349_target_faults
           sudo -u postgres dropdb --if-exists rfc349_write_matrix
+          sudo -u postgres dropdb --if-exists rfc349_logical_migration
           sudo -u postgres createdb rfc349_evidence
           sudo -u postgres createdb rfc349_target_faults
           sudo -u postgres createdb rfc349_write_matrix
+          sudo -u postgres createdb rfc349_logical_migration
           {
             echo 'RFC349_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/rfc349_evidence'
             echo 'RFC349_TARGET_FAULTS_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/rfc349_target_faults'
@@ -123,6 +125,12 @@ jobs:
             packages/backend/tests/rfc349-postgresql-target-faults.integration.test.ts \
             packages/backend/tests/rfc349-postgresql-write-matrix.integration.test.ts \
             packages/backend/tests/rfc349-postgresql-hosted-evidence.test.ts
+
+      # A whole move by the real drivers into an empty database of its own; no other job gives this case one.
+      - name: Run the real SQLite to PostgreSQL copy
+        env:
+          RFC349_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/rfc349_logical_migration
+        run: bun test packages/backend/tests/rfc349-postgresql-logical-migration.integration.test.ts
 
       - name: Build compiled daemon, worker entries, and deterministic runtime
         run: bun run build:binary:e2e

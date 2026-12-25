@@ -16,8 +16,11 @@ import {
   verifySchemaHistory,
   generateHistoryBaseline,
   generatePostgresqlCatalogArtifacts,
+  postgresqlCatalogArtifactName,
   readSchemaHistory,
   readPostgresqlCatalogArtifact,
+  readPostgresqlCatalogOf,
+  schemaHistoryFiles,
 } from '@/platform/persistence/schema/history/artifacts'
 import {
   postgresqlCatalogLoader,
@@ -25,6 +28,7 @@ import {
   verifyPostgresqlCatalogArtifact,
 } from '@/platform/persistence/schema/history/catalog'
 import { HISTORY_META_TABLES } from '@/platform/persistence/schema/history/meta'
+import { createSchemaHeadSource } from '@/platform/persistence/schema/schemaHeadSource'
 import { SUPPORTED_POSTGRESQL_MAJORS } from '@/platform/persistence/postgresqlPreflight'
 import { r2Registry } from './helpers/rfc395R2Schema'
 
@@ -108,6 +112,64 @@ describe('RFC-395 A-3 activated schema artifacts', () => {
     await expect(
       cache.expected(head.postgresql, EPOCH2_META_TABLES, unsupportedMajor),
     ).rejects.toThrow('catalog-artifact-missing')
+  })
+  // postgresql-evidence run 51816471096 (2026-12-25): the first lookup parsed all 124 catalogs to pick one, and the daemon
+  // answered nobody for two seconds in the middle of a move to PostgreSQL; every schema version adds four more.
+  test('a lookup reads the one catalog of its version and server, and no other', async () => {
+    const released = schemaHistoryFiles(join(backend, 'db/schema-history/epoch2'))
+    const sourceWith = (readable: readonly string[]) => {
+      const files = Object.fromEntries(
+        Object.entries(released).map(([name, path]) => [
+          name,
+          name.endsWith('-catalog.json') && !readable.includes(name) ? `${path}.not-read` : path,
+        ]),
+      )
+      return createSchemaHeadSource({ files: () => files, metaTables: EPOCH2_META_TABLES })
+    }
+    const head = persistenceHead()
+    for (const major of SUPPORTED_POSTGRESQL_MAJORS) {
+      const cache = sourceWith([postgresqlCatalogArtifactName(head, major)]).catalogCache()
+      expect(await cache.expected(head.postgresql, EPOCH2_META_TABLES, major)).toEqual(
+        persistenceHead(major).postgresqlCatalog!.catalog,
+      )
+      // A database of an older version finds its own.
+      for (const version of [persistenceHistory()[0]!, persistenceHistory().at(-2)!]) {
+        const artifact = readPostgresqlCatalogOf(released, version.postgresql, major)
+        expect([artifact.version, artifact.postgresqlMajor, artifact.planDigest]).toEqual([
+          version.contract.version,
+          major,
+          version.postgresql.digest,
+        ])
+      }
+    }
+    // The trap holds: the lookup does fail when its own catalog cannot be read.
+    await expect(
+      sourceWith([]).catalogCache().expected(head.postgresql, EPOCH2_META_TABLES, 17),
+    ).rejects.toThrow('.not-read')
+  })
+  test('a lookup that no catalog answers says which one is missing', async () => {
+    const cache = createSchemaHeadSource({
+      files: () => schemaHistoryFiles(join(backend, 'db/schema-history/epoch2')),
+      metaTables: EPOCH2_META_TABLES,
+    }).catalogCache()
+    const { postgresql: plan } = persistenceHead()
+    for (const [asked, major] of [
+      // a server this release does not know
+      [plan, Math.max(...SUPPORTED_POSTGRESQL_MAJORS) + 1],
+      // four candidates and no server named
+      [plan, undefined],
+      // the version of this release with a plan of another one
+      [{ ...plan, digest: 'sha256:other' }, 17],
+      // a version this release never had
+      [{ ...plan, version: 9_000 }, 17],
+    ] as const)
+      await expect(cache.expected(asked, EPOCH2_META_TABLES, major)).rejects.toThrow(
+        'catalog-artifact-missing',
+      )
+    // An artifact that belongs to other meta tables is found and refused.
+    await expect(cache.expected(plan, HISTORY_META_TABLES, 17)).rejects.toThrow(
+      'catalog-artifact-identity',
+    )
   })
   test('one generator call adds a major without rewriting the existing catalog', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'a3-catalog-majors-'))

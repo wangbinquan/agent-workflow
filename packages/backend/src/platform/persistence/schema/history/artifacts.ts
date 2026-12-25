@@ -12,6 +12,7 @@ import { deriveSchemaEdge, sameSchemaValue } from './edgeDiff'
 import {
   SCHEMA_EDGE_KINDS,
   SchemaHistoryError,
+  type HistoryPlanArtifact,
   type HistoryVersion,
   type SchemaEdge,
   type SchemaEdgeKind,
@@ -131,6 +132,36 @@ export function readHistoryPostgresqlCatalogs(
         throw new SchemaHistoryError('artifact-name', name)
       return artifact
     })
+}
+/**
+ * The catalog of one version and server major. A release carries four for every version it ever had, and whoever checks a
+ * database asks for one: reading them all kept the daemon standing for seconds in the middle of a move to PostgreSQL, longer
+ * with every version. The caller verifies what it is given (`HistoryCatalogCache` does).
+ */
+export function readPostgresqlCatalogOf(
+  files: Readonly<Record<string, string>>,
+  plan: HistoryPlanArtifact,
+  postgresqlMajor?: number,
+): PostgresqlCatalogArtifact {
+  const version = `${String(plan.version).padStart(4, '0')}_`
+  const names = Object.keys(files).filter((name) => {
+    const major = /\.postgresql-(\d+)-catalog\.json$/.exec(name)?.[1]
+    return (
+      name.startsWith(version) &&
+      major !== undefined &&
+      (postgresqlMajor === undefined || Number(major) === postgresqlMajor)
+    )
+  })
+  const artifact =
+    names.length === 1
+      ? (readJsonArtifact(files[names[0]!]!) as PostgresqlCatalogArtifact)
+      : undefined
+  if (artifact?.planDigest !== plan.digest)
+    throw new SchemaHistoryError(
+      'catalog-artifact-missing',
+      `${plan.digest}:${postgresqlMajor ?? 'unspecified-major'}`,
+    )
+  return artifact
 }
 function validateSchemaHistoryFileNames(files: Readonly<Record<string, string>>): {
   readonly names: readonly string[]

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parse } from 'yaml'
 
@@ -127,6 +127,33 @@ describe('RFC-349 hosted external PostgreSQL evidence contract', () => {
     // 用例）。它们从来不产出 provider 证据，却让整条的墙钟变成两段之和。
     expect(regressionJob).toBeUndefined()
     expect(workflow).not.toContain('functional-regression')
+  })
+
+  // A case that is skipped without a database of its own runs nowhere unless this workflow names it. The real copy of
+  // `rfc349-postgresql-logical-migration.integration` was named by no job until 2026-12-25 (third review of RFC-294).
+  test('every case that waits for a database of its own is given one', () => {
+    const workflow = readFileSync(WORKFLOW_PATH, 'utf8')
+    const tests = resolve(ROOT, 'packages/backend/tests')
+    const waiting = readdirSync(tests)
+      .filter(
+        (name) =>
+          /^rfc349-.*\.integration\.test\.ts$/u.test(name) &&
+          /^const realTest = process\.env\S+ === undefined \? test\.skip : test$/mu.test(
+            readFileSync(resolve(tests, name), 'utf8'),
+          ),
+      )
+      .sort()
+    expect(waiting).toEqual([
+      'rfc349-postgresql-logical-migration.integration.test.ts',
+      'rfc349-postgresql-target-faults.integration.test.ts',
+      'rfc349-postgresql-write-matrix.integration.test.ts',
+    ])
+    for (const name of waiting) expect(workflow).toContain(`packages/backend/tests/${name}`)
+    // The copy fills its database, and the evidence that follows wants an empty one: they do not share.
+    expect(workflow).toContain(
+      'RFC349_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/rfc349_logical_migration',
+    )
+    expect(workflow).toContain('sudo -u postgres createdb rfc349_logical_migration')
   })
 
   // Why this test exists: the 9 provider-neutral regression lanes that used to

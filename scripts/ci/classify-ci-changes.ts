@@ -225,6 +225,7 @@ export const BACKEND_TEST_META_GUARD_FILES = Object.freeze([
   'packages/backend/tests/release-upgrade-matrix-guards.test.ts',
   'packages/backend/tests/rfc254-file-url-pathname-guard.test.ts',
   'packages/backend/tests/rfc271-ac-coverage.test.ts',
+  'packages/backend/tests/rfc349-postgresql-hosted-evidence.test.ts',
   'packages/backend/tests/rfc395-ci-partitions.test.ts',
   'packages/backend/tests/rfc398-split-test-coverage.test.ts',
   'packages/backend/tests/rfc458-envelope-parser-to-shared.test.ts',

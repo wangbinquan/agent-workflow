@@ -2,10 +2,11 @@
 // the history files are and which meta tables this release declares; whatever is read or compiled once is kept here.
 import {
   readHistoryPostgresqlCatalogs,
+  readPostgresqlCatalogOf,
   readSchemaHeadFile,
   readSchemaHistoryFiles,
 } from './history/artifacts'
-import { HistoryCatalogCache, postgresqlCatalogLoader } from './history/catalog'
+import { HistoryCatalogCache } from './history/catalog'
 import type { PostgresqlCatalogArtifact } from './history/catalogModel'
 import type { MetaTableDeclaration } from './history/meta'
 import { SchemaHistoryError, type HistoryVersion } from './history/types'
@@ -15,6 +16,7 @@ export interface SchemaHeadSource {
   /** The lineage, oldest first; its last version is the very object `head` answers. */
   readonly history: (postgresqlMajor?: number) => readonly HistoryVersion[]
   readonly head: (postgresqlMajor?: number) => HistoryVersion
+  /** Every catalog of the lineage: a database switch from an old release asks which majors there are. */
   readonly postgresqlCatalogs: () => readonly PostgresqlCatalogArtifact[]
   readonly catalogCache: () => HistoryCatalogCache
 }
@@ -28,7 +30,6 @@ export function createSchemaHeadSource(input: {
   const heads = new Map<number | undefined, HistoryVersion>()
   let listed: Readonly<Record<string, string>> | undefined
   let catalogs: readonly PostgresqlCatalogArtifact[] | undefined
-  let loader: ReturnType<typeof postgresqlCatalogLoader> | undefined
   let cache: HistoryCatalogCache | undefined
   const files = () => (listed ??= input.files())
 
@@ -62,11 +63,11 @@ export function createSchemaHeadSource(input: {
       return head
     },
     postgresqlCatalogs,
-    // RFC-704 T1b: defer loading the 100 PostgreSQL catalog JSON artifacts until a
-    // PostgreSQL lookup actually executes so SQLite startups and doctors pay 0ms.
+    // RFC-704 T1b: nothing is read until a PostgreSQL database is looked at, so a daemon on SQLite pays nothing; then the
+    // one catalog of that version and server is read, not the whole lineage.
     catalogCache: () =>
-      (cache ??= new HistoryCatalogCache((plan, declared, postgresqlMajor) =>
-        (loader ??= postgresqlCatalogLoader(postgresqlCatalogs()))(plan, declared, postgresqlMajor),
+      (cache ??= new HistoryCatalogCache(async (plan, _metaTables, postgresqlMajor) =>
+        readPostgresqlCatalogOf(files(), plan, postgresqlMajor),
       )),
   })
 }
