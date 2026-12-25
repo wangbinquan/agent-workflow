@@ -61,10 +61,13 @@ import {
   createProjector,
   type Projector,
 } from '@/modules/run-observability/application/projection/projector'
+import { createObservationProjection } from '@/modules/run-observability/application/projection/projection'
 import { createProjectionStore } from '@/modules/run-observability/infrastructure/projection/projectionStore'
+import { createProcessTaskFacts } from '@/modules/task-execution/composition/processFacts'
 import type { ProcessTaskUnitRow } from '@/platform/contracts/processFacts'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { eventually } from './helpers/eventually'
 import {
@@ -90,6 +93,7 @@ import {
   waiting,
 } from './helpers/rfc633ProjectionFixtures'
 import { factsOf, unitOf } from './helpers/rfc630ProcessBuilders'
+import { processTaskMembership } from './helpers/taskMembershipFacts'
 
 const NOW = T0 + 30 * DAY_MS
 
@@ -563,6 +567,79 @@ describeEachProvider('RFC-633 projection jobs — the drain loop', (harness) => 
     expect(String(w.reported[0])).toContain('claim failed')
     await w.nextIdle(true)
     expect(await w.store.state(PROJECTION_STATE_KEYS.drainedAt)).toBe(NOW)
+  }, 30_000)
+
+  // Found 2026-12-25: marking in the caller's transaction woke the parked loop at once. With a
+  // transition hint waiting, the loop first reads the ancestors of the hinted task. That read met
+  // the open transaction, and the daemon logged "ERROR [run-observation] run observation
+  // background work failed" (CrossContextTransactionError, SQLite). So the ancestors are read from
+  // the database here, by the real hint merger. PostgreSQL has no such guard: there the case only
+  // shows that both units are projected after the commit, which the idle poll would do too. The
+  // contract case in rfc633-projection-pipeline.test.ts is what fails on both engines.
+  test('marks set in a caller’s transaction leave the parked loop alone until the caller commits and wakes it', async () => {
+    const ended = ['marked', 'hinted']
+    // Ended before this start: only the mark and the hint bring them to the loop.
+    const fake = fakeProcessSources({
+      tasks: ended.map((id) => task(id, { status: 'done', finishedAt: NOW - MINUTE })),
+    })
+    const planned = plannedAssemblers()
+    for (const id of ended)
+      planned.plans.set(id, {
+        facts: factsOf({
+          unit: unitOf({
+            id,
+            taskId: id,
+            startedAt: NOW - HOUR_MS,
+            endedAt: NOW - MINUTE,
+          }),
+        }),
+      })
+    const { ancestors } = createProcessTaskFacts(harness.db, processTaskMembership, () => NOW)
+    const recording = recordingStore(createProjectionStore(harness.db))
+    const reported: unknown[] = []
+    const projection = createObservationProjection({
+      work: openApplicationWork(),
+      db: harness.db,
+      sources: { ...fake.sources, tasks: { ...fake.sources.tasks, ancestors } },
+      store: recording.store,
+      assemblers: planned.assemblers,
+      clock: handClock(NOW).now,
+      isolation: harness.capabilities.isolation,
+      owner: 'instance-1',
+      report: (error) => void reported.push(error),
+    })
+    const drain = projection.executionJobs.find((job) => job.id === 'observation-projection')!
+    started.push(drain)
+    drain.start()
+    // The first idle slice ends with the drain time; after it the loop is parked on its latch.
+    await eventually(
+      async () =>
+        recording.calls.some(
+          (call) =>
+            call.method === 'setState' &&
+            call.args[0] === PROJECTION_STATE_KEYS.drainedAt &&
+            call.settled,
+        ),
+      (idle) => idle,
+      { what: 'the first idle slice' },
+    )
+    await macrotask()
+    for (const id of ended) expect(await unitState(harness.db, id)).toBeNull()
+
+    projection.factChanges.changed({ taskIds: ['hinted'], urgency: 'transition' })
+    await harness.session.transaction(async (tx) => {
+      await projection.marks.markTasksInTx(tx, ['marked'], 'transition')
+      // The transaction goes on: a loop woken by the mark would run between these statements.
+      const { observationUnits } = tablesOf(tx)
+      for (let index = 0; index < 5; index++) await tx.select().from(observationUnits)
+    })
+    drain.wake?.()
+    await eventually(
+      async () => await Promise.all(ended.map((id) => unitState(harness.db, id))),
+      (units) => units.every((unit) => unit?.rowState === 'projected' && !waiting(unit)),
+      { what: 'the marked and the hinted unit projected' },
+    )
+    expect(reported).toEqual([])
   }, 30_000)
 
   test('stop waits for the slice in progress; no other starts', async () => {

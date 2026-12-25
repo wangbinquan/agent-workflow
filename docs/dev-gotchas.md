@@ -3778,6 +3778,9 @@ RFC-268 取消 500、RFC-303 终态控制落成 retryable），或者 successor 
   COMMIT 时记一条带调用栈的 `[db-tx]` error 日志——看到这条日志就是事务体违规，去掉那个 await 或把它挪到事务外；
 - 「先 resolve 别人的 promise，再做自己的库事务」这种顺序本身就是风险：等待者要的往往是**库里的状态已转移**，
   不是「运行时停了」。runtime registry 因此改成两阶段（`release` 记结果、库里 owner 行转移完才 `settle` 唤醒等待者）。
+- 写命令拿到的是调用方的事务（带 `tx`）时，不得在里面唤醒本进程的后台循环：那时还没提交，循环一醒就在这笔事务中间发语句，
+  SQLite 上被拦下报错，PostgreSQL 上看不到还没提交的数据、白跑一轮。由调用方在提交之后唤醒。
+  出处：运行观测的 `application/projection/marks.ts`，带 `tx` 置标记也唤醒投影循环，日志里多出一条误导人的 ERROR（2026-12-25）。
 
 ## 模块加载期捕获的列对象曾固定在 SQLite 投影：PG 上解码绕开 `bigint → number`（RFC-359 W4-D10 实撞，2026-09-05）
 

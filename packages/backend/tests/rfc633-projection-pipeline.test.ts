@@ -245,6 +245,59 @@ describeEachProvider('RFC-633 projection pipeline — marks reach what holds a t
     expect((await unitOfDb(harness.db, 'ended')).dirtyReason).toBe('transition')
     expect((await unitOfDb(harness.db, 'stepped')).dirtyReason).toBe('live')
   })
+
+  // Found 2026-12-25: marking in the caller's transaction woke the drain loop before the commit.
+  // The loop's reads then met the open transaction, and the daemon logged "ERROR [run-observation]
+  // run observation background work failed" (CrossContextTransactionError, SQLite). This case
+  // locks who wakes the loop; rfc633-projection-jobs.test.ts has the loop itself.
+  // It also locks the order: a loop woken before the mark is stored finds nothing to claim. A read
+  // started in the wake callback answers after the callback, and by then a late write may be in.
+  // So the store reads the row back when its write is done, and the callback looks at that.
+  test('marking in the caller’s transaction never wakes the drain loop; marking without one wakes it once', async () => {
+    const w = world(harness)
+    let wakes = 0
+    let ownWriteStored = false
+    const storedWhenWoken: boolean[] = []
+    const marks = createMarkCommands({
+      sources: w.sources,
+      store: {
+        ...w.store,
+        async mark(units, now, tx) {
+          await w.store.mark(units, now, tx)
+          if (tx === undefined) ownWriteStored = (await unitState(harness.db, 'own-write')) !== null
+        },
+      },
+      clock: w.clock.now,
+      wake: () => {
+        wakes++
+        storedWhenWoken.push(ownWriteStored)
+      },
+    })
+    const wakesInside: number[] = []
+    await harness.session.transaction(async (tx) => {
+      await marks.mark({ taskIds: ['committed'] }, 'transition', tx)
+      wakesInside.push(wakes)
+    })
+    const wakesAfterCommit = wakes
+    await expect(
+      harness.session.transaction(async (tx) => {
+        await marks.mark({ taskIds: ['rolled-back'] }, 'transition', tx)
+        wakesInside.push(wakes)
+        throw new Error('delivery failed')
+      }),
+    ).rejects.toThrow('delivery failed')
+    expect({ wakesInside, wakesAfterCommit, wakesAfterRollback: wakes }).toEqual({
+      wakesInside: [0, 0],
+      wakesAfterCommit: 0,
+      wakesAfterRollback: 0,
+    })
+    expect((await unitOfDb(harness.db, 'committed')).dirtyReason).toBe('transition')
+    expect(await unitState(harness.db, 'rolled-back')).toBeNull()
+
+    await marks.mark({ taskIds: ['own-write'] }, 'transition')
+    expect(wakes).toBe(1)
+    expect(storedWhenWoken).toEqual([true])
+  })
 })
 
 describeEachProvider('RFC-633 projection pipeline — the projector', (harness) => {

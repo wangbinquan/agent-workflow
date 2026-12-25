@@ -16,7 +16,11 @@ import { chunked, type ProcessSources } from '../process/sources'
 import type { ProjectionStore, UnitMark } from './ports'
 
 export interface MarkCommands {
-  /** Mark tasks and cases, with what holds them, in the caller's transaction when given one. */
+  /**
+   * Mark tasks and cases, with what holds them, in the caller's transaction when given one.
+   * Without a transaction the marks are committed on return and the drain loop is woken. With one
+   * the loop is not woken: the caller wakes it after its commit.
+   */
   mark(
     change: { readonly taskIds?: readonly string[]; readonly caseIds?: readonly string[] },
     reason: ProjectionMarkReason,
@@ -76,7 +80,10 @@ export function createMarkCommands(deps: {
       const marks = await expand(change, reason, tx)
       if (marks.length === 0) return
       await deps.store.mark(marks, deps.clock(), tx)
-      deps.wake()
+      // In the caller's transaction the marks are not committed yet. A loop woken now runs between
+      // the statements of that transaction: on SQLite its reads are refused, on PostgreSQL it
+      // cannot see the marks. The caller wakes it after the commit.
+      if (tx === undefined) deps.wake()
     },
   }
 }

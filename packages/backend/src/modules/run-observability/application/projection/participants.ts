@@ -10,6 +10,7 @@ import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persis
 
 /** Marks tasks for projection inside the caller's transaction: a durable consumer's effect. */
 export interface ObservationMarkParticipant {
+  /** Does not wake the drain loop: the caller calls the job's `wake` after its commit. */
   markTasksInTx(
     tx: PersistenceTx,
     taskIds: readonly string[],
