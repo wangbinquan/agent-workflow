@@ -2,7 +2,7 @@
 // and Wave 3 (T3a–T3b) binary slimming, full-pipeline scheduling, deep consolidation, and
 // nightly fleet acceleration.
 import { describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { gunzipSync } from 'node:zlib'
@@ -642,6 +642,32 @@ describe('RFC-705 Wave 3 & T4: release-upgrade-nightly, nightly DAG/timings, and
     expect(ruYml).toContain('op-source-catalogs-v2-${{ runner.os }}-pg16-')
     expect(ruYml).toContain('--mount type=tmpfs,destination=/var/lib/postgresql/data')
     expect(ruYml).toContain('--concurrency 2')
+
+    // `cond && x || y` picks x only when x is truthy. The number 0 is falsy in a GitHub expression,
+    // so `cond && 0 || 1` is always 1 and the checkout stays shallow: no tags, so releases without
+    // a published asset cannot be built from their tag. The non-empty string '0' is truthy.
+    const ruJobs = (
+      parseYaml(ruYml) as {
+        jobs: Record<string, { steps: { uses?: string; with?: Record<string, unknown> }[] }>
+      }
+    ).jobs
+    const fetchDepths = (job: string) =>
+      ruJobs[job]!.steps.filter((s) => s.uses?.startsWith('actions/checkout@')).map(
+        (s) => s.with?.['fetch-depth'],
+      )
+    expect(fetchDepths('candidate')).toEqual(["${{ inputs.negative_control && '0' || '1' }}"])
+    expect(fetchDepths('verify')).toEqual([
+      "${{ matrix.os == 'windows-latest' && !inputs.negative_control && '0' || '1' }}",
+    ])
+    const workflowDir = resolve(REPO_ROOT, '.github/workflows')
+    const workflowFiles = readdirSync(workflowDir).filter((name) => /\.ya?ml$/.test(name))
+    expect(workflowFiles).toContain('release-upgrade-nightly.yml')
+    expect(
+      workflowFiles.filter((name) =>
+        /&&\s*0\s*\|\|/.test(readFileSync(join(workflowDir, name), 'utf8')),
+      ),
+    ).toEqual([])
+
     expect(readRepoFile('scripts/release-upgrade/lib/binaries.ts')).toContain(
       'renameSync(tmpPath, path)',
     )

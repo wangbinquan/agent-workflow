@@ -190,7 +190,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: ${{ inputs.candidate_ref || needs.plan.outputs.tools-ref }}
-          fetch-depth: ${{ inputs.negative_control && 0 || 1 }}
+          fetch-depth: ${{ inputs.negative_control && '0' || '1' }}
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: '1.4.3'
@@ -296,7 +296,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: ${{ needs.plan.outputs.tools-ref }}
-          fetch-depth: ${{ matrix.os == 'windows-latest' && !inputs.negative_control && 0 || 1 }}
+          fetch-depth: ${{ matrix.os == 'windows-latest' && !inputs.negative_control && '0' || '1' }}
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: '1.4.3'

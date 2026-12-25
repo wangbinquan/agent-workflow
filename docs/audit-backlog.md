@@ -108,11 +108,15 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
   别的单元 08:13:04 都已结束，此后到 08:15:07 用例超时，数据库服务端日志一行也没有，不像在等锁。挂在子进程退出、它的输出还是夹具收尾，仍分不出。与 12-18 那次同形，早于 `09288b54a` 对失败查询的改动，不归它。不算通过、未重跑。
 - **待办**（owner 待定）：让用例在超时之前杀掉子进程并打印它已有的输出（下一次能看到挂在哪一步），再查挂起。
 
-## 发布升级夜间：Windows 校验的检出永远是浅克隆（表达式里的 `0` 为假），标签构建缓存不命中时旧版本用例全红（2026-12-18，RFC-719 的夜间顺带查清，归属待定，未修）
+## 发布升级夜间：Windows 校验的检出永远是浅克隆（表达式里的 `0` 为假），标签构建缓存不命中时旧版本用例全红（2026-12-18，RFC-719 的夜间顺带查清；2026-12-25 已修，待夜跑验证；Linux 上的几类仍未归因）
 
 - **现象**：`release-upgrade-nightly` 的 run 49867904822（2026-12-16 18:08，`4e4d2f02`）与 run 50311524471（2026-12-18 14:05，`85558fb9`）里 `Verify windows-latest` 的旧版本用例（`v0.1.0`、`v0.10.0`、`v0.16.3` 的 sqlite 与 sqlite-no-sidecar）都以 `git exited 128: fatal: ambiguous argument 'v0.1.0^{commit}': unknown revision` 失败（先在预热、再在逐例校验里）；同一 run 的 16 个 Linux 分片与 macOS 都过。
 - **根因（读码 + 日志）**：`.github/workflows/release-upgrade-nightly.yml` 校验作业的检出写的是 `fetch-depth: ${{ matrix.os == 'windows-latest' && !inputs.negative_control && 0 || 1 }}`——GitHub Actions 表达式里 `0` 为假，`true && 0 || 1` 得 `1`，于是 Windows 永远是 `fetch-depth: 1`、`fetch-tags: false`（日志 `git fetch --no-tags --depth=1`），本意的完整历史从没生效；候选作业的 `fetch-depth: ${{ inputs.negative_control && 0 || 1 }}` 同样的写法。引入：`69b8b871a`（RFC-705 第 5 波，2026-12-14）。它潜伏着：12-16 03:00 的 run 49706245359 里 Windows 的同一批用例都过——那次“发布升级二进制与标签构建”的缓存命中、不需要 git 标签；12-18 这次缓存不命中（`Cache not found`），旧版本要从标签重建，浅克隆里没有标签。
 - **归因**：不归 RFC-715～719（夜间工作流与 `scripts/release-upgrade` 都没改过这一行，失败在本窗口之前就出现过）；owner 待定（RFC-705 的维护方 / 发布升级门的维护方）。修法提示：表达式改成不依赖 `0` 的真假（例如用字符串 `'0'`，或拆成两个条件步骤），并核对候选作业同样的一处。不算通过、未重跑。
+- **已修，待夜跑验证（2026-12-25，用户指定 RFC-294 这条线的会话来改，不立 RFC）**：两处的数字改成字符串——候选作业 `${{ inputs.negative_control && '0' || '1' }}`，校验作业 `${{ matrix.os == 'windows-latest' && !inputs.negative_control && '0' || '1' }}`；非空字符串 `'0'` 为真，
+  于是 Windows 的校验与负对照的候选取完整历史，其余仍取 1 层。`rfc705-ci-wave5-consolidation.test.ts` 的 T3a 锁住这两个表达式，并拦下任何工作流里再出现的 `&& 0 ||`。发版时的升级门（`release.yml` 写的是字面量 `fetch-depth: 0`）从未受影响。
+- **还没验证的**：① Windows 校验要有一次夜跑真正跑过——检出日志是 `fetch-depth: 0` 并列出标签、旧版本构建缓存是 `Cache not found`（命中就证明不了修好）、16 格全过；三个系统的候选都构建成功，校验才会开始，macOS 候选没分到机器的那一晚不算。
+  ② 负对照：候选作业要 `git rev-parse 'v0.19.3^{commit}'`，修之前的 1 层检出应当在这一步失败（读码推断，没有实跑过），要手动以 `negative_control: true` 触发一次确认。下面 Linux 的几类与这处无关，修好后夜跑仍可能是红的。
 - **同一夜间的另两类（2026-12-16 出现，未归因）**：run 49867904822 / 49706245359 的 Linux 分片里 `v0.13.3 chain` 报 `GET /api/tasks/<id>: HTTP 404 task-not-found`、`v0.16.2 sqlite-no-sidecar` 与 `v0.16.3 sqlite` 报 `$.nodeRuns[…].status: expected "running", received "interrupted"`；12-17 的 run 50076084388 因 macOS 候选没分到 runner、校验全部跳过，没有证据；12-18 的 run 50311524471（`85558fb9`）16 个 Linux 分片全过，这两类没有再现。根因未查明，owner 待定；再现时按本条记证据。
 - **再现（2026-12-23，run 51362660240，`cf398df72`）**：Linux-09 的 `v0.16.3 sqlite` 又报 `expected "running", received "interrupted"`，与 12-16 同形。同一次的 Linux-12 是另一种：`v0.18.14 chain` 报 `ECONNREFUSED`，
   汇总文件写着 `oldHomeSeeded: false`、`candidateStarted: false`——停在用旧版本造家目录那一步，今天的代码还没有参与。都不归 RFC-732～736：这次的提交只含前两个，前一处 12-16 就出现过，后一处停在今天的代码参与之前。根因未查明，owner 待定，不算通过、未重跑。
