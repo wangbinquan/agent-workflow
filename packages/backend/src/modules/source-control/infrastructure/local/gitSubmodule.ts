@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
   resolveSubmodulePool,
+  runGitBesideWorktrees,
   submoduleGitDir,
   subSlug,
 } from '@/modules/source-control/infrastructure/local/gitRepository'
@@ -290,7 +291,7 @@ export async function pushObjectsToPool(
   sha: string,
   keepRef: string,
 ): Promise<{ ok: boolean; error: string | null }> {
-  const fetched = await runGit(poolDir, ['fetch', '--no-tags', fromGitDir, sha])
+  const fetched = await runGitBesideWorktrees(poolDir, ['fetch', '--no-tags', fromGitDir, sha])
   if (fetched.exitCode !== 0) {
     return {
       ok: false,

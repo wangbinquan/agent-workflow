@@ -1090,16 +1090,29 @@ test('RFC-319 MEM-X8: 反问答完与评审决定各自排进一条蒸馏任务�
     // RFC-366 enqueues per settled agent run. Clarify reruns the designer, so
     // agent-run cardinality is not the number of source kinds. Lock the gate
     // sources exactly and check every execution source against its real run.
+    // The job of the task itself is queued by a consumer of the task's last event, after the status
+    // says `done`: a slow macOS runner read the queue before it was there, on both attempts
+    // (e2e-webkit-nightly run 51833116559, 2026-12-25).
     await waitTask(d, taskId, (t) => t.status === 'done', 'review approval did not finish the task')
-    const all = (await api<{ items: DistillJobRow[] }>(d, '/api/memory-distill-jobs')).items.filter(
-      (j) => j.taskId === taskId,
-    )
-    expect(
-      all
-        .filter((j) => j.sourceKind !== 'agent-run')
-        .map((j) => j.sourceKind)
-        .sort(),
-    ).toEqual(['clarify', 'review', 'task-run'])
+    const jobsOfTask = async () =>
+      (await api<{ items: DistillJobRow[] }>(d, '/api/memory-distill-jobs')).items.filter(
+        (j) => j.taskId === taskId,
+      )
+    await expect
+      .poll(
+        async () =>
+          (await jobsOfTask())
+            .filter((j) => j.sourceKind !== 'agent-run')
+            .map((j) => j.sourceKind)
+            .sort(),
+        {
+          message: '任务收场之后，三种来源的蒸馏任务没有各排进一条',
+          timeout: 30_000,
+          intervals: [250],
+        },
+      )
+      .toEqual(['clarify', 'review', 'task-run'])
+    const all = await jobsOfTask()
     const executions = all.filter((j) => j.sourceKind === 'agent-run')
     const designerRuns = (await nodeRunsOf(d, taskId)).filter((run) => run.nodeId === 'designer')
     expect(executions.length).toBeGreaterThan(0)

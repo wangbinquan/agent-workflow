@@ -536,6 +536,18 @@ export async function cleanupCreatedWorktree(
     beforeStage?: (stage: 'worktree-remove' | 'branch-restore') => void | Promise<void>
   },
 ): Promise<WorktreeCleanupResult> {
+  return withWorktreeRegistryLock(provenance.repoPath, () =>
+    removeCreatedWorktree(provenance, opts),
+  )
+}
+
+/** The caller holds the registry lock of the repository. */
+async function removeCreatedWorktree(
+  provenance: WorktreeCleanupProvenance,
+  opts?: {
+    beforeStage?: (stage: 'worktree-remove' | 'branch-restore') => void | Promise<void>
+  },
+): Promise<WorktreeCleanupResult> {
   const failures: WorktreeCleanupResult['failures'] = []
   try {
     await opts?.beforeStage?.('worktree-remove')
@@ -583,6 +595,10 @@ export async function cleanupCreatedWorktree(
 // --git-common-dir so linked worktrees (and iso-of-iso) collapse onto their
 // root repo. Lock order: callers may hold a task writeSem — registry lock
 // nests strictly INSIDE it (writeSem ≺ registrySem) and never the reverse.
+// Listing takes the lock as well: git reads every registration for each of these
+// commands and dies on one that is half written or half gone ("Invalid path
+// '…/.git/worktrees/…': No such file or directory"), whoever it belongs to.
+// tests/rfc243-registry-mutex.test.ts holds every such command to the lock.
 // -----------------------------------------------------------------------------
 
 const worktreeRegistryLocks = new Map<string, { chain: Promise<void> }>()
@@ -624,6 +640,49 @@ export async function withWorktreeRegistryLock<T>(
   )
   return run
 }
+
+/** One git command on the registry of worktrees, under its lock. */
+function registryGit(
+  repoPath: string,
+  args: string[],
+  options?: Parameters<typeof runGit>[2],
+): ReturnType<typeof runGit> {
+  return withWorktreeRegistryLock(repoPath, () => runGit(repoPath, args, options))
+}
+
+/**
+ * What git says when a registration it reads is being written or removed in that moment. The last form is of git before
+ * 2.44: there `worktree add` first writes a HEAD of zeros, and a second process puts the real one in its place.
+ */
+const REGISTRATION_IN_PASSING =
+  /^fatal: (?:(?:Invalid path '|failed to read ).*[\\/]worktrees[\\/]|bad object worktrees\/)/m
+
+type GitRunner<Options> = (
+  repoPath: string,
+  args: string[],
+  options?: Options,
+) => ReturnType<typeof runGit>
+
+/**
+ * For running `git fetch` in a repository whose worktrees come and go. When it has the objects, git reads the
+ * registration of every worktree, so a fetch dies of one that another task adds or removes in that moment, just as the
+ * commands above do. But a command that goes to the network, for minutes at times, does not belong under their lock:
+ * every task on the repository would wait for it. It runs without the lock, and when it died of that, once more after
+ * the other is done. (In a task image each operation is a process of its own and there is no lock to wait for: there it
+ * runs once more at once.)
+ */
+export function besideWorktrees<Options>(run: GitRunner<Options>): GitRunner<Options> {
+  return async (repoPath, args, options) => {
+    const result = await run(repoPath, args, options)
+    const cutShort = result.exitCode !== 0 && REGISTRATION_IN_PASSING.test(result.stderr)
+    if (!cutShort || !args.includes('fetch')) return result
+    await withWorktreeRegistryLock(repoPath, async () => {})
+    return run(repoPath, args, options)
+  }
+}
+
+/** Local git whose `fetch` outlives the worktree that another task adds or removes. */
+export const runGitBesideWorktrees = besideWorktrees(runGit)
 
 /**
  * RFC-248 D17 —— 把一个 worktree 收窄成只检出 `subdir` 一棵子树。
@@ -784,9 +843,7 @@ export async function createWorktree(opts: CreateWorktreeOptions): Promise<Creat
       branchBefore,
       preparedCommit: baseCommit,
     })
-    const add = await withWorktreeRegistryLock(opts.repoPath, () =>
-      runGit(opts.repoPath, addArgs, { signal: opts.signal }),
-    )
+    const add = await registryGit(opts.repoPath, addArgs, { signal: opts.signal })
     if (add.exitCode !== 0) {
       if (signalWasAborted(opts.signal) || add.exitCode === GIT_ABORTED_EXIT_CODE) {
         await opts.lifecycleHook?.({
@@ -944,6 +1001,7 @@ async function sameFilesystemPath(a: string, b: string): Promise<boolean> {
   }
 }
 
+/** The caller holds the registry lock of the repository. */
 async function listRegisteredWorktrees(repoPath: string): Promise<RegisteredWorktree[]> {
   const list = await runGit(repoPath, ['worktree', 'list', '--porcelain'])
   if (list.exitCode !== 0) {
@@ -973,9 +1031,10 @@ async function assertWorkingBranchNotInUse(
   branch: string,
   branchRef: string,
 ): Promise<void> {
-  const owner = (await listRegisteredWorktrees(repoPath)).find(
-    (registration) => registration.branchRef === branchRef,
+  const registrations = await withWorktreeRegistryLock(repoPath, () =>
+    listRegisteredWorktrees(repoPath),
   )
+  const owner = registrations.find((registration) => registration.branchRef === branchRef)
   if (owner !== undefined) {
     throw new ValidationError(
       'working-branch-in-use',
@@ -985,6 +1044,7 @@ async function assertWorkingBranchNotInUse(
   }
 }
 
+/** The caller holds the registry lock of the repository. */
 async function cleanupFailedWorkingBranchAttach(
   provenance: WorktreeCleanupProvenance,
   opts?: { beforeStage?: (stage: 'worktree-remove' | 'branch-restore') => void | Promise<void> },
@@ -1013,7 +1073,7 @@ async function cleanupFailedWorkingBranchAttach(
     }
   }
   if (ownedRegistration) {
-    return cleanupCreatedWorktree(provenance, opts)
+    return removeCreatedWorktree(provenance, opts)
   }
 
   const externalOwner = registrations.find(
@@ -1057,7 +1117,7 @@ async function cleanupFailedWorktreeAdd(
   provenance: WorktreeCleanupProvenance,
   worktreePathExisted: boolean,
 ): Promise<WorktreeCleanupResult> {
-  const cleanup = await cleanupFailedWorkingBranchAttach(provenance)
+  const cleanup = await cleanupRecordedWorktree(provenance)
   if (cleanup.worktreeRemoved && !worktreePathExisted && existsSync(provenance.worktreePath)) {
     try {
       await rm(provenance.worktreePath, { recursive: true, force: true })
@@ -1080,7 +1140,9 @@ async function cleanupFailedDetachedWorktreeAdd(
   const failures: WorktreeCleanupResult['failures'] = []
   let registrations: RegisteredWorktree[]
   try {
-    registrations = await listRegisteredWorktrees(repoPath)
+    registrations = await withWorktreeRegistryLock(repoPath, () =>
+      listRegisteredWorktrees(repoPath),
+    )
   } catch (error) {
     return {
       worktreeRemoved: false,
@@ -1102,7 +1164,7 @@ async function cleanupFailedDetachedWorktreeAdd(
     }
   }
   if (registered) {
-    const remove = await runGit(repoPath, ['worktree', 'remove', '--force', worktreePath])
+    const remove = await registryGit(repoPath, ['worktree', 'remove', '--force', worktreePath])
     if (remove.exitCode !== 0) {
       failures.push({
         stage: 'worktree-remove',
@@ -1198,7 +1260,7 @@ async function checkoutWorkingBranch(opts: {
     })
     const remoteExists = remoteLs.exitCode === 0 && remoteLs.stdout.trim().length > 0
     if (remoteExists) {
-      const fetch = await runGit(
+      const fetch = await runGitBesideWorktrees(
         repoPath,
         ['fetch', 'origin', `${branch}:refs/remotes/origin/${branch}`],
         { signal: opts.signal },
@@ -1231,7 +1293,7 @@ async function checkoutWorkingBranch(opts: {
   // object, but cannot move the user's branch ref.
   let preparedCommit = baseCommit
   if (branchBefore !== null || preparationStart !== baseCommit) {
-    const prepare = await runGit(
+    const prepare = await registryGit(
       repoPath,
       ['worktree', 'add', '--detach', worktreePath, preparationStart],
       { signal: opts.signal },
@@ -1263,7 +1325,7 @@ async function checkoutWorkingBranch(opts: {
     )
     if (merge.exitCode !== 0) {
       await runGit(worktreePath, ['merge', '--abort'])
-      const remove = await runGit(repoPath, ['worktree', 'remove', '--force', worktreePath])
+      const remove = await registryGit(repoPath, ['worktree', 'remove', '--force', worktreePath])
       if (remove.exitCode !== 0) {
         throw new DomainError(
           'working-branch-prepare-cleanup-incomplete',
@@ -1288,7 +1350,7 @@ async function checkoutWorkingBranch(opts: {
 
     const prepared = await runGit(worktreePath, ['rev-parse', '--verify', 'HEAD'])
     if (prepared.exitCode !== 0) {
-      const remove = await runGit(repoPath, ['worktree', 'remove', '--force', worktreePath])
+      const remove = await registryGit(repoPath, ['worktree', 'remove', '--force', worktreePath])
       throw new DomainError(
         'working-branch-prepare-read-failed',
         `cannot resolve detached merge result for working branch '${branch}'`,
@@ -1304,7 +1366,7 @@ async function checkoutWorkingBranch(opts: {
       )
     }
     preparedCommit = prepared.stdout.trim()
-    const remove = await runGit(repoPath, ['worktree', 'remove', '--force', worktreePath])
+    const remove = await registryGit(repoPath, ['worktree', 'remove', '--force', worktreePath])
     if (remove.exitCode !== 0) {
       throw new DomainError(
         'working-branch-prepare-cleanup-incomplete',
@@ -1363,7 +1425,7 @@ async function checkoutWorkingBranch(opts: {
   // 6. Attach only after CAS. Failed attach rolls back exactly that CAS. A
   // raw ref writer or newly attached external worktree is preserved and
   // surfaced as incomplete cleanup.
-  const add = await runGit(repoPath, ['worktree', 'add', worktreePath, branch], {
+  const add = await registryGit(repoPath, ['worktree', 'add', worktreePath, branch], {
     signal: opts.signal,
   })
   if (add.exitCode !== 0) {
@@ -2142,9 +2204,7 @@ export async function removeWorktree(opts: RemoveWorktreeOptions): Promise<void>
   const args = ['worktree', 'remove', opts.worktreePath]
   if (opts.force) args.push('--force')
   // RFC-243 §7.2 registry mutex (see withWorktreeRegistryLock).
-  const r = await withWorktreeRegistryLock(opts.repoPath, () =>
-    runGit(opts.repoPath, args, { timeoutMs: opts.timeoutMs }),
-  )
+  const r = await registryGit(opts.repoPath, args, { timeoutMs: opts.timeoutMs })
   if (r.exitCode !== 0) {
     throw new DomainError(
       'worktree-remove-failed',
@@ -2328,11 +2388,9 @@ export async function reclaimWorktreePath(opts: {
     }
   }
   // 目录没了，注册项现在是悬空的——prune 掉，否则 `worktree list` 会一直带着它。
-  await withWorktreeRegistryLock(opts.repoPath, () =>
-    runGit(opts.repoPath, ['worktree', 'prune'], {
-      ...(opts.timeoutMs === undefined ? {} : { timeoutMs: opts.timeoutMs }),
-    }),
-  )
+  await registryGit(opts.repoPath, ['worktree', 'prune'], {
+    ...(opts.timeoutMs === undefined ? {} : { timeoutMs: opts.timeoutMs }),
+  })
   await reclaimStaleRefLock(opts)
   return { kind: 'removed', via: 'filesystem', attempts: 1 + fs.attempts }
 }
@@ -2495,9 +2553,13 @@ export interface CreateIsolatedWorktreeOptions {
 export async function createIsolatedWorktree(opts: CreateIsolatedWorktreeOptions): Promise<void> {
   // RFC-243 §7.2: the registry write serializes on the common git dir —
   // parent tasks, child tasks and iso-of-iso all collapse onto one key.
-  const add = await withWorktreeRegistryLock(opts.repoPath, () =>
-    runGit(opts.repoPath, ['worktree', 'add', '--detach', opts.isoPath, opts.baseSnapshotCommit]),
-  )
+  const add = await registryGit(opts.repoPath, [
+    'worktree',
+    'add',
+    '--detach',
+    opts.isoPath,
+    opts.baseSnapshotCommit,
+  ])
   if (add.exitCode !== 0) {
     throw new DomainError(
       'iso-worktree-add-failed',

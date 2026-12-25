@@ -20,7 +20,12 @@ interface WorkflowJob {
   readonly needs?: string | readonly string[]
   readonly if?: unknown
   readonly strategy?: { readonly matrix?: { readonly os?: unknown; readonly include?: unknown } }
-  readonly steps?: readonly { readonly run?: unknown }[]
+  readonly steps?: readonly {
+    readonly run?: unknown
+    readonly if?: unknown
+    readonly 'continue-on-error'?: unknown
+    readonly with?: { readonly path?: unknown }
+  }[]
 }
 
 /** The runner labels a job runs on: a literal `runs-on`, or the `matrix.os` values it expands to. */
@@ -94,6 +99,42 @@ export function nightlyJobsHeldByAnotherSystem(
       }
   }
   return held.sort()
+}
+
+/** Runs the browser cases with the second attempt that `playwright.config.ts` gives a failed one on a runner. */
+function hasSecondAttempt(run: unknown): boolean {
+  return String(run ?? '')
+    .replaceAll('\\\n', ' ')
+    .split('\n')
+    .some((line) => /\bbun run e2e(?![\w:-])/.test(line) && !/--list\b|--retries=0\b/.test(line))
+}
+
+/**
+ * The nightly jobs that try a failed case a second time and throw away what the first attempt left as soon as the
+ * second one passes. On 2026-12-25 eight cases passed that way, and nothing told why any of them had failed. The step
+ * that keeps it runs after a success too, so it must not turn a green job red.
+ */
+export function nightlyJobsThatForgetFirstAttempts(
+  workflows: Readonly<Record<string, unknown>>,
+): string[] {
+  const forgetful: string[] = []
+  for (const [file, workflow] of Object.entries(workflows)) {
+    const { on, jobs = {} } = workflow as { on?: object; jobs?: Record<string, WorkflowJob> }
+    if (typeof on !== 'object' || on === null || !('schedule' in on)) continue
+    for (const [id, { steps = [] }] of Object.entries(jobs)) {
+      if (!steps.some((step) => hasSecondAttempt(step.run))) continue
+      const keeps = steps.some(
+        (step) =>
+          String(step.with?.path ?? '').includes('test-results/') &&
+          /^(?:!cancelled|always)\(\)$/.test(
+            String(step.if ?? '').replace(/^\$\{\{\s*(.*?)\s*\}\}$/, '$1'),
+          ) &&
+          step['continue-on-error'] === true,
+      )
+      if (!keeps) forgetful.push(`${file}#${id}`)
+    }
+  }
+  return forgetful.sort()
 }
 
 function realWorkflows(): Record<string, unknown> {
@@ -218,5 +259,61 @@ describe('A night without a machine of one system', () => {
     expect(
       nightlyJobsHeldByAnotherSystem({ 'release.yml': { on: { push: { tags: ['v*'] } }, jobs } }),
     ).toEqual([])
+  })
+})
+
+describe('A case that passes on its second attempt', () => {
+  test('every nightly with a second attempt keeps what the first one left', () => {
+    const workflows = realWorkflows()
+    expect(nightlyJobsThatForgetFirstAttempts(workflows)).toEqual([])
+    // The scan sees the jobs it guards.
+    const second = Object.entries(workflows).filter(([, workflow]) =>
+      Object.values((workflow as { jobs?: Record<string, WorkflowJob> }).jobs ?? {}).some((job) =>
+        (job.steps ?? []).some((step) => hasSecondAttempt(step.run)),
+      ),
+    )
+    expect(second.map(([name]) => name).sort()).toEqual([
+      'ci-work.yml', // no nightly
+      'e2e-cross-os-nightly.yml',
+      'e2e-full-nightly.yml',
+      'e2e-webkit-nightly.yml',
+      'git-protocols-e2e.yml',
+    ])
+  })
+
+  test('negative control: keeping it only when the job fails is reported', () => {
+    const run = { run: 'bun run e2e -- --config=playwright.ci.config.ts' }
+    const keep = (condition: string, more: object = { 'continue-on-error': true }) => ({
+      if: condition,
+      with: { path: 'test-results/\n' },
+      ...more,
+    })
+    const jobs = {
+      never: { steps: [run] },
+      onFailure: { steps: [run, keep('failure()')] },
+      onFailureToo: { steps: [run, keep('${{ !cancelled() && failure() }}')] },
+      turnsRed: { steps: [run, keep('${{ !cancelled() }}', {})] },
+      plainConfig: { steps: [{ run: 'bun run e2e e2e/one.spec.ts' }, keep('failure()')] },
+      listsFirst: {
+        steps: [
+          { run: 'bun run e2e -- --list \\\n  > cases.json\nbun run e2e -- \\\n  --config=a.ts' },
+          keep('failure()'),
+        ],
+      },
+      keeps: { steps: [run, keep('${{ !cancelled() }}')] },
+      keepsAlways: { steps: [run, keep('always()')] },
+      onlyLists: { steps: [{ run: 'bun run e2e -- --list' }, keep('failure()')] },
+      oneAttempt: { steps: [{ run: 'bun run e2e -- --retries=0' }, keep('failure()')] },
+      visual: { steps: [{ run: 'bun run test:visual -- --retries=0' }, keep('failure()')] },
+    }
+    expect(
+      nightlyJobsThatForgetFirstAttempts({
+        'n.yml': { on: { schedule: [{ cron: '0 1 * * *' }] }, jobs },
+      }),
+    ).toEqual(
+      ['listsFirst', 'never', 'onFailure', 'onFailureToo', 'plainConfig', 'turnsRed'].map(
+        (job) => `n.yml#${job}`,
+      ),
+    )
   })
 })

@@ -10,7 +10,7 @@
 
 import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { afterEach, beforeEach, expect, test } from 'bun:test'
-import { chmodSync, mkdtempSync, rmSync } from 'node:fs'
+import { chmodSync, mkdtempSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -115,6 +115,46 @@ describeEachProvider(
         { url },
       )
       expect(warm.cached.localPath.length).toBeGreaterThan(0)
+    })
+
+    // Every task on the mirror reads its config, and git replaces the whole file on every write, also
+    // when the value stays the same. On Windows a node of another task that opened it in that moment
+    // ended with "unable to access '…/.git/config': Permission denied" (e2e-cross-os-nightly,
+    // 2026-12-22).
+    test('a warm reuse writes the config of the mirror only when its origin is another one', async () => {
+      const source = await seedRepo('shared')
+      const url = pathToFileURL(source).href
+      const reuse = async () =>
+        (
+          await resolveCachedRepo(
+            {
+              store: composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
+              appHome,
+              fetchOnReuse: true,
+            },
+            { url },
+          )
+        ).cached.localPath
+      const read = async (path: string, args: string[]) => (await runGit(path, args)).stdout.trim()
+      const mirror = await reuse()
+      const version = () => {
+        const file = statSync(join(mirror, '.git', 'config'), { bigint: true })
+        return `${file.ino}:${file.mtimeNs}`
+      }
+      const cloned = version()
+
+      const identity = ['-c', 'user.name=T', '-c', 'user.email=t@t']
+      await runGit(source, [...identity, 'commit', '--allow-empty', '-q', '-m', 'next'])
+      expect(await reuse()).toBe(mirror)
+      expect(await read(mirror, ['rev-parse', 'origin/main'])).toBe(
+        await read(source, ['rev-parse', 'HEAD']),
+      )
+      expect(version()).toBe(cloned)
+
+      // A mirror from before RFC-205 still names its credential: replaced before anything is fetched.
+      await runGit(mirror, ['remote', 'set-url', 'origin', 'https://user:tok@evil.example/r.git'])
+      expect(await reuse()).toBe(mirror)
+      expect(await read(mirror, ['config', '--get-all', 'remote.origin.url'])).toBe(url)
     })
   },
 )

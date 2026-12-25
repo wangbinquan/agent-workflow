@@ -27,7 +27,7 @@
 //     acquire ⇒ w1 取 writeSem + global 槽 1，w2/w3 睡在 writeSem 上（不占
 //     global 槽），readonly auditor 直接拿 global 槽 2 起跑。
 //   - 翻转后的断言依旧是结构性的：auditor 不取 writeSem，w1 持锁期间它即拿到
-//     第 2 个 global 槽 spawn；每个写者至少跑 WRITER_DELAY_MS（见其声明处的实测订正），auditor
+//     第 2 个 global 槽 spawn；每个写者当时至少跑 300ms，auditor
 //     起跑只需常数管线开销 ⇒ auditor.start < min(写者 end) 有 ~300ms 结构余量，
 //     不依赖毫秒级竞速。修复前语义下该断言稳定为红（auditor 只能在首个写者完整
 //     结束后才有槽）。
@@ -53,28 +53,21 @@ import { withScopedEnv as withEnv } from './helpers/scopedEnv'
 
 const ulid = monotonicFactory()
 
-// RFC-359 W55（2026-09-10 实测订正）：本常量原为 300ms，在 SQLite 上够用、在 PostgreSQL 上
-// **必红**——而红的原因不是调度语义分叉，是**派生开销**。实测同一份用例、同一台机器：
-//   · SQLite 泳道相邻节点派生间隔 ~170ms  ⇒ 300ms 的写者两两重叠，断言有余量；
-//   · PostgreSQL 泳道 ~700ms–1s（走完整 HTTP 应用 + 真库往返的测试拓扑）⇒ 间隔 > 时长，
-//     写者天然不可能重叠，断言恒假。
-// 两侧的 iso 隔离都已生效（每个节点各有独立 iso 工作树，无 passthrough 警告），锁序
-// writeSem ≺ pool ≺ subprocess 也未变——变的只是「一次派生要多久」。
-// 本文件头自己写明「不依赖毫秒级竞速」，300ms 在 PG 上恰恰退化成了竞速，故把余量做成
-// **结构性**的：2500ms 相对实测最坏间隔（~1s）留 2.4× 余量，两个引擎同值、不按引擎分叉。
-// 代价：PG 泳道单测 3.4s → 9.4s。若哪天 PG 派生间隔再涨到 2s 量级，先查派生开销为什么涨，
-// **不要**再抬这个数字（同 `rfc321-cached-repo-refresh-credential` 的教训）。
-const WRITER_DELAY_MS = 2500
+// 写者不按时长结束：它等到另一个写者也起来了才结束，“有两个写者同时在跑”于是与机器快慢无关。从前每个写者睡一段固定的
+// 时间，那是在和“派生下一个节点要多久”赛跑：300ms 在 PostgreSQL 上必红（RFC-359 W55，相邻派生隔 700ms～1s）；抬到
+// 2500ms 之后，负载 48 的机器上隔了 3.2 秒，又红一次（2026-12-25）。写者若真的又排起队来，头一个写者等满这个上限才
+// 结束，谁也没有和谁同时在跑，断言照样变红。
+const WRITER_WAITS_AT_MOST_MS = 10_000
 
 // Minimal opencode stand-in generated into the temp dir (fixtures/mock-opencode
-// has no per-agent delay knob and this file must not modify shared fixtures).
+// cannot wait for another agent and this file must not modify shared fixtures).
 // Contract mirrored from fixtures/mock-opencode.ts: argv 'run' + --agent NAME,
 // JSON text event on stdout carrying the <workflow-output> envelope, exit 0.
 // It appends {agent, phase: start|end, t} trace lines so the test can compare
 // actual subprocess lifetimes (start = spawn reached, end = just before exit).
 const GATED_MOCK_SOURCE = `
 import process from 'node:process'
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, readFileSync } from 'node:fs'
 
 const argv = process.argv.slice(2)
 if (argv.includes('--version')) {
@@ -89,8 +82,13 @@ const outputOpen =
   nonce === undefined ? '<workflow-output>' : '<workflow-output nonce="' + nonce + '">'
 const trace = process.env.S17_TRACE_FILE ?? ''
 appendFileSync(trace, JSON.stringify({ agent, phase: 'start', t: Date.now() }) + '\\n')
-const delay = Number(process.env['S17_DELAY_MS_FOR_' + agent] ?? '0')
-if (Number.isFinite(delay) && delay > 0) await Bun.sleep(delay)
+const writers = (process.env.S17_WRITERS ?? '').split(',')
+const others = writers.filter((name) => name !== agent)
+const started = (name) => readFileSync(trace, 'utf8').includes('{"agent":"' + name + '","phase":"start"')
+const deadline = Date.now() + Number(process.env.S17_WAITS_AT_MOST_MS ?? '0')
+while (writers.includes(agent) && !others.some(started) && Date.now() < deadline) await Bun.sleep(20)
+// Its end is then later than the other one's start by more than the clock can blur.
+await Bun.sleep(20)
 const text =
   outputOpen + '\\n  <port name="summary">done-' + agent + '</port>\\n</workflow-output>'
 process.stdout.write(
@@ -242,9 +240,8 @@ function registerProviderCases1(provider: ProviderHarness) {
     await withEnv(
       {
         S17_TRACE_FILE: h.tracePath,
-        S17_DELAY_MS_FOR_w1: String(WRITER_DELAY_MS),
-        S17_DELAY_MS_FOR_w2: String(WRITER_DELAY_MS),
-        S17_DELAY_MS_FOR_w3: String(WRITER_DELAY_MS),
+        S17_WRITERS: 'w1,w2,w3',
+        S17_WAITS_AT_MOST_MS: String(WRITER_WAITS_AT_MOST_MS),
       },
       () =>
         runTask({

@@ -122,6 +122,7 @@ export const BACKEND_E2E_CONTRACT_TESTS = Object.freeze([
   'packages/backend/tests/ci-e2e-timing-refresh.test.ts',
   'packages/backend/tests/e2e-development-type-ref.test.ts',
   'packages/backend/tests/e2e-release-cli-budget.test.ts',
+  'packages/backend/tests/e2e-runtime-scenario-stub.test.ts',
   'packages/backend/tests/e2e-sqlite-fixture-lock-contention.test.ts',
   'packages/backend/tests/local-gate-runner.test.ts',
   'packages/backend/tests/rfc254-e2e-node-runtime-guard.test.ts',

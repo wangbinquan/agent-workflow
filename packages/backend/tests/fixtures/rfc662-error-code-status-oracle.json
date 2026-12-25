@@ -3241,7 +3241,7 @@
       "409": 2
     },
     "workspace-exclude-config-failed": {
-      "500": 1
+      "500": 2
     },
     "workspace-exclude-inherited-invalid": {
       "409": 1

@@ -17,6 +17,7 @@ import {
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import { isAbsolute } from 'node:path'
 import { runGit as defaultRunGit } from '@/platform/execution/local/gitProcess'
+import { besideWorktrees } from './local/gitRepository'
 import type { RepositoryGit } from '../application/ports/repositoryGit'
 import { RepositoryTransportCredentials } from '../application/repositoryTransportCredentials'
 import {
@@ -105,12 +106,13 @@ function sessionOf(input: {
   readonly receipt: RepositoryPublicationReceipt
 }): RepositoryPublicationSession {
   let closed = false
+  const runGit = besideWorktrees(input.runGit)
   return {
     endpointUrl: input.endpointUrl,
     receipt: input.receipt,
     runNetwork(repoPath, args, options) {
       if (closed) throw new Error('repository publication session is closed')
-      return input.runGit(
+      return runGit(
         repoPath,
         [...(input.lease?.leadingArgs ?? []), ...args],
         input.lease === null

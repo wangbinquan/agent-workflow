@@ -151,6 +151,15 @@ export async function ensureWorkspaceExcludeProfile(input: {
     '--get',
     'extensions.worktreeConfig',
   ])
+  // git answers 1 for a value that is not set. A reading that failed is no such answer: taken for one, the platform's own
+  // rules of the last time would count as the user's and stay for good.
+  if (worktreeConfig.exitCode > 1) {
+    throw new DomainError(
+      'workspace-exclude-config-failed',
+      `read worktree config switch: ${worktreeConfig.stderr.trim()}`,
+      'internal',
+    )
+  }
   if (worktreeConfig.exitCode === 0 && worktreeConfig.stdout.trim() === 'false') {
     throw new DomainError(
       'workspace-exclude-config-conflict',
@@ -160,15 +169,23 @@ export async function ensureWorkspaceExcludeProfile(input: {
   }
 
   const profilePath = join(gitDir, 'agent-workflow', 'excludes', 'v1')
-  const existingWorktreeExclude = await runGit(input.worktreePath, [
-    'config',
-    '--worktree',
-    '--path',
-    '--get',
-    'core.excludesFile',
-  ])
+  // The worktree's own config is named by its file, not by `--worktree`: for that option git walks every worktree of the
+  // repository, and it dies when one of them - another task's - is removed in that moment ("Invalid path
+  // '…/.git/worktrees/…': No such file or directory").
+  const ownConfigPath = join(gitDir, 'config.worktree')
+  const ownConfigEnabled = worktreeConfig.stdout.trim() === 'true'
+  const existingWorktreeExclude = ownConfigEnabled
+    ? await runGit(input.worktreePath, [
+        'config',
+        '--file',
+        ownConfigPath,
+        '--path',
+        '--get',
+        'core.excludesFile',
+      ])
+    : null
   let inherited = ''
-  if (existingWorktreeExclude.exitCode !== 0) {
+  if (existingWorktreeExclude === null || existingWorktreeExclude.exitCode !== 0) {
     const effective = await runGit(input.worktreePath, [
       'config',
       '--path',
@@ -218,16 +235,21 @@ export async function ensureWorkspaceExcludeProfile(input: {
   writeFileSync(temp, plan.content, { encoding: 'utf8', mode: 0o600, flag: 'wx' })
   renameSync(temp, profilePath)
 
-  await withWorktreeRegistryLock(input.worktreePath, () =>
-    gitOutput(
-      input.worktreePath,
-      ['config', 'extensions.worktreeConfig', 'true'],
-      'enable worktree config',
-    ),
-  )
+  // Every task on the same repository reads the shared config, and git replaces the whole file even when the value stays
+  // the same. On Windows a git command that opens it in that moment is refused ("Permission denied"), and with it the
+  // node it works for: the value is written once, not per task.
+  if (!ownConfigEnabled) {
+    await withWorktreeRegistryLock(input.worktreePath, () =>
+      gitOutput(
+        input.worktreePath,
+        ['config', 'extensions.worktreeConfig', 'true'],
+        'enable worktree config',
+      ),
+    )
+  }
   await gitOutput(
     input.worktreePath,
-    ['config', '--worktree', 'core.excludesFile', profilePath],
+    ['config', '--file', ownConfigPath, 'core.excludesFile', profilePath],
     'bind worktree excludes',
   )
 

@@ -466,6 +466,8 @@ describe('AC-3: every DomainError keeps its HEAD status per code (oracle frozen 
       // RFC-731: a narrative request says itself that no repository has a base commit or can be opened, before the stored
       // structural diff could answer (task-no-base-commit 409 6 → 7, task-worktree-missing 410 11 → 12). No new code: what a
       // failed generation stores (narrative-*) is data in its row, not an error a request answers.
+      // RFC-308: whether the worktrees of a repository have a config of their own is asked before it is written, and an answer
+      // that could not be read is refused like a write that failed (workspace-exclude-config-failed 500 1 → 2). No new code.
       expect(Object.keys(frozen.codes).length).toBe(1123)
       // RFC-737: the codes behind a name, `structural-diff-refs-failed` (500) among them, which RFC-735 took for gone when
       // its one written-out site left.

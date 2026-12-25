@@ -7,7 +7,7 @@
 
 import { afterEach, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { buildClaudeSpawn } from '../src/modules/runtime-management/infrastructure/drivers/claudeCode/spawn'
@@ -247,4 +247,92 @@ describe('runtime-scenario deterministic stand-in', () => {
       })
     })
   }
+
+  // The nightlies of 2026-12-25 (WebKit, macOS): the first of two timed-out runs had no late output at all. The
+  // stand-in counted its delay from its own start, so a slow start left it no time before it had to exit.
+  test.skipIf(process.platform === 'win32')(
+    'an output that is to come too late is written after the stop signal, however early the signal comes',
+    async () => {
+      const root = tempDir()
+      const stateDir = join(root, 'state')
+      const worktree = join(root, 'worktree')
+      mkdirSync(worktree)
+      const planFile = writePlan(root, {
+        late: [
+          {
+            delayMs: 200,
+            delayFromTermination: true,
+            terminationDelayMs: 2_000,
+            output: { answer: 'written-after-the-signal' },
+          },
+        ],
+      })
+      const cmd = buildCommand(
+        { opencodeCmd: [process.execPath, 'run', STUB], agent: { name: 'late' } },
+        prompt('late-task', 'late-node', 'nonce-late'),
+      )
+      const child = Bun.spawn({
+        cmd,
+        cwd: worktree,
+        env: {
+          ...process.env,
+          AW_STUB_MODE: 'runtime-scenario',
+          SCENARIO_PLAN_FILE: planFile,
+          SCENARIO_STATE_DIR: stateDir,
+        },
+        stdin: 'ignore',
+        stdout: 'pipe',
+        stderr: 'inherit',
+      })
+      let written = ''
+      const reading = (async () => {
+        const decoder = new TextDecoder()
+        for await (const chunk of child.stdout) written += decoder.decode(chunk, { stream: true })
+      })()
+      try {
+        // It has read its plan, and holds the output back for longer than the delay itself.
+        const deadline = Date.now() + 20_000
+        while (!existsSync(join(stateDir, 'trace.jsonl')) && Date.now() < deadline) {
+          await Bun.sleep(20)
+        }
+        expect(existsSync(join(stateDir, 'trace.jsonl'))).toBe(true)
+        await Bun.sleep(600)
+        expect(written).toBe('')
+
+        child.kill('SIGTERM')
+        expect(await child.exited).toBe(143)
+        await reading
+        expect(written).toContain('written-after-the-signal')
+      } finally {
+        child.kill('SIGKILL')
+        await child.exited
+      }
+    },
+  )
+
+  test('the timed-out runs of the webhook matrix ask for exactly that', () => {
+    const helper = readFileSync(
+      resolve(REPO_ROOT, 'e2e/helpers/rfc294WebhookRuntimeFailures.ts'),
+      'utf8',
+    )
+    expect(helper).toMatch(/delayMs: TIMEOUT_STUB_DELAY_MS,\s+delayFromTermination: true,/)
+  })
+
+  // The case of the time limit counts on a stand-in that is stopped before it answers. When limit and answer both came
+  // after ten seconds, the answer was first now and then, and the case saw a finished node.
+  test('the workflow matrix stops a node well before the stand-in that oversleeps would answer', () => {
+    const milliseconds = (file: string, pattern: RegExp) =>
+      Number(
+        readFileSync(resolve(REPO_ROOT, file), 'utf8').match(pattern)?.[1]?.replaceAll('_', ''),
+      )
+    const limit = milliseconds(
+      'e2e/helpers/workflowMatrix.ts',
+      /export const MATRIX_NODE_TIMEOUT_MS = ([\d_]+)/,
+    )
+    const answers = milliseconds(
+      'packages/system-mocks/src/runtime/mode-workflow-matrix.ts',
+      /mode === 'timeout'[^]*?await Bun\.sleep\(([\d_]+)\)/,
+    )
+    expect(answers - limit).toBeGreaterThanOrEqual(3_000)
+  })
 })

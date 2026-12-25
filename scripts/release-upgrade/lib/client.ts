@@ -146,6 +146,30 @@ export class ReleaseClient {
       `Task ${taskId} timed out waiting for ${expected}: ${canonical({ last, runs })}`,
     )
   }
+  /**
+   * Cancels a running task and waits for its runs as well as for the task. An old scheduler ends the
+   * task at once and leaves the runs it had started to end on their own; its cancel route ends the
+   * task by itself after five seconds, while a child that does not stop is killed after ten. A run
+   * still `pending` or `running` when the old state is recorded is `interrupted` after the next
+   * start, and the upgrade was blamed for it: v0.16.2 in the nightly 49706245359, v0.16.3 in
+   * 49867904822, 51362660240 and 51837220055.
+   */
+  async cancelRunningTask(taskId: string, runsEndWithinMs = 20_000): Promise<void> {
+    await this.waitForTask(taskId, 'running')
+    await this.request(`/api/tasks/${taskId}/cancel`, 'POST', {})
+    await this.waitForTask(taskId, 'canceled')
+    const deadline = Date.now() + runsEndWithinMs
+    for (;;) {
+      const runs = rows(await this.request(`/api/tasks/${taskId}/node-runs`))
+      const open = runs.filter((run) => run.status === 'pending' || run.status === 'running')
+      if (open.length === 0) return
+      if (Date.now() >= deadline)
+        throw new Error(
+          `Task ${taskId} is canceled and its runs are still open: ${canonical(open)}`,
+        )
+      await delay(250)
+    }
+  }
 }
 
 export interface SeedRound {
@@ -447,11 +471,8 @@ export async function seedRound(
         '/api/tasks',
         client.taskBody(workflow, repository, `release-upgrade-${round}-${state}`),
       )
-      if (state === 'canceled') {
-        await client.waitForTask(id(task), 'running')
-        await client.request(`/api/tasks/${id(task)}/cancel`, 'POST', {})
-      }
-      await client.waitForTask(id(task), state)
+      if (state === 'canceled') await client.cancelRunningTask(id(task))
+      else await client.waitForTask(id(task), state)
       seed.tasks[state] = id(task)
       if (state === 'done') doneWorkflow = workflow
     } catch (error) {

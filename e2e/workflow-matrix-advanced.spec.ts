@@ -3,9 +3,9 @@
 // `workflow-matrix.spec.ts` so Playwright schedules both halves in parallel.
 //
 // RFC-634: independent pure-API workflows execute in 4-way concurrent waves inside `beforeAll`
-// (wave 1: 7 wrapper/human scenarios; wave 2: 4 runtime-lifecycle scenarios isolated from heavy
-// git/fanout tasks so the 2s per-node timeout stays jitter-free), preserving every `test(...)`
-// title, ledger anchor, and assertion.
+// (wave 1: 7 wrapper/human scenarios; wave 2: 3 runtime-lifecycle scenarios apart from the heavy
+// git/fanout tasks; beside both: the runtime-lifecycle scenario that waits for the per-node time
+// limit), preserving every `test(...)` title, ledger anchor, and assertion.
 
 import {
   expect,
@@ -14,6 +14,7 @@ import {
 } from './shared-workflow-matrix-fixture'
 
 import {
+  MATRIX_NODE_TIMEOUT_MS,
   expectHttp,
   frameKey,
   onlyRun,
@@ -103,6 +104,19 @@ test.beforeAll(async ({ workflowMatrix }) => {
       }),
     )
   }
+
+  // Beside the waves: this one only waits until the time limit of a node has passed twice.
+  const timeLimit = runWave([
+    [
+      'runtime-timeout',
+      async (): Promise<SimpleOutcome> => {
+        const task = await matrix.launchOk('runtime-lifecycle.yaml', { mode: 'timeout' })
+        const final = await matrix.waitForTerminal(task.id)
+        const data = await matrix.nodeRuns(task.id)
+        return { final, data }
+      },
+    ],
+  ])
 
   // Wave 1: 7 wrapper / human-gate / deep-nesting scenarios, 4-way concurrent.
   await runWave([
@@ -319,7 +333,7 @@ test.beforeAll(async ({ workflowMatrix }) => {
     ],
   ])
 
-  // Wave 2: 4 runtime-lifecycle scenarios in parallel without heavy git/fanout contention.
+  // Wave 2: the other 3 runtime-lifecycle scenarios in parallel without heavy git/fanout contention.
   await runWave([
     [
       'runtime-retry',
@@ -340,15 +354,6 @@ test.beforeAll(async ({ workflowMatrix }) => {
       },
     ],
     [
-      'runtime-timeout',
-      async (): Promise<SimpleOutcome> => {
-        const task = await matrix.launchOk('runtime-lifecycle.yaml', { mode: 'timeout' })
-        const final = await matrix.waitForTerminal(task.id)
-        const data = await matrix.nodeRuns(task.id)
-        return { final, data }
-      },
-    ],
-    [
       'runtime-cancel',
       async (): Promise<CancelOutcome> => {
         const task = await matrix.launchOk('runtime-lifecycle.yaml', { mode: 'cancel' })
@@ -361,6 +366,8 @@ test.beforeAll(async ({ workflowMatrix }) => {
       },
     ],
   ])
+
+  await timeLimit
 })
 
 test('mixed wrappers + humans: clarified decision survives review rejection before fanout and final approval', async () => {
@@ -506,7 +513,10 @@ test('runtime lifecycle: the global per-node timeout is applied to every retry a
   expect(runs).toHaveLength(2)
   expect(runs.every((run) => run.status === 'failed')).toBe(true)
   expect(
-    runs.every((run) => run.errorMessage?.includes('node-timeout: exceeded 2000ms') === true),
+    runs.every(
+      (run) =>
+        run.errorMessage?.includes(`node-timeout: exceeded ${MATRIX_NODE_TIMEOUT_MS}ms`) === true,
+    ),
   ).toBe(true)
 })
 

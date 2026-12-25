@@ -21,6 +21,7 @@ import type {
   RepositoryCandidateWorkspace,
 } from '../../application/ports/repositoryCandidateEffects'
 import type { RepositoryGit } from '../../application/ports/repositoryGit'
+import { besideWorktrees } from './gitRepository'
 
 function fileFacts(stat: Stats): RepositoryCandidateFileFacts {
   return {
@@ -88,7 +89,12 @@ function openFileRepositoryCandidateWorkspace(input: {
       return !stat || !stat.isFile() ? null : sha256Hex(readFileSync(abs))
     },
     importCommitToBaseline({ commitSha, localRef }) {
-      return runGit(baselineReference, ['fetch', '--quiet', ws, `+${commitSha}:${localRef}`])
+      return besideWorktrees(runGit)(baselineReference, [
+        'fetch',
+        '--quiet',
+        ws,
+        `+${commitSha}:${localRef}`,
+      ])
     },
     close() {
       rmSync(parent, { recursive: true, force: true })

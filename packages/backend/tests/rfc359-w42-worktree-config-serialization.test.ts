@@ -13,7 +13,12 @@ interface GitResult {
 }
 
 interface Protocol {
-  write(input: { worktreePath: string }, profilePath: string): Promise<void>
+  /** `ownConfigEnabled`: the repository answered `true` for `extensions.worktreeConfig` before the writes. */
+  write(
+    input: { worktreePath: string },
+    profilePath: string,
+    ownConfigEnabled?: boolean,
+  ): Promise<void>
   chain(commonDirectory: string): Promise<unknown> | undefined
   DomainError: typeof DomainError
 }
@@ -65,14 +70,19 @@ function loadProtocol(runGit: (path: string, args: string[]) => Promise<GitResul
   while (statement !== undefined && !ts.isExpressionStatement(statement)) {
     statement = statement.parent
   }
+  // The write stands alone in the block of the question whether the value is there already.
+  const guard = statement?.parent.parent
   if (
     statement === undefined ||
-    !ts.isExpressionStatement(statement) ||
-    !ts.isBlock(statement.parent)
+    guard === undefined ||
+    !ts.isIfStatement(guard) ||
+    guard.thenStatement !== statement.parent ||
+    guard.elseStatement !== undefined ||
+    !ts.isBlock(guard.parent)
   ) {
     throw new Error('missing original awaited owner statement')
   }
-  const next = statement.parent.statements[statement.parent.statements.indexOf(statement) + 1]
+  const next = guard.parent.statements[guard.parent.statements.indexOf(guard) + 1]
   if (
     next === undefined ||
     !ts.isExpressionStatement(next) ||
@@ -91,7 +101,7 @@ function loadProtocol(runGit: (path: string, args: string[]) => Promise<GitResul
     named(git, 'resolveCommonGitDirKey'),
     named(git, 'withWorktreeRegistryLock'),
     named(owner, 'gitOutput'),
-    `async function write(input, profilePath) { ${statement.getText(owner)}\n${next.getText(owner)} }`,
+    `async function write(input, profilePath, ownConfigEnabled = false) { const ownConfigPath = '/own-config';\n${guard.getText(owner)}\n${next.getText(owner)} }`,
   ].join('\n\n')
   const emitted = new Bun.Transpiler({ loader: 'ts' }).transformSync(source)
   return new Function(
@@ -147,7 +157,7 @@ function scenario(commonDirectories: Record<string, string>) {
         ? 'lookup'
         : JSON.stringify(args) === JSON.stringify(['config', 'extensions.worktreeConfig', 'true'])
           ? 'enable'
-          : args[0] === 'config' && args[1] === '--worktree' && args[2] === 'core.excludesFile'
+          : args[0] === 'config' && args[1] === '--file' && args[3] === 'core.excludesFile'
             ? 'bind'
             : (() => {
                 throw new Error('unexpected Git command in extracted protocol')
@@ -291,8 +301,8 @@ describe('RFC-359 W42 common worktree config serialization', () => {
       ['/worktree-a', ['config', 'extensions.worktreeConfig', 'true']],
       ['/worktree-b', ['rev-parse', '--path-format=absolute', '--git-common-dir']],
       ['/worktree-b', ['config', 'extensions.worktreeConfig', 'true']],
-      ['/worktree-a', ['config', '--worktree', 'core.excludesFile', '/profile-a']],
-      ['/worktree-b', ['config', '--worktree', 'core.excludesFile', '/profile-b']],
+      ['/worktree-a', ['config', '--file', '/own-config', 'core.excludesFile', '/profile-a']],
+      ['/worktree-b', ['config', '--file', '/own-config', 'core.excludesFile', '/profile-b']],
     ])
   })
 
@@ -340,6 +350,12 @@ describe('RFC-359 W42 common worktree config serialization', () => {
     expect(result.calls.filter((call) => call.kind === 'bind').map((call) => call.path)).toEqual([
       '/worktree-b',
     ])
+  })
+
+  test('a repository that has the value already is not written again', async () => {
+    const s = scenario({ '/worktree-a': '/repo/.git' })
+    await s.protocol.write({ worktreePath: '/worktree-a' }, '/profile-a', true)
+    expect(s.calls.map((call) => call.kind)).toEqual(['bind'])
   })
 
   test('both original awaits finish before the extracted owner continuation', async () => {

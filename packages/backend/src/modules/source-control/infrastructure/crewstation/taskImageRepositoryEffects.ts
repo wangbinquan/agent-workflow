@@ -6,7 +6,6 @@
 // contained to it before any effect.
 import type { RepositoryRef, WorkspaceRef } from '../../domain/workspaceRef'
 import { gitCommitExists } from '@/platform/workspace/local/gitQueries'
-import { runGit } from '@/platform/execution/local/gitProcess'
 import { mkdirSync, rmSync } from 'node:fs'
 import { basename, dirname, join, relative, sep } from 'node:path'
 import { requireWorkPath } from '@/platform/crewstation/workVolumePath'
@@ -35,6 +34,7 @@ import {
 import { createFileRepositoryCandidateEffectsFactory } from '../local/fileRepositoryCandidateEffects'
 import { createFileConflictMergeWorkspaceEffects } from '../local/fileConflictMergeWorkspaceEffects'
 import { createFileEmployeeCaseWorkspaceEffectsFactory } from '../local/fileEmployeeCaseWorkspaceEffects'
+import { runGitBesideWorktrees } from '../local/gitRepository'
 import { createGitTaskDeletionRepositoryEffects } from '../local/gitTaskDeletionRepositoryEffects'
 import { ensureWorkspaceExcludeProfile } from '../workspaceExcludeManager'
 import { HOSTED_CANDIDATE_OPERATIONS } from './repositoryCandidate'
@@ -68,7 +68,7 @@ export function platformPublicationSession(remoteUrl: string): RepositoryPublica
       endpointSource: 'legacy-remote',
       endpointBindingDigest: null,
     },
-    runNetwork: (repoPath, args, options) => runGit(repoPath, [...args], options),
+    runNetwork: (repoPath, args, options) => runGitBesideWorktrees(repoPath, [...args], options),
     close() {},
   }
 }

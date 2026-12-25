@@ -334,6 +334,21 @@ export function sorted(values: readonly (string | null)[]): (string | null)[] {
  */
 export const PREFETCH_TASK_WAIT_MS = 120_000
 
+/**
+ * The time limit of every node of the workflow matrix (`defaultPerNodeTimeoutMs`).
+ *
+ * It was two seconds, and starting the stand-in runtime took longer than that now and then on a
+ * Windows runner with four tasks at a time: the attempt was stopped and the node ran once more, so
+ * the cases that count runs saw one too many ("node-timeout: exceeded 2000ms" on
+ * e2e-cross-os-nightly runs 50278255097, 2026-12-18, and 51779425620, 2026-12-25), and a node that
+ * was unlucky twice failed its task.
+ *
+ * The scenario of the limit itself waits until it has passed for both attempts, and its stand-in
+ * answers after ten seconds (`MATRIX_RUNTIME` `timeout`): the limit stays well below that, or now and
+ * then the answer comes first. tests/e2e-runtime-scenario-stub.test.ts holds the two apart.
+ */
+export const MATRIX_NODE_TIMEOUT_MS = 6_000
+
 /** Run async tasks with bounded concurrency, preserving input order and failing fast on errors. */
 export async function runWithConcurrency<T>(
   limit: number,
@@ -394,7 +409,7 @@ export function createWorkflowMatrixHarness(
         // **乘积** (1+defaultNodeRetries)×(1+sessionRestartBudget)，重启预算默认 1 会让这些
         // 计数全部翻倍；置 0 即退化成 1+defaultNodeRetries，逐字等于 RFC-313 落地前。
         sessionRestartBudget: 0,
-        defaultPerNodeTimeoutMs: 2_000,
+        defaultPerNodeTimeoutMs: MATRIX_NODE_TIMEOUT_MS,
         // RFC-634 / RFC-696 T3c: allow up to 6 concurrent matrix tasks (including multi-branch
         // fanout/DAG nodes) without queueing behind the default 4-node limit.
         maxConcurrentNodes: 12,

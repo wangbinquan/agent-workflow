@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
-import { runGit } from '@/platform/execution/local/gitProcess'
+import { runGitBesideWorktrees } from './gitRepository'
 import type {
   EmployeeCaseWorkspaceEffects,
   EmployeeCaseWorkspaceStepEffectsFactory,
@@ -71,7 +71,7 @@ export function createFileEmployeeCaseWorkspaceEffectsFactory(): EmployeeCaseWor
           renameSync(source, target)
         },
         runGit(cwdReference, operands, options) {
-          return runGit(
+          return runGitBesideWorktrees(
             cwdReference,
             operands.map((operand) =>
               operand.kind === 'literal' ? operand.value : operand.reference,

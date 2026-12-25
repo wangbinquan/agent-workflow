@@ -109,7 +109,10 @@ const AGENT_NODE_ID = 'runtime_agent'
 const NODE_RETRIES = 1
 const NODE_TIMEOUT_MS =
   process.platform === 'linux' ? 3_000 : process.platform === 'darwin' ? 4_000 : 7_500
-const TIMEOUT_STUB_DELAY_MS = NODE_TIMEOUT_MS + (process.platform === 'darwin' ? 2_000 : 1_000)
+// The output that comes too late: a second after the platform's stop signal. Counted from the stand-in's own
+// start it was sometimes never written: the stand-in leaves a few seconds after the signal, and on a slow machine
+// starting it had used up the difference. Windows stops a program without a signal, so there it counts from the start.
+const TIMEOUT_STUB_DELAY_MS = process.platform === 'win32' ? NODE_TIMEOUT_MS + 1_000 : 1_000
 const TIMEOUT_TERMINATION_DELAY_MS =
   process.platform === 'linux' ? 3_200 : process.platform === 'darwin' ? 3_500 : 8_500
 const TIMEOUT_TASK_TERMINAL_WAIT_MS = Math.max(
@@ -454,6 +457,7 @@ export function createWebhookRuntimeFailureHarness(protocol: Protocol) {
         {
           requirePrompt: [`runtime-faults/${protocol}/timeout`],
           delayMs: TIMEOUT_STUB_DELAY_MS,
+          delayFromTermination: true,
           terminationDelayMs: TIMEOUT_TERMINATION_DELAY_MS,
           output: { answer: 'timeout-output-must-never-project' },
         },

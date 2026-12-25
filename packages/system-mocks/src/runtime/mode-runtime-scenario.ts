@@ -37,6 +37,12 @@ interface ScenarioStep {
   /** Delay before emitting/terminating. */
   delayMs?: number
   /**
+   * POSIX-only, together with terminationDelayMs: count `delayMs` from SIGTERM instead of from the start of
+   * this program.  An output meant to come too late then does, and is still written before the exit, however
+   * long the program took to start.
+   */
+  delayFromTermination?: boolean
+  /**
    * POSIX-only cancellation fixture: keep the process alive for this many
    * milliseconds after SIGTERM before exiting.  This gives crash/recovery
    * scenarios a deterministic window in which the daemon has durably fenced
@@ -419,10 +425,11 @@ export async function run(argv: readonly string[]): Promise<void> {
   // node deadline is measured from process spawn, so registering after those
   // operations leaves a small cold-start window in which SIGTERM takes the
   // default immediate-exit path instead of the deterministic delayed path.
-  if ((step.terminationDelayMs ?? 0) > 0 && process.platform !== 'win32') {
+  let terminationRequested = false
+  const outlivesTermination = (step.terminationDelayMs ?? 0) > 0 && process.platform !== 'win32'
+  if (outlivesTermination) {
     const terminationDelayMs = step.terminationDelayMs!
     const terminationReleaseFile = step.terminationReleaseFile
-    let terminationRequested = false
     process.once('SIGTERM', () => {
       if (terminationRequested) return
       terminationRequested = true
@@ -481,6 +488,13 @@ export async function run(argv: readonly string[]): Promise<void> {
   await waitForBarrier(stateDir, step.waitForFile)
   writeScenarioFiles(step.writeFiles, ctx)
   if (step.stderr !== undefined) process.stderr.write(`${render(step.stderr, ctx)}\n`)
+  if (step.delayFromTermination === true && outlivesTermination) {
+    const deadline = Date.now() + 60_000
+    while (!terminationRequested) {
+      if (Date.now() >= deadline) fail('delayFromTermination: no SIGTERM arrived', 3)
+      await Bun.sleep(20)
+    }
+  }
   const delayMs = step.delayMs ?? 0
   if (delayMs > 0) await Bun.sleep(delayMs)
   if (step.silentExit === true) return

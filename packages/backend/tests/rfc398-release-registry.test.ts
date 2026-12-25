@@ -1,7 +1,15 @@
 // RFC-398 T7: offline receipt/provenance guards. These tests deliberately do not
 // read Git tags, download releases, start a daemon, or call the registry generator.
 import { describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
@@ -14,7 +22,7 @@ import {
   PLATFORMS,
   selectRegistryTags,
 } from '../../../scripts/release-upgrade/lib/model'
-import type { ReleaseRegistry, Row } from '../../../scripts/release-upgrade/lib/model'
+import type { Json, ReleaseRegistry, Row } from '../../../scripts/release-upgrade/lib/model'
 import {
   canonical,
   FIXTURES,
@@ -26,7 +34,8 @@ import {
 import { verifyBinary } from '../../../scripts/release-upgrade/lib/binaries'
 import { canonicalRows, logicalValue } from '../../../scripts/release-upgrade/record'
 import type { FinalizeFixtureManifest } from '../../../scripts/release-upgrade/record'
-import { projectRows } from '../../../scripts/release-upgrade/lib/client'
+import { projectRows, ReleaseClient } from '../../../scripts/release-upgrade/lib/client'
+import type { OldDaemon } from '../../../scripts/release-upgrade/lib/daemon'
 
 const registry = JSON.parse(
   readFileSync(join(FIXTURES, 'releases.json'), 'utf8'),
@@ -340,6 +349,73 @@ describe('RFC-398 recorder and acquisition guards', () => {
     expect(before).not.toEqual(
       projectRows('tasks', [{ id: 't', status: 'done', inputs: { text: 'keep' } }], '/home'),
     )
+  })
+
+  // The old state is recorded with the runs it had: one that is still `pending` or `running` when the
+  // old program stops is `interrupted` after the next start, and the comparison blamed the upgrade for
+  // it (release-upgrade nightlies: v0.16.2 in 49706245359, v0.16.3 in 49867904822, 51362660240 and
+  // 51837220055).
+  describe('cancelling a task in an old release', () => {
+    /** An old program that ends the task at once, and its runs as the list says, look by look. */
+    class ScriptedClient extends ReleaseClient {
+      readonly asked: string[] = []
+      private canceled = false
+      private looks = 0
+      constructor(private readonly runs: Row[][]) {
+        const daemon = { token: 't', exited: new Promise<never>(() => {}), logPath: 'none' }
+        super(daemon as unknown as OldDaemon)
+      }
+      override async request(path: string, method = 'GET'): Promise<Json> {
+        this.asked.push(`${method} ${path}`)
+        if (path === '/api/tasks/t1/cancel') this.canceled = true
+        if (path === '/api/tasks/t1/node-runs')
+          return this.runs[Math.min(this.looks++, this.runs.length - 1)]!
+        return { id: 't1', status: this.canceled ? 'canceled' : 'running' }
+      }
+    }
+    const worker = (status: string): Row => ({ id: 'r1', nodeId: 'worker', status })
+
+    test('waits for the runs that the task left behind', async () => {
+      const client = new ScriptedClient([
+        [worker('pending')],
+        [worker('running')],
+        [worker('running')],
+        [worker('canceled'), { id: 'r2', nodeId: 'out', status: 'done' }],
+      ])
+      await client.cancelRunningTask('t1')
+      expect(client.asked).toEqual([
+        'GET /api/tasks/t1',
+        'POST /api/tasks/t1/cancel',
+        'GET /api/tasks/t1',
+        ...Array<string>(4).fill('GET /api/tasks/t1/node-runs'),
+      ])
+    })
+
+    test('names a run that never ends, whether it had started or not', async () => {
+      for (const status of ['running', 'pending']) {
+        const client = new ScriptedClient([[worker(status)]])
+        await expect(client.cancelRunningTask('t1', 1)).rejects.toThrow(
+          `Task t1 is canceled and its runs are still open: [{"id":"r1","nodeId":"worker","status":"${status}"}]`,
+        )
+      }
+    })
+
+    test('the old home is made with it, and nothing else of the harness cancels a task', () => {
+      const harness = join(REPO_ROOT, 'scripts/release-upgrade')
+      const cancelling = readdirSync(harness, { recursive: true, encoding: 'utf8' })
+        .filter((name) => name.endsWith('.ts'))
+        .flatMap((name) => {
+          const text = readFileSync(join(harness, name), 'utf8')
+          return (text.match(/\/cancel\b|cancelRunningTask\(/g) ?? []).map(
+            (found) => `${name}: ${found}`,
+          )
+        })
+      expect(cancelling.sort()).toEqual([
+        'lib/client.ts: /cancel',
+        'lib/client.ts: cancelRunningTask(',
+        'lib/client.ts: cancelRunningTask(',
+      ])
+    })
   })
   for (const tag of ['v0.19.2', 'v0.18.19'])
     test(`${tag} finalize captures retain authenticated bytes and fit within 1 MB`, () => {

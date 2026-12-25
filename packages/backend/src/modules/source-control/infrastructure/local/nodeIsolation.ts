@@ -37,6 +37,7 @@ import {
   mergeTreeInMemory,
   reclaimWorktreePath,
   snapshotFullState,
+  withWorktreeRegistryLock,
 } from '@/modules/source-control/infrastructure/local/gitRepository'
 import {
   AW_INTERNAL_GIT_IDENTITY,
@@ -1564,7 +1565,9 @@ export async function prepareConflictResolution(
       ...(log === undefined ? {} : { log }),
     })
   }
-  const add = await runGit(repoGit, ['worktree', 'add', '--detach', resolveIso, cmt])
+  const add = await withWorktreeRegistryLock(repoGit, () =>
+    runGit(repoGit, ['worktree', 'add', '--detach', resolveIso, cmt]),
+  )
   if (add.exitCode !== 0) {
     throw new Error(`merge-resolve setup failed: worktree add ${resolveIso}: ${add.stderr.trim()}`)
   }

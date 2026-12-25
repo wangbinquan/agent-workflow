@@ -13,6 +13,7 @@ import {
   gitDiffSnapshot,
   initScratchRepo,
   isGitWorkTree,
+  runGitBesideWorktrees,
   worktreeDiff,
 } from '@/modules/source-control/infrastructure/local/gitRepository'
 import { runGit } from '@/platform/execution/local/gitProcess'
@@ -406,7 +407,7 @@ export async function executeTaskImageWorkspaceOperation(
         args: string[]
         options?: Parameters<typeof runGit>[2]
       }
-      return runGit(workPath(input.path), input.args, {
+      return runGitBesideWorktrees(workPath(input.path), input.args, {
         ...input.options,
         ...(signal === undefined ? {} : { signal }),
       })

@@ -234,11 +234,15 @@ jobs:
           RUN_GIT_PROTOCOLS: '1'
         run: bun run e2e e2e/git-protocols.spec.ts
 
-      - name: Upload Playwright trace + gitea logs on failure
-        if: failure()
+      # Also when the second attempt passed: the error and the page snapshot of the first one are the
+      # only evidence of an intermittent failure (trace and video are of the second attempt). A run
+      # that failed nothing uploads what its cases keep on purpose.
+      - name: Upload what the attempts left (error and page snapshot, trace of a second attempt)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
-          name: git-protocols-failure
+          name: playwright-trace-git-protocols
           path: |
             test-results/
             playwright-report/

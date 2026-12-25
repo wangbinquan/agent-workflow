@@ -104,6 +104,9 @@ const ALLOWED_SKIP_COUNTS: Record<string, number> = {
   'packages/backend/tests/rfc356-workspace-reclaim.test.ts#skipIf': 3,
   'packages/backend/tests/rfc356-iso-key-generations.test.ts#skipIf': 2,
   'packages/backend/tests/rfc356-process-tree-quiesce.test.ts#skipIf': 2,
+  // The stand-in's late output starts from SIGTERM, which Windows cannot deliver. There the plan keeps
+  // counting from the stand-in's own start, watched by the end-to-end case that uses it.
+  'packages/backend/tests/e2e-runtime-scenario-stub.test.ts#skipIf': 1,
   // POSIX process-group semantics; the same file exercises Job Objects on Windows.
   'packages/backend/tests/rfc254-process-tree-ownership.test.ts#skipIf': 2,
   // Bun's detached `.cmd` pipe behaviour requires a real Windows kernel.

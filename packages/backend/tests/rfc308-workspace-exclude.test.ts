@@ -8,6 +8,7 @@ import {
   mkdirSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
@@ -22,6 +23,7 @@ import {
   planWorkspaceExcludeProfile,
 } from '../src/modules/source-control/domain/workspaceExcludeProfile'
 import { runGit } from '../src/platform/execution/local/gitProcess'
+import { withScopedEnv } from './helpers/scopedEnv'
 
 const roots: string[] = []
 afterEach(() => {
@@ -144,6 +146,110 @@ describe('RFC-308 workspace exclude profile', () => {
     await expect(
       bindWorkspaceExcludeParticipant({ worktreePath: worktree, appHome: home }).ensure(),
     ).rejects.toThrow('business ignore precedence')
+  })
+
+  // All worktrees of a repository read one config, and git replaces the whole file on every write. On
+  // Windows a node of another task that opened it in that moment ended with "unable to access
+  // '…/.git/config': Permission denied" (e2e-cross-os-nightly, 2026-12-22).
+  test('preparing a second worktree leaves the config that all worktrees share alone', async () => {
+    const { home, worktree } = await fixture()
+    const shared = join(home, 'repos', 'source', '.git', 'config')
+    const version = () => {
+      const file = statSync(shared, { bigint: true })
+      return `${file.ino}:${file.mtimeNs}`
+    }
+    const untouched = version()
+    await bindWorkspaceExcludeParticipant({ worktreePath: worktree, appHome: home }).ensure()
+    expect(version()).not.toBe(untouched)
+    const enabled = version()
+
+    const second = join(home, 'worktrees', 'second')
+    await runGit(worktree, ['worktree', 'add', '-q', '-b', 'second', second, 'HEAD'])
+    await bindWorkspaceExcludeParticipant({ worktreePath: second, appHome: home }).ensure()
+    await bindWorkspaceExcludeParticipant({ worktreePath: worktree, appHome: home }).ensure()
+
+    expect(version()).toBe(enabled)
+    for (const path of [worktree, second]) {
+      mkdirSync(join(path, '.agent-workflow'), { recursive: true })
+      writeFileSync(join(path, '.agent-workflow', 'note.txt'), 'platform\n')
+      expect((await runGit(path, ['status', '--porcelain'])).stdout.trim()).toBe('')
+    }
+  })
+
+  // For `git config --worktree` git reads the registration of every worktree and dies on one that is removed in that
+  // moment: a task ended with "bind worktree excludes: fatal: Invalid path '…/.git/worktrees/<another task's>'". The
+  // state of that moment stays here: what the neighbour's registration names is gone.
+  test('a worktree of another task that is being removed does not keep this one from its profile', async () => {
+    const { home, worktree } = await fixture()
+    const neighbour = join(home, 'worktrees', 'neighbour')
+    await runGit(worktree, ['worktree', 'add', '-q', '-b', 'neighbour', neighbour, 'HEAD'])
+    const bind = (directChildMounts: string[]) =>
+      bindWorkspaceExcludeParticipant({ worktreePath: worktree, appHome: home }).ensure({
+        directChildMounts,
+      })
+    await bind([])
+
+    const repo = join(home, 'repos', 'source')
+    writeFileSync(join(repo, '.git', 'worktrees', 'neighbour', 'commondir'), '../gone/../..\n')
+    expect((await runGit(worktree, ['config', '--worktree', '--list'])).exitCode).not.toBe(0)
+
+    // The first task of a repository and every later one.
+    await bind(['vendor/sdk'])
+    await runGit(repo, ['config', '--unset', 'extensions.worktreeConfig'])
+    await bind(['vendor/sdk'])
+    mkdirSync(join(worktree, 'vendor', 'sdk'), { recursive: true })
+    writeFileSync(join(worktree, 'vendor', 'sdk', 'nested.txt'), 'nested')
+    expect((await runGit(worktree, ['status', '--porcelain'])).stdout.trim()).toBe('')
+  })
+
+  // Until the switch is on git does not read the worktree's own config, whatever is in it.
+  test('a config of the worktree that git does not read yet counts for nothing', async () => {
+    const { home, worktree } = await fixture()
+    const gitDir = (await runGit(worktree, ['rev-parse', '--absolute-git-dir'])).stdout.trim()
+    writeFileSync(join(gitDir, 'config.worktree'), '[core]\n\texcludesFile = /somebody/else\n')
+    await bindWorkspaceExcludeParticipant({ worktreePath: worktree, appHome: home }).ensure()
+    mkdirSync(join(worktree, '.agent-workflow'), { recursive: true })
+    writeFileSync(join(worktree, '.agent-workflow', 'note.txt'), 'platform\n')
+    expect((await runGit(worktree, ['status', '--porcelain'])).stdout.trim()).toBe('')
+  })
+
+  // The rules a user keeps in the config of a repository go on working, whether it has other worktrees or - like the
+  // repository of a task without one - none.
+  test('rules from the config of the repository stay in force beside those of the platform', async () => {
+    const { home, worktree } = await fixture()
+    const alone = join(home, 'worktrees', 'alone')
+    await runGit(home, ['init', '-q', '-b', 'main', alone])
+    const rules = join(home, 'own-rules')
+    writeFileSync(rules, '*.scratch\n')
+    for (const path of [worktree, alone]) {
+      await runGit(path, ['config', '--local', 'core.excludesFile', rules])
+      const bind = (directChildMounts: string[]) =>
+        bindWorkspaceExcludeParticipant({ worktreePath: path, appHome: home }).ensure({
+          directChildMounts,
+        })
+      await bind(['mounted'])
+      mkdirSync(join(path, '.agent-workflow'), { recursive: true })
+      mkdirSync(join(path, 'mounted'), { recursive: true })
+      for (const file of ['.agent-workflow/note.txt', 'mounted/file.txt', 'mine.scratch'])
+        writeFileSync(join(path, file), 'x\n')
+      const status = async () => (await runGit(path, ['status', '--porcelain'])).stdout.trim()
+      expect(await status()).toBe('')
+      // Prepared again without the mount: its rule goes, the user's stays.
+      await bind([])
+      expect(await status()).toBe('?? mounted/')
+    }
+  })
+
+  // Taken for "not set", a reading that failed made the platform's rules of the last time the user's own: the rule of a
+  // mount that is gone was never taken back. `git config` refuses the question while GIT_CONFIG names a file.
+  test('a switch that cannot be read is an error, not a switch that is off', async () => {
+    const { home, worktree } = await fixture()
+    const ensure = () =>
+      bindWorkspaceExcludeParticipant({ worktreePath: worktree, appHome: home }).ensure()
+    await withScopedEnv({ GIT_CONFIG: join(home, 'other-config') }, async () => {
+      await expect(ensure()).rejects.toThrow('read worktree config switch')
+    })
+    await ensure()
   })
 
   test('does not overwrite an explicit worktreeConfig=false policy', async () => {

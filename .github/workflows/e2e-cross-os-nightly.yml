@@ -310,8 +310,12 @@ jobs:
           overwrite: true
           retention-days: 14
 
-      - name: Upload Playwright trace on failure
-        if: failure()
+      # Also when the second attempt passed: the error and the page snapshot of the first one are the
+      # only evidence of an intermittent failure (trace and video are of the second attempt). A shard
+      # that failed nothing uploads what its cases keep on purpose, screenshots for the most part.
+      - name: Upload what the attempts left (error and page snapshot, trace of a second attempt)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
           name: playwright-trace-nightly-${{ matrix.os }}-shard${{ matrix.shard }}

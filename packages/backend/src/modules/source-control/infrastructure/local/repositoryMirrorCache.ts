@@ -43,7 +43,10 @@ import {
   NotFoundError,
   ValidationError,
 } from '@/platform/errors/domainErrors'
-import { classifyBaseRef } from '@/modules/source-control/infrastructure/local/gitRepository'
+import {
+  classifyBaseRef,
+  runGitBesideWorktrees,
+} from '@/modules/source-control/infrastructure/local/gitRepository'
 import {
   GIT_ABORTED_EXIT_CODE,
   GIT_TIMEOUT_EXIT_CODE,
@@ -277,9 +280,20 @@ async function fetchSanitizedOrigin(input: {
   timeoutMs: number
   signal?: AbortSignal
 }): Promise<Awaited<ReturnType<typeof runGit>>> {
-  await runGit(input.repoPath, ['remote', 'set-url', 'origin', input.redactedUrl], {
-    signal: input.signal,
-  }).catch(() => null)
+  // The tasks running on this mirror read the same config, and git replaces the whole file even when
+  // the value stays the same; on Windows a git command that opens it in that moment is refused
+  // ("Permission denied"), and with it the node it works for. An origin that already is the redacted
+  // URL is therefore left alone.
+  const stored = await runGit(
+    input.repoPath,
+    ['config', '--local', '--get-all', 'remote.origin.url'],
+    { signal: input.signal },
+  )
+  if (stored.exitCode !== 0 || stored.stdout.trim() !== input.redactedUrl) {
+    await runGit(input.repoPath, ['remote', 'set-url', 'origin', input.redactedUrl], {
+      signal: input.signal,
+    }).catch(() => null)
+  }
   // runGit resolves non-zero exits, so prove the persisted origin is clean
   // before any network operation. A failed set-url must never leave a legacy
   // plaintext token in .git/config.
@@ -300,7 +314,7 @@ async function fetchSanitizedOrigin(input: {
 
   const lease = leaseGitCredential(input.credentialUrl, input.appHome)
   try {
-    return await runGit(
+    return await runGitBesideWorktrees(
       input.repoPath,
       [...(lease?.leadingArgs ?? []), 'fetch', '--all', '--prune', '--tags'],
       {
