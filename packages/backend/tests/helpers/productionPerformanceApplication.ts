@@ -93,6 +93,7 @@ import { createWorkgroupRoomAgentVisibility } from '@/modules/resource-catalog/c
 import { testTaskRealtimeTopic } from './realtimeTopics'
 import { taskMembershipSubquery } from './taskMembershipFacts'
 import { createClarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import { composeTestIdentityAccess } from './identityAccessRuntime'
 export interface ProductionPerformanceApplicationInput {
   readonly db: PersistenceDb
@@ -158,6 +159,7 @@ export async function createProductionPerformanceApplication(
       platformWorkItems: { execute: unusedRuntimeCapability },
       detailProjectionParticipants: [],
     },
+    processFactChanges: NO_PROCESS_FACT_CHANGES,
   })
   await digitalEmployee.maintenance.ready()
   const taskCatalog = composeTaskCatalog({
@@ -265,6 +267,7 @@ export async function createProductionPerformanceApplication(
     },
     systemUserId: '__system__',
     broadcast: unusedRuntimeCapability,
+    processFactChanges: NO_PROCESS_FACT_CHANGES,
   })
   const healthDatabase = createTaskStatusCounts(db)
   return createHttpRequestApp({

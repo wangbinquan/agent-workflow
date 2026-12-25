@@ -129,26 +129,47 @@ describe('RFC-349 hosted external PostgreSQL evidence contract', () => {
     expect(workflow).not.toContain('functional-regression')
   })
 
-  // A case that is skipped without a database of its own runs nowhere unless this workflow names it. The real copy of
-  // `rfc349-postgresql-logical-migration.integration` was named by no job until 2026-12-25 (third review of RFC-294).
+  // A case that is skipped without a database of its own runs nowhere unless a job gives it one. The real copy of
+  // `rfc349-postgresql-logical-migration.integration` was given none until 2026-12-25 (third review of RFC-294).
   test('every case that waits for a database of its own is given one', () => {
     const workflow = readFileSync(WORKFLOW_PATH, 'utf8')
+    const push = readFileSync(resolve(ROOT, '.github', 'workflows', 'ci-work.yml'), 'utf8')
     const tests = resolve(ROOT, 'packages/backend/tests')
-    const waiting = readdirSync(tests)
-      .filter(
-        (name) =>
-          /^rfc349-.*\.integration\.test\.ts$/u.test(name) &&
-          /^const realTest = process\.env\S+ === undefined \? test\.skip : test$/mu.test(
-            readFileSync(resolve(tests, name), 'utf8'),
-          ),
-      )
+    const waiting = (readdirSync(tests, { recursive: true }) as string[])
+      .filter((name) => name.endsWith('.test.ts'))
       .sort()
+      .flatMap((name): [string, string[]][] => {
+        const source = readFileSync(resolve(tests, name), 'utf8')
+        // `const realTest = <condition> ? test.skip : test`, and the constants that the condition names.
+        const condition = /^const \w+ =(?:\n +)?(.*)\btest\.skip\b/mu.exec(source)?.[1] ?? ''
+        const named = (condition.match(/\w+/gu) ?? []).map(
+          (constant) =>
+            new RegExp(`^const ${constant} =(?:\\n +)?(.*)$`, 'mu').exec(source)?.[1] ?? '',
+        )
+        const urls = [condition, ...named].join(' ').match(/\b\w+_DATABASE_URL\b/gu) ?? []
+        return urls.length === 0 ? [] : [[name, [...new Set(urls)]]]
+      })
     expect(waiting).toEqual([
-      'rfc349-postgresql-logical-migration.integration.test.ts',
-      'rfc349-postgresql-target-faults.integration.test.ts',
-      'rfc349-postgresql-write-matrix.integration.test.ts',
+      ['rfc349-postgresql-logical-migration.integration.test.ts', ['RFC349_DATABASE_URL']],
+      [
+        'rfc349-postgresql-target-faults.integration.test.ts',
+        ['RFC349_TARGET_FAULTS_DATABASE_URL'],
+      ],
+      ['rfc349-postgresql-write-matrix.integration.test.ts', ['RFC349_WRITE_MATRIX_DATABASE_URL']],
+      ['rfc357-postgresql-page.integration.test.ts', ['RFC357_DATABASE_URL']],
+      // Either will do.
+      ['rfc359-engine-capabilities.test.ts', ['RFC359_DATABASE_URL', 'RFC357_DATABASE_URL']],
     ])
-    for (const name of waiting) expect(workflow).toContain(`packages/backend/tests/${name}`)
+    // A push sets the variable for all files of a job; this workflow names the files it runs.
+    for (const [name, variables] of waiting)
+      expect([
+        name,
+        variables.some(
+          (variable) =>
+            push.includes(`${variable}: postgresql://`) ||
+            (workflow.includes(variable) && workflow.includes(`packages/backend/tests/${name}`)),
+        ),
+      ]).toEqual([name, true])
     // The copy fills its database, and the evidence that follows wants an empty one: they do not share.
     expect(workflow).toContain(
       'RFC349_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/rfc349_logical_migration',

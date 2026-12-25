@@ -24,6 +24,7 @@ import type {
   EmployeeTypePackageRegistration,
 } from '@/modules/digital-employee/public/types'
 import type { ExecutionContractParticipant } from '@/modules/execution-contract/public/types'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import { composeEventCenter, standaloneEventCenterSelections } from './helpers/eventCenter'
 import { and, eq } from 'drizzle-orm'
 import { designEmployeeTypePackage } from './fixtures/digitalEmployeeTypePackages'
@@ -290,6 +291,7 @@ function createFixtureModule(input: {
     id: input.id ?? (() => `${input.idPrefix ?? 'auto-upgrade-resource'}-${++ordinal}`),
     now: () => 10_000 + ordinal,
     onAutomaticUpgradeIssue: (issue) => input.issues?.push(issue),
+    processFactChanges: NO_PROCESS_FACT_CHANGES,
   })
 }
 
@@ -1417,6 +1419,7 @@ describeEachProvider('RFC-310 Type Package automatic compatible upgrades', (harn
               async cancel() {},
             }),
           },
+          processFactChanges: NO_PROCESS_FACT_CHANGES,
         })
 
       const v1 = composeRuntime(v1Package)

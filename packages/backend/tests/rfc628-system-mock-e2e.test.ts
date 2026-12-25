@@ -73,6 +73,7 @@ import {
 import { createFileAutomationWorkspaceEffectsFactory } from '@/modules/development-automation/infrastructure/local/fileAutomationWorkspaceEffects'
 import { createFileRepositoryBaselineEffectsFactory } from '@/modules/development-automation/infrastructure/local/fileRepositoryBaselineEffects'
 import { composeDevelopmentEmployeeStores } from '@/bootstrap/developmentEmployeeStores'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import { createTestRepositoryPublicationTransport } from './helpers/taskExecutionTestTopology'
 
 setDefaultTimeout(180_000)
@@ -393,6 +394,7 @@ describeEachProvider(
           reactionExecution: legacyShapedReactionExecution(execution),
           platformWorkItems: platform,
         },
+        processFactChanges: NO_PROCESS_FACT_CHANGES,
       })
       const runtime = employeeOs.runtime!
       const typeRef = (

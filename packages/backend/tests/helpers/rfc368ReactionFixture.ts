@@ -19,6 +19,7 @@ import type { PreparedReactionExecutionV1 } from '@/modules/digital-employee/dom
 import { DEFAULT_GLOBAL_EXECUTION_POLICY } from '@/modules/digital-employee/domain/model'
 import { createReactionArtifactPersistence } from '@/modules/digital-employee/infrastructure/reactionArtifactStore'
 import { createRuntimePersistence } from '@/modules/digital-employee/infrastructure/runtimeStore'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import { composeReactionExecutionAdmissionParticipantInTx } from '@/modules/task-execution/application/adapters/reaction-admission-adapter'
 import { createReactionAdmissionStore } from '@/modules/task-execution/infrastructure/reactionExecutionAdmissions'
 
@@ -204,6 +205,7 @@ export function reactionService(
   return new DigitalEmployeeRuntimeService({
     store: (input.wrapStore ?? ((store) => store))(
       createRuntimePersistence(db, {
+        processFactChanges: NO_PROCESS_FACT_CHANGES,
         reactionAdmission: (tx) =>
           composeReactionExecutionAdmissionParticipantInTx(createReactionAdmissionStore(tx), {
             now: input.now,

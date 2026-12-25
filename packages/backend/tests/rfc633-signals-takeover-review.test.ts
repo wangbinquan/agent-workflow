@@ -49,14 +49,14 @@ function memoryStore(): OperationStore & { readonly rows: NewOperation[] } {
   }
 }
 
-function recorderOf(taskOfNodeRun?: (nodeRunId: string) => Promise<string | null>) {
+function recorderOf(taskOfNodeRun: (nodeRunId: string) => Promise<string | null>) {
   const changes: ProcessFactChange[] = []
   const store = memoryStore()
   const recorder = createOperationRecorder({
     writable: () => true,
     store,
     changes: { changed: (change) => void changes.push(change) },
-    ...(taskOfNodeRun === undefined ? {} : { taskOfNodeRun }),
+    taskOfNodeRun,
   })
   return { recorder, changes, store }
 }
@@ -111,7 +111,8 @@ describe('RFC-633 §2.3 — a human operation tells the statistics whose facts c
     expect(asked).toEqual([])
   })
 
-  test('a node run nobody knows, a lookup that fails, or no lookup at all: recorded, nothing announced', async () => {
+  test('a node run nobody knows, or a lookup that fails: recorded, nothing announced', async () => {
+    // Never the node run's id passed off as a task's.
     const unknown = recorderOf(async () => null)
     await unknown.recorder.record(operation({ subjectId: 'run-gone' }))
     expect(unknown.changes).toEqual([])
@@ -123,12 +124,6 @@ describe('RFC-633 §2.3 — a human operation tells the statistics whose facts c
     await failing.recorder.record(operation({}))
     expect(failing.changes).toEqual([])
     expect(failing.store.rows).toHaveLength(1)
-
-    // Never the node run's id passed off as a task's.
-    const bare = recorderOf()
-    await bare.recorder.record(operation({}))
-    expect(bare.changes).toEqual([])
-    expect(bare.store.rows).toHaveLength(1)
   })
 
   test('a polled session announces when its record is written or moved, and not in between', async () => {

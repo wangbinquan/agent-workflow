@@ -654,9 +654,9 @@ function engineCallsBothWays(corpus: GateCorpus): ReadonlySet<ResolvedEdge> {
   )
 }
 /**
- * The functions and classes a file declares itself, and the objects it declares that hold one. A public entry declares none:
- * it is a contract, types and the few constants that belong to them, and hands on what `domain/` and `application/` do
- * (RFC-294 design §3.2; RFC-739).
+ * The functions and classes a file declares itself, and the objects, lists and collections it declares that hold one. A
+ * public entry declares none: it is a contract, types and the few constants that belong to them, and hands on what `domain/`
+ * and `application/` do (RFC-294 design §3.2; RFC-739).
  */
 function declaredBehaviour(source: ts.SourceFile): string[] {
   const behaves = (node: ts.Expression | undefined): boolean => {
@@ -676,11 +676,15 @@ function declaredBehaviour(source: ts.SourceFile): string[] {
           ts.isAccessor(member) ||
           (ts.isPropertyAssignment(member) && behaves(member.initializer)),
       )
+    if (ts.isArrayLiteralExpression(node)) return node.elements.some((held) => behaves(held))
+    // `new Map([['read', (path) => …]])`
+    if (ts.isNewExpression(node)) return node.arguments?.some((given) => behaves(given)) ?? false
     return ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isClassExpression(node)
   }
   return source.statements.flatMap((node) => {
     if (ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node))
       return [node.name?.text ?? 'default']
+    if (ts.isExportAssignment(node)) return behaves(node.expression) ? ['default'] : []
     if (!ts.isVariableStatement(node)) return []
     return node.declarationList.declarations.flatMap(({ name, initializer }) =>
       behaves(initializer) ? [name.getText(source)] : [],

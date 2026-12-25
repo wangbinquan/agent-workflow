@@ -61,6 +61,7 @@ import {
 
 import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { RuntimeCasePersistence } from '@/modules/digital-employee/application/ports/runtimeStore'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import type { EmployeeCaseRecord } from '@/modules/digital-employee/domain/runtimeModel'
 import { createRuntimePersistence } from '@/modules/digital-employee/infrastructure/runtimeStore'
 import {
@@ -338,7 +339,7 @@ const EMPLOYEE_CASE_READ = /employee_cases/i
 describeEachProvider('RFC-359 W6-T28 L1 —— 终止过的案件不得被并发的 blockCase 翻回', (harness) => {
   test('terminate 先落地、block 后落地 ⇒ 案件仍是 terminal，不会带着 terminalKind 变回可 resume 的 blocked', async () => {
     const db = harness.db
-    const store = createRuntimePersistence(db)
+    const store = createRuntimePersistence(db, { processFactChanges: NO_PROCESS_FACT_CHANGES })
     const caseId = id('case')
     await seedCase(store, caseId)
 
@@ -370,7 +371,7 @@ describeEachProvider('RFC-359 W6-T28 L1 —— 终止过的案件不得被并发
 describeEachProvider('RFC-359 W6-T28 L2 —— 案件行与生命周期事件必须说同一件事', (harness) => {
   test('两笔并发终止 ⇒ 只有先落地的那个 terminalKind 生效，事件流与案件详情不得互相矛盾', async () => {
     const db = harness.db
-    const store = createRuntimePersistence(db)
+    const store = createRuntimePersistence(db, { processFactChanges: NO_PROCESS_FACT_CHANGES })
     const caseId = id('case')
     await seedCase(store, caseId)
 

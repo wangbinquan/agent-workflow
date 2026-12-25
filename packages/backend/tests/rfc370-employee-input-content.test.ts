@@ -18,6 +18,7 @@ import {
 import { digitalEmployeeLifecycleEventCatalogJson } from '@/modules/digital-employee/public/events'
 import { composeEventCenter, standaloneEventCenterSelections } from './helpers/eventCenter'
 import { ExecutionContractService } from '@/modules/execution-contract/application/executionContractService'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import { standaloneDigitalEmployeeSelections } from './helpers/digitalEmployeeSelections'
 
 const roots: string[] = []
@@ -133,6 +134,7 @@ describeEachProvider('RFC-370 selected employee input presence', (harness) => {
             async cancel() {},
           }),
         },
+        processFactChanges: NO_PROCESS_FACT_CHANGES,
       })
       const typeRef = (
         JSON.parse(developmentEmployeeTypePackage.descriptorJson) as {

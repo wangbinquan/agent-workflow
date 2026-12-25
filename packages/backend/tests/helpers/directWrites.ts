@@ -10,9 +10,8 @@
 // ledgers below, row by row in both directions; `rfc739-direct-writes` keeps the controls. A value that may be one of several
 // tables counts for each of them. An insert through the platform's `insertOne(db, table, row)` counts like `db.insert(table)`.
 // Not seen: a table behind a type parameter, whose name is no longer a literal (such a call has no names here; the shared test
-// expects no update of that kind, and `tableStatements.ts` lists where a table is a parameter); a table typed `any`; `update`
-// taken off its handle first (`const { update } = db`); and a statement written as text, which RFC-395's guard refuses outside
-// the platform.
+// expects no update of that kind, and `tableStatements.ts` lists where a table is a parameter); a table typed `any`. That scan
+// also finds `update` taken off its handle first (`const { update } = db`), and the updates that are text with what they set.
 import ts from 'typescript'
 
 export interface TableWrite {

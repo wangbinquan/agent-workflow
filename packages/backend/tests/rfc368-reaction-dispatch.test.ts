@@ -24,6 +24,7 @@ import {
   seedReaction,
 } from './helpers/rfc368ReactionFixture'
 import { createRuntimePersistence } from '@/modules/digital-employee/infrastructure/runtimeStore'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import { composeReactionExecutionAdmissionParticipantInTx } from '@/modules/task-execution/application/adapters/reaction-admission-adapter'
 import { createReactionAdmissionStore } from '@/modules/task-execution/infrastructure/reactionExecutionAdmissions'
 
@@ -202,6 +203,7 @@ describe('RFC-368 T8 —— Reaction 派发臂', () => {
       await seedReaction(harness.db)
       await reactionService(harness.db, { port: scriptedPort(), now, mint }).dispatchOneReaction()
       await createRuntimePersistence(harness.db, {
+        processFactChanges: NO_PROCESS_FACT_CHANGES,
         reactionAdmission: (tx) =>
           composeReactionExecutionAdmissionParticipantInTx(createReactionAdmissionStore(tx), {
             now,

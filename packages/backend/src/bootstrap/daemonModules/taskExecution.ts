@@ -198,9 +198,9 @@ export interface DaemonTaskExecutionInput<P extends DatabaseProvider = DatabaseP
    * RFC-633 §2.3 / §7: run observation's statistics projection halves this graph calls — the
    * "facts changed" sink attached to the session's database for task-execution's and
    * collaboration's event-less write sites, and the deletion and archive participants. Bootstrap
-   * binds them (late: run observation is composed after this bundle). Absent: none.
+   * binds them (late: run observation is composed after this bundle).
    */
-  readonly statistics?: {
+  readonly statistics: {
     readonly factChanges: ProcessFactChangeSink
     readonly deletion: TaskDeletionObservationPort
     readonly archive: TaskArchiveObservationPort
@@ -233,10 +233,8 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
   const reviewMutationQueue = createTaskReviewMutationQueue()
   // RFC-633 §2.3 / D7: the event-less write sites of task-execution and collaboration read the
   // session's sink from the database they write on.
-  if (input.statistics !== undefined) {
-    attachTaskFactChanges(db, input.statistics.factChanges)
-    attachCollaborationFactChanges(db, input.statistics.factChanges)
-  }
+  attachTaskFactChanges(db, input.statistics.factChanges)
+  attachCollaborationFactChanges(db, input.statistics.factChanges)
   const closure = composeCrossContextClosure(
     db,
     executionPermits,
@@ -414,7 +412,7 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
     coordinatorFactory,
     schedulerDriver: input.testSeams?.schedulerDriver,
     archive: selection.archive,
-    ...(input.statistics === undefined ? {} : { archiveObservation: input.statistics.archive }),
+    archiveObservation: input.statistics.archive,
     workspaceReads: selection.workspaceReads,
     recoverySelection: selection.recoverySelection,
     runtime: {
@@ -518,9 +516,7 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
       // RFC-476: the deletion's collaboration half (audience snapshot, feedback rows), per transaction.
       taskDeletionCollaboration: createTaskDeletionCollaborationParticipantInTx,
       // RFC-633 §7.2: the deletion's run statistics half (tombstones, references, marks), in the same transaction.
-      ...(input.statistics === undefined
-        ? {}
-        : { taskDeletionObservation: input.statistics.deletion }),
+      taskDeletionObservation: input.statistics.deletion,
       memorySnapshots: memory.memorySnapshots,
       owners: input.resources.owners,
       appHome,

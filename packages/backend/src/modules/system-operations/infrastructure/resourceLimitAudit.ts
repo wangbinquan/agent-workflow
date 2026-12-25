@@ -15,7 +15,7 @@ const log = createLogger('resource-limits')
 
 export function createResourceLimitAudit(
   db: PersistenceDb,
-  changes?: ProcessFactChangeSink,
+  changes: ProcessFactChangeSink,
 ): ResourceLimitAudit {
   return {
     async recordLimitCancellation(input: ResourceLimitCancellationAudit): Promise<void> {
@@ -33,7 +33,7 @@ export function createResourceLimitAudit(
           afterJson: JSON.stringify({ status: 'canceled' }),
           createdAt: input.now,
         })
-        changes?.changed({ taskIds: [input.taskId], urgency: 'transition' })
+        changes.changed({ taskIds: [input.taskId], urgency: 'transition' })
       } catch (error) {
         log.warn('resource-limit recovery audit dropped', { error: String(error) })
       }

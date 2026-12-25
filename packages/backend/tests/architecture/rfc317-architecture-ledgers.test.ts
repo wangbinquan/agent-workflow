@@ -8,7 +8,8 @@
 // 没有任何测试会红（findings.md CC-07）。加上这条之后，删守卫必须显式改账本。
 //
 // RFC-735 —— 每一行守卫还要写明**为什么留着**（RFC-733 design §1.4、RFC-294 design §13.6）：`keep` 要么是长期的，指向
-// 封闭名单 `invariants` 里的一条不变量；要么是临时的，写保护对象、退役条件与替代证据。四条判据都在本文件：
+// 封闭名单 `invariants` 里的一条不变量（一次扫描问好几件事的，另外几条写在 `also`）；要么是临时的，写保护对象、退役条件与替代证据。
+// 四条判据都在本文件：
 //   ① 名单与 `lasting` 的行两个方向都对得上，每条不变量写明出处；
 //   ② `lasting` 的结构守卫（ast / source-text / regex）要有负对照；
 //   ③ 退役条件已满足而该行还在就失败，认不出的条件也失败；
@@ -61,7 +62,12 @@ type RetireWhen =
   | { readonly rfcDone: string }
 
 type GuardKeep =
-  | { readonly kind: 'lasting'; readonly invariant: string }
+  | {
+      readonly kind: 'lasting'
+      readonly invariant: string
+      /** 一份守卫一次扫描问好几件事时，它另外守着的那几条。 */
+      readonly also?: readonly string[]
+    }
   | {
       readonly kind: 'temporary'
       readonly protects: string
@@ -93,16 +99,24 @@ const GUARD_COLUMNS =
 
 const filled = (value: unknown): boolean => typeof value === 'string' && value.trim() !== ''
 const columnsOf = (value: object): string => Object.keys(value).sort().join(' ')
+/** 一行长期守卫守着的不变量：头一条，加上 `also` 里的。 */
+const heldBy = ({ keep }: GuardEntry): readonly string[] =>
+  keep.kind === 'lasting' ? [keep.invariant, ...(keep.also ?? [])] : []
 
 /** ④ 每一行恰好是登记的那几列，`keep` 恰好是两种形状之一。 */
 function rowShapeProblems(rows: readonly GuardEntry[]): string[] {
   return rows.flatMap((row): string[] => {
     if (columnsOf(row) !== GUARD_COLUMNS) return [`${row.id}: columns are ${columnsOf(row)}`]
     const { keep } = row
-    if (keep.kind === 'lasting')
-      return columnsOf(keep) === 'invariant kind' && filled(keep.invariant)
+    if (keep.kind === 'lasting') {
+      const held = heldBy(row)
+      return ['invariant kind', 'also invariant kind'].includes(columnsOf(keep)) &&
+        keep.also?.length !== 0 &&
+        held.every(filled) &&
+        new Set(held).size === held.length
         ? []
-        : [`${row.id}: a lasting guard names one invariant and nothing else`]
+        : [`${row.id}: a lasting guard names its invariant, and under \`also\` what else it holds`]
+    }
     const whole =
       keep.kind === 'temporary' &&
       columnsOf(keep) === 'kind protects replacedBy retireWhen' &&
@@ -123,7 +137,7 @@ function invariantProblems(
   known: { readonly rfc: (id: string) => boolean; readonly document: (path: string) => boolean },
 ): string[] {
   const ids = invariants.map((invariant) => invariant.id)
-  const named = rows.flatMap((row) => (row.keep.kind === 'lasting' ? [row.keep.invariant] : []))
+  const named = rows.flatMap(heldBy)
   return [
     ...ids.filter((id, index) => ids.indexOf(id) !== index).map((id) => `${id}: listed twice`),
     ...ids.filter((id) => !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)).map((id) => `${id}: not an id`),
@@ -138,9 +152,9 @@ function invariantProblems(
       ]
     }),
     ...rows.flatMap((row) =>
-      row.keep.kind === 'lasting' && !ids.includes(row.keep.invariant)
-        ? [`${row.id}: unlisted invariant ${row.keep.invariant}`]
-        : [],
+      heldBy(row)
+        .filter((held) => !ids.includes(held))
+        .map((held) => `${row.id}: unlisted invariant ${held}`),
     ),
     ...ids.filter((id) => !named.includes(id)).map((id) => `${id}: no guard keeps it`),
   ]
@@ -333,6 +347,15 @@ describe('RFC-735 —— 判据自证：伪造的登记表逐条被认出', () =
       lasting('mixed-guard', 'one-writer', {
         keep: { kind: 'lasting', invariant: 'one-writer', replacedBy: 'x' } as GuardKeep,
       }),
+      lasting('two-invariants-guard', 'one-writer', {
+        keep: { kind: 'lasting', invariant: 'one-writer', also: ['one-reader'] },
+      }),
+      lasting('nothing-else-guard', 'one-writer', {
+        keep: { kind: 'lasting', invariant: 'one-writer', also: [] },
+      }),
+      lasting('said-twice-guard', 'one-writer', {
+        keep: { kind: 'lasting', invariant: 'one-writer', also: ['one-writer'] },
+      }),
       temporary('two-conditions-guard', {
         pathGone: 'packages/backend/src/old.ts',
         rfcDone: 'RFC-1',
@@ -345,6 +368,8 @@ describe('RFC-735 —— 判据自证：伪造的登记表逐条被认出', () =
       'old-column-guard',
       'blank-invariant-guard',
       'mixed-guard',
+      'nothing-else-guard',
+      'said-twice-guard',
       'two-conditions-guard',
       'unknown-condition-guard',
       'unknown-kind-guard',
@@ -368,6 +393,9 @@ describe('RFC-735 —— 判据自证：伪造的登记表逐条被认出', () =
       lasting('b-guard', 'not-on-the-list'),
       lasting('c-guard', 'Not An Id'),
       lasting('d-guard', 'gone-source'),
+      lasting('e-guard', 'one-writer', {
+        keep: { kind: 'lasting', invariant: 'one-writer', also: ['gone-source', 'nor-is-this'] },
+      }),
     ]
     expect(invariantProblems(invariants, rows, known)).toEqual([
       'one-writer: listed twice',
@@ -377,8 +405,21 @@ describe('RFC-735 —— 判据自证：伪造的登记表逐条被认出', () =
       'gone-source: unknown source RFC-2',
       'gone-source: unknown source design/gone.md',
       'b-guard: unlisted invariant not-on-the-list',
+      'e-guard: unlisted invariant nor-is-this',
       'nobody-guards-it: no guard keeps it',
     ])
+    // 只在 `also` 里被点名的也算有人守。
+    expect(
+      invariantProblems(
+        [invariants[0]!, { id: 'one-reader', statement: 'one reader', source: 'RFC-1' }],
+        [
+          lasting('a-guard', 'one-writer', {
+            keep: { kind: 'lasting', invariant: 'one-writer', also: ['one-reader'] },
+          }),
+        ],
+        known,
+      ),
+    ).toEqual([])
     expect(invariantProblems(invariants.slice(0, 1), rows.slice(0, 1), known)).toEqual([])
   })
 

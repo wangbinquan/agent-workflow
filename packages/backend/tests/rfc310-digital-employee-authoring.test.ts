@@ -56,6 +56,7 @@ import {
 import { standaloneDigitalEmployeeSelections } from './helpers/digitalEmployeeSelections'
 
 import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 const roots: string[] = []
 const developmentContractRefs = developmentExecutionContractRegistrations.map(
   (registration) => registration.contractRef,
@@ -145,6 +146,7 @@ function fixtureModule() {
         }
       },
     },
+    processFactChanges: NO_PROCESS_FACT_CHANGES,
   })
 }
 
@@ -1076,6 +1078,7 @@ describeEachProviderHttpApplication(
           typePackages: [designEmployeeTypePackage, testEmployeeTypePackage],
           executionContracts: genericExecutionContracts,
           id: () => `generic-${++ordinal}`,
+          processFactChanges: NO_PROCESS_FACT_CHANGES,
         })
 
         expect((await module.queries.listTypes()).map((item) => item.typeRef.typeId)).toEqual([

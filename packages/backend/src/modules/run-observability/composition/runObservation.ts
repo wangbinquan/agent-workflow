@@ -200,14 +200,14 @@ export function createObservationArchiveParticipant(
  */
 export function composeRunObservationCalls(
   db: PersistenceDb,
-  clock: () => number = Date.now,
-  changes?: ProcessFactChangeSink,
+  clock: () => number,
+  changes: ProcessFactChangeSink,
 ): CallObservations & CallObservationLifecycle {
   return createCallRecorder({
     store: createCallPersistence(db),
     prices: createPricePersistence(db),
     clock,
-    ...(changes === undefined ? {} : { changes }),
+    changes,
   })
 }
 
@@ -215,15 +215,15 @@ export function composeRunObservationCalls(
 export function composeOperationRecorder(input: {
   readonly db: PersistenceDb
   readonly writable: () => boolean
-  readonly changes?: ProcessFactChangeSink
+  readonly changes: ProcessFactChangeSink
   /** RFC-633 §2.3: the task of a node run an operation was recorded against. */
-  readonly taskOfNodeRun?: (nodeRunId: string) => Promise<string | null>
+  readonly taskOfNodeRun: (nodeRunId: string) => Promise<string | null>
 }): OperationRecorder {
   return createOperationRecorder({
     store: createOperationPersistence(input.db),
     writable: input.writable,
-    ...(input.changes === undefined ? {} : { changes: input.changes }),
-    ...(input.taskOfNodeRun === undefined ? {} : { taskOfNodeRun: input.taskOfNodeRun }),
+    changes: input.changes,
+    taskOfNodeRun: input.taskOfNodeRun,
   })
 }
 

@@ -6,8 +6,8 @@ import { persistenceHead } from '@/bootstrap/persistenceHead'
 import { writeGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
 import { admitHistory } from '@/platform/persistence/schema/history/admission'
 import { runtimeHistoryAdmission } from '@/platform/persistence/schema/history/runtime'
-// Run with RFC349_DATABASE_URL pointed at an empty disposable PostgreSQL 17+
-// database. This is the real-driver acceptance path; ordinary unit runs skip it.
+// Run with RFC349_DATABASE_URL pointed at an empty disposable PostgreSQL database of a version the product supports.
+// This is the real-driver acceptance path; ordinary unit runs skip it, `postgresql-evidence.yml` gives it a database.
 
 import { insertOne } from '@/platform/persistence/singleInsert'
 

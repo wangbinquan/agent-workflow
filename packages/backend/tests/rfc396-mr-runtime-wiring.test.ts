@@ -32,6 +32,7 @@ import { GRAPH_DELIVERY_EMPLOYEE_TYPE } from '@/modules/development-automation/a
 import { GRAPH_MR_JOB_ID } from '@/modules/development-automation/application/graph-development/deliveryJobs'
 import { employeeTypePackageDescriptorSchema } from '@/modules/digital-employee/domain/model'
 import { createRuntimePersistence } from '@/modules/digital-employee/infrastructure/runtimeStore'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import { createEventStore } from '@/modules/event-center/infrastructure/eventStore'
 import { composeExecutionContract } from '@/modules/execution-contract/composition'
 import { EXECUTION_CONTRACT_SCRIPT_INPUT_PORT } from '@/modules/execution-contract/public/types'
@@ -432,7 +433,9 @@ describeEachProvider('RFC-396 MR catalog and runtime wiring', (harness) => {
         },
       },
     })
-    const contexts = await createRuntimePersistence(harness.db).listContexts(launched.caseRef.id)
+    const contexts = await createRuntimePersistence(harness.db, {
+      processFactChanges: NO_PROCESS_FACT_CHANGES,
+    }).listContexts(launched.caseRef.id)
     expect(contexts).toHaveLength(1)
     expect(contexts[0]!.typeId).toBe(GRAPH_CONTEXT_TYPE)
     expect(GraphEmployeeContextSchema.parse(JSON.parse(contexts[0]!.stateJson))).toMatchObject({

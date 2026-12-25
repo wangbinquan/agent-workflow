@@ -33,6 +33,7 @@ import {
   seedReaction,
 } from './helpers/rfc368ReactionFixture'
 import { createRuntimePersistence } from '@/modules/digital-employee/infrastructure/runtimeStore'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import type {
   ReactionOperationRef,
   ReactionRequestHash,
@@ -215,6 +216,7 @@ describe('RFC-368 实现门 findings', () => {
       reset()
       await seedReaction(harness.db)
       const store = createRuntimePersistence(harness.db, {
+        processFactChanges: NO_PROCESS_FACT_CHANGES,
         reactionAdmission: (tx) => {
           const real = composeReactionExecutionAdmissionParticipantInTx(
             createReactionAdmissionStore(tx),

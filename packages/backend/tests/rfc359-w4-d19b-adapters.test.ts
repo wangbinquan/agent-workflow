@@ -21,6 +21,7 @@ import type { DirectAuthenticatedAuthority } from '@/modules/identity-access/pub
 import { composeWorkgroupTaskRoom } from '@/modules/task-execution/composition/workgroupTaskRoom'
 import { composeWorkgroupTaskRoomTaskParticipantFactory } from '@/modules/task-execution/composition/workgroupTaskRoomTask'
 import { createWorkgroupRoomAgentVisibility } from '@/modules/resource-catalog/composition'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import { describeEachProvider } from './helpers/eachProvider'
 import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
@@ -154,6 +155,7 @@ function roomFor(db: PersistenceDb, broadcasts: string[]) {
       broadcasts.push(`${taskId}:${event.type}`)
     },
     now: () => T0 + 1,
+    processFactChanges: NO_PROCESS_FACT_CHANGES,
   })
 }
 

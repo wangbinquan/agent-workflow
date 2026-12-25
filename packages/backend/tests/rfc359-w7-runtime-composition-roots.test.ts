@@ -35,6 +35,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { standaloneDigitalEmployeeSelections } from './helpers/digitalEmployeeSelections'
 import { composeStandaloneResourcePackageApplyMaintenance } from './helpers/resourceCatalog'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 
 const T0 = 1_700_000_000_000
 
@@ -134,6 +135,7 @@ describeEachProvider('RFC-359 W7 —— digital-employee 组合根', (harness) =
       appHome,
       typePackages: [developmentEmployeeTypePackage],
       executionContracts,
+      processFactChanges: NO_PROCESS_FACT_CHANGES,
     })
     await module.maintenance.ready()
     // ready() 把类型包注册进真库：查询面必须看得见它。

@@ -7,10 +7,7 @@
 // scopes holding it (`usage`): running calls are read live by every page.
 
 import { observationBuiltinRuntimeId } from '@agent-workflow/shared'
-import {
-  NO_PROCESS_FACT_CHANGES,
-  type ProcessFactChangeSink,
-} from '@/platform/contracts/processFactChanges'
+import type { ProcessFactChangeSink } from '@/platform/contracts/processFactChanges'
 import type { CallObservations, CallObservationLifecycle } from './callObservations'
 import type { CallStore, PricedModelUsage } from './ports/callStore'
 import type { PriceStore } from './ports/priceStore'
@@ -30,10 +27,10 @@ export function createCallRecorder(deps: {
   readonly prices: Pick<PriceStore, 'line'>
   readonly clock?: () => number
   /** RFC-633: where the statistics hear of the writes. */
-  readonly changes?: ProcessFactChangeSink
+  readonly changes: ProcessFactChangeSink
 }): CallObservations & CallObservationLifecycle {
   const clock = deps.clock ?? Date.now
-  const changes = deps.changes ?? NO_PROCESS_FACT_CHANGES
+  const { changes } = deps
   const queues = new Map<string, Promise<void>>()
   /** The task of each call this recorder accepted and has not seen end (null: a platform call). */
   const taskOf = new Map<string, string | null>()

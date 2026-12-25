@@ -21,12 +21,22 @@ import { createCallPersistence } from '@/modules/run-observability/infrastructur
 import { createInsightPersistence } from '@/modules/run-observability/infrastructure/insightPersistence'
 import { createOperationPersistence } from '@/modules/run-observability/infrastructure/operationPersistence'
 import type { CallObservationStart } from '@/modules/run-observability/application/callObservations'
+import type { OperationStore } from '@/modules/run-observability/application/process/ports/operationStore'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describeEachProvider } from './helpers/eachProvider'
 
 const MIN = 60_000
 const T0 = Date.UTC(2026, 10, 1)
+
+const recorderOf = (store: OperationStore, writable: () => boolean = () => true) =>
+  createOperationRecorder({
+    store,
+    writable,
+    changes: NO_PROCESS_FACT_CHANGES,
+    taskOfNodeRun: async () => null,
+  })
 
 async function operationRows(db: PersistenceDb) {
   const { observationOperations } = tablesOf(db)
@@ -55,10 +65,7 @@ const view = {
 
 describeEachProvider('RFC-616 operation recording', (harness) => {
   test('an `each` operation is one row per call', async () => {
-    const recorder = createOperationRecorder({
-      writable: () => true,
-      store: createOperationPersistence(harness.db),
-    })
+    const recorder = recorderOf(createOperationPersistence(harness.db))
     const retry = {
       action: 'task.retry-node',
       subjectKind: 'task',
@@ -91,10 +98,7 @@ describeEachProvider('RFC-616 operation recording', (harness) => {
   })
 
   test('a polled `session` operation is one row that moves at most once a minute', async () => {
-    const recorder = createOperationRecorder({
-      writable: () => true,
-      store: createOperationPersistence(harness.db),
-    })
+    const recorder = recorderOf(createOperationPersistence(harness.db))
     // A page polling every 8 seconds for five minutes.
     for (let at = T0; at <= T0 + 5 * MIN; at += 8_000) await recorder.record({ ...view, at })
     const rows = await operationRows(harness.db)
@@ -112,10 +116,7 @@ describeEachProvider('RFC-616 operation recording', (harness) => {
   })
 
   test('coming back after more than thirty minutes starts a new session', async () => {
-    const recorder = createOperationRecorder({
-      writable: () => true,
-      store: createOperationPersistence(harness.db),
-    })
+    const recorder = recorderOf(createOperationPersistence(harness.db))
     await recorder.record({ ...view, at: T0 })
     await recorder.record({ ...view, at: T0 + PROCESS_OPERATION_SESSION_MS })
     expect(await operationRows(harness.db)).toHaveLength(1)
@@ -130,7 +131,7 @@ describeEachProvider('RFC-616 operation recording', (harness) => {
 
   test('sessions are per person, subject and action; another instance continues a session', async () => {
     const store = createOperationPersistence(harness.db)
-    const recorder = createOperationRecorder({ writable: () => true, store })
+    const recorder = recorderOf(store)
     await recorder.record({ ...view, at: T0 })
     await recorder.record({ ...view, actorUserId: 'bob', at: T0 + 1 })
     await recorder.record({ ...view, subjectId: 'run-2', at: T0 + 2 })
@@ -138,7 +139,7 @@ describeEachProvider('RFC-616 operation recording', (harness) => {
     expect(await operationRows(harness.db)).toHaveLength(4)
 
     // A second daemon instance has no memory of the session: it finds the row and moves it.
-    const other = createOperationRecorder({ writable: () => true, store })
+    const other = recorderOf(store)
     await other.record({ ...view, at: T0 + 2 * MIN })
     const rows = await operationRows(harness.db)
     expect(rows).toHaveLength(4)
@@ -155,10 +156,7 @@ describeEachProvider('RFC-616 operation recording', (harness) => {
 
   test('nothing is written while the database is not open for writes', async () => {
     let writable = false
-    const recorder = createOperationRecorder({
-      store: createOperationPersistence(harness.db),
-      writable: () => writable,
-    })
+    const recorder = recorderOf(createOperationPersistence(harness.db), () => writable)
     await recorder.record({ ...view, at: T0 })
     await recorder.record({ ...view, mode: 'each', action: 'review.comment', at: T0 })
     expect(await operationRows(harness.db)).toEqual([])
@@ -169,7 +167,7 @@ describeEachProvider('RFC-616 operation recording', (harness) => {
 
   test('operations are read back by subject, optionally by action', async () => {
     const store = createOperationPersistence(harness.db)
-    const recorder = createOperationRecorder({ writable: () => true, store })
+    const recorder = recorderOf(store)
     await recorder.record({ ...view, at: T0 })
     await recorder.record({ ...view, action: 'clarify.view', subjectId: 'run-2', at: T0 + 1 })
     await recorder.record({
@@ -458,7 +456,7 @@ describeEachProvider('RFC-616 usage reads of the call store', (harness) => {
   })
 
   test('calls are grouped by node run, purpose and system kind; tokens are the four buckets', async () => {
-    const calls = composeRunObservationCalls(harness.db, () => T0 + 60_000)
+    const calls = composeRunObservationCalls(harness.db, () => T0 + 60_000, NO_PROCESS_FACT_CHANGES)
     const done = async (
       start: CallObservationStart,
       usage: ReturnType<typeof tokens> | null,

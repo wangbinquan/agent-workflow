@@ -206,6 +206,23 @@ function callArguments(file: string, callee: string): Array<ReadonlyMap<string, 
   return found
 }
 
+/** What one bootstrap file gives under a name: to a call of it, or as a member of an object. */
+function given(file: string, name: string): string[] {
+  const path = resolve(import.meta.dir, '../src/bootstrap', file)
+  const source = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true)
+  const text = (node: ts.Node) => node.getText(source).replace(/\s+/g, ' ')
+  const found: string[] = []
+  const visit = (node: ts.Node): void => {
+    if (ts.isPropertyAssignment(node) && text(node.name) === name)
+      found.push(text(node.initializer))
+    if (ts.isCallExpression(node) && text(node.expression) === name)
+      found.push(node.arguments.map(text).join(', '))
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  return found
+}
+
 // The call recorder (accepted / ended calls, usage, the startup repair of interrupted calls) and
 // the projection's background error report are bound by bootstrap alone; without these bindings
 // the statistics silently miss every call change, and a failing projection step is never logged.
@@ -221,6 +238,25 @@ describe('RFC-633 the call recorder and the background error report are bound (s
     const composed = callArguments('daemonApplication.ts', 'composeDaemonObservationModules')
     expect(composed).toHaveLength(1)
     expect(composed[0]!.get('processFactChanges')).toBe('statistics.factChanges')
+  })
+
+  // Of 275 test files that name these two files or belong to the statistics, none noticed when the four lines were gone.
+  test('the writes of task execution and collaboration, a deletion and an archive reach the statistics', () => {
+    const bundle = 'daemonModules/taskExecution.ts'
+    expect({
+      tasks: given(bundle, 'attachTaskFactChanges'),
+      questions: given(bundle, 'attachCollaborationFactChanges'),
+      deletion: given(bundle, 'taskDeletionObservation'),
+      archive: given(bundle, 'archiveObservation'),
+    }).toEqual({
+      tasks: ['db, input.statistics.factChanges'],
+      questions: ['db, input.statistics.factChanges'],
+      deletion: ['input.statistics.deletion'],
+      archive: ['input.statistics.archive'],
+    })
+    expect(given('daemonApplication.ts', 'statistics')).toEqual([
+      '{ factChanges: statistics.factChanges, deletion: statistics.deletion, archive: statistics.archive, }',
+    ])
   })
 
   test('run observation gets a report for its background failures and read Worker settings', () => {

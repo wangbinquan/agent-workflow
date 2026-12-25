@@ -39,6 +39,7 @@ import {
 import { standaloneDigitalEmployeeSelections } from './helpers/digitalEmployeeSelections'
 import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
 import { createRepositoryIdentityQueries } from '@/modules/source-control/infrastructure/repositoryIdentityQueries'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
@@ -187,6 +188,7 @@ describeEachProvider('RFC-359 W12 —— composition binding contracts', (harnes
       typePackages: [],
       executionContracts,
       runtime,
+      processFactChanges: NO_PROCESS_FACT_CHANGES,
       ...standaloneDigitalEmployeeSelections({ db: harness.db, appHome: home }),
     }
     const neutral: DigitalEmployeeModuleWithRuntime = composeDigitalEmployee(options)
@@ -219,6 +221,7 @@ describeEachProvider('RFC-359 W12 —— composition binding contracts', (harnes
       appHome: home,
       typePackages: [],
       executionContracts,
+      processFactChanges: NO_PROCESS_FACT_CHANGES,
       ...standaloneDigitalEmployeeSelections({ db: harness.db, appHome: home }),
     }
     const omitted = composeDigitalEmployee(options)

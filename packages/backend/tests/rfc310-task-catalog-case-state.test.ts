@@ -5,11 +5,12 @@ import { expect, test } from 'bun:test'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createRuntimePersistence } from '@/modules/digital-employee/infrastructure/runtimeStore'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 
 describeEachProvider('RFC-310 digital-employee task catalog Case-state semantics', (harness) => {
   test('waiting Cases stay active while only blocked Cases require operator attention', async () => {
     const db = harness.db
-    const store = createRuntimePersistence(db)
+    const store = createRuntimePersistence(db, { processFactChanges: NO_PROCESS_FACT_CHANGES })
 
     await seedCase(db, { id: 'active', state: 'active', updatedAt: 10 })
     await seedCase(db, { id: 'waiting', state: 'waiting', updatedAt: 20 })
@@ -31,7 +32,7 @@ describeEachProvider('RFC-310 digital-employee task catalog Case-state semantics
 
   test('empty and terminal TaskStatus filters are exact without copying terminal vocabulary', async () => {
     const db = harness.db
-    const store = createRuntimePersistence(db)
+    const store = createRuntimePersistence(db, { processFactChanges: NO_PROCESS_FACT_CHANGES })
 
     await seedCase(db, { id: 'waiting', state: 'waiting', updatedAt: 10 })
     await seedCase(db, { id: 'done', state: 'terminal', terminalKind: 'merged', updatedAt: 20 })

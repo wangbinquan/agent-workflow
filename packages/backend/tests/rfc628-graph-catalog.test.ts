@@ -31,6 +31,7 @@ import {
 import { composeGraphDeliveryLifecycleTypePackage } from '@/modules/development-automation/composition/graphDeliveryLifecycle'
 import { GRAPH_DELIVERY_EMPLOYEE_TYPE } from '@/modules/development-automation/application/graph-development/deliveryLifecycle'
 import { ensureDigitalEmployeeAgentTemplates } from '@/modules/development-automation/application/digitalEmployeeAgentTemplates'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import { describeEachProvider } from './helpers/eachProvider'
 import { employeeAutomationFixture } from './helpers/daemonEmployeeAutomationBundle'
 import { standaloneDigitalEmployeeSelections } from './helpers/digitalEmployeeSelections'
@@ -209,6 +210,7 @@ describeEachProvider('RFC-628 graph-development@3 built-in catalog and upgrade',
       appHome: home,
       typePackages: [graphEmployeeTypePackage, graphTwoPackage()],
       executionContracts: employeeAutomationFixture(harness, home).employee.executionContracts,
+      processFactChanges: NO_PROCESS_FACT_CHANGES,
     }).maintenance.ready()
 
     // The previous build seeded its built-in MR job on @2 and an employee was created from it.
@@ -224,6 +226,7 @@ describeEachProvider('RFC-628 graph-development@3 built-in catalog and upgrade',
       typePackages: [graphEmployeeTypePackage, graphTwoPackage()],
       executionContracts: previous.employee.executionContracts,
       platformTools: previous.employee.platformTools,
+      processFactChanges: NO_PROCESS_FACT_CHANGES,
     })
     await previousModule.maintenance.ready()
     const binding = (workItemRef: string) => {

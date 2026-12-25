@@ -2,6 +2,7 @@ import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/
 import { epoch2RuntimeTestPorts } from './epoch2RuntimePorts'
 import { o2Ports } from './o2Closure'
 import { composeRunObservationCalls } from '@/modules/run-observability/composition/runObservation'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import { runNativeTaskAgent as runNodeWithProvider } from './nativeTaskAgentRun'
 import { selectLocalAgentMaterialDefinition } from '@/modules/runtime-management/composition/localAgentMaterial'
 import { type RunNodeOptions as ProviderRunNodeOptions } from './nativeTaskAgentRunOptions'
@@ -47,7 +48,9 @@ export async function runNode(options: RunNodeOptions) {
   return await runNodeWithProvider(
     {
       ...providerOptions,
-      observationInvocations: options.observationInvocations ?? composeRunObservationCalls(db),
+      observationInvocations:
+        options.observationInvocations ??
+        composeRunObservationCalls(db, Date.now, NO_PROCESS_FACT_CHANGES),
       memoryInjectionQueries: options.memoryInjectionQueries ?? sqliteMemoryInjectionQueries(db),
       runtimeSessionLeases: options.runtimeSessionLeases ?? createRuntimeSessionLeaseOperations(db),
       persistence:

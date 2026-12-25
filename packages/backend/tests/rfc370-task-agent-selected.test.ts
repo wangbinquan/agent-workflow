@@ -19,6 +19,7 @@ import { eq } from 'drizzle-orm'
 import { createTaskExecutionPersistence } from '../src/modules/task-execution/composition/taskExecutionPersistence'
 import { createRuntimeSessionLeaseOperations } from '../src/modules/task-execution/infrastructure/runtimeSessionLeaseOperations'
 import { composeRunObservationCalls } from '../src/modules/run-observability/composition/runObservation'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import { sqliteMemoryInjectionQueries } from './helpers/memoryInjection'
 import { composeRuntimeRegistryOperations } from './helpers/runtimeRegistryComposition'
 import { runNode } from '../src/modules/task-execution/application/taskAgentRun'
@@ -171,7 +172,7 @@ describeEachProvider('RFC-370 selected complete Task core', (harness) => {
           activeUsers: o2Ports(db).memberAdmission.activeUsers,
           recoveryEvents: o2Ports(db).recoveryEvents,
         }),
-        observationInvocations: composeRunObservationCalls(db),
+        observationInvocations: composeRunObservationCalls(db, Date.now, NO_PROCESS_FACT_CHANGES),
         memoryInjectionQueries: sqliteMemoryInjectionQueries(db),
         runtimeRegistry: composeRuntimeRegistryOperations(db),
         runtimeSessionLeases: createRuntimeSessionLeaseOperations(db),
@@ -439,7 +440,7 @@ describeEachProvider('RFC-370 selected complete Task core', (harness) => {
           activeUsers: o2Ports(db).memberAdmission.activeUsers,
           recoveryEvents: o2Ports(db).recoveryEvents,
         }),
-        observationInvocations: composeRunObservationCalls(db),
+        observationInvocations: composeRunObservationCalls(db, Date.now, NO_PROCESS_FACT_CHANGES),
         memoryInjectionQueries: sqliteMemoryInjectionQueries(db),
         runtimeRegistry: composeRuntimeRegistryOperations(db),
         runtimeSessionLeases: createRuntimeSessionLeaseOperations(db),

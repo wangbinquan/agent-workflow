@@ -33,6 +33,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { runNode } from './helpers/runner'
 import type { Logger } from '../src/platform/logging/logger'
 import { composeRunObservationCalls } from '../src/modules/run-observability/composition/runObservation'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import type { CallObservations } from '../src/modules/run-observability/public/participants'
 import { withScopedEnv as withEnv } from './helpers/scopedEnv'
 
@@ -182,7 +183,7 @@ describeEachProvider('runNode', (harness) => {
   test('records each process as a call before spawning and ends it with the node status', async () => {
     const agent = makeAgent()
     const nodeRunId = await insertNodeRun(h.db, h.taskId)
-    const calls = composeRunObservationCalls(h.db)
+    const calls = composeRunObservationCalls(h.db, Date.now, NO_PROCESS_FACT_CHANGES)
     const accepted: string[] = []
     const observationInvocations: CallObservations = {
       async accept(call) {
@@ -315,7 +316,11 @@ describeEachProvider('runNode', (harness) => {
           db: h.db,
           templateMeta: { repoPath: '/tmp/repo', baseBranch: 'main', taskId: h.taskId },
           binaryOverride: ['bun', 'run', MOCK_OPENCODE],
-          observationInvocations: composeRunObservationCalls(h.db),
+          observationInvocations: composeRunObservationCalls(
+            h.db,
+            Date.now,
+            NO_PROCESS_FACT_CHANGES,
+          ),
         }),
     )
     expect(result.status).toBe('done')

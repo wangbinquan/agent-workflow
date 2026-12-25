@@ -222,9 +222,9 @@ export interface WorkgroupTaskRoomCommandDependencies {
   /**
    * RFC-633 §2.3 / D7: told after each committed room write (messages, assignments, the
    * completion and dynamic-workflow gates, configuration) — none of them carries a committed
-   * event. Absent: nobody listens.
+   * event. A process without statistics says so (`NO_PROCESS_FACT_CHANGES`).
    */
-  readonly processFactChanges?: ProcessFactChangeSink
+  readonly processFactChanges: ProcessFactChangeSink
   readonly now?: () => number
   readonly id?: () => string
 }

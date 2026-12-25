@@ -20,6 +20,7 @@ import type {
 import type { WorkgroupTaskRoomModule } from '@/modules/task-execution/application/workgroup/taskRoomContracts'
 import { composeWorkgroupTaskRoomTaskParticipantFactory } from '@/modules/task-execution/composition/workgroupTaskRoomTask'
 import { createWorkgroupRoomAgentVisibility } from '@/modules/resource-catalog/composition'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import { TEST_MEMBER_ADMISSION } from './memberAdmission'
 import { taskMembershipSubquery } from './taskMembershipFacts'
 
@@ -86,6 +87,7 @@ export function composeTestWorkgroupTaskRoom(
     },
     ...(options.now === undefined ? {} : { now: options.now }),
     ...(options.id === undefined ? {} : { id: options.id }),
+    processFactChanges: NO_PROCESS_FACT_CHANGES,
   })
 }
 

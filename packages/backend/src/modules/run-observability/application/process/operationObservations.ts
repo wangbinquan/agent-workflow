@@ -44,20 +44,19 @@ export function createOperationRecorder(deps: {
   /** false while the database must not be written (startup, maintenance, shutdown). */
   readonly writable: () => boolean
   /** RFC-633 §2.3: notify the statistics projection when a human operation is recorded. */
-  readonly changes?: ProcessFactChangeSink
+  readonly changes: ProcessFactChangeSink
   /**
    * RFC-633 §2.3: the task a node run belongs to. An operation recorded against a node run (a
    * review or a clarify form opened, a comment, a follow-up) changes the facts of that task; the
-   * node run's id is not a task's. Absent, or unknown: such an operation announces nothing.
+   * node run's id is not a task's. Unknown: such an operation announces nothing.
    */
-  readonly taskOfNodeRun?: (nodeRunId: string) => Promise<string | null>
+  readonly taskOfNodeRun: (nodeRunId: string) => Promise<string | null>
 }): OperationRecorder {
   const { writable } = deps
   const announce = async (
     subjectKind: ProcessOperationSubjectKind,
     subjectId: string,
   ): Promise<void> => {
-    if (deps.changes === undefined) return
     if (subjectKind === 'employee-case') {
       deps.changes.changed({ caseIds: [subjectId], urgency: 'live' })
       return
@@ -66,10 +65,7 @@ export function createOperationRecorder(deps: {
     if (subjectKind === 'node-run') {
       // Recording never gets in the way of the operation: a lookup that fails announces nothing
       // (the sweep and the reviews read the task again).
-      taskId =
-        deps.taskOfNodeRun === undefined
-          ? null
-          : await deps.taskOfNodeRun(subjectId).catch(() => null)
+      taskId = await deps.taskOfNodeRun(subjectId).catch(() => null)
     }
     if (taskId !== null) deps.changes.changed({ taskIds: [taskId], urgency: 'live' })
   }

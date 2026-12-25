@@ -31,6 +31,7 @@ import {
   type ProcessWorkflowSummary,
 } from '@agent-workflow/shared'
 import { composeRunObservationCalls } from '@/modules/run-observability/composition/runObservation'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { createSession } from './helpers/auth/sessionStore'
@@ -134,7 +135,7 @@ async function seed(db: PersistenceDb) {
   })
 
   // Calls go through the recorder every runtime caller uses, not through raw rows.
-  const calls = composeRunObservationCalls(db)
+  const calls = composeRunObservationCalls(db, Date.now, NO_PROCESS_FACT_CHANGES)
   const record = async (
     id: string,
     at: number,
@@ -492,7 +493,7 @@ describeEachProvider('RFC-630 observation through the composed application', (ha
     const { get } = await openEmpty()
     const db = harness.db
     await workflowFixture(db, { id: 'wf-first', name: 'first flow', definition: DEFINITION })
-    const calls = composeRunObservationCalls(db)
+    const calls = composeRunObservationCalls(db, Date.now, NO_PROCESS_FACT_CHANGES)
     // Two tasks launched within the same second; each spawns its runtime a second after it starts.
     for (const [id, offset, tokens] of [
       ['t-first', 0, 1_000],

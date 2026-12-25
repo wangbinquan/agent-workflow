@@ -27,6 +27,7 @@ import {
   __resetRecoveryCountersForTest,
   recoveryCountersSnapshot,
 } from '@/platform/health/recoveryCounters'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import { describeEachProvider } from './helpers/eachProvider'
 import { readStoredNodeRunRows } from './helpers/model/storedRows'
 
@@ -116,7 +117,7 @@ describeEachProvider('RFC-359 W7 —— 资源上限持久化端口在两个引�
   test('① listRunningTasks 只取 running 行，五个投影列原样交回（含 NULL 上限）', async () => {
     const persistence = {
       ...createTaskResourceLimitFacts(harness.db),
-      ...createResourceLimitAudit(harness.db),
+      ...createResourceLimitAudit(harness.db, NO_PROCESS_FACT_CHANGES),
     }
     const running = await seedTask(harness.db, {
       status: 'running',
@@ -152,7 +153,7 @@ describeEachProvider('RFC-359 W7 —— 资源上限持久化端口在两个引�
   test('② callHumanWaits 只取本任务里带 child_task_id 的行，wrapper 进度按原语义解码、持久字节保持', async () => {
     const persistence = {
       ...createTaskResourceLimitFacts(harness.db),
-      ...createResourceLimitAudit(harness.db),
+      ...createResourceLimitAudit(harness.db, NO_PROCESS_FACT_CHANGES),
     }
     const taskId = await seedTask(harness.db)
     const otherId = await seedTask(harness.db)
@@ -194,7 +195,7 @@ describeEachProvider('RFC-359 W7 —— 资源上限持久化端口在两个引�
   test('③ listTaskStatuses：空入参短路成 []，多 id 取回状态，缺失 id 只是不出现', async () => {
     const persistence = {
       ...createTaskResourceLimitFacts(harness.db),
-      ...createResourceLimitAudit(harness.db),
+      ...createResourceLimitAudit(harness.db, NO_PROCESS_FACT_CHANGES),
     }
     const done = await seedTask(harness.db, { status: 'done' })
     const running = await seedTask(harness.db, { status: 'running' })
@@ -212,7 +213,7 @@ describeEachProvider('RFC-359 W7 —— 资源上限持久化端口在两个引�
   test('④ sumTaskTokens：跨引擎的聚合解码——空集 0、NULL 跳过、只算本任务', async () => {
     const persistence = {
       ...createTaskResourceLimitFacts(harness.db),
-      ...createResourceLimitAudit(harness.db),
+      ...createResourceLimitAudit(harness.db, NO_PROCESS_FACT_CHANGES),
     }
     const taskId = await seedTask(harness.db)
     const otherId = await seedTask(harness.db)
@@ -236,7 +237,7 @@ describeEachProvider('RFC-359 W7 —— 资源上限持久化端口在两个引�
   test('⑤ readTaskClock：取到 running 时钟两列；任务不存在回 null 而不是抛', async () => {
     const persistence = {
       ...createTaskResourceLimitFacts(harness.db),
-      ...createResourceLimitAudit(harness.db),
+      ...createResourceLimitAudit(harness.db, NO_PROCESS_FACT_CHANGES),
     }
     const ticking = await seedTask(harness.db, { runningMs: 4_500, runningSince: 60_000 })
     const parked = await seedTask(harness.db, { runningMs: 900, runningSince: null })
@@ -252,7 +253,7 @@ describeEachProvider('RFC-359 W7 —— 资源上限持久化端口在两个引�
   test('⑥ writeLimitReason 只覆盖已 canceled 的行，不翻状态，并如实返回写没写；running 行完全不动', async () => {
     const persistence = {
       ...createTaskResourceLimitFacts(harness.db),
-      ...createResourceLimitAudit(harness.db),
+      ...createResourceLimitAudit(harness.db, NO_PROCESS_FACT_CHANGES),
     }
     const canceled = await seedTask(harness.db, {
       status: 'canceled',
@@ -320,7 +321,7 @@ describeEachProvider('RFC-359 W7 —— 资源上限持久化端口在两个引�
   test('⑦ recordLimitCancellation 追加一条 limit-cancel 审计行，并计数', async () => {
     const persistence = {
       ...createTaskResourceLimitFacts(harness.db),
-      ...createResourceLimitAudit(harness.db),
+      ...createResourceLimitAudit(harness.db, NO_PROCESS_FACT_CHANGES),
     }
     const taskId = await seedTask(harness.db, { status: 'canceled' })
 
@@ -361,7 +362,10 @@ describeEachProvider('RFC-359 W7 —— 资源上限持久化端口在两个引�
   })
 
   test('⑧ 审计写失败只降级告警：不抛给调用方，计数照旧', async () => {
-    const persistence = createResourceLimitAudit(withFailingInsert(harness.db))
+    const persistence = createResourceLimitAudit(
+      withFailingInsert(harness.db),
+      NO_PROCESS_FACT_CHANGES,
+    )
     const taskId = await seedTask(harness.db, { status: 'canceled' })
 
     await expect(

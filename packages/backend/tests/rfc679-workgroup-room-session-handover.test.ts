@@ -28,6 +28,7 @@ import type {
   WorkgroupTaskRoomTaskParticipantInTx,
   WorkgroupTaskRoomTransactionRunner,
 } from '@/modules/task-execution/application/ports/workgroupTaskRoom'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 
 const member = (id: string, memberType: 'agent' | 'human', displayName: string, ref: string) => ({
   id,
@@ -146,6 +147,7 @@ function fakeRoom(
       broadcast: (_taskId, event) => frames.push(event),
       now: () => 1_000,
       id: () => `id-${++sequence}`,
+      processFactChanges: NO_PROCESS_FACT_CHANGES,
     },
     runner,
   )

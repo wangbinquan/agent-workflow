@@ -9,12 +9,20 @@
 // The type of every argument of every call takes half a minute and seven gigabytes. A statement is given its table in few
 // places: the methods of `platform/persistence/querySurface.ts`, the helpers that take any table, and `${…}` in a `sql` text.
 // `TAKES_A_TABLE` has the first two, and it is no list to be kept by hand: `takersOfAnyTable` reads from the declarations of
-// `src/` which functions take a table they do not name, and the shared program guard compares the two in both directions.
+// `src/` which functions take a table they do not name, and the shared program guard compares the two in both directions. They
+// are known by their names, so `takersKept` finds where one is kept under another (`const put = db.insert`).
 //
-// `rfc629-shared-program-guards` runs it over all of `src/`; `rfc739-direct-writes` keeps the controls. Not seen: a method
-// taken off its handle and kept under a name of its own (`const put = db.insert`), and a table's name written as text, which
-// RFC-395's guard refuses outside the platform; there the copy between two databases and the search for the holders of a
-// content object work with names.
+// A statement that is written as text says its table's name: it is found by the words around the name, for the tables that the
+// schema has. Two things follow from that. A sentence that says "select" and then "from tasks" reads like a statement, and so
+// does a name of its own that a query gives to a table of somebody else (`with runtimes as (…)`): word the one differently,
+// and give the other a name that no table has.
+//
+// Not seen: a table's name, or the word before it, that is put together or comes from a variable; an update whose SET comes
+// with its WHERE from elsewhere; a function that hands on what it is given (`(...given) => insertOne(...given)`). The copy
+// between two databases and the search for the holders of a content object put their names together, in the platform, over
+// all tables alike.
+//
+// `rfc629-shared-program-guards` runs it over all of `src/`; `rfc739-direct-writes` keeps the controls.
 import ts from 'typescript'
 import { tableOwnerContext } from '../architecture/tableOwnership'
 import { isTable, tableNames } from './directWrites'
@@ -26,8 +34,13 @@ export interface TableStatement {
   /** The names, in the database, of the tables it may be; none behind a type parameter, a plain `Table` or an `any`. */
   readonly tables: readonly string[]
   readonly use: TableUse
-  /** The name an `alias` gives the table, when the code says it: the statements that use the alias carry this name. */
+  /** The name an `alias` gives the table, read from its type: the statements that use the alias carry this name. */
   readonly as?: string
+  /**
+   * The statement is text, a `sql` template or a string that says the table's name: what it is, or, of an update, what it
+   * sets, as that is written.
+   */
+  readonly written?: string
   readonly line: number
   /** The table, as it is written. */
   readonly text: string
@@ -71,64 +84,252 @@ function useInText(before: string): TableUse {
   return 'read'
 }
 
-export function tableStatements(source: ts.SourceFile, checker: ts.TypeChecker): TableStatement[] {
-  // `import { insertOne as put }`: the local name of a function that takes a table.
-  const localNames = new Map<string, string>()
+/** A table's name in a statement that is text, with or without its schema and quotes. */
+const NAMED = String.raw`(?:"?\w+"?\.)?"?([a-z]\w*)"?`
+const WRITTEN: readonly (readonly [TableUse, RegExp])[] = [
+  ['insert', new RegExp(String.raw`\b(?:insert|replace)(?:\s+or\s+\w+)?\s+into\s+${NAMED}`, 'gi')],
+  // `update tasks set`, not "the update of tasks"; the x is where its SET comes from elsewhere.
+  [
+    'update',
+    new RegExp(
+      String.raw`\bupdate\s+${NAMED}\s+(?:(?:as\s+)?"?\w+"?\s+)?(?:set\b|x\s+where\b)`,
+      'gi',
+    ),
+  ],
+  // What an insert does to a row that is there already.
+  ['update', new RegExp(String.raw`\binsert\s+into\s+${NAMED}[^;]*?\bdo\s+update\s+set\b`, 'gi')],
+  ['delete', new RegExp(String.raw`\bdelete\s+from\s+${NAMED}`, 'gi')],
+  ['read', new RegExp(String.raw`(?<!\bdelete\s+)\b(?:from|join)\s+${NAMED}`, 'gi')],
+]
+
+/** `['update tasks', 'set …'].join(' ')`: the array that is joined, and what joins it. */
+function joinedArray(
+  node: ts.Node,
+): { readonly pieces: readonly ts.Expression[]; readonly by: string } | undefined {
+  if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression))
+    return undefined
+  const { expression: array, name } = node.expression
+  const [by] = node.arguments
+  return name.text === 'join' && ts.isArrayLiteralExpression(array)
+    ? { pieces: array.elements, by: by && ts.isStringLiteralLike(by) ? by.text : ' ' }
+    : undefined
+}
+
+/** The text that literals, templates, `+` and `[…].join()` build, with an `x` where something else stands; else none. */
+function builtText(node: ts.Node): string | undefined {
+  if (ts.isStringLiteralLike(node)) return node.text
+  const joined = joinedArray(node)
+  if (joined !== undefined) {
+    const pieces = joined.pieces.map(builtText)
+    return pieces.every((piece) => piece === undefined)
+      ? undefined
+      : pieces.map((piece) => piece ?? 'x').join(joined.by)
+  }
+  if (ts.isTemplateExpression(node))
+    return [
+      node.head.text,
+      ...node.templateSpans.map(
+        ({ expression, literal }) => (builtText(expression) ?? 'x') + literal.text,
+      ),
+    ].join('')
+  if (ts.isParenthesizedExpression(node)) return builtText(node.expression)
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+    const [left, right] = [builtText(node.left), builtText(node.right)]
+    return left === undefined && right === undefined ? undefined : `${left ?? 'x'}${right ?? 'x'}`
+  }
+  return undefined
+}
+
+/** The tables a text names as a statement does; a text without a `select` that says "from tasks" is a sentence. */
+function namedInText(
+  text: string,
+  known: ReadonlySet<string>,
+): readonly { readonly table: string; readonly use: TableUse }[] {
+  if (!/\b(?:insert|replace|update|delete|select)\b/i.test(text)) return []
+  const found: { table: string; use: TableUse }[] = []
+  for (const [use, words] of WRITTEN)
+    for (const match of use === 'read' && !/\bselect\b/i.test(text) ? [] : text.matchAll(words)) {
+      const table = match[1]!.toLowerCase()
+      if (known.has(table)) found.push({ table, use })
+    }
+  return found
+}
+
+/** The part of an update's text from SET to the WHERE of the update itself. */
+function setBy(text: string): string {
+  const start = text.search(/\bset\b/i)
+  let depth = 0
+  for (const { 0: word, index } of start < 0
+    ? []
+    : text.matchAll(/[()]|\b(?:where|returning)\b/gi)) {
+    if (index < start) continue
+    if (word === '(') depth += 1
+    else if (word === ')') depth -= 1
+    else if (depth === 0) return text.slice(start, index)
+  }
+  return start < 0 ? '' : text.slice(start)
+}
+
+/** `import { insertOne as put }`: the names a file has given to what it imports. */
+function importedNames(source: ts.SourceFile): ReadonlyMap<string, string> {
+  const names = new Map<string, string>()
   for (const statement of source.statements) {
     const bindings = ts.isImportDeclaration(statement) && statement.importClause?.namedBindings
     if (!bindings || !ts.isNamedImports(bindings)) continue
     for (const { name, propertyName } of bindings.elements)
-      if (propertyName !== undefined) localNames.set(name.text, propertyName.text)
+      if (propertyName !== undefined) names.set(name.text, propertyName.text)
   }
+  return names
+}
+
+/** The name a function is reached under: `insertOne`, `db.insert`, `db['insert']`. */
+function reachedAs(node: ts.Node, imported: ReadonlyMap<string, string>): string {
+  if (ts.isPropertyAccessExpression(node)) return node.name.text
+  if (ts.isIdentifier(node)) return imported.get(node.text) ?? node.text
+  if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression))
+    return node.argumentExpression.text
+  return ''
+}
+const takerNamed = (name: string) =>
+  Object.hasOwn(TAKES_A_TABLE, name) ? TAKES_A_TABLE[name] : undefined
+
+/** Every statement of a file, and what names a table beside one; `known` are the names of the tables the schema has. */
+export function tableStatements(
+  source: ts.SourceFile,
+  checker: ts.TypeChecker,
+  known: ReadonlySet<string>,
+): TableStatement[] {
+  const imported = importedNames(source)
   const found: TableStatement[] = []
-  /** An `any` tells nothing; that the function wants a table there does. */
-  const wantsTable = (call: ts.CallExpression | undefined, at: number): boolean => {
-    const wanted =
-      call && checker.getResolvedSignature(call)?.getDeclaration()?.parameters[at]?.type
-    return wanted !== undefined && isTable(checker.getTypeFromTypeNode(wanted), checker)
+  const add = (
+    at: ts.Node,
+    statement: Pick<TableStatement, 'tables' | 'use' | 'as' | 'written'>,
+  ): void => {
+    found.push({
+      ...statement,
+      line: source.getLineAndCharacterOfPosition(at.getStart(source)).line + 1,
+      text: at.getText(source).replace(/\s+/g, ' ').slice(0, 80),
+    })
   }
   const untyped = ts.TypeFlags.Any | ts.TypeFlags.Never | ts.TypeFlags.Unknown
-  const look = (
-    given: ts.Expression | undefined,
-    use: TableUse,
-    call?: ts.CallExpression,
-    at = 0,
-  ): void => {
-    if (given === undefined || ts.isLiteralExpression(given)) return
-    const type = checker.getTypeAtLocation(given)
-    if (type.flags & untyped ? !wantsTable(call, at) : !isTable(type, checker)) return
-    const as = use === 'alias' ? call?.arguments[at + 1] : undefined
-    found.push({
-      tables: tableNames(type, checker),
-      use,
-      ...(as !== undefined && ts.isStringLiteralLike(as) ? { as: as.text } : {}),
-      line: source.getLineAndCharacterOfPosition(given.getStart(source)).line + 1,
-      text: given.getText(source).replace(/\s+/g, ' ').slice(0, 80),
-    })
+  /** Whether the function that is called wants a table there: `kept.delete(table)` of a `Set` does not. */
+  const wantsTable = (call: ts.CallExpression, at: number): boolean | undefined => {
+    const wanted = checker.getResolvedSignature(call)?.getDeclaration()?.parameters[at]?.type
+    const type = wanted && checker.getTypeFromTypeNode(wanted)
+    // One that takes anything does not say.
+    if (type === undefined || type.flags & (untyped | ts.TypeFlags.NonPrimitive)) return undefined
+    return isTable(type, checker)
   }
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node)) {
-      const callee = node.expression
-      const name = ts.isPropertyAccessExpression(callee)
-        ? callee.name.text
-        : ts.isIdentifier(callee)
-          ? (localNames.get(callee.text) ?? callee.text)
-          : ts.isElementAccessExpression(callee) &&
-              ts.isStringLiteralLike(callee.argumentExpression)
-            ? callee.argumentExpression.text
-            : ''
-      const takes = Object.hasOwn(TAKES_A_TABLE, name) ? TAKES_A_TABLE[name] : undefined
-      if (takes !== undefined) look(node.arguments[takes.at], takes.use, node, takes.at)
+      const takes = takerNamed(reachedAs(node.expression, imported))
+      const given = takes && node.arguments[takes.at]
+      if (takes !== undefined && given !== undefined && !ts.isLiteralExpression(given)) {
+        const type = checker.getTypeAtLocation(given)
+        const wanted = () => wantsTable(node, takes.at)
+        // An `any` tells nothing; that the function wants a table there does.
+        if (type.flags & untyped ? wanted() : isTable(type, checker) && wanted() !== false) {
+          const [as] =
+            takes.use === 'alias' ? tableNames(checker.getTypeAtLocation(node), checker) : []
+          add(given, {
+            tables: tableNames(type, checker),
+            use: takes.use,
+            ...(as === undefined ? {} : { as }),
+          })
+        }
+      }
     } else if (ts.isTaggedTemplateExpression(node) && ts.isTemplateExpression(node.template)) {
       let before = node.template.head.text
-      for (const span of node.template.templateSpans) {
-        look(span.expression, useInText(before))
-        before = span.literal.text
+      for (const { expression, literal } of node.template.templateSpans) {
+        const type = checker.getTypeAtLocation(expression)
+        if (!(type.flags & untyped) && isTable(type, checker)) {
+          const [use, rest] = [
+            useInText(before),
+            source.text.slice(expression.getEnd(), node.getEnd()),
+          ]
+          const tables = tableNames(type, checker)
+          add(expression, { tables, use, written: use === 'update' ? setBy(rest) : use })
+          if (use === 'insert' && /^[^;]*?\bdo\s+update\s+set\b/i.test(rest))
+            add(expression, { tables, use: 'update', written: setBy(rest) })
+        }
+        before = literal.text
+      }
+    }
+    // A piece of a longer text is read with the whole of it.
+    const { parent } = node
+    const joined = ts.isArrayLiteralExpression(parent) ? parent.parent.parent : undefined
+    const whole = ts.isTemplateSpan(parent)
+      ? parent.parent
+      : joined !== undefined && joinedArray(joined) !== undefined
+        ? joined
+        : parent
+    const text = builtText(whole) === undefined ? builtText(node) : undefined
+    for (const { table, use } of text === undefined ? [] : namedInText(text, known))
+      add(node, {
+        tables: [table],
+        use,
+        written: use === 'update' ? setBy(node.getText(source)) : use,
+      })
+    ts.forEachChild(node, visit)
+  }
+  ts.forEachChild(source, visit)
+  return found
+}
+
+/**
+ * Where a function that is given a table is kept and not called: `const put = insertOne`, `{ add: db.insert }`,
+ * `const { update } = db`. Called under the other name it would be a statement that nobody asks for its table.
+ */
+export function takersKept(source: ts.SourceFile, checker: ts.TypeChecker): readonly string[] {
+  const imported = importedNames(source)
+  const found: string[] = []
+  const takesAnyTable = (node: ts.Node, at: number): boolean =>
+    checker
+      .getTypeAtLocation(node)
+      .getCallSignatures()
+      .some((signature) => {
+        const wanted = signature.getDeclaration()?.parameters[at]?.type
+        const type = wanted && checker.getTypeFromTypeNode(wanted)
+        return (
+          type !== undefined && isTable(type, checker) && tableNames(type, checker).length === 0
+        )
+      })
+  const keep = (node: ts.Node, name: string): void => {
+    const takes = takerNamed(name)
+    if (takes !== undefined && takesAnyTable(node, takes.at))
+      found.push(node.parent.getText(source).replace(/\s+/g, ' ').slice(0, 80))
+  }
+  const wraps = (node: ts.Node): boolean =>
+    ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isNonNullExpression(node)
+  const visit = (node: ts.Node): void => {
+    if (ts.isBindingElement(node)) {
+      const taken = node.propertyName ?? node.name
+      if (ts.isIdentifier(taken)) keep(node.name, taken.text)
+    } else if (ts.isExportSpecifier(node)) {
+      if (node.propertyName !== undefined && node.propertyName.text !== node.name.text)
+        keep(node.propertyName, reachedAs(node.propertyName, imported))
+    } else if (
+      // A name that declares, or that stands in a type or behind a point, is no use of the function.
+      !(ts.isIdentifier(node) && 'name' in node.parent && node.parent.name === node) &&
+      !(
+        ts.isIdentifier(node) &&
+        'propertyName' in node.parent &&
+        node.parent.propertyName === node
+      ) &&
+      !ts.isTypeNode(node.parent) &&
+      !ts.isQualifiedName(node.parent)
+    ) {
+      const name = reachedAs(node, imported)
+      if (name !== '') {
+        let whole = node
+        while (wraps(whole.parent)) whole = whole.parent
+        const called = ts.isCallExpression(whole.parent) && whole.parent.expression === whole
+        if (!called) keep(node, name)
       }
     }
     ts.forEachChild(node, visit)
   }
-  visit(source)
+  ts.forEachChild(source, visit)
   return found
 }
 
@@ -160,25 +361,35 @@ export function takersOfAnyTable(
 
 type Statements = readonly (TableStatement & { readonly file: string })[]
 
+type Owned = readonly { readonly id: string; readonly owner: string }[]
+
 /** RFC-294 §12: `<file> <use> <table>` for every statement that names a table its file's module does not own. */
-export function usesOfForeignTables(
-  statements: Statements,
-  tables: readonly { readonly id: string; readonly owner: string }[],
-): string[] {
-  const owners = new Map(tables.map(({ id, owner }) => [id, tableOwnerContext(owner)]))
-  // Under an alias a table is still its owner's.
+export function usesOfForeignTables(statements: Statements, tables: Owned): string[] {
+  const owners = new Map(tables.map(({ id, owner }) => [id, [tableOwnerContext(owner)]]))
+  // Under an alias a table is still its owner's. Two modules may choose the same name, each for a table of its own.
+  const aliases = new Map<string, string[]>()
   for (const { as, tables: aliased } of statements)
-    for (const table of as === undefined ? [] : aliased) owners.set(as!, owners.get(table) ?? '')
+    for (const table of as === undefined ? [] : aliased)
+      aliases.set(as!, [...(aliases.get(as!) ?? []), ...(owners.get(table) ?? [])])
   const found = new Set<string>()
   for (const { file, use, tables: named } of statements)
     for (const table of named) {
-      const owner = owners.get(table) ?? ''
-      const own = file.startsWith('platform/')
-        ? owner.startsWith('platform/')
-        : file.startsWith(`modules/${owner}/`)
+      const own = (owners.get(table) ?? aliases.get(table) ?? []).some((owner) =>
+        file.startsWith('platform/')
+          ? owner.startsWith('platform/')
+          : file.startsWith(`modules/${owner}/`),
+      )
       if (!own) found.add(`${file} ${use} ${table}`)
     }
   return [...found].sort()
+}
+
+/** An alias that is called like a table: the type of what it gives would say the other table. */
+export function aliasesCalledLikeATable(statements: Statements, tables: Owned): string[] {
+  const names = new Set(tables.map(({ id }) => id))
+  return statements.flatMap(({ file, as }) =>
+    as !== undefined && names.has(as) ? [`${file} ${as}`] : [],
+  )
 }
 
 /** RFC-294 design §3: where statements stand — a module's `infrastructure/`, and the platform's own stores. */
@@ -195,17 +406,18 @@ export function statementsOutsideTheStores(statements: Statements): string[] {
 export type WriteUse = 'insert' | 'update' | 'delete'
 export type WritesPerFile = Readonly<Record<string, Readonly<Partial<Record<WriteUse, number>>>>>
 
-/** The statements that change the rows of a table: how many of each kind every file holds. */
-export function writesOf(statements: Statements, table: string): WritesPerFile {
+/** The statements that change rows: how many of each kind every file holds. */
+export function writeCounts(statements: Statements): WritesPerFile {
   const perFile: Record<string, Partial<Record<WriteUse, number>>> = {}
-  for (const { file, tables, use } of statements) {
+  for (const { file, use } of statements) {
     if (use !== 'insert' && use !== 'update' && use !== 'delete') continue
-    if (!tables.includes(table)) continue
     const counts = (perFile[file] ??= {})
     counts[use] = (counts[use] ?? 0) + 1
   }
   return perFile
 }
+export const writesOf = (statements: Statements, table: string): WritesPerFile =>
+  writeCounts(statements.filter(({ tables }) => tables.includes(table)))
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The ledgers. They are equal to what the scan finds: a statement that is new, moved or gone changes its row here.
@@ -219,10 +431,27 @@ export const TABLE_LEFT_TO_THE_CALLER: Readonly<Record<string, number>> = {
   'modules/task-execution/infrastructure/runSelection/table/supersessionSql.ts': 1,
 }
 
-/** RFC-294 §12: what names a table of another owner. A new hosted database gets the initial rows of the one it comes from. */
+/**
+ * RFC-294 §12: what names a table of another owner. A new hosted database gets the initial rows of the one it comes from; the
+ * database that a test starts with needs no first administrator.
+ */
 export const TABLES_OF_ANOTHER_OWNER: readonly string[] = [
   'platform/persistence/hostedInstallationSeed.ts read auth_login_policy',
+  'platform/persistence/sqlite/baseline.ts update auth_login_policy',
 ]
+
+/** Where a function that is given a table is kept under a name of its own: the platform holds the insert it has prepared. */
+export const TAKERS_KEPT: Readonly<Record<string, number>> = {
+  'platform/persistence/singleInsert.ts': 1,
+}
+
+/**
+ * The updates of a task or a node run that are text: no call of `update(…)`, so the ledgers in `directWrites.ts` do not count
+ * them. They say when the files of a task that has ended are cleared away; none sets a state.
+ */
+export const WRITTEN_UPDATES_OF_A_RUN: WritesPerFile = {
+  'modules/task-execution/infrastructure/taskWorkspaceMaintenanceStore.ts': { update: 6 },
+}
 
 /** RFC-294 §6.2: a node run is inserted by the mint and nowhere else; its updates have ledgers in `directWrites.ts`. */
 export const NODE_RUN_INSERTS = {
@@ -291,6 +520,10 @@ export const RESOURCE_WRITES: Readonly<Record<string, WritesPerFile>> = {
     [`${RC}resourcePackageOperationRecovery.ts`]: { delete: 1 },
   },
   skill_versions: { [`${RC}skills/skillMutationParticipant.ts`]: { insert: 2 } },
+  // the files of a skill's live tree, where the database keeps them
+  skill_content_entries: {
+    [`${RC}skills/databaseSkillTrees.ts`]: { insert: 2, update: 1, delete: 1 },
+  },
   workflows: {
     [`${RC}workflowDefinitionWrite.ts`]: { insert: 1, update: 1 },
     ...ACL,
@@ -303,4 +536,24 @@ export const RESOURCE_WRITES: Readonly<Record<string, WritesPerFile>> = {
     [`${RC}workgroupRepository.ts`]: { delete: 1 },
   },
   workgroup_members: { [`${RC}workgroupMutationParticipant.ts`]: { insert: 1, delete: 1 } },
+  // who else may use a resource; the second file is for the kinds that other modules own
+  resource_grants: {
+    [`${RC}resourceAclRepository.ts`]: { insert: 1, delete: 1 },
+    [`${RC}foreignResourceGrantRows.ts`]: { insert: 1, delete: 1 },
+  },
 }
+
+/** The other tables of the catalog: what is known, tried or under way about a resource, and no part of what it contains. */
+export const BESIDE_THE_RESOURCES: readonly string[] = [
+  'mcp_probes',
+  'mcp_runtime_test_create_receipts',
+  'mcp_runtime_test_events',
+  'mcp_runtime_test_session_leases',
+  'mcp_runtime_test_sessions',
+  'mcp_runtime_test_turns',
+  'plugin_artifact_generations',
+  'resource_bundle_applies',
+  'skill_apply_journal',
+  'skill_operation_locks',
+  'skill_operations',
+]

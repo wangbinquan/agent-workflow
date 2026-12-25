@@ -42,6 +42,7 @@ import {
   EMPLOYEE_CASE_STATE_CHANGED_EVENT_REF,
   EMPLOYEE_LIFECYCLE_SOURCE_REF,
 } from '@/modules/digital-employee/application/lifecycleEvents'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 
 /**
  * RFC-368：业务工具 round 不再经 outbox 启动，而是由派发臂（`dispatchOneReaction`）领取。
@@ -85,7 +86,7 @@ describe('RFC-310 stateful employee Case runtime', () => {
         createdAt: 1,
         updatedAt: 1,
       })
-      const store = createRuntimePersistence(db)
+      const store = createRuntimePersistence(db, { processFactChanges: NO_PROCESS_FACT_CHANGES })
       const receipt = {
         sourceRef: 'task:execution-metering',
         caseId: 'case-metering',
@@ -463,6 +464,7 @@ describe('RFC-310 stateful employee Case runtime', () => {
             async cancel() {},
           }),
         },
+        processFactChanges: NO_PROCESS_FACT_CHANGES,
       })
       const typeRef = parsePersistedEmployeeTypePackageDescriptor(
         JSON.parse(developmentEmployeeTypePackage.descriptorJson),
@@ -1073,6 +1075,7 @@ describe('RFC-310 stateful employee Case runtime', () => {
             async cancel() {},
           }),
         },
+        processFactChanges: NO_PROCESS_FACT_CHANGES,
       })
       const runtime = module.runtime!
       const typeRef = parsePersistedEmployeeTypePackageDescriptor(

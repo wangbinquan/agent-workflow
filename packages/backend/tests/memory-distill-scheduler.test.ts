@@ -797,7 +797,11 @@ describeEachProvider('recoverRunning + manual control', (harness) => {
       lastError: 'old',
       createdAt: Date.now(),
     })
+    const heard = captureTopic(memory.realtime.distillJobs)
     expect(await retryFailedJob(memory.store, id)).toBe(true)
+    heard.stop()
+    // A page that shows the job is told that it waits again.
+    expect(heard.messages).toEqual([{ type: 'distill.queued', jobId: id, debounceKey: 'k' }])
     const row = (await db.select().from(memoryDistillJobs).where(eq(memoryDistillJobs.id, id)))[0]!
     expect(row.status).toBe('pending')
     expect(row.attempts).toBe(0)
@@ -819,7 +823,10 @@ describeEachProvider('recoverRunning + manual control', (harness) => {
       nextRunAt: Date.now(),
       createdAt: Date.now(),
     })
+    const heard = captureTopic(memory.realtime.distillJobs)
     expect(await retryFailedJob(memory.store, id)).toBe(false)
+    heard.stop()
+    expect(heard.messages).toEqual([])
   })
 
   test('cancelPendingJob: pending → canceled', async () => {

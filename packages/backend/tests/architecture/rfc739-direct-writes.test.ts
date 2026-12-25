@@ -18,10 +18,13 @@ import {
 } from '../helpers/directWrites'
 import { nodeRunOrderVirtualProgram } from '../helpers/rfc629SharedProgramRules'
 import {
+  aliasesCalledLikeATable,
   tableStatements,
+  takersKept,
   takersOfAnyTable,
   statementsOutsideTheStores,
   usesOfForeignTables,
+  writeCounts,
   writesOf,
 } from '../helpers/tableStatements'
 
@@ -156,20 +159,23 @@ db.insert(tables.nodeRuns).values(row)
 /** What the platform offers beside the statements: helpers that are given a table, and the text of a statement. */
 const PLATFORM = `${TYPES}
 interface TemplateStringsArray { readonly raw: readonly string[] }
+interface Bag<T> { delete(value: T): boolean }
 export declare function sql(text: TemplateStringsArray, ...given: unknown[]): unknown
 export declare function insertOne<N extends string, C>(db: Db, table: Table<N, C>, row: C): void
 export declare function alias<N extends string, C, A extends string>(table: Table<N, C>, name: A): Table<A, C>
 export declare const engine: { lockAggregateRoot(tx: Db, table: Table<string, unknown>, id: string): void }
 export { db, row, tables }
-export type { Db, Row, Table }
+export type { Bag, Db, Row, Table }
 `
-function statements(body: string) {
+const KNOWN = new Set(['tasks', 'node_runs', 'agents'])
+function probe(body: string) {
   const program = nodeRunOrderVirtualProgram({
     '/platform.ts': PLATFORM,
-    '/probe.ts': `import { alias, db, engine, insertOne, row, sql, tables } from './platform'\nimport type { Db, Row, Table } from './platform'\n${body}`,
+    '/probe.ts': `import { alias, db, engine, insertOne, row, sql, tables } from './platform'\nimport type { Bag, Db, Row, Table } from './platform'\n${body}`,
   })
-  return tableStatements(program.getSourceFile('/probe.ts')!, program.getTypeChecker())
+  return [program.getSourceFile('/probe.ts')!, program.getTypeChecker()] as const
 }
+const statements = (body: string) => tableStatements(...probe(body), KNOWN)
 const named = (body: string) =>
   statements(body).map(({ tables, use, as }) =>
     [use, tables.join('|') || '?', ...(as === undefined ? [] : ['as', as])].join(' '),
@@ -206,6 +212,10 @@ describe('RFC-294 — the table of every statement', () => {
         ['alias tasks as older', 'read older'],
       ],
       [
+        "const OLDER = 'older'\nconst rows = alias(tables.tasks, OLDER)\ndb.select().from(rows)",
+        ['alias tasks as older', 'read older'],
+      ],
+      [
         'declare const either: typeof tables.tasks | typeof tables.agents\ndb.delete(either)',
         ['delete agents|tasks'],
       ],
@@ -214,6 +224,43 @@ describe('RFC-294 — the table of every statement', () => {
       ['sql`with old as (select 1) UPDATE ${tables.tasks} set x = 1`', ['update tasks']],
       ['sql`insert into ${tables.nodeRuns} select 1`', ['insert node_runs']],
       ['sql`select 1 from ${tables.tasks} where id = ${row.id}`', ['read tasks']],
+      // The name of the table may be text as well: with its schema, in quotes, in pieces.
+      ["const text = 'DELETE FROM tasks WHERE 1'", ['delete tasks']],
+      [
+        'const text = \'INSERT INTO "agent_workflow"."node_runs" (id) VALUES (1)\'',
+        ['insert node_runs'],
+      ],
+      ['const text = `update tasks as t set status = ${row.status}`', ['update tasks']],
+      ["const text = 'update tasks ' + 'set status = 1'", ['update tasks']],
+      [
+        "sql`select t.id from tasks t left join node_runs r on r.id = '${row.id}' where 1`",
+        ['read tasks', 'read node_runs'],
+      ],
+      [
+        "const text = `select id from tasks ${row.id ? 'where id in (select id from node_runs)' : ''}`",
+        ['read tasks', 'read node_runs'],
+      ],
+      ["const text = `select id from ${`tasks where id = '${row.id}'`}`", ['read tasks']],
+      ["const text = ['delete from tasks', 'where id = 1'].join(' ')", ['delete tasks']],
+      [`const text = ['UPDATE tasks', "SET status = 'done'"].join('\\n')`, ['update tasks']],
+      [`const text = 'UPDATE "tasks" AS "t" SET "status" = 1'`, ['update tasks']],
+      // What it sets comes from elsewhere.
+      ['const text = `UPDATE tasks ${row.sets} WHERE id = 1`', ['update tasks']],
+      // An insert that changes the row which is there already does two things.
+      [
+        "const text = 'insert into tasks (id) values (1) on conflict (id) do update set status = 1'",
+        ['insert tasks', 'update tasks'],
+      ],
+      [
+        'sql`insert into ${tables.tasks} (id) values (1) on conflict (id) do update set status = 1`',
+        ['insert tasks', 'update tasks'],
+      ],
+      ["const text = 'insert into tasks (id) values (1) on conflict do nothing'", ['insert tasks']],
+      // A handle that takes anything does not say that it wants a table; what it is given does.
+      [
+        '(db as unknown as { insert(table: unknown): void }).insert(tables.nodeRuns)',
+        ['insert node_runs'],
+      ],
       // Neither a table that is a parameter nor one whose type was thrown away has a name: the shared guard lists such places.
       ['db.select().from(tables.tasks as never)', ['read ?']],
       ['declare const rows: any\ninsertOne(db, rows, row)', ['insert ?']],
@@ -230,10 +277,75 @@ describe('RFC-294 — the table of every statement', () => {
       "declare const kept: { delete(key: string): void; from(rows: Row[]): void }\nkept.delete('tasks')\nkept.from([row])",
       'declare const hash: { update(text: string): void }\ndeclare const chunk: any\nhash.update(chunk)',
       'sql`select ${row.id}`',
-      "// db.insert(tables.nodeRuns)\nconst said = 'insert into node_runs'",
+      '// db.insert(tables.nodeRuns)\n// insert into node_runs',
       'const columns = tables.nodeRuns.columns',
+      // sentences, and a table that the schema does not have
+      "const said = ['could not update tasks', 'the update of tasks is set aside', 'removed from tasks']",
+      'const said = `could not update tasks ${row.id}, try again`',
+      "const text = 'insert into notes (id) values (1)'",
+      // a collection of tables
+      'declare const kept: Bag<typeof tables.tasks>\nkept.delete(tables.tasks)',
     ])
       expect([body, named(body)]).toEqual([body, []])
+  })
+
+  test('an update that is text says what it sets, up to the condition of the update itself', () => {
+    const sets = (body: string) => statements(body).map(({ written }) => written?.trim())
+    expect(sets("db.update(tables.tasks).set({ status: 'done' })")).toEqual([undefined])
+    expect(sets("sql`update ${tables.tasks} set ${'status'} = 1 where status = 2`")).toEqual([
+      "set ${'status'} = 1",
+    ])
+    expect(
+      sets(
+        "const text = 'update tasks set a = (select b from agents where c), status = 1 where d'",
+      ),
+    ).toEqual(['set a = (select b from agents where c), status = 1', 'read'])
+    expect(sets('sql`update ${tables.tasks} set a = 1 returning status`')).toEqual(['set a = 1'])
+    expect(
+      sets(
+        "const text = 'insert into tasks (id) values (1) on conflict (id) do update set status = 1 where a = 1'",
+      ),
+    ).toEqual(['insert', 'set status = 1'])
+    expect(
+      sets(
+        'sql`insert into ${tables.tasks} (id) values (1) on conflict (id) do update set status = 1 returning id`',
+      ),
+    ).toEqual(['insert', 'set status = 1'])
+    // Nobody can read it there. The statement counts all the same, and the ledger of its file is no longer right.
+    expect(sets('const text = `UPDATE tasks ${row.sets} WHERE status = 1`')).toEqual([''])
+  })
+
+  test('a function that takes a table is not kept under another name', () => {
+    const kept = (body: string) => takersKept(...probe(body))
+    for (const body of [
+      'const put = insertOne',
+      'const store = { add: insertOne }',
+      'const all = [insertOne]',
+      'const put = insertOne.bind(null, db)',
+      'const put = db.insert',
+      "const put = db['insert']",
+      'const put = (db as Db).insert!',
+      'const { update } = db',
+      'const { insert: put } = db',
+      'const write = ({ insert }: Db) => insert',
+      'export { insertOne as addRow }',
+      "import { insertOne as put } from './platform'\nconst again = put",
+      'const pick = () => alias',
+      'const { lockAggregateRoot } = engine',
+    ])
+      expect([body, kept(body).length > 0]).toEqual([body, true])
+    for (const body of [
+      'insertOne(db, tables.tasks, row)',
+      "import { insertOne as put } from './platform'\nput(db, tables.tasks, row)",
+      "db.insert(tables.tasks).values(row)\ndb['insert'](tables.tasks)\n;(db.insert)(tables.tasks)",
+      'export { insertOne }',
+      'const offered = { insertOne }',
+      'type Put = typeof insertOne\ntype Insert = Db["insert"]',
+      // the same words for something else
+      'declare const hash: { update(text: string): void }\nconst update = hash.update\nconst from = row.id',
+      'declare const kept: Bag<Row>\nconst drop = kept.delete',
+    ])
+      expect([body, kept(body)]).toEqual([body, []])
   })
 
   test('a function that takes any table is known from its declaration', () => {
@@ -286,6 +398,23 @@ function takesNone(name: string, rows: Row[]) {}
     const aliased = "const older = alias(tables.tasks, 'older')\ndb.select().from(older)"
     expect(uses(mine, aliased)).toEqual([])
     expect(uses(theirs, aliased)).toEqual([`${theirs} alias tasks`, `${theirs} read older`])
+    // Two modules may choose the same name, each for a table of its own; none may choose the name of a table.
+    const both = [
+      ...statements(aliased).map((statement) => ({ file: mine, ...statement })),
+      ...statements(aliased.replace('tables.tasks', 'tables.agents')).map((statement) => ({
+        file: 'modules/resource-catalog/infrastructure/store.ts',
+        ...statement,
+      })),
+    ]
+    expect(usesOfForeignTables(both, owners)).toEqual([])
+    expect(aliasesCalledLikeATable(both, owners)).toEqual([])
+    const called = statements("const agents = alias(tables.tasks, 'agents')")
+    expect(
+      aliasesCalledLikeATable(
+        called.map((statement) => ({ file: mine, ...statement })),
+        owners,
+      ),
+    ).toEqual([`${mine} agents`])
     // A name no owner has declared is nobody's: `node_runs` is not in this list.
     expect(uses(mine, 'db.delete(tables.nodeRuns)')).toEqual([`${mine} delete node_runs`])
     const typed = (name: string) => `declare const table: Table<'${name}', Row>\ndb.delete(table)`
@@ -318,11 +447,14 @@ function takesNone(name: string, rows: Row[]) {}
       'services/infrastructure/store.ts',
     ])
       expect([file, asked(file, read)]).toEqual([file, [file]])
-    // A table whose name was thrown away is a statement all the same; a text that reads like one is none.
+    // A table whose name was thrown away is a statement all the same, and so is one that is text; a sentence is none.
     expect(asked('bootstrap/daemon.ts', 'db.select().from(tables.tasks as never)')).toEqual([
       'bootstrap/daemon.ts',
     ])
-    expect(asked('bootstrap/daemon.ts', "const said = 'select 1 from tasks'")).toEqual([])
+    expect(asked('bootstrap/daemon.ts', "const text = 'select 1 from tasks'")).toEqual([
+      'bootstrap/daemon.ts',
+    ])
+    expect(asked('bootstrap/daemon.ts', "const said = 'taken from tasks'")).toEqual([])
   })
 
   test('the writes of a table are counted per file and kind; a read is none', () => {
@@ -340,5 +472,6 @@ sql\`delete from \${tables.agents}\`
     })
     expect(writesOf(found, 'tasks')).toEqual({ 'b.ts': { delete: 1 } })
     expect(writesOf(found, 'node_runs')).toEqual({})
+    expect(writeCounts(found)).toEqual({ 'a.ts': { insert: 2, update: 1 }, 'b.ts': { delete: 2 } })
   })
 })

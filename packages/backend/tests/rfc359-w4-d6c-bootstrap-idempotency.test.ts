@@ -23,6 +23,7 @@ import {
 import type { TypePackageRecord } from '@/modules/digital-employee/application/ports/authoringStore'
 import { createDigitalEmployeeAuthoringPersistence } from '@/modules/digital-employee/infrastructure/authoringStore'
 import type { ExecutionContractParticipant } from '@/modules/execution-contract/public/types'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import { describeEachProvider } from './helpers/eachProvider'
 import { standaloneDigitalEmployeeSelections } from './helpers/digitalEmployeeSelections'
 
@@ -134,10 +135,12 @@ describeEachProvider('RFC-359 W4-D6c 补 —— 启动期并发注册的幂等�
     const routeSide = composeDigitalEmployee({
       ...options,
       ...standaloneDigitalEmployeeSelections({ db: harness.db, appHome }),
+      processFactChanges: NO_PROCESS_FACT_CHANGES,
     })
     const workerSide = composeDigitalEmployee({
       ...options,
       ...standaloneDigitalEmployeeSelections({ db: harness.db, appHome }),
+      processFactChanges: NO_PROCESS_FACT_CHANGES,
     })
     await Promise.all([routeSide.maintenance.ready(), workerSide.maintenance.ready()])
     for (const module of [routeSide, workerSide]) {

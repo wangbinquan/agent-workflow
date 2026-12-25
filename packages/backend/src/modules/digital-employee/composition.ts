@@ -1,5 +1,8 @@
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import type { ProcessFactChangeSink } from '@/platform/contracts/processFactChanges'
+import {
+  NO_PROCESS_FACT_CHANGES,
+  type ProcessFactChangeSink,
+} from '@/platform/contracts/processFactChanges'
 import type { ExecutionContractParticipant } from '@/modules/execution-contract/public/types'
 import type { EventCenterParticipant } from '@/modules/event-center/public/participants'
 import {
@@ -166,9 +169,10 @@ export interface DigitalEmployeeCompositionOptions {
   }
   /**
    * RFC-633 §2.3 / D7: told when a case's facts changed without an event — a published
-   * lifecycle outbox entry, rounds, metering receipts, members and owner. Absent: nobody listens.
+   * lifecycle outbox entry, rounds, metering receipts, members and owner. A process without
+   * statistics says so (`NO_PROCESS_FACT_CHANGES`).
    */
-  readonly processFactChanges?: ProcessFactChangeSink
+  readonly processFactChanges: ProcessFactChangeSink
   readonly now?: () => number
   readonly id?: () => string
 }
@@ -280,9 +284,7 @@ function composeDigitalEmployeeFromPersistence(
             service.ensureExecutionPolicyFromLimits(await options.retryLimits.current()),
           inputUploads: persistence.inputUploads,
           inputArtifacts: options.inputArtifacts,
-          ...(options.processFactChanges === undefined
-            ? {}
-            : { processFactChanges: options.processFactChanges }),
+          processFactChanges: options.processFactChanges,
           ...(options.now === undefined ? {} : { now: options.now }),
           ...(options.id === undefined ? {} : { id: options.id }),
           ...(options.runtime.workerId === undefined ? {} : { workerId: options.runtime.workerId }),
@@ -329,9 +331,7 @@ export function composeDigitalEmployee(
       ...(options.runtime === undefined
         ? {}
         : { reactionAdmission: options.runtime.reactionExecution.admission }),
-      ...(options.processFactChanges === undefined
-        ? {}
-        : { processFactChanges: options.processFactChanges }),
+      processFactChanges: options.processFactChanges,
     }),
     reactionArtifacts: createReactionArtifactPersistence(options.db),
     inputUploads: createEmployeeInputUploadPersistence(options.db),
@@ -349,7 +349,10 @@ export function createEmployeeAutomationWorkStartProvider(
     readonly db: PersistenceDb
   },
 ): ReturnType<typeof bindEmployeeAutomationWorkStartProvider> {
-  const runtime = createRuntimePersistence(input.db)
+  // Only reads, so there is nothing to tell.
+  const runtime = createRuntimePersistence(input.db, {
+    processFactChanges: NO_PROCESS_FACT_CHANGES,
+  })
   return bindEmployeeAutomationWorkStartProvider({
     origins: input.origins,
     contexts: input.contexts,

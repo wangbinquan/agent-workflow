@@ -40,6 +40,7 @@ import {
   selectRepositoryGitWorkspaceFactory,
 } from '@/modules/source-control/public/participants'
 import { composeRunObservationCalls } from '@/modules/run-observability/composition/runObservation'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import { composeNodeRunRuntimePersistence } from './nodeRunRuntime'
 import type { DbClient } from '../../src/platform/persistence/sqlite/databaseClient'
 import { createTaskDagCollaborationOperations } from '../../src/modules/collaboration/infrastructure/taskDagCollaborationOperations'
@@ -254,7 +255,7 @@ export function composeTaskExecutionTestRuntime(
       ...singleProcessDeploymentPorts(db, terminalWorkspacePrune),
       childLaunchWorkgroup: composeTestChildLaunchWorkgroup(db),
       identityAccess: identity.resources,
-      observationInvocations: composeRunObservationCalls(db),
+      observationInvocations: composeRunObservationCalls(db, Date.now, NO_PROCESS_FACT_CHANGES),
       memoryInjectionQueries: sqliteMemoryInjectionQueries(db),
       collaborationRuntime: createCollaborationRuntimeMechanics(db, {
         portArtifactReaderFor: (appHome: string) =>
@@ -395,7 +396,8 @@ export function runTaskWithRealTestTopology(
   const memoryInjectionQueries =
     options.memoryInjectionQueries ?? sqliteMemoryInjectionQueries(options.db)
   const observationInvocations =
-    options.observationInvocations ?? composeRunObservationCalls(options.db)
+    options.observationInvocations ??
+    composeRunObservationCalls(options.db, Date.now, NO_PROCESS_FACT_CHANGES)
   const persistence =
     options.persistence ??
     createTaskExecutionPersistence(options.db, {

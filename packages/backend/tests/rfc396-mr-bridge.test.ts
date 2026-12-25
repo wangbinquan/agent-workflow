@@ -52,6 +52,7 @@ import { createVerificationProfilePersistence } from '@/modules/development-auto
 import { createEmployeeWorkspacePersistence } from '@/modules/development-automation/infrastructure/employeeWorkspacePersistence'
 import { createEmployeePlatformWorkItemPersistence } from '@/modules/development-automation/infrastructure/employeePlatformWorkItemPersistence'
 import { createRuntimePersistence } from '@/modules/digital-employee/infrastructure/runtimeStore'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import {
   verificationProfileContentDigest,
   type VerificationProfileContent,
@@ -1592,7 +1593,9 @@ function registerMrBridgeSuite(
         ),
       ).toBe(true)
 
-      const runtime = createRuntimePersistence(harness.db)
+      const runtime = createRuntimePersistence(harness.db, {
+        processFactChanges: NO_PROCESS_FACT_CHANGES,
+      })
       await runtime.settleRound({
         roundId: 'handoff',
         state: 'completed',

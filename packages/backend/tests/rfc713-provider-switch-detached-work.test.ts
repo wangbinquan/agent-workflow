@@ -113,6 +113,7 @@ import { ResourceOperationCoordinator } from '../src/modules/resource-catalog/in
 import { mcpOperationConfigHashOf } from '../src/modules/resource-catalog/domain/mcpOperationRevision'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { eventually } from './helpers/eventually'
 import { buildActor } from './helpers/auth/actor'
@@ -301,6 +302,7 @@ function lateKickRoom(work: ApplicationWork, fresh: ReadonlyArray<string | null>
       broadcast: () => {},
       now: () => 1_000,
       id: () => `id-${++sequence}`,
+      processFactChanges: NO_PROCESS_FACT_CHANGES,
     },
     runner,
   )

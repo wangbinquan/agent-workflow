@@ -60,6 +60,7 @@ import {
 import type { WorkspacePresenceQueries } from '@/modules/source-control/public/queries'
 import type { IsolationWorkspaceFactory } from '@/modules/source-control/public/types'
 import { composeRunObservationCalls } from '@/modules/run-observability/composition/runObservation'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import { composeRepositoryPreparation } from '@/modules/source-control/composition/repositoryPreparation'
 import { composeNodeRunRuntimePersistence } from './nodeRunRuntime'
 // RFC-359 W5-T21b: construct the complete provider runtime, then use its real
@@ -467,7 +468,11 @@ export async function createEachProviderTaskExecution(
           workgroupTurns,
           dynamicWorkflow,
           runtimeSessionLeases: createRuntimeSessionLeaseOperations(sqlite),
-          observationInvocations: composeRunObservationCalls(sqlite),
+          observationInvocations: composeRunObservationCalls(
+            sqlite,
+            Date.now,
+            NO_PROCESS_FACT_CHANGES,
+          ),
           runtimeRegistry: composeRuntimeRegistryOperations(sqlite),
           nodeRunRuntime: composeNodeRunRuntimePersistence(sqlite),
           repositoryPublicationTransport: createTestRepositoryPublicationTransport(),
@@ -675,7 +680,7 @@ export async function createEachProviderTaskExecution(
         repositoryGitWorkspaces: createFileRepositoryGitWorkspaceFactory(),
         workspaceGitOperations: localWorkspaceGitOperations,
         workspacePresence,
-        observationInvocations: composeRunObservationCalls(db),
+        observationInvocations: composeRunObservationCalls(db, Date.now, NO_PROCESS_FACT_CHANGES),
         runtimeRegistry: composeRuntimeRegistryOperations(db),
         nodeRunRuntime: composeNodeRunRuntimePersistence(db),
         runtimeSessionLeases: createRuntimeSessionLeaseOperations(db),

@@ -38,6 +38,7 @@ import type {
 } from '@/modules/digital-employee/domain/runtimeModel'
 import { createDigitalEmployeeAuthoringPersistence } from '@/modules/digital-employee/infrastructure/authoringStore'
 import { createRuntimePersistence } from '@/modules/digital-employee/infrastructure/runtimeStore'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import { digitalEmployeeLifecycleEventCatalogJson } from '@/modules/digital-employee/public/events'
 import { createProcessSubjectEvents } from '@/modules/event-center/composition/processFacts'
 import type { EventObservationInput } from '@/modules/event-center/public/types'
@@ -181,7 +182,7 @@ async function seedCase(
   primaryContext: { readonly typeId?: string; readonly stateJson?: string } = {},
 ): Promise<EmployeeCaseRecord> {
   const record = caseRecord(id, overrides)
-  await createRuntimePersistence(db).createCase({
+  await createRuntimePersistence(db, { processFactChanges: NO_PROCESS_FACT_CHANGES }).createCase({
     caseRecord: record,
     primaryContext: {
       id: record.primaryContextId,
@@ -265,7 +266,7 @@ async function openRound(
     readonly at: number
   },
 ): Promise<void> {
-  const store = createRuntimePersistence(db)
+  const store = createRuntimePersistence(db, { processFactChanges: NO_PROCESS_FACT_CHANGES })
   const current = await store.getCase(input.caseId)
   if (current === null) throw new Error(`missing case fixture: ${input.caseId}`)
   const round: ReactionRoundRecord = {
@@ -305,7 +306,7 @@ async function publishLifecycleEvents(
   db: PersistenceDb,
   observe: (observation: EventObservationInput) => Promise<unknown>,
 ): Promise<number> {
-  const store = createRuntimePersistence(db)
+  const store = createRuntimePersistence(db, { processFactChanges: NO_PROCESS_FACT_CHANGES })
   let published = 0
   for (;;) {
     const outbox = await store.claimOutbox({
@@ -345,7 +346,7 @@ describeEachProvider('RFC-616 digital-employee process facts', (harness) => {
       'case-ownerless': null,
       'case-foreign': 'owner-2',
     }
-    const store = createRuntimePersistence(db)
+    const store = createRuntimePersistence(db, { processFactChanges: NO_PROCESS_FACT_CHANGES })
     for (const [caseId, role] of Object.entries(memberRoles)) {
       await store.replaceCaseMembers({
         caseId,
@@ -549,7 +550,7 @@ describeEachProvider('RFC-616 digital-employee process facts', (harness) => {
 
   test('an ended case reports the terminal kind its writer recorded, including the plain completion', async () => {
     const db = harness.db
-    const store = createRuntimePersistence(db)
+    const store = createRuntimePersistence(db, { processFactChanges: NO_PROCESS_FACT_CHANGES })
     // A case whose last round simply finishes it: the writer records the plain completion kind.
     await seedCase(db, 'case-finished', { createdAt: T0 + 1 * HOUR })
     await openRound(db, {
@@ -604,7 +605,7 @@ describeEachProvider('RFC-616 digital-employee process facts', (harness) => {
 
   test('rounds come from the round table: a collaboration round and a round that failed before starting have no receipt', async () => {
     const db = harness.db
-    const store = createRuntimePersistence(db)
+    const store = createRuntimePersistence(db, { processFactChanges: NO_PROCESS_FACT_CHANGES })
     await seedCase(db, 'case-rounds')
     await seedCase(db, 'case-planning')
     await seedCase(db, 'case-idle')
@@ -739,7 +740,7 @@ describeEachProvider('RFC-616 digital-employee process facts', (harness) => {
 
   test('case state changes are read back from the lifecycle events the runtime publishes', async () => {
     const db = harness.db
-    const store = createRuntimePersistence(db)
+    const store = createRuntimePersistence(db, { processFactChanges: NO_PROCESS_FACT_CHANGES })
     const eventCenter = await composeEventCenter({
       ...standaloneEventCenterSelections(),
       db,
@@ -1362,12 +1363,14 @@ describeEachProvider('RFC-616 digital-employee process facts', (harness) => {
       workItemRef: TOOL_ITEM,
       at: T0 + 1 * HOUR,
     })
-    await createRuntimePersistence(db).settleRound({
-      roundId: 'round-a',
-      state: 'completed',
-      outputJson: '{}',
-      now: T0 + 2 * HOUR,
-    })
+    await createRuntimePersistence(db, { processFactChanges: NO_PROCESS_FACT_CHANGES }).settleRound(
+      {
+        roundId: 'round-a',
+        state: 'completed',
+        outputJson: '{}',
+        now: T0 + 2 * HOUR,
+      },
+    )
     await openRound(db, {
       caseId: 'case-own',
       roundId: 'round-b',
@@ -1380,7 +1383,9 @@ describeEachProvider('RFC-616 digital-employee process facts', (harness) => {
       workItemRef: TOOL_ITEM,
       at: T0 + 3 * HOUR,
     })
-    await createRuntimePersistence(db).replaceCaseMembers({
+    await createRuntimePersistence(db, {
+      processFactChanges: NO_PROCESS_FACT_CHANGES,
+    }).replaceCaseMembers({
       caseId: 'case-foreign',
       ownerUserId: 'owner-2',
       members: [{ userId: 'member-1', role: 'observer' }],

@@ -17,6 +17,7 @@ import { expect, test } from 'bun:test'
 import { createProcessEmployeeFacts } from '@/modules/digital-employee/composition/processFacts'
 import type { EmployeeCaseRecord } from '@/modules/digital-employee/domain/runtimeModel'
 import { createRuntimePersistence } from '@/modules/digital-employee/infrastructure/runtimeStore'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import { PROCESS_FACT_ID_BATCH, type ProcessViewer } from '@/platform/contracts/processFacts'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -71,7 +72,7 @@ async function seedCase(
   overrides: Partial<EmployeeCaseRecord> = {},
 ): Promise<void> {
   const record = caseRecord(id, overrides)
-  await createRuntimePersistence(db).createCase({
+  await createRuntimePersistence(db, { processFactChanges: NO_PROCESS_FACT_CHANGES }).createCase({
     caseRecord: record,
     primaryContext: {
       id: record.primaryContextId,
@@ -108,7 +109,7 @@ async function seedUser(db: PersistenceDb, id: string): Promise<void> {
 
 /** What the runtime's outbox worker does with every due entry once it was published. */
 async function publishAll(db: PersistenceDb): Promise<void> {
-  const store = createRuntimePersistence(db)
+  const store = createRuntimePersistence(db, { processFactChanges: NO_PROCESS_FACT_CHANGES })
   for (;;) {
     const outbox = await store.claimOutbox({
       workerId: 'rfc633-fixture',
@@ -179,7 +180,7 @@ describeEachProvider('RFC-633 digital-employee facts for the statistics projecti
     await seedCase(db, 'v-own', { ownerUserId: 'owner-1' })
     await seedCase(db, 'v-ownerless', { ownerUserId: null })
     await seedCase(db, 'v-solo', { ownerUserId: 'owner-2' })
-    const store = createRuntimePersistence(db)
+    const store = createRuntimePersistence(db, { processFactChanges: NO_PROCESS_FACT_CHANGES })
     await store.replaceCaseMembers({
       caseId: 'v-own',
       ownerUserId: 'owner-1',
@@ -350,7 +351,7 @@ describeEachProvider('RFC-633 digital-employee facts for the statistics projecti
 
   test('a case is pending while a lifecycle event waits in the outbox or is claimed, not once it is published or given up', async () => {
     const db = harness.db
-    const store = createRuntimePersistence(db)
+    const store = createRuntimePersistence(db, { processFactChanges: NO_PROCESS_FACT_CHANGES })
     const cases = ['c-published', 'c-claimed', 'c-failed', 'c-pending', 'c-other']
     for (const [index, caseId] of cases.entries())
       await seedCase(db, caseId, { createdAt: T0 + index * MINUTE })

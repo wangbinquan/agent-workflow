@@ -146,7 +146,6 @@ const REGISTERED: Readonly<Record<string, readonly Entry[]>> = {
   'modules/run-observability/composition/runObservation.ts': [
     ['Date.now', 'clock'],
     ['Date.now', 'clock'],
-    ['Date.now', 'clock'],
   ],
   'modules/source-control/composition.ts': [
     ['module', 'memo'],

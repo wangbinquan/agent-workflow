@@ -68,6 +68,7 @@ import {
 import { createFileAutomationWorkspaceEffectsFactory } from '@/modules/development-automation/infrastructure/local/fileAutomationWorkspaceEffects'
 import { createFileRepositoryBaselineEffectsFactory } from '@/modules/development-automation/infrastructure/local/fileRepositoryBaselineEffects'
 import { composeDevelopmentEmployeeStores } from '@/bootstrap/developmentEmployeeStores'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 
 setDefaultTimeout(180_000)
 
@@ -390,6 +391,7 @@ describeEachProvider('RFC-310 Digital Employee 冲突收口 System Mock E2E（�
             reactionExecution: legacyShapedReactionExecution(execution),
             platformWorkItems: platform,
           },
+          processFactChanges: NO_PROCESS_FACT_CHANGES,
         })
         const typeRef = (
           JSON.parse(developmentEmployeeTypePackage.descriptorJson) as {

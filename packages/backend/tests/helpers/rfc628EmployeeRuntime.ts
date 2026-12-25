@@ -36,6 +36,7 @@ import { businessTreeSnapshot } from '@/modules/development-automation/infrastru
 import { createFileAutomationWorkspaceEffectsFactory } from '@/modules/development-automation/infrastructure/local/fileAutomationWorkspaceEffects'
 import { createFileRepositoryBaselineEffectsFactory } from '@/modules/development-automation/infrastructure/local/fileRepositoryBaselineEffects'
 import { ExecutionContractService } from '@/modules/execution-contract/application/executionContractService'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import { composeEventCenter, standaloneEventCenterSelections } from './eventCenter'
 import { standaloneDigitalEmployeeSelections } from './digitalEmployeeSelections'
 import { legacyShapedReactionExecution } from './legacyShapedReactionExecution'
@@ -636,6 +637,7 @@ export async function createRfc628Runtime(
         },
       },
     },
+    processFactChanges: NO_PROCESS_FACT_CHANGES,
   })
   const runtime = module.runtime!
 

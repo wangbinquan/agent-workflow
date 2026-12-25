@@ -1826,6 +1826,21 @@
       "file": "packages/backend/tests/architecture/rfc629-shared-program-guards.test.ts",
       "id": "rfc629-shared-program-guards",
       "keep": {
+        "also": [
+          "a-resource-is-written-through-one-participant",
+          "a-table-belongs-to-one-context",
+          "an-invalid-workflow-is-refused",
+          "asynchronous-work-is-awaited",
+          "composition-only-assembles",
+          "module-layers-depend-inward",
+          "no-external-effect-inside-a-transaction",
+          "node-run-order-is-seq",
+          "node-runs-one-insert-site",
+          "one-atomic-apply",
+          "one-storage-semantics-on-both-engines",
+          "one-task-ownership-authority",
+          "status-changes-go-through-the-state-machine"
+        ],
         "invariant": "guards-prove-they-bite",
         "kind": "lasting"
       },
@@ -5917,6 +5932,6 @@
       "statement": "单二进制自带它运行要读的文件与子程序入口，从源码运行与从二进制运行取到同一份。"
     }
   ],
-  "note": "Every architecture guard on disk has exactly one row here; rfc317-architecture-ledgers compares both directions. corpusScanner, minCorpusFiles, assertsAbsence and negativeFixture are what tests/architecture/census.ts computes from the file, compared by rfc317-guard-corpus-floor and rfc317-guard-negative-fixture. keep says why the guard stays (RFC-733 design 1.4, RFC-294 design 13.6): a lasting guard names one entry of invariants, a temporary one what it protects, the one condition that retires it (pathGone, countZero in counts.json, rfcDone in design/plan.md) and what takes over.",
+  "note": "Every architecture guard on disk has exactly one row here; rfc317-architecture-ledgers compares both directions. corpusScanner, minCorpusFiles, assertsAbsence and negativeFixture are what tests/architecture/census.ts computes from the file, compared by rfc317-guard-corpus-floor and rfc317-guard-negative-fixture. keep says why the guard stays (RFC-733 design 1.4, RFC-294 design 13.6): a lasting guard names one entry of invariants, and under also the others that the same scan holds, a temporary one what it protects, the one condition that retires it (pathGone, countZero in counts.json, rfcDone in design/plan.md) and what takes over.",
   "schemaVersion": 2
 }

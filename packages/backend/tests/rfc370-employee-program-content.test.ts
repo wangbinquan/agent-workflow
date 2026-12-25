@@ -11,6 +11,7 @@ import { developmentEmployeeTypePackage } from '@/modules/development-automation
 import type { ExecutionContractParticipant } from '@/modules/execution-contract/public/types'
 import { createDigitalEmployeeAuthoringPersistence } from '@/modules/digital-employee/infrastructure/authoringStore'
 import { sha256Hex } from '@/platform/contracts/hash'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import { standaloneDigitalEmployeeSelections } from './helpers/digitalEmployeeSelections'
 
 const roots: string[] = []
@@ -81,6 +82,7 @@ describeEachProvider('RFC-370 selected employee program content', (harness) => {
         executionContracts,
         connectionCatalog: { resolve: async () => null },
         id: () => `selected-program-${++ordinal}`,
+        processFactChanges: NO_PROCESS_FACT_CHANGES,
       })
       const typeRef = (
         JSON.parse(developmentEmployeeTypePackage.descriptorJson) as {

@@ -32,6 +32,7 @@ import { eq } from 'drizzle-orm'
 import type { CallList } from '@/modules/run-observability/application/ports/callStore'
 import { createCallRecorder } from '@/modules/run-observability/application/recordCalls'
 import { createCallPersistence } from '@/modules/run-observability/infrastructure/callPersistence'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
@@ -293,7 +294,12 @@ describeEachProvider('RFC-630 call store', (harness) => {
   test('the recorder stores an unattributed model as a row named "" and a call without usage with no row', async () => {
     const db = harness.db
     const store = createCallPersistence(db)
-    const calls = createCallRecorder({ store, prices: { line: async () => [] }, clock: () => T0 })
+    const calls = createCallRecorder({
+      store,
+      prices: { line: async () => [] },
+      clock: () => T0,
+      changes: NO_PROCESS_FACT_CHANGES,
+    })
     const start = {
       purpose: 'task' as const,
       taskId: 'tr',

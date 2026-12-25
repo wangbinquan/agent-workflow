@@ -13,10 +13,7 @@ import {
   effectiveE2eRetryBackoffMs,
 } from '@/platform/background/daemonCadence'
 import { retryAttemptCap } from '@/platform/contracts/retryAttemptCap'
-import {
-  NO_PROCESS_FACT_CHANGES,
-  type ProcessFactChangeSink,
-} from '@/platform/contracts/processFactChanges'
+import type { ProcessFactChangeSink } from '@/platform/contracts/processFactChanges'
 
 import type { EventCenterParticipant } from '@/modules/event-center/public/participants'
 import type { EventObservationInput } from '@/modules/event-center/public/types'
@@ -382,9 +379,9 @@ export interface DigitalEmployeeRuntimeServiceDependencies {
   /**
    * RFC-633 §2.3 / D7: told after an outbox entry of a case was settled. A case's lifecycle
    * transition reaches the event center only through its outbox, so the statistics hear about it
-   * once it has been published. Absent: nobody listens.
+   * once it has been published.
    */
-  readonly processFactChanges?: ProcessFactChangeSink
+  readonly processFactChanges: ProcessFactChangeSink
 }
 
 export interface DigitalEmployeeReactionExecutionWiring {
@@ -585,7 +582,7 @@ export class DigitalEmployeeRuntimeService {
     this.#id = deps.id ?? ulid
     this.#workerId = deps.workerId ?? `digital-employee-${ulid()}`
     this.#outboxLeaseMs = deps.outboxLeaseMs ?? effectiveE2eLeaseMs(60_000)
-    this.#factChanges = deps.processFactChanges ?? NO_PROCESS_FACT_CHANGES
+    this.#factChanges = deps.processFactChanges
     for (const codec of deps.runtimeCodecs) {
       if (this.#codecs.has(codec.typeId)) {
         throw new Error(`duplicate employee runtime codec: ${codec.typeId}`)

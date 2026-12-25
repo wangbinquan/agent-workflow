@@ -14,6 +14,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import { createRuntimeSessionLeaseOperations } from '@/modules/task-execution/infrastructure/runtimeSessionLeaseOperations'
 import { composeRunObservationCalls } from '@/modules/run-observability/composition/runObservation'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import { sqliteMemoryInjectionQueries } from './helpers/memoryInjection'
 import { composeRuntimeRegistryOperations } from './helpers/runtimeRegistryComposition'
 import { runNode } from '@/modules/task-execution/application/taskAgentRun'
@@ -238,7 +239,11 @@ describeEachProvider('RFC-370 Task startup inventory stream', (harness) => {
               activeUsers: o2Ports(db).memberAdmission.activeUsers,
               recoveryEvents: o2Ports(db).recoveryEvents,
             }),
-            observationInvocations: composeRunObservationCalls(db),
+            observationInvocations: composeRunObservationCalls(
+              db,
+              Date.now,
+              NO_PROCESS_FACT_CHANGES,
+            ),
             memoryInjectionQueries: sqliteMemoryInjectionQueries(db),
             runtimeRegistry: composeRuntimeRegistryOperations(db),
             runtimeSessionLeases: createRuntimeSessionLeaseOperations(db),

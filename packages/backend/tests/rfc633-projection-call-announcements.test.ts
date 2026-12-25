@@ -195,6 +195,7 @@ describe('RFC-633 the call recorder tells the statistics what changed', () => {
     const plain = createCallRecorder({
       store: memoryCalls(log).store,
       prices: { line: async () => [] },
+      changes: NO_PROCESS_FACT_CHANGES,
     })
     await plain.accept(start('call-4', 'task-4'))
     await plain.usage('call-4', usage(1))

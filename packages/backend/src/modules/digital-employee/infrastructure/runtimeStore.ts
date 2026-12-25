@@ -343,19 +343,19 @@ export interface RuntimePersistenceOptions {
   readonly reactionAdmission?: (tx: PersistenceDb) => ReactionExecutionAdmissionParticipantV1
   /**
    * RFC-633 §2.3 / D7: told after a committed write of a case's rounds, metering receipts,
-   * members or owner — none of them carries an event. Absent: nobody listens.
+   * members or owner — none of them carries an event. `NO_PROCESS_FACT_CHANGES`: nobody listens.
    */
-  readonly processFactChanges?: ProcessFactChangeSink
+  readonly processFactChanges: ProcessFactChangeSink
 }
 
 export function createRuntimePersistence(
   db: PersistenceDb,
-  options: RuntimePersistenceOptions = {},
+  options: RuntimePersistenceOptions,
 ): RuntimeCasePersistence {
   const session = databaseSessionFor(db)
   const engine = session.engine
   const maxEmployeeOutcomeGroups = 50_000
-  const factChanges = options.processFactChanges ?? NO_PROCESS_FACT_CHANGES
+  const factChanges = options.processFactChanges
   /** RFC-633 D8: announced once the write's transaction commits (now, outside one). */
   const caseFactsChanged = (handle: object, caseId: string): void => {
     if (factChanges === NO_PROCESS_FACT_CHANGES) return

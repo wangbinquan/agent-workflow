@@ -18,6 +18,7 @@ import type {
 } from '@/modules/digital-employee/domain/runtimeModel'
 import { createEmployeeInputUploadPersistence } from '@/modules/digital-employee/infrastructure/inputUploadStore'
 import { createRuntimePersistence } from '@/modules/digital-employee/infrastructure/runtimeStore'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import { describeEachProvider } from './helpers/eachProvider'
 
 const NOW = 1_700_000_000_000
@@ -111,7 +112,7 @@ async function codeOf(fn: () => Promise<unknown>): Promise<string | undefined> {
 describeEachProvider('RFC-359 W4-D7b —— Digital Employee 运行时案件持久化', (harness) => {
   test('createCase：一笔事务落案件 / 上下文 / 外部主体绑定 / 生命周期 outbox，上传认领改 pending 为 claimed', async () => {
     const db = harness.db
-    const store = createRuntimePersistence(db)
+    const store = createRuntimePersistence(db, { processFactChanges: NO_PROCESS_FACT_CHANGES })
     const uploads = createEmployeeInputUploadPersistence(db)
     const upload = await uploads.create({
       actorUserId: 'owner-1',
@@ -208,7 +209,9 @@ describeEachProvider('RFC-359 W4-D7b —— Digital Employee 运行时案件持�
   })
 
   test('计量：同 sourceRef 只记一次，revision 随生效递增；成员替换在同一事务改 owner 并返回变更前受众', async () => {
-    const store = createRuntimePersistence(harness.db)
+    const store = createRuntimePersistence(harness.db, {
+      processFactChanges: NO_PROCESS_FACT_CHANGES,
+    })
     const id = `case_${ulid()}`
     await seedCase(store, id)
     const memberA = await seedUser(harness.db)
@@ -261,7 +264,9 @@ describeEachProvider('RFC-359 W4-D7b —— Digital Employee 运行时案件持�
   })
 
   test('分页：视图 facets、成员制 mine / shared、终态目录状态、大小写不敏感搜索、游标', async () => {
-    const store = createRuntimePersistence(harness.db)
+    const store = createRuntimePersistence(harness.db, {
+      processFactChanges: NO_PROCESS_FACT_CHANGES,
+    })
     const employeeId = `employee_${ulid()}`
     const owner = `owner_${ulid()}`
     const member = await seedUser(harness.db)
@@ -426,7 +431,9 @@ describeEachProvider('RFC-359 W4-D7b —— Digital Employee 运行时案件持�
   })
 
   test('反应轮次：投递去重与合并、建轮次（CAS）、跑、重试、结算翻案件状态并入队生命周期事件', async () => {
-    const store = createRuntimePersistence(harness.db)
+    const store = createRuntimePersistence(harness.db, {
+      processFactChanges: NO_PROCESS_FACT_CHANGES,
+    })
     const id = `case_${ulid()}`
     await seedCase(store, id)
     const delivery = (deliveryId: string, eventId: string) => ({

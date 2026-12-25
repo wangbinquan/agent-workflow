@@ -12,7 +12,6 @@ import {
 import { waitOrAborted } from '@/platform/background/interruptibleWait'
 import { ConflictError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { createLogger } from '@/platform/logging/logger'
-import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import { applicationWorkAbortCause } from '@/platform/contracts/applicationWork'
 import {
   ConfigPatchSchema,
@@ -59,7 +58,7 @@ export function createWorkgroupTaskRoomCommands(
 ): WorkgroupTaskRoomCommands {
   const now = dependencies.now ?? Date.now
   const nextId = dependencies.id ?? nextRoomRowId
-  const factChanges = dependencies.processFactChanges ?? NO_PROCESS_FACT_CHANGES
+  const factChanges = dependencies.processFactChanges
   /**
    * RFC-633 §2.3: a committed room write changed the task's facts (messages, assignments, gates,
    * roster); none of them carries a committed event, so the statistics hear it here — after the

@@ -111,6 +111,7 @@ import {
 import { createFileAutomationWorkspaceEffectsFactory } from '@/modules/development-automation/infrastructure/local/fileAutomationWorkspaceEffects'
 import { createFileRepositoryBaselineEffectsFactory } from '@/modules/development-automation/infrastructure/local/fileRepositoryBaselineEffects'
 import { composeDevelopmentEmployeeStores } from '@/bootstrap/developmentEmployeeStores'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 import { createTestRepositoryPublicationTransport } from './helpers/taskExecutionTestTopology'
 
@@ -961,6 +962,7 @@ async function runDigitalEmployeeSystemMockJourney(
       reactionExecution: legacyShapedReactionExecution(execution),
       platformWorkItems: platform,
     },
+    processFactChanges: NO_PROCESS_FACT_CHANGES,
   })
   // 从内置包的 descriptor **派生**，不手抄修订号。
   // 这条测试本来写死 `revision: 6`，内置包升到 7 之后它就红在

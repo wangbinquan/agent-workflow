@@ -26,6 +26,7 @@ import {
   createFileFusionWorkspaceEffects,
 } from '@/modules/source-control/composition'
 import { composeRunObservationCalls } from '@/modules/run-observability/composition/runObservation'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import { createRuntimeSessionLeaseOperations } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import { composeMemoryInjectionQueriesFor } from '@/modules/memory/composition'
 import { composeLocalTaskRunSelection } from '@/modules/task-execution/composition/localTaskRunSelection'
@@ -134,6 +135,13 @@ export function taskBundleInput(
     tasksList: testTasksListRealtimeTopic(),
     ...epoch2RuntimeTestPorts(db),
     db,
+    // Run observation is not part of this bundle: nobody hears of a change, and a deletion and an archive have no
+    // statistics to see to.
+    statistics: {
+      factChanges: NO_PROCESS_FACT_CHANGES,
+      deletion: { deletedInTx: async () => {}, afterDeletedCommit: () => {} },
+      archive: { notReadyRoots: async () => new Set(), markArchivedInTx: async () => {} },
+    },
     terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     appHome,
     // RFC-710: the profile's lease table, as the application hands it down.
@@ -157,7 +165,7 @@ export function taskBundleInput(
     },
     observation: {
       workspacePresence: createFileWorkspacePresenceQueries(),
-      observationCalls: composeRunObservationCalls(db),
+      observationCalls: composeRunObservationCalls(db, Date.now, NO_PROCESS_FACT_CHANGES),
       runtimeSessionLeases: createRuntimeSessionLeaseOperations(db),
     },
     resources: {
