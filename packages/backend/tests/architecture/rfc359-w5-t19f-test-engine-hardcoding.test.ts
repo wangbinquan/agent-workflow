@@ -173,6 +173,8 @@ export const TEST_ENGINE_HARDCODING_DEBT: readonly string[] = [
   'migration-0256-rfc371-observation-v2.test.ts: 2', // migration-chain
   'migration-0257-rfc370-v2-retire-host-execution.test.ts: 2', // migration-chain
   'migration-freeze.ts: 1', // frozen-migration-revision
+  // The old installation is one SQLite file here; the same questions after an upgrade from a server stand beside it.
+  'migration-trace-grouped-rows.test.ts: 1', // real-file-database
   'opencode-session-walk.test.ts: 1', // real-file-database
   // RFC-398 design §7.5: delete a seed from the actual historical SQLite file and prove its coverage report rejects it.
   'release-upgrade-matrix-negative-seed.test.ts: 1', // real-file-database

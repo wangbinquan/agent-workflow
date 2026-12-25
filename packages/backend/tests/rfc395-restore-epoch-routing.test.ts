@@ -7,6 +7,7 @@ import {
   readFileSync,
   writeFileSync,
   existsSync,
+  renameSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -29,6 +30,8 @@ import { coldRestoreForTest, doorPayloadCheck } from './helpers/restoreOperation
 import { liveSqlitePath, publishLiveSqlitePointer } from './helpers/restoreLiveHome'
 import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { workflowFixture, readWorkflowFixtures } from './helpers/model'
+import type { DecodedSourceRow } from '@/platform/persistence/migration/sourceTypes'
+import { frozenValues } from './helpers/rfc395V2/frozenValues'
 import { loadFrozenEpoch1History } from '@/platform/persistence/migration/epoch1/bundle'
 import { LEGACY_MIGRATION_HASHES } from '@/platform/persistence/migration/epoch1/journalAliases'
 import { readDbMigrationIdentity } from '@/platform/persistence/migration/legacy/backupManifest'
@@ -230,6 +233,43 @@ test('AC-7 an epoch-1 SQLite backup restores through the production entry over a
     source.$client
       .query('INSERT INTO workflows (id, name, definition) VALUES (?, ?, ?)')
       .run('backup-workflow', 'backup', definition)
+    // One more folder than is read of a table at a time, so that the last one lies in a second part.
+    const folders = Array.from({ length: 501 }, (_, n) => `folder-${1000 + n}`)
+    const insert = (table: string, rows: readonly DecodedSourceRow[]) => {
+      const columns = Object.keys(rows[0]!)
+      const statement = source.$client.query(
+        `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`,
+      )
+      source.$client.transaction(() => {
+        for (const row of rows)
+          statement.run(
+            ...(Object.values(row).map((v) => (v === true ? 1 : v === false ? 0 : v)) as never[]),
+          )
+      })()
+    }
+    insert(
+      'tasks',
+      ['backup-task', 'other-task'].map((id) =>
+        frozenValues('tasks', {
+          id,
+          workflow_id: 'backup-workflow',
+          workflow_snapshot: definition,
+          status: 'done',
+          inputs: '{}',
+        }),
+      ),
+    )
+    const asked = [
+      ['backup-task', folders[0]!],
+      ['backup-task', folders.at(-1)!],
+      ['other-task', 'folder-1'],
+    ] as const
+    insert(
+      'task_space_nodes',
+      [...folders.map((path) => ['backup-task', path] as const), asked[2]].map(
+        ([task_id, node_path]) => frozenValues('task_space_nodes', { task_id, node_path }),
+      ),
+    )
     source.$client.exec('PRAGMA wal_checkpoint(TRUNCATE)')
     source.$client.close()
     writeManifest(artifact, {
@@ -260,6 +300,45 @@ test('AC-7 an epoch-1 SQLite backup restores through the production entry over a
     expect(readdirSync(runs).map(kept)).toEqual([true])
     await application.verify({ operationId: planned.operationId })
     await application.complete({ operationId: planned.operationId })
+
+    // RFC-739: what became of a row of the backup can still be asked. A folder of a task is converted with its task and has no
+    // receipt of its own, so the backup is opened again; so it is for a replay, here of a row that never was.
+    const questions = [
+      ...asked.map(([task, folder]) => ['task_space_nodes', [task, folder], false] as const),
+      ['tasks', ['never-existed'], true] as const,
+    ]
+    const answers = async (home: string) => {
+      const installation = localEpochSwitch({
+        appHome: home,
+        config: resolveConfigurationValue({}),
+        env: process.env,
+      })
+      const answered = []
+      for (const [table, key, replay] of questions)
+        answered.push(
+          await installation.trace({
+            operationId: planned.operationId,
+            table,
+            key: key.map((value) => ({ type: 'text' as const, value })),
+            replay,
+          }),
+        )
+      return answered
+    }
+    const became = await answers(appHome)
+    expect(became).toMatchObject([
+      ...asked.map(([task]) => ({
+        proof: 'group-unit',
+        class: 'converted',
+        unit: { groups: { first: task, last: task } },
+      })),
+      { proof: 'not-found', targets: [] },
+    ])
+    // The folder of the installation may get another name later; the backup lies in it and is found there.
+    const moved = join(root, 'moved-home')
+    renameSync(appHome, moved)
+    expect(await answers(moved)).toEqual(became)
+    renameSync(moved, appHome)
 
     const pointer = readGenerationPointerV2(pointerPath)
     expect(pointer.payload.role).toBe('restored')

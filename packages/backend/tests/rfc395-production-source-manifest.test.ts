@@ -202,6 +202,18 @@ async function runCase(
           ),
         ).toHaveLength(0)
         await runAndVerify(c.options, plan)
+        // RFC-739: the operator said once, for this run, that the source was born on PostgreSQL. What became of a row is asked
+        // from any shell later, and reads the source again without being told a second time.
+        const { AGENT_WORKFLOW_SOURCE_BORN_ON_POSTGRESQL: said, ...env } = c.env
+        expect(said).toBe('1')
+        expect(
+          await localEpochSwitch({ ...c.options, env }).trace({
+            operationId: plan.operationId,
+            table: 'users',
+            key: [{ type: 'text', value: 'never-existed' }],
+            replay: true,
+          }),
+        ).toMatchObject({ proof: 'not-found', targets: [] })
         expect(await c.source.fingerprint()).toEqual(before)
         expect(readGenerationPointerV2(c.pointerPath).payload).toMatchObject({
           provider: 'postgresql',

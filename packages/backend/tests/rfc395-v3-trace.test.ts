@@ -540,53 +540,61 @@ describeV3Providers(
     test('overlapping groups require retained-source membership, and replay is explicit', async () => {
       const f = await fixture(h)
       await f.sink.open(f.binding)
-      const first = unit('group-1', 'a')
-      await f.sink.commitUnit(
-        sealUnit({
-          ...first,
-          receipt: {
-            ...first.receipt,
-            unit: {
-              kind: 'group',
-              rule: 'fixture',
-              index: 0,
-              firstGroup: 'group-a',
-              lastGroup: 'group-a',
+      const { sources } = unit('group-1', 'a').receipt
+      // The second unit of a rule had no group; another rule has units with the same keys, but groups its rows by its own column.
+      const groups = [
+        ['group-0', 'x', 'fixture', 0, null],
+        ['group-1', 'a', 'fixture', 1, 'group-a'],
+        ['group-2', 'b', 'fixture', 2, 'group-b'],
+        ['group-3', 'c', 'other', 0, 'group-a'],
+      ] as const
+      for (const [id, key, rule, index, group] of groups) {
+        const sealed = unit(id, key)
+        await f.sink.commitUnit(
+          sealUnit({
+            ...sealed,
+            receipt: {
+              ...sealed.receipt,
+              unit: { kind: 'group', rule, index, firstGroup: group, lastGroup: group },
+              sources,
+            },
+          }),
+        )
+      }
+      const asked: string[] = []
+      const ask = (
+        groupOf: { readonly [rule: string]: string },
+        unitSources = f.meta.unitSources,
+      ) =>
+        createMigrationTraceQuery({
+          meta: { ...f.meta, unitSources },
+          sourceProbe: {
+            async groupKeys({ rule }) {
+              asked.push(rule)
+              return [groupOf[rule]!]
             },
           },
-        }),
-      )
-      const second = unit('group-2', 'b')
-      await f.sink.commitUnit(
-        sealUnit({
-          ...second,
-          receipt: {
-            ...second.receipt,
-            unit: {
-              kind: 'group',
-              rule: 'fixture',
-              index: 1,
-              firstGroup: 'group-b',
-              lastGroup: 'group-b',
-            },
-            sources: first.receipt.sources,
-          },
-        }),
-      )
-      const trace = createMigrationTraceQuery({
-        meta: f.meta,
-        sourceProbe: {
-          async groupKeys() {
-            return ['group-a']
-          },
-        },
-      })
-      const result = await trace({
-        operationId: h.operationId,
-        table: 'maintenance_state',
-        key: [canonicalValue('a')],
-      })
+        })({
+          operationId: h.operationId,
+          table: 'maintenance_state',
+          key: [canonicalValue('a')],
+        })
+      const result = await ask({ fixture: 'group-a', other: 'elsewhere' })
       expect(result).toMatchObject({ proof: 'group-unit', unit: { unitId: 'group-1' } })
+      // Every answer opens the retained source, and an installation has a unit for each of its tasks: one answer serves a rule.
+      expect(asked).toEqual(['fixture', 'other'])
+      // A unit without a group is passed over and does not end the search. The store hands it out last; here it comes first.
+      const backwards: typeof f.meta.unitSources = async (input) =>
+        [...(await f.meta.unitSources(input))].reverse()
+      expect(await ask({ fixture: 'group-a', other: 'elsewhere' }, backwards)).toMatchObject({
+        proof: 'group-unit',
+        unit: { unitId: 'group-1' },
+      })
+      // Two units that both had the row prove neither.
+      expect(await ask({ fixture: 'group-a', other: 'group-a' })).toMatchObject({
+        proof: 'not-found',
+        unit: null,
+      })
       const replayed: MigrationTraceResult = { ...result, proof: 'replay' }
       let calls = 0
       const fallback = createMigrationTraceQuery({

@@ -235,6 +235,8 @@ export const MIGRATION_TIER_PATTERNS: readonly RegExp[] = Object.freeze([
   /^packages\/backend\/tests\/rfc625-source-manifest-native\.test\.ts$/,
   // RFC-739: a hosted job's journal, lock and shared pool in its own target (a pure-PostgreSQL gated suite).
   /^packages\/backend\/tests\/rfc739-switch-postgresql\.test\.ts$/,
+  // `db migration trace` asked after a real automatic upgrade, on both engines.
+  /^packages\/backend\/tests\/migration-trace-grouped-rows\.test\.ts$/,
   /^packages\/backend\/tests\/rfc349-postgresql-logical-target-finalization\.test\.ts$/,
   /^packages\/backend\/tests\/rfc349-database-migration-coordinator\.integration\.test\.ts$/,
   // RFC-712: the real provider switch built on the coordinator harness above (a pure-PostgreSQL gated suite).

@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { readSourceTable } from '@/platform/persistence/migration/conversion/readSource'
 import { resolveContributions } from '@/platform/persistence/migration/conversion/plan'
 import { encodeMigrationKey } from '@/platform/persistence/migration/conversion/migrationKey'
+import type { BootUpgradeFacts } from '@/platform/persistence/migration/conversion/bootUpgradeFacts'
 import { explainSourceRow } from '@/platform/persistence/migration/conversion/trace'
 import type {
   FreezeContentManifest,
@@ -39,6 +40,8 @@ export function createEpochTrace(
       body: (frozen: {
         readonly source: FrozenSourceHandle
         readonly recorded: EpochRecordedFiles
+        /** What the old release left to be done at its next start; rules of the run depend on it. */
+        readonly bootUpgradeFacts: BootUpgradeFacts | undefined
       }) => Promise<T>,
     ) => {
       const operation = await deps.journal.read(run.operationId)
@@ -70,6 +73,7 @@ export function createEpochTrace(
           pointerPath: join(root, name),
         }
       }
+      // Whoever explains a run reads the source the way that run read it, however they were started themselves.
       const { resolution } = run.conversionPlan
       const source = await deps.sourceFor(operation).freeze({
         location,
@@ -90,7 +94,17 @@ export function createEpochTrace(
         },
       })
       try {
-        return await body({ source, recorded })
+        const facts = await deps.journal.readArtifact(
+          run.operationId,
+          `runs/${run.runId}/frozen/boot-upgrade-facts.json`,
+        )
+        return await body({
+          source,
+          recorded,
+          bootUpgradeFacts: facts
+            ? (JSON.parse(Buffer.from(facts).toString('utf8')) as BootUpgradeFacts)
+            : undefined,
+        })
       } finally {
         await source.close()
       }
@@ -98,10 +112,9 @@ export function createEpochTrace(
     return createMigrationTraceQuery({
       meta,
       sourceProbe: {
-        async groupKeys(query) {
-          if (query.unit.kind !== 'group') return []
-          const unit = query.unit
+        groupKeys(query) {
           return withSource(query.run, async ({ source }) => {
+            // By what a rule groups its rows does not depend on the facts of the old release's next start.
             const rule = resolveContributions({
               preflight: source.preflight,
               preUpgradePreflight: source.preUpgrade?.preflight,
@@ -109,7 +122,7 @@ export function createEpochTrace(
               contributions: material.contributions,
             }).rules.find(
               (rule) =>
-                rule.ref.id === unit.rule && (rule.sourcePhase ?? 'current') === query.sourcePhase,
+                rule.ref.id === query.rule && (rule.sourcePhase ?? 'current') === query.sourcePhase,
             )
             if (rule?.unit.kind !== 'group') return []
             const column =
@@ -163,7 +176,8 @@ export function createEpochTrace(
       },
       replay: {
         replay(query) {
-          return withSource(query.run, async ({ source, recorded }) => {
+          return withSource(query.run, async (frozen) => {
+            const { source, recorded, bootUpgradeFacts } = frozen
             const bytes = await deps.journal.readArtifact(
               query.operationId,
               `runs/${query.run.runId}/frozen/content-manifest.json`,
@@ -195,6 +209,7 @@ export function createEpochTrace(
                 candidateBuild: query.run.conversionPlan.candidateBuild,
                 sourceBackupId: query.run.conversionPlan.sourceBackupId,
                 contentManifestDigest: query.run.conversionPlan.contentManifestDigest,
+                bootUpgradeFacts,
                 operatorDecisions: query.run.conversionPlan.operatorDecisions,
                 ...(resolution
                   ? { resolution, settlements: query.run.conversionPlan.settlements ?? [] }

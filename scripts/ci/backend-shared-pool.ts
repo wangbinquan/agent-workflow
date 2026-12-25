@@ -1474,7 +1474,7 @@ export const SQLITE_INMEMORY_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc683-clarify-answer-chain-application-boundary.test.ts',
 ] as const)
 
-/** AST-verified SQLite / dual-engine application batch pool (1472 files). */
+/** AST-verified SQLite / dual-engine application batch pool (1473 files). */
 export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/admin-only-gate.test.ts',
   'packages/backend/tests/agent-depends-on-cascade-guard.test.ts',
@@ -1624,6 +1624,7 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/memory-service-patch.test.ts',
   'packages/backend/tests/memory-service.test.ts',
   'packages/backend/tests/memory-summary-output-lang.test.ts',
+  'packages/backend/tests/migration-trace-frozen-source.test.ts',
   'packages/backend/tests/module-contract-code-capability.test.ts',
   'packages/backend/tests/module-contract-collaboration.test.ts',
   'packages/backend/tests/module-contract-development-automation.test.ts',
@@ -3000,7 +3001,7 @@ export const SQLITE_APP_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc690-ci-zero-loss-consolidation.test.ts',
 ] as const)
 
-/** AST-verified zero-PG subset of SQLITE_INMEMORY ∪ SQLITE_APP (638 files). */
+/** AST-verified zero-PG subset of SQLITE_INMEMORY ∪ SQLITE_APP (639 files). */
 export const PURE_SQLITE_UNIT_BATCH_FILES = Object.freeze([
   'packages/backend/tests/api-contract-coverage.test.ts',
   'packages/backend/tests/api-contract.test.ts',
@@ -3061,6 +3062,7 @@ export const PURE_SQLITE_UNIT_BATCH_FILES = Object.freeze([
   'packages/backend/tests/log.test.ts',
   'packages/backend/tests/mcp-probe-stdio-integration.test.ts',
   'packages/backend/tests/memory-distill-timeout-wiring.test.ts',
+  'packages/backend/tests/migration-trace-frozen-source.test.ts',
   'packages/backend/tests/module-contract-digital-employee.test.ts',
   'packages/backend/tests/module-contract-execution-contract.test.ts',
   'packages/backend/tests/module-contract-system-operations.test.ts',

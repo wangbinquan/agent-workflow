@@ -97,11 +97,7 @@ export function composeLocalEpochSwitchDependencies(
     databases,
     sqliteTarget: installationSqliteTarget(appHome),
   })
-  const postgresqlArchive = createInstallationArchive({
-    appHome,
-    env,
-    automatic: automatic !== null,
-  })
+  const archive = (automatic: boolean) => createInstallationArchive({ appHome, env, automatic })
   // RFC-626 §4.4: in one pass the execution step takes the listing of the plan step as it is.
   const content = createContentInventoryAdapter({ objects: null, handOver: automatic !== null })
   const oldBackups = createOldBackups({ download: null })
@@ -123,7 +119,7 @@ export function composeLocalEpochSwitchDependencies(
     sourceFor,
     backup: createEpochBackupAdapter({ artifacts: createBackupArtifactLookup(journal) }),
     targetEvidence,
-    postgresqlArchive,
+    postgresqlArchive: archive(automatic !== null),
     content,
     target: createTargetGenerationPort({
       receiptStorage: 'operation-root',
@@ -166,12 +162,14 @@ export function composeLocalEpochSwitchDependencies(
     restoreFiles: createEpochRestoreFiles({ appHome }),
     measureCapacity: createCapacityMeasurement(databases),
     resolveEmptyTables: createEmptyTableProof(databases),
+    // A run that was converted had shown its archive, or had been told that there is none; whoever asks about it later is not
+    // asked for that again.
     trace: createEpochTrace(material, {
       journal,
       sourceFor,
       content,
       materializeBackup: oldBackups.materializeBackup,
-      postgresqlArchive,
+      postgresqlArchive: archive(true),
     }),
     // What only a hosted job or a test decides.
     newOperationId: undefined,

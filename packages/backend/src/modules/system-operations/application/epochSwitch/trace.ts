@@ -73,20 +73,21 @@ export function createMigrationTraceQuery(deps: {
         proof = 'unit-range'
       }
       if (!matched && deps.sourceProbe) {
+        const { sourceProbe } = deps
+        // An answer opens the old database, and a rule has a unit for every task there ever was: it is asked once for the rule.
+        const asked = new Map<string, Promise<readonly string[]>>()
+        const groupsBy = (rule: string) => {
+          const keys = asked.get(rule) ?? sourceProbe.groupKeys({ ...source, run, rule })
+          asked.set(rule, keys)
+          return keys
+        }
         const groups: MigrationUnitSource[] = []
         for (const range of ranges) {
-          if (range.unit.kind !== 'group') continue
-          const keys = await deps.sourceProbe.groupKeys({ ...source, run, unit: range.unit })
-          if (
-            keys.some(
-              (key) =>
-                range.unit.kind === 'group' &&
-                range.unit.firstGroup !== null &&
-                range.unit.lastGroup !== null &&
-                compare(key, range.unit.firstGroup) >= 0 &&
-                compare(key, range.unit.lastGroup) <= 0,
-            )
-          )
+          const { unit } = range
+          if (unit.kind !== 'group' || unit.firstGroup === null || unit.lastGroup === null) continue
+          const { firstGroup, lastGroup } = unit
+          const keys = await groupsBy(unit.rule)
+          if (keys.some((key) => compare(key, firstGroup) >= 0 && compare(key, lastGroup) <= 0))
             groups.push(range)
         }
         if (groups.length === 1) {

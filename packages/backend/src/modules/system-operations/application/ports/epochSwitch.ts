@@ -22,7 +22,6 @@ import type {
   SourcePhase,
   TableReceipt,
   TargetRef,
-  UnitRef,
 } from '@/platform/persistence/migration/conversion/types'
 import type { PreparedConversion } from '@/platform/persistence/migration/conversion/engine'
 import type { ReferenceKeepPolicy } from '@/platform/persistence/migration/conversion/rule'
@@ -407,8 +406,9 @@ export interface MigrationMetaReadPort {
   ): Promise<(ReceiptExport & { readonly bytes: Uint8Array | null }) | null>
 }
 export interface TraceSourceProbePort {
+  /** The groups a rule put a row of the source into. */
   groupKeys(
-    input: MigrationSourceKey & { readonly run: MigrationRun; readonly unit: UnitRef },
+    input: MigrationSourceKey & { readonly run: MigrationRun; readonly rule: string },
   ): Promise<readonly string[]>
 }
 export interface TraceReplayPort {
