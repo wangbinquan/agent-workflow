@@ -309,26 +309,40 @@ describeEachProvider('RFC-370 a workgroup goes on after a restart', (harness) =>
 
       // The same with a hand-over in the middle of the leader's turn. Nobody can say whether a merge that was under way
       // has been applied, so the task waits for a person, and the tester works on. The removal of the workspace is written
-      // down on SQLite only (`rfc370-isolation-cleanup-context.test.ts`): without a record nothing is in doubt.
+      // down on SQLite only (`rfc370-isolation-cleanup-context.test.ts`): without a record nothing is in doubt. Nor is it
+      // while the service still takes the snapshot of what the leader left: the task's files are as they were, and the next
+      // service takes the snapshot again and merges it by itself.
       if (crash)
-        for (const at of ['merge', 'discard'])
+        for (const at of ['snapshot', 'merge', 'discard'])
           test(`a member goes on reading after a service that ended at the ${at} of the leader's turn`, async () => {
             const spec = workgroup('leader_worker', ['lead', 'tester'], [], talking)
             await withRestartScene(harness, hostedDeployment, spec, async (f) => {
               const { first, tester } = await untilTesterReads(f)
               const held = f.deployed.holdCommand(new RegExp(`^${at}`))
+              if (at === 'snapshot') await write(f, 1 - tester, { 'plan.md': 'the plan\n' })
               f.work.finish(1 - tester, allDone)
               await held.reached
+              // The snapshot that ends the turn, not one before it: the leader has answered, and nothing is merged yet.
+              if (at === 'snapshot')
+                expect(
+                  (await f.runs(LEADER)).map(({ status, mergeState }) => [status, mergeState]),
+                ).toEqual([['done', 'isolating']])
               await end(first)
-              const inDoubt = at === 'merge' || harness.capabilities.isolation === 'exclusive'
+              const inDoubt =
+                at === 'merge' ||
+                (at === 'discard' && harness.capabilities.isolation === 'exclusive')
               const next = await f.service()
               await (inDoubt ? goesOnByHand(next) : next.start())
-              held.release()
+              // The replaced service gets its snapshot when the case is over: both write the same git ref, and one of
+              // two at the same moment may be refused.
+              if (at !== 'snapshot') held.release()
               await answersTheMessage(f, tester)
               await ends(f)
               // Neither of them was asked again.
               expect(f.work.count()).toBe(2)
               expect(await answers(f)).toHaveLength(1)
+              // What the leader wrote is in the task: the next service merged the leader's files, not the old ones.
+              if (at === 'snapshot') expect(f.inTask('plan.md')).toBe('the plan\n')
             })
           }, 60_000)
 
