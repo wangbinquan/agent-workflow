@@ -49,6 +49,7 @@ import { and, eq, sql } from 'drizzle-orm'
 import * as ulidModule from 'ulid'
 
 import { createAtomicApplyRecovery } from '@/platform/atomic-apply/convergence'
+import { ATOMIC_APPLY_RENEW_EVERY_MS } from '@/platform/atomic-apply/lease'
 import { encodeZip } from '@/platform/content/zip'
 import {
   configureLogger,
@@ -211,6 +212,20 @@ Date.now = function now(): number {
   note('clock')
   return CLOCK_ORIGIN + state.clock++
 }
+// A write renews its claim by a timer in real time, and so does one that a scenario left hanging as "the process is gone".
+// On a machine so slow that a scenario lasted longer than one period, the renewals stood in the recording as further steps
+// (2026-12-25, PostgreSQL at a load of 40 and more). A process that is gone renews nothing. A claim still runs out, but only
+// where a scenario moves its own clock on (`later`).
+const realSetTimeout = globalThis.setTimeout
+globalThis.setTimeout = Object.assign(
+  (run: (...args: unknown[]) => void, delay?: number, ...args: unknown[]) =>
+    realSetTimeout(
+      state.running && delay === ATOMIC_APPLY_RENEW_EVERY_MS ? () => {} : run,
+      delay,
+      ...args,
+    ),
+  realSetTimeout,
+)
 
 function takeHook(call: string, when: Hook['when']): Hook | null {
   const index = state.hooks.findIndex((hook) => hook.call === call && hook.when === when)

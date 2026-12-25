@@ -8,7 +8,7 @@ import { contentRefColumns } from '@/platform/content/contentStore'
 import { first } from '@/platform/persistence/queryHelpers'
 
 import { expect, test } from 'bun:test'
-import { eq } from 'drizzle-orm'
+import { asc, eq } from 'drizzle-orm'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import ts from 'typescript'
@@ -18,6 +18,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import {
   agentFixture,
   clarifyRoundFixture,
+  nodeRunCopiesFixture,
   nodeRunFixture,
   nodeRunOutputFixture,
   patchNodeRunFixture,
@@ -373,6 +374,44 @@ describeEachProvider('RFC-395 II-a A1 model fixtures', (h) => {
         .where(eq(nodeRunSeqAllocations.nodeRunId, 'rollback')),
     ).toEqual([])
     expect(await readNodeRunFixtures(h.db, { id: 'rollback' })).toEqual([])
+  })
+  test('copies of a run are the rows the fixture writes for the same runs one by one, in the order given', async () => {
+    await taskFixture(h.db, task('copied'))
+    const run = (id: string, nodeId: string) =>
+      ({ id, taskId: 'copied', nodeId, status: 'failed', startedAt: 5, retryIndex: 1 }) as const
+    const written = async (
+      rest: (tx: Parameters<typeof nodeRunFixture>[0]) => Promise<unknown>,
+    ) => {
+      const kept: unknown[] = []
+      await expect(
+        h.session.transaction(async (tx) => {
+          await nodeRunFixture(tx, run('first', 'n1'))
+          await rest(tx)
+          const { nodeRuns, nodeRunSelections } = tablesOf(tx)
+          const runs = await tx.select().from(nodeRuns).orderBy(asc(nodeRuns.seq))
+          kept.push(
+            runs.map(({ seq: _drawn, ...row }) => row),
+            await tx.select().from(nodeRunSelections).orderBy(asc(nodeRunSelections.selectedRunId)),
+          )
+          throw new Error('looked')
+        }),
+      ).rejects.toThrow('looked')
+      return kept
+    }
+    const others = [
+      { id: 'z', nodeId: 'n3' },
+      { id: 'a', nodeId: 'n2' },
+    ]
+    const copied = await written((tx) => nodeRunCopiesFixture(tx, 'first', others))
+    expect(copied).toEqual(
+      await written((tx) =>
+        nodeRunFixture(
+          tx,
+          others.map(({ id, nodeId }) => run(id, nodeId)),
+        ),
+      ),
+    )
+    expect((copied[0] as { id: string }[]).map(({ id }) => id)).toEqual(['first', 'z', 'a'])
   })
   test('checkpoints preserve absent, clean-tree and value states for root and one non-root mount', async () => {
     await taskFixture(h.db, task('root-checkpoint'))

@@ -30,6 +30,7 @@ import { first } from '@/platform/persistence/queryHelpers'
 import {
   createFixtureAdapter,
   encodeFixture,
+  fixtureTransaction,
   physicalFixtureValues,
   type FixtureHandle,
   type FixturePatch,
@@ -220,6 +221,15 @@ async function companions(db: FixtureHandle, run: Run, spec: FixturePatch<NodeRu
     await db.update(t.nodeRuns).set({ inputsRecorded: true }).where(eq(t.nodeRuns.id, run.id))
   }
 }
+const selectionOf = (run: Run, revision: number) => ({
+  taskId: run.taskId,
+  slotKey: run.slotKey!,
+  selectedRunId: run.id,
+  revision,
+  generationSeq: run.generationSeq,
+  cause: 'fixture',
+  selectedAt: run.startedAt ?? 0,
+})
 async function selectRun(db: FixtureHandle, run: Run) {
   if (run.slotKey === null || run.recordMode !== 'executable') return
   const { nodeRunSelections: selections, nodeRuns } = tablesOf(db)
@@ -243,15 +253,7 @@ async function selectRun(db: FixtureHandle, run: Run) {
     )
       return
   }
-  const values = {
-    taskId: run.taskId,
-    slotKey: run.slotKey,
-    selectedRunId: run.id,
-    revision: (current?.revision ?? 0) + 1,
-    generationSeq: run.generationSeq,
-    cause: 'fixture',
-    selectedAt: run.startedAt ?? 0,
-  }
+  const values = selectionOf(run, (current?.revision ?? 0) + 1)
   await db
     .insert(selections)
     .values(values)
@@ -447,6 +449,49 @@ const adapter = createFixtureAdapter<
   },
 })
 export const nodeRunFixture = adapter.insert
+/**
+ * Copies of an agent's run that no other table says anything of, each on a node of its own and drawing its sequence in the
+ * order given. Through `nodeRunFixture` every run takes a dozen statements, one of which reads all runs its task has so far:
+ * a scene of eight hundred ran into its time limit on a loaded machine.
+ */
+export async function nodeRunCopiesFixture(
+  db: FixtureHandle,
+  originalId: string,
+  copies: readonly { readonly id: string; readonly nodeId: string }[],
+): Promise<void> {
+  await fixtureTransaction(db, async (tx) => {
+    const t = tablesOf(tx)
+    const original = await first(tx.select().from(t.nodeRuns).where(eq(t.nodeRuns.id, originalId)))
+    if (!original) throw new Error('fixture-node-run-missing')
+    const { taskId, iteration, shardKey, startedAt } = original
+    const task = await first(
+      tx.select(taskReadColumns(tx)).from(t.tasks).where(eq(t.tasks.id, taskId)),
+    )
+    if (!task) throw new Error('fixture-task-missing')
+    for (let from = 0; from < copies.length; from += 200) {
+      const some = copies.slice(from, from + 200)
+      const drawn = await tx
+        .insert(t.nodeRunSeqAllocations)
+        .values(some.map(({ id }) => ({ taskId, nodeRunId: id, allocatedAt: startedAt ?? 0 })))
+        .returning({ id: t.nodeRunSeqAllocations.nodeRunId, seq: t.nodeRunSeqAllocations.seq })
+      const seqs = new Map(drawn.map(({ id, seq }) => [id, seq]))
+      const runs = some.map(({ id, nodeId }): Run => {
+        const slot = { iteration, shardKey, continuationSlotKey: null, lineageSlotPathJson: null }
+        return {
+          ...original,
+          id,
+          nodeId,
+          ...nodeRunFixtureIdentity({ id, taskId, nodeId, iteration, shardKey }),
+          ...nodeRunLineageColumns({ nodeId, ...slot }, task),
+          envelopeNonce: `fixture:${id}`,
+          seq: seqs.get(id)!,
+        }
+      })
+      await tx.insert(t.nodeRuns).values(runs)
+      await tx.insert(t.nodeRunSelections).values(runs.map((run) => selectionOf(run, 1)))
+    }
+  })
+}
 export const readNodeRunFixtures = adapter.read
 export const patchNodeRunFixture = adapter.patch
 

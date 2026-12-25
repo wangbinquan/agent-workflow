@@ -75,7 +75,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { buildActor } from './auth/actor'
 import { epoch2RuntimeTestPorts } from './epoch2RuntimePorts'
-import { nodeRunFixture, taskFixture, workflowFixture } from './model'
+import { nodeRunCopiesFixture, nodeRunFixture, taskFixture, workflowFixture } from './model'
 import { o2Ports, o2TaskMembership, withO2Closure } from './o2Closure'
 import {
   drivePreparedResume,
@@ -1500,12 +1500,19 @@ scenario('G01 the history check batches 401 dependencies', async (h) => {
   await seedBase(db)
   await task(db, 'wide')
   await task(db, 'wide-bad')
-  for (let i = 400; i >= 0; i--) {
-    const n = String(i).padStart(3, '0')
-    // No explicit `seq`: the fixture allocates it in insertion order on both engines (an explicit one is not carried to
-    // PostgreSQL's run sequence, and the history read's `ORDER BY seq` would then tie and follow the plan).
-    await run(db, `wide-${n}`, 'wide', { nodeId: `n${n}`, status: 'failed' })
-    await run(db, `bad-${n}`, 'wide-bad', { nodeId: `n${n}`, status: 'failed' })
+  // No explicit `seq`: the fixture allocates it in insertion order on both engines (an explicit one is not carried to
+  // PostgreSQL's run sequence, and the history read's `ORDER BY seq` would then tie and follow the plan).
+  const others = Array.from({ length: 400 }, (_, i) => String(399 - i).padStart(3, '0'))
+  for (const [runs, of] of [
+    ['wide', 'wide'],
+    ['bad', 'wide-bad'],
+  ] as const) {
+    await run(db, `${runs}-400`, of, { nodeId: 'n400', status: 'failed' })
+    await nodeRunCopiesFixture(
+      db,
+      `${runs}-400`,
+      others.map((n) => ({ id: `${runs}-${n}`, nodeId: `n${n}` })),
+    )
   }
   await patch(db, 'node_runs', "record_mode = 'history-only'", "id = 'bad-000'")
   // The fixture selects every run; the history check reads the selections without `ORDER BY` (H1, kept as HEAD's) and
