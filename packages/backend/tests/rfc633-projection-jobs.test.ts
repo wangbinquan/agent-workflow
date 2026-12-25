@@ -157,6 +157,8 @@ function jobsWorld(
     },
   }
   const recording = recordingStore(createProjectionStore(harness.db))
+  /** Where in `recording.calls` each look of the lead loop began (it writes the hints first). */
+  const looks: number[] = []
   const clock = handClock(over.at ?? NOW)
   const frames = createFrameHub({ changedIntervalMs: over.changedIntervalMs ?? 0 })
   const received: { frame: ObservationWsMessage; watchers: readonly string[] | undefined }[] = []
@@ -185,7 +187,10 @@ function jobsWorld(
     projector,
     marks,
     frames,
-    flushHints: over.flushHints ?? (async () => {}),
+    flushHints: async () => {
+      looks.push(recording.calls.length)
+      await over.flushHints?.()
+    },
     clock: clock.now,
     owner: 'instance-1',
     budget: over.budget ?? PROJECTION_BUDGETS['read-committed'],
@@ -199,20 +204,37 @@ function jobsWorld(
     started.push(job)
     job.start()
   }
-  /** Completed idle slices of the drain loop (each records the drain time). */
-  const idleSlices = () =>
-    recording.calls.filter(
-      (call) =>
-        call.method === 'setState' &&
-        call.args[0] === PROJECTION_STATE_KEYS.drainedAt &&
-        call.settled,
-    ).length
+  /** What the loop wrote for "every unfinished unit projected", in order. */
+  const flagWrites = () =>
+    recording.calls
+      .filter(
+        (call) =>
+          call.method === 'setState' && call.args[0] === PROJECTION_STATE_KEYS.unfinishedProjected,
+      )
+      .map((call) => call.args[1])
+  /**
+   * Waits until a look of the lead loop that began after this call found nothing to project and is
+   * over (it records the drain time last). A look already under way does not count: it may have
+   * read the units, or the clock, before the test changed them.
+   */
   async function nextIdle(wake: boolean) {
-    const before = idleSlices()
+    const seen = looks.length
+    const idleSlices = () =>
+      looks.length <= seen
+        ? 0
+        : recording.calls
+            .slice(looks[seen]!)
+            .filter(
+              (call) =>
+                call.method === 'setState' &&
+                call.args[0] === PROJECTION_STATE_KEYS.drainedAt &&
+                call.args[2] === clock.now() &&
+                call.settled,
+            ).length
     if (wake) drain.wake?.()
     await eventually(
       async () => idleSlices(),
-      (count) => count > before,
+      (count) => count > 0,
       { what: 'an idle slice' },
     )
   }
@@ -233,6 +255,8 @@ function jobsWorld(
     hintMerger,
     poller,
     start,
+    looks,
+    flagWrites,
     nextIdle,
   }
 }
@@ -436,33 +460,83 @@ describeEachProvider('RFC-633 projection jobs — the drain loop', (harness) => 
 
   test('an empty claim records the drain time; "every unfinished unit projected" is set once no live mark is left, never cleared', async () => {
     const gate = deferred()
+    const taken = deferred()
     let calls = 0
     const { projector, slices } = recordingProjector(async () => {
+      taken.resolve()
       if (calls++ === 0) await gate.promise
       await settleAll(harness.db)
     })
-    const w = jobsWorld(harness, { tasks: [task('running', { status: 'running' })] }, { projector })
-    w.start(w.drain)
-    await eventually(
-      async () => slices.length,
-      (count) => count > 0,
-      { what: 'the first slice' },
+    // The lead loop does not claim before the other worker has the unit in a slice.
+    const w = jobsWorld(
+      harness,
+      { tasks: [task('running', { status: 'running' })] },
+      { projector, flushHints: () => taken.promise },
     )
-    expect(slices[0]!.map((unit) => [unit.unitId, unit.reason])).toEqual([
-      ['running', 'transition'],
-    ])
-    // The unfinished unit is in the slice, not projected yet.
-    expect(await w.store.state(PROJECTION_STATE_KEYS.unfinishedProjected)).toBeNull()
-    expect(await w.store.state(PROJECTION_STATE_KEYS.drainedAt)).toBeNull()
-    gate.resolve()
+    try {
+      w.start(w.drain)
+      await eventually(
+        async () => slices.length,
+        (count) => count > 0,
+        { what: 'the first slice' },
+      )
+      expect(slices[0]!.map((unit) => [unit.unitId, unit.reason])).toEqual([
+        ['running', 'transition'],
+      ])
+      // The lead loop's second look begins once its first, which claimed nothing, is over.
+      w.drain.wake?.()
+      await eventually(
+        async () => w.looks.length,
+        (count) => count >= 2,
+        { what: 'a whole look of the lead loop beside the slice' },
+      )
+      // The unfinished unit is in the slice, not projected yet: neither is said.
+      expect(await w.store.state(PROJECTION_STATE_KEYS.unfinishedProjected)).toBeNull()
+      expect(await w.store.state(PROJECTION_STATE_KEYS.drainedAt)).toBeNull()
+    } finally {
+      // Whatever failed above, both loops go on (the stop after the test waits for them).
+      taken.resolve()
+      gate.resolve()
+    }
     await w.nextIdle(false)
-    expect(await w.store.state(PROJECTION_STATE_KEYS.unfinishedProjected)).toBe(true)
     expect(await w.store.state(PROJECTION_STATE_KEYS.drainedAt)).toBe(NOW)
+    // The lead loop may have asked for live marks while the other worker's slice was in progress:
+    // it then records the drain time first and sets the flag at its next look.
+    const flag = await eventually(
+      async () => await w.store.state(PROJECTION_STATE_KEYS.unfinishedProjected),
+      (value) => value !== null,
+      { what: 'the flag' },
+    )
+    expect(flag).toBe(true)
 
     await w.store.mark([mark('another', 'transition')], NOW)
+    w.drain.wake?.()
+    // The look that set the flag may still be recording its drain time: the slice comes first.
+    const projected = () => slices.some((slice) => slice.some((unit) => unit.unitId === 'another'))
+    await eventually(async () => projected(), Boolean, { what: 'the later mark in a slice' })
     await w.nextIdle(true)
-    expect(slices.some((slice) => slice.some((unit) => unit.unitId === 'another'))).toBe(true)
+    expect(projected()).toBe(true)
     expect(await w.store.state(PROJECTION_STATE_KEYS.unfinishedProjected)).toBe(true)
+    // Not cleared and set again in between either.
+    expect(w.flagWrites()).toEqual([true])
+  }, 30_000)
+
+  // A look can miss a unit that ends while it is under way, and a crash can lose that unit's hint.
+  // The next start marks what ended since the drain time: a later time would pass that unit over.
+  test('the drain time is the moment the look began, not the moment it is written', async () => {
+    const w = jobsWorld(harness, {}, { flushHints: async () => void w.clock.advance(SECOND) })
+    w.start(w.drain)
+    const written = () =>
+      w.recording.calls.filter(
+        (call) => call.method === 'setState' && call.args[0] === PROJECTION_STATE_KEYS.drainedAt,
+      )
+    await eventually(
+      async () => written().length,
+      (count) => count > 0,
+      { what: 'the drain time of the first look' },
+    )
+    // The clock moved on inside that look, before it claimed.
+    expect(written()[0]!.args[1]).toBe(NOW)
   }, 30_000)
 
   test('RFC-633 P1-7: unfinishedProjected stays null while a live mark remains unsettled (throttled or failed write)', async () => {
@@ -645,20 +719,26 @@ describeEachProvider('RFC-633 projection jobs — the drain loop', (harness) => 
     const { projector, slices } = recordingProjector(() => gate.promise)
     const w = jobsWorld(harness, {}, { projector })
     await w.store.mark([mark('u', 'transition')], NOW)
-    w.start(w.drain)
-    await eventually(
-      async () => slices.length,
-      (count) => count > 0,
-      { what: 'a slice in progress' },
-    )
-    const claims = w.recording.count('claim')
-    let stopped = false
-    const stopping = w.drain.stop().then(() => {
-      stopped = true
-    })
-    await macrotask()
-    expect(stopped).toBe(false)
-    gate.resolve()
+    let claims: number
+    let stopping: Promise<void>
+    try {
+      w.start(w.drain)
+      await eventually(
+        async () => slices.length,
+        (count) => count > 0,
+        { what: 'a slice in progress' },
+      )
+      claims = w.recording.count('claim')
+      let stopped = false
+      stopping = w.drain.stop().then(() => {
+        stopped = true
+      })
+      await macrotask()
+      expect(stopped).toBe(false)
+    } finally {
+      // Whatever failed above, the held slice ends (the stop after the test waits for it).
+      gate.resolve()
+    }
     await stopping
     expect(w.recording.count('claim')).toBe(claims)
   }, 30_000)
@@ -679,14 +759,19 @@ describeEachProvider('RFC-633 projection jobs — the drain loop', (harness) => 
         return arm(run, pauses === 1 ? 2 ** 30 : 0)
       }) as typeof setTimeout)
 
-    w.start(w.drain)
-    await eventually(
-      async () => pauses,
-      (count) => count === 1,
-      { what: 'one loop waiting' },
-    )
-    const stopping = w.drain.stop()
-    look.resolve([])
+    let stopping: Promise<void>
+    try {
+      w.start(w.drain)
+      await eventually(
+        async () => pauses,
+        (count) => count === 1,
+        { what: 'one loop waiting' },
+      )
+      stopping = w.drain.stop()
+    } finally {
+      // Whatever failed above, the held look ends (the stop after the test waits for it).
+      look.resolve([])
+    }
     await stopping
     expect(pauses).toBe(1)
   }, 30_000)
@@ -766,24 +851,63 @@ describeEachProvider('RFC-633 projection jobs — takeover review (2026-12-02)',
         .where(sql`${u.unitId} = 'running'`)
     })
     const w = jobsWorld(harness, { tasks: [task('running', { status: 'running' })] }, { projector })
-    w.start(w.drain)
-    await eventually(
-      async () => slices.length,
-      (count) => count > 0,
-      { what: 'the first slice (the start marks are written)' },
-    )
-    // A unit changes a second after the start, and never gets projected in this test.
-    w.clock.advance(SECOND)
-    await w.store.mark([mark('late', 'live')], w.clock.now())
-    expect(await w.store.state(PROJECTION_STATE_KEYS.unfinishedProjected)).toBeNull()
-    gate.resolve()
+    try {
+      w.start(w.drain)
+      await eventually(
+        async () => ({ slices: slices.length, looks: w.looks.length }),
+        // The lead loop's first sweep is over too: it marks `running` again, and once that unit is
+        // projected such a mark would hold the flag back.
+        (seen) => seen.slices > 0 && seen.looks > 0,
+        { what: 'the first slice (the start marks are written) and the first sweep' },
+      )
+      // A unit changes a second after the start, and never gets projected in this test.
+      w.clock.advance(SECOND)
+      await w.store.mark([mark('late', 'live')], w.clock.now())
+      expect(await w.store.state(PROJECTION_STATE_KEYS.unfinishedProjected)).toBeNull()
+    } finally {
+      // Whatever failed above, the held slice ends (the stop after the test waits for it).
+      gate.resolve()
+    }
     await eventually(
       async () => await w.store.state(PROJECTION_STATE_KEYS.unfinishedProjected),
       (value) => value === true,
       { what: 'the flag once the start marks are projected' },
     )
+    // A whole look later `late` still waits, and the flag stands: not cleared, not set again.
+    await w.nextIdle(true)
     expect(waiting(await unitOfDb(harness.db, 'late'))).toBe(true)
+    expect(await w.store.state(PROJECTION_STATE_KEYS.unfinishedProjected)).toBe(true)
+    expect(w.flagWrites()).toEqual([true])
     expect(w.reported).toEqual([])
+  }, 30_000)
+
+  // Under steady load every claim finds units: a flag asked for only when a claim comes back empty
+  // would stay away for as long as the load lasts. One loop, as on SQLite: every slice is its own.
+  test('…and it does not wait for an empty claim: the loop asks after a slice, before it claims again', async () => {
+    /** The flag as each slice finds it: the unit of the first is not projected yet. */
+    const during: unknown[] = []
+    const { projector, slices } = recordingProjector(async () => {
+      during.push(await w.store.state(PROJECTION_STATE_KEYS.unfinishedProjected))
+      await settleAll(harness.db)
+    })
+    const w = jobsWorld(
+      harness,
+      { tasks: [task('running', { status: 'running' })] },
+      { projector, budget: { ...PROJECTION_BUDGETS['read-committed'], concurrency: 1 } },
+    )
+    w.start(w.drain)
+    await w.nextIdle(false)
+    expect(slices.map((slice) => slice.map((unit) => unit.unitId))).toEqual([['running']])
+    const order = w.recording.calls.flatMap((call) => {
+      if (call.method === 'claim') return ['claim']
+      return call.method === 'setState' &&
+        call.args[0] === PROJECTION_STATE_KEYS.unfinishedProjected
+        ? ['flag']
+        : []
+    })
+    expect(during).toEqual([null])
+    expect(order.slice(0, 2)).toEqual(['claim', 'flag'])
+    expect(w.flagWrites()).toEqual([true])
   }, 30_000)
 
   // The implementation gate of the same day: handed back as a slice, a slice that one unit
@@ -870,6 +994,9 @@ describeEachProvider('RFC-633 projection jobs — takeover review (2026-12-02)',
     expect(w.recording.count('unclaim')).toBe(0)
   }, 30_000)
 
+  // Pins the order "both workers answered, then the stop": the stop is asked for in the same step
+  // that sees no claim in flight. A claim under way could read after the hand-back, take b and c
+  // and add a slice (docs/audit-backlog.md, `rfc633-projection-jobs`); the next case pins that order.
   test('stopping in the middle of that hands the rest back instead of leaving it claimed', async () => {
     const gate = deferred()
     const calls: string[][] = []
@@ -886,14 +1013,23 @@ describeEachProvider('RFC-633 projection jobs — takeover review (2026-12-02)',
       [mark('a', 'transition'), mark('b', 'transition'), mark('c', 'transition')],
       NOW,
     )
-    w.start(w.drain)
-    await eventually(
-      async () => calls.length,
-      (count) => count === 2,
-      { what: 'the first unit alone, in progress' },
-    )
-    const stopping = w.drain.stop()
-    gate.resolve()
+    let stopping: Promise<void> | undefined
+    try {
+      w.start(w.drain)
+      await eventually(
+        async () => {
+          const [asked, answered] = [w.recording.count('claim'), w.recording.settled('claim')]
+          const pinned = calls.length === 2 && answered >= 2 && asked === answered
+          if (pinned) stopping = w.drain.stop()
+          return { slices: calls.length, asked, answered, pinned }
+        },
+        (seen) => seen.pinned,
+        { what: 'the first unit alone in progress and no claim in flight' },
+      )
+    } finally {
+      // Whatever failed above, the held slice ends (the stop after the test waits for it).
+      gate.resolve()
+    }
     await stopping
     expect(calls).toEqual([['a', 'b', 'c'], ['a']])
     expect(w.recording.calls.find((call) => call.method === 'unclaim')?.args).toEqual([
@@ -902,6 +1038,83 @@ describeEachProvider('RFC-633 projection jobs — takeover review (2026-12-02)',
     ])
     for (const id of ['b', 'c'])
       expect(await unitOfDb(harness.db, id)).toMatchObject({ claimedBy: null, claimedUntil: null })
+  }, 30_000)
+
+  // Pins the other order (docs/audit-backlog.md, `rfc633-projection-jobs`): the second worker's
+  // claim is in flight at the stop and reads only after b and c were handed back. It takes them, so
+  // the stop has to wait until they are written: dropped, they would stay claimed for the lease.
+  // This is today's outcome: if a late claim's units are ever handed back when the loop is already
+  // stopping, this case changes with it.
+  test('…and a claim in flight at the stop that reads after the hand-back: what it takes is written before the stop returns', async () => {
+    const real = createProjectionStore(harness.db)
+    const gate = deferred()
+    const lateRead = deferred()
+    const calls: string[][] = []
+    const projector = {
+      async project(claimed: readonly ClaimedUnit[]) {
+        calls.push(claimed.map((unit) => unit.unitId))
+        if (calls.length === 1) throw new Error('the shared read failed once')
+        if (calls.length === 2) await gate.promise
+        await real.write(
+          claimed.map((unit) => ({ kind: 'skip' as const, claimed: unit })),
+          NOW,
+        )
+        return {
+          changedScopes: new Set<string>(),
+          written: claimed.length,
+          failed: 0,
+          marks: [],
+        }
+      },
+    } as Projector
+    const w = jobsWorld(harness, {}, { projector })
+    await w.store.mark(
+      [mark('a', 'transition'), mark('b', 'transition'), mark('c', 'transition')],
+      NOW,
+    )
+    let asked = 0
+    w.recording.replace('claim', async (input) => {
+      if (++asked === 2) await lateRead.promise
+      return await real.claim(input as Parameters<typeof real.claim>[0])
+    })
+    let stopping: Promise<void> | undefined
+    try {
+      w.start(w.drain)
+      await eventually(
+        async () => ({ slices: calls.length, asked }),
+        (seen) => seen.slices === 2 && seen.asked === 2,
+        { what: 'the first unit alone in progress and the second claim in flight' },
+      )
+      stopping = w.drain.stop()
+      gate.resolve()
+      await eventually(
+        async () => w.recording.settled('unclaim'),
+        (count) => count === 1,
+        { what: 'the rest handed back' },
+      )
+      expect(w.recording.calls.find((call) => call.method === 'unclaim')?.args).toEqual([
+        ['b', 'c'],
+        'instance-1',
+      ])
+      for (const id of ['b', 'c']) {
+        const unit = await unitOfDb(harness.db, id)
+        expect(unit).toMatchObject({ claimedBy: null, claimedUntil: null })
+        expect(waiting(unit)).toBe(true)
+      }
+      expect(w.recording.settled('claim')).toBe(1)
+    } finally {
+      // Whatever failed above, the held worker ends (the stop after the test waits for it).
+      gate.resolve()
+      lateRead.resolve()
+    }
+    await stopping
+    for (const id of ['a', 'b', 'c']) {
+      const unit = await unitOfDb(harness.db, id)
+      expect(unit).toMatchObject({ claimedBy: null, claimedUntil: null })
+      expect(waiting(unit)).toBe(false)
+    }
+    expect(calls).toEqual([['a', 'b', 'c'], ['a'], ['b', 'c']])
+    expect(w.recording.count('unclaim')).toBe(1)
   }, 30_000)
 
   test('the sweep reads every running task and active case, a page at a time', async () => {
@@ -920,10 +1133,32 @@ describeEachProvider('RFC-633 projection jobs — takeover review (2026-12-02)',
       },
       { projector },
     )
+    // The four marks of a full page (500 units) are recorded and not written: writing them took
+    // most of this case's time, over 5 s on a busy machine. The backfill cases below write pages of
+    // that size; the last unit of each kind is a page of its own here, and is written.
+    const real = createProjectionStore(harness.db)
+    w.recording.replace('mark', async (...args) => {
+      const [marks, now, tx] = args as Parameters<typeof real.mark>
+      if (marks.length < 500) await real.mark(marks, now, tx)
+    })
     w.start(w.drain)
     await w.nextIdle(false)
     // 500 and then 1: two pages each.
     expect(w.counts).toEqual({ running: 2, active: 2 })
+    // Every one of them, once by the start marks and once by the sweep.
+    const markedFor = (reason: string) =>
+      w.recording.calls
+        .filter((call) => call.method === 'mark')
+        .flatMap((call) => call.args[0] as Parameters<typeof real.mark>[0])
+        .filter((unit) => unit.reason === reason)
+        .map((unit) => unit.unitId)
+        .sort()
+    const everyUnit = [
+      ...Array.from({ length: 501 }, (_, index) => activeId(index)),
+      ...Array.from({ length: 501 }, (_, index) => runningId(index)),
+    ]
+    expect(markedFor('transition')).toEqual(everyUnit)
+    expect(markedFor('sweep')).toEqual(everyUnit)
     // The start marks and the sweep both reached the last of them.
     expect((await unitOfDb(harness.db, runningId(500))).dirtySeq).toBe(2)
     expect((await unitOfDb(harness.db, activeId(500))).dirtySeq).toBe(2)
