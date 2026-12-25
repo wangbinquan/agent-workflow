@@ -6244,3 +6244,16 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
   归属的释放在它之后才写；机器慢的时候，清扫赶在释放之前，就看不见这个任务。产品不受影响：启动时先收上一个进程的归属，再清扫。
 - **证据**：把释放推迟 300 毫秒，两个用例三次都红；`settle` 多等一步“没有归属，或归属已释放”，两个用例三次都绿。
 - **改法**：`settle` 加上这个条件。CI 上再红，按本条归因。
+
+## RFC-294 扩展性评估时看见的两处界面缺陷（2026-12-24，读码，未处置；归处见 RFC-294 plan §9.1 第 2、3 项）
+
+都是读码得出的，没有在界面上点过；都不是评估引入的。证据见 `design/RFC-294-backend-layered-target-architecture/review-2026-12-24-extensibility.md` 发现 12、13。
+
+- **连接对话框向按边命名输入的节点连线，提交按钮一直不可用**。目标是 script、code-host-call、call-workgroup 时，`genericCompatibility` 只把 agent-single、output 与三种 wrapper 判为 compatible，
+  其余去查目标声明的输入端口（`packages/frontend/src/lib/workflow-connection-plan.ts:456`）；这三种节点的输入按边命名、不声明（`packages/shared/src/nodePorts.ts` 里它们的 `dataInputs` 为空），于是恒得 unknown，
+  而对话框要求 compatible 才能提交（`packages/frontend/src/components/workflow-editor/ConnectionDialog.tsx` 的 `canSubmit`）。拖线不受影响：落点策略 `namedInputDropPolicy` 认这三种。
+  call-workflow 作目标时同样得 unknown，原因不同：它的输入是被调工作流声明的端口，是封闭的，判定时没有把被调工作流交进去，取到的是空端口；“在边上插入步骤”也要求 compatible，这几种同样被拒
+  （这两点是三路只读 subagent 读码得出的，动手前先核）。RFC-199 design 的原意是动态输入不因声明为空而误判。
+  根因是“输入按边命名”这件事在前端手写了三份名单（拖线、对话框、改名），互不一致。改的时候两种分开：按边命名的三种接受任意名字，call-workflow 按声明的端口判。
+- **根是能力模板的资源包，导入成功后“打开”按钮没有动作**。可打包的资源有七类（`packages/shared/src/schemas/resourceAcl.ts:75`），导入对话框的跳转只处理六类、没有缺省分支
+  （`packages/frontend/src/components/ResourcePackageImportDialog.tsx:112`），刷新的列表也只有六类。影响小：前端没有能力模板的详情页。改法是没有目的页就不显示按钮，名单按可打包类型穷尽。
