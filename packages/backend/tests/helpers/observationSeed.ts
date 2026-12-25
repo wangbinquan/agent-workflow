@@ -114,6 +114,7 @@ export function observationFactsOf(db: PersistenceDb, clock: () => number) {
 /** The read model as the daemon composes it, over one database and one clock. */
 export function composeObservation(db: PersistenceDb, clock: () => number): RunObservation {
   return composeRunObservation({
+    writable: () => true,
     work: openApplicationWork(),
     db,
     runtimes: {

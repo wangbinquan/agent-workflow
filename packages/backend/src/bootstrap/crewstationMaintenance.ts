@@ -59,6 +59,24 @@ const HOSTED_MAINTENANCE_WORKER_ENTRY = workerEntry({
   source: new URL('./maintenanceWorkerEntry.ts', import.meta.url),
 })
 
+/**
+ * RFC-739: the families the worker takes from this module, each one it builds. A family that is not named would be built for
+ * this machine by the worker graph, or be left out, and nothing would say so.
+ */
+const HOSTED_FAMILIES = {
+  taskArchive: true,
+  resourcePackageRecovery: true,
+  pluginGenerationGc: true,
+  intentArtifactContent: true,
+  intentScratch: true,
+  workspaceMaintenance: true,
+  databaseWrites: true,
+  eventsArchive: true,
+  databaseBackups: true,
+  objectPublications: true,
+  contentStore: true,
+} as const satisfies Record<keyof HostedMaintenanceWorkerEffects, true>
+
 /** Evaluated by the supervisor at each actual worker spawn, after main has
  * acquired execution authority. Only non-secret configuration crosses threads. */
 export function composeCrewStationMaintenanceDescriptor(input: {
@@ -70,19 +88,7 @@ export function composeCrewStationMaintenanceDescriptor(input: {
     moduleSpecifier: CREWSTATION_MAINTENANCE_EFFECTS_MODULE,
     exportName: 'createCrewStationMaintenanceEffects',
     workerEntry: HOSTED_MAINTENANCE_WORKER_ENTRY,
-    capabilities: [
-      'taskArchive',
-      'resourcePackageRecovery',
-      'pluginGenerationGc',
-      'intentArtifactContent',
-      'intentScratch',
-      'workspaceMaintenance',
-      'databaseWrites',
-      'eventsArchive',
-      'databaseBackups',
-      'objectPublications',
-      'contentStore',
-    ],
+    capabilities: Object.keys(HOSTED_FAMILIES),
     get configurationJson() {
       return writeHostedMaintenanceConfiguration({
         database: input.database,

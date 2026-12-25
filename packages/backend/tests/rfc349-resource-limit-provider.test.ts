@@ -21,6 +21,7 @@ import type {
 import { enforceLimits } from '@/modules/task-execution/application/resourceLimitEnforcement'
 import { readTaskResourceUsage } from '@/modules/task-execution/application/taskResourceUsage'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 
 function source(relativePath: string): string {
   return readFileSync(resolve(import.meta.dir, '..', relativePath), 'utf8')
@@ -166,6 +167,7 @@ describe('RFC-349 resource-limit provider seam', () => {
     const fixture = postgresqlFixture()
     const cancellations: string[] = []
     const operations = composeResourceLimitOperations({
+      processFactChanges: NO_PROCESS_FACT_CHANGES,
       db: fixture.db,
       cancelTask: async (taskId) => {
         cancellations.push(taskId)

@@ -26,6 +26,7 @@ import {
 import { runGit } from '@/platform/execution/local/gitProcess'
 import { remoteUrlFor, startGitHttpRemote, stopGitHttpRemote } from './helpers/gitHttpRemote'
 import { wsRef } from './helpers/workspaceRefs'
+import { createTestRepositoryPublicationTransport } from './helpers/taskExecutionTestTopology'
 
 beforeAll(startGitHttpRemote)
 afterAll(stopGitHttpRemote)
@@ -270,7 +271,10 @@ test('scene references stay on one volume, paths stay in it and the deleted disc
 test('the participant binder selects a complete host and rejects an incomplete one', async () => {
   const v = await volume()
   try {
-    const bound = bindEmployeeCaseWorkspaceParticipant({ effects: v.host })
+    const bound = bindEmployeeCaseWorkspaceParticipant({
+      publicationTransport: createTestRepositoryPublicationTransport(),
+      effects: v.host,
+    })
     expect(bound).toBe(v.host.operations)
     for (const incomplete of [
       { operations: null },
@@ -279,6 +283,7 @@ test('the participant binder selects a complete host and rejects an incomplete o
     ])
       expect(() =>
         bindEmployeeCaseWorkspaceParticipant({
+          publicationTransport: createTestRepositoryPublicationTransport(),
           effects: incomplete as unknown as EmployeeCaseWorkspaceEffectsFactory,
         }),
       ).toThrow('employee-case-workspace-effects-incomplete')

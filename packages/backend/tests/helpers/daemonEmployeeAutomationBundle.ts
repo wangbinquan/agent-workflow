@@ -32,6 +32,7 @@ import { composeBackupArchiveMembers } from '@/bootstrap/backupArchiveMembers'
 import { STAGED_RESTORES_ONLY } from '@/modules/system-operations/composition'
 import { createWebhookDispatcher } from '@/modules/integration/composition/webhookDispatch'
 import { composeMrTerminalControl } from '@/modules/integration/composition/webhookTerminalControl'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 
 export function employeeAutomationFixture(harness: ProviderDatabaseHarness, appHome: string) {
   const binding = harness.applicationBinding,
@@ -147,6 +148,7 @@ export function employeeAutomationFixture(harness: ProviderDatabaseHarness, appH
   })
   const employeeInput: DaemonDigitalEmployeeInput = {
     applicationWork: openApplicationWork(),
+    processFactChanges: NO_PROCESS_FACT_CHANGES,
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
     // RFC-671: the case frames' tasks-list topic (the application's role; nothing reads it here).
     tasksList: testRealtimeTopics().tasksList,

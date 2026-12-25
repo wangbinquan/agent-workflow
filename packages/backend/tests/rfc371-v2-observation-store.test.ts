@@ -73,6 +73,7 @@ const runtimes = {
 function compose(db: PersistenceDb, now: { value: number }) {
   const { sources } = fakeProcessSources()
   return composeRunObservation({
+    writable: () => true,
     work: openApplicationWork(),
     db,
     runtimes,

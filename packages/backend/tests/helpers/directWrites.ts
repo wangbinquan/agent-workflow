@@ -8,10 +8,11 @@
 //
 // `rfc629-shared-program-guards` runs it over all of `src/` with the program it has loaded anyway and compares it with the
 // ledgers below, row by row in both directions; `rfc739-direct-writes` keeps the controls. A value that may be one of several
-// tables counts for each of them. Not seen: a table behind a type parameter, whose name is no longer a literal (such a call has
-// no names here; the shared test expects no update of that kind), so neither an insert through the platform's `insertOne`,
-// which is given its table; a table typed `any`; `update` taken off its handle first (`const { update } = db`); and a statement
-// written as text, which RFC-395's guard refuses outside the platform.
+// tables counts for each of them. An insert through the platform's `insertOne(db, table, row)` counts like `db.insert(table)`.
+// Not seen: a table behind a type parameter, whose name is no longer a literal (such a call has no names here; the shared test
+// expects no update of that kind, and `tableStatements.ts` lists where a table is a parameter); a table typed `any`; `update`
+// taken off its handle first (`const { update } = db`); and a statement written as text, which RFC-395's guard refuses outside
+// the platform.
 import ts from 'typescript'
 
 export interface TableWrite {
@@ -34,7 +35,7 @@ const typeOf = (checker: ts.TypeChecker, symbol: ts.Symbol | undefined): ts.Type
 const alternatives = (type: ts.Type): readonly ts.Type[] => (type.isUnion() ? type.types : [type])
 
 /** Every table type holds its own name as a literal: `_: { name: 'tasks' }`. */
-function tableNames(type: ts.Type, checker: ts.TypeChecker): readonly string[] {
+export function tableNames(type: ts.Type, checker: ts.TypeChecker): readonly string[] {
   const names = new Set<string>()
   for (const part of alternatives(type)) {
     const name = typeOf(checker, typeOf(checker, part.getProperty('_'))?.getProperty('name'))
@@ -47,7 +48,7 @@ function tableNames(type: ts.Type, checker: ts.TypeChecker): readonly string[] {
   return [...names].sort()
 }
 
-const isTable = (type: ts.Type, checker: ts.TypeChecker): boolean =>
+export const isTable = (type: ts.Type, checker: ts.TypeChecker): boolean =>
   alternatives(type).every((part) => {
     const brand = typeOf(checker, typeOf(checker, part.getProperty('_'))?.getProperty('brand'))
     return brand !== undefined && brand.isStringLiteral() && brand.value === 'Table'
@@ -97,8 +98,14 @@ export function tableWrites(source: ts.SourceFile, checker: ts.TypeChecker): Tab
     value === undefined ? undefined : checker.getTypeAtLocation(value)
   const found: TableWrite[] = []
   const visit = (node: ts.Node): void => {
+    const one =
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === 'insertOne'
+        ? node
+        : null
     const insert = callOf(node, 'insert')
-    const given = (insert ?? callOf(node, 'update'))?.arguments[0]
+    const given = one?.arguments[1] ?? (insert ?? callOf(node, 'update'))?.arguments[0]
     const table = typeAt(given)
     if (given !== undefined && table !== undefined && isTable(table, checker)) {
       const rest = chained(node as ts.CallExpression)
@@ -117,7 +124,8 @@ export function tableWrites(source: ts.SourceFile, checker: ts.TypeChecker): Tab
             .some((line) => line.includes('rfc053-allow-direct-status-write')),
         })
       }
-      add(insert === null ? 'update' : 'insert', argument(insert === null ? 'set' : 'values'))
+      if (one !== null) add('insert', typeAt(one.arguments[2]))
+      else add(insert === null ? 'update' : 'insert', argument(insert === null ? 'set' : 'values'))
       const upsert = argument('onConflictDoUpdate')?.getProperty('set')
       if (upsert !== undefined) add('update', typeOf(checker, upsert))
     }

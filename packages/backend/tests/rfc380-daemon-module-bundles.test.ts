@@ -36,6 +36,7 @@ import { defaultDistillPolicy } from './helpers/memoryDistill'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 import { composeBackupArchiveMembers } from '@/bootstrap/backupArchiveMembers'
 import { STAGED_RESTORES_ONLY } from '@/modules/system-operations/composition'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 
 const scopedSpies = useScopedSpy()
 
@@ -100,6 +101,7 @@ function graph(
   // RFC-668: the application's realtime topics (built once, like the composition root does).
   const realtime = testRealtimeTopics()
   const observationModules = composeDaemonObservationModules({
+    processFactChanges: NO_PROCESS_FACT_CHANGES,
     mcpRuntimeTestUpdates: realtime.mcpRuntimeTests,
     db,
     appHome,

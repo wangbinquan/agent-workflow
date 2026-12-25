@@ -55,7 +55,7 @@ export interface DaemonObservationInput {
    * ended calls, usage updates and the startup repair of interrupted calls (bootstrap late-binds it
    * to run observation's projection, which is composed after this bundle).
    */
-  readonly processFactChanges?: ProcessFactChangeSink
+  readonly processFactChanges: ProcessFactChangeSink
 }
 
 export function composeDaemonObservationModules(input: DaemonObservationInput) {

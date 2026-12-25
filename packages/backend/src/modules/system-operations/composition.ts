@@ -417,7 +417,6 @@ interface LocalSystemOperationsComposeInput {
   readonly contract: LogicalSchemaContract
   readonly schemaHistory: SchemaHistoryRuntime
   readonly repositoryBackupPreparationFactory: (db: PersistenceDb) => RepositoryBackupPreparation
-  readonly repositoryBackupPreparation?: RepositoryBackupPreparation | undefined
   readonly restore: LocalRestoreDrivers
 }
 
@@ -443,7 +442,6 @@ function composePostgresqlLocalSystemOperations({
   appHome,
   contract,
   schemaHistory,
-  repositoryBackupPreparation: injectedBackupPreparation,
   repositoryBackupPreparationFactory,
   restore,
 }: LocalSystemOperationsComposeInput): ComposedLocalSystemOperations {
@@ -456,15 +454,13 @@ function composePostgresqlLocalSystemOperations({
   )
   const runtime = requireDatabaseProviderRuntime(provider, 'postgresql')
   const database = runtime.openClient()
-  const repositoryBackupPreparation =
-    injectedBackupPreparation ?? repositoryBackupPreparationFactory(database)
   const module = composePostgresqlSystemOperations({
     headContract: contract,
     schemaHistory,
     runtime: runtime.runtime,
     db: database,
     databaseConfig: postgresqlConfig,
-    repositoryBackupPreparation,
+    repositoryBackupPreparation: repositoryBackupPreparationFactory(database),
     appHome,
     lockPath: Paths.lock,
     contract,
@@ -495,7 +491,6 @@ function composeSqliteLocalSystemOperations({
   provider,
   appHome,
   databaseConfig,
-  repositoryBackupPreparation: injectedBackupPreparation,
   repositoryBackupPreparationFactory,
   restore,
 }: LocalSystemOperationsComposeInput): ComposedLocalSystemOperations {
@@ -511,13 +506,11 @@ function composeSqliteLocalSystemOperations({
     }))
   const resolveBackupPreparation = async (): Promise<RepositoryBackupPreparation> =>
     (composedBackupPreparation ??= repositoryBackupPreparationFactory(await resolveDatabase()))
-  const repositoryBackupPreparation =
-    injectedBackupPreparation ??
-    Object.freeze({
-      async prepare(input: Parameters<RepositoryBackupPreparation['prepare']>[0]) {
-        return (await resolveBackupPreparation()).prepare(input)
-      },
-    })
+  const repositoryBackupPreparation: RepositoryBackupPreparation = Object.freeze({
+    async prepare(input: Parameters<RepositoryBackupPreparation['prepare']>[0]) {
+      return (await resolveBackupPreparation()).prepare(input)
+    },
+  })
   // RFC-716: the database opens on the first backup (a restore plan or doctor never opens it).
   const backups = createLocalBackupOperations({
     appHome,
@@ -577,7 +570,6 @@ export function composeLocalSystemOperations(deps: {
   readonly contract: LogicalSchemaContract
   /** RFC-549: the binary's schema history, from bootstrap. */
   readonly schemaHistory: SchemaHistoryRuntime
-  readonly repositoryBackupPreparation?: RepositoryBackupPreparation
   /** RFC-524: the caller reads it (the command roots read the local config file). */
   readonly databaseConfig: DatabaseConfig
   /** RFC-524: the provider runtime the caller resolved. */
@@ -597,7 +589,6 @@ export function composeLocalSystemOperations(deps: {
     appHome,
     contract,
     schemaHistory: deps.schemaHistory,
-    repositoryBackupPreparation: deps.repositoryBackupPreparation,
     repositoryBackupPreparationFactory: deps.repositoryBackupPreparationFactory,
     restore: deps.restore,
   })

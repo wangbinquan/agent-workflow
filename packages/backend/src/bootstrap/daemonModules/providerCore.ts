@@ -88,8 +88,6 @@ export interface DaemonProviderCoreCommonInput {
   readonly onCredentialRevoked: (reason: DaemonCredentialRevocationReason) => void
   readonly identityEvents: DaemonIdentityAccessEventSink
   readonly presenceProjection: DaemonPresenceProjectionSink
-  readonly identityId?: () => string
-  readonly now?: () => number
   /** RFC-370 v2 §3.6 / RFC-431 — the deployment's credential mechanism (standalone: local sessions). */
   readonly credentials: CredentialAdapterSelection
   /** RFC-651: test seam only (see `CreateAuthRuntimeInput`); production omits it. */
@@ -133,8 +131,6 @@ function daemonIdentityOptions(input: DaemonProviderCoreCommonInput) {
   return {
     events: input.identityEvents,
     presenceProjection: input.presenceProjection,
-    ...(input.identityId === undefined ? {} : { id: input.identityId }),
-    ...(input.now === undefined ? {} : { now: input.now }),
   }
 }
 

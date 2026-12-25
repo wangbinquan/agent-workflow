@@ -582,6 +582,7 @@ describeEachProvider('RFC-359 W7 —— Integration 组合根：端点 / 入口 
     // 这里驱动的是预留路径（中立持久化 + 引擎的 advisory lock）。
     // RFC-359 AC-1（第 14 刀）：源终止的装配两个引擎合成一份。
     const taskTermination = composeTaskSourceTermination({
+      finalizeWithoutDriver: async () => {},
       db: harness.db,
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       runtimeRegistry: testTaskExecutionModule.runtimeRegistry,

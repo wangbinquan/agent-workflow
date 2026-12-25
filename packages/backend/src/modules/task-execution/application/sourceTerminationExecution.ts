@@ -42,7 +42,7 @@ export async function executeSourceTermination<
   ) => Promise<
     { readonly kind: 'released' } | { readonly kind: 'unreaped'; readonly code: string } | null
   >,
-  finalizeWithoutDriver?: (taskId: string) => Promise<void>,
+  finalizeWithoutDriver: (taskId: string) => Promise<void>,
 ): Promise<readonly TaskSourceTerminationReceipt[]> {
   const receipts = new Map<string, TaskSourceTerminationReceipt>()
   const processed = new Set<string>()
@@ -67,7 +67,7 @@ export async function executeSourceTermination<
           errorCode: 'task-execution-recovery-required',
         }
       } else if (input.kind !== 'clear-closed') {
-        await finalizeWithoutDriver?.(row.id)
+        await finalizeWithoutDriver(row.id)
         receipt = { ...receipt, releaseOutcome: 'no-active-owner' }
       }
       receipts.set(row.id, receipt)

@@ -112,6 +112,7 @@ import { createFileAutomationWorkspaceEffectsFactory } from '@/modules/developme
 import { createFileRepositoryBaselineEffectsFactory } from '@/modules/development-automation/infrastructure/local/fileRepositoryBaselineEffects'
 import { composeDevelopmentEmployeeStores } from '@/bootstrap/developmentEmployeeStores'
 import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
+import { createTestRepositoryPublicationTransport } from './helpers/taskExecutionTestTopology'
 
 setDefaultTimeout(180_000)
 
@@ -336,6 +337,7 @@ async function runDigitalEmployeeSystemMockJourney(
     inputArtifacts,
     repositoryPreparation: staticCachedRepositoryPreparation(db),
     sourceControl: bindEmployeeCaseWorkspaceParticipant({
+      publicationTransport: createTestRepositoryPublicationTransport(),
       effects: createFileEmployeeCaseWorkspaceEffectsFactory(),
     }),
     conflictMerge: bindConflictMergeParticipant({
@@ -785,6 +787,7 @@ async function runDigitalEmployeeSystemMockJourney(
         candidateEffects: createLocalRepositoryCandidateEffects(),
       }),
       ...bindEmployeeCaseWorkspaceParticipant({
+        publicationTransport: createTestRepositoryPublicationTransport(),
         effects: createFileEmployeeCaseWorkspaceEffectsFactory(),
       }),
     },

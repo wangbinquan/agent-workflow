@@ -31,7 +31,6 @@ export function composeCrewStationEventIngress(input: {
   readonly sources: unknown
   readonly fence: CrewStationMutationFence
   readonly verifySource: (token: string) => Promise<boolean>
-  readonly now?: () => number
 }): CrewStationEventIngress {
   const sources = validateCrewStationEventSources(input.sources)
   const ingress = createCrewStationEventIngress({
@@ -39,7 +38,6 @@ export function composeCrewStationEventIngress(input: {
       db: input.db,
       installationId: input.installationId,
       fence: input.fence,
-      ...(input.now === undefined ? {} : { now: input.now }),
     }),
   })
   return Object.freeze({

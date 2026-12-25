@@ -1,5 +1,5 @@
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
-import { memoryRealtimeOf } from './helpers/realtimeTopics'
+import { captureTopic, memoryRealtimeOf } from './helpers/realtimeTopics'
 import { createNodeRunQueries, createNodeOutputQueries } from '@/modules/task-execution/composition'
 // RFC-041 — distill scheduler tests (PR2 scope).
 //
@@ -86,7 +86,9 @@ function createMemoryDistillTestContext(db: PersistenceDb) {
   const previousHome = process.env.AGENT_WORKFLOW_HOME
   const root = mkdtempSync(join(tmpdir(), 'memory-distill-provider-'))
   scopedEnv.set('AGENT_WORKFLOW_HOME', root)
+  const realtime = memoryRealtimeOf()
   return {
+    realtime,
     store: new DrizzleMemoryDistillWorkStore(
       db,
       createClarifyAnswerQueries(db, taskExecutionParticipants),
@@ -94,7 +96,7 @@ function createMemoryDistillTestContext(db: PersistenceDb) {
       createNodeRunQueries(db),
       createNodeOutputQueries(db),
       taskKnowledgeQueriesFor(db),
-      memoryRealtimeOf(),
+      realtime,
     ),
     runtimeResolver: runtimeManagementDistillRuntimes(db),
     nodeRunPrompts: composeNodeRunPromptOperations(
@@ -126,9 +128,12 @@ function workerDeps(memory: MemoryTestContext) {
 /** RFC-367: the distiller consumes `runSystemAgent`'s normalized assistant text,
  *  so a fake returns `eventText` rather than raw stdout. The nonce comes back
  *  out of the prompt — the same place the real agent reads it from. */
-function emptyDistillerEnvelope(opts: SystemAgentRunOptions): string {
+function emptyDistillerEnvelope(
+  opts: SystemAgentRunOptions,
+  candidatesJson = '{"candidates":[]}',
+): string {
   const nonce = /nonce="([^"]+)"/.exec(opts.prompt)?.[1] ?? ''
-  return `<workflow-output nonce="${nonce}"><port name="candidates">{"candidates":[]}</port></workflow-output>`
+  return `<workflow-output nonce="${nonce}"><port name="candidates">${candidatesJson}</port></workflow-output>`
 }
 
 function okRun(opts: SystemAgentRunOptions, eventText?: string): SystemAgentRunResult {
@@ -481,6 +486,46 @@ describeEachProvider('distillTick', (harness) => {
     const row = (await db.select().from(memoryDistillJobs))[0]!
     expect(row.status).toBe('done')
     expect(row.finishedAt).not.toBeNull()
+  })
+
+  // The comparison with v0.20.1 at the close of RFC-294 found that no case watched `distill.done` leave the backend.
+  test('a page that listens is told when a batch starts and how it ends', async () => {
+    const heard = captureTopic(memory.realtime.distillJobs)
+    const enqueue = async (sourceEventId: string) =>
+      admitted(
+        await enqueueDistillJob(memory.store, defaultDistillPolicy, {
+          sourceKind: 'feedback',
+          sourceEventId,
+          taskId: null,
+          debounceMs: 0,
+        }),
+      )
+    const oneCandidate =
+      '{"candidates":[{"scopeType":"global","scopeId":null,"title":"t","bodyMd":"b","knownTags":[],"newTags":[],"action":"new","referenceMemoryId":null,"sourceRefs":[]}]}'
+
+    const good = await enqueue('f1')
+    const r = await distillTick({
+      ...workerDeps(memory),
+      runFn: async (opts) => okRun(opts, emptyDistillerEnvelope(opts, oneCandidate)),
+    })
+    const bad = await enqueue('f2')
+    await distillTick({
+      ...workerDeps(memory),
+      runFn: async () => {
+        throw new Error('boom')
+      },
+    })
+    heard.stop()
+
+    expect(r.candidatesCreated).toBe(1)
+    expect(heard.messages).toEqual([
+      { type: 'distill.queued', jobId: good.jobId, debounceKey: good.debounceKey },
+      { type: 'distill.started', jobId: good.jobId },
+      { type: 'distill.done', jobId: good.jobId, candidatesCreated: 1 },
+      { type: 'distill.queued', jobId: bad.jobId, debounceKey: bad.debounceKey },
+      { type: 'distill.started', jobId: bad.jobId },
+      { type: 'distill.failed', jobId: bad.jobId, error: 'boom' },
+    ])
   })
 
   test('debounce: 3 pending rows on same key → one merged distill run', async () => {

@@ -37,6 +37,7 @@ import {
 } from './providerHttpApplication'
 import { createFileSkillPackageContentReader } from '@/modules/resource-catalog/composition/resourcePackageRuntime'
 import { createOidcLoginFlows } from '@/modules/identity-access/composition/routes'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 
 export async function createProviderHttpCompositionFixture(
   harness: ProviderDatabaseHarness,
@@ -82,6 +83,7 @@ export async function createProviderHttpCompositionFixture(
       // application's workspace maintenance invalidates. None of this fixture's users drives call targets.
       const standalone = standaloneSelections({ appHome: application.appHome })
       const http = composeProviderAppComposition({
+        processFactChanges: NO_PROCESS_FACT_CHANGES,
         // RFC-712: a work admission and spool of this composed graph's own (none of its users freezes it).
         applicationWork: createApplicationWork().work,
         webhookSpool: memoryWebhookDeliverySpool(),

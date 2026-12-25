@@ -195,7 +195,7 @@ export interface ProviderAppOwnerInput<P extends DatabaseProvider> {
    * RFC-633 §2.3 / D7: the session's "facts changed" sink for the workgroup room's event-less
    * writes (bootstrap binds it to the run observation composed below once it exists).
    */
-  readonly processFactChanges?: ProcessFactChangeSink
+  readonly processFactChanges: ProcessFactChangeSink
   /** RFC-633 D6: SQLite read Worker entry and database file settings (null on PostgreSQL or in-memory tests). */
   readonly statisticsDatabase?: StatisticsReadWorkerSource | null
   /** RFC-633 D6: keep statistics readers paused until the daemon session resumes them. */
@@ -435,9 +435,7 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
     },
     // RFC-713: the late dismissed-humans kick runs as the application's admitted work.
     work: input.applicationWork,
-    ...(input.processFactChanges === undefined
-      ? {}
-      : { processFactChanges: input.processFactChanges }),
+    processFactChanges: input.processFactChanges,
   })
 
   const integrationRoutes: ProviderAppCompositionInput<

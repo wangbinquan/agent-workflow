@@ -30,6 +30,7 @@ import {
 } from './helpers/rfc370ConflictWorkspaceEffects'
 import { graphDeliveryWithoutDesign } from './helpers/developmentAutomation'
 import { composeDevelopmentEmployeeStores } from '@/bootstrap/developmentEmployeeStores'
+import { createTestRepositoryPublicationTransport } from './helpers/taskExecutionTestTopology'
 
 function calls(source: ts.SourceFile, expression: string) {
   const result: ts.CallExpression[] = []
@@ -360,7 +361,10 @@ describeEachProvider(
               },
             },
             repositoryPreparation: staticCachedRepositoryPreparation(db),
-            sourceControl: bindEmployeeCaseWorkspaceParticipant({ effects: caseEffects }),
+            sourceControl: bindEmployeeCaseWorkspaceParticipant({
+              publicationTransport: createTestRepositoryPublicationTransport(),
+              effects: caseEffects,
+            }),
             conflictMerge: bindConflictMergeParticipant({ effects: conflict }),
           })
         let workspace = compose()

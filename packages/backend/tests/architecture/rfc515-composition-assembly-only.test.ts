@@ -117,6 +117,8 @@ describe('what an assembly may not contain', () => {
       'export const composeF = (input: any) => ({ run: (request: any) => (request.id === undefined ? null : input.run(request)) })',
       'export const composeF = (input: any) => ({ open: (actor: any) => actor.admin || input.open(actor) })',
       'export const composeF = (input: any) => ({ open: (actor: any) => actor.known && input.open(actor) })',
+      'export const composeF = (input: any) => ({ open(actor: any) { let may = actor.known; may &&= actor.member; return input.open(actor, may) } })',
+      'export const composeF = (input: any) => ({ open(actor: any) { let may = actor.known; may ||= actor.admin; return input.open(actor, may) } })',
       // leaving something out by any other question than “was it given”
       'export const composeF = (input: any) => ({ run: (turn: any) => input.run({ ...(turn.seq > 1 ? { last: turn.last } : {}) }) })',
       "export const composeF = (input: any) => ({ run: (request: any) => input.run({ ...(request.kind === 'a' ? { a: 1 } : {}) }) })",

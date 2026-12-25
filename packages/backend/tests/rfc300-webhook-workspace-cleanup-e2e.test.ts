@@ -539,6 +539,7 @@ test('RFC-303 real GitLab close stops the task driver and prunes its remote work
   const terminalControl = composeMrTerminalControl({
     db,
     taskTermination: composeTaskSourceTermination({
+      finalizeWithoutDriver: async () => {},
       db,
       runtimeRegistry: testTaskExecutionModule.runtimeRegistry,
       reviewMutationQueue: testReviewMutationQueue,

@@ -53,6 +53,7 @@ function recorderOf(taskOfNodeRun?: (nodeRunId: string) => Promise<string | null
   const changes: ProcessFactChange[] = []
   const store = memoryStore()
   const recorder = createOperationRecorder({
+    writable: () => true,
     store,
     changes: { changed: (change) => void changes.push(change) },
     ...(taskOfNodeRun === undefined ? {} : { taskOfNodeRun }),

@@ -16,12 +16,16 @@
 //      `rfc734-bootstrap-requests.test.ts`).
 //   6. RFC-053 / RFC-097 / RFC-144 / RFC-739: who writes a task's or a node run's row directly (`tests/helpers/directWrites.ts`;
 //      fixtures in `rfc739-direct-writes.test.ts`).
+//   7. RFC-294 §3 / §5.3 / §6.2 / §7.1 / §12: which statement names which table (`tests/helpers/tableStatements.ts`; fixtures
+//      in `rfc739-direct-writes.test.ts` too): a statement stands in a store, a table is used by its owner only, a node run is
+//      inserted in one place, and who writes the claim on a task and the rows of a resource is listed.
 //
 // Each original guard file retains its isolated negative fixtures, unit tests and behavior proofs.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import ts from 'typescript'
+import { persistenceSchema } from '@/bootstrap/persistenceSchema'
 import { requestDecisions } from './bootstrapRequests'
 import { sourceUnit } from './census'
 import { exactAllowlist } from './rfc294Gates'
@@ -50,6 +54,20 @@ import {
   updatesOthersThan,
   writesPerFile,
 } from '../helpers/directWrites'
+import {
+  NODE_RUN_INSERTS,
+  RESOURCE_WRITES,
+  TABLE_LEFT_TO_THE_CALLER,
+  TABLES_OF_ANOTHER_OWNER,
+  TAKES_A_TABLE,
+  TAKES_A_TABLE_INSIDE,
+  TASK_OWNER_WRITES,
+  takersOfAnyTable,
+  tableStatements,
+  statementsOutsideTheStores,
+  usesOfForeignTables,
+  writesOf,
+} from '../helpers/tableStatements'
 import {
   BARE_TRANSACTION_DEBT,
   EXPECTED_ASYNC_TX_SITES,
@@ -603,6 +621,71 @@ describe('RFC-053 / RFC-097 / RFC-144: a status and a merge state change through
     ] as const)
       for (const written of [updates('mergeState'), inserts('mergeState')])
         expect([table, writesPerFile(writes, table, written)]).toEqual([table, expected])
+  }, 120_000)
+})
+
+describe('RFC-294: a statement is known by the type of the table it names', () => {
+  const overAllSources = <T>(
+    scan: (source: ts.SourceFile, checker: ts.TypeChecker) => readonly T[],
+  ): readonly (T & { readonly file: string })[] => {
+    const { backendSharedProgram, backendChecker } = requireBackendLoaded()
+    return BACKEND_FILES.flatMap((file) => {
+      const rel = slash(relative(BACKEND_SRC, file))
+      const source = backendSharedProgram.getSourceFile(file)
+      if (source === undefined) throw new Error(`table statement corpus missing ${rel}`)
+      return scan(source, backendChecker).map((found) => ({ file: rel, ...found }))
+    })
+  }
+
+  test('the functions that are given a table are exactly the ones the scan asks', () => {
+    const declared = overAllSources(takersOfAnyTable)
+    const outside = declared.filter(({ name }) => !Object.hasOwn(TAKES_A_TABLE_INSIDE, name))
+    expect(
+      Object.fromEntries(outside.map(({ name, at }) => [name, at])),
+      'a function that takes any table and is not in TAKES_A_TABLE hides which table its statement names',
+    ).toEqual(Object.fromEntries(Object.entries(TAKES_A_TABLE).map(([name, { at }]) => [name, at])))
+    expect(
+      Object.fromEntries(
+        declared
+          .filter(({ name }) => Object.hasOwn(TAKES_A_TABLE_INSIDE, name))
+          .map(({ name, file }) => [name, file]),
+      ),
+    ).toEqual({ ...TAKES_A_TABLE_INSIDE })
+  }, 120_000)
+
+  test('a table is used by its owner, in a store; a node run, a claim and a resource are written where the ledgers say', () => {
+    const statements = overAllSources(tableStatements)
+    expect(statements.length).toBeGreaterThanOrEqual(3000)
+    const unnamed: Record<string, number> = {}
+    for (const { file, tables } of statements)
+      if (tables.length === 0) unnamed[file] = (unnamed[file] ?? 0) + 1
+    expect(unnamed, 'a statement whose table nobody can name is in no ledger').toEqual({
+      ...TABLE_LEFT_TO_THE_CALLER,
+    })
+    expect(
+      statementsOutsideTheStores(statements),
+      'a statement belongs to a store of its module, in `infrastructure/`',
+    ).toEqual([])
+    expect(
+      usesOfForeignTables(statements, persistenceSchema.tables),
+      'a table of another context is reached through a port of its owner',
+    ).toEqual([...TABLES_OF_ANOTHER_OWNER])
+    expect(
+      Object.fromEntries(
+        Object.entries(writesOf(statements, 'node_runs')).flatMap(([file, { insert }]) =>
+          insert === undefined ? [] : [[file, insert]],
+        ),
+      ),
+    ).toEqual({ ...NODE_RUN_INSERTS })
+    expect(writesOf(statements, 'task_execution_owners')).toEqual(TASK_OWNER_WRITES)
+    for (const [table, expected] of Object.entries(RESOURCE_WRITES))
+      expect([table, writesOf(statements, table)]).toEqual([table, expected])
+    // Every kind whose owner and visibility the catalog can change has its ledger.
+    const kinds = statements
+      .filter(({ file, use }) => use === 'update' && file.endsWith('/resourceAclRepository.ts'))
+      .flatMap(({ tables }) => tables)
+    expect(kinds.length).toBe(6)
+    for (const kind of kinds) expect(Object.keys(RESOURCE_WRITES)).toContain(kind)
   }, 120_000)
 })
 

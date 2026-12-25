@@ -199,6 +199,7 @@ function effect(kind: TaskSourceTerminationEffectInput['kind'] = 'fence-closed')
 async function apply(harness: ProviderHarness, input = effect()) {
   // RFC-359 AC-1（第 14 刀）：两条泳道同一个工厂。
   const participant = createTaskSourceTerminationParticipant({
+    finalizeWithoutDriver: async () => {},
     db: harness.db,
     runtimeRegistry: taskExecutionModule.runtimeRegistry,
     reviewMutationQueue: testReviewMutationQueue,

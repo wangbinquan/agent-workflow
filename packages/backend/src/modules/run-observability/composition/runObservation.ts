@@ -159,7 +159,7 @@ export interface RunObservationInput {
   readonly runner: InsightRunner
   readonly configuration: ProcessInsightConfigurationQuery
   /** false while the database must not be written; human operations are then not recorded. */
-  readonly writable?: () => boolean
+  readonly writable: () => boolean
   readonly clock?: () => number
   /** RFC-633: errors of the projection's and the statistic jobs' background work. */
   readonly report: (error: unknown) => void
@@ -214,7 +214,7 @@ export function composeRunObservationCalls(
 /** The write side alone: what the route registry needs to record human operations. */
 export function composeOperationRecorder(input: {
   readonly db: PersistenceDb
-  readonly writable?: () => boolean
+  readonly writable: () => boolean
   readonly changes?: ProcessFactChangeSink
   /** RFC-633 §2.3: the task of a node run an operation was recorded against. */
   readonly taskOfNodeRun?: (nodeRunId: string) => Promise<string | null>

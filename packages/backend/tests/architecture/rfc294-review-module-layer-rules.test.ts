@@ -312,12 +312,18 @@ describe('RFC-376 G7 added layer rules', () => {
       'export const read = ((path: string) => path) satisfies Reader',
       'function read() {}\nexport { read }',
       'export class read {}',
+      // The decision in a member of what is handed out.
+      'export const read = { of(path: string) { return path } }',
+      'export const read = Object.freeze({ of: (path: string) => path })',
+      'export const read = { by: { path: (path: string) => path } } as const',
+      'export const read = { get now() { return Date.now() } }',
     ])
       expect([code, declared('public', code)]).toEqual([code, ['public-behaviour read']])
     for (const code of [
       'export interface Reader { read(path: string): string }',
       'export type Read = (path: string) => string',
       "export const EVENT = { type: 'probe.read', version: 1 } as const",
+      "export const EVENTS = Object.freeze({ read: { type: 'probe.read' }, list: ['a'] })",
       "export const catalog = JSON.stringify({ events: ['probe.read'] })",
       "export { read } from '../application/read'",
       "import { read as own } from '../application/read'\nexport const read = own",

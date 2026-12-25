@@ -15,6 +15,7 @@ import {
   bindChangeCandidateParticipant,
   bindCandidateDeliveryParticipant,
 } from '@/modules/source-control/application/repositoryCandidateParticipants'
+import { createTestRepositoryPublicationTransport } from './helpers/taskExecutionTestTopology'
 
 const roots: string[] = []
 afterEach(() => {
@@ -38,6 +39,7 @@ test('unborn content baseline is deterministic, leaves branches untouched and pr
   git(baseline, 'init', '-q', '-b', 'main')
   git(remote, 'init', '--bare', '-q', '-b', 'main')
   const workspace = bindEmployeeCaseWorkspaceParticipant({
+    publicationTransport: createTestRepositoryPublicationTransport(),
     effects: createFileEmployeeCaseWorkspaceEffectsFactory(),
   })
   const request = {
@@ -127,6 +129,7 @@ test('ordinary committed repositories keep commit parent semantics; unresolved r
     'baseline',
   )
   const resolved = await bindEmployeeCaseWorkspaceParticipant({
+    publicationTransport: createTestRepositoryPublicationTransport(),
     effects: createFileEmployeeCaseWorkspaceEffectsFactory(),
   }).resolveBaseline({
     baselineRepoPath: repoRef(root),
@@ -137,6 +140,7 @@ test('ordinary committed repositories keep commit parent semantics; unresolved r
   expect(resolved.contentBaseline?.kind).toBe('commit')
   expect(resolved.baselineSha).toBe(git(root, 'rev-parse', 'HEAD'))
   const legacy = await bindEmployeeCaseWorkspaceParticipant({
+    publicationTransport: createTestRepositoryPublicationTransport(),
     effects: createFileEmployeeCaseWorkspaceEffectsFactory(),
   }).resolveBaseline({
     baselineRepoPath: repoRef(root),
@@ -146,6 +150,7 @@ test('ordinary committed repositories keep commit parent semantics; unresolved r
   expect(legacy).not.toHaveProperty('contentBaseline')
   await expect(
     bindEmployeeCaseWorkspaceParticipant({
+      publicationTransport: createTestRepositoryPublicationTransport(),
       effects: createFileEmployeeCaseWorkspaceEffectsFactory(),
     }).resolveBaseline({
       baselineRepoPath: repoRef(directory()),

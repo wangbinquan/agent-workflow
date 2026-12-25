@@ -483,6 +483,7 @@ describeEachProvider('RFC-633 T19 scale, sustained-load and calibration', (harne
       const currentClock = () => NOW + clockOffsetMs + (Date.now() - wallOrigin)
 
       const observation = composeRunObservation({
+        writable: () => true,
         work: openApplicationWork(),
         db,
         runtimes: {

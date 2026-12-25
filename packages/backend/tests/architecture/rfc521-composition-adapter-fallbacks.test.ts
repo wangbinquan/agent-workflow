@@ -50,7 +50,6 @@ const REGISTERED: Readonly<Record<string, readonly Entry[]>> = {
     ['taskExecutionProvider.trigger.buildScheduleLaunch', 'option'],
     ['{}', 'empty'],
   ],
-  'bootstrap/daemonModules/digitalEmployee.ts': [['{}', 'empty']],
   'bootstrap/daemonModules/intent.ts': [['observation.intentHttpSystemAgentBinding', 'option']],
   'bootstrap/daemonModules/observation.ts': [
     ['input.appHome', 'path'],
@@ -157,14 +156,12 @@ const REGISTERED: Readonly<Record<string, readonly Entry[]>> = {
   'modules/source-control/composition/repositoryCandidate.ts': [['{}', 'empty']],
   'modules/source-control/composition/repositoryMirrors.ts': [['Date.now', 'clock']],
   'modules/system-operations/composition.ts': [
-    ['Object.freeze', 'injected'],
     ['Paths.root', 'path'],
     ['Paths.root', 'path'],
     ['Paths.root', 'path'],
     ['buildPostgresqlSchemaPlan', 'pure'],
     ['join', 'path'],
     ['join', 'path'],
-    ['repositoryBackupPreparationFactory', 'injected'],
     ['repositoryBackupPreparationFactory', 'injected'],
     ['sqliteRuntime.openClient', 'memo'],
   ],

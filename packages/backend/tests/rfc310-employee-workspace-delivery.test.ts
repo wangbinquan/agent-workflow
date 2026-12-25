@@ -49,6 +49,7 @@ import {
 import { createFileAutomationWorkspaceEffectsFactory } from '@/modules/development-automation/infrastructure/local/fileAutomationWorkspaceEffects'
 import { createFileRepositoryBaselineEffectsFactory } from '@/modules/development-automation/infrastructure/local/fileRepositoryBaselineEffects'
 import { composeDevelopmentEmployeeStores } from '@/bootstrap/developmentEmployeeStores'
+import { createTestRepositoryPublicationTransport } from './helpers/taskExecutionTestTopology'
 
 ensureMinDefaultTimeout(120_000)
 
@@ -185,6 +186,7 @@ describeEachProvider('RFC-310 数字员工共享工作区与平台交付（双�
       updatedAt: 1,
     })
     const sourceControl = bindEmployeeCaseWorkspaceParticipant({
+      publicationTransport: createTestRepositoryPublicationTransport(),
       effects: createFileEmployeeCaseWorkspaceEffectsFactory(),
     })
     const workspace = await sourceControl.materialize({
@@ -449,6 +451,7 @@ describeEachProvider('RFC-310 数字员工共享工作区与平台交付（双�
     git(baselineRepo, 'fetch', '-q', 'origin')
 
     const sourceControl = bindEmployeeCaseWorkspaceParticipant({
+      publicationTransport: createTestRepositoryPublicationTransport(),
       effects: createFileEmployeeCaseWorkspaceEffectsFactory(),
     })
     await expect(
@@ -676,7 +679,10 @@ describeEachProvider('RFC-310 数字员工共享工作区与平台交付（双�
       reactionRounds: createEmployeeReactionRoundQueries(db),
       inputArtifacts: selectedInputArtifacts,
       repositoryPreparation: staticCachedRepositoryPreparation(db),
-      sourceControl: bindEmployeeCaseWorkspaceParticipant({ effects: checkpointEffects.effects }),
+      sourceControl: bindEmployeeCaseWorkspaceParticipant({
+        publicationTransport: createTestRepositoryPublicationTransport(),
+        effects: checkpointEffects.effects,
+      }),
       conflictMerge: bindConflictMergeParticipant({
         effects: createFileConflictMergeWorkspaceEffects(),
       }),
@@ -1067,6 +1073,7 @@ describeEachProvider('RFC-310 数字员工共享工作区与平台交付（双�
           candidateEffects: createLocalRepositoryCandidateEffects(),
         }),
         ...bindEmployeeCaseWorkspaceParticipant({
+          publicationTransport: createTestRepositoryPublicationTransport(),
           effects: createFileEmployeeCaseWorkspaceEffectsFactory(),
         }),
       },

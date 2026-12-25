@@ -99,6 +99,10 @@ describe('RFC-359 source termination execution', () => {
         }
         return { kind: 'released' }
       },
+      async (id) => {
+        // A driver that was stopped finalizes the workspace of its task itself.
+        events.push(`finalize:${id}`)
+      },
     )
     await stopping.promise
     expect(events).toEqual(['apply:parent', 'complete:parent'])

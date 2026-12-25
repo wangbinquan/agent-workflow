@@ -5679,12 +5679,12 @@
     {
       "id": "node-runs-one-insert-site",
       "source": "RFC-294 design §6.2；§14「node_runs INSERT 站点」",
-      "statement": "node_runs 只有一个写入站点，任务与运行的来历在写入时给全。"
+      "statement": "node_runs 的行只在一处插入，任务与运行的来历在插入时给全。"
     },
     {
       "id": "one-atomic-apply",
       "source": "RFC-294 design §7.2；§14「AtomicApply lifecycle / 资源写入栈」",
-      "statement": "资源的成批应用只有一套 AtomicApply 生命周期与一套写入栈。"
+      "statement": "资源的成批应用走同一套 AtomicApply 生命周期与同一套写入栈；资源表的写点逐处登记，另写一套生命周期由对账看。"
     },
     {
       "id": "one-task-ownership-authority",
@@ -5709,7 +5709,7 @@
     {
       "id": "use-cases-live-in-application",
       "source": "RFC-294 design §3 常驻规则 10；RFC-737 design §6.1",
-      "statement": "点名的用例入口（评审、反问与问题分发、任务的成员 / 修复 / 取消与删除 / 续跑与重试 / 路由命令与查询、群组房间、子任务与融合的起动、员工任务的成员、技能的正文 / 版本 / 压缩包导入）在 application 与 domain，不回到 infrastructure；语句在 infrastructure 的 store。没有点名的由对账看。"
+      "statement": "点名的用例入口（评审、反问与问题分发、任务的成员 / 修复 / 取消与删除 / 续跑与重试 / 路由命令与查询、群组房间、子任务与融合的起动、员工任务的成员、技能的正文 / 版本 / 压缩包导入）在 application 与 domain，不回到 infrastructure；语句在 infrastructure 的 store。没有点名的用例由对账看。"
     },
     {
       "id": "an-operation-is-declared-once-by-its-owner",
@@ -5819,7 +5819,7 @@
     {
       "id": "a-resource-is-written-through-one-participant",
       "source": "RFC-294 design §7.1；RFC-401 design",
-      "statement": "每类资源只经一个写参与者改写，按 id 排队；还被引用的删不掉。"
+      "statement": "每类资源的内容只经一个写参与者改写，按 id 排队；改名、删除、归属和启动修复另有各自的写点，逐处登记；还被引用的删不掉。"
     },
     {
       "id": "a-committed-change-reaches-its-subscribers",

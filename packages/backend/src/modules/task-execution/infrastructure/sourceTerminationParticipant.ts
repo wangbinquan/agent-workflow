@@ -37,9 +37,9 @@ export interface TaskSourceTerminationParticipantInput {
   /**
    * 没有本地 driver 时的工作区收尾。两个 provider 的生产装配都交 source-control 的
    * `finalizeClaimedWorkspace`；具体收尾行为由注入端口提供。
-   * 不交就只剩 durable 消费者兜底（回执仍是 `no-active-owner`，只是收尾异步发生）。
+   * 必交：漏了它回执一字不差，收尾却要等 durable 消费者下一轮才做。
    */
-  readonly finalizeWithoutDriver?: (taskId: string) => Promise<void>
+  readonly finalizeWithoutDriver: (taskId: string) => Promise<void>
   /** RFC-534: the session's terminal workspace prune policy (required; bootstrap hands the same one as Task Execution's). */
   readonly terminalWorkspacePrune: TerminalWorkspacePrunePolicy
   /** RFC-711 (RFC-294 S20): the application's review mutation queue (bootstrap hands Task Execution's). */

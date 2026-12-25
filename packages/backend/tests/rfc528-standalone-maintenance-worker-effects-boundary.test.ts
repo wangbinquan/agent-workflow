@@ -5,7 +5,7 @@
 // 装配图只读选好的效果。锁四件事（design §3 的清单即退出门）：
 // ① 装配图不构造本机效果；对描述符原样选择的读取只剩选择本身与 PostgreSQL 客户端的写屏障。
 // ② 单机 worker 部分每族恰好构造一次，实参与此前的回落相同（语法树）。
-// ③ 选择逐族惰性、覆盖全部族（托管独有的 4 族原样转交）；生产的托管描述符列全 7 族；worker 线程不加载 `bootstrap/standalone.ts`。
+// ③ 选择逐族惰性、覆盖全部族（托管独有的 4 族原样转交）；生产的托管描述符点名全部 11 族；worker 线程不加载 `bootstrap/standalone.ts`。
 // ④ 负对照。
 import { describe, expect, test } from 'bun:test'
 import { resolve } from 'node:path'
@@ -186,13 +186,14 @@ describe('RFC-528 ① ② ③ 单机 worker 部分与一次选择', () => {
       expect(typeof standaloneMaintenanceWorkerEffects[family]).toBe('function')
   })
 
-  test('生产的托管描述符列全有单机对应的 7 族', () => {
+  // RFC-739：描述符里没点名的族，有单机对应的会被装配图按本机造一份，托管独有的就没有了，两种都不会有人说。
+  test('生产的托管描述符点名全部 11 族：7 族有单机对应，4 族托管独有', () => {
     const descriptor = composeCrewStationMaintenanceDescriptor({
       database: {} as never,
       generationId: 'g',
       fence: {} as never,
     })
-    for (const family of FAMILIES) expect(descriptor.capabilities).toContain(family)
+    expect([...descriptor.capabilities].sort()).toEqual([...FAMILIES, ...HOSTED_ONLY].sort())
   })
 })
 

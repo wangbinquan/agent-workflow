@@ -15,6 +15,7 @@ import type {
 } from '@/modules/source-control/application/ports/repositoryCandidateEffects'
 import type { RepositoryRef, WorkspaceRef } from '@/modules/source-control/public/types'
 import { repoRef, wsRef } from './helpers/workspaceRefs'
+import { createTestRepositoryPublicationTransport } from './helpers/taskExecutionTestTopology'
 
 const SHA = 'a'.repeat(40)
 const OK: RepositoryCandidateGitOutcome = { exitCode: 0, stdout: '', stderr: '' }
@@ -117,7 +118,10 @@ class Fixture {
   }
 
   participant() {
-    return bindEmployeeCaseWorkspaceParticipant({ effects: this.factory })
+    return bindEmployeeCaseWorkspaceParticipant({
+      publicationTransport: createTestRepositoryPublicationTransport(),
+      effects: this.factory,
+    })
   }
 }
 
@@ -486,6 +490,7 @@ describe('RFC-370 complete selected EmployeeCase content and Git scope', () => {
   test('an incomplete selected scope never falls back', async () => {
     let closed = 0
     const incomplete = bindEmployeeCaseWorkspaceParticipant({
+      publicationTransport: createTestRepositoryPublicationTransport(),
       effects: {
         acquire: () =>
           ({

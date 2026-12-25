@@ -61,6 +61,7 @@ import { graphFixture } from './helpers/graphDesign'
 import { repoRef, wsRef } from './helpers/workspaceRefs'
 import { describeEachProvider } from './helpers/eachProvider'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import { createTestRepositoryPublicationTransport } from './helpers/taskExecutionTestTopology'
 
 const roots: string[] = []
 let cachedBaseEnvironment: { readonly description: string; readonly digest: string } | null = null
@@ -183,6 +184,7 @@ function registerMrBridgeSuite(
     const repo = repoRef(join(root, 'repo'))
     cpSync(getMrBridgeTemplateRepo(unborn), repo, { recursive: true })
     const sourceControl = bindEmployeeCaseWorkspaceParticipant({
+      publicationTransport: createTestRepositoryPublicationTransport(),
       effects: createFileEmployeeCaseWorkspaceEffectsFactory(),
     })
     const resolved = await sourceControl.resolveBaseline({

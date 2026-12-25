@@ -283,7 +283,9 @@ describe('RFC-321 repository publication architecture ratchet', () => {
     expect(platformWorkItems).not.toContain('caseOwnerUserId')
     expect(platformWorkItems.match(/publicationSubject: publicationSubject\(\)/g)?.length).toBe(4)
     expect(composition).toMatch(/fetchEmployeeWorkspaceRemoteHead\(\s*\{/)
-    expect(composition).toContain('{ publicationTransport: input.publicationTransport }')
+    expect(composition).toContain(
+      '{ ...request, publicationTransport: input.publicationTransport }',
+    )
     // RFC-383: the shared employee/automation bundles own these publication participants.
     for (const bundle of ['digitalEmployee', 'developmentAutomation']) {
       const source = read(`packages/backend/src/bootstrap/daemonModules/${bundle}.ts`)

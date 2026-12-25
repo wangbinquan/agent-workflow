@@ -222,12 +222,18 @@ describe('RFC-303 source termination capability', () => {
         },
       ])
 
+      // RFC-739: nobody drives this task, so its workspace is finalized here and now, once.
+      const finalized: string[] = []
       const receipts = await createTaskSourceTerminationParticipant({
         db,
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         runtimeRegistry: testTaskExecutionModule.runtimeRegistry,
         reviewMutationQueue: testReviewMutationQueue,
+        finalizeWithoutDriver: async (taskId) => {
+          finalized.push(taskId)
+        },
       }).apply(mintSourceTerminationEffectCapability(input), input)
+      expect(finalized).toEqual(['task-source-node-projection'])
 
       expect(receipts).toEqual([
         expect.objectContaining({

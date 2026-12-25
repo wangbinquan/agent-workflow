@@ -30,6 +30,7 @@ import { DomainError } from '@/platform/errors/domainErrors'
 import { createFileAutomationWorkspaceEffectsFactory } from '@/modules/development-automation/infrastructure/local/fileAutomationWorkspaceEffects'
 import { graphDeliveryWithoutDesign } from './helpers/developmentAutomation'
 import { composeDevelopmentEmployeeStores } from '@/bootstrap/developmentEmployeeStores'
+import { createTestRepositoryPublicationTransport } from './helpers/taskExecutionTestTopology'
 
 const root = mkdtempSync(join(tmpdir(), 'rfc310-workspace-freshness-'))
 
@@ -247,6 +248,7 @@ describeEachProvider('RFC-310 Digital Employee workspace repository freshness', 
         },
       },
       sourceControl: bindEmployeeCaseWorkspaceParticipant({
+        publicationTransport: createTestRepositoryPublicationTransport(),
         effects: createFileEmployeeCaseWorkspaceEffectsFactory(),
       }),
       conflictMerge: bindConflictMergeParticipant({

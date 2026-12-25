@@ -30,6 +30,7 @@ import {
   bindCandidateDeliveryParticipant,
 } from '@/modules/source-control/application/repositoryCandidateParticipants'
 import { createHostedRepositoryCandidateOperations } from '@/modules/source-control/infrastructure/crewstation/repositoryCandidate'
+import { createTestRepositoryPublicationTransport } from './helpers/taskExecutionTestTopology'
 
 const roots: string[] = []
 afterEach(() => {
@@ -117,6 +118,7 @@ describeEachProvider('RFC-396 selected workspace material and recovery', (harnes
       const sourceControl =
         deployment === 'standalone'
           ? bindEmployeeCaseWorkspaceParticipant({
+              publicationTransport: createTestRepositoryPublicationTransport(),
               effects: createFileEmployeeCaseWorkspaceEffectsFactory(),
             })
           : createHostedEmployeeCaseWorkspaceOperations({ helper }).operations

@@ -151,7 +151,6 @@ describe('RFC-310 durable Digital Employee OS worker', () => {
     expect(said).toEqual([])
     expect(result).toEqual({
       steps: 1,
-      publicationRuns: 0,
       observerRuns: 1,
       notificationDeliveries: 1,
       madeProgress: true,
@@ -191,7 +190,6 @@ describe('RFC-310 durable Digital Employee OS worker', () => {
           'event center reached its bounded step budget',
           {
             steps: 2,
-            publicationRuns: 0,
             observerRuns: 2,
             notificationDeliveries: 0,
             madeProgress: true,

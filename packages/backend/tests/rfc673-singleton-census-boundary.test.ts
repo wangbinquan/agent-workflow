@@ -363,6 +363,37 @@ describe('RFC-673 ① 判据的每种形状（伪造源码）', () => {
     ])
   })
 
+  test('工厂返回一个函数，函数改写工厂里的状态：同样算有状态的实例（RFC-739；之前普查看漏）', () => {
+    expect(
+      shapes({
+        'platform/contracts/counters.ts': [
+          'export function createArrow() { let n = 0; return () => ++n }',
+          'export const createExpression = () => { const seen = new Set<string>(); return function (k: string) { seen.add(k) } }',
+          'export function createNamed() { let n = 0; const next = () => { n += 1; return n }; return next }',
+          'export function createDeclared() { let n = 0; function next() { n += 1; return n } return next }',
+          'export function createReader() { const fixed = new Map<string, number>(); return (k: string) => fixed.get(k) }',
+          'export function createLocal() { return () => { let n = 0; n += 1; return n } }',
+        ].join('\n'),
+        'modules/d/infrastructure/use.ts': [
+          "import { createArrow, createDeclared, createExpression, createLocal, createNamed, createReader } from '@/platform/contracts/counters'",
+          'const arrow = createArrow()',
+          'const expression = createExpression()',
+          'const named = createNamed()',
+          'const declared = createDeclared()',
+          'const reader = createReader()',
+          'const local = createLocal()',
+          'export function next() { expression("a"); return arrow() + named() + declared() + local() }',
+          'export function read() { return reader("a") }',
+        ].join('\n'),
+      }).filter((entry) => entry.endsWith(':module-instance')),
+    ).toEqual([
+      'modules/d/infrastructure/use.ts#arrow:module-instance',
+      'modules/d/infrastructure/use.ts#declared:module-instance',
+      'modules/d/infrastructure/use.ts#expression:module-instance',
+      'modules/d/infrastructure/use.ts#named:module-instance',
+    ])
+  })
+
   test('Worker 与子进程的入口文件：顶层由工厂建出的那一个实例是该 realm 的组合根，不算；它的 let 与被写的容器照算（R40）', () => {
     // The same text in a realm entry (`BINARY_ENTRIES`) and in an ordinary module: only the module's instance is state.
     const handlerFactory = [

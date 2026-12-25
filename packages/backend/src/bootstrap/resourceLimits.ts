@@ -10,7 +10,7 @@ import { createResourceLimitAudit } from '@/modules/system-operations/compositio
 export function composeResourceLimitOperations(input: {
   readonly db: PersistenceDb
   readonly cancelTask: ResourceLimitOperations['cancelTask']
-  readonly processFactChanges?: ProcessFactChangeSink
+  readonly processFactChanges: ProcessFactChangeSink
 }): ResourceLimitOperations {
   return Object.freeze({
     persistence: {

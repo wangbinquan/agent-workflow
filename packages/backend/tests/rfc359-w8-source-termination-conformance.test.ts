@@ -101,6 +101,7 @@ function usePrunePolicy(policy: TerminalWorkspacePrunePolicy): void {
 }
 function participantFor(harness: ProviderHarness): TaskSourceTerminationParticipant {
   return createTaskSourceTerminationParticipant({
+    finalizeWithoutDriver: async () => {},
     db: harness.db,
     runtimeRegistry: testTaskExecutionModule.runtimeRegistry,
     reviewMutationQueue: testReviewMutationQueue,

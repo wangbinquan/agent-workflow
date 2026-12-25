@@ -654,28 +654,37 @@ function engineCallsBothWays(corpus: GateCorpus): ReadonlySet<ResolvedEdge> {
   )
 }
 /**
- * The functions and classes a file declares itself. A public entry declares none: it is a contract, types and the few
- * constants that belong to them, and hands on what `domain/` and `application/` do (RFC-294 design §3.2; RFC-739).
+ * The functions and classes a file declares itself, and the objects it declares that hold one. A public entry declares none:
+ * it is a contract, types and the few constants that belong to them, and hands on what `domain/` and `application/` do
+ * (RFC-294 design §3.2; RFC-739).
  */
 function declaredBehaviour(source: ts.SourceFile): string[] {
-  const bare = (node: ts.Expression | undefined): ts.Expression | undefined =>
-    node !== undefined &&
-    (ts.isParenthesizedExpression(node) ||
+  const behaves = (node: ts.Expression | undefined): boolean => {
+    if (node === undefined) return false
+    if (
+      ts.isParenthesizedExpression(node) ||
       ts.isAsExpression(node) ||
-      ts.isSatisfiesExpression(node))
-      ? bare(node.expression)
-      : node
+      ts.isSatisfiesExpression(node)
+    )
+      return behaves(node.expression)
+    if (ts.isCallExpression(node))
+      return node.expression.getText(source) === 'Object.freeze' && behaves(node.arguments[0])
+    if (ts.isObjectLiteralExpression(node))
+      return node.properties.some(
+        (member) =>
+          ts.isMethodDeclaration(member) ||
+          ts.isAccessor(member) ||
+          (ts.isPropertyAssignment(member) && behaves(member.initializer)),
+      )
+    return ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isClassExpression(node)
+  }
   return source.statements.flatMap((node) => {
     if (ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node))
       return [node.name?.text ?? 'default']
     if (!ts.isVariableStatement(node)) return []
-    return node.declarationList.declarations.flatMap(({ name, initializer }) => {
-      const value = bare(initializer)
-      return value !== undefined &&
-        (ts.isArrowFunction(value) || ts.isFunctionExpression(value) || ts.isClassExpression(value))
-        ? [name.getText(source)]
-        : []
-    })
+    return node.declarationList.declarations.flatMap(({ name, initializer }) =>
+      behaves(initializer) ? [name.getText(source)] : [],
+    )
   })
 }
 /**

@@ -76,6 +76,7 @@ async function waitFor<T>(fn: () => Promise<T | null>, ms = 4000): Promise<T> {
  */
 function taskSourceTerminationFor(providerHarness: ProviderHarness) {
   return composeTaskSourceTermination({
+    finalizeWithoutDriver: async () => {},
     db: providerHarness.db,
     terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     runtimeRegistry: testTaskExecutionModule.runtimeRegistry,

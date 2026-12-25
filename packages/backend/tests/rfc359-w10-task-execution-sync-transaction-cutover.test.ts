@@ -218,6 +218,7 @@ async function applySourceTermination(
 ): Promise<void> {
   // **两个引擎上都构造这一个** SQLite 命名的参与者：它跑得动 PostgreSQL 正是本波的判据。
   const participant = createTaskSourceTerminationParticipant({
+    finalizeWithoutDriver: async () => {},
     db: h.db,
     terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     runtimeRegistry: testTaskExecutionModule.runtimeRegistry,

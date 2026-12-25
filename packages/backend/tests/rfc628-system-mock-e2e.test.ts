@@ -73,6 +73,7 @@ import {
 import { createFileAutomationWorkspaceEffectsFactory } from '@/modules/development-automation/infrastructure/local/fileAutomationWorkspaceEffects'
 import { createFileRepositoryBaselineEffectsFactory } from '@/modules/development-automation/infrastructure/local/fileRepositoryBaselineEffects'
 import { composeDevelopmentEmployeeStores } from '@/bootstrap/developmentEmployeeStores'
+import { createTestRepositoryPublicationTransport } from './helpers/taskExecutionTestTopology'
 
 setDefaultTimeout(180_000)
 
@@ -159,6 +160,7 @@ describeEachProvider(
         inputArtifacts,
         repositoryPreparation: staticCachedRepositoryPreparation(db),
         sourceControl: bindEmployeeCaseWorkspaceParticipant({
+          publicationTransport: createTestRepositoryPublicationTransport(),
           effects: createFileEmployeeCaseWorkspaceEffectsFactory(),
         }),
         conflictMerge: bindConflictMergeParticipant({
@@ -296,6 +298,7 @@ describeEachProvider(
             candidateEffects: createLocalRepositoryCandidateEffects(),
           }),
           ...bindEmployeeCaseWorkspaceParticipant({
+            publicationTransport: createTestRepositoryPublicationTransport(),
             effects: createFileEmployeeCaseWorkspaceEffectsFactory(),
           }),
         },

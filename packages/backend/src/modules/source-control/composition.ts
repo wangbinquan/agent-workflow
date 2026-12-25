@@ -164,7 +164,7 @@ export { bindConflictMergeParticipant } from './composition/conflictMerge'
  * selection (standalone: the local factory).
  */
 export function bindEmployeeCaseWorkspaceParticipant(input: {
-  readonly publicationTransport?: RepositoryPublicationTransport
+  readonly publicationTransport: RepositoryPublicationTransport
   readonly effects: EmployeeCaseWorkspaceEffectsFactory
 }): EmployeeCaseWorkspaceParticipant {
   const selected = input.effects
@@ -184,12 +184,7 @@ export function bindEmployeeCaseWorkspaceParticipant(input: {
     rematerialize: (request) => scene(rematerializeEmployeeCaseWorkspace(request, effects)),
     fetchRemoteHead: (request) =>
       fetchEmployeeWorkspaceRemoteHead(
-        {
-          ...request,
-          ...(input.publicationTransport === undefined
-            ? {}
-            : { publicationTransport: input.publicationTransport }),
-        },
+        { ...request, publicationTransport: input.publicationTransport },
         effects,
       ),
     checkpoint: (request) => checkpointEmployeeCaseWorkspace(request, effects),

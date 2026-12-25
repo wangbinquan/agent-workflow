@@ -68,6 +68,7 @@ describeEachProvider('run-observability assembled write and query contract', (ha
   function compose() {
     const { sources } = fakeProcessSources()
     return composeRunObservation({
+      writable: () => true,
       work: openApplicationWork(),
       db: harness.db,
       runtimes: {

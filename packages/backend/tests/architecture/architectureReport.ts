@@ -2905,7 +2905,7 @@ interface Located {
  * by lexical scope directly or through a local alias, a `for … of` variable or an iteration callback parameter. A stateful
  * instance is `new C()` of a backend class with a member that writes `this` (closed over `this.m()` calls), or `F()` of a
  * backend factory returning an object literal — frozen or not (RFC-294 2026-12-16 review R40) — with a member that writes
- * the factory's closure. Reads, local state and
+ * the factory's closure, or returning a function that writes it (RFC-739). Reads, local state and
  * shadowing names are not writes. Bootstrap / CLI / entry files and the registry files are not censused; their writes to
  * other files' state still count.
  */
@@ -2998,7 +2998,10 @@ export function mutableSingletons(units: readonly SourceUnit[]): DefinitionSite[
     }
     return writes
   }
-  /** Members of the object literal a factory returns (frozen or not) that write the factory's closure. */
+  /**
+   * Members of the object literal a factory returns (frozen or not) that write the factory's closure; `()` stands for the
+   * function a factory returns, when that writes it.
+   */
   const factoryMutators = (factory: FunctionScope): ReadonlySet<string> => {
     const cached = mutatorCache.get(factory)
     if (cached !== undefined) return cached
@@ -3017,8 +3020,27 @@ export function mutableSingletons(units: readonly SourceUnit[]): DefinitionSite[
       }
       ts.forEachChild(factory.body, visit)
     }
+    const judge = (name: string, body: ts.Node): void =>
+      walk(body, (node) => {
+        const site = writeSite(node)
+        if (site === null || site.method !== undefined) return
+        if (
+          ownersOf(site.target).some(
+            (owner) =>
+              owner.node.kind !== ts.SyntaxKind.ThisKeyword &&
+              inside(owner.node, factory) &&
+              !inside(owner.node, body),
+          )
+        )
+          writes.add(name)
+      })
     for (const expression of returned) {
       const value = unfreeze(expression)
+      const local = ts.isIdentifier(value) ? declarationOf(value) : null
+      const handedOut =
+        local !== null && ts.isVariableDeclaration(local) ? local.initializer : local
+      const called = handedOut === null || handedOut === undefined ? value : handedOut
+      if (isFunctionScope(called) && inside(called, factory)) judge('()', called)
       if (!ts.isObjectLiteralExpression(value)) continue
       for (const property of value.properties) {
         let member: ts.Node | undefined
@@ -3031,22 +3053,8 @@ export function mutableSingletons(units: readonly SourceUnit[]): DefinitionSite[
           const local = declarationOf(property.name)
           if (local !== null && inside(local, factory)) member = local
         }
-        if (member === undefined || property.name === undefined) continue
-        const body = member,
-          name = property.name.getText()
-        walk(body, (node) => {
-          const site = writeSite(node)
-          if (site === null || site.method !== undefined) return
-          if (
-            ownersOf(site.target).some(
-              (owner) =>
-                owner.node.kind !== ts.SyntaxKind.ThisKeyword &&
-                inside(owner.node, factory) &&
-                !inside(owner.node, body),
-            )
-          )
-            writes.add(name)
-        })
+        if (member !== undefined && property.name !== undefined)
+          judge(property.name.getText(), member)
       }
     }
     return writes

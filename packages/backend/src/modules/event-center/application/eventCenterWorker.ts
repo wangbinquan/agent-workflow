@@ -1,7 +1,6 @@
 import type { Logger } from '@/platform/logging/logger'
 
 export interface EventCenterWorkerDependencies {
-  runOnePublication?(): Promise<'completed' | 'retried' | 'dead-letter' | 'idle'>
   runOneDueObserver(): Promise<'completed' | 'failed' | 'obsolete' | 'idle'>
   runOneNotification(): Promise<'completed' | 'retried' | 'dead-letter' | 'idle'>
 }
@@ -9,7 +8,6 @@ export interface EventCenterWorkerDependencies {
 export interface EventCenterCycleResult {
   readonly steps: number
   readonly observerRuns: number
-  readonly publicationRuns: number
   readonly notificationDeliveries: number
   readonly madeProgress: boolean
 }
@@ -37,16 +35,10 @@ export async function runEventCenterCycle(
   }
   for (const source of sources) await source.drain()
   let observerRuns = 0
-  let publicationRuns = 0
   let notificationDeliveries = 0
   let steps = 0
   for (; steps < maxSteps; steps += 1) {
     let progressed = false
-    const publication = (await worker.runOnePublication?.()) ?? 'idle'
-    if (publication !== 'idle') {
-      publicationRuns += 1
-      progressed = true
-    }
     const observer = await worker.runOneDueObserver()
     if (observer !== 'idle') {
       observerRuns += 1
@@ -61,10 +53,9 @@ export async function runEventCenterCycle(
   }
   const result: EventCenterCycleResult = {
     steps,
-    publicationRuns,
     observerRuns,
     notificationDeliveries,
-    madeProgress: publicationRuns + observerRuns + notificationDeliveries > 0,
+    madeProgress: observerRuns + notificationDeliveries > 0,
   }
   if (steps >= maxSteps) log.warn('event center reached its bounded step budget', { ...result })
   return result

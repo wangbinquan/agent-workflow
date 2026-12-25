@@ -42,7 +42,7 @@ export const OPERATION_RECENT_LIMIT = 4_096
 export function createOperationRecorder(deps: {
   readonly store: OperationStore
   /** false while the database must not be written (startup, maintenance, shutdown). */
-  readonly writable?: () => boolean
+  readonly writable: () => boolean
   /** RFC-633 §2.3: notify the statistics projection when a human operation is recorded. */
   readonly changes?: ProcessFactChangeSink
   /**
@@ -52,7 +52,7 @@ export function createOperationRecorder(deps: {
    */
   readonly taskOfNodeRun?: (nodeRunId: string) => Promise<string | null>
 }): OperationRecorder {
-  const writable = deps.writable ?? (() => true)
+  const { writable } = deps
   const announce = async (
     subjectKind: ProcessOperationSubjectKind,
     subjectId: string,

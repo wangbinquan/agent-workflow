@@ -22,5 +22,5 @@ export const DEVELOPMENT_APPROVAL_STATUS_CHANGED_EVENT_REF = {
   revision: 1,
 } as const
 
-// RFC-474 — what bootstrap's first-run sample orchestrator is handed for the capability templates' part of the sample.
+// What `agent-workflow db rebuild-code-history-index` reports once it has built the index of the retired code history.
 export type { CodeHistoryIndexBuildReceipt } from '../application/ports/code-history/historyQueryIndex'

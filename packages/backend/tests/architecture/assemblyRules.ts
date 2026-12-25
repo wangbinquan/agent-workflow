@@ -9,8 +9,11 @@
 // does) or copied by destructuring, a value worked out first and then given to the one awaited call, a result narrowed by a
 // method (`filter`, `find`), many calls started at once (`Promise.all` over a `map`), two calls one after the other when neither
 // is waited for, a function that calls itself, a comparison that is the answer itself (`(row) => row.owner === id`), a table
-// that is looked up instead of a decision (`ANSWERS[row.kind]`), and the steps inside an exported function that is named for
-// putting something together (`prepare…`, `select…`) but works with every call.
+// that is looked up instead of a decision (`ANSWERS[row.kind]`), a value chosen by arithmetic or by order (`Math.min(…)`,
+// `sort(…)[0]`), members copied with `Object.assign`, and the steps inside an exported function that is named for putting
+// something together (`prepare…`, `select…`) but works with every call.
+// A statement made with a handle and tables that were handed in needs none of the forbidden imports; rfc629-shared-program-guards
+// knows it by the type of its table and refuses it outside `infrastructure/`.
 // A default (`??`) is judged one by one in rfc521-composition-adapter-fallbacks. The daemon's own program branches and catches;
 // what it may contain is said in `programRules.ts`.
 import ts from 'typescript'
@@ -67,7 +70,10 @@ const isEmpty = (node: ts.Expression): boolean =>
 const isLogic = (node: ts.Node): node is ts.BinaryExpression =>
   ts.isBinaryExpression(node) &&
   (node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken ||
-    node.operatorToken.kind === ts.SyntaxKind.BarBarToken)
+    node.operatorToken.kind === ts.SyntaxKind.BarBarToken ||
+    // `allowed &&= …` is the same decision, kept in a name.
+    node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandEqualsToken ||
+    node.operatorToken.kind === ts.SyntaxKind.BarBarEqualsToken)
 
 /** A name, or a member of one: something the assembly was given or has made. */
 function isPart(expression: ts.Expression): boolean {
