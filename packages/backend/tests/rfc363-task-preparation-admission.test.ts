@@ -53,6 +53,7 @@ import {
 import { describeEachProvider, resolveTestProviders } from './helpers/eachProvider'
 import { remoteUrlFor, startGitHttpRemote, stopGitHttpRemote } from './helpers/gitHttpRemote'
 import { createFileWorkspaceUploadContentFactory } from '@/modules/source-control/composition'
+import { rejectionOf } from './helpers/rejectionOf'
 import { createTestDb } from './helpers/testDatabase'
 import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
@@ -104,20 +105,22 @@ function registerAdmissionSuite(
       const root = mkdtempSync(join(tmpdir(), 'rfc363-missing-upload-journal-'))
       try {
         const target = join(root, 'unprepared')
-        await expect(
-          applyTaskWorkspaceUploads({
-            workspaceUploads: createFileWorkspaceUploadContentFactory(),
-            inputFiles: null,
-            db: env.db,
-            taskId: ulid(),
-            plan: {
-              worktreePath: target,
-              defs: new Map(),
-              files: [],
-              limits: { perFile: 1024, perRequest: 2048, perCount: 2 },
-            },
-          }),
-        ).rejects.toMatchObject({ code: 'workspace-preparation-owner-changed' })
+        expect(
+          await rejectionOf(
+            applyTaskWorkspaceUploads({
+              workspaceUploads: createFileWorkspaceUploadContentFactory(),
+              inputFiles: null,
+              db: env.db,
+              taskId: ulid(),
+              plan: {
+                worktreePath: target,
+                defs: new Map(),
+                files: [],
+                limits: { perFile: 1024, perRequest: 2048, perCount: 2 },
+              },
+            }),
+          ),
+        ).toMatchObject({ code: 'workspace-preparation-owner-changed' })
         expect(existsSync(target)).toBe(false)
       } finally {
         rmSync(root, { recursive: true, force: true })
@@ -382,7 +385,9 @@ function registerAdmissionSuite(
           lastHeartbeatAt: now,
           updatedAt: now,
         })
-        await expect(prepareDurableRepositoryWorkspace(f.effect(task.id))).rejects.toMatchObject({
+        expect(
+          await rejectionOf(prepareDurableRepositoryWorkspace(f.effect(task.id))),
+        ).toMatchObject({
           code: 'task-execution-stale-owner',
         })
         expect(existsSync(join(f.appHome, 'worktrees'))).toBe(false)
@@ -397,7 +402,9 @@ function registerAdmissionSuite(
     'a failure after source freezing rolls back Task, plan, operation and snapshot together',
     async (env) => {
       await withFixture(env, async (f) => {
-        await expect(f.kernel(true).launch(f.request)).rejects.toThrow('reject-after-source-freeze')
+        expect(await rejectionOf(f.kernel(true).launch(f.request))).toMatchObject({
+          message: 'reject-after-source-freeze',
+        })
         const { scRepositorySnapshots, scPreparationOperations } = tablesOf(env.db)
         expect(await readTaskFixtures(env.db)).toEqual([])
         expect(await env.db.select().from(scRepositorySnapshots)).toEqual([])
@@ -417,13 +424,15 @@ function registerAdmissionSuite(
         const replay = await prepareDurableRepositoryWorkspace(f.effect(task.id))
         expect(replay?.worktreePath).toBe(space!.worktreePath)
         expect(readFileSync(join(replay!.worktreePath, 'retain.txt'), 'utf8')).toBe('receipt reuse')
-        await expect(
-          env.session.transaction(async (tx) => {
-            await acceptDurableRepositoryWorkspace(tx, task.id)
-            await patchTaskFixture(tx, { id: task.id }, { worktreePath: space!.worktreePath })
-            throw new Error('projection-rollback')
-          }),
-        ).rejects.toThrow('projection-rollback')
+        expect(
+          await rejectionOf(
+            env.session.transaction(async (tx) => {
+              await acceptDurableRepositoryWorkspace(tx, task.id)
+              await patchTaskFixture(tx, { id: task.id }, { worktreePath: space!.worktreePath })
+              throw new Error('projection-rollback')
+            }),
+          ),
+        ).toMatchObject({ message: 'projection-rollback' })
         expect((await createWorkspacePreparationJournal(env.db).forTask(task.id))?.state).toBe(
           'prepared',
         )
@@ -435,7 +444,9 @@ function registerAdmissionSuite(
         expect((await createWorkspacePreparationJournal(env.db).forTask(task.id))?.state).toBe(
           'admitted',
         )
-        await expect(cleanupDurableRepositoryWorkspace(f.effect(task.id))).rejects.toMatchObject({
+        expect(
+          await rejectionOf(cleanupDurableRepositoryWorkspace(f.effect(task.id))),
+        ).toMatchObject({
           code: 'workspace-preparation-owner-changed',
         })
         expect(existsSync(space!.worktreePath)).toBe(true)
@@ -488,13 +499,15 @@ function registerAdmissionSuite(
           admittedTaskId: task.id,
         })
         expect(f.materializingSpaces.has(task.id)).toBe(false)
-        await expect(
-          compensatePreMaterializedRepository({
-            db: env.db,
-            binding: f.binding,
-            taskId: task.id,
-          }),
-        ).rejects.toMatchObject({ code: 'workspace-preparation-owner-changed' })
+        expect(
+          await rejectionOf(
+            compensatePreMaterializedRepository({
+              db: env.db,
+              binding: f.binding,
+              taskId: task.id,
+            }),
+          ),
+        ).toMatchObject({ code: 'workspace-preparation-owner-changed' })
         expect(existsSync(task.worktreePath)).toBe(true)
       })
     },
@@ -512,9 +525,9 @@ function registerAdmissionSuite(
           released.push(taskId)
           await release.call(f.binding, taskId)
         }
-        await expect(
-          f.kernel(true).launch({ ...f.request, deferRepoPreparation: false }),
-        ).rejects.toThrow('reject-after-source-freeze')
+        expect(
+          await rejectionOf(f.kernel(true).launch({ ...f.request, deferRepoPreparation: false })),
+        ).toMatchObject({ message: 'reject-after-source-freeze' })
         const { scPreparationOperations } = tablesOf(env.db)
         expect(await readTaskFixtures(env.db)).toEqual([])
         const operations = await env.db.select().from(scPreparationOperations)

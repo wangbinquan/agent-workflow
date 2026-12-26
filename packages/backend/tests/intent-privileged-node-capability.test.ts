@@ -29,6 +29,7 @@ import { tablesOf, type PersistenceTables } from '@/platform/persistence/session
 // storage); changing a projected-but-not-rehydrated field is a 403. Nothing
 // states that rule in one place, so it is enumerated here.
 
+import { rejectionOf } from './helpers/rejectionOf'
 import { workflowFixture, type WorkflowFixtureSpec } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 
@@ -381,17 +382,19 @@ describeEachProvider('特权节点能力门（双引擎）', (harness) => {
     })
 
     test('a script node is refused with script-author-forbidden and zero rows', async () => {
-      await expect(applyAs(plain, createBundle([{ ...SCRIPT_NODE_NO_ENV }]))).rejects.toMatchObject(
-        {
-          code: 'script-author-forbidden',
-        },
-      )
+      expect(
+        await rejectionOf(applyAs(plain, createBundle([{ ...SCRIPT_NODE_NO_ENV }]))),
+      ).toMatchObject({
+        code: 'script-author-forbidden',
+      })
       const { workflows } = tablesOf(db)
       expect((await db.select().from(workflows)).length).toBe(0)
     })
 
     test('a code-host-call node is refused with code-host-author-forbidden', async () => {
-      await expect(applyAs(plain, createBundle([{ ...CODE_HOST_NODE }]))).rejects.toMatchObject({
+      expect(
+        await rejectionOf(applyAs(plain, createBundle([{ ...CODE_HOST_NODE }]))),
+      ).toMatchObject({
         code: 'code-host-author-forbidden',
       })
       const { workflows } = tablesOf(db)
@@ -436,7 +439,7 @@ describeEachProvider('特权节点能力门（双引擎）', (harness) => {
           },
         ],
       }
-      await expect(applyAs(plain, bundle)).rejects.toMatchObject({
+      expect(await rejectionOf(applyAs(plain, bundle))).toMatchObject({
         code: 'script-author-forbidden',
       })
       const { workflows } = tablesOf(db)
@@ -451,7 +454,7 @@ describeEachProvider('特权节点能力门（双引擎）', (harness) => {
         { ...SCRIPT_NODE_NO_ENV },
         { id: 'w1', kind: 'wrapper-git', nodeIds: ['sc1'] },
       ])
-      await expect(applyAs(plain, bundle)).rejects.toMatchObject({
+      expect(await rejectionOf(applyAs(plain, bundle))).toMatchObject({
         code: 'script-author-forbidden',
       })
       const { workflows } = tablesOf(db)
@@ -565,13 +568,15 @@ describeEachProvider('特权节点能力门（双引擎）', (harness) => {
     // workflow at all.
     test('DELETING the script node is refused', async () => {
       const { id, manifest } = await mounted()
-      await expect(
-        applyAs(
-          plain,
-          updateBundle([{ id: 'in1', kind: 'input', inputKey: 'k' }], 'target-flow'),
-          manifest,
+      expect(
+        await rejectionOf(
+          applyAs(
+            plain,
+            updateBundle([{ id: 'in1', kind: 'input', inputKey: 'k' }], 'target-flow'),
+            manifest,
+          ),
         ),
-      ).rejects.toMatchObject({ code: 'script-author-forbidden' })
+      ).toMatchObject({ code: 'script-author-forbidden' })
       expect((await storedNodes(id)).some((n) => n.kind === 'script')).toBe(true)
     })
 
@@ -589,19 +594,21 @@ describeEachProvider('特权节点能力门（双引擎）', (harness) => {
     for (const [field, patch] of untouchable) {
       test(`changing \`${field}\` is refused even though the author can see it`, async () => {
         const { id, manifest } = await mounted()
-        await expect(
-          applyAs(
-            plain,
-            updateBundle(
-              [
-                { id: 'in1', kind: 'input', inputKey: 'k' },
-                { ...sentScriptNode(), ...patch },
-              ],
-              'target-flow',
+        expect(
+          await rejectionOf(
+            applyAs(
+              plain,
+              updateBundle(
+                [
+                  { id: 'in1', kind: 'input', inputKey: 'k' },
+                  { ...sentScriptNode(), ...patch },
+                ],
+                'target-flow',
+              ),
+              manifest,
             ),
-            manifest,
           ),
-        ).rejects.toMatchObject({ code: 'script-author-forbidden' })
+        ).toMatchObject({ code: 'script-author-forbidden' })
         const node = (await storedNodes(id)).find((n) => n.kind === 'script')!
         expect(node.language).toBe('python')
         expect(node.script).toBe(SCRIPT_NODE.script)
@@ -639,7 +646,9 @@ describeEachProvider('特权节点能力门（双引擎）', (harness) => {
           },
         ],
       }
-      await expect(applyAs(plain, bundle, manifestFor(wf.id, wf.version))).rejects.toMatchObject({
+      expect(
+        await rejectionOf(applyAs(plain, bundle, manifestFor(wf.id, wf.version))),
+      ).toMatchObject({
         code: 'script-author-forbidden',
       })
     })
@@ -647,20 +656,22 @@ describeEachProvider('特权节点能力门（双引擎）', (harness) => {
     // Wrapper ancestry decides whether and how many times the script runs.
     test('moving the script node into a wrapper is refused', async () => {
       const { manifest } = await mounted()
-      await expect(
-        applyAs(
-          plain,
-          updateBundle(
-            [
-              { id: 'in1', kind: 'input', inputKey: 'k' },
-              sentScriptNode(),
-              { id: 'w1', kind: 'wrapper-git', nodeIds: ['sc1'] },
-            ],
-            'target-flow',
+      expect(
+        await rejectionOf(
+          applyAs(
+            plain,
+            updateBundle(
+              [
+                { id: 'in1', kind: 'input', inputKey: 'k' },
+                sentScriptNode(),
+                { id: 'w1', kind: 'wrapper-git', nodeIds: ['sc1'] },
+              ],
+              'target-flow',
+            ),
+            manifest,
           ),
-          manifest,
         ),
-      ).rejects.toMatchObject({ code: 'script-author-forbidden' })
+      ).toMatchObject({ code: 'script-author-forbidden' })
     })
 
     // ── the rule that makes "copy it back verbatim" impossible to follow ──
@@ -674,51 +685,57 @@ describeEachProvider('特权节点能力门（双引擎）', (harness) => {
     // real behaviour so the doc cannot drift back.
     test('echoing the redaction marker back is refused (so the doc must say OMIT)', async () => {
       const { manifest } = await mounted()
-      await expect(
-        applyAs(
-          plain,
-          updateBundle(
-            [{ id: 'in1', kind: 'input', inputKey: 'k' }, shownScriptNode()],
-            'target-flow',
+      expect(
+        await rejectionOf(
+          applyAs(
+            plain,
+            updateBundle(
+              [{ id: 'in1', kind: 'input', inputKey: 'k' }, shownScriptNode()],
+              'target-flow',
+            ),
+            manifest,
           ),
-          manifest,
         ),
-      ).rejects.toMatchObject({ code: 'intent-draft-invalid' })
+      ).toMatchObject({ code: 'intent-draft-invalid' })
     })
 
     test('a literal env value is refused as a closed secret carrier (RFC-253 T28)', async () => {
       const { manifest } = await mounted()
-      await expect(
-        applyAs(
-          plain,
-          updateBundle(
-            [
-              { id: 'in1', kind: 'input', inputKey: 'k' },
-              sentScriptNode({ env: { TOKEN: 'plaintext-credential' } }),
-            ],
-            'target-flow',
+      expect(
+        await rejectionOf(
+          applyAs(
+            plain,
+            updateBundle(
+              [
+                { id: 'in1', kind: 'input', inputKey: 'k' },
+                sentScriptNode({ env: { TOKEN: 'plaintext-credential' } }),
+              ],
+              'target-flow',
+            ),
+            manifest,
           ),
-          manifest,
         ),
-      ).rejects.toMatchObject({ code: 'intent-draft-invalid' })
+      ).toMatchObject({ code: 'intent-draft-invalid' })
     })
 
     test('ADDING a brand-new script node to an existing workflow is refused', async () => {
       const { manifest } = await mounted()
-      await expect(
-        applyAs(
-          plain,
-          updateBundle(
-            [
-              { id: 'in1', kind: 'input', inputKey: 'k' },
-              sentScriptNode(),
-              { ...SCRIPT_NODE_NO_ENV, id: 'sc2', script: 'print("new")' },
-            ],
-            'target-flow',
+      expect(
+        await rejectionOf(
+          applyAs(
+            plain,
+            updateBundle(
+              [
+                { id: 'in1', kind: 'input', inputKey: 'k' },
+                sentScriptNode(),
+                { ...SCRIPT_NODE_NO_ENV, id: 'sc2', script: 'print("new")' },
+              ],
+              'target-flow',
+            ),
+            manifest,
           ),
-          manifest,
         ),
-      ).rejects.toMatchObject({ code: 'script-author-forbidden' })
+      ).toMatchObject({ code: 'script-author-forbidden' })
     })
   })
 
@@ -752,13 +769,15 @@ describeEachProvider('特权节点能力门（双引擎）', (harness) => {
 
     test('deleting it is refused', async () => {
       const { manifest } = await mountedCodeHost()
-      await expect(
-        applyAs(
-          plain,
-          updateBundle([{ id: 'in1', kind: 'input', inputKey: 'k' }], 'ch-flow'),
-          manifest,
+      expect(
+        await rejectionOf(
+          applyAs(
+            plain,
+            updateBundle([{ id: 'in1', kind: 'input', inputKey: 'k' }], 'ch-flow'),
+            manifest,
+          ),
         ),
-      ).rejects.toMatchObject({ code: 'code-host-author-forbidden' })
+      ).toMatchObject({ code: 'code-host-author-forbidden' })
     })
 
     // provider / action / allowDestructive / timeoutMs are projected but never
@@ -772,16 +791,18 @@ describeEachProvider('特权节点能力门（双引擎）', (harness) => {
     for (const [field, patch] of untouchable) {
       test(`changing \`${field}\` is refused`, async () => {
         const { id, manifest } = await mountedCodeHost()
-        await expect(
-          applyAs(
-            plain,
-            updateBundle(
-              [{ id: 'in1', kind: 'input', inputKey: 'k' }, sentCodeHost(patch)],
-              'ch-flow',
+        expect(
+          await rejectionOf(
+            applyAs(
+              plain,
+              updateBundle(
+                [{ id: 'in1', kind: 'input', inputKey: 'k' }, sentCodeHost(patch)],
+                'ch-flow',
+              ),
+              manifest,
             ),
-            manifest,
           ),
-        ).rejects.toMatchObject({ code: 'code-host-author-forbidden' })
+        ).toMatchObject({ code: 'code-host-author-forbidden' })
         const node = (await storedNodes(id)).find((n) => n.kind === 'code-host-call')!
         expect(node.provider).toBe('gitlab')
         expect(node.action).toBe('comment.create')
@@ -903,16 +924,18 @@ describeEachProvider('特权节点能力门（双引擎）', (harness) => {
       test(`in-place rename is refused for a ${lane.who} (contract, not the script gate)`, async () => {
         const original = `old-name-${lane.who}`
         const wf = await seedWorkflow(original, lane.owner, storedDefinition())
-        await expect(
-          applyAs(
-            lane.actor(),
-            updateBundle(
-              [{ id: 'in1', kind: 'input', inputKey: 'k' }, sentScriptNode()],
-              'a new human name',
+        expect(
+          await rejectionOf(
+            applyAs(
+              lane.actor(),
+              updateBundle(
+                [{ id: 'in1', kind: 'input', inputKey: 'k' }, sentScriptNode()],
+                'a new human name',
+              ),
+              manifestFor(wf.id, wf.version),
             ),
-            manifestFor(wf.id, wf.version),
           ),
-        ).rejects.toMatchObject({ code: 'intent-rename-unsupported' })
+        ).toMatchObject({ code: 'intent-rename-unsupported' })
         const { workflows } = tablesOf(db)
         const row = (await db.select().from(workflows).where(eq(workflows.id, wf.id)))[0]
         expect(row!.name).toBe(original)
@@ -967,19 +990,21 @@ describeEachProvider('特权节点能力门（双引擎）', (harness) => {
     // gate — so the error would not even mention permissions.
     test('keeping the inner key with its marker is refused', async () => {
       const { manifest } = await mountedScript()
-      await expect(
-        applyAs(
-          plain,
-          updateBundle(
-            [
-              { id: 'in1', kind: 'input', inputKey: 'k' },
-              sentScriptNode({ env: { TOKEN: INTENT_REDACTED } }),
-            ],
-            'env-flow',
+      expect(
+        await rejectionOf(
+          applyAs(
+            plain,
+            updateBundle(
+              [
+                { id: 'in1', kind: 'input', inputKey: 'k' },
+                sentScriptNode({ env: { TOKEN: INTENT_REDACTED } }),
+              ],
+              'env-flow',
+            ),
+            manifest,
           ),
-          manifest,
         ),
-      ).rejects.toMatchObject({ code: 'intent-draft-invalid' })
+      ).toMatchObject({ code: 'intent-draft-invalid' })
     })
 
     test('the doc resolves the ambiguity explicitly', async () => {
