@@ -28,7 +28,7 @@ import {
   createRouter,
 } from '@tanstack/react-router'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import type { ClarifyRound } from '@agent-workflow/shared'
 import { api } from '@/api/client'
 import {
@@ -41,10 +41,12 @@ import * as clarifyDraftStore from '@/lib/clarify/draftStore'
 import type { TaskQuestionEntry } from '@/components/tasks/TaskQuestionList'
 import { setBaseUrl, setToken } from '../src/stores/auth'
 import '../src/i18n'
+import { stopClarifyDraftSaves, trackClarifyDraftSaves } from './helpers/clarifyDraftSaves'
 
 beforeEach(() => {
   setBaseUrl('http://daemon.test')
   setToken('tok')
+  trackClarifyDraftSaves()
   // Catch-all so the post-submit invalidation refetch resolves quietly (the queries
   // under test are seeded with staleTime:Infinity, so this only serves stray refetches).
   vi.spyOn(globalThis, 'fetch').mockResolvedValue(
@@ -58,6 +60,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  // Unmounting does not stop a save an edit left waiting.
+  stopClarifyDraftSaves()
   vi.restoreAllMocks()
 })
 
@@ -764,6 +768,30 @@ describe('CentralizedAnswerDialog — submit 流程', () => {
         'saved',
       ),
     )
+  })
+
+  // The keyboard cases below end right after an edit. See tests/helpers/clarifyDraftSaves.ts.
+  test('a case that ends right after an edit sends nothing into the next one', async () => {
+    vi.spyOn(clarifyDraftStore, 'getClarifyDraft').mockResolvedValue(null)
+    vi.spyOn(clarifyDraftStore, 'setClarifyDraft').mockResolvedValue(undefined)
+    const put = vi.spyOn(api, 'put').mockResolvedValue(undefined as never)
+    renderDialog(
+      [entry({ id: 'a', questionId: 'q1', originNodeRunId: 'nr_a' })],
+      [round({ intermediaryNodeRunId: 'nr_a' })],
+    )
+    const question = await screen.findByTestId('clarify-question-q1')
+    fireEvent.click(within(question).getAllByRole('radio')[0]!)
+    // The save is queued and has not gone out.
+    expect(screen.getByTestId('centralized-draft-indicator-nr_a').dataset.draftStatus).toBe(
+      'saving',
+    )
+    expect(put).not.toHaveBeenCalled()
+    // Runs after the hooks above, as the next case would.
+    onTestFinished(async () => {
+      // Longer than the dialog's delay, and armed after it: a save still queued fires first.
+      await new Promise((resolve) => setTimeout(resolve, 700))
+      expect(put).not.toHaveBeenCalled()
+    })
   })
 
   test('Cancel keeps the dialog open when IDB flush rejects and Retry closes only after persistence', async () => {

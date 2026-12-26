@@ -10,9 +10,10 @@
 //   - It trims the per-question chrome in mindmap mode only (single-candidate handler
 //     row, inactive free-text box); the ordinary questionnaire keeps both.
 // The harness follows clarify-detail-route.test.tsx.
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { stopClarifyDraftSaves, trackClarifyDraftSaves } from './helpers/clarifyDraftSaves'
 import { createMindmapCanvasRender } from './helpers/mindmapCanvasStub'
 import {
   RouterProvider,
@@ -36,6 +37,7 @@ const render = createMindmapCanvasRender(() => <div role="img" aria-label="Test 
 beforeEach(() => {
   setBaseUrl('http://daemon.test')
   setToken('tok')
+  trackClarifyDraftSaves()
   // Drafts go to memory, not to IndexedDB or the network.
   vi.spyOn(clarifyDraftStore, 'getClarifyDraft').mockResolvedValue(null)
   vi.spyOn(clarifyDraftStore, 'setClarifyDraft').mockResolvedValue(undefined)
@@ -44,6 +46,8 @@ beforeEach(() => {
 afterEach(() => {
   // Unmount queries before restoring fetch (see clarify-detail-route.test.tsx).
   cleanup()
+  // Unmounting does not stop a save an edit left waiting.
+  stopClarifyDraftSaves()
   vi.restoreAllMocks()
 })
 
@@ -741,5 +745,26 @@ describe('RFC-636: the mindmap page has no footer and its entries are in the wor
     await waitFor(() =>
       expect(screen.getByTestId('clarify-draft-indicator').dataset.draftStatus).toBe('saved'),
     )
+  })
+})
+
+// CI runs 49775192988, 50278381281, 50313002781, 50442068704 and 51313716166: a case above
+// ended within the 500 ms its answer waits before it is sent, and the PUT failed the next
+// case in the worker. See tests/helpers/clarifyDraftSaves.ts.
+describe('a case that ends right after an edit sends nothing into the next one', () => {
+  test('the answer still waiting to be sent is dropped with the page', async () => {
+    const put = vi.spyOn(api, 'put').mockResolvedValue(undefined as never)
+    serve(round({ questions: [question('q1', 'Pick DB')] }))
+    renderRoute()
+    fireEvent.click(await screen.findByLabelText(/Postgres/))
+    // The save is queued and has not gone out.
+    expect(screen.getByTestId('clarify-draft-indicator').dataset.draftStatus).toBe('saving')
+    expect(put).not.toHaveBeenCalled()
+    // Runs after the hooks above, as the next case would.
+    onTestFinished(async () => {
+      // Longer than the page's delay, and armed after it: a save still queued fires first.
+      await new Promise((resolve) => setTimeout(resolve, 700))
+      expect(put).not.toHaveBeenCalled()
+    })
   })
 })

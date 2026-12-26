@@ -12,7 +12,7 @@
 // `sourceShardKey` so the grep guard in T23 protects against a
 // rename. (Sentinel string check at the bottom of this file.)
 
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -36,10 +36,12 @@ import * as clarifyDraftStore from '../src/lib/clarify/draftStore'
 import { setBaseUrl, setToken } from '../src/stores/auth'
 import { ClarifyDetailPage } from '../src/routes/clarify.detail'
 import i18n from '../src/i18n'
+import { stopClarifyDraftSaves, trackClarifyDraftSaves } from './helpers/clarifyDraftSaves'
 
 beforeEach(() => {
   setBaseUrl('http://daemon.test')
   setToken('tok')
+  trackClarifyDraftSaves()
 })
 
 afterEach(() => {
@@ -47,6 +49,8 @@ afterEach(() => {
   // leaves the React tree subscribed, so a late query can escape through the
   // real network after vi.restoreAllMocks().
   cleanup()
+  // A queued draft save outlives the page by design; drop what a case left behind.
+  stopClarifyDraftSaves()
   vi.restoreAllMocks()
 })
 
@@ -463,6 +467,27 @@ describe('/clarify/$nodeRunId draft durability (RFC-250 T15-T17)', () => {
     await editWrite.promise
     // Server sync is independent and may finish after React has unsubscribed.
     await waitFor(() => expect(put).toHaveBeenCalledTimes(1), { timeout: 2_000 })
+  })
+
+  // See tests/helpers/clarifyDraftSaves.ts.
+  test('a save queued behind one still in flight is not sent once the case is over', async () => {
+    const first = deferred<void>()
+    vi.spyOn(clarifyDraftStore, 'getClarifyDraft').mockResolvedValue(null)
+    vi.spyOn(clarifyDraftStore, 'setClarifyDraft').mockResolvedValue(undefined)
+    const put = vi.spyOn(api, 'put').mockImplementation(() => first.promise as never)
+    mockApi(mkSession())
+    renderRoute()
+    const question = await screen.findByTestId('clarify-question-q1')
+    fireEvent.click(within(question).getAllByRole('radio')[0]!)
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1))
+    fireEvent.click(within(question).getAllByRole('radio')[1]!)
+    // Runs after the hooks above, as the next case would: the first save is answered now,
+    // which is what sends the second one.
+    onTestFinished(async () => {
+      first.resolve()
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(put).toHaveBeenCalledTimes(1)
+    })
   })
 
   test('blocked navigation Save locally and leave waits for IDB but not server sync', async () => {
