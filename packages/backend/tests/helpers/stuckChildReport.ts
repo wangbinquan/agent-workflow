@@ -5,11 +5,15 @@ import { spawnSync } from 'node:child_process'
 import { lstatSync, readdirSync, readFileSync, readlinkSync } from 'node:fs'
 import { join } from 'node:path'
 
-/** Both `ChildProcess` (node) and `Subprocess` (Bun) have these. */
+/**
+ * Both `ChildProcess` (node) and `Subprocess` (Bun) have these. Bun types `signalCode` as a signal name or a number,
+ * node as a name; `tsc` rejects a `Subprocess` when this says `string | null` (`tsgo` lets it through, so only the
+ * nightly parity check saw it).
+ */
 export interface ObservedChild {
   readonly pid?: number | undefined
   readonly exitCode: number | null
-  readonly signalCode: string | null
+  readonly signalCode: string | number | null
 }
 
 const TOOL_LIMIT_MS = 5_000
