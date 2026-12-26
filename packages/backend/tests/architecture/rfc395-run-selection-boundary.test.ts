@@ -30,6 +30,14 @@ const legacy = new Set([
   'supersededPendingRows',
   'structurallySupersededCondition',
 ])
+/**
+ * Every hit starts from one of these names: a legacy picker, the display order, or the run table in either spelling (SQL is
+ * matched in any case). A file without them, and without a backslash that may hide one, is not parsed.
+ */
+const NAMES = new RegExp(
+  [...legacy, 'runHistoryOrder', 'nodeRuns', 'node_runs', '\\\\'].join('|'),
+  'i',
+)
 type Rule = 'legacy-selection' | 'sql-order' | 'display-order-call' | 'cross-context-read'
 interface Hit {
   path: string
@@ -101,6 +109,7 @@ function ordersRuns(sql: string): boolean {
 export function runSelectionBoundaryHits(path: string, text: string): Hit[] {
   path = portable(path)
   if (path.startsWith(oracle) || path === targetReader) return []
+  if (!NAMES.test(text)) return []
   const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
   const all = nodes(source)
   const aliases = new Map<string, string>()
@@ -341,6 +350,20 @@ describe('RFC-395 II-a A3 run-selection boundary', () => {
         [],
       ),
     ).not.toEqual([])
+  })
+  test('negative controls: each name on its own, written with escapes, or in upper case in SQL, is still read', () => {
+    for (const [snippet, rule] of [
+      ['pickFreshest\\u0052un(rows)', 'legacy-selection'],
+      ["picker['pick\\x46reshestRun'](rows)", 'legacy-selection'],
+      ['q.orderBy(...runHistoryOrder(db, table))', 'display-order-call'],
+      ['q.orderBy(...run\\u0048istoryOrder(db, table))', 'display-order-call'],
+      ['q.orderBy(node\\u0052uns.seq)', 'sql-order'],
+      ["db.execute('SELECT id FROM node\\x5fruns ORDER BY id')", 'sql-order'],
+      ["db.execute('SELECT ID FROM NODE_RUNS ORDER BY ID')", 'sql-order'],
+    ] as const) {
+      const rules = runSelectionBoundaryHits('src/services/bad.ts', snippet).map((hit) => hit.rule)
+      expect([snippet, rules]).toEqual([snippet, [rule]])
+    }
   })
   test('negative controls reject NodeRun reads in collaboration, memory and every workgroup layer', () => {
     for (const path of [

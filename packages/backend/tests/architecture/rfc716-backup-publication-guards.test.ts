@@ -59,7 +59,8 @@ function code(text: string): string {
 export function pidlessTemporaries(sources: readonly Source[]): string[] {
   const found: string[] = []
   for (const entry of sources) {
-    if (!entry.text.includes('`')) continue
+    // The literal is judged by its source text, so a file whose text has no such name has no such literal.
+    if (!entry.text.includes('`') || !TEMPORARY_NAME.test(entry.text)) continue
     const unit = ts.createSourceFile(entry.file, entry.text, ts.ScriptTarget.Latest, true)
     const visit = (node: ts.Node): void => {
       if (ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateExpression(node)) {
@@ -145,6 +146,19 @@ describe('RFC-716 backup publication guards', () => {
         },
       ]),
     ).toEqual(['modules/x.ts: `.logical-inspect-${operationId}-${crypto.randomUUID()}`'])
+    // A name that carries the pid does not excuse another one in the same file, however far down both stand.
+    expect(
+      pidlessTemporaries([
+        {
+          file: 'modules/x.ts',
+          text: [
+            ...Array.from({ length: 2_000 }, (_unused, index) => `const filler${index} = ${index}`),
+            'const good = join(appHome, `.staging-${process.pid}-${crypto.randomUUID()}`)',
+            'const bad = join(appHome, `.verify-${crypto.randomUUID()}`)',
+          ].join('\n'),
+        },
+      ]),
+    ).toEqual(['modules/x.ts: `.verify-${crypto.randomUUID()}`'])
   })
 
   test('platform keeps no backup policy (retention, pre-migration decision, final names of copies)', () => {

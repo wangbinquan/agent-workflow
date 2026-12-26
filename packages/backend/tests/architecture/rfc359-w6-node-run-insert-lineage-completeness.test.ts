@@ -24,12 +24,11 @@
 // 成缺列而红，逼人把写法改回可判定的形状。
 
 import { describe, expect, test } from 'bun:test'
-import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 
 import ts from 'typescript'
 
-import { portable } from './census'
+import { mayName, portable, repositoryText, repoTsFiles, sourceUnit } from './census'
 
 const SRC = resolve(import.meta.dir, '..', '..', 'src')
 
@@ -50,13 +49,7 @@ const NODE_RUN_INSERT_SITES: readonly string[] = [
 ]
 
 function sourceFiles(dir: string): string[] {
-  const out: string[] = []
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const path = join(dir, entry.name)
-    if (entry.isDirectory()) out.push(...sourceFiles(path))
-    else if (entry.name.endsWith('.ts')) out.push(path)
-  }
-  return out
+  return repoTsFiles(dir).filter((path) => path.endsWith('.ts'))
 }
 
 /** 对象字面量的顶层键；`...spread` 记成 `...<被展开的表达式文本>`，供下一步解引用。 */
@@ -99,8 +92,8 @@ function localConstKeys(name: string, source: ts.SourceFile): Set<string> {
  * （`...record`）不算「显式写了这一列」——铸行记录里那两列可以是 null，正是这条守卫要防的。
  */
 export function nodeRunInsertSites(text: string, rel: string, lineageBuilder = ''): string[] {
-  if (!text.includes('nodeRuns')) return []
-  const source = ts.createSourceFile('probe.ts', text, ts.ScriptTarget.Latest, true)
+  if (!mayName(text, /nodeRuns/)) return []
+  const source = sourceUnit(rel, text).source
   const out: string[] = []
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node)) {
@@ -168,7 +161,8 @@ export function nodeRunInsertSites(text: string, rel: string, lineageBuilder = '
  * 的模式名，或以 `${…nodeRuns}` 放进去）。上面那本账只认查询构造器，文本里的插入绕得过去，所以单独认一次；分成几段再拼起来的文本认不出。
  */
 export function rawNodeRunInserts(text: string, rel: string): string[] {
-  if (!/insert|replace|merge/i.test(text)) return []
+  // The table's name is part of the statement, in one of its two spellings.
+  if (!mayName(text, /node_?runs/i) || !mayName(text, /insert|replace|merge/i)) return []
   const found: string[] = []
   const visit = (node: ts.Node): void => {
     if (ts.isStringLiteralLike(node) || ts.isTemplateExpression(node)) {
@@ -182,28 +176,25 @@ export function rawNodeRunInserts(text: string, rel: string): string[] {
     }
     ts.forEachChild(node, visit)
   }
-  visit(ts.createSourceFile('probe.ts', text, ts.ScriptTarget.Latest, true))
+  visit(sourceUnit(rel, text).source)
   return found
+}
+
+/** 整棵后端源码逐文件判一遍。两本账共用这一次读取：读成空文本时，站点账本少一行就红，SQL 文本那条（本来就该是空）也就不会空转。 */
+function judgeSources(judge: (text: string, rel: string) => string[]): string[] {
+  return sourceFiles(SRC).flatMap((file) =>
+    judge(repositoryText(file), portable(relative(SRC, file))),
+  )
 }
 
 let cached: readonly string[] | undefined
 
 function observedSites(): readonly string[] {
   if (cached !== undefined) return cached
-  const rows: string[] = []
-  for (const file of sourceFiles(SRC)) {
-    rows.push(
-      ...nodeRunInsertSites(
-        readFileSync(file, 'utf8'),
-        portable(relative(SRC, file)),
-        readFileSync(
-          join(SRC, 'modules/task-execution/application/buildNodeRunMintRecord.ts'),
-          'utf8',
-        ),
-      ),
-    )
-  }
-  cached = rows.sort()
+  const lineageBuilder = repositoryText(
+    join(SRC, 'modules/task-execution/application/buildNodeRunMintRecord.ts'),
+  )
+  cached = judgeSources((text, rel) => nodeRunInsertSites(text, rel, lineageBuilder)).sort()
   return cached
 }
 
@@ -232,11 +223,7 @@ describe('RFC-359 W6 —— insert(nodeRuns) 的 lineage 两列完整性', () =>
   })
 
   test('没有一处用 SQL 文本往 node_runs 里插行', () => {
-    expect(
-      sourceFiles(SRC).flatMap((file) =>
-        rawNodeRunInserts(readFileSync(file, 'utf8'), portable(relative(SRC, file))),
-      ),
-    ).toEqual([])
+    expect(judgeSources(rawNodeRunInserts)).toEqual([])
     for (const statement of [
       'db.run(sql`INSERT INTO node_runs (id) VALUES (${id})`)',
       'db.run(sql`insert into ${tables.nodeRuns} (id) values (${id})`)',
@@ -246,6 +233,8 @@ describe('RFC-359 W6 —— insert(nodeRuns) 的 lineage 两列完整性', () =>
       'const statement = `INSERT INTO "agent_workflow"."node_runs" (id) VALUES (1)`',
       "database.exec('REPLACE INTO node_runs SELECT * FROM staged')",
       "db.execute('MERGE INTO node_runs USING staged ON staged.id = node_runs.id')",
+      "db.execute('INSERT INTO node\\x5fruns (id) VALUES (1)')",
+      "db.execute('INS\\u0045RT INTO node_runs (id) VALUES (1)')",
     ])
       expect([statement, rawNodeRunInserts(statement, 'p.ts').length]).toEqual([statement, 1])
     for (const statement of [
@@ -255,6 +244,17 @@ describe('RFC-359 W6 —— insert(nodeRuns) 的 lineage 两列完整性', () =>
     ])
       expect([statement, rawNodeRunInserts(statement, 'p.ts')]).toEqual([statement, []])
   }, 20_000)
+
+  test('写成转义的表名也认得：没有原样出现 nodeRuns 的文件不能就此跳过', () => {
+    for (const statement of [
+      'insertOne(tx, node\\u0052uns, { id })',
+      "x.insert(tables['node\\x52uns']).values({ id })",
+    ])
+      expect([statement, nodeRunInsertSites(statement, 'p.ts')]).toEqual([
+        statement,
+        [`p.ts:${statement} continuationSlotKey- lineageSlotPathJson-`],
+      ])
+  })
 
   test('判据自证：对象字面量 / 一层局部常量 / 只展开不写列，三种形状各判一次', () => {
     expect(

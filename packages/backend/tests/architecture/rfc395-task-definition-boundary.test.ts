@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { relative, resolve } from 'node:path'
 import ts from 'typescript'
-import { repoTsFiles, sourceUnit } from './census'
+import { mayName, repositoryText, repoTsFiles, sourceUnit } from './census'
 
 // Slowest case took 3.66 s on CI run 40433510287 including hooks (1.92 s before RFC-395 II-b); allow 20 s per test.
 const TEST_TIMEOUT_MS = 20_000
@@ -31,6 +31,18 @@ const frozen = new Set([
 const physical =
   /\b(?:workflow_snapshot|workflow_version|workgroup_config_json|ref_closure_json|workflow_id|workgroup_id|source_agent_id|source_agent_name|code_round_id|inputs|max_duration_ms|max_total_tokens|schema_version)\b/i
 
+/**
+ * Every finding below needs one of these in the file, so a file without them is not walked (about one file in twenty has them;
+ * walking them all passed the 20 s limit on a slow macOS night). A write needs `update` and `tasks`, in any case because SQL
+ * text is matched in any case. It does NOT need a frozen column: `db.update(tasks).set({ ...input })` is reported without one.
+ */
+function mayBreakDefinitionBoundary(text: string): boolean {
+  return (
+    mayName(text, /workgroupConfigJson|workgroup_config_json/) ||
+    (mayName(text, /tasks/i) && mayName(text, /update/i))
+  )
+}
+
 export function definitionBoundaryViolations(path: string, text: string): readonly string[] {
   if (
     path === writer ||
@@ -39,6 +51,7 @@ export function definitionBoundaryViolations(path: string, text: string): readon
     path.endsWith('/persistence/schema.ts')
   )
     return []
+  if (!mayBreakDefinitionBoundary(text)) return []
   const file = sourceUnit(path, text).source
   const violations: string[] = []
   const values = new Map<string, ts.Expression>()
@@ -207,16 +220,29 @@ test(
     expect(shared.length).toBeGreaterThan(100)
     const files = [...backend, ...shared]
     expect(files.length).toBeGreaterThan(1000)
-    expect(
-      files.flatMap((file) => {
-        const path = shared.includes(file)
-          ? `shared/${relative(sharedRoot, file).replaceAll('\\', '/')}`
-          : relative(root, file).replaceAll('\\', '/')
-        return definitionBoundaryViolations(path, readFileSync(file, 'utf8')).map(
-          (finding) => `${path}: ${finding}`,
-        )
-      }),
-    ).toEqual([])
+    const sharedFiles = new Set(shared)
+    const pathOf = (file: string) =>
+      sharedFiles.has(file)
+        ? `shared/${relative(sharedRoot, file).replaceAll('\\', '/')}`
+        : relative(root, file).replaceAll('\\', '/')
+    const judged = new Set<string>()
+    const findings = (file: string, judgedAs = pathOf(file)) => {
+      judged.add(file)
+      return definitionBoundaryViolations(judgedAs, repositoryText(file)).map(
+        (finding) => `${pathOf(file)}: ${finding}`,
+      )
+    }
+    expect(files.flatMap((file) => findings(file))).toEqual([])
+    expect(judged.size).toBe(backend.length + shared.length)
+    // The adapters, judged the same way under another path, are reported: they do write and read. A pass that reads nothing, or
+    // leaves too much out, would find nothing here either.
+    const adapters = new Set([writer, reader, sharedReader])
+    const elsewhere = files
+      .filter((file) => adapters.has(pathOf(file)))
+      .flatMap((file) => findings(file, 'elsewhere.ts'))
+    expect(elsewhere).toContain(`${writer}: write:unknown-spread`)
+    expect(elsewhere).toContain(`${reader}: read:workgroupConfigJson`)
+    expect(elsewhere).toContain(`${sharedReader}: read:workgroupConfigJson`)
   },
   TEST_TIMEOUT_MS,
 )
@@ -311,6 +337,33 @@ test(
         'db.update(tasks).set({ ...(ok ? { name: next } : {}) })',
       ),
     ).toEqual([])
+  },
+  TEST_TIMEOUT_MS,
+)
+
+test(
+  'negative fixtures: a file is left unparsed only when it can hold no finding, whatever the spelling',
+  () => {
+    // No frozen column anywhere in the file, and a finding all the same: the columns must stay out of the question.
+    expect(definitionBoundaryViolations('store.ts', 'db.update(tasks).set({ ...input })')).toEqual([
+      'write:unknown-spread',
+    ])
+    for (const [text, finding] of [
+      ['db.update(t\\u0061sks).set({ workflowSnapshot: next })', 'write:workflowSnapshot'],
+      ['db.upd\\u0061te(tasks).set({ workflowSnapshot: next })', 'write:workflowSnapshot'],
+      ["db.update(tables['t\\x61sks']).set({ workflowSnapshot: next })", 'write:workflowSnapshot'],
+      ['const config = row.workgroupConfig\\u004ason', 'read:workgroupConfigJson'],
+      ["const config = row['workgroup\\x43onfigJson']", 'read:workgroupConfigJson'],
+      ["const config = row['workgroup\\\nConfigJson']", 'read:workgroupConfigJson'],
+      ['db.execute(sql`Update Tasks Set workflow_snapshot = value`)', 'write:sql-definition'],
+    ] as const)
+      expect([text, definitionBoundaryViolations('store.ts', text)]).toEqual([text, [finding]])
+    expect(
+      subordinateUpdateViolations('unknown.ts', 'tx.update(t.task\\u0057orkspaces).set(patch)'),
+    ).toEqual(['taskWorkspaces'])
+    expect(
+      subordinateUpdateViolations('unknown.ts', 'tx.\\u0075pdate(taskDefinitions).set(patch)'),
+    ).toEqual(['taskDefinitions'])
   },
   TEST_TIMEOUT_MS,
 )
@@ -504,7 +557,10 @@ const subordinateWriters: Readonly<Record<string, readonly string[]>> = {
     'modules/task-execution/infrastructure/taskEngineApplicationPersistence.ts',
   ],
 }
+const subordinateNames = new RegExp(Object.keys(subordinateWriters).join('|'))
 function subordinateUpdateViolations(path: string, text: string): string[] {
+  // A finding is a call of `update` on a table that goes by one of these names somewhere in the file.
+  if (!mayName(text, subordinateNames) || !mayName(text, /update/)) return []
   const file = sourceUnit(path, text).source
   const aliases = new Map<string, string>(Object.keys(subordinateWriters).map((key) => [key, key]))
   const visit = (node: ts.Node, fn: (node: ts.Node) => void) => {
@@ -537,14 +593,25 @@ function subordinateUpdateViolations(path: string, text: string): string[] {
 test(
   'Task subordinate UPDATEs have explicit owner writers',
   () => {
-    expect(
-      sources(root).flatMap((file) =>
-        subordinateUpdateViolations(
-          relative(root, file).replaceAll('\\', '/'),
-          readFileSync(file, 'utf8'),
-        ),
-      ),
-    ).toEqual([])
+    const pathOf = (file: string) => relative(root, file).replaceAll('\\', '/')
+    const judged = new Set<string>()
+    const updates = (file: string, judgedAs = pathOf(file)) => {
+      judged.add(file)
+      return subordinateUpdateViolations(judgedAs, repositoryText(file))
+    }
+    const files = sources(root)
+    expect(files.flatMap((file) => updates(file))).toEqual([])
+    expect(judged.size).toBe(files.length)
+    // The listed writers, judged the same way under another path, are reported with their tables.
+    const writers = new Set(Object.values(subordinateWriters).flat())
+    const elsewhere = files
+      .filter((file) => writers.has(pathOf(file)))
+      .flatMap((file) => updates(file, 'unknown.ts'))
+    expect([...new Set(elsewhere)].sort()).toEqual([
+      'taskDefinitions',
+      'taskRepositoryMounts',
+      'taskWorkspaces',
+    ])
     expect(
       subordinateUpdateViolations(
         'unknown.ts',
@@ -557,6 +624,11 @@ test(
         'tx.update(tablesOf(tx).taskWorkspaces).set(patch)',
       ),
     ).toEqual(['taskWorkspaces'])
+    // Each table on its own in a file, so that none of them can drop out of the names asked for.
+    for (const table of Object.keys(subordinateWriters))
+      expect(subordinateUpdateViolations('unknown.ts', `tx.update(t.${table}).set(patch)`)).toEqual(
+        [table],
+      )
   },
   TEST_TIMEOUT_MS,
 )

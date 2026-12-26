@@ -26,6 +26,8 @@ function target(path: string, specifier: string): string {
 }
 export function directNativeTableImports(path: string, text: string): readonly string[] {
   if (wiring(path)) return []
+  // Every module looked for ends in `schema` or `-core`; a specifier ending in a dot may lead to one, an escape may hide one.
+  if (!/(?:[Ss]chema(?:\.ts)?|-core(?:\.ts)?|\.)\/*['"]|\\/.test(text)) return []
   const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
   const violations: string[] = []
   for (const statement of file.statements) {
@@ -111,6 +113,27 @@ describe('RFC-395 I-b native table import boundary', () => {
     expect(
       directNativeTableImports(path, "import { sqliteTable } from 'drizzle-orm/sqlite-core'"),
     ).toEqual(['sqliteTable'])
+  })
+  test('negative controls: a specifier that does not spell the module out is still followed', () => {
+    const path = 'modules/example/composition/schema/readers/store.ts'
+    expect(directNativeTableImports(path, "import { tasks } from '..'")).toEqual(['tasks'])
+    expect(directNativeTableImports(path, "import { tasks } from '../../sch\\x65ma'")).toEqual([
+      'tasks',
+    ])
+  })
+  test('negative controls: the file ending, a trailing slash and either quote are still followed', () => {
+    const path = 'modules/example/infrastructure/store.ts'
+    for (const [specifier, name] of [
+      ['@/bootstrap/persistenceSchema', 'tasks'],
+      ['@/bootstrap/persistenceSchema.ts', 'tasks'],
+      ['@/modules/task-execution/composition/schema.ts', 'tasks'],
+      ['../../../bootstrap/persistenceSchema/', 'tasks'],
+      ['drizzle-orm/pg-core.ts', 'pgTable'],
+    ] as const)
+      for (const quote of ["'", '"']) {
+        const text = `import { ${name} } from ${quote}${specifier}${quote}`
+        expect([text, directNativeTableImports(path, text)]).toEqual([text, [name]])
+      }
   })
   test('neutral access, type-only imports and actual schema wiring remain allowed', () => {
     expect(

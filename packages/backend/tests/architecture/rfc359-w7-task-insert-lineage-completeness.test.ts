@@ -37,12 +37,12 @@
 // SQLite 的历史触发器仍在；PostgreSQL 无此兜底，新增写点或漏列都必须失败。
 
 import { describe, expect, test } from 'bun:test'
-import { readdirSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 
 import ts from 'typescript'
 
-import { portable } from './census'
+import { mayName, portable, repositoryText, repoTsFiles, sourceUnit } from './census'
 import { enclosingFunction, importedCallResult, returnedKeys, tableMember } from './insertLineage'
 
 const SRC = resolve(import.meta.dir, '..', '..', 'src')
@@ -56,13 +56,7 @@ const TASK_INSERT_SITES: readonly string[] = [
 ]
 
 function sourceFiles(dir: string): string[] {
-  const out: string[] = []
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const path = join(dir, entry.name)
-    if (entry.isDirectory()) out.push(...sourceFiles(path))
-    else if (entry.name.endsWith('.ts')) out.push(path)
-  }
-  return out
+  return repoTsFiles(dir).filter((path) => path.endsWith('.ts'))
 }
 
 /**
@@ -72,7 +66,9 @@ function sourceFiles(dir: string): string[] {
  * 正则要么开窗口太小漏判（本判据初稿就是这么误判了两个站点「没写血缘」），要么跨站点串味。
  */
 export function taskInsertSites(text: string, rel: string, splitBuilder = ''): string[] {
-  const source = ts.createSourceFile('probe.ts', text, ts.ScriptTarget.Latest, true)
+  // Both ways to insert carry these two names; a file without them needs no tree. The trees are the ones every guard shares.
+  if (!mayName(text, /tasks/) || !mayName(text, /insert/)) return []
+  const source = sourceUnit(rel, text).source
   const out: string[] = []
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node)) {
@@ -160,14 +156,9 @@ let cached: readonly string[] | undefined
 function observedSites(): readonly string[] {
   if (cached !== undefined) return cached
   const rows: string[] = []
+  const splitBuilder = repositoryText(join(SRC, 'modules/task-execution/domain/taskCreation.ts'))
   for (const file of sourceFiles(SRC)) {
-    rows.push(
-      ...taskInsertSites(
-        readFileSync(file, 'utf8'),
-        portable(relative(SRC, file)),
-        readFileSync(join(SRC, 'modules/task-execution/domain/taskCreation.ts'), 'utf8'),
-      ),
-    )
+    rows.push(...taskInsertSites(repositoryText(file), portable(relative(SRC, file)), splitBuilder))
   }
   cached = rows.sort()
   return cached
@@ -249,6 +240,19 @@ describe('RFC-359 W7 —— insert(tasks) 的血缘 / 启动来源三列完整�
     ).toEqual(['native.ts:1 executionLineageId+ lineageSlotPathJson+ launchOrigin+'])
     const otherTable = 'async function f() { await tx.insert(nodeRuns).values({ id: 1 }) }'
     expect(taskInsertSites(otherTable, 'a.ts'), '别的表不该被算进来').toEqual([])
+  })
+
+  test('写成转义的名字也认得：没有原样出现这两个名字的文件不能就此跳过', () => {
+    for (const text of [
+      'tx.insert(t\\u0061sks).values({ id })',
+      'tx.ins\\u0065rt(tasks).values({ id })',
+      "tx.insert(tables['t\\x61sks']).values({ id })",
+      'insert\\u004fne(tx, t\\u{61}sks, { id })',
+    ])
+      expect([text, taskInsertSites(text, 'escaped.ts')]).toEqual([
+        text,
+        ['escaped.ts:1 executionLineageId- lineageSlotPathJson- launchOrigin-'],
+      ])
   })
   test('target lineage is required in the same aggregate launch-context write', () => {
     const source = `import { splitTaskCreation } from '../domain/taskCreation'

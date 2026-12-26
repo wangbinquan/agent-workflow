@@ -11,7 +11,8 @@
 //    control) and a made-up file get a tree of their own and never take the file's place;
 // ② `repositoryText` hands every guard the same text, and reads a path outside the repository fresh;
 // ③ the tree of a source file is held, the tree of a test file is parsed when asked for;
-// ④ no test file fills a module-level map with file texts. Every test file is read; those that could do it are parsed.
+// ④ no test file fills a module-level map with file texts. Every test file is read; those that could do it are parsed;
+// ⑤ `mayName`, the question that lets a guard leave a file unparsed, never says no to a name the parser would read.
 import { describe, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -20,6 +21,7 @@ import ts from 'typescript'
 import {
   backendUnits,
   cachedSourceUnit,
+  mayName,
   portable,
   repoTsFiles,
   repositoryText,
@@ -211,6 +213,46 @@ describe('RFC-294 R50 — guards share the texts and trees of the repository', (
     },
     CORPUS_TIMEOUT,
   )
+
+  test('⑤ a name is found in every spelling the parser reads as that name', () => {
+    const spellings = [
+      't\\u0061sks',
+      't\\u{61}sks',
+      't\\u{000061}sks',
+      '\\u0074\\u0061\\u0073\\u006B\\u0073',
+      "'t\\x61sks'",
+      "'\\164asks'",
+      "'ta\\sks'",
+      "'ta\\\nsks'",
+      "'ta\\\r\nsks'",
+      "'\\\\' + 't\\x61sks'",
+      "'\\ntasks'",
+      'tasks',
+    ]
+    for (const spelling of spellings) {
+      const text = `// C:\\\nconst value = ${spelling}\n`
+      const names: string[] = []
+      const visit = (node: ts.Node): void => {
+        if (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) names.push(node.text.trim())
+        ts.forEachChild(node, visit)
+      }
+      visit(sourceUnit('forged-spelling.ts', text).source)
+      // the parser is the authority: each of these really is the name
+      expect([spelling, names.includes('tasks')]).toEqual([spelling, true])
+      expect([spelling, mayName(text, /tasks/)]).toEqual([spelling, true])
+    }
+    // an escape that stands for a space or a line break ends the word before the name
+    expect(mayName("'one\\nt\\x61sks'", /\btasks/)).toBe(true)
+    // what cannot spell it is left out, or the question would save nothing
+    for (const text of [
+      'const value = task',
+      "'t\\x62sks'",
+      "'t\\\\x61sks'",
+      "'t\\nasks'",
+      "'t\\u{110000}sks'",
+    ])
+      expect([text, mayName(text, /tasks/)]).toEqual([text, false])
+  })
 
   test('④ negative controls: the shapes the 38 guards had, and the ones next to them', () => {
     const maps = (text: string) => privateTextMaps(sourceUnit('forged.test.ts', text))

@@ -357,6 +357,47 @@ export function repositoryText(absPath: string): string {
   return text
 }
 
+/** One backslash escape: `\u{…}`, `\uXXXX`, `\xXX`, octal, a continued line, or a backslash before any other character. */
+const ESCAPE =
+  /\\(?:u\{([0-9a-fA-F]+)\}|u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|([0-3]?[0-7]{1,2})|(\r\n|[\n\r\u2028\u2029])|([\s\S]))/g
+
+/** `text` with every escape replaced by what it stands for in a string or an identifier. */
+function resolveEscapes(text: string): string {
+  return text.replace(
+    ESCAPE,
+    (
+      whole: string,
+      braced?: string,
+      four?: string,
+      two?: string,
+      octal?: string,
+      continued?: string,
+      plain?: string,
+    ) => {
+      const hex = braced ?? four ?? two
+      if (hex !== undefined) {
+        const code = Number.parseInt(hex, 16)
+        return code <= 0x10ffff ? String.fromCodePoint(code) : whole
+      }
+      if (octal !== undefined) return String.fromCharCode(Number.parseInt(octal, 8))
+      if (continued !== undefined || plain === undefined) return ''
+      return /[nrtbfv]/.test(plain) ? ' ' : plain
+    },
+  )
+}
+
+/**
+ * Can an identifier or a string in `text` spell one of `names`? The cheap question a guard asks before it parses or walks a
+ * file. `false` is certain: a name written with escapes (`t\u0061sks`, `'t\x61sks'`, a string continued on the next line)
+ * reads as the plain name to the parser, so it is looked for in both spellings. `true` only means the file must be
+ * looked at. (Character entities in JSX attributes are not resolved; the backend has no JSX.) A rule may ask for the names
+ * without which it reports nothing, and for nothing more: a column whose write is reported as an opaque spread, say, is not
+ * one of them. `names` must not carry the `g` flag.
+ */
+export function mayName(text: string, names: RegExp): boolean {
+  return names.test(text) || (text.includes('\\') && names.test(resolveEscapes(text)))
+}
+
 const CANONICAL_PORTABLE_PREFIX = portable(CANONICAL_REPO_PREFIX)
 
 /** What a guard may leave out of the path of a backend file; the extension may be left out as well. */

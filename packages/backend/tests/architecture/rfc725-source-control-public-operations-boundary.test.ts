@@ -25,7 +25,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, relative, resolve } from 'node:path'
 import ts from 'typescript'
 
-import { repoTsFiles } from './census'
+import { repositoryText, repoTsFiles, sourceUnit } from './census'
 import * as sourceControlComposition from '@/modules/source-control/composition'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..', '..')
@@ -40,11 +40,11 @@ interface Unit {
   readonly source: ts.SourceFile
 }
 
-/** Parses a source text; the negative controls feed fabricated sources through it. */
+/** A source text and its tree (the shared one for a repository file); the negative controls feed fabricated sources through it. */
 function parseUnit(path: string, text: string): Unit {
-  return { path, source: ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true) }
+  return { path, source: sourceUnit(path, text).source }
 }
-const readUnit = (path: string): Unit => parseUnit(path, readFileSync(path, 'utf8'))
+const readUnit = (path: string): Unit => parseUnit(path, repositoryText(path))
 
 const PRODUCTION: readonly Unit[] = repoTsFiles(SRC).map(readUnit)
 const unitAt = (path: string): Unit => {

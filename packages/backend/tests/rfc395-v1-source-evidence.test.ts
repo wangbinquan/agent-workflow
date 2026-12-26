@@ -17,6 +17,7 @@ import {
 } from '@/platform/persistence/migration/sqliteSourceReader'
 import { exportEpoch1PostgresqlSource } from '@/platform/persistence/migration/postgresqlSourceExport'
 import { openEpoch1LogicalArtifactSource } from '@/platform/persistence/migration/artifactSourceReader'
+import { collectSourceFingerprint } from '@/platform/persistence/migration/sourceCatalog'
 import { sourceContentPresence } from '@/platform/persistence/migration/sourceReader'
 import { tableCatalogDigest } from '@/platform/persistence/migration/sourceDispositions'
 import { SourceBlockedError, type SourceKind } from '@/platform/persistence/migration/sourceTypes'
@@ -62,6 +63,39 @@ async function installObserved0141(database: Database): Promise<void> {
       default_branch text
     );
   `)
+}
+
+/**
+ * The connection as the fingerprint collector uses it, except that a statement is finished as soon as it is read. The
+ * collector goes through `Database.query`, which leaves a statement for every table and index behind; with thousands of them
+ * on the connection each later migration runs about ten times slower (measured for this very chain in
+ * `supportedSources.ts` `readOnce`: 6.9 s against 0.6 s). The SQL and what it returns are the same.
+ */
+function finishedStatements(database: Database): Database {
+  const query = (sql: string) => {
+    const statement = database.prepare(sql)
+    const finish = <T>(read: () => T): T => {
+      try {
+        return read()
+      } finally {
+        statement.finalize()
+      }
+    }
+    return { all: () => finish(() => statement.all()), get: () => finish(() => statement.get()) }
+  }
+  return { query } as unknown as Database
+}
+
+/**
+ * The walk over every frozen SQLite prefix reads the whole catalog 262 times: about 8 s of processor time, three quarters of it
+ * in those readings (2026-12-25). As one case it took 54.3 s on a slow macOS night (2026-12-11, limit 40 s), so it is cut into
+ * parts with a limit each. A later prefix has more tables to read, about in step with its index, hence the square root: the
+ * parts take about the same time.
+ */
+const PREFIX_PARTS = [1, 2, 3, 4]
+function prefixRange(part: number, length: number): { readonly from: number; readonly to: number } {
+  const end = (parts: number) => Math.round(length * Math.sqrt(parts / PREFIX_PARTS.length))
+  return { from: end(part - 1), to: end(part) }
 }
 
 describeV1Providers('RFC-395 V1 source evidence', (h) => {
@@ -186,21 +220,39 @@ describeV1Providers('RFC-395 V1 source evidence', (h) => {
       expect(() => assertSqliteIntegrity(h.sqlite)).toThrow(SourceBlockedError)
     })
 
-    test('every frozen SQLite prefix is identified, including prefixes without a logical contract', async () => {
-      const manifest = await h.manifest()
-      const history = await loadFrozenEpoch1History()
-      expect(manifest.sources.filter((source) => source.provider === 'sqlite')).toHaveLength(
-        history.sqlite.length + 1,
-      )
-      createFrozenSqliteJournal(h.sqlite)
-      for (const [index, migration] of history.sqlite.entries()) {
-        applyFrozenSqliteMigrations(h.sqlite, [migration])
-        const source = identifySource({ fingerprint: await h.fingerprint(), manifest }).source
-        expect(source.id).toBe(`sqlite:${history.sqliteTags[index]}`)
-        expect(source.sqliteThrough).toBe(index + 1)
-        expect(source.readMode).toBe(source.contract ? 'frozen-codec' : 'upgrade-only')
-      }
+    test('the parts of the prefix walk below cover every frozen SQLite prefix once', async () => {
+      const { length } = (await loadFrozenEpoch1History()).sqlite
+      const ranges = PREFIX_PARTS.map((part) => prefixRange(part, length))
+      expect(
+        ranges.flatMap(({ from, to }) => Array.from({ length: to - from }, (_, k) => from + k)),
+      ).toEqual(Array.from({ length }, (_, index) => index))
+      expect(ranges.every(({ from, to }) => from < to)).toBe(true)
     })
+    test.each(PREFIX_PARTS)(
+      `every frozen SQLite prefix is identified, including prefixes without a logical contract (part %i of ${PREFIX_PARTS.length})`,
+      async (part) => {
+        const manifest = await h.manifest()
+        const history = await loadFrozenEpoch1History()
+        expect(manifest.sources.filter((source) => source.provider === 'sqlite')).toHaveLength(
+          history.sqlite.length + 1,
+        )
+        const { from, to } = prefixRange(part, history.sqlite.length)
+        createFrozenSqliteJournal(h.sqlite)
+        applyFrozenSqliteMigrations(h.sqlite, history.sqlite.slice(0, from))
+        // Migrating and reading take turns on one connection here, so the statements of one reading slow every later migration.
+        const reader = finishedStatements(h.sqlite)
+        for (let index = from; index < to; index += 1) {
+          applyFrozenSqliteMigrations(h.sqlite, [history.sqlite[index]!])
+          const fingerprint = collectSourceFingerprint(reader)
+          const source = identifySource({ fingerprint, manifest }).source
+          expect(source.id).toBe(`sqlite:${history.sqliteTags[index]}`)
+          expect(source.sqliteThrough).toBe(index + 1)
+          expect(source.readMode).toBe(source.contract ? 'frozen-codec' : 'upgrade-only')
+        }
+        // Reading this way gives what the plain connection gives.
+        expect(collectSourceFingerprint(reader)).toEqual(await h.fingerprint())
+      },
+    )
     test('BF-D28 admits only the explicit observed 0141 catalog at its frozen journal prefix', async () => {
       await installObserved0141(h.sqlite)
       const manifest = await h.manifest()

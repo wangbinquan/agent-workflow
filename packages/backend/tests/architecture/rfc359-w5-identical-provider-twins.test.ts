@@ -60,6 +60,9 @@ export function providerFunctions(
 ): ProviderFunction[] {
   const out: ProviderFunction[] = []
   for (const file of files) {
+    // Without such a name, or an escape that may hide one, a file has no provider function and is not parsed.
+    if (!/(?:compose|create|make|build)(?:LegacySqlite|Sqlite|Postgresql)|\\/.test(file.text))
+      continue
     const src = ts.createSourceFile(file.path, file.text, ts.ScriptTarget.Latest, true)
     for (const statement of src.statements) {
       if (!ts.isFunctionDeclaration(statement)) continue
@@ -150,5 +153,20 @@ describe('RFC-359 W5 —— 函数体逐字相同的 provider 孪生必须为零
     ],
   ])('自变异 fixture：%s ⇒ %i 对', (text, expected) => {
     expect(identicalTwins(providerFunctions([{ path: 'fixture.ts', text }])).length).toBe(expected)
+  })
+
+  test('每种名字单独放在一个文件里也认得，写成转义的也一样：没有这类名字的文件不解析，漏认一种就整份文件漏看', () => {
+    for (const verb of ['compose', 'create', 'make', 'build'])
+      for (const engine of ['Sqlite', 'LegacySqlite', 'Postgresql']) {
+        const name = `${verb}${engine}Foo`
+        const escaped = `\\u00${verb.charCodeAt(0).toString(16)}${name.slice(1)}`
+        for (const spelling of [name, escaped]) {
+          const text = `function ${spelling}(db: A) { return db }`
+          expect([
+            text,
+            providerFunctions([{ path: 'fixture.ts', text }]).map((fn) => fn.name),
+          ]).toEqual([text, [name]])
+        }
+      }
   })
 })
