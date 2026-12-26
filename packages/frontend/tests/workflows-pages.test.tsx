@@ -23,7 +23,7 @@ import path, { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import {
   RouterProvider,
   createMemoryHistory,
@@ -54,6 +54,7 @@ import { zhCN } from '../src/i18n/zh-CN'
 import { enUS } from '../src/i18n/en-US'
 import { HomepageGreeting } from '../src/components/home/HomepageGreeting'
 import { fullAccessActorResponse, seedFullAccessActor } from './unexpectedNetwork'
+import { giveOwnRoutePath } from './helpers/ownRoutePath'
 import '../src/i18n'
 
 const TEST_DIR = path.dirname(fileURLToPath(import.meta.url))
@@ -206,9 +207,11 @@ function installFetch(
 
 async function renderPage(
   initialEntry: string | string[],
-  options: { homepage?: boolean; seedActor?: boolean } = {},
+  // `homeGate` keeps a navigation to / pending, with /workflows still mounted, until it opens.
+  options: { homepage?: boolean; seedActor?: boolean; homeGate?: Promise<void> } = {},
 ) {
   const list = await import('../src/routes/workflows')
+  giveOwnRoutePath(list.Route)
   const rootRoute = createRootRoute({ component: () => <Outlet /> })
   const homeRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -217,6 +220,7 @@ async function renderPage(
       options.homepage === true
         ? HomepageGreeting
         : () => <div data-testid="workflow-history-home" />,
+    ...(options.homeGate === undefined ? {} : { beforeLoad: () => options.homeGate }),
   })
   const listRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -406,6 +410,53 @@ describe('/workflows quick-create dialog', () => {
     await waitFor(() => {
       expect(router.state.location.search).toEqual({ source: 'homepage' })
     })
+  })
+
+  // Same family as /tasks and /memory: a page must not write its own URL back
+  // over a navigation the user has already started.
+  /** /workflows?create=1 is left for / while the actor is on its way; the actor arrives, / still loads. */
+  async function leaveDeepCreateBeforeTheActor() {
+    const state: { workflows: Workflow[]; releaseActor?: () => void } & Recorded = {
+      workflows: [],
+      calls: [],
+    }
+    installFetch(state, { deferActor: true })
+    let openHome = () => {}
+    const homeGate = new Promise<void>((resolve) => {
+      openHome = resolve
+    })
+    const router = await renderPage('/workflows?create=1', { seedActor: false, homeGate })
+    await waitFor(() => expect(state.releaseActor).toBeTypeOf('function'))
+    await waitFor(() => expect(router.state.resolvedLocation?.pathname).toBe('/workflows'))
+    const written: string[] = []
+    router.history.subscribe(({ location }) => written.push(location.href))
+
+    act(() => {
+      void router.navigate({ to: '/', search: {} })
+    })
+    await act(async () => state.releaseActor?.())
+    // The create button is what the page shows once the actor has arrived.
+    await screen.findByTestId('workflow-new-button')
+    return { router, written, openHome: () => act(async () => openHome()) }
+  }
+
+  test('deep create does not pull the user back when the actor arrives while another page loads', async () => {
+    const { router, written, openHome } = await leaveDeepCreateBeforeTheActor()
+    expect(written).toEqual(['/'])
+    expect(screen.queryByTestId('workflow-create-dialog')).toBeNull()
+
+    await openHome()
+    expect(await screen.findByTestId('workflow-history-home')).toBeTruthy()
+    expect(router.state.location.pathname).toBe('/')
+  })
+
+  test('deep create still opens once for a user who turns back before the other page has loaded', async () => {
+    const { router, written } = await leaveDeepCreateBeforeTheActor()
+    act(() => router.history.back())
+    expect(await screen.findByTestId('workflow-create-dialog')).toBeTruthy()
+    await waitFor(() => expect(written).toHaveLength(3))
+    expect(written[1]).toMatch(/^\/workflows\?create=/)
+    expect(written[2]).toBe('/workflows')
   })
 
   test('deep create consumes create=1 with replace, preserves adjacent search, and never replays', async () => {

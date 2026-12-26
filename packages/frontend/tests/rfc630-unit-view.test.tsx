@@ -14,7 +14,8 @@
 //   · inherited rounds are listed and marked "在子任务里" and are not counted;
 //   · "去处理" leads where design §9.6 says;
 //   · a unit that has not ended is read again every 30 seconds, one that has ended is not;
-//   · a 409 replaces the scope with the case; a 404 shows a notice with a link one level up;
+//   · a 409 replaces the scope with the case, but not while a navigation to another page is
+//     pending (the view is still mounted then, and would undo the user's click); a 404 shows a notice with a link one level up;
 //   · under an "only" part filter the whole course is the rows the server kept for the part (the
 //     page filters nothing again: a review row under a stage, a question under an agent and the
 //     unnamed model's runs stay), the calls are the matching ones, and the human aspect says it
@@ -32,6 +33,7 @@ import {
   createRoute,
   createRouter,
   type AnyRouter,
+  type RouterHistory,
 } from '@tanstack/react-router'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -141,8 +143,10 @@ interface Call {
 }
 const calls: Call[] = []
 type Answer = { status?: number; body: unknown }
-const handlers = new Map<string, (call: Call) => Answer>()
-const get = (path: string, handler: (call: Call) => Answer) => handlers.set(`GET ${path}`, handler)
+/** A handler may hold its answer back (a Promise) to keep a request in flight. */
+type Handler = (call: Call) => Answer | Promise<Answer>
+const handlers = new Map<string, Handler>()
+const get = (path: string, handler: Handler) => handlers.set(`GET ${path}`, handler)
 const requestsTo = (path: string) => calls.filter((call) => call.url.pathname === path)
 
 /** A page of the unit's calls; its scope echoes the unit (and the filter) it was asked for. */
@@ -168,14 +172,15 @@ function callPage(
   }
 }
 
-function mount(initial: string) {
+/** `destinationGate` keeps a navigation to another page pending, this view still mounted, until it opens. */
+function mount(initial: string, destinationGate?: Promise<void>) {
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (raw, init) => {
     const url = new URL(String(raw))
     const call: Call = { method: init?.method ?? 'GET', url }
     calls.push(call)
     const handler = handlers.get(`${call.method} ${url.pathname}`)
     if (!handler) throw new Error(`Unexpected request: ${call.method} ${url.pathname}`)
-    const { status = 200, body } = handler(call)
+    const { status = 200, body } = await handler(call)
     return new Response(JSON.stringify(body), {
       status,
       headers: { 'content-type': 'application/json' },
@@ -200,7 +205,12 @@ function mount(initial: string) {
     },
   })
   const others = ['/tasks/$id', '/tasks/employee-cases/$caseId', '/reviews'].map((path) =>
-    createRoute({ getParentRoute: () => root, path, component: () => <p>{path}</p> }),
+    createRoute({
+      getParentRoute: () => root,
+      path,
+      component: () => <p>{path}</p>,
+      ...(destinationGate === undefined ? {} : { beforeLoad: () => destinationGate }),
+    }),
   )
   const router = createRouter({
     routeTree: root.addChildren([page, ...others]),
@@ -1011,6 +1021,55 @@ describe('RFC-630 unit view: reading it again, redirects and missing units', () 
     expect(router.history.length).toBe(1)
     const facts = await screen.findByTestId('observation-unit-facts')
     expect(within(facts).getByText('已合入')).toBeTruthy()
+  })
+
+  // The test above is the control: the same answer does replace the address while the user stays.
+  test.each([
+    ['does not pull the user back', false],
+    ['still opens for a user who turns back', true],
+  ])('the case arriving while another page loads %s', async (_name, turnsBack) => {
+    let answer = () => {}
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    let openReviews = () => {}
+    const reviewsGate = new Promise<void>((resolve) => {
+      openReviews = resolve
+    })
+    get(`${BASE}/units/workflow/t-host`, async () => {
+      await answered
+      return {
+        status: 409,
+        body: {
+          ok: false,
+          code: 'observation-unit-is-host-task',
+          message: 'host task',
+          details: { type: 'digital-employee', unitId: 'case-1' },
+        },
+      }
+    })
+    const router = mount('/observability?aspect=human&type=workflow&unit=t-host', reviewsGate)
+    await waitFor(() => expect(requestsTo(`${BASE}/units/workflow/t-host`)).toHaveLength(1))
+    await waitFor(() => expect(router.state.status).toBe('idle'))
+    const written: string[] = []
+    const history: RouterHistory = router.history
+    history.subscribe(({ location }) => written.push(location.href))
+
+    act(() => router.history.push('/reviews'))
+    await act(async () => answer())
+    // What the view shows once it knows the case.
+    await screen.findByText('这个任务是数字员工某一轮的内部执行，已转到它所属的交办。')
+    expect(written).toEqual(['/reviews'])
+    if (turnsBack) {
+      act(() => router.history.back())
+      await waitFor(() => expect(written).toHaveLength(3))
+      expect(written[2]).toContain('type=digital-employee&unit=case-1')
+      return
+    }
+
+    await act(async () => openReviews())
+    expect(await screen.findByText('/reviews')).toBeTruthy()
+    expect(written).toEqual(['/reviews'])
   })
 
   test('a unit that does not exist: a notice and a link one level up', async () => {

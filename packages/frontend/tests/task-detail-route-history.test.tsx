@@ -4,6 +4,10 @@
 // a TanStack Router route with the production route id. It locks URL ↔ panel
 // synchronization, replace-vs-push history semantics, late workgroup
 // classification, room retry, task-id reuse, and stale polling data retention.
+//
+// The last describe block locks another family: the canonical tab must not be
+// written while a navigation to another page is pending. The page is still
+// mounted then, and the write would land on the destination.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -141,6 +145,7 @@ import type { ChangeReviewPanel as RealChangeReviewPanel } from '../src/componen
 import { Route as TaskDetailRoute } from '../src/routes/tasks.detail'
 import { workgroupRoomKey, type WorkgroupRoomResponse } from '../src/lib/workgroup-room'
 import { setBaseUrl, setToken } from '../src/stores/auth'
+import { giveOwnRoutePath } from './helpers/ownRoutePath'
 
 type Deferred<T> = {
   promise: Promise<T>
@@ -314,8 +319,12 @@ function renderTaskRoute(
     staleTime?: number
     primeNodeRuns?: boolean
     primeDiff?: boolean
+    /** Keeps a navigation to /memory or /tasks/next pending, the old page still mounted, until it opens. */
+    destinationGate?: Promise<void>
   } = {},
 ) {
+  const { destinationGate } = options
+  giveOwnRoutePath(TaskDetailRoute)
   const qc = new QueryClient({
     defaultOptions: {
       queries: { retry: false, staleTime: options.staleTime ?? Number.POSITIVE_INFINITY },
@@ -338,9 +347,21 @@ function renderTaskRoute(
     validateSearch: TaskDetailRoute.options.validateSearch,
     remountDeps: TaskDetailRoute.options.remountDeps,
     component: TaskDetailRoute.options.component,
+    ...(destinationGate === undefined
+      ? {}
+      : {
+          beforeLoad: ({ params }: { params: { id: string } }) =>
+            params.id === 'next' ? destinationGate : undefined,
+        }),
+  })
+  const memoryRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/memory',
+    component: () => <div data-testid="memory-page" />,
+    ...(destinationGate === undefined ? {} : { beforeLoad: () => destinationGate }),
   })
   const router = createRouter({
-    routeTree: rootRoute.addChildren([detailRoute]),
+    routeTree: rootRoute.addChildren([detailRoute, memoryRoute]),
     history: createMemoryHistory({ initialEntries: [initialEntry] }),
   })
   const view = render(
@@ -1228,5 +1249,73 @@ describe('/tasks/$id rendered URL-backed panels', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
     expect(attempts).toBe(2)
     expect(screen.getByTestId('workflow-canvas-stub')).toBeTruthy()
+  })
+})
+
+describe('/tasks/$id — leaving the page is never undone by its canonical tab', () => {
+  const START = '/tasks/crew?tab=workflow-status&focus=node-2'
+
+  /** The page knows its own canonical tab only once the room has arrived; the case decides when. */
+  async function openCrewWaitingForItsRoom() {
+    const room = deferred<Response>()
+    const destination = deferred<void>()
+    installFetch((path) => (path === '/api/workgroup-tasks/crew/room' ? room.promise : undefined))
+    const crew = task('crew', { workgroupId: 'wg_crew', workgroupName: 'Crew' })
+    const { router } = renderTaskRoute(START, [crew, task('next')], {
+      destinationGate: destination.promise,
+    })
+    await screen.findByTestId('loading-state')
+    await waitFor(() => expect(router.state.resolvedLocation?.href).toBe(START))
+    // Every URL written from now on, so a bounce shows even if something later repairs it.
+    const written: string[] = []
+    router.history.subscribe(({ location }) => written.push(location.href))
+    return {
+      router,
+      written,
+      async roomArrives() {
+        await act(async () => room.resolve(json(turnRoom('crew'))))
+        // The chat room is the panel the page shows once it knows the task's shape.
+        await screen.findByTestId('workgroup-room-crew')
+      },
+      openDestination: () => act(async () => destination.resolve()),
+    }
+  }
+
+  test.each([
+    ['another page', '/memory'],
+    // Same route, same mounted component: only the id tells that the user has left.
+    ['another task', '/tasks/next?tab=details'],
+  ])('the room arriving while %s loads writes nothing', async (_name, href) => {
+    const { router, written, roomArrives, openDestination } = await openCrewWaitingForItsRoom()
+
+    act(() => router.history.push(href))
+    await roomArrives()
+    expect(written).toEqual([href])
+
+    await openDestination()
+    await waitFor(() => expect(screen.queryByTestId('workgroup-room-crew')).toBeNull())
+    expect(written).toEqual([href])
+    expect(router.state.location.href).toBe(href)
+  })
+
+  test('a user who turns back before the other page has loaded still gets the tab', async () => {
+    const { router, written, roomArrives } = await openCrewWaitingForItsRoom()
+
+    act(() => router.history.push('/memory'))
+    await roomArrives()
+    act(() => router.history.back())
+    await waitFor(() => expect(written).toHaveLength(3))
+    expect(written.slice(0, 2)).toEqual(['/memory', START])
+    expect(written[2]).toBe('/tasks/crew?tab=chatroom&focus=node-2')
+  })
+
+  test('the same room does write the tab while the user stays', async () => {
+    const { written, roomArrives } = await openCrewWaitingForItsRoom()
+
+    await roomArrives()
+    await waitFor(() => expect(written).toHaveLength(1))
+    const url = new URL(written[0]!, 'http://localhost')
+    expect(url.pathname).toBe('/tasks/crew')
+    expect(Object.fromEntries(url.searchParams)).toEqual({ tab: 'chatroom', focus: 'node-2' })
   })
 })

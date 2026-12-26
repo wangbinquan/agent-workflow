@@ -1,5 +1,9 @@
 // RFC-198 PR5 — unknown review version/round search values canonicalize with
 // replace and surface a one-shot in-app warning that cannot replay from history.
+//
+// The last describe block locks another family: that replace must not happen while
+// a navigation to another page is pending. The page is still mounted then, and
+// replacing its own address would undo the user's click.
 
 import { StrictMode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -120,17 +124,24 @@ function currentRound(nodeRunId: string): ReviewRoundSummary {
   }
 }
 
+/** Keeps a navigation to /before or to a review named `*-next` pending until it opens. */
+let destinationGate: Promise<void> | undefined
+/** Holds back the version list and the round list. */
+let listGate: Promise<void> = Promise.resolve()
+
 const lightRoot = createRootRoute({ component: () => <Outlet /> })
 const reviewRoute = createRoute({
   getParentRoute: () => lightRoot,
   path: '/reviews/$nodeRunId',
   validateSearch: ReviewRoute.options.validateSearch,
   component: ReviewRoute.options.component,
+  beforeLoad: ({ params }) => (params.nodeRunId.endsWith('-next') ? destinationGate : undefined),
 })
 const beforeRoute = createRoute({
   getParentRoute: () => lightRoot,
   path: '/before',
   component: () => <div data-testid="before-page" />,
+  beforeLoad: () => destinationGate,
 })
 const taskRoute = createRoute({
   getParentRoute: () => lightRoot,
@@ -160,6 +171,8 @@ function renderReview(initialEntries: string[]) {
 }
 
 beforeEach(async () => {
+  destinationGate = undefined
+  listGate = Promise.resolve()
   await i18n.changeLanguage('en-US')
   setBaseUrl('http://daemon.test')
   setToken('test-token')
@@ -170,9 +183,9 @@ beforeEach(async () => {
   vi.spyOn(api, 'get').mockImplementation(((url: string) => {
     if (url === '/api/config') return Promise.resolve({})
     const versions = url.match(/^\/api\/reviews\/([^/]+)\/versions$/)
-    if (versions !== null) return Promise.resolve([version(decodeURIComponent(versions[1]!))])
+    if (versions !== null) return listGate.then(() => [version(decodeURIComponent(versions[1]!))])
     const rounds = url.match(/^\/api\/reviews\/([^/]+)\/rounds$/)
-    if (rounds !== null) return Promise.resolve([currentRound(decodeURIComponent(rounds[1]!))])
+    if (rounds !== null) return listGate.then(() => [currentRound(decodeURIComponent(rounds[1]!))])
     const current = url.match(/^\/api\/reviews\/([^/]+)$/)
     if (current !== null) {
       const nodeRunId = decodeURIComponent(current[1]!)
@@ -262,5 +275,86 @@ describe('/reviews/$nodeRunId unknown search warnings', () => {
     router.history.forward()
     await screen.findByText('Current multi-one')
     expect(screen.queryByTestId('review-invalid-round-warning')).toBeNull()
+  })
+})
+
+function gate() {
+  let open = () => {}
+  const opened = new Promise<void>((resolve) => {
+    open = resolve
+  })
+  return { opened, open: () => act(async () => open()) }
+}
+
+describe.each([
+  ['version', 'single-one', 'review-invalid-version-warning'],
+  ['round', 'multi-one', 'review-invalid-round-warning'],
+])('/reviews/$nodeRunId — leaving is never undone by an unknown %s', (key, review, warningId) => {
+  const own = `/reviews/${review}`
+  const start = `${own}?${key}=missing`
+
+  /** The page learns that the search value is unknown only once the list arrives; the case decides when. */
+  async function openWaitingForTheList() {
+    const list = gate()
+    const destination = gate()
+    listGate = list.opened
+    destinationGate = destination.opened
+    const { router } = renderReview([start])
+    const listUrl = `/api${own}/${key}s`
+    await waitFor(() =>
+      expect(vi.mocked(api.get).mock.calls.some(([url]) => url === listUrl)).toBe(true),
+    )
+    await waitFor(() => expect(router.state.resolvedLocation?.href).toBe(start))
+    expect(screen.queryByText(`Current ${review}`)).toBeNull()
+    // Every URL written from now on, so a bounce shows even if something later repairs it.
+    const written: string[] = []
+    router.history.subscribe(({ location }) => written.push(location.href))
+    return {
+      router,
+      written,
+      async listArrives() {
+        await list.open()
+        // An unknown value falls back to the current body: the page has seen the list.
+        await screen.findByText(`Current ${review}`)
+      },
+      openDestination: destination.open,
+    }
+  }
+
+  test.each([
+    ['another page', '/before'],
+    // Same route, same mounted component: only the id tells that the user has left.
+    ['another review', `${own}-next`],
+  ])('the list arriving while %s loads writes nothing', async (_name, href) => {
+    const { router, written, listArrives, openDestination } = await openWaitingForTheList()
+
+    act(() => router.history.push(href))
+    await listArrives()
+    expect(written).toEqual([href])
+    expect(screen.queryByTestId(warningId)).toBeNull()
+
+    await openDestination()
+    await waitFor(() => expect(screen.queryByText(`Current ${review}`)).toBeNull())
+    expect(written).toEqual([href])
+    expect(router.state.location.href).toBe(href)
+  })
+
+  test('the same list does correct the address while the user stays', async () => {
+    const { written, listArrives } = await openWaitingForTheList()
+
+    await listArrives()
+    await screen.findByTestId(warningId)
+    expect(written).toEqual([own])
+  })
+
+  test('a user who turns back before the other page has loaded still gets the correction', async () => {
+    const { router, written, listArrives } = await openWaitingForTheList()
+
+    act(() => router.history.push('/before'))
+    await listArrives()
+    act(() => router.history.back())
+
+    await screen.findByTestId(warningId)
+    expect(written).toEqual(['/before', start, own])
   })
 })

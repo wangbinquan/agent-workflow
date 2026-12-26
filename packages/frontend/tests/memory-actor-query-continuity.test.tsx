@@ -2,6 +2,10 @@
 // permission-bearing/read-only surface. These rendered regressions prevent a cold-start
 // forbidden flash and keep the truthful permission branch visible when a
 // background actor refresh fails.
+//
+// The last describe block locks a second family: the page corrects its own URL,
+// and must stop doing so once a navigation to another page is pending. The
+// destination's `tab` (/settings?tab=runtime) is not an unknown Memory tab.
 
 import type { MemoryDistillJob } from '@agent-workflow/shared'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -21,6 +25,7 @@ import { enUS } from '../src/i18n/en-US'
 import { Route as MemoryRoute } from '../src/routes/memory'
 import { clearToken, setBaseUrl, setToken } from '../src/stores/auth'
 import { installMockWebSocket } from './helpers/mockWebSocket'
+import { giveOwnRoutePath } from './helpers/ownRoutePath'
 
 const userActor: MeResponse = {
   user: {
@@ -71,7 +76,13 @@ function json(payload: unknown, status = 200): Response {
   })
 }
 
-function renderMemory(client: QueryClient, initialEntry = '/memory?tab=distill-jobs') {
+/** `settingsGate` keeps a navigation to /settings pending, with /memory still mounted, until it opens. */
+function renderMemory(
+  client: QueryClient,
+  initialEntry = '/memory?tab=distill-jobs',
+  settingsGate: Promise<void> = Promise.resolve(),
+) {
+  giveOwnRoutePath(MemoryRoute)
   const root = createRootRoute({ component: () => <Outlet /> })
   const memory = createRoute({
     getParentRoute: () => root,
@@ -79,8 +90,16 @@ function renderMemory(client: QueryClient, initialEntry = '/memory?tab=distill-j
     component: MemoryRoute.options.component,
     validateSearch: MemoryRoute.options.validateSearch,
   })
+  const settings = createRoute({
+    getParentRoute: () => root,
+    path: '/settings',
+    component: () => <div data-testid="settings-page" />,
+    validateSearch: (raw: Record<string, unknown>): { tab?: string } =>
+      typeof raw.tab === 'string' ? { tab: raw.tab } : {},
+    beforeLoad: () => settingsGate,
+  })
   const router = createRouter({
-    routeTree: root.addChildren([memory]),
+    routeTree: root.addChildren([memory, settings]),
     history: createMemoryHistory({ initialEntries: [initialEntry] }),
   })
   render(
@@ -227,5 +246,93 @@ describe('/memory actor query continuity', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
     expect(screen.getByTestId('memory-distill-jobs')).toBeTruthy()
     expect(router.state.location.search.tab).toBe('distill-jobs')
+  })
+})
+
+function gate() {
+  let open = () => {}
+  const opened = new Promise<void>((resolve) => {
+    open = resolve
+  })
+  return { opened, open: () => act(async () => open()) }
+}
+
+describe('/memory — leaving /memory is never undone by the page itself', () => {
+  /** Every URL written from now on, so a bounce shows even if something later repairs it. */
+  function recordUrls(router: ReturnType<typeof renderMemory>): string[] {
+    const urls: string[] = []
+    router.history.subscribe(({ location }) => urls.push(location.href))
+    return urls
+  }
+
+  function leaveForSettings(router: ReturnType<typeof renderMemory>) {
+    act(() => {
+      void router.navigate({ to: '/settings', search: { tab: 'runtime' } })
+    })
+  }
+
+  test("the destination's tab is not corrected as an unknown Memory tab", async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (request: RequestInfo | URL) => {
+      const path = new URL(request.toString()).pathname
+      if (path === '/api/memories') return json({ items: [] })
+      if (path === '/api/fusions/pending-count') return json({ count: 0 })
+      throw new Error(`unexpected memory request: ${path}`)
+    })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    client.setQueryData(['auth', 'me', 'tok'], userActor)
+    const settingsGate = gate()
+    const router = renderMemory(client, '/memory?tab=all', settingsGate.opened)
+    await screen.findByRole('navigation', { name: enUS.memory.sectionNavLabel })
+    await waitFor(() => expect(router.state.resolvedLocation?.href).toBe('/memory?tab=all'))
+    const written = recordUrls(router)
+
+    leaveForSettings(router)
+    expect(screen.queryByTestId('settings-page')).toBeNull()
+    expect(written).toEqual(['/settings?tab=runtime'])
+
+    await settingsGate.open()
+    expect(await screen.findByTestId('settings-page')).toBeTruthy()
+    expect(router.state.location.href).toBe('/settings?tab=runtime')
+  })
+
+  test.each([
+    ['does not replace an unavailable tab', false],
+    ['still replaces it for a user who turns back', true],
+  ])('the actor arriving while the destination loads %s', async (_name, turnsBack) => {
+    const actorGate = gate()
+    const settingsGate = gate()
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (request: RequestInfo | URL) => {
+      const path = new URL(request.toString()).pathname
+      if (path === '/api/auth/me') {
+        await actorGate.opened
+        return json(userActor)
+      }
+      if (path === '/api/memories') return json({ items: [] })
+      if (path === '/api/fusions/pending-count') return json({ count: 0 })
+      throw new Error(`unexpected memory request: ${path}`)
+    })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const router = renderMemory(client, '/memory?tab=distill-jobs', settingsGate.opened)
+    await screen.findByTestId('loading-state')
+    await waitFor(() =>
+      expect(router.state.resolvedLocation?.href).toBe('/memory?tab=distill-jobs'),
+    )
+    const written = recordUrls(router)
+
+    leaveForSettings(router)
+    await actorGate.open()
+    // The section navigation is what the page shows once the actor has arrived.
+    await screen.findByRole('navigation', { name: enUS.memory.sectionNavLabel })
+    expect(written).toEqual(['/settings?tab=runtime'])
+    if (turnsBack) {
+      act(() => router.history.back())
+      await waitFor(() => expect(written).toHaveLength(3))
+      expect(written.slice(1)).toEqual(['/memory?tab=distill-jobs', '/memory?tab=all'])
+      return
+    }
+
+    await settingsGate.open()
+    expect(await screen.findByTestId('settings-page')).toBeTruthy()
+    expect(router.state.location.href).toBe('/settings?tab=runtime')
   })
 })

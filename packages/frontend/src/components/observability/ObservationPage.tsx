@@ -25,7 +25,7 @@
 //   · a window the history backfill has not reached says "历史统计建立中 x%" where the numbers would
 //     be; a window wholly before the 366-day retention has none at all.
 import { useEffect, useRef, type ReactElement } from 'react'
-import { Link } from '@tanstack/react-router'
+import { Link, useRouterState } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import {
   OBSERVATION_ASPECTS,
@@ -42,6 +42,7 @@ import { CapabilityEntry } from '@/features/review-experiments/CapabilityEntry'
 import { PageHeader } from '@/components/PageHeader'
 import { TabBar, tabDomIds } from '@/components/TabBar'
 import { useLastResolvedPermissions } from '@/hooks/useActor'
+import { ownPageHref } from '@/lib/page-location'
 import { AggregateView, RecordsView } from './AggregateView'
 import type { ObservationScopesArgs } from './observationClient'
 import { ObservationQueryError } from './ObservationCoverage'
@@ -127,15 +128,20 @@ export function ObservationPage(props: {
   const search = adjusted ? validated : raw
   const args = viewerScope === 'own' ? observationArgs(search, anchor, viewerScope) : base
   const { onSearch } = props
+  // True as soon as a navigation to another page is pending; this page is still mounted then, and
+  // a correction of its address would undo the user's click.
+  const leaving = useRouterState({
+    select: (state) => ownPageHref(state.location, '/observability') === null,
+  })
   const replaced = useRef<string | null>(null)
   useEffect(() => {
-    if (!adjusted) return
+    if (!adjusted || leaving) return
     // Replace the address once per correction, not on every render until the router catches up.
     const key = JSON.stringify(validated)
     if (replaced.current === key) return
     replaced.current = key
     onSearch(validated, { replace: true })
-  }, [adjusted, validated, onSearch])
+  }, [adjusted, leaving, validated, onSearch])
 
   const position = observationPositionOf(search)
   const level = observationLevel(position)

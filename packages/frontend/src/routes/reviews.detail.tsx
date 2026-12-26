@@ -8,7 +8,7 @@
 
 import { REVIEW_QUERY_KEYS } from '@/lib/query-keys'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { createRoute, useNavigate, useSearch, Link } from '@tanstack/react-router'
+import { createRoute, useNavigate, useRouterState, useSearch, Link } from '@tanstack/react-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useExecutionAvailability } from '@/hooks/useExecutionAvailability'
@@ -40,6 +40,7 @@ import { listDrafts } from '@/lib/review/draftStore'
 import { isReviewNodeAccessRevoked } from '@/lib/review/access'
 import { pickViewedVersion, resolveReviewView, type ReviewPaneMode } from '@/lib/review/readonly'
 import { goToTaskDetail } from '@/lib/nav/taskNav'
+import { ownPageHref } from '@/lib/page-location'
 import { Route as RootRoute } from './__root'
 
 // RFC-013: optional ?version=<vid> for the read-only historical view.
@@ -86,6 +87,12 @@ function ReviewDetailPage() {
   const { nodeRunId } = Route.useParams()
   const search = useSearch({ from: Route.id }) as ReviewDetailSearch
   const navigate = useNavigate()
+  // True as soon as a navigation to another page, another review included, is
+  // pending; this component is still mounted then and must not write its own
+  // address back over it.
+  const leaving = useRouterState({
+    select: (state) => ownPageHref(state.location, `/reviews/${nodeRunId}`) === null,
+  })
   const { t } = useTranslation()
   const execution = useExecutionAvailability('task')
   const qc = useQueryClient()
@@ -222,6 +229,8 @@ function ReviewDetailPage() {
       handledInvalidVersionRef.current = null
       return
     }
+    // Before the ref is set: a user who comes back still gets the correction.
+    if (leaving) return
     const invalidKey = `${nodeRunId}:${requestedInvalid}`
     if (handledInvalidVersionRef.current === invalidKey) return
     handledInvalidVersionRef.current = invalidKey
@@ -235,7 +244,7 @@ function ReviewDetailPage() {
       search: {},
       replace: true,
     })
-  }, [requestedInvalid, navigate, nodeRunId, t])
+  }, [leaving, requestedInvalid, navigate, nodeRunId, t])
 
   // RFC-082: the markdown body + anchored comment sidebar + popover + comment
   // CRUD all live in <ReviewDocPane> now (shared with the multi-doc page). The

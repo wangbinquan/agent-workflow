@@ -18,7 +18,7 @@
 // (round decision buttons, accept/not-accept, comment writes) is disabled.
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type {
@@ -30,6 +30,7 @@ import type {
 } from '@agent-workflow/shared'
 import { api } from '@/api/client'
 import { goToTaskDetail } from '@/lib/nav/taskNav'
+import { ownPageHref } from '@/lib/page-location'
 import { Dialog } from '@/components/Dialog'
 import { Field, TextArea } from '@/components/Form'
 import { ErrorBanner } from '@/components/ErrorBanner'
@@ -76,6 +77,10 @@ export function MultiDocReviewView({
   const execution = useExecutionAvailability('task')
   const qc = useQueryClient()
   const navigate = useNavigate()
+  // See ReviewDetailPage: a pending navigation away must not be written over.
+  const leaving = useRouterState({
+    select: (state) => ownPageHref(state.location, `/reviews/${nodeRunId}`) === null,
+  })
 
   const detail = useQuery<ReviewDetail>({
     queryKey: ['reviews', 'detail', nodeRunId],
@@ -128,6 +133,8 @@ export function MultiDocReviewView({
       handledInvalidRoundRef.current = null
       return
     }
+    // Before the ref is set: a user who comes back still gets the correction.
+    if (leaving) return
     const invalidKey = `${nodeRunId}:${unknownRound}`
     if (handledInvalidRoundRef.current === invalidKey) return
     handledInvalidRoundRef.current = invalidKey
@@ -136,7 +143,7 @@ export function MultiDocReviewView({
       message: t('reviews.unknownRound', { id: unknownRound }),
     })
     void navigate({ to: '/reviews/$nodeRunId', params: { nodeRunId }, search: {}, replace: true })
-  }, [unknownRound, navigate, nodeRunId, t])
+  }, [leaving, unknownRound, navigate, nodeRunId, t])
 
   const documents = useMemo(
     () => (historicalMode ? (historicalRound?.members ?? []) : (detail.data?.documents ?? [])),

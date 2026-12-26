@@ -23,6 +23,7 @@ import { useMemoryPendingCounts } from '@/components/shell/MemoryPendingBadge'
 import { useActor, usePermission } from '@/hooks/useActor'
 import { useMemoryWs } from '@/hooks/useMemoryWs'
 import { useMemoryDistillJobWs } from '@/hooks/useMemoryDistillJobWs'
+import { ownPageHref } from '@/lib/page-location'
 
 export type MemoryTab = 'approval-queue' | 'all' | 'by-scope' | 'distill-jobs' | 'fusion'
 
@@ -87,8 +88,13 @@ function MemoryPage() {
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
   const hash = useRouterState({ select: (state) => state.location.hash })
-  const href = useRouterState({ select: (state) => state.location.href })
-  const rawTab = rawMemoryTab(href)
+  // Null as soon as a navigation to another page is pending. This component is
+  // still mounted then, and the two URL corrections below must not answer the
+  // user's click with a return to /memory (`/settings?tab=runtime` carries a
+  // `tab` too, one that is not a Memory tab).
+  const ownHref = useRouterState({ select: (state) => ownPageHref(state.location, '/memory') })
+  const leaving = ownHref === null
+  const rawTab = ownHref === null ? null : rawMemoryTab(ownHref)
   const requestedTab = isMemoryTab(search.tab) ? search.tab : 'all'
   const tab: MemoryTab =
     !canManageDistillJobs && requestedTab === 'distill-jobs' ? 'all' : requestedTab
@@ -114,14 +120,14 @@ function MemoryPage() {
   }, [hash, navigate, rawTab])
 
   useEffect(() => {
-    if (!actorReady || canManageDistillJobs || search.tab !== 'distill-jobs') return
+    if (leaving || !actorReady || canManageDistillJobs || search.tab !== 'distill-jobs') return
     setShowUnavailableNotice(true)
     void navigate({
       search: (previous) => withMemoryTab(previous, 'all'),
       hash,
       replace: true,
     })
-  }, [actorReady, canManageDistillJobs, hash, navigate, search.tab])
+  }, [actorReady, canManageDistillJobs, hash, leaving, navigate, search.tab])
 
   // Live updates for the entire surface.
   useMemoryWs()

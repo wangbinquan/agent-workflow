@@ -217,7 +217,7 @@ function wrap(node: React.ReactElement): ReturnType<typeof render> {
     path: '/tasks/$id',
     component: () => null,
   })
-  // 未知 roundKey 的 replace 回跳目标（component 里 navigate 到该路由）。
+  // 页面自己的地址，也是未知 roundKey 时 replace 的目标；页面只在地址还属于自己时才改写它。
   const reviewsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/reviews/$nodeRunId',
@@ -225,7 +225,7 @@ function wrap(node: React.ReactElement): ReturnType<typeof render> {
   })
   const router = createRouter({
     routeTree: rootRoute.addChildren([indexRoute, tasksRoute, reviewsRoute]),
-    history: createMemoryHistory({ initialEntries: ['/'] }),
+    history: createMemoryHistory({ initialEntries: ['/reviews/run'] }),
   })
   return render(
     <QueryClientProvider client={qc}>

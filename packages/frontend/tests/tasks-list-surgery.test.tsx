@@ -3,6 +3,11 @@
 // 2026-08-14 regression: after visiting /tasks, a navigation to the Memory
 // deep link (/memory?tab=all) must commit instead of being mistaken for raw
 // task-search state and canonicalized back to /tasks.
+//
+// 2026-12-12 / 2026-12-19: the Windows nightly showed the same bounce again. The
+// first repair read `resolvedLocation ?? location`, and `resolvedLocation` is
+// undefined until the first load has settled. The describe block "leaving
+// /tasks" holds each window open on purpose instead of waiting for a slow machine.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -15,7 +20,7 @@ import {
   createRouter,
 } from '@tanstack/react-router'
 import type { TaskOperationsListItem, TaskOperationsRootPage } from '@agent-workflow/shared'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import '../src/i18n'
@@ -28,6 +33,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   cleanup()
   document.body.innerHTML = ''
   vi.restoreAllMocks()
@@ -106,11 +112,15 @@ function rootPage(
   }
 }
 
-function installFetch(resolvePage: (url: URL) => TaskOperationsRootPage) {
+function installFetch(
+  resolvePage: (url: URL) => TaskOperationsRootPage,
+  actorGate: Promise<void> = Promise.resolve(),
+) {
   const urls: string[] = []
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (req: RequestInfo | URL) => {
     const url = new URL(req.toString())
     urls.push(url.toString())
+    if (url.pathname === '/api/auth/me') await actorGate
     const payload =
       url.pathname === '/api/auth/me' ? actorPayload : catalogPageFromOperations(resolvePage(url))
     return new Response(JSON.stringify(payload), {
@@ -121,7 +131,8 @@ function installFetch(resolvePage: (url: URL) => TaskOperationsRootPage) {
   return urls
 }
 
-async function renderPage(initialEntry = '/tasks') {
+/** `memoryGate` keeps a navigation to /memory pending, with /tasks still mounted, until it opens. */
+async function renderPage(initialEntry = '/tasks', memoryGate?: Promise<void>) {
   const list = await import('../src/routes/tasks')
   const root = createRootRoute({
     component: () => (
@@ -150,7 +161,12 @@ async function renderPage(initialEntry = '/tasks') {
       stub('/workflows/$id'),
       stub('/workgroups/$id'),
       stub('/agents/$id'),
-      stub('/memory'),
+      createRoute({
+        getParentRoute: () => root,
+        path: '/memory',
+        component: () => <div data-testid="memory-page" />,
+        ...(memoryGate === undefined ? {} : { beforeLoad: () => memoryGate }),
+      }),
     ]),
     history: createMemoryHistory({ initialEntries: [initialEntry] }),
   })
@@ -303,5 +319,129 @@ describe('/tasks — dense operations list (RFC-244)', () => {
     const noMatches = await screen.findByTestId('tasks-no-matches')
     fireEvent.click(within(noMatches).getByRole('button', { name: /clear filters/i }))
     await waitFor(() => expect(screen.getByTestId('tasks-empty')).toBeTruthy())
+  })
+})
+
+function gate() {
+  let open = () => {}
+  const opened = new Promise<void>((resolve) => {
+    open = resolve
+  })
+  return { opened, open: () => act(async () => open()) }
+}
+
+describe('/tasks — leaving /tasks is never undone by the page itself', () => {
+  type TestRouter = Awaited<ReturnType<typeof renderPage>>['router']
+
+  /** Every URL written from now on, so a bounce shows even if something later repairs it. */
+  function recordUrls(router: TestRouter): string[] {
+    const urls: string[] = []
+    router.history.subscribe(({ location }) => urls.push(location.href))
+    return urls
+  }
+
+  async function settled(router: TestRouter, href: string) {
+    await waitFor(() => expect(router.state.resolvedLocation?.href).toBe(href))
+  }
+
+  test('a click before the first load has settled reaches its destination', async () => {
+    installFetch(() => rootPage([item('early')]))
+    const { router } = await renderPage()
+    await screen.findByTestId('task-row-t_early')
+    await settled(router, '/tasks')
+    // The window: rows are visible, the router has not yet written resolvedLocation.
+    // (The store takes a bare `undefined` for "nothing to write", hence the updater form.)
+    act(() => router.stores.resolvedLocation.set(() => undefined))
+    expect(router.state.resolvedLocation).toBeUndefined()
+    const written = recordUrls(router)
+
+    fireEvent.click(screen.getByTestId('memory-nav-probe'))
+
+    expect(await screen.findByTestId('memory-page')).toBeTruthy()
+    expect(written).toEqual(['/memory?tab=all'])
+    expect(router.state.location.href).toBe('/memory?tab=all')
+  })
+
+  // No window needed: while /tasks mounts, resolvedLocation still names the page it was opened from.
+  test('opening a filtered list, or coming Back to it, from a page with its own search keeps the filter', async () => {
+    installFetch(() => rootPage([item('kept')]))
+    const { router } = await renderPage()
+    await screen.findByTestId('task-row-t_kept')
+    fireEvent.click(screen.getByTestId('memory-nav-probe'))
+    await screen.findByTestId('memory-page')
+    await settled(router, '/memory?tab=all')
+    const written = recordUrls(router)
+
+    act(() => router.history.push('/tasks?q=kept'))
+    await screen.findByTestId('task-row-t_kept')
+    await settled(router, router.state.location.href)
+    expect(written).toEqual(['/tasks?q=kept'])
+  })
+
+  test('the actor arriving while the destination loads does not canonicalize the old URL', async () => {
+    const actorGate = gate()
+    const memoryGate = gate()
+    const requests = installFetch(() => rootPage([item('late actor')]), actorGate.opened)
+    const { router } = await renderPage('/tasks?bogus=x', memoryGate.opened)
+    await screen.findByTestId('tasks-loading')
+    await settled(router, '/tasks?bogus=x')
+    const written = recordUrls(router)
+
+    fireEvent.click(screen.getByTestId('memory-nav-probe'))
+    await actorGate.open()
+    // The list request starts in the same commit that makes the actor ready.
+    await waitFor(() =>
+      expect(requests.some((url) => url.includes('/api/task-catalog'))).toBe(true),
+    )
+    expect(written).toEqual(['/memory?tab=all'])
+
+    await memoryGate.open()
+    expect(await screen.findByTestId('memory-page')).toBeTruthy()
+    expect(router.state.location.href).toBe('/memory?tab=all')
+  })
+
+  test('a search still being typed is dropped when the destination takes longer than its delay', async () => {
+    const memoryGate = gate()
+    installFetch(() => rootPage([item('typing')]))
+    const { router } = await renderPage('/tasks', memoryGate.opened)
+    await screen.findByTestId('task-row-t_typing')
+    await settled(router, '/tasks')
+    const written = recordUrls(router)
+    const type = (value: string) =>
+      fireEvent.change(screen.getByTestId('tasks-search'), { target: { value } })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+
+    // Staying on the page, the delay does write the search: the hold below is long enough.
+    type('first')
+    await act(() => vi.advanceTimersByTimeAsync(400))
+    expect(written).toEqual(['/tasks?q=first'])
+
+    type('second')
+    fireEvent.click(screen.getByTestId('memory-nav-probe'))
+    await act(() => vi.advanceTimersByTimeAsync(400))
+    expect(written).toEqual(['/tasks?q=first', '/memory?tab=all'])
+
+    vi.useRealTimers()
+    await memoryGate.open()
+    expect(await screen.findByTestId('memory-page')).toBeTruthy()
+    expect(router.state.location.href).toBe('/memory?tab=all')
+  })
+
+  test('a user who turns back before the other page has loaded still gets the search being typed', async () => {
+    installFetch(() => rootPage([item('typing')]))
+    const { router } = await renderPage('/tasks', gate().opened)
+    await screen.findByTestId('task-row-t_typing')
+    await settled(router, '/tasks')
+    const written = recordUrls(router)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+
+    fireEvent.change(screen.getByTestId('tasks-search'), { target: { value: 'typed' } })
+    fireEvent.click(screen.getByTestId('memory-nav-probe'))
+    await act(() => vi.advanceTimersByTimeAsync(400))
+    expect(written).toEqual(['/memory?tab=all'])
+
+    act(() => router.history.back())
+    await act(() => vi.advanceTimersByTimeAsync(400))
+    expect(written).toEqual(['/memory?tab=all', '/tasks', '/tasks?q=typed'])
   })
 })

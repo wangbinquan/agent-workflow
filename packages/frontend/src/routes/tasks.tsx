@@ -59,6 +59,7 @@ import { useActor, useCurrentPermissions, usePermission } from '@/hooks/useActor
 import { useNowTick } from '@/hooks/useNowTick'
 import { useTaskOperationsPage } from '@/hooks/useTaskOperationsPage'
 import { useTaskOperationsSync } from '@/hooks/useTaskOperationsSync'
+import { ownPageHref } from '@/lib/page-location'
 import { shouldRowNavigate } from '@/lib/row-nav'
 import { taskOperationsDuration } from '@/lib/task-operations-duration'
 import { describeTaskFailure } from '@/lib/task-failure'
@@ -188,13 +189,12 @@ const EMPTY_FACETS = { all: 0, active: 0, attention: 0, finished: 0 } as const
 
 function TasksPage() {
   const navigate = useNavigate()
-  // Canonicalize only the last committed /tasks URL. During navigation,
-  // state.location becomes the pending destination while this component is
-  // still mounted; reading it here would treat another route's search keys
-  // (for example /memory?tab=all) as invalid task filters and redirect back.
-  const href = useRouterState({
-    select: (state) => (state.resolvedLocation ?? state.location).href,
-  })
+  // Null as soon as a navigation to another page is pending: this component is
+  // still mounted then, and both URL writers below (the canonicalizer and the
+  // search-draft timer) must stop. Otherwise the user's click is answered with
+  // a return to /tasks (for example /memory?tab=all read as an invalid filter).
+  const ownHref = useRouterState({ select: (state) => ownPageHref(state.location, '/tasks') })
+  const leaving = ownHref === null
   // Parent/root search state may retain adjacent or legacy raw keys at runtime.
   // Re-run the owned-key canonicalizer before any spread/navigation so a
   // replace can actually remove those keys instead of carrying them forward.
@@ -217,8 +217,8 @@ function TasksPage() {
   const selectedSource = search.type === undefined ? null : taskSourceRegistration(search.type)
 
   useEffect(() => {
-    if (!actorReady || actor.data === null) return
-    const hrefSearch = taskSearchFromHref(href)
+    if (ownHref === null || !actorReady || actor.data === null) return
+    const hrefSearch = taskSearchFromHref(ownHref)
     const canonical: TasksSearch = {
       ...hrefSearch,
       scope:
@@ -226,14 +226,14 @@ function TasksPage() {
           ? undefined
           : hrefSearch.scope,
     }
-    if (taskSearchParamsFromHref(href).toString() !== taskSearchParams(canonical).toString()) {
+    if (taskSearchParamsFromHref(ownHref).toString() !== taskSearchParams(canonical).toString()) {
       void navigate({
         to: '/tasks',
         search: canonical,
         replace: true,
       })
     }
-  }, [actor.data, actorReady, canReadAll, defaultScope, href, navigate])
+  }, [actor.data, actorReady, canReadAll, defaultScope, navigate, ownHref])
 
   const statuses = useMemo(
     () => (search.statuses === undefined ? [] : (parseTaskStatusList(search.statuses) ?? [])),
@@ -255,6 +255,7 @@ function TasksPage() {
   const [searchDraft, setSearchDraft] = useState(search.q ?? '')
   useEffect(() => setSearchDraft(search.q ?? ''), [search.q])
   useEffect(() => {
+    if (leaving) return
     const next = searchDraft.trim()
     if (next === (search.q ?? '')) return
     const timer = window.setTimeout(() => {
@@ -265,7 +266,7 @@ function TasksPage() {
       })
     }, 350)
     return () => window.clearTimeout(timer)
-  }, [navigate, search, searchDraft])
+  }, [leaving, navigate, search, searchDraft])
 
   const searchRef = useRef<HTMLInputElement | null>(null)
   const filterButtonRef = useRef<HTMLButtonElement | null>(null)

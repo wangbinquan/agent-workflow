@@ -8,12 +8,13 @@
 import { EvaluationEntry, useEvaluationEntry } from '@/features/review-experiments/EvaluationEntry'
 import { ResourcePackageImportDialog } from '@/components/ResourcePackageImportDialog'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { createRoute, redirect, useNavigate } from '@tanstack/react-router'
+import { createRoute, redirect, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CreateWorkflow, WorkflowDetail, WorkflowListItem } from '@agent-workflow/shared'
 import { api } from '@/api/client'
 import { useResourceList } from '@/hooks/useResourceList'
+import { ownPageHref } from '@/lib/page-location'
 import { describeApiError } from '@/i18n'
 import { QuickCreateDialog } from '@/components/QuickCreateDialog'
 import { ResourceBadges } from '@/components/ResourceBadges'
@@ -65,6 +66,11 @@ function WorkflowsPage() {
   const navigate = useNavigate()
   const routeNavigate = Route.useNavigate()
   const search = Route.useSearch()
+  // True as soon as a navigation to another page is pending; this component is
+  // still mounted then and must not write /workflows back over it.
+  const leaving = useRouterState({
+    select: (state) => ownPageHref(state.location, '/workflows') === null,
+  })
   const qc = useQueryClient()
   const actor = useActor()
   const authoritySettled = actor.status === 'success' && actor.fetchStatus === 'idle'
@@ -127,6 +133,8 @@ function WorkflowsPage() {
     // consume a one-shot deep action during that transient state: doing so
     // would canonicalize the URL without ever opening the authorized dialog.
     if (!authoritySettled) return
+    // The user has already left for another page: the request to create goes with them.
+    if (leaving) return
     if (deepCreateConsumedRef.current) return
     deepCreateConsumedRef.current = true
     openCreate()
@@ -134,7 +142,7 @@ function WorkflowsPage() {
       search: (previous) => withoutWorkflowCreate(previous),
       replace: true,
     })
-  }, [authoritySettled, openCreate, routeNavigate, search.create])
+  }, [authoritySettled, leaving, openCreate, routeNavigate, search.create])
 
   // Gallery items — updatedAt desc (freshest first). RFC-311 (C2): the list
   // API now sends a server-computed nodeCount instead of every definition.

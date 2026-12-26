@@ -17,7 +17,7 @@
 // server answers with its case and the scope is replaced with it. A unit that does not exist, or
 // that the viewer may not see, gets a notice and a link one level up.
 import { useEffect } from 'react'
-import { Link } from '@tanstack/react-router'
+import { Link, useRouterState } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import type {
   ObservationAspect,
@@ -36,6 +36,7 @@ import { MetricGrid, MetricTile } from '@/components/MetricTile'
 import { NoticeBanner } from '@/components/NoticeBanner'
 import { OwnerLabel } from '@/components/OwnerLabel'
 import { Select } from '@/components/Select'
+import { ownPageHref } from '@/lib/page-location'
 import { BreakdownTable } from './BreakdownTable'
 import { CallsTable } from './CallsTable'
 import { CardNote } from './capabilityCardParts'
@@ -478,11 +479,15 @@ export function UnitView(props: {
       : null
   const unit = useObservationUnit(args)
   const redirect = unit.data?.kind === 'redirect' ? unit.data.redirect : null
+  // As in ObservationPage: not while a navigation to another page is pending.
+  const leaving = useRouterState({
+    select: (state) => ownPageHref(state.location, '/observability') === null,
+  })
 
   // An internal host task of a digital-employee round: open its case instead, in place of this
   // address. The case is a different unit, so a stage of the host task does not carry over.
   useEffect(() => {
-    if (redirect === null) return
+    if (redirect === null || leaving) return
     onSearch(
       withOnly(
         withPosition(search, { type: redirect.type, capability: null, unit: redirect.unitId }),
@@ -490,7 +495,7 @@ export function UnitView(props: {
       ),
       { replace: true },
     )
-  }, [redirect, search, onSearch])
+  }, [leaving, redirect, search, onSearch])
 
   const words = scopeWords(position.type, t)
   if (args === null) return <LoadingState />

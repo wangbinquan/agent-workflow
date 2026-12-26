@@ -4,7 +4,7 @@
 
 import { isWorkgroupTask } from '@agent-workflow/shared'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { createRoute, Link, useNavigate } from '@tanstack/react-router'
+import { createRoute, Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { useExecutionAvailability } from '@/hooks/useExecutionAvailability'
 import type {
@@ -106,6 +106,7 @@ import { workgroupRoomKey, type WorkgroupRoomResponse } from '@/lib/workgroup-ro
 import { hasPermissionAtRequest, useActor, useLastResolvedPermissions } from '@/hooks/useActor'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { useTaskSync } from '@/hooks/useTaskSync'
+import { ownPageHref } from '@/lib/page-location'
 import { useTaskChildren } from '@/hooks/useTaskChildren'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Route as RootRoute } from './__root'
@@ -169,6 +170,13 @@ function TaskDetailPage() {
   const { id } = Route.useParams()
   const search = Route.useSearch()
   const navigateTaskRoute = Route.useNavigate()
+  // True as soon as a navigation to another page, another task included, is
+  // pending. This component is still mounted then, and `navigateTaskRoute` fills
+  // in params and search from the destination: a canonical tab written now would
+  // land on the page the user is going to.
+  const leaving = useRouterState({
+    select: (state) => ownPageHref(state.location, `/tasks/${id}`) === null,
+  })
   const qc = useQueryClient()
   const actor = useActor()
   // 呈现面（这一页长什么样、有哪些 tab、露不露删除入口）读末次已解析的权限快照；
@@ -465,8 +473,8 @@ function TaskDetailPage() {
   const canonicalTab =
     tabResolution.status === 'ready' && tabResolution.canonicalize ? tabResolution.tab : null
   useEffect(() => {
-    if (canonicalTab !== null) navigateTaskTab(canonicalTab, true)
-  }, [canonicalTab, navigateTaskTab])
+    if (!leaving && canonicalTab !== null) navigateTaskTab(canonicalTab, true)
+  }, [canonicalTab, leaving, navigateTaskTab])
 
   // RFC-120: agent nodes of the frozen snapshot — reassign candidates for the
   // task question board (only agent nodes are valid handlers). Labels resolve to

@@ -32,6 +32,9 @@
 // behaves as with a quiet channel (rfc633-observation-live.test.tsx drives the frames). A custom
 // period is computed by a statistic job (POST /jobs, then GET /jobs/:id); switching to another
 // "按…看" dimension asks for it once.
+//
+// The page corrects its own address once it knows the viewer sees only their own tasks; while a
+// navigation to another page is pending it is still mounted and must not (the block "leaving").
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
   Outlet,
@@ -241,6 +244,8 @@ function doneJob(call: Call, over: Parameters<typeof summary>[0] = {}) {
 function mount(
   initial: string,
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } }),
+  /** Keeps a navigation to another page pending, this page still mounted, until it opens. */
+  destinationGate?: Promise<void>,
 ) {
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (raw, init) => {
     const url = new URL(String(raw))
@@ -280,7 +285,12 @@ function mount(
     },
   })
   const others = ['/tasks/$id', '/workflows/$id', '/settings'].map((path) =>
-    createRoute({ getParentRoute: () => root, path, component: () => <p>{path}</p> }),
+    createRoute({
+      getParentRoute: () => root,
+      path,
+      component: () => <p>{path}</p>,
+      ...(destinationGate === undefined ? {} : { beforeLoad: () => destinationGate }),
+    }),
   )
   const router = createRouter({
     routeTree: root.addChildren([page, ...others]),
@@ -679,6 +689,91 @@ describe('RFC-630 page: states and notes', () => {
     expect((await screen.findByTestId('unit-view-stub')).textContent).toBe('task-9')
     expect(screen.getByTestId('observation-time-row').textContent).toContain('没有时间范围')
     expect(requestsTo(SUMMARY)).toHaveLength(0)
+  })
+})
+
+describe('RFC-630 page: leaving it is never undone by the correction of its address', () => {
+  function gate() {
+    let open = () => {}
+    const opened = new Promise<void>((resolve) => {
+      open = resolve
+    })
+    return { opened, open: () => act(async () => open()) }
+  }
+
+  /** Who the viewer is comes with the scopes; the case decides when they arrive. */
+  async function openWaitingForTheViewer() {
+    const viewer = gate()
+    const destination = gate()
+    serve()
+    get(`${BASE}/scopes`, async () => {
+      await viewer.opened
+      return { body: scopes({ viewerScope: 'own' }) }
+    })
+    const router = mount('/observability?only=owner:u-1', undefined, destination.opened)
+    await screen.findByTestId('observation-page')
+    await waitFor(() => {
+      expect(router.state.status).toBe('idle')
+      expect(router.state.resolvedLocation?.href).toBe(router.state.location.href)
+    })
+    // The address as the router spells it, with the defaults of the search filled in.
+    const start = router.history.location.href
+    expect(start).toContain('only=owner')
+    const askedWithoutOwner = () =>
+      requestsTo(SUMMARY).some((call) => !call.url.searchParams.has('onlyKind'))
+    expect(askedWithoutOwner()).toBe(false)
+    // Every URL written from now on, so a bounce shows even if something later repairs it.
+    const written: string[] = []
+    router.history.subscribe(({ location }) => written.push(location.href))
+    return {
+      router,
+      start,
+      written,
+      async viewerArrives() {
+        await viewer.open()
+        // The commit that learns who the viewer is asks for the summary without the owner filter.
+        await waitFor(() => expect(askedWithoutOwner()).toBe(true))
+      },
+      openDestination: destination.open,
+    }
+  }
+
+  function expectCorrected(href: string | undefined) {
+    const url = new URL(href ?? '', 'http://localhost')
+    expect(url.pathname).toBe('/observability')
+    expect(url.searchParams.has('only')).toBe(false)
+  }
+
+  test('the viewer arriving while another page loads writes nothing', async () => {
+    const { router, written, viewerArrives, openDestination } = await openWaitingForTheViewer()
+
+    act(() => router.history.push('/settings'))
+    await viewerArrives()
+    expect(written).toEqual(['/settings'])
+
+    await openDestination()
+    expect(await screen.findByText('/settings')).toBeTruthy()
+    expect(written).toEqual(['/settings'])
+  })
+
+  test('the same viewer does correct the address while the user stays', async () => {
+    const { written, viewerArrives } = await openWaitingForTheViewer()
+
+    await viewerArrives()
+    await waitFor(() => expect(written).toHaveLength(1))
+    expectCorrected(written[0])
+  })
+
+  test('a user who turns back before the other page has loaded still gets the correction', async () => {
+    const { router, start, written, viewerArrives } = await openWaitingForTheViewer()
+
+    act(() => router.history.push('/settings'))
+    await viewerArrives()
+    act(() => router.history.back())
+
+    await waitFor(() => expect(written).toHaveLength(3))
+    expect(written.slice(0, 2)).toEqual(['/settings', start])
+    expectCorrected(written[2])
   })
 })
 
