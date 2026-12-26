@@ -160,7 +160,7 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
 - **证据**：代码与 `85558fb9`、`ce945273` 相同，两者的 run 里迁移层八片都过。连接在启动报文之后没有回应，不是用例的断言。
 - **归因**：环境类（CI 的 PostgreSQL 服务容器在分片起步时没有及时应答），不归这次只改文档的提交；owner 待定（迁移层的 CI 编排 / PostgreSQL 服务的就绪等待）。不算通过、未重跑；再现时按本条记证据。
 
-## 前端 dom-shared 池：澄清草稿保存逃出用例、落进下一个用例的网络守卫（2026-12-16，RFC-710 的 CI 顺带发现，归属待定，未修）
+## 前端 dom-shared 池：澄清草稿保存逃出用例、落进下一个用例的网络守卫（2026-12-16，RFC-710 的 CI 顺带发现；已修复于 `f7144c352`，2026-12-25，只动用例）
 
 - **现象**：RFC-710 提交 `6260c604` 的 run 49775192988，Frontend tests（ubuntu 分片 1/2）唯一的失败：`packages/frontend/tests/skills-detail-save-channels.test.tsx` 的“response loss stops the pipeline and stable reconciliation marks an
   applied intent clean”在 afterEach 抛 `Unexpected network request(s) escaped test mocks: - PUT http://daemon.test/api/clarify/nr_clarify/draft`（`packages/frontend/tests/setup.ts:247-250` 的守卫；4,240 个用例 1 败）。
@@ -173,6 +173,14 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
 - 2026-12-18：只改文档的 `ce945273` 的主 CI run 50313002781，Frontend tests（ubuntu 分片 1/2）唯一的失败是 `tests/memory-actor-query-continuity.test.tsx` 的一条用例在 afterEach 抛同一句（逃出的仍是 `PUT http://daemon.test/api/clarify/nr_clarify/draft`）；前端代码与 `85558fb9` 相同（其 run 50310433926 两个前端分片都通过）。不算通过、未重跑；owner 待定。
 - 2026-12-18：RFC-723 提交 `6717e42bc`（后端与文档，不改前端）的主 CI run 50442068704，Frontend tests（ubuntu 分片 1/2）唯一的失败是 `tests/notice-banner.test.tsx` 的“last task banner dismissal moves focus to the active section destination”在 afterEach 抛同一句（逃出的是 `PUT http://localhost/api/clarify/nr_clarify/draft`；4,077 个用例 1 败）；前端代码与 `c60fba837` 相同（其 run 50431941175 两个前端分片都通过），其余 26 格全过。不算通过、未重跑；owner 待定。
 - 2026-12-23：`6be7fb6d2`（只改一条后端用例里的一个数字）的主 CI run 51313716166，Frontend tests（ubuntu 分片 1/2）唯一的失败是 `tests/token-create-dialog.test.tsx` 的“HTTP 5xx enters outcome-unknown, reconciles inventory, and never re-POSTs”在 afterEach 抛同一句（逃出的是 `PUT http://localhost/api/clarify/nr_clarify/draft`；4,077 个用例 1 败）；前端代码与 `e50e98a5a` 相同（其 run 51310292502 两个前端分片都通过）。不算通过、未重跑；owner 待定。
+- **处置（2026-12-25，`f7144c352`，只动用例）**：
+  - **根因**：漏出保存的不是 `:407` 那一例（它等到了“已保存”），是同一文件的“the ordinary questionnaire reports a failed submission in its footer, as before”：选完答案不到 500 毫秒就结束，又没有换掉 `api.put`。答案在编辑 500 毫秒之后才发给服务端，离开页面后照发是 RFC-250 定下的行为（离开前的最后一次编辑不能丢），产品不改。
+  - **修法**：新的 `packages/frontend/tests/helpers/clarifyDraftSaves.ts` 记下用例建的每个草稿队列，卸载之后停掉还没发出的保存；`rfc490-clarify-route`、`clarify-detail-route`、`centralized-answer-pane` 三份都在 `beforeEach` / `afterEach` 里用它，各有一条回归用例，等全部收尾钩子跑完再看有没有保存发出（含“还在路上的保存后面排着一次”）。
+  - **验证**（统一验证加一次独立检视，都种过缺陷）：两边放同一个门，让保存恰好在下一个用例里到点：旧代码下一个用例变红，报的就是 CI 上那句；新代码那次保存被停掉。旧代码上三份文件里有七条用例结束时还留着没发出的保存（rfc490 一条、`centralized-answer-pane` 六条），修好后整个 dom-shared 池（516 份、5,030 条）一条都没有。
+    三份文件换 20 个随机种子、单 worker 全绿；前端全量乱序两遍全绿。助手不会盖住真的失败：保存失败、保存一直不结束、后一次保存卡在前一次后面，各自所在的用例照样红。只在 macOS 上跑过。
+  - **顺带弄清的**：`centralized-answer-pane` 那六条换掉了 `api.put`，不会碰到网络，也没有让 CI 红过——vitest 4.1.8 的 `vi.restoreAllMocks()` 只把替身从对象上取下来、不清它的返回值，留着的那个照旧按用例给的值回答。用例中途调 `vi.restoreAllMocks()` 之后建的草稿队列不再被记下（助手文件头写了）。
+  - **界限**：不等保存就结束的用例，看不到那次保存后来是成是败；要验保存结果的用例必须自己等到它。没有一条用例同时有两个草稿队列，助手只停第一个或只停最后一个的错目前没有用例拦。
+  - 核对产品时查出的两件事另立两条：“澄清答案：离开页面后那次保存失败时，最后一次修改会丢”与“澄清只提交了一部分题时，迟到的草稿保存仍会改写已提交那道题的草稿”。
 
 ## 后端 PostgreSQL：RFC-678 房间金样的迟到踢人靠固定 2.8 s 等待，机器负载高时等不到（2026-12-19，RFC-727 集中验证顺带发现，归属待定，未修）
 
@@ -6281,7 +6289,7 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
   人工答案、重试结果和导出内容；用 `describeEachProvider` 在 SQLite 与 PostgreSQL 上各跑一遍，并在独立与托管装配下复用。
 
 
-## `rfc363-task-preparation-admission` 的 SQLite 一例偶发挂满 60 秒（2026-11-26 第三次记录，CI 偶发，未处置）
+## `rfc363-task-preparation-admission` 的 SQLite 一例偶发挂满 60 秒（2026-11-26 第三次记录，CI 偶发；挂满 60 秒的原因已查明并修复于 `60f5ebd9c`，2026-12-25，只动用例；2026-12-10 的另一种症状仍未处置）
 
 - 现象：`RFC-363 Task preparation admission [sqlite] > synchronous admission rollback preserves the failed Task transaction and durably
   compensates Git` 挂满用例自带的 60 秒；超时之后报一条用例之间的未处理错误：期望 `reject-after-source-freeze`，收到
@@ -6298,6 +6306,13 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
 - 2026-12-10 另一条用例、另一种症状：`multipart uploads land before Task admission and consume the same prepared receipt`〔sqlite〕在 `0189a0ac`（RFC-683 的链接修复，只改文档）的 run 48631540072 后端 4/4 分片失败——夹具的 `inspect` 在 `admit` 里读 `join(path, 'inputs', 'attachment.txt')` 报 ENOENT，路径是相对的 `inputs/attachment.txt`，即 `prepared.worktreePath` 为空串（`tests/rfc363-task-preparation-admission.test.ts:620`，经 `rootTaskAdmission.ts:205`）。同一用例在 `91f9053c` 的 run 48625235633 后端 4/4 分片通过（2,156 ms），两个提交之间只有文档改动，不属于这两次提交。带上传时内核从不延后准备（`application/launch/rootTaskLaunch.ts:298`），所以空路径不是 `deferralApplies` 那一支（`infrastructure/taskRouteWorkspaceParticipant.ts:120-125`）。复现线索：该分片的随机种子 61764（`GITHUB_RUN_NUMBER * 10 + 4`）。未重跑。待办（归属待定）：用这个种子单跑该文件，找出空 `worktreePath` 来自哪一支（疑与 `--randomize` 下同文件的用例次序有关）。
 - 2026-12-16 本机（为 RFC-713 的 CI 归因跑分片 2/4，非 CI）：又一条用例、同一症状——`synchronous preparation is accepted in the Task INSERT transaction`〔sqlite〕挂满 60 秒（内核以 `deferRepoPreparation: false` 启动）。日志里这一轮开始的 8 次镜像克隆都完成了，最后一次完成之后 52 秒没有输出直到超时。条件：整片 `--workers=4`、种子 62892，与两个 8～10 GB 的语料单元并发。同一单元（该文件与 `rfc370-native-process-location`、`rfc389-maintenance-worker-runtime`、`rfc615-test-fixture-cache`，同一种子）在 RFC-713 前后两棵树上负载下各跑 6 次全过，单跑该文件 8 次全过；CI 上 `52a9fb4c` 的同一分片通过。症状早于 RFC-713（见上），不归它；未修。
 - 2026-12-18 本机（为 RFC-720 集中验证跑核心层分片 1/4，非 CI）：整个文件一起倒——15 条〔sqlite〕用例全部挂满 60 秒（首条 `synchronous admission rollback preserves the failed Task transaction and durably compensates Git`）。日志里首条登记缓存仓身份（“registered cached repo identity (no clone yet)”）之后 51 秒没有输出，才到“cached repo dir invalid; re-cloning in place”；超时之后夹具关掉 Git HTTP 远端，仍在跑的用例体各报一条用例之间的未处理错误 `remoteUrlFor: startGitHttpRemote() must be awaited first`（`tests/helpers/gitHttpRemote.ts:150`，经该文件 `withFixture`）。条件：整片 `--workers=4`、种子 7511，与本机其他验证并发。同一候选、同一种子单跑该文件：首条相同，15 条全过（22 秒；各条 18～21 秒，用例并发、排队等槽位的时间也算进各自的 60 秒）；相近候选上的三组种子（7480、7490、7500）同一分片里该文件都过。不归 RFC-720（没有动任务准备的代码与这个用例）；未修，未重跑追绿。新的一点：一次慢的克隆会让并发的全部用例一起超时，之后的拆除再把仍在跑的用例打成另一种错误。
+- **处置（2026-12-25，`60f5ebd9c`，只动用例）**：
+  - **原因**：不是任务启动的回滚，也不是锁，是断言的等法。文件里七处 `await expect(…).rejects` 在 Bun 1.4.3 的嵌套事件循环里等（`docs/dev-gotchas.md`“`await expect(promise).rejects` 会睡到下一个定时器到期”）；文件自己开着本地 Git 服务，又没有定时器，就要睡到 Bun 的垃圾回收定时器，先一秒一次、约三十秒后三十秒一次，几次就到了 60 秒。
+    超时之后用例体还在跑，夹具已经收场，才报出 `Failed to run the query 'ROLLBACK'` 或 `startGitHttpRemote() must be awaited first`，不要顺着它去查回滚或锁。
+  - **证据**（Linux 容器，没有改用例）：把垃圾回收定时器推到 70 秒，旧文件单跑 `synchronous admission rollback…` 挂满 60 秒；在 `60b5ccb1e` 上同样做，超时之后报的就是当年那一句（`:391`，期望 `reject-after-source-freeze`，收到 `Failed to run the query 'ROLLBACK'`）。
+    用 2026-12-18 记下的种子 7511，十五条全部挂满 60 秒，与那次一样；种子 3、4 还出了那次的 `startGitHttpRemote() must be awaited first`。什么都不动，那一条单跑也要 19 秒，改后不到半秒。
+  - **修法**：七处改为先等出结果再断言（`expect(await rejectionOf(…))`）。同样的条件下七个种子（含 7511、61764）全过；让拒绝不发生、或换一个错误码，七处都照样红；三处按消息断言的比原来严（原来只要求包含）。独立检视通过。
+  - **没有解释的**：上面 2026-12-10 那一条（`multipart uploads land before Task admission…` 读到空的 `worktreePath`，两秒就失败）不是等过了头；用那次的种子 61764 跑没有再现。**仍未处置。**
 
 ## 修重启与搬技能用例时看见的旧行为（2026-12-24，重启修复 `916d6ada7` 与 RFC-738，未处置，各自单独决定）
 
@@ -6592,6 +6607,9 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
 - **不是产品变慢**：在那个进程里量，拒绝一次仍是 2～4 毫秒。慢在断言：同一个进程里先跑过 `rfc633-statistics-read-worker-real`，之后每一处等着的 `expect(…).rejects` 都要睡到下一个定时器，一次一秒（`docs/dev-gotchas.md`“`await expect(promise).rejects` 会睡到下一个定时器到期”）。两份文件碰到一个进程里，是最近增改用例之后重新分了组。
 - **原因**：那份用例已经关掉了读 Worker，线程却没有结束。Worker 收到关闭后自己调 `close()`；Bun 1.4.3 上，它还有没落定的 promise 时这一下不作数。产品里也这样（RFC-633 起）：在线搬库冻结 SQLite、或读 Worker 出错被换掉时，旧的一个留下线程和约 50 MB 内存。别的三种 Worker 都由主线程收，没有这个问题。
 - **修法**：收到它说的 `closed` 之后由主线程收掉。起停六轮，内存从 249 → 561 MB 变成 246 → 320 MB，线程不再增加；把那两份用例放进同一个进程，被拒的用例中位数从 1,104 毫秒回到 16 毫秒。
+- **2026-12-25 补（另一个会话的独立归因与用例一侧的处置，`60f5ebd9c`）**：在出事的 `f56a26c51` 上什么都不种，用 CI 那个单元的 51 个文件与种子 63762 复现出同样的两例 15 秒超时与同样的报错；主干 `ed137ac90` 上同样的文件与种子全过。
+    为什么是 15 秒：线程留着、又没有定时器时，叫醒断言的是 Bun 自己的垃圾回收定时器，先每秒一次，约三十秒后变成三十秒一次，于是一次等待就撞上用例的 15 秒；到点之后用例体接着跑，对着已经关掉的库开事务，才报 `BEGIN IMMEDIATE` 那一句（没有锁）。已补进 `docs/dev-gotchas.md` 那一条。
+    `intent-privileged-node-capability` 的十五处 `.rejects` 改成了先等出结果再断言：留一个空闲的线程并把垃圾回收定时器推后，改前 20 条红，改后 52 条全过；让拒绝不发生或换一个错误码，十五处照样红。同样写法在后端用例里还有约三千处，见“后端用例里还有约三千处 `.rejects`”一条。
 
 ## 重新询问账号的那一刻，页面当成没有权限，手上的改动被丢掉（2026-12-25，已证实一处，另三处按代码同因；未处置，行为要用户定）
 
@@ -6616,3 +6634,27 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
     git 自己的三种说法都要认：`Invalid path '…/worktrees/…'`、`failed to read …/worktrees/…/commondir`，与 2.44 之前才有、也最常见的 `bad object worktrees/<别人的>/HEAD`（那时 `worktree add` 先写一个全零的 HEAD，再由另一个进程换成真的）。旁边三个循环不停增删工作树：2.39.5 直接取 2,249 次失败 542 次，走 `besideWorktrees` 2,121 次失败 29 次；2.47.3 直接取 767 次失败 1 次。
 - **还剩**：
   - 带子模块的仓库，每次建隔离工作树仍会改写共享设置（`attachSubmoduleFromPool` 里的 `submodule init`、`config submodule.<名字>.url`、`submodule sync`）。Windows 上带子模块的仓库同时跑几个任务，仍可能撞上①。
+
+## 后端用例里还有约三千处 `.rejects`，同一进程里别的文件留下一个活着的东西就可能再红（2026-12-25，查两条间歇红时统计；待用户定）
+
+- **现状**：927 个文件、3,026 行 `await expect(…).rejects`。只有被等的代码用 `setImmediate` 让出过（每笔 SQLite 事务都会）、进程里又有活着的服务或线程时才发作；带 `--isolate` 的文件只受自己留下的影响，共享进程里前面的文件留下的也算。
+  已经因此红过的：`intent-privileged-node-capability`（主 CI run 51821479557）与 `rfc363-task-preparation-admission`（三次以上），两份都已逐处改掉（`60f5ebd9c`）。
+- **一种一次管住全部的办法（评估过，没有做）**：在 `packages/backend/tests/setup.ts` 加一行不保活的短定时器 `setInterval(() => {}, 10).unref()`。实测：每次等待最多约一个间隔（10 毫秒），进程里没有活着的东西时不增加等待；上面两份旧文件在同样的条件下全过；50 毫秒、250 毫秒也有效，只是每次等得长些。
+  代价：16 个数定时器的文件两种次序全过；150 个文件的抽样 353 秒对 354 秒，结果相同；进程照常退出；`--isolate` 下每个文件一个，不累积；后端用例没有用假时钟的。没有测的：整套后端、Windows。
+- **它的缺点**：以后谁再留下线程，就不会再这样红出来——`e8ee446a6` 修的那处产品缺陷正是这样被发现的。要补这个口子，可以在共享进程结束时等一秒，再连量几次这种等待，每次都满一个间隔就是有东西没收；评估里试过：它只能指出是哪个进程，指不出是哪个文件，刚结束就量还会误报，共享单元里有两个结果不定、四个没有试，**还不能用**。
+- **待用户定**：加不加这一行（它改变所有会话跑后端用例的方式，所以没有顺手加）。建议：加，单独一笔，先跑一轮完整 CI（含 Windows）；“谁留下了活着的东西”的检查另做。不加的话，按 `docs/dev-gotchas.md` 的做法，红一处改一处。
+
+## 澄清答案：离开页面后那次保存失败时，最后一次修改会丢，而且没有人知道（2026-12-25，核对澄清草稿用例时发现，页面上已复现；未修，行为要用户定）
+
+- **现象**（两位检视者各在页面上复现了一种）：① 一道题在服务端已有草稿；用户改了答案就离开页面，随后那次保存失败（用 503 试的）。页面已经不在，错误没有地方显示，也不会再试；重新打开时页面显示的是旧答案，状态写着“已保存”，本机浏览器里那份新答案也被旧的盖掉。
+  ② 这道题没有服务端草稿、但同一轮别的题有：离开后的保存失败（500），重新打开时页面整份采用服务端的草稿并写回本机，这道题的答案两边都没有了。
+- **原因**：`packages/frontend/src/routes/clarify.detail.tsx` 打开时只要服务端有草稿就整份采用服务端的，不与本机那份比新旧，并把它写回本机（`attachController(serverBaseline, serverBaseline, false)`）。`packages/frontend/src/components/clarify/CentralizedAnswerDialog.tsx` 是同样的写法（只读了代码）。服务端一份草稿都没有时不受影响：会用本机那份并重新发送。
+- **读码认为同样会丢、没有复现的**：改完不到 500 毫秒就关掉标签页（关闭提示只看本机有没有写好）；第一次保存失败时后面还排着一次更新的。
+- **与既有约定的关系**：RFC-250 的 AC4 要求离开前最后一次编辑不能悄悄丢掉；RFC-099 定的是多人协作时以服务端草稿为准。两条在这里相撞，改之前要先定：本机那份比服务端新时听谁的。一种做法：本机记下“这几题还没有被服务端确认”，重新打开时先补发这几题，再采用服务端的其余部分。
+- **不受影响的**：整轮已提交之后，迟到的保存会被服务端以 409 拒绝（只读了 `packages/backend/src/modules/collaboration/application/clarify/clarifyDraft.ts` 与既有用例，没有执行）；提交成功时页面也会停掉还没发出的保存。
+- **待办**：等用户定上面那一问；定了之后改两处的打开逻辑，各加“保存失败后重新打开，答案还在并会补发”的用例。
+
+## 澄清只提交了一部分题时，迟到的草稿保存仍会改写已提交那道题的草稿与“谁改的”记录（2026-12-25，只读了代码，没有复现，未处置）
+
+- **看到的**：`packages/backend/src/modules/collaboration/application/clarify/clarifyDraft.ts` 只看整轮是否还在等待回答，不看这一题是否已经提交。页面显示的仍是提交的答案（`effectiveClarifyAnswers` 以提交的为准），受影响的只是存着的草稿和逐题归属记录。
+- **待办**：先写一条用例复现（部分提交之后再发那道题的草稿）；成立的话，已提交的题拒收草稿。影响小。
