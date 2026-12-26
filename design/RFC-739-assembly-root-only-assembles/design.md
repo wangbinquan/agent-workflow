@@ -131,7 +131,7 @@ RFC-731 在本 RFC 之前上库，与这里相交的地方按两边的规矩合�
 
 `unstarted` 阶段只有测试在用（`tests/rfc391-neutral-daemon-graph.test.ts`、`tests/helpers/providerHttpApplication.ts`）。它在工厂图里跑的一段启动（身份、事件目录、工具目录、等就绪、开图）移进测试助手；助手跑的是同一张图交出的 `lifecycleSteps`，步骤与次序不变，图里只剩 `createMcpRuntimeTests` 一样归测试的主人。
 
-随之改成必填的有三样：`dbPath`、`digitalEmployeeTypePackageDriftPolicy` 与上面的 `recoveryProof`。两样照旧可选，都有理由：`testSeams` 是总纲 design §10.2 写明的测试入口，`rfc392-unified-test-entry` 不许会话给它；`maintenanceStatus` 不给时由路由自己答“没有在维护”，那是产品的行为。
+随之改成必填的有三样：`dbPath`、`digitalEmployeeTypePackageDriftPolicy` 与上面的 `recoveryProof`。两样照旧可选，都有理由：`testSeams` 是总纲 design §10.2 写明的测试入口，`rfc392-unified-test-entry` 不许会话给它；`maintenanceStatus` 不给时由路由自己答“没有组装”，生产里总是给，理由见 §15 的表。
 
 ### 2.6 演示内容
 
@@ -361,7 +361,7 @@ cli/
 - 扫描与三份清单（任务状态 10 处、任务的其他列 12 处、节点状态 6 处）放在 `tests/helpers/directWrites.ts`。现场核对放进 `rfc629-shared-program-guards`，它反正已经把全部源码的类型载入；扫描的正反例单独一个文件 `architecture/rfc739-direct-writes.test.ts`，归 `status-changes-go-through-the-state-machine`。两个旧文件由它们接替，删除。
 - `rfc144-merge-state-blind-write-inventory` 是第三份同样写法的扫描，一并换过来：`merge_state` 的更新与插入各 1 处，都在同一个协议文件里。那个文件留下只有内核文字才说得出的三条。
 - 节点状态的直写原来只要求一部分文件带标记，现在每一处都要带；补了两处（`effectQuiescence.ts`、`workgroupTaskRoomTaskParticipant.ts`）。
-- 认不出的：藏在类型参数后面的表（平台的 `insertOne` 就是），与写成文字的语句；前者今天只有插入，后者由 RFC-395 的守卫禁在平台之外。
+- 认不出的：藏在类型参数后面的表（平台的 `insertOne` 就是），与写成文字的语句。前者今天只有插入。后者当时以为由 RFC-395 的守卫禁在平台之外，其实那条只禁别的模块的表；收口之前补上了，见 §15 末尾。
 
 ### 8.6 先后与定时器（发现 4、5）
 
@@ -405,8 +405,9 @@ cli/
 11. 换库时途中失败，少漏几处没关的：托管作业关日志的连接出错时，仍接着关目标与来源；单机问目标的证据时关连接出错，也仍关上那个池；单机查空表时，PostgreSQL 取不到连接也把刚开的池关上，SQLite 的快照打不开也把快照放掉。从前都停在出错的地方，剩下的等进程退出。报出来的仍是原来的那个错误。
 12. PostgreSQL 上统计的排空有两条循环。停它时一条在等、另一条正在查，从前另一条查完还要把那一秒的空闲等满才停；现在立刻停。这是集中验证时发现的旧毛病，与搬动无关，一行修好（`run-observability/application/projection/jobs.ts`）。
 13. 只有装配写错才会出现的内部错误，有六个换了说法：取文件快照而句柄没有绑定，`file-snapshot-handle-unbound` 变成 `has no session table set`（它如今与别的随库状态用同一个取法）；按名字找统计作业找不到的 `observation-projection-job-missing` 没有了，作业按成员取，写不出这种情形；两家认领镜像助手的同一个命令时，新报 `workspace-helper-operation-has-two-owners`；目标端口没有装上 PostgreSQL 那一侧时报的 `v3-postgresql-target-adapter-required` 没有了，那一侧如今必填；托管恢复没有交归一化参与者时报的 `hosted-restore-normalization-unwired` 也没有了，同样改成必填；再开草稿库而没有给再开的办法时报的 `postgresql-scratch-reopen-required` 没有了，打开草稿库如今只有一种办法，没有给时照旧报 `postgresql-scratch-required`。
+14. 托管换库的装配不再带“某行从哪里来”的部件（`hostedEpochSwitch.ts` 写明 `trace: undefined`）：托管作业的动作没有一个问它，从前造出来也没有人用。
 
-没有别的。改动前后源码里的全部文字（错误码、文案、每条日志的级别与字段名）逐条比过，除上面各条之外没有多、没有少。下列各项专门核对过不变：启动步骤与作业的次序、周期与时限；停止时谁等谁；换库的步骤、回执与错误码；候选版本的名字；自动升级子进程的退出码与每行输出；托管作业读的环境变量与输出的两种行；维护线程里工作区请求键的写法。
+没有别的（第 14 条是第三次独立对账补上的）。改动前后源码里的全部文字（错误码、文案、每条日志的级别与字段名）逐条比过，除上面各条之外没有多、没有少。下列各项专门核对过不变：启动步骤与作业的次序、周期与时限；停止时谁等谁；换库的步骤、回执与错误码；候选版本的名字；自动升级子进程的退出码与每行输出；托管作业读的环境变量与输出的两种行；维护线程里工作区请求键的写法。
 
 ## 11. 失败模式
 
@@ -654,7 +655,7 @@ cli/
 这两条规则在本 RFC 动工之后才写进总纲（`b79b6f4d0`），适用范围里写着：进行中的 RFC 收口之前对一遍。对完的结果：
 
 **C17（按闭集取值分支）**：换库程序里按来源种类、目标种类分支的地方写成穷尽的 `switch`，旧库放在哪里、目标的位置归哪个引擎、收据存在哪里，各查一张列全的表（`epochSwitchInstallation.ts`、`targetGeneration.ts`）；往闭集里加一个取值，没有写到的地方编译不过。剩下的只问“是不是某一种”：主机检查只管 Claude，目录只跟着 PostgreSQL 目标走，没有草稿库只拦 PostgreSQL 来源；
-读部署方式时，没设就是单机，两个认得的值之外一律拒绝。
+读部署方式时，没设就是单机，两个认得的值之外一律拒绝。自动升级那一处例外：写错的值当作手动，只是不自动升级，不拒绝（`system-operations/infrastructure/deploymentMode.ts` 的 `offersAutomaticUpgrade`，RFC-398 起就是这样）。
 
 **C18（新增的成员默认必填）**：本 RFC 新增或改过形状的装配入参与端口成员都改成必填，没有的写 `null`：换库装配的自动升级、目标的裁判、来源的监视与清单、旧备份的下载、平台的对象、收据存在哪里、密钥与安装目录、领到的库往哪里登记、停下之后等谁，任务一侧的统计标记、删除时的统计、是不是生产任务。
 启动恢复的 `codeHostProbe`（被打断的代码平台调用到底生效没有，向平台问一次）声明在本 RFC 原本没有动的文件里，也改成必填：交出它的是装配根，而种错时漏交它既编译得过，也没有用例看得见。没有配置平台的用例交一个“答不上来”的回答，与从前不给它是同一个结果。托管恢复的 `normalization` 也一样：从前漏交它，要到平台真的跑恢复作业时才报错。
@@ -662,11 +663,28 @@ cli/
 
 仍然可选的，与理由：
 
-| 哪些                                                                                                                                                | 为什么                                                                                                      |
-| --------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| 周期作业的 `beforeStart`、`runImmediately`、`finishRoundBeforeStop`，起停作业的 `attach`（RFC-349、737）                                            | 不写就是没有这一步，不是能力缺席；多数作业都没有                                                            |
-| `createDaemonProviderRuntimeSession` 的入参，安装探测的 `sourceExists` 与 `targetState`，数据库迁移的 `onBackgroundFailure`，人工门续跑的 `onError` | 声明在本 RFC 没有动的文件里，按总纲 plan §9.2“改到带可选依赖的端口或运行选项的文件”一行，随各自下一次改动改 |
-| 设置里本来可以没有的值（`defaultRuntime` 一类）、数据字段、操作员的 `retry`、带缺省的参数、镜像助手的中止信号、`testSeams`                          | 没有就是一个明确的意思，或规则点名不管                                                                      |
+| 哪些                                                                                                                                                | 为什么                                                                                                                                                 |
+| --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 周期作业的 `beforeStart`、`runImmediately`、`finishRoundBeforeStop`，起停作业的 `attach`（RFC-349、737）                                            | 不写就是没有这一步，不是能力缺席；多数作业都没有                                                                                                       |
+| `createDaemonProviderRuntimeSession` 的入参，安装探测的 `sourceExists` 与 `targetState`，数据库迁移的 `onBackgroundFailure`，人工门续跑的 `onError` | 声明在本 RFC 没有动的文件里，按总纲 plan §9.2“改到带可选依赖的端口或运行选项的文件”一行，随各自下一次改动改                                            |
+| 设置里本来可以没有的值（`defaultRuntime` 一类）、数据字段、操作员的 `retry`、带缺省的参数、镜像助手的中止信号、`testSeams`                          | 没有就是一个明确的意思，或规则点名不管                                                                                                                 |
+| `artifactVerifier`                                                                                                                                  | 核对备份归档的那一件。`restore` 命令给，辨认备份的格式与恢复共用一个，归档只读一遍；服务启动与 `backup` 命令不给，恢复那一侧自己造一个，核对的内容相同 |
+| `commandEnvironment`                                                                                                                                | 托管的维护线程不给：它不跑要凭据的 git 命令                                                                                                            |
+| `maintenanceStatus`                                                                                                                                 | 生产里总是给，只有测试造的应用不给，那时状态页答“没有组装”。动工之前就有的旧成员，按总纲 plan §9.2 的同一行，随下一次改到它的文件时改成必填            |
+
+**总纲的第三次独立对账又找到的**（2026-12-25，[review-2026-12-25.md](../RFC-294-backend-layered-target-architecture/review-2026-12-25.md) 发现 2、6），收口之前改掉：
+
+- 托管维护线程从本机的装配模块取哪几族部件，是手抄的 11 个名字；少写一个，那一族就改用单机的做法或者没有，谁也不会说。现在是一张按工厂返回类型列全的表，漏一个编译不过。
+- 五个谁也不给的可选成员删掉：事件中心一拍的 `runOnePublication`，本机操作的 `repositoryBackupPreparation`，会话核心的 `identityId` 与 `now`，托管事件入口的 `now`。
+- 生产里处处都给、却仍写成可选的四个旧成员改成必填：源头终止的 `finalizeWithoutDriver`（漏交它，回执一字不差，工作区却要等后台下一轮才收尾），运行观测的 `writable`，事实变化的 `processFactChanges`（四处），员工工作区的 `publicationTransport`。
+
+**对这几笔的复看再找到的**（同一天，同一份记录 §0），也在收口之前改掉：
+
+- `processFactChanges` 只改到了应用那一层，再往里交的几跳仍可选：漏交时没有报错，页面上的统计悄悄不动。种下三处漏交，相关的 590、526、526 条用例一条都不红。任务与反问、员工、群组房间、超限取消、调用记录、操作记录沿途共十二处改成必填；只读的一处与不看统计的用例写明 `NO_PROCESS_FACT_CHANGES`。
+  编译管不到的几处有断言：任务与反问在装配处接上的两行，任务的删除与归档交给统计的两半（`rfc633-statistics-bootstrap-bindings`），员工审批那一跳（`rfc664-employee-workspace-repository-location-boundary`）。
+- 查表的扫描（`tests/helpers/tableStatements.ts`）多认三种写法：写成文字的语句（逐行拼接、带引号、插入时顺带改写的都算），平台的插入函数换个名字留着，资源目录里漏登记的两张表。头一种找出六处从前哪份清单都没有的改写（清理工作区时给任务记的两个时刻，不碰状态）。仍看不见的写在扫描的开头；`UPDATE OR IGNORE 表 SET …` 也看不见，今天的源码里没有这种写法。
+- 它的三种误报改掉：两个模块起了同一个别名，别名写在常量里，`Set.delete(表)`。
+- 仍旧可选的还有候选交付的 `publicationTransport`：远端工作卷自己带着发布的凭据，用不上它；本机的两处装配少交它，`rfc321-repository-publication-ratchet` 与 `rfc383-daemon-employee-automation-bundles` 会红。
 
 对账时顺手查清 `db migration trace` 的一个旧毛病，不算本 RFC 的差异，单独一笔修好。有的行要重新读旧库才答得出：随任务成组转换的行要到旧库里找，收据说不出去向的行要照样再转换一次。
 
@@ -696,3 +714,5 @@ cli/
 | `bea8fd8be` | RFC-738 与 RFC-694 的录制用例不受机器快慢影响，只动用例                                  |
 
 CI：`bea8fd8be`（六个提交里最后一个）的主 CI run 51802040942，27 格通过、3 格按设计跳过；端到端在 Linux、Windows、macOS 上都跑到。同一提交触发的 Windows 平台 51802040924、git 协议 51802040986、OpenCode 集成 51802040905、维护浸泡 51802040926 都通过。推送前跑过的见 §12.5。
+
+落地后的第一轮夜跑（同样记在总纲 plan §1.2 与 §5）：后端全量 51803435651，18 个作业过 17 个，唯一的红是 `rfc602-code-history-index-upgrade` 的一例升级到了它自己的 60 秒上限，与本 RFC 无关（`docs/audit-backlog.md`）；端到端全量 51804232460 通过；发布升级 51803102893 在 Linux 与 macOS 上通过，Windows 照旧因浅克隆红（原因已由 `c0443c3c0` 修掉，之后的 51837220055 上 16 组全过）；macOS 后端 51805554006（`5db8247e9`）六个分片全部通过。

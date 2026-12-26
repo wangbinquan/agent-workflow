@@ -239,6 +239,7 @@
 2. 后端把“引擎内的显式事务与别的上下文冲突”的错误文字减成一种：另一种说的是已删除的同步事务，生产走不到。
 3. 记忆并入技能时（`modules/memory/infrastructure/skillMemoryFusionParticipant.ts`），读记忆的那一句少取两列：`fused_into_skill_id` 与 `fused_into_skill_version`。读它们的只有一条已删的旧规则，结果不变。
 4. 随删掉的代码去掉的错误码有 15 个（十个 `skill-migration-*`，另有 `employee-case-state-invalid`、`node-run-node-mismatch`、`node-run-task-mismatch`、`task-id-filesystem-unsafe`、`structural-diff-refs-failed`），已发布错误码的冻结清单从 1,138 个减到 1,123 个。没有请求能得到它们，前端也没有它们的文字。
+   （2026-12-25 更正：去掉的是 14 个，`structural-diff-refs-failed` 还在。比较两次快照的 `gitChangedEntriesBetween` 把它作为参数交给抛出错误的函数，当时的普查只认写在抛出处的码，所以清单少了它、代码没有少。RFC-737 起，以参数转交的码也有清单看着，它在里面。）
 5. 守护进程不再为每个后台作业收集“健康”：那份数从来没有人读。停下的作业、失败的启动步骤与被放下的后台工作仍各写一行日志，文字不变。
 
 ## 6. RFC-294 演进

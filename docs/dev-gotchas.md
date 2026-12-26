@@ -757,6 +757,8 @@ RFC-717 的池同步让共享单元重新分组，`rfc370-m3-event-inbox` 先在
 - **症状**：一条只读写几次内存库的用例，单跑也要 5～7 秒，压着默认 5 秒的时限时红时绿；兄弟用例不到 0.1 秒，被测代码本身 25 毫秒。
 - **原因**：Bun 1.4.3 的 `expect(promise).rejects` / `.resolves` 在嵌套的事件循环里等。被等的代码用 `setImmediate` 让出过（每笔 SQLite 事务都会），这个循环就要睡到下一个活着的定时器到期才醒，常常正好是用例自己的时限。
   最小复现：一个 0.7 秒的 `setInterval` 加一两次 `setImmediate`，等了 0.7 秒；没有活着的定时器时不发作。
+  （2026-12-25 补）活着的不只是定时器：没有结束的 Worker 也让循环一直算“有事”，这时睡到的是 Bun 自己每秒一次的垃圾回收，于是**每一处**等着的 `.rejects` 都是整一秒，而且同一个进程里后面的文件全都这样。
+  看到一串用例各慢一秒、单独跑又不慢，先找同一个进程里前面是谁留下了活物，不要改断言，也不要加时限。
 - **做法**：先等出结果再断言：`expect(await rejectionOf(work)).toMatchObject(…)`（`packages/backend/tests/helpers/rejectionOf.ts`）。耗时刚好 5 秒左右的用例先怀疑这一条，不要加时限。
 
 ## 被墙钟上限或手动中断杀掉的 `bun test` 会留下孤儿子进程：负载异常时先查 PPID 为 1 的测试进程（2026-12-09 实撞）
@@ -7486,7 +7488,7 @@ mirror: git fetch --all --prune          # 不带 --tags
    `guardTestFiles` 等枚举语料的函数（`census.ts:482` 的 `CORPUS_ENUMERATION_CALLEES`）就算，
    躲不掉。清单里 `runner` 按所在包填（前端的全是 `vitest`，后端是 `bun`）。
 4. **`keep` 要写明这条守卫为什么留着**（RFC-735，RFC-733 design §1.4）。长期的写 `{ kind: 'lasting', invariant }`，`invariant` 从同一个
-   JSON 的 `invariants` 里挑；名单是封闭的，真是新的不变量才加一条（一句话加出处）。过渡期的写 `{ kind: 'temporary', protects, retireWhen,
+   JSON 的 `invariants` 里挑；名单是封闭的，真是新的不变量才加一条（一句话加出处）。一份守卫一次扫描守着好几条的，其余几条写在 `also`（`rfc629-shared-program-guards` 就是）。过渡期的写 `{ kind: 'temporary', protects, retireWhen,
    replacedBy }`，`retireWhen` 三选一：`pathGone`、`countZero`（`counts.json` 的 `max`）、`rfcDone`（`design/plan.md` 的状态）。
    `rfc317-architecture-ledgers` 核对：名单与守卫两个方向都对得上；长期的结构守卫（`ast` / `source-text` / `regex`）必须有负对照；退役条件
    已满足而该行还在就红。只说“旧东西不得回来”的守卫先找更一般的规则：有就不写这条守卫，没有才是长期的，别拿 `pathGone` 当退役条件。
@@ -10806,3 +10808,31 @@ macOS 上 `bun:sqlite` 用系统的 SQLite，这两个文件一直留着；Linux
 
 - 停在半路的调用，连同它名下的定时器（续期、心跳、轮询）一起停掉，才算“没了”。
 - 找这种毛病不必等机器忙：把周期种成几十毫秒，每次都红；修好之后再种一次，应当全绿。
+
+## Worker 自己调 `close()` 可能不作数：由起它的一方 `terminate()`（2026-12-25，Bun 1.4.3）
+
+- **症状**：Worker 说完“关好了”就调 `self.close()`，主线程等到这句话就当它结束了；其实线程、模块和堆都还在，`close` 事件也不来。统计读 Worker 每停一次就留下约 50 MB。
+- **什么时候发作**：调 `close()` 时 Worker 里还有没落定的 promise，例如处理消息的函数是 `async`、外面接着 `.catch(…)`。处理函数是同步的就没事，所以最小的例子看不出来。
+- **做法**：Worker 收拾完自己的东西（连接、文件）再说一声，由起它的一方收到之后 `terminate()`。用例等真的 Worker 发出 `close` 事件，不要只看自己记的状态。
+
+## 把“启动时读”改成“用到再读”，要问第一次用到在哪里（2026-12-25，RFC-704 之后的在线搬库）
+
+启动时读 138 MB 的目录很浪费，改成第一次用到再读，启动快了；而第一次用到正好在搬库的途中，服务停了两秒，每多一个版本还要更久。
+
+- 惰性只是把代价挪了地方。写下第一次用到的是哪条路，那条路上能不能停这么久。
+- 能只读一份就不要读全部：取用处知道要哪一份（版本、大版本）时，按名字去取。
+- 随发布累积的东西（历史版本、目录、种子）会让同一步越来越慢。给它的判据留意趋势：这一处的数从 0.5 到 1.6 再到 2.1 秒，红之前已经涨了三倍。
+
+## 几个任务共用一个仓库镜像：git 会整份替换共享设置，也会读遍所有工作树的登记（2026-12-25，git 2.54.0 实测）
+
+- `git config <键> <同样的值>`、`git remote set-url` 设成原来的地址、`git branch -D`，都会整份替换 `.git/config`。Linux 与 macOS 上读的一方没有感觉；Windows 上别的 git 进程恰好在那一刻打开它，会被拒绝（`Permission denied`）。先读，值不对才写。
+- 下面这些命令会读遍 `.git/worktrees/` 里**每一项**登记，碰上别的任务删到一半的那一项就整条失败（`fatal: Invalid path '…/.git/worktrees/<别人的>'`）：`worktree add / list / remove`、`branch -D`、`config --worktree`、`fetch`（取完对象之后，还会多报一句误导人的 `did not send all necessary objects`）。`status`、`for-each-ref`、`update-ref`、普通的 `config` 不会。
+- 前几种放进仓库级的登记锁（`withWorktreeRegistryLock`）；读写自己的设置用 `config --file <自己的 config.worktree>`；`fetch` 要联网，不能占着锁，走 `besideWorktrees`。`rfc243-registry-mutex.test.ts` 逐条看着。
+- 重现不用碰运气：把一个无关工作树的登记文件 `.git/worktrees/<名字>/commondir` 改成 `../gone/../..`，就停在“删到一半”的那一刻。
+- 认 git 的报错原文，要在支持的最低版本上真跑一次。同一件事，2.44 之前最常见的是另一句（`bad object worktrees/<别人的>/HEAD`），只在 2.54 上看，写出来的重试在 2.39.5 上一次也没起作用（检视时撞出来的）。旧版 git 不必整套安装：解开 Debian 12 的 `git` 安装包，设 `GIT_EXEC_PATH` 就能用。
+
+## 第二次才过的用例：把第一次的报错留下来，再谈原因（2026-12-25，查十二次夜跑）
+
+- 只在作业失败时上传现场，第二次过了就什么都没有。上传条件写 `!cancelled()`，再加 `continue-on-error`，免得上传出错把绿的作业弄红。trace 按 `on-first-retry` 录的是第二次，第一次只有报错原文与页面快照，多半也够。
+- 替身程序的计时不要从它自己启动算起。启动有时要一两秒，“超时之后才写出”的那一句就在写出之前被杀了。从它真正等的那件事（停止信号、文件出现）算起。
+- 两个时限不要取同一个数。节点时限和“睡过头”的替身都是 10 秒时，36 次里有 1 次是替身先答完。两边写明差多少，并用一条用例看着。
