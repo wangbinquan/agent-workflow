@@ -124,12 +124,15 @@ export function NodeInspector({
   const { t, i18n } = useTranslation()
   const [tab, setTab] = useState<Tab>('edit')
   const [transitionNotice, setTransitionNotice] = useState<string | null>(null)
-  const semanticContext = useMemo(() => createWorkflowSemanticContext(agents), [agents])
   const agentLookup = useMemo(() => buildNodeAgentLookup(agents, (agent) => agent), [agents])
   // RFC-243: child-workflow resolver so a selected call-workflow node's port
   // summary counts its child-mirrored ports (provider-tolerant hook — several
   // inspector suites render without a QueryClientProvider).
   const { workflowByRef } = useWorkflowRefResolver()
+  const semanticContext = useMemo(
+    () => createWorkflowSemanticContext(agents, workflowByRef),
+    [agents, workflowByRef],
+  )
   const triggerContracts = useEventTriggerContracts(i18n.resolvedLanguage ?? i18n.language)
 
   // Reset to edit tab whenever the selection changes.

@@ -29,7 +29,7 @@ function context(
   agentsByName: WorkflowSemanticContext['agentsByName'] = {},
   inventoryRevision = 'inventory-1',
 ): WorkflowSemanticContext {
-  return { agentsByName, inventoryRevision }
+  return { agentsByName, inventoryRevision, workflowByRef: () => null }
 }
 
 function deepFreeze(value: unknown): void {

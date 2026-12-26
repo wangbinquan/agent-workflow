@@ -11,7 +11,10 @@
 //   - Returning void makes the rule side-effect-only — the slot that carries
 //     useWorkflowSync's version gating and useClarifyWs's onDraftUpdated
 //     callback (rules may ALSO fire side effects before returning keys).
-//   - Messages without a matching rule are ignored.
+//   - Every frame type of the channel has a rule; NO_REFRESH is the rule of a
+//     frame the surface does not refresh on (RFC-740).
+//   - Messages of a type outside the table (a newer daemon, control frames)
+//     are ignored.
 //
 // `path === null` disables the subscription (no socket). Socket sharing is
 // inherited from useWebSocket (RFC-152 D5): all rule sets subscribed to the
@@ -26,9 +29,16 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 import { useWebSocket, type WebSocketConnectionState } from './useWebSocket'
 
+/**
+ * RFC-740: no key is optional, so a frame type added to the shared union does not compile until every table over it
+ * says what to refresh, or says `NO_REFRESH`.
+ */
 export type WsInvalidationRules<M extends { type: string }, Ctx = void> = {
-  [K in M['type']]?: (msg: Extract<M, { type: K }>, ctx: Ctx) => readonly QueryKey[] | void
+  [K in M['type']]: (msg: Extract<M, { type: K }>, ctx: Ctx) => readonly QueryKey[] | void
 }
+
+/** The rule of a frame this surface does not refresh on. Say why beside the key. */
+export const NO_REFRESH = (): void => {}
 
 type ErasedRule = (msg: unknown, ctx: unknown) => readonly QueryKey[] | void
 
@@ -132,6 +142,7 @@ export function useWsInvalidation<M extends { type: string }, Ctx = void>(
       const type = (raw as { type?: unknown }).type
       if (typeof type !== 'string') return
       const rule = (rulesRef.current as Record<string, ErasedRule | undefined>)[type]
+      // A type outside the table: a stale tab behind a newer daemon, or a control frame.
       if (rule === undefined) return
       const keys = rule(raw, ctxRef.current)
       if (keys === undefined) return

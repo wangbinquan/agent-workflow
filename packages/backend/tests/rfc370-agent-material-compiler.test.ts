@@ -8,7 +8,8 @@
 import { describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
+import ts from 'typescript'
 import {
   DEFAULT_CONFIG_DIR_PROFILE,
   type Agent,
@@ -28,6 +29,7 @@ import {
   bindNativeAgentMaterial,
   compileNativeAgentMaterial,
 } from '../src/modules/runtime-management/infrastructure/local/nativeAgentMaterialBinding'
+import { RUNTIME_KINDS } from '../src/modules/runtime-management/domain/runtimeProfile'
 import type { RuntimeProfile } from '../src/modules/runtime-management/public/types'
 import { type RuntimePlugin } from '../src/modules/runtime-management/infrastructure/drivers/agentInjection'
 import { getRuntimeDriver } from '../src/modules/runtime-management/infrastructure/drivers'
@@ -924,7 +926,7 @@ describe('RFC-370 selected material compiler', () => {
 // RFC-370: native supplier lookup keeps the original unknown-kind error before
 // opening any content or execution scope. Both real native bodies run above.
 describe('RFC-370 native material supplier selection', () => {
-  for (const kind of ['unregistered', '__proto__', '']) {
+  for (const kind of ['unregistered', '__proto__', 'constructor', '']) {
     test(`unknown native material kind ${JSON.stringify(kind)} retains its original error`, () => {
       expect(() =>
         selectLocalAgentMaterialDefinition(
@@ -933,4 +935,43 @@ describe('RFC-370 native material supplier selection', () => {
       ).toThrow(`unknown runtime kind '${String(kind)}' — no registered driver (RFC-282 决策 13)`)
     })
   }
+
+  // RFC-740 F5 (design/RFC-740-closed-set-exhaustiveness-and-editor-fixes §4.2): the type check is what refuses a kind
+  // without a builder; this case only keeps the declaration from going back to a Map or a partial table.
+  test('the material builder table is an object literal typed Record<RuntimeKind, …> over the whole closed set', () => {
+    const path = resolve(
+      import.meta.dir,
+      '../src/modules/runtime-management/infrastructure/local/localAgentMaterialDefinition.ts',
+    )
+    const source = ts.createSourceFile(
+      path,
+      readFileSync(path, 'utf8'),
+      ts.ScriptTarget.Latest,
+      true,
+    )
+    const tables = source.statements
+      .filter(ts.isVariableStatement)
+      .flatMap((statement) => [...statement.declarationList.declarations])
+      .filter((declaration) => declaration.name.getText(source) === 'nativeMaterialBuilders')
+    expect(tables).toHaveLength(1)
+
+    const type = tables[0]?.type
+    if (type === undefined || !ts.isTypeReferenceNode(type)) {
+      throw new Error('nativeMaterialBuilders must be annotated Record<RuntimeKind, …>')
+    }
+    expect(type.typeName.getText(source)).toBe('Record')
+    expect(type.typeArguments?.[0]?.getText(source)).toBe('RuntimeKind')
+
+    const table = tables[0]?.initializer
+    if (table === undefined || !ts.isObjectLiteralExpression(table)) {
+      throw new Error('nativeMaterialBuilders must be initialized with an object literal')
+    }
+    const keys = table.properties.map((property) => {
+      const name = property.name
+      return name !== undefined && (ts.isIdentifier(name) || ts.isStringLiteral(name))
+        ? name.text
+        : property.getText(source)
+    })
+    expect(keys.sort()).toEqual([...RUNTIME_KINDS].sort())
+  })
 })

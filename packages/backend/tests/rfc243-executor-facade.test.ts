@@ -29,7 +29,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { ulid } from 'ulid'
 import type { Actor } from './helpers/auth/actor'
-import { resolveTaskEngineSelection as resolveTaskEngine } from '../src/modules/task-execution/engine/task/taskEngineRegistry'
+import { resolveTaskEngineSelection as resolveTaskEngine } from '../src/modules/task-execution/domain/taskEngineSelection'
 import { createTaskExecutionLaunchParticipant } from '../src/modules/task-execution/application/launch/taskExecutionLaunchParticipant'
 import { createTaskTerminalWatch } from '../src/modules/task-execution/infrastructure/executionWatch'
 import { decodeTaskWorkgroupConfig } from '@agent-workflow/shared'
@@ -153,7 +153,10 @@ describe('RFC-243 T3 — resolveTaskEngine (extracted fork, byte-equal semantics
 
   test('non-workgroup task → dag, no wg dispatch', () => {
     expect(
-      resolveTaskEngine({ subject: { kind: 'workflow', sourceId: 'authored' } }, null),
+      resolveTaskEngine(
+        { subject: { kind: 'workflow', sourceId: 'authored' }, workgroupConfig: null },
+        null,
+      ),
     ).toEqual({
       engine: 'dag',
       wgDispatch: null,

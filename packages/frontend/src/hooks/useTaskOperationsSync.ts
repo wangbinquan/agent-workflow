@@ -38,7 +38,7 @@ import {
   type TaskListPages,
 } from './taskListFrames'
 import { TASK_OPERATIONS_QUERY_KEY } from './useTaskOperationsPage'
-import { useWsInvalidation, type WsInvalidationRules } from './useWsInvalidation'
+import { NO_REFRESH, useWsInvalidation, type WsInvalidationRules } from './useWsInvalidation'
 
 /** 就地应用一帧到每一份已加载的列表缓存（不同 filters / source / parent 各是一份）。 */
 export function patchTaskOperationsCaches(
@@ -55,7 +55,10 @@ export function patchTaskOperationsCaches(
   }
 }
 
-/** 这条频道上会改变列表内容的全部帧型（RFC-244 原 DIRTY_TYPES 集合，逐条不变）。 */
+/**
+ * Every frame type of the task list channel. The ones that refresh the list are RFC-244's
+ * DIRTY_TYPES set, unchanged.
+ */
 const RULES: WsInvalidationRules<TasksListWsMessage, QueryClient> = {
   // 就地改状态；重取仍会来（只是被合并窗口压稀），负责把权威数字与行的进出对齐。
   'task.status': (msg, queryClient) => {
@@ -77,6 +80,9 @@ const RULES: WsInvalidationRules<TasksListWsMessage, QueryClient> = {
   'employee-case.members.changed': () => [TASK_OPERATIONS_QUERY_KEY],
   'lifecycle.alert': () => [TASK_OPERATIONS_QUERY_KEY],
   'lifecycle.alert.resolved': () => [TASK_OPERATIONS_QUERY_KEY],
+  // Known gap: the case rows of this list may change some time after this frame, and nothing
+  // here refreshes them then (docs/audit-backlog.md).
+  'employee-case.changed': NO_REFRESH,
 }
 
 /** WS 断开时的兜底重取节奏（与 RFC-244 原值一致）。 */

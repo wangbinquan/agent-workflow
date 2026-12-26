@@ -2,8 +2,11 @@
 // editor planner and the authoritative save/import validator boundary.
 
 import {
+  NODE_KIND,
   REVIEW_INPUT_PORT_NAME,
+  inputPortPolicyOf,
   type Agent,
+  type NodeKindWithInputPolicy,
   type WorkflowDefinition,
   type WorkflowEdge,
 } from '@agent-workflow/shared'
@@ -103,5 +106,86 @@ describe('RFC-199 review fixed-input validator policy', () => {
     // disagreeing v5 `inputSource` becomes one more inbound edge and trips the
     // single-input rule instead of a mirror-mismatch code.
     expect(codes(definition([edge('mismatch', 'other')]))).toContain('review-input-edge-conflict')
+  })
+})
+
+// RFC-740 F2 (design/RFC-740-closed-set-exhaustiveness-and-editor-fixes, §8.1): the editor offers
+// any port name on the 'edge-named' kinds, so the validator has to accept any. A kind added to that
+// policy without a node here does not compile.
+describe('RFC-740 the validator agrees with the shared input port policy', () => {
+  const EDGE_NAMED: Record<NodeKindWithInputPolicy<'edge-named'>, Record<string, unknown>> = {
+    'agent-single': { agentId: 'agent-other', agentName: 'other' },
+    output: {},
+    'wrapper-git': { nodeIds: ['member'] },
+    'wrapper-loop': {
+      nodeIds: ['member'],
+      maxIterations: 2,
+      exitCondition: { kind: 'port-empty', portName: 'final' },
+    },
+    'wrapper-fanout': { nodeIds: ['member'], shardSourcePort: 'any_name' },
+    'call-workgroup': { workgroupName: 'crew', goalTemplate: 'Handle {{any_name}}' },
+    script: { language: 'python', script: 'print(1)' },
+    'code-host-call': {
+      provider: 'gitlab',
+      action: 'custom',
+      params: {},
+      request: { method: 'GET', path: '/x' },
+    },
+  }
+  type Kind = keyof typeof EDGE_NAMED
+
+  /** Wires source.doc → target.<portName> and returns what rule edge-target-port-missing says. */
+  function missingTargetPorts(
+    kind: string,
+    fields: Record<string, unknown>,
+    portName: string,
+  ): Array<{ pointer?: string; severity?: string }> {
+    const child: WorkflowDefinition = {
+      $schema_version: 6,
+      inputs: [{ kind: 'text', key: 'requirement', label: 'Requirement' }],
+      nodes: [],
+      edges: [],
+    }
+    const def: WorkflowDefinition = {
+      $schema_version: 6,
+      inputs: [],
+      nodes: [
+        { id: 'source', kind: 'agent-single', agentId: 'agent-source', agentName: 'source' },
+        { id: 'member', kind: 'agent-single', agentId: 'agent-other', agentName: 'other' },
+        { id: 'target', kind, ...fields } as unknown as WorkflowDefinition['nodes'][number],
+      ],
+      edges: [
+        {
+          id: 'inbound',
+          source: { nodeId: 'source', portName: 'doc' },
+          target: { nodeId: 'target', portName },
+        },
+      ],
+    }
+    return validateWorkflowDef(def, {
+      agents,
+      skills: [],
+      callWorkflows: new Map([['child', { id: 'wf-child', name: 'child', definition: child }]]),
+    })
+      .issues.filter((issue) => issue.code === 'edge-target-port-missing')
+      .map(({ pointer, severity }) => ({ pointer, severity }))
+  }
+
+  test('the kinds checked below are exactly the edge-named ones', () => {
+    expect(NODE_KIND.filter((kind) => inputPortPolicyOf(kind) === 'edge-named').sort()).toEqual(
+      (Object.keys(EDGE_NAMED) as Kind[]).sort(),
+    )
+  })
+
+  test.each(Object.keys(EDGE_NAMED) as Kind[])('%s accepts an arbitrary port name', (kind) => {
+    expect(missingTargetPorts(kind, EDGE_NAMED[kind], 'any_name')).toEqual([])
+  })
+
+  test('call-workflow accepts a declared name only, so the rule above is really consulted', () => {
+    const call = { workflowName: 'child' }
+    expect(missingTargetPorts('call-workflow', call, 'requirement')).toEqual([])
+    expect(missingTargetPorts('call-workflow', call, 'any_name')).toEqual([
+      { pointer: 'inbound', severity: undefined },
+    ])
   })
 })

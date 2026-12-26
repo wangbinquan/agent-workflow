@@ -46,7 +46,7 @@ Alice 的 `lint`）和代理 B（用 Bob 的 `lint`）。
 
 ## 2. 导出
 
-`GET /api/{类}/:id/export-package`（八条：agent / skill / mcp / plugin / workflow / workgroup，以及 RFC-304 的 capability-frameworks / capability-bindings），或 CLI。
+`GET /api/{类}/:id/export-package`（七条：agent / skill / mcp / plugin / workflow / workgroup，以及能力模板的 capability-templates），或 CLI（CLI 的 `--type` 只认前六类，能力模板目前只能走 HTTP，见 `docs/audit-backlog.md` 的“命令行 `package export` 导不出能力模板”）。
 
 可选 `?expectedVersion=` / `?expectedSnapshotHash=`：**只 fence root**，对不上给 409
 （`package-root-changed`）。防的是「你看着 v1 按了导出，实际拿到 v2」。

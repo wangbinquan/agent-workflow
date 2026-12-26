@@ -16,7 +16,7 @@ import type { WorkflowsWsMessage } from '@agent-workflow/shared'
 import { WS_PATHS } from '@agent-workflow/shared'
 import { useEffect } from 'react'
 import type { WebSocketConnectionState } from './useWebSocket'
-import { useWsInvalidation, type WsInvalidationRules } from './useWsInvalidation'
+import { NO_REFRESH, useWsInvalidation, type WsInvalidationRules } from './useWsInvalidation'
 
 export type WorkflowSyncFrame = Extract<
   WorkflowsWsMessage,
@@ -70,9 +70,15 @@ const RULES: WsInvalidationRules<WorkflowsWsMessage, WorkflowSyncOptions> = {
     }
     return [['workflows']]
   },
-  // 'workflow.acl.updated' is deliberately unhandled — it exists for the
-  // backend's per-connection visibility cache; clients re-fetch on the
-  // follow-up workflow.updated instead (pre-RFC-152 behavior preserved).
+  // The definition did not change, and no workflow.updated follows. Whether the
+  // editor may write is refreshed by the control frame `resource-acl.changed`
+  // (useWebSocket).
+  // Known gap: the list of workflows this user can see (['workflows'], 'with-definition'
+  // included) stays as it was. The connection dialog lists the inputs of a called workflow
+  // from it, so after that workflow is shared with the user the dialog still cannot list
+  // them until another workflow frame arrives
+  // (docs/audit-backlog.md, "工作流被授权给正在编辑的人时，他的工作流清单不刷新").
+  'workflow.acl.updated': NO_REFRESH,
 }
 
 export function useWorkflowSync(opts: WorkflowSyncOptions): WebSocketConnectionState {

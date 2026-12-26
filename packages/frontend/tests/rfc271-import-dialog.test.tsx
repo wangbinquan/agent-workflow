@@ -14,7 +14,7 @@
 import { describe, expect, test, vi, afterEach } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
   ResourcePackageImportDialog,
@@ -946,5 +946,277 @@ describe('② 交互契约', () => {
     expect(form.get('previewToken')).toBe('TOKEN-AS-ISSUED')
     expect(JSON.parse(String(form.get('humanMemberMappings')))).toEqual(mappings)
     expect(JSON.parse(String(form.get('secretInputs')))).toEqual(secrets)
+  })
+})
+
+// RFC-740 F3 (design/RFC-740-closed-set-exhaustiveness-and-editor-fixes): a root
+// type without a page of its own (capability_template) gets no "open" entry, no
+// automatic navigation and no promise of one; the six types with a page keep
+// RFC-271 AC-13. Regression: the button was offered and did nothing.
+describe('③ 根资源的落点（RFC-740 F3）', () => {
+  type Root = NonNullable<pkgApi.PackageImportReceipt['root']>
+
+  function rootPreview(
+    type: pkgApi.ResourcePackageType,
+    slug: string,
+    action: 'new' | 'reuse' = 'new',
+  ): pkgApi.PackagePreview {
+    return {
+      ...preview,
+      root: { slug, type, name: slug },
+      secrets: [],
+      entries: [
+        {
+          ...preview.entries[0]!,
+          localSlug: slug,
+          type,
+          name: slug,
+          suggestedName: slug,
+          allowedActions: [action],
+          defaultAction: action,
+          secretFields: [],
+          candidates:
+            action === 'new' ? [] : [{ id: `R-${slug}`, name: slug, expect: {}, owned: true }],
+        },
+      ],
+    }
+  }
+
+  function receiptFor(root: Root): pkgApi.PackageImportReceipt {
+    return {
+      journalId: 'J-740',
+      applied:
+        root.action === 'reuse'
+          ? []
+          : [
+              {
+                opId: 'op-1',
+                resourceType: root.resourceType,
+                resourceId: root.resourceId,
+                action: root.action,
+                name: root.name,
+              },
+            ],
+      root,
+    }
+  }
+
+  /** Takes a package from file choice to the import report. */
+  async function importPackage(options: {
+    form: 'panel' | 'dialog'
+    preview: pkgApi.PackagePreview
+    receipt: pkgApi.PackageImportReceipt
+    expectedRootType?: pkgApi.ResourcePackageType
+    prepareAutoOpen?: () => boolean
+  }): Promise<{ report: HTMLElement; invalidate: ReturnType<typeof spyOnInvalidate> }> {
+    vi.spyOn(pkgApi, 'previewResourcePackage').mockResolvedValue(options.preview)
+    vi.spyOn(pkgApi, 'commitResourcePackage').mockResolvedValue(options.receipt)
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const invalidate = spyOnInvalidate(qc)
+    render(
+      <QueryClientProvider client={qc}>
+        {options.form === 'panel' ? (
+          <ResourcePackageImportPanel
+            expectedRootType={options.expectedRootType}
+            prepareAutoOpen={options.prepareAutoOpen}
+          />
+        ) : (
+          <ResourcePackageImportDialog
+            open
+            onClose={() => {}}
+            expectedRootType={options.expectedRootType}
+          />
+        )}
+      </QueryClientProvider>,
+    )
+    fireEvent.change(await screen.findByTestId('package-import-file'), {
+      target: { files: [new File(['zip'], 'pkg.zip', { type: 'application/zip' })] },
+    })
+    fireEvent.click(screen.getByTestId('package-import-preview'))
+    const submit = await screen.findByTestId('package-import-commit')
+    expect(invalidate).not.toHaveBeenCalled()
+    fireEvent.click(submit)
+    return { report: await screen.findByTestId('package-import-report'), invalidate }
+  }
+
+  const spyOnInvalidate = (qc: QueryClient) => vi.spyOn(qc, 'invalidateQueries')
+
+  /** The auto-open runs after the report's state update; let it finish first. */
+  const settle = (): Promise<void> =>
+    act(async () => {
+      await new Promise((resolveTimer) => setTimeout(resolveTimer, 0))
+    })
+
+  const createdTemplate: Root = {
+    resourceType: 'capability_template',
+    resourceId: 'CT-1',
+    name: 'review-flow',
+    action: 'create',
+  }
+
+  test('新建的能力模板：没有打开按钮、不跳转、不问 prepareAutoOpen，译名只列一次', async () => {
+    const prepareAutoOpen = vi.fn(() => true)
+    const { report } = await importPackage({
+      form: 'panel',
+      preview: rootPreview('capability_template', 'review-flow'),
+      receipt: receiptFor(createdTemplate),
+      expectedRootType: 'agent',
+      prepareAutoOpen,
+    })
+    await settle()
+
+    expect(screen.queryByTestId('package-import-open-root')).toBeNull()
+    expect(within(report).getByRole('button', { name: 'Import another package' })).toBeTruthy()
+    expect(navigateSpy).not.toHaveBeenCalled()
+    expect(prepareAutoOpen).not.toHaveBeenCalled()
+    expect(
+      within(report)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Capability template · review-flow · created'])
+    expect(report.textContent).not.toContain('resourcePackage.')
+  })
+
+  test('类型不符的提示：没有页面的根不承诺自动打开，有页面的照旧', async () => {
+    await openWithPreview(rootPreview('capability_template', 'review-flow'), 'agent')
+    const noPage = (await screen.findByTestId('package-import-root-mismatch')).textContent
+    expect(noPage).toContain(
+      'You opened the Agent creator, but this package root is Capability template “review-flow”. This type has no page of its own; check the result in the import report.',
+    )
+    expect(noPage).not.toContain('opens automatically')
+
+    cleanup()
+    vi.mocked(pkgApi.previewResourcePackage).mockClear()
+    await openWithPreview(rootPreview('workgroup', 'review-team'), 'agent')
+    const withPage = (await screen.findByTestId('package-import-root-mismatch')).textContent
+    expect(withPage).toContain('After import, the root opens automatically')
+    expect(withPage).not.toContain('no page of its own')
+  })
+
+  test('复用的能力模板：报告写出名字，仍然没有打开按钮', async () => {
+    const { report } = await importPackage({
+      form: 'dialog',
+      preview: rootPreview('capability_template', 'review-flow', 'reuse'),
+      receipt: receiptFor({ ...createdTemplate, action: 'reuse' }),
+      expectedRootType: 'agent',
+    })
+    await settle()
+
+    expect(
+      within(report)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Capability template · review-flow · reused'])
+    expect(screen.queryByTestId('package-import-open-root')).toBeNull()
+    expect(navigateSpy).not.toHaveBeenCalled()
+  })
+
+  test('复用的根有页面：名字在按钮上，列表不多出一行', async () => {
+    const { report } = await importPackage({
+      form: 'dialog',
+      preview: rootPreview('mcp', 'tools', 'reuse'),
+      receipt: receiptFor({
+        resourceType: 'mcp',
+        resourceId: 'M-1',
+        name: 'tools',
+        action: 'reuse',
+      }),
+      expectedRootType: 'mcp',
+    })
+    await settle()
+
+    expect(within(report).queryAllByRole('listitem')).toEqual([])
+    expect(navigateSpy).not.toHaveBeenCalled()
+    const open = within(report).getByTestId('package-import-open-root')
+    expect(open.textContent).toBe('Open tools')
+    fireEvent.click(open)
+    expect(navigateSpy.mock.calls).toEqual([[{ to: '/mcps/$id', params: { id: 'M-1' } }]])
+  })
+
+  test.each(['panel', 'dialog'] as const)(
+    '类型不符且有页面：导入后真的打开根资源（%s）',
+    async (form) => {
+      await importPackage({
+        form,
+        preview: rootPreview('workgroup', 'review-team'),
+        receipt: receiptFor({
+          resourceType: 'workgroup',
+          resourceId: 'WG-1',
+          name: 'review-team',
+          action: 'create',
+        }),
+        expectedRootType: 'agent',
+      })
+      await waitFor(() => expect(navigateSpy).toHaveBeenCalled())
+      expect(navigateSpy.mock.calls).toEqual([[{ to: '/workgroups/$id', params: { id: 'WG-1' } }]])
+    },
+  )
+
+  test('prepareAutoOpen 返回 false（页面上还有别的未保存草稿）：不自动跳转，打开按钮还在', async () => {
+    const prepareAutoOpen = vi.fn(() => false)
+    await importPackage({
+      form: 'panel',
+      preview: rootPreview('mcp', 'tools'),
+      receipt: receiptFor({
+        resourceType: 'mcp',
+        resourceId: 'M-1',
+        name: 'tools',
+        action: 'create',
+      }),
+      expectedRootType: 'agent',
+      prepareAutoOpen,
+    })
+    await settle()
+
+    expect(prepareAutoOpen).toHaveBeenCalledTimes(1)
+    expect(navigateSpy).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByTestId('package-import-open-root'))
+    expect(navigateSpy.mock.calls).toEqual([[{ to: '/mcps/$id', params: { id: 'M-1' } }]])
+  })
+
+  test('有留空凭据：不自动跳转，打开按钮还在', async () => {
+    const prepareAutoOpen = vi.fn(() => true)
+    await importPackage({
+      form: 'panel',
+      preview: rootPreview('mcp', 'tools'),
+      receipt: {
+        ...receiptFor({
+          resourceType: 'mcp',
+          resourceId: 'M-1',
+          name: 'tools',
+          action: 'create',
+        }),
+        skippedSecrets: [
+          { resourceType: 'mcp', resourceName: 'tools', field: 'config.headers.Authorization' },
+        ],
+      },
+      expectedRootType: 'agent',
+      prepareAutoOpen,
+    })
+    await settle()
+
+    expect(screen.getByTestId('package-import-skipped-secrets')).toBeTruthy()
+    expect(prepareAutoOpen).not.toHaveBeenCalled()
+    expect(navigateSpy).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByTestId('package-import-open-root'))
+    expect(navigateSpy.mock.calls).toEqual([[{ to: '/mcps/$id', params: { id: 'M-1' } }]])
+  })
+
+  test('提交成功后逐个失效六类列表的查询', async () => {
+    const { invalidate } = await importPackage({
+      form: 'panel',
+      preview: rootPreview('capability_template', 'review-flow'),
+      receipt: receiptFor(createdTemplate),
+    })
+    await settle()
+
+    expect(invalidate.mock.calls.map(([filters]) => filters)).toEqual([
+      { queryKey: ['agents'] },
+      { queryKey: ['skills'] },
+      { queryKey: ['mcps'] },
+      { queryKey: ['plugins'] },
+      { queryKey: ['workflows'] },
+      { queryKey: ['workgroups'] },
+    ])
   })
 })

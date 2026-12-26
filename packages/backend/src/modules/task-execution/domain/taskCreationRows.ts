@@ -6,6 +6,7 @@
 // protection the explicit insert annotations gave.
 import type { TaskLaunchOrigin } from '@agent-workflow/shared'
 import type { taskMountAtCreation, TaskCreationInput, TaskCreationReceipt } from './taskCreation'
+import type { TaskEngineKind } from './taskEngine'
 import type { InitialTaskExecutionGeneration } from './taskExecutionGeneration'
 import type { TaskSubject } from './taskSubject'
 
@@ -28,7 +29,7 @@ export type TaskCreationDefinitionRow = Omit<
   readonly sourceName: string | null
   readonly sourceRevision: number | null
   readonly definitionOrigin: TaskCreationInput['definition']['definitionOrigin']
-  readonly engineKind: 'dag' | 'dw-generate' | 'workgroup-turns'
+  readonly engineKind: TaskEngineKind
   readonly definitionRevision: number
   readonly workgroupConfigJson: string | null
 }

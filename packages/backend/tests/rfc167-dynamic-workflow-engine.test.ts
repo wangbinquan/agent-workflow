@@ -834,6 +834,43 @@ describe('RFC-167 — dynamic launch + runTask dispatch', () => {
     expect(runs.some((r) => r.rerunCause === DW_GENERATE_CAUSE)).toBe(false)
   })
 
+  // RFC-740 F4: the rule itself is a table elsewhere (rfc740-task-engine-selection); what the drive hands it is the
+  // stored phase. Each outcome below can only come from the generate engine: with this snapshot the graph engine stops at
+  // 'dw-phase-invariant'. The last row is a phase no version wrote: it reads as "no phase", so the generate engine gets
+  // the task and names the unreadable state.
+  const ghostPool = () =>
+    dynamicConfig({
+      members: [
+        {
+          id: 'm-ghost',
+          memberType: 'agent',
+          agentName: 'ghost-agent',
+          userId: null,
+          displayName: 'ghost',
+          roleDesc: '',
+        },
+      ],
+    })
+  const GENERATE_PHASES = [
+    ['generating', 'failed', 'dynamic workflow agent pool is empty'],
+    ['rejected', 'failed', 'dynamic workflow agent pool is empty'],
+    ['awaiting_confirm', 'awaiting_review', null], // parked again: a parked task stores no error
+    ['paused-by-a-later-version', 'failed', 'dynamic workflow config missing or invalid'],
+  ] as const
+  for (const [phase, status, summary] of GENERATE_PHASES)
+    test(`dispatch: stored phase='${phase}' is driven by the generate engine`, async () => {
+      const worktreePath = dispatchWorkspace()
+      const { taskId } = await seedDynamicTask(db, {
+        dw: { ...initialDwState(), phase: phase as DwState['phase'] },
+        config: ghostPool(),
+        worktreePath,
+        status: 'pending',
+      })
+      await runTask({ taskId, db, appHome: dirname(worktreePath) })
+      const row = (await readTaskFixtures(db, { id: taskId }))[0]
+      expect([row?.status, row?.errorSummary]).toEqual([status, summary])
+    })
+
   test("dispatch fail-fast: phase='executing' with the generation host snapshot → dw-phase-invariant", async () => {
     const worktreePath = dispatchWorkspace()
     const { taskId } = await seedDynamicTask(db, {
@@ -847,7 +884,7 @@ describe('RFC-167 — dynamic launch + runTask dispatch', () => {
     expect(row?.errorSummary).toBe('dw-phase-invariant')
   })
 
-  test('source locks: task orchestrator consumes the task-execution engine registry', () => {
+  test('source locks: task orchestrator consumes the one engine selection rule', () => {
     const nodeMechanics = WORKGROUP_HOST_SOURCE
     // RFC-408: the task control plane moved to engine/task/runTask.ts; the composition binds the
     // engine bodies and the dynamic-workflow persistence it reads.
@@ -863,9 +900,10 @@ describe('RFC-167 — dynamic launch + runTask dispatch', () => {
       )
       .join('\n')
     expect(orchestrator).toContain("task.subject.kind === 'workgroup'") // RFC-164 lock stays (RFC-217 G4: oracle form)
-    // RFC-332 T10: the three-way oracle now belongs to the task-execution
-    // registry. The scheduler mechanics bridge consumes the selected engine;
-    // it must not regain an inline workgroup/dynamic dispatch truth table.
+    // RFC-740: the three-way oracle is domain/taskEngineSelection.ts, shared
+    // with creation (RFC-332 T10 had it in the registry). The task control
+    // plane consumes the selected engine; it must not regain an inline
+    // workgroup/dynamic dispatch truth table.
     expect(orchestrator).toContain('resolveTaskEngineSelection(')
     expect(orchestrator).toContain('await ports.dynamicWorkflow.loadTask(taskId)')
     expect(orchestrator).toContain('return opts.dynamicWorkflow?.persistence')
@@ -877,21 +915,20 @@ describe('RFC-167 — dynamic launch + runTask dispatch', () => {
     expect(orchestrator).toContain("wgDispatch === 'dw-execute'")
     expect(orchestrator).toContain('runDynamicWorkflowGenerate(dynamicWorkflowPorts(), {')
     expect(orchestrator).toContain("'dw-phase-invariant'")
-    const enginesSrc = readFileSync(
+    const selectionSrc = readFileSync(
       resolve(
         import.meta.dir,
         '..',
         'src',
         'modules',
         'task-execution',
-        'engine',
-        'task',
-        'taskEngineRegistry.ts',
+        'domain',
+        'taskEngineSelection.ts',
       ),
       'utf8',
     )
-    expect(enginesSrc).toContain('deriveWorkgroupDispatch(')
-    expect(enginesSrc).toContain('workgroupLaunchMode(task.workgroupConfig?.launch)')
+    expect(selectionSrc).toContain('deriveWorkgroupDispatch(')
+    expect(selectionSrc).toContain('workgroupLaunchMode(task.workgroupConfig?.launch)')
     // Codex impl-gate P1: the generation run's iso delta is dropped, never
     // merged into the canonical worktree (abandon + skip merge-back).
     expect(nodeMechanics).toContain('req.discardWrites === true')
@@ -1062,6 +1099,9 @@ describe('RFC-167 — dw-confirm gate + save-as (HTTP)', () => {
       expect(swapped.nodes.map((n) => n.id)).toEqual(['p1'])
       expect(swapped.nodes[0]?.agentId).toBe((await getAgent(db, 'wg-planner'))?.id)
       expect((await loadWorkgroupTaskState(db, taskId)).dwState?.phase).toBe('executing')
+      // RFC-740 F4: the column keeps the engine the task was created with. Approval changes the phase and the
+      // snapshot only; run observation reads the generated graph by this value.
+      expect(row?.engineKind).toBe('dw-generate')
       const holders = (
         await db.select(nodeRunFixtureColumns(db)).from(nodeRuns).where(eq(nodeRuns.taskId, taskId))
       ).filter((r) => r.rerunCause === DW_GATE_CAUSE)

@@ -16,7 +16,7 @@ import {
 } from '@/platform/background/maintenanceTicker'
 import { createLogger } from '@/platform/logging/logger'
 import { FIXED_MAINTENANCE_JOB_SPECS, maintenanceJobSpec } from './maintenanceCatalog'
-import { parseMaintenanceJobPayload } from './maintenanceJobPayload'
+import { parseMaintenanceJobPayload, type MaintenanceJobPayload } from './maintenanceJobPayload'
 import type { MaintenanceWorkerDelta, MaintenanceWorkerEvent } from './maintenanceProtocol'
 import { startMaintenanceScheduleCoordinator, type CleanupSlot } from './maintenanceSchedule'
 import type { MaintenanceWorkerSupervisor } from './maintenanceWorkerSupervisor'
@@ -413,6 +413,81 @@ export function createMaintenanceService(options: MaintenanceServiceOptions): Ma
   }
 }
 
+type LifecycleScanScope = { readonly all: true } | { readonly since: number }
+
+interface MaintenancePayloadInput {
+  readonly config: Config
+  readonly sources: MaintenancePayloadSources
+  /** Only `lifecycleInvariants` reads it; undefined means the recent window. */
+  readonly lifecycleScope: LifecycleScanScope | undefined
+}
+
+type MaintenancePayloadBuilders = {
+  readonly [K in MaintenanceJobKey]: (
+    input: MaintenancePayloadInput,
+  ) => MaintenanceJobPayload<K> | Promise<MaintenanceJobPayload<K>>
+}
+
+/** How far back the hourly invariant scan looks; the boot scan covers everything. */
+const RECENT_LIFECYCLE_WINDOW_MS = 2 * 60 * 60_000
+
+const emptyPayload = () => ({})
+
+/**
+ * Which settings and live facts each job's payload is made of, for every job key: a new key without a row, or a row
+ * without a required field, does not compile. The lists are copied because the sources hand out read-only arrays.
+ */
+const MAINTENANCE_PAYLOAD_BUILDERS: MaintenancePayloadBuilders = {
+  worktreeGc: async ({ config, sources }) => ({
+    worktreeAutoGc: config.worktreeAutoGc,
+    ...(config.gitCloneTimeoutMs === undefined
+      ? {}
+      : { gitCloneTimeoutMs: config.gitCloneTimeoutMs }),
+    activeTaskIds: [...(await sources.activeTaskIds())],
+  }),
+  webhookDeliveryGc: ({ config }) => ({
+    bodyRetentionDays: config.webhookDeliveryBodyRetentionDays,
+    rowRetentionDays: config.webhookDeliveryRowRetentionDays,
+  }),
+  eventsArchive: ({ config }) => ({ eventsArchiveThresholds: config.eventsArchiveThresholds }),
+  retentionSweep: ({ config }) => ({
+    eventStreamRetentionDays: config.eventStreamRetentionDays,
+    webhookTriggerFiresRetentionDays: config.webhookTriggerFiresRetentionDays,
+  }),
+  taskArchive: ({ config }) => config.taskArchive,
+  backupPrune: ({ config }) => ({
+    retentionCount: config.backupRetentionCount,
+    retentionDays: config.backupRetentionDays,
+    maxTotalBytes: config.backupMaxTotalBytes,
+    protectedKeepCount: config.backupProtectedKeepCount,
+  }),
+  pluginGenerationGc: emptyPayload,
+  developmentUploadGc: emptyPayload,
+  developmentRetentionSweep: emptyPayload,
+  employeeInputGc: emptyPayload,
+  intentScratchGc: ({ config }) => ({
+    retentionHours: config.intentBuilderScratchRetentionHours ?? 24,
+  }),
+  tokenAuditGc: ({ config }) => ({ retentionDays: config.tokenAuditRetentionDays ?? 90 }),
+  workspaceRecovery: async ({ sources }) => ({
+    activeTaskIds: [...(await sources.activeTaskIds())],
+  }),
+  intentRecovery: async ({ sources }) => ({
+    activeIntentApplyJournalIds: [...(await sources.activeIntentApplyJournalIds())],
+    activeBundleApplyIds: [...(await sources.activeResourceBundleApplyIds())],
+    recoverTurnIds: [],
+    recoverTurns: false,
+  }),
+  lifecycleInvariants: ({ lifecycleScope }) => ({
+    scope: lifecycleScope ?? { since: Date.now() - RECENT_LIFECYCLE_WINDOW_MS },
+  }),
+  stuckTaskDetector: emptyPayload,
+  hostedObjectRecovery: emptyPayload,
+  // Never admitted any more: the key only keeps rows of an older version readable.
+  humanGateRecovery: emptyPayload,
+  walCheckpoint: emptyPayload,
+}
+
 // Only the passive facade may activate timers, admission and the Worker.
 function startMaintenanceService(
   options: MaintenanceServiceOptions,
@@ -519,68 +594,18 @@ function startMaintenanceService(
     onEvent: observeWorkerEvent,
   })
 
+  // Reads `currentConfig` at call time, so a saved setting applies to the next admission. `async` only matters
+  // for a builder that throws before it returns: the admission is rejected instead of the error escaping from
+  // `admit`. No builder does that today.
   const payloadFor = async (
     job: MaintenanceJobKey,
-    scope?: { all: true } | { since: number },
-  ): Promise<unknown> => {
-    const config = currentConfig
-    switch (job) {
-      case 'worktreeGc':
-        return {
-          worktreeAutoGc: config.worktreeAutoGc,
-          ...(config.gitCloneTimeoutMs === undefined
-            ? {}
-            : { gitCloneTimeoutMs: config.gitCloneTimeoutMs }),
-          activeTaskIds: await payloadSources.activeTaskIds(),
-        }
-      case 'workspaceRecovery':
-        return { activeTaskIds: await payloadSources.activeTaskIds() }
-      case 'webhookDeliveryGc':
-        return {
-          bodyRetentionDays: config.webhookDeliveryBodyRetentionDays,
-          rowRetentionDays: config.webhookDeliveryRowRetentionDays,
-        }
-      case 'eventsArchive':
-        return { eventsArchiveThresholds: config.eventsArchiveThresholds }
-      case 'retentionSweep':
-        return {
-          eventStreamRetentionDays: config.eventStreamRetentionDays,
-          webhookTriggerFiresRetentionDays: config.webhookTriggerFiresRetentionDays,
-        }
-      case 'taskArchive':
-        return config.taskArchive
-      case 'backupPrune':
-        return {
-          retentionCount: config.backupRetentionCount,
-          retentionDays: config.backupRetentionDays,
-          maxTotalBytes: config.backupMaxTotalBytes,
-          protectedKeepCount: config.backupProtectedKeepCount,
-        }
-      case 'pluginGenerationGc':
-      case 'developmentUploadGc':
-      case 'developmentRetentionSweep':
-      case 'employeeInputGc':
-      case 'hostedObjectRecovery':
-      case 'humanGateRecovery':
-      case 'walCheckpoint':
-        return {}
-      case 'intentScratchGc':
-        return { retentionHours: config.intentBuilderScratchRetentionHours ?? 24 }
-      case 'tokenAuditGc':
-        return { retentionDays: config.tokenAuditRetentionDays ?? 90 }
-      case 'intentRecovery':
-        return {
-          activeIntentApplyJournalIds: await payloadSources.activeIntentApplyJournalIds(),
-          activeBundleApplyIds: await payloadSources.activeResourceBundleApplyIds(),
-          recoverTurnIds: [],
-          recoverTurns: false,
-        }
-      case 'lifecycleInvariants':
-        return { scope: scope ?? { since: Date.now() - 2 * 60 * 60_000 } }
-      case 'stuckTaskDetector':
-        return {}
-    }
-  }
+    lifecycleScope?: LifecycleScanScope,
+  ): Promise<unknown> =>
+    MAINTENANCE_PAYLOAD_BUILDERS[job]({
+      config: currentConfig,
+      sources: payloadSources,
+      lifecycleScope,
+    })
 
   const admission = createMaintenanceAdmissionController({
     store,
@@ -655,7 +680,7 @@ function startMaintenanceService(
             jobClass: spec.class,
             slot: fixedSlot(spec.key, intervalMs, at),
             ...(spec.key === 'lifecycleInvariants'
-              ? { payload: payloadFor(spec.key, { since: at - 2 * 60 * 60_000 }) }
+              ? { payload: payloadFor(spec.key, { since: at - RECENT_LIFECYCLE_WINDOW_MS }) }
               : {}),
           })
         },

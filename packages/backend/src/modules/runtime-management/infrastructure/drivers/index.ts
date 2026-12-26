@@ -28,13 +28,13 @@ const DRIVERS: Record<RuntimeKind, RuntimeDriver> = {
  * Read/display paths that must survive a dirty row use `tryGetRuntimeDriver`.
  */
 export function getRuntimeDriver(kind: RuntimeKind): RuntimeDriver {
-  const driver = DRIVERS[kind]
-  if (driver === undefined) {
+  // Ask the closed set, not the table: DRIVERS is an object, so names like `__proto__` are present on it.
+  if (!isKnownRuntimeKind(kind)) {
     throw new Error(
       `unknown runtime kind '${String(kind)}' — no registered driver (RFC-282 决策 13)`,
     )
   }
-  return driver
+  return DRIVERS[kind]
 }
 
 /** Read/display-path lookup: null for an unknown kind so one dirty DB row

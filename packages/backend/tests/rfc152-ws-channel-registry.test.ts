@@ -13,12 +13,21 @@
 //      memories, repo-import bare (token-only),
 //   4. pathRe/parse round-trips (incl. task `?since` and %-decoding),
 //   5. the gatedSubscribe pipeline: hello first, ACL-bypass short-circuit is
-//      synchronous, gate=false / gate-throw ⇒ frame dropped.
+//      synchronous, gate=false / gate-throw ⇒ frame dropped,
+//   6. RFC-740 (design/RFC-740-closed-set-exhaustiveness-and-editor-fixes): the
+//      five gates that branch on the frame type check it exhaustively, and a
+//      frame from outside the union is decided as it was before that check.
 
 import { describe, expect, test } from 'bun:test'
 
 import type { ServerWebSocket } from 'bun'
-import type { ObservationWsMessage } from '@agent-workflow/shared'
+import type {
+  MemoryWsMessage,
+  ObservationWsMessage,
+  TasksListWsMessage,
+  WorkflowsWsMessage,
+  WorkgroupsWsMessage,
+} from '@agent-workflow/shared'
 import { buildActor, type Actor } from './helpers/auth/actor'
 import { createInMemoryDb } from './helpers/sqliteDatabase'
 import { testRealtimeTopics } from './helpers/realtimeTopics'
@@ -46,8 +55,10 @@ import {
   type RealtimeChannelKind,
   type RealtimeChannelParams,
 } from './helpers/realtimeWebSocketChannels'
+import type { RealtimeChannelAccess } from '../src/modules/runtime-management/public/participants'
 import {
   composeTestSqliteRealtimeRuntime,
+  STUB_REALTIME_CHANNELS,
   STUB_REALTIME_RUNTIME,
   stubRealtimeCredential,
 } from './helpers/realtimeRuntime'
@@ -736,5 +747,112 @@ describe('RFC-633 — /ws/observation frame routing', () => {
     expect(JSON.stringify(watcher.sent)).not.toContain('watcher-1')
     watcher.ws.data.unsubscribe()
     stranger.ws.data.unsubscribe()
+  })
+})
+
+/** Channel access that sees everything and records what it was asked. */
+function seeingAccess(visible = true): { channels: RealtimeChannelAccess; asked: string[] } {
+  const asked: string[] = []
+  return {
+    asked,
+    channels: {
+      ...STUB_REALTIME_CHANNELS,
+      canViewTask: async (_actor, taskId) => {
+        asked.push(`task:${taskId}`)
+        return visible
+      },
+      canViewResource: async (_actor, type, resourceId) => {
+        asked.push(`${type}:${resourceId}`)
+        return visible
+      },
+      canViewMemory: async () => {
+        asked.push('memory')
+        return visible
+      },
+      canViewStoredMemory: async (_authority, _actor, memoryId) => {
+        asked.push(`stored-memory:${memoryId}`)
+        return visible
+      },
+    },
+  }
+}
+const ctxOf = (role: 'admin' | 'user') => ({
+  actor: makeActor(role),
+  authority: TEST_DIRECT_AUTHORITY,
+  cache: new Map<string, boolean>(),
+})
+
+describe('RFC-740 — workflow frames for an ordinary user', () => {
+  test('workflow.created and workflow.updated: delivered for a workflow the user may see, withheld for one they may not', async () => {
+    const frames: WorkflowsWsMessage[] = [
+      { type: 'workflow.created', workflowId: 'W1', name: 'child', version: 1 },
+      {
+        type: 'workflow.updated',
+        workflowId: 'W1',
+        clientMutationId: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+        version: 2,
+        snapshotHash: '0'.repeat(64),
+        updatedAt: 1,
+      },
+    ]
+    for (const frame of frames) {
+      for (const visible of [true, false]) {
+        const { channels, asked } = seeingAccess(visible)
+        const gate = testChannelTable(channels).workflows.frameGate!
+        const label = `${frame.type}, visible: ${visible}`
+        expect(await gate(ctxOf('user'), frame, undefined), label).toBe(visible)
+        expect(asked, label).toEqual(['workflow:W1'])
+      }
+    }
+  })
+})
+
+// RFC-740 F7 — each of the five gates now ends in a compile-time exhaustiveness check. At run time a frame from outside
+// the union (only a cast can make one: both ends of a topic are typed in one process) keeps the decision it had before,
+// and the gate answers instead of throwing, because a throw would add a warning to the log.
+describe('RFC-740 — a frame outside the union keeps the decision it had', () => {
+  test('task list: dropped, without asking whether the task is visible', async () => {
+    const { channels, asked } = seeingAccess()
+    const gate = testChannelTable(channels)['tasks-list'].frameGate!
+    const frame = { type: 'task.future', taskId: 'T1' } as unknown as TasksListWsMessage
+    expect(await gate(ctxOf('user'), frame, undefined)).toBe(false)
+    expect(await gate(ctxOf('admin'), frame, undefined)).toBe(false)
+    expect(asked).toEqual([])
+  })
+
+  test('workflows: judged by the visibility of its workflow', async () => {
+    const frame = { type: 'workflow.future', workflowId: 'W1' } as unknown as WorkflowsWsMessage
+    for (const visible of [true, false]) {
+      const { channels, asked } = seeingAccess(visible)
+      const gate = testChannelTable(channels).workflows.frameGate!
+      const ctx = ctxOf('user')
+      expect(await gate(ctx, frame, undefined)).toBe(visible)
+      // Through the connection's cache, like created and updated: the second frame asks nothing.
+      expect(await gate(ctx, frame, undefined)).toBe(visible)
+      expect(asked).toEqual(['workflow:W1'])
+    }
+  })
+
+  test('workgroups: dropped, without asking whether the workgroup is visible', async () => {
+    const { channels, asked } = seeingAccess()
+    const gate = testChannelTable(channels).workgroups.frameGate!
+    const frame = { type: 'workgroup.future', workgroupId: 'G1' } as unknown as WorkgroupsWsMessage
+    expect(await gate(ctxOf('user'), frame, undefined)).toBe(false)
+    expect(asked).toEqual([])
+  })
+
+  test('memories: dropped, without asking whether the memory is visible', async () => {
+    const { channels, asked } = seeingAccess()
+    const gate = testChannelTable(channels).memories.frameGate!
+    const frame = { type: 'memory.future', memoryId: 'M1' } as unknown as MemoryWsMessage
+    expect(await gate(ctxOf('user'), frame, undefined)).toBe(false)
+    expect(asked).toEqual([])
+  })
+
+  test('run observation: goes to everyone on the channel', async () => {
+    const gate = testChannelTable().observation.frameGate!
+    const frame = { type: 'observation.future' } as unknown as ObservationWsMessage
+    expect(await gate(ctxOf('user'), frame, undefined)).toBe(true)
+    expect(observationFrameVisible(makeActor('user'), frame, undefined)).toBe(true)
   })
 })

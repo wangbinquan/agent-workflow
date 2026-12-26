@@ -45,6 +45,17 @@ describe('RFC-282 C2 — capability-driven dispatch', () => {
     )
   })
 
+  // RFC-740 F5 (design/RFC-740-closed-set-exhaustiveness-and-editor-fixes §4.2): the registry is an object, so these
+  // names are present on it; only the closed set of kinds decides which lookups are allowed.
+  test('names every object carries are not runtime kinds: execution lookup throws, display lookup is null', () => {
+    for (const name of ['__proto__', 'constructor', 'toString']) {
+      expect(() => getRuntimeDriver(name as RuntimeKind), name).toThrow(
+        `unknown runtime kind '${name}' — no registered driver (RFC-282 决策 13)`,
+      )
+      expect(tryGetRuntimeDriver(name), name).toBeNull()
+    }
+  })
+
   test('read/display lookup degrades to null instead of throwing (P2-1)', () => {
     expect(tryGetRuntimeDriver('made-up-runtime')).toBeNull()
     expect(tryGetRuntimeDriver(null)).toBeNull()

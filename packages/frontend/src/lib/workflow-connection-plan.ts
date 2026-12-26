@@ -12,7 +12,9 @@ import {
   CROSS_CLARIFY_OUT_TO_DESIGNER_PORT,
   CROSS_CLARIFY_OUT_TO_QUESTIONER_PORT,
   REVIEW_INPUT_PORT_NAME,
+  callWorkflowSelector,
   declaredPorts,
+  inputPortPolicyOf,
   isMultiDocReviewInput,
   isRegisteredKindString,
   isReviewableBodyKind,
@@ -21,7 +23,11 @@ import {
   resolveNodeAgent,
   tryHandlerForParsedKind,
   tryParseKind,
+  type DeclaredPorts,
+  type InputPortPolicy,
+  type NodeKindWithInputPolicy,
   type PortLookupAgent,
+  type WorkflowByRef,
   type WorkflowDefinition,
   type WorkflowEdge,
   type WorkflowNode,
@@ -49,12 +55,14 @@ export interface WorkflowPortRef {
 export interface WorkflowSemanticContext {
   agentsByName: Readonly<Record<string, PortLookupAgent | undefined>>
   inventoryRevision: string
+  /** A call-workflow node's ports live in its child definition; without this they read as empty. */
+  workflowByRef: WorkflowByRef
 }
 
 /** Build the immutable capability snapshot consumed by all semantic planners. */
 export function createWorkflowSemanticContext(
   agents: readonly (PortLookupAgent & { name: string; id: string })[],
-  inventoryRevision?: string,
+  workflowByRef: WorkflowByRef,
 ): WorkflowSemanticContext {
   const sorted = [...agents].sort((left, right) => left.name.localeCompare(right.name))
   const agentsByName: Record<string, PortLookupAgent> = {}
@@ -71,7 +79,8 @@ export function createWorkflowSemanticContext(
     // `agentsByName` temporarily to avoid a broad consumer rename.
     agentsByName[agent.id] = projected
   }
-  const derivedRevision = JSON.stringify(
+  // Agents only: a refreshed workflow list must not void a plan that is open in the dialog.
+  const inventoryRevision = JSON.stringify(
     sorted.map((agent) => [
       agent.name,
       agent.outputs ?? [],
@@ -82,7 +91,8 @@ export function createWorkflowSemanticContext(
   )
   return {
     agentsByName,
-    inventoryRevision: inventoryRevision ?? derivedRevision,
+    inventoryRevision,
+    workflowByRef,
   }
 }
 
@@ -453,39 +463,97 @@ function planReviewConnection(
   })
 }
 
+/** The declared ports of one node, with everything this context can resolve. */
+export function portsInContext(
+  node: WorkflowNode,
+  definition: WorkflowDefinition,
+  context: WorkflowSemanticContext,
+): DeclaredPorts {
+  return declaredPorts(node, definition, context.agentsByName, {
+    workflowByRef: context.workflowByRef,
+  })
+}
+
+/** How each 'declared' kind tells whether its declaration was resolved. */
+const DECLARATION_RESOLVED: Record<
+  NodeKindWithInputPolicy<'declared'>,
+  (node: WorkflowNode, context: WorkflowSemanticContext) => boolean
+> = {
+  'call-workflow': (node, context) => {
+    const child = context.workflowByRef(callWorkflowSelector(node))
+    return child !== null && child !== 'forbidden'
+  },
+}
+
+/**
+ * The fixed ports an ordinary connection may land on. The clarify kinds have none: their system
+ * ports are wired by typed channel requests.
+ */
+const FIXED_INPUT_PORTS: Record<NodeKindWithInputPolicy<'fixed'>, readonly string[]> = {
+  review: [REVIEW_INPUT_PORT_NAME],
+  clarify: [],
+  'clarify-cross-agent': [],
+}
+
+/**
+ * 'open': any name; 'unresolved': closed, but the declaration is not at hand; an array: the closed
+ * names (possibly none).
+ */
+export type InputPortChoices = 'open' | 'unresolved' | readonly string[]
+
+export function inputPortChoices(
+  node: WorkflowNode,
+  definition: WorkflowDefinition,
+  context: WorkflowSemanticContext,
+): InputPortChoices {
+  switch (inputPortPolicyOf(node.kind)) {
+    case 'edge-named':
+      return 'open'
+    case 'declared': {
+      const resolved = DECLARATION_RESOLVED[node.kind as NodeKindWithInputPolicy<'declared'>]
+      if (!resolved(node, context)) return 'unresolved'
+      return portsInContext(node, definition, context).dataInputs.map((port) => port.name)
+    }
+    case 'fixed':
+      return FIXED_INPUT_PORTS[node.kind as NodeKindWithInputPolicy<'fixed'>]
+    case 'none':
+      return []
+  }
+}
+
+/** Default among closed ports: free and same-named, then the first free, then same-named, then the first. */
+export function preferredClosedPort(
+  names: readonly string[],
+  wired: readonly string[],
+  desired: string,
+): string | undefined {
+  const free = names.filter((name) => !wired.includes(name))
+  if (free.includes(desired)) return desired
+  return free[0] ?? (names.includes(desired) ? desired : names[0])
+}
+
+/**
+ * Names only, like the backend validator. The `kind` on a call-workflow port is a launch-form input
+ * kind (`text`, `files`, …), not a port kind, so comparing it with the source would reject legal edges.
+ */
 function genericCompatibility(
   definition: WorkflowDefinition,
-  source: WorkflowPortRef,
   targetNode: WorkflowNode,
   targetPortName: string,
   context: WorkflowSemanticContext,
 ): ConnectionCompatibility {
-  if (targetNode.kind === 'agent-single' || targetNode.kind === 'output') return 'compatible'
-  // RFC-354: a wrapper parameter has no declared kind of its own (the port
-  // table derives it from this very edge), so any source is acceptable — the
-  // inner consumer's kind check happens on the boundary edge, and the fan-out
-  // shard port's list-ness is the validator's `wrapper-fanout-shard-source-must-be-list`.
-  if (
-    targetNode.kind === 'wrapper-git' ||
-    targetNode.kind === 'wrapper-loop' ||
-    targetNode.kind === 'wrapper-fanout'
-  ) {
-    return 'compatible'
-  }
-  const targetPort = declaredPorts(targetNode, definition, context.agentsByName).dataInputs.find(
-    (port) => port.name === targetPortName,
-  )
-  if (targetPort === undefined) return 'unknown'
-  const sourceNode = nodeById(definition, source.nodeId)
-  if (sourceNode === undefined) return 'unknown'
-  const sourcePort = declaredPorts(sourceNode, definition, context.agentsByName).dataOutputs.find(
-    (port) => port.name === source.portName,
-  )
-  if (sourcePort?.kind === undefined || targetPort.kind === undefined) return 'unknown'
-  const sourceKind = tryParseKind(sourcePort.kind)
-  const targetKind = tryParseKind(targetPort.kind)
-  if (sourceKind === null || targetKind === null) return 'incompatible'
-  return kindsEqual(sourceKind, targetKind) ? 'compatible' : 'incompatible'
+  const choices = inputPortChoices(targetNode, definition, context)
+  if (choices === 'open') return 'compatible'
+  if (choices === 'unresolved') return 'unknown'
+  return choices.includes(targetPortName) ? 'compatible' : 'incompatible'
+}
+
+/** Whether an ordinary data edge may land at all; review has its own planner. */
+const ACCEPTS_GENERIC_INBOUND: Record<InputPortPolicy, boolean> = {
+  'edge-named': true,
+  declared: true,
+  fixed: false,
+  none: false,
 }
 
 function combineCompatibility(
@@ -508,17 +576,7 @@ function targetCompatibility(
     if (target.portName !== REVIEW_INPUT_PORT_NAME) return 'incompatible'
     return reviewSourceCompatibility(definition, source, context).compatibility
   }
-  // RFC-354: wrapper-git / wrapper-loop take parameters through ordinary
-  // inbound edges (the target port name IS the parameter name), so they are
-  // generic targets like an agent — only kinds with no inbound data stay out.
-  if (
-    targetNode.kind === 'input' ||
-    targetNode.kind === 'clarify' ||
-    targetNode.kind === 'clarify-cross-agent'
-  ) {
-    return 'incompatible'
-  }
-  return genericCompatibility(definition, source, targetNode, target.portName, context)
+  return genericCompatibility(definition, targetNode, target.portName, context)
 }
 
 function sourceKindCompatibility(
@@ -537,7 +595,7 @@ function sourceKindCompatibility(
     if (agent === undefined) return 'unknown'
     if (!(agent.outputs ?? []).includes(source.portName)) return 'incompatible'
   }
-  const declared = declaredPorts(sourceNode, definition, context.agentsByName).dataOutputs.find(
+  const declared = portsInContext(sourceNode, definition, context).dataOutputs.find(
     (port) => port.name === source.portName,
   )
   if (declared?.kind === undefined) return 'unknown'
@@ -596,11 +654,7 @@ function planGenericConnection(
   if (targetNode.kind === 'review') {
     return planReviewConnection(definition, request, targetNode, context)
   }
-  if (
-    targetNode.kind === 'input' ||
-    targetNode.kind === 'clarify' ||
-    targetNode.kind === 'clarify-cross-agent'
-  ) {
+  if (!ACCEPTS_GENERIC_INBOUND[inputPortPolicyOf(targetNode.kind)]) {
     return blocked(
       'connection-target-unsupported',
       `Node kind '${targetNode.kind}' does not accept generic inbound data.`,
@@ -679,13 +733,7 @@ function planGenericConnection(
           : {}),
       },
     ],
-    compatibility: genericCompatibility(
-      definition,
-      request.source,
-      targetNode,
-      target.portName,
-      context,
-    ),
+    compatibility: genericCompatibility(definition, targetNode, target.portName, context),
     preview,
     warnings,
   })
@@ -860,7 +908,7 @@ function declaredSourceKind(
 ): string | undefined {
   const sourceNode = nodeById(definition, source.nodeId)
   if (sourceNode === undefined) return undefined
-  return declaredPorts(sourceNode, definition, context.agentsByName).dataOutputs.find(
+  return portsInContext(sourceNode, definition, context).dataOutputs.find(
     (port) => port.name === source.portName,
   )?.kind
 }
@@ -1072,11 +1120,9 @@ function planFanoutBoundaryOutput(
     // RFC-223 (PR-3a impl-gate H3): resolve id-first (fail closed on a stamped miss).
     const agent = resolveNodeAgent(innerNode, context.agentsByName)
     if (agent !== undefined) {
-      const promoted = declaredPorts(
-        checked.wrapper,
-        definition,
-        context.agentsByName,
-      ).dataOutputs.find((port) => port.name === request.port.portName)
+      const promoted = portsInContext(checked.wrapper, definition, context).dataOutputs.find(
+        (port) => port.name === request.port.portName,
+      )
       const expectedWrapperPort =
         agent.outputWrapperPortNames?.[request.innerEndpoint.portName] ??
         request.innerEndpoint.portName
@@ -1157,8 +1203,8 @@ export function isWorkflowEdgeInsertable(
   const parents = edgeInsertionParents(definition)
   if (parents.has(sourceNode.id) || parents.has(targetNode.id)) return false
 
-  const sourcePorts = declaredPorts(sourceNode, definition, context.agentsByName)
-  const targetPorts = declaredPorts(targetNode, definition, context.agentsByName)
+  const sourcePorts = portsInContext(sourceNode, definition, context)
+  const targetPorts = portsInContext(targetNode, definition, context)
   if (sourcePorts.systemOutputs.some((port) => port.name === edge.source.portName)) return false
   if (targetPorts.systemInputs.some((port) => port.name === edge.target.portName)) return false
   const sourceKind = sourcePorts.dataOutputs.find(
@@ -1224,7 +1270,7 @@ export function planWorkflowEdgeInsertion(
     ...base,
     edges: [...base.edges, ...inbound.addEdges],
   }
-  const outputPorts = declaredPorts(node, intermediate, context.agentsByName).dataOutputs
+  const outputPorts = portsInContext(node, intermediate, context).dataOutputs
   let outbound: Extract<ConnectionPlan, { ok: true }> | null = null
   for (const output of outputPorts) {
     const target =

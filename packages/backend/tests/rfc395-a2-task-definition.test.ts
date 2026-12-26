@@ -25,7 +25,7 @@ import {
   type WorkflowDefinition,
   type WorkgroupRuntimeConfig,
 } from '@agent-workflow/shared'
-import { resolveTaskEngineSelection } from '@/modules/task-execution/engine/task/taskEngineRegistry'
+import { resolveTaskEngineSelection } from '@/modules/task-execution/domain/taskEngineSelection'
 import { DrizzleDynamicWorkflowPersistence } from '@/modules/task-execution/infrastructure/dynamicWorkflowPersistence'
 import { createTaskDefinitionWriteParticipantInTx } from '@/modules/task-execution/infrastructure/taskDefinitionWriteParticipant'
 import { DrizzleTaskEngineApplicationPersistence } from '@/modules/task-execution/infrastructure/taskEngineApplicationPersistence'

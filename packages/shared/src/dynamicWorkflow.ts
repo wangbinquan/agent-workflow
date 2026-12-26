@@ -96,6 +96,13 @@ export function parseDwState(raw: unknown): DwState | null {
 /** Which engine drives a workgroup task (RFC-167 §3 three-way dispatch). */
 export type WorkgroupDispatch = 'turn-engine' | 'dw-generate' | 'dw-execute'
 
+const DISPATCH_OF_PHASE = {
+  generating: 'dw-generate',
+  awaiting_confirm: 'dw-generate',
+  executing: 'dw-execute',
+  rejected: 'dw-generate',
+} as const satisfies Readonly<Record<DynamicWorkflowPhase, WorkgroupDispatch>>
+
 /**
  * Single dispatch oracle for workgroup tasks: leader_worker / free_collab run
  * the round engine; a dynamic_workflow task runs the GENERATE engine until its
@@ -109,8 +116,14 @@ export function deriveWorkgroupDispatch(
   mode: WorkgroupMode,
   dwPhase: DynamicWorkflowPhase | null | undefined,
 ): WorkgroupDispatch {
-  if (mode !== 'dynamic_workflow') return 'turn-engine'
-  return dwPhase === 'executing' ? 'dw-execute' : 'dw-generate'
+  switch (mode) {
+    case 'leader_worker':
+    case 'free_collab':
+      return 'turn-engine'
+    case 'dynamic_workflow':
+      // A missing phase stays with the generate engine: only an explicit 'executing' runs the graph.
+      return dwPhase == null ? 'dw-generate' : DISPATCH_OF_PHASE[dwPhase]
+  }
 }
 
 /** One declared input on a generated node: local `port` fed by an upstream port. */

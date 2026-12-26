@@ -14,7 +14,11 @@ import {
 function node(value: Record<string, unknown>): WorkflowNode {
   return value as unknown as WorkflowNode
 }
-const context: WorkflowSemanticContext = { agentsByName: {}, inventoryRevision: 'inventory-1' }
+const context: WorkflowSemanticContext = {
+  agentsByName: {},
+  inventoryRevision: 'inventory-1',
+  workflowByRef: () => null,
+}
 const def: WorkflowDefinition = {
   $schema_version: 4,
   inputs: [],

@@ -21,7 +21,7 @@ import { CLARIFY_QUERY_KEYS } from '@/lib/query-keys'
 import type { QueryKey } from '@tanstack/react-query'
 import type { TaskActorRole, TaskWsMessage } from '@agent-workflow/shared'
 import { WS_PATHS } from '@agent-workflow/shared'
-import { useWsInvalidation, type WsInvalidationRules } from './useWsInvalidation'
+import { NO_REFRESH, useWsInvalidation, type WsInvalidationRules } from './useWsInvalidation'
 
 export interface UseClarifyWsOpts {
   /** Task id of the currently-loaded clarify round, or null while pending. */
@@ -70,6 +70,32 @@ const RULES: WsInvalidationRules<TaskWsMessage, UseClarifyWsOpts> = {
   'cross-clarify.created': (_msg, ctx) => clarifySurface(ctx),
   'cross-clarify.answered': (_msg, ctx) => clarifySurface(ctx),
   'cross-clarify.rejected': (_msg, ctx) => clarifySurface(ctx),
+  // RFC-740: this page shows clarify rounds only; none of the other frames of the task
+  // channel refreshes it.
+  // The workgroup room is not on this page.
+  'wg.message.created': NO_REFRESH,
+  'wg.assignment.updated': NO_REFRESH,
+  'wg.gate.updated': NO_REFRESH,
+  // Known gap: a round still open when the task is done or canceled, or when clarification is
+  // switched off in a workgroup, is closed without a clarify frame, and the page keeps showing
+  // it as waiting for an answer until something else refreshes it
+  // (docs/audit-backlog.md, "澄清页：任务结束或工作组关闭澄清后，页面仍显示这一轮在等回答").
+  // A refetch on the frames below would not close it. task.status and task.done are sent before
+  // the round is closed. The node.status of the round's own run follows the closing when the task
+  // is done, but precedes it when the task is canceled, and is not sent when the last human member
+  // is taken out of the workgroup.
+  'task.status': NO_REFRESH,
+  'task.done': NO_REFRESH,
+  'node.status': NO_REFRESH,
+  // The output of a running node is not on this page.
+  'node.event': NO_REFRESH,
+  // Reviews are not on this page.
+  'review.created': NO_REFRESH,
+  'review.decision_made': NO_REFRESH,
+  'review.comment_added': NO_REFRESH,
+  'review.comment_deleted': NO_REFRESH,
+  'review.comment_updated': NO_REFRESH,
+  'review.selection_changed': NO_REFRESH,
 }
 
 export function useClarifyWs(opts: UseClarifyWsOpts): void {

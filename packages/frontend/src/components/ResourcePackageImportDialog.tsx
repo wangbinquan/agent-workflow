@@ -41,6 +41,10 @@ import { Segmented } from '@/components/Segmented'
 import { Select } from '@/components/Select'
 import { StatusChip } from '@/components/StatusChip'
 import { UserPicker } from '@/components/UserPicker'
+import {
+  RESOURCE_PACKAGE_QUERY_KEYS,
+  RESOURCE_PACKAGE_SURFACES,
+} from '@/lib/resource-package-surfaces'
 import { stableStringify } from '@/lib/stable-stringify'
 
 // RFC-286 F3：requirements 在 wire 上必填（shared 单源）；本常量只服务
@@ -54,15 +58,6 @@ const EMPTY_REQUIREMENTS: PackageRequirements = {
   mcpKinds: [],
   humanMembers: [],
 }
-
-const RESOURCE_PACKAGE_COLLECTION_KEYS = [
-  ['agents'],
-  ['skills'],
-  ['mcps'],
-  ['plugins'],
-  ['workflows'],
-  ['workgroups'],
-] as const
 
 type Phase = 'pick' | 'previewing' | 'decide' | 'committing' | 'done'
 type CommitRecovery = 'retry' | 'repreview' | null
@@ -107,32 +102,6 @@ function secretRefKey(ref: PackageSecretRef): string {
 
 function secretIsRequired(ref: PackageSecretRef): boolean {
   return ref.field === 'config.url' || ref.field === 'spec'
-}
-
-function openImportedRoot(
-  navigate: ReturnType<typeof useNavigate>,
-  root: NonNullable<PackageImportReceipt['root']>,
-): void {
-  switch (root.resourceType) {
-    case 'agent':
-      void navigate({ to: '/agents/$id', params: { id: root.resourceId } })
-      break
-    case 'skill':
-      void navigate({ to: '/skills/$id', params: { id: root.resourceId } })
-      break
-    case 'mcp':
-      void navigate({ to: '/mcps/$id', params: { id: root.resourceId } })
-      break
-    case 'plugin':
-      void navigate({ to: '/plugins/$id', params: { id: root.resourceId } })
-      break
-    case 'workflow':
-      void navigate({ to: '/workflows/$id', params: { id: root.resourceId } })
-      break
-    case 'workgroup':
-      void navigate({ to: '/workgroups/$id', params: { id: root.resourceId } })
-      break
-  }
 }
 
 /**
@@ -710,7 +679,7 @@ export const ResourcePackageImportPanel = forwardRef<
     commitPendingRef.current = true
     const generation = requestGenerationRef.current
     const releaseBusy = beginCommitBusy?.()
-    let autoOpenRoot: NonNullable<PackageImportReceipt['root']> | null = null
+    let autoOpen: (() => void) | null = null
     setError(null)
     setPhase('committing')
     try {
@@ -751,7 +720,7 @@ export const ResourcePackageImportPanel = forwardRef<
       setReceipt(out)
       updateCommitRecovery(null)
       setPhase('done')
-      for (const queryKey of RESOURCE_PACKAGE_COLLECTION_KEYS) {
+      for (const queryKey of RESOURCE_PACKAGE_QUERY_KEYS) {
         void qc.invalidateQueries({ queryKey: [...queryKey] })
       }
       onImported?.(out)
@@ -761,7 +730,9 @@ export const ResourcePackageImportPanel = forwardRef<
         out.root.resourceType !== props.expectedRootType &&
         (out.skippedSecrets?.length ?? 0) === 0
       ) {
-        autoOpenRoot = out.root
+        const { resourceType, resourceId } = out.root
+        const open = RESOURCE_PACKAGE_SURFACES[resourceType].open
+        if (open !== null) autoOpen = () => open(navigate, resourceId)
       }
     } catch (nextError) {
       if (!mountedRef.current || requestGenerationRef.current !== generation) return
@@ -772,23 +743,29 @@ export const ResourcePackageImportPanel = forwardRef<
       commitPendingRef.current = false
       releaseBusy?.()
     }
-    if (
-      autoOpenRoot !== null &&
-      mountedRef.current &&
-      requestGenerationRef.current === generation
-    ) {
+    if (autoOpen !== null && mountedRef.current && requestGenerationRef.current === generation) {
       // The panel's passive dirty effect is too late for TanStack Router's
       // synchronous blocker. Give split routes a same-tick handshake after the
       // busy token is released; routes with another dirty creation draft keep
       // the receipt visible instead of discarding that draft.
       onDirtyChange?.(false)
-      if (props.prepareAutoOpen?.() !== false) openImportedRoot(navigate, autoOpenRoot)
+      if (props.prepareAutoOpen?.() !== false) autoOpen()
     }
   }
 
   const reusedCount = Object.values(decisions).filter(
     (decision) => decision.action === 'reuse',
   ).length
+
+  const importedRoot = receipt?.root
+  const openRoot =
+    importedRoot === undefined ? null : RESOURCE_PACKAGE_SURFACES[importedRoot.resourceType].open
+  // `applied` never lists a reused root; without an "open" button the report
+  // would not name it at all.
+  const reusedRootWithoutPage =
+    importedRoot !== undefined && openRoot === null && importedRoot.action === 'reuse'
+      ? importedRoot
+      : null
 
   return (
     <div
@@ -890,11 +867,16 @@ export const ResourcePackageImportPanel = forwardRef<
               title={t('resourcePackage.rootMismatchTitle')}
               testid="package-import-root-mismatch"
             >
-              {t('resourcePackage.rootMismatchBody', {
-                expected: t(`resourcePackage.type.${props.expectedRootType}`),
-                actual: t(`resourcePackage.type.${preview.root.type}`),
-                name: preview.root.name,
-              })}
+              {t(
+                RESOURCE_PACKAGE_SURFACES[preview.root.type].open === null
+                  ? 'resourcePackage.rootMismatchNoPageBody'
+                  : 'resourcePackage.rootMismatchBody',
+                {
+                  expected: t(`resourcePackage.type.${props.expectedRootType}`),
+                  actual: t(`resourcePackage.type.${preview.root.type}`),
+                  name: preview.root.name,
+                },
+              )}
             </NoticeBanner>
           ) : null}
           {visibleRequirements.length > 0 ? (
@@ -1221,7 +1203,7 @@ export const ResourcePackageImportPanel = forwardRef<
               reused: reusedCount,
             })}
           </NoticeBanner>
-          {receipt.applied.length > 0 ? (
+          {receipt.applied.length > 0 || reusedRootWithoutPage !== null ? (
             <ul className="resource-package-import-flow__summary">
               {receipt.applied.map((applied) => (
                 <li key={applied.opId}>
@@ -1229,6 +1211,12 @@ export const ResourcePackageImportPanel = forwardRef<
                   {t(`resourcePackage.appliedAction.${applied.action}`)}
                 </li>
               ))}
+              {reusedRootWithoutPage !== null ? (
+                <li>
+                  {t(`resourcePackage.type.${reusedRootWithoutPage.resourceType}`)} ·{' '}
+                  {reusedRootWithoutPage.name} · {t('resourcePackage.rootReused')}
+                </li>
+              ) : null}
             </ul>
           ) : null}
           {(receipt.skippedSecrets?.length ?? 0) > 0 ? (
@@ -1251,14 +1239,14 @@ export const ResourcePackageImportPanel = forwardRef<
             </NoticeBanner>
           ) : null}
           <div className="form-actions">
-            {receipt.root !== undefined ? (
+            {importedRoot !== undefined && openRoot !== null ? (
               <button
                 type="button"
                 className="btn btn--primary"
-                onClick={() => openImportedRoot(navigate, receipt.root!)}
+                onClick={() => openRoot(navigate, importedRoot.resourceId)}
                 data-testid="package-import-open-root"
               >
-                {t('resourcePackage.openImportedRoot', { name: receipt.root.name })}
+                {t('resourcePackage.openImportedRoot', { name: importedRoot.name })}
               </button>
             ) : null}
             <button type="button" className="btn" onClick={reset}>

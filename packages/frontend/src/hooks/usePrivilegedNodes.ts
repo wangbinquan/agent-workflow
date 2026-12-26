@@ -48,6 +48,8 @@ export interface PrivilegedNodeAccess extends PrivilegedNodeGrants {
   isProtectedKind: (kind: string) => boolean
   /** 定义里全部受保护节点的 id。画布用它做 draggable / deletable / 连线判定。 */
   protectedNodeIds: (definition: WorkflowDefinition) => Set<string>
+  /** Which permission this node kind lacks, as display text; `null` = usable. */
+  protectedKindReason: (kind: string) => string | null
   /** palette 条目的置灰理由；`null` = 可用。 */
   paletteDisabledReason: (item: PaletteItem) => string | null
 }
@@ -63,18 +65,20 @@ export function privilegedNodeAccessOf(
     return null
   }
   const isProtectedKind = (kind: string): boolean => grantOf(kind) === false
+  const protectedKindReason = (kind: string): string | null =>
+    isProtectedKind(kind)
+      ? t('editor.nodePicker.requiresPermission', {
+          permission: PRIVILEGED_NODE_KINDS[kind as PrivilegedNodeKind],
+        })
+      : null
   return {
     ...grants,
     lens: { scripts: !grants.canAuthorScripts, codeHost: !grants.canAuthorCodeHost },
     isProtectedKind,
     protectedNodeIds: (definition) =>
       new Set(definition.nodes.filter((node) => isProtectedKind(node.kind)).map((node) => node.id)),
-    paletteDisabledReason: (item) =>
-      isProtectedKind(item.kind)
-        ? t('editor.nodePicker.requiresPermission', {
-            permission: PRIVILEGED_NODE_KINDS[item.kind as PrivilegedNodeKind],
-          })
-        : null,
+    protectedKindReason,
+    paletteDisabledReason: (item) => protectedKindReason(item.kind),
   }
 }
 

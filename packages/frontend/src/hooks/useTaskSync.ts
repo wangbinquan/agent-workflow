@@ -17,7 +17,7 @@ import { WS_PATHS } from '@agent-workflow/shared'
 import { CLARIFY_QUERY_KEYS, REVIEW_QUERY_KEYS, TASK_QUERY_KEYS } from '@/lib/query-keys'
 import { workgroupRoomKey } from '@/lib/workgroup-room'
 import { taskChildrenQueryKey } from './useTaskChildren'
-import { useWsInvalidation, type WsInvalidationRules } from './useWsInvalidation'
+import { NO_REFRESH, useWsInvalidation, type WsInvalidationRules } from './useWsInvalidation'
 
 /**
  * The task-detail WS → react-query invalidation table, as a pure function of
@@ -56,6 +56,12 @@ export function buildTaskSyncRules(taskId: string | null): WsInvalidationRules<T
     REVIEW_QUERY_KEYS.list(),
     REVIEW_QUERY_KEYS.pendingCount(),
     REVIEW_QUERY_KEYS.rounds(nodeRunId),
+  ]
+  // The detail carries the comments of the first document only; a multi-document
+  // review reads those of every other document with the version body.
+  const reviewCommentKeys = (nodeRunId: string): QueryKey[] => [
+    ...reviewKeys(nodeRunId),
+    REVIEW_QUERY_KEYS.versionBodies(nodeRunId),
   ]
   // RFC-023: clarify.* events — the task-detail page may have the
   // per-session detail open; the /clarify list + the sidebar badge both
@@ -121,8 +127,9 @@ export function buildTaskSyncRules(taskId: string | null): WsInvalidationRules<T
       TASK_QUERY_KEYS.detail(taskId),
       TASK_QUERY_KEYS.nodeRuns(taskId),
     ],
-    'review.comment_added': (msg) => reviewKeys(msg.nodeRunId),
-    'review.comment_deleted': (msg) => reviewKeys(msg.nodeRunId),
+    'review.comment_added': (msg) => reviewCommentKeys(msg.nodeRunId),
+    'review.comment_deleted': (msg) => reviewCommentKeys(msg.nodeRunId),
+    'review.comment_updated': (msg) => reviewCommentKeys(msg.nodeRunId),
     // RFC-079: a multi-document item's accepted/not_accepted choice changed
     // in another tab — refresh the detail so the left-rail chips + the
     // approve gate stay in sync.
@@ -160,6 +167,11 @@ export function buildTaskSyncRules(taskId: string | null): WsInvalidationRules<T
       TASK_QUERY_KEYS.nodeRuns(taskId),
       TASK_QUERY_KEYS.clarifyDirectives(taskId),
     ],
+    // Known gap: the centralized answer pane of the task page does not pick up a draft
+    // someone else saved until something else refreshes it (docs/audit-backlog.md).
+    'clarify.draft.updated': NO_REFRESH,
+    // The follow-up state is shown on the clarify detail page only; useClarifyWs refreshes it.
+    'clarify.followup.updated': NO_REFRESH,
   }
   return rules
 }

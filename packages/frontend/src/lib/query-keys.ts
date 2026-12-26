@@ -51,6 +51,8 @@ export const REVIEW_QUERY_KEYS = {
   list: (): QueryKey => ['reviews', 'list'],
   pendingCount: (): QueryKey => ['reviews', 'pending-count'],
   rounds: (nodeRunId: string): QueryKey => ['reviews', 'rounds', nodeRunId],
+  /** 前缀：这份评审里单独按文档版本取的正文与评论，不止一份。 */
+  versionBodies: (nodeRunId: string): QueryKey => ['reviews', 'version-body', nodeRunId],
 } as const
 
 export const CLARIFY_QUERY_KEYS = {

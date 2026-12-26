@@ -425,6 +425,44 @@ const PORT_DERIVERS = {
 } as const satisfies Record<NodeKind, (ctx: DeriverCtx) => DeclaredPorts>
 
 /**
+ * Who decides the names of a node's input ports. An empty `declaredPorts().dataInputs` does not say
+ * it: it may mean "any name is fine" or "the declaration was not resolved this time".
+ *  - 'edge-named': the inbound edge's target.portName IS the port; any name is legal;
+ *  - 'declared'  : a closed set that comes from a declaration; unresolved means unknown;
+ *  - 'fixed'     : ports the framework prescribes;
+ *  - 'none'      : takes no input.
+ */
+export type InputPortPolicy = 'edge-named' | 'declared' | 'fixed' | 'none'
+
+const INPUT_PORT_POLICY = {
+  'agent-single': 'edge-named', // prompt variables
+  input: 'none',
+  output: 'edge-named',
+  'wrapper-git': 'edge-named', // wrapper parameters are their inbound edges (RFC-354)
+  'wrapper-loop': 'edge-named',
+  'wrapper-fanout': 'edge-named',
+  review: 'fixed',
+  clarify: 'fixed',
+  'clarify-cross-agent': 'fixed',
+  // The child definition's `inputs[]`: a name outside it is always rejected by the validator.
+  'call-workflow': 'declared',
+  'call-workgroup': 'edge-named', // {{port}} variables of the goalTemplate
+  script: 'edge-named', // `AW_PORT_*` variables
+  'code-host-call': 'edge-named', // {{port}} variables of the parameter templates
+  'code-round': 'none',
+} as const satisfies Record<NodeKind, InputPortPolicy>
+
+/** The node kinds of one policy: a surface with its own rule for them keeps that table exhaustive too. */
+export type NodeKindWithInputPolicy<P extends InputPortPolicy> = {
+  [K in NodeKind]: (typeof INPUT_PORT_POLICY)[K] extends P ? K : never
+}[NodeKind]
+
+/** An unknown kind in a damaged or outdated snapshot is 'none', as tolerant as `declaredPorts`. */
+export function inputPortPolicyOf(kind: string): InputPortPolicy {
+  return Object.hasOwn(INPUT_PORT_POLICY, kind) ? INPUT_PORT_POLICY[kind as NodeKind] : 'none'
+}
+
+/**
  * THE port declaration for one node. Pure over (node fields, agent set,
  * neighbor nodes) — no edges consulted; edge tolerance stays at call sites.
  */

@@ -3419,6 +3419,8 @@ export const enUS: Resources = {
     rootMismatchTitle: 'This package creates a different resource type',
     rootMismatchBody:
       'You opened the {{expected}} creator, but this package root is {{actual}} “{{name}}”. After import, the root opens automatically unless the credential report needs your attention.',
+    rootMismatchNoPageBody:
+      'You opened the {{expected}} creator, but this package root is {{actual}} “{{name}}”. This type has no page of its own; check the result in the import report.',
     openImportedRoot: 'Open {{name}}',
     permissionBlockedTitle: 'You cannot import this resource',
     permissionBlockedBody: 'Missing permissions: {{permissions}}',
@@ -3469,11 +3471,13 @@ export const enUS: Resources = {
       plugin: 'Plugin',
       workflow: 'Workflow',
       workgroup: 'Workgroup',
+      capability_template: 'Capability template',
     },
     appliedAction: {
       create: 'created',
       update: 'updated',
     },
+    rootReused: 'reused',
     action: {
       new: 'Create new',
       reuse: 'Reuse existing',
@@ -6062,6 +6066,13 @@ export const enUS: Resources = {
       inserted: 'Inserted {{node}} on connection {{edge}}.',
       replaces: 'This replaces edge(s): {{edges}}',
       incomplete: 'Choose both endpoints to preview compatibility.',
+      declaredPortsUnresolved:
+        'The called workflow is not selected, not visible, or still loading, so its inputs cannot be listed yet.',
+      declaredPortsEmpty: 'The called workflow declares no inputs.',
+      replacedEdgeGone:
+        'This edge no longer exists; it may have been deleted elsewhere. Close this dialog and connect again.',
+      insertTargetPortUndeclared:
+        'This edge lands on the input “{{port}}”, which the called workflow does not declare. Correct it in the edge inspector first.',
       compatibility: {
         compatible: 'Compatible',
         incompatible: 'Incompatible',

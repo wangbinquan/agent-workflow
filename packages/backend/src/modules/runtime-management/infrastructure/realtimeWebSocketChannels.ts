@@ -274,8 +274,12 @@ function extractTaskIdFromListMessage(msg: TasksListWsMessage): string | null {
       return typeof (msg as unknown as { taskId?: string }).taskId === 'string'
         ? (msg as unknown as { taskId: string }).taskId
         : null
-    default:
+    default: {
+      // RFC-740: a frame type added to the union must say which task it is about, or that it is about none.
+      const _exhaustive: never = msg
+      void _exhaustive
       return null
+    }
   }
 }
 
@@ -473,7 +477,13 @@ export function buildRealtimeWebSocketChannels(input: {
           if (visibleFromAudience !== null) return visibleFromAudience
           return cached === true
         }
-        return cachedWorkflowVisible(channels, ctx, msg.workflowId)
+        if (msg.type === 'workflow.created' || msg.type === 'workflow.updated') {
+          return cachedWorkflowVisible(channels, ctx, msg.workflowId)
+        }
+        // RFC-740: a frame type added to the union must choose its cache handling above. Nothing publishes one from
+        // outside the union; such a frame is still judged by its workflow, as before.
+        const _exhaustive: never = msg
+        return cachedWorkflowVisible(channels, ctx, (_exhaustive as WorkflowsWsMessage).workflowId)
       },
     },
     workgroups: {
@@ -510,7 +520,10 @@ export function buildRealtimeWebSocketChannels(input: {
         if (msg.type === 'workgroup.created' || msg.type === 'workgroup.updated') {
           return cachedWorkgroupVisible(channels, ctx, msg.workgroupId)
         }
-        // Runtime defence in addition to the discriminated-union compile net:
+        // RFC-740: a frame type added to the union must choose its cache handling above.
+        const _exhaustive: never = msg
+        void _exhaustive
+        // Runtime defence in addition to the compile check:
         // an unrecognised future frame must never inherit an allow path.
         return false
       },
@@ -587,10 +600,13 @@ export function buildRealtimeWebSocketChannels(input: {
           }
           case 'memory.superseded':
             return false
-          default:
-            // Future variants without an explicit contract drop — safer than
-            // leaking by accident (mirrors the unknown-shape default above).
+          default: {
+            // RFC-740: a frame type added to the union must state its contract above. At run time a frame
+            // outside the union drops (mirrors the unknown-shape default above).
+            const _exhaustive: never = msg
+            void _exhaustive
             return false
+          }
         }
       },
     },
@@ -776,6 +792,19 @@ export function observationFrameVisible(
   msg: ObservationWsMessage,
   context: ObservationBroadcastContext | undefined,
 ): boolean {
-  if (msg.type !== 'observation.job') return true
-  return context?.kind === 'observation.job-watchers' && context.userIds.has(actor.user.id)
+  switch (msg.type) {
+    case 'observation.job':
+      return context?.kind === 'observation.job-watchers' && context.userIds.has(actor.user.id)
+    case 'observation.changed':
+    case 'observation.backfill':
+    case 'observation.lag':
+      return true
+    default: {
+      // RFC-740: a frame type added to the union must say who receives it. Nothing publishes one from outside the
+      // union; such a frame still goes to everyone on the channel, as before.
+      const _exhaustive: never = msg
+      void _exhaustive
+      return true
+    }
+  }
 }

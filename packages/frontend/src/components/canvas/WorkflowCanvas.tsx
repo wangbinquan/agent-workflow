@@ -58,6 +58,7 @@ import {
   CODE_HOST_ACTION_DEFS,
   CODE_HOST_METHODS,
   declaredPorts,
+  inputPortPolicyOf,
   isCodeHostAction,
   isClarifyAskingNode,
   isUnsupportedBinding,
@@ -154,10 +155,12 @@ import {
 } from '../../lib/workflow-placement'
 import {
   createWorkflowSemanticContext,
+  inputPortChoices,
   isWorkflowEdgeInsertable,
   planWorkflowConnection,
   planWorkflowEdgeInsertion,
   type ConnectionRequest,
+  type WorkflowSemanticContext,
 } from '../../lib/workflow-connection-plan'
 import { applyWorkflowTransition, type WorkflowTransition } from '../../lib/workflow-transition'
 import {
@@ -483,9 +486,17 @@ function CanvasInner({
   // RFC-270 — the single privileged-node judgement for this canvas: palette
   // grey-out, node drag/delete, edge wiring and the drag-stop ancestry guard
   // all read it, so they cannot drift into a half-open combination.
-  const { paletteDisabledReason, protectedNodeIds, lens: privilegedLens } = usePrivilegedNodes()
+  const {
+    paletteDisabledReason,
+    protectedKindReason,
+    protectedNodeIds,
+    lens: privilegedLens,
+  } = usePrivilegedNodes()
   const protectedIds = useMemo(() => protectedNodeIds(definition), [definition, protectedNodeIds])
-  const semanticContext = useMemo(() => createWorkflowSemanticContext(agents ?? []), [agents])
+  const semanticContext = useMemo(
+    () => createWorkflowSemanticContext(agents ?? [], workflowByRef),
+    [agents, workflowByRef],
+  )
   const validationProjection = useMemo(
     () => projectWorkflowValidationIssues(definition, validationIssues),
     [definition, validationIssues],
@@ -535,10 +546,12 @@ function CanvasInner({
       }
       // RFC-270（Codex 实现门 P2）—— 特权节点的**中央守卫**。
       //
-      // 这是画布上唯一调用 `onChange` 的地方，所以判据放这一处就覆盖了全部编辑
-      // 入口：EdgeInspector 改端口名 / 重连 / 删边、Connect Next、
-      // ConnectionDialog、右键菜单的删除与 wrap / decompose、复制粘贴与
-      // 「再来一个」——以及下一个还没写出来的入口。只在 xyflow 的 `draggable` /
+      // 这是画布上唯一调用 `onChange` 的地方，所以判据放这一处就覆盖了画布自己的
+      // 全部编辑入口：Connect Next 与重连（ConnectionDialog）、在边上插入步骤、
+      // 右键菜单的删除与 wrap / decompose、复制粘贴与「再来一个」——以及下一个还没
+      // 写出来的入口。EdgeInspector / NodeInspector 不在其中：它们的 onChange 由
+      // 编辑页直接接到草稿上，不经过这里，所以 EdgeInspector 改端口名自己先判
+      // `protectedKindReason`。只在 xyflow 的 `draggable` /
       // `deletable` / `isValidConnection` 与 palette 上设卡的话，那些自定义入口
       // 条条都是绕过口，后果是本地做得成、自动保存吃 403。
       //
@@ -2514,6 +2527,14 @@ function CanvasInner({
       const permissionReason = paletteDisabledReason(item)
       if (permissionReason !== null) return permissionReason
       if (nodePickerIntent?.kind !== 'insert-edge') return null
+      const targetReason = edgeInsertionTargetDisabledReason(
+        definition,
+        nodePickerIntent.edgeId,
+        semanticContext,
+        protectedKindReason,
+        t,
+      )
+      if (targetReason !== null) return targetReason
       const candidate = makeEdgeInsertionCandidate(item, nodePickerIntent.edgeId, false)
       if (candidate === null) return t('canvas.placementUnavailable')
       const plan = planWorkflowEdgeInsertion(
@@ -2529,6 +2550,7 @@ function CanvasInner({
       makeEdgeInsertionCandidate,
       nodePickerIntent,
       paletteDisabledReason,
+      protectedKindReason,
       semanticContext,
       t,
     ],
@@ -3412,7 +3434,8 @@ function CanvasInner({
       <ConnectionDialog
         open={connectionSourceNodeId !== null}
         definition={definition}
-        agents={agents ?? []}
+        semanticContext={semanticContext}
+        targetDisabledReason={protectedKindReason}
         sourceNodeId={connectionSourceNodeId ?? ''}
         sourcePortName={
           connectionReplaceEdgeId === null
@@ -3991,9 +4014,37 @@ export function lockPrivilegedFlowEdges(edges: Edge[], protectedIds: ReadonlySet
   return edges.map((edge) => (protectedIds.has(edge.target) ? { ...edge, deletable: false } : edge))
 }
 
+/**
+ * Why no step at all can be inserted into this edge; null when the candidate decides. The step's
+ * output takes over the old edge's end, so a target that cannot take it rules out every candidate,
+ * and the reason has to name the target. Permission first, then the closed port set.
+ */
+export function edgeInsertionTargetDisabledReason(
+  definition: WorkflowDefinition,
+  edgeId: string,
+  context: WorkflowSemanticContext,
+  protectedKindReason: (kind: string) => string | null,
+  t: (key: string, options?: Record<string, unknown>) => string,
+): string | null {
+  const target = definition.edges.find((edge) => edge.id === edgeId)?.target
+  const targetNode = definition.nodes.find((node) => node.id === target?.nodeId)
+  if (target === undefined || targetNode === undefined) return null
+  const permissionReason = protectedKindReason(targetNode.kind)
+  if (permissionReason !== null) return permissionReason
+  if (inputPortPolicyOf(targetNode.kind) !== 'declared') return null
+  const choices = inputPortChoices(targetNode, definition, context)
+  if (choices === 'unresolved') return t('editor.connectionDialog.declaredPortsUnresolved')
+  if (choices === 'open') return null
+  // Without declared inputs there is no name the edge inspector could correct it to.
+  if (choices.length === 0) return t('editor.connectionDialog.declaredPortsEmpty')
+  return choices.includes(target.portName)
+    ? null
+    : t('editor.connectionDialog.insertTargetPortUndeclared', { port: target.portName })
+}
+
 function workflowInsertableEdgeIds(
   definition: WorkflowDefinition,
-  context: ReturnType<typeof createWorkflowSemanticContext>,
+  context: WorkflowSemanticContext,
 ): Set<string> {
   const ids = new Set<string>()
   for (const edge of definition.edges) {

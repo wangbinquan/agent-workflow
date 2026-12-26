@@ -166,6 +166,9 @@ export function MultiDocReviewView({
     queryFn: ({ signal }) =>
       api.get(`/api/reviews/${nodeRunId}/versions/${activeDocId}`, undefined, signal),
     enabled: !isFirst && activeDocId !== '',
+    // A reviewer from outside the task gets no live frames: polling is all that shows them
+    // other people's comments here. The comments of a historical round are frozen.
+    refetchInterval: historicalMode ? false : 8000,
   })
   const activeBody = isFirst ? detail.data?.currentBody : selectedDoc.data?.body
   const activeComments = useMemo<ReviewComment[]>(

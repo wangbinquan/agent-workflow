@@ -12,11 +12,13 @@
 import {
   collectNodeReferenceClosure,
   declaredPorts,
+  inputPortPolicyOf,
   isWrapperKind,
   pruneDeletedNodeReferences,
   pruneWorkflowPortReferences,
   reviewApprovedPortName,
   rewriteWorkflowPortReferences,
+  type NodeKindWithInputPolicy,
   type WorkflowDefinition,
   type WorkflowEdge,
   type WorkflowNode,
@@ -35,6 +37,8 @@ import type {
   WorkflowSemanticContext,
 } from './workflow-connection-plan'
 import {
+  inputPortChoices,
+  portsInContext,
   readShardSourcePort,
   workflowConnectionDefinitionRevision,
 } from './workflow-connection-plan'
@@ -70,29 +74,69 @@ export interface WorkflowTransitionResult {
   warnings: WorkflowTransitionWarning[]
 }
 
+/** Why an edge's target port cannot be renamed; null when it can. The inspector picks its text by it. */
+export type EdgeTargetPortRenameBlock = 'fixed' | 'declaration-unresolved'
+
 /**
  * Fixed/system/boundary targets cannot be renamed from EdgeInspector. RFC-354:
  * an edge-declared port — an agent input, an output node's port, a wrapper's
- * parameter — is renamed by renaming the edge's target port.
+ * parameter — is renamed by renaming the edge's target port. A declared port
+ * set (call-workflow) can only be moved within, so it has to be resolved.
  */
+export function edgeTargetPortRenameBlock(
+  definition: WorkflowDefinition,
+  edge: WorkflowEdge,
+  context: WorkflowSemanticContext,
+): EdgeTargetPortRenameBlock | null {
+  const targetNode = definition.nodes.find((node) => node.id === edge.target.nodeId)
+  if (targetNode === undefined || edge.boundary !== undefined) return 'fixed'
+  const systemInput = portsInContext(targetNode, definition, context).systemInputs.some(
+    (port) => port.name === edge.target.portName,
+  )
+  if (systemInput) return 'fixed'
+  switch (inputPortPolicyOf(targetNode.kind)) {
+    case 'edge-named':
+      return null
+    case 'declared':
+      return inputPortChoices(targetNode, definition, context) === 'unresolved'
+        ? 'declaration-unresolved'
+        : null
+    case 'fixed':
+    case 'none':
+      return 'fixed'
+  }
+}
+
 export function isEdgeTargetPortRenameable(
   definition: WorkflowDefinition,
   edge: WorkflowEdge,
   context: WorkflowSemanticContext,
 ): boolean {
-  const targetNode = definition.nodes.find((node) => node.id === edge.target.nodeId)
-  if (targetNode === undefined || edge.boundary !== undefined) return false
-  const systemInput = declaredPorts(targetNode, definition, context.agentsByName).systemInputs.some(
-    (port) => port.name === edge.target.portName,
-  )
-  if (systemInput) return false
-  return (
-    targetNode.kind === 'agent-single' ||
-    targetNode.kind === 'output' ||
-    targetNode.kind === 'wrapper-fanout' ||
-    targetNode.kind === 'wrapper-git' ||
-    targetNode.kind === 'wrapper-loop'
-  )
+  return edgeTargetPortRenameBlock(definition, edge, context) === null
+}
+
+/** What moves together with a renamed target port. */
+type TargetPortRenameScope = 'this-edge' | 'whole-port' | 'wrapper-parameter'
+
+const EDGE_NAMED_RENAME_SCOPE: Record<
+  NodeKindWithInputPolicy<'edge-named'>,
+  TargetPortRenameScope
+> = {
+  'agent-single': 'this-edge',
+  'call-workgroup': 'this-edge',
+  script: 'this-edge',
+  'code-host-call': 'this-edge',
+  output: 'whole-port',
+  'wrapper-git': 'wrapper-parameter',
+  'wrapper-loop': 'wrapper-parameter',
+  'wrapper-fanout': 'wrapper-parameter',
+}
+
+/** Only for a renameable target, whose policy is 'edge-named' or 'declared'. */
+function targetPortRenameScope(kind: string): TargetPortRenameScope {
+  return inputPortPolicyOf(kind) === 'edge-named'
+    ? EDGE_NAMED_RENAME_SCOPE[kind as NodeKindWithInputPolicy<'edge-named'>]
+    : 'this-edge'
 }
 
 function applyConnectionNodePatches(
@@ -144,6 +188,12 @@ function reviewPortRenames(
   return renames
 }
 
+/**
+ * Reads the ports WITHOUT the child-workflow resolver, on purpose. Without it a call-workflow node
+ * declares no outputs here, so none can disappear and its downstream edges stay for the validator
+ * to report. With it, pointing the node at another child (or at one that does not resolve) would
+ * silently drop every downstream edge the new child does not declare.
+ */
 function disappearedOutputPorts(
   before: WorkflowDefinition,
   after: WorkflowDefinition,
@@ -277,6 +327,49 @@ function reconcileRemovalAndReferences(
   return { next: staged, warnings }
 }
 
+/** Added edges that replace themselves on the input they already land on. */
+function edgesKeepingTheirInput(
+  previous: WorkflowDefinition,
+  plan: SuccessfulConnectionPlan,
+): Set<string> {
+  const removed = previous.edges.filter((edge) => plan.removeEdgeIds.includes(edge.id))
+  return new Set(
+    plan.addEdges
+      .filter((added) =>
+        removed.some(
+          (edge) =>
+            edge.id === added.id &&
+            edge.target.nodeId === added.target.nodeId &&
+            edge.target.portName === added.target.portName,
+        ),
+      )
+      .map((edge) => edge.id),
+  )
+}
+
+/**
+ * The order of `edges` is data: a task joins the values of an input fed by several edges in that
+ * order. An edge that keeps its input therefore keeps its place; any other added edge brings the
+ * newest value and goes last.
+ */
+function withAddedEdges(
+  previous: WorkflowDefinition,
+  surviving: readonly WorkflowEdge[],
+  added: readonly WorkflowEdge[],
+  keepingInput: ReadonlySet<string>,
+): WorkflowEdge[] {
+  const place = new Map(previous.edges.map((edge, index) => [edge.id, index] as const))
+  const edges = [...surviving]
+  for (const edge of added) {
+    if (!keepingInput.has(edge.id)) continue
+    const own = place.get(edge.id)!
+    const next = edges.findIndex((other) => place.get(other.id)! > own)
+    edges.splice(next === -1 ? edges.length : next, 0, { ...edge })
+  }
+  for (const edge of added) if (!keepingInput.has(edge.id)) edges.push({ ...edge })
+  return edges
+}
+
 function applyConnectionTransition(
   previous: WorkflowDefinition,
   plan: SuccessfulConnectionPlan,
@@ -344,10 +437,17 @@ function applyConnectionTransition(
           nodes: [...removal.next.nodes, ...addNodes.map((node) => ({ ...node }))],
         }
   staged = applyConnectionNodePatches(staged, plan.nodePatches)
-  staged = { ...staged, edges: [...staged.edges, ...plan.addEdges.map((edge) => ({ ...edge }))] }
+  const keepingInput = edgesKeepingTheirInput(previous, plan)
+  staged = {
+    ...staged,
+    edges: withAddedEdges(previous, staged.edges, plan.addEdges, keepingInput),
+  }
 
   const metaByEdgeId = new Map(plan.connectionMeta.map((meta) => [meta.edgeId, meta]))
   for (const plannedEdge of plan.addEdges) {
+    // Adds no port: the sync below would take the output port it shares with another edge for a
+    // name collision and move it to a new one.
+    if (keepingInput.has(plannedEdge.id)) continue
     const meta = metaByEdgeId.get(plannedEdge.id)
     const currentEdge = staged.edges.find((edge) => edge.id === plannedEdge.id)
     if (meta === undefined || currentEdge === undefined) continue
@@ -435,91 +535,116 @@ function renameTargetPortCandidate(
     }
   }
 
+  const choices = inputPortChoices(targetNode, previous, context)
+  if (typeof choices !== 'string' && !choices.includes(portName)) {
+    return {
+      next: previous,
+      warnings: [
+        {
+          code: 'edge-target-port-rename-blocked',
+          message: 'The target node does not declare an input with that name.',
+        },
+      ],
+    }
+  }
+
   let nodes = previous.nodes
   let edges = previous.edges
-  if (targetNode.kind === 'agent-single') {
-    edges = previous.edges.map((candidate) =>
-      candidate.id === edge.id
-        ? { ...candidate, target: { ...candidate.target, portName } }
-        : candidate,
-    )
-  } else if (targetNode.kind === 'output') {
-    // RFC-354: the port IS the edge set landing on that name — every edge on
-    // the old name moves together; a name another edge already uses is taken.
-    if (
-      previous.edges.some(
-        (candidate) =>
-          candidate.target.nodeId === targetNode.id && candidate.target.portName === portName,
+  const scope = targetPortRenameScope(targetNode.kind)
+  switch (scope) {
+    case 'this-edge': {
+      edges = previous.edges.map((candidate) =>
+        candidate.id === edge.id
+          ? { ...candidate, target: { ...candidate.target, portName } }
+          : candidate,
       )
-    ) {
-      return {
-        next: previous,
-        warnings: [
-          {
-            code: 'edge-target-port-conflict',
-            message: 'The output node already uses that port name.',
-          },
-        ],
-      }
+      break
     }
-    edges = previous.edges.map((candidate) =>
-      candidate.target.nodeId === targetNode.id &&
-      candidate.target.portName === edge.target.portName
-        ? { ...candidate, target: { ...candidate.target, portName } }
-        : candidate,
-    )
-  } else if (isWrapperKind(targetNode.kind)) {
-    // RFC-354: a wrapper parameter is declared by its inbound edge; renaming it
-    // moves the parameter edge(s), the `wrapper-input` hand-off edges sourced
-    // from it, and — for a fan-out — the `shardSourcePort` pointer.
-    if (
-      previous.edges.some(
-        (candidate) =>
-          candidate.boundary === undefined &&
-          candidate.target.nodeId === targetNode.id &&
-          candidate.target.portName === portName,
-      )
-    ) {
-      return {
-        next: previous,
-        warnings: [
-          {
-            code: 'edge-target-port-conflict',
-            message: 'The wrapper already declares a parameter with that name.',
-          },
-        ],
-      }
-    }
-    if (
-      targetNode.kind === 'wrapper-fanout' &&
-      readShardSourcePort(targetNode) === edge.target.portName
-    ) {
-      nodes = previous.nodes.map((node) =>
-        node.id === targetNode.id
-          ? ({
-              ...(node as Record<string, unknown>),
-              shardSourcePort: portName,
-            } as unknown as WorkflowNode)
-          : node,
-      )
-    }
-    edges = previous.edges.map((candidate) => {
+    case 'whole-port': {
+      // RFC-354: the port IS the edge set landing on that name — every edge on
+      // the old name moves together; a name another edge already uses is taken.
       if (
-        candidate.boundary === undefined &&
+        previous.edges.some(
+          (candidate) =>
+            candidate.target.nodeId === targetNode.id && candidate.target.portName === portName,
+        )
+      ) {
+        return {
+          next: previous,
+          warnings: [
+            {
+              code: 'edge-target-port-conflict',
+              message: 'The output node already uses that port name.',
+            },
+          ],
+        }
+      }
+      edges = previous.edges.map((candidate) =>
         candidate.target.nodeId === targetNode.id &&
         candidate.target.portName === edge.target.portName
+          ? { ...candidate, target: { ...candidate.target, portName } }
+          : candidate,
+      )
+      break
+    }
+    case 'wrapper-parameter': {
+      // RFC-354: a wrapper parameter is declared by its inbound edge; renaming it
+      // moves the parameter edge(s), the `wrapper-input` hand-off edges sourced
+      // from it, and — for a fan-out — the `shardSourcePort` pointer.
+      if (
+        previous.edges.some(
+          (candidate) =>
+            candidate.boundary === undefined &&
+            candidate.target.nodeId === targetNode.id &&
+            candidate.target.portName === portName,
+        )
       ) {
-        return { ...candidate, target: { ...candidate.target, portName } }
+        return {
+          next: previous,
+          warnings: [
+            {
+              code: 'edge-target-port-conflict',
+              message: 'The wrapper already declares a parameter with that name.',
+            },
+          ],
+        }
       }
       if (
-        candidate.boundary === 'wrapper-input' &&
-        candidate.source.nodeId === targetNode.id &&
-        candidate.source.portName === edge.target.portName
+        targetNode.kind === 'wrapper-fanout' &&
+        readShardSourcePort(targetNode) === edge.target.portName
       ) {
-        return { ...candidate, source: { ...candidate.source, portName } }
+        nodes = previous.nodes.map((node) =>
+          node.id === targetNode.id
+            ? ({
+                ...(node as Record<string, unknown>),
+                shardSourcePort: portName,
+              } as unknown as WorkflowNode)
+            : node,
+        )
       }
-      return candidate
-    })
+      edges = previous.edges.map((candidate) => {
+        if (
+          candidate.boundary === undefined &&
+          candidate.target.nodeId === targetNode.id &&
+          candidate.target.portName === edge.target.portName
+        ) {
+          return { ...candidate, target: { ...candidate.target, portName } }
+        }
+        if (
+          candidate.boundary === 'wrapper-input' &&
+          candidate.source.nodeId === targetNode.id &&
+          candidate.source.portName === edge.target.portName
+        ) {
+          return { ...candidate, source: { ...candidate.source, portName } }
+        }
+        return candidate
+      })
+      break
+    }
+    default: {
+      const _exhaustive: never = scope
+      return _exhaustive
+    }
   }
   return { next: { ...previous, nodes, edges }, warnings: [] }
 }

@@ -384,7 +384,7 @@ test(
         'row.workgroupConfig?.runtime.config',
       ],
       [
-        'modules/task-execution/engine/task/taskEngineRegistry.ts',
+        'modules/task-execution/domain/taskEngineSelection.ts',
         'workgroupLaunchMode(task.workgroupConfig?.launch)',
       ],
       // RFC-682: the list and detail projections moved verbatim into the read adapter.

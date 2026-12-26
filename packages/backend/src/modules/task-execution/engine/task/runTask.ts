@@ -17,10 +17,11 @@ import {
 import { DW_ORCHESTRATOR_NODE_ID } from '../../domain/dynamicWorkflowOrchestrator'
 import { exactOwnerMatches } from '../../domain/ownership'
 import { taskEngineOutcomeFromScope, type TaskScopeOutcome } from '../../domain/taskEngine'
+import { resolveTaskEngineSelection } from '../../domain/taskEngineSelection'
 import { buildScopeUpstreams, findScopeCycle } from '../scope/dagGraph'
 import { DagTaskEngine } from './dag/dagTaskEngine'
 import { DynamicWorkflowTaskEngine } from './dynamicWorkflowTaskEngine'
-import { ClosedTaskEngineRegistry, resolveTaskEngineSelection } from './taskEngineRegistry'
+import { ClosedTaskEngineRegistry } from './taskEngineRegistry'
 import { failTaskRun, settleTaskScopeOutcome } from './taskSettlement'
 import { WorkgroupTaskEngine } from './workgroupTaskEngine'
 
@@ -289,9 +290,9 @@ export async function runTask<Admission>(ports: TaskRunPorts<Admission>): Promis
     // DAG frontier (design §4). The host snapshot's nodes exist only as mint
     // anchors + clarify wiring; runScope/deriveFrontier must not see them.
     // RFC-167: dynamic_workflow workgroups are the exception — their dispatch
-    // follows the dw phase. RFC-243 §1.2: the decision itself now lives in
-    // the executor engine registry (resolveTaskEngine — same oracle, extracted
-    // verbatim); this file keeps consuming it. RFC-217 T2: the phase lives in
+    // follows the dw phase. RFC-740: the decision itself is
+    // domain/taskEngineSelection.ts, the one rule creation asks too; this
+    // file keeps consuming it. RFC-217 T2: the phase lives in
     // workgroup_task_state (an unknown mode still routes to the turn engine,
     // which fails with its own precise config diagnostics).
     const dynamicWorkflowSnapshot =

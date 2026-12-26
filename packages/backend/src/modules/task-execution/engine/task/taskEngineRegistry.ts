@@ -1,11 +1,3 @@
-import {
-  workgroupLaunchMode,
-  type TaskWorkgroupConfig,
-  deriveWorkgroupDispatch,
-  type DynamicWorkflowPhase,
-  type WorkgroupDispatch,
-} from '@agent-workflow/shared'
-import type { TaskSubject } from '../../domain/taskSubject'
 import type { TaskEngine } from '../../application/ports/taskEngine'
 import { TASK_ENGINE_KINDS, type TaskEngineKind } from '../../domain/taskEngine'
 
@@ -28,27 +20,4 @@ export class ClosedTaskEngineRegistry {
   resolve(kind: TaskEngineKind): TaskEngine {
     return this.engines[kind]
   }
-}
-
-export interface ResolvedTaskEngine {
-  readonly engine: TaskEngineKind
-  readonly wgDispatch: WorkgroupDispatch | null
-}
-
-export function resolveTaskEngineSelection(
-  task: { readonly subject: TaskSubject; readonly workgroupConfig?: TaskWorkgroupConfig | null },
-  dwPhase: DynamicWorkflowPhase | null,
-): ResolvedTaskEngine {
-  if (task.subject.kind !== 'workgroup') return { engine: 'dag', wgDispatch: null }
-  const wgDispatch = deriveWorkgroupDispatch(
-    workgroupLaunchMode(task.workgroupConfig?.launch) ?? 'leader_worker',
-    dwPhase,
-  )
-  const engine: TaskEngineKind =
-    wgDispatch === 'dw-generate'
-      ? 'dw-generate'
-      : wgDispatch === 'turn-engine'
-        ? 'workgroup-turns'
-        : 'dag'
-  return { engine, wgDispatch }
 }

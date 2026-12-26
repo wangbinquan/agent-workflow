@@ -16,9 +16,15 @@ import { resolve } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import {
   planWorkflowConnection,
+  workflowConnectionDefinitionRevision,
+  type ConnectionRequest,
   type WorkflowSemanticContext,
 } from '../src/lib/workflow-connection-plan'
-import { applyWorkflowTransition } from '../src/lib/workflow-transition'
+import {
+  applyWorkflowTransition,
+  edgeTargetPortRenameBlock,
+  isEdgeTargetPortRenameable,
+} from '../src/lib/workflow-transition'
 
 function node(value: Record<string, unknown>): WorkflowNode {
   return value as unknown as WorkflowNode
@@ -46,7 +52,7 @@ function context(
   agentsByName: WorkflowSemanticContext['agentsByName'] = {},
   inventoryRevision = 'inventory-1',
 ): WorkflowSemanticContext {
-  return { agentsByName, inventoryRevision }
+  return { agentsByName, inventoryRevision, workflowByRef: () => null }
 }
 
 function readNode(def: WorkflowDefinition, id: string): Record<string, unknown> {
@@ -649,5 +655,496 @@ describe('RFC-354 — the reconciler carries no v5 PortRef write', () => {
     expect(src).not.toMatch(/\bports\s*:/)
     expect(src).not.toMatch(/\binputs\s*:\s*patch/)
     expect(src).not.toMatch(/set-review-input-source|set-output-ports|set-fanout-inputs/)
+  })
+})
+
+// RFC-740 F2 (design/RFC-740-closed-set-exhaustiveness-and-editor-fixes, §1.5): these four kinds
+// were not renameable. Allowing the rename without saying HOW would hand back an unchanged copy of
+// the definition, which the inspector takes for a successful edit — so the edges are compared.
+describe('RFC-740 — renaming the target port of script / code-host / workgroup / workflow calls', () => {
+  function childWorkflow(inputs: string[], outputs: string[]): WorkflowDefinition {
+    return {
+      $schema_version: 6,
+      inputs: inputs.map((key) => ({ kind: 'text' as const, key, label: key })),
+      nodes: [agent('worker'), node({ id: 'result', kind: 'output' })],
+      edges: outputs.map((portName) => ({
+        id: `returns-${portName}`,
+        source: { nodeId: 'worker', portName },
+        target: { nodeId: 'result', portName },
+      })),
+    }
+  }
+  const resolving: WorkflowSemanticContext = {
+    ...context(),
+    workflowByRef: (ref) => {
+      if (ref.id === 'wf-child') return childWorkflow(['requirement', 'notes'], ['report'])
+      if (ref.id === 'wf-other') return childWorkflow(['requirement'], ['summary'])
+      if (ref.id === 'wf-hidden') return 'forbidden'
+      return null
+    },
+  }
+  const TARGETS: Array<[string, Record<string, unknown>]> = [
+    ['script', {}],
+    ['code-host-call', {}],
+    ['call-workgroup', {}],
+    ['call-workflow', { workflowId: 'wf-child' }],
+  ]
+
+  const selected: WorkflowEdge = {
+    id: 'selected',
+    source: { nodeId: 'a', portName: 'doc' },
+    target: { nodeId: 'target', portName: 'doc' },
+  }
+  const samePort: WorkflowEdge = {
+    id: 'same-port',
+    source: { nodeId: 'b', portName: 'doc' },
+    target: { nodeId: 'target', portName: 'doc' },
+  }
+  const elsewhere: WorkflowEdge = {
+    id: 'elsewhere',
+    source: { nodeId: 'a', portName: 'doc' },
+    target: { nodeId: 'b', portName: 'doc' },
+  }
+
+  function wiredTo(kind: string, extra: Record<string, unknown>): WorkflowDefinition {
+    return definition(
+      [agent('a'), agent('b'), node({ id: 'target', kind, ...extra })],
+      [selected, samePort, elsewhere],
+    )
+  }
+
+  function rename(start: WorkflowDefinition, edgeId: string, portName: string) {
+    return applyWorkflowTransition(
+      start,
+      { kind: 'rename-edge-target-port', edgeId, portName },
+      resolving,
+    )
+  }
+
+  test.each(TARGETS)('%s: the port name of that one edge really changes', (kind, extra) => {
+    const result = rename(wiredTo(kind, extra), 'selected', 'requirement')
+    expect(result.warnings).toEqual([])
+    expect(result.next.edges).toEqual([
+      {
+        id: 'selected',
+        source: { nodeId: 'a', portName: 'doc' },
+        target: { nodeId: 'target', portName: 'requirement' },
+      },
+      samePort,
+      elsewhere,
+    ])
+  })
+
+  test('call-workflow: an edge moves between the declared inputs', () => {
+    const first = rename(
+      wiredTo('call-workflow', { workflowId: 'wf-child' }),
+      'selected',
+      'requirement',
+    )
+    const second = rename(first.next, 'selected', 'notes')
+    expect(second.warnings).toEqual([])
+    expect(second.next.edges.map((edge) => [edge.id, edge.target.portName])).toEqual([
+      ['selected', 'notes'],
+      ['same-port', 'doc'],
+      ['elsewhere', 'doc'],
+    ])
+  })
+
+  test.each([
+    ['a name its child does not declare', 'wf-child', 'undeclared'],
+    ['any name while its child is not resolved', 'wf-missing', 'requirement'],
+    ['any name while its child is not visible', 'wf-hidden', 'requirement'],
+  ])('call-workflow refuses %s and returns the same definition', (_label, workflowId, name) => {
+    const start = wiredTo('call-workflow', { workflowId })
+    const result = rename(start, 'selected', name)
+    expect(result.next).toBe(start)
+    expect(result.warnings).toEqual([
+      expect.objectContaining({ code: 'edge-target-port-rename-blocked' }),
+    ])
+  })
+
+  test.each(TARGETS)('%s inside a wrapper: its boundary edge stays fixed', (kind, extra) => {
+    const handoff: WorkflowEdge = {
+      id: 'handoff',
+      source: { nodeId: 'git', portName: 'spec' },
+      target: { nodeId: 'target', portName: 'doc' },
+      boundary: 'wrapper-input',
+    }
+    const start = definition(
+      [
+        agent('a'),
+        node({ id: 'target', kind, ...extra }),
+        node({ id: 'git', kind: 'wrapper-git', nodeIds: ['target'] }),
+      ],
+      [
+        {
+          id: 'parameter',
+          source: { nodeId: 'a', portName: 'spec' },
+          target: { nodeId: 'git', portName: 'spec' },
+        },
+        handoff,
+      ],
+    )
+    expect(edgeTargetPortRenameBlock(start, handoff, resolving)).toBe('fixed')
+    const result = rename(start, 'handoff', 'requirement')
+    expect(result.next).toBe(start)
+    expect(result.warnings).toEqual([
+      expect.objectContaining({ code: 'edge-target-port-rename-blocked' }),
+    ])
+  })
+
+  test.each([
+    ['script', node({ id: 'target', kind: 'script' }), 'doc', null],
+    [
+      'a resolved call-workflow, even on a stale name',
+      node({ id: 'target', kind: 'call-workflow', workflowId: 'wf-child' }),
+      'doc',
+      null,
+    ],
+    [
+      'a call-workflow without a child',
+      node({ id: 'target', kind: 'call-workflow' }),
+      'doc',
+      'declaration-unresolved',
+    ],
+    [
+      'a call-workflow whose child is not visible',
+      node({ id: 'target', kind: 'call-workflow', workflowId: 'wf-hidden' }),
+      'doc',
+      'declaration-unresolved',
+    ],
+    ['review', node({ id: 'target', kind: 'review' }), REVIEW_INPUT_PORT_NAME, 'fixed'],
+    ['a clarify question port', node({ id: 'target', kind: 'clarify' }), 'questions', 'fixed'],
+    ['an agent system port', agent('target'), '__clarify_response__', 'fixed'],
+    ['a target that no longer exists', agent('somebody-else'), 'doc', 'fixed'],
+  ] as Array<[string, WorkflowNode, string, 'fixed' | 'declaration-unresolved' | null]>)(
+    'the reason for %s',
+    (_label, target, portName, expected) => {
+      const edge: WorkflowEdge = {
+        id: 'edge',
+        source: { nodeId: 'a', portName: 'doc' },
+        target: { nodeId: 'target', portName },
+      }
+      const def = definition([agent('a'), target], [edge])
+      expect(edgeTargetPortRenameBlock(def, edge, resolving)).toBe(expected)
+      expect(isEdgeTargetPortRenameable(def, edge, resolving)).toBe(expected === null)
+    },
+  )
+
+  describe('the outputs of a call-workflow are not used to prune its downstream edges', () => {
+    const downstream: WorkflowEdge = {
+      id: 'downstream',
+      source: { nodeId: 'call', portName: 'report' },
+      target: { nodeId: 'b', portName: 'report' },
+    }
+    const start = definition(
+      [agent('a'), agent('b'), node({ id: 'call', kind: 'call-workflow', workflowId: 'wf-child' })],
+      [downstream, elsewhere],
+    )
+    const replaceNodes = (nodes: WorkflowNode[]) =>
+      applyWorkflowTransition(
+        start,
+        { kind: 'replace-definition', next: { ...start, nodes } },
+        resolving,
+      )
+
+    test('an unrelated edit keeps them', () => {
+      const added = replaceNodes([...start.nodes, agent('late')])
+      expect(added.warnings).toEqual([])
+      expect(added.next.edges).toEqual([downstream, elsewhere])
+
+      const deleted = applyWorkflowTransition(
+        start,
+        { kind: 'delete-selection', nodeIds: [], edgeIds: ['elsewhere'] },
+        resolving,
+      )
+      expect(deleted.warnings).toEqual([])
+      expect(deleted.next.edges).toEqual([downstream])
+    })
+
+    // With the resolver in play the old outputs would be known and the new ones not (or
+    // different), and the edge would silently go. The validator reports the mismatch instead.
+    test.each([['wf-missing'], ['wf-other']])(
+      'they survive when the resolved outputs differ before and after (child %s)',
+      (workflowId) => {
+        const changed = replaceNodes(
+          start.nodes.map((candidate) =>
+            candidate.id === 'call'
+              ? node({ id: 'call', kind: 'call-workflow', workflowId })
+              : candidate,
+          ),
+        )
+        expect(changed.warnings).toEqual([])
+        expect(changed.next.edges).toEqual([downstream, elsewhere])
+      },
+    )
+  })
+})
+
+/** Ends are written `node.port`. */
+function wire(
+  id: string,
+  source: string,
+  target: string,
+  boundary?: WorkflowEdge['boundary'],
+): WorkflowEdge {
+  const [sourceNode, sourcePort] = source.split('.') as [string, string]
+  const [targetNode, targetPort] = target.split('.') as [string, string]
+  return {
+    id,
+    source: { nodeId: sourceNode, portName: sourcePort },
+    target: { nodeId: targetNode, portName: targetPort },
+    ...(boundary === undefined ? {} : { boundary }),
+  }
+}
+
+// A task joins the values of an input fed by several edges in the order of `edges[]`
+// (task-execution/application/nodeInputs.ts), so where a reconnected edge ends up changes the text
+// the task reads.
+describe('a reconnected edge and the order of the edges', () => {
+  const semantic = context()
+
+  /** What the connection dialog submits: planned without the old edge, which goes in the same step. */
+  function reconnect(
+    start: WorkflowDefinition,
+    edgeId: string,
+    request: ConnectionRequest,
+  ): WorkflowEdge[] {
+    const plan = planWorkflowConnection(
+      { ...start, edges: start.edges.filter((edge) => edge.id !== edgeId) },
+      request,
+      semantic,
+    )
+    if (!plan.ok) throw new Error(plan.reason.message)
+    const result = applyWorkflowTransition(
+      start,
+      {
+        kind: 'connection',
+        plan: {
+          ...plan,
+          definitionRevision: workflowConnectionDefinitionRevision(start),
+          removeEdgeIds: [...plan.removeEdgeIds, edgeId],
+        },
+      },
+      semantic,
+    )
+    expect(result.warnings).toEqual([])
+    return result.next.edges
+  }
+
+  /** The ordinary request that keeps the edge's id and puts it on these ends. */
+  function onto(id: string, source: string, target: string): ConnectionRequest {
+    const edge = wire(id, source, target)
+    return {
+      kind: 'generic',
+      edgeId: id,
+      source: edge.source,
+      targetNodeId: edge.target.nodeId,
+      target: { mode: 'new', portName: edge.target.portName },
+    }
+  }
+
+  const nodes = [agent('a'), agent('b'), agent('c'), agent('reader'), agent('other')]
+  const three = [
+    wire('ea', 'a.doc', 'reader.in'),
+    wire('elsewhere', 'a.doc', 'other.in'),
+    wire('eb', 'b.doc', 'reader.in'),
+    wire('ec', 'c.doc', 'reader.in'),
+  ]
+  const two = three.slice(0, 3)
+
+  test.each<[string, WorkflowEdge[], string, string]>([
+    ['the first of two', two, 'ea', 'a.doc'],
+    ['the last of two', two, 'eb', 'b.doc'],
+    ['the first of three', three, 'ea', 'a.doc'],
+    ['the middle of three', three, 'eb', 'b.doc'],
+    ['the last of three', three, 'ec', 'c.doc'],
+  ])('untouched, %s edges of one input: the list stays as it was', (_label, edges, id, source) => {
+    const before = structuredClone(edges)
+    expect(reconnect(definition(nodes, edges), id, onto(id, source, 'reader.in'))).toEqual(before)
+  })
+
+  test('untouched, on an output port that another edge feeds too: the list stays as it was', () => {
+    const start = definition(
+      [agent('a'), agent('b'), node({ id: 'output', kind: 'output' })],
+      [wire('ea', 'a.doc', 'output.report'), wire('eb', 'b.doc', 'output.report')],
+    )
+    expect(reconnect(start, 'ea', onto('ea', 'a.doc', 'output.report'))).toEqual([
+      wire('ea', 'a.doc', 'output.report'),
+      wire('eb', 'b.doc', 'output.report'),
+    ])
+  })
+
+  test('only the source changes: the edge keeps its place', () => {
+    expect(reconnect(definition(nodes, three), 'ea', onto('ea', 'a.notes', 'reader.in'))).toEqual([
+      wire('ea', 'a.notes', 'reader.in'),
+      wire('elsewhere', 'a.doc', 'other.in'),
+      wire('eb', 'b.doc', 'reader.in'),
+      wire('ec', 'c.doc', 'reader.in'),
+    ])
+  })
+
+  test.each([
+    ['another input of the same node', 'reader.extra'],
+    ['the same input name of another node', 'other.in'],
+  ])('moved to %s: it is the newest value there and goes last', (_label, target) => {
+    expect(reconnect(definition(nodes, three), 'eb', onto('eb', 'b.doc', target))).toEqual([
+      wire('ea', 'a.doc', 'reader.in'),
+      wire('elsewhere', 'a.doc', 'other.in'),
+      wire('ec', 'c.doc', 'reader.in'),
+      wire('eb', 'b.doc', target),
+    ])
+  })
+
+  test('reconnected across a fan-out boundary: the two new edges go last', () => {
+    const start = definition(
+      [
+        agent('a'),
+        agent('b'),
+        agent('inner'),
+        node({
+          id: 'fan',
+          kind: 'wrapper-fanout',
+          nodeIds: ['inner'],
+          shardSourcePort: 'in',
+        }),
+      ],
+      [wire('plain', 'a.items', 'inner.in'), wire('sibling', 'b.doc', 'inner.in')],
+    )
+    expect(
+      reconnect(start, 'plain', {
+        kind: 'fanout-boundary-input',
+        wrapperNodeId: 'fan',
+        outerEndpoint: { nodeId: 'a', portName: 'items' },
+        innerEndpoint: { nodeId: 'inner', portName: 'in' },
+        port: { portName: 'in', role: 'shard' },
+      }),
+    ).toEqual([
+      wire('sibling', 'b.doc', 'inner.in'),
+      wire('fanout_outer_1', 'a.items', 'fan.in'),
+      wire('fanout_boundary_1', 'fan.in', 'inner.in', 'wrapper-input'),
+    ])
+  })
+
+  test('a new edge that takes the input over from others goes last', () => {
+    const start = definition(nodes, [...three, wire('late', 'b.doc', 'other.late')])
+    const plan = planWorkflowConnection(
+      start,
+      {
+        kind: 'generic',
+        edgeId: 'fresh',
+        source: { nodeId: 'other', portName: 'doc' },
+        targetNodeId: 'reader',
+        target: { mode: 'reuse', portName: 'in' },
+      },
+      semantic,
+    )
+    if (!plan.ok) throw new Error(plan.reason.message)
+    const result = applyWorkflowTransition(start, { kind: 'connection', plan }, semantic)
+    expect(result.next.edges).toEqual([
+      wire('elsewhere', 'a.doc', 'other.in'),
+      wire('late', 'b.doc', 'other.late'),
+      wire('fresh', 'other.doc', 'reader.in'),
+    ])
+  })
+})
+
+describe('renaming a port moves what belongs to that port and nothing else', () => {
+  function wrapped(kind: string, edges: WorkflowEdge[]): WorkflowDefinition {
+    return definition(
+      [
+        agent('outer'),
+        agent('inner'),
+        node({
+          id: 'wrapper',
+          kind,
+          nodeIds: ['inner'],
+          ...(kind === 'wrapper-fanout' ? { shardSourcePort: 'notes' } : {}),
+        }),
+      ],
+      edges,
+    )
+  }
+
+  const renameParam = (start: WorkflowDefinition, portName: string) =>
+    applyWorkflowTransition(
+      start,
+      { kind: 'rename-edge-target-port', edgeId: 'param', portName },
+      context(),
+    )
+
+  const portsOf = (def: WorkflowDefinition) =>
+    def.edges.map((edge) => [edge.id, edge.source.portName, edge.target.portName])
+
+  const edges = [
+    wire('param', 'outer.doc', 'wrapper.spec'),
+    wire('other-param', 'outer.extra', 'wrapper.notes'),
+    wire('hand-off', 'wrapper.spec', 'inner.a', 'wrapper-input'),
+    wire('other-hand-off', 'wrapper.notes', 'inner.b', 'wrapper-input'),
+    wire('outlet', 'inner.out', 'wrapper.spec', 'wrapper-output'),
+  ]
+  const WRAPPERS = ['wrapper-git', 'wrapper-loop', 'wrapper-fanout']
+
+  test.each(WRAPPERS)(
+    '%s: the parameter and its hand-off move; the other parameter and the same-named outlet stay',
+    (kind) => {
+      const start = wrapped(kind, edges)
+      const result = renameParam(start, 'brief')
+      expect(result.warnings).toEqual([])
+      expect(portsOf(result.next)).toEqual([
+        ['param', 'doc', 'brief'],
+        ['other-param', 'extra', 'notes'],
+        ['hand-off', 'brief', 'a'],
+        ['other-hand-off', 'notes', 'b'],
+        ['outlet', 'out', 'spec'],
+      ])
+      // The fan-out still splits on the other parameter.
+      expect(result.next.nodes).toEqual(start.nodes)
+    },
+  )
+
+  test.each(WRAPPERS)('%s: the name of another parameter is taken', (kind) => {
+    const start = wrapped(kind, edges)
+    const result = renameParam(start, 'notes')
+    expect(result.next).toBe(start)
+    expect(result.warnings).toEqual([
+      expect.objectContaining({ code: 'edge-target-port-conflict' }),
+    ])
+  })
+
+  test.each(WRAPPERS)('%s: the name of an outlet is free for a parameter', (kind) => {
+    const start = wrapped(kind, [
+      wire('param', 'outer.doc', 'wrapper.spec'),
+      wire('outlet', 'inner.out', 'wrapper.brief', 'wrapper-output'),
+    ])
+    const result = renameParam(start, 'brief')
+    expect(result.warnings).toEqual([])
+    expect(portsOf(result.next)).toEqual([
+      ['param', 'doc', 'brief'],
+      ['outlet', 'out', 'brief'],
+    ])
+  })
+
+  test('output: the same port name on another node stays', () => {
+    const start = definition(
+      [
+        agent('outer'),
+        node({ id: 'output', kind: 'output' }),
+        node({ id: 'second-output', kind: 'output' }),
+        agent('reader'),
+      ],
+      [
+        wire('param', 'outer.doc', 'output.report'),
+        wire('second', 'outer.doc', 'second-output.report'),
+        wire('reading', 'outer.doc', 'reader.report'),
+      ],
+    )
+    const result = renameParam(start, 'brief')
+    expect(result.warnings).toEqual([])
+    expect(portsOf(result.next)).toEqual([
+      ['param', 'doc', 'brief'],
+      ['second', 'doc', 'report'],
+      ['reading', 'doc', 'report'],
+    ])
   })
 })

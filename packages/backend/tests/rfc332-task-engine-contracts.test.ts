@@ -16,10 +16,8 @@ import {
   TASK_ENGINE_KINDS,
   type TaskEngineKind,
 } from '../src/modules/task-execution/domain/taskEngine'
-import {
-  ClosedTaskEngineRegistry,
-  resolveTaskEngineSelection,
-} from '../src/modules/task-execution/engine/task/taskEngineRegistry'
+import { resolveTaskEngineSelection } from '../src/modules/task-execution/domain/taskEngineSelection'
+import { ClosedTaskEngineRegistry } from '../src/modules/task-execution/engine/task/taskEngineRegistry'
 import type { TaskDriveRuntimeOptions } from '../src/modules/task-execution/application/ports/taskExecutionTopology'
 import {
   createNoopTaskDriveCoordinator,
@@ -197,10 +195,13 @@ describe('RFC-332 T10-T13 — single-consumer production cutover', () => {
     expect(boot).not.toContain('retryNode(')
   })
 
-  test('registry owner keeps the exact three-engine truth table', () => {
+  test('the selection rule keeps the exact three-engine truth table', () => {
     const workgroupId = ulid()
     expect(
-      resolveTaskEngineSelection({ subject: { kind: 'workflow', sourceId: 'authored' } }, null),
+      resolveTaskEngineSelection(
+        { subject: { kind: 'workflow', sourceId: 'authored' }, workgroupConfig: null },
+        null,
+      ),
     ).toEqual({
       engine: 'dag',
       wgDispatch: null,

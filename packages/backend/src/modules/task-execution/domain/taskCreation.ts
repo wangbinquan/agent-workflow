@@ -1,4 +1,5 @@
 import {
+  decodeTaskWorkgroupLaunchConfig,
   isTaskWorkspaceUnbound,
   taskBranch,
   type SpaceKind,
@@ -9,6 +10,7 @@ import {
 import { encodeRequestedSource, requestedSourceAtCreation } from './requestedSourceCodec'
 import type { TaskRepositoryMount } from './taskRepository'
 import type { TaskCreationSplit } from './taskCreationRows'
+import { resolveTaskEngineSelection } from './taskEngineSelection'
 import { initialTaskExecutionGeneration } from './taskExecutionGeneration'
 import { taskSubjectFromDefinition, type TaskSubject } from './taskSubject'
 import { encodeWorkgroupLaunchConfig } from './workgroupLaunchConfigCodec'
@@ -242,6 +244,9 @@ export function splitTaskCreation(input: TaskCreationInput): TaskCreationSplit {
     workgroupConfigJson == null
       ? null
       : (JSON.parse(workgroupConfigJson) as Record<string, unknown>)
+  // The engine is selected from the very text the column stores: creation reads the mode every later drive reads.
+  const launchConfigJson = rawConfig === null ? null : encodeWorkgroupLaunchConfig(rawConfig)
+  const workgroupLaunch = decodeTaskWorkgroupLaunchConfig(launchConfigJson)
   const subject = taskSubjectFromDefinition({
     subjectKind: input.subject.kind,
     sourceId: input.subject.sourceId,
@@ -265,14 +270,12 @@ export function splitTaskCreation(input: TaskCreationInput): TaskCreationSplit {
       sourceName: subject.kind === 'agent' ? subject.sourceName : null,
       sourceRevision: workflowVersion,
       definitionOrigin,
-      engineKind:
-        subject.kind !== 'workgroup'
-          ? 'dag'
-          : rawConfig?.mode === 'dynamic_workflow'
-            ? 'dw-generate'
-            : 'workgroup-turns',
+      engineKind: resolveTaskEngineSelection(
+        { subject, workgroupConfig: { launch: workgroupLaunch } },
+        null,
+      ).engine,
       definitionRevision: 1,
-      workgroupConfigJson: rawConfig === null ? null : encodeWorkgroupLaunchConfig(rawConfig),
+      workgroupConfigJson: launchConfigJson,
     },
     launchContext: {
       ...launch,

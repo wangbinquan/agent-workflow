@@ -23,7 +23,7 @@ import { applyWorkflowTransition } from '../src/lib/workflow-transition'
 import { createWorkflowSemanticContext } from '../src/lib/workflow-connection-plan'
 
 const NO_SCRIPT_AUTHOR: PrivilegedNodeLens = { scripts: true, codeHost: false }
-const ctx = createWorkflowSemanticContext([])
+const ctx = createWorkflowSemanticContext([], () => null)
 
 /** 画布提交口做的事：把 next 过一遍变换。 */
 const commit = (previous: WorkflowDefinition, next: WorkflowDefinition): WorkflowDefinition =>

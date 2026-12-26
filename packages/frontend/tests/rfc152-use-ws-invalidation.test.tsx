@@ -11,12 +11,19 @@
 //   3. path === null ⇒ no subscription.
 //   4. RFC-633: the opt-in `cancelRefetch: false` invalidates without cancelling a refetch in
 //      flight (frames, trailing edge and reconcile alike); without it the call is unchanged.
+//   5. RFC-740 (design/RFC-740-closed-set-exhaustiveness-and-editor-fixes): a rules table names every
+//      frame type of its channel; NO_REFRESH is the answer "nothing here depends on it".
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query'
 import { render, act, cleanup } from '@testing-library/react'
 import { setBaseUrl, setToken } from '../src/stores/auth'
-import { useWsInvalidation, type WsInvalidationRules } from '../src/hooks/useWsInvalidation'
+import * as webSocket from '../src/hooks/useWebSocket'
+import {
+  NO_REFRESH,
+  useWsInvalidation,
+  type WsInvalidationRules,
+} from '../src/hooks/useWsInvalidation'
 
 class MockSocket {
   static instances: MockSocket[] = []
@@ -47,18 +54,27 @@ class MockSocket {
 
 type ProbeMsg = { type: 'ping'; n: number } | { type: 'side'; payload: string } | { type: 'zap' }
 
+/** A case writes only the rules it is about; `fullRules` answers the rest before the hook sees the table. */
+type ProbeRules = Partial<WsInvalidationRules<ProbeMsg>>
+const fullRules = (rules: ProbeRules): WsInvalidationRules<ProbeMsg> => ({
+  ping: NO_REFRESH,
+  side: NO_REFRESH,
+  zap: NO_REFRESH,
+  ...rules,
+})
+
 function Probe({
   path,
   rules,
   reconcileKeys,
 }: {
   path: string | null
-  rules: WsInvalidationRules<ProbeMsg>
+  rules: ProbeRules
   reconcileKeys?: readonly (readonly unknown[])[]
 }) {
   useWsInvalidation<ProbeMsg>(
     path,
-    rules,
+    fullRules(rules),
     undefined,
     reconcileKeys === undefined
       ? undefined
@@ -69,7 +85,7 @@ function Probe({
 
 function mountProbe(
   path: string | null,
-  rules: WsInvalidationRules<ProbeMsg>,
+  rules: ProbeRules,
   reconcileKeys?: readonly (readonly unknown[])[],
 ) {
   const qc = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } })
@@ -236,10 +252,10 @@ describe('RFC-633 — cancelRefetch: false keeps the refetch in flight', () => {
     rules,
     options,
   }: {
-    rules: WsInvalidationRules<ProbeMsg>
+    rules: ProbeRules
     options: Parameters<typeof useWsInvalidation<ProbeMsg>>[3]
   }) {
-    useWsInvalidation<ProbeMsg>('/ws/probe', rules, undefined, options)
+    useWsInvalidation<ProbeMsg>('/ws/probe', fullRules(rules), undefined, options)
     return null
   }
 
@@ -398,5 +414,79 @@ describe('RFC-311 — leading+trailing invalidation coalescing', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('RFC-740 — every frame type of a channel has an answer', () => {
+  test('a table that leaves out a frame type does not compile', () => {
+    // The type check is the oracle: with optional keys the directive below is unused, which is an error.
+    // @ts-expect-error -- `zap` has no rule
+    const incomplete: WsInvalidationRules<ProbeMsg> = { ping: () => [['a']], side: NO_REFRESH }
+    expect(Object.keys(incomplete)).toEqual(['ping', 'side'])
+  })
+
+  test('NO_REFRESH neither refreshes nor occupies the merge window', () => {
+    vi.useFakeTimers()
+    try {
+      const { invalidateSpy } = mountProbe('/ws/probe', { ping: () => [['a']], zap: NO_REFRESH })
+      const sock = MockSocket.instances[MockSocket.instances.length - 1]!
+      act(() => {
+        sock.fireMessage({ type: 'zap' })
+      })
+      expect(invalidateSpy).not.toHaveBeenCalled()
+      // The next frame with a rule is still the leading edge: it refreshes at once, once.
+      act(() => {
+        sock.fireMessage({ type: 'ping', n: 1 })
+      })
+      expect(invalidateSpy.mock.calls).toEqual([[{ queryKey: ['a'] }]])
+      // And nothing was left for a trailing edge.
+      act(() => {
+        vi.advanceTimersByTime(1_100)
+      })
+      expect(invalidateSpy).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('a frame outside the table is still ignored silently', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { invalidateSpy } = mountProbe('/ws/probe', {
+      ping: () => [['a']],
+      side: () => [['b']],
+      zap: () => [['c']],
+    })
+    const sock = MockSocket.instances[MockSocket.instances.length - 1]!
+    // A newer daemon's frame, then two control frames every channel may carry. (The connection
+    // itself acts on `resource-acl.changed`, through the app's own client, not this one.)
+    for (const type of ['unknown-type', 'hello', 'resource-acl.changed']) {
+      act(() => {
+        sock.fireMessage({ type })
+      })
+    }
+    expect(invalidateSpy).not.toHaveBeenCalled()
+    expect(warn).not.toHaveBeenCalled()
+    expect(error).not.toHaveBeenCalled()
+    // The subscription survived them.
+    act(() => {
+      sock.fireMessage({ type: 'ping', n: 1 })
+    })
+    expect(invalidateSpy.mock.calls).toEqual([[{ queryKey: ['a'] }]])
+  })
+
+  test('a frame outside the table is skipped by the hook, not by the error guard of the shared socket', () => {
+    // The shared socket swallows what a listener throws, so the case above cannot tell "ignored" from
+    // "crashed on a missing rule". Call the hook's own listener.
+    const subscribe = vi.spyOn(webSocket, 'useWebSocket')
+    const { invalidateSpy } = mountProbe('/ws/probe', { ping: () => [['a']] })
+    const listener = subscribe.mock.lastCall![0].onMessage
+    for (const type of ['unknown-type', 'hello', 'resource-acl.changed']) {
+      expect(() => listener({ type }), type).not.toThrow()
+    }
+    expect(invalidateSpy).not.toHaveBeenCalled()
+    // It is the live listener: a frame with a rule refreshes through it.
+    listener({ type: 'ping', n: 1 })
+    expect(invalidateSpy.mock.calls).toEqual([[{ queryKey: ['a'] }]])
   })
 })

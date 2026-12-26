@@ -33,23 +33,19 @@ export interface LocalAgentMaterialDefinition {
   ): ReturnType<typeof createLocalAgentMaterialCompiler>
 }
 
-// The native root owns the complete protocol-to-material pairing.
-const nativeMaterialBuilders: ReadonlyMap<RuntimeKind, typeof buildOpencodeNativeMaterial> =
-  new Map<RuntimeKind, typeof buildOpencodeNativeMaterial>([
-    ['opencode', buildOpencodeNativeMaterial],
-    ['claude-code', buildClaudeNativeMaterial],
-  ])
+// The native root owns the complete protocol-to-material pairing. Keyed by the domain's kinds, like DRIVERS: a kind
+// without a material builder does not compile.
+const nativeMaterialBuilders: Record<RuntimeKind, typeof buildOpencodeNativeMaterial> = {
+  opencode: buildOpencodeNativeMaterial,
+  'claude-code': buildClaudeNativeMaterial,
+}
 
 export function selectLocalAgentMaterialDefinition(
   kind: RuntimeKind,
 ): LocalAgentMaterialDefinition {
-  const buildNative = nativeMaterialBuilders.get(kind)
-  if (buildNative === undefined) {
-    throw new Error(
-      `unknown runtime kind '${String(kind)}' — no registered driver (RFC-282 决策 13)`,
-    )
-  }
+  // Refuses an unknown kind (RFC-282 决策 13), so the table below is read with a registered kind only.
   const driver = getRuntimeDriver(kind)
+  const buildNative = nativeMaterialBuilders[kind]
   // RFC-535: this definition's reference table — its compilers record into it and `materialReference` reads it (one
   // run compiles and references through the same definition).
   const references = createNativeAgentMaterialReferences()

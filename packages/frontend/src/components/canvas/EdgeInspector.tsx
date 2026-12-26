@@ -15,14 +15,16 @@ import { ErrorBanner } from '@/components/ErrorBanner'
 import { Select } from '@/components/Select'
 import { atomicEdgeInspectorChange, type InspectorChangeMeta } from './inspector/historyMeta'
 import { copyText } from '@/lib/clipboard'
-import { createWorkflowSemanticContext } from '@/lib/workflow-connection-plan'
-import { applyWorkflowTransition, isEdgeTargetPortRenameable } from '@/lib/workflow-transition'
+import { usePrivilegedNodes } from '@/hooks/usePrivilegedNodes'
+import { createWorkflowSemanticContext, inputPortChoices } from '@/lib/workflow-connection-plan'
+import { applyWorkflowTransition, edgeTargetPortRenameBlock } from '@/lib/workflow-transition'
 import {
   focusWorkflowInspectorAnchor,
   WORKFLOW_EDGE_INSPECTOR_HEADING_ID,
 } from '@/lib/workflow-inspector-target'
 import { computePorts } from './WorkflowCanvas'
 import { nodeTitle } from './nodeTitle'
+import { useWorkflowRefResolver } from './useWorkflowRefResolver'
 
 export type { InspectorChangeMeta } from './inspector/historyMeta'
 
@@ -48,29 +50,38 @@ export function EdgeInspector({
   chrome = 'rail',
 }: EdgeInspectorProps) {
   const { t } = useTranslation()
-  const semanticContext = useMemo(() => createWorkflowSemanticContext(agents ?? []), [agents])
+  const { workflowByRef } = useWorkflowRefResolver()
+  const { protectedKindReason } = usePrivilegedNodes()
+  const semanticContext = useMemo(
+    () => createWorkflowSemanticContext(agents ?? [], workflowByRef),
+    [agents, workflowByRef],
+  )
   const agentLookup = useMemo(() => buildNodeAgentLookup(agents ?? [], (agent) => agent), [agents])
-  const targetPortRenameable = isEdgeTargetPortRenameable(definition, edge, semanticContext)
   const [conflict, setConflict] = useState<string | null>(null)
   const sourceNode = definition.nodes.find((node) => node.id === edge.source.nodeId)
   const targetNode = definition.nodes.find((node) => node.id === edge.target.nodeId)
-  const targetPortOptions =
-    targetNode === undefined
-      ? [edge.target.portName]
-      : Array.from(
-          new Set([
-            ...computePorts(
-              targetNode,
-              // RFC-223 (PR-3a impl-gate H3): id+name keyed so stamped nodes resolve by id.
-              agentLookup,
-              definition,
-            ).inputs,
-            // Keep a legacy or temporarily-invalid persisted value visible.
-            // The selector must not guess a replacement before the user makes
-            // an explicit choice.
-            edge.target.portName,
-          ]),
-        )
+  const renameBlock = edgeTargetPortRenameBlock(definition, edge, semanticContext)
+  // This pane writes the draft directly, past the canvas's own permission check, so a missing
+  // permission has to disable the control here.
+  const permissionReason = targetNode === undefined ? null : protectedKindReason(targetNode.kind)
+  const renameDisabledReason =
+    renameBlock === 'fixed'
+      ? t('inspector.edgePortFixedHint')
+      : (permissionReason ??
+        (renameBlock === 'declaration-unresolved'
+          ? t('editor.connectionDialog.declaredPortsUnresolved')
+          : null))
+  function selectableTargetPorts(): readonly string[] {
+    if (targetNode === undefined) return []
+    const choices = inputPortChoices(targetNode, definition, semanticContext)
+    if (choices === 'unresolved') return []
+    if (choices !== 'open') return choices
+    // RFC-223 (PR-3a impl-gate H3): id+name keyed so stamped nodes resolve by id.
+    return computePorts(targetNode, agentLookup, definition).inputs
+  }
+  // Keep a legacy or temporarily-invalid persisted value visible. The selector must not guess a
+  // replacement before the user makes an explicit choice.
+  const targetPortOptions = Array.from(new Set([...selectableTargetPorts(), edge.target.portName]))
 
   // Reset draft when xyflow swaps the selection to a different edge.
   useEffect(() => {
@@ -168,12 +179,12 @@ export function EdgeInspector({
               searchable
               value={edge.target.portName}
               ariaLabel={t('inspector.edgePortNameLabel')}
-              disabled={!targetPortRenameable}
+              disabled={renameDisabledReason !== null}
               onChange={commit}
               options={targetPortOptions.map((portName) => ({ value: portName, label: portName }))}
             />
-            {!targetPortRenameable && (
-              <div className="form-hint">{t('inspector.edgePortFixedHint')}</div>
+            {renameDisabledReason !== null && (
+              <div className="form-hint">{renameDisabledReason}</div>
             )}
             {conflict !== null && <ErrorBanner error={conflict} />}
           </Field>

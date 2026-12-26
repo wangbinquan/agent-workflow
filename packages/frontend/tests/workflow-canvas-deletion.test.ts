@@ -7,7 +7,11 @@ import type { Edge, Node, NodeChange } from '@xyflow/react'
 import { reconcileFlowNodeChanges } from '../src/components/canvas/WorkflowCanvas'
 import { applyWorkflowTransition } from '../src/lib/workflow-transition'
 
-const semanticContext = { agentsByName: {}, inventoryRevision: 'test-inventory' }
+const semanticContext = {
+  agentsByName: {},
+  inventoryRevision: 'test-inventory',
+  workflowByRef: () => null,
+}
 
 describe('reconcileFlowNodeChanges', () => {
   test('a deferred/replayed remove is deterministic and never mutates its canonical inputs', () => {

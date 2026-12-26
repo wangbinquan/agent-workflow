@@ -18,10 +18,15 @@
 //   3. Both rule sets ride the one socket: a clarify.draft.updated frame
 //      still fires useClarifyWs's onDraftUpdated callback + detail
 //      invalidation while useTaskSync ignores it.
+//   4. RFC-740 (design/RFC-740-closed-set-exhaustiveness-and-editor-fixes):
+//      the exact queries each of the six review frames refreshes. A missing
+//      key leaves other tabs waiting for the 8-second poll; an extra one costs
+//      a request per frame in every open tab.
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, act, cleanup } from '@testing-library/react'
+import type { ReviewComment, TaskWsMessage } from '@agent-workflow/shared'
 import { setBaseUrl, setToken } from '../src/stores/auth'
 import { useTaskSync } from '../src/hooks/useTaskSync'
 import { useClarifyWs } from '../src/hooks/useClarifyWs'
@@ -93,6 +98,133 @@ function mountHost() {
 const keysOf = (spy: ReturnType<typeof vi.fn>) =>
   spy.mock.calls.map((c) => JSON.stringify((c[0] as { queryKey?: unknown[] }).queryKey ?? []))
 
+type ReviewFrame = Extract<TaskWsMessage, { type: `review.${string}` }>
+
+const COMMENT: ReviewComment = {
+  id: 'c1',
+  docVersionId: 'dv1',
+  anchor: {
+    sectionPath: 'Intro',
+    paragraphIdx: 0,
+    offsetStart: 0,
+    offsetEnd: 4,
+    selectedText: 'text',
+    contextBefore: '',
+    contextAfter: '',
+    occurrenceIndex: 1,
+  },
+  commentText: 'a comment',
+  author: 'u1',
+  createdAt: 1,
+}
+
+/** What each review frame refreshes. Only the comment frames change what a version body carries. */
+const REVIEW_FRAMES: {
+  [T in ReviewFrame['type']]: {
+    frame: Extract<ReviewFrame, { type: T }>
+    refreshed: readonly (readonly string[])[]
+  }
+} = {
+  'review.created': {
+    frame: {
+      id: 1,
+      type: 'review.created',
+      nodeRunId: 'nr_r',
+      reviewNodeId: 'rev',
+      docVersionId: 'dv1',
+      versionIndex: 1,
+      reviewIteration: 0,
+    },
+    refreshed: [
+      ['reviews', 'detail', 'nr_r'],
+      ['reviews', 'list'],
+      ['reviews', 'pending-count'],
+      ['reviews', 'rounds', 'nr_r'],
+    ],
+  },
+  'review.decision_made': {
+    frame: {
+      id: 2,
+      type: 'review.decision_made',
+      nodeRunId: 'nr_r',
+      decision: 'approved',
+      reviewIteration: 1,
+      docVersionDecision: 'approved',
+    },
+    refreshed: [
+      ['reviews', 'detail', 'nr_r'],
+      ['reviews', 'list'],
+      ['reviews', 'pending-count'],
+      ['reviews', 'rounds', 'nr_r'],
+      ['tasks', 'task_a'],
+      ['tasks', 'task_a', 'node-runs'],
+    ],
+  },
+  'review.comment_added': {
+    frame: {
+      id: 3,
+      type: 'review.comment_added',
+      nodeRunId: 'nr_r',
+      docVersionId: 'dv1',
+      comment: COMMENT,
+    },
+    refreshed: [
+      ['reviews', 'detail', 'nr_r'],
+      ['reviews', 'list'],
+      ['reviews', 'pending-count'],
+      ['reviews', 'rounds', 'nr_r'],
+      ['reviews', 'version-body', 'nr_r'],
+    ],
+  },
+  'review.comment_deleted': {
+    frame: {
+      id: 4,
+      type: 'review.comment_deleted',
+      nodeRunId: 'nr_r',
+      docVersionId: 'dv1',
+      commentId: 'c1',
+    },
+    refreshed: [
+      ['reviews', 'detail', 'nr_r'],
+      ['reviews', 'list'],
+      ['reviews', 'pending-count'],
+      ['reviews', 'rounds', 'nr_r'],
+      ['reviews', 'version-body', 'nr_r'],
+    ],
+  },
+  'review.comment_updated': {
+    frame: {
+      id: 5,
+      type: 'review.comment_updated',
+      nodeRunId: 'nr_r',
+      docVersionId: 'dv1',
+      comment: COMMENT,
+    },
+    refreshed: [
+      ['reviews', 'detail', 'nr_r'],
+      ['reviews', 'list'],
+      ['reviews', 'pending-count'],
+      ['reviews', 'rounds', 'nr_r'],
+      ['reviews', 'version-body', 'nr_r'],
+    ],
+  },
+  'review.selection_changed': {
+    frame: {
+      id: 6,
+      type: 'review.selection_changed',
+      nodeRunId: 'nr_r',
+      docVersionId: 'dv1',
+      selection: 'accepted',
+    },
+    refreshed: [
+      ['reviews', 'detail', 'nr_r'],
+      ['reviews', 'list'],
+      ['reviews', 'pending-count'],
+      ['reviews', 'rounds', 'nr_r'],
+    ],
+  },
+}
+
 describe('RFC-152 — same-task double mount rides ONE physical connection', () => {
   test('useTaskSync + useClarifyWs on one task construct exactly one WebSocket', () => {
     mountHost()
@@ -141,6 +273,17 @@ describe('RFC-152 — same-task double mount rides ONE physical connection', () 
     expect(keys).toContain(JSON.stringify(['reviews', 'rounds', 'nr_r']))
     expect(keys).toContain(JSON.stringify(['reviews', 'pending-count']))
   })
+
+  test.each(Object.values(REVIEW_FRAMES))(
+    '$frame.type refreshes exactly its review surfaces, each once',
+    ({ frame, refreshed }) => {
+      const { invalidateSpy } = mountHost()
+      act(() => MockSocket.instances[0]!.fireMessage(frame))
+      const keys = keysOf(invalidateSpy as unknown as ReturnType<typeof vi.fn>)
+      // useClarifyWs on the same socket adds nothing.
+      expect([...keys].sort()).toEqual(refreshed.map((key) => JSON.stringify(key)).sort())
+    },
+  )
 
   test('clarify.draft.updated still reaches useClarifyWs through the shared socket', () => {
     const { invalidateSpy, onDraftUpdated } = mountHost()

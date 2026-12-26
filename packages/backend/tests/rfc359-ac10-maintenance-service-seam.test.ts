@@ -10,36 +10,56 @@
 //   · 准入真的落在装配方交出的那个 store 上（`runSoon` → `enqueue`）；
 //   · 监工的 delta / event 真的接回服务的回调；
 //   · `stop()` 会关掉准入连接，而「没有本地连接可关」的形态（外部服务器）不会因此崩。
+//
+// RFC-740 F6 (design/RFC-740-closed-set-exhaustiveness-and-editor-fixes, section 8.3) adds the payload cases: what each
+// schedulable job stores, field by field, and that it follows the saved settings. The compiler already refuses a job
+// key without a payload row; these cases see what it cannot: a misspelled optional field, a wrong source setting, a
+// configuration captured once.
 import { expect, test } from 'bun:test'
 import { useScopedSpy } from './helpers/scopedSpy'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Config } from '@agent-workflow/shared'
+import type { Config, MaintenanceJobKey } from '@agent-workflow/shared'
 
 import { loadConfig } from '@/platform/configuration/fileConfiguration'
+import { MAINTENANCE_PHASE } from '@/platform/background/daemonCadence'
+import { MAINTENANCE_JOB_CATALOG } from '@/platform/background/maintenanceCatalog'
 import {
   createMaintenanceService,
+  type MaintenancePayloadSources,
   type MaintenanceServiceOptions,
 } from '@/platform/background/maintenanceService'
 import type { MaintenanceRunStore } from '@/platform/background/maintenanceRunStorePort'
 import type { MaintenanceWorkerDelta } from '@/platform/background/maintenanceProtocol'
 import type { MaintenanceWorkerSupervisor } from '@/platform/background/maintenanceWorkerSupervisor'
 import { eventually } from './helpers/eventually'
-import { createConfigAppliedListeners } from '@/platform/configuration/configAppliedListeners'
+import {
+  createConfigAppliedListeners,
+  type ConfigAppliedListeners,
+} from '@/platform/configuration/configAppliedListeners'
+import { resetLoggerForTest, setLoggerStdoutWriterForTest } from '@/platform/logging/logger'
 
 const scopedSpies = useScopedSpy()
 
-function configFixture(): { path: string; config: Config } {
+function configFixture(settings: Partial<Config> = {}): { path: string; config: Config } {
   const dir = mkdtempSync(join(tmpdir(), 'rfc359-ac10-maintenance-'))
   const path = join(dir, 'config.json')
-  writeFileSync(path, '{}')
+  writeFileSync(path, JSON.stringify(settings))
   return { path, config: loadConfig(path) }
+}
+
+interface Admission {
+  readonly jobKey: string
+  readonly slotKey: string
+  readonly payload: Readonly<Record<string, unknown>>
 }
 
 interface Harness {
   readonly service: ReturnType<typeof createMaintenanceService>
   readonly enqueued: string[]
+  readonly admissions: Admission[]
+  readonly configApplied: ConfigAppliedListeners
   readonly closed: { count: number }
   readonly seams: {
     admissionConfigs: Config[]
@@ -57,10 +77,15 @@ async function startHarness(
     readonly withClose?: boolean
     readonly onLifecycleDelta?: MaintenanceServiceOptions['onLifecycleDelta']
     readonly onIntentQueued?: MaintenanceServiceOptions['onIntentQueued']
+    /** Saved settings the service starts with; everything else keeps its default. */
+    readonly settings?: Partial<Config>
+    readonly payloadSources?: Partial<MaintenancePayloadSources>
   } = {},
 ): Promise<Harness> {
-  const { path, config } = configFixture()
+  const { path, config } = configFixture(overrides.settings)
   const enqueued: string[] = []
+  const admissions: Admission[] = []
+  const configApplied = createConfigAppliedListeners(path)
   const closed = { count: 0 }
   const supervisorStops = { count: 0 }
   const seams: Harness['seams'] = {
@@ -70,8 +95,13 @@ async function startHarness(
   }
 
   const store = {
-    async enqueue(input: { readonly jobKey: string }) {
+    async enqueue(input: Admission) {
       enqueued.push(input.jobKey)
+      admissions.push({
+        jobKey: input.jobKey,
+        slotKey: input.slotKey,
+        payload: input.payload,
+      })
       return {
         row: null as never,
         inserted: true,
@@ -96,8 +126,8 @@ async function startHarness(
   const service = createMaintenanceService({
     provider: overrides.provider ?? 'sqlite',
     appHome: join(path, '..'),
-    // RFC-536: the application configuration's applied listeners (this seam test saves no settings).
-    configApplied: createConfigAppliedListeners(path),
+    // RFC-536: the application configuration's applied listeners (a case saves settings by notifying them).
+    configApplied,
     loadConfig: () => loadConfig(path),
     fileSnapshotInFlight: () => false,
     payloadSources: Object.freeze({
@@ -105,6 +135,7 @@ async function startHarness(
       activeIntentApplyJournalIds: () => [],
       activeResourceBundleApplyIds: () => [],
       bootIntentTurnIds: () => [],
+      ...overrides.payloadSources,
     }),
     openAdmissionStore: (liveConfig) => {
       seams.admissionConfigs.push(liveConfig)
@@ -132,7 +163,7 @@ async function startHarness(
     await service.start()
   }
   void config
-  return { service, enqueued, closed, seams, supervisorStops }
+  return { service, enqueued, admissions, configApplied, closed, seams, supervisorStops }
 }
 
 test('两个接缝各被调用一次，并且拿到的是同一份 live config', async () => {
@@ -243,5 +274,319 @@ test('passive maintenance is idle until snapshot and explicit start', async () =
     expect(service.status().worker.state).toBe('ready')
   } finally {
     await service.stop()
+  }
+})
+
+// --- RFC-740 F6: what each job stores -------------------------------------------------------------------------------
+
+/** `runSoon` admissions only: the service admits an `intentRecovery` of its own right after it starts (`boot:`). */
+function immediateAdmissions(harness: Harness): Admission[] {
+  return harness.admissions.filter(({ slotKey }) => slotKey.startsWith('immediate:'))
+}
+
+/** A failed admission reaches no store and leaves no run record: the log line is the only place it shows. */
+function captureAdmissionFailures(): string[] {
+  const failures: string[] = []
+  resetLoggerForTest()
+  setLoggerStdoutWriterForTest((line) => {
+    if (line.includes('maintenance admission failed')) failures.push(line)
+  })
+  return failures
+}
+
+/** Waits for `count` admissions that `select` picks, or for the first failure, so a refused payload is named at once. */
+async function admitted(
+  select: () => Admission[],
+  count: number,
+  failures: readonly string[],
+): Promise<Admission[]> {
+  const { rows } = await eventually(
+    async () => ({ rows: select(), failed: [...failures] }),
+    ({ rows, failed }) => rows.length >= count || failed.length > 0,
+    { what: `${String(count)} maintenance admission(s)` },
+  )
+  expect(failures).toEqual([])
+  return rows
+}
+
+function payloadOf(rows: readonly Admission[], job: MaintenanceJobKey): Admission['payload'] {
+  const found = rows.filter(({ jobKey }) => jobKey === job)
+  expect(found.map(({ jobKey }) => jobKey)).toEqual([job])
+  return found[0]!.payload
+}
+
+const TWO_HOURS_MS = 7_200_000
+
+/** Every value differs from its default and from every other value, so a swapped source shows. */
+const DISTINCT_SETTINGS: Partial<Config> = {
+  worktreeAutoGc: { enabled: true, olderThanDays: 11, onlyMerged: true },
+  gitCloneTimeoutMs: 120_012,
+  webhookDeliveryBodyRetentionDays: 13,
+  webhookDeliveryRowRetentionDays: 14,
+  eventsArchiveThresholds: {
+    perNodeRunRows: 15_015,
+    globalRows: 16_016,
+    perNodeRunBytes: 17_017,
+    globalBytes: 18_018,
+  },
+  eventStreamRetentionDays: 19,
+  webhookTriggerFiresRetentionDays: 20,
+  taskArchive: { enabled: true, retentionDays: 21, maxTreesPerSweep: 22 },
+  backupRetentionCount: 23,
+  backupRetentionDays: 24,
+  backupMaxTotalBytes: 25_025,
+  backupProtectedKeepCount: 26,
+  intentBuilderScratchRetentionHours: 27,
+  tokenAuditRetentionDays: 28,
+}
+
+const DISTINCT_SOURCES: MaintenancePayloadSources = {
+  activeTaskIds: async () => ['task-b', 'task-a'],
+  activeIntentApplyJournalIds: () => ['journal-1'],
+  activeResourceBundleApplyIds: async () => ['bundle-1', 'bundle-2'],
+  bootIntentTurnIds: () => ['turn-1', 'turn-2'],
+}
+
+/**
+ * Written by hand from the settings above, never derived from the implementation. `lifecycleInvariants` depends on the
+ * clock and is asserted apart; `humanGateRecovery` is in no catalog and cannot be admitted, only the compiler holds it.
+ */
+const EXPECTED_PAYLOADS: Record<
+  Exclude<MaintenanceJobKey, 'humanGateRecovery' | 'lifecycleInvariants'>,
+  Readonly<Record<string, unknown>>
+> = {
+  worktreeGc: {
+    worktreeAutoGc: { enabled: true, olderThanDays: 11, onlyMerged: true },
+    gitCloneTimeoutMs: 120_012,
+    activeTaskIds: ['task-b', 'task-a'],
+  },
+  webhookDeliveryGc: { bodyRetentionDays: 13, rowRetentionDays: 14 },
+  eventsArchive: {
+    eventsArchiveThresholds: {
+      perNodeRunRows: 15_015,
+      globalRows: 16_016,
+      perNodeRunBytes: 17_017,
+      globalBytes: 18_018,
+    },
+  },
+  retentionSweep: { eventStreamRetentionDays: 19, webhookTriggerFiresRetentionDays: 20 },
+  taskArchive: { enabled: true, retentionDays: 21, maxTreesPerSweep: 22 },
+  backupPrune: {
+    retentionCount: 23,
+    retentionDays: 24,
+    maxTotalBytes: 25_025,
+    protectedKeepCount: 26,
+  },
+  pluginGenerationGc: {},
+  developmentUploadGc: {},
+  developmentRetentionSweep: {},
+  employeeInputGc: {},
+  intentScratchGc: { retentionHours: 27 },
+  tokenAuditGc: { retentionDays: 28 },
+  workspaceRecovery: { activeTaskIds: ['task-b', 'task-a'] },
+  intentRecovery: {
+    activeIntentApplyJournalIds: ['journal-1'],
+    activeBundleApplyIds: ['bundle-1', 'bundle-2'],
+    recoverTurnIds: [],
+    recoverTurns: false,
+  },
+  stuckTaskDetector: {},
+  hostedObjectRecovery: {},
+  walCheckpoint: {},
+}
+
+test('RFC-740: every schedulable job stores the payload its settings and live lists say, field by field', async () => {
+  const failures = captureAdmissionFailures()
+  const harness = await startHarness({
+    settings: DISTINCT_SETTINGS,
+    payloadSources: DISTINCT_SOURCES,
+  })
+  try {
+    const before = Date.now()
+    for (const { key } of MAINTENANCE_JOB_CATALOG) harness.service.runSoon(key)
+    const rows = await admitted(() => immediateAdmissions(harness), 18, failures)
+    const after = Date.now()
+
+    expect(rows.map(({ jobKey }) => jobKey).sort()).toEqual(
+      [...Object.keys(EXPECTED_PAYLOADS), 'lifecycleInvariants'].sort(),
+    )
+    const stored = Object.fromEntries(rows.map(({ jobKey, payload }) => [jobKey, payload]))
+    const { lifecycleInvariants, ...others } = stored
+    expect(others).toEqual(EXPECTED_PAYLOADS)
+
+    // Without a scope of its own the scan covers the last two hours, counted from the moment of the admission.
+    const { scope, ...rest } = lifecycleInvariants as { scope: { since: number } }
+    expect(rest).toEqual({})
+    expect(Object.keys(scope)).toEqual(['since'])
+    expect(scope.since).toBeGreaterThanOrEqual(before - TWO_HOURS_MS)
+    expect(scope.since).toBeLessThanOrEqual(after - TWO_HOURS_MS)
+  } finally {
+    await harness.service.stop()
+    resetLoggerForTest()
+  }
+})
+
+test('RFC-740: an optional setting nobody set leaves its field out or takes the documented default', async () => {
+  const failures = captureAdmissionFailures()
+  const harness = await startHarness()
+  try {
+    for (const job of ['worktreeGc', 'intentScratchGc', 'tokenAuditGc'] as const) {
+      harness.service.runSoon(job)
+    }
+    const rows = await admitted(() => immediateAdmissions(harness), 3, failures)
+    const worktreeGc = payloadOf(rows, 'worktreeGc')
+    // `toEqual` treats a field that is `undefined` as absent; the stored row must not have the field at all.
+    expect(Object.hasOwn(worktreeGc, 'gitCloneTimeoutMs')).toBe(false)
+    expect(worktreeGc).toEqual({ worktreeAutoGc: { enabled: false }, activeTaskIds: [] })
+    expect(payloadOf(rows, 'intentScratchGc')).toEqual({ retentionHours: 24 })
+    expect(payloadOf(rows, 'tokenAuditGc')).toEqual({ retentionDays: 90 })
+  } finally {
+    await harness.service.stop()
+    resetLoggerForTest()
+  }
+})
+
+test('RFC-740: after the settings are saved the next admission uses the new values', async () => {
+  const failures = captureAdmissionFailures()
+  const harness = await startHarness({ settings: DISTINCT_SETTINGS })
+  try {
+    harness.service.runSoon('backupPrune')
+    await admitted(() => immediateAdmissions(harness), 1, failures)
+    await harness.configApplied.notify({
+      ...harness.seams.supervisorConfigs[0]!,
+      backupRetentionCount: 31,
+      backupProtectedKeepCount: 32,
+    })
+    harness.service.runSoon('backupPrune')
+    const rows = await admitted(() => immediateAdmissions(harness), 2, failures)
+    expect(rows.map(({ payload }) => payload)).toEqual([
+      { retentionCount: 23, retentionDays: 24, maxTotalBytes: 25_025, protectedKeepCount: 26 },
+      { retentionCount: 31, retentionDays: 24, maxTotalBytes: 25_025, protectedKeepCount: 32 },
+    ])
+  } finally {
+    await harness.service.stop()
+    resetLoggerForTest()
+  }
+})
+
+interface ArmedTimer {
+  readonly fire: () => void
+  readonly delayMs: number | undefined
+}
+
+/**
+ * Starts a passive service with every timer recorded and armed without its callback: no boot job and no periodic tick
+ * runs by itself, a case fires the one it is about, and `stop()` still gets real handles to clear.
+ */
+async function startRecordingTimers(harness: Harness): Promise<readonly ArmedTimer[]> {
+  const armed: ArmedTimer[] = []
+  const realSetTimeout = globalThis.setTimeout
+  const timers = scopedSpies.spy(globalThis, 'setTimeout')
+  timers.mockImplementation(((fire: () => void, delayMs?: number) => {
+    armed.push({ fire, delayMs })
+    return realSetTimeout(() => undefined, delayMs)
+  }) as unknown as typeof setTimeout)
+  await harness.service.start()
+  timers.mockRestore()
+  return armed
+}
+
+test('RFC-740: the boot pass scans every invariant and recovers the intent turns of the boot snapshot', async () => {
+  const failures = captureAdmissionFailures()
+  const harness = await startHarness({ passive: true, payloadSources: DISTINCT_SOURCES })
+  try {
+    await harness.service.captureBootSnapshot()
+    const armed = await startRecordingTimers(harness)
+    expect(harness.admissions).toEqual([])
+
+    // The boot jobs are armed after the cleanup schedule, whose delays follow the clock: take the last of each delay.
+    for (const delayMs of [0, 5_000]) {
+      const boot = armed.filter((timer) => timer.delayMs === delayMs).at(-1)
+      expect(boot).toBeDefined()
+      boot!.fire()
+    }
+    const rows = await admitted(() => harness.admissions, 2, failures)
+    expect(rows).toHaveLength(2)
+    expect(rows.every(({ slotKey }) => slotKey.startsWith('boot:'))).toBe(true)
+    expect(payloadOf(rows, 'intentRecovery')).toEqual({
+      activeIntentApplyJournalIds: ['journal-1'],
+      activeBundleApplyIds: ['bundle-1', 'bundle-2'],
+      recoverTurnIds: ['turn-1', 'turn-2'],
+      recoverTurns: false,
+    })
+    expect(payloadOf(rows, 'lifecycleInvariants')).toEqual({ scope: { all: true } })
+  } finally {
+    await harness.service.stop()
+    resetLoggerForTest()
+  }
+})
+
+test('RFC-740: the hourly invariant scan covers the last two hours, counted from its own tick', async () => {
+  const failures = captureAdmissionFailures()
+  const harness = await startHarness({ passive: true })
+  try {
+    await harness.service.captureBootSnapshot()
+    const armed = await startRecordingTimers(harness)
+    // The hourly tick hands its own scope to the admission, so the `runSoon` case above does not see this window.
+    // The fixed jobs are armed after the cleanup schedule, whose delays follow the clock: take the last of the delay.
+    const hourly = armed
+      .filter((timer) => timer.delayMs === MAINTENANCE_PHASE.lifecycleInvariants)
+      .at(-1)
+    expect(hourly).toBeDefined()
+    const before = Date.now()
+    hourly!.fire()
+    const after = Date.now()
+    const rows = await admitted(() => harness.admissions, 1, failures)
+    expect(rows.map(({ jobKey }) => jobKey)).toEqual(['lifecycleInvariants'])
+    expect(rows[0]!.slotKey.startsWith('fixed:')).toBe(true)
+    const { scope, ...rest } = rows[0]!.payload as { scope: { since: number } }
+    expect(rest).toEqual({})
+    expect(Object.keys(scope)).toEqual(['since'])
+    expect(scope.since).toBeGreaterThanOrEqual(before - TWO_HOURS_MS)
+    expect(scope.since).toBeLessThanOrEqual(after - TWO_HOURS_MS)
+  } finally {
+    await harness.service.stop()
+    resetLoggerForTest()
+  }
+})
+
+test('RFC-740: a live list that cannot be read fails that one admission and no other', async () => {
+  const failures = captureAdmissionFailures()
+  let reads = 0
+  const harness = await startHarness({
+    payloadSources: {
+      activeTaskIds: () => {
+        reads += 1
+        if (reads === 1) throw new Error('active-tasks-unreadable')
+        return ['task-c']
+      },
+    },
+  })
+  try {
+    expect(() => harness.service.runSoon('worktreeGc')).not.toThrow()
+    await eventually(
+      async () => [...failures],
+      (lines) => lines.length > 0,
+      { what: 'the failed maintenance admission' },
+    )
+    expect(failures).toHaveLength(1)
+    expect(failures[0]).toContain('job=worktreeGc')
+    expect(failures[0]).toContain('active-tasks-unreadable')
+    expect(immediateAdmissions(harness)).toEqual([])
+
+    // The same job is admitted as soon as the list can be read again, and the others never noticed.
+    harness.service.runSoon('backupPrune')
+    harness.service.runSoon('worktreeGc')
+    const rows = await eventually(
+      async () => immediateAdmissions(harness),
+      (admissions) => admissions.length >= 2,
+      { what: 'the admissions after the failed one' },
+    )
+    expect(rows.map(({ jobKey }) => jobKey).sort()).toEqual(['backupPrune', 'worktreeGc'])
+    expect(payloadOf(rows, 'worktreeGc').activeTaskIds).toEqual(['task-c'])
+    expect(failures).toHaveLength(1)
+  } finally {
+    await harness.service.stop()
+    resetLoggerForTest()
   }
 })

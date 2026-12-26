@@ -17,7 +17,12 @@
 // declared inputs) and the wrappers (fanout / loop / git: parameters are
 // declared on their boundary handles, RFC-354) are NOT body-drop targets.
 
-import type { Agent, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
+import type {
+  Agent,
+  NodeKindWithInputPolicy,
+  WorkflowDefinition,
+  WorkflowNode,
+} from '@agent-workflow/shared'
 import { declaredPorts, CLARIFY_SOURCE_PORT_NAME } from '@agent-workflow/shared'
 
 /**
@@ -25,9 +30,9 @@ import { declaredPorts, CLARIFY_SOURCE_PORT_NAME } from '@agent-workflow/shared'
  * derives the left-side inputs: distinct inbound-edge target port names
  * (excluding `wrapper-output` boundary edges), plus the node's DECLARED data
  * inputs from the shared port table (RFC-146 — fork #5 of five is gone).
- * Declared inputs now include a wrapper-fanout's `inputs[]` (previously only
- * an output node's `ports[].name` was known here), aligning drop-target /
- * free-port-picking with the Handles the canvas actually renders.
+ * A call-workflow node's declared inputs are NOT included: no child-workflow
+ * resolver is passed, so for a closed port set this lists the wired names only
+ * (the connection dialog tells free ports from wired ones by it).
  *
  * Input declarations never consult the agent set (agent inputs are pure
  * edge-derived prompt vars), so an empty lookup is passed.
@@ -63,43 +68,28 @@ export function nextFreeInputPort(existing: readonly string[], desired: string):
 
 export type NamedInputDropPolicy = 'new-only' | 'new-or-reuse'
 
-/** The single policy for card nodes whose body accepts an arbitrary named input.
+/**
+ * How a card body takes a new input; null: the body is no drop target (a wrapper's parameters land on
+ * its handles, RFC-354). Which kinds take any name at all is `inputPortPolicyOf` in shared; only
+ * those are listed, so a new one has to say here whether an existing name may be reused.
  *
- *  Agent, workgroup-call, script and code-host-call inputs are all edge-derived
- *  variables, so they can create a new name or deliberately replace the edge
- *  occupying an existing name. Output is collection-shaped: every body drop
- *  appends a new port, because reusing one would conflict with its `ports[].bind`
- *  sync.
- *
- *  RFC-243: call-workflow is deliberately NOT here — its input ports are a
- *  CLOSED set mirrored from the child definition's `inputs[]` (design §5.2
- *  consumer #5), so minting a NEW deconflicted input name on drop would
- *  always produce a port the validator rejects.
- *
- *  RFC-243 PR-4: call-workgroup IS here — the opposite of its call-workflow
- *  sibling. Its inputs are an OPEN set of edge-derived prompt vars consumed
- *  by the goalTemplate ({{port}}), exactly the agent-single shape, so a
- *  minted NEW deconflicted input name is always a legal port.
- *
- *  RFC-253: script follows agent-single: inbound edge target names become
- *  `AW_PORT_*` variables, so it must not silently lose the shared preview just
- *  because the node kind was added after RFC-106.
- *
- *  RFC-269: code-host-call follows the same open-input contract: target names
- *  become {{port}} templates. Keeping it here also deconflicts two upstream
- *  outputs with the same name instead of silently aliasing both to one token. */
+ * Output is collection-shaped: every body drop appends a port of its own, never replaces one.
+ */
+const CARD_BODY_DROP: Record<NodeKindWithInputPolicy<'edge-named'>, NamedInputDropPolicy | null> = {
+  'agent-single': 'new-or-reuse',
+  'call-workgroup': 'new-or-reuse',
+  script: 'new-or-reuse',
+  'code-host-call': 'new-or-reuse',
+  output: 'new-only',
+  'wrapper-git': null,
+  'wrapper-loop': null,
+  'wrapper-fanout': null,
+}
+
 export function namedInputDropPolicy(kind: string): NamedInputDropPolicy | null {
-  switch (kind) {
-    case 'agent-single':
-    case 'call-workgroup':
-    case 'script':
-    case 'code-host-call':
-      return 'new-or-reuse'
-    case 'output':
-      return 'new-only'
-    default:
-      return null
-  }
+  return Object.hasOwn(CARD_BODY_DROP, kind)
+    ? CARD_BODY_DROP[kind as keyof typeof CARD_BODY_DROP]
+    : null
 }
 
 /** A node's flow-space bounding box (from xyflow node.position + measured). */

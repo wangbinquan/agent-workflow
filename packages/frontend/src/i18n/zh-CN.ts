@@ -6,6 +6,7 @@
 // matches en-US 1:1.
 
 import type {
+  ResourcePackageType,
   RuntimeBuiltinName,
   WebhookTemplateVar,
   WorkgroupSystemTemplateKey,
@@ -2791,6 +2792,7 @@ export interface Resources {
     skippedSecretsTitle: string
     rootMismatchTitle: string
     rootMismatchBody: string
+    rootMismatchNoPageBody: string
     openImportedRoot: string
     permissionBlockedTitle: string
     permissionBlockedBody: string
@@ -2831,18 +2833,12 @@ export interface Resources {
     exporting: string
     exportHint: string
     saveBeforeExport: string
-    type: {
-      agent: string
-      skill: string
-      mcp: string
-      plugin: string
-      workflow: string
-      workgroup: string
-    }
+    type: Record<ResourcePackageType, string>
     appliedAction: {
       create: string
       update: string
     }
+    rootReused: string
     action: {
       new: string
       reuse: string
@@ -4703,6 +4699,10 @@ export interface Resources {
       inserted: string
       replaces: string
       incomplete: string
+      declaredPortsUnresolved: string
+      declaredPortsEmpty: string
+      replacedEdgeGone: string
+      insertTargetPortUndeclared: string
       compatibility: {
         compatible: string
         incompatible: string
@@ -10097,6 +10097,8 @@ export const zhCN: Resources = {
     rootMismatchTitle: '这个配置包创建的是另一类资源',
     rootMismatchBody:
       '当前打开的是{{expected}}创建页，但配置包的根资源是{{actual}}“{{name}}”。导入完成后会自动打开实际根资源；若有留空凭据，则先保留导入报告供你确认。',
+    rootMismatchNoPageBody:
+      '当前打开的是{{expected}}创建页，但配置包的根资源是{{actual}}“{{name}}”。这类资源没有单独的页面，导入完成后请在导入报告里核对结果。',
     openImportedRoot: '打开 {{name}}',
     permissionBlockedTitle: '你没有权限导入这个资源',
     permissionBlockedBody: '缺少权限：{{permissions}}',
@@ -10146,11 +10148,13 @@ export const zhCN: Resources = {
       plugin: '插件',
       workflow: '工作流',
       workgroup: '工作组',
+      capability_template: '能力模板',
     },
     appliedAction: {
       create: '已新建',
       update: '已更新',
     },
+    rootReused: '已复用',
     action: {
       new: '新建',
       reuse: '复用已有',
@@ -12567,6 +12571,11 @@ export const zhCN: Resources = {
       inserted: '已在连线 {{edge}} 上插入 {{node}}。',
       replaces: '将替换边：{{edges}}',
       incomplete: '选择两端后即可预览兼容性。',
+      declaredPortsUnresolved: '被调工作流未选择、不可见或仍在加载，暂时列不出输入。',
+      declaredPortsEmpty: '被调工作流没有声明输入。',
+      replacedEdgeGone: '这条边已经不在了，可能已在别处删除。请关闭后重新连接。',
+      insertTargetPortUndeclared:
+        '旧边接的输入“{{port}}”不在被调工作流声明的输入里，请先在边检查器里改对。',
       compatibility: {
         compatible: '兼容',
         incompatible: '不兼容',
