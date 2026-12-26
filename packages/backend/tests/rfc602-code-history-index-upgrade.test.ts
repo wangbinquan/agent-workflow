@@ -311,6 +311,17 @@ function indexInput(db: PersistenceDb) {
   }
 }
 
+/**
+ * The time limit of one upgrade from version 2 or 3 to the head. Nearly all of the time is `applyHistoryVersion`: before each
+ * version it reads back every version recorded so far (about 2 MB each) and checks its digests. From version 2 to version 30
+ * that is 406 recorded versions; when this case was written the head was version 12 and it was 55. Passing runs in the CI
+ * logs of December 2026 took 13.3 to 57.8 s; on PostgreSQL three were cut off at the old limit of 60 s (61.4 s in run
+ * 49859283147, 62.6 s in run 51524647220, 60.3 s in run 51803435651), so nobody knows how long those would have taken. The
+ * upgrade has to reach the head, so no version is left out. 180 s is about three times the slowest passing run; the cost
+ * grows with the square of the number of versions, so it will not last for ever.
+ */
+const UPGRADE_TO_HEAD_LIMIT_MS = 180_000
+
 // RFC-705 T2a: Use `describeR2Providers(..., 'truncate')` directly instead of wrapping in
 // `describeEachProvider` (which built an unused outer application DB on both engines), preserving
 // 100% SQLite + PostgreSQL dual-engine coverage.
@@ -385,7 +396,7 @@ describeR2Providers(
         await expectQueryOracle(createCodeHistoryQueryReader({ db, installation }))
         expect(await originalFacts(h)).toEqual(originals)
       },
-      60_000,
+      UPGRADE_TO_HEAD_LIMIT_MS,
     )
 
     test('all ten native seed tables are readable before rebuilding and preserve their source bytes afterward', async () => {

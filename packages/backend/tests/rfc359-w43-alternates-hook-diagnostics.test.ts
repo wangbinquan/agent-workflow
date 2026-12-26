@@ -5,7 +5,9 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import ts from 'typescript'
 
-// RFC-359 W43: identify an unfinished setup operation without running Git or changing its budget.
+// RFC-359 W43: identify an unfinished setup operation without running Git or changing its budget. Since 2026-12-25 `git()`
+// also has every child watched by `reportWhileStillRunning`: the report must cover each operation while it is pending, stop
+// when the child ends, and change nothing else. What a report holds is `stuck-child-report.test.ts`.
 const source = readFileSync(join(import.meta.dir, 'rfc210-alternates.test.ts'), 'utf8')
 const stages = [
   'fixture-root',
@@ -47,6 +49,13 @@ const gitStages = [
 
 type Hook = () => void | Promise<void>
 type Child = EventEmitter & { stdout: EventEmitter; stderr: EventEmitter }
+type Watch = {
+  command: string[]
+  cwd: string
+  child: unknown
+  output: () => string
+  stopped: number
+}
 type State = { root: string; pool: string; wt: string; prevGlobal: string | undefined }
 type Controls = {
   holdAt?: number
@@ -154,6 +163,7 @@ function fixture(text: string, controls: Controls = {}) {
   const { sf, before, after, git, variables } = parsed(text)
   const events: unknown[] = []
   const logs: unknown[][] = []
+  const watches: Watch[] = []
   const failure = new Error('controlled fixture failure')
   let setup: Hook | undefined
   let cleanup: Hook | undefined
@@ -202,6 +212,13 @@ function fixture(text: string, controls: Controls = {}) {
     rmSync(path: string, options: unknown) {
       events.push(['rm', path, options])
     },
+    reportWhileStillRunning(input: Omit<Watch, 'stopped'>) {
+      const watch = { ...input, stopped: 0 }
+      watches.push(watch)
+      return () => {
+        watch.stopped++
+      }
+    },
     spawn(command: string, args: string[], options: { cwd: string; stdio: string[] }): Child {
       const ordinal = ++count
       events.push(['spawn', ordinal, command, args, options])
@@ -233,12 +250,13 @@ function fixture(text: string, controls: Controls = {}) {
   const body = [...variables, git, before, after].map((node) => runtimeText(node, sf)).join('\n')
   const register = new Function(
     'ports',
-    `const { beforeAll, afterAll, spawn, mkdtempSync, mkdirSync, writeFileSync, rmSync, tmpdir, join, process, performance, console } = ports;\n${body}\nports.captureState(() => ({ root, pool, wt, prevGlobal }));`,
+    `const { beforeAll, afterAll, spawn, reportWhileStillRunning, mkdtempSync, mkdirSync, writeFileSync, rmSync, tmpdir, join, process, performance, console } = ports;\n${body}\nports.captureState(() => ({ root, pool, wt, prevGlobal }));`,
   )
   register(ports)
   return {
     events,
     logs,
+    watches,
     failure,
     entered,
     get commandCount() {
@@ -296,6 +314,23 @@ test('W43 alternates setup keeps the complete original protocol and fixed diagno
   expect(after.budget).toBe(60_000)
   expect(before.budget).toBe(after.budget)
   expect(after.commandCount).toBe(10)
+  // Each child is watched once, under its own command and directory, and with the output it wrote.
+  expect(after.watches.map((watch) => ({ command: watch.command, cwd: watch.cwd }))).toEqual(
+    after.events.flatMap((event) => {
+      const [kind, , command, args, options] = event as [
+        string,
+        number,
+        string,
+        string[],
+        { cwd: string },
+      ]
+      return kind === 'spawn' ? [{ command: [command, ...args], cwd: options.cwd }] : []
+    }),
+  )
+  for (const watch of after.watches) {
+    expect(watch.child).toBeInstanceOf(EventEmitter)
+    expect(watch.output()).toBe('controlled stdoutcontrolled stderr')
+  }
   const rows = diagnosticRows(after.logs)
   expect(rows.map((row) => row.phase)).toEqual(
     stages.flatMap((stage) => [`${stage}:begin`, `${stage}:end`]),
@@ -324,9 +359,15 @@ test('W43 every pending setup Git operation retains its await and unfinished pha
     expect(after.events).toEqual(before.events)
     expect(after.commandCount).toBe(ordinal)
     expect(diagnosticRows(after.logs).at(-1)?.phase).toBe(`${gitStages[ordinal - 1]}:begin`)
+    // The pending child is the only one still watched; its end stops the watch.
+    expect(after.watches.map((watch) => watch.stopped)).toEqual([
+      ...Array.from({ length: ordinal - 1 }, () => 1),
+      0,
+    ])
     before.release()
     after.release()
     await Promise.all([oldPending, newPending])
+    expect(after.watches.map((watch) => watch.stopped)).toEqual(Array.from({ length: 10 }, () => 1))
     await before.close()
     await after.close()
     expect(after.events).toEqual(before.events)
@@ -363,6 +404,7 @@ test('W43 original child error and close results do not gain new rejection behav
     expect(after.events).toEqual(before.events)
     expect(after.commandCount).toBe(10)
     expect(diagnosticRows(after.logs).at(-1)?.phase).toBe('worktree-module-update:end')
+    expect(after.watches.map((watch) => watch.stopped)).toEqual(Array.from({ length: 10 }, () => 1))
     await before.close()
     await after.close()
     expect(after.events).toEqual(before.events)

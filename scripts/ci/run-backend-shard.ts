@@ -41,6 +41,12 @@ import {
   partitionBackendCoreChannels,
   SHARED_CORPUS_CLUSTER_FILES,
 } from './backend-shared-pool'
+import {
+  runUnitProcess,
+  ShardLog,
+  unitTimeLimitMs,
+  type ShardUnitRun,
+} from './backend-unit-process'
 import { rewritePostgresqlDatabaseUrl } from './run-postgresql-gate'
 
 const SLOT_DB_NAME_PATTERN = /^[a-z][a-z0-9_]{0,62}$/
@@ -77,7 +83,8 @@ export interface RunBackendShardHooks {
 export type RunBackendShardSpawn = (
   command: readonly string[],
   cwd: string,
-  env?: Record<string, string | undefined>,
+  env: Record<string, string | undefined> | undefined,
+  unit: ShardUnitRun,
 ) => Promise<number>
 
 export function parseRunBackendShardArgs(args: readonly string[]): RunBackendShardOptions {
@@ -1758,6 +1765,17 @@ export async function runBackendShard(
     )
   }
 
+  const unitRun = (idx: number): ShardUnitRun => {
+    const { files, weightMs } = units[idx]!
+    return {
+      number: idx + 1,
+      total: units.length,
+      files,
+      estimatedMs: weightMs,
+      limitMs: unitTimeLimitMs(weightMs),
+    }
+  }
+
   const pgBaseUrl = firstConfiguredPostgresqlUrl(baseEnv)
   const cleanupSharedBatchPrefix =
     hooks.cleanupSharedBatchPrefix ??
@@ -1786,7 +1804,7 @@ export async function runBackendShard(
     const unitEnv = buildSingleWorkerUnitEnv(baseEnv, onlyUnit, pgBatchPrefix)
     let exitCode: number
     try {
-      exitCode = unitEnv ? await spawn(command, repoRoot, unitEnv) : await spawn(command, repoRoot)
+      exitCode = await spawn(command, repoRoot, unitEnv, unitRun(0))
     } finally {
       if (pgBatchPrefix !== undefined && pgBaseUrl !== undefined) {
         try {
@@ -1865,9 +1883,7 @@ export async function runBackendShard(
         const unitEnv = buildSingleWorkerUnitEnv(baseEnv, unit, pgBatchPrefix)
         let exitCode: number
         try {
-          exitCode = unitEnv
-            ? await spawn(command, repoRoot, unitEnv)
-            : await spawn(command, repoRoot)
+          exitCode = await spawn(command, repoRoot, unitEnv, unitRun(idx))
         } finally {
           if (pgBatchPrefix !== undefined && pgBaseUrl !== undefined) {
             try {
@@ -1974,7 +1990,7 @@ export async function runBackendShard(
             Object.keys(extraEnv).length > 0 ? extraEnv : undefined,
           )
           try {
-            exitCodes[idx] = await spawn(command, repoRoot, unitEnv)
+            exitCodes[idx] = await spawn(command, repoRoot, unitEnv, unitRun(idx))
           } finally {
             if (pgBatchPrefix !== undefined && pgBaseUrl !== undefined) {
               try {
@@ -2068,54 +2084,37 @@ if (import.meta.main) {
   const repoRoot = resolve(import.meta.dir, '../..')
   const options = parseRunBackendShardArgs(process.argv.slice(2))
   const workers = options.workers ?? 1
-  const result = await runBackendShard(options, repoRoot, async (command, cwd, env) => {
+  const log = new ShardLog()
+  const shard = `Backend shard ${options.current}/${options.total}`
+  const result = await runBackendShard(options, repoRoot, async (command, cwd, env, unit) => {
     const mode = command.includes('--isolate') ? 'isolated' : 'shared'
-    const fileCount = command.filter((arg) => isValidBackendTestPath(arg)).length
-    if (workers <= 1) {
-      console.log(
-        `Backend shard ${options.current}/${options.total} (tier=${options.tier}, mode=${mode}, coverage=${options.coverage}): ` +
-          `${fileCount} files`,
-      )
-      const child = Bun.spawn([...command], {
-        cwd,
-        ...(env ? { env: env as Record<string, string> } : {}),
-        stdin: 'inherit',
-        stdout: 'inherit',
-        stderr: 'inherit',
-      })
-      return await child.exited
-    }
-
-    const startedAt = Date.now()
-    const child = Bun.spawn([...command], {
+    const about = `tier=${options.tier}, mode=${mode}`
+    const run = await runUnitProcess({
+      command,
       cwd,
-      ...(env ? { env: env as Record<string, string> } : {}),
-      stdout: 'pipe',
-      stderr: 'pipe',
+      ...(env ? { env } : {}),
+      name: `${shard} unit ${unit.number}/${unit.total}`,
+      about: `${about}, coverage=${options.coverage}`,
+      unit,
+      log,
+      inherit: workers <= 1,
     })
-    const [stdout, stderr, exitCode] = await Promise.all([
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
-      child.exited,
-    ])
-    const durationSec = ((Date.now() - startedAt) / 1000).toFixed(1)
     // The peak memory of the unit's process, so that a unit that outgrows its runner can be told
     // from one that is merely slow (see `MEMORY_HEAVY_BACKEND_TEST_FILES`).
-    const peakMb = peakRssMegabytes(child.resourceUsage()?.maxRSS)
+    const peakMb = peakRssMegabytes(run.maxRss)
     const peakRss = peakMb === undefined ? '' : `, peak rss ${peakMb} MB`
-    process.stdout.write(
-      `\n=== Backend shard ${options.current}/${options.total} worker unit (tier=${options.tier}, mode=${mode}, files=${fileCount}, exit=${exitCode}, ${durationSec}s${peakRss}) ===\n`,
+    log.say(
+      `=== ${shard} worker unit (${about}, files=${unit.files.length}, exit=${run.exitCode}, ${(run.durationMs / 1000).toFixed(1)}s${peakRss}, unit ${unit.number}/${unit.total}) ===`,
     )
-    if (stdout) process.stdout.write(stdout.endsWith('\n') ? stdout : `${stdout}\n`)
-    if (stderr) process.stderr.write(stderr.endsWith('\n') ? stderr : `${stderr}\n`)
-    return exitCode
+    return run.exitCode
   })
   if (result.exitCode !== 0) {
     // process.exit() would drop the unit output still queued on the pipe: the CI log of run 47651674605 kept only the
     // first part of a failed 267-file unit, without its (fail) lines. Set the code and let the process end once it is written.
     process.exitCode = result.exitCode
   } else {
-    console.log(
+    // Not console.log: that writes at once and cuts into the unit output that is still queued on the pipe.
+    log.say(
       `Verified backend shard ${options.current}/${options.total} (workers=${workers}): ${result.selectedFiles.length} files recorded (est ${(result.estimatedMs / 1000).toFixed(1)}s)`,
     )
   }

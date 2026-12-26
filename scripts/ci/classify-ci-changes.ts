@@ -123,6 +123,7 @@ export const FULL_TRIGGER_EXACT_PATHS = Object.freeze([
   'scripts/rfc359-p0-mutations.ts',
   'scripts/ci/backend-shards.ts',
   'scripts/ci/backend-shared-pool.ts',
+  'scripts/ci/backend-unit-process.ts',
   'scripts/ci/classify-ci-changes.ts',
   'scripts/ci/plan-backend-shards.ts',
   'scripts/ci/rfc359-p0-mutations-core.ts',

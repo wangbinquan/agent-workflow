@@ -112,13 +112,25 @@ function launchTestTask(
  * G7 之后仓库准备在**后台**推进（proposal §2：任务行先落 pending，克隆/物化在后台
  * 进行），所以 `await launchTestTask(...)` 返回时准备通常还没开始跑完——本文件里凡是断言
  * 「准备后的状态」的用例都必须先等它落定，否则读到的是占位态。
+ *
+ * 落定还包括执行归属已释放（或从没有过归属）：驱动先把任务行写成终态，之后才释放归属，而启动清扫只收归属已释放的
+ * 任务（`listAutoResumeCandidates`）。只等任务行，机器慢时清扫会赶在释放之前，看不见这个任务（CI run 51637201227）。
  */
 async function settle(db: DbClient, taskId: string, budgetMs = 60_000): Promise<void> {
+  const { taskExecutionOwners } = tablesOf(db)
   const t0 = Date.now()
   for (;;) {
     const st = (await readTaskFixtures(db, { id: taskId }))[0]?.status
-    if (st === 'failed' || st === 'done' || st === 'canceled') return
-    if (Date.now() - t0 > budgetMs) throw new Error(`task ${taskId} never settled (status=${st})`)
+    const [owner] = await db
+      .select({ state: taskExecutionOwners.state })
+      .from(taskExecutionOwners)
+      .where(eq(taskExecutionOwners.taskId, taskId))
+    const terminal = st === 'failed' || st === 'done' || st === 'canceled'
+    if (terminal && (owner === undefined || owner.state === 'released')) return
+    if (Date.now() - t0 > budgetMs)
+      throw new Error(
+        `task ${taskId} never settled (status=${st}, owner=${owner?.state ?? 'none'})`,
+      )
     await new Promise((r) => setTimeout(r, 50))
   }
 }
@@ -1685,6 +1697,18 @@ describe('RFC-287 AC-10 —— 准备阶段的 resume 归因与 auto-resume 跳�
     const db = createInMemoryDb()
     const s = await seed(db)
     const id = await launchFailingPrep2(db, s, 'ac10-autoresume')
+    // `settle` 的归属条件（本条与下一条都靠它）：任务行已是终态、归属还没释放时必须继续等，释放之后才返回。
+    const { taskExecutionOwners } = tablesOf(db)
+    const ownerOf = eq(taskExecutionOwners.taskId, id)
+    await db.update(taskExecutionOwners).set({ state: 'claimed' }).where(ownerOf)
+    let settled = false
+    const settling = settle(db, id).then(() => {
+      settled = true
+    })
+    await new Promise((r) => setTimeout(r, 300))
+    expect(settled, '归属没有释放，settle 不得返回').toBe(false)
+    await db.update(taskExecutionOwners).set({ state: 'released' }).where(ownerOf)
+    await settling
     // 造成 boot reap 之后的形态：任务 interrupted + daemon-restart 摘要。
     const { DAEMON_RESTART_ERROR_SUMMARY } = await import('@agent-workflow/shared')
     await patchTaskFixture(

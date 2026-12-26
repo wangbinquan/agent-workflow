@@ -688,6 +688,12 @@ RFC-633 第一版交付时本地与 CI 全绿、四轮实现门通过，接手�
 stdout / stderr，失败时紧接着 `process.exit(code)`。Bun 在 `process.exit` 时丢掉管道里还没写出去的部分：本机实测 5 MB 的一次写，读端只收到 131,072 字节。
 三个 runner 已改为设 `process.exitCode`、等输出写完自然结束（成功路径本来就这样结束），`tests/ci-runner-exit-keeps-unit-output.test.ts` 锁住。
 
+**2026-12-25 起分片执行器边跑边写**：`run-backend-shard.ts` 在单元开始时打印编号与文件清单（`… unit 3/12 started`），输出边来边写，几个单元交错时每段前有
+`--- … unit 3/12, output ---`；结束行 `worker unit (…)` 现在在输出**之后**。单元有自己的时限（`backend-unit-process.ts` 的 `unitTimeLimitMs`），到时打印 `STOPPED`、文件清单与进程树，
+单元记 124、整片失败；整片的退出码取计划顺序里第一个失败的单元，另有单元失败时可能是 1 而不是 124。Linux 作业共 15 分钟、单元时限最短 12 分钟，开跑三分钟以后才开始的单元停住时，
+作业时限先到，看不到 `STOPPED`：凡是有 `started` 而没有 `worker unit` 结束行的单元，当时都还在跑，停住的是其中之一（几个 worker 并行，最后一条 `started` 不一定就是它）。
+测试进程已退出、它留下的程序还占着输出时，`STOPPED` 会写明那个程序没有找到、也没有停掉。另两个 runner 仍在单元结束后才打印。
+
 **更早的 run 上找回被截掉的失败**：用 `scripts/ci/backend-shards.ts` 的 `discoverBackendTests` / `filterBackendTestsByTier` / `loadBackendTimingWeights` /
 `planBackendShards` 与 `run-backend-shard.ts` 的 `buildShardExecutionUnits`，按日志里的 tier、分片与 `--workers` 重建单元清单（只算清单、不跑用例），
 再在仓库根用日志里的种子跑那个单元：`bun test --randomize --seed=<seed> <清单>`（单元不带 `--isolate` 就别加）。

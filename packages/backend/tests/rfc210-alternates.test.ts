@@ -28,15 +28,31 @@ import {
   submoduleGitDir,
   worktreeRefName,
 } from '@/modules/source-control/infrastructure/local/gitSubmodule'
+import { reportWhileStillRunning } from './helpers/stuckChildReport'
 
+// `git init` once never came back here and the hook's time limit left nothing to read (2026-09-12, 2026-12-15). After ten
+// seconds the log now shows the command, its output, its process and the directory. The command is still awaited as
+// before: ten seconds is under every limit that can end this file's hook (60 s) or a case of it (15 s on the runners).
 function git(cwd: string, args: string[]): Promise<{ code: number; out: string }> {
   return new Promise((resolve) => {
     const p = spawn('git', args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] })
     let out = ''
+    const stopReport = reportWhileStillRunning({
+      command: ['git', ...args],
+      cwd,
+      child: p,
+      output: () => out,
+    })
     p.stdout.on('data', (d: Buffer) => (out += d.toString()))
     p.stderr.on('data', (d: Buffer) => (out += d.toString()))
-    p.on('close', (code) => resolve({ code: code ?? 1, out: out.trim() }))
-    p.on('error', () => resolve({ code: 1, out: 'spawn failed' }))
+    p.on('close', (code) => {
+      stopReport()
+      resolve({ code: code ?? 1, out: out.trim() })
+    })
+    p.on('error', () => {
+      stopReport()
+      resolve({ code: 1, out: 'spawn failed' })
+    })
   })
 }
 

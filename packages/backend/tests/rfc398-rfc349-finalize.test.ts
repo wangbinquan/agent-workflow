@@ -1,6 +1,6 @@
 // RFC-398 §4/§7.6: captured release outputs are the oracle, not the current runner.
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { cpSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import {
@@ -27,6 +27,7 @@ import {
   rfc398Postgresql,
 } from './helpers/rfc398Postgresql'
 import { resolveBackendCliCommand } from './helpers/releaseUpgrade/cliCommand'
+import { collectOutput, describeChild, withStepReport } from './helpers/stuckChildReport'
 
 const fixtures = join(import.meta.dirname, 'fixtures/release-upgrade/rfc349-finalize')
 const read = (path: string) => JSON.parse(readFileSync(path, 'utf8'))
@@ -191,6 +192,45 @@ async function assertEquivalent(
   }
 }
 
+/**
+ * The CLI case was twice stopped at its 180 s limit with nothing to read (runs 50246538105 and 51283027703), and the cause
+ * is not known. After 120 s it now says which step it is in and, for a CLI child, what the child printed, where its threads
+ * wait, whether it still holds the installation's lock (its command is not done) and what its database sessions do; then it
+ * ends the child, so the case fails with that child's exit. There is one report: a child started after it is neither
+ * reported nor ended. Passing runs in the CI logs took 2.9 to 35.8 s.
+ */
+const CLI_REPORT_AFTER_MS = 120_000
+
+async function describeCliChild(
+  f: Awaited<ReturnType<typeof fixture>>,
+  child: Bun.Subprocess,
+  outputs: readonly string[],
+): Promise<string> {
+  const query = f.admin
+    .unsafe(
+      `SELECT pid, state, wait_event_type, wait_event, pg_blocking_pids(pid)::text AS blocked_by,
+              (clock_timestamp() - state_change)::text AS since, left(query, 300) AS query
+         FROM pg_stat_activity WHERE datname = $1 ORDER BY pid`,
+      [f.database.database],
+    )
+    .then(
+      (rows: unknown) => JSON.stringify(rows, null, 2),
+      (error: unknown) => String(error),
+    )
+  // A server that does not answer is a finding too, and must not cost the rest of the report.
+  const sessions = await Promise.race([
+    query,
+    Bun.sleep(5_000).then(() => '(the server did not answer in 5 s)'),
+  ])
+  return [
+    describeChild(child),
+    ...outputs,
+    `installation lock held: ${existsSync(join(f.appHome, '.daemon.lock'))}`,
+    `migration phase on disk: ${read(f.manifestPath).payload.phase}`,
+    `database sessions: ${sessions}`,
+  ].join('\n')
+}
+
 const CAPTURES = ['v0.18.19', 'v0.19.2', 'v0.18.19-unwritten', 'v0.19.2-unwritten'] as const
 describeRfc398Postgresql('RFC-398 epoch-1 finalize release equivalence', () => {
   let suitePg: Awaited<ReturnType<typeof rfc398Postgresql>> | undefined
@@ -333,45 +373,70 @@ describeRfc398Postgresql('RFC-398 epoch-1 finalize release equivalence', () => {
     )
     test.concurrent(
       `${tag}: CLI status/finalize route to epoch-1 adapter and never emit v2`,
-      () =>
-        withFinalizeSlot(async () => {
-          const f = await fixture(tag, beforeTemplates.get(tag))
-          try {
-            const cliCmd = resolveBackendCliCommand({ env: f.options.env })
-            for (const verb of ['status', 'finalize']) {
-              const child = Bun.spawn(
-                [...cliCmd, 'db', 'migration', verb, f.operationId, '--json'],
-                {
-                  cwd: resolve(import.meta.dirname, '..'),
-                  env: f.options.env,
-                  stdout: 'pipe',
-                  stderr: 'pipe',
-                },
-              )
-              const [exit, out, err] = await Promise.all([
-                child.exited,
-                new Response(child.stdout).text(),
-                new Response(child.stderr).text(),
-              ])
-              expect({ exit, err }).toEqual({ exit: 0, err: '' })
-              expect(JSON.parse(out).phase).toBe(
-                verb === 'status' ? 'accepting-writes' : 'finalized',
-              )
-              expect(read(join(f.appHome, 'database-generation.json')).payload.version).toBe(1)
-            }
-            expect(
-              (
-                await legacyEpochMigrationCommand({
-                  ...f.options,
-                  createApplication: () => createLegacyMigrationFinalize(f.options),
-                  argv: ['finalize', f.operationId, '--json'],
-                })
-              )?.status,
-            ).toBe('ok')
-          } finally {
-            await f.close()
-          }
-        }),
+      () => {
+        let child: Bun.Subprocess | undefined
+        return withStepReport(
+          {
+            name: `${tag}: CLI status/finalize`,
+            afterMs: CLI_REPORT_AFTER_MS,
+            afterReport: () => child?.kill('SIGKILL'),
+          },
+          (steps) => {
+            steps.begin('wait for one of the concurrent cases to end')
+            return withFinalizeSlot(async () => {
+              steps.begin('prepare the installation and its database')
+              const f = await fixture(tag, beforeTemplates.get(tag))
+              try {
+                const cliCmd = resolveBackendCliCommand({ env: f.options.env })
+                for (const verb of ['status', 'finalize']) {
+                  const running = Bun.spawn(
+                    [...cliCmd, 'db', 'migration', verb, f.operationId, '--json'],
+                    {
+                      cwd: resolve(import.meta.dirname, '..'),
+                      env: f.options.env,
+                      stdout: 'pipe',
+                      stderr: 'pipe',
+                    },
+                  )
+                  child = running
+                  const stdout = collectOutput(running.stdout)
+                  const stderr = collectOutput(running.stderr)
+                  steps.begin(`run db migration ${verb}`, () =>
+                    describeCliChild(f, running, [
+                      stdout.describe('stdout'),
+                      stderr.describe('stderr'),
+                    ]),
+                  )
+                  const [exit, out, err] = await Promise.all([
+                    running.exited,
+                    stdout.done,
+                    stderr.done,
+                  ])
+                  child = undefined
+                  expect({ exit, err }).toEqual({ exit: 0, err: '' })
+                  expect(JSON.parse(out).phase).toBe(
+                    verb === 'status' ? 'accepting-writes' : 'finalized',
+                  )
+                  expect(read(join(f.appHome, 'database-generation.json')).payload.version).toBe(1)
+                }
+                steps.begin('repeat finalize inside this process')
+                expect(
+                  (
+                    await legacyEpochMigrationCommand({
+                      ...f.options,
+                      createApplication: () => createLegacyMigrationFinalize(f.options),
+                      argv: ['finalize', f.operationId, '--json'],
+                    })
+                  )?.status,
+                ).toBe('ok')
+              } finally {
+                steps.begin('close the pools and drop the database')
+                await f.close()
+              }
+            })
+          },
+        )
+      },
       180_000,
     )
   }

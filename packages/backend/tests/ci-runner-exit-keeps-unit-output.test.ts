@@ -1,9 +1,10 @@
-// Why this test exists (2026-12-06, RFC-660 CI run 47651674605): the backend CI runners print each worker unit's output
-// only after the unit ends, then left with `process.exit(code)` when a unit failed. Bun drops what is still queued on a
+// Why this test exists (2026-12-06, RFC-660 CI run 47651674605): the backend CI runners printed each worker unit's output
+// only after the unit ended, then left with `process.exit(code)` when a unit failed. Bun drops what is still queued on a
 // pipe at `process.exit` (a 5 MB write reached the reader as 131,072 bytes), so the log of shard 2/4 stopped in the
 // middle of a failed 267-file unit and never showed its two `(fail)` lines; the failure had to be found by rebuilding
 // the unit locally. The runners now set `process.exitCode` and let the process end once the output is written — the
-// same way their success path already ends.
+// same way their success path already ends. Since 2026-12-25 the shard runner prints output as it comes
+// (`ci-shard-unit-process.test.ts`); a unit's last lines are still on the pipe when it leaves, so the rule stays.
 
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
