@@ -103,14 +103,22 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
   （`infrastructure/crewstation/databaseRestoreInstallation.ts`）。
 - **托管恢复在最后一张回执提交之后被杀，复制阶段停在 `activated`**，之后也不会改成完成。没有找到读它的托管代码。
 
-## 迁移层 rfc398-rfc349-finalize：CLI 的 status / finalize 用例挂满 180 秒（2026-12-18，RFC-717 文档提交 `c3c5dc0d` 的 CI 顺带发现，归属待定，未修）
+## 迁移层 rfc398-rfc349-finalize：CLI 的 status / finalize 用例挂满 180 秒（2026-12-18，RFC-717 文档提交 `c3c5dc0d` 的 CI 顺带发现，归属待定；原因没有查明，诊断已加于 `7ba9bd006`，2026-12-25，条目不关）
 
 - **现象**：`c3c5dc0d`（只改文档）的主 CI run 50246538105（完整档）里 Backend migration tests（ubuntu-latest 分片 4/8）唯一的失败：`packages/backend/tests/rfc398-rfc349-finalize.test.ts` 的“v0.19.2-unwritten: CLI status/finalize route to epoch-1 adapter and never emit v2”超时（180,000 ms）；同一文件其余 32 条都过，最长 11.9 秒。
 - **证据**：这条用例依次起 `db migration status|finalize <id> --json` 两个 CLI 子进程，等子进程退出之后才读它们的输出，所以超时时日志里没有子进程的任何输出，挂在子进程还是夹具上从日志分不出。同一份代码（`f33cb027`，与 `c3c5dc0d` 只差文档）的 run 50232155000 里这条 16.5 秒通过，之后 `70348108` 的 run 50266849423 里 25.6 秒通过；此前 7 个完整档的 run（`d3b5397a`、`7b233fff`、`84e80c53`、`e099449f`、`72e668f6`、`c4135b15`、`b53bb698`）里四个版本的这条用例都在 2.9～23.4 秒内通过。
 - **归因**：不归 `c3c5dc0d`（只有文档）；间歇性挂起，根因未查明，owner 待定（RFC-398 / RFC-349 发布等价用例的维护方）。不算通过、未重跑。
 - **再现（2026-12-23，全量夜跑 run 51283027703，`ff36f6e19`，分片 3/16 唯一的失败）**：同一文件的“v0.19.2: CLI status/finalize route to epoch-1 adapter and never emit v2”挂满 180 秒，其余 32 条都过，最长 11.3 秒。这次多两条线索：bun 没有报它回收过子进程（日志里没有 `killed … dangling process`）；
   别的单元 08:13:04 都已结束，此后到 08:15:07 用例超时，数据库服务端日志一行也没有，不像在等锁。挂在子进程退出、它的输出还是夹具收尾，仍分不出。与 12-18 那次同形，早于 `09288b54a` 对失败查询的改动，不归它。不算通过、未重跑。
-- **待办**（owner 待定）：让用例在超时之前杀掉子进程并打印它已有的输出（下一次能看到挂在哪一步），再查挂起。
+- **待办**（owner 待定；前一半 2026-12-25 已做，见下）：让用例在超时之前杀掉子进程并打印它已有的输出（下一次能看到挂在哪一步），再查挂起。
+- **诊断已加（2026-12-25，`7ba9bd006`）**：用例满 120 秒没结束，就打印一段 `[stuck case]`：走过哪些步、停在哪一步；停在子进程时再写它已有的输出、进程停在哪里、安装锁、磁盘上的迁移阶段、它的数据库会话，然后结束子进程，用例以它的退出码失败。断言与 180 秒的上限没有动。
+  合到主干之前核对过：人为让子进程停住，停在命令里与停在命令之后两种都打印得出、分得开。只报一次：120 秒之后才起的子进程不报告，也不结束。
+- **再现时这样读**：
+  - 输出完整、`installation lock held: false`、进程还在：命令做完了，进程没有退。
+  - `installation lock held: true`：停在命令里，看数据库会话在等什么。
+  - 写着进程 `has ended`、输出却 `still open`：有别的进程占着管道。
+  - 停在 `close the pools and drop the database`：是夹具收尾，`packages/backend/tests/helpers/rfc398Postgresql.ts` 关连接池没有时限（只读了代码）。
+- **正常用时**（CI 日志）：2.9～35.8 秒。
 
 ## 发布升级夜间：Windows 校验的检出永远是浅克隆（表达式里的 `0` 为假），标签构建缓存不命中时旧版本用例全红（2026-12-18，RFC-719 的夜间顺带查清；已修复于 `c0443c3c0`，2026-12-25 两次夜跑验证；Linux 上的一类同日由 `a8372f66f` 修在校验脚本里，另两类仍未归因）
 
@@ -160,6 +168,8 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
 - **现象**：只改文档的 `80bb6d4a` 的主 CI run 50317013880，Backend migration tests（ubuntu 分片 4/8）唯一的失败：`tests/rfc395-q3-phase-activation.test.ts` 的“Q-3 native phase boundary restart [postgresql]” 抛 `PostgresError: Connection timeout after 10s (sent startup message, but never received response)`（`ERR_POSTGRES_CONNECTION_TIMEOUT`），落在分片的第一个单元、夹具缓存冷建（`rfc395-source-manifest miss build=10268ms`）期间。
 - **证据**：代码与 `85558fb9`、`ce945273` 相同，两者的 run 里迁移层八片都过。连接在启动报文之后没有回应，不是用例的断言。
 - **归因**：环境类（CI 的 PostgreSQL 服务容器在分片起步时没有及时应答），不归这次只改文档的提交；owner 待定（迁移层的 CI 编排 / PostgreSQL 服务的就绪等待）。不算通过、未重跑；再现时按本条记证据。
+- **本机见过同一个错误码（2026-12-25，不在 CI 上，也不在分片起步时）**：从 macOS 主机连 Docker 容器里的 PostgreSQL 17 跑 `rfc398-rfc349-finalize.test.ts`，三遍里一遍红一例（`v0.19.2: interrupted after status-pointer …`）：`Connection timeout after 30s`，负载 27；
+  同一文件改动之前的样子也跑了两遍，没有出现；在 Linux 容器里跑一遍，33 例全过。没有查到为什么连不上，是否与上面同因也不知道。
 
 ## 前端 dom-shared 池：澄清草稿保存逃出用例、落进下一个用例的网络守卫（2026-12-16，RFC-710 的 CI 顺带发现；已修复于 `f7144c352`，2026-12-25，只动用例）
 
@@ -5237,7 +5247,7 @@ TestingLibraryElementError: Unable to find an element by: [data-testid="mission-
 **给接手的人**：要复现大概率只能在 Windows 上跑（本机 VM 路径见个人 memory 的
 `reference_windows_vm`）。在没归因之前**不要**把它标成 flaky 忽略掉。
 
-## macOS 上 `rfc210-alternates` 的 `beforeAll` 卡在**第一条 git 子进程**（60s 超时，2026-09-12，未归因）
+## macOS 上 `rfc210-alternates` 的 `beforeAll` 卡在**第一条 git 子进程**（60s 超时，2026-09-12 首见、2026-12-15 再现；原因没有查明，诊断已加于 `7ba9bd006`，2026-12-25，条目不关）
 
 `run 34677057520 / job 103508670375`（Backend tests, macos-latest shard 6/6）：
 `packages/backend/tests/rfc210-alternates.test.ts` 的 `beforeAll` 走到
@@ -5255,6 +5265,15 @@ TestingLibraryElementError: Unable to find an element by: [data-testid="mission-
 
 **待办**：下次再现时记下 job id 与相位，攒够两三次再判是 runner 争用还是 git 首次调用
 （全局配置解析 / 目录扫描）的固有慢。**不要以「重跑就过了」结案。**
+
+**再现（2026-12-15，macOS 夜跑 run 49494185286，分片 4）**：停在同一句，日志里仍然只有相位与超时。
+
+**诊断已加（2026-12-25，`7ba9bd006`）**：这个文件里任何一条 git 命令满十秒没结束，就打印一段 `[stuck child]`：
+命令、已有输出、它和它的子进程停在哪里（macOS 用 `sample`，Linux 读 `/proc`）、目录里有什么。命令照旧等，用例照旧在 60 秒处变红。
+合到主干之前，用一个故意不结束的 `git init` 在 macOS 与 Linux 上核对过报告打印得出。打印报告要停住测试进程几秒（macOS 上量到 1.3～4.2 秒）。
+
+**再现时这样读**：先看报告里是 `is still running` 还是 `has ended`。前者是 git 自己没有结束，看它停在哪个调用上、目录里有没有留下 `.lock`；
+后者是 git 已退出，缺的是输出的结尾或通知它退出的事件，该查的是用例等它的写法。
 
 ## PostgreSQL 备份路径今天零覆盖（2026-09-12，RFC-359 查证）
 
@@ -6333,7 +6352,7 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
 - **`config.json` 里收下却没有人读的键，还有三个**（读码，2026-12-24；与上文 B95 第 1 条的 `largeOutputThresholdBytes` 同类）：`memoryInjectionBudget`（RFC-041 说管理员能改每个范围注入多少记忆，读它的那条线从未接上，一直用默认值）、`gitFetchOnReuse`（RFC-024）、
   `scriptEnvTtlDays`（RFC-253，环境目录的回收从未接上，见上文 RFC-253 那条）。填了都没有效果，也没有提示。
 
-## `rfc287-t13-deferred-prep` 的两个用例偶发红（2026-12-24，本机一次、CI 一次，未处置，由引入的一方改）
+## `rfc287-t13-deferred-prep` 的两个用例偶发红（2026-12-24，本机一次、CI 一次；是用例的时序，已修复于 `7ba9bd006`，2026-12-25，只动用例）
 
 - **现象**：两个用例都等一个任务失败，再让启动清扫去收它，清扫没有看见它。“不传 retryRepoPrep 时退回跳过”：`expect(r.skipped).toContain(id)` 收到空数组（`packages/backend/tests/rfc287-t13-deferred-prep.test.ts:1712`，130 毫秒，本机整批守卫并行时一次）；
   “传了 retryRepoPrep 时改重跑准备”：`expect(prepped).toContain(id)` 收到空数组（同文件 `:1761`，762 毫秒，CI run 51637201227 的后端分片 1/4，那次提交只改了文档）。都不是到了时限，单独跑都过。
@@ -6341,6 +6360,8 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
   归属的释放在它之后才写；机器慢的时候，清扫赶在释放之前，就看不见这个任务。产品不受影响：启动时先收上一个进程的归属，再清扫。
 - **证据**：把释放推迟 300 毫秒，两个用例三次都红；`settle` 多等一步“没有归属，或归属已释放”，两个用例三次都绿。
 - **改法**：`settle` 加上这个条件。CI 上再红，按本条归因。
+- **处置（2026-12-25，`7ba9bd006`）**：`settle` 要等到任务已结束、并且没有归属或归属已释放；等不到时把归属的状态写进报错。“不传 retryRepoPrep”那条先把归属改回占用，核对 `settle` 确实不返回，再放开。清扫的断言没有动。
+  验证：合到主干之前，在产品里把释放推迟 300 毫秒，旧用例两条都红（空名单），新用例全过；去掉归属条件，用例红。合到主干之后，整个文件在 macOS 与 Linux 上（SQLite）通过。上文的行号是修复之前的。
 
 ## RFC-294 扩展性评估时看见的两处界面缺陷（2026-12-24，读码；两处都已修复于 `56b7d7de8`，2026-12-25，RFC-740；归处见 RFC-294 plan §9.1 第 2、3 项）
 
@@ -6596,7 +6617,7 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
 
 同一次夜跑 51789504006 里 `e2e/rfc396-graph-care-repair.spec.ts:964` 的焦点断言也重试了一次，它在 2026-12-18 已登记（本文“焦点断言间歇失败”一条）。
 
-## `rfc602-code-history-index-upgrade` 的两例升级贴着自己的 60 秒上限，已经红过三次（2026-12-25，未处置，按用户 2026-12-25 的答复由做 RFC-294 的会话修，见总纲 plan §9.3）
+## `rfc602-code-history-index-upgrade` 的两例升级贴着自己的 60 秒上限，已经红过三次（2026-12-25；用例一侧已修复于 `7ba9bd006`，按用户 2026-12-25 的答复由做 RFC-294 的会话修，见总纲 plan §9.3；产品一侧见下一条）
 
 - **现象**：完整后端夜跑 51803435651（`bea8fd8be`，18 格过 17 格）唯一的红，分片 14/16：`[postgresql] … version 3 upgrades to head …` 用了 60.3 秒，撞用例自己的 60 秒。日志里跟着的 `code-history-query-build-failed` 是到点关掉连接之后的余波，不是原因。
 - **更早的两次**，都只夹在别的叙述里，没有单独立条：RFC-712 的主 CI run 49859283147，同一例 61.4 秒（本文“CI 环境性红格”一条）；`b08f65776` 的主 CI run 51524647220，从第 2 版起步的那一例（`STATE.md` 的 RFC-694 查询摘要一条）。
@@ -6605,6 +6626,40 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
 - **与 RFC-739 无关**：同一台机器上只跑这份文件（SQLite），`aa8059a24` 用 14.4 秒 CPU，`bea8fd8be` 用 14.6 秒；它用到的代码那六个提交都没有动。
   总纲的第三次独立对账另在 PostgreSQL 上放宽上限、新旧代码交替各跑三次：旧的 47.2～58.9 秒，新的 53.9～55.7 秒。
 - **修法**：上限按要走的版本数给；或只留一例从旧版逐版升上来，另一例从较近的一版起步（逐版升级本身另有用例看着）。
+- **处置（2026-12-25，`7ba9bd006`）**：两例都留着、都从原来的版本升到最新，上限由 60 秒改为 180 秒，原因与实测写在常量旁边。上面“每个新的结构版本都让它们再长一步”说轻了：每一步还要把已记下的版本全部重核一遍，见下一条。
+  180 秒的依据：CI 日志里通过的 84 次用了 13.3～57.8 秒，约为最慢一次的三倍；被截断的三次究竟要多久，没有人知道。
+  验证：合到主干之前，限定一个 CPU，两个引擎都过；每版人为多睡 2.5 秒（SQLite），旧上限两例都在 60 秒处红，新上限都过；漏掉一版，两例都红。合到主干之后，在 4 个 CPU 的 Linux 容器里，SQLite 的一例用了 61.5 秒，按旧上限会红。
+
+## 跨多个版本升级时，每应用一版都把旧记录全部重核一遍（2026-12-25，查上一条时查到；产品一侧，未改，待用户定）
+
+- **现象**：上一条那两例的时间，大多花在这里。真实安装一次跨很多版升级时，启动也要多等这一段；一次只升一两版，只多核一两遍。真实安装上没有量过。
+- **原因（读码并实测）**：`packages/backend/src/platform/persistence/schema/history/apply.ts:84-85`，`applyHistoryVersion` 每应用一版，先把已记下的每一版（每份约 2 MB）读回来重算摘要，次数随版本数的平方增长。
+  那两例直接装在旧版本上，库里起初只有那一版的记录：从版本 2 升到 30 是 28 步，依次核 1、2……28 份，共 406 份；从版本 3 起是 27 步，共 378 份。
+  限定一个 CPU 时，两例合计，读回与重核在 SQLite 上占逐版应用 54.6 秒里的 46.4 秒，在 PostgreSQL 上占 39.8 秒里的 32.4 秒。
+- **再往后**：从看过的最慢一次按平方推，版本数再增加七成左右，用例的 180 秒也会撞上。
+- **建议**：一次升级里把旧记录核一遍，之后每版只核刚写下的那一版；记录被改过、前一版不对、差异不符时仍要拒绝。没有试过。
+
+## macOS 夜跑第 1 片跑满 40 分钟，什么也没留下（run 50610284112，2026-12-20；原因没有查明，分片执行器从 `7ba9bd006` 起在单元到时限时点名，2026-12-25，条目不关）
+
+- **现象**：`backend-macos-nightly` 的分片 1/6 到作业的 40 分钟时限被取消，测试步骤没有结束记录。这个作业（156165159975）在 GitHub 上没有日志：去取时答 `BlobNotFound`，连检出与安装两步的输出也没有。
+  所以是有单元停住了，还是只是极慢，落在哪个文件上，都不知道；日志为什么没有，也不知道。就算有日志，当时的执行器也点不出停住的单元：它等单元结束才写那个单元的输出，也不写正在跑哪些文件。
+- **处置**：`scripts/ci/run-backend-shard.ts` 与新文件 `scripts/ci/backend-unit-process.ts`。单元开始时写编号、时限与文件清单，输出边来边写；单元到时限就停掉，写 `STOPPED`、文件清单与当时的进程，这个单元的退出码记为 124（“到时限被停掉”的意思，沿用 `timeout` 命令的约定），整片变红，GitHub 上另写一条 `::error`。
+  时限是估时的 15 倍，最短 12 分钟；最长在 macOS 上是 25 分钟，在别的系统上也是 12 分钟。估时的两倍超过这个最长值的单元，时限是估时的两倍。
+- **再现时这样读**：先找 `STOPPED`。没有，就找写了 `started`、却没有 `worker unit (…)` 结束行的单元：它们当时都还在跑，停住的是其中之一。整片的退出码取计划顺序里第一个失败的单元，另有单元失败时可能是 1 而不是 124。
+- **管不到的**：
+  - 单元的时限要先于作业的时限到，日志也要传得上去，点名才看得到。像这一次整份日志都没有，或机器整台失联，仍然什么也看不到。
+  - Linux 作业共 15 分钟，开跑三分钟以后才开始的单元停住时，作业时限先到，没有 `STOPPED`。看过的日志里，主 CI 的单元有 57% 是这样，全量夜跑 70%。macOS 作业有 40 分钟、单元最长 25 分钟，开跑十五分钟以后才开始的占 2%。
+  - 测试进程已退出、它留下的程序还占着输出时，单元等满时限才变红；那个程序找不到，也停不掉，说明里会写。
+  - `scripts/ci/run-backend-file-list.ts` 与 `scripts/ci/run-backend-frontend-contract-tests.ts` 仍在单元结束后才打印，也没有单元时限。
+- **没有核对的**：GitHub 上真停住时的样子，只按输出格式判断；新执行器没有在 macOS 上跑过整片。
+- **待办**：等下一次点名，再查停住的那个文件。
+
+## `rfc715-restore-kill-matrix-postgresql` 没有用时记录，分片按默认的 30 秒排它（2026-12-25，查分片时限时看到，未处置）
+
+- **看到的**：`packages/backend/tests/rfc715-restore-kill-matrix-postgresql.integration.test.ts` 在 `.github/` 的三份后端用时记录里都没有，按 `scripts/ci/backend-shards.ts:33` 的默认值 30 秒估。看过的 13 次主 CI 里它跑 220～350 秒，7 次全量夜跑里跑 222～440 秒。
+- **影响**：估得短就排得晚。这 20 次里它每一次都是那一片最后结束的单元，主 CI 里最晚的一次在作业开始后 703 秒才结束，作业时限是 900 秒。它若停住，作业时限先到。
+- **单元时限**：最短的 12 分钟就是按它放宽的，它再慢六成多才会撞上；到那时该拆用例，不是再加时限。
+- **待办**：给它补上用时记录，让它先跑；没有试过补了之后分片会变成什么样。
 
 ## 人在看板上给提问的节点加一条人工问题，回答之后任务停住，网页上没有出路（2026-12-25，收口时对照接口发现；旧缺陷，未处置，由引入的一方改）
 
@@ -6834,20 +6889,40 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
 - 刷新规则：`packages/frontend/tests/ws-no-refresh-frames.test.tsx:183-194` 按 `NO_REFRESH` 这个名字找“不刷新”的规则，写成 `() => []` 的查不到。约定是写名字（`packages/frontend/src/hooks/useWsInvalidation.ts`）。
 - **待办**：下次改到这些文件时补上。
 
-## `rfc632-ci-parallel-and-acceleration` 的一例贴着自己的 15 秒上限（2026-12-25，RFC-740 验证时看到，本机，未处置）
+## `rfc632-ci-parallel-and-acceleration` 的一例贴着自己的 15 秒上限（2026-12-25，RFC-740 验证时看到，本机，未处置；同日验证分片执行器时又红两次）
 
 - **看到的**：`packages/backend/tests/rfc632-ci-parallel-and-acceleration.test.ts:944`（“classifies verified docs-only and frontend-test-only zero-artifact runs …”）在本机（macOS，SQLite，负载 21～25）跑 147 个后端文件时撞 15 秒上限。
   单独跑也要 14.3 秒，在修实现门的意见之前的代码上 13.3 秒（负载 20～24）。
 - **归因**：与 RFC-740 无关，它没有改这条用例，也没有改它测的 CI 脚本。这一例依次起 19 次 `bash`（15 处调用，其中一处在循环里跑五种坏情形），每次跑一遍 `.github/workflows/ci-timings.yml` 里 `inspect` 那一步的脚本；慢在哪一步没有量过。
+- **又见（2026-12-25，验证 `7ba9bd006` 时，本机 macOS）**：负载 35～45 时红，改动之前的代码同样红；另一次整批守卫里在 15.0 秒处红，上限临时放到 60 秒后用了 14.3 秒，改动之前的代码 12.9 秒。合到主干后负载 18，用 14.3 秒，过。
+  另外它要用 `jq`：没有装 `jq` 的 Linux 镜像里它立刻红（0.1 秒），与负载无关。
 - **待办**：按判断的种类拆成几例，或者量清耗时之后把上限写宽；不要只重跑。
 
-## 前端 `tasks-list-surgery` 的“离开任务页”一例偶发红（2026-12-25，RFC-740 验证时本机一次；更早在 Windows 夜跑上红过，原因没有查明，未处置）
+## 机器很忙时才红的几条后端用例（2026-12-25，验证分片执行器时看到，本机的 Linux 容器，未处置）
+
+都是撞了各自的时限，没有断言不对。当时 10 核的机器负载 28～50，同时有几个会话在跑测试；CI 上没有去查。
+- 迁移层分片 7/8（PostgreSQL，三个并行）：
+  - `rfc398-auto-upgrade-resume-postgresql-acceptance-published.test.ts` 的三例（`kill both` / `kill child` / `kill parent`）：约 190～197 秒，等升级走到指定的一步没有等到（`barrier/readiness timed out`）。
+  - `rfc359-t19h-postgresql-migration-sequence.test.ts` 的两例（`generates immutable artifacts …`、`rejects an interrupted SQL-only append …`）：60.2～60.5 秒，撞 60 秒。
+  - `release-upgrade-matrix-53-v0_19_0-postgresql.test.ts`：撞 240 秒。
+- 核心层：
+  - `architecture/rfc376-structural-guards.test.ts` 的“the committed counts file covers every live measurement …”：21.4 秒，上限 20 秒。
+  - `rfc656-table-owner-corrections-boundary.test.ts` 的逻辑备份恢复四例与“on SQLite an older binary admits …”：15.3～39.4 秒，上限 15 秒。它先前在 macOS 夜跑上红过、已拆成每版一例，见本文“macOS 夜跑：`rfc656` …”一条。
+  - `rfc662-transport-neutral-error-categories-boundary.test.ts` 的 AC-3 负对照“one changed category …”：97.6 秒，上限 60 秒。
+- **归因**：不归分片执行器。迁移层六例里有五例在同样负载下用旧执行器也红；`rfc656` 与 `rfc662` 的几次都是旧执行器跑出来的；`rfc376` 那一例在另外几遍里都过。负载低时，旧执行器跑同一片迁移层，613 例全过。
+- **待办**：在 CI 上见到其中哪一条，再单独立条处理；本机负载高时的红不要拿来判断改动。
+
+## 前端 `tasks-list-surgery` 的“离开任务页”一例偶发红（2026-12-25，RFC-740 验证时本机一次；更早在 Windows 夜跑上红过两次；对得上的原因已修复于 `51c3068c3`，2026-12-25，Windows 上是不是它，等后续夜跑印证）
 
 - **看到的**：`packages/frontend/tests/tasks-list-surgery.test.tsx:215`（“a searched destination can commit after the task page has settled”）点了去 `/memory?tab=all` 的链接，5 秒后地址还停在 `/tasks`。本机这一次出在两遍前端整套互相重叠、不作数的运行里；其余三遍整套都没有红。
   同一例在 `e2e-cross-os-nightly`（run 50474904350）的 Windows 前端分片上也红过，当时前端没有改动（`design/RFC-725-source-control-public-operations/design.md` §8）。
 - **归因**：与 RFC-740 无关，它没有改这条用例，也没有改 `packages/frontend/src/routes/tasks.tsx`。页面挂着的 `packages/frontend/src/hooks/useTaskOperationsSync.ts` 它动过：改了一段注释，把 `employee-case.changed` 明写成不刷新，结果与从前没有这个键时相同。
 - **猜测**（只读了代码，没有复现）：任务页取地址用 `resolvedLocation ?? location`（`packages/frontend/src/routes/tasks.tsx:195-197`）。第一次载入还没有落定时 `resolvedLocation` 是空的，这时点了别的链接，`:219-236` 把去处的地址当成任务页的筛选条件，用 `/tasks` 盖了回去。
 - **待办**：先写一条用例，在 `resolvedLocation` 为空时点别的链接。成立的话，改写地址之前先核对地址还是不是任务页自己的。
+- **补记（2026-12-25）**：Windows 上不止一次，是两次，都是这一例，都是期望 `/memory?tab=all`、得到 `/tasks`：2026-12-12 的 run 49018962344（前端分片 2/2）与 2026-12-19 的 run 50474904350（前端分片 1/2，就是上面那一次）。
+- **处置（2026-12-25，`51c3068c3`）**：上面的猜测成立（上文的行号是修复之前的）。新加的一例把 `resolvedLocation` 置空再点 Memory，旧页面一直停在任务列表，新页面到达 `/memory?tab=all`。任务页改写地址之前，现在先问地址还是不是自己的。
+  同一个毛病在另外几页也有，一并修了；全貌、验证与两处没有处置的局限，见本文“前端：页面在用户点走之后还改写地址”一条。
+- **还不能说死的**：Windows 的两次与本机的一次，是不是正好落在首次加载还没收尾的那一刻，是按代码推断的，日志里没有 `resolvedLocation`。要等后续的 `e2e-cross-os-nightly` 印证；再红在同一例，说明还有别的来路，不要当成这一条没有合入。
 
 ## 工作组里预算允许的最后一次反问，一建好就被撤掉，人答不到（2026-12-25，核对澄清页一条时读码怀疑，同日两次独立实跑复现；旧缺陷，未处置）
 
@@ -6878,3 +6953,39 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
 - **待办**：判断完成之前，看有没有成员的反问还在等人；有就停在 `awaiting_human`，答完再续这个成员的一轮。没有试过。要补的用例须走真实回合：一个成员、两个成员各一例，第一轮就问，任务停下，回答后接着做；没有反问时照常结束。
 - **核实到哪一步**：在 `facfc5acf` 上从源码起真实 daemon（SQLite），全程只用 HTTP，只把模型程序换成仓内替身；一个成员、两个成员各跑一例，都是第一轮、上限 3、问 1 次，结果相同。
   没有核实的：PostgreSQL；后来被 @ 唤起的消息轮（同一句判断）；提问时另有卡片在做的情形——按代码任务会先接着跑，等卡片都完了再撤掉问题；领队制里成员的消息轮。
+
+## 前端：页面在用户点走之后还改写地址（2026-12-25，查 `tasks-list-surgery` 的 Windows 红时发现；已修复于 `51c3068c3`，另有两处局限未处置）
+
+- **现象**：在任务列表、记忆、工作流、任务详情、评审（单文档与多文档）、运行观测（总览与单个任务）这几页，用户点去别的页面，地址又被原来的页面改回来，或停在一个错的地址上（例如 `/tasks/undefined?tab=chatroom`）。
+  Windows 夜跑 2026-12-12、12-19 两次红在 `tasks-list-surgery` 的同一例，归到这个原因；归因里哪一步是推断，见本文“前端 `tasks-list-surgery` 的‘离开任务页’一例偶发红”一条。
+- **不慢也会发生**：在浏览器里比对改前改后，下面三种旧代码在两轮比对里都出错，不需要任何请求变慢——从记忆页后退到 `/tasks?q=abc`，筛选丢了；从 `/memory?tab=all` 打开 `/tasks?statuses=failed`，筛选丢了；从记忆页后退到 `/tasks/<id>?tab=workflow-status`，又被带回记忆页。
+- **原因**：导航一开始，路由的 `state.location` 就已经是目的地，而原来的页面要到目的地装好才卸载；`state.resolvedLocation` 则反过来，页面刚装上时还是来处的地址，首次加载收尾之前是空的。页面拿这两个地址当自己的去规范，就会改错。
+- **处置（2026-12-25，`51c3068c3`）**：页面自己改写地址之前，先用 `packages/frontend/src/lib/page-location.ts` 的 `ownPageHref` 问地址还是不是本页；用户中途退回来，该做的改写与还没提交的搜索字照常进行。以后新加“自己改写地址”的 effect 或定时器，也要先问这一句。
+- **核实**：合到当天的主干之后，十份用例文件 209 例全过；把八个页面文件换回旧的，新加的用例红 23 例，22 例红在多写的地址上，1 例是目的地一直不出现。前端整套乱序一遍，924 个文件 9071 例通过。`ownPageHref` 与真实路由逐项对照过。
+  合并之前在浏览器里比过（macOS，Chromium，改前改后各一个二进制）：把目的地挂住，上面每一页旧的都把人拉回来或改错地址，新的都到达；留在页面上的 21 个地址，两边结果一样。任务与评审的接口答复是写好的替身，其余来自真实 daemon。
+  没有核实的：Windows；WebKit 与 Firefox。
+- **没有用例守着的两处**：任务列表规范地址时若把“替换”写成“新增一条历史”，用例不会红（改之前也一样）；记忆页离开途中若多闪一下“页签不可用”的提示，用例也不会红，它只到目的地打开为止。
+
+### 未处置一：指派页保存成功后把已经离开的用户拉回来
+
+- `packages/frontend/src/routes/code.assignments.tsx` 的 `closeEditor`（保存成功时调用）：只在这一页是带着 `?create=true` 或 `?employee=…` 打开的时候发生；不带这两个参数打开、再点编辑的，不会。点保存，没等保存完就去别的页面；保存成功后页面照样写自己的地址，用户被带回 `/code/assignments`。
+  `?create=true` 的一种在浏览器里已复现，那时原页面已经卸载；`?employee=` 走同一句判断，只读了代码。
+- 只在渲染时判断“是不是本页”挡不住，因为回调在卸载之后才跑；要在回调里读当时的地址，或让编辑框卸载后不再导航。改前改后都有，这次没有动。
+
+### 未处置二：同一页内的切换还没完成时，迟到的数据仍会按旧地址改写
+
+- `ownPageHref` 只分得清“是不是本页”。用户在同一页里换页签、版本或筛选，切换还没完成、数据这时到，页面按旧的筛选判断，会把用户刚选的盖掉。任务详情上已复现：正要去 `?tab=details`，任务数据晚到，地址变成 `?tab=workflow-status`。
+- 只有把目的地挂住才复现得出来；什么都不挂住时结果是对的。这几页自己没有需要等待的加载，空档很短，所以没有动。以后若给这些路由加上加载步骤，要一并处理。评审、运行观测是同样的写法，没有逐页复现。
+
+### 顺带记下：写这类用例时的两个坑
+
+- 用例只借用页面组件、另搭一棵路由树时，页面自己的 `Route` 对象没有路径，`Route.useNavigate()` 会写到当前地址上，与应用里不同。先调用 `packages/frontend/tests/helpers/ownRoutePath.ts` 的 `giveOwnRoutePath`。
+- 路由的存储把 `set(undefined)` 当成“没有要写的值”，什么也不改；要置空得写 `set(() => undefined)`。
+
+## e2e `fusion-access.spec.ts:200` 先红后绿：刚建好的技能发起融合时被答“没有 v1 快照”（2026-12-25，RFC-740 那次推送的主 CI 里看到，原因没有查，未处置）
+
+- **现象**：主 CI run 51895189079（`e2f611036`）Linux 端到端分片 4/4，`RFC-319 INTENT-X3` 第一次失败、重试通过，作业是绿的。失败在准备阶段：`POST /api/fusions` 答 409 `fusion-skill-unversioned`（“the target skill has no v1 snapshot to fuse from; re-save it first”），而技能是同一条用例里刚用 `POST /api/skills` 建的，整条用例 207 毫秒就失败了。
+  同一份文件的前一条（`INTENT-58`，准备的步骤相同）一次通过。
+- **不归那次推送**：`56b7d7de8`、`e2f611036` 没有改技能、资源目录与融合的代码（后端只动了运行时驱动、材料定义、实时频道、任务创建与引擎选择、维护服务九个文件）；同一个二进制上重试就过。上一次主 CI（run 51883291005）这一条一次通过。此前没有登记过。
+- **读到的线索，没有证实**：409 出自 `packages/backend/src/modules/knowledge-evolution/application/fusionOrchestration.ts:638` 起的几行——按技能当前的内容版本去读那一版的快照（`readVersionTree`），读不到。这份用例文件是它那个 worker 最先跑的，daemon 刚起来不久。
+- **待办**：查建技能的请求返回时，v1 快照是否一定已经可读（同步写，还是事后补）；daemon 启动后的头几秒有没有别的东西在动技能的版本目录。再现时保留 daemon 的日志。
