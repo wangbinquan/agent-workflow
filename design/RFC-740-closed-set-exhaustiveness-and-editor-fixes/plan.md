@@ -154,5 +154,5 @@ F3 没有要改的旧用例。
 - [x] AC-14：临时加取值，类型检查在指出的位置报错，结果已记录。
 - [x] AC-15：拖线、SQL、接口与消息格式不变，黄金语句没有重录。
 - [x] 发布后的 CI：run 51895189079（`e2f611036`）全绿，含迁移层八片与三个系统的端到端；同一次推送触发的 windows-platform、visual-regression-nightly、maintenance-soak-nightly 也通过。明细在 `STATE.md`。
-- [ ] 发布后的一次夜跑：只在夜跑里跑的端到端规格要等 e2e-full-nightly，结论记在 `STATE.md`。
+- [x] 发布后的一次夜跑：定时夜跑实际要晚五到八个小时才触发，手动派的 e2e-full-nightly（run 51900722774，`6d301c820`，Linux，Chromium）四片全绿：1132 例一次通过、1 例重试才过、65 例跳过；重试才过的是登记过的 `rfc703-workflow-evaluations.spec.ts:184`。记在 `STATE.md`。
 - [ ] 用户过目 proposal §4 第 16～18 条，与第 2、5、9、15 条里后来添的几处：保留名不作默认，补写的几种插不了的情形，边在别处变化时哪些跟着变、“复用”与手填名字的几句，默认名的两处细化。
