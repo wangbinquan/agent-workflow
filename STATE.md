@@ -10,7 +10,7 @@
 - **C · CI 环境性红格**：macOS 端到端移到单独的工作流、不再决定主 CI 是否绿（立小 RFC）；偶发失败与两条长期红的 macOS 夜跑由做 RFC-294 的会话负责到收口；值守规则写进 `CLAUDE.md` 与 `AGENTS.md`。草案是 RFC-742（同日，Draft），见下面它自己的一条；规则文件等它获批后随实现一起改。
 - **D · 发布升级夜跑的 Windows 浅克隆**：由本会话直接改工作流两行并加防回归断言，不立 RFC。**已改**（同日）：`.github/workflows/release-upgrade-nightly.yml` 两处检出深度的数字 `0`、`1` 改成字符串（表达式里数字 0 算假，`条件 && 0 || 1` 恒得 1），
   `packages/backend/tests/rfc705-ci-wave5-consolidation.test.ts` 锁住这两处并拦下任何工作流里再出现的 `&& 0 ||`；种回旧写法，断言在两处各红一次。**真实的夜跑已验证**（同日，两次手动触发）：run 51837220055 的 Windows 校验取了完整历史与全部标签、旧版本构建缓存未命中、16 例全过；负对照 run 51849200773 整次通过。
-  run 51837220055 整次是红的，红在 Linux-09 的 `v0.16.3 sqlite-no-sidecar`（`expected "running", received "interrupted"`，12-16、12-23 记过的那一类，本会话在查），与这处无关。见 `docs/audit-backlog.md` 的“发布升级夜间”一条。
+  run 51837220055 整次是红的，红在 Linux-09 的 `v0.16.3 sqlite-no-sidecar`（`expected "running", received "interrupted"`，12-16、12-23 记过的那一类），与这处无关。那一类的根因同日查明：校验脚本造数时取消任务只等任务、不等节点运行，旧版本在 Linux 上残留的 bwrap 里层进程让节点晚约 15 秒才落定；另一个会话已修在脚本里（`a8372f66f`），本会话的独立调查结论相同，补了机制与证据，自己那版修复没有提交。另两类（404、`ECONNREFUSED`）有线索、没有证实。见 `docs/audit-backlog.md` 的“发布升级夜间”一条。
 - **E · 旧 Mission 链**：顺序按建议（先关两个新建入口并补强制收口的办法，再限期排干，最后删执行代码）。第一步之前仍要用户在生产库上跑 `docs/legacy-mission-drain-check.md` 的查询；数字没有之前维持现状。
 - **F · 前端与接口合同的 RFC**：七个澄清问题都取“建议”一列，据此起草三件套。草案是 RFC-743（同日，Draft），见下面它自己的一条。
 - **G · 改库“一个版本多处改动”的 RFC**：保住“升级后换回旧程序打开同一个 SQLite 库”；PostgreSQL 上旧程序重启后打不开的缺口单独先修（先实跑证实）；多处改动只做最小版的命令。草案分两份：RFC-744（PostgreSQL 的缺口，已实跑证实）与 RFC-745（拆分命令），同日，Draft，见下面各自的一条。
