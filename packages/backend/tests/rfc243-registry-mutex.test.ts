@@ -252,21 +252,33 @@ describe('git fetch beside the removal of a worktree', () => {
     for (const stderr of cutShort) {
       const repo = join(tmpdir(), 'aw-rfc243-no-repository')
       const { asked, git } = scripted([answer(1, stderr), answer(0)])
+      const holding = Promise.withResolvers<void>()
       const removed = Promise.withResolvers<void>()
-      const removal = withWorktreeRegistryLock(repo, () => removed.promise)
-      // The credentials, the time limit and the way to stop it travel in the options.
-      const options = { timeoutMs: 1_000 }
-      const fetched = git(repo, ['-c', 'x=y', 'fetch', '--all'], options)
-      await Bun.sleep(20)
-      expect(asked).toHaveLength(1)
-      removed.resolve()
-      expect(await fetched).toEqual(answer(0))
-      expect(asked.map(({ args }) => args)).toEqual([
-        ['-c', 'x=y', 'fetch', '--all'],
-        ['-c', 'x=y', 'fetch', '--all'],
-      ])
-      for (const each of asked) expect(each.options).toBe(options)
-      await removal
+      const removal = withWorktreeRegistryLock(repo, () => {
+        holding.resolve()
+        return removed.promise
+      })
+      // Only now is the removal under way. Before it queues, the lock asks git once for the common directory of a new
+      // path; a fetch started in that time may be through first (main CI run 51900679076).
+      await holding.promise
+      try {
+        // The credentials, the time limit and the way to stop it travel in the options.
+        const options = { timeoutMs: 1_000 }
+        const fetched = git(repo, ['-c', 'x=y', 'fetch', '--all'], options)
+        await Bun.sleep(20)
+        expect(asked).toHaveLength(1)
+        removed.resolve()
+        expect(await fetched).toEqual(answer(0))
+        expect(asked.map(({ args }) => args)).toEqual([
+          ['-c', 'x=y', 'fetch', '--all'],
+          ['-c', 'x=y', 'fetch', '--all'],
+        ])
+        for (const each of asked) expect(each.options).toBe(options)
+      } finally {
+        // The case after this one waits for the same lock.
+        removed.resolve()
+        await removal
+      }
     }
   })
 
