@@ -323,19 +323,21 @@ describe('the shard runner', () => {
   test.each([1, 3])(
     'as CI starts it, with %i worker(s): a failing file makes it exit red, and every file has run',
     async (workers) => {
-      const repo = join(scene(), 'repo')
+      const root = scene()
+      const repo = join(root, 'repo')
       const tests = join(repo, 'packages/backend/tests')
       mkdirSync(tests, { recursive: true })
       mkdirSync(join(repo, '.github'))
       cpSync(join(REPO_ROOT, 'scripts/ci'), join(repo, 'scripts/ci'), { recursive: true })
+      // The temporary directory this runner is started with. In CI the case itself runs inside a unit of the real
+      // runner, whose directory already carries the runner's name: only a comparison with this one tells them apart.
+      const handedTmp = join(root, 'tmp')
+      mkdirSync(handedTmp)
       for (const [name, check] of [
         ['a', 'expect(1).toBe(1)'],
         ['b', 'expect(2).toBe(1)'],
-        // Units side by side each get a directory of their own from the runner.
-        [
-          'c',
-          `expect((process.env.TMPDIR ?? '').includes('aw-backend-shard-')).toBe(${workers > 1})`,
-        ],
+        // Units side by side each get a directory of their own from the runner; a single unit keeps the runner's.
+        ['c', `expect(process.env.TMPDIR !== ${JSON.stringify(handedTmp)}).toBe(${workers > 1})`],
       ] as const)
         writeFileSync(
           join(tests, `${name}.test.ts`),
@@ -353,6 +355,9 @@ describe('the shard runner', () => {
             cwd: repo,
             env: {
               ...process.env,
+              TMPDIR: handedTmp,
+              TMP: handedTmp,
+              TEMP: handedTmp,
               AW_TEST_PROVIDERS: 'sqlite',
               AW_TEST_POSTGRESQL_URL: undefined,
               RFC357_DATABASE_URL: undefined,
