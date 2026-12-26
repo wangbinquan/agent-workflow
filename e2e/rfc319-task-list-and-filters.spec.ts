@@ -104,8 +104,8 @@ import { startDaemon, type DaemonHandle } from './harness'
 
 declare global {
   interface Window {
-    /** TASK-16: page-clock arrival times for each incremental search input. */
-    __rfc319TaskSearchInputTimes?: number[]
+    /** TASK-16: page-clock arrival time and box content for each incremental search input. */
+    __rfc319TaskSearchInputs?: { at: number; value: string }[]
   }
 }
 
@@ -246,6 +246,25 @@ function recordCatalogRequests(page: Page): string[] {
     seen.push(`${url.search}`)
   })
   return seen
+}
+
+/**
+ * 记录 `/ws/tasks` 上让列表重取的来由：每一帧变更通知，以及断线之后的每一次重连
+ * （useTaskOperationsSync.ts）。页面打开前调用；首帧 `hello` 与第一次建连不会引起重取。
+ */
+function recordTaskListRefreshCauses(page: Page): string[] {
+  const causes: string[] = []
+  let sockets = 0
+  page.on('websocket', (socket) => {
+    if (new URL(socket.url()).pathname !== '/ws/tasks') return
+    sockets += 1
+    if (sockets > 1) causes.push('reconnect')
+    socket.on('framereceived', ({ payload }) => {
+      const { type } = JSON.parse(String(payload)) as { type: string }
+      if (type !== 'hello') causes.push(type)
+    })
+  })
+  return causes
 }
 
 /** 视图页签上那个计数（`aria-hidden` 的角标，用户就是照它分诊的）。 */
@@ -739,6 +758,7 @@ test('RFC-319 TASK-16：四个视图页签的计数与行数一致、搜索去�
   page,
 }) => {
   const catalogRequests = recordCatalogRequests(page)
+  const refreshCauses = recordTaskListRefreshCauses(page)
   await openTasks(page)
   await expect(
     page.getByTestId('task-row-rfc319tl-run'),
@@ -799,21 +819,29 @@ test('RFC-319 TASK-16：四个视图页签的计数与行数一致、搜索去�
   //   ① 那样等于把生产常量抄进测试，改常量的变异咬不中；
   //   ② 慢机器上「等够 350ms」也不代表导航已经发生。
   // 改成两条互补的约束：
-  //   · 上界（数量）：逐字符敲完 11 个字母，发出去的带 q 的目录查询不得超过页面时钟
-  //     实际观察到的输入 burst 数。去抖被删掉时每一击都会 navigate → 一次查询，11 次；
-  //     留着时，同一个 350ms burst 塌成一次。按页面时钟分 burst，避免把 hosted runner
-  //     在两次 Playwright 按键之间卡住 350ms 误判成产品逐键查询。
+  //   · 上界（内容）：逐字符敲完 11 个字母，带 q 的目录查询只许带「停顿满 350ms 那一刻
+  //     框里的字」。去抖被删掉时每一击都会 navigate → 一次查询，带着 11 个不同的前缀；
+  //     留着时，一口气敲完只会查整个词。停顿按页面时钟认，避免把 hosted runner 在两次
+  //     Playwright 按键之间卡住 350ms 误判成产品逐键查询。
+  //     同一个查询再取一次不归去抖管：列表订阅着 /ws/tasks，来一帧变更就重取当前这一屏。
+  //     daemon 起来 5 秒后的不变量扫描（maintenanceCatalog.ts 的 bootDelayMs）会给语料里
+  //     那两条没有评审 / 反问记录的任务各报一条 lifecycle.alert，正好可能落在这里。所以
+  //     重复的查询单独数：重复的次数不得多于 /ws/tasks 上到过的通知帧数与重连次数之和——
+  //     没有任何通知却重取，仍然是红。这是上界，不是一一对应：紧挨着到的几帧里，头一帧
+  //     立刻重取，其余的并成稍后的一次（useWsInvalidation 的 coalesceMs），所以扫描一次
+  //     报两帧时，这里会放过一次没有来由的重复。
   //   · 上界（时延）：敲完之后 URL 必须在 3 秒内收敛。去抖被调成 30 秒之类的值时，
   //     用户打完字盯着旧结果看，这条会红。
   const before = catalogRequests.length
   const search = page.getByTestId('tasks-search')
   await page.evaluate(() => {
-    window.__rfc319TaskSearchInputTimes = []
+    window.__rfc319TaskSearchInputs = []
     document.addEventListener(
       'input',
       (event) => {
-        if ((event.target as HTMLElement | null)?.dataset.testid === 'tasks-search') {
-          window.__rfc319TaskSearchInputTimes?.push(performance.now())
+        const box = event.target as HTMLInputElement | null
+        if (box?.dataset.testid === 'tasks-search') {
+          window.__rfc319TaskSearchInputs?.push({ at: performance.now(), value: box.value })
         }
       },
       true,
@@ -841,20 +869,36 @@ test('RFC-319 TASK-16：四个视图页签的计数与行数一致、搜索去�
   ).toHaveText('1')
 
   const typedQueries = catalogRequests.slice(before).filter((qs) => qs.includes('q='))
-  const inputTimes = await page.evaluate(() => window.__rfc319TaskSearchInputTimes ?? [])
-  expect(inputTimes, '11 次输入事件没有逐次到达页面 ⇒ 数查询请求的前提不成立').toHaveLength(11)
+  const inputs = await page.evaluate(() => window.__rfc319TaskSearchInputs ?? [])
+  expect(inputs, '11 次输入事件没有逐次到达页面 ⇒ 数查询请求的前提不成立').toHaveLength(11)
   // On a saturated hosted macOS runner Playwright can pause longer than the
   // production 350ms window between two nominally 10ms key presses. Each such
   // observed user-visible pause legitimately closes one debounce burst; only
-  // requests beyond those page-clock bursts indicate per-keystroke querying.
-  const distinctBursts =
-    1 + inputTimes.slice(1).filter((time, index) => time - inputTimes[index]! >= 350).length
+  // text the box did not hold at the end of such a burst indicates
+  // per-keystroke querying.
+  const settledTexts = inputs
+    .filter((input, index) => {
+      const next = inputs[index + 1]
+      return next === undefined || next.at - input.at >= 350
+    })
+    .map((input) => input.value)
+  const distinctQueries = [...new Set(typedQueries)]
   expect(
-    typedQueries.length,
-    `逐字符敲入 11 个字母发出了 ${typedQueries.length} 次带 q 的目录查询` +
-      `（${JSON.stringify(typedQueries)}）⇒ 去抖没起作用：每一次击键都在打一次全表检索，` +
+    distinctQueries.filter((qs) => !settledTexts.includes(new URLSearchParams(qs).get('q') ?? '')),
+    `逐字符敲入 11 个字母，发出的目录查询带着还没敲完的前缀（${JSON.stringify(typedQueries)}）` +
+      '⇒ 去抖没起作用：每一次击键都在打一次全表检索，' +
       '列表页的目标尺度是十万任务，这会把 daemon 拖垮',
-  ).toBeLessThanOrEqual(distinctBursts)
+  ).toEqual([])
+  expect(
+    distinctQueries.length,
+    `停下来 ${settledTexts.length} 次，却发出了 ${distinctQueries.length} 种带 q 的目录查询` +
+      `（${JSON.stringify(typedQueries)}）⇒ 同一段文字被拿去查了好几种范围`,
+  ).toBeLessThanOrEqual(settledTexts.length)
+  expect(
+    typedQueries.length - distinctQueries.length,
+    `同一个查询重复发出（${JSON.stringify(typedQueries)}），而 /ws/tasks 上的通知只有` +
+      `${JSON.stringify(refreshCauses)} ⇒ 什么都没发生，列表却自己又查了一遍`,
+  ).toBeLessThanOrEqual(refreshCauses.length)
   expect(
     typedQueries.length,
     '敲完整个词一次带 q 的查询都没发出 ⇒ 搜索结果不可能是真的，界面在拿旧数据糊弄用户',

@@ -95,6 +95,9 @@ async function prepare(d: DaemonHandle, mode: Mode) {
     await expect
       .poll(async () => (await room()).dw?.phase, { timeout: 60000 })
       .toBe('awaiting_confirm')
+    // The product stores the phase first and parks the task a little later; the
+    // phase alone does not mean the task has stopped for the confirmation.
+    await waitForTaskStatus(d, id, 'awaiting_review')
   }
   const ready = await room()
   expect(ready.taskId).toBe(id)

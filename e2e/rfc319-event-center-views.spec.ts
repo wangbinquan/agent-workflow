@@ -122,7 +122,12 @@ const BRAVO_PUSH_DELIVERIES = 3
 const BRAVO_PIPELINE_DELIVERIES = 2
 const ALPHA_AUDIT_DELIVERIES = 52
 const BRAVO_AUDIT_DELIVERIES = BRAVO_PUSH_DELIVERIES + BRAVO_PIPELINE_DELIVERIES
-/** 下拉选项应当**恰好**是这五个仓库，且升序（webhookDeliveryQueries.ts 的 min() 递归）。 */
+/**
+ * 本文件投递过的五个仓库，升序（webhookDeliveryQueries.ts 的 min() 递归）。
+ * daemon 与同一个 worker 里先跑的 spec 共用，它们也会投递自己的仓库（例如
+ * event-automation-guards、rfc244-task-operations），所以核对全部仓库的那份清单时，
+ * 先用 `ownRepos` 只留下这五个。
+ */
 const DELIVERED_REPOS = [
   'alpha/audit',
   'bravo/audit',
@@ -130,6 +135,11 @@ const DELIVERED_REPOS = [
   'mr/audit',
   'trigger/audit',
 ] as const
+
+/** 只留本文件投递过的仓库，次序与重复原样保留（漏一个、多一次、次序乱都仍然会红）。 */
+function ownRepos(repos: readonly string[]): string[] {
+  return repos.filter((repo) => (DELIVERED_REPOS as readonly string[]).includes(repo))
+}
 
 const PLAIN_USER = 'rfc319_ec_viewer'
 const PLAIN_PASSWORD = 'Rfc319EventCenter!1'
@@ -383,6 +393,14 @@ function setDeliveryState(ids: readonly string[], state: string, lastError?: str
   )
   expect(rows.length, `种投递状态后回读行数对不上：${state}`).toBe(ids.length)
   for (const row of rows) expect(row.state, `投递 ${row.id} 的状态没有落库`).toBe(state)
+}
+
+/** 库里某一类事件的投递总数，含同一个 daemon 上先跑的 spec 投递的（直接查库，不经接口）。 */
+function deliveriesOfType(eventType: string): number {
+  return querySqlite<{ n: number }>(
+    dbPath(),
+    `SELECT count(*) AS n FROM webhook_deliveries WHERE event_type = ${sqlText(eventType)}`,
+  )[0]!.n
 }
 
 async function primeAuth(page: Page, token?: string): Promise<void> {
@@ -695,7 +713,9 @@ test.beforeAll(async ({ daemon: sharedDaemon }) => {
 
   // 自证：三条语料线的规模都必须与常量一致，否则后面每一条断言都在测别的东西。
   const seededRepos = await api<string[]>('/api/webhook-deliveries/repos')
-  expect(seededRepos, '投递语料涉及的仓库集合与用例常量不一致').toEqual([...DELIVERED_REPOS])
+  expect(ownRepos(seededRepos), '投递语料涉及的仓库集合与用例常量不一致').toEqual([
+    ...DELIVERED_REPOS,
+  ])
   const seededAlpha = await api<{ total: number }>(
     '/api/webhook-deliveries?limit=1&repoPath=alpha/audit',
   )
@@ -1153,33 +1173,66 @@ test('RFC-319 EVENT-25: 投递审计按事件类型与仓库分别收窄且两�
     firstPageRepos.has('delta/audit'),
     'delta/audit 出现在了第一页 ⇒ 语料的时间序变了，需要重新安排',
   ).toBe(false)
+  const [allOption, ...repoOptions] = await optionLabels(page, 'webhook-delivery-filter-repo')
+  expect(allOption, '下拉的第一项不是「全部仓库」 ⇒ 选了某个仓库之后没有退回全部的入口').toBe(
+    'All repositories',
+  )
   expect(
-    await optionLabels(page, 'webhook-delivery-filter-repo'),
-    '仓库下拉的选项不是「投递里出现过的全部仓库、升序」 ⇒ 要么漏了不在当前页上的仓库' +
-      '（那个仓库就永远筛不到），要么把从没来过投递的仓库也列了进来（选了等于空页）',
-  ).toEqual(['All repositories', ...DELIVERED_REPOS])
+    ownRepos(repoOptions),
+    '仓库下拉没有按升序列出本文件投递过的全部仓库 ⇒ 漏了不在当前页上的仓库' +
+      '（那个仓库就永远筛不到），或者重复、乱序',
+  ).toEqual([...DELIVERED_REPOS])
+  // 其余选项来自同一个 daemon 上先跑的 spec；它们也必须真的来过投递（直接查库，不经接口）。
+  const reposWithDeliveries = querySqlite<{ repo: string }>(
+    dbPath(),
+    'SELECT DISTINCT repo_path AS repo FROM webhook_deliveries WHERE repo_path IS NOT NULL',
+  ).map((row) => row.repo)
+  expect(
+    repoOptions.filter((repo) => !reposWithDeliveries.includes(repo)),
+    '仓库下拉把从没来过投递的仓库也列了进来 ⇒ 选了等于空页',
+  ).toEqual([])
 
   // --- (b) 事件类型过滤：留下的对、筛掉的不在 --------------------------------
+  // 只按事件类型筛时，先跑的 spec 投递的同类事件也会列出来，所以总数以库里的条数为准，
+  // 本文件投递的那几条另外按仓库点名。
+  const pipelineTotal = deliveriesOfType('pipeline_failed')
+  expect(
+    pipelineTotal,
+    `库里的「流水线失败」已有 ${String(pipelineTotal)} 条，超过一页 ⇒ 先跑的 spec 投递得太多，` +
+      '下面按「一页列完」核对的写法要跟着改',
+  ).toBeLessThanOrEqual(WEBHOOK_PAGE_SIZE)
   await chooseOption(page, 'webhook-delivery-filter-event', 'Pipeline failed')
   await expect(
     total,
-    `按「流水线失败」筛出的条数不是 ${String(BRAVO_PIPELINE_DELIVERIES)} ⇒ 事件类型没有传到服务端`,
-  ).toHaveText(`${String(BRAVO_PIPELINE_DELIVERIES)} total`)
-  await expect(rows).toHaveCount(BRAVO_PIPELINE_DELIVERIES)
+    `按「流水线失败」筛出的条数不是库里的 ${String(pipelineTotal)} 条 ⇒ 事件类型没有传到服务端`,
+  ).toHaveText(`${String(pipelineTotal)} total`)
+  await expect(rows).toHaveCount(pipelineTotal)
+  await expect(
+    rows.filter({ hasText: 'bravo/audit' }),
+    '本文件投递的「流水线失败」没有如数列出来',
+  ).toHaveCount(BRAVO_PIPELINE_DELIVERIES)
   await expect(
     panel.locator('tbody'),
     '按事件类型筛完之后，别的事件类型仍然留在表里 ⇒ 用户会把推送当成流水线失败',
   ).not.toContainText('alpha/audit')
-  await expect(rows.locator('td:first-child strong')).toHaveText([
-    'Pipeline failed',
-    'Pipeline failed',
-  ])
+  await expect(rows.locator('td:first-child strong')).toHaveText(
+    Array.from({ length: pipelineTotal }, () => 'Pipeline failed'),
+  )
 
   // 换一个事件类型，结果集合必须整批换掉（不是「还有行」）。
   await chooseOption(page, 'webhook-delivery-filter-event', 'Tag push')
-  await expect(total).toHaveText(`${String(DELTA_TAG_DELIVERIES)} total`)
-  await expect(rows.locator('td:first-child strong')).toHaveText(['Tag push'])
-  await expect(repoCells).toHaveText(['delta/audit'])
+  const tagTotal = deliveriesOfType('tag_push')
+  expect(
+    tagTotal,
+    `库里的「标签推送」已有 ${String(tagTotal)} 条，超过一页 ⇒ 先跑的 spec 投递得太多，` +
+      '下面按「一页列完」核对的写法要跟着改',
+  ).toBeLessThanOrEqual(WEBHOOK_PAGE_SIZE)
+  await expect(total).toHaveText(`${String(tagTotal)} total`)
+  await expect(rows.locator('td:first-child strong')).toHaveText(
+    Array.from({ length: tagTotal }, () => 'Tag push'),
+  )
+  await expect(rows.filter({ hasText: 'delta/audit' })).toHaveCount(DELTA_TAG_DELIVERIES)
+  await expect(panel.locator('tbody')).not.toContainText('bravo/audit')
 
   // --- (c) 仓库过滤 + 与事件类型叠加 ----------------------------------------
   await chooseOption(page, 'webhook-delivery-filter-event', 'All events')
