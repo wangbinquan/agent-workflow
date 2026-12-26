@@ -352,7 +352,7 @@ source-control 的 `redactedUrl` 在仓库不存在时答空。这一条今天�
 
 ## 8. 与 RFC-740 相交的文件
 
-RFC-740 正在实现。生产后端没有交集。两边都会改的有七个：两份文案、`scripts/ci/backend-shared-pool.ts`、`docs/audit-backlog.md`、`design/plan.md`、`STATE.md`、RFC-294 `plan.md`。段落不同；后落地的一方在对方的版本上改。批池清单是生成物，重跑同步命令，不手工合并。
+RFC-740 已完成（2026-12-25，`56b7d7de8`）。生产后端没有交集。两边都会改的有七个：两份文案、`scripts/ci/backend-shared-pool.ts`、`docs/audit-backlog.md`、`design/plan.md`、`STATE.md`、RFC-294 `plan.md`。段落不同；后落地的一方在对方的版本上改。批池清单是生成物，重跑同步命令，不手工合并。
 
 ## 9. 设计门
 

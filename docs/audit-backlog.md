@@ -65,6 +65,7 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
 - 2026-12-25：又两次，都是端到端全量夜跑里第一次失败、重试通过（run 51789504006；run 51804232460 分片 1/4），同一行、同样等满 15 秒，按钮一直是 `inactive`。RFC-739 没有改图谱与评审界面。
   读码看到一个说得通的来由，没有实测：按钮在提交进行中是禁用的（`GraphRequirementReview.tsx:743` 的 `disabled={busy}`，`busy` 取 `GraphDesignWorkspace.tsx:255` 的 `command.isPending`），保存成功的回调直接关对话框（`GraphRequirementReview.tsx:98-100`）；
   关的那一刻页面若还没按“提交结束”重画，对话框把焦点还给一个禁用的按钮（`Dialog.tsx:149,254`），落不上去，之后也没有人再试。真是这样的话，键盘用户保存一条观察之后会丢掉位置，是产品的小毛病，不只是用例的时序。
+- 2026-12-25：主 CI 上又一次，run 51883291005（`95085b395` 与 `facfc5acf` 一起推送，前者只改了另外三份端到端用例，后者只改了文档）的 Linux 分片 3/4：第一次在 `:964` 失败，同样等满 15 秒、按钮一直是 `inactive`；重试通过，作业是绿的。
 
 ## 后端核心分片 2/4：两个内存重的语料单元并发时 runner 收到关机信号（2026-12-16，RFC-713 的 CI 顺带发现；2026-12-22 由 RFC-294 修复并在 CI 核实，关闭）
 
@@ -4122,8 +4123,8 @@ MEM-21、MEM-43、MEM-X2、OPS-044b、TASK-03、TASK-38、TASK-44、UX-26、UX-3
    渲染的是 `PageHeader + ErrorBanner`，**根本进不到草稿控制器**，`workflow-draft-status-focus` 不存在
    （起草侧实撞 `element(s) not found`）。inaccessible 终态**只在「已经加载过之后失去访问权」时可达**，
    用例因此改成「开着编辑器 → 收回授权 → 下一次写请求 404」。
-   相关：ACL 撤销本身**不**驱动客户端进终态（`hooks/useWorkflowSync.ts:73-75` 明写
-   `workflow.acl.updated` 刻意不处理），要稳定复现只能靠一次真实写请求。
+   相关：ACL 撤销本身**不**驱动客户端进终态（`hooks/useWorkflowSync.ts` 规则表里的
+   `workflow.acl.updated` 键写明不刷新，`NO_REFRESH`），要稳定复现只能靠一次真实写请求。
 3. **【账本措辞与实现不符】WF-57 的非法 ref 是 422 不是 400**：`ValidationError('execution-contract-ref-invalid')`
    在本仓映射成 422；不存在的 ref 是 404 `execution-contract-not-found`。两者确实可分辨（这点账本说对了）。
 4. **【产品观察，P3 / 数据陈旧，未写成断言】配置包导入不重写 `agentName`。**
@@ -6341,9 +6342,9 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
 - **证据**：把释放推迟 300 毫秒，两个用例三次都红；`settle` 多等一步“没有归属，或归属已释放”，两个用例三次都绿。
 - **改法**：`settle` 加上这个条件。CI 上再红，按本条归因。
 
-## RFC-294 扩展性评估时看见的两处界面缺陷（2026-12-24，读码，未处置；归处见 RFC-294 plan §9.1 第 2、3 项）
+## RFC-294 扩展性评估时看见的两处界面缺陷（2026-12-24，读码；两处都已修复于 `56b7d7de8`，2026-12-25，RFC-740；归处见 RFC-294 plan §9.1 第 2、3 项）
 
-都是读码得出的，没有在界面上点过；都不是评估引入的。证据见 `design/RFC-294-backend-layered-target-architecture/review-2026-12-24-extensibility.md` 发现 12、13。
+都是读码得出的，登记时没有在界面上点过；都不是评估引入的。证据见 `design/RFC-294-backend-layered-target-architecture/review-2026-12-24-extensibility.md` 发现 12、13。
 
 - **连接对话框向按边命名输入的节点连线，提交按钮一直不可用**。目标是 script、code-host-call、call-workgroup 时，`genericCompatibility` 只把 agent-single、output 与三种 wrapper 判为 compatible，
   其余去查目标声明的输入端口（`packages/frontend/src/lib/workflow-connection-plan.ts:456`）；这三种节点的输入按边命名、不声明（`packages/shared/src/nodePorts.ts` 里它们的 `dataInputs` 为空），于是恒得 unknown，
@@ -6351,8 +6352,15 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
   call-workflow 作目标时同样得 unknown，原因不同：它的输入是被调工作流声明的端口，是封闭的，判定时没有把被调工作流交进去，取到的是空端口；“在边上插入步骤”也要求 compatible，这几种同样被拒
   （这两点是三路只读 subagent 读码得出的，动手前先核）。RFC-199 design 的原意是动态输入不因声明为空而误判。
   根因是“输入按边命名”这件事在前端手写了三份名单（拖线、对话框、改名），互不一致。改的时候两种分开：按边命名的三种接受任意名字，call-workflow 按声明的端口判。
+  **处置**：已由 RFC-740 修（`design/RFC-740-closed-set-exhaustiveness-and-editor-fixes/design.md` §1）。要先核的两点已核，成立。四种节点的输入端口由谁命名，现在只写在 `packages/shared/src/nodePorts.ts` 的 `INPUT_PORT_POLICY` 一处，
+  拖线、对话框、“在边上插入步骤”与边检查器的改名共用。按边命名的三种接受任意名字；call-workflow 从子工作流声明的输入里选，列不出或没有声明时写明原因、不能提交。
+  编译出来的程序在 Chromium 里逐条走过（中英两种界面），四种节点在对话框与边检查器里都可用，在接到它们的边上都能插入步骤；还没选子工作流的工作流调用仍不能作为插入的那一步。用例在 `connection-dialog.test.tsx`、`workflow-edge-insertion.test.ts`、`workflow-transition.test.ts` 与 `input-port-policy-surfaces.test.ts`。
+  还剩的限制（端口叫 `questions` 或 `answers`、原因是英文）另见文末各自的条目。上面引用的行号是修之前的。
 - **根是能力模板的资源包，导入成功后“打开”按钮没有动作**。可打包的资源有七类（`packages/shared/src/schemas/resourceAcl.ts:75`），导入对话框的跳转只处理六类、没有缺省分支
   （`packages/frontend/src/components/ResourcePackageImportDialog.tsx:112`），刷新的列表也只有六类。影响小：前端没有能力模板的详情页。改法是没有目的页就不显示按钮，名单按可打包类型穷尽。
+  **处置**：已由 RFC-740 修（`design/RFC-740-closed-set-exhaustiveness-and-editor-fixes/design.md` §2）。七类各自刷新哪些数据、有没有页面可开，写在 `packages/frontend/src/lib/resource-package-surfaces.ts` 的一张表里，少一类编译不过。
+  能力模板没有页面：不显示“打开”按钮，也不自动跳转；导入前的提示改为请用户在导入报告里核对；根选“复用”时报告里多一行写出它的名字。
+  编译出来的程序在 Chromium 里走过导入（中英两种界面），用例在 `rfc271-import-dialog.test.tsx` 与 `resource-package-surfaces.test.ts`。上面引用的行号是修之前的。
 
 ## 运行观测：事务里唤醒投影排空循环，SQLite 上偶发一条误导人的 ERROR（2026-12-24，RFC-731 集中验证时顺带看到；已修复于 `063bd8bc4`）
 
@@ -6677,3 +6685,196 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
 
 - **看到的**：`packages/backend/src/modules/collaboration/application/clarify/clarifyDraft.ts` 只看整轮是否还在等待回答，不看这一题是否已经提交。页面显示的仍是提交的答案（`effectiveClarifyAnswers` 以提交的为准），受影响的只是存着的草稿和逐题归属记录。
 - **待办**：先写一条用例复现（部分提交之后再发那道题的草稿）；成立的话，已提交的题拒收草稿。影响小。
+
+## 命令行 `package export` 导不出能力模板（2026-12-25，RFC-740 读码时看到，未处置）
+
+- **看到的**：可打包的资源有七类，命令行 `package export` 的 `--type` 只认六类，少了能力模板；写 `--type capability_template` 会得到 `--type must be one of …` 而退出。HTTP 接口导得出。
+- **依据**（只读了代码，没有跑过命令）：七类的名单在 `packages/shared/src/schemas/resourceAcl.ts:75`；命令行自己的名单在 `packages/backend/src/cli/package.ts:183`，在 `:280` 按它判。
+  名单上方的注释（`:179-181`）说能力模板“have row ACLs but no bundle ops”，这已经不对：`resourceAcl.ts:82-87` 写明 RFC-304 T17a、RFC-309 之后它可以打包，
+  导出接口是 `packages/backend/src/modules/resource-catalog/inbound/http/resourcePackageRoutes.ts:310`，导出操作也有它的一项（`packages/backend/src/modules/resource-catalog/application/catalogOperationDescriptors.ts:1432`）。
+  `resourceAcl.ts:65-74` 常量上方的说明同样还写着“no bundle ops”，与它自己下面的名单不符。
+- **为什么 RFC-740 没有做**：那是给命令行加一种能力，RFC-740 的 proposal §3 把它列为非目标；它只改导入之后界面上的落点。
+- **待办**：命令行的名单改用 `BUNDLE_RESOURCE_TYPES`，两处过期的注释一并改，加一条导出能力模板的用例。
+
+## 运行分析：从旧库转来、已批准的动态工作流取不到图定义，节点会归到“未归属”（2026-12-25，RFC-740 读码时看到，没有用真实数据核过，未处置）
+
+- **看到的**：同样是批准过的动态工作流，`task_definitions.engine_kind` 有两种值。本机新建的是 `dw-generate`：创建时写下，批准不改。从旧库转来的是 `dag`。
+  运行分析只给 `dw-generate` 的任务取图定义，所以后一种任务里，生成出来的节点对不上成员，会归到“未归属”。
+- **依据**（只读了代码）：创建时写下的规则在 `packages/backend/src/modules/task-execution/domain/taskEngineSelection.ts:28`，此时还没有阶段。
+  旧库转换把转换那一刻的阶段也算进去，执行阶段得 `dag`（`packages/backend/src/modules/task-execution/infrastructure/migration/task/subject.ts:31-42`）。
+  运行分析在 `packages/backend/src/modules/run-observability/application/process/kinds/workgroup.ts:294` 按 `dw-generate` 决定取不取定义；没有定义就没有“节点到代理”的对照（`:370-375`），节点落到“未归属”（`:382-384`）。
+- **没有核实的**：真实的旧库里有没有这样的任务；用户在运行观测页上看到的是什么样子。
+- **为什么 RFC-740 没有做**：它只把创建与运行时的两份选择规则合成一份，不改 `engine_kind` 的含义、不回填，冻结的旧库转换代码不动（它的 proposal §3）。
+- **待办**：先用一份含这类任务的旧库数据核实；成立的话，运行分析不再只看 `engine_kind`，改按任务的工作组模式决定取不取图定义。
+
+## 实时消息的已知缺口：任务列表对 `employee-case.changed` 不刷新（2026-12-25，RFC-740 补齐刷新规则时看到，未处置）
+
+- **看到的**：任务列表里有数字员工案例的行。案例的图设计有变化时后端会发 `employee-case.changed`，案例页跟着刷新，任务列表不刷新。
+  案例行也可能在这条消息之后才变，那时同样没有专门的消息让列表刷新。
+- **依据**（只读了代码）：列表的规则在 `packages/frontend/src/hooks/useTaskOperationsSync.ts:85`，写的是 `NO_REFRESH`，注释写明是已知缺口并指到这里；在 RFC-740 之前是没有这个键，结果相同。
+  案例页用的另一张表对它有规则（`packages/frontend/src/hooks/useTasksSync.ts:22`）。
+  后端只在图设计变化时发它（`packages/backend/src/bootstrap/daemonModules/digitalEmployee.ts:302`、`packages/backend/src/modules/digital-employee/application/caseMembership.ts:137-152`）。
+  案例行显示的状态、当前工作项与更新时间取自案例自己的记录（`packages/backend/src/modules/digital-employee/application/adapters/task-catalog-adapter.ts:148-175`）。
+  列表连着实时通道时没有定时重取，断线时才每 15 秒取一次（`useTaskOperationsSync.ts:89`、`:105-111`）。
+- **没有核实的**：案例行到底在哪些时刻改变；有没有别的消息顺带让列表刷新——同一张表对 `task.status` 会重取整个列表，案例派出的任务状态一变，案例行多半也跟着更新。所以用户实际会不会看到旧的案例行，不确定。
+- **为什么 RFC-740 没有做**：它的 proposal §3 列为非目标。那一项只要求每种消息都有明确的答案，除评审评论外不改原来的结果。
+- **待办**：先核实上面两件。缺口成立的话，由案例记录的写入方在改变之后发消息，列表对它刷新；只把 `NO_REFRESH` 换成重取，盖不住这条消息之后才发生的变化。
+
+## 实时消息的已知缺口：任务页的集中回答面板对 `clarify.draft.updated` 不刷新（2026-12-25，RFC-740 补齐刷新规则时看到，未处置）
+
+- **看到的**：两个人同时回答一个任务的反问，一个人存了草稿，另一个人在任务页打开着的集中回答面板里看不到，要等别的刷新才会出现。反问详情页没有这个问题，它收到消息就重取。
+- **依据**（只读了代码）：任务页的规则在 `packages/frontend/src/hooks/useTaskSync.ts:172`，写的是 `NO_REFRESH`，注释写明是已知缺口并指到这里；在 RFC-740 之前是没有这个键，结果相同。
+  反问详情页的规则在 `packages/frontend/src/hooks/useClarifyWs.ts:56-62`。面板读每一轮的草稿用的是同一个查询键，没有定时重取（`packages/frontend/src/components/clarify/CentralizedAnswerDialog.tsx:641-645`）；
+  重取之后怎样并入别人的草稿、又不冲掉自己正在改的那一题，面板里已经写好（同文件 `:839-871`）。
+- **影响小**：草稿逐题保存、后存的为准；提交之后、重新连上实时通道时都会重取，面板关掉再开、离上次读取超过 5 秒（`packages/frontend/src/lib/query-client.ts:47`）时也会。
+- **为什么 RFC-740 没有做**：它的 proposal §3 列为非目标，除评审评论外不改原来的结果。
+- **待办**：把这个键的规则改成重取那一轮的详情（`CLARIFY_QUERY_KEYS.detail(msg.nodeRunId)`），加一条用例：别人的草稿立刻出现，自己没存的改动不被冲掉。
+
+## 澄清页：任务结束或工作组关闭澄清后，页面仍显示这一轮在等回答（2026-12-25，RFC-740 实现门看到，在它之前就有，未处置）
+
+- **看到的**：澄清详情页开着、这一轮还没有回答时，任务结束或被取消，或者工作组里最后一个人被移走。服务端已经把这一轮关掉，页面仍显示在等回答，输入框照样能填，要等重新打开页面或重新连上实时通道才变。
+- **依据**：页面这一半跑过：在组件测试里让服务端把这一轮改成已取消、再发 `task.status`、`task.done`、`node.status`，12 秒后页面仍在等回答，补发一条 `clarify.answered` 立刻就变。后端这一半只读了代码：
+  - 任务完成或取消之后，由 `packages/backend/src/modules/task-execution/application/taskLifecycleConsumers.ts:89` 触发 `packages/backend/src/modules/collaboration/application/humanGateTerminalSweep.ts` 关掉没答的轮次，不发 `clarify.*` 消息。任务失败时不触发。
+  - 工作组移走最后一个人：`packages/backend/src/modules/task-execution/application/workgroup/taskRoomCommands.ts:775` 关掉轮次，只发 `wg.assignment.updated` 与 `wg.message.created`。
+  - 工作组里还有一条路，由代理提问触发：服务端把新的一轮写进库之后再查一次还许不许反问，已经不许（没有人可问、这个代理被叫停，或算上这一轮提问次数已到上限）就把这个任务里所有还在等回答的轮次一起关掉——刚建好的这一轮，和别的成员正等着人答的（`packages/backend/src/modules/task-execution/engine/node/agent-single/runWorkgroupHost.ts:370-380` 只传任务号；`packages/backend/src/modules/collaboration/infrastructure/clarify/roundStore.ts:246` 的 `openSelfRounds` 按种类、任务与状态选）。
+    其中“次数已到上限”在上限允许的最后一问上每次都会发生，那本身是一处缺陷，另见“工作组里预算允许的最后一次反问，一建好就被撤掉，人答不到”一条。
+    关的动作在 `packages/backend/src/modules/collaboration/application/clarify/workgroupClarify.ts:170-186`，发 `node.status` 与 `wg.assignment.updated`。
+  - 前端 `packages/frontend/src/hooks/useClarifyWs.ts:87-89` 对 `task.status`、`task.done`、`node.status` 都写明不刷新。
+- **不能只把这三个键改成重取**：`task.status` 与 `task.done` 在轮次关掉之前就发了；这一轮自己的 `node.status`，任务完成时在关掉之后发，任务取消时在之前发，移走最后一个人时不发，由代理提问触发的那条路在之后发（每一轮各一条）。
+- **待办**：在轮次关掉之后补发一条 `clarify.*` 消息（任务结束、移走最后一个人、由代理提问触发，三处都要；被关掉的每一轮各发一条），页面收到就重取；或者这一轮还在等回答时页面定时重取。各加一条用例。
+
+## 工作流被授权给正在编辑的人时，他的工作流清单不刷新（2026-12-25，RFC-740 实现门看到，在它之前就有，只读了代码，未处置）
+
+- **看到的**：甲开着编辑器，画布上有一个工作流调用，它的子工作流甲原先看不到。这时有人把子工作流授权给甲，甲的连接对话框仍写“暂时列不出输入”，要等别的工作流有变动、重新连上实时通道或重新打开编辑器才列得出来。
+- **依据**：对话框从 `['workflows','with-definition']` 这份清单里找子工作流（`packages/frontend/src/components/canvas/useWorkflowRefResolver.ts:32`）；规则表对 `workflow.acl.updated` 写明不刷新（`packages/frontend/src/hooks/useWorkflowSync.ts:81`），同一张表里其余三种消息都刷新它。
+  权限变化时另发的控制消息 `resource-acl.changed` 也不刷新它（`packages/frontend/src/hooks/useWebSocket.ts:228-243`）。
+- **动手前先核**：`workflow.acl.updated` 多半根本到不了页面。后端改完权限先通知各连接重新核对（`packages/backend/src/modules/resource-catalog/composition/resourceAcl.ts:163`），再发这条消息（`packages/backend/src/modules/resource-catalog/composition/workflowOperations.ts:114-119`），而核对期间到达的消息直接丢弃
+  （`packages/backend/src/platform/websocket/registry.ts:318`）。这与本文里“`workgroup.acl.updated` 帧必然被同一次 ACL 写触发的 revalidation freeze 吞掉”是同一个机制，那一条末尾已经猜到 `workflow.acl.updated` 可能同样如此；工作流这一条至今没有实测。
+- **待办**：先写一条走真实写入的用例，看这条消息到不到得了。到得了，就把规则改成刷新 `['workflows']`；到不了，在 `resource-acl.changed` 的处理里一并刷新。
+
+## 连线：端口叫 `questions` 或 `answers` 时，编辑器按名字拒绝，后端却接受（2026-12-25，RFC-740 实现门看到，在它之前就有，未处置）
+
+- **看到的**：
+  - 子工作流声明了一个名为 `questions` 的输入：连接对话框选它就不能提交，提示是一句英文 `Clarify system ports require a typed channel request.`。已经接在它上面的边，原样重连也不能提交。同一个子工作流还有别的输入时，对话框默认选别的那个（RFC-740 起）。
+  - 代理或脚本有一个名为 `answers` 的输出：往任何普通节点都连不上，拖线与对话框都一样（跨扇出包装器的边界时例外，见下一条）。
+  - 例外：两端隔着扇出包装器的边界（外面接到里面的节点，或里面的聚合器接到外面）时，对话框走另一条规划，不查名字，上面两种都接得上；拖线仍然拒绝。
+  - 有一个名为 `questions` 的输出：拖到按边命名输入的节点上接不上，因为拖线沿用来源的名字（这一点只读了代码，`packages/frontend/src/components/canvas/WorkflowCanvas.tsx:1906-1930`）；用对话框可以，默认名取 `questions_2`（RFC-740 起）。
+  - 在边上插入步骤（用规划函数直接试过插代理、脚本与评审）：来源端口叫 `questions` 的边只插得进评审，它的输入名是固定的，别的步骤要拿来源端口的名字作输入名；来源端口叫 `answers`，或目标输入叫 `questions` 的边，三种都插不进。目标输入叫 `answers` 的不受影响。
+- **依据**：规划器先按名字拒绝，再看目标是什么节点（`packages/frontend/src/lib/workflow-connection-plan.ts:643-653`；跨扇出边界的两个函数在 `:942` 与 `:1059`，没有这项检查，用规划函数直接试过），名单在 `packages/frontend/src/components/canvas/crossClarifyDragHelper.ts:333-347`，从 `620f279f4`（2026-06-25）起。那里防的是误接到反问通道的端口。
+  后端校验对这几种边一条意见都没有（直接调用校验函数试过：`answers` 作来源，代理与工作流调用的 `questions` 作目标）；调度也只剔除带通道规格的端口（`packages/shared/src/nodePorts.ts:518`、`:580`），`questions` 与 `answers` 没有这种规格。所以按名字拒绝比运行时宽。在边检查器里把别的边改名，能造出接在 `questions` 上的边。
+- **待办**：`questions` 与 `answers` 只在一端真是反问节点时才拒绝，三个带双下划线的名字与 `to_designer`、`to_questioner` 照旧。放开之前，先逐处看过按名字认反问通道的代码。
+
+## 连接对话框：手填的参数名与扇出包装器往外交的输出同名时，聚合器的输出边被删掉（2026-12-25，RFC-740 实现门看到，在它之前就有，未处置）
+
+- **看到的**：从扇出包装器外面接到里面的节点时，填的名字恰好是包装器往外交的一个输出（聚合器接到包装器上的那条边），提交后聚合器的那条输出边被删掉，包装器的这个输出就没有来源了。预览里列了要替换的边，但只写边的编号。对话框给的默认名会避开这些名字（RFC-740 起），亲手填的不避。
+- **依据**（用规划函数直接试过）：`packages/frontend/src/lib/workflow-connection-plan.ts:1020-1029` 删掉落在包装器这个名字上的全部边，不分是参数还是输出。后端校验认为参数与输出同名合法。
+- **待办**：只删没有 `boundary` 标记的参数边与要换掉的交接边，留下 `wrapper-output`；加一条用例：参数与输出同名，两边都在。
+
+## 边检查器：没有脚本创作权的人能给交给脚本的包装器参数改名，保存时才被拒（2026-12-25，RFC-740 实现门看到，在它之前就有，未处置）
+
+- **看到的**：一条边接到包装器的参数上，这个参数又交给里面的脚本。没有脚本创作权的人在边检查器里能给这个参数改名，画布上改成功了，自动保存却被拒绝。直接接在脚本上的边不会这样，那里的控件是灰的。
+- **依据**：检查器只看边直接指向的节点（`packages/frontend/src/components/canvas/EdgeInspector.tsx:66`）。改名会连带改掉交给脚本的那条边（`packages/frontend/src/lib/workflow-transition.ts:625-641`），而保存时比较的正是脚本的入边（`packages/shared/src/scriptNode.ts:556`）。
+  用这两个函数直接试过：改名之后比较的内容不同。没有发过保存请求。
+- **待办**：判断能不能改名时，顺着参数的交接边看它最终交给哪些节点，有一个需要创作权就置灰并写明原因。代码平台调用应当同样处理（没有试过）。
+
+## 中文界面里，连线不成的原因是英文句子（2026-12-25，RFC-740 实现门在界面上看到，在它之前就有，未处置）
+
+- **看到的**：中文界面里见过三句。插入步骤的候选下面写 `The selected step cannot accept data from this edge.` 与 `The selected step has no compatible output for the existing target input.`；连接对话框写 `A fan-out shard source must have kind list<T>.`。
+- **依据**：句子直接写在规划器里（`packages/frontend/src/lib/workflow-connection-plan.ts:1265`、`:1302`、`:976`），界面原样显示。同一个文件里别的拒绝原因也都是英文，只是没有逐句在界面上见过。
+- **待办**：规划器已经给每种原因一个 `code`，界面按它取译文，两种语言各写一份；没有译文的 `code` 应当编译不过。
+
+## 连接对话框：重连扇出包装器自己的出口边，会多出一条包装器连到自己的边（2026-12-25，RFC-740 复审时看到，在它之前就有，未处置）
+
+- **看到的**：选中扇出包装器里聚合器接到包装器上的那条输出边，点“重新连接端点”，什么都不改就提交，图里多出一条从包装器连到它自己的边。后端校验随即报 `topology-cycle` 错误，要把这条边删掉才能启动。
+- **依据**（组件测试与规划函数都试过；`ed137ac90` 上结果相同）：`packages/frontend/src/components/workflow-editor/ConnectionDialog.tsx` 的 `fanoutBoundarySelection` 没有排除“另一端就是包装器自己”，于是按“从里面接到外面”规划，加两条边；规划器也不拦（`packages/frontend/src/lib/workflow-connection-plan.ts:1090-1102`）。
+- **待办**：另一端是包装器自己时，只重接这一条出口边，或者不给“重新连接端点”；规划器同时拒绝外端等于包装器的请求。
+
+## 画布：选中的边在别处被删掉后，仍画在画布上（2026-12-25，RFC-740 复审时在界面上看到，在它之前就有，未处置）
+
+- **看到的**：两个标签页开着同一个工作流，甲页选中一条边（或正开着它的重连对话框），乙页把它删掉。甲页 9.5 秒后仍画着这条边，关掉对话框也还在。没有选中时半秒之内就消失。它只是画着：之后在甲页挪动别的节点再保存，不会把这条边带回来。
+- **依据**：在编译出来的程序上走过，`ed137ac90` 的程序结果相同。相关代码是 `packages/frontend/src/components/canvas/WorkflowCanvas.tsx:1253`（按定义重画边）与 `:1375-1382`（把画布自己的边变化应用到手上的那份边上）。原因没有查明；猜测是取消选中的那次变化用了旧的一份边，把它又写了回去。
+- **待办**：先写一条用例：选中一条边，再换一份没有它的定义。查明之后修。
+
+## 评审页：正在改的评论在别处被删掉后，键盘快捷键一直不起作用（2026-12-25，RFC-740 复审时在界面上看到，在它之前就有，未处置）
+
+- **看到的**：正在改自己的一条评论，它在别的标签页被删掉：编辑框连同没存的字一起消失，此后这一页的快捷键（例如多文档评审用方向键换文档）都没有反应，点别的文档也不恢复；看代码，再改一条评论并保存或取消，或者刷新页面，才会恢复。
+  从前只在第一份文档上碰得到；RFC-740 之后其余文档也会收到删除，所以也碰得到。
+- **依据**：`packages/frontend/src/components/review/ReviewDocPane.tsx:211` 记着正在改哪一条，评论没了它不清空；`:217-219` 据此一直告诉外层“正在输入”，外层就不处理快捷键（`packages/frontend/src/components/review/MultiDocReviewView.tsx:270`）。在 Chromium 里走过，接口与实时消息是替身。
+- **待办**：正在改的评论不在列表里时，清掉这份记录；没存的字要不要留给用户，一并定。
+
+## 评审页：别人的评论落在选中文字所在的段落时，选中的文字丢失（2026-12-25，RFC-740 复审时在界面上看到，在它之前就有，未处置）
+
+- **看到的**：选中一段文字准备写评论，这时别人在同一段里加了一条评论，选中的文字就没了。评论在别的段落时不影响，页面也不滚动；已经打开、写了一半的评论不会丢。从前只在第一份文档上碰得到，RFC-740 之后其余文档也会。
+- **依据**：在 Chromium 里走过。评论的标记由 `packages/frontend/src/components/prose/Prose.tsx` 画进正文，那一段随之重画。
+- **待办**：影响小，重选一次即可。要改的话，重画之前记下选区，之后按文字位置恢复。
+
+## 归档评语的选择器：后台重取失败时，整个选择器被错误提示替换（2026-12-25，RFC-740 复审时看到，未处置）
+
+- **看到的**：在任务页打开“同仓检查”，在里面选归档评语。这时同一个任务里有人在选中的那份评审上增、改、删评论，选择器在后台重取所选版本；这一次请求失败的话，几个下拉框都不见了，只剩错误与“重试”。选过的内容还在，重试成功后回来。
+- **依据**：`packages/frontend/src/features/review-experiments/ArchivedCommentPicker.tsx:102` 与 `:111-112` 只要有一个查询出错就整个换成错误提示，不看手上有没有数据；这种写法早就有。
+  RFC-740 之前评论的消息不会让这份数据重取，从它起 `packages/frontend/src/hooks/useTaskSync.ts:62-65` 会，所以更容易碰到。用组件测试试过成功与失败两种：成功时页面没有变化。
+- **待办**：出错的查询手上没有数据时才换成错误提示；有数据时保留下拉框，错误提示放在上面。
+
+## RFC-740 有几处判断没有用例守着（2026-12-25，实现门与复审种回缺陷时查出，未处置）
+
+代码现在都是对的；把下面的缺陷种回去，相关的用例文件仍然全绿。
+
+- 连接对话框（`packages/frontend/src/components/workflow-editor/ConnectionDialog.tsx`），早先查出的三处：
+  - 从扇出包装器里面接到外面时，提示里“内侧”与“外侧”的节点名对调。用户会看到说反了的提示。
+  - 来源节点没有任何输出时，输入名显示的 `input`。这时本来就提交不了，只是字不同。
+  - 目标与原目标都缺权限时先写哪一个的原因。两个原因都对，只是先后。
+- 同一个对话框，最后一次小修新写的几行里的四处：
+  - 换了来源端口，“包装器上别人接好的参数”名单不跟着重算。用户新建一条接进扇出包装器的边，再换成另一个来源端口，而包装器上已有同名的参数、由换之前选着的那个端口接着：默认名会占用它，提交就删掉那条没人选过的边。lint 的 hook 依赖规则会拦下这个缺陷，用例不会。
+  - 手填名字时没有清掉“之后换过去的目标”。甲节点上填过名字、换到乙，乙在别处被删，再在甲上填一个新名字；乙恢复、甲又被删、对话框改显示乙时，新名字会落到乙上，而它不是在乙上填的。要另一个标签页前后删两次才碰得到。
+  - 选着“复用”时，填过的名字已被占用却不让位。按代码推，再换一个目标时，本该换成默认名的地方还带着那个名字。没有专门的走法，200 串随机操作里红过 1 串。
+  - “填的时候就知道会顶掉包装器的参数”这个记号，名字只是目标已有的输入时也记上。按代码推，要那个输入先消失、又出现同名的参数，才会不让位而顶掉那条参数边；200 串随机操作里没有碰到过。
+  - 前两处的步骤复审时跑过，确实看得出差别，照上面写的顺序就能写成用例。
+- 同一个对话框的用例“closed and opened for a new connection, the dialog uses what is there now”（`packages/frontend/tests/connection-dialog.test.tsx:2009`）几乎不会红：它要守的“关掉再打开就用现在的图”换成缺陷后照样通过，因为新建连接本来就总用现在的图。
+- 导入对话框（`packages/frontend/src/components/ResourcePackageImportDialog.tsx:746-751`）：自动打开之前核对“还是不是这一次导入”；打开之前同步报告“没有未保存的内容”。这两处在 RFC-740 之前同样没有用例。
+- 刷新规则：`packages/frontend/tests/ws-no-refresh-frames.test.tsx:183-194` 按 `NO_REFRESH` 这个名字找“不刷新”的规则，写成 `() => []` 的查不到。约定是写名字（`packages/frontend/src/hooks/useWsInvalidation.ts`）。
+- **待办**：下次改到这些文件时补上。
+
+## `rfc632-ci-parallel-and-acceleration` 的一例贴着自己的 15 秒上限（2026-12-25，RFC-740 验证时看到，本机，未处置）
+
+- **看到的**：`packages/backend/tests/rfc632-ci-parallel-and-acceleration.test.ts:944`（“classifies verified docs-only and frontend-test-only zero-artifact runs …”）在本机（macOS，SQLite，负载 21～25）跑 147 个后端文件时撞 15 秒上限。
+  单独跑也要 14.3 秒，在修实现门的意见之前的代码上 13.3 秒（负载 20～24）。
+- **归因**：与 RFC-740 无关，它没有改这条用例，也没有改它测的 CI 脚本。这一例依次起 19 次 `bash`（15 处调用，其中一处在循环里跑五种坏情形），每次跑一遍 `.github/workflows/ci-timings.yml` 里 `inspect` 那一步的脚本；慢在哪一步没有量过。
+- **待办**：按判断的种类拆成几例，或者量清耗时之后把上限写宽；不要只重跑。
+
+## 前端 `tasks-list-surgery` 的“离开任务页”一例偶发红（2026-12-25，RFC-740 验证时本机一次；更早在 Windows 夜跑上红过，原因没有查明，未处置）
+
+- **看到的**：`packages/frontend/tests/tasks-list-surgery.test.tsx:215`（“a searched destination can commit after the task page has settled”）点了去 `/memory?tab=all` 的链接，5 秒后地址还停在 `/tasks`。本机这一次出在两遍前端整套互相重叠、不作数的运行里；其余三遍整套都没有红。
+  同一例在 `e2e-cross-os-nightly`（run 50474904350）的 Windows 前端分片上也红过，当时前端没有改动（`design/RFC-725-source-control-public-operations/design.md` §8）。
+- **归因**：与 RFC-740 无关，它没有改这条用例，也没有改 `packages/frontend/src/routes/tasks.tsx`。页面挂着的 `packages/frontend/src/hooks/useTaskOperationsSync.ts` 它动过：改了一段注释，把 `employee-case.changed` 明写成不刷新，结果与从前没有这个键时相同。
+- **猜测**（只读了代码，没有复现）：任务页取地址用 `resolvedLocation ?? location`（`packages/frontend/src/routes/tasks.tsx:195-197`）。第一次载入还没有落定时 `resolvedLocation` 是空的，这时点了别的链接，`:219-236` 把去处的地址当成任务页的筛选条件，用 `/tasks` 盖了回去。
+- **待办**：先写一条用例，在 `resolvedLocation` 为空时点别的链接。成立的话，改写地址之前先核对地址还是不是任务页自己的。
+
+## 工作组里预算允许的最后一次反问，一建好就被撤掉，人答不到（2026-12-25，核对澄清页一条时读码怀疑，同日两次独立实跑复现；旧缺陷，未处置）
+
+- **现象**：“反问次数上限”设为 N，实际只有前 N-1 次能答。默认 3 次等于 2 次，设 1 等于一次也问不成。第 N 问建好后在同一回合里就被撤销：待答列表和角标都是 0，智能体被要求自行决断，任务通常照常做完。
+  打开那一轮，页面的说明是“工作组里已没有人工成员，本轮反问已撤销”，而人还在组里；补交答案得到 409。
+  房间里能看到多少不一定：领队、成员的头一问、自由协作的任务批，会有一条失败的运行并带“反问已压制”；派单成员答过至少一问之后再被撤，运行记录里没有这一条，完全看不出来。
+  自由协作的消息轮没有重试，被撤后这一轮直接失败；实跑里只有一个成员、上限 1，任务以“没有完成任何任务”结束，状态却是 `done`。
+  **别人的问题会一起被关**：两个成员、上限 2，甲的第 1 问还开着，乙问到第 2 问，甲那一问同时被撤，甲的卡片退回重派，没等到答案就重做。
+- **怎么走到**：工作组里有人工成员，同一提问方（领队、一张派单、自由协作里一个成员的任务批、一个成员的消息轮）问到上限允许的最后一次。每次都发生，与并发无关。
+- **原因**：`packages/backend/src/modules/task-execution/engine/node/agent-single/runWorkgroupHost.ts:370` 在建轮之后又查一次许可，本意是补“建轮瞬间最后一个人被移走”的空隙。但它带着提问方去查，会走到“已问次数 >= 上限”（`packages/backend/src/modules/collaboration/application/clarify/workgroupClarify.ts:72`），刚建的这一轮也被数进去。随后的撤销只带任务号，把该任务所有开着的反问都关掉。
+  这与 RFC-207 的设计相反：`design/RFC-207-workgroup-human-derived-clarify/design.md:90` 写明预算用满只影响新反问、不撤已经开着的；`:488` 写明上限 3 时前 3 次放行、第 4 次驳回。
+- **哪些版本**：`e03369c4e`（2026-07-20，RFC-207 给反问接上预算）引入，v0.16.0 是首个含它的发布版，v0.20.1 与 `facfc5acf` 上仍在。
+- **修法**：建轮之后的那次复查只传任务号，这样它只看“还有没有人工成员”；预算与“停止反问”仍由建轮之前那次把关。在用完就扔的副本里试过这一处改动，没有上库：允许的每一问都答得到，超出上限的仍被拒，别人的问题不再被关，建轮瞬间最后一个人被移走仍会撤销。
+  要补的用例须走真实回合：上限 1 问一次；上限 3 连问三次都答到、第四次被拒；两个成员中一个问到最后一次时另一个的问题仍开着；建轮瞬间最后一个人被移走仍会撤销。
+- **核实到哪一步**：在 `facfc5acf` 上用 SQLite 跑了两遍，做法不同：一遍在用例里走启动到恢复的整条路，一遍从源码起真实 daemon、全程只用 HTTP；都只把模型程序换成仓内替身。领队的上限 1、2、3 两遍都跑，另跑了不填与 4；派单成员跑了 1、2、3，自由协作的任务批跑了 1、2，消息轮跑了 1；另有不问到上限的对照，都答得到。
+  页面文案只读了代码；PostgreSQL、领队制里的成员消息轮没有跑；起点是读当时的差异定的，没有在旧版本上跑。相关的 8 份既有用例（96 条，SQLite）在原代码和试改后都通过，所以没发现它：走真实回合的只问一次，查到上限的只单独调用许可函数。
+- **不属本条的两件事**：
+  - 智能体在次数用完后坚持要问，成员的卡片会失败，领队会连着 16 个失败回合后停在 `awaiting_human`。上限为 0 时也这样，前文 `clarifyBudget: 0` 那一条已记，修了本条也还在。
+  - 自由协作的消息轮（含启动后的第一轮）提的问不会让任务停下：上限 3、只问 1 次，任务也直接 `done`，问题随之被撤（原因 `task-done`）。修了本条也一样，见下一条。
+
+## 自由协作的工作组里，成员在消息轮提的反问不会让任务停下，任务照常结束、问题随之被撤（2026-12-25，复现上一条时实跑看到；旧缺陷，未处置）
+
+- **现象**：自由协作的工作组里，成员在消息轮（含启动后的第一轮）向人反问。这一轮先是等人回答，任务随即以 `done` 结束，问题跟着被撤（原因 `task-done`）。待答数是 0，补交答案得到 409 `clarify-already-answered`；房间里最后一句是 `free-collab converged with no completed tasks`，没有一句提到还有问题没答。
+  打开那一轮，页面的说明是“所属任务已结束，本轮反问已封存，无需回答”（只读了文案）。
+- **怎么走到**：模式是自由协作，提问的那一轮不属于任何卡片，这时也没有开着或在做的卡片。与反问次数的上限无关：上限 3、只问 1 次也这样。
+- **原因**（只读了代码）：`packages/backend/src/modules/task-execution/engine/task/workgroup/workgroupTurns.ts:1975` 的 `decideWorkgroupOutcome` 在自由协作下只按卡片判断（`:2016-2024`），没有开着或在做的卡片就算完成；领队的反问另有一项判断（`:1989`），成员在消息轮里的反问没有。任务完成之后，收尾清理把还开着的轮次关掉。
+- **哪些版本**（只读了代码）：v0.20.1 的 `workgroupTurns.ts:1898` 与 v0.16.0 的 `packages/backend/src/services/workgroupWake.ts:333` 是同一句判断；没有在旧版本上跑，也没有往更早查。
+- **待办**：判断完成之前，看有没有成员的反问还在等人；有就停在 `awaiting_human`，答完再续这个成员的一轮。没有试过。要补的用例须走真实回合：一个成员、两个成员各一例，第一轮就问，任务停下，回答后接着做；没有反问时照常结束。
+- **核实到哪一步**：在 `facfc5acf` 上从源码起真实 daemon（SQLite），全程只用 HTTP，只把模型程序换成仓内替身；一个成员、两个成员各跑一例，都是第一轮、上限 3、问 1 次，结果相同。
+  没有核实的：PostgreSQL；后来被 @ 唤起的消息轮（同一句判断）；提问时另有卡片在做的情形——按代码任务会先接着跑，等卡片都完了再撤掉问题；领队制里成员的消息轮。

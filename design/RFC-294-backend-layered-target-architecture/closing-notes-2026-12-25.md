@@ -118,7 +118,7 @@ RFC-294 只该改结构，不该改变用户看到的东西。搬代码、逐条
 
 | 事项 | 现状（2026-12-25） |
 | --- | --- |
-| 六处收口小修 | [RFC-740](../RFC-740-closed-set-exhaustiveness-and-editor-fixes/proposal.md) 已确认，在实施 |
+| 六处收口小修 | [RFC-740](../RFC-740-closed-set-exhaustiveness-and-editor-fixes/proposal.md) 已完成（2026-12-25，`56b7d7de8`） |
 | RFC-732 留下的五件：能力矩阵接口如实回答“已退役”、四个没有页面的前端文件删除，其余不动 | [RFC-741](../RFC-741-code-matrix-retired-answer/proposal.md) 草案，对外看得见的三条等确认 |
 | CI 上由环境引起的红格：macOS 端到端移出主 CI 的判定，值守规则写进两份规则文件 | [RFC-742](../RFC-742-macos-e2e-own-workflow/proposal.md) 草案，13 件等确认 |
 | 发布升级夜跑在 Windows 上取不到旧标签 | `c0443c3c0` 已修；51837220055 上 16 组全过，负对照（51849200773）也过 |

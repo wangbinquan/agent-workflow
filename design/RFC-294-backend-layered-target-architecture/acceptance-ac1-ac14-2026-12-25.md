@@ -180,7 +180,7 @@ design §14 的 24 行在 `a8372f66f` 上全部成立。逐行的门、实测与
 
 | 事项 | 归处 |
 | --- | --- |
-| 六处收口小修 | [RFC-740](../RFC-740-closed-set-exhaustiveness-and-editor-fixes/proposal.md)（用户 2026-12-25 确认，在做） |
+| 六处收口小修 | [RFC-740](../RFC-740-closed-set-exhaustiveness-and-editor-fixes/proposal.md)（已完成，2026-12-25，`56b7d7de8`；在这份记录写成之后收口） |
 | RFC-732 §3 的五件产品事项 | 用户 2026-12-25 按建议定了：要改的归 [RFC-741](../RFC-741-code-matrix-retired-answer/proposal.md)（Draft），其余维持现状 |
 | 旧 Mission 链的排干与退役 | 顺序已定，第一步之前等用户的生产库数字（plan §9.3） |
 | macOS 端到端移出主 CI 的判定、CI 红格的值守 | [RFC-742](../RFC-742-macos-e2e-own-workflow/proposal.md)（Draft） |

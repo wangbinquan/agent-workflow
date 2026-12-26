@@ -1745,7 +1745,7 @@ provenance 按 RFC-395 design §5.1 不建列；先后判据只用 `seq`（RFC-3
 | 6 之后 | 对账的发现 1～6、9、11、12（[RFC-737](../RFC-737-closing-review-gaps/proposal.md)） | **已完成（2026-12-24）**，见 §1.2 |
 | 6 之后 | 对账的发现 7：技能的用例迁出 `infrastructure/legacy/`（[RFC-738](../RFC-738-skill-use-cases/proposal.md)） | **已完成（2026-12-24）**，见 §1.2 |
 | 6 之后 | 第二次对账的七条：装配根只装配（[RFC-739](../RFC-739-assembly-root-only-assembles/proposal.md)） | Done，2026-12-25 |
-| 6 之后 | 评估的收口小修（[2026-12-24 评估](./review-2026-12-24-extensibility.md)；清单在 §9.1） | owner：RFC-294。第 1 项（虚线边与代码对齐）只动测试常量、守卫与文档，直接提交，在第 7 项之前完成（2026-12-25 已完成）；第 8 项是文档。第 2～7 项改生产代码，并成一个小 RFC 做：[RFC-740](../RFC-740-closed-set-exhaustiveness-and-editor-fixes/proposal.md)（用户 2026-12-24 同意立项，2026-12-25 确认它的 proposal §4 与 design §0.3，在实施），不挡第 7 项。动装配根的排在 RFC-739 之后 |
+| 6 之后 | 评估的收口小修（[2026-12-24 评估](./review-2026-12-24-extensibility.md)；清单在 §9.1） | owner：RFC-294。第 1 项（虚线边与代码对齐）只动测试常量、守卫与文档，直接提交，在第 7 项之前完成（2026-12-25 已完成）；第 8 项是文档。第 2～7 项改生产代码，并成一个小 RFC 做：[RFC-740](../RFC-740-closed-set-exhaustiveness-and-editor-fixes/proposal.md)（用户 2026-12-24 同意立项，2026-12-25 确认它的 proposal §4 第 1～15 条与 design §0.3；**已完成（2026-12-25，`56b7d7de8`）**），不挡第 7 项。动装配根的排在 RFC-739 之后 |
 | 7 | W9-D 收口（§4.6） | 以上各行与 W4-E5 第二步全部完成之后，含 AC-18。2026-12-24 补明：“评估的收口小修”一行只算 §9.1 第 1 项；“等用户”各行里，只有 RFC-731 与 D10 那一句（§8 的登记）挡这一项。用户同日答复之后：D10 那一句已移出，RFC-731 已确认、转 In Progress。2026-12-25：RFC-731、RFC-739 与 §9.1 第 1 项都已完成。**已完成（2026-12-25）**：证据在[验收记录](./acceptance-ac1-ac14-2026-12-25.md)，复核在 [review-2026-12-25](./review-2026-12-25.md) |
 | 等用户 | [RFC-732](../RFC-732-code-capability-merge/proposal.md) §3 列出的五件产品事项：没有前端调用方的七个 `/api/code/*` 读端点、没有页面挂载的四个前端文件、指向不存在页面的四个修复链接、`repo_capability_config` 没有写者、仓库属于哪个代码平台的两份判断 | 各自接上、保留还是删除，由用户定；不挡任何一行。用户 2026-12-25 按建议定了（§9.3）：要改的归 [RFC-741](../RFC-741-code-matrix-retired-answer/proposal.md)，其余不动 |
 | 6 之后 | W4-E5 第二步：持久、可取消的叙述记录（[RFC-731](../RFC-731-change-narrative-record/proposal.md)） | **已完成（2026-12-25，`2c4a96ca8`、`1021757e7`）**，见 §1.2。它在 `bootstrap/` 里加了一个启动步骤与一张表的登记；RFC-739 后落地，相交的几处由它对着调和 |
@@ -2033,7 +2033,7 @@ AC-15 的用例见各后继的 design（S20 七族 §8、RFC-711～714），AC-1
 **发现新问题时**，先指明违反哪一项既定合同。证据缺失或违反既定合同时，相应项保持开放或重开，由该项 owner 补齐。
 一般复杂度趋势、额外抽象和新能力进入日常改进或独立 RFC，不自动追加必选波次。确需改变范围时按 §0 第 12 条就地记录原文、新文、理由与批准依据。
 整体验收时列明未关闭项与责任方，必选项全部满足才能置 Done。之后长期规则继续随变更执行。
-2026-12-25 置 Done：不在必选范围里、仍开着的事项与责任方列在验收记录 §13，长期规则（proposal §6 的 C1～C18、§0 的纪律与登记在册的守卫）照旧。
+2026-12-25 置 Done：不在必选范围里、仍开着的事项与责任方列在验收记录 §13（其中“六处收口小修”在记录写成之后、同日完成，见 §9.1），长期规则（proposal §6 的 C1～C18、§0 的纪律与登记在册的守卫）照旧。
 
 ## 9. 收口之后的演进
 
@@ -2043,18 +2043,18 @@ AC-15 的用例见各后继的 design（S20 七族 §8、RFC-711～714），AC-1
 
 owner：RFC-294。第 1 项只动测试常量、守卫与文档，第 8 项是文档，可以直接提交（CLAUDE.md §RFC workflow 第 6 条）。第 2～7 项改生产代码，其中第 2、3 项改用户看得见的行为：
 并成一个小 RFC，一份三件套分几步做，获批后动手，不拆成一项一个；都带用例。动装配根的排在 RFC-739 之后。
-用户 2026-12-24 同意立这个小 RFC（会话里列出六项与其中两处用户看得见的缺陷之后，答复「都按你的建议做」）：[RFC-740](../RFC-740-closed-set-exhaustiveness-and-editor-fixes/proposal.md)，同日起草并过设计门。
-调研时看见的用户可见变化比这张表的字面多（它的 proposal §4 共十五条），另有三处偏离，所以动代码之前再请用户确认一次（2026-12-25 已确认，§9.3）。
+用户 2026-12-24 同意立这个小 RFC（会话里列出六项与其中两处用户看得见的缺陷之后，答复「都按你的建议做」）：[RFC-740](../RFC-740-closed-set-exhaustiveness-and-editor-fixes/proposal.md)，同日起草并过设计门。**六项都已完成（2026-12-25，`56b7d7de8`）**。
+用户看得见的变化比这张表的字面多：它的 proposal §4 共十八条，另有三处偏离（它的 design §0.3）。前十五条与三处偏离，用户 2026-12-25 确认之后才动代码（§9.3）；第 16～18 条是集中验证与实现门期间补列的，连同第 2、5、9、15 条里后来补的细则，等用户看。
 
 | # | 做什么 | 位置 | 何时 |
 | --- | --- | --- | --- |
 | 1 | 虚线边与代码对齐。补登 development-automation 对 digital-employee、对 task-execution 两对；常量里有、代码里找不到引用的 6 对逐条核：在 bootstrap 里找得到把 provider 的实现交给该端口的一行的，保留并写明绑定处，找不到的删。加一条“代码里实现别的模块 required 端口的模块对都在常量里”的单向核对，带负对照，并登记进守卫登记表。做完的标志：代码里的模块对全部在常量里，那 6 对各有绑定处或已删，图、常量与总数同批改。**已完成（2026-12-25）**：6 对都删了，核对做成双向的，见 §8 的登记 | `tests/architecture/rfc294Target.ts`、`rfc294Gates.ts`、`rfc294-design-parity` 里的总数、`architecture/guard-manifest.json`、design §3.1 的图 | 置 Done 之前 |
-| 2 | 连接对话框与“在边上插入步骤”不再对这几种目标恒判 unknown。两种原因分开改：script、code-host-call、call-workgroup 的输入按边命名，应接受任意名字；call-workflow 的输入来自被调工作流声明的端口，是封闭的，要把被调工作流交给判定、按声明的端口判（后一种由只读 subagent 指出，动手前先核）。输入端口的策略做成按节点种类穷尽的一处——按边命名、按声明、固定——拖线、对话框与改名三处共用 | `packages/frontend/src/lib/workflow-connection-plan.ts`、`packages/shared/src/nodePorts.ts` | 不挡收口；产品缺陷，另记 `docs/audit-backlog.md` |
-| 3 | 能力模板包导入成功后的“打开”：没有目的页就不显示按钮；跳转与刷新名单按可打包类型穷尽 | `packages/frontend/src/components/ResourcePackageImportDialog.tsx` | 同上 |
-| 4 | 任务引擎的选择规则合成一个按主体种类与派发方式穷尽的函数，创建任务与运行时共用。冻结的旧库转换代码里另有一份同样的推导（`modules/task-execution/infrastructure/migration/task/subject.ts`），不并入 | `modules/task-execution/engine/task/taskEngineRegistry.ts`、`modules/task-execution/domain/taskCreation.ts` | 不挡收口 |
-| 5 | 运行时的材料构建器改成按运行时种类穷尽的表 | `modules/runtime-management/infrastructure/local/localAgentMaterialDefinition.ts` | 不挡收口 |
-| 6 | 维护作业的载荷：把现有的分支换成等价的、按作业键穷尽的表，漏键编译不过。只是过渡的穷尽化，不增作业、不改归属；载荷由 owner 给出仍按 §9.2 等触发 | `platform/background/maintenanceService.ts` | 不挡收口 |
-| 7 | 前端失效规则表的键必填；实时频道逐帧判定的缺省分支加穷尽检查 | `packages/frontend/src/hooks/useWsInvalidation.ts`、`modules/runtime-management/infrastructure/realtimeWebSocketChannels.ts` | 不挡收口 |
+| 2 | 连接对话框与“在边上插入步骤”不再对这几种目标恒判 unknown。两种原因分开改：script、code-host-call、call-workgroup 的输入按边命名，应接受任意名字；call-workflow 的输入来自被调工作流声明的端口，是封闭的，要把被调工作流交给判定、按声明的端口判（后一种由只读 subagent 指出，动手前先核）。输入端口的策略做成按节点种类穷尽的一处——按边命名、按声明、固定——拖线、对话框与改名三处共用。**已完成（2026-12-25，`56b7d7de8`，[RFC-740](../RFC-740-closed-set-exhaustiveness-and-editor-fixes/design.md) §1）**：策略表是 `packages/shared/src/nodePorts.ts` 的 `INPUT_PORT_POLICY`，比这里写的三种多一种“没有输入”。“动手前先核”的两点已核，结论成立：call-workflow 只收被调工作流声明的名字（后端校验同样这样判），原来的判定没有把被调工作流交进去，取到的总是空端口；“在边上插入步骤”也要求 compatible，这几种同样被拒 | `packages/frontend/src/lib/workflow-connection-plan.ts`、`packages/shared/src/nodePorts.ts` | 不挡收口；产品缺陷，另记 `docs/audit-backlog.md` |
+| 3 | 能力模板包导入成功后的“打开”：没有目的页就不显示按钮；跳转与刷新名单按可打包类型穷尽。**已完成（2026-12-25，`56b7d7de8`，[RFC-740](../RFC-740-closed-set-exhaustiveness-and-editor-fixes/design.md) §2）**：落点表在 `packages/frontend/src/lib/resource-package-surfaces.ts` | `packages/frontend/src/components/ResourcePackageImportDialog.tsx` | 同上 |
+| 4 | 任务引擎的选择规则合成一个按主体种类与派发方式穷尽的函数，创建任务与运行时共用。冻结的旧库转换代码里另有一份同样的推导（`modules/task-execution/infrastructure/migration/task/subject.ts`），不并入。**已完成（2026-12-25，`56b7d7de8`，[RFC-740](../RFC-740-closed-set-exhaustiveness-and-editor-fixes/design.md) §3）**：函数在 `modules/task-execution/domain/taskEngineSelection.ts` | `modules/task-execution/engine/task/taskEngineRegistry.ts`、`modules/task-execution/domain/taskCreation.ts` | 不挡收口 |
+| 5 | 运行时的材料构建器改成按运行时种类穷尽的表。**已完成（2026-12-25，`56b7d7de8`，[RFC-740](../RFC-740-closed-set-exhaustiveness-and-editor-fixes/design.md) §4）**：取驱动的 `getRuntimeDriver` 同批改成先认种类再查表 | `modules/runtime-management/infrastructure/local/localAgentMaterialDefinition.ts` | 不挡收口 |
+| 6 | 维护作业的载荷：把现有的分支换成等价的、按作业键穷尽的表，漏键编译不过。只是过渡的穷尽化，不增作业、不改归属；载荷由 owner 给出仍按 §9.2 等触发。**已完成（2026-12-25，`56b7d7de8`，[RFC-740](../RFC-740-closed-set-exhaustiveness-and-editor-fixes/design.md) §5）** | `platform/background/maintenanceService.ts` | 不挡收口 |
+| 7 | 前端失效规则表的键必填；实时频道逐帧判定的缺省分支加穷尽检查。**已完成（2026-12-25，`56b7d7de8`，[RFC-740](../RFC-740-closed-set-exhaustiveness-and-editor-fixes/design.md) §6）**：顺带补上评审评论漏掉的刷新——改评论（`review.comment_updated`），以及多文档评审里第一份以外的文档上的新增、修改与删除；另外四处已知的刷新缺口没有补，记在 `docs/audit-backlog.md` | `packages/frontend/src/hooks/useWsInvalidation.ts`、`modules/runtime-management/infrastructure/realtimeWebSocketChannels.ts` | 不挡收口 |
 | 8 | 文档。`docs/code-map.md` 补“给闭集加取值先看哪里”（2026-12-24 已补）；`STATE.md` 的已完成段落归档到同目录的归档文件，只留在制、等用户与最近的条目 | `docs/code-map.md`、`STATE.md` | 归档挑没有并发改动的时候，一次做完 |
 
 ### 9.2 触发式演进
@@ -2063,8 +2063,8 @@ owner：RFC-294。第 1 项只动测试常量、守卫与文档，第 8 项是�
 
 | 触发 | 第一步 | 既有裁决与出处 |
 | --- | --- | --- |
-| 新增节点种类或 wrapper 种类 | 给行为表加这次要用的维度（输入端口策略、人工门、返回边、取轮方式）；把该种类的校验规则拆成独立文件，由按种类穷尽的表汇总 | D23：不按行数立项；RFC-146：表的每一维要有真实消费者 |
-| 第四种任务引擎 | 能否恢复、有哪些修复选项、结果从哪里取，写成按引擎种类穷尽的特征，取代按模式的比较 | RFC-332 的闭集注册表保留 |
+| 新增节点种类或 wrapper 种类 | 给行为表加这次要用的维度（人工门、返回边、取轮方式）；把该种类的校验规则拆成独立文件，由按种类穷尽的表汇总。输入端口策略不进行为表：它已在 `packages/shared/src/nodePorts.ts` 的 `INPUT_PORT_POLICY`（[RFC-740](../RFC-740-closed-set-exhaustiveness-and-editor-fixes/design.md) §0.3 第 3 条），新种类在那里填 | D23：不按行数立项；RFC-146：表的每一维要有真实消费者 |
+| 第四种任务引擎 | 能否恢复、有哪些修复选项、结果从哪里取，写成按引擎种类穷尽的特征，取代按模式的比较。选择规则已是一份（`modules/task-execution/domain/taskEngineSelection.ts`，[RFC-740](../RFC-740-closed-set-exhaustiveness-and-editor-fixes/design.md) §3）。剩下拿模式与 `'dynamic_workflow'` 直接比较的（2026-12-25 数过）：后端九处，都在 `packages/backend/src/modules/task-execution/` 下：`domain/taskSubject.ts:70`、`infrastructure/executionOutcome.ts:292`、`application/launch/taskLaunchArms.ts:330`、`application/launch/childTaskLaunch.ts:167`、`engine/task/workgroup/workgroupTurns.ts:2652` 与 `:2734`、`application/workgroup/taskRoomCommands.ts:385`、`:519`、`:773`；共享包两处，校验“动态工作流的工作组里不能有人”：`packages/shared/src/schemas/workgroup.ts:338`、`packages/shared/src/schemas/intentChangeset.ts:520`；前端七处，都在 `packages/frontend/src/` 下，两处问任务：`routes/tasks.detail.tsx:401`、`components/observability/RoundsCard.tsx:33`，五处问工作组：`routes/workgroups.tsx:107`、`routes/workgroups.detail.tsx:858`、`components/workgroup/WorkgroupForm.tsx:58`、`lib/workgroup-form.ts:130` 与 `:286`。另有一批在两种回合制模式之间区分的比较，与选引擎无关。动手时重查：`/usr/bin/grep -rnE -e "'leader_worker'" -e "'free_collab'" -e "'dynamic_workflow'" packages/backend/src packages/frontend/src packages/shared/src` | RFC-332 的闭集注册表保留 |
 | 第三个代码平台 | 先由用户回答 RFC-732 §3 的第五件事（两份平台判定取哪一份）；把恢复探测里按平台的差异收成按平台穷尽的表，已经落库的恢复描述符原样可读；平台专属的解析归 integration | design §3.1：code-host 执行端口由 integration 实现 |
 | 第三种运行时 | 先看 RFC-317 `review-2026-12-23.md` §2.2；材料构建器与驱动合成一处注册；会话展示改读中立的事件格式 | RFC-143、RFC-282 |
 | 新的人工门 | 以它为第一个消费者整理 task-execution 的门端口：按打开、决定、恢复分窄端口，门的种类作为数据维度而不是端口名；collaboration 内部按门种登记投影、清扫与归档 | RFC-333 D1、D2：不做万能的门服务；design §3.3 |
@@ -2085,7 +2085,7 @@ owner：RFC-294。第 1 项只动测试常量、守卫与文档，第 8 项是�
 另三件当时没有给建议，仍等用户：RFC-732 §3 的五件（见 §5）、发布升级夜跑的 Windows 浅克隆由谁修（2026-12-25 用户指定本会话来改，已修复，夜跑已验证；见 §5 的“不归本线”行）、CI 环境性红格的 owner（R31，见 `STATE.md`）。
 
 **2026-12-25 用户的答复**：会话调研后把这三件连同本表里要再问的几件分成 A～G 逐件给了建议（“可以整体回‘都按建议’，或只说不同意的编号”），用户答复「按你建议全部修掉和实现」。按建议的结果：
-RFC-740 的十五条可见变化与三处偏离照草案确认，转 In Progress（§9.1）；RFC-732 §3 的五件——能力矩阵接口保留但如实回答“已退役”并去掉修复链接、四个没有页面挂载的前端文件删除（这两件立一个小 RFC），`repo_capability_config` 表留作只读历史，其余读端点不动；
+RFC-740 的十五条可见变化与三处偏离照草案确认，转 In Progress，同日完成（§9.1）；RFC-732 §3 的五件——能力矩阵接口保留但如实回答“已退役”并去掉修复链接、四个没有页面挂载的前端文件删除（这两件立一个小 RFC），`repo_capability_config` 表留作只读历史，其余读端点不动；
 CI 环境性红格——macOS 端到端移出主 CI 的判定（立小 RFC），偶发失败与两条长期红的 macOS 夜跑由做本 RFC 的会话负责到收口，值守规则写进 `CLAUDE.md` 与 `AGENTS.md`；发布升级夜跑的 Windows 浅克隆由该会话直接修，不立 RFC；
 旧 Mission 链的顺序按建议，第一步之前仍等用户的生产库数字；前端与接口合同、改库“一个版本多处改动”两份 RFC 的澄清问题都取建议，据此起草三件套。逐件的进展见 `STATE.md`。
 

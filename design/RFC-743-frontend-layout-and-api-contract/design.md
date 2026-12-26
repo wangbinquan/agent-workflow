@@ -113,7 +113,7 @@ RFC-294 proposal 第 457 行把前端与接口合同划在总纲之外，写明�
 要改 `import` 的生产文件另有这些：`components/canvas/WorkflowCanvas.tsx`、`components/canvas/nodes/ReviewNode.tsx`、`components/canvas/inspector/InputEdit.tsx`、`routes/workflows.edit.tsx`、`features/development-automation/graph-development/GraphModelView.tsx`、`routes/settings.tsx`（`:2724`，动态引入）、`components/mcps/McpInventoryPanel.tsx`、`routes/mcps.tsx`、`routes/mcps.detail.tsx`、`routes/clarify.detail.tsx`。
 只在注释里写了全路径、会失效的：`FE/components/canvas/nodes/OutputNode.tsx:5`、`FT/connection-sync.test.ts:2`、`FT/sync-input-defs.test.ts:6`、`e2e/rfc319-mcp-management.spec.ts:71`。
 
-RFC-740 的连线一项正在改 `workflow-connection-plan.ts` 与 `workflow-transition.ts`。本 RFC 排在它入库之后，动手前重跑一次规则取数。起草时看过它的在途版本，没有新增反向引用。
+RFC-740 的连线一项改了 `workflow-connection-plan.ts` 与 `workflow-transition.ts`，已入库（2026-12-25，`56b7d7de8`）。本 RFC 排在它之后，动手前重跑一次规则取数。起草时看过它入库之前的版本，没有新增反向引用；入库的版本在那次取数里再核。
 
 ### 1.4 规则（`.dependency-cruiser.cjs`）
 
