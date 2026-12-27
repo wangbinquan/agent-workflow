@@ -89,6 +89,10 @@ interface Script {
   historyHook?: (call: number, tx: PersistenceDb) => Promise<void>
   active?: string[]
   cancel?: Record<string, 'ok' | 'notfound' | 'notcancelable' | 'boom'>
+  /**
+   * What the process-tree kill of a run answers. A run with a process id needs one: the id is made up, and the machine
+   * that runs the test may have a process with that id (a CI runner did, on 2026-12-27).
+   */
   kill?: Record<string, string>
   baselineMissing?: string[]
   resetMissing?: string[]
@@ -193,6 +197,8 @@ mock.module('@/platform/execution/local/process', () => ({
     opts?: Parameters<typeof processModule.killStaleRunProcessTree>[1],
   ) => {
     const scripted = run.id === undefined ? undefined : state.script.kill?.[run.id]
+    if (scripted === undefined && run.pid !== null)
+      throw new Error(`the scene does not say what killing run ${run.id} (pid ${run.pid}) answers`)
     const outcome =
       (scripted as Awaited<ReturnType<typeof processModule.killStaleRunProcessTree>> | undefined) ??
       (await ORIGINAL.killStaleRunProcessTree(run, opts))
@@ -1106,7 +1112,7 @@ async function syncWorld(
 }
 scenario('S01 sync with rollback and resume', async (h, ops) => {
   await syncWorld(h)
-  await call(h, 'sync', {}, () => sync(ops, 'T', 2))
+  await call(h, 'sync', { kill: { Rb: 'not-alive' } }, () => sync(ops, 'T', 2))
 })
 scenario('S02 sync rollback kill succeeded (log)', async (h, ops) => {
   await syncWorld(h)
@@ -1118,7 +1124,9 @@ scenario('S03 sync rollback kill failed', async (h, ops) => {
 })
 scenario('S04 sync rollback reset missing', async (h, ops) => {
   await syncWorld(h)
-  await call(h, 'sync', { resetMissing: ['Rb'] }, () => sync(ops, 'T', 2))
+  await call(h, 'sync', { kill: { Rb: 'not-alive' }, resetMissing: ['Rb'] }, () =>
+    sync(ops, 'T', 2),
+  )
 })
 scenario('S05 sync baseline missing before admission', async (h, ops) => {
   await syncWorld(h)

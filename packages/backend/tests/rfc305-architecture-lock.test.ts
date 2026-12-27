@@ -784,11 +784,20 @@ describe('RFC-305 permission catalog architecture', () => {
     expect(appShell).toContain('shouldBlockFn: blockWhileAuthorityIsUnsettled')
     expect(appPortal).toContain('RoutePortalActiveContext')
     expect(appPortal).toContain('return createPortal(children, target ?? document.body)')
+    // Two files take something from react-dom: the one portal, and the flush that shows new content before the focus is
+    // put on it (2026-12-27).
     expect(
       sourceFiles(FRONTEND_SRC, ['.ts', '.tsx'])
-        .filter((file) => readFileSync(file, 'utf8').includes("from 'react-dom'"))
-        .map(relativeToRepo),
-    ).toEqual(['packages/frontend/src/components/AppPortal.tsx'])
+        .map((file) => [relativeToRepo(file), readFileSync(file, 'utf8')] as const)
+        .flatMap(([file, source]) =>
+          [...source.matchAll(/import ([^']+) from 'react-dom'/g)].map(
+            (match) => `${file} ${match[1]}`,
+          ),
+        ),
+    ).toEqual([
+      'packages/frontend/src/components/AppPortal.tsx { createPortal }',
+      'packages/frontend/src/lib/show-and-focus.ts { flushSync }',
+    ])
     expect(appShell).toContain("permissions.has('memory:read')")
     expect(memoryBadge).toContain("usePermission('memory:read')")
     expect(memoryBadge).toContain('enabled: canReadMemory')
