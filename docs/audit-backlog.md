@@ -58,6 +58,22 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
 
 2026-12-23：`ff36f6e19` 的主 CI run 51273324941（完整档）的 macOS Playwright e2e 两次尝试都没分到 runner（0 步、空 runner 名；注记 `The job was not acquired by Runner of type hosted even after multiple attempts`，附 macOS arm64 容量提示），其余作业全过；未再重跑，以后继提交的同名作业作后继证据。后继 `480c359b7` 的 run 51285020055 同样：两次都没分到 runner（08:19:04→08:34:06、08:35:24→08:50:25），其余 26 个作业全过。
 
+2026-12-26（时刻都是 UTC）：没分到机器的 macOS 作业，都是 0 步、空 runner 名、注记与上一条相同，都没有重跑：
+- 主 CI run 51870324003（`90af5b616`）：Playwright e2e 1/1（00:23:45 → 00:38:46）。其余 18 个作业通过、4 个按档跳过；汇总作业 `CI required` 因此红。此前只记在 `STATE.md`。
+- 主 CI run 51928750531（`951ce8751`）：Playwright e2e 1/1（09:33:11 → 09:48:12）。其余 17 个作业通过、4 个按档跳过；`full-ci` 记为 abandoned，汇总作业 `CI required` 因此红。
+- `backend-macos-nightly` run 51936997642（`951ce8751`）：分片 5/6（10:55:37 → 11:15:38）、6/6（10:55:37 → 11:13:19）。其余 5 个作业通过。
+- `e2e-cross-os-nightly` run 51939198797（`38cf9202f`）：macOS 分片 1/4（11:16:58 → 11:31:59）、3/4（→ 11:34:44）、4/4（→ 11:34:01）。其余 10 个作业通过。
+- `e2e-webkit-nightly` run 51958091569（`b49cbec30`）：macOS 分片 1/4、4/4（都是 14:11:59 → 14:27:00）。同一次的 macOS 2/4 是用例失败，见下一条 `rfc396-graph-care-repair`；其余 7 个作业通过。
+
+2026-12-27（同上，都是 0 步、空 runner 名、同一句注记，都没有重跑）：
+- 主 CI run 52139833876（`4967bf47e` 与 `d2aff1da8` 一起推送）：Playwright e2e 1/1（16:45:55 → 17:00:56）。其余 18 个作业通过、4 个按档跳过；`CI required` 同样因此红。
+- `e2e-macos` run 52158334823（`c8b5683e0` 与 `54d843da3` 一起推送；从 `c8b5683e0` 起 macOS 端到端是这个单独的工作流，不再是主 CI 的作业）：19:16:31 → 19:31:32。同一次推送的主 CI run 52158334986 是绿的。
+- `e2e-macos` run 52159429958（`34dbae6b5` 与 `baf5f2ecb` 一起推送）：19:31:50 → 19:46:50。同一次推送的主 CI run 52159430005 是绿的。
+- `backend-macos-nightly` run 52098214760（`b49cbec30`）：分片 4/6、6/6（都是 11:03:31 → 11:18:32）。同一次的分片 5/6 是用例失败，见本文“读整份后端源码的几份守卫……”一条；其余 4 个作业通过。
+- `e2e-cross-os-nightly` run 52100580845（`b49cbec30`）：macOS 分片 1/4（11:19:44 → 11:39:40）。其余 12 个作业通过。
+
+这两天的两张单子只列本会话的推送与夜跑；别的会话推送的运行由推送的会话登记（值守规则）。
+
 ## e2e `rfc396-graph-care-repair.spec.ts:411` 焦点断言间歇失败（2026-12-18，RFC-716 的 CI 顺带发现，当时归给 RFC-701 那段用例的作者会话；查明是产品缺陷，已修复于 `4967bf47e`）
 
 - **现象**：主 CI run 50221215645（提交 `c4135b15`）的 Playwright e2e（Ubuntu 3/4）里这条用例连同重试两次失败：`:964` 等焦点回到“补充 MR 观察”按钮超时（15 秒）。
@@ -99,6 +115,9 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
     7. **没有点选过检查，保存之后面板换到了另一条**：没有点选时，面板显示的是这一行里第一条既没通过、也不在等待的检查，没有这样的就显示第一条（`GraphRequirementReview.tsx` 里 `item` 的取法）。保存“补充 MR 观察”或人工验收使这条检查通过，面板随即换到下一条，原来的按钮被拿掉，焦点停在页面主体上；
        下一条若也是要补 MR 观察的检查，同一个按钮节点被接着用，焦点落在另一条检查的“补充 MR 观察”上。开着“只看缺口”时，“记录判断”了结这一行最后一个缺口，这一行从列表里消失，焦点同样停在页面主体上。
        实跑过（组件级一次性用例，没有提交；让重读回来的记录把这条检查标成通过）：修复前后的版本结果相同。先点选了这条检查再保存，焦点还得回去。
+- **修复之前还有一次（2026-12-26，`e2e-webkit-nightly` run 51958091569，`b49cbec30`，macOS 分片 2/4）**：同一行 `:964`、同一句断言，第一次与重试都失败，作业红；同一分片其余 292 条通过。上面“补记的出现次数”没有算这条夜跑。
+- **修复之后的 CI（2026-12-27）**：主 CI 的 Linux 分片 3/4 与 Windows 分片 1/2 跑到这条用例，三次运行都是第一次就通过：run 52139833876（`d2aff1da8`）、52158334986（`54d843da3`）、52159430005（`baf5f2ecb`）。
+  macOS 上还没有结果：run 52139833876 的 macOS 端到端作业、`e2e-macos` 的 run 52158334823 与 52159429958 都没分到机器。WebKit 上也还没有：修复之后还没有跑过 `e2e-webkit-nightly`；最近的一次是 run 52121837552（2026-12-27，`b49cbec30`，不含修复），这条用例在 Linux 1/4 与 macOS 2/4 都是第一次就通过，不能当作修好的证据。
 
 ## 图驱动开发：人工验收保存失败时，对话框里看不到错误（2026-12-27，修复上一条时的独立检视顺带发现，早于那次修复，未修）
 
@@ -192,6 +211,8 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
   两例并行时端口若被隔壁用例的服务占去，这一例就会连到隔壁、还登录得上：查自己的任务得到 404，隔壁一停就断线。本机强行让两例撞上同一个端口：前一种报出一字不差的 404；后一种断在隔壁停下的时候，报的是 `ECONNRESET` 而不是 `ECONNREFUSED`。两次夜跑里隔壁用例的时间都对得上，
   但日志没有记端口，旧服务的日志也没有上传：前一种不能排除任务真的丢了，后一种不能排除旧服务自己崩溃。复核者估计这样的撞端口在 12 次夜跑里远不到一次（容器里连续取 60000 次端口，相邻两次相同只有 9 次），两次都是它就是巧合。**仍记为未归因。**
   自 2026-12-15 起全部下载得到的 Linux 汇总里共 2403 例通过、6 例失败，就是上面这四次加这两次，没有别的种类。
+- **2026-12-27，又一次停在用旧版本造数那一步（run 52124448081，`b49cbec30`，`Verify linux-16`）**：`v0.18.10 chain` 报 `Old daemon exited waiting for 01MAVZPHMH8FKS13KDK2BDKS6Y`，汇总写着 `oldHomeSeeded: false`、`candidateStarted: false`，用时 22.4 秒；当时并行的是 `v0.18.10 sqlite-no-sidecar`，它通过。其余 25 个作业通过，没有重跑。
+  报错说的是脚本自己起的那个旧服务的进程结束了，与上面两次的原文都不同。是不是撞端口，分不出：日志没有记端口，上传的只有汇总与候选来源两个文件，没有服务日志。前一夜 run 51960111200（同一提交）26 个作业全过。仍记为未归因。
 - **待办**（按值守规则：不挂在某个会话名下，同一条 7 天内第二次出现由撞上它的会话修；本会话没有动校验脚本，免得与正在改它的会话撞车）：判断服务起来时加两样——这个家目录自己的令牌它认（隔壁的服务会答 401），自己起的子进程还活着；日志里写出端口；失败的用例上传服务日志。这样下一次再现就能分清是撞端口、任务丢了还是旧服务崩溃。再现时按本条记证据，不算通过。
 - 同一 run 50311524471 也是 RFC-716 降级步骤在 CI 里的第一次真实证据：抽看的两个 Linux 分片里每个 `chain` 用例都记下 `downgrade-restored:pre-migration-20-29-….tar.gz` 与 `downgrade-projections-equal`（较早的二进制恢复候选写下的迁移前拷贝、服务的状态与升级前相同），单版本的 sqlite 用例记 `downgrade-restore-not-applicable`（经纪元自动升级的家目录没有迁移前拷贝）。
 
@@ -2576,6 +2597,8 @@ audit-backlog 里已登记的 bug#8（Windows VM + 1.18.13，业务节点侧）�
 
 | 日期                  | 结论    | 失败用例                                                                                       |
 | --------------------- | ------- | ---------------------------------------------------------------------------------------------- |
+| 12-27                 | success | 八格都分到机器、都通过；6 条第二次才过，见表后                                                 |
+| 12-26                 | failure | `rfc396-graph-care-repair.spec.ts:411`（macOS 2/4）；macOS 1/4、4/4 没分到机器，见表后         |
 | 12-25（手动派）       | success | 拆开之后第一次跑全：两个系统各 1,198 条；macOS 有一格第一次红过，见表后                        |
 | 12-25 / 12-24         | 未跑    | macOS 的构建格没分到机器，见表后                                                               |
 | 12-23 / 12-22         | failure | `rfc703-workflow-evaluations.spec.ts:184`，见表后                                              |
@@ -2619,6 +2642,24 @@ macOS 有五行，上面的数是四条：RES-43 出自第 2 格第一次整格�
 | `rfc319-intent-timeline-and-turns.spec.ts:1183`（INTENT-X4） | Linux | 点“回到最新”之后新一轮到达，时间线没有跟着滚（:1311） |
 | `rfc372-mindmap.spec.ts:314` | Linux | 第 4999 个选项已选中却没有拿到焦点（:361） |
 | `rfc396-graph-development.spec.ts:29` | Linux | “Save acceptance”15 秒里一直不可用；按钮有六个禁用条件，日志分不出是哪一个。同一条用例 2026-12-19（50490568320）也重试过一次，停在别处：列表框没有拿到焦点 |
+
+**2026-12-27 补记**：12-26 的 run 51958091569 与 12-27 的 run 52121837552，都在 `b49cbec30` 上，都没有重跑。前一次红在 `rfc396-graph-care-repair.spec.ts:411`（产品缺陷，之后已由 `4967bf47e` 修复，见本文“焦点断言间歇失败”一条）。
+两次里第一次失败、重试通过的如下，作业都是绿的。原因都没有查；写了“上表已有”的，是上面 12-25 那张表里的同一条用例，7 天内已不止一次。
+
+| 用例 | 出现 | 首次失败 |
+| --- | --- | --- |
+| `canvas-wrapper-membership.spec.ts:151` | 12-26 与 12-27，Linux 1/4 | 拖进容器的节点没有入组（:161）；上表已有。按代码对得上的产品原因（见本文“重新询问账号的那一刻……”一条）由 `64889a761` 修复，这两次跑的提交不含它 |
+| `rfc229-workgroup-message-quotes.spec.ts:199` | 12-26 与 12-27，Linux 1/4 | 被引用的消息本应滚出视野，仍在视野里（:218）；上表已有 |
+| `rfc703-workflow-evaluations.spec.ts:184` | 12-27，Linux 4/4 | 等不到名字含 “Completed” 的选项，点击 15 秒超时（:472）；上文已登记，每次停的位置不同 |
+| `rfc396-graph-development.spec.ts:29` | 12-26，Linux 3/4 | “Save assessment”之后 15 秒里复核面板没有出现“Missing the concurrency test”（`helpers/rfc396GraphDevelopment.ts:497`）；上表已有，停的位置不同 |
+| `rfc703-workflow-evaluations.spec.ts:685` | 12-26，macOS 3/4 | 选了评审人，15 秒里没有出现它的移除按钮（:760） |
+| `rfc319-task-detail-tabs.spec.ts:1748`（TASK-X7） | 12-26，macOS 3/4 | “组里那个只读成员没有落到任务上”：期望 `vendor/sdk`，得到 `undefined`（:1786） |
+| `rfc319-workflow-inspector-and-packages.spec.ts:1128`（WF-15） | 12-26，Linux 4/4 | 画布的 `data-camera-mode` 应为 `overview`，15 秒里仍是 `readable-focus`（:368） |
+| `intent-commit-details-and-conflicts.spec.ts:743`（INTENT-38） | 12-27，Linux 3/4 | 60 秒里没有出现 `intent-draft`（:748） |
+| `rfc319-memory-fusion-and-badges.spec.ts:613`（MEM-42） | 12-27，Linux 2/4 | 已归档视图里 15 秒没有找到那条已归档的记忆（:659） |
+| `rfc319-settings-identity-and-diffs.spec.ts:289`（CFG-03） | 12-27，macOS 3/4 | 下拉里点“GC”，选项从页面上脱落，点击 15 秒超时（:316） |
+
+按值守规则，其中三条已经是 7 天内再次出现，由登记这一次的会话接着查原因并修（2026-12-27 起）：`rfc229-workgroup-message-quotes.spec.ts:199`（12-25、12-26、12-27）、`rfc703-workflow-evaluations.spec.ts:184`（12-22、12-23、12-25、12-27）、`rfc396-graph-development.spec.ts:29`（12-25、12-26）。`canvas-wrapper-membership.spec.ts:151` 先看含 `64889a761` 的下一次夜跑还出不出现。其余几条是第一次出现，只登记。
 
 **归属核实**：它出现在某个 commit 上只是因为定时跑取到了当时的 main HEAD，与谁推了什么
 无关（`event=schedule`）。08-13 与 08-14 的失败用例毫无交集，排除「某条改动引入」。
@@ -6990,6 +7031,8 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
 - **快了多少**：同一台 Linux 容器限到 0.2 个处理器，任务定义边界从 29.1 秒到 0.5 秒，`rfc359-w7` 从 20.7 秒到 4.5 秒；限到 0.5 个处理器，历史前缀从 44.8 秒到最长一段 10.5 秒。
 - **没有核对的**：真的 macOS 夜跑（慢夜是用限处理器模仿的）；Windows；那几夜机器为什么整体变慢，没有查。
 - **给下一个提速的人**：要连守卫所在的共用进程一起量。`rfc716` 少解析两千多个文件之后，排在它后面的 `rfc395-run-selection-boundary` 反而变慢，在 Linux 共用进程里到过 28.4 秒（时限 20 秒），所以它也加了预筛。原因推断是前者从前替它把解析器跑热了，没有单独证明。
+- **2026-12-27，另一份守卫也越了时限（`backend-macos-nightly` run 52098214760，`b49cbec30`，分片 5/6）**：`architecture/rfc629-shared-program-guards.test.ts` 的“the direct writes of a task and of a node run, known by their types, equal their ledgers”用了 120.2 秒，时限 120 秒；这份文件 13 过 1 败，断言没有不对，没有重跑。
+  它不在上面几份里：它按类型核对，整份文件共用一个 TypeScript 程序。写修复的会话给的原因是第一组跑完就放掉程序，后面的组又从头装一遍；由 `866f8e2f1` 改成整份文件只装一次。改过之后还没有跑过 `backend-macos-nightly`，在 macOS 上够不够快要看下一次。
 
 ## 还有几份守卫自己解析整份或大半份后端源码，慢机器上余量不大（2026-12-25，做上一条时清点，未处置）
 
@@ -7161,3 +7204,10 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
 - 工具在工作区里装过依赖（`node_modules` 里有符号链接），随后崩溃或超时：越界检查只在那一轮的任务做完时才跑（没做完的，在 `packages/backend/src/modules/task-execution/application/digitalEmployeeExecution.ts:529` 就返回了），符号链接留在工作区。
 - 下一轮开工前要存检查点（`packages/backend/src/modules/development-automation/application/employeeWorkspace.ts:1043`），遇到符号链接就失败；再点“继续”也一样。
 - 图需求交付的同一处由 RFC-748 修：开工前先按判越界的规则看一遍工作区，不合格就恢复到上一轮开始之前。这里可以照做。
+
+## 端到端两条用例各一次先红后绿：`task-wizard.spec.ts:88`（Linux）与 `mcp-runtime-playground.spec.ts:86`（Windows）（2026-12-27 首见，偶发，原因没有查；只登记，归属按值守规则）
+
+两条互不相干，都是第一次失败、重试通过，作业是绿的。
+- **`e2e/task-wizard.spec.ts:88`（agent + scratch）**：主 CI run 52158334986（`54d843da3`）的 Linux 分片 2/4。任务做完之后核对分区导航排成一行：分组按钮与当前分组的子项，纵坐标应相差不超过 4 像素，得到 23.39（`:131`）。
+  不归那次推送（`c8b5683e0` 与 `54d843da3`）：它没有改 `packages/frontend` 与 `e2e`。随后一次推送的 run 52159430005 里，同一分片第一次就通过。
+- **`e2e/mcp-runtime-playground.spec.ts:86`（offers both runtimes, remains usable at 390px …）**：`e2e-cross-os-nightly` run 52100580845（`b49cbec30`）的 Windows 分片 2/4。点“Test with runtime”15 秒超时（`:67`）；日志里按钮已找到，可见、可用、位置稳定，停在“scrolling into view if needed”。
