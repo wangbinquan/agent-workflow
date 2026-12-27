@@ -242,9 +242,28 @@ function createTextCachedCompilerHost(options: ts.CompilerOptions): ts.CompilerH
 
 let loadedBackend: LoadedBackendProgram | undefined
 let loadedFrontend: LoadedFrontendProgram | undefined
+let released = false
+
+// The two programs serve every test of this file, in whatever order they run, and the shared CI unit runs other files in
+// this process afterwards: they are released behind the last test, not before. Released behind the first group, they were
+// loaded a second time for the groups behind it, next to what was left of the first ones: on a macOS runner two minutes,
+// more than a test may take (nightly of 2026-12-27).
+beforeAll(() => {
+  requireBackendLoaded()
+}, 120_000)
+afterAll(() => {
+  loadedBackend = undefined
+  loadedFrontend = undefined
+  released = true
+})
+const refuseSecondLoad = (): void => {
+  if (released)
+    throw new Error('the shared programs are released already: release them behind the last test')
+}
 
 function requireBackendLoaded(): LoadedBackendProgram {
   if (loadedBackend === undefined) {
+    refuseSecondLoad()
     const options = readCompilerOptions(BACKEND_ROOT)
     const backendSharedProgram = ts.createProgram(
       [...BACKEND_FILES, ...SHARED_FILES],
@@ -302,6 +321,7 @@ function getFrontendCandidateFiles(): string[] {
 
 function requireFrontendLoaded(): LoadedFrontendProgram {
   if (loadedFrontend === undefined) {
+    refuseSecondLoad()
     const options = readCompilerOptions(FRONTEND_ROOT)
     const frontendProgram = ts.createProgram(
       getFrontendCandidateFiles(),
@@ -317,10 +337,6 @@ function requireFrontendLoaded(): LoadedFrontendProgram {
 }
 
 describe('RFC-629 shared TypeScript program guards', () => {
-  beforeAll(() => {
-    requireBackendLoaded()
-  }, 120_000)
-
   test('corpus floors: backend, shared and frontend source trees are non-empty', () => {
     expect(BACKEND_FILES.length).toBeGreaterThanOrEqual(1500)
     expect(
@@ -539,8 +555,7 @@ describe('RFC-629 shared TypeScript program guards', () => {
 
   // Last on purpose: the scan resolves nearly every call of the backend program and grows the
   // checker's heap by about 3 GB; RFC-374 and RFC-395 D4 should not run on that heap. (CI passes
-  // `--randomize`, so this order only holds for unrandomized runs; `afterAll` below releases the
-  // programs in either case.)
+  // `--randomize`, so this order only holds for unrandomized runs.)
   test('RFC-653: no transaction callback reaches an external effect before commit or accumulates across a replay (exact ledgers)', () => {
     const { backendSharedProgram, backendChecker } = requireBackendLoaded()
     const scan = scanTransactionEffects(backendSharedProgram, backendChecker, {
@@ -585,12 +600,6 @@ describe('RFC-629 shared TypeScript program guards', () => {
       stale: replay.stale,
     }).toEqual({ unregistered: [], stale: [] })
   }, 180_000)
-
-  // The shared CI unit runs other files in this process afterwards: release both programs.
-  afterAll(() => {
-    loadedBackend = undefined
-    loadedFrontend = undefined
-  })
 })
 
 describe('RFC-053 / RFC-097 / RFC-144: a status and a merge state change through their state machines only', () => {
