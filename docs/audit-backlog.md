@@ -7072,13 +7072,66 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
 - 用例只借用页面组件、另搭一棵路由树时，页面自己的 `Route` 对象没有路径，`Route.useNavigate()` 会写到当前地址上，与应用里不同。先调用 `packages/frontend/tests/helpers/ownRoutePath.ts` 的 `giveOwnRoutePath`。
 - 路由的存储把 `set(undefined)` 当成“没有要写的值”，什么也不改；要置空得写 `set(() => undefined)`。
 
-## e2e `fusion-access.spec.ts:200` 先红后绿：刚建好的技能发起融合时被答“没有 v1 快照”（2026-12-25，RFC-740 那次推送的主 CI 里看到，原因没有查，未处置）
+## e2e `fusion-access.spec.ts:200` 先红后绿：刚建好的技能发起融合时被答“没有 v1 快照”——后台恢复按旧列表把刚写完的技能文件删了（产品缺陷；2026-12-25，RFC-740 那次推送的主 CI 里看到，2026-12-26 查清，已修复于 `34dbae6b5`）
 
 - **现象**：主 CI run 51895189079（`e2f611036`）Linux 端到端分片 4/4，`RFC-319 INTENT-X3` 第一次失败、重试通过，作业是绿的。失败在准备阶段：`POST /api/fusions` 答 409 `fusion-skill-unversioned`（“the target skill has no v1 snapshot to fuse from; re-save it first”），而技能是同一条用例里刚用 `POST /api/skills` 建的，整条用例 207 毫秒就失败了。
   同一份文件的前一条（`INTENT-58`，准备的步骤相同）一次通过。
 - **不归那次推送**：`56b7d7de8`、`e2f611036` 没有改技能、资源目录与融合的代码（后端只动了运行时驱动、材料定义、实时频道、任务创建与引擎选择、维护服务九个文件）；同一个二进制上重试就过。上一次主 CI（run 51883291005）这一条一次通过。此前没有登记过。
 - **读到的线索，没有证实**：409 出自 `packages/backend/src/modules/knowledge-evolution/application/fusionOrchestration.ts:638` 起的几行——按技能当前的内容版本去读那一版的快照（`readVersionTree`），读不到。这份用例文件是它那个 worker 最先跑的，daemon 刚起来不久。
 - **待办**：查建技能的请求返回时，v1 快照是否一定已经可读（同步写，还是事后补）；daemon 启动后的头几秒有没有别的东西在动技能的版本目录。再现时保留 daemon 的日志。
+- **处置**（2026-12-26，已修复于 `34dbae6b5`，改在产品里，`e2e/fusion-access.spec.ts` 没有动）：
+  - **原因**：v1 快照在提交之前、应答之前就已写好，不是事后补的；是被后台恢复删掉的。维护作业 `intentRecovery`（启动后马上一次，此后每小时一次）收拾没做完的写入：先列出写入日志（`skill_apply_journal`、`intent_apply_journal`、`resource_bundle_applies`），再逐条接管。一次写入在列出时还是 `prepared`，在轮到它之前提交、发布并释放了租约，接管就会成功（条件只是“租约已过期”，而做完的写入正是靠让租约过期来释放的），恢复便按列表里的旧行去“补偿”一次已经成功的写入。写回时日志行的状态对不上，静默返回，什么也不记，所以现场没有任何日志。自 `9498cca64`（2026-11-02，RFC-401 T4）起。
+  - **还有一次更早的**：主 CI run 49926195087（`6a8901e27`，2026-12-16）Linux 端到端分片 4/4，同一条用例（当时在第 198 行）、同样的错误，重试通过。上面“此前没有登记过”只说没有登记，不是没有发生过。
+  - **用户会丢什么**：与启动后那一次（daemon 开始监听后一两秒）或每小时那一次撞上的写入才受影响。技能内容放在磁盘上与放在数据库里的部署都受影响：先说磁盘，数据库见下面一条。新建技能：`versions/v1/files` 和整个技能目录被删，数据库行还在，正文找不回来；409 提示里的“重新保存一次”也带不回内容。编辑、恢复旧版本、批准融合：那一版的快照被删，正在用的文件还在。对话式创建（intent）与资源包：刚装好的插件目录被删，数据库行仍指着它；里面的技能只会清掉改名之前的候选目录，已经发布的不受影响，提交了而没有发布成的则会丢掉补发布要用的候选。插件目录被删已在两种数据库上实跑证实：`packages/backend/tests/rfc359-w12-intent-recovery-composition.test.ts` 的“an apply that finished after recovery listed it …”与“an apply that committed but did not publish after recovery listed it …”、`packages/backend/tests/rfc359-w8-resource-package-maintenance-conformance.test.ts` 的“converge：列出之后才提交的写入（已做完 / 尚未发布），插件目录不被补偿掉”，旧代码上目录没了，修复之后还在。这两个场景里技能会怎样（候选目录被清、补发布要用的候选会丢），仍只是读代码得出的，没有跑过。删除技能不丢东西，只多一次失败的回滚。
+    - **技能内容放在数据库里的部署**：放哪里只由部署形态决定，与用哪种数据库无关，也没有单独的设置。默认的 `standalone` 写在磁盘上（`packages/backend/src/bootstrap/standalone.ts:189`）；`AW_DEPLOYMENT_MODE=crewstation` 的托管部署写进 `skill_content_entries` 表（`packages/backend/src/bootstrap/crewstation.ts:401`、`packages/backend/src/modules/resource-catalog/composition/skillContentBinding.ts:18-26`），这种部署只能用 PostgreSQL（`crewstation.ts:266`）。那里没有目录可删，丢的是这张表里的内容行，后果相同。2026-12-27 在 PostgreSQL 上实跑：真实的 HTTP 应用配上托管部署的技能内容存储，让恢复拿着写入中途读到的列表来跑，新建与编辑各一遍；没有起一个真的托管实例。恢复旧版本与批准融合走的是与编辑同一个写入函数（`skillAtomicApply.ts` 的 `version`），这两种在数据库形态下没有单独跑。
+      - 新建（答 201）：旧代码上这个技能的内容行一行不剩，`skills` 与 `skill_versions` 的行还在。`GET /api/skills` 与 `GET /api/skills/:id` 照常 200；`GET /api/skills/:id/content` 答 404 `skill-md-missing`，`GET /api/skills/:id/files` 是空列表，`POST /api/fusions` 答 409 `fusion-skill-unversioned`。
+      - 编辑（答 200）：旧代码上新版本 v2 的内容行没了，正在用的与 v1 的还在。`GET /api/skills/:id/content` 仍答 v2 的正文；`GET /api/skills/:id/versions/2/content` 答 200 而正文是空的；`POST /api/fusions` 答 409 `fusion-skill-unversioned`。
+      - 两种情形下，重启时的快照校验（用例里直接调用启动的那几步）都把整个技能隔离：不在列表里，详情与正文答 404 `skill-not-found`，同名新建答 409 `skill-name-in-use`。下一轮恢复留下的日志与 `skill_apply_journal.error` 与下面“查技能有没有中过”写的相同。
+      - 修复之后同样两遍：内容行都在，上面的请求照常答 200，发起融合答 201，快照校验通过。
+  - **改了什么**：`packages/backend/src/platform/atomic-apply/lease.ts` 的接管改成“先接管、再在同一事务里按 id 重读日志行”，`claim` 把重读到的行交回去，`convergence.ts` 按这一行决定动作、取工件。已经做完、写入者自己补偿并记为失败、或行已不在的，整个接管回滚，claim 行保持写入者留下的样子；已提交而没有发布成的，当轮就前滚，不必再等一小时。次序不能反：PostgreSQL 上先读再接管，两句之间仍可能有一次提交。三个场景（技能、intent、资源包）共用这一处，日志合同多了一个 `read(tx, id)`。
+  - **怎样证明**：`packages/backend/tests/rfc401-skill-write-stack.test.ts` 让恢复拿着写入中途读到的列表来跑（新建、编辑、删除、已提交未发布、写入者自己补偿、写入者真的消失），`packages/backend/tests/rfc401-atomic-apply-lease.test.ts` 在 intent 与资源包两个场景上锁同样的几种，并锁“先接管、后重读”的次序。断言看磁盘上的文件、claim 行与恢复调用：旧代码的计数同样是两个 0，分不出来。
+  - **结果**（集中验证，2026-12-26～27）：
+    - 两份用例文件当时共 51 条（后来又加四条，见下一条），SQLite、PostgreSQL 上换种子各跑几遍，每遍全绿。只把七个产品文件换回修复之前的样子，同样 51 条在两种数据库上每遍（各四遍）都是同样的 19 条红：技能 5 条、intent 与资源包各 7 条；红的原因是文件没了、记下了一次 `compensate`，或接管之后没有重读。为这次修复新加的用例里，旧代码上本来就绿的只有两种：技能的“写入者真的消失”（`an edit whose writer is gone …`），以及 intent 与资源包的“接管等写入者释放”（`a claim that waited while the writer finished is held …`，各一条）；它们记的是不该变的行为。intent 与资源包的“写入者消失”（`an abandoned write is recovered from the row as it is at the claim …`，各一条）在旧代码上是红的，算在那 19 条里：旧代码交给恢复的是列表里的旧行，不是接管那一刻的行。
+    - 2026-12-27 又加三条：列出时写入还没有记下工件，之后才记下、提交、没有发布成。技能一条（磁盘上的正文要变成新的一版），intent 与资源包各一条（交给恢复的工件要是后来记下的）。它们补的是一处先前没有用例发现的漏洞：只有工件取自列表里的旧行、其余都取重读的行时，恢复什么也不发布却把尾部记为完成，保存的内容再也不会出现，而原有的 51 条全绿。把这个错误种进去，两种数据库上 54 条里都正好红这三条；换回修复之前的七个产品文件，54 条里红 22 条，这三条也在内。
+      不种错误时换三个种子：SQLite 全绿；PostgreSQL 上这三条也都绿，但有一遍红了一条既有的 `a long staging renews its lease so recovery cannot take it over`（`cas-lost:lease`）。那是用例自己的时序，主 CI 早先也见过（run 42459797504）：它每 20 毫秒把假时钟推进三分之一个租约，靠真实的定时器及时续租；把续租推迟 80 毫秒，修复之前与之后的代码都红在这一条。没有改它，另立一条（见本条之后第二条）。
+      同日再加一条，补的是补偿那一支：列出时写入还没有记下工件，写入者记下之后停住不动，租约过期，恢复要按后来记下的工件补偿（`rfc401-skill-write-stack` 的“an edit whose writer is gone, listed before it recorded what it writes, is compensated from what it recorded”）。只在补偿时取列表里的旧工件、其余都取重读的行，原有的 54 条全绿，而被放弃的那一版快照与它暂存的目录留在磁盘上，日志却记为失败；没有已保存的内容因此丢失，下一次编辑会盖掉那份快照。把这个错误种进去，两种数据库上 55 条里都正好红这一条；不种时两种数据库各换三个种子，55 条全绿。
+    - 整个应用上的对照：同一套拦截放进新旧两份二进制（建技能的请求在登记工件之后、提交之前停住，等维护进程列完；维护进程在接管之前停住，等 `POST /api/skills` 答完）。旧代码三次都丢了整个技能目录，`POST /api/fusions` 答 409 `fusion-skill-unversioned`；新代码三次文件都在，答 201。其中两次还重启过：重启之后旧代码上那条技能是 `quarantined`、详情 404、同名新建 409，与下面写的一致。
+    - intent 与资源包的真实恢复场景各两条（磁盘上的真插件目录，用例名见上面“用户会丢什么”）：两种数据库上换三个种子都绿。产品文件换回修复之前，四条都红，插件目录没了；只让场景把列表里的旧行交给恢复，各自“提交了还没发布”的那一条红（“已做完”的那一条不受影响：那时恢复根本不会动它）。
+    - 用到原子写入、恢复、租约、技能写入、对话式创建与资源包的既有用例 178 份、16 份逐语句录音，在两种数据库上跑过。录音两边全过；178 份在 SQLite 上全过，在 PostgreSQL 上（Linux 容器）1786 条过、4 条红，查下来都不归这次修复，涉及的四份文件单独跑时新旧代码都绿：
+      - `rfc359-w8-t29-unique-insert-conflict` 的“同一个技能上两次并发保存”：断言不对，不是超时；用例自己的时序，修复之前的代码也会这样红，另立一条（见下一条）。
+      - `rfc343-intent-apply-correctness` 的“completed sessions leave nothing behind in the process”撞 15 秒；`rfc395-v2-integration-restart` 与 `rfc395-skill-target-recovery` 各有一个钩子撞 90 秒。这三条归给负载，依据是单独跑时新旧代码的耗时相近，没有在修复之前的代码上把它们跑红。
+    - `e2e/fusion-access.spec.ts` 没有改，Chromium 上连跑五遍都是两条通过。
+    - RFC-738 的两份录音（`rfc738-skill-files-goldens`、`rfc738-skill-rows-goldens`）随之重录：接管的两条语句不再写尾部、改为交回尾部，后面多一次按 id 重读 `skill_apply_journal`。重录之前新旧代码各录一份全文逐调用比对，852 次调用里 14 次不同，都只差这几条；应答、错误、行、文件与日志相同。其余 14 份不经过恢复接管，一个字没变。
+  - **没有证实的**：两次 CI 里维护进程的实际先后没有日志可查；是按代码推出来的，读到的其他可能都对不上。
+  - **不修的**：
+    - 已经被删的文件不会回来。这样的技能在重启之前仍列在技能页里，融合答 409；重启时的快照校验会把它隔离（`version_state = 'quarantined'`），从此不出现在列表与详情里，而名字仍被占着，同名新建答 409 `skill-name-in-use`。少掉的哪怕只是一个历史版本，也是整个技能被隔离；从备份放回原来的文件，下次启动校验通过即恢复。这说的是内容放在磁盘上的部署；内容放在数据库里的托管部署没有文件可放，要放回的是 `skill_content_entries` 里这个技能的内容行，这种放回没有试过。
+    - 查技能有没有中过：日志里每小时重复的 `skill-apply-roll-forward-retryable`；或 `skill_apply_journal` 里状态为 `committed`、`error` 以 `retryable: committed roll-forward incomplete` 开头的行。后来又有新版本盖过去的那种不会留下这两样，只能靠重启时的隔离日志 `managed skill snapshot quarantined this boot` 看出来。
+    - 查插件有没有中过（2026-12-27 在旧代码上跑出来的，两种数据库，intent 与资源包各一遍，npm 用替身）：只有从 npm 或 git 装的插件有自己的安装目录，`file:` 来源的不受影响。插件的请求没有一个报错：`GET /api/plugins` 与 `GET /api/plugins/:id` 照常 200、版本照旧，插件行还在，`cached_path` 指着已经不在的目录；日志行仍是 `committed`。从下一轮恢复起，每轮都记一次：
+      - intent：日志 `intent-apply-artifact-roll-forward-retryable`，`err` 是 `intent-apply-plugin-publication-missing:<插件 id>`；`intent_apply_journal.error` 是 `retryable: committed roll-forward incomplete; inspect intent apply logs`。
+      - 资源包：日志 `resource-package-roll-forward-retryable`，`error` 是 `resource-package-plugin-publication-missing:<插件 id>`；`resource_bundle_applies.error` 是 `retryable: committed roll-forward incomplete: ` 加同一句。
+      - 重装能修好：`POST /api/plugins/:id/check-update` 答 200、`identityStatus` 是 `unknown`；接着 `POST /api/plugins/:id/upgrade` 按原规格装进一个新目录并改好 `cached_path`，再下一轮恢复就清掉 `error`，不再记。用原来的规格保存一次（`PUT`）不会重装。页面上对应插件详情里检查更新之后出现的“更新基线未知”与“重新安装并建立基线”按钮（页面这一句是读前端代码得出的）。
+      - 任务用到这样的插件会怎样，只读了代码、没有起模型程序去试：平台在本机起节点之前不查这个目录在不在；OpenCode 载入插件失败时发一条 `Failed to load plugin …` 的会话错误，然后不带它往下跑（`packages/opencode/src/plugin/index.ts:160-214`），所以节点未必失败，只是少了这个插件。Claude Code 不载入插件。
+      - 上面插件的几条都是在默认的本机部署形态下跑出来的；托管部署（`AW_DEPLOYMENT_MODE=crewstation`）里这个缺陷对插件安装会怎样，没有查。
+    - 日志行从不删除（没有找到删这三张表的代码），每一条已提交的旧行在每一轮都要单开一个写事务，从列出到轮到最新一条的空档随历史变长。改后这个空档不再丢东西，只剩每小时白花的时间；要不要清理旧行没有定。
+    - 恢复的时钟在接管事务之前读。接管正好等到写入者释放租约时，释放时刻比它手里的“现在”晚，答“有人持有”，留给下一轮；只推迟、不丢，保持不变，有用例记着。
+
+## `rfc359-w8-t29-unique-insert-conflict` 的“同一个技能上两次并发保存”一例在 PostgreSQL 上偶发红：输的一方答“过期”，不是“忙”（2026-12-27，验证上面 `fusion-access` 那条的修复时首见，本机的 Linux 容器；用例自己的时序，未处置）
+
+- **看到的**：`packages/backend/tests/rfc359-w8-t29-unique-insert-conflict.test.ts` 的“输的一方拿到 skill-operation-busy（→ 409），根本走不到版本号插入”[postgresql]，1.4 秒就红，不是超时：期望 `ConflictError:skill-operation-busy` 加一个 `ok`，得到 `ConflictError:resource-operation-stale` 加一个 `ok`。
+  当时 20 份文件一批在 Linux 容器里跑（种子 3043876208），这一批开始时容器里看到的 1 分钟负载是 22。本文此前没有登记过这一例；同一份文件更早登记的是另一例（“同一个任务上两次并发续跑”）。CI 的日志没有去查。
+- **不归那次修复**：把第二次保存推迟 1.5 秒再发，修复之前与之后的代码都红，红法与上面逐字相同；不推迟、单独跑这份文件，新旧代码各三遍都绿（负载 13～15）。
+- **原因**：用例用 `Promise.allSettled` 一起发出两次保存，手里是同一个 token，并假定两次一定重叠。上面的对照证明，第一次先做完、第二次才开始时，输的一方就得到 `resource-operation-stale`；对用户这也是对的 409（“改过了，重新载入”）。
+  读到而没有证实的：`packages/backend/src/modules/resource-catalog/application/skills/skillWrites.ts` 的 `save` 在取技能锁之前先比 token，答“过期”的多半是这里；首见那一次两次保存是不是真的错开了，日志里看不出来，是按结果推的。
+- **待办**：让第一次保存停在拿到技能锁之后，再发第二次，把“重叠”变成用例自己保证的事；不要改成两种错误都算过，也不要只重跑。
+
+## `rfc401-atomic-apply-lease` 的“a long staging renews its lease so recovery cannot take it over”一例偶发红：假时钟按真实时间往前推，续租靠真实定时器赶在过期之前（2026-11-08 主 CI 见过一次，2026-12-27 本机的 Linux 容器里又一次；用例自己的时序，未处置）
+
+- **看到的**：`packages/backend/tests/rfc401-atomic-apply-lease.test.ts` 的这一例报 `cas-lost:lease`，不是超时。
+  - 2026-11-08，主 CI run 42459797504（提交 `4d63ca40c`，只改了 5 个文档文件）：Backend tests 分片 41/44，PostgreSQL 一侧，545 毫秒。代码逐字相同的前一个提交 `e9fb623f8` 的 run 42457010625 同一分片、同一用例通过（397.69 毫秒）。当时只记在 `STATE.md` 的 RFC-469 一条里，本文没有登记。
+  - 2026-12-27，验证上面 `fusion-access` 那条修复的最后一轮：两份用例文件在本机 Linux 容器里对 PostgreSQL 跑，种子 3333，intent 场景的这一例红，其余 53 条过；那一轮各次开始时本机的 1 分钟负载在 17 到 34 之间。同一个种子再跑一遍是 54 条全过，这一遍只与前一遍并列记下，不当作通过的依据。
+- **不归那次修复**：把续租的定时器推迟 80 毫秒（改的是 `stateMachine.ts`，那次修复没有动这个文件），修复之前的代码配它自己的用例文件、修复之后的代码，在 SQLite 上都红在这一条，报错相同。
+- **原因**：用例里租约的时钟是假的，每等 20 毫秒真实时间就把它推进三分之一个租约，一共推四次；续租却由真实的 5 毫秒定时器发起，每次是一个数据库事务，上一次做完才排下一次（`packages/backend/src/platform/atomic-apply/stateMachine.ts`）。机器慢到最后三步（约 60 毫秒真实时间）里没有一次续租落库，假时钟就走过了整个租约，恢复接管成功，写入者提交时报 `cas-lost:lease`。这是按用例与续租的代码推出来的，对照就是上面推迟 80 毫秒的那一次。
+- **待办**：让用例自己保证“每推一步之前至少续上一次”，例如等 `claim_expires_at` 变了再推下一步；不要放宽成两种结果都算过，也不要只重跑。
 
 ## `rfc243-registry-mutex` 的“被删除打断的 fetch 只再跑一次”一例偶发红，后一例跟着撞 15 秒（2026-12-25，主 CI run 51900679076 里看到；用例自己的时序，已修复于 `6d184f7e3`，2026-12-25）
 
