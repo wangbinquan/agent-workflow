@@ -1476,7 +1476,7 @@ export const SQLITE_INMEMORY_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc683-clarify-answer-chain-application-boundary.test.ts',
 ] as const)
 
-/** AST-verified SQLite / dual-engine application batch pool (1471 files). */
+/** AST-verified SQLite / dual-engine application batch pool (1472 files). */
 export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/admin-only-gate.test.ts',
   'packages/backend/tests/agent-depends-on-cascade-guard.test.ts',
@@ -1808,6 +1808,7 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc205-git-credential.test.ts',
   'packages/backend/tests/rfc205-mirror-origin-sanitize.test.ts',
   'packages/backend/tests/rfc207-runtime-accounting.test.ts',
+  'packages/backend/tests/rfc207-workgroup-last-permitted-question.test.ts',
   'packages/backend/tests/rfc210-commitpush-nested-precommitted.test.ts',
   'packages/backend/tests/rfc210-commitpush-subrepo.test.ts',
   'packages/backend/tests/rfc210-commitpush-untouched-subrepo.test.ts',

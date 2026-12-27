@@ -265,14 +265,18 @@ export async function runWorkgroupHost(
           }
           if (result.clarify !== undefined) {
             // RFC-181 C — a clarify envelope survived runNode's envelope-time
-            // oracle (resolver said "allowed" when it fired). The toggle can still
-            // land BETWEEN that read and the session insert below (impl-gate
-            // P1-③), so: (a) one fresh pre-create check narrows the window; (b)
-            // the post-create compensation after the insert closes it — both
-            // return the same suppressed failure the workgroup runner re-prompts
-            // on. The row is already terminal `done` here (valid clarify keeps
-            // status=done), hence the allowTerminal correction so the DB row, the
-            // broadcast and the RFC-182 room card all tell the truth.
+            // oracle (resolver said "allowed" when it fired). That can still change
+            // BETWEEN that read and the session insert below (impl-gate P1-③), so:
+            // (a) one fresh pre-create check asks the whole question again (a human
+            // member left, the asker's budget, its stop directive); (b) the check
+            // after the insert covers one thing only, the last human member leaving
+            // while the round is being created — both return the same suppressed
+            // failure the workgroup runner re-prompts on. A budget lowered or a stop
+            // set between (a) and the insert leaves this one question open, like any
+            // question already asked (RFC-207 design.md §1.3). The row is already
+            // terminal `done` here (valid clarify keeps status=done), hence the
+            // allowTerminal correction so the DB row, the broadcast and the RFC-182
+            // room card all tell the truth.
             const lateSuppress = async (): Promise<WorkgroupHostExecutionResult> => {
               const dropped = result.clarify?.questions.length ?? 0
               const suppressedMsg = `${rules.clarifyForbiddenPrefix}: ask-back disabled mid-run (autonomous); dropped ${dropped} question(s)`
@@ -361,23 +365,29 @@ export async function runWorkgroupHost(
                 ? { truncationWarnings: result.clarify.truncationWarnings }
                 : {}),
             })
-            // RFC-181 C impl-gate P1-③ — close the check→insert TOCTOU: a toggle
-            // that landed between the pre-create read and the insert above left a
-            // session A2 never saw (the PATCH-side dismissal ran against an empty
-            // set). Re-check AFTER the insert and compensate through the same A2
-            // primitive — idempotent against a concurrent PATCH-side dismissal
-            // (both CAS on awaiting_human, the loser no-ops).
+            // The task's last human member can be removed between the check above and the
+            // insert. The removal closes every open question, but this round did not exist
+            // yet, so it would stay open with nobody left to answer it. Look again now that
+            // the round is stored, and close it the same way (idempotent against a removal
+            // that closes it at the same moment: both CAS on awaiting_human, the loser
+            // no-ops).
+            // Only the task is passed, not the asker: the one thing to find out here is
+            // whether a human member is left. The asker's budget and stop directive were
+            // settled before the insert. The round just created now counts as asked, so
+            // checking the budget again would refuse the last question it permits, and the
+            // dismissal below, which covers the whole task, would close the other members'
+            // open questions with it.
             if (
               req.clarifyEnabled !== undefined &&
-              (await collaboration.isTaskClarifySuppressed({
-                taskId,
-                nodeId: req.nodeId,
-                shardKey: runShardKey,
-              }))
+              (await collaboration.isTaskClarifySuppressed({ taskId }))
             ) {
               const dismissed = await collaboration.dismissOpenClarifyParksForAutonomous({
                 taskId,
               })
+              // Zero dismissals has a second origin that is NOT told apart here yet: the
+              // removal itself closed this round a moment earlier. A dispatched member's
+              // card then stays awaiting_human with a canceled question (open defect, see
+              // docs/audit-backlog.md, "最后一个人恰好在问题存好之后被移走").
               // 182 impl-gate P1 — only rewrite the asking run when the dismissal
               // actually took the session down. Zero dismissals means an answer
               // beat this re-check (session already answered / continuation

@@ -73,6 +73,7 @@
     "rfc167-dw-e2e.test.ts": "target-runtime-state",
     "rfc167-dynamic-workflow-engine.test.ts": "target-runtime-state",
     "rfc189-wg-round.test.ts": "historical-schema",
+    "rfc207-workgroup-last-permitted-question.test.ts": "target-runtime-state",
     "rfc217-migration-0107.test.ts": "historical-schema",
     "rfc217-workgroup-task-state.test.ts": "historical-schema",
     "rfc223-pr3b-dynamic-token.test.ts": "target-runtime-state",

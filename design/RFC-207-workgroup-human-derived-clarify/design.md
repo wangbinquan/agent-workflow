@@ -84,7 +84,7 @@ export async function resolveWgClarifyAllowed(
 |---|---|---|
 | 派发期 | `workgroupRunner.ts` 三个 turn（`:1518-1520` / `:1807-1813` / `:1987-1989`） | 算一次，**同时**喂给 `renderWgProtocolBlock(..., clarifyAllowed)` 与 `clarifyEnabled` |
 | envelope 期 | `scheduler.ts:863-865` `clarifySuppressed` | 取反，**并叠加 §3.4a 的派发期地板** |
-| envelope 后补偿 | `scheduler.ts:936`（late-suppress）、`:990`（TOCTOU 补偿） | 同上 |
+| envelope 后补偿 | `scheduler.ts:936`（late-suppress）、`:990`（TOCTOU 补偿） | 同上。**2026-12-27 修复后**：`:990` 那次（建轮之后，现位于 `runWorkgroupHost.ts`）只看是否还有人工成员，不再带提问方——刚建的这一问已计入已问次数，带上它会把上限允许的最后一问撤掉 |
 | 引擎重入 | `workgroupRunner.ts:977-989` 不变式重申 | 只关心「花名册已无人」这一维（遣散只针对成员归零，不因预算/停止而遣散在途 park） |
 
 > **注意最后一行的差异**：预算耗尽 / 被喊停**只影响新反问**，不遣散已经开着的 park——人已经被问了，答案还是要收。只有「花名册里最后一个人被移走」才遣散（D7），因为那时确实没人能答了。
@@ -101,7 +101,7 @@ export async function resolveWgClarifyAllowed(
 | 4 | `workgroupRunner.ts:1987-1989` message turn | 同上 | 同上（asker key = `mem:<memberId>`，§3.6.3） |
 | 5 | `scheduler.ts:863-865` | `clarifySuppressed: () => isTaskAutonomous(db, taskId)` | `clarifySuppressed: () => req.clarifyEnabled === false ? true : !(await resolveWgClarifyAllowed(db, taskId, req.nodeId, runShardKey))`——**派发期 false 是压制地板**，见 §3.4a（`req.clarifyEnabled !== undefined` 的 wiring 条件不变，它只是「这是 wg host run」的标记；`runShardKey` 已在 `:797-804` 查出） |
 | 6 | `scheduler.ts:936-937` late-suppress | `await isTaskAutonomous(...)` | 同 5 的取反式 |
-| 7 | `scheduler.ts:990-999` TOCTOU 补偿 | 同上 + `dismissOpenClarifyParksForAutonomous` | 同上 + `dismissOpenClarifyParks` |
+| 7 | `scheduler.ts:990-999` TOCTOU 补偿 | 同上 + `dismissOpenClarifyParksForAutonomous` | 同上 + `dismissOpenClarifyParks`。**2026-12-27 修复后**：判据不再「同上」，只看是否还有人工成员，不带提问方（预算与停止由建轮之前的检查把关，见 §1.3 表） |
 | 8 | `workgroupWake.ts:308-311` 完工门 | `resolveCompletionGate(input.config.autonomous ?? false, input.config.completionGate)` | `resolveCompletionGate(input.config.members, input.config.completionGate)` |
 | 9 | `workgroupRunner.ts:1121` done 分支复检 | 同上 | 同上 |
 | 10 | `workgroupWake.ts:315-322` leader 空转 | `if (autonomous) { nudge<LIMIT ⇒ leader-nudge }` 否则直接 park | **删条件**：恒 `nudges < WG_LEADER_IDLE_NUDGE_LIMIT ⇒ leader-nudge`，否则 park `leader-idle` |
