@@ -16,6 +16,7 @@ import { EmptyState } from '@/components/EmptyState'
 import { ProgressBar, progressPercent } from '@/components/ProgressBar'
 import { Field, TextArea, NumberInput, Switch } from '@/components/Form'
 import { Select } from '@/components/Select'
+import { showAndFocus } from '@/lib/show-and-focus'
 import { evaluationBase, label } from './evaluationModel'
 import { ReviewAttribution, shortDigest, useReviewCommand } from './ReviewMaterial'
 import type { EvaluationActions } from './EvaluationWorkspace'
@@ -50,10 +51,14 @@ export function EvaluationReview(props: EvaluationActions & { id: string }) {
     return view.error ? <ErrorBanner error={view.error} onRetry={refresh} /> : <LoadingState />
   const item = current ?? pinned
   const next = (which: string, items = queue.items) => {
-    props.setDirty(false)
-    pin(items.find((i) => i.reviewId === which))
-    reset((n) => n + 1)
-    requestAnimationFrame(() => top.current?.focus())
+    showAndFocus(
+      () => {
+        props.setDirty(false)
+        pin(items.find((i) => i.reviewId === which))
+        reset((n) => n + 1)
+      },
+      () => top.current?.focus(),
+    )
   }
   return (
     <div className="review-experiment__stack" tabIndex={-1} ref={top}>

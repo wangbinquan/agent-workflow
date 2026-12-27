@@ -39,16 +39,34 @@ export function disposeTestSkillCatalogRoots(): void {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 }
 
-export function composeTestSkillCatalog(db: PersistenceDb): SkillCatalogFixture {
+export function composeTestSkillCatalog(
+  db: PersistenceDb,
+  /** Runs before a new version is staged: its writer holds the skill's lock and has committed nothing yet. */
+  beforeStage?: () => Promise<void>,
+): SkillCatalogFixture {
   const appHome = mkdtempSync(join(tmpdir(), 'aw-skill-conformance-'))
   roots.push(appHome)
+  const files = createFileSkillContentBinding(db, appHome)
+  const content =
+    beforeStage === undefined
+      ? files
+      : {
+          ...files,
+          versionContent: {
+            ...files.versionContent,
+            stage: async (...input: Parameters<typeof files.versionContent.stage>) => {
+              await beforeStage()
+              return files.versionContent.stage(...input)
+            },
+          },
+        }
   return {
     appHome,
     catalog: composeSkillCatalog({
       accounts: createAccountDirectoryReads,
       aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
       db,
-      content: createFileSkillContentBinding(db, appHome),
+      content,
       restoreMembership,
     }),
   }

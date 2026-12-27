@@ -215,6 +215,55 @@ describe('<Dialog />', () => {
     expect(document.activeElement?.getAttribute('data-testid')).toBe('marked-action')
   })
 
+  // The panel is on the screen before the focus timer runs. In the evaluation journey the timer
+  // fired between "focus the Status box" and "press Enter", so Enter went to Refresh and the list
+  // of states never opened (e2e/rfc703-workflow-evaluations.spec.ts, webkit nightly 52121837552).
+  test('a control of the dialog that somebody reached before the initial focus keeps it', async () => {
+    render(
+      <Dialog open onClose={() => {}} title="t">
+        <button data-testid="first">first</button>
+        <button data-testid="chosen">chosen</button>
+      </Dialog>,
+    )
+    const chosen = document.querySelector<HTMLElement>('[data-testid="chosen"]')!
+    chosen.focus()
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(document.activeElement).toBe(chosen)
+  })
+
+  test('a field that focuses itself on mount was not reached by anybody: initialFocusRef wins', async () => {
+    function Probe(): ReactElement {
+      const ref = useRef<HTMLButtonElement | null>(null)
+      return (
+        <Dialog open onClose={() => {}} title="t" initialFocusRef={ref}>
+          <input autoFocus data-testid="auto" />
+          <button ref={ref} data-testid="focus-target">
+            target
+          </button>
+        </Dialog>
+      )
+    }
+    render(<Probe />)
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('auto')
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('focus-target')
+  })
+
+  test('the initial focus comes in from the trigger outside', async () => {
+    const trigger = document.createElement('button')
+    document.body.append(trigger)
+    trigger.focus()
+    const view = render(
+      <Dialog open onClose={() => {}} title="t">
+        <button data-testid="first">first</button>
+      </Dialog>,
+    )
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('first')
+    view.unmount()
+    trigger.remove()
+  })
+
   test('focus escape wraps in the causal Tab direction', async () => {
     render(
       <>

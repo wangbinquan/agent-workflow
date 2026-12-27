@@ -5,6 +5,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { SYSTEM_MOCK_CODE_HOST_TOKEN, SystemMockClient } from '@agent-workflow/system-mocks'
 import { join } from 'node:path'
 import { compareDesignComment } from './reviewExperiments'
+import { pressEnter } from './pressEnter'
 import { startDaemon, type DaemonHandle } from '../harness'
 import {
   GRAPH_DEVELOPMENT_TYPE,
@@ -447,9 +448,9 @@ export function createGraphDevelopmentSuite(slug: string): GraphDevelopmentSuite
 
   async function reviewBookingChecks(page: Page) {
     const review = page.getByTestId('graph-acceptance-review')
-    const press = (name: string) => page.getByRole('button', { name, exact: true }).press('Enter')
+    const press = (name: string) => pressEnter(page.getByRole('button', { name, exact: true }))
     const choose = async (name: string, option: string | RegExp) => {
-      await page.getByRole('combobox', { name, exact: true }).press('Enter')
+      await pressEnter(page.getByRole('combobox', { name, exact: true }))
       const list = page.getByRole('listbox')
       const target = list.getByRole('option', { name: option, exact: typeof option === 'string' })
       await expect(target).toBeVisible()
@@ -464,7 +465,7 @@ export function createGraphDevelopmentSuite(slug: string): GraphDevelopmentSuite
       await expect(list).toHaveCount(0)
     }
     await expect(review.getByRole('button', { name: 'Verify this candidate' })).toHaveCount(0)
-    await review.getByText('Original requirement', { exact: true }).first().press('Enter')
+    await pressEnter(review.getByText('Original requirement', { exact: true }).first())
     await expect(
       review.locator('details[open]').filter({ hasText: 'Original requirement' }).first(),
     ).not.toContainText('Material unavailable')
@@ -474,12 +475,12 @@ export function createGraphDevelopmentSuite(slug: string): GraphDevelopmentSuite
       .getByRole('navigation', { name: 'Business requirements' })
       .getByRole('button')
       .first()
-    await requirement.press('Enter')
+    await pressEnter(requirement)
     await expect(review.getByRole('region', { name: 'Requirement details' })).toBeFocused()
-    await review.getByRole('button', { name: 'Back to requirements list' }).press('Enter')
+    await pressEnter(review.getByRole('button', { name: 'Back to requirements list' }))
     await expect(requirement).toBeFocused()
     if (originalSize) await page.setViewportSize(originalSize)
-    await review.getByRole('button', { name: 'Link repository decision' }).press('Enter')
+    await pressEnter(review.getByRole('button', { name: 'Link repository decision' }))
     await press('Use earlier revision')
     await choose('Decision anchor', 'Reservation decision')
     await page.getByRole('textbox', { name: 'Original premise' }).fill('Single reservation writer')
@@ -526,12 +527,9 @@ export function createGraphDevelopmentSuite(slug: string): GraphDevelopmentSuite
     await page
       .getByRole('checkbox', { name: 'I checked that every condition is covered' })
       .press('Space')
-    await apply.press('Enter')
+    await pressEnter(apply)
     await expect(statement).toHaveValue(candidate + '\n' + second)
-    await page
-      .getByText(/Before split · v/)
-      .first()
-      .press('Enter')
+    await pressEnter(page.getByText(/Before split · v/).first())
     await expect(page.getByRole('dialog').getByText(mixed, { exact: false }).first()).toBeVisible()
     await page.keyboard.press('Escape')
     await press('Keep editing')
@@ -771,27 +769,24 @@ export function createGraphDevelopmentSuite(slug: string): GraphDevelopmentSuite
     if (booking) await reviewBookingChecks(page)
     if (notification) {
       const review = page.getByTestId('graph-acceptance-review')
-      await review.getByRole('button', { name: 'Edit checks' }).press('Enter')
+      await pressEnter(review.getByRole('button', { name: 'Edit checks' }))
       const editor = page.getByRole('dialog')
-      await editor.getByRole('button', { name: /Add candidate check/ }).press('Enter')
+      await pressEnter(editor.getByRole('button', { name: /Add candidate check/ }))
       const statement = editor.getByRole('textbox', { name: 'Scenario and requirement' }).last()
       await statement.fill(visibility)
       const expected = editor.getByRole('textbox', { name: 'Confirmed expectation' }).last()
       await expected.pressSequentially('Shown before dismissal')
       await expect(expected).toHaveValue('Shown before dismissal')
       await expect(expected).toBeVisible()
-      await editor
-        .getByRole('combobox', { name: 'Verification', exact: true })
-        .last()
-        .press('Enter')
+      await pressEnter(editor.getByRole('combobox', { name: 'Verification', exact: true }).last())
       await page.getByRole('option', { name: 'Human acceptance' }).click()
       await editor
         .getByRole('textbox', { name: 'Acceptance steps' })
         .last()
         .fill('Read the live subscription receipt')
-      await editor.getByRole('button', { name: 'Preview changes' }).press('Enter')
+      await pressEnter(editor.getByRole('button', { name: 'Preview changes' }))
       await expect(editor).toContainText(visibility)
-      await editor.getByRole('button', { name: 'Save these changes' }).press('Enter')
+      await pressEnter(editor.getByRole('button', { name: 'Save these changes' }))
       await expect(review.getByRole('button', { name: new RegExp(visibility) })).toBeVisible()
     }
     await page.getByRole('button', { name: 'Preview implementation basis', exact: true }).click()
@@ -908,12 +903,12 @@ export function createGraphDevelopmentSuite(slug: string): GraphDevelopmentSuite
         acceptance.getByRole('navigation', { name: 'Business requirements' }).getByRole('button'),
       ).toHaveCount(1)
       await expect(acceptance.getByRole('button', { name: /Candidate ·/ })).toHaveCount(2)
-      await acceptance.getByRole('button', { name: new RegExp(visibility) }).press('Enter')
+      await pressEnter(acceptance.getByRole('button', { name: new RegExp(visibility) }))
       await expect(acceptance).toContainText('Read the live subscription receipt')
     }
     if (!booking) {
       const compare = acceptance.getByRole('combobox', { name: 'Compare with' })
-      await compare.press('Enter')
+      await pressEnter(compare)
       const list = page.getByRole('listbox', { name: 'Compare with' })
       await expect(list).toBeFocused()
       await page.keyboard.press('End')
@@ -921,19 +916,17 @@ export function createGraphDevelopmentSuite(slug: string): GraphDevelopmentSuite
       await page.keyboard.press('Enter')
       await expect(compare).not.toContainText('Select historical basis')
       await expect(acceptance.getByText(/Hidden requirements needing attention · 1/)).toBeVisible()
-      await acceptance.getByRole('button', { name: 'Show all' }).press('Enter')
+      await pressEnter(acceptance.getByRole('button', { name: 'Show all' }))
       await expect(acceptance.getByRole('region', { name: 'Requirement details' })).toBeVisible()
     }
     if (notification) {
       await expect(acceptance.getByText('No code reference is linked to this check.')).toBeVisible()
       await expect(acceptance.getByRole('button', { name: /Open code/ })).toHaveCount(0)
-      await acceptance
-        .getByRole('button', { name: /Observe the requested behavior/ })
-        .press('Enter')
+      await pressEnter(acceptance.getByRole('button', { name: /Observe the requested behavior/ }))
       await expect(acceptance.getByText(/This check · Reference checked/)).toBeVisible()
     }
     const openCode = page.getByRole('button', { name: /Open code.*graph-result.js/ }).first()
-    await openCode.press('Enter')
+    await pressEnter(openCode)
     const checkedCode = page.getByRole('dialog', { name: 'Checked code' })
     await expect(checkedCode).toContainText('graph-result.js')
     await page.keyboard.press('Escape')
@@ -941,7 +934,7 @@ export function createGraphDevelopmentSuite(slug: string): GraphDevelopmentSuite
     await expect(openCode).toBeFocused()
     // WebKit may still be scrolling to the restored trigger. Stay on the keyboard
     // so a moving click target cannot swallow the next action.
-    await page.getByRole('button', { name: 'All evidence', exact: true }).press('Enter')
+    await pressEnter(page.getByRole('button', { name: 'All evidence', exact: true }))
     await expect(
       page.getByRole('button', { name: 'Back to requirements', exact: true }),
     ).toBeVisible()
@@ -957,29 +950,25 @@ export function createGraphDevelopmentSuite(slug: string): GraphDevelopmentSuite
     await page.getByRole('button', { name: 'Export original evidence', exact: true }).click()
     expect((await downloading).suggestedFilename()).toBe('graph-evidence.json')
     await page.keyboard.press('Escape')
-    await page.getByRole('button', { name: 'Back to requirements', exact: true }).press('Enter')
+    await pressEnter(page.getByRole('button', { name: 'Back to requirements', exact: true }))
     await expect(acceptance).toBeVisible()
     if (notification) {
       const visible = acceptance.getByRole('button', { name: new RegExp(visibility) })
-      await visible.press('Enter')
-      await page.getByRole('button', { name: 'All evidence', exact: true }).press('Enter')
-      await page.getByRole('button', { name: 'Back to requirements', exact: true }).press('Enter')
+      await pressEnter(visible)
+      await pressEnter(page.getByRole('button', { name: 'All evidence', exact: true }))
+      await pressEnter(page.getByRole('button', { name: 'Back to requirements', exact: true }))
       await expect(visible).toHaveAttribute('aria-pressed', 'true')
-      await acceptance
-        .getByRole('button', { name: /Observe the requested behavior/ })
-        .press('Enter')
+      await pressEnter(acceptance.getByRole('button', { name: /Observe the requested behavior/ }))
     }
     if (booking) {
       const condition = acceptance.getByRole('button', { name: /Only one MR during delivery/ })
-      await condition.press('Enter')
-      await page.getByRole('button', { name: 'All evidence', exact: true }).press('Enter')
-      await page.getByRole('button', { name: 'Back to requirements', exact: true }).press('Enter')
+      await pressEnter(condition)
+      await pressEnter(page.getByRole('button', { name: 'All evidence', exact: true }))
+      await pressEnter(page.getByRole('button', { name: 'Back to requirements', exact: true }))
       await expect(condition).toHaveAttribute('aria-pressed', 'true')
-      await acceptance
-        .getByRole('button', { name: /Observe the requested behavior/ })
-        .press('Enter')
+      await pressEnter(acceptance.getByRole('button', { name: /Observe the requested behavior/ }))
     }
-    await page.getByRole('button', { name: 'Record acceptance', exact: true }).press('Enter')
+    await pressEnter(page.getByRole('button', { name: 'Record acceptance', exact: true }))
     await page
       .getByRole('dialog')
       .getByRole('textbox')
@@ -1000,21 +989,19 @@ export function createGraphDevelopmentSuite(slug: string): GraphDevelopmentSuite
       await expect(first).toContainText(/passed/i)
       await expect(acceptance).toContainText('Candidate blocked 1')
       const visible = acceptance.getByRole('button', { name: new RegExp(visibility) })
-      await visible.press('Enter')
+      await pressEnter(visible)
       await expect(visible).toContainText(/pending/i)
       await expect(acceptance).toContainText('Shown before dismissal')
       await acceptance.scrollIntoViewIfNeeded()
       await page.screenshot({ path: test.info().outputPath('notification-gaps.png') })
-      await acceptance
-        .getByRole('button', { name: 'Record acceptance', exact: true })
-        .press('Enter')
+      await pressEnter(acceptance.getByRole('button', { name: 'Record acceptance', exact: true }))
       const dialog = page.getByRole('dialog')
       await expect(dialog).toContainText(visibility)
       await dialog.getByRole('textbox').fill('The live receipt predates dismissal.')
       await expect(dialog.getByRole('button', { name: 'Save acceptance' })).toBeDisabled()
       await dialog.getByRole('combobox', { name: 'Result', exact: true }).click()
       await page.getByRole('option', { name: 'Passed', exact: true }).click()
-      await dialog.getByRole('button', { name: 'Save acceptance', exact: true }).press('Enter')
+      await pressEnter(dialog.getByRole('button', { name: 'Save acceptance', exact: true }))
       await expect(acceptanceDialog).toBeHidden()
       await expect(visible).toContainText(/passed/i)
     }
@@ -1022,12 +1009,12 @@ export function createGraphDevelopmentSuite(slug: string): GraphDevelopmentSuite
     // previous write has left the dialog and released the workspace first.
     const verify = acceptance.getByRole('button', { name: 'Verify this candidate', exact: true })
     await expect(verify).toBeEnabled()
-    await verify.press('Enter')
+    await pressEnter(verify)
     const request = page
       .getByRole('dialog')
       .getByRole('button', { name: 'Request verification', exact: true })
     await expect(request).toBeEnabled()
-    await request.press('Enter')
+    await pressEnter(request)
     await expect
       .poll(
         async () => {
@@ -1213,7 +1200,7 @@ export function createGraphDevelopmentSuite(slug: string): GraphDevelopmentSuite
       await expect(carePanel.getByRole('button', { name: 'Review MR observations' })).toHaveCount(0)
       await expect(carePanel).toContainText('No MR observations planned')
       const panel = page.getByTestId('graph-acceptance-review')
-      await panel.getByRole('button', { name: /Visible when the alert occurs/ }).press('Enter')
+      await pressEnter(panel.getByRole('button', { name: /Visible when the alert occurs/ }))
       await expect(panel).toContainText(
         'Human assessment applies only to this candidate and scope.',
       )

@@ -242,10 +242,16 @@ export function Dialog(props: DialogProps): ReactElement | null {
   const restoreRef = useRef<HTMLElement | null>(null)
   useEffect(() => {
     if (!props.open) return
-    restoreRef.current = document.activeElement as HTMLElement | null
+    const focusedAtOpen = document.activeElement as HTMLElement | null
+    restoreRef.current = focusedAtOpen
     const focusTimer = window.setTimeout(() => {
       const panel = panelRef.current
       if (panel === null) return
+      // The panel is on the screen before this timer runs, on a busy machine by
+      // hundreds of milliseconds. Who has moved to one of its controls by then
+      // stays there: taking the focus away would hand the next key to another one.
+      const focused = document.activeElement
+      if (focused !== focusedAtOpen && isFocusInsideDialog(panel, focused)) return
       const target = resolveInitialDialogFocus(panel, props.initialFocusRef?.current)
       if (!tryFocus(target)) tryFocus(panel)
     }, 0)

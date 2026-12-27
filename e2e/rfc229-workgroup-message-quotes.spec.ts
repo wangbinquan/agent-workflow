@@ -210,12 +210,16 @@ test('quote preview jumps to, focuses, and highlights the triggering message', a
   const parent = page.getByTestId(`wg-msg-${parentMessageId}`)
   const child = page.getByTestId(`wg-msg-${childMessageId}`)
   await expect(child).toBeVisible()
-  expect(
-    await parent.evaluate((element) => {
-      const rect = element.getBoundingClientRect()
-      return rect.bottom > 0 && rect.top < window.innerHeight
-    }),
-  ).toBe(false)
+  // The room goes to its latest message after it has shown the list, so the
+  // quoted one leaves the screen a moment later, not at once.
+  await expect
+    .poll(() =>
+      parent.evaluate((element) => {
+        const rect = element.getBoundingClientRect()
+        return rect.bottom > 0 && rect.top < window.innerHeight
+      }),
+    )
+    .toBe(false)
 
   await reference.click()
   await expect(parent).toBeFocused()

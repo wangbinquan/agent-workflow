@@ -295,7 +295,17 @@ describeEachProvider('RFC-359 W8-T29 —— 同一个任务上两次并发续跑
 describeEachProvider('RFC-359 W8-T29 —— 同一个技能上两次并发保存', (harness) => {
   test('输的一方拿到 skill-operation-busy（→ 409），根本走不到版本号插入', async () => {
     const db = harness.db
-    const { catalog } = composeTestSkillCatalog(db)
+    // 两次保存必须真的重叠：错开时后一次读到的已经是新版本，答的是另一个 409（resource-operation-stale）。
+    // 所以先拿到锁、走到暂存的那一次，等另一次有了答复才往下写。两次都走到暂存（锁没有挡住）时不等，让断言报红。
+    let saves: readonly Promise<unknown>[] = []
+    let staging = 0
+    const { catalog } = composeTestSkillCatalog(db, async () => {
+      if (saves.length === 0) return // 建技能时的那一次
+      staging += 1
+      if (staging > 1) return
+      const answered = () => undefined
+      await Promise.race(saves.map((saved) => saved.then(answered, answered)))
+    })
     const authority = {
       user: { id: 'u-t29', username: 'u-t29', displayName: 'u', role: 'admin', status: 'active' },
       userId: 'u-t29',
@@ -303,6 +313,8 @@ describeEachProvider('RFC-359 W8-T29 —— 同一个技能上两次并发保存
       permissions: new Set(['resource-acl:private']),
     } as unknown as SkillOperationContext
     for (let round = 0; round < 6; round += 1) {
+      saves = []
+      staging = 0
       const name = `sk-${ulid().slice(-10).toLowerCase()}`
       const created = await catalog.operations.create.invoke(authority, {
         submission: {
@@ -311,7 +323,7 @@ describeEachProvider('RFC-359 W8-T29 —— 同一个技能上两次并发保存
         },
       })
       const before = await catalog.operations.content.invoke(authority, { id: created.id })
-      const save = (tag: string) =>
+      const save = async (tag: string) =>
         catalog.operations.save.invoke(authority, {
           id: created.id,
           submission: {
@@ -325,7 +337,8 @@ describeEachProvider('RFC-359 W8-T29 —— 同一个技能上两次并发保存
             }),
           },
         })
-      const settled = await Promise.allSettled([save('a'), save('b')])
+      saves = [save('a'), save('b')]
+      const settled = await Promise.allSettled(saves)
       // 守门人是 `skills/skillLocks.acquireOpLocks`：`skill_operation_locks` 的 PK 冲突
       // **已经**经能力矩阵归一成 409。版本号自增（`uq_skill_versions_skill_v`）在它下游，
       // 第二个写手根本走不到那里。

@@ -216,6 +216,9 @@ test('RFC-703 manual dataset, review both approvals blind, fixed report, candida
     await choose(page, 'A · Review workflow', new RegExp(method.name))
     await fill(/Append instructions/, 'Examine independent delivery in detail.')
     await page.getByTestId('stepper-next').press('Enter')
+    // The new step has the focus, also when the pressed button got disabled or left
+    // the page: the dialog must not have the last word with its first control.
+    await expect(page.getByRole('group', { name: 'Choose samples' })).toBeFocused()
     // A gap in another sample must both select it and focus its actual control.
     await button(page, 'Add sample').press('Enter')
     await button(page, 'Q1 · Case name').press('Enter')
@@ -239,6 +242,7 @@ test('RFC-703 manual dataset, review both approvals blind, fixed report, candida
     await fill(/Independent reference/, 'ORACLE-ONLY-MARKER')
     await page.getByText('Normal case with no expected findings').click()
     await page.getByTestId('stepper-next').press('Enter')
+    await expect(page.getByRole('group', { name: 'Review and run' })).toBeFocused()
     await button(page, 'Select a different reviewer').press('Enter')
     await expect(page.getByTestId('evaluation-reviewer-input')).toBeFocused()
     const total = page.getByRole('spinbutton', { name: /Total token limit/ })
@@ -320,6 +324,9 @@ test('RFC-703 manual dataset, review both approvals blind, fixed report, candida
         await other.getByRole('textbox', { name: /改判原因/ }).fill('补充材料')
       }
       await other.getByTestId('evaluation-verdict').press('Enter')
+      // The other tab's save has raised the count already, so after the first result it
+      // does not say that this page has gone on. The empty form of the next one does.
+      if (i === 0) await expect(other.getByRole('textbox', { name: /复核依据/ })).toHaveValue('')
       await expect(other.getByText('已复核 ' + (i + 1) + ' / 2')).toBeVisible()
     }
     await button(other, '解盲并查看报告').press('Enter')

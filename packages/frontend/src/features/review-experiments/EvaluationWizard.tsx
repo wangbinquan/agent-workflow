@@ -19,6 +19,7 @@ import { NoticeBanner } from '@/components/NoticeBanner'
 import { Card } from '@/components/Card'
 import { useExecutionAvailability } from '@/hooks/useExecutionAvailability'
 import { usePermission } from '@/hooks/useActor'
+import { showAndFocus } from '@/lib/show-and-focus'
 import {
   ReviewAttribution,
   MaterialSummary,
@@ -721,8 +722,10 @@ export function EvaluationWizard({
   }
   function follow(gap: EvaluationGap) {
     if (gap.field === 'previous') return jump(1)
-    if (gap.sample) select(gap.sample)
-    requestAnimationFrame(() => focusField(gap.field))
+    showAndFocus(
+      () => gap.sample && select(gap.sample),
+      () => focusField(gap.field),
+    )
   }
   function change(next: EvaluationSpec) {
     setValue(next)
@@ -732,11 +735,13 @@ export function EvaluationWizard({
     command.clear()
   }
   function jump(n: number) {
-    setStep(n)
-    requestAnimationFrame(() => {
-      heading.current?.focus()
-      heading.current?.closest('.stepper')?.scrollIntoView({ block: 'start' })
-    })
+    showAndFocus(
+      () => setStep(n),
+      () => {
+        heading.current?.focus()
+        heading.current?.closest('.stepper')?.scrollIntoView({ block: 'start' })
+      },
+    )
   }
   function locate(field: string) {
     const sample = value.cases.find((c) => c.key === field)
@@ -751,13 +756,17 @@ export function EvaluationWizard({
     setBusy(true)
     setAck(false)
     const response = await command.send<EvaluationPreview>(evaluationBase + '/preview', value, true)
-    setPreview(response)
-    setBusy(false)
-    if (response)
-      requestAnimationFrame(() => {
+    showAndFocus(
+      () => {
+        setPreview(response)
+        setBusy(false)
+      },
+      () => {
+        // Nothing to show after a failure: the focus stays where it is.
         summary.current?.focus()
         summary.current?.scrollIntoView({ block: 'start' })
-      })
+      },
+    )
   }
   async function run() {
     if (!preview || !ack || !execution.available || preview.blockers.length) return
