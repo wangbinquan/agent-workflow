@@ -30,21 +30,24 @@ the opt-in pre-release gate against real OpenCode + Claude Code, see
 Two levels of parallelism stack:
 
 1. **Workers (process-level, in [`playwright.config.ts`](../playwright.config.ts))** —
-   `workers: 4` runs four spec files concurrently. We deliberately leave
+   `workers: 4` runs four spec files concurrently. In CI Linux and Windows keep
+   that number; the macOS job of [`e2e-macos.yml`](../.github/workflows/e2e-macos.yml)
+   and that of the cross-OS nightly run three (`AW_E2E_WORKERS: '3'`). We deliberately leave
    `fullyParallel` at its default `false` so tests _within_ one file
    stay serial: many files use a single `test.beforeAll(async () => …)`
    to launch one task and then assert across multiple ordered tests
    against it (e.g. [`lifecycle-diagnose.spec.ts`](./lifecycle-diagnose.spec.ts)
    plants a DB violation in test 2 that test 1 expects to be absent —
    intra-file parallelism would race them).
-2. **Shards (CI matrix-level, in [`.github/workflows/ci.yml`](../.github/workflows/ci.yml))** —
-   main CI uses `M=3` on Ubuntu and `M=4` on macOS/Windows. Playwright's native
+2. **Shards (CI matrix-level, in [`.github/workflows/ci-work.yml`](../.github/workflows/ci-work.yml))** —
+   main CI uses `M=4` on Ubuntu and `M=2` on Windows; macOS runs as one shard in its
+   own workflow, [`e2e-macos.yml`](../.github/workflows/e2e-macos.yml). Playwright's native
    `--list --reporter=json` first discovers the exact chromium/tier/platform
    population. `scripts/ci/plan-e2e-shards.ts` assigns complete spec files using
    the platform's committed timing estimates, then `playwright.ci.config.ts`
    runs that exact subset without applying native `--shard` a second time.
    The reporter checks the executed test identities against the plan. File-local
-   `test.beforeAll`, ordered-test semantics, four workers and retries stay intact.
+   `test.beforeAll`, ordered-test semantics, the platform's worker count and retries stay intact.
    Local default runs and other nightly workflows retain native sharding.
 
 The initial `.github/e2e-test-timings.json` values are estimates reconstructed
@@ -136,6 +139,6 @@ The xyflow canvas takes ~3-5s of CPU during cold mount + each daemon
 starts a Bun process with full bundle eval. On an M2 with 8 CPUs, 4
 concurrent boots saturates the CPU; pushing to 6+ shows diminishing
 returns and increases the chance of `expect.timeout` flakes on slow
-runners. CI runners are 2-core ubuntu / 3-core macOS, so 4 workers
-matches actual core count. If we ever switch to faster daemon startup
+runners. CI runners are 4-core Ubuntu / 3-core macOS, so 4 and 3 workers
+match the actual core counts. If we ever switch to faster daemon startup
 (e.g. caching the bundled binary boot), revisit.

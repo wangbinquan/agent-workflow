@@ -16,9 +16,10 @@
 //     animation drift without blocking iteration speed.
 //   * Main CI discovers tests with this config, then selects whole files
 //     through playwright.ci.config.ts using historical duration weights.
-//     Linux and macOS use three shards; Windows uses four. The child config
-//     must not also receive native --shard. Local/nightly entrypoints retain
-//     this base config and may still use Playwright's native sharding.
+//     Linux uses four shards and Windows two; macOS runs as one shard in its
+//     own workflow (e2e-macos.yml). The child config must not also receive
+//     native --shard. Local/nightly entrypoints retain this base config and
+//     may still use Playwright's native sharding.
 //
 // The spec spawns its own daemon via e2e/harness.ts so the binary path
 // and stub-opencode wiring stay co-located with the test.
