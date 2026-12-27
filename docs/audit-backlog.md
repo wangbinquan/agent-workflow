@@ -76,6 +76,7 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
 - `e2e-cross-os-nightly` run 52100580845（`b49cbec30`）：macOS 分片 1/4（11:19:44 → 11:39:40）。其余 12 个作业通过。
 
 这两天的两张单子只列本会话的推送与夜跑；别的会话推送的运行由推送的会话登记（值守规则）。
+做 RFC-294 的会话补一行：主 CI run 52126950699（`866f8e2f1`，2026-12-27）的 Playwright e2e 1/1（15:02:22 → 15:17:22）。其余 18 个作业通过、4 个按档跳过；`CI required` 因此红。
 
 ## e2e `rfc396-graph-care-repair.spec.ts:411` 焦点断言间歇失败（2026-12-18，RFC-716 的 CI 顺带发现，当时归给 RFC-701 那段用例的作者会话；查明是产品缺陷，已修复于 `4967bf47e`）
 
@@ -2663,6 +2664,23 @@ macOS 有五行，上面的数是四条：RES-43 出自第 2 格第一次整格�
 | `rfc319-settings-identity-and-diffs.spec.ts:289`（CFG-03） | 12-27，macOS 3/4 | 下拉里点“GC”，选项从页面上脱落，点击 15 秒超时（:316） |
 
 按值守规则，其中三条已经是 7 天内再次出现，由登记这一次的会话接着查原因并修（2026-12-27 起）：`rfc229-workgroup-message-quotes.spec.ts:199`（12-25、12-26、12-27）、`rfc703-workflow-evaluations.spec.ts:184`（12-22、12-23、12-25、12-27）、`rfc396-graph-development.spec.ts:29`（12-25、12-26）。`canvas-wrapper-membership.spec.ts:151` 先看含 `64889a761` 的下一次夜跑还出不出现。其余几条是第一次出现，只登记。
+
+**同日已修（`1566dd5c1`，做 RFC-294 的会话；上面三条它在自己手动派的夜跑里也都撞上过，已经查过原因，所以一并改了，不用再改一遍）**：原因是照首次失败的快照与代码对出来的。
+前三条还把那一拍强行推后，在新旧代码上各跑了一遍（本机，Chromium）：旧的都红，`rfc703` 按推后的地方不同，分别停在 `:211`、`:272`、`:294`、`:331`，与登记过的停法一致，`rfc229` 停在 `:218`，`rfc396-graph-development` 停在按键那一步；新的都通过。
+
+| 用例 | 原因 | 改了什么 |
+| --- | --- | --- |
+| `rfc703-workflow-evaluations.spec.ts:184` | 产品：弹窗打开、评测向导换步、跳到缺的那一项之后，要过一拍才把焦点放好；机器忙时这一拍晚得多，别人已经到了某个控件上，焦点又被挪走，下一个按键落在别处。`:211`、`:224`、`:272`、`:331`、`:472` 都是它：12-27 的快照里焦点正在弹窗的第一个按钮“Refresh”上，12-22 的画面里焦点框在整页内容上、确认框晚了一次回车才打开。`:294` 是用例读早了：另一页先存过一条，“已复核 1 / 2”在本页保存之前就成立，接着的点击落在旧表单上 | 焦点已经被人挪到弹窗里的，弹窗不再抢（`packages/frontend/src/components/Dialog.tsx`）；向导与复核页不再等下一拍，新内容出现的同一刻就把焦点放好（`packages/frontend/src/lib/show-and-focus.ts`）。用例那一处改成等下一条的空表单 |
+| `rfc229-workgroup-message-quotes.spec.ts:199` | 用例读早了：房间先画出消息，下一拍才滚到最新一条，它只读一次 | 改成等它滚走。把房间的滚动去掉，用例照样红 |
+| `rfc396-graph-development.spec.ts:29` | 用例按早了：上一条命令引起的重读全部结束之前，这些按钮都不可用，而新的文字已经显示；在不可用的按钮上按回车什么也不发生，也不报错。Chromium 上 12-27 也有一次（下一段） | 等按钮可用再按，写成 `e2e/helpers/pressEnter.ts`，这条流程里的回车都走它 |
+| `canvas-wrapper-membership.spec.ts:151` | 按代码是“重新询问账号的那一刻……”一条：快照里没有选中的节点、“撤销”不可用、状态是“Saved”，拖的那一刻画布是只读的 | 没有再改，`64889a761` 已修。12-28 起的夜跑才测得到，再出现就是另有原因 |
+
+没有动的：`packages/frontend/src/` 里另有七处也是“过一帧再挪焦点”，按代码机器忙时同样可能把焦点抢走，没有跑过，也没有见过失败；再碰到时照上表的改法：
+`components/clarify/CentralizedAnswerDialog.tsx:340`、`components/clarify/QuestionForm.tsx:279`、`components/intent/IntentCreateComposer.tsx:153`、`features/development-automation/graph-development/GraphRequirementReview.tsx:455`、`routes/employee-cases.$caseId.tsx:838`、`routes/clarify.detail.tsx:801`、`routes/intent.detail.tsx:241`。
+
+Chromium 的 `e2e-full-nightly` 这两晚（run 51947673269 与 52110081692，也是 `b49cbec30`）作业全绿，各有一条第二次才过：
+- 12-27，分片 3/4，`rfc396-graph-development.spec.ts:29`：“Edit checks”之后等不到编辑框（`helpers/rfc396GraphDevelopment.ts:504`）。原因同上表，已修。
+- 12-26，分片 4/4，`task-questions-board.spec.ts:292`：180 秒里等不到 `awaiting_confirm`（:304）。任务一做完看板就清空，要找的状态只在两次重跑之间看得到，是用例自己的时序。首见，只登记。
 
 **归属核实**：它出现在某个 commit 上只是因为定时跑取到了当时的 main HEAD，与谁推了什么
 无关（`event=schedule`）。08-13 与 08-14 的失败用例毫无交集，排除「某条改动引入」。
@@ -7187,14 +7205,15 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
     - 日志行从不删除（没有找到删这三张表的代码），每一条已提交的旧行在每一轮都要单开一个写事务，从列出到轮到最新一条的空档随历史变长。改后这个空档不再丢东西，只剩每小时白花的时间；要不要清理旧行没有定。
     - 恢复的时钟在接管事务之前读。接管正好等到写入者释放租约时，释放时刻比它手里的“现在”晚，答“有人持有”，留给下一轮；只推迟、不丢，保持不变，有用例记着。
 
-## `rfc359-w8-t29-unique-insert-conflict` 的“同一个技能上两次并发保存”一例在 PostgreSQL 上偶发红：输的一方答“过期”，不是“忙”（2026-12-27，验证上面 `fusion-access` 那条的修复时首见，本机的 Linux 容器；用例自己的时序，未处置）
+## `rfc359-w8-t29-unique-insert-conflict` 的“同一个技能上两次并发保存”一例在 PostgreSQL 上偶发红：输的一方答“过期”，不是“忙”（2026-12-27，验证上面 `fusion-access` 那条的修复时首见，本机的 Linux 容器；用例自己的时序，同日第二次见到，已修复于 `1566dd5c1`）
 
 - **看到的**：`packages/backend/tests/rfc359-w8-t29-unique-insert-conflict.test.ts` 的“输的一方拿到 skill-operation-busy（→ 409），根本走不到版本号插入”[postgresql]，1.4 秒就红，不是超时：期望 `ConflictError:skill-operation-busy` 加一个 `ok`，得到 `ConflictError:resource-operation-stale` 加一个 `ok`。
   当时 20 份文件一批在 Linux 容器里跑（种子 3043876208），这一批开始时容器里看到的 1 分钟负载是 22。本文此前没有登记过这一例；同一份文件更早登记的是另一例（“同一个任务上两次并发续跑”）。CI 的日志没有去查。
 - **不归那次修复**：把第二次保存推迟 1.5 秒再发，修复之前与之后的代码都红，红法与上面逐字相同；不推迟、单独跑这份文件，新旧代码各三遍都绿（负载 13～15）。
 - **原因**：用例用 `Promise.allSettled` 一起发出两次保存，手里是同一个 token，并假定两次一定重叠。上面的对照证明，第一次先做完、第二次才开始时，输的一方就得到 `resource-operation-stale`；对用户这也是对的 409（“改过了，重新载入”）。
   读到而没有证实的：`packages/backend/src/modules/resource-catalog/application/skills/skillWrites.ts` 的 `save` 在取技能锁之前先比 token，答“过期”的多半是这里；首见那一次两次保存是不是真的错开了，日志里看不出来，是按结果推的。
-- **待办**：让第一次保存停在拿到技能锁之后，再发第二次，把“重叠”变成用例自己保证的事；不要改成两种错误都算过，也不要只重跑。
+- **当时的待办**：让第一次保存停在拿到技能锁之后，再发第二次，把“重叠”变成用例自己保证的事；不要改成两种错误都算过，也不要只重跑。
+- **处置（2026-12-27，`1566dd5c1`，做 RFC-294 的会话）**：同日在另一轮满载的验证里又见到一次，红法逐字相同。照上面的办法改用例：两次保存仍然一起发，先拿到锁、走到暂存的那一次等另一次有了答复才往下写，于是一定重叠；两次都走到暂存（锁没有挡住）时不等，断言照样报红。
 
 ## `rfc401-atomic-apply-lease` 的“a long staging renews its lease so recovery cannot take it over”一例偶发红：假时钟按真实时间往前推，续租靠真实定时器赶在过期之前（2026-11-08 主 CI 见过一次，2026-12-27 本机的 Linux 容器里又一次；用例自己的时序，未处置）
 

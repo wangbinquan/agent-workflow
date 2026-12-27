@@ -258,7 +258,7 @@ repair: {
 ## 13. RFC-294 演进与失败模式
 
 全部落在 `development-automation`：规则在 `domain`，读侧与命令在 `application`，文件在 `infrastructure`。不引入新的跨模块依赖，没有偏离项。顺带还掉的：`GD/caseIntake.ts` 一处没有代码的普通 `Error`；校验执行器把“启动不了”当崩溃的那条路；越界的改动留在图任务的工作区里。
-看到但没有动的：经典数字员工存检查点的办法相同（`DA/application/employeeWorkspace.ts:1042-1046`），它也只在报告读得懂时判越界，应当有同一处毛病（只读过代码，没有跑过）；记进积压。
+看到但没有动的：经典数字员工存检查点的办法相同（`DA/application/employeeWorkspace.ts:1042-1046`），它只在那一轮的任务做完时判越界，应当有同一处毛病（只读过代码，没有跑过）；记进积压。
 留下的：旧链上点名 `verification.repair` 的几处（`DA/domain/capabilityDefinition.ts:28,138`、`DA/domain/agentEnvelope.ts:81`、`DA/engine/envelope/semanticValidators.ts:375-390`、`FE/data/policyFactCatalog.ts:123`），随旧链删除。
 
 | 情形                                 | 结果                                                                                                                                                                                                                                                                                   |
