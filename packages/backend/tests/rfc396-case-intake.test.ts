@@ -6,20 +6,30 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { eq } from 'drizzle-orm'
 import { createGraphCaseIntake } from '@/modules/development-automation/application/graph-development/caseIntake'
-import { GRAPH_EVENT_SOURCE } from '@/modules/development-automation/application/graph-development/employeeType'
+import {
+  GRAPH_EVENT_SOURCE,
+  graphEmployeeTypePackage,
+} from '@/modules/development-automation/application/graph-development/employeeType'
+import { composeGraphDeliveryLifecycleTypePackage } from '@/modules/development-automation/composition/graphDeliveryLifecycle'
 import { GRAPH_MR_JOB_ID } from '@/modules/development-automation/application/graph-development/deliveryJobs'
 import { GRAPH_DELIVERY_EMPLOYEE_TYPE } from '@/modules/development-automation/application/graph-development/deliveryLifecycle'
 import { describeEachProvider } from './helpers/eachProvider'
 import { employeeAutomationFixture } from './helpers/daemonEmployeeAutomationBundle'
 import { memoryGraphArtifacts } from './helpers/graphDesign'
 import { ensureDigitalEmployeeAgentTemplates } from '@/modules/development-automation/application/digitalEmployeeAgentTemplates'
+import {
+  effectiveReactionPriority,
+  employeeTypePackageDescriptorSchema,
+  reactionLaneIds,
+} from '@/modules/digital-employee/domain/model'
 
 describeEachProvider('RFC-396 durable Case work requests', (harness) => {
   const homes: string[] = []
   afterEach(() => {
     for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true })
   })
-  test('a blocked continuation resumes only after its explicit request is admitted and then selects that request', async () => {
+  /** A Case that stopped at `verify-change`, and a request of the person that has not reached it yet. */
+  async function blockedCase(change: { readonly createdAt?: number } = {}) {
     const home = mkdtempSync(join(tmpdir(), 'rfc396-case-'))
     homes.push(home)
     const f = employeeAutomationFixture(harness, home),
@@ -75,9 +85,20 @@ describeEachProvider('RFC-396 durable Case work requests', (harness) => {
         state: 'blocked',
         currentWorkItemRef: 'verify-change',
         blockReason: 'verification failed',
+        ...change,
       })
       .where(eq(employeeCases.id, caseId))
-    expect(await runtime.worker.planOneReaction()).toBeNull()
+    const caseRow = async () =>
+      (await harness.db.select().from(employeeCases).where(eq(employeeCases.id, caseId)))[0]!
+    const inboxRows = () =>
+      harness.db.select().from(employeeCaseInbox).where(eq(employeeCaseInbox.caseId, caseId))
+    const roundOf = async (roundId: string | null) =>
+      (
+        await harness.db
+          .select()
+          .from(employeeReactionRounds)
+          .where(eq(employeeReactionRounds.id, roundId ?? ''))
+      )[0]
     const input = {
       sourceRef: GRAPH_EVENT_SOURCE,
       eventTypeRef: { id: 'graph-development.clarification-requested', revision: 1 },
@@ -87,28 +108,106 @@ describeEachProvider('RFC-396 durable Case work requests', (harness) => {
       summary: '补充需求',
       payloadArtifactRef: 'request-material',
     }
-    const receipt = await f.employeeInput.integration.eventCenter.participant.observe(input)
-    expect((await f.employeeInput.integration.eventCenter.participant.observe(input)).eventId).toBe(
-      receipt.eventId,
-    )
+    const request = () => f.employeeInput.integration.eventCenter.participant.observe(input)
+    return { runtime, employeeCaseInbox, caseRow, inboxRows, roundOf, request }
+  }
+
+  test('a blocked continuation resumes only after its explicit request is admitted and then selects that request', async () => {
+    const { runtime, inboxRows, roundOf, request } = await blockedCase()
+    expect(await runtime.worker.planOneReaction()).toBeNull()
+    const receipt = await request()
+    expect((await request()).eventId).toBe(receipt.eventId)
     // Passive event observation alone does not race the existing continuation.
     expect(await runtime.worker.planOneReaction()).toBeNull()
     expect(await runtime.worker.pumpOneDelivery()).toBe(true)
-    const roundId = await runtime.worker.planOneReaction()
-    expect(roundId).not.toBeNull()
-    const round = (
-      await harness.db
-        .select()
-        .from(employeeReactionRounds)
-        .where(eq(employeeReactionRounds.id, roundId!))
-    )[0]!
-    expect(round.workItemRef).toBe('design-and-clarify')
-    const inbox = await harness.db
-      .select()
-      .from(employeeCaseInbox)
-      .where(eq(employeeCaseInbox.caseId, caseId))
-    expect(inbox.filter((row) => row.eventId === receipt.eventId)).toHaveLength(1)
+    const round = await runtime.worker.planOneReaction()
+    expect((await roundOf(round))?.workItemRef).toBe('design-and-clarify')
+    expect((await inboxRows()).filter((row) => row.eventId === receipt.eventId)).toHaveLength(1)
     expect(await runtime.worker.planOneReaction()).toBeNull()
+  }, 30_000)
+
+  // Only the first waiting entry was looked at. An event of the merge request ranks above every request and resumes
+  // nothing by itself, so an accepted request ("verify again", "implement") did not start until somebody pressed
+  // "continue" (found by the design review of RFC-748, 2026-12-26).
+  test('an accepted request starts although an event of the merge request waits in front of it', async () => {
+    const { runtime, employeeCaseInbox, caseRow, inboxRows, roundOf, request } = await blockedCase()
+    const receipt = await request()
+    expect(await runtime.worker.pumpOneDelivery()).toBe(true)
+    const own = (await inboxRows()).find((row) => row.eventId === receipt.eventId)!
+    const descriptor = employeeTypePackageDescriptorSchema.parse(
+      JSON.parse(composeGraphDeliveryLifecycleTypePackage(graphEmployeeTypePackage).descriptorJson),
+    )
+    const rule = descriptor.reactionRules.find(
+      (candidate) => candidate.eventTypeId === 'development.lifecycle-updated',
+    )!
+    const priority = effectiveReactionPriority({
+      descriptor,
+      reactionLaneOrder: reactionLaneIds(descriptor),
+      rule,
+    })
+    expect([priority > own.priority, rule.resumesBlocked === true]).toEqual([true, false])
+    await harness.db.insert(employeeCaseInbox).values({
+      ...own,
+      id: 'merge-request-event',
+      deliveryId: 'merge-request-delivery',
+      eventId: 'merge-request-event',
+      eventTypeId: rule.eventTypeId,
+      priority,
+    })
+    // The event keeps its place: it is taken first. This Case has no merge request, so nothing is planned for it.
+    expect(await runtime.worker.planOneReaction()).toBeNull()
+    expect((await caseRow()).state).toBe('active')
+    expect((await roundOf(await runtime.worker.planOneReaction()))?.workItemRef).toBe(
+      'design-and-clarify',
+    )
+  }, 30_000)
+
+  test('a merge request event alone resumes nothing', async () => {
+    const { runtime, employeeCaseInbox, caseRow, inboxRows, request } = await blockedCase()
+    const receipt = await request()
+    expect(await runtime.worker.pumpOneDelivery()).toBe(true)
+    const own = (await inboxRows()).find((row) => row.eventId === receipt.eventId)!
+    await harness.db
+      .update(employeeCaseInbox)
+      .set({ eventTypeId: 'development.lifecycle-updated' })
+      .where(eq(employeeCaseInbox.id, own.id))
+    expect(await runtime.worker.planOneReaction()).toBeNull()
+    expect(await caseRow()).toMatchObject({ state: 'blocked', blockReason: 'verification failed' })
+  }, 30_000)
+
+  // The round it started is over and the Case was stopped again: the same request is no reason to go on by itself.
+  test('a request that has been taken already resumes nothing', async () => {
+    const { runtime, employeeCaseInbox, caseRow, inboxRows, request } = await blockedCase()
+    const receipt = await request()
+    expect(await runtime.worker.pumpOneDelivery()).toBe(true)
+    const own = (await inboxRows()).find((row) => row.eventId === receipt.eventId)!
+    for (const state of ['settled', 'coalesced', 'obsolete'] as const) {
+      await harness.db
+        .update(employeeCaseInbox)
+        .set({ state, settledAt: Date.now() })
+        .where(eq(employeeCaseInbox.id, own.id))
+      expect(await runtime.worker.planOneReaction()).toBeNull()
+      expect(await caseRow()).toMatchObject({
+        state: 'blocked',
+        blockReason: 'verification failed',
+      })
+    }
+  }, 30_000)
+
+  // The request resumed the Case and the plan blocked it again, on every turn of the worker: two writes and two
+  // events each time, for good.
+  test('a request on a Case past its budget is answered once with the reason', async () => {
+    const { runtime, caseRow, request } = await blockedCase({
+      createdAt: Date.now() - 31 * 24 * 60 * 60 * 1000,
+    })
+    await request()
+    expect(await runtime.worker.pumpOneDelivery()).toBe(true)
+    expect(await runtime.worker.planOneReaction()).toBeNull()
+    const answered = await caseRow()
+    expect(answered).toMatchObject({ state: 'blocked', blockReason: 'case-budget-exhausted' })
+    for (let turn = 0; turn < 3; turn += 1)
+      expect(await runtime.worker.planOneReaction()).toBeNull()
+    expect((await caseRow()).revision).toBe(answered.revision)
   }, 30_000)
 })
 

@@ -444,6 +444,9 @@ function findFrozenExecutionOptions(
   return null
 }
 
+/** The block reason of a Case that is older than the budget of its pinned policy; neither can change any more. */
+const CASE_BUDGET_EXHAUSTED = 'case-budget-exhausted'
+
 /**
  * 哪些失败类别要求换一个**干净场景**重试。
  *
@@ -2981,13 +2984,18 @@ export class DigitalEmployeeRuntimeService {
       // only after Event Center delivery is durably admitted. Active work is never interrupted.
       if (caseRecord.state === 'blocked' && caseRecord.activeRoundId === null) {
         const descriptor = await this.#descriptor(caseRecord)
-        const pending = (await this.#store.listInbox(caseRecord.id)).find(
-          (item) => item.state === 'pending',
+        const resuming = new Set(
+          descriptor.reactionRules
+            .filter((rule) => rule.resumesBlocked === true)
+            .map((rule) => rule.eventTypeId),
         )
+        // Any waiting request resumes the Case, not only the first in line: an event of a higher rank (the merge request
+        // moved) resumes nothing by itself and would hold the accepted request back for good. The Case then takes the
+        // entries in their order. A Case past its budget is blocked again by the next plan, so it stays blocked.
         if (
-          pending &&
-          descriptor.reactionRules.some(
-            (rule) => rule.eventTypeId === pending.eventTypeRef.id && rule.resumesBlocked === true,
+          caseRecord.blockReason !== CASE_BUDGET_EXHAUSTED &&
+          (await this.#store.listInbox(caseRecord.id)).some(
+            (item) => item.state === 'pending' && resuming.has(item.eventTypeRef.id),
           )
         ) {
           await this.#store.resumeCase(caseRecord.id, this.#now())
@@ -3029,9 +3037,9 @@ export class DigitalEmployeeRuntimeService {
             : Math.min(policy.content.roundBudgetMs, remainingDurationMs)
         if (caseRecord.createdAt + policy.content.caseBudgetMs <= this.#now()) {
           if (policy.content.handoffOnExhausted) {
-            await this.#store.blockCase(caseRecord.id, 'case-budget-exhausted', this.#now())
+            await this.#store.blockCase(caseRecord.id, CASE_BUDGET_EXHAUSTED, this.#now())
           } else {
-            await this.#store.terminateCase(caseRecord.id, 'case-budget-exhausted', this.#now())
+            await this.#store.terminateCase(caseRecord.id, CASE_BUDGET_EXHAUSTED, this.#now())
           }
           continue
         }

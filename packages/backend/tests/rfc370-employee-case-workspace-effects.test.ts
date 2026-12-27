@@ -39,6 +39,8 @@ class Fixture {
     argv: readonly string[]
   }> = []
   readonly scopes: SelectedScope[] = []
+  /** What a clone of the baseline brings along. */
+  readonly baseline = new Map<string, Uint8Array>()
   readonly factory = new SelectedFactory(this)
   gitResult: (argv: readonly string[]) => RepositoryCandidateGitOutcome = (argv) =>
     argv[0] === 'rev-parse' ? { ...OK, stdout: `${SHA}\n` } : OK
@@ -230,6 +232,8 @@ class SelectedScope implements EmployeeCaseWorkspaceEffects {
       const root = this.#fixture.path(target.reference)
       this.#fixture.directory(root)
       this.#fixture.directory(`${root}/.git`)
+      for (const [path, bytes] of this.#fixture.baseline)
+        this.#fixture.file(`${root}/${path}`, bytes)
     }
     return this.#fixture.gitResult(argv)
   }
@@ -381,6 +385,57 @@ describe('RFC-370 complete selected EmployeeCase content and Git scope', () => {
     expect(fixture.trace.filter((entry) => entry === 'acquire')).toHaveLength(1)
     expect(fixture.trace.filter((entry) => entry === 'close')).toHaveLength(1)
     expect(fixture.trace[1]).toBe('exists:checkpoint')
+  })
+
+  // The checkpoint used to be copied over a fresh clone of the baseline, so a file that the Case had deleted or renamed
+  // was back: in the next attempt of a round, and in the hand-over to the merge request, which then stopped with
+  // `graph-mr-handoff-candidate-drifted` (found by the design review of RFC-748, 2026-12-26).
+  describe('restore gives the tree of the checkpoint', () => {
+    function scene() {
+      const fixture = new Fixture()
+      const checkpointRoot = fixture.sourceTree('checkpoint')
+      fixture.entries.delete('checkpoint/.git/HEAD')
+      fixture.entries.delete('checkpoint/.git')
+      for (const path of ['a.txt', 'deleted.txt', 'old/deep/renamed.txt', 'sub/other.txt'])
+        fixture.baseline.set(path, utf8('baseline'))
+      fixture.file('cases/restored/workspace/current.txt', utf8('current'))
+      const restore = () =>
+        fixture.participant().restore({
+          caseRoot: fixture.reference('cases/restored'),
+          baselineRepoPath: fixture.repository('baselines/one'),
+          baselineSha: SHA,
+          checkpointRoot,
+          expectedCheckpointDigest: fixture.expectedCheckpointDigest(),
+        })
+      const files = (root: string) =>
+        [...fixture.entries]
+          .filter(([path, entry]) => path.startsWith(`${root}/`) && entry.kind === 'file')
+          .map(([path]) => path.slice(root.length + 1))
+          .sort()
+      return { fixture, restore, files }
+    }
+
+    test('what the checkpoint lacks is not brought back from the baseline', async () => {
+      const { fixture, restore, files } = scene()
+      await restore()
+      expect(files('cases/restored/workspace')).toEqual(
+        [...files('checkpoint'), '.git/info/exclude'].sort(),
+      )
+      expect(fixture.entries.get('cases/restored/workspace/a.txt')!.bytes).toEqual(utf8('中😀\n'))
+      expect([...fixture.entries.keys()].some((path) => path.includes('/old'))).toBe(false)
+    })
+
+    test('a copy that fails leaves the Case as it was', async () => {
+      const { fixture, restore, files } = scene()
+      const before = files('cases/restored')
+      fixture.hooks.set('copyFile', async () => {
+        throw new Error('disk full')
+      })
+      await expect(restore()).rejects.toThrow('disk full')
+      expect(files('cases/restored')).toEqual(before)
+      expect([...fixture.entries.keys()].some((path) => path.includes('.tmp-'))).toBe(false)
+      expect(fixture.trace.at(-1)).toBe('close')
+    })
   })
 
   test('remote head, baseline selection and commit import retain exact Git outcome decisions', async () => {

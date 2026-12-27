@@ -80,6 +80,8 @@ async function cloneBaseline(
     readonly baselineRepoPath: string
     readonly baselineSha: string
     readonly platformOverlayRoot?: string
+    /** The whole tree to put in place of the baseline's: what it lacks was deleted or renamed and stays away. */
+    readonly treeRoot?: string
   },
 ): Promise<string> {
   await scope.createDirectory(scope.resolve(input.caseRoot, '..'))
@@ -115,6 +117,12 @@ async function cloneBaseline(
       const overlayTarget = scope.resolve(workspacePath, PLATFORM_WORKSPACE_DIR)
       await scope.createDirectory(overlayTarget)
       await copyTree(scope, input.platformOverlayRoot, overlayTarget)
+    }
+    if (input.treeRoot !== undefined) {
+      for (const name of await scope.list(workspacePath)) {
+        if (name !== '.git') await scope.remove(scope.resolve(workspacePath, name))
+      }
+      await copyTree(scope, input.treeRoot, workspacePath)
     }
     await scope.remove(input.caseRoot)
     await scope.move(stagingRoot, input.caseRoot)
@@ -457,9 +465,14 @@ export async function restoreEmployeeCaseWorkspace(
     if (actualDigest !== input.expectedCheckpointDigest) {
       throw new Error('employee workspace checkpoint digest mismatch')
     }
-    const materialized = { workspacePath: await cloneBaseline(scope, input) }
-    await copyTree(scope, input.checkpointRoot, materialized.workspacePath)
-    return materialized
+    return {
+      workspacePath: await cloneBaseline(scope, {
+        caseRoot: input.caseRoot,
+        baselineRepoPath: input.baselineRepoPath,
+        baselineSha: input.baselineSha,
+        treeRoot: input.checkpointRoot,
+      }),
+    }
   })
 }
 

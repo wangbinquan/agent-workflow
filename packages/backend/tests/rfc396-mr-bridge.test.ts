@@ -6,7 +6,16 @@
 // runs on native Windows; this suite does not require POSIX shebang/chmod semantics.
 import { composeDevelopmentEmployeeStores } from '@/bootstrap/developmentEmployeeStores'
 import { afterAll, afterEach, expect, test } from 'bun:test'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { canonicalJson, repositoryMaterializationCommit } from '@agent-workflow/shared'
@@ -178,6 +187,7 @@ function registerMrBridgeSuite(
       manualAcceptance?: boolean
       multipleProfileRevisions?: boolean
       enforcePortableCheckpointPaths?: boolean
+      renameTracked?: boolean
     } = {},
   ) {
     const root = mkdtempSync(join(tmpdir(), 'rfc396-mr-bridge-'))
@@ -208,6 +218,11 @@ function registerMrBridgeSuite(
       join(graphScene.workspacePath, 'verify.js'),
       '// booking-test\nif ((await import("./booking.js")).reserve() !== "预约") process.exit(3); console.log("booking-test passed");\n',
     )
+    if (options.renameTracked)
+      renameSync(
+        join(graphScene.workspacePath, 'README.md'),
+        join(graphScene.workspacePath, 'GUIDE.md'),
+      )
     const f = await graphFixture(harness.db, baseline)
     const profiles = createVerificationProfilePersistence(harness.db)
     const profile: VerificationProfileContent = {
@@ -1406,6 +1421,25 @@ function registerMrBridgeSuite(
     },
   )
 
+  // The checkpoint was copied over a fresh clone of the baseline, so README.md was back beside GUIDE.md and the verified
+  // change stopped with `graph-mr-handoff-candidate-drifted`; "continue" repeated it (design review of RFC-748).
+  caseTest(
+    'a change that renames a tracked file is handed to the merge request',
+    async () => {
+      const f = await fixture(false, { renameTracked: true })
+      const result = await f.bridge.prepareHandoff(f.handoff)
+      expect(result.candidateState).toMatchObject({
+        commitSha: f.committed.commitSha,
+        treeOid: f.verified.candidateTreeOid,
+      })
+      const workspace = (await f.bridge.continuationWorkspace(f.work.designId))!
+      expect(readdirSync(workspace.workspacePath).filter((name) => name.endsWith('.md'))).toEqual([
+        'GUIDE.md',
+      ])
+    },
+    30_000,
+  )
+
   caseTest(
     'owner persistence resumes an interrupted handoff and keeps the published candidate after reconstruction',
     async () => {
@@ -2313,7 +2347,7 @@ function registerMrBridgeSuite(
   )
 }
 
-// Keep all 37 cases serial on both SQLite and PostgreSQL: under Bun 1.4.3,
+// Keep all 38 cases serial on both SQLite and PostgreSQL: under Bun 1.4.3,
 // running `test.concurrent` across ~1,500 git/verification `Bun.spawn` calls
 // interleaved with `Bun.spawnSync` intermittently leaves unreaped zombie
 // children whose `proc.exited` never resolves (120s timeout). Reusing the git

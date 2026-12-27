@@ -60,6 +60,7 @@ async function volume() {
   const baseline = join(root, 'baseline')
   await init(baseline)
   writeFileSync(join(baseline, 'app.txt'), 'baseline\n')
+  writeFileSync(join(baseline, 'obsolete.txt'), 'baseline\n')
   await git(baseline, ['add', '.'])
   await git(baseline, ['commit', '-m', 'baseline'])
   const baselineSha = await git(baseline, ['rev-parse', 'HEAD'])
@@ -118,6 +119,7 @@ test('scene lifecycle runs as one command per use case with standalone semantics
     expect(readFileSync(join(workspace, '.agent-workflow', 'kept.json'), 'utf8')).toBe('kept')
     expect(existsSync(join(workspace, 'draft.txt'))).toBe(false)
     writeFileSync(join(workspace, 'app.txt'), 'edited\n')
+    rmSync(join(workspace, 'obsolete.txt'))
     // As in the employee runtime, checkpoints live beside the scene root
     // (`<case>/checkpoints/<round>`): materialize and restore replace the
     // whole scene root.
@@ -138,6 +140,8 @@ test('scene lifecycle runs as one command per use case with standalone semantics
       }),
     ).toEqual(scene)
     expect(readFileSync(join(workspace, 'app.txt'), 'utf8')).toBe('edited\n')
+    // What the round had deleted stays deleted.
+    expect(existsSync(join(workspace, 'obsolete.txt'))).toBe(false)
     await expect(
       operations.restore({
         caseRoot,
