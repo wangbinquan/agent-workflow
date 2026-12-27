@@ -34,6 +34,10 @@ export function createIntentApplyJournal(
           ),
       )
     },
+    async read(tx, id) {
+      const { intentApplyJournal: table } = tablesOf(tx)
+      return first(tx.select().from(table).where(eq(table.id, id)))
+    },
     async insert(tx, row, data) {
       const { intentApplyJournal: table } = tablesOf(tx)
       return (

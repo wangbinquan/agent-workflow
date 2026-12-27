@@ -47,7 +47,7 @@ describe('RFC-349 provider-neutral Resource Package maintenance', () => {
       },
       // RFC-401 T4：「recent」仍持有未过期的租约（在途 apply），恢复接管不到；其余可接管。
       async claim(row) {
-        return row.id === 'recent' ? 'held' : 'taken'
+        return row.id === 'recent' ? { kind: 'held' } : { kind: 'taken', row }
       },
       async compareAndSet(row, patch) {
         if (patch.state === 'failed') settled.push(row.id)
@@ -87,8 +87,8 @@ describe('RFC-349 provider-neutral Resource Package maintenance', () => {
           async list() {
             return [journal('retry', 'applying', 1)]
           },
-          async claim() {
-            return 'taken'
+          async claim(row) {
+            return { kind: 'taken', row }
           },
           async compareAndSet(row, patch) {
             if (patch.state === 'failed') settled.push(row.id)

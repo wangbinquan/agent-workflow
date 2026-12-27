@@ -86,6 +86,8 @@ function fixture(updatedAt: number, claim?: { readonly expiresAt: number }) {
         })
       // 没有 claim 行时 insert 落下；有未过期 claim 时 insert 冲突、条件更新 0 行。写回的续租以接管令牌为条件。
       if (claim !== undefined) return rows({ values: [], count: 0 })
+      // 接管返回这一行的尾部状态，续租返回它的 journal id。
+      if (normalized.startsWith('insert')) return rows({ values: [['none']], count: 1 })
       return rows({ values: [['journal-1']], count: 1 })
     }
     throw new Error(`unexpected PostgreSQL intent maintenance query: ${sql}`)

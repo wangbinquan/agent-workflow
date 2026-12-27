@@ -9,6 +9,12 @@
 //   · 锁 GC 只回收既不属于在途旧 operation、也不属于未结算 journal 的锁。
 // 覆盖验收条款：RFC-271 的 AC-24g（内容不变的技能写入仍在提交事务里过栅栏，只跳过版本写入与发布）——资源包的 big tx 与普通编辑
 // 经同一个参与者。
+//
+// 恢复按旧列表误删已完成写入的文件（两次在主 CI 里看到：run 49926195087，2026-12-16；run 51895189079，2026-12-26；都是
+// e2e/fusion-access.spec.ts 的 INTENT-X3 答 409 `fusion-skill-unversioned`。自 9498cca64，2026-11-02 起）。恢复先列出 journal、
+// 再逐条接管；一次写入在列出时还是 prepared、在接管之前做完并释放了租约，接管就会成功，此前的恢复仍按列表里的旧行补偿，
+// 新建时删掉 `versions/v1/files` 和整个技能目录（数据库行还在），编辑、恢复与融合批准时删掉那一版快照。末尾一组用例让恢复拿着
+// 写入中途读到的列表来跑，断言看磁盘上的文件、claim 行与恢复调用——计数器分不出新旧代码。机制层见 rfc401-atomic-apply-lease。
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -18,7 +24,10 @@ import { ulid } from 'ulid'
 
 import { createAtomicApplyRecovery } from '@/platform/atomic-apply/convergence'
 import { ATOMIC_APPLY_LEASE_MS } from '@/platform/atomic-apply/lease'
-import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
+import {
+  databaseSessionFor,
+  databaseTransactionIsActive,
+} from '@/platform/persistence/databaseTransaction'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { first } from '@/platform/persistence/queryHelpers'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -28,6 +37,10 @@ import { composeSkillCatalogBoot } from '@/modules/resource-catalog/composition/
 import { createDatabaseSkillContent } from '@/modules/resource-catalog/infrastructure/skills/databaseSkillContent'
 import { skillContentOfKind } from '@/modules/resource-catalog/infrastructure/skills/skillContentOfKind'
 import { createSkillApplyRecoveryScene } from '@/modules/resource-catalog/infrastructure/skills/skillApplyRecovery'
+import {
+  skillApplyArtifactCodecs,
+  type SkillApplyRow,
+} from '@/modules/resource-catalog/infrastructure/skills/skillApplyJournal'
 import { createSkillApplyScene } from '@/modules/resource-catalog/infrastructure/skills/skillAtomicApply'
 import {
   createSkillMutationParticipant,
@@ -43,7 +56,7 @@ import {
 } from '@/modules/resource-catalog/infrastructure/skills/skillLocks'
 import { describeEachProvider } from './helpers/eachProvider'
 import { agentFixture, patchAgentFixture } from './helpers/model'
-import { beforeStep, skillContentOf } from './helpers/skillUseCases'
+import { afterStep, beforeStep, skillContentOf } from './helpers/skillUseCases'
 
 const encoder = new TextEncoder()
 const main = (description: string, body: string) =>
@@ -272,8 +285,8 @@ describeEachProvider('RFC-401 T5 skill write scene and recovery', (harness) => {
   })
   afterEach(() => rmSync(appHome, { recursive: true, force: true }))
 
-  const scene = (content: SkillContentBinding = skillContentOf(db, { appHome })) =>
-    createSkillApplyScene({ db, content, now })
+  const scene = (content: SkillContentBinding = skillContentOf(db, { appHome }), database = db) =>
+    createSkillApplyScene({ db: database, content, now })
   const recovery = (content = skillContentOfKind(db, appHome)) =>
     createAtomicApplyRecovery([createSkillApplyRecoveryScene({ db, content, now })], now)
   const journals = async (skillId: string) => {
@@ -301,16 +314,21 @@ describeEachProvider('RFC-401 T5 skill write scene and recovery', (harness) => {
     const { skills } = tablesOf(db)
     return first(db.select().from(skills).where(eq(skills.id, skillId)))
   }
-  const createSkill = () =>
-    scene().create({
+  const createSkill = (content?: SkillContentBinding) =>
+    scene(content).create({
       name: 'notes',
       description: 'd',
       ownerUserId: null,
       authorUserId: null,
       initial: { kind: 'main', content: main('d', 'v1') },
     })
-  const write = (skillId: string, body: string, content?: SkillContentBinding) =>
-    scene(content).version({
+  const write = (
+    skillId: string,
+    body: string,
+    content?: SkillContentBinding,
+    database?: PersistenceDb,
+  ) =>
+    scene(content, database).version({
       skillId,
       change: { kind: 'write-main', content: main('d', body) },
       compareLive: true,
@@ -581,5 +599,331 @@ describeEachProvider('RFC-401 T5 skill write scene and recovery', (harness) => {
     expect(await recovery().converge({ skill: [] })).toEqual({ failed: 1, rolledForward: 0 })
     expect((await claim(journalId))?.leaseEpoch).toBe(2)
     expect(await locks()).toEqual([])
+  })
+
+  // --- a write that finishes between the listing and the claim of a recovery ------
+
+  type Listing = readonly SkillApplyRow[]
+  const recoveryScene = () =>
+    createSkillApplyRecoveryScene({ db, content: skillContentOfKind(db, appHome), now })
+  /** The recovery of the product, working from a listing it read earlier, and what it set out to do. */
+  const recoverFrom = async (listing: Listing) => {
+    const selected = recoveryScene()
+    const calls: string[] = []
+    const observed: typeof selected = {
+      ...selected,
+      list: async () => listing,
+      async recover(row, action) {
+        calls.push(`${action}:${row.id}`)
+        return selected.recover(row, action)
+      },
+    }
+    const receipt = await createAtomicApplyRecovery([observed], now).converge({ skill: [] })
+    return { receipt, calls }
+  }
+  /** What a recovery lists right after the write under way has put its version snapshot on disk. */
+  const listedAtCapture = (base = skillContentOf(db, { appHome })) => {
+    const listed: { rows: Listing } = { rows: [] }
+    const content = afterStep(base, 'versionContent', 'captureVersion', async () => {
+      listed.rows = await recoveryScene().list()
+    })
+    return { listed, content }
+  }
+  /**
+   * What a recovery lists while the edit under way has its journal row but has not recorded what it will write. Between the
+   * two the edit reads the current version of its skill; the listing is taken right before that read is sent.
+   */
+  const listedBeforeArtifacts = () => {
+    const listed: { rows: Listing } = { rows: [] }
+    const list = async () => {
+      if (listed.rows.length > 0 || databaseTransactionIsActive(db)) return
+      const rows = await recoveryScene().list()
+      if (rows.some((row) => row.operation === 'version')) listed.rows = rows
+    }
+    // The product sends a query by awaiting it or, on SQLite, with `get`.
+    const watched = <T extends object>(query: T): T =>
+      new Proxy(query, {
+        get(target, key) {
+          const value: unknown = Reflect.get(target, key)
+          if (typeof value !== 'function') return value
+          return (...input: unknown[]) => {
+            const step = () => value.apply(target, input) as unknown
+            if (key === 'then' || key === 'get') return list().then(step)
+            return watched(step() as object)
+          }
+        },
+      })
+    const database = new Proxy(db, {
+      get(target, key) {
+        const value: unknown = Reflect.get(target, key)
+        return key === 'select'
+          ? (...input: unknown[]) =>
+              watched((value as (...i: unknown[]) => object).apply(target, input))
+          : value
+      },
+    })
+    return { listed, database }
+  }
+  /** The listing reached the window: the row is not committed yet and names what a compensation would remove. */
+  const expectListedUnfinished = (listing: Listing, operation: SkillApplyRow['operation']) => {
+    const row = listing.find((entry) => entry.operation === operation)!
+    expect(row.state).toBe('prepared')
+    expect(skillApplyArtifactCodecs.decode(row.preparedArtifactsJson)).toHaveLength(1)
+    return row
+  }
+  const snapshotPath = (skillId: string, version: number) =>
+    join(appHome, 'skills', skillId, 'versions', `v${version}`, 'files', 'SKILL.md')
+  const snapshot = (skillId: string, version: number) =>
+    existsSync(snapshotPath(skillId, version))
+      ? readFileSync(snapshotPath(skillId, version), 'utf8')
+      : null
+
+  test('a creation that finished after recovery listed it keeps its files', async () => {
+    const { listed, content } = listedAtCapture()
+    const skillId = await createSkill(content)
+    const row = expectListedUnfinished(listed.rows, 'create')
+    const finished = await claim(row.id)
+    expect(finished?.tailState).toBe('complete')
+
+    const { calls } = await recoverFrom(listed.rows)
+    expect(snapshot(skillId, 1)).toContain('v1')
+    expect(existsSync(join(appHome, 'skills', skillId, 'files', 'SKILL.md'))).toBe(true)
+    expect(live(skillId)).toContain('v1')
+    expect(calls).toEqual([])
+    expect(await claim(row.id)).toEqual(finished)
+    expect((await journals(skillId)).map((entry) => [entry.state, entry.error])).toEqual([
+      ['committed', null],
+    ])
+    // The next edit starts from the files that are still there.
+    expect(await write(skillId, 'v2')).toMatchObject({ outcome: 'committed', versionIndex: 2 })
+  })
+
+  test('an edit that finished after recovery listed it keeps its version snapshot', async () => {
+    const skillId = await createSkill()
+    const { listed, content } = listedAtCapture()
+    expect(await write(skillId, 'v2', content)).toMatchObject({
+      outcome: 'committed',
+      versionIndex: 2,
+    })
+    const row = expectListedUnfinished(listed.rows, 'version')
+    const finished = await claim(row.id)
+    expect(finished?.tailState).toBe('complete')
+
+    const { calls } = await recoverFrom(listed.rows)
+    expect(snapshot(skillId, 2)).toContain('v2')
+    expect(snapshot(skillId, 1)).toContain('v1')
+    expect(live(skillId)).toContain('v2')
+    expect(calls).toEqual([])
+    expect(await claim(row.id)).toEqual(finished)
+  })
+
+  test('a deletion that finished after recovery listed it is not rolled back', async () => {
+    const skillId = await createSkill()
+    let listing: Listing = []
+    const content = afterStep(
+      skillContentOf(db, { appHome }),
+      'deletionContent',
+      'stage',
+      async () => {
+        listing = await recoveryScene().list()
+      },
+    )
+    await scene(content).delete({ skillId })
+    const row = expectListedUnfinished(listing, 'delete')
+    const finished = await claim(row.id)
+    expect(finished?.tailState).toBe('complete')
+
+    const { calls } = await recoverFrom(listing)
+    expect(calls).toEqual([])
+    expect(await claim(row.id)).toEqual(finished)
+    expect((await journals(skillId)).find((entry) => entry.id === row.id)?.error).toBeNull()
+    expect(existsSync(join(appHome, 'skills', skillId, 'files'))).toBe(false)
+  })
+
+  test('an edit that committed after recovery listed it, and could not publish, is rolled forward in the same run', async () => {
+    const skillId = await createSkill()
+    const { listed, content } = listedAtCapture()
+    await expect(
+      write(
+        skillId,
+        'v2',
+        beforeStep(content, 'versionContent', 'publish', () => {
+          throw new Error('publish interrupted')
+        }),
+      ),
+    ).rejects.toThrow('publish interrupted')
+    const row = expectListedUnfinished(listed.rows, 'version')
+    expect((await claim(row.id))?.tailState).toBe('pending')
+    expect(live(skillId)).toContain('v1')
+
+    const { receipt, calls } = await recoverFrom(listed.rows)
+    expect(calls).toEqual([`roll-forward:${row.id}`])
+    expect(receipt).toEqual({ failed: 0, rolledForward: 1 })
+    expect(snapshot(skillId, 2)).toContain('v2')
+    expect(live(skillId)).toContain('v2')
+    expect((await claim(row.id))?.tailState).toBe('complete')
+    expect((await journals(skillId)).find((entry) => entry.id === row.id)).toMatchObject({
+      state: 'committed',
+      error: null,
+    })
+    expect(await locks()).toEqual([])
+  })
+
+  // Only the artifacts taken from the listed row, everything else from the row read again: the roll-forward would publish
+  // nothing and mark the tail complete, so the saved text would never appear.
+  test('an edit that recorded what it writes after recovery listed it is published from what it recorded', async () => {
+    const skillId = await createSkill()
+    const { listed, database } = listedBeforeArtifacts()
+    await expect(
+      write(
+        skillId,
+        'v2',
+        beforeStep(skillContentOf(db, { appHome }), 'versionContent', 'publish', () => {
+          throw new Error('publish interrupted')
+        }),
+        database,
+      ),
+    ).rejects.toThrow('publish interrupted')
+    const row = listed.rows.find((entry) => entry.operation === 'version')!
+    expect(row.state).toBe('prepared')
+    expect(skillApplyArtifactCodecs.decode(row.preparedArtifactsJson)).toEqual([])
+    expect((await claim(row.id))?.tailState).toBe('pending')
+    expect((await skillRow(skillId))?.contentVersion).toBe(2)
+    expect(live(skillId)).toContain('v1')
+
+    const { receipt, calls } = await recoverFrom(listed.rows)
+    expect(live(skillId)).toContain('v2')
+    expect(snapshot(skillId, 2)).toContain('v2')
+    expect(calls).toEqual([`roll-forward:${row.id}`])
+    expect(receipt).toEqual({ failed: 0, rolledForward: 1 })
+    expect((await claim(row.id))?.tailState).toBe('complete')
+    expect((await journals(skillId)).find((entry) => entry.id === row.id)).toMatchObject({
+      state: 'committed',
+      error: null,
+    })
+    expect(await locks()).toEqual([])
+    // What the write had staged is gone with it.
+    expect(
+      readdirSync(join(appHome, 'skills', skillId)).filter((name) => name.includes('.op-')),
+    ).toEqual([])
+  })
+
+  test('an edit that failed and cleaned up after recovery listed it does not cost the next edit its snapshot', async () => {
+    const skillId = await createSkill()
+    const { listed, content } = listedAtCapture()
+    const refused = scene(content).version({
+      skillId,
+      change: { kind: 'write-main', content: main('d', 'refused') },
+      mutation: {
+        fence: { expectedMetaRevision: 5 },
+        source: 'editor',
+        summary: null,
+        fusionId: null,
+        restoredFromVersion: null,
+        authorUserId: null,
+      },
+    })
+    await expect(refused).rejects.toMatchObject({ code: 'resource-operation-stale' })
+    const row = expectListedUnfinished(listed.rows, 'version')
+    const settled = await claim(row.id)
+    expect(settled?.tailState).toBe('none')
+    // The number of the refused version is free again; the next edit takes it.
+    expect(await write(skillId, 'v2')).toMatchObject({ outcome: 'committed', versionIndex: 2 })
+
+    const { calls } = await recoverFrom(listed.rows)
+    expect(snapshot(skillId, 2)).toContain('v2')
+    expect(live(skillId)).toContain('v2')
+    expect(calls).toEqual([])
+    expect(await claim(row.id)).toEqual(settled)
+    expect((await journals(skillId)).find((entry) => entry.id === row.id)?.state).toBe('failed')
+  })
+
+  test('an edit whose writer is gone is left alone while its lease lasts and compensated after it', async () => {
+    const skillId = await createSkill()
+    const { listed, content } = listedAtCapture()
+    const captured = Promise.withResolvers<void>()
+    const wake = Promise.withResolvers<void>()
+    const stopped = write(
+      skillId,
+      'v2',
+      afterStep(content, 'versionContent', 'captureVersion', async () => {
+        captured.resolve()
+        await wake.promise
+      }),
+    )
+    await captured.promise
+    const row = expectListedUnfinished(listed.rows, 'version')
+    expect(snapshot(skillId, 2)).toContain('v2')
+
+    const held = await recoverFrom(listed.rows)
+    expect(held).toEqual({ receipt: { failed: 0, rolledForward: 0 }, calls: [] })
+    expect(await claim(row.id)).toMatchObject({ leaseEpoch: 1, tailState: 'none' })
+    expect(snapshot(skillId, 2)).toContain('v2')
+
+    clock += ATOMIC_APPLY_LEASE_MS + 1
+    const recovered = await recoverFrom(listed.rows)
+    expect(recovered).toEqual({
+      receipt: { failed: 1, rolledForward: 0 },
+      calls: [`compensate:${row.id}`],
+    })
+    expect(snapshot(skillId, 2)).toBeNull()
+    expect(live(skillId)).toContain('v1')
+    expect((await claim(row.id))?.leaseEpoch).toBe(2)
+    expect((await journals(skillId)).find((entry) => entry.id === row.id)).toMatchObject({
+      state: 'failed',
+      error: 'converged: crashed before commit',
+    })
+    expect(await locks()).toEqual([])
+
+    // The writer wakes up late: its claim is no longer its own, so nothing of it is committed.
+    wake.resolve()
+    await expect(stopped).rejects.toMatchObject({ code: 'skill-operation-busy' })
+    expect((await skillRow(skillId))?.contentVersion).toBe(1)
+    expect(live(skillId)).toContain('v1')
+  })
+
+  // Only the artifacts taken from the listed row when compensating: the abandoned write's snapshot and what it had staged
+  // would stay on disk while the journal says the write failed.
+  test('an edit whose writer is gone, listed before it recorded what it writes, is compensated from what it recorded', async () => {
+    const skillId = await createSkill()
+    const { listed, database } = listedBeforeArtifacts()
+    const captured = Promise.withResolvers<void>()
+    const wake = Promise.withResolvers<void>()
+    const stopped = write(
+      skillId,
+      'v2',
+      afterStep(skillContentOf(db, { appHome }), 'versionContent', 'captureVersion', async () => {
+        captured.resolve()
+        await wake.promise
+      }),
+      database,
+    )
+    await captured.promise
+    const row = listed.rows.find((entry) => entry.operation === 'version')!
+    expect(row.state).toBe('prepared')
+    expect(skillApplyArtifactCodecs.decode(row.preparedArtifactsJson)).toEqual([])
+    expect(snapshot(skillId, 2)).toContain('v2')
+
+    clock += ATOMIC_APPLY_LEASE_MS + 1
+    const recovered = await recoverFrom(listed.rows)
+    expect(recovered).toEqual({
+      receipt: { failed: 1, rolledForward: 0 },
+      calls: [`compensate:${row.id}`],
+    })
+    expect(snapshot(skillId, 2)).toBeNull()
+    expect(
+      readdirSync(join(appHome, 'skills', skillId)).filter((name) => name.includes('.op-')),
+    ).toEqual([])
+    expect(live(skillId)).toContain('v1')
+    expect((await journals(skillId)).find((entry) => entry.id === row.id)).toMatchObject({
+      state: 'failed',
+      error: 'converged: crashed before commit',
+    })
+    expect(await locks()).toEqual([])
+
+    wake.resolve()
+    await expect(stopped).rejects.toMatchObject({ code: 'skill-operation-busy' })
+    expect((await skillRow(skillId))?.contentVersion).toBe(1)
+    expect(live(skillId)).toContain('v1')
   })
 })

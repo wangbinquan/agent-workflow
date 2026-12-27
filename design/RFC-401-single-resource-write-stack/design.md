@@ -346,6 +346,9 @@ Part A 按资源类分次提交（plan「Part A 分步」）：A1 agent；A2 MCP
   - 恢复：候选动作只看 journal 状态与本进程活跃集合（`decideAtomicApplyConverge`）；动手前以新令牌接管 claim——只有租约已过期，或没有
     claim 行（本版本之前留下的 journal，写它的进程在升级前已退出）的记录能被接管，接管时 `lease_epoch + 1`；写回带接管令牌并释放租约。
     十分钟窗口删除，进程内活跃集合降为优化。
+    （2026-12-27 补记）接管成功之后，恢复在同一事务里按 id 重读 journal 行，动作、工件与写回的期望状态都按重读到的行决定；列表里的行只用来提前跳过。
+    重读到写入已经做完、已记为 `failed` 或行已不在时，整个接管回滚，claim 行保持写入者留下的样子。此前按列表里的旧行动手，会补偿掉一次刚做完的写入；
+    经过见 `docs/audit-backlog.md` 的“e2e `fusion-access.spec.ts:200` 先红后绿”。
   - 尾部：committed 与 `tail_state = pending` 同一事务落下；`afterCommit` 完成置 `complete` 并释放租约，未完成（返回 false）记备注、
     保留 pending 并释放租约，恢复随即可接管前滚；前滚完成置 `complete`。恢复只前滚尾部未完成的 committed 记录（此前每轮前滚全部
     committed 行）；没有 claim 行的旧 committed 记录前滚一次后补记 complete。

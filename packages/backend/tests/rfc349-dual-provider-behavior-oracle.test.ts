@@ -620,6 +620,7 @@ function postgresqlApplyJournal(): Readonly<{
       values: APPLY_ROWS.map(applyValues),
     },
     // RFC-401 T4：恢复先接管持久 claim（这些 journal 是旧版本留下的、没有 claim 行），写回以接管令牌 fencing。
+    // 接管之后在同一事务里重读 journal 行，再按读到的状态决定动作（次序不能反，见 atomic-apply/lease.ts）。
     BEGIN,
     {
       label: 'read committed apply claim',
@@ -629,6 +630,16 @@ function postgresqlApplyJournal(): Readonly<{
     {
       label: 'take over committed apply without a claim row',
       sql: /insert into "agent_workflow"\."atomic_apply_claims"/i,
+      values: [['none']],
+    },
+    {
+      label: 'read the committed apply again under the taken lease',
+      sql: /select .* from "agent_workflow"\."resource_bundle_applies"/is,
+      values: [applyValues(APPLY_ROWS[0]!)],
+    },
+    {
+      label: 'record the pending tail of the committed apply',
+      sql: /update "agent_workflow"\."atomic_apply_claims"/i,
       values: [['apply-committed']],
     },
     COMMIT,
@@ -648,7 +659,12 @@ function postgresqlApplyJournal(): Readonly<{
     {
       label: 'take over stale apply without a claim row',
       sql: /insert into "agent_workflow"\."atomic_apply_claims"/i,
-      values: [['apply-stale']],
+      values: [['none']],
+    },
+    {
+      label: 'read the stale apply again under the taken lease',
+      sql: /select .* from "agent_workflow"\."resource_bundle_applies"/is,
+      values: [applyValues(APPLY_ROWS[1]!)],
     },
     COMMIT,
     BEGIN,

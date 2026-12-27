@@ -14,6 +14,12 @@
 // - and one difference of the recording alone: the local store that deletes a skill used to call a second one of its own
 //   making for `plan` and `rollback`, and since every such store is watched, those steps stood there twice.
 //
+// Recorded once more on 2026-12-26 for the claim of the recovery (`platform/atomic-apply/lease.ts` and `claimStore.ts`): it takes the
+// lease over without touching the tail and gets the tail back, then reads the journal row again in the same transaction. The full
+// records of the code before and after were compared call by call on both engines: of 852 calls, the 14 in which maintenance or a
+// start recovers something differ, and only in those statements — the two that take over, and the read after them. Answers,
+// errors, rows, files and log lines are the same.
+//
 // The four worlds: `files` is the standalone deployment (content under the app home), `rows` the hosted one (content in
 // `skill_content_entries`), `moved` a standalone installation converted from a hosted one (what it was given lies in rows,
 // what it writes goes to the disk), `upgraded` one that came from a release without version snapshots (the live files on

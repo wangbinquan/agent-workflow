@@ -8,6 +8,12 @@
 //   · 长 staging 续租，租约不过期；
 //   · 提交后尾部未完成（pending）由恢复前滚一次后记为 complete，下一轮不再前滚；
 //   · 旧版本留下的 journal（没有 claim 行）被恢复接管。
+//
+// 恢复按旧列表误删已完成写入的文件（两次在主 CI 里看到：run 49926195087，2026-12-16；run 51895189079，2026-12-26；都是
+// e2e/fusion-access.spec.ts 的 INTENT-X3 答 409 `fusion-skill-unversioned`。自 9498cca64，2026-11-02 起）。恢复先列出 journal、
+// 再逐条接管；一次写入在列出时还是 prepared、在接管之前做完并释放了租约，接管就会成功，此前的恢复仍按列表里的旧行补偿，
+// 把刚写好的文件删掉。本文件在机制层锁定（intent 与资源包两个场景）：接管之后重读 journal 行，动作按重读到的行决定。
+// 计数器分不出新旧代码（旧代码的写回 0 行，也报 `{ failed: 0, rolledForward: 0 }`），所以断言看恢复调用与 claim 行。
 import { beforeEach, expect, test } from 'bun:test'
 import { and, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
@@ -49,11 +55,27 @@ for (const scene of ['intent', 'resource-package'] as const) {
     let now = 1_000
     let journal: AtomicApplyJournal<PersistenceTx, string, string>
     const claims = createAtomicApplyClaimStore(scene)
-    // 本文件不记录工件：只需要两个场景各自的空工件信封。
-    const emptyArtifacts = () =>
+    // 工件只用插件 id 指代；落库的是两个场景各自的信封。
+    const encodeArtifacts = (pluginIds: readonly string[]) =>
       scene === 'intent'
-        ? intentApplyArtifactCodecs.encode([])
-        : resourcePackageArtifactCodecs.encode([])
+        ? intentApplyArtifactCodecs.encode(
+            pluginIds.map((pluginId) => ({
+              kind: 'plugin-install',
+              pluginId,
+              generationId: 'g1',
+              generationDir: `plugins/${pluginId}/g1`,
+            })),
+          )
+        : resourcePackageArtifactCodecs.encode(
+            pluginIds.map((pluginId) => ({
+              kind: 'plugin-install',
+              operationId: 'op',
+              pluginId,
+              generationId: 'g1',
+              generationDirectory: `plugins/${pluginId}/g1`,
+            })),
+          )
+    const emptyArtifacts = () => encodeArtifacts([])
 
     beforeEach(async () => {
       now = 1_000
@@ -114,7 +136,7 @@ for (const scene of ['intent', 'resource-package'] as const) {
       return createAtomicApply({
         journal,
         claims,
-        codecs: { encode: emptyArtifacts },
+        codecs: { encode: encodeArtifacts },
         receipt: { decode: (json: string) => JSON.parse(json) as Receipt, encode: JSON.stringify },
         errors,
         id: ulid,
@@ -146,6 +168,13 @@ for (const scene of ['intent', 'resource-package'] as const) {
       )
     }
 
+    /** 写入进行中（尚未提交）时恢复读到的列表。 */
+    async function listedWhilePrepared(journalId: string) {
+      const listing = await journal.list()
+      expect(listing.map((row) => [row.id, row.state])).toEqual([[journalId, 'prepared']])
+      return listing
+    }
+
     async function journalRow(journalId: string) {
       return (await journal.list()).find((row) => row.id === journalId)
     }
@@ -159,20 +188,24 @@ for (const scene of ['intent', 'resource-package'] as const) {
       apply: ReturnType<typeof machine>,
       journalId: string,
       options: {
-        readonly beforeCommit?: () => Promise<void>
+        readonly beforeCommit?: (
+          recordArtifact: (pluginId: string) => Promise<void>,
+        ) => Promise<void>
         readonly afterCommit?: () => Promise<boolean | void>
         readonly compensations?: string[]
+        readonly failCommit?: boolean
       } = {},
     ) {
       return apply.execute({
         journalId,
-        prepare: async () => {
-          await options.beforeCommit?.()
+        prepare: async (recordArtifact) => {
+          await options.beforeCommit?.(recordArtifact)
           return undefined
         },
         async commit(tx, id) {
           const { users } = tablesOf(tx)
           await tx.update(users).set({ displayName: id }).where(eq(users.id, OWNER))
+          if (options.failCommit === true) throw new Error('domain-commit-failed')
           return { receipt: { journalId: id } }
         },
         afterCommit: options.afterCommit ?? (async () => undefined),
@@ -184,15 +217,37 @@ for (const scene of ['intent', 'resource-package'] as const) {
       })
     }
 
-    function recovery(calls: string[], options: { readonly incompleteRollForward?: boolean } = {}) {
+    function recovery(
+      calls: string[],
+      options: {
+        readonly incompleteRollForward?: boolean
+        /** 恢复用这份较早读到的列表，而不是现读。 */
+        readonly listing?: readonly AtomicApplyRow[]
+        /** 恢复已经读过时钟、claim 事务尚未开始的那一刻。 */
+        readonly beforeClaim?: () => Promise<void>
+        /** 收下恢复拿到的 journal 行。 */
+        readonly seen?: AtomicApplyRow[]
+        readonly journal?: typeof journal
+        readonly claims?: typeof claims
+      } = {},
+    ) {
+      const recoveryClaims = atomicApplyRecoveryClaims(
+        options.journal ?? journal,
+        options.claims ?? claims,
+      )
       return createAtomicApplyRecovery(
         [
           {
             key: scene,
-            list: journal.list,
-            ...atomicApplyRecoveryClaims(journal, claims),
+            list: async () => options.listing ?? (await journal.list()),
+            compareAndSet: recoveryClaims.compareAndSet,
+            async claim(row, claim) {
+              await options.beforeClaim?.()
+              return recoveryClaims.claim(row, claim)
+            },
             async recover(row, action) {
               calls.push(`${action}:${row.id}`)
+              options.seen?.push(row)
               if (action === 'roll-forward' && options.incompleteRollForward === true) return false
             },
             errors: {
@@ -319,6 +374,233 @@ for (const scene of ['intent', 'resource-package'] as const) {
       expect((await journalRow(journalId))?.error).toBe(errors.committedIncomplete)
       await recovery(calls).converge({ [scene]: [] } as never)
       expect(calls).toEqual([`roll-forward:${journalId}`, `roll-forward:${journalId}`])
+      expect(await claimRow(journalId)).toMatchObject({ tailState: 'complete' })
+    })
+
+    test('a write that finished after recovery listed it is left alone', async () => {
+      const { apply, journalId } = await claimed()
+      let listing: readonly AtomicApplyRow[] = []
+      await execute(apply, journalId, {
+        async beforeCommit() {
+          listing = await listedWhilePrepared(journalId)
+        },
+      })
+      const finished = await claimRow(journalId)
+      expect(finished).toMatchObject({ tailState: 'complete', leaseEpoch: 1, claimExpiresAt: now })
+      const calls: string[] = []
+      expect(await recovery(calls, { listing }).converge({ [scene]: [] } as never)).toEqual({
+        failed: 0,
+        rolledForward: 0,
+      })
+      expect(calls).toEqual([])
+      // 接管没有留下痕迹：令牌、纪元与尾部都是写入者留下的样子。
+      expect(await claimRow(journalId)).toEqual(finished)
+      expect(await journalRow(journalId)).toMatchObject({ state: 'committed', error: null })
+    })
+
+    test('a write that committed but left its tail open after recovery listed it is rolled forward in the same run', async () => {
+      const { apply, journalId } = await claimed()
+      let listing: readonly AtomicApplyRow[] = []
+      await execute(apply, journalId, {
+        async beforeCommit() {
+          listing = await listedWhilePrepared(journalId)
+        },
+        afterCommit: async () => false,
+      })
+      expect(await journalRow(journalId)).toMatchObject({
+        state: 'committed',
+        error: errors.committedIncomplete,
+      })
+      const calls: string[] = []
+      expect(await recovery(calls, { listing }).converge({ [scene]: [] } as never)).toEqual({
+        failed: 0,
+        rolledForward: 1,
+      })
+      expect(calls).toEqual([`roll-forward:${journalId}`])
+      expect(await claimRow(journalId)).toMatchObject({ tailState: 'complete', leaseEpoch: 2 })
+      // 列表里的行没有备注；清不清备注也要看重读到的行。
+      expect(await journalRow(journalId)).toMatchObject({ state: 'committed', error: null })
+    })
+
+    // 锁的是：只有工件取自列表那一行、其余都取重读的行。列出时工件还没记下，前滚就什么也不发布，却把尾部记为完成，再没有下一次。
+    test('a write that recorded its artifacts after recovery listed it is rolled forward from the artifacts it recorded', async () => {
+      const { apply, journalId } = await claimed()
+      let listing: readonly AtomicApplyRow[] = []
+      await execute(apply, journalId, {
+        async beforeCommit(recordArtifact) {
+          listing = await listedWhilePrepared(journalId)
+          await recordArtifact('recorded-later')
+        },
+        afterCommit: async () => false,
+      })
+      expect(listing[0]?.preparedArtifactsJson).toBe(emptyArtifacts())
+      const calls: string[] = []
+      const seen: AtomicApplyRow[] = []
+      expect(await recovery(calls, { listing, seen }).converge({ [scene]: [] } as never)).toEqual({
+        failed: 0,
+        rolledForward: 1,
+      })
+      expect(calls).toEqual([`roll-forward:${journalId}`])
+      expect(seen.map((row) => row.preparedArtifactsJson)).toEqual([
+        encodeArtifacts(['recorded-later']),
+      ])
+      expect(await claimRow(journalId)).toMatchObject({ tailState: 'complete', leaseEpoch: 2 })
+      expect(await journalRow(journalId)).toMatchObject({ state: 'committed', error: null })
+    })
+
+    test('a write that failed and compensated itself after recovery listed it is not compensated again', async () => {
+      const { apply, journalId } = await claimed()
+      const compensations: string[] = []
+      let listing: readonly AtomicApplyRow[] = []
+      await expect(
+        execute(apply, journalId, {
+          compensations,
+          failCommit: true,
+          async beforeCommit() {
+            listing = await listedWhilePrepared(journalId)
+          },
+        }),
+      ).rejects.toThrow('domain-commit-failed')
+      expect(compensations).toEqual([journalId])
+      const settled = await claimRow(journalId)
+      const failed = await journalRow(journalId)
+      expect(settled).toMatchObject({ tailState: 'none', leaseEpoch: 1, claimExpiresAt: now })
+      expect(failed?.state).toBe('failed')
+      const calls: string[] = []
+      await recovery(calls, { listing }).converge({ [scene]: [] } as never)
+      expect(calls).toEqual([])
+      expect(await claimRow(journalId)).toEqual(settled)
+      expect(await journalRow(journalId)).toEqual(failed)
+    })
+
+    test('a journal that is gone when recovery claims it leaves no claim row behind', async () => {
+      const listing: readonly AtomicApplyRow[] = [
+        {
+          id: ulid(),
+          state: 'prepared',
+          preparedArtifactsJson: emptyArtifacts(),
+          receiptJson: null,
+          error: null,
+          updatedAt: now,
+        },
+      ]
+      const calls: string[] = []
+      await recovery(calls, { listing }).converge({ [scene]: [] } as never)
+      expect(calls).toEqual([])
+      expect(await claimRow(listing[0]!.id)).toBeUndefined()
+    })
+
+    test('an abandoned write is recovered from the row as it is at the claim, not as it was listed', async () => {
+      const { journalId } = await claimed()
+      const listing = await listedWhilePrepared(journalId)
+      // 列出之后写入者又写过一次 journal，然后消失：没有人提交，租约到期。
+      now += 5
+      await journal.transaction((tx) =>
+        journal.compareAndSet(tx, journalId, 'prepared', { error: 'noted later', updatedAt: now }),
+      )
+      const calls: string[] = []
+      // 租约还在：恢复不动它。
+      await recovery(calls, { listing }).converge({ [scene]: [] } as never)
+      expect(calls).toEqual([])
+      expect(await claimRow(journalId)).toMatchObject({ leaseEpoch: 1, tailState: 'none' })
+      now += ATOMIC_APPLY_LEASE_MS
+      const seen: AtomicApplyRow[] = []
+      expect(await recovery(calls, { listing, seen }).converge({ [scene]: [] } as never)).toEqual({
+        failed: 1,
+        rolledForward: 0,
+      })
+      expect(calls).toEqual([`compensate:${journalId}`])
+      expect(seen).toMatchObject([{ state: 'prepared', error: 'noted later', updatedAt: 1_005 }])
+      expect(await journalRow(journalId)).toMatchObject({
+        state: 'failed',
+        error: 'crashed before commit',
+      })
+      expect(await claimRow(journalId)).toMatchObject({ leaseEpoch: 2, claimExpiresAt: now })
+    })
+
+    test.each(['pending', 'complete'] as const)(
+      'the lease is taken over first and the journal row read after it (tail %s)',
+      async (tail) => {
+        // 次序在 PostgreSQL 上要紧：先读再接管，两句之间仍可能有一次提交。这里在接管之前那一刻让写入做完。
+        const { apply, journalId } = await claimed()
+        const staged = Promise.withResolvers<void>()
+        const proceed = Promise.withResolvers<void>()
+        const writing = execute(apply, journalId, {
+          async beforeCommit() {
+            staged.resolve()
+            await proceed.promise
+          },
+          afterCommit: async () => tail === 'complete',
+        })
+        await staged.promise
+        const order: string[] = []
+        const finish = async () => {
+          proceed.resolve()
+          await writing
+        }
+        // SQLite 的写事务独占整个库，claim 事务里等不到另一次提交：写入在事务之前做完，这里只看次序。
+        const exclusive = harness.capabilities.isolation === 'exclusive'
+        const calls: string[] = []
+        await recovery(calls, {
+          listing: await listedWhilePrepared(journalId),
+          ...(exclusive ? { beforeClaim: finish } : {}),
+          claims: {
+            ...claims,
+            async takeOver(tx, claim, at) {
+              if (!exclusive) await finish()
+              order.push('take over')
+              return claims.takeOver(tx, claim, at)
+            },
+          },
+          journal: {
+            ...journal,
+            read(tx, id) {
+              order.push('read')
+              return journal.read(tx, id)
+            },
+          },
+        }).converge({ [scene]: [] } as never)
+        // 在事务之前就已做完的记录，只读一次 claim 行就放过。
+        expect(order).toEqual(exclusive && tail === 'complete' ? [] : ['take over', 'read'])
+        expect(calls).toEqual(tail === 'complete' ? [] : [`roll-forward:${journalId}`])
+        // 尾部已完成时接管整个回滚，纪元不动。
+        expect(await claimRow(journalId)).toMatchObject({
+          tailState: 'complete',
+          leaseEpoch: tail === 'complete' ? 1 : 2,
+        })
+      },
+    )
+
+    test('a claim that waited while the writer finished is held: its clock was read before the transaction', async () => {
+      const { apply, journalId } = await claimed()
+      const staged = Promise.withResolvers<void>()
+      const proceed = Promise.withResolvers<void>()
+      const writing = execute(apply, journalId, {
+        async beforeCommit() {
+          staged.resolve()
+          await proceed.promise
+        },
+        afterCommit: async () => false,
+      })
+      await staged.promise
+      const calls: string[] = []
+      // `converge` 在 claim 事务之前读时钟；写入者在这之后才释放租约，释放时刻晚于恢复手里的“现在”，于是接管不到。
+      await recovery(calls, {
+        async beforeClaim() {
+          now += 5
+          proceed.resolve()
+          await writing
+        },
+      }).converge({ [scene]: [] } as never)
+      expect(calls).toEqual([])
+      expect(await claimRow(journalId)).toMatchObject({
+        tailState: 'pending',
+        leaseEpoch: 1,
+        claimExpiresAt: now,
+      })
+      // 没有丢：下一轮前滚。
+      await recovery(calls).converge({ [scene]: [] } as never)
+      expect(calls).toEqual([`roll-forward:${journalId}`])
       expect(await claimRow(journalId)).toMatchObject({ tailState: 'complete' })
     })
 

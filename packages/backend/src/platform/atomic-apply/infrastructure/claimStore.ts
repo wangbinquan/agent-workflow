@@ -51,20 +51,19 @@ export function createAtomicApplyClaimStore(scene: string): AtomicApplyClaims<Pe
           claimedBy: claim.token,
           leaseEpoch: 1,
           claimExpiresAt: claim.expiresAt,
-          tailState: claim.tail,
+          tailState: 'none',
           createdAt: now,
           updatedAt: now,
         })
         .onConflictDoNothing()
-        .returning({ journalId: atomicApplyClaims.journalId })
-      if (inserted.length === 1) return true
+        .returning({ tailState: atomicApplyClaims.tailState })
+      if (inserted[0] !== undefined) return inserted[0]
       const taken = await tx
         .update(atomicApplyClaims)
         .set({
           claimedBy: claim.token,
           leaseEpoch: sql`${atomicApplyClaims.leaseEpoch} + 1`,
           claimExpiresAt: claim.expiresAt,
-          tailState: claim.tail,
           updatedAt: now,
         })
         .where(
@@ -74,8 +73,8 @@ export function createAtomicApplyClaimStore(scene: string): AtomicApplyClaims<Pe
             lte(atomicApplyClaims.claimExpiresAt, now),
           ),
         )
-        .returning({ journalId: atomicApplyClaims.journalId })
-      return taken.length === 1
+        .returning({ tailState: atomicApplyClaims.tailState })
+      return taken[0]
     },
     async find(tx, journalId) {
       const { atomicApplyClaims } = tablesOf(tx)

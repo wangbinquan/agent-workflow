@@ -59,8 +59,15 @@ import { reencodeBundleApplyReceipt } from '@/modules/resource-catalog/infrastru
 // 补门之前跑这四条：PostgreSQL 全绿，SQLite 在「缺回执」与「回执错配」两条上红成
 // `{ failed: 0, rolledForward: 1 }` + `warnings: []`——即账本 13a 写的「回执缺失 / 与 journal
 // 错配也照样 roll-forward」。补上中立信封门之后两侧逐字相同。
+//
+// # 恢复按旧列表误删已完成写入的文件
+//
+// docs/audit-backlog.md 的 “e2e `fusion-access.spec.ts:200` 先红后绿”：写入在恢复列出之后、接管之前提交，恢复曾按列表里的旧行
+// 补偿它，刚装好的插件目录被删。rfc401-atomic-apply-lease.test.ts 只在机制层用手搭的场景锁它；这里跑真实的资源包场景与磁盘上
+// 的插件目录——场景若不把接管后重读的行交给恢复，只有这里会红。
 
 import { createAtomicApplyRecovery } from '@/platform/atomic-apply/convergence'
+import { createAtomicApplyClaimStore } from '@/platform/atomic-apply/infrastructure/claimStore'
 import { createResourcePackageRecoveryScene } from '@/modules/resource-catalog/infrastructure/resourcePackageRecovery'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -81,6 +88,7 @@ import {
 // 会让这份对拍在账本里看不见。
 import { createResourcePackageApplyArtifactRecovery } from '@/modules/resource-catalog/infrastructure/resourcePackageApplyArtifactRecovery'
 import { createResourcePackageApplyJournalPort } from '@/modules/resource-catalog/infrastructure/resourcePackageApplyJournal'
+import { createResourcePackageAtomicJournal } from '@/modules/resource-catalog/infrastructure/resourcePackageAtomicJournal'
 import { ulid } from 'ulid'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 
@@ -125,7 +133,7 @@ async function settleFailed(
     expiresAt: command.updatedAt + 60_000,
     now: command.updatedAt,
   })
-  if (claimed !== 'taken') return false
+  if (claimed.kind !== 'taken') return false
   return journal.compareAndSet(
     row,
     { state: 'failed', error: command.error, updatedAt: command.updatedAt },
@@ -518,6 +526,107 @@ describeEachProvider('RFC-359 W8 —— ResourcePackageMaintenance 双引擎对�
       cleanup()
     }
   })
+
+  for (const tail of ['complete', 'pending'] as const) {
+    test(`converge：列出之后才提交的写入（${tail === 'complete' ? '已做完' : '尚未发布'}），插件目录不被补偿掉`, async () => {
+      const paths = makePaths()
+      try {
+        const id = 'w8rpm-late'
+        const generationDirectory = join(paths.pluginsDir, PLUGIN_ID, GENERATION_ID)
+        mkdirSync(generationDirectory, { recursive: true })
+        const cachedPath = join(generationDirectory, 'index.js')
+        writeFileSync(cachedPath, 'export default {}')
+        await insertJournal(harness, {
+          id,
+          state: 'prepared',
+          preparedArtifactsJson: pluginArtifactJson(
+            harness.capabilities.isolation,
+            generationDirectory,
+          ),
+          updatedAt: FRESH,
+        })
+        await liveClaim(harness, id)
+
+        const { atomicApplyClaims, plugins, resourceBundleApplies } = tablesOf(harness.db)
+        const storedRows = async () => ({
+          journals: await harness.db.select().from(resourceBundleApplies),
+          claims: await harness.db.select().from(atomicApplyClaims),
+          plugins: await harness.db.select().from(plugins),
+        })
+        // 写入者走完它剩下的步骤：提交（插件行、回执、尾部 pending），然后发布完成或留下未完成的尾部，释放租约。
+        const finishApply = async () => {
+          const journal = createResourcePackageAtomicJournal(harness.db)
+          const claims = createAtomicApplyClaimStore('resource-package')
+          const fence = { journalId: id, token: 'w8-other-holder' }
+          await journal.transaction(async (tx) => {
+            expect(
+              await claims.renew(tx, { ...fence, expiresAt: NOW + 60_000, tail: 'pending' }, NOW),
+            ).toBe(true)
+            await insertOne(tx, plugins, {
+              id: PLUGIN_ID,
+              name: 'w8-plugin',
+              spec: 'w8-plugin@1.0.0',
+              sourceKind: 'npm',
+              cachedPath,
+              installedAt: NOW,
+              createdAt: NOW,
+              updatedAt: NOW,
+            })
+            // 只有列出时还是 prepared 的行才提交得了。
+            expect(
+              await journal.compareAndSet(tx, id, 'prepared', {
+                state: 'committed',
+                receiptJson: pluginReceiptJson(harness.capabilities.isolation, id),
+                updatedAt: NOW,
+              }),
+            ).toBe(true)
+          })
+          await journal.transaction(async (tx) => {
+            if (tail === 'pending')
+              await journal.compareAndSet(tx, id, 'committed', {
+                error: 'retryable: not published',
+              })
+            expect(await claims.renew(tx, { ...fence, expiresAt: NOW, tail }, NOW)).toBe(true)
+          })
+        }
+
+        const ports = portsFor(harness.db, harness.capabilities.isolation, paths)
+        const warnings: Warning[] = []
+        let finished: Awaited<ReturnType<typeof storedRows>> | undefined
+        const receipt = await convergeCommand(
+          {
+            ...ports,
+            journal: {
+              ...ports.journal,
+              async list() {
+                const listed = await ports.journal.list()
+                await finishApply()
+                finished = await storedRows()
+                return listed
+              },
+            },
+          },
+          warnings,
+        ).converge({ 'resource-package': [] })
+
+        expect(existsSync(cachedPath)).toBe(true)
+        expect(warnings).toEqual([])
+        expect(receipt).toEqual({ failed: 0, rolledForward: tail === 'complete' ? 0 : 1 })
+        const after = await storedRows()
+        expect(after).toMatchObject({
+          journals: [{ id, state: 'committed', error: null }],
+          claims: [
+            { journalId: id, tailState: 'complete', leaseEpoch: tail === 'complete' ? 1 : 2 },
+          ],
+          plugins: [{ id: PLUGIN_ID, cachedPath }],
+        })
+        // 已做完的写入：接管没有留下痕迹。
+        if (tail === 'complete') expect(after).toEqual(finished!)
+      } finally {
+        cleanup()
+      }
+    })
+  }
 
   // RFC-401 T4：「太新的」由另一持有者未过期的租约表达，不再看 updatedAt。
   test('converge：活跃中的、他人持有租约的、已 failed 的三类行都不碰', async () => {

@@ -283,13 +283,13 @@
         "answer": "ok {\"failed\":1,\"rolledForward\":1}",
         "files": "61e4173ebdac3d03",
         "sqlite": {
-          "steps": "1 i c c 5 [versionContent.abort] [creationContent.plan] [creationContent.discard] c c 5 i c c 3 i c c 5 c 2 [versionRecovery.plan] [versionRecovery.rollForward] [availability.markVerified] c c 5",
-          "digest": "1c9b101564f7ed1b",
+          "steps": "1 i c c 6 [versionContent.abort] [creationContent.plan] [creationContent.discard] c c 5 i c c 3 i c c 6 c 2 [versionRecovery.plan] [versionRecovery.rollForward] [availability.markVerified] c c 5",
+          "digest": "33fcde5e2ce748c0",
           "rows": "308924a550a21487"
         },
         "postgresql": {
-          "steps": "1 i c c 7 [versionContent.abort] [creationContent.plan] [creationContent.discard] c c 8 i c c 3 i c c 7 c 2 [versionRecovery.plan] [versionRecovery.rollForward] [availability.markVerified] c c 8",
-          "digest": "cbefc812508727a3",
+          "steps": "1 i c c 8 [versionContent.abort] [creationContent.plan] [creationContent.discard] c c 8 i c c 3 i c c 8 c 2 [versionRecovery.plan] [versionRecovery.rollForward] [availability.markVerified] c c 8",
+          "digest": "ca2e89dde6c07616",
           "rows": "7b03b298d2a70c78"
         }
       },
@@ -851,13 +851,13 @@
         "answer": "ok {\"failed\":0,\"rolledForward\":1}",
         "files": "bae3a4584fe507a1",
         "sqlite": {
-          "steps": "1 i c c 3 i c c 5 c 2 [versionRecovery.plan] [versionRecovery.rollForward] [availability.markVerified] c c 5",
-          "digest": "ca2e28bed943ea18",
+          "steps": "1 i c c 3 i c c 6 c 2 [versionRecovery.plan] [versionRecovery.rollForward] [availability.markVerified] c c 5",
+          "digest": "be73110b2f7875ae",
           "rows": "f850c537273afd13"
         },
         "postgresql": {
-          "steps": "1 i c c 3 i c c 7 c 2 [versionRecovery.plan] [versionRecovery.rollForward] [availability.markVerified] c c 8",
-          "digest": "41899831ccfdc9dc",
+          "steps": "1 i c c 3 i c c 8 c 2 [versionRecovery.plan] [versionRecovery.rollForward] [availability.markVerified] c c 8",
+          "digest": "e219e1ab49297acf",
           "rows": "e71fc56efd68d743"
         }
       },
@@ -907,13 +907,13 @@
         "answer": "ok {\"total\":0,\"rolledBack\":0,\"rolledForward\":0,\"quarantined\":0,\"noHandler\":0,\"orphanLocksCleared\":0}",
         "files": "e0f883db421b6627",
         "sqlite": {
-          "steps": "8 i c c 3 i c c 3 i c c 5 [versionContent.abort] c c 5",
-          "digest": "23a4a54201a58900",
+          "steps": "8 i c c 3 i c c 3 i c c 6 [versionContent.abort] c c 5",
+          "digest": "2c4aa5861115d74b",
           "rows": "9e00fbaae261b135"
         },
         "postgresql": {
-          "steps": "8 i c c 3 i c c 3 i c c 7 [versionContent.abort] c c 8",
-          "digest": "983952d0db9df5af",
+          "steps": "8 i c c 3 i c c 3 i c c 8 [versionContent.abort] c c 8",
+          "digest": "a95ebbf88e833e52",
           "rows": "d661e4648c492122"
         }
       },
@@ -2118,13 +2118,13 @@
         "answer": "ok {\"failed\":1,\"rolledForward\":0}",
         "files": "00dc0ffa9ada89df",
         "sqlite": {
-          "steps": "1 i c c 3 i c c 3 i c c 5 [deletionContent.plan] [deletionContent.rollback] 1 c c 5",
-          "digest": "ffd1f13ecd7d56ec",
+          "steps": "1 i c c 3 i c c 3 i c c 6 [deletionContent.plan] [deletionContent.rollback] 1 c c 5",
+          "digest": "fedef9c3351b985c",
           "rows": "cb57cd08ac1a54c9"
         },
         "postgresql": {
-          "steps": "1 i c c 3 i c c 3 i c c 7 [deletionContent.plan] [deletionContent.rollback] 1 c c 8",
-          "digest": "4ad397cb83d6ba67",
+          "steps": "1 i c c 3 i c c 3 i c c 8 [deletionContent.plan] [deletionContent.rollback] 1 c c 8",
+          "digest": "6c45677f41cf4ae7",
           "rows": "b10f276946dd6ef2"
         }
       },
@@ -2162,13 +2162,13 @@
         "answer": "ok {\"failed\":0,\"rolledForward\":1}",
         "files": "db398b305605026c",
         "sqlite": {
-          "steps": "1 i c c 3 i c c 3 i c c 5 c [deletionContent.plan] [deletionContent.discard] [deletionContent.discard] 3 c c 5",
-          "digest": "046c9b1be7be0104",
+          "steps": "1 i c c 3 i c c 3 i c c 6 c [deletionContent.plan] [deletionContent.discard] [deletionContent.discard] 3 c c 5",
+          "digest": "957683543d8fb950",
           "rows": "73e50d57cf9992b5"
         },
         "postgresql": {
-          "steps": "1 i c c 3 i c c 3 i c c 7 c [deletionContent.plan] [deletionContent.discard] [deletionContent.discard] 3 c c 8",
-          "digest": "b23b9af1b72b5075",
+          "steps": "1 i c c 3 i c c 3 i c c 8 c [deletionContent.plan] [deletionContent.discard] [deletionContent.discard] 3 c c 8",
+          "digest": "c26eb6756472c954",
           "rows": "30b0503284a7bd74"
         }
       }
@@ -3491,11 +3491,11 @@
         "answer": "ok {\"total\":0,\"rolledBack\":0,\"rolledForward\":0,\"quarantined\":0,\"noHandler\":0,\"orphanLocksCleared\":0}",
         "sqlite": {
           "steps": "8 i c c 3 i c c 5 i c c 3 i c c 5 i c c 3 i c c 5 i c c 3 i c c 5 i c c 5",
-          "digest": "4c6b41b6cb928d6f"
+          "digest": "8917f07798598a9a"
         },
         "postgresql": {
           "steps": "8 i c c 3 i c c 7 i c c 3 i c c 7 i c c 3 i c c 7 i c c 3 i c c 7 i c c 7",
-          "digest": "7bc35f0126ffa380"
+          "digest": "00719cf59d946bf3"
         }
       },
       {
@@ -3539,13 +3539,13 @@
         "answer": "ok {\"failed\":3,\"rolledForward\":2}",
         "files": "ad2f408a9896a827",
         "sqlite": {
-          "steps": "1 i c c 3 i c c 5 [versionContent.abort] c c 5 i c c 3 i c c 5 c 2 [versionRecovery.plan] [versionRecovery.rollForward] [availability.markVerified] c 4 i c c 3 i c c 5 [deletionContent.plan] [deletionContent.rollback] 1 c c 5 i c c 3 i c c 5 c [deletionContent.plan] [deletionContent.discard] [deletionContent.discard] 3 c 4 i c c 5 [versionContent.abort] [creationContent.plan] [creationContent.discard] c c 5",
-          "digest": "d9aa26f0e6dfff69",
+          "steps": "1 i c c 3 i c c 6 [versionContent.abort] c c 5 i c c 3 i c c 6 c 2 [versionRecovery.plan] [versionRecovery.rollForward] [availability.markVerified] c 4 i c c 3 i c c 6 [deletionContent.plan] [deletionContent.rollback] 1 c c 5 i c c 3 i c c 6 c [deletionContent.plan] [deletionContent.discard] [deletionContent.discard] 3 c 4 i c c 6 [versionContent.abort] [creationContent.plan] [creationContent.discard] c c 5",
+          "digest": "a7c6a45dec261c38",
           "rows": "98009f0ebe5c9310"
         },
         "postgresql": {
-          "steps": "1 i c c 3 i c c 7 [versionContent.abort] c c 8 i c c 3 i c c 7 c 2 [versionRecovery.plan] [versionRecovery.rollForward] [availability.markVerified] c 6 i c c 3 i c c 7 [deletionContent.plan] [deletionContent.rollback] 1 c c 8 i c c 3 i c c 7 c [deletionContent.plan] [deletionContent.discard] [deletionContent.discard] 3 c 6 i c c 7 [versionContent.abort] [creationContent.plan] [creationContent.discard] c c 8",
-          "digest": "17bce8a8284c4e43",
+          "steps": "1 i c c 3 i c c 8 [versionContent.abort] c c 8 i c c 3 i c c 8 c 2 [versionRecovery.plan] [versionRecovery.rollForward] [availability.markVerified] c 6 i c c 3 i c c 8 [deletionContent.plan] [deletionContent.rollback] 1 c c 8 i c c 3 i c c 8 c [deletionContent.plan] [deletionContent.discard] [deletionContent.discard] 3 c 6 i c c 8 [versionContent.abort] [creationContent.plan] [creationContent.discard] c c 8",
+          "digest": "5833d9c7dd2417a9",
           "rows": "552d11f4d2d9ec66"
         }
       },

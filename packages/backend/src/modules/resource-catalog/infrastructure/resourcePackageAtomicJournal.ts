@@ -27,6 +27,10 @@ export function createResourcePackageAtomicJournal(
           .where(and(eq(table.scope, key.scope), eq(table.key, key.key))),
       )
     },
+    async read(tx, id) {
+      const { resourceBundleApplies: table } = tablesOf(tx)
+      return first(tx.select().from(table).where(eq(table.id, id)))
+    },
     async insert(tx, row, data) {
       const { resourceBundleApplies: table } = tablesOf(tx)
       return (

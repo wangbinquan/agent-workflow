@@ -104,6 +104,10 @@ export function createSkillApplyJournal(
       const { skillApplyJournal: table } = tablesOf(tx)
       return first(tx.select().from(table).where(eq(table.id, key.id)))
     },
+    async read(tx, id) {
+      const { skillApplyJournal: table } = tablesOf(tx)
+      return first(tx.select().from(table).where(eq(table.id, id)))
+    },
     async insert(tx, row, data) {
       const { skillApplyJournal: table } = tablesOf(tx)
       return (

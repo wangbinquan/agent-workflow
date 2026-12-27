@@ -1,6 +1,11 @@
 // The recovery inputs are persisted crash states and real plugin generations.
 // No artifact compensation, publication result, or database operation is mocked.
+//
+// 恢复按旧列表误删已完成写入的文件（docs/audit-backlog.md 的 “e2e `fusion-access.spec.ts:200` 先红后绿”）：写入在恢复列出之后、
+// 接管之前提交，恢复曾按列表里的旧行补偿它，刚装好的插件目录被删。rfc401-atomic-apply-lease.test.ts 只在机制层用手搭的场景锁
+// 它；这里跑真实的 intent 场景与磁盘上的插件目录——场景若不把接管后重读的行交给恢复，只有这里会红。
 import { createAtomicApplyRecovery } from '@/platform/atomic-apply/convergence'
+import { createAtomicApplyClaimStore } from '@/platform/atomic-apply/infrastructure/claimStore'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { afterEach, expect, test } from 'bun:test'
@@ -13,6 +18,7 @@ import { ulid } from 'ulid'
 import { INTENT_APPLY_COMMITTED_ROLL_FORWARD_RETRYABLE } from '@/modules/intent/application/journalConvergence'
 import { composeIntentApplyRecoveryScene } from '@/modules/intent/composition/applyMaintenance'
 import { intentApplyArtifactCodecs } from '@/modules/intent/infrastructure/intentApplyArtifactCodec'
+import { createIntentApplyJournal } from '@/modules/intent/infrastructure/intentApplyJournal'
 import type { IntentApplyArtifact as IntentJournalArtifactV1 } from '@/modules/resource-catalog/public/types'
 import { createLogger } from '@/platform/logging/logger'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -38,13 +44,25 @@ describeEachProvider('RFC-359 W12 Intent recovery complete composition', (harnes
   }
 
   // RFC-359 —— 两个 provider 共用同一份恢复装配。此处此前是 `isolation === 'exclusive'` 的二分。
-  function compose(input: { appHome: string; pluginsDir: string }) {
+  function compose(
+    input: { appHome: string; pluginsDir: string },
+    /** 恢复已经读完列表、还没有接管任何一条的那一刻。 */
+    afterListing: () => Promise<void> = async () => undefined,
+  ) {
+    const scene = composeIntentApplyRecoveryScene({
+      db: harness.db,
+      artifacts: composeStandaloneIntentArtifacts({ db: harness.db, ...input }),
+      log,
+    })
     return createAtomicApplyRecovery([
-      composeIntentApplyRecoveryScene({
-        db: harness.db,
-        artifacts: composeStandaloneIntentArtifacts({ db: harness.db, ...input }),
-        log,
-      }),
+      {
+        ...scene,
+        async list() {
+          const listed = await scene.list()
+          await afterListing()
+          return listed
+        },
+      },
     ])
   }
 
@@ -127,6 +145,103 @@ describeEachProvider('RFC-359 W12 Intent recovery complete composition', (harnes
     if (row === undefined) throw new Error(`journal ${id} disappeared`)
     return row
   }
+
+  /** 另一个进程里的写入走完它剩下的步骤：提交（插件行、receipt、尾部 pending），然后发布完成或留下未完成的尾部，释放租约。 */
+  async function finishApply(
+    id: string,
+    published: ReturnType<typeof generation>,
+    tail: 'complete' | 'pending',
+  ) {
+    const port = createIntentApplyJournal(harness.db)
+    const claims = createAtomicApplyClaimStore('intent')
+    const fence = { journalId: id, token: 'another-daemon' }
+    const { plugins } = tablesOf(harness.db)
+    await port.transaction(async (tx) => {
+      const at = Date.now()
+      expect(
+        await claims.renew(tx, { ...fence, expiresAt: at + 60_000, tail: 'pending' }, at),
+      ).toBe(true)
+      await insertOne(tx, plugins, {
+        id: published.pluginId,
+        name: 'Installed plugin',
+        spec: 'installed-plugin@1.0.0',
+        sourceKind: 'npm',
+        cachedPath: published.entry,
+        installedAt: at,
+        createdAt: at,
+        updatedAt: at,
+      })
+      // 只有列出时还是 prepared 的行才提交得了。
+      expect(
+        await port.compareAndSet(tx, id, 'prepared', {
+          state: 'committed',
+          receiptJson: JSON.stringify({ journalId: id, commitSeq: 1, applied: [] }),
+          updatedAt: at,
+        }),
+      ).toBe(true)
+    })
+    await port.transaction(async (tx) => {
+      const at = Date.now()
+      if (tail === 'pending')
+        await port.compareAndSet(tx, id, 'committed', {
+          error: INTENT_APPLY_COMMITTED_ROLL_FORWARD_RETRYABLE,
+          updatedAt: at,
+        })
+      expect(await claims.renew(tx, { ...fence, expiresAt: at, tail }, at)).toBe(true)
+    })
+  }
+
+  async function storedRows() {
+    const { atomicApplyClaims, intentApplyJournal, plugins } = tablesOf(harness.db)
+    return {
+      journals: await harness.db.select().from(intentApplyJournal),
+      claims: await harness.db.select().from(atomicApplyClaims),
+      plugins: await harness.db.select().from(plugins),
+    }
+  }
+
+  test('an apply that finished after recovery listed it keeps its plugin folder and its rows', async () => {
+    const input = environment()
+    const published = generation(input.pluginsDir)
+    const { id } = await journal({
+      state: 'prepared',
+      artifacts: [published.artifact],
+      fresh: true,
+    })
+    let finished: Awaited<ReturnType<typeof storedRows>> | undefined
+    const receipt = await compose(input, async () => {
+      await finishApply(id, published, 'complete')
+      finished = await storedRows()
+    }).converge({ intent: [] })
+    expect(readFileSync(published.entry, 'utf8')).toBe(pluginBytes)
+    expect(receipt).toEqual({ failed: 0, rolledForward: 0 })
+    expect(finished).toMatchObject({
+      journals: [{ id, state: 'committed', error: null }],
+      claims: [{ journalId: id, tailState: 'complete', leaseEpoch: 1 }],
+      plugins: [{ id: published.pluginId, cachedPath: published.entry }],
+    })
+    expect(await storedRows()).toEqual(finished!)
+  })
+
+  test('an apply that committed but did not publish after recovery listed it is rolled forward, not compensated', async () => {
+    const input = environment()
+    const published = generation(input.pluginsDir)
+    const { id } = await journal({
+      state: 'prepared',
+      artifacts: [published.artifact],
+      fresh: true,
+    })
+    const receipt = await compose(input, () => finishApply(id, published, 'pending')).converge({
+      intent: [],
+    })
+    expect(readFileSync(published.entry, 'utf8')).toBe(pluginBytes)
+    expect(receipt).toEqual({ failed: 0, rolledForward: 1 })
+    expect(await storedRows()).toMatchObject({
+      journals: [{ id, state: 'committed', error: null }],
+      claims: [{ journalId: id, tailState: 'complete', leaseEpoch: 2 }],
+      plugins: [{ id: published.pluginId, cachedPath: published.entry }],
+    })
+  })
 
   test('stale uncommitted generations are removed while active and fresh journals remain intact', async () => {
     const input = environment()

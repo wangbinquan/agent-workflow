@@ -21,6 +21,8 @@ export interface AtomicApplyPatch {
 export interface AtomicApplyJournal<Tx, Key, Insert, Row extends AtomicApplyRow = AtomicApplyRow> {
   transaction<T>(run: (tx: Tx) => Promise<T>): Promise<T>
   find(tx: Tx, key: Key): Promise<Row | undefined>
+  /** 按 id 读当前行（恢复接管 claim 之后重读用）；`find` 认的是场景的幂等键。 */
+  read(tx: Tx, id: string): Promise<Row | undefined>
   /** INSERT ON CONFLICT DO NOTHING；false 后由机制重读同一个幂等键。 */
   insert(
     tx: Tx,
@@ -117,19 +119,31 @@ export interface AtomicApplyClaims<Tx> {
     },
     now: number,
   ): Promise<boolean>
-  /** 恢复接管：只接管租约已过期或没有 claim 行（旧版本留下）的记录；成功时 lease_epoch + 1。 */
+  /**
+   * 恢复接管：只接管租约已过期或没有 claim 行（旧版本留下）的记录；成功时 lease_epoch + 1，返回接管那一刻的尾部状态（没有
+   * claim 行时为 `none`），不改它。返回 undefined = 他人持有未过期的 claim。
+   */
   takeOver(
     tx: Tx,
     claim: {
       readonly journalId: string
       readonly token: string
       readonly expiresAt: number
-      readonly tail: AtomicApplyTailState
     },
     now: number,
-  ): Promise<boolean>
+  ): Promise<{ readonly tailState: AtomicApplyTailState } | undefined>
   find(tx: Tx, journalId: string): Promise<AtomicApplyClaimRow | undefined>
 }
+
+/**
+ * 恢复接管的结果。`taken` 带着接管之后在同一事务里重读的 journal 行：恢复只按这一行选动作、取工件，不用列表里的那一行——
+ * 从列出到接管之间，写入可能已经做完。`held` = 他人持有未过期的 claim。`settled` = 无事可做（尾部已完成、写入者自己补偿并记为
+ * failed，或记录已不在），claim 行保持原样。
+ */
+export type AtomicApplyRecoveryClaim<Row extends AtomicApplyRow> =
+  | { readonly kind: 'taken'; readonly row: Row }
+  | { readonly kind: 'held' }
+  | { readonly kind: 'settled' }
 
 export interface AtomicApplyRecoveryScene<
   Key extends string = string,
@@ -138,14 +152,11 @@ export interface AtomicApplyRecoveryScene<
   readonly key: Key
   readonly now?: () => number
   list(): Promise<readonly Row[]>
-  /**
-   * RFC-401 T4：恢复先接管 claim 再执行效果。`taken` = 以 `token` 接管成功；`held` = 他人持有未过期的 claim；
-   * `complete` = committed 之后的尾部已完成，无事可做。
-   */
+  /** RFC-401 T4：恢复先接管 claim 再执行效果；`row` 是列表里的行，只用来指明是哪一条。 */
   claim(
     row: Row,
     claim: { readonly token: string; readonly expiresAt: number; readonly now: number },
-  ): Promise<'taken' | 'held' | 'complete'>
+  ): Promise<AtomicApplyRecoveryClaim<Row>>
   /** 以接管令牌为 fencing 的 journal 写回；`tail` 同时改 claim 的尾部状态，`release` 释放租约。 */
   compareAndSet(
     row: Row,
