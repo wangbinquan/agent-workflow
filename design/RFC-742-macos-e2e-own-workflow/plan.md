@@ -114,21 +114,38 @@ design §10 那张表，含文档检查的两份名单。两个新用例用 `bun
 
 ## 6. 验收清单
 
-- [ ] AC-1：每次推送与手动触发都有 `e2e-macos`；没有路径过滤与 PR；检查内容与今天相同。
-- [ ] AC-2：主 CI 没有 macOS 作业；Windows、Linux 仍必过。
-- [ ] AC-3：基线只认 macOS 作业真的成功。
-- [ ] AC-4：没跑成之后只推文档会补跑；通过之后只推文档会跳过。
-- [ ] AC-5：没有基线、查询出错、判断结果没传到时照跑。
-- [ ] AC-6：两种跳过的说明分得清，带基线。
-- [ ] AC-7：`evidence` 的三个退出码（程序出错是 2）与各种状态；不改动本机克隆。
-- [ ] AC-8：主 CI 的分档与查询不变。
-- [ ] AC-9：耗时统计对新旧运行都正确；macOS 耗时保留。
-- [ ] AC-10：没有证据不发布。
-- [ ] AC-11：两份规则一字不差，只改一份的推送自己就红；没有冲突的现行说法。
-- [ ] AC-12：每一项收缩都有用例。
-- [ ] AC-13：真实运行的证据，design §9 第 1～5 步有运行号。
-- [ ] 用户确认了 proposal §4.4 的 13 件。
-- [ ] 设计门与实现门的结论写进 design §11。
+2026-12-27 逐条核对。用例只写文件名，省去 `.test.ts`，没有写目录的都在 `BT` 下；它们随落地那次推送在主 CI 52158334986 里跑过并通过（`.github/scripts` 那一份主 CI 不跑，见 design §8.2；引用的那一条收口时在本机单独跑过，通过）。
+
+- [x] AC-1：每次推送与手动触发都有 `e2e-macos`；没有路径过滤与 PR；检查内容与今天相同。
+  用例：`rfc742-macos-e2e-workflow`“every push to main and a manual start trigger it, with no path filter and no pull request”“the macOS job still builds, smokes and runs the OS-core tier as it did in the main CI”。真实运行：2026-12-27 从落地到 `1aa5892c7` 的 6 次推送各有一次 `e2e-macos`，同一段时间手动触发 2 次（52164236299、52169811317）。2026-12-27 把 `c8b5683e0` 之前 `ci-work.yml` 里的作业与 `e2e-macos.yml` 的作业逐步比对：各 18 步，换掉 design §2.1 说的两类表达式之后没有差异，时限与环境变量也相同。
+- [x] AC-2：主 CI 没有 macOS 作业；Windows、Linux 仍必过。
+  用例：`rfc615-ci-calculation-admission`“the terminal gate neither names nor needs a macOS result, and still fails on every bad Windows result”“the actual required Bash script enforces exact standard-mode expectations…”（后一条逐个把该跑的作业换成没有跑，Linux 的在内）；`rfc690-ci-zero-loss-consolidation`“T3 (P0-6)…”（`ci-work.yml` 里没有一处 `macos-latest`）。真实运行：主 CI 52158334986 绿，30 个作业里没有 macOS。
+- [x] AC-3：基线只认 macOS 作业真的成功。
+  用例：`rfc742-macos-e2e-workflow`“a green run whose macOS job was skipped is neither a baseline nor evidence”，与“product change …, then documents only: runs, and there is no evidence”一组（没分到机器、用例失败、超时、被顶掉、判断作业失败）。真实运行：52167569049 的基线是真正通过的 52164236299，不是更近的、显示绿而被跳过的 52166785142。
+- [x] AC-4：没跑成之后只推文档会补跑；通过之后只推文档会跳过。
+  真实运行：52167569049（补跑）、52166785142（跳过），见 design §9 第 4、3 步。用例：`rfc742-macos-e2e-workflow`“product change passed, then documents only: skips on that pass…”与上一条那一组。
+- [x] AC-5：没有基线、查询出错、判断结果没传到时照跑。
+  用例：`rfc742-macos-e2e-workflow`“no run yet: runs, and there is no evidence”“a failing API or git means run for decide and "unknown" (2) for evidence”“a git that did not finish is an error, never a "no"”“every output has one name from the script to the macOS job, and a lost one means run”；条件在 `.github/workflows/e2e-macos.yml:70`。真实运行：52158334823 因没有基线而跑。
+- [x] AC-6：两种跳过的说明分得清，带基线。
+  用例：`rfc742-macos-e2e-workflow`“the two kinds of skip read differently, and both name the baseline”。真实运行看到的是“没有影响端到端的改动”这一种（52166785142）；“只有前端改动”那一种只由用例证明。
+- [x] AC-7：`evidence` 的三个退出码（程序出错是 2）与各种状态；不改动本机克隆。
+  用例：`rfc742-macos-e2e-workflow`“evidence exits 0, 1 or 2; a missing argument and an error of the program are 2, never 1”“the report names the state of each run, links it, and says how to get a pass”“evidence never fetches into the clone it reads”，以及起真实进程的“evidence exits 0 for a pass and 1 without one…”“evidence exits 2 when GitHub does not answer, and when git was killed”。真实的 GitHub 上看到过 1 与 0（design §9 第 2 步）。
+- [x] AC-8：主 CI 的分档与查询不变。
+  用例：`rfc627-ci-change-classification`“the main CI asks for its completed pushes under an unchanged address”“RFC-742: a git that did not finish gives the main CI the same answer as an exit code of 1”；这份文件原有的断言一行没有改（`c8b5683e0` 对它只加 92 行）。
+- [x] AC-9：耗时统计对新旧运行都正确；macOS 耗时保留。
+  用例：`rfc632-ci-parallel-and-acceleration`“RFC-742: a main CI run without a macOS job is recognised, and one job fewer is not”（旧形状在它前面的用例里）；`ci-e2e-timing-refresh`“4/0/2 (current) os-core CI refresh keeps every macOS weight of the base and rejects a macOS artifact”“4/1/2, the main CI with one macOS shard, is still read from the workflow of its commit”。真实运行：从落地到 `1aa5892c7` 的 6 次推送，主 CI 之后，“CI timing refresh”6 次都成功；其中没有“只改用例”或“只改前端”的推送，那两种只由用例证明（design §9 第 6 步）。
+- [x] AC-10：没有证据不发布。
+  用例：`rfc742-macos-e2e-workflow`“publishing waits for the evidence check, and nothing turns its exit code into a success”；`.github/scripts/release-upgrade.test.ts`“release re-runs have no public asset mutation before all upgrade gates pass”。`publish` 的依赖在 `.github/workflows/release.yml:230`。还没有真实的发版走过它（§7），按 proposal §7 末尾不挡收口。
+- [x] AC-11：两份规则一字不差，只改一份的推送自己就红；没有冲突的现行说法。
+  用例：`rfc742-oncall-rule-text`“CLAUDE.md and AGENTS.md carry the same item 4, with its five bullets and the evidence command”，它在文档检查里（`.github/workflows/ci.yml:137`），只改文档的推送也跑。2026-12-27 收口时把 §4.3 末尾的搜索重做一遍，36 处命中里没有与规则冲突的现行说法：其余是带日期的旧记录、已修好的条目、`docs/audit-backlog.md` 开头第 3 条已经说明以规则为准的旧词，和不是红格的待办。
+- [x] AC-12：每一项收缩都有用例。
+  对应关系在 design §8.2。L1：AC-2 的第一条；L2、L3：`rfc742-macos-e2e-workflow`“the main CI has no macOS job left to run”“a manual run always runs, passes like any other, and counts afterwards”，与 AC-1 的第一条；L4：AC-9 的“4/0/2 (current)…”；L5：AC-10 的两条。
+- [x] AC-13：真实运行的证据，design §9 第 1～5 步有运行号。
+  落地那次推送：主 CI 52158334986 绿、没有 macOS 作业；真正通过：52164236299、52169811317；没跑成之后只推文档仍判定要跑：52167240934 之后的 52167569049。
+- [x] 用户确认了 proposal §4.4 的 13 件。
+  用户 2026-12-25 答复「按建议落地」，记在 `STATE.md`“用户答复「按建议落地」”一条的第 2 件。
+- [x] 设计门与实现门的结论写进 design §11。
+  §11.1（2026-12-25）、§11.2（2026-12-27）。
 
 ## 7. 落地之后还开着什么
 
@@ -139,6 +156,11 @@ design §10 那张表，含文档检查的两份名单。两个新用例用 `bun
 1. `rfc398-rfc349-finalize` 挂满 180 秒（`docs/audit-backlog.md`“迁移层 rfc398-rfc349-finalize”一条）：12-18 与 12-23 各一次，同一种报错。`7ba9bd006` 加了诊断，原因仍未查明；再现时照那一条的读法看停在哪一步。
 2. 两条 macOS 夜跑：每次红先查清是没分到机器还是用例失败，后一类按上面的规则修。
 3. 其余登记过、还没有处置的偶发失败，以 `docs/audit-backlog.md` 为准。
+4. design §9 的第 6 步：“只改用例”或“只改前端”的推送之后，耗时统计工作流要成功。到 `1aa5892c7` 为止还没有遇到这两种推送，遇到之后把运行号补进那张表。
+5. 第一次真的经过 `macos-e2e-evidence` 那道检查的发版：核对它放行或拦下，与对同一个提交运行 `evidence` 的结果一致，运行号补在 design §9。最近一次发版是 v0.20.1（2026-12-04），在它加上之前。
+6. 规则原文有五处等用户定，各附建议，列在 `STATE.md` 本 RFC 那一条；定下之前按原文执行。
+7. 推送触发的 macOS 作业，开头几次没有一次跑成。2026-12-27 从落地到 `1aa5892c7`，推送触发 6 次：1 次按设计跳过；5 次判定要跑，其中 4 次排队约 15 分钟没分到机器，1 次由本会话为 design §9 第 4 步特意取消。同一段时间手动触发 2 次，都分到了机器并通过，从排队到开跑分别是 2 秒与约 5 分钟。
+   次数太少，看不出与触发方式有没有关系，原因没有查。往后若仍是这样，收口与发版的证据就主要靠手动触发。
 
 起草时列在这里、已经修好的：
 
