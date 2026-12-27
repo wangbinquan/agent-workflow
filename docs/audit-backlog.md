@@ -7259,3 +7259,11 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
 - **`e2e/task-wizard.spec.ts:88`（agent + scratch）**：主 CI run 52158334986（`54d843da3`）的 Linux 分片 2/4。任务做完之后核对分区导航排成一行：分组按钮与当前分组的子项，纵坐标应相差不超过 4 像素，得到 23.39（`:131`）。
   不归那次推送（`c8b5683e0` 与 `54d843da3`）：它没有改 `packages/frontend` 与 `e2e`。随后一次推送的 run 52159430005 里，同一分片第一次就通过。
 - **`e2e/mcp-runtime-playground.spec.ts:86`（offers both runtimes, remains usable at 390px …）**：`e2e-cross-os-nightly` run 52100580845（`b49cbec30`）的 Windows 分片 2/4。点“Test with runtime”15 秒超时（`:67`）；日志里按钮已找到，可见、可用、位置稳定，停在“scrolling into view if needed”。
+
+## RFC-681 的录制重放在主 CI 上红一次：场景里编的进程号，那台机器上恰好有真进程（2026-12-27 首见，用例助手自己的缺陷，同日已修复于 `d58f37b46`）
+
+- **看到的**：主 CI run 52188238593（`eb4389232`），Backend tests 分片 4/4。`rfc681-task-route-command-goldens.test.ts` 的 S01（sync with rollback and resume）与 S04（sync rollback reset missing）在 SQLite 上与录制不符，各差 `stepDetails` 一项摘要；同样的内容在本机通过。
+- **原因**：这两个场景给一次运行编了进程号 4242，却没有写明“结束它的进程树”会得到什么，录制助手就拿这个号去问真机器。那台机器上恰好有 4242 号进程，答的是“过了时间窗，不去动它”，录制里是“已经不在”。
+  在本机把助手的答复换成前者，算出的两组摘要与那次 CI 的逐字相同。产品没有错，那个进程也没有人碰过。
+- **处置**（做 RFC-294 的会话）：两个场景写明答复；有进程号而场景没有写明的，助手当场报错（`packages/backend/tests/helpers/taskRouteCommandGoldens.ts`）。姊妹助手 `taskResumeRetryGoldens.ts` 的场景本来就都写明了。
+- 同一次运行还红了分片 3/4 的 `rfc305-architecture-lock`，那是这次推送自己的：`1566dd5c1` 新增的 `packages/frontend/src/lib/show-and-focus.ts` 也从 `react-dom` 取东西，守卫只认门户那一份。守卫现在写明两份文件各取什么，同在 `d58f37b46`。
