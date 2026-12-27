@@ -203,12 +203,23 @@ export function GraphDesignWorkspace({
       await client.invalidateQueries({ queryKey: ['employee-case', caseId] })
     },
   })
+  // A dialog whose trigger is disabled while busy closes only after `perform` has
+  // resolved, never inside the operation: Dialog hands focus back exactly once.
+  // `command.isPending` cannot be the flag, because React Query reports the end
+  // through a timer that may fire after the caller's close has been rendered.
+  // `finally` queues "not busy" before the caller continues, so both are rendered
+  // in that order or together. A counter, because operations can overlap.
+  const [running, setRunning] = useState(0)
+  const busy = running > 0
   const perform = async (operation: () => Promise<unknown>) => {
+    setRunning((n) => n + 1)
     try {
       await command.mutateAsync(operation)
       return true
     } catch {
       return false
+    } finally {
+      setRunning((n) => n - 1)
     }
   }
   const save = async (next: GraphDesignDocument) =>
@@ -252,7 +263,6 @@ export function GraphDesignWorkspace({
     setAction(next)
     command.reset()
   }
-  const busy = command.isPending
   if (loadError && !data)
     return (
       <ErrorBanner
@@ -336,6 +346,9 @@ export function GraphDesignWorkspace({
     setEditing(true)
     command.reset()
   }
+  // The basis dialog can be left while its request runs; keep a newer selection.
+  const closeBasis = (requested: string | null) =>
+    setBasisId((shown) => (shown === requested ? null : shown))
   const canVerify = readyReview && review.data?.verification?.state === 'ready'
   const verifyChanged =
     !canVerify ||
@@ -343,19 +356,20 @@ export function GraphDesignWorkspace({
     verifyPlan.binding.implementationRoundRef !==
       review.data?.verification?.binding?.implementationRoundRef ||
     verifyPlan.binding.basisDigest !== review.data?.verification?.binding?.basisDigest
-  const verify = () =>
-    perform(async () => {
+  const verify = async () => {
+    const requested = await perform(async () => {
       await postRequest(
         base + '/verification-requests',
         byRequirement ? { binding: verifyPlan?.binding } : {},
       )
-      setVerifyPlan(undefined)
       setNotice(
         zh
           ? '已提交候选验证，可在执行进度中查看。'
           : 'Verification requested. Follow execution progress.',
       )
     })
+    if (requested) setVerifyPlan(undefined)
+  }
   const savePresentation = (next: NonNullable<typeof presentation>) =>
     perform(() =>
       api.put(`${base}/presentation`, {
@@ -434,7 +448,8 @@ export function GraphDesignWorkspace({
                     actions={actions}
                     onEdit={editCheck}
                     onRead={() => void review.refetch()}
-                    canVerify={actionEnabled && canVerify}
+                    // Without busy: the button stays in place, disabled, to get focus back.
+                    canVerify={canEdit && executionAvailable && canVerify}
                     onVerify={() => setVerifyPlan(review.data?.verification)}
                     onBasis={(value) => (value ? setBasisId(value) : openScope())}
                     submit={(path, input, saved) =>
@@ -1351,7 +1366,8 @@ export function GraphDesignWorkspace({
                             : 'Call started. Review and apply the resulting changes when ready.',
                         )
                       }
-                      setAction(null)
+                    }).then((ok) => {
+                      if (ok) setAction(null)
                     })
                   }
                 >
@@ -1493,7 +1509,8 @@ export function GraphDesignWorkspace({
                   !!missingCandidates.length ||
                   scopeRevision !== document.revision))
             }
-            onClick={() =>
+            onClick={() => {
+              let created: string | null = null
               void perform(async () => {
                 let expectedRevision = document.revision
                 const ids = checks
@@ -1514,10 +1531,14 @@ export function GraphDesignWorkspace({
                   `${base}/baseline-previews`,
                   { expectedRevision, includedElementIds: scopeIds },
                 )
-                setBasisId(result.basis.id)
+                created = result.basis.id
+              }).then((ok) => {
+                if (!ok) return
+                // One render: the basis dialog then remembers the scope trigger.
+                setBasisId(created)
                 setScopeOpen(false)
               })
-            }
+            }}
           >
             {zh ? '生成可审核预览' : 'Create reviewable preview'}
           </button>
@@ -1790,7 +1811,8 @@ export function GraphDesignWorkspace({
                       ? '审核请求已受理，请从当前任务打开人工审核。'
                       : 'Review requested. Open the human review from the current task.',
                   )
-                  setBasisId(null)
+                }).then((ok) => {
+                  if (ok) closeBasis(basisId)
                 })
               }
             >
@@ -1813,7 +1835,8 @@ export function GraphDesignWorkspace({
                       ? '实现请求已受理。代码和测试生成完成后将进入验证。'
                       : 'Implementation requested. Verification follows complete code and test generation.',
                   )
-                  setBasisId(null)
+                }).then((ok) => {
+                  if (ok) closeBasis(basisId)
                 })
               }
             >

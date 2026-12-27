@@ -411,6 +411,7 @@ const domIsolatedFiles = [
   'tests/repos-operations.test.tsx',
   'tests/rfc323-lane-adapter-binding-dialog.test.tsx',
   'tests/rfc372-mindmap-canvas.test.tsx',
+  'tests/rfc396-graph-dialog-focus-return.test.tsx',
   'tests/rfc396-graph-model-view.test.tsx',
   'tests/rfc396-graph-workspace.test.tsx',
   'tests/rfc630-observation-breakdown.test.tsx',
