@@ -7,7 +7,7 @@
 // until the 30-s staleTime elapses). A null token short-circuits the
 // fetch and returns null.
 
-import { useQuery, type QueryClient } from '@tanstack/react-query'
+import { useQuery, type QueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { useMemo, useSyncExternalStore } from 'react'
 import type {
   PatPublic,
@@ -17,6 +17,8 @@ import type {
   UserPublic,
 } from '@agent-workflow/shared'
 import { api } from '@/api/client'
+import { readEditedListsAgain } from '@/lib/edited-list'
+import { ACCESS_VERDICT_QUERY_KEYS } from '@/lib/query-keys'
 import { getAuthSessionRevision, getToken, subscribeAuth } from '@/stores/auth'
 
 export interface MeResponse {
@@ -82,22 +84,18 @@ export function meQueryOptions(token: string | null) {
   }
 }
 
-export function useActor() {
+/**
+ * What a page is told about `/me`: whether it has answered, and what. That it is being asked again is not part of it
+ * (see `actorInForce`), so no page can act on that.
+ */
+export type ActorAnswer = Pick<
+  UseQueryResult<MeResponse | null>,
+  'status' | 'data' | 'error' | 'isPending' | 'isLoading' | 'refetch'
+>
+
+export function useActor(): ActorAnswer {
   const token = useAuthTokenSnapshot()
   return useQuery<MeResponse | null>(meQueryOptions(token))
-}
-
-/**
- * Return the actor only while the token-scoped `/me` query is a settled,
- * successful snapshot. React Query deliberately retains successful data while
- * a background refetch is pending or has failed; authorization must never use
- * that retained payload as current authority.
- */
-export function currentActorAtRequest(client: QueryClient): MeResponse | null | undefined {
-  const key = meQueryOptions(getToken()).queryKey
-  const state = client.getQueryState(key)
-  if (state?.status !== 'success' || state.fetchStatus !== 'idle') return undefined
-  return client.getQueryData<MeResponse | null>(key)
 }
 
 function isUsableActor(value: unknown): value is MeResponse {
@@ -112,67 +110,89 @@ function isUsableActor(value: unknown): value is MeResponse {
   )
 }
 
-/** Final request-boundary permission check for detached/stale event handlers. */
+/**
+ * The account a page works with: the last answer of `/me`, if it was a usable account. Undefined until `/me` has
+ * answered once, after it failed, and for an account that is not active.
+ *
+ * That `/me` is being asked again changes nothing. It is asked again all the time (the answer is older than 30 s and
+ * something new reads it, `/ws/authority` reconnected), for tens to hundreds of milliseconds. A page that takes this
+ * for "no permission" closes the open dialog, turns the editor read-only and drops what is typed in that moment, and
+ * nobody is told (`tests/actor-in-force-source-guard.test.ts` keeps pages from it).
+ */
+export function actorInForce(
+  result: { readonly status: string; readonly data?: MeResponse | null } | null | undefined,
+): MeResponse | undefined {
+  return result?.status === 'success' && isUsableActor(result.data) ? result.data : undefined
+}
+
+export function useActorInForce(): MeResponse | undefined {
+  return actorInForce(useActor())
+}
+
+/** The same for a handler that may be older than the page it came from: it reads the cache, not what was rendered. */
+export function currentActorAtRequest(client: QueryClient): MeResponse | undefined {
+  const { queryKey } = meQueryOptions(getToken())
+  return actorInForce({
+    status: client.getQueryState(queryKey)?.status ?? 'pending',
+    data: client.getQueryData<MeResponse | null>(queryKey),
+  })
+}
+
+/** Permission check for a handler that may be older than the page it came from. */
 export function hasPermissionAtRequest(client: QueryClient, perm: Permission): boolean {
-  const actor = currentActorAtRequest(client)
-  return isUsableActor(actor) && actor.permissions.includes(perm)
-}
-
-export function usePermission(perm: Permission): boolean {
-  const actor = useActor()
-  // Fails closed on anything that is not a permission array: loading, logged
-  // out, a malformed/partial /me payload, or a refetch error all answer "no".
-  // React Query deliberately retains the last successful data after a
-  // background error; consulting data alone would keep stale write capability
-  // visible indefinitely while `/me` is failing.
-  if (actor.status !== 'success' || actor.fetchStatus !== 'idle' || !isUsableActor(actor.data)) {
-    return false
-  }
-  return actor.data.permissions.includes(perm)
-}
-
-/** Settled current-authority snapshot for permission-shaped presentation. */
-export function useCurrentPermissions(): ReadonlySet<Permission> {
-  const actor = useActor()
-  if (actor.status !== 'success' || actor.fetchStatus !== 'idle' || !isUsableActor(actor.data)) {
-    return new Set()
-  }
-  return new Set(actor.data.permissions)
-}
-
-export interface ResolvedPermissionSnapshot {
-  /** `/me` 至少成功解析过一次，且解析出的账号是可用的（active + 权限数组）。 */
-  readonly resolved: boolean
-  /** 末次成功解析出的权限集合；`resolved === false` 时恒为空集。 */
-  readonly permissions: ReadonlySet<Permission>
+  return currentActorAtRequest(client)?.permissions.includes(perm) ?? false
 }
 
 /**
- * 末次**已解析**的权限快照 —— 只给「呈现」用：页面骨架、tab 可见性、以及某条**已经
- * 在屏幕上**的路由要不要继续留着。
- *
- * 与 `useCurrentPermissions` 的唯一区别是**不看 `fetchStatus`**。为什么必须有这个区别
- * （2026-08-25 用户实测的严重体验问题）：`/me` 的后台 refetch 是家常便饭——`/ws/authority`
- * 每次物理重连都会失效它（hooks/useAuthoritySync.ts）、staleTime 30s 过后任何一个新挂载的
- * 观察者都会触发 `refetchOnMount`。把这几百毫秒当成「暂时无权限」的后果是：
- *   - AppShell 把整条已授权路由塞进 `<Activity mode="hidden">` 并把 `RoutePortalScope`
- *     关掉，于是**所有挂在 body 上的 portal（Dialog / Select 浮层）被整体摘除**；
- *   - tasks.detail 同时整页早退成 `<LoadingState>`，把面板连同它持有的 UI 状态一起卸掉。
- * 两者叠加 = 用户正开着的任务结构图弹窗，一有新任务 / event 就"页面闪一下然后弹窗没了"。
- * 一次例行续期不是「授权不明」，呈现面不该为它买单。
- *
- * **写权判定绝不能用它**：动作面继续走 `usePermission` / `hasPermissionAtRequest`
- * （refetch 期间一律 false），请求到了服务端还会再判一次。真正的"不明"——从未解析成功
- * （`status === 'pending'`）或解析失败（`status === 'error'`）——在这里同样返回
- * `resolved: false`，调用方照旧按失败处置。
+ * Before a request goes out: wait for the answer of `/me` that is on its way, then check. The request then neither
+ * leaves on the answer before it, nor is it refused because the page happens to ask in that moment.
  */
+export async function authoritySettled(client: QueryClient): Promise<void> {
+  const settled = () =>
+    client.getQueryState(meQueryOptions(getToken()).queryKey)?.fetchStatus !== 'fetching'
+  if (settled()) return
+  await new Promise<void>((resolve) => {
+    const unsubscribe = client.getQueryCache().subscribe(() => {
+      if (!settled()) return
+      unsubscribe()
+      resolve()
+    })
+  })
+}
+
+/** The grants of some resource have changed: ask again what the account may do with what is on the screen. */
+export function invalidateAccessVerdicts(client: QueryClient): void {
+  for (const queryKey of ACCESS_VERDICT_QUERY_KEYS) void client.invalidateQueries({ queryKey })
+}
+
+/**
+ * What the account may do has changed, or may have while nothing could tell us (the socket was down, the server closed
+ * it): ask for the account again, for what it may do with what is on the screen, and for the lists of grants and of
+ * members that are open in a dialog. Always all of it. The answers depend on the account's role as well as on the
+ * grants, and while a page stays open nothing else asks for them again.
+ */
+export function reconcileAuthority(client: QueryClient): void {
+  void client.invalidateQueries({ queryKey: ACTOR_QUERY_KEY })
+  invalidateAccessVerdicts(client)
+  readEditedListsAgain(client)
+}
+
+export function usePermission(perm: Permission): boolean {
+  return useActorInForce()?.permissions.includes(perm) ?? false
+}
+
+export interface ResolvedPermissionSnapshot {
+  /** Whether there is an account to answer for (see `actorInForce`). Without one, "no" is not a refusal yet. */
+  readonly resolved: boolean
+  /** Its permissions; empty while there is none. */
+  readonly permissions: ReadonlySet<Permission>
+}
+
+/** All permissions at once, for what depends on several of them. */
 export function useLastResolvedPermissions(): ResolvedPermissionSnapshot {
-  const actor = useActor()
-  const { status, data } = actor
-  return useMemo(() => {
-    if (status !== 'success' || !isUsableActor(data)) {
-      return { resolved: false, permissions: new Set<Permission>() }
-    }
-    return { resolved: true, permissions: new Set<Permission>(data.permissions) }
-  }, [status, data])
+  const actor = useActorInForce()
+  return useMemo(
+    () => ({ resolved: actor !== undefined, permissions: new Set<Permission>(actor?.permissions) }),
+    [actor],
+  )
 }

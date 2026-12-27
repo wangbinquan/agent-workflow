@@ -78,7 +78,7 @@ test('cached write/admin capability fails closed when /me refetch errors', async
   expect(retained).toEqual(actor)
 })
 
-test('cached capability fails closed for the entire background-refetch window', async () => {
+test('a capability stays while /me is asked for again: the last answer counts until the next is there', async () => {
   const actor = {
     user: {
       id: 'u-admin',
@@ -114,10 +114,10 @@ test('cached capability fails closed for the entire background-refetch window', 
       client.getQueryState(meQueryOptions('tok-permission-fail-closed').queryKey)?.fetchStatus,
     ).toBe('fetching'),
   )
-  expect(screen.getByTestId('permission').textContent).toBe('no')
-  expect(screen.getByTestId('admin').textContent).toBe('no')
-  expect(hasPermissionAtRequest(client, 'repos:create')).toBe(false)
-  expect(hasPermissionAtRequest(client, 'users:write')).toBe(false)
+  expect(screen.getByTestId('permission').textContent).toBe('yes')
+  expect(screen.getByTestId('admin').textContent).toBe('yes')
+  expect(hasPermissionAtRequest(client, 'repos:create')).toBe(true)
+  expect(hasPermissionAtRequest(client, 'users:write')).toBe(true)
 
   await act(async () => {
     resolveRefresh(json(actor))

@@ -33,6 +33,8 @@ const actorState = vi.hoisted(() => ({
   error: null as Error | null,
   fetchStatus: 'idle' as 'idle' | 'fetching',
   requestAllowed: true,
+  /** The answer that is on its way; a request waits for it before it is checked. */
+  answer: Promise.resolve(),
   refetch: vi.fn(),
 }))
 /** RFC-731: the one case below that needs the real changes panel turns this on. */
@@ -51,15 +53,14 @@ vi.mock('@/hooks/useActor', () => ({
   }),
   // RFC-222 — tasks.detail now gates its delete button on usePermission.
   usePermission: (perm: string) =>
-    actorState.error === null &&
-    actorState.fetchStatus === 'idle' &&
-    actorState.permissions.includes(perm),
+    actorState.error === null && actorState.permissions.includes(perm),
   // 2026-08-25 —— 呈现面读的「末次已解析」快照：与真实实现同形，只看解析成没成功，
   // 不看 fetchStatus（后台续期期间 react-query 保留上一份 data，权限集照旧）。
   useLastResolvedPermissions: () => ({
     resolved: actorState.error === null,
     permissions: new Set(actorState.error === null ? actorState.permissions : []),
   }),
+  authoritySettled: () => actorState.answer,
   hasPermissionAtRequest: (_client: unknown, perm: string) =>
     actorState.requestAllowed && actorState.permissions.includes(perm),
 }))
@@ -417,6 +418,7 @@ beforeEach(() => {
   actorState.error = null
   actorState.fetchStatus = 'idle'
   actorState.requestAllowed = true
+  actorState.answer = Promise.resolve()
   actorState.refetch.mockReset()
   changesPanel.real = false
   setBaseUrl('http://daemon.test')
@@ -464,8 +466,44 @@ describe('/tasks/$id rendered URL-backed panels', () => {
 
   // 2026-08-25 修正：**后台续期不是撤权**。此前 `fetching` 期间 `canDeleteTask` 翻假，
   // 打开着的确认弹窗被关掉、用户输了一半的任务名被清空——而一次 /me 续期在真实会话里
-  // 几秒就来一次。现在续期期间弹窗照旧留着，真正的把关仍在请求边界
-  // （hasPermissionAtRequest）：陈旧的确认点击一个 DELETE 都发不出去。
+  // 几秒就来一次。现在续期期间弹窗照旧留着，把关在请求边界：确认之后先等在途的那次答案
+  // （authoritySettled），再按它核对（hasPermissionAtRequest）——答案说没有权限，一个 DELETE 都不发。
+  test.each([
+    ['keeps the permission', true, 1],
+    ['takes it away', false, 0],
+  ] as const)(
+    'a delete confirmed while the account is asked for again waits for the answer, which %s',
+    async (_name, allowed, sent) => {
+      actorState.permissions = ['memory:read', 'tasks:delete']
+      const row = task('deletable', { name: 'Delete me', spaceKind: 'remote' })
+      const fetchSpy = installFetch((path) =>
+        path === '/api/tasks/deletable' ? json({ taskId: 'deletable' }) : undefined,
+      )
+      const deletes = () =>
+        fetchSpy.mock.calls.filter(
+          (call: [RequestInfo | URL, RequestInit?]) => call[1]?.method === 'DELETE',
+        )
+      renderTaskRoute('/tasks/deletable?tab=details', [row])
+      fireEvent.click(await screen.findByTestId('task-detail-delete'))
+      const dialog = await screen.findByRole('dialog', { name: 'Delete Delete me?' })
+      fireEvent.change(within(dialog).getByTestId('confirm-input'), {
+        target: { value: 'Delete me' },
+      })
+      let settle = (): void => {}
+      actorState.fetchStatus = 'fetching'
+      actorState.answer = new Promise<void>((resolve) => (settle = resolve))
+      await act(async () => {
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+      })
+      expect(deletes()).toHaveLength(0)
+
+      actorState.fetchStatus = 'idle'
+      actorState.requestAllowed = allowed
+      await act(async () => settle())
+      expect(deletes()).toHaveLength(sent)
+    },
+  )
+
   test('delete dialog survives a background refresh, closes on error, and stale confirms send zero DELETE', async () => {
     actorState.permissions = ['memory:read', 'tasks:delete']
     const row = task('deletable', { name: 'Delete me', spaceKind: 'remote' })

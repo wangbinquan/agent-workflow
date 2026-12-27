@@ -17,6 +17,7 @@ const sourceGuardFiles = [
   'src/features/tasks/__tests__/task-questions-overflow.test.ts',
   'src/features/tasks/__tests__/task-workflow-cell-overflow.test.ts',
   'tests/account-users-settings-table-shell.test.ts',
+  'tests/actor-in-force-source-guard.test.ts',
   'tests/agent-dep-detect.test.ts',
   'tests/agent-dep-merge.test.ts',
   'tests/agent-detail-runtime-roundtrip.test.ts',

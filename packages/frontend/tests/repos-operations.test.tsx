@@ -34,6 +34,7 @@ import {
   validateReposSearch,
 } from '../src/routes/repos'
 import { setBaseUrl, setToken } from '../src/stores/auth'
+import { accountWith } from './helpers/accountAnswer'
 
 function repo(id: string, overrides: Partial<CachedRepo> = {}): CachedRepo {
   return {
@@ -72,15 +73,13 @@ function installFetch(items: CachedRepo[]): RecordedCall[] {
         method === 'GET' &&
         parsed.searchParams.has('limit')
       const body = url.endsWith('/api/auth/me')
-        ? {
-            permissions: [
-              'repos:read',
-              'repos:create',
-              'repos:update',
-              'repos:delete',
-              'repos:execute',
-            ],
-          }
+        ? accountWith([
+            'repos:read',
+            'repos:create',
+            'repos:update',
+            'repos:delete',
+            'repos:execute',
+          ])
         : isPagedList
           ? {
               items: filterRepoOperations(items, {

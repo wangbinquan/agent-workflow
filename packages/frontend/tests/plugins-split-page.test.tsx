@@ -22,8 +22,13 @@ import {
   beginDeferredPackageCommit,
   beginUnknownPackageCommit,
 } from './resource-package-create-busy.helpers'
-import { fullAccessActorResponse, seedFullAccessActor } from './unexpectedNetwork'
+import {
+  fullAccessActorPayload,
+  fullAccessActorResponse,
+  seedFullAccessActor,
+} from './unexpectedNetwork'
 import '../src/i18n'
+import { askAccountAgain } from './helpers/accountAnswer'
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -408,6 +413,23 @@ describe('/plugins split page', () => {
     expect(writes.map((request) => request.method)).toEqual(['PUT', 'POST'])
     expect(writes[0]?.body).toMatchObject({ expectedConfigHash: 'a'.repeat(64) })
     expect(writes[1]?.body).toEqual({ expectedConfigHash: 'b'.repeat(64) })
+  })
+
+  // RES-43 in the e2e nightly: what was typed while the account was being asked for again never reached the draft,
+  // so leaving the page did not even warn about unsaved changes.
+  test('what is typed while the account is asked for again stays, and counts as unsaved', async () => {
+    await renderPlugins('/plugins/p1')
+    await waitFor(() => screen.getByRole('heading', { level: 2, name: 'my-plugin' }), {
+      onTimeout: onPluginRenderTimeout,
+    })
+    const spec = () => screen.getByLabelText(/^Spec/) as HTMLInputElement
+    const asked = await askAccountAgain(latestQueryClient!)
+    fireEvent.change(spec(), { target: { value: 'my-plugin@^2' } })
+    expect(spec().value).toBe('my-plugin@^2')
+    await asked.answer(fullAccessActorPayload())
+    expect(spec().value).toBe('my-plugin@^2')
+    fireEvent.click(screen.getByRole('tab', { name: 'Updates' }))
+    expect(screen.getByTestId('plugin-check-update').textContent).toBe('Save and check')
   })
 
   test('invalid draft returns to Config and performs zero save/check request', async () => {

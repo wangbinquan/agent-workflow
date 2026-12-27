@@ -22,6 +22,7 @@ import { api } from '../src/api/client'
 // The page owns URL-driven tabs, so its focused harness below clones the real
 // /repos route id instead of bypassing the TanStack router context.
 import { ReposRoute, validateReposSearch } from '../src/routes/repos'
+import { accountWith } from './helpers/accountAnswer'
 
 beforeEach(() => {
   setBaseUrl('http://daemon.test')
@@ -30,15 +31,13 @@ beforeEach(() => {
     (path: string) =>
       Promise.resolve(
         path === '/api/auth/me'
-          ? {
-              permissions: [
-                'repos:read',
-                'repos:create',
-                'repos:update',
-                'repos:delete',
-                'repos:execute',
-              ],
-            }
+          ? accountWith([
+              'repos:read',
+              'repos:create',
+              'repos:update',
+              'repos:delete',
+              'repos:execute',
+            ])
           : path === '/api/cached-repos'
             ? // RFC-311 T28:列表走分页封套(空库 facets 全 0)。
               {

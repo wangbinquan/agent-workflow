@@ -127,8 +127,9 @@ describe('buildTaskSyncRules — child-task list re-validation (RFC-245)', () =>
 // RFC-319 B81 —— 成员面板的编辑快照必须在这张表的失效面之外。
 //
 // TaskMembersPanel 把「管理会话仍有效」定义为它的 members query
-// `status === 'success' && fetchStatus === 'idle'`（与 AclPanel / useActor 同一条
-// 「后台 refetch 期间保留的数据不算当前授权」不变量）。它的 key 曾是
+// `status === 'success' && fetchStatus === 'idle'`（与 AclPanel 对自己那条查询同一条
+// 「后台 refetch 期间保留的数据不算当前授权」不变量；账号那条查询不按这条，见
+// `actorInForce`）。它的 key 曾是
 // ['tasks', id, 'members', rev] —— 恰好在 TASK_QUERY_KEYS.detail(id) 之下，而 detail(id)
 // 是这张表的 reconcileOnOpen 前缀、也是 task.status / task.done 等帧的失效键：任务在跑
 // 的几秒里每一帧都把打开着的面板打成 fetching ⇒ 草稿整体重置、Save 变灰、picker 的

@@ -19,6 +19,7 @@ import { MemoryDistillJobsTable } from '../src/components/memory/MemoryDistillJo
 import { meQueryOptions } from '../src/hooks/useActor'
 import { ExecutionStatusContext } from '../src/hooks/useExecutionAvailability'
 import '../src/i18n'
+import { accountWith, askAccountAgain } from './helpers/accountAnswer'
 
 function mkJob(overrides: Partial<MemoryDistillJob> = {}): MemoryDistillJob {
   return {
@@ -166,6 +167,22 @@ describe('MemoryDistillJobsTable row interactions (RFC-043)', () => {
       // POST was issued (state-changed) but path stays at /.
       expect(path).toBe('/')
     })
+  })
+
+  test('retry pressed while the account is asked for again waits for the answer, then posts once', async () => {
+    const { qc, fetchSpy } = await renderTable([mkJob({ status: 'failed' })], () => {})
+    const retries = () =>
+      fetchSpy.mock.calls.filter(
+        ([input, init]) =>
+          init?.method === 'POST' && input.toString().includes('/api/memory-distill-jobs/'),
+      )
+    await screen.findByTestId('distill-job-row-job-row-1-retry')
+    const asked = await askAccountAgain(qc)
+    fireEvent.click(screen.getByTestId('distill-job-row-job-row-1-retry'))
+    await act(async () => new Promise((later) => setTimeout(later, 20)))
+    expect(retries()).toHaveLength(0)
+    await asked.answer(accountWith(['memory-distill-jobs:manage']))
+    await waitFor(() => expect(retries()).toHaveLength(1))
   })
 
   test('an invoked connected stale retry handler sends zero POST after permission revocation', async () => {

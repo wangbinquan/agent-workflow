@@ -17,6 +17,7 @@ import { WebhookEndpointCard } from '../src/components/WebhookEndpointCard'
 import { meQueryOptions, type MeResponse } from '../src/hooks/useActor'
 import i18n from '../src/i18n'
 import { setBaseUrl, setToken } from '../src/stores/auth'
+import { askAccountAgain } from './helpers/accountAnswer'
 
 const copyText = vi.fn(async (_text: string) => {})
 
@@ -46,7 +47,6 @@ let endpoints: unknown[] = []
 let rotateCalls = 0
 let rotateFailuresRemaining = 0
 let createCalls = 0
-let meRefreshGate: ReturnType<typeof deferred<Response>> | null = null
 let rotateGate: ReturnType<typeof deferred<Response>> | null = null
 
 const GRANTED_USER_ACTOR: MeResponse = {
@@ -112,7 +112,6 @@ beforeEach(async () => {
   rotateCalls = 0
   rotateFailuresRemaining = 0
   createCalls = 0
-  meRefreshGate = null
   rotateGate = null
   copyText.mockClear()
   vi.stubGlobal(
@@ -125,7 +124,7 @@ beforeEach(async () => {
     const url = typeof input === 'string' ? input : (input as URL | Request).toString()
     const method = init?.method ?? 'GET'
     if (url.includes('/api/auth/me')) {
-      return meRefreshGate?.promise ?? jsonResponse(GRANTED_USER_ACTOR)
+      return jsonResponse(GRANTED_USER_ACTOR)
     }
     if (url.includes('/api/webhook-endpoints') && method === 'GET') {
       return jsonResponse(endpoints)
@@ -295,34 +294,55 @@ describe('RFC-257 · WebhookEndpointCard', () => {
     )
   })
 
-  test('cached management grant refetch fetching/error closes the draft and an invoked connected stale submit sends zero POST', async () => {
+  test('asking for the account again keeps the draft; a submit waits for the answer, then creates once', async () => {
+    const client = renderCard()
+    fireEvent.click(await screen.findByTestId('webhook-endpoint-add'))
+    fireEvent.change(await screen.findByTestId('webhook-endpoint-name'), {
+      target: { value: 'kept endpoint' },
+    })
+    const asked = await askAccountAgain(client)
+    expect((screen.getByTestId('webhook-endpoint-name') as HTMLInputElement).value).toBe(
+      'kept endpoint',
+    )
+    fireEvent.click(screen.getByTestId('webhook-endpoint-create-submit'))
+    await act(async () => new Promise((later) => setTimeout(later, 20)))
+    expect(createCalls).toBe(0)
+
+    await asked.answer(GRANTED_USER_ACTOR)
+    await waitFor(() => expect(createCalls).toBe(1))
+  })
+
+  test('an account that cannot be read again closes the draft, and the submit sends nothing', async () => {
     const client = renderCard()
     fireEvent.click(await screen.findByTestId('webhook-endpoint-add'))
     fireEvent.change(await screen.findByTestId('webhook-endpoint-name'), {
       target: { value: 'stale endpoint' },
     })
-    const staleSubmit = screen.getByTestId('webhook-endpoint-create-submit') as HTMLButtonElement
-    let invocations = 0
-    staleSubmit.addEventListener('click', () => {
-      invocations += 1
-    })
-    meRefreshGate = deferred<Response>()
-    let refresh!: Promise<void>
-    act(() => {
-      refresh = client.refetchQueries({ queryKey: meQueryOptions('tok').queryKey })
-      fireEvent.click(staleSubmit)
-    })
-    expect(invocations).toBe(1)
-    expect(createCalls).toBe(0)
+    const asked = await askAccountAgain(client)
+    fireEvent.click(screen.getByTestId('webhook-endpoint-create-submit'))
+    await asked.fail()
     await waitFor(() => expect(screen.queryByTestId('webhook-endpoint-create-dialog')).toBeNull())
-
-    await act(async () => {
-      meRefreshGate?.reject(new Error('me unavailable'))
-      await refresh
-    })
     expect(client.getQueryData(meQueryOptions('tok').queryKey)).toEqual(GRANTED_USER_ACTOR)
     expect(screen.queryByTestId('webhook-endpoint-add')).toBeNull()
     expect(createCalls).toBe(0)
+  })
+
+  test('a secret that arrives while the account is asked for again is still shown: it is shown only once', async () => {
+    const client = renderCard()
+    rotateGate = deferred<Response>()
+    fireEvent.click(await screen.findByTestId('webhook-endpoint-rotate-ep1'))
+    const dialog = await screen.findByRole('dialog', { name: 'Rotate this secret?' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Rotate secret' }))
+    await waitFor(() => expect(rotateCalls).toBe(1))
+
+    const asked = await askAccountAgain(client)
+    await act(async () => {
+      rotateGate?.resolve(jsonResponse({ ...LISTED, secret: 'the-only-look-at-it' }))
+      await rotateGate?.promise
+    })
+    await waitFor(() => expect(document.body.textContent).toContain('the-only-look-at-it'))
+    await asked.answer(GRANTED_USER_ACTOR)
+    expect(document.body.textContent).toContain('the-only-look-at-it')
   })
 
   test('late rotate response after downgrade never reaches DOM or MutationCache and never resurrects', async () => {

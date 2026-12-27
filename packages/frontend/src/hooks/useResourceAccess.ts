@@ -17,6 +17,10 @@
 // share one cache entry. The extra request is one GET on a page the actor is
 // already authorized to read.
 //
+// While the page stays open the verdict is asked for again when a grant changed, when the account did, and after every
+// reconnect (`invalidateAccessVerdicts` / `reconcileAuthority` in useActor.ts); the last one counts until the next one
+// is there.
+//
 // Unresolved is OPTIMISTIC, and that is a deliberate reversal of the first cut.
 //
 // Failing closed while the ACL is in flight reads safer, but it invents a
@@ -38,7 +42,8 @@
 import { useQuery } from '@tanstack/react-query'
 import type { ResourceAcl } from '@agent-workflow/shared'
 import { api } from '@/api/client'
-import { useActor, useAuthSessionRevision } from '@/hooks/useActor'
+import { useActorInForce, useAuthSessionRevision } from '@/hooks/useActor'
+import { RESOURCE_ACCESS_QUERY_KEY } from '@/lib/query-keys'
 
 export interface ResourceAccessState {
   /**
@@ -58,24 +63,19 @@ export interface ResourceAccessState {
  *        (a detail page mounts before its id resolves).
  */
 export function useResourceAccess(resourceBaseUrl: string | null): ResourceAccessState {
-  const actor = useActor()
+  const actor = useActorInForce()
   const authRevision = useAuthSessionRevision()
   const aclUrl = resourceBaseUrl === null ? null : `${resourceBaseUrl}/acl`
-  const actorSettled =
-    actor.status === 'success' &&
-    actor.fetchStatus === 'idle' &&
-    actor.data !== null &&
-    actor.data !== undefined
   // Single-user daemon mode (RFC-099 D19): there are no other principals, so
   // there is no ACL to consult and nothing to lock down. Matches AclPanel,
   // which hides itself entirely under the daemon token.
-  const isDaemon = actorSettled && actor.data?.source === 'daemon'
+  const isDaemon = actor?.source === 'daemon'
 
   const query = useQuery<ResourceAcl>({
     // 独立于 AclPanel 的 `['acl', …]`——见文件头注释。
-    queryKey: ['resource-access', aclUrl, authRevision] as const,
+    queryKey: [...RESOURCE_ACCESS_QUERY_KEY, aclUrl, authRevision] as const,
     queryFn: ({ signal }) => api.get(aclUrl as string, undefined, signal),
-    enabled: aclUrl !== null && actorSettled && !isDaemon,
+    enabled: aclUrl !== null && actor !== undefined && !isDaemon,
   })
 
   if (isDaemon) return { canEdit: true, canManage: true, isResolved: true }

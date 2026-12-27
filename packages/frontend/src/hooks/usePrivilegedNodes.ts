@@ -6,7 +6,7 @@
 // 判定逻辑抽成纯函数 `privilegedNodeAccessOf`，钩子只负责喂两个布尔值：这样分支
 // 全覆盖的测试不需要挂 QueryClientProvider。
 //
-// **失败关闭**：`usePermission` 在 /me 加载中或失败时返回 false，于是这里判成
+// **失败关闭**：/me 还没有答复过、或失败了，`usePermission` 返回 false，于是这里判成
 // 「无权限」——遮起来。路由守卫那边方向相反（/me 挂了就放行，真边界在后端），
 // 两处方向不同是刻意的：这里遮多了只是少看见几个字段，那里拦错了会把管理员挡在
 // 配置页外面。
@@ -26,7 +26,12 @@ import type {
   WorkflowDefinition,
 } from '@agent-workflow/shared'
 import type { PaletteItem } from '@/components/canvas/nodePalette'
-import { meQueryOptions, useAuthTokenSnapshot, type MeResponse } from '@/hooks/useActor'
+import {
+  actorInForce,
+  meQueryOptions,
+  useAuthTokenSnapshot,
+  type MeResponse,
+} from '@/hooks/useActor'
 
 /** 需要 `scripts:author` / `code-host-calls:author` 才能创作与查看的两类节点。 */
 export const PRIVILEGED_NODE_KINDS = {
@@ -102,7 +107,7 @@ function usePermissionsSnapshot(): readonly Permission[] {
   type Snapshot = {
     client: QueryClient | undefined
     token: string | null
-    result: Pick<QueryObserverResult<MeResponse | null>, 'data' | 'fetchStatus' | 'status'> | null
+    result: Pick<QueryObserverResult<MeResponse | null>, 'data' | 'status'> | null
   }
   const [snapshot, setSnapshot] = useState<Snapshot>(() => {
     if (client === undefined) return { client, token, result: null }
@@ -115,7 +120,6 @@ function usePermissionsSnapshot(): readonly Permission[] {
           ? null
           : {
               data: client.getQueryData<MeResponse | null>(options.queryKey),
-              fetchStatus: state.fetchStatus,
               status: state.status,
             },
     }
@@ -136,9 +140,7 @@ function usePermissionsSnapshot(): readonly Permission[] {
   // subscribe to the new cache entry. Tagging the snapshot identity prevents a
   // one-frame grant leak from the previous actor/client.
   if (snapshot.client !== client || snapshot.token !== token) return []
-  const result = snapshot.result
-  if (result?.status !== 'success' || result.fetchStatus !== 'idle') return []
-  return Array.isArray(result.data?.permissions) ? result.data.permissions : []
+  return actorInForce(snapshot.result)?.permissions ?? []
 }
 
 export function usePrivilegedNodes(): PrivilegedNodeAccess {

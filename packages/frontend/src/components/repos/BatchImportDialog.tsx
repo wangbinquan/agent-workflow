@@ -9,7 +9,11 @@
 // are now owned by the shared <Dialog>; this component owns just the body
 // (textarea + table) and renders an action footer.
 
-import type { BatchImportRow, BatchImportSnapshot } from '@agent-workflow/shared'
+import type {
+  BatchImportRow,
+  BatchImportSnapshot,
+  RepoImportWsMessage,
+} from '@agent-workflow/shared'
 import { WS_PATHS } from '@agent-workflow/shared'
 import { useQueryClient } from '@tanstack/react-query'
 import {
@@ -28,7 +32,7 @@ import { Dialog } from '@/components/Dialog'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { Field, TextArea, TextInput } from '@/components/Form'
 import { TableViewport } from '@/components/TableViewport'
-import { useAuthSessionRevision } from '@/hooks/useActor'
+import { authoritySettled, useAuthSessionRevision } from '@/hooks/useActor'
 import { useWebSocket } from '@/hooks/useWebSocket'
 import { getAuthSessionRevision } from '@/stores/auth'
 
@@ -46,6 +50,19 @@ interface BatchImportDialogProps {
 
 type View = 'input' | 'progress'
 
+/** The batch as it was read, and what the server has said about it since. */
+function afterFrame(batch: BatchImportSnapshot, frame: RepoImportWsMessage): BatchImportSnapshot {
+  if (frame.type === 'row.update') {
+    const rows = batch.rows.map((row) => (row.rowId === frame.row.rowId ? frame.row : row))
+    return { ...batch, rows }
+  }
+  if (frame.type !== 'batch.completed') return batch
+  return { ...batch, state: 'completed', completedAt: frame.completedAt }
+}
+
+const hasBecomeARepo = (row: BatchImportRow): boolean =>
+  row.status === 'done' && row.cachedRepoId !== null
+
 export function BatchImportDialog({
   open,
   onClose,
@@ -62,6 +79,10 @@ export function BatchImportDialog({
   const [view, setView] = useState<View>(activeBatchId !== null ? 'progress' : 'input')
   const [text, setText] = useState('')
   const [snapshot, setSnapshot] = useState<BatchImportSnapshot | null>(null)
+  const snapshotRef = useRef(snapshot)
+  snapshotRef.current = snapshot
+  /** What the socket has said since the read that is on its way was started; the answer may be older than that. */
+  const framesDuringReadRef = useRef<RepoImportWsMessage[] | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [editingRowId, setEditingRowId] = useState<string | null>(null)
@@ -119,10 +140,47 @@ export function BatchImportDialog({
     }
   }, [canAccessBatch, canExecute, onClose, open])
 
+  const readBatch = useCallback(
+    async (batchId: string): Promise<void> => {
+      const session = permissionSessionRef.current
+      const frames: RepoImportWsMessage[] = []
+      framesDuringReadRef.current = frames
+      // The dialog has gone on to something else, or has started a newer read.
+      const isOver = () =>
+        session !== permissionSessionRef.current ||
+        frames !== framesDuringReadRef.current ||
+        (!hasCurrentPermission('repos:create') && !hasCurrentPermission('repos:execute'))
+      try {
+        const answer = await api.get<BatchImportSnapshot>(
+          `/api/cached-repos/imports/${encodeURIComponent(batchId)}`,
+        )
+        if (isOver()) return
+        const batch = frames.reduce(afterFrame, answer)
+        const before = snapshotRef.current?.rows.filter(hasBecomeARepo).length ?? 0
+        setSnapshot(batch)
+        if (batch.rows.filter(hasBecomeARepo).length > before) {
+          void qc.invalidateQueries({ queryKey: ['cached-repos'] })
+        }
+      } catch (err) {
+        if (isOver()) return
+        if (err instanceof ApiError && err.status === 404) {
+          // Stale localStorage; reset to input view.
+          onActiveBatchIdChange(null)
+          setView('input')
+          setSnapshot(null)
+          return
+        }
+        setErrorMsg(describeApiError(err))
+      } finally {
+        if (frames === framesDuringReadRef.current) framesDuringReadRef.current = null
+      }
+    },
+    [hasCurrentPermission, onActiveBatchIdChange, qc],
+  )
+
   // Initial fetch when reopening with an active batchId.
   useEffect(() => {
     if (!open || !canAccessBatch) return
-    const session = permissionSessionRef.current
     setEditingRowId(null)
     setDraftUrl('')
     setRetryError(null)
@@ -132,34 +190,8 @@ export function BatchImportDialog({
       return
     }
     setView('progress')
-    api
-      .get<BatchImportSnapshot>(`/api/cached-repos/imports/${encodeURIComponent(activeBatchId)}`)
-      .then((snap) => {
-        if (
-          session !== permissionSessionRef.current ||
-          (!hasCurrentPermission('repos:create') && !hasCurrentPermission('repos:execute'))
-        ) {
-          return
-        }
-        setSnapshot(snap)
-      })
-      .catch((err) => {
-        if (
-          session !== permissionSessionRef.current ||
-          (!hasCurrentPermission('repos:create') && !hasCurrentPermission('repos:execute'))
-        ) {
-          return
-        }
-        if (err instanceof ApiError && err.status === 404) {
-          // Stale localStorage; reset to input view.
-          onActiveBatchIdChange(null)
-          setView('input')
-          setSnapshot(null)
-          return
-        }
-        setErrorMsg(describeApiError(err))
-      })
-  }, [activeBatchId, canAccessBatch, hasCurrentPermission, onActiveBatchIdChange, open])
+    void readBatch(activeBatchId)
+  }, [activeBatchId, canAccessBatch, open, readBatch])
 
   useEffect(() => {
     if (open && canCreate && view === 'input' && textareaRef.current) {
@@ -178,30 +210,11 @@ export function BatchImportDialog({
     (msg: unknown) => {
       if (!hasCurrentPermission('repos:create') && !hasCurrentPermission('repos:execute')) return
       if (msg === null || typeof msg !== 'object') return
-      const m = msg as { type?: string }
-      if (m.type === 'row.update') {
-        const row = (m as { row: BatchImportRow }).row
-        setSnapshot((prev) => {
-          if (prev === null) return prev
-          const idx = prev.rows.findIndex((r) => r.rowId === row.rowId)
-          if (idx === -1) return prev
-          const next = { ...prev, rows: prev.rows.slice() }
-          next.rows[idx] = row
-          return next
-        })
-        if (row.status === 'done' && row.cachedRepoId !== null) {
-          qc.invalidateQueries({ queryKey: ['cached-repos'] })
-        }
-      } else if (m.type === 'batch.completed') {
-        setSnapshot((prev) =>
-          prev === null
-            ? prev
-            : {
-                ...prev,
-                state: 'completed',
-                completedAt: (m as { completedAt: string }).completedAt,
-              },
-        )
+      const frame = msg as RepoImportWsMessage
+      framesDuringReadRef.current?.push(frame)
+      setSnapshot((prev) => (prev === null ? prev : afterFrame(prev, frame)))
+      if (frame.type === 'row.update' && hasBecomeARepo(frame.row)) {
+        void qc.invalidateQueries({ queryKey: ['cached-repos'] })
       }
     },
     [hasCurrentPermission, qc],
@@ -210,12 +223,17 @@ export function BatchImportDialog({
   // RFC-152 — the subscription path comes from the shared WS_PATHS constant
   // (double-ended single source; the backend registry's pathRe is
   // interlock-tested against it).
-  useWebSocket({
+  const { connectionEpoch } = useWebSocket({
     path:
       activeBatchId !== null && open && canAccessBatch ? WS_PATHS.repoImport(activeBatchId) : '',
     onMessage: onWsMessage,
     enabled: activeBatchId !== null && open && canAccessBatch,
   })
+  // What the server said while there was no connection it does not say again: read the batch after every open. What
+  // is typed for a row stays.
+  useEffect(() => {
+    if (connectionEpoch > 0 && activeBatchId !== null) void readBatch(activeBatchId)
+  }, [activeBatchId, connectionEpoch, readBatch])
 
   const parsedUrls = useMemo(() => parseTextarea(text), [text])
 
@@ -227,6 +245,8 @@ export function BatchImportDialog({
     setSubmitting(true)
     setErrorMsg(null)
     try {
+      await authoritySettled(qc)
+      if (session !== permissionSessionRef.current || !hasCurrentPermission('repos:create')) return
       const snap = await api.post<BatchImportSnapshot>('/api/cached-repos/batch-import', {
         urls: parsedUrls,
       })
@@ -294,6 +314,8 @@ export function BatchImportDialog({
     if (fromEditor) setRetryError(null)
     else setErrorMsg(null)
     try {
+      await authoritySettled(qc)
+      if (session !== permissionSessionRef.current || !hasCurrentPermission('repos:execute')) return
       const snap = await api.post<BatchImportSnapshot>(
         `/api/cached-repos/imports/${encodeURIComponent(
           batchId,

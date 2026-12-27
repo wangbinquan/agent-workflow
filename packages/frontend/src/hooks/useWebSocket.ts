@@ -15,7 +15,7 @@
 // listeners after JSON-parse; non-JSON frames are silently dropped.
 
 import { useEffect, useRef, useState } from 'react'
-import { ACTOR_QUERY_KEY } from '@/hooks/useActor'
+import { invalidateAccessVerdicts, reconcileAuthority } from '@/hooks/useActor'
 import { appQueryClient } from '@/lib/query-client'
 import {
   GATEWAY_SESSION_TOKEN,
@@ -213,14 +213,15 @@ function connect(conn: SharedConn): void {
       typeof msg === 'object' &&
       (msg as { type?: unknown }).type === 'authority.changed'
     ) {
-      void appQueryClient.invalidateQueries({ queryKey: ACTOR_QUERY_KEY })
+      reconcileAuthority(appQueryClient)
     }
-    // RFC-324 —— 某个资源的授权面变了：让页面持有的**授权判定**失效。整个
-    // `['resource-access']` 前缀一起失效是刻意的：一个会话同时持有的判定至多是屏幕上
-    // 那一两个，逐 id 精确失效要服务端算出"谁关心这一行"，那份账比它防的问题贵。
+    // RFC-324 —— 某个资源的授权面变了：让页面持有的**授权判定**失效（`ACCESS_VERDICT_QUERY_KEYS`）。
+    // 按前缀一起失效是刻意的：一个会话同时持有的判定至多是屏幕上那一两个，逐 id 精确失效要
+    // 服务端算出"谁关心这一行"，那份账比它防的问题贵。
     //
     // 这条帧是「降档后不刷新页面也切只读」的唯一信号：连接重扫只回答"这条连接还能不能
-    // 留着"，而 write → read 的人**仍然看得见**，重扫对他什么也不做。
+    // 留着"，而 write → read 的人**仍然看得见**，重扫对他什么也不做。帧丢了由重连补上
+    // （`reconcileAuthority`）。
     //
     // 刻意**不碰** `['acl', …]`（AclPanel 的编辑态快照）：owner 自己也会收到这一帧，
     // 而把面板正在编辑的那份快照打成 fetching 会绊倒它「管理会话是否仍有效」的守卫
@@ -230,17 +231,7 @@ function connect(conn: SharedConn): void {
       typeof msg === 'object' &&
       (msg as { type?: unknown }).type === 'resource-acl.changed'
     ) {
-      void appQueryClient.invalidateQueries({ queryKey: ['resource-access'] })
-      // RFC-330 —— 数字员工类型页的三张列表把档位（`access`）带在列表项上（一页
-      // 三列表 N 卡，逐卡 hook 太贵）；被降档的人不刷新页面也要收敛卡片控件，
-      // 所以这帧同时让三张列表重取。
-      for (const prefix of [
-        'digital-employee-tools',
-        'digital-employee-job-templates',
-        'digital-employees',
-      ]) {
-        void appQueryClient.invalidateQueries({ queryKey: [prefix] })
-      }
+      invalidateAccessVerdicts(appQueryClient)
     }
     // Snapshot so a listener that (un)subscribes mid-dispatch doesn't mutate
     // the live set; swallow listener throws so one bad subscriber can't
@@ -276,10 +267,10 @@ function connect(conn: SharedConn): void {
     // surfaces the login flow. connect() already no-ops on a null token, so
     // the scheduled reconnect below becomes a harmless 2s recheck.
     if (e?.code === WS_CLOSE_AUTH_REVOKED) clearToken()
-    // 权限被收回（而非凭据失效）：刷新 /me。关闭码是比控制帧更可靠的信道——
-    // 帧可能在背压下被丢，关闭码不会。
+    // 权限被收回（而非凭据失效）：重新问账号，连同它对屏幕上这个资源的档位。关闭码是比
+    // 控制帧更可靠的信道——帧可能在背压下被丢，关闭码不会。
     else if (e?.code === WS_CLOSE_NOT_VISIBLE) {
-      void appQueryClient.invalidateQueries({ queryKey: ACTOR_QUERY_KEY })
+      reconcileAuthority(appQueryClient)
     }
     scheduleReconnect(conn)
   })

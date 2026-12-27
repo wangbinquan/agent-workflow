@@ -357,6 +357,78 @@ describe('BatchImportDialog (RFC-033)', () => {
     })
   })
 
+  // The server says once what has changed. Before `/me` stopped switching everything off and on (tests/
+  // actor-in-force.test.tsx), a page that was connected again read the batch again by accident; without that, an
+  // import that finished while the connection was gone said "cloning" for good (review of that change, 2026-12-26).
+  describe('the connection of a running import', () => {
+    const cloning: BatchImportRow = { ...mkSnap().rows[0]!, status: 'cloning' }
+    const done: BatchImportRow = { ...cloning, status: 'done', cold: true, cachedRepoId: 'cr1' }
+    const batchWith = (...rows: BatchImportRow[]) => mkSnap({ rows })
+    const reads = () => (api.get as ReturnType<typeof vi.fn>).mock.calls.length
+    const statusOf = (rowId: string) =>
+      screen.getByTestId(`batch-import-row-${rowId}`).getAttribute('data-row-status')
+    const says = (event: 'open' | 'close' | 'message', what: unknown) =>
+      act(() => MockSocket.instances.at(-1)!.listeners[event]!.forEach((fn) => fn(what)))
+    const saysThat = (frame: object) => says('message', { data: JSON.stringify(frame) })
+
+    test('is back after a while: the batch is read again, and what is typed for a row stays', async () => {
+      const failed = failedRow('r2', 'https://h/b.git')
+      const read = (api.get as ReturnType<typeof vi.fn>).mockResolvedValue(
+        batchWith(cloning, failed),
+      )
+      const { qc } = renderDialog({ activeBatchId: 'b1' })
+      const listRead = vi.spyOn(qc, 'invalidateQueries')
+      await screen.findByTestId('batch-import-row-r1')
+      says('open', {})
+      await waitFor(() => expect(reads()).toBe(2))
+      fireEvent.click(screen.getByTestId('batch-import-edit-r2'))
+      fireEvent.change(await screen.findByTestId('batch-import-override-input'), {
+        target: { value: 'https://h/other.git' },
+      })
+
+      const before = MockSocket.instances.length
+      read.mockResolvedValue(batchWith(done, failed))
+      says('close', { code: 1006 })
+      await waitFor(() => expect(MockSocket.instances).toHaveLength(before + 1), { timeout: 5_000 })
+      expect(statusOf('r1')).toBe('cloning')
+      says('open', {})
+      await waitFor(() => expect(statusOf('r1')).toBe('done'))
+      expect((screen.getByTestId('batch-import-override-input') as HTMLInputElement).value).toBe(
+        'https://h/other.git',
+      )
+      // The new repository belongs into the list behind the dialog too.
+      expect(listRead).toHaveBeenCalledWith({ queryKey: ['cached-repos'] })
+    })
+
+    test('says something while the batch is being read: the answer may be older and does not take it back', async () => {
+      const answer = deferred<BatchImportSnapshot>()
+      ;(api.get as ReturnType<typeof vi.fn>)
+        .mockResolvedValueOnce(batchWith(cloning))
+        .mockReturnValueOnce(answer.promise)
+      renderDialog({ activeBatchId: 'b1' })
+      await screen.findByTestId('batch-import-row-r1')
+      says('open', {})
+      await waitFor(() => expect(reads()).toBe(2))
+      saysThat({ type: 'row.update', row: done })
+      await act(async () => answer.resolve(batchWith(cloning)))
+      expect(statusOf('r1')).toBe('done')
+    })
+
+    test('opens while the batch is being read: the read that was started last counts', async () => {
+      const answers = [deferred<BatchImportSnapshot>(), deferred<BatchImportSnapshot>()] as const
+      ;(api.get as ReturnType<typeof vi.fn>)
+        .mockReturnValueOnce(answers[0].promise)
+        .mockReturnValueOnce(answers[1].promise)
+      renderDialog({ activeBatchId: 'b1' })
+      await waitFor(() => expect(reads()).toBe(1))
+      says('open', {})
+      await waitFor(() => expect(reads()).toBe(2))
+      await act(async () => answers[1].resolve(batchWith(done)))
+      await act(async () => answers[0].resolve(batchWith(cloning)))
+      expect(statusOf('r1')).toBe('done')
+    })
+  })
+
   // RFC-370 §10 V17 — a hosted deployment verifies each remote and registers
   // it without cloning; the row must say so instead of claiming a clone.
   test('verified-only rows read "verified", never "cloned"', async () => {

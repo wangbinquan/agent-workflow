@@ -15,6 +15,7 @@ import {
 import type { MeResponse } from '../src/hooks/useActor'
 import i18n from '../src/i18n'
 import { setBaseUrl, setToken } from '../src/stores/auth'
+import { askAccountAgain } from './helpers/accountAnswer'
 
 function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -208,6 +209,28 @@ describe('RFC-315 event automation rule presentation permissions', () => {
     expect(screen.queryAllByRole('button', { name: 'Delete' })).toHaveLength(0)
     expect(document.body.textContent).toContain('mine rule')
     expect(document.body.textContent).toContain('other rule')
+  })
+
+  test('asking for the account again keeps an open rule; a switch flipped meanwhile waits for the answer', async () => {
+    const client = renderPanel()
+    fireEvent.click(await screen.findByTestId('event-response-rule-new'))
+    const dialog = screen.getByRole('dialog')
+    const kept = await askAccountAgain(client)
+    expect(dialog.isConnected).toBe(true)
+    await kept.answer(currentActor)
+    expect(dialog.isConnected).toBe(true)
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    const writes = () =>
+      vi.mocked(globalThis.fetch).mock.calls.filter(([, init]) => (init?.method ?? 'GET') !== 'GET')
+    const before = writes().length
+    const asked = await askAccountAgain(client)
+    fireEvent.click(screen.getByRole('checkbox'))
+    await act(async () => new Promise((later) => setTimeout(later, 20)))
+    expect(writes()).toHaveLength(before)
+    await asked.answer(currentActor)
+    await waitFor(() => expect(writes()).toHaveLength(before + 1))
   })
 
   test('authority withdrawal closes authoring and a later grant uses a fresh write generation', async () => {

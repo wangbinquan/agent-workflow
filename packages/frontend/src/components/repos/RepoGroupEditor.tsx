@@ -40,6 +40,7 @@ import { isRepoGroupPreviewPending } from '@/components/repos/repoGroupPreviewSt
 import { RepoTreeEditor, type RepoTreeNodeError } from '@/components/repos/RepoTreeEditor'
 import { Select } from '@/components/Select'
 import { UnsavedChangesGuard } from '@/components/split/UnsavedChangesGuard'
+import { authoritySettled } from '@/hooks/useActor'
 
 export interface RepoGroupEditorProps {
   open: boolean
@@ -240,6 +241,7 @@ export function RepoGroupEditor({
 
   const save = useMutation({
     mutationFn: async ({ nodes: submittedNodes, session }: RepoGroupSaveRequest) => {
+      await authoritySettled(qc)
       if (session !== editorSessionRef.current) throw new Error('repo editor session ended')
       if (!hasWritePermission()) throw new Error('repo write permission required')
       const body = { name, description, nodes: submittedNodes }

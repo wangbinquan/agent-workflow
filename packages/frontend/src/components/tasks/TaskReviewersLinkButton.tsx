@@ -12,7 +12,7 @@ export function TaskReviewersLinkButton({ taskId }: { taskId: string }) {
   const authRevision = useAuthSessionRevision()
   const human = actor.status === 'success' && actor.data !== null && actor.data?.source !== 'daemon'
   const members = useQuery<TaskMembers>({
-    queryKey: TASK_QUERY_KEYS.members(taskId, authRevision),
+    queryKey: TASK_QUERY_KEYS.membersPage(taskId, authRevision),
     queryFn: ({ signal }) =>
       api.get(`/api/tasks/${encodeURIComponent(taskId)}/members`, undefined, signal),
     enabled: human,

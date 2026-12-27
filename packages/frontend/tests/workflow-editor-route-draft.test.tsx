@@ -36,6 +36,7 @@ import type { WorkflowSyncFrame, WorkflowSyncOptions } from '@/hooks/useWorkflow
 import { setBaseUrl, setToken } from '@/stores/auth'
 import { WorkflowEditorLoaded } from '@/routes/workflows.edit'
 import { fullAccessActorPayload, seedFullAccessActor } from './unexpectedNetwork'
+import { askAccountAgain } from './helpers/accountAnswer'
 
 const syncHarness = vi.hoisted(
   (): {
@@ -430,6 +431,18 @@ describe('WorkflowEditorLoaded RFC-199 draft integration', () => {
 
     fireEvent.click(screen.getByTestId('workflow-undo'))
     expect(canvasHistoryHarness.restoreSelection).toHaveBeenCalledTimes(initialRestoreCalls + 1)
+  })
+
+  // The e2e nightly dragged a node into a container and the definition did not have it: the canvas change arrived
+  // while the account was being asked for again, and the page threw it away.
+  test('a canvas change made while the account is asked for again is kept', async () => {
+    const { qc } = renderEditor(detail())
+    await flushEffects()
+    const asked = await askAccountAgain(qc)
+    fireEvent.click(screen.getByTestId('canvas-change'))
+    expect(screen.getByTestId('canvas-input-count').textContent).toBe('1')
+    await asked.answer(fullAccessActorPayload())
+    expect(screen.getByTestId('canvas-input-count').textContent).toBe('1')
   })
 
   test('compact selection uses one inspector dialog and resize hands the same selection to a rail', async () => {

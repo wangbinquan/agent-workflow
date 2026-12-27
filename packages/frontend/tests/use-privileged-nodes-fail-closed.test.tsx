@@ -48,7 +48,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-test('cached privileged grants fail closed while /me is fetching and after retained-data error', async () => {
+test('privileged grants stay while /me is asked for again and end when it cannot be answered', async () => {
   let rejectRefresh!: (reason: unknown) => void
   vi.spyOn(globalThis, 'fetch').mockImplementation(
     () =>
@@ -72,7 +72,10 @@ test('cached privileged grants fail closed while /me is fetching and after retai
   act(() => {
     refresh = client.refetchQueries({ queryKey: meQueryOptions(TOKEN).queryKey })
   })
-  await waitFor(() => expect(screen.getByTestId('grants').textContent).toBe('no'))
+  await waitFor(() =>
+    expect(client.getQueryState(meQueryOptions(TOKEN).queryKey)?.fetchStatus).toBe('fetching'),
+  )
+  expect(screen.getByTestId('grants').textContent).toBe('yes')
   await act(async () => {
     rejectRefresh(new Error('me refresh failed'))
     await refresh
@@ -80,7 +83,7 @@ test('cached privileged grants fail closed while /me is fetching and after retai
   expect(client.getQueryData(meQueryOptions(TOKEN).queryKey)).toEqual(
     actor(['scripts:author', 'code-host-calls:author']),
   )
-  expect(screen.getByTestId('grants').textContent).toBe('no')
+  await waitFor(() => expect(screen.getByTestId('grants').textContent).toBe('no'))
 
   vi.mocked(globalThis.fetch).mockResolvedValue(
     new Response(JSON.stringify(actor(['scripts:author', 'code-host-calls:author'])), {

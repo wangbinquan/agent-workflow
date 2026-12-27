@@ -1,12 +1,12 @@
 import { useEffect } from 'react'
 import { WS_PATHS } from '@agent-workflow/shared'
-import { ACTOR_QUERY_KEY } from './useActor'
+import { reconcileAuthority } from './useActor'
 import { appQueryClient } from '@/lib/query-client'
 import { useWebSocket } from './useWebSocket'
 
 const ignoreProductFrame = (): void => {}
 
-/** Keep current-account capabilities fresh on every authenticated route.
+/** Keep what the account may do fresh on every authenticated route, on the open resource too.
  * Frames invalidate immediately; reconnects reconcile anything missed. */
 export function useAuthoritySync(): void {
   // Authority is app-wide and useWebSocket already routes authority.changed
@@ -19,6 +19,6 @@ export function useAuthoritySync(): void {
   })
   useEffect(() => {
     if (connectionState.connectionEpoch === 0) return
-    void appQueryClient.invalidateQueries({ queryKey: ACTOR_QUERY_KEY })
+    reconcileAuthority(appQueryClient)
   }, [connectionState.connectionEpoch])
 }

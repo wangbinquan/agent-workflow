@@ -26,6 +26,7 @@ import { Route as MemoryRoute } from '../src/routes/memory'
 import { clearToken, setBaseUrl, setToken } from '../src/stores/auth'
 import { installMockWebSocket } from './helpers/mockWebSocket'
 import { giveOwnRoutePath } from './helpers/ownRoutePath'
+import { askAccountAgain } from './helpers/accountAnswer'
 
 const userActor: MeResponse = {
   user: {
@@ -229,7 +230,12 @@ describe('/memory actor query continuity', () => {
 
     const router = renderMemory(client)
 
-    expect(await screen.findByTestId('memory-distill-jobs')).toBeTruthy()
+    const panel = await screen.findByTestId('memory-distill-jobs')
+    // On its way, the answer takes nothing away: the page used to turn into a loading screen here.
+    const asked = await askAccountAgain(client)
+    expect(panel.isConnected).toBe(true)
+    await asked.answer(distillManagerActor)
+    expect(panel.isConnected).toBe(true)
     await act(async () => {
       await client.refetchQueries({ queryKey: ['auth', 'me', 'tok'], exact: true })
     })

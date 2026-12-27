@@ -23,7 +23,12 @@ import { QueryState } from '@/components/QueryState'
 import { RelativeTime } from '@/components/RelativeTime'
 import { Segmented } from '@/components/Segmented'
 import { StatusChip } from '@/components/StatusChip'
-import { hasPermissionAtRequest, useAuthSessionRevision, usePermission } from '@/hooks/useActor'
+import {
+  authoritySettled,
+  hasPermissionAtRequest,
+  useAuthSessionRevision,
+  usePermission,
+} from '@/hooks/useActor'
 import { copyText } from '@/lib/clipboard'
 import { getAuthSessionRevision } from '@/stores/auth'
 import { isGatewayIdentity } from '@/stores/deployment'
@@ -93,6 +98,7 @@ export function WebhookEndpointCard({
       session,
       authRevision: requestAuthRevision,
     }: ManagementRequest<{ name: string; provider: Provider; protocol: 'http' | 'ssh' }>) => {
+      await authoritySettled(client)
       if (!requestIsCurrent(session, requestAuthRevision)) {
         throw new Error('Webhook endpoint management permission changed')
       }
@@ -126,6 +132,7 @@ export function WebhookEndpointCard({
       session,
       authRevision: requestAuthRevision,
     }: ManagementRequest<string>) => {
+      await authoritySettled(client)
       if (!requestIsCurrent(session, requestAuthRevision)) {
         throw new Error('Webhook endpoint management permission changed')
       }
@@ -147,11 +154,12 @@ export function WebhookEndpointCard({
     },
   })
   const toggle = useMutation({
-    mutationFn: ({
+    mutationFn: async ({
       input,
       session,
       authRevision: requestAuthRevision,
     }: ManagementRequest<{ id: string; enabled: boolean }>) => {
+      await authoritySettled(client)
       if (!requestIsCurrent(session, requestAuthRevision)) {
         throw new Error('Webhook endpoint management permission changed')
       }
@@ -169,11 +177,12 @@ export function WebhookEndpointCard({
     },
   })
   const remove = useMutation({
-    mutationFn: ({
+    mutationFn: async ({
       input: id,
       session,
       authRevision: requestAuthRevision,
     }: ManagementRequest<string>) => {
+      await authoritySettled(client)
       if (!requestIsCurrent(session, requestAuthRevision)) {
         throw new Error('Webhook endpoint management permission changed')
       }

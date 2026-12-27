@@ -82,8 +82,7 @@ function MemoryPage() {
   // RFC-305: every privileged surface keys off a concrete effective permission.
   const actor = useActor()
   const canManageDistillJobs = usePermission('memory-distill-jobs:manage')
-  const actorReady =
-    actor.status === 'success' && actor.fetchStatus === 'idle' && actor.data !== undefined
+  const actorReady = actor.status === 'success'
   const actorError = actor.error !== null && actor.error !== undefined
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
@@ -165,8 +164,6 @@ function MemoryPage() {
       {!actorReady ? (
         actorError ? (
           <ErrorBanner error={actor.error} onRetry={() => void actor.refetch()} />
-        ) : actor.isLoading || actor.fetchStatus !== 'idle' ? (
-          <LoadingState />
         ) : (
           <LoadingState />
         )

@@ -1151,8 +1151,8 @@ test('RFC-319 RES-X2: 技能 / MCP / 插件各自转让一次 —— 只有被�
       await expect(input).toBeVisible()
       await input.fill(heir.username)
       // WebKit nightly 40983789677 (macOS): once the confirm below stayed disabled for 15 s after
-      // this click, then passed on retry. Suspected product race, open in docs/audit-backlog.md:
-      // AclPanel ignores a picker change while its actor or ACL query is refetching.
+      // this click, then passed on retry. Suspected cause: AclPanel ignored a picker change while
+      // the account was being asked for again. It no longer does since 2026-12-26 (docs/audit-backlog.md).
       await aliceSide.page.getByTestId(`acl-transfer-option-${heir.username}`).click()
       await aliceSide.page.getByTestId('acl-transfer-confirm').click()
       await expect(

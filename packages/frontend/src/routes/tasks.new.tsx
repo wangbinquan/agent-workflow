@@ -355,7 +355,7 @@ function TaskCreationSharedSchemaContract(context: TaskCreationSharedSchemaContr
   // RFC-175: "relaunch" pre-fills from a terminal task (editScheduled wins if both).
   const isRelaunch = search.relaunchFrom !== undefined && !isEdit
   const missingCapabilityPermission =
-    actor.status === 'success' && actor.fetchStatus === 'idle'
+    actor.status === 'success'
       ? isEdit && !canReadScheduledTasks
         ? 'scheduled-tasks:read'
         : isEdit && !canUpdateScheduledTasks

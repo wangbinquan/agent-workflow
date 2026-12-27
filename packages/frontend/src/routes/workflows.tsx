@@ -73,7 +73,7 @@ function WorkflowsPage() {
   })
   const qc = useQueryClient()
   const actor = useActor()
-  const authoritySettled = actor.status === 'success' && actor.fetchStatus === 'idle'
+  const actorKnown = actor.status === 'success'
   const canCreate = usePermission('workflows:create')
   // RFC-151 PR-3 — shared list shell: query + owner lookup. The delete
   // mutation is unused here since RFC-191 (delete lives in the editor header).
@@ -132,7 +132,7 @@ function WorkflowsPage() {
     // Permission hooks fail closed while /api/auth/me is pending. Do not
     // consume a one-shot deep action during that transient state: doing so
     // would canonicalize the URL without ever opening the authorized dialog.
-    if (!authoritySettled) return
+    if (!actorKnown) return
     // The user has already left for another page: the request to create goes with them.
     if (leaving) return
     if (deepCreateConsumedRef.current) return
@@ -142,7 +142,7 @@ function WorkflowsPage() {
       search: (previous) => withoutWorkflowCreate(previous),
       replace: true,
     })
-  }, [authoritySettled, leaving, openCreate, routeNavigate, search.create])
+  }, [actorKnown, leaving, openCreate, routeNavigate, search.create])
 
   // Gallery items — updatedAt desc (freshest first). RFC-311 (C2): the list
   // API now sends a server-computed nodeCount instead of every definition.

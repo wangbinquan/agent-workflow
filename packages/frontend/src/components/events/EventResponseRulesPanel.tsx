@@ -34,7 +34,7 @@ import {
 import { Segmented } from '@/components/Segmented'
 import { Select } from '@/components/Select'
 import { StatusChip } from '@/components/StatusChip'
-import { currentActorAtRequest, useActor } from '@/hooks/useActor'
+import { authoritySettled, currentActorAtRequest, useActorInForce } from '@/hooks/useActor'
 import { useUserLookup } from '@/hooks/useUserLookup'
 import type { RuntimeTemplateAuthorityKey } from '@agent-workflow/shared'
 
@@ -323,11 +323,7 @@ export function EventResponseRulesPanel(props: {
   const { t } = useTranslation()
   const zh = props.language.startsWith('zh')
   const qc = useQueryClient()
-  const actorQuery = useActor()
-  const actor =
-    actorQuery.status === 'success' && actorQuery.fetchStatus === 'idle'
-      ? (actorQuery.data ?? undefined)
-      : undefined
+  const actor = useActorInForce()
   const canCreate = canCreateEventAutomationRule(actor)
   const eligibleEvents = useMemo(() => {
     const sourceOrder = new Map(
@@ -520,7 +516,8 @@ export function EventResponseRulesPanel(props: {
     )
   }
   const save = useMutation({
-    mutationFn: ({ input: value, session }: RuleRequest<RuleDraft>) => {
+    mutationFn: async ({ input: value, session }: RuleRequest<RuleDraft>) => {
+      await authoritySettled(qc)
       const permission =
         value.id === null
           ? ('event-automation-rules:create' as const)
@@ -563,7 +560,8 @@ export function EventResponseRulesPanel(props: {
     },
   })
   const toggle = useMutation({
-    mutationFn: ({ input: rule, session }: RuleRequest<EventResponseRule>) => {
+    mutationFn: async ({ input: rule, session }: RuleRequest<EventResponseRule>) => {
+      await authoritySettled(qc)
       if (!requestIsCurrent(session, 'event-automation-rules:update', rule.ownerUserId)) {
         throw new Error('Event automation rule write access ended')
       }
@@ -596,7 +594,8 @@ export function EventResponseRulesPanel(props: {
     },
   })
   const remove = useMutation({
-    mutationFn: ({ input, session }: RuleRequest<{ id: string; ownerUserId: string }>) => {
+    mutationFn: async ({ input, session }: RuleRequest<{ id: string; ownerUserId: string }>) => {
+      await authoritySettled(qc)
       if (!requestIsCurrent(session, 'event-automation-rules:delete', input.ownerUserId)) {
         throw new Error('Event automation rule write access ended')
       }

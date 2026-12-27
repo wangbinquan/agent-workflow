@@ -1,5 +1,6 @@
 // Task membership management follows the same live-authority/session invariant
-// as resource ACLs: downgrade, refetch and task identity changes end the draft.
+// as resource ACLs: a downgrade, a refetch of the members and a change of task end the draft. Asking for the
+// account again does not.
 
 import type { TaskMembers, UserPublic } from '@agent-workflow/shared'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -11,6 +12,8 @@ import { meQueryOptions, type MeResponse } from '../src/hooks/useActor'
 import i18n from '../src/i18n'
 import { getAuthSessionRevision, setToken } from '../src/stores/auth'
 import { TASK_QUERY_KEYS } from '../src/lib/query-keys'
+import { accountWith, askAccountAgain } from './helpers/accountAnswer'
+import { browserComesBackOnline } from './helpers/browserOnline'
 
 let mockedGet: MockInstance<typeof api.get>
 let mockedPut: MockInstance<typeof api.put>
@@ -221,6 +224,57 @@ describe('TaskMembersPanel manage-session loss', () => {
     })
     expect(client.getQueryData(membersKey('a'))).toEqual({ ...denied, canManage: true })
     expect(restored.disabled).toBe(true)
+  })
+
+  test('asking for the account again keeps the draft; Save waits for the answer and then writes once', async () => {
+    installReads({ a: members('a') })
+    mockedPut.mockResolvedValue(members('a', { members: [] }))
+    const { client } = renderPanel()
+    fireEvent.click(await screen.findByTestId('members-users-remove-bob'))
+
+    const asked = await askAccountAgain(client)
+    const save = screen.getByTestId('members-save') as HTMLButtonElement
+    expect(save.disabled).toBe(false)
+    expect(screen.queryByTestId('members-users-remove-bob')).toBeNull()
+    fireEvent.click(save)
+    await act(async () => new Promise((later) => setTimeout(later, 20)))
+    expect(mockedPut).not.toHaveBeenCalled()
+
+    await asked.answer(accountWith([]))
+    await waitFor(() => expect(mockedPut).toHaveBeenCalledTimes(1))
+  })
+
+  test('the browser coming back online takes no new snapshot, so the draft stays', async () => {
+    installReads({ a: members('a') })
+    const { client } = renderPanel()
+    fireEvent.click(await screen.findByTestId('members-users-remove-bob'))
+    const reads = () => mockedGet.mock.calls.filter(([path]) => path.endsWith('/members')).length
+    const before = reads()
+    // The snapshot is older than a few seconds, as it is for anybody who is typing.
+    await act(async () =>
+      client.invalidateQueries({ queryKey: membersKey('a'), refetchType: 'none' }),
+    )
+
+    await browserComesBackOnline()
+    expect(reads()).toBe(before)
+    expect(screen.queryByTestId('members-users-remove-bob')).toBeNull()
+    expect((screen.getByTestId('members-save') as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  test('a panel that never got its first snapshot asks for it when the browser is back online', async () => {
+    installReads({ a: members('a') })
+    const answer = mockedGet.getMockImplementation()!
+    let refused = false
+    mockedGet.mockImplementation(((path: string) => {
+      if (!path.endsWith('/members') || refused) return answer(path)
+      refused = true
+      return Promise.reject(new Error('no connection'))
+    }) as never)
+    const { client } = renderPanel()
+    await waitFor(() => expect(client.getQueryState(membersKey('a'))?.status).toBe('error'))
+
+    await browserComesBackOnline()
+    expect(await screen.findByTestId('members-users-remove-bob')).toBeTruthy()
   })
 
   test('switching to a cached sibling task clears the old draft and old URL is never written', async () => {

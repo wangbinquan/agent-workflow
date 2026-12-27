@@ -51,8 +51,13 @@ import {
 import { setBaseUrl, setToken } from '../src/stores/auth'
 import { zhCN } from '../src/i18n/zh-CN'
 import { enUS } from '../src/i18n/en-US'
-import { fullAccessActorResponse, seedFullAccessActor } from './unexpectedNetwork'
+import {
+  fullAccessActorPayload,
+  fullAccessActorResponse,
+  seedFullAccessActor,
+} from './unexpectedNetwork'
 import '../src/i18n'
+import { askAccountAgain } from './helpers/accountAnswer'
 
 const TEST_DIR = path.dirname(fileURLToPath(import.meta.url))
 const FRONTEND_SRC = resolve(TEST_DIR, '..', 'src')
@@ -380,6 +385,14 @@ async function flushDebounceAction(action: () => void, ms = 1_100): Promise<void
     vi.useRealTimers()
   }
   await Promise.resolve()
+}
+
+/**
+ * Make an edit whose autosave never comes: its timer starts on the held clock, which is then dropped.
+ * For a test that needs the draft to stay unsaved while it does other things, however slow the machine is.
+ */
+async function editWithoutAutosave(action: () => void): Promise<void> {
+  await flushDebounceAction(action, 0)
 }
 
 async function waitForPut(
@@ -817,7 +830,9 @@ describe('/workgroups/$id — config editing', () => {
     const instructions = (await screen.findByTestId(
       'workgroup-field-instructions',
     )) as HTMLTextAreaElement
-    fireEvent.change(instructions, { target: { value: 'local unsaved instructions' } })
+    await editWithoutAutosave(() => {
+      fireEvent.change(instructions, { target: { value: 'local unsaved instructions' } })
+    })
 
     state.failDetail = true
     await qc.refetchQueries({ queryKey: ['workgroups', 'wg_review-squad'], exact: true })
@@ -1204,6 +1219,27 @@ describe('/workgroups/$id — member gallery + context panel (RFC-168)', () => {
         roleDesc: '',
       },
     ])
+  })
+
+  // WG-10 in the e2e nightly: the agent was picked while the account was being asked for again, the panel turned
+  // read-only and emptied itself, and the alias stayed blank.
+  test('a member half added while the account is asked for again stays in the panel', async () => {
+    const state = { workgroups: [wg('review-squad')], calls: [] as Recorded['calls'] }
+    installFetch(state)
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    await renderPage('/workgroups/wg_review-squad', client)
+    fireEvent.click(await screen.findByTestId('workgroup-add-agent-member'))
+    await screen.findByTestId('workgroup-panel-add')
+
+    const asked = await askAccountAgain(client)
+    await pickAgent('reviewer')
+    const alias = () => screen.getByTestId('workgroup-member-displayname-input') as HTMLInputElement
+    expect(alias().value).toBe('reviewer')
+    await asked.answer(fullAccessActorPayload())
+    expect(alias().value).toBe('reviewer')
+    fireEvent.click(screen.getByTestId('workgroup-add-agent-confirm'))
+    const put = await waitForPut(state)
+    expect(savedSnapshot(put).members.map((member) => member.displayName)).toContain('reviewer')
   })
 
   test('duplicate alias in the add panel blocks the confirm with an inline error', async () => {

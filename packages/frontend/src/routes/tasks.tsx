@@ -55,7 +55,7 @@ import { StatusChip } from '@/components/StatusChip'
 import { TaskStatusChip } from '@/components/TaskStatusChip'
 import { TASK_ICON } from '@/components/icons/resourceIcons'
 import { localized } from '@/components/digital-employees/types'
-import { useActor, useCurrentPermissions, usePermission } from '@/hooks/useActor'
+import { actorInForce, useActor, useLastResolvedPermissions, usePermission } from '@/hooks/useActor'
 import { useNowTick } from '@/hooks/useNowTick'
 import { useTaskOperationsPage } from '@/hooks/useTaskOperationsPage'
 import { useTaskOperationsSync } from '@/hooks/useTaskOperationsSync'
@@ -204,20 +204,16 @@ function TasksPage() {
     [routeSearch],
   )
   const actor = useActor()
-  const permissions = useCurrentPermissions()
+  const { permissions } = useLastResolvedPermissions()
   const canReadAll = usePermission('tasks:read:all')
-  const actorReady =
-    actor.status === 'success' &&
-    actor.fetchStatus === 'idle' &&
-    actor.data !== undefined &&
-    actor.data !== null
+  const actorReady = actorInForce(actor) !== undefined
   const defaultScope: TaskListScope = canReadAll ? 'all' : 'mine'
   const effectiveScope: TaskListScope =
     search.scope === 'all' && !canReadAll ? 'mine' : (search.scope ?? defaultScope)
   const selectedSource = search.type === undefined ? null : taskSourceRegistration(search.type)
 
   useEffect(() => {
-    if (ownHref === null || !actorReady || actor.data === null) return
+    if (ownHref === null || !actorReady) return
     const hrefSearch = taskSearchFromHref(ownHref)
     const canonical: TasksSearch = {
       ...hrefSearch,
@@ -233,7 +229,7 @@ function TasksPage() {
         replace: true,
       })
     }
-  }, [actor.data, actorReady, canReadAll, defaultScope, navigate, ownHref])
+  }, [actorReady, canReadAll, defaultScope, navigate, ownHref])
 
   const statuses = useMemo(
     () => (search.statuses === undefined ? [] : (parseTaskStatusList(search.statuses) ?? [])),

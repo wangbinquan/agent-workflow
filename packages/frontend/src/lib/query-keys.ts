@@ -9,6 +9,23 @@
 
 import type { QueryKey } from '@tanstack/react-query'
 
+/** Prefix of every answer to "what may I do with this resource?" (`useResourceAccess`). */
+export const RESOURCE_ACCESS_QUERY_KEY = ['resource-access'] as const
+
+/**
+ * The answers that say what the account may do with a resource: on their own, together with the members of a task or of
+ * a case, or on every item of a list (the three lists of a digital employee type carry `access` per card, RFC-330 — a
+ * question per card would be too many).
+ */
+export const ACCESS_VERDICT_QUERY_KEYS: readonly QueryKey[] = [
+  RESOURCE_ACCESS_QUERY_KEY,
+  ['task-members-page'],
+  ['employee-case-members-page'],
+  ['digital-employee-tools'],
+  ['digital-employee-job-templates'],
+  ['digital-employees'],
+]
+
 export const TASK_QUERY_KEYS = {
   /** 全家族根前缀（tasks 列表页 + 列表面 WS 规则的全量失效键）。 */
   root: (): QueryKey => ['tasks'],
@@ -23,7 +40,7 @@ export const TASK_QUERY_KEYS = {
   /**
    * 成员面板（TaskMembersPanel）的**编辑快照**。刻意不在 `['tasks', taskId]` 之下：
    * 面板把「管理会话仍有效」定义为这个 query `status === 'success' && fetchStatus === 'idle'`
-   * （沿用 AclPanel / useActor 的「后台 refetch 期间保留的数据不算当前授权」不变量），
+   * （AclPanel 对自己的 ACL 查询也是这条规则；账号那份查询不看 fetchStatus，见 `actorInForce`），
    * 于是任何把它打成 fetching 的失效都会被当成「失去管理权」——草稿整体重置、Save 变灰、
    * UserPicker 的 onChange 静默丢弃选择。而 `['tasks', taskId]` 是 useTaskSync 的
    * reconcile 前缀（每次 WS 建连 + 每一帧 task.status / task.done / review / clarify 都会
@@ -34,6 +51,16 @@ export const TASK_QUERY_KEYS = {
    */
   members: (taskId: string | null, authRevision: number): QueryKey => [
     'task-members',
+    taskId,
+    authRevision,
+  ],
+  /**
+   * 同一份成员，给**只读它**的地方（任务页的「评审人」入口、评审人页）。与上面的编辑快照分开，和案例页的
+   * `CASE_MEMBERS_PAGE_QUERY_KEY` 是同一条规则：这一份随时可以重取，快照上面压着草稿，不行。两处共用一个
+   * key 时，浏览器恢复联网会因为这边的重取把打开着的成员弹窗里的改动冲掉。
+   */
+  membersPage: (taskId: string | null, authRevision: number): QueryKey => [
+    'task-members-page',
     taskId,
     authRevision,
   ],

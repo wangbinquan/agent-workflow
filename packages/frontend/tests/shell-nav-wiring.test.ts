@@ -33,7 +33,7 @@ describe('RFC-032 shell wiring — extracted components retain the grouped navig
   test('ShellNavigation maps NAV_GROUPS through the real NavGroup component', () => {
     expect(shellNavigationTsx).toMatch(/from '\.\/NavGroup'/)
     expect(shellNavigationTsx).toMatch(/NAV_GROUPS\.map/)
-    expect(shellNavigationTsx).not.toMatch(/useCurrentPermissions|navGroupsForPermissions/)
+    expect(shellNavigationTsx).not.toMatch(/hooks\/useActor|navGroupsForPermissions/)
     expect(shellNavigationTsx).toMatch(/<NavGroup\s/)
     expect(shellNavigationTsx).toMatch(/<ResourceIcon name="home"/)
     expect(navGroupTsx).toMatch(/<ResourceIcon name=\{item\.icon\}/)

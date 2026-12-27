@@ -1,4 +1,4 @@
-import type { CachedRepo, Permission, RepoGroup } from '@agent-workflow/shared'
+import type { BatchImportSnapshot, CachedRepo, Permission, RepoGroup } from '@agent-workflow/shared'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
   Outlet,
@@ -12,9 +12,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import '../src/i18n'
-import { ACTOR_QUERY_KEY } from '../src/hooks/useActor'
-import { ReposRoute, hasRepoPermissionAtRequest, validateReposSearch } from '../src/routes/repos'
+import { ACTOR_QUERY_KEY, hasPermissionAtRequest } from '../src/hooks/useActor'
+import { ReposRoute, validateReposSearch } from '../src/routes/repos'
 import { setBaseUrl, setToken } from '../src/stores/auth'
+import { accountWith, askAccountAgain } from './helpers/accountAnswer'
+import { installMockWebSocket } from './helpers/mockWebSocket'
 
 const cachedRepo: CachedRepo = {
   id: 'repo-1',
@@ -52,13 +54,37 @@ interface RecordedCall {
 }
 
 interface FetchControl {
-  nextAuthResponse?: Promise<Response>
   groupDeleteResponses?: Array<Response | Promise<Response>>
+  /** The repositories of the list, instead of the one above. */
+  repos?: readonly CachedRepo[]
+  /** The answers to their deletion, by id. */
+  repoDeleteResponses?: Readonly<Record<string, Promise<Response>>>
 }
 
-function actorPayload(permissions: readonly Permission[]) {
-  return { permissions: [...permissions] }
+const importBatch: BatchImportSnapshot = {
+  batchId: 'batch-1',
+  state: 'completed',
+  createdAt: '2026-08-01T00:00:00.000Z',
+  completedAt: '2026-08-01T00:00:01.000Z',
+  rows: [
+    {
+      rowId: 'row-1',
+      inputUrl: 'https://example.test/org/new.git',
+      inputUrlRedacted: 'https://example.test/org/new.git',
+      status: 'failed',
+      cold: null,
+      fetchOk: null,
+      cachedRepoId: null,
+      errorCode: 'clone_failed',
+      message: 'clone failed',
+      queuedAt: '2026-08-01T00:00:00.000Z',
+      startedAt: null,
+      finishedAt: '2026-08-01T00:00:01.000Z',
+    },
+  ],
 }
+
+const actorPayload = accountWith
 
 function deferred<T>(): {
   promise: Promise<T>
@@ -85,11 +111,6 @@ function installFetch(
       const method = (init?.method ?? 'GET').toUpperCase()
       calls.push({ pathname: url.pathname, search: url.search, method })
 
-      if (url.pathname === '/api/auth/me' && control.nextAuthResponse !== undefined) {
-        const response = control.nextAuthResponse
-        control.nextAuthResponse = undefined
-        return await response
-      }
       if (
         url.pathname === '/api/repo-groups/group-1' &&
         method === 'DELETE' &&
@@ -97,19 +118,24 @@ function installFetch(
       ) {
         return await control.groupDeleteResponses!.shift()!
       }
+      const deletion = control.repoDeleteResponses?.[url.pathname.replace('/api/cached-repos/', '')]
+      if (method === 'DELETE' && deletion !== undefined) return await deletion
 
       let body: unknown = { ok: true }
       if (url.pathname === '/api/auth/me') {
         body = permissions === null ? { source: 'session' } : actorPayload(permissions)
       } else if (url.pathname === '/api/cached-repos' && method === 'GET') {
         // RFC-311 T28:带 limit = 分页封套;无参 = 旧全量形状(C7)。
+        const items = control.repos ?? [cachedRepo]
         body = url.searchParams.has('limit')
           ? {
-              items: [cachedRepo],
+              items,
               nextCursor: null,
               facets: { all: 1, referenced: 1, attention: 0, unused: 0 },
             }
-          : { items: [cachedRepo] }
+          : { items }
+      } else if (/^\/api\/cached-repos\/(batch-import$|imports\/)/.test(url.pathname)) {
+        body = importBatch
       } else if (url.pathname === '/api/repo-groups' && method === 'GET') {
         body = { items: [repoGroup] }
       } else if (url.pathname.endsWith('/layout')) {
@@ -202,44 +228,140 @@ describe('/repos permission matrix', () => {
     expect(calls.filter((call) => call.method !== 'GET')).toEqual([])
   })
 
-  test('cached permissions fail closed while /me refetches and after that refetch errors', async () => {
+  test('asking for the account again keeps the actions; a click made meanwhile waits for the answer', async () => {
     const permissions: Permission[] = ['repos:read', 'repos:execute', 'repos:delete']
-    const control: FetchControl = {}
-    const calls = installFetch(permissions, control)
+    const calls = installFetch(permissions)
     const { client } = renderPage()
-    await screen.findByTestId('repos-refresh-repo-1')
-    await waitForActor(client)
+    const refresh = await screen.findByTestId('repos-refresh-repo-1')
+    const refreshes = () => calls.filter((call) => call.pathname.endsWith('/refresh'))
 
-    const staleRefresh = screen.getByTestId('repos-refresh-repo-1')
-    const nativeClick = vi.fn()
-    staleRefresh.addEventListener('click', nativeClick)
-    const authResponse = deferred<Response>()
-    control.nextAuthResponse = authResponse.promise
-    let refetchPromise!: Promise<void>
+    const kept = await askAccountAgain(client)
+    expect(screen.getByTestId('repos-delete-repo-1')).toBeTruthy()
+    fireEvent.click(refresh)
+    await act(async () => new Promise((later) => setTimeout(later, 20)))
+    expect(refresh.isConnected).toBe(true)
+    expect(refreshes()).toEqual([])
+    await kept.answer(actorPayload(permissions))
+    await waitFor(() => expect(refreshes()).toHaveLength(1))
 
-    act(() => {
-      refetchPromise = client.refetchQueries({ queryKey: ACTOR_QUERY_KEY })
-      expect(client.getQueryState([...ACTOR_QUERY_KEY, 'tok'])?.fetchStatus).toBe('fetching')
-      // The old control is intentionally still connected: this proves its
-      // React handler runs in the render-lag window rather than passing only
-      // because a detached node no longer bubbles to the React root.
-      expect(staleRefresh.isConnected).toBe(true)
-      fireEvent.click(staleRefresh)
-    })
-    expect(nativeClick).toHaveBeenCalledTimes(1)
+    // The answer takes the permission away: the click made before it asks for nothing.
+    await waitFor(() => expect((refresh as HTMLButtonElement).disabled).toBe(false))
+    const lost = await askAccountAgain(client)
+    fireEvent.click(refresh)
+    await lost.answer(actorPayload(['repos:read']))
     await waitFor(() => expect(screen.queryByTestId('repos-refresh-repo-1')).toBeNull())
-    expect(calls.filter((call) => call.pathname.endsWith('/refresh'))).toEqual([])
+    expect(refreshes()).toHaveLength(1)
+  })
 
-    await act(async () => {
-      authResponse.reject(new Error('auth service unavailable'))
-      await refetchPromise.catch(() => {})
+  const importActions = [
+    {
+      what: 'the start of a batch import',
+      needs: 'repos:create',
+      open: async () => {
+        fireEvent.click(await screen.findByTestId('repos-batch-import-button'))
+        fireEvent.change(await screen.findByTestId('batch-import-textarea'), {
+          target: { value: 'https://example.test/org/new.git' },
+        })
+      },
+      button: 'batch-import-start',
+      path: '/api/cached-repos/batch-import',
+    },
+    {
+      what: 'the retry of a repository in a batch',
+      needs: 'repos:execute',
+      open: async () => {
+        fireEvent.click(await screen.findByTestId('repos-batch-import-button'))
+        await screen.findByTestId('batch-import-retry-row-1')
+      },
+      button: 'batch-import-retry-row-1',
+      path: '/api/cached-repos/imports/batch-1/rows/row-1/retry',
+    },
+  ] as const
+  test.each(importActions)(
+    'asking for the account again: $what waits for the answer and goes by it',
+    async ({ needs, open, button, path }) => {
+      installMockWebSocket()
+      if (needs === 'repos:execute') localStorage.setItem('repo-import-batch-id', 'batch-1')
+      const permissions: Permission[] = ['repos:read', needs]
+      const calls = installFetch(permissions)
+      const { client } = renderPage()
+      const sent = () => calls.filter((call) => call.method === 'POST' && call.pathname === path)
+      await open()
+
+      // The answer takes the permission away: the click made before it asks for nothing.
+      const lost = await askAccountAgain(client)
+      fireEvent.click(screen.getByTestId(button))
+      await act(async () => new Promise((later) => setTimeout(later, 20)))
+      expect(sent()).toEqual([])
+      await lost.answer(actorPayload(['repos:read']))
+      await waitFor(() => expect(screen.queryByTestId('batch-import-dialog')).toBeNull())
+      expect(sent()).toEqual([])
+
+      setPermissions(client, permissions)
+      await open()
+      const kept = await askAccountAgain(client)
+      fireEvent.click(screen.getByTestId(button))
+      await act(async () => new Promise((later) => setTimeout(later, 20)))
+      // Nothing seems to happen, so it is pressed again. That is still one request.
+      fireEvent.click(screen.getByTestId(button))
+      await act(async () => new Promise((later) => setTimeout(later, 20)))
+      expect(sent()).toEqual([])
+      await kept.answer(actorPayload(permissions))
+      await waitFor(() => expect(sent()).toHaveLength(1))
+      await act(async () => new Promise((later) => setTimeout(later, 20)))
+      expect(sent()).toHaveLength(1)
+    },
+  )
+
+  test('a repository that is being deleted is not deleted again; another one can be', async () => {
+    const answers = { 'repo-1': deferred<Response>(), 'repo-2': deferred<Response>() }
+    const unused = { ...cachedRepo, referencingTaskCount: 0 }
+    const calls = installFetch(['repos:read', 'repos:delete'], {
+      repos: [unused, { ...unused, id: 'repo-2' }],
+      repoDeleteResponses: {
+        'repo-1': answers['repo-1'].promise,
+        'repo-2': answers['repo-2'].promise,
+      },
     })
+    renderPage()
+    const button = (id: string) => screen.getByTestId(`repos-delete-${id}`) as HTMLButtonElement
+    const deletions = () =>
+      calls.filter((call) => call.method === 'DELETE').map((call) => call.pathname)
+    await screen.findByTestId('repos-delete-repo-1')
+
+    fireEvent.click(button('repo-1'))
+    await waitFor(() => expect(deletions()).toEqual(['/api/cached-repos/repo-1']))
+    fireEvent.click(button('repo-1'))
+    fireEvent.click(button('repo-2'))
+    await waitFor(() =>
+      expect(deletions()).toEqual(['/api/cached-repos/repo-1', '/api/cached-repos/repo-2']),
+    )
+    // The first one is still on its way, although it is no longer the last one that was started.
+    fireEvent.click(button('repo-1'))
+    await act(async () => new Promise((later) => setTimeout(later, 20)))
+    expect(deletions()).toHaveLength(2)
+
+    // Refused or done, its button is free again.
+    answers['repo-1'].resolve(new Response('{"code":"repo-in-use"}', { status: 409 }))
+    await waitFor(() => expect(button('repo-1').disabled).toBe(false))
+    expect(button('repo-2').disabled).toBe(true)
+    answers['repo-2'].resolve(new Response(null, { status: 204 }))
+    await waitFor(() => expect(button('repo-2').disabled).toBe(false))
+  })
+
+  test('permissions end when the account cannot be read again, although the cache keeps the old answer', async () => {
+    const permissions: Permission[] = ['repos:read', 'repos:execute', 'repos:delete']
+    const calls = installFetch(permissions)
+    const { client } = renderPage()
+    const refresh = await screen.findByTestId('repos-refresh-repo-1')
+
+    const asked = await askAccountAgain(client)
+    fireEvent.click(refresh)
+    await asked.fail()
     expect(client.getQueryState([...ACTOR_QUERY_KEY, 'tok'])?.status).toBe('error')
-    // React Query deliberately retains the last successful data on a refetch
-    // error; the request-boundary predicate must still reject it.
     expect(client.getQueryData([...ACTOR_QUERY_KEY, 'tok'])).toEqual(actorPayload(permissions))
-    expect(hasRepoPermissionAtRequest(client, 'repos:execute')).toBe(false)
-    expect(screen.queryByTestId('repos-refresh-repo-1')).toBeNull()
+    expect(hasPermissionAtRequest(client, 'repos:execute')).toBe(false)
+    await waitFor(() => expect(screen.queryByTestId('repos-refresh-repo-1')).toBeNull())
     expect(screen.queryByTestId('repos-delete-repo-1')).toBeNull()
     expect(calls.filter((call) => call.method !== 'GET')).toEqual([])
   })

@@ -21,7 +21,12 @@ import type {
 } from '@agent-workflow/shared'
 import { api } from '@/api/client'
 import { describeApiError } from '@/i18n'
-import { currentActorAtRequest, useActor, useAuthSessionRevision } from '@/hooks/useActor'
+import {
+  authoritySettled,
+  currentActorAtRequest,
+  useActorInForce,
+  useAuthSessionRevision,
+} from '@/hooks/useActor'
 import { getAuthSessionRevision } from '@/stores/auth'
 import { TASK_QUERY_KEYS } from '@/lib/query-keys'
 import { PresenceDot } from '@/components/PresenceDot'
@@ -51,7 +56,7 @@ export function taskMembersAdapter(taskId: string): MembersPanelAdapter {
     membersUrl: `/api/tasks/${encodeURIComponent(taskId)}/members`,
     queryKey: (authRevision) => TASK_QUERY_KEYS.members(taskId, authRevision),
     responseId: (data) => (data as TaskMembers).taskId,
-    invalidateKeys: [['tasks']],
+    invalidateKeys: [['tasks'], ['task-members-page', taskId]],
   }
 }
 
@@ -99,22 +104,17 @@ export function MembersDialogButton({
   testid: string
 }) {
   const { t } = useTranslation()
-  const actor = useActor()
+  const actor = useActorInForce()
   const authRevision = useAuthSessionRevision()
   const [open, setOpen] = useState(false)
-  const actorIsSettledHuman =
-    actor.status === 'success' &&
-    actor.fetchStatus === 'idle' &&
-    actor.data !== null &&
-    actor.data !== undefined &&
-    actor.data.source !== 'daemon'
+  const isHuman = actor !== undefined && actor.source !== 'daemon'
   useLayoutEffect(() => {
-    if (!actorIsSettledHuman) setOpen(false)
-  }, [actorIsSettledHuman])
+    if (!isHuman) setOpen(false)
+  }, [isHuman])
   useLayoutEffect(() => {
     setOpen(false)
   }, [authRevision])
-  if (!actorIsSettledHuman) {
+  if (!isHuman) {
     return null
   }
   return (
@@ -140,7 +140,8 @@ export function TaskMembersPanel({ taskId, onSaved, onCancel }: TaskMembersPanel
 export function MembersPanel({ adapter, onSaved, onCancel }: MembersPanelProps) {
   const { t } = useTranslation()
   const qc = useQueryClient()
-  const actor = useActor()
+  const actor = useActorInForce()
+  const isHuman = actor !== undefined && actor.source !== 'daemon'
   const authRevision = useAuthSessionRevision()
   const resourceId = adapter.resourceId
   const url = adapter.membersUrl
@@ -148,29 +149,25 @@ export function MembersPanel({ adapter, onSaved, onCancel }: MembersPanelProps) 
   // （useTaskSync 的 reconcile 前缀会把它打成 fetching，下面的 liveCanManage 就会误判「失去
   // 管理权」并把草稿整体重置；task-members-manage-loss.test.tsx 锁着这两面）。
   const queryKey = adapter.queryKey(authRevision)
-  const actorIsSettledHuman =
-    actor.status === 'success' &&
-    actor.fetchStatus === 'idle' &&
-    actor.data !== null &&
-    actor.data !== undefined &&
-    actor.data.source !== 'daemon'
 
+  const [dirty, setDirty] = useState(false)
+  const [transferOpen, setTransferOpen] = useState(false)
   const query = useQuery<MembersBase>({
     queryKey,
     queryFn: ({ signal }) => api.get(url, undefined, signal),
-    enabled: actorIsSettledHuman,
+    enabled: isHuman,
     // RFC-330 —— 每次打开弹窗都取一次新鲜的判定：这是一个权限承载面（canManage /
     // canOperate），全局 5s staleTime 会让「刚被转移为 owner 又立刻重开面板」的人看到
     // 上一次的只读态；面板的管理会话从首次 idle 起算，多一次 refetch 不影响它。
     refetchOnMount: 'always',
+    // 为什么这样，见 `lib/edited-list.ts`。
+    refetchOnReconnect: dirty || transferOpen ? false : 'always',
   })
 
   // RFC-324 —— 成员带档位：collaborator 与 owner 同权（cancel / resume / 回答评审），
   // observer 只能看。新加的人默认 collaborator——这是 RFC-324 之前加人的唯一含义，
   // 保持它意味着既有操作习惯不变，想要只读的人显式选 observer。
   const [members, setMembers] = useState<TaskMember[]>([])
-  const [dirty, setDirty] = useState(false)
-  const [transferOpen, setTransferOpen] = useState(false)
   const [transferTo, setTransferTo] = useState<UserPublic[]>([])
   const manageSessionRef = useRef(0)
   const previousCanManageRef = useRef(false)
@@ -179,7 +176,7 @@ export function MembersPanel({ adapter, onSaved, onCancel }: MembersPanelProps) 
   const responseResourceIdRef = useRef<string | null>(null)
   const resetSaveRef = useRef<() => void>(() => {})
   const liveCanManage =
-    actorIsSettledHuman &&
+    isHuman &&
     query.status === 'success' &&
     query.fetchStatus === 'idle' &&
     query.data !== undefined &&
@@ -192,7 +189,6 @@ export function MembersPanel({ adapter, onSaved, onCancel }: MembersPanelProps) 
     const membersState = qc.getQueryState(expectedQueryKey)
     const liveMembers = qc.getQueryData<MembersBase>(expectedQueryKey)
     return (
-      liveActor !== null &&
       liveActor !== undefined &&
       liveActor.source !== 'daemon' &&
       membersState?.status === 'success' &&
@@ -204,7 +200,12 @@ export function MembersPanel({ adapter, onSaved, onCancel }: MembersPanelProps) 
   }
 
   const save = useMutation({
-    mutationFn: ({ body, session, authRevision: requestAuthRevision }: MembersSaveRequest) => {
+    mutationFn: async ({
+      body,
+      session,
+      authRevision: requestAuthRevision,
+    }: MembersSaveRequest) => {
+      await authoritySettled(qc)
       if (!hasCurrentManageAuthority(requestAuthRevision) || session !== manageSessionRef.current) {
         throw new Error('Task member management session ended')
       }
@@ -261,7 +262,7 @@ export function MembersPanel({ adapter, onSaved, onCancel }: MembersPanelProps) 
     if (!dirty && !transferOpen) setMembers(data.members)
   }, [adapter, authRevision, dirty, liveCanManage, query.data, resourceId, transferOpen])
 
-  if (!actorIsSettledHuman) {
+  if (!isHuman) {
     return null
   }
   if (query.data === undefined) return null

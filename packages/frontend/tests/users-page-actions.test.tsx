@@ -12,6 +12,7 @@ import { meQueryOptions, type MeResponse } from '../src/hooks/useActor'
 import { UsersPage } from '../src/routes/users'
 import { setBaseUrl, setToken } from '../src/stores/auth'
 import { DEPLOYMENT_META_NAME, resetDeploymentModeForTest } from '../src/stores/deployment'
+import { askAccountAgain } from './helpers/accountAnswer'
 
 interface FetchCall {
   url: string
@@ -207,6 +208,60 @@ describe('/users responsive directory actions', () => {
     expect(invocations).toBe(2)
     expect(calls.filter((call) => call.method !== 'GET')).toHaveLength(0)
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  test('asking for the account again keeps the open dialog; Create waits, and the dialog closes when it is done', async () => {
+    const calls = installFetch(route)
+    const { qc } = renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'New user' }))
+    const dialog = await screen.findByRole('dialog')
+    const username = within(dialog).getByRole('textbox', { name: /Username/ }) as HTMLInputElement
+    fireEvent.change(username, { target: { value: 'new-user' } })
+    const writes = () => calls.filter((call) => call.method !== 'GET')
+
+    const first = await askAccountAgain(qc)
+    expect(username.isConnected).toBe(true)
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /Display name/ }), {
+      target: { value: 'New User' },
+    })
+    fireEvent.change(within(dialog).getByLabelText(/^Password/), {
+      target: { value: 'password-123' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
+    await act(async () => new Promise((later) => setTimeout(later, 20)))
+    expect(writes()).toHaveLength(0)
+    await first.answer(ME)
+    await waitFor(() => expect(writes()).toHaveLength(1))
+    expect(writes()[0]?.body).toMatchObject({ username: 'new-user', displayName: 'New User' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  test('a user that was created while the account is asked for again still closes the dialog', async () => {
+    let created!: (response: Response) => void
+    const calls = installFetch((call) =>
+      call.method === 'POST'
+        ? new Promise<Response>((resolve) => (created = resolve))
+        : route(call),
+    )
+    const { qc } = renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'New user' }))
+    const dialog = await screen.findByRole('dialog')
+    for (const [name, value] of [
+      [/Username/, 'new-user'],
+      [/Display name/, 'New User'],
+    ] as const) {
+      fireEvent.change(within(dialog).getByRole('textbox', { name }), { target: { value } })
+    }
+    fireEvent.change(within(dialog).getByLabelText(/^Password/), {
+      target: { value: 'password-123' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
+    await waitFor(() => expect(calls.some((call) => call.method === 'POST')).toBe(true))
+
+    const asked = await askAccountAgain(qc)
+    await act(async () => created(jsonResponse(row('u-new'), 201)))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await asked.answer(ME)
   })
 
   test('has one page-header action, a semantic human list, and a separate system principal', async () => {

@@ -17,6 +17,7 @@ import i18n from '../src/i18n'
 import { ScriptEdit } from '../src/components/canvas/inspector/ScriptEdit'
 import { NodeInspector, type InspectorChangeMeta } from '../src/components/canvas/NodeInspector'
 import { clearToken, setToken } from '../src/stores/auth'
+import { askAccountAgain } from './helpers/accountAnswer'
 
 const TEST_TOKEN = 'script-fullscreen-test-token'
 
@@ -161,6 +162,25 @@ describe('RFC-267 script full-screen editor', () => {
     await waitFor(() => expect(screen.queryByTestId('script-body-fullscreen-dialog')).toBeNull())
     expect(document.activeElement).toBe(trigger)
     expect(viewOf('script-body-editor').state.doc.toString()).toBe('print("full screen")')
+  })
+
+  test('asking for the account again keeps the full-screen editor open and takes what is typed in it', async () => {
+    const queryClient = createActorQueryClient()
+    render(
+      <QueryClientProvider client={queryClient}>
+        <Harness initialNode={scriptNode()} />
+      </QueryClientProvider>,
+    )
+    fireEvent.click(screen.getByTestId('script-body-fullscreen-trigger'))
+    const asked = await askAccountAgain(queryClient)
+    const view = viewOf('script-body-editor-fullscreen')
+    act(() => {
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: 'print("kept")' } })
+    })
+    expect(onPatch).toHaveBeenCalledTimes(1)
+    await asked.answer(buildActor(['scripts:author']))
+    expect(viewOf('script-body-editor-fullscreen').state.doc.toString()).toBe('print("kept")')
+    expect(viewOf('script-body-editor').state.doc.toString()).toBe('print("kept")')
   })
 
   test('changing to another script node closes the old full-screen editing session', () => {

@@ -5212,6 +5212,20 @@
     {
       "assertsAbsence": true,
       "corpusScanner": true,
+      "file": "packages/frontend/tests/actor-in-force-source-guard.test.ts",
+      "id": "actor-in-force-source-guard",
+      "keep": {
+        "invariant": "an-edit-is-not-lost",
+        "kind": "lasting"
+      },
+      "mechanism": "source-text",
+      "minCorpusFiles": 300,
+      "negativeFixture": true,
+      "runner": "vitest"
+    },
+    {
+      "assertsAbsence": true,
+      "corpusScanner": true,
       "file": "packages/frontend/tests/async-state-gate-source-guard.test.ts",
       "id": "async-state-gate-source-guard",
       "keep": {

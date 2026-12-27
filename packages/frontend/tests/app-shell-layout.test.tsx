@@ -151,7 +151,6 @@ vi.mock('@/hooks/useActor', async (importOriginal) => {
       harness.permissions === null
         ? harness.permissionAllowed
         : harness.permissions.includes(permission),
-    useCurrentPermissions: () => new Set(grantedPermissions()),
     // 末次**已解析**快照：与真实实现同形——只看 `status`，不看 `fetchStatus`
     // （后台 refetch 期间 react-query 保留上一份 data，所以权限集照旧）。
     useLastResolvedPermissions: () => ({

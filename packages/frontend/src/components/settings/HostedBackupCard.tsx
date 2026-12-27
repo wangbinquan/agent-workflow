@@ -17,7 +17,12 @@ import { NoticeBanner } from '@/components/NoticeBanner'
 import { QueryState } from '@/components/QueryState'
 import { StatusChip } from '@/components/StatusChip'
 import { TableViewport } from '@/components/TableViewport'
-import { hasPermissionAtRequest, useAuthSessionRevision, usePermission } from '@/hooks/useActor'
+import {
+  authoritySettled,
+  hasPermissionAtRequest,
+  useAuthSessionRevision,
+  usePermission,
+} from '@/hooks/useActor'
 import { useExecutionAvailability } from '@/hooks/useExecutionAvailability'
 import { copyText } from '@/lib/clipboard'
 import { getAuthSessionRevision } from '@/stores/auth'
@@ -51,6 +56,7 @@ function HostedBackupContents({ revision }: { revision: number }) {
   const query = useQuery({
     queryKey,
     queryFn: async ({ signal }) => {
+      await authoritySettled(client)
       assertCurrent()
       return HostedBackupCatalogSchema.parse(await api.get('/api/backup', undefined, signal))
     },
@@ -60,6 +66,7 @@ function HostedBackupContents({ revision }: { revision: number }) {
   })
   const create = useMutation({
     mutationFn: async () => {
+      await authoritySettled(client)
       assertCurrent()
       availability.assertAvailable()
       await api.post('/api/backup', { includeWorktrees: false })
@@ -70,6 +77,7 @@ function HostedBackupContents({ revision }: { revision: number }) {
   })
   const verify = useMutation({
     mutationFn: async (backupId: string) => {
+      await authoritySettled(client)
       assertCurrent()
       return HostedBackupVerificationSchema.parse(
         await api.post(`/api/backup/${encodeURIComponent(backupId)}/verify`, {}),
@@ -83,6 +91,7 @@ function HostedBackupContents({ revision }: { revision: number }) {
   // RFC-718: a hosted delete; the ConfirmDialog shows its error and closes only when it succeeded.
   const remove = useMutation({
     mutationFn: async (backupId: string) => {
+      await authoritySettled(client)
       assertCurrent()
       availability.assertAvailable()
       return HostedBackupDeletionSchema.parse(

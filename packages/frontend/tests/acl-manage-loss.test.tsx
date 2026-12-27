@@ -11,6 +11,8 @@ import { AclPanel } from '../src/components/AclPanel'
 import { meQueryOptions, type MeResponse } from '../src/hooks/useActor'
 import i18n from '../src/i18n'
 import { getAuthSessionRevision, setToken } from '../src/stores/auth'
+import { accountWith, askAccountAgain } from './helpers/accountAnswer'
+import { browserComesBackOnline } from './helpers/browserOnline'
 
 const ACL_URL = '/api/agents/x/acl'
 const aclQueryKey = () => ['acl', ACL_URL, getAuthSessionRevision()] as const
@@ -377,6 +379,70 @@ describe('AclPanel manage-session loss', () => {
     const restoredSave = (await screen.findByTestId('acl-save')) as HTMLButtonElement
     expect(restoredSave.disabled).toBe(true)
     expect(mockedPut).not.toHaveBeenCalled()
+  })
+
+  test('asking for the account again keeps the draft; Save waits for the answer and then writes once', async () => {
+    installReads(acl())
+    mockedPut.mockResolvedValue(acl({ visibility: 'private', aclRevision: 4 }))
+    const saved = vi.fn()
+    const { queryClient } = renderPanel({ onSaved: saved })
+    fireEvent.click(await screen.findByTestId('acl-visibility-private'))
+
+    const asked = await askAccountAgain(queryClient)
+    const save = screen.getByTestId('acl-save') as HTMLButtonElement
+    expect(save.disabled).toBe(false)
+    expect(screen.getByTestId('acl-visibility-private').getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(save)
+    await act(async () => new Promise((later) => setTimeout(later, 20)))
+    expect(mockedPut).not.toHaveBeenCalled()
+
+    await asked.answer(accountWith([]))
+    await waitFor(() => expect(saved).toHaveBeenCalledTimes(1))
+    expect(mockedPut).toHaveBeenCalledTimes(1)
+  })
+
+  test('Save pressed before the account turns out to be unreadable writes nothing', async () => {
+    installReads(acl())
+    const { queryClient } = renderPanel()
+    fireEvent.click(await screen.findByTestId('acl-visibility-private'))
+    const asked = await askAccountAgain(queryClient)
+    fireEvent.click(screen.getByTestId('acl-save'))
+    await asked.fail()
+    await waitFor(() => expect(screen.queryByTestId('acl-save')).toBeNull())
+    expect(mockedPut).not.toHaveBeenCalled()
+  })
+
+  test('the browser coming back online takes no new snapshot, so the draft stays', async () => {
+    installReads(acl())
+    const { queryClient } = renderPanel()
+    fireEvent.click(await screen.findByTestId('acl-visibility-private'))
+    const reads = () => mockedGet.mock.calls.filter(([path]) => path === ACL_URL).length
+    const before = reads()
+    // The snapshot is older than a few seconds, as it is for anybody who is typing.
+    await act(async () =>
+      queryClient.invalidateQueries({ queryKey: aclQueryKey(), refetchType: 'none' }),
+    )
+
+    await browserComesBackOnline()
+    expect(reads()).toBe(before)
+    expect(screen.getByTestId('acl-visibility-private').getAttribute('aria-checked')).toBe('true')
+    expect((screen.getByTestId('acl-save') as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  test('a panel that never got its first snapshot asks for it when the browser is back online', async () => {
+    installReads(acl())
+    const answer = mockedGet.getMockImplementation()!
+    let refused = false
+    mockedGet.mockImplementation(((path: string) => {
+      if (path !== ACL_URL || refused) return answer(path)
+      refused = true
+      return Promise.reject(new Error('no connection'))
+    }) as never)
+    const { queryClient } = renderPanel()
+    await waitFor(() => expect(queryClient.getQueryState(aclQueryKey())?.status).toBe('error'))
+
+    await browserComesBackOnline()
+    expect(await screen.findByTestId('acl-visibility-private')).toBeTruthy()
   })
 
   test('switching to a cached resource ends the old dirty session and re-baselines OCC', async () => {

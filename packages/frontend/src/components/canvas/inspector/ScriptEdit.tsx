@@ -55,9 +55,8 @@ import { Dialog } from '@/components/Dialog'
 import { EmptyState } from '@/components/EmptyState'
 import { Field, Switch, TextInput } from '@/components/Form'
 import { Segmented } from '@/components/Segmented'
-import { meQueryOptions, usePermission, type MeResponse } from '@/hooks/useActor'
+import { hasPermissionAtRequest, usePermission } from '@/hooks/useActor'
 import { copyText } from '@/lib/clipboard'
-import { getToken } from '@/stores/auth'
 import {
   atomicNodeInspectorChange,
   continuousNodeInspectorChange,
@@ -95,19 +94,9 @@ export function ScriptEdit({ node, definition, onPatch, onHistoryBoundary }: Edi
   const hasCurrentAuthoringAuthority = useCallback((): boolean => {
     // Provider-free inspector unit suites predate the canvas query provider;
     // retain their hook-driven contract. Production reads the live cache so a
-    // same-act /me downgrade or refetch cannot slip through before React paints.
+    // same-act /me downgrade cannot slip through before React paints.
     if (queryClient === undefined) return canAuthorRef.current
-    const queryKey = meQueryOptions(getToken()).queryKey
-    const state = queryClient.getQueryState(queryKey)
-    const actor = queryClient.getQueryData<MeResponse | null>(queryKey)
-    return (
-      state?.status === 'success' &&
-      state.fetchStatus === 'idle' &&
-      actor !== null &&
-      actor !== undefined &&
-      Array.isArray(actor.permissions) &&
-      actor.permissions.includes('scripts:author')
-    )
+    return hasPermissionAtRequest(queryClient, 'scripts:author')
   }, [queryClient])
 
   useLayoutEffect(() => {

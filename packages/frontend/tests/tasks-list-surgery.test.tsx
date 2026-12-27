@@ -26,6 +26,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import '../src/i18n'
 import { setBaseUrl, setToken } from '../src/stores/auth'
 import { catalogPageFromOperations } from './task-catalog-fixtures'
+import { askAccountAgain } from './helpers/accountAnswer'
 
 beforeEach(() => {
   setBaseUrl('http://daemon.test')
@@ -290,6 +291,23 @@ describe('/tasks — dense operations list (RFC-244)', () => {
       }),
     )
     expect(screen.getByTestId('tasks-filter-button').textContent).toContain('3')
+  })
+
+  test('asking for the account again neither empties the list nor changes whose tasks it shows', async () => {
+    const urls = installFetch(() => rootPage([item('Kept')]))
+    const { router, client } = await renderPage()
+    await screen.findByText('Kept')
+    await waitFor(() => expect(client.isFetching()).toBe(0))
+    const address = router.state.location.href
+    const requests = urls.length
+
+    const asked = await askAccountAgain(client)
+    await act(async () => new Promise((later) => setTimeout(later, 20)))
+    expect(screen.getByText('Kept')).toBeTruthy()
+    expect(router.state.location.href).toBe(address)
+    await asked.answer(actorPayload)
+    expect(screen.getByText('Kept')).toBeTruthy()
+    expect(urls).toHaveLength(requests)
   })
 
   test('row body navigates while an inner scheduled link remains independent', async () => {

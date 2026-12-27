@@ -64,7 +64,7 @@ import { ResourceBadges } from '@/components/ResourceBadges'
 import { observationLink } from '@/components/observability/observationSearch'
 import { useUserLookup } from '@/hooks/useUserLookup'
 import { TabBar, tabDomIds } from '@/components/TabBar'
-import { useActor, usePermission } from '@/hooks/useActor'
+import { useActorInForce, usePermission } from '@/hooks/useActor'
 import { Route as RootRoute } from './__root'
 
 type WorkspaceView = 'employees' | 'jobs' | 'toolbox'
@@ -2185,13 +2185,8 @@ function JobTemplatesPanel(props: {
   const zh = props.language.startsWith('zh')
   const qc = useQueryClient()
   const canUpdate = usePermission('digital-employees:update')
-  // usePermission 在 /me 加载 / 刷新期间恒答 false；深链分流要等它就绪（与 usePermission 同判据）。
-  const actorQuery = useActor()
-  const permissionsSettled =
-    actorQuery.status === 'success' &&
-    actorQuery.fetchStatus === 'idle' &&
-    actorQuery.data !== null &&
-    actorQuery.data !== undefined
+  // Before `/me` has answered once, usePermission says no; the deep link must not be decided by that.
+  const permissionsSettled = useActorInForce() !== undefined
   const requestedWorkItem =
     props.type.authoringManifest.workItems.find(
       (item) => item.workItemRef === props.requestedWorkItemRef,

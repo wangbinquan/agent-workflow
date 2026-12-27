@@ -3,7 +3,7 @@ import { TASK_SOURCE_REGISTRATIONS, type TaskCreationKind } from '@agent-workflo
 
 import { ChoiceCards } from '@/components/ChoiceCards'
 import { ResourceIcon } from '@/components/icons/resourceIcons'
-import { useActor } from '@/hooks/useActor'
+import { useLastResolvedPermissions } from '@/hooks/useActor'
 import { navIconForPath } from '@/lib/nav'
 
 export function TaskCreationKindPicker(props: {
@@ -13,14 +13,7 @@ export function TaskCreationKindPicker(props: {
   disabled?: boolean
 }) {
   const { t } = useTranslation()
-  const actor = useActor()
-  const permissions =
-    actor.status === 'success' &&
-    actor.fetchStatus === 'idle' &&
-    actor.data !== undefined &&
-    actor.data !== null
-      ? new Set(actor.data.permissions)
-      : new Set()
+  const { permissions } = useLastResolvedPermissions()
   const sources = TASK_SOURCE_REGISTRATIONS.filter(
     (source) => props.availableKinds?.has(source.id) ?? true,
   )

@@ -27,6 +27,7 @@ import { EditUserDialog } from '@/components/users/EditUserDialog'
 import { ResetUserPasswordDialog } from '@/components/users/ResetUserPasswordDialog'
 import { UserDirectory } from '@/components/users/UserDirectory'
 import {
+  authoritySettled,
   hasPermissionAtRequest,
   useActor,
   useAuthSessionRevision,
@@ -143,11 +144,12 @@ export function UsersPage(
     session === writeSessionRef.current &&
     hasPermissionAtRequest(qc, 'users:write')
   const create = useMutation({
-    mutationFn: ({
+    mutationFn: async ({
       input,
       session,
       authRevision: requestAuthRevision,
     }: UserWriteRequest<{ body: CreateUserBody; mode: CreateUserMode }>) => {
+      await authoritySettled(qc)
       if (!requestIsCurrent(session, requestAuthRevision)) {
         throw new Error('User management session ended')
       }
@@ -162,11 +164,12 @@ export function UsersPage(
     },
   })
   const update = useMutation({
-    mutationFn: ({
+    mutationFn: async ({
       input,
       session,
       authRevision: requestAuthRevision,
     }: UserWriteRequest<{ id: string; patch: PatchUserBody }>) => {
+      await authoritySettled(qc)
       if (!requestIsCurrent(session, requestAuthRevision)) {
         throw new Error('User management session ended')
       }
@@ -181,11 +184,12 @@ export function UsersPage(
     },
   })
   const reset = useMutation({
-    mutationFn: ({
+    mutationFn: async ({
       input,
       session,
       authRevision: requestAuthRevision,
     }: UserWriteRequest<{ id: string; body: ResetPasswordBody }>) => {
+      await authoritySettled(qc)
       if (!requestIsCurrent(session, requestAuthRevision)) {
         throw new Error('User management session ended')
       }
@@ -200,11 +204,12 @@ export function UsersPage(
     },
   })
   const disable = useMutation({
-    mutationFn: ({
+    mutationFn: async ({
       input: id,
       session,
       authRevision: requestAuthRevision,
     }: UserWriteRequest<string>) => {
+      await authoritySettled(qc)
       if (!requestIsCurrent(session, requestAuthRevision)) {
         throw new Error('User management session ended')
       }
@@ -219,11 +224,12 @@ export function UsersPage(
     },
   })
   const enable = useMutation({
-    mutationFn: ({
+    mutationFn: async ({
       input: id,
       session,
       authRevision: requestAuthRevision,
     }: UserWriteRequest<string>) => {
+      await authoritySettled(qc)
       if (!requestIsCurrent(session, requestAuthRevision)) {
         throw new Error('User management session ended')
       }
@@ -307,7 +313,7 @@ export function UsersPage(
         actions={hasHumanData && canCreate ? createAction : undefined}
       />
 
-      {actor.status !== 'success' || actor.fetchStatus !== 'idle' || actor.data === undefined ? (
+      {actor.status !== 'success' ? (
         actor.error !== null && actor.error !== undefined ? (
           <ErrorBanner error={actor.error} onRetry={() => void actor.refetch()} />
         ) : (

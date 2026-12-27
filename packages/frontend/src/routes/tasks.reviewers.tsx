@@ -35,7 +35,7 @@ function TaskReviewersPage() {
   const qc = useQueryClient()
   const authRevision = useAuthSessionRevision()
   const configKey = TASK_QUERY_KEYS.reviewers(taskId, authRevision)
-  const membersKey = TASK_QUERY_KEYS.members(taskId, authRevision)
+  const membersKey = TASK_QUERY_KEYS.membersPage(taskId, authRevision)
   const config = useQuery<ReviewNodeReviewerConfig>({
     queryKey: configKey,
     queryFn: ({ signal }) =>

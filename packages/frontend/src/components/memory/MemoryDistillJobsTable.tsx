@@ -15,7 +15,7 @@ import { FeedbackStack } from '@/components/FeedbackStack'
 import { LoadingState } from '@/components/LoadingState'
 import { Select } from '@/components/Select'
 import { TableViewport } from '@/components/TableViewport'
-import { hasPermissionAtRequest, usePermission } from '@/hooks/useActor'
+import { authoritySettled, hasPermissionAtRequest, usePermission } from '@/hooks/useActor'
 import { useExecutionAvailability } from '@/hooks/useExecutionAvailability'
 
 interface ListResponse {
@@ -43,7 +43,8 @@ export function MemoryDistillJobsTable() {
     ApiError,
     { id: string; verb: 'retry' | 'cancel'; session: number }
   >({
-    mutationFn: ({ id, verb, session }) => {
+    mutationFn: async ({ id, verb, session }) => {
+      await authoritySettled(qc)
       if (verb === 'retry') execution.assertAvailable()
       if (!requestIsCurrent(session)) throw new Error('Memory distill permission changed')
       return api.post(`/api/memory-distill-jobs/${encodeURIComponent(id)}/${verb}`)

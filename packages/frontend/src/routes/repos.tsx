@@ -8,7 +8,7 @@ import {
   type DeleteRepoGroupResponse,
   type RepoGroup,
 } from '@agent-workflow/shared'
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createRoute, useRouterState } from '@tanstack/react-router'
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -33,10 +33,13 @@ import { RepoGroupsPane } from '@/components/repos/RepoGroupsPane'
 import { TableViewport } from '@/components/TableViewport'
 import { VirtualList } from '@/components/VirtualList'
 import { FOLDER_ICON, REPO_ICON } from '@/components/icons/resourceIcons'
-import { ACTOR_QUERY_KEY, useActor, type MeResponse } from '@/hooks/useActor'
+import {
+  authoritySettled,
+  hasPermissionAtRequest,
+  useLastResolvedPermissions,
+} from '@/hooks/useActor'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { usePagedList } from '@/hooks/usePagedList'
-import { getToken } from '@/stores/auth'
 import {
   REPO_OPERATIONS_VIEWS,
   type RepoAutoRefreshFilter,
@@ -50,20 +53,6 @@ const REPO_SUBMODULE_FILTERS = ['all', 'with', 'without'] as const
 const REPO_AUTO_REFRESH_FILTERS = ['all', 'refreshed', 'never'] as const
 
 type RepoWritePermission = 'repos:create' | 'repos:update' | 'repos:delete' | 'repos:execute'
-
-/** Final request-boundary authorization; never trusts a render-time snapshot. */
-export function hasRepoPermissionAtRequest(
-  queryClient: QueryClient,
-  permission: RepoWritePermission,
-): boolean {
-  const queryKey = [...ACTOR_QUERY_KEY, getToken() ?? 'no-token'] as const
-  const state = queryClient.getQueryState(queryKey)
-  if (state?.status !== 'success' || state.fetchStatus !== 'idle') return false
-  const data = queryClient.getQueryData<MeResponse | null>(queryKey)
-  return data !== null && data !== undefined && Array.isArray(data.permissions)
-    ? data.permissions.includes(permission)
-    : false
-}
 
 interface RepoFilterDraft {
   submodules: RepoSubmoduleFilter
@@ -122,22 +111,13 @@ export const ReposRoute = createRoute({
 function ReposPage() {
   const { t } = useTranslation()
   const qc = useQueryClient()
-  const actor = useActor()
-  // Permission data is an untrusted network payload. Keep every capability
-  // false until /me has returned a settled, successful permission array. A
-  // failed/background refetch can retain old data, which must not stay usable.
-  const actorPermissions =
-    actor.status === 'success' &&
-    actor.fetchStatus === 'idle' &&
-    Array.isArray(actor.data?.permissions)
-      ? actor.data.permissions
-      : []
-  const canCreate = actorPermissions.includes('repos:create')
-  const canUpdate = actorPermissions.includes('repos:update')
-  const canDelete = actorPermissions.includes('repos:delete')
-  const canExecute = actorPermissions.includes('repos:execute')
+  const { permissions } = useLastResolvedPermissions()
+  const canCreate = permissions.has('repos:create')
+  const canUpdate = permissions.has('repos:update')
+  const canDelete = permissions.has('repos:delete')
+  const canExecute = permissions.has('repos:execute')
   const hasRepoPermission = (permission: RepoWritePermission): boolean =>
-    hasRepoPermissionAtRequest(qc, permission)
+    hasPermissionAtRequest(qc, permission)
   const routeSearch = ReposRoute.useSearch()
   const navigateRepos = ReposRoute.useNavigate()
   const routeLocation = useRouterState({
@@ -145,17 +125,24 @@ function ReposPage() {
   })
   const refresh = useMutation({
     mutationFn: async (id: string) => {
+      await authoritySettled(qc)
       if (!hasRepoPermission('repos:execute')) throw new Error('repos:execute permission required')
       return api.post(`/api/cached-repos/${encodeURIComponent(id)}/refresh`, {})
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['cached-repos'] }),
   })
+  /** The repositories whose deletion is on its way. Another one may be deleted meanwhile, the same one not again. */
+  const [deleting, setDeleting] = useState<ReadonlySet<string>>(new Set())
   const remove = useMutation({
+    onMutate: ({ id }) => setDeleting((before) => new Set(before).add(id)),
     mutationFn: async ({ id, force }: { id: string; force?: boolean }) => {
+      await authoritySettled(qc)
       if (!hasRepoPermission('repos:delete')) throw new Error('repos:delete permission required')
       return api.delete(`/api/cached-repos/${encodeURIComponent(id)}${force ? '?force=1' : ''}`)
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['cached-repos'] }),
+    onSettled: (_answer, _error, { id }) =>
+      setDeleting((before) => new Set([...before].filter((other) => other !== id))),
   })
   const resetRemoveMutation = remove.reset
 
@@ -288,6 +275,7 @@ function ReposPage() {
   }, [groupDeleteSession])
   const removeGroup = useMutation({
     mutationFn: async ({ id, force }: { id: string; force?: boolean }) => {
+      await authoritySettled(qc)
       if (!hasRepoPermission('repos:delete')) throw new Error('repos:delete permission required')
       return api.delete<DeleteRepoGroupResponse>(
         `/api/repo-groups/${encodeURIComponent(id)}${force === true ? '?force=1' : ''}`,
@@ -726,6 +714,7 @@ function ReposPage() {
                                 type="button"
                                 className="btn btn--sm btn--danger"
                                 data-testid={`repos-delete-${item.id}`}
+                                disabled={deleting.has(item.id)}
                                 onClick={() => {
                                   if (!hasRepoPermission('repos:delete')) return
                                   if (item.referencingTaskCount > 0) setPendingDelete(item)

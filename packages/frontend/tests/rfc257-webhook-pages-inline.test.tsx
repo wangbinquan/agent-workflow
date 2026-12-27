@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import i18n from '../src/i18n'
 import { meQueryOptions } from '../src/hooks/useActor'
 import { setBaseUrl, setToken } from '../src/stores/auth'
+import { askAccountAgain } from './helpers/accountAnswer'
 
 function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -282,6 +283,23 @@ describe('RFC-257 · /webhooks page (write-capable actor)', () => {
     expect(screen.getByTestId('webhook-trigger-dialog')).toBeTruthy()
   })
 
+  test('asking for the account again keeps an open rule draft', async () => {
+    const client = await renderWebhooks('?tab=triggers')
+    await waitFor(() =>
+      expect((screen.getByTestId('webhook-trigger-new') as HTMLButtonElement).disabled).toBe(false),
+    )
+    fireEvent.click(screen.getByTestId('webhook-trigger-new'))
+    await screen.findByTestId('webhook-trigger-dialog')
+    const name = () => screen.getByTestId('wt-name') as HTMLInputElement
+    fireEvent.change(name(), { target: { value: 'Repair' } })
+
+    const asked = await askAccountAgain(client)
+    fireEvent.change(name(), { target: { value: 'Repair failures' } })
+    expect(name().value).toBe('Repair failures')
+    await asked.answer(meResponse())
+    expect(name().value).toBe('Repair failures')
+  })
+
   test('permission revocation clears a draft and an invoked connected stale toggle sends zero write', async () => {
     triggers = [
       {
@@ -327,6 +345,15 @@ describe('RFC-257 · /webhooks page (write-capable actor)', () => {
       permissions = [...WEBHOOK_WRITE_PERMISSIONS]
       client.setQueryData(meQueryOptions('tok').queryKey, meResponse())
     })
+    // Asked for again, and still allowed: the switch waits for the answer and then writes.
+    const asked = await askAccountAgain(client)
+    fireEvent.click(await screen.findByTestId('webhook-trigger-enable-tr1'))
+    await act(async () => new Promise((later) => setTimeout(later, 20)))
+    expect(triggerWriteCount).toBe(0)
+    await asked.answer(meResponse())
+    await waitFor(() => expect(triggerWriteCount).toBe(1))
+    triggerWriteCount = 0
+
     const staleToggle = (await screen.findByTestId('webhook-trigger-enable-tr1')) as HTMLElement
     let invocations = 0
     staleToggle.addEventListener('click', () => {

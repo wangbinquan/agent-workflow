@@ -24,9 +24,14 @@ import type {
 } from '@agent-workflow/shared'
 import { api } from '@/api/client'
 import { describeApiError } from '@/i18n'
-import { meQueryOptions, useActor, useAuthSessionRevision, type MeResponse } from '@/hooks/useActor'
+import {
+  authoritySettled,
+  currentActorAtRequest,
+  useActorInForce,
+  useAuthSessionRevision,
+} from '@/hooks/useActor'
 import { accountInitials } from '@/lib/account-user-presentation'
-import { getAuthSessionRevision, getToken } from '@/stores/auth'
+import { getAuthSessionRevision } from '@/stores/auth'
 import { Dialog } from './Dialog'
 import { EmptyState } from './EmptyState'
 import { ErrorBanner } from './ErrorBanner'
@@ -89,22 +94,17 @@ export function AclDialogButton({
   size?: 'sm' | 'md'
 }) {
   const { t } = useTranslation()
-  const actor = useActor()
+  const actor = useActorInForce()
   const authRevision = useAuthSessionRevision()
   const [open, setOpen] = useState(false)
-  const actorIsSettledHuman =
-    actor.status === 'success' &&
-    actor.fetchStatus === 'idle' &&
-    actor.data !== null &&
-    actor.data !== undefined &&
-    actor.data.source !== 'daemon'
+  const isHuman = actor !== undefined && actor.source !== 'daemon'
   useLayoutEffect(() => {
-    if (!actorIsSettledHuman) setOpen(false)
-  }, [actorIsSettledHuman])
+    if (!isHuman) setOpen(false)
+  }, [isHuman])
   useLayoutEffect(() => {
     setOpen(false)
   }, [authRevision])
-  if (!actorIsSettledHuman) {
+  if (!isHuman) {
     return null
   }
   return (
@@ -139,29 +139,27 @@ export function AclPanel({
 }: AclPanelProps) {
   const { t } = useTranslation()
   const qc = useQueryClient()
-  const actor = useActor()
+  const actor = useActorInForce()
+  const isHuman = actor !== undefined && actor.source !== 'daemon'
   const authRevision = useAuthSessionRevision()
   const aclUrl = `${resourceBaseUrl}/acl`
   const aclQueryKey = ['acl', aclUrl, authRevision] as const
 
+  const [dirty, setDirty] = useState(false)
+  const [transferOpen, setTransferOpen] = useState(false)
   const query = useQuery<ResourceAcl>({
     queryKey: aclQueryKey,
     queryFn: ({ signal }) => api.get(aclUrl, undefined, signal),
     // Single-user daemon mode (D19): no humans, no panel, no fetch.
-    enabled:
-      actor.status === 'success' &&
-      actor.fetchStatus === 'idle' &&
-      actor.data !== null &&
-      actor.data !== undefined &&
-      actor.data.source !== 'daemon',
+    enabled: isHuman,
+    // `lib/edited-list.ts` says why.
+    refetchOnReconnect: dirty || transferOpen ? false : 'always',
   })
 
   const [visibility, setVisibility] = useState<ResourceVisibility>('public')
   // RFC-324 —— 授权名单带档位。新加的人一律落 `read`：安全默认，且与本 RFC 之前
   // 「授权 = 可见可用」的语义逐字相同，所以给既有资源加人不会悄悄多发编辑权。
   const [grants, setGrants] = useState<ResourceGrant[]>([])
-  const [dirty, setDirty] = useState(false)
-  const [transferOpen, setTransferOpen] = useState(false)
   const [transferTo, setTransferTo] = useState<UserPublic[]>([])
   // The mutation fence belongs to the snapshot the user started editing,
   // not whichever revision React Query happens to hold when they click Save.
@@ -178,28 +176,19 @@ export function AclPanel({
   const editSessionIdentityRef = useRef<string | null>(null)
   const resetSaveRef = useRef<() => void>(() => {})
   const liveCanManage =
-    actor.status === 'success' &&
-    actor.fetchStatus === 'idle' &&
+    isHuman &&
     query.status === 'success' &&
     query.fetchStatus === 'idle' &&
-    actor.data !== null &&
-    actor.data !== undefined &&
-    actor.data.source !== 'daemon' &&
     query.data?.canManage === true
   const hasCurrentManageAuthority = (expectedAuthRevision: number): boolean => {
     if (getAuthSessionRevision() !== expectedAuthRevision) return false
-    const actorKey = meQueryOptions(getToken()).queryKey
-    const actorState = qc.getQueryState(actorKey)
-    const liveActor = qc.getQueryData<MeResponse | null>(actorKey)
+    const liveActor = currentActorAtRequest(qc)
     const aclKey = ['acl', aclUrl, expectedAuthRevision] as const
     const aclState = qc.getQueryState(aclKey)
     const liveAcl = qc.getQueryData<ResourceAcl>(aclKey)
     return (
-      actorState?.status === 'success' &&
-      actorState.fetchStatus === 'idle' &&
       aclState?.status === 'success' &&
       aclState.fetchStatus === 'idle' &&
-      liveActor !== null &&
       liveActor !== undefined &&
       liveActor.source !== 'daemon' &&
       liveAcl?.canManage === true
@@ -214,7 +203,8 @@ export function AclPanel({
   const transferBtnRef = useRef<HTMLButtonElement | null>(null)
 
   const save = useMutation({
-    mutationFn: ({ body, session, authRevision: requestAuthRevision }: AclSaveRequest) => {
+    mutationFn: async ({ body, session, authRevision: requestAuthRevision }: AclSaveRequest) => {
+      await authoritySettled(qc)
       // A stale rendered handler may outlive the control that created it. The
       // backend remains authoritative, but fail closed before issuing a PUT.
       if (!hasCurrentManageAuthority(requestAuthRevision) || session !== manageSessionRef.current) {
@@ -341,13 +331,7 @@ export function AclPanel({
     }
   }, [aclUrl, authRevision, dirty, liveCanManage, query.data, transferOpen])
 
-  if (
-    actor.status !== 'success' ||
-    actor.fetchStatus !== 'idle' ||
-    actor.data === null ||
-    actor.data === undefined ||
-    actor.data.source === 'daemon'
-  ) {
+  if (!isHuman) {
     return null
   }
   if (query.data === undefined) {

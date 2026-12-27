@@ -70,9 +70,9 @@ export function AppShell({ pathname, children, statusNotice }: AppShellProps) {
   const actor = useActor()
   const compact = useCompactShell()
   const active = resolveActiveNav(pathname)
-  // 呈现面读的是**末次已解析**的权限快照，不是「此刻是否 idle」——见
-  // useLastResolvedPermissions 的注释：一次例行的 /me 后台刷新曾让整条已授权路由被
-  // 挂起、body 上的 portal（用户正开着的弹窗）被整体摘掉。写权判定不走这里。
+  // 读的是**末次已解析**的权限快照，不是「此刻是否 idle」——见 useActor 里 `actorInForce`
+  // 的注释：一次例行的 /me 后台刷新曾让整条已授权路由被挂起、body 上的 portal（用户正开着
+  // 的弹窗）被整体摘掉。
   const { permissions } = useLastResolvedPermissions()
   const destinationPermissions = navPermissionsForPath(pathname)
   // RFC-305 guest follow-up: navigation remains a complete discovery surface,
@@ -426,7 +426,7 @@ function focusStableTrigger(trigger: HTMLButtonElement | null): void {
 }
 
 function AdminGear({ active }: { active: boolean }) {
-  // 呈现面（露不露这个入口）同样走末次已解析快照：/settings 路由自己还有守卫
+  // 露不露这个入口同样走末次已解析快照：/settings 路由自己还有守卫
   // （RFC-270 的 ensureQueryData），这里没必要为一次 /me 续期把齿轮闪掉。
   const { permissions } = useLastResolvedPermissions()
   if (!permissions.has('settings:read')) return null

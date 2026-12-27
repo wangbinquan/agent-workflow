@@ -27,7 +27,7 @@ import {
   WORKGROUP_ICON,
 } from '@/components/icons/resourceIcons'
 import { useOverview } from './useOverview'
-import { useCurrentPermissions } from '@/hooks/useActor'
+import { useLastResolvedPermissions } from '@/hooks/useActor'
 
 type CapKey = 'agents' | 'workflows' | 'workgroups' | 'memory' | 'scheduled' | 'repos'
 
@@ -85,7 +85,7 @@ interface CapabilityGridProps {
 export function CapabilityGrid({ variant = 'live' }: CapabilityGridProps): ReactElement {
   const { t } = useTranslation()
   const live = variant === 'live'
-  const permissions = useCurrentPermissions()
+  const { permissions } = useLastResolvedPermissions()
   const overview = useOverview({ enabled: live })
   const resources = overview.data?.resources
   const visibleTiles = TILES.filter((tile) => permissions.has(tile.permission))

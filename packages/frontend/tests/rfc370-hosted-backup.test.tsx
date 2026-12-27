@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { HostedBackupCatalog, HostedBackupVerification } from '@agent-workflow/shared'
 import { HostedBackupCard } from '../src/components/settings/HostedBackupCard'
@@ -7,6 +7,7 @@ import { meQueryOptions, type MeResponse } from '../src/hooks/useActor'
 import { ExecutionStatusContext } from '../src/hooks/useExecutionAvailability'
 import i18n from '../src/i18n'
 import { setBaseUrl, setToken } from '../src/stores/auth'
+import { askAccountAgain } from './helpers/accountAnswer'
 
 const actor: MeResponse = {
   user: { id: 'admin', username: 'admin', displayName: 'Admin', role: 'admin', status: 'active' },
@@ -181,6 +182,18 @@ test('a hosted backup never asks for workspace files', async () => {
       body: { includeWorktrees: false },
     }),
   )
+})
+
+test('asking for the account again keeps the list; a verification started meanwhile waits for the answer', async () => {
+  await show()
+  const asked = await askAccountAgain(client)
+  expect(screen.getByText(i18n.t('hostedBackup.protected'))).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: i18n.t('hostedBackup.verify') }))
+  await act(async () => new Promise((later) => setTimeout(later, 20)))
+  expect(calls.filter((call) => call.method === 'POST')).toEqual([])
+  await asked.answer(actor)
+  await screen.findByText(i18n.t('hostedBackup.verified'))
+  expect(calls.filter((call) => call.method === 'POST')).toHaveLength(1)
 })
 
 test('missing backup permission prevents queries and all actions', async () => {

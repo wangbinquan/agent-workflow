@@ -62,7 +62,7 @@ import { Select } from '@/components/Select'
 import { StatusChip } from '@/components/StatusChip'
 import { Stepper } from '@/components/Stepper'
 import { TableViewport } from '@/components/TableViewport'
-import { currentActorAtRequest, useActor } from '@/hooks/useActor'
+import { authoritySettled, currentActorAtRequest, useActorInForce } from '@/hooks/useActor'
 import { useUserLookup } from '@/hooks/useUserLookup'
 import {
   localized,
@@ -432,11 +432,7 @@ type DigitalEmployeeList = { items: DigitalEmployeeDefinition[] }
 export function TriggersPanel() {
   const { t } = useTranslation()
   const qc = useQueryClient()
-  const actorQuery = useActor()
-  const actor =
-    actorQuery.status === 'success' && actorQuery.fetchStatus === 'idle'
-      ? actorQuery.data
-      : undefined
+  const actor = useActorInForce()
   const canCreate = canCreateEventAutomationRule(actor)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [error, setError] = useState<unknown>(null)
@@ -499,7 +495,8 @@ export function TriggersPanel() {
   }
 
   const save = useMutation({
-    mutationFn: ({ input: d, session }: TriggerRequest<Draft>) => {
+    mutationFn: async ({ input: d, session }: TriggerRequest<Draft>) => {
+      await authoritySettled(qc)
       const permission =
         d.id === null ? 'event-automation-rules:create' : 'event-automation-rules:update'
       if (!requestIsCurrent(session, permission, d.ownerUserId ?? undefined)) {
@@ -537,10 +534,11 @@ export function TriggersPanel() {
     },
   })
   const toggle = useMutation({
-    mutationFn: ({
+    mutationFn: async ({
       input,
       session,
     }: TriggerRequest<{ id: string; ownerUserId: string; enabled: boolean }>) => {
+      await authoritySettled(qc)
       if (!requestIsCurrent(session, 'event-automation-rules:update', input.ownerUserId)) {
         throw new Error('Webhook trigger write access ended')
       }
@@ -572,7 +570,8 @@ export function TriggersPanel() {
     },
   })
   const remove = useMutation({
-    mutationFn: ({ input, session }: TriggerRequest<{ id: string; ownerUserId: string }>) => {
+    mutationFn: async ({ input, session }: TriggerRequest<{ id: string; ownerUserId: string }>) => {
+      await authoritySettled(qc)
       if (!requestIsCurrent(session, 'event-automation-rules:delete', input.ownerUserId)) {
         throw new Error('Webhook trigger write access ended')
       }
@@ -2594,7 +2593,8 @@ function FiresDialog(props: { trigger: WebhookTrigger; canReset: boolean; onClos
       'event-automation-rules:update',
     )
   const reset = useMutation({
-    mutationFn: ({ input: streamKey, session }: TriggerRequest<string>) => {
+    mutationFn: async ({ input: streamKey, session }: TriggerRequest<string>) => {
+      await authoritySettled(qc)
       if (!requestIsCurrent(session)) throw new Error('Webhook trigger write access ended')
       return api.post(
         `/api/webhook-triggers/${encodeURIComponent(props.trigger.id)}/streams/reset`,
