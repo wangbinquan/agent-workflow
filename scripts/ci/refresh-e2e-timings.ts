@@ -1,6 +1,7 @@
-// RFC-611/623/629/631/634/690: only a complete, clean population matching the source SHA's
-// approved CI (4/1/2 os-core, historical 4/2/2 or 3/2/2 os-core, 3/3/4, or 3/4/4) or
-// cross-OS nightly (0/4/4 or historical 0/3/4 pr-full) topology may update E2E weights.
+// RFC-611/623/629/631/634/690/742: only a complete, clean population matching the source SHA's
+// approved CI (4/0/2 with os-core Windows, historical 4/1/2, 4/2/2 or 3/2/2 os-core, 3/3/4, or
+// 3/4/4) or cross-OS nightly (0/4/4 or historical 0/3/4 pr-full) topology may update E2E weights.
+// Since RFC-742 the main CI has no macOS job: only the cross-OS nightly refreshes macOS weights.
 import { YAML } from 'bun'
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
@@ -27,7 +28,7 @@ import {
   type E2ETimings,
 } from './e2e-shards'
 
-export const E2E_SHARD_COUNTS = Object.freeze({ linux: 4, macos: 1, windows: 2 } as const)
+export const E2E_SHARD_COUNTS = Object.freeze({ linux: 4, macos: 0, windows: 2 } as const)
 export const CROSS_OS_NIGHTLY_E2E_SHARD_COUNTS = Object.freeze({
   linux: 0,
   macos: 4,
@@ -42,6 +43,7 @@ export const FULL_NIGHTLY_E2E_SHARD_COUNTS = Object.freeze({
 export type E2ETimingSourceKind = 'ci' | 'ci-linux-only' | 'cross-os-nightly' | 'full-nightly'
 
 export type E2EShardTopology =
+  | Readonly<{ linux: 4; macos: 0; windows: 2 }>
   | Readonly<{ linux: 4 | 3; macos: 1 | 2; windows: 2 }>
   | Readonly<{ linux: 4 | 3; macos: 0; windows: 0 }>
   | Readonly<{ linux: 3; macos: 3 | 4; windows: 4 }>
@@ -80,12 +82,12 @@ const positive = (value: unknown): number => {
 
 const SORTED_OS_CORE_SPECS = [...OS_CORE_E2E_SPECS].sort((a, b) => a.localeCompare(b))
 
+/** Linux complete, the other systems on the OS-core specs. */
 function isPartialOsCoreCiTopology(counts: E2EShardTopology): boolean {
-  return (
-    (counts.linux === 4 || counts.linux === 3) &&
-    (counts.macos === 1 || counts.macos === 2) &&
-    counts.windows === 2
-  )
+  if (counts.windows !== 2) return false
+  return counts.macos === 0
+    ? counts.linux === 4
+    : (counts.linux === 4 || counts.linux === 3) && (counts.macos === 1 || counts.macos === 2)
 }
 
 function isLinuxOnlyCiTopology(counts: E2EShardTopology): boolean {
@@ -112,9 +114,12 @@ function readE2EShardCounts(value: unknown): E2EShardTopology {
   const counts = object(value)
   if (JSON.stringify(Object.keys(counts).sort()) !== JSON.stringify(['linux', 'macos', 'windows']))
     throw new Error(
-      'Source E2E shard topology must be 4/1/2, 4/0/0, 0/4/4, or historical 4/2/2, 0/3/4, 3/2/2, 3/0/0, 3/3/4 or 3/4/4',
+      'Source E2E shard topology must be 4/0/2, 4/0/0, 0/4/4, or historical 4/1/2, 4/2/2, 0/3/4, 3/2/2, 3/0/0, 3/3/4 or 3/4/4',
     )
   const { linux, macos, windows } = counts
+  if (linux === 4 && macos === 0 && windows === 2) {
+    return Object.freeze({ linux: 4, macos: 0, windows: 2 } as const)
+  }
   if ((linux === 4 || linux === 3) && (macos === 1 || macos === 2) && windows === 2) {
     return Object.freeze({ linux, macos, windows: 2 } as const)
   }
@@ -128,7 +133,7 @@ function readE2EShardCounts(value: unknown): E2EShardTopology {
     return Object.freeze({ linux: 0, macos, windows: 4 } as const)
   }
   throw new Error(
-    'Source E2E shard topology must be 4/1/2, 4/0/0, 0/4/4, or historical 4/2/2, 0/3/4, 3/2/2, 3/0/0, 3/3/4 or 3/4/4',
+    'Source E2E shard topology must be 4/0/2, 4/0/0, 0/4/4, or historical 4/1/2, 4/2/2, 0/3/4, 3/2/2, 3/0/0, 3/3/4 or 3/4/4',
   )
 }
 
@@ -161,12 +166,17 @@ function readMatrixShardCount(
   return count
 }
 
-/** Read the source SHA's actual CI matrix; never infer its topology from artifacts. */
+/**
+ * Read the source SHA's actual CI matrix; never infer its topology from artifacts. RFC-742: only a
+ * workflow without the `e2e-macos` key has no macOS shard; a key with an empty job is a broken source.
+ */
 export function assertE2EShardTopology(workflow: string): E2EShardTopology {
   const jobs = object(object(YAML.parse(workflow)).jobs)
   const counts = {
     linux: readMatrixShardCount(jobs, 'e2e', 'ubuntu-24.04', [4, 3]),
-    macos: readMatrixShardCount(jobs, 'e2e-macos', 'macos-latest', [1, 2, 3, 4]),
+    macos: Object.hasOwn(jobs, 'e2e-macos')
+      ? readMatrixShardCount(jobs, 'e2e-macos', 'macos-latest', [1, 2, 3, 4])
+      : 0,
     windows: readMatrixShardCount(jobs, 'e2e-windows', 'windows-latest', [2, 4]),
   }
   return readE2EShardCounts(counts)
@@ -237,7 +247,7 @@ export function mergeE2ETimings(
   const requiresMergeBase = partialCi || linuxOnlyCi || crossOsNightly || fullNightly
   if (requiresMergeBase && mergeBase === undefined) {
     throw new Error(
-      'Partial E2E timing refresh (4/1/2, 4/2/2, 4/0/0, 3/2/2, 3/0/0, 0/4/4 / 0/3/4 cross-OS nightly, or e2e-full-nightly) requires --merge-base to preserve unmeasured entries',
+      'Partial E2E timing refresh (4/0/2, 4/1/2, 4/2/2, 4/0/0, 3/2/2, 3/0/0, 0/4/4 / 0/3/4 cross-OS nightly, or e2e-full-nightly) requires --merge-base to preserve unmeasured entries',
     )
   }
   const validatedBase = mergeBase === undefined ? undefined : parseE2ETimings(mergeBase)
@@ -407,6 +417,7 @@ export function mergeE2ETimings(
   }
   if (partialCi) {
     for (const platform of ['macos', 'windows'] as const) {
+      if (shardCounts[platform] === 0) continue
       const measuredFiles = Object.keys(measuredPlatforms[platform]).sort((a, b) =>
         a.localeCompare(b),
       )

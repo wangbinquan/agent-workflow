@@ -421,8 +421,8 @@ test('L1 start --shard partitions all build/provider files disjointly with balan
 
 test('release re-runs have no public asset mutation before all upgrade gates pass', () => {
   const workflow = parse(readFileSync(new URL('../workflows/release.yml', import.meta.url), 'utf8'))
-  expect(workflow.jobs.publish.needs).toEqual(['build', 'upgrade-gate'])
-  for (const name of ['build', 'upgrade-gate']) {
+  expect(workflow.jobs.publish.needs).toEqual(['build', 'upgrade-gate', 'macos-e2e-evidence'])
+  for (const name of ['build', 'upgrade-gate', 'macos-e2e-evidence']) {
     expect(JSON.stringify(workflow.jobs[name])).not.toContain('gh release upload')
     expect(JSON.stringify(workflow.jobs[name])).not.toContain('--draft=false')
   }

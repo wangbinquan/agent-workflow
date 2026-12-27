@@ -732,9 +732,9 @@ describe('RFC-634 Track A9 + Track B1–B3: change classification & dual fail-cl
   test('B3: every scripts/ci/* file is classified with dual fail-closed semantics (unknown -> full + runFrontendFull)', () => {
     const fullCiScripts = FULL_TRIGGER_EXACT_PATHS.filter((p) => p.startsWith('scripts/ci/'))
     expect(fullCiScripts).toHaveLength(9)
-    expect(STANDARD_ONLY_NON_FRONTEND_CI_SCRIPTS).toHaveLength(10)
+    expect(STANDARD_ONLY_NON_FRONTEND_CI_SCRIPTS).toHaveLength(11)
     expect(STANDARD_ONLY_FRONTEND_CI_SCRIPTS).toHaveLength(3)
-    expect(STANDARD_ONLY_CI_SCRIPTS).toHaveLength(13)
+    expect(STANDARD_ONLY_CI_SCRIPTS).toHaveLength(14)
 
     const diskCiScripts = readdirSync(resolve(ROOT, 'scripts/ci'))
       .filter((name) => name.endsWith('.ts'))

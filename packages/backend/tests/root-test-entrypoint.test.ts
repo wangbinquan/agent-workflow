@@ -44,6 +44,10 @@ const frontendPkg = JSON.parse(
 const backendBunfig = readFileSync(resolve(root, 'packages', 'backend', 'bunfig.toml'), 'utf8')
 const ciEntryWorkflow = readFileSync(resolve(root, '.github', 'workflows', 'ci.yml'), 'utf8')
 const ciWorkflow = readFileSync(resolve(root, '.github', 'workflows', 'ci-work.yml'), 'utf8')
+const macosE2eWorkflow = readFileSync(
+  resolve(root, '.github', 'workflows', 'e2e-macos.yml'),
+  'utf8',
+)
 // RFC-629: daily full cross-OS E2E, Windows frontend Vitest, and full-history gitleaks sweep.
 const crossOsE2eNightly = readFileSync(
   resolve(root, '.github', 'workflows', 'e2e-cross-os-nightly.yml'),
@@ -502,15 +506,6 @@ describe('repository test entrypoint', () => {
         total: 4,
         tier: 'pr-full',
       },
-      // RFC-690 P0-6: single macOS runner builds inline and executes all 23 OS-core specs on 1 shard.
-      {
-        job: 'e2e-macos',
-        build: null,
-        os: 'macos-latest',
-        shards: '[1]',
-        total: 1,
-        tier: 'os-core',
-      },
       {
         job: 'e2e-windows',
         build: 'build-binary-windows',
@@ -656,17 +651,11 @@ describe('repository test entrypoint', () => {
 
     for (const platform of e2ePlatforms) {
       const job = workflowJob(ciWorkflow, platform.job)
-      if (platform.build !== null) {
-        expect(job).toContain(`needs: ${platform.build}`)
-      } else {
-        expect(job).not.toMatch(/^ {4}needs:/m)
-      }
+      expect(job).toContain(`needs: ${platform.build}`)
       const expectedIf =
         platform.job === 'e2e'
           ? `if: \${{ !cancelled() && inputs.run_e2e && needs.${platform.build}.result == 'success' }}`
-          : platform.build === null
-            ? 'if: ${{ !cancelled() && inputs.run_e2e && inputs.run_cross_os_e2e }}'
-            : `if: \${{ !cancelled() && inputs.run_e2e && inputs.run_cross_os_e2e && needs['${platform.build}'].result == 'success' }}`
+          : `if: \${{ !cancelled() && inputs.run_e2e && inputs.run_cross_os_e2e && needs['${platform.build}'].result == 'success' }}`
       expect(job).toContain(expectedIf)
       expect(job).toContain('fail-fast: false')
       expect(job).toContain(`os: [${platform.os}]`)
@@ -678,11 +667,18 @@ describe('repository test entrypoint', () => {
       )
     }
     expect(e2eJob).toContain('steps: &e2e-steps')
-    expect(workflowJob(ciWorkflow, 'e2e-macos')).toContain(
+    // RFC-742: macOS has its own workflow. One runner builds inline and executes all 23 OS-core specs on 1 shard.
+    const macosE2eJob = workflowJob(macosE2eWorkflow, 'e2e-macos')
+    expect(macosE2eJob).toContain('name: Playwright e2e (macos-latest)')
+    expect(macosE2eJob).toContain('runs-on: macos-latest')
+    expect(macosE2eJob).toContain('AW_E2E_TIER: os-core')
+    expect(macosE2eJob).toContain("AW_E2E_SHARD: '1'")
+    expect(macosE2eJob).toContain("AW_E2E_SHARDS: '1'")
+    expect(macosE2eJob).toContain(
       'bun run build:binary:e2e -- --reuse-frontend-dist --reuse-cached-mocks',
     )
-    expect(workflowJob(ciWorkflow, 'e2e-macos')).toContain('bash scripts/run-e2e-shard.sh')
-    expect(workflowJob(ciWorkflow, 'e2e-macos')).toContain("AW_E2E_WORKERS: '3'")
+    expect(macosE2eJob).toContain('bash scripts/run-e2e-shard.sh')
+    expect(macosE2eJob).toContain("AW_E2E_WORKERS: '3'")
     expect(workflowJob(ciWorkflow, 'e2e')).not.toContain('AW_E2E_WORKERS')
     expect(workflowJob(ciWorkflow, 'e2e-windows')).not.toContain('AW_E2E_WORKERS')
     expect(workflowJob(ciWorkflow, 'e2e-windows')).toContain('steps: *e2e-steps')
@@ -998,7 +994,6 @@ describe('repository test entrypoint', () => {
       ['build-binary', 15],
       ['build-binary-windows', 15],
       ['e2e', 20],
-      ['e2e-macos', 25],
       ['e2e-windows', 20],
     ])
     const expectedEntryDeadlines = new Map<string, number>([
@@ -1037,6 +1032,17 @@ describe('repository test entrypoint', () => {
       const nightlyJob = workflowJob(fullBackendNightly, nightlyJobName)
       expect(occurrenceCount(nightlyJob, 'timeout-minutes:')).toBe(1)
       expect(nightlyJob).toContain(`timeout-minutes: ${minutes}`)
+    }
+
+    const expectedMacosE2eDeadlines = new Map<string, number>([
+      ['decide', 5],
+      ['e2e-macos', 25],
+    ])
+    expect(workflowJobNames(macosE2eWorkflow)).toEqual([...expectedMacosE2eDeadlines.keys()])
+    for (const [name, minutes] of expectedMacosE2eDeadlines) {
+      const job = workflowJob(macosE2eWorkflow, name)
+      expect(occurrenceCount(job, 'timeout-minutes:')).toBe(1)
+      expect(job).toContain(`timeout-minutes: ${minutes}`)
     }
 
     const visualJob = workflowJob(visualWorkflow, 'visual-regression')
@@ -1107,11 +1113,15 @@ describe('repository test entrypoint', () => {
         'build-binary-windows',
         'if: ${{ !cancelled() && inputs.run_e2e && inputs.run_cross_os_e2e }}',
       ],
-      ['e2e-macos', 'if: ${{ !cancelled() && inputs.run_e2e && inputs.run_cross_os_e2e }}'],
     ] as const) {
       const source = workflowJob(ciWorkflow, job)
       expect(`${job}: ${source.includes(expectedIf)}`).toBe(`${job}: true`)
     }
+    const macosJob = workflowJob(macosE2eWorkflow, 'e2e-macos')
+    expect(macosJob).toContain('needs: decide')
+    expect(macosJob).toContain(
+      "if: ${{ !cancelled() && needs.decide.result == 'success' && needs.decide.outputs.run != 'false' }}",
+    )
     for (const [job, build, expectedIf] of [
       [
         'e2e',
@@ -1145,7 +1155,9 @@ describe('repository test entrypoint', () => {
       expect(workflowJob(ciWorkflow, build)).not.toMatch(/^ {4}needs:/m)
       expect(workflowJob(ciWorkflow, e2e)).toContain(`needs: ${build}`)
     }
-    expect(workflowJob(ciWorkflow, 'e2e-macos')).not.toMatch(/^ {4}needs:/m)
+    // RFC-742: the macOS job builds its own binary, so it waits only for the short decision before it.
+    expect(parse(macosE2eWorkflow).jobs['e2e-macos'].needs).toBe('decide')
+    expect(workflowJob(macosE2eWorkflow, 'decide')).not.toMatch(/^ {4}needs:/m)
   })
 
   test('the stable required context waits for and fails closed on every CI mode and job', () => {
@@ -1179,7 +1191,6 @@ describe('repository test entrypoint', () => {
       'build-binary',
       'build-binary-windows',
       'e2e',
-      'e2e-macos',
       'e2e-windows',
     ])
     for (const dependency of expectedNeeds) {

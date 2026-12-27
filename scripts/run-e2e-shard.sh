@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # RFC-690 P0-6: Shared E2E discovery, LPT shard planning, and sharded execution script
-# invoked by `e2e-macos` so Linux/Windows `&e2e-steps` remain unchanged.
+# invoked by `.github/workflows/e2e-macos.yml` (1 shard, RFC-742); Linux/Windows run `&e2e-steps` of ci-work.yml.
 set -euo pipefail
 
 : "${AW_E2E_TIER:?AW_E2E_TIER is required}"

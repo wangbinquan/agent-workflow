@@ -14,6 +14,7 @@ import {
   FULL_TRIGGER_DIR_PREFIXES,
   FULL_TRIGGER_EXACT_PATHS,
   FULL_TRIGGER_FILE_PREFIXES,
+  GIT_DID_NOT_FINISH,
   isBackendTestOnlyPath,
   isDocsOnlyPath,
   isFrontendFullTriggerPath,
@@ -21,11 +22,14 @@ import {
   isFrontendTestOnlyPath,
   isFrontendTimingsOnlyPath,
   isFullTriggerPath,
+  MAIN_CI_RUNS_QUERY,
   MAX_ANCESTOR_DISTANCE,
   parseNullSeparatedPaths,
+  parseWorkflowRunsPayload,
   resolveCiClassification,
   type CompletedWorkflowRun,
   type GitCommandResult,
+  workflowRunsApiPath,
 } from '../../../scripts/ci/classify-ci-changes'
 import {
   CORE_MIGRATION_SMOKE,
@@ -219,6 +223,68 @@ describe('RFC-627 change classification rules', () => {
       expect(isDocsOnlyPath(bad), bad).toBe(false)
       expect(isFullTriggerPath(bad), bad).toBe(true)
       expect(classifyChangedPaths([bad]).mode, bad).toBe('full')
+    }
+  })
+
+  // RFC-742: `macos-e2e.ts` lists the runs of another workflow through the same functions. The main CI
+  // must go on asking for exactly what it asked before.
+  test('the main CI asks for its completed pushes under an unchanged address', () => {
+    expect(workflowRunsApiPath('owner/repo', MAIN_CI_RUNS_QUERY, 2, 100)).toBe(
+      'repos/owner/repo/actions/workflows/ci.yml/runs?branch=main&event=push&status=completed&per_page=100&page=2',
+    )
+    expect(readFileSync(resolve(ROOT, 'scripts/ci/classify-ci-changes.ts'), 'utf8')).toContain(
+      'fetchWorkflowRunsPage(repository, MAIN_CI_RUNS_QUERY, page, perPage)',
+    )
+  })
+
+  test('the parsed run list keeps the trigger, the status and the address, and drops nothing else', () => {
+    expect(
+      parseWorkflowRunsPayload(
+        JSON.stringify({
+          workflow_runs: [
+            {
+              id: 7,
+              conclusion: null,
+              head_sha: SHA_HEAD,
+              head_repository: { full_name: 'owner/repo' },
+              event: 'workflow_dispatch',
+              status: 'in_progress',
+              html_url: 'https://example.test/7',
+            },
+            { id: 8, conclusion: 'success', head_sha: SHA_GREEN },
+            { id: 'not a number', head_sha: SHA_GREEN },
+          ],
+        }),
+      ),
+    ).toEqual([
+      {
+        id: 7,
+        conclusion: null,
+        head_sha: SHA_HEAD,
+        head_repository: { full_name: 'owner/repo' },
+        event: 'workflow_dispatch',
+        status: 'in_progress',
+        html_url: 'https://example.test/7',
+      },
+      {
+        id: 8,
+        conclusion: 'success',
+        head_sha: SHA_GREEN,
+        head_repository: { full_name: undefined },
+      },
+    ])
+    for (const bad of ['not json', '{}', '{"workflow_runs":3}'])
+      expect(parseWorkflowRunsPayload(bad)).toBeNull()
+  })
+
+  test('the macOS E2E script and its workflow take the standard tier, not the migration matrix', () => {
+    for (const path of ['scripts/ci/macos-e2e.ts', '.github/workflows/e2e-macos.yml']) {
+      expect(existsSync(resolve(ROOT, path)), path).toBe(true)
+      expect(isFullTriggerPath(path), path).toBe(false)
+      const result = classifyChangedPaths([path])
+      expect(result.mode, path).toBe('standard')
+      // Whoever changes how macOS runs must see it run.
+      expect(result.runCrossOsE2e, path).toBe(true)
     }
   })
 
@@ -662,6 +728,32 @@ describe('RFC-627 range resolution, queue coalescing, and fail-closed fallbacks'
       runE2e: true,
       gitleaksBaseSha: '',
     })
+  })
+
+  // `macos-e2e.ts` must tell a killed git from a "no"; here both keep meaning "not this baseline".
+  test('RFC-742: a git that did not finish gives the main CI the same answer as an exit code of 1', () => {
+    const answer = (command: string, status: number) =>
+      resolveCiClassification({
+        eventName: 'push',
+        payload: {},
+        headSha: SHA_HEAD,
+        repository: 'owner/repo',
+        currentRunId: 2000,
+        // Only the lookups of the newest pass break; the older one stays usable.
+        git: (args) =>
+          args[0] === command && (command === 'diff' || args.join(' ').includes(SHA_GREEN))
+            ? { status, stdout: '', stderr: '' }
+            : makeGit({ diffStdout: 'M\0STATE.md\0' }).git(args),
+        listCompletedMainPushRuns: () => [
+          greenRun(),
+          greenRun({ id: 1000, head_sha: SHA_OLDER_GREEN }),
+        ],
+      })
+    for (const command of ['cat-file', 'merge-base', 'rev-list', 'diff']) {
+      const killed = answer(command, GIT_DID_NOT_FINISH)
+      expect(killed, command).toEqual(answer(command, 1))
+      expect(killed.baseSha, command).toBe(command === 'diff' ? '' : SHA_OLDER_GREEN)
+    }
   })
 
   test('RFC-629 classifies runFrontendFull, runE2e (orthogonal to mode=full), and gitleaksBaseSha fail-closed', () => {

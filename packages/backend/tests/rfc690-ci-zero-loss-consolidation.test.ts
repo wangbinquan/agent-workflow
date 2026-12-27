@@ -226,12 +226,23 @@ describe('RFC-690 Wave 1 — T1/T2/T3 tier narrowing, quick fixes & macOS merge'
       readFileSync(resolve(REPO_ROOT, '.github/workflows/ci-work.yml'), 'utf8'),
     )
     expect(ciWork.jobs['build-binary-macos']).toBeUndefined()
-    const e2eMacos = ciWork.jobs['e2e-macos']
+    // RFC-742: the job left the main CI for its own workflow; nothing of it stays behind.
+    expect(ciWork.jobs['e2e-macos']).toBeUndefined()
+    expect(ciWork.on.workflow_call.outputs['e2e-macos']).toBeUndefined()
+    for (const [id, job] of Object.entries(ciWork.jobs))
+      expect(JSON.stringify(job), id).not.toContain('macos-latest')
+    const macosWorkflow = parseYaml(
+      readFileSync(resolve(REPO_ROOT, '.github/workflows/e2e-macos.yml'), 'utf8'),
+    )
+    const e2eMacos = macosWorkflow.jobs['e2e-macos']
     expect(e2eMacos).toBeDefined()
-    expect(e2eMacos.needs).toBeUndefined()
+    expect(e2eMacos.needs).toBe('decide')
     expect(e2eMacos['timeout-minutes']).toBe(25)
-    expect(e2eMacos.strategy.matrix.shard).toEqual([1])
-    expect(e2eMacos.strategy.matrix.shards).toEqual([1])
+    expect(e2eMacos.strategy).toBeUndefined()
+    const shardEnv = e2eMacos.steps.find(
+      (step: { run?: string }) => step.run === 'bash scripts/run-e2e-shard.sh',
+    ).env
+    expect([shardEnv.AW_E2E_SHARD, shardEnv.AW_E2E_SHARDS]).toEqual(['1', '1'])
 
     const macosYaml = (e2eMacos.steps as { run?: string }[])
       .map((step) => step.run ?? '')

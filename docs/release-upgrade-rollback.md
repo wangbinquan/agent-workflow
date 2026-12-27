@@ -40,14 +40,33 @@ epoch-1 → epoch-2 升级：停止旧版本、保留备份、换二进制后直
    逐级链变体，macOS / Windows 运行 SQLite 两种变体。SQLite 用例在候选升级之后还走一遍降级回滚：
    源版本的旧二进制 `restore <候选写下的迁移前拷贝> --yes --no-migrate`、启动，API 投影须与升级之前相同（RFC-716）。先执行 `registry.ts --check`，并从 GitHub
    **所有分页的已公开 release**（含 prerelease）里按语义版本顺序选择低于本 tag 的最高版本，检查登记与种子覆盖。
-4. `publish` 依赖全部 build 与 upgrade-gate 成功，才以 `--clobber` 上传四个正式资产并取消草稿。
+4. `macos-e2e-evidence` 不等任何作业，在 `build` 之前就开始（`build` 要先等 `create-release`），查 tag 指向的提交有没有 macOS 端到端通过的证据（RFC-742），几分钟内有结果。
+   没有证据（退出码 1）或查不了（退出码 2）都不通过。两种的处置不同，见下面“macOS 端到端的证据”。
+5. `publish` 依赖全部 build、upgrade-gate 与 macos-e2e-evidence 成功，才以 `--clobber` 上传四个正式资产并取消草稿。
    任一门失败，新 release 保持 draft；已公开版本重跑失败时其旧资产保持原样。
 
 `upgrade-gate` 的三格并行。v0.20.0 发版时的实测（门的集合 8 个版本）：Linux 一格 22～29 分钟（三次实跑 22.0、25.6、28.7），Windows 约 23～27 分钟，
 macOS 8～13 分钟；v0.20.1 的一次：Linux 29.2、Windows 24.7、macOS 13.7 分钟。门的集合固定是 8 个版本：七个固定的历史版本加最新登记的那一个，新版本登记后替换上一个最新版。作业时限 60 分钟。
 与操作系统无关的两步（策略用例、风格检查）只在 Linux 一格跑。
-偶发失败直接重跑失败的作业即可（`gh run rerun <run> --failed`），候选产物仍是本次运行的 artifact，通过后 `publish` 接着执行；
+偶发失败按 `CLAUDE.md` 文首第 4 条的值守规则登记（7 天内第二次出现就要修），发版可以先重跑失败的作业（`gh run rerun <run> --failed`），候选产物仍是本次运行的 artifact，通过后 `publish` 接着执行；
 需要改工作流或代码才能过的失败，要把 tag 移到修好的提交上重新推——草稿 release 与已经写进去的说明会原样保留。
+
+**macOS 端到端的证据。** 它由单独的工作流 `e2e-macos` 跑，不在主 CI 里，主 CI 全绿不代替它。推 tag 之前先查要打 tag 的提交：
+
+```bash
+git fetch origin main
+bun scripts/ci/macos-e2e.ts evidence <提交>   # 退出码 0 有证据，1 没有，2 查不了；只有 0 才推 tag
+```
+
+- 通过的可以是这个提交，也可以是包含它的后继；它之前有过一次通过、其后只改了不影响端到端的文件时，沿用那次通过。
+- **退出码 2 是没查成，不是没有证据，不要因此去触发 macOS。** GitHub 没有回答的，等它恢复再查一次；输出里写了该先运行哪条命令的，照着办再查。发版那道检查因此失败时，等 GitHub 恢复、这次运行也结束之后 `gh run rerun <发版运行> --failed`。
+  这条命令要能读 GitHub：先用环境变量 `GH_TOKEN`，没有就用 `GITHUB_TOKEN`；两个都没有时调用 `gh api`，所以本机要装好 `gh` 并已登录（`gh auth status`）。
+  都没有，或 GitHub 没有回答时，它写“查不了：提交 …。不能当作有证据”和“接口不可用：取不到 e2e-macos.yml 第 1 页的运行”。
+  提交不在本地、克隆是浅的，也是 2，输出里写着该先运行哪条 `git fetch`。
+- 退出码 1 是缺证据。输出说“有运行还没有结束：等它跑完再查一次”就先等；否则手动触发 `gh workflow run e2e-macos.yml --ref main`，等它通过再查一次。
+  **上一次通过之后有人推过前端改动，就要先这样触发一次**：只改前端的推送不会自动跑 macOS。发版跨很多次推送，这是常态。
+- 提交与 tag 一起推上去时，macOS 还没有跑完，发版的这道检查几分钟内就会不通过。等 `e2e-macos` 通过、发版这次运行也结束之后，
+  再 `gh run rerun <发版运行> --failed`。已构建的程序不用重做，tag 也不用移动。
 
 **发版门与夜间依赖一个不公开的草稿 release：`upgrade-fixture-binaries`（标题 “Upgrade fixture binaries (not a release)”）。** 里面是已撤回的 v0.19.3 的三个二进制
 （`agent-workflow-v0.19.3-linux-x86_64`、`-macos-arm64`、`-windows-x86_64.exe`）。**不要发布它，也不要删除它**：发版门各格第一步的登记校验按 GitHub 给出的摘要核对这三个资产，
@@ -67,7 +86,8 @@ bun scripts/release-upgrade/registry.ts --check   # 登记表按 GitHub 给出�
 ```
 
 ```bash
-git tag v1.2.3 && git push origin v1.2.3
+git fetch origin main && bun scripts/ci/macos-e2e.ts evidence <提交>   # 退出码是 0 才往下做
+git tag v1.2.3 <提交> && git push origin v1.2.3
 ```
 
 ⚠️ 自定义中文 release note **要等 workflow 完全跑完再** edit 进去，否则

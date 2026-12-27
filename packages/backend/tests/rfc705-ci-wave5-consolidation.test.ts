@@ -184,23 +184,30 @@ describe('RFC-705 Wave 1: binary slimming, macOS stability, Vitest/E2E/Core/PG s
     const ciWork = readRepoFile('.github/workflows/ci-work.yml')
     expect(ciWork).toContain('e2e-daemon-bin-v1-')
     expect(ciWork).toContain('prod-and-e2e-bin-v1-')
-    const doc = parseYaml(ciWork) as {
+    interface CachingWorkflow {
       jobs: Record<
         string,
         { steps?: Array<{ name?: string; if?: string; with?: Record<string, string> }> }
       >
     }
-    for (const jobName of ['build-binary', 'build-binary-windows', 'e2e-macos']) {
-      const steps = doc.jobs[jobName]?.steps ?? []
+    const doc = parseYaml(ciWork) as CachingWorkflow
+    // RFC-742: macOS builds in its own workflow, where one output of `decide` says the same thing.
+    const macosDoc = parseYaml(readRepoFile('.github/workflows/e2e-macos.yml')) as CachingWorkflow
+    const inMainCi = '!inputs.run_backend_full && !inputs.run_frontend_full && inputs.run_e2e'
+    for (const [workflow, jobName, e2eOnly] of [
+      [doc, 'build-binary', inMainCi],
+      [doc, 'build-binary-windows', inMainCi],
+      [macosDoc, 'e2e-macos', "needs.decide.outputs.e2e_only == 'true'"],
+    ] as const) {
+      const steps = workflow.jobs[jobName]?.steps ?? []
       const e2eOnlyCache = steps.find((s) => s.with?.key?.startsWith('e2e-daemon-bin-v1-'))
       const prodAndE2eCache = steps.find((s) => s.with?.key?.startsWith('prod-and-e2e-bin-v1-'))
-      expect(e2eOnlyCache?.if, `${jobName} e2e-only cache must be gated on E2E_ONLY`).toContain(
-        '!inputs.run_backend_full && !inputs.run_frontend_full && inputs.run_e2e',
+      expect(e2eOnlyCache?.if, `${jobName} e2e-only cache must be gated on E2E_ONLY`).toBe(
+        `\${{ ${e2eOnly} }}`,
       )
-      expect(
-        prodAndE2eCache?.if,
-        `${jobName} prod-and-e2e cache must be gated on !E2E_ONLY`,
-      ).toContain('!(!inputs.run_backend_full && !inputs.run_frontend_full && inputs.run_e2e)')
+      expect(prodAndE2eCache?.if, `${jobName} prod-and-e2e cache must be gated on !E2E_ONLY`).toBe(
+        `\${{ !(${e2eOnly}) }}`,
+      )
     }
   })
 

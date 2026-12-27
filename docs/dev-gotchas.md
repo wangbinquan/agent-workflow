@@ -4,7 +4,7 @@
 
 > ## 现行硬规则（用户 2026-10-12 明令）
 >
-> 以 `AGENTS.md` / `CLAUDE.md` 的「RFC 开发与多 session 协作硬规则」为准：先完成 RFC 全部实现、接线及测试用例编写，再集中进行功能验证和实现门；禁止开发一小部分就反复验证。禁止向其他 session 发消息（包括协调、催办与代理转发）。允许完整保留并共同提交其他 session 的关联修改，仍须明确路径清单、核对共享 index、完整描述提交内容及实际贡献者；禁止回退、删除、覆盖或先撤后补他人代码。CI 失败先按日志、提交差异及依赖归因，自己的自己修，他人的等待其自行修复，未知归属只在当前会话说明。
+> 以 `AGENTS.md` / `CLAUDE.md` 的「RFC 开发与多 session 协作硬规则」为准：先完成 RFC 全部实现、接线及测试用例编写，再集中进行功能验证和实现门；禁止开发一小部分就反复验证。禁止向其他 session 发消息（包括协调、催办与代理转发）。允许完整保留并共同提交其他 session 的关联修改，仍须明确路径清单、核对共享 index、完整描述提交内容及实际贡献者；禁止回退、删除、覆盖或先撤后补他人代码。CI 失败先按日志、提交差异及依赖归因，自己的自己修，他人的等待其自行修复；偶发失败与两条 macOS 夜跑里用例失败的红例外，同一条失败 7 天内第二次出现由撞上它的 session 修（夜跑没分到机器的只登记）。不是自己引入的与查不清归属的，都登记到 `docs/audit-backlog.md`，查不清的另在当前会话说明依据不足。细则见那一节第 4 条的值守规则。
 >
 > 本文件下方与以上规则冲突的旧处方一律作废，事故事实保留；尤其不得再照做“先改一部分就跑门”“推送者包修所有红”“SendMessage 协调”或“回退含他人产出的提交”。失败路径只作定位线索，不能单凭路径或 RFC 前缀判定责任。候选内容未变时复用有效验证，不追着 HEAD 重跑全量门禁。
 
@@ -57,7 +57,7 @@
 > 用例本来就不在本地覆盖面内、贴着 5s 超时的用例在负载下假红、`| tail` 吞掉退出码……**读它们的正确
 > 姿势是「CI 红成这样时，多半是这个原因」**，而不是「所以我推之前要先在本地跑一遍」。
 >
-> **push 后按确切 SHA 跟踪并归因**：本 session 引入的问题自己修；其他 session 引入的问题保留证据并等待其自行修复，不代改、不发消息、不回退对方代码。共同提交不会把他人的缺陷自动变成本 session 的修复任务。`bun run gate:local` / `bun run test:backend:serial` 仍是集中验证阶段复现本人 CI 问题、排查顺序依赖的诊断入口，不得借此提前或反复验证半成品。
+> **push 后按确切 SHA 跟踪并归因**：本 session 引入的问题自己修；其他 session 引入的问题保留证据并等待其自行修复，不代改、不发消息、不回退对方代码。偶发失败与两条 macOS 夜跑里用例失败的红例外：登记之后，同一条失败 7 天内第二次出现由撞上它的 session 修；夜跑没分到机器的只登记（`CLAUDE.md` 文首第 4 条的值守规则）。共同提交不会把他人的缺陷自动变成本 session 的修复任务。`bun run gate:local` / `bun run test:backend:serial` 仍是集中验证阶段复现本人 CI 问题、排查顺序依赖的诊断入口，不得借此提前或反复验证半成品。
 
 ## 会话装配的运行对象与实时配置（RFC-381）
 
@@ -5857,7 +5857,7 @@ mediaType、`a.b` 形态的任何 ref）取文案时，在数据侧显式带一�
   **还有一类真的没有谓词可等**（刻意推进时钟让 `installedAt` 严格递增之类）：那就在**紧上一行**写 `// sleep-ok: <理由>` 显式豁免——守卫只读紧邻的那一行（`tests/test-suite-policy.test.ts` 与 `scripts/rfc359-ac6-preflight.sh` 同判据）。零容忍 + 带理由的豁免，比让判据去猜意图诚实。
   **改完要变异验证**：屏障换错了会让负向断言**永远绿**。逐条改源码制造那个回归（让 frameGate 漏帧、让 `channelKeyOf` 不分批次），确认转红，再把源码 revert 干净。
   **改轮询时必须轮询「终态可观察量」，不是中间信号**——同一条用例的第一版修复轮询了 `calls` 计数器（它在第二次 spawn **开始**时就自增），结果测试抢在状态写库之前往下走，把一个超时 flake 换成了一个顺序 flake（下一轮 CI 换个断言继续红）。正确的谓词是「两行都 `done`」这种最终结果。**自查方法**：问「我轮询的这个量为真之后，被断言的东西是否已经必然成立」；答否就说明轮询早了。
-- **已知 flaky（别当真红）**：`centralized-answer-pane.test.tsx` cross-round digit-key `checked` race（macOS 尤甚，ubuntu 同 shard 绿即判 flaky，`gh run rerun --failed`）；`skills-split-page` escaped-mocks；根 `bun run test` 的 git-network flaky（已 gate 在 `RUN_GIT_NETWORK`）。
+- **已知的偶发失败（不要靠重跑来判断，按 `CLAUDE.md` 文首第 4 条的值守规则登记，7 天内第二次出现就修）**：`centralized-answer-pane.test.tsx` cross-round digit-key `checked` race（macOS 尤甚；ubuntu 同 shard 绿只是线索）；`skills-split-page` escaped-mocks；根 `bun run test` 的 git-network flaky（已 gate 在 `RUN_GIT_NETWORK`）。
 - **排查历史 run 别信 `node_runs.started_at`——它是「最后一次 mark-running」不是「首次起跑」**：`runner.ts` 的 `transitionNodeRunStatus(mark-running)` 每次都写 `extra:{startedAt: Date.now()}`，daemon 重启后的恢复重跑会**原地覆写**它，抹掉真实执行窗口。2026-07-27 任务 `…FBGHV4` 的 run `…D7AFVB` 实测：`started_at`=07-30 20:23:05、`finished_at`=20:23:13（读起来像「起跑 8 秒就崩」），但它的 52 条 `node_run_events` 全部落在 **07-27 04:54:06–04:59:25**（17 次 `tool_use`），ULID 内嵌时间戳更证明该行 mint 于 07-27 04:53:55——真相是「07-27 跑了 5 分半被停机 → interrupted 悬挂 3 天 → 07-30 恢复重跑 8 秒失败」。**三个时间源各管一段：ULID=行 mint、`node_run_events.ts`=真实执行窗口、`started_at`=最后一次 mark-running**；判执行时长/是否真正跑过一律以 events 为准（同批未经恢复的行两者只差 0~1s，差值大即恢复过）。
 - **本地起验证 daemon 别把 `APP_HOME` 放 `/tmp`（macOS）**：`/tmp` 是 `/private/tmp` 的 symlink，撞 RFC-224 执行身份 store 路径的 no-symlink 判据，**每个**任务都在跑起来前落 `execution-identity-store-unsafe`，且报错不提 symlink、极易误判成权限/配置问题。隔离实例放 `~/aw-<slug>` 之类的真实路径（scratchpad 同理，只要最终 `APP_HOME` 落在 symlink 下就会中）。
 - **原型 / 未定稿代码不能拿真实 `~/.agent-workflow` 跑启动路径——daemon 一起来就把 config 与 DB 单向改掉，代码撤回了数据撤不回**（2026-08-13 实测，RFC-296 原型）：一份后来被撤出工作树的 RFC-296 原型在真实 home 上起过一次 daemon，那一次 boot 就做完了三件不可逆的事——把 `config.json` 重写成 v2 形状（`$schema_version: 2` + 新增 `$config_revision`，并把 `scriptEnvTtlDays` 归零、`largeOutputThresholdBytes` 整个丢掉）、应用一条只存在于工作树里的迁移（ledger 记账 `created_at=1788278400029`）、建 5 张表 / 2 个 `node_runs` 触发器 / 6 个列。原型代码撤回后，下一个 session 拿到的现象是 **`bun dev` 直接起不来**：`readConfig` 报 `$schema_version 期望 1 实际 2` + `scriptEnvTtlDays 必须 > 0`（`config/index.ts` 抛 → daemon 退出码 1），而 vite 永远停在 `waiting for daemon to publish .daemon.info`。**报错完全不指向真凶**，只能靠 `~/.agent-workflow/logs/daemon.log` 里那行 `RFC-296 config/credential convergence complete source=v1 generationId=…` 倒查（generationId 与 config 里的 `$config_revision` 同 ULID 前缀，是唯一的关联线索）。三点定式：①带 migration / config 重写的未定稿代码一律先 `AGENT_WORKFLOW_HOME=~/aw-<slug>`（别放 symlink 下，见上条）；②撤回这类代码时**数据侧要一起撤**，否则等于给下一个 session 埋雷；③留在 `__drizzle_migrations` 里的孤儿记账行是二次伤害——正式迁移沿用同一个 `when` 会被 drizzle 静默跳过、换新 `when` 又撞上已存在的表，清理时必须连这行一起删。对账手法：把 `schema.ts` 的 `getTableColumns` 与 `pragma table_info` 逐表对，只多不少才说明是「残留」而非「缺迁移」。
@@ -8276,6 +8276,7 @@ macOS runner 跑 3800+ 后端用例时负载很重，`pumpUntil exhausted` / 60s
 2026-09-06 实撞：`rfc310 pr3 journey` 在 macOS 分片 55s 耗尽 pump 预算，同一 run 的 ubuntu 分片
 **75ms 通过**、本地整文件 1.79s。700 倍的差距不可能来自代码，判为 runner 负载，`gh run rerun --failed`
 后转绿。反过来说：**如果 ubuntu 那边也红，就不许当 flaky 处理**。
+机器慢引起的超时也算偶发失败：转绿之后仍要登记，7 天内第二次出现就修（`CLAUDE.md` 文首第 4 条的值守规则）。
 
 ## `architecture/guard-manifest.json` 是**手工维护的种子**，不是普查产物（2026-09-07 实撞，四个 agent 同时判错）
 
@@ -9787,6 +9788,16 @@ gh api repos/<o>/<r>/check-runs/<job>/annotations --jq '.[].message'
 
 ### 操作细节
 
+**macOS 端到端（工作流 `e2e-macos`）平时不重跑。** 它只用一个判据：**红的运行里，macOS 作业的步骤数为 0**，就记为“缺证据”，不看作业的结论；只登记，由下一次推送自动补跑。
+- 绿的运行里被跳过（`skipped`）的 macOS 作业步骤数也是 0，那是 `decide` 判断不用跑，不是缺证据，不用登记。`decide` 自己失败时 macOS 作业同样显示跳过，但运行是红的：算缺证据，`decide` 为什么失败另行归因。
+- 上面另外两个信号（日志 `BlobNotFound`、annotation 的那句话）不是它的判据。跑起来之后超时的作业也可能没有日志，那是真红；annotation 只用来看清为什么没跑起来。
+
+只有 RFC 收口或发版缺这份证据时才补跑，用 `gh workflow run e2e-macos.yml --ref main`（`CLAUDE.md` 文首第 4 条的值守规则，RFC-742）。
+规则里的“非文档文件”，指分类器不当作纯文档的文件，后缀是 `.md` 不等于文档：`e2e/README.md` 与 `docs/crewstation-automation.md` 都算非文档文件，改了就要跑 macOS。
+收口前要核对的是 RFC 最后一个改了这类文件的提交；拿不准一个路径算不算，用 `classifyChangedPaths([路径])`（`scripts/ci/classify-ci-changes.ts`）看 `mode` 是不是 `docs-only`。
+`bun scripts/ci/macos-e2e.ts evidence <提交>` 自己用同一个分类器判断通过的那次运行与这个提交之间有没有影响端到端的改动，不用人去比；给它哪个提交仍由人定。
+下面的重跑办法用于其他作业。
+
 `gh run rerun <run-id> --failed` 在**整个 run 还没结束时会被拒**
 （`cannot be rerun; This workflow is already running`）——同一 OS 的其它分片可能还在跑。
 先等 run 终态，再重跑失败 job：
@@ -10460,9 +10471,9 @@ PostgreSQL 的 UPDATE 写出新的行版本，没有 `ORDER BY` 的扫描于是�
 
 - **多轮文档/设计修订先在本地攒批，收敛后再一次性推送。** 免费公开仓只有 20 个并发 Actions runner 槽；虽然 RFC-627 已将主 CI 收口为工作流级单并发组（去掉 `queue: max`，最多 1 个运行中 + 1 个最新待跑）并为严格 Markdown 纯文档走 `docs-only` 快速通道，每改一轮文档仍立即 `git push` 仍会频繁触发 `detect-changes` + `docs-fast-gate` 甚至打断排队节奏。设计门多轮修订在本地 `main` 逐轮提交，收敛（过设计门请批或收口）后再 `git fetch origin main && git merge origin/main && git push origin main` 一次推上。
 - **主 CI 三档分流与兜底规则**：`ci.yml` 的 `detect-changes` 通过 GitHub API 查最近 200 条已完成的 `main` push 绿灯 run，取最近绿灯祖先与当前 HEAD 的 `--no-renames` diff 判定档位（`docs-only` / `standard` / `full`）；只要 API 不可用、祖先距 HEAD 超 200 提交、非祖先或 diff 为空，一律 fail-closed 降级到 `mode=full` 且 `links_base_sha=ALL`。
-  - `docs-only`：仅修改根目录文档（`STATE.md` / `CLAUDE.md` / `AGENTS.md` / `README*.md`）与 `design/` / `docs/` / `proposal/` 下非契约 `.md`（显式排除 `table-mapping.md`、`schema-contract.md`、`docs/crewstation-automation.md`）时触发，只跑 `docs-fast-gate`（Lychee 本地+变更外链 + 23 个后端文档契约测试 + 2 个 shared 文档契约测试），跳过 69-job 全矩阵与 `ci-feedback.yml`。
-  - `standard`：常规代码提交走 16 片 SQLite 核心后端（`run-backend-shard.ts --tier=core`，仅 shard 1 装 `opencode`，无 `--coverage`）+ 16 文件增强型真 PostgreSQL 双引擎门禁（`test-backend-postgresql`）+ 前端/构建/E2E（`e2e-macos` 3 worker）。
-  - `full`：触及迁移/持久化/平台内容迁移/全部模块与平台 `schema.ts`/双引擎夹具/任一迁移测试/CI/锁文件时自动触发，在 `standard` 基础上加跑 28 片真 PostgreSQL 双引擎完整迁移矩阵（`test-backend-migration`）；也可在 Actions 里手动 `workflow_dispatch`（默认 `mode=full`）对任意 `main` 提交强制补跑完整验证。每日 02:00 UTC 的 `backend-full-nightly.yml` 跑全套 44 片双引擎 + `--coverage` + Codecov。
+  - `docs-only`：仅修改根目录文档（`STATE.md` / `CLAUDE.md` / `AGENTS.md` / `README*.md`）与 `design/` / `docs/` / `proposal/` 下非契约 `.md`（显式排除 `table-mapping.md`、`schema-contract.md`、`docs/crewstation-automation.md`）时触发，只跑 `docs-fast-gate`（Lychee 本地+变更外链 + 19 个后端文档契约测试 + 2 个 shared 文档契约测试），跳过 `ci-work.yml` 的整个计算矩阵（全跑时 `standard` 17 台机器，`full` 25 台）。主 CI 上一次是绿的时候，一次纯文档推送一共起这些，都在 Linux 上：主 CI 的分档、`docs-fast-gate`、`CI required` 三个作业；`e2e-macos` 的判断作业 `decide`；主 CI 绿了之后 `ci-timings.yml` 照例起一次，认出是纯文档就什么都不收。`decide` 说要跑时才多一台 macOS 机器：没有可用的基线（最近 200 个提交里没有一次真正通过，或查不了），或者上一次 macOS 通过之后积下了要在 macOS 上跑的改动，例如前一次推送没分到机器。
+  - `standard`：常规代码提交走 4 片 SQLite 核心后端（`run-backend-shard.ts --tier=core`，仅 shard 1 装 `opencode`，无 `--coverage`）+ 37 文件增强型真 PostgreSQL 双引擎门禁（`test-backend-postgresql`）+ 前端/构建/E2E（Ubuntu 与 Windows）。macOS 端到端不在主 CI 里，由单独的工作流 `e2e-macos` 跑，自带基线（RFC-742）。
+  - `full`：触及迁移/持久化/平台内容迁移/全部模块与平台 `schema.ts`/双引擎夹具/任一迁移测试/CI/锁文件时自动触发，在 `standard` 基础上加跑 8 片真 PostgreSQL 双引擎完整迁移矩阵（`test-backend-migration`）；也可在 Actions 里手动 `workflow_dispatch`（默认 `mode=full`）对任意 `main` 提交强制补跑完整验证。每日 02:00 UTC 的 `backend-full-nightly.yml` 跑全套 16 片双引擎 + `--coverage` + Codecov。
 - **仓库根 `bun test` 会静默跳过 `packages/shared/tests/*`**：根目录 `bunfig.toml` 固定 `[test] root = "packages/backend/tests"`，在仓库根执行 `bun test packages/shared/tests/xxx.test.ts` 会 0 条用例且退出码 0。跑 shared 测试必须用 `bun run --filter @agent-workflow/shared test -- tests/xxx.test.ts`（`docs-fast-gate` 已拆分为独立步骤）。
 - **无 `--shard` 调用 `bun test --timings=<out> --update-timings` 会合并已有文件**：包装脚本 `scripts/ci/run-backend-shard.ts` 在启动前先删除目标 `timingsOut`，并在 0 退出后校验写出的文件键集与本片规划清单严格相等，避免静默漏跑或混入旧分片数据。
 
@@ -10531,9 +10542,9 @@ PostgreSQL 的 UPDATE 写出新的行版本，没有 `ORDER BY` 的扫描于是�
 
 ## 托管验收时的 CI 排队、分档与归因（RFC-635 接手验收，2026-12-02）
 
-- **macOS 的托管机器是瓶颈，“没分到机器”不是用例失败。** 标注是 `The job was not acquired by Runner of type hosted even after multiple attempts`，作业排队约半小时后被取消，结论是 `cancelled`，日志为空。这次一天之内先后有 15 个作业这样被取消（主 CI 的 macOS 构建 5 次、`backend-macos-nightly` 7 片次、`e2e-webkit-nightly` 的构建 1 次、`release-upgrade-nightly` 的 macOS 验证 2 次），同一个作业最多连着两次没分到。一口气触发十几个工作流时最严重，但只有一个 macOS 作业在排队时也发生过。处置：含 macOS 的工作流**逐个**触发；被取消的用 `gh run rerun <run> --failed` 只补没跑起来的作业——这是取证，不是“重跑就过了”（见上文「job 根本没跑起来」一节）。
+- **macOS 的托管机器是瓶颈，“没分到机器”不是用例失败。** 标注是 `The job was not acquired by Runner of type hosted even after multiple attempts`，作业排队约半小时后被取消，结论是 `cancelled`，日志为空。这次一天之内先后有 15 个作业这样被取消（主 CI 的 macOS 构建 5 次、`backend-macos-nightly` 7 片次、`e2e-webkit-nightly` 的构建 1 次、`release-upgrade-nightly` 的 macOS 验证 2 次），同一个作业最多连着两次没分到。一口气触发十几个工作流时最严重，但只有一个 macOS 作业在排队时也发生过。处置：含 macOS 的工作流**逐个**触发；被取消的用 `gh run rerun <run> --failed` 只补没跑起来的作业——这是取证，不是“重跑就过了”（见上文「job 根本没跑起来」一节）。**macOS 端到端（`e2e-macos`）除外**：平时只登记“缺证据”，由下一次推送自动补跑，只有 RFC 收口或发版缺这份证据时才手动触发（`CLAUDE.md` 文首第 4 条的值守规则）。
 - **主 CI 的并发组一次只有一个在跑、一个在等。** `ci.yml` 的 push 运行共用一个组、`cancel-in-progress: false`：新推送排在后面等；再推一次，**前一个还在等的会被取代**。想让某个提交有自己的一次运行，要等上一次运行开始之后再推。手动触发（`workflow_dispatch`）各自独立成组。夜间类工作流多数是按工作流分组、`cancel-in-progress: true`：同一个工作流再触发一次会取消正在跑的那次。
-- **分档的基线是“最近一个 push 运行全绿的祖先提交”，不是上一个提交。** 上一次运行只要没绿（哪怕只是 macOS 没分到机器），下一次推送就按累计差异分档，本来该走“纯前端”“定向单测”的提交会升到更全的档位。要给某个档位取托管样本，得先让基线变绿。`gh workflow run ci.yml -f mode=auto` 会对当前 HEAD 按同样的规则重新分档，补跑让祖先变绿之后可以用它取样本，不用再造提交。本地想知道一组路径会落在哪一档：`classifyChangedPaths(paths)`（`scripts/ci/classify-ci-changes.ts`）。
+- **分档的基线是“最近一个 push 运行全绿的祖先提交”，不是上一个提交。** 上一次运行只要没绿（哪怕只红了一个作业），下一次推送就按累计差异分档，本来该走“纯前端”“定向单测”的提交会升到更全的档位。macOS 没分到机器曾是常见的原因；RFC-742 把 macOS 端到端移到 `e2e-macos` 之后，主 CI 没有 macOS 作业，不再因此升档。要给某个档位取托管样本，得先让基线变绿。`gh workflow run ci.yml -f mode=auto` 会对当前 HEAD 按同样的规则重新分档，补跑让祖先变绿之后可以用它取样本，不用再造提交。本地想知道一组路径会落在哪一档：`classifyChangedPaths(paths)`（`scripts/ci/classify-ci-changes.ts`）。
 - **macOS 机器是 3 核、7 GB（Ubuntu 是 4 核、16 GB）：同一批用例在 macOS 上慢一个数量级时，先量内存，不要先动并发。** `backend-macos-nightly` 改成 6 片多 worker 之后分片 2 一直红，红的是读全仓源码的用例各自 15～30 秒的超时。我先把 worker 从 3 降到 2，下一次照样红，而且更慢（那一批 753 秒，原来 618 秒）——方向错了。真正的原因用一条命令就量得出来：`/usr/bin/time -l bun test <那一批文件>` 的 `peak memory footprint`。分片 2 的共享只读批（206 个文件一个进程）峰值 4.5 GB，其中 `rfc629-shared-program-guards` 一个文件就要 3.5 GB（它建两个带类型检查器的 TypeScript program），去掉它是 2.4 GB，普通隔离批只有 0.6 GB。7 GB 的机器上它旁边还跑着别的 worker，于是换页，同一批在 64 GB 的机器上只要 68 秒。`bun --smol` 降不下来（4.8 → 4.7 GB），说明是活对象不是垃圾。
   - **不隔离的批里，文件的模块级状态要活到进程结束。** 一个文件在 `beforeAll` 里建的大对象，只要挂在模块变量上，后面两百个文件跑完之前都不会释放。往共享批的名单里加文件时，除了“只读、无副作用”，还要看它单独跑要多少内存。
   - 处置在 `scripts/ci/run-backend-shard.ts`：`MEMORY_HEAVY_BACKEND_TEST_FILES` 里的文件，在内存不足 12 GB 的机器上先单独跑完，再启动 worker（`splitMemoryHeavyUnits`）；Ubuntu 上调度不变。每批的汇总行带 `peak rss`，以后哪一批长大了直接看得到。
@@ -10544,10 +10555,10 @@ PostgreSQL 的 UPDATE 写出新的行版本，没有 `ORDER BY` 的扫描于是�
   - **夜间是绿的也要看有没有 `flaky`。** `gh api repos/<repo>/actions/jobs/<id>/logs | grep -E '[0-9]+ flaky'`；计时刷新产物里的 `e2e-test-timings.json.status.json` 会写明 `status: skipped`、`reason: retried-tests` 和是哪个文件。
 - **作业多的运行，`gh run view <id> --json jobs` 会连续 502。**（2026-12-04 实撞，`actions/runs/<id>/jobs?per_page=100` 六次都是 502。）按提交取每个作业的结论改用
   `gh api 'repos/<owner>/<repo>/commits/<sha>/check-runs?per_page=50'`（名字、结论、所属运行都在）；单个作业的步骤用 `gh api repos/<owner>/<repo>/actions/jobs/<job-id>`，日志用同一路径加 `/logs`。
-  被运行机超时取消的作业可能根本没有日志（返回 `BlobNotFound`）：这本身说明作业没有正常跑完，此时只重跑失败作业是取证；同一提交本机能跑通、重跑也通过，才能判成运行机问题。
+  被运行机超时取消的作业可能根本没有日志（返回 `BlobNotFound`）：这本身说明作业没有正常跑完，此时只重跑失败作业是取证（macOS 端到端除外，按 `CLAUDE.md` 文首第 4 条的值守规则：步骤数为 0 的平时只登记，跑起来之后超时的是真红）；同一提交本机能跑通、重跑也通过，才能判成运行机问题。
 - **作业起不来时先看一眼 GitHub 状态页。** `curl -s https://www.githubstatus.com/api/v2/summary.json`：这次下午 Actions 是 `major_outage`（“部分工作流可能延迟或无法启动”），此前几个小时 macOS 作业已经陆续分不到机器。故障期间补跑只会再被取消一次，等状态恢复再补。
 - **PostgreSQL 上“先批量写入、马上查询”的用例，计划取决于自动统计恰好什么时候来。** autovacuum 每分钟看一次库；它的 ANALYZE 如果落在夹具“清空之后、写入之前”，表就被记成空表，之后几百行上的查询全按空表规划，直到下一次自动统计。`rfc311-perf-guards` 的过滤视图因此从 13 毫秒变成 6～14 秒一次，塌方探测器在没有任何查询变化时报红（CI run 46383978103、46913454862；RFC-615 加的诊断里 `last_autoanalyze` 正好落在慢样本与快样本之间）。复现办法：关掉 autovacuum，在那个时刻手工执行一次 `ANALYZE`。量耗时的用例在写完语料后自己 `ANALYZE` 一次；只验结果的用例不受影响，但遇到“同一条查询偶尔慢几个数量级”先查统计信息的时间戳。
-- **被作业级 `if` 跳过的矩阵作业，在 jobs API 里只有一条、名字是没展开的表达式。** 例如 `Full CI / Playwright e2e (${{ matrix.os }} shard ${{ matrix.shard }}/${{ matrix.shards }})`，macOS 与 Windows 各一条、名字一模一样；不会出现 `macos-latest shard 1/2` 这样的名字，也不会按分片数列出。`ci-timings.yml` 按操作系统名去数“被跳过的跨系统作业”，在第一次真实的纯前端运行上一个也数不到（run 46913172325 → 计时刷新 46914422530 失败）。原来的用例喂的是 `e2e-macos` 这种作业 id，托管 API 对这类运行从不返回它。**凡是按作业名判断运行形态的脚本，用例里的作业名要从真实运行的 `gh api repos/<repo>/actions/runs/<id>/jobs` 里抄**；验证时可以把脚本从工作流里取出来，配一个只回放这份 JSON 的假 `gh` 跑一遍。
+- **被作业级 `if` 跳过的矩阵作业，在 jobs API 里只有一条、名字是没展开的表达式。** 例如 `Full CI / Playwright e2e (${{ matrix.os }} shard ${{ matrix.shard }}/${{ matrix.shards }})`，当时 macOS 与 Windows 各一条、名字一模一样（RFC-742 之后主 CI 只剩 Windows 一条）；不会出现 `macos-latest shard 1/2` 这样的名字，也不会按分片数列出。`ci-timings.yml` 按操作系统名去数“被跳过的跨系统作业”，在第一次真实的纯前端运行上一个也数不到（run 46913172325 → 计时刷新 46914422530 失败）。原来的用例喂的是 `e2e-macos` 这种作业 id，托管 API 对这类运行从不返回它。**凡是按作业名判断运行形态的脚本，用例里的作业名要从真实运行的 `gh api repos/<repo>/actions/runs/<id>/jobs` 里抄**；验证时可以把脚本从工作流里取出来，配一个只回放这份 JSON 的假 `gh` 跑一遍。
 - **GitHub 故障期间发起的补跑会卡死。** `gh run rerun <run> --failed` 在 Actions 故障时被接受，但新一轮一直没建出来：运行显示 `queued`、`run_attempt` 不变，`gh run cancel` 说「已完成，不能取消」，再补跑说「已在运行」，强制取消接口回 409「re-run that has not yet queued」。这次的这种运行在状态页恢复两个多小时后仍然如此。它不会自己好，但也不占主 CI 的并发组（随后推送的提交照常起了新的运行）——往下推一个提交，用新的运行取证，并在记录里写明前一个提交的运行停在哪一步。
 - **Playwright 的 `beforeAll` 钩子用配置里的超时，不用文件顶层 `test.setTimeout` 的值。** `playwright.config.ts` 是 90 秒；规格文件顶上写 `test.setTimeout(180_000)` 只对用例生效，钩子仍是 90 秒。钩子里的助手如果自己要等 90 秒 + 90 秒 + 60 秒，慢机器上钩子会先被掐掉，报的是笼统的「beforeAll hook timeout of 90000ms exceeded」，助手里写好的诊断信息一句也出不来（`e2e-cross-os-nightly` run 47001613404，macOS 分片 4/4，重试时同样的准备不到 60 秒）。在钩子里面调 `test.setTimeout(...)` 才是给钩子设的；钩子的预算要大于它里面各个等待的上限之和。
 - **`page.route` 的回调里 `route.fetch()`，页面关掉时会抛错，把断言全过的用例判成失败。** 用例结束时如果还有被拦截的请求在途，回调以 `Target page, context or browser has been closed` 失败（run 46995582033，Windows 分片 3/4）。回调里只放过这一种错误，其余照常抛；或者在用例结束前 `await page.unrouteAll({ behavior: 'ignoreErrors' })`。
@@ -10584,7 +10595,7 @@ PostgreSQL 的 UPDATE 写出新的行版本，没有 `ORDER BY` 的扫描于是�
   重建草稿并上传，再 `gh run rerun <run> --failed`；步骤在 `docs/release-upgrade-rollback.md` §1。artifacts 过期之后就只剩草稿里的这一份，要另存副本。
 - 移动一个还没公开的 tag 是安全的：草稿 release 认 tag 名，不认提交；`create-release` 见草稿已在就原样保留，写进去的标题与说明都不丢。
   草稿的网页地址（`…/releases/tag/untagged-<hash>`）每次编辑都会变，不要记它。
-- 门失败的后果是 release 停在草稿、不公开，已安装的用户不受影响。偶发失败可以直接重跑失败的作业（候选产物是本次运行的 artifact，重跑时还在）；
+- 门失败的后果是 release 停在草稿、不公开，已安装的用户不受影响。偶发失败按值守规则登记（7 天内第二次出现就要修），发版可以先重跑失败的作业（候选产物是本次运行的 artifact，重跑时还在）；
   要改工作流或代码才能过的失败则不行：tag 指向那次提交，工作流文件也取自那次提交，修好之后要把 tag 移到新提交再推一次。
 
 ## 别改正在执行的 bash 脚本文件（2026-12-02 实撞）

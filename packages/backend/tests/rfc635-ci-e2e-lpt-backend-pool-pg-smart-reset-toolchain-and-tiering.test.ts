@@ -80,6 +80,7 @@ import {
   LEGACY_CI_WORK_JOB_IDS,
   RFC627_CI_WORK_JOB_IDS,
   RFC635_CI_WORK_JOB_IDS,
+  RFC690_CI_WORK_JOB_IDS,
   resolveCiWorkSource,
   resolveNightlyBackendSource,
 } from '../../../scripts/ci/workflow-source'
@@ -1420,13 +1421,14 @@ describe('RFC-635 Track D & E — build-binary mock caching, targeted classifica
     }
   })
 
-  test('D4: workflow-source supports all 4 CI job populations and 2 nightly backend populations while rejecting unknown job sets', () => {
+  test('D4: workflow-source supports all 5 CI job populations and 2 nightly backend populations while rejecting unknown job sets', () => {
     const makeWork = (ids: readonly string[]) =>
       `on:\n  workflow_call:\njobs:\n${ids.map((id) => `  ${id}: {}`).join('\n')}\n`
     for (const population of [
       LEGACY_CI_WORK_JOB_IDS,
       RFC627_CI_WORK_JOB_IDS,
       RFC635_CI_WORK_JOB_IDS,
+      RFC690_CI_WORK_JOB_IDS,
       CI_WORK_JOB_IDS,
     ]) {
       const resolved = resolveCiWorkSource((path) =>

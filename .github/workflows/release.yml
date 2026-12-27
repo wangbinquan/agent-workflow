@@ -2,15 +2,21 @@ name: Release
 
 # P-5-06: cut a GitHub Release whenever a tag matching `v*` is pushed.
 #
-# Four phases keep public assets untouched until the candidate passes L2:
+# Five phases keep public assets untouched until the candidate passes L2 and macOS end-to-end has a pass:
 #   1. `create-release` creates a DRAFT only when the release does not exist.
 #      The guard preserves the state and notes of an already-public release.
 #   2. `build` uploads workflow artifacts, never release assets.
 #   3. `upgrade-gate` starts the candidate on real old-version homes, across
 #      Linux (SQLite + PostgreSQL), macOS and Windows (SQLite).
-#   4. `publish` needs every build AND upgrade-gate job. Only then does it
-#      upload with --clobber and un-draft. A failed re-run cannot replace a
-#      published binary before that same gate passes.
+#   4. `macos-e2e-evidence` asks whether `e2e-macos.yml` has passed on the tagged
+#      commit or a successor, or on an ancestor with no end-to-end change since
+#      (RFC-742). It waits for no job and starts before the build, which needs
+#      `create-release`, so a missing pass shows within minutes.
+#      Then: run `gh workflow run e2e-macos.yml --ref main`, wait until it passes,
+#      and re-run the failed jobs of this run; what was built is kept.
+#   5. `publish` needs every build, upgrade-gate AND macos-e2e-evidence job. Only
+#      then does it upload with --clobber and un-draft. A failed re-run cannot
+#      replace a published binary before those same gates pass.
 #
 # One creation job avoids the old concurrent release-creation race. Failed
 # builds/gates leave a new release hidden; retries preserve public releases.
@@ -23,7 +29,8 @@ name: Release
 # macOS Intel (macos-13) was dropped — GitHub Actions retired the runner.
 #
 # Cutting a release:
-#   git tag v0.1.0 && git push origin v0.1.0
+#   git fetch origin main && bun scripts/ci/macos-e2e.ts evidence <commit>   # must exit 0
+#   git tag v0.1.0 <commit> && git push origin v0.1.0                         # the same commit
 # The custom Chinese release note is applied (overwriting the auto-generated
 # placeholder) after the workflow finishes — see the release-process notes.
 
@@ -199,9 +206,28 @@ jobs:
           path: release-upgrade-summary.json
           if-no-files-found: warn
 
+  macos-e2e-evidence:
+    name: macOS e2e evidence
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The pass may be on a later commit of main, so the whole history is needed.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.3'
+      # Exit 1 (no pass) and exit 2 (could not find out) both keep the release a draft.
+      - name: Require a macOS end-to-end pass that covers this commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bun scripts/ci/macos-e2e.ts evidence "$GITHUB_SHA"
+
   publish:
     name: Publish release
-    needs: [build, upgrade-gate]
+    needs: [build, upgrade-gate, macos-e2e-evidence]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v5

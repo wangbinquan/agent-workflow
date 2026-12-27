@@ -25,6 +25,10 @@ export interface CompletedWorkflowRun {
   readonly conclusion: string | null
   readonly head_sha: string
   readonly head_repository?: { readonly full_name?: string }
+  /** RFC-742: read by `macos-e2e.ts`, which also looks at manual and unfinished runs. */
+  readonly event?: string
+  readonly status?: string
+  readonly html_url?: string
 }
 
 export interface ChangeClassificationResult {
@@ -52,6 +56,16 @@ export const MAX_ANCESTOR_DISTANCE = 200
 export const MAX_RUN_PAGES = 2
 export const RUNS_PER_PAGE = 100
 export const INITIAL_RUNS_PER_PAGE = 20
+
+/** RFC-632: 20 runs first; only when they hold no baseline, two pages of 100. */
+export const RUN_PAGE_PLAN: ReadonlyArray<{ readonly page: number; readonly perPage: number }> =
+  Object.freeze([
+    { page: 1, perPage: INITIAL_RUNS_PER_PAGE },
+    ...Array.from({ length: MAX_RUN_PAGES }, (_, index) => ({
+      page: index + 1,
+      perPage: RUNS_PER_PAGE,
+    })),
+  ])
 
 export const DOCS_ONLY_EXACT_PATHS = Object.freeze([
   'STATE.md',
@@ -164,6 +178,7 @@ export const STANDARD_ONLY_NON_FRONTEND_CI_SCRIPTS = Object.freeze([
   'scripts/ci/e2e-capability-evidence.ts',
   'scripts/ci/e2e-shards.ts',
   'scripts/ci/e2e-timings-reporter.ts',
+  'scripts/ci/macos-e2e.ts',
   'scripts/ci/plan-e2e-shards.ts',
   'scripts/ci/refresh-backend-timings.ts',
   'scripts/ci/refresh-e2e-timings.ts',
@@ -356,7 +371,7 @@ function isValidRepoRelativePath(path: string): boolean {
   return !path.split('/').some((part) => part === '' || part === '.' || part === '..')
 }
 
-function isCommitSha(value: unknown): value is string {
+export function isCommitSha(value: unknown): value is string {
   return typeof value === 'string' && /^[0-9a-f]{40}$/i.test(value) && !/^0+$/.test(value)
 }
 
@@ -767,6 +782,8 @@ export function classifyChangedPaths(
   )
   // RFC-635 Track E2: pure frontend (+ docs/visual snapshots) runs Linux full 4-shard E2E
   // and defers macOS/Windows cross-OS E2E to nightly (all other E2E-triggering diffs run cross-OS).
+  // RFC-742: in the main CI this value governs Windows only; `macos-e2e.ts` asks the same question
+  // for `e2e-macos.yml`, over the changes since macOS itself last passed.
   const isPureFrontendAndDocs = paths.every(
     (path) => isFrontendOnlyPath(path) || isDocsOnlyPath(path) || isVisualSnapshotOnlyPath(path),
   )
@@ -891,6 +908,39 @@ function failClosedFull(reason: string): ChangeClassificationResult {
   }
 }
 
+/**
+ * RFC-742: what `runGit` reports when git did not start, was killed or hit its time limit. git itself
+ * never exits with it, so "could not find out" stays apart from the 1 that means "no".
+ */
+export const GIT_DID_NOT_FINISH = -1
+
+/** Whether the commit is in this clone, `null` when git did not finish. Never fetches it. */
+export function hasCommit(git: CiGitRunner, sha: string): boolean | null {
+  const { status } = git(['cat-file', '-e', `${sha}^{commit}`])
+  return status === GIT_DID_NOT_FINISH ? null : status === 0
+}
+
+/** `null`: git could not answer (it exits 1 for "no"; anything else but 0 is an error). */
+export function isAncestorCommit(
+  git: CiGitRunner,
+  ancestor: string,
+  descendant: string,
+): boolean | null {
+  const { status } = git(['merge-base', '--is-ancestor', ancestor, descendant])
+  return status === 0 ? true : status === 1 ? false : null
+}
+
+/** Commits between an ancestor and its descendant, `null` when git could not count them. */
+export function commitDistance(
+  git: CiGitRunner,
+  ancestor: string,
+  descendant: string,
+): number | null {
+  const result = git(['rev-list', '--count', `${ancestor}..${descendant}`])
+  const count = Number(result.stdout.trim())
+  return result.status === 0 && Number.isSafeInteger(count) ? count : null
+}
+
 function findVerifiedGreenAncestor(options: {
   runs: readonly CompletedWorkflowRun[]
   seenRunIds?: Set<number>
@@ -912,12 +962,10 @@ function findVerifiedGreenAncestor(options: {
       !isCommitSha(run.head_sha)
     )
       continue
-    if (git(['cat-file', '-e', `${run.head_sha}^{commit}`]).status !== 0) continue
-    if (git(['merge-base', '--is-ancestor', run.head_sha, compareHead]).status !== 0) continue
-    const distance = git(['rev-list', '--count', `${run.head_sha}..${compareHead}`])
-    const count = Number(distance.stdout.trim())
-    if (distance.status !== 0 || !Number.isSafeInteger(count) || count > MAX_ANCESTOR_DISTANCE)
-      continue
+    if (!hasCommit(git, run.head_sha)) continue
+    if (isAncestorCommit(git, run.head_sha, compareHead) !== true) continue
+    const distance = commitDistance(git, run.head_sha, compareHead)
+    if (distance === null || distance > MAX_ANCESTOR_DISTANCE) continue
     return run.head_sha
   }
   return null
@@ -1056,16 +1104,9 @@ export async function resolveCiClassificationAsync(options: {
   if (!isCommitSha(headSha)) return failClosedFull('GITHUB_SHA is missing or invalid')
   const compareHead = headSha
   const seenRunIds = new Set<number>()
-  const pagePlan: ReadonlyArray<{ readonly page: number; readonly perPage: number }> = [
-    { page: 1, perPage: INITIAL_RUNS_PER_PAGE },
-    ...Array.from({ length: MAX_RUN_PAGES }, (_, index) => ({
-      page: index + 1,
-      perPage: RUNS_PER_PAGE,
-    })),
-  ]
 
   let baseSha: string | null = null
-  for (const { page, perPage } of pagePlan) {
+  for (const { page, perPage } of RUN_PAGE_PLAN) {
     const runs = await options.listCompletedMainPushRunsPage(page, perPage)
     if (!runs) return failClosedFull('GitHub Actions API unavailable; failing closed to full')
     baseSha = findVerifiedGreenAncestor({
@@ -1089,20 +1130,20 @@ export async function resolveCiClassificationAsync(options: {
   return finalizeClassificationFromDiff(git, baseSha, compareHead)
 }
 
-function runGit(args: readonly string[]): GitCommandResult {
+export function runGit(args: readonly string[]): GitCommandResult {
   const result = spawnSync('git', [...args], {
     encoding: 'utf8',
     timeout: 60_000,
     maxBuffer: 16 * 1024 * 1024,
   })
   return {
-    status: result.status ?? 1,
+    status: result.status ?? GIT_DID_NOT_FINISH,
     stdout: result.stdout ?? '',
     stderr: result.error?.message ?? result.stderr ?? '',
   }
 }
 
-function parseWorkflowRunsPayload(rawText: string): CompletedWorkflowRun[] | null {
+export function parseWorkflowRunsPayload(rawText: string): CompletedWorkflowRun[] | null {
   let parsed: { workflow_runs?: unknown }
   try {
     parsed = JSON.parse(rawText) as { workflow_runs?: unknown }
@@ -1122,18 +1163,47 @@ function parseWorkflowRunsPayload(rawText: string): CompletedWorkflowRun[] | nul
         head_repository: {
           full_name: typeof headRepo.full_name === 'string' ? headRepo.full_name : undefined,
         },
+        ...(typeof entry.event === 'string' ? { event: entry.event } : {}),
+        ...(typeof entry.status === 'string' ? { status: entry.status } : {}),
+        ...(typeof entry.html_url === 'string' ? { html_url: entry.html_url } : {}),
       })
     }
   }
   return runs
 }
 
-async function fetchCompletedMainPushRunsPage(
+/** Which runs on `main` to list. A filter left out is not sent, so it lets every value through. */
+export interface WorkflowRunsQuery {
+  readonly workflowFile: string
+  readonly event?: string
+  readonly status?: string
+}
+
+/** The main CI takes its baseline from completed pushes only. */
+export const MAIN_CI_RUNS_QUERY: WorkflowRunsQuery = Object.freeze({
+  workflowFile: 'ci.yml',
+  event: 'push',
+  status: 'completed',
+})
+
+export function workflowRunsApiPath(
   repository: string,
+  query: WorkflowRunsQuery,
   page: number,
   perPage: number,
-): Promise<CompletedWorkflowRun[] | null> {
-  const apiPath = `repos/${repository}/actions/workflows/ci.yml/runs?branch=main&event=push&status=completed&per_page=${perPage}&page=${page}`
+): string {
+  const filters = [
+    'branch=main',
+    ...(query.event === undefined ? [] : [`event=${query.event}`]),
+    ...(query.status === undefined ? [] : [`status=${query.status}`]),
+    `per_page=${perPage}`,
+    `page=${page}`,
+  ]
+  return `repos/${repository}/actions/workflows/${query.workflowFile}/runs?${filters.join('&')}`
+}
+
+/** One GitHub API read, with the token when there is one and through `gh` otherwise. `null`: no answer. */
+export async function fetchGithubApi(apiPath: string): Promise<string | null> {
   const token = process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN
   if (token) {
     const apiBase = (process.env.GITHUB_API_URL ?? 'https://api.github.com').replace(/\/+$/, '')
@@ -1147,7 +1217,7 @@ async function fetchCompletedMainPushRunsPage(
         signal: AbortSignal.timeout(30_000),
       })
       if (!response.ok) return null
-      return parseWorkflowRunsPayload(await response.text())
+      return await response.text()
     } catch {
       return null
     }
@@ -1158,7 +1228,17 @@ async function fetchCompletedMainPushRunsPage(
     maxBuffer: 16 * 1024 * 1024,
   })
   if (result.status !== 0) return null
-  return parseWorkflowRunsPayload(result.stdout)
+  return result.stdout
+}
+
+export async function fetchWorkflowRunsPage(
+  repository: string,
+  query: WorkflowRunsQuery,
+  page: number,
+  perPage: number,
+): Promise<CompletedWorkflowRun[] | null> {
+  const text = await fetchGithubApi(workflowRunsApiPath(repository, query, page, perPage))
+  return text === null ? null : parseWorkflowRunsPayload(text)
 }
 
 if (import.meta.main) {
@@ -1180,7 +1260,7 @@ if (import.meta.main) {
     git: runGit,
     listCompletedMainPushRunsPage: (page, perPage) =>
       repository
-        ? fetchCompletedMainPushRunsPage(repository, page, perPage)
+        ? fetchWorkflowRunsPage(repository, MAIN_CI_RUNS_QUERY, page, perPage)
         : Promise.resolve(null),
   })
 

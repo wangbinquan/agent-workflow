@@ -1,7 +1,8 @@
 # RFC-742 设计
 
 **路径约定**：`WF` = `.github/workflows`，`CI` = `scripts/ci`，`BT` = `packages/backend/tests`；其余从仓库根写起。
-行号以提交 `5db8247e9` 为准。“读”＝读过源码；“查”＝2026-12-25 用只读的 `gh` 查过；“推断”＝没有直接证据。没有标注的行号引用都是“读”。代码都是草案，没有运行过。
+行号以提交 `5db8247e9` 为准。“读”＝读过源码；“查”＝2026-12-25 用只读的 `gh` 查过；“推断”＝没有直接证据。没有标注的行号引用都是“读”。
+§2 以后写的是落地的实现，2026-12-27 按代码核过；代码与用例在本机和 Linux 容器里运行过，新工作流本身要推上 main 之后才第一次运行（§9）。
 
 ## 0. 与 RFC-294 的关系
 
@@ -109,7 +110,7 @@ jobs:
       base_run_id: ${{ steps.decide.outputs.base_run_id }}
       reason: ${{ steps.decide.outputs.reason }}
     steps:
-      # 检出与装 Bun 照抄 ci.yml:53-63（fetch-depth 200、只取 scripts/ci）
+      # 检出与装 Bun 照 ci.yml:53-63，只取 scripts/ci；fetch-depth 是 201（§2.3）
       - id: decide
         env:
           GH_TOKEN: ${{ github.token }}
@@ -146,13 +147,13 @@ jobs:
 
 ### 2.3 跑还是跳：`decide`
 
-1. 手动触发：跑，`e2e_only=false`。
+1. 手动触发：跑，`e2e_only=false`。触发方式不认得，或 `GITHUB_SHA` 缺失、不是提交：同样跑。
 2. 取本工作流在 main 上已完成的运行，新的在前。推送与手动触发都算。翻页规则与主 CI 相同（20 条，再两页各 100 条）。
 3. 从新到旧找第一个同时满足下面几条的，它的提交是基线：
    - 运行结论 `success`，仓库是本仓，不是当前这次；
-   - 提交是当前提交的祖先，距离不超过 200；
+   - 提交是当前提交的祖先，距离不超过 200（`MAX_ANCESTOR_DISTANCE`）。检出深度是 201：深度把当前提交自己也算进去，写 200 时最远只取得到相隔 199 的提交；
    - **该次运行里名为 `Playwright e2e (macos-latest)` 的作业结论是 `success`**（再查一次作业接口）。
-4. 没有基线，或接口、git 出错：跑，`e2e_only=false`。
+4. 没有基线，或接口、git 出错：跑，`e2e_only=false`。git 被杀掉、超过 60 秒的时限或起不来，也算出错，不当作“不是祖先”或“提交不在”。
 5. 对 `基线..当前提交` 取累计差异，交给现有的 `classifyChangedPaths`。差异为空：跑。`runCrossOsE2e` 为真：跑，否则跳。
    `e2e_only = !runBackendFull && !runFrontendFull && runE2e`，与今天的公式相同。
 
@@ -172,7 +173,7 @@ jobs:
 | `runE2e` 为假 | 从基线以来没有影响端到端的改动，沿用那次通过 |
 | `runE2e` 为真，只改了前端 | 只有前端改动，按 RFC-635 不在 macOS 上跑。**只改前端的 RFC 收口前、发版前，要手动触发一次** |
 
-两种都附基线提交、基线运行号与间隔的提交数。要跑时写明第一个使它要跑的文件，或“没有基线”。摘要由脚本写进 `GITHUB_STEP_SUMMARY`。
+两种都附基线提交、基线运行号与间隔的提交数。要跑时写明理由，是下面几种之一：基线以来有需要在 macOS 上跑的改动（写出第一个使它要跑的文件）；基线以来的累计改动为空；没有基线；手动触发；不认得的触发方式（写出是哪一种）；`GITHUB_SHA` 缺失或不是提交；接口不可用或 git 出错（写出是哪一步）。摘要由脚本写进 `GITHUB_STEP_SUMMARY`。
 
 ### 2.4 没跑成时
 
@@ -196,8 +197,12 @@ git fetch origin main && bun scripts/ci/macos-e2e.ts evidence <提交>
 | 退出码 | 含义 | 输出 |
 | --- | --- | --- |
 | 0 | 有证据 | 通过的提交、运行号、链接，以及成立的是甲还是乙 |
-| 1 | 没有证据 | 五次运行各是什么状态，以及补跑命令。先列提交是目标或其后继的，不足五次用目标祖先上的补足，都从新到旧 |
+| 1 | 没有证据 | 五次运行各是什么状态，以及补跑命令。先列提交是目标或其后继的，不足五次用目标祖先上的补足，都从新到旧。其中有一次还没结束、而且它通过了就能算证据时，另写一句“等它跑完再查一次” |
 | 2 | 查不了，含参数缺失与程序自己出错 | 哪一步出错。不能当作有证据 |
+
+**只查到一部分时**：出了错先记下，接着查已经取到的其余运行。某次成功运行的作业取不到、判断某次运行时 git 出错或没有跑完、运行的提交不在本地，都只放过那一次运行。取不到某一页的运行时，后面的页不再取：第一页就取不到，第二页也不会去要，那就没有运行可查。
+别的运行证明了通过，仍退出 0；没有，就退出 2，不退出 1，因为没有查全。
+只有一处例外：某次运行反正不能算证据（没有成功，或在祖先上、其后有影响端到端的改动），只是整理第 1 行那份清单时取不到它的作业，就把它列成“查不到这次运行的作业”，退出码仍是 1。
 
 **核对哪个提交**，由用的人给出：
 
@@ -224,19 +229,22 @@ git fetch origin main && bun scripts/ci/macos-e2e.ts evidence <提交>
 | 状态 | 判据 |
 | --- | --- |
 | 还在跑或在排队 | 运行没有完成 |
+| 查不到这次运行的作业 | 运行已经完成，但作业接口没有回答。只会出现在反正不能算证据的运行上 |
 | 被后来的推送顶掉 | 运行 `cancelled`，没有一个作业开始过：作业列表是空的，或列出的作业步骤数都是 0（被顶掉时接口给哪一种没有查到，两种都认）。要排在下一行前面，因为这时 `decide` 也没有成功 |
-| 判断作业失败 | `decide` 的结论不是 `success`，macOS 作业没有执行 |
+| 判断作业失败 | `decide` 的结论不是 `success`，macOS 作业没有执行。运行不是 `cancelled` 而没有一个作业开始过的，也归这里：没有被谁顶掉，是连判断都没做成 |
 | 跳过 | `decide` 成功，macOS 作业 `skipped` |
-| 没跑起来 | macOS 作业步骤数为 0。能取到注记就附上原文，用来分清是没分到机器还是有人取消；取不到只提示去看，不影响退出码 |
-| 超时或中途取消 | 作业 `cancelled`，步骤数大于 0。算真红 |
+| 没跑起来 | macOS 作业步骤数为 0。能取到注记就附上原文，用来分清是没分到机器还是有人取消；取不到时只写状态与运行的链接，不影响退出码 |
+| 通过，但不能算这个提交的证据 | macOS 作业 `success`。能算的已经退出 0 了，会列在这里的都在祖先上，其后有影响端到端的改动 |
+| 超时或中途取消 | 作业 `cancelled` 或 `timed_out`，步骤数大于 0。算真红 |
 | 用例失败 | 其余不成功的 |
 
 **在本机运行的约束**：
 
 - 不调用 `ensureCommit`（`CI/classify-ci-changes.ts:862-867`）。它用 `--depth=1` 取提交，会影响本机的完整克隆。
 - 目标提交不在本地，或克隆是浅的：退出 2，提示先 `git fetch`。
-- 有的运行提交不在本地：先跳过。最后没找到证据时退出 2，不退出 1，因为没有查全。
-- 没有 `GITHUB_REPOSITORY` 时用 `wangbinquan/agent-workflow`，与 `CI/refresh-e2e-timings.ts:598` 相同；没有令牌时走 `gh api`，与 `CI/classify-ci-changes.ts:1153-1159` 相同。
+- 有的运行提交不在本地：先跳过，按上面“只查到一部分时”处理。
+- 没有 `GITHUB_REPOSITORY` 时用 `wangbinquan/agent-workflow`，与 `CI/refresh-e2e-timings.ts:598` 相同；没有令牌（`GH_TOKEN`，其次 `GITHUB_TOKEN`）时走 `gh api`，与 `CI/classify-ci-changes.ts:1153-1159` 相同。
+- 仓库名不分大小写地比：默认值全是小写，接口按主人写的大小写返回。
 
 ### 2.6 代码怎样放
 
@@ -247,10 +255,20 @@ export const MACOS_E2E_WORKFLOW_FILE = 'e2e-macos.yml'
 export const MACOS_E2E_JOB_NAME = 'Playwright e2e (macos-latest)'
 
 export interface MacosE2eSources {
+  /** owner/name：别的仓库的运行不算，要靠它分辨 */
+  readonly repository: string
   readonly git: CiGitRunner
   /** null：接口不可用 */
   readonly listRuns: (page: number, perPage: number) => Promise<readonly WorkflowRun[] | null>
   readonly listJobs: (runId: number) => Promise<readonly WorkflowJob[] | null>
+  /** 作业上的注记，只写进报告；取不到不改变任何答案 */
+  readonly listAnnotations?: (jobId: number) => Promise<readonly string[] | null>
+}
+export interface Baseline {
+  readonly sha: string
+  readonly runId: number
+  /** 与当前提交相隔几个提交，写进摘要 */
+  readonly distance: number
 }
 export type MacosE2eDecision =
   | { readonly run: true; readonly e2eOnly: boolean; readonly base: Baseline | null; readonly reason: string }
@@ -275,7 +293,7 @@ export function main(argv: readonly string[], sources: MacosE2eSources, io: Maco
 
 `CI/classify-ci-changes.ts` 的改动只为复用，主 CI 的行为不变：
 
-- 导出 `runGit`、祖先与距离的判断、运行列表的解析。
+- 导出 `runGit`、祖先与距离的判断、运行列表的解析。`runGit` 在 git 没有跑完（被杀、超时、起不来）时返回 `GIT_DID_NOT_FINISH`，不再返回 1：`merge-base` 用 1 表示“不是祖先”，混在一起，`evidence` 会悄悄漏掉那次运行，把“查不了”说成“没有证据”。主 CI 只看是不是 0，答案不变。
 - 取运行列表的函数把工作流文件名、触发方式、状态都变成参数。只换文件名不够：`:1134` 还写死了 `event=push` 与 `status=completed`，照用的话手动触发的通过永远当不了基线，“还在跑”也看不见。主 CI 传入今天的三个值，请求的地址逐字相同。
 - 解析结果 `CompletedWorkflowRun` 加上触发方式、状态、链接三个可选字段（今天在 `:1103-1125` 被丢掉）。
 - 把新脚本登记进 `STANDARD_ONLY_NON_FRONTEND_CI_SCRIPTS`（`:160-171`），改它就不会跑迁移用例。新工作流不用登记：`isFullTriggerPath`（`:413-421`）不认得的工作流本来就是普通档。`STANDARD_ONLY_NON_MIGRATION_WORKFLOWS`（`:149-152`）只有定义，没有代码读它，不往里加。
@@ -323,7 +341,7 @@ export function main(argv: readonly string[], sources: MacosE2eSources, io: Maco
     needs: [build, upgrade-gate, macos-e2e-evidence]
 ```
 
-- 没有 `needs`，与构建同时开始，缺证据时几分钟内就知道。文件已有 `actions: read`（`:35-37`）。
+- 没有 `needs`，不等任何作业；构建要先等 `create-release`，所以它在构建之前就开始，缺证据时几分钟内就知道。文件已有 `actions: read`（`:35-37`）。
 - 退出 1 或 2 都不发布，草稿保留，与 `upgrade-gate` 失败时相同。
 - 补法：先让 `e2e-macos` 通过，再 `gh run rerun <发版运行> --failed`。后继通过也算（甲），不用移动 tag。
 - 文首的说明（`WF/release.yml:5-13`）与发版手册同步改。
@@ -336,9 +354,9 @@ export function main(argv: readonly string[], sources: MacosE2eSources, io: Maco
 
 > 4. **CI 红了先归因，再修复。** 依据失败 job / step / 日志、确切提交差异与相关依赖判断根因；本 session 引入的问题由本 session 修复，其他 session 引入的问题保留失败证据并等待其自行修复，禁止代改、催办或回退对方代码（偶发失败与两条 macOS 夜跑例外，见下面第二、四条）。不能仅凭“由我 push”、失败文件名或 RFC 前缀判断责任；归属不明时在当前会话说明依据不足，不擅自认领。等待期间继续不受影响的工作，优先事件驱动等待，避免高频查询与重复验证；共享 CI 未绿时如实报告，不冒充整体通过。值守规则（用户 2026-12-25 批准，RFC-742）：
 >    - **推送者归因并登记。** 谁推送，谁看这次推送的主 CI 与 `e2e-macos`；排队时被后来的推送顶掉的，看顶掉它的那一次。红了先归因，再对照 `docs/audit-backlog.md`。不是本次提交引入的，或查不清归属的，在那里登记：提交、run 号、作业、失败的用例、报错原文、判断依据（查不清就写明依据不足）；已有同一条就在原条目下补一行。推送者只负责归因和登记，不因为是自己推的就要修。
->    - **偶发失败由做 RFC-294 的 session 修，到该 RFC 收口为止。** 偶发失败指同一份代码时过时不过，机器慢引起的超时也在内。同一条失败（同一个用例，或同一种报错）7 天内第二次出现就必须修，不再等原作者；第一次可以先只登记。它可以修改其他 session 留下的用例；查明原因在产品代码里的，也由它修，改变产品行为的仍先走 RFC。不得回退他人的代码。
+>    - **偶发失败不挂在某个 session 名下，第二次出现由撞上它的 session 修。** 偶发失败指同一份代码时过时不过，机器慢引起的超时也在内。第一次出现可以只登记；同一条失败（同一个用例，或同一种报错）7 天内第二次出现，由撞上这一次的 session 修，不再等原作者。它可以修改其他 session 留下的用例；查明原因在产品代码里的，也由它修，改变产品行为的仍先走 RFC。不得回退他人的代码。
 >    - **macOS 端到端没分到机器，记为“缺证据”。** 判据是作业的步骤数为 0，不看结论。它既不是通过，也不是用例失败。平时只登记，同一天的可以合成一行，随下一次本来就要推的提交一起上去，不为登记单独推送；由下一次推送自动补跑，不为变绿而重跑；只有 RFC 收口或发版缺这份证据时才补跑，用 `gh workflow run e2e-macos.yml --ref main`。作业跑起来之后失败的是真红，照常归因、修复，主 CI 绿也不例外。
->    - **两条 macOS 夜跑的红归做 RFC-294 的 session。** 即 `backend-macos-nightly` 与 `e2e-cross-os-nightly`。先分清是没分到机器还是用例失败，再登记、修复。
+>    - **两条 macOS 夜跑的红同样处理。** 即 `backend-macos-nightly` 与 `e2e-cross-os-nightly`。先分清是没分到机器还是用例失败，再登记；用例失败的，按上面偶发失败那一条办。
 >    - **RFC 收口前与发版前，要有一次 macOS 端到端通过。** RFC 核对它最后一个改了非文档文件的提交（只改文档的 RFC 用收口提交），发版核对 tag 指向的提交。通过的须是这个提交，或包含它的后继；它之前有过一次通过、其后只改了不影响端到端的文件时，沿用那次通过。只改前端的推送不会自动跑 macOS，缺证据时手动触发。用 `bun scripts/ci/macos-e2e.ts evidence <提交>` 核对，退出码 0 才算有。主 CI 全绿不代替它，被跳过的运行也不算。
 
 另加一句进 `CLAUDE.md` 的发版一节（`:217-220`）：“推 `v*` tag 之前，先用 `bun scripts/ci/macos-e2e.ts evidence <提交>` 确认 macOS 端到端有通过的证据；`release.yml` 会再查一次，缺证据时发布停在草稿。”
@@ -346,7 +364,7 @@ export function main(argv: readonly string[], sources: MacosE2eSources, io: Maco
 
 几点说明：
 
-- 原文里含 proposal §4.4 要确认的几件（第 6、10、11、12 件等），确认之后才写进两份文件；用户改了哪一件，原文跟着改，括号里的日期按确认的日子写。
+- 原文里含 proposal §4.4 要确认的几件（第 6、10、11、12 件等），用户 2026-12-25 已全部确认。第二、四条的归属按用户同日的另一个答复写：不挂在某个会话名下（proposal §4.3 末尾“2026-12-25 补”）。
 - “平时不重跑”只为 macOS 端到端批准。夜跑与其他含 macOS 的工作流，处置照 `docs/dev-gotchas.md` 的现行写法。
 - 批准的内容不含“某个 session 正在做的改动引入的，仍由它修”这样的例外。本次提交引入的真实缺陷本来就由正文管，不在“偶发”之列，所以不另写。
 - “没分到机器”的登记不单独推送，是因为没有通过的基线时，任何一次推送都会再去等一台 macOS 机器（§6 第 5 行）。为登记推一次，可能又没分到，又要登记。
@@ -372,7 +390,8 @@ export function main(argv: readonly string[], sources: MacosE2eSources, io: Maco
 
 | 会出什么事 | 结果 | 怎样发现 |
 | --- | --- | --- |
-| 接口不可用 | `decide` 跑；`evidence` 退出 2 | 摘要写“接口不可用” |
+| 接口不可用 | `decide` 跑；`evidence` 退出 2，除非已经查到的部分证明了通过 | 摘要与报告写“接口不可用” |
+| git 被杀或超时 | 同上 | 写“git 出错” |
 | 把跳过的绿当基线 | 没跑成的改动再没有人补，页面上看不出 | 新用例先红；`evidence` 对该改动返回 1 |
 | 把没分到机器的当基线 | 同上 | 同上 |
 | 误查了 `ci.yml` 的运行 | 主 CI 一绿就跳 | 用例断言请求的地址 |
@@ -388,7 +407,7 @@ export function main(argv: readonly string[], sources: MacosE2eSources, io: Maco
 | `ci-timings.yml` 的计数 | 主 CI 照绿，但“只改用例”与“只改前端”之后的耗时统计每次失败。**最容易漏** | `BT/rfc632-ci-parallel-and-acceleration.test.ts` 按新的作业名单喂假 `gh` |
 | `ci.yml` 只删环境变量，没删判定 | 主 CI 每次红 | `BT/rfc615-ci-calculation-admission.test.ts` 用真实 Bash 执行判定 |
 | 判定删了，作业没删 | 没分到机器时 `full-ci` 仍不是 `success`，主 CI 仍红 | 同上，作业名单对不上 |
-| `workflow-source.ts` 的名单 | 耗时刷新报“未知的作业名单” | `BT/rfc615…`、`BT/ci-e2e-timing-refresh.test.ts` |
+| `workflow-source.ts` 的名单 | 耗时刷新报“未知的作业名单” | `BT/rfc615-ci-calculation-admission.test.ts`（种回去实跑过，9 条红）。`BT/ci-e2e-timing-refresh.test.ts` 不会红：它的夹具用的就是这份名单 |
 | 没留历史名单 | 重放改之前的运行时报错 | `BT/rfc635…` 逐个试每份名单 |
 | 新脚本没登记分类 | 改它会跑整套迁移用例 | `BT/rfc634…:732-747` 两向核对 |
 | `GH_TOKEN` 没设 | 判断每次都跑；发版的检查每次退出 2 | 新用例断言两处都设了 |
@@ -399,7 +418,8 @@ export function main(argv: readonly string[], sources: MacosE2eSources, io: Maco
 
 ### 8.1 新用例
 
-两个文件：`BT/rfc742-macos-e2e-workflow.test.ts` 与只比对规则文字的 `BT/rfc742-oncall-rule-text.test.ts`。git 与接口都用假的，不联网，不起子进程；退出码直接测 `main` 的返回值。
+两个文件：`BT/rfc742-macos-e2e-workflow.test.ts` 与只比对规则文字的 `BT/rfc742-oncall-rule-text.test.ts`。git 与接口都用假的，不联网；退出码直接测 `main` 的返回值。
+只有一组例外：脚本最后那几行（把返回值设成退出码、写两个 `GITHUB_*` 文件、从环境取仓库名、按命令决定查询）只有真的起一个进程才会执行，所以用一个小仓库、本机的假接口和排在最前面的假 `gh` 起真实的入口，断言退出码 0、1、2，以及 `decide` 写出的两个文件。
 
 **`decide` 与 `evidence` 的历史表**：
 
@@ -435,10 +455,13 @@ export function main(argv: readonly string[], sources: MacosE2eSources, io: Maco
 - **不变量**：用一串生成的历史逐次比较，凡是说跳的，从上一次真正通过起的累计差异 `runCrossOsE2e` 都为假。
 - **摘要**：两种跳过的文字不同；都带基线提交与运行号；`main` 把它写进 `GITHUB_STEP_SUMMARY`。
 - **输出的名字**：`decisionOutputs` 的键、`jobs.decide.outputs` 的键与它们读的 `steps.decide.outputs.*`、macOS 作业的 `if` 与缓存、自检条件里读的 `needs.decide.outputs.*`，逐个相同；跑与跳两种结果写出的 `run` 是 `true` 与 `false`；`if` 用的是 `!= 'false'`。
+- **报告的文字**：每种状态的名称、运行链接、补跑命令，甲乙两句说明；“等它跑完再查一次”只在等了有用时出现。
+- **两页运行**：只在第二页上的通过找得到，不要第三页。
+- **没有跑完的 git**：`decide` 跑，`evidence` 退出 2，都写“git 出错”；另一次运行证明了通过时仍是 0。
 - **退出码**：`main` 的 `evidence` 返回 0、1、2 各一例；缺参数返回 2；取数的函数抛出异常时返回 2，不是 1。
 - **请求地址**：查的是 `e2e-macos.yml`、`branch=main`，不带 `event=push`；`evidence` 不带 `status=completed`。
 - **不碰本机克隆**：`evidence` 发出的 git 命令里没有 `fetch`。
-- **工作流**：触发只有推送 main 与手动，没有 `paths` 与 `pull_request`；并发写法；时限 25 分钟；作业名等于脚本里的常量；两个作业的条件；`decide` 设了 `GH_TOKEN`；构建、自检、规格档位、worker 数与 `@nightly` 的排除都在；不再出现 `inputs.` 与 `matrix.`。
+- **工作流**：触发只有推送 main 与手动，没有 `paths` 与 `pull_request`；并发写法；时限 25 分钟；检出深度等于基线的最远距离加一；macOS 作业带条件的步骤、允许失败的步骤逐个列明，构建与跑用例这两步都不在其中；作业名等于脚本里的常量；两个作业的条件；`decide` 设了 `GH_TOKEN`；构建、自检、规格档位、worker 数与 `@nightly` 的排除都在；不再出现 `inputs.` 与 `matrix.`。
 - **发版**：`publish.needs` 含 `macos-e2e-evidence`（主 CI 里看住它的就是这一条，见 §8.2）。
 - **规则文字**（单独的文件）：`CLAUDE.md` 与 `AGENTS.md` 的第 4 条相同，且含核对命令。它登记进 `WF/ci.yml:118-141` 的文档检查与 `CI/run-backend-frontend-contract-tests.ts:84-103` 的 `BACKEND_DOC_CONTRACT_TESTS`，两份名单都从 18 个变 19 个。
 
@@ -474,6 +497,8 @@ export function main(argv: readonly string[], sources: MacosE2eSources, io: Maco
 没有现成的，就用特意留下的一处改动：`e2e/README.md:41` 与 `playwright.config.ts:19` 的片数本来就要改对，这两个文件算端到端改动（`CI/classify-ci-changes.ts:479-483`），会要求跑 macOS。把它们留到第一次通过之后再推，取消本会话自己的这次 `e2e-macos` 运行（排队中或已开跑都行，结果都是没有通过），再推纯文档。
 第 6 步可能等一阵子，不挡收口，等到了再补运行号；在那之前由 §8.3 的用例证明。
 
+发版的把关（`release.yml` 的 `macos-e2e-evidence`）第一次真的起作用要等下一次发版，不在这六步里：那次发版时核对它放行或拦下与对同一个提交运行 `evidence` 的结果一致，运行号补在这里。
+
 落地之前不能实跑 `evidence`：工作流不在 main 上时，接口对它回 404（查），命令只能退出 2。改之前主 CI 里的 macOS 通过也不算证据，因为脚本只查新工作流。落地后第一次通过会成为它之前所有提交的证据（甲），所以没有空档。
 
 ## 10. 守卫与账本
@@ -488,7 +513,9 @@ export function main(argv: readonly string[], sources: MacosE2eSources, io: Maco
 | 新用例文件名不含 `architecture`、`boundary`、`ratchet`、`lock`、`guard`、`invariants` 等守卫字样 | 含了就要登记进 `architecture/guard-manifest.json` |
 | `design/plan.md` 索引与 `STATE.md` | `BT/rfc-index-status-drift.test.ts` 只在状态与产物矛盾时红，平时靠人 |
 
-## 11. 设计门
+## 11. 设计门与实现门
+
+### 11.1 设计门
 
 2026-12-25，三个独立的只读评审，只审功能，各看一面：事实与引用；行为与测试；能否照写实现、是否合规、是否与批准的范围一致。都只读源码与 `gh` 的只读查询，没有运行用例。三位的结论都是“改后通过”。
 
@@ -527,3 +554,49 @@ export function main(argv: readonly string[], sources: MacosE2eSources, io: Maco
 - “环境性失败”没有另列一类请用户确认。机器慢引起的超时时过时不过，算在偶发里；没分到机器另有一条。
 
 折入后的文档没有再送评审。
+
+### 11.2 实现门
+
+2026-12-27，代码与用例全部写完、集中验证过之后做。五个独立的只读评审，只审功能，各看一面，在各自的副本里运行用例、种入缺陷。五位的结论都是“通过，有发现”，没有必须改的。
+
+| 评审 | 必须改 | 应该改 | 小项 |
+| --- | --- | --- | --- |
+| 逐条对照需求 | 0 | 2 | 3 |
+| 工作流的行为 | 0 | 0 | 2 |
+| 用例看不看得住 | 0 | 4 | 5 |
+| 规则文字 | 0 | 2 | 5 |
+| 文档与账本 | 0 | 5 | 8 |
+| 合计 | 0 | 13 | 23 |
+
+三十六条里有重复：积压记录没有跟着改，三位都提到；留着单独推的两个文件排在候选提交的中间，两位提到。去处：
+
+- 27 条在随后的修正里折入，其中“非文档文件没有定义”只在 `docs/dev-gotchas.md` 里写了解释，规则原文没有动；
+- 6 条是积压记录、RFC-294 的两份文档、索引、`STATE.md` 与状态行这一类记录，整理落地提交时改；
+- 3 条只涉及规则原文，等用户定。
+
+| 最要紧的发现 | 改了什么 |
+| --- | --- |
+| 脚本最后那几行没有用例：丢了退出码那一行，“查不了”会以 0 退出，发版照样公开 | 用例起真实的进程，核对退出码 0、1、2 与两个输出文件（§8.1） |
+| 构建与跑用例两步可以被改成跳过或失败不报，那样的运行仍会被当成证据，没有用例红 | 用例把带条件的步骤、允许失败的步骤逐个列明，这两步都不在其中（§8.1） |
+| 端到端规格与前端一起改时要不要自检、上一版片数 4 / 1 / 2 还读不读得了，都没有用例看住 | 各补一条 |
+| 没有跑完的 git 被当成“不是祖先”，`evidence` 会把“查不了”说成“没有证据” | 单独一个返回值，算出错（§2.3、§2.6） |
+| 检出 200 个提交，最远只取得到相隔 199 的基线 | 检出 201 个（§2.3） |
+| 反正不能算证据的运行没跑完时，报告也叫人等 | 只在等了有用时才说（§2.5） |
+| 本文没有写全两种状态、两个接口字段与几种退出 2 的情形 | §2.3、§2.5、§2.6 补齐 |
+| 发版手册没有分开“没有证据”与“查不了”；`docs/dev-gotchas.md` 的几处片数过时 | 两种退出码的处置分开写；片数按工作流重算 |
+
+修正并整理成落地提交之后，又有两个独立的只读评审各看一面：用例看不看得住（应该改 1，小项 3），逐句核对文档（应该改 3，小项 7）。都没有必须改的。折入的：
+
+- 用例：核对耗时统计的那一条在忙的机器上会到时限，看上去像分档判断错了，现在每个脚本有 30 秒，超时会直接写明；两次先后判断里只有一次没有跑完的两种情形；“没有与它相关的运行”与“这不算通过”两处文字；发版手册引用的两句输出。
+- 文档：本节；规则原文等用户定的几处写进 `STATE.md`；`docs/audit-backlog.md` 开头的说明补上三种旧说法；§2.3、§2.5、§4、发版手册、`WF/release.yml` 的注释与 proposal 开头里不准确的几句。
+
+**没有折入的**：
+
+- 规则原文的五处：谁去看两条夜跑，“推送者只负责归因”与“撞上的来修”并排，“非文档文件”没有定义，步骤数为 0 也套得上绿的运行，`CLAUDE.md` 另一条仍允许只加注释并开 issue。原文是用户批准的，不自行改；五处与建议写在 `STATE.md` 本 RFC 那一条里，等用户定。
+- 种进去而没有用例红的其余缺陷。第一次种了 236 处，99 处没有用例红，要紧的已经补了用例，剩下的主要是两类：结果不变，或只会更保守（照跑、退出 2）的；在从主 CI 搬来的步骤与旧代码里的，其中 39 处也种进了改动之前的代码，同样没有用例红。
+  另有两处在新脚本里：经命令入口手动触发时读的是哪个环境变量，要跑时点名的是哪个文件。代码是对的，原先没有用例看住，落地前各补了一条。
+  修正之后种的 79 处里 5 处没有用例红，4 处已补，剩下的一处是去掉 git 的 60 秒时限，不影响结果。
+- 主 CI 的检出深度也是 200，同样差一个提交。主 CI 的行为不在本 RFC 之内，没有动。
+- 索引与 `STATE.md` 里的提交号，落地之后才能填。
+
+**这道门判断不了的**：凡是要工作流在 main 上才看得到的，即 §9 的六步，以及发版的把关第一次真的起作用（不在那六步里，见 §9 末尾）。做这道门时工作流不在 main 上，`evidence` 查真实的 GitHub 只会得到 404、退出 2；`decide`、`evidence` 的其余结果，以及发版真的被拦下，都只由用例与本机的假接口证明。

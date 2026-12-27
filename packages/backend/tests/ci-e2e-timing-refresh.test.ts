@@ -402,6 +402,14 @@ describe('source topology authority', () => {
     expect(assertE2EShardTopology(workflow)).toEqual(E2E_SHARD_COUNTS)
   })
 
+  // Every main CI run just before RFC-742 has this shape; its timings must stay readable (AC-9).
+  test('4/1/2, the main CI with one macOS shard, is still read from the workflow of its commit', () => {
+    const beforeRfc742 = { linux: 4, macos: 1, windows: 2 } as const
+    expect(assertE2EShardTopology(JSON.stringify(workflowFixture(beforeRfc742)))).toEqual(
+      beforeRfc742,
+    )
+  })
+
   for (const shardCounts of topologies) {
     const label = Object.values(shardCounts).join('/')
     test(`${label} is accepted from both historical monolithic and reusable source workflows`, () => {
@@ -589,6 +597,40 @@ describe('source topology authority', () => {
   })
 })
 
+describe('RFC-742: a main CI without a macOS job', () => {
+  test('no `e2e-macos` key means no macOS shard; an empty job under the key is still an error', () => {
+    const current = workflowFixture(E2E_SHARD_COUNTS)
+    expect(Object.keys(current.jobs)).toEqual(['e2e', 'e2e-windows'])
+    expect(assertE2EShardTopology(JSON.stringify(current))).toEqual({
+      linux: 4,
+      macos: 0,
+      windows: 2,
+    })
+    for (const empty of [null, [], {}])
+      expect(() =>
+        assertE2EShardTopology(JSON.stringify({ jobs: { ...current.jobs, 'e2e-macos': empty } })),
+      ).toThrow()
+    // Without the key only 4/0/2 is a known main CI.
+    for (const [linux, windows] of [
+      [3, 2],
+      [3, 4],
+      [4, 4],
+    ] as const) {
+      const workflow = workflowFixture(E2E_SHARD_COUNTS)
+      for (const [job, count] of [
+        ['e2e', linux],
+        ['e2e-windows', windows],
+      ] as const) {
+        workflow.jobs[job]!.strategy.matrix.shard = Array.from({ length: count }, (_, i) => i + 1)
+        workflow.jobs[job]!.strategy.matrix.shards = [count]
+      }
+      expect(() => assertE2EShardTopology(JSON.stringify(workflow))).toThrow(
+        'Source E2E shard topology',
+      )
+    }
+  })
+})
+
 describe('RFC-629 3/2/2 os-core CI and 0/3/4 cross-OS nightly E2E timing refresh', () => {
   const osCoreTests: DiscoveredE2ETest[] = OS_CORE_E2E_SPECS.map((file, index) => ({
     id: `core-${index}`,
@@ -673,9 +715,76 @@ describe('RFC-629 3/2/2 os-core CI and 0/3/4 cross-OS nightly E2E timing refresh
     )
   }
 
-  test('4/1/2 (current) and 4/2/2, 3/2/2 (historical) os-core CI refresh requires --merge-base, updates linux full + macOS/Windows OS-core specs, and preserves non-core entries', () => {
+  // RFC-742 (capability list L4): a main CI run no longer measures macOS and must not touch its weights.
+  test('4/0/2 (current) os-core CI refresh keeps every macOS weight of the base and rejects a macOS artifact', () => {
+    expect(E2E_SHARD_COUNTS).toEqual({ linux: 4, macos: 0, windows: 2 })
+    const source: E2ETimingSource = {
+      ...sourceMetadata,
+      shardCounts: E2E_SHARD_COUNTS,
+      sourceWorkflow: 'CI',
+    }
+    const build = (perPlatform: Parameters<typeof buildTieredArtifacts>[1]) =>
+      buildTieredArtifacts(source, perPlatform)
+    const artifacts = build({
+      linux: { tests: fullTests, tier: 'pr-full', durationMs: 150 },
+      windows: { tests: osCoreTests, tier: 'os-core', durationMs: 400 },
+    })
+    expect(artifacts).toHaveLength(6)
+    expect(() => mergeE2ETimings(artifacts, source)).toThrow('--merge-base')
+
+    const merged = mergeE2ETimings(artifacts, source, 60_000, baseTimings())
+    expect(merged.provenance.sourceShardCounts).toEqual(E2E_SHARD_COUNTS)
+    expect(merged.provenance.sourceTiers).toEqual({ linux: 'pr-full', windows: 'os-core' })
+    expect(merged.platforms.macos).toEqual(baseTimings().platforms.macos)
+    expect(merged.platforms.linux['e2e/stale-linux.spec.ts']).toBeUndefined()
+    expect(merged.platforms.linux['e2e/main.spec.ts']).toBe(150)
+    expect(merged.platforms.windows['e2e/main.spec.ts']).toBe(400)
+    expect(merged.platforms.windows['e2e/auth-isolation.spec.ts']).toBe(830)
+
+    // Windows still runs the OS-core tier, all of it.
+    expect(() =>
+      mergeE2ETimings(
+        build({
+          linux: { tests: fullTests, tier: 'pr-full' },
+          windows: { tests: osCoreTests, tier: 'pr-full' },
+        }),
+        source,
+        60_000,
+        baseTimings(),
+      ),
+    ).toThrow('source/platform/tier/shard')
+    expect(() =>
+      mergeE2ETimings(
+        build({
+          linux: { tests: fullTests, tier: 'pr-full' },
+          windows: { tests: osCoreTests.slice(1), tier: 'os-core' },
+        }),
+        source,
+        60_000,
+        baseTimings(),
+      ),
+    ).toThrow('OS_CORE_E2E_SPECS')
+
+    // A macOS artifact cannot come from this topology, neither on top of the six nor instead of one.
+    const [macosArtifact] = buildTieredArtifacts(
+      { ...source, shardCounts: { linux: 4, macos: 1, windows: 2 } },
+      {
+        linux: { tests: fullTests, tier: 'pr-full' },
+        macos: { tests: osCoreTests, tier: 'os-core' },
+        windows: { tests: osCoreTests, tier: 'os-core' },
+      },
+    ).filter((artifact) => artifact.plan.platform === 'macos')
+    expect(() =>
+      mergeE2ETimings([...artifacts, macosArtifact!], source, 60_000, baseTimings()),
+    ).toThrow('Expected all 6')
+    expect(() =>
+      mergeE2ETimings([...artifacts.slice(0, -1), macosArtifact!], source, 60_000, baseTimings()),
+    ).toThrow('Unexpected macos E2E artifact')
+  })
+
+  test('4/1/2, 4/2/2 and 3/2/2 (historical) os-core CI refresh requires --merge-base, updates linux full + macOS/Windows OS-core specs, and preserves non-core entries', () => {
     for (const shardCounts of [
-      E2E_SHARD_COUNTS,
+      { linux: 4, macos: 1, windows: 2 } as const,
       { linux: 4, macos: 2, windows: 2 } as const,
       { linux: 3, macos: 2, windows: 2 } as const,
     ]) {
@@ -733,7 +842,6 @@ describe('RFC-629 3/2/2 os-core CI and 0/3/4 cross-OS nightly E2E timing refresh
         'OS_CORE_E2E_SPECS',
       )
     }
-    expect(E2E_SHARD_COUNTS).toEqual({ linux: 4, macos: 1, windows: 2 })
   })
 
   test('0/4/4 (current) and 0/3/4 (historical) cross-OS nightly refresh require --merge-base, replace macOS/Windows pr-full while preserving Linux, and validate live workflow', () => {
@@ -1033,6 +1141,7 @@ function workflowFixture(shardCounts: E2EShardTopology) {
     ['macos', 'e2e-macos', 'macos-latest'],
     ['windows', 'e2e-windows', 'windows-latest'],
   ] as const) {
+    if (shardCounts[platform] === 0) continue
     jobs[id] = {
       'runs-on': '${{ matrix.os }}',
       strategy: {

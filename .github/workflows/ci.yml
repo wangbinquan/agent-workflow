@@ -134,6 +134,7 @@ jobs:
           packages/backend/tests/rfc321-repository-publication-ratchet.test.ts
           packages/backend/tests/rfc349-functional-evidence.test.ts
           packages/backend/tests/review-dispatch-cci.test.ts
+          packages/backend/tests/rfc742-oncall-rule-text.test.ts
           packages/backend/tests/architecture/rfc294-design-parity.test.ts
           packages/backend/tests/architecture/rfc317-architecture-ledgers.test.ts
           packages/backend/tests/architecture/rfc317-stale-assertion-invariants.test.ts
@@ -204,7 +205,6 @@ jobs:
       BUILD_BINARY_RESULT: ${{ needs['full-ci'].outputs['build-binary'] }}
       BUILD_BINARY_WINDOWS_RESULT: ${{ needs['full-ci'].outputs['build-binary-windows'] }}
       E2E_RESULT: ${{ needs['full-ci'].outputs['e2e'] }}
-      E2E_MACOS_RESULT: ${{ needs['full-ci'].outputs['e2e-macos'] }}
       E2E_WINDOWS_RESULT: ${{ needs['full-ci'].outputs['e2e-windows'] }}
     steps:
       - name: Require every applicable CI job to succeed
@@ -293,7 +293,6 @@ jobs:
                 expect_result e2e success "$E2E_RESULT"
                 if [ "$RUN_CROSS_OS_E2E" = "true" ]; then
                   expect_result build-binary-windows success "$BUILD_BINARY_WINDOWS_RESULT"
-                  expect_result e2e-macos success "$E2E_MACOS_RESULT"
                   expect_result e2e-windows success "$E2E_WINDOWS_RESULT"
                 elif [ "$RUN_CROSS_OS_E2E" = "false" ]; then
                   if [ "$CI_MODE" = "full" ]; then
@@ -301,7 +300,6 @@ jobs:
                     failed=1
                   fi
                   expect_result build-binary-windows skipped "$BUILD_BINARY_WINDOWS_RESULT"
-                  expect_result e2e-macos skipped "$E2E_MACOS_RESULT"
                   expect_result e2e-windows skipped "$E2E_WINDOWS_RESULT"
                 else
                   echo "::error::invalid RUN_CROSS_OS_E2E '${RUN_CROSS_OS_E2E:-missing}', expected true|false"
@@ -311,7 +309,6 @@ jobs:
                 expect_result build-binary skipped "$BUILD_BINARY_RESULT"
                 expect_result build-binary-windows skipped "$BUILD_BINARY_WINDOWS_RESULT"
                 expect_result e2e skipped "$E2E_RESULT"
-                expect_result e2e-macos skipped "$E2E_MACOS_RESULT"
                 expect_result e2e-windows skipped "$E2E_WINDOWS_RESULT"
               else
                 echo "::error::invalid RUN_E2E '${RUN_E2E:-missing}', expected true|false"

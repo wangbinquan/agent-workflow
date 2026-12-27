@@ -9,7 +9,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 1. **先完成全部开发和测试用例编写，再集中进行功能验证。** 按已批准 RFC 的完整需求清单完成全部生产实现、接线和测试用例，再进入测试执行、功能验收、端到端验证和实现门。设计阶段的需求研究与设计门照常进行。不得自行把完整需求缩成若干小批次，写一部分代码就反复跑测试、门禁、浏览器验收或实现门，以验证循环代替剩余开发。开发期间只做必要的读码、语法与格式静态自查；不得借“自查”提前进行功能验证。集中验证发现本人缺陷后，修复并复验相关范围；候选内容未变时复用已有有效结果，不因 HEAD 前进或他人的无关提交反复重跑全量验证。
 2. **禁止发送跨 session 信息。** 不得向其他独立 session / chat / thread 发消息、派活、催办、请求确认或协调发布；不得借助 `send_message_to_thread`、`SendMessage`、代理转发或其他渠道绕过。需要用户决定的阻塞只在当前会话说明，不能以“协调”为理由联系另一个 session。
 3. **允许合并提交他人的修改，禁止回退他人的代码。** 提交上库允许完整保留并一起提交其他 session 的现有修改，包括共享文件中的修改及必要的关联文件；不得为剥离归属、制造干净树或让 CI 变绿，删除、覆盖、回滚、暂存移走或先撤掉再补回他人的代码。仍须明确本次提交的路径清单、检查共享 index，按路径提交；不能把未知暂存项或无关在制品不经核对一并扫入。提交说明与实际共同贡献者归属必须覆盖所提交的全部实质内容，交接时说明含有并发产出。
-4. **CI 红了先归因，再由责任 session 修复。** 依据失败 job / step / 日志、确切提交差异与相关依赖判断根因；本 session 引入的问题由本 session 修复，其他 session 引入的问题保留失败证据并等待其自行修复，禁止代改、催办或回退对方代码。不能仅凭“由我 push”、失败文件名或 RFC 前缀判断责任；归属不明时在当前会话说明依据不足，不擅自认领。等待期间继续不受影响的工作，优先事件驱动等待，避免高频查询与重复验证；共享 CI 未绿时如实报告，不冒充整体通过。
+4. **CI 红了先归因，再修复。** 依据失败 job / step / 日志、确切提交差异与相关依赖判断根因；本 session 引入的问题由本 session 修复，其他 session 引入的问题保留失败证据并等待其自行修复，禁止代改、催办或回退对方代码（偶发失败与两条 macOS 夜跑例外，见下面第二、四条）。不能仅凭“由我 push”、失败文件名或 RFC 前缀判断责任；归属不明时在当前会话说明依据不足，不擅自认领。等待期间继续不受影响的工作，优先事件驱动等待，避免高频查询与重复验证；共享 CI 未绿时如实报告，不冒充整体通过。值守规则（用户 2026-12-25 批准，RFC-742）：
+   - **推送者归因并登记。** 谁推送，谁看这次推送的主 CI 与 `e2e-macos`；排队时被后来的推送顶掉的，看顶掉它的那一次。红了先归因，再对照 `docs/audit-backlog.md`。不是本次提交引入的，或查不清归属的，在那里登记：提交、run 号、作业、失败的用例、报错原文、判断依据（查不清就写明依据不足）；已有同一条就在原条目下补一行。推送者只负责归因和登记，不因为是自己推的就要修。
+   - **偶发失败不挂在某个 session 名下，第二次出现由撞上它的 session 修。** 偶发失败指同一份代码时过时不过，机器慢引起的超时也在内。第一次出现可以只登记；同一条失败（同一个用例，或同一种报错）7 天内第二次出现，由撞上这一次的 session 修，不再等原作者。它可以修改其他 session 留下的用例；查明原因在产品代码里的，也由它修，改变产品行为的仍先走 RFC。不得回退他人的代码。
+   - **macOS 端到端没分到机器，记为“缺证据”。** 判据是作业的步骤数为 0，不看结论。它既不是通过，也不是用例失败。平时只登记，同一天的可以合成一行，随下一次本来就要推的提交一起上去，不为登记单独推送；由下一次推送自动补跑，不为变绿而重跑；只有 RFC 收口或发版缺这份证据时才补跑，用 `gh workflow run e2e-macos.yml --ref main`。作业跑起来之后失败的是真红，照常归因、修复，主 CI 绿也不例外。
+   - **两条 macOS 夜跑的红同样处理。** 即 `backend-macos-nightly` 与 `e2e-cross-os-nightly`。先分清是没分到机器还是用例失败，再登记；用例失败的，按上面偶发失败那一条办。
+   - **RFC 收口前与发版前，要有一次 macOS 端到端通过。** RFC 核对它最后一个改了非文档文件的提交（只改文档的 RFC 用收口提交），发版核对 tag 指向的提交。通过的须是这个提交，或包含它的后继；它之前有过一次通过、其后只改了不影响端到端的文件时，沿用那次通过。只改前端的推送不会自动跑 macOS，缺证据时手动触发。用 `bun scripts/ci/macos-e2e.ts evidence <提交>` 核对，退出码 0 才算有。主 CI 全绿不代替它，被跳过的运行也不算。
 
 ## Repository status
 
@@ -42,7 +47,7 @@ When a batch of work (RFC tasks, fixes) completes, commit + push and update `STA
    - `plan.md` —— 任务分解：编号子任务（`RFC-NNN-T1...`）、依赖、PR 拆分建议、验收清单
 2. **编号**：递增分配，从 `RFC-001` 起；在 `design/plan.md` 的 "RFC 索引" 表里登记新条目（标题 + 状态：Draft / In Progress / Done / Superseded）。
 3. **用户确认**：RFC 写完后必须用 `ExitPlanMode` 或显式询问得到用户批准，才能进入实现阶段。**不要边写 RFC 边改代码**。
-4. **STATE.md 同步**：RFC 落档同时在 `STATE.md` 顶部追加一行"进行中 RFC"指向新目录。RFC 完工后把状态改为 Done 并在 `STATE.md` 已完成 issue 表里加一行（与 P-X-XX 同等级）。
+4. **STATE.md 同步**：RFC 落档同时在 `STATE.md` 顶部追加一行"进行中 RFC"指向新目录。RFC 完工后先按文首硬规则第 4 条的最后一条查到 macOS 端到端通过的证据，再把状态改为 Done 并在 `STATE.md` 已完成 issue 表里加一行（与 P-X-XX 同等级）。
 5. **PR**：单个 RFC 默认对应单个 PR，commit message 前缀写明 `feat(scope): RFC-NNN 标题`；如确实需要拆分，在 `plan.md` 里说明并分别立 PR。
 6. **不走 RFC 的例外**：拼写 / 单行 bug 修复、纯重命名、依赖升级、文档增删、测试补充、CI 微调。这些可以直接改 + 提交。
 7. **能力收缩型 RFC 的附加门槛（RFC-224 事故沉淀）**：凡以安全 / 隔离 / 密封为由**关闭或收缩既有能力**（含「新路径不再继承旧路径的能力」）的 RFC：
@@ -78,8 +83,8 @@ When a batch of work (RFC tasks, fixes) completes, commit + push and update `STA
 - **bug 修复**：先编写能覆盖原缺陷的回归用例，再完成修复；在集中验证阶段确认它能识别原缺陷且修复后通过，不要求开发中先运行一轮红再运行一轮绿。把“为什么这条测试存在”写进 test 文件顶端的注释（链接 commit / RFC / issue），让未来 refactor 出现回归时能看出意图。
 - **首选可断言面**：抽出纯函数 / 纯数据预言（典型例子见 `affectsDefinition` / `affectsEdgeDefinition` / `selectionSig` / `deriveSelection` / `extractMissingRefs` / `hasConflict`），在用户层面 wire 进去后再写少量集成断言。运行时巨型组件难直接覆盖时，**最低限度也要保留一条源代码层文本断言**作为兜底（例如"`selectionOnDrag` 不得出现在 `WorkflowCanvas.tsx`"）。
 - **回归防护命名**：测试文件 / describe 标题应能让人一眼识别它锁的是哪类回归（例如 `canvas-edge-changes.test.ts` 顶部直接写明"locks in EdgeInspector reachability fixes from commit 9b7ba31"）。
-- **运行门槛（2026-08-24 变更：本地不跑，直接推，让 CI 跑）**：**不再要求 push 前跑 `bun run gate:local`**——本仓多个 session 并发开发、共用同一棵工作树，本地全量门禁要 8–10 分钟且吃满 CPU，`gate:local` 又带跨 worktree 单实例锁，几个 session 互相挤占后提交吞吐极低；而它看到的还是被别人实时写入的中间态快照，红了也无法归因（见 `docs/dev-gotchas.md`）。**唯一权威门禁是 GitHub Actions**：它在干净 checkout 上跑 typecheck / lint（`--max-warnings 0`，一个 unused import 就双 OS 红，RFC-140 事故）/ format / depcheck / backend 四分片 / shared / frontend / 单二进制 build smoke / Playwright e2e，覆盖面本来就**大于**本地门禁（本地不跑 e2e、不跑 gitleaks、不跑 system-mock 包、`RUN_GIT_NETWORK` 门控的用例也不跑）。
-  - **push 后跟踪 CI，红了先归因**：按确切提交 SHA 查看 GitHub Actions 的失败 job / step / 日志，结合提交差异与依赖确认责任。本 session 引入的问题自己修；其他 session 引入的问题记录证据并等待其自行修复，不代改、不发跨 session 消息、不回退他人代码，也不得整笔 revert 含有他人产出的共同提交。run 被取消时保留该事实；若使用包含本候选的后继 CI，必须核对祖先关系与候选内容是否保留，并明确它属于后继证据。归属不明或仍有他人失败时，在当前会话如实报告，不以反复重跑追绿。
+- **运行门槛（2026-08-24 变更：本地不跑，直接推，让 CI 跑）**：**不再要求 push 前跑 `bun run gate:local`**——本仓多个 session 并发开发、共用同一棵工作树，本地全量门禁要 8–10 分钟且吃满 CPU，`gate:local` 又带跨 worktree 单实例锁，几个 session 互相挤占后提交吞吐极低；而它看到的还是被别人实时写入的中间态快照，红了也无法归因（见 `docs/dev-gotchas.md`）。**唯一权威门禁是 GitHub Actions**：它在干净 checkout 上跑 typecheck / lint（`--max-warnings 0`，一个 unused import 就双 OS 红，RFC-140 事故）/ format / depcheck / backend 四分片 / shared / frontend / 单二进制 build smoke / Playwright e2e（主 CI 里是 Ubuntu 与 Windows；macOS 端到端在单独的工作流 `e2e-macos`，不影响主 CI 的红绿），覆盖面本来就**大于**本地门禁（本地不跑 e2e、不跑 gitleaks、不跑 system-mock 包、`RUN_GIT_NETWORK` 门控的用例也不跑）。
+  - **push 后跟踪 CI，红了先归因**：按确切提交 SHA 查看 GitHub Actions 的失败 job / step / 日志，结合提交差异与依赖确认责任。本 session 引入的问题自己修；其他 session 引入的问题记录证据并等待其自行修复（偶发失败与两条 macOS 夜跑例外；怎样登记、谁来修、`e2e-macos` 的红怎样处置，见文首硬规则第 4 条的值守规则），不代改、不发跨 session 消息、不回退他人代码，也不得整笔 revert 含有他人产出的共同提交。run 被取消时保留该事实；若使用包含本候选的后继 CI，必须核对祖先关系与候选内容是否保留，并明确它属于后继证据。归属不明或仍有他人失败时，在当前会话如实报告，不以反复重跑追绿。
   - **可选静态自查**：开发期可对本次文件做必要的语法、格式检查；相关测试文件的执行与其他功能验证统一留到完整实现和测试用例编写完成之后。静态自查不是提交门槛，不能借此循环验证半成品。
   - `bun run gate:local` / `bun run test:backend:serial` 保留为**诊断入口**：CI 红了要在本地复现、或排查单进程顺序依赖时才用，不作为提交前置条件。
 - **测试照写不误**：CI 运行门槛不改变编写要求；新功能正向 / 边界 / 错误路径、bug 回归和回归防护命名仍须齐全。执行顺序统一为完整开发与用例编写完成后集中验证。
@@ -214,7 +219,7 @@ unstaged changes`），而它的 `--autostash` 属于被禁的 stash。因此：
   实现仍只做路由层单门、复用既有 ACL kernel，不加加固层。
   §RFC workflow 第 7 条「能力影响清单」在以功能为由收缩既有能力时仍适用。
 - **fan-out 审计要前后端同粒度**：切审计 agent 时前端按后端同粒度切（~50% LOC），且必含一个专门的「公共组件 / 设计系统可抽取项」agent。
-- **发版**：push `v*` tag 触发发版 workflow；自定义中文 release note 要等 workflow **完全跑完后**再 edit 进去，否则 `generate_release_notes` 会覆盖。
+- **发版**：push `v*` tag 触发发版 workflow；自定义中文 release note 要等 workflow **完全跑完后**再 edit 进去，否则 `generate_release_notes` 会覆盖。推 `v*` tag 之前，先用 `bun scripts/ci/macos-e2e.ts evidence <提交>` 确认 macOS 端到端有通过的证据；`release.yml` 会再查一次，缺证据时发布停在草稿。
   - RFC-398：新增迁移或 epoch-2 schema history 版本必须同步提交对应种子文件（history 版本可为空）与独立 mapping-oracle 条目，新表必须有业务种子；不得从被测 converter 的输出生成预言，不得用冻结链空库代替真实升级证据。
   - `build` 只上传 workflow artifact；Linux／macOS／Windows 的 `upgrade-gate` 全部通过后，`publish` 才上传 release 资产并取消草稿。门未通过保持 draft；重跑已公开版本也不能提前覆盖公开资产。
   - 每次发布后用 `bun scripts/release-upgrade/registry.ts --write` 登记，补齐该版本种子、映射与覆盖账本并审阅入库；下次发布须通过 `registry.ts --check`，且低于候选 tag 的最高已公开版本（含 prerelease）已登记并有种子覆盖。命令与夜间／负对照说明见 [发布升级回滚手册](docs/release-upgrade-rollback.md)。

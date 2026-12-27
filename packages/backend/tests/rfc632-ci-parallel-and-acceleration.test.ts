@@ -880,10 +880,14 @@ describe('RFC-632 Track B1 — ci-timings.yml fail-closed zero-artifact verifica
   }
   const inspectScript = timingsDoc.jobs.collect.steps.find((s) => s.id === 'inspect')?.run ?? ''
 
-  function runInspectScript(payload: {
-    jobs: { name: string; conclusion: string }[]
-    artifacts?: readonly string[]
-  }) {
+  function runInspectScript(
+    payload: {
+      jobs: { name: string; conclusion: string }[]
+      artifacts?: readonly string[]
+    },
+    /** With a limit of its own, a script that was stopped fails as that, not as an exit status 1. */
+    limitMs?: number,
+  ) {
     const dir = mkdtempSync(join(tmpdir(), 'aw-rfc632-ci-timings-'))
     const ghBin = join(dir, 'gh')
     const outFile = join(dir, 'github-output.txt')
@@ -907,6 +911,14 @@ if [[ "$*" == *"/artifacts"* ]]; then
   exit 0
 fi
 if [[ "$*" == *"/jobs"* ]]; then
+  # Like the real gh, \`--jq\` filters the answer and prints plain strings.
+  while [ $# -gt 0 ]; do
+    if [ "$1" = "--jq" ]; then
+      jq -r "$2" "${jobsJsonPath}"
+      exit 0
+    fi
+    shift
+  done
   cat "${jobsJsonPath}"
   exit 0
 fi
@@ -926,8 +938,15 @@ exit 1
           SOURCE_EVENT: 'push',
         },
         encoding: 'utf8',
-        timeout: 10_000,
+        timeout: limitMs ?? 10_000,
       })
+      if (
+        limitMs !== undefined &&
+        (res.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT'
+      )
+        throw new Error(
+          `the inspect script did not finish within ${limitMs / 1000} s; so far it printed: ${res.stdout}${res.stderr}`,
+        )
       const output = readFileSync(outFile, 'utf8')
       const modeMatch = /^mode=(.+)$/m.exec(output)
       return {
@@ -1113,17 +1132,22 @@ exit 1
       artifacts: hostedLinuxArtifacts,
       jobs: [
         ...hostedLinuxOnlyJobs,
-        { name: 'Full CI / Playwright e2e (macos-latest shard 1/2)', conclusion: 'success' },
+        { name: 'Full CI / Playwright e2e (windows-latest shard 1/2)', conclusion: 'success' },
       ],
     })
     expect(oneCrossOsJobRan.status, oneCrossOsJobRan.stdout + oneCrossOsJobRan.stderr).toBe(0)
     expect(oneCrossOsJobRan.mode).toBe('e2e-only-ci')
 
-    // Fewer skipped cross-OS jobs than the two builds and two suites of the workflow is not a
+    // Fewer skipped cross-OS jobs than the Windows build and suite of the workflow is not a
     // verified Linux-only run either.
+    const firstSkippedE2e = hostedLinuxOnlyJobs.findIndex((job) => job.name === skippedE2eMatrix)
     const missingCrossOsJobs = runInspectScript({
       artifacts: hostedLinuxArtifacts,
-      jobs: hostedLinuxOnlyJobs.filter((job) => job.name !== skippedBuildMatrix),
+      jobs: hostedLinuxOnlyJobs.filter(
+        (job, index) =>
+          job.name !== skippedBuildMatrix &&
+          (job.name !== skippedE2eMatrix || index === firstSkippedE2e),
+      ),
     })
     expect(missingCrossOsJobs.status, missingCrossOsJobs.stdout + missingCrossOsJobs.stderr).toBe(0)
     expect(missingCrossOsJobs.mode).toBe('e2e-only-ci')
@@ -1225,4 +1249,104 @@ exit 1
     expect(fullFrontendMixed.status, fullFrontendMixed.stdout + fullFrontendMixed.stderr).toBe(0)
     expect(fullFrontendMixed.mode).toBe('e2e-linux-only-ci')
   }, 15_000)
+
+  // RFC-742: macOS left the main CI, so four build / E2E jobs remain, two of them on Windows. Their
+  // names are taken from ci-work.yml itself. The older shapes stay in the test above: a run from
+  // before the change must still be read.
+  // Each of the ten scripts starts many short programs and took up to 7 s on a loaded machine. It gets
+  // 30 s, and the case outlasts all ten: a slow one then fails by name, not as a wrong classification.
+  test('RFC-742: a main CI run without a macOS job is recognised, and one job fewer is not', () => {
+    const inspect = (payload: Parameters<typeof runInspectScript>[0]) =>
+      runInspectScript(payload, 30_000)
+    const ciWork = parseYaml(
+      readFileSync(resolve(REPO_ROOT, '.github/workflows/ci-work.yml'), 'utf8'),
+    ) as { jobs: Record<string, { name: string }> }
+    const skippedJob = (id: string) => ({
+      name: `Full CI / ${ciWork.jobs[id]!.name}`,
+      conclusion: 'skipped',
+    })
+    const e2eAndBuildIds = Object.keys(ciWork.jobs).filter((id) => /^(?:e2e|build-binary)/.test(id))
+    expect(e2eAndBuildIds).toEqual(['build-binary', 'build-binary-windows', 'e2e', 'e2e-windows'])
+    const skipped = e2eAndBuildIds.map(skippedJob)
+    const oneShort = skipped.slice(1)
+
+    const skippedPg = {
+      name: 'Full CI / Backend tests (real PostgreSQL)',
+      conclusion: 'skipped',
+    }
+    const contractJobs = [
+      { name: 'Classify CI verification tier', conclusion: 'success' },
+      { name: 'Full CI / Backend frontend-contract tests (ubuntu-latest)', conclusion: 'success' },
+      skippedPg,
+    ]
+    const targetedJobs = [
+      { name: 'Classify CI verification tier', conclusion: 'success' },
+      { name: 'Full CI / Backend targeted tests (ubuntu-latest)', conclusion: 'success' },
+      skippedPg,
+    ]
+    const frontendShards = [1, 2].map((shard) => ({
+      name: `Full CI / Frontend tests (ubuntu-latest shard ${shard}/2)`,
+      conclusion: 'success',
+    }))
+    const linuxE2eJobs = [
+      ...contractJobs,
+      {
+        name: 'Full CI / Build production binary + e2e artifact (smoke) (ubuntu-24.04)',
+        conclusion: 'success',
+      },
+      ...[1, 2, 3, 4].map((shard) => ({
+        name: `Full CI / Playwright e2e (ubuntu-24.04 shard ${shard}/4)`,
+        conclusion: 'success',
+      })),
+    ]
+    const four = (prefix: string) => [1, 2, 3, 4].map((shard) => `${prefix}-${shard}`)
+    const coreArtifacts = four('backend-core-timings')
+    const linuxArtifacts = four('e2e-test-timings-Linux')
+
+    const recognised: readonly [string, Parameters<typeof runInspectScript>[0]][] = [
+      ['skip-targeted-test-only', { jobs: [...targetedJobs, ...skipped] }],
+      ['skip-frontend-test-only', { jobs: [...contractJobs, ...skipped] }],
+      [
+        'frontend-only-ci',
+        {
+          artifacts: ['frontend-test-timings-1', 'frontend-test-timings-2'],
+          jobs: [...contractJobs, ...frontendShards, ...skipped],
+        },
+      ],
+      ['core-only-ci', { artifacts: coreArtifacts, jobs: skipped }],
+      [
+        'e2e-linux-only-ci',
+        {
+          artifacts: linuxArtifacts,
+          jobs: [...linuxE2eJobs, skippedJob('build-binary-windows'), skippedJob('e2e-windows')],
+        },
+      ],
+      // One Windows job is missing: not a verified Linux-only run.
+      [
+        'e2e-only-ci',
+        { artifacts: linuxArtifacts, jobs: [...linuxE2eJobs, skippedJob('build-binary-windows')] },
+      ],
+    ]
+    for (const [mode, payload] of recognised) {
+      const result = inspect(payload)
+      expect(result.status, `${mode}: ${result.stdout}${result.stderr}`).toBe(0)
+      expect(result.mode).toBe(mode)
+    }
+
+    const coreShort = inspect({ artifacts: coreArtifacts, jobs: oneShort })
+    expect(coreShort.status).not.toBe(0)
+    expect(coreShort.stdout).toContain('matched=3, non_skipped=0')
+    const targetedShort = inspect({ jobs: [...targetedJobs, ...oneShort] })
+    expect(targetedShort.status).not.toBe(0)
+    expect(targetedShort.stdout).toContain('e2e_build_jobs=3 e2e_non_skipped=0')
+    const contractShort = inspect({ jobs: [...contractJobs, ...oneShort] })
+    expect(contractShort.status).not.toBe(0)
+    expect(contractShort.stdout).toContain('e2e_build_jobs=3 e2e_non_skipped=0')
+    const frontendShort = inspect({
+      artifacts: ['frontend-test-timings-1', 'frontend-test-timings-2'],
+      jobs: [...contractJobs, ...frontendShards, ...oneShort],
+    })
+    expect(frontendShort.status).not.toBe(0)
+    expect(frontendShort.stdout).toContain('e2e_build_jobs=3 e2e_non_skipped=0')
+  }, 310_000)
 })

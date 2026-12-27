@@ -9,9 +9,9 @@ export type E2EProject = 'chromium' | 'webkit'
 
 /**
  * RFC-629 / RFC-632: single-source authoritative OS-core E2E spec list (23 specs) executed on
- * every code push on macOS (2 shards) and Windows (2 shards). Linux always executes the complete
- * pr-full suite on every push, and macOS/Windows run the complete pr-full suite daily in
- * `e2e-cross-os-nightly.yml`.
+ * code pushes on Windows (2 shards, main CI) and macOS (1 shard, `e2e-macos.yml` since RFC-742);
+ * neither runs for pure-frontend changes. Linux always executes the complete pr-full suite, and
+ * macOS/Windows run the complete pr-full suite daily in `e2e-cross-os-nightly.yml`.
  */
 export const OS_CORE_E2E_SPECS = Object.freeze([
   'e2e/main.spec.ts',

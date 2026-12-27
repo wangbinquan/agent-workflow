@@ -122,8 +122,10 @@ jobs:
                 frontend_shard_conclusions=$(printf '%s\n' "$jobs_json" | jq -r '.jobs[] | select(.name | test("^Full CI / Frontend tests \\(ubuntu-latest shard ")) | .conclusion')
                 frontend_shard_success=$(printf '%s\n' "$frontend_shard_conclusions" | grep -Ec '^success$' || true)
                 echo "Observed zero-backend/e2e CI job conclusions on run ${SOURCE_RUN}: docs_gate_success=${docs_gate_success} full_ci_jobs=${full_ci_jobs} pg_jobs=${pg_jobs} pg_non_skipped=${pg_non_skipped} contract_jobs=${contract_jobs} contract_success=${contract_success} targeted_be_success=${targeted_be_success} targeted_fe_success=${targeted_fe_success} full_shard_jobs=${full_shard_jobs} e2e_build_jobs=${e2e_build_jobs} e2e_non_skipped=${e2e_non_skipped} frontend_shard_success=${frontend_shard_success} frontend_count=${frontend_count}"
+                # RFC-742: four build / E2E jobs (Linux and Windows, a build and a suite each). Runs from
+                # before macOS left the main CI list five or six; they still pass the floor.
                 if [ "$frontend_count" -gt 0 ]; then
-                  if [ "$frontend_count" -eq 2 ] && [ "$frontend_shard_success" -eq 2 ] && [ "$pg_jobs" -ge 1 ] && [ "$pg_non_skipped" -eq 0 ] && [ "$full_shard_jobs" -eq 0 ] && [ "$e2e_build_jobs" -ge 5 ] && [ "$e2e_non_skipped" -eq 0 ]; then
+                  if [ "$frontend_count" -eq 2 ] && [ "$frontend_shard_success" -eq 2 ] && [ "$pg_jobs" -ge 1 ] && [ "$pg_non_skipped" -eq 0 ] && [ "$full_shard_jobs" -eq 0 ] && [ "$e2e_build_jobs" -ge 4 ] && [ "$e2e_non_skipped" -eq 0 ]; then
                     echo "frontend-only full Vitest CI run ${SOURCE_RUN}; refreshing frontend timings."
                     mode="frontend-only-ci"
                     has_frontend_timings="true"
@@ -131,10 +133,10 @@ jobs:
                     echo "::error::Inconsistent frontend-only CI timing artifacts on run ${SOURCE_RUN} (frontend_count=${frontend_count}, frontend_shard_success=${frontend_shard_success})"
                     exit 1
                   fi
-                elif [ "$pg_jobs" -ge 1 ] && [ "$pg_non_skipped" -eq 0 ] && [ "$full_shard_jobs" -eq 0 ] && [ "$e2e_build_jobs" -ge 5 ] && [ "$e2e_non_skipped" -eq 0 ] && { [ "$targeted_be_success" -eq 1 ] || [ "$targeted_fe_success" -eq 1 ]; }; then
+                elif [ "$pg_jobs" -ge 1 ] && [ "$pg_non_skipped" -eq 0 ] && [ "$full_shard_jobs" -eq 0 ] && [ "$e2e_build_jobs" -ge 4 ] && [ "$e2e_non_skipped" -eq 0 ] && { [ "$targeted_be_success" -eq 1 ] || [ "$targeted_fe_success" -eq 1 ]; }; then
                   echo "targeted test-only CI run ${SOURCE_RUN}; no backend or E2E timing artifacts uploaded."
                   mode="skip-targeted-test-only"
-                elif [ "$pg_jobs" -ge 1 ] && [ "$pg_non_skipped" -eq 0 ] && [ "$contract_jobs" -eq 1 ] && [ "$contract_success" -eq 1 ] && [ "$full_shard_jobs" -eq 0 ] && [ "$e2e_build_jobs" -ge 5 ] && [ "$e2e_non_skipped" -eq 0 ]; then
+                elif [ "$pg_jobs" -ge 1 ] && [ "$pg_non_skipped" -eq 0 ] && [ "$contract_jobs" -eq 1 ] && [ "$contract_success" -eq 1 ] && [ "$full_shard_jobs" -eq 0 ] && [ "$e2e_build_jobs" -ge 4 ] && [ "$e2e_non_skipped" -eq 0 ]; then
                   echo "frontend-test-only / snapshot / timings contract CI run ${SOURCE_RUN}; no backend or E2E timing artifacts uploaded."
                   mode="skip-frontend-test-only"
                 else
@@ -146,12 +148,13 @@ jobs:
               mode="core-ci"
             elif [ "$core_count" -gt 0 ] && [ "$e2e_count" -eq 0 ]; then
               # Fail closed: allow core-only-ci ONLY when all E2E & binary build jobs were legitimately skipped.
+              # RFC-742: at least four of them, as above.
               conclusions=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${SOURCE_RUN}/jobs?per_page=100" --paginate \
                 --jq '.jobs[] | select(.name | test("^Full CI / (Playwright e2e|e2e($|-)|Build production binary|build-binary($|-))")) | .conclusion')
               e2e_build_jobs=$(printf '%s\n' "$conclusions" | grep -Ec '.+' || true)
               non_skipped=$(printf '%s\n' "$conclusions" | grep -Evc '^skipped$|^$' || true)
               echo "Observed E2E/build job conclusions on run ${SOURCE_RUN}: total=${e2e_build_jobs} non_skipped=${non_skipped}"
-              if [ "$e2e_build_jobs" -ge 5 ] && [ "$non_skipped" -eq 0 ]; then
+              if [ "$e2e_build_jobs" -ge 4 ] && [ "$non_skipped" -eq 0 ]; then
                 mode="core-only-ci"
               else
                 echo "::error::CI run ${SOURCE_RUN} has 0 e2e artifacts without all E2E/build jobs skipped (matched=${e2e_build_jobs}, non_skipped=${non_skipped})"
@@ -178,9 +181,11 @@ jobs:
               full_shard_jobs=$(printf '%s\n' "$full_shard_names" | grep -Ec '.+' || true)
               # A matrix job skipped by its job-level `if` is listed once, under its unexpanded name:
               # "Playwright e2e (<matrix.os expression> shard …)" and "Build production binary + e2e
-              # artifact (smoke) (<matrix.os expression>)". That is what the macOS / Windows jobs of
-              # a Linux-only run look like (CI run 46913172325), so the placeholder is matched as
+              # artifact (smoke) (<matrix.os expression>)". That is what the cross-OS jobs of a
+              # Linux-only run look like (CI run 46913172325), so the placeholder is matched as
               # well as an expanded OS name. The Linux jobs ran and carry expanded names.
+              # RFC-742: the Windows build and suite are the two cross-OS jobs; older runs also list
+              # one or two macOS jobs.
               cross_os_conclusions=$(printf '%s\n' "$jobs_json" | jq -r '.jobs[] | select(.name | test("^Full CI / (Playwright e2e \\((macos-latest|windows-latest|\\$\\{\\{ *matrix\\.os *\\}\\})|e2e-(macos|windows)$|Build production binary.*\\((macos-latest|windows-latest|\\$\\{\\{ *matrix\\.os *\\}\\})|build-binary-(macos|windows)$)")) | .conclusion')
               cross_os_jobs=$(printf '%s\n' "$cross_os_conclusions" | grep -Ec '.+' || true)
               cross_os_non_skipped=$(printf '%s\n' "$cross_os_conclusions" | grep -Evc '^skipped$|^$' || true)
@@ -188,7 +193,7 @@ jobs:
               linux_e2e_success=$(printf '%s\n' "$linux_e2e_conclusions" | grep -Ec '^success$' || true)
               echo "Observed frontend/e2e-only job conclusions on run ${SOURCE_RUN}: pg_jobs=${pg_jobs} pg_non_skipped=${pg_non_skipped} contract_jobs=${contract_jobs} contract_success=${contract_success} full_shard_jobs=${full_shard_jobs} cross_os_jobs=${cross_os_jobs} cross_os_non_skipped=${cross_os_non_skipped} linux_e2e_success=${linux_e2e_success}"
               if [ "$pg_jobs" -ge 1 ] && [ "$pg_non_skipped" -eq 0 ] && [ "$contract_jobs" -eq 1 ] && [ "$contract_success" -eq 1 ] && [ "$full_shard_jobs" -eq 0 ]; then
-                if [ "$cross_os_jobs" -ge 3 ] && [ "$cross_os_non_skipped" -eq 0 ] && [ "$linux_e2e_success" -eq 4 ] && [ "$e2e_count" -eq 4 ]; then
+                if [ "$cross_os_jobs" -ge 2 ] && [ "$cross_os_non_skipped" -eq 0 ] && [ "$linux_e2e_success" -eq 4 ] && [ "$e2e_count" -eq 4 ]; then
                   mode="e2e-linux-only-ci"
                 else
                   mode="e2e-only-ci"

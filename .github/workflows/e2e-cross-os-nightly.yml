@@ -1,7 +1,8 @@
 # RFC-629 / RFC-632 / RFC-634 / RFC-635: daily full cross-OS E2E (macOS 4-shard + Windows 4-shard pr-full),
 # Windows full 2-shard frontend Vitest sweep, and full-history gitleaks scan.
-# Per-push CI runs full Linux E2E (4 shards) + 23 OS-core specs on macOS/Windows (2 shards each; skipped on pure-frontend diffs)
-# and Ubuntu frontend + incremental gitleaks; this nightly closes the complete cross-OS & full-history loop.
+# Per-push CI runs full Linux E2E (4 shards) + 23 OS-core specs on Windows (2 shards); e2e-macos.yml runs the same specs on
+# macOS (1 shard, RFC-742). Both skip pure-frontend diffs. The main CI also runs
+# Ubuntu frontend + incremental gitleaks; this nightly closes the complete cross-OS & full-history loop.
 
 name: e2e-cross-os-nightly
 

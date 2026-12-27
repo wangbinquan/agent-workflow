@@ -1,0 +1,284 @@
+# RFC-742: the OS-core Playwright suite on macOS, outside the main CI. GitHub often has no macOS machine
+# to give, and a job that never started must not turn the main CI red.
+#
+# Every push to main starts this workflow. `decide` looks for the last commit whose macOS job really
+# succeeded and runs the suite when anything since then needs it, so a push that got no machine is made
+# up for by the next one, even if that one changes documents only. That is why there is no path filter.
+# A green run whose macOS job was skipped is not a pass. To ask whether a commit has one:
+#   git fetch origin main && bun scripts/ci/macos-e2e.ts evidence <commit>
+# To run the suite by hand (needed before closing a pure-frontend RFC, often before a release):
+#   gh workflow run e2e-macos.yml --ref main
+
+name: e2e-macos
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# The same rule as ci.yml: the running one finishes, only the newest waiting push is kept, and a
+# manual run has a group of its own.
+concurrency:
+  group: >-
+    ${{ github.event_name == 'workflow_dispatch'
+        && format('{0}-manual-{1}', github.workflow, github.run_id)
+        || format('{0}-{1}', github.workflow, github.ref) }}
+  cancel-in-progress: false
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  decide:
+    name: Decide whether macOS e2e must run
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+      e2e_only: ${{ steps.decide.outputs.e2e_only }}
+      base_sha: ${{ steps.decide.outputs.base_sha }}
+      base_run_id: ${{ steps.decide.outputs.base_run_id }}
+      reason: ${{ steps.decide.outputs.reason }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # One more than the farthest baseline the script accepts (MAX_ANCESTOR_DISTANCE): the depth
+          # counts the pushed commit itself. A test keeps the two numbers together.
+          fetch-depth: 201
+          filter: blob:none
+          sparse-checkout: scripts/ci
+          sparse-checkout-cone-mode: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.3'
+
+      - name: Decide from the changes since macOS last passed
+        id: decide
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bun scripts/ci/macos-e2e.ts decide
+
+  e2e-macos:
+    # scripts/ci/macos-e2e.ts finds passes by this name.
+    name: Playwright e2e (macos-latest)
+    needs: decide
+    # `!= 'false'`, not `== 'true'`: an output that got lost must cost a machine, not hide a missing run.
+    if: ${{ !cancelled() && needs.decide.result == 'success' && needs.decide.outputs.run != 'false' }}
+    runs-on: macos-latest
+    timeout-minutes: 25
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.ms-playwright
+      # RFC-627 / RFC-690 P0-6: single macOS runner builds inline (reusing caches) and runs os-core with 3 workers.
+      AW_E2E_WORKERS: '3'
+      AW_E2E_TIER: os-core
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.3'
+
+      - name: Cache compiled frontend dist
+        id: frontend-dist-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            packages/frontend/dist
+            packages/frontend/.dist-input-digest
+          key: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
+
+      - name: Verify cached frontend dist
+        id: frontend-dist-valid
+        shell: bash
+        env:
+          FRONTEND_DIST_CACHE_HIT: ${{ steps.frontend-dist-cache.outputs.cache-hit }}
+          AW_FRONTEND_DIST_KEY: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
+        run: |
+          set -euo pipefail
+          if [ "$FRONTEND_DIST_CACHE_HIT" = "true" ] \
+            && [ -f packages/frontend/dist/index.html ] \
+            && [ -f packages/frontend/.dist-input-digest ] \
+            && [ "$(tr -d '[:space:]' < packages/frontend/.dist-input-digest)" = "$AW_FRONTEND_DIST_KEY" ]; then
+            echo "usable=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "usable=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Cache compiled system-mocks binaries
+        id: mocks-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            dist/stub-opencode-*
+            dist/system-mock-tool-*
+            dist/.mock-input-digest
+          key: system-mocks-bin-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/system-mocks/src/**', 'packages/system-mocks/package.json', 'packages/system-mocks/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'packages/shared/tsconfig.json', 'scripts/build-binary.ts', 'tsconfig.base.json', 'package.json', 'bun.lock') }}
+
+      - name: Cache compiled e2e daemon binary (e2e-only fast path)
+        id: e2e-daemon-cache
+        if: ${{ needs.decide.outputs.e2e_only == 'true' }}
+        uses: actions/cache@v6
+        with:
+          path: dist/agent-workflow-e2e-*
+          key: e2e-daemon-bin-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/backend/src/**', 'packages/backend/db/**', 'packages/backend/package.json', 'packages/backend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'packages/shared/tsconfig.json', 'tsconfig.base.json', 'package.json', 'scripts/build-binary.ts', 'e2e/fixtures/recoveryBarrier.ts', 'bun.lock', 'packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json') }}
+
+      - name: Cache compiled production + e2e binaries (full build path)
+        id: prod-and-e2e-cache
+        if: ${{ !(needs.decide.outputs.e2e_only == 'true') }}
+        uses: actions/cache@v6
+        with:
+          path: |
+            dist/agent-workflow-*
+            !dist/agent-workflow-cli-*
+          key: prod-and-e2e-bin-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/backend/src/**', 'packages/backend/db/**', 'packages/backend/package.json', 'packages/backend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'packages/shared/tsconfig.json', 'tsconfig.base.json', 'package.json', 'scripts/build-binary.ts', 'e2e/fixtures/recoveryBarrier.ts', 'bun.lock', 'packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json') }}
+
+      - name: Cache bun package downloads (slim)
+        if: steps.frontend-dist-valid.outputs.usable == 'true'
+        uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-e2e-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-e2e-
+
+      - name: Cache bun package downloads (full)
+        if: steps.frontend-dist-valid.outputs.usable != 'true'
+        uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-
+
+      - name: Install dependencies (slim — reuse cached frontend dist)
+        if: steps.frontend-dist-valid.outputs.usable == 'true'
+        shell: bash
+        run: bun install --frozen-lockfile --filter '!@agent-workflow/frontend'
+
+      - name: Install dependencies (full — rebuild frontend dist)
+        if: steps.frontend-dist-valid.outputs.usable != 'true'
+        shell: bash
+        run: bun install --frozen-lockfile
+
+      - name: Build production + test-only e2e binaries and smoke-run (macOS inline)
+        shell: bash
+        env:
+          AW_FRONTEND_DIST_KEY: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
+          E2E_ONLY: ${{ needs.decide.outputs.e2e_only == 'true' }}
+          E2E_DAEMON_CACHE_HIT: ${{ steps.e2e-daemon-cache.outputs.cache-hit }}
+          PROD_AND_E2E_CACHE_HIT: ${{ steps.prod-and-e2e-cache.outputs.cache-hit }}
+          MOCKS_CACHE_HIT: ${{ steps.mocks-cache.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          chmod +x dist/agent-workflow-* dist/stub-opencode-* dist/system-mock-tool-* 2>/dev/null || true
+
+          opencode_pid=""
+          if [ "$E2E_ONLY" != "true" ]; then
+            BUN_INSTALL="$RUNNER_TEMP/opencode-smoke" \
+              BUN_INSTALL_CACHE_DIR="$RUNNER_TEMP/bun-global-cache" \
+              bun install -g opencode-ai@latest > "$RUNNER_TEMP/opencode-install.log" 2>&1 &
+            opencode_pid=$!
+          fi
+
+          prod_cached=$(find dist -maxdepth 1 -type f -name 'agent-workflow-*' ! -name 'agent-workflow-e2e-*' ! -name 'agent-workflow-cli-*' 2>/dev/null | head -n 1 || true)
+          e2e_cached=$(find dist -maxdepth 1 -type f -name 'agent-workflow-e2e-*' 2>/dev/null | head -n 1 || true)
+
+          if [ "$E2E_ONLY" = "true" ] && [ "$E2E_DAEMON_CACHE_HIT" = "true" ] && [ -n "$e2e_cached" ]; then
+            echo "Reusing cached e2e daemon binary on e2e-only fast path."
+            if [ "$MOCKS_CACHE_HIT" != "true" ] || [ ! -f dist/.mock-input-digest ]; then
+              bun run scripts/build-binary.ts --mocks-only
+            fi
+          elif [ "$E2E_ONLY" != "true" ] && [ "$PROD_AND_E2E_CACHE_HIT" = "true" ] && [ -n "$prod_cached" ] && [ -n "$e2e_cached" ]; then
+            echo "Reusing cached production + e2e binaries on macOS (smoke checks will still execute)."
+            if [ "$MOCKS_CACHE_HIT" != "true" ] || [ ! -f dist/.mock-input-digest ]; then
+              bun run scripts/build-binary.ts --mocks-only
+            fi
+          elif [ "$E2E_ONLY" = "true" ]; then
+            bun run build:binary:e2e -- --e2e-only --reuse-frontend-dist --reuse-cached-mocks
+          else
+            bun run build:binary:e2e -- --reuse-frontend-dist --reuse-cached-mocks
+          fi
+          ls -lh dist/
+
+          if [ "$E2E_ONLY" != "true" ]; then
+            if ! wait "$opencode_pid"; then
+              echo "::error::Failed to install opencode-ai@latest"
+              cat "$RUNNER_TEMP/opencode-install.log"
+              exit 1
+            fi
+            cat "$RUNNER_TEMP/opencode-install.log"
+            (
+              export PATH="$RUNNER_TEMP/opencode-smoke/bin:$PATH"
+              opencode --version
+              set -x
+              bin=$(find dist -maxdepth 1 -type f -name 'agent-workflow-*' ! -name 'agent-workflow-e2e-*' ! -name '*.exe' | head -n 1)
+              bin="$PWD/$bin"
+              chmod +x "$bin"
+              "$bin" version
+              "$bin" doctor
+            )
+          fi
+
+          chmod +x dist/agent-workflow-e2e-*
+          test -n "$(find dist -maxdepth 1 -type f -name 'stub-opencode-*')"
+          chmod +x dist/stub-opencode-*
+          test -n "$(find dist -maxdepth 1 -type f -name 'system-mock-tool-*')"
+          chmod +x dist/system-mock-tool-*
+
+      - name: Resolve Playwright version for browser cache key
+        id: pw-ver
+        shell: bash
+        run: |
+          ver=$(bun -e "console.log(JSON.parse(require('node:fs').readFileSync('node_modules/@playwright/test/package.json','utf8')).version)")
+          echo "version=${ver}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright headless shell browser
+        id: pw-cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.PLAYWRIGHT_BROWSERS_PATH }}
+          key: ${{ runner.os }}-playwright-shell-v1-${{ steps.pw-ver.outputs.version }}
+
+      - name: Install Playwright headless shell (+ system deps)
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: bunx playwright install --with-deps --only-shell chromium
+
+      - name: Run e2e (macOS shard 1/1)
+        env:
+          CI: 'true'
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/e2e-discovery.json
+          AW_E2E_SHARD_PLAN: ${{ runner.temp }}/e2e-shard-plan.json
+          AW_E2E_SHARD_TIERS_JSON: ${{ runner.temp }}/e2e-duration-tiers.json
+          AW_E2E_TIMINGS_OUTPUT: ${{ runner.temp }}/e2e-timings.json
+          AW_E2E_SHARD: '1'
+          AW_E2E_SHARDS: '1'
+          AW_E2E_TIER_EXCLUDE: '@nightly'
+        shell: bash
+        run: bash scripts/run-e2e-shard.sh
+
+      - name: Upload measured e2e file timings
+        if: success() || failure()
+        continue-on-error: true
+        uses: actions/upload-artifact@v6
+        with:
+          name: e2e-test-timings-${{ runner.os }}-1
+          path: |
+            ${{ runner.temp }}/e2e-timings.json
+            ${{ runner.temp }}/e2e-shard-plan.json
+          if-no-files-found: warn
+          overwrite: true
+          retention-days: 14
+
+      - name: Upload Playwright trace on failure
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: playwright-trace-macos-latest-shard1
+          path: |
+            test-results/
+            playwright-report/
+          if-no-files-found: ignore

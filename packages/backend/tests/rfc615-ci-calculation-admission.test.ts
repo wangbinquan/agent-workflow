@@ -14,6 +14,7 @@ import {
   LEGACY_CI_WORK_JOB_IDS,
   RFC627_CI_WORK_JOB_IDS,
   RFC635_CI_WORK_JOB_IDS,
+  RFC690_CI_WORK_JOB_IDS,
   resolveCiWorkSource,
   resolveCrossOsNightlyE2ESource,
   resolveNightlyBackendSource,
@@ -36,11 +37,10 @@ const E2E_AND_BUILD_JOB_IDS = [
   'build-binary',
   'build-binary-windows',
   'e2e',
-  'e2e-macos',
   'e2e-windows',
 ] as const
 
-const CROSS_OS_E2E_AND_BUILD_JOB_IDS = ['build-binary-windows', 'e2e-macos', 'e2e-windows'] as const
+const CROSS_OS_E2E_AND_BUILD_JOB_IDS = ['build-binary-windows', 'e2e-windows'] as const
 
 const allWorkSuccessEnvs = Object.fromEntries(
   CI_WORK_JOB_IDS.map((id) => [resultEnv(id), 'success']),
@@ -203,7 +203,7 @@ describe('RFC-615 / RFC-627 CI admission, tiering, and terminal gate', () => {
     expect(required.steps[0].shell).toBe('bash')
   })
 
-  test('all 13 calculation job groups, exact runner counts and per-job deadlines remain present', () => {
+  test('all 12 calculation job groups, exact runner counts and per-job deadlines remain present', () => {
     expect(Object.keys(work.jobs)).toEqual([...CI_WORK_JOB_IDS])
     expect(Object.keys(work.on.workflow_call.outputs)).toEqual([...CI_WORK_JOB_IDS])
     expect(Object.keys(required.env).sort()).toEqual(Object.keys(fullSuccess).sort())
@@ -219,8 +219,7 @@ describe('RFC-615 / RFC-627 CI admission, tiering, and terminal gate', () => {
       expect(job.concurrency).toBeUndefined()
       expect(job['continue-on-error']).toBeUndefined()
       expect(job['runs-on']).toBeDefined()
-      const expectedTimeout =
-        id === 'e2e-macos' ? 25 : id === 'test-frontend' || id.startsWith('e2e') ? 20 : 15
+      const expectedTimeout = id === 'test-frontend' || id.startsWith('e2e') ? 20 : 15
       expect(job['timeout-minutes']).toBe(expectedTimeout)
       const matrix = job.strategy?.matrix as Record<string, unknown> | undefined
       let count = 1
@@ -255,11 +254,11 @@ describe('RFC-615 / RFC-627 CI admission, tiering, and terminal gate', () => {
         if (id !== 'test-backend-migration') standardCalculationJobs += count
       }
     }
-    // RFC-690 P0-6: Standard calculation (max): lint(1) + core backend(4) + PG(1) + frontend(2) +
-    // static-checks(1) + build(2 Linux/Win) + e2e(4 Linux + 1 merged macOS + 2 Windows = 7) = 18.
-    // Full adds 8 migration shards = 26.
-    expect(standardCalculationJobs).toBe(18)
-    expect(fullCalculationJobs).toBe(26)
+    // Standard calculation (max): lint(1) + core backend(4) + PG(1) + frontend(2) +
+    // static-checks(1) + build(2 Linux/Win) + e2e(4 Linux + 2 Windows = 6) = 17.
+    // Full adds 8 migration shards = 25. RFC-742: the macOS E2E job is in e2e-macos.yml.
+    expect(standardCalculationJobs).toBe(17)
+    expect(fullCalculationJobs).toBe(25)
     expect(required.env.DETECT_CHANGES_RESULT).toBe("${{ needs['detect-changes'].result }}")
     expect(required.env.CI_MODE).toBe("${{ needs['detect-changes'].outputs.mode }}")
     expect(required.env.RUN_BACKEND_FULL).toBe(
@@ -302,6 +301,29 @@ describe('RFC-615 / RFC-627 CI admission, tiering, and terminal gate', () => {
       const result = executeGate(env)
       expect(result.error, label).toBeUndefined()
       expect(result.status, `${label}: ${result.stdout}${result.stderr}`).toBe(0)
+    }
+  })
+
+  // RFC-742 (capability list L1): the main CI is green without a macOS answer, and nothing else got looser.
+  test('the terminal gate neither names nor needs a macOS result, and still fails on every bad Windows result', () => {
+    expect(Object.keys(required.env)).not.toContain('E2E_MACOS_RESULT')
+    expect(gate).not.toContain('e2e-macos')
+    for (const base of [standardSuccess, fullSuccess]) {
+      expect(Object.keys(base)).not.toContain('E2E_MACOS_RESULT')
+      // A leftover value, whatever it says, changes nothing.
+      for (const leftover of ['cancelled', 'failure', 'skipped', '']) {
+        const result = executeGate({ ...base, E2E_MACOS_RESULT: leftover })
+        expect(result.status, `${result.stdout}${result.stderr}`).toBe(0)
+      }
+      for (const id of CROSS_OS_E2E_AND_BUILD_JOB_IDS) {
+        for (const outcome of ['failure', 'cancelled', 'skipped', '', 'unknown']) {
+          const result = executeGate({ ...base, [resultEnv(id)]: outcome })
+          expect(result.status, `${id}=${outcome}`).toBe(1)
+          expect(result.stdout).toContain(
+            `${id} concluded '${outcome || 'missing'}', expected 'success'`,
+          )
+        }
+      }
     }
   })
 
@@ -518,6 +540,7 @@ describe('RFC-615 / RFC-627 no-install CI scripts and timing workflow resolution
       'scripts/ci/backend-shards.ts',
       'scripts/ci/e2e-shards.ts',
       'scripts/ci/classify-ci-changes.ts',
+      'scripts/ci/macos-e2e.ts',
       'scripts/ci/refresh-backend-timings.ts',
       'scripts/ci/compose-backend-timings.ts',
       'scripts/ci/refresh-e2e-timings.ts',
@@ -563,9 +586,15 @@ describe('RFC-615 / RFC-627 no-install CI scripts and timing workflow resolution
     return { result, requested }
   }
 
-  test('reads the exact child path through the same source-SHA callback for current, RFC-635, RFC-627, and 13-job legacy ci-work', () => {
+  test('reads the exact child path through the same source-SHA callback for current, RFC-690, RFC-635, RFC-627, and 13-job legacy ci-work', () => {
     expect(resolveSource(entrySource)).toEqual({
       result: { path: CI_WORKFLOW_PATH, workflow: workSource },
+      requested: [entryPath, CI_WORKFLOW_PATH],
+    })
+    const rfc690Jobs = Object.fromEntries(RFC690_CI_WORK_JOB_IDS.map((id) => [id, {}]))
+    const rfc690Work = stringify({ on: { workflow_call: {} }, jobs: rfc690Jobs })
+    expect(resolveSource(entrySource, rfc690Work)).toEqual({
+      result: { path: CI_WORKFLOW_PATH, workflow: rfc690Work },
       requested: [entryPath, CI_WORKFLOW_PATH],
     })
     const rfc635Jobs = Object.fromEntries(RFC635_CI_WORK_JOB_IDS.map((id) => [id, {}]))
