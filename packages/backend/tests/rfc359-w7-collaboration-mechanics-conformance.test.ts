@@ -545,7 +545,7 @@ describeEachProvider('RFC-359 W7 —— 协作运行期机制（CollaborationRun
       answeredAt: Date.now(),
     })
 
-    const result = await createCollaborationRuntimeMechanics(db, {
+    const mechanics = createCollaborationRuntimeMechanics(db, {
       portArtifactReaderFor: (appHome: string) =>
         composePortArtifactOperations(createFilePortArtifactContent(appHome)),
       taskExecutionParticipants,
@@ -554,7 +554,14 @@ describeEachProvider('RFC-359 W7 —— 协作运行期机制（CollaborationRun
       taskLock: o2Ports(db).taskLock,
       ...{ upstreamAgents: o2Ports(db).upstreamAgents },
       realtime: testTaskRealtimeTopic(),
-    }).dismissOpenClarifyParksForAutonomous({ taskId })
+    })
+    const statusOf = (intermediaryNodeRunId: string) =>
+      mechanics.clarifyRoundStatus({ intermediaryNodeRunId })
+    expect(await statusOf(parkRun)).toBe('awaiting_human')
+    const result = await mechanics.dismissOpenClarifyParksForAutonomous({ taskId })
+    expect(await statusOf(parkRun)).toBe('canceled')
+    expect(await statusOf(answeredRun)).toBe('answered')
+    expect(await statusOf(askingRun)).toBeNull()
     expect(result).toEqual({
       dismissedSessions: 1,
       canceledParkRuns: [{ nodeRunId: parkRun, nodeId: WG_CLARIFY }],

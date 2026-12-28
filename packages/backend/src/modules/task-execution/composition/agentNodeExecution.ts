@@ -137,6 +137,7 @@ export function createAgentNodeExecutionPorts(state: TaskMechanicsState): AgentN
             ? {}
             : { executionContext: state.opts.executionContext }),
         }),
+      clarifyRoundStatus: (receipt) => collaboration().clarifyRoundStatus(receipt),
       isTaskClarifySuppressed: (input) => collaboration().isTaskClarifySuppressed(input),
       dismissOpenClarifyParksForAutonomous: (input) =>
         collaboration().dismissOpenClarifyParksForAutonomous(input),

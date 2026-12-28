@@ -126,6 +126,14 @@ export function createClarifyRoundReads(input: Handle): ClarifyRoundReads {
         limit: 1,
       })
     },
+    gateRoundStatuses(gateRunId) {
+      const { clarifyRounds } = tablesOf(db)
+      return db
+        .select({ status: clarifyRounds.status })
+        .from(clarifyRounds)
+        .where(eq(clarifyRounds.intermediaryNodeRunId, gateRunId))
+        .limit(1)
+    },
     latestCrossIterations(round) {
       const { clarifyRounds } = tablesOf(db)
       return db

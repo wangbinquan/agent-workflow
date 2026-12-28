@@ -121,6 +121,8 @@ const DELETED_NAMES = ['findClarifyNodeIdForAgent']
 const READ_MEMBERS = [
   'selfGateRounds',
   'gateRuns',
+  // The workgroup host's second look asks where the round it has just stored stands (RFC-207).
+  'gateRoundStatuses',
   'latestCrossIterations',
   'taskDefinitionContexts',
   'roundById',

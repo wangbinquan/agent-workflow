@@ -1,6 +1,7 @@
 import type {
   Agent,
   ClarifyDirective,
+  ClarifyRoundStatus,
   MergeStateTransitionEvent,
   ResourceRefAst,
   ReviewPromptContext,
@@ -98,6 +99,8 @@ export interface AgentCollaborationPort {
     readonly currentRunOnly?: boolean
   }): Promise<{ readonly block: string; readonly sourceRunIds: readonly string[] } | undefined>
   openAgentClarify(request: AgentClarifyGateRequest): Promise<AgentClarifyGateReceipt>
+  /** Where the round `openAgentClarify` stored stands now; null when there is none. */
+  clarifyRoundStatus(receipt: AgentClarifyGateReceipt): Promise<ClarifyRoundStatus | null>
   /** RFC-181 C / RFC-406: the workgroup host's live ask-back suppression read. */
   isTaskClarifySuppressed(input: {
     readonly taskId: string

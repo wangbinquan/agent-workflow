@@ -176,6 +176,13 @@ export function createCollaborationRuntimeMechanics(
         ...input,
       })
     },
+    async clarifyRoundStatus(input) {
+      const [round] = await createClarifyRoundReads({
+        db,
+        taskExecutionParticipants: dependencies.taskExecutionParticipants,
+      }).gateRoundStatuses(input.intermediaryNodeRunId)
+      return round?.status ?? null
+    },
     isTaskClarifySuppressed: (input) =>
       isTaskClarifySuppressed(
         createClarifyRoundReads({

@@ -50,6 +50,7 @@ function fixture() {
       executionContext: { sentinel: 'context-1' } as unknown,
       taskAgentRuns: family('family-1') as unknown,
       collaborationRuntime: {
+        clarifyRoundStatus: recorder(calls, 'clarifyRoundStatus', 'answered'),
         isTaskClarifySuppressed: recorder(calls, 'isTaskClarifySuppressed', true),
         dismissOpenClarifyParksForAutonomous: recorder(calls, 'dismiss', {
           dismissedSessions: 1,
@@ -131,6 +132,9 @@ test('the status write and the merge-state abandon carry the execution context; 
   const query = { taskId: 'task-1', nodeId: '__wg_member__', shardKey: 'member-1' }
   expect(await ports.collaboration.isTaskClarifySuppressed(query)).toBe(true)
   expect(calls.isTaskClarifySuppressed![0]).toBe(query)
+  const receipt = { intermediaryNodeRunId: 'gate-run-1' }
+  expect(await ports.collaboration.clarifyRoundStatus(receipt)).toBe('answered')
+  expect(calls.clarifyRoundStatus![0]).toBe(receipt)
   const dismissal = { taskId: 'task-1' }
   expect(
     (await ports.collaboration.dismissOpenClarifyParksForAutonomous(dismissal)).dismissedSessions,

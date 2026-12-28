@@ -268,10 +268,10 @@ export async function runWorkgroupHost(
             // oracle (resolver said "allowed" when it fired). That can still change
             // BETWEEN that read and the session insert below (impl-gate P1-③), so:
             // (a) one fresh pre-create check asks the whole question again (a human
-            // member left, the asker's budget, its stop directive); (b) the check
-            // after the insert covers one thing only, the last human member leaving
-            // while the round is being created — both return the same suppressed
-            // failure the workgroup runner re-prompts on. A budget lowered or a stop
+            // member left, the asker's budget, its stop directive); (b) after the
+            // insert the round's own state decides, and only a round closed without an
+            // answer ends the turn — both return the same suppressed failure the
+            // workgroup runner re-prompts on. A budget lowered or a stop
             // set between (a) and the insert leaves this one question open, like any
             // question already asked (RFC-207 design.md §1.3). The row is already
             // terminal `done` here (valid clarify keeps status=done), hence the
@@ -346,7 +346,7 @@ export async function runWorkgroupHost(
                   })
                 ).length
               : 0
-            await collaboration.openAgentClarify({
+            const stored = await collaboration.openAgentClarify({
               kind: 'self',
               taskId,
               askingNodeId: req.nodeId,
@@ -365,36 +365,36 @@ export async function runWorkgroupHost(
                 ? { truncationWarnings: result.clarify.truncationWarnings }
                 : {}),
             })
-            // The task's last human member can be removed between the check above and the
-            // insert. The removal closes every open question, but this round did not exist
-            // yet, so it would stay open with nobody left to answer it. Look again now that
-            // the round is stored, and close it the same way (idempotent against a removal
-            // that closes it at the same moment: both CAS on awaiting_human, the loser
-            // no-ops).
+            // Whether the turn now waits is decided by the state of the round it has just
+            // stored. Answered: the answer counts and its continuation takes over; rejecting
+            // the turn would show「已回答并续跑」and「反问已压制」on the SAME turn (182 impl-gate
+            // P1). Still open: a human is there to answer it. In both cases return the normal
+            // awaiting result. Anything else was closed without an answer: reject the turn, or
+            // it would wait for an answer that nobody can give. The roster cannot tell these
+            // apart: the removal of the last human closes every open round, and a human added
+            // afterwards does not open them again.
+            //
+            // Open rounds may have to be closed here first. A removal that came between the
+            // check above and the insert did not see this round, so it would stay open with nobody left to
+            // answer it. When no human is left, close the open rounds the same way (idempotent
+            // against a removal that closes them at the same moment: both CAS on
+            // awaiting_human, the loser no-ops). How many this closes says nothing about this
+            // round, another member's may be among them.
             // Only the task is passed, not the asker: the one thing to find out here is
             // whether a human member is left. The asker's budget and stop directive were
             // settled before the insert. The round just created now counts as asked, so
             // checking the budget again would refuse the last question it permits, and the
-            // dismissal below, which covers the whole task, would close the other members'
-            // open questions with it.
+            // dismissal, which covers the whole task, would close the other members' open
+            // questions with it.
             if (
               req.clarifyEnabled !== undefined &&
               (await collaboration.isTaskClarifySuppressed({ taskId }))
             ) {
-              const dismissed = await collaboration.dismissOpenClarifyParksForAutonomous({
-                taskId,
-              })
-              // Zero dismissals has a second origin that is NOT told apart here yet: the
-              // removal itself closed this round a moment earlier. A dispatched member's
-              // card then stays awaiting_human with a canceled question (open defect, see
-              // docs/audit-backlog.md, "最后一个人恰好在问题存好之后被移走").
-              // 182 impl-gate P1 — only rewrite the asking run when the dismissal
-              // actually took the session down. Zero dismissals means an answer
-              // beat this re-check (session already answered / continuation
-              // minted): flipping done→failed then would show「已回答并续跑」and
-              //「反问已压制」on the SAME turn. The answer won — keep the normal
-              // awaiting result (status quo ante for that race).
-              if (dismissed.dismissedSessions > 0) return await lateSuppress()
+              await collaboration.dismissOpenClarifyParksForAutonomous({ taskId })
+            }
+            const roundStatus = await collaboration.clarifyRoundStatus(stored)
+            if (roundStatus !== 'answered' && roundStatus !== 'awaiting_human') {
+              return await lateSuppress()
             }
             return {
               status: 'awaiting',

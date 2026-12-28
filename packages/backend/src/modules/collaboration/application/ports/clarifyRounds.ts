@@ -72,6 +72,10 @@ export interface ClarifyRoundReads {
   ): PromiseLike<readonly Readonly<{ intermediaryNodeRunId: string }>[]>
   /** One gate run (task-execution's node-run read, `limit: 1`). */
   gateRuns(runId: string): Promise<readonly NodeRunFactSnapshot[]>
+  /** The status of the round one gate run holds (`LIMIT 1`). */
+  gateRoundStatuses(
+    gateRunId: string,
+  ): PromiseLike<readonly Readonly<{ status: ClarifyRoundStatus }>[]>
   /** The latest cross round's iteration of one (cross-clarify node, loop iteration) in the frame (`LIMIT 1`). */
   latestCrossIterations(
     input: Readonly<{

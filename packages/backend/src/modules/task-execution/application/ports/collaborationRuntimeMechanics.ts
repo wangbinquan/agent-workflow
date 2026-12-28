@@ -3,6 +3,7 @@
 // the contract and collaboration implements it (RFC-294 design §3.1 — task-execution does not import collaboration).
 import type {
   ClarifyQuestion,
+  ClarifyRoundStatus,
   ClarifyTruncationWarning,
   ReviewPromptContext,
   WorkflowDefinition,
@@ -161,6 +162,10 @@ export interface CollaborationRuntimeMechanics {
   buildClarifyQueueContext(
     input: CollaborationClarifyQueueInput,
   ): Promise<CollaborationClarifyQueueContext | undefined>
+  /** Where the clarify round of one gate run stands now; null when there is none. */
+  clarifyRoundStatus(
+    input: CollaborationAgentClarifyOpenReceipt,
+  ): Promise<ClarifyRoundStatus | null>
   isTaskClarifySuppressed(input: CollaborationClarifySuppressionInput): Promise<boolean>
   dismissOpenClarifyParksForAutonomous(
     input: CollaborationAutonomousDismissalInput,
