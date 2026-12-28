@@ -1928,7 +1928,9 @@
         "rows": "44136fa355b3678a1146ad16",
         "committed": [],
         "logs": []
-      },
+      }
+    ],
+    "Q01b an open rerun on the target before the transaction": [
       {
         "label": "an open rerun on the target before the transaction",
         "outcome": {
@@ -3821,7 +3823,9 @@
         "rows": "44136fa355b3678a1146ad16",
         "committed": [],
         "logs": []
-      },
+      }
+    ],
+    "Q01b an open rerun on the target before the transaction": [
       {
         "label": "an open rerun on the target before the transaction",
         "outcome": {

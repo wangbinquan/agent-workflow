@@ -6,7 +6,8 @@
 // scheduler tick (`createTaskDagCollaborationOperations(...).autoDispatchDeferredQuestions`) and the runtime mechanics'
 // borrow resolution (`createCollaborationRuntimeMechanics(...).resolveBorrowForNode`). Recorded at HEAD fdde7a191 (before
 // the dispatch moved to application) into `tests/fixtures/rfc689-question-dispatch-goldens.json` and replayed on the moved
-// code, never re-recorded.
+// code. One change since: on 2026-12-27 the last question of Q01 got a scene of its own, Q01b. The two scenes were
+// recorded again on the same code; every other scene kept its recording.
 //
 // Per call it keeps the outcome (the response's hash, or the error's class, code, category, message and details), every
 // side event in order — the question write lock B (request, enter, exit), task-execution's participant factories and
@@ -1134,6 +1135,23 @@ scenario('Q01 the decision refusals (every world seeded first; no call writes)',
     askingShardKey: 'assign-Z',
   })
   const zEntry = await seedEntry(db, wgShard, selfEntry(zRound.origin, 'q1', { target: WG_MEMBER }))
+
+  await call(h, 'no entry ids', () => decide(db, neverRun, []))
+  await call(h, 'a task that is not there', () => decide(db, 't_missing', ['tq_missing']))
+  await call(h, 'a closed task', () => decide(db, closed, [closedEntry]))
+  await call(h, 'an unsealed entry', () => decide(db, unsealedTask, unsealed))
+  await call(h, 'a shard-less entry onto the shared member host', () => decide(db, wg, [shardless]))
+  await call(h, 'a cross round split across two handlers', () => decide(db, split, splitEntries))
+  await call(h, 'an unparseable snapshot', () => decide(db, broken, [brokenEntry]))
+  await call(h, 'a designer whose sibling still waits', () => decide(db, waiting, [waitingEntry]))
+  await call(h, 'a never-run frontier target', () => decide(db, neverRun, [neverRunEntry]))
+  await call(h, 'a never-run frontier shard', () => decide(db, wgShard, [zEntry]))
+})
+
+// In a scene of its own: the runs are read without an order, and the numbers of their ids in the refusal follow it.
+// Behind the other worlds of Q01, PostgreSQL once gave the rows of this one in another order (2026-12-27).
+scenario('Q01b an open rerun on the target before the transaction', async (h) => {
+  const db = h.db
   // A dispatched self entry still owes its pending rerun on the designer.
   const busy = await seedTask(db)
   await seedRun(db, busy, DESIGNER, { hasOutput: true })
@@ -1146,17 +1164,6 @@ scenario('Q01 the decision refusals (every world seeded first; no call writes)',
   await seedRun(db, busy, DESIGNER, { status: 'pending', rerunCause: 'clarify-answer' })
   const busyRound = await seedRound(db, busy, { kind: 'cross' })
   const busyEntry = await seedEntry(db, busy, designerEntry(busyRound.origin, 'q1'))
-
-  await call(h, 'no entry ids', () => decide(db, busy, []))
-  await call(h, 'a task that is not there', () => decide(db, 't_missing', ['tq_missing']))
-  await call(h, 'a closed task', () => decide(db, closed, [closedEntry]))
-  await call(h, 'an unsealed entry', () => decide(db, unsealedTask, unsealed))
-  await call(h, 'a shard-less entry onto the shared member host', () => decide(db, wg, [shardless]))
-  await call(h, 'a cross round split across two handlers', () => decide(db, split, splitEntries))
-  await call(h, 'an unparseable snapshot', () => decide(db, broken, [brokenEntry]))
-  await call(h, 'a designer whose sibling still waits', () => decide(db, waiting, [waitingEntry]))
-  await call(h, 'a never-run frontier target', () => decide(db, neverRun, [neverRunEntry]))
-  await call(h, 'a never-run frontier shard', () => decide(db, wgShard, [zEntry]))
   await call(h, 'an open rerun on the target before the transaction', () =>
     decide(db, busy, [busyEntry]),
   )

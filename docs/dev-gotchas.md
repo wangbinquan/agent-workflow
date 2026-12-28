@@ -806,7 +806,7 @@ S15 各批把用例从 infrastructure 搬进 application 时，用“在 HEAD �
 
 - **行与次序**：行差在 id 编号之后再排序（RFC-681）；PostgreSQL 每个场景前关掉本库各表的 autovacuum（RFC-681）；同时完成的读按多重集合比（RFC-682）。
   无 `ORDER BY` 的读决定输出次序时，**一个场景只放一个世界**：同场景前面调用的 UPDATE 会让 PostgreSQL 把后一个世界的行排到插入次序之外，关了
-  autovacuum 也会（RFC-684 设计门实测，HEAD 与候选同样漂）。
+  autovacuum 也会（RFC-684 设计门实测，HEAD 与候选同样漂）。场景里的调用都不写也不行，摆世界本身就在写（RFC-689 的 Q01，2026-12-27 在 PostgreSQL 上红了一次）。
 - **夹具**：`ORDER BY … LIMIT 1` 的读别造并列（生产按 max+1 推轮次，夹具给两个轮次同一个 iteration 会让两个引擎各取一个，RFC-683）；每次读都改写
   `updated_at` 的路径用严格递增的假时钟或遮掉墙钟列（RFC-688 调研）。生产调用方不传的参数要用**非缺省值**走一遍：只配缺省值的场景分不出“取自配置”与
   “走了缺省”（RFC-684 实现门补 S18）。
