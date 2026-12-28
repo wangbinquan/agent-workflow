@@ -6988,6 +6988,21 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
 - **看到的**：`packages/backend/src/modules/collaboration/application/clarify/clarifyDraft.ts` 只看整轮是否还在等待回答，不看这一题是否已经提交。页面显示的仍是提交的答案（`effectiveClarifyAnswers` 以提交的为准），受影响的只是存着的草稿和逐题归属记录。
 - **待办**：先写一条用例复现（部分提交之后再发那道题的草稿）；成立的话，已提交的题拒收草稿。影响小。
 
+## 任务修复把答完的一轮反问重新打开之后，题仍然锁着，答不了也交不上去（2026-12-27，核对 RFC-750 草案时读代码发现，用一个探针在服务端看到；旧缺陷，未处置，等用户定）
+
+- **现象**：任务诊断里有一项修复叫“重新打开 clarify_session”，两处的说明分别是“run 仍需用户回答，重新打开 session 让用户继续作答”与“存在已关闭的 clarify_session 仍可继续作答，重新打开它”（`packages/frontend/src/i18n/zh-CN.ts` 的 `diagnose.repair.C1.reopenSession` 与 `diagnose.repair.S2.reopenSession`，英文同义）。对答完的一轮用它之后，这一轮回到等人回答，已提交的答案删掉，但每道题仍记着“已提交”：服务端对整轮提交一律拒绝，`clarify-seal-empty`，带不带答案都一样（探针）；反问详情页的表单因此是锁着的，两个提交按钮不能点（读代码，没有看页面）。草稿存得进，交不上去。
+- **原因**（读代码）：重新打开只把这一轮改回等人回答、清掉答案与答完的时间（`packages/backend/src/modules/collaboration/domain/clarifyAnswers.ts` 的 `clarifyRoundTransition`，`packages/backend/src/modules/collaboration/infrastructure/clarifyAnswerWrite.ts` 的 `transition`），不动逐题的 `sealed_at`。题目清单、详情页的锁与整轮提交看的都是它（`clarifyAnswers.ts` 的 `isClarifyQuestionSealed`；`packages/backend/src/modules/collaboration/application/clarify/autoDispatch.ts` 里“这一轮还在等人，所以至少有一题没有封存”的那段注释，在这里不成立）。RFC-057 定这项修复时还没有逐题封存，它的 design 里 `C1.reopen-session` 一行只写了状态、答案与时间三项；逐题封存是 RFC-128 加的（`d90a643e3`），重新打开没有跟着改。
+- **探针看到的**（2026-12-27；一次性的用例文件，SQLite，直接调用服务端的用例和修复所用的那个重新打开的函数，没有经过 HTTP，也没有走修复操作本身，没有提交进仓库）：
+  - 答完并且已经派发的一轮：清单里每题“已提交”、阶段“处理中”、没有答案摘要；整轮提交被拒；集中回答里的重答也被拒（`clarify-question-already-sealed`）。
+  - 答完、题还停在“待指派”的：整轮提交被拒；集中回答里声明重答的那条路收下，但两道题只重答一道，整轮就算答完，另一道没有答案。
+  - 答完、题已在“待下发”的：重答被拒。
+  - 取消的一轮重新打开之后，没有提交过的题照常能答；先前单独提交过的那一题仍锁着，整轮提交不带它的答案，却把它一起派发了出去（日志里封存 1 题、派发 2 条），这一轮随后算答完，而它没有答案。
+- **今天的出路**：停在“待指派”的题可以在任务页的集中回答里重答（探针）；“待下发”的要先在看板上移回“待指派”（只读了代码，没有试）；已经派发的没有找到出路。
+- **多常见**（推断）：这项修复只在“这一轮已经关掉、反问节点的那次运行却还在等人”时才出现（`packages/backend/src/modules/task-execution/application/taskRepair.ts` 的 C1 与 S2 两处）。今天的提交、任务收尾与工作组撤问题都是两边一起改，所以应当少见。
+- **现有用例**：`packages/backend/tests/lifecycle-repair-C1.test.ts` 断言修复成功、这一轮的状态、答案与时间，以及那次运行仍在等人，没有再答一次；`packages/backend/tests/rfc395-a4-clarify-journeys.test.ts` 的“reopen preserves drafts and sealed ledger markers”一例把“重新打开之后每题仍是已提交”写成了期望。
+- **没有跑的**：页面、HTTP、修复面板与它的告警、PostgreSQL。探针里那些轮次的反问节点运行都已经不在等人，真的修复按钮这时不会出现；被一起派发出去、没有答案的那一题，提问的代理收到什么，没有看。
+- **待办**：等用户定。一种做法是重新打开时把这一轮各题的封存标记一并清掉，使页面照常能答（已经派发的题怎样算，要另想）；这会改掉上面那条用例写下的期望。RFC-750 不改它，同一组事实记在它的 design §10。
+
 ## 命令行 `package export` 导不出能力模板（2026-12-25，RFC-740 读码时看到，未处置）
 
 - **看到的**：可打包的资源有七类，命令行 `package export` 的 `--type` 只认六类，少了能力模板；写 `--type capability_template` 会得到 `--type must be one of …` 而退出。HTTP 接口导得出。
