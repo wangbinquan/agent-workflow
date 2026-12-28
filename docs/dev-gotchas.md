@@ -7081,6 +7081,10 @@ CI 上慢一点就输 ⇒ 红成 `endReason: session-unusable`（那是回合自
 改完的实测证据：turn 变成 `interrupted` / `exit_code=143`（被 SIGTERM 掐断）、
 stderr 为空，`--repeat-each=3` 稳定绿——而不是之前的 `failed` / exit 3。
 
+**标记只证明“有一个桩起来了”，不证明是自己的那个（2026-12-27）**：守护进程里任何进程都能写的标记，说明不了自己的进程。
+任务跑完之后，守护进程还会用同一个桩跑记忆蒸馏并重试约两分半钟（量到的几次在任务的桩之后 6、36、61、91、97、152 秒），每次都写 `<hold>.started`；用例读到它就会动手太早，或者空过。
+要等自己的代理，就看带代理名的 `<hold>.started.<agent>`；自带守护进程的用例再用自己的 hold 文件。例子：`e2e/rfc319-task-detail-tabs.spec.ts`、`e2e/rfc319-task-list-and-filters.spec.ts` 的 TASK-24。
+
 **排查手法记一笔**：这类「本机绿 CI 红」不要靠加 sleep 猜。给 `startDaemon` 传一个
 自己拥有的 `home`，跑完直接读 `db.sqlite` 的 `mcp_runtime_test_turns`——
 `status` / `duration_ms` / `exit_code` / `stderr_tail` 四个字段一眼就把「进程是被谁
