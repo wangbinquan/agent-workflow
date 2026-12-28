@@ -3623,10 +3623,11 @@ diagnostics"`；同族 v2/v3 则是正常的 `"Implement change"`。`ExecutionCo
    每次都拿 `preSnapshot=null` 走一遍恒等于「什么都不做」的回滚。回滚代码本身是好的
    （B91 的用例把快照按真实形态种进去后，它确实把工作树带回了那一刻），但**今天没有任何真实运行
    会喂给它一个非空值**。要么补写点、要么删列，不该继续悬着。
-4. **【低】能力模板的复制与上游合并没有任何界面入口。**
+4. **【低】能力模板的复制与上游合并没有任何界面入口。**（已结案于 `1b910dff5`，2026-12-27：组件删除，仍只有接口）
    `packages/frontend/src/components/code/TemplateUpstreamPanel.tsx:54` 是全仓**零调用方**的组件；
    `routes/code.executors.tsx:6-11` 已在 RFC-323 退成一条 redirect。后端 7 条端点仍在装配并可用。
    账本 DE-45 的措辞在 UI 层不成立——B91 按源码实际把它写成接口面用例。删组件还是补 UI 入口是产品裁决。
+   - **处置**（2026-12-27，RFC-741，`1b910dff5`）：用户 2026-12-25 按建议定了删组件。`TemplateUpstreamPanel.tsx` 连同它的文案删除，不补界面入口；能力模板的复制、看上游差异与合并上游仍可经接口使用，接口没有改。
 5. **【低】`mount-path-*` 这一族错误码掉进 `misc` 域，用户看到最泛化的「Request failed」。**
    `packages/frontend/src/i18n/errors.ts:73-90` 的 `repo` 域前缀表里有 `repo-` / `git-` / `path-` /
    `worktree-`，**没有 `mount-path-`**；于是 `schemas/repoGroup.ts:11-17` 的五个码全落到 `misc`，
@@ -7406,3 +7407,29 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
   在本机把助手的答复换成前者，算出的两组摘要与那次 CI 的逐字相同。产品没有错，那个进程也没有人碰过。
 - **处置**（做 RFC-294 的会话）：两个场景写明答复；有进程号而场景没有写明的，助手当场报错（`packages/backend/tests/helpers/taskRouteCommandGoldens.ts`）。姊妹助手 `taskResumeRetryGoldens.ts` 的场景本来就都写明了。
 - 同一次运行还红了分片 3/4 的 `rfc305-architecture-lock`，那是这次推送自己的：`1566dd5c1` 新增的 `packages/frontend/src/lib/show-and-focus.ts` 也从 `react-dom` 取东西，守卫只认门户那一份。守卫现在写明两份文件各取什么，同在 `d58f37b46`。
+
+## 前端还有几份没有使用者的旧代码能力文案（2026-12-27 登记，RFC-741 起草时看到，未处置）
+
+- **看到的**：界面文案 `code.metrics`、`code.attempts`、`code.readiness` 没有代码在用。它们是旧“代码能力”页面留下的，页面已经没有了。
+  位置：`packages/frontend/src/i18n/en-US.ts:1701`、`:1721`、`:1730`；`packages/frontend/src/i18n/zh-CN.ts:9166`、`:9186`、`:9195`，类型在同一文件的 `:2000`、`:2018`、`:2025`。
+- **核对过的**：在 `packages/frontend/src` 与 `packages/frontend/tests` 里搜这三个键名，也搜了用模板字符串拼 `code.` 键的写法，都没有。
+- **没有核对的**：`code` 下的其他文案没有逐个查；别的命名空间没有查。三份都没有试过删除。
+- **待办**：连同类型与两种语言一起删；删之前把 `code` 下的其他键一并查一遍。
+
+## 前端没有“到不了的文件”这道门，已看到两个没有页面使用的组件（2026-12-27 登记，RFC-741 起草时看到，未处置）
+
+- **看到的**：后端有守卫拦住生产代码到不了的文件，前端没有。RFC-741 删掉的四个文件就是这样留下来的；它加的用例只防那四个回来。
+- 还有两个组件只被测试引用：
+  - `packages/frontend/src/components/TrendChart.tsx`：引用者只有 `packages/frontend/tests/rfc616-chart-primitives.test.tsx`。
+  - `packages/frontend/src/components/memory/MemoryScopedList.tsx`：引用者只有测试；`packages/frontend/src/components/memory/MemoryEditDialog.tsx:150` 只在注释里提到它。
+- **核对过的**：这两个名字在 `packages/frontend/src` 与 `packages/frontend/tests` 里搜过。
+- **没有核对的**：起草时那次扫描的其他结果没有逐个看，也没有在今天的代码上重扫；这两个是有意留着备用，还是忘了删，没有查。
+- **待办**：给前端加一道从入口跟踪 import 的门；现有的到不了的文件逐个定下删除还是保留。
+
+## 样式 `.mission-stage-board*` 没有组件使用（2026-12-27 登记，RFC-741 起草时看到，未处置）
+
+- **看到的**：`packages/frontend/src/styles.css:29337-29417` 与 `:29693` 有十一处 `.mission-stage-board` 开头的选择器，没有组件用这些类名。
+  与它们排在同一段的 `.mission-operations*`、`.mission-operation-card*`（`:29329-29474`、`:29687-29688`）也没有搜到使用者。
+- **核对过的**：按类名在 `packages/frontend/src` 与 `packages/frontend/tests` 的 `.ts`、`.tsx` 里搜过，也看了用模板字符串拼 `mission-` 的几处，都是测试标识，不是类名。`.mission-stage-board` 在测试里出现一次，是 `rfc741-retired-code-surfaces.test.ts` 的样例文字。
+- **没有核对的**：没有在浏览器里确认；没有试过删除，也没有查是哪一次改动让它们没了使用者。
+- **待办**：两组一起删，删后比对用到相邻样式的页面。
