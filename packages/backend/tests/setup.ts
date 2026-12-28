@@ -43,6 +43,19 @@ if (shardTemp !== undefined) {
   process.env.TEMP = shardTemp
 }
 
+// Bun 1.4.3 waits for `await expect(work).rejects` / `.resolves` in a nested event loop. When `work` yielded through
+// `setImmediate` (every SQLite transaction does) and something is alive in the process — a listening server, a Worker thread,
+// also one an earlier file of a shared process left behind — that loop sleeps until the next live timer. Without one that is
+// Bun's own garbage collection timer: once a second at first, later every thirty seconds, which is past a test's time limit.
+// This timer bounds each such sleep to about 10 ms. It is unref'd so that it does not itself count as "something alive": with
+// nothing else alive these waits stay immediate, while a ref'd timer would add about 10 ms to every one of them. (`bun test`
+// ends its process either way.)
+// Cost: one timer per test process (under `--isolate` one per file, gone with its file), up to a hundred empty callbacks a second.
+// What it hides: a server or thread that is never closed no longer shows up as slow or timed-out `.rejects` cases, which is
+// how the leak fixed in e8ee446a6 was found. Evaluated and decided in docs/audit-backlog.md (“后端用例里还有约三千处
+// `.rejects`”), explained in docs/dev-gotchas.md (“`await expect(promise).rejects` 会睡到下一个定时器到期”).
+setInterval(() => {}, 10).unref()
+
 // No test starts the model runtime installed on the machine it runs on.
 if (process.env.PATH !== undefined)
   process.env.PATH = withoutInstalledModelRuntimes(process.env.PATH)
