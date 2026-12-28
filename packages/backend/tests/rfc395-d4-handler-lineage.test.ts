@@ -231,3 +231,16 @@ describe('resolveHandlerRun — RFC-172b shardKey scoping', () => {
     expect(out).toEqual({ status: 'done', startedAt: 1, hasOutput: true })
   })
 })
+
+// A confirmation keeps its place in a run of its own, on the node that opened it (2026-12-26). Read as the node's newest
+// work, it kept the node closed to every question, with nothing on the page to go on with.
+describe('resolveHandlerRun — an open confirmation is not the work of its node', () => {
+  test.each(['wg-gate', 'dw-gate'])('%s', async (cause) => {
+    const out = await resolveHandlerRun({
+      ...base,
+      triggerRunId: 'r1',
+      runs: [R('r1'), R('r2', { rerunCause: cause, status: 'awaiting_review', hasOutput: false })],
+    })
+    expect(out).toEqual({ status: 'done', startedAt: 1, hasOutput: true })
+  })
+})

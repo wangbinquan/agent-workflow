@@ -74,9 +74,9 @@
       "whyFrameless": "这是会话成员的委托入口，是否限定 frame 由调用方（application 的 planRerun）的 family 决定。"
     },
     {
-      "site": "src/modules/collaboration/infrastructure/taskDagCollaborationOperations.ts#loadUndispatchedParkTargets:1",
+      "site": "src/modules/collaboration/infrastructure/taskDagCollaborationOperations.ts#loadParkTargets:1",
       "path": "src/modules/collaboration/infrastructure/taskDagCollaborationOperations.ts",
-      "symbol": "loadUndispatchedParkTargets",
+      "symbol": "loadParkTargets",
       "ordinal": 1,
       "source": "taskExecutionParticipants .createRunSelectionReader(db) .familyHistory(taskId, {})",
       "reference": "G4 #66",

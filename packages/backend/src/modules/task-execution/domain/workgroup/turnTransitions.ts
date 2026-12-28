@@ -26,8 +26,10 @@ export const WORKGROUP_TURN_GATE_TRANSITIONS: Readonly<
   Record<WorkgroupTurnGateStatus, readonly WorkgroupTurnGateStatus[]>
 > = {
   idle: ['declared'],
-  declared: ['awaiting_confirmation'],
-  awaiting_confirmation: ['approved', 'rejected'],
+  // A leader that a person's question brings back declares again, or goes on working.
+  declared: ['awaiting_confirmation', 'declared', 'idle'],
+  // Its new summary, while the gate stays open.
+  awaiting_confirmation: ['approved', 'rejected', 'awaiting_confirmation'],
   approved: [],
   rejected: ['declared', 'idle'],
 }

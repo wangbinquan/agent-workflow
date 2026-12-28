@@ -65,6 +65,8 @@ export interface HumanGateOpenParticipantInTx {
     readonly now: number
   }): Promise<HumanGateOpenParticipantResult>
   listPreparedManualQuestionParksTx(taskId: string): Promise<readonly string[]>
+  /** The prepared ones the task has to stop for now: their question can be dispatched (`manualQuestionRefusedOn`). */
+  listDueManualQuestionParksTx(taskId: string): Promise<readonly string[]>
   consumeManualQuestionParkTx(input: {
     readonly operationId: string
     readonly taskId: string

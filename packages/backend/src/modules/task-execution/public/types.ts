@@ -292,6 +292,7 @@ export type {
 export type {
   TaskDagCollaborationOperations,
   TaskDagOpenClarifyEvidence,
+  TaskDagUnsentQuestion,
 } from '../application/ports/taskDagCollaborationOperations'
 
 export { nodeRunMintIdentityForSlot } from '../application/nodeRunMintIdentity'

@@ -487,8 +487,8 @@ function TaskDetailPage() {
   // the node's display name (title → agentName → id fallback, same oracle as the
   // node-runs table) — the board must show 节点名，不是节点 ID (用户 2026-07-02).
   const agentNodeOptions = useMemo(
-    () => agentNodeOptionsFromSnapshot(task.data?.workflowSnapshot),
-    [task.data?.workflowSnapshot],
+    () => agentNodeOptionsFromSnapshot(task.data?.workflowSnapshot, t),
+    [task.data?.workflowSnapshot, t],
   )
 
   // When this page first saw the task finished; a resumed task starts over. See isSettledRefusal.
@@ -1908,7 +1908,7 @@ function NodeRunsTable({
             const name =
               r.nodeId === REPO_PREP_NODE_ID
                 ? t('tasks.repoPrepStepName')
-                : (resolveNodeNameFromSnapshot(workflowSnapshot, r.nodeId) ?? r.nodeId)
+                : (resolveNodeNameFromSnapshot(workflowSnapshot, r.nodeId, t) ?? r.nodeId)
             // RFC-078: review rows show the CURRENT round's content-anchored start,
             // not the pinned slot-first-open started_at. The duration column renders
             // reviewRunDisplay's unified durationMs — a review's human-review wait and

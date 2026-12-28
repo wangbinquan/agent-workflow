@@ -127,16 +127,26 @@ export async function cancelTaskRun(
 export async function settleTaskScopeOutcome(
   ports: TaskSettlementPorts,
   result: TaskScopeOutcome,
+  /** Nobody can resume this task once it has failed (a group that takes turns). */
+  failureIsFinal = false,
 ): Promise<void> {
   const { taskId, log } = ports
   // A question can arrive after the frontier's last read. Consume the
   // obligation at the owner-held settle point before choosing any outcome.
-  // Explicit cancellation keeps its existing precedence.
+  // Explicit cancellation keeps its existing precedence. So does every other
+  // outcome but the end of the task over a question that cannot be dispatched
+  // yet, because its node still owes another question its rerun: stopping for
+  // it would hide what the task really waits for, or why it failed, and offer
+  // nothing. The rerun comes first; the task never ends past the question. A
+  // failure that nobody can resume is an end too: stopped instead, the group
+  // repeats the turn as soon as somebody writes in its room.
   if (result.kind !== 'canceled' && ports.signal?.aborted !== true) {
     const manualPark = await ports.persistence.humanGateLifecycle.settleManualQuestionParks({
       taskId,
       ...(ports.execution === undefined ? {} : { token: ports.execution.token }),
       now: Date.now(),
+      dueOnly: !(result.kind === 'ok' || (result.kind === 'failed' && failureIsFinal)),
+      reasonWritten: result.kind === 'awaiting_human',
     })
     if (manualPark.parked) {
       log.info('task parked for a durable manual question at settle', { taskId })
@@ -181,6 +191,7 @@ export async function settleTaskScopeOutcome(
             ...(ports.execution !== undefined ? { executionContext: ports.execution } : {}),
             now: Date.now(),
             reason: 'active-clarify-released-before-review',
+            dueOnly: true,
           },
         )
         manualQuestionPending = unparked.kind === 'manual-question-pending'
@@ -193,6 +204,7 @@ export async function settleTaskScopeOutcome(
           ...(ports.execution !== undefined ? { executionContext: ports.execution } : {}),
           now: Date.now(),
           reason: 'scope-awaiting-review',
+          dueOnly: true,
         })
         manualQuestionPending = parked.kind === 'manual-question-pending'
         if (parked.kind === 'settled') parkedForReview = parked.won
@@ -204,6 +216,7 @@ export async function settleTaskScopeOutcome(
         taskId,
         ...(ports.execution === undefined ? {} : { token: ports.execution.token }),
         now: Date.now(),
+        dueOnly: true,
       })
       if (manualPark.parked) {
         log.info('task review outcome yielded to a durable manual question', { taskId })

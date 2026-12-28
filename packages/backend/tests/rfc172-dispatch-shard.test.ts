@@ -126,6 +126,8 @@ async function seedEntry(
   e: {
     originNodeRunId: string
     sourceKind: 'self' | 'manual'
+    /** 'designer': the handler that the question was given to. */
+    roleKind?: 'designer'
     sealed?: boolean
     /** in-flight seed: an already-dispatched entry (dispatched_at + trigger_run_id → its rerun). */
     dispatchedAt?: number
@@ -141,7 +143,7 @@ async function seedEntry(
     questionId: 'q',
     questionTitle: 'q',
     sourceKind: e.sourceKind,
-    roleKind: 'self',
+    roleKind: e.roleKind ?? 'self',
     iteration: 0,
     loopIter: 0,
     defaultTargetNodeId: WG_MEMBER_NODE_ID,
@@ -272,6 +274,24 @@ describeEachProvider('RFC-172 S0 — resolveEntryShardKeys', (harness) => {
     const entry = await seedEntry(db, taskId, { originNodeRunId: origin, sourceKind: 'self' })
     const byId = await resolveEntryShardKeys(db, [entry])
     expect(byId.get(entry.id)).toBeNull()
+  })
+
+  // The shard of a round is the asker's. The leader, which a member's question was given to, never ran on it: looking
+  // for such a run refused every dispatch of the question.
+  test("the handler that a member's question was given to is not on the asker's shard", async () => {
+    const db = harness.db
+    const taskId = `t_${ulid()}`
+    await seedTask(db, taskId)
+    const origin = await seedNodeRun(db, taskId, '__wg_clarify__')
+    await seedRound(db, taskId, origin, 'assign-A')
+    const asker = await seedEntry(db, taskId, { originNodeRunId: origin, sourceKind: 'self' })
+    const handler = await seedEntry(db, taskId, {
+      originNodeRunId: origin,
+      sourceKind: 'self',
+      roleKind: 'designer',
+    })
+    const byId = await resolveEntryShardKeys(db, [asker, handler])
+    expect([byId.get(asker.id), byId.get(handler.id)]).toEqual(['assign-A', null])
   })
 
   test('empty input → empty map (no query)', async () => {

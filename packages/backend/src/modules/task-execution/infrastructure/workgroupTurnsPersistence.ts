@@ -304,6 +304,9 @@ function gatePatch(operation: WorkgroupTurnGateOperation): Readonly<{
   if (operation.to === 'rejected') {
     return { gateRejectedComment: operation.rejectedComment ?? '' }
   }
+  if (operation.to === 'awaiting_confirmation' && operation.summary !== undefined) {
+    return { gateSummary: operation.summary }
+  }
   if (operation.to === 'idle') {
     return { gateSummary: null, gateRejectedComment: null }
   }

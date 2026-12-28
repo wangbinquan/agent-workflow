@@ -3403,6 +3403,7 @@ export interface Resources {
     memberRemove: string
     setLeaderButton: string
     leaderBadge: string
+    memberNode: string
     addAgentMember: string
     addHumanMember: string
     addAgentTitle: string
@@ -3566,6 +3567,8 @@ export interface Resources {
         leaderClarify: string
         clarifyOrDelivery: string
         engineStall: string
+        unsentQuestion: string
+        leaderTurnFailed: string
       }
       gateTitle: string
       gateAwaiting: string
@@ -10962,6 +10965,7 @@ export const zhCN: Resources = {
     memberRemove: '移除',
     setLeaderButton: '设为 leader',
     leaderBadge: 'Leader',
+    memberNode: '工作组成员',
     addAgentMember: '+ 添加 agent 成员',
     addHumanMember: '+ 添加人类成员',
     addAgentTitle: '添加 agent 成员',
@@ -11151,6 +11155,10 @@ export const zhCN: Resources = {
         leaderClarify: 'Leader 提出了反问，正在等你回答（见上方消息流的提问卡片）。',
         clarifyOrDelivery: '有成员的反问或人工交付在等你处理（见任务卡与消息流）。',
         engineStall: '引擎无事可做但任务未收敛（异常兜底暂停）。在房间发一条消息可尝试续跑。',
+        unsentQuestion:
+          '问题看板上还有没下发的问题或回答。下发之后，接手的 Leader 或成员会先处理它，再走收尾。',
+        leaderTurnFailed:
+          'Leader 这一轮没有做完就失败了。在房间发一条消息，它会把这一轮重做一遍；看板上的问题等它做完再下发。',
       },
       gateTitle: '完成门',
       gateAwaiting: 'Leader 已宣布完成，等待人工确认。',
@@ -14620,7 +14628,17 @@ export const zhCN: Resources = {
     'manual-question-target-invalid': '指派目标不是本任务工作流中的代理节点。',
     'manual-question-target-never-run': '该节点还没有任何运行记录，无法指派人工问题。',
     'manual-question-target-never-run__hint': '等该节点跑过一次后再指派，或改选已运行过的节点。',
-    'manual-question-workgroup-member-target': '不能指派到工作组共享的成员宿主节点。',
+    'manual-question-workgroup-member-target':
+      '工作组的成员共用一个节点，问题派过去分不清是给谁的。',
+    'manual-question-workgroup-member-target__hint':
+      '要让某个成员接着做，请在工作组房间里发消息并 @ 这位成员。',
+    'workgroup-member-shardless-dispatch':
+      '这个问题派给了“成员”，但工作组的成员共用一个节点，分不清该由谁来接。',
+    'workgroup-member-shardless-dispatch__hint':
+      '请把它改派给 Leader；要让某个成员接着做，请在工作组房间里发消息并 @ 这位成员。',
+    'workgroup-question-without-leader': '这个工作组没有 Leader，看板上的问题没有人接。',
+    'workgroup-question-without-leader__hint':
+      '要让某个成员接着做，请在工作组房间里发消息并 @ 这位成员。',
     'entry-ids-required': '需要选择至少一个问题。',
     'target-node-required': '需要指定目标节点。',
     // --- clarify ---

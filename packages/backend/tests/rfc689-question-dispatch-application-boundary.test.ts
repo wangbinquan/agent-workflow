@@ -21,7 +21,7 @@
 //    the runner; lock B held three times (the automatic entry's pipeline, the decision entry's pipeline after its replay
 //    read, the deferred entry's selection + pipeline + marker clear);
 // ⑤ HEAD's order: the clock and id draws (count and place); the error construction sites per function (RFC-662 counts them
-//    by code: 19 in all, the unreachable multi-borrow among them); the after-commit order (nothing committed → empty;
+//    by code: 20 in all, the unreachable multi-borrow among them); the after-commit order (nothing committed → empty;
 //    barrier only on a fresh decision; publication always; the in-transaction replay's copy; the log with its name,
 //    message and field order); the frontier mint plans' one `Promise.all`; the unordered reads keep no `ORDER BY`;
 // ⑥ RFC-633: HEAD signalled none of the dispatch's writes through the facts hint, and no member adds one.
@@ -227,7 +227,7 @@ const SESSION_MEMBERS = [
   'appendQuestionDispatchEvent',
   'appendNodeStatusEvent',
 ]
-/** The error construction sites per use case function, in order (RFC-662 counts them by code: 19 in all). */
+/** The error construction sites per use case function, in order (RFC-662 counts them by code: 20 in all). */
 const ERROR_SITES: Readonly<Record<string, readonly string[]>> = {
   replayCommittedQuestionDispatch: ["new ConflictError('human-gate-idempotency-conflict'"],
   assertRequestedEntriesSealed: ['new ConflictError(TASK_QUESTION_CONFLICT.notSealed'],
@@ -238,6 +238,7 @@ const ERROR_SITES: Readonly<Record<string, readonly string[]>> = {
   planDispatchFrontier: ['new ConflictError(TASK_QUESTION_CONFLICT.snapshotUnparseable'],
   dispatchTaskQuestionsLocked: [
     "new NotFoundError('task-not-found'",
+    "new ValidationError('workgroup-question-without-leader'",
     "new ValidationError('workgroup-member-shardless-dispatch'",
     'new ConflictError(TASK_QUESTION_CONFLICT.roundMultiTarget',
   ],
@@ -746,7 +747,7 @@ function errorFindings(texts: Readonly<Record<string, string>>): string[] {
       findings.push(`${name}: ${JSON.stringify(actual)}`)
   }
   const total = errorSites(code(USE_CASE, useCase)).length
-  if (total !== 19) findings.push(`use case: ${total} sites`)
+  if (total !== 20) findings.push(`use case: ${total} sites`)
   for (const rel of [STORE, ENTRY, BORROW_ENTRY, CLARIFY_ENTRY, TICK_ENTRY, SEAL_ENTRY])
     for (const finding of decisions(rel, texts[rel]!)) findings.push(`${rel}: ${finding}`)
   if (errorSites(code(DOMAIN, texts[DOMAIN]!)).length > 0) findings.push('domain: error sites')

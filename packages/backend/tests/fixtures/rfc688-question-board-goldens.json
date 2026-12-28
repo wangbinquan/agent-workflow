@@ -327,7 +327,7 @@
             "class": "ValidationError",
             "code": "manual-question-workgroup-member-target",
             "category": "validation",
-            "message": "cannot target '__wg_member__': it is the shared workgroup member host node (every member assignment shares it, separated by shard_key). A manual question has no shard binding to select a member.",
+            "message": "cannot target '__wg_member__': it is the shared workgroup member host node (every member assignment shares it, separated by shard_key). The question has no shard binding to select a member. Mention the member (`@name`) in the room instead.",
             "details": null
           }
         },
@@ -760,7 +760,7 @@
             "class": "ValidationError",
             "code": "manual-question-workgroup-member-target",
             "category": "validation",
-            "message": "cannot target '__wg_member__': it is the shared workgroup member host node (every member assignment shares it, separated by shard_key). A manual question has no shard binding to select a member.",
+            "message": "cannot target '__wg_member__': it is the shared workgroup member host node (every member assignment shares it, separated by shard_key). The question has no shard binding to select a member. Mention the member (`@name`) in the room instead.",
             "details": null
           }
         },
@@ -1668,7 +1668,7 @@
             "class": "ValidationError",
             "code": "manual-question-workgroup-member-target",
             "category": "validation",
-            "message": "cannot target '__wg_member__': it is the shared workgroup member host node (every member assignment shares it, separated by shard_key). A manual question has no shard binding to select a member.",
+            "message": "cannot target '__wg_member__': it is the shared workgroup member host node (every member assignment shares it, separated by shard_key). The question has no shard binding to select a member. Mention the member (`@name`) in the room instead.",
             "details": null
           }
         },
@@ -2254,7 +2254,7 @@
             "class": "ValidationError",
             "code": "manual-question-workgroup-member-target",
             "category": "validation",
-            "message": "cannot target '__wg_member__': it is the shared workgroup member host node (every member assignment shares it, separated by shard_key). A manual question has no shard binding to select a member.",
+            "message": "cannot target '__wg_member__': it is the shared workgroup member host node (every member assignment shares it, separated by shard_key). The question has no shard binding to select a member. Mention the member (`@name`) in the room instead.",
             "details": null
           }
         },

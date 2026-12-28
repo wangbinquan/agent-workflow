@@ -81,7 +81,8 @@ export interface WorkgroupRoomResponse {
   budgetUsed: number
   /** 2026-07-21 —— awaiting_human 的成因（引擎 wgPause 槽）：
    *  'max-rounds-wrapup' | 'leader-idle' | 'leader-clarify' |
-   *  'clarify-or-delivery' | 'engine-stall'（前向兼容任意字符串）。
+   *  'clarify-or-delivery' | 'engine-stall' | 'unsent-question' |
+   *  'leader-turn-failed'（前向兼容任意字符串）。
    *  仅任务当前停在 awaiting_human 时非 null；旧 daemon 无此字段。 */
   pauseReason?: string | null
 }
@@ -103,6 +104,10 @@ export function pauseReasonCopyKey(reason: string | null | undefined): string | 
       return 'workgroups.room.pause.clarifyOrDelivery'
     case 'engine-stall':
       return 'workgroups.room.pause.engineStall'
+    case 'unsent-question':
+      return 'workgroups.room.pause.unsentQuestion'
+    case 'leader-turn-failed':
+      return 'workgroups.room.pause.leaderTurnFailed'
     default:
       return null
   }

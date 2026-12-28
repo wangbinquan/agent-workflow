@@ -127,6 +127,9 @@ function workgroupEngineSupport(
 ): Omit<WorkgroupTurnHostOperations, 'runHost' | 'finishedTurn'> {
   const { taskId } = state
   return {
+    unsentQuestions: () => state.opts.taskDagCollaboration.loadUnsentQuestions(taskId),
+    owesAnswer: async (nodeId) =>
+      (await state.opts.taskDagCollaboration.loadOwedRerunTargets(taskId)).has(nodeId),
     // RFC-669: the drive's task topic (the application's), through the concrete publish.
     broadcastNodeStatus: (nodeRunId, nodeId, status) =>
       publishNodeStatus(state.opts.realtime, taskId, nodeRunId, nodeId, status as NodeStatus),

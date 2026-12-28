@@ -89,6 +89,16 @@ async function parkRevision(
   return row?.lifecycleEventRevision ?? input.prepared.expectedTaskRevision
 }
 
+/** One rule for a stop and for the check that nothing asks for one, or the two would call each other for ever. */
+function obligationsTx(
+  gates: HumanGateOpenParticipantInTx,
+  input: { readonly taskId: string; readonly dueOnly?: boolean },
+): Promise<readonly string[]> {
+  return input.dueOnly === true
+    ? gates.listDueManualQuestionParksTx(input.taskId)
+    : gates.listPreparedManualQuestionParksTx(input.taskId)
+}
+
 export class DatabaseHumanGateTaskLifecyclePersistence implements HumanGateTaskLifecycle {
   private readonly gates: HumanGateOpenParticipantScope
 
@@ -185,10 +195,13 @@ export class DatabaseHumanGateTaskLifecyclePersistence implements HumanGateTaskL
         return empty
       }
       const gates = this.gatesIn(tx)
-      const operationIds = await gates.listPreparedManualQuestionParksTx(input.taskId)
+      const operationIds = await obligationsTx(gates, input)
       if (operationIds.length === 0) {
         return { ...empty, taskRevision: task.lifecycleEventRevision, operationIds }
       }
+      const canBeSent =
+        input.dueOnly === true ||
+        (await gates.listDueManualQuestionParksTx(input.taskId)).length > 0
       let outstanding = false
       for (const operationId of operationIds) {
         const consumed = await gates.consumeManualQuestionParkTx({
@@ -207,6 +220,16 @@ export class DatabaseHumanGateTaskLifecyclePersistence implements HumanGateTaskL
         transition: 'park-human',
         now: input.now,
       })
+      if (input.reasonWritten !== true) {
+        const { workgroupTaskState } = tablesOf(tx)
+        await tx
+          .update(workgroupTaskState)
+          .set({
+            pauseReason: canBeSent ? 'unsent-question' : 'leader-turn-failed',
+            updatedAt: input.now,
+          })
+          .where(eq(workgroupTaskState.taskId, input.taskId))
+      }
       return {
         parked: true,
         taskRevision: parked.taskRevision,
@@ -224,7 +247,7 @@ export class DatabaseHumanGateTaskLifecyclePersistence implements HumanGateTaskL
   ): ReturnType<HumanGateTaskLifecycle['trySetWhenNoManualQuestionParks']> {
     try {
       const won = await this.runtimeLifecycle.trySetWithGuard(input, async (tx) => {
-        const pending = await this.gatesIn(tx).listPreparedManualQuestionParksTx(input.taskId)
+        const pending = await obligationsTx(this.gatesIn(tx), input)
         if (pending.length > 0) throw new ManualQuestionPending()
       })
       return { kind: 'settled', won }

@@ -4,6 +4,7 @@
 //     isDispatchedEntryConsumed / causeClassForEntry.
 //   - application/clarify/autoDispatch.ts (self-rollback preflight): hasOpenDispatchedEntryOnHome.
 //   - clarify/queue.ts (derived aging): isTargetNodeConsumed.
+//   - infrastructure/humanGateOpenParticipant.ts (does the task stop for a manual question now): manualQuestionRefusedOn.
 //
 // This module sits BELOW all of {clarify, crossClarify, taskQuestions, taskQuestionDispatch} in the
 // dependency order: task-execution owns selection; collaboration owns question consumption.
@@ -12,11 +13,12 @@
 // application, not domain. The entry and run rows are the port's structural types (no persistence row type).
 
 import {
+  isGateRun,
   resolveHandlerRun,
   createRunHistorySnapshot,
 } from '@/modules/task-execution/public/queries'
 
-import { type RunLineageView } from '@agent-workflow/shared'
+import { WORKGROUP_PROTOCOL_RETRY_RERUN_CAUSE, type RunLineageView } from '@agent-workflow/shared'
 import type { ClarifyLedgerEntryRow, ClarifyLedgerRunRow } from '../ports/clarifyAutoDispatch'
 
 // RFC-311：本 ledger 消费的运行行列合同（dispatch 侧的四处 per-task 查询按此
@@ -232,7 +234,9 @@ export async function hasOpenDispatchedEntryOnHome(
    *  (pre-172b). `null` (leader / ordinary self home) filters to null-shard entries — a byte-identical
    *  no-op since every entry on such a home is null-shard. Needs `shardOfEntry` when set. */
   shardKey?: string | null,
-  shardOfEntry?: (e: Pick<TaskQuestionRow, 'originNodeRunId' | 'sourceKind'>) => string | null,
+  shardOfEntry?: (
+    e: Pick<TaskQuestionRow, 'originNodeRunId' | 'sourceKind' | 'roleKind'>,
+  ) => string | null,
 ): Promise<boolean> {
   const onHome = dispatchedEntries.filter((e) => {
     if ((e.overrideTargetNodeId ?? e.defaultTargetNodeId) !== homeNodeId) return false
@@ -258,6 +262,25 @@ export async function hasOpenDispatchedEntryOnHome(
       return true
   }
   return false
+}
+
+/**
+ * Would a manual question for this node be refused now, because a question already dispatched to the node still owes
+ * its rerun (`findOpenDispatchTarget`; a failed rerun is run again, so it counts)? The scheduler does that rerun while
+ * the manual question waits. A task that stopped for the question instead would reach neither.
+ */
+export async function manualQuestionRefusedOn(
+  nodeId: string,
+  dispatchedEntries: Parameters<typeof hasOpenDispatchedEntryOnHome>[1],
+  runs: ReadonlyArray<NodeRunRow>,
+): Promise<boolean> {
+  return hasOpenDispatchedEntryOnHome(
+    nodeId,
+    dispatchedEntries,
+    runs,
+    new Set(), // whether a run left output decides nothing here (RFC-139)
+    causeClassForEntry({ roleKind: 'designer', sourceKind: 'manual' }),
+  )
 }
 
 /** RFC-131 — 派生式老化判据（取代 isQueueEntryRenderableForRun 的 window 消费 + isDispatchedEntryConsumed
@@ -290,12 +313,40 @@ export async function hasOpenDispatchedEntryOnHome(
 // RFC-145：判据切到结构化列 superseded_by_review（与 dispatchFrontier.isReviewSupersededRow 同源
 // 语义、零常量 fork——旧 inline 前缀常量与其 parity 文本锁随列化退役）。
 
+/**
+ * The nodes a workgroup's turns run on. The room takes the answer of such a turn out of the stored outputs when the
+ * turn settles (RFC-186), so whether it answered has to be told by the runs themselves.
+ * Literal ids (not the WG_*_NODE_ID consts) keep this leaf module free of a
+ * workgroupLaunch import; rfc186-clarify-aging.test.ts locks the equality.
+ */
+export function isWorkgroupHostNode(nodeId: string): boolean {
+  return nodeId === '__wg_leader__' || nodeId === '__wg_member__'
+}
+
+/**
+ * Did this turn of a workgroup answer? A turn that is `done` did, except: the run of a confirmation is no turn; a turn
+ * that asked a question of its own (`askedRunIds`) goes on in the one that gets the answer; and a reply that did not
+ * follow the protocol is asked for once more by the next run of the same turn. What was sent to the leader has to reach
+ * those runs too, because each of them starts a new conversation.
+ */
+function workgroupTurnAnswered(
+  run: NodeRunRow,
+  history: ReadonlyArray<NodeRunRow>,
+  askedRunIds: ReadonlySet<string>,
+): boolean {
+  if (!isWorkgroupHostNode(run.nodeId) || isGateRun(run) || askedRunIds.has(run.id)) return false
+  const next = history.slice(history.indexOf(run) + 1).find((r) => r.shardKey === run.shardKey)
+  return next?.rerunCause !== WORKGROUP_PROTOCOL_RETRY_RERUN_CAUSE
+}
+
 export async function isTargetNodeConsumed(
   targetNodeId: string,
   iteration: number,
   sinceRunId: string | null,
   runs: ReadonlyArray<NodeRunRow>,
   outputRunIds: ReadonlySet<string>,
+  /** Turns of a workgroup that ended with a question of their own. */
+  askedRunIds: ReadonlySet<string> = new Set(),
 ): Promise<boolean> {
   if (sinceRunId === null) return false
   const anchor = runs.find((row) => row.id === sinceRunId)
@@ -317,15 +368,10 @@ export async function isTargetNodeConsumed(
       // ——验收4 bug）。failed / 非-review canceled / interrupted / pending / running+output 仍不老化（revivable / 在飞）。
       (r.status === 'done' ||
         (r.status === 'canceled' && (r.supersededByReview ?? null) !== null)) &&
-      // RFC-186 (audit §5 F4): the room takes the answer of a workgroup host run
-      // (__wg_leader__ / __wg_member__) out of node_run_outputs when the turn
-      // settles, so outputRunIds does not contain them — an answered HOST clarify
-      // would then never age and re-inject into every future host round (context
-      // bloat + re-ask of a resolved question). For host nodes a DONE top-level run
-      // at id ≥ trigger IS the produced/consumed signal (they consumed the answer
-      // and continued).
-      // Literal ids (not the WG_*_NODE_ID consts) keep this leaf module free of a
-      // workgroupLaunch import; rfc186-clarify-aging.test.ts locks the equality.
-      (outputRunIds.has(r.id) || r.nodeId === '__wg_leader__' || r.nodeId === '__wg_member__'),
+      // RFC-186 (audit §5 F4): outputRunIds never has a workgroup host run whose turn
+      // has settled. Without its own rule an answered HOST clarify would never age and
+      // re-inject into every future host round (context bloat + re-ask of a resolved
+      // question).
+      (outputRunIds.has(r.id) || workgroupTurnAnswered(r, history, askedRunIds)),
   )
 }

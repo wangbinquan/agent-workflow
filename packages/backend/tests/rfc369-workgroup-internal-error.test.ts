@@ -45,7 +45,7 @@ import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createAgent } from './helpers/model/resourceWrites'
 import { createAgentExecutionQueries } from './helpers/executionResourceQueries'
-import { noEarlierAnswers } from './helpers/workgroupTurns'
+import { noEarlierAnswers, questionsOf } from './helpers/workgroupTurns'
 
 const log: WorkgroupTurnLogger = {
   debug: () => {},
@@ -96,6 +96,7 @@ function injectedDrive(input: {
     log,
     host: {
       ...noEarlierAnswers,
+      ...questionsOf(input.db, input.taskId),
       runHost: input.runHost,
       broadcastNodeStatus: (runId, _nodeId, status) => input.broadcasts?.push([runId, status]),
     },

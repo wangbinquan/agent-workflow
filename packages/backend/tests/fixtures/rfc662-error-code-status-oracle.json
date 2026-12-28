@@ -3192,6 +3192,9 @@
     "workgroup-not-ready": {
       "422": 4
     },
+    "workgroup-question-without-leader": {
+      "422": 2
+    },
     "workgroup-rename-invalid": {
       "422": 1
     },

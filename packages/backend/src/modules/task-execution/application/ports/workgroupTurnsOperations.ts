@@ -2,6 +2,7 @@
 // public/commands, where no other context named them (the turn command and the ledger are wired inside this module).
 import type { Agent, FailureCode, NodeRunStatus, TaskWorkgroupConfig } from '@agent-workflow/shared'
 import type { WorkgroupRunSelectionProjection } from '../../domain/runSelection/workgroupProjection'
+import type { TaskDagUnsentQuestion } from './taskDagCollaborationOperations'
 
 /**
  * Closed logging values accepted by the workgroup-turn command.  Keeping this
@@ -55,6 +56,10 @@ export interface WorkgroupTurnHostOperations {
    * `take-host-answer`): what `runHost` would have returned. `canceled`: its change is still being merged.
    */
   finishedTurn(nodeRunId: string): Promise<WorkgroupTurnHostResult>
+  /** The questions and answers of this task that still wait on the board to be sent. */
+  unsentQuestions(): Promise<readonly TaskDagUnsentQuestion[]>
+  /** A question or an answer was sent to this host node, and no run of it has come to its end with it yet. */
+  owesAnswer(nodeId: string): Promise<boolean>
   broadcastNodeStatus?(nodeRunId: string, nodeId: string, status: string): void
   getCanonicalFilesChanged?(): Promise<number>
 }
@@ -117,6 +122,8 @@ export interface WorkgroupHostLedgerMintOperation {
     // 重铸——正是这个 cause 让 buildClarifyQueueContext 把人回答过的 Q&A 重新注回提示词。
     | 'clarify-answer'
     | 'cross-clarify-questioner-rerun'
+    // A question from the board, whose run ended without an answer.
+    | 'cross-clarify-answer'
   readonly retryIndex: number
   readonly shardKey: string | null
   readonly agentOverrideName: string | null

@@ -55,3 +55,11 @@ export function deriveNodeRunRole(facts: NodeRunRoleFacts): DerivedNodeRunRole {
   // IO、branch-skip、review、clarify、fanout 子行仍是工作流节点的 attempt。
   return { role: 'node-attempt', syntheticKind: null }
 }
+
+/**
+ * A gate waits for a person's decision in a run of its own, on the node that reached it. The node's work is over by
+ * then, so that run is no turn of the node: it owes nothing, and it answers nothing.
+ */
+export function isGateRun(run: Readonly<{ rerunCause: string | null }>): boolean {
+  return run.rerunCause === 'wg-gate' || run.rerunCause === 'dw-gate'
+}

@@ -4,6 +4,10 @@
 // (isTargetNodeConsumed) only ages an entry when the target node has a done run
 // WITH an output row — so host nodes never aged. Fix: a DONE top-level host run
 // at id ≥ trigger is itself the produced/consumed signal for host nodes.
+//
+// 2026-12-27: except a run that is done without an answer. The run of a confirmation is no turn, a turn that asked back
+// goes on in the next one, and a refused reply is asked for once more. Taking those for the answer lost the question:
+// each run starts a new conversation, and the one that really answered was not told what it had been sent.
 
 import { describe, expect, test } from 'bun:test'
 import { isTargetNodeConsumed } from '@/modules/collaboration/application/clarify/rerunLedger'
@@ -57,6 +61,50 @@ describe('RFC-186 F4 — host clarify ages without node_run_outputs', () => {
       const runs = [run({ nodeId: WG_LEADER_NODE_ID, id: 'r5', status })]
       expect(await isTargetNodeConsumed(WG_LEADER_NODE_ID, 0, 'r1', runs, new Set())).toBe(false)
     }
+  })
+
+  const consumed = (
+    nodeId: string,
+    runs: readonly Row[],
+    askedRunIds: ReadonlySet<string> = new Set(),
+  ) => isTargetNodeConsumed(nodeId, 0, 'r1', runs, new Set(), askedRunIds)
+  const leader = (id: string, over: Partial<Row> = {}) =>
+    run({ nodeId: WG_LEADER_NODE_ID, id, shardKey: null, rerunCause: 'wg-leader-round', ...over })
+  const member = (id: string, shardKey: string, over: Partial<Row> = {}) =>
+    run({ nodeId: WG_MEMBER_NODE_ID, id, shardKey, rerunCause: 'wg-assignment', ...over })
+
+  test('the run of a confirmation consumes nothing, the turn after it does', async () => {
+    const runs = [
+      leader('r1', { status: 'failed', rerunCause: 'cross-clarify-answer' }),
+      leader('r2', { rerunCause: 'wg-gate' }),
+    ]
+    expect(await consumed(WG_LEADER_NODE_ID, runs)).toBe(false)
+    expect(await consumed(WG_LEADER_NODE_ID, [...runs, leader('r3')])).toBe(true)
+  })
+
+  test('a turn that asked back consumes nothing, the turn that gets the answer does', async () => {
+    const runs = [leader('r1', { rerunCause: 'cross-clarify-answer' })]
+    expect(await consumed(WG_LEADER_NODE_ID, runs, new Set(['r1']))).toBe(false)
+    runs.push(leader('r2', { rerunCause: 'clarify-answer' }))
+    expect(await consumed(WG_LEADER_NODE_ID, runs, new Set(['r1']))).toBe(true)
+    expect(await consumed(WG_LEADER_NODE_ID, runs, new Set(['r1', 'r2']))).toBe(false)
+  })
+
+  test('a refused reply consumes nothing, the accepted one does; another member is no matter', async () => {
+    const retry = { rerunCause: 'wg-protocol-retry' }
+    const refused = [member('r1', 'a'), member('r2', 'b'), member('r3', 'a', retry)]
+    const running = refused.map((row) => (row.id === 'r3' ? { ...row, status: 'running' } : row))
+    const shard = (rows: readonly Row[], key: string) => rows.filter((row) => row.shardKey === key)
+    expect(await consumed(WG_MEMBER_NODE_ID, shard(running as Row[], 'a'))).toBe(false)
+    expect(await consumed(WG_MEMBER_NODE_ID, shard(refused, 'a'))).toBe(true)
+    // Unfiltered: b's run lies between a's refused reply and the run that repeats it.
+    expect(
+      await consumed(WG_MEMBER_NODE_ID, [
+        member('r1', 'a'),
+        member('r2', 'b', { status: 'running' }),
+        member('r3', 'a', { ...retry, status: 'running' }),
+      ]),
+    ).toBe(false)
   })
 
   test('the inline literals match the WG_*_NODE_ID constants (leaf module avoids the import)', () => {

@@ -302,6 +302,11 @@ interface HumanGateOpenParticipant {
     transactionScope: TransactionScope
     taskId: string
   }): readonly string[]
+  // 2026-12-25 补：其中问题此刻派得出去的那些，任务只为它们停下（§5.3）
+  listDueManualQuestionParksTx(args: {
+    transactionScope: TransactionScope
+    taskId: string
+  }): readonly string[]
   consumeManualQuestionParkTx(args: {
     transactionScope: TransactionScope
     operationId: string
@@ -388,6 +393,23 @@ self re-emit 与 cross iteration 规则保持 current：稳定 manifest key 先�
 3. 若 task 正由一个 exact owner 运行，route 不改 owner、不直接 park、不直接 resume，只留下 durable park obligation；
 4. 当前 TaskEngine 在下一个拥有 ownership token 的 settle point 通过 TaskParkTx 消费 obligation；
 5. failed/interrupted/pending 等 current 允许状态继续按现有产品语义投影，恢复时不得丢问题。
+
+**2026-12-25 补（缺陷修复）**：任务只在这条问题派得出去的时候为它停下。目标节点还欠着另一条已派发问题的重跑（等着跑的、失败的都算）时，派发会被拒（`task-question-node-dispatch-in-flight`），这时先做那次重跑：
+
+- 起跑前，以及一趟以失败、等评审、等人收场时，第 4 步只取派得出去的那些，其余的义务留着；只有这一趟把任务做完时全部取走，任务不会越过问题结束。从前不管派不派得出去都先停，那次重跑永远轮不到，页面上没有出路。
+- 工作组（组长制与自由协作；它写出来的工作流能恢复，按工作流算）失败了就不能恢复，所以它的一趟以失败收场时也全部取走，停在 `awaiting_human`。问题派得出去，房间说“有问题还没下发”（`unsent-question`）；组长这一轮失败、还欠着回答，说“组长这一轮失败了”（`leader-turn-failed`）：在房间里说一句话，它重做那一轮，之后问题就能派发。
+- 派得出去的问题照旧在起跑前停下，包括目标节点上有一次为别的原因等着跑的。
+- “欠着”看承接那条问题的运行做完没有（task-execution 的 `resolveHandlerRun`）。工作组与动态工作流的确认在节点上占着的那一行，不是这个节点的活，不算。
+- 循环的后一轮失败、恢复之后从头重来时，旧的那次运行没有人再做：新的一遍里，这个节点的第一次运行会拿到那条问题，并接过这笔欠账（`selectAgentQueue`）。“问题派发之后，这一轮做完过没有”从问题绑着的那次运行往后数，它可能在别的轮次，所以要一起读出来；RFC-374（`291a5c3f3`）把比编号换成先找到那一行，却只在这一轮里找，更早做完的一轮就被当成已经处理，问题没有人听到。循环套循环时轮次编号会重复：外层进到下一轮，里层与问题同编号的那一轮不再听一次，别的编号的各听一次，再下一轮就都不听了；与 RFC-374 以前相同。
+- 工作组不会越过派出去还有人听的问题结束：派给组长的问题，或者给某个成员的回答，还在看板上没有派发时，工作组不结束，也不打开完成确认，停在 `awaiting_human`，房间写明原因（`unsent-question`）。
+  给成员的回答，看那张卡：没有收尾（`done`、`failed`、`canceled`）就等，一次运行带着几张卡的，有一张没收尾就等；消息轮没有卡，总是等。“没有派发”含人工问题、答过的反问（选了“停止反问”的也算）和交给别的节点的那些；被撤掉的那一轮不算，它的回答本来就不告诉任何人。确认已经打开时，问题可以加上，但要先对确认作出决定：任务停在 `awaiting_review` 时不收派发，决定之后任务为它停下来。
+- 组长宣布做完之后，某个成员才拿到回答、接着把活做完：组长先看过结果，工作组才结束，它的新总结替换旧的。轮数用完了就照原来的宣布结束。
+- 工作组里怎样算“听到了”：派发之后，那个节点有一轮做完。三种做完的运行不算：完成确认占着的那一行；这一轮自己又向人提问的；回复不合格式、被要求重写的。每一轮都是新的对话，不算上它们，问题就只有那一次提到过。成员同理：它又问了一次，重跑时把前一次的回答一起带上。
+- 派发给组长的问题，它那一轮没有做完（服务停了，或者那一轮失败了），下一次起跑先重做那一轮。从前会带着旧总结越过问题结束。
+- 成员问的问题可以改派给组长：两边都会拿到回答。组长问的问题不能改派给“成员”——成员共用一个节点，分不清由谁来接——改派时就拒绝，页面也不再列出来。
+- 没有组长的工作组（自由协作）不收派给组长的问题：添加、改派、派发都被拒（`workgroup-question-without-leader`）。从前加进去的，任务照第 4 步为它停一次，之后不再挡着结束。
+
+双引擎回归：`packages/backend/tests/manual-question-waits-for-the-owed-run.test.ts`、`packages/backend/tests/workgroup-question-for-the-leader.test.ts`。
 
 这条特例保持当前“运行中也能提问”的能力，又避免 HTTP route 绕过 RFC-328 fencing 强改 active task。
 

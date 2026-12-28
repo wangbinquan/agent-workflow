@@ -13,6 +13,7 @@ export { compareNodeRunsForTimeline } from '../application/reviewRoundTiming'
 // and memory through its assembly input (bootstrap takes them from task-execution's composition); public/types offers the
 // closed reads `TaskNodeRunReads`, `TaskNodeOutputReads` and `TaskGateQueries`.
 export { resolveHandlerRun } from '../application/resolveHandlerRun'
+export { isGateRun } from '../domain/nodeRunRole'
 export { createRunHistorySnapshot } from '../application/runHistory'
 export type { RunHistoryFacts } from '../application/runHistory'
 // RFC-482: the run selection reader reaches collaboration through its participant bindings (`TaskRunSelectionReads`
@@ -32,7 +33,11 @@ export { resolveSourceFrame } from '../domain/environmentChain'
 // `createTaskDetailQueries` 与 `createTaskPreparationQueries` 模块外唯一的生产读者是 `services/task.ts`，它退役后撤出（本模块改取定义处）。
 
 // RFC-482: `createTaskSubjectQueries` reaches collaboration through its participant bindings; `TaskSubjectQueries` is public.
-export { isTurnEngineTaskSubject, taskSubjectFromDefinition } from '../domain/taskSubject'
+export {
+  isTurnEngineTaskSubject,
+  taskSubjectFromDefinition,
+  workgroupHasNoLeader,
+} from '../domain/taskSubject'
 
 export { hasTaskRollbackCheckpoint } from '../domain/taskCheckpointRollback'
 /** RFC-326: collaboration's review decision asks this before it rolls a worktree back; the status writers ask it in their transaction. */

@@ -70,6 +70,14 @@ export function isTurnEngineTaskSubject(
   return subject.kind === 'workgroup' && mode !== 'dynamic_workflow'
 }
 
+/**
+ * Members who collaborate freely have no leader. Their snapshot has the leader's host node all the same, and the runs of
+ * their confirmations are on it, so it looks like a node that has worked; a turn of it fails the task for good.
+ */
+export function workgroupHasNoLeader(mode: string | null | undefined): boolean {
+  return mode === 'free_collab'
+}
+
 export interface TaskDefinitionSubject {
   readonly subjectKind: TaskReadSubject['kind']
   readonly sourceId: string | null

@@ -22,6 +22,8 @@ import { composeWorkgroupTaskRoomClarifyParticipantFactory } from '@/modules/col
 import { createWorkgroupClarifyAskGate } from '@/modules/collaboration/composition'
 import { composeWorkgroupHostLedgerParticipantFactory } from '@/modules/task-execution/composition/workgroupHostLedger'
 import {
+  buildBatchShardKey,
+  buildMsgShardKey,
   CLARIFY_FORMAT_EXAMPLE,
   normalizeWgTaskTitle,
   parseWgAssignmentsPort,
@@ -52,6 +54,7 @@ import { WORKGROUP_TURN_ASSIGNMENT_TRANSITIONS } from '@/modules/task-execution/
 import {
   decideWorkgroupOutcome,
   deriveWakeSet,
+  wouldStillBeHeard,
 } from '@/modules/task-execution/engine/task/workgroup/workgroupTurns'
 import { wakeSnapshotOf, type LegacyWakeInput as WakeInput } from './helpers/workgroupWake'
 import { createAgentExecutionQueries } from './helpers/executionResourceQueries'
@@ -663,6 +666,44 @@ describe('RFC-164 core — deriveWakeSet (leader_worker)', () => {
     expect(w.items).toHaveLength(0)
   })
 
+  // A member can go on with a person's answer after the leader has declared the work done (the answer had waited on the
+  // board). The group would end with a summary that does not know of its result.
+  test('what comes of a card after the leader declared the work done: the leader reads it first', async () => {
+    const wake = (overrides: Partial<WakeInput>) =>
+      deriveWake(
+        wakeInput({
+          budgetUsed: 2,
+          gate: { declaredDone: true, awaitingConfirmation: false, rejected: false },
+          ...overrides,
+        }),
+      )
+    const result = msg({ kind: 'result', authorMemberId: 'm-coder', assignmentId: 'A1' })
+    const failure = msg({ kind: 'system', authorKind: 'system', assignmentId: 'A1' })
+    const chat = msg({ authorMemberId: 'm-coder' })
+    const leader = { kind: 'leader' as const, reason: 'new-content' as const }
+    const reads = { items: [leader], capExceeded: false }
+    const stands = { items: [], capExceeded: false }
+    expect(await wake({ messages: [result] })).toEqual(reads)
+    expect(await wake({ messages: [failure] })).toEqual(reads)
+    // Read already, or about no card: the declaration stands. So does it next to a card that the leader itself handed
+    // out. That can be newer than what it has read: a turn that a person's answer asked for reads up to that moment.
+    expect(await wake({ messages: [result], cursors: new Map([['m-lead', result.id]]) })).toEqual(
+      stands,
+    )
+    expect(await wake({ messages: [chat] })).toEqual(stands)
+    expect(await wake({ messages: [{ ...result, authorMemberId: 'm-lead' }, chat] })).toEqual(
+      stands,
+    )
+    // Its rounds are used up: the group ends as declared. It does not fail at the limit, and there is no wrap-up turn.
+    const spent = { messages: [result], budgetUsed: 10 }
+    expect(await wake(spent)).toEqual(stands)
+    expect(await wake({ ...spent, assignments: [asg({ status: 'done' })] })).toEqual(stands)
+    // Somebody is still at work: only when that has ended as well.
+    expect(await wake({ messages: [result], assignments: [asg({ status: 'running' })] })).toEqual(
+      stands,
+    )
+  })
+
   test('gate rejection re-wakes the leader', async () => {
     const w = await deriveWake(
       wakeInput({
@@ -734,6 +775,46 @@ describe('RFC-164 core — deriveWakeSet (free_collab)', () => {
     )
     expect(w.items).toHaveLength(0)
     expect(w.capExceeded).toBe(true)
+  })
+})
+
+// A group does not end while an answer on the board could still be sent to somebody who would hear it.
+describe('which answers on the board would still be heard', () => {
+  const LEADER = '__wg_leader__'
+  const MEMBER = '__wg_member__'
+  const cards = WORKGROUP_ASSIGNMENT_STATUSES.map((status) => asg({ id: status, status }))
+  const heard = async (
+    nodeId: string,
+    shardKey: string | null,
+    config: WorkgroupRuntimeConfig = cfg(),
+  ) =>
+    wouldStillBeHeard((await wakeSnapshotOf(wakeInput({ config, assignments: cards }))).snapshot, {
+      nodeId,
+      shardKey,
+    })
+
+  test('the leader hears what is for it, if the group has one', async () => {
+    expect(await heard(LEADER, null)).toBe(true)
+    expect(await heard(LEADER, null, cfg({ mode: 'free_collab', leaderMemberId: null }))).toBe(
+      false,
+    )
+  })
+
+  test('a member hears it as long as its card is open', async () => {
+    const open: string[] = []
+    for (const { id } of cards) if (await heard(MEMBER, id)) open.push(id)
+    expect(open.sort()).toEqual(['awaiting_human', 'delivered', 'dispatched', 'open', 'running'])
+    expect(await heard(MEMBER, 'no such card')).toBe(false)
+  })
+
+  test('a member with several cards in one turn: one open card is enough', async () => {
+    expect(await heard(MEMBER, buildBatchShardKey('m-coder', ['done', 'open']))).toBe(true)
+    expect(await heard(MEMBER, buildBatchShardKey('m-coder', ['done', 'failed']))).toBe(false)
+  })
+
+  test('a turn on a message has no card; without a shard nothing tells which member it is', async () => {
+    expect(await heard(MEMBER, buildMsgShardKey('m-coder', '01M'))).toBe(true)
+    expect(await heard(MEMBER, null)).toBe(false)
   })
 })
 

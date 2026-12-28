@@ -262,6 +262,53 @@ describe('TaskQuestionList board', () => {
   })
 
   // RFC-140 W2 — auto-split defer 徽标：已点过批量下发、等续跑结束后自动补发的 staged 卡。
+  test('改派被拒绝：看板说明原因（此前下拉框只是弹回原节点）', async () => {
+    vi.spyOn(api, 'post').mockRejectedValue(
+      new ApiError(409, 'task-question-already-dispatched', 'dispatched'),
+    )
+    await wrap([entry({ id: 'e1', phase: 'pending' })])
+    fireEvent.click(within(screen.getByTestId('tq-card-e1')).getByRole('combobox'))
+    fireEvent.mouseDown(screen.getByRole('option', { name: /fixer/ }))
+    expect((await screen.findByTestId('tq-reassign-error')).textContent).toContain(
+      'already dispatched',
+    )
+  })
+
+  // The members of a workgroup share one node, which the server refuses for a question that is none of theirs.
+  test("a workgroup: neither the leader's question nor a new one is offered to the members; a member's own is", async () => {
+    const askedBy = (nodeId: string, givenTo = nodeId) => ({
+      sourceNodeId: nodeId,
+      effectiveTargetNodeId: givenTo,
+    })
+    await wrap(
+      [
+        entry({ id: 'e1', ...askedBy('__wg_leader__') }),
+        entry({ id: 'e2', questionId: 'q2', ...askedBy('__wg_member__', '__wg_leader__') }),
+        // An older version let a question go there: the picker still says who has it.
+        entry({ id: 'e3', questionId: 'q3', ...askedBy('__wg_leader__', '__wg_member__') }),
+      ],
+      [
+        { id: '__wg_leader__', label: 'lead' },
+        { id: '__wg_member__', label: 'Workgroup member' },
+      ],
+    )
+    const offeredIn = (root: HTMLElement) => {
+      const picker = within(root).getByRole('combobox')
+      fireEvent.click(picker)
+      // The one that is chosen carries a tick.
+      const names = screen
+        .getAllByRole('option')
+        .map((option) => option.textContent?.replace('✓', ''))
+      fireEvent.click(picker)
+      return names
+    }
+    expect(offeredIn(screen.getByTestId('tq-card-e1'))).toEqual(['lead'])
+    expect(offeredIn(screen.getByTestId('tq-card-e2'))).toEqual(['lead', 'Workgroup member'])
+    expect(offeredIn(screen.getByTestId('tq-card-e3'))).toEqual(['lead', 'Workgroup member'])
+    fireEvent.click(screen.getByTestId('tq-add-question'))
+    expect(offeredIn(screen.getByTestId('question-author-form'))).toEqual(['lead'])
+  })
+
   test('RFC-140: an auto-dispatch-deferred staged card shows the queued badge', async () => {
     await wrap([
       entry({ id: 'e1', phase: 'staged', staged: true, autoDispatchDeferred: true, sealed: true }),

@@ -1476,7 +1476,7 @@ export const SQLITE_INMEMORY_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc683-clarify-answer-chain-application-boundary.test.ts',
 ] as const)
 
-/** AST-verified SQLite / dual-engine application batch pool (1472 files). */
+/** AST-verified SQLite / dual-engine application batch pool (1474 files). */
 export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/admin-only-gate.test.ts',
   'packages/backend/tests/agent-depends-on-cascade-guard.test.ts',
@@ -1607,6 +1607,7 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/lifecycle-wrapper-nested.test.ts',
   'packages/backend/tests/limits.test.ts',
   'packages/backend/tests/log.test.ts',
+  'packages/backend/tests/manual-question-waits-for-the-owed-run.test.ts',
   'packages/backend/tests/mcp-closure.test.ts',
   'packages/backend/tests/mcp-end-to-end.test.ts',
   'packages/backend/tests/mcp-service.test.ts',
@@ -2941,6 +2942,7 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/workflow-schema-migrate.test.ts',
   'packages/backend/tests/workflows.test.ts',
   'packages/backend/tests/workgroup-host-output-isolation.test.ts',
+  'packages/backend/tests/workgroup-question-for-the-leader.test.ts',
   'packages/backend/tests/workspace-missing-fail-fast.test.ts',
   'packages/backend/tests/worktree-files-acl.test.ts',
   'packages/backend/tests/worktree-files-proxy.test.ts',

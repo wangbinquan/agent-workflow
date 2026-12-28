@@ -199,15 +199,21 @@ describe('RFC-187 T13 — source locks (driver-entry revive)', () => {
 
   test('the driver revives killed continuations at (re)entry, next to the assignment reconcile', () => {
     expect(RUNNER).toContain(
-      'await reviveKilledClarifyContinuations(persistence, first, input.log)',
+      'await reviveKilledClarifyContinuations(persistence, first, host, input.log)',
     )
     expect(RUNNER).toMatch(/reviveKilledClarifyContinuations[\s\S]{0,1600}kind: 'mint-host-run'/)
     // 保住澄清血缘——正是它让人回答过的 Q&A 重新注回提示词。
-    // 用 regex 而非 toContain：prettier 会把这个三元按行宽折行，锁字面串等于锁排版。
-    expect(RUNNER).toMatch(/cause:\s*latest\.rerunCause === 'clarify-answer'/)
+    // 用 regex 而非 toContain：prettier 会按行宽折行，锁字面串等于锁排版。
+    expect(RUNNER).toMatch(
+      /cause:\s*NEW_CLARIFY_TRIGGER_CAUSES\.find\(\(cause\) => cause === latest\.rerunCause\)/,
+    )
     // 只复活每组最新那条（更早的 interrupted 续跑已被取代，属于历史）。RFC-374：「最新」按铸造
     // 序显式选取，不再依赖装载顺序的最后一条。
-    // RFC-395 II-a A3: the oracle stamps the same group-current selection before driving.
-    expect(RUNNER).toContain('const latest = group.find((run) => run.selection.legacyGroupCurrent)')
+    // RFC-395 II-a A3: the oracle stamps the order of the group before driving. The run of a confirmation is none of
+    // the node's turns: it comes after the turn that was killed, and must not hide it.
+    expect(RUNNER).toContain('if (isGateRun(run)) continue')
+    expect(RUNNER).toContain(
+      'const latest = group.sort((a, b) => a.selection.sequence - b.selection.sequence).at(-1)',
+    )
   })
 })

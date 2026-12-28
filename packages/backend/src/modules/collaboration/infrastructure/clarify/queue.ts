@@ -20,7 +20,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { and, eq, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { isTargetNodeConsumed } from '../../application/clarify/rerunLedger'
+import { isTargetNodeConsumed, isWorkgroupHostNode } from '../../application/clarify/rerunLedger'
 import { createLogger } from '@/platform/logging/logger'
 import {
   renderFlatClarifyQueue,
@@ -140,22 +140,46 @@ export async function selectAgentQueue(args: SelectAgentQueueArgs): Promise<Agen
   // 2. Frame the lineage window on this run's node + iteration (mirrors resolveHandlerRun): all of
   //    the node's runs at this iteration are the process-retry / clarify-rerun chain the derived-
   //    aging oracle scans.
-  const rRow = await args.taskExecutionParticipants
-    .createNodeRunQueries(db)
-    .readFields(dispatchedRunId, ['iteration'])
+  const nodeRuns = args.taskExecutionParticipants.createNodeRunQueries(db)
+  const rRow = await nodeRuns.readFields(dispatchedRunId, ['iteration'])
   const iteration = rRow?.iteration ?? 0
   const sameNode = rRow
-    ? await args.taskExecutionParticipants.createNodeRunQueries(db).list({
+    ? await nodeRuns.list({
         taskId,
         nodeId: consumerNodeId,
         iteration,
         ...(shardKey === undefined ? {} : { shardKey }),
       })
     : []
+  // A loop that failed in a later round starts over with its first one, so an entry may be bound to a run of a round
+  // that is not this one. The aging rule asks what was done AFTER that run. Without it, the first round of the loop that
+  // failed, done long before the question was sent, would count as the answer, and nobody would hear the question.
+  const listed = new Set(sameNode.map((r) => r.id))
+  const boundElsewhere = new Set(
+    dispatched.flatMap((e) =>
+      e.triggerRunId === null || listed.has(e.triggerRunId) ? [] : [e.triggerRunId],
+    ),
+  )
+  const agingRuns =
+    boundElsewhere.size === 0
+      ? sameNode
+      : [...sameNode, ...(await nodeRuns.listDispatchFacts({ runIds: [...boundElsewhere] }))]
   const outputRunIds = await runIdsWithOutput(
     db,
     args.taskExecutionParticipants,
     sameNode.map((r) => r.id),
+  )
+  const askedRunIds = new Set(
+    isWorkgroupHostNode(consumerNodeId)
+      ? (
+          await db
+            .select({ runId: clarifyRounds.askingNodeRunId })
+            .from(clarifyRounds)
+            .where(
+              and(eq(clarifyRounds.taskId, taskId), eq(clarifyRounds.askingNodeId, consumerNodeId)),
+            )
+        ).map((round) => round.runId)
+      : [],
   )
   const consumed = await Promise.all(
     dispatched.map(
@@ -164,8 +188,9 @@ export async function selectAgentQueue(args: SelectAgentQueueArgs): Promise<Agen
           consumerNodeId,
           iteration,
           e.triggerRunId,
-          sameNode,
+          agingRuns,
           outputRunIds,
+          askedRunIds,
         ),
     ),
   )

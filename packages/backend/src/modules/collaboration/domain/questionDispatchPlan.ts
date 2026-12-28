@@ -31,6 +31,7 @@ export type QuestionDispatchTargets = Readonly<{
 export type QuestionDispatchShardSource = Readonly<{
   id: string
   sourceKind: string
+  roleKind: string
   originNodeRunId: string
 }>
 
@@ -101,20 +102,24 @@ export function entryOriginIds(entries: readonly QuestionDispatchShardSource[]):
   )
 }
 
-/** Pure: entry → shard, given the per-origin shard map. Manual entries carry no clarify round →
- *  null (RFC-172 §15). Shared by the async + sync resolvers so both define shard identically. */
+/** Pure: an entry's shard, given the per-origin shard map. Manual entries carry no clarify round →
+ *  null (RFC-172 §15). The one definition for every reader of shards.
+ *  A round's shard is the ASKER's, so only the asker's own entry has it: the handler a question was
+ *  given to is another node, which never ran on that shard. With it a member's question given to the
+ *  leader of its workgroup could not be dispatched at all. */
+export function entryShard(
+  e: Omit<QuestionDispatchShardSource, 'id'>,
+  shardByOrigin: ReadonlyMap<string, string | null>,
+): string | null {
+  const asked = e.sourceKind !== 'manual' && e.roleKind !== 'designer'
+  return asked ? (shardByOrigin.get(e.originNodeRunId) ?? null) : null
+}
+
 export function mapEntryShards(
   entries: readonly QuestionDispatchShardSource[],
   shardByOrigin: ReadonlyMap<string, string | null>,
 ): Map<string, string | null> {
-  const byEntry = new Map<string, string | null>()
-  for (const e of entries) {
-    byEntry.set(
-      e.id,
-      e.sourceKind === 'manual' ? null : (shardByOrigin.get(e.originNodeRunId) ?? null),
-    )
-  }
-  return byEntry
+  return new Map(entries.map((e) => [e.id, entryShard(e, shardByOrigin)]))
 }
 
 // RFC-147: the private fourth variant was byte-equivalent to the shared

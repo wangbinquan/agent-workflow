@@ -5,7 +5,8 @@
 // 没有问题要答）时，任务徽章渲染「等待回答」——用户以为有问题在等他。
 // 修法两段：① tasks.status.awaiting_human 文案中性化（等待人工 / Awaiting
 // human，task-status-i18n.test.ts 锁）；② 房间在认识成因时渲染精确说明卡，
-// 映射函数 pauseReasonCopyKey 与五个成因的双语文案在此锁定。
+// 映射函数 pauseReasonCopyKey 与各个成因的双语文案在此锁定（2026-12-26 加上两个：看板上还有没下发的
+// 问题，工作组不收尾；Leader 这一轮失败了，发一条消息它会重做）。
 //
 // 若这文件变红：要么引擎新增/改名了 pause reason（wake 的 outcome.reason 枚举）
 // 而映射没跟上——补映射 + 双语文案；要么有人删了 i18n 键——找回。未知 reason
@@ -22,10 +23,12 @@ const KNOWN: Record<string, string> = {
   'leader-clarify': 'workgroups.room.pause.leaderClarify',
   'clarify-or-delivery': 'workgroups.room.pause.clarifyOrDelivery',
   'engine-stall': 'workgroups.room.pause.engineStall',
+  'unsent-question': 'workgroups.room.pause.unsentQuestion',
+  'leader-turn-failed': 'workgroups.room.pause.leaderTurnFailed',
 }
 
 describe('pauseReasonCopyKey', () => {
-  test('五个已知成因映射到 workgroups.room.pause.* 键', () => {
+  test('已知成因都映射到 workgroups.room.pause.* 键', () => {
     for (const [reason, key] of Object.entries(KNOWN)) {
       expect(pauseReasonCopyKey(reason), reason).toBe(key)
     }

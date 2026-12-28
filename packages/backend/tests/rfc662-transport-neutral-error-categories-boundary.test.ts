@@ -468,7 +468,8 @@ describe('AC-3: every DomainError keeps its HEAD status per code (oracle frozen 
       // failed generation stores (narrative-*) is data in its row, not an error a request answers.
       // RFC-308: whether the worktrees of a repository have a config of their own is asked before it is written, and an answer
       // that could not be read is refused like a write that failed (workspace-exclude-config-failed 500 1 → 2). No new code.
-      expect(Object.keys(frozen.codes).length).toBe(1123)
+      // 2026-12-27: + workgroup-question-without-leader (422 × 2: when the question is given, when it is sent); 1123 → 1124.
+      expect(Object.keys(frozen.codes).length).toBe(1124)
       // RFC-737: the codes behind a name, `structural-diff-refs-failed` (500) among them, which RFC-735 took for gone when
       // its one written-out site left.
       expect(Object.keys(frozen.handedCodes).length).toBe(46)

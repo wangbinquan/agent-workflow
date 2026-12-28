@@ -18,6 +18,7 @@ import {
   clarifyRoundFixture,
   nodeRunFixture,
   nodeRunOutputFixture,
+  patchNodeRunFixture,
   taskFixture,
   workflowFixture,
 } from './helpers/model'
@@ -775,6 +776,137 @@ describeEachProvider('RFC-132 T2 — selectAgentQueue derived aging', (harness) 
     })
     // Round 1 aged (trigger=prodRerun done+output, id>=trigger); round 2 kept (prodRerun.id<curRerun).
     expect(q.map((e) => e.id)).toEqual([r2eid])
+  })
+
+  // A loop that failed in a later round starts over with its first, so what was sent for the failed round is bound to a
+  // run of another round. RFC-374 looked that run up among the runs of this round only, instead of comparing ids: the
+  // first round of the pass that failed, done before the question was sent, counted as its answer, and no run of the new
+  // pass was told.
+  test('bound to a run of a later round: this round done BEFORE it does not age the entry, done AFTER it does', async () => {
+    const db = harness.db
+    const taskId = ulid()
+    await seedTask(db, taskId)
+    await seedRun(db, taskId, P, { hasOutput: true, iteration: 0 })
+    const triggerRunId = await seedRun(db, taskId, P, { status: 'failed', iteration: 1 })
+    const entry = await insertEntry(db, taskId, {
+      originNodeRunId: ulid(),
+      questionId: 'm1',
+      roleKind: 'designer',
+      sourceKind: 'manual',
+      defaultTargetNodeId: P,
+      dispatchedAt: 100,
+      triggerRunId,
+      manualTitle: 'Cap the retries',
+      manualBody: 'at three',
+    })
+    const queueOf = async (dispatchedRunId: string) =>
+      (
+        await selectAgentQueue({
+          taskExecutionParticipants,
+          db,
+          taskId,
+          consumerNodeId: P,
+          dispatchedRunId,
+        })
+      ).map((picked) => picked.id)
+
+    const startedOver = await seedRun(db, taskId, P, { status: 'running', iteration: 0 })
+    expect(await queueOf(startedOver)).toEqual([entry])
+
+    await patchNodeRunFixture(db, { id: startedOver }, { status: 'done' })
+    await nodeRunOutputFixture(db, { nodeRunId: startedOver, portName: 'out', content: 'x' })
+    const later = await seedRun(db, taskId, P, { status: 'running', iteration: 0 })
+    expect(await queueOf(later)).toEqual([])
+  })
+
+  // The rounds of an inner loop are numbered from 0 again in every round of the outer one. The rule asks per number: a
+  // round is told until one of its number has finished after the run that took the entry, which a flat loop does as well
+  // (each of its rounds has a number of its own). RFC-131 did this too; RFC-374 did not.
+  test('loops in a loop: the next outer round tells the entry once per inner round, except to the number that answered it', async () => {
+    const db = harness.db
+    const taskId = ulid()
+    await seedTask(db, taskId)
+    await seedRun(db, taskId, P, { hasOutput: true, iteration: 0 })
+    const triggerRunId = await seedRun(db, taskId, P, { hasOutput: true, iteration: 1 })
+    const entry = await insertEntry(db, taskId, {
+      originNodeRunId: ulid(),
+      questionId: 'm1',
+      roleKind: 'designer',
+      sourceKind: 'manual',
+      defaultTargetNodeId: P,
+      dispatchedAt: 100,
+      triggerRunId,
+      manualTitle: 'Cap the retries',
+      manualBody: 'at three',
+    })
+    const told: string[] = []
+    for (const round of ['outer 2, inner 0', 'outer 2, inner 1', 'outer 3, inner 0']) {
+      const dispatchedRunId = await seedRun(db, taskId, P, {
+        status: 'running',
+        iteration: Number(round.at(-1)),
+      })
+      const queue = await selectAgentQueue({
+        taskExecutionParticipants,
+        db,
+        taskId,
+        consumerNodeId: P,
+        dispatchedRunId,
+      })
+      if (queue.some((picked) => picked.id === entry)) told.push(round)
+      await patchNodeRunFixture(db, { id: dispatchedRunId }, { status: 'done' })
+      await nodeRunOutputFixture(db, { nodeRunId: dispatchedRunId, portName: 'out', content: 'x' })
+    }
+    expect(told).toEqual(['outer 2, inner 0'])
+  })
+
+  // A turn of a workgroup leaves no stored output, so the queue reads which of them ended with a question instead.
+  test('a workgroup: a turn that asked back does not age what it was told, the one that got the answer does', async () => {
+    const db = harness.db
+    const taskId = ulid()
+    await seedTask(db, taskId)
+    const leader = '__wg_leader__'
+    const asked = await seedRun(db, taskId, leader, {})
+    const entry = await insertEntry(db, taskId, {
+      originNodeRunId: ulid(),
+      questionId: 'm1',
+      roleKind: 'designer',
+      sourceKind: 'manual',
+      defaultTargetNodeId: leader,
+      dispatchedAt: 100,
+      triggerRunId: asked,
+      manualTitle: 'Cap the retries',
+      manualBody: 'at three',
+    })
+    await clarifyRoundFixture(db, {
+      id: ulid(),
+      taskId,
+      kind: 'self',
+      askingNodeId: leader,
+      askingNodeRunId: asked,
+      intermediaryNodeId: CL,
+      intermediaryNodeRunId: await seedRun(db, taskId, CL),
+      targetConsumerNodeId: null,
+      iteration: 0,
+      questions: JSON.stringify([mkQ('q1', 'which?')]),
+      answers: JSON.stringify([ans('q1')]),
+      directive: 'continue',
+      status: 'answered',
+      answeredAt: Date.now(),
+    })
+    const queueOf = async (dispatchedRunId: string) =>
+      (
+        await selectAgentQueue({
+          taskExecutionParticipants,
+          db,
+          taskId,
+          consumerNodeId: leader,
+          dispatchedRunId,
+        })
+      ).map((picked) => picked.id)
+    const answered = await seedRun(db, taskId, leader, { status: 'running' })
+    expect(await queueOf(answered)).toEqual([entry])
+    await patchNodeRunFixture(db, { id: answered }, { status: 'done' })
+    expect(await queueOf(await seedRun(db, taskId, leader, { status: 'running' }))).toEqual([])
   })
 
   test('review-superseded canceled+output → aged (design §74: reject flips done+output to canceled)', async () => {

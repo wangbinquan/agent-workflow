@@ -8,7 +8,11 @@ import type { NodeRun } from '@agent-workflow/shared'
 import { resolveNodeIdFromRuns, resolveNodeKindFromSnapshot } from '../src/routes/tasks.detail'
 // 2026-07-02: moved to the shared lib so the task-question surfaces (board /
 // pickers / answer pane) resolve node names through the same oracle.
-import { agentNodeOptionsFromSnapshot, resolveNodeNameFromSnapshot } from '../src/lib/node-names'
+import {
+  agentNodeOptionsFromSnapshot,
+  questionHandlerOptions,
+  resolveNodeNameFromSnapshot,
+} from '../src/lib/node-names'
 
 function makeRun(id: string, nodeId: string): NodeRun {
   return {
@@ -83,6 +87,8 @@ describe('RFC-011 resolveNodeKindFromSnapshot', () => {
   })
 })
 
+const t = (key: string) => key
+
 // Locks the priority order the node-runs table relies on: title > agentName /
 // inputKey > null (caller falls back to nodeId). Mirrors canvas `nodeTitle`
 // so the table label matches the canvas label for the same node.
@@ -99,30 +105,48 @@ describe('resolveNodeNameFromSnapshot', () => {
   }
 
   test('explicit title wins over agentName', () => {
-    expect(resolveNodeNameFromSnapshot(snap, 'a2')).toBe('Parallel fixer')
+    expect(resolveNodeNameFromSnapshot(snap, 'a2', t)).toBe('Parallel fixer')
   })
 
   test('agent nodes fall back to agentName', () => {
-    expect(resolveNodeNameFromSnapshot(snap, 'a1')).toBe('auditor')
+    expect(resolveNodeNameFromSnapshot(snap, 'a1', t)).toBe('auditor')
   })
 
   test('input nodes fall back to inputKey', () => {
-    expect(resolveNodeNameFromSnapshot(snap, 'in1')).toBe('repo_path')
+    expect(resolveNodeNameFromSnapshot(snap, 'in1', t)).toBe('repo_path')
   })
 
   test('clarify uses its title', () => {
-    expect(resolveNodeNameFromSnapshot(snap, 'c1')).toBe('Ask user')
+    expect(resolveNodeNameFromSnapshot(snap, 'c1', t)).toBe('Ask user')
   })
 
   test('nodes with no displayable field return null', () => {
-    expect(resolveNodeNameFromSnapshot(snap, 'r1')).toBeNull()
-    expect(resolveNodeNameFromSnapshot(snap, 'a3')).toBeNull()
+    expect(resolveNodeNameFromSnapshot(snap, 'r1', t)).toBeNull()
+    expect(resolveNodeNameFromSnapshot(snap, 'a3', t)).toBeNull()
+  })
+
+  // As `buildWorkgroupHostSnapshot` freezes a group: the members' node carries the agent of the first member, here the
+  // leader, whoever runs on it. A question of the writer was "asked by lead", and its picker offered "lead" twice.
+  test("the node that a workgroup's members share is not called after the first of them", () => {
+    const group = {
+      nodes: [
+        { id: '__wg_leader__', kind: 'agent-single', agentName: 'lead' },
+        { id: '__wg_member__', kind: 'agent-single', agentName: 'lead' },
+        { id: '__wg_clarify__', kind: 'clarify' },
+      ],
+    }
+    expect(resolveNodeNameFromSnapshot(group, '__wg_leader__', t)).toBe('lead')
+    expect(resolveNodeNameFromSnapshot(group, '__wg_member__', t)).toBe('workgroups.memberNode')
+    expect(agentNodeOptionsFromSnapshot(group, t).map((node) => node.label)).toEqual([
+      'lead',
+      'workgroups.memberNode',
+    ])
   })
 
   test('null nodeId / malformed snapshot return null', () => {
-    expect(resolveNodeNameFromSnapshot(snap, null)).toBeNull()
-    expect(resolveNodeNameFromSnapshot(null, 'a1')).toBeNull()
-    expect(resolveNodeNameFromSnapshot({ nodes: 'oops' }, 'a1')).toBeNull()
+    expect(resolveNodeNameFromSnapshot(snap, null, t)).toBeNull()
+    expect(resolveNodeNameFromSnapshot(null, 'a1', t)).toBeNull()
+    expect(resolveNodeNameFromSnapshot({ nodes: 'oops' }, 'a1', t)).toBeNull()
   })
 })
 
@@ -141,7 +165,7 @@ describe('agentNodeOptionsFromSnapshot', () => {
   }
 
   test('only agent nodes become options; labels prefer title, then agentName, then id', () => {
-    expect(agentNodeOptionsFromSnapshot(snap)).toEqual([
+    expect(agentNodeOptionsFromSnapshot(snap, t)).toEqual([
       { id: 'a1', label: 'auditor' },
       { id: 'a2', label: '并行修复' },
       { id: 'a3', label: 'a3' },
@@ -149,8 +173,26 @@ describe('agentNodeOptionsFromSnapshot', () => {
   })
 
   test('malformed snapshot degrades to []', () => {
-    expect(agentNodeOptionsFromSnapshot(null)).toEqual([])
-    expect(agentNodeOptionsFromSnapshot('nope')).toEqual([])
-    expect(agentNodeOptionsFromSnapshot({ nodes: 'oops' })).toEqual([])
+    expect(agentNodeOptionsFromSnapshot(null, t)).toEqual([])
+    expect(agentNodeOptionsFromSnapshot('nope', t)).toEqual([])
+    expect(agentNodeOptionsFromSnapshot({ nodes: 'oops' }, t)).toEqual([])
+  })
+})
+
+// All members of a workgroup share one node. The server refuses a question that is posed to it, so no picker offers it;
+// a question that a member asked goes back there.
+describe('questionHandlerOptions', () => {
+  const nodes = [{ id: '__wg_leader__' }, { id: '__wg_member__' }, { id: 'coder' }]
+  const offered = (own?: readonly (string | null)[]) =>
+    questionHandlerOptions(nodes, own).map((node) => node.id)
+
+  test("the members' node is offered only to the question that is theirs already", () => {
+    expect(offered()).toEqual(['__wg_leader__', 'coder'])
+    expect(offered(['__wg_leader__', null])).toEqual(['__wg_leader__', 'coder'])
+    expect(offered(['__wg_member__', '__wg_leader__'])).toEqual([
+      '__wg_leader__',
+      '__wg_member__',
+      'coder',
+    ])
   })
 })

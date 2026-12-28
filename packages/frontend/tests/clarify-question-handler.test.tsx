@@ -6,9 +6,9 @@
 // present (so it can't break the fragile clarify page). Collapse/scope/echo were deleted.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { api } from '@/api/client'
+import { api, ApiError } from '@/api/client'
 import { ClarifyQuestionHandler } from '@/components/clarify/ClarifyQuestionHandler'
 import type { TaskQuestionEntry } from '@/components/tasks/TaskQuestionList'
 
@@ -152,5 +152,54 @@ describe('ClarifyQuestionHandler', () => {
     const root = screen.getByTestId('clarify-handler-q1')
     expect(root.textContent).toContain('修复者')
     expect(root.textContent).not.toContain('node-9')
+  })
+
+  // The members of a workgroup share one node, which the server refuses for a question that is none of theirs.
+  test("a workgroup: the leader's question is not offered to the members; a member's own goes to either", () => {
+    const group = {
+      ...SNAPSHOT,
+      nodes: [
+        { id: '__wg_leader__', kind: 'agent-single', agentName: 'lead' },
+        // The first member's agent, whoever runs on the node: here the leader's own.
+        { id: '__wg_member__', kind: 'agent-single', agentName: 'lead' },
+        { id: '__wg_clarify__', kind: 'clarify' },
+      ],
+    }
+    const offered = (nodeId: string, givenTo = nodeId) => {
+      wrap(
+        [
+          askerEntry({
+            sourceNodeId: nodeId,
+            defaultTargetNodeId: nodeId,
+            effectiveTargetNodeId: givenTo,
+          }),
+        ],
+        group,
+      )
+      fireEvent.click(within(screen.getByTestId('clarify-handler-q1')).getByRole('combobox'))
+      // The one that is chosen carries a tick.
+      const names = screen
+        .getAllByRole('option')
+        .map((option) => option.textContent?.replace('✓', ''))
+      cleanup()
+      return names
+    }
+    expect(offered('__wg_leader__')).toEqual(['lead'])
+    expect(offered('__wg_member__')).toEqual(['lead', 'Workgroup member'])
+    // An older version let a question go there: the picker still says who has it.
+    expect(offered('__wg_leader__', '__wg_member__')).toEqual(['lead', 'Workgroup member'])
+  })
+
+  test('a refused reassign says why, and the picker stays with the node that has the question', async () => {
+    vi.spyOn(api, 'post').mockRejectedValue(
+      new ApiError(422, 'workgroup-question-without-leader', 'no leader'),
+    )
+    wrap([askerEntry()], SNAPSHOT)
+    const root = screen.getByTestId('clarify-handler-q1')
+    fireEvent.click(within(root).getByRole('combobox'))
+    fireEvent.mouseDown(screen.getByRole('option', { name: /coder/ }))
+    const refusal = await screen.findByTestId('clarify-handler-error-q1')
+    expect(refusal.textContent).toContain('This workgroup has no leader')
+    expect(within(root).getByRole('combobox').textContent).toContain('auditor')
   })
 })

@@ -134,7 +134,7 @@ describe('AC-19 —— 语义边界', () => {
       'inspectReadonlyRepos: () => inspectReadonlyRepos(createReadonlyInspectionPorts(state), log)',
     )
     // 调用点在终态分派**之前**（failed / canceled / awaiting_* / done 都在 settle 里）。
-    expect(callIdx).toBeLessThan(application.indexOf('await settleTaskScopeOutcome(ports, result)'))
+    expect(callIdx).toBeLessThan(application.indexOf('await settleTaskScopeOutcome('))
     expect(settlement).toContain("if (result.kind === 'failed'")
     expect(application).not.toContain("if (result.kind === 'failed'")
     // 而且不在 maybeRunCommitPush 体内。

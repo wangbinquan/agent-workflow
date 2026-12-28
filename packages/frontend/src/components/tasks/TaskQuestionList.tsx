@@ -32,6 +32,7 @@ import {
   groupAnswerableQuestions,
 } from '@/components/clarify/CentralizedAnswerDialog'
 import { QuestionAuthorForm } from '@/components/tasks/QuestionAuthorForm'
+import { questionHandlerOptions } from '@/lib/node-names'
 import { groupBoardEntries } from '@/lib/task-question-board'
 
 export type TaskQuestionPhase = 'pending' | 'staged' | 'processing' | 'awaiting_confirm' | 'done'
@@ -264,7 +265,7 @@ export function TaskQuestionList({
       open={authorOpen}
       onClose={() => setAuthorOpen(false)}
       taskId={taskId}
-      nodeOptions={nodeOptions}
+      nodeOptions={questionHandlerOptions(nodeOptions)}
     />
   )
 
@@ -393,6 +394,10 @@ export function TaskQuestionList({
       </div>
       {dispatchError !== null && (
         <ErrorBanner error={dispatchError} overrides={DISPATCH_ERROR_KEYS} />
+      )}
+      {/* The picker goes back to the node that still has the question: say why. */}
+      {reassignM.error !== null && (
+        <ErrorBanner error={reassignM.error} testid="tq-reassign-error" />
       )}
       <div className="task-questions" data-testid="task-questions-board">
         {PHASE_ORDER.map((phase) => {
@@ -542,7 +547,10 @@ export function TaskQuestionList({
                             value={selectValue}
                             ariaLabel={t('taskQuestions.reassign')}
                             onChange={(v) => reassignM.mutate({ id: rep.id, targetNodeId: v })}
-                            options={nodeOptions.map((n) => ({ value: n.id, label: n.label }))}
+                            options={questionHandlerOptions(nodeOptions, [
+                              rep.sourceNodeId,
+                              selectValue,
+                            ]).map((n) => ({ value: n.id, label: n.label }))}
                           />
                         ) : (
                           <span className="task-questions__meta-v" title={targetLabel}>

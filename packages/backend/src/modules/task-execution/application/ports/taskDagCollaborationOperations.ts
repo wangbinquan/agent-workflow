@@ -6,6 +6,14 @@ export interface TaskDagOpenClarifyEvidence {
   readonly askingRunIds: ReadonlySet<string>
 }
 
+/** A question or an answer on the board that can be sent and was not. */
+export interface TaskDagUnsentQuestion {
+  /** The node it would go to. */
+  readonly nodeId: string
+  /** The shard of the run that asked, for an answer that goes back to it. */
+  readonly shardKey: string | null
+}
+
 /**
  * The scheduler projection collaboration provides. Task Execution consumes only
  * these closed values; question ledgers, clarify rounds and provider transactions
@@ -15,4 +23,7 @@ export interface TaskDagCollaborationOperations {
   autoDispatchDeferredQuestions(taskId: string): Promise<void>
   loadOpenClarifyEvidence(taskId: string): Promise<TaskDagOpenClarifyEvidence>
   loadUndispatchedParkTargets(taskId: string): Promise<ReadonlySet<string>>
+  loadUnsentQuestions(taskId: string): Promise<readonly TaskDagUnsentQuestion[]>
+  /** The nodes that were sent a question or an answer and have not come to the end of a run with it yet. */
+  loadOwedRerunTargets(taskId: string): Promise<ReadonlySet<string>>
 }

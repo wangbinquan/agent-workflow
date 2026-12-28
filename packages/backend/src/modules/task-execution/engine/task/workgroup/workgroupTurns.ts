@@ -40,14 +40,18 @@ import {
   type WorkgroupMessageKind,
   type WorkgroupRuntimeConfig,
   isClarifyRerunCause,
+  NEW_CLARIFY_TRIGGER_CAUSES,
 } from '@agent-workflow/shared'
 import { nextRoomRowId, ulid } from '../../../application/workgroup/turnIds'
+import type { TaskDagUnsentQuestion } from '../../../application/ports/taskDagCollaborationOperations'
 import type {
   WorkgroupTurnHostOperations,
   WorkgroupTurnHostResult,
   WorkgroupTurnLogger,
   WorkgroupTurnsOperations,
 } from '../../../application/ports/workgroupTurnsOperations'
+import { isGateRun } from '../../../domain/nodeRunRole'
+import { workgroupHasNoLeader } from '../../../domain/taskSubject'
 import { renderWgProtocolBlock, wgHostRolePorts } from '../../../domain/workgroup/protocol'
 import { deriveBudgetUsed, roundedModeOf } from '../../../domain/workgroup/roomProjection'
 import { buildSystemMessage } from '../../../domain/workgroup/systemMessages'
@@ -1718,7 +1722,12 @@ export type WorkgroupOutcome =
   | Readonly<{ kind: 'awaiting-gate' }>
   | Readonly<{
       kind: 'awaiting-human'
-      reason: 'clarify-or-delivery' | 'leader-idle' | 'leader-clarify' | 'max-rounds-wrapup'
+      reason:
+        | 'clarify-or-delivery'
+        | 'leader-idle'
+        | 'leader-clarify'
+        | 'max-rounds-wrapup'
+        | 'unsent-question'
     }>
   | Readonly<{ kind: 'leader-nudge' }>
   | Readonly<{ kind: 'failed'; reason: 'max-rounds' | 'fc-deadlock' }>
@@ -1743,6 +1752,21 @@ function hasUnconsumed(snapshot: WorkgroupTurnsSnapshot, memberId: string): bool
   const cursor = snapshot.cursors.get(memberId) ?? ''
   return snapshot.messages.some(
     (message) => message.id > cursor && message.authorMemberId !== memberId,
+  )
+}
+
+/**
+ * Something came of a card after the leader had declared the work done: a member went on with an answer that had waited on
+ * the board meanwhile, or was still at work. The leader reads it before the group ends, or its summary would not know.
+ */
+function cardNewsSinceDeclared(snapshot: WorkgroupTurnsSnapshot, leaderId: string): boolean {
+  const read = snapshot.cursors.get(leaderId) ?? ''
+  return (
+    snapshot.state.gateStatus === 'declared' &&
+    snapshot.messages.some(
+      (message) =>
+        message.id > read && message.assignmentId !== null && message.authorMemberId !== leaderId,
+    )
   )
 }
 
@@ -1849,7 +1873,10 @@ export function deriveWakeSet(snapshot: WorkgroupTurnsSnapshot, inflight: Inflig
           (assignment.status === 'dispatched' || assignment.status === 'running'),
       )
       const pendingAssignment = items.some((item) => item.kind === 'assignment')
-      if (!blocking && !pendingAssignment && !gateDeclared(snapshot.state)) {
+      const goesOn =
+        !gateDeclared(snapshot.state) ||
+        (budgetUsed < snapshot.config.maxRounds && cardNewsSinceDeclared(snapshot, leaderId))
+      if (!blocking && !pendingAssignment && goesOn) {
         const reason =
           budgetUsed === 0
             ? 'initial'
@@ -2402,17 +2429,63 @@ export function isKilledClarifyContinuation(
 }
 
 /**
+ * The leader's last turn ended without an answer: the service stopped meanwhile, or the turn failed and the group stopped
+ * for a question that is still on the board. What a person had sent to the leader is then unheard, and once the leader
+ * has declared the end nothing else wakes it: the group would end past the question. The run's own cause does not tell,
+ * it may have been a retry.
+ */
+async function leaderHasNotHeard(
+  host: TurnHost,
+  latest: Readonly<{ nodeId: string; status: string }>,
+): Promise<boolean> {
+  return (
+    latest.nodeId === WORKGROUP_TURN_LEADER_NODE_ID &&
+    ['interrupted', 'failed', 'canceled'].includes(latest.status) &&
+    (await host.owesAnswer(WORKGROUP_TURN_LEADER_NODE_ID))
+  )
+}
+
+/**
+ * Whether somebody in the group would hear it if it were sent now: the leader, if there is one, or the member whose turn
+ * asked, as long as its card is open (`waitsForRun`). A message turn has no card. An answer for the members that names
+ * none of them cannot be sent (`workgroup-member-shardless-dispatch`).
+ */
+export function wouldStillBeHeard(
+  snapshot: WorkgroupTurnsSnapshot,
+  { nodeId, shardKey }: TaskDagUnsentQuestion,
+): boolean {
+  if (nodeId === WORKGROUP_TURN_LEADER_NODE_ID) return !workgroupHasNoLeader(snapshot.config.mode)
+  if (nodeId !== WORKGROUP_TURN_MEMBER_NODE_ID || shardKey === null) return false
+  if (parseMsgShardKey(shardKey) !== null) return true
+  const cardIds = parseBatchShardKey(shardKey)?.assignmentIds ?? [shardKey]
+  return snapshot.assignments.some(
+    (card) => cardIds.includes(card.id) && !CLOSED_CARD_STATUSES.has(card.status),
+  )
+}
+
+/** A question or an answer that somebody in the group would still hear was not sent. */
+async function hasUnsentQuestion(
+  host: Pick<TurnHost, 'unsentQuestions'>,
+  snapshot: WorkgroupTurnsSnapshot,
+): Promise<boolean> {
+  return (await host.unsentQuestions()).some((unsent) => wouldStillBeHeard(snapshot, unsent))
+}
+
+/**
  * 把每个 (nodeId, shardKey) 分组里**最新**那条被杀的澄清续跑按原样血缘重铸成 pending，
  * 交给正常的 pending 采纳去驱动。只复活最新一条——更早的 interrupted 续跑已被后来的行取代，
  * 属于历史。幂等：重铸之后该分组最新的是 pending，再跑一次就不再命中。
+ * The same for a leader that still has a question to hear (`leaderHasNotHeard`).
  */
 async function reviveKilledClarifyContinuations(
   persistence: WorkgroupTurnsPersistencePort,
   snapshot: WorkgroupTurnsSnapshot,
+  host: TurnHost,
   log: WorkgroupTurnLogger,
 ): Promise<void> {
   const groups = new Map<string, WorkgroupTurnHostRun[]>()
   for (const run of snapshot.hostRuns) {
+    if (isGateRun(run)) continue
     const key = `${run.nodeId}\u0000${run.shardKey ?? ''}`
     const group = groups.get(key)
     if (group === undefined) groups.set(key, [run])
@@ -2421,8 +2494,9 @@ async function reviveKilledClarifyContinuations(
   const operations: WorkgroupTurnLedgerOperation[] = []
   for (const group of groups.values()) {
     // Explicit mint order also covers snapshots supplied in a different order.
-    const latest = group.find((run) => run.selection.legacyGroupCurrent)
-    if (latest === undefined || !isKilledClarifyContinuation(latest)) continue
+    const latest = group.sort((a, b) => a.selection.sequence - b.selection.sequence).at(-1)
+    if (latest === undefined) continue
+    if (!isKilledClarifyContinuation(latest) && !(await leaderHasNotHeard(host, latest))) continue
     const runId = ulid()
     operations.push({
       kind: 'mint-host-run',
@@ -2432,9 +2506,8 @@ async function reviveKilledClarifyContinuations(
       status: 'pending',
       // 保住澄清血缘：正是它让人回答过的 Q&A 重新注回提示词。
       cause:
-        latest.rerunCause === 'clarify-answer'
-          ? 'clarify-answer'
-          : 'cross-clarify-questioner-rerun',
+        NEW_CLARIFY_TRIGGER_CAUSES.find((cause) => cause === latest.rerunCause) ??
+        'cross-clarify-answer',
       retryIndex: nodeRunAttemptIndex({ kind: 'workgroup-revival', rows: group }),
       shardKey: latest.shardKey,
       agentOverrideName: null,
@@ -2694,7 +2767,7 @@ export function createWorkgroupTurnsOperations(
       await commit(persistence, input.taskId, initialOperations)
       // RFC-187 T13：先把重启杀掉的已回答澄清续跑复活，再收 running 卡——两者都是「进门先收拾
       // 上一轮的残局」，顺序与合一前 legacy engine 的入口一致。
-      await reviveKilledClarifyContinuations(persistence, first, input.log)
+      await reviveKilledClarifyContinuations(persistence, first, host, input.log)
       await reconcileRunningAssignments(persistence, first, untaken, leftovers.askingRunIds)
 
       const inflightState: InflightTurns = {
@@ -2838,7 +2911,17 @@ export function createWorkgroupTurnsOperations(
           await Promise.race(inflight.values())
           continue
         }
-        const outcome = decideWorkgroupOutcome(snapshot, inflightState, wake)
+        let outcome = decideWorkgroupOutcome(snapshot, inflightState, wake)
+        // A group ends no more than an ordinary node does while a question or an answer waits to be sent: nobody could
+        // send it afterwards. It goes before the gate opens, so that a person confirms what came of it. Under an open
+        // gate the decision comes first (a waiting review takes no question), and then the group stops here.
+        if (
+          (outcome.kind === 'done' || outcome.kind === 'awaiting-gate') &&
+          snapshot.state.gateStatus !== 'awaiting_confirmation' &&
+          (await hasUnsentQuestion(input.host, snapshot))
+        ) {
+          outcome = { kind: 'awaiting-human', reason: 'unsent-question' }
+        }
         if (outcome.kind === 'running') {
           await commit(persistence, input.taskId, [
             {
@@ -2918,7 +3001,9 @@ export function createWorkgroupTurnsOperations(
                 ? 'workgroup leader is waiting on a human answer to its clarify'
                 : outcome.reason === 'max-rounds-wrapup'
                   ? 'workgroup hit max_rounds with completed work — review the deliverable'
-                  : 'workgroup waiting on clarify answers / human delivery'
+                  : outcome.reason === 'unsent-question'
+                    ? 'a question or an answer on the board waits to be sent'
+                    : 'workgroup waiting on clarify answers / human delivery'
           return {
             kind: 'awaiting_human',
             detail: { summary, message: outcome.reason },
@@ -3228,6 +3313,7 @@ async function driveLeaderTurn(input: {
       )
     }
   }
+  const { gateStatus } = input.snapshot.state
   if (outcome.value.action === 'done') {
     const decision = messageDraft({
       round,
@@ -3242,18 +3328,22 @@ async function driveLeaderTurn(input: {
       operationKey: `leader-result-anchor:${outcome.runId}`,
       messageId: decision.id,
     })
+    // A question sent to a leader that had declared the work done brings it back: its new summary replaces the old one,
+    // also under a gate that is open. After the approval no gate is left to restate.
+    if (gateStatus !== 'approved') {
+      operations.push({
+        kind: 'transition-gate',
+        operationKey: `leader-declare:${outcome.runId}`,
+        from: [gateStatus],
+        to: gateStatus === 'awaiting_confirmation' ? gateStatus : 'declared',
+        ...(outcome.value.summary === undefined ? {} : { summary: outcome.value.summary }),
+      })
+    }
+  } else if (gateStatus === 'rejected' || gateStatus === 'declared') {
     operations.push({
       kind: 'transition-gate',
-      operationKey: `leader-declare:${outcome.runId}`,
-      from: input.snapshot.state.gateStatus === 'rejected' ? ['rejected'] : ['idle'],
-      to: 'declared',
-      ...(outcome.value.summary === undefined ? {} : { summary: outcome.value.summary }),
-    })
-  } else if (input.snapshot.state.gateStatus === 'rejected') {
-    operations.push({
-      kind: 'transition-gate',
-      operationKey: `leader-consume-rejection:${outcome.runId}`,
-      from: ['rejected'],
+      operationKey: `leader-goes-on:${outcome.runId}`,
+      from: [gateStatus],
       to: 'idle',
     })
   }

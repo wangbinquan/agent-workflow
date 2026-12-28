@@ -7,7 +7,8 @@
 // Recorded at HEAD a7c921f7f (before the board moved to application) into
 // `tests/fixtures/rfc688-question-board-goldens.json` and replayed on the moved code. Re-recorded once, on 2026-12-23: the
 // board's reads of the rounds and the entries state their order now; an unhashed recording of the code before and after
-// showed no other difference in any call of the three suites that read them.
+// showed no other difference in any call of the three suites that read them. On 2026-12-27 one refusal got a new text (the
+// members' shared node as a target, in M01 and R02); nothing else in the two scenarios changed.
 //
 // Per call it keeps the outcome (the response's hash, or the error's class, code, category, message and details), every
 // side event in order — the question write lock B (request, enter, exit), task-execution's participant calls (with the

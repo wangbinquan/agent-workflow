@@ -154,7 +154,7 @@ export function ClarifyDetailPage() {
   })
   // 节点名解析（title → agentName → id 回退）；快照未载/查无节点时回退原 id。
   const workflowSnapshot = taskQuery.data?.workflowSnapshot
-  const nodeName = (id: string) => resolveNodeNameFromSnapshot(workflowSnapshot, id) ?? id
+  const nodeName = (id: string) => resolveNodeNameFromSnapshot(workflowSnapshot, id, t) ?? id
   // RFC-490: the categories configured on the frozen clarify node, so one nobody asked
   // about yet still shows. First round only: every round is its own map, and a category
   // without questions in a later round may simply have been covered before.

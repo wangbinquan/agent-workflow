@@ -39,6 +39,7 @@ import {
   isTurnEngineTaskSubject,
   nextRetryIndex,
   taskSubjectFromDefinition,
+  workgroupHasNoLeader,
   type NodeRunDispatchFacts,
 } from '@/modules/task-execution/public/queries'
 import {
@@ -750,6 +751,17 @@ async function dispatchTaskQuestionsLocked(
       taskRow.workgroupConfig?.launch.mode,
     )
   ) {
+    // A question for the leader of a group that has none: one from before the board refused it, or a member's question
+    // that was given to the "leader". Its turn would fail the task for good.
+    if (
+      workgroupHasNoLeader(taskRow.workgroupConfig?.launch.mode) &&
+      requested.some((e) => effectiveTarget(e) === '__wg_leader__')
+    ) {
+      throw new ValidationError(
+        'workgroup-question-without-leader',
+        `cannot dispatch to '__wg_leader__': this workgroup has no leader. Mention a member (\`@name\`) in the room instead.`,
+      )
+    }
     const toSharedMember = requested.filter((e) => effectiveTarget(e) === '__wg_member__')
     if (toSharedMember.length > 0) {
       const shardByEntry = await resolveEntryShardKeys(reads, toSharedMember)

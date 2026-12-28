@@ -73,6 +73,7 @@ import {
 } from '../../domain/clarifyDispatchMerge'
 import { decodeCollaborationCommittedEvent } from '../../domain/collaborationCommittedEvent'
 import { gateDecisionReceipt, type GateDecisionReceipt } from '../../domain/gateReceipt'
+import { entryShard } from '../../domain/questionDispatchPlan'
 import { TASK_QUESTION_CONFLICT } from '../../domain/taskQuestionConflicts'
 import type {
   ClarifyAutoDispatchDependencies,
@@ -145,14 +146,12 @@ async function resolveSelfRollbackRun(
   return askingRun
 }
 
-/** RFC-172b (T6): entry → shard resolver for a SHARDED (workgroup member) self home. Manual → null;
- *  clarify-derived → its round's asking_shard_key. Mirrors the question dispatch's resolveEntryShardKeys
- *  (inlined to avoid a module-init import cycle — clarifyAutoDispatch is a leaf consumer). Only built
- *  for a member self run; a null-shard home skips it (see selfHomeHasOpenLedger). */
+/** RFC-172b (T6): entry → shard resolver for a SHARDED (workgroup member) self home, by the rule of
+ *  `entryShard`. Only built for a member self run; a null-shard home skips it (see selfHomeHasOpenLedger). */
 async function buildDispatchedEntryShardResolver(
   dependencies: ClarifyAutoDispatchDependencies,
-  entries: ReadonlyArray<Pick<ClarifyLedgerEntryRow, 'originNodeRunId' | 'sourceKind'>>,
-): Promise<(e: { originNodeRunId: string; sourceKind: string }) => string | null> {
+  entries: readonly ClarifyLedgerEntryRow[],
+): Promise<(e: Parameters<typeof entryShard>[0]) => string | null> {
   const origins = Array.from(
     new Set(entries.filter((e) => e.sourceKind !== 'manual').map((e) => e.originNodeRunId)),
   )
@@ -161,7 +160,7 @@ async function buildDispatchedEntryShardResolver(
     const rounds = await dependencies.reads.roundShards(origins)
     for (const r of rounds) shardByOrigin.set(r.origin, r.shard)
   }
-  return (e) => (e.sourceKind === 'manual' ? null : (shardByOrigin.get(e.originNodeRunId) ?? null))
+  return (e) => entryShard(e, shardByOrigin)
 }
 
 /**

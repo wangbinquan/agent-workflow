@@ -80,7 +80,8 @@ const MOVED: Readonly<Record<string, readonly string[]>> = {
     'taskNodeHasRun',
     'agentNodeIdsForTask',
     'taskIsTurnEngineWorkgroup',
-    'assertManualTargetNotSharedMemberHost',
+    'assertTargetNotSharedMemberHost',
+    'assertTargetLeaderExists',
     'confirmTaskQuestion',
     'reassignTaskQuestion',
     'isEntrySealed',
@@ -207,9 +208,10 @@ const LIST_READS: Readonly<Record<string, string>> = {
 /** HEAD's error construction sites per function, in order (RFC-662 counts them by code). */
 const ERROR_SITES: Readonly<Record<string, readonly string[]>> = {
   loadEntry: ['new NotFoundError(TASK_QUESTION_CONFLICT.notFound'],
-  assertManualTargetNotSharedMemberHost: [
+  assertTargetNotSharedMemberHost: [
     "new ValidationError('manual-question-workgroup-member-target'",
   ],
+  assertTargetLeaderExists: ["new ValidationError('workgroup-question-without-leader'"],
   confirmTaskQuestion: ['new ConflictError(TASK_QUESTION_CONFLICT.notAwaitingConfirm'],
   reassignTaskQuestion: [
     'new ValidationError(TASK_QUESTION_CONFLICT.reassignInvalid',
@@ -777,7 +779,7 @@ function errorFindings(board: string, open: string, domain: string): string[] {
     if (JSON.stringify(actual) !== JSON.stringify(sites))
       findings.push(`${name}: ${JSON.stringify(actual)}`)
   }
-  if (errorSites(code(BOARD, board)).length !== 21)
+  if (errorSites(code(BOARD, board)).length !== 22)
     findings.push(`board: ${errorSites(code(BOARD, board)).length} sites`)
   const admission = errorSites(functionBody(ADMISSION, domain, 'assertTaskAcceptsQuestions'))
   if (JSON.stringify(admission) !== JSON.stringify(["new ConflictError('task-terminal'"]))

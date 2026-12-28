@@ -45,7 +45,7 @@ import {
 } from './helpers/model'
 import { mkQ, seedTask } from './helpers/questionDispatchFixture'
 import { createAgentExecutionQueries } from './helpers/executionResourceQueries'
-import { noEarlierAnswers } from './helpers/workgroupTurns'
+import { noEarlierAnswers, questionsOf } from './helpers/workgroupTurns'
 
 const LEADER = '__wg_leader__'
 const CLARIFY = '__wg_clarify__'
@@ -160,6 +160,7 @@ describeEachProvider('RFC-395 WGF leader answer continuation', (h) => {
       })
       const host = {
         ...noEarlierAnswers,
+        ...questionsOf(h.db, f.taskId),
         async runHost(request: WorkgroupTurnHostRequest): Promise<WorkgroupTurnHostResult> {
           const [run] = await readNodeRunFixtures(h.db, { id: request.nodeRunId })
           if (!run) throw new Error('host run was not committed')

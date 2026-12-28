@@ -126,7 +126,9 @@ export function createWorkgroupTaskRoomQueries(
               gateStatus === 'declared' ||
               gateStatus === 'awaiting_confirmation' ||
               gateStatus === 'approved',
-            awaitingConfirmation: gateStatus === 'awaiting_confirmation',
+            // As in the pending list above: a decision is refused while the task waits for something else.
+            awaitingConfirmation:
+              gateStatus === 'awaiting_confirmation' && loaded.task.status === 'awaiting_review',
             rejected: gateStatus === 'rejected',
             summary: loaded.state.gateSummary,
           },

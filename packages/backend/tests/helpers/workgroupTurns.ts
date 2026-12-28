@@ -9,6 +9,7 @@ import { taskExecutionParticipants } from './taskExecutionParticipantBindings'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { composeWorkgroupTaskRoomClarifyParticipantFactory } from '@/modules/collaboration/composition/workgroupTaskRoomClarify'
 import { createWorkgroupClarifyAskGate } from '@/modules/collaboration/composition'
+import { createTaskDagCollaborationOperations } from '@/modules/collaboration/infrastructure/taskDagCollaborationOperations'
 import { composeWorkgroupTurnsOperations } from '@/modules/task-execution/composition/workgroupTurns'
 import { composeWorkgroupHostLedgerParticipantFactory } from '@/modules/task-execution/composition/workgroupHostLedger'
 import { publishNodeStatus } from '@/modules/task-execution/infrastructure/nodeStatusEvents'
@@ -27,6 +28,16 @@ import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastr
 export const noEarlierAnswers = {
   finishedTurn: (nodeRunId: string): Promise<never> =>
     Promise.reject(new Error(`no earlier drive has ended the run ${nodeRunId}`)),
+}
+
+/** What the production host answers (`workgroupEngineSupport`), read from the same rows. */
+export const questionsOf = (db: PersistenceDb, taskId: string) => {
+  const reads = createTaskDagCollaborationOperations(db, taskExecutionParticipants)
+  return {
+    unsentQuestions: () => reads.loadUnsentQuestions(taskId),
+    owesAnswer: async (nodeId: string): Promise<boolean> =>
+      (await reads.loadOwedRerunTargets(taskId)).has(nodeId),
+  }
 }
 
 export interface WorkgroupTurnsTestHooks {
@@ -66,6 +77,7 @@ export async function runWorkgroupTurns(args: {
     host: {
       runHost: (request) => args.hooks.runHostNode(request),
       finishedTurn: args.hooks.finishedTurn ?? noEarlierAnswers.finishedTurn,
+      ...questionsOf(args.db, args.taskId),
       // 默认接的是**生产**那一条广播（`buildNodeExecutionWorkgroupHooks` 用的同一个函数）：
       // 合一前 legacy 引擎自己直连 `taskBroadcaster`，套件不给这个 hook 也能收到帧；中立驱动把
       // 广播收成了宿主的可选能力，测试要照生产形态接上，断言才还锁得住「每次真 mint 一帧 pending」。

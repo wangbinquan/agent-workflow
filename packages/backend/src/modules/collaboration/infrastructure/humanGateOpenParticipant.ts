@@ -33,6 +33,7 @@ import { insertInBatches } from '@/platform/persistence/batchInsert'
 import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { chunkedAll } from '@/platform/persistence/sqlChunk'
+import { manualQuestionRefusedOn } from '../application/clarify/rerunLedger'
 import type {
   HumanGateNodeRunLifecycleParticipantInTx,
   HumanGateNodeRunMintInput,
@@ -605,10 +606,13 @@ export class DatabaseHumanGateOpenParticipantInTx implements HumanGateOpenPartic
     private readonly textEvents: HumanGateTextEvents,
   ) {}
 
-  async listPreparedManualQuestionParksTx(taskId: string): Promise<readonly string[]> {
+  private preparedManualQuestionParks(taskId: string) {
     const { collaborationGateOperations } = tablesOf(this.tx)
-    const rows = await this.tx
-      .select({ id: collaborationGateOperations.id })
+    return this.tx
+      .select({
+        id: collaborationGateOperations.id,
+        manifestJson: collaborationGateOperations.manifestJson,
+      })
       .from(collaborationGateOperations)
       .where(
         and(
@@ -619,7 +623,36 @@ export class DatabaseHumanGateOpenParticipantInTx implements HumanGateOpenPartic
         ),
       )
       .orderBy(asc(collaborationGateOperations.createdAt), asc(collaborationGateOperations.id))
-    return rows.map((operation) => operation.id)
+  }
+
+  async listPreparedManualQuestionParksTx(taskId: string): Promise<readonly string[]> {
+    return (await this.preparedManualQuestionParks(taskId)).map((operation) => operation.id)
+  }
+
+  async listDueManualQuestionParksTx(taskId: string): Promise<readonly string[]> {
+    const prepared = await this.preparedManualQuestionParks(taskId)
+    if (prepared.length === 0) return []
+    const { taskQuestions } = tablesOf(this.tx)
+    const questions = await this.tx
+      .select()
+      .from(taskQuestions)
+      .where(eq(taskQuestions.taskId, taskId))
+    const dispatched = questions.filter((question) => question.dispatchedAt !== null)
+    const runs = await this.nodeRuns.listDispatchFacts({ taskId })
+    // One answer per node: it is read out of all the task's runs, and the questions of one node all share it.
+    const refusals = new Map<string, boolean>()
+    const due: string[] = []
+    for (const operation of prepared) {
+      const { question } = decodeManualQuestionOpenManifest(operation.manifestJson)
+      // Where the question goes now: it may have been given to another node since it was written.
+      const row = questions.find((candidate) => candidate.id === question.id)
+      const target = row?.overrideTargetNodeId ?? row?.defaultTargetNodeId ?? null
+      if (target !== null && !refusals.has(target)) {
+        refusals.set(target, await manualQuestionRefusedOn(target, dispatched, runs))
+      }
+      if (target === null || refusals.get(target) !== true) due.push(operation.id)
+    }
+    return due
   }
 
   async consumeManualQuestionParkTx(input: {

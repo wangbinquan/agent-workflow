@@ -23,14 +23,13 @@ export interface TaskDagNodeRun {
 /**
  * Shared behavior oracle for SQLite and PostgreSQL park projections. A target
  * parks only while it has undispatched work and no unconsumed dispatched rerun
- * across any collaboration role.
+ * across any collaboration role. `owed`: the targets that have such a rerun.
  */
 export async function partitionTaskDagParkTargets(
   entries: readonly TaskDagParkEntry[],
   runs: readonly TaskDagNodeRun[],
   outputRunIds: ReadonlySet<string>,
-): Promise<ReadonlySet<string>> {
-  if (entries.length === 0) return new Set()
+): Promise<Readonly<{ parked: ReadonlySet<string>; owed: ReadonlySet<string> }>> {
   const lineageViews: RunLineageView[] = runs.map((run) => ({
     id: run.id,
     seq: run.seq,
@@ -45,7 +44,7 @@ export async function partitionTaskDagParkTargets(
     shardKey: run.shardKey,
   }))
   const undispatched = new Set<string>()
-  const inFlight = new Set<string>()
+  const owed = new Set<string>()
   for (const entry of entries) {
     const target = entry.overrideTargetNodeId ?? entry.defaultTargetNodeId
     if (target === null || target.length === 0) continue
@@ -54,12 +53,12 @@ export async function partitionTaskDagParkTargets(
       continue
     }
     if (entry.triggerRunId === null) {
-      inFlight.add(target)
+      owed.add(target)
       continue
     }
     const anchor = runs.find((run) => run.id === entry.triggerRunId)
     if (anchor === undefined) {
-      inFlight.add(target)
+      owed.add(target)
       continue
     }
     const handler = await resolveHandlerRun({
@@ -70,7 +69,7 @@ export async function partitionTaskDagParkTargets(
       runs: lineageViews,
       ...(anchor.shardKey === null ? {} : { shardKey: anchor.shardKey }),
     })
-    if (handler === null || handler.status !== 'done') inFlight.add(target)
+    if (handler === null || handler.status !== 'done') owed.add(target)
   }
-  return new Set([...undispatched].filter((target) => !inFlight.has(target)))
+  return { parked: new Set([...undispatched].filter((target) => !owed.has(target))), owed }
 }

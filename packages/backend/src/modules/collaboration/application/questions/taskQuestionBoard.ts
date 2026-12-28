@@ -28,6 +28,7 @@ import {
   isTurnEngineTaskSubject,
   resolveHandlerRun,
   taskSubjectFromDefinition,
+  workgroupHasNoLeader,
   type NodeRunFactSnapshot,
 } from '@/modules/task-execution/public/queries'
 import { ConflictError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
@@ -408,12 +409,13 @@ async function taskIsTurnEngineWorkgroup(
 // RFC-172 R2-T5 (Codex impl-gate P1): a manual question carries NO shard binding
 // (resolveEntryShardKeys → null for source_kind='manual'); dispatched at the shared '__wg_member__'
 // host node it would inherit an ARBITRARY member's shard (the global-freshest run) and hijack that
-// assignment. Enforce the ban at EVERY point a manual target is set or moved (create + reassign) and
+// assignment. The same holds for the leader's question that is given to "the member". Enforce the ban at
+// EVERY point such a target is set or moved (create + reassign) and
 // again at dispatch (application/questions/questionDispatch.ts, for pre-upgrade rows) — a single choke point is not
 // enough because reassign can move a leader-targeted manual onto the member node. (Literal, not the
 // WG_MEMBER_NODE_ID import — workgroupLaunch pulls in task/workgroups/orchestrator services and
 // importing it here risks a module-init cycle; the rfc172 test source-locks the two to match.)
-async function assertManualTargetNotSharedMemberHost(
+async function assertTargetNotSharedMemberHost(
   reads: TaskQuestionBoardReads,
   taskId: string,
   target: string,
@@ -422,7 +424,22 @@ async function assertManualTargetNotSharedMemberHost(
   if (!(await taskIsTurnEngineWorkgroup(reads, taskId))) return
   throw new ValidationError(
     'manual-question-workgroup-member-target',
-    `cannot target '${target}': it is the shared workgroup member host node (every member assignment shares it, separated by shard_key). A manual question has no shard binding to select a member.`,
+    `cannot target '${target}': it is the shared workgroup member host node (every member assignment shares it, separated by shard_key). The question has no shard binding to select a member. Mention the member (\`@name\`) in the room instead.`,
+  )
+}
+
+/** A question for the leader of a workgroup that has none (`workgroupHasNoLeader`): nobody would ever hear it. */
+async function assertTargetLeaderExists(
+  reads: TaskQuestionBoardReads,
+  taskId: string,
+  target: string,
+): Promise<void> {
+  if (target !== '__wg_leader__') return
+  const [task] = await reads.dispatchContexts(taskId)
+  if (!workgroupHasNoLeader(task?.workgroupConfig?.launch.mode)) return
+  throw new ValidationError(
+    'workgroup-question-without-leader',
+    `cannot target '${target}': this workgroup has no leader, and nobody else in it takes questions from the board. Mention a member (\`@name\`) in the room instead.`,
   )
 }
 
@@ -489,6 +506,8 @@ export async function reassignTaskQuestion(
     )
   }
 
+  await assertTargetLeaderExists(reads, entry.taskId, targetNodeId)
+
   // ---- MANUAL question: MOVE its handler (override target). Manual rows have no asker, so
   //      there is no single-card default to keep — a reassign genuinely re-targets the one row.
   if (entry.sourceKind === 'manual') {
@@ -510,7 +529,7 @@ export async function reassignTaskQuestion(
     }
     // RFC-172 R2-T5 (Codex impl-gate P1): close the reassign bypass — a manual created for
     // '__wg_leader__' (singleton, shard null) must not be MOVED onto the shared '__wg_member__'.
-    await assertManualTargetNotSharedMemberHost(reads, entry.taskId, targetNodeId)
+    await assertTargetNotSharedMemberHost(reads, entry.taskId, targetNodeId)
     // Once dispatched the entry is committed for execution — CAS on `dispatched_at IS NULL` so a
     // concurrent dispatch that won leaves this a 0-row no-op → reject (reopen's job post-dispatch).
     let updated = false
@@ -579,6 +598,9 @@ export async function reassignTaskQuestion(
     }
     return 'removed-designer'
   }
+
+  // A member gets its own question back above. What the leader asked is bound to no member.
+  await assertTargetNotSharedMemberHost(reads, entry.taskId, targetNodeId)
 
   // Target ≠ asking node → ENSURE a designer handler row targeting it (add, or re-target an
   // existing UNDISPATCHED one). The asker's self/questioner entry is never touched.
@@ -811,7 +833,8 @@ export async function createManualTaskQuestion(
   // RFC-172 R2-T5: a manual question cannot target the shared '__wg_member__' host node (see the
   // helper). Gated on the task actually being a turn-engine workgroup — an ordinary workflow with a
   // node coincidentally named '__wg_member__' is unaffected (Codex impl-gate P2).
-  await assertManualTargetNotSharedMemberHost(reads, taskId, target)
+  await assertTargetNotSharedMemberHost(reads, taskId, target)
+  await assertTargetLeaderExists(reads, taskId, target)
   // (Codex re-gate H1): the handler must have RUN — a manual question reruns its handler, and
   // dispatch's assertSafeFrontierTarget rejects a never-run frontier. A manual has no graph
   // default to fall back to, so without this the row would park on a node dispatch can never

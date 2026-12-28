@@ -7,13 +7,15 @@ import type { TaskExecutionParticipantBindings } from './taskExecutionParticipan
 // 派发管线（RFC-689 起是 `application/questions/questionDispatch.ts`）已跑在 `DatabaseSession` 上，这里直接调用它。
 
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { and, eq, inArray, isNotNull, ne } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type {
   TaskDagCollaborationOperations,
   TaskDagOpenClarifyEvidence,
+  TaskDagUnsentQuestion,
 } from '@/modules/task-execution/public/types'
+import { effectiveTarget, entryShard } from '../domain/questionDispatchPlan'
 import { partitionTaskDagParkTargets, type TaskDagParkEntry } from './taskDagCollaborationReads'
 
 async function loadOpenClarifyEvidence(
@@ -101,13 +103,55 @@ async function loadParkEntries(
   return Object.freeze([...clarifyDesigner, ...manualDesigner, ...selfQuestioner])
 }
 
-async function loadUndispatchedParkTargets(
+/**
+ * An answer counts once it is sealed; a question given to another node, once its round is answered. Nobody is told the
+ * answers of a round that was called off.
+ */
+async function loadUnsentQuestions(
+  db: PersistenceDb,
+  taskId: string,
+): Promise<readonly TaskDagUnsentQuestion[]> {
+  const { taskQuestions, clarifyRounds } = tablesOf(db)
+  const rows = await db
+    .select({
+      sourceKind: taskQuestions.sourceKind,
+      roleKind: taskQuestions.roleKind,
+      originNodeRunId: taskQuestions.originNodeRunId,
+      defaultTargetNodeId: taskQuestions.defaultTargetNodeId,
+      overrideTargetNodeId: taskQuestions.overrideTargetNodeId,
+      askingShardKey: clarifyRounds.askingShardKey,
+    })
+    .from(taskQuestions)
+    .leftJoin(clarifyRounds, eq(taskQuestions.originNodeRunId, clarifyRounds.intermediaryNodeRunId))
+    .where(
+      and(
+        eq(taskQuestions.taskId, taskId),
+        isNull(taskQuestions.dispatchedAt),
+        ne(taskQuestions.confirmation, 'confirmed'),
+        or(
+          eq(taskQuestions.sourceKind, 'manual'),
+          and(
+            isNotNull(taskQuestions.sealedAt),
+            inArray(clarifyRounds.status, ['awaiting_human', 'answered']),
+          ),
+          and(eq(taskQuestions.roleKind, 'designer'), eq(clarifyRounds.status, 'answered')),
+        ),
+      ),
+    )
+  const shardByOrigin = new Map(rows.map((row) => [row.originNodeRunId, row.askingShardKey]))
+  return rows.flatMap((row) => {
+    const nodeId = effectiveTarget(row)
+    return nodeId === null ? [] : [{ nodeId, shardKey: entryShard(row, shardByOrigin) }]
+  })
+}
+
+async function loadParkTargets(
   db: PersistenceDb,
   taskExecutionParticipants: TaskExecutionParticipantBindings,
   taskId: string,
-): Promise<ReadonlySet<string>> {
+): ReturnType<typeof partitionTaskDagParkTargets> {
   const entries = await loadParkEntries(db, taskId)
-  if (entries.length === 0) return new Set()
+  if (entries.length === 0) return { parked: new Set(), owed: new Set() }
 
   const runs = await taskExecutionParticipants
     .createRunSelectionReader(db)
@@ -127,6 +171,18 @@ async function loadUndispatchedParkTargets(
   )
 }
 
+async function loadUndispatchedParkTargets(
+  ...task: Parameters<typeof loadParkTargets>
+): Promise<ReadonlySet<string>> {
+  return (await loadParkTargets(...task)).parked
+}
+
+async function loadOwedRerunTargets(
+  ...task: Parameters<typeof loadParkTargets>
+): Promise<ReadonlySet<string>> {
+  return (await loadParkTargets(...task)).owed
+}
+
 export function createTaskDagCollaborationOperations(
   db: PersistenceDb,
   taskExecutionParticipants: TaskExecutionParticipantBindings,
@@ -143,5 +199,8 @@ export function createTaskDagCollaborationOperations(
     loadOpenClarifyEvidence: (taskId: string) => loadOpenClarifyEvidence(db, taskId),
     loadUndispatchedParkTargets: (taskId: string) =>
       loadUndispatchedParkTargets(db, taskExecutionParticipants, taskId),
+    loadUnsentQuestions: (taskId: string) => loadUnsentQuestions(db, taskId),
+    loadOwedRerunTargets: (taskId: string) =>
+      loadOwedRerunTargets(db, taskExecutionParticipants, taskId),
   })
 }

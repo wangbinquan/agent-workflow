@@ -4341,6 +4341,7 @@ export const enUS: Resources = {
     memberRemove: 'Remove',
     setLeaderButton: 'Make leader',
     leaderBadge: 'Leader',
+    memberNode: 'Workgroup member',
     addAgentMember: '+ Add agent member',
     addHumanMember: '+ Add human member',
     addAgentTitle: 'Add agent member',
@@ -4556,6 +4557,10 @@ export const enUS: Resources = {
           'A member clarify or a human delivery is waiting on you (see the task cards and the log).',
         engineStall:
           'The engine had nothing to drive but the task has not converged (defensive stall). Post any room message to retry.',
+        unsentQuestion:
+          'The question board still holds a question or an answer that was not dispatched. Dispatch it, and the leader or the member who takes it works on it before the task finishes.',
+        leaderTurnFailed:
+          'The leader failed before its turn was finished. Post any room message and it repeats the turn; dispatch the question on the board after that.',
       },
       gateTitle: 'Completion gate',
       gateAwaiting: 'The leader declared done; awaiting human confirmation.',
@@ -8349,7 +8354,17 @@ export const enUS: Resources = {
     'manual-question-target-never-run__hint':
       'Pick a node that has already run, or wait until it runs once.',
     'manual-question-workgroup-member-target':
-      'Cannot target the shared workgroup member host node.',
+      'All members of a workgroup share one node, so nothing says which of them the question is for.',
+    'manual-question-workgroup-member-target__hint':
+      'To give a member more to do, mention that member (@name) in the workgroup room.',
+    'workgroup-member-shardless-dispatch':
+      'This question was given to "the members", which share one node: nothing says which of them should take it.',
+    'workgroup-member-shardless-dispatch__hint':
+      'Give it to the leader. To give a member more to do, mention that member (@name) in the workgroup room.',
+    'workgroup-question-without-leader':
+      'This workgroup has no leader, so nobody takes questions from the board.',
+    'workgroup-question-without-leader__hint':
+      'To give a member more to do, mention that member (@name) in the workgroup room.',
     'entry-ids-required': 'Select at least one question.',
     'target-node-required': 'A target node is required.',
     // --- clarify ---

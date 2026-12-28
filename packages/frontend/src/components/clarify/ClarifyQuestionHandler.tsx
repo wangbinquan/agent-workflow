@@ -11,11 +11,16 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
+import type { WorkflowDefinition } from '@agent-workflow/shared'
 import { api } from '@/api/client'
+import { ErrorBanner } from '@/components/ErrorBanner'
 import { Select } from '@/components/Select'
 import type { TaskQuestionEntry } from '@/components/tasks/TaskQuestionList'
-import { resolveNodeNameFromSnapshot } from '@/lib/node-names'
+import {
+  agentNodeOptionsFromSnapshot,
+  questionHandlerOptions,
+  resolveNodeNameFromSnapshot,
+} from '@/lib/node-names'
 
 interface ReassignResponse {
   ok: boolean
@@ -78,35 +83,40 @@ export function ClarifyQuestionHandler({
   const currentTarget = designer?.effectiveTargetNodeId ?? asker.effectiveTargetNodeId
 
   const snapshot = task.data?.workflowSnapshot
-  const snapNodes = snapshot?.nodes
-  const nodes: WorkflowNode[] = Array.isArray(snapNodes) ? snapNodes : []
-  const agentNodes = nodes
-    .filter((n) => n.kind.startsWith('agent'))
-    .map((n) => ({ value: n.id, label: resolveNodeNameFromSnapshot(snapshot, n.id) ?? n.id }))
+  const handlers = questionHandlerOptions(agentNodeOptionsFromSnapshot(snapshot, t), [
+    asker.sourceNodeId,
+    currentTarget,
+  ])
   // RFC-163: post-dispatch reassign stays open (phase !== 'done') —「答完/重跑后让上游修订」
   // is a first-class flow: it ADDS an undispatched designer row that becomes its own 待指派
   // card on the board (dispatching it reruns the asker via the normal cascade). Only a
   // confirmed-done question is closed to edits.
-  const editable = asker.phase !== 'done' && agentNodes.length > 0
-  if (hideSingleChoice && agentNodes.length <= 1) return null
+  const editable = asker.phase !== 'done' && handlers.length > 0
+  if (hideSingleChoice && handlers.length <= 1) return null
 
   return (
-    <div className="clarify-handler" data-testid={`clarify-handler-${questionId}`}>
-      <span className="muted">{t('taskQuestions.target')}:</span>{' '}
-      {editable ? (
-        <Select
-          value={currentTarget ?? ''}
-          ariaLabel={t('taskQuestions.reassign')}
-          options={agentNodes}
-          onChange={(v) => reassign.mutate({ id: asker.id, targetNodeId: v })}
-        />
-      ) : (
-        <span>
-          {currentTarget !== null
-            ? (resolveNodeNameFromSnapshot(snapshot, currentTarget) ?? currentTarget)
-            : t('taskQuestions.noTarget')}
-        </span>
+    <>
+      <div className="clarify-handler" data-testid={`clarify-handler-${questionId}`}>
+        <span className="muted">{t('taskQuestions.target')}:</span>{' '}
+        {editable ? (
+          <Select
+            value={currentTarget ?? ''}
+            ariaLabel={t('taskQuestions.reassign')}
+            options={handlers.map((n) => ({ value: n.id, label: n.label }))}
+            onChange={(v) => reassign.mutate({ id: asker.id, targetNodeId: v })}
+          />
+        ) : (
+          <span>
+            {currentTarget !== null
+              ? (resolveNodeNameFromSnapshot(snapshot, currentTarget, t) ?? currentTarget)
+              : t('taskQuestions.noTarget')}
+          </span>
+        )}
+      </div>
+      {/* The picker goes back to the node that still has the question: say why. */}
+      {reassign.error !== null && (
+        <ErrorBanner error={reassign.error} testid={`clarify-handler-error-${questionId}`} />
       )}
-    </div>
+    </>
   )
 }

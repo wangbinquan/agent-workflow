@@ -907,7 +907,7 @@ function RoundAnswerBlock({
   const askingNodeName =
     round === undefined
       ? null
-      : (resolveNodeNameFromSnapshot(task.data?.workflowSnapshot, round.askingNodeId) ??
+      : (resolveNodeNameFromSnapshot(task.data?.workflowSnapshot, round.askingNodeId, t) ??
         round.askingNodeId)
   const header =
     round === undefined

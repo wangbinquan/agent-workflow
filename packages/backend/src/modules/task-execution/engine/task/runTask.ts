@@ -16,6 +16,7 @@ import {
 } from '../../domain/executionScope'
 import { DW_ORCHESTRATOR_NODE_ID } from '../../domain/dynamicWorkflowOrchestrator'
 import { exactOwnerMatches } from '../../domain/ownership'
+import { isTurnEngineTaskSubject } from '../../domain/taskSubject'
 import { taskEngineOutcomeFromScope, type TaskScopeOutcome } from '../../domain/taskEngine'
 import { resolveTaskEngineSelection } from '../../domain/taskEngineSelection'
 import { buildScopeUpstreams, findScopeCycle } from '../scope/dagGraph'
@@ -157,10 +158,14 @@ export async function runTask<Admission>(ports: TaskRunPorts<Admission>): Promis
   // RFC-333 T7: a manual question may have been created while this task was
   // pending/failed/interrupted. The exact owner consumes its durable park
   // obligation immediately after claim, before any new node work can start.
+  // Not for a question that cannot be dispatched yet, because its node still
+  // owes another question its rerun (`dueOnly`): the rerun goes first, and the
+  // check at the end of this pass stops the task for the question.
   const initialManualPark = await ports.persistence.humanGateLifecycle.settleManualQuestionParks({
     taskId,
     ...(ports.execution === undefined ? {} : { token: ports.execution.token }),
     now: Date.now(),
+    dueOnly: true,
   })
   if (initialManualPark.parked) {
     log.info('task parked for a durable manual question before drive', { taskId })
@@ -379,5 +384,9 @@ export async function runTask<Admission>(ports: TaskRunPorts<Admission>): Promis
     })
   }
 
-  await settleTaskScopeOutcome(ports, result)
+  await settleTaskScopeOutcome(
+    ports,
+    result,
+    isTurnEngineTaskSubject(task.subject, task.workgroupConfig?.launch.mode),
+  )
 }

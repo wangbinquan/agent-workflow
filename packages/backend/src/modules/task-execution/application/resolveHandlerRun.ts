@@ -3,9 +3,13 @@ import {
   type ResolveHandlerInput,
   type HandlerRunView,
 } from '@agent-workflow/shared'
+import { isGateRun } from '../domain/nodeRunRole'
 import { createRunHistorySnapshot, type RunHistoryReader } from './runHistory'
 
-/** Clarify windows require a persisted sequence anchor and stop at the next trigger. */
+/**
+ * Clarify windows require a persisted sequence anchor and stop at the next trigger. A gate's run is none of the node's:
+ * read as its newest one, it would keep an answered question open, and nothing could be sent to the node.
+ */
 export async function resolveHandlerRunHistory(
   selection: RunHistoryReader,
   taskId: string,
@@ -17,7 +21,9 @@ export async function resolveHandlerRunHistory(
   const family = {
     nodeId: input.effectiveTargetNodeId,
     iteration: input.iteration,
-    runIds: input.runs.filter((row) => row.loopIter === input.loopIter).map((row) => row.id),
+    runIds: input.runs
+      .filter((row) => row.loopIter === input.loopIter && !isGateRun(row))
+      .map((row) => row.id),
     ...(input.shardKey === undefined ? {} : { shardKey: input.shardKey }),
   }
   const triggerCauses = new Set<string>(NEW_CLARIFY_TRIGGER_CAUSES)
