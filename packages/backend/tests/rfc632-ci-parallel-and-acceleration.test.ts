@@ -885,8 +885,8 @@ describe('RFC-632 Track B1 — ci-timings.yml fail-closed zero-artifact verifica
       jobs: { name: string; conclusion: string }[]
       artifacts?: readonly string[]
     },
-    /** With a limit of its own, a script that was stopped fails as that, not as an exit status 1. */
-    limitMs?: number,
+    /** A script that was stopped fails as that; as an exit status 1 it would pass for a refusal. */
+    limitMs = 10_000,
   ) {
     const dir = mkdtempSync(join(tmpdir(), 'aw-rfc632-ci-timings-'))
     const ghBin = join(dir, 'gh')
@@ -938,12 +938,9 @@ exit 1
           SOURCE_EVENT: 'push',
         },
         encoding: 'utf8',
-        timeout: limitMs ?? 10_000,
+        timeout: limitMs,
       })
-      if (
-        limitMs !== undefined &&
-        (res.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT'
-      )
+      if ((res.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT')
         throw new Error(
           `the inspect script did not finish within ${limitMs / 1000} s; so far it printed: ${res.stdout}${res.stderr}`,
         )
@@ -960,7 +957,99 @@ exit 1
     }
   }
 
-  test('classifies verified docs-only and frontend-test-only zero-artifact runs and fails closed on unexpected zero-artifact runs', () => {
+  // One run of the script starts close to thirty `grep` and `jq` processes. The nineteen runs below used to be one case,
+  // which took 13 to 14 s on a busy macOS machine and turned red at its 15 s limit (2026-12-25). Now each kind of
+  // judgement has a case of its own, with five runs at most.
+  const frontendTestOnlyJobs = [
+    { name: 'Classify CI verification tier', conclusion: 'success' },
+    { name: 'Docs fast gate (links + doc contract tests)', conclusion: 'skipped' },
+    {
+      name: 'Full CI / Lint + Typecheck + Format + Shared + system mock tests',
+      conclusion: 'success',
+    },
+    { name: 'Full CI / Backend frontend-contract tests (ubuntu-latest)', conclusion: 'success' },
+    { name: 'Full CI / Backend tests (real PostgreSQL)', conclusion: 'skipped' },
+    {
+      name: 'Full CI / Build production binary + e2e artifact (smoke) (ubuntu-24.04)',
+      conclusion: 'skipped',
+    },
+    {
+      name: 'Full CI / Build production binary + e2e artifact (smoke) (macos-latest)',
+      conclusion: 'skipped',
+    },
+    {
+      name: 'Full CI / Build production binary + e2e artifact (smoke) (windows-latest)',
+      conclusion: 'skipped',
+    },
+    { name: 'Full CI / Playwright e2e (ubuntu-24.04 shard 1/4)', conclusion: 'skipped' },
+    { name: 'Full CI / Playwright e2e (macos-latest shard 1/2)', conclusion: 'skipped' },
+    { name: 'Full CI / Playwright e2e (windows-latest shard 1/2)', conclusion: 'skipped' },
+    { name: 'CI required', conclusion: 'success' },
+  ]
+  const targetedBackendJobs = [
+    { name: 'Classify CI verification tier', conclusion: 'success' },
+    { name: 'Docs fast gate (links + doc contract tests)', conclusion: 'skipped' },
+    { name: 'Full CI / Backend targeted tests (ubuntu-latest)', conclusion: 'success' },
+    { name: 'Full CI / Backend tests (real PostgreSQL)', conclusion: 'skipped' },
+    { name: 'Full CI / build-binary', conclusion: 'skipped' },
+    { name: 'Full CI / build-binary-macos', conclusion: 'skipped' },
+    { name: 'Full CI / build-binary-windows', conclusion: 'skipped' },
+    { name: 'Full CI / e2e', conclusion: 'skipped' },
+    { name: 'Full CI / e2e-macos', conclusion: 'skipped' },
+    { name: 'Full CI / e2e-windows', conclusion: 'skipped' },
+    { name: 'CI required', conclusion: 'success' },
+  ]
+  // 2e. The same kind of run as GitHub really lists it. A matrix job skipped by its job-level
+  //     `if` is listed once, under its unexpanded name, so the macOS and Windows jobs of a
+  //     Linux-only run carry no OS name at all. Case 2d names them by job id, which the hosted
+  //     API never returns for such a run: on CI run 46913172325 (2026-12-02, the first hosted
+  //     pure-frontend run) the refresh counted no cross-OS job, took the eight-shard branch and
+  //     failed on "Expected all 8 E2E timing artifacts" (CI timing refresh run 46914422530).
+  //     The names and artifact names below are that run's, copied from the jobs API.
+  const skippedE2eMatrix =
+    'Full CI / Playwright e2e (${{ matrix.os }} shard ${{ matrix.shard }}/${{ matrix.shards }})'
+  const skippedBuildMatrix =
+    'Full CI / Build production binary + e2e artifact (smoke) (${{ matrix.os }})'
+  const hostedLinuxOnlyJobs = [
+    { name: 'Classify CI verification tier', conclusion: 'success' },
+    { name: 'Docs fast gate (links + doc contract tests)', conclusion: 'skipped' },
+    {
+      name: 'Full CI / Backend migration tests (${{ matrix.os }} shard ${{ matrix.shard }}/${{ matrix.shards }})',
+      conclusion: 'skipped',
+    },
+    { name: 'Full CI / Backend targeted tests (ubuntu-latest)', conclusion: 'skipped' },
+    { name: 'Full CI / Backend tests (real PostgreSQL)', conclusion: 'skipped' },
+    { name: skippedBuildMatrix, conclusion: 'skipped' },
+    { name: skippedBuildMatrix, conclusion: 'skipped' },
+    { name: 'Full CI / Frontend targeted tests (ubuntu-latest)', conclusion: 'skipped' },
+    { name: skippedE2eMatrix, conclusion: 'skipped' },
+    { name: skippedE2eMatrix, conclusion: 'skipped' },
+    { name: 'Full CI / Backend frontend-contract tests (ubuntu-latest)', conclusion: 'success' },
+    {
+      name: 'Full CI / Build production binary + e2e artifact (smoke) (ubuntu-24.04)',
+      conclusion: 'success',
+    },
+    { name: 'Full CI / Frontend tests (ubuntu-latest shard 1/2)', conclusion: 'success' },
+    { name: 'Full CI / Frontend tests (ubuntu-latest shard 2/2)', conclusion: 'success' },
+    {
+      name: 'Full CI / Lint + Typecheck + Format + Shared + system mock tests',
+      conclusion: 'success',
+    },
+    { name: 'Full CI / Playwright e2e (ubuntu-24.04 shard 1/4)', conclusion: 'success' },
+    { name: 'Full CI / Playwright e2e (ubuntu-24.04 shard 2/4)', conclusion: 'success' },
+    { name: 'Full CI / Playwright e2e (ubuntu-24.04 shard 3/4)', conclusion: 'success' },
+    { name: 'Full CI / Playwright e2e (ubuntu-24.04 shard 4/4)', conclusion: 'success' },
+    { name: 'Full CI / Static checks (perf + scans + design links)', conclusion: 'success' },
+    { name: 'CI required', conclusion: 'success' },
+  ]
+  const hostedLinuxArtifacts = [
+    'e2e-test-timings-Linux-1',
+    'e2e-test-timings-Linux-2',
+    'e2e-test-timings-Linux-3',
+    'e2e-test-timings-Linux-4',
+  ]
+
+  test('classifies verified docs-only, frontend-test-only and snapshot-only runs', () => {
     expect(inspectScript).toContain('skip-frontend-test-only')
 
     // 1. Verified docs-only run -> skip-docs-only.
@@ -975,32 +1064,6 @@ exit 1
     expect(docsOnly.mode).toBe('skip-docs-only')
 
     // 2. Verified frontend-test-only run -> skip-frontend-test-only.
-    const frontendTestOnlyJobs = [
-      { name: 'Classify CI verification tier', conclusion: 'success' },
-      { name: 'Docs fast gate (links + doc contract tests)', conclusion: 'skipped' },
-      {
-        name: 'Full CI / Lint + Typecheck + Format + Shared + system mock tests',
-        conclusion: 'success',
-      },
-      { name: 'Full CI / Backend frontend-contract tests (ubuntu-latest)', conclusion: 'success' },
-      { name: 'Full CI / Backend tests (real PostgreSQL)', conclusion: 'skipped' },
-      {
-        name: 'Full CI / Build production binary + e2e artifact (smoke) (ubuntu-24.04)',
-        conclusion: 'skipped',
-      },
-      {
-        name: 'Full CI / Build production binary + e2e artifact (smoke) (macos-latest)',
-        conclusion: 'skipped',
-      },
-      {
-        name: 'Full CI / Build production binary + e2e artifact (smoke) (windows-latest)',
-        conclusion: 'skipped',
-      },
-      { name: 'Full CI / Playwright e2e (ubuntu-24.04 shard 1/4)', conclusion: 'skipped' },
-      { name: 'Full CI / Playwright e2e (macos-latest shard 1/2)', conclusion: 'skipped' },
-      { name: 'Full CI / Playwright e2e (windows-latest shard 1/2)', conclusion: 'skipped' },
-      { name: 'CI required', conclusion: 'success' },
-    ]
     const frontendTestOnly = runInspectScript({ jobs: frontendTestOnlyJobs })
     expect(frontendTestOnly.status, frontendTestOnly.stdout + frontendTestOnly.stderr).toBe(0)
     expect(frontendTestOnly.mode).toBe('skip-frontend-test-only')
@@ -1014,22 +1077,11 @@ exit 1
     const visualSnapshotOnly = runInspectScript({ jobs: visualSnapshotOnlyJobs })
     expect(visualSnapshotOnly.status, visualSnapshotOnly.stdout + visualSnapshotOnly.stderr).toBe(0)
     expect(visualSnapshotOnly.mode).toBe('skip-frontend-test-only')
+  }, 15_000)
 
+  test('classifies verified targeted test-only runs, with and without a macOS job', () => {
     // 2c. RFC-635: Verified targeted-test-only run (backend or frontend targeted job succeeded,
     //     all full backend shards + PG + E2E/build skipped) -> skip-targeted-test-only.
-    const targetedBackendJobs = [
-      { name: 'Classify CI verification tier', conclusion: 'success' },
-      { name: 'Docs fast gate (links + doc contract tests)', conclusion: 'skipped' },
-      { name: 'Full CI / Backend targeted tests (ubuntu-latest)', conclusion: 'success' },
-      { name: 'Full CI / Backend tests (real PostgreSQL)', conclusion: 'skipped' },
-      { name: 'Full CI / build-binary', conclusion: 'skipped' },
-      { name: 'Full CI / build-binary-macos', conclusion: 'skipped' },
-      { name: 'Full CI / build-binary-windows', conclusion: 'skipped' },
-      { name: 'Full CI / e2e', conclusion: 'skipped' },
-      { name: 'Full CI / e2e-macos', conclusion: 'skipped' },
-      { name: 'Full CI / e2e-windows', conclusion: 'skipped' },
-      { name: 'CI required', conclusion: 'success' },
-    ]
     const targetedBackendOnly = runInspectScript({ jobs: targetedBackendJobs })
     expect(
       targetedBackendOnly.status,
@@ -1037,6 +1089,20 @@ exit 1
     ).toBe(0)
     expect(targetedBackendOnly.mode).toBe('skip-targeted-test-only')
 
+    // 2f. RFC-690 P0-6: 13-job merged-macOS topology (5 skipped E2E/build jobs total, 3 cross-OS jobs)
+    //     classifies both skip-targeted-test-only and e2e-linux-only-ci cleanly while still accepting historical 14-job runs above.
+    const mergedMacosTargetedJobs = targetedBackendJobs.filter(
+      (j) => j.name !== 'Full CI / build-binary-macos',
+    )
+    const mergedMacosTargeted = runInspectScript({ jobs: mergedMacosTargetedJobs })
+    expect(
+      mergedMacosTargeted.status,
+      mergedMacosTargeted.stdout + mergedMacosTargeted.stderr,
+    ).toBe(0)
+    expect(mergedMacosTargeted.mode).toBe('skip-targeted-test-only')
+  }, 15_000)
+
+  test('classifies verified Linux-only e2e runs, also as GitHub lists them', () => {
     // 2d. RFC-635: Verified frontend-only E2E run (4 Linux E2E shards succeeded, cross-OS build+E2E skipped)
     //     selects e2e-linux-only-ci so macOS/Windows timings are preserved from --merge-base.
     const linuxOnlyE2eJobs = [
@@ -1069,55 +1135,6 @@ exit 1
     expect(linuxOnlyE2e.status, linuxOnlyE2e.stdout + linuxOnlyE2e.stderr).toBe(0)
     expect(linuxOnlyE2e.mode).toBe('e2e-linux-only-ci')
 
-    // 2e. The same kind of run as GitHub really lists it. A matrix job skipped by its job-level
-    //     `if` is listed once, under its unexpanded name, so the macOS and Windows jobs of a
-    //     Linux-only run carry no OS name at all. Case 2d names them by job id, which the hosted
-    //     API never returns for such a run: on CI run 46913172325 (2026-12-02, the first hosted
-    //     pure-frontend run) the refresh counted no cross-OS job, took the eight-shard branch and
-    //     failed on "Expected all 8 E2E timing artifacts" (CI timing refresh run 46914422530).
-    //     The names and artifact names below are that run's, copied from the jobs API.
-    const skippedE2eMatrix =
-      'Full CI / Playwright e2e (${{ matrix.os }} shard ${{ matrix.shard }}/${{ matrix.shards }})'
-    const skippedBuildMatrix =
-      'Full CI / Build production binary + e2e artifact (smoke) (${{ matrix.os }})'
-    const hostedLinuxOnlyJobs = [
-      { name: 'Classify CI verification tier', conclusion: 'success' },
-      { name: 'Docs fast gate (links + doc contract tests)', conclusion: 'skipped' },
-      {
-        name: 'Full CI / Backend migration tests (${{ matrix.os }} shard ${{ matrix.shard }}/${{ matrix.shards }})',
-        conclusion: 'skipped',
-      },
-      { name: 'Full CI / Backend targeted tests (ubuntu-latest)', conclusion: 'skipped' },
-      { name: 'Full CI / Backend tests (real PostgreSQL)', conclusion: 'skipped' },
-      { name: skippedBuildMatrix, conclusion: 'skipped' },
-      { name: skippedBuildMatrix, conclusion: 'skipped' },
-      { name: 'Full CI / Frontend targeted tests (ubuntu-latest)', conclusion: 'skipped' },
-      { name: skippedE2eMatrix, conclusion: 'skipped' },
-      { name: skippedE2eMatrix, conclusion: 'skipped' },
-      { name: 'Full CI / Backend frontend-contract tests (ubuntu-latest)', conclusion: 'success' },
-      {
-        name: 'Full CI / Build production binary + e2e artifact (smoke) (ubuntu-24.04)',
-        conclusion: 'success',
-      },
-      { name: 'Full CI / Frontend tests (ubuntu-latest shard 1/2)', conclusion: 'success' },
-      { name: 'Full CI / Frontend tests (ubuntu-latest shard 2/2)', conclusion: 'success' },
-      {
-        name: 'Full CI / Lint + Typecheck + Format + Shared + system mock tests',
-        conclusion: 'success',
-      },
-      { name: 'Full CI / Playwright e2e (ubuntu-24.04 shard 1/4)', conclusion: 'success' },
-      { name: 'Full CI / Playwright e2e (ubuntu-24.04 shard 2/4)', conclusion: 'success' },
-      { name: 'Full CI / Playwright e2e (ubuntu-24.04 shard 3/4)', conclusion: 'success' },
-      { name: 'Full CI / Playwright e2e (ubuntu-24.04 shard 4/4)', conclusion: 'success' },
-      { name: 'Full CI / Static checks (perf + scans + design links)', conclusion: 'success' },
-      { name: 'CI required', conclusion: 'success' },
-    ]
-    const hostedLinuxArtifacts = [
-      'e2e-test-timings-Linux-1',
-      'e2e-test-timings-Linux-2',
-      'e2e-test-timings-Linux-3',
-      'e2e-test-timings-Linux-4',
-    ]
     const hostedLinuxOnly = runInspectScript({
       artifacts: hostedLinuxArtifacts,
       jobs: hostedLinuxOnlyJobs,
@@ -1125,6 +1142,22 @@ exit 1
     expect(hostedLinuxOnly.status, hostedLinuxOnly.stdout + hostedLinuxOnly.stderr).toBe(0)
     expect(hostedLinuxOnly.mode).toBe('e2e-linux-only-ci')
 
+    // 2f. RFC-690 P0-6: the same without the macOS build, 13 jobs instead of 14.
+    const mergedMacosLinuxOnlyJobs = hostedLinuxOnlyJobs.filter(
+      (job, index) => !(job.name === skippedBuildMatrix && index === 5),
+    )
+    const mergedMacosLinuxOnly = runInspectScript({
+      artifacts: hostedLinuxArtifacts,
+      jobs: mergedMacosLinuxOnlyJobs,
+    })
+    expect(
+      mergedMacosLinuxOnly.status,
+      mergedMacosLinuxOnly.stdout + mergedMacosLinuxOnly.stderr,
+    ).toBe(0)
+    expect(mergedMacosLinuxOnly.mode).toBe('e2e-linux-only-ci')
+  }, 15_000)
+
+  test('a run that is no verified Linux-only one is asked for the timings of every platform', () => {
     // A cross-OS job that did run keeps the run out of the Linux-only branch, also when the
     // other cross-OS jobs are listed as skipped placeholders: the collector then asks for the
     // artifacts of every platform and fails closed on the missing ones.
@@ -1151,32 +1184,9 @@ exit 1
     })
     expect(missingCrossOsJobs.status, missingCrossOsJobs.stdout + missingCrossOsJobs.stderr).toBe(0)
     expect(missingCrossOsJobs.mode).toBe('e2e-only-ci')
+  }, 15_000)
 
-    // 2f. RFC-690 P0-6: 13-job merged-macOS topology (5 skipped E2E/build jobs total, 3 cross-OS jobs)
-    //     classifies both skip-targeted-test-only and e2e-linux-only-ci cleanly while still accepting historical 14-job runs above.
-    const mergedMacosTargetedJobs = targetedBackendJobs.filter(
-      (j) => j.name !== 'Full CI / build-binary-macos',
-    )
-    const mergedMacosTargeted = runInspectScript({ jobs: mergedMacosTargetedJobs })
-    expect(
-      mergedMacosTargeted.status,
-      mergedMacosTargeted.stdout + mergedMacosTargeted.stderr,
-    ).toBe(0)
-    expect(mergedMacosTargeted.mode).toBe('skip-targeted-test-only')
-
-    const mergedMacosLinuxOnlyJobs = hostedLinuxOnlyJobs.filter(
-      (job, index) => !(job.name === skippedBuildMatrix && index === 5),
-    )
-    const mergedMacosLinuxOnly = runInspectScript({
-      artifacts: hostedLinuxArtifacts,
-      jobs: mergedMacosLinuxOnlyJobs,
-    })
-    expect(
-      mergedMacosLinuxOnly.status,
-      mergedMacosLinuxOnly.stdout + mergedMacosLinuxOnly.stderr,
-    ).toBe(0)
-    expect(mergedMacosLinuxOnly.mode).toBe('e2e-linux-only-ci')
-
+  test('fails closed on unexpected zero-artifact runs', () => {
     // 3. Unexpected zero-artifact runs MUST fail closed (exit non-zero).
     const brokenCases: readonly [string, { name: string; conclusion: string }[]][] = [
       ['zero jobs at all', [{ name: 'Classify CI verification tier', conclusion: 'success' }]],
@@ -1214,8 +1224,12 @@ exit 1
     for (const [label, jobs] of brokenCases) {
       const res = runInspectScript({ jobs })
       expect(res.status, `${label}: expected non-zero exit`).not.toBe(0)
+      // For this reason, not because something the script needs is missing.
+      expect(res.stdout, label).toContain('has 0 artifacts without verified docs-only')
     }
+  }, 15_000)
 
+  test('reads the frontend timings of both shards and fails closed on one of them', () => {
     // 4. RFC-696 T1e: frontend-only full Vitest run (2/2 frontend-test-timings-*) classifies as
     //    `frontend-only-ci` + `has_frontend_timings=true`, while partial frontend artifacts fail closed.
     const frontendFullJobs = [
@@ -1235,12 +1249,18 @@ exit 1
       jobs: frontendFullJobs,
     })
     expect(partialFrontendOnly.status).not.toBe(0)
+    expect(partialFrontendOnly.stdout).toContain(
+      'Inconsistent frontend-only CI timing artifacts on run 12345 (frontend_count=1,',
+    )
 
     const partialFrontendMixed = runInspectScript({
       artifacts: [...hostedLinuxArtifacts, 'frontend-test-timings-1'],
       jobs: hostedLinuxOnlyJobs,
     })
     expect(partialFrontendMixed.status).not.toBe(0)
+    expect(partialFrontendMixed.stdout).toContain(
+      'Incomplete frontend timing artifacts on run 12345 (frontend=1,',
+    )
 
     const fullFrontendMixed = runInspectScript({
       artifacts: [...hostedLinuxArtifacts, 'frontend-test-timings-1', 'frontend-test-timings-2'],
@@ -1251,8 +1271,8 @@ exit 1
   }, 15_000)
 
   // RFC-742: macOS left the main CI, so four build / E2E jobs remain, two of them on Windows. Their
-  // names are taken from ci-work.yml itself. The older shapes stay in the test above: a run from
-  // before the change must still be read.
+  // names are taken from ci-work.yml itself. The older shapes stay in the cases above: a run
+  // from before the change must still be read.
   // Each of the ten scripts starts many short programs and took up to 7 s on a loaded machine. It gets
   // 30 s, and the case outlasts all ten: a slow one then fails by name, not as a wrong classification.
   test('RFC-742: a main CI run without a macOS job is recognised, and one job fewer is not', () => {
