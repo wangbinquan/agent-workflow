@@ -62,24 +62,6 @@ export interface Resources {
     percent: string
     indeterminate: string
   }
-  // RFC-307 — rendering a capability's stage sequence as a flow.
-  capabilityFlow: {
-    kind: { program: string; script: string; ai: string; invoke: string }
-    parallel: string
-    agentSlot: string
-    scriptSlot: string
-    invokes: string
-    noContract: string
-    noContractHint: string
-    staleContract: string
-    empty: string
-    loading: string
-    requires: string
-    produces: string
-    terminal: string
-    injectable: string
-    injectableNone: string
-  }
   intent: {
     title: string
     description: string
@@ -1998,25 +1980,6 @@ export interface Resources {
       slots: string
       backToList: string
       detailSubtitle: string
-    }
-    upstream: {
-      title: string
-      from: string
-      state: {
-        current: string
-        'update-available': string
-        conflicted: string
-        orphaned: string
-      }
-      action: {
-        'take-upstream': string
-        'keep-local': string
-        conflict: string
-      }
-      noBase: string
-      merge_one: string
-      merge_other: string
-      merged: string
     }
     launch: {
       title: string
@@ -6952,24 +6915,6 @@ export const zhCN: Resources = {
     percent: '{{percent}}%',
     indeterminate: '进行中',
   },
-  capabilityFlow: {
-    kind: { program: '程序步', script: '脚本步', ai: 'AI 步', invoke: '子序列' },
-    parallel: '并行分片',
-    agentSlot: '代理槽位：{{slot}}',
-    scriptSlot: '脚本槽位：{{slot}}',
-    invokes: '内联执行 {{capability}}',
-    noContract: '这条能力不由阶段序列驱动',
-    noContractHint: '它是常驻的监视循环，负责发现该做事的时机并派发轮次，本身没有固定步骤。',
-    staleContract:
-      '这一轮跑的是第 {{ran}} 版合同，当前是第 {{current}} 版——图按当前版绘制，两者可能不一致。',
-    empty: '先选一条能力，即可查看它的完整流程。',
-    loading: '正在载入流程…',
-    requires: '读取',
-    produces: '产出',
-    terminal: '流程在此结束',
-    injectable: '此处的钩子可回传：{{keys}}',
-    injectableNone: '此处的钩子不能回传数据，只能读写工作树或中止。',
-  },
   intent: {
     title: '意图构建',
     description: '用自然语言描述目标，AI 生成/修改工作流、工作组、代理与技能，确认后落库。',
@@ -9200,27 +9145,6 @@ export const zhCN: Resources = {
       slots: 'agent：{{pairs}}',
       backToList: '全部模板',
       detailSubtitle: '这份模板一步步跑些什么',
-    },
-    // RFC-309 T16 —— 一份复制品与它的来源之间是什么关系。
-    upstream: {
-      title: '来自哪里',
-      from: '复制自「{{name}}」',
-      state: {
-        current: '已是最新',
-        'update-available': '有更新',
-        conflicted: '需要你决定',
-        orphaned: '来源已删除',
-      },
-      action: {
-        'take-upstream': '对方改了',
-        'keep-local': '你改了',
-        conflict: '双方都改了',
-      },
-      noBase:
-        '这份复制品早于变更追踪，平台无从判断某个字段是谁改的。因此所有差异都按「需要你决定」呈现，不会自动合并任何内容。',
-      merge_one: '合入你没有改过的 {{count}} 处',
-      merge_other: '合入你没有改过的 {{count}} 处',
-      merged: '合入 {{applied}} 处，保留你自己的 {{kept}} 处，还剩 {{conflicted}} 处等你决定。',
     },
     // RFC-309 T23 —— 用这份模板发起一轮。
     launch: {

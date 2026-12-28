@@ -4,7 +4,6 @@ import {
   seedEmptyCodeHistory,
   type HistoryFixtureInsert,
 } from './helpers/legacyCapabilitySeed'
-import { createAgentExecutionQueries } from './helpers/executionResourceQueries'
 // RFC-304 T58 — the metrics a team decides with, and the number they don't get.
 //
 // This projection deliberately does NOT produce an adoption rate. The whole
@@ -31,7 +30,6 @@ import {
   DEFAULT_METRICS_WINDOW_MS,
 } from '../src/modules/development-automation/application/code-history/codeMetricsQuery'
 import { composeCodeHistoryQueries } from '../src/modules/development-automation/composition/codeHistoryQueries'
-import { composeCodeHistoryCodeHostPorts } from '@/bootstrap/codeHistoryCodeHost'
 import { mountCodeRoutes } from '../src/modules/development-automation/composition'
 import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
 import { errorHandler } from '../src/platform/http/errorResponse'
@@ -258,15 +256,7 @@ describeEachProvider('RFC-304 T58 — the metrics route', (harness) => {
     }
     app.use('*', injectActor)
     app.onError(errorHandler)
-    mountCodeRoutes(
-      app,
-      composeCodeHistoryQueries(
-        db,
-        createAgentExecutionQueries(db),
-        await preparedHistoryFixtureReader(db),
-        composeCodeHistoryCodeHostPorts(db),
-      ),
-    )
+    mountCodeRoutes(app, composeCodeHistoryQueries(db, await preparedHistoryFixtureReader(db)))
     return app
   }
 

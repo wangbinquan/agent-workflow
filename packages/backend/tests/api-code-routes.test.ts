@@ -12,11 +12,95 @@ import { describe, expect, test } from 'bun:test'
 import type { Hono } from 'hono'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import { tablesOf } from '@/platform/persistence/sessionTables'
+import { insertOne } from '@/platform/persistence/singleInsert'
+import { agentFixture } from './helpers/model'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 
 const TOKEN = 'a'.repeat(64)
 
 const auth = { authorization: `Bearer ${TOKEN}` }
+
+const REPO = 'group/project'
+const NOW = 1_700_000_000_000
+
+async function seedCell(
+  db: PersistenceDb,
+  input: { capability: string; templateId: string | null; enabled: boolean },
+): Promise<void> {
+  const { repoCapabilityConfig } = tablesOf(db)
+  await insertOne(db, repoCapabilityConfig, {
+    id: `cell-${input.capability}`,
+    repoId: REPO,
+    ...input,
+    createdAt: NOW,
+    updatedAt: NOW,
+  })
+}
+
+/** A `mr-review` cell with everything it once needed: endpoint, connection, repository, trigger, template and agent. */
+async function seedCompleteCell(db: PersistenceDb): Promise<void> {
+  const {
+    webhookEndpoints,
+    codeHostConnections,
+    cachedRepos,
+    webhookTriggers,
+    capabilityTemplates,
+  } = tablesOf(db)
+  await insertOne(db, webhookEndpoints, {
+    id: 'ep-gitlab',
+    name: 'gl',
+    provider: 'gitlab',
+    urlToken: 'aw_whk_api_code_routes',
+    secretEnc: 'sealed',
+    enabled: true,
+  })
+  await insertOne(db, codeHostConnections, {
+    provider: 'gitlab',
+    baseUrl: 'https://gitlab.example.com/api/v4',
+    repositoryUrlPrefixesJson: JSON.stringify(['https://gitlab.example.com/']),
+    tokenEnc: 'sealed',
+    tokenHint: 'abcd',
+    connectionGeneration: 'gen-gitlab',
+    updatedAt: NOW,
+  })
+  await insertOne(db, cachedRepos, {
+    id: REPO,
+    urlHash: 'aabbccdd',
+    urlRedacted: 'https://gitlab.example.com/group/project.git',
+    localPath: '/tmp/repos/project',
+    lastFetchedAt: NOW,
+    createdAt: NOW,
+  })
+  await agentFixture(db, {
+    id: 'agent-reviewer',
+    name: 'agent-reviewer',
+    bodyMd: 'x',
+    createdAt: NOW,
+    updatedAt: NOW,
+  })
+  await insertOne(db, capabilityTemplates, {
+    id: 'tpl-review',
+    name: 'tpl-review',
+    capability: 'mr-review',
+    agentBySlotJson: JSON.stringify({ reviewer: 'agent-reviewer' }),
+    createdAt: NOW,
+    updatedAt: NOW,
+  })
+  await insertOne(db, webhookTriggers, {
+    id: 'tr-review',
+    name: 'tr-review',
+    endpointId: 'ep-gitlab',
+    ownerUserId: 'u1',
+    repoScope: JSON.stringify({ kind: 'paths', paths: [REPO] }),
+    eventTypes: JSON.stringify(['mr_opened']),
+    launchKind: 'code-round',
+    launchRefId: 'mr-review',
+    launchPayload: JSON.stringify({ capability: 'mr-review' }),
+    autoRegisterRepos: false,
+  })
+  await seedCell(db, { capability: 'mr-review', templateId: 'tpl-review', enabled: true })
+}
 
 describe('RFC-304 — reading the capability matrix', () => {
   registerProviderApplication((buildApp) => {
@@ -35,6 +119,65 @@ describe('RFC-304 — reading the capability matrix', () => {
       const { app } = await buildApp()
       const res = await app.request('/api/code/matrix/group%2Fproject')
       expect(res.status).toBe(401)
+    })
+  })
+
+  // RFC-741: the seeds stay in this file and nothing here composes the query, so the same case runs on the code before
+  // the change, where the complete cell answers `ready` and the switched-off one `disabled`.
+  registerProviderApplication((buildApp) => {
+    test('a complete cell and a switched-off one both answer retired, in exactly seven fields', async () => {
+      const { app, db } = await buildApp()
+      await seedCompleteCell(db)
+      await seedCell(db, { capability: 'ci-fix', templateId: null, enabled: false })
+      const res = await app.request('/api/code/matrix/group%2Fproject', { headers: auth })
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({
+        rows: [
+          {
+            repoId: REPO,
+            capability: 'ci-fix',
+            enabled: false,
+            readiness: 'retired',
+            issues: [],
+            repairActions: [],
+            templateId: null,
+          },
+          {
+            repoId: REPO,
+            capability: 'mr-review',
+            enabled: true,
+            readiness: 'retired',
+            issues: [],
+            repairActions: [],
+            templateId: 'tpl-review',
+          },
+        ],
+      })
+    })
+  })
+
+  registerProviderApplication((buildApp) => {
+    test('the API documentation says the matrix is retired, not that it judges readiness or names repairs', async () => {
+      const { app } = await buildApp()
+      const res = await app.request('/api/docs/api', { headers: auth })
+      expect(res.status).toBe(200)
+      const { endpoints } = (await res.json()) as {
+        endpoints: { method: string; path: string; summary: string }[]
+      }
+      const [entry, ...others] = endpoints.filter(
+        (endpoint) => endpoint.path === '/api/code/matrix/:repoId',
+      )
+      expect(others).toEqual([])
+      expect(entry?.method).toBe('GET')
+      expect(entry?.summary).toContain('retired')
+      expect(entry?.summary).not.toContain('with readiness')
+      expect(entry?.summary).not.toContain('repair')
+      // AC-11: always `retired`, so none of the three old answers is named, not even beside the new one.
+      expect(entry?.summary).not.toMatch(/\b(?:ready|misconfigured|disabled)\b/)
+      // design §2.4: the draft's 124-character sentence widened every column of the REST table on the “API 文档” page at
+      // 1280 px; this one (93 characters, measured in English and Chinese) does not. Length stands in for the width,
+      // which only a browser can measure: before making the sentence longer, measure that page again.
+      expect(entry?.summary.length).toBeLessThanOrEqual(93)
     })
   })
 })

@@ -12,8 +12,6 @@ import {
   composeCodeHistoryQueries,
   type CodeHistoryQueries,
 } from '@/modules/development-automation/composition/codeHistoryQueries'
-import { composeCodeHistoryCodeHostPorts } from '@/bootstrap/codeHistoryCodeHost'
-import { createAgentExecutionQueries } from './helpers/executionResourceQueries'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
   seedEmptyCodeHistory,
@@ -98,12 +96,7 @@ function historyApp(history: CodeHistoryQueries) {
 
 describeEachProvider('RFC-395 history response parity', (h) => {
   const queries = async () =>
-    composeCodeHistoryQueries(
-      h.db,
-      createAgentExecutionQueries(h.db),
-      await preparedHistoryFixtureReader(h.db),
-      composeCodeHistoryCodeHostPorts(h.db),
-    )
+    composeCodeHistoryQueries(h.db, await preparedHistoryFixtureReader(h.db))
   beforeEach(async () => {
     useScopedRouteRegistry({ reset: true })
     await seedEmptyCodeHistory(h.db)
@@ -605,12 +598,7 @@ describeEachProvider('RFC-395 history response parity', (h) => {
     ).toBe('ci-fix')
   })
   test('current capability GETs remain current and do not need a history binding', async () => {
-    const unbound = composeCodeHistoryQueries(
-      h.db,
-      createAgentExecutionQueries(h.db),
-      createUnboundCodeHistoryReader(),
-      composeCodeHistoryCodeHostPorts(h.db),
-    )
+    const unbound = composeCodeHistoryQueries(h.db, createUnboundCodeHistoryReader())
     const server = historyApp(unbound)
     expect((await server.request('/api/code/matrix/unknown')).status).toBe(200)
     expect((await server.request('/api/code/capabilities')).status).toBe(200)
@@ -749,12 +737,7 @@ describeEachProvider('RFC-395 converter to HTTP epoch-1 parity', (target) => {
         const epoch1Db = (source.provider === 'sqlite'
           ? bindFrozenSqliteHandle(source.sqlite)
           : createFrozenPostgresqlClient(source.runtime)) as unknown as PersistenceDb
-        const current = composeCodeHistoryQueries(
-          target.db,
-          createAgentExecutionQueries(target.db),
-          createUnboundCodeHistoryReader(),
-          composeCodeHistoryCodeHostPorts(target.db),
-        )
+        const current = composeCodeHistoryQueries(target.db, createUnboundCodeHistoryReader())
         const oracleQueries = createEpoch1HistoryQueries(epoch1Db)
         const oracle = historyApp({ ...current, ...oracleQueries })
         const tiedContinuationPath = `/api/code/work-items?limit=1&cursor=${NOW}:z-item`
@@ -881,14 +864,7 @@ describeEachProvider('RFC-395 converter to HTTP epoch-1 parity', (target) => {
           }
           await seedEmptyCodeHistory(target.db, convertedSource)
           const queryReader = await preparedHistoryFixtureReader(target.db, convertedSource)
-          const converted = historyApp(
-            composeCodeHistoryQueries(
-              target.db,
-              createAgentExecutionQueries(target.db),
-              queryReader,
-              composeCodeHistoryCodeHostPorts(target.db),
-            ),
-          )
+          const converted = historyApp(composeCodeHistoryQueries(target.db, queryReader))
           for (const [i, path] of paths.entries()) {
             const response = await converted.request(path)
             expect(response.status).toBe(200)

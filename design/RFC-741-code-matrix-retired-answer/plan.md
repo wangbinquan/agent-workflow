@@ -52,8 +52,8 @@
 
 | 文件 | 改什么 |
 | --- | --- |
-| `BT/rfc359-w8-code-capability-read-conformance.test.ts` | 四条矩阵用例（:223-478）改期望值与查询次数，另加一条“不看表里存的旧状态”；组合参数（:41-55）；import :7、:21；头注释 :8-11。代码度量的用例只改参数 |
-| `BT/rfc304-code-queries.test.ts` | 两条就绪用例（:65-153）合成一条“都答已退役”；删 :181-196；顺序与隔离两条（:157-178）不改；头注释、工厂函数（:43-50）与不再使用的 import 一并清掉 |
+| `BT/rfc359-w8-code-capability-read-conformance.test.ts` | 四条矩阵用例（:223-478）改期望值与查询次数，数查询的一条另断言语句按能力名排序，另加一条“不看表里存的旧状态”；组合参数（:41-55）；import :7、:21；头注释 :8-11。代码度量的用例只改参数 |
+| `BT/rfc304-code-queries.test.ts` | 两条就绪用例（:65-153）合成一条“都答已退役”；删 :181-196；顺序与隔离两条（:157-178）的断言不改；另加“读取报错时用例原样报错”；头注释、工厂函数（:43-50）与不再使用的 import 一并清掉 |
 | `BT/rfc304-template-layers.test.ts` | 删 :12-16 与 :35 起的就绪用例；**保留** :18-27；头注释 |
 | `BT/rfc359-w4-b5a-adapters.test.ts` | 删端点与连接的读取（:160-189）和只为它而留的格子种子（:149-159）；import :25、解构 :148、头注释 :9-10、用例名 :105 |
 | `BT/api-code-routes.test.ts` | 现有两条不改；新增完整回答（一格条件齐全、一格关着，种子写在本文件里）与接口说明（从 `GET /api/docs/api` 取）两条 |
@@ -66,7 +66,7 @@
 | --- | --- |
 | `BT/rfc304-code-metrics.test.ts` | :7、:34、:263-268 |
 | `BT/rfc395-history-response-parity.test.ts` | :15-16、:101-106、:608-613、:752-757、:885-890 |
-| `BT/rfc349-code-history-composition.test.ts` | :196-205 改参数；删 import :2、:15；**:245-247 断言装配文件里必须有 `createAgentExecutionQueries(input.db)`，改为断言 `composeCodeHistoryQueries(input.db, input.codeHistory)`** |
+| `BT/rfc349-code-history-composition.test.ts` | :196-205 改参数；删 import :2、:15；**:245-247 断言装配文件里必须有 `createAgentExecutionQueries(input.db)`，改为断言用 `composeCodeHistoryQueries(input.db, input.codeHistory)` 生成 `codeHistoryQueries` 的整句，以及它只被原样交给路由**；另加“读表失败答 500”一条 |
 | `BT/rfc602-code-history-query-index.test.ts` | :11、:92-101 |
 | `BT/module-contract-code-capability.test.ts` | :8、:37-46、:305-317、:334-370 |
 
@@ -74,7 +74,7 @@
 
 ### 4.2 守卫与账本
 
-见 design §7 的第一张表，共七行。`scripts/ci/backend-shared-pool.ts` 由 `bun run sync:backend-pool` 写出，写完看差异：应当去掉五个文件，两个批池注释里的文件数（`:6`、`:1477`）跟着变；若改写的用例换了批池，也会体现在这里（推断）。
+见 design §7 的第一张表，共七行。`scripts/ci/backend-shared-pool.ts` 由 `bun run sync:backend-pool` 写出，写完看差异：应当去掉五个文件，两个批池注释里的文件数（`:6`、`:1477`）跟着变；若改写的用例换了批池，也会体现在这里。实施那天的差异只有这些：五个文件，两处文件数 799 → 797、1471 → 1468，没有用例换批池。`main` 几乎每天都有新的用例文件，上库时两处的数以那一笔提交的差异为准；不随日子变的是减多少：只读批池（`:6`）少两个，应用批池（`:1477`）少三个。
 工作树里有别人没入库的用例时加 `--tracked-only`（`scripts/sync-backend-shared-pool.ts:285`）。本 RFC 没有新的后端用例文件，不需要 `--include`。
 
 ### 4.3 文档
@@ -96,7 +96,7 @@
 
 1. 前端还有几份没有使用者的旧文案，例如 `code.readiness`、`code.attempts`、`code.metrics`。只搜过一次，没有逐个核对。
 2. 前端没有“到不了的文件”这道门。同一次扫描还发现别的目录有没人用的文件，如 `FE/components/TrendChart.tsx`、`FE/components/memory/MemoryScopedList.tsx`，没有逐个核对。
-3. 样式 `.mission-stage-board*`（`FE/styles.css:29423-29779` 之间）没有组件使用。只按类名搜过 `FE/` 与 `FT/`。
+3. 样式 `.mission-stage-board*`（在 `FE/styles.css`）没有组件使用。只按类名搜过 `FE/` 与 `FT/`。
 
 ### 4.4 发布说明
 

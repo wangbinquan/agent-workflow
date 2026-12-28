@@ -474,6 +474,20 @@ describeEachProvider('RFC-664 — the owners run the removed statements', (harne
     expect(none.statements[0]!.sql).toContain('development_mr_claims')
   })
 
+  // RFC-741 moved this here from the two files that read the URL for the capability matrix. The merge request view above
+  // is what still reads it.
+  test('the redacted URL of a repository that does not exist is null, like one without a URL', async () => {
+    const db = harness.db
+    const fixture = await seedFixture(db)
+    const repositories = createRepositoryIdentityQueries(db)
+    expect(await repositories.redactedUrl(fixture.repoId)).toBe(
+      await removed.mergeRequestUrl(db, fixture.repoId),
+    )
+    expect(await repositories.redactedUrl(fixture.repoId)).not.toBeNull()
+    expect(await repositories.redactedUrl(fixture.bareRepoId)).toBeNull()
+    expect(await repositories.redactedUrl('repository-that-never-was')).toBeNull()
+  })
+
   test('writes land as before; the saga reads back its own insert; the publication rolls back with an enclosing transaction', async () => {
     const db = harness.db
     const fixture = await seedFixture(db)

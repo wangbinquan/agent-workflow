@@ -95,10 +95,9 @@
 //     因此也不存在 `docs/dev-gotchas.md` §「`page.route` 两把锁」里那个 `route.fetch()` 竞态。
 //     `test.afterEach` 里仍然按定式 `unrouteAll({ behavior: 'wait' })` 收口，作为将来有人加注入
 //     时的既有护栏。
-//   * DE-45 的两条用例**不开浏览器**：`TemplateUpstreamPanel.tsx` 是全仓零调用方的组件
-//     （`grep -rn TemplateUpstreamPanel packages/ e2e/` 只命中它自己的定义），能力模板在
-//     今天的产品里**没有任何界面入口**，唯一的用户面是 HTTP API。照账本文案去写一条浏览器
-//     用例只能得到一条永远红的用例，所以这两条落在编译后 daemon 的接口面上，并在报告里点名。
+//   * DE-45 的两条用例**不开浏览器**：能力模板在今天的产品里**没有任何界面入口**，唯一的
+//     用户面是 HTTP API。照账本文案去写一条浏览器用例只能得到一条永远红的用例，所以这两条
+//     落在编译后 daemon 的接口面上，并在报告里点名。
 //   * 不用 `test.describe.configure({ mode: 'serial' })`：`playwright.config.ts` 的
 //     `fullyParallel` 已经是 false，同文件内本就按声明顺序串行；不加 serial 是为了让**某一条红
 //     不会把其余条目变成 `did not run`**，变异验证才归因得出来。每条用例的前置都自带，互不依赖。
@@ -1338,8 +1337,8 @@ test('RFC-319 DE-38: 指派按 scope 分组呈现、编辑钉住已发布修订�
 
 // ------------------------------------------------------------------------ DE-45
 //
-// 这两条**不开浏览器**：能力模板在今天的产品里没有任何界面入口——`TemplateUpstreamPanel.tsx`
-// 是全仓零调用方的组件，`/code/executors` 已在 RFC-323 里退成一条重定向。唯一的用户面是
+// 这两条**不开浏览器**：能力模板在今天的产品里没有任何界面入口，
+// `/code/executors` 已在 RFC-323 里退成一条重定向。唯一的用户面是
 // HTTP API（两条端点都是 `tokenAccess: 'allow'`，PAT 也打得到），所以断言落在编译后
 // daemon 的接口面上。详见文件头「执行模型」与最终报告里的产品缺陷登记。
 

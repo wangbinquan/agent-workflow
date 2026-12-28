@@ -4,24 +4,23 @@
 // inbound/http layer, so it reads the module's domain and application types
 // directly; the application root mounts it through the module's composition.
 //
-// Three endpoints, which is the whole minimal surface PR-5's page needs: read
-// the repository × capability matrix, flip one cell, and watch what the
-// platform has been doing.
+// Reads only. The capabilities were replaced by digital employees (RFC-310) and
+// the endpoint that switched a matrix cell went with them: what is left lists
+// each repository's stored cells, what the platform did, and what each
+// capability's stages were.
 //
 // ## Why `repos:*` rather than a new `code:*` permission
 //
-// Enabling a capability for a repository IS repository configuration, and the
-// permission catalogue is a closed set whose additions ripple through role
-// presets, i18n and the guards that check them. A new point would be justified
-// when `/code` grows its own resources (frameworks and bindings, which the
-// design already scopes to `scripts:author` and group leads); until then,
-// inventing one would mean every existing role needs re-granting to keep doing
-// what it can already do.
+// These reads tell what somebody configured for a repository and what the
+// platform did with it, so they sit behind `repos:read`. The permission catalogue
+// is a closed set whose additions ripple through role presets, i18n and the
+// guards that check them: a point of its own would mean re-granting every
+// existing role to keep reading what it can already read.
 //
-// The DEPARTMENT-layer surfaces are deliberately absent here. A framework
-// carries scripts that run as the daemon, and the design puts its write
-// permission behind `scripts:author` — so it does not get an endpoint in the
-// same file as a switch a repository owner may flip.
+// Nothing here writes. The switch a repository owner could flip is gone
+// (RFC-741 describes what its cells answer now), and the capability templates,
+// which may carry scripts, have their own endpoints and their own permissions in
+// `capabilityTemplateRoutes.ts`.
 
 import type { Hono } from 'hono'
 import type { CodeDeliveryChainQuery } from '../../application/code-history/codeMatrixQuery'
@@ -69,7 +68,8 @@ export function mountCodeRoutes(app: Hono, history: CodeHistoryRouteQueries): vo
       path: '/api/code/matrix/:repoId',
       permissions: ['repos:read'],
       tokenAccess: 'allow',
-      summary: 'Capability matrix for one repository, with readiness and its repairs',
+      summary:
+        'Cells of the retired capability matrix: readiness is `retired`; digital employees replaced it',
     },
     async (c) => c.json({ rows: await matrix.forRepo(c.req.param('repoId')) }),
   )
@@ -122,11 +122,12 @@ export function mountCodeRoutes(app: Hono, history: CodeHistoryRouteQueries): vo
   // RFC-304 T61 — the delivery chain, readable at last.
   //
   // The table has been written since T61 and nothing read it: an administrator
-  // asking "why did review stop on this repository?" had `readiness = ready`
-  // (the config is complete, which is not "anything ran") and a last-trigger
-  // time, which does not separate "the webhook was never sent" from "it arrived
-  // and routing dropped it" from "it is queued behind a merge-request lease".
-  // Those three have different fixes, so the answer was a guess.
+  // asking "why did review stop on this repository?" had the matrix (which
+  // described the configuration, never whether anything ran, and since RFC-741
+  // answers `retired` for every cell) and a last-trigger time, which does not
+  // separate "the webhook was never sent" from "it arrived and routing dropped
+  // it" from "it is queued behind a merge-request lease". Those three have
+  // different fixes, so the answer was a guess.
   //
   // One endpoint with three filters rather than three endpoints: they are three
   // questions about one table, and an operator moves between them while looking

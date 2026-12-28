@@ -168,8 +168,6 @@ export const BOOTSTRAP_FILES = [
   // RFC-492: bootstrap assembles Resource Catalog's task-execution policy bundle from Runtime Management's composition
   // entry (the managed-injection name-conflict judgment) and shared's call-target choice.
   'packages/backend/src/bootstrap/taskExecutionResourceDependencies.ts',
-  // RFC-655: bootstrap assembles the capability matrix's code-host ports from integration's and source-control's reads.
-  'packages/backend/src/bootstrap/codeHistoryCodeHost.ts',
   // RFC-734: the two halves of `server.ts`: the steps around the routes, and the route table.
   'packages/backend/src/bootstrap/httpApplication.ts',
   'packages/backend/src/bootstrap/httpRoutes.ts',

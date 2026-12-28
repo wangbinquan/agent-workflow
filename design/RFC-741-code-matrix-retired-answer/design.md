@@ -1,6 +1,6 @@
 # RFC-741 设计
 
-行号以提交 `5db8247e9` 为准。今天的行为都来自读源码、测试与 git 历史，没有运行过；标“推断”的是由代码推出的。
+行号以提交 `5db8247e9` 为准。“今天”指改动之前。起草时它们都来自读源码、测试与 git 历史，没有运行过；集中验证后来在旧代码上跑过对照（§6.4）。标“推断”的是由代码推出的。
 
 路径简写：
 
@@ -181,13 +181,15 @@ export function createCodeMatrixQuery(reader: CapabilityMatrixReadPort): CodeMat
 ```
 
 读取函数变成 `createCapabilityMatrixRead(db)`，只保留今天 :43-53 的一次查询（按仓库过滤、按能力名升序）。
-组合函数变成 `composeCodeHistoryQueries(db, history)`。代码是草案，没有编译过。
+组合函数变成 `composeCodeHistoryQueries(db, history)`。
 
 ### 2.4 接口说明
 
 `codeRoutes.ts:72` 的 `summary` 会出现在“API 文档”页（`BE/platform/operations/apiDocs.ts:99-107`，`FE/lib/api-docs-markdown.ts:181`）。改为：
 
-> The stored cells of the retired repository × capability matrix; every readiness is `retired` (digital employees replaced it)
+> Cells of the retired capability matrix: readiness is `retired`; digital employees replaced it
+
+草案的原句更长：“The stored cells of the retired repository × capability matrix; every readiness is `retired` (digital employees replaced it)”。它比这一页上别的说明都长，窗口宽 1280 像素时整张 REST 表的列宽都跟着变，`digital-employees:read` 这样的权限名要折行，页面多出六百多像素；改短之后，中英文界面的列宽与表高都同改动前一样。改短后的这一句仍是这一页上最长的说明（93 个字符，其次 87；原句 124），只是量出来不再影响列宽；用例按字符数管住它不再变长（`BT/api-code-routes.test.ts`），宽度本身只有浏览器量得出来，要加长就得先重量这一页。意思没有少：列的是格子，矩阵已退役，`readiness` 是 `retired`，由数字员工取代。
 
 ### 2.5 删除的后端文件
 
@@ -216,7 +218,7 @@ export function createCodeMatrixQuery(reader: CapabilityMatrixReadPort): CodeMat
 | `DA/application/ports/code-history/capabilityMatrixRead.ts` | 删 `facts` 与 import；头注释 |
 | `DA/infrastructure/code-history/capabilityMatrixRead.ts` | 只留一次查询 |
 | `DA/composition/codeHistoryQueries.ts` | 去掉两个参数、:5-6 的 import 与 :49 的转出 |
-| `DA/inbound/http/codeRoutes.ts` | `summary`；注释 :7-9 仍写着可以“flip one cell”，:122-129 仍写着 `readiness = ready`，都改准 |
+| `DA/inbound/http/codeRoutes.ts` | `summary`；注释 :7-9 仍写着可以“flip one cell”，:122-129 仍写着 `readiness = ready`，都改准；:13-19 与 :21-24 仍用现在时说“给仓库打开一项能力”和“仓库所有者可以拨的开关”，改为只讲这些读接口为什么用 `repos:read`，并写明开关已经没有了 |
 | `DA/domain/code-history/deliveryChain.ts` | 头注释 :4-6 的同一句 |
 | `BE/bootstrap/daemonHttpComposition.ts` | 删 :102 的 import 与 :123 的 `createAgentExecutionQueries`（本文件只在 :319 用），:317-322 改为两个参数 |
 | `INT/composition.ts` | 删 :74-75 |
@@ -235,7 +237,7 @@ export function createCodeMatrixQuery(reader: CapabilityMatrixReadPort): CodeMat
 | 对象 | 位置 |
 | --- | --- |
 | 三个测试，共 400 行 | `FT/rfc307-capability-flow.test.tsx`、`FT/rfc307-graph-response.test.ts`、`FT/rfc307-stage-layout.test.ts` |
-| 样式 | `FE/styles.css:28903-28987`：`.stage-flow`、`.stage-node*`、`.stage-edge*` |
+| 样式 | `FE/styles.css:28903-28988`，共 86 行，含末尾一个分隔用的空行：`.stage-flow`、`.stage-node*`、`.stage-edge*` |
 | 文案 `capabilityFlow` | `FE/i18n/en-US.ts:53-71`；`FE/i18n/zh-CN.ts:64-81`（类型）、`:6952-6969` |
 | 文案 `code.upstream` | `FE/i18n/en-US.ts:1702-1722`；`FE/i18n/zh-CN.ts:2001-2019`（类型）、`:9201-9221` |
 
@@ -260,7 +262,7 @@ export function createCodeMatrixQuery(reader: CapabilityMatrixReadPort): CodeMat
 | 会出什么问题 | 怎样处理 |
 | --- | --- |
 | 仓库外的脚本只认三个旧值，遇到 `retired` 报错 | 不可避免，写进能力影响清单（proposal §5）与发布说明（plan §4.4） |
-| 读表失败 | 与今天相同，整个请求按统一的错误格式失败，不会答成空表 |
+| 读表失败 | 与今天相同，整个请求按统一的错误格式失败（500），不会答成空表；用例见 §6.1 |
 | 端点、触发器、模板、代理的表读不出来 | 今天会让矩阵失败；改后不读它们，矩阵不受影响 |
 | 升级后换回旧程序 | 库没有改动，旧程序照旧现算 |
 | 删样式时误删别的 `stage` 类 | 只删 §3 列出的一段；类型检查查不出样式，靠集中验证时看一眼数字员工与任务画布 |
@@ -272,6 +274,7 @@ export function createCodeMatrixQuery(reader: CapabilityMatrixReadPort): CodeMat
 | 某处仍答旧状态 | 类型检查：`readiness` 只有 `'retired'` |
 | 某个调用者仍传四个参数 | 类型检查 |
 | 某个被删文件没删，或读取还留着 | 三道上限为 0 的门：`unreachable-production-files`、`exported-names-nobody-reads`、`operations-nobody-calls`（`architecture/counts.json`） |
+| 装配根名单里还留着已删的文件 | `BT/architecture/rfc317-module-boundary.test.ts` 新加的一条：名单里的文件都要在磁盘上，不许重复 |
 | 两条下限没改 | `BT/rfc732-code-capability-merge-boundary.test.ts:68-70`、`BT/rfc308-source-cutover.test.ts:72` 判红（48 < 50） |
 | 只删一种语言的文案 | 类型检查：两份文案都按同一个类型写 |
 | 前端名单里的已删测试没去掉 | `BT/rfc700-ci-wave3-consolidation.test.ts:1187-1188` 判红，它要求名单里的文件存在 |
@@ -294,7 +297,10 @@ export function createCodeMatrixQuery(reader: CapabilityMatrixReadPort): CodeMat
 | 只查一次、只查一张表 | 0、1、5 格各一次；断言语句里只有 `repo_capability_config` | 改写同文件 :376-414、:470-478 |
 | 接口上的完整回答 | 种两格后请求：一格开着且条件齐全（端点、连接、仓库、触发器、模板、代理都在），一格关着。断言完整 JSON，七个字段一个不多一个不少。种子写在本文件里，不调用组合函数，§6.4 要拿它在旧代码上跑 | `BT/api-code-routes.test.ts` 新增；现有的空表与 401 两条不改 |
 | 顺序与隔离 | 两条既有用例不改断言 | `BT/rfc304-code-queries.test.ts:157-178` |
-| 接口说明 | 从 `GET /api/docs/api` 的回答里取这个接口的一条，断言 `summary` 含 `retired`，不含 `with readiness` 与 `repair` | `BT/api-code-routes.test.ts` 新增 |
+| 排序是语句要的 | 在用例的小库上，两个引擎都经（仓库，能力）的唯一索引读，没有 `ORDER BY` 也是这个顺序，看回答分不出来；所以断言那一条语句按 `capability` 升序，两个引擎。离开用例的库，这个顺序就不一定有：另造的一张四行小表带同样的唯一索引，PostgreSQL 17 没有按索引顺序读，答的是写入的顺序（真正的那张表没有试过） | `BT/rfc359-w8-code-capability-read-conformance.test.ts` 里数查询的一条 |
+| 读表失败不答成空表 | 读取端口报错，用例原样报错；语句报错，经读取、用例、路由之后回答是 500，不是 `{"rows":[]}` | 前一条在 `BT/rfc304-code-queries.test.ts`；后一条在 `BT/rfc349-code-history-composition.test.ts`，那里有现成的假 PostgreSQL 连接，能让一条语句失败 |
+| 装配没有掺假 | 断言装配文件里生成 `codeHistoryQueries` 的整句，以及它只被原样交给路由一处；把其中几个查询换成空的替身就判红 | `BT/rfc349-code-history-composition.test.ts` |
+| 接口说明 | 从 `GET /api/docs/api` 的回答里取这个接口的一条，断言 `summary` 含 `retired`，不含 `with readiness` 与 `repair`，不把 `ready`、`misconfigured`、`disabled` 三个旧值当词写出来，长度不超过 93 个字符（§2.4） | `BT/api-code-routes.test.ts` 新增 |
 | 类型只有一个取值 | 编译期断言 `CodeMatrixRow['readiness']` 就是 `'retired'` | `BT/rfc732-code-capability-merge-boundary.test.ts` |
 | 第二份平台判断与就绪计算不回来 | 在两族文件里找这三个导出名：`resolveRepoProvider`、`deriveReadiness`、`repairActionsFor`，应当没有；带负对照（拼一段含该导出的源码，必须找得到） | 同上 |
 | 其余六个接口、迁移报告不变 | 查回答的既有断言不改，只改组合函数的参数；查装配原文的一条断言跟着改（plan §4.1） | plan §4.1 列出的文件；`BT/rfc310-pr9-migration-analyzer.test.ts` 完全不改 |
@@ -324,7 +330,22 @@ source-control 的 `redactedUrl` 在仓库不存在时答空。这一条今天�
 
 不用改写后的 `BT/rfc359-w8-code-capability-read-conformance.test.ts`：它按两个参数调用组合函数，旧代码要四个（`DA/composition/codeHistoryQueries.ts:32-40`），缺了参数会先抛错，看不到 `ready`（推断）。
 
-结果（待填）。
+**结果**（2026-12-27）。同一份 `BT/api-code-routes.test.ts`，每次 19 条，在三份代码上各跑 SQLite 与 PostgreSQL 17：
+
+| 代码 | SQLite（macOS） | PostgreSQL 17（Linux 容器） |
+| --- | --- | --- |
+| `5db8247e9`，本文行号所指的提交 | 17 过 2 红，退出码 1 | 17 过 2 红 |
+| `bb2579329`，动手实现时的基准 | 17 过 2 红，退出码 1 | 17 过 2 红 |
+| 改动之后 | 19 过，退出码 0 | 19 过 |
+
+- 旧代码上红的都是同样两条，四份日志逐份看过。“完整回答”一条只差 `readiness`：条件齐全的一格实际是 `ready`，关着的一格是 `disabled`，其余字段都相同。另一条是接口说明，取到的是旧句子。没有别的用例红，也没有超时。另有一次是从 macOS 上直接连 PostgreSQL 跑的，慢到无关的用例碰到 15 秒的上限，中途停掉，没有算在表里。
+- PostgreSQL 三次的退出码没有记下来，表里是 bun 收尾时报的条数。
+- 之后实现门的修补改了接口说明的措辞并加了用例（§9.2），这份文件只改了一处注释。改后又在两个引擎上各跑一次（都在 Linux 容器里），19 条全过。
+
+比本节要求的多做了一步：把 `bb2579329` 与改动之后的代码各编译成程序，跑在同一份 SQLite 数据的两个副本上。矩阵五种格子的回答只差 `readiness`、`issues`、`repairActions`；其余六个读接口、能力模板接口与 `migration-report` 的回答相同（只差报告的生成时间）；数字员工首页、员工类型、任务画布、工作流编辑器各页的元素与样式都没有变。
+两个程序都跑在 macOS 上，页面用 Chromium 看，窗口 1280×900。改动之后的那一个由实现门检视的版本编成（本地提交 `c9b62f6ce`，上库时重新提交过，`main` 上没有这个编号）。之后实现门的修补在生产代码里只改了接口说明的那一句与注释，没有为此重做这次对比；那一句对列宽的影响另外编译、另外量过（§2.4）。
+
+没有跑的：编译后的程序接 PostgreSQL；界面的暗色主题、别的窗口宽度与 WebKit；有已执行阶段的员工任务页。
 
 ## 7. 会判红的守卫与账本
 
@@ -338,7 +359,7 @@ source-control 的 `redactedUrl` 在仓库不存在时答空。这一条今天�
 | `packages/frontend/vitest.config.ts:243-244` | 去掉两个已删的测试，加上新的一个 |
 | `BT/rfc700-ci-wave3-consolidation.test.ts:154` | 去掉 `tests/rfc307-capability-flow.test.tsx` |
 
-**读过、不用改的**（以集中验证为准）：
+**读过、不用改的**（集中验证与实现门之后，对应的用例都跑过，只有一行例外：`architecture/e2e-endpoint-coverage.json` 那一行要拿一次完整端到端运行的记录来比，本机没有这份记录，RFC-319 里做这种比对的几条用例一直是跳过的，由主 CI 判定。跑过的里面，除 `architecture/counts.json` 一行，都没有红。那一行的用例自己有 20 秒的上限，机器忙时会超时，没有断言不成立：单独跑这份文件，SQLite、macOS，改动前后的代码各三次，都是一次超时、两次通过；与别的文件一起跑时，改动之后的代码又超时三次，macOS 两次、Linux 容器一次。合到当天的主干之后，它在 Linux 容器里通过）：
 
 | 位置 | 原因 |
 | --- | --- |
@@ -348,13 +369,15 @@ source-control 的 `redactedUrl` 在仓库不存在时答空。这一条今天�
 | `architecture/commons-manifest.json:61-74` | 指向的文件还在，说法仍成立 |
 | `BT/rfc704-ci-wave4-consolidation.test.ts:740` | 前端源码守卫名单减二加一，约 370 条，仍高于下限 360 |
 | `architecture/counts.json` | 各项上限不变 |
-| `.github/*-test-timings.json` | 由定时流程维护，残留的已删条目不影响分片（推断，实施时确认） |
+| `.github/*-test-timings.json` | 由定时流程维护。分片时只拿现有的文件名去查用时，残留的已删条目查不到，不影响分片 |
 
 ## 8. 与 RFC-740 相交的文件
 
 RFC-740 已完成（2026-12-25，`56b7d7de8`）。生产后端没有交集。两边都会改的有七个：两份文案、`scripts/ci/backend-shared-pool.ts`、`docs/audit-backlog.md`、`design/plan.md`、`STATE.md`、RFC-294 `plan.md`。段落不同；后落地的一方在对方的版本上改。批池清单是生成物，重跑同步命令，不手工合并。
 
-## 9. 设计门
+## 9. 设计门与实现门
+
+### 9.1 设计门
 
 2026-12-25，三个独立的只读评审，只审功能，各看一面：事实与引用；行为与测试；与总纲的契合、可行性。都只读源码，没有运行用例。三位的结论都是“改后通过”。
 
@@ -389,3 +412,37 @@ RFC-740 已完成（2026-12-25，`56b7d7de8`）。生产后端没有交集。两
 - 漏列的第二个 import，一位评审写 `:14`，一位写 `:15`；源码里是 `:15`。
 
 折入后的三份文档没有再送评审。
+
+### 9.2 实现门
+
+2026-12-27，四个独立的只读评审，只审功能，看的是写完全部代码与用例、做过集中验证之后的版本。四位的结论都是“通过，有意见”，没有一条必须改。
+
+| 评审 | 必须改 | 应该改 | 小项 |
+| --- | --- | --- | --- |
+| 逐条核对需求（proposal §4、§5、§7） | 0 | 1 | 2 |
+| 用例能不能发现错误（植入 64 处错误，56 处被发现）与旧行为 | 0 | 1 | 3 |
+| 文档与账本 | 0 | 2 | 4 |
+| 用编译后的程序走一遍 | 0 | 0 | 1 |
+| 合计 | 0 | 4 | 10 |
+
+十四条里有三条与别的说的是同一件事，去重后十一件。
+
+**已改的九件：**
+
+- 装配文件的断言只找调用的原文，把组合好的查询包一层、把投递、工作项与执行记录三个换成空的替身，没有用例会红。改为断言整句（§6.1）。随旧用例 `rfc655-code-capability-table-access-boundary` 删掉的正是这一层保护。
+- 读表失败被吞成空表没有用例管。用例与路由各补一条（§6.1）。
+- 去掉 `ORDER BY` 没有用例会红。改为断言语句，原来那条的注释写明它证明什么、证明不了什么（§6.1）。
+- 装配根名单里留着已删的文件没有人发现。补一条（§5.1）。
+- `codeRoutes.ts` 的头注释前面说“只有读”，后面仍说有开关。改准（§2.6）。
+- 接口说明太长，改变了“API 文档”页整张表的列宽。改短（§2.4）。
+- §3 的样式行数少算了末尾的空行；plan §4.3 给 `.mission-stage-board*` 的行号会被本 RFC 自己的删除挪动，改为只写类名；`BT/api-code-routes.test.ts` 一处注释把两格叫“第一格、第二格”，与回答里的顺序相反，改为按内容称呼。
+
+前四件连同各自的错误都植入过：新用例因为该错误判红，去掉错误就通过。
+评审植入而没被发现的八处里，七处就是这四件；剩下一处是把 `issues` 的类型放宽，它的值由各条整行断言管着，没有另加用例。
+
+**没有在这一轮改的两件：**
+
+- plan §4.3 与 §4.4 的登记（`STATE.md` 的发布说明、索引、RFC-294、积压）不在被检视的版本里。它们要写在发布时的 `main` 上，随发布一起写。§6.4 的结果同属这一条，已经填上。
+- 三处带日期的旧记录仍把本 RFC 称作草案，收口时加注。
+
+**实现门没有核对的：** 编译后的程序接 PostgreSQL；WebKit、暗色主题与 1280×900 以外的窗口；有已执行阶段的员工任务页的 Runtime 页签；正在运行的程序每次请求发几条语句（只由用例数过）；全部后端用例与端到端用例；仓库外有没有调用这个接口的脚本。

@@ -151,7 +151,6 @@ const RFC700_MIGRATED_FRONTEND_DOM_SHARED_FILES = [
   'tests/rfc267-script-editor-fullscreen.test.tsx',
   'tests/rfc269-code-host-inspector.test.tsx',
   'tests/rfc270-privileged-inspector.test.tsx',
-  'tests/rfc307-capability-flow.test.tsx',
   'tests/rfc396-manual-acceptance-current-candidate.test.tsx',
   'tests/scheduled-detail-edit-config.test.tsx',
   'tests/scheduled-detail-style.test.tsx',

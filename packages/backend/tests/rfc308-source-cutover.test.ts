@@ -69,7 +69,7 @@ describe('RFC-308 hard-cut source inventory', () => {
     const families = sourceFiles(join(BACKEND_SRC, 'modules', 'development-automation')).filter(
       (path) => isCapabilityFamilyFile(relative(REPO_ROOT, path).replaceAll('\\', '/')),
     )
-    expect(families.length).toBeGreaterThanOrEqual(50)
+    expect(families.length).toBeGreaterThanOrEqual(45)
     const codeCapability = families.map((path) => readFileSync(path, 'utf8')).join('\n')
     expect(codeCapability).not.toMatch(/modules\/(?:source-control|task-execution)\//)
     expect(consumer).not.toMatch(

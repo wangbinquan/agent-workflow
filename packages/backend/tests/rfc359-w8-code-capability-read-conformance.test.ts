@@ -2,13 +2,15 @@ import { createUnboundCodeHistoryReader } from './helpers/codeHistory'
 import {
   seedCodeHistoryRows,
   preparedHistoryFixtureReader,
+  seedCapabilityCell,
   seedEmptyCodeHistory,
 } from './helpers/legacyCapabilitySeed'
-import { createAgentExecutionQueries } from './helpers/executionResourceQueries'
 // RFC-359 W8 / W12 —— 能力矩阵与代码度量的双引擎行为对拍。
 // W8 钉住的页面内容在 W12 合一后仍须成立：两个真实数据库通过同一个
-// code-history 组合层返回相同的 readiness、issues、repairActions 和度量计数。
-// 矩阵还保留批读上界：增加格子数量不能退回逐格查询；空仓库只读取配置表。
+// code-history 组合层返回相同的矩阵行和度量计数。
+// RFC-741：能力早已不能执行，矩阵对每一格都答 `retired`，不再现算就绪、缺项与修复入口。下面几条
+// 沿用原来的种子——条件齐全、缺唤醒来源、没选模板、模板已删、关着、认不出代码平台——只是答案都一样了。
+// 矩阵只读配置表、只读一次，格子多少都一样。
 
 import { agentFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
@@ -18,7 +20,6 @@ import { beforeEach, expect, test } from 'bun:test'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { DEFAULT_METRICS_WINDOW_MS } from '@/modules/development-automation/application/code-history/codeMetricsQuery'
 import { composeCodeHistoryQueries } from '@/modules/development-automation/composition/codeHistoryQueries'
-import { composeCodeHistoryCodeHostPorts } from '@/bootstrap/codeHistoryCodeHost'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import type {
   CodeMatrixRow,
@@ -38,20 +39,50 @@ async function renderMatrix(
   harness: ProviderHarness,
   repoId: string,
 ): Promise<readonly CodeMatrixRow[]> {
-  return composeCodeHistoryQueries(
-    harness.db,
-    createAgentExecutionQueries(harness.db),
-    createUnboundCodeHistoryReader(),
-    composeCodeHistoryCodeHostPorts(harness.db),
-  ).matrix.forRepo(repoId)
+  return composeCodeHistoryQueries(harness.db, createUnboundCodeHistoryReader()).matrix.forRepo(
+    repoId,
+  )
+}
+
+/** 读矩阵并报出它查了哪几张表（一项一条语句，联表用逗号连着），以及每条语句按什么排序。 */
+async function matrixReads(
+  harness: ProviderHarness,
+  repoId: string,
+): Promise<{
+  rows: readonly CodeMatrixRow[]
+  tables: readonly string[]
+  orders: readonly (string | null)[]
+}> {
+  const recording = harness.recordStatements()
+  try {
+    const rows = await renderMatrix(harness, repoId)
+    const tables = recording.selects().map(({ sql }) =>
+      // PostgreSQL 的语句带 schema 名，SQLite 的不带。
+      [...sql.matchAll(/\b(?:from|join)\s+(?:"[^"]+"\.)?"([^"]+)"/gi)]
+        .map((match) => match[1])
+        .join(','),
+    )
+    // 列名前的表名（PostgreSQL 还带 schema 名）去掉，只留列与方向。
+    const orders = recording
+      .selects()
+      .map(({ sql }) => /\border by\s+(.+)$/is.exec(sql)?.[1]?.replace(/"[^"]+"\./g, '') ?? null)
+    return { rows, tables, orders }
+  } finally {
+    recording.stop()
+  }
+}
+
+/** 一格的整行回答：只有这四个值随格子变。 */
+function retiredRow(
+  cell: Pick<CodeMatrixRow, 'capability' | 'enabled' | 'templateId'>,
+): CodeMatrixRow {
+  return { repoId: REPO, ...cell, readiness: 'retired', issues: [], repairActions: [] }
 }
 
 async function renderMetrics(harness: ProviderHarness): Promise<CodeMetricsSummary> {
   return composeCodeHistoryQueries(
     harness.db,
-    createAgentExecutionQueries(harness.db),
     await preparedHistoryFixtureReader(harness.db),
-    composeCodeHistoryCodeHostPorts(harness.db),
   ).metrics.summary({ now: NOW })
 }
 
@@ -220,7 +251,7 @@ describeEachProvider('RFC-359 W8 —— 能力矩阵 / 代码度量的双引擎�
   beforeEach(async () => {
     await seedEmptyCodeHistory(harness.db)
   })
-  test('能力矩阵：两引擎的统一读面渲染出相同的 readiness 和修复入口', async () => {
+  test('能力矩阵：条件齐全、缺东西、关着的格子都答已退役，存下的选择原样给出', async () => {
     const db = harness.db
     await seedGitlabDeployment(db)
     await seedAgent(db, 'agent-reviewer')
@@ -249,131 +280,26 @@ describeEachProvider('RFC-359 W8 —— 能力矩阵 / 代码度量的双引擎�
       events: ['mr_opened'],
     })
 
-    // 五种在页面上长得完全不同的格子。
+    // 五种从前答得完全不同的格子：mr-review 条件齐全（从前答 ready），ci-fix 没有唤醒来源，
+    // mr-comment-fix 没选模板，requirement 的模板已删，mr-monitor 关着（从前答 disabled）。
     await seedCell(db, { capability: 'mr-review', templateId: 'tpl-review', enabled: true })
     await seedCell(db, { capability: 'ci-fix', templateId: 'tpl-cifix', enabled: true })
     await seedCell(db, { capability: 'mr-comment-fix', templateId: null, enabled: true })
     await seedCell(db, { capability: 'requirement', templateId: 'tpl-deleted', enabled: true })
     await seedCell(db, { capability: 'mr-monitor', templateId: 'tpl-review', enabled: false })
 
-    // 用户在页面上看到的那一列 —— 逐字钉死，`toEqual` 两侧才不是「空 == 空」。
-    const NO_TRIGGER = {
-      code: 'no-trigger' as const,
-      detail: 'no webhook trigger is wired for this repo',
-    }
-    const FIX_TRIGGER = {
-      code: 'no-trigger' as const,
-      label: 'Connect a webhook so events can reach this repository',
-      route: '/webhooks',
-    }
-    const FIX_AGENT = {
-      code: 'agent-not-visible' as const,
-      label: 'Point the reviewer slot at an agent this repository can see',
-      route: '/code/bindings',
-    }
+    // 逐字钉死，`toEqual` 两侧才不是「空 == 空」。
     const expected: CodeMatrixRow[] = [
-      {
-        repoId: REPO,
-        capability: 'ci-fix',
-        enabled: true,
-        readiness: 'misconfigured',
-        issues: [
-          {
-            code: 'no-wake-source',
-            detail:
-              'this capability has no pipeline event or wake entry point, so nothing can start it',
-          },
-        ],
-        repairActions: [
-          {
-            code: 'no-wake-source',
-            label: 'Give this capability something that can start it',
-            route: '/webhooks',
-          },
-        ],
-        templateId: 'tpl-cifix',
-      },
-      {
-        repoId: REPO,
-        capability: 'mr-comment-fix',
-        enabled: true,
-        readiness: 'misconfigured',
-        issues: [
-          { code: 'no-binding', detail: 'no capability binding is selected for this repo' },
-          NO_TRIGGER,
-          {
-            code: 'agent-not-visible',
-            detail: "the agent bound to slot 'fixer' is missing or not visible here",
-          },
-        ],
-        repairActions: [
-          {
-            code: 'no-binding',
-            label: 'Choose which review configuration this repository uses',
-            route: '/code?tab=templates',
-          },
-          FIX_TRIGGER,
-          FIX_AGENT,
-        ],
-        templateId: null,
-      },
-      {
-        repoId: REPO,
-        capability: 'mr-monitor',
-        enabled: false,
-        readiness: 'disabled',
-        issues: [],
-        repairActions: [],
-        templateId: 'tpl-review',
-      },
-      {
-        repoId: REPO,
-        capability: 'mr-review',
-        enabled: true,
-        readiness: 'ready',
-        issues: [],
-        repairActions: [],
-        templateId: 'tpl-review',
-      },
-      {
-        repoId: REPO,
-        capability: 'requirement',
-        enabled: true,
-        readiness: 'misconfigured',
-        issues: [
-          {
-            code: 'framework-missing',
-            detail: 'the selected binding references a framework that no longer exists',
-          },
-          NO_TRIGGER,
-          {
-            code: 'agent-not-visible',
-            detail: "the agent bound to slot 'analyst' is missing or not visible here",
-          },
-          {
-            code: 'agent-not-visible',
-            detail: "the agent bound to slot 'implementer' is missing or not visible here",
-          },
-        ],
-        repairActions: [
-          {
-            code: 'framework-missing',
-            label: 'Restore or replace the framework this binding was built on',
-            route: '/code/frameworks',
-          },
-          FIX_TRIGGER,
-          FIX_AGENT,
-          FIX_AGENT,
-        ],
-        templateId: 'tpl-deleted',
-      },
+      retiredRow({ capability: 'ci-fix', enabled: true, templateId: 'tpl-cifix' }),
+      retiredRow({ capability: 'mr-comment-fix', enabled: true, templateId: null }),
+      retiredRow({ capability: 'mr-monitor', enabled: false, templateId: 'tpl-review' }),
+      retiredRow({ capability: 'mr-review', enabled: true, templateId: 'tpl-review' }),
+      retiredRow({ capability: 'requirement', enabled: true, templateId: 'tpl-deleted' }),
     ]
-
-    const rendered = await renderMatrix(harness, REPO)
-    expect(byCapability(rendered)).toEqual(expected)
+    expect(byCapability(await renderMatrix(harness, REPO))).toEqual(expected)
   })
 
-  test('能力矩阵：增加格子仍保持五次批量读取', async () => {
+  test('能力矩阵：只读配置表、只读一次，增加格子也一样', async () => {
     const db = harness.db
     await seedGitlabDeployment(db)
     await seedAgent(db, 'agent-reviewer')
@@ -384,39 +310,34 @@ describeEachProvider('RFC-359 W8 —— 能力矩阵 / 代码度量的双引擎�
     })
     await seedCell(db, { capability: 'mr-review', templateId: 'tpl-review', enabled: true })
 
-    const singleRecording = harness.recordStatements()
-    try {
-      const rows = await renderMatrix(harness, REPO)
-      expect(rows.map((row) => row.capability)).toEqual(['mr-review'])
-      expect(singleRecording.selects()).toHaveLength(5)
-    } finally {
-      singleRecording.stop()
-    }
+    const single = await matrixReads(harness, REPO)
+    expect(single.rows.map((row) => row.capability)).toEqual(['mr-review'])
+    expect(single.tables).toEqual(['repo_capability_config'])
 
     for (const capability of ['ci-fix', 'mr-comment-fix', 'requirement', 'mr-monitor']) {
       await seedCell(db, { capability, templateId: 'tpl-review', enabled: true })
     }
 
-    const multipleRecording = harness.recordStatements()
-    try {
-      const rows = await renderMatrix(harness, REPO)
-      expect(byCapability(rows).map((row) => row.capability)).toEqual([
-        'ci-fix',
-        'mr-comment-fix',
-        'mr-monitor',
-        'mr-review',
-        'requirement',
-      ])
-      expect(multipleRecording.selects()).toHaveLength(5)
-    } finally {
-      multipleRecording.stop()
-    }
+    const multiple = await matrixReads(harness, REPO)
+    expect(byCapability(multiple.rows).map((row) => row.capability)).toEqual([
+      'ci-fix',
+      'mr-comment-fix',
+      'mr-monitor',
+      'mr-review',
+      'requirement',
+    ])
+    expect(multiple.tables).toEqual(['repo_capability_config'])
+    // 顺序是语句要的，不是碰巧：在用例的小库上，两个引擎都经（仓库，能力）的唯一索引读，去掉 ORDER BY 或改按
+    // 别的列排，回来的行可能还是这个顺序，查回答的用例分不出来，只能看语句。离开用例的库就不一定：另造的一张
+    // 四行小表带同样的唯一索引，PostgreSQL 17 答的是写入的顺序。
+    expect(multiple.orders).toEqual(['"capability" asc'])
   })
 
-  test('能力矩阵：仓库 URL 认不出归属哪个代码托管时返回 code-host 缺口', async () => {
+  test('能力矩阵：仓库 URL 认不出归属哪个代码托管，也只答已退役', async () => {
     const db = harness.db
     // 两个 provider 都配了 endpoint（真实部署：一边 GitLab 一边 GitHub），
-    // 而这个仓库的 URL 哪个连接的前缀都不匹配 —— `resolveRepoEndpoint` 无法判定归属。
+    // 而这个仓库的 URL 哪个连接的前缀都不匹配 —— 认不出归属。从前答 `misconfigured` 加
+    // `code-host-unconfigured`；现在不再判断归属，与别的格子答得一样。
     await seedGitlabDeployment(db)
     const { webhookEndpoints, codeHostConnections, cachedRepos } = tablesOf(db)
     await insertOne(db, webhookEndpoints, {
@@ -460,21 +381,47 @@ describeEachProvider('RFC-359 W8 —— 能力矩阵 / 代码度量的双引擎�
     })
     await seedCell(db, { capability: 'mr-review', templateId: 'tpl-review', enabled: true })
 
-    const rendered = await renderMatrix(harness, REPO)
-    // 归属判不出来 = 「结果发不出去」，页面必须显示 code-host-unconfigured 并给出去哪儿修。
-    const [row] = rendered
-    expect(row?.readiness).toBe('misconfigured')
-    expect(row?.issues.map((issue) => issue.code)).toEqual(['no-trigger', 'code-host-unconfigured'])
+    expect(await renderMatrix(harness, REPO)).toEqual([
+      retiredRow({ capability: 'mr-review', enabled: true, templateId: 'tpl-review' }),
+    ])
+  })
+
+  test('能力矩阵：表里存着的旧状态不影响回答', async () => {
+    const db = harness.db
+    await seedCapabilityCell(db, {
+      repoId: REPO,
+      capability: 'ci-fix',
+      templateId: null,
+      enabled: true,
+      readiness: 'misconfigured',
+      readinessIssues: [{ code: 'no-binding', detail: 'stored when the cell was saved' }],
+      now: NOW,
+    })
+    await seedCapabilityCell(db, {
+      repoId: REPO,
+      capability: 'mr-review',
+      templateId: 'tpl-review',
+      enabled: true,
+      readiness: 'ready',
+      now: NOW,
+    })
+    // 种子确实把两种旧状态存进去了，否则下面的断言证明不了「不看」。
+    const { repoCapabilityConfig } = tablesOf(db)
+    const stored = await db
+      .select({ readiness: repoCapabilityConfig.readiness })
+      .from(repoCapabilityConfig)
+    expect(stored.map((row) => row.readiness).sort()).toEqual(['misconfigured', 'ready'])
+
+    expect(byCapability(await renderMatrix(harness, REPO))).toEqual([
+      retiredRow({ capability: 'ci-fix', enabled: true, templateId: null }),
+      retiredRow({ capability: 'mr-review', enabled: true, templateId: 'tpl-review' }),
+    ])
   })
 
   test('能力矩阵：一个格子都没有的仓库只读配置后返回空表', async () => {
-    const recording = harness.recordStatements()
-    try {
-      expect(await renderMatrix(harness, 'group/never-configured')).toEqual([])
-      expect(recording.selects()).toHaveLength(1)
-    } finally {
-      recording.stop()
-    }
+    const { rows, tables } = await matrixReads(harness, 'group/never-configured')
+    expect(rows).toEqual([])
+    expect(tables).toEqual(['repo_capability_config'])
   })
 
   test('代码度量：两引擎的统一读面保留四桶、分组计数、顺序与窗口', async () => {

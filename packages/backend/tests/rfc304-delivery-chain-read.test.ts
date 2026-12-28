@@ -6,9 +6,9 @@ import { preparedHistoryFixtureReader } from './helpers/legacyCapabilitySeed'
 // route. So the thing it exists to answer could not be asked.
 //
 // The migration's own header states that thing: an administrator reporting
-// "review stopped on this repository" has `readiness = ready` — which says the
-// CONFIG is complete, not that anything ran — and a last-trigger time, which
-// does not separate
+// "review stopped on this repository" had the capability matrix — which described
+// the CONFIG, never whether anything ran, and since RFC-741 answers `retired` for
+// every cell — and a last-trigger time, which does not separate
 //
 //   the webhook was never sent  ·  it arrived and routing dropped it  ·
 //   it is queued behind a merge-request lease

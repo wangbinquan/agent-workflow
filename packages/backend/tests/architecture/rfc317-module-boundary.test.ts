@@ -311,6 +311,13 @@ describe('RFC-317 T26 —— R1 正反 fixture', () => {
     expect(inboundBoundaryEdges([unit]).length).toBe(5)
   })
 
+  test('装配根名单与磁盘一致：登记的每个文件都在，没有重复（RFC-741）', () => {
+    // 名单是例外的来源：文件删了、名单没跟着改，日后同名的新文件会不声不响地取得装配根的资格。
+    const files = new Set(UNITS.map((unit) => unit.path))
+    expect(BOOTSTRAP_FILES.filter((path) => !files.has(path))).toEqual([])
+    expect(new Set<string>(BOOTSTRAP_FILES).size).toBe(BOOTSTRAP_FILES.length)
+  })
+
   test('bootstrap 指向 composition 是被允许的（唯一装配点，不算越界）', () => {
     for (const path of BOOTSTRAP_FILES) {
       const unit = fixtureUnit(path, "import { m } from '@/modules/task-execution/composition'\n")

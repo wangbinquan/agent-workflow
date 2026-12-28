@@ -99,7 +99,6 @@ import { composeResourceCatalogOverviewQuery } from '@/modules/resource-catalog/
 import { composeSystemOverviewQuery } from '@/modules/system-operations/composition/overview'
 import { composeRuntimeProbeConfigFence } from '@/modules/runtime-management/composition/runtimeManagement'
 import { composeCodeHistoryQueries } from '@/modules/development-automation/composition/codeHistoryQueries'
-import { composeCodeHistoryCodeHostPorts } from './codeHistoryCodeHost'
 import { createTaskInsightSnapshotQuery } from '@/modules/task-execution/composition'
 import { composeChangeNarrativeRunner } from '@/modules/task-execution/composition/changeNarrativeRunner'
 import { composeSystemRuntimeSnapshotParticipant } from '@/modules/runtime-management/composition/systemRuntimeSnapshot'
@@ -120,7 +119,6 @@ import {
 } from '@/modules/resource-catalog/composition/resourcePackageRuntime'
 import {
   composeMcpProbeOperations,
-  createAgentExecutionQueries,
   createWorkflowExecutionQueries,
   createWorkgroupRoomAgentVisibility,
   createWorkgroupTaskRoomDynamicWorkflow,
@@ -314,12 +312,7 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
     afterDisabled: async () => await mcpRuntimeTests.reconcileDurableIntents(),
   })
 
-  const codeHistoryQueries = composeCodeHistoryQueries(
-    input.db,
-    createAgentExecutionQueries(input.db),
-    input.codeHistory,
-    composeCodeHistoryCodeHostPorts(input.db),
-  )
+  const codeHistoryQueries = composeCodeHistoryQueries(input.db, input.codeHistory)
   // RFC-482 / RFC-485: one set of task-execution factory references for collaboration's task access and route operations.
   const taskExecutionParticipants = composeTaskExecutionParticipantBindings(
     taskExecutionProvider.executionPermits,

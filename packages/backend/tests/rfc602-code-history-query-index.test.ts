@@ -8,7 +8,6 @@ import {
   createCodeHistoryIndexCommands,
   createCodeHistoryQueryReader,
 } from '@/modules/development-automation/composition/codeHistoryQueries'
-import { composeCodeHistoryCodeHostPorts } from '@/bootstrap/codeHistoryCodeHost'
 import { CODE_HISTORY_TABLES } from '@/modules/development-automation/domain/code-history/codeHistoryPackage'
 import { encodeStoredCodeHistoryRecord } from '@/modules/development-automation/infrastructure/code-history/codeHistoryPackageCodec'
 import { projectCodeMetricsSummary } from '@/modules/development-automation/application/code-history/codeMetricsQuery'
@@ -88,17 +87,7 @@ describeEachProvider('RFC-602 durable code history index', (h) => {
   const commands = (content = historyFixtureContent) =>
     createCodeHistoryIndexCommands({ db: h.db, installation, content })
   const cold = () => createCodeHistoryQueryReader({ db: h.db, installation })
-  const compose = () =>
-    composeCodeHistoryQueries(
-      h.db,
-      {
-        async existingIds() {
-          return []
-        },
-      },
-      cold(),
-      composeCodeHistoryCodeHostPorts(h.db),
-    )
+  const compose = () => composeCodeHistoryQueries(h.db, cold())
 
   test('fresh installations do not read or construct historical data', async () => {
     const content = {

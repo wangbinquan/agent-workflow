@@ -4,22 +4,15 @@ import {
   seedEmptyCodeHistory,
   type HistoryFixtureInsert,
 } from './helpers/legacyCapabilitySeed'
-import { createAgentExecutionQueries } from './helpers/executionResourceQueries'
-// RFC-304 T31b — the read side of `/code`, and the command that flips a cell.
+// RFC-304 T31b — the read side of `/code`.
 //
 // What these pin is the part a page cannot work around:
 //
-//   - a `misconfigured` cell arrives with the SPECIFIC missing piece and a
-//     route that fixes it. A red label with no next step is the shape the
-//     design names as the most common reason a platform like this is abandoned;
+//   - every matrix cell says `retired` (RFC-741): the capabilities cannot run
+//     any more, so "ready" or "fix this first" would both be wrong;
 //   - the work-item list pages by CURSOR, because items are created while
-//     somebody is scrolling and an offset silently skips or repeats rows;
-//   - enabling a capability whose prerequisites are missing SAVES and reports
-//     the resulting readiness, rather than pretending it is now running.
+//     somebody is scrolling and an offset silently skips or repeats rows.
 
-import { agentFixture } from './helpers/model'
-import { insertOne } from '@/platform/persistence/singleInsert'
-import { tablesOf } from '@/platform/persistence/sessionTables'
 import { beforeEach, describe, expect, test } from 'bun:test'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -30,10 +23,8 @@ import {
   createCodeWorkItemProjectionQuery as createCodeWorkItemProjectionQueryFromPort,
   deriveRoundStatus,
 } from '../src/modules/development-automation/application/code-history/codeMatrixQuery'
-import { repairActionsFor } from '../src/modules/development-automation/domain/code-history/repairActions'
 import { ROUND_WINDOW } from '../src/modules/development-automation/domain/code-history/stateViewScale'
 import { createCapabilityMatrixRead } from '../src/modules/development-automation/infrastructure/code-history/capabilityMatrixRead'
-import { composeCodeHistoryCodeHostPorts } from '@/bootstrap/codeHistoryCodeHost'
 import { seedCapabilityCell } from './helpers/legacyCapabilitySeed'
 
 const NOW = 1_700_000_000_000
@@ -41,13 +32,7 @@ const REPO = 'group/project'
 const ENDPOINT = 'ep-1'
 
 const createCodeMatrixQuery = (db: PersistenceDb) =>
-  createCodeMatrixQueryFromPort(
-    createCapabilityMatrixRead(
-      db,
-      createAgentExecutionQueries(db),
-      composeCodeHistoryCodeHostPorts(db),
-    ),
-  )
+  createCodeMatrixQueryFromPort(createCapabilityMatrixRead(db))
 const createCodeWorkItemProjectionQuery = async (db: PersistenceDb) =>
   createCodeWorkItemProjectionQueryFromPort((await preparedHistoryFixtureReader(db)).workItems)
 const createCodeRoundAttemptsQuery = async (db: PersistenceDb) =>
@@ -62,98 +47,29 @@ describeEachProvider('RFC-304 — the capability matrix a page renders', (harnes
     db = harness.db
   })
 
-  test('a ready cell carries no issues and needs no repairs', async () => {
-    const { webhookEndpoints, capabilityTemplates, webhookTriggers } = tablesOf(db)
-    // Seeded as ROWS rather than as stored facts. It used to hand
-    // `upsertCapabilityCell` a `READY_FACTS` object and read the answer back,
-    // which asserted only that the query returns what it was given — the cell
-    // could claim `ready` with no binding, no framework and no agent anywhere
-    // in the database. Now that readiness is derived on read, `ready` means the
-    // pieces are actually there, and the fixture has to make them so.
-    await insertOne(db, webhookEndpoints, {
-      id: ENDPOINT,
-      name: 'gl',
-      provider: 'gitlab',
-      urlToken: 'aw_whk_matrix',
-      secretEnc: 'sealed',
-      enabled: true,
-    })
-    await agentFixture(db, {
-      id: 'agent-1',
-      name: 'reviewer-agent',
-      bodyMd: 'x',
-      createdAt: NOW,
-      updatedAt: NOW,
-    })
-    await insertOne(db, capabilityTemplates, {
-      id: 'fw-1',
-      name: 'f',
-      capability: 'mr-review',
-      createdAt: NOW,
-      updatedAt: NOW,
-    })
-    await insertOne(db, capabilityTemplates, {
-      id: 'binding-1',
-      name: 'b',
-      agentBySlotJson: JSON.stringify({ reviewer: 'agent-1' }),
-      createdAt: NOW,
-      updatedAt: NOW,
-      capability: 'mr-review',
-    })
-    // T104/T105 后 writer 已删：读面测试自持种子——平台 trigger 行
-    // （launchKind='code-round'，historical）+ cell 行；readiness 由查询读时
-    // 现算，逐项核对这些真实行。
-    await insertOne(db, webhookTriggers, {
-      id: 'tr-cell',
-      name: 'mr-review · group/project',
-      endpointId: ENDPOINT,
-      ownerUserId: 'user-1',
-      repoScope: JSON.stringify({ kind: 'paths', paths: [REPO] }),
-      eventTypes: JSON.stringify(['mr_opened', 'mr_updated']),
-      ignoreUsernames: JSON.stringify([]),
-      launchKind: 'code-round',
-      launchRefId: 'mr-review',
-      launchPayload: JSON.stringify({ capability: 'mr-review' }),
-      autoRegisterRepos: false,
-    })
-    await seedCapabilityCell(db, {
-      repoId: REPO,
-      capability: 'mr-review',
-      templateId: 'binding-1',
-      enabled: true,
-      now: NOW,
-    })
+  // RFC-741: this was two cases, `ready` for a complete cell and `misconfigured` (with a repair per missing piece) for an
+  // incomplete one. Neither can run, so both say so; the choices somebody stored are what is left to read.
+  test('every cell answers retired, with nothing to repair, whatever was configured', async () => {
+    for (const [capability, templateId, enabled] of [
+      ['ci-fix', null, true],
+      ['mr-comment-fix', 'binding-1', false],
+      ['mr-review', 'binding-1', true],
+    ] as const)
+      await seedCapabilityCell(db, { repoId: REPO, capability, templateId, enabled, now: NOW })
 
-    const [row] = await createCodeMatrixQuery(db).forRepo(REPO)
-    expect(row?.readiness).toBe('ready')
-    expect(row?.issues).toEqual([])
-    expect(row?.repairActions).toEqual([])
+    const retired = { repoId: REPO, readiness: 'retired', issues: [], repairActions: [] } as const
+    expect(await createCodeMatrixQuery(db).forRepo(REPO)).toEqual([
+      { ...retired, capability: 'ci-fix', enabled: true, templateId: null },
+      { ...retired, capability: 'mr-comment-fix', enabled: false, templateId: 'binding-1' },
+      { ...retired, capability: 'mr-review', enabled: true, templateId: 'binding-1' },
+    ])
   })
 
-  test('a misconfigured cell pairs each issue with where to fix it', async () => {
-    await seedCapabilityCell(db, {
-      repoId: REPO,
-      capability: 'mr-review',
-      templateId: null,
-      enabled: true,
-      dependencyRevision: 1,
-      now: NOW,
-    })
-    const [row] = await createCodeMatrixQuery(db).forRepo(REPO)
-
-    expect(row?.readiness).toBe('misconfigured')
-    expect(row?.issues.length).toBeGreaterThan(0)
-    // Positional pairing: the page renders issue[i] beside action[i].
-    expect(row?.repairActions).toHaveLength(row?.issues.length ?? -1)
-    expect(row?.repairActions.map((a) => a.code)).toEqual(row?.issues.map((i) => i.code))
-    for (const action of row?.repairActions ?? []) {
-      expect(action.route.startsWith('/')).toBe(true)
-      expect(action.label.length).toBeGreaterThan(0)
-    }
-  })
-
-  // Both engines read the cells through the unique index on (repository, capability), so they came in this order before
-  // the query asked for it; the ORDER BY makes that the contract instead of the planner's choice.
+  // This proves the order of the answer, for cells stored in another order and after an edit. It cannot prove that the
+  // query asks for it: on the small databases of these tests both engines read the cells through the unique index on
+  // (repository, capability) and return them in this order without an ORDER BY too. Elsewhere that need not hold: on a
+  // four-row table with the same unique index PostgreSQL 17 answered in insertion order. The statement itself is pinned in
+  // `rfc359-w8-code-capability-read-conformance.test.ts`, which sees its text on both engines.
   test('the cells are in capability order and an edit does not move one', async () => {
     const seed = async (capability: string, enabled: boolean) =>
       seedCapabilityCell(db, { repoId: REPO, capability, templateId: null, enabled, now: NOW })
@@ -178,21 +94,16 @@ describeEachProvider('RFC-304 — the capability matrix a page renders', (harnes
   })
 })
 
-test('every readiness code has a repair route', async () => {
-  // A code with no route would render an issue nobody can act on. The mapping
-  // is a `Record` of the union so this is enforced at build time too; this
-  // asserts it at runtime for the codes that actually exist.
-  const codes = [
-    'no-binding',
-    'no-trigger',
-    'code-host-unconfigured',
-    'agent-not-visible',
-    'framework-missing',
-    'no-wake-source',
-  ] as const
-  const actions = repairActionsFor(codes.map((code) => ({ code, detail: 'x' })))
-  expect(actions).toHaveLength(codes.length)
-  expect(actions.every((a) => a.route !== '' && a.label !== '')).toBe(true)
+// RFC-741 design §5. No database here: the reader is the query's only collaborator. The same promise through the reader and
+// the route is held in `rfc349-code-history-composition.test.ts`.
+test('RFC-741 — a matrix read that fails fails the query with that error, it is not an empty matrix', async () => {
+  const failure = new Error('matrix-read-failed')
+  const query = createCodeMatrixQueryFromPort({
+    async loadForRepo() {
+      throw failure
+    },
+  })
+  await expect(query.forRepo(REPO)).rejects.toBe(failure)
 })
 
 describeEachProvider('RFC-304 — the work-item projection', (harness) => {

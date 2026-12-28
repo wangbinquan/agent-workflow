@@ -5,7 +5,6 @@ import {
   composeCodeHistoryQueries,
   createCodeHistoryQueryReader,
 } from '@/modules/development-automation/composition/codeHistoryQueries'
-import { composeCodeHistoryCodeHostPorts } from '@/bootstrap/codeHistoryCodeHost'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
   preparedHistoryFixtureReader,
@@ -34,16 +33,7 @@ describeEachProvider('module contract: code-capability historical reads', (harne
             )
           return match === null ? [] : [match[1]]
         }),
-      queries: composeCodeHistoryQueries(
-        harness.db,
-        {
-          async existingIds() {
-            return []
-          },
-        },
-        history,
-        composeCodeHistoryCodeHostPorts(harness.db),
-      ),
+      queries: composeCodeHistoryQueries(harness.db, history),
     }
   }
 
@@ -304,16 +294,10 @@ describeEachProvider('module contract: code-capability historical reads', (harne
   test('invalid page sizes do no history IO and history-reader failure is not an empty successful page', async () => {
     const missingArchive = composeCodeHistoryQueries(
       harness.db,
-      {
-        async existingIds() {
-          return []
-        },
-      },
       createCodeHistoryQueryReader({
         db: harness.db,
         installation: { kind: 'converted', source: historyFixtureSource },
       }),
-      composeCodeHistoryCodeHostPorts(harness.db),
     )
     await expect(
       missingArchive.deliveries.forProject({ stableProjectId: 'project' }),
@@ -331,43 +315,34 @@ describeEachProvider('module contract: code-capability historical reads', (harne
     )
     expect(reads()).toEqual([])
     const failure = new Error('history-package-read-failed')
-    const failed = composeCodeHistoryQueries(
-      harness.db,
-      {
-        async existingIds() {
-          return []
+    const failed = composeCodeHistoryQueries(harness.db, {
+      workItems: {
+        async readPage() {
+          throw failure
         },
       },
-      {
-        workItems: {
-          async readPage() {
-            throw failure
-          },
-        },
-        attempts: {
-          async load() {
-            throw failure
-          },
-        },
-        deliveries: {
-          async recent() {
-            throw failure
-          },
-          async byCorrelation() {
-            throw failure
-          },
-          async failures() {
-            throw failure
-          },
-        },
-        metrics: {
-          async loadSince() {
-            throw failure
-          },
+      attempts: {
+        async load() {
+          throw failure
         },
       },
-      composeCodeHistoryCodeHostPorts(harness.db),
-    )
+      deliveries: {
+        async recent() {
+          throw failure
+        },
+        async byCorrelation() {
+          throw failure
+        },
+        async failures() {
+          throw failure
+        },
+      },
+      metrics: {
+        async loadSince() {
+          throw failure
+        },
+      },
+    })
     await expect(failed.workItems.page({ limit: 10 })).rejects.toBe(failure)
     await expect(failed.attempts.forRound('round')).rejects.toBe(failure)
     await expect(failed.deliveries.forCorrelation('trace')).rejects.toBe(failure)

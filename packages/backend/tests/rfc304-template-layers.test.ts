@@ -1,19 +1,13 @@
-// RFC-304 §2.5 / §3.1 — who may write a template's scripts and hooks, and what a matrix cell still needs.
+// RFC-304 §2.5 — who may write a template's scripts and hooks.
 //
 // The separate group layer (the "binding") is gone (RFC-309 kept one template), and the check that refused a binding write
 // carrying scripts or hooks went with RFC-732: nothing called it.
 //
-// "configured, silent, and no way to tell why" is the most common reason a
-// platform like this gets abandoned, so every non-ready state must name what is
-// missing specifically enough to fix.
+// §3.1 (what a matrix cell still needed before it was ready) went with RFC-741: no capability can run any more, and the
+// matrix answers `retired` for every cell (`rfc304-code-queries.test.ts`).
 
 import { describe, expect, test } from 'bun:test'
 import { canWriteFramework } from '../src/modules/development-automation/domain/capability-templates/templateLayers'
-import {
-  deriveReadiness,
-  type CellReadinessInput,
-  type ReadinessIssue,
-} from '../src/modules/development-automation/domain/code-history/cellReadiness'
 
 describe('RFC-304 §2.5 — writing a template with scripts and hooks', () => {
   test('writing a framework needs resource write AND scripts:author', () => {
@@ -31,82 +25,3 @@ describe('RFC-304 §2.5 — writing a template with scripts and hooks', () => {
 // There were two implementations of it — this module's `resolveParams`, which
 // nothing called, and the shared one, which everything called. Two resolvers
 // that never run together can disagree forever without a test noticing.
-
-describe('RFC-304 §3.1 — readiness names what is missing', () => {
-  const ready = (over: Partial<CellReadinessInput> = {}): CellReadinessInput => ({
-    enabled: true,
-    hasBinding: true,
-    frameworkExists: true,
-    hasTrigger: true,
-    codeHostConfigured: true,
-    invisibleAgentSlots: [],
-    requiresWakeSource: false,
-    hasWakeSource: false,
-    ...over,
-  })
-
-  test('all prerequisites present ⇒ ready, with no issues', () => {
-    expect(deriveReadiness(ready())).toEqual({ state: 'ready', issues: [] })
-  })
-
-  test('not enabled ⇒ disabled, and nothing is reported as missing', () => {
-    // Listing prerequisites for a capability nobody turned on is noise that
-    // buries the cells that ARE misconfigured.
-    expect(deriveReadiness(ready({ enabled: false }))).toEqual({ state: 'disabled', issues: [] })
-  })
-
-  test('each missing prerequisite is reported with an actionable code', () => {
-    // Typed as the code union, not `string`: a typo in an expected code is
-    // then a compile error rather than a test that quietly asserts nothing.
-    const cases: Array<[Partial<CellReadinessInput>, ReadinessIssue['code']]> = [
-      [{ hasBinding: false }, 'no-binding'],
-      [{ hasTrigger: false }, 'no-trigger'],
-      [{ codeHostConfigured: false }, 'code-host-unconfigured'],
-      [{ invisibleAgentSlots: ['reviewer'] }, 'agent-not-visible'],
-    ]
-    for (const [over, code] of cases) {
-      const r = deriveReadiness(ready(over))
-      expect(r.state).toBe('misconfigured')
-      expect(r.issues.map((i) => i.code)).toContain(code)
-      // Each issue drives a one-click fix in the matrix, so the detail must
-      // name the specific thing rather than restate the code.
-      const issue = r.issues.find((i) => i.code === code)
-      expect(issue).toBeDefined()
-      expect(issue?.detail.length ?? 0).toBeGreaterThan(10)
-    }
-  })
-
-  test('several missing prerequisites are ALL reported', () => {
-    // Reporting one at a time turns setup into a guessing loop: fix, re-check,
-    // discover the next one.
-    const r = deriveReadiness(
-      ready({ hasTrigger: false, codeHostConfigured: false, invisibleAgentSlots: ['a', 'b'] }),
-    )
-    expect(r.issues).toHaveLength(4)
-  })
-
-  test('a missing framework is reported only once a binding exists', () => {
-    // Otherwise the user is sent looking for a framework they never chose.
-    const noBinding = deriveReadiness(ready({ hasBinding: false, frameworkExists: false }))
-    expect(noBinding.issues.map((i) => i.code)).toEqual(['no-binding'])
-
-    const dangling = deriveReadiness(ready({ frameworkExists: false }))
-    expect(dangling.issues.map((i) => i.code)).toContain('framework-missing')
-  })
-
-  test('ci-fix without a wake source is NOT ready — AC-14d', () => {
-    // The specific trap: everything else is configured, so the cell would show
-    // `ready` while nothing on earth could start it.
-    const r = deriveReadiness(ready({ requiresWakeSource: true, hasWakeSource: false }))
-    expect(r.state).toBe('misconfigured')
-    expect(r.issues.map((i) => i.code)).toEqual(['no-wake-source'])
-  })
-
-  test('a capability that needs no wake source is unaffected by not having one', () => {
-    // Reverse assertion: requiring it unconditionally would make every
-    // review-only repo permanently misconfigured.
-    expect(deriveReadiness(ready({ requiresWakeSource: false, hasWakeSource: false })).state).toBe(
-      'ready',
-    )
-  })
-})

@@ -6,9 +6,10 @@ import {
   type HistoryFixtureInsert,
 } from './helpers/legacyCapabilitySeed'
 // RFC-359 W4-B5 批 a —— code-capability / development-automation 九对机械合一的适配器，两个引擎各跑一遍：
-// 能力模板持久化（同 owner 撞名经引擎能力矩阵归类成 ConflictError）、仓库能力参数读取、就绪度事实读取、
-// 端点 / 连接事实读取、演示种子幂等落库、代码工作区读取（未启动 run 两个引擎都排最前）、轮次尝试投影
-// （bigint 列回 number 不回字符串）、RFC-310 cutover 状态 upsert 与 legacy link、数字员工工作区持久化。
+// 能力模板持久化（同 owner 撞名经引擎能力矩阵归类成 ConflictError）、演示种子幂等落库、
+// 代码工作区读取（未启动 run 两个引擎都排最前）、轮次尝试投影（bigint 列回 number 不回字符串）、
+// RFC-310 cutover 状态 upsert 与 legacy link、数字员工工作区持久化。
+// RFC-741：端点 / 连接事实的读取随矩阵的就绪判断删除；“仓库不存在答空”搬到 rfc664 的边界用例。
 
 import { nodeRunFixture, taskFixture, taskRepoFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
@@ -22,7 +23,6 @@ import { createCapabilityTemplatePersistence } from '@/modules/development-autom
 // RFC-730: the task insight snapshot replaced the code-workspace queries (the same task / mount / node-run reads).
 import { createTaskInsightSnapshotQuery } from '@/modules/task-execution/infrastructure/taskInsightSnapshotQuery'
 import { createCapabilityTemplateDemoSeedPersistence } from '@/modules/development-automation/infrastructure/capability-templates/demoSeedPersistence'
-import { composeCodeHistoryCodeHostPorts } from '@/bootstrap/codeHistoryCodeHost'
 import { INITIAL_CUTOVER_STATE } from '@/modules/development-automation/domain/cutover'
 import { createCutoverStore } from '@/modules/development-automation/infrastructure/cutoverStore'
 import { createEmployeeWorkspacePersistence } from '@/modules/development-automation/infrastructure/employeeWorkspacePersistence'
@@ -102,7 +102,7 @@ describeEachProvider(
     beforeEach(async () => {
       await seedEmptyCodeHistory(harness.db)
     })
-    test('能力模板持久化 / 参数读取 / 就绪度与端点事实 / 演示种子', async () => {
+    test('能力模板持久化 / 演示种子', async () => {
       const db = harness.db
       const owner = await seedUser(db)
       const persistence = createCapabilityTemplatePersistence(db)
@@ -144,49 +144,6 @@ describeEachProvider(
       expect((await persistence.load('tpl-b'))?.description).toBe('renamed')
       await persistence.delete('tpl-b')
       expect(await persistence.load('tpl-b')).toBeNull()
-
-      const { repoCapabilityConfig, cachedRepos, codeHostConnections } = tablesOf(db)
-      // 仓库能力格 → 模板参数三元组。
-      await insertOne(db, repoCapabilityConfig, {
-        id: ulid(),
-        repoId: 'repo-b5a',
-        capability: 'mr-review',
-        templateId: 'tpl-a',
-        enabled: true,
-        readiness: 'ready',
-        createdAt: NOW,
-        updatedAt: NOW,
-      })
-      // RFC-730: the cell parameter read (no production reader) left with the code-workspace queries; the capability cell
-      // row stays seeded for the endpoint reads below.
-
-      // 端点 / 连接事实读取（RFC-655：由 integration 与 source-control 实现、bootstrap 拼成 code-capability 的端口）。
-      const endpoints = composeCodeHistoryCodeHostPorts(db).endpoints
-      await insertOne(db, cachedRepos, {
-        id: 'repo-b5a',
-        urlHash: 'b5a00001',
-        urlRedacted: 'https://gitlab.invalid/g/p',
-        localPath: '/tmp/b5a/repo-b5a',
-        lastFetchedAt: NOW,
-        createdAt: NOW,
-      })
-      expect(await endpoints.readRepoUrl('repo-b5a')).toBe('https://gitlab.invalid/g/p')
-      expect(await endpoints.readRepoUrl('nope')).toBeNull()
-      await insertOne(db, codeHostConnections, {
-        provider: 'gitlab',
-        baseUrl: 'https://gitlab.invalid/api/v4',
-        repositoryUrlPrefixesJson: '["https://gitlab.invalid/"]',
-        tokenEnc: 'enc',
-        tokenHint: '1234',
-        updatedAt: NOW,
-      })
-      expect(await endpoints.listConnections()).toEqual([
-        {
-          provider: 'gitlab',
-          baseUrl: 'https://gitlab.invalid/api/v4',
-          repositoryUrlPrefixesJson: '["https://gitlab.invalid/"]',
-        },
-      ])
 
       // RFC-395：实际写语句只能落模板，重复 ensure 不覆盖既有行或历史包。
       const seed = createCapabilityTemplateDemoSeedPersistence(db)

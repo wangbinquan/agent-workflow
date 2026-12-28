@@ -3,7 +3,7 @@
 // Zero third-party dependencies: runs directly under Bun in no-install CI jobs.
 // Locked by `packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts`.
 
-/** Pure read-only core backend tests (801 files). */
+/** Pure read-only core backend tests (799 files). */
 export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/agent-execution-contract-ports.test.ts',
   'packages/backend/tests/agent-multi-grep-guard.test.ts',
@@ -386,8 +386,6 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc304-capability-catalog.test.ts',
   'packages/backend/tests/rfc304-config-and-view-scale.test.ts',
   'packages/backend/tests/rfc304-issue-events.test.ts',
-  'packages/backend/tests/rfc304-readiness-facts.test.ts',
-  'packages/backend/tests/rfc304-repo-provider.test.ts',
   'packages/backend/tests/rfc304-stage-contract.test.ts',
   'packages/backend/tests/rfc304-synthesized-only-node-kinds.test.ts',
   'packages/backend/tests/rfc304-template-layers.test.ts',
@@ -1477,7 +1475,7 @@ export const SQLITE_INMEMORY_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc683-clarify-answer-chain-application-boundary.test.ts',
 ] as const)
 
-/** AST-verified SQLite / dual-engine application batch pool (1475 files). */
+/** AST-verified SQLite / dual-engine application batch pool (1472 files). */
 export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/admin-only-gate.test.ts',
   'packages/backend/tests/agent-depends-on-cascade-guard.test.ts',
@@ -2125,7 +2123,6 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc349-code-attempts-postgresql-adapter.test.ts',
   'packages/backend/tests/rfc349-code-delivery-postgresql-adapter.test.ts',
   'packages/backend/tests/rfc349-code-history-composition.test.ts',
-  'packages/backend/tests/rfc349-code-matrix-postgresql-adapter.test.ts',
   'packages/backend/tests/rfc349-code-metrics-postgresql-adapter.test.ts',
   'packages/backend/tests/rfc349-code-work-items-postgresql-adapter.test.ts',
   'packages/backend/tests/rfc349-collaboration-runtime-mechanics.test.ts',
@@ -2742,7 +2739,6 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc650-websocket-into-platform-boundary.test.ts',
   'packages/backend/tests/rfc652-skill-boot-availability-instance-boundary.test.ts',
   'packages/backend/tests/rfc654-te-collab-table-access-boundary.test.ts',
-  'packages/backend/tests/rfc655-code-capability-table-access-boundary.test.ts',
   'packages/backend/tests/rfc656-table-owner-corrections-boundary.test.ts',
   'packages/backend/tests/rfc657-distill-membership-event-reads-boundary.test.ts',
   'packages/backend/tests/rfc658-launch-members-active-users-boundary.test.ts',
@@ -2940,7 +2936,6 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/users-service.test.ts',
   'packages/backend/tests/webhook-trigger-digital-employee-validation.test.ts',
   'packages/backend/tests/webhook-trigger-validation-acl-order.test.ts',
-  'packages/backend/tests/webhook-triggers-keep-creation-order.test.ts',
   'packages/backend/tests/workflow-schema-migrate.test.ts',
   'packages/backend/tests/workflows.test.ts',
   'packages/backend/tests/workgroup-host-output-isolation.test.ts',

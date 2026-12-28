@@ -1,21 +1,16 @@
 // RFC-304 T31b — the matrix query, and the work-item projection behind `/code`.
 //
-// Both read-only, both assembled from tables that already exist. What they add
-// is the pairing the page needs: a readiness state next to the specific missing
-// piece next to where that piece is configured.
+// Both read-only, both assembled from tables that already exist. The matrix
+// lists the cells somebody configured before RFC-310 replaced the capabilities
+// with digital employees; the projection lists what those capabilities did.
 
 import type {
   DeliveryChainReadPort,
   DeliveryRow,
 } from '@/modules/development-automation/application/ports/code-history/deliveryChainRead'
-import type {
-  CapabilityMatrixReadPort,
-  CapabilityMatrixReadRow,
-} from '@/modules/development-automation/application/ports/code-history/capabilityMatrixRead'
+import type { CapabilityMatrixReadPort } from '@/modules/development-automation/application/ports/code-history/capabilityMatrixRead'
 import type { RoundAttemptsReadPort } from '@/modules/development-automation/application/ports/code-history/roundAttemptsRead'
 import type { WorkItemProjectionReadPort } from '@/modules/development-automation/application/ports/code-history/workItemProjectionRead'
-import { repairActionsFor } from '@/modules/development-automation/domain/code-history/repairActions'
-import { deriveReadiness } from '@/modules/development-automation/domain/code-history/cellReadiness'
 import type {
   CodeMatrixQuery,
   CodeRoundAttemptsQuery,
@@ -56,50 +51,28 @@ export function createCodeRoundAttemptsQuery(
 }
 
 /**
- * The matrix, with readiness DERIVED at read time rather than read back.
+ * The matrix: the stored choices of each cell, and one readiness for all of them.
  *
- * The stored `readiness` is written by exactly one path — `enable` — so a cell
- * used to carry whatever was true the last time somebody saved it. Delete the
- * framework a binding points at, make the agent invisible, remove the trigger:
- * the cell went on reading `ready` because nothing had reason to touch it. The
- * person found out when a webhook arrived and nothing happened, which is the
- * worst way to learn it — a `ready` that cannot run stops the search.
- *
- * Deriving on read makes staleness structurally impossible instead of something
- * an invalidation pass has to chase across every mutation path (every route
- * that deletes an agent, a binding, a framework, a trigger — with nothing to
- * catch the one you forget). `domain/readinessInvalidation.ts` was built for
- * that other design and is now redundant; it is left in place rather than
- * deleted so the choice stays reversible.
- *
- * The cost is one fact-gathering pass per cell per read — a handful of indexed
- * lookups for the five capabilities of one repository, on a page a person opens
- * by hand. The stored value stays as the record of what `enable` observed.
+ * RFC-741: no capability can run any more, so a complete configuration is not
+ * "ready", and adding a missing piece would not start anything. Every cell says
+ * `retired`, on or off. Whether a cell was switched on is its `enabled`. The
+ * `readiness` stored in the table is what somebody's save observed long ago; it
+ * is not read.
  */
-async function loadCapabilityMatrixRows(
-  reader: CapabilityMatrixReadPort,
-  repoId: string,
-): Promise<readonly CapabilityMatrixReadRow[]> {
-  return await reader.loadForRepo(repoId)
-}
-
 export function createCodeMatrixQuery(reader: CapabilityMatrixReadPort): CodeMatrixQuery {
   return {
     async forRepo(repoId) {
-      const rows = await loadCapabilityMatrixRows(reader, repoId)
-      return rows.map((row): CodeMatrixRow => {
-        const derived = deriveReadiness(row.facts)
-        return {
+      return (await reader.loadForRepo(repoId)).map(
+        (row): CodeMatrixRow => ({
           repoId: row.repoId,
           capability: row.capability,
           enabled: row.enabled,
-          readiness: derived.state,
-          issues: derived.issues,
-          // Paired positionally with `issues` — see `repairActionsFor`.
-          repairActions: repairActionsFor(derived.issues),
+          readiness: 'retired',
+          issues: [],
+          repairActions: [],
           templateId: row.templateId,
-        }
-      })
+        }),
+      )
     },
   }
 }
@@ -159,11 +132,12 @@ export function deriveRoundStatus(outcome: string | null, endedAt: number | null
  * called from the dispatch path) and the three queries over it had NO caller and
  * no route, so nothing could look at it. The migration's own header says why
  * that matters: an administrator reporting "review stopped on this repository"
- * gets `readiness = ready` (the CONFIG is complete, which is not "anything
- * ran") and a last-trigger time (which does not separate "the webhook was never
- * sent" from "it arrived and routing dropped it" from "it is queued behind a
- * merge-request lease"). Each has a different fix, so without this the operator
- * is guessing between three.
+ * had the capability matrix (which described the configuration, never whether
+ * anything ran, and since RFC-741 answers `retired` for every cell) and a
+ * last-trigger time (which does not separate "the webhook was never sent" from
+ * "it arrived and routing dropped it" from "it is queued behind a merge-request
+ * lease"). Each has a different fix, so without this the operator is guessing
+ * between three.
  *
  * Three questions, one query object, because they are three filters over one
  * table rather than three features: what happened on this project lately, what

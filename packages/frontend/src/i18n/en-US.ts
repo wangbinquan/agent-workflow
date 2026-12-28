@@ -50,25 +50,6 @@ export const enUS: Resources = {
     percent: '{{percent}}%',
     indeterminate: 'In progress',
   },
-  capabilityFlow: {
-    kind: { program: 'Program', script: 'Script', ai: 'AI', invoke: 'Sub-sequence' },
-    parallel: 'Sharded',
-    agentSlot: 'Agent slot: {{slot}}',
-    scriptSlot: 'Script slot: {{slot}}',
-    invokes: 'Runs {{capability}} inline',
-    noContract: 'This capability is not driven by a stage sequence',
-    noContractHint:
-      'It is the standing monitor loop — it decides when there is work and dispatches a round, and has no fixed steps of its own.',
-    staleContract:
-      'This round ran contract v{{ran}}; the current one is v{{current}}. The picture shows the current one, so the two may differ.',
-    empty: 'Pick a capability to see its full flow.',
-    loading: 'Loading the flow…',
-    requires: 'Reads',
-    produces: 'Writes',
-    terminal: 'The flow ends here',
-    injectable: 'A hook here may return: {{keys}}',
-    injectableNone: 'A hook here cannot return data — it may read or write the worktree, or abort.',
-  },
   intent: {
     title: 'Intent Builder',
     description:
@@ -1698,27 +1679,6 @@ export const enUS: Resources = {
       slots: 'Agents: {{pairs}}',
       backToList: 'All templates',
       detailSubtitle: 'What this template runs, step by step',
-    },
-    // RFC-309 T16 — where a copy stands relative to what it came from.
-    upstream: {
-      title: 'Where this came from',
-      from: 'Copied from “{{name}}”',
-      state: {
-        current: 'Up to date',
-        'update-available': 'Update available',
-        conflicted: 'Needs a decision',
-        orphaned: 'Original is gone',
-      },
-      action: {
-        'take-upstream': 'They changed it',
-        'keep-local': 'You changed it',
-        conflict: 'Both changed it',
-      },
-      noBase:
-        'This copy predates change tracking, so the platform cannot tell which side changed what. Every difference is shown as needing a decision, and nothing will be merged automatically.',
-      merge_one: 'Take the 1 change you have not overridden',
-      merge_other: 'Take the {{count}} changes you have not overridden',
-      merged: 'Took {{applied}}, kept {{kept}} of your own, left {{conflicted}} for you to decide.',
     },
     // RFC-309 T23 — starting a round from this template.
     launch: {

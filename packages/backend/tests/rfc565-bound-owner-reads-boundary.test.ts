@@ -445,7 +445,7 @@ describe('RFC-565 —— 读来自构造入参，bootstrap 在根句柄上建好
     ])
       await expect(call()).rejects.toThrow(message)
     await expect(repositories.existingIds(['repository'])).rejects.toThrow(message)
-    // RFC-655: the repository's redacted URL joined the same bound read (code-capability's endpoint resolution takes it).
+    // RFC-655: the repository's redacted URL joined the same bound read (the merge request view of a mission takes it).
     await expect(repositories.redactedUrl('repository')).rejects.toThrow(message)
     await expect(owners.forBusinessTask('business-task')).rejects.toThrow(message)
     // The empty inputs answer without a handle, as before.

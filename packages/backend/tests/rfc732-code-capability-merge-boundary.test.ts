@@ -6,9 +6,13 @@
 //    except the two labels that module left behind; both belong to development-automation.
 // ③ The two labels are closed: exactly the fourteen tables they had at the merge. A new table takes the owner of its module.
 // ④ The definition the re-rooted guards share (`architecture/capabilityFamilies.ts`) covers the two families in every layer.
+// ⑤ RFC-741: the capabilities are retired, so the matrix has one readiness, and what once computed it — with its own idea of
+//    which code host a repository belongs to, and links to repair a cell — does not come back under the old names.
 import { resolve } from 'node:path'
 import { describe, expect, test } from 'bun:test'
+import ts from 'typescript'
 import { persistenceSchema } from '@/bootstrap/persistenceSchema'
+import type { CodeMatrixRow } from '@/modules/development-automation/application/ports/code-history/codeQueries'
 import { importEdges, packageSrcUnits, sourceUnit, targetModule } from './architecture/census'
 import { CAPABILITY_SINGLE_FILES, isCapabilityFamilyFile } from './architecture/capabilityFamilies'
 import { TARGET_PUBLIC_CONTEXTS } from './architecture/rfc294Target'
@@ -52,6 +56,42 @@ const importsOfMerged = (sources: readonly Unit[]): string[] =>
       .filter((edge) => targetModule(edge)?.context === MERGED)
       .map((edge) => `${unit.path} -> ${edge.specifier}`),
   )
+/** Compile-time (`bun run typecheck`): `retired` is the only readiness; another value beside or instead of it is an error here. */
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
+const READINESS_IS_RETIRED: Same<CodeMatrixRow['readiness'], 'retired'> = true
+const RETIRED_EXPORTS: readonly string[] = [
+  'deriveReadiness',
+  'repairActionsFor',
+  'resolveRepoProvider',
+]
+/** `<path>#<name>` for each retired name a family file exports: a declaration, a list, or a forward from another file. */
+const retiredExports = (sources: readonly Unit[]): string[] =>
+  sources
+    .filter((unit) => isCapabilityFamilyFile(unit.path))
+    .flatMap((unit) =>
+      unit.source.statements
+        .flatMap((statement): string[] => {
+          if (ts.isExportDeclaration(statement))
+            return statement.exportClause !== undefined && ts.isNamedExports(statement.exportClause)
+              ? statement.exportClause.elements.map((element) => element.name.text)
+              : []
+          const exported =
+            ts.canHaveModifiers(statement) &&
+            (ts.getModifiers(statement) ?? []).some(
+              (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword,
+            )
+          if (!exported) return []
+          if (ts.isVariableStatement(statement))
+            return statement.declarationList.declarations.flatMap((declaration) =>
+              ts.isIdentifier(declaration.name) ? [declaration.name.text] : [],
+            )
+          return ts.isFunctionDeclaration(statement) && statement.name !== undefined
+            ? [statement.name.text]
+            : []
+        })
+        .filter((name) => RETIRED_EXPORTS.includes(name))
+        .map((name) => `${unit.path}#${name}`),
+    )
 const modules = modulesOf(units.map((unit) => unit.path))
 /** Owners that are neither a module nor a platform path. */
 const labelOwners = (owners: readonly string[]): string[] =>
@@ -66,7 +106,7 @@ describe('RFC-732 — code-capability stays merged into development-automation',
     expect(importsOfMerged(units)).toEqual([])
     // Positive control: the files the module brought along are found where the re-rooted guards look for them.
     expect(units.filter((unit) => isCapabilityFamilyFile(unit.path)).length).toBeGreaterThanOrEqual(
-      50,
+      45,
     )
   })
 
@@ -115,6 +155,30 @@ describe('RFC-732 — code-capability stays merged into development-automation',
       `${MODULES}integration/application/code-history/reader.ts`,
     ]
     expect(foreign.filter(isCapabilityFamilyFile)).toEqual([])
+  })
+
+  test('RFC-741: the matrix has one readiness, and nothing in the two families computes another', () => {
+    expect(READINESS_IS_RETIRED).toBe(true)
+    expect(retiredExports(units)).toEqual([])
+    // Negative control: each name is found however it is exported; a comment, a private name and another module are not.
+    const at = `${MODULES}development-automation/domain/code-history/probe.ts`
+    const probe = (text: string, path = at) => retiredExports([sourceUnit(path, text)])
+    expect(probe('export function resolveRepoProvider() {}\n')).toEqual([
+      `${at}#resolveRepoProvider`,
+    ])
+    expect(probe('export const deriveReadiness = () => 1\n')).toEqual([`${at}#deriveReadiness`])
+    expect(probe("export { a as repairActionsFor } from './other'\n")).toEqual([
+      `${at}#repairActionsFor`,
+    ])
+    expect(
+      probe('// export function deriveReadiness() {}\nfunction repairActionsFor() {}\n'),
+    ).toEqual([])
+    expect(
+      probe(
+        'export function resolveRepoProvider() {}\n',
+        `${MODULES}integration/domain/repositoryProviderMatch.ts`,
+      ),
+    ).toEqual([])
   })
 
   test('the only persistence owners that are not modules are the two labels, and both belong to development-automation', () => {

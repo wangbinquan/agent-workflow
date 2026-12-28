@@ -4,26 +4,15 @@
 // metrics, work-item and round result shapes only they return. They were declared on `public/queries` without any
 // other module consuming them; that file is gone.
 //
-// ## Why the queries carry repair actions
+// ## What the matrix still says
 //
-// A matrix that says `misconfigured` and stops has moved the problem rather
-// than solved it: somebody now has to work out WHICH of five prerequisites is
-// missing, and where to go. The readiness issues already name the missing
-// piece; these queries pair each one with the route that fixes it, so the page
-// can offer the fix rather than describe the fault.
-//
-// That is also why `repairActions` is derived here and not in the frontend. The
-// mapping from "no binding" to "where you bind one" is a property of how this
-// module is configured, and duplicating it in a component would let the two
-// drift the day a route moves.
-import type {
-  ReadinessIssue,
-  ReadinessState,
-} from '@/modules/development-automation/domain/code-history/cellReadiness'
-import type { CodeRepairAction } from '../../../domain/code-history/repairActions'
+// RFC-310 replaced the per-repository capabilities with digital employees, and
+// nothing can run them. The matrix is the one read of what each repository had
+// chosen, so it stays; its readiness is `retired` for every cell, with no
+// missing pieces and no place to fix them (RFC-741).
 
 export interface CodeMatrixQuery {
-  /** Every capability cell for one repository, ready or not. */
+  /** Every stored capability cell of one repository, in capability order. */
   forRepo(repoId: string): Promise<readonly CodeMatrixRow[]>
 }
 
@@ -59,16 +48,16 @@ export interface CodeWorkItemProjectionQuery {
   ): Promise<CodeWorkItemPage>
 }
 
-/** One repository × capability cell, as a configuration page shows it. */
+/** One stored repository × capability cell. The capabilities were retired by RFC-310; only the stored choices are left. */
 export interface CodeMatrixRow {
   repoId: string
   capability: string
   enabled: boolean
-  readiness: ReadinessState
-  /** The specific missing pieces; empty when ready. */
-  issues: readonly ReadinessIssue[]
-  /** Where to go to fix each issue, in the same order. */
-  repairActions: readonly CodeRepairAction[]
+  /** Always this: no capability can run any more, whatever the cell says. */
+  readiness: 'retired'
+  /** Kept, always empty: callers iterate them. */
+  issues: readonly []
+  repairActions: readonly []
   templateId: string | null
 }
 

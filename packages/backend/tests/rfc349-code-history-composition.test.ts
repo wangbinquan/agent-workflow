@@ -1,5 +1,4 @@
 import type { CodeHistoryQueryReader } from '@/modules/development-automation/application/ports/code-history/historyQueryIndex'
-import { createAgentExecutionQueries } from './helpers/executionResourceQueries'
 // RFC-349 — the code-history HTTP surface consumes one provider-neutral
 // aggregate. A PostgreSQL composition must reach all four history endpoints
 // without the route selecting or reopening SQLite.
@@ -12,7 +11,6 @@ import { resolve } from 'node:path'
 
 import { buildActor } from './helpers/auth/actor'
 import { composeCodeHistoryQueries } from '@/modules/development-automation/composition/codeHistoryQueries'
-import { composeCodeHistoryCodeHostPorts } from '@/bootstrap/codeHistoryCodeHost'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import type {
   PostgresqlDatabaseRuntime,
@@ -52,11 +50,12 @@ function rows(values: readonly (readonly unknown[])[]): SqlRows {
   })
 }
 
-function postgresqlHistoryFixture() {
+function postgresqlHistoryFixture(statementFailure?: Error) {
   const executions: Array<{ readonly sql: string; readonly parameters?: readonly unknown[] }> = []
   const responses: Array<readonly (readonly unknown[])[]> = [[], [], [], [], []]
   const run = (sql: string, parameters?: readonly unknown[]) => {
     executions.push({ sql, parameters })
+    if (statementFailure !== undefined) throw statementFailure
     return rows(responses.shift() ?? [])
   }
   const connection: PostgresqlReservedConnection = withNativeTransactions({
@@ -195,13 +194,7 @@ function postgresqlHistoryFixture() {
   return {
     history: composeCodeHistoryQueries(
       createPostgresqlDatabaseClient(runtime, { liveSchema: persistenceSchemaBinding }),
-      createAgentExecutionQueries(
-        createPostgresqlDatabaseClient(runtime, { liveSchema: persistenceSchemaBinding }),
-      ),
       reader,
-      composeCodeHistoryCodeHostPorts(
-        createPostgresqlDatabaseClient(runtime, { liveSchema: persistenceSchemaBinding }),
-      ),
     ),
     executions,
     readOperations,
@@ -242,9 +235,20 @@ describe('RFC-349 code-history composition', () => {
 
     expect(routeSource).not.toContain('sqliteCodeHistoryFallback')
     expect(routeSource).not.toContain('deps.db')
-    expect(
-      readFileSync(resolve(import.meta.dir, '../src/bootstrap/daemonHttpComposition.ts'), 'utf8'),
-    ).toContain('createAgentExecutionQueries(input.db)')
+    // The whole statement, and the one place that hands the queries to the routes: with the call text alone, a record that
+    // spreads the composed queries and answers some of them from an empty stand-in passed (RFC-741). The first assertion
+    // refuses only a next line that starts with `.`, `(` or `[` (the statement going on); what follows otherwise is free.
+    const compositionSource = readFileSync(
+      resolve(import.meta.dir, '../src/bootstrap/daemonHttpComposition.ts'),
+      'utf8',
+    )
+    expect(compositionSource).toMatch(
+      /^ {2}const codeHistoryQueries = composeCodeHistoryQueries\(input\.db, input\.codeHistory\)\n(?!\s*[.([])/m,
+    )
+    expect(compositionSource.match(/^.*\bcodeHistoryQueries\b(?!').*$/gm)).toEqual([
+      '  const codeHistoryQueries = composeCodeHistoryQueries(input.db, input.codeHistory)',
+      '      history: codeHistoryQueries,',
+    ])
     expect(serverSource).toContain('mountCodeRoutes(app, input.code.history)')
     expect(applicationSource).not.toContain('composeCodeHistoryQueries(')
     expect(applicationSource).toContain('composeProviderAppComposition({')
@@ -288,5 +292,30 @@ describe('RFC-349 code-history composition', () => {
     expect(fixture.readOperations.splice(0)).toEqual(['metrics.loadSince'])
 
     expect(fixture.executions).toEqual([])
+  })
+
+  // RFC-741 design §5: the matrix is one statement now, and a statement that fails is a failed request. The same route,
+  // query and reader answer 200 when the statement succeeds, so an empty table and a table nobody could read stay apart.
+  test('a matrix read that fails is an error answer, never an empty matrix', async () => {
+    const broken = postgresqlHistoryFixture(new Error('matrix-statement-failed'))
+    const failed = await appWithHistory(broken.history).request('/api/code/matrix/group%2Fproject')
+    expect(failed.status).toBe(500)
+    expect(await failed.json()).toEqual({
+      ok: false,
+      code: 'internal-error',
+      message: 'internal server error',
+    })
+    expect(broken.executions).toHaveLength(1)
+    expect(broken.executions[0]?.sql).toContain('repo_capability_config')
+    await expect(broken.history.matrix.forRepo('group/project')).rejects.toMatchObject({
+      cause: { message: 'matrix-statement-failed' },
+    })
+
+    useScopedRouteRegistry({ reset: true })
+    const empty = await appWithHistory(postgresqlHistoryFixture().history).request(
+      '/api/code/matrix/group%2Fproject',
+    )
+    expect(empty.status).toBe(200)
+    expect(await empty.json()).toEqual({ rows: [] })
   })
 })

@@ -4287,20 +4287,6 @@
     },
     {
       "assertsAbsence": true,
-      "corpusScanner": false,
-      "file": "packages/backend/tests/rfc655-code-capability-table-access-boundary.test.ts",
-      "id": "rfc655-code-capability-table-access-boundary",
-      "keep": {
-        "invariant": "a-table-belongs-to-one-context",
-        "kind": "lasting"
-      },
-      "mechanism": "source-text",
-      "minCorpusFiles": null,
-      "negativeFixture": true,
-      "runner": "bun"
-    },
-    {
-      "assertsAbsence": true,
       "corpusScanner": true,
       "file": "packages/backend/tests/rfc656-table-owner-corrections-boundary.test.ts",
       "id": "rfc656-table-owner-corrections-boundary",

@@ -1,9 +1,10 @@
 // RFC-304 §11.3 (T61) — where a delivery stopped, as a fact rather than a guess.
 //
 // The situation this exists for: an administrator says "review stopped working
-// on this repository". The three things they can check today all fail to answer:
+// on this repository". The three other things to check all fail to answer:
 //
-//   `readiness = ready`   — says the CONFIG is complete, not that anything ran.
+//   the capability matrix — described the CONFIG, never whether anything ran;
+//                           since RFC-741 every cell answers `retired`.
 //   last trigger time     — says nothing arrived, but not whether the webhook
 //                           was never sent, was sent and dropped by routing, or
 //                           arrived and is queued behind a lease.
