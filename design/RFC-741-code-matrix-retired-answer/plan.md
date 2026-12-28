@@ -121,16 +121,32 @@
 
 ## 6. 验收清单
 
-- [ ] AC-1：条件齐全的旧格子答 `retired`，两个引擎相同。
-- [ ] AC-2：各种格子都答 `retired`、两个数组为空，四个原值不变。
-- [ ] AC-3：表里存的旧状态不影响回答。
-- [ ] AC-4：七个字段、顺序、隔离、空表与 401 都符合。
-- [ ] AC-5：一张表、一次查询。
-- [ ] AC-6：类型只允许 `'retired'`。
-- [ ] AC-7：九个后端文件已删，三道上限为 0 的门通过。
-- [ ] AC-8：其余六个读接口、能力模板接口、迁移报告查回答的断言没有改；只有 `rfc349-code-history-composition` 查装配原文的一条跟着改。
-- [ ] AC-9：表、schema 历史与种子没有改动，没有新的写入。
-- [ ] AC-10：四个前端文件及连带内容已删，防回归用例带负对照。
-- [ ] AC-11：接口说明写明已退役，不再说会算就绪或给修复建议。
-- [ ] AC-12：“仓库不存在答空”仍有用例。
-- [ ] AC-13：发布说明已存进 `STATE.md`，写明新值与 `enabled`。
+2026-12-28 逐条核对。后端用例只写文件名，省去 `.test.ts`，都在 `BT` 下；引用的用例都随落地那次推送在主 CI run 52236676151 里跑过并通过。断言每格回答的用例，主 CI 只在 SQLite 上跑；PostgreSQL 的通过来自本机：集中验证时、实现门的修补之后、合到主干的几次与收口时都跑过。
+收口时在 `d6dadd852` 的代码上又跑了一次：PostgreSQL 17（Linux 容器）8 份文件 110 条通过（其中 101 条带 `[postgresql]` 标记，另 9 条不分引擎），SQLite（macOS）覆盖下面引用的全部后端用例，都通过。
+
+- [x] AC-1：条件齐全的旧格子答 `retired`，两个引擎相同。
+  用例：`rfc359-w8-code-capability-read-conformance`“能力矩阵：条件齐全、缺东西、关着的格子都答已退役，存下的选择原样给出”；`api-code-routes`“a complete cell and a switched-off one both answer retired, in exactly seven fields”。两个引擎都通过；同一份 `api-code-routes` 在改动前的代码上答 `ready`（design §6.4 的表）。
+- [x] AC-2：各种格子都答 `retired`、两个数组为空，四个原值不变。
+  用例：上一条的第一个，五格里有关着的、没选模板的、模板已删的，整行逐字相等；`rfc304-code-queries`“every cell answers retired, with nothing to repair, whatever was configured”；`rfc359-w8-code-capability-read-conformance`“能力矩阵：仓库 URL 认不出归属哪个代码托管，也只答已退役”。
+- [x] AC-3：表里存的旧状态不影响回答。
+  用例：`rfc359-w8-code-capability-read-conformance`“能力矩阵：表里存着的旧状态不影响回答”（先断言两种旧状态确实存进了表里）。
+- [x] AC-4：七个字段、顺序、隔离、空表与 401 都符合。
+  用例：七个字段见 AC-1 的第二个；`rfc304-code-queries`“the cells are in capability order and an edit does not move one”“another repository’s cells are not returned”；`api-code-routes`“a repository with no cells returns an empty list, not an error”，与“reading the capability matrix”一组里的“without a bearer token it is refused”（401）。
+- [x] AC-5：一张表、一次查询。
+  用例：`rfc359-w8-code-capability-read-conformance`“能力矩阵：只读配置表、只读一次，增加格子也一样”（一格与五格）“能力矩阵：一个格子都没有的仓库只读配置后返回空表”。代码：`DA/infrastructure/code-history/capabilityMatrixRead.ts:15-24`。
+- [x] AC-6：类型只允许 `'retired'`。
+  类型在 `DA/application/ports/code-history/codeQueries.ts`，编译期断言在 `BT/rfc732-code-capability-merge-boundary.test.ts:61`。收口时各试一次：用例里写回 `'ready'`，类型检查报 TS2322；把类型放宽成 `'retired' | 'ready'`，那条断言报 TS2322。两次都已改回。
+- [x] AC-7：九个后端文件已删，三道上限为 0 的门通过。
+  design §2.5 的九个文件在 `1b910dff5` 里删除。用例：`architecture/rfc376-structural-guards`“the committed counts file covers every live measurement and permits only documented maxima”，主 CI 的日志里 `unreachable-production-files`、`exported-names-nobody-reads`、`operations-nobody-calls` 三项都量得 0；`rfc732-code-capability-merge-boundary`“RFC-741: the matrix has one readiness, and nothing in the two families computes another”。
+- [x] AC-8：其余六个读接口、能力模板接口、迁移报告查回答的断言没有改；只有 `rfc349-code-history-composition` 查装配原文的一条跟着改。
+  收口时逐份看过 `1b910dff5` 的差异：`rfc395-history-response-parity`、`rfc304-code-metrics`、`rfc602-code-history-query-index`、`module-contract-code-capability` 只改组合函数的参数与 import，`rfc310-pr9-migration-analyzer`、`rfc304-capability-templates`、`rfc309-template-upstream-wiring` 没有改；`rfc349-code-history-composition` 改的是查装配原文的那一条，另加一条读表失败。都通过。改前改后的程序对比见 design §6.4。
+- [x] AC-9：表、schema 历史与种子没有改动，没有新的写入。
+  `1b910dff5` 没有动表的声明所在的 `DA/infrastructure/persistence/`、`BE/platform/`、`packages/backend/db/` 与 `BT/fixtures/`。收口时按 §5 重搜：`.ts` 文件里提到 `repoCapabilityConfig` 的仍是那四个，没有对它的写入。
+- [x] AC-10：四个前端文件及连带内容已删，防回归用例带负对照。
+  用例：`packages/frontend/tests/rfc741-retired-code-surfaces.test.ts` 七条，其中三条是负对照。`FE/styles.css` 的差异只有连续删掉的 86 行，没有新增；页面的对比见 design §6.4。
+- [x] AC-11：接口说明写明已退役，不再说会算就绪或给修复建议。
+  用例：`api-code-routes`“the API documentation says the matrix is retired, not that it judges readiness or names repairs”。原文在 `DA/inbound/http/codeRoutes.ts:72`。
+- [x] AC-12：“仓库不存在答空”仍有用例。
+  用例：`rfc664-employee-workspace-repository-location-boundary`“the redacted URL of a repository that does not exist is null, like one without a URL”。
+- [x] AC-13：发布说明已存进 `STATE.md`，写明新值与 `enabled`。
+  `STATE.md` 本 RFC 那一条的“发布说明”，与 §4.4 的原文逐字相同；下次发版时放进发布说明。
