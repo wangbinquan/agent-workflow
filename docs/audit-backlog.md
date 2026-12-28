@@ -78,6 +78,9 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
 这两天的两张单子只列本会话的推送与夜跑；别的会话推送的运行由推送的会话登记（值守规则）。
 做 RFC-294 的会话补一行：主 CI run 52126950699（`866f8e2f1`，2026-12-27）的 Playwright e2e 1/1（15:02:22 → 15:17:22）。其余 18 个作业通过、4 个按档跳过；`CI required` 因此红。
 
+2026-12-28（起草 RFC-740～745 的会话登记；同上，0 步、空 runner 名、同一句注记，没有重跑）：
+- `backend-macos-nightly` run 52192408508（`bcf425797`，手动触发：为测试预加载的那一行定时器跑完整一轮）：分片 1/6（00:12:46 → 00:34:38）、5/6（→ 00:35:18）、6/6（→ 00:34:40）。构建与分片 2/6、3/6、4/6 通过。
+
 ## e2e `rfc396-graph-care-repair.spec.ts:411` 焦点断言间歇失败（2026-12-18，RFC-716 的 CI 顺带发现，当时归给 RFC-701 那段用例的作者会话；查明是产品缺陷，已修复于 `4967bf47e`）
 
 - **现象**：主 CI run 50221215645（提交 `c4135b15`）的 Playwright e2e（Ubuntu 3/4）里这条用例连同重试两次失败：`:964` 等焦点回到“补充 MR 观察”按钮超时（15 秒）。
@@ -6865,6 +6868,50 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
     在内存够的 macOS 上并排各跑 3 次全过，用时相近，结论靠的是这三对。
     更早还跑过第 1 片的一部分：起跑时负载 28.86，13 分多钟后停下时一、五、十五分钟的负载是 31.00、36.21、34.60；跑完的 6 个单元用时是计划估计的 8.3 倍、后来那一遍的 3.9 倍。红的全是超时及其余波，中途停掉，不算数。
   - **没有跑的**：PostgreSQL、迁移层、Windows、macOS 上的整套后端；等发布后的完整 CI。
+- **发布之后的完整一轮（2026-12-28，`bcf425797`）**：主 CI（推送的一次与手动的完整档一次）、Windows 平台、`e2e-macos` 都通过；macOS 后端夜跑三片通过、三片没分到机器（登记在“CI 环境性红格”一条）；后端全量夜跑（两种引擎）16 片里 15 片通过。
+  红的一片不是这一行引起的：带与不带这一行都红，见下一条“后端全量夜跑：`rfc369-workgroup-mint-receipt`……”。各次的运行号记在 `STATE.md` 2026-12-25「按建议落地」一条的进展里。
+
+## 后端全量夜跑：`rfc369-workgroup-mint-receipt`〔postgresql〕的语句核对，录进了前一个文件没跑完的任务（2026-12-28 登记，run 52192403478；原因已查明，在修，只动用例一侧）
+
+- **现象**：`backend-full-nightly` run 52192403478（`bcf425797`，2026-12-28 UTC，手动触发）第 7/16 片红（作业 161395138599），其余 15 个测试分片、构建与 tsc 核对都通过。
+  红的是这一片的第 9/33 个单元（共享进程，13 个文件，seed 477，带覆盖率，44.7 秒）里的 `rfc369-workgroup-mint-receipt.test.ts`〔postgresql〕
+  “round 5: independent clients mint siblings exactly once and return their durable nonce”，同一条的 SQLite 一半通过。报错原文：
+  `error: expect(received).toMatch(expected)`，期望 `/^select (?:"task_id"|"id", "task_id", .+) from (?:"agent_workflow"\.)?"node_runs" where (?:"agent_workflow"\.)?"node_runs"\."id" = (?:\?|\$1) limit (?:\?|\$2)$/`，
+  收到的是一条从 `"agent_workflow"."node_runs"` 读 24 列、带四个左连接的查询。就在这条用例跑的前后，同一份日志里有两行调度器的输出，这份用例自己产生不了
+  （两行自带的时刻是 00:19:46.072 与 46.077；失败那条之后还跑了六条、共约 0.98 秒，整块输出到 47.12 才写进日志）：
+  `ERROR [scheduler] runTask: scope threw — failing task taskId=01MAX08YHV7ZXFZPBWZPG47MMD error="task '01MAX08YHV7ZXFZPBWZPG47MMD' mutation was fenced"` 与
+  `WARN  [scheduler] failTask write lost to a concurrent transition — respecting winner taskId=01MAX08YHV7ZXFZPBWZPG47MMD errorSummary="scheduler error"`。
+  最近五次红的夜跑（51918757167、51803435651、51754894699、51283027703、51008975295）里没有这一条红，更早六次红的（50757939236 到 49802821748，只看了失败那一片的日志）也没有；前一晚的 52078394881 是绿的。
+- **原因**（2026-12-27 查；另一位独立复核，自己另做了一遍，结论相同）：同一个单元里紧挨在前面跑的 `rfc349-call-workgroup-frozen-contract.test.ts`〔postgresql〕
+  经 `POST /api/tasks` 发起一个真的任务，用例结束时既不等它跑完，也不取消。发起时任务在后台跑，没有人等它（`packages/backend/src/modules/task-execution/application/drive/taskDriveCoordinator.ts` 的 `completionMode === 'background'` 一段）；
+  用例装置收尾时也不等它（`packages/backend/tests/helpers/providerHttpApplication.ts` 的 `dispose`）。共享的 PostgreSQL 单元里，下一个文件接手同一个库和同一个带录制的连接池
+  （`packages/backend/tests/helpers/eachProvider.ts` 的 `checkoutSharedBatchPgHandle` / `returnSharedBatchPgHandle`），所以 `rfc369` 把上一个任务还在发的语句也录了进去。
+  多出来的那条查询是 `packages/backend/src/modules/task-execution/infrastructure/runSelection/table/reader.ts` 的 `loadRows`，`rfc369` 自己不发它（单独跑，两种引擎每轮录到 54 条与 81 条，都没有它）。
+  `rfc369` 清库时删掉了那个任务的行，那个任务的下一次写入因此被拒，这就是上面两行调度器输出；两行里的任务号，正是前一个文件在 00:19:45.430 发起的那个。
+  那个文件单独跑时也看得到：最后一个收尾钩子执行时任务还在跑，此后 6.3 秒里又发了 259 条语句。SQLite 上不会串到别的文件：库对象默认每条用例一个（设了 `resetBetweenTests: false` 的是每组一个），都不跨文件。
+- **与测试预加载那一行定时器（`79cf9e1e3`）的关系**：这次红是在第一次带那一行的夜跑里出现的，所以专门查了。
+  - 红不需要那一行。把前一个任务卡住、等 `rfc369` 第一段 PostgreSQL 录制开始之后再放开：带与不带那一行都红，报的就是 CI 那一句，日志里也有同样两行；两位各用自己的卡法做了一遍，结果一致。
+    复核的一位另把它卡到录制停下之后才放开：带与不带那一行，`rfc369` 都绿。所以红要的是录制期间有别人的语句，不是那一行。
+  - 不卡，按 CI 的文件次序把这个单元整个跑 10 次：带那一行红 4 次，不带红 5 次（带那一行的另有一次红在第 3 轮的 15 秒超时上，那时前一个任务已经结束，不算）。这说明不带那一行也常红，说明不了两边的比例相等（各 10 次，机器忙）。
+    9 次红里，收到的正好是 CI 那一句的有 3 次（带那一行 2 次，不带 1 次）；其余 6 次停在同一个任务对 `node_runs` 的另一次读取上。
+  - 新的是这两个文件碰到了一起。`79cf9e1e3` 新增了一个用例文件（`backend-setup-rejects-wakeup.test.ts`），分片计划随之重排，这两个文件从这个提交起落在同一个单元（第 7 片第 9 个）。
+    用仓库自己的分片计划程序算过（`rfc369` 在前，另一份在后）：从前一晚绿的夜跑所在的 `b49cbec30` 到 `d2aff1da8` 是第 1 片与第 3 片，`c8b5683e0` 起是第 2 片与第 11 片，`c6698a20c` 起是第 16 片与第 12 片；
+    `bcf425797` 去掉那个新文件、留着定时器那一行，仍是第 16 片与第 12 片；只去掉定时器那一行，仍在同一个单元。前一晚绿的那次，日志里它们确实在第 1 片与第 3 片，所以那次绿说明不了什么。
+    核对这一条时又算了更早六次夜跑所在的提交（最早是 2026-12-22 的 `3655e2b05`）：两个文件都不在同一个单元；再早的没有算。
+  - 看不出那一行在这里缩短了等待：这个单元里排在 `rfc369` 前面的文件没有留下活着的服务或线程（按文字搜的），`rfc369` 的 SQLite 一半里带 `.rejects` 的那两条用例，整条用时在绿的那晚是 63、54 毫秒，红的这次是 53、67 毫秒。
+    别的共享单元里，如果前面的文件留着服务或线程，那一行会让原来被长睡盖住的同一种问题露出来——这是推断，没有见到实例。
+- **还可能红在哪**（查到的，没有逐对跑）：同样在结束时留下一个还在跑的 PostgreSQL 任务的文件，逐个单独跑证实过的有
+  `rfc370-selected-task-root-configuration.test.ts`、`rfc359-w5hn-workflow-route-launch-provider-parity.test.ts`、`rfc359-w5hn-multipart-launch-provider-parity.test.ts`、
+  `rfc359-w5hn-workgroup-launch-provider-parity.test.ts`、`rfc359-w5hn-task-read-route-provider-parity.test.ts`、`rfc349-rest-launch-ownership.test.ts`，以及 `rfc663-task-command-operation-context-boundary.test.ts` 里 `RFC-663 — the repo-prep branch of node retry at run time` 那一组
+  （源码里排在最后；查的那次因为用例次序随机而先跑，换一个种子它就可能是这份文件最后跑的一组）。
+  其中第一份今天与逐条核对语句条数的 `rfc664-employee-workspace-repository-location-boundary.test.ts` 同在第 1 片第 11 个单元，最可能是下一处；这一对只读了，没有跑。
+  同样查过、没有留下任务的：`rfc247-mcp-server`、`rfc370-workspace-upload-bindings`、`rfc099-task-members`、`tasks-visibility`、`rfc164-workgroup-engine`、`rfc305-guest-access`、`rfc721-single-error-family-behaviour`。
+  共享 PostgreSQL 单元里把全部语句都录下来、不加过滤的文件有 114 个（按文字搜的，多数没有逐个读）。以后每新增或删除一个后端用例文件，分片计划都可能把另外两个文件凑到一起。
+- **是不是产品的问题**：读码认为不是。真的守护进程本来就在一个连接池上同时跑多个任务；它停机或换库时会中止并等完各个任务（`packages/backend/src/modules/task-execution/application/providerBackground.ts` 的 `drainTickets`），不等的只是用例装置的收尾。
+- **处置**：登记它的会话在修，只动用例一侧：留下任务的文件收尾时把它等完或取消，`rfc369` 的核对只认自己那次铸造发的语句；不跳过、不重试、不放宽时限，定时器那一行不动。
+  修好之前，只要分片计划还把这两个文件排在一起，后端全量夜跑的这一片就可能时红时绿（本机 10 次里 4 到 5 次红；CI 上只见过这一次，比例没有量）。
+  撞上它先核对：报错是上面那一句或同一个任务对 `node_runs` 的另一次读取，日志里有同样两行调度器输出、任务号是前一个文件发起的；对得上就在本条下补一行运行号，对不上照常归因。
+- **没有跑的**：不带探针的原样单元；整片与整层；CI 的 x86_64 机器（本机是 Linux arm64 容器，bun 1.4.3，PostgreSQL 17）；“还可能红在哪”里的各对。
 
 ## 澄清答案：离开页面后那次保存失败时，最后一次修改会丢，而且没有人知道（2026-12-25，核对澄清草稿用例时发现，页面上已复现；未修，行为要用户定）
 
