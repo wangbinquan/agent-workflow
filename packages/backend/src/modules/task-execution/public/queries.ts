@@ -16,6 +16,10 @@ export { resolveHandlerRun } from '../application/resolveHandlerRun'
 export { isGateRun } from '../domain/nodeRunRole'
 export { createRunHistorySnapshot } from '../application/runHistory'
 export type { RunHistoryFacts } from '../application/runHistory'
+// A question given to a node asks for its rerun. Collaboration refuses the question when nothing would come of that, and
+// lets the rerun wait where the scheduler comes next.
+export { createRerunReach } from '../domain/rerunReach'
+export type { RerunReach } from '../domain/rerunReach'
 // RFC-482: the run selection reader reaches collaboration through its participant bindings (`TaskRunSelectionReads`
 // in public/types is the contract); the table reader factory stays inside Task Execution.
 

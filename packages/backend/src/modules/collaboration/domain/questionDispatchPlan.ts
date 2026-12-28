@@ -3,7 +3,12 @@
 // parse, an entry's effective target and (RFC-127 借壳) home, the per-origin shard helpers, the upstream frontier, the
 // borrow helpers (home check, agent name / id resolution, the closed ledger and its description) and the dispatch result
 // shapes (the structural twins of RFC-683's `domain/clarifyDispatchMerge.ts`). No IO, no clock, no id.
-import { isClarifyChannelEdge, type WorkflowDefinition } from '@agent-workflow/shared'
+import {
+  isClarifyChannelEdge,
+  migrateWorkflowDefinitionToLatest,
+  type NodeRunStatus,
+  type WorkflowDefinition,
+} from '@agent-workflow/shared'
 import type { ClarifyDispatchedRerun, ClarifyDispatchResult } from './clarifyDispatchMerge'
 import { gateDecisionReceipt, type GateDecisionReceipt } from './gateReceipt'
 import type { QuestionDispatchReceiptEnvelope } from './questionDispatchDecision'
@@ -59,9 +64,11 @@ export function decisionResultFromEnvelope(
   }
 }
 
+/** The task's frozen workflow in today's shape, as the scheduler reads it: that of an older task is stored in the shape of
+ *  its time. Null when it cannot be read. */
 export function parseDefinition(snapshot: string): WorkflowDefinition | null {
   try {
-    return JSON.parse(snapshot) as WorkflowDefinition
+    return migrateWorkflowDefinitionToLatest(JSON.parse(snapshot) as WorkflowDefinition)
   } catch {
     return null
   }
@@ -130,6 +137,17 @@ export function mapEntryShards(
 // nuanced keep of questioner→cross that dispatch gating needs never
 // affects agent-to-agent reachability here.
 
+/**
+ * Is an open run still to read what is meant for its node? It reads that when it starts. So one that waits is, and one
+ * that was cut short, by a restart of the service or by a failure, and starts again; one that is at work, or that waits
+ * for a person, has read it.
+ */
+export function isStillToReadItsAnswers(status: NodeRunStatus): boolean {
+  return (
+    status === 'pending' || status === 'interrupted' || status === 'failed' || status === 'canceled'
+  )
+}
+
 /** Does `node` have ANY node in `affected` as a transitive dataflow ancestor? */
 function hasAffectedAncestor(
   node: string,
@@ -148,10 +166,12 @@ function hasAffectedAncestor(
 
 /** RFC-120 §18 — the UPSTREAM FRONTIER of `affected`: the affected nodes with NO affected
  *  node as a transitive dataflow ancestor. Only these get minted; the scheduler cascade
- *  re-dispatches the rest against the frontier's fresh output. */
+ *  re-dispatches the rest against the frontier's fresh output.
+ *  `starting`: those whose rerun starts as soon as it can. The others hold nobody back. */
 export function computeUpstreamFrontier(
   definition: WorkflowDefinition,
   affected: ReadonlySet<string>,
+  starting: ReadonlySet<string> = affected,
 ): Set<string> {
   const upstreams = new Map<string, string[]>()
   for (const e of definition.edges ?? []) {
@@ -162,7 +182,7 @@ export function computeUpstreamFrontier(
   }
   const frontier = new Set<string>()
   for (const n of affected) {
-    if (!hasAffectedAncestor(n, upstreams, affected)) frontier.add(n)
+    if (!hasAffectedAncestor(n, upstreams, starting)) frontier.add(n)
   }
   return frontier
 }

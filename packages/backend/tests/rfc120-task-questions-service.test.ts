@@ -409,20 +409,25 @@ describeEachProvider('RFC-120 PR-B writes (confirm / reassign / stage)', (harnes
     ).rejects.toThrow()
   })
 
-  /** Seed an answered cross round (single questioner card) and return its taskId. */
-  async function seedAnsweredCross(db: PersistenceDb, id = 'x1') {
+  /** Seed an answered cross round (one questioner card per question) and return its taskId. */
+  async function seedAnsweredCross(db: PersistenceDb, questionIds = ['q1']) {
     const taskId = await seedTask(db)
     await seedRound(db, taskId, {
-      id,
+      id: 'x1',
       kind: 'cross',
       askingNodeId: 'auditor', // questioner
       targetConsumerNodeId: 'coder', // graph designer (not auto-added)
-      intermediaryNodeRunId: `${id}-int`,
-      questions: JSON.stringify([Q('q1')]),
+      intermediaryNodeRunId: 'x1-int',
+      questions: JSON.stringify(questionIds.map((questionId) => Q(questionId))),
       status: 'answered',
-      answers: JSON.stringify([
-        { questionId: 'q1', selectedOptionIndices: [], selectedOptionLabels: [], customText: 'x' },
-      ]),
+      answers: JSON.stringify(
+        questionIds.map((questionId) => ({
+          questionId,
+          selectedOptionIndices: [],
+          selectedOptionLabels: [],
+          customText: 'x',
+        })),
+      ),
     })
     return taskId
   }
@@ -627,6 +632,72 @@ describeEachProvider('RFC-120 PR-B writes (confirm / reassign / stage)', (harnes
     const after = list.find((e) => e.roleKind === 'designer')!
     expect(after.effectiveTargetNodeId).toBe('fixer')
     expect(list.some((e) => e.roleKind === 'questioner')).toBe(true)
+  })
+
+  // 2026-12-27 — the asker waits inside a wrapper that has not finished, and `coder` comes before that wrapper: the two
+  // cannot run again together (tests/rerun-out-of-reach.test.ts). It does not matter which card of the question a person
+  // moves; and once the asker has this answer, `coder` may get the question for a later revision, whatever else of the
+  // round is still to be sent.
+  test('a handler before the open wrapper of the asker is refused, by either card, until the asker has its answer', async () => {
+    const db = harness.db
+    const taskId = await seedAnsweredCross(db, ['q1', 'q2'])
+    const { nodes } = JSON.parse(AGENT_SNAPSHOT) as { nodes: unknown[] }
+    const box = { id: 'box', kind: 'wrapper-loop', nodeIds: ['auditor', 'fixer'] }
+    const edge = {
+      id: 'e1',
+      source: { nodeId: 'coder', portName: 'out' },
+      target: { nodeId: 'auditor', portName: 'doc' },
+    }
+    await patchTaskFixture(
+      db,
+      { id: taskId },
+      {
+        workflowSnapshot: JSON.stringify({
+          $schema_version: 3,
+          inputs: [],
+          nodes: [...nodes, box],
+          edges: [edge],
+        }),
+      },
+    )
+    await seedRun(db, taskId, 'y1-coder', 'coder')
+    await nodeRunFixture(db, { id: 'y2-box', taskId, nodeId: 'box', status: 'awaiting_human' })
+    await nodeRunFixture(db, {
+      id: 'y3-auditor',
+      taskId,
+      nodeId: 'auditor',
+      status: 'done',
+      containerRunId: 'y2-box',
+    })
+    const cards = async () =>
+      (await listTaskQuestions(db, taskExecutionParticipants, taskId)).filter(
+        (card) => card.questionId === 'q1',
+      )
+    const move = (id: string, to: string) =>
+      reassignTaskQuestion(db, taskExecutionParticipants, id, to, ACTOR)
+    const refused = {
+      code: 'task-question-open-wrapper-behind-target',
+      details: { nodeId: 'auditor', wrapperNodeId: 'box', beforeNodeId: 'coder' },
+    }
+    const [asker] = await cards()
+    await expect(move(asker!.id, 'coder')).rejects.toMatchObject(refused)
+    await move(asker!.id, 'fixer')
+    const handler = (await cards()).find((card) => card.roleKind === 'designer')!
+    await expect(move(handler.id, 'coder')).rejects.toMatchObject(refused)
+    expect((await cards()).map((card) => card.effectiveTargetNodeId).sort()).toEqual([
+      'auditor',
+      'fixer',
+    ])
+
+    const { taskQuestions } = tablesOf(db)
+    await db
+      .update(taskQuestions)
+      .set({ dispatchedAt: Date.now() })
+      .where(eq(taskQuestions.id, asker!.id))
+    await move(handler.id, 'coder')
+    expect(
+      (await cards()).find((card) => card.roleKind === 'designer')?.effectiveTargetNodeId,
+    ).toBe('coder')
   })
 
   // RFC-162 — reassigning back to the ASKING node removes the designer (back to single card).

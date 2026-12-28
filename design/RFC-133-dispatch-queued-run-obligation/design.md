@@ -112,6 +112,12 @@ in-tx 复检与异步预检共用同一 oracle。逐态核对新谓词:
 看到前者**同 tx 提交**的 pending mint run(`tx.insert(nodeRuns)`)→ `NodeDispatchInFlight`
 回滚。新谓词只依赖 txRuns(复检已读),**无新增 tx 读**。
 
+**2026-12-27 补（缺陷修复）**：上表「存在 pending run」与「存在 failed/canceled/interrupted」两行有一个例外。目标节点排在本批第一个要跑的节点（frontier）后面、它欠着的重跑都还没有读过回答、又与本批排给它的回答同类时，放行：
+本批在这个节点上不 mint（所以没有与复活 run 的冲突），回答排进去，那次重跑开始时一起带上。“还没有读过”指 `pending`，以及被服务重启打断、失败、取消之后要重新开始的；正在跑的、在等人的已经读过了。
+不放行就两边都停住：先单独派了一条、同一轮的另一条交给了前面的节点，提问节点的那次重跑排在前面的节点后面，而前面的节点在等本批派发。
+正在跑的、在等人的、不同类的、目标节点就是 frontier 的，照旧阻塞。预检与 in-tx 复检仍是同一个判断（`findOpenDispatchTarget` 的 `queuedCauseByTarget`；`isStillToReadItsAnswers`）。
+有两种情形走不到这一步，都见 RFC-162 design 同日的补记：两个节点隔着一个还开着的包装器，派发先被拒绝；前面的节点所在的包装器这一轮已经跑完，它不拦后面的节点，后面的节点当场就有自己的重跑。
+
 quick 路径(`hasOpenDispatchedEntryOnHome`)同理:它是 mint 守卫,home 即将被 mint quick
 continuation;新谓词下「home 挂 queued entry 但无 open run」放行后,quick continuation 成为
 home 的第一个 open rerun,spawn 注入时平铺队列一并 bind 该 queued entry(RFC-131 T2/T3

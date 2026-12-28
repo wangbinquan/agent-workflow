@@ -34,9 +34,11 @@ import {
 import { ConflictError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { ulid } from 'ulid'
 import { isClarifyQuestionSealed } from '../../domain/clarifyAnswers'
+import { parseDefinition } from '../../domain/questionDispatchPlan'
 import { assertTaskAcceptsQuestions } from '../../domain/taskQuestionAdmission'
 import { TASK_QUESTION_CONFLICT } from '../../domain/taskQuestionConflicts'
 import { createManualQuestionOpen } from '../commandEntries'
+import { assertQuestionWillBeHeard } from './rerunReach'
 import type { ReassignTaskQuestionAction } from '../ports/collaborationRouteOperations'
 import type {
   CreateManualTaskQuestionInput,
@@ -374,19 +376,20 @@ export async function taskNodeHasRun(
   return (await reads.nodeRunIds(taskId, nodeId)).length > 0
 }
 
-/** Agent-kind node ids of the task's frozen workflow snapshot (reassign candidates). */
-async function agentNodeIdsForTask(
+/** The task's frozen workflow; null when the task is gone or its snapshot cannot be read. */
+async function frozenWorkflow(
   reads: TaskQuestionBoardReads,
   taskId: string,
-): Promise<Set<string>> {
+): Promise<WorkflowDefinition | null> {
   const [t] = await reads.definitionContexts(taskId)
-  if (!t) return new Set()
-  try {
-    const def = JSON.parse(t.snapshot) as WorkflowDefinition
-    return new Set(def.nodes.filter((n) => n.kind.startsWith('agent')).map((n) => n.id))
-  } catch {
-    return new Set()
-  }
+  return t === undefined ? null : parseDefinition(t.snapshot)
+}
+
+/** Agent-kind node ids of the frozen workflow (reassign candidates). */
+function agentNodeIdsOf(definition: WorkflowDefinition): Set<string> {
+  return new Set(
+    (definition.nodes ?? []).filter((n) => n.kind.startsWith('agent')).map((n) => n.id),
+  )
 }
 
 // RFC-172 R2-T5 (Codex impl-gate P2): '__wg_member__' is a SHARED multi-shard host node ONLY on a
@@ -498,8 +501,8 @@ export async function reassignTaskQuestion(
   const reads = dependencies.reads
   const store = dependencies.store
   const entry = await loadEntry(reads, entryId)
-  const agentNodeIds = await agentNodeIdsForTask(reads, entry.taskId)
-  if (!canReassign(targetNodeId, agentNodeIds)) {
+  const definition = await frozenWorkflow(reads, entry.taskId)
+  if (definition === null || !canReassign(targetNodeId, agentNodeIdsOf(definition))) {
     throw new ValidationError(
       TASK_QUESTION_CONFLICT.reassignInvalid,
       `cannot reassign '${entry.roleKind}' entry to '${targetNodeId}' (target must be a workflow agent node)`,
@@ -530,6 +533,7 @@ export async function reassignTaskQuestion(
     // RFC-172 R2-T5 (Codex impl-gate P1): close the reassign bypass — a manual created for
     // '__wg_leader__' (singleton, shard null) must not be MOVED onto the shared '__wg_member__'.
     await assertTargetNotSharedMemberHost(reads, entry.taskId, targetNodeId)
+    await assertQuestionWillBeHeard(reads, entry.taskId, definition, targetNodeId, { moved: entry })
     // Once dispatched the entry is committed for execution — CAS on `dispatched_at IS NULL` so a
     // concurrent dispatch that won leaves this a 0-row no-op → reject (reopen's job post-dispatch).
     let updated = false
@@ -601,6 +605,21 @@ export async function reassignTaskQuestion(
 
   // A member gets its own question back above. What the leader asked is bound to no member.
   await assertTargetNotSharedMemberHost(reads, entry.taskId, targetNodeId)
+
+  // The board sends the question to its new handler, and with it the answer to the node that asked, unless that has its
+  // answer already.
+  const cards = entry.roleKind === 'designer' ? await reads.entries(entry.taskId) : [entry]
+  const askerWaits = cards.some(
+    (card) =>
+      card.originNodeRunId === entry.originNodeRunId &&
+      card.questionId === entry.questionId &&
+      card.roleKind !== 'designer' &&
+      card.dispatchedAt === null,
+  )
+  await assertQuestionWillBeHeard(reads, entry.taskId, definition, targetNodeId, {
+    ...(askerWaits ? { asker: askingNodeId } : {}),
+    moved: entry,
+  })
 
   // Target ≠ asking node → ENSURE a designer handler row targeting it (add, or re-target an
   // existing UNDISPATCHED one). The asker's self/questioner entry is never touched.
@@ -823,8 +842,8 @@ export async function createManualTaskQuestion(
   }
   // Same guard as reassign: a manual question is 修订型 (role designer), so its handler
   // must be a workflow AGENT node (canReassign / Codex F5) — never an io/review/wrapper.
-  const agentNodeIds = await agentNodeIdsForTask(reads, taskId)
-  if (!agentNodeIds.has(target)) {
+  const definition = await frozenWorkflow(reads, taskId)
+  if (definition === null || !agentNodeIdsOf(definition).has(target)) {
     throw new ValidationError(
       'manual-question-target-invalid',
       `target node '${target}' is not an agent node in this task's workflow`,
@@ -845,6 +864,7 @@ export async function createManualTaskQuestion(
       `target node '${target}' has no prior node_run (a manual question reruns its handler, so the handler must have run at least once)`,
     )
   }
+  await assertQuestionWillBeHeard(reads, taskId, definition, target)
   const created = await createManualQuestionOpen(dependencies.commandContext(), {
     taskId,
     title,

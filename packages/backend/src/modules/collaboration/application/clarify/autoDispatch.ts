@@ -62,6 +62,7 @@ import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestric
 import { ConflictError, NotFoundError } from '@/platform/errors/domainErrors'
 import { createLogger } from '@/platform/logging/logger'
 import { canonicalHumanGateRequestHash } from '../../domain/canonicalGateRequest'
+import { roundWaitsOnTheBoard } from '../../domain/clarifyAnswers'
 import {
   decodeClarifyDecisionManifest,
   decodeClarifyDecisionReceipt,
@@ -329,6 +330,7 @@ async function sealRoundAsWholeFinalize(
     answers: sealAnswers,
     ...(args.questionSetKey ? { questionSetKey: args.questionSetKey } : {}),
     wholeRound: true,
+    stageIfItWaits: true,
     ...(args.directive !== undefined ? { directive: args.directive } : {}),
     sealedBy: args.actor.userId,
     sealedByRole: args.actor.role,
@@ -774,20 +776,17 @@ export async function autoDispatchClarifyRound(
   //    re-applies the same `dispatched_at IS NULL` + `confirmation='open'` filter under lock B, so
   //    this read is just the candidate set.
   const askerRows = await dependencies.reads.askerEntries(originNodeRunId)
-  // RFC-162 (Codex impl-gate P1) — a question with a COEXISTING undispatched designer (added via a
-  // pre-submit 改派 on the asker-anchored picker) must NOT quick-dispatch its asker in isolation.
-  // The quick path splits self/questioner (step 5) from designer (step 7) into two frontier
-  // computations, so an asker DOWNSTREAM of its newly-added upstream designer would be minted
-  // directly here — out of order with (and not cascading from) the true upstream frontier. Park
-  // such askers instead: they + their designer sibling ride the §18 park until the board's UNIFIED
-  // dispatchTaskQuestions computes ONE computeUpstreamFrontier over both (upstream designer starts,
-  // the asker cascades). Questions with no designer sibling (the common case) auto-dispatch as before.
-  const designerQuestionIds = new Set(
-    (await dependencies.reads.undispatchedDesignerQuestions(originNodeRunId)).map(
-      (d) => d.questionId,
-    ),
-  )
-  const entryIds = askerRows.filter((e) => !designerQuestionIds.has(e.questionId)).map((e) => e.id)
+  // RFC-162 (Codex impl-gate P1) — a question with a COEXISTING undispatched designer (given to another handler as well
+  // before the submit) must NOT quick-dispatch its asker in isolation. The quick path splits self/questioner (step 5)
+  // from designer (step 7) into two frontier computations, so an asker DOWNSTREAM of that handler would be minted
+  // directly here — out of order with (and not cascading from) the true upstream frontier. Both ride the §18 park until
+  // the board's UNIFIED dispatchTaskQuestions computes ONE computeUpstreamFrontier over them (the earlier handler
+  // starts, the asker cascades).
+  // The other answers of the round wait with it, for one rerun of the asker: sent alone, they would mint one that cannot
+  // start, because the parked handler before it has not finished; a member of a workgroup would finish its card without
+  // the answer that was given away. A round without such a question (the common case) goes at once.
+  const handlers = await dependencies.reads.undispatchedDesignerQuestions(originNodeRunId)
+  const entryIds = roundWaitsOnTheBoard(askerRows, handlers) ? [] : askerRows.map((e) => e.id)
 
   // 5. RFC-098 B1 worktree rollback for SELF-clarify ISOLATED reruns (Codex round-4 [high]). The
   //    legacy quick path (submitClarifyAnswers) resets the worktree to the asking run's pre_snapshot
@@ -797,10 +796,9 @@ export async function autoDispatchClarifyRound(
   //    (questioner) reruns do NOT roll back — submitCrossClarifyAnswers has no rollback — so this is
   //    self-only. resolveSelfRollbackRun returns the asking run iff a rollback is due (self + isolated
   //    + a snapshot + a worktree), else null.
-  //    RFC-162 (Codex re-review P2, accepted limitation): when EVERY self entry of the round was
-  //    parked above (all reassigned to a designer) `entryIds` is empty ⇒ no quick self continuation
-  //    runs now ⇒ no rollback now (resetting the tree before the parked designer runs would be
-  //    wrong). Such a reassigned self is board-dispatched, which by design does NOT roll back — for
+  //    RFC-162 (Codex re-review P2, accepted limitation): when the round was kept back above, `entryIds`
+  //    is empty ⇒ no quick self continuation runs now ⇒ no rollback now (resetting the tree before the
+  //    parked designer runs would be wrong). Such a round is board-dispatched, which by design does NOT roll back — for
   //    the primary UPSTREAM-designer case that is CORRECT (the asker must see the designer's
   //    revision, not reset to pre-question); the DOWNSTREAM-designer case loses the (usually no-op,
   //    RFC-023) rollback, consistent with every other board-dispatched self continuation.

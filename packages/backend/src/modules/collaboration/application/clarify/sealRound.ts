@@ -54,6 +54,7 @@ import { ConflictError, NotFoundError, ValidationError } from '@/platform/errors
 import { createLogger } from '@/platform/logging/logger'
 import {
   classifyClarifyReseal,
+  roundWaitsOnTheBoard,
   sealedClarifyQuestionIds,
   sealClarifyAnswers,
 } from '../../domain/clarifyAnswers'
@@ -94,13 +95,18 @@ export interface SealRoundQuestionsArgs {
    *  the board's "批量下发全下" (dispatchTaskQuestions = ALL staged) — instead of 待指派 (pending,
    *  which needs a manual 移入待下发). Opted in ONLY by the centralized-answer control channel
    *  (collaboration/inbound/http/clarifyRoutes.ts defer=true branch). NOT passed by autoDispatchClarifyRound
-   *  (P5-D dispatches immediately — staging is unnecessary and could perturb its flow) nor the raw primitive, so a
+   *  (P5-D dispatches immediately — staging is unnecessary and could perturb its flow; a round that waits is the
+   *  exception, see `stageIfItWaits`) nor the raw primitive, so a
    *  non-autoStage seal is BYTE-FOR-BYTE unchanged (golden-lock). Same target set + IS-NULL
    *  idempotency as the `sealed_at` stamp (step 4); `staged_by` mirrors `sealed_by` (RFC-099
    *  audit-only setter id — NEVER enters an agent prompt). Does NOT affect the park sources
    *  (loadUndispatched{Designer,SelfQuestioner}Targets key on round status / sealed_at, not
    *  staged_at) → RFC-076 定序 / P5 park behaviour unchanged. */
   autoStage?: boolean
+  /** The quick channel: the round's entries go to 待下发 as well when the round waits on the board, because one of its
+   *  questions was given to another node (`roundWaitsOnTheBoard`). Without it a person would have to move every card
+   *  before the board offers to send them. A round that does not wait is sent at once and is not staged. */
+  stageIfItWaits?: boolean
   /** RFC-136 (D7, Codex 实现门 P2 fold) — per-question re-answer DECLARATION: a sealed
    *  question may be RE-sealed (overwritten in place) ONLY when (a) its id is in this set
    *  AND (b) its every non-echo entry is still 待指派 (un-staged, un-dispatched). Only the
@@ -345,13 +351,20 @@ export async function sealRoundQuestions(
       // Stamp `staged_at` on THIS call's sealed entries in the SAME tx so a sealed question lands
       // directly in 待下发 (staged) — pickup-ready for the board's "批量下发全下" — instead of 待指派
       // (pending, which needs a manual 移入待下发). Target set + IS-NULL idempotency MIRROR (4)'s
-      // sealed_at stamp. staged_by mirrors sealed_by (RFC-099 audit-only). NOT set
-      // when autoStage is falsy → golden-lock: autoDispatch / raw-primitive seals are byte-for-byte
-      // unchanged, and the park sources are unaffected (they key on round status / sealed_at).
+      // sealed_at stamp. staged_by mirrors sealed_by (RFC-099 audit-only). The quick channel does the
+      // same for a round that waits on the board (stageIfItWaits). Otherwise NOT set → golden-lock:
+      // autoDispatch / raw-primitive seals are byte-for-byte unchanged, and the park sources are
+      // unaffected (they key on round status / sealed_at).
       // RFC-136 (D4): reseal ids are in sealingSet too — the reseal guard proved staged_at IS NULL
       // on every non-echo entry, so a re-answered question auto-stages back into 待下发 exactly
       // like a fresh answer (改完即待发); echo rows keep their stamp via the IS-NULL guard.
-      if (args.autoStage === true) {
+      const unsent = existingEntries.filter((entry) => entry.dispatchedAt === null)
+      const waits = roundWaitsOnTheBoard(
+        // What is sealed only now was not sent either; its entry may be as new as that.
+        [...unsent.filter((entry) => entry.roleKind !== 'designer'), ...sealedSubset],
+        unsent.filter((entry) => entry.roleKind === 'designer'),
+      )
+      if (args.autoStage === true || (args.stageIfItWaits === true && waits)) {
         await session.stampStaged({
           originNodeRunId: args.originNodeRunId,
           questionIds: [...sealingSet],

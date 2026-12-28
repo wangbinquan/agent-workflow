@@ -33,10 +33,11 @@
 // branch on phase today; it always re-enters at the persisted iteration and
 // lets runScope drive the rest.
 //
-// Pure functions. Single dependency on zod; no DB / Bun / Node IO. The
+// Pure functions. Single runtime dependency on zod; no DB / Bun / Node IO. The
 // the runtime's ledger port owns the persistence side (writing the encoded string into
 // `node_runs.wrapper_progress_json` via drizzle).
 
+import type { NodeKind } from '@agent-workflow/shared'
 import { z } from 'zod'
 
 export const WrapperProgressSchema = z
@@ -156,6 +157,16 @@ export function decodeWrapperProgress(
  */
 export function readWrapperRevivalIteration(progressJson: string | null | undefined): number {
   return decodeWrapperProgress(progressJson, () => {})?.iteration ?? 0
+}
+
+/** The round of its body that a wrapper run is in: a loop counts its own, the others go with the round around them. */
+export function wrapperBodyRound(
+  run: { readonly iteration?: number; readonly wrapperProgressJson?: string | null },
+  kind: NodeKind | undefined,
+): number {
+  return kind === 'wrapper-loop'
+    ? readWrapperRevivalIteration(run.wrapperProgressJson)
+    : (run.iteration ?? 0)
 }
 
 /**

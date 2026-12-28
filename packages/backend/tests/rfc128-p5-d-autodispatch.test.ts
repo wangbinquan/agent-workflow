@@ -63,7 +63,7 @@ import {
 import { composeGateContinuationPreDrive as createGateContinuationPreDriveStep } from '../src/modules/task-execution/composition/gateContinuationPreDrive'
 import { createTaskExecutionContext } from '../src/modules/task-execution/application/taskExecutionContext'
 import { resolveTaskDriveConfig } from '../src/modules/task-execution/application/drive/taskDriveTypes'
-import { dispatchTaskQuestions } from './helpers/questionUseCases'
+import { dispatchTaskQuestions, reassignTaskQuestion } from './helpers/questionUseCases'
 import {
   loadUndispatchedDesignerTargets,
   loadUndispatchedSelfQuestionerTargets,
@@ -140,6 +140,50 @@ async function commitClarifyDecisionThenInterrupt(input: {
       throw new Error('rfc341-commit-edge-fault')
     },
   })
+}
+
+/** Claims the request that a decision left, and returns the step that runs before the drive for it. */
+async function preDriveOf(db: PersistenceDb, taskId: string, intentId: string) {
+  const module = createTaskExecutionTestModule(`daemon-${ulid()}`)
+  const claimed = await module.claim({ db, intentId: intentId })
+  module.claimGate.leave(claimed.permit)
+  const context = {
+    taskId,
+    intentKind: claimed.intentKind,
+    execution: createTaskExecutionContext({
+      intentId: intentId,
+      token: claimed.token,
+      persistence: createTaskExecutionPersistence(db, {
+        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+        humanGateOpen: composeHumanGateOpenParticipantFactory(),
+        historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
+        collaborationReads: o2Ports(db).collaborationReads,
+        activeUsers: o2Ports(db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(db).recoveryEvents,
+      }),
+    }),
+    signal: new AbortController().signal,
+    runtime: resolveTaskDriveConfig({ appHome: '/tmp/rfc341-clarify-convergence' }),
+  }
+  const step = createGateContinuationPreDriveStep({
+    persistence: createTaskExecutionPersistence(db, {
+      terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+      historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
+      collaborationReads: o2Ports(db).collaborationReads,
+      activeUsers: o2Ports(db).memberAdmission.activeUsers,
+      recoveryEvents: o2Ports(db).recoveryEvents,
+      humanGateOpen: composeHumanGateOpenParticipantFactory(),
+    }),
+    ...composeGateContinuationSupport({
+      taskExecutionParticipants,
+      db: db,
+      historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
+      taskLock: composeHumanGateTaskLockPort,
+      memoryDistillEnqueuer: createSqliteMemoryDistillEnqueuer(db),
+      clarifyFollowups: createClarifyFollowupActivity(),
+    }),
+  })
+  return () => step.run(context)
 }
 
 function liveDef(): WorkflowDefinition {
@@ -311,50 +355,12 @@ describeEachProvider('RFC-333 clarify decision transaction', (harness) => {
       (await db.select().from(taskQuestions).where(eq(taskQuestions.taskId, taskId)))[0],
     ).toMatchObject({ sealedAt: expect.any(Number), dispatchedAt: null })
 
-    const module = createTaskExecutionTestModule(`daemon-${ulid()}`)
-    const claimed = await module.claim({ db, intentId: intent.id })
-    module.claimGate.leave(claimed.permit)
-    const context = {
-      taskId,
-      intentKind: claimed.intentKind,
-      execution: createTaskExecutionContext({
-        intentId: intent.id,
-        token: claimed.token,
-        persistence: createTaskExecutionPersistence(db, {
-          terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-          humanGateOpen: composeHumanGateOpenParticipantFactory(),
-          historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-          collaborationReads: o2Ports(db).collaborationReads,
-          activeUsers: o2Ports(db).memberAdmission.activeUsers,
-          recoveryEvents: o2Ports(db).recoveryEvents,
-        }),
-      }),
-      signal: new AbortController().signal,
-      runtime: resolveTaskDriveConfig({ appHome: '/tmp/rfc341-clarify-convergence' }),
-    }
-    const step = createGateContinuationPreDriveStep({
-      persistence: createTaskExecutionPersistence(db, {
-        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-        historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-        collaborationReads: o2Ports(db).collaborationReads,
-        activeUsers: o2Ports(db).memberAdmission.activeUsers,
-        recoveryEvents: o2Ports(db).recoveryEvents,
-        humanGateOpen: composeHumanGateOpenParticipantFactory(),
-      }),
-      ...composeGateContinuationSupport({
-        taskExecutionParticipants,
-        db: db,
-        historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-        taskLock: composeHumanGateTaskLockPort,
-        memoryDistillEnqueuer: createSqliteMemoryDistillEnqueuer(db),
-        clarifyFollowups: createClarifyFollowupActivity(),
-      }),
-    })
-    await expect(step.run(context)).resolves.toEqual({ kind: 'ready' })
+    const preDrive = await preDriveOf(db, taskId, intent.id)
+    await expect(preDrive()).resolves.toEqual({ kind: 'ready' })
     const firstRunCount = (
       await db.select(nodeRunFixtureColumns(db)).from(nodeRuns).where(eq(nodeRuns.taskId, taskId))
     ).length
-    await expect(step.run(context)).resolves.toEqual({ kind: 'ready' })
+    await expect(preDrive()).resolves.toEqual({ kind: 'ready' })
     expect(
       (await db.select(nodeRunFixtureColumns(db)).from(nodeRuns).where(eq(nodeRuns.taskId, taskId)))
         .length,
@@ -374,6 +380,41 @@ describeEachProvider('RFC-333 clarify decision transaction', (harness) => {
     expect(replay.dispatch.reruns).toHaveLength(1)
     expect(replay.dispatch.dispatchedEntryIds).toHaveLength(1)
     expect(await db.select().from(taskExecutionIntents)).toHaveLength(1)
+  })
+
+  // On the answer page a person can give a question another handler and then submit. Both handlers wait on the board then
+  // (RFC-162). From 2026-08-30 to 2026-12-27 the step before the drive took that for unfinished work: the submitted
+  // answer failed the task, and resuming it was refused.
+  test('a question given to another handler before the submit: the drive goes on, and stops the task for the board', async () => {
+    const db = harness.db
+    const taskId = `t_${ulid()}`
+    await seedTask(db, taskId)
+    const { intermediaryNodeRunId } = await seedSealableSelfRound(db, taskId, [mkQ('q1', 't')])
+    await insertEntry(db, taskId, {
+      originNodeRunId: intermediaryNodeRunId,
+      questionId: 'q1',
+      roleKind: 'designer',
+      defaultTargetNodeId: D,
+      sealed: false,
+    })
+    const submitted = await autoDispatchClarifyRoundWithDecision(
+      withO2Closure({
+        db,
+        memoryDistillEnqueuer: createSqliteMemoryDistillEnqueuer(db),
+        originNodeRunId: intermediaryNodeRunId,
+        answers: [ans('q1')],
+        directive: 'continue' as const,
+        actor,
+        decision: { idempotencyKey: 'given-to-another-handler' },
+      }),
+    )
+    expect(submitted.dispatch.reruns).toEqual([])
+    const { taskExecutionIntents } = tablesOf(db)
+    const [intent] = await db.select().from(taskExecutionIntents)
+    const preDrive = await preDriveOf(db, taskId, intent!.id)
+    await expect(preDrive()).resolves.toEqual({ kind: 'ready' })
+    const reads = createTaskDagCollaborationOperations(db, taskExecutionParticipants)
+    expect([...(await reads.loadUndispatchedParkTargets(taskId))].sort()).toEqual([D, P])
   })
 
   test('claimed clarify convergence fails closed and returns the exact intent to pending', async () => {
@@ -795,6 +836,135 @@ describeEachProvider(
       // No self rerun was minted directly (the cascade from the upstream designer is the board's job).
       expect(res.dispatch.reruns).toHaveLength(0)
     })
+
+    // 2026-12-27 — the agent that asked goes on with all answers of its round or with none. The other answer used to be
+    // sent at once: the agent ran without the one that was given away, and in a workgroup its card was then done.
+    test.each(['self', 'cross'] as const)(
+      'RFC-162: %s round of two questions, one of them given to another handler → NEITHER asker is dispatched',
+      async (kind) => {
+        const db = harness.db
+        const taskId = `t_${ulid()}`
+        await seedTask(db, taskId)
+        const questions = [mkQ('q1', 't1'), mkQ('q2', 't2')]
+        const originNodeRunId =
+          kind === 'self'
+            ? (await seedSealableSelfRound(db, taskId, questions)).intermediaryNodeRunId
+            : (await seedSealableCrossRound(db, taskId, questions)).crossNodeRunId
+        await insertEntry(db, taskId, {
+          originNodeRunId,
+          questionId: 'q1',
+          roleKind: 'designer',
+          defaultTargetNodeId: D,
+          sealed: false,
+        })
+        const res = await autoDispatchClarifyRound({
+          taskExecutionParticipants,
+          db,
+          memoryDistillEnqueuer: createSqliteMemoryDistillEnqueuer(db),
+          originNodeRunId,
+          answers: [ans('q1'), ans('q2')],
+          actor,
+        })
+        expect(res.roundFullySealed).toBe(true)
+        expect(res.dispatch.reruns).toEqual([])
+        const entries = await entriesByOrigin(db, originNodeRunId)
+        expect(entries).toHaveLength(3)
+        // They wait in 待下发, from where one press sends all of them.
+        for (const entry of entries) {
+          expect(entry).toMatchObject({
+            sealedAt: expect.any(Number),
+            stagedAt: expect.any(Number),
+            stagedBy: actor.userId,
+            dispatchedAt: null,
+          })
+        }
+        const reads = createTaskDagCollaborationOperations(db, taskExecutionParticipants)
+        expect([...(await reads.loadUndispatchedParkTargets(taskId))].sort()).toEqual(
+          [D, kind === 'self' ? P : Q].sort(),
+        )
+      },
+    )
+
+    test('RFC-162: a round answered in two parts, the first on the board and given to another handler → all of it waits in 待下发', async () => {
+      const db = harness.db
+      const taskId = `t_${ulid()}`
+      await seedTask(db, taskId)
+      const { intermediaryNodeRunId: originNodeRunId } = await seedSealableSelfRound(db, taskId, [
+        mkQ('q1', 't1'),
+        mkQ('q2', 't2'),
+      ])
+      const round = { taskExecutionParticipants, db, originNodeRunId }
+      await sealRoundQuestions({ ...round, answers: [ans('q1')], autoStage: true })
+      const q1 = (await entriesByOrigin(db, originNodeRunId)).find((e) => e.questionId === 'q1')
+      await reassignTaskQuestion(db, taskExecutionParticipants, q1!.id, D, actor)
+
+      const res = await autoDispatchClarifyRound({
+        ...round,
+        memoryDistillEnqueuer: createSqliteMemoryDistillEnqueuer(db),
+        answers: [ans('q2')],
+        actor,
+      })
+      expect(res.sealedQuestionIds).toEqual(['q2'])
+      expect(res.dispatch.reruns).toEqual([])
+      const entries = await entriesByOrigin(db, originNodeRunId)
+      expect(entries.map((e) => `${e.questionId} ${e.roleKind}`).sort()).toEqual([
+        'q1 designer',
+        'q1 self',
+        'q2 self',
+      ])
+      for (const entry of entries) {
+        expect(entry).toMatchObject({ stagedAt: expect.any(Number), dispatchedAt: null })
+      }
+    })
+
+    // Nobody has to go before the agent that asked any more, so the last answer does not wait for one more press.
+    test.each([
+      ['both cards of the question that was given away were sent', Date.now()],
+      ['the question was given away after the agent had its answer', null],
+    ] as const)(
+      'RFC-162: the other answer of the round goes at once: %s',
+      async (_, handlerSentAt) => {
+        const db = harness.db
+        const taskId = `t_${ulid()}`
+        await seedTask(db, taskId)
+        await seedRun(db, taskId, D, { status: 'done', iteration: 0 })
+        const { intermediaryNodeRunId: originNodeRunId } = await seedSealableSelfRound(db, taskId, [
+          mkQ('q1', 't1'),
+          mkQ('q2', 't2'),
+        ])
+        // The first question was answered on the board and sent by itself; the agent has run with it.
+        const round = { taskExecutionParticipants, db, originNodeRunId }
+        await sealRoundQuestions({ ...round, answers: [ans('q1')], autoStage: true })
+        const { taskQuestions } = tablesOf(db)
+        await db
+          .update(taskQuestions)
+          .set({
+            dispatchedAt: Date.now(),
+            triggerRunId: await seedRun(db, taskId, P, {
+              status: 'done',
+              rerunCause: 'clarify-answer',
+            }),
+          })
+          .where(eq(taskQuestions.questionId, 'q1'))
+        await insertEntry(db, taskId, {
+          originNodeRunId,
+          questionId: 'q1',
+          roleKind: 'designer',
+          defaultTargetNodeId: D,
+          sealed: true,
+          dispatchedAt: handlerSentAt,
+        })
+
+        await autoDispatchClarifyRound({
+          ...round,
+          memoryDistillEnqueuer: createSqliteMemoryDistillEnqueuer(db),
+          answers: [ans('q2')],
+          actor,
+        })
+        const q2 = (await entriesByOrigin(db, originNodeRunId)).filter((e) => e.questionId === 'q2')
+        expect(q2).toMatchObject([{ stagedAt: null, dispatchedAt: expect.any(Number) }])
+      },
+    )
 
     test('CROSS round → auto-dispatches the questioner entry → cross-clarify-questioner-rerun on Q (no designer entry)', async () => {
       const db = harness.db

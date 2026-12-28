@@ -10,7 +10,9 @@
 // collaboration adapters whose signatures RFC-683 keeps (the route operations' `clarify.seal`, the clarify decision
 // command, the clarify continuation convergence, the task DAG collaboration operations), recorded at HEAD da32c89e7 (before
 // the chain moved to application) into `tests/fixtures/rfc683-clarify-answer-chain-goldens.json` and replayed on the moved
-// code, never re-recorded.
+// code. Two were recorded again on 2026-12-27: C01, which lost the call about undispatched work together with that
+// question, and D05, where an answer whose round waits on the board goes to 待下发 at once. Without the latter the code of
+// that day replayed the old recording of D05 on both engines.
 //
 // Per call it keeps the outcome (the response's hash, or the error's class, code, category, message and details), every
 // side event in order — lock A / lock B enter, hold and exit, the task-execution participant factories with the handle
@@ -919,9 +921,6 @@ scenario('C01 convergence', async (h) => {
       expectedOriginNodeRunId: world.origin,
       expectedContinuationRef: 'another-continuation',
     }),
-  )
-  await call(h, 'undispatched work', {}, () =>
-    convergence(db).hasUndispatchedWork({ taskId: world.taskId, originNodeRunId: world.origin }),
   )
   await patchClarifyRoundFixture(db, { id: world.roundId }, { status: 'awaiting_human' })
   await call(h, 'the round no longer answered', {}, () =>

@@ -14,7 +14,10 @@ import { withO2Closure } from './helpers/o2Closure'
 //      §5.2.12 one-run-one-cause serialization), details carry the node.
 //   4. run obligation (pending rerun on the target) → still 409 (double-mint guard), details
 //      carry the blocking run id + status.
-//   5-7. quick-channel mint guards (clarify self / cross questioner) share the same oracle:
+//   5. a rerun on a node BEHIND the batch's first one that is still to read its answers (2026-12-27):
+//      of the same class it takes the batch's too — it waits for that first node, which waited for this
+//      very batch.
+//   6-8. quick-channel mint guards (clarify self / cross questioner) share the same oracle:
 //      a queued SAME-cause entry on a no-obligation home no longer wedges the quick answer; an
 //      alien-cause (designer) queued entry still blocks the mint (the unified quick channel
 //      seals the answer and PARKS the dispatch — dispatchDeferredReason — instead of the
@@ -389,6 +392,78 @@ describeEachProvider('RFC-359 rfc133-dispatch-queued-deadlock database behavior'
       expect(details.runId).toBe(pendingRun)
       expect(details.runStatus).toBe('pending')
     })
+
+    // DOWN was sent an answer by itself, while ASKER in front of it still had one to be sent. DOWN's rerun waits for
+    // ASKER, and refusing the batch that starts ASKER until that rerun is done left both waiting for good. What counts
+    // is whether the rerun has read its answers: until then it takes more.
+    test.each([
+      ['has not started', 'pending', 'questioner', 'joined'],
+      ['was cut short by a restart, and starts again', 'interrupted', 'questioner', 'joined'],
+      ['failed, and starts again', 'failed', 'questioner', 'joined'],
+      ['was canceled, and starts again', 'canceled', 'questioner', 'joined'],
+      ['is at work: it has been told its answers', 'running', 'questioner', 'refused'],
+      ['asks something itself', 'awaiting_human', 'questioner', 'refused'],
+      ['waits for a review', 'awaiting_review', 'questioner', 'refused'],
+      ['has not started, and is of another class', 'pending', 'designer', 'refused'],
+    ] as const)(
+      "the rerun of a node behind the batch's first one %s",
+      async (_, status, roleKind, outcome) => {
+        const db = harness.db
+        const taskId = `t_${ulid()}`
+        await seedTask(db, taskId)
+        await seedRun(db, taskId, ASKER, { status: 'done', hasOutput: true })
+        await seedRun(db, taskId, DOWN, { status: 'done', hasOutput: true })
+        const origin = await seedRun(db, taskId, CC, { status: 'done' })
+        const rerun = await seedRun(db, taskId, DOWN, {
+          status,
+          rerunCause:
+            roleKind === 'designer' ? 'cross-clarify-answer' : 'cross-clarify-questioner-rerun',
+        })
+        await insertEntry(db, taskId, {
+          originNodeRunId: origin,
+          questionId: 'sent-alone',
+          roleKind,
+          defaultTargetNodeId: DOWN,
+          dispatchedAt: Date.now() - 1000,
+          triggerRunId: rerun,
+        })
+        const before = await insertEntry(db, taskId, {
+          originNodeRunId: await seedRun(db, taskId, CL, { status: 'done' }),
+          questionId: 'for-the-first-node',
+          roleKind: 'self',
+          defaultTargetNodeId: ASKER,
+          stagedAt: Date.now(),
+        })
+        const behind = await insertEntry(db, taskId, {
+          originNodeRunId: origin,
+          questionId: 'for-the-node-behind',
+          roleKind: 'questioner',
+          defaultTargetNodeId: DOWN,
+          stagedAt: Date.now(),
+        })
+        const sent = await dispatchTaskQuestions(
+          db,
+          taskExecutionParticipants,
+          taskId,
+          [before, behind],
+          actor,
+        ).catch((error: unknown) => error)
+        const queued = (await entryRow(db, behind))[0]!
+        if (outcome === 'refused') {
+          expect(sent).toMatchObject({
+            code: 'task-question-node-dispatch-in-flight',
+            details: { nodeId: DOWN, runId: rerun, runStatus: status },
+          })
+          expect(queued.dispatchedAt).toBeNull()
+          return
+        }
+        expect(sent).toMatchObject({ reruns: [{ targetNodeId: ASKER }] })
+        // Its answer queues for the rerun that DOWN has; there is no second one.
+        expect(queued).toMatchObject({ dispatchedAt: expect.any(Number), triggerRunId: null })
+        const runs = await taskRuns(db, taskId)
+        expect(runs.filter((run) => run.nodeId === DOWN)).toHaveLength(2)
+      },
+    )
   })
 
   describe('RFC-133 quick-channel mint guards — same-cause queued entry no longer wedges the submit', () => {

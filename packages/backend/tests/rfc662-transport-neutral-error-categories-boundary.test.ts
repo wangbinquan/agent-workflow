@@ -469,7 +469,11 @@ describe('AC-3: every DomainError keeps its HEAD status per code (oracle frozen 
       // RFC-308: whether the worktrees of a repository have a config of their own is asked before it is written, and an answer
       // that could not be read is refused like a write that failed (workspace-exclude-config-failed 500 1 → 2). No new code.
       // 2026-12-27: + workgroup-question-without-leader (422 × 2: when the question is given, when it is sent); 1123 → 1124.
-      expect(Object.keys(frozen.codes).length).toBe(1124)
+      // The same day: a question that waits for a person no longer fails the drive (task-execution-recovery-required 409
+      // 16 → 15). No new code.
+      // The same day: + task-question-target-will-not-rerun, task-question-open-wrapper-behind-target (409 × 1 each) and
+      // task-question-target-in-fan-out (422 × 1): a question given to a node that nothing would come of; 1124 → 1127.
+      expect(Object.keys(frozen.codes).length).toBe(1127)
       // RFC-737: the codes behind a name, `structural-diff-refs-failed` (500) among them, which RFC-735 took for gone when
       // its one written-out site left.
       expect(Object.keys(frozen.handedCodes).length).toBe(46)

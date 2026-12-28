@@ -51,7 +51,7 @@ import {
 } from '../../application/runProvenance'
 import { containerMemberRunsInRound } from '../../domain/containerMembership'
 import { wrapperInnerDescendants } from '../../domain/wrapperGraph'
-import { readWrapperRevivalIteration } from '../../domain/wrapperProgress'
+import { wrapperBodyRound } from '../../domain/wrapperProgress'
 
 /** The container kinds whose parked rows are resume anchors (exported for
  *  deriveFrontier's wrapper-anchor release and retryNode's ⑥-11 carve-out).
@@ -106,11 +106,8 @@ function wrapperBodyMembers(
   rows: readonly NodeRunRow[],
   definition: WorkflowDefinition,
 ): readonly NodeRunRow[] {
-  const isLoop = definition.nodes.find((n) => n.id === wrapperRow.nodeId)?.kind === 'wrapper-loop'
-  const round = isLoop
-    ? readWrapperRevivalIteration(wrapperRow.wrapperProgressJson)
-    : wrapperRow.iteration
-  return containerMemberRunsInRound(wrapperRow.id, round, rows)
+  const kind = definition.nodes.find((n) => n.id === wrapperRow.nodeId)?.kind
+  return containerMemberRunsInRound(wrapperRow.id, wrapperBodyRound(wrapperRow, kind), rows)
 }
 
 /** The revival-evidence row a parked wrapper may be released on. */

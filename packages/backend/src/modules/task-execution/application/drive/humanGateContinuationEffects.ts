@@ -40,23 +40,14 @@ export function createGateContinuationPreDriveStep(input: {
               `clarify continuation '${context.execution.intentId}' changed its gate reference`,
             )
           }
+          // A question it leaves undispatched waits for a person on the board, as one does that was given to
+          // another handler before the submit. The drive goes on, and stops the task for it.
           await input.clarifyConvergence.finish({
             operationId: clarify.operationId,
             expectedTaskId: context.taskId,
             expectedOriginNodeRunId: clarify.originNodeRunId,
             expectedContinuationRef: context.execution.intentId,
           })
-          if (
-            await input.clarifyConvergence.hasUndispatchedWork({
-              taskId: context.taskId,
-              originNodeRunId: clarify.originNodeRunId,
-            })
-          ) {
-            throw new TaskExecutionError(
-              'task-execution-recovery-required',
-              `clarify continuation '${context.execution.intentId}' still has undispatched durable work`,
-            )
-          }
         } catch (error) {
           await input.persistence.gateContinuationPreDrive.releaseClarifyForRetry({
             taskId: context.taskId,

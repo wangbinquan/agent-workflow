@@ -24,6 +24,16 @@
       "whyFrameless": "旧 query 仅限 node 与可选 shard，保留跨帧继承。"
     },
     {
+      "site": "src/modules/collaboration/application/questions/rerunReach.ts#taskRuns:1",
+      "path": "src/modules/collaboration/application/questions/rerunReach.ts",
+      "symbol": "taskRuns",
+      "ordinal": 1,
+      "source": "createRunHistorySnapshot(taskId, await reads.runPlaces(taskId)).familyHistory(taskId, {})",
+      "reference": "question given to another node",
+      "today": "整个任务的运行历史，按先后排好。从最外层的包装器往里，每一层都在它正开着的那一轮里取下一层的末行，判断节点还会不会执行、重跑该放在哪一轮；“前面有没有更新的运行”则取每个节点的末行，不分 iteration、parent、container。",
+      "whyFrameless": "从外往里每一层都要看，frame 是一层一层算出来的；所以整份取出，由规则（task-execution 的 domain/rerunReach.ts）按 frame 挑。"
+    },
+    {
       "site": "src/modules/collaboration/application/clarify/rerunLedger.ts#isTargetNodeConsumed:1",
       "path": "src/modules/collaboration/application/clarify/rerunLedger.ts",
       "symbol": "isTargetNodeConsumed",

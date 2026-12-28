@@ -78,6 +78,7 @@ const MOVED: Readonly<Record<string, readonly string[]>> = {
     'homeTarget',
     'entryOriginIds',
     'mapEntryShards',
+    'isStillToReadItsAnswers',
     'hasAffectedAncestor',
     'computeUpstreamFrontier',
     'isBorrowHomeFor',

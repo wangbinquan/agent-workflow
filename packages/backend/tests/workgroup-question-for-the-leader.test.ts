@@ -687,6 +687,30 @@ function cases(provider: ProviderHarness) {
     TURNS_LIMIT,
   )
 
+  // The other answer used to be sent at once: the member finished its card, and the one that waited reached it no more.
+  test(
+    'one of the two questions a member asked is given to the leader before the answers are submitted: both wait on the board, and the member hears both',
+    async () => {
+      const f = await group([HAND_OUT('alpha'), WAIT, END('all done')], false, {
+        writer: [ASK_TWO, WORK],
+      })
+      await f.giveTo(LEADER)
+      await f.answered()
+      expect(await f.task()).toMatchObject({ status: 'awaiting_human' })
+      expect(f.turns()).toEqual(['lead', 'writer'])
+
+      await f.sendAll()
+      const told = (await f.prompts(MEMBER)).at(-1)
+      expect(told).toContain(ASKED)
+      expect(told).toContain(ASKED_TOO)
+      const [, heard] = await f.prompts(LEADER)
+      expect(heard).toContain(ASKED)
+      expect(heard).not.toContain(ASKED_TOO)
+      expect(await f.page()).toMatchObject({ status: 'done', summary: 'all done' })
+    },
+    TURNS_LIMIT,
+  )
+
   test(
     'what the leader asked cannot be given to the members: nothing tells which of them would take it',
     async () => {

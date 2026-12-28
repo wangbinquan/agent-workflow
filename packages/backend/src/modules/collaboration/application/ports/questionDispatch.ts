@@ -7,8 +7,8 @@
 //     the dispatch's only primitive, opened with the session below, whose members are one HEAD call each) and the one
 //     write on the root handle (the deferred markers' clear);
 //   · the use cases' dependencies (the execution permits for the question write lock B; RFC-684's round reads for the
-//     designer readiness and RFC-688's board reads for `taskNodeHasRun`, on the same handle; the compiled-E2E commit
-//     barrier and the after-commit publication, as RFC-683's dependencies have them).
+//     designer readiness and RFC-688's board reads for `taskNodeHasRun` and `rerunReachOf`, on the same handle;
+//     the compiled-E2E commit barrier and the after-commit publication, as RFC-683's dependencies have them).
 // The use cases read, decide and throw where HEAD did; the members decide nothing. The decision journal stays in
 // infrastructure (stateless): its session members take the deployment's task lock and history restriction port.
 import type { TaskActorRole } from '@agent-workflow/shared'
@@ -315,8 +315,8 @@ export interface QuestionDispatchDependencies {
   readonly permits: TaskExecutionPermits
   /** RFC-684's round reads (the designer readiness), on the same handle. */
   readonly readinessReads: ClarifyRoundReads
-  /** RFC-688's board reads (`taskNodeHasRun`), on the same handle. */
-  readonly boardReads: Pick<TaskQuestionBoardReads, 'nodeRunIds'>
+  /** RFC-688's board reads (`taskNodeHasRun`, `rerunReachOf`), on the same handle. */
+  readonly boardReads: Pick<TaskQuestionBoardReads, 'nodeRunIds' | 'runPlaces'>
   /** RFC-333 T11 compiled-E2E barrier (inert in production builds). */
   waitAtHumanGateDecisionCommitBarrier(input: {
     readonly kind: 'questions'

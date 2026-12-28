@@ -74,6 +74,7 @@ import {
   type ReviewDecisionReceiptEnvelope,
 } from '../../domain/reviewDecision'
 import {
+  nodesRunAgainBy,
   REVIEW_DECISION_POLICY,
   type ReviewDecisionPolicy,
   type ReviewRerunPolicy,
@@ -1319,11 +1320,7 @@ async function planRerun(
         'approve must early-return before the rerun block',
     )
   }
-  const rerunCfgRaw = (reviewNode as Record<string, unknown>)[rerunPolicy.rerunnableKey]
-  const rerunSet = new Set<string>(
-    Array.isArray(rerunCfgRaw) ? rerunCfgRaw.filter((s): s is string => typeof s === 'string') : [],
-  )
-  rerunSet.add(dv.sourceNodeId) // direct upstream always rerunnable, regardless of config
+  const rerunSet = nodesRunAgainBy(reviewNode, rerunPolicy, dv.sourceNodeId)
   const rollbackFlag = readBool(reviewNode, rerunPolicy.rollbackKey, rerunPolicy.rollbackDefault)
 
   const upstreams: PreparedRerunUpstream[] = []

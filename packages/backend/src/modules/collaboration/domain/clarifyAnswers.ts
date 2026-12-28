@@ -67,6 +67,18 @@ export function isClarifyQuestionSealed(
   return sealedAt !== null || roundStatus === 'answered'
 }
 
+/**
+ * A round in which a question was given to another node waits on the board as a whole, and one press sends it: the other
+ * node goes first, and the node that asked follows with every answer of the round. Both lists hold what was not sent yet.
+ */
+export function roundWaitsOnTheBoard(
+  askers: readonly Readonly<{ questionId: string }>[],
+  handlers: readonly Readonly<{ questionId: string }>[],
+): boolean {
+  const given = new Set(handlers.map((entry) => entry.questionId))
+  return askers.some((entry) => given.has(entry.questionId))
+}
+
 export interface ClarifySealEntry {
   readonly questionId: string
   readonly sealedAt: number | null

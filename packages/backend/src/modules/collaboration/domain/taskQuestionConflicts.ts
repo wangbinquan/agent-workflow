@@ -24,6 +24,8 @@ export const TASK_QUESTION_CONFLICT = {
   notFound: 'task-question-not-found',
   /** Dispatch demanded before the entry's answers were sealed. */
   notSealed: 'task-question-not-sealed',
+  /** A node before a wrapper that has not finished would rerun together with a node inside it, which then never goes on. */
+  openWrapperBehindTarget: 'task-question-open-wrapper-behind-target',
   /** Reassign target failed validation (unknown node / self-loop / kind). */
   reassignInvalid: 'task-question-reassign-invalid',
   /** The owning clarify round row is gone (FK race / manual deletion). */
@@ -34,6 +36,10 @@ export const TASK_QUESTION_CONFLICT = {
   snapshotUnparseable: 'task-question-snapshot-unparseable',
   /** Concurrent reassign moved the target between plan and mint. */
   targetChanged: 'task-question-target-changed',
+  /** The node a question was given to is in a fan-out, whose parts read no questions. */
+  targetInFanOut: 'task-question-target-in-fan-out',
+  /** The node a question was given to will not run again: its wrapper is over for good, or its branch was not taken. */
+  targetWillNotRerun: 'task-question-target-will-not-rerun',
   /** The owning task is in a terminal status. */
   terminal: 'task-question-terminal',
   /** Frontier safety veto: dispatching here would clobber unmerged work. */

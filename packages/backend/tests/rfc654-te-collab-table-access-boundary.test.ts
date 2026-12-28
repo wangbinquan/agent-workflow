@@ -11,7 +11,7 @@ import { ulid } from 'ulid'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
-import { and, asc, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm'
 import {
   composeHumanGateOpenParticipantFactory,
   composeTaskCollaborationReads,
@@ -22,7 +22,6 @@ import { createRecoveryEventRows } from '@/modules/system-operations/composition
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { blindClauses, brokenPlaces, type PlacedLock } from '../../shared/tests/helpers/sourceLock'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
-import { createClarifyContinuationConvergence } from '@/modules/collaboration/infrastructure/clarifyContinuationConvergence'
 import { createTaskDeletionCollaborationParticipantInTx } from '@/modules/collaboration/infrastructure/taskDeletionParticipant'
 import { DrizzleReviewNodeReviewerStore } from '@/modules/collaboration/infrastructure/reviewNodeReviewerStore'
 import { DrizzleTaskExecutionIntentPersistence } from '@/modules/task-execution/infrastructure/taskExecutionIntentPersistence'
@@ -41,7 +40,6 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { nodeRunFixture, taskFixture } from './helpers/model'
 import { seedUsers } from './helpers/observationSeed'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { createClarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = 'packages/backend/src/modules/'
@@ -394,71 +392,6 @@ describeEachProvider(
         await facts.hasPendingDocVersion(taskA),
         await facts.hasPendingDocVersion(taskB),
       ]).toEqual([true, false])
-    })
-
-    test('#10 undispatched clarify work: sealed, open and undispatched only', async () => {
-      const db = harness.db
-      const taskId = await seedTask(db)
-      await seedQuestion(db, {
-        id: 'q-sealed',
-        taskId,
-        originNodeRunId: 'run-1',
-        sealedAt: 2,
-        dispatchedAt: null,
-      })
-      await seedQuestion(db, {
-        id: 'q-dispatched',
-        taskId,
-        originNodeRunId: 'run-2',
-        sealedAt: 2,
-        dispatchedAt: 3,
-      })
-      await seedQuestion(db, {
-        id: 'q-unsealed',
-        taskId,
-        originNodeRunId: 'run-3',
-        sealedAt: null,
-        dispatchedAt: null,
-      })
-      await seedQuestion(db, {
-        id: 'q-confirmed',
-        taskId,
-        originNodeRunId: 'run-4',
-        sealedAt: 2,
-        dispatchedAt: null,
-        confirmation: 'confirmed',
-      })
-      const convergence = createClarifyContinuationConvergence({
-        taskExecutionParticipants,
-        db,
-        memoryDistillEnqueuer: {} as never,
-        clarifyFollowups: createClarifyFollowupActivity(),
-      })
-      const { taskQuestions } = tablesOf(db)
-      // The removed pre-drive query (gateContinuationPreDrivePersistence.ts at 432f3f5a6, :57-75), verbatim.
-      const oracle = async (originNodeRunId: string) =>
-        (
-          await db
-            .select({ id: taskQuestions.id })
-            .from(taskQuestions)
-            .where(
-              and(
-                eq(taskQuestions.taskId, taskId),
-                eq(taskQuestions.originNodeRunId, originNodeRunId),
-                eq(taskQuestions.confirmation, 'open'),
-                isNotNull(taskQuestions.sealedAt),
-                isNull(taskQuestions.dispatchedAt),
-              ),
-            )
-            .limit(1)
-        )[0] !== undefined
-      const results: boolean[] = []
-      for (const originNodeRunId of ['run-1', 'run-2', 'run-3', 'run-4', 'run-none']) {
-        const value = await convergence.hasUndispatchedWork({ taskId, originNodeRunId })
-        expect(value).toBe(await oracle(originNodeRunId))
-        results.push(value)
-      }
-      expect(results).toEqual([true, false, false, false, false])
     })
 
     test('#9 #11 membership: the drive snapshot rows and the probe, observers included', async () => {

@@ -41,6 +41,7 @@ import {
   taskSubjectFromDefinition,
   workgroupHasNoLeader,
   type NodeRunDispatchFacts,
+  type RerunReach,
 } from '@/modules/task-execution/public/queries'
 import {
   humanGateNodeProjectionFence,
@@ -75,6 +76,7 @@ import {
   effectiveTarget,
   entryOriginIds,
   isBorrowHomeFor,
+  isStillToReadItsAnswers,
   ledgerDesc,
   mapEntryShards,
   parseDefinition,
@@ -95,12 +97,14 @@ import {
   isDispatchedEntryConsumed,
 } from '../clarify/rerunLedger'
 import { evaluateDesignerRerunReadiness } from '../clarify/designerReadiness'
+import { assertNoneIsLeftBehind, rerunReachOf } from './rerunReach'
 import { taskNodeHasRun } from './taskQuestionBoard'
 import { ConflictError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { createLogger } from '@/platform/logging/logger'
 import { committedEventGroupId, type CommittedEventRef } from '@/platform/events/committed/types'
 import {
+  buildWorkflowScopeParentMap,
   type RunLineageView,
   type WorkflowDefinition,
   WORKGROUP_TURN_LEADER_NODE_ID as WG_LEADER_NODE_ID,
@@ -561,6 +565,7 @@ async function planDispatchFrontier(
   affected: ReadonlySet<string>
   mintPlans: Awaited<ReturnType<typeof buildFrontierMintPlan>>[]
   mintCauseByTarget: ReadonlyMap<string, CauseClass>
+  queuedCauseByTarget: ReadonlyMap<string, CauseClass>
   mintShardsByTarget: Map<string, Set<string | null>>
   shardOf: (e: TaskQuestionRow) => string | null
 }> {
@@ -574,7 +579,18 @@ async function planDispatchFrontier(
     )
   }
   const affected = new Set(byTarget.keys())
-  const frontier = computeUpstreamFrontier(definition, affected)
+  //    What the runs say matters only when a wrapper is around one of them, here and further down (5b, 6).
+  const wrapped = buildWorkflowScopeParentMap(definition)
+  const reach = [...affected].some((nodeId) => wrapped.has(nodeId))
+    ? await rerunReachOf(dependencies.boardReads, taskId, definition)
+    : null
+  //    A rerun in a wrapper that is over waits for that wrapper: until the next round of a loop, or for good. The agent
+  //    behind it goes on now, with its answers. Left to wait as well, it was passed over in the round that it is in.
+  const frontier = computeUpstreamFrontier(
+    definition,
+    affected,
+    new Set([...affected].filter((nodeId) => reach?.waitsForItsWrapper(nodeId) !== true)),
+  )
 
   // 5. Multi-source readiness — for EVERY affected GRAPH-DESIGNER node (frontier AND
   //    non-frontier), BEFORE stamping any dispatched_at (Codex H2 re-gate). The deferred
@@ -597,6 +613,8 @@ async function planDispatchFrontier(
   for (const nodeId of frontier) {
     await assertSafeFrontierTarget(dependencies, taskId, nodeId)
   }
+  //     And none of them may leave another one behind, inside a wrapper that is still open.
+  if (reach !== null) assertNoneIsLeftBehind(reach, affected)
 
   // 5c. Codex (ship-gate) — DO NOT mint a second cross-clarify-answer rerun on a node that
   //     already holds an OPEN (unconsumed) dispatched designer question: two reruns on the
@@ -610,9 +628,16 @@ async function planDispatchFrontier(
   //     target owes a RUN OBLIGATION (non-done top-level run) or this batch mints an ALIEN
   //     cause there — a never-run / all-done target releases (its next run binds the queue).
   //     mintCauseByTarget = the cause this batch mints per FRONTIER node (non-frontier
-  //     affected nodes are not minted here → pure run-obligation check for them).
+  //     affected nodes are not minted here → pure run-obligation check for them, which a
+  //     rerun of the same class that is still to read its answers passes: it takes these too).
   const mintCauseByTarget: ReadonlyMap<string, CauseClass> = new Map(
     [...frontier].map((n) => [n, causeClassForEntry(byTarget.get(n)![0]!)]),
+  )
+  //     queuedCauseByTarget = the same for the nodes behind the frontier, whose answers only queue here.
+  const queuedCauseByTarget: ReadonlyMap<string, CauseClass> = new Map(
+    [...affected]
+      .filter((n) => !frontier.has(n))
+      .map((n) => [n, causeClassForEntry(byTarget.get(n)![0]!)]),
   )
   // RFC-172 (route 2, S2a): resolve each dispatched entry's fan-out shard (null for every
   // non-workgroup path — one group per node, byte-equivalent to today). A workgroup member node
@@ -629,7 +654,14 @@ async function planDispatchFrontier(
   for (const [home, homeEntries] of byTarget) {
     mintShardsByTarget.set(home, new Set(homeEntries.map(shardOf)))
   }
-  await assertNoInFlightDispatch(reads, taskId, affected, mintCauseByTarget, mintShardsByTarget)
+  await assertNoInFlightDispatch(
+    reads,
+    taskId,
+    affected,
+    mintCauseByTarget,
+    queuedCauseByTarget,
+    mintShardsByTarget,
+  )
   // (RFC-132 ③: the 5d immediate-ledger precheck is gone with the immediate quick channel.)
 
   // 6. Pre-compute each frontier mint's inherited values (async reads) BEFORE the tx so the
@@ -652,12 +684,20 @@ async function planDispatchFrontier(
           cause,
           definition,
           sk === null ? undefined : sk,
+          reach?.openFrameAround(nodeId) ?? null,
         ),
       )
     }),
   )
 
-  return { affected, mintPlans, mintCauseByTarget, mintShardsByTarget, shardOf }
+  return {
+    affected,
+    mintPlans,
+    mintCauseByTarget,
+    queuedCauseByTarget,
+    mintShardsByTarget,
+    shardOf,
+  }
 }
 
 async function dispatchTaskQuestionsLocked(
@@ -717,6 +757,7 @@ async function dispatchTaskQuestionsLocked(
         affected: new Set(),
         mintPlans: [],
         mintCauseByTarget: new Map(),
+        queuedCauseByTarget: new Map(),
         mintShardsByTarget: new Map(),
         shardOf: () => null,
       },
@@ -836,6 +877,7 @@ async function dispatchTaskQuestionsLocked(
         affected: new Set(),
         mintPlans: [],
         mintCauseByTarget: new Map(),
+        queuedCauseByTarget: new Map(),
         mintShardsByTarget: new Map(),
         shardOf: () => null,
       },
@@ -844,8 +886,13 @@ async function dispatchTaskQuestionsLocked(
     )
   }
 
-  const { affected, mintPlans, mintCauseByTarget, mintShardsByTarget, shardOf } =
-    await planDispatchFrontier(dependencies, taskId, taskRow.snapshot, byTarget, dispatchEntries)
+  const plan = await planDispatchFrontier(
+    dependencies,
+    taskId,
+    taskRow.snapshot,
+    byTarget,
+    dispatchEntries,
+  )
 
   const prepared =
     decision === undefined
@@ -856,7 +903,7 @@ async function dispatchTaskQuestionsLocked(
           entryIds,
           actor,
           taskRevision: taskRow.lifecycleEventRevision,
-          rerunNodeRunIds: mintPlans.map((plan) => plan.preId),
+          rerunNodeRunIds: plan.mintPlans.map((mint) => mint.preId),
           args: decision.args,
           capture: decision.capture,
           taskLock: decision.taskLock,
@@ -866,15 +913,7 @@ async function dispatchTaskQuestionsLocked(
     dependencies,
     taskId,
     actor,
-    {
-      dispatchEntries,
-      deferredEntries,
-      affected,
-      mintPlans,
-      mintCauseByTarget,
-      mintShardsByTarget,
-      shardOf,
-    },
+    { dispatchEntries, deferredEntries, ...plan },
     prepared,
     committedEventIdentity,
   )
@@ -940,6 +979,7 @@ async function commitDispatchPlan(
     affected: ReadonlySet<string>
     mintPlans: Awaited<ReturnType<typeof buildFrontierMintPlan>>[]
     mintCauseByTarget: ReadonlyMap<string, CauseClass>
+    queuedCauseByTarget: ReadonlyMap<string, CauseClass>
     mintShardsByTarget: ReadonlyMap<string, Set<string | null>>
     shardOf: (e: TaskQuestionRow) => string | null
   },
@@ -947,7 +987,7 @@ async function commitDispatchPlan(
   committedEventIdentity?: DispatchTaskQuestionsCommittedEventIdentity,
 ): Promise<DispatchTaskQuestionsResult> {
   const { dispatchEntries, deferredEntries, affected, mintPlans } = plan
-  const { mintCauseByTarget, mintShardsByTarget, shardOf } = plan
+  const { mintCauseByTarget, queuedCauseByTarget, mintShardsByTarget, shardOf } = plan
   // 7. ONE transaction: CAS-stamp dispatched_at on the requested entries + insert the frontier
   //    node_runs. A concurrent dispatcher that already claimed ≥1 → ConcurrentClaim →
   //    rollback (no stamp, no mint, no orphan). The open-dispatch check is RE-RUN
@@ -1120,6 +1160,7 @@ async function commitDispatchPlan(
               outputRunIds: txOutputIds,
             },
             mintCauseByTarget,
+            queuedCauseByTarget,
             mintShardsByTarget,
             (e) => txInflightShards.get(e.id) ?? null,
           )
@@ -1421,12 +1462,16 @@ interface OpenDispatchBlocker {
  * (non-done top-level run) or `mintCauseByTarget` says this batch mints an ALIEN cause there
  * (Codex design-gate P2) — a never-run / all-done target no longer wedges the dispatch
  * (isDispatchedEntryConsumed §RFC-133).
+ * A node behind the frontier is not in the way either while its rerun is of the class this batch queues there and is
+ * still to read its answers (see the check).
  */
 async function findOpenDispatchTarget(
   affected: ReadonlySet<string>,
   inputs: OpenDispatchInputs,
   /** cause this batch will mint per FRONTIER node; absent key = no mint on that node. */
   mintCauseByTarget: ReadonlyMap<string, CauseClass>,
+  /** the class of the answers this batch queues per node behind the frontier. */
+  queuedCauseByTarget: ReadonlyMap<string, CauseClass>,
   /** RFC-172b (T5): the (target, shard) combos this batch WILL mint. An in-flight entry conflicts
    *  only when its own (target, shard) is one this batch mints — so a sibling workgroup member's
    *  in-flight rerun (they share `__wg_member__`, keyed by shard) does not block THIS member's
@@ -1502,7 +1547,7 @@ async function findOpenDispatchTarget(
       inputs.runs.map((row) => ({ ...row, taskId: '' })),
     ).familyHistory('', { nodeId: target }, { topLevelOnly: true })
     const freshestByShard = new Map(history.map((row) => [row.shardKey, row]))
-    const openRun = inputs.runs.find((r) => {
+    const openRuns = inputs.runs.filter((r) => {
       if (r.nodeId !== target || r.parentNodeRunId !== null) return false
       if (r.status === 'pending' || r.status === 'running') return true
       if (r.status === 'awaiting_review' || r.status === 'awaiting_human') return true
@@ -1511,6 +1556,18 @@ async function findOpenDispatchTarget(
       }
       return false // done / skipped / exhausted → finished
     })
+    const openRun = openRuns[0]
+    // Nothing is minted here: an earlier node of the batch goes first. So a rerun that is still to read its answers takes
+    // these too: one that waits, and one that was cut short, by a restart of the service or by a failure, and starts
+    // again. It is the one that an answer sent alone got while that earlier node still waited for its own: it cannot
+    // start before the batch goes, and refusing the batch until it is done would leave both waiting for good.
+    if (
+      queuedCauseByTarget.get(target) === causeClassForEntry(e) &&
+      openRun !== undefined &&
+      openRuns.every((r) => isStillToReadItsAnswers(r.status))
+    ) {
+      continue
+    }
     if (
       (nullOnMultiShardHost && openRun !== undefined) ||
       !(await isDispatchedEntryConsumed(
@@ -1540,13 +1597,14 @@ async function findOpenDispatchTarget(
  * (unconsumed) dispatched question — a pending/running/FAILED handler rerun, a queued entry
  * whose target still owes a run obligation, or a queued entry this batch would collapse into
  * an alien-cause mint (RFC-133). The user dispatches the remaining questions AFTER that
- * node's open run finishes.
+ * node's open run finishes. The one exception is in findOpenDispatchTarget.
  */
 async function assertNoInFlightDispatch(
   reads: QuestionDispatchReads,
   taskId: string,
   affected: ReadonlySet<string>,
   mintCauseByTarget: ReadonlyMap<string, CauseClass>,
+  queuedCauseByTarget: ReadonlyMap<string, CauseClass>,
   /** RFC-172b (T5): the (target, shard) combos this batch mints — a sibling shard's in-flight entry
    *  does not block. `undefined` = shard-blind (pre-172b). See findOpenDispatchTarget. */
   mintShardsByTarget?: ReadonlyMap<string, ReadonlySet<string | null>>,
@@ -1569,6 +1627,7 @@ async function assertNoInFlightDispatch(
     affected,
     { entries, runs, outputRunIds },
     mintCauseByTarget,
+    queuedCauseByTarget,
     mintShardsByTarget,
     inflightShards !== undefined ? (e) => inflightShards.get(e.id) ?? null : undefined,
   )
@@ -1916,7 +1975,6 @@ async function assertDesignerReady(
 interface FrontierMintPlan {
   nodeId: string
   preId: string
-  iteration: number
   /** RFC-172 (route 2, S3): the fan-out shard this rerun serves (null for every non-workgroup
    *  path). Used to filter which dispatched entries map to this rerun (reruns[].entryIds). */
   shardKey: string | null
@@ -1928,6 +1986,11 @@ interface FrontierMintPlan {
  * inheriting the node's freshest run, retry_index = prior-top-level-max + 1, startedAt
  * NULL) with a PREALLOCATED id, so the provider participant can mint inside
  * the same dispatch transaction.
+ *
+ * The rerun waits in the round that is open around the node now. That may be a later one than its freshest run is in: a
+ * loop has gone round again since, or a wrapper has started anew. The scheduler looks nowhere else, so what waited in
+ * the earlier round was never run, and the task, which had stopped in the new round for the question, never went on. It
+ * is the node's first run there then, and starts like any first run: with nothing to inherit.
  */
 export async function buildFrontierMintPlan(
   reads: QuestionDispatchReads,
@@ -1948,6 +2011,8 @@ export async function buildFrontierMintPlan(
   // `null`) for null-shard groups — filtering `r.shardKey === null` would empty the manual-to-
   // member inheritance set and regress it to `unsafe-dispatch-target`.
   shardKey: string | null | undefined,
+  /** The round that is open around the node now (`RerunReach.openFrameAround`). */
+  openFrame: ReturnType<RerunReach['openFrameAround']> = null,
 ): Promise<FrontierMintPlan> {
   const targetRuns = await reads.targetRuns(taskId, targetNodeId)
   const history = await reads.targetFamilyHistory(taskId, targetNodeId, shardKey)
@@ -1963,8 +2028,17 @@ export async function buildFrontierMintPlan(
       `cannot dispatch to frontier '${targetNodeId}'${shardKey !== undefined ? ` (shard '${shardKey}')` : ''}: no prior node_run to inherit`,
     )
   }
-  // RFC-284 T21：口径=顶层行 + last 同迭代，收编 nextRetryIndex（参数化）。
-  const retryIndex = nextRetryIndex(scoped, { topLevelOnly: true, iteration: last.iteration })
+  const firstIn =
+    openFrame !== null &&
+    !scoped.some(
+      (run) =>
+        run.containerRunId === openFrame.containerRunId && run.iteration === openFrame.iteration,
+    )
+      ? openFrame
+      : null
+  const iteration = firstIn?.iteration ?? last.iteration
+  // RFC-284 T21：口径=顶层行 + 这次重跑的同迭代，收编 nextRetryIndex（参数化）。
+  const retryIndex = nextRetryIndex(scoped, { topLevelOnly: true, iteration })
   const preId = ulid()
   // RFC-127 借壳: resolve the borrowed node's agentName from the frozen snapshot (the SAME
   // source canReassign validated against). null = no borrow → the home runs its own agent.
@@ -1975,9 +2049,11 @@ export async function buildFrontierMintPlan(
     borrowOverrideNodeId === null ? null : resolveNodeAgentId(definition, borrowOverrideNodeId)
   const input: HumanGateNodeRunMintRequest = {
     ...nodeRunMintIdentityForSlot(
-      last.slot.kind === 'shard' || last.slot.kind === 'workgroup-host'
-        ? { ...last.slot, shardKey: shardKey === undefined ? last.shardKey : shardKey }
-        : last.slot,
+      firstIn !== null
+        ? { kind: 'node', nodeId: targetNodeId, frame: firstIn }
+        : last.slot.kind === 'shard' || last.slot.kind === 'workgroup-host'
+          ? { ...last.slot, shardKey: shardKey === undefined ? last.shardKey : shardKey }
+          : last.slot,
       { kind: 'operation', cause: 'clarify-rerun', operationRef: `clarify-rerun:${preId}` },
     ),
     id: preId,
@@ -1986,17 +2062,21 @@ export async function buildFrontierMintPlan(
     status: 'pending',
     cause,
     retryIndex,
-    iteration: last.iteration,
-    inheritFrom: {
-      reviewIteration: last.reviewIteration,
-      shardKey: last.shardKey,
-      parentNodeRunId: last.parentNodeRunId,
-      containerRunId: last.containerRunId,
-      checkpointInheritance: last.checkpointInheritance,
-      continuationSlotKey: last.continuationSlotKey,
-      lineageSlotPathJson: last.lineageSlotPathJson,
-      operationGeneration: last.operationGeneration,
-    },
+    iteration,
+    ...(firstIn !== null
+      ? { containerRunId: firstIn.containerRunId }
+      : {
+          inheritFrom: {
+            reviewIteration: last.reviewIteration,
+            shardKey: last.shardKey,
+            parentNodeRunId: last.parentNodeRunId,
+            containerRunId: last.containerRunId,
+            checkpointInheritance: last.checkpointInheritance,
+            continuationSlotKey: last.continuationSlotKey,
+            lineageSlotPathJson: last.lineageSlotPathJson,
+            operationGeneration: last.operationGeneration,
+          },
+        }),
     // RFC-172: overwrite shard_key only for a shard-scoped (member) mint; undefined inherits `last`.
     overrides: {
       identity: {
@@ -2012,7 +2092,6 @@ export async function buildFrontierMintPlan(
   return {
     nodeId: targetNodeId,
     preId,
-    iteration: last.iteration,
     shardKey: shardKey ?? null,
     input,
   }

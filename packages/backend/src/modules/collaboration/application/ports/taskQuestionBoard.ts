@@ -133,6 +133,12 @@ export interface CreateManualTaskQuestionInput {
   targetNodeId?: string | null
 }
 
+/** A run and where it is: in the wrapper run around it, or in none. That of a loop knows the round it has come to. */
+export type TaskRunPlace = Pick<
+  NodeRunFactSnapshot,
+  'id' | 'seq' | 'nodeId' | 'status' | 'containerRunId' | 'iteration' | 'wrapperProgressJson'
+>
+
 /**
  * The board's reads on the root handle: each member is one HEAD statement or task-execution participant call (or one
  * shared helper), handed back as is — a statement read runs when it is awaited.
@@ -146,6 +152,8 @@ export interface TaskQuestionBoardReads {
   entries(taskId: string): PromiseLike<readonly TaskQuestionEntry[]>
   /** The task's node runs (task-execution's node-run read, `list({ taskId })`). */
   taskRuns(taskId: string): Promise<readonly NodeRunFactSnapshot[]>
+  /** The same runs, each with no more than its state and the wrapper run around it. */
+  runPlaces(taskId: string): Promise<readonly TaskRunPlace[]>
   /** The subset of the runs that produced an output (no read for an empty list). */
   runIdsWithOutput(runIds: string[]): Promise<Set<string>>
   /** The round's recorded answers (the answer projection, whole). */

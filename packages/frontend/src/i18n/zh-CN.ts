@@ -14620,6 +14620,15 @@ export const zhCN: Resources = {
     'task-question-borrow-ledger-conflict': '该节点存在多条未完成的改派记录，暂时无法下发。',
     'task-question-home-multi-borrow': '该节点已有问题被改派到不同处理者，存在冲突。',
     'task-question-unsafe-dispatch-target': '目标节点没有可继承的运行记录，无法安全下发。',
+    'task-question-target-in-fan-out': '这个节点在分片包装器里，那里的节点不读看板上的问题。',
+    'task-question-target-in-fan-out__hint': '请交给别的节点。',
+    'task-question-target-will-not-rerun':
+      '这个节点不会再执行：它所在的包装器已经跑完，或者所在的分支没有走到。',
+    'task-question-target-will-not-rerun__hint': '请交给别的节点。',
+    'task-question-open-wrapper-behind-target':
+      '其中一个节点在还没跑完的包装器里，包装器前面的节点现在不能和它一起重跑。',
+    'task-question-open-wrapper-behind-target__hint':
+      '请交给同一个包装器里的节点，或交还给提问的节点。',
     'manual-question-title-required': '问题标题必填。',
     'manual-question-title-too-long': '问题标题超出长度上限。',
     'manual-question-body-required': '问题正文必填。',

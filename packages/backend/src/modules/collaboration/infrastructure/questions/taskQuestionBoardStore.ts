@@ -93,6 +93,19 @@ export function createTaskQuestionBoardReads(input: Handle): TaskQuestionBoardRe
     taskRuns(taskId) {
       return taskExecutionParticipants.createNodeRunQueries(db).list({ taskId: taskId })
     },
+    runPlaces(taskId) {
+      return taskExecutionParticipants
+        .createNodeRunQueries(db)
+        .listFields({ taskId }, [
+          'id',
+          'seq',
+          'nodeId',
+          'status',
+          'containerRunId',
+          'iteration',
+          'wrapperProgressJson',
+        ])
+    },
     runIdsWithOutput(runIds) {
       return runIdsWithOutput(db, taskExecutionParticipants, runIds)
     },

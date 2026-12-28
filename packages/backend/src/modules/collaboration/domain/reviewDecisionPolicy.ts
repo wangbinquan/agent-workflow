@@ -2,7 +2,7 @@
 // kind, whether the round bumps, the lifecycle event, the decision reason, and the rerun / rollback / supersede /
 // cascade rule for the upstream.
 
-import { type ReviewDecisionKind } from '@agent-workflow/shared'
+import { type ReviewDecisionKind, type WorkflowNode } from '@agent-workflow/shared'
 
 // RFC-149: review decision policy table.
 //
@@ -86,3 +86,16 @@ export const REVIEW_DECISION_POLICY = {
     },
   },
 } as const satisfies { [K in ReviewDecisionKind]: ReviewDecisionPolicyOf<K> }
+
+/** What a decision runs again: the nodes that the review lists for it, and always the one whose document it shows. */
+export function nodesRunAgainBy(
+  review: WorkflowNode,
+  rerun: Pick<ReviewRerunPolicy, 'rerunnableKey'>,
+  shownNodeId: string,
+): Set<string> {
+  const listed = (review as Record<string, unknown>)[rerun.rerunnableKey]
+  const nodes = new Set<string>(
+    Array.isArray(listed) ? listed.filter((id): id is string => typeof id === 'string') : [],
+  )
+  return nodes.add(shownNodeId)
+}

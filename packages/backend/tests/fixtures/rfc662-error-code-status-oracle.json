@@ -2662,7 +2662,7 @@
       "409": 2
     },
     "task-execution-recovery-required": {
-      "409": 16
+      "409": 15
     },
     "task-execution-resource-conflict": {
       "409": 1
@@ -2779,6 +2779,9 @@
     "task-question-not-sealed": {
       "409": 2
     },
+    "task-question-open-wrapper-behind-target": {
+      "409": 1
+    },
     "task-question-reassign-invalid": {
       "422": 1
     },
@@ -2792,6 +2795,12 @@
       "409": 1
     },
     "task-question-target-changed": {
+      "409": 1
+    },
+    "task-question-target-in-fan-out": {
+      "422": 1
+    },
+    "task-question-target-will-not-rerun": {
       "409": 1
     },
     "task-question-terminal": {

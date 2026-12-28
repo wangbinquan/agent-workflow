@@ -3,7 +3,7 @@
 // Zero third-party dependencies: runs directly under Bun in no-install CI jobs.
 // Locked by `packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts`.
 
-/** Pure read-only core backend tests (800 files). */
+/** Pure read-only core backend tests (801 files). */
 export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/agent-execution-contract-ports.test.ts',
   'packages/backend/tests/agent-multi-grep-guard.test.ts',
@@ -226,6 +226,7 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/redact-url-leak.test.ts',
   'packages/backend/tests/repo-batch-import-redact-leak.test.ts',
   'packages/backend/tests/repo-prep-retry-secretbox.test.ts',
+  'packages/backend/tests/rerun-out-of-reach.test.ts',
   'packages/backend/tests/rerun-prior-output-source-guards.test.ts',
   'packages/backend/tests/resource-operation-coordinator.test.ts',
   'packages/backend/tests/retry-budget-single-source.test.ts',
@@ -1476,7 +1477,7 @@ export const SQLITE_INMEMORY_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc683-clarify-answer-chain-application-boundary.test.ts',
 ] as const)
 
-/** AST-verified SQLite / dual-engine application batch pool (1474 files). */
+/** AST-verified SQLite / dual-engine application batch pool (1475 files). */
 export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/admin-only-gate.test.ts',
   'packages/backend/tests/agent-depends-on-cascade-guard.test.ts',
@@ -1654,6 +1655,7 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/plugin-closure.test.ts',
   'packages/backend/tests/plugin-file-spec-and-error-typing-2026-08-10.test.ts',
   'packages/backend/tests/plugin-service.test.ts',
+  'packages/backend/tests/question-given-to-another-node.test.ts',
   'packages/backend/tests/repo-batch-import-gc.test.ts',
   'packages/backend/tests/repo-batch-import-retry.test.ts',
   'packages/backend/tests/repo-batch-import.test.ts',

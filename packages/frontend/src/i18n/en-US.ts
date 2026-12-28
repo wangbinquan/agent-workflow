@@ -8343,6 +8343,16 @@ export const enUS: Resources = {
       'Questions on this node were reassigned to conflicting handlers.',
     'task-question-unsafe-dispatch-target':
       'The target node has no prior run to inherit; dispatch would be unsafe.',
+    'task-question-target-in-fan-out':
+      'This node is inside a fan-out wrapper, whose nodes do not read questions from the board.',
+    'task-question-target-in-fan-out__hint': 'Give the question to another node.',
+    'task-question-target-will-not-rerun':
+      'This node will not run again: the wrapper around it has finished, or its branch was not taken.',
+    'task-question-target-will-not-rerun__hint': 'Give the question to another node.',
+    'task-question-open-wrapper-behind-target':
+      'One of the nodes is inside a wrapper that has not finished, and a node before the wrapper cannot run again together with it.',
+    'task-question-open-wrapper-behind-target__hint':
+      'Give the question to a node inside the same wrapper, or back to the node that asked it.',
     'manual-question-title-required': 'Question title is required.',
     'manual-question-title-too-long': 'Question title exceeds the length limit.',
     'manual-question-body-required': 'Question body is required.',
