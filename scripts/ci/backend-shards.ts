@@ -235,6 +235,9 @@ export const MIGRATION_TIER_PATTERNS: readonly RegExp[] = Object.freeze([
   /^packages\/backend\/tests\/rfc625-source-manifest-native\.test\.ts$/,
   // RFC-739: a hosted job's journal, lock and shared pool in its own target (a pure-PostgreSQL gated suite).
   /^packages\/backend\/tests\/rfc739-switch-postgresql\.test\.ts$/,
+  // RFC-744: an upgraded PostgreSQL database and the program it was upgraded from (a pure-PostgreSQL gated suite). Only this
+  // file: `rfc744-history-with-major` needs no server and stays in the core tier, on every push.
+  /^packages\/backend\/tests\/rfc744-postgresql-older-binary-reopen\.test\.ts$/,
   // `db migration trace` asked after a real automatic upgrade, on both engines.
   /^packages\/backend\/tests\/migration-trace-grouped-rows\.test\.ts$/,
   /^packages\/backend\/tests\/rfc349-postgresql-logical-target-finalization\.test\.ts$/,

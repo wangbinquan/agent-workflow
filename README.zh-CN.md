@@ -228,6 +228,8 @@ PostgreSQL 会在同一服务器派生目标库及保留的 scratch 库。账号
 DBA 语句；由 superuser 执行后，再用原账号启动。通过 `doctor` 或 `/health` 核对实际库名，
 同步调整外部备份和监控。校验失败会在业务首写前自动撤回，修复原因后需显式执行
 `db migration auto --retry`；成功启动后若返回旧版本，必须使用切换前备份，会丢失后续写入。
+这说的是格式转换；同一格式之内（v0.20.0 起），PostgreSQL 可以直接换回旧程序，前提见
+[升级与回滚手册 §3f](./docs/release-upgrade-rollback.md#3f-同一格式内直接换回旧程序)。
 
 PostgreSQL v0.18.18／v0.18.19 桥接、保留库、故障恢复及每次发布后的登记步骤见
 [升级与回滚手册](./docs/release-upgrade-rollback.md)。发布升级门全部通过后 release 才公开。

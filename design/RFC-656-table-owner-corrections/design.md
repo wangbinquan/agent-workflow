@@ -77,7 +77,7 @@
     与任何新版本相同。
   - **PostgreSQL**：旧二进制两种库都拒绝——升级过的库链本身可接纳（`admission.ts:79-85`），但接纳还要 0024 计划的 PostgreSQL 目录（`:97-102`），history 行不带目录、
     旧二进制内嵌的目录里也没有它，报 `catalog-artifact-missing`；全新安装的库报 `non-expand-successor`。0019 → 0020 之后的旧二进制同样被拒（实现门对照实测），
-    这是既有行为，不是本 RFC 引入的。
+    这是既有行为，不是本 RFC 引入的。（升级过的那一种已由 [RFC-744](../RFC-744-postgresql-older-binary-reopen/design.md) 改变：升级写的行带上目录，旧二进制能开。）
 - **代码回滚只能向前**：推送之后不能 `git revert`——注册表的 head 会与 0024 不符（`--check` 失败），下一个 RFC 若重用 0021 起的编号且内容不同，应用过本 RFC 的库会报
   `immutable-version` / `binary-contract-mismatch`。要撤销就再出四个 owner 元数据版本（0025～0028）把 owner 改回去，并反向搬定义。
 - **代价**：28 个生成物约 27 MB（PostgreSQL 目录与 0020 等大但不逐字节相同）；二进制内嵌的 history 由 133 MB 增至 160 MB；读 history 多约 50～80 ms。

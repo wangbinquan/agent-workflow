@@ -628,12 +628,17 @@ export function projectRows(kind: string, values: Row[], home: string): Json {
     .sort((a, b) => canonical(a).localeCompare(canonical(b), 'en'))
 }
 
-/** Stable identity + business fields; timestamps and process observations are excluded. */
+/**
+ * Stable identity + business fields; timestamps and process observations are excluded.
+ * `requirePending: false` is for a home whose seeded reviews and questions have already been answered.
+ */
 export async function captureProjections(
   client: ReleaseClient,
   seeds: SeedRound[],
   sourceRelease: ReleaseEntry = client.release,
+  options: { requirePending?: boolean } = {},
 ): Promise<ApiProjection> {
+  const requirePending = options.requirePending ?? true
   const collections: Record<string, Json> = {}
   const caps = sourceRelease.runtime.capabilities
   const api = client.release.runtime.capabilities
@@ -711,7 +716,7 @@ export async function captureProjections(
     }
   collections.pendingReviews = normalizeHome(reviewDetails, client.daemon.home)
   const requiredReviews = seeds.filter((seed) => seed.tasks.awaiting_review).length
-  if (reviewDetails.length < requiredReviews)
+  if (requirePending && reviewDetails.length < requiredReviews)
     throw new Error(
       `Missing pending review projections: expected at least ${requiredReviews}, found ${reviewDetails.length}`,
     )
@@ -731,7 +736,7 @@ export async function captureProjections(
     }
     collections.pendingQuestions = normalizeHome(details, client.daemon.home)
     const requiredQuestions = seeds.filter((seed) => seed.tasks.awaiting_human).length
-    if (details.length < requiredQuestions)
+    if (requirePending && details.length < requiredQuestions)
       throw new Error(
         `Missing pending question projections: expected at least ${requiredQuestions}, found ${details.length}`,
       )
@@ -814,6 +819,8 @@ export async function runNewTask(
   client: ReleaseClient,
   seeds: SeedRound[],
   git: GitFixtureServer,
+  /** Each caller names its own task, so a failed case shows which step created it. */
+  name = 'candidate-new-task',
 ): Promise<string> {
   const oldTaskId = seeds[0]?.tasks.done
   if (!oldTaskId) throw new Error('Scenario has no completed workflow task')
@@ -821,10 +828,7 @@ export async function runNewTask(
   if (typeof oldTask.workflowId !== 'string')
     throw new Error('Migrated task lost its workflow identity')
   const workflow = (await client.request(`/api/workflows/${oldTask.workflowId}`)) as Row
-  const task = await client.create(
-    '/api/tasks',
-    client.taskBody(workflow, git, 'candidate-new-task'),
-  )
+  const task = await client.create('/api/tasks', client.taskBody(workflow, git, name))
   await client.waitForTask(id(task), 'done')
   return id(task)
 }

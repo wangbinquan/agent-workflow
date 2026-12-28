@@ -9,7 +9,11 @@ import { HistoryCatalogCache, postgresqlCatalogLoader } from './catalog'
 export interface SchemaHistoryRuntime {
   readonly head: () => HistoryVersion
   readonly metaTables: readonly MetaTableDeclaration[]
-  readonly history?: (() => readonly HistoryVersion[]) | undefined
+  /**
+   * The lineage, oldest first. Given a PostgreSQL major, every version must carry the catalog of that major, or the call
+   * throws `catalog-postgresql-major` (RFC-744: the upgrade stores it with each row, for older binaries to open).
+   */
+  readonly history?: ((postgresqlMajor?: number) => readonly HistoryVersion[]) | undefined
   readonly catalogCache?: (() => HistoryCatalogCache) | undefined
 }
 export function runtimeHistoryAdmission(runtime: SchemaHistoryRuntime) {

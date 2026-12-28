@@ -78,7 +78,10 @@ export interface HistoryVersion {
   readonly contract: ContractArtifact
   readonly sqlite: HistoryPlanArtifact
   readonly postgresql: HistoryPlanArtifact
-  /** Stored with the receipt so an older binary can admit an expand-only successor. */
+  /**
+   * Stored with the receipt so an older binary can admit an expand-only successor. Only a PostgreSQL upgrade stores it
+   * (RFC-744): rows of SQLite, of a fresh install and of a conversion have none.
+   */
   readonly postgresqlCatalog?: PostgresqlCatalogArtifact
 }
 export interface SchemaHistoryRow {

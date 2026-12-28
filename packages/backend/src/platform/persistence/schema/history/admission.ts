@@ -72,6 +72,9 @@ async function admit(
     )
   for (const row of rows) assertHistoryRow(row)
   let head = last.artifact
+  // RFC-744: the binary's own version is compared with the binary's own catalog, never the row's, which is of the major
+  // the server had when the row was written.
+  let postgresqlCatalog = options.binary.postgresqlCatalog
   if (last.version === options.binary.contract.version) {
     if (!sameHistoryVersion(head, options.binary))
       throw new SchemaHistoryError('binary-contract-mismatch', String(last.version))
@@ -83,6 +86,8 @@ async function admit(
         `database version ${last.version} requires a newer epoch-2 binary`,
       )
     head = successor
+    // A version this binary does not know: only the catalog its writer left in the row can describe it.
+    postgresqlCatalog = successor.postgresqlCatalog
   }
   let postgresqlMajor: number | undefined
   switch (connection.provider) {
@@ -98,7 +103,7 @@ async function admit(
     head[connection.provider],
     options.metaTables,
     postgresqlMajor,
-    head.postgresqlCatalog,
+    postgresqlCatalog,
   )
   assertHistoryCatalog(expected, await actual())
   return head

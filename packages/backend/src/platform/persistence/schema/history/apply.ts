@@ -27,10 +27,7 @@ export interface ApplyHistoryOptions {
   readonly metaTables?: readonly MetaTableDeclaration[]
   readonly afterStatement?: (index: number) => void
 }
-export async function readSchemaHistoryRows(
-  connection: HistoryConnection,
-  fromVersion = 0,
-): Promise<readonly SchemaHistoryRow[]> {
+async function assertSchemaHistoryPresent(connection: HistoryConnection): Promise<void> {
   let presenceQuery: string
   switch (connection.provider) {
     case 'sqlite':
@@ -47,6 +44,24 @@ export async function readSchemaHistoryRows(
   const present = await connection.execute(presenceQuery)
   if (!present.length)
     throw new SchemaHistoryError('not-epoch-2-database', 'schema-history metadata is absent')
+}
+/**
+ * The last version recorded in the database, -1 when the table is empty. RFC-744: startup needs only the number, and every
+ * row holds megabytes. On an empty table max() is NULL, and Number(null) would be 0, the baseline.
+ */
+export async function readInstalledSchemaVersion(connection: HistoryConnection): Promise<number> {
+  await assertSchemaHistoryPresent(connection)
+  const rows = await connection.execute(
+    `SELECT max(version) AS version FROM ${metaTableName(connection.provider, 'schema_history')}`,
+  )
+  const version = rows[0]?.version
+  return version === null || version === undefined ? -1 : Number(version)
+}
+export async function readSchemaHistoryRows(
+  connection: HistoryConnection,
+  fromVersion = 0,
+): Promise<readonly SchemaHistoryRow[]> {
+  await assertSchemaHistoryPresent(connection)
   const rows = await connection.execute(
     `SELECT version, contract_digest, sqlite_plan_digest, postgresql_plan_digest, applied_at, artifact_json FROM ${metaTableName(connection.provider, 'schema_history')} WHERE version >= ${parameters(connection, 1)} ORDER BY version`,
     [fromVersion],

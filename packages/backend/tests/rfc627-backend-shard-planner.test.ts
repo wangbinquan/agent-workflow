@@ -64,6 +64,15 @@ describe('RFC-627 backend tiering and PostgreSQL coverage invariants', () => {
     }
   })
 
+  // RFC-744: the core shards run on SQLite, where the first file has no case at all; the second needs no server and has to run
+  // on every push.
+  test('of the two RFC-744 suites the PostgreSQL one runs in migration, the other one in core', () => {
+    const postgresql = 'packages/backend/tests/rfc744-postgresql-older-binary-reopen.test.ts'
+    const history = 'packages/backend/tests/rfc744-history-with-major.test.ts'
+    expect([migrationSet.has(postgresql), coreSet.has(postgresql)]).toEqual([true, false])
+    expect([migrationSet.has(history), coreSet.has(history)]).toEqual([false, true])
+  })
+
   test('every non-architecture migration-PG helper suite belongs to migration and every pure-PG gated suite belongs to migration or test-backend-postgresql', () => {
     const migrationPgHelperPattern =
       /\b(?:describeQ3PhaseBoundar(?:y|ies)|describeV[123]Providers|describeV3CrossProvider|describeRfc398Postgresql)\b/

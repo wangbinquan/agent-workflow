@@ -154,6 +154,10 @@ export const FAKE_POSTGRESQL_RUNTIME_LITERALS: readonly string[] = [
   // observe `reserve()` counts or abort live compilation deterministically. Real PG execution of
   // `loadOperationSourceManifest` runs on PostgreSQL in the migration and PG suites.
   'rfc631-migration-cache-and-pg-gate.test.ts: 1',
+  // RFC-744 — the legitimate kind: one wrapper (a pool and its reserved connection) around the real pool, every statement
+  // still runs on PostgreSQL. It sees which statements a start sends (the history rows are read once, the version number
+  // apart), which a real pool does not report, and lets the server claim major 19, for which no server is at hand.
+  'rfc744-postgresql-older-binary-reopen.test.ts: 2',
 ]
 
 function walk(root: string, dir: string, out: string[]): string[] {

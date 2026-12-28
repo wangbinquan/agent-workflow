@@ -45,6 +45,15 @@ epoch-1 → epoch-2 升级：停止旧版本、保留备份、换二进制后直
 5. `publish` 依赖全部 build、upgrade-gate 与 macos-e2e-evidence 成功，才以 `--clobber` 上传四个正式资产并取消草稿。
    任一门失败，新 release 保持 draft；已公开版本重跑失败时其旧资产保持原样。
 
+**Linux 一格还用真的旧二进制验 PostgreSQL 直接换回（RFC-744）。** 来源不低于 v0.20.0 的 `postgresql` 用例多几步：先让候选的升级停在中间某一版，
+源版本的旧二进制打开这个库，API 投影须与升级之前相同，并跑完一个任务；候选接着升完，那个任务还在；候选跑完 `doctor` 之后停下，旧二进制再打开升完的库，
+读得到候选跑完的任务、API 投影里不少东西、能跑完一个新任务；最后换回候选，旧二进制跑的任务还在。门里这样的来源只有最近登记的那一个：
+自它以来没有改过库、或只加过一版时，没有中间可停，记 `postgresql-halfway:not-applicable`；停在中间的长期证据在 Linux 夜跑，v0.20.0 与 v0.20.1 一直是它的来源。
+
+**候选含有不是“只增加”的版本时**（加唯一索引、改已有列、改检查约束、加外键、退役表、改安装数据、做数据变换），旧二进制以 `non-expand-successor` 拒绝打开升级过的库：
+推送后的 CI 有用例变红（`packages/backend/tests/rfc744-history-with-major.test.ts`），上面这一段变红、发布停在草稿，Linux 夜跑也会一直红到改掉为止。没有例外名单，
+也不要删掉步骤了事。先在引入它的那份 RFC 的能力影响清单里写明“从哪个版本起不能直接换回”，经用户确认，再把用例、`scripts/release-upgrade/verify.ts` 与手册（§3f）一起改。
+
 `upgrade-gate` 的三格并行。v0.20.0 发版时的实测（门的集合 8 个版本）：Linux 一格 22～29 分钟（三次实跑 22.0、25.6、28.7），Windows 约 23～27 分钟，
 macOS 8～13 分钟；v0.20.1 的一次：Linux 29.2、Windows 24.7、macOS 13.7 分钟。门的集合固定是 8 个版本：七个固定的历史版本加最新登记的那一个，新版本登记后替换上一个最新版。作业时限 60 分钟。
 与操作系统无关的两步（策略用例、风格检查）只在 Linux 一格跑。
@@ -116,6 +125,8 @@ L2 二进制验收各自保留证据，不能互相代签。
 macOS／Windows 使用 gate 集合。手动输入 `candidate_ref`，或已有候选的
 `candidate_artifact_run_id` 与 artifact prefix（二选一）；产物名为 `<prefix>-<runner>`，
 其中 runner 为 `ubuntu-latest`、`macos-latest`、`windows-latest`。每片上传机器可读 summary。
+手动选的候选与验证程序的检出（总是 `main`）不是同一个提交时，不知道候选带到哪一版，PostgreSQL 停在中间的一步不做，
+记 `postgresql-halfway:not-applicable:candidate-source-differs`；升完再换回旧二进制的几步照做（RFC-744）。
 
 最早的 v0.1.0／v0.10.0／v0.16.3 没有 Windows 发布资产；Windows gate 用原 tag 归档源码及
 该 tag 指定的 Bun 版本构建，摘要明确记为 `tag-build`（证据等级 4）。这些历史构建没有原生
@@ -388,6 +399,7 @@ agent-workflow db migration receipt <op> switch --json
 **同 epoch 后续升级**：`agent-workflow migration-report` 读取当前 pointer 所选库；`agent-workflow migrate` / daemon prepare
 在锁内应用原生 history，SQLite 按 `backupOnMigration` 先尝试 pre-migration 备份。它不重放
 `db/migrations` 的 epoch-1 链。先停止 daemon，保留备份，再换 binary、检查并启动。
+PostgreSQL 没有自动的升级前拷贝，要留备份就在升级之前自己做；升级之后能不能直接换回旧程序，见 §3f。
 
 ---
 
@@ -474,6 +486,48 @@ OK / BLOCKED 当成 epoch-2 的回退许可。
   移出 `restore-operations/`（它们只是记录）。
 - RFC-715～RFC-723 须进同一个发布版（其间不发版）：否则从含 RFC-723 的版本降级到那个中间版本，就是上一条的情形。
   以后给恢复日志加字段同样会让上一个发布版拒绝新日志，加字段的 RFC 要写明降级处理。
+
+### 3f. 同一格式内直接换回旧程序
+
+本节只讲 epoch 2 之内的升级：库的格式没有换，只是多应用了几个版本。换回 epoch 1 看 §3b、§3c。
+
+**PostgreSQL（RFC-744）**：停掉新程序，换上旧程序，照常启动；不用恢复备份，升级之后写的数据还在。升级停在中间某一版时也可以这样做，
+之后换回新程序，它会接着升完。单机与托管走同一段代码，只有第 4 条的恢复与第 5 条的 `doctor` 只说单机。
+换回之前先看有没有开着的恢复：旧版本会无视它，先续完或退回（§3e）。前提与限制：
+
+1. 换回的程序不早于 v0.20.0。
+2. 换回的程序不早于建这个库的那一个：谁新装的、谁转换的、谁把备份恢复成新库的，就是谁。更早的程序报 `non-expand-successor`、拒绝启动。
+   这个库以后再升级，仍可以换回建它的那个程序。
+3. 最近一次改库是由带有 RFC-744 的程序做的。跑下面的语句：`major` 等于服务器的大版本就可以；是空的，要等下一次改库，此前旧程序报
+   `catalog-artifact-missing`、拒绝启动。（从来没有升级过的库也是空的，建它的那个程序本来就打得开。）
+4. 升级之后没有换过 PostgreSQL 大版本。换过之后，新程序照常能用，旧程序报 `catalog-postgresql-major`、拒绝启动；等下一次改库。
+   等不及时，单机上可以用旧程序恢复**它自己在升级之前做的备份**，那份备份之后写的数据全部没有。要恢复到一个空库，并且另建一个家目录：
+   停掉程序；建一个空的数据库；建一个空目录，只拷进原来家目录的 `config.json` 与 `secret.key`，不要拷 `database-generation.json`；把 `AGENT_WORKFLOW_HOME` 指向新目录，
+   把 `config.json` 里 `database.urlEnv` 写的那个环境变量指向空库；用旧程序执行 `agent-workflow restore <那份备份的路径> --yes`，再照常启动。
+   - 在原来的家目录里恢复不行：报 `restore failed: generation not prepared`，恢复进去的那个空库从此也打不开（每次启动都报 `epoch2-active-generation-mismatch`），要换一个空库照上面重来。
+   - 也不能让新程序来恢复：恢复出来的库停在最新一版，旧程序按第 2 条拒绝。
+   - 备份里的 `config.json` 要是完整的。手写、只有 `database` 一项的，v0.20.1 恢复时报 `Invalid option: expected one of …` 而失败；做备份之前先让程序存过一次配置（例如 `agent-workflow config set`）。
+5. 旧程序期间做不了备份，手动与定时的都一样：接口只答内部错误（HTTP 500），命令行与日志写 `PostgreSQL logical source table roster does not match the active contract`
+   （升级加过表）或 `PostgreSQL logical source migration history does not match the contract`（没有加表）。单机上 `agent-workflow doctor` 有一项失败（`PostgreSQL schema, migration history, or generation fence differs`）；
+   它查的是家目录的配置文件里写的那个库，不查托管部署的库。
+   这是预料之中的，库没有坏，换回新程序就好。要备份就在升级之前先备好，或先换回新程序。
+6. 新版本才有的功能，旧程序看不到，或当普通内容处理。没跑完的评测任务与检查试跑任务会被当成普通任务，先跑完或取消再换。
+
+第 3 条的语句：
+
+```sql
+SELECT version, artifact_json::json -> 'postgresqlCatalog' ->> 'postgresqlMajor' AS major
+FROM agent_workflow_meta.schema_history ORDER BY version DESC LIMIT 1;
+```
+
+以上内容除末尾列出的以外，在 2026-12-27 用发布的 v0.20.1 与 RFC-744 的成品在真的 PostgreSQL 上单机跑过（macOS，除非另写），结果记在 `design/RFC-744-postgresql-older-binary-reopen/design.md` §7：
+
+- 升完换回、再换来：16、17、18；其中 16 上在 Linux 容器里也跑过。停在中间换回：16 停在 24（升级途中强行杀掉）与 25，17 停在 21 与 25，18 停在 29。
+- 第 2～5 条的报错与第 3 条的语句。旧程序的定时备份只在 16 上升完的库上跑过。
+- 第 4 条：把库从 16 与 17 换到 18；换过之后再应用一个新版本，旧程序又能打开——那个版本是为试验编出来的（31），只跑过一次；恢复升级前备份的做法，在 17 与 18 的空库上各跑过一次。
+- v0.20.0 只在 16 上跑过一次升级、停在 25、换回与再换来，另在升完的库上跑过 `doctor` 与备份。
+
+没有这样跑过的：托管部署；PostgreSQL 15；Windows，以及 Linux 上除升级与换回之外的各条；第 6 条的任务一例（写自源码）。
 
 ---
 

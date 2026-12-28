@@ -268,7 +268,10 @@ actual database name in `doctor` or `/health` and update external backup and
 monitoring jobs. A failed verification rolls back before business writes and
 requires an explicit `db migration auto --retry` after the cause is fixed. After
 successful startup, returning to the old version requires the pre-upgrade backup
-and loses subsequent writes.
+and loses subsequent writes. That is the change of format; between versions of the
+same format (v0.20.0 and later) PostgreSQL can go back to the old binary directly,
+under the conditions in
+[runbook §3f](./docs/release-upgrade-rollback.md#3f-同一格式内直接换回旧程序).
 
 See the [upgrade and rollback runbook](./docs/release-upgrade-rollback.md) for
 PostgreSQL v0.18.18/v0.18.19 bridging, retained databases, recovery, and release

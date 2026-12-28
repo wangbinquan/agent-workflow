@@ -409,6 +409,9 @@ export const TEST_ENGINE_HARDCODING_DEBT: readonly string[] = [
   // RFC-739: the old database of a switch is one released SQLite file here; a server as the source stands beside it, played in
   // this file and real in `rfc739-switch-postgresql` and `rfc395-v3-source-access`.
   'rfc739-switch-source-access.test.ts: 1', // real-file-database
+  // RFC-744: a SQLite upgrade writes its rows without a PostgreSQL catalog (read in the upgraded file), and the version number
+  // read on an in-memory table; the PostgreSQL upgrade runs on a real server in `rfc744-postgresql-older-binary-reopen`.
+  'rfc744-history-with-major.test.ts: 2', // real-file-database
   'runner-subagent-live-capture.test.ts: 6', // real-file-database
   'scheduler-audit-gap1-limits-resume-startedat.test.ts: 1', // sqlite-execution-engine
   'scheduler-audit-gap4-loop-exit-out-of-scope-port.test.ts: 1', // sqlite-execution-engine

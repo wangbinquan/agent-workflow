@@ -19,7 +19,7 @@
 | **RFC-744-T2** | 升级写的每一行带目录（design §2.1）：`H/runtime.ts`、`packages/backend/src/bootstrap/persistenceSchema.ts`、`P/databaseProviderRuntime.ts`；`H/types.ts:81` 的注释写明只在 PostgreSQL 升级时存 | T1 | 从生产入口升级，新行都带服务器大版本的目录 |
 | **RFC-744-T3** | 同版时用自带的目录（design §2.2）：`H/admission.ts` | T1 | 服务器换大版本，新程序照常启动 |
 | **RFC-744-T4** | 启动时只查版本号（design §2.3）：`H/apply.ts`、`P/databaseProviderRuntime.ts` | T1 | 启动不读版本行的内容来取版本号 |
-| **RFC-744-T5** | 用例第 1、2 组（design §5），第 2 组第 5 条除外；共享池、迁移档与两份账本的登记（§4.2） | T2～T4 | 用例写完 |
+| **RFC-744-T5** | 用例第 1、2 组（design §5），第 2 组第 5 条除外；公用的“旧程序” `BT/helpers/olderBinary.ts`；共享池、迁移档与三份账本的登记（§4.2） | T2～T4 | 用例写完 |
 | **RFC-744-T6** | 发布门的一段（design §3）：`RU/verify.ts`、`RU/lib/postgresql.ts`、`RU/lib/client.ts`；用例第 3 组与第 2 组第 5 条 | T1 | `postgresql` 用例多出停在中间、升完、再换回新程序几步 |
 | **RFC-744-T7** | 文档与积压（§4.3） | T2～T6 | 手册与代码一致 |
 | **RFC-744-T8** | 集中验证（§5），结果写进 design §7 | T7 | 全绿或逐条归因 |
@@ -31,7 +31,7 @@
 - **T2 与 T3 必须同一笔提交。** 只有 T2 时，换过大版本的部署会让新程序打不开自己的库。
 - T4 改的是 T2 同一段代码，也放在同一笔里。
 - T6 可以单独一笔，但要与 T2 一起推送：只有 T6 时夜跑会红。
-- 新用例文件与 `scripts/ci/backend-shared-pool.ts`、`scripts/ci/backend-shards.ts`、§4.2 的两份账本同一笔。
+- 新用例文件与 `scripts/ci/backend-shared-pool.ts`、`scripts/ci/backend-shards.ts`、§4.2 的三份账本同一笔。
 - 第 2 组第 5 条读 `RU/verify.ts` 的源码，与 T6 同一笔。
 - 直接在 `main` 上提交，一起推送一次，没有 PR 拆分。
 
@@ -39,11 +39,12 @@
 
 ### 4.1 旧用例
 
-没有找到必须改断言的旧用例（读过，没有跑）。两份账本在架构守卫的用例文件里，要各加一行，见 §4.2。
+没有找到必须改断言的旧用例。三份账本在架构守卫的用例文件里：两份各加一行，一份改两对数，见 §4.2。
 
 | 用例 | 说明 |
 | --- | --- |
 | `.github/scripts/release-upgrade.test.ts` | 只加用例，旧的不动 |
+| `BT/rfc627-backend-shard-planner.test.ts` | 加一条：两个新文件各在迁移档与核心档 |
 | `BT/rfc704-ci-wave4-consolidation.test.ts:266` | 不改，靠保留那段文字通过 |
 | `BT/rfc656-table-owner-corrections-boundary.test.ts:14-15` | 只改文件头的注释：“PostgreSQL 上旧程序两种库都拒绝”已过期，升级过的那一种由本 RFC 改变 |
 | `BT/rfc370-v3-hosted-write-window.integration.test.ts`、`BT/helpers/epoch2HostedSuccessor.ts` | 不改。自己拼行的做法仍用来测核对 |
@@ -53,10 +54,11 @@
 
 | 文件 | 改什么 |
 | --- | --- |
-| `scripts/ci/backend-shared-pool.ts` | 用 `bun run sync:backend-pool` 写出，不手改。工作树里有别人没入库的用例时，加 `--tracked-only --include <两个新文件>`，写完看差异只有自己的行 |
+| `scripts/ci/backend-shared-pool.ts` | 用 `bun run sync:backend-pool` 写出，不手改。工作树里有别人没入库的用例时，加 `--tracked-only --include <两个新文件>`，写完看差异只有自己的行。只有 `rfc744-history-with-major.test.ts` 会被登记；要 PostgreSQL 的那个属于迁移档 |
 | `scripts/ci/backend-shards.ts` | 迁移档名单加一条规则，只匹配 `rfc744-postgresql-older-binary-reopen.test.ts`；第二个新文件留在核心档 |
 | `BT/architecture/rfc359-w5-t19f-test-engine-hardcoding.test.ts:69` | 第二个新文件直接建 SQLite 库的次数，加一行并写明理由 |
 | `BT/architecture/rfc359-w5-postgresql-fake-runtime.test.ts:67` | 第一个新文件手写的连接池与连接替身的个数，加一行并写明理由 |
+| `BT/architecture/rfc359-w5-t19d-coverage-parity.test.ts` | 第一个新文件多引用一次备份的预检与 PostgreSQL 的建表计划：`LogicalSource` 的 PostgreSQL 一侧 9/6 → 10/7，`schema/Plan` 的 34/19 → 35/20，观察名单里这两对跟着改 |
 
 ### 4.3 文档
 
@@ -67,7 +69,7 @@
 | RFC-294 `plan.md` §9.3 的“改库要不要立一个版本多处改动” | 结果一列补上：PostgreSQL 的换回归 RFC-744。与 RFC-745 改同一格，后落地的一方补 |
 | [RFC-395](../RFC-395-database-target-schema-rebuild/design.md) design `:451` | 句末注明 PostgreSQL 上由 RFC-744 兑现，原文不动 |
 | [RFC-656](../RFC-656-table-owner-corrections/design.md) design `:77-80` | “PostgreSQL：旧二进制两种库都拒绝”注明升级过的那一种已由 RFC-744 改变 |
-| `docs/crewstation-deployment.md:158` | 原句改后成立；补三条：旧版本不早于建库的那一个、PostgreSQL 大版本没有换过、旧版本期间不能做备份且 `doctor` 有一项失败 |
+| `docs/crewstation-deployment.md:158` | 原句改后成立；补三条：旧版本不早于建库的那一个、PostgreSQL 大版本没有换过、旧版本期间不能做备份（`doctor` 一句只对单机成立，不写进这一份） |
 | `docs/release-upgrade-rollback.md:39-47` | 发布门多了 PostgreSQL 的一段；有不是“只增加”的版本时该做什么 |
 | `docs/release-upgrade-rollback.md:94-98` | 手动夜跑选了别的候选时，PostgreSQL 停在中间的一步记“不适用” |
 | `docs/release-upgrade-rollback.md:368-370`、§3（`:374` 起） | 加一小节“同一格式内直接换回旧程序”的 PostgreSQL 部分（下面） |
@@ -82,7 +84,7 @@
 1. 换回的程序不早于 v0.20.0。
 2. 换回的程序不早于建这个库的那一个：谁新装的、谁转换的、谁把备份恢复成新库的，就是谁。以后再升级，仍可以换回它。
 3. 最近一次改库是由带有本 RFC 的程序做的。怎样看：跑下面的语句，`major` 等于服务器的大版本就可以；是空的，要等下一次改库。
-4. 升级之后没有换过 PostgreSQL 大版本。换过就等下一次改库，或恢复自己做的备份。
+4. 升级之后没有换过 PostgreSQL 大版本。换过就等下一次改库；等不及，用旧程序把升级之前的备份恢复到一个空库，要另建家目录（手册 §3f 第 4 条）。
 5. 旧程序期间做不了备份，`agent-workflow doctor` 有一项失败（`PostgreSQL schema, migration history, or generation fence differs`）。这是预料之中的，库没有坏，换回新程序就好。要备份就在升级前先备好，或先换回新程序。
 6. 新版本才有的功能，旧程序看不到，或当普通内容处理；没跑完的评测任务与检查试跑任务，先跑完或取消再换。
 

@@ -237,7 +237,7 @@ export const rowRuleCodes = compileSchemaRowRuleCodes(persistenceSchema)
 /** RFC-549: the binary's own schema history — head, lineage, PostgreSQL catalogs and the epoch-2 meta tables. */
 const embeddedSchemaHistory: SchemaHistoryRuntime = Object.freeze({
   head: () => persistenceHead(),
-  history: () => persistenceHistory(),
+  history: (postgresqlMajor?: number) => persistenceHistory(postgresqlMajor),
   catalogCache: persistenceCatalogCache,
   metaTables: EPOCH2_META_TABLES,
 })

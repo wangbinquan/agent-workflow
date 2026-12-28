@@ -11,8 +11,8 @@
 //     the scan still sees a re-added read (negative controls) and the old owners' keys (owner reverted);
 //   · history: the four edges, empty statements, the same head and catalogs as 0020, the seeds; the compiler accepts
 //     only the moved table's statements changing place; on SQLite an older binary admits an upgraded database (and
-//     refuses a fresh one, as for every expand-only successor; on PostgreSQL an older binary refuses both for want of
-//     the new catalog, as after every earlier version); an older backup still restores across the four edges;
+//     refuses a fresh one, as for every expand-only successor; on PostgreSQL the same since RFC-744, whose upgrade
+//     stores the new catalog with each row); an older backup still restores across the four edges;
 //   · the moved reads: wiring locks, and both providers return what the removed statements returned (inlined below).
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'

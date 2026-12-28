@@ -3961,7 +3961,7 @@ export const SQLITE_GIT_HTTP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/tasks.test.ts',
 ] as const)
 
-/** RFC-700 T3a / RFC-705 T2d: AST-verified core SQLite git-subprocess batch pool (84 files). */
+/** RFC-700 T3a / RFC-705 T2d: AST-verified core SQLite git-subprocess batch pool (85 files). */
 export const SQLITE_GIT_SUBPROCESS_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc317-module-boundary.test.ts',
   'packages/backend/tests/input-port-contract.test.ts',
@@ -4030,6 +4030,7 @@ export const SQLITE_GIT_SUBPROCESS_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc396-workspace.test.ts',
   'packages/backend/tests/rfc627-ci-change-classification.test.ts',
   'packages/backend/tests/rfc717-archive-members.test.ts',
+  'packages/backend/tests/rfc744-history-with-major.test.ts',
   'packages/backend/tests/route-error-code-coverage.test.ts',
   'packages/backend/tests/scheduler-audit-gap4-loop-exit-out-of-scope-port.test.ts',
   'packages/backend/tests/scheduler-audit-s05-fanout-inner-chain.test.ts',

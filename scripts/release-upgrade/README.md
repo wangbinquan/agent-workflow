@@ -141,6 +141,49 @@ details. `captureProjections` and `projectRows` are exported for T10's verifier.
 The standalone CLI stops its Git server on exit; use the programmatic API for
 candidate execution in the same orchestration lifetime.
 
+## Older binary on an upgraded PostgreSQL database (RFC-744)
+
+For a `postgresql` case whose source release is v0.20.0 or newer, `verify.ts` also
+runs the source release's own binary against the candidate's database. The other
+variants, the older sources and the negative control skip these steps.
+
+1. Before the candidate first starts, a trigger on the schema history refuses every
+   version above the middle one of those still to apply. The candidate must exit
+   nonzero with the trigger's sentence, and the last recorded version must be that
+   middle one. The trigger is removed again before anything else opens the database.
+2. The older binary opens the half-upgraded database. It must be the published one:
+   the registered file, calling itself by its tag, with the schema version of that
+   release. Its API projections must equal the ones captured before the upgrade, and
+   it runs one task to `done`.
+3. The candidate finishes the upgrade and goes through the ordinary assertions; the
+   task of step 2 must still be `done`.
+4. After `doctor`, the candidate's projections are captured and it stops. The older
+   binary (identified as in step 2) opens the upgraded database, reads the candidate's
+   new task, must show nothing the candidate does not show with the same value (the candidate may have
+   more fields), and runs another task to `done`.
+5. The candidate starts once more and still has the task of step 4.
+
+Failures of steps 1, 2 and the check in step 3 start with `half-way:`, those of steps
+4 and 5 with `reopen:`. Each extra start has its own log
+(`release-upgrade-halfway-*.log`, `release-upgrade-reopen-*.log`), which also names its
+port and pid. When a check fails while such a program is up, the reason names that
+program: its port, pid and log, and that it was still running or how it had ended, in the
+words used for the case's own daemon. When such a program does not come up, the reason
+names its port and log. The candidate that ran before steps 4 and 5 is not
+described in either case. One exception is left: a program that never comes up and does
+not stop when told either leaves only the failed stop in the reason, without its port. With fewer than two
+versions to apply there is no middle: `postgresql-halfway:not-applicable` is recorded
+and steps 1 and 2 are skipped. The same happens, with the suffix
+`:candidate-source-differs`, when `--candidate-ref` does not name the commit of this
+checkout, because the candidate's newest version is then unknown. The ref may be a full
+or short SHA, a tag, a branch or `HEAD`: it is resolved in this checkout first, and one
+that does not resolve here counts as another source. Steps 4 and 5 always run.
+
+Every check records its name (`postgresql-halfway*`, `postgresql-reopen*`) in the
+summary's `assertions` once it has held. Before the case passes, `verifyCase` compares
+them with `requiredReopenAssertions`, the list such a case must have; a step that was
+skipped fails the case with the names that are missing.
+
 ## Recording
 
 ```sh

@@ -7214,6 +7214,38 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
 - 刷新规则：`packages/frontend/tests/ws-no-refresh-frames.test.tsx:183-194` 按 `NO_REFRESH` 这个名字找“不刷新”的规则，写成 `() => []` 的查不到。约定是写名字（`packages/frontend/src/hooks/useWsInvalidation.ts`）。
 - **待办**：下次改到这些文件时补上。
 
+## 历史表：SQLite 启动时为了一个版本号读回全部版本行；旧的版本行从不清理（2026-12-25，RFC-744 调研时读码发现，未处置）
+
+两件相邻的事，都不影响结果，只是多读、多占。历史表里每个库版本一行，行里是那一版完整的合同与两种引擎的建表计划。
+
+- **SQLite 启动多读**：`packages/backend/src/platform/persistence/databaseProviderRuntime.ts:619-620` 用 `readSchemaHistoryRows` 读回并解析全部版本行，只取最后一行的版本号。从 0020 升到 0030 的库有 11 行，文本约 27.6 MB。
+  PostgreSQL 的同一处已由 RFC-744 改成只查版本号（`readInstalledSchemaVersion`，在 `packages/backend/src/platform/persistence/schema/history/apply.ts`；它两种引擎都能用）。
+  改的时候留意：没有用例看着“取的是最后一行”，见下一条第 3 项。
+- **旧的版本行从不清理**：每升一版多一行，一直留着；升级时每应用一版，又把已有的行全部读回核对一遍（同一份 `apply.ts` 的 `apply`）。今天的 0021～0030，每行的文本约 2.5 MB；PostgreSQL 上由 RFC-744 起升级写下的行带目录，
+  约 3.6 MB（15～17）或 4.1 MB（18）。PostgreSQL 会压缩，磁盘上小得多：11 行合计由 4.39 MB 变成 5.83 MB（16）或 6.37 MB（18）。数字见 RFC-744 design §2.4 与 §7。
+  要清理的话，先定往回支持几个发布版：旧程序靠自己那一版的行与其后各行才认得出更新的库；升级矩阵“每一版都有收据”的核对也要一起改。
+
+## 改库与发布门有六处改坏了没有用例变红（2026-12-27，RFC-744 实现门种错时查出，在它之前就有，未处置）
+
+代码现在都是对的。把下面的错种进去，跑过的用例文件仍全绿；在 RFC-744 的候选与它的基线 `bb2579329` 上各种过一遍，结果相同。每项只跑了相关的用例文件，没有跑整档。
+
+1. **应用每一版之前不取升级锁**（`packages/backend/src/platform/persistence/databaseProviderRuntime.ts:800`，PostgreSQL；删掉 `await requireUpgradeLock?.()`）。跑了 9 个 PostgreSQL 用例文件。RFC-744 后来加的“两个程序同时升级”也不管它：
+   那一条守的是每一版事务里的数据库锁，安装入口的升级锁没有传到那一层，删掉这一句它照样绿（补跑过）。
+2. **托管的核对方式也去应用版本**（同一文件 `:780`；条件里去掉 `mode === 'apply'`）。服务实例本该只核对，升级归迁移作业。跑了同样 9 个文件。
+3. **SQLite 取已装的版本时取成第一行**（同一文件 `:620`；`.at(-1)` 换成 `.at(0)`）。跑了 17 个 SQLite 用例文件。
+4. **版本号相同而内容不同时不拒绝**（`packages/backend/src/platform/persistence/schema/history/admission.ts:79`；条件换成 `false`）。跑了同样 9 个 PostgreSQL 用例文件。
+5. **发布升级验证比对投影时，先认节点运行的编号、后认自己的编号**（`scripts/release-upgrade/verify.ts:93`；`value.id ?? value.nodeRunId` 对调）。跑了 `.github/scripts/release-upgrade.test.ts`。
+6. **发布升级验证里跑新任务的一步不等它做完**（`scripts/release-upgrade/lib/client.ts:832`；删掉 `waitForTask(…, 'done')`）。跑了同一个文件。
+
+另有一处是 RFC-744 自己带来的，不在上面六处里：发布门用旧程序做的几步，每处核对做完才记一个名字，用例通过之前核对名字是否齐全。把某一处核对的内容清空、名字照记，用例全绿，真的跑一遍也照样通过，因为名单只看名字。
+2026-12-28 种过两处（升完之后核对旧程序的身份、比对投影，都在 `scripts/release-upgrade/verify.ts` 的 `verifyPostgresqlReopen`），跑了 `rfc744-history-with-major.test.ts` 与 `.github/scripts/release-upgrade.test.ts`，都绿；真的运行照样通过是读代码得出的，没有带着错跑过。
+同一天复查失败原因的写法（旧程序或换回的候选出错时写它自己的端口、进程号与日志）时又查出三处，都没有用例看着，今天的代码是对的：
+程序既起不来、叫它停也不停时，留下的只有“停不下来”那一句，没有端口，末尾仍会添上之前那个候选（用一个不听停止信号的替身程序跑过；起停服务那一层原来就这样，没有改）；
+把登录挪到 `withProgram` 的 `try` 之前，登录失败时就没有那段说明、程序也不会被停掉（替身的登录不会失败，所以看不到）；
+`verifyCase` 最后收错的那一段只由源码文字管着，在它之前把记号弄丢的改法没有用例会红。
+
+- **待办**：下次改到这些地方时补上。第 5、6 项的用例文件只在夜跑与发版时执行，要让推送后的 CI 也看着，就放进后端核心档（做法见 `packages/backend/tests/rfc744-history-with-major.test.ts`）。
+
 ## `rfc632-ci-parallel-and-acceleration` 的一例贴着自己的 15 秒上限（2026-12-25，RFC-740 验证时看到，本机，未处置；同日验证分片执行器时又红两次）
 
 - **看到的**：`packages/backend/tests/rfc632-ci-parallel-and-acceleration.test.ts:944`（“classifies verified docs-only and frontend-test-only zero-artifact runs …”）在本机（macOS，SQLite，负载 21～25）跑 147 个后端文件时撞 15 秒上限。

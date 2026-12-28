@@ -132,7 +132,11 @@ agent-workflow backup verify <file|--all> [--deep]  # 整读一遍并与回执�
 `agent-workflow restore backups/pre-migration-....tar.gz --yes --no-migrate`。发布升级门对每个 SQLite 用例都用真的旧二进制
 走一遍这条路（恢复候选写下的迁移前拷贝、启动、API 投影与升级前相同，RFC-716）。
 
-换回 RFC-716 之前的二进制之后：它不认识 `backup list` / `backup verify`，会把它们当成 `backup`、照样写出一份完整备份；
+以上只对 SQLite。PostgreSQL 没有升级前拷贝：升级之后可以直接换回旧程序，不用恢复（RFC-744），前提与限制见
+[发布 / 升级 / 回滚 runbook §3f](./release-upgrade-rollback.md#3f-同一格式内直接换回旧程序)；要留备份，在升级之前自己跑一次 `agent-workflow backup`。
+
+换回 RFC-716 之前的二进制之后：它不认识 `backup list` / `backup verify`，会把它们当成 `backup`、照样写出一份完整备份
+（PostgreSQL 的库已经由新二进制升级过时，这份备份会失败，见 [runbook §3f 第 5 条](./release-upgrade-rollback.md#3f-同一格式内直接换回旧程序)）；
 它写的新备份没有回执，新二进制把它们列为“无回执”并由保留任务各校验一次。
 
 ### 1.4 WAL checkpoint 纪律

@@ -249,6 +249,7 @@ describe('what a failed case says about its daemon', () => {
       variant: 'sqlite',
       candidate: program.binary,
       protocol: program.release,
+      candidateHead: null,
       chain: [],
       binaryOptions: { allowTagBuild: false, cacheDir: join(root, 'cache') },
       stubPath: join(root, 'stub'),

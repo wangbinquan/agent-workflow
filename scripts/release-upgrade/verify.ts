@@ -13,7 +13,7 @@ import type { BinaryEvidence, ResolveBinaryOptions } from './lib/binaries'
 import { captureProjections, continueMigratedTasks, ReleaseClient, runNewTask } from './lib/client'
 import { DaemonStartError, oldCli, startOldDaemon } from './lib/daemon'
 import type { DaemonOptions, OldDaemon } from './lib/daemon'
-import { canonical, readRegistry, sha256, writeJson } from './lib/io'
+import { canonical, command, readRegistry, REPO_ROOT, sha256, writeJson } from './lib/io'
 import { compareTags, nativePlatform } from './lib/model'
 import type { Json, ReleaseEntry, ReleaseRegistry, Row } from './lib/model'
 import {
@@ -21,6 +21,8 @@ import {
   inspectPostgresqlRole,
   printedDatabaseStatements,
   provisionPostgresqlFixture,
+  readPostgresqlSchemaVersion,
+  withSchemaHistoryStop,
 } from './lib/postgresql'
 import type { PostgresqlFixture } from './lib/postgresql'
 import { prepareScenario, VARIANTS } from './scenario'
@@ -89,7 +91,9 @@ export function assertProjectionEqual(expected: Json, actual: Json, path = '$'):
     const identity = (value: Json): string | undefined => {
       if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
       const key = value.id ?? value.nodeRunId
-      return typeof key === 'string' ? key : undefined
+      if (typeof key !== 'string') return undefined
+      // An output has no ID of its own, and one node run may have several, one for each port.
+      return value.id === undefined && typeof value.port === 'string' ? `${key}/${value.port}` : key
     }
     for (const [index, item] of expected.entries()) {
       const key = identity(item)
@@ -285,7 +289,7 @@ function derivedDatabases(home: string): string[] {
 
 async function assertHealth(client: ReleaseClient, scenario: PreparedScenario): Promise<void> {
   const health = (await client.request('/health')) as Row
-  if (health.ok !== true) throw new Error('Candidate health is not ok')
+  if (health.ok !== true) throw new Error('Health is not ok')
   if (!scenario.manifest.postgresql) return
   const pointer = JSON.parse(
     readFileSync(join(client.daemon.home, 'database-generation.json'), 'utf8'),
@@ -296,8 +300,7 @@ async function assertHealth(client: ReleaseClient, scenario: PreparedScenario): 
   if (location.kind !== 'postgresql-target')
     throw new Error('PostgreSQL scenario switched providers')
   const match = /^env:([^/]+)(?:\/(.+))?$/.exec(location.profileRef)
-  if (!match || !scenario.env[match[1]!])
-    throw new Error('Candidate PostgreSQL pointer is not resolvable')
+  if (!match || !scenario.env[match[1]!]) throw new Error('PostgreSQL pointer is not resolvable')
   const url = new URL(scenario.env[match[1]!]!)
   if (match[2]) url.pathname = `/${match[2]}`
   const actual = await inspectPostgresqlRole(url.toString())
@@ -308,11 +311,160 @@ async function assertHealth(client: ReleaseClient, scenario: PreparedScenario): 
   )
 }
 
-interface CaseOptions {
+/**
+ * The first release an upgraded database must still open in. Older sources are epoch 1 (their database is converted, so
+ * they never could) and v0.19.3 was withdrawn. The only place this rule is written; the variant is the caller's.
+ */
+const FIRST_REOPENING_RELEASE = 'v0.20.0'
+export function reopensUpgradedDatabase(release: ReleaseEntry): boolean {
+  return release.epoch2 !== null && compareTags(release.tag, FIRST_REOPENING_RELEASE) >= 0
+}
+
+/** RFC-744: the restricted role runs the same binaries over the same structure, so it is not repeated there. */
+export function postgresqlReopenApplies(variant: ScenarioVariant, release: ReleaseEntry): boolean {
+  return variant === 'postgresql' && reopensUpgradedDatabase(release)
+}
+
+/** The middle one of the versions still to apply, or null when fewer than two are (nothing lies in between). */
+export function halfwayVersion(installed: number, head: number): number | null {
+  const pending = head - installed
+  return pending < 2 ? null : installed + Math.ceil(pending / 2)
+}
+
+const HALFWAY_HEAD_UNKNOWN = 'postgresql-halfway:not-applicable:candidate-source-differs'
+
+/** Where the candidate's upgrade is stopped, and the assertion that records it. An unknown head is not guessed. */
+export function halfwayStop(
+  installed: number,
+  candidateHead: number | null,
+): { version: number | null; assertion: string } {
+  if (candidateHead === null) return { version: null, assertion: HALFWAY_HEAD_UNKNOWN }
+  const version = halfwayVersion(installed, candidateHead)
+  return { version, assertion: `postgresql-halfway:${version ?? 'not-applicable'}` }
+}
+
+export function postgresqlReopenLabel(source: number, upgraded: number): string {
+  return `postgresql-reopen:${source === upgraded ? 'same-schema' : `${source}->${upgraded}`}`
+}
+
+/** The schema versions a case went through, as far as `requiredReopenAssertions` needs them. */
+export interface ReopenVersions {
+  /** The registered schema version of the release that wrote the database. */
+  source: number | null
+  candidateHead: number | null
+  /** Read from the database once the candidate has upgraded it. */
+  reached: number | null
+}
+
+/**
+ * Every assertion the steps with the older binary leave in a case that passed; none where they do not apply. The list is
+ * drawn from the case alone and not from what ran: a step or a check that is skipped, taken out or handed the wrong
+ * version is a missing name, not a green run.
+ */
+export function requiredReopenAssertions(
+  variant: ScenarioVariant,
+  release: ReleaseEntry,
+  versions: ReopenVersions,
+): string[] {
+  if (!postgresqlReopenApplies(variant, release)) return []
+  const { source, candidateHead, reached } = versions
+  if (source === null || reached === null)
+    throw new Error('PostgreSQL reopen: the schema versions of the database are unknown')
+  const stop = halfwayStop(source, candidateHead)
+  return [
+    stop.assertion,
+    ...(stop.version === null
+      ? []
+      : [
+          `postgresql-halfway-version-reached:${stop.version}`,
+          `postgresql-halfway-older-program:${release.tag}`,
+          'postgresql-halfway-projections-equal',
+          'postgresql-halfway-task-done',
+          'postgresql-halfway-task-retained',
+        ]),
+    postgresqlReopenLabel(source, reached),
+    `postgresql-reopen-older-program:${release.tag}`,
+    'postgresql-reopen-candidate-task-found',
+    'postgresql-reopen-projections-equal',
+    'postgresql-reopen-task-done',
+    'postgresql-reopen-returned',
+    'postgresql-reopen-task-retained',
+  ]
+}
+
+/** The last thing before a case passes. */
+export function assertRecorded(recorded: readonly string[], required: readonly string[]): void {
+  const missing = required.filter((name) => !recorded.includes(name))
+  if (missing.length) throw new Error(`The case ran without these checks: ${missing.join(', ')}`)
+}
+
+/** Runs one check and records its name only then, so a check that is taken out takes its name with it. */
+export async function recordCheck<T>(
+  assertions: string[],
+  name: string,
+  check: () => T | Promise<T>,
+): Promise<T> {
+  const value = await check()
+  assertions.push(name)
+  return value
+}
+
+const SCHEMA_HISTORY_DIRECTORY = 'packages/backend/db/schema-history/epoch2'
+
+/** The newest schema version of the checked-out source: its history has one contract file per version. */
+export function checkoutSchemaVersion(
+  directory = join(REPO_ROOT, SCHEMA_HISTORY_DIRECTORY),
+): number {
+  const versions = readdirSync(directory).flatMap((name) => {
+    const match = /^(\d{4})_.+\.contract\.json$/.exec(name)
+    return match ? [Number(match[1])] : []
+  })
+  if (!versions.length) throw new Error(`No schema history versions in ${directory}`)
+  return Math.max(...versions)
+}
+
+/**
+ * The newest schema version the candidate carries, or null when it cannot be known: a manual nightly may verify a
+ * binary built from another commit than this checkout, whose history then says nothing about it. The registry's newest
+ * release (`candidateProtocol`) is not the answer either; it is the last published schema, not the candidate's.
+ */
+export function candidateSchemaVersion(input: {
+  /** The registered release given with --candidate-release. */
+  release?: ReleaseEntry
+  /** The commit --candidate-ref names (`resolveCandidateRef`); undefined when none was given. */
+  ref?: string
+  checkout: { commit: string; version: number }
+}): number | null {
+  if (input.release) return input.release.epoch2?.version ?? null
+  return input.ref === undefined || input.ref === input.checkout.commit
+    ? input.checkout.version
+    : null
+}
+
+/**
+ * --candidate-ref as this checkout reads it: a branch, a tag, `HEAD` or a short SHA becomes the full commit, so that naming
+ * this very checkout in another way does not count as another source. What the checkout does not know stays as given, and
+ * therefore differs from its commit.
+ */
+export async function resolveCandidateRef(ref: string, cwd = REPO_ROOT): Promise<string> {
+  try {
+    const commit = await command(['git', 'rev-parse', '--verify', '--quiet', `${ref}^{commit}`], {
+      cwd,
+      label: 'Candidate ref',
+    })
+    return commit.toString().trim()
+  } catch {
+    return ref
+  }
+}
+
+export interface CaseOptions {
   release: ReleaseEntry
   variant: ScenarioVariant
   candidate: BinaryEvidence
   protocol: ReleaseEntry
+  /** `candidateSchemaVersion`: null when this checkout does not describe the candidate. */
+  candidateHead: number | null
   chain: ReleaseEntry[]
   binaryOptions: ResolveBinaryOptions
   adminUrl?: string
@@ -447,6 +599,267 @@ export async function runVerificationTasks<T>(
   return resultsByIndex.filter((item): item is VerificationResult => item !== undefined)
 }
 
+/**
+ * A failure whose message already says which program it is about: that program's port, pid, state and log, or for a
+ * start that failed its port and log.
+ */
+export class DescribedFailure extends Error {}
+
+/**
+ * Whether the message names its program. A start that failed does: it gives its own port, end and log — unless the
+ * program also did not stop when told; then the failed stop has replaced the start error and nothing is named.
+ */
+export function namesItsProgram(error: unknown): boolean {
+  return error instanceof DescribedFailure || error instanceof DaemonStartError
+}
+
+/** Failures of the extra program starts name their step; the original error stays the cause. */
+export async function inStep<T>(step: string, body: () => Promise<T>): Promise<T> {
+  try {
+    return await body()
+  } catch (error) {
+    const message = `${step}: ${error instanceof Error ? error.message : String(error)}`
+    throw namesItsProgram(error)
+      ? new DescribedFailure(message, { cause: error })
+      : new Error(message, { cause: error })
+  }
+}
+
+/**
+ * Starts one program on the case's home, signs in, and stops it again whatever `body` does. A failure in between is
+ * described with this program; the case's own daemon, if it has one by then, is another one and has been stopped.
+ */
+export async function withProgram<T>(
+  options: DaemonOptions,
+  body: (client: ReleaseClient) => Promise<T>,
+  start: (options: DaemonOptions) => Promise<OldDaemon> = startOldDaemon,
+): Promise<T> {
+  const daemon = await start(options)
+  try {
+    const client = new ReleaseClient(daemon)
+    await client.bootstrap({ updateProfile: false })
+    const value = await body(client)
+    await daemon.stop()
+    return value
+  } catch (error) {
+    // Before the stop: the reader needs the state the program was in when the check failed.
+    const message = await daemon.describeFailure(
+      error instanceof Error ? error.message : String(error),
+    )
+    // The failure of the step is the one to report; the log keeps what a stop that fails as well said.
+    await daemon.stop().catch(() => undefined)
+    throw new DescribedFailure(message, { cause: error })
+  }
+}
+
+/**
+ * RFC-744: that the program just started is the published one of `release`. With the candidate in its place every other
+ * check of these steps would pass, because the candidate opens its own database. The file must be the registered asset (a
+ * tag-build, where one is allowed, must be of the registered commit), name the tag, and the running program must carry the
+ * schema version of that release.
+ */
+export function assertOlderProgram(
+  release: ReleaseEntry,
+  opened: { binary: BinaryEvidence; reportedVersion: string; healthSchemaVersion: Json },
+): void {
+  const { binary } = opened
+  const published = release.binaries[binary.platform]?.sha256
+  const built = binary.kind === 'tag-build' && binary.commit === release.commit
+  if (binary.tag !== release.tag || !(built || (published && binary.sha256 === published)))
+    throw new Error(
+      `expected the program of ${release.tag}, opened ${binary.tag} (${binary.kind}, sha256 ${binary.sha256})`,
+    )
+  // A tag-build has no git directory to name its version from.
+  if (!built && opened.reportedVersion !== `agent-workflow ${release.tag}`)
+    throw new Error(
+      `expected the program of ${release.tag}, it calls itself ${JSON.stringify(opened.reportedVersion)}`,
+    )
+  if (opened.healthSchemaVersion !== release.epoch2?.version)
+    throw new Error(
+      `expected the program of ${release.tag} with schema version ${release.epoch2?.version}, it carries ${canonical(opened.healthSchemaVersion)}`,
+    )
+}
+
+async function openedProgram(
+  client: ReleaseClient,
+): Promise<Parameters<typeof assertOlderProgram>[1]> {
+  const { binary, env, home } = client.daemon
+  const version = await command([binary.path, 'version'], {
+    cwd: home,
+    env,
+    label: 'older program version',
+  })
+  const health = (await client.request('/health')) as Row
+  return {
+    binary,
+    reportedVersion: version.toString().trim(),
+    healthSchemaVersion: health.dbVersion ?? null,
+  }
+}
+
+/** RFC-744: what the two PostgreSQL steps with the real older binary share. */
+export interface PostgresqlReopenCase {
+  scenario: PreparedScenario
+  databaseUrl: string
+  /** The release that last wrote this home, with its published binary. */
+  older: DaemonOptions
+  candidate: DaemonOptions
+  assertions: string[]
+}
+
+/** The steps' case, or null where they do not apply (`postgresqlReopenApplies`). */
+export function postgresqlReopenCase(input: {
+  variant: ScenarioVariant
+  release: ReleaseEntry
+  scenario: PreparedScenario
+  fixture: Pick<PostgresqlFixture, 'url'> | undefined
+  candidate: DaemonOptions
+  assertions: string[]
+}): PostgresqlReopenCase | null {
+  const { variant, release, scenario, fixture, candidate, assertions } = input
+  if (!postgresqlReopenApplies(variant, release)) return null
+  if (!fixture) throw new Error('PostgreSQL reopen: the case has no database')
+  const binary = scenario.manifest.binaries.at(-1)
+  if (binary === undefined || scenario.manifest.releases.at(-1) !== release.tag)
+    throw new Error('PostgreSQL reopen: the scenario does not name the release that wrote its home')
+  return {
+    scenario,
+    databaseUrl: fixture.url,
+    older: { ...candidate, release, binary },
+    candidate,
+    assertions,
+  }
+}
+
+/**
+ * RFC-744 design §3.2 steps 1 and 2, before the candidate starts for the first time: its upgrade is stopped in the
+ * middle, and the older binary opens what that leaves, sees exactly the state before the upgrade, and runs a task.
+ * The caller lets the candidate finish the upgrade and looks for that task (step 3).
+ */
+async function verifyPostgresqlHalfway(
+  reopen: PostgresqlReopenCase,
+  candidateHead: number | null,
+): Promise<{ sourceVersion: number; taskId: string | null }> {
+  return inStep('half-way', async () => {
+    const { scenario, databaseUrl } = reopen
+    const sourceVersion = await readPostgresqlSchemaVersion(databaseUrl)
+    const stop = halfwayStop(sourceVersion, candidateHead)
+    const { version } = stop
+    if (version === null) {
+      reopen.assertions.push(stop.assertion)
+      return { sourceVersion, taskId: null }
+    }
+    const checked = <T>(name: string, check: () => T | Promise<T>) =>
+      recordCheck(reopen.assertions, name, check)
+    await checked(stop.assertion, () =>
+      withSchemaHistoryStop(databaseUrl, version, async (signature) => {
+        let started: OldDaemon
+        try {
+          started = await startOldDaemon({
+            ...reopen.candidate,
+            logName: 'release-upgrade-halfway-candidate.log',
+          })
+        } catch (error) {
+          assertExpectedStartupFailure(error, true, signature)
+          return
+        }
+        await started.stop()
+        throw new Error(
+          `the candidate did not write schema version ${version + 1}; was it built from this checkout?`,
+        )
+      }),
+    )
+    await checked(`postgresql-halfway-version-reached:${version}`, async () => {
+      const reached = await readPostgresqlSchemaVersion(databaseUrl)
+      if (reached !== version)
+        throw new Error(`the upgrade stopped at schema version ${reached}, expected ${version}`)
+    })
+    const { release } = reopen.older
+    const taskId = await withProgram(
+      { ...reopen.older, logName: 'release-upgrade-halfway-older.log' },
+      async (client) => {
+        await checked(`postgresql-halfway-older-program:${release.tag}`, async () =>
+          assertOlderProgram(release, await openedProgram(client)),
+        )
+        await checked('postgresql-halfway-projections-equal', async () => {
+          const seen = await captureProjections(client, scenario.manifest.seeds)
+          writeJson(join(reopen.older.home, 'release-upgrade-api-halfway.json'), seen)
+          // The same binary over data nobody has touched since: equal, not merely containing.
+          assertProjectionEqual(scenario.projections.collections, seen.collections)
+          assertProjectionEqual(seen.collections, scenario.projections.collections)
+        })
+        return checked('postgresql-halfway-task-done', () =>
+          runNewTask(client, scenario.manifest.seeds, scenario.git, 'older-program-halfway-task'),
+        )
+      },
+    )
+    return { sourceVersion, taskId }
+  })
+}
+
+/**
+ * RFC-744 design §3.2 steps 4 and 5, once the candidate has finished the upgrade and worked on it: the older binary
+ * opens the upgraded database, misses nothing the candidate shows, and runs a task the candidate still has after it
+ * takes over again. `running` is the candidate, still up; this stops it.
+ */
+async function verifyPostgresqlReopen(
+  reopen: PostgresqlReopenCase,
+  running: ReleaseClient,
+  sourceVersion: number,
+  candidateTaskId: string,
+): Promise<void> {
+  await inStep('reopen', async () => {
+    const { scenario, databaseUrl } = reopen
+    const { seeds } = scenario.manifest
+    // The seeded reviews and questions are answered by now, so the state before the upgrade is no longer the measure.
+    const answered = { requirePending: false }
+    const current = await captureProjections(running, seeds, reopen.older.release, answered)
+    writeJson(join(reopen.older.home, 'release-upgrade-api-before-reopen.json'), current)
+    const cachedRepos = await running.list('/api/cached-repos')
+    await running.daemon.stop()
+    const upgradedVersion = await readPostgresqlSchemaVersion(databaseUrl)
+    const { release } = reopen.older
+    const checked = <T>(name: string, check: () => T | Promise<T>) =>
+      recordCheck(reopen.assertions, name, check)
+    const olderTaskId = await withProgram(
+      { ...reopen.older, logName: 'release-upgrade-reopen-older.log' },
+      async (client) => {
+        await checked(postgresqlReopenLabel(sourceVersion, upgradedVersion), () =>
+          assertHealth(client, scenario),
+        )
+        await checked(`postgresql-reopen-older-program:${release.tag}`, async () =>
+          assertOlderProgram(release, await openedProgram(client)),
+        )
+        await checked('postgresql-reopen-candidate-task-found', () =>
+          client.waitForTask(candidateTaskId, 'done'),
+        )
+        await checked('postgresql-reopen-projections-equal', async () => {
+          const seen = await captureProjections(client, seeds, release, answered)
+          writeJson(join(reopen.older.home, 'release-upgrade-api-reopened.json'), seen)
+          const documented = applyDocumentedConversions(
+            seen.collections,
+            current.collections,
+            cachedRepos,
+          )
+          assertProjectionEqual(documented.collections, current.collections)
+        })
+        return checked('postgresql-reopen-task-done', () =>
+          runNewTask(client, seeds, scenario.git, 'older-program-reopen-task'),
+        )
+      },
+    )
+    await withProgram(
+      { ...reopen.candidate, logName: 'release-upgrade-reopen-candidate.log' },
+      async (client) => {
+        await checked('postgresql-reopen-returned', () => assertHealth(client, scenario))
+        await checked('postgresql-reopen-task-retained', () =>
+          client.waitForTask(olderTaskId, 'done'),
+        )
+      },
+    )
+  })
+}
+
 export async function verifyCase(options: CaseOptions): Promise<VerificationResult> {
   const startedAt = Date.now()
   const result: VerificationResult = {
@@ -536,6 +949,16 @@ export async function verifyCase(options: CaseOptions): Promise<VerificationResu
       }
       throw new Error('Negative control unexpectedly reached healthy startup')
     }
+    // RFC-744: the older binary on the PostgreSQL database, stopped half-way here and fully upgraded after `doctor`.
+    const reopen = postgresqlReopenCase({
+      variant: options.variant,
+      release: options.release,
+      scenario,
+      fixture,
+      candidate: driver,
+      assertions: result.assertions,
+    })
+    const halfway = reopen && (await verifyPostgresqlHalfway(reopen, options.candidateHead))
     if (options.variant === 'postgresql-restricted-role' && options.release.epoch1) {
       try {
         daemon = await start('release-upgrade-permission-refusal.log')
@@ -582,6 +1005,12 @@ export async function verifyCase(options: CaseOptions): Promise<VerificationResu
     )
     assertProjectionEqual(documented.collections, after.collections)
     result.assertions.push(...documented.proofs, 'source-api-projections-equal')
+    if (halfway?.taskId) {
+      const { taskId } = halfway
+      await recordCheck(result.assertions, 'postgresql-halfway-task-retained', () =>
+        inStep('half-way', () => client.waitForTask(taskId, 'done')),
+      )
+    }
     const continued = await continueMigratedTasks(client, scenario.manifest.seeds)
     result.assertions.push(`migrated-reviews-done:${continued.reviews.length}`)
     if (continued.questions.length)
@@ -601,6 +1030,9 @@ export async function verifyCase(options: CaseOptions): Promise<VerificationResu
       throw new Error('Doctor output lacks database provider check')
     writeJson(join(result.home, 'release-upgrade-doctor.json'), { exitCode: 0, stdout: doctor })
     result.assertions.push('doctor-passed')
+    // Stops the candidate behind `daemon`; the stop below then has nothing left to do.
+    if (reopen && halfway)
+      await verifyPostgresqlReopen(reopen, restarted, halfway.sourceVersion, newTaskId)
     // RFC-716 (design gate S5): the documented downgrade path with the real older binary — the release that last wrote
     // this home restores the pre-migration copy the candidate took before upgrading it (`restore <copy> --yes
     // --no-migrate`, research P9), starts healthy and serves exactly the state captured before the upgrade.
@@ -642,10 +1074,22 @@ export async function verifyCase(options: CaseOptions): Promise<VerificationResu
       if (options.release.epoch2)
         result.assertions.push('epoch2-native-history-no-epoch-provisioning-needed')
     }
+    assertRecorded(
+      result.assertions,
+      requiredReopenAssertions(options.variant, options.release, {
+        source: options.release.epoch2?.version ?? null,
+        candidateHead: options.candidateHead,
+        // Only an epoch-2 source keeps its database; the conversion of an older one leaves it behind.
+        reached:
+          fixture && options.release.epoch2 ? await readPostgresqlSchemaVersion(fixture.url) : null,
+      }),
+    )
     result.status = 'passed'
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    result.reason = daemon ? await daemon.describeFailure(message) : message
+    // `daemon` is the case's own; a failure that names its program is about that one.
+    if (namesItsProgram(error)) result.reason = message
+    else result.reason = daemon ? await daemon.describeFailure(message) : message
   } finally {
     try {
       try {
@@ -666,12 +1110,78 @@ export async function verifyCase(options: CaseOptions): Promise<VerificationResu
   return result
 }
 
+/**
+ * The cases of one run, release by release. The candidate's schema version is worked out here, once for all of them: a case
+ * without it leaves out the half-way steps and says that the candidate comes from another source. --candidate-ref comes in as
+ * it was given and is resolved here and nowhere else, so that no caller can compare the unresolved name with a commit.
+ */
+export async function buildVerificationCases(
+  input: Omit<CaseOptions, 'release' | 'variant' | 'candidateHead' | 'chain' | 'signature'> & {
+    releases: readonly ReleaseEntry[]
+    variants: readonly ScenarioVariant[]
+    candidateSource: {
+      /** The registered release given with --candidate-release. */
+      release?: ReleaseEntry
+      /** --candidate-ref as given; undefined when it was not. */
+      ref?: string
+      /** The checkout this verifier runs from; only the tests name another one. */
+      checkout?: string
+    }
+    /** The published release a `chain` case passes through, unless the source is as new. */
+    intermediate: ReleaseEntry | undefined
+    failureSignature?: string
+  },
+): Promise<{ candidateHead: number | null; cases: CaseOptions[] }> {
+  const { releases, variants, candidateSource, intermediate, failureSignature, ...shared } = input
+  const { release: candidateRelease, ref, checkout = REPO_ROOT } = candidateSource
+  const commit = await command(['git', 'rev-parse', 'HEAD'], {
+    cwd: checkout,
+    label: 'Verifier checkout commit',
+  })
+  const candidateHead = candidateSchemaVersion({
+    release: candidateRelease,
+    ref: ref === undefined ? undefined : await resolveCandidateRef(ref, checkout),
+    checkout: {
+      commit: commit.toString().trim(),
+      version: checkoutSchemaVersion(join(checkout, SCHEMA_HISTORY_DIRECTORY)),
+    },
+  })
+  const cases = releases.flatMap((release) =>
+    variants.map((variant) => ({
+      ...shared,
+      release,
+      variant,
+      candidateHead,
+      chain:
+        variant === 'chain' && intermediate && compareTags(intermediate.tag, release.tag) > 0
+          ? [intermediate]
+          : [],
+      signature:
+        failureSignature ?? NEGATIVE_SIGNATURES[variant as keyof typeof NEGATIVE_SIGNATURES],
+    })),
+  )
+  return { candidateHead, cases }
+}
+
+/** A run that knows the candidate's schema version has no case that says it did not. */
+export function assertCandidateHeadUsed(
+  candidateHead: number | null,
+  results: readonly VerificationResult[],
+): void {
+  const unaware = results.filter((result) => result.assertions.includes(HALFWAY_HEAD_UNKNOWN))
+  if (candidateHead !== null && unaware.length)
+    throw new Error(
+      `The candidate carries schema version ${candidateHead}, but these cases did not know it: ${unaware.map(({ tag, variant }) => `${tag} ${variant}`).join(', ')}`,
+    )
+}
+
 if (import.meta.main) {
   const { values } = parseArgs({
     options: {
       candidate: { type: 'string' },
       'candidate-release': { type: 'string' },
-      'candidate-ref': { type: 'string', default: process.env.GITHUB_SHA ?? 'local' },
+      // No default here: whether it was given decides if this checkout describes the candidate.
+      'candidate-ref': { type: 'string' },
       'candidate-sha256': { type: 'string' },
       selection: { type: 'string', default: 'gate' },
       tags: { type: 'string' },
@@ -713,6 +1223,7 @@ if (import.meta.main) {
         : resolveDefaultReleaseUpgradeCacheDir(),
     }
     let protocol: ReleaseEntry
+    let candidateRelease: ReleaseEntry | undefined
     if (values['candidate-release']) {
       const release = registry.releases.find((r) => r.tag === values['candidate-release'])
       if (!release) throw new Error('Candidate release is not registered')
@@ -722,10 +1233,11 @@ if (import.meta.main) {
         allowTagBuild: values['expect-failure'] ? false : binaryOptions.allowTagBuild,
       })
       protocol = release
+      candidateRelease = release
     } else {
       summary.candidate = candidateBinary(
         values.candidate!,
-        values['candidate-ref']!,
+        values['candidate-ref'] ?? process.env.GITHUB_SHA ?? 'local',
         values['candidate-sha256'],
       )
       protocol = candidateProtocol(registry, summary.candidate)
@@ -755,30 +1267,21 @@ if (import.meta.main) {
           .at(-1)
     if (values['chain-tag'] && !intermediate) throw new Error('Unknown --chain-tag')
     const concurrency = parseConcurrency(values.concurrency)
-    const tasks: CaseOptions[] = []
-    for (const release of selectReleases(registry, values.selection!, values.tags, values.shard)) {
-      for (const variant of variants) {
-        tasks.push({
-          release,
-          variant,
-          candidate: summary.candidate,
-          protocol,
-          binaryOptions,
-          chain:
-            variant === 'chain' && intermediate && compareTags(intermediate.tag, release.tag) > 0
-              ? [intermediate]
-              : [],
-          adminUrl: values['postgresql-admin-url-env']
-            ? process.env[values['postgresql-admin-url-env']]
-            : undefined,
-          stubPath: values.stub ? resolve(values.stub) : undefined,
-          expectFailure: values['expect-failure']!,
-          signature:
-            values['failure-signature'] ??
-            NEGATIVE_SIGNATURES[variant as keyof typeof NEGATIVE_SIGNATURES],
-        })
-      }
-    }
+    const { candidateHead, cases: tasks } = await buildVerificationCases({
+      releases: selectReleases(registry, values.selection!, values.tags, values.shard),
+      variants,
+      candidate: summary.candidate,
+      protocol,
+      candidateSource: { release: candidateRelease, ref: values['candidate-ref'] },
+      binaryOptions,
+      intermediate,
+      adminUrl: values['postgresql-admin-url-env']
+        ? process.env[values['postgresql-admin-url-env']]
+        : undefined,
+      stubPath: values.stub ? resolve(values.stub) : undefined,
+      expectFailure: values['expect-failure']!,
+      failureSignature: values['failure-signature'],
+    })
     const prewarmReleases = selectPrewarmReleases(tasks)
     if (prewarmReleases.length > 0) {
       await prewarmReleaseBinaries(
@@ -801,6 +1304,7 @@ if (import.meta.main) {
     )
     if (values['expect-failure'] && !summary.results.some((r) => r.status === 'expected-failure'))
       throw new Error('No negative control actually executed')
+    assertCandidateHeadUsed(candidateHead, summary.results)
   } catch (error) {
     summary.fatal = error instanceof Error ? error.message : String(error)
   }

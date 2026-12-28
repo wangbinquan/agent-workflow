@@ -288,7 +288,9 @@ export const COVERAGE_PARITY_LEDGER: readonly string[] = [
   // which cannot run on a server database. As with W18's original copy fixtures
   // above, the exact direct-import census records a native mechanism witness;
   // the common logical-source conformance still drives both paired adapters.
-  'platform/persistence/LogicalSource: sqlite 13/9, postgresql 9/6',
+  // RFC-744 (+1 PostgreSQL ref and drive): `rfc744-postgresql-older-binary-reopen` asks the backup preflight after the server
+  // moved to another major. SQLite has no server major and no stored catalog; the gap narrows from 4 to 3.
+  'platform/persistence/LogicalSource: sqlite 13/9, postgresql 10/7',
   // T18: the retired Migrator pair is gone. Frozen SourceReader is the exact
   // relocated provider pair; 10/9 vs 3/3 comes from this guard's import/drive census,
   // not line coverage. The reference gap of seven remains an observation.
@@ -319,7 +321,9 @@ export const COVERAGE_PARITY_LEDGER: readonly string[] = [
   // RFC-734 (33/7 -> 34/19): the forwarding file `platform/persistence/postgresqlSchema.ts` is gone, so the test files
   // that took the plan through it import this file and count as what they always were, its drivers. No test was added or
   // dropped: bookkeeping, not attention.
-  'platform/persistence/schema/Plan: sqlite 9/9, postgresql 34/19',
+  // RFC-744 (+1 PostgreSQL ref and drive): the same file builds the plan the PostgreSQL logical target takes as input, to see
+  // the row a conversion writes; no new plan criterion.
+  'platform/persistence/schema/Plan: sqlite 9/9, postgresql 35/20',
 ]
 
 /** plan §5 T19d 的「阈值」：两侧 ref 差到这个数就算倒挂，要么补测试、要么进下面的观察名单。 */
@@ -365,7 +369,8 @@ export const INVERTED_PAIRS: readonly string[] = [
   // RFC-359 AC-1（plan §5hn 批次二 ④）：**退出名单**——差额 3 → 2，跌破阈值
   //（新基线 `rfc359-w5hn-workflow-route-launch-provider-parity` 归在 SQLite 一侧）。
   // RFC-398 design §5 / §7.6: native WAL witness; see the exact coverage row above.
-  'platform/persistence/LogicalSource: 13 vs 9',
+  // RFC-744: 13 vs 9 -> 13 vs 10, see the coverage row above.
+  'platform/persistence/LogicalSource: 13 vs 10',
   // 同上：原文件落位使这一既有引用差首次进入观察名单，阈值保持不变。
   // RFC-398 design §3.8 / §5 / §7.6: paired bridge plus native WAL witness; §11: one
   // type-only reference from the dual-provider codec-correction regression (see above).
@@ -376,7 +381,8 @@ export const INVERTED_PAIRS: readonly string[] = [
   // RFC-626: one type-only PostgreSQL reference more (see above).
   // RFC-717: + the restore door's cross-provider parity (see the ledger above).
   // RFC-734: its readers no longer go through a forwarding file (see the ledger above).
-  'platform/persistence/schema/Plan: 9 vs 34',
+  // RFC-744: 9 vs 34 -> 9 vs 35, the plan is an input there (see the ledger above).
+  'platform/persistence/schema/Plan: 9 vs 35',
 ]
 
 interface Side {

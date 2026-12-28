@@ -108,6 +108,80 @@ export async function executeDatabaseStatements(
   }
 }
 
+const SCHEMA_HISTORY = '"agent_workflow_meta"."schema_history"'
+const HISTORY_STOP = quote('aw_release_upgrade_history_stop')
+
+/**
+ * RFC-744: the SQL that makes PostgreSQL refuse every version row above `stopAt`, so an upgrade stops there exactly as
+ * it would after a real failure. The function lives in `public`; the trigger can only live on the history table, whose
+ * triggers are part of the catalog every binary compares at start, so it must be gone before the next one opens.
+ */
+export function schemaHistoryStopSql(stopAt: number): {
+  signature: string
+  install: string[]
+  remove: string[]
+} {
+  if (!Number.isSafeInteger(stopAt) || stopAt < 0)
+    throw new Error(`Invalid schema version to stop at: ${stopAt}`)
+  const signature = `release upgrade verification stops the schema at version ${stopAt}`
+  return {
+    signature,
+    install: [
+      `CREATE FUNCTION "public".${HISTORY_STOP}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION '${signature}'; END $$`,
+      `CREATE TRIGGER ${HISTORY_STOP} BEFORE INSERT ON ${SCHEMA_HISTORY} FOR EACH ROW WHEN (NEW.version > ${stopAt}) EXECUTE FUNCTION "public".${HISTORY_STOP}()`,
+    ],
+    remove: [
+      `DROP TRIGGER IF EXISTS ${HISTORY_STOP} ON ${SCHEMA_HISTORY}`,
+      `DROP FUNCTION IF EXISTS "public".${HISTORY_STOP}()`,
+    ],
+  }
+}
+
+async function executeAll(url: string, statements: readonly string[]): Promise<void> {
+  const sql = new SQL(url, { max: 1 })
+  try {
+    for (const statement of statements) await sql.unsafe(statement)
+  } finally {
+    await sql.close()
+  }
+}
+
+/**
+ * Runs `body` while no version above `stopAt` can be recorded; the trigger is removed whatever `body` does. `body` gets
+ * the sentence the refused binary must print, and must leave no binary running.
+ */
+export async function withSchemaHistoryStop<T>(
+  url: string,
+  stopAt: number,
+  body: (signature: string) => Promise<T>,
+): Promise<T> {
+  const { signature, install, remove } = schemaHistoryStopSql(stopAt)
+  try {
+    await executeAll(url, install)
+    return await body(signature)
+  } finally {
+    await executeAll(url, remove)
+  }
+}
+
+/** The answer to `max(version)`. Over no rows it is NULL, and Number(null) would read as version 0. */
+export function recordedSchemaVersion(row: { version?: unknown } | undefined): number {
+  if (row?.version === null || row?.version === undefined)
+    throw new Error('PostgreSQL schema history is empty')
+  return Number(row.version)
+}
+
+/** RFC-744: the last schema version an epoch-2 PostgreSQL database records. */
+export async function readPostgresqlSchemaVersion(url: string): Promise<number> {
+  const sql = new SQL(url, { max: 1 })
+  try {
+    const [row] = await sql.unsafe(`SELECT max(version) AS version FROM ${SCHEMA_HISTORY}`)
+    return recordedSchemaVersion(row)
+  } finally {
+    await sql.close()
+  }
+}
+
 export async function inspectPostgresqlRole(
   url: string,
 ): Promise<{ database: string; user: string; canCreateDatabase: boolean }> {

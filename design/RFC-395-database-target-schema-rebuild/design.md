@@ -448,7 +448,7 @@ II-0 裁决（2026-10-21）：两 provider 统一采用「合同历史 + 类型�
 - 机制在 `platform/persistence/schema/history/`；工件在 `db/schema-history/epoch2/NNNN_<slug>.{contract,sqlite-plan,postgresql-plan}.json`，内嵌进二进制；由 `scripts/schema-history.ts --append <edgeKind>` 从 contribution 差异生成；CI 守卫「头合同 digest = registry 编译 digest」（沿用今天 `verifyPostgresqlMigrationHistory` 的形式）。
 - 边类型（封闭列表）：add-table、add-column（可空或类型化默认值）、add-index（含部分索引）、replace-check、add-fk、retire-table、rebuild-table（SQLite 走官方重建步骤，PG 走 ALTER 序列）、seed-delta、data-transform（两侧 SQL、幂等、带回执、须评审）、owner-metadata。
 - 应用：SQLite 单事务、FK 关闭、提交前 `foreign_key_check`；PG advisory 锁；两侧都写 schema 历史元数据行（版本、合同 digest、两份 plan digest、时间）。
-- 准入：两侧都比较「物理目录 = 头合同编译 plan 的物理结构」（按 plan digest 缓存），不再重放历史。旧二进制遇到更新的 epoch-2 库：只在新版本是「只扩展后继」时继续服务（把 `expandOnlySuccessorOf` 推广到两 provider），否则拒绝。
+- 准入：两侧都比较「物理目录 = 头合同编译 plan 的物理结构」（按 plan digest 缓存），不再重放历史。旧二进制遇到更新的 epoch-2 库：只在新版本是「只扩展后继」时继续服务（把 `expandOnlySuccessorOf` 推广到两 provider），否则拒绝。（PostgreSQL 上由 [RFC-744](../RFC-744-postgresql-older-binary-reopen/design.md) 兑现。）
 - 自本 RFC 的激活提交起，drizzle-kit 不再生成迁移、`drizzle.config.ts` 删除（此前 epoch-1 迁移照旧生成）；`db/migrations/*.sql`（epoch 1）与 PG 历史冻结在迁移包内，只供源识别与离线前滚。
 
 激活提交之前新增 epoch-1 迁移的过渡规则见 [migration §3](./migration.md)。

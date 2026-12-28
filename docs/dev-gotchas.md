@@ -193,6 +193,9 @@ context 值级 DAG 与 `platform` 不 import `modules` 已由结构门锁死（`
   `packages/**/*.json`，摘要不受影响）。同一笔还要带：`tests/fixtures/release-upgrade/seeds/epoch2/NNNN.json`、`mapping-oracle.json`
   的条目、两个备份用例里的 `activeTableCount`。每多一个 epoch-2 版本，`rfc401-epoch2-history-bridge` 的整链用例在 CI 上多约 0.4 秒
   （13 个版本 2.8 秒，15 个版本 3.5 秒，上限 5 秒）。
+- **不是“只增加”的版本，会让旧程序打不开升级过的库。** “只增加”指加表、加列、加非唯一索引、改表的归属；加唯一索引、改已有列、改检查约束、加外键、退役表、
+  改安装数据、做数据变换都不是。引入这样的版本，推送后的 CI 会红（`rfc744-history-with-major.test.ts`），发布门与夜跑也会红。先在那份 RFC 的能力影响清单里
+  写明“从哪个版本起不能直接换回”，经用户确认，再把用例、发布门（`scripts/release-upgrade/verify.ts`）和手册（`docs/release-upgrade-rollback.md` §3f）一起改（RFC-744）。
 - **枚举列别再手写一份 CHECK。** `c.enum(...)` 已经生成取值约束；旁边再写同义的 `checks: [...]`，表上就有两条一样的约束。同模块旧表上的
   显式 CHECK 是历史转换留下的，不是范式。
 - **模块根的 `composition.ts` 不转出表结构**（RFC-733；`rfc395-explicit-schema-contributions` 拒绝）：新表从 `composition/schema.ts` 导出，由
@@ -8656,7 +8659,9 @@ PostgreSQL 文档说「用 `CASE` 而不是 `AND`/`OR` 来控制求值顺序」�
 
 在仓库根运行 `bun run scripts/schema-history.ts --check`；默认使用唯一 live registry，`--registry <module> [--export <symbol>]` 保留给显式 registry 工具。追加变更使用 `--append <edgeKind> <slug>`，PG catalog 生成使用 `--postgresql-url-env <变量名>`。首次 baseline 只用一次 `--baseline <slug>`。
 
-PostgreSQL 当前随 artifact 支持 17；新增 major 时只需将 URL 指向该 major 并运行 `bun run scripts/schema-history.ts --catalog --postgresql-url-env <变量名>`。生成器创建并删除独立 scratch database，文件名携带 major，支持列表由完整 artifact 集合派生。
+PostgreSQL 当前随 artifact 支持 15～18，每个版本四份目录；新增 major 时只需将 URL 指向该 major 并运行 `bun run scripts/schema-history.ts --catalog --postgresql-url-env <变量名>`。生成器创建并删除独立 scratch database，文件名携带 major，支持列表由完整 artifact 集合派生。
+
+追加不是“只增加”的版本之前，先看上文「新增持久化表与新增页面时会碰到的守卫」里讲旧程序打不开的那一条：要先经用户确认。
 
 `packages/backend` 下的 `db:epoch1-contract` / `db:epoch1-postgresql-schema` 只维护冻结的 RFC-349 材料，不描述运行库。旧 `db:generate` / `db:check` 和 drizzle-kit 已移除；不要用旧生成器修改 epoch-2。
 

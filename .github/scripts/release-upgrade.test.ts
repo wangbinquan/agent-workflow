@@ -5,14 +5,32 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parse } from 'yaml'
 import {
+  assertCandidateHeadUsed,
   assertExpectedStartupFailure,
+  assertOlderProgram,
+  assertRecorded,
   applyDocumentedConversions,
   assertProjectionEqual,
+  candidateSchemaVersion,
+  checkoutSchemaVersion,
+  halfwayStop,
+  halfwayVersion,
   NEGATIVE_SIGNATURES,
+  postgresqlReopenApplies,
+  postgresqlReopenLabel,
+  recordCheck,
+  reopensUpgradedDatabase,
+  requiredReopenAssertions,
+  resolveCandidateRef,
   selectReleases,
 } from '../../scripts/release-upgrade/verify'
+import type { VerificationResult } from '../../scripts/release-upgrade/verify'
 import { spawnSync } from 'node:child_process'
-import { OLD_POSTGRESQL_TASK_DEFECTS } from '../../scripts/release-upgrade/scenario'
+import { OLD_POSTGRESQL_TASK_DEFECTS, VARIANTS } from '../../scripts/release-upgrade/scenario'
+import { captureProjections, runNewTask } from '../../scripts/release-upgrade/lib/client'
+import type { ReleaseClient, SeedRound } from '../../scripts/release-upgrade/lib/client'
+import type { GitFixtureServer } from '../../scripts/release-upgrade/lib/git-server'
+import type { Json, ReleaseEntry, Row } from '../../scripts/release-upgrade/lib/model'
 import { DaemonStartError } from '../../scripts/release-upgrade/lib/daemon'
 import {
   explainLockfileRefusal,
@@ -20,7 +38,11 @@ import {
   lockfileDrift,
   tagSourceArchive,
 } from '../../scripts/release-upgrade/lib/binaries'
-import { printedDatabaseStatements } from '../../scripts/release-upgrade/lib/postgresql'
+import {
+  printedDatabaseStatements,
+  recordedSchemaVersion,
+  schemaHistoryStopSql,
+} from '../../scripts/release-upgrade/lib/postgresql'
 import { FIXTURES, REPO_ROOT, readRegistry } from '../../scripts/release-upgrade/lib/io'
 import { candidatePreMigrationCopy } from '../../scripts/release-upgrade/verify'
 import {
@@ -79,6 +101,27 @@ test('projections preserve source fields, values and populations while accepting
     [before[0]!, before[0]!],
   ])
     expect(() => assertProjectionEqual(before, after)).toThrow()
+})
+
+// RFC-744: an answered review has two outputs. Matching by node run alone refused every upgraded database once the seeded
+// reviews were done, although the older program and the candidate answered the same rows.
+test('outputs of one node run are compared port by port', () => {
+  const before = [
+    { nodeRunId: 'r1', port: 'approval_meta', value: 'approved' },
+    { nodeRunId: 'r1', port: 'approved_doc', value: 'text' },
+    { nodeRunId: 'r2', port: 'approved_doc', value: 'other' },
+  ]
+  expect(() => assertProjectionEqual(before, [before[2]!, before[1]!, before[0]!])).not.toThrow()
+  for (const after of [
+    [before[0]!, { ...before[1]!, value: 'changed' }, before[2]!],
+    [before[0]!, before[0]!, before[2]!],
+    [before[0]!, { ...before[1]!, port: 'renamed' }, before[2]!],
+  ])
+    expect(() => assertProjectionEqual(before, after)).toThrow()
+  // Only for want of an ID: a row that has one is the same row on another port.
+  expect(() => assertProjectionEqual([{ id: 'x', port: 'a' }], [{ id: 'x', port: 'b' }])).toThrow(
+    '$[x].port: expected "a", received "b"',
+  )
 })
 
 test('schedule repoUrl is accepted as cachedRepoId only when the candidate resolves the same URL', () => {
@@ -779,4 +822,394 @@ test('the downgrade step picks the candidate pre-migration copy by its receipt',
   } finally {
     rmSync(home, { recursive: true, force: true })
   }
+})
+
+// RFC-744 design §5 group 3: the real older binary on the PostgreSQL database, stopped half-way and fully upgraded.
+// These are the decisions of that step; the step itself needs real binaries and runs in the release gate and the
+// nightly. That `verifyCase` still calls it is asserted in the backend suite, which every push runs.
+test('RFC-744: the upgrade is stopped at the middle one of the versions still to apply', () => {
+  expect(halfwayVersion(20, 30)).toBe(25)
+  expect(halfwayVersion(0, 30)).toBe(15)
+  // An odd number of versions has one exact middle; of two, the first.
+  expect(halfwayVersion(20, 23)).toBe(22)
+  expect(halfwayVersion(20, 22)).toBe(21)
+  // Nothing lies between the same version or two neighbours.
+  expect(halfwayVersion(30, 30)).toBeNull()
+  expect(halfwayVersion(29, 30)).toBeNull()
+  for (let installed = 0; installed < 30; installed++)
+    for (let head = installed + 2; head <= 30; head++) {
+      const version = halfwayVersion(installed, head)!
+      expect(version).toBeGreaterThan(installed)
+      expect(version).toBeLessThan(head)
+    }
+})
+
+test('RFC-744: only the plain PostgreSQL variant of releases from v0.20.0 on reopens with the older binary', () => {
+  const registry = readRegistry()
+  const release = (tag: string) => registry.releases.find((entry) => entry.tag === tag)!
+  for (const tag of ['v0.20.0', 'v0.20.1'])
+    expect(
+      VARIANTS.filter((variant) => postgresqlReopenApplies(variant, release(tag))),
+      tag,
+    ).toEqual(['postgresql'])
+  // v0.19.3 is epoch 2 and was withdrawn; the others are epoch 1 and are converted.
+  expect(release('v0.19.3').epoch2).not.toBeNull()
+  for (const tag of ['v0.18.18', 'v0.19.2', 'v0.19.3'])
+    expect(
+      VARIANTS.filter((variant) => postgresqlReopenApplies(variant, release(tag))),
+      tag,
+    ).toEqual([])
+  expect(registry.releases.filter(reopensUpgradedDatabase).map((entry) => entry.tag)).toEqual(
+    registry.releases
+      .filter((entry) => Bun.semver.order(entry.tag.slice(1), '0.20.0') >= 0)
+      .map((entry) => entry.tag),
+  )
+  // The gate always holds one such release: the newest registered one.
+  expect(selectReleases(registry, 'gate').filter(reopensUpgradedDatabase).length).toBe(1)
+})
+
+test('RFC-744: the recorded assertions name both schema versions, or that there was only one', () => {
+  expect(postgresqlReopenLabel(20, 30)).toBe('postgresql-reopen:20->30')
+  expect(postgresqlReopenLabel(30, 30)).toBe('postgresql-reopen:same-schema')
+  expect(halfwayStop(20, 30)).toEqual({ version: 25, assertion: 'postgresql-halfway:25' })
+  for (const head of [20, 21])
+    expect(halfwayStop(20, head)).toEqual({
+      version: null,
+      assertion: 'postgresql-halfway:not-applicable',
+    })
+})
+
+test('RFC-744: the candidate schema version comes from its registration or from its own checkout, never from another commit', () => {
+  const checkout = { commit: 'a'.repeat(40), version: 31 }
+  const release = readRegistry().releases.find((entry) => entry.tag === 'v0.20.1')!
+  expect(release.epoch2!.version).toBe(20)
+  // --candidate-release: the registered version, whatever is checked out.
+  expect(candidateSchemaVersion({ release, checkout })).toBe(20)
+  // --candidate-ref naming this checkout (the daily nightly), and none at all (the release gate).
+  expect(candidateSchemaVersion({ ref: checkout.commit, checkout })).toBe(31)
+  expect(candidateSchemaVersion({ checkout })).toBe(31)
+  // A manual nightly on another commit: unknown, so nothing is stopped half-way, and the summary says why.
+  const other = candidateSchemaVersion({ ref: 'b'.repeat(40), checkout })
+  expect(other).toBeNull()
+  expect(halfwayStop(20, other)).toEqual({
+    version: null,
+    assertion: 'postgresql-halfway:not-applicable:candidate-source-differs',
+  })
+  // "None at all" is only visible while the option has no default.
+  const verify = readFileSync(join(REPO_ROOT, 'scripts/release-upgrade/verify.ts'), 'utf8')
+  expect(verify).toContain("'candidate-ref': { type: 'string' },")
+  expect(verify).toContain("values['candidate-ref'] ?? process.env.GITHUB_SHA ?? 'local'")
+})
+
+test('RFC-744: the checkout schema version is the highest one with a contract file', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'rfc744-history-'))
+  try {
+    expect(() => checkoutSchemaVersion(directory)).toThrow('No schema history versions')
+    for (const name of [
+      '0000_base.contract.json',
+      '0009_nine.contract.json',
+      '0010_ten.contract.json',
+      '0011_eleven.sqlite-plan.json',
+      'README.md',
+    ])
+      writeFileSync(join(directory, name), '{}')
+    expect(checkoutSchemaVersion(directory)).toBe(10)
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+  // The real history is contiguous from 0, so its last number is one less than its length.
+  const contracts = readdirSync(
+    join(REPO_ROOT, 'packages/backend/db/schema-history/epoch2'),
+  ).filter((name) => name.endsWith('.contract.json'))
+  expect(checkoutSchemaVersion()).toBe(contracts.length - 1)
+})
+
+test('RFC-744: the injected stop refuses exactly the later version rows and can be removed completely', () => {
+  const { signature, install, remove } = schemaHistoryStopSql(25)
+  expect(signature).toContain('25')
+  expect(install).toHaveLength(2)
+  expect(install[0]).toContain(`RAISE EXCEPTION '${signature}'`)
+  expect(install[1]).toContain('BEFORE INSERT ON "agent_workflow_meta"."schema_history"')
+  expect(install[1]).toContain('WHEN (NEW.version > 25)')
+  // The function stays out of the schemas whose catalog the binaries compare.
+  expect(install[0]).toContain('CREATE FUNCTION "public".')
+  // Trigger first: the function cannot be dropped while the trigger uses it.
+  expect(remove.map((statement) => statement.split(' ').slice(0, 4).join(' '))).toEqual([
+    'DROP TRIGGER IF EXISTS',
+    'DROP FUNCTION IF EXISTS',
+  ])
+  for (const invalid of [-1, 1.5, Number.NaN])
+    expect(() => schemaHistoryStopSql(invalid)).toThrow('Invalid schema version')
+})
+
+test('RFC-744: an empty schema history is an error and not version 0', () => {
+  expect(recordedSchemaVersion({ version: 0 })).toBe(0)
+  expect(recordedSchemaVersion({ version: '30' })).toBe(30)
+  for (const row of [{ version: null }, {}, undefined])
+    expect(() => recordedSchemaVersion(row)).toThrow('PostgreSQL schema history is empty')
+})
+
+test('RFC-744: a passed case must have recorded every check of the steps that apply to it', () => {
+  const registry = readRegistry()
+  const release = (tag: string) => registry.releases.find((entry) => entry.tag === tag)!
+  const reopen = [
+    'postgresql-reopen-older-program:v0.20.1',
+    'postgresql-reopen-candidate-task-found',
+    'postgresql-reopen-projections-equal',
+    'postgresql-reopen-task-done',
+    'postgresql-reopen-returned',
+    'postgresql-reopen-task-retained',
+  ]
+  const required = (candidateHead: number | null, reached: number | null) =>
+    requiredReopenAssertions('postgresql', release('v0.20.1'), {
+      source: 20,
+      candidateHead,
+      reached,
+    })
+  const full = required(30, 30)
+  expect(full).toEqual([
+    'postgresql-halfway:25',
+    'postgresql-halfway-version-reached:25',
+    'postgresql-halfway-older-program:v0.20.1',
+    'postgresql-halfway-projections-equal',
+    'postgresql-halfway-task-done',
+    'postgresql-halfway-task-retained',
+    'postgresql-reopen:20->30',
+    ...reopen,
+  ])
+  // Nothing lies in between, or nobody knows what does: the reason is required instead, and the other steps all the same.
+  expect(required(21, 21)).toEqual([
+    'postgresql-halfway:not-applicable',
+    'postgresql-reopen:20->21',
+    ...reopen,
+  ])
+  expect(required(20, 20)).toEqual([
+    'postgresql-halfway:not-applicable',
+    'postgresql-reopen:same-schema',
+    ...reopen,
+  ])
+  expect(required(null, 30)).toEqual([
+    'postgresql-halfway:not-applicable:candidate-source-differs',
+    'postgresql-reopen:20->30',
+    ...reopen,
+  ])
+  expect(() => required(30, null)).toThrow('schema versions of the database are unknown')
+  // Nothing is asked of the cases without these steps, whatever is known of their versions.
+  const unknown = { source: null, candidateHead: 30, reached: null }
+  for (const variant of VARIANTS.filter((name) => name !== 'postgresql'))
+    expect(requiredReopenAssertions(variant, release('v0.20.1'), unknown), variant).toEqual([])
+  for (const tag of ['v0.18.18', 'v0.19.2', 'v0.19.3'])
+    expect(requiredReopenAssertions('postgresql', release(tag), unknown), tag).toEqual([])
+
+  expect(() => assertRecorded(['doctor-passed', ...full], full)).not.toThrow()
+  expect(() => assertRecorded(['doctor-passed'], [])).not.toThrow()
+  for (const name of full)
+    expect(() =>
+      assertRecorded(
+        full.filter((recorded) => recorded !== name),
+        full,
+      ),
+    ).toThrow(`without these checks: ${name}`)
+})
+
+test('RFC-744: a check that fails, or never ran, leaves no name', async () => {
+  const assertions: string[] = []
+  expect(await recordCheck(assertions, 'synchronous', () => 1)).toBe(1)
+  expect(
+    await recordCheck(assertions, 'asynchronous', async () => {
+      expect(assertions).toEqual(['synchronous'])
+      return 2
+    }),
+  ).toBe(2)
+  await expect(
+    recordCheck(assertions, 'failed', async () => {
+      throw new Error('differs')
+    }),
+  ).rejects.toThrow('differs')
+  expect(assertions).toEqual(['synchronous', 'asynchronous'])
+})
+
+test('RFC-744: the older program is told from the candidate by its file, its own version and the schema it carries', () => {
+  const release = readRegistry().releases.find((entry) => entry.tag === 'v0.20.1')!
+  const binary = {
+    path: '/fixture/agent-workflow',
+    tag: 'v0.20.1',
+    commit: release.commit,
+    platform: 'linux-x86_64',
+    kind: 'release-asset',
+    evidenceLevel: 1,
+    sha256: release.binaries['linux-x86_64']!.sha256,
+    verification: 'registry-sha256',
+  } as const
+  const opened = {
+    binary,
+    reportedVersion: 'agent-workflow v0.20.1',
+    healthSchemaVersion: 20,
+  } as const
+  expect(() => assertOlderProgram(release, opened)).not.toThrow()
+  for (const [different, message] of [
+    [{ binary: { ...binary, tag: 'candidate', kind: 'local-candidate' } }, 'opened candidate'],
+    [
+      { binary: { ...binary, sha256: 'f'.repeat(64) } },
+      'opened v0.20.1 (release-asset, sha256 fff',
+    ],
+    [{ reportedVersion: 'agent-workflow v0.20.1-555-gcbc2325c7' }, 'it calls itself'],
+    [{ healthSchemaVersion: 30 }, 'with schema version 20, it carries 30'],
+    [{ healthSchemaVersion: null }, 'it carries null'],
+  ] as const)
+    expect(() => assertOlderProgram(release, { ...opened, ...different })).toThrow(message)
+  // A tag-build has other bytes and no version of its own; it must still be of the registered commit.
+  const built = {
+    ...opened,
+    binary: { ...binary, kind: 'tag-build', sha256: 'e'.repeat(64) },
+    reportedVersion: 'agent-workflow 0.0.0-unknown',
+  } as const
+  expect(() => assertOlderProgram(release, built)).not.toThrow()
+  expect(() =>
+    assertOlderProgram(release, { ...built, binary: { ...built.binary, commit: 'c'.repeat(40) } }),
+  ).toThrow('opened v0.20.1 (tag-build')
+  expect(() => assertOlderProgram(release, { ...built, healthSchemaVersion: 30 })).toThrow(
+    'it carries 30',
+  )
+})
+
+test('RFC-744: a run that knows the schema version of the candidate has no case that did not', () => {
+  const result = (assertion: string): VerificationResult => ({
+    tag: 'v0.20.1',
+    variant: 'postgresql',
+    status: 'passed',
+    oldHomeSeeded: true,
+    candidateStarted: true,
+    assertions: [assertion],
+    durationMs: 1,
+  })
+  const unaware = result(halfwayStop(20, null).assertion)
+  expect(() => assertCandidateHeadUsed(30, [unaware])).toThrow('v0.20.1 postgresql')
+  expect(() => assertCandidateHeadUsed(null, [unaware])).not.toThrow()
+  expect(() =>
+    assertCandidateHeadUsed(30, [
+      result(halfwayStop(20, 30).assertion),
+      result(halfwayStop(20, 20).assertion),
+    ]),
+  ).not.toThrow()
+})
+
+test('RFC-744: any name of the checked-out commit is this checkout; what git does not know here differs', async () => {
+  const repository = mkdtempSync(join(tmpdir(), 'rfc744-ref-'))
+  try {
+    const git = (...args: string[]) => {
+      const identity = ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid']
+      const signing = ['-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false']
+      const run = spawnSync('git', [...identity, ...signing, ...args], {
+        cwd: repository,
+        encoding: 'utf8',
+      })
+      if (run.status !== 0) throw new Error(run.stderr)
+      return run.stdout.trim()
+    }
+    git('init', '--quiet', '--initial-branch=main')
+    git('commit', '--quiet', '--allow-empty', '-m', 'one')
+    const former = git('rev-parse', 'HEAD')
+    git('commit', '--quiet', '--allow-empty', '-m', 'two')
+    git('tag', '-a', 'v9.9.9', '-m', 'annotated')
+    const commit = git('rev-parse', 'HEAD')
+    const checkout = { commit, version: 31 }
+    const version = async (ref: string) =>
+      candidateSchemaVersion({ ref: await resolveCandidateRef(ref, repository), checkout })
+    for (const ref of ['HEAD', 'main', 'v9.9.9', commit, commit.slice(0, 12)])
+      expect([ref, await version(ref)]).toEqual([ref, 31])
+    for (const ref of [former, 'HEAD~1', 'no-such-branch', 'b'.repeat(40), 'local', ''])
+      expect([ref, await version(ref)]).toEqual([ref, null])
+    expect(await resolveCandidateRef('no-such-branch', repository)).toBe('no-such-branch')
+  } finally {
+    rmSync(repository, { recursive: true, force: true })
+  }
+})
+
+/** A client that answers from a table; captureProjections and runNewTask use nothing else of it. */
+function answeringClient(
+  release: ReleaseEntry,
+  answers: Record<string, Json>,
+  created: Row[] = [],
+): ReleaseClient {
+  const request = async (path: string) => {
+    if (!(path in answers)) throw new Error(`Unexpected request: ${path}`)
+    return answers[path]!
+  }
+  return {
+    release,
+    daemon: { home: '/fixture-home' },
+    request,
+    list: request,
+    taskBody: (workflow: Row, _git: unknown, name: string) => ({ workflowId: workflow.id!, name }),
+    create: async (_path: string, body: Row) => {
+      created.push(body)
+      return { id: `created-${created.length}` }
+    },
+    waitForTask: async () => ({}),
+  } as unknown as ReleaseClient
+}
+
+test('RFC-744: answered reviews and questions are missing data unless the caller says they were answered', async () => {
+  const release = readRegistry().releases.find((entry) => entry.tag === 'v0.20.1')!
+  const answers = (tasks: string[]): Record<string, Json> => ({
+    '/api/auth/me': {},
+    '/api/users': [],
+    '/api/agents': [],
+    '/api/workflows': [],
+    '/api/skills': [],
+    '/api/mcps': [],
+    '/api/scheduled-tasks': [],
+    '/api/workgroups': [],
+    '/api/memories?include=body': [],
+    '/api/reviews': [],
+    '/api/clarify': [],
+    ...Object.fromEntries(
+      tasks.flatMap((id): [string, Json][] => [
+        [`/api/tasks/${id}`, { id, status: 'done' }],
+        [`/api/tasks/${id}/node-runs`, { runs: [] }],
+      ]),
+    ),
+  })
+  const seed = (tasks: Record<string, string>): SeedRound[] => [
+    { round: 'round-0', resources: {}, tasks, unavailable: [] },
+  ]
+  for (const [state, message] of [
+    ['awaiting_review', 'Missing pending review projections'],
+    ['awaiting_human', 'Missing pending question projections'],
+  ] as const) {
+    const client = answeringClient(release, answers(['t1']))
+    const seeds = seed({ [state]: 't1' })
+    await expect(captureProjections(client, seeds)).rejects.toThrow(message)
+    await expect(
+      captureProjections(client, seeds, release, { requirePending: true }),
+    ).rejects.toThrow(message)
+    const captured = await captureProjections(client, seeds, release, { requirePending: false })
+    expect(captured.collections.tasks).toEqual([{ id: 't1', status: 'done' }])
+    // A missing seeded resource stays an error: the option only covers what was answered.
+    const lost = [{ ...seeds[0]!, resources: { agents: ['a1'] } }]
+    await expect(
+      captureProjections(client, lost, release, { requirePending: false }),
+    ).rejects.toThrow('Missing seeded agents')
+  }
+})
+
+test('RFC-744: each step names the task it creates', async () => {
+  const release = readRegistry().releases.find((entry) => entry.tag === 'v0.20.1')!
+  const created: Row[] = []
+  const client = answeringClient(
+    release,
+    { '/api/tasks/t1': { id: 't1', workflowId: 'w1' }, '/api/workflows/w1': { id: 'w1' } },
+    created,
+  )
+  const seeds: SeedRound[] = [
+    { round: 'round-0', resources: {}, tasks: { done: 't1' }, unavailable: [] },
+  ]
+  const git = {} as GitFixtureServer
+  expect(await runNewTask(client, seeds, git)).toBe('created-1')
+  expect(await runNewTask(client, seeds, git, 'older-program-halfway-task')).toBe('created-2')
+  expect(created.map((body) => body.name)).toEqual([
+    'candidate-new-task',
+    'older-program-halfway-task',
+  ])
 })

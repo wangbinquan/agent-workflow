@@ -61,10 +61,13 @@ import { runtimeHistoryAdmission, type SchemaHistoryRuntime } from './schema/his
 import {
   installHistoryHead,
   applyHistoryVersion,
+  readInstalledSchemaVersion,
   readSchemaHistoryRows,
 } from './schema/history/apply'
 import { admitHistory } from './schema/history/admission'
+import { readPostgresqlMajor } from './schema/history/catalog'
 import { metaTableName } from './schema/history/meta'
+import type { HistoryVersion } from './schema/history/types'
 
 export interface Epoch2ProviderReceipt {
   readonly baselineId: '0000_rfc395_epoch2'
@@ -776,24 +779,30 @@ async function preparePostgresqlEpoch2(
   if (hosted) await assertHostedIdentity(pool, hosted, mode === 'apply')
   if (!fresh && mode === 'apply') {
     const connection = await pool.reserve()
-    let installed: number
+    let pending: readonly HistoryVersion[] = []
     try {
-      installed =
-        (await readSchemaHistoryRows(postgresqlHistoryConnection(connection))).at(-1)?.version ?? -1
+      const history = postgresqlHistoryConnection(connection)
+      const installed = await readInstalledSchemaVersion(history)
+      if (installed < head.contract.version) {
+        // RFC-744: every row written below carries the catalog of this server's major, so the binary the database was
+        // upgraded from can still open it, wherever the upgrade stops. A major without catalogs fails here, before the
+        // first write.
+        const postgresqlMajor = await readPostgresqlMajor(history)
+        pending = (binding.history?.(postgresqlMajor) ?? [head]).filter(
+          (version) => version.contract.version > installed,
+        )
+      }
     } finally {
+      // Applying reserves its own connection, and the pool may hold only one.
       connection.release()
     }
-    if (installed < head.contract.version) {
-      for (const version of binding.history?.() ?? [head]) {
-        if (version.contract.version > installed) {
-          await requireUpgradeLock?.()
-          applied =
-            (await applyHistoryVersion(postgresqlHistorySession(pool), {
-              version,
-              metaTables: binding.metaTables,
-            })) || applied
-        }
-      }
+    for (const version of pending) {
+      await requireUpgradeLock?.()
+      applied =
+        (await applyHistoryVersion(postgresqlHistorySession(pool), {
+          version,
+          metaTables: binding.metaTables,
+        })) || applied
     }
   }
   const admitted = await admitHistory(
