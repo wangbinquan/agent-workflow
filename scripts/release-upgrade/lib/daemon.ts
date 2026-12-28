@@ -18,6 +18,7 @@ import type { ReleaseEntry } from './model'
 
 export interface OldDaemon {
   home: string
+  port: number
   baseUrl: string
   token: string
   logPath: string
@@ -27,6 +28,8 @@ export interface OldDaemon {
   readonly shutdownMethod: 'not-stopped' | 'control' | 'signal' | 'windows-termination'
   exited: Promise<number | null>
   stop(): Promise<void>
+  /** A failure of the scenario with this daemon's port and state; the end of its log too if it ended untold. */
+  describeFailure(message: string): Promise<string>
 }
 export interface DaemonOptions {
   home: string
@@ -48,8 +51,33 @@ export class DaemonStartError extends Error {
     readonly output: string,
     readonly logPath: string,
     readonly timedOut = false,
+    /** The daemon ended because another process had the port it was given; see startOldDaemon. */
+    readonly portTaken = false,
   ) {
     super(`${message}; see ${logPath}\n${output.slice(-16_000)}`)
+  }
+}
+
+/** Scenario homes are `mkdtemp` folders with this prefix; every daemon log lies in one of them. */
+export const SCENARIO_HOME_PREFIX = 'aw-release-upgrade-home-'
+/** The names a daemon log has (`DaemonOptions.logName`). */
+export const DAEMON_LOG_NAME = /^release-upgrade-.+\.log$/
+
+const START_ATTEMPTS = 3
+/**
+ * Ports given to a daemon of this process that has not ended. A daemon binds its port only at the end
+ * of its start, after its migrations, so for seconds or minutes the system sees the number as free and
+ * can hand it out again: two cases side by side (`--concurrency 2`) could get one port, and the second
+ * one then worked in the home of the first (nightlies 49867904822, 51362660240 and 52124448081 fit).
+ */
+const givenPorts = new Set<number>()
+
+async function givePort(): Promise<number> {
+  for (;;) {
+    const port = await freePort()
+    if (givenPorts.has(port)) continue
+    givenPorts.add(port)
+    return port
   }
 }
 
@@ -134,6 +162,8 @@ export async function daemonEnvironment(options: DaemonOptions): Promise<NodeJS.
     GIT_COMMITTER_EMAIL: 'release-upgrade@example.invalid',
     GIT_TERMINAL_PROMPT: '0',
     BROWSER: 'none',
+    // Readiness reads the daemon's own `listening` line, which is an info line.
+    LOG_LEVEL: 'info',
   }
 }
 
@@ -142,16 +172,62 @@ export async function startOldDaemon(options: DaemonOptions): Promise<OldDaemon>
     throw new Error(`${options.release.tag}: ${options.release.l2.unsupported}`)
   const home = resolve(options.home)
   const env = await daemonEnvironment(options)
-  const port = await freePort()
   const logPath = join(home, options.logName ?? 'release-upgrade-daemon.log')
+  // A port can still go to a process this one does not know (or to its git server). The daemon then
+  // ends when it tries to bind, which says nothing about the release: start it again on another port.
+  const taken: number[] = []
+  try {
+    for (;;) {
+      const port = await givePort()
+      try {
+        const daemon = await startOnPort(options, home, env, logPath, port, taken.length + 1)
+        void daemon.exited.then(() => givenPorts.delete(port))
+        return daemon
+      } catch (error) {
+        if (!(error instanceof DaemonStartError && error.portTaken)) {
+          givenPorts.delete(port)
+          throw error
+        }
+        taken.push(port)
+        if (taken.length < START_ATTEMPTS) continue
+        throw new DaemonStartError(
+          `Not a failure of the release: ${taken.length} starts, and another process had the port each time (${taken.join(', ')}). Last start: ${error.message.split(`; see ${logPath}`, 1)[0]}`,
+          error.started,
+          // In the message only: verify.ts takes an exit code for the refusal it waits for.
+          null,
+          error.output,
+          logPath,
+          false,
+          true,
+        )
+      }
+    }
+  } finally {
+    for (const port of taken) givenPorts.delete(port)
+  }
+}
+
+async function startOnPort(
+  options: DaemonOptions,
+  home: string,
+  env: NodeJS.ProcessEnv,
+  logPath: string,
+  port: number,
+  attempt: number,
+): Promise<OldDaemon> {
   const child = spawn(
     options.binary.path,
     ['start', '--host', '127.0.0.1', '--port', String(port)],
     { cwd: home, env, stdio: ['ignore', 'pipe', 'pipe'] },
   )
+  appendFileSync(
+    logPath,
+    `[release-upgrade] ${options.release.tag} pid=${child.pid} port=${port} start=${attempt}/${START_ATTEMPTS}\n`,
+  )
   let output = ''
   let started = false
   let done = false
+  let signal: NodeJS.Signals | null = null
   let spawnError: Error | undefined
   const log = (chunk: Buffer) => {
     appendFileSync(logPath, chunk)
@@ -168,8 +244,9 @@ export async function startOldDaemon(options: DaemonOptions): Promise<OldDaemon>
       done = true
       accept(null)
     })
-    child.once('close', (code) => {
+    child.once('close', (code, by) => {
       done = true
+      signal = by
       accept(code)
     })
   })
@@ -239,18 +316,41 @@ export async function startOldDaemon(options: DaemonOptions): Promise<OldDaemon>
         throw new Error(`Daemon did not stop cleanly; refusing to record or remove WAL: ${logPath}`)
       }
     })())
+  const ending = (code: number | null) =>
+    `exited with ${signal ? `signal ${signal}` : `code ${code}`}`
+  const describeFailure = async (message: string) => {
+    // A request fails a moment before the end of the process it was sent to is known here.
+    await Promise.race([exited, delay(1_000)])
+    const daemon = `Daemon ${options.release.tag} (pid ${child.pid}) on port ${port}`
+    if (stopping) return `${message}\n${daemon} was told to stop; see ${logPath}`
+    if (!done) return `${message}\n${daemon} is still running; see ${logPath}`
+    return `${message}\n${daemon} had ${ending(await exited)}; see ${logPath}\n${output.slice(-16_000)}`
+  }
   const baseUrl = `http://127.0.0.1:${port}`
+  // An answer on the port does not say whose it is: `/health` asks for no token, every home has the
+  // same user, and once an admin exists a daemon can refuse its own token with 401 too (v0.20.1 does).
+  // The line below is written by the process itself, right after it has bound; all releases have it.
+  const listening = new RegExp(`\\blistening\\b.*http://127\\.0\\.0\\.1:${port}\\b`)
+  const portInUse = new RegExp(`Is port ${port} in use|EADDRINUSE`)
+  let answered = false
   try {
     const deadline = Date.now() + (options.startupTimeoutMs ?? 180_000)
     while (Date.now() < deadline) {
-      if (done)
+      if (done) {
+        const code = await exited
+        const portTaken = portInUse.test(output)
         throw new DaemonStartError(
-          `Daemon exited before readiness: ${spawnError?.message ?? ''}`,
+          portTaken
+            ? `Port ${port} belongs to another process${answered ? ' (it answered /health as a daemon does)' : ''}: the own daemon could not bind it and ${ending(code)}`
+            : `Daemon exited before readiness on port ${port}: ${spawnError?.message ?? ending(code)}`,
           started,
-          await exited,
+          code,
           output,
           logPath,
+          false,
+          portTaken,
         )
+      }
       const tokenPath = join(home, 'token')
       const token = existsSync(tokenPath) ? readFileSync(tokenPath, 'utf8').trim() : ''
       if (token) {
@@ -266,9 +366,13 @@ export async function startOldDaemon(options: DaemonOptions): Promise<OldDaemon>
               /json/i.test(response.headers.get('content-type') ?? '') &&
               body.startsWith('{') &&
               JSON.parse(body).ok === true
-            )
+            ) {
+              answered = true
+              // Not ours, or ours a moment before its line arrives: the next look tells.
+              if (done || !listening.test(output)) continue
               return {
                 home,
+                port,
                 baseUrl,
                 token,
                 logPath,
@@ -280,7 +384,9 @@ export async function startOldDaemon(options: DaemonOptions): Promise<OldDaemon>
                 },
                 exited,
                 stop,
+                describeFailure,
               }
+            }
           } catch {
             /* Readiness retries only; API scenario failures never retry mutations. */
           }
@@ -288,7 +394,14 @@ export async function startOldDaemon(options: DaemonOptions): Promise<OldDaemon>
       }
       await Promise.race([exited, delay(250)])
     }
-    throw new DaemonStartError('Daemon readiness timed out', started, null, output, logPath, true)
+    throw new DaemonStartError(
+      `Daemon readiness timed out on port ${port}${answered && !listening.test(output) ? '; /health was answered there, but this daemon never wrote that it is listening' : ''}`,
+      started,
+      null,
+      output,
+      logPath,
+      true,
+    )
   } catch (error) {
     await stop()
     throw error

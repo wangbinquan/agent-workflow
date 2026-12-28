@@ -16,7 +16,7 @@ import { resolveBinary } from './lib/binaries'
 import type { BinaryEvidence, ResolveBinaryOptions } from './lib/binaries'
 import { captureProjections, ReleaseClient, seedRound } from './lib/client'
 import type { ApiProjection, SeedRound } from './lib/client'
-import { oldCli, startOldDaemon } from './lib/daemon'
+import { oldCli, SCENARIO_HOME_PREFIX, startOldDaemon } from './lib/daemon'
 import type { DaemonOptions, OldDaemon } from './lib/daemon'
 import { startGitServer } from './lib/git-server'
 import type { GitFixtureServer } from './lib/git-server'
@@ -191,7 +191,7 @@ export const OLD_POSTGRESQL_TASK_DEFECTS: Readonly<
 export async function prepareScenario(options: ScenarioOptions): Promise<PreparedScenario> {
   const home = options.home
     ? resolve(options.home)
-    : mkdtempSync(join(tmpdir(), 'aw-release-upgrade-home-'))
+    : mkdtempSync(join(tmpdir(), SCENARIO_HOME_PREFIX))
   mkdirSync(home, { recursive: true })
   if (readdirSync(home).length) throw new Error(`Scenario home must be empty: ${home}`)
   if (options.variant === 'chain' && !options.chain?.length)
@@ -347,12 +347,17 @@ export async function prepareScenario(options: ScenarioOptions): Promise<Prepare
     writeJson(join(home, 'release-upgrade-scenario.json'), manifest)
     return { manifest, projections, git, env: candidateEnv, dispose: () => git.stop() }
   } catch (error) {
+    let failure = error
     try {
-      await daemon?.stop()
+      if (daemon) {
+        const message = error instanceof Error ? error.message : String(error)
+        failure = new Error(await daemon.describeFailure(message), { cause: error })
+        await daemon.stop()
+      }
     } finally {
       await git.stop()
     }
-    throw error
+    throw failure
   }
 }
 

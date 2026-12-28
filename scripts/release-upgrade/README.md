@@ -67,8 +67,23 @@ produced by the repository's compiled `business-workflows` stub. Cancellation ha
 an explicit held invocation; the failure task deliberately omits a required
 business prompt condition. No real model provider is called.
 
-The driver captures stdout and stderr together, waits for HTTP readiness, and
-requires a graceful stop before recording/removing sidecars. Source-based runtime
+The driver captures stdout and stderr together, waits for readiness, and
+requires a graceful stop before recording/removing sidecars. Ready means that the
+port answers `/health` **and** that this very process wrote its `listening` line for
+that port: with two cases side by side an answer alone can come from the other case.
+Its token would not tell either: once an admin exists, a daemon can answer its own token
+with 401 as well (measured on v0.20.1 and on the candidate of 2026-12-27 only). A port
+that another process has is not a failure of the release; the daemon is started again on
+another port, three starts in all. Every start writes its release, pid and port into the
+daemon log. When a case fails while it has a daemon, its reason names that daemon's port,
+pid and log file. If the daemon had ended without being told to, the reason also gives
+its exit code or signal and the end of the log; if it was still running, or had been told
+to stop, the reason says that and leaves out the log text. If stopping a daemon
+fails as well — while the old home is seeded, or after any start that did not come up,
+the candidate's included — only that second failure is reported; for the older release
+started again for the downgrade check the reason is kept and `Cleanup: …` is added. CI uploads the daemon logs
+of failed cases as `release-upgrade-failed-logs-*`
+(`.github/scripts/release-upgrade-failed-logs.ts`). Source-based runtime
 capabilities are saved per release, so consumers need no Git access at runtime.
 
 ## Seed a home

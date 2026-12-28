@@ -644,7 +644,8 @@ export async function verifyCase(options: CaseOptions): Promise<VerificationResu
     }
     result.status = 'passed'
   } catch (error) {
-    result.reason = error instanceof Error ? error.message : String(error)
+    const message = error instanceof Error ? error.message : String(error)
+    result.reason = daemon ? await daemon.describeFailure(message) : message
   } finally {
     try {
       try {

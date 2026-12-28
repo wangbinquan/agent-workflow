@@ -390,3 +390,15 @@ jobs:
             dist/candidate-origin.json
           if-no-files-found: warn
           retention-days: 30
+      # The summary holds the reason only. Bounded, and never the homes themselves.
+      - name: Collect the daemon logs of failed cases
+        if: failure() || cancelled()
+        run: bun .github/scripts/release-upgrade-failed-logs.ts --summary release-upgrade-summary.json --out release-upgrade-failed-logs
+      - name: Upload the daemon logs of failed cases
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-upgrade-failed-logs-${{ matrix.id }}
+          path: release-upgrade-failed-logs
+          if-no-files-found: ignore
+          retention-days: 30
