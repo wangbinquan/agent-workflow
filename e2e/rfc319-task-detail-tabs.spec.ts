@@ -98,6 +98,12 @@ let slowDaemon: DaemonHandle
 let holdDir = ''
 let holdFile = ''
 
+/** 「**这个**代理的桩起来了」的标记。不带代理名的 `<hold>.started` 谁都会写：任务跑完之后，它的守护
+ *  进程会用同一个桩跑记忆蒸馏并重试约两分半钟，那时读到的可能是别人的进程。 */
+function startedMarkerOf(hold: string, agentName: string): string {
+  return `${hold}.started.${agentName}`
+}
+
 const cleanupPaths: string[] = []
 
 const SEED_README = '# rfc-319 task-detail fixture\n'
@@ -1045,7 +1051,8 @@ async function seedHeldNarrative(
 test('RFC-731 TASK-X2: 生成中的变更导读可以取消——卡片回到「生成」按钮并留一句「已取消」，放开模型之后也不再变，重复取消没有副作用 @nightly', async ({
   page,
 }) => {
-  const startedMarker = `${holdFile}.started`
+  // 下面发起的那个任务一跑完，共用的 slowDaemon 就开始蒸馏它：只认导读自己那个代理写的标记。
+  const startedMarker = startedMarkerOf(holdFile, 'change-narrative')
   const runtimeName = 'rfc731-taskx2-held'
   rmSync(holdFile, { force: true })
   const repo = seedPlainRepo('rfc731-cancel')
@@ -1125,11 +1132,13 @@ test('RFC-731 TASK-X2: 生成中的变更导读可以取消——卡片回到「
 test('RFC-731 TASK-X2: 生成到一半守护进程被杀掉，重启之后页面写明「上次 AI 导读生成被中断」，点「重试」真的又开始一次 @nightly', async ({
   page,
 }) => {
-  const startedMarker = `${holdFile}.started`
+  // 自己的 hold 文件：共用的 slowDaemon 可能还在重试上一条用例的蒸馏作业，会往共用的那个上写标记。
+  // 本用例自己的守护进程也会蒸馏自己的任务，所以标记还要认代理名。
+  const ownHoldFile = join(holdDir, 'narrative-restart-hold')
+  const startedMarker = startedMarkerOf(ownHoldFile, 'change-narrative')
   const runtimeName = 'rfc731-taskx2-restart'
-  rmSync(holdFile, { force: true })
   const repo = seedPlainRepo('rfc731-interrupt')
-  const extraEnv = { STUB_OPENCODE_SLEEP_MS: '0', STUB_OPENCODE_HOLD_FILE: holdFile }
+  const extraEnv = { STUB_OPENCODE_SLEEP_MS: '0', STUB_OPENCODE_HOLD_FILE: ownHoldFile }
   // 自带守护进程：共用的 slowDaemon 不能杀。
   const daemonA = await startDaemon({ stubMode: 'slow', extraEnv })
   const home = daemonA.home
@@ -1147,7 +1156,7 @@ test('RFC-731 TASK-X2: 生成到一半守护进程被杀掉，重启之后页面
     const statusOf = async (daemon: DaemonHandle): Promise<string> =>
       (await api<{ status: string }>(daemon, narrativePath)).status
     rmSync(startedMarker, { force: true })
-    writeFileSync(holdFile, '')
+    writeFileSync(ownHoldFile, '')
     const triggered = await req(daemonA, narrativePath, {
       method: 'POST',
       body: JSON.stringify({ scope: 'task' }),
@@ -1204,7 +1213,7 @@ test('RFC-731 TASK-X2: 生成到一半守护进程被杀掉，重启之后页面
       })
       .toBe(true)
   } finally {
-    rmSync(holdFile, { force: true })
+    rmSync(ownHoldFile, { force: true })
     // 后起的先停：家目录归 daemonA，它的 stop() 会把目录删掉，那时 daemonB 必须已经退出。
     if (daemonB !== undefined) await daemonB.stop()
     await daemonA.stop()
@@ -1469,13 +1478,16 @@ test('RFC-319 TASK-30: 被熔断隔离的任务在恢复事件区里如实标注
   page,
 }) => {
   const repo = seedPlainRepo('task30')
-  const startedMarker = `${holdFile}.started`
+  // 自己的 hold 文件：标记若能由共用的 slowDaemon 写，daemonA 会在自己的代理起来之前（仓库还在准备）
+  // 就被杀掉；那一步的结果不明，产品按设计不自动续跑，任务就一直停在 interrupted。
+  const ownHoldFile = join(holdDir, 'task30-hold')
+  const startedMarker = startedMarkerOf(ownHoldFile, 'rfc319tdt-recovery-writer')
 
   // 三次 boot 共用同一个 home：A 起任务并被 SIGKILL；B 观察「隔离中 ⇒ 不自动恢复」
   // 并在界面上解除隔离；C 观察「解除之后 ⇒ 同一条 boot 路径真的把它跑完」。
   const daemonA = await startDaemon({
     stubMode: 'slow',
-    extraEnv: { STUB_OPENCODE_SLEEP_MS: '0', STUB_OPENCODE_HOLD_FILE: holdFile },
+    extraEnv: { STUB_OPENCODE_SLEEP_MS: '0', STUB_OPENCODE_HOLD_FILE: ownHoldFile },
     configOverrides: { autoResumeOnBoot: true },
   })
   const home = daemonA.home
@@ -1484,7 +1496,7 @@ test('RFC-319 TASK-30: 被熔断隔离的任务在恢复事件区里如实标注
   try {
     const fixture = await seedPlainWorkflow(daemonA, 'rfc319tdt-recovery')
     rmSync(startedMarker, { force: true })
-    writeFileSync(holdFile, '')
+    writeFileSync(ownHoldFile, '')
     const taskId = await launchTask(daemonA, fixture, {
       name: 'rfc319-task30',
       repoUrl: repoRemoteUrl(repo),
@@ -1531,7 +1543,7 @@ test('RFC-319 TASK-30: 被熔断隔离的任务在恢复事件区里如实标注
       configOverrides: { autoResumeOnBoot: true },
       home,
     })
-    rmSync(holdFile, { force: true })
+    rmSync(ownHoldFile, { force: true })
     await waitForStatus(
       daemonB,
       taskId,
@@ -1616,7 +1628,7 @@ test('RFC-319 TASK-30: 被熔断隔离的任务在恢复事件区里如实标注
       '任务是跑完了，但恢复事件区里没有 auto-resume 那条审计 ⇒ 推动它的不是被放行的自动恢复循环',
     ).toContain('auto-resume')
   } finally {
-    rmSync(holdFile, { force: true })
+    rmSync(ownHoldFile, { force: true })
     for (const daemon of [daemonA, daemonB, daemonC]) {
       if (daemon !== undefined) await daemon.stop()
     }
@@ -1766,7 +1778,8 @@ test('RFC-319 TASK-X7: 只读成员被改动过的任务，详情页以告警横
     }),
   })
 
-  const startedMarker = `${holdFile}.started`
+  // 跑在共用的 slowDaemon 上：别的任务的蒸馏作业也会写标记，那时本任务的工作树可能还没有备好。
+  const startedMarker = startedMarkerOf(holdFile, 'rfc319tdt-slow-writer')
   rmSync(startedMarker, { force: true })
   writeFileSync(holdFile, '')
   let taskId = ''

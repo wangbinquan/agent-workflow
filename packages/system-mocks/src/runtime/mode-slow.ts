@@ -14,8 +14,10 @@ import {
   emitPromptForContractTest,
   emitTextEvent,
   envelope,
+  parseFlags,
   parseInvocation,
   requireOutputOpen,
+  sanitizeStateKey,
   writeInventoryIfRequested,
 } from './skeleton'
 
@@ -53,6 +55,8 @@ export async function run(argv: readonly string[]): Promise<void> {
   //   ① 起来了 —— stub 先落 `<hold>.started`，调用方轮询到它才动手；
   //   ② 一直挂着 —— 文件在就不返回，调用方做完判定再删。
   // 上界仍在（防止调用方崩了把进程永久挂住）。
+  // 同一个 daemon 的每个桩都会写 `<hold>.started`（记忆蒸馏的后台作业也会），它只说明「有一个桩
+  // 起来了」。所以再写一个带代理名的 `<hold>.started.<agent>`：要等**自己那个**代理的调用方看它。
   //
   // **必须排在 `requireOutputOpen` 之前**：MCP runtime-test 的提示词不带 RFC-200
   // 信封（那是工作流执行链的协议，runtime-test 是另一条 feature），所以那一行会
@@ -63,6 +67,10 @@ export async function run(argv: readonly string[]): Promise<void> {
   if (holdFile !== undefined && holdFile.length > 0) {
     try {
       writeFileSync(`${holdFile}.started`, '')
+      const agent = parseFlags(argv, ['--agent'])['--agent']
+      if (agent !== undefined) {
+        writeFileSync(`${holdFile}.started.${sanitizeStateKey(agent)}`, '')
+      }
     } catch {
       /* 观察信号是尽力而为：写不进去也不该把这一回合变成另一种失败 */
     }

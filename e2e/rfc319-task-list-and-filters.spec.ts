@@ -1320,14 +1320,16 @@ test('RFC-319 TASK-24：详情页取消运行中的任务需要两击，第一�
   page,
 }) => {
   // hold 文件让 stub 停在回合里不返回，任务因此**确定性地**停在 running；
-  // 不靠 sleep 去赌机器快慢（mode-slow.ts）。先把上一轮留下的 `.started`
-  // 标记删掉，否则下面等的是一个**陈旧**信号，等于没等。
-  rmSync(`${holdFile}.started`, { force: true })
+  // 不靠 sleep 去赌机器快慢（mode-slow.ts）。先把上一轮留下的标记删掉，否则下面等的是一个
+  // **陈旧**信号，等于没等。只认自己那个代理写的 `<hold>.started.<agent>`：不带代理名的那个，这个
+  // 守护进程给前面的任务做记忆蒸馏时也会写。
+  const startedMarker = `${holdFile}.started.rfc319-taskline-live-agent`
+  rmSync(startedMarker, { force: true })
   writeFileSync(holdFile, '', 'utf-8')
   try {
     const taskId = await launchLiveTask('RFC-319 taskline cancel target')
     await expect
-      .poll(() => existsSync(`${holdFile}.started`), {
+      .poll(() => existsSync(startedMarker), {
         message: 'stub 一直没进入回合 ⇒ 任务不一定真的在跑，取消按钮的前置条件不成立',
         timeout: 90_000,
         intervals: [100, 200, 400],
