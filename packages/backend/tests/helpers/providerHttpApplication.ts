@@ -8,7 +8,7 @@ import type { ChildTaskBudgetRuntime } from '@/modules/task-execution/infrastruc
 import { registerProviderFixtureCleanup } from './providerFixtureCleanup'
 // RFC-392: every HTTP fixture enters the same application graph and owns its finite lifetime.
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
-import { afterEach } from 'bun:test'
+import { afterAll, afterEach, expect } from 'bun:test'
 import { existsSync, readFileSync, rmSync, writeFileSync, mkdtempSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -124,6 +124,13 @@ export type ProviderHttpApplicationInput = Pick<DaemonApplicationInput, 'token' 
     readonly config?: Readonly<Record<string, unknown>>
     /** RFC-712: the source write window a provider-switch case wires to its migration admission. */
     readonly sourceWriteWindow?: DaemonApplicationInput['sourceWriteWindow']
+    /**
+     * The disposal ends the task drives this application started (`endTaskDrives`). A launch answers while its drive goes
+     * on, and files of one shared process hand the same PostgreSQL pool to each other: a drive left running sends its
+     * statements into the next file's recording (nightly 52192403478). The fixture does not do this by default yet, so a
+     * file that launches without a scheduler of its own should state it, and prove it with `expectTaskWorkEnded`.
+     */
+    readonly endTaskDrives?: true
   }
 
 export interface ProviderHttpApplication extends Pick<
@@ -248,6 +255,51 @@ export function createProviderHttpApplication(
   return createProviderHttpApplicationFromBinding(harness.applicationBinding, input)
 }
 
+/**
+ * End the task drives of an application as its daemon's close does: refuse further claims, abort the attached drives and
+ * wait until each has given its owner row back; then wait for the admitted work, which includes the workspace finalization
+ * a drive sends after that.
+ */
+async function endTaskDrives(
+  application: Pick<DaemonApplication, 'runtime' | 'applicationWork'>,
+): Promise<void> {
+  await application.runtime.taskExecution.background.stop()
+  const work = await application.applicationWork.drain(Date.now() + 10_000)
+  if (!work.drained)
+    throw new Error(`application work did not end: ${JSON.stringify(work.inFlight)}`)
+}
+
+/**
+ * Registers a check after each case of the calling describe: no application given to the returned function has a task drive
+ * or admitted work left. The case's application must be disposed by then: by an `afterEach` registered before this one, as
+ * the scope's is, or by one of an inner describe. Kept apart from the ending itself (`endTaskDrives`), so a file that loses
+ * it turns red here, at the case that launched, instead of in whichever file follows it in the process.
+ */
+export function expectTaskWorkEnded(): <
+  T extends Pick<ProviderHttpApplication, 'taskExecution' | 'applicationWork'>,
+>(
+  application: T,
+) => T {
+  const applications: Pick<ProviderHttpApplication, 'taskExecution' | 'applicationWork'>[] = []
+  let checked = 0
+  afterEach(async () => {
+    const left: string[] = []
+    for (const { taskExecution, applicationWork } of applications.splice(0)) {
+      checked += 1
+      for (const token of taskExecution.selected.executionModule.runtimeRegistry.activeTokens())
+        left.push(`drive of task ${token.taskId}`)
+      const work = await applicationWork.drain(Date.now())
+      if (!work.drained) left.push(...Object.keys(work.inFlight))
+    }
+    expect(left, 'task work still runs after the case').toEqual([])
+  })
+  afterAll(() => expect(checked, 'no application was given to the check').toBeGreaterThan(0))
+  return (application) => {
+    applications.push(application)
+    return application
+  }
+}
+
 /** Direct fixtures register this lifetime before their database cleanup hooks. */
 export function registerProviderHttpApplicationLifetime() {
   const applications: ProviderHttpApplication[] = []
@@ -285,7 +337,12 @@ export async function createProviderHttpApplicationFromBinding(
   const dispose = (): Promise<void> => {
     disposal ??= (async () => {
       try {
-        await application?.dispose()
+        try {
+          if (input.endTaskDrives === true && application !== undefined)
+            await endTaskDrives(application)
+        } finally {
+          await application?.dispose()
+        }
       } finally {
         // RFC-711: the owner heartbeats are the application's driver lifecycle's (no process-wide reset reaches them); a
         // driver still attached when the case ends must not keep heartbeating into later cases of a pooled batch.
@@ -380,6 +437,7 @@ export async function createProviderHttpApplicationFromBinding(
       resourcePackageSkillArtifacts,
       oidcLoginFlows,
       deploymentSelections,
+      endTaskDrives: _endTaskDrives,
       ...selections
     } = input
     const standalone = deploymentSelections ?? standaloneSelections({ appHome })

@@ -23,6 +23,7 @@ import { ulid } from 'ulid'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { runGit } from '@/platform/execution/local/gitProcess'
+import { expectTaskWorkEnded } from './helpers/providerHttpApplication'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixture'
 
@@ -102,13 +103,16 @@ describeEachProviderHttpApplication(
     opencodeVersion: '1.14.25',
     dbVersion: 1,
     tempPrefix: 'aw-rfc359-read-parity-',
+    // The launched task's drive outlives its case; end it here, not in the next file of a shared process.
+    endTaskDrives: true,
   },
   (scope) => {
+    const ending = expectTaskWorkEnded()
     let app: Hono
 
     beforeEach(async () => {
       await seedTestDefaultOpencodeRuntime(scope.harness.db)
-      ;({ app } = await scope.open())
+      ;({ app } = ending(await scope.open()))
     })
 
     test('同一批 node_runs / doc_versions / clarify_rounds：两个引擎投影出同一份 node-runs', async () => {
@@ -320,14 +324,17 @@ describeEachProviderHttpApplication(
     opencodeVersion: '1.14.25',
     dbVersion: 1,
     tempPrefix: 'aw-rfc359-read3-',
+    // The launched task's drive outlives its case; end it here, not in the next file of a shared process.
+    endTaskDrives: true,
   },
   (scope) => {
+    const ending = expectTaskWorkEnded()
     let app: Hono
     const scratchDirs: string[] = []
 
     beforeEach(async () => {
       await seedTestDefaultOpencodeRuntime(scope.harness.db)
-      ;({ app } = await scope.open())
+      ;({ app } = ending(await scope.open()))
     })
 
     afterEach(() => {

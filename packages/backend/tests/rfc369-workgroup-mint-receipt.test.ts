@@ -18,6 +18,8 @@ import { composeWorkgroupHostLedgerParticipantFactory } from '@/modules/task-exe
 import type { WorkgroupHostLedgerOperation } from '@/modules/task-execution/application/ports/workgroupTurnsOperations'
 import { WORKGROUP_TURN_MEMBER_NODE_ID } from '@agent-workflow/shared'
 import { describeEachProvider } from './helpers/eachProvider'
+import { recordOwnStatements } from './helpers/ownStatements'
+import type { RecordedStatement } from './helpers/statementRecorder'
 import {
   createTaskExecutionContext,
   runWithTaskExecutionContext,
@@ -113,17 +115,19 @@ describeEachProvider('RFC-369 workgroup mint receipts under sibling writes', (ha
         }),
       )
       const operations = ['a', 'b', 'c'].map(mintOperation)
-      const recording = harness.recordStatements()
-      let receipts: Array<Awaited<ReturnType<(typeof persistences)[number]['commit']>>>
-      try {
-        receipts = await Promise.all(
-          operations.map((operation, index) =>
-            persistences[index]!.commit({ taskId, operations: [operation] }),
+      // In a shared process the PostgreSQL pool comes from the file before this one, and a task drive that file left
+      // running sends its statements through it (nightly 52192403478). So the audit below reads what the mints issued.
+      const connection = harness.recordStatements()
+      const own = await recordOwnStatements(
+        harness,
+        async () =>
+          await Promise.all(
+            operations.map((operation, index) =>
+              persistences[index]!.commit({ taskId, operations: [operation] }),
+            ),
           ),
-        )
-      } finally {
-        recording.stop()
-      }
+      ).finally(() => connection.stop())
+      const receipts = own.result
       expect(bodyRuns).toEqual([1, 1, 1])
       expect(receipts.every((receipt) => receipt.committed)).toBe(true)
       const returned = receipts.flatMap((receipt) => (receipt.committed ? receipt.mintedRuns : []))
@@ -145,7 +149,19 @@ describeEachProvider('RFC-369 workgroup mint receipts under sibling writes', (ha
       // Receipt construction must still return the minted nonce without a dedicated
       // nonce lookup (the RFC-369 regression), a task-wide scan or a sibling read.
       const mintedIds = new Set(operations.map((operation) => operation.runId))
-      const runReads = recording.selects().filter((statement) => /"node_runs"/.test(statement.sql))
+      // The audit reads the statements issued in the mints' async frame. One that left the frame is still found when the
+      // task id or a minted run id is among its bound values: each such statement on the connection must be one of the
+      // mints' own. A read that left the frame and binds neither of them escapes the audit.
+      const ownIds = new Set([taskId, ...mintedIds])
+      const naming = (statements: readonly RecordedStatement[]) =>
+        statements
+          .filter(({ values }) => values.some((value) => ownIds.has(String(value))))
+          .map(({ sql }) => sql)
+      expect(naming(own.statements)).toEqual(naming(connection.statements))
+      const runReads = own.statements.filter(({ sql }) =>
+        /^[\s(]*select\b.*"node_runs"/is.test(sql),
+      )
+      expect(runReads.length).toBeGreaterThan(0)
       for (const statement of runReads) {
         if (/ for update$/.test(statement.sql)) {
           // Read-committed providers also lock the exact minted run in the RFC-395 lock order.
@@ -209,17 +225,12 @@ describeEachProvider('RFC-369 workgroup mint receipts under sibling writes', (ha
       hostLedgerFactory,
       clarifyAskGate: { allowed: async () => false },
     })
-    const recording = harness.recordStatements()
-    try {
-      await runWithTaskExecutionContext(context, () =>
+    const own = await recordOwnStatements(harness, () =>
+      runWithTaskExecutionContext(context, () =>
         persistence.commit({ taskId, operations: [mintOperation('owned')] }),
-      )
-    } finally {
-      recording.stop()
-    }
-    const statements = recording.statements.map(({ sql }) =>
-      sql.replaceAll('"agent_workflow".', ''),
+      ),
     )
+    const statements = own.statements.map(({ sql }) => sql.replaceAll('"agent_workflow".', ''))
     const owner = statements.findIndex((sql) => sql.startsWith('update "task_execution_owners"'))
     const run = statements.findIndex((sql) => sql.startsWith('insert into "node_runs"'))
     expect(owner).toBeGreaterThanOrEqual(0)

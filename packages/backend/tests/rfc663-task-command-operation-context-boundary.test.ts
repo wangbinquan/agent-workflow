@@ -58,6 +58,7 @@ import {
   workflowFixture,
 } from './helpers/model'
 import { createEachProviderTaskExecution } from './helpers/eachProviderTaskExecution'
+import { ownershipTokenKey } from '@/modules/task-execution/domain/ownership'
 
 const SRC = join(import.meta.dir, '..', 'src')
 const ROUTES = 'modules/task-execution/inbound/http/taskRoutes.ts'
@@ -1064,7 +1065,12 @@ describeEachProvider('RFC-663 — the repo-prep branch of node retry at run time
         transport: 'http',
       }),
     ])
-    // Let the background preparation settle before the harness tears down.
-    await execution.provider.executionModule?.runtimeRegistry?.awaitReleasedSettled?.(taskId)
+    // Let the background preparation settle before the harness tears down. Its driver may still be running here, and
+    // `awaitReleasedSettled` returns at once for a running one: wait for the driver's stop itself.
+    const registry = execution.provider.executionModule.runtimeRegistry
+    const driver = registry.tokenForTask(taskId)
+    if (driver !== null)
+      await registry.awaitStopped({ token: driver, tokenKey: ownershipTokenKey(driver) })
+    expect(registry.tokenForTask(taskId)).toBeNull()
   }, 60_000)
 })
