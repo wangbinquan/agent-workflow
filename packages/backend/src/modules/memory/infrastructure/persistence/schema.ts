@@ -355,6 +355,9 @@ const memoriesDefinition = owner.table({
     fusedAt: c.epochMs('fused_at', { nullable: true }),
     fusedByUserId: c.id('fused_by_user_id', { nullable: true }),
     fusedFusionId: c.id('fused_fusion_id', { nullable: true }),
+    // The memory the distiller compared a candidate with, as the model named it. Written once and kept whatever becomes of
+    // that memory, so without a foreign key. `supersedes_id` says something else: which memory this one has replaced.
+    referenceMemoryId: c.id('reference_memory_id', { nullable: true }),
   },
   retention: {
     class: 'owner-managed-business',

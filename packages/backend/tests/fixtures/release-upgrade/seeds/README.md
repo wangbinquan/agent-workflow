@@ -26,7 +26,10 @@ their first publication.
   introduced. A native release at point N holds the seeds of 0000 through N,
   inserted in that order after its compiled head; every edge after 0000 creates
   one table, except the RFC-656 owner-metadata edges (0021–0024), which change no
-  table or row and so carry no rows. `metadata-NNNN.json` exists for each registered point (0000
+  table or row and so carry no rows, and the edges that append one column to an
+  existing table (0025, 0029, 0031): their `historyExpectations` state that whole
+  table with the new column, and 0031 also adds a row that uses it.
+  `metadata-NNNN.json` exists for each registered point (0000
   for v0.19.3, 0020 for v0.20.0).
 - `../mapping-oracle.json`: independent RFC-395 dispositions, keys and value
   projections. It covers 222 current business tables, 108 retired physical tables

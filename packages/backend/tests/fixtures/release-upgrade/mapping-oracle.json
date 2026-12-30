@@ -6364,7 +6364,18 @@
           ]
         }
       ],
-      "projections": [],
+      "projections": [
+        {
+          "sourceColumns": [],
+          "destinationTables": [
+            "memories"
+          ],
+          "rule": "RFC-746: epoch 1 has no reference_memory_id; NULL in every converted row, never derived from distill_action or supersedes_id.",
+          "targetColumns": [
+            "reference_memory_id"
+          ]
+        }
+      ],
       "conditionalNormalization": [
         "Only dangling supersedes_id/superseded_by_id are cleared with evidence; no such dangling pointers are present in these seeds."
       ],

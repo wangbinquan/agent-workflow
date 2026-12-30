@@ -6,6 +6,8 @@
 // 逻辑恢复也拒收升级前的备份。现在行桥按每个版本记录的 edge 折叠：add-index 行不变；add-table
 // 新增一张空的 KEEP 表；owner-metadata（RFC-656）行不变、只取下一版本的 owner 与表序；其余 edge 都终止桥。每一步都与下一版本自身的合同比对，
 // 不凭 edge 标签放行。
+//
+// RFC-746：`memories` 在末尾加了一列（可空，没有默认值），名单多一条；更早的备份恢复过来，这一列是空的。
 
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { beforeAll, describe, expect, test } from 'bun:test'
@@ -62,7 +64,7 @@ function withVersion(
 }
 
 describe('RFC-401 epoch-2 history row bridge', () => {
-  test('each incremental version records its reviewed edge; today they add tables, append the task purpose or correct an owner', () => {
+  test('each incremental version records its reviewed edge; today they add tables, append a column or correct an owner', () => {
     expect(history.versions[0]!.schemaEdge).toBeNull()
     // The additive bridge folds add-table / add-index / owner-metadata and defaulted tail columns. A later version
     // with another edge kind fails this line on purpose: restoring older backups and resuming
@@ -80,6 +82,7 @@ describe('RFC-401 epoch-2 history row bridge', () => {
       { kind: 'owner-metadata', tableId: 'lifecycle_repair_audit' },
       { kind: 'add-column', tableId: 'tasks', column: 'execution_purpose' },
       { kind: 'add-column', tableId: 'tasks', column: 'relaunch_source_task_id' },
+      { kind: 'add-column', tableId: 'memories', column: 'reference_memory_id' },
     ])
     expect(history.versions.length).toBeGreaterThan(1)
   })

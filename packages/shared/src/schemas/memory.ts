@@ -84,6 +84,8 @@ export const MemorySchema = z
     sourceTaskId: z.string().nullable(),
     distillJobId: z.string().nullable(),
     distillAction: DistillActionSchema.nullable(),
+    /** The existing memory the distiller compared this candidate with. It stays when that memory is changed or deleted. */
+    referenceMemoryId: z.string().nullable().optional(),
     supersedesId: z.string().nullable(),
     supersededById: z.string().nullable(),
     approvedByUserId: z.string().nullable(),

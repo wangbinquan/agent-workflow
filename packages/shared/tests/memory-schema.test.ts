@@ -11,6 +11,7 @@ import {
   MemoryScopeSchema,
   MemorySourceKindSchema,
   MemoryStatusSchema,
+  MemorySummarySchema,
   DistillActionSchema,
   DISTILL_SOURCE_CONFIG_KEY,
   DISTILL_SOURCE_KINDS,
@@ -164,6 +165,19 @@ describe('MemorySchema', () => {
     })
     expect(m.sourceEventId).toBeNull()
     expect(m.approvedAt).toBeNull()
+  })
+
+  // RFC-746: the memory the distiller compared a candidate with. A server of an earlier version does not send it, and a page
+  // that refused its answer would show no candidate at all.
+  test('the reference of a candidate is an id, null or missing; the short list format does not carry it', () => {
+    for (const referenceMemoryId of ['01JZZZ', null])
+      expect(MemorySchema.parse({ ...VALID_MEMORY, referenceMemoryId }).referenceMemoryId).toBe(
+        referenceMemoryId,
+      )
+    expect(MemorySchema.parse(VALID_MEMORY).referenceMemoryId).toBeUndefined()
+    expect(
+      MemorySummarySchema.parse({ ...VALID_MEMORY, referenceMemoryId: '01JZZZ' }),
+    ).not.toHaveProperty('referenceMemoryId')
   })
 })
 

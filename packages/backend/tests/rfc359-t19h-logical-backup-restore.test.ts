@@ -10,6 +10,9 @@
 // RFC-715: the two real PostgreSQL restores run through the restore operation (the provider-restore wrapper is gone):
 // a cold restore into an emptied database from a new home, which installs a NEW generation id (`dbg_restore_<h>`) and
 // leaves the backup's own generation retired lineage — the generation id of the live installation is never reused.
+//
+// RFC-746: the backup also holds a memory. Its table has grown the reference to the compared memory since the root version;
+// a restored memory must be there, whole, with that column empty.
 import { persistenceHead, persistenceHistory } from '@/bootstrap/persistenceHead'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { EPOCH2_META_TABLES } from '@/modules/system-operations/composition/schema'
@@ -173,6 +176,12 @@ async function nativeArtifact(
       nodeId: 'n',
       status: taskState,
     })
+    // Only columns that both versions have.
+    sqlite
+      .query(
+        "INSERT INTO memories (id,scope_type,scope_id,title,body_md,tags,status,source_kind,approved_at,created_at,version) VALUES ('t19h-old-memory','global',NULL,'Kept memory','body','[]','approved','manual',42,41,1)",
+      )
+      .run()
     sqlite
       .query(
         "INSERT INTO aw_meta_migration_archives (run_id,archive_ref,unit_id,kind,source_table,format,rows,byte_size,bytes) VALUES ('converted-run','code-artifact','unit','retired-table','code_artifacts','raw-chunk@1',1,3,?)",
@@ -374,6 +383,17 @@ describe('RFC-359 T19h epoch-2 logical backup restore protocol', () => {
     expect(task.chunk.payload.schemaDigest).toBe(history.head.contract.digest)
     expect(task.chunk.payload.operationId).toBe(restoreOperation)
     expect(task.chunk.payload.rows).toEqual(original.payload.rows)
+    const memory = receiver.chunks.find((item) => item.table.id === 'memories')!
+    const oldMemory = history.versions[0]!.contract.tables.find((table) => table.id === 'memories')!
+    const currentMemory = history.head.contract.tables.find((table) => table.id === 'memories')!
+    expect(currentMemory.columns.slice(oldMemory.columns.length).map((c) => c.name)).toEqual([
+      'reference_memory_id',
+    ])
+    expect(memory.table).toEqual({ ...currentMemory, columns: oldMemory.columns })
+    expect(memory.chunk.payload.rows).toEqual(
+      fixture.preservedArchive.readChunk(oldMemory, 0).payload.rows,
+    )
+    expect(decodeLogicalRow(memory.table, memory.chunk.payload.rows[0]!).id).toBe('t19h-old-memory')
     const definition = receiver.chunks.find((item) => item.table.id === 'task_definitions')!
     expect(decodeLogicalRow(definition.table, definition.chunk.payload.rows[0]!).inputs).toBe(
       opaqueInputs,
@@ -813,6 +833,18 @@ describe('RFC-359 T19h selected provider restore mechanisms', () => {
             id: 't19h-restored-task',
             execution_purpose: 'production',
             relaunch_source_task_id: null,
+          },
+        ])
+        expect(
+          await pool.unsafe(
+            'SELECT id, title, status, reference_memory_id FROM agent_workflow.memories',
+          ),
+        ).toEqual([
+          {
+            id: 't19h-old-memory',
+            title: 'Kept memory',
+            status: 'approved',
+            reference_memory_id: null,
           },
         ])
         for (const table of added)

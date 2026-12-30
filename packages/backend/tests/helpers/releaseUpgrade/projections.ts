@@ -922,6 +922,13 @@ export function checkProjections(
     case 'node_run_seq_allocations':
       one(target, 'node_run_seq_allocations', { seq: source.seq })
       return
+    case 'memories':
+      equal(
+        one(target, 'memories', { id: source.id }).reference_memory_id,
+        null,
+        'S3 a memory from epoch 1 names no memory it was compared with',
+      )
+      return
     case 'workflows': {
       const definition = parse(source.definition) as Row
       const expected: Row[] = []

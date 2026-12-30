@@ -451,7 +451,9 @@ function tidy(value: unknown): unknown {
   return value
 }
 
-const serializeRow = (row: unknown): string => cloneJson(row)
+/** An empty `memories.reference_memory_id` (RFC-746) is left out, so the recordings need not know the column. A filled one shows. */
+const serializeRow = (row: unknown): string =>
+  cloneJson(row).replace(/,"reference_memory_id":null}$/, '}')
 function treeOf(root: string): Record<string, string> {
   const out: Record<string, string> = {}
   const walk = (path: string): void => {

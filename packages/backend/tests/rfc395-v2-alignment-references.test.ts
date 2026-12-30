@@ -1,3 +1,5 @@
+// RFC-746: `memories` has a column that epoch 1 does not know, so the expected memories now name it, empty. A converter that
+// leaves it out sets every memory aside, and the supersession case below then finds none.
 import { expect, test } from 'bun:test'
 import { describeV2Providers, fixtureLookup } from './helpers/rfc395V2Harness'
 import { V2MemorySink } from './helpers/rfc395V2MemorySink'
@@ -118,6 +120,7 @@ describeV2Providers(
               ? null
               : original.supersedes_id!,
             superseded_by_id: original.id === 'both' ? null : original.superseded_by_id!,
+            reference_memory_id: null,
           })
         const decisions = [...sink.units.values()].flatMap((unit) => unit.dispositions)
         expect(decisions).toHaveLength(2)

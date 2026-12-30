@@ -120,6 +120,7 @@ function rowToMemory(row: MemoryRow): Memory {
     sourceTaskId: row.sourceTaskId,
     distillJobId: row.distillJobId,
     distillAction: row.distillAction,
+    referenceMemoryId: row.referenceMemoryId,
     supersedesId: row.supersedesId,
     supersededById: row.supersededById,
     approvedByUserId: row.approvedByUserId,

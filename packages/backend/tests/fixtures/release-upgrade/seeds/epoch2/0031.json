@@ -1,0 +1,92 @@
+{
+  "formatVersion": 1,
+  "epoch": 2,
+  "after": "0031_rfc746_memory_reference",
+  "provenance": {
+    "kind": "curated",
+    "sources": [
+      "design/RFC-746-five-behaviours-that-do-what-they-say/design.md"
+    ],
+    "note": "The one memory authored in seed 0000 predates the reference and keeps every value; the new column is null and is never filled in afterwards. An installation of this version may also hold a candidate that names the memory it was compared with. No generation, converter or query was used to author values."
+  },
+  "rows": [
+    {
+      "table": "memories",
+      "values": {
+        "id": "01K39800RFC746000000000001",
+        "scope_type": "global",
+        "scope_id": null,
+        "title": "Keep upgrade receipts and the plan",
+        "body_md": "Retain the original review document, its decision and the plan it was taken from.",
+        "tags": "[\"upgrade\"]",
+        "status": "candidate",
+        "source_kind": "feedback",
+        "source_event_id": "01K3980000C0A49CF8CB69E3D3",
+        "source_task_id": "01K3980000085154084C742759",
+        "distill_job_id": "01K39800007C1CFF75EDD47936",
+        "distill_action": "update_of",
+        "supersedes_id": null,
+        "superseded_by_id": null,
+        "approved_by_user_id": null,
+        "approved_at": null,
+        "created_at": 1778459560000,
+        "version": 1,
+        "fused_into_skill": null,
+        "fused_into_skill_id": null,
+        "fused_into_skill_version": null,
+        "fused_at": null,
+        "fused_by_user_id": null,
+        "fused_fusion_id": null,
+        "reference_memory_id": "01K398000075C374CB4CF3CB2D"
+      },
+      "expect": {
+        "api": [
+          {
+            "path": "/api/memories/01K39800RFC746000000000001",
+            "at": "/memory",
+            "equals": {
+              "/id": "01K39800RFC746000000000001",
+              "/status": "candidate",
+              "/referenceMemoryId": "01K398000075C374CB4CF3CB2D"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "historyExpectations": [
+    {
+      "table": "memories",
+      "rows": [
+        {
+          "id": "01K398000075C374CB4CF3CB2D",
+          "scope_type": "global",
+          "scope_id": null,
+          "title": "Keep upgrade receipts",
+          "body_md": "Retain the original review document and its decision.",
+          "tags": "[\"upgrade\"]",
+          "status": "approved",
+          "source_kind": "manual",
+          "source_event_id": null,
+          "source_task_id": null,
+          "distill_job_id": null,
+          "distill_action": null,
+          "supersedes_id": null,
+          "superseded_by_id": null,
+          "approved_by_user_id": "01K39800007DFB4CF67742CB06",
+          "approved_at": 1778459560000,
+          "created_at": 1778459500000,
+          "version": 1,
+          "fused_into_skill": null,
+          "fused_into_skill_id": null,
+          "fused_into_skill_version": null,
+          "fused_at": null,
+          "fused_by_user_id": null,
+          "fused_fusion_id": null,
+          "reference_memory_id": null
+        }
+      ]
+    }
+  ],
+  "content": []
+}

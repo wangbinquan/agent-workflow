@@ -270,6 +270,8 @@ export const MIGRATION_TIER_PATTERNS: readonly RegExp[] = Object.freeze([
   /^packages\/backend\/tests\/rfc370-v3-hosted-write-window\.integration\.test\.ts$/,
   /^packages\/backend\/tests\/rfc374-node-run-seq-migration\.test\.ts$/,
   /^packages\/backend\/tests\/rfc602-code-history-index-upgrade\.test\.ts$/,
+  // RFC-746: the step that adds the memory reference, and the conversion of older databases, on both engines.
+  /^packages\/backend\/tests\/rfc746-memory-reference-upgrade\.test\.ts$/,
   /^packages\/backend\/tests\/epoch1-permission-text-backup\.test\.ts$/,
   /^packages\/backend\/tests\/skill-identity-migration\.test\.ts$/,
   /^packages\/backend\/tests\/skill-legacy-op-upgrade\.test\.ts$/,

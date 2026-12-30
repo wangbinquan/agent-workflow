@@ -1,6 +1,7 @@
 import { canonicalSchemaJson } from '@/platform/persistence/schema/canonical'
 import { integrationInput, convertIntegration } from './helpers/model/mixedIntegration'
 // RFC-395 V2-core C: full dormant assembly over a mixed real frozen database, both providers.
+// RFC-746: memories left the list of rows that arrive exactly as they were; they arrive with one more column, empty.
 import { expect, test } from 'bun:test'
 import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { SPACE_KINDS } from '@agent-workflow/shared'
@@ -133,7 +134,6 @@ describeV2Providers(
           'maintenance_state',
           'users',
           'task_collaborators',
-          'memories',
           'repo_group_nodes',
           'development_missions',
           'intent_turn_events',
@@ -143,6 +143,9 @@ describeV2Providers(
           expect(sink.rows(table)).toEqual(
             expect.arrayContaining(sourceRows.get(table)!.map((row) => row.values)),
           )
+        expect(sink.rows('memories')).toEqual(
+          sourceRows.get('memories')!.map((row) => ({ ...row.values, reference_memory_id: null })),
+        )
         const intentJournal = sink.rows('intent_apply_journal')[0]!
         expect(intentJournal).toMatchObject({
           id: 'intent-apply',

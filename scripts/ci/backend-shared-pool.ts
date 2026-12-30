@@ -4065,7 +4065,7 @@ export const SQLITE_LOOPBACK_HTTP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc739-switch-platform.test.ts',
 ] as const)
 
-/** RFC-696 T2a / RFC-700 T2a: AST-verified migration PG V1/R2/V2/V3/626 shared batch pool (114 files). */
+/** RFC-696 T2a / RFC-700 T2a: AST-verified migration PG V1/R2/V2/V3/626 shared batch pool (115 files). */
 export const MIGRATION_PG_V2_V3_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/epoch1-permission-text-backup.test.ts',
   'packages/backend/tests/fusion-provenance-repair.test.ts',
@@ -4179,6 +4179,7 @@ export const MIGRATION_PG_V2_V3_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc626-trace-resolutions.test.ts',
   'packages/backend/tests/rfc626-validation-reconciliation.test.ts',
   'packages/backend/tests/rfc637-meta-store-scan.test.ts',
+  'packages/backend/tests/rfc746-memory-reference-upgrade.test.ts',
   'packages/backend/tests/skill-identity-migration.test.ts',
   'packages/backend/tests/skill-legacy-op-upgrade.test.ts',
 ] as const)
