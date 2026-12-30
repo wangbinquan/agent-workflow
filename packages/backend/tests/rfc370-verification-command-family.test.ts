@@ -2,6 +2,8 @@ import { expectDeploymentSelection } from './helpers/deploymentSelectionSource'
 import { readDaemonGraphSource } from './helpers/daemonGraphSource'
 // RFC-370: the same verification policy drives selected command/evidence owners.
 // Opaque fixtures exercise real DA persistence; they are not CS acceptance.
+// RFC-748: the result of a step whose program is not there says so in a field of its own. The digest of the receipt stays
+// what it was: the other fields already tell such a step from any other.
 import { describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -250,6 +252,7 @@ describe('RFC-370 selected verification command policy', () => {
             ok: false,
             exitCode: null,
             timedOut: false,
+            notStarted: 'missing',
             durationMs: 0,
             outputTailRef: null,
             evidenceFiles: [],

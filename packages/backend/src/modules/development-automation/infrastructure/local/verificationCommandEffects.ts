@@ -8,6 +8,8 @@ import {
   reapDetachedGroup,
 } from '@/platform/execution/local/process'
 import { runManagedProcess } from '@/platform/execution/local/managedProcess'
+import { explainSpawnEnoent } from '@/platform/execution/local/spawnDiagnostics'
+import { programCannotStart } from '../../domain/verificationProfile'
 import { readVerificationEnvironment } from './verificationEnvironment'
 import type { EvidenceArtifactPort } from '../../application/ports/evidenceArtifacts'
 import type {
@@ -135,27 +137,51 @@ export function createLocalVerificationCommandEffects(deps: {
       const outDir = mkdtempSync(join(tmpdir(), 'aw-verify-out-'))
       const stdoutFile = join(outDir, 'stdout.log')
       const stderrFile = join(outDir, 'stderr.log')
-      const proc = Bun.spawn({
-        ...platformSpawnOptionsForHost(),
-        cmd: [...resolved.argv],
-        cwd: workspacePath,
-        stdin: 'ignore',
-        stdout: Bun.file(stdoutFile),
-        stderr: Bun.file(stderrFile),
-        // RFC-317 T35（EK-01）—— 自成进程组。
-        //
-        // 这里跑的是 build / test 程序：npm、bun、cargo——它们**存在的意义就是 fork 子进程**。
-        // 不 detached 时，下面那条杀链只能杀到直接子进程，孙进程会活下来；而本函数随后
-        // `rmSync(outDir)`、调用方紧接着丢弃 workspace——一个还在往里写文件的幸存孙进程，
-        // 正是 managedProcess 里那句注释说的 "Without it a fork()ed grandchild survives
-        // every kill we send"。
-        //
-        // RFC-396：Windows 不开 detached，与平台内核同一判据（detachedProcessGroup）。
-        // Windows/Bun 1.4.3 的编译调用器经 `.cmd` 跑 profile 时，detached 让 Bun.file 收到
-        // 0 字节 stdout（同一夹具不 detached 时完整收到 198 字节证明），回执于是只剩退出码；
-        // Windows 的整树清理本来就走 killProcessTree 的 Job Object / taskkill 分支。
-        detached: detachedProcessGroup(),
-      })
+      const keepLog = async (bytes: Uint8Array) => {
+        const file = join(outDir, 'output.log')
+        writeFileSync(file, bytes)
+        return (await deps.evidence.putBlobFromFile(file)).sha256
+      }
+      let proc: Pick<Bun.Subprocess, 'pid' | 'exited'>
+      try {
+        proc = Bun.spawn({
+          ...platformSpawnOptionsForHost(),
+          cmd: [...resolved.argv],
+          cwd: workspacePath,
+          stdin: 'ignore',
+          stdout: Bun.file(stdoutFile),
+          stderr: Bun.file(stderrFile),
+          // RFC-317 T35（EK-01）—— 自成进程组。
+          //
+          // 这里跑的是 build / test 程序：npm、bun、cargo——它们**存在的意义就是 fork 子进程**。
+          // 不 detached 时，下面那条杀链只能杀到直接子进程，孙进程会活下来；而本函数随后
+          // `rmSync(outDir)`、调用方紧接着丢弃 workspace——一个还在往里写文件的幸存孙进程，
+          // 正是 managedProcess 里那句注释说的 "Without it a fork()ed grandchild survives
+          // every kill we send"。
+          //
+          // RFC-396：Windows 不开 detached，与平台内核同一判据（detachedProcessGroup）。
+          // Windows/Bun 1.4.3 的编译调用器经 `.cmd` 跑 profile 时，detached 让 Bun.file 收到
+          // 0 字节 stdout（同一夹具不 detached 时完整收到 198 字节证明），回执于是只剩退出码；
+          // Windows 的整树清理本来就走 killProcessTree 的 Job Object / taskkill 分支。
+          detached: detachedProcessGroup(),
+        })
+      } catch (error) {
+        try {
+          // The system names the program even when the folder it should have run in is what is missing.
+          const startError = explainSpawnEnoent(
+            error instanceof Error ? error.message : String(error),
+            { argv0: resolved.argv[0], cwd: workspacePath },
+          )
+          if (!programCannotStart(startError)) throw error
+          return {
+            exitCode: null,
+            timedOut: false,
+            outputTailRef: await keepLog(Buffer.from(startError)),
+          }
+        } finally {
+          rmSync(outDir, { recursive: true, force: true })
+        }
+      }
       let timedOut = false
       const killer = setTimeout(() => {
         timedOut = true
@@ -189,9 +215,7 @@ export function createLocalVerificationCommandEffects(deps: {
             combined.set(t, offset)
             offset += t.byteLength
           }
-          const file = join(outDir, 'output.log')
-          writeFileSync(file, combined)
-          outputTailRef = (await deps.evidence.putBlobFromFile(file)).sha256
+          outputTailRef = await keepLog(combined)
         }
       } finally {
         rmSync(outDir, { recursive: true, force: true })

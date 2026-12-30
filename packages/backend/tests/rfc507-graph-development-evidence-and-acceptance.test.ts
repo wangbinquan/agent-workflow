@@ -2,6 +2,7 @@
 //
 // 行为（端口用内存替身）：材料核对、目标分支与续作基线、档案摘要表、验收的拒绝与幂等、当前证据目标的清理、请求验证与档案列表。
 // 位置与组合文件的形状由一般规则管（rfc515-composition-assembly-only、RFC-376 的分层门）。
+// RFC-748：证据的回答多一块 `repair`；请求重新验证之前，先问有没有已经受理的实现请求。两样的内容由 rfc748-repair-requests 管。
 import { describe, expect, test } from 'bun:test'
 
 import { canonicalJson, type GraphEvidenceBinding } from '@agent-workflow/shared'
@@ -65,9 +66,11 @@ function execution(overrides: Partial<GraphDesignExecutionDependencies> = {}) {
 }
 
 const verificationRecord = (treeOid = TREE) => ({
+  id: 'verification:round-2',
   kind: 'verification',
   status: 'completed',
   createdAt: 3,
+  updatedAt: 3,
   payloadJson: JSON.stringify({
     basisId: 'basis-1',
     basisDigest: BASIS_DIGEST,
@@ -182,6 +185,12 @@ function acceptanceHarness(
     verification: {
       environment: async () =>
         options.environment ? options.environment() : { digest: ENVIRONMENT },
+    },
+    repairs: {
+      state: async () => null,
+      assertNoneRequested: async (id: string) => {
+        calls.push(`implementation asked for? ${id}`)
+      },
     },
     continuationWorkspace: async () => (options.continuation ? options.continuation() : null),
     workspaceState: async () => ({
@@ -301,6 +310,7 @@ describe('RFC-507 ④ 迁出的用例行为不变', () => {
     expect(await fresh.acceptance.evidence('design-1')).toEqual({
       items: ['projected'],
       candidate: null,
+      repair: null,
     } as never)
     expect(fresh.target()).toEqual({
       basisDigest: null,
@@ -422,6 +432,7 @@ describe('RFC-507 ④ 迁出的用例行为不变', () => {
       },
     })
     expect(calls).toEqual([
+      'implementation asked for? design-1',
       `put request.json=${canonicalJson({ requestId: 'req-1', designId: 'design-1' })}`,
       'work verification',
     ])

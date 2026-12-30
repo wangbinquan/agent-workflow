@@ -15,9 +15,32 @@ export interface GraphCaseSnapshot {
   readonly delivery?: { mergeRequest: boolean; pipeline: boolean }
   readonly editableClarify: { readonly taskId: string; readonly roundId: string } | null
 }
+/** What the Case did, does and still has waiting. */
+export interface GraphCaseWork {
+  readonly state: GraphCaseSnapshot['state']
+  /** When the Case's own time limit ends; from then on it takes no further step. */
+  readonly expiresAt: number | null
+  /** Whether somebody limited the time or the tokens of this Case. */
+  readonly limited: boolean
+  /** Every request and event it ever received, the settled ones included. */
+  readonly inbox: readonly {
+    readonly eventId: string
+    readonly eventTypeId: string
+    readonly state: string
+  }[]
+  /** Newest first, a running one included. */
+  readonly rounds: readonly {
+    readonly id: string
+    readonly workItemRef: string
+    readonly state: string
+    readonly createdAt: number
+  }[]
+  readonly contexts: readonly { readonly typeId: string; readonly stateJson: string }[]
+}
 /** Case remains the only business work owner. Requests use its existing event intake. */
 export interface GraphDesignCasePort {
   inspect(caseId: string): Promise<GraphCaseSnapshot>
+  work(caseId: string): Promise<GraphCaseWork>
   requestWork(input: {
     readonly caseId: string
     readonly requestId: string

@@ -96,6 +96,7 @@ export const FULL_SHARED_FIXTURE_AFFINITY_GROUPS: readonly (readonly string[])[]
   Object.freeze([
     'e2e/rfc396-graph-development-diagrams.spec.ts',
     'e2e/rfc396-graph-development-recovery.spec.ts',
+    'e2e/rfc748-graph-verification-repair.spec.ts',
   ] as const),
   Object.freeze([
     'e2e/intent-apply-mode.spec.ts',

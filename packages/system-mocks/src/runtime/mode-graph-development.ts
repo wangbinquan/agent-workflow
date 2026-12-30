@@ -1,5 +1,5 @@
 // Deterministic protocol fixture, not model-quality evidence. All product state remains real.
-import { readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, readFileSync, writeFileSync } from 'node:fs'
 import { run as runBasic } from './mode-basic'
 import { readScenarioAnswers } from './mindmapDesignScenario'
 import {
@@ -206,6 +206,63 @@ function proposed(input: ObjectValue, additional: boolean) {
     ],
   }
 }
+/** RFC-748: work whose first version fails its own check. Only the files a repair is given say what is wrong with it. */
+function workThatFailsItsCheck(prompt: string): ObjectValue {
+  const folder = prompt.match(/`(\.agent-workflow\/[^`]+\/verification)\/failure\.json`/)?.[1]
+  if (folder === undefined) {
+    const files = {
+      'graph-result.cjs': "exports.result = () => 'drafted'\n",
+      'graph-result.test.cjs': [
+        '// graph-result-test',
+        "const { result } = require('./graph-result.cjs')",
+        "const expected = 'implemented'",
+        'console.log(`graph-result-test: expected ${expected}, got ${result()}`)',
+        'process.exitCode = result() === expected ? 0 : 3',
+        '',
+      ].join('\n'),
+      'graph-notes.md': 'Written by the first round\n',
+      verify: "#!/usr/bin/env node\nrequire('./graph-result.test.cjs')\n",
+      'verify.cmd': '@echo off\r\nnode "%~dp0graph-result.test.cjs"\r\nexit /b %ERRORLEVEL%\r\n',
+    }
+    for (const [path, content] of Object.entries(files)) writeFileSync(path, content)
+    chmodSync('verify', 0o755)
+    return {
+      traceProposals: [
+        {
+          elementId: 'requirement',
+          obligationId: 'acceptance',
+          path: 'graph-result.cjs',
+          symbol: 'result',
+          testRef: 'graph-result.test.cjs#graph-result-test',
+          reason: 'The result and its test',
+        },
+      ],
+      testRefs: ['graph-result.test.cjs#graph-result-test'],
+      limitations: [],
+      deliveryContent: {
+        commitMessage: 'Draft the graph result',
+        title: 'Drafted graph result',
+        description: 'Not yet what the check expects',
+      },
+    }
+  }
+  const given = (path: string) => readFileSync(`${folder}/${path}`, 'utf8')
+  const { failures, report } = JSON.parse(given('failure.json')) as {
+    failures: { evidenceFiles: string[] }[]
+    report: string
+  }
+  const expected = given(failures[0]!.evidenceFiles[0]!).match(/expected (\w+)/)?.[1]
+  if (expected === undefined) throw new Error('graph fixture failure log says nothing')
+  writeFileSync('graph-result.cjs', `exports.result = () => '${expected}'\n`)
+  return {
+    ...(JSON.parse(given(report)) as ObjectValue),
+    deliveryContent: {
+      commitMessage: 'Implement the graph result',
+      title: 'Implemented graph result',
+      description: 'The result, its test and its notes',
+    },
+  }
+}
 export function run(argv: readonly string[]) {
   const call = parseInvocation(argv, 'stub-graph-development')
   if (call.kind === 'version') {
@@ -245,6 +302,12 @@ export function run(argv: readonly string[]) {
     return
   }
   if (materials.basis) {
+    const { goals } = (materials.basis as { document: { goals: string[] } }).document
+    if (goals[0]?.startsWith('Repair:')) {
+      const report = { summary: 'Checked work', result: workThatFailsItsCheck(prompt) }
+      emitTextEvent(envelope(open.output, [['agent-result', JSON.stringify(report)]]))
+      return
+    }
     writeFileSync('graph-result.js', 'export const result = () => "implemented";\n')
     writeFileSync(
       'graph-result.test.js',

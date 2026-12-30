@@ -26,6 +26,7 @@ import { emptyGraphCare, readGraphCare } from './careHistory'
 import type { GraphDesignCommands, GraphDesignDependencies } from './designCommands'
 import type { createGraphEvidenceAcceptance } from './evidenceAcceptance'
 import { latestGraphMrHandoff } from './mrCare'
+import { completedVerifications } from './verificationRecords'
 
 export function createGraphAcceptanceReview(
   deps: GraphDesignDependencies & {
@@ -51,16 +52,8 @@ export function createGraphAcceptanceReview(
       (source.id === id && source.revision >= document.revision)
     )
       throw new ValidationError('graph-source-not-previous', '请选择同仓库中已存在的历史设计版本')
-    const verifications = (await store.records(source.id))
-      .filter((r) => r.kind === 'verification' && r.status === 'completed')
-      .sort((a, b) => b.createdAt - a.createdAt)
     let tree: string | null = null
-    for (const record of verifications) {
-      const verified = JSON.parse(record.payloadJson) as {
-        basisId: string
-        basisDigest: string
-        candidate: { treeOid: string }
-      }
+    for (const verified of completedVerifications(await store.records(source.id))) {
       const frozen = await commands.basis(source.id, verified.basisId).catch(() => null)
       if (
         frozen?.basis.designRef.revision === source.revision &&

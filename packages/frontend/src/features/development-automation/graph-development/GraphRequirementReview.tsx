@@ -1,5 +1,6 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import type {
   GraphAcceptanceReview,
   GraphObservationRequest,
@@ -33,6 +34,9 @@ interface Props extends ReviewControls {
   onBasis: (id: string | null) => void
   onVerify: () => void
   canVerify: boolean
+  verifyDisabled: boolean
+  /** What the verification lacked, with the way to have it repaired. */
+  failure: ReactNode
   onEdit: (id: string) => void
   onRead: () => void
   actions: { open: (id: string) => void; accept: (id: string) => void; showHistory: () => void }
@@ -173,6 +177,7 @@ function Outcome({ item, zh }: { item: GraphReviewItem; zh: boolean }) {
 
 export function GraphRequirementReview(props: Props) {
   const { zh, review, target, bases, compare, onCompare, canEdit, canRecord, busy, actions } = props
+  const { t } = useTranslation()
   const [onlyChanged, setOnlyChanged] = useState(false)
   const [gaps, setGaps] = useState(false)
   const [selection, setSelection] = useState<{ id: string; item?: string; label: string } | null>(
@@ -335,17 +340,18 @@ export function GraphRequirementReview(props: Props) {
                 : 'Could not read the basis used for implementation. Refresh to try again.'}
         </NoticeBanner>
       )}
-      {verification?.state === 'ready' && verification.outcome !== 'passed' && (
-        <NoticeBanner tone="warning">
-          {verification.outcome === 'blocked'
-            ? zh
-              ? '整次候选验证尚未通过，请查看限制和缺口。补证后需重新验证。'
-              : 'Candidate verification is blocked. Check the gaps and verify again after adding evidence.'
-            : zh
-              ? '本次实现还没有验证结果。'
-              : 'This implementation has no verification result yet.'}
-        </NoticeBanner>
-      )}
+      {verification?.state === 'ready' &&
+        // Work that gave no candidate has failed even while the candidate before it still counts as passed.
+        (props.failure ??
+          (verification.outcome !== 'passed' && (
+            <NoticeBanner tone="warning">
+              {verification.outcome === 'blocked'
+                ? t('graphRepair.notice.incomplete')
+                : zh
+                  ? '本次实现还没有验证结果。'
+                  : 'This implementation has no verification result yet.'}
+            </NoticeBanner>
+          )))}
       {review.verificationGaps.length > 0 && (
         <details>
           <summary>
@@ -750,7 +756,7 @@ export function GraphRequirementReview(props: Props) {
                       <button
                         type="button"
                         className="btn"
-                        disabled={busy}
+                        disabled={busy || props.verifyDisabled}
                         onClick={props.onVerify}
                       >
                         {zh ? '验证本次候选' : 'Verify this candidate'}

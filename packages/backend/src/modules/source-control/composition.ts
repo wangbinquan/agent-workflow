@@ -17,6 +17,7 @@ import {
   resolveEmployeeWorkspaceBaseline,
   requireEmployeeCaseWorkspaceOperations,
   restoreEmployeeCaseWorkspace,
+  settleEmployeeCaseWorkspace,
 } from './application/employeeCaseWorkspace'
 import {
   isEmployeeCaseWorkspaceOperationHost,
@@ -182,6 +183,7 @@ export function bindEmployeeCaseWorkspaceParticipant(input: {
   return {
     materialize: (request) => scene(materializeEmployeeCaseWorkspace(request, effects)),
     rematerialize: (request) => scene(rematerializeEmployeeCaseWorkspace(request, effects)),
+    settle: (request) => settleEmployeeCaseWorkspace(request, effects),
     fetchRemoteHead: (request) =>
       fetchEmployeeWorkspaceRemoteHead(
         { ...request, publicationTransport: input.publicationTransport },

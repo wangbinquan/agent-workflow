@@ -76,3 +76,12 @@ export function validateVerificationProfileForPublish(
 export function verificationProfileContentDigest(content: VerificationProfileContent): string {
   return canonicalDigest(content)
 }
+
+/**
+ * Whether a program that was found and could not be started has only itself to blame: no permission to run, a wrong
+ * format, an interpreter that is not there. A machine that is short of processes, files or memory and a folder that is
+ * gone say nothing about the program, and another attempt can succeed.
+ */
+export function programCannotStart(startError: string): boolean {
+  return !/^(?:EAGAIN|EMFILE|ENFILE|ENOMEM)\b|working directory does not exist: /.test(startError)
+}

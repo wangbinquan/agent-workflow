@@ -24,6 +24,7 @@ async function runStep(
       ok: false,
       exitCode: null,
       timedOut: false,
+      notStarted: 'missing',
       durationMs: 0,
       outputTailRef: null,
       evidenceFiles: [],
@@ -35,6 +36,19 @@ async function runStep(
     workspaceRef: workspacePath,
     step,
   })
+
+  if (exitCode === null) {
+    return {
+      stepId: step.stepId,
+      ok: false,
+      exitCode,
+      timedOut,
+      notStarted: 'failed',
+      durationMs: Date.now() - started,
+      outputTailRef,
+      evidenceFiles: [],
+    }
+  }
 
   const evidenceFiles: VerificationStepResult['evidenceFiles'][number][] = []
   for (const selector of step.evidenceSelectors) {

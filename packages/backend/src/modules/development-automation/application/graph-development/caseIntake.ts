@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { GraphHumanInputFacts, GraphRequestObservation } from '../ports/graphHostFacts'
+import { ConflictError } from '@/platform/errors/domainErrors'
 import { GRAPH_EVENT_SOURCE, GRAPH_CONTEXT_TYPE } from './employeeType'
 import { GraphEmployeeContextSchema } from './employeeCodec'
 import type { GraphDesignCasePort } from '../ports/graphDesignExecution'
@@ -13,8 +14,11 @@ const projectionSchema = z
         employeeRef: z.object({ id: z.string() }).passthrough(),
         state: z.enum(['active', 'waiting', 'blocked', 'terminal']),
         currentWorkItemRef: z.string().nullable(),
+        maxDurationMs: z.number().nullable(),
+        maxTotalTokens: z.number().nullable(),
       })
       .passthrough(),
+    expiresAt: z.number().nullable(),
     contexts: z.array(z.object({ typeId: z.string(), stateJson: z.string() }).passthrough()),
     capabilityActivation: z
       .object({ exactAdapterBindings: z.array(z.object({ laneId: z.string() }).passthrough()) })
@@ -23,8 +27,29 @@ const projectionSchema = z
       .object({ executionRef: z.string().nullable(), workItemRef: z.string() })
       .passthrough()
       .nullish(),
+    inbox: z.array(
+      z
+        .object({
+          eventId: z.string(),
+          eventTypeRef: z.object({ id: z.string() }).passthrough(),
+          state: z.string(),
+        })
+        .passthrough(),
+    ),
+    rounds: z.array(
+      z
+        .object({
+          id: z.string(),
+          workItemRef: z.string(),
+          state: z.string(),
+          createdAt: z.number(),
+        })
+        .passthrough(),
+    ),
   })
   .passthrough()
+export const caseFinished = () => new ConflictError('graph-case-terminal', '任务已经结束。')
+
 export function createGraphCaseIntake(input: {
   readCase(caseId: string): Promise<{ projectionJson: string }>
   owner(caseId: string): Promise<{ ownerUserId: string | null } | null>
@@ -71,9 +96,29 @@ export function createGraphCaseIntake(input: {
         editableClarify: open ? { taskId: open.taskId, roundId: open.id } : null,
       }
     },
+    async work(caseId) {
+      const value = await projection(caseId)
+      return {
+        state: value.case.state,
+        expiresAt: value.expiresAt,
+        limited: value.case.maxDurationMs !== null || value.case.maxTotalTokens !== null,
+        inbox: value.inbox.map((entry) => ({
+          eventId: entry.eventId,
+          eventTypeId: entry.eventTypeRef.id,
+          state: entry.state,
+        })),
+        rounds: value.rounds.map(({ id, workItemRef, state, createdAt }) => ({
+          id,
+          workItemRef,
+          state,
+          createdAt,
+        })),
+        contexts: value.contexts.map(({ typeId, stateJson }) => ({ typeId, stateJson })),
+      }
+    },
     async requestWork(request) {
       const value = await projection(request.caseId)
-      if (value.case.state === 'terminal') throw new Error('graph-case-terminal')
+      if (value.case.state === 'terminal') throw caseFinished()
       if (
         request.withdrawReview &&
         value.activeRound?.workItemRef === 'review-design' &&

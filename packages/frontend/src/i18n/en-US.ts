@@ -11,10 +11,12 @@ import { executionEn } from './execution'
 import { failingJobsEn } from './failingJobs'
 import { hostedEventsEn } from './hostedEvents'
 import { hostedBackupEn } from './hostedBackup'
+import { graphRepairEn } from './graphRepair'
 
 export const enUS: Resources = {
   hostedEvents: hostedEventsEn,
   hostedBackup: hostedBackupEn,
+  graphRepair: graphRepairEn,
   execution: executionEn,
   failingJobs: failingJobsEn,
   markdownEditor: markdownEditorEn,
@@ -8196,11 +8198,21 @@ export const enUS: Resources = {
     'graph-design-revision-conflict':
       'A newer design revision is available. Check it before continuing.',
     'graph-basis-stale': 'The basis is out of date. Preview it again and request a new review.',
+    'graph-implementation-not-approved': 'This basis is not approved. Request a new review.',
+    'graph-review-no-longer-valid':
+      'The approval was withdrawn or cannot be read. Request a new review.',
     'graph-not-manual-observation':
       'This observation is recorded automatically. Inspect the corresponding event.',
     'graph-observation-unreadable': 'Observation evidence unavailable. Reload the MR event.',
     'graph-trace-missing': 'The source changed. Reload the design and its checks.',
     'graph-unverified-path': 'This path is unverified. Check the implementation and path first.',
+    'graph-repair-already-requested': graphRepairEn.alreadyRequested,
+    'graph-repair-busy': graphRepairEn.state.busy,
+    'graph-repair-verification-outdated': graphRepairEn.outdated,
+    'graph-repair-nothing-to-repair': graphRepairEn.nothingToRepair,
+    'graph-repair-evidence-unreadable': graphRepairEn.state.unreadable,
+    'graph-case-expired': graphRepairEn.state.expired,
+    'graph-case-terminal': 'This task has ended.',
     // --- wire / transport（Tier-2） ---
     'network-unreachable': 'Cannot reach the service.',
     // --- RFC-370 CrewStation hosting ---

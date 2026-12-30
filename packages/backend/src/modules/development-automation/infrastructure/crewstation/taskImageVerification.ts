@@ -18,7 +18,7 @@ import {
 } from '@/platform/crewstation/workVolumeWriters'
 import { createRepoScriptResolver } from '../local/verificationCommandEffects'
 import { requireEvidenceWorkPath } from './taskImageEvidence'
-import { verificationStepSchema } from '../../domain/verificationProfile'
+import { programCannotStart, verificationStepSchema } from '../../domain/verificationProfile'
 import { assertEvidenceRelativePath } from './evidenceArtifacts'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { readVerificationEnvironment } from '../local/verificationEnvironment'
@@ -56,10 +56,13 @@ const Request = z.discriminatedUnion('method', [
   }),
 ])
 export interface HostedVerificationReceipt {
-  readonly exitCode: number
+  /** Null when the program could not be started. */
+  readonly exitCode: number | null
   readonly timedOut: boolean
   readonly outputFile: string | null
 }
+/** Nothing was started and nothing is left behind; the start error follows. */
+export const HOSTED_START_FAILURE = 'hosted-verification-spawn-failed: '
 
 export async function executeTaskImageVerification(
   value: unknown,
@@ -187,12 +190,15 @@ export async function executeTaskImageVerification(
     writer.release()
     throw new Error('hosted-verification-aborted')
   }
-  if (result.outcome === 'spawn-failed') {
+  const startError = result.outcome === 'spawn-failed' ? (result.spawnError ?? 'unknown') : null
+  if (startError !== null && !programCannotStart(startError)) {
     writer.release()
-    throw new Error(`hosted-verification-spawn-failed: ${result.spawnError ?? 'unknown'}`)
+    throw new Error(HOSTED_START_FAILURE + startError)
   }
   const tail = Buffer.concat(
-    [result.rawStdout, result.stderrTail].map((text) => Buffer.from(text).subarray(-64 * 1024)),
+    (startError === null ? [result.rawStdout, result.stderrTail] : [startError]).map((text) =>
+      Buffer.from(text).subarray(-64 * 1024),
+    ),
   )
   const outputFile = tail.length ? join(directory!, 'output.log') : null
   const durableWrite = (file: string, bytes: string | Uint8Array) => {
@@ -206,7 +212,7 @@ export async function executeTaskImageVerification(
   }
   if (outputFile !== null) durableWrite(outputFile, tail)
   const receipt: HostedVerificationReceipt = {
-    exitCode: result.exitCode ?? -1,
+    exitCode: startError === null ? (result.exitCode ?? -1) : null,
     timedOut: result.outcome === 'timeout',
     outputFile,
   }

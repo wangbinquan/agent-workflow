@@ -4,6 +4,7 @@ import type {
   GraphWatchChange,
   GraphPresentation,
   GraphTraceLink,
+  GraphVerificationRepair,
   GraphViewSpec,
 } from '@agent-workflow/shared'
 
@@ -85,6 +86,7 @@ export interface GraphEvidenceData {
     state: 'passed' | 'failed' | 'pending'
     evidenceIds: string[]
   }[]
+  repair: GraphVerificationRepair | null
 }
 export interface GraphVerificationProfile {
   id: string

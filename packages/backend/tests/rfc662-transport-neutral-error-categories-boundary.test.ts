@@ -488,7 +488,11 @@ describe('AC-3: every DomainError keeps its HEAD status per code (oracle frozen 
       // itself (fusion-proposal-invalid 422 2 → 3).
       // RFC-747: + workspace-directory-not-removed (500 × 1), a directory the clean-up could not take away, named among the
       // background jobs that keep failing; 1130 → 1131.
-      expect(Object.keys(frozen.codes).length).toBe(1131)
+      // RFC-748: + graph-repair-already-requested, graph-repair-busy, graph-repair-evidence-unreadable,
+      // graph-repair-nothing-to-repair, graph-repair-verification-outdated, graph-case-expired and graph-case-terminal
+      // (409 × 1 each): what a request to repair a failed candidate, or a request to a finished task, is answered; 1131 → 1138.
+      // The same request adds graph-design-not-found (404 3 → 4) and graph-request-invalid (422 2 → 3).
+      expect(Object.keys(frozen.codes).length).toBe(1138)
       // RFC-737: the codes behind a name, `structural-diff-refs-failed` (500) among them, which RFC-735 took for gone when
       // its one written-out site left.
       expect(Object.keys(frozen.handedCodes).length).toBe(46)

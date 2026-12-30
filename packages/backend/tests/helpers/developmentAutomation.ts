@@ -247,6 +247,8 @@ export function reconcilerPortsFor(
 export function graphDeliveryWithoutDesign(): DevelopmentEmployeeWorkspaceCompositionInput['graphDelivery'] &
   DevelopmentEmployeePlatformWorkItemsCompositionInput['graphDelivery'] {
   return {
+    candidateNotFormed: async () => null,
+    clearForbidden: async () => undefined,
     beforePublish: async () => ({ ok: true }),
     repairMaterial: async () => null,
   }

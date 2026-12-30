@@ -17,7 +17,8 @@
 // successor list or the type revision, so development@11 and graph-development@2 settle exactly as
 // before. This file locks design §6 B1–B8, C1, D1, D2 and the settlement half of E6, each run
 // against the new successor lists (development@12, graph-development@3) and the old ones written out
-// explicitly (development@11, graph-development@2).
+// explicitly (development@11, graph-development@2). The graph types carry the design context that every
+// graph case has: since RFC-748 the settlement reads there whether finished work still waits.
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -25,6 +26,7 @@ import { developmentEmployeeRuntimeCodec } from '@/modules/development-automatio
 import { graphEmployeeRuntimeCodec } from '@/modules/development-automation/application/graph-development/employeeCodec'
 import { composeGraphDeliveryLifecycleRuntimeCodec } from '@/modules/development-automation/composition/graphDeliveryLifecycle'
 import { MERGE_REQUEST_LIFECYCLE_WORK_ITEM_REFS } from '@/modules/development-automation/domain/mergeRequestLifecycle'
+import { publishedGraphWork } from './helpers/publishedGraphWork'
 
 const graph = composeGraphDeliveryLifecycleRuntimeCodec(graphEmployeeRuntimeCodec)
 
@@ -281,7 +283,12 @@ function settle(
     readonly enabled?: readonly string[]
   },
 ): Settled {
-  const contextsJson = JSON.stringify(input.contexts)
+  const contextsJson = JSON.stringify([
+    ...input.contexts,
+    ...(target.codec === graph
+      ? [context('graph-development.design-context', publishedGraphWork())]
+      : []),
+  ])
   return JSON.parse(
     target.codec.resolveReactionSettlementJson(
       JSON.stringify({

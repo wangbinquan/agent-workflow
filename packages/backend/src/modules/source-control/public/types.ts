@@ -264,6 +264,9 @@ export interface EmployeeCaseWorkspaceParticipant {
     readonly baselineSha: string
     readonly currentWorkspacePath: WorkspaceRef
   }): Promise<{ readonly workspacePath: WorkspaceRef }>
+  /** A scene is replaced in two moves. For whoever finds none: a stop between them left the old one beside its place,
+   * and this puts it back. */
+  settle(input: { readonly caseRoot: WorkspaceRef }): Promise<void>
   fetchRemoteHead(input: {
     readonly baselineRepoPath: RepositoryRef
     readonly remoteUrl: string

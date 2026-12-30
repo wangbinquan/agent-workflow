@@ -24,6 +24,8 @@ import {
   createGraphEvidenceAcceptance,
   listGraphVerificationProfileContents,
 } from '../application/graph-development/evidenceAcceptance'
+import { createGraphRoundStarts } from '../application/graph-development/roundStarts'
+import { createGraphVerificationRepairs } from '../application/graph-development/verificationRepair'
 import type { GraphDesignCasePort } from '../application/ports/graphDesignExecution'
 import type { EvidenceArtifactPort } from '../application/ports/evidenceArtifacts'
 import type { VerificationCommandEffectsFactory } from '../application/ports/verificationCommandEffects'
@@ -70,6 +72,10 @@ export function composeGraphDevelopment(input: {
     | 'artifacts'
     | 'commands'
     | 'rounds'
+    | 'cases'
+    | 'roundStart'
+    | 'repairs'
+    | 'evidence'
     | 'consumeResult'
     | 'verificationProfiles'
   >
@@ -107,7 +113,29 @@ export function composeGraphDevelopment(input: {
     continuationWorkspace: (designId) => care.continuationWorkspace(designId),
   })
   const dependencies = { store, artifacts, cases: input.cases, execution, changed: input.changed }
-  const commands = createGraphDesignCommands(dependencies)
+  const commands = createGraphDesignCommands({
+    ...dependencies,
+    repairs: {
+      assertAvailable: (designId, asked) => repairs.assertAvailable(designId, asked),
+      assertNoneRequested: (designId) => repairs.assertNoneRequested(designId),
+    },
+  })
+  const caseWorkspaces = createEmployeeWorkspacePersistence(
+    input.stores.caseWorkspaces,
+    input.stores.repositories,
+  )
+  const roundStart = createGraphRoundStarts(caseWorkspaces)
+  const repairs = createGraphVerificationRepairs({
+    store,
+    artifacts,
+    profiles,
+    commands,
+    cases: input.cases,
+    evidence: input.artifacts,
+    roundStart,
+    continuationHead: (designId) => care.continuationHead(designId),
+    workspaceState: (designId) => workspace.state(designId),
+  })
   const consumption = createGraphExecutionConsumption({
     ...dependencies,
     commands,
@@ -122,6 +150,10 @@ export function composeGraphDevelopment(input: {
     artifacts,
     commands,
     rounds: input.rounds,
+    cases: input.cases,
+    roundStart,
+    repairs,
+    evidence: input.artifacts,
     consumeResult: consumption.consume,
     verificationProfiles: () => listGraphVerificationProfileContents(profiles),
     continuationWorkspace: (designId) => care.continuationWorkspace(designId),
@@ -158,15 +190,14 @@ export function composeGraphDevelopment(input: {
     factory: input.workspace.factory,
     sourceControl: input.workspace.sourceControl,
     candidates: input.candidates,
-    workspacePersistence: createEmployeeWorkspacePersistence(
-      input.stores.caseWorkspaces,
-      input.stores.repositories,
-    ),
+    workspacePersistence: caseWorkspaces,
     platformPersistence: createEmployeePlatformWorkItemPersistence(input.stores),
     store,
     commands,
     execution,
     verification,
+    clearForbidden: workspace.clearForbidden,
+    roundStart,
     now: Date.now,
   })
   const platformWorkItems = createGraphPlatformWorkItems({
@@ -190,6 +221,7 @@ export function composeGraphDevelopment(input: {
     verification: input.verification,
     continuationWorkspace: (designId) => care.continuationWorkspace(designId),
     workspaceState: (designId) => workspace.state(designId),
+    repairs,
     changed: input.changed,
   })
   const graph = {

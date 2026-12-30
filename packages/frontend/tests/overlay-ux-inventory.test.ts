@@ -295,6 +295,11 @@ const OVERLAY_CALLSITES = {
     family: 'graph-development',
     count: 2,
   },
+  // RFC-748: what a repair of a failed verification hands over.
+  'features/development-automation/graph-development/GraphRepairDialog.tsx': {
+    family: 'graph-development',
+    count: 1,
+  },
   'features/review-experiments/CapabilityWorkspace.tsx': {
     family: 'workflow-evaluations',
     count: 2,

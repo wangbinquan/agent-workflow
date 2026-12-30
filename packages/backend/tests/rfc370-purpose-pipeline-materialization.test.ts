@@ -66,6 +66,7 @@ describeEachProvider('RFC-370 selected employee pipeline materialization', (harn
         restore: unused,
         materialize: unused,
         rematerialize: unused,
+        settle: async () => {},
         fetchRemoteHead: unused,
         importCommit: unused,
       },

@@ -1,6 +1,6 @@
 // Real provider transactions, immutable artifacts, request replay and human-gate boundaries.
 import { expect, test } from 'bun:test'
-import { findNulTexts } from '@agent-workflow/shared'
+import { findNulTexts, type GraphDesignDocument } from '@agent-workflow/shared'
 import { graphContentRefs } from '@/modules/development-automation/domain/graph-development/model'
 import { createGraphDesignCommands } from '@/modules/development-automation/application/graph-development/designCommands'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -98,6 +98,75 @@ describeEachProvider('RFC-396 design owner transactions', (harness) => {
     expect((await f.commands.document(current.id)).revision).toBe(current.revision + 1)
     expect((await f.queries.proposal(current.id, 'p')).status).toBe('accepted')
   })
+  /** A design whose two checks a person has confirmed, and a way to change it as a clarification does. */
+  async function confirmedDesign() {
+    const f = await graphFixture(harness.db, undefined, 2)
+    const drafted = await f.commands.document('design-a')
+    const checks = ['unique', 'one-mr']
+    const confirmed = await f.commands.change(
+      drafted.id,
+      {
+        requestId: 'confirm',
+        expectedRevision: drafted.revision,
+        document: drafted,
+        confirmIds: checks,
+      },
+      'owner',
+    )
+    const confirmations = ({ obligations }: GraphDesignDocument) =>
+      checks.map((id) => obligations.find((item) => item.id === id)?.confirmation)
+    const propose = async (id: string, change: (next: GraphDesignDocument) => unknown) => {
+      const current = await f.commands.document(drafted.id)
+      const document = structuredClone(current)
+      change(document)
+      await f.commands.storeProposal({
+        schemaVersion: 1,
+        id,
+        designId: current.id,
+        requestId: id,
+        kind: 'semantic-change',
+        readSet: graphContentRefs(current),
+        invocationRef: 'invoke',
+        status: 'proposed',
+        explanation: '澄清',
+        document,
+        plan: null,
+        createdAt: 10,
+      })
+      const applied = await f.commands.applyProposal(current.id, id, id)
+      if (applied.status !== 'accepted') throw new Error('the proposal reads what is current')
+      return applied.document
+    }
+    expect(confirmations(confirmed)).toEqual([expect.any(Object), expect.any(Object)])
+    return { confirmed, confirmations, propose }
+  }
+  // A check that a proposal leaves alone is the same object before and after, and its confirmation was deleted before it was
+  // read: after every clarification a person had to confirm all checks again and to ask for another review.
+  test('a proposal keeps the confirmation of every check it leaves alone, and drops only what changed its meaning', async () => {
+    const { confirmed, confirmations, propose } = await confirmedDesign()
+    const clarified = await propose('nothing-to-change', () => {})
+    expect(clarified.revision).toBe(confirmed.revision + 1)
+    expect(clarified.obligations).toEqual(confirmed.obligations)
+    const changed = await propose('another-meaning', (next) => {
+      next.obligations.find((item) => item.id === 'unique')!.statement = '另一个条件'
+    })
+    expect(confirmations(changed)).toEqual([undefined, confirmations(confirmed)[1]])
+  })
+  // The person said yes to the check for this requirement, this concern and these goals. The check itself does not show that
+  // one of them became another.
+  for (const [what, change] of [
+    ['requirement', (next) => (next.elements[0]!.description = '同一时段最多两笔')],
+    ['concern', (next) => (next.concerns[0]!.statement = '避免漏掉预约')],
+    ['goal', (next) => next.goals.push('可以取消预约')],
+  ] as [string, (next: GraphDesignDocument) => unknown][])
+    test(`a check that a proposal leaves alone loses its confirmation when the ${what} behind it changes`, async () => {
+      const { confirmed, confirmations, propose } = await confirmedDesign()
+      const changed = await propose('another-meaning', change)
+      expect(confirmations(changed)).toEqual([undefined, undefined])
+      expect(changed.obligations.map((item) => item.revision)).toEqual(
+        confirmed.obligations.map((item) => item.revision),
+      )
+    })
   // RFC-746: until its answers were cleaned, a model could write a NUL into a design, for instance in the label of a source.
   // The page sends the whole document back with every change, a text of a page may not hold the character, and nobody can
   // delete it from a source: such a design could no longer be changed or confirmed.
@@ -264,6 +333,40 @@ describeEachProvider('RFC-396 design owner transactions', (harness) => {
     expect(
       (await f.store.links(current.id)).some((link) => link.id === 'review-evidence:approved'),
     ).toBe(true)
+
+    // The approval is for this basis alone, and for as long as its materials can be read.
+    const again = { basisId: preview.basis.id, reviewReceiptId: receipt.id }
+    const unreadable = createGraphDesignCommands({
+      ...f,
+      execution: {
+        ...f.execution,
+        async assertMaterialsReadable() {
+          throw new Error('a material is gone')
+        },
+      },
+    })
+    await expect(
+      unreadable.requestImplementation(current.id, { requestId: 'build-unreadable', ...again }),
+    ).rejects.toThrow('a material is gone')
+    const wider = structuredClone(current)
+    wider.goals.push('另一个目标')
+    const changed = await f.commands.change(current.id, {
+      requestId: 'wider',
+      expectedRevision: current.revision,
+      document: wider,
+    })
+    const other = await f.commands.preview(current.id, {
+      requestId: 'b2',
+      expectedRevision: changed.revision,
+      includedElementIds: ['booking'],
+    })
+    await expect(
+      f.commands.requestImplementation(current.id, {
+        requestId: 'build-other',
+        ...again,
+        basisId: other.basis.id,
+      }),
+    ).rejects.toMatchObject({ code: 'graph-implementation-not-approved' })
   })
   test('related semantic edits stale a basis; layout and unrelated entities do not', async () => {
     const f = await graphFixture(harness.db),

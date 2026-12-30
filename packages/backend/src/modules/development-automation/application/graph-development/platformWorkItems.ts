@@ -13,6 +13,7 @@ import type { GraphDesignStore } from '../ports/graphDesignStore'
 import type { GraphVerificationWorkspace, createGraphVerification } from './verification'
 import type { GraphEmployeeContext } from './employeeCodec'
 import { GraphReactionPlanSchema, graphWork, requestedVerification } from './reactionMaterial'
+import { completedVerifications } from './verificationRecords'
 
 interface GraphDeliveryInput {
   work: GraphEmployeeContext
@@ -108,9 +109,9 @@ export function createGraphPlatformWorkItems(deps: {
   artifacts: GraphDesignArtifacts
   workspace: {
     initialize(work: GraphEmployeeContext): Promise<GraphVerificationWorkspace>
-    state(designId: string): Promise<GraphVerificationWorkspace>
+    open(designId: string): Promise<GraphVerificationWorkspace>
   }
-  verification: ReturnType<typeof createGraphVerification>
+  verification: Pick<ReturnType<typeof createGraphVerification>, 'run' | 'blockReason'>
   candidates: CandidateDeliveryParticipant
   /** Where a repository is published to; `null` for one the platform no longer knows. */
   publication?: {
@@ -176,7 +177,7 @@ export function createGraphPlatformWorkItems(deps: {
         result = { designId: document.id, revision: document.revision }
         summary = '已保存完整需求材料并确定仓库基线。'
       } else if (plan.workItemRef === 'verify-change') {
-        const workspace = await deps.workspace.state(work.designId)
+        const workspace = await deps.workspace.open(work.designId)
         const verificationWorkspace =
           work.request.deliveryMode === 'merge-request'
             ? ((await deps.mergeRequestDelivery?.verificationWorkspace?.({
@@ -186,7 +187,7 @@ export function createGraphPlatformWorkItems(deps: {
               })) ?? workspace)
             : workspace
         const requested = await requestedVerification(plan, work.designId, deps)
-        result = await deps.verification.run({
+        const checked = await deps.verification.run({
           ...(requested
             ? {
                 implementationRoundRef: requested.implementationRoundRef,
@@ -197,22 +198,14 @@ export function createGraphPlatformWorkItems(deps: {
           roundRef: plan.roundRef,
           workspace: verificationWorkspace,
         })
-        summary = graphResultSchemas['verify-change'].parse(result).passed
+        result = checked
+        summary = checked.passed
           ? '候选校验已通过。'
-          : '候选存在失败或未完成的验收项。'
+          : await deps.verification.blockReason(work.designId, plan.roundRef, checked)
       } else if (plan.workItemRef === 'deliver-result') {
         const records = await deps.store.records(work.designId)
-        const verification = records
-          .filter((row) => row.kind === 'verification' && row.status === 'completed')
-          .sort((a, b) => b.createdAt - a.createdAt)[0]
-        if (!verification) throw new Error('graph-delivery-verification-missing')
-        const value = JSON.parse(verification.payloadJson) as {
-          candidate: { treeOid: string; candidateRef: string; baselineSnapshotRef?: string }
-          basisId: string
-          basisDigest: string
-          implementationRoundRef: string
-          result: unknown
-        }
+        const value = completedVerifications(records)[0]
+        if (!value) throw new Error('graph-delivery-verification-missing')
         if (!graphResultSchemas['verify-change'].parse(value.result).passed)
           throw new Error('graph-delivery-verification-not-passed')
         let deliveryId = `delivery:${graphDigest({ basis: value.basisDigest, candidate: value.candidate })}`
@@ -264,13 +257,13 @@ export function createGraphPlatformWorkItems(deps: {
             )
             .find(
               (link) =>
-                link.verificationRef === verification.id &&
+                link.verificationRef === value.id &&
                 link.implementationRoundRef === value.implementationRoundRef &&
                 link.candidate?.candidateRef === value.candidate.candidateRef,
             )
           deliveryContent = saved?.deliveryContent ?? deliveryContent
         }
-        const workspace = await deps.workspace.state(work.designId)
+        const workspace = await deps.workspace.open(work.designId)
         const deliveryInput: GraphDeliveryInput = {
           work,
           roundRef: plan.roundRef,
@@ -309,7 +302,7 @@ export function createGraphPlatformWorkItems(deps: {
           deliveryId = `delivery:${graphDigest({
             basis: value.basisDigest,
             candidate: value.candidate,
-            verification: verification.id,
+            verification: value.id,
             request: work.request,
             deliveryContent,
             targetBranch: workspace.targetBranch ?? null,
@@ -458,7 +451,7 @@ export function createGraphPlatformWorkItems(deps: {
             commitSha: commit.commitSha,
             candidate: value.candidate,
             implementationRoundRef: value.implementationRoundRef,
-            verificationRef: verification.id,
+            verificationRef: value.id,
             deliveryContent,
             artifact,
             publication,

@@ -233,6 +233,8 @@ export interface RuntimeCaseStorePort {
   listAttention(caseId: string): AttentionBindingRecord[]
   listInbox(caseId: string): CaseInboxRecord[]
   listRounds(caseId: string): ReactionRoundRecord[]
+  /** The round planned last, whatever became of it. */
+  latestRound(caseId: string): ReactionRoundRecord | null
   listRunningRounds(): ReactionRoundRecord[]
   listInvocationsForRound(roundId: string): EmployeeInvocationRecord[]
   createInvocation(record: EmployeeInvocationRecord): EmployeeInvocationRecord

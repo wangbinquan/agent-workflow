@@ -8,6 +8,7 @@ import type { EmployeeReactionRoundQueryPort } from '@/modules/digital-employee/
 import type { GraphHumanInputFacts, GraphExecutionFacts } from '../ports/graphHostFacts'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { ValidationError } from '@/platform/errors/domainErrors'
+import { withGivenConfirmations } from '../../domain/graph-development/arrangements'
 import {
   graphContentRefs,
   graphDigest,
@@ -232,7 +233,12 @@ export function createGraphExecutionConsumption(deps: {
     // A completed human round is new evidence even if the model reuses its design output.
     const importId = `import:${graphDigest({ round: plan.roundRef, content: output, sources })}`
     if (links.some((link) => link.id === importId)) return
-    const document = { ...output.document, sources, views: frozen.views }
+    const document = {
+      ...output.document,
+      sources,
+      views: frozen.views,
+      obligations: withGivenConfirmations(output.document.obligations, frozen),
+    }
     invalidateGraphViews(frozen, document)
     const previousPlan = await readAcceptedGraphViewPlan({ ...deps, document })
     const viewPlan = selectGraphViews(
@@ -392,21 +398,28 @@ export function createGraphExecutionConsumption(deps: {
       }
       if (plan.workItemRef === 'implement-change') {
         const material = await graphReactionMaterial(plan, deps)
-        if (!material.basis) throw new Error('graph-implementation-basis-missing')
-        await deps.store.insertLink({
-          designId: work.designId,
-          id: `implementation:${plan.roundRef}`,
-          kind: 'execution',
-          payloadJson: canonicalJson({
-            kind: 'implementation',
-            roundRef: plan.roundRef,
-            basisId: material.basis.basis.id,
-            basisDigest: material.basis.basis.digest,
-            result: graphResultSchemas['implement-change'].parse(output.result),
-          }),
-          createdAt: Date.now(),
-        })
+        if (!material.basis || !material.implementation)
+          throw new Error('graph-implementation-basis-missing')
+        const { requestId, repair } = material.implementation
         const result = graphResultSchemas['implement-change'].parse(output.result)
+        const report = {
+          kind: 'implementation',
+          roundRef: plan.roundRef,
+          basisId: material.basis.basis.id,
+          basisDigest: material.basis.basis.digest,
+          result,
+        }
+        const id = `implementation:${plan.roundRef}`
+        // A restart can consume a report twice, and an earlier version stored it without its request.
+        const stored = (await deps.store.links(work.designId)).find((link) => link.id === id)
+        if (stored?.payloadJson !== canonicalJson(report))
+          await deps.store.insertLink({
+            designId: work.designId,
+            id,
+            kind: 'execution',
+            payloadJson: canonicalJson({ ...report, requestId, ...(repair ? { repair } : {}) }),
+            createdAt: Date.now(),
+          })
         if (result.limitations.length) {
           const proposalId = `code-feedback:${plan.roundRef}`
           if (!(await deps.store.record(work.designId, `proposal:${proposalId}`))) {

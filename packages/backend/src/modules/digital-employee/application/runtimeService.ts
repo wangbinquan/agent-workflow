@@ -62,6 +62,7 @@ import {
   type ReactionRetryFeedbackRef,
   type ReactionRetryFeedbackV1,
 } from '../domain/reactionExecutionRequest'
+import { interruptedWorkItem } from '../domain/interruptedWork'
 import {
   attemptModeForOrdinal,
   dispatchRetrySchedule,
@@ -446,6 +447,11 @@ function findFrozenExecutionOptions(
 
 /** The block reason of a Case that is older than the budget of its pinned policy; neither can change any more. */
 const CASE_BUDGET_EXHAUSTED = 'case-budget-exhausted'
+
+/** The moment the budget of a Case's pinned policy ends. From then on the Case takes no further step. */
+function caseExpiresAt(caseRecord: EmployeeCaseRecord, policy: ExecutionPolicyRevisionRecord) {
+  return caseRecord.createdAt + policy.content.caseBudgetMs
+}
 
 /**
  * 哪些失败类别要求换一个**干净场景**重试。
@@ -1261,6 +1267,9 @@ export class DigitalEmployeeRuntimeService {
       caseRecord.employeeRef,
     )
     if (employee === null) throw new Error('pinned employee definition disappeared')
+    const policy = await this.#authoringStore.getExecutionPolicyRevision(
+      caseRecord.executionPolicyRevision,
+    )
     const primaryContext = contexts.find((context) => context.id === caseRecord.primaryContextId)
     const primaryContextState =
       primaryContext === undefined ? null : (JSON.parse(primaryContext.stateJson) as unknown)
@@ -1396,6 +1405,9 @@ export class DigitalEmployeeRuntimeService {
     )
     return {
       case: caseRecord,
+      // The block reason names an exhausted budget only after the next attempt to go on. A reader that offers to go on has to
+      // know it before.
+      expiresAt: policy === null ? null : caseExpiresAt(caseRecord, policy),
       employeeType: {
         displayName: descriptor.displayName,
         description: descriptor.description,
@@ -1508,6 +1520,7 @@ export class DigitalEmployeeRuntimeService {
     const item = findWorkItem(descriptor, round.workItemRef)
     if (item === null) throw new Error(`reaction work item disappeared: ${round.workItemRef}`)
     const plan = reactionExecutionPlanSchema.parse(JSON.parse(round.planJson) as unknown)
+    const { interruptedWorkItemRef } = plan
     const beforeContexts = await this.#store.listContexts(caseRecord.id)
     const resolvedSettlement = reactionSettlementSchema.parse(
       JSON.parse(
@@ -1522,6 +1535,7 @@ export class DigitalEmployeeRuntimeService {
             inputEnvelopeJson: plan.inputEnvelopeJson,
             enabledWorkItemRefsJson: JSON.stringify(employee.content.enabledWorkItemRefs),
             allowedNextWorkItemRefs: item.nextWorkItemRefs,
+            ...(interruptedWorkItemRef === undefined ? {} : { interruptedWorkItemRef }),
           }),
         ),
       ) as unknown,
@@ -1538,6 +1552,7 @@ export class DigitalEmployeeRuntimeService {
           }
     if (
       settlement.nextWorkItemRef !== null &&
+      settlement.nextWorkItemRef !== interruptedWorkItemRef &&
       !item.nextWorkItemRefs.includes(settlement.nextWorkItemRef)
     ) {
       throw new ValidationError(
@@ -3035,7 +3050,7 @@ export class DigitalEmployeeRuntimeService {
           remainingDurationMs === null
             ? policy.content.roundBudgetMs
             : Math.min(policy.content.roundBudgetMs, remainingDurationMs)
-        if (caseRecord.createdAt + policy.content.caseBudgetMs <= this.#now()) {
+        if (caseExpiresAt(caseRecord, policy) <= this.#now()) {
           if (policy.content.handoffOnExhausted) {
             await this.#store.blockCase(caseRecord.id, CASE_BUDGET_EXHAUSTED, this.#now())
           } else {
@@ -3045,9 +3060,13 @@ export class DigitalEmployeeRuntimeService {
         }
         const descriptor = await this.#descriptor(caseRecord)
         const contexts = await this.#store.listContexts(caseRecord.id)
-        const pendingInbox = (await this.#store.listInbox(caseRecord.id)).find(
+        const pending = (await this.#store.listInbox(caseRecord.id)).filter(
           (item) => item.state === 'pending',
         )
+        const ruleOf = (item: (typeof pending)[number]) =>
+          descriptor.reactionRules.find(
+            (candidate) => candidate.eventTypeId === item.eventTypeRef.id,
+          )
         const continuationItem =
           caseRecord.currentWorkItemRef === null
             ? null
@@ -3055,18 +3074,15 @@ export class DigitalEmployeeRuntimeService {
         if (caseRecord.currentWorkItemRef !== null && continuationItem === null) {
           throw new Error(`case points to missing work item: ${caseRecord.currentWorkItemRef}`)
         }
-        const pendingRule =
-          pendingInbox === undefined
-            ? undefined
-            : descriptor.reactionRules.find(
-                (candidate) => candidate.eventTypeId === pendingInbox.eventTypeRef.id,
-              )
-        const eventPreemptsContinuation =
-          continuationItem !== null && pendingRule?.preemptsContinuation === true
-        const selectedContinuation = eventPreemptsContinuation ? null : continuationItem
-        const inbox = selectedContinuation === null ? pendingInbox : undefined
-        const rule =
-          selectedContinuation !== null || inbox === undefined ? null : (pendingRule ?? null)
+        // Only an entry whose rule says so interrupts a continuation, and it does so from any place in the line. A timer of
+        // a higher rank waits for the continuation; were it to hold the entries behind it back as well, an accepted request
+        // would resume a blocked Case again and again and never be served.
+        const inbox =
+          continuationItem === null
+            ? pending[0]
+            : pending.find((item) => ruleOf(item)?.preemptsContinuation === true)
+        const selectedContinuation = inbox === undefined ? continuationItem : null
+        const rule = inbox === undefined ? null : (ruleOf(inbox) ?? null)
         if (selectedContinuation === null && inbox === undefined) continue
         if (selectedContinuation === null && rule === null) {
           await this.#store.markInbox(inbox!.id, 'obsolete', this.#now())
@@ -3235,6 +3251,13 @@ export class DigitalEmployeeRuntimeService {
           .map((context) => ({ id: context.id, revision: context.revision }))
         const triggeringEventRef =
           inbox?.eventId ?? `continuation:${caseRecord.revision}:${item.workItemRef}`
+        const interruptedWorkItemRef = interruptedWorkItem({
+          due: caseRecord.currentWorkItemRef,
+          starting: item.workItemRef,
+          rule,
+          rules: descriptor.reactionRules,
+          remembered: await this.#interruptedBefore(caseRecord.id),
+        })
         const executionNonce = runtimeDigest({
           roundId,
           caseRef: { id: caseRecord.id, revision: caseRecord.revision },
@@ -3316,6 +3339,7 @@ export class DigitalEmployeeRuntimeService {
           inputContextRefs: inputContexts,
           triggeringEventRef,
           workItemRef: item.workItemRef,
+          ...(interruptedWorkItemRef === undefined ? {} : { interruptedWorkItemRef }),
           toolSlotRef: frozenSlotRef,
           workContractRef: item.workContractRef,
           toolRegistrationRef: tool?.ref ?? null,
@@ -3400,6 +3424,13 @@ export class DigitalEmployeeRuntimeService {
       }
     }
     return null
+  }
+
+  /** What the round planned last remembered. A plan of an earlier version says nothing. */
+  async #interruptedBefore(caseId: string): Promise<string | undefined> {
+    const last = await this.#store.latestRound(caseId)
+    return reactionExecutionPlanSchema.safeParse(parseJsonOrUndefined(last?.planJson ?? '')).data
+      ?.interruptedWorkItemRef
   }
 
   async #retryOrFailExecution(

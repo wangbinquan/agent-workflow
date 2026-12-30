@@ -4,7 +4,7 @@
 // `graphDelivery`、`mrFacts`），没给时 use case 给出“未接入”的结果或跳过图验证；daemon 都给，“没给”只在用例里出现——与 RFC-597 之前的开发自动化
 // 装配同一类遗漏风险。现在装配入参把它们换成必填，use case 自己的可选成员与“未接入”分支不变。锁两件事：
 // ① 两个装配入参接口里这 5 个成员都没有 `?`，且都在 `Omit` 的键里（不再继承 application 的可选版本）；编译期断言它们是必填键（判据带负对照）。
-// ② 测试替身：`graphDeliveryWithoutDesign()` 的两个回答与真实图研发 MR 照看对没有图设计的案例的回答相同；`unusedEmployeePlatformProviders()` 给全
+// ② 测试替身：`graphDeliveryWithoutDesign()` 的每个回答与真实图研发 MR 照看对没有图设计的案例的回答相同；`unusedEmployeePlatformProviders()` 给全
 //    3 个 provider、每个方法被调用时抛出带名字的错误。
 //
 // 覆盖范围（C12）：① 只读两个装配文件，调用方由 `tsc` 全量核对；② 跑替身与真实图照看。RFC-396 的“缺图验证绑定”由 `rfc396-mr-lifecycle` 照旧覆盖。
@@ -114,16 +114,31 @@ describe('RFC-601 —— 员工工作区与平台工作项装配的 provider 必
       persistence: unused,
       verification: unused,
       workspacePath: () => wsRef('/never'),
+      clearForbidden: unused,
+      roundStart: unused,
     })
     const double = graphDeliveryWithoutDesign()
     const publish = { caseId: 'case-without-design' } as Parameters<typeof real.beforePublish>[0]
     const repair = { caseId: 'case-without-design', roundRef: 'round-1' }
-    expect([await double.beforePublish(publish), await double.repairMaterial(repair)]).toEqual([
+    const notFormed = {
+      ...repair,
+      baselineSha: 'a'.repeat(40),
+      failure: { code: 'candidate-empty', detail: '没有改动' },
+    }
+    expect([
+      await double.beforePublish(publish),
+      await double.repairMaterial(repair),
+      await double.candidateNotFormed(notFormed),
+      await double.clearForbidden(repair),
+    ]).toEqual([
       await real.beforePublish(publish),
       await real.repairMaterial(repair),
+      await real.candidateNotFormed(notFormed),
+      await real.clearForbidden(repair),
     ])
     expect(await double.beforePublish(publish)).toEqual({ ok: true })
     expect(await double.repairMaterial(repair)).toBeNull()
+    expect(await double.candidateNotFormed(notFormed)).toBeNull()
   })
 
   test('平台工作项的三个 provider 替身给全，每个方法被调用就抛出带名字的错误', () => {

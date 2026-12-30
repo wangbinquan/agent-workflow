@@ -718,7 +718,13 @@ describeEachProvider('RFC-701 original receipts and decisions survive a new read
         },
         acceptance: {
           latestVerification: async () => null,
-          evidence: async () => ({ candidate: null, evidence: [], traces: [], obligations: [] }),
+          evidence: async () => ({
+            candidate: null,
+            evidence: [],
+            traces: [],
+            obligations: [],
+            repair: null,
+          }),
         },
       })
     return { ...f, commands, reader, basis, saved, id: doc.id }

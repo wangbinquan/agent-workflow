@@ -93,6 +93,8 @@ export const graphResultSchemas = {
       evidenceIds: z.array(id),
       passed: z.boolean(),
       limitations: z.array(z.string()),
+      /** There is no candidate because the workspace holds no change; every other reason leaves changes in it. */
+      unchanged: z.literal(true).optional(),
     })
     .strict(),
   'deliver-result': z

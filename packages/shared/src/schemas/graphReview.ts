@@ -138,6 +138,76 @@ export interface GraphVerificationPlan {
   checks: Array<{ id: string; statement: string; requirements: string[] }>
   outcome: 'not-run' | 'blocked' | 'passed'
 }
+/** What a verification of the whole candidate can lack and the implementing tool can repair. */
+export type GraphToolFailureKind =
+  | 'candidate-invalid'
+  | 'step-failed'
+  | 'step-timeout'
+  | 'program-missing'
+  | 'program-not-started'
+  | 'behavior-failed'
+  | 'trace-invalid'
+  | 'requirement-untraced'
+  | 'test-reference-missing'
+  | 'acceptance-failed'
+/** What only a person can settle. */
+export type GraphPersonFailureKind =
+  | 'acceptance-pending'
+  | 'expectation-unconfirmed'
+  | 'behavior-inconclusive'
+  | 'check-names-no-test'
+  | 'limitation-reported'
+  | 'environment-unknown'
+  | 'environment-changed'
+  | 'profile-unavailable'
+  | 'structure-invalid'
+  | 'evidence-unreadable'
+  | 'other'
+export type GraphVerificationFailureKind = GraphToolFailureKind | GraphPersonFailureKind
+export interface GraphVerificationFailure {
+  /** The same for the same cause: the kind with the profile and the step, or with the requirement. */
+  key: string
+  kind: GraphVerificationFailureKind
+  summary: string
+  profile?: string
+  step?: string
+  exitCode?: number
+  /** Only in the material of a repair round: the files of this item in its folder. */
+  evidenceFiles?: string[]
+}
+export interface GraphRepairOmission {
+  path: string
+  bytes: number
+  reason: 'too-large' | 'too-many'
+}
+/** Whether the failures of the latest completed verification can go to the implementing tool now. */
+export interface GraphVerificationRepair {
+  state:
+    | 'available'
+    | 'expired'
+    | 'requested'
+    | 'busy'
+    | 'superseded'
+    | 'unverified'
+    | 'unreadable'
+    | 'conflict'
+    | 'nothing-to-repair'
+    | 'unapproved'
+  verificationId: string
+  basisId: string
+  reviewReceiptId: string
+  failures: GraphVerificationFailure[]
+  forPeople: GraphVerificationFailure[]
+  /** Steps behind the first failure of a profile that stops there. */
+  notRun: Array<{ profile: string; step: string }>
+  omitted: GraphRepairOmission[]
+  /** Repair rounds on this basis since a verification of it last passed, and whether the last one changed any file. */
+  repairs: { rounds: number; lastChangedNothing: boolean }
+  /** The round after this verification did not finish; its changes will be dropped. */
+  unfinishedRound: boolean
+  published: boolean
+  limits: boolean
+}
 export interface GraphAcceptanceReview {
   verification?: GraphVerificationPlan
   materials?: { id: string; body: string | null }[]

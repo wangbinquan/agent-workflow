@@ -71,10 +71,12 @@ const contextsSchema = z.array(
     })
     .passthrough(),
 )
+/** After a clarification or a review. What an implementation has reached stays: its changes can still wait to be published. */
+const afterRequest = (result: GraphEmployeeContext['result']) =>
+  result === 'designing' ? 'awaiting-request' : result
+export const caseContexts = (json: string) => contextsSchema.parse(JSON.parse(json))
 export function graphContext(json: string) {
-  const record = contextsSchema
-    .parse(JSON.parse(json))
-    .find((value) => value.typeId === GRAPH_CONTEXT_TYPE)
+  const record = caseContexts(json).find((value) => value.typeId === GRAPH_CONTEXT_TYPE)
   if (!record) throw new Error('graph-context-missing')
   return { record, value: GraphEmployeeContextSchema.parse(JSON.parse(record.stateJson)) }
 }
@@ -283,7 +285,11 @@ export const graphEmployeeRuntimeCodec: EmployeeTypeContextCodec &
         const data = graphDesignResult(value.request.designVersion ?? 1).parse(result.result)
         if (data.document.id !== value.designId || data.document.caseId !== value.caseId)
           throw new Error('graph-output-design-mismatch')
-        state = { ...value, consumedRevision: data.document.revision, result: 'awaiting-request' }
+        state = {
+          ...value,
+          consumedRevision: data.document.revision,
+          result: afterRequest(value.result),
+        }
         status = 'needs-input'
         break
       }
@@ -295,7 +301,7 @@ export const graphEmployeeRuntimeCodec: EmployeeTypeContextCodec &
           basisDigest: data.basisDigest,
           reviewReceiptId: data.receipt.receiptId,
           reviewDecision: data.receipt.decision,
-          result: 'awaiting-request',
+          result: afterRequest(value.result),
         }
         status = 'needs-input'
         break
@@ -305,13 +311,15 @@ export const graphEmployeeRuntimeCodec: EmployeeTypeContextCodec &
         break
       case 'verify-change': {
         const data = graphResultSchemas[item].parse(result.result)
-        state = {
-          ...value,
-          candidateRef: data.candidateRef,
-          candidateTreeOid: data.candidateTreeOid,
-          evidenceIds: data.evidenceIds,
-          result: data.passed ? 'verified' : 'verification-failed',
-        }
+        // Without a candidate the changes wait as they did before, unless there are none.
+        if (data.candidateRef !== null || data.unchanged)
+          state = {
+            ...value,
+            candidateRef: data.candidateRef,
+            candidateTreeOid: data.candidateTreeOid,
+            evidenceIds: data.evidenceIds,
+            result: data.passed ? 'verified' : 'verification-failed',
+          }
         status = data.passed ? 'ok' : 'blocked'
         break
       }
@@ -322,7 +330,7 @@ export const graphEmployeeRuntimeCodec: EmployeeTypeContextCodec &
           throw new Error('graph-mr-delivery-handoff-missing')
         state = { ...value, result: mrDelivery ? 'monitoring' : 'delivered' }
         if (mrDelivery) {
-          const contexts = contextsSchema.parse(JSON.parse(envelope.contextsJson))
+          const contexts = caseContexts(envelope.contextsJson)
           for (const [typeId, stateJson] of [
             ['development.issue-handling', data.mergeRequestDelivery!.issueStateJson],
             ['development.change-candidate', data.mergeRequestDelivery!.candidateStateJson],

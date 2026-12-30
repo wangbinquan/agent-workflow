@@ -15,6 +15,7 @@ import {
   applicationWorkAbortCause,
   type ApplicationWork,
 } from '@/platform/contracts/applicationWork'
+import { withGivenConfirmations } from '../../domain/graph-development/arrangements'
 import {
   graphContentRefs,
   graphDigest,
@@ -193,7 +194,11 @@ export function createGraphViewPlanning(deps: {
               throw new Error('graph-assist-decision-watch-change')
             if (watches) output.document.decisionWatches = watches
           }
-          const planningDocument = { ...output.document, views: scope.document.views }
+          const written = {
+            ...output.document,
+            obligations: withGivenConfirmations(output.document.obligations, scope.document),
+          }
+          const planningDocument = { ...written, views: scope.document.views }
           invalidateGraphViews(scope.document, planningDocument)
           const plan = selectGraphViews(planningDocument, output.candidates, budget, previousPlan, {
             ...(request.action === 'update-view' && request.anchor?.viewId
@@ -202,7 +207,7 @@ export function createGraphViewPlanning(deps: {
           })
           const views = materializeGraphViewPlan(planningDocument, plan)
           const proposedDocument = mergeGraphPlanningDocument(document, scope, {
-            ...output.document,
+            ...written,
             views,
           })
           const proposal: GraphProposal = {

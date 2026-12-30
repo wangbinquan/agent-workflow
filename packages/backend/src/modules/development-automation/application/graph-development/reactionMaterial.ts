@@ -1,9 +1,11 @@
 import { z } from 'zod'
+import type { EmployeeReactionRoundQueryPort } from '@/modules/digital-employee/public/types'
 import { graphContext } from './employeeCodec'
 import { GRAPH_EMPLOYEE_TYPE } from './employeeType'
 import type { GraphDesignCommands } from './designCommands'
 import type { GraphDesignStore } from '../ports/graphDesignStore'
 import type { GraphDesignArtifacts, GraphArtifactReference } from '../ports/graphDesignArtifacts'
+import type { GraphDesignCasePort } from '../ports/graphDesignExecution'
 
 export const GraphReactionPlanSchema = z
   .object({
@@ -38,22 +40,75 @@ export function graphWork(plan: GraphReactionPlan) {
   return value
 }
 
+export interface GraphReactionDependencies {
+  readonly commands: Pick<GraphDesignCommands, 'document' | 'basis'>
+  readonly store: GraphDesignStore
+  readonly artifacts: GraphDesignArtifacts
+  readonly cases: Pick<GraphDesignCasePort, 'work'>
+  readonly rounds: Pick<EmployeeReactionRoundQueryPort, 'frozenPlan'>
+}
+/** What a round of implementation was asked to do. */
+export interface GraphImplementationOrder {
+  readonly requestId: string
+  readonly basisId: string
+  readonly reviewReceiptId: string
+  /** The failed verification it repairs. */
+  readonly repair?: { readonly verificationId: string } | undefined
+  /** Somebody chose to go on after the round that had this request stopped. */
+  readonly continued: boolean
+}
+const implementationOrderSchema = z.object({
+  requestId: z.string(),
+  basisId: z.string(),
+  reviewReceiptId: z.string(),
+  repair: z.object({ verificationId: z.string() }).optional(),
+})
+
+/** What a round answers. The event that goes on with stopped work names no request. */
+function triggerOf(plan: GraphReactionPlan) {
+  const { eventJson } = JSON.parse(plan.inputEnvelopeJson) as { eventJson?: string }
+  const event = eventJson
+    ? (JSON.parse(eventJson) as {
+        eventId?: string
+        payloadArtifactRef?: string | null
+      } | null)
+    : null
+  return {
+    eventId: event?.eventId ?? plan.triggeringEventRef,
+    payloadArtifactRef: event?.payloadArtifactRef ?? null,
+  }
+}
+/** The request that is still open when implementation work goes on. Only a round that did not finish leaves the step due,
+ * and the plan of that round names the request even if it failed before its tool started. */
+async function openImplementationTrigger(plan: GraphReactionPlan, deps: GraphReactionDependencies) {
+  const { rounds } = await deps.cases.work(plan.caseRef.id)
+  // Newest first.
+  const earlier = rounds.slice(rounds.findIndex((round) => round.id === plan.roundRef) + 1)
+  for (const round of earlier) {
+    if (round.workItemRef !== 'implement-change') continue
+    const frozen = await deps.rounds.frozenPlan(round.id)
+    const trigger = frozen && triggerOf(GraphReactionPlanSchema.parse(JSON.parse(frozen.planJson)))
+    if (trigger?.payloadArtifactRef) return trigger
+  }
+  return null
+}
+
 /** Resolve the accepted request through its exact Event Center payload reference. */
 export async function graphReactionMaterial(
   plan: GraphReactionPlan,
-  deps: { commands: GraphDesignCommands; store: GraphDesignStore; artifacts: GraphDesignArtifacts },
+  deps: GraphReactionDependencies,
 ) {
   const work = graphWork(plan)
   const document = await deps.commands.document(work.designId)
-  const envelope = JSON.parse(plan.inputEnvelopeJson) as { eventJson: string }
-  const event = envelope.eventJson
-    ? (JSON.parse(envelope.eventJson) as { eventId?: string; payloadArtifactRef?: string | null })
-    : {}
+  const own = triggerOf(plan)
+  const continued = plan.workItemRef === 'implement-change' && !own.payloadArtifactRef
+  const event = continued ? await openImplementationTrigger(plan, deps) : own
   let request: Record<string, unknown> | null = null
   let basis: Awaited<ReturnType<GraphDesignCommands['basis']>> | null = null
+  let implementation: GraphImplementationOrder | null = null
   if (
     ['review-design', 'implement-change', 'design-and-clarify'].includes(plan.workItemRef) &&
-    event.payloadArtifactRef
+    event?.payloadArtifactRef
   ) {
     const requestRecord = (await deps.store.records(work.designId)).find((record) => {
       if (
@@ -66,7 +121,7 @@ export async function graphReactionMaterial(
         payload?: GraphArtifactReference
       }
       return (
-        (!value.eventId || value.eventId === (event.eventId ?? plan.triggeringEventRef)) &&
+        (!value.eventId || value.eventId === event.eventId) &&
         value.payload?.artifactRef === event.payloadArtifactRef
       )
     })
@@ -88,11 +143,12 @@ export async function graphReactionMaterial(
           .passthrough()
           .parse(request.review)
         if (!review) throw new Error('graph-request-approval-missing')
+        implementation = { ...implementationOrderSchema.parse(request), continued }
       }
     }
   } else if (plan.workItemRef === 'review-design' || plan.workItemRef === 'implement-change')
     throw new Error('graph-explicit-work-request-missing')
-  return { work, document, request, basis }
+  return { work, document, request, basis, implementation }
 }
 
 /** Explicit user rechecks use the exact acknowledged implementation.
@@ -102,10 +158,8 @@ export async function requestedVerification(
   id: string,
   deps: { store: GraphDesignStore; artifacts: GraphDesignArtifacts },
 ) {
-  const envelope = JSON.parse(plan.inputEnvelopeJson) as { eventJson?: string }
-  if (!envelope.eventJson) return null
-  const event = JSON.parse(envelope.eventJson) as { eventId?: string; payloadArtifactRef?: string }
-  if (!event?.payloadArtifactRef) return null
+  const event = triggerOf(plan)
+  if (!event.payloadArtifactRef) return null
   for (const row of await deps.store.records(id)) {
     if (row.kind !== 'verification-request' || !['prepared', 'accepted'].includes(row.status))
       continue
@@ -115,7 +169,7 @@ export async function requestedVerification(
     }
     if (
       receipt.payload.artifactRef !== event.payloadArtifactRef ||
-      (receipt.eventId && receipt.eventId !== (event.eventId ?? plan.triggeringEventRef))
+      (receipt.eventId && receipt.eventId !== event.eventId)
     )
       continue
     const body = await deps.artifacts.read(receipt.payload, 'request.json')

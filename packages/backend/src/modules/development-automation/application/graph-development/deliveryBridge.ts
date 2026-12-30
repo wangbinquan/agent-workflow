@@ -5,7 +5,6 @@ import { applicationSceneRoot, sceneLocation } from '../sceneLocations'
 import { canonicalJson, repositoryMaterializationCommit } from '@agent-workflow/shared'
 import type {
   CandidateDeliveryParticipant,
-  ChangeCandidateParticipant,
   EmployeeCaseWorkspaceParticipant,
 } from '@/modules/source-control/public/types'
 import { stableGitRefComponent, stableIdentityComponent } from '@/platform/contracts/gitRef'
@@ -17,16 +16,11 @@ import type { GraphDesignExecutionPort } from '../ports/graphDesignExecution'
 import type { GraphDesignCommands } from './designCommands'
 import type { GraphEmployeeContext } from './employeeCodec'
 import type { createGraphVerification, GraphVerificationWorkspace } from './verification'
-import { graphResultSchemas } from './toolContracts'
+import { completedVerifications, type GraphCandidate } from './verificationRecords'
 import { createGraphMrCare, validateGraphMrBasis, type GraphMrHandoff } from './mrCare'
 import { graphDigest } from '../../domain/graph-development/model'
 import { withSelectedAutomationWorkspaceEffects } from '../automationWorkspaceEffectLifetime'
 import { issueHandlingContextSchema } from '../employeeTypePackage'
-
-type Candidate = Extract<
-  Awaited<ReturnType<ChangeCandidateParticipant['derive']>>,
-  { ok: true }
->['receipt']
 
 export interface GraphMrHandoffResult {
   readonly issueState: {
@@ -163,7 +157,12 @@ export function createGraphDeliveryBridge(deps: {
   readonly store: GraphDesignStore
   readonly commands: GraphDesignCommands
   readonly execution: Pick<GraphDesignExecutionPort, 'reviewReceipt' | 'assertMaterialsReadable'>
-  readonly verification: Pick<ReturnType<typeof createGraphVerification>, 'run'>
+  readonly verification: Pick<
+    ReturnType<typeof createGraphVerification>,
+    'run' | 'withoutCandidate' | 'blockReason'
+  >
+  readonly clearForbidden: Parameters<typeof createGraphMrCare>[0]['clearForbidden']
+  readonly roundStart: Parameters<typeof createGraphMrCare>[0]['roundStart']
   readonly now: () => number
 }) {
   const now = deps.now
@@ -237,7 +236,11 @@ export function createGraphDeliveryBridge(deps: {
     })
     if (!parent.contentBaseline || parent.baselineSha !== published.candidate.baselineSha)
       throw new Error('graph-mr-published-parent-unavailable')
-    return { ...input.workspace, baseline: parent.contentBaseline }
+    return {
+      ...input.workspace,
+      baseline: parent.contentBaseline,
+      caseBaselineSha: repositoryMaterializationCommit(input.workspace.baseline),
+    }
   }
   return {
     ...care,
@@ -369,7 +372,7 @@ export function createGraphDeliveryBridge(deps: {
         workspace: input.workspace,
       }
       const frozen = await deps.commands.basis(input.work.designId, input.verification.basisId)
-      const receipt = JSON.parse(candidate.receiptJson) as Candidate
+      const receipt = JSON.parse(candidate.receiptJson) as GraphCandidate
       let delivery: GraphMrHandoffResult = {
         issueState: deliveryIssue(input, [frozen.artifact.artifactRef]),
         candidateState: {
@@ -415,30 +418,22 @@ export function createGraphDeliveryBridge(deps: {
       }
       const approved = await validateGraphMrBasis(handoff, deps)
       if (!approved.ok) throw new Error(`${approved.code}: ${approved.detail}`)
-      const verified = records
-        .filter((row) => {
-          if (row.kind !== 'verification' || row.status !== 'completed') return false
-          const value = JSON.parse(row.payloadJson) as typeof input.verification & {
-            candidate: Candidate
-            result: unknown
-          }
-          return (
-            value.candidate.candidateRef === input.verification.candidate.candidateRef &&
-            value.candidate.treeOid === candidate.treeOid &&
-            value.candidate.baselineSnapshotRef === `git:${candidate.baselineSha}` &&
-            value.basisDigest === input.verification.basisDigest &&
-            value.implementationRoundRef === input.verification.implementationRoundRef &&
-            graphResultSchemas['verify-change'].parse(value.result).passed
-          )
-        })
-        .sort((a, b) => b.createdAt - a.createdAt || b.updatedAt - a.updatedAt)[0]
+      const verified = completedVerifications(records).find(
+        (value) =>
+          value.candidate.candidateRef === input.verification.candidate.candidateRef &&
+          value.candidate.treeOid === candidate.treeOid &&
+          value.candidate.baselineSnapshotRef === `git:${candidate.baselineSha}` &&
+          value.basisDigest === input.verification.basisDigest &&
+          value.implementationRoundRef === input.verification.implementationRoundRef &&
+          value.result?.passed,
+      )
       if (!verified) return null
       const checkedWorkspace = await verificationWorkspace(input)
       if (repositoryMaterializationCommit(checkedWorkspace.baseline) !== candidate.baselineSha)
         throw new Error('graph-mr-handoff-candidate-drifted')
       const checked = await deps.verification.run({
         designId: input.work.designId,
-        roundRef: verified.id.slice('verification:'.length),
+        roundRef: verified.round,
         workspace: checkedWorkspace,
         implementationRoundRef: input.verification.implementationRoundRef,
         expectedBasisDigest: input.verification.basisDigest,
@@ -503,25 +498,14 @@ export function createGraphDeliveryBridge(deps: {
       }
       const approved = await validateGraphMrBasis(handoff, deps)
       if (!approved.ok) throw new Error(`${approved.code}: ${approved.detail}`)
-      const completed = (await deps.store.records(work.designId))
-        .filter((row) => row.kind === 'verification' && row.status === 'completed')
-        .map(
-          (row) =>
-            JSON.parse(row.payloadJson) as {
-              candidate: Candidate
-              basisDigest: string
-              implementationRoundRef: string
-              result: unknown
-            },
-        )
-        .find(
-          (value) =>
-            value.candidate.candidateRef === verification.candidate.candidateRef &&
-            value.candidate.treeOid === verification.candidate.treeOid &&
-            value.basisDigest === verification.basisDigest &&
-            value.implementationRoundRef === verification.implementationRoundRef &&
-            graphResultSchemas['verify-change'].parse(value.result).passed,
-        )
+      const completed = completedVerifications(await deps.store.records(work.designId)).find(
+        (value) =>
+          value.candidate.candidateRef === verification.candidate.candidateRef &&
+          value.candidate.treeOid === verification.candidate.treeOid &&
+          value.basisDigest === verification.basisDigest &&
+          value.implementationRoundRef === verification.implementationRoundRef &&
+          value.result?.passed,
+      )
       if (!completed) throw new Error('graph-mr-verified-candidate-missing')
       const frozen = await deps.commands.basis(work.designId, verification.basisId)
       const baselineSha = repositoryMaterializationCommit(workspace.baseline)

@@ -47,6 +47,21 @@ export interface GraphDesignDependencies {
   readonly now?: () => number
   readonly changed?: (caseId: string) => void
 }
+/** Both refuse a request that does not fit what the Case is doing. */
+export interface GraphRepairChecks {
+  assertAvailable(
+    designId: string,
+    asked: { readonly verificationId: string; readonly basisId: string },
+  ): Promise<void>
+  assertNoneRequested(designId: string): Promise<void>
+}
+export interface GraphImplementationRequest {
+  readonly requestId: string
+  readonly basisId: string
+  readonly reviewReceiptId: string
+  /** The failed verification that this round repairs. */
+  readonly repair?: { readonly verificationId: string } | undefined
+}
 
 /**
  * RFC-746 D: until its answers were cleaned, a model could write a NUL into a design, and a proposal or a basis holds the
@@ -56,7 +71,9 @@ function storedContent(text: string): unknown {
   return cleanTextValues(JSON.parse(text) as unknown)
 }
 
-export function createGraphDesignCommands(deps: GraphDesignDependencies) {
+export function createGraphDesignCommands(
+  deps: GraphDesignDependencies & { readonly repairs: GraphRepairChecks },
+) {
   const now = deps.now ?? Date.now
   async function readRevision(reference: GraphStoredRevision): Promise<GraphDesignDocument> {
     const text = await deps.artifacts.read(reference, 'design.json')
@@ -169,6 +186,36 @@ export function createGraphDesignCommands(deps: GraphDesignDependencies) {
     await finishRecord(prepared, 'accepted', { ...receipt, payload: savedPayload })
     deps.changed?.(request.caseId)
     return receipt
+  }
+  /** The approval an implementation round works under. The design still says what was approved, and nobody took it back. */
+  async function implementationApproval(
+    id: string,
+    frozen: Awaited<ReturnType<typeof basis>>,
+    reviewReceiptId: string,
+  ): Promise<GraphReviewReceipt> {
+    if (staleGraphReads(await document(id), frozen.basis.readSet).length)
+      throw new ConflictError('graph-basis-stale', '相关设计已变化，请重新预览并审核')
+    const reviewLink = (await deps.store.links(id)).find(
+      (link) => link.id === `review:${reviewReceiptId}`,
+    )
+    const review = reviewLink
+      ? (JSON.parse(reviewLink.payloadJson) as { receipt: GraphReviewReceipt }).receipt
+      : null
+    if (!review || review.decision !== 'approved' || review.basisDigest !== frozen.basis.digest)
+      throw new ValidationError('graph-implementation-not-approved', '需取得该实现依据的批准回执')
+    const actual = await deps.execution.reviewReceipt({
+      caseId: frozen.basis.document.caseId,
+      executionRef: review.taskId,
+      basisDigest: frozen.basis.digest,
+    })
+    if (!actual || actual.id !== review.id || actual.decision !== 'approved')
+      throw new ConflictError('graph-review-no-longer-valid', '批准回执不可读取或已撤回')
+    await deps.execution.assertMaterialsReadable({
+      caseId: review.caseId,
+      basis: frozen.basis,
+      artifact: frozen.artifact,
+    })
+    return review
   }
   return {
     document,
@@ -626,6 +673,7 @@ export function createGraphDesignCommands(deps: GraphDesignDependencies) {
       }
       if (record.status === 'prepared')
         return dispatch(record, request, JSON.parse(record.payloadJson).payload)
+      await deps.repairs.assertNoneRequested(id)
       const active = implementationBinding(await deps.store.links(id))?.binding
       const frozen = active && (await basis(id, active.basisId)).basis
       if (
@@ -644,14 +692,14 @@ export function createGraphDesignCommands(deps: GraphDesignDependencies) {
       ])
       return dispatch(record, request, payload)
     },
-    async requestImplementation(
+    /** A round that goes on with an earlier request passes the checks of that request again. */
+    async assertImplementationApproved(
       id: string,
-      input: {
-        readonly requestId: string
-        readonly basisId: string
-        readonly reviewReceiptId: string
-      },
-    ) {
+      input: Pick<GraphImplementationRequest, 'basisId' | 'reviewReceiptId'>,
+    ): Promise<void> {
+      await implementationApproval(id, await basis(id, input.basisId), input.reviewReceiptId)
+    },
+    async requestImplementation(id: string, input: GraphImplementationRequest) {
       const frozen = await basis(id, input.basisId)
       const record = await beginRecord(
         id,
@@ -676,28 +724,9 @@ export function createGraphDesignCommands(deps: GraphDesignDependencies) {
           },
           JSON.parse(record.payloadJson).payload,
         )
-      if (staleGraphReads(await document(id), frozen.basis.readSet).length)
-        throw new ConflictError('graph-basis-stale', '相关设计已变化，请重新预览并审核')
-      const reviewLink = (await deps.store.links(id)).find(
-        (link) => link.id === `review:${input.reviewReceiptId}`,
-      )
-      const review = reviewLink
-        ? (JSON.parse(reviewLink.payloadJson) as { receipt: GraphReviewReceipt }).receipt
-        : null
-      if (!review || review.decision !== 'approved' || review.basisDigest !== frozen.basis.digest)
-        throw new ValidationError('graph-implementation-not-approved', '需取得该实现依据的批准回执')
-      const actual = await deps.execution.reviewReceipt({
-        caseId: frozen.basis.document.caseId,
-        executionRef: review.taskId,
-        basisDigest: frozen.basis.digest,
-      })
-      if (!actual || actual.id !== review.id || actual.decision !== 'approved')
-        throw new ConflictError('graph-review-no-longer-valid', '批准回执不可读取或已撤回')
-      await deps.execution.assertMaterialsReadable({
-        caseId: review.caseId,
-        basis: frozen.basis,
-        artifact: frozen.artifact,
-      })
+      if (input.repair)
+        await deps.repairs.assertAvailable(id, { ...input.repair, basisId: input.basisId })
+      const review = await implementationApproval(id, frozen, input.reviewReceiptId)
       const payload = await deps.artifacts.put([
         {
           path: 'request.json',

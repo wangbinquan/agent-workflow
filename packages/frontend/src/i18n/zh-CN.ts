@@ -20,8 +20,10 @@ import { executionZh, type ExecutionMessages } from './execution'
 import { failingJobsZh, type FailingJobMessages } from './failingJobs'
 import { hostedEventsZh, type HostedEventMessages } from './hostedEvents'
 import { hostedBackupZh, type HostedBackupMessages } from './hostedBackup'
+import { graphRepairZh, type GraphRepairMessages } from './graphRepair'
 
 export interface Resources {
+  graphRepair: GraphRepairMessages
   hostedBackup: HostedBackupMessages
   hostedEvents: HostedEventMessages
   execution: ExecutionMessages
@@ -6903,6 +6905,7 @@ export interface Resources {
 }
 
 export const zhCN: Resources = {
+  graphRepair: graphRepairZh,
   hostedEvents: hostedEventsZh,
   hostedBackup: hostedBackupZh,
   execution: executionZh,
@@ -14494,10 +14497,19 @@ export const zhCN: Resources = {
     'graph-design-closed': '设计已结束，不能更改关联，仍可补记复核判断。',
     'graph-design-revision-conflict': '设计已有新版本，请先核对最新设计。',
     'graph-basis-stale': '原依据已失效，请重新预览并提交审核。',
+    'graph-implementation-not-approved': '这份实现依据没有得到批准，请重新提交审核。',
+    'graph-review-no-longer-valid': '这份批准已经撤回或读不出来，请重新提交审核。',
     'graph-not-manual-observation': '这项观察由自动看护记录，请查看对应事件。',
     'graph-observation-unreadable': '无法读取观察依据，请重读对应的 MR 事件。',
     'graph-trace-missing': '来源已变化，请重读设计和检查项。',
     'graph-unverified-path': '此路径尚未核实，请先核对实现和路径。',
+    'graph-repair-already-requested': graphRepairZh.alreadyRequested,
+    'graph-repair-busy': graphRepairZh.state.busy,
+    'graph-repair-verification-outdated': graphRepairZh.outdated,
+    'graph-repair-nothing-to-repair': graphRepairZh.nothingToRepair,
+    'graph-repair-evidence-unreadable': graphRepairZh.state.unreadable,
+    'graph-case-expired': graphRepairZh.state.expired,
+    'graph-case-terminal': '任务已经结束。',
     // --- wire / transport（Tier-2） ---
     'network-unreachable': '无法连接到服务。',
     // --- RFC-370 CrewStation 托管 ---

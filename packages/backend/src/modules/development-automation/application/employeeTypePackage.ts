@@ -5103,6 +5103,8 @@ export const developmentEmployeeRuntimeCodec: EmployeeTypeRuntimeCodec = {
         inputEnvelopeJson: z.string().check(utf16MinLength(2)).optional(),
         enabledWorkItemRefsJson: z.string().check(utf16MinLength(2)).default('[]'),
         allowedNextWorkItemRefs: z.array(z.string().min(1)).max(20),
+        /** The graph lifecycle goes on with it; here only the review ledger brings an unfinished round back. */
+        interruptedWorkItemRef: z.string().min(1).optional(),
       })
       .strict()
       .parse(JSON.parse(requestJson) as unknown)

@@ -477,6 +477,7 @@ export async function createRfc628Runtime(
         workspaceRebuilds.push(request.baselineSha)
         return { workspacePath: '/rfc628/scene/workspace' }
       },
+      async settle() {},
       async fetchRemoteHead(request: { expectedHeadSha: string }) {
         return { ok: true as const, headSha: request.expectedHeadSha }
       },

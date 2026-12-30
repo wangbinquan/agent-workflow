@@ -928,6 +928,19 @@ export function createRuntimePersistence(
       ).map(roundRecord)
     },
 
+    async latestRound(caseId) {
+      const { employeeReactionRounds } = tablesOf(db)
+      const row = await first(
+        db
+          .select()
+          .from(employeeReactionRounds)
+          .where(eq(employeeReactionRounds.caseId, caseId))
+          .orderBy(desc(employeeReactionRounds.createdAt), desc(employeeReactionRounds.id))
+          .limit(1),
+      )
+      return row === undefined ? null : roundRecord(row)
+    },
+
     async listRunningRounds() {
       const { employeeReactionRounds } = tablesOf(db)
       return (

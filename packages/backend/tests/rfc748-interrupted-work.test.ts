@@ -1,0 +1,183 @@
+// RFC-748: the two rules that keep a step that news of the merge request pushed aside. The first says what a round of a
+// digital employee remembers; a round that a person asked for remembered the step before it, or a second piece of news
+// threw away what the first one had kept, and either is caught here. The second says what the graph delivery does with it
+// once the merge request has been looked at, and with changes that wait in its workspace; it catches a step that goes on
+// although the workspace was rebuilt under it, finished work that is forgotten, and work that disappears without a word.
+// The journeys are in rfc748-news-and-work.test.ts and rfc748-finished-work.test.ts.
+import { describe, expect, test } from 'bun:test'
+import {
+  interruptedGraphWork,
+  type InterruptedGraphWork,
+} from '@/modules/development-automation/domain/graph-development/interruptedWork'
+import { interruptedWorkItem } from '@/modules/digital-employee/domain/interruptedWork'
+
+describe('what a round remembers of the step that was due', () => {
+  const news = { workItemRef: 'look', preemptsContinuation: true }
+  const request = { workItemRef: 'build', preemptsContinuation: true, resumesBlocked: true }
+  const rules = [news, request, { workItemRef: 'wait', preemptsContinuation: false }]
+  const remembers = (
+    round: Partial<Omit<Parameters<typeof interruptedWorkItem>[0], 'rules'>> & { starting: string },
+  ) => interruptedWorkItem({ due: null, rule: null, remembered: undefined, rules, ...round })
+
+  test('news that starts in the place of a due step keeps that step', () => {
+    expect(remembers({ due: 'check', starting: 'look', rule: news })).toBe('check')
+    // Nothing was due: the Case waited.
+    expect(remembers({ starting: 'look', rule: news })).toBeUndefined()
+  })
+  test('a step that starts because it was due keeps nothing of itself', () => {
+    expect(remembers({ due: 'check', starting: 'check' })).toBeUndefined()
+    expect(remembers({ due: 'check', starting: 'check', remembered: 'check' })).toBeUndefined()
+  })
+  test('the look that follows a look keeps what the first one had kept', () => {
+    // It ended and asked for another one, or it was stopped and somebody let it go on.
+    expect(remembers({ due: 'look', starting: 'look', remembered: 'check' })).toBe('check')
+    // More news came before that.
+    expect(remembers({ due: 'look', starting: 'look', rule: news, remembered: 'check' })).toBe(
+      'check',
+    )
+    expect(remembers({ starting: 'look', rule: news, remembered: 'check' })).toBe('check')
+  })
+  test('a step that is due now replaces an older one', () => {
+    expect(remembers({ due: 'send', starting: 'look', rule: news, remembered: 'check' })).toBe(
+      'send',
+    )
+  })
+  test('what a person asked for replaces everything, and is itself kept like any other step', () => {
+    expect(remembers({ due: 'check', starting: 'build', rule: request })).toBeUndefined()
+    expect(remembers({ due: 'look', starting: 'build', rule: request, remembered: 'check' })).toBe(
+      undefined,
+    )
+    expect(remembers({ due: 'build', starting: 'look', rule: news })).toBe('build')
+  })
+})
+
+describe('what becomes of the work once the merge request has been looked at', () => {
+  const OLD = 'a'.repeat(40)
+  const NEW = 'b'.repeat(40)
+  const OWN = 'e'.repeat(40)
+  const tree = 'c'.repeat(40)
+  const other = 'd'.repeat(40)
+  /** Made of the tree that was verified last, and handed to the merge request. */
+  const handedOver = {
+    status: 'prepared',
+    treeOid: tree,
+    baselineSha: OLD,
+    commitSha: OWN as string | null,
+  }
+  const published = { ...handedOver, status: 'published' }
+  const pipeline = { source: 'pipeline', status: 'resolved', headSha: OLD as string | null }
+  const outcome = (
+    step: string | null,
+    change: Partial<InterruptedGraphWork> = {},
+    now = OLD,
+    before = OLD,
+  ) =>
+    interruptedGraphWork({
+      step,
+      result: 'monitoring',
+      verifiedTreeOid: null,
+      candidate: null,
+      problems: null,
+      head: { before, now },
+      ...change,
+    })
+  /** On the commit from before, and on one from elsewhere. */
+  const both = (step: string | null, change: Partial<InterruptedGraphWork> = {}) => [
+    outcome(step, change),
+    outcome(step, change, NEW),
+  ]
+
+  test('an implementation goes on, on the code before or on a new one', () => {
+    expect(both('implement-change')).toEqual(['go-on', 'go-on'])
+    // What an earlier one had left does not hold it up.
+    expect(both('implement-change', { result: 'implemented' })).toEqual(['go-on', 'go-on'])
+  })
+  test('finished changes are verified as long as they lie in the workspace, whatever became of the last verification', () => {
+    for (const work of [
+      { result: 'implemented' },
+      { result: 'implemented', verifiedTreeOid: tree, candidate: published },
+      { result: 'verified', verifiedTreeOid: tree },
+      { result: 'verified', verifiedTreeOid: tree, candidate: { ...published, treeOid: other } },
+      { result: 'verification-failed', verifiedTreeOid: tree },
+      // Verified once more while its publication had stopped.
+      { result: 'monitoring', verifiedTreeOid: tree, candidate: handedOver },
+      { result: 'verification-failed', verifiedTreeOid: tree, candidate: handedOver },
+    ])
+      expect([work, both('verify-change', work)]).toEqual([work, ['go-on', 'lost']])
+  })
+  test('a verification with nothing behind it is not taken up again', () => {
+    for (const work of [
+      { result: 'monitoring' },
+      // There was nothing to verify.
+      { result: 'verification-failed' },
+      // Published work was verified once more.
+      { result: 'verified', verifiedTreeOid: tree, candidate: published },
+      { result: 'verification-failed', verifiedTreeOid: tree, candidate: published },
+      { result: 'monitoring', verifiedTreeOid: tree, candidate: published },
+      { result: 'monitoring', verifiedTreeOid: tree, candidate: { ...published, treeOid: other } },
+    ])
+      expect([work, both('verify-change', work)]).toEqual([work, [null, null]])
+  })
+  test('a verified candidate is handed over, and published on the commit it was made for', () => {
+    expect(both('deliver-result', { result: 'verified', verifiedTreeOid: tree })).toEqual([
+      'go-on',
+      'lost',
+    ])
+    expect(
+      both('deliver-result', { result: 'verified', verifiedTreeOid: tree, candidate: published }),
+    ).toEqual(['go-on', null])
+    expect(both('deliver-result')).toEqual([null, null])
+
+    const work = { verifiedTreeOid: tree, candidate: handedOver }
+    expect(both('publish-mr', work)).toEqual(['go-on', 'lost'])
+    for (const status of ['published', 'obsolete'])
+      expect(both('publish-mr', { ...work, candidate: { ...handedOver, status } })).toEqual([
+        null,
+        null,
+      ])
+    expect(both('publish-mr')).toEqual([null, null])
+  })
+  test('its own commit is not the push of somebody else', () => {
+    const work = { verifiedTreeOid: tree, candidate: handedOver }
+    expect(outcome('publish-mr', work, OWN)).toBe('go-on')
+    // Whatever was due instead: the changes are in the merge request.
+    for (const step of ['verify-change', 'deliver-result', null])
+      expect([step, outcome(step, work, OWN)]).toEqual([step, null])
+    // Somebody pushed on top of it later on.
+    expect(outcome('publish-mr', work, NEW, OWN)).toBeNull()
+    // The next implementation was done by then, and it is not in that commit.
+    expect(outcome('verify-change', { ...work, result: 'implemented' }, OWN)).toBe('lost')
+  })
+  test('the changes of a care round are not missed: the merge request asks for them again', () => {
+    const candidate = { ...handedOver, treeOid: other }
+    const work = { verifiedTreeOid: tree, candidate }
+    expect(both('publish-mr', work)).toEqual(['go-on', null])
+    expect(outcome('publish-mr', work, OWN)).toBe('go-on')
+    // They were made on top of an implementation that had not been published yet.
+    expect(both('publish-mr', { ...work, result: 'implemented' })).toEqual(['go-on', 'lost'])
+    expect(outcome('publish-mr', { ...work, result: 'implemented' }, OWN)).toBe('go-on')
+  })
+  test('an implementation that waits without a due step is missed as well', () => {
+    for (const work of [
+      { result: 'implemented' },
+      { result: 'verified', verifiedTreeOid: tree },
+      { result: 'verification-failed', verifiedTreeOid: tree },
+      { verifiedTreeOid: tree, candidate: handedOver },
+    ])
+      expect([work, both(null, work)]).toEqual([work, [null, 'lost']])
+    expect(both(null)).toEqual([null, null])
+    expect(both(null, { result: 'awaiting-request' })).toEqual([null, null])
+  })
+  test('the repair of a pipeline is committed on the commit whose pipeline failed', () => {
+    expect(both('prepare-change', { problems: pipeline })).toEqual(['go-on', null])
+    // Published long ago, so something else is due; not repaired yet; or the ledger of the review knows about it.
+    expect(outcome('prepare-change', { problems: { ...pipeline, headSha: OWN } })).toBeNull()
+    expect(outcome('prepare-change', { problems: { ...pipeline, status: 'open' } })).toBeNull()
+    expect(outcome('prepare-change', { problems: { ...pipeline, source: 'review' } })).toBeNull()
+    expect(outcome('prepare-change')).toBeNull()
+  })
+  test('every other step is found again by the look itself', () => {
+    for (const step of ['repair-feedback', 'collect-pipeline', 'repair-conflict', 'review-design'])
+      expect([step, both(step)]).toEqual([step, [null, null]])
+  })
+})

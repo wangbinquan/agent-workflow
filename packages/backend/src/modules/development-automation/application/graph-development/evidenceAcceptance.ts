@@ -22,6 +22,8 @@ import type { VerificationCommandEffectsFactory } from '../ports/verificationCom
 import type { GraphDesignCommands } from './designCommands'
 import type { GraphDesignQueries } from './designQueries'
 import type { GraphVerificationWorkspace } from './verification'
+import { completedVerifications } from './verificationRecords'
+import type { GraphVerificationRepairs } from './verificationRepair'
 
 /** Published, unarchived verification profiles with their parsed content (the employee workspace's listing). */
 export async function listGraphVerificationProfileContents(
@@ -58,26 +60,14 @@ export interface GraphEvidenceAcceptanceDependencies {
   ) => Promise<(GraphVerificationWorkspace & { readonly remoteHeadSha: string | null }) | null>
   /** The employee workspace's current state. */
   readonly workspaceState: (designId: string) => Promise<GraphVerificationWorkspace>
+  readonly repairs: Pick<GraphVerificationRepairs, 'state' | 'assertNoneRequested'>
   readonly changed?: (caseId: string) => void
 }
 
 export function createGraphEvidenceAcceptance(deps: GraphEvidenceAcceptanceDependencies) {
   const { store, artifacts, commands, queries, profiles } = deps
   async function latestVerification(id: string) {
-    const record = (await store.records(id))
-      .filter((row) => row.kind === 'verification' && row.status === 'completed')
-      .sort((a, b) => b.createdAt - a.createdAt)[0]
-    return record
-      ? (JSON.parse(record.payloadJson) as {
-          basisId: string
-          basisDigest: string
-          result?: { passed: boolean; limitations: string[] }
-          implementationRoundRef: string
-          candidate: { treeOid: string }
-          environmentDigest: string
-          profileDigests: Record<string, string>
-        })
-      : null
+    return completedVerifications(await store.records(id))[0] ?? null
   }
   async function currentEvidenceTarget(id: string) {
     const continuation = await deps.continuationWorkspace(id)
@@ -157,7 +147,7 @@ export function createGraphEvidenceAcceptance(deps: GraphEvidenceAcceptanceDepen
               obligationIds: approvedBasis.basis.obligationIds,
             }
           : null
-      return { ...projected, candidate }
+      return { ...projected, candidate, repair: await deps.repairs.state(id) }
     },
     async verificationProfiles() {
       return await Promise.all(
@@ -263,6 +253,7 @@ export function createGraphEvidenceAcceptance(deps: GraphEvidenceAcceptanceDepen
       const document = await commands.document(id)
       if (document.schemaVersion === 2)
         return commands.requestBoundVerification(id, requestId, binding)
+      await deps.repairs.assertNoneRequested(id)
       const payload = await artifacts.put([
         { path: 'request.json', content: canonicalJson({ requestId, designId: id }) },
       ])

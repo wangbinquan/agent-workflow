@@ -261,6 +261,11 @@ MR → watching。此批不含自建 pipeline repair 和完整 feedback 自动�
 | T61  | minimal Mission UI：正文/上传目标/外部 ID launch、source/answers、upload/candidate/effect/readiness | T31,T40,T60  | ✅   |
 | T62  | Java E2E：direct 与 provider 输入 → seed/real Agent → real Git remote → code-host mock MR           | T53-T61      | ✅   |
 
+**更正（2026-12-28，RFC-748）**：T57 里的 `verification.repair` loop/budget 没有做成。能力定义、规则谓词、输出契约和语义校验都在，派出去的
+动作却拿不到校验证据，工作区里也没有前一轮还没发布的改动，照契约作答也会被拒三次（`docs/audit-backlog.md`“规则把失败的检查交给 Agent
+修复，从来修不成”）。这条链上不再补，随旧链删除；“图需求交付”任务的同一件事由
+[RFC-748](../RFC-748-repair-a-failed-candidate-verification/proposal.md) 做。
+
 PR-5 必须证明 Agent 无 Git：commit/push receipt 的调用栈只能来自 source-control participant，Agent runtime trace 中
 没有成功的 Git metadata mutation。
 

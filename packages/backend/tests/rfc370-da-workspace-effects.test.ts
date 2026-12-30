@@ -631,6 +631,9 @@ describeEachProvider('RFC-370 actual DA selected workspace ordering', (harness) 
             tree.file(tree.resolve(path, 'README.md'), 'baseline')
             return { workspacePath: wsRef(path) }
           },
+          async settle() {
+            throw new Error('fixture never misses its scene')
+          },
           async checkpoint() {
             checkpoints += 1
             expect(tree.trace).toContain('1:closed')

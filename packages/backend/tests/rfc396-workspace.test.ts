@@ -21,7 +21,7 @@ import { graphEmployeeRuntimeCodec } from '@/modules/development-automation/appl
 import { createGraphExecutionConsumption } from '@/modules/development-automation/application/graph-development/executionConsumption'
 import type { WorkspaceHelper } from '@/platform/crewstation/workspaceProtocol'
 import { describeEachProvider } from './helpers/eachProvider'
-import { graphFixture } from './helpers/graphDesign'
+import { graphFixture, workspaceWithoutRepairs } from './helpers/graphDesign'
 import { repoRef as asRepositoryRef } from './helpers/workspaceRefs'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { ValidationError } from '@/platform/errors/domainErrors'
@@ -208,6 +208,7 @@ describeEachProvider('RFC-396 selected workspace material and recovery', (harnes
       let committedConsumption: ReturnType<typeof createGraphExecutionConsumption> | null = null
       const workspace = createGraphEmployeeWorkspace({
         ...f,
+        ...workspaceWithoutRepairs,
         appHome: root,
         factory,
         sourceControl,

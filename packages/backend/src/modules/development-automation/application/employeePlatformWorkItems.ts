@@ -19,7 +19,11 @@ import { stableIdentityComponent } from '@/platform/contracts/gitRef'
 import { repoRelativePathSchema } from '../domain/requirementManifest'
 import { encodeDevelopmentApprovalSubject } from '../domain/approvalSubject'
 import { canonicalDigest } from '../domain/canonicalJson'
-import { gateCountsAsPass, pipelineEvidenceManifestV1Schema } from '../domain/pipelineManifest'
+import {
+  checkCountsAsFailure,
+  gateCountsAsPass,
+  pipelineEvidenceManifestV1Schema,
+} from '../domain/pipelineManifest'
 import {
   usesMinimalMergeRequestToolContracts,
   usesPreemptionSafeReviewReplies,
@@ -27,10 +31,12 @@ import {
 } from '../domain/mergeRequestLifecycle'
 import type { AutomationWorkspaceEffectsFactory } from './ports/automationWorkspaceEffects'
 import { withSelectedAutomationWorkspaceEffects } from './automationWorkspaceEffectLifetime'
+import { sceneReady } from './sceneReady'
 import type { BaselineFileReader } from './uploadPlan'
 import type { EmployeePlatformWorkItemPersistence } from './ports/employeePlatformWorkItemPersistence'
 import type {
   GraphMrBeforePublishInput,
+  GraphMrCandidateNotFormed,
   GraphMrPublicationVerdict,
 } from './graph-development/mrCare'
 import type {
@@ -278,6 +284,11 @@ function boundedSummary(summary: string): string {
     : `${summary.slice(0, PLATFORM_SUMMARY_MAX_LENGTH - 1)}…`
 }
 
+/** Why a repaired candidate of a graph design is not published. */
+function graphRefusal(verdict: Extract<GraphMrPublicationVerdict, { ok: false }>): string {
+  return verdict.blockReason ?? `图设计校验未通过：${verdict.code} · ${verdict.detail}`
+}
+
 function issueOf(contexts: readonly Context[]) {
   const context = contexts.find((candidate) => candidate.typeId === 'development.issue-handling')
   if (context === undefined) throw new Error('development issue context is missing')
@@ -480,6 +491,10 @@ export interface DevelopmentEmployeePlatformWorkItemsInput {
       mergeRequestRef: string,
       manifestRef: string,
     ): Promise<void>
+    /** Why the Case stops; null when it has no design that was handed over. */
+    candidateNotFormed(request: GraphMrCandidateNotFormed): Promise<string | null>
+    /** Nothing happens for a Case without a design. */
+    clearForbidden(next: { readonly caseId: string; readonly roundRef: string }): Promise<void>
     beforePublish(request: GraphMrBeforePublishInput): Promise<GraphMrPublicationVerdict>
   }
   readonly repoRemote: RepoRemotePort
@@ -587,6 +602,7 @@ export interface DevelopmentEmployeePlatformWorkItemsInput {
       | 'restore'
       | 'materialize'
       | 'rematerialize'
+      | 'settle'
       | 'fetchRemoteHead'
       | 'importCommit'
     >
@@ -624,10 +640,25 @@ export function createDevelopmentEmployeePlatformWorkItems(
   const sceneRoot = (caseId: string) => sceneLocation(factory, caseDirectory(caseId), 'scene')
   const workspacePath = (caseId: string) => sceneLocation(factory, sceneRoot(caseId), 'workspace')
 
+  const workspaceReady = (caseId: string) =>
+    sceneReady(factory, workspaceOps, workspacePath(caseId))
   const currentWorkspace = async (caseId: string) => {
     const current = await input.persistence.currentWorkspace(caseId)
     if (current === null) throw new Error(`employee case workspace is missing: ${caseId}`)
     return { row: current.row, repository: { localPath: current.repositoryLocalPath } }
+  }
+
+  type MergeRequestState = z.infer<typeof mergeRequestStateSchema>
+  const providerMrRefOf = (state: MergeRequestState) =>
+    state.providerMrRef ?? state.mergeRequestRef.slice(state.mergeRequestRef.lastIndexOf('!') + 1)
+
+  /** Whether the merge request is no longer the one the Case knows. A code host that does not answer changes nothing. */
+  const mergeRequestMovedOn = async (state: MergeRequestState) => {
+    if (state.repositoryRef === null) return false
+    const observed = await input.mrEffects.observe(state.repositoryRef, providerMrRefOf(state))
+    if (!observed.ok) return false
+    const { state: status, sourceSha } = observed.observation
+    return status !== 'opened' || (sourceSha !== null && sourceSha !== state.headSha)
   }
 
   return {
@@ -817,6 +848,11 @@ export function createDevelopmentEmployeePlatformWorkItems(
           // failed attempt. A later green/pending snapshot must not erase that
           // audit material; materialize only the current immutable bundle and
           // leave unrelated prior files in the platform-owned directory.
+          await workspaceReady(plan.caseRef.id)
+          await input.graphDelivery?.clearForbidden({
+            caseId: plan.caseRef.id,
+            roundRef: plan.roundRef,
+          })
           await evidenceStore().materializeBundle(manifest.bundleId, destination)
           if (
             plan.employeeTypeRef?.typeId === 'graph-development' &&
@@ -851,9 +887,7 @@ export function createDevelopmentEmployeePlatformWorkItems(
               ...(evidenceFiles.length === 0 ? {} : { evidenceFiles }),
             }
           })
-          const hasFailure = checks.some(
-            (check) => check.status === 'failed' || check.status === 'canceled',
-          )
+          const hasFailure = checks.some(checkCountsAsFailure)
           const hasPending = checks.some(
             (check) => check.status === 'queued' || check.status === 'running',
           )
@@ -1522,6 +1556,7 @@ export function createDevelopmentEmployeePlatformWorkItems(
             summary: 'Agent 未输出提交信息与 MR 标题/正文，不能形成修改候选',
           })
         }
+        await workspaceReady(plan.caseRef.id)
         const summarySource = issue.state.deliveryContent.commitMessage
         const resolvedUploadPlan = await resolveEmployeeUploadPlan({
           automationWorkspaceEffects: factory,
@@ -1548,9 +1583,15 @@ export function createDevelopmentEmployeePlatformWorkItems(
           uploadsAlreadyPublished: row.state === 'published',
         })
         if (!derived.ok) {
+          const reason = await input.graphDelivery?.candidateNotFormed({
+            caseId: plan.caseRef.id,
+            roundRef: plan.roundRef,
+            baselineSha: row.baselineSha,
+            failure: { code: derived.code, detail: derived.detail },
+          })
           return output({
             status: 'blocked',
-            summary: `无法形成修改候选：${derived.code} · ${derived.detail}`,
+            summary: reason ?? `无法形成修改候选：${derived.code} · ${derived.detail}`,
           })
         }
         const verified = await input.graphDelivery?.beforePublish({
@@ -1566,7 +1607,7 @@ export function createDevelopmentEmployeePlatformWorkItems(
         if (verified && !verified.ok)
           return output({
             status: 'blocked',
-            summary: `图设计校验未通过：${verified.code} · ${verified.detail}`,
+            summary: graphRefusal(verified),
           })
         const timestamp = now()
         await input.persistence.insertCandidate({
@@ -1632,6 +1673,7 @@ export function createDevelopmentEmployeePlatformWorkItems(
         if (candidate === null || candidate.state === 'obsolete') {
           return output({ status: 'blocked', summary: '修改候选已经失效，请重新形成候选' })
         }
+        await workspaceReady(plan.caseRef.id)
         const receipt = z
           .object({
             treeOid: z.string().min(1),
@@ -1655,7 +1697,7 @@ export function createDevelopmentEmployeePlatformWorkItems(
         if (verified && !verified.ok)
           return output({
             status: 'blocked',
-            summary: `图设计校验未通过：${verified.code} · ${verified.detail}`,
+            summary: graphRefusal(verified),
           })
         const committed =
           candidate.commitSha === null
@@ -1700,10 +1742,25 @@ export function createDevelopmentEmployeePlatformWorkItems(
           commitSha: committed.commitSha,
           updatedAt: now(),
         })
+        // The push can have arrived although an answer is missing. A graph task that goes on after news of it has to know
+        // its own commit, or it takes the push for somebody else's; its context names the commit from here on.
+        const notPublished = (summary: string) =>
+          output({
+            status: 'blocked',
+            summary,
+            contextPatches:
+              plan.employeeTypeRef?.typeId === 'graph-development'
+                ? [
+                    contextPatch({
+                      current: candidateContext,
+                      contextTypeId: 'development.change-candidate',
+                      state: { ...candidateState, commitSha: committed.commitSha },
+                    }),
+                  ]
+                : [],
+          })
         const remote = await input.repoRemote.resolve(issue.state.repositoryRef)
-        if (remote === null) {
-          return output({ status: 'blocked', summary: '目标仓库的远端凭据或地址不可用' })
-        }
+        if (remote === null) return notPublished('目标仓库的远端凭据或地址不可用')
         const pushed = await delivery.push({
           baselineRepoPath: repository.localPath,
           commitSha: committed.commitSha,
@@ -1714,12 +1771,7 @@ export function createDevelopmentEmployeePlatformWorkItems(
           baselineSha: candidate.baselineSha,
           publicationSubject: publicationSubject(),
         })
-        if (!pushed.ok) {
-          return output({
-            status: 'blocked',
-            summary: `平台推送失败：${pushed.code} · ${pushed.detail}`,
-          })
-        }
+        if (!pushed.ok) return notPublished(`平台推送失败：${pushed.code} · ${pushed.detail}`)
         const ensured = await input.mrEffects.ensure(issue.state.repositoryRef, {
           missionId: plan.caseRef.id,
           sourceBranch: row.sourceBranch,
@@ -1738,12 +1790,8 @@ export function createDevelopmentEmployeePlatformWorkItems(
             `Change candidate: ${candidate.candidateRef}`,
           ].join('\n'),
         })
-        if (!ensured.ok) {
-          return output({
-            status: 'blocked',
-            summary: `MR 创建或绑定失败：${ensured.code} · ${ensured.detail}`,
-          })
-        }
+        if (!ensured.ok)
+          return notPublished(`MR 创建或绑定失败：${ensured.code} · ${ensured.detail}`)
         const publishedCheckpoint = sceneLocation(
           factory,
           caseDirectory(plan.caseRef.id),
@@ -1874,6 +1922,14 @@ export function createDevelopmentEmployeePlatformWorkItems(
           return output({ status: 'blocked', summary: '缺少需要发布冲突修复的 MR 上下文' })
         }
         const state = mergeRequestStateSchema.parse(JSON.parse(current.stateJson) as unknown)
+        const lookAgain =
+          plan.employeeTypeRef?.typeId === 'graph-development'
+            ? output({ summary: '合并请求已有新的变化，先重新读取' })
+            : null
+        // When the repair of a graph task fails its verification, a person resolves the conflict in the merge request and
+        // goes on, mostly before the observer has seen the push. This candidate is out of date then: to verify it again
+        // would take its time and stop the task for the same reason.
+        if (lookAgain && (await mergeRequestMovedOn(state))) return lookAgain
         const repairRound = await input.reactionRounds.lastSettledRound({
           caseId: plan.caseRef.id,
           workItemRef: 'repair-conflict',
@@ -1896,7 +1952,11 @@ export function createDevelopmentEmployeePlatformWorkItems(
           state.headSha !== conflict.sourceSha ||
           state.targetSha !== conflict.targetSha
         ) {
-          return output({ status: 'blocked', summary: 'MR 头已变化，冲突修复现场必须重新生成' })
+          // A graph task that was stopped after this push, because it had replaced finished work, goes on from here.
+          return (
+            lookAgain ??
+            output({ status: 'blocked', summary: 'MR 头已变化，冲突修复现场必须重新生成' })
+          )
         }
         if (
           (await input.businessTreeDigest(conflict.workspacePath)) !==
@@ -1930,7 +1990,7 @@ export function createDevelopmentEmployeePlatformWorkItems(
         if (verified && !verified.ok)
           return output({
             status: 'blocked',
-            summary: `图设计校验未通过：${verified.code} · ${verified.detail}`,
+            summary: graphRefusal(verified),
           })
         const alreadyPublished =
           row.baselineSha === finished.mergeCommitSha &&
@@ -2026,9 +2086,7 @@ export function createDevelopmentEmployeePlatformWorkItems(
           })
         }
         const repositoryId = state.repositoryRef
-        const providerMrRef =
-          state.providerMrRef ??
-          state.mergeRequestRef.slice(state.mergeRequestRef.lastIndexOf('!') + 1)
+        const providerMrRef = providerMrRefOf(state)
         const observed = await input.mrEffects.observe(repositoryId, providerMrRef)
         if (!observed.ok) {
           return output({

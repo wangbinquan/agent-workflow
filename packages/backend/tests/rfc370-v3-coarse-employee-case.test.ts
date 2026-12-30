@@ -11,7 +11,15 @@
 // baseline resolution, commit import, remote-head fetch with the platform's
 // credentials), the refusals, and the binder's selection of the host.
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { executeWorkspaceTaskImageOperation } from '@/bootstrap/workspaceTaskImage'
@@ -151,6 +159,12 @@ test('scene lifecycle runs as one command per use case with standalone semantics
         expectedCheckpointDigest: '0'.repeat(64),
       }),
     ).rejects.toThrow('checkpoint digest mismatch')
+    // RFC-748: a command that ended between the two moves of an exchange leaves the scene beside its place.
+    const scenes = join(v.root, 'cases')
+    renameSync(join(scenes, 'one'), join(scenes, 'one.replaced'))
+    await operations.settle({ caseRoot })
+    expect(readFileSync(join(workspace, 'app.txt'), 'utf8')).toBe('edited\n')
+    expect(existsSync(join(scenes, 'one.replaced'))).toBe(false)
     expect(
       await operations.resolveBaseline({
         baselineRepoPath,
@@ -180,6 +194,7 @@ test('scene lifecycle runs as one command per use case with standalone semantics
         'checkpoint',
         'restore',
         'restore',
+        'settle',
         'resolveBaseline',
         'importCommit',
       ].map((method) => ({ operation: 'employee-case', method })),

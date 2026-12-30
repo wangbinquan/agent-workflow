@@ -83,6 +83,10 @@ function git(cwd: string, ...args: string[]) {
   if (child.exitCode !== 0) throw new Error(child.stderr.toString())
   return child.stdout.toString().trim()
 }
+/** RFC-748: handing a candidate over puts no workspace in order. */
+const notUsed = async (): Promise<never> => {
+  throw new Error('clearForbidden is not used by this test')
+}
 const mrBridgeTemplateRepos: { born: string | null; unborn: string | null } = {
   born: null,
   unborn: null,
@@ -511,6 +515,8 @@ function registerMrBridgeSuite(
       candidates,
       ...f,
       verification,
+      clearForbidden: notUsed,
+      roundStart: async () => null,
       workspacePersistence: {
         async workspace() {
           return workspaceRow
@@ -636,7 +642,7 @@ function registerMrBridgeSuite(
     const compose = () =>
       createGraphPlatformWorkItems({
         ...f,
-        workspace: { initialize: workspace, state: workspace },
+        workspace: { initialize: workspace, open: workspace },
         candidates: {
           ...f.candidates,
           async commit(input) {
@@ -1020,7 +1026,7 @@ function registerMrBridgeSuite(
         pushes = 0
       const platform = createGraphPlatformWorkItems({
         ...f,
-        workspace: { initialize: async () => workspace, state: async () => workspace },
+        workspace: { initialize: async () => workspace, open: async () => workspace },
         candidates: {
           ...f.candidates,
           async commit(input) {
@@ -1116,7 +1122,7 @@ function registerMrBridgeSuite(
       let commits = 0
       const platform = createGraphPlatformWorkItems({
         ...f,
-        workspace: { initialize: async () => f.workspace, state: async () => f.workspace },
+        workspace: { initialize: async () => f.workspace, open: async () => f.workspace },
         candidates: {
           ...f.candidates,
           async commit(input) {
@@ -1180,7 +1186,7 @@ function registerMrBridgeSuite(
       }
       const platform = createGraphPlatformWorkItems({
         ...f,
-        workspace: { initialize: async () => workspace, state: async () => workspace },
+        workspace: { initialize: async () => workspace, open: async () => workspace },
         candidates: {
           ...f.candidates,
           async commit() {
@@ -1224,7 +1230,7 @@ function registerMrBridgeSuite(
       let commits = 0
       const platform = createGraphPlatformWorkItems({
         ...f,
-        workspace: { initialize: workspace, state: workspace },
+        workspace: { initialize: workspace, open: workspace },
         candidates: {
           ...f.candidates,
           async commit(input) {
@@ -1262,7 +1268,7 @@ function registerMrBridgeSuite(
       const f = await publishedHandoffFixture()
       const platform = createGraphPlatformWorkItems({
         ...f,
-        workspace: { initialize: async () => f.workspace, state: async () => f.workspace },
+        workspace: { initialize: async () => f.workspace, open: async () => f.workspace },
         candidates: {
           ...f.candidates,
           async commit() {
@@ -1357,7 +1363,7 @@ function registerMrBridgeSuite(
       }
       const platform = createGraphPlatformWorkItems({
         ...f,
-        workspace: { initialize: async () => f.workspace, state: async () => f.workspace },
+        workspace: { initialize: async () => f.workspace, open: async () => f.workspace },
         candidates: {
           ...f.candidates,
           async commit() {
@@ -1498,6 +1504,8 @@ function registerMrBridgeSuite(
           appHome: f.root,
           factory: createFileAutomationWorkspaceEffectsFactory(),
           now: Date.now,
+          clearForbidden: notUsed,
+          roundStart: async () => null,
           workspacePersistence,
           sourceControl: {
             ...f.sourceControl,
@@ -1575,7 +1583,7 @@ function registerMrBridgeSuite(
           ...f,
           workspace: {
             initialize: async () => (await compose().continuationWorkspace('design-a'))!,
-            state: async () => (await compose().continuationWorkspace('design-a'))!,
+            open: async () => (await compose().continuationWorkspace('design-a'))!,
           },
           candidates: {
             ...f.candidates,

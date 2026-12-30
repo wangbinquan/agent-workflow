@@ -470,7 +470,7 @@ describeEachProvider('RFC-396 candidate verification', (harness) => {
         ...f,
         workspace: {
           initialize: async () => f.workspace,
-          state: async () => ({ ...f.workspace, targetBranch: 'main' }),
+          open: async () => ({ ...f.workspace, targetBranch: 'main' }),
         },
         publication: {
           resolveRepository: async () => (repositoryKnown ? { remoteUrl: remote } : null),
@@ -840,7 +840,7 @@ describeEachProvider('RFC-396 candidate verification', (harness) => {
         candidates: bindCandidateDeliveryParticipant({
           candidateEffects: createLocalRepositoryCandidateEffects(),
         }),
-        workspace: { initialize: async () => f.workspace, state: async () => f.workspace },
+        workspace: { initialize: async () => f.workspace, open: async () => f.workspace },
       })
       const delivered = JSON.parse(await platform.execute(plan)).result
       const implementationResult = {

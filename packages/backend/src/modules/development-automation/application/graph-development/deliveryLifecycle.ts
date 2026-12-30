@@ -13,6 +13,7 @@ import {
   mergeRequestLifecycleDescriptor,
   mergeRequestLifecycleRuntimeCodec,
 } from '../employeeTypePackage'
+import { settleInterruptedWork, settlePublication } from './interruptedWork'
 
 type RuntimeCodec = EmployeeTypeContextCodec &
   EmployeeTypeReactionCodec &
@@ -262,11 +263,14 @@ export function createGraphDeliveryLifecycleRuntimeCodec(core: RuntimeCodec): Ru
     validateReactionOutputJson: (json) => select(json).validateReactionOutputJson(json),
     resolveReactionSettlementJson(json) {
       const settled = select(json).resolveReactionSettlementJson(json)
-      if (
-        z.object({ workItemRef: z.string() }).passthrough().parse(JSON.parse(json)).workItemRef !==
-        'deliver-result'
-      )
-        return settled
+      const { workItemRef } = z
+        .object({ workItemRef: z.string() })
+        .passthrough()
+        .parse(JSON.parse(json))
+      if (['observe-mr', 'observe-approval', 'publish-conflict'].includes(workItemRef))
+        return settleInterruptedWork(json, settled)
+      if (workItemRef === 'publish-mr') return settlePublication(json, settled)
+      if (workItemRef !== 'deliver-result') return settled
       const request = z
         .object({
           workItemRef: z.string(),

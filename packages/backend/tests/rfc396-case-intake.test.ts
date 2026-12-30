@@ -29,7 +29,9 @@ describeEachProvider('RFC-396 durable Case work requests', (harness) => {
     for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true })
   })
   /** A Case that stopped at `verify-change`, and a request of the person that has not reached it yet. */
-  async function blockedCase(change: { readonly createdAt?: number } = {}) {
+  async function blockedCase(
+    change: { readonly createdAt?: number; readonly maxTotalTokens?: number } = {},
+  ) {
     const home = mkdtempSync(join(tmpdir(), 'rfc396-case-'))
     homes.push(home)
     const f = employeeAutomationFixture(harness, home),
@@ -162,6 +164,43 @@ describeEachProvider('RFC-396 durable Case work requests', (harness) => {
     )
   }, 30_000)
 
+  // A recheck of the pipeline that is due ranks above every request too, and unlike an event of the merge request it does
+  // not interrupt a continuation. The resumed Case then ran the failed step again and stopped again, and the accepted
+  // request stayed where it was (RFC-748: the button is offered while such a recheck waits).
+  test('an accepted request starts although a recheck of the pipeline is due in front of it', async () => {
+    const { runtime, employeeCaseInbox, inboxRows, roundOf, request } = await blockedCase()
+    const receipt = await request()
+    expect(await runtime.worker.pumpOneDelivery()).toBe(true)
+    const own = (await inboxRows()).find((row) => row.eventId === receipt.eventId)!
+    const rule = employeeTypePackageDescriptorSchema
+      .parse(
+        JSON.parse(
+          composeGraphDeliveryLifecycleTypePackage(graphEmployeeTypePackage).descriptorJson,
+        ),
+      )
+      .reactionRules.find(
+        (candidate) => candidate.eventTypeId === 'development.pipeline-check-due',
+      )!
+    expect([rule.preemptsContinuation === true, rule.resumesBlocked === true]).toEqual([
+      false,
+      false,
+    ])
+    await harness.db.insert(employeeCaseInbox).values({
+      ...own,
+      id: 'pipeline-recheck',
+      deliveryId: 'pipeline-recheck-delivery',
+      eventId: 'pipeline-recheck-event',
+      eventTypeId: rule.eventTypeId,
+      priority: own.priority + 1,
+    })
+    expect((await roundOf(await runtime.worker.planOneReaction()))?.workItemRef).toBe(
+      'design-and-clarify',
+    )
+    expect(
+      Object.fromEntries((await inboxRows()).map((row) => [row.eventId, row.state])),
+    ).toMatchObject({ [receipt.eventId]: 'claimed', 'pipeline-recheck-event': 'pending' })
+  }, 30_000)
+
   test('a merge request event alone resumes nothing', async () => {
     const { runtime, employeeCaseInbox, caseRow, inboxRows, request } = await blockedCase()
     const receipt = await request()
@@ -209,6 +248,94 @@ describeEachProvider('RFC-396 durable Case work requests', (harness) => {
       expect(await runtime.worker.planOneReaction()).toBeNull()
     expect((await caseRow()).revision).toBe(answered.revision)
   }, 30_000)
+
+  // RFC-748: whether a failed verification can go back to the implementing tool is said by the Case. Its time limit shows
+  // in the block reason only after the next attempt to go on, and an accepted request is at first just an entry in its
+  // inbox, so both have to be readable before.
+  test('the work of a Case names its time limit, its own limits, what waits for it and what runs', async () => {
+    const { runtime, caseRow, request } = await blockedCase()
+    const { id, createdAt } = await caseRow()
+    const intake = intakeFor((caseId) => runtime.queries.getCase(caseId))
+    const stopped = await intake.work(id)
+    expect(stopped).toMatchObject({
+      state: 'blocked',
+      expiresAt: createdAt + 30 * 24 * 60 * 60 * 1000,
+      limited: false,
+    })
+    expect(stopped.contexts.map((context) => context.typeId)).toContain(
+      'graph-development.design-context',
+    )
+    const receipt = await request()
+    const waiting = { eventTypeId: 'graph-development.clarification-requested', state: 'pending' }
+    expect((await intake.work(id)).inbox.map((entry) => entry.eventId)).not.toContain(
+      receipt.eventId,
+    )
+    expect(await runtime.worker.pumpOneDelivery()).toBe(true)
+    expect((await intake.work(id)).inbox).toContainEqual({ ...waiting, eventId: receipt.eventId })
+    const round = await runtime.worker.planOneReaction()
+    const running = await intake.work(id)
+    expect(running.inbox).toContainEqual({
+      ...waiting,
+      eventId: receipt.eventId,
+      state: 'claimed',
+    })
+    expect(running.rounds[0]).toMatchObject({
+      id: round,
+      workItemRef: 'design-and-clarify',
+      state: 'planned',
+    })
+  }, 30_000)
+
+  test('a Case with a limit of its own says so', async () => {
+    const { runtime, caseRow } = await blockedCase({ maxTotalTokens: 1_000 })
+    const intake = intakeFor((caseId) => runtime.queries.getCase(caseId))
+    expect((await intake.work((await caseRow()).id)).limited).toBe(true)
+  }, 30_000)
+})
+
+const unused = async (): Promise<never> => {
+  throw new Error('not used by this test')
+}
+/** The intake of a Case that is only read. */
+const intakeFor = (readCase: Parameters<typeof createGraphCaseIntake>[0]['readCase']) =>
+  createGraphCaseIntake({
+    readCase,
+    owner: unused,
+    launchWork: unused,
+    cancelTask: unused,
+    events: { observe: unused },
+    humanInputs: { clarificationRounds: async () => [], reviewDecision: unused },
+    artifacts: memoryGraphArtifacts(),
+  })
+
+// The request used to end as a failure of the platform without a word for the person who pressed the button.
+test('a finished Case refuses a request as a conflict and starts nothing', async () => {
+  const intake = intakeFor(async () => ({
+    projectionJson: JSON.stringify({
+      case: {
+        id: 'case',
+        employeeRef: { id: 'employee' },
+        state: 'terminal',
+        currentWorkItemRef: null,
+        maxDurationMs: null,
+        maxTotalTokens: null,
+      },
+      expiresAt: null,
+      contexts: [],
+      activeRound: null,
+      inbox: [],
+      rounds: [],
+    }),
+  }))
+  await expect(
+    intake.requestWork({
+      caseId: 'case',
+      requestId: 'late',
+      kind: 'implementation',
+      withdrawReview: false,
+      payloadRef: { artifactRef: 'request', digest: 'request' },
+    }),
+  ).rejects.toMatchObject({ category: 'conflict', code: 'graph-case-terminal' })
 })
 
 test.each([
@@ -268,11 +395,16 @@ test.each([
             employeeRef: { id: 'employee' },
             state: 'waiting',
             currentWorkItemRef: 'review-design',
+            maxDurationMs: null,
+            maxTotalTokens: null,
           },
+          expiresAt: null,
           contexts: [
             { typeId: 'graph-development.design-context', stateJson: JSON.stringify(context) },
           ],
           activeRound: { workItemRef: 'review-design', executionRef: 'review-task' },
+          inbox: [],
+          rounds: [],
         }),
       }),
       owner: async () => ({ ownerUserId: 'owner' }),

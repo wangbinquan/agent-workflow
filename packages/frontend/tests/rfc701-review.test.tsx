@@ -143,6 +143,8 @@ test.each([9, 20])(
             canEdit
             canRecord
             canVerify
+            verifyDisabled={false}
+            failure={null}
             onLocate={vi.fn()}
             onBasis={vi.fn()}
             onVerify={vi.fn()}
@@ -405,6 +407,8 @@ test.each([true, false])(
           canEdit
           canRecord
           canVerify
+          verifyDisabled={false}
+          failure={null}
           onLocate={vi.fn()}
           onBasis={vi.fn()}
           onVerify={onVerify}

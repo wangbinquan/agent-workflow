@@ -77,8 +77,13 @@ export function GraphDesignEvidence({
   review,
   jump = 0,
   canVerify = true,
+  verifyDisabled = false,
+  failure,
 }: {
   canVerify?: boolean
+  verifyDisabled?: boolean
+  /** What the verification lacked, with the way to have it repaired. The review by requirement shows its own. */
+  failure?: ReactNode
   jump?: number
   review?: (actions: {
     open: (id: string) => void
@@ -184,7 +189,12 @@ export function GraphDesignEvidence({
             </button>
           )}
           {canEdit && canVerify && (
-            <button type="button" className="btn btn--sm" disabled={busy} onClick={onVerify}>
+            <button
+              type="button"
+              className="btn btn--sm"
+              disabled={busy || verifyDisabled}
+              onClick={onVerify}
+            >
               {zh ? '重新验证候选' : 'Verify candidate again'}
             </button>
           )}
@@ -218,6 +228,7 @@ export function GraphDesignEvidence({
       )}
       {(!review || history) && (
         <div className="graph-design__stack">
+          {!review && failure}
           <NoticeBanner tone="info">
             {zh
               ? '图的结构检查、设计批准、代码执行和人工验收分别记录。测试引用已核对只代表能定位到候选内容。'

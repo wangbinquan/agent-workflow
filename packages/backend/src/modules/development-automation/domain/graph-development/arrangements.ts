@@ -25,6 +25,20 @@ export function confirmationDigest(item: GraphObligationV2, document: GraphDesig
   })
 }
 
+/** The checks a tool wrote, each with the confirmation of the design the tool was given. Only a person confirms a check:
+ * a tool is told to leave the field out, and whatever it does with it neither gives a confirmation nor takes one away. */
+export function withGivenConfirmations(
+  written: readonly GraphObligation[],
+  given: GraphDesignDocument,
+): GraphObligation[] {
+  return written.map((item) => {
+    if (!item.stage) return item
+    const { confirmation: _written, ...check } = item
+    const confirmation = given.obligations.find((o) => o.id === item.id)?.confirmation
+    return confirmation ? { ...check, confirmation } : check
+  })
+}
+
 export function reconcileGraphConfirmations(
   previous: GraphDesignDocument,
   next: GraphDesignDocument,
@@ -33,12 +47,13 @@ export function reconcileGraphConfirmations(
   if (next.schemaVersion !== 2) return
   for (const item of next.obligations) {
     if (!item.stage) continue
-    const old = previous.obligations.find((o) => o.id === item.id)
+    // A check that a proposal leaves alone is the same object in both documents: read before the deletion.
+    const confirmed = previous.obligations.find((o) => o.id === item.id)?.confirmation
     const digest = confirmationDigest(item, next)
     delete item.confirmation
     if (action?.ids.includes(item.id))
       item.confirmation = { actor: action.actor, at: action.at, digest }
-    else if (old?.confirmation?.digest === digest) item.confirmation = old.confirmation
+    else if (confirmed?.digest === digest) item.confirmation = confirmed
   }
 }
 

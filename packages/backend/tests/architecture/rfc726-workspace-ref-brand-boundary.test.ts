@@ -863,6 +863,8 @@ export const MINT_SITES: Readonly<Record<string, readonly Mint[]>> = {
   // scenes out are listed with the ones they call
   'modules/development-automation/application/sceneLocations.ts': ['as WorkspaceRef'],
   'modules/development-automation/composition.ts': ['applicationSceneRoot', 'sceneLocation'],
+  // RFC-748: the folder that holds a Case's workspace, for the look whether a stop left the workspace beside its place
+  'modules/development-automation/application/sceneReady.ts': ['sceneParent'],
   // RFC-729: the action scene — the local one development automation's own effects allocate, and the hosted tree
   // operation's answer (Source Control's reference, decoded from the operation's untyped result)
   'modules/development-automation/application/actionWorkspace.ts': ['as WorkspaceRef'],
@@ -2004,8 +2006,8 @@ describe('RFC-726 T2 — references are minted only in source-control and the li
     expect(units.length).toBeGreaterThanOrEqual(3000)
   })
 
-  test('outside source-control, only the 34 listed files mint, with what they use', () => {
-    expect(Object.keys(MINT_SITES)).toHaveLength(34)
+  test('outside source-control, only the 35 listed files mint, with what they use', () => {
+    expect(Object.keys(MINT_SITES)).toHaveLength(35)
     expect(mintViolations(units, MINT_SITES, index)).toEqual([])
   })
 

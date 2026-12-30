@@ -51,6 +51,7 @@
         "modules/development-automation/application/graph-development/employeeType.ts -> public/types",
         "modules/development-automation/application/graph-development/executionConsumption.ts -> public/types",
         "modules/development-automation/application/graph-development/graphStart.ts -> public/types",
+        "modules/development-automation/application/graph-development/reactionMaterial.ts -> public/types",
         "modules/development-automation/composition/employeeCaseDetailProjection.ts -> public/types",
         "modules/development-automation/composition/graphDeliveryLifecycle.ts -> public/types",
         "modules/development-automation/composition/graphDevelopment.ts -> public/types",

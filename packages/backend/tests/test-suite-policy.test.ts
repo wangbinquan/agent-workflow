@@ -199,6 +199,11 @@ const ALLOWED_SKIP_COUNTS: Record<string, number> = {
   // RFC-310 PR-0：symlink/mkfifo 攻击夹具依赖 POSIX 语义（Windows 造 symlink 需
   // 特权、无 mkfifo）；其余 sink/预算/traversal 拒绝用例三平台全跑。
   'packages/backend/tests/rfc310-pr0-evidence-sink-probe.test.ts#skipIf': 1,
+  // RFC-748: a script without its permission to run, an interpreter that is missing and a symbolic link a tool leaves
+  // behind are conditions of a POSIX file system. What a task container says about such a script, and every other round
+  // of a repair, run everywhere.
+  'packages/backend/tests/rfc748-repair-round.test.ts#skipIf': 1,
+  'packages/backend/tests/rfc748-verification-script-start.test.ts#skipIf': 1,
   // RFC-310 T71：GB 级 soak 默认关（成本），由 evidence-soak-nightly 那格打开。
   // 它的 RUN_EVIDENCE_SOAK 已登记在 REQUIRED_GATE_ACTIVATIONS 里，不是无人执行的 skip。
   'packages/backend/tests/rfc310-evidence-soak.test.ts#skipIf': 1,

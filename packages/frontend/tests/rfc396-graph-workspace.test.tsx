@@ -327,6 +327,7 @@ test('raw command receipts and logs can be inspected and exported by a reader', 
         onAccept={async () => false}
         onLocate={() => {}}
         data={{
+          repair: null,
           obligations: [],
           traces: [],
           evidence: [
@@ -1004,6 +1005,7 @@ test('manual acceptance shows the expected outcome, steps and owner before recor
     },
     obligations: [{ obligationId: 'accept', state: 'pending', evidenceIds: [] }],
     traces: [],
+    repair: null,
     evidence: [
       {
         freshness: 'current',

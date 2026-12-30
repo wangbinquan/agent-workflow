@@ -547,7 +547,14 @@ export function mountGraphDesignRoutes(
           await authorize(context, true),
           await body(
             context,
-            z.object({ requestId: id, basisId: id, reviewReceiptId: id }).strict(),
+            z
+              .object({
+                requestId: id,
+                basisId: id,
+                reviewReceiptId: id,
+                repair: z.object({ verificationId: id }).strict().optional(),
+              })
+              .strict(),
           ),
         ),
         202,

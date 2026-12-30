@@ -116,12 +116,17 @@ function harness(input: {
   stagedFiles?: () => Readonly<Record<string, string>>
   refreshedTargetSha?: string | null
   refreshFails?: boolean
+  /** RFC-748: the round before crashed and left a link, so the workspace goes back to where that round started. */
+  crashedRound?: boolean
 }) {
   const appHome = mkdtempSync(join(tmpdir(), 'rfc323-platform-pipeline-'))
   roots.push(appHome)
-  mkdirSync(join(appHome, 'workspaces', 'employee-cases', 'case-pipeline', 'scene', 'workspace'), {
-    recursive: true,
-  })
+  const workspace = join(
+    appHome,
+    ...['workspaces', 'employee-cases', 'case-pipeline', 'scene', 'workspace'],
+  )
+  mkdirSync(workspace, { recursive: true })
+  const cleared: { caseId: string; roundRef: string }[] = []
   const collectedInputs: Parameters<PipelineEvidencePort['collect']>[0][] = []
   let cleanupCount = 0
   const pipelineEvidence: PipelineEvidencePort = {
@@ -164,7 +169,14 @@ function harness(input: {
   }
   const deps = {
     ...unusedEmployeePlatformProviders(),
-    graphDelivery: graphDeliveryWithoutDesign(),
+    graphDelivery: {
+      ...graphDeliveryWithoutDesign(),
+      async clearForbidden(next) {
+        cleared.push(next)
+        if (input.crashedRound)
+          rmSync(join(workspace, '.agent-workflow'), { recursive: true, force: true })
+      },
+    },
     automationWorkspaceEffects: createFileAutomationWorkspaceEffectsFactory(),
     repositoryBaselines: createFileRepositoryBaselineEffectsFactory(),
     // The harness lends ONE database per file (truncated between tests); a test
@@ -206,6 +218,8 @@ function harness(input: {
   return {
     platform: composeDevelopmentEmployeePlatformWorkItems(deps),
     appHome,
+    workspace,
+    cleared,
     collectedInputs,
     cleanupCount: () => cleanupCount,
   }
@@ -359,6 +373,32 @@ describeEachProvider('RFC-323 平台流水线采集（双引擎）', (providerHa
       const bundles = join(fixture.appHome, 'evidence', 'bundles')
       expect(existsSync(bundles) ? readdirSync(bundles) : []).toHaveLength(0)
       expect(fixture.cleanupCount()).toBe(1)
+    })
+
+    test('evidence that arrives after a round of a graph task crashed is not cleared away with what that round left', async () => {
+      const relativePath = 'logs/compile/failure.log'
+      const fixture = harness({
+        crashedRound: true,
+        stagedFiles: () => ({ [relativePath]: 'failed output\n' }),
+        envelope: () =>
+          envelope({
+            gates: [
+              {
+                ...passGate,
+                status: 'fail',
+                failureCategories: ['compile'],
+                files: [{ fileId: 'compile/failure', relativePath }],
+              },
+            ],
+          }),
+      })
+      const { checks } = JSON.parse(await fixture.platform.execute(plan())) as {
+        checks: Array<{ evidenceFiles: string[] }>
+      }
+      expect(fixture.cleared).toEqual([{ caseId: 'case-pipeline', roundRef: 'round-pipeline' }])
+      expect(readFileSync(join(fixture.workspace, checks[0]!.evidenceFiles[0]!), 'utf8')).toBe(
+        'failed output\n',
+      )
     })
 
     test('a later green snapshot does not erase evidence referenced by an earlier round', async () => {

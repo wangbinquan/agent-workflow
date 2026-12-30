@@ -10,7 +10,13 @@ import type {
   VerificationCommandEffectsFactory,
   VerificationProgramRef,
 } from '../../application/ports/verificationCommandEffects'
-import type { HostedVerificationReceipt } from './taskImageVerification'
+import { programCannotStart } from '../../domain/verificationProfile'
+import { HOSTED_START_FAILURE, type HostedVerificationReceipt } from './taskImageVerification'
+
+const startErrorOf = (error: unknown): string | null =>
+  error instanceof Error && error.message.startsWith(HOSTED_START_FAILURE)
+    ? error.message.slice(HOSTED_START_FAILURE.length)
+    : null
 
 export function createCrewStationVerificationCommandEffectsFactory(input: {
   readonly helper: WorkspaceHelper
@@ -87,17 +93,33 @@ export function createCrewStationVerificationCommandEffectsFactory(input: {
           input.retainWorkspace(workspaceRef, true)
           // An uncertain call leaves the workspace retained. A retry uses the same
           // CS request and the task-image receipt; it cannot launch another writer.
-          const receipt = await input.helper.call<HostedVerificationReceipt>(
-            source.taskId,
-            'verification-command',
-            {
-              method: 'run',
-              path: source.path,
-              id: spec.id,
-              step,
-            },
-            { operationId: `verification:${spec.id}`, timeoutMs: step.timeoutMs + 30_000 },
-          )
+          let receipt: HostedVerificationReceipt
+          try {
+            receipt = await input.helper.call<HostedVerificationReceipt>(
+              source.taskId,
+              'verification-command',
+              {
+                method: 'run',
+                path: source.path,
+                id: spec.id,
+                step,
+              },
+              { operationId: `verification:${spec.id}`, timeoutMs: step.timeoutMs + 30_000 },
+            )
+          } catch (error) {
+            const startError = startErrorOf(error)
+            if (startError === null) throw error
+            // Nothing was started, so nothing can still be writing.
+            input.retainWorkspace(workspaceRef, false)
+            if (!programCannotStart(startError)) throw error
+            // A task container of an earlier version answers so for a script it cannot start. It left no receipt, so
+            // there is nothing to dispose of.
+            return {
+              exitCode: null,
+              timedOut: false,
+              outputTailRef: await evidence.contexts.save(startError),
+            }
+          }
           input.retainWorkspace(workspaceRef, false)
           const outputTailRef =
             receipt.outputFile === null

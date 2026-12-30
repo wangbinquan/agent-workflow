@@ -77,6 +77,56 @@ describeEachProvider('RFC-396 observed short design calls', (harness) => {
     expect(proposal.explanation).toBe('a\ufffdb')
     expect(findNulTexts(proposal)).toEqual([])
   })
+  // As with the design tool of the Case: the assistant is told to leave the field out, and a check without it counted as
+  // changed. Who took such a proposal had to have the whole basis approved again.
+  test('a proposal of the assistant neither confirms a check nor takes a confirmation away', async () => {
+    const f = await graphFixture(harness.db, undefined, 2),
+      confirmed = await f.commands.document('design-a')
+    // One check is confirmed; the other has changed since and waits for a person.
+    confirmed.obligations.find((check) => check.id === 'one-mr')!.statement = '只开一个 MR'
+    const document = await f.commands.change(confirmed.id, {
+      requestId: 'edit',
+      expectedRevision: confirmed.revision,
+      document: confirmed,
+    })
+    expect(document.obligations.map(({ id, confirmation }) => [id, confirmation?.actor])).toEqual([
+      ['unique', 'owner'],
+      ['one-mr', undefined],
+    ])
+    const planner = createGraphViewPlanning({
+      work: openApplicationWork(),
+      ...f,
+      assist: {
+        async generate(input) {
+          const written = structuredClone(input.document)
+          for (const check of written.obligations) {
+            if (check.id === 'unique') delete check.confirmation
+            else if (check.stage)
+              check.confirmation = { actor: 'the assistant', at: 1, digest: 'd'.repeat(64) }
+          }
+          return {
+            invocationRef: 'assist',
+            outputJson: JSON.stringify({
+              document: written,
+              candidates: [bookingView()],
+              explanation: '重新选择视图',
+            }),
+          }
+        },
+      },
+    })
+    await planner.start(document.id, {
+      requestId: 'replan',
+      expectedRevision: document.revision,
+      action: 'replan',
+      instruction: '',
+      anchor: null,
+    })
+    await planner.settled(document.id, 'replan')
+    const applied = await f.commands.applyProposal(document.id, 'action:replan', 'apply')
+    if (applied.status !== 'accepted') throw new Error('the proposal reads what is current')
+    expect(applied.document.obligations).toEqual(document.obligations)
+  })
   test('a concurrent design edit leaves the result stale and preserves the human edit', async () => {
     const f = await graphFixture(harness.db),
       document = await f.commands.document('design-a')

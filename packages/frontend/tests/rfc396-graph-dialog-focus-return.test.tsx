@@ -13,6 +13,9 @@
 //      rendered before the notice that the operation has settled;
 //   2. dialogs that closed inside the operation: the refresh that ends the operation is held back,
 //      so an early close is rendered while the trigger is still disabled (lost every time).
+// A third way to the page body: what opened the dialog is no longer on the page when it closes. The
+// window of a repair (RFC-748) stays open when the task ends or a newer verification passes, and the
+// notice with its button goes meanwhile.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import {
   defaultScheduler,
@@ -27,6 +30,7 @@ import type {
   GraphElement,
   GraphObligationV2,
   GraphReviewItem,
+  GraphVerificationRepair,
 } from '@agent-workflow/shared'
 import { api } from '@/api/client'
 import { GraphDesignWorkspace } from '@/features/development-automation/graph-development/GraphDesignWorkspace'
@@ -90,8 +94,25 @@ const manualCheck: GraphObligationV2 = {
   verification: { kind: 'manual', owner: null, when: null, instructions: '同时提交两次' },
 }
 
+const failedCandidate: GraphVerificationRepair = {
+  state: 'available',
+  verificationId: 'verification',
+  basisId: 'basis',
+  reviewReceiptId: 'receipt',
+  failures: [{ key: 'step-failed:unit', kind: 'step-failed', summary: 'checks@1 unit' }],
+  forPeople: [],
+  notRun: [],
+  omitted: [],
+  repairs: { rounds: 0, lastChangedNothing: false },
+  unfinishedRound: false,
+  published: false,
+  limits: false,
+}
+
 let data: GraphWorkspaceData
 let review: GraphAcceptanceReview & { snapshot: GraphEvidenceData }
+/** What the design of the first version says about a failed verification; the second says it in its review. */
+let repair: GraphVerificationRepair | null
 let refreshGate: Promise<void> | null
 let refreshRequested: boolean
 const clients: QueryClient[] = []
@@ -215,18 +236,20 @@ function reviewByRequirement(check: GraphObligationV2) {
         candidateTreeOid: 'tree',
         obligationIds: ['manual'],
       },
+      repair: null,
     },
   }
 }
 
 beforeEach(() => {
   data = workspaceFixture()
+  repair = null
   refreshGate = null
   refreshRequested = false
   vi.spyOn(api, 'get').mockImplementation((async (path: string) => {
     if (path.endsWith('/case/design')) return { id: 'design' }
     if (path.endsWith('/verification-profiles')) return []
-    if (path.endsWith('/evidence')) return { evidence: [], traces: [], obligations: [] }
+    if (path.endsWith('/evidence')) return { evidence: [], traces: [], obligations: [], repair }
     if (path.endsWith('/acceptance-review')) return review
     if (path.startsWith(DESIGN + '/bases/')) {
       const id = path.slice((DESIGN + '/bases/').length)
@@ -722,3 +745,37 @@ test('a finished basis request does not close a basis opened after it', async ()
   await waitFor(() => expect(button('请求人工审核', next).disabled).toBe(false))
   expect(within(next).getByText('digest-of-second')).toBeTruthy()
 })
+
+test.each([
+  { version: 1, meanwhile: 'the task has ended' },
+  { version: 1, meanwhile: 'a newer verification has passed' },
+  { version: 2, meanwhile: 'the task has ended' },
+  { version: 2, meanwhile: 'a newer verification has passed' },
+] as const)(
+  'a repair window whose notice is gone gives focus to the part of the page around it: design of version $version, $meanwhile',
+  async ({ version, meanwhile }) => {
+    const say = (next: GraphVerificationRepair | null) => {
+      if (version === 1) repair = next
+      else review = { ...review, snapshot: { ...review.snapshot, repair: next } }
+    }
+    if (version === 2) reviewByRequirement(manualCheck)
+    say(failedCandidate)
+    open()
+    const trigger = await screen.findByRole<HTMLButtonElement>('button', {
+      name: 'graphRepair.start',
+    })
+    const notice = screen.getByTestId('graph-repair-notice')
+    const around = notice.closest<HTMLElement>('[tabindex="-1"]')
+    const dialog = await openFrom(trigger, 'graphRepair.window.title')
+    if (meanwhile === 'the task has ended')
+      data = { ...data, host: { ...data.host, state: 'terminal' } }
+    else say(null)
+    await act(() => clients[0]!.invalidateQueries())
+    await waitFor(() => expect(notice.isConnected).toBe(false))
+    expect(dialog.isConnected).toBe(true)
+    fireEvent.click(button('common.cancel', dialog))
+    await dialogGone('graphRepair.window.title')
+    expect(around).toBeTruthy()
+    await focusReturnsTo(around!)
+  },
+)

@@ -85,6 +85,10 @@ export interface EmployeeTypeReactionCodec {
   selectReactionToolSlotJson(requestJson: string): string
   assembleReactionInputJson(requestJson: string): string
   validateReactionOutputJson(requestJson: string): string
+  /**
+   * `interruptedWorkItemRef` names the step that news pushed aside, when there is one. The settlement may go on to it
+   * besides the declared successors.
+   */
   resolveReactionSettlementJson(requestJson: string): string
 }
 

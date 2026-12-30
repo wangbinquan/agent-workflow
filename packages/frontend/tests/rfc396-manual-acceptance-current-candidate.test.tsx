@@ -82,6 +82,7 @@ function evidence(
             obligationIds: ['accept'],
           }
         : null,
+    repair: null,
     traces: [],
     obligations: [{ obligationId: 'accept', state: 'pending', evidenceIds: [] }],
     evidence: [

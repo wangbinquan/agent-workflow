@@ -2,7 +2,7 @@ import { fixtureContentStore } from './helpers/model/content'
 // The graph imports committed Task outputs while the native clarify gate is still waiting.
 import { nodeRunFixture, nodeRunOutputFixture, taskFixture } from './helpers/model'
 import { expect, test } from 'bun:test'
-import { findNulTexts } from '@agent-workflow/shared'
+import { canonicalJson, findNulTexts, type GraphObligationV2 } from '@agent-workflow/shared'
 import { createGraphPlatformWorkItems } from '@/modules/development-automation/application/graph-development/platformWorkItems'
 import { graphExecutionContractRegistrations } from '@/modules/development-automation/application/graph-development/toolContracts'
 import { bindCandidateDeliveryParticipant } from '@/modules/source-control/application/repositoryCandidateParticipants'
@@ -83,8 +83,8 @@ describeEachProvider('RFC-396 committed execution consumption', (harness) => {
     expect(value?.artifacts.map((artifact) => artifact.content)).toEqual(['committed design'])
     expect(value?.reviewRunIds).toEqual(['review'])
   })
-  async function fixture() {
-    const f = await graphFixture(harness.db),
+  async function fixture(version: 1 | 2 = 1) {
+    const f = await graphFixture(harness.db, undefined, version),
       document = await f.commands.document('design-a')
     const initial = JSON.parse(
       graphEmployeeRuntimeCodec.buildInitialCaseJson(
@@ -97,6 +97,7 @@ describeEachProvider('RFC-396 committed execution consumption', (harness) => {
       ),
     )
     const work = { ...JSON.parse(initial.primaryContextJson), designId: document.id }
+    if (version === 2) work.request.designVersion = version
     const plan = {
       roundRef: 'round',
       executionNonce: 'nonce',
@@ -282,6 +283,62 @@ describeEachProvider('RFC-396 committed execution consumption', (harness) => {
     await f.consumption.progress({ roundRef: 'round', executionRef: 'task' })
     expect((await f.commands.document(imported.id)).elements[0]!.description).toBe('采用先到先得')
   })
+  // People confirm the checks of a design, and the platform tells its tools to leave that field out. A design that came back
+  // without it counted as changed: the approval no longer held, and a failed verification could not be handed over any more,
+  // although nothing had changed.
+  const OWN_WORD = { actor: 'the tool', at: 1, digest: 'd'.repeat(64) }
+  for (const [what, write] of [
+    ['leaves out', (check) => delete check.confirmation],
+    ['copies', () => {}],
+    ['makes up', (check) => (check.confirmation = OWN_WORD)],
+  ] as [string, (check: GraphObligationV2) => unknown][])
+    test(`a design tool that ${what} who confirmed the checks changes none of them`, async () => {
+      const f = await fixture(2)
+      expect(f.document.obligations.map((check) => check.confirmation?.actor)).toEqual([
+        'owner',
+        'owner',
+      ])
+      const document = structuredClone(f.document)
+      for (const check of document.obligations) if (check.stage) write(check)
+      f.setContent(
+        JSON.stringify({ summary: '设计', result: { document, candidates: [bookingView()] } }),
+      )
+      await f.consumption.progress({ roundRef: 'round', executionRef: 'task' })
+      const imported = await f.commands.document(f.document.id)
+      expect(imported.revision).toBe(f.document.revision + 1)
+      expect(imported.obligations).toEqual(f.document.obligations)
+    })
+  test('a check that a design tool adds waits for a person, whatever the tool says about it', async () => {
+    const f = await fixture(2)
+    const document = structuredClone(f.document)
+    document.elements.push({
+      id: 'names',
+      revision: 1,
+      kind: 'requirement',
+      label: '名称',
+      description: '界面用中文名称',
+      sourceIds: ['request'],
+      obligationIds: ['chinese'],
+    })
+    const [unique] = document.obligations
+    if (!unique?.stage) throw new Error('the design is not of version 2')
+    document.obligations.push({
+      ...unique,
+      id: 'chinese',
+      statement: '界面上的名称是中文',
+      elementIds: ['names'],
+      confirmation: OWN_WORD,
+    })
+    f.setContent(
+      JSON.stringify({ summary: '设计', result: { document, candidates: [bookingView()] } }),
+    )
+    await f.consumption.progress({ roundRef: 'round', executionRef: 'task' })
+    const { obligations } = await f.commands.document(f.document.id)
+    expect(obligations.slice(0, 2)).toEqual(f.document.obligations)
+    expect(obligations.slice(2).map(({ id, confirmation }) => [id, confirmation])).toEqual([
+      ['chinese', undefined],
+    ])
+  })
   test('concurrent human edits leave old committed output as a stale proposal', async () => {
     const f = await fixture(),
       next = structuredClone(f.document)
@@ -385,8 +442,8 @@ describeEachProvider('RFC-396 committed execution consumption', (harness) => {
           ),
         ).toBe(true)
     })
-  test('implementation limitations return as an explicit proposal and never silently alter the approved design', async () => {
-    const f = await fixture()
+  /** An implementation round and what its tool says. */
+  async function implementation(f: Awaited<ReturnType<typeof fixture>>, limitations: string[]) {
     const basis = (
       await f.commands.preview(f.document.id, {
         requestId: 'basis',
@@ -398,7 +455,9 @@ describeEachProvider('RFC-396 committed execution consumption', (harness) => {
       {
         path: 'request.json',
         content: JSON.stringify({
+          requestId: 'request',
           basisId: basis.id,
+          reviewReceiptId: 'receipt',
           basisDigest: basis.digest,
           review: { decision: 'approved', basisDigest: basis.digest },
         }),
@@ -423,19 +482,22 @@ describeEachProvider('RFC-396 committed execution consumption', (harness) => {
         }),
       }),
     }
+    const result = {
+      traceProposals: [],
+      testRefs: [],
+      limitations,
+      deliveryContent: { commitMessage: 'partial', title: 'partial', description: '' },
+    }
     const input = {
       planJson: JSON.stringify(plan),
-      outputJson: JSON.stringify({
-        summary: 'Incomplete concurrency behavior',
-        result: {
-          traceProposals: [],
-          testRefs: [],
-          // RFC-746: a model wrote this too.
-          limitations: ['Concurrent\0cancellation remains unresolved'],
-          deliveryContent: { commitMessage: 'partial', title: 'partial', description: '' },
-        },
-      }),
+      outputJson: JSON.stringify({ summary: 'Incomplete concurrency behavior', result }),
     }
+    return { basis, result, input }
+  }
+  test('implementation limitations return as an explicit proposal and never silently alter the approved design', async () => {
+    const f = await fixture()
+    // RFC-746: a model wrote this too.
+    const { input } = await implementation(f, ['Concurrent\0cancellation remains unresolved'])
     await f.consumption.consume(input)
     await f.consumption.consume(input)
     const proposal = await f.queries.proposal(f.document.id, 'code-feedback:round')
@@ -448,6 +510,31 @@ describeEachProvider('RFC-396 committed execution consumption', (harness) => {
     })
     expect((await f.commands.document(f.document.id)).revision).toBe(f.document.revision)
   })
+  // RFC-748: reports name their request since then. The task whose restart consumed such a report again stopped with
+  // `graph-link-identity-conflict`.
+  test('a report that the version before stored is consumed again as it is', async () => {
+    const f = await fixture()
+    const { basis, result, input } = await implementation(f, [])
+    const id = 'implementation:round'
+    const payloadJson = canonicalJson({
+      kind: 'implementation',
+      roundRef: 'round',
+      basisId: basis.id,
+      basisDigest: basis.digest,
+      result,
+    })
+    await f.store.insertLink({
+      designId: f.document.id,
+      id,
+      kind: 'execution',
+      payloadJson,
+      createdAt: 1,
+    })
+    await f.consumption.consume(input)
+    expect((await f.store.links(f.document.id)).filter((link) => link.id === id)).toEqual([
+      expect.objectContaining({ payloadJson }),
+    ])
+  })
   test('system work returns direct business JSON for the existing contract owner to wrap exactly once', async () => {
     const f = await fixture()
     const state = {
@@ -457,9 +544,12 @@ describeEachProvider('RFC-396 committed execution consumption', (harness) => {
     }
     const platform = createGraphPlatformWorkItems({
       ...f,
-      workspace: { initialize: async () => state, state: async () => state },
+      workspace: { initialize: async () => state, open: async () => state },
       verification: {
         async run() {
+          throw new Error('not called')
+        },
+        async blockReason() {
           throw new Error('not called')
         },
       },

@@ -360,6 +360,8 @@ export const reactionExecutionPlanSchema = z
     ),
     triggeringEventRef: z.string().min(1),
     workItemRef: z.string().min(1),
+    /** The step that news pushed aside and that nobody has gone on with yet; absent when there is none. */
+    interruptedWorkItemRef: z.string().min(1).optional(),
     toolSlotRef: z.string().min(1),
     workContractRef: z
       .object({ contractId: z.string().min(1), version: z.number().int().positive() })

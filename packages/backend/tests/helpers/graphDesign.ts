@@ -1,16 +1,22 @@
 import type { GraphDesignDocument, GraphViewProposal } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createGraphDesignStore } from '@/modules/development-automation/infrastructure/graph-development/designStore'
-import { createGraphDesignCommands } from '@/modules/development-automation/application/graph-development/designCommands'
+import {
+  createGraphDesignCommands,
+  type GraphRepairChecks,
+} from '@/modules/development-automation/application/graph-development/designCommands'
 import { createGraphDesignQueries } from '@/modules/development-automation/application/graph-development/designQueries'
 import { graphDigest } from '@/modules/development-automation/domain/graph-development/model'
 import type { GraphDesignArtifacts } from '@/modules/development-automation/application/ports/graphDesignArtifacts'
 import type {
   GraphCaseSnapshot,
+  GraphCaseWork,
   GraphDesignCasePort,
   GraphDesignExecutionPort,
   GraphReviewReceipt,
 } from '@/modules/development-automation/application/ports/graphDesignExecution'
+
+type Mutable<T> = { -readonly [Key in keyof T]: T[Key] }
 
 export function bookingDesign(): GraphDesignDocument {
   return {
@@ -137,6 +143,23 @@ export function memoryGraphArtifacts(): GraphDesignArtifacts {
     },
   }
 }
+/** A workspace whose Case has no earlier round and repairs nothing. */
+export const workspaceWithoutRepairs = {
+  roundStart: async () => null,
+  repairs: {
+    async start(): Promise<never> {
+      throw new Error('repair-not-under-test')
+    },
+    async material(): Promise<never> {
+      throw new Error('repair-not-under-test')
+    },
+  },
+  evidence: {
+    async materializeBlob(): Promise<never> {
+      throw new Error('repair-not-under-test')
+    },
+  },
+}
 export async function graphFixture(
   db: PersistenceDb,
   baseline = bookingDesign().repositoryBaseline,
@@ -154,16 +177,32 @@ export async function graphFixture(
     ...(version === 2 ? { delivery: { mergeRequest: true, pipeline: false } } : {}),
   }
   const requests: Parameters<GraphDesignCasePort['requestWork']>[0][] = []
+  // What the Case has done and still has waiting. A request reaches it at once and is taken up at once.
+  const caseWork: Mutable<Omit<GraphCaseWork, 'state'>> = {
+    expiresAt: null,
+    limited: false,
+    inbox: [],
+    rounds: [],
+    contexts: [],
+  }
   const humanSources: GraphDesignDocument['sources'] = []
   let review: GraphReviewReceipt | null = null
   const cases: GraphDesignCasePort = {
     async inspect() {
       return host
     },
+    async work() {
+      return { ...caseWork, state: host.state }
+    },
     async requestWork(request) {
-      if (!requests.some((row) => row.requestId === request.requestId)) requests.push(request)
+      const eventId = `event:${request.requestId}`
+      if (!requests.some((row) => row.requestId === request.requestId)) {
+        requests.push(request)
+        const eventTypeId = `graph-development.${request.kind}-requested`
+        caseWork.inbox = [...caseWork.inbox, { eventId, eventTypeId, state: 'settled' }]
+      }
       return {
-        eventId: `event:${request.requestId}`,
+        eventId,
         caseId: request.caseId,
         queued: host.executionRef !== null,
       }
@@ -187,7 +226,20 @@ export async function graphFixture(
     },
   }
   const deps = { store, artifacts, cases, execution }
-  const commands = createGraphDesignCommands(deps),
+  // Tests of a repair bring the real checks; every other test never asks them.
+  const repairs: GraphRepairChecks = {
+    async assertAvailable() {
+      throw new Error('repair-not-under-test')
+    },
+    async assertNoneRequested() {},
+  }
+  const commands = createGraphDesignCommands({
+      ...deps,
+      repairs: {
+        assertAvailable: (...input) => repairs.assertAvailable(...input),
+        assertNoneRequested: (...input) => repairs.assertNoneRequested(...input),
+      },
+    }),
     queries = createGraphDesignQueries({ ...deps, commands })
   const seed: GraphDesignDocument = { ...bookingDesign(), repositoryBaseline: baseline }
   if (version === 2) {
@@ -252,9 +304,11 @@ export async function graphFixture(
   )
   return {
     ...deps,
+    repairs,
     commands,
     queries,
     host,
+    caseWork,
     requests,
     humanSources,
     setReview(value: GraphReviewReceipt) {

@@ -12,6 +12,7 @@ import type {
   rematerializeEmployeeCaseWorkspace,
   resolveEmployeeWorkspaceBaseline,
   restoreEmployeeCaseWorkspace,
+  settleEmployeeCaseWorkspace,
 } from '../employeeCaseWorkspace'
 import type { EmployeeCaseWorkspaceStepEffectsFactory } from './employeeCaseWorkspaceEffects'
 import type { WorkspaceRef } from '../../domain/workspaceRef'
@@ -27,6 +28,7 @@ type SceneOperation<F extends (input: never, effects: never) => unknown> = (
 export interface EmployeeCaseWorkspaceOperations {
   materialize: SceneOperation<typeof materializeEmployeeCaseWorkspace>
   rematerialize: SceneOperation<typeof rematerializeEmployeeCaseWorkspace>
+  settle: Operation<typeof settleEmployeeCaseWorkspace>
   /** Fetches with the environment's own Git credentials. */
   fetchRemoteHead: Operation<typeof fetchEmployeeWorkspaceRemoteHead>
   checkpoint: Operation<typeof checkpointEmployeeCaseWorkspace>
@@ -38,6 +40,7 @@ export interface EmployeeCaseWorkspaceOperations {
 export const EMPLOYEE_CASE_WORKSPACE_OPERATIONS = [
   'materialize',
   'rematerialize',
+  'settle',
   'fetchRemoteHead',
   'checkpoint',
   'restore',

@@ -16,6 +16,9 @@
 // development@11 (and an unpinned plan) keep the previous behaviour. This file locks design §6 E2–E6
 // against the real platform work items with a light in-memory code host (the shape of
 // tests/rfc396-mr-lifecycle.test.ts:433-635).
+// RFC-748 adds one case of publish-mr: when the push arrived and the answer after it is missing, the
+// candidate of a graph task names its commit, so the reply is still posted after news of that push.
+// The page of a classic task shows the commit of its candidate, so nothing changes there.
 import { describe, expect, test } from 'bun:test'
 import { createDevelopmentMrFacts } from '@/modules/development-automation/application/developmentMrFacts'
 import {
@@ -682,7 +685,11 @@ describe('RFC-628 E6 a reply that finds the MR merged or closed posts nothing', 
 })
 
 /** publish-mr over a light persistence (tests/rfc396-mr-lifecycle.test.ts:433-635). */
-function publishFixture(options: { readonly candidateBaselineSha: string }) {
+function publishFixture(options: {
+  readonly candidateBaselineSha: string
+  /** The code host takes the push and does not answer afterwards. */
+  readonly noAnswer?: boolean
+}) {
   const calls: string[] = []
   let workspace = {
     caseId: CASE_ID,
@@ -752,16 +759,19 @@ function publishFixture(options: { readonly candidateBaselineSha: string }) {
     mrEffects: {
       reply: unexpected,
       observe: unexpected,
-      ensure: async () => ({
-        ok: true as const,
-        mr: {
-          mrRef: '42',
-          webUrl: 'https://example.invalid/repo/merge_requests/42',
-          state: 'opened' as const,
-          sourceSha: NEW_COMMIT,
-          created: false,
-        },
-      }),
+      ensure: async () =>
+        options.noAnswer
+          ? { ok: false as const, code: 'mr-lookup-failed', detail: 'no answer' }
+          : {
+              ok: true as const,
+              mr: {
+                mrRef: '42',
+                webUrl: 'https://example.invalid/repo/merge_requests/42',
+                state: 'opened' as const,
+                sourceSha: NEW_COMMIT,
+                created: false,
+              },
+            },
     },
     sourceControl: {
       commit: async () => {
@@ -786,6 +796,8 @@ function publishFixture(options: { readonly candidateBaselineSha: string }) {
       },
       checkpoint: async () => ({ checkpointDigest: NONCE }),
       restore: async () => ({ workspacePath: '/scene/workspace' }),
+      // This fixture has no files: nothing was set aside either.
+      settle: async () => {},
     },
     conflictMerge: {},
   } as unknown as DevelopmentEmployeePlatformWorkItemsCompositionInput)
@@ -878,4 +890,19 @@ describe('RFC-628 E2 publish-mr marks the ledger published only when the candida
       expect(ledgerPatch(output)).toBeUndefined()
     })
   }
+
+  test('the answer after the push is missing: the candidate of a graph task names its commit, the one of a classic task does not', async () => {
+    const stopped = async (typeRef: TypeRef) => {
+      const fixture = publishFixture({ candidateBaselineSha: REVIEWED_HEAD, noAnswer: true })
+      const output = await fixture.publish(typeRef, ledgerState({}))
+      expect(output.status).toBe('blocked')
+      expect(fixture.calls).toEqual(['commit', 'push'])
+      return output.contextPatches.map(({ contextTypeId, stateJson }) => [
+        contextTypeId,
+        (JSON.parse(stateJson) as { commitSha: string }).commitSha,
+      ])
+    }
+    expect(await stopped(GRAPH_NEW)).toEqual([['development.change-candidate', NEW_COMMIT]])
+    expect(await stopped(DEVELOPMENT_NEW)).toEqual([])
+  })
 })

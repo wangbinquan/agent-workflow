@@ -1,6 +1,8 @@
 // RFC-396: graph development must retain the established MR care lifecycle.
 // These regressions keep its real type identity, exact revision-bound evidence,
 // reply-only feedback and publication-time graph verification together.
+// RFC-748 changed one of them: before the repair of a conflict is verified, the code host is asked whether the merge request
+// is still the one the repair was made for. Its settlements read the design context that every graph Case has.
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -37,6 +39,7 @@ import {
   composeStandalonePlatformWorkItemEvidence,
   unusedEmployeePlatformProviders,
 } from './helpers/developmentAutomation'
+import { publishedGraphWork } from './helpers/publishedGraphWork'
 import { repoRef, wsRef } from './helpers/workspaceRefs'
 import type { ChangeCandidateReceipt } from '@/modules/source-control/domain/changeCandidate'
 import type { PushCandidateResult } from '@/modules/source-control/application/deliverCandidate'
@@ -170,10 +173,11 @@ const output = (changes: Record<string, unknown> = {}) => ({
 })
 function settlement(
   workItemRef: string,
-  contexts: Context[],
+  given: Context[],
   changes: Record<string, unknown> = {},
   eventTypeId?: string,
 ) {
+  const contexts = [...given, context('graph-development.design-context', publishedGraphWork())]
   return JSON.parse(
     graph.resolveReactionSettlementJson(
       JSON.stringify({
@@ -441,11 +445,29 @@ describe('RFC-396 graph MR type composition', () => {
   })
 })
 
+type Observed = Awaited<
+  ReturnType<DevelopmentEmployeePlatformWorkItemsCompositionInput['mrEffects']['observe']>
+>
+/** What the code host says of the merge request; unchanged unless said otherwise. */
+const observation = (
+  changed: Partial<Extract<Observed, { ok: true }>['observation']> = {},
+): Observed => ({
+  ok: true,
+  observation: {
+    state: 'opened',
+    sourceSha: headSha,
+    targetBranch: 'main',
+    webUrl: null,
+    ...changed,
+  },
+})
+
 function platformFixture(
   options: {
     gate?: 'pass' | 'block' | 'missing'
     conflictPath?: string
     conflictDigest?: string
+    observed?: Observed
   } = {},
 ) {
   const calls: string[] = []
@@ -533,7 +555,10 @@ function platformFixture(
     },
     mrEffects: {
       reply: unexpected,
-      observe: unexpected,
+      observe: async () => {
+        calls.push('mr.observe')
+        return options.observed ?? observation()
+      },
       ensure: async (_repositoryId, request) => {
         calls.push(`mr.ensure:${request.sourceBranch}->${request.targetBranch}`)
         return {
@@ -582,6 +607,8 @@ function platformFixture(
       restore: async () => ({ workspacePath: wsRef('/scene/workspace') }),
       materialize: unexpected,
       rematerialize: async () => ({ workspacePath: wsRef('/scene/workspace') }),
+      // This double has no workspace on disk.
+      settle: async () => {},
       fetchRemoteHead: unexpected,
       importCommit: async () => {
         calls.push('commit.import')
@@ -597,6 +624,8 @@ function platformFixture(
       ? {}
       : {
           graphDelivery: {
+            candidateNotFormed: unexpected,
+            clearForbidden: unexpected,
             beforePublish: async (request) => {
               calls.push(`graph.verify:${request.workItemRef}:${request.expectedTreeOid}`)
               return options.gate === 'block'
@@ -635,7 +664,11 @@ function platformFixture(
           workItemRef,
           externalWaitDeadlineMs: 60_000,
           inputEnvelopeJson: JSON.stringify({
-            contextsJson: JSON.stringify([issue(), candidateContext(), mergeRequest()]),
+            contextsJson: JSON.stringify([
+              issue(),
+              candidateContext(),
+              mergeRequest({ repositoryRef: 'repo' }),
+            ]),
           }),
         }),
       ) as {
@@ -697,8 +730,43 @@ describe('RFC-396 shared platform MR effects retain graph verification', () => {
     const conflictDigest = businessTreeSnapshotDigest(
       await businessTreeSnapshot(root, createFileAutomationWorkspaceEffectsFactory()),
     )
-    const fixture = platformFixture({ gate: 'block', conflictPath: root, conflictDigest })
-    expect(await fixture.execute('publish-conflict')).toMatchObject({ status: 'blocked' })
-    expect(fixture.calls).toEqual(['conflict.finish', `graph.verify:publish-conflict:${treeOid}`])
+    // A code host that does not answer, or does not say which commit it has, says nothing against this repair either.
+    for (const observed of [
+      undefined,
+      observation({ sourceSha: null }),
+      { ok: false, code: 'timeout', detail: 'no answer' } as const,
+    ]) {
+      const fixture = platformFixture({
+        gate: 'block',
+        conflictPath: root,
+        conflictDigest,
+        observed,
+      })
+      expect(await fixture.execute('publish-conflict')).toMatchObject({ status: 'blocked' })
+      expect(fixture.calls).toEqual([
+        'mr.observe',
+        'conflict.finish',
+        `graph.verify:publish-conflict:${treeOid}`,
+      ])
+    }
   })
+
+  // RFC-748: a person who resolved the conflict in the merge request goes on before the platform has noticed it. The old
+  // repair was verified and refused once more, for the same reason.
+  test.each([
+    { change: 'another commit', observed: observation({ sourceSha: 'c'.repeat(40) }) },
+    { change: 'been closed', observed: observation({ state: 'closed' }) },
+    { change: 'been merged', observed: observation({ state: 'merged' }) },
+  ])(
+    'the repair of a conflict is not verified or published when the merge request has $change',
+    async ({ observed }) => {
+      const fixture = platformFixture({ gate: 'block', observed })
+      expect(await fixture.execute('publish-conflict')).toMatchObject({
+        status: 'ok',
+        contextPatches: [],
+      })
+      expect(fixture.calls).toEqual(['mr.observe'])
+      expect(settlement('publish-conflict', [mergeRequest()]).nextWorkItemRef).toBe('observe-mr')
+    },
+  )
 })

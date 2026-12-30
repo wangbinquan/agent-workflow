@@ -104,6 +104,15 @@ class Fixture {
     return this.reference(root)
   }
 
+  /** What every way to get a workspace is told about the Case. */
+  scene() {
+    return {
+      caseRoot: this.reference('cases/one'),
+      baselineRepoPath: this.repository('baselines/one'),
+      baselineSha: SHA,
+    }
+  }
+
   expectedCheckpointDigest() {
     const hash = createHash('sha256')
     for (const [name, bytes, mode] of [
@@ -211,6 +220,8 @@ class SelectedScope implements EmployeeCaseWorkspaceEffects {
     const from = this.#fixture.path(source)
     const to = this.#fixture.path(target)
     await this.#fixture.enter('move', `${from}->${to}`)
+    // As on a disk: a folder does not go to where one lies already.
+    if (this.#fixture.entries.has(to)) throw new Error(`fixture move onto ${to}`)
     for (const [path, entry] of [...this.#fixture.entries]) {
       if (path === from || path.startsWith(from + '/')) {
         this.#fixture.entries.delete(path)
@@ -333,7 +344,9 @@ describe('RFC-370 complete selected EmployeeCase content and Git scope', () => {
       utf8('original platform receipt'),
     )
     expect([...fixture.entries.keys()].some((path) => path.includes('.platform-'))).toBe(false)
-    expect(fixture.trace.filter((entry) => entry.startsWith('exists:'))).toHaveLength(2)
+    // Two for the platform's folder, and since RFC-748 two for the Case: whether a stop left it beside its place, and
+    // whether there is one to set aside.
+    expect(fixture.trace.filter((entry) => entry.startsWith('exists:'))).toHaveLength(4)
     expect(fixture.scopes).toHaveLength(1)
   })
 
@@ -435,6 +448,152 @@ describe('RFC-370 complete selected EmployeeCase content and Git scope', () => {
       expect(files('cases/restored')).toEqual(before)
       expect([...fixture.entries.keys()].some((path) => path.includes('.tmp-'))).toBe(false)
       expect(fixture.trace.at(-1)).toBe('close')
+    })
+  })
+
+  // The old workspace used to be removed before the new one took its place. A service that ended during that removal went on
+  // in what was left of it: the next round started without a part of the files, and they were delivered as deleted (found
+  // by the implementation gate of RFC-748, 2026-12-29).
+  describe('the exchange of a workspace', () => {
+    const PLATFORM = '.agent-workflow/run.json'
+    const OLD = [
+      '.git/HEAD',
+      PLATFORM,
+      'a.txt',
+      'cmd/one.txt',
+      'cmd/two.txt',
+      'left-by-a-crash.txt',
+    ]
+    const ways = {
+      materialize: (fixture: Fixture) => fixture.participant().materialize(fixture.scene()),
+      rematerialize: (fixture: Fixture) =>
+        fixture.participant().rematerialize({
+          ...fixture.scene(),
+          currentWorkspacePath: fixture.reference('cases/one/workspace'),
+        }),
+      restore: (fixture: Fixture) =>
+        fixture.participant().restore({
+          ...fixture.scene(),
+          checkpointRoot: fixture.reference('checkpoint'),
+          expectedCheckpointDigest: fixture.expectedCheckpointDigest(),
+        }),
+    }
+    function withOldWorkspace() {
+      const fixture = new Fixture()
+      fixture.sourceTree('checkpoint')
+      fixture.entries.delete('checkpoint/.git/HEAD')
+      fixture.entries.delete('checkpoint/.git')
+      for (const path of ['a.txt', 'cmd/one.txt', 'new.txt'])
+        fixture.baseline.set(path, utf8('baseline'))
+      for (const path of OLD) fixture.file(`cases/one/workspace/${path}`, utf8('old'))
+      return fixture
+    }
+    /** Every file of the workspace with its content. */
+    const workspace = (fixture: Fixture) =>
+      Object.fromEntries(
+        [...fixture.entries]
+          .filter(([path, { kind }]) => path.startsWith('cases/one/') && kind === 'file')
+          .map(([path, { bytes }]) => [path, new TextDecoder().decode(bytes)] as const)
+          .sort(([a], [b]) => a.localeCompare(b)),
+      )
+    const besides = (fixture: Fixture) =>
+      [...fixture.entries.keys()].filter((path) => path.startsWith('cases/one.replaced'))
+    /** The service ends at the `nth` step that changes files; a removal has got half way by then. */
+    function endAt(fixture: Fixture, nth: number) {
+      const enter = fixture.enter.bind(fixture)
+      let left = nth
+      let ended = false
+      fixture.enter = async (method, detail = '') => {
+        if (!ended && CHANGES.has(method) && left-- === 0) {
+          ended = true
+          if (method === 'remove')
+            [...fixture.entries.keys()]
+              .filter((path) => path.startsWith(`${detail}/`))
+              .forEach((path, index) => index % 2 || fixture.entries.delete(path))
+        }
+        if (ended) throw new Error('the service has ended')
+        await enter(method, detail)
+      }
+      return { ended: () => ended, restart: () => void (fixture.enter = enter) }
+    }
+    const CHANGES = new Set([
+      'copyFile',
+      'createDirectory',
+      'move',
+      'remove',
+      'runGit',
+      'setMode',
+      'writeText',
+    ])
+
+    for (const [name, exchange] of Object.entries(ways))
+      test(`${name}: wherever the service ends, the whole old or the whole new workspace is there afterwards`, async () => {
+        const undisturbed = withOldWorkspace()
+        const before = workspace(undisturbed)
+        await exchange(undisturbed)
+        const after = workspace(undisturbed)
+        expect(after).not.toEqual(before)
+        expect(besides(undisturbed)).toEqual([])
+        const found: string[] = []
+        for (let nth = 0; ; nth++) {
+          const fixture = withOldWorkspace()
+          const service = endAt(fixture, nth)
+          const outcome = await exchange(fixture).then(
+            () => 'done',
+            () => 'stopped',
+          )
+          if (!service.ended()) {
+            expect(outcome).toBe('done')
+            break
+          }
+          service.restart()
+          await fixture.participant().settle({ caseRoot: fixture.reference('cases/one') })
+          const now = workspace(fixture)
+          expect([before, after]).toContainEqual(now)
+          found.push(Bun.deepEquals(now, before) ? 'old' : 'new')
+          // Done once more it ends as if nothing had happened, and takes along what the stop left.
+          await exchange(fixture)
+          expect(workspace(fixture)).toEqual(after)
+          expect(besides(fixture)).toEqual([])
+        }
+        // The old one until the new one has taken its place; what is only cleaned up after that changes nothing.
+        expect(found.join(' ')).toMatch(/^(old ){5,}new( new)*$/)
+      })
+
+    test('a workspace that is set aside is found by the next exchange, with what the platform keeps in it', async () => {
+      const fixture = withOldWorkspace()
+      const scope = await fixture.factory.acquire()
+      await scope.move(fixture.reference('cases/one'), fixture.reference('cases/one.replaced'))
+      await ways.rematerialize(fixture)
+      expect(workspace(fixture)[`cases/one/workspace/${PLATFORM}`]).toBe('old')
+      expect(besides(fixture)).toEqual([])
+    })
+
+    test('when the new workspace cannot take its place, the old one goes back to it', async () => {
+      const fixture = withOldWorkspace()
+      const before = workspace(fixture)
+      fixture.hooks.set('move', async () => {
+        if (fixture.trace.at(-1)!.includes('.tmp-')) throw new Error('the folder is in use')
+      })
+      await expect(ways.restore(fixture)).rejects.toThrow('the folder is in use')
+      expect(workspace(fixture)).toEqual(before)
+      expect(besides(fixture)).toEqual([])
+    })
+
+    test('an old workspace that cannot be removed is no reason to fail, and goes with the next exchange', async () => {
+      const fixture = withOldWorkspace()
+      fixture.hooks.set('remove', async () => {
+        if (fixture.trace.some((entry) => entry.startsWith('move:')))
+          throw new Error('a file is in use')
+      })
+      await ways.restore(fixture)
+      const after = workspace(fixture)
+      expect(Object.keys(after)).toContain('cases/one/workspace/sub/c.txt')
+      expect(besides(fixture)).not.toEqual([])
+      fixture.hooks.delete('remove')
+      await ways.restore(fixture)
+      expect(workspace(fixture)).toEqual(after)
+      expect(besides(fixture)).toEqual([])
     })
   })
 

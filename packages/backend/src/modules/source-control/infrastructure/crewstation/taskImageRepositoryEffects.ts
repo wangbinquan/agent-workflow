@@ -30,6 +30,7 @@ import {
   rematerializeEmployeeCaseWorkspace,
   resolveEmployeeWorkspaceBaseline,
   restoreEmployeeCaseWorkspace,
+  settleEmployeeCaseWorkspace,
 } from '../../application/employeeCaseWorkspace'
 import { createFileRepositoryCandidateEffectsFactory } from '../local/fileRepositoryCandidateEffects'
 import { createFileConflictMergeWorkspaceEffects } from '../local/fileConflictMergeWorkspaceEffects'
@@ -245,6 +246,9 @@ async function executeEmployeeCaseOperation(
         },
         effects,
       )
+    case 'settle':
+      await settleEmployeeCaseWorkspace({ caseRoot: workPath(input.caseRoot) }, effects)
+      return null
     case 'fetchRemoteHead':
       return fetchEmployeeWorkspaceRemoteHead(
         {

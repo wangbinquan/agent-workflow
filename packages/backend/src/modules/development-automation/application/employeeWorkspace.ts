@@ -9,6 +9,7 @@ import type {
   WorkspaceRef,
 } from '@/modules/source-control/public/types'
 import { applicationSceneRoot, sceneLocation } from './sceneLocations'
+import { sceneReady } from './sceneReady'
 import type {
   AutomationWorkspaceEffects,
   AutomationWorkspaceEffectsFactory,
@@ -595,7 +596,7 @@ export function createEmployeeCaseWorkspaceDetailReader(
 export interface DevelopmentEmployeeWorkspaceInput {
   /** Selected by composition: the local file implementation when none was supplied. */
   readonly automationWorkspaceEffects: AutomationWorkspaceEffectsFactory
-  readonly graphDelivery?: Pick<GraphMrCare, 'repairMaterial'>
+  readonly graphDelivery?: Pick<GraphMrCare, 'repairMaterial' | 'clearForbidden'>
   readonly persistence: EmployeeWorkspacePersistence
   readonly appHome: string
   /**
@@ -611,7 +612,7 @@ export interface DevelopmentEmployeeWorkspaceInput {
   /** RFC-729: Source Control's participants' own members, not copied shapes (see the reconciler's ports). */
   readonly sourceControl: Pick<
     EmployeeCaseWorkspaceParticipant,
-    'resolveBaseline' | 'materialize' | 'checkpoint' | 'restore'
+    'resolveBaseline' | 'materialize' | 'settle' | 'checkpoint' | 'restore'
   >
   readonly conflictMerge: Pick<ConflictMergeParticipant, 'prepare' | 'inspect'>
   readonly now: () => number
@@ -843,6 +844,7 @@ export function createDevelopmentEmployeeWorkspace(
       if (repositoryLocalPath === null) {
         throw new Error('employee case cached repository disappeared')
       }
+      const ready = await sceneReady(factory, sourceControl, workspacePath(plan.caseRef.id))
 
       if (plan.workItemRef === 'repair-conflict') {
         const mergeRequest = resolveMergeRequest(plan)
@@ -909,7 +911,13 @@ export function createDevelopmentEmployeeWorkspace(
             await effects.createDirectory(requirementsRoot, true)
             await effects.createDirectory(pipelineRoot, true)
             const canonicalWorkspace = workspacePath(plan.caseRef.id)
-            await copyFrozenPlatformEntry(
+            // The workspace that a graph design was handed over with has each folder only once a round or a collected
+            // pipeline put something there. Its own material is added below.
+            const carry = async (source: string, target: string) => {
+              if (graphMaterial && !(await effects.exists(source))) return
+              await copyFrozenPlatformEntry(source, target, factory, effects)
+            }
+            await carry(
               factory.resolve(
                 canonicalWorkspace,
                 PLATFORM_WORKSPACE_DIR,
@@ -918,10 +926,8 @@ export function createDevelopmentEmployeeWorkspace(
                 platformCaseKey,
               ),
               requirementsRoot,
-              factory,
-              effects,
             )
-            await copyFrozenPlatformEntry(
+            await carry(
               factory.resolve(
                 canonicalWorkspace,
                 PLATFORM_WORKSPACE_DIR,
@@ -929,8 +935,6 @@ export function createDevelopmentEmployeeWorkspace(
                 platformCaseKey,
               ),
               pipelineRoot,
-              factory,
-              effects,
             )
           })
           const checkpoint = await sourceControl.checkpoint({
@@ -1029,13 +1033,14 @@ export function createDevelopmentEmployeeWorkspace(
           checkpointRoot: checkpointRoot(plan.caseRef.id, plan.roundRef),
           expectedCheckpointDigest: initialState.checkpointDigest,
         })
-      } else if (
-        !(await withSelectedAutomationWorkspaceEffects(factory, (effects) =>
-          effects.exists(workspacePath(plan.caseRef.id)),
-        ))
-      ) {
+      } else if (!ready) {
         throw new Error('employee case workspace is missing; explicit recovery is required')
       }
+      if (initialState === null)
+        await input.graphDelivery?.clearForbidden({
+          caseId: plan.caseRef.id,
+          roundRef: plan.roundRef,
+        })
 
       const artifacts = await hydrateArtifacts(workspacePath(plan.caseRef.id))
       let state = initialState

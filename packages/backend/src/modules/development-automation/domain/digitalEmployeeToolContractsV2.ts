@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { utf16MaxLength } from '@agent-workflow/shared'
+import { checkCountsAsFailure } from './pipelineManifest'
 
 export const DEVELOPMENT_TOOL_CONTRACT_IDS_V2 = [
   'development.prepare-materials',
@@ -250,9 +251,7 @@ const pipelineStatusResultSchema = z
     if (new Set(value.checks.map((check) => check.checkRef)).size !== value.checks.length) {
       ctx.addIssue({ code: 'custom', path: ['checks'], message: 'checkRef must be unique' })
     }
-    const hasFailure = value.checks.some(
-      (check) => check.status === 'failed' || check.status === 'canceled',
-    )
+    const hasFailure = value.checks.some(checkCountsAsFailure)
     const hasPending = value.checks.some(
       (check) => check.status === 'queued' || check.status === 'running',
     )

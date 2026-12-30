@@ -69,6 +69,7 @@ describe('RFC-516 ④ 行为', () => {
       [
         'materialize',
         'rematerialize',
+        'settle',
         'fetchRemoteHead',
         'checkpoint',
         'restore',

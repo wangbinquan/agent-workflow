@@ -10,6 +10,8 @@ export interface VerificationStepResult {
   readonly ok: boolean
   readonly exitCode: number | null
   readonly timedOut: boolean
+  /** Why nothing ran: the program is not there, or it is there and could not be started. */
+  readonly notStarted?: 'missing' | 'failed'
   readonly durationMs: number
   /** stdout+stderr 尾部（bounded）的 evidence blob ref；空输出 ⇒ null。 */
   readonly outputTailRef: string | null
@@ -30,7 +32,8 @@ export interface VerificationRunReceipt {
 }
 
 export interface VerificationProcessFacts {
-  readonly exitCode: number
+  /** Null when the program could not be started; the log then holds the error it was refused with. */
+  readonly exitCode: number | null
   readonly timedOut: boolean
   readonly outputTailRef: string | null
 }

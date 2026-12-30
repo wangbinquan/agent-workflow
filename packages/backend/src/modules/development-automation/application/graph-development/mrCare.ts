@@ -14,7 +14,10 @@ import type { EmployeePlatformWorkItemPersistence } from '../ports/employeePlatf
 import type { GraphDesignStore } from '../ports/graphDesignStore'
 import type { GraphDesignExecutionPort, GraphReviewReceipt } from '../ports/graphDesignExecution'
 import type { GraphDesignCommands } from './designCommands'
+import { implementationReports } from './repairMaterial'
+import type { GraphRoundStarts } from './roundStarts'
 import type { createGraphVerification, GraphVerificationWorkspace } from './verification'
+import { completedVerifications } from './verificationRecords'
 
 export interface GraphMrHandoff {
   readonly designId: string
@@ -32,7 +35,20 @@ export interface GraphMrHandoff {
 
 export type GraphMrPublicationVerdict =
   | { readonly ok: true }
-  | { readonly ok: false; readonly code: string; readonly detail: string }
+  | {
+      readonly ok: false
+      readonly code: string
+      readonly detail: string
+      /** What the verification lacked, as the reason the Case stops with. */
+      readonly blockReason?: string
+    }
+
+export interface GraphMrCandidateNotFormed {
+  readonly caseId: string
+  readonly roundRef: string
+  readonly baselineSha: string
+  readonly failure: { readonly code: string; readonly detail: string }
+}
 
 export interface GraphMrBeforePublishInput {
   readonly caseId: string
@@ -117,9 +133,18 @@ export function createGraphMrCare(deps: {
   readonly commands: GraphDesignCommands
   readonly execution: Pick<GraphDesignExecutionPort, 'reviewReceipt' | 'assertMaterialsReadable'>
   readonly sourceControl: Pick<EmployeeCaseWorkspaceParticipant, 'resolveBaseline'>
-  readonly persistence: Pick<EmployeePlatformWorkItemPersistence, 'currentWorkspace'>
-  readonly verification: Pick<ReturnType<typeof createGraphVerification>, 'run'>
+  readonly persistence: Pick<EmployeePlatformWorkItemPersistence, 'currentWorkspace' | 'candidate'>
+  readonly roundStart: GraphRoundStarts
+  readonly verification: Pick<
+    ReturnType<typeof createGraphVerification>,
+    'run' | 'withoutCandidate' | 'blockReason'
+  >
   readonly workspacePath: (caseId: string) => WorkspaceRef
+  /** The graph's own workspace knows what a round may leave behind and what the round started on. */
+  readonly clearForbidden: (
+    designId: string,
+    next: { readonly caseId: string; readonly roundRef: string },
+  ) => Promise<void>
 }) {
   async function baseline(
     handoff: GraphMrHandoff,
@@ -142,6 +167,43 @@ export function createGraphMrCare(deps: {
     )
       throw new Error('graph-mr-baseline-unavailable')
     return resolved.contentBaseline
+  }
+  /** The implementation whose report fits the tree that is verified before a publication. */
+  async function implementationInTree(
+    handoff: GraphMrHandoff,
+    tree: {
+      readonly candidateRef?: string
+      /** The commit its workspace is based on; null for a tree made from published commits alone. */
+      readonly baselineSha: string | null
+    },
+  ): Promise<string> {
+    const [records, links] = await Promise.all([
+      deps.store.records(handoff.designId),
+      deps.store.links(handoff.designId),
+    ])
+    const verifications = completedVerifications(records).filter(
+      ({ basisDigest }) => basisDigest === handoff.basisDigest,
+    )
+    const passed = verifications.find(
+      ({ candidate, result }) => candidate.candidateRef === tree.candidateRef && result?.passed,
+    )
+    if (passed) return passed.implementationRoundRef
+    // The newest one whose changes are in the tree: what was not published went away when the workspace was rebuilt on
+    // another commit.
+    for (const { round } of implementationReports(links, handoff.basisDigest)) {
+      if (
+        tree.baselineSha !== null &&
+        (await deps.roundStart(records, round))?.baselineSha === tree.baselineSha
+      )
+        return round
+      for (const { implementationRoundRef, candidate } of verifications)
+        if (
+          implementationRoundRef === round &&
+          (await deps.persistence.candidate(candidate.candidateRef))?.state === 'published'
+        )
+          return round
+    }
+    return handoff.implementationRoundRef
   }
   return {
     // The bounded round output is a summary. Retain the original manifest so
@@ -168,6 +230,15 @@ export function createGraphMrCare(deps: {
         createdAt: at,
         updatedAt: at,
       })
+    },
+    /** What the Case's workspace is based on since the handoff, without asking Git; null before it. */
+    async continuationHead(designId: string) {
+      const handoff = await latestGraphMrHandoff(deps.store, designId)
+      if (!handoff) return null
+      const row = (await deps.persistence.currentWorkspace(handoff.caseId))?.row
+      return row && row.state !== 'released'
+        ? { baselineSha: row.baselineSha, published: row.state === 'published' }
+        : { baselineSha: null, published: false }
     },
     async continuationWorkspace(designId: string) {
       const handoff = await latestGraphMrHandoff(deps.store, designId)
@@ -239,6 +310,33 @@ export function createGraphMrCare(deps: {
       }
       return material
     },
+    /** A round that crashed can leave a link, and no round can start in a workspace that has one: everything it changed
+     * goes before the next round of the care starts. It goes before the platform adds evidence, too, or that would go
+     * with it. */
+    async clearForbidden(next: { readonly caseId: string; readonly roundRef: string }) {
+      const design = await deps.store.findByCase(next.caseId)
+      if (design) await deps.clearForbidden(design.id, next)
+    },
+    /** A repair that leaves nothing to publish has failed its verification too. The answer is why the Case stops; null
+     * when no design was handed over. */
+    async candidateNotFormed(input: GraphMrCandidateNotFormed): Promise<string | null> {
+      const design = await deps.store.findByCase(input.caseId)
+      const handoff = design && (await latestGraphMrHandoff(deps.store, design.id))
+      if (!handoff) return null
+      const roundRef = `mr:${graphDigest({ roundRef: input.roundRef, tree: null, baseline: input.baselineSha, basis: handoff.basisDigest })}`
+      const result = await deps.verification.withoutCandidate(
+        {
+          designId: design.id,
+          roundRef,
+          startedBy: 'prepare-change',
+          caseBaselineSha: input.baselineSha,
+          implementationRoundRef: await implementationInTree(handoff, input),
+          expectedBasisDigest: handoff.basisDigest,
+        },
+        input.failure,
+      )
+      return await deps.verification.blockReason(design.id, roundRef, result)
+    },
     async beforePublish(input: GraphMrBeforePublishInput): Promise<GraphMrPublicationVerdict> {
       const design = await deps.store.findByCase(input.caseId)
       if (!design) return { ok: true }
@@ -262,11 +360,16 @@ export function createGraphMrCare(deps: {
           detail:
             '空仓候选已保留；创建 MR 需要有真实提交的目标分支。请先初始化目标分支，再从该分支新建图研发任务。',
         }
+      // A publication round replays only its own exact tree. New repair rounds create fresh evidence.
+      const roundRef = `mr:${graphDigest({ roundRef: input.roundRef, tree: input.expectedTreeOid, baseline: input.baselineSha, basis: handoff.basisDigest })}`
       const checked = await deps.verification.run({
         designId: design.id,
-        // A publication round replays only its own exact tree. New repair rounds create fresh evidence.
-        roundRef: `mr:${graphDigest({ roundRef: input.roundRef, tree: input.expectedTreeOid, baseline: input.baselineSha, basis: handoff.basisDigest })}`,
-        implementationRoundRef: handoff.implementationRoundRef,
+        roundRef,
+        startedBy: input.workItemRef,
+        implementationRoundRef: await implementationInTree(handoff, {
+          candidateRef: input.expectedCandidateRef,
+          baselineSha: input.workItemRef === 'publish-conflict' ? null : current.row.baselineSha,
+        }),
         expectedBasisDigest: handoff.basisDigest,
         expectedCandidateTreeOid: input.expectedTreeOid,
         workspace: {
@@ -276,6 +379,7 @@ export function createGraphMrCare(deps: {
           uploadPlan: handoff.workspace.uploadPlan,
           uploadsAlreadyPublished: current.row.state === 'published',
           targetBranch: current.row.targetBranch,
+          caseBaselineSha: current.row.baselineSha,
         },
       })
       if (!checked.passed || checked.candidateTreeOid !== input.expectedTreeOid)
@@ -283,6 +387,7 @@ export function createGraphMrCare(deps: {
           ok: false,
           code: 'graph-mr-verification-required',
           detail: `当前 MR 候选尚未通过图设计验证：${checked.limitations.join('；') || '候选内容不一致'}`,
+          blockReason: await deps.verification.blockReason(design.id, roundRef, checked),
         }
       return { ok: true }
     },

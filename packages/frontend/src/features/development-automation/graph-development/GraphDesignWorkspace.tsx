@@ -9,6 +9,7 @@ import type {
   GraphDesignDocument,
   GraphImplementationBasis,
   GraphProposal,
+  GraphVerificationRepair,
 } from '@agent-workflow/shared'
 import { graphMrNeedsPipeline, unscopedGraphObservations } from '@agent-workflow/shared'
 import { api } from '@/api/client'
@@ -25,6 +26,7 @@ import { saveBlobAs } from '@/lib/download'
 import { GraphModelView } from './GraphModelView'
 import { GraphDraftGuard, WatchSource } from './GraphDecisionReview'
 import { GraphDesignEditDialog } from './GraphDesignEditors'
+import { GraphRepairDialog, GraphRepairNotice } from './GraphRepairDialog'
 import { GraphRequirementReview } from './GraphRequirementReview'
 import { ArrangementSummary } from './GraphArrangements'
 import { GraphDesignEvidence } from './GraphDesignEvidence'
@@ -97,6 +99,8 @@ export function GraphDesignWorkspace({
   const [confirmIds, setConfirmIds] = useState<string[]>([])
   const [compare, setCompare] = useState('')
   const [verifyPlan, setVerifyPlan] = useState<GraphAcceptanceReview['verification']>(undefined)
+  const [repairing, setRepairing] = useState<GraphVerificationRepair | null>(null)
+  const repairTrigger = useRef<HTMLButtonElement>(null)
   const [jump, setJump] = useState(0)
   const reviewRef = useRef<HTMLDivElement>(null)
   const designRef = useRef<HTMLDivElement>(null)
@@ -370,6 +374,42 @@ export function GraphDesignWorkspace({
     })
     if (requested) setVerifyPlan(undefined)
   }
+  const openVerification = () => {
+    setVerifyPlan(review.data?.verification)
+    command.reset()
+  }
+  // The review is not read again once the task is over, so its last answer cannot say so.
+  const repair = terminal ? null : (evidence.data?.repair ?? null)
+  const startRepair = async ({
+    basisId,
+    reviewReceiptId,
+    verificationId,
+  }: GraphVerificationRepair) => {
+    const accepted = await perform(() =>
+      postRequest(`${base}/implementation-requests`, {
+        basisId,
+        reviewReceiptId,
+        repair: { verificationId },
+      }),
+    )
+    if (accepted) setRepairing(null)
+    // The refusal may be about something that the page has not read yet.
+    else void evidence.refetch()
+  }
+  // A verification asked for now would judge a candidate that is about to be replaced, or would never run.
+  const verifyDisabled = repair?.state === 'requested' || repair?.state === 'expired'
+  const failureNotice = repair && (
+    <GraphRepairNotice
+      repair={repair}
+      canStart={canEdit && (!byRequirement || readyReview)}
+      disabled={busy || !executionAvailable}
+      onStart={() => {
+        setRepairing(repair)
+        command.reset()
+      }}
+      triggerRef={repairTrigger}
+    />
+  )
   const savePresentation = (next: NonNullable<typeof presentation>) =>
     perform(() =>
       api.put(`${base}/presentation`, {
@@ -416,12 +456,12 @@ export function GraphDesignWorkspace({
           canEdit={canEdit && (!byRequirement || readyReview)}
           jump={jump}
           canVerify={!byRequirement || canVerify}
+          verifyDisabled={verifyDisabled}
+          failure={failureNotice}
           busy={busy || !executionAvailable}
           zh={zh}
           onLocate={locate}
-          onVerify={() =>
-            byRequirement ? setVerifyPlan(review.data?.verification) : void verify()
-          }
+          onVerify={() => (byRequirement ? openVerification() : void verify())}
           {...(byRequirement && shownReview
             ? {
                 review: (
@@ -450,7 +490,9 @@ export function GraphDesignWorkspace({
                     onRead={() => void review.refetch()}
                     // Without busy: the button stays in place, disabled, to get focus back.
                     canVerify={canEdit && executionAvailable && canVerify}
-                    onVerify={() => setVerifyPlan(review.data?.verification)}
+                    verifyDisabled={verifyDisabled}
+                    onVerify={openVerification}
+                    failure={failureNotice}
                     onBasis={(value) => (value ? setBasisId(value) : openScope())}
                     submit={(path, input, saved) =>
                       perform(async () => {
@@ -1235,7 +1277,11 @@ export function GraphDesignWorkspace({
           ))}
         </details>
       )}
-      {!byRequirement && evidencePanel}
+      {!byRequirement && (
+        <div tabIndex={-1} ref={reviewRef} className="graph-design__stack">
+          {evidencePanel}
+        </div>
+      )}
       <Card title={zh ? '代码、测试与执行产物' : 'Code, tests and execution artifacts'}>
         <div className="graph-design__stack">
           {data.executionLinks
@@ -1487,6 +1533,23 @@ export function GraphDesignWorkspace({
           {command.error && <ErrorBanner error={command.error} />}
         </div>
       </Dialog>
+      {repairing && (
+        <GraphRepairDialog
+          opened={repairing}
+          current={repair}
+          ended={terminal}
+          canStart={actionEnabled}
+          busy={busy}
+          error={command.error}
+          onClose={() => {
+            setRepairing(null)
+            command.reset()
+          }}
+          onStart={() => void startRepair(repairing)}
+          triggerRef={repairTrigger}
+          partRef={reviewRef}
+        />
+      )}
       <Dialog
         size={byRequirement ? 'lg' : 'md'}
         open={scopeOpen}

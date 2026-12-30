@@ -52,6 +52,11 @@ export function protectedRootSnapshotDigest(
   return sha256Hex(parts.join(''))
 }
 
+// rel/skipPrefixes 都是本文件 walk 以 '/' 构造的快照键（非 host path），
+// 前缀判断用普通串联（rfc254 posix-path-prefix 棘轮只认模板字面量形态）。
+const isSkipped = (rel: string, skipPrefixes: readonly string[]) =>
+  skipPrefixes.some((p) => rel === p || rel.startsWith(p + '/'))
+
 async function walk(
   absRoot: string,
   rel: string,
@@ -60,9 +65,7 @@ async function walk(
   factory: AutomationWorkspaceEffectsFactory,
   effects: AutomationWorkspaceEffects,
 ): Promise<void> {
-  // rel/skipPrefixes 都是本文件 walk 以 '/' 构造的快照键（非 host path），
-  // 前缀判断用普通串联（rfc254 posix-path-prefix 棘轮只认模板字面量形态）。
-  if (rel !== '' && skipPrefixes.some((p) => rel === p || rel.startsWith(p + '/'))) return
+  if (rel !== '' && isSkipped(rel, skipPrefixes)) return
   const abs = rel === '' ? absRoot : factory.resolve(absRoot, rel)
   const st = await effects.inspect(abs, true)
   if (!st) return
@@ -127,6 +130,20 @@ export function diffProtectedRoots(
     }
   }
   return violations
+}
+
+/** A snapshot without some paths of one root, to compare it with one that skipped them. */
+export function withoutProtectedPaths(
+  snapshot: ProtectedRootSnapshot,
+  root: string,
+  skipPrefixes: readonly string[],
+): ProtectedRootSnapshot {
+  const entries = new Map(snapshot.entries)
+  entries.set(
+    root,
+    new Map([...(entries.get(root) ?? [])].filter(([rel]) => !isSkipped(rel, skipPrefixes))),
+  )
+  return { entries, digest: protectedRootSnapshotDigest(entries) }
 }
 
 /** JSON form of a snapshot (pre-states and remote tree operations carry it). */

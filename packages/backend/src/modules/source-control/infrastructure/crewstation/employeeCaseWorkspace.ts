@@ -42,6 +42,10 @@ export function createHostedEmployeeCaseWorkspaceOperations(input: {
         })
         return scene(volume.owner, 'rematerialize', { ...request, ...volume.paths })
       },
+      async settle(request) {
+        const volume = hostedVolumePaths({ caseRoot: request.caseRoot })
+        await run(volume.owner, 'settle', volume.paths)
+      },
       fetchRemoteHead(request) {
         const { publicationTransport: _transport, ...rest } = request
         // The volume authenticates with the platform's Git credential bindings;

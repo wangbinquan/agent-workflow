@@ -12962,6 +12962,20 @@
           "test": "RFC-396 existing-module journey preserves the interface and adds exception rules"
         }
       ]
+    },
+    {
+      "id": "GRAPH-DEVELOPMENT-02",
+      "domain": "数字人",
+      "title": "没通过校验的候选交给实现工具修复：页面写明缺什么，一键开始，再校验通过后连同第一轮的改动一起交付",
+      "risk": "P1",
+      "tier": "pr",
+      "status": "covered",
+      "evidence": [
+        {
+          "file": "e2e/rfc748-graph-verification-repair.spec.ts",
+          "test": "RFC-748 a failed candidate is repaired from the page, verified again and delivered with all its work"
+        }
+      ]
     }
   ],
   "gapIds": [

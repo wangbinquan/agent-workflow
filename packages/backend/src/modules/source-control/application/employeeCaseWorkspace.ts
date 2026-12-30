@@ -73,6 +73,41 @@ async function treeDigest(root: string, scope: EmployeeCaseWorkspaceEffects): Pr
   return hash.digestHex()
 }
 
+/** Where the scene that is being replaced waits until the new one is in its place. */
+const REPLACED = '.replaced'
+
+/** A stop between the two moves of `exchangeScene` leaves no scene: the one set aside is whole and goes back. */
+async function settleScene(scope: EmployeeCaseWorkspaceEffects, caseRoot: string): Promise<void> {
+  if (await scope.exists(caseRoot)) return
+  const replaced = scope.sibling(caseRoot, REPLACED)
+  if (await scope.exists(replaced)) await scope.move(replaced, caseRoot)
+}
+
+/** Removing a folder takes time, and what a stop leaves of it still looks like a workspace. A move is one step: whenever
+ * the service stops, a whole scene is there, the old one or the new one. */
+async function exchangeScene(
+  scope: EmployeeCaseWorkspaceEffects,
+  stagingRoot: string,
+  caseRoot: string,
+): Promise<void> {
+  const replaced = scope.sibling(caseRoot, REPLACED)
+  if (await scope.exists(caseRoot)) {
+    await scope.remove(replaced)
+    await scope.move(caseRoot, replaced)
+  }
+  try {
+    await scope.move(stagingRoot, caseRoot)
+  } catch (error) {
+    await settleScene(scope, caseRoot)
+    throw error
+  }
+  try {
+    await scope.remove(replaced)
+  } catch {
+    // The new scene is in its place. What cannot be removed now goes with the next exchange.
+  }
+}
+
 async function cloneBaseline(
   scope: EmployeeCaseWorkspaceEffects,
   input: {
@@ -124,8 +159,7 @@ async function cloneBaseline(
       }
       await copyTree(scope, input.treeRoot, workspacePath)
     }
-    await scope.remove(input.caseRoot)
-    await scope.move(stagingRoot, input.caseRoot)
+    await exchangeScene(scope, stagingRoot, input.caseRoot)
     return scope.resolve(input.caseRoot, 'workspace')
   } catch (error) {
     await scope.remove(stagingRoot)
@@ -158,6 +192,7 @@ export async function rematerializeEmployeeCaseWorkspace(
   effects: EmployeeCaseWorkspaceStepEffectsFactory,
 ): Promise<{ readonly workspacePath: string }> {
   return withEmployeeCaseEffects(effects, async (scope) => {
+    await settleScene(scope, input.caseRoot)
     const preservationRoot = scope.sibling(input.caseRoot, `.platform-${ulid()}`)
     const currentPlatformRoot = scope.resolve(input.currentWorkspacePath, PLATFORM_WORKSPACE_DIR)
     try {
@@ -177,6 +212,13 @@ export async function rematerializeEmployeeCaseWorkspace(
       await scope.remove(preservationRoot)
     }
   })
+}
+
+export async function settleEmployeeCaseWorkspace(
+  input: { readonly caseRoot: string },
+  effects: EmployeeCaseWorkspaceStepEffectsFactory,
+): Promise<void> {
+  return withEmployeeCaseEffects(effects, (scope) => settleScene(scope, input.caseRoot))
 }
 
 export async function fetchEmployeeWorkspaceRemoteHead(

@@ -92,3 +92,7 @@ export type PipelineEvidenceManifestV1 = z.infer<typeof pipelineEvidenceManifest
 export function gateCountsAsPass(status: GateStatus): boolean {
   return status === 'pass'
 }
+
+/** A canceled check fails a pipeline like one that ran and failed. */
+export const checkCountsAsFailure = (check: { readonly status: string }): boolean =>
+  check.status === 'failed' || check.status === 'canceled'
