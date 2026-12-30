@@ -11,8 +11,8 @@
 // since T1 (459f3ae) — but the flag had ZERO production consumers and
 // `detectGitCapabilities()` was never called at boot (which also left the
 // RFC-034 submodule-caps cache permanently null). This file locks the wiring:
-// the pure gate, the doctor floor (2.5.0 → 2.38.0), and that the standalone
-// deployment asks it before it starts.
+// the pure gate, the doctor floor (2.5.0 → 2.38.0), that the standalone
+// deployment asks it before it starts, and that the merge back runs on the floor.
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -59,6 +59,24 @@ describe('mergeTreeGateError — RFC-130 D7 boot gate (pure)', () => {
     expect(err).not.toBeNull()
     expect(err).toContain(MIN_GIT_VERSION)
   })
+})
+
+// 2.38 has `merge-tree --write-tree`, but takes the base of the merge as an option only since 2.40. The merge back used
+// that option, so the gate let 2.38 and 2.39 (Debian 12 has 2.39.5) in, and there every node failed at its merge back,
+// after its agent had run: the incident above once more. Whoever needs something newer raises the floor.
+test('the merge back asks git for nothing that the floor does not have', () => {
+  const root = resolve(import.meta.dir, '../src/modules/source-control')
+  const callers = [...new Bun.Glob('**/*.ts').scanSync(root)]
+    .map((file) => ({
+      file: file.replaceAll('\\', '/'),
+      text: readFileSync(resolve(root, file), 'utf8'),
+    }))
+    .filter(({ text }) => text.includes("'merge-tree'"))
+  expect(callers.map(({ file }) => file).sort()).toEqual([
+    'application/conflictMerge.ts',
+    'infrastructure/local/gitRepository.ts',
+  ])
+  expect(callers.filter(({ text }) => text.includes('--merge-base'))).toEqual([])
 })
 
 describe('doctor evaluateGitCheck — floor raised 2.5.0 → 2.38.0', () => {

@@ -9,6 +9,7 @@ import { dirname, join } from 'node:path'
 import {
   resolveSubmodulePool,
   runGitBesideWorktrees,
+  runMergeTree,
   submoduleGitDir,
   subSlug,
 } from '@/modules/source-control/infrastructure/local/gitRepository'
@@ -348,13 +349,7 @@ export async function mergeSubmoduleTrees(
   if (ours === base) return { merged: theirs, trivial: true, error: null }
   if (theirs === base) return { merged: ours, trivial: true, error: null }
 
-  const mt = await runGit(poolDir, [
-    'merge-tree',
-    '--write-tree',
-    `--merge-base=${base}`,
-    ours,
-    theirs,
-  ])
+  const mt = await runMergeTree(poolDir, { base, ours, theirs })
   if (mt.exitCode !== 0) {
     // exit 1 = real conflict; anything higher (e.g. an unreadable base) is a
     // hard error the caller must NOT mistake for "needs a merge agent".

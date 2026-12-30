@@ -169,6 +169,23 @@ describe('RFC-130 T1 iso worktree primitives', () => {
     rmSync(repo, { recursive: true, force: true })
   })
 
+  // The markers name the commits git was given. A hosted deployment makes the merge again after every submodule its agent
+  // has settled, and knows the conflicts it has an answer for by what they look like: with ids that change by the second
+  // it asked the agent once more.
+  test('mergeTreeInMemory: the same merge a second later is the same to the byte', async () => {
+    const repo = await initRepo({ 'f.txt': 'base\n' })
+    const base = await head(repo)
+    writeFileSync(join(repo, 'f.txt'), 'node\n')
+    const theirs = await snapshotFullState(repo)
+    writeFileSync(join(repo, 'f.txt'), 'canonical\n')
+    const ours = await snapshotFullState(repo)
+    const merge = await mergeTreeInMemory(repo, { base, ours, theirs })
+    expect(merge.conflicts).toEqual(['f.txt'])
+    await Bun.sleep(1_100)
+    expect(await mergeTreeInMemory(repo, { base, ours, theirs })).toEqual(merge)
+    rmSync(repo, { recursive: true, force: true })
+  })
+
   test('commitTree wraps a tree OID into a worktree-add-able commit (P2-2)', async () => {
     const repo = await initRepo()
     const tree = await treeOf(repo, 'HEAD')

@@ -27,7 +27,11 @@ import { NULL_DEVICE_FOR_HOST } from '@/platform/execution/local/platformExec'
 import type { Logger } from '@/platform/logging/logger'
 import { sha1Hex } from '@/platform/contracts/hash'
 // RFC-591: the generic git process runner lives in platform (the repository semantics below stay here).
-import { GIT_ABORTED_EXIT_CODE, runGit } from '@/platform/execution/local/gitProcess'
+import {
+  GIT_ABORTED_EXIT_CODE,
+  type GitRunResult,
+  runGit,
+} from '@/platform/execution/local/gitProcess'
 // RFC-592: two read-only git queries (meta directories, object existence) live in platform's workspace layer.
 import { gitCommitExists } from '@/platform/workspace/local/gitQueries'
 // RFC-593: the pure parts (the internal commit identity, the worktree cleanup provenance shape, the submodule filter and
@@ -2622,6 +2626,46 @@ export async function alignWorktreeGitlinks(
   })
 }
 
+/**
+ * The date of the commits that `runMergeTree` makes. Git writes their ids into the conflict markers, so the same merge
+ * has to give the same ids: a hosted deployment makes it anew after every submodule its agent has settled, and knows a
+ * conflict it has the answer for by what it looks like. The date is the last one git takes in this form, ahead of every
+ * base: with an older one git would read the history of the base before it finds the base.
+ */
+const MERGE_SIDE_DATE = '2099-12-31T00:00:00Z'
+
+/**
+ * `git merge-tree --write-tree` of two commits over the base the caller names. Exit code 0 = clean, 1 = conflicts, above
+ * that = no merge.
+ *
+ * Git takes the base as an option only since 2.40, and the platform runs on 2.38 (`MIN_GIT_VERSION`): there, and on the
+ * 2.39 of Debian 12, every node failed at its merge back over that option. So each side gets a commit of its own on top
+ * of the base, and git finds the base by itself.
+ */
+export async function runMergeTree(
+  repoPath: string,
+  sides: { base: string; ours: string; theirs: string },
+  options: readonly string[] = [],
+): Promise<GitRunResult> {
+  const onBase: string[] = []
+  for (const side of [sides.ours, sides.theirs]) {
+    const made = await runGit(
+      repoPath,
+      ['commit-tree', `${side}^{tree}`, '-p', sides.base, '-m', 'aw: one side of a merge'],
+      {
+        env: {
+          ...AW_INTERNAL_GIT_IDENTITY,
+          GIT_AUTHOR_DATE: MERGE_SIDE_DATE,
+          GIT_COMMITTER_DATE: MERGE_SIDE_DATE,
+        },
+      },
+    )
+    if (made.exitCode !== 0) return made
+    onBase.push(made.stdout.trim())
+  }
+  return runGit(repoPath, ['merge-tree', '--write-tree', ...options, ...onBase])
+}
+
 export interface MergeTreeResult {
   /** Merged tree OID (present even when conflicts is non-empty). */
   mergedTree: string
@@ -2658,14 +2702,7 @@ export async function mergeTreeInMemory(
   repoPath: string,
   opts: { base: string; ours: string; theirs: string },
 ): Promise<MergeTreeResult> {
-  const r = await runGit(repoPath, [
-    'merge-tree',
-    '--write-tree',
-    '-z',
-    `--merge-base=${opts.base}`,
-    opts.ours,
-    opts.theirs,
-  ])
+  const r = await runMergeTree(repoPath, opts, ['-z'])
   // exit 0 = clean, 1 = conflicts (tree still emitted first), >1 = error.
   if (r.exitCode > 1) {
     throw new DomainError('merge-tree-failed', `git merge-tree: ${r.stderr.trim()}`, 'internal')
