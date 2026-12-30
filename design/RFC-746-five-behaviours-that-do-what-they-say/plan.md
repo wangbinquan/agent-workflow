@@ -85,7 +85,8 @@
 - 后端核心用例两种引擎整套：SQLite 27,944 条；PostgreSQL 17 分两半跑，被时限切断的部分单独补齐。机器忙时因为时限红过的，单独重跑都过；`cli.test.ts` 里“doctor”一条要装着 opencode，只在 CI 里跑得成。
 - 页面用例约 9,400 条，共享包 2,603 条；守卫 425 份；20 份录制的回答，两种引擎都一致。
 - 浏览器用例 30 份、246 条，在编译出来的程序上（macOS、Chromium）。
-- 没有跑、由推送之后的 CI 跑：Windows、Linux 与 WebKit 上的浏览器用例，已发布版本的升级矩阵，Linux 的基准图。结果在收口时补在这里。
+- 推送之后由 CI 跑过（2026-12-29）：主 CI run 52684418419 里 Linux 与 Windows 上的浏览器用例、八个迁移分片、真实 PostgreSQL 一格；`windows-platform` run 52684418452；`e2e-macos` run 52684418253；设置页两张 Linux 基准图逐张看过后换掉，视觉回归 run 52685694834 比对通过。
+- 写这一条时还没有跑过：各发布版本的升级矩阵与 WebKit 上的浏览器用例，它们只在夜跑里，还没有一次夜跑含本 RFC；真的托管平台（只在替身上走过）。
 
 - [x] AC-A1：没有新版本就答“已经是最新”，什么都不变。
   用例：`rfc746-plugin-upgrade-and-reinstall`“an upgrade with nothing new says so and changes neither the row nor the installed files”“an upgrade publishes the very copy it compared, although the source changes again right after”；托管 `rfc370-m2-plugin-generations`“a check and an upgrade that find the installed copy upload nothing and retire what they installed”“an upgrade publishes the generation it compared, and a reinstallation makes a new one of the same copy”。走过。
@@ -114,7 +115,7 @@
 - [x] AC-D3：搬库之前列出每一行；选了“换成 `�`”整个搬完；中途停下再续，结果一样。
   用例：`rfc746-source-text-move.integration`“every row is listed, and until somebody has chosen nothing is written to the target”“with the choice every row arrives, and the program goes on with what waited”“a move that stopped in the middle and is resumed ends with the same rows as one that did not”，真的 PostgreSQL；页面 `rfc746-source-text-settings`。走过（PostgreSQL 17）。
 - [x] AC-E1：单机与托管、两种数据库的回答一样；拒绝之后一个字节都没变。
-  用例：`rfc746-skill-file-names`“46 ways to write a name are written, read and deleted as the one rule says, …”“a name that cannot be, or clashes, is refused and changes not one byte, …”，`rfc746-skill-file-imports`（压缩包、资源包、草稿、融合），两种引擎；规则本身在共享包 `skill-path`。各个系统的磁盘上：`rfc746-skill-names-on-this-disk`，macOS 与 Linux 跑过；Windows 随这次推送第一次在 CI 的 `windows-platform` 里跑，结果收口时补。
+  用例：`rfc746-skill-file-names`“46 ways to write a name are written, read and deleted as the one rule says, …”“a name that cannot be, or clashes, is refused and changes not one byte, …”，`rfc746-skill-file-imports`（压缩包、资源包、草稿、融合），两种引擎；规则本身在共享包 `skill-path`。各个系统的磁盘上：`rfc746-skill-names-on-this-disk`，macOS、Linux 与 Windows 都跑过（Windows 是 CI 的 `windows-platform` run 52684418452，两条）。
 - [x] AC-E2：存着旧名字的技能照样能用。
   用例：`rfc746-skill-file-names`“old names are read, changed and deleted one by one, and stand in no other file’s way, …”；`rfc746-skill-file-imports`“a skill with old names is exported; the import says which of them it does not take”“two files that a package would give one name are told by name, until one of them is deleted”。
 - [x] AC-F：新的页面部分在两种语言、浅色与深色下都看过。
