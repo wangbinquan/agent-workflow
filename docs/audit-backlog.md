@@ -6956,7 +6956,7 @@ RFC-310 的 `verification.repair`（修复本地验证失败）有能力定义�
 - **发布之后的完整一轮（2026-12-28，`bcf425797`）**：主 CI（推送的一次与手动的完整档一次）、Windows 平台、`e2e-macos` 都通过；macOS 后端夜跑三片通过、三片没分到机器（登记在“CI 环境性红格”一条）；后端全量夜跑（两种引擎）16 片里 15 片通过。
   红的一片不是这一行引起的：带与不带这一行都红，见下一条“后端全量夜跑：`rfc369-workgroup-mint-receipt`……”。各次的运行号记在 `STATE.md` 2026-12-25「按建议落地」一条的进展里。
 
-## 后端全量夜跑：`rfc369-workgroup-mint-receipt`〔postgresql〕的语句核对，录进了前一个文件没跑完的任务（2026-12-28 登记，run 52192403478；原因已查明，已修复于 `a40dba3b9`，只动用例一侧）
+## 后端全量夜跑：`rfc369-workgroup-mint-receipt`〔postgresql〕的语句核对，录进了前一个文件没跑完的任务（2026-12-28 登记，run 52192403478；原因已查明，已修复于 `a40dba3b9`；2026-12-29 `de1862090` 起用例装置默认等完任务；都只动用例一侧）
 
 - **现象**：`backend-full-nightly` run 52192403478（`bcf425797`，2026-12-28 UTC，手动触发）第 7/16 片红（作业 161395138599），其余 15 个测试分片、构建与 tsc 核对都通过。
   红的是这一片的第 9/33 个单元（共享进程，13 个文件，seed 477，带覆盖率，44.7 秒）里的 `rfc369-workgroup-mint-receipt.test.ts`〔postgresql〕
@@ -7001,6 +7001,7 @@ RFC-310 的 `verification.repair`（修复本地验证失败）有能力定义�
 - **修复（2026-12-28，`a40dba3b9`，只动 `packages/backend/tests/`；产品代码与定时器那一行没有动，没有跳过、重试或放宽时限）**：
   - **留下任务的文件**：用例装置 `helpers/providerHttpApplication.ts` 多了选项 `endTaskDrives`，关掉应用时先照守护进程停机的做法中止并等完它的任务，再等任务交还之后的工作区收尾（`rfc370-selected-task-root-configuration` 漏的正是这一段）。
     `rfc349-call-workgroup-frozen-contract` 与上面“还可能红在哪”里单独跑证实过的六份发起真任务的文件都用上了；每条用例之后另有一次核对（`expectTaskWorkEnded`），还有任务或收尾在跑就红，红在发起它的那条用例上。
+    （2026-12-29 补：这个选项与这次核对已由 `de1862090` 删掉，换成装置的默认，见“还剩”那一段的末尾。）
     另有六份是修的时候才量到的，写法相同，也都用上了：`rfc359-w5hn-agent-launch-provider-parity`、`rfc359-w5hn-deferred-repo-preparation-parity`、`rfc359-w5hn-scheduled-launch-provider-parity`、`tasks`、`tasks-multipart`、`tasks-create-name`。
     `rfc663-task-command-operation-context-boundary` 的那一组本来就写了等待，但用的 `awaitReleasedSettled` 在任务还在跑时当场返回；改成等它停下，并断言已经不在。
   - **`rfc369` 的核对**：改用 RFC-714 已有的 `recordOwnStatements`，按“是谁发起的”取语句，不按样子猜。另加一条：连接上凡是提到这个任务或这三次运行的语句，都必须在核对范围里；读 `node_runs` 的语句也不能是零条。同一份文件里核对加锁次序的那条也只看自己的语句。
@@ -7015,7 +7016,7 @@ RFC-310 的 `verification.repair`（修复本地验证失败）有能力定义�
     补上六份、搬到主干 `d6dadd852` 之后又跑两次，同样每次 279 条全过、没有那两行输出（62.5 秒与 112 秒，开跑时负载 31 与 36）；按住窗口的对照没有在这棵树上重做。
   - **分片计划**：每增删一个后端用例文件都会重排。在主干 `1277b6628` 加这次修复的树上算（落地前重算过；在 `d6dadd852` 上算是第 6 片第 9 个与第 11 片第 13 个），发起任务的 `rfc349-call-workgroup-frozen-contract` 在第 6 片第 12 个单元，录语句的 `rfc369-workgroup-mint-receipt` 在第 1 片第 7 个，不在同一个单元；
     `rfc370-selected-task-root-configuration` 与 `rfc664-employee-workspace-repository-location-boundary` 也不在同一个。前两份不在同一个单元的夜跑，绿了既不能证明这次修复有效，也不能说明它无效。
-  - **还剩（量到了，没有改）**：上面“还可能红在哪”那份清单没有查全。这次按文字搜出直接或经辅助文件用到这个装置、又像会发起任务的用例文件，连同几份点名要看的，除去已经改好的共 107 份，在 PostgreSQL 上各单独跑一遍，
+  - **还剩（量到了，这一次没有改；2026-12-29 已由 `de1862090` 逐组处理，见本段末尾）**：上面“还可能红在哪”那份清单没有查全。这次按文字搜出直接或经辅助文件用到这个装置、又像会发起任务的用例文件，连同几份点名要看的，除去已经改好的共 107 份，在 PostgreSQL 上各单独跑一遍，
     关掉应用时看还有没有任务或别的后台工作在跑，每条用例结束时再看一次还有没有任务。下面点名的各份又各跑了两个种子。
     - 这 107 份里会在 PostgreSQL 上留下任务的有五份：`rfc109-sync-route`（11 条用例里 1 条）、`rfc164-workgroup-engine`（42 条里 1 条，留下两个任务）、`rfc370-workspace-upload-bindings`（6 条里 1 条）、`rfc710-materializing-spaces-two-applications`（5 条里 2 条），
       以及 `rfc711-task-execution-runtime-two-applications`（6 条里 1 条，留下的是任务交还之后的工作区收尾）。三个种子结果相同。
@@ -7029,7 +7030,32 @@ RFC-310 的 `verification.repair`（修复本地验证失败）有能力定义�
     - 按落地这棵树（`1277b6628` 加这次修复）的分片计划，上面还会留下任务的八份里，有五份与不加过滤录语句的文件同在一个共享 PostgreSQL 单元：`rfc109-sync-route` 与 `rfc395-run-mint-identities`、`rfc314-autokill-stall-window`、`rfc359-w18-task-count-index-conformance`；
       `rfc711-task-execution-runtime-two-applications` 与 `module-contract-memory`、`rfc359-w12-performance-http-conformance`、`rfc359-w8-resource-package-maintenance-conformance`；`rfc370-workspace-upload-bindings` 与 `rfc380-daemon-module-bundles`、`rfc713-provider-switch-intent`；
       `rfc710-materializing-spaces-two-applications` 与 `rfc660-reference-checks-boundary`；`rfc164-workgroup-room` 与 `rfc383-daemon-employee-automation-bundles`。这几对没有放在一起跑过；会不会真的红，要看留下的任务那时还发不发语句、单元里谁先谁后。同一种红最可能再出现在这几处。
-    装置本身仍然不会默认去等：要那样改，得先把用到它的两百多份文件在两种引擎上整个跑一遍，不在这次修复里。录下全部语句、不加过滤的 114 份里，这次只改了 `rfc369-workgroup-mint-receipt` 一份，其余 113 份没有改（其中 `rfc655-code-capability-table-access-boundary` 已随 RFC-741 删除）。
+    装置本身仍然不会默认去等（2026-12-29 起默认就等，见下一条）：要那样改，得先把用到它的两百多份文件在两种引擎上整个跑一遍，不在这次修复里。录下全部语句、不加过滤的 114 份里，这次只改了 `rfc369-workgroup-mint-receipt` 一份，其余 113 份没有改（其中 `rfc655-code-capability-table-access-boundary` 已随 RFC-741 删除）。
+    - **2026-12-29 的处理（`de1862090`，只动 `packages/backend/tests/`；产品代码没有动，没有跳过、重试或放宽时限）**：装置改成默认等。关掉应用时先中止并等完它的任务；再叫停能中途停下的后台工作（意图对话的一轮、开发任务的推进、批量导入仓库、工作组的补叫等），
+      其余的（任务交还之后的工作区收尾、外部事件的接收与通知等）等它做完。合计 10 秒内没有停下就红，报错写出是哪个任务、哪一类工作。`tests/setup.ts` 在每条用例之后再查一次装置开过的所有应用，还有在跑的，就红在发起它的那条用例上。
+      原来十三份文件逐份打开的选项都删掉了。要让任务在用例之后接着跑，须在开应用时写明理由（`taskWorkGoesOnBecause`），那样既不等也不查。
+      - **靠默认修好、文件本身没有改的**：上面留下任务的五份；复核的一位补出的 `api-tasks-repair`、`rfc164-workgroup-room`、`rfc187-room-change-on-unrunnable-task` 与 `rfc395-af2-daemon-wiring`；留下别的后台工作的七份；用各自 SQLite 内存库的
+        `rfc107-url-upload-multipart`、`rfc165-agent-launch`、`rfc167-dynamic-workflow-engine`、`rfc218-agent-launch-ports`；`faf14b459` 起也用这个装置的 `rfc207-workgroup-last-permitted-question`（22 条用例里有 6～10 条会留下工作组的补叫，各次不同）；
+        还有复核时才量到的 `rfc663-task-command-operation-context-boundary`（22 条里 5 条，在它自己写了等待的那一组之外）与 `rfc311-task-archive`（5 条里 1 条）。
+      - **改了用例的，三份**，它们的工作都不归装置开的应用，装置管不到：
+        `rfc382-http-task-execution-injection` 的任务属于用例自己装的一套；它原来的等待（`awaitReleasedSettled`）在任务还在跑时当场返回，改成等它停下，并断言已经不在。
+        `rfc310-pr3-journey` 自己装了一套开发任务的操作，8 条用例里 3 条结束时还在推进，每条之后 0.3 秒内还有 11～38 条语句进到共享的连接池；改成每条用例之后停下并等完。
+        `rfc165-scheduled-kinds` 发起的两个任务跑在各用例共用的运行时上，库是用例自己的 SQLite 内存库，所以语句进不了别人的库；但这份运行登记是整个进程一份，同一个进程里后面三个文件跑的时候它们还在。改成每条用例之后停掉自己的。
+      - **写明理由不等的**：没有。只有装置自己的用例 `provider-http-application-task-work.test.ts` 写了理由，为的是试这个选项。
+      - **没有动的**：`ws-repo-imports`，4 条用例各留下一个批量导入，记在用例自己开的工作登记上；里面的解析是一个永远不返回的桩，不发语句，也不做事。`rfc247-token-delete-confirm` 有一条用例结束之后才写完的令牌调用记录，产品发出它时不等、也不登记，改前改后一样。不加过滤录下全部语句的那些文件，也都没有改。
+      - **量过的**：用到装置的用例文件由脚本按 import 关系找出，`d73839e8f` 加这次改动的树上是 287 份（直接 73 份，经辅助文件 214 份）。
+        在前一个主干 `4822c074b` 上，当时原有的 285 份在两种引擎上整个跑过（SQLite 在 macOS 上；PostgreSQL 17，测试进程在 Linux 容器里；一个进程最多 12 份，`--isolate --randomize`，改前与改后交替）：两边条数相同，全过，SQLite 各 3196 条，PostgreSQL 各 3199 条。
+        搬到 `d73839e8f` 之后只重跑了当时改到的 15 份、新用上装置的 `rfc207-workgroup-last-permitted-question`，以及那时已知会留下工作的其余 21 份：两种引擎、改前与改后都全过。
+        落地前搬到 `f7d56bcdf`（含 RFC-743、746、747；用到装置的文件多了十份，共 297 份，另加两份守卫）又整个跑了一遍改后的树：SQLite 3408 条过、7 条跳过，PostgreSQL 3411 条过、4 条跳过，没有失败。
+        复核的一位没有参与改动，用自己写的探针（直接看进程里每一份运行登记与工作登记，不看装置的记录）在 PostgreSQL 上把改前与改后的 287 份并排跑了一遍，改前 3219 条、改后 3222 条，全过；改前 27 份留下过工作，改后剩
+        `rfc165-scheduled-kinds`、`rfc310-pr3-journey` 与 `ws-repo-imports` 三份（另有 `rfc223-pr9-cross-tenant-adversarial`，那条用例不开应用，只是这一次没有碰上）。前两份看了这个结果才改，改后也量过，什么都不剩。
+        最后又搬到 `4413d0dfa`（多出来的几乎都是文档），改到的 17 份在两种引擎上再跑一遍：各 102 条，全过；最后才改的三份（上面两份与装置自己的用例）又各多跑两个种子，也全过。
+        把装置的等待关掉、只留每条用例之后的那次核对（PostgreSQL）：那时已知会留下工作的 36 份里 34 份红过，报错都写出是哪个任务或哪一类工作；其中 `rfc711-task-execution-runtime-two-applications`、`rfc355-intent-session-event-callsites` 与 `rfc167-dynamic-workflow-engine` 要看时机，
+        第一遍没有红，另三个种子里各红 3、1、1 次。剩下的两份就是 `rfc382-http-task-execution-injection`（把它原来的等待放回去，红）与 `rfc165-scheduled-kinds`。装置的等待打开时，36 份全过。
+        往装置里各放一处错误（不中止任务、不叫停后台工作、不等它停下、不登记核对、不记下开过的应用、写了理由的也去等、核对查到了不报、没有关掉的应用只问一次），八次都红。
+        耗时看不出差别。两种引擎上各取相差最多的十份（SQLite 那三轮在 `4822c074b` 的树上），单独交替跑三轮，改后与改前的合计：SQLite 854 与 884 秒、408 与 413 秒、407 与 405 秒，PostgreSQL 214 与 213 秒、170 与 158 秒、272 与 297 秒。
+        关一次应用多等多久也直接量了（PostgreSQL，44 份文件，402 次）：没有东西在跑的 332 次，中位 0.1 毫秒，最长 1.2 毫秒；有东西在跑的 70 次，中位 31 毫秒，最长 667 毫秒，一共 3.6 秒。
+      - **没有跑的**：整片与整层（按 CI 的参数跑过 17 个单元，都过，用时 4～117 秒，上限 720 秒；其中 12 个在 `4822c074b` 的树上）；完整的主 CI 与夜跑；CI 的 x86_64 机器；Windows；macOS 上直接连 PostgreSQL。上面点名的那几对文件没有特意放在一起对照。
   - **没有跑的**：整片与整层；CI 的 x86_64 机器；修好之后的夜跑。
     （2026-12-28 补：修好之后第一次定时的全量夜跑 run 52262893445（`91400f2df`）16 片全绿。按那个提交的分片计划，`rfc369-workgroup-mint-receipt` 在第 3 片第 9 个单元，`rfc349-call-workgroup-frozen-contract` 在第 8 片第 10 个，本来就不在一起，所以这次绿说明不了修复有没有效。）
 

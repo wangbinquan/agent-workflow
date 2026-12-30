@@ -1695,6 +1695,18 @@ PG 要真走 I/O，于是可能在应用关闭、连接池随之关掉之后才�
    PG 道则取决于连接池什么时候关。这是「同一份判据、两个引擎结论不同」的隐蔽来源，
    而且它的失败长得像 flaky，很容易被「重跑就过了」糊过去（那是被明令禁止的通过依据）。
 
+## 用例装置开的应用，关掉时会中止并等完它的任务：用例不要留着任务在跑就结束（2026-12-29，起因是夜跑 52192403478）
+
+- **症状**：用例的断言都过了，却红在收尾。`Test ended while work it started still runs: drive of task <任务号>.`（也可能是 `1 intent-turn`、`1 mission-drive` 之类）：这条用例发起了任务或后台工作，结束时还在跑，多半是应用没有关掉。
+  `task work did not end within 10000 ms of the disposal: …`：关应用时，点名的那件工作停不下来。
+- **为什么要管**：发起任务的请求先返回，任务在后台接着跑。共享的 PostgreSQL 单元里，下一个文件接手同一个库和同一个带录制的连接池，没跑完的任务就把语句录进它的核对里，红的是别人。
+- **默认就会等**：`packages/backend/tests/helpers/providerHttpApplication.ts` 开的应用，关掉时先中止并等完自己的任务与后台工作；`packages/backend/tests/setup.ts` 每条用例之后再查一次。用例不用写什么，只要把应用关掉（`describeEachProviderHttpApplication` 的 `scope.open()` 会替你关）。
+- **确实要让它在用例之后接着跑**：开应用时写 `taskWorkGoesOnBecause: '<理由>'`，并在库交给下一个文件之前自己等完：任务停下之后还有一段工作区收尾，要再等 `applicationWork.drain(…)` 说做完了。写了理由的应用既不等也不查；空的理由会被拒。
+- **管不到的，要用例自己停、自己等**：
+  - 用例自己另装的任务运行时（例如直接调 `composeDaemonTaskExecutionModules`，或用例共用的 `testTaskExecutionModule`）。用它的运行登记表的 `requestStop` 与 `awaitStopped`；`awaitReleasedSettled` 在任务还在跑时当场返回，等不到东西。例子：`rfc165-scheduled-kinds.test.ts`。
+  - 用例自己开的工作登记（`openApplicationWork()`、`createApplicationWork()`），以及 `createProviderHttpCompositionFixture().compose()` 另建的那张图。留住它的控制端，每条用例之后 `close('daemon-shutdown')`，再 `drain(…)`。例子：`rfc310-pr3-journey.test.ts`。
+- **单独跑一份文件时带上 `--timeout=15000`**（CI 多进程跑时就是这个数）：Bun 缺省只给收尾 5 秒，短于装置的 10 秒，停不下来时先报收尾超时，点名的那一句落到下一条用例上。
+
 ## 先发出、后 await 的落败断言：`expect(p).rejects.…` 会把主线程空转掉（Bun 1.3.13 实撞，2026-09-18）
 
 并发用例里常见的形状是「先把两件事都发出去，再逐个收」：
