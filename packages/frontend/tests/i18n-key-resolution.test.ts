@@ -43,34 +43,67 @@ function walk(dir: string): string[] {
   })
 }
 
-/** `t('a.b')` or `t('a.b', { … })`, capturing the options object if present. */
-const T_CALL = /\bt\(\s*'([A-Za-z][\w.-]*)'\s*(,\s*\{[^}]*)?\)/g
+/** The start of `t('a.b')` or `t('a.b', …)`, up to the character after the key. */
+const T_CALL = /\bt\(\s*'([A-Za-z][\w.-]*)'\s*([,)])/g
 
-interface Usage {
-  file: string
+interface KeyUse {
   key: string
+  /** Called with `count`, so that a text per plural form does. */
+  counted: boolean
   hasDefault: boolean
 }
 
-function collectUsages(): Usage[] {
-  const out: Usage[] = []
-  for (const file of walk(SRC)) {
-    if (file.includes(join('src', 'i18n'))) continue
-    const source = readFileSync(file, 'utf8')
-    for (const match of source.matchAll(T_CALL)) {
-      const key = match[1]
-      // A bare word is not a key path (`t('x')` in a local helper, a test id,
-      // an i18next namespace shorthand). Requiring a dot keeps false
-      // positives out without weakening the check on real keys.
-      if (key === undefined || !key.includes('.')) continue
-      out.push({
-        file: file.slice(SRC.length + 1),
-        key,
-        hasDefault: (match[2] ?? '').includes('defaultValue'),
-      })
+interface Usage extends KeyUse {
+  file: string
+}
+
+/** What stands between a call's first comma and the parenthesis that closes the call. */
+function restOfCall(source: string, from: number): string {
+  let depth = 1
+  for (let at = from; at < source.length; at += 1) {
+    if (source[at] === '(') depth += 1
+    else if (source[at] === ')') {
+      depth -= 1
+      if (depth === 0) return source.slice(from, at)
     }
   }
+  return source.slice(from)
+}
+
+function keysIn(source: string): KeyUse[] {
+  const out: KeyUse[] = []
+  for (const match of source.matchAll(T_CALL)) {
+    const key = match[1]
+    // A bare word is not a key path (`t('x')` in a local helper, a test id,
+    // an i18next namespace shorthand). Requiring a dot keeps false
+    // positives out without weakening the check on real keys.
+    if (key === undefined || !key.includes('.')) continue
+    const rest = match[2] === ',' ? restOfCall(source, match.index + match[0].length) : ''
+    out.push({
+      key,
+      counted: /\bcount\b/.test(rest),
+      hasDefault: rest.includes('defaultValue'),
+    })
+  }
   return out
+}
+
+function collectUsages(): Usage[] {
+  return walk(SRC)
+    .filter((file) => !file.includes(join('src', 'i18n')))
+    .flatMap((file) =>
+      keysIn(readFileSync(file, 'utf8')).map((use) => ({
+        ...use,
+        file: file.slice(SRC.length + 1),
+      })),
+    )
+}
+
+/** One text under the key itself or, for a call with `count`, one for every plural form of the language. */
+function hasText(dict: unknown, locale: string, use: KeyUse): boolean {
+  if (resolveKey(dict, use.key) !== undefined) return true
+  const forms = new Intl.PluralRules(locale).resolvedOptions().pluralCategories
+  return use.counted && forms.every((form) => resolveKey(dict, `${use.key}_${form}`) !== undefined)
 }
 
 describe('i18n key resolution', () => {
@@ -83,10 +116,26 @@ describe('i18n key resolution', () => {
     expect(usages.some((u) => u.key === 'common.cancel')).toBe(true)
   })
 
+  test('a key used with options is read as well', () => {
+    // It was not until 2026-12-28: the pattern wanted the closing parenthesis
+    // right behind the unclosed `{ …`, so some 800 calls were never checked.
+    const plain = { counted: false, hasDefault: false }
+    expect(keysIn("t('a.plain')")).toEqual([{ ...plain, key: 'a.plain' }])
+    expect(keysIn("t('a.one', { n: 1 })")).toEqual([{ ...plain, key: 'a.one' }])
+    expect(keysIn("t('a.call', { n: size(x) })")).toEqual([{ ...plain, key: 'a.call' }])
+    expect(keysIn("t(\n  'a.lines',\n  { n: size(x), defaultValue: 'x' },\n)")).toEqual([
+      { ...plain, key: 'a.lines', hasDefault: true },
+    ])
+    expect(keysIn("[t('a.b', { count }), t('c.d', { defaultValue: 'x' })]")).toEqual([
+      { ...plain, key: 'a.b', counted: true },
+      { ...plain, key: 'c.d', hasDefault: true },
+    ])
+  })
+
   test('every literal key resolves in zh-CN', () => {
     const missing = usages
       .filter((u) => !u.hasDefault)
-      .filter((u) => resolveKey(zhCN, u.key) === undefined)
+      .filter((u) => !hasText(zhCN, 'zh-CN', u))
       .map((u) => `${u.key}  ←  ${u.file}`)
       .sort()
     expect(missing).toEqual([])
@@ -95,7 +144,7 @@ describe('i18n key resolution', () => {
   test('every literal key resolves in en-US', () => {
     const missing = usages
       .filter((u) => !u.hasDefault)
-      .filter((u) => resolveKey(enUS, u.key) === undefined)
+      .filter((u) => !hasText(enUS, 'en-US', u))
       .map((u) => `${u.key}  ←  ${u.file}`)
       .sort()
     expect(missing).toEqual([])
