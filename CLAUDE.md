@@ -59,6 +59,7 @@ When a batch of work (RFC tasks, fixes) completes, commit + push and update `STA
    - `packages/backend/src` 只有 `bootstrap/`、`cli/`、`modules/`、`platform/` 与 `main.ts`；新代码放进所属模块的层里，跨模块只经对方的 `public/`，不加新的跨域耦合、facade 或 cross-context 内部 import；顺手能把触及的存量结构朝目标架构挪一步就挪，并在 `design.md` 里写清「本 RFC 承担哪一步演进、留下哪些债」；
    - 确有偏离（必须绕过 kernel、必须新增临时 facade 等）时在 `design.md` 里**逐条列出偏离项与理由并呈用户确认**，不得默默沿用旧形状；
    - RFC-294 本身是总纲、零生产改动：各演进波次仍各自立 RFC 单独获批，新 RFC **不因「对齐 294」就自动取得实现许可**。
+   - RFC-294 只管后台。**前端改动对齐 `design/RFC-743-frontend-layout-and-api-contract/`**：代码放哪里、谁能引用谁、新功能的文案与样式怎样带、前后端接口怎样写。
 
 新 session 接手 RFC 时也按 `proposal → design → plan` 顺序读，规则与 `design/*.md` 一致。
 
@@ -131,7 +132,7 @@ chrome / 自写一套 CSS。整个系统的视觉与交互风格要保持一致�
    `testidPrefix` 即范例。
 3. 真的需要全新一类组件（共享库里完全没有），按"新增公共组件"对待：放在
    `components/<Name>.tsx`、起 i18n key 体系、给 `.<name>` 命名空间样式、加单测，并把它当公共
-   原语供后续复用。新组件的初版**就**要考虑被别人复用的形态，不是私有助手函数式塞在路由里。
+   原语供后续复用。新组件的初版**就**要考虑被别人复用的形态，不是私有助手函数式塞在路由里。`components/` 只放公共组件；只有一个功能用的组件放进该功能的目录。**新功能一律放 `packages/frontend/src/features/<用户看到的功能>/`**，一层，`components/` 不再新增子目录。新功能自带一个文案文件（`packages/frontend/src/i18n/<功能>.ts`，再由两个大文案文件引入）与一个样式文件（在功能目录里），公共样式类仍优先（第 5 条照旧），样式文件只写公共类没有的部分。页面文件放 `routes/`，只做路由声明与组合；用例放 `packages/frontend/tests/`。已有的业务子目录与 `components/` 根上点名的几个业务组件（名单在 `.dependency-cruiser.cjs`）是旧址，原地有效、小改就地改；要不要迁进 `features/`，由动到它的那份 RFC 决定。引用方向由 `bun run depcheck` 检查。
 4. 写完后做一次"视觉对齐自查"：把新页面截图（或本地起 dev server 看），与 `/agents`、
    `/workflows`、`/repos`、`/memory`、`/settings` 等核心页 side-by-side 比一下——按钮高度 /
    圆角 / spacing / 颜色 / 字号是否一致；如有偏差，先想"是不是应该贴公共 class"，再考虑加自有
@@ -141,6 +142,8 @@ chrome / 自写一套 CSS。整个系统的视觉与交互风格要保持一致�
 6. **测试可视化锚点**：测试里能用 `findByRole` / `getByRole` 就优先用 role（角色断言是公共
    组件契约的一部分），少依赖具体 DOM 结构。需要 testid 时尽量挂在公共组件本身（如
    `testidPrefix` 模式），不要在 wrapper `<span data-testid>` 上凑数。
+7. **前端要用的新端点，先写合同**：方法、路径、输入与应答写成一份，放 `packages/shared/src/api/<后台模块>.ts`；后端用 `registerEndpointRoute` 登记，前端用 `callEndpoint` 调用，两端都不再手写路径。新的方法加路径就算新端点。
+   前端不用的端点，以及下载、上传这类不走 JSON 的端点，在 `packages/backend/tests/contracts/registry.ts` 的登记里写明理由。旧端点不强制，改到它的输入或应答时建议顺手补上。补之前先核对：这会改变线上的端点，请求不合格时它自己的错误码变成 `validation-failed`，按结果选的成功状态码变成固定一个；补了之后把它那一行从 `packages/backend/tests/contracts/endpointsBeforeContracts.ts` 去掉，条数改小。应答只在编译期核对，应答用例选填。
 
 **判定原则**：当你犹豫"要不要自己写一个"时，默认答案是"不要"。让出"这次特殊"的判断给 RFC
 设计文档处理，常规改动**总是**先找公共原语。
@@ -257,7 +260,7 @@ This pattern — record-state → run-agents → diff/aggregate → fan-out — 
 - **Resource ACL（RFC-099 / RFC-231）** — 代理/技能/MCP/插件/工作流/工作组六类资源各带单一 `owner_user_id` + `visibility('public'|'private')` + 通用 `resource_grants` 授权表；未授权用户完全不可见（列表过滤、详情 404 与不存在同形）。所有用户可创建，受支持的新建路径统一为创建者 owner + `private` + 零 grants；存量行不回填，框架 built-in 显式保持 `public`，缺失 visibility/SQLite 的 `public` default 只作 legacy/raw-SQL 兼容。启动任务只校验工作流本身可用（引用闭包隐式授权），保存工作流/代理时只校验**新增**引用（`modules/resource-catalog/infrastructure/` 的 `agentMutationParticipant.ts` 与 `workflowMutationParticipant.ts`）。任务成员（owner+collaborator）即评审/反问的回答权边界（节点级指派机制已删除）；任务继续走独立的成员制**私有**模型、无 visibility 开关。归属记录（user id + 任务关系角色快照 {owner,user,admin}）只落审计列与 UI，**绝不进入 agent prompt**（rfc099-prompt-isolation 测试双层锁定，approval_meta 端口已剔除 decidedBy）。反问支持服务端逐题协作草稿（last-write-wins + 逐题归属 + 提交冻结）。记忆权限现状（2026-08-12 按源码对账更正，原「repo/global 仍 admin」记载过期）：读面——资源 scope 随绑定资源可见性，repo/repo_group/global 全员可读（`modules/memory/domain/scopeAuthorization.ts` 的 `decideMemoryScopeView`；RFC-285 Q4 例外：status='candidate' 的未审蒸馏行仅资源管理员可读，人审发布后回到全员面）；管理面——随 scope 资源写权 + 资源管理员（admin+manager，isResourceAdminRole）全量兜底（同一文件的 `decideMemoryScopeManage`）。单一事实源：`modules/resource-catalog/domain/resourceAccess.ts`。
 - **Task lifecycle** — worktree per task at `~/.agent-workflow/worktrees/{repo-slug}/{task-id}`. Base branch chosen at launch time (default repo HEAD). Task status states: `pending / running / done / failed / canceled / interrupted (daemon restart) / awaiting_review / awaiting_human`（RFC-097 勘误：任务级从无 `exhausted`——它只是 node_run 状态〔loop 触顶〕，loop 耗尽时任务以 `failed` 收场）. Writes go through `TaskRuntimeLifecyclePersistence`'s `trySet` (`modules/task-execution/infrastructure/taskRuntimeLifecyclePersistence.ts`; RFC-097 CAS + 转移表；直写被 s14 守卫禁止). Cancel keeps worktree; resume rolls each retried node back to its `pre_snapshot` (git stash hash); single-node retry cascades downstream by default. Retries produce independent `node_runs` keyed by `retry_index`.
 - **Daemon** — single Bun process, flock single-instance lock, graceful shutdown 30s, hourly background tasks (events archival, optional worktree GC, resource-limit check at 1Hz).
-- **Tech stack** — backend: Bun + Hono + Drizzle + bun:sqlite (WAL/NORMAL) + ULID. Frontend: Vite + React 19 + TanStack Router/Query + xyflow v12 + i18next + **仓内手写公共组件库**（`components/*.tsx` + 单一 `styles.css`；**没有** shadcn / Base UI / Tailwind——早期设想过、最终未引入，新组件按 §Frontend UI consistency 复用或最小扩展既有原语）. Distribution: `bun build` single binary, GitHub Releases（macOS arm64 + Linux x86_64/arm64 + Windows x86_64，见 `README.md` 下载表与 `.github/workflows/release.yml` matrix）.
+- **Tech stack** — backend: Bun + Hono + Drizzle + bun:sqlite (WAL/NORMAL) + ULID. Frontend: Vite + React 19 + TanStack Router/Query + xyflow v12 + i18next + **仓内手写公共组件库**（`components/*.tsx` + 公共样式 `styles.css`；新功能另带自己的样式文件，见 §Frontend UI consistency；**没有** shadcn / Base UI / Tailwind——早期设想过、最终未引入，新组件按 §Frontend UI consistency 复用或最小扩展既有原语）. Distribution: `bun build` single binary, GitHub Releases（macOS arm64 + Linux x86_64/arm64 + Windows x86_64，见 `README.md` 下载表与 `.github/workflows/release.yml` matrix）.
 
 ## Resolved open questions
 

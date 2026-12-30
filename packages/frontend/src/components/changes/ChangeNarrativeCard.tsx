@@ -16,7 +16,9 @@ import type {
   ChangeNarrativeLastAttempt,
   ChangeNarrativeStatus,
 } from '@agent-workflow/shared'
+import { cancelChangeNarrativeEndpoint } from '@agent-workflow/shared/api/workspaceInsight'
 import { api, ApiError } from '@/api/client'
+import { callEndpoint } from '@/api/endpoint'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { LoadingState } from '@/components/LoadingState'
 import { NoticeBanner } from '@/components/NoticeBanner'
@@ -188,7 +190,8 @@ export function ChangeNarrativeCard({
   const command = useMutation<unknown, unknown, 'generate' | 'cancel'>({
     mutationFn: async (kind) => {
       // Canceling only changes the record, so it needs no execution authority.
-      if (kind === 'cancel') return api.post(`${narrativePath(taskId)}/cancel`)
+      if (kind === 'cancel')
+        return callEndpoint(cancelChangeNarrativeEndpoint, { params: { id: taskId } })
       execution.assertAvailable()
       return api.post(narrativePath(taskId), { scope: 'task' })
     },

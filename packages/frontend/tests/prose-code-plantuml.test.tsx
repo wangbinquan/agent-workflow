@@ -6,7 +6,7 @@ import { describe, expect, test, vi, beforeEach } from 'vitest'
 import { render } from '@testing-library/react'
 
 const proxySpy = vi.fn()
-vi.mock('@/components/review/PlantUmlBlock', () => ({
+vi.mock('@/components/prose/PlantUmlBlock', () => ({
   PlantUmlBlock: {
     renderViaProxy: (mount: HTMLElement, source: string) => {
       proxySpy(source)

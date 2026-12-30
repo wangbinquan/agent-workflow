@@ -33,7 +33,7 @@ import { NodeInspector } from '@/components/canvas/NodeInspector'
 import { EvaluationDialog, hasSavedEvaluation } from '@/features/review-experiments/EvaluationEntry'
 import { nodeTitle } from '@/components/canvas/nodeTitle'
 import type { InspectorChangeMeta } from '@/components/canvas/inspector/historyMeta'
-import { syncInputDefs } from '@/components/canvas/syncInputDefs'
+import { syncInputDefs } from '@/lib/canvas/syncInputDefs'
 import { clearWrapperSize } from '@/components/canvas/wrapperOps'
 import {
   WorkflowCanvas,

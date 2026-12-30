@@ -12,7 +12,7 @@ import { Dialog } from '../Dialog'
 import { Field, TextInput } from '../Form'
 import { useManagedLiveRegion } from '../ManagedLiveRegion'
 import { Select, type SelectOption } from '../Select'
-import { isStrayClarifyChannelDrop } from '../canvas/crossClarifyDragHelper'
+import { isStrayClarifyChannelDrop } from '@/lib/canvas/crossClarifyDragHelper'
 import { existingInputPorts, nextFreeInputPort } from '../canvas/dropTarget'
 import {
   inputPortChoices,

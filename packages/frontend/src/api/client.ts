@@ -485,6 +485,8 @@ export async function apiGetEvidenceRange(
 }
 
 export const api = {
+  /** RFC-743: what `callEndpoint` sends through; a member of this object so that a test can stand in for it. */
+  request: apiRequest,
   get: <T>(path: string, query?: RequestOptions['query'], signal?: AbortSignal) =>
     apiRequest<T>(path, { query, signal }),
   post: <T>(path: string, body?: unknown, signal?: AbortSignal) =>

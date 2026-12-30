@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { McpOperationResource, McpProbeOperationReceipt } from '@agent-workflow/shared'
-import { mcpProbeKey, mcpResourceKey, useProbeMcpMutation } from '../src/lib/mcp-probe-query'
+import { mcpProbeKey, mcpResourceKey, useProbeMcpMutation } from '../src/hooks/useMcpProbes'
 import { setBaseUrl, setToken } from '../src/stores/auth'
 
 const H1 = '1'.repeat(64)

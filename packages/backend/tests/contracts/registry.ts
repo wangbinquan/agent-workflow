@@ -9,6 +9,11 @@
 //   - `public: true`          — public route; multiAuth skips it (no 401 case).
 //   - `happy: HappyFixture`   — request fixture the contract test runs and
 //                               schema-validates the 2xx response against.
+//   - `contract` / `noContract` (RFC-743) — every new endpoint says one of the two:
+//                               the shared contract it is registered with (the page
+//                               calls it; its `happy` needs no schema then), or why
+//                               it has none. `endpointsBeforeContracts.ts` lists the
+//                               endpoints that existed before that rule.
 //
 // Without `happy`, an entry still gets:
 //   - a 401 case (if not public) confirming the auth gate.
@@ -46,6 +51,8 @@ import {
   WorkflowValidationReceiptSchema,
   serializeWorkflowDefinitionCandidateV1,
 } from '@agent-workflow/shared'
+import type { EndpointContract } from '@agent-workflow/shared/api/endpoint'
+import { cancelChangeNarrativeEndpoint } from '@agent-workflow/shared/api/workspaceInsight'
 import { createHash } from 'node:crypto'
 import type { ContractHarness } from './harness'
 
@@ -76,8 +83,19 @@ export interface EndpointSpec {
   public?: boolean
   /** Only a hosted deployment mounts it; a standalone daemon answers 404. */
   hosted?: true
+  /** RFC-743: the shared contract of an endpoint the page calls. Its answer is checked by it: `happy.schema` stays out. */
+  contract?: EndpointContract
+  /** RFC-743: why a new endpoint has none: the page does not call it, or it is an upload, a download or other bytes. */
+  noContract?: { readonly why: 'not-for-frontend' | 'not-json'; readonly note: string }
   happy?: HappyFixture
 }
+
+/** RFC-743: method and path come from the contract. */
+const ofContract = (contract: EndpointContract) => ({
+  method: contract.method,
+  path: contract.path,
+  contract,
+})
 
 // ----------------------------------------------------------------------------
 // Permissive shape used as the default happy schema — every endpoint at least
@@ -848,8 +866,7 @@ export const ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/api/tasks/:id/change-narrative' },
   { method: 'POST', path: '/api/tasks/:id/change-narrative' },
   {
-    method: 'POST',
-    path: '/api/tasks/:id/change-narrative/cancel',
+    ...ofContract(cancelChangeNarrativeEndpoint),
     // RFC-731: nothing is running for the seeded task, and that still answers 204.
     happy: { pathParams: (h) => ({ id: h.fixtures.taskId }), status: 204 },
   },

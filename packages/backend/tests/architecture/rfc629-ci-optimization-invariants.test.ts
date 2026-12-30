@@ -2841,6 +2841,14 @@ describe('RFC-634 SQLite in-memory batch pool, Vitest 4-project isolation, snaps
         mockResolve,
       ).violations.some((v) => v.includes('registerRoute')),
     ).toBe(true)
+    // RFC-743: a route with a shared contract is registered through the scoped helper as well.
+    expect(
+      analyzeSqliteAppBatchPurity(
+        'packages/backend/tests/bad-endpoint-route-register.test.ts',
+        `import { registerEndpointRoute } from '@/platform/http/endpointRoute'\nexport const f = () => registerEndpointRoute({} as never, {} as never)`,
+        mockResolve,
+      ).violations.filter((v) => v.includes('registerEndpointRoute')),
+    ).toEqual(['banned-call:registerEndpointRoute', 'banned-sym:registerEndpointRoute'])
 
     // RFC-691 T1b-5 / H4: fail-closed static checks for `useScopedEnv` / `withScopedEnv`.
     expect(
@@ -2924,6 +2932,13 @@ describe('RFC-634 SQLite in-memory batch pool, Vitest 4-project isolation, snaps
       analyzeSqliteAppBatchPurity(
         'packages/backend/tests/clean-scoped-routes.test.ts',
         `import { beforeEach, test } from 'bun:test'\nimport { useScopedRouteRegistry, withScopedRouteRegistry } from './helpers/scopedRouteRegistry'\nbeforeEach(() => { useScopedRouteRegistry({ reset: true }) })\ntest('ok', async () => { const reg = useScopedRouteRegistry({ reset: true }); reg.registerRoute({} as never); await withScopedRouteRegistry((r) => { r.reset() }) })`,
+        mockResolve,
+      ).violations,
+    ).toEqual([])
+    expect(
+      analyzeSqliteAppBatchPurity(
+        'packages/backend/tests/clean-scoped-endpoint-routes.test.ts',
+        `import { test } from 'bun:test'\nimport { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'\ntest('ok', () => { const reg = useScopedRouteRegistry({ reset: true }); reg.registerEndpointRoute({} as never, {} as never)({} as never, {} as never); useScopedRouteRegistry().registerEndpointRoute({} as never, {} as never) })`,
         mockResolve,
       ).violations,
     ).toEqual([])

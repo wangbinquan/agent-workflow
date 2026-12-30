@@ -14,7 +14,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { buildClarifyEdges } from '../src/components/canvas/clarifyDragHelper'
+import { buildClarifyEdges } from '../src/lib/canvas/clarifyDragHelper'
 
 // RFC-408 moved the DAG structure graph from composition/taskDagGraph.ts to engine/scope/dagGraph.ts.
 const TASK_DAG_GRAPH_PATH = join(

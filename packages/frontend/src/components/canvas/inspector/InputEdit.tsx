@@ -12,7 +12,7 @@ import { ChipsInput } from '@/components/ChipsInput'
 import { Field, Switch, TextArea, TextInput } from '@/components/Form'
 import { Segmented } from '@/components/Segmented'
 import { Select } from '@/components/Select'
-import { patchInputDef, renameInputKey } from '../syncInputDefs'
+import { patchInputDef, renameInputKey } from '@/lib/canvas/syncInputDefs'
 import {
   atomicNodeInspectorChange,
   continuousNodeInspectorChange,

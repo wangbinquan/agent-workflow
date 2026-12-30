@@ -28,7 +28,7 @@ import {
   describeClarifyChannelEdge,
   hasExistingClarifyChannel,
   isValidClarifyTarget,
-} from '../src/components/canvas/clarifyDragHelper'
+} from '../src/lib/canvas/clarifyDragHelper'
 
 function node(
   partial: Partial<WorkflowNode> & { id: string; kind: WorkflowNode['kind'] },

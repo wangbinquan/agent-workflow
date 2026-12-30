@@ -2721,7 +2721,7 @@ function RenderingTab({ config }: TabProps) {
       return
     }
     setTestState({ kind: 'running' })
-    const { PlantUmlBlock } = await import('@/components/review/PlantUmlBlock')
+    const { PlantUmlBlock } = await import('@/components/prose/PlantUmlBlock')
     const mount = document.createElement('div')
     PlantUmlBlock.render(mount, '@startuml\nA -> B\n@enduml', endpoint, state.plantumlAuthHeader)
     // The PlantUmlBlock helper hands off to fetch + DOM mutation. Watch the

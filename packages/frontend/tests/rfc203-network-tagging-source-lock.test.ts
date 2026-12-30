@@ -41,7 +41,7 @@ const SHOWN = {
     never: [[/instanceof TypeError/, 'if (error instanceof TypeError) return network']],
   },
   diagram: {
-    at: 'components/review/PlantUmlBlock.tsx',
+    at: 'components/prose/PlantUmlBlock.tsx',
     says: ['buildErrorWithSource(source, describeApiError('],
   },
 } satisfies Record<string, PlacedLock>

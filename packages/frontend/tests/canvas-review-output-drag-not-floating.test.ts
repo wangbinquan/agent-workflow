@@ -22,7 +22,7 @@ import { resolve } from 'node:path'
 const FRONTEND_SRC = resolve(__dirname, '..', 'src')
 
 const REVIEW_NODE_TSX = resolve(FRONTEND_SRC, 'components', 'canvas', 'nodes', 'ReviewNode.tsx')
-const CONNECTION_SYNC_TS = resolve(FRONTEND_SRC, 'components', 'canvas', 'connectionSync.ts')
+const CONNECTION_SYNC_TS = resolve(FRONTEND_SRC, 'lib', 'canvas', 'connectionSync.ts')
 const WORKFLOW_CANVAS_TSX = resolve(FRONTEND_SRC, 'components', 'canvas', 'WorkflowCanvas.tsx')
 const WORKFLOW_TRANSITION_TS = resolve(FRONTEND_SRC, 'lib', 'workflow-transition.ts')
 const WORKFLOW_PLAN_TS = resolve(FRONTEND_SRC, 'lib', 'workflow-connection-plan.ts')

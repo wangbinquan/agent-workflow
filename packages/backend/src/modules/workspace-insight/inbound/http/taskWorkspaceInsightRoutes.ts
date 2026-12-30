@@ -9,8 +9,10 @@
 
 import type { Hono } from 'hono'
 import { structuralScopeSchema, type Config } from '@agent-workflow/shared'
+import { cancelChangeNarrativeEndpoint } from '@agent-workflow/shared/api/workspaceInsight'
 import type { Actor } from '../../application/ports/actor'
 import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
+import { registerEndpointRoute } from '@/platform/http/endpointRoute'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { safeJsonOrEmpty } from '@/platform/http/requestParsing'
@@ -160,11 +162,8 @@ export function mountTaskWorkspaceInsightRoutes(
   )
   // RFC-731 — stop the running generation. Same authority as generating; no execution group: it only changes the row, so
   // any instance can answer it. Nothing running answers 204 as well.
-  registerRoute(
-    app,
+  registerEndpointRoute(app, cancelChangeNarrativeEndpoint)(
     {
-      method: 'POST',
-      path: '/api/tasks/:id/change-narrative/cancel',
       permissions: ['tasks:execute'],
       tokenAccess: 'allow',
       summary: 'Cancel the change narrative generation',
@@ -174,7 +173,7 @@ export function mountTaskWorkspaceInsightRoutes(
       await operations.requireOperator(requestPrincipalOf<Actor>(c), id)
       await changeNarrativeAccess.requireMember(requestPrincipalOf<Actor>(c), id)
       await workspaceInsight.cancelChangeNarrative(id)
-      return c.body(null, 204)
+      return null
     },
   )
 

@@ -473,6 +473,8 @@ describe('AC-3: every DomainError keeps its HEAD status per code (oracle frozen 
       // 16 → 15). No new code.
       // The same day: + task-question-target-will-not-rerun, task-question-open-wrapper-behind-target (409 × 1 each) and
       // task-question-target-in-fan-out (422 × 1): a question given to a node that nothing would come of; 1124 → 1127.
+      // RFC-743: a route registered by its contract refuses a request that does not fit it with the code the operations already
+      // use (validation-failed 422 4 → 5). No new code.
       expect(Object.keys(frozen.codes).length).toBe(1127)
       // RFC-737: the codes behind a name, `structural-diff-refs-failed` (500) among them, which RFC-735 took for gone when
       // its one written-out site left.

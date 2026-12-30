@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { api } from '../src/api/client'
-import { useClarifyFollowup } from '../src/lib/clarify/useClarifyFollowup'
+import { useClarifyFollowup } from '../src/hooks/useClarifyFollowup'
 
 beforeEach(() => {
   vi.spyOn(api, 'post').mockImplementation((() => undefined) as never)

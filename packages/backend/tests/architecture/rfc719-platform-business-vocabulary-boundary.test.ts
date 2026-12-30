@@ -26,7 +26,7 @@
 //    identity oracle checks the composed catalog against the same registry at runtime.
 // ⑤ negative and neutral fixtures for ①–④.
 //
-// Coverage (C12): ① reads exactly the 41 files of the five directories (exact witness below); ③④ scan every source
+// Coverage (C12): ① reads exactly the 42 files of the five directories (exact witness below); ③④ scan every source
 // file of `packages/backend/src` (corpus floor 3000).
 //
 // RFC-721 (RFC-294 W9-C2 step 1, exit gate G1) extends ① to `platform/http` and `platform/errors`: S21 handed their five
@@ -74,10 +74,11 @@ const SCOPE: Readonly<Record<string, readonly string[]>> = {
     'watch',
   ],
   // RFC-721: the error contract's two directories. RFC-734 adds `requestLog` and `unmatchedRequest`, two steps of the
-  // request pipeline that were in `server.ts`.
+  // request pipeline that were in `server.ts`. RFC-743 adds `endpointRoute`: a route registered by its shared contract.
   'platform/http': [
     'deleteConfirm',
     'deleteSnapshot',
+    'endpointRoute',
     'errorResponse',
     'errorStatus',
     'executionAvailability',
@@ -314,7 +315,7 @@ const unitAt = (path: string): SourceUnit => {
 }
 
 describe('RFC-719 ① the five platform directories hold mechanism only', () => {
-  test('corpus: every backend source file; the five directories are exactly the listed 41 files', () => {
+  test('corpus: every backend source file; the five directories are exactly the listed 42 files', () => {
     expect(units.length).toBeGreaterThanOrEqual(3000)
     for (const dir of Object.keys(SCOPE))
       expect([
@@ -324,7 +325,7 @@ describe('RFC-719 ① the five platform directories hold mechanism only', () => 
           .map((unit) => unit.path)
           .sort(),
       ]).toEqual([dir, SCOPE_FILES.filter((path) => path.startsWith(`${SRC}${dir}/`)).sort()])
-    expect(SCOPE_FILES.length).toBe(41)
+    expect(SCOPE_FILES.length).toBe(42)
   })
 
   test('no vocabulary word, owner reason or business /api/ path in a code literal or a declared name', () => {
@@ -461,15 +462,20 @@ function revocationCalls(units: readonly SourceUnit[]): string[] {
 const BINDINGS: Readonly<Record<string, 'http' | 'mcp'>> = {
   registerRoute: 'http',
   registerOperationRoute: 'http',
+  registerEndpointRoute: 'http',
   httpOperationRef: 'http',
   defineMcpTool: 'mcp',
   mcpToolsByName: 'mcp',
 }
 /** The platform's files that define those functions, on top of one another. */
 const BINDING_MECHANISMS = new Set(
-  ['http/operationRoute', 'http/routeRegistry', 'mcp/tools', 'operations/catalog'].map(
-    (name) => `${SRC}platform/${name}.ts`,
-  ),
+  [
+    'http/endpointRoute',
+    'http/operationRoute',
+    'http/routeRegistry',
+    'mcp/tools',
+    'operations/catalog',
+  ].map((name) => `${SRC}platform/${name}.ts`),
 )
 
 /** Files that name one of those functions (a call, an alias, a member of a namespace) outside its folder. */
@@ -848,6 +854,15 @@ describe('RFC-719 ⑤ the predicates catch forged violations and stay quiet on n
           'modules/runtime-management/composition/runtimeRoutes.ts',
           'registerRoute(a, b, c)\n',
         ),
+        // RFC-743: a route registered by its shared contract is a route like any other.
+        fabricated(
+          'modules/workspace-insight/composition/narrativeRoutes.ts',
+          'registerEndpointRoute(app, contract)(meta, handler)\n',
+        ),
+        fabricated(
+          'modules/workspace-insight/inbound/http/narrativeRoutes.ts',
+          'registerEndpointRoute(app, contract)(meta, handler)\n',
+        ),
         fabricated('platform/http/health.ts', 'registerOperationRoute(a, b, c)\n'),
         fabricated('modules/memory/inbound/http/operationRefs.ts', 'httpOperationRef({})\n'),
         fabricated('modules/memory/inbound/mcp/tools.ts', 'defineMcpTool({})\n'),
@@ -875,6 +890,7 @@ describe('RFC-719 ⑤ the predicates catch forged violations and stay quiet on n
       `${SRC}modules/memory/infrastructure/mcp/tools.ts: defineMcpTool`,
       `${SRC}modules/runtime-management/composition/runtimeRoutes.ts: registerRoute`,
       `${SRC}modules/runtime-management/infrastructure/http/runtimeRoutes.ts: registerRoute`,
+      `${SRC}modules/workspace-insight/composition/narrativeRoutes.ts: registerEndpointRoute`,
       `${SRC}platform/http/health.ts: registerOperationRoute`,
     ])
     expect(

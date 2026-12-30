@@ -48,6 +48,7 @@ RFC-734 移走这两处之后由守卫钉住。
 全部换成描述符要动 72 个路由文件，每一处都可能开始拒收今天能过的请求，逐个要做兼容裁定，而换来的东西没有使用者。`compatibility` 声明的 id 不出进程，改名对外不可见；**描述符的 id 会出去**——输入不合格式时，422 的报文与 CLI 的报错都写着它（`platform/operations/invoke.ts:98`、`platform/http/operationRoute.ts:27`），所以描述符的 id 不随意改名。
 四个别名（`modules/system-operations/public/operations.ts:24-39`）的 id 也带 `legacy-http.` 前缀，没有人按名字用它们，同由 RFC-734 处理。
 新操作的规则：只有一个 HTTP 路由 → 普通路由，什么都不必声明；还要给 MCP 工具用 → owner 写描述符（冻结名单查）；带着授权上下文执行的 CLI 命令（今天是 `user` 与 `package`）→ 描述符，它们经 `invokeOperation`，而它只收描述符。
+（2026-12-25 起由 RFC-743 取代半句：操作目录里仍什么都不必声明；前端要用的新端点，在 shared 写一份合同。）
 离线的维护命令（备份、恢复、迁移、压缩）没有授权上下文，直接调 owner 的公开命令，不在此列。
 
 **1.3 转出与闲置导出**。允许整文件转出的位置：`public/`、`composition.ts`、`composition/**`（含平台机制的）、`application/{ports,adapters}` 里给外来合同起的本模块名字；三个具名例外：`platform/persistence/persistenceDb.ts`、

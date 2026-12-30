@@ -3,17 +3,13 @@
 // Locks the editor-side contract that `definition.inputs[]` is the union of
 // input nodes' inputKeys with user-customizable fields preserved across
 // node edits. If this goes red, check
-// packages/frontend/src/components/canvas/syncInputDefs.ts AND the scheduler's
+// packages/frontend/src/lib/canvas/syncInputDefs.ts AND the scheduler's
 // port-name contract in packages/backend/src/modules/task-execution/engine/node/input/runInputNode.ts#runInputNode (they
 // MUST move in lock-step — RFC-004 §13).
 
 import type { WorkflowDefinition, WorkflowInput, WorkflowNode } from '@agent-workflow/shared'
 import { describe, expect, test } from 'vitest'
-import {
-  patchInputDef,
-  renameInputKey,
-  syncInputDefs,
-} from '../src/components/canvas/syncInputDefs'
+import { patchInputDef, renameInputKey, syncInputDefs } from '../src/lib/canvas/syncInputDefs'
 
 function inputNode(id: string, key: string): WorkflowNode {
   return { id, kind: 'input', inputKey: key } as WorkflowNode

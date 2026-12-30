@@ -54,6 +54,7 @@ CI 分档（`scripts/ci/classify-ci-changes.ts`）与 `windows-platform.yml` 的
 
 - **T4a**：删去四个别名与别名机制——第三种声明形态、每次查找里的一步解析、校验里的别名规则。
 - **T4b**：`compatibility` 改名 `route`，由路由推出的 id 前缀 `legacy-http.` 改为 `http.`，与声明形态重复的标记 `legacyHttpAdapter` 删去。目录的说明写明新操作的规则：只有一个 HTTP 路由的什么都不必声明；还要给另一种入站适配器用的，由 owner 写描述符。
+  （2026-12-25 起由 RFC-743 取代半句：操作目录里仍什么都不必声明；前端要用的新端点，在 shared 写一份合同。）
 
 另有一个同形的词不动：event-center、integration 与 digital-employee 的 `catalogVisibility: 'compatibility'` 是存进库的值，与操作目录无关。
 

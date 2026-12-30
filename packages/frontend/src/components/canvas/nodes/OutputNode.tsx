@@ -2,7 +2,7 @@
 // left strip (RFC-007) so a freshly-dropped output node (`ports: []`) still
 // has somewhere to land an inbound edge. Drops on the catch-all auto-create
 // a new port named after the upstream output port; see
-// `applyConnectionForReviewOutput` in components/canvas/connectionSync.ts.
+// `applyConnectionForReviewOutput` in lib/canvas/connectionSync.ts.
 
 import type { NodeProps } from '@xyflow/react'
 import { NODE_GLYPHS } from '../nodePalette'

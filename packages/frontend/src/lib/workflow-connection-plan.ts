@@ -37,14 +37,14 @@ import {
   clarifyHasAttachedAgent,
   hasExistingClarifyChannel,
   isValidClarifyTarget,
-} from '../components/canvas/clarifyDragHelper'
+} from './canvas/clarifyDragHelper'
 import {
   crossClarifyHasAttachedQuestioner,
   crossClarifyHasDesignerEdge,
   isStrayClarifyChannelDrop,
   isValidCrossClarifyQuestioner,
   questionerHasExistingClarifyChannel,
-} from '../components/canvas/crossClarifyDragHelper'
+} from './canvas/crossClarifyDragHelper'
 import { markBoundaryWrapperInput, markBoundaryWrapperOutput } from './workflow-connection-boundary'
 
 export interface WorkflowPortRef {

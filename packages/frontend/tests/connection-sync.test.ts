@@ -1,5 +1,5 @@
 // RFC-007 → RFC-354 (schema v6) — pure-function locks for the review / output
-// connection helpers in `components/canvas/connectionSync.ts`.
+// connection helpers in `lib/canvas/connectionSync.ts`.
 //
 // Until schema v6 these helpers double-wrote `review.inputSource` and
 // `output.ports[].bind`. Those fields are gone: the review input IS its one
@@ -21,7 +21,7 @@ import {
   inboundPortNames,
   REVIEW_INPUT_HANDLE_ID,
   uniquePortName,
-} from '../src/components/canvas/connectionSync'
+} from '../src/lib/canvas/connectionSync'
 
 function makeDef(extra: Partial<WorkflowDefinition>): WorkflowDefinition {
   return {
@@ -232,7 +232,7 @@ describe('uniquePortName / inboundPortNames', () => {
 describe('connectionSync.ts never writes a v5 PortRef field', () => {
   test('source contains no inputSource / ports / outputBindings write', () => {
     const src = readFileSync(
-      resolve(__dirname, '..', 'src', 'components', 'canvas', 'connectionSync.ts'),
+      resolve(__dirname, '..', 'src', 'lib', 'canvas', 'connectionSync.ts'),
       'utf8',
     )
     expect(src).not.toMatch(/inputSource\s*:/)

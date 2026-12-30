@@ -36,7 +36,7 @@ import {
   applyCrossClarifyQuestionerReverseDrag,
   cascadeRemoveCrossClarifyChannel,
   classifyCrossClarifyConnection,
-} from '../src/components/canvas/crossClarifyDragHelper'
+} from '../src/lib/canvas/crossClarifyDragHelper'
 import { CrossClarifyNode } from '../src/components/canvas/nodes/CrossClarifyNode'
 import '../src/i18n'
 

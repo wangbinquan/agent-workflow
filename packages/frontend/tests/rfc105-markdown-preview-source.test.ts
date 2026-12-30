@@ -53,7 +53,7 @@ describe('RFC-105 WP-A — preview route + wiring', () => {
 
 describe('RFC-105 WP-B — PlantUML proxy + dead config chain removed', () => {
   test('PlantUmlBlock exposes renderViaProxy and CodeBlock uses it', () => {
-    expect(read('src/components/review/PlantUmlBlock.tsx')).toContain('renderViaProxy')
+    expect(read('src/components/prose/PlantUmlBlock.tsx')).toContain('renderViaProxy')
     expect(read('src/components/prose/CodeBlock.tsx')).toContain('PlantUmlBlock.renderViaProxy')
   })
 

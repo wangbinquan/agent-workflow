@@ -30,7 +30,7 @@ import {
   clearCrossClarifyEdgesForRemovedNodes,
   crossClarifyHasAttachedQuestioner,
   crossClarifyHasDesignerEdge,
-} from '../src/components/canvas/crossClarifyDragHelper'
+} from '../src/lib/canvas/crossClarifyDragHelper'
 
 function baseDef(): WorkflowDefinition {
   return {

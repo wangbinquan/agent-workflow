@@ -7,7 +7,9 @@ contract test entry points:
   For every entry, it (a) sends an anonymous request and asserts a 401 +
   canonical `ErrorResponse` body (unless the entry is `public: true`),
   and (b) if a `happy` fixture is declared, sends an authenticated request
-  and validates the 2xx response against the declared Zod schema.
+  and validates the 2xx response against the declared Zod schema. An entry
+  with a shared contract declares none: its answer has to equal what the
+  contract reads (step 2 below).
 - [`rfc317-route-contract-oracle.test.ts`](../architecture/rfc317-route-contract-oracle.test.ts) —
   asks the composed application for its routes and compares them with
   `registry.ts ENDPOINTS` both ways. A new route without an entry, or an
@@ -19,19 +21,58 @@ calls is in it.
 
 ## Files
 
-| Path                           | Role                                                                           |
-| ------------------------------ | ------------------------------------------------------------------------------ |
-| [`harness.ts`](./harness.ts)   | `buildContractHarness()` — in-memory DB + seeded user/agent/workflow/task etc. |
-| [`registry.ts`](./registry.ts) | `ENDPOINTS` — the table of every API endpoint + optional happy fixture.        |
+| Path                                                           | Role                                                                           |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| [`harness.ts`](./harness.ts)                                   | `buildContractHarness()` — in-memory DB + seeded user/agent/workflow/task etc. |
+| [`registry.ts`](./registry.ts)                                 | `ENDPOINTS` — the table of every API endpoint + optional happy fixture.        |
+| [`endpointsBeforeContracts.ts`](./endpointsBeforeContracts.ts) | The endpoints older than the contract rule (RFC-743); only shrinks.            |
+| [`answerOfContract.ts`](./answerOfContract.ts)                 | Is what an endpoint sent the answer its shared contract declares?              |
 
 ## Adding a new route
 
 When you mount a new route in a module's `inbound/http/`:
 
+0. Say where its contract is (RFC-743); a new method on an old path is a new endpoint too.
+   - **The page calls it**: write the contract first, in
+     `packages/shared/src/api/` (method, path, query, body, answer; one file per
+     backend module, named like it in camel case: `workspace-insight` →
+     `workspaceInsight.ts`), register the route with
+     `registerEndpointRoute(app, <contract>)(…)` and call it with
+     `callEndpoint(<contract>, …)`. The entry of step 1 is then:
+
+     ```ts
+     { ...ofContract(myNewEndpoint) },
+     ```
+
+     Import the contract by name and pass it as it is, also to a function that
+     hands contracts on: one written on the spot, or a copy with another path,
+     method or answer, does not compile. No production file outside that folder
+     calls `defineEndpoint`, or
+     [`rfc743-endpoint-contracts.test.ts`](../architecture/rfc743-endpoint-contracts.test.ts)
+     is red.
+
+   - **The page does not call it** (a probe, an external callback, MCP or the CLI
+     only), or it is an upload, a download or other bytes: write the reason into
+     the entry of step 1:
+
+     ```ts
+     { method: 'GET', path: '/live', noContract: { why: 'not-for-frontend', note: 'a liveness probe' } },
+     { method: 'GET', path: '/api/x/file', noContract: { why: 'not-json', note: 'a file download' } },
+     ```
+
+   The endpoints that existed before this rule are listed in
+   `endpointsBeforeContracts.ts`; that list only shrinks. Giving one of them a
+   contract **can change a live endpoint**: a request that does not fit is then
+   refused with `validation-failed` instead of the endpoint's own code, and a
+   success status chosen by result becomes one fixed status. Compare both with
+   what the endpoint does today, and with what its callers read, before you
+   convert it. Then take its line off that list and lower the count in
+   `rfc317-route-contract-oracle.test.ts`.
+
 1. Add the entry to `registry.ts ENDPOINTS`. Minimum form:
 
    ```ts
-   { method: 'POST', path: '/api/my-new-endpoint' },
+   { method: 'POST', path: '/api/my-new-endpoint', noContract: { why: 'not-for-frontend', note: '…' } },
    ```
 
    That alone gives you:
@@ -45,6 +86,7 @@ When you mount a new route in a module's `inbound/http/`:
    {
      method: 'POST',
      path: '/api/my-new-endpoint',
+     noContract: { why: 'not-for-frontend', note: '…' },
      happy: {
        body: { foo: 'bar' },
        schema: z.object({ ok: z.literal(true), id: z.string() }).passthrough(),
@@ -58,7 +100,16 @@ When you mount a new route in a module's `inbound/http/`:
    work the obvious way; `schema` defaults to a permissive `z.unknown()`
    but you should narrow it.
 
-3. If your route is **public** (multiAuth bypasses it — `/health`,
+   An entry with a contract writes no `schema`: the answer is checked against the
+   contract, and exactly (a field the contract does not have is a mismatch).
+
+3. Give the route an MCP tool, or a line with a reason in
+   [`rfc329McpSurfaceLedger.ts`](../architecture/rfc329McpSurfaceLedger.ts)
+   (RFC-329). Without either,
+   [`rfc329-mcp-surface-guard.test.ts`](../architecture/rfc329-mcp-surface-guard.test.ts)
+   is red.
+
+4. If your route is **public** (multiAuth bypasses it — `/health`,
    `/api/auth/login`, OIDC providers), mark it `public: true` so the 401
    test is skipped.
 
@@ -70,7 +121,7 @@ registry layer is on top of those:
 - Catches "I added a new route but forgot to expose it" mistakes.
 - Catches "I changed the error envelope shape" regressions at a single
   enforcement point instead of in N route tests.
-- Reuses one harness for all 138 endpoints — cheap to add a new entry,
+- Reuses one harness for every endpoint of the registry — cheap to add a new entry,
   no per-endpoint boilerplate beyond the spec line.
 
 ## Local maintenance

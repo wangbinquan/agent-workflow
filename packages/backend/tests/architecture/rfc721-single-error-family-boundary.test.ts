@@ -488,6 +488,10 @@ const WRITTEN_ANSWERS: Readonly<Record<string, WrittenAnswers>> = {
     statuses: ['404', '401'],
     why: 'plain text for the command line on the loopback control port; no application stands behind it',
   },
+  'platform/http/endpointRoute.ts': {
+    statuses: ['status', 'status', 'status'],
+    why: 'no error: the declared success status of an endpoint with a contract, by its type 200, 201 or 202 (RFC-743)',
+  },
   'platform/http/errorResponse.ts': {
     statuses: ['httpStatusOf(err)', 'HTTP_STATUS_BY_CATEGORY.internal'],
     why: 'the common form itself',

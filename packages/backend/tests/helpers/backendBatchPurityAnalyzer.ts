@@ -1566,6 +1566,7 @@ function validateScopedRouteRegistryUsage(
             (ts.isPropertyAccessExpression(grand) &&
               grand.expression === parent &&
               (grand.name.text === 'registerRoute' ||
+                grand.name.text === 'registerEndpointRoute' ||
                 grand.name.text === 'reset' ||
                 grand.name.text === 'restore') &&
               grand.parent &&
@@ -1606,7 +1607,12 @@ function validateScopedRouteRegistryUsage(
           violations.add('scoped-route-registry:handle-escape')
         } else {
           const method = parent.name.text
-          if (method !== 'registerRoute' && method !== 'reset' && method !== 'restore') {
+          if (
+            method !== 'registerRoute' &&
+            method !== 'registerEndpointRoute' &&
+            method !== 'reset' &&
+            method !== 'restore'
+          ) {
             violations.add(`scoped-route-registry:unknown-method:${method}`)
           }
           const scope = classifyExecScope(grand)
@@ -3321,6 +3327,7 @@ export const SQLITE_APP_BANNED_TEST_SYMBOLS = new Set([
   'runTestGitStatus',
   'createPostgresqlTestDb',
   'registerRoute',
+  'registerEndpointRoute',
   'restoreRouteMetaRegistryForTests',
   'assertOperationCatalogClosed',
   'configureLogger',

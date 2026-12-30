@@ -27,10 +27,10 @@ import {
   type WorkflowPortReference,
   resolveReviewInputKind,
 } from '@agent-workflow/shared'
-import { cascadeRemoveClarifyChannel } from '../components/canvas/clarifyDragHelper'
-import { cascadeRemoveCrossClarifyChannel } from '../components/canvas/crossClarifyDragHelper'
-import { applyConnectionForReviewOutput } from '../components/canvas/connectionSync'
-import { syncInputDefs } from '../components/canvas/syncInputDefs'
+import { cascadeRemoveClarifyChannel } from './canvas/clarifyDragHelper'
+import { cascadeRemoveCrossClarifyChannel } from './canvas/crossClarifyDragHelper'
+import { applyConnectionForReviewOutput } from './canvas/connectionSync'
+import { syncInputDefs } from './canvas/syncInputDefs'
 import type {
   ConnectionNodePatch,
   ConnectionPlan,

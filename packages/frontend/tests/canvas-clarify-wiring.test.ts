@@ -26,7 +26,7 @@ import { resolve } from 'node:path'
 
 const FRONTEND_SRC = resolve(__dirname, '..', 'src')
 const WORKFLOW_CANVAS_TSX = resolve(FRONTEND_SRC, 'components', 'canvas', 'WorkflowCanvas.tsx')
-const CLARIFY_HELPER_TS = resolve(FRONTEND_SRC, 'components', 'canvas', 'clarifyDragHelper.ts')
+const CLARIFY_HELPER_TS = resolve(FRONTEND_SRC, 'lib', 'canvas', 'clarifyDragHelper.ts')
 const WORKFLOW_TRANSITION_TS = resolve(FRONTEND_SRC, 'lib', 'workflow-transition.ts')
 
 describe('RFC-023 bugfix source-level wiring guard', () => {

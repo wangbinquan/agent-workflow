@@ -15,7 +15,7 @@ import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 import { WORKFLOW_SCHEMA_VERSION } from '@agent-workflow/shared'
 import { describe, expect, test } from 'vitest'
 import { healLoadedDefinition } from '../src/routes/workflows.edit'
-import { REVIEW_INPUT_HANDLE_ID } from '../src/components/canvas/connectionSync'
+import { REVIEW_INPUT_HANDLE_ID } from '../src/lib/canvas/connectionSync'
 
 describe('healLoadedDefinition (RFC-004)', () => {
   test('old shape: inputs:[] + input node with inputKey → inputs[] populated', () => {

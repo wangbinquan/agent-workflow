@@ -35,7 +35,7 @@ vi.mock('mermaid', () => {
   }
 })
 
-import { MermaidBlock } from '../src/components/review/MermaidBlock'
+import { MermaidBlock } from '../src/components/prose/MermaidBlock'
 
 describe('MermaidBlock — node labels survive rendering', () => {
   beforeEach(() => {

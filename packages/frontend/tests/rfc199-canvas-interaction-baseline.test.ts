@@ -18,11 +18,11 @@ import {
 import {
   applyClarifyReverseDrag,
   classifyClarifyConnection,
-} from '../src/components/canvas/clarifyDragHelper'
+} from '../src/lib/canvas/clarifyDragHelper'
 import {
   applyConnectionForReviewOutput,
   REVIEW_INPUT_HANDLE_ID,
-} from '../src/components/canvas/connectionSync'
+} from '../src/lib/canvas/connectionSync'
 import { resolveDropTarget } from '../src/components/canvas/connectResolve'
 import {
   createWorkflowSemanticContext,

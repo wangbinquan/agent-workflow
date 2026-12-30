@@ -6,8 +6,30 @@
 // `http-<status>` 压平的第二 decoder（后端 code 原样进 ApiError）。
 
 import { api, ApiError } from '@/api/client'
-import { downloadBaseName, worktreeFilePath } from '@/components/WorktreeFilesPanel'
 import { DOWNLOAD_DEADLINE_MS, saveBlobAs } from '@/lib/download'
+
+/**
+ * Path of the raw-bytes download endpoint (RFC-005
+ * `GET /api/worktree-files/:taskId/*`) for one worktree file; the request adds
+ * the daemon's address. Unlike the JSON
+ * preview endpoint this one has no 2 MiB cap, so oversized files download in
+ * full. Each path segment is encodeURIComponent'd then rejoined with a literal
+ * '/', which round-trips correctly through the endpoint's single
+ * decodeURIComponent — spaces / '#' / '?' / '%' in names are all safe.
+ */
+export function worktreeFilePath(taskId: string, relPath: string): string {
+  const segments = relPath
+    .split('/')
+    .filter((s) => s.length > 0)
+    .map(encodeURIComponent)
+  return `/api/worktree-files/${encodeURIComponent(taskId)}/${segments.join('/')}`
+}
+
+/** The basename a download should be saved as; '/'-only or empty → 'download'. */
+export function downloadBaseName(relPath: string): string {
+  const segments = relPath.split('/').filter((s) => s.length > 0)
+  return segments.length > 0 ? (segments[segments.length - 1] as string) : 'download'
+}
 
 /** Fetch `relPath` from the task worktree and trigger a browser download named
  *  after the path's basename. Throws ApiError on a non-2xx response. */

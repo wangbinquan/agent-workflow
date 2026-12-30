@@ -37,6 +37,7 @@ export const BACKEND_FRONTEND_CONTRACT_TESTS = Object.freeze([
   'packages/backend/tests/architecture/rfc376-structural-guards.test.ts',
   'packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts',
   'packages/backend/tests/architecture/rfc629-shared-program-guards.test.ts',
+  'packages/backend/tests/architecture/rfc743-endpoint-contracts.test.ts',
   'packages/backend/tests/depcheck-gate.test.ts',
   'packages/backend/tests/intent-teaching-registry.test.ts',
   'packages/backend/tests/no-nul-bytes-in-source.test.ts',

@@ -33,6 +33,8 @@ const TRANSPORT_ALLOWLIST = new Set([
   '@/platform/http/requestPrincipal',
   // RFC-640: the route registry moved into platform/http.
   '@/platform/http/routeRegistry',
+  // RFC-743: a new endpoint the page calls is registered by its shared contract.
+  '@/platform/http/endpointRoute',
   '@/platform/errors/domainErrors',
   '@/platform/http/requestParsing',
 ])
@@ -85,6 +87,8 @@ describe('RFC-439 —— B / D 退出门与方向', () => {
           }
           continue
         }
+        // RFC-743：端点的合同（`@agent-workflow/shared/api/<模块>`）与共享类型同处一包。
+        if (specifier.startsWith('@agent-workflow/shared/api/')) continue
         if (!TRANSPORT_ALLOWLIST.has(specifier)) offenders.push(`${path} -> ${specifier}`)
       }
     }

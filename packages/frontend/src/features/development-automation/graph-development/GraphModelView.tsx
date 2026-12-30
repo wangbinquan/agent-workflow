@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { MermaidBlock } from '@/components/review/MermaidBlock'
+import { MermaidBlock } from '@/components/prose/MermaidBlock'
 import { Prose } from '@/components/prose/Prose'
 import { useResolvedTheme } from '@/hooks/useTheme'
 import { NoticeBanner } from '@/components/NoticeBanner'

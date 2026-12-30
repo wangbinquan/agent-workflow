@@ -4,6 +4,8 @@
 // must (a) refuse anonymous callers with a 401 + canonical `ErrorResponse`
 // body — unless `public: true` — and (b) where a `happy` fixture is declared,
 // respond with the declared status + a body that matches the Zod schema.
+// RFC-743: an entry with a shared `contract` is held to that contract instead, and exactly:
+// a field the contract does not have is a mismatch as well.
 //
 // That the registry is complete is checked in `architecture/rfc317-route-contract-oracle.test.ts`.
 //
@@ -13,7 +15,10 @@
 
 import { afterAll, beforeAll, describe, test, expect } from 'bun:test'
 import { rmSync } from 'node:fs'
+import { z } from 'zod'
 import { ErrorResponseSchema } from '@agent-workflow/shared'
+import { defineEndpoint } from '@agent-workflow/shared/api/endpoint'
+import { contractAnswerProblem } from './contracts/answerOfContract'
 import {
   buildContractHarness,
   fillPath,
@@ -128,6 +133,12 @@ describe('API contract — happy paths', () => {
         )
       }
 
+      if (ep.contract !== undefined) {
+        const problem = contractAnswerProblem(ep.contract, text)
+        if (problem !== null) throw new Error(`${ep.method} ${ep.path}: ${problem.slice(0, 2000)}`)
+        return
+      }
+
       // If no body expected (e.g. 204), skip schema check.
       if (expectedStatus === 204 || text.length === 0) return
 
@@ -152,4 +163,45 @@ describe('API contract — happy paths', () => {
       }
     })
   }
+})
+
+// ---------------------------------------------------------------------------
+// RFC-743 §3.5: the check an entry with a contract is held to, on made-up answers.
+// ---------------------------------------------------------------------------
+describe('API contract — the answer of a shared contract', () => {
+  const page = defineEndpoint({
+    method: 'GET',
+    path: '/api/rfc743/page',
+    query: null,
+    body: null,
+    response: z.object({
+      items: z.array(z.object({ id: z.string(), tags: z.array(z.string()).default([]) })),
+      nextCursor: z.string().optional(),
+    }),
+  })
+  const problem = (answer: unknown) => contractAnswerProblem(page, JSON.stringify(answer))
+
+  test('the declared answer passes, optional field present or absent, defaults filled in', () => {
+    expect(problem({ items: [] })).toBeNull()
+    expect(problem({ items: [{ id: 'a', tags: ['x'] }], nextCursor: 'b' })).toBeNull()
+  })
+
+  test('an optional field under another name, a field too many, a default left out: each is named', () => {
+    expect(problem({ items: [], next_cursor: 'b' })).toContain('fields the contract does not')
+    expect(problem({ items: [], total: 0 })).toContain('fields the contract does not')
+    expect(problem({ items: [{ id: 'a', tags: [], extra: 1 }] })).toContain(
+      'fields the contract does not',
+    )
+    // The schema fills a default in; the page would read a field that was not sent.
+    expect(problem({ items: [{ id: 'a' }] })).toContain('or values it reads as others')
+  })
+
+  test('a required field missing, no JSON, an empty body and a body where none is declared', () => {
+    expect(problem({ nextCursor: 'b' })).toContain('does not match the contract')
+    expect(contractAnswerProblem(page, '<html>')).toContain('not JSON')
+    expect(contractAnswerProblem(page, '')).toContain('the body is empty')
+    const none = { ...page, response: null }
+    expect(contractAnswerProblem(none, '')).toBeNull()
+    expect(contractAnswerProblem(none, '{}')).toContain('declares no answer')
+  })
 })

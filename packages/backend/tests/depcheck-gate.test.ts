@@ -21,6 +21,8 @@
 //   ④ **接线与反悔防护** —— package.json / CI 调的是新门禁；配置文件不得再
 //      指回 tsconfig.base.json，也不得退回按文件排除的 `from.pathNot` 允许列表
 //      （那种粒度会连带放过未来经过同一文件的新环）。
+//   ⑤ **RFC-743 前端的六条目录规则** —— 每条一组会被抓的、一组相邻而合规的，判断计入 `pathNot`；
+//      名单里的目录或文件没了会红；报错里带规则自己的说明（该怎么改）。
 //
 // 每条 lock 都做过变异验证（把生产侧改坏 → 本文件红）。
 
@@ -57,6 +59,7 @@ function cruise(
     summary: {
       violations: over.summary?.violations ?? [],
       totalCruised: over.summary?.totalCruised ?? 0,
+      ...(over.summary?.ruleSetUsed ? { ruleSetUsed: over.summary.ruleSetUsed } : {}),
     },
   }
 }
@@ -196,6 +199,63 @@ describe('depcheck — 判定逻辑', () => {
     const text = formatVerdict(v).join('\n')
     expect(text).toContain('门禁看不见这部分图')
     expect(text).toContain('不要')
+  })
+
+  // RFC-743: the rule says what to do instead. The text is in the report's rule set, not in the single violation.
+  test('违规后面打印一次规则的说明：同一条规则多处违反也只一次', () => {
+    const edge = (name: string, from: string) => ({ rule: { name }, from, to: 'to.ts' })
+    const violations = [edge('told', 'a.ts'), edge('told', 'b.ts'), edge('untold', 'c.ts')]
+    const withComment = cruise({
+      summary: {
+        violations,
+        ruleSetUsed: {
+          forbidden: [
+            { name: 'told', comment: 'Move the shared part down.' },
+            { name: 'untold' },
+            { name: 'not-broken', comment: 'Nobody broke this one.' },
+          ],
+        },
+      },
+    })
+    const lines = formatVerdict(evaluateCruises([withComment, withComment], []))
+    const at = lines.indexOf('    [told]  b.ts  →  to.ts')
+    expect(lines.slice(at - 1, at + 3)).toEqual([
+      '    [told]  a.ts  →  to.ts',
+      '    [told]  b.ts  →  to.ts',
+      '      Move the shared part down.',
+      '    [untold]  c.ts  →  to.ts',
+    ])
+    expect(lines.filter((line) => line.includes('Move the shared part down.'))).toHaveLength(1)
+    expect(lines.join('\n')).not.toContain('Nobody broke this one.')
+
+    // Without comments the output is what it was before: the same lines, minus the explanation.
+    const without = formatVerdict(evaluateCruises([cruise({ summary: { violations } })], []))
+    expect(without).toEqual(lines.filter((line) => !line.includes('Move the shared part down.')))
+  })
+
+  // RFC-743: the six frontend rules take no known exception (the table at the end holds that), so the report must not offer one.
+  test('处置方式：前端目录规则不提允许列表，其他规则照旧；两种都有就两段都有', () => {
+    const report = (...names: string[]) =>
+      formatVerdict(
+        evaluateCruises(
+          [
+            cruise({
+              summary: {
+                violations: names.map((name) => ({ rule: { name }, from: 'a.ts', to: 'b.ts' })),
+              },
+            }),
+          ],
+          [],
+        ),
+      ).join('\n')
+    const OFFERED = 'KNOWN_VIOLATIONS 里写明 why + removeWhen 后接受'
+    const REFUSED = '不要写进 KNOWN_VIOLATIONS'
+    const says = (text: string) => [text.includes(OFFERED), text.includes(REFUSED)]
+    expect(says(report('no-circular'))).toEqual([true, false])
+    // Its name has the word too, but it is one of the older rules.
+    expect(says(report('no-frontend-to-backend'))).toEqual([true, false])
+    expect(says(report('frontend-base-takes-no-ui'))).toEqual([false, true])
+    expect(says(report('frontend-no-new-top-folder', 'no-circular'))).toEqual([true, true])
   })
 })
 
@@ -571,6 +631,9 @@ describe('RFC-376 G1 dependency rule paths', () => {
         expect([name, source, pattern(name, 'from').test(source)]).toEqual([name, source, false])
   })
   // RFC-735: a rule whose folder is gone catches nothing. Three rules and three alternatives had stayed on like that.
+  // RFC-743: `pathNot` counts too. A list of exceptions whose folder is gone would take a new folder of that name unseen.
+  const namedPaths = (text: string): string[] =>
+    [...text.matchAll(/path(?:Not)?:\s*'(\^[^']+)'/g)].map((match) => match[1]!)
   test('every folder a rule names exists', () => {
     const files = ['backend', 'frontend', 'shared', 'system-mocks'].flatMap((name) =>
       readdirSync(resolve(REPO_ROOT, 'packages', name, 'src'), {
@@ -578,14 +641,24 @@ describe('RFC-376 G1 dependency rule paths', () => {
         encoding: 'utf8',
       }).map((path) => `packages/${name}/src/${path.replaceAll('\\', '/')}`),
     )
-    const paths = [...config.matchAll(/path:\s*'(\^[^']+)'/g)].map((match) => match[1]!)
-    expect(paths.length).toBeGreaterThanOrEqual(10)
+    const paths = namedPaths(config)
+    expect(paths.length).toBeGreaterThanOrEqual(25)
     expect(paths.flatMap((path) => idleAlternatives(path, files))).toEqual([])
     expect(
       idleAlternatives('^packages/backend/src/(routes|modules/[a-z0-9-]+/inbound)/', files),
     ).toEqual(['routes'])
     expect(idleAlternatives('^packages/backend/src/util/', files)).toEqual([
       '^packages/backend/src/util/',
+    ])
+    const outlived = `
+      from: { path: '^packages/frontend/src/' },
+      to: {
+        path: '^packages/frontend/src/components/[^/]+/',
+        pathNot: '^packages/frontend/src/components/(prose|moved-away)/',
+      },`
+    expect(namedPaths(outlived)).toHaveLength(3)
+    expect(namedPaths(outlived).flatMap((path) => idleAlternatives(path, files))).toEqual([
+      'moved-away',
     ])
   })
   test('cycle gate excludes erased type-only closure', () => {
@@ -599,5 +672,159 @@ describe('RFC-376 G1 dependency rule paths', () => {
         ['no-routes-to-db', 'no-transport-to-db'].includes(entry.rule),
       ),
     ).toEqual([])
+  })
+})
+
+// RFC-743 §1: where frontend code goes and which way it is taken. Paths below are under packages/frontend/src/.
+describe('RFC-743 frontend folder rules', () => {
+  const config = read('.dependency-cruiser.cjs')
+  /** A rule's own words: some, not only blanks, in either kind of quotes (a text with an apostrophe keeps the double ones). */
+  const SAYS = /^\s*comment:\s*(['"])\s*(?!\1)\S/m
+  const ruleText = (name: string): string => {
+    const start = config.indexOf(`name: '${name}'`)
+    if (start < 0) throw new Error(`missing dependency rule ${name}`)
+    const tail = config.slice(start)
+    const next = tail.slice(1).search(/name: '[a-z0-9-]+'/)
+    return next < 0 ? tail : tail.slice(0, next + 1)
+  }
+  /** `path` and `pathNot` of one side; a side is written without inner braces. */
+  const side = (name: string, which: 'from' | 'to'): ((file: string) => boolean) => {
+    const text = new RegExp(`${which}:\\s*\\{([^}]*)\\}`).exec(ruleText(name))?.[1] ?? ''
+    const path = /path:\s*'([^']+)'/.exec(text)?.[1]
+    const pathNot = /pathNot:\s*'([^']+)'/.exec(text)?.[1]
+    if (path === undefined) throw new Error(`${name} has no ${which}.path`)
+    return (file) =>
+      new RegExp(path).test(file) && (pathNot === undefined || !new RegExp(pathNot).test(file))
+  }
+  const caught = (name: string, from: string, to: string): boolean =>
+    side(name, 'from')(`packages/frontend/src/${from}`) &&
+    side(name, 'to')(`packages/frontend/src/${to}`)
+
+  /** The last member: whether an edge that is only a type passes. */
+  const RULES = [
+    [
+      'frontend-routes-are-the-top',
+      [
+        ['components/X.tsx', 'routes/a.tsx'],
+        ['features/a/B.tsx', 'routes/a.tsx'],
+        ['main.tsx', 'routes/a.tsx'],
+      ],
+      [
+        ['router.tsx', 'routes/a.tsx'],
+        ['routes/b.tsx', 'routes/a.tsx'],
+        ['routes/a.tsx', 'components/X.tsx'],
+      ],
+      true,
+    ],
+    [
+      'frontend-base-takes-no-ui',
+      [
+        ['lib/x.ts', 'hooks/useX.ts'],
+        ['lib/canvas/x.ts', 'components/canvas/X.tsx'],
+        ['api/x.ts', 'features/a/b.ts'],
+        ['stores/x.ts', 'routes/a.tsx'],
+        ['i18n/x.ts', 'components/X.tsx'],
+        ['data/x.ts', 'components/X.tsx'],
+        ['types/x.ts', 'components/X.tsx'],
+      ],
+      [
+        ['lib/x.ts', 'api/client.ts'],
+        ['hooks/useX.ts', 'lib/x.ts'],
+      ],
+      true,
+    ],
+    [
+      'frontend-hooks-take-no-ui',
+      [
+        ['hooks/useX.ts', 'components/X.tsx'],
+        ['hooks/useX.ts', 'features/a/B.tsx'],
+        ['hooks/useX.ts', 'routes/a.tsx'],
+      ],
+      [
+        ['hooks/useX.ts', 'lib/x.ts'],
+        ['hooks/useX.ts', 'hooks/useY.ts'],
+        ['components/X.tsx', 'hooks/useX.ts'],
+      ],
+      true,
+    ],
+    [
+      'frontend-shared-piece-takes-no-feature',
+      [
+        ['components/X.tsx', 'components/AgentForm.tsx'],
+        ['components/ScheduleDialog.tsx', 'components/tasks/X.tsx'],
+        ['components/prose/X.tsx', 'features/a/B.tsx'],
+        ['components/prose/X.tsx', 'components/review/X.tsx'],
+        ['components/icons/X.tsx', 'components/RuntimeList.tsx'],
+        ['components/gallery/X.tsx', 'features/a/B.tsx'],
+        ['components/operations/X.tsx', 'features/a/B.tsx'],
+        ['components/shell/X.tsx', 'features/a/B.tsx'],
+        ['components/split/X.tsx', 'features/a/B.tsx'],
+        ['components/tour/X.tsx', 'features/a/B.tsx'],
+      ],
+      [
+        ['components/AgentForm.tsx', 'components/agent/X.tsx'],
+        ['components/X.tsx', 'components/icons/X.tsx'],
+        ['components/X.tsx', 'components/Y.tsx'],
+        ['components/review/X.tsx', 'components/prose/X.tsx'],
+        ['components/observability/X.tsx', 'features/review-experiments/X.tsx'],
+      ],
+      true,
+    ],
+    [
+      'frontend-new-feature-goes-under-features',
+      [
+        ['routes/a.tsx', 'components/newthing/a.ts'],
+        ['components/newthing/b.ts', 'components/newthing/a.ts'],
+        ['main.tsx', 'components/agents-new/a.ts'],
+      ],
+      [
+        ['routes/a.tsx', 'components/observability/a.ts'],
+        ['routes/a.tsx', 'components/X.tsx'],
+        ['routes/a.tsx', 'features/newthing/a.ts'],
+      ],
+      false,
+    ],
+    [
+      'frontend-no-new-top-folder',
+      [
+        ['routes/a.tsx', 'widgets/a.ts'],
+        ['widgets/b.ts', 'widgets/a.ts'],
+      ],
+      [
+        ['routes/a.tsx', 'features/a/b.ts'],
+        ['main.tsx', 'router.tsx'],
+      ],
+      false,
+    ],
+  ] as const
+
+  test.each(RULES)(
+    '%s catches its pairs and lets the lawful neighbours through',
+    (name, ...rest) => {
+      const [red, green, typesPass] = rest
+      for (const [from, to] of red)
+        expect([from, to, caught(name, from, to)]).toEqual([from, to, true])
+      for (const [from, to] of green)
+        expect([from, to, caught(name, from, to)]).toEqual([from, to, false])
+      // Another package's file is on neither side.
+      for (const which of ['from', 'to'] as const)
+        expect(side(name, which)('packages/backend/src/routes/x.ts')).toBe(false)
+      const text = ruleText(name)
+      expect(text).toContain("severity: 'error'")
+      expect(text.includes("dependencyTypesNot: ['type-only']")).toBe(typesPass)
+      expect(text).toMatch(SAYS)
+    },
+  )
+
+  test('every rule of the file says what to do, not only these', () => {
+    const names = [...config.matchAll(/^\s*name: '([a-z0-9-]+)',$/gm)].map((match) => match[1]!)
+    expect(names.length).toBeGreaterThanOrEqual(12)
+    expect(names.filter((name) => !SAYS.test(ruleText(name)))).toEqual([])
+  })
+
+  test('the table covers every frontend rule, and none of them has a known exception', () => {
+    const declared = [...config.matchAll(/^\s*name: '(frontend-[a-z0-9-]+)',$/gm)].map((m) => m[1]!)
+    expect(declared).toEqual(RULES.map(([name]) => name))
+    expect(KNOWN_VIOLATIONS.filter((entry) => entry.rule.startsWith('frontend-'))).toEqual([])
   })
 })

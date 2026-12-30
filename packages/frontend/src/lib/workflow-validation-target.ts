@@ -4,7 +4,7 @@ import type {
   WorkflowValidationIssue,
   WorkflowValidationTarget,
 } from '@agent-workflow/shared'
-import { inboundPortNames } from '@/components/canvas/connectionSync'
+import { inboundPortNames } from '@/lib/canvas/connectionSync'
 
 export type ResolvedWorkflowIssueTarget = WorkflowValidationTarget | { kind: 'unknown' }
 

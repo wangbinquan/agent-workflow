@@ -4,6 +4,7 @@ import type { Context, Handler, Hono, MiddlewareHandler } from 'hono'
 import type { BlankEnv } from 'hono/types'
 import type { z } from 'zod'
 import type { ExecutionGroup } from '@agent-workflow/shared'
+import type { EndpointContract } from '@agent-workflow/shared/api/endpoint'
 import { declareHttpOperation, registerOperationDescriptor } from '@/platform/operations/catalog'
 import type {
   CommandOperationDescriptor,
@@ -40,6 +41,8 @@ export interface OperationHttpBinding<P extends string, I, O, C> {
   readonly path: P
   readonly tokenAccess: TokenAccess
   readonly executionGroup?: ExecutionGroup
+  /** RFC-743: handed to the route's metadata as it is; only `registerEndpointRoute` writes it. */
+  readonly contract?: EndpointContract
   /** Pure HTTP fields -> operation input projection; codec runs immediately after. */
   readonly decode: (context: Context<BlankEnv, P>) => Promise<unknown> | unknown
   /** Route-owned transport middleware that must remain in the declared handler chain. */
@@ -80,6 +83,7 @@ export function registerOperationRoute<P extends string, I, O, C>(
     tokenAccess: binding.tokenAccess,
     summary: descriptor.summary,
     ...(binding.executionGroup === undefined ? {} : { executionGroup: binding.executionGroup }),
+    ...(binding.contract === undefined ? {} : { contract: binding.contract }),
   } as const
   const handler: Handler<BlankEnv, P> = async (httpContext) => {
     try {

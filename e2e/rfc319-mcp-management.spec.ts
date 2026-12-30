@@ -68,7 +68,7 @@
 //   packages/frontend/src/components/mcps/McpInventoryPanel.tsx
 //     dirty 时分裂成两个按钮；resultStale / savedResultExpired 两条提示；过期空态 / 从未探测空态；
 //     ProbeError + 详情折叠；errorCode → i18n 键
-//   packages/frontend/src/lib/mcp-probe-query.ts  409 stale/superseded → resultStale
+//   packages/frontend/src/hooks/useMcpProbes.ts  409 stale/superseded → resultStale
 //   packages/backend/src/modules/resource-catalog/application/mcps/probeOperations.ts
 //     探测前的 hash 闸与 mcp-disabled 闸
 //   packages/backend/src/modules/resource-catalog/infrastructure/mcpMutationParticipant.ts

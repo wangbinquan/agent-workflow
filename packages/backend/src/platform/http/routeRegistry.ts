@@ -42,6 +42,7 @@ import {
   type ProcessOperationAction,
   type ProcessOperationSubjectKind,
 } from '@agent-workflow/shared'
+import type { EndpointContract } from '@agent-workflow/shared/api/endpoint'
 import { assertExecutionAvailable } from '@/platform/http/executionAvailability'
 import { createLogger } from '@/platform/logging/logger'
 import { requestTransportOf, tryRequestPrincipalOf } from './requestPrincipal'
@@ -178,6 +179,11 @@ export interface RouteMeta<P extends string = string> {
    * binds leaves it out and keeps the derived `http.*` id.
    */
   readonly operation?: HttpOperationRef<NoInfer<P>>
+  /**
+   * RFC-743: the shared contract this route answers. Only `endpointRoute.ts` writes it (`registerEndpointRoute`): the types
+   * of the handler come from the contract there, and a route that names one any other way is checked by nothing.
+   */
+  readonly contract?: EndpointContract
 }
 
 const REGISTRY = new Map<string, RouteMeta>()
@@ -222,6 +228,8 @@ function sameMeta(a: RouteMeta, b: RouteMeta): boolean {
     a.executionGroup === b.executionGroup &&
     sameObservation(a.observe, b.observe) &&
     sameOperation(a.operation, b.operation) &&
+    // One contract is one exported value, so it is compared by reference.
+    a.contract === b.contract &&
     a.permissions.length === b.permissions.length &&
     a.permissions.every((p, i) => p === b.permissions[i])
   )
@@ -262,6 +270,14 @@ function validate(meta: RouteMeta): void {
   ) {
     throw new RouteMetaError(
       `${key(meta.method, meta.path)}: operation ${meta.operation.id} names ${key(meta.operation.method, meta.operation.path)}`,
+    )
+  }
+  if (
+    meta.contract !== undefined &&
+    (meta.contract.method !== meta.method || meta.contract.path !== meta.path)
+  ) {
+    throw new RouteMetaError(
+      `${key(meta.method, meta.path)}: its contract is the one of ${key(meta.contract.method, meta.contract.path)}`,
     )
   }
 }

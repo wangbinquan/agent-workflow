@@ -7,7 +7,7 @@ import { GraphModelView } from '@/features/development-automation/graph-developm
 import type { GraphViewData } from '@/features/development-automation/graph-development/graphDesignModel'
 
 const renderMermaid = vi.hoisted(() => vi.fn())
-vi.mock('@/components/review/MermaidBlock', () => ({
+vi.mock('@/components/prose/MermaidBlock', () => ({
   MermaidBlock: { render: renderMermaid },
 }))
 vi.mock('@/hooks/useTheme', () => ({ useResolvedTheme: () => 'light' }))

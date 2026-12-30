@@ -1,6 +1,7 @@
 // RFC-696 T2c: Fail-closed scoped route metadata + operation catalog isolation helper.
 // Atomically snapshots and restores BOTH `routeRegistry` AND `OperationCatalog` so tests that
 // reset or register routes can run inside backend shared batches with zero cross-file leakage.
+import { registerEndpointRoute } from '@/platform/http/endpointRoute'
 import {
   captureRouteMetaRegistryForTests,
   registerRoute,
@@ -60,6 +61,8 @@ function forgetRoutes(): void {
 
 export interface ScopedRouteRegistryHandle {
   readonly registerRoute: typeof registerRoute
+  /** RFC-743: a route with a shared contract. */
+  readonly registerEndpointRoute: typeof registerEndpointRoute
   reset(): void
   restore(): void
 }
@@ -78,6 +81,7 @@ export function useScopedRouteRegistry(options?: {
   }
   return {
     registerRoute,
+    registerEndpointRoute,
     reset(): void {
       forgetRoutes()
     },

@@ -83,6 +83,8 @@ const routeFiles = [
   // RFC-640：路由登记表与操作路由搬进 platform/http；闸门抛的 `token-forbidden-route` 与 `token-mcp-only` 只在登记表里，语料跟着走。
   ...trackedFiles('packages/backend/src/platform/http/routeRegistry.ts'),
   ...trackedFiles('packages/backend/src/platform/http/operationRoute.ts'),
+  // RFC-743：用合同的端点由这个文件统一校验请求，`validation-failed` 从这里抛出。
+  ...trackedFiles('packages/backend/src/platform/http/endpointRoute.ts'),
   // RFC-396 moved the graph HTTP adapter to its owner's infrastructure/http layer; RFC-719 moved it back to
   // `inbound/http/graphDesignRoutes.ts`, which the `modules/*/inbound/*.ts` pathspec above covers (git pathspecs match
   // across `/`), so its route error coverage stays in the corpus without a dedicated entry.

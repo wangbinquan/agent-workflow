@@ -27,7 +27,7 @@ import type { Agent, WorkflowDefinition, WorkflowNode } from '@agent-workflow/sh
 import { EdgeInspector } from '../src/components/canvas/EdgeInspector'
 import { NodeInspector } from '../src/components/canvas/NodeInspector'
 import { ReviewNode } from '../src/components/canvas/nodes/ReviewNode'
-import { REVIEW_INPUT_HANDLE_ID } from '../src/components/canvas/connectionSync'
+import { REVIEW_INPUT_HANDLE_ID } from '../src/lib/canvas/connectionSync'
 import { healLoadedDefinition } from '../src/routes/workflows.edit'
 import i18n from '../src/i18n'
 

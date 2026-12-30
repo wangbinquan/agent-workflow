@@ -24,7 +24,7 @@ vi.mock('mermaid', () => ({
   },
 }))
 
-import { MermaidBlock } from '../src/components/review/MermaidBlock'
+import { MermaidBlock } from '../src/components/prose/MermaidBlock'
 
 describe('MermaidBlock — theme is plumbed into mermaid.initialize', () => {
   beforeEach(() => {

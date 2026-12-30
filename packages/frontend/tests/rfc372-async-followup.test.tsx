@@ -15,7 +15,7 @@ import {
 import { api, ApiError } from '../src/api/client'
 import { MindmapWorkspace } from '../src/components/clarify/mindmap/MindmapWorkspace'
 import { mindmapTargetNodeId } from '../src/lib/clarify/mindmap/projection'
-import { useClarifyFollowup } from '../src/lib/clarify/useClarifyFollowup'
+import { useClarifyFollowup } from '../src/hooks/useClarifyFollowup'
 import { createMindmapCanvasRender } from './helpers/mindmapCanvasStub'
 
 const render = createMindmapCanvasRender(() => <div role="img" aria-label="Test map" />)

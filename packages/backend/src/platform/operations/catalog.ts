@@ -9,9 +9,10 @@
 //   unless the owner names it; no response, tool list or page carries an id of this form.
 // - `descriptor`: the owner writes a contract (input and output codecs with versions, the closed list of public errors,
 //   an idempotency key) and the operation can be called without HTTP.
-// What a new operation needs: one HTTP route → register the route and declare nothing; one more inbound adapter (an MCP
-// tool, the CLI) → its owner writes a descriptor. The plain route operations that MCP tools bind today are listed by name
-// in `tests/rfc670-route-declared-operation-ids-boundary.test.ts`, and that list only shrinks.
+// What a new operation needs: one HTTP route → register the route and declare nothing here (a new endpoint the page
+// calls has its contract in shared: `registerEndpointRoute`, RFC-743); one more inbound adapter (an MCP tool, the CLI) → its
+// owner writes a descriptor. The plain route operations that MCP tools bind today are listed by name in
+// `tests/rfc670-route-declared-operation-ids-boundary.test.ts`, and that list only shrinks.
 
 import type { Permission } from '@agent-workflow/shared'
 import { PUBLIC_ERROR_DEFINITIONS } from '@/platform/errors/publicError'

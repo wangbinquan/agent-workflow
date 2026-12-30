@@ -98,7 +98,12 @@ export type CruiseViolation = {
 
 export type CruiseResult = {
   modules: CruiseModule[]
-  summary: { violations: CruiseViolation[]; totalCruised?: number }
+  summary: {
+    violations: CruiseViolation[]
+    totalCruised?: number
+    /** 规则的说明只在这里有，单条违规里没有。 */
+    ruleSetUsed?: { forbidden?: readonly { name?: string; comment?: string }[] }
+  }
 }
 
 /** 违规身份：规则名 + 起点 + 终点。环由「被报告的参与者 + 环上下一跳」唯一确定。 */
@@ -136,6 +141,8 @@ export type DepVerdict = {
   /** 统计用：解析不了的外部包边数。 */
   unresolvedExternal: number
   totalModules: number
+  /** 规则名 → 规则自带的说明（怎么改）。取不到的规则不在表里。 */
+  ruleComments: ReadonlyMap<string, string>
 }
 
 /** 合并多个 per-package cruise 结果后做一次整体判定。 */
@@ -145,6 +152,7 @@ export function evaluateCruises(
 ): DepVerdict {
   const knownByKey = new Map(known.map((k) => [violationKey({ ...k, rule: { name: k.rule } }), k]))
   const seen = new Set<string>()
+  const ruleComments = new Map<string, string>()
   const verdict: DepVerdict = {
     unknown: [],
     accepted: [],
@@ -152,11 +160,15 @@ export function evaluateCruises(
     unresolvedFirstParty: [],
     unresolvedExternal: 0,
     totalModules: 0,
+    ruleComments,
   }
   const dedupe = new Set<string>()
 
   for (const result of results) {
     verdict.totalModules += result.summary.totalCruised ?? result.modules.length
+    for (const { name, comment } of result.summary.ruleSetUsed?.forbidden ?? []) {
+      if (name !== undefined && comment) ruleComments.set(name, comment)
+    }
     for (const v of result.summary.violations) {
       const key = violationKey(v)
       if (knownByKey.has(key)) {
@@ -195,6 +207,9 @@ export function isBlocking(verdict: DepVerdict): boolean {
   )
 }
 
+/** RFC-743：前端的六条目录规则不收存量例外，`depcheck-gate.test.ts` 锁着。 */
+const takesNoKnownViolation = (v: CruiseViolation): boolean => v.rule.name.startsWith('frontend-')
+
 /** 门禁的人类可读输出。返回行数组便于测试，不直接 console。 */
 export function formatVerdict(verdict: DepVerdict): string[] {
   const lines: string[] = []
@@ -217,13 +232,23 @@ export function formatVerdict(verdict: DepVerdict): string[] {
 
   if (verdict.unknown.length > 0) {
     lines.push(`✖ ${verdict.unknown.length} 条违规不在允许列表里：`)
+    // RFC-743：每条规则的说明只打印一次，跟在它的最后一处违反后面。
+    const lastOfRule = new Map(verdict.unknown.map((v) => [v.rule.name, v]))
     for (const v of verdict.unknown) {
       lines.push(`    [${v.rule.name}]  ${v.from}  →  ${v.to}`)
+      const comment = verdict.ruleComments.get(v.rule.name)
+      if (comment !== undefined && lastOfRule.get(v.rule.name) === v) lines.push(`      ${comment}`)
     }
     lines.push('')
-    lines.push('  处置方式：拆掉这条边（首选），或在 scripts/depcheck.ts 的')
-    lines.push('  KNOWN_VIOLATIONS 里写明 why + removeWhen 后接受。')
-    lines.push('  注意 removeWhen 必须指向具体工作包 / RFC —— 允许列表只能缩。')
+    if (verdict.unknown.some((v) => !takesNoKnownViolation(v))) {
+      lines.push('  处置方式：拆掉这条边（首选），或在 scripts/depcheck.ts 的')
+      lines.push('  KNOWN_VIOLATIONS 里写明 why + removeWhen 后接受。')
+      lines.push('  注意 removeWhen 必须指向具体工作包 / RFC —— 允许列表只能缩。')
+    }
+    if (verdict.unknown.some(takesNoKnownViolation)) {
+      lines.push('  `frontend-` 开头的规则没有例外名单：照规则后面那句说明，把文件或共用的部分')
+      lines.push('  搬到它该在的地方，不要写进 KNOWN_VIOLATIONS。')
+    }
   }
 
   if (verdict.stale.length > 0) {

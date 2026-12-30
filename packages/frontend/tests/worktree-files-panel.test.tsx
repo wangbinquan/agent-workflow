@@ -22,10 +22,10 @@ import {
 } from '@tanstack/react-router'
 
 import { validatePreviewSearch } from '../src/lib/markdown-preview'
+import { downloadBaseName } from '../src/lib/worktree-download'
 import { setBaseUrl, setToken } from '../src/stores/auth'
 import {
   WorktreeFilesPanel,
-  downloadBaseName,
   formatBytes,
   joinRel,
   worktreeFileDownloadUrl,

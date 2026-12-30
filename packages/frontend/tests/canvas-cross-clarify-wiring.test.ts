@@ -32,12 +32,7 @@ import { resolve } from 'node:path'
 
 const FRONTEND_SRC = resolve(__dirname, '..', 'src')
 const WORKFLOW_CANVAS_TSX = resolve(FRONTEND_SRC, 'components', 'canvas', 'WorkflowCanvas.tsx')
-const CROSS_CLARIFY_HELPER_TS = resolve(
-  FRONTEND_SRC,
-  'components',
-  'canvas',
-  'crossClarifyDragHelper.ts',
-)
+const CROSS_CLARIFY_HELPER_TS = resolve(FRONTEND_SRC, 'lib', 'canvas', 'crossClarifyDragHelper.ts')
 
 describe('RFC-056 cross-clarify canvas wiring', () => {
   test('crossClarifyDragHelper.ts exports the classifier + apply helpers', () => {

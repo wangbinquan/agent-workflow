@@ -11,11 +11,13 @@ const SRC = join(BACKEND, 'src')
 
 const TASKS = 'modules/task-execution/inbound/http/taskRoutes'
 const INSIGHT = 'modules/workspace-insight/inbound/http/taskWorkspaceInsightRoutes'
-/** The paths of the eight workspace-insight endpoints (the narrative is read and generated at one path). */
+/**
+ * The paths of seven of the eight workspace-insight endpoints (the narrative is read and generated at one path). The eighth,
+ * canceling the narrative, takes its path from its shared contract (RFC-743).
+ */
 const INSIGHT_PATHS = [
   '/api/tasks/:id/structural-diff',
   '/api/tasks/:id/change-narrative',
-  '/api/tasks/:id/change-narrative/cancel',
   '/api/tasks/:id/file-content',
   '/api/tasks/:id/file-symbols',
   '/api/tasks/:id/code-intel',
@@ -38,6 +40,9 @@ describe('RFC-588 —— 端点、中间件与挂载顺序', () => {
       expect([path, insight.includes(`path: '${path}'`)]).toEqual([path, true])
       expect([path, tasks.includes(`path: '${path}'`)]).toEqual([path, false])
     }
+    expect(insight).toContain('registerEndpointRoute(app, cancelChangeNarrativeEndpoint)(')
+    expect(tasks).not.toContain('cancelChangeNarrativeEndpoint')
+    expect(tasks).not.toContain('/change-narrative')
     expect(tasks).toContain("registerRouteMiddleware(app, '/api/tasks/:id/*'")
     expect(insight).not.toContain('registerRouteMiddleware(')
     expect(insight).not.toContain('app.use(')

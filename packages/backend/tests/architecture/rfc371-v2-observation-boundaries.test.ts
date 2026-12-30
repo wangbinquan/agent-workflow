@@ -89,6 +89,8 @@ describe('RFC-371 v2 observation boundaries', () => {
       '@/platform/persistence/databaseTransaction',
       // RFC-640: the route registry moved into platform/http.
       '@/platform/http/routeRegistry',
+      // RFC-743: a new endpoint the page calls is registered by its shared contract.
+      '@/platform/http/endpointRoute',
       '@/platform/errors/domainErrors',
       // RFC-662: the statistics read worker's error event names the transport-neutral category.
       '@/platform/errors/errorCategory',
@@ -128,7 +130,13 @@ describe('RFC-371 v2 observation boundaries', () => {
     const outside = units.flatMap((unit) =>
       importEdges(unit)
         .map((edge) => edge.specifier)
-        .filter((specifier) => !specifier.startsWith('.') && !allowed.has(specifier))
+        .filter(
+          (specifier) =>
+            !specifier.startsWith('.') &&
+            // RFC-743: the contracts of its endpoints, one file per module.
+            !specifier.startsWith('@agent-workflow/shared/api/') &&
+            !allowed.has(specifier),
+        )
         .map((specifier) => `${unit.path} -> ${specifier}`),
     )
     expect(outside).toEqual([])

@@ -2,6 +2,7 @@
 
 想改一件事，先在这里找到它归谁、从哪个文件读起。只写位置，不写实现细节；分层规则与依赖方向见
 [RFC-294 design](../design/RFC-294-backend-layered-target-architecture/design.md) §2～§3，给使用者看的运行方式见 [architecture.md](./architecture.md)。
+本页只管后端；前端的代码放哪里、谁能引用谁，见 [RFC-743 design](../design/RFC-743-frontend-layout-and-api-contract/design.md) §1.2。
 
 路径都相对 `packages/backend/src/`。`tests/docs-code-map.test.ts` 核对：每个模块、每个平台机制都有一行，写到的路径都存在。
 
@@ -82,7 +83,7 @@
 
 | 想做的事             | 去哪里                                                                                                                                                                                                                                                                                                                               |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 加或改一个 HTTP 接口 | 归属模块的 `inbound/http/`；用例写在 `application/`，由 `composition.ts` 交给 `bootstrap/`，挂载次序在 `bootstrap/httpRoutes.ts`                                                                                                                                                                                                     |
+| 加或改一个 HTTP 接口 | 归属模块的 `inbound/http/`；用例写在 `application/`，由 `composition.ts` 交给 `bootstrap/`，挂载次序在 `bootstrap/httpRoutes.ts`。前端要用的新端点先在 `packages/shared/src/api/` 写合同，用 `platform/http/endpointRoute.ts` 登记                                                                                                   |
 | 加一个 MCP 工具      | 归属模块的 `inbound/mcp/`；与 HTTP 共用的操作写成 `public/operations.ts` 或模块自己的操作描述符                                                                                                                                                                                                                                      |
 | 加一张表或一列       | 归属模块的 `infrastructure/persistence/`；新版本与两个引擎的升级步骤见 [升级与回滚手册](./release-upgrade-rollback.md) 与 [开发踩坑](./dev-gotchas.md)                                                                                                                                                                               |
 | 加一个定时或维护作业 | 键在 `packages/shared`，节拍在 `platform/background/maintenanceCatalog.ts`，载荷的形状在 `platform/background/maintenanceJobPayload.ts`、取自哪些设置在 `platform/background/maintenanceService.ts` 的表里，做什么写在归属模块的 `application/maintenanceJobs.ts`                                                                    |

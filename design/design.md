@@ -521,7 +521,7 @@ type WorkflowsWsMessage =
 
 ### 4.4 Frontend ↔ Backend 类型共享
 
-`packages/shared/` 放 Zod schema + 派生 TypeScript 类型，前后端共享。后端 Hono 路由用 `@hono/zod-validator` 做请求体校验。前端 fetcher 用同一份 schema 做响应解析（防御 API 演进）。
+`packages/shared/` 放 Zod schema 与派生的 TypeScript 类型，前后端共享。前端要用的新端点，方法、路径、输入与应答写成一份合同，放在 `packages/shared/src/api/`；路由按它解析请求，两端的类型都由它推出；这些端点的应答只在编译期核对，前端不要求在运行时解析；已有的自愿解析照旧（RFC-743）。
 
 ---
 

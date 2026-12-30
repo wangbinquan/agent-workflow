@@ -6,7 +6,7 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import i18n from '@/i18n'
-import { PlantUmlBlock, extractPlantUmlSyntaxError } from '@/components/review/PlantUmlBlock'
+import { PlantUmlBlock, extractPlantUmlSyntaxError } from '@/components/prose/PlantUmlBlock'
 
 // The unconfigured-hint / render-failed copy moved into the i18n bundle
 // (reviews.plantuml*). This file's assertions check the English wording, so

@@ -24,7 +24,7 @@ import {
   CLARIFY_SOURCE_PORT_NAME,
   CROSS_CLARIFY_EXTERNAL_FEEDBACK_PORT,
 } from '@agent-workflow/shared'
-import { isStrayClarifyChannelDrop } from '../src/components/canvas/crossClarifyDragHelper'
+import { isStrayClarifyChannelDrop } from '../src/lib/canvas/crossClarifyDragHelper'
 import { blindClauses, brokenPlaces, type PlacedLock } from '../../shared/tests/helpers/sourceLock'
 
 const here = path.dirname(fileURLToPath(import.meta.url))

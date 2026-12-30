@@ -123,6 +123,83 @@ module.exports = {
       },
     },
     {
+      // RFC-743: where frontend code goes and which way it is taken (design §1.2). A reversed edge that is only a type passes
+      // the first four rules; the last two ask whether the folder may exist at all, so they count types too. Every folder is
+      // written out in full: `every folder a rule names exists` (depcheck-gate.test.ts) turns red on a name left behind.
+      name: 'frontend-routes-are-the-top',
+      severity: 'error',
+      comment:
+        'Nothing takes a route file but router.tsx and other routes. Move what is shared to the feature or to components/.',
+      from: {
+        path: '^packages/frontend/src/',
+        pathNot: '^packages/frontend/src/(routes/|router[.]tsx$)',
+      },
+      to: { path: '^packages/frontend/src/routes/', dependencyTypesNot: ['type-only'] },
+    },
+    {
+      name: 'frontend-base-takes-no-ui',
+      severity: 'error',
+      comment:
+        'lib, api, stores, i18n, data and types stand below the screens and the hooks. Move the shared part down, or the file up.',
+      from: { path: '^packages/frontend/src/(lib|api|stores|i18n|data|types)/' },
+      to: {
+        path: '^packages/frontend/src/(components|features|routes|hooks)/',
+        dependencyTypesNot: ['type-only'],
+      },
+    },
+    {
+      name: 'frontend-hooks-take-no-ui',
+      severity: 'error',
+      comment:
+        'A shared hook takes no component, feature or route. A hook of one feature lives in that feature.',
+      from: { path: '^packages/frontend/src/hooks/' },
+      to: {
+        path: '^packages/frontend/src/(components|features|routes)/',
+        dependencyTypesNot: ['type-only'],
+      },
+    },
+    {
+      name: 'frontend-shared-piece-takes-no-feature',
+      severity: 'error',
+      comment:
+        'A shared component takes nothing of one feature. Put a component only one feature uses into features/<feature>/.',
+      from: {
+        path: '^packages/frontend/src/components/([^/]+$|(gallery|icons|operations|prose|shell|split|tour)/)',
+        pathNot:
+          '^packages/frontend/src/components/(AgentForm|AgentImportDialog|InputsEditor|NodeDetailDrawer|Onboarding|OutputsEditor|RuntimeList|RuntimeParameterPicker)[.]tsx$',
+      },
+      to: {
+        path: '^packages/frontend/src/(features/|components/([^/]+/|(AgentForm|AgentImportDialog|InputsEditor|NodeDetailDrawer|Onboarding|OutputsEditor|RuntimeList|RuntimeParameterPicker)[.]tsx$))',
+        pathNot:
+          '^packages/frontend/src/components/(gallery|icons|operations|prose|shell|split|tour)/',
+        dependencyTypesNot: ['type-only'],
+      },
+    },
+    {
+      name: 'frontend-new-feature-goes-under-features',
+      severity: 'error',
+      comment:
+        'components/ gets no new folder: a new feature goes to features/<what the user sees>/. The list only shrinks (RFC-743).',
+      from: { path: '^packages/frontend/src/' },
+      to: {
+        path: '^packages/frontend/src/components/[^/]+/',
+        pathNot:
+          '^packages/frontend/src/components/(account|agent|agent-ports|agents|auth|canvas|changes|clarify|code|digital-employees|events|execution-contracts|fusion|gallery|home|icons|intent|inventory|launch|mcps|memory|node-session|observability|operations|prose|repos|review|runtime-parameters|settings|shell|skill|skills|split|structure|task-creation|tasks|tour|users|webhooks|workflow-editor|workgroup)/',
+      },
+    },
+    {
+      name: 'frontend-no-new-top-folder',
+      severity: 'error',
+      comment:
+        'src/ gets no new folder: a new feature goes to features/<what the user sees>/ (RFC-743).',
+      from: { path: '^packages/frontend/src/' },
+      to: {
+        path: '^packages/frontend/src/[^/]+/',
+        pathNot:
+          '^packages/frontend/src/(api|components|data|features|hooks|i18n|lib|routes|stores|types)/',
+      },
+    },
+    {
       // RFC-217 T1 (G1) — ban RUNTIME import cycles. The workgroup constants
       // cycle (`launch → task → scheduler → runner → rounds → launch`,
       // workgroupRounds pre-move header) was cut by extracting
@@ -137,6 +214,9 @@ module.exports = {
       // a matching ledger marker here, and an explicit growth justification.
       name: 'no-circular',
       severity: 'error',
+      comment:
+        'No import cycle at run time: a value read while the cycle loads may still be undefined. Move what both files need into ' +
+        'a third one, or take it with `import type` if it is only a type.',
       from: {},
       to: { circular: true, viaOnly: { dependencyTypesNot: ['type-only'] } },
     },
@@ -166,6 +246,8 @@ module.exports = {
     },
     enhancedResolveOptions: {
       conditionNames: ['import', 'require', 'node', 'default'],
+      // RFC-743: the endpoint contracts are imported by sub-path (`@agent-workflow/shared/api/*`), which only `exports` resolves.
+      exportsFields: ['exports'],
       extensions: ['.ts', '.tsx', '.js', '.jsx', '.json'],
     },
     progress: { type: 'none' },

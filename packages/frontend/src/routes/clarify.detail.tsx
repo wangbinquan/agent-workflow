@@ -61,7 +61,7 @@ import { ClarifyQuestionHandler } from '@/components/clarify/ClarifyQuestionHand
 import { UnsavedChangesGuard } from '@/components/split/UnsavedChangesGuard'
 import type { TaskQuestionEntry } from '@/components/tasks/TaskQuestionList'
 import { answersEqual, isAnswerFilled } from '@/lib/clarify/answers'
-import { useClarifyFollowup } from '@/lib/clarify/useClarifyFollowup'
+import { useClarifyFollowup } from '@/hooks/useClarifyFollowup'
 import { useActor } from '@/hooks/useActor'
 import { useExecutionAvailability } from '@/hooks/useExecutionAvailability'
 import { useUserLookup } from '@/hooks/useUserLookup'

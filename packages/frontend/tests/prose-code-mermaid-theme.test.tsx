@@ -44,7 +44,7 @@ function nextRenderWithTheme(theme: 'light' | 'dark'): Promise<MermaidRenderEven
   return new Promise((resolve) => renderWaiters.push({ theme, resolve }))
 }
 
-vi.mock('@/components/review/MermaidBlock', () => ({
+vi.mock('@/components/prose/MermaidBlock', () => ({
   MermaidBlock: {
     render: (mount: HTMLElement, source: string, theme?: 'light' | 'dark') => {
       renderSpy(source, theme)

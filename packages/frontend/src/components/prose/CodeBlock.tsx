@@ -19,8 +19,8 @@
 //       unsupported lang   → plain <pre><code> fallback
 import type { ReactNode } from 'react'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { MermaidBlock } from '../review/MermaidBlock'
-import { PlantUmlBlock } from '../review/PlantUmlBlock'
+import { MermaidBlock } from './MermaidBlock'
+import { PlantUmlBlock } from './PlantUmlBlock'
 import { getHighlighter } from './highlighter'
 import type { CodeAnchorRange } from './rehypeWrapAnchors'
 import { useResolvedTheme } from '@/hooks/useTheme'

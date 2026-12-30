@@ -61,11 +61,17 @@ const failedOnly: ChangeNarrativeStatus = {
 }
 
 let post: ReturnType<typeof vi.spyOn>
+let request: ReturnType<typeof vi.spyOn>
 
 beforeEach(async () => {
   window.localStorage.clear()
   await i18n.changeLanguage('zh-CN')
   post = vi.spyOn(api, 'post').mockResolvedValue(undefined as never)
+  // RFC-743: canceling goes by its contract, through `api.request`. It is handed to the same stand-in, which the tests below
+  // make answer, refuse and count.
+  request = vi
+    .spyOn(api, 'request')
+    .mockImplementation((path, opts) => api.post(path, opts?.body) as never)
 })
 
 afterEach(() => {
@@ -445,6 +451,9 @@ describe('RFC-731 narrative card: canceling, refusals and execution authority', 
     fireEvent.click(await screen.findByRole('button', { name: '取消' }))
     expect(await screen.findByTestId('change-narrative-canceled')).toBeTruthy()
     expect(postedPaths()).toEqual([`${PATH}/cancel`])
+    expect(request.mock.calls).toEqual([
+      [`${PATH}/cancel`, expect.objectContaining({ method: 'POST', body: undefined })],
+    ])
     expect(buttons()).toEqual(['生成 AI 导读'])
   })
 

@@ -21,6 +21,7 @@ import { fetchWorktreeFile, fetchWorktreeTree } from '@/api/worktreeFiles'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { LoadingState } from '@/components/LoadingState'
 import { buildPreviewTarget, isMarkdownPath } from '@/lib/markdown-preview'
+import { downloadBaseName, worktreeFilePath } from '@/lib/worktree-download'
 import {
   WORKTREE_DIR_MAX_ENTRIES,
   WORKTREE_FILE_MAX_BYTES,
@@ -45,30 +46,8 @@ export function joinRel(parent: string, name: string): string {
   return parent === '' ? name : `${parent}/${name}`
 }
 
-/**
- * Absolute URL of the raw-bytes download endpoint (RFC-005
- * `GET /api/worktree-files/:taskId/*`) for one worktree file. Unlike the JSON
- * preview endpoint this one has no 2 MiB cap, so oversized files download in
- * full. Each path segment is encodeURIComponent'd then rejoined with a literal
- * '/', which round-trips correctly through the endpoint's single
- * decodeURIComponent — spaces / '#' / '?' / '%' in names are all safe.
- */
-export function worktreeFilePath(taskId: string, relPath: string): string {
-  const segments = relPath
-    .split('/')
-    .filter((s) => s.length > 0)
-    .map(encodeURIComponent)
-  return `/api/worktree-files/${encodeURIComponent(taskId)}/${segments.join('/')}`
-}
-
 export function worktreeFileDownloadUrl(baseUrl: string, taskId: string, relPath: string): string {
   return new URL(worktreeFilePath(taskId, relPath), baseUrl).toString()
-}
-
-/** The basename a download should be saved as; '/'-only or empty → 'download'. */
-export function downloadBaseName(relPath: string): string {
-  const segments = relPath.split('/').filter((s) => s.length > 0)
-  return segments.length > 0 ? (segments[segments.length - 1] as string) : 'download'
 }
 
 // ---------- API client wrappers ----------

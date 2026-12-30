@@ -4,7 +4,7 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import '../src/i18n'
-import { PlantUmlBlock } from '@/components/review/PlantUmlBlock'
+import { PlantUmlBlock } from '@/components/prose/PlantUmlBlock'
 import { api } from '@/api/client'
 
 async function flush() {

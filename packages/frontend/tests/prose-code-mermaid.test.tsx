@@ -8,7 +8,7 @@ import { describe, expect, test, vi, beforeEach } from 'vitest'
 import { render } from '@testing-library/react'
 
 const renderSpy = vi.fn()
-vi.mock('@/components/review/MermaidBlock', () => ({
+vi.mock('@/components/prose/MermaidBlock', () => ({
   MermaidBlock: {
     render: (mount: HTMLElement, source: string) => {
       renderSpy(source)
