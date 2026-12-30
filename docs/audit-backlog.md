@@ -110,7 +110,8 @@ Windows 端到端第 2/2 片（作业 161585037698，镜像 `windows-2025-vs2026
 - `e2e-cross-os-nightly` run 52746083952（`e750a0166`）：macOS 四片（12:04:48 → 12:21:01～12:22:42）。其余 9 个作业通过。
 - `e2e-macos` run 52757047717（`6771f6487`，推送触发，不是夜跑）：13:11:56 → 13:27:35。同一次推送的主 CI run 52757047777 与 `windows-platform` run 52757047723 都绿。
 - `e2e-webkit-nightly` run 52775165705（`62267bcd2`）：macOS 的构建格（14:56:57 → 15:11:58），macOS 的四片因此没跑。Linux 四片通过。
-- `Release upgrade nightly` run 52779415435（`131353ce3`）：macOS 的候选二进制没有构建（15:21:43 → 15:36:44），macOS 的校验下载不到它，跟着红。其余 24 个作业通过。
+- `Release upgrade nightly` run 52779415435（`131353ce3`）：macOS 的候选二进制没有构建（15:21:43 → 15:36:44），macOS 的校验下载不到它，跟着红。其余 24 个作业通过。同一天手动派的一次 run 52810137807（`902dc286b`）三个系统都过，macOS 的证据由它补上。
+- `Release upgrade nightly` 手动派的反面对照 run 52811561217（`902dc286b`）：macOS 的候选二进制同样没有分到机器（18:20:11 → 18:35:12，0 步）。Linux 与 Windows 两格通过。
 
 ## e2e `rfc396-graph-care-repair.spec.ts:411` 焦点断言间歇失败（2026-12-18，RFC-716 的 CI 顺带发现，当时归给 RFC-701 那段用例的作者会话；查明是产品缺陷，已修复于 `4967bf47e`）
 
@@ -7615,6 +7616,12 @@ RFC-310 的 `verification.repair`（修复本地验证失败）有能力定义�
   交接时候选只收 5,000 个路径（`packages/backend/src/modules/development-automation/application/employeeTypePackage.ts` 的 `changeCandidateContextSchema`；页面的数据同样是 5,000，`packages/backend/src/modules/digital-employee/application/runtimeService.ts:215`）。
 - 眼下的出路：再发起一次实现，让它去掉一些文件（多半是生成出来的、不该提交的）。
 - **待办**：两处用同一个上限，超过时在那一轮结束时就停，用一句话写明改了多少、最多多少。
+
+## 图需求交付：第一次交接恰好断在中间，接着又评审了一次设计，以后交接不了（2026-12-30 登记，改 RFC-748 时只读了代码，没有跑过；比它早，未处置）
+
+- **怎样走到**：第一次把候选交给合并请求时，`prepareHandoff` 先登记任务的工作区（`insertWorkspace`），再登记候选、写完交接记录。进程恰好在这中间停了，人这时又把同一份设计评审了一次：交接的内容变了，开了一份新的记录，而工作区已经登记过，
+  于是停在 `graph-mr-workspace-already-owned`（`packages/backend/src/modules/development-automation/application/graph-development/deliveryBridge.ts:565`）。以后再实现一次也一样，因为工作区还是交接之前的那一个。没有再评审的，接着做完原来那份记录，走得通。
+- **待办**：工作区已经登记、内容与这次要交接的相符时接着用，不当作别人的。
 
 ## 端到端两条用例各一次先红后绿：`task-wizard.spec.ts:88`（Linux）与 `mcp-runtime-playground.spec.ts:86`（Windows）（2026-12-27 首见，偶发，原因没有查；只登记，归属按值守规则）
 

@@ -62,7 +62,8 @@
 - 守卫 425 份；行为录制 21 份在两种引擎上都对得上，其中技能的两份重录过：812 次调用只有“… recover operations”那 20 次与旧的不同。
 - 真的程序（macOS）：评审走过的几条路，用编译出来的程序在真的 v0.20.1 家目录上又走了一遍，逐项见 [design §2.5](./design.md#25-真的走过的)；发版门在这个系统上的六例；v0.19.2、v0.20.0 与 v0.20.1 在 PostgreSQL 上的八例；反面对照；`l1-start` 的两份。
 - 页面用例 24 份 227 条；浏览器用例 4 份 42 条；设置页拒绝上传的那句话，两种语言、浅色与深色各看过一遍。
-- 写这一条时还没有跑过：Linux 与 Windows 上的门、夜跑与发版工作流本身（T8：推送之后手动跑两次夜跑，平常的一次、反面对照一次；它与发版门用同一个工具、同一批用例，发版工作流只能由 `v*` tag 触发，等下一次发版）；由平台自己从 v0.20.1 的提交构建并部署（T6：本机已经没有装 CrewStation，作业与服务的先后对着替身走过，见 [design §2.5](./design.md#25-真的走过的)）。
+- 推送之后跑的（T8）：手动跑了两次夜跑（2026-12-30，提交 `902dc286b`）。平常的一次 run 52810137807，Linux、macOS、Windows 都过；反面对照 run 52811561217，Linux 与 Windows 上每一种都停在拒绝的那一句，macOS 那一格没分到机器。它与发版门用同一个工具、同一批用例；发版工作流本身只能由 `v*` tag 触发，等下一次发版。
+- 没有跑过：由平台自己从 v0.20.1 的提交构建并部署（T6：本机已经没有装 CrewStation，作业与服务的先后对着替身走过，见 [design §2.5](./design.md#25-真的走过的)）。
 
 - [x] AC-1：真的 v0.19.2 家目录，每一条命令都说出下一步，数据库与内容逐字节不变。
       用例：门的用例 v0.19.2 `sqlite` 与 `postgresql`（发布的程序造数，编译出来的本版本被拒绝，比对家目录与整个库）；门自己有没有在比，`.github/scripts/release-upgrade.test.ts`“a refusal passes when every command refuses and the home is as it was, and on no other terms”；`rfc749-refused-installations`“with the settings …, every command names the release in between, and nothing changes”“with its move from SQLite open/ended, every command names the release in between, and nothing changes”；旧备份 `rfc749-older-backups`“a backup of v0.19.2 on SQLite/PostgreSQL is refused with the way that is open to it, and nothing changes”；`release-upgrade-matrix-55-*`、`release-upgrade-matrix-56-*`，两种引擎。
