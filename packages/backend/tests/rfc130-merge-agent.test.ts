@@ -151,7 +151,7 @@ describe('conflicts the platform has no rule for', () => {
       { mountPath: 'repo', path: 'q', present: true, content, written: null },
     ]
     expect(evaluateResolution(rest, states('kept\n'))).toEqual({ resolved: true, unresolved: [] })
-    expect(evaluateResolution(rest, states('<<<<<<<< a:q\nkept\n'))).toEqual({
+    expect(evaluateResolution(rest, states('<<<<<<<< HEAD:q\nkept\n'))).toEqual({
       resolved: false,
       unresolved: [rest[1]!],
     })
@@ -252,5 +252,23 @@ describe('RFC-130 §6.2③ — framework resolution verdict (D6, self-check not 
       [{ mountPath: 'repo', path: 'b.bin', present: false, content: null, written: null }],
     )
     expect(v.resolved).toBe(false)
+  })
+
+  // A listed submodule was there as an empty folder, and that counted as a choice: the node's commits were dropped.
+  test('what nobody has touched is no decision, whatever the class', () => {
+    for (const type of ['content', 'modify-delete', 'binary', 'unrecognized'] as const) {
+      const entry = { mountPath: 'repo', path: 'vendor', type }
+      const state = {
+        mountPath: 'repo',
+        path: 'vendor',
+        present: true,
+        content: null,
+        written: null,
+      }
+      expect(evaluateResolution([entry], [{ ...state, untouched: true }]).unresolved).toEqual([
+        entry,
+      ])
+      expect(evaluateResolution([entry], [{ ...state, untouched: false }]).resolved).toBe(true)
+    }
   })
 })

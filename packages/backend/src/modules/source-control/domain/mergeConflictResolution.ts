@@ -20,17 +20,23 @@ import { envelopeOpenTag, sanitizeInlineField, type Agent } from '@agent-workflo
  * (Content conflicts only; modify-delete/binary/submodule leave NO markers.) A
  * marker is seven characters long, eight where git merges into two names of one
  * renamed file, and longer where the repository's `.gitattributes` asks for it.
+ * Behind the arrows git writes where the lines come from; a longer row of arrows
+ * without that is the file's own, a banner in a log.
  *
  * `written` is the file as git wrote it, conflicts and all, `null` when git left
  * no such file. A line of `=======` can be the file's own, the underline of a
  * heading: as many are as git wrote beyond one for each conflict.
  */
 export function residualConflictMarkers(text: string, written: string | null): boolean {
-  if (/^(?:<{7,}|>{7,})(?:\s|$)/m.test(text)) return true
+  if (markerLines(text, '<') + markerLines(text, '>') > 0) return true
   if (written === null) return false
   const separators = (of: string): number => of.match(/^={7,}[ \t\r]*$/gm)?.length ?? 0
-  const conflicts = written.match(/^<{7,}(?:\s|$)/gm)?.length ?? 0
-  return separators(text) > separators(written) - conflicts
+  return separators(text) > separators(written) - markerLines(written, '<')
+}
+
+function markerLines(text: string, arrow: '<' | '>'): number {
+  const line = `^(?:${arrow}{7}|${arrow}{8,}(?= (?:HEAD|[0-9a-f]{40,64})\\b))(?:\\s|$)`
+  return text.match(new RegExp(line, 'gm'))?.length ?? 0
 }
 
 /** Name of the framework-internal merge-resolver agent (never a user row). */
@@ -281,6 +287,11 @@ export interface ResolvedPathState {
   content: string | null
   /** The file as git wrote it when the conflict arose; needed only if `content` has a line of `=======` (`residualConflictMarkers`). */
   written: string | null
+  /**
+   * Still what git put there for the time being, so nobody has decided yet: the empty folder of a submodule, or a file it
+   * has moved aside, to `name~<commit>`, because the other side has a folder in its place.
+   */
+  untouched?: boolean
 }
 
 export interface ResolutionVerdict {
@@ -301,6 +312,7 @@ export interface ResolutionVerdict {
  *                       both are valid resolutions. The only failure is a
  *                       leftover text marker if they kept+edited it.
  *   - unrecognized:   the same, for a person (`unrecognizedConflicts`).
+ * Of any class: what is still `untouched` is no decision.
  * A content path with no observed state (missing from `states`) is treated as
  * UNRESOLVED (fail-closed).
  */
@@ -313,6 +325,10 @@ export function evaluateResolution(
   const unresolved: MergeConflictEntry[] = []
   for (const e of manifest) {
     const s = stateOf.get(`${e.mountPath}\x00${e.path}`)
+    if (s?.untouched === true) {
+      unresolved.push(e)
+      continue
+    }
     if (e.type === 'content') {
       // Must be observed, present, and marker-free.
       if (s === undefined || !s.present) {

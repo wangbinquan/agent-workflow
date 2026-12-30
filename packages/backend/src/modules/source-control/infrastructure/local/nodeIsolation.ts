@@ -19,8 +19,8 @@ import type {
 // merge-back are per-repo and independent (a conflict in one repo does not touch
 // another — design.md §9).
 
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { isoWorktreePathFor } from './isolationReferences'
 
 export { isoKeyOf } from './isolationReferences'
@@ -1053,6 +1053,7 @@ export async function mergeBackNodeIso(
 ): Promise<NativeMergeBackResult> {
   if (handle.passthrough) return { clean: true, conflicts: [] }
   const conflicts: NativeMergeBackResult['conflicts'] = []
+  const landed: string[] = []
   for (const r of handle.repos) {
     let theirs = nodeTrees[r.mountPath]
     if (theirs === undefined) continue
@@ -1198,6 +1199,10 @@ export async function mergeBackNodeIso(
       mergedTree: merge.mergedTree,
       canonCurrentTree,
     })
+    landed.push(r.mountPath)
+  }
+  if (conflicts.length > 0) {
+    for (const mountPath of landed) noteLanded(resolveIsoOf(handle.containerPath, mountPath))
   }
   return { clean: conflicts.length === 0, conflicts }
 }
@@ -1547,14 +1552,20 @@ export async function prepareConflictResolution(
     log,
     forceIncludePaths: conflict.forcedRepoRelPaths,
   })
+  const manifest = parseConflictManifest(conflict.rawConflictOutput, conflict.mountPath)
+  // Fail closed on UNRECOGNIZED conflict classes (Codex P1): git may report a class
+  // the classifier does not model (rename/rename, file/directory, …) — its path is
+  // in `conflict.paths` but absent from `manifest`, so the agent is never told and
+  // evaluateResolution can't judge it. Any such path makes the whole resolution
+  // UNRESOLVED so we never materialize an unhandled conflict into canonical.
+  const unhandled = unrecognizedConflicts(conflict.paths, manifest, conflict.mountPath)
   const cmt = await commitTree(
     repoGit,
     conflict.mergedTree,
     oursAtConflict,
-    CONFLICT_COMMIT_MESSAGE,
+    `${CONFLICT_COMMIT_MESSAGE}\n\n${JSON.stringify([...manifest, ...unhandled])}\n`,
   )
-  const suffix = conflict.mountPath === '' ? 'repo' : conflict.mountPath
-  const resolveIso = join(containerPath, `resolve-${suffix}`)
+  const resolveIso = resolveIsoOf(containerPath, conflict.mountPath)
   // A stale resolve-iso (crash mid-resolution) would make `worktree add` fail;
   // remove it first (best-effort), then fail LOUD if the add still fails — running
   // the agent against a missing/stale worktree would mis-judge resolution (Codex P2).
@@ -1573,14 +1584,6 @@ export async function prepareConflictResolution(
   if (add.exitCode !== 0) {
     throw new Error(`merge-resolve setup failed: worktree add ${resolveIso}: ${add.stderr.trim()}`)
   }
-
-  const manifest = parseConflictManifest(conflict.rawConflictOutput, conflict.mountPath)
-  // Fail closed on UNRECOGNIZED conflict classes (Codex P1): git may report a class
-  // the classifier does not model (rename/rename, file/directory, …) — its path is
-  // in `conflict.paths` but absent from `manifest`, so the agent is never told and
-  // evaluateResolution can't judge it. Any such path makes the whole resolution
-  // UNRESOLVED so we never materialize an unhandled conflict into canonical.
-  const unhandled = unrecognizedConflicts(conflict.paths, manifest, conflict.mountPath)
   return {
     kind: 'agent',
     conflict,
@@ -1642,6 +1645,7 @@ export async function finishConflictResolution(
     mergedTree: resolvedTree,
     canonCurrentTree,
   })
+  noteLanded(resolveIso)
   // §6.2⑤: discard the resolve-iso (resolution now lives in canon).
   const discardedResolveIso = await reclaimWorktreePath({
     repoPath: repoGit,
@@ -1658,7 +1662,27 @@ export async function finishConflictResolution(
   return { resolved: true, unresolved: [], resolveIsoPath: null }
 }
 
-/** The message of the commit a resolve-iso is checked out from; `conflictCommitOf` finds it by this. */
+function resolveIsoOf(containerPath: string, mountPath: string): string {
+  return join(containerPath, `resolve-${mountPath === '' ? 'repo' : mountPath}`)
+}
+
+const landedNoteOf = (resolveIso: string): string => `${resolveIso}.landed`
+
+/**
+ * All that a node did in this repository is in the task folder. A repository that is settled, or never was in conflict,
+ * has no resolve-iso while another one still waits for a person; without the note its changes would be merged a second
+ * time, against what has become of them since, and a conflict that is long settled would keep the node open for ever.
+ */
+function noteLanded(resolveIso: string): void {
+  const note = landedNoteOf(resolveIso)
+  mkdirSync(dirname(note), { recursive: true })
+  writeFileSync(note, '')
+}
+
+/**
+ * The first line of the message of the commit a resolve-iso is checked out from, by which `conflictCommitOf` finds it.
+ * Behind it stands what git listed (`conflictsAsListed`).
+ */
 const CONFLICT_COMMIT_MESSAGE = 'aw-conflict'
 
 /**
@@ -1676,6 +1700,22 @@ async function conflictCommitOf(resolveIso: string): Promise<string> {
   return made.stdout.trim() || 'HEAD'
 }
 
+/**
+ * What git listed when the conflict arose; `null` for a resolve-iso of an older version, whose commit does not say.
+ *
+ * To make the merge again does not tell it: the clean part has landed since, and git may now pair the files in another
+ * way, and list other ones, or none, than those it has written its markers into.
+ */
+async function conflictsAsListed(resolveIso: string): Promise<MergeConflictEntry[] | null> {
+  const commit = await runGit(resolveIso, [
+    'cat-file',
+    'commit',
+    await conflictCommitOf(resolveIso),
+  ])
+  const listed = commit.stdout.split(`\n\n${CONFLICT_COMMIT_MESSAGE}\n\n`)[1]
+  return listed === undefined ? null : (JSON.parse(listed) as MergeConflictEntry[])
+}
+
 /** Read each manifest path's state from the resolve-iso worktree (§6.2③ inputs). */
 async function gatherResolvedStates(
   resolveIso: string,
@@ -1690,7 +1730,8 @@ async function gatherResolvedStates(
       continue
     }
     // A folder has no markers: a submodule, or what somebody put in the file's place.
-    const buf = statSync(abs).isDirectory() ? null : readFileSync(abs)
+    const isFolder = statSync(abs).isDirectory()
+    const buf = isFolder ? null : readFileSync(abs)
     // git's binary heuristic: a NUL byte ⟹ binary → no text markers to grep.
     const content = buf === null || buf.includes(0) ? null : buf.toString('utf8')
     // Asked only for a text that can need it.
@@ -1698,18 +1739,32 @@ async function gatherResolvedStates(
       ? await runGit(resolveIso, ['show', `${conflictCommit}:${path}`])
       : null
     const written = shown?.exitCode === 0 ? shown.stdout : null
-    out.push({ mountPath, path, present: true, content, written })
+    const untouched = isFolder
+      ? !existsSync(join(abs, '.git')) && (await isGitlinkInTree(resolveIso, conflictCommit, path))
+      : MOVED_ASIDE.test(path) && (await isAsIn(resolveIso, conflictCommit, path))
+    out.push({ mountPath, path, present: true, content, written, untouched })
   }
   return out
+}
+
+/** The name git gives a file that has to make room for a folder. */
+const MOVED_ASIDE = /~[0-9a-f]{40,64}(?:_\d+)?$/
+
+/** Is the file in the worktree the one the commit has? */
+async function isAsIn(worktreePath: string, commit: string, path: string): Promise<boolean> {
+  const r = await runGit(worktreePath, ['diff', '--quiet', commit, '--', path], {
+    env: { GIT_LITERAL_PATHSPECS: '1' },
+  })
+  return r.exitCode === 0
 }
 
 /**
  * RFC-130 §6.3 resume — complete a conflict-human node whose human has resolved
  * the conflict in the preserved resolve-iso worktree(s). Per repo (multi-repo
- * independent): re-derive the conflict manifest against CURRENT canonical, verify
- * the human left no unresolved path (§6.2③ per-path self-check, D6 — NOT the
- * agent's self-report), then re-merge the human's resolution against the current
- * canonical (siblings may have advanced it) and materialize on a clean re-merge.
+ * independent): verify the human left no path of the conflict's list unresolved
+ * (§6.2③ per-path self-check, D6 — NOT the agent's self-report), then re-merge the
+ * human's resolution against the current canonical (siblings may have advanced it)
+ * and materialize on a clean re-merge.
  * A repo whose resolve-iso is missing / still-conflicting / has residual markers
  * stays unresolved → the caller keeps it parked (awaiting_human another round).
  *
@@ -1736,8 +1791,7 @@ export async function completeHumanResolvedConflict(
       continue
     }
     const nodeTree = nodeTrees[r.mountPath]
-    const suffix = r.mountPath === '' ? 'repo' : r.mountPath
-    const resolveIso = join(handle.containerPath, `resolve-${suffix}`)
+    const resolveIso = resolveIsoOf(handle.containerPath, r.mountPath)
     // No recorded delta for this repo — FAIL CLOSED (Codex impl-gate P2):
     // every repo of a real run gets a snapshot commit (even a no-op delta),
     // so a missing iso_node_tree entry at conflict-human resume means the
@@ -1758,6 +1812,7 @@ export async function completeHumanResolvedConflict(
     // resolved; a genuine conflict (resolve-iso GC'd / deleted by hand) stays
     // parked, exactly the old behavior for the truly-conflicted repo.
     if (!existsSync(resolveIso) || !(await isGitWorkTree(resolveIso))) {
+      if (existsSync(landedNoteOf(resolveIso))) continue
       const ours = await snapshotFullState(r.canonWorktreePath, {
         log,
         forceIncludePaths: r.forcedRepoRelPaths,
@@ -1782,17 +1837,19 @@ export async function completeHumanResolvedConflict(
     const oursAtConflict = (
       await runGit(resolveIso, ['rev-parse', `${await conflictCommitOf(resolveIso)}^`])
     ).stdout.trim()
-    // §6.2③ — reconstruct the ORIGINAL conflict (node base vs node_tree over
-    // ours-at-conflict) and confirm the human decided EVERY conflicted path (content:
-    // no residual markers; everything else: what the folder has now, unless a marker
-    // is left in it). Never trust the agent's word (D6).
-    const probe = await mergeTreeInMemory(r.canonWorktreePath, {
-      base: r.baseSnapshot,
-      ours: oursAtConflict,
-      theirs: nodeTree,
-    })
-    const known = parseConflictManifest(probe.rawConflictOutput, r.mountPath)
-    const manifest = [...known, ...unrecognizedConflicts(probe.conflicts, known, r.mountPath)]
+    // §6.2③ — confirm the human decided EVERY conflicted path (content: no residual
+    // markers; everything else: what the folder has now, unless a marker is left in
+    // it). Never trust the agent's word (D6).
+    let manifest = await conflictsAsListed(resolveIso)
+    if (manifest === null) {
+      const probe = await mergeTreeInMemory(r.canonWorktreePath, {
+        base: r.baseSnapshot,
+        ours: oursAtConflict,
+        theirs: nodeTree,
+      })
+      const known = parseConflictManifest(probe.rawConflictOutput, r.mountPath)
+      manifest = [...known, ...unrecognizedConflicts(probe.conflicts, known, r.mountPath)]
+    }
     const states = await gatherResolvedStates(resolveIso, manifest)
     if (!evaluateResolution(manifest, states).resolved) {
       unresolved.push(r.mountPath)
@@ -1824,6 +1881,7 @@ export async function completeHumanResolvedConflict(
       mergedTree: merge.mergedTree,
       canonCurrentTree,
     })
+    noteLanded(resolveIso)
     // resolved — discard the resolve-iso.
     const humanResolveDiscard = await reclaimWorktreePath({
       repoPath: r.canonWorktreePath,

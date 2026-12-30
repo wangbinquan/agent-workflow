@@ -29,8 +29,10 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
+  completeHumanResolvedConflict,
   createNodeIso,
   mergeBackNodeIso,
+  resolveConflictWithAgent,
   snapshotNodeIsoFinal,
 } from '@/modules/source-control/infrastructure/local/nodeIsolation'
 import { discardNodeIso } from '@/modules/task-execution/engine/kernel/isolationCleanup'
@@ -292,7 +294,8 @@ describe('RFC-210 — a submodule the node itself added', () => {
     const iso = handle.repos[0]!.isoWorktreePath
     await runGit(iso, [...ADD, srcB, 'twice'])
 
-    const res = await mergeBackNodeIso(handle, await snapshotNodeIsoFinal(handle))
+    const trees = await snapshotNodeIsoFinal(handle)
+    const res = await mergeBackNodeIso(handle, trees)
     // add/add on a gitlink: neither side may win silently. Before the fix the
     // salvage path reverted the path to `ours`, dropping the node's submodule
     // without a trace.
@@ -305,6 +308,105 @@ describe('RFC-210 — a submodule the node itself added', () => {
     expect(readFileSync(join(canon, 'twice', 'a.txt'), 'utf8')).toBe('from-canon\n')
     // subSlug sanity: the conflicted path is representable for future anchors.
     expect(subSlug('twice')).toMatch(/^[0-9a-f]{16}$/)
+
+    // The empty folder git leaves there says nothing about a choice, neither after a merge agent that did nothing nor
+    // when the task is started again: it counted as one, and the node's submodule was gone without a word.
+    const idle = await resolveConflictWithAgent(res.conflicts[0]!, {
+      containerPath: handle.containerPath,
+      runAgent: () => Promise.resolve(),
+    })
+    expect(idle.resolved).toBe(false)
+    expect((await completeHumanResolvedConflict(handle, trees)).allResolved).toBe(false)
+
+    // A person who takes the outside's version checks it out.
+    const chosen = join(idle.resolveIsoPath!, 'twice')
+    rmSync(chosen, { recursive: true, force: true })
+    await runGit(idle.resolveIsoPath!, ['clone', '-q', srcA, 'twice'])
+    writeFileSync(
+      join(idle.resolveIsoPath!, '.gitmodules'),
+      readFileSync(join(canon, '.gitmodules'), 'utf8'),
+    )
+    expect((await completeHumanResolvedConflict(handle, trees)).allResolved).toBe(true)
+    expect((await runGit(join(canon, 'twice'), ['rev-parse', 'HEAD'])).stdout.trim()).toBe(canonSha)
+    expect(readFileSync(join(canon, 'twice', 'a.txt'), 'utf8')).toBe('from-canon\n')
+  }, 120_000)
+
+  test.each([
+    ['the node moved it, the outside removed it', 'node'],
+    ['the outside moved it, the node removed it', 'outside'],
+  ] as const)(
+    'a submodule one side removed is not settled by nobody: %s',
+    async (_name, moved) => {
+      const source = tmp('aw-rfc210-ns5-src-')
+      await initRepo(source, 'a.txt', 'one\n')
+      const host = tmp('aw-rfc210-ns5-host-')
+      await initRepo(host, 'README.md', 'root\n')
+      await runGit(host, [...ADD, source, 'vendor'])
+      await commitIn(host, 'add vendor')
+      const canon = join(tmp('aw-rfc210-ns5-wt-'), 'canon')
+      await runGit(host, ['worktree', 'add', '-q', '--detach', canon, 'HEAD'])
+      await runGit(canon, ['submodule', 'update', '--init', '-q'])
+      const handle = await createNodeIso({
+        appHome,
+        taskId: `tns5-${moved}`,
+        nodeRunId: `rns5-${moved}`,
+        canonRepos: [canonRepo(canon)],
+      })
+      const iso = handle.repos[0]!.isoWorktreePath
+      const [moving, removing] = moved === 'node' ? [iso, canon] : [canon, iso]
+      writeFileSync(join(moving, 'vendor', 'a.txt'), 'two\n')
+      await commitIn(join(moving, 'vendor'), 'two')
+      rmSync(join(removing, 'vendor'), { recursive: true, force: true })
+      rmSync(join(removing, '.gitmodules'))
+
+      const trees = await snapshotNodeIsoFinal(handle)
+      const res = await mergeBackNodeIso(handle, trees)
+      expect(res.conflicts.map((conflict) => conflict.paths)).toEqual([['vendor']])
+      const idle = await resolveConflictWithAgent(res.conflicts[0]!, {
+        containerPath: handle.containerPath,
+        runAgent: () => Promise.resolve(),
+      })
+      expect(idle.resolved).toBe(false)
+      expect((await completeHumanResolvedConflict(handle, trees)).allResolved).toBe(false)
+      expect(existsSync(join(canon, 'vendor', 'a.txt'))).toBe(moved === 'outside')
+
+      // Whoever wants it gone removes the folder.
+      rmSync(join(idle.resolveIsoPath!, 'vendor'), { recursive: true, force: true })
+      rmSync(join(idle.resolveIsoPath!, '.gitmodules'), { force: true })
+      expect((await completeHumanResolvedConflict(handle, trees)).allResolved).toBe(true)
+      expect(existsSync(join(canon, 'vendor', 'a.txt'))).toBe(false)
+      expect(existsSync(join(canon, '.gitmodules'))).toBe(false)
+    },
+    120_000,
+  )
+
+  // `.gitmodules` says something about the submodule only, so the two go together, also beside a conflict in a file.
+  test('a submodule the node removed is gone although a file conflicts', async () => {
+    const source = tmp('aw-rfc210-ns6-src-')
+    await initRepo(source, 'a.txt', 'one\n')
+    const host = tmp('aw-rfc210-ns6-host-')
+    await initRepo(host, 'README.md', 'root\n')
+    await runGit(host, [...ADD, source, 'vendor'])
+    await commitIn(host, 'add vendor')
+    const canon = join(tmp('aw-rfc210-ns6-wt-'), 'canon')
+    await runGit(host, ['worktree', 'add', '-q', '--detach', canon, 'HEAD'])
+    await runGit(canon, ['submodule', 'update', '--init', '-q'])
+    const handle = await createNodeIso({
+      appHome,
+      taskId: 'tns6',
+      nodeRunId: 'rns6',
+      canonRepos: [canonRepo(canon)],
+    })
+    const iso = handle.repos[0]!.isoWorktreePath
+    rmSync(join(iso, 'vendor'), { recursive: true, force: true })
+    rmSync(join(iso, '.gitmodules'))
+    writeFileSync(join(iso, 'README.md'), 'node\n')
+    writeFileSync(join(canon, 'README.md'), 'outside\n')
+    const res = await mergeBackNodeIso(handle, await snapshotNodeIsoFinal(handle))
+    expect(res.conflicts.map((conflict) => conflict.paths)).toEqual([['README.md']])
+    expect(readFileSync(join(canon, 'README.md'), 'utf8')).toBe('outside\n')
+    expect(existsSync(join(canon, 'vendor', 'a.txt'))).toBe(false)
+    expect(existsSync(join(canon, '.gitmodules'))).toBe(false)
   }, 120_000)
 })
 

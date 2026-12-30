@@ -2753,19 +2753,12 @@ export async function buildSalvageTree(
     merge: MergeTreeResult
   },
 ): Promise<{ tree: string; landedPaths: string[] }> {
-  const waits = await waitsForConflict(repoPath, opts)
-  // `:<mode> <mode in the merge> <oid> <oid in the merge> <status>` and the path, in turn.
-  const fields = await diffTree(repoPath, ['--no-renames', opts.ours, opts.merge.mergedTree])
-  const landedPaths: string[] = []
-  const entries: string[] = []
-  for (let at = 0; at + 1 < fields.length; at += 2) {
-    const [, mode, , oid] = fields[at]!.split(' ')
-    const path = fields[at + 1]!
-    if (waits(path)) continue
-    landedPaths.push(path)
-    // Mode 0 removes.
-    entries.push(`${mode} ${oid}\t${path}`)
-  }
+  const changes = await treeChanges(repoPath, opts.ours, opts.merge.mergedTree)
+  const waits = await waitsForConflict(repoPath, opts, changes)
+  const landing = changes.filter((change) => !waits(change.path))
+  const landedPaths = landing.map((change) => change.path)
+  // Mode 0 removes.
+  const entries = landing.map((change) => `${change.mode} ${change.oid}\t${change.path}`)
   const tmpIndex = join(tmpdir(), `aw-salvage-index-${process.pid}-${isoTmpIndexCounter++}`)
   const env = { GIT_INDEX_FILE: tmpIndex }
   try {
@@ -2803,45 +2796,96 @@ export async function buildSalvageTree(
 }
 
 /**
- * Which changes of a conflicted merge wait until the conflict is settled: those of the listed paths, of everything below
- * one of them (one side may have a folder where the other has a file), and the other half of a move.
+ * Which `changes` of a conflicted merge, those from `ours` to its result, wait until the conflict is settled: those of the
+ * listed paths, and those that would take a file out of canonical although what was in it is in none that lands. The
+ * conflict may stay open for days, and the change be given up in the end (a fan-out's child, a group's turn).
  *
- * Git lists a conflict in a file that `theirs` renamed under the new name only, and says nothing about the old one. To
- * land the rest of the merge deleted the old file while the new one waited: canonical had lost it for as long as the
- * conflict was open, and for good when the change was given up (a fan-out's child, a group's turn).
+ * Git does not say where the content of a file went. It lists a conflict in a file that `theirs` renamed under the new
+ * name only, and calls a file deleted whose text now stands in another one.
  */
 async function waitsForConflict(
   repoPath: string,
   opts: { base: string; ours: string; theirs: string; merge: MergeTreeResult },
+  changes: readonly TreeChange[],
 ): Promise<(path: string) => boolean> {
   const { base, ours, theirs, merge } = opts
-  const waiting = new Set(merge.conflicts)
-  const waits = (path: string): boolean => {
-    for (let end = path.length; end > 0; end = path.lastIndexOf('/', end - 1)) {
-      if (waiting.has(path.slice(0, end))) return true
-    }
-    return false
+  const waiting = new Set<string>()
+  const foldersOfWaiting = new Set<string>()
+  const hold = (path: string): void => {
+    waiting.add(path)
+    for (const folder of foldersOf(path)) foldersOfWaiting.add(folder)
   }
+  // One side may have a folder where the other has a file.
+  const waits = (path: string): boolean =>
+    waiting.has(path) ||
+    foldersOfWaiting.has(path) ||
+    foldersOf(path).some((folder) => waiting.has(folder))
+  for (const path of merge.conflicts) hold(path)
 
   // `:<modes, oids> R<similarity>`, the old name and the new one, in turn.
-  const fields = await diffTree(repoPath, ['-M', '--diff-filter=R', base, theirs])
+  const renames = await diffTree(repoPath, ['-M', '--diff-filter=R', base, theirs])
   const newNames = new Map<string, string>()
-  for (let at = 0; at + 2 < fields.length; at += 3) newNames.set(fields[at + 1]!, fields[at + 2]!)
-  for (const [oldName, newName] of newNames) {
-    if (waits(oldName) || waits(newName)) waiting.add(oldName).add(newName)
+  for (let at = 0; at + 2 < renames.length; at += 3) {
+    newNames.set(renames[at + 1]!, renames[at + 2]!)
   }
 
-  // Of two files that are alike the merge may take the other one for the renamed one: it looks only at those `ours`
-  // changed. So such a file goes only if the merge has put the change of `ours` where the pairs above say.
-  const changedByOurs = new Set(await gitDiffNames(repoPath, base, ours))
-  const changedByMerge = new Set(await gitDiffNames(repoPath, theirs, merge.mergedTree))
-  for (const path of await gitDiffNames(repoPath, ours, merge.mergedTree, 'D')) {
+  const changedByOurs = new Set((await treeChanges(repoPath, base, ours)).map(({ path }) => path))
+  const changedByMerge = new Map(
+    (await treeChanges(repoPath, theirs, merge.mergedTree)).map(({ path, status }) => [
+      path,
+      status,
+    ]),
+  )
+  for (const { path, status, oldMode } of changes) {
+    // A submodule's commits stay where they are, and what `.gitmodules` says is about them.
+    if (status !== 'D' || oldMode === '160000' || path === '.gitmodules') continue
     const newName = newNames.get(path)
-    if (!changedByOurs.has(path) || (newName !== undefined && changedByMerge.has(newName))) continue
-    waiting.add(path)
-    if (newName !== undefined) waiting.add(newName)
+    const madeOfNew = newName === undefined ? undefined : changedByMerge.get(newName)
+    // Git may have moved the renamed file aside, to `name~<commit>`.
+    const isUnderNewName = newName !== undefined && madeOfNew !== 'D'
+    // Of two files that are alike it may have taken the other one for the renamed one: it looks only at those `ours`
+    // changed. Then the change is not where the pairs above say.
+    const lacksOurChange = changedByOurs.has(path) && madeOfNew === undefined
+    if (!isUnderNewName || lacksOurChange) hold(path)
+  }
+
+  // A file does not go while its new name waits, and one that waits may hold others through its folder.
+  for (let before = -1; before !== waiting.size; ) {
+    before = waiting.size
+    for (const [oldName, newName] of newNames) {
+      if (!waits(oldName) && !waits(newName)) continue
+      hold(oldName)
+      hold(newName)
+    }
   }
   return waits
+}
+
+/** The folders a path of git's lies in. */
+function foldersOf(path: string): string[] {
+  const names = path.split('/')
+  return names.slice(1).map((_, depth) => names.slice(0, depth + 1).join('/'))
+}
+
+interface TreeChange {
+  path: string
+  oldMode: string
+  mode: string
+  oid: string
+  /** `A`, `D`, `M` or `T`. */
+  status: string
+}
+
+/** What differs between two trees, name by name: a renamed file is one that goes and one that comes. */
+async function treeChanges(repoPath: string, from: string, to: string): Promise<TreeChange[]> {
+  // `:<old mode> <mode> <old oid> <oid> <status>` and the path, in turn.
+  const fields = await diffTree(repoPath, ['--no-renames', from, to])
+  const changes: TreeChange[] = []
+  for (let at = 0; at + 1 < fields.length; at += 2) {
+    const [oldMode = '', mode = '', , oid = '', status = ''] = fields[at]!.slice(1).split(' ')
+    changes.push({ path: fields[at + 1]!, oldMode, mode, oid, status })
+  }
+  return changes
 }
 
 /** The `-z` fields of a recursive `git diff-tree` between two trees. */
@@ -2861,10 +2905,12 @@ export async function commitTree(
   parentCommit: string,
   message: string,
 ): Promise<string> {
-  const r = await runGit(repoPath, ['commit-tree', treeOid, '-p', parentCommit, '-m', message], {
+  const r = await runGit(repoPath, ['commit-tree', treeOid, '-p', parentCommit, '-F', '-'], {
     // RFC-130: internal merge-resolution / shard-replacement commit — fixed identity
     // (independent of the worktree/host git config, same rationale as snapshotFullState).
     env: AW_INTERNAL_GIT_IDENTITY,
+    // Not an argument: the message may list thousands of files (`prepareConflictResolution`).
+    stdin: message,
   })
   if (r.exitCode !== 0) {
     throw new DomainError('commit-tree-failed', `git commit-tree: ${r.stderr.trim()}`, 'internal')
@@ -3294,7 +3340,7 @@ async function checkoutMergedGitlinks(
 }
 
 /**
- * The paths that differ between two trees, those of `filter` only (RFC-130 materialize helper). Without rename
+ * The paths that differ between two trees in the ways of `filter` (RFC-130 materialize helper). Without rename
  * detection: a renamed file is its old name deleted and its new name added, and whoever makes a worktree equal `to` has
  * to remove the old one.
  */
@@ -3302,14 +3348,14 @@ async function gitDiffNames(
   worktreePath: string,
   from: string,
   to: string,
-  filter?: string,
+  filter: string,
 ): Promise<string[]> {
   const r = await runGit(worktreePath, [
     'diff',
     '--name-only',
     '--no-renames',
     '-z',
-    ...(filter === undefined ? [] : [`--diff-filter=${filter}`]),
+    `--diff-filter=${filter}`,
     from,
     to,
   ])

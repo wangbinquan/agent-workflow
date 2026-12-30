@@ -310,13 +310,27 @@ describe('RFC-130 T1 iso worktree primitives', () => {
   })
 
   // Git writes eight where it merges into two names of one renamed file, and whatever `.gitattributes` says elsewhere.
-  test('residualConflictMarkers knows longer markers', () => {
+  test('residualConflictMarkers knows longer markers by the commit behind them', () => {
+    const commit = '0123456789abcdef0123456789abcdef01234567'
     for (const size of [8, 32]) {
-      const [open, middle, close] = ['<', '=', '>'].map((mark) => mark.repeat(size))
-      const written = `a\n${open} ours:q\nb\n${middle}\nc\n${close} theirs:r\n`
-      expect(residualConflictMarkers(written, written)).toBe(true)
-      expect(residualConflictMarkers(`a\n${middle}\nc\n`, written)).toBe(true)
-      expect(residualConflictMarkers('a\nb\nc\n', written)).toBe(false)
+      const [open, middle, close] = ['<', '=', '>'].map((mark) => mark.repeat(size)) as [
+        string,
+        string,
+        string,
+      ]
+      for (const [ours, theirs] of [
+        [`${commit}:q`, `${commit}:r`],
+        ['HEAD', commit],
+      ]) {
+        const written = `a\n${open} ${ours}\nb\n${middle}\nc\n${close} ${theirs}\n`
+        expect(residualConflictMarkers(written, written)).toBe(true)
+        expect(residualConflictMarkers(`a\n${open} ${ours}\nb\n`, written)).toBe(true)
+        expect(residualConflictMarkers(`a\nc\n${close} ${theirs}\n`, written)).toBe(true)
+        expect(residualConflictMarkers(`a\n${middle}\nc\n`, written)).toBe(true)
+        expect(residualConflictMarkers('a\nb\nc\n', written)).toBe(false)
+      }
+      const banner = `${close} start\n${open}\n${close} ${commit}x\n`
+      expect(residualConflictMarkers(banner, banner)).toBe(false)
     }
   })
 
@@ -329,6 +343,16 @@ describe('RFC-130 T1 iso worktree primitives', () => {
     expect(residualConflictMarkers(`${heading}one\n=======\nuno\n`, written)).toBe(true)
     // Git left no such file: whoever settled the conflict wrote it.
     expect(residualConflictMarkers(`${heading}new\n`, null)).toBe(false)
+  })
+
+  // The list of a conflict goes into the message: as an argument Linux takes 128 KiB, and macOS 1 MiB for all of them.
+  test('commitTree takes a message of any length', async () => {
+    const repo = await initRepo()
+    const message = `first line\n\n${'x'.repeat(2 * 1024 * 1024)}\n`
+    const commit = await commitTree(repo, await treeOf(repo, 'HEAD'), await head(repo), message)
+    const written = (await runGit(repo, ['cat-file', 'commit', commit])).stdout
+    expect(written.endsWith(`\n\n${message}`)).toBe(true)
+    rmSync(repo, { recursive: true, force: true })
   })
 
   test('isoRefName gives distinct base/node refs under one nodeRun (D26)', () => {
