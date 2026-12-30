@@ -1,11 +1,27 @@
 // A Case has one pointer to the step that comes next. News that takes the place of a due step takes the pointer over as
 // well, so the round it starts keeps the name of that step: after the news the type package can go on with it.
+// A person's request takes the place for good, but only of what was under way when it was made.
 import type { EmployeeTypePackageDescriptor } from './model'
 
 type ReactionRule = Pick<
   EmployeeTypePackageDescriptor['reactionRules'][number],
   'workItemRef' | 'preemptsContinuation' | 'resumesBlocked'
 >
+
+/** Whether a request waits until the due work has come to its end. Two requests can wait together, and the one of the
+ * lower rank was made before the work for the other one began: it would leave that work half done. */
+export function comesAfterDueWork(input: {
+  readonly due: string | null
+  readonly starting: string
+  readonly askedAt: number
+  /** When the last round began that a request had started; null before the first one. */
+  readonly requestBeganAt: number | null
+}): boolean {
+  const { due, starting, askedAt, requestBeganAt } = input
+  // The step that is due answers a request for this very step.
+  if (due === null || due === starting) return false
+  return requestBeganAt !== null && askedAt <= requestBeganAt
+}
 
 export interface RoundBefore {
   readonly workItemRef: string

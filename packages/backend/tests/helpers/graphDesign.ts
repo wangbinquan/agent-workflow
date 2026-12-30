@@ -200,7 +200,8 @@ export async function graphFixture(
       if (!requests.some((row) => row.requestId === request.requestId)) {
         requests.push(request)
         const eventTypeId = `graph-development.${request.kind}-requested`
-        caseWork.inbox = [...caseWork.inbox, { eventId, eventTypeId, state: 'settled' }]
+        const occurredAt = Date.now()
+        caseWork.inbox = [...caseWork.inbox, { eventId, eventTypeId, state: 'settled', occurredAt }]
       }
       return {
         eventId,

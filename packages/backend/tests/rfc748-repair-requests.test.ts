@@ -119,8 +119,9 @@ describeEachProvider('RFC-748 repair of a failed verification', (harness) => {
     b: GraphVerificationBench,
     eventTypeId: string,
     entry: 'pending' | 'claimed' = 'pending',
+    occurredAt = b.clock(),
   ) => {
-    b.caseWork.inbox = [{ eventId: `event:${eventTypeId}`, eventTypeId, state: entry }]
+    b.caseWork.inbox = [{ eventId: `event:${eventTypeId}`, eventTypeId, state: entry, occurredAt }]
   }
   async function rewrite(
     b: GraphVerificationBench,
@@ -255,6 +256,7 @@ describeEachProvider('RFC-748 repair of a failed verification', (harness) => {
           eventId: String(body.eventId),
           eventTypeId: 'graph-development.implementation-requested',
           state: entry,
+          occurredAt: b.clock(),
         },
       ]
     }
@@ -306,6 +308,7 @@ describeEachProvider('RFC-748 repair of a failed verification', (harness) => {
         eventId: 'event:again',
         eventTypeId: 'graph-development.verification-requested',
         state: 'settled',
+        occurredAt: b.clock(),
       },
     ]
     expect(await state(b)).toBe('available')
@@ -494,6 +497,27 @@ describeEachProvider('RFC-748 repair of a failed verification', (harness) => {
       expect([request, await state(b)]).toEqual([request, 'superseded'])
       b.caseWork.blockReason = '候选校验未通过。'
       expect([request, await state(b)]).toEqual([request, otherwise])
+    }
+  })
+
+  // It has its turn after the work that stopped, so it starts nothing and would have kept the button away for good.
+  test('a request from before the stopped work began does not hold its repair up', async () => {
+    const b = await stopped()
+    const { createdAt } = b.caseWork.rounds[0]!
+    for (const [request, , atOnce] of ASKED_FOR) {
+      const asked = `graph-development.${request}-requested`
+      for (const before of [createdAt - 1, createdAt]) {
+        wait(b, asked, 'pending', before)
+        // An implementation that waits comes anyway, sooner or later.
+        const expected = request === 'implementation' ? 'requested' : 'available'
+        expect([request, await state(b)]).toEqual([request, expected])
+        // A task that waits has nothing in front of it.
+        Object.assign(b.host, { state: 'waiting' })
+        expect([request, await state(b)]).toEqual([request, atOnce])
+        Object.assign(b.host, { state: 'blocked' })
+      }
+      wait(b, asked)
+      expect([request, await state(b)]).toEqual([request, atOnce])
     }
   })
 

@@ -235,6 +235,8 @@ export interface RuntimeCaseStorePort {
   listRounds(caseId: string): ReactionRoundRecord[]
   /** The round planned last, whatever became of it. */
   latestRound(caseId: string): ReactionRoundRecord | null
+  /** When the last round began that an event of one of these types had started; null without one. */
+  lastRoundBeganAt(caseId: string, eventTypeIds: readonly string[]): number | null
   listRunningRounds(): ReactionRoundRecord[]
   listInvocationsForRound(roundId: string): EmployeeInvocationRecord[]
   createInvocation(record: EmployeeInvocationRecord): EmployeeInvocationRecord

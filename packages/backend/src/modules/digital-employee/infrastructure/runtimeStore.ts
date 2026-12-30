@@ -941,6 +941,25 @@ export function createRuntimePersistence(
       return row === undefined ? null : roundRecord(row)
     },
 
+    async lastRoundBeganAt(caseId, eventTypeIds) {
+      const { employeeCaseInbox, employeeReactionRounds } = tablesOf(db)
+      const row = await first(
+        db
+          .select({ createdAt: employeeReactionRounds.createdAt })
+          .from(employeeReactionRounds)
+          .innerJoin(employeeCaseInbox, eq(employeeCaseInbox.id, employeeReactionRounds.inboxId))
+          .where(
+            and(
+              eq(employeeReactionRounds.caseId, caseId),
+              inArray(employeeCaseInbox.eventTypeId, [...eventTypeIds]),
+            ),
+          )
+          .orderBy(desc(employeeReactionRounds.createdAt), desc(employeeReactionRounds.id))
+          .limit(1),
+      )
+      return row?.createdAt ?? null
+    },
+
     async listRunningRounds() {
       const { employeeReactionRounds } = tablesOf(db)
       return (

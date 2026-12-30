@@ -2,12 +2,12 @@
 // the Case and nowhere else, so it has to arrive in the merge request whatever comes in between; if a colleague's push has
 // replaced the workspace, somebody has to hear that they are gone. These cases catch finished work that is forgotten because
 // its verification stopped halfway, because no candidate could be formed, or because a person asked for one more
-// verification, a review or a clarification; a sentence about it that is gone before anybody could read it; and a task that
-// says it about work that is in the merge request by then.
+// verification, a review or a clarification, before it or after it; a sentence about it that is gone before anybody could
+// read it; and a task that says it about work that is in the merge request by then.
 // The rules themselves are in rfc748-interrupted-work.test.ts.
 import { describe, expect, test } from 'bun:test'
 import { describeEachProvider } from './helpers/eachProvider'
-import { crash, LABELS, turns, wholeReport } from './helpers/graphEmployeeJourney'
+import { crash, LABELS, turns, wholeReport, type Tool } from './helpers/graphEmployeeJourney'
 import {
   answering,
   BOTH_NAMES,
@@ -39,6 +39,7 @@ import {
   steps,
   verificationStopped,
   whileItWorks,
+  wrongWork,
   type OnCodeHost,
   type Point,
 } from './helpers/graphNewsDuringWork'
@@ -168,8 +169,139 @@ describeEachProvider('RFC-748 finished work that waits', (harness) => {
       JOURNEY_MS,
     )
   })
+
+  // Both requests wait together, and the implementation has the higher rank. The other one then started in the place of its
+  // verification: the work that was asked for last stayed in the workspace, and nobody heard of it.
+  describe('an implementation is asked for while an older request still waits', () => {
+    const PUBLISHED = [
+      'implement-change',
+      'verify-change',
+      'deliver-result',
+      'publish-mr',
+      'observe-mr',
+      'evaluate-ready',
+    ]
+    /** A colleague pushed when the second piece of work was done, and `ask` came before the task had looked. */
+    async function lost(ask: 'clarify' | 'verifyAgain' | 'request', ...later: Tool[]) {
+      const w = await interrupted(
+        onCodeHost,
+        between('after the tool', 'verify-change'),
+        async (it) => {
+          await branchMoved(it)
+          await it.j[ask]()
+        },
+        {},
+        ...later,
+      )
+      expect(await w.j.drive()).toMatchObject({ state: 'blocked', blockReason: LOST })
+      return w
+    }
+    async function clarifiedLast(w: MergeRequestJourney) {
+      expect(await w.j.drive()).toMatchObject({ state: 'waiting', blockReason: null })
+      expect(await since(w)).toEqual([...PUBLISHED, 'design-and-clarify'])
+      await published(w, 'a colleague helps')
+    }
+
+    for (const { when, goOn } of [
+      { when: 'at the stop', goOn: false },
+      { when: 'as soon as the task was let go on', goOn: true },
+    ])
+      test(
+        `${when}: the new work arrives in the merge request, then the older clarification has its turn`,
+        async () => {
+          const w = await lost('clarify', secondWork)
+          if (goOn) await w.j.resume()
+          await w.j.request()
+          await clarifiedLast(w)
+        },
+        JOURNEY_MS,
+      )
+    test(
+      'the implementation was the older one, and the clarification came at the stop: the work arrives all the same',
+      async () => {
+        const w = await lost('request', secondWork)
+        await w.j.clarify()
+        await clarifiedLast(w)
+      },
+      JOURNEY_MS,
+    )
+    test(
+      'its verification fails: the task stays where it is, the repair is offered, and the clarification comes after it',
+      async () => {
+        const w = await lost('clarify', wrongWork, secondWork)
+        const { j } = w
+        await j.request()
+        expect(await j.drive()).toMatchObject({
+          state: 'blocked',
+          currentWorkItemRef: 'verify-change',
+          blockReason: expect.stringContaining('候选校验未通过'),
+        })
+        expect(await since(w)).toEqual(['implement-change', 'verify-change'])
+        await j.startRepair()
+        await clarifiedLast(w)
+      },
+      JOURNEY_MS,
+    )
+    test(
+      'its verification fails, and the clarification is asked for once more: it has its turn at once',
+      async () => {
+        const w = await lost('clarify', wrongWork)
+        const { j } = w
+        await j.request()
+        expect(await j.drive()).toMatchObject({
+          state: 'blocked',
+          currentWorkItemRef: 'verify-change',
+        })
+        await j.clarify()
+        expect(await j.drive()).toMatchObject({ state: 'waiting', blockReason: null })
+        expect(await since(w)).toEqual(['implement-change', 'verify-change', 'design-and-clarify'])
+      },
+      JOURNEY_MS,
+    )
+    for (const { ask, asked, after } of [
+      { ask: 'clarify', asked: 'clarification', after: ['design-and-clarify'] },
+      // It asks for what comes next anyway.
+      { ask: 'verifyAgain', asked: 'verification', after: [] },
+    ] as const)
+      test(
+        `its tool crashes: the older ${asked} does not let the task go on over that, and the work starts again`,
+        async () => {
+          const w = await lost(ask, () => crash(), secondWork)
+          const { j } = w
+          await j.request()
+          expect(await j.drive()).toMatchObject({
+            state: 'blocked',
+            currentWorkItemRef: 'implement-change',
+          })
+          expect(await since(w)).toEqual(['implement-change'])
+          await j.resume()
+          expect(await j.drive()).toMatchObject({ state: 'waiting', blockReason: null })
+          expect(await since(w)).toEqual([...PUBLISHED, ...after])
+          await published(w, 'a colleague helps')
+        },
+        JOURNEY_MS,
+      )
+    test(
+      'an older request for a verification verifies the new work, and the commit has the words of that work',
+      async () => {
+        const w = await lost('verifyAgain', async (call) => {
+          await secondWork(call)
+          return { report: wholeReport('第三轮') }
+        })
+        await w.j.request()
+        expect(await w.j.drive()).toMatchObject({ state: 'waiting', blockReason: null })
+        expect(await since(w)).toEqual(PUBLISHED)
+        expect(await w.commits()).toEqual([
+          'aw: feat: 第三轮',
+          'a colleague helps',
+          'aw: feat: 第一轮',
+        ])
+      },
+      JOURNEY_MS,
+    )
+  })
   test(
-    'any other stop is still resumed by a request that waited',
+    'any other stop is still resumed by a request that came while the work was under way',
     async () => {
       const w: MergeRequestJourney = await onCodeHost(
         turns(firstWork, async () => {

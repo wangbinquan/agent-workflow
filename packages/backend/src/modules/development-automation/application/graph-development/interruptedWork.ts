@@ -54,13 +54,23 @@ const nothingWaits = ({ record, value }: ReturnType<typeof graphContext>) =>
 
 /** A look decides what comes next, so nobody works any more on a comment that was taken up before it. Without it in the
  * ledger the next step finds it in the merge request like a new one, and it is repaired on the code that is there now. */
-function collectAgain(
+function commentsAfterLook(
   record: ContextRecord,
   ledger: z.infer<typeof reviewResolutionContextSchema>,
-  rebuilt: boolean,
+  headSha: string,
+  /** The candidate whose publication was under way, when the merge request is on its commit now. */
+  arrived: z.infer<typeof changeCandidateContextSchema> | null,
 ) {
-  // Published already: only the answer is missing. Prepared: the ledger itself brings back what lies in the workspace.
-  if (ledger.publishedHeadSha !== null || (ledger.status === 'prepared' && !rebuilt)) return []
+  // Only the answer is missing.
+  if (ledger.publishedHeadSha !== null) return []
+  if (ledger.status === 'prepared') {
+    // The repair is in the merge request. Somebody can ask for something else before the publication goes on, and the
+    // answer has to find its commit then as well.
+    if (arrived?.baselineSha === ledger.sourceHeadSha)
+      return [withState(record, { ...ledger, publishedHeadSha: headSha })]
+    // The repair lies in the workspace, and the ledger itself brings it back. On another commit nothing would.
+    if (ledger.sourceHeadSha === headSha) return []
+  }
   const threads = ledger.threads.filter((thread) => thread.finalReply !== null)
   if (threads.length === ledger.threads.length) return []
   return [withState(record, { ...ledger, status: 'collected', commitSha: null, threads })]
@@ -101,18 +111,18 @@ export function settleInterruptedWork(json: string, settle: (json: string) => st
   // The workspace holds the code of the merge request then, and nothing else.
   const rebuilt = head.now !== head.before
   const ledger = context('development.review-resolution', reviewResolutionContextSchema)
-  // A publication that goes on there has found its own commit, and answers the comments itself.
-  const again =
-    ledger && !(outcome === 'go-on' && step === 'publish-mr')
-      ? collectAgain(ledger.record, ledger.after, rebuilt)
-      : []
+  const arrived =
+    outcome === 'go-on' && step === 'publish-mr' && candidate?.state.commitSha === head.now
+      ? candidate.state
+      : null
+  const comments = ledger ? commentsAfterLook(ledger.record, ledger.after, head.now, arrived) : []
   const outputJson = JSON.stringify({
     ...output,
     contextPatches: [
       ...output.contextPatches.filter(
-        (patch) => !again.some(({ contextTypeId }) => contextTypeId === patch.contextTypeId),
+        (patch) => !comments.some(({ contextTypeId }) => contextTypeId === patch.contextTypeId),
       ),
-      ...again,
+      ...comments,
     ],
   })
   const settlement = settlementSchema.parse(

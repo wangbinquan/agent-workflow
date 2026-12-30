@@ -172,9 +172,9 @@ export function createGraphVerificationRepairs(
     // at the pipeline, which it takes again and again, keeps nobody from starting a repair.
     if (
       work.state === 'active' ||
-      verifying ||
-      underWay(facts, 'clarification') ||
-      underWay(facts, 'review')
+      (['verification', 'clarification', 'review'] as const).some(
+        (request) => underWay(facts, request) && !behindTheStop(work, request),
+      )
     )
       return 'busy'
     return moved ?? 'open'
@@ -453,6 +453,17 @@ const waiting = (work: GraphCaseWork, eventTypeIds: readonly string[]) =>
     (event) =>
       eventTypeIds.includes(event.eventTypeId) &&
       (event.state === 'pending' || event.state === 'claimed'),
+  )
+
+/** Whether a request has its turn only after the work that stopped: it is from before the last round began. Anything newer
+ * takes the task on at once. */
+const behindTheStop = (work: GraphCaseWork, request: keyof typeof REQUESTS) =>
+  work.state === 'blocked' &&
+  work.inbox.some(
+    (event) =>
+      event.eventTypeId === `graph-development.${request}-requested` &&
+      event.state === 'pending' &&
+      event.occurredAt <= (work.rounds[0]?.createdAt ?? 0),
   )
 
 /** Newest first. */

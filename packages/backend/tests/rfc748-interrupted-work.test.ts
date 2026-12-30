@@ -1,16 +1,46 @@
-// RFC-748: the two rules that keep a step that news of the merge request pushed aside. The first says what a round of a
-// digital employee remembers; a round that a person asked for remembered the step before it, a second piece of news threw
-// away what the first one had kept, or a step was still remembered long after a look had decided against it, and each of
-// them is caught here. The second says what the graph delivery does with it
-// once the merge request has been looked at, and with changes that wait in its workspace; it catches a step that goes on
-// although the workspace was rebuilt under it, finished work that is forgotten, and work that disappears without a word.
+// RFC-748: the rules that keep a step that something else would push aside. The first says which request of a person waits
+// for the due step; it catches an older one that leaves the work for a later one half done. The second says what a round
+// of a digital employee remembers; a round that a person asked for remembered the step before it, a second piece of news
+// threw away what the first one had kept, or a step was still remembered long after a look had decided against it, and
+// each of them is caught here. The third says what the graph delivery does with it once the merge request has been looked
+// at, and with changes that wait in its workspace; it catches a step that goes on although the workspace was rebuilt under
+// it, finished work that is forgotten, and work that disappears without a word.
 // The journeys are in rfc748-news-and-work.test.ts and rfc748-finished-work.test.ts.
 import { describe, expect, test } from 'bun:test'
 import {
   interruptedGraphWork,
   type InterruptedGraphWork,
 } from '@/modules/development-automation/domain/graph-development/interruptedWork'
-import { interruptedWorkItem } from '@/modules/digital-employee/domain/interruptedWork'
+import {
+  comesAfterDueWork,
+  interruptedWorkItem,
+} from '@/modules/digital-employee/domain/interruptedWork'
+
+describe('whether a request of a person waits for the step that is due', () => {
+  /** The round that another request had started began at 20, and its next step is due. */
+  const waits = (askedAt: number, change: Partial<Parameters<typeof comesAfterDueWork>[0]> = {}) =>
+    comesAfterDueWork({
+      due: 'check',
+      starting: 'clarify',
+      askedAt,
+      requestBeganAt: 20,
+      ...change,
+    })
+
+  test('it takes the place of what was under way when it was made', () => {
+    expect(waits(21)).toBe(false)
+    // The first steps of a task: nobody has asked for anything yet.
+    expect(waits(10, { requestBeganAt: null })).toBe(false)
+  })
+  test('what another request has started since comes first', () => {
+    expect(waits(10)).toBe(true)
+    expect(waits(20)).toBe(true)
+  })
+  test('it does not wait when nothing is due, or when it asks for the due step itself', () => {
+    expect(waits(10, { due: null })).toBe(false)
+    expect(waits(10, { starting: 'check' })).toBe(false)
+  })
+})
 
 describe('what a round remembers of the step that was due', () => {
   const news = { workItemRef: 'look', preemptsContinuation: true }

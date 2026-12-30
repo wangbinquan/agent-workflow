@@ -249,16 +249,17 @@ describeEachProvider('RFC-396 durable Case work requests', (harness) => {
     expect((await caseRow()).revision).toBe(answered.revision)
   }, 30_000)
 
-  // RFC-748: whether a failed verification can go back to the implementing tool is said by the Case. Its time limit shows
-  // in the block reason only after the next attempt to go on, and an accepted request is at first just an entry in its
-  // inbox, so both have to be readable before.
-  test('the work of a Case names its time limit, its own limits, what waits for it and what runs', async () => {
-    const { runtime, caseRow, request } = await blockedCase()
+  // RFC-748: whether a failed verification can go back to the implementing tool is said by the Case, and one reason to stop
+  // rules it out. Its time limit shows in that reason only after the next attempt to go on, and an accepted request is at
+  // first just an entry in its inbox, so both have to be readable before.
+  test('the work of a Case names why it stopped, its time limit, its own limits, what waits for it and what runs', async () => {
+    const { runtime, caseRow, inboxRows, request } = await blockedCase()
     const { id, createdAt } = await caseRow()
     const intake = intakeFor((caseId) => runtime.queries.getCase(caseId))
     const stopped = await intake.work(id)
     expect(stopped).toMatchObject({
       state: 'blocked',
+      blockReason: 'verification failed',
       expiresAt: createdAt + 30 * 24 * 60 * 60 * 1000,
       limited: false,
     })
@@ -266,19 +267,22 @@ describeEachProvider('RFC-396 durable Case work requests', (harness) => {
       'graph-development.design-context',
     )
     const receipt = await request()
-    const waiting = { eventTypeId: 'graph-development.clarification-requested', state: 'pending' }
     expect((await intake.work(id)).inbox.map((entry) => entry.eventId)).not.toContain(
       receipt.eventId,
     )
     expect(await runtime.worker.pumpOneDelivery()).toBe(true)
-    expect((await intake.work(id)).inbox).toContainEqual({ ...waiting, eventId: receipt.eventId })
+    const { occurredAt } = (await inboxRows()).find((row) => row.eventId === receipt.eventId)!
+    const waiting = {
+      eventId: receipt.eventId,
+      eventTypeId: 'graph-development.clarification-requested',
+      state: 'pending',
+      occurredAt,
+    }
+    expect((await intake.work(id)).inbox).toContainEqual(waiting)
     const round = await runtime.worker.planOneReaction()
     const running = await intake.work(id)
-    expect(running.inbox).toContainEqual({
-      ...waiting,
-      eventId: receipt.eventId,
-      state: 'claimed',
-    })
+    expect(running.blockReason).toBeNull()
+    expect(running.inbox).toContainEqual({ ...waiting, state: 'claimed' })
     expect(running.rounds[0]).toMatchObject({
       id: round,
       workItemRef: 'design-and-clarify',

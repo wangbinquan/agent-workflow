@@ -680,6 +680,87 @@ describeEachProvider('RFC-359 W4-D7b —— Digital Employee 运行时案件持�
         .where(eq(employeeCases.id, id)),
     ).toHaveLength(1)
   })
+
+  // RFC-748：一件等着的请求排在后开始的工作之后，靠的就是这个时刻。
+  test('给定几种事件开始的最近一轮是什么时候开始的：别种事件、接着做的一轮与别的案件都不算，没有就是 null', async () => {
+    const store = createRuntimePersistence(harness.db, {
+      processFactChanges: NO_PROCESS_FACT_CHANGES,
+    })
+    const [id, other] = [`case_${ulid()}`, `case_${ulid()}`]
+    await seedCase(store, id)
+    await seedCase(store, other)
+    /** 一轮，由这种事件开始（null 是接着做的），当场做完。 */
+    async function round(caseId: string, eventTypeId: string | null, createdAt: number) {
+      const key = `${caseId}:${createdAt}`
+      const inboxId = eventTypeId === null ? null : `inbox:${key}`
+      if (eventTypeId !== null)
+        await store.acceptDelivery(
+          caseId,
+          `inbox:${key}`,
+          {
+            deliveryId: `delivery:${key}`,
+            subscriptionId: 'sub-1',
+            eventId: `event:${key}`,
+            eventTypeRef: { id: eventTypeId, revision: 1 },
+            sourceRef: { id: 'source', revision: 1 },
+            subject: { typeId: 'test.subject', subjectRef: `subject:${caseId}` },
+            deliveryClass: 'default',
+            occurredAt: createdAt,
+            summary: 'hello',
+            payloadArtifactRef: null,
+          },
+          5,
+          createdAt,
+        )
+      expect(
+        await store.createRound({
+          round: {
+            id: `round:${key}`,
+            caseId,
+            caseRevision: 1,
+            inboxId,
+            employeeRef: { id: 'employee-1', revision: 1 },
+            ruleId: 'rule-1',
+            workItemRef: 'analyze-implement',
+            workContractRef: { contractId: 'development.implement-change', version: 1 },
+            toolRef: null,
+            executionPolicyRevision: 1,
+            inputContextRefsJson: '[]',
+            planJson: '{}',
+            state: 'planned',
+            executionRef: null,
+            outputJson: null,
+            attemptOrdinal: 0,
+            createdAt,
+            updatedAt: createdAt,
+            settledAt: null,
+          },
+          plan: {} as never,
+          inboxId,
+          expectedCaseRevision: (await store.getCase(caseId))!.revision,
+          launchOutbox: null,
+          reactionDispatch: null,
+        }),
+      ).toBe(true)
+      await store.settleRound({
+        roundId: `round:${key}`,
+        state: 'completed',
+        outputJson: '{}',
+        nextCaseState: 'waiting',
+        nextWorkItemRef: null,
+        now: createdAt,
+      })
+    }
+    expect(await store.lastRoundBeganAt(id, ['asked'])).toBeNull()
+    await round(id, 'asked', NOW + 1)
+    await round(id, 'asked-too', NOW + 2)
+    await round(id, 'news', NOW + 3)
+    await round(id, null, NOW + 4)
+    await round(other, 'asked', NOW + 5)
+    expect(await store.lastRoundBeganAt(id, ['asked'])).toBe(NOW + 1)
+    expect(await store.lastRoundBeganAt(id, ['asked', 'asked-too'])).toBe(NOW + 2)
+    expect(await store.lastRoundBeganAt(id, ['never'])).toBeNull()
+  })
 })
 
 test('源码锁：运行时案件存储不再有 provider 专属文件', () => {

@@ -29,6 +29,8 @@ export interface GraphCaseWork {
     readonly eventId: string
     readonly eventTypeId: string
     readonly state: string
+    /** When somebody asked for it, or when it happened. */
+    readonly occurredAt: number
   }[]
   /** Newest first, a running one included. */
   readonly rounds: readonly {

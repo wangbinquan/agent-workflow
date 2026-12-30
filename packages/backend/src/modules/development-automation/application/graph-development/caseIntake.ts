@@ -34,6 +34,7 @@ const projectionSchema = z
           eventId: z.string(),
           eventTypeRef: z.object({ id: z.string() }).passthrough(),
           state: z.string(),
+          occurredAt: z.number(),
         })
         .passthrough(),
     ),
@@ -108,6 +109,7 @@ export function createGraphCaseIntake(input: {
           eventId: entry.eventId,
           eventTypeId: entry.eventTypeRef.id,
           state: entry.state,
+          occurredAt: entry.occurredAt,
         })),
         rounds: value.rounds.map(({ id, workItemRef, state, createdAt }) => ({
           id,

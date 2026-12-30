@@ -350,6 +350,8 @@ interface Case {
   readonly modern: Expectation
   /** The frozen list / revision (development@11, graph-development@2): the pre-fix result. */
   readonly frozen: Expectation
+  /** graph-development@3 where RFC-748 goes further. */
+  readonly graph?: Expectation
 }
 
 const replyPendingMr = (threads: readonly Thread[] = NO_NEW, mergeableState?: 'conflict') =>
@@ -466,12 +468,13 @@ const B2: readonly Case[] = [
     frozen: next('evaluate-ready'),
   },
   {
-    name: 'commit pending, head moved × lifecycle update → no follow-up, original fallback',
+    name: 'commit pending, head moved × lifecycle update → no follow-up, original fallback; a graph takes the comment up again',
     workItemRef: 'observe-mr',
     trigger: 'development.lifecycle-updated',
     contexts: () => [movedMr(), ledger('commit-pending')],
     modern: next('evaluate-ready'),
     frozen: next('evaluate-ready'),
+    graph: next('classify-feedback'),
   },
   {
     name: 'commit pending, head moved × review update with new feedback → collect it',
@@ -884,7 +887,7 @@ describe('RFC-628 C1 graph-development@3 shares the same care settlement', () =>
   for (const [group, cases] of groups) {
     describe(group, () => {
       for (const item of cases) {
-        test(item.name, () => run(GRAPH_NEW, item, item.modern))
+        test(item.name, () => run(GRAPH_NEW, item, item.graph ?? item.modern))
       }
     })
   }

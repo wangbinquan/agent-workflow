@@ -12,7 +12,7 @@ import type { GraphDesignArtifacts } from '../ports/graphDesignArtifacts'
 import type { GraphDesignStore } from '../ports/graphDesignStore'
 import type { GraphVerificationWorkspace, createGraphVerification } from './verification'
 import type { GraphEmployeeContext } from './employeeCodec'
-import { GraphReactionPlanSchema, graphWork, requestedVerification } from './reactionMaterial'
+import { GraphReactionPlanSchema, graphWork } from './reactionMaterial'
 import { completedVerifications } from './verificationRecords'
 
 interface GraphDeliveryInput {
@@ -186,14 +186,9 @@ export function createGraphPlatformWorkItems(deps: {
                 published: publishedContext(plan.inputEnvelopeJson),
               })) ?? workspace)
             : workspace
-        const requested = await requestedVerification(plan, work.designId, deps)
+        // The implementation that finished last lies in the workspace, also when somebody had asked for this verification
+        // before that one began.
         const checked = await deps.verification.run({
-          ...(requested
-            ? {
-                implementationRoundRef: requested.implementationRoundRef,
-                expectedBasisDigest: requested.basisDigest,
-              }
-            : {}),
           designId: work.designId,
           roundRef: plan.roundRef,
           workspace: verificationWorkspace,

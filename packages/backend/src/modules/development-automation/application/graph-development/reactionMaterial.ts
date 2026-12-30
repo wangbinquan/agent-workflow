@@ -150,37 +150,3 @@ export async function graphReactionMaterial(
     throw new Error('graph-explicit-work-request-missing')
   return { work, document, request, basis, implementation }
 }
-
-/** Explicit user rechecks use the exact acknowledged implementation.
- * Automatic verification and the v1 request format have no such record. */
-export async function requestedVerification(
-  plan: GraphReactionPlan,
-  id: string,
-  deps: { store: GraphDesignStore; artifacts: GraphDesignArtifacts },
-) {
-  const event = triggerOf(plan)
-  if (!event.payloadArtifactRef) return null
-  for (const row of await deps.store.records(id)) {
-    if (row.kind !== 'verification-request' || !['prepared', 'accepted'].includes(row.status))
-      continue
-    const receipt = JSON.parse(row.payloadJson) as {
-      eventId?: string
-      payload: GraphArtifactReference
-    }
-    if (
-      receipt.payload.artifactRef !== event.payloadArtifactRef ||
-      (receipt.eventId && receipt.eventId !== event.eventId)
-    )
-      continue
-    const body = await deps.artifacts.read(receipt.payload, 'request.json')
-    if (!body) throw new Error('graph-request-material-missing')
-    return z
-      .object({
-        designId: z.literal(id),
-        basisDigest: z.string(),
-        implementationRoundRef: z.string(),
-      })
-      .parse(JSON.parse(body))
-  }
-  return null
-}

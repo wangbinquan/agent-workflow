@@ -8,7 +8,7 @@
 import { describe, expect, test } from 'bun:test'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
@@ -391,6 +391,12 @@ describeEachProvider('RFC-748 news of the merge request during a piece of work',
   // What the first round did went with the old workspace. Without a second one the reviewer hears “we have it” and no more.
   const REPAIRED = 'aw: fix: 按检视意见改标题'
   const repair = answering('src/labels.js', BOTH_NAMES)
+  /** The same tool on code that has the repair already: there is nothing to commit. */
+  const repairInPlace: Tool = async (call) => {
+    const { report } = (await repair(call)) as { report: Record<string, unknown> }
+    const { commitMessage: _commitMessage, ...answer } = report
+    return { report: answer }
+  }
   /** The comment is there, and `first` is what the tool does with it before anybody pushes. */
   async function commented(first: Tool = repair, later: Tool = repair) {
     const starts: string[][] = []
@@ -400,7 +406,7 @@ describeEachProvider('RFC-748 news of the merge request during a piece of work',
         starts.push(call.files())
         return work(call)
       }
-    const w = await onCodeHost(turns(firstWork), {
+    const w = await onCodeHost(turns(firstWork, secondWork), {
       'repair-feedback': turns(starting(first), starting(later), starting(later)),
     })
     await w.publish()
@@ -416,6 +422,88 @@ describeEachProvider('RFC-748 news of the merge request during a piece of work',
     expect(await w.answers('title')).toHaveLength(1)
     expect(await w.j.repair()).toBeNull()
   }
+
+  describe('the repair of a comment was pushed, and only the news about it says so', () => {
+    // The look finds its own commit, and nobody goes back to the publication. The reviewer read “we have it” for good.
+    for (const { ask, asked } of [
+      { ask: 'request', asked: 'an implementation' },
+      { ask: 'clarify', asked: 'a clarification' },
+      { ask: 'reviewAgain', asked: 'a review' },
+    ] as const)
+      test(
+        `${asked} takes the place of its publication: the comment gets one answer, and is not repaired again`,
+        async () => {
+          const { w, j, starts } = await commented()
+          await j.drive(j.next('publish-mr'))
+          await pushedUnheard(w, 'the code host did not answer')
+          const repaired = await w.head()
+          await w.tell('lifecycle')
+          await j[ask]()
+          expect(await j.drive()).toMatchObject({ state: 'waiting', blockReason: null })
+          // With the next publication, or else with the next news.
+          await mainMoved(w)
+          expect(await j.drive()).toMatchObject({ state: 'waiting', blockReason: null })
+          expect(await w.commits()).toEqual([
+            ...(ask === 'request' ? ['aw: feat: 第二轮'] : []),
+            REPAIRED,
+            'aw: feat: 第一轮',
+          ])
+          expect(await w.answers('title', 'received')).toHaveLength(1)
+          expect(await w.answers('title')).toEqual([expect.stringContaining(repaired.slice(0, 12))])
+          expect(starts).toHaveLength(1)
+        },
+        JOURNEY_MS,
+      )
+    test(
+      'a clarification was asked for before the news came: the tool finds its repair in place, and the comment gets one answer',
+      async () => {
+        const { w, j, starts } = await commented(repair, repairInPlace)
+        await j.drive(j.next('publish-mr'))
+        await pushedUnheard(w, 'the code host did not answer')
+        await j.clarify()
+        expect(await j.drive()).toMatchObject({ state: 'waiting', blockReason: null })
+        await w.tell('lifecycle')
+        await answeredOnce(w)
+        expect(starts).toHaveLength(2)
+      },
+      JOURNEY_MS,
+    )
+    test(
+      'the version before had left it without an answer: it is taken up again, and the publication of something else does not count as its answer',
+      async () => {
+        const { w, j, starts } = await commented(repair, repairInPlace)
+        await j.drive(j.next('publish-mr'))
+        await pushedUnheard(w, 'the code host did not answer')
+        await w.tell('lifecycle')
+        await j.clarify()
+        expect(await j.drive()).toMatchObject({ state: 'waiting', blockReason: null })
+        const { employeeContextRecords } = tablesOf(harness.db)
+        const ledger = (await j.contextState<Record<string, unknown>>(
+          'development.review-resolution',
+        ))!
+        expect(ledger).toMatchObject({ status: 'prepared', publishedHeadSha: await w.head() })
+        await harness.db
+          .update(employeeContextRecords)
+          .set({ stateJson: JSON.stringify({ ...ledger, publishedHeadSha: null }) })
+          .where(
+            and(
+              eq(employeeContextRecords.caseId, j.caseId),
+              eq(employeeContextRecords.typeId, 'development.review-resolution'),
+            ),
+          )
+        await j.request()
+        await j.drive(j.next('publish-mr'))
+        await pushedUnheard(w, 'the code host did not answer')
+        await w.tell('lifecycle')
+        await j.resume()
+        expect(await j.drive()).toMatchObject({ state: 'waiting', blockReason: null })
+        expect(starts).toHaveLength(2)
+        expect(await w.answers('title', 'received')).toHaveLength(1)
+        expect(await w.answers('title')).toHaveLength(1)
+      },
+      JOURNEY_MS,
+    )
+  })
 
   describe('a colleague pushed while a comment was being repaired', () => {
     for (const { step, rounds } of [
@@ -535,6 +623,21 @@ describeEachProvider('RFC-748 news of the merge request during a piece of work',
         },
         JOURNEY_MS,
       )
+    test(
+      'and a clarification took the place of the push: the answer comes with the repair, not before it',
+      async () => {
+        const { w, j, starts } = await commented()
+        await j.drive(j.next('publish-mr'))
+        await mainMoved(w)
+        await j.clarify()
+        expect(await j.drive()).toMatchObject({ state: 'waiting', blockReason: null })
+        expect(await w.answers('title')).toEqual([])
+        await mainMoved(w)
+        await answeredOnce(w)
+        expect(starts).toHaveLength(1)
+      },
+      JOURNEY_MS,
+    )
     test(
       'and its tool had crashed: it is repaired and answered once',
       async () => {

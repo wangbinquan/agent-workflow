@@ -62,7 +62,7 @@ import {
   type ReactionRetryFeedbackRef,
   type ReactionRetryFeedbackV1,
 } from '../domain/reactionExecutionRequest'
-import { interruptedWorkItem, type RoundBefore } from '../domain/interruptedWork'
+import { comesAfterDueWork, interruptedWorkItem, type RoundBefore } from '../domain/interruptedWork'
 import {
   attemptModeForOrdinal,
   dispatchRetrySchedule,
@@ -93,6 +93,7 @@ import {
   reactionExecutionPlanSchema,
   runtimeDigest,
   validateRepositoryBranchOption,
+  type CaseInboxRecord,
   type EmployeeCaseRecord,
   type EmployeeContextRecord,
   type ReactionExecutionPlan,
@@ -3010,17 +3011,19 @@ export class DigitalEmployeeRuntimeService {
           ?.stopHasToBeRead?.(caseRecord.blockReason ?? '')
           ? ((await this.#store.latestRound(caseRecord.id))?.settledAt ?? 0)
           : 0
+        const asked = (await this.#store.listInbox(caseRecord.id)).filter(
+          (item) =>
+            item.state === 'pending' &&
+            resuming.has(item.eventTypeRef.id) &&
+            item.occurredAt > stopped,
+        )
+        const later = await this.#requestsAfterDueWork(caseRecord, descriptor, asked)
         // Any such request resumes the Case, not only the first in line: an event of a higher rank (the merge request
         // moved) resumes nothing by itself and would hold the accepted request back for good. The Case then takes the
         // entries in their order. A Case past its budget is blocked again by the next plan, so it stays blocked.
         if (
           caseRecord.blockReason !== CASE_BUDGET_EXHAUSTED &&
-          (await this.#store.listInbox(caseRecord.id)).some(
-            (item) =>
-              item.state === 'pending' &&
-              resuming.has(item.eventTypeRef.id) &&
-              item.occurredAt > stopped,
-          )
+          asked.some((item) => !later.has(item.id))
         ) {
           await this.#store.resumeCase(caseRecord.id, this.#now())
           break
@@ -3083,13 +3086,16 @@ export class DigitalEmployeeRuntimeService {
         if (caseRecord.currentWorkItemRef !== null && continuationItem === null) {
           throw new Error(`case points to missing work item: ${caseRecord.currentWorkItemRef}`)
         }
+        const later = await this.#requestsAfterDueWork(caseRecord, descriptor, pending)
         // Only an entry whose rule says so interrupts a continuation, and it does so from any place in the line. A timer of
         // a higher rank waits for the continuation; were it to hold the entries behind it back as well, an accepted request
         // would resume a blocked Case again and again and never be served.
         const inbox =
           continuationItem === null
             ? pending[0]
-            : pending.find((item) => ruleOf(item)?.preemptsContinuation === true)
+            : pending.find(
+                (item) => ruleOf(item)?.preemptsContinuation === true && !later.has(item.id),
+              )
         const selectedContinuation = inbox === undefined ? continuationItem : null
         const rule = inbox === undefined ? null : (ruleOf(inbox) ?? null)
         if (selectedContinuation === null && inbox === undefined) continue
@@ -3433,6 +3439,33 @@ export class DigitalEmployeeRuntimeService {
       }
     }
     return null
+  }
+
+  /** The waiting requests that have their turn after the due work. They neither take its place nor resume it when it has
+   * stopped: why it stopped would be gone before anybody had read it. */
+  async #requestsAfterDueWork(
+    caseRecord: EmployeeCaseRecord,
+    descriptor: EmployeeTypePackageDescriptor,
+    pending: readonly CaseInboxRecord[],
+  ): Promise<ReadonlySet<string>> {
+    const due = caseRecord.currentWorkItemRef
+    const requests = descriptor.reactionRules.filter((rule) => rule.resumesBlocked === true)
+    const asked = pending.flatMap((item) => {
+      const rule = requests.find(({ eventTypeId }) => eventTypeId === item.eventTypeRef.id)
+      return rule === undefined ? [] : [{ item, starting: rule.workItemRef }]
+    })
+    if (due === null || asked.length === 0) return new Set()
+    const requestBeganAt = await this.#store.lastRoundBeganAt(
+      caseRecord.id,
+      requests.map(({ eventTypeId }) => eventTypeId),
+    )
+    return new Set(
+      asked
+        .filter(({ item, starting }) =>
+          comesAfterDueWork({ due, starting, askedAt: item.occurredAt, requestBeganAt }),
+        )
+        .map(({ item }) => item.id),
+    )
   }
 
   /** The round planned last, and what it remembered. A plan of an earlier version says nothing. */
