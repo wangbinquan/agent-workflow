@@ -21,34 +21,68 @@ export interface MemoryGroupedByScope {
   global: MemorySummary[]
 }
 
+interface MemoryLabel {
+  i18nKey: string
+  params: Record<string, string>
+}
+
 /**
  * Translation lookup tag for a candidate's distillAction label.
  *
- * We return the i18n key (the *consumer* runs `t(key, { id })`) rather than
+ * We return the i18n key (the *consumer* runs `t(key, params)`) rather than
  * the localized string so the helper stays pure / JSDOM-test-friendly.
+ *
+ * Without a reference the label says so in words: a candidate from before the
+ * reference was stored has none, and neither has one whose model named no
+ * memory that it had been shown.
  */
 export function promoteActionToLabel(
   action: DistillAction,
-  referenceMemoryId: string | null,
-): { i18nKey: string; params: Record<string, string> } {
+  referenceMemoryId: string | null | undefined,
+): MemoryLabel {
+  const labelOf = (named: string, unnamed: string): MemoryLabel =>
+    referenceMemoryId == null
+      ? { i18nKey: unnamed, params: {} }
+      : { i18nKey: named, params: { id: referenceMemoryId } }
   switch (action) {
     case 'new':
       return { i18nKey: 'memory.distillAction.new', params: {} }
     case 'update_of':
-      return {
-        i18nKey: 'memory.distillAction.updateOf',
-        params: { id: referenceMemoryId ?? '?' },
-      }
+      return labelOf('memory.distillAction.updateOf', 'memory.distillAction.updateOfUnknown')
     case 'duplicate_of':
-      return {
-        i18nKey: 'memory.distillAction.duplicateOf',
-        params: { id: referenceMemoryId ?? '?' },
-      }
+      return labelOf('memory.distillAction.duplicateOf', 'memory.distillAction.duplicateOfUnknown')
     case 'conflict_with':
-      return {
-        i18nKey: 'memory.distillAction.conflictWith',
-        params: { id: referenceMemoryId ?? '?' },
-      }
+      return labelOf(
+        'memory.distillAction.conflictWith',
+        'memory.distillAction.conflictWithUnknown',
+      )
+  }
+}
+
+/** Why a candidate cannot take the place of an existing memory. */
+export type ReplacementObstacle = 'other-scope' | 'archived' | 'superseded' | 'fused' | 'not-in-use'
+
+/**
+ * The same conditions as the server's (`supersede-target-not-approved`,
+ * `supersede-scope-mismatch`), told apart so that the page can say why the
+ * button is grey. Null: the candidate can replace it.
+ */
+export function replacementObstacle(
+  existing: Pick<Memory, 'status' | 'scopeType' | 'scopeId'>,
+  candidate: Pick<Memory, 'scopeType' | 'scopeId'>,
+): ReplacementObstacle | null {
+  switch (existing.status) {
+    case 'approved':
+      return existing.scopeType === candidate.scopeType && existing.scopeId === candidate.scopeId
+        ? null
+        : 'other-scope'
+    case 'archived':
+    case 'superseded':
+    case 'fused':
+      return existing.status
+    case 'candidate':
+    case 'rejected':
+      return 'not-in-use'
   }
 }
 

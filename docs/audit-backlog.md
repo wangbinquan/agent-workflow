@@ -3164,12 +3164,12 @@ RFC-060 PR-D 推迟到 PR-D2，至今未落地。
    把它当 `undefined` 一路传给 `onChange`。净效果：清理任意一条孤儿映射后，卡片上的「branch port」标记
    当场全部消失。这一次保存靠 `JSON.stringify` 丢掉 `undefined` + 后端 sparse-patch 语义侥幸没清库，但
    用户接着再动任何一个分支开关，PUT 就会带上一个不含原有声明的新数组，把分支端口声明**永久覆盖掉**。
-2. **记忆表单 repo 档的下拉每一行都是空白。** `MemoryDialogShell.tsx:34-38` 把 `/api/cached-repos` 的行
+2. ✅ **已修（RFC-746 B，2026-12-27）：记忆表单 repo 档的下拉每一行都是空白。** `MemoryDialogShell.tsx:34-38` 把 `/api/cached-repos` 的行
    声明成 `{id,url,localPath}`、`:194-196` 取 `r.url` 当标签；而 RFC-204 早已把明文 `url` 从 wire 上摘掉，
    服务端只回 `urlRedacted`（`packages/shared/src/schemas/cachedRepo.ts:15`、
    `packages/backend/src/services/gitRepoCache.ts:353-359`）。全仓只剩这一个消费方还在读 `url`。
-   用户后果：给 repo 挂记忆时只能靠位置盲选。
-   （2026-12-28 补：仍未修；RFC-743 写明不顺带处理这一条，可以单独改。今天在 `packages/frontend/src/components/memory/MemoryDialogShell.tsx:201`。）
+   用户后果：给 repo 挂记忆时只能靠位置盲选。改读 `urlRedacted`；表单与“对比”框从同一处取名字（`components/memory/useMemoryScopeOptions.ts`），
+   e2e 的 MEM-02 现在按地址选中它。
 3. **`?focus=` 是个空载参数，「在审批队列中打开」实际落在 All Approved。** `routes/memory.tsx:54-61` 只把
    `focus` 透传，全仓**没有任何组件消费 `search.focus`**；且 `CandidatesList.tsx:55` 用 `search={{ focus }}`
    **整体替换**了 search，`tab` 因而回落到默认值。深链既不进审批队列，也不滚动/高亮那条候选。
@@ -6148,14 +6148,11 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
 
 ## RFC-735 记下而没有归处的几件事（2026-12-24 由 RFC-739 归到这里，未处置）
 
-第二次收口对账指出它们只写在 RFC-735 的设计里，没有人接。第一条用户看得见，要先定产品行为；后两条谁动到那里谁一起做：
+第二次收口对账指出它们只写在 RFC-735 的设计里，没有人接。两条都是谁动到那里谁一起做：
 
-1. **记忆审批队列里的“对比”从来不出现。** 按钮只在候选写着它要取代哪一条时才显示（`packages/frontend/src/components/memory/MemoryApprovalQueue.tsx` 的 `supersedesId`），
-   而蒸馏写候选时这一格恒为空（`modules/memory/application/distill/memoryDistiller.ts`、`infrastructure/memoryDistillWorkStore.ts`），到批准那一刻才写。要定的是：蒸馏时就把要取代的那一条
-   记下来，还是把按钮与对比弹窗拿掉。
-2. **`webhook` 这一种启动来源没有人再构造**（`modules/task-execution/public/commands.ts` 的 `ExecutionInvoker`，与 `findByOrigin` 按它查的条件）：事件中心之后任务都以 `event` 起，
+1. **`webhook` 这一种启动来源没有人再构造**（`modules/task-execution/public/commands.ts` 的 `ExecutionInvoker`，与 `findByOrigin` 按它查的条件）：事件中心之后任务都以 `event` 起，
    旧任务的两列照读。归下一次动启动合同的 RFC。
-3. **每个带聚合节点的扇出，为两个只有测试在读的字段多查一次**（`modules/task-execution/application/ports/runSelection.ts` 的 `aggregatorInputs`、`aggregatorInputEvidence`）。
+2. **每个带聚合节点的扇出，为两个只有测试在读的字段多查一次**（`modules/task-execution/application/ports/runSelection.ts` 的 `aggregatorInputs`、`aggregatorInputEvidence`）。
    冻结的预言里也写着这两个字段，去掉时比较的范围要一起收。归下一次动扇出读取的 RFC。
 
 **结构上的余项**，没有一样影响行为，所以不另立 RFC：谁改到那个文件，谁把那一处一起收掉。

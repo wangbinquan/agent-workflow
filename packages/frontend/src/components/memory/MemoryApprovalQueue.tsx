@@ -1,14 +1,13 @@
 // RFC-041/RFC-305 PR4 — row-level permission-gated approval queue.
 //
-// Lists every status='candidate' memory and exposes [Approve] / [Reject]
-// (and [Compare] for conflict_with). Rows expose server-computed `canManage`;
-// action buttons fail closed when it is false.
+// Lists every status='candidate' memory and exposes [Approve] / [Reject], and
+// [Compare] where the distillation named an existing memory. Rows expose
+// server-computed `canManage`; action buttons fail closed when it is false.
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { Memory, MemoryCandidatePromote } from '@agent-workflow/shared'
-import type { ApiError } from '@/api/client'
+import type { Memory } from '@agent-workflow/shared'
 import { api } from '@/api/client'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
@@ -16,6 +15,7 @@ import { FeedbackStack } from '@/components/FeedbackStack'
 import { LoadingState } from '@/components/LoadingState'
 import { MemoryConflictCompareDialog } from './MemoryConflictCompareDialog'
 import { MemoryEditDialog } from './MemoryEditDialog'
+import { usePromoteCandidate } from './usePromoteCandidate'
 import { promoteActionToLabel, sourceKindLabel } from '@/lib/memory'
 
 interface ListResponse {
@@ -24,34 +24,21 @@ interface ListResponse {
 
 export function MemoryApprovalQueue() {
   const { t } = useTranslation()
-  const qc = useQueryClient()
   // `include=body` widens the list rows to full Memory shape so the card can
-  // render bodyMd / sourceKind / sourceEventId / supersedesId inline — without
+  // render bodyMd / sourceKind / sourceEventId / referenceMemoryId inline — without
   // it admins would approve candidates blind. See backend memory/inbound/http/memoryRoutes.ts.
   const candidates = useQuery<ListResponse>({
     queryKey: ['memories', 'candidates'],
     queryFn: ({ signal }) =>
       api.get<ListResponse>('/api/memories', { status: 'candidate', include: 'body' }, signal),
   })
+  const promote = usePromoteCandidate()
 
-  const promote = useMutation<Memory, ApiError, { id: string; body: MemoryCandidatePromote }>({
-    mutationFn: async ({ id, body }) => {
-      const res = await api.post<{ memory: Memory }>(
-        `/api/memories/${encodeURIComponent(id)}/promote`,
-        body,
-      )
-      return res.memory
-    },
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['memories', 'candidates'] })
-      void qc.invalidateQueries({ queryKey: ['memories', 'pending-count'] })
-      void qc.invalidateQueries({ queryKey: ['memories', 'all'] })
-    },
-  })
-
-  const [compareWith, setCompareWith] = useState<{
-    candidate: Memory
-    existingId: string
+  // Ids, not the row that was clicked: the comparison shows the candidate as the
+  // queue has it now.
+  const [comparing, setComparing] = useState<{
+    candidateId: string
+    referenceMemoryId: string
   } | null>(null)
   // RFC-201: clicking Edit mounts its stable loading/error/retry dialog shell
   // immediately; the dialog owns the canonical detail fetch.
@@ -64,90 +51,69 @@ export function MemoryApprovalQueue() {
     }
     return <LoadingState />
   }
+  const { items } = candidates.data
   // The list and badge share the exact server annotation oracle. Visible but
   // non-manageable candidates are not approval work for this actor.
-  const rows = candidates.data.items.filter((memory) => memory.canManage === true)
-  if (rows.length === 0) {
-    return (
-      <>
-        <FeedbackStack variant="section">
+  const rows = items.filter((memory) => memory.canManage === true)
+  const approveError = promote.error !== null && (
+    <div data-testid="memory-approve-error">
+      <ErrorBanner error={promote.error} />
+    </div>
+  )
+
+  return (
+    <>
+      {rows.length === 0 ? (
+        <>
+          <FeedbackStack variant="section">
+            {candidatesError && (
+              <ErrorBanner error={candidates.error} onRetry={() => void candidates.refetch()} />
+            )}
+            {approveError}
+          </FeedbackStack>
+          <EmptyState
+            title={t('memory.emptyStates.candidates')}
+            description={t('memory.emptyStates.candidatesDescription')}
+            data-testid="memory-approval-queue-empty"
+          />
+        </>
+      ) : (
+        <div className="memory-approval-queue" data-testid="memory-approval-queue">
           {candidatesError && (
             <ErrorBanner error={candidates.error} onRetry={() => void candidates.refetch()} />
           )}
-        </FeedbackStack>
-        <EmptyState
-          title={t('memory.emptyStates.candidates')}
-          description={t('memory.emptyStates.candidatesDescription')}
-          data-testid="memory-approval-queue-empty"
-        />
-      </>
-    )
-  }
-
-  return (
-    <div className="memory-approval-queue" data-testid="memory-approval-queue">
-      {candidatesError && (
-        <ErrorBanner error={candidates.error} onRetry={() => void candidates.refetch()} />
-      )}
-      <ul className="memory-approval-queue__list">
-        {rows.map((mem) => (
-          <CandidateCard
-            key={mem.id}
-            candidate={mem}
-            canManage={mem.canManage === true}
-            disabled={promote.isPending}
-            onApprove={() => promote.mutate({ id: mem.id, body: { action: 'approve' } })}
-            onReject={() => promote.mutate({ id: mem.id, body: { action: 'reject' } })}
-            onCompare={(refId) => setCompareWith({ candidate: mem, existingId: refId })}
-            onEdit={mem.canManage === true ? () => setEditingId(mem.id) : undefined}
-          />
-        ))}
-      </ul>
-      {compareWith !== null && (
-        <MemoryConflictCompareDialog
-          open
-          onClose={() => setCompareWith(null)}
-          candidate={compareWith.candidate}
-          existingId={compareWith.existingId}
-          approving={promote.isPending}
-          rejecting={promote.isPending}
-          onApproveSupersede={
-            compareWith.candidate.canManage === true
-              ? () => {
-                  promote.mutate(
-                    {
-                      id: compareWith.candidate.id,
-                      body: {
-                        action: 'approve_and_supersede',
-                        supersedeIds: [compareWith.existingId],
-                      },
-                    },
-                    { onSuccess: () => setCompareWith(null) },
-                  )
+          <ul className="memory-approval-queue__list">
+            {rows.map((mem) => (
+              <CandidateCard
+                key={mem.id}
+                candidate={mem}
+                canManage={mem.canManage === true}
+                disabled={promote.isPending}
+                onApprove={() => promote.mutate({ id: mem.id, body: { action: 'approve' } })}
+                onReject={() => promote.mutate({ id: mem.id, body: { action: 'reject' } })}
+                onCompare={(referenceMemoryId) =>
+                  setComparing({ candidateId: mem.id, referenceMemoryId })
                 }
-              : undefined
-          }
-          onReject={
-            compareWith.candidate.canManage === true
-              ? () => {
-                  promote.mutate(
-                    { id: compareWith.candidate.id, body: { action: 'reject' } },
-                    { onSuccess: () => setCompareWith(null) },
-                  )
-                }
-              : undefined
-          }
-        />
-      )}
-      {promote.error !== null && promote.error !== undefined && (
-        <div data-testid="memory-approve-error">
-          <ErrorBanner error={promote.error} />
+                onEdit={mem.canManage === true ? () => setEditingId(mem.id) : undefined}
+              />
+            ))}
+          </ul>
+          {approveError}
         </div>
+      )}
+      {/* Beside the list, not in it: the last candidate can leave the queue while
+          its dialog is open. */}
+      {comparing !== null && (
+        <MemoryConflictCompareDialog
+          candidate={items.find((memory) => memory.id === comparing.candidateId) ?? null}
+          referenceMemoryId={comparing.referenceMemoryId}
+          onClose={() => setComparing(null)}
+        />
       )}
       {editingId !== null && (
         <MemoryEditDialog open onClose={() => setEditingId(null)} memoryId={editingId} />
       )}
-    </div>
+    </>
   )
 }
 
@@ -157,7 +123,7 @@ interface CandidateCardProps {
   disabled: boolean
   onApprove: () => void
   onReject: () => void
-  onCompare: (refId: string) => void
+  onCompare: (referenceMemoryId: string) => void
   /** RFC-201: present only when the server says this row is manageable. */
   onEdit?: () => void
 }
@@ -174,9 +140,11 @@ function CandidateCard({
   const { t } = useTranslation()
   const label =
     candidate.distillAction !== null
-      ? promoteActionToLabel(candidate.distillAction, candidate.supersedesId)
+      ? promoteActionToLabel(candidate.distillAction, candidate.referenceMemoryId)
       : null
-  const refId = candidate.supersedesId
+  const referenceMemoryId =
+    candidate.distillAction === 'new' ? null : (candidate.referenceMemoryId ?? null)
+  const unnamed = candidate.distillAction !== 'new' && referenceMemoryId === null
   return (
     <li className="memory-candidate-card" data-testid={`memory-candidate-${candidate.id}`}>
       <header className="memory-candidate-card__head">
@@ -189,7 +157,10 @@ function CandidateCard({
         <h3 className="memory-candidate-card__title">{candidate.title}</h3>
         {label !== null && (
           <span
-            className={`memory-candidate-card__action-tag memory-candidate-card__action-tag--${candidate.distillAction}`}
+            className={
+              `memory-candidate-card__action-tag memory-candidate-card__action-tag--${candidate.distillAction}` +
+              (unnamed ? ' memory-candidate-card__action-tag--unnamed' : '')
+            }
           >
             {t(label.i18nKey, label.params)}
           </span>
@@ -228,11 +199,11 @@ function CandidateCard({
             {t('memory.action.edit')}
           </button>
         )}
-        {candidate.distillAction === 'conflict_with' && refId !== null && (
+        {referenceMemoryId !== null && (
           <button
             type="button"
             className="btn btn--sm"
-            onClick={() => onCompare(refId)}
+            onClick={() => onCompare(referenceMemoryId)}
             data-testid={`memory-candidate-${candidate.id}-compare`}
           >
             {t('memory.action.compare')}

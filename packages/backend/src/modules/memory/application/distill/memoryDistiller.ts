@@ -991,6 +991,17 @@ export interface PersistedCandidate {
 }
 
 /**
+ * The existing memory a candidate refers to, if it is one of those its prompt listed. An id the model made up or saw
+ * somewhere else would send whoever reviews the candidate to the wrong memory, or to none.
+ */
+function referenceAmong(shown: readonly ScopeContext[], raw: RawCandidate): string | null {
+  if (typeof raw.referenceMemoryId !== 'string') return null
+  // The prompt prints an id as `[id]`; models copy the brackets, or put the id in backticks.
+  const id = raw.referenceMemoryId.replace(/^[\s`[\]]+|[\s`[\]]+$/g, '')
+  return shown.some((scope) => scope.approved.some((memory) => memory.id === id)) ? id : null
+}
+
+/**
  * Validate one raw candidate and insert as status='candidate'. Returns
  * `null` on validation failure so the caller can log + skip rather than
  * fail the whole batch.
@@ -999,6 +1010,8 @@ export async function validateAndPersistCandidate(
   store: MemoryDistillWorkStore,
   raw: RawCandidate,
   job: MemoryDistillJob,
+  /** The scopes this run's prompt was built from: a candidate can refer to the memories listed there and to no others. */
+  shown: readonly ScopeContext[],
   /**
    * RFC-367 AC-14: the caller needs the rejection reason to decide whether the
    * whole batch was lost (N emitted, 0 persisted → a failed job, not a green
@@ -1015,6 +1028,7 @@ export async function validateAndPersistCandidate(
   ).slice(0, 16)
 
   const id = ulid()
+  const referenceMemoryId = raw.action === 'new' ? null : referenceAmong(shown, raw)
   let memory: Memory
   try {
     memory = MemorySchema.parse({
@@ -1030,6 +1044,7 @@ export async function validateAndPersistCandidate(
       sourceTaskId: job.taskId,
       distillJobId: job.id,
       distillAction: raw.action,
+      referenceMemoryId,
       supersedesId: null,
       supersededById: null,
       approvedByUserId: null,
@@ -1044,6 +1059,14 @@ export async function validateAndPersistCandidate(
     onReject?.(reason)
     return null
   }
+
+  if (memory.distillAction !== 'new' && referenceMemoryId === null)
+    log.warn('candidate names no memory its prompt listed; stored without the reference', {
+      jobId: job.id,
+      memoryId: memory.id,
+      action: memory.distillAction,
+      reference: JSON.stringify(raw.referenceMemoryId ?? null).slice(0, 200),
+    })
 
   await store.insertCandidate({ memory })
   store.events.memory({
@@ -1237,8 +1260,12 @@ export async function runDistill(options: RunDistillOptions): Promise<DistillRes
         const rejections: string[] = []
         const persisted: string[] = []
         for (const raw of parsed.candidates) {
-          const ok = await validateAndPersistCandidate(options.store, raw, options.job, (reason) =>
-            rejections.push(reason),
+          const ok = await validateAndPersistCandidate(
+            options.store,
+            raw,
+            options.job,
+            scopeContexts,
+            (reason) => rejections.push(reason),
           )
           if (ok !== null) persisted.push(ok.memory.id)
         }

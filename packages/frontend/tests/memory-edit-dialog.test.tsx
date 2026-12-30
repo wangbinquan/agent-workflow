@@ -16,6 +16,7 @@ import type { Memory } from '@agent-workflow/shared'
 import { setBaseUrl, setToken } from '../src/stores/auth'
 import { MemoryEditDialog, _planAgainstForTests } from '../src/components/memory/MemoryEditDialog'
 import '../src/i18n'
+import { serveMemories } from './helpers/memoryServer'
 
 function mkMemory(overrides: Partial<Memory> = {}): Memory {
   return {
@@ -236,6 +237,28 @@ describe('MemoryEditDialog — UX', () => {
     expect(screen.getByTestId('memory-form-scope-disabled-reason').textContent).toMatch(
       /awaits approval|待审批/i,
     )
+  })
+
+  // RFC-746 B: when a candidate and an existing memory belong to different scopes, the comparison sends the user here
+  // to move the candidate. The name it gave the other agent has to be found here, also when two agents share one.
+  test('agents of the same name are told apart, as in the comparison', async () => {
+    const server = serveMemories([])
+    server.agents = [
+      { id: '01KDAAAAAAAAAAAAAAAAAAAAAA', name: 'auditor', ownerUserId: null },
+      { id: '01KDBBBBBBBBBBBBBBBBBBBBBB', name: 'auditor', ownerUserId: null },
+    ]
+    wrap(mkMemory({ status: 'candidate', scopeId: '01KDBBBBBBBBBBBBBBBBBBBBBB' }))
+    const target = await screen.findByTestId('memory-form-scope-id')
+    await waitFor(() => expect(target.textContent).toContain('auditor · #BBBBBB'))
+  })
+
+  // The form read `url`, which the server has not sent for a long time: every repository was an empty line.
+  test('a repository is offered by its address', async () => {
+    const server = serveMemories([])
+    server.repos = [{ id: 'repo-1', urlRedacted: 'https://git.test/one.git' }]
+    wrap(mkMemory({ status: 'candidate', scopeType: 'repo', scopeId: 'repo-1' }))
+    const target = await screen.findByTestId('memory-form-scope-id')
+    await waitFor(() => expect(target.textContent).toContain('https://git.test/one.git'))
   })
 
   test('candidate scope change POSTs the dedicated Move command and never smuggles scope into PATCH', async () => {

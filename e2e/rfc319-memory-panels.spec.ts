@@ -60,14 +60,9 @@
 //   packages/backend/src/modules/memory/domain/candidateVisibility.ts  narrowCandidateRows
 //   packages/shared/src/schemas/memory.ts  MemoryCreateRequestSchema
 //
-// **已知缺陷，本文件如实绕开而不锁死**（交付说明里另有汇报）：
-//   `MemoryDialogShell.tsx` 把 `/api/cached-repos` 的行声明成 `{ id, url, localPath }`，
-//   它的 `reposToOptions` 于是取 `r.url` 当标签；但 RFC-204 早已把明文 `url`
-//   从 wire 上摘掉，服务端实际只回 `urlRedacted`（`packages/shared/src/schemas/cachedRepo.ts`、
-//   `source-control/infrastructure/local/repositoryMirrorCache.ts`）。结果是
-//   **repo 档的下拉每一行都是空白**。
-//   本文件在 MEM-02 里按**位置**选中它并用服务端回读校验 scopeId，不去断言它的文案——
-//   断言空白等于把这个 bug 锁进测试。
+// **候选从哪来**：MEM-11 与 MEM-X6 要的蒸馏是真的跑一次（见 `distill`）——后台拉起 stub runtime，
+//   读提示词、收输出、写候选都是产品自己的代码，只有模型的回答是替身给的
+//   （`packages/system-mocks/src/runtime/mode-basic.ts`）。
 //
 // **覆盖边界（如实记，免得后人看到「改了没红」误以为没覆盖）**：
 //   * `MemoryFormFields.tsx` 里 `validateMemoryForm` 的 errTagTooLong /
@@ -78,10 +73,11 @@
 //     一路传到 h2 上、全仓没有任何地方调用它的 `focus()`。没有行为可断言，
 //     MEM-23 改断 `PageSectionNav.tsx` 的焦点交还。
 //   * `MemoryAllList.tsx` 的逐行取消归档错误（`memory-unarchive-error-<id>`）、
-//     `MemoryConflictCompareDialog.tsx` 里现有记忆详情拉失败的重试分支、
 //     以及两个弹窗的 in-flight disabled 态（`MemoryDialogShell.tsx`）——均未覆盖。
+//   * 对比框里不能取代的每一种情形、读不出已有记忆时的重试、候选被别人先处理掉：由
+//     `packages/frontend/tests/memory-conflict-compare-dialog.test.tsx` 与
+//     `memory-approval-queue.test.tsx` 看着，这里只走通能取代的那一条路。
 //   * `MemoryScopedList.tsx` （资源详情页的「记忆」子页签）不在 /memory 这一屏内，不属本文件。
-//   * repo 档下拉的**文案**（见上一节的已知缺陷）刻意不断言。
 
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -89,8 +85,9 @@ import { join } from 'node:path'
 
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
-import { initGitRepo, repoRemoteUrl } from './command'
+import { initGitRepo, repoRemoteUrl, runSqlite } from './command'
 import { startDaemon, type DaemonHandle } from './harness'
+import { liveSqlitePath } from './storage'
 
 // serial：MEM-X7 需要「库里一条记忆都没有」的前提，而其余每条用例都会往库里写。
 // 顺序是这个文件的一部分，别改成 parallel，也别把 MEM-X7 挪到后面去。
@@ -116,6 +113,7 @@ let workflowName = ''
 let repoGroupId = ''
 let repoGroupName = ''
 let cachedRepoId = ''
+let cachedRepoUrl = ''
 const scratch: string[] = []
 let sequence = 0
 
@@ -128,6 +126,8 @@ interface MemoryWire {
   tags: string[]
   status: string
   version: number
+  /** 蒸馏时模型参照的那条；精简列表不带这一格。 */
+  referenceMemoryId?: string | null
   supersedesId: string | null
   supersededById: string | null
 }
@@ -196,6 +196,59 @@ async function memoryByTitle(title: string): Promise<MemoryWire> {
   return hit as MemoryWire
 }
 
+/** 一次蒸馏里模型该写出的一条候选；`about` 是它参照的那条记忆的标题。 */
+interface DistilledCandidate {
+  scopeType: string
+  scopeId: string | null
+  title: string
+  bodyMd: string
+  action: 'new' | 'update_of' | 'duplicate_of' | 'conflict_with'
+  about: string
+}
+
+/**
+ * 真的蒸馏一次，返回跑完的那条任务。任务行与它的反馈由夹具写进库里（写一条反馈会排进一条任务，那一跳由
+ * e2e/task-feedback-distill.spec.ts 看着），其余都照产品的路走。模型该答什么写在反馈正文里；它参照的编号由
+ * 替身照标题到提示词列出的记忆里去找，和真的模型一样。
+ */
+async function distill(
+  candidates: readonly DistilledCandidate[],
+): Promise<{ status: string; userPromptMd: string }> {
+  const tag = String(++sequence).padStart(4, '0')
+  // 26 个字符、只用 Crockford 字母表里的字母，和真的 ULID 同形。
+  const id = (kind: string) => `01RFC746${kind}${tag}`.padEnd(26, '0')
+  const text = (value: string) => `'${value.replace(/'/g, "''")}'`
+  const event = text(`RFC746-DISTILL ${JSON.stringify(candidates)}`)
+  const scope = text(
+    JSON.stringify({ agentIds: [], workflowId: null, repoId: null, includeGlobal: true }),
+  )
+  const now = Date.now()
+  runSqlite(
+    liveSqlitePath(daemon.home),
+    `INSERT INTO task_feedback
+       (id, task_id, author_user_id, body_md, created_at, distilled, distill_job_id)
+       VALUES ('${id('FB')}', '${id('TK')}', NULL, ${event}, ${now}, 1, '${id('JB')}');
+     INSERT INTO memory_distill_jobs
+       (id, debounce_key, source_kind, source_event_id, task_id, scope_resolved_json,
+        status, attempts, next_run_at, created_at)
+       VALUES ('${id('JB')}', 'rfc746:${tag}', 'feedback', '${id('FB')}', '${id('TK')}', ${scope},
+        'pending', 0, ${now}, ${now});`,
+  )
+  const read = async () =>
+    (
+      await api<{ job: { status: string; userPromptMd: string } }>(
+        `/api/memory-distill-jobs/${id('JB')}`,
+      )
+    ).job
+  await expect
+    .poll(async () => (await read()).status, {
+      timeout: 60_000,
+      message: '蒸馏没有跑完 ⇒ 后面要用的候选不会出现',
+    })
+    .toBe('done')
+  return read()
+}
+
 async function openApp(page: Page, path: string): Promise<void> {
   await page.addInitScript(
     ({ baseUrl, token }) => {
@@ -255,7 +308,7 @@ function panelError(page: Page): Locator {
 }
 
 /** 打开 `<Select>` 的 portal 列表并按名字点中一项。 */
-async function chooseScopeTarget(page: Page, dialog: Locator, name: RegExp): Promise<void> {
+async function chooseScopeTarget(page: Page, dialog: Locator, name: string): Promise<void> {
   await dialog.getByRole('combobox', { name: 'Scope target', exact: true }).click()
   const listbox = page.getByRole('listbox', { name: 'Scope target', exact: true })
   await expect(listbox).toBeVisible()
@@ -316,6 +369,7 @@ test.beforeAll(async () => {
   const mirror = mirrors.items.find((row) => row.urlRedacted === repoUrl)
   expect(mirror, `夹具仓没有导入成功: ${JSON.stringify(mirrors.items)}`).toBeTruthy()
   cachedRepoId = (mirror as { id: string }).id
+  cachedRepoUrl = repoUrl
 
   repoGroupName = `rfc319-mem-group-${++sequence}`
   repoGroupId = (
@@ -496,33 +550,33 @@ test('RFC-319 MEM-02: 四个非 global 档都能从下拉选中真实目标，�
 
   interface ScopeCase {
     scopeType: 'agent' | 'workflow' | 'repo_group' | 'repo'
-    /** 下拉里那一项的可辨认文案；repo 档没有可用文案，见文件头的已知缺陷。 */
-    optionName: RegExp | null
+    /** 下拉里那一项的文案。 */
+    optionName: string
     expectedScopeId: () => string
     chipLabel: string
   }
   const cases: ScopeCase[] = [
     {
       scopeType: 'agent',
-      optionName: new RegExp(agentName),
+      optionName: agentName,
       expectedScopeId: () => agentId,
       chipLabel: 'Agent',
     },
     {
       scopeType: 'workflow',
-      optionName: new RegExp(workflowName),
+      optionName: workflowName,
       expectedScopeId: () => workflowId,
       chipLabel: 'Workflow',
     },
     {
       scopeType: 'repo_group',
-      optionName: new RegExp(repoGroupName),
+      optionName: repoGroupName,
       expectedScopeId: () => repoGroupId,
       chipLabel: 'Repo group',
     },
     {
       scopeType: 'repo',
-      optionName: null,
+      optionName: cachedRepoUrl,
       expectedScopeId: () => cachedRepoId,
       chipLabel: 'Repo',
     },
@@ -564,22 +618,7 @@ test('RFC-319 MEM-02: 四个非 global 档都能从下拉选中真实目标，�
       `${scopeCase.scopeType} 档没选目标就能保存 ⇒ 记忆挂在哪儿全凭运气`,
     ).toBeDisabled()
 
-    if (scopeCase.optionName !== null) {
-      await chooseScopeTarget(page, dialog, scopeCase.optionName)
-    } else {
-      // repo 档：下拉行的标签因 `MemoryDialogShell.tsx` 取了 wire 上
-      // 已不存在的 `url` 而全是空白（见文件头）。这里按位置选中唯一那一个镜像，
-      // 并先断言「占位项 + 1 个镜像」以确保 nth(1) 无歧义。
-      await dialog.getByRole('combobox', { name: 'Scope target', exact: true }).click()
-      const listbox = page.getByRole('listbox', { name: 'Scope target', exact: true })
-      await expect(listbox).toBeVisible()
-      await expect(
-        listbox.getByRole('option'),
-        'repo 档下拉的行数与已导入的镜像数对不上 ⇒ 按位置选中的那一行不再确定',
-      ).toHaveCount(2)
-      await listbox.getByRole('option').nth(1).click()
-      await expect(listbox).toHaveCount(0)
-    }
+    await chooseScopeTarget(page, dialog, scopeCase.optionName)
 
     // 选中之后 Save 才放行——这条同时是上面 disabled 断言的负向对照。
     await expect(
@@ -702,7 +741,7 @@ test('RFC-319 MEM-03: 空/超长标题、空/超长正文、非 global 缺目标
   await tagInput.press('Enter')
   await expect(dialog.locator('.chip')).toHaveCount(1)
   await dialog.getByTestId('memory-form-title').fill(okTitle)
-  await chooseScopeTarget(page, dialog, new RegExp(agentName))
+  await chooseScopeTarget(page, dialog, agentName)
   await expect(save, '所有字段都合规了却还是存不下去 ⇒ 上面五条拒绝证明不了针对性').toBeEnabled()
   await save.click()
   await expect(dialog).toHaveCount(0)
@@ -965,31 +1004,21 @@ test('RFC-319 MEM-11: 冲突候选能并排对比，「批准并取代」之后�
   const candidateTitle = `rfc319-mem11-candidate-${++sequence}`
   const candidateBody = 'Never rebase a shared branch; merge origin/main instead.'
   const existingId = await seedMemory('global', null, existingTitle, existingBody, true)
-  const candidateId = await seedMemory('global', null, candidateTitle, candidateBody, false)
-
-  // 冲突标注今天没有真实来路：手工建的行恒置 distillAction / supersedesId 为 null
-  // （`memoryCatalogOperations.ts` 的 createManual），蒸馏产出的候选只带 distillAction，
-  // supersedesId 同样恒为 null（`memoryDistiller.ts`）。所以这里只改写审批队列那一次读的
-  // **标注字段**，让 UI 走进冲突分支；随后的 promote 走真实服务端，四条不变量也在服务端核对。
-  await page.route(
-    (url) =>
-      url.pathname === '/api/memories' &&
-      url.searchParams.get('status') === 'candidate' &&
-      url.searchParams.get('include') === 'body',
-    async (route) => {
-      const response = await route.fetch()
-      const payload = (await response.json()) as {
-        items: Array<{ id: string; distillAction: string | null; supersedesId: string | null }>
-      }
-      for (const item of payload.items) {
-        if (item.id === candidateId) {
-          item.distillAction = 'conflict_with'
-          item.supersedesId = existingId
-        }
-      }
-      await route.fulfill({ response, json: payload })
+  await distill([
+    {
+      scopeType: 'global',
+      scopeId: null,
+      title: candidateTitle,
+      bodyMd: candidateBody,
+      action: 'conflict_with',
+      about: existingTitle,
     },
-  )
+  ])
+  const candidateId = (await memoryByTitle(candidateTitle)).id
+  expect(
+    (await memoryOf(candidateId)).memory.referenceMemoryId,
+    '模型写了它在说哪一条，落库时丢了 ⇒ 人审只知道「和某条冲突」，不知道和哪一条',
+  ).toBe(existingId)
 
   // 前提对照：旧条目此刻确实在「全部已批准」面上。没有这一条，
   // 后面「它消失了」可能只是它本来就没出现过。
@@ -1040,6 +1069,15 @@ test('RFC-319 MEM-11: 冲突候选能并排对比，「批准并取代」之后�
     compare.getByTestId('memory-compare-existing'),
     '左右两栏串了 ⇒ 人审看到的对照关系是反的，取舍必然做反',
   ).not.toContainText(candidateBody)
+  for (const [side, status] of [
+    ['existing', 'Approved'],
+    ['candidate', 'Candidate'],
+  ] as const) {
+    await expect(
+      compare.getByTestId(`memory-compare-${side}`).locator('.memory-row__status'),
+      '没有写出各自的状态 ⇒ 人审看不出哪一条此刻在用',
+    ).toHaveText(status)
+  }
 
   await compare.getByTestId('memory-compare-approve-supersede').click()
   await expect(
@@ -1072,6 +1110,12 @@ test('RFC-319 MEM-11: 冲突候选能并排对比，「批准并取代」之后�
   ).toBe('superseded')
   expect(superseded.memory.supersededById, '旧条目没记下是谁取代了它 ⇒ 反向追溯断了').toBe(
     candidateId,
+  )
+  // 提示词里也换了：再蒸馏一次，给模型看的是新的那条。
+  const { userPromptMd } = await distill([])
+  expect(userPromptMd, '取代之后新条目没有进提示词 ⇒ 等于白批准').toContain(candidateBody)
+  expect(userPromptMd, '被取代的旧条目还在提示词里 ⇒ 两条互相矛盾的规矩一起给了模型').not.toContain(
+    existingBody,
   )
 
   // 用户可见的后果：候选离开审批队列，新条目进入已批准面，旧条目退出。
@@ -1165,12 +1209,8 @@ test('RFC-319 MEM-X6: 五个记忆面板拉取失败时都给错误 + 重试，�
   )
   await api(`/api/memories/${archivedId}/archive`, { method: 'POST' })
 
-  // 蒸馏任务面板在这台 daemon 上**正常态就是空态**（没跑过任何任务），
-  // 所以它的「healthy」就是那句空态文案——这条同时把「错误不许冒充空态」钉死。
-  expect(
-    (await api<{ items: unknown[] }>('/api/memory-distill-jobs')).items,
-    '这台 daemon 上出现了蒸馏任务 ⇒ 蒸馏面板的 healthy 判据（空态文案）失效',
-  ).toHaveLength(0)
+  // 蒸馏任务面板同样要有一条任务可看。
+  await distill([])
 
   // 每个面板一条：`path` 是深链，`prepare` 是进入该面板还需要的那一下点击，
   // `healthy` 是「正常时必须看得见的那个东西」，`matcher` 是这个面板自己那一次读
@@ -1220,9 +1260,9 @@ test('RFC-319 MEM-X6: 五个记忆面板拉取失败时都给错误 + 重试，�
     {
       name: '蒸馏任务',
       path: '/memory?tab=distill-jobs',
-      healthy: (p) =>
-        p.getByTestId('memory-section-panel').getByText('No distill jobs queued', { exact: true }),
+      healthy: (p) => p.getByTestId('memory-distill-jobs'),
       matcher: (url) => url.pathname === '/api/memory-distill-jobs',
+      forbiddenOnError: (p) => p.getByText('No distill jobs queued', { exact: true }),
     },
   ]
 

@@ -124,7 +124,6 @@ const UNDEFINED_CLASS_SNAPSHOT: readonly string[] = [
   'md-preview__truncated',
   'memory-all',
   'memory-all__filter',
-  'memory-compare__preview',
   'memory-row__approved-at',
   'memory-row__id',
   'memory-row__version',

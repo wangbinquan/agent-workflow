@@ -146,7 +146,7 @@ RFC-041 答应过这个功能（proposal G5、US1、US5，plan 的验收项）�
 
 | 错误码                          | 中文                                                       | English                                                                                                                      |
 | ------------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `supersede-target-not-found`    | 要取代的那条记忆已经不在了。可以把候选单独批准，或拒绝它。 | The existing memory no longer exists. Approve the candidate as a separate memory, or reject it.                              |
+| `supersede-target-not-found`    | 要取代的那条记忆已经不在了。可以把候选单独批准，或驳回它。 | The existing memory no longer exists. Approve the candidate as a separate memory, or reject it.                              |
 | `supersede-target-not-approved` | 要取代的那条记忆已不在使用中，不能再取代。                 | The existing memory is no longer in use, so it cannot be replaced.                                                           |
 | `supersede-scope-mismatch`      | 候选与已有记忆的范围不同。先移动候选，或单独批准。         | The candidate and the existing memory are in different scopes. Move the candidate first, or approve it as a separate memory. |
 | `memory-not-candidate`          | 这条候选已经处理过了。                                     | This candidate has already been decided.                                                                                     |

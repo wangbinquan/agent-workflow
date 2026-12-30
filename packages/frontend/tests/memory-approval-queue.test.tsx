@@ -7,14 +7,21 @@
 //    "Admin only" banner.
 // 4. [Approve] POSTs { action: 'approve' } to /promote.
 // 5. [Reject] POSTs { action: 'reject' }.
+// 6. RFC-746 B: [Compare] stands on every candidate whose distillation named an existing memory,
+//    whatever it said about it. The name used to be looked for in `supersedesId`, which no
+//    candidate has: the button never appeared and the label read "Conflicts with ?". The case that
+//    gave a candidate such a `supersedesId` therefore gives it a `referenceMemoryId` now.
+// 7. RFC-746 B: the comparison shows the candidate as the queue has it, and outlives an empty queue.
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { Memory } from '@agent-workflow/shared'
 import { setBaseUrl, setToken } from '../src/stores/auth'
 import { MemoryApprovalQueue } from '../src/components/memory/MemoryApprovalQueue'
-import '../src/i18n'
+import { MEMORY_QUERY_KEYS } from '../src/hooks/useMemoryWs'
+import i18n from '../src/i18n'
+import { memoryRow, serveMemories } from './helpers/memoryServer'
 
 function mkCandidate(overrides: Partial<Memory> = {}): Memory {
   return {
@@ -42,13 +49,14 @@ function mkCandidate(overrides: Partial<Memory> = {}): Memory {
   }
 }
 
-function wrap() {
+function wrap(): QueryClient {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
+  render(
     <QueryClientProvider client={qc}>
       <MemoryApprovalQueue />
     </QueryClientProvider>,
   )
+  return qc
 }
 
 interface FetchCall {
@@ -236,37 +244,15 @@ describe('MemoryApprovalQueue', () => {
   })
 
   test('owner-manageable conflict keeps Compare approve/reject actions enabled', async () => {
-    const candidate = mkCandidate({
-      canManage: true,
-      distillAction: 'conflict_with',
-      supersedesId: 'mem_existing',
-    })
-    const calls = installFetch(({ method, url }) => {
-      if (method === 'GET' && url.includes('/api/memories/mem_existing')) {
-        return new Response(
-          JSON.stringify({
-            memory: mkCandidate({
-              id: 'mem_existing',
-              status: 'approved',
-              distillAction: null,
-              supersedesId: null,
-            }),
-            ancestors: [],
-          }),
-          { status: 200, headers: { 'content-type': 'application/json' } },
-        )
-      }
-      if (method === 'GET') {
-        return new Response(JSON.stringify({ items: [candidate] }), {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        })
-      }
-      return new Response(JSON.stringify({ memory: { ...candidate, status: 'approved' } }), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      })
-    })
+    const server = serveMemories([
+      memoryRow({ id: 'mem_existing' }),
+      mkCandidate({
+        scopeType: 'global',
+        scopeId: null,
+        distillAction: 'conflict_with',
+        referenceMemoryId: 'mem_existing',
+      }),
+    ])
     wrap()
 
     fireEvent.click(await screen.findByTestId('memory-candidate-mem_cand_1-compare'))
@@ -275,12 +261,168 @@ describe('MemoryApprovalQueue', () => {
     expect(screen.getByTestId('memory-compare-reject')).toBeTruthy()
     fireEvent.click(approve)
 
-    await waitFor(() => {
-      const post = calls.find((call) => call.method === 'POST')
-      expect(post?.body).toEqual({
-        action: 'approve_and_supersede',
-        supersedeIds: ['mem_existing'],
-      })
+    await waitFor(() =>
+      expect(server.decisions).toEqual([
+        {
+          id: 'mem_cand_1',
+          body: { action: 'approve_and_supersede', supersedeIds: ['mem_existing'] },
+        },
+      ]),
+    )
+    // Decided: the dialog is closed, and the candidate no longer waits.
+    expect(await screen.findByTestId('memory-approval-queue-empty')).toBeTruthy()
+    await waitFor(() => expect(screen.queryByTestId('memory-conflict-compare-dialog')).toBeNull())
+  })
+})
+
+describe('what a card says of the memory that its candidate was compared with (RFC-746)', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('en-US')
+  })
+
+  test.each([
+    {
+      distillAction: 'update_of',
+      named: 'Updates mem_existing',
+      unnamed: 'Updates an existing memory (not recorded which)',
+    },
+    {
+      distillAction: 'duplicate_of',
+      named: 'Duplicate of mem_existing',
+      unnamed: 'Repeats an existing memory (not recorded which)',
+    },
+    {
+      distillAction: 'conflict_with',
+      named: 'Conflicts with mem_existing',
+      unnamed: 'Conflicts with an existing memory (not recorded which)',
+    },
+  ] as const)(
+    '$distillAction: its id and Compare; without an id a sentence and no button',
+    async ({ distillAction, named, unnamed }) => {
+      serveMemories([
+        mkCandidate({ id: 'mem_named', distillAction, referenceMemoryId: 'mem_existing' }),
+        mkCandidate({ id: 'mem_unnamed', distillAction, referenceMemoryId: null }),
+      ])
+      wrap()
+
+      const card = within(await screen.findByTestId('memory-candidate-mem_named'))
+      expect(card.getByText(named)).toBeTruthy()
+      expect(card.getByTestId('memory-candidate-mem_named-compare')).toBeTruthy()
+
+      const other = within(screen.getByTestId('memory-candidate-mem_unnamed'))
+      // The sentence is longer than a phone is wide: this tag, unlike the short ones, may wrap.
+      expect(other.getByText(unnamed).className).toContain(
+        'memory-candidate-card__action-tag--unnamed',
+      )
+      expect(other.queryByTestId('memory-candidate-mem_unnamed-compare')).toBeNull()
+    },
+  )
+
+  test('a new one was compared with nothing', async () => {
+    serveMemories([mkCandidate({ distillAction: 'new', referenceMemoryId: null })])
+    wrap()
+
+    const card = within(await screen.findByTestId('memory-candidate-mem_cand_1'))
+    expect(card.getByText('New').className).not.toContain('--unnamed')
+    expect(card.queryByTestId('memory-candidate-mem_cand_1-compare')).toBeNull()
+  })
+})
+
+describe('somebody else is quicker while a dialog is open (RFC-746)', () => {
+  const EXISTING = memoryRow({ id: 'mem_existing', bodyMd: 'The text in use' })
+  const CANDIDATE = memoryRow({
+    id: 'mem_candidate',
+    status: 'candidate',
+    distillAction: 'update_of',
+    referenceMemoryId: 'mem_existing',
+    bodyMd: 'The new text',
+  })
+  const OTHER = memoryRow({ id: 'mem_other', status: 'candidate' })
+
+  beforeEach(async () => {
+    await i18n.changeLanguage('en-US')
+  })
+
+  /** What the live message about a memory does (useMemoryWs). */
+  async function newsArrives(qc: QueryClient) {
+    await act(async () => {
+      await qc.invalidateQueries({ queryKey: MEMORY_QUERY_KEYS.candidates })
     })
+  }
+
+  async function openComparison() {
+    fireEvent.click(await screen.findByTestId('memory-candidate-mem_candidate-compare'))
+    const dialog = await screen.findByTestId('memory-conflict-compare-dialog')
+    expect(await within(dialog).findByText('The text in use')).toBeTruthy()
+    return dialog
+  }
+
+  test('an edited candidate is compared as it is now', async () => {
+    const server = serveMemories([EXISTING, CANDIDATE])
+    const qc = wrap()
+    const dialog = await openComparison()
+    server.memories.set('mem_candidate', { ...CANDIDATE, bodyMd: 'Edited meanwhile', version: 2 })
+    await newsArrives(qc)
+
+    expect(await within(dialog).findByText('Edited meanwhile')).toBeTruthy()
+    expect(within(dialog).queryByText('The new text')).toBeNull()
+  })
+
+  test.each([
+    { name: 'others are still waiting', waiting: [OTHER] },
+    { name: 'it was the last one in the queue', waiting: [] },
+  ])('a decided candidate: the dialog stays and says so ($name)', async ({ waiting }) => {
+    const server = serveMemories([EXISTING, CANDIDATE, ...waiting])
+    const qc = wrap()
+    const dialog = await openComparison()
+    server.memories.set('mem_candidate', { ...CANDIDATE, status: 'approved' })
+    await newsArrives(qc)
+
+    expect(await within(dialog).findByText('This candidate has already been decided.')).toBeTruthy()
+    expect(dialog.isConnected).toBe(true)
+    expect(within(dialog).queryByText('The new text')).toBeNull()
+    expect(within(dialog).queryByTestId('memory-compare-reject')).toBeNull()
+    expect(within(dialog).queryByTestId('memory-compare-approve-supersede')).toBeNull()
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByTestId('memory-conflict-compare-dialog')).toBeNull())
+  })
+
+  test('a refusal in the dialog is not told on the page behind it as well', async () => {
+    const server = serveMemories([EXISTING, CANDIDATE])
+    wrap()
+    const dialog = await openComparison()
+    server.refusal = { status: 409, code: 'supersede-target-not-approved' }
+    fireEvent.click(within(dialog).getByTestId('memory-compare-approve-supersede'))
+
+    expect(await within(dialog).findByTestId('memory-compare-error')).toBeTruthy()
+    expect(screen.queryByTestId('memory-approve-error')).toBeNull()
+  })
+
+  test('a refusal on the last card can still be read when the card is gone', async () => {
+    const server = serveMemories([CANDIDATE])
+    wrap()
+    const approve = await screen.findByTestId('memory-candidate-mem_candidate-approve')
+    server.memories.set('mem_candidate', { ...CANDIDATE, status: 'rejected' })
+    server.refusal = { status: 409, code: 'memory-not-candidate' }
+    fireEvent.click(approve)
+
+    expect(await screen.findByTestId('memory-approval-queue-empty')).toBeTruthy()
+    const error = within(screen.getByTestId('memory-approve-error'))
+    expect(error.getByText('This candidate has already been decided.')).toBeTruthy()
+  })
+
+  test('what is being typed into the edit form is not lost with the last card', async () => {
+    const server = serveMemories([CANDIDATE])
+    const qc = wrap()
+    fireEvent.click(await screen.findByTestId('memory-candidate-mem_candidate-edit'))
+    fireEvent.change(await screen.findByTestId('memory-form-title'), {
+      target: { value: 'Half a title' },
+    })
+    server.memories.set('mem_candidate', { ...CANDIDATE, status: 'approved' })
+    await newsArrives(qc)
+
+    expect(await screen.findByTestId('memory-approval-queue-empty')).toBeTruthy()
+    expect(screen.getByTestId<HTMLInputElement>('memory-form-title').value).toBe('Half a title')
   })
 })

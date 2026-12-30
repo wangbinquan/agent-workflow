@@ -499,7 +499,7 @@ async function seedFixtures(): Promise<void> {
                  }),
                )});`,
     // 把两条记忆挂到 JOB_DONE 上，让「产出候选」段有内容（真实链路由 memoryDistiller.ts
-    // 的 validateAndPersistCandidate 写这两列；stub runtime 不会吐 candidates 端口，所以夹具直连）。
+    // 的 validateAndPersistCandidate 写这两列；这里要的是一条已经批准、只记着 supersedes_id 的旧行，所以夹具直连）。
     `UPDATE memories SET distill_job_id = ${sqlText(JOB_DONE)}, distill_action = 'new',
         source_kind = 'feedback', source_event_id = ${sqlText(FEEDBACK_ID)},
         source_task_id = ${sqlText(FEEDBACK_TASK_ID)}
@@ -1013,8 +1013,8 @@ test.describe('队列里有任务之后', () => {
     ).toBeNull()
 
     // ② 真的跑完了一轮。RFC-367 之后这一轮**不再**是 done：e2e 的 stub runtime
-    //    （`packages/system-mocks/`）没有任何模式会发 `<port name="candidates">`
-    //    （见文件末尾的能力说明），而 RFC-367 把「envelope 里没有 candidates 端口」
+    //    （`packages/system-mocks/`）只在事件点名要候选时才发 `<port name="candidates">`
+    //    （见文件末尾的能力说明），这条反馈没有点名；而 RFC-367 把「envelope 里没有 candidates 端口」
     //    从「warn 完照样 markDone」改成了协议失败。
     //
     //    状态机决定了这里**不能**钉死某个瞬时状态：非终态失败会写回 `pending` +
@@ -1230,11 +1230,11 @@ test('MEM-47 daemon 重启：中断在 running 的蒸馏任务被重排回 pendi
 // * **重试后的那一瞬 `pending`** 没有被断言。retryFailedJob 把 next_run_at 设成
 //   now，1Hz 的 worker 会在一秒内认领走；断某一瞬间的状态是在赌 tick 时机。
 //   状态流转改由 WS 的 queued → started → done 序列锁定，那条序列不受轮询时机影响。
-// * **蒸馏候选不是模型真吐出来的**。e2e 的 stub runtime（`packages/system-mocks/`）
-//   没有任何模式会发 `<port name="candidates">`，所以 `memories.distill_job_id`
-//   这条关联由夹具直连落库。真正锁「模型输出 → 候选行」的是后端单测
-//   （`packages/backend/tests/memory-distiller*.test.ts` 一族）。这里锁的是
-//   **候选段的渲染与深链**，不是 distiller 的解析。
+// * **蒸馏候选不是模型真吐出来的**。这个文件里 `memories.distill_job_id` 这条关联由夹具
+//   直连落库，锁的是**候选段的渲染与深链**，不是 distiller 的解析。「模型输出 → 候选行」由后端
+//   单测（`packages/backend/tests/memory-distiller*.test.ts` 一族）与 `rfc319-memory-panels.spec.ts` 的
+//   MEM-11 看着：事件正文带 `RFC746-DISTILL` 时，stub runtime 会发 `<port name="candidates">`
+//   （`packages/system-mocks/src/runtime/mode-basic.ts`）。
 // * **stderr 的 4000 字符截断**（`lib/distill-job-detail.ts` 的
 //   `stderrClipped`）没有覆盖：夹具 stderr 只有三行。后端本来就把它裁到 2KB，
 //   要触发前端这道防线得先绕过后端的裁剪，成本高于收益。

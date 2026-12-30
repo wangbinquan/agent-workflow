@@ -116,6 +116,33 @@ describe('useMemoryWs', () => {
     expect(keys.some((k) => k.includes('mem_arch_77'))).toBe(true)
   })
 
+  // RFC-746 B: the comparison of a candidate with this memory may be open. Without its detail being
+  // read again it would go on offering to replace a memory that is already replaced.
+  test('memory.superseded reads the old memory again, and the lists', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <Probe />
+      </QueryClientProvider>,
+    )
+    await new Promise((r) => setTimeout(r, 0))
+    const sock = MockSocket.instances[MockSocket.instances.length - 1]!
+    act(() => {
+      sock.fireOpen()
+    })
+    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries')
+    act(() => {
+      sock.fireMessage({ type: 'memory.superseded', oldId: 'mem_old', newId: 'mem_new' })
+    })
+    for (const queryKey of [
+      ['memories', 'detail', 'mem_old'],
+      ['memories', 'candidates'],
+      ['memories', 'all'],
+    ]) {
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey })
+    }
+  })
+
   test('non-memory messages are ignored', async () => {
     const qc = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } })
     const invalidateSpy = vi.spyOn(qc, 'invalidateQueries')

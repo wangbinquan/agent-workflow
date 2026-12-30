@@ -29,6 +29,16 @@ describe('/memory compact labels stay intact on narrow screens', () => {
     expect(rule(selector)).toMatch(/white-space:\s*nowrap/)
   })
 
+  // RFC-746 B: "Conflicts with an existing memory (not recorded which)" is a sentence, wider than
+  // the card on a phone. On one line it would run out of the card.
+  test('the sentence for a candidate without a reference may take a second line', () => {
+    const base = css.indexOf('.memory-candidate-card__action-tag {')
+    const unnamed = '.memory-candidate-card__action-tag--unnamed'
+    expect(rule(unnamed)).toMatch(/white-space:\s*normal/)
+    // Same weight as the rule of the short tags: it has to come after it.
+    expect(css.indexOf(`${unnamed} {`)).toBeGreaterThan(base)
+  })
+
   test('the row head wraps whole pills instead of overflowing the card', () => {
     expect(rule('.memory-row__head')).toMatch(/flex-wrap:\s*wrap/)
   })

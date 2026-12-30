@@ -18,7 +18,8 @@ export interface RawCandidate {
   knownTags?: string[]
   newTags?: string[]
   action: 'new' | 'update_of' | 'duplicate_of' | 'conflict_with'
-  referenceMemoryId?: string | null
+  /** Whatever the model wrote there: unlike the fields around it, no schema looks at this one later. */
+  referenceMemoryId?: unknown
   sourceRefs?: Array<{ kind: 'clarify' | 'review' | 'feedback'; id: string }>
 }
 

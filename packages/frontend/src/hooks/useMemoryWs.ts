@@ -37,7 +37,7 @@ export const MEMORY_QUERY_KEYS = {
 
 // Invalidate the broad surface — react-query coalesces refetches so
 // multiple invalidates in a single message are cheap.
-function broadSurface(): QueryKey[] {
+export function broadSurface(): QueryKey[] {
   return [
     MEMORY_QUERY_KEYS.pendingCount,
     MEMORY_QUERY_KEYS.candidates,
@@ -61,8 +61,9 @@ const RULES: WsInvalidationRules<MemoryWsMessage> = {
   // surface; changedFields granularity is a UI concern, not an invalidation
   // concern.
   'memory.updated': (msg) => withDetail(msg.memoryId),
-  // superseded carries oldId/newId (no memoryId) → broad surface only.
-  'memory.superseded': () => broadSurface(),
+  // The old memory's detail: a comparison with it may be open. The new one has
+  // its own message (`memory.candidate.promoted`).
+  'memory.superseded': (msg) => withDetail(msg.oldId),
 }
 
 export function useMemoryWs({ enabled = true }: UseMemoryWsOpts = {}): void {

@@ -135,6 +135,21 @@ export function run(argv: readonly string[]): void {
     reply(call.prompt, envelope(open, [['reviewResult', JSON.stringify(observed)]]))
   }
 
+  // RFC-746 — a distillation whose event spells out the candidates to answer with. Each names by its
+  // title the memory it is about; the id is copied from where a model has it from, the list of
+  // approved memories in the prompt.
+  const asked = /RFC746-DISTILL (\[.*\])/u.exec(call.prompt)?.[1]
+  if (asked !== undefined && call.prompt.includes('name="candidates"')) {
+    const listed = Array.from(call.prompt.matchAll(/^- \[([^\]]+)\] (.+?) — /gmu))
+    const candidates = (JSON.parse(asked) as Array<{ about: string }>).map(
+      ({ about, ...candidate }) => ({
+        ...candidate,
+        referenceMemoryId: listed.find((line) => line[2] === about)?.[1] ?? null,
+      }),
+    )
+    reply(call.prompt, envelope(open, [['candidates', JSON.stringify({ candidates })]]))
+  }
+
   // RFC-187 T11 (audit TRAP-3) — be WORKGROUP-AWARE.
   //
   // A workgroup host run is fed the wg protocol block and projected onto wg_*

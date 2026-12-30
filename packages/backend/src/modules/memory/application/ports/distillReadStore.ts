@@ -59,6 +59,7 @@ export interface MemoryDistillCandidateRecord {
   readonly scopeId: string | null
   readonly distillAction: string | null
   readonly status: string
+  readonly referenceMemoryId: string | null
   readonly supersedesId: string | null
   readonly createdAt: number
 }

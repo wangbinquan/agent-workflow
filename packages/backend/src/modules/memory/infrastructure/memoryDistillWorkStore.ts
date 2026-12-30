@@ -340,6 +340,7 @@ export class DrizzleMemoryDistillWorkStore implements MemoryDistillWorkStore {
       sourceTaskId: memory.sourceTaskId,
       distillJobId: memory.distillJobId,
       distillAction: memory.distillAction,
+      referenceMemoryId: memory.referenceMemoryId ?? null,
       supersedesId: null,
       supersededById: null,
       approvedByUserId: null,

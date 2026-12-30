@@ -1,7 +1,10 @@
 // RFC-043 T5 — CandidatesList contract.
+//
+// RFC-746 B: the labels come from the same place as those of the approval queue
+// (promoteActionToLabel). This page had its own copy, which wrote "Updates ?".
 
 import { afterEach, describe, expect, test } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import {
   createMemoryHistory,
   createRootRoute,
@@ -12,7 +15,7 @@ import {
 } from '@tanstack/react-router'
 import type { MemoryDistillCandidateSnapshot } from '@agent-workflow/shared'
 import { CandidatesList } from '../src/components/memory/distill-job-detail/CandidatesList'
-import '../src/i18n'
+import i18n from '../src/i18n'
 
 afterEach(() => {
   document.body.innerHTML = ''
@@ -94,4 +97,38 @@ describe('CandidatesList', () => {
     const row = screen.getByTestId('distill-candidate-row-u1')
     expect(row.textContent ?? '').toContain('m-prior')
   })
+
+  test.each([
+    {
+      distillAction: 'update_of',
+      english: 'Updates an existing memory (not recorded which)',
+      chinese: '更新某条已有记忆（没有记下是哪一条）',
+    },
+    {
+      distillAction: 'duplicate_of',
+      english: 'Repeats an existing memory (not recorded which)',
+      chinese: '与某条已有记忆重复（没有记下是哪一条）',
+    },
+    {
+      distillAction: 'conflict_with',
+      english: 'Conflicts with an existing memory (not recorded which)',
+      chinese: '与某条已有记忆冲突（没有记下是哪一条）',
+    },
+  ] as const)(
+    '$distillAction without a reference says so in words, without a question mark',
+    async ({ distillAction, english, chinese }) => {
+      const items = [mk({ memoryId: 'c1', distillAction, referenceMemoryId: null })]
+      for (const [language, sentence] of [
+        ['zh-CN', chinese],
+        ['en-US', english],
+      ] as const) {
+        await i18n.changeLanguage(language)
+        await renderWithRouter(<CandidatesList items={items} />)
+        const row = screen.getByTestId('distill-candidate-row-c1')
+        expect(row.textContent).toContain(sentence)
+        expect(row.textContent).not.toContain('?')
+        cleanup()
+      }
+    },
+  )
 })

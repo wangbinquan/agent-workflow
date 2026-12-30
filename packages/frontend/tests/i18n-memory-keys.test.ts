@@ -37,6 +37,12 @@ const MEMORY_ACTIONS = [
 const MEMORY_SCOPES = ['agent', 'workflow', 'repo', 'global'] as const
 const MEMORY_STATUSES = ['candidate', 'approved', 'archived', 'superseded', 'rejected'] as const
 const DISTILL_ACTIONS = ['new', 'updateOf', 'duplicateOf', 'conflictWith'] as const
+// RFC-746 B — the same actions for a candidate that names no memory.
+const DISTILL_ACTIONS_UNNAMED = [
+  'updateOfUnknown',
+  'duplicateOfUnknown',
+  'conflictWithUnknown',
+] as const
 const FEEDBACK_KEYS = [
   'title',
   'hint',
@@ -88,6 +94,15 @@ describe('RFC-041 PR4 i18n keys present in both locales', () => {
     for (const k of DISTILL_ACTIONS) {
       expect(zhCN.memory.distillAction[k].length).toBeGreaterThan(0)
       expect(enUS.memory.distillAction[k].length).toBeGreaterThan(0)
+    }
+  })
+
+  test('a candidate that names no memory: a sentence with no gap for the missing id', () => {
+    for (const k of DISTILL_ACTIONS_UNNAMED) {
+      for (const text of [zhCN.memory.distillAction[k], enUS.memory.distillAction[k]]) {
+        expect(text.length, k).toBeGreaterThan(0)
+        expect(text, k).not.toMatch(/\{\{|[?？]/)
+      }
     }
   })
 

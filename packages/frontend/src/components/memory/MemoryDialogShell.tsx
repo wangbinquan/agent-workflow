@@ -2,11 +2,10 @@
 //
 // <MemoryNewDialog> (POST /api/memories) and <MemoryEditDialog>
 // (diff → PATCH /api/memories/:id) forked the exact same chrome: Dialog
-// skeleton + cancel/save footer, the three scope-option queries (agents /
-// workflows / cached-repos, fetched only while open), the three ToOptions
-// mappers and the validate-before-submit gate. This shell owns all of that;
-// the dialogs keep only what genuinely differs — form seeding, the submit
-// payload (create vs diff + eager cache write) and error-text mapping.
+// skeleton + cancel/save footer, the scope options (fetched only while open,
+// useMemoryScopeOptions) and the validate-before-submit gate. This shell owns
+// all of that; the dialogs keep only what genuinely differs — form seeding, the
+// submit payload (create vs diff + eager cache write) and error-text mapping.
 //
 // The caller owns the mutation, so:
 //   - `pending` drives the disabled states + the close guard,
@@ -15,27 +14,13 @@
 //   - `onSubmit` fires only when the form validates and nothing is in
 //     flight (same double-guard the dialogs used to carry themselves).
 
-import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import type { Agent, WorkflowListItem } from '@agent-workflow/shared'
-import { api } from '@/api/client'
 import { Dialog } from '@/components/Dialog'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { LoadingState } from '@/components/LoadingState'
-import { useUserLookup } from '@/hooks/useUserLookup'
-import { resourceOptionLabel } from '@/lib/resource-option-label'
-import {
-  MemoryFormFields,
-  validateMemoryForm,
-  type useMemoryFormState,
-  type ScopeOption,
-} from './MemoryFormFields'
-
-interface CachedRepoListEntry {
-  id: string
-  url: string
-  localPath: string
-}
+import { SCOPE_TABS } from '@/lib/memory'
+import { MemoryFormFields, validateMemoryForm, type useMemoryFormState } from './MemoryFormFields'
+import { useMemoryScopeOptions } from './useMemoryScopeOptions'
 
 export interface MemoryDialogShellProps {
   open: boolean
@@ -67,37 +52,9 @@ export function MemoryDialogShell(props: MemoryDialogShellProps) {
   )
   const isInvalid = Object.keys(errors).length > 0
 
-  const agents = useQuery<Agent[]>({
-    queryKey: ['agents'],
-    queryFn: ({ signal }) => api.get<Agent[]>('/api/agents', undefined, signal),
-    enabled: props.open && props.contentState === undefined,
-  })
-  const workflows = useQuery<WorkflowListItem[]>({
-    queryKey: ['workflows'],
-    queryFn: ({ signal }) => api.get<WorkflowListItem[]>('/api/workflows', undefined, signal),
-    enabled: props.open && props.contentState === undefined,
-  })
-  const repos = useQuery<{ items: CachedRepoListEntry[] }>({
-    queryKey: ['cached-repos'],
-    queryFn: ({ signal }) =>
-      api.get<{ items: CachedRepoListEntry[] }>('/api/cached-repos', undefined, signal),
-    enabled: props.open && props.contentState === undefined,
-  })
-  // RFC-248: `repo_group` 档的下拉来源。
-  const repoGroups = useQuery<{ items: Array<{ id: string; name: string }> }>({
-    queryKey: ['repo-groups'],
-    queryFn: ({ signal }) =>
-      api.get<{ items: Array<{ id: string; name: string }> }>(
-        '/api/repo-groups',
-        undefined,
-        signal,
-      ),
-    enabled: props.open && props.contentState === undefined,
-  })
-  const owners = useUserLookup([
-    ...(agents.data ?? []).map((agent) => agent.ownerUserId),
-    ...(workflows.data ?? []).map((workflow) => workflow.ownerUserId),
-  ])
+  const scopes = useMemoryScopeOptions(
+    props.open && props.contentState === undefined ? SCOPE_TABS : [],
+  )
 
   return (
     <Dialog
@@ -154,16 +111,10 @@ export function MemoryDialogShell(props: MemoryDialogShellProps) {
             onTitle={props.form.setTitle}
             onBodyMd={props.form.setBodyMd}
             onTags={props.form.setTags}
-            agents={agentsToOptions(
-              agents.data,
-              (ownerUserId) => owners.get(ownerUserId)?.displayName ?? ownerUserId ?? undefined,
-            )}
-            workflows={workflowsToOptions(
-              workflows.data,
-              (ownerUserId) => owners.get(ownerUserId)?.displayName ?? ownerUserId ?? undefined,
-            )}
-            repos={reposToOptions(repos.data?.items)}
-            repoGroups={(repoGroups.data?.items ?? []).map((g) => ({ id: g.id, label: g.name }))}
+            agents={scopes.agent.options}
+            workflows={scopes.workflow.options}
+            repos={scopes.repo.options}
+            repoGroups={scopes.repo_group.options}
             disabled={props.pending}
             scopeDisabled={props.scopeDisabled}
             scopeDisabledReason={props.scopeDisabledReason}
@@ -172,31 +123,4 @@ export function MemoryDialogShell(props: MemoryDialogShellProps) {
       )}
     </Dialog>
   )
-}
-
-function agentsToOptions(
-  agents: Agent[] | undefined,
-  ownerLabel: (ownerUserId: string | null | undefined) => string | undefined,
-): ScopeOption[] {
-  if (!agents) return []
-  return agents.map((agent) => ({
-    id: agent.id,
-    label: resourceOptionLabel(agent.name, ownerLabel(agent.ownerUserId)),
-  }))
-}
-
-function workflowsToOptions(
-  workflows: WorkflowListItem[] | undefined,
-  ownerLabel: (ownerUserId: string | null | undefined) => string | undefined,
-): ScopeOption[] {
-  if (!workflows) return []
-  return workflows.map((workflow) => ({
-    id: workflow.id,
-    label: resourceOptionLabel(workflow.name, ownerLabel(workflow.ownerUserId)),
-  }))
-}
-
-function reposToOptions(repos?: CachedRepoListEntry[]): ScopeOption[] {
-  if (!repos) return []
-  return repos.map((r) => ({ id: r.id, label: r.url }))
 }

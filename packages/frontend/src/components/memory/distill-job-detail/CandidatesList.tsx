@@ -7,6 +7,7 @@ import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import type { MemoryDistillCandidateSnapshot } from '@agent-workflow/shared'
 import { EmptyState } from '@/components/EmptyState'
+import { promoteActionToLabel } from '@/lib/memory'
 
 interface Props {
   items: MemoryDistillCandidateSnapshot[]
@@ -25,59 +26,42 @@ export function CandidatesList({ items }: Props) {
   })
   return (
     <ul className="distill-job-detail__candidates" data-testid="distill-candidates">
-      {sorted.map((c) => (
-        <li
-          key={c.memoryId}
-          className={`distill-job-detail__candidate distill-job-detail__candidate--${c.currentStatus}`}
-          data-testid={`distill-candidate-row-${c.memoryId}`}
-        >
-          <header className="distill-job-detail__candidate-head">
-            <span className={`memory-row__scope memory-row__scope--${c.scopeType}`}>
-              {t(`memory.scope.${c.scopeType}`)}
-            </span>
-            <span
-              className={`distill-job-detail__action distill-job-detail__action--${c.distillAction}`}
-            >
-              {t(`memory.distillAction.${distillActionI18nKey(c.distillAction)}`, {
-                id: c.referenceMemoryId ?? '?',
-              })}
-            </span>
-            <span className="distill-job-detail__candidate-status muted">
-              {t('memory.distillJobDetail.candidateStatus', {
-                status: t(`memory.status.${c.currentStatus}`),
-              })}
-            </span>
-          </header>
-          <p className="distill-job-detail__candidate-title">{c.title}</p>
-          <p className="distill-job-detail__candidate-body muted">{c.bodyMd}</p>
-          <Link
-            to="/memory"
-            search={{ focus: c.memoryId }}
-            className="link"
-            data-testid={`distill-candidate-link-${c.memoryId}`}
+      {sorted.map((c) => {
+        const label = promoteActionToLabel(c.distillAction, c.referenceMemoryId)
+        return (
+          <li
+            key={c.memoryId}
+            className={`distill-job-detail__candidate distill-job-detail__candidate--${c.currentStatus}`}
+            data-testid={`distill-candidate-row-${c.memoryId}`}
           >
-            {t('memory.distillJobDetail.openInQueue')}
-          </Link>
-        </li>
-      ))}
+            <header className="distill-job-detail__candidate-head">
+              <span className={`memory-row__scope memory-row__scope--${c.scopeType}`}>
+                {t(`memory.scope.${c.scopeType}`)}
+              </span>
+              <span
+                className={`distill-job-detail__action distill-job-detail__action--${c.distillAction}`}
+              >
+                {t(label.i18nKey, label.params)}
+              </span>
+              <span className="distill-job-detail__candidate-status muted">
+                {t('memory.distillJobDetail.candidateStatus', {
+                  status: t(`memory.status.${c.currentStatus}`),
+                })}
+              </span>
+            </header>
+            <p className="distill-job-detail__candidate-title">{c.title}</p>
+            <p className="distill-job-detail__candidate-body muted">{c.bodyMd}</p>
+            <Link
+              to="/memory"
+              search={{ focus: c.memoryId }}
+              className="link"
+              data-testid={`distill-candidate-link-${c.memoryId}`}
+            >
+              {t('memory.distillJobDetail.openInQueue')}
+            </Link>
+          </li>
+        )
+      })}
     </ul>
   )
-}
-
-// RFC-041 lib/memory.promoteActionToLabel encodes the same map; we keep
-// this short local helper so this component doesn't need to import a
-// wider helper just for one lookup.
-function distillActionI18nKey(
-  action: MemoryDistillCandidateSnapshot['distillAction'],
-): 'new' | 'updateOf' | 'duplicateOf' | 'conflictWith' {
-  switch (action) {
-    case 'new':
-      return 'new'
-    case 'update_of':
-      return 'updateOf'
-    case 'duplicate_of':
-      return 'duplicateOf'
-    case 'conflict_with':
-      return 'conflictWith'
-  }
 }

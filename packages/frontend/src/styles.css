@@ -18898,6 +18898,11 @@ fieldset.settings-card {
   color: var(--danger);
 }
 
+/* Without the id the tag is a sentence, too long for one line on a phone. */
+.memory-candidate-card__action-tag--unnamed {
+  white-space: normal;
+}
+
 .memory-row {
   list-style: none;
   border: 1px solid var(--border);
@@ -19228,7 +19233,7 @@ fieldset.settings-card {
 
 .memory-compare {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-4);
 }
 
@@ -19248,14 +19253,29 @@ fieldset.settings-card {
   color: var(--muted);
 }
 
+.memory-compare__preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
 .memory-compare__title {
   margin: 0;
   font-size: var(--font-md);
+  overflow-wrap: anywhere;
+}
+
+/* A repository's name is its address. */
+.memory-compare__scope-name {
+  min-width: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
 }
 
 .memory-compare__body {
   margin: 0;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
   font-family: inherit;
   font-size: var(--font-sm);
 }
@@ -19268,13 +19288,6 @@ fieldset.settings-card {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
-}
-
-.memory-compare__footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-2);
-  margin-top: var(--space-4);
 }
 
 .nav-item--memory {
@@ -24632,14 +24645,6 @@ button.status-chip {
 
   .memory-compare {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .memory-compare__col {
-    min-width: 0;
-  }
-
-  .memory-compare__body {
-    overflow-wrap: anywhere;
   }
 
   .file-tree__editor,

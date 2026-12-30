@@ -81,6 +81,7 @@ export class DrizzleMemoryDistillReadStore implements MemoryDistillReadStore {
         scopeId: memories.scopeId,
         distillAction: memories.distillAction,
         status: memories.status,
+        referenceMemoryId: memories.referenceMemoryId,
         supersedesId: memories.supersedesId,
         createdAt: memories.createdAt,
       })

@@ -3,6 +3,9 @@
 // Locks in the i18n keys returned by promoteActionToLabel and the
 // four-bucket grouping shape so any future rename of the keys (or
 // reshuffle of buckets) trips this guard before reaching the UI tests.
+//
+// RFC-746 B: without a reference the label used to be "Conflicts with ?". It is
+// a sentence of its own now, so the case that expected the "?" expects that.
 
 import { describe, expect, test } from 'vitest'
 import type { Memory, MemorySummary } from '@agent-workflow/shared'
@@ -11,6 +14,7 @@ import {
   formatMemoryRow,
   groupCandidatesByScope,
   promoteActionToLabel,
+  replacementObstacle,
   sortByRecency,
   sourceKindLabel,
 } from '@/lib/memory'
@@ -54,8 +58,55 @@ describe('promoteActionToLabel', () => {
     })
   })
 
-  test('missing ref id falls back to "?" instead of crashing rendering', () => {
-    expect(promoteActionToLabel('conflict_with', null).params).toEqual({ id: '?' })
+  test.each([null, undefined])(
+    'without a reference (%s) each action has a sentence that asks for no id',
+    (reference) => {
+      expect(promoteActionToLabel('update_of', reference)).toEqual({
+        i18nKey: 'memory.distillAction.updateOfUnknown',
+        params: {},
+      })
+      expect(promoteActionToLabel('duplicate_of', reference)).toEqual({
+        i18nKey: 'memory.distillAction.duplicateOfUnknown',
+        params: {},
+      })
+      expect(promoteActionToLabel('conflict_with', reference)).toEqual({
+        i18nKey: 'memory.distillAction.conflictWithUnknown',
+        params: {},
+      })
+    },
+  )
+})
+
+describe('replacementObstacle', () => {
+  const candidate = { scopeType: 'agent', scopeId: 'agent-1' } as const
+
+  test.each([
+    ['approved', null],
+    ['archived', 'archived'],
+    ['superseded', 'superseded'],
+    ['fused', 'fused'],
+    ['candidate', 'not-in-use'],
+    ['rejected', 'not-in-use'],
+  ] as const)('a memory of the same scope that is %s: %s', (status, obstacle) => {
+    expect(replacementObstacle({ ...candidate, status }, candidate)).toBe(obstacle)
+  })
+
+  test.each([
+    { scopeType: 'agent', scopeId: 'agent-2' },
+    { scopeType: 'workflow', scopeId: 'agent-1' },
+    { scopeType: 'global', scopeId: null },
+  ] as const)('one in use for $scopeType $scopeId is in another scope', (scope) => {
+    expect(replacementObstacle({ ...scope, status: 'approved' }, candidate)).toBe('other-scope')
+  })
+
+  test('two global ones share their scope', () => {
+    const scope = { scopeType: 'global', scopeId: null } as const
+    expect(replacementObstacle({ ...scope, status: 'approved' }, scope)).toBeNull()
+  })
+
+  test('one that is no longer in use is not told apart by its scope', () => {
+    const elsewhere = { scopeType: 'global', scopeId: null, status: 'archived' } as const
+    expect(replacementObstacle(elsewhere, candidate)).toBe('archived')
   })
 })
 

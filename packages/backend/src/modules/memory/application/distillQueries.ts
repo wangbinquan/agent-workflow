@@ -140,7 +140,8 @@ function candidateOf(row: MemoryDistillCandidateRecord): MemoryDistillCandidateS
         ? row.distillAction
         : 'new',
     currentStatus: row.status as MemoryStatus,
-    referenceMemoryId: row.supersedesId,
+    // A candidate stored before its reference was kept may still say which memory it replaced when it was approved.
+    referenceMemoryId: row.referenceMemoryId ?? row.supersedesId,
     createdAt: row.createdAt,
   }
 }

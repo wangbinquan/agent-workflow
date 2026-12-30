@@ -8460,6 +8460,14 @@ export const enUS: Resources = {
     'scheduled-task-row-corrupt': 'The scheduled task record is corrupt.',
     'scheduled-task-upload-required':
       'The workflow requires a file upload, which a scheduled task cannot supply.',
+    // --- memory ---
+    'memory-not-candidate': 'This candidate has already been decided.',
+    'supersede-target-not-found':
+      'The existing memory no longer exists. Approve the candidate as a separate memory, or reject it.',
+    'supersede-target-not-approved':
+      'The existing memory is no longer in use, so it cannot be replaced.',
+    'supersede-scope-mismatch':
+      'The candidate and the existing memory are in different scopes. Move the candidate first, or approve it as a separate memory.',
     // --- runtime ---
     'runtime-not-found': 'Runtime not found.',
     'runtime-exists': 'A runtime with this name already exists.',
@@ -8959,7 +8967,7 @@ export const enUS: Resources = {
     },
     action: {
       approve: 'Approve',
-      approveSupersede: 'Approve & supersede…',
+      approveSupersede: 'Approve and replace',
       reject: 'Reject',
       archive: 'Archive',
       unarchive: 'Unarchive',
@@ -9025,8 +9033,11 @@ export const enUS: Resources = {
     distillAction: {
       new: 'New',
       updateOf: 'Updates {{id}}',
+      updateOfUnknown: 'Updates an existing memory (not recorded which)',
       duplicateOf: 'Duplicate of {{id}}',
+      duplicateOfUnknown: 'Repeats an existing memory (not recorded which)',
       conflictWith: 'Conflicts with {{id}}',
+      conflictWithUnknown: 'Conflicts with an existing memory (not recorded which)',
     },
     scope: {
       agent: 'Agent',
@@ -9045,16 +9056,23 @@ export const enUS: Resources = {
       candidate: 'Candidate',
       approved: 'Approved',
       archived: 'Archived',
-      superseded: 'Superseded',
+      superseded: 'Replaced',
       rejected: 'Rejected',
       fused: 'Fused',
     },
     conflictDialog: {
-      title: 'Conflicts with an existing memory — side-by-side compare',
+      title: 'Compare with the existing memory',
       existing: 'Existing memory',
       candidate: 'Candidate',
       close: 'Close',
       tagsLabel: 'Tags',
+      scopesDiffer:
+        'The two memories are in different scopes. Move the candidate first (Edit), or approve it as a separate memory.',
+      existingArchived: 'The existing memory is archived and no longer used.',
+      existingSuperseded: 'The existing memory has been replaced meanwhile.',
+      compareWithReplacement: 'Compare with its replacement',
+      existingFused: 'The existing memory has been merged into a skill.',
+      existingDeleted: 'The existing memory no longer exists.',
     },
     distillJobs: {
       empty: 'No distill jobs queued',

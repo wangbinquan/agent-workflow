@@ -6522,8 +6522,11 @@ export interface Resources {
     distillAction: {
       new: string
       updateOf: string
+      updateOfUnknown: string
       duplicateOf: string
+      duplicateOfUnknown: string
       conflictWith: string
+      conflictWithUnknown: string
     }
     scope: {
       agent: string
@@ -6553,6 +6556,12 @@ export interface Resources {
       candidate: string
       close: string
       tagsLabel: string
+      scopesDiffer: string
+      existingArchived: string
+      existingSuperseded: string
+      compareWithReplacement: string
+      existingFused: string
+      existingDeleted: string
     }
     distillJobs: {
       empty: string
@@ -14681,6 +14690,11 @@ export const zhCN: Resources = {
     'schedule-spec-invalid__hint': '编辑执行频率与时区并重新保存。',
     'scheduled-task-row-corrupt': '定时任务数据已损坏。',
     'scheduled-task-upload-required': '该工作流要求上传文件，定时任务无法提供，无法定时发起。',
+    // --- memory ---
+    'memory-not-candidate': '这条候选已经处理过了。',
+    'supersede-target-not-found': '要取代的那条记忆已经不在了。可以把候选单独批准，或驳回它。',
+    'supersede-target-not-approved': '要取代的那条记忆已不在使用中，不能再取代。',
+    'supersede-scope-mismatch': '候选与已有记忆的范围不同。先移动候选，或单独批准。',
     // --- runtime ---
     'runtime-not-found': '运行时不存在。',
     'runtime-exists': '同名运行时已存在。',
@@ -15131,7 +15145,7 @@ export const zhCN: Resources = {
     },
     action: {
       approve: '批准',
-      approveSupersede: '批准并覆盖…',
+      approveSupersede: '批准并取代',
       reject: '驳回',
       archive: '归档',
       unarchive: '取消归档',
@@ -15197,8 +15211,11 @@ export const zhCN: Resources = {
     distillAction: {
       new: '新增',
       updateOf: '更新自 {{id}}',
+      updateOfUnknown: '更新某条已有记忆（没有记下是哪一条）',
       duplicateOf: '重复于 {{id}}',
+      duplicateOfUnknown: '与某条已有记忆重复（没有记下是哪一条）',
       conflictWith: '与 {{id}} 冲突',
+      conflictWithUnknown: '与某条已有记忆冲突（没有记下是哪一条）',
     },
     scope: {
       agent: 'Agent',
@@ -15217,16 +15234,22 @@ export const zhCN: Resources = {
       candidate: '候选',
       approved: '已批准',
       archived: '已归档',
-      superseded: '已覆盖',
+      superseded: '已被取代',
       rejected: '已驳回',
       fused: '已融合',
     },
     conflictDialog: {
-      title: '与已有记忆冲突 — 并排对比',
+      title: '与已有记忆对比',
       existing: '已有记忆',
       candidate: '候选记忆',
       close: '关闭',
       tagsLabel: '标签',
+      scopesDiffer: '两条记忆的范围不同。先在“编辑”里移动候选，或把它单独批准。',
+      existingArchived: '已有的这条记忆已归档，不再使用。',
+      existingSuperseded: '已有的这条记忆已经被取代。',
+      compareWithReplacement: '与取代它的那条对比',
+      existingFused: '已有的这条记忆已并入技能。',
+      existingDeleted: '已有的这条记忆已经不在了。',
     },
     distillJobs: {
       empty: '当前没有提炼任务',

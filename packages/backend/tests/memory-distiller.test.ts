@@ -395,6 +395,7 @@ describeEachProvider('validateAndPersistCandidate', (harness) => {
         sourceRefs: [],
       },
       job,
+      [],
     )
     expect(ok).not.toBeNull()
     expect(ok!.memory.tags).toEqual(['x', 'y', 'z'])
@@ -432,6 +433,7 @@ describeEachProvider('validateAndPersistCandidate', (harness) => {
         sourceRefs: [],
       },
       job,
+      [],
     )
     expect(r).toBeNull()
     const { memories } = tablesOf(db)
