@@ -880,4 +880,15 @@ describe('RFC-247 impl-gate — launch_task can reach every field the route acce
     expect(desc).toContain('resource_read')
     expect(desc).toContain('definition.inputs')
   })
+
+  // RFC-746: one of them used to promise "falls back to the global setting". No such fallback has ever existed, so a
+  // caller that relied on it started a task without any limit.
+  test('the two limits tell the caller that a task without them has none', () => {
+    for (const field of ['maxDurationMs', 'maxTotalTokens'] as const) {
+      expect([field, launch!.inputSchema[field]!.description]).toEqual([
+        field,
+        expect.stringContaining('leave out for no limit'),
+      ])
+    }
+  })
 })

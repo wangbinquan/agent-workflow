@@ -1,10 +1,10 @@
 {
-  "recordedAt": "71c91498 (HEAD before RFC-672), stub transport, full permission set unless named; RFC-719 re-recorded the dispatch rows of the 13 tools whose operation ids it renamed and projection.tools (the projections carry the ids)",
+  "recordedAt": "71c91498 (HEAD before RFC-672), stub transport, full permission set unless named; RFC-719 re-recorded the dispatch rows of the 13 tools whose operation ids it renamed and projection.tools (the projections carry the ids); RFC-746 re-recorded the list row of launch_task (what its two limits say)",
   "tools": [
     {
       "name": "launch_task",
       "owner": "task-execution",
-      "list": "8a0d9cfb765da40cf9d8d7d4a161ae84d164d6ed00096f0c79028c02944520ee",
+      "list": "7791abae3f380d920b727795560b46c4b2f15dc4cffda8e12ba32a3452d3c064",
       "dispatch": "544680af3a50056969232805375825f662a7f4ae62e440622aa42636f28c4f89"
     },
     {

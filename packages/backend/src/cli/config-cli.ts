@@ -11,7 +11,11 @@
 // (`composeConfigCommandPersistence()`); a selected deployment's storage goes through the same path. Reads and writes are
 // awaited either way, and run with the storage itself as `this`.
 
-import { resolveMemoryInjectionBudget, type Config } from '@agent-workflow/shared'
+import {
+  ConfigPatchSchema,
+  resolveMemoryInjectionBudget,
+  type Config,
+} from '@agent-workflow/shared'
 
 /** The read half of the configuration storage (system-operations' `ApplicationConfigurationPersistencePort` satisfies it). */
 export interface ConfigCommandReader {
@@ -72,6 +76,8 @@ function parseConfigurationWrite(args: string[]): { key: string; parsedValue: un
   if (key === undefined || rawValue === undefined) {
     throw new Error('usage: agent-workflow config set <key> <value>')
   }
+  // The storage leaves out what it does not know, so without this a mistyped key would look saved.
+  if (!Object.hasOwn(ConfigPatchSchema.shape, key)) throw new Error(`unknown config key: ${key}`)
   const parsedValue = parseValue(rawValue)
   return { key, parsedValue }
 }

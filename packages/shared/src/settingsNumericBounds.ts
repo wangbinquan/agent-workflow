@@ -21,13 +21,6 @@ export interface SettingsNumericBound {
 }
 
 export const SETTINGS_NUMERIC_BOUNDS = {
-  defaultPerTaskMaxDurationMs: {
-    min: 0,
-    max: 31_536_000_000,
-    step: 60_000,
-    unit: 'ms',
-  },
-  defaultPerTaskMaxTotalTokens: { min: 0, max: 1_000_000_000 },
   defaultPerNodeTimeoutMs: {
     min: 1_000,
     max: JS_TIMER_MAX_MS,
@@ -38,12 +31,6 @@ export const SETTINGS_NUMERIC_BOUNDS = {
   // RFC-313: 上限刻意收在 10 —— 它与 defaultNodeRetries 相乘决定 attempt 硬上限
   // ((1+F)×(1+R))，两个旋钮同时开大会撞上装配骨架的 ASSEMBLY_MAX_ATTEMPTS 保险丝。
   sessionRestartBudget: { min: 0, max: 10 },
-  largeOutputThresholdBytes: {
-    min: 1_024,
-    max: 268_435_456,
-    step: 1_024,
-    unit: 'bytes',
-  },
   maxConcurrentNodes: { min: 1, max: 256 },
   maxConcurrentScriptNodes: { min: 1, max: 256 },
   multiProcessSubprocessConcurrency: { min: 1, max: 256 },

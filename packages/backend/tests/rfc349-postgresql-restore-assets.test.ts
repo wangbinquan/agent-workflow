@@ -7,6 +7,8 @@
 //     writes anything to the target;
 //   - config and skills are swapped in only after activation, each step journaled and idempotent, the replaced files
 //     parked under the operation's `previous/`.
+// RFC-746: the config of the first case also holds the four settings that have been removed since. A backup taken before that
+// restores as if they were not in it.
 // Worktree reconstruction is called by the adapter's verification with its own client (no injection seam any more);
 // the provider-neutral row selection stays locked on both engines in
 // `rfc359-w9-system-operations-application-assets-conformance`.
@@ -85,7 +87,14 @@ describe('RFC-349 / RFC-715 PostgreSQL restore application assets', () => {
     const source = temporaryRoot('rfc715-pg-assets-source-')
     writeFileSync(
       join(source, 'config.json'),
-      JSON.stringify({ database: { provider: 'sqlite' }, backupRetentionCount: 4 }),
+      JSON.stringify({
+        database: { provider: 'sqlite' },
+        backupRetentionCount: 4,
+        gitFetchOnReuse: false,
+        largeOutputThresholdBytes: 65_536,
+        defaultPerTaskMaxDurationMs: 7_200_000,
+        defaultPerTaskMaxTotalTokens: 500_000,
+      }),
     )
     mkdirSync(join(source, 'skills', 'restored-skill'), { recursive: true })
     writeFileSync(join(source, 'skills', 'restored-skill', 'SKILL.md'), 'restored')

@@ -1,21 +1,44 @@
-// RFC-746 C — what the command line and `PUT /api/config` do with the settings of this part.
+// RFC-746 C — what stored configurations, the command line and `PUT /api/config` do with the settings of this part.
 //
 // What these cases catch: a memory budget with one number stored as it is (the other three would silently go back to their
 // defaults, and an older program refuses to start on such a file); `config get` calling a setting unknown whose numbers are
-// in use; a cleared setting that stays in the file.
+// in use; a cleared setting that stays in the file; a program that no longer starts, or loses other settings, because the
+// file or the hosted record still holds one of the four removed settings; `config set` that takes any key, prints
+// `nosuchkey = undefined` and calls it done; and a page opened before the upgrade that can no longer save.
 
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { DEFAULT_CONFIG, type Config, type DatabaseConfig } from '@agent-workflow/shared'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { composeConfigCommandPersistence } from '@/bootstrap/commandBootstraps'
 import { configGetCommand, configSetCommand } from '@/cli/config-cli'
+import { createDatabaseApplicationConfiguration } from '@/modules/system-operations/infrastructure/databaseApplicationConfiguration'
 import { loadConfig } from '@/platform/configuration/fileConfiguration'
+import { tablesOf } from '@/platform/persistence/sessionTables'
+import { describeEachProvider } from './helpers/eachProvider'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import { useScopedEnv } from './helpers/scopedEnv'
 
 const FOUR = '{"agent":11,"workflow":22,"repo":33,"global":44}'
 const DEFAULTS = '{"agent":1500,"workflow":800,"repo":800,"repoGroup":800,"global":500}'
+
+/** The four settings nothing read, with values nobody would take for a default. */
+const REMOVED = {
+  gitFetchOnReuse: false,
+  largeOutputThresholdBytes: 65_536,
+  defaultPerTaskMaxDurationMs: 7_200_000,
+  defaultPerTaskMaxTotalTokens: 500_000,
+}
+/** What stood beside them in the same file. */
+const KEPT: Config = {
+  ...DEFAULT_CONFIG,
+  maxConcurrentNodes: 9,
+  defaultPerNodeTimeoutMs: 2_700_000,
+  scriptEnvTtlDays: 10_000,
+  memoryInjectionBudget: { agent: 11, workflow: 22, repo: 33, global: 44 },
+  worktreeAutoGc: { enabled: true, olderThanDays: 14, onlyMerged: true },
+}
 
 describe('agent-workflow config', () => {
   const scopedEnv = useScopedEnv()
@@ -59,6 +82,57 @@ describe('agent-workflow config', () => {
     expect(JSON.parse(file())).not.toHaveProperty('memoryInjectionBudget')
     expect(await get('memoryInjectionBudget')).toBe(`${DEFAULTS}\n`)
   })
+
+  test('a file that still holds the four removed settings is read as if they were not there, and loses them with the next save', async () => {
+    const written = JSON.stringify({ ...KEPT, ...REMOVED }, null, 2)
+    writeFileSync(join(home, 'config.json'), written)
+    expect(loadConfig(join(home, 'config.json'))).toEqual(KEPT)
+    expect(JSON.parse(await get())).toEqual(KEPT)
+    for (const key of Object.keys(REMOVED))
+      await expect(get(key)).rejects.toThrow(`unknown config key: ${key}`)
+    expect(file()).toBe(written)
+
+    expect(await set('theme', 'dark')).toBe('theme = dark\n')
+    expect(JSON.parse(file())).toEqual({ ...KEPT, theme: 'dark' })
+  })
+
+  test('set refuses a key that does not exist, a removed one too, and leaves the file as it was', async () => {
+    const before = file()
+    for (const [key, value] of [
+      ...Object.entries(REMOVED).map(([key, value]) => [key, String(value)] as const),
+      ['maxConcurentNodes', '8'],
+      // Only the whole object can be set; until now this looked done and changed nothing.
+      ['worktreeAutoGc.enabled', 'true'],
+      ['toString', '1'],
+    ] as const)
+      await expect(set(key, value)).rejects.toThrow(`unknown config key: ${key}`)
+    expect(file()).toBe(before)
+  })
+})
+
+describeEachProvider('the settings document of a hosted installation', (harness) => {
+  test('a record that still holds the four removed settings is read as if they were not there, and loses them with the next save', async () => {
+    const managed = { provider: 'postgresql', urlEnv: 'CS_DATABASE_URL' } as DatabaseConfig
+    const { database: _managed, ...kept } = KEPT
+    const { applicationConfiguration } = tablesOf(harness.db)
+    await harness.db.insert(applicationConfiguration).values({
+      id: 'global',
+      document: JSON.stringify({ ...kept, ...REMOVED }),
+      revision: 3,
+      updatedAt: 1,
+    })
+    const settings = createDatabaseApplicationConfiguration({
+      db: harness.db,
+      managed: { database: managed },
+      now: () => 7,
+    })
+    expect(await settings.load()).toEqual({ ...kept, database: managed })
+
+    await settings.applyPatch({ theme: 'dark' })
+    const [record] = await harness.db.select().from(applicationConfiguration)
+    expect(record).toMatchObject({ revision: 4, updatedAt: 7 })
+    expect(JSON.parse(record!.document)).toEqual({ ...kept, theme: 'dark' })
+  })
 })
 
 const TOKEN = 'c'.repeat(64)
@@ -67,8 +141,8 @@ describeEachProviderHttpApplication(
   'PUT /api/config',
   { token: TOKEN, dbVersion: 1, opencodeVersion: '1.15.0', tempPrefix: 'aw-rfc746-config-http-' },
   (scope) => {
-    async function open() {
-      const { app, appHome } = await scope.open()
+    async function open(config: Readonly<Record<string, unknown>> = {}) {
+      const { app, appHome } = await scope.open({ config })
       const headers = { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }
       return {
         read: async () =>
@@ -94,6 +168,24 @@ describeEachProviderHttpApplication(
       expect((await put({ memoryInjectionBudget: null })).status).toBe(200)
       expect(await read()).not.toHaveProperty('memoryInjectionBudget')
       expect(stored()).not.toHaveProperty('memoryInjectionBudget')
+    })
+
+    test('the four removed settings are not in the answer; a page that still sends them can save, and what it sends of them is dropped', async () => {
+      const { put, read, stored } = await open({ ...REMOVED, maxConcurrentNodes: 9 })
+      expect(stored()).toMatchObject(REMOVED)
+      const before = await read()
+      expect(before.maxConcurrentNodes).toBe(9)
+      for (const key of Object.keys(REMOVED)) expect(before).not.toHaveProperty(key)
+
+      for (const sent of [REMOVED, { largeOutputThresholdBytes: 1, gitFetchOnReuse: 'maybe' }]) {
+        const answer = await put({ ...sent, theme: 'dark' })
+        expect(answer.status).toBe(200)
+        const saved = (await answer.json()) as Record<string, unknown>
+        for (const config of [saved, stored(), await read()]) {
+          expect(config).toMatchObject({ theme: 'dark', maxConcurrentNodes: 9 })
+          for (const key of Object.keys(REMOVED)) expect(config).not.toHaveProperty(key)
+        }
+      }
     })
   },
 )

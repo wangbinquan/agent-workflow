@@ -234,9 +234,7 @@ export const ConfigSchema = z.object({
   /** Independent sub-process pool capacity inside a multi-process node. */
   multiProcessSubprocessConcurrency: z.number().int().positive(),
 
-  // --- Resource limits (defaults; workflow & launcher can override per task) ---
-  defaultPerTaskMaxDurationMs: z.number().int().nonnegative(),
-  defaultPerTaskMaxTotalTokens: z.number().int().nonnegative(),
+  // --- Every node: how long it may run, how often a failed one is tried again ---
   defaultPerNodeTimeoutMs: z.number().int().positive(),
   // RFC-115: global per-node retry budget (replaces the per-node `retries`
   // override). nonnegative (not positive) — retries:0 is a valid explicit
@@ -434,12 +432,6 @@ export const ConfigSchema = z.object({
    * cold-clone get the same budget. Default 30 min (1_800_000 ms).
    */
   gitCloneTimeoutMs: z.number().int().positive().optional(),
-  /**
-   * When a cached repo is reused (cache hit), also run `git fetch --all
-   * --prune --tags` before handing the path back. Default true — keeps the
-   * mirror fresh; disable to skip network on every launch.
-   */
-  gitFetchOnReuse: z.boolean().optional(),
 
   // --- RFC-033 batch import (`/repos` page) ---
   /**
@@ -753,9 +745,6 @@ export const ConfigSchema = z.object({
   /** Per-indexer run timeout for deep mode (ms). Default 120000. */
   structuralDeepTimeoutMs: z.number().int().positive().optional(),
 
-  // --- Large outputs ---
-  largeOutputThresholdBytes: z.number().int().positive(),
-
   // --- Network (requires restart to take effect) ---
   bindHost: z.string().min(1),
   bindPort: z.number().int().min(0).max(65535).optional(),
@@ -831,8 +820,6 @@ export const DEFAULT_CONFIG: Config = {
   codeHostRequestTimeoutMs: 30 * 1000,
   codeHostResponseMaxBytes: 256 * 1024,
   multiProcessSubprocessConcurrency: 4,
-  defaultPerTaskMaxDurationMs: 60 * 60 * 1000, // 1 hour
-  defaultPerTaskMaxTotalTokens: 0, // 0 = unlimited
   // RFC-108 T4/AR-01: actually wired into the launch path (resolveLaunchRuntimeConfig)
   // so every node has a hard-timeout floor; was defined-but-never-threaded before.
   defaultPerNodeTimeoutMs: 30 * 60 * 1000, // 30 min
@@ -884,7 +871,6 @@ export const DEFAULT_CONFIG: Config = {
     globalBytes: 256 * 1024 * 1024,
   },
   submoduleAutoRefresh: { enabled: true },
-  largeOutputThresholdBytes: 1_048_576, // 1 MB
   bindHost: '127.0.0.1',
   language: 'zh-CN',
   theme: 'system',
@@ -919,12 +905,9 @@ export const ConfigPatchSchema = sparsePatch(ConfigSchema)
   // and the pick could never revert zh-CN to Default. The base ConfigSchema keeps
   // them `LanguageSchema.optional()` (no null); null is patch-only = delete.
   .extend({
-    defaultPerTaskMaxDurationMs: boundedSettingsInteger('defaultPerTaskMaxDurationMs').optional(),
-    defaultPerTaskMaxTotalTokens: boundedSettingsInteger('defaultPerTaskMaxTotalTokens').optional(),
     defaultPerNodeTimeoutMs: boundedSettingsInteger('defaultPerNodeTimeoutMs').optional(),
     defaultNodeRetries: boundedSettingsInteger('defaultNodeRetries').optional(),
     sessionRestartBudget: boundedSettingsInteger('sessionRestartBudget').optional(),
-    largeOutputThresholdBytes: boundedSettingsInteger('largeOutputThresholdBytes').optional(),
     maxConcurrentNodes: boundedSettingsInteger('maxConcurrentNodes').optional(),
     maxConcurrentScriptNodes: boundedSettingsInteger('maxConcurrentScriptNodes').optional(),
     multiProcessSubprocessConcurrency: boundedSettingsInteger(

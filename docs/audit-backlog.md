@@ -3438,11 +3438,6 @@ diagnostics"`；同族 v2/v3 则是正常的 `"Implement change"`。`ExecutionCo
    ——即 RFC-311 P0-1 的 worker 在发行版上**至今仍解析不到**，只是现在有了主线程兜底所以不再致命。
    代价是 VACUUM 回到主线程、备份期间 daemon 会被阻塞（本次实测 104ms / 空库，随库增长）。
    这一层不在本次修复范围内（本次只让命令跑得起来），建议单独立一条。
-2. **【P2】`config set <未知键> <值>` 以退出码 0 收场并打印 `<键> = undefined`。**
-   `ConfigPatchSchema`（`packages/shared/src/schemas/config.ts:756`）不是 strict，未知键被静默剥掉
-   （**不落盘这一点是对的**，B85 的 e2e 已锁住），但 `cli/config-cli.ts:38-41` 随后读回
-   `updated[key]` 得到 `undefined`，回执成了 `bogusKey = undefined`、exit 0。
-   脚本里一个拼错的键名会被记成「配好了」。用例**没有**把 exit 0 写成期望——那是缺陷不是契约。
 
 ## RFC-319 B86 起草期撞到的产品缺陷（2026-08-25，均未写成断言）
 
@@ -3777,24 +3772,7 @@ diagnostics"`；同族 v2/v3 则是正常的 `"Implement change"`。`ExecutionCo
 
 ## RFC-319 B95 起草期撞到的产品缺陷（2026-08-26，设置 / 配置分区）
 
-1. **【真实缺陷，P3 / 死旋钮，已全仓核实】`largeOutputThresholdBytes` 全仓零消费方。**
-   设置页 Limits 分区那格「Large output threshold (bytes)」改得动、存得下、落得进
-   `config.json`，但**没有任何代码读它**。全仓命中只有 schema + 默认值 + patch
-   （`shared/schemas/config.ts`）、数值边界（`shared/settingsNumericBounds.ts`）、
-   前端草稿白名单与设置页控件（`frontend/src/lib/settings-drafts.ts`、`routes/settings.tsx`）
-   与 i18n；**`packages/backend/src` 下 0 命中**（本人复核：`grep -rni largeoutput
-packages/backend/src | wc -l` = 0）。复现：改成 65536 保存 → 配置里有值 → 起任何任务、
-   产出任意大小输出，行为与默认值毫无区别。建议要么接线、要么从设置页下架。
-   B95 **未就此写断言**——断言「它不生效」等于把缺陷固化进判据。
-2. **【账本措辞与实现不符，已按源码实际写】CFG-X1 的六项预算只有三项真被新任务采用。**
-   进启动漏斗的只有 `defaultPerNodeTimeoutMs` / `defaultNodeRetries` / `sessionRestartBudget`
-   （`services/launchRuntimeConfig.ts:154-171` → `services/startTaskDeps.ts:51`，每次启动重读）。
-   `defaultPerTaskMaxDurationMs` / `defaultPerTaskMaxTotalTokens` 是 **RFC-108 PR-B 刻意不接线**
-   （存量 config 持久化着旧的 1h 默认值，一旦消费会被 limits ticker 当硬上限取消任务，而
-   `canceled` 不可 resume），并由 `packages/backend/tests/rfc108-launch-budget-timeout-floor.test.ts:50-56`
-   正面锁着「不许泄漏这两个字段」——**照账本字面写会得到一条永远红的用例**。用例因此对这三项只断言
-   「存得住 + 落盘」，对另外三项断言「新任务真的按它跑」。
-3. **【文档层面容易误导，非缺陷】两条实现细节**
+1. **【文档层面容易误导，非缺陷】两条实现细节**
    - `POST /api/auth/pats` 的 scopes **不接受读点**：`grantableMatrixPoints`
      （`shared/schemas/permission.ts:1312-1318`）显式排除 `READ_POINTS`，写
      `scopes:['tasks:read']` 会被 `pat-scope-ungrantable` 拒；读权限由 `resolveTokenPermissions`
@@ -6473,7 +6451,6 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
   内容在启动之后丢了的技能，校验说缺，启动放行，到节点准备技能时才失败。
 - **旧版本留下的技能写入记录，处理它们的两段代码何时能退役**：旧 `skill_operations` 的恢复（`resource-catalog/infrastructure/skills/skillOperationRecovery.ts`）与旧 Intent 记录的前滚（`composition/intentApply.ts:88` 写着条件：没有部署会从 RFC-359 之前的版本直接升上来）。条件由发布支持的最低升级来源决定，等用户定。
   两段等的不是同一个版本：`skill_operations` 直到 v0.19.3 还在写（v0.19.3 已撤回；RFC-401 起不写，公开的版本里从 v0.20.0 起），所以前一段要等最低支持到 v0.20.0；后一段等的是 RFC-359 合并引擎，v0.19.1 起就有。定在 v0.20.0，两段都能删。
-- **`config.json` 里收下却没有人读的键，还有一个**（读码，2026-12-24；与上文 B95 第 1 条的 `largeOutputThresholdBytes` 同类）：`gitFetchOnReuse`（RFC-024）。填了没有效果，也没有提示。
 
 ## `rfc287-t13-deferred-prep` 的两个用例偶发红（2026-12-24，本机一次、CI 一次；是用例的时序，已修复于 `7ba9bd006`，2026-12-25，只动用例）
 

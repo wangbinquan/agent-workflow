@@ -782,7 +782,7 @@ const StartTaskFieldsSchema = z.object({
   /** RFC-024: branch / tag / commit to check out from the cached repo. Optional. */
   ref: z.string().min(1).optional(),
   inputs: z.record(z.string(), z.string()).default({}),
-  /** Per-task overrides (settings defaults apply when omitted). */
+  /** Limits of this one task. Without them it has none. */
   maxDurationMs: z.number().int().nonnegative().optional(),
   maxTotalTokens: z.number().int().nonnegative().optional(),
   /**

@@ -124,6 +124,9 @@ describe('Zod 4 API and schema contracts', () => {
       // RFC-490 (proposal C9): `decision.status` gains "deferred" and "not-applicable", and the
       // field now describes them. The Zod 3 digest of this tool is superseded on purpose.
       'tool/save_clarify_draft': 'd0f51cd3196360d92afb8a80ef5b6b595648f6f89a225edb7d3b5c1c66b0b777',
+      // RFC-746: the two limits of this tool say that without them there is none; one used to promise
+      // a global setting instead. Only these texts changed.
+      'tool/launch_task': '5ee3adbe2580ff229e43c41fed70e7d5c22e2cb978640e09ffd3fa35c000828b',
       // RFC-490: the assist prompt is built per request, so it lists the two new statuses a
       // document may now carry on an imported answer. `graph/design-and-clarify` is the
       // schema printed in the published built-in prompts and keeps its recorded digest

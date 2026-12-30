@@ -1,0 +1,94 @@
+{
+  "$schema_version": 1,
+  "opencodePath": "/opt/homebrew/bin/opencode",
+  "maxConcurrentNodes": 8,
+  "maxConcurrentScriptNodes": 2,
+  "gitBaselineSyncWindowMs": 60000,
+  "maxConcurrentCodeHostCalls": 8,
+  "codeHostRequestTimeoutMs": 30000,
+  "codeHostResponseMaxBytes": 262144,
+  "multiProcessSubprocessConcurrency": 4,
+  "defaultPerTaskMaxDurationMs": 7200000,
+  "defaultPerTaskMaxTotalTokens": 500000,
+  "defaultPerNodeTimeoutMs": 2700000,
+  "defaultNodeRetries": 5,
+  "sessionRestartBudget": 2,
+  "scriptInterpreters": {
+    "python": "/usr/bin/python3"
+  },
+  "scriptDepsInstallTimeoutMs": 600000,
+  "scriptEnvTtlDays": 10000,
+  "autoResumeOnBoot": true,
+  "autoRepair": {},
+  "autoKillStalledChild": false,
+  "heartbeatStallMs": 1800000,
+  "maxAutoRecoveriesPerWindow": 3,
+  "autoRecoveryWindowMs": 3600000,
+  "periodicOrphanReconcileMs": 600000,
+  "scheduledTasksEnabled": true,
+  "scheduledTasksMaxFailures": 10,
+  "maxActiveChildTasks": 8,
+  "maxInvocationDepth": 3,
+  "backupIntervalMs": 0,
+  "backupRetentionCount": 7,
+  "backupRetentionDays": 30,
+  "backupMaxTotalBytes": 0,
+  "backupProtectedKeepCount": 10,
+  "maintenanceSchedule": {
+    "kind": "hourly"
+  },
+  "webhookDeliveryBodyRetentionDays": 30,
+  "webhookDeliveryRowRetentionDays": 90,
+  "eventStreamRetentionDays": 30,
+  "webhookTriggerFiresRetentionDays": 90,
+  "taskArchive": {
+    "enabled": false,
+    "retentionDays": 90,
+    "maxTreesPerSweep": 50
+  },
+  "taskIdleTimeout": {
+    "enabled": false,
+    "idleHours": 168
+  },
+  "database": {
+    "provider": "sqlite"
+  },
+  "backupOnMigration": true,
+  "autoEpochMigration": true,
+  "sqliteSynchronous": "NORMAL",
+  "walCheckpointIntervalMs": 600000,
+  "sqlitePageCacheMib": 128,
+  "sqliteMmapMib": 512,
+  "sqliteSlowQueryMs": 50,
+  "webhookTaskWorkspaceAutoCleanup": false,
+  "worktreeAutoGc": {
+    "enabled": true,
+    "olderThanDays": 14,
+    "onlyMerged": true
+  },
+  "eventsArchiveThresholds": {
+    "perNodeRunRows": 50000,
+    "globalRows": 1000000,
+    "perNodeRunBytes": 8388608,
+    "globalBytes": 268435456
+  },
+  "gitCloneTimeoutMs": 600000,
+  "gitFetchOnReuse": false,
+  "memoryInjectionBudget": {
+    "agent": 3000,
+    "workflow": 0,
+    "repo": 1200,
+    "global": 500
+  },
+  "taskCommitExcludePatterns": ["*.log"],
+  "submoduleAutoRefresh": {
+    "enabled": true
+  },
+  "largeOutputThresholdBytes": 65536,
+  "bindHost": "0.0.0.0",
+  "bindPort": 4567,
+  "language": "en-US",
+  "theme": "dark",
+  "logLevel": "debug",
+  "publicBaseUrl": "https://workflow.example.com"
+}

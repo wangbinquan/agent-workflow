@@ -606,28 +606,6 @@ function LimitsTab({ config }: TabProps) {
         title={t('settings.cardGroups.limitsBudgetsTitle')}
         hint={t('settings.cardGroups.limitsBudgetsHint')}
       >
-        <Field
-          label={t('settingsForm.perTaskDuration')}
-          required
-          hint={t('settingsForm.zeroUnlimited')}
-        >
-          <SettingsNumberInput
-            setting="defaultPerTaskMaxDurationMs"
-            value={state.defaultPerTaskMaxDurationMs}
-            onChange={(v) => setState({ ...state, defaultPerTaskMaxDurationMs: v ?? 0 })}
-          />
-        </Field>
-        <Field
-          label={t('settingsForm.perTaskTokens')}
-          required
-          hint={t('settingsForm.zeroUnlimited')}
-        >
-          <SettingsNumberInput
-            setting="defaultPerTaskMaxTotalTokens"
-            value={state.defaultPerTaskMaxTotalTokens}
-            onChange={(v) => setState({ ...state, defaultPerTaskMaxTotalTokens: v ?? 0 })}
-          />
-        </Field>
         <Field label={t('settingsForm.perNodeTimeout')} required>
           <SettingsNumberInput
             setting="defaultPerNodeTimeoutMs"
@@ -655,13 +633,6 @@ function LimitsTab({ config }: TabProps) {
             setting="sessionRestartBudget"
             value={state.sessionRestartBudget}
             onChange={(v) => setState({ ...state, sessionRestartBudget: v ?? 0 })}
-          />
-        </Field>
-        <Field label={t('settingsForm.largeOutputThreshold')} required>
-          <SettingsNumberInput
-            setting="largeOutputThresholdBytes"
-            value={state.largeOutputThresholdBytes}
-            onChange={(v) => setState({ ...state, largeOutputThresholdBytes: v ?? 1_048_576 })}
           />
         </Field>
       </SettingsCard>

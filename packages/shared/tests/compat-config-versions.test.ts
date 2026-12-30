@@ -13,6 +13,9 @@
 //     field required (a frequent Zod regression footgun) catches here.
 //   * When the v1 → v2 bump lands, this test grows a v2 fixture in the
 //     same diff and a `parseAndUpgrade()` migration helper alongside.
+//   * `v1-with-removed-keys.json` (RFC-746) is a whole file as the program wrote it while four settings that nothing read were
+//     still among its keys, together with the older four-number memory budget and a `scriptEnvTtlDays` larger than what
+//     can be saved today. It catches a schema that refuses such a file, or drops more of it than those four.
 //
 // Why committed JSON fixtures vs. inline literals: the JSON form IS what
 // users have on disk. Inline literals would silently drift from the disk
@@ -61,6 +64,35 @@ describe('RFC-054 W3-3 — config schema version compatibility matrix', () => {
       expect(parsed.data.$schema_version).toBe(CONFIG_SCHEMA_VERSION)
     })
   }
+
+  test('a file with the four removed settings loses those and nothing else', () => {
+    const written = fixtures.find((f) => f.filename === 'v1-with-removed-keys.json')?.raw
+    const {
+      gitFetchOnReuse,
+      largeOutputThresholdBytes,
+      defaultPerTaskMaxDurationMs,
+      defaultPerTaskMaxTotalTokens,
+      ...kept
+    } = written as Record<string, unknown>
+    const removed = {
+      gitFetchOnReuse,
+      largeOutputThresholdBytes,
+      defaultPerTaskMaxDurationMs,
+      defaultPerTaskMaxTotalTokens,
+    }
+    expect(removed).toEqual({
+      gitFetchOnReuse: false,
+      largeOutputThresholdBytes: 65_536,
+      defaultPerTaskMaxDurationMs: 7_200_000,
+      defaultPerTaskMaxTotalTokens: 500_000,
+    })
+    const read = ConfigSchema.parse(written)
+    expect(read).toMatchObject(kept)
+    for (const key of Object.keys(removed)) {
+      expect(read).not.toHaveProperty(key)
+      expect(DEFAULT_CONFIG).not.toHaveProperty(key)
+    }
+  })
 
   test('DEFAULT_CONFIG itself is a valid ConfigSchema value', () => {
     // Sanity that the writer-side default never drifts from the

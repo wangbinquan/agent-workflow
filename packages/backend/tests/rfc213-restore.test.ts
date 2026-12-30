@@ -27,6 +27,8 @@ import { composeRepositoryBackupPreparation } from '@/bootstrap/repositoryBackup
 //   - remove the incoming quick_check → corrupt-incoming test accepts garbage → red.
 //   - invert computeRestoreDirection → downgrade test accepts a newer backup → red.
 
+import { DEFAULT_CONFIG } from '@agent-workflow/shared'
+import { loadConfig } from '@/platform/configuration/fileConfiguration'
 import { taskFixture, workflowFixture } from './helpers/model'
 import {
   getLogicalSchemaContract,
@@ -314,6 +316,40 @@ describe('RFC-213 restore roundtrip (AC-1)', () => {
         restoredDb.close()
       }
       expect(allTableCounts(restoredPath).workflows).toBe(2)
+    }))
+})
+
+describe('RFC-746 — the configuration of an older backup', () => {
+  // The restore puts the file back as it was written. A backup taken while four settings that have been removed since were
+  // in it must not leave a home whose configuration cannot be read.
+  test('comes back as it was and is read without the settings that no longer exist', async () =>
+    withTempDirs(async (mkTmp) => {
+      const appHome = mkTmp('rfc746-old-config-')
+      const configPath = join(appHome, 'config.json')
+      const dbPath = join(appHome, 'db.sqlite')
+      const kept = { ...DEFAULT_CONFIG, maxConcurrentNodes: 9, scriptEnvTtlDays: 10_000 }
+      const written = JSON.stringify({
+        ...kept,
+        gitFetchOnReuse: false,
+        largeOutputThresholdBytes: 65_536,
+        defaultPerTaskMaxDurationMs: 7_200_000,
+        defaultPerTaskMaxTotalTokens: 500_000,
+      })
+      writeFileSync(configPath, written)
+      const db = openDb({ path: dbPath })
+      const backup = await createBackup({
+        contract: getLogicalSchemaContract(),
+        db,
+        appHome,
+        now: 1,
+      })
+      sqliteOf(db).close()
+      publishLiveSqlitePointer(appHome, dbPath)
+      writeFileSync(configPath, JSON.stringify(DEFAULT_CONFIG))
+
+      await restoreBackup(backup.path, { appHome, noSafetyBackup: true })
+      expect(readFileSync(configPath, 'utf8')).toBe(written)
+      expect(loadConfig(configPath)).toEqual(kept)
     }))
 })
 

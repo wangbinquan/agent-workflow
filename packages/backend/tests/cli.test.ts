@@ -286,6 +286,21 @@ describe('CLI subcommands (P-1-05)', () => {
 })
 
 describe('CLI isolated daemon spawns (concurrent)', () => {
+  async function run(home: string, ...argv: string[]) {
+    const child = Bun.spawn({
+      cmd: [...resolveBackendCliCommand(), ...argv],
+      env: { ...(process.env as Record<string, string>), AGENT_WORKFLOW_HOME: home },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    const [exit, out, err] = await Promise.all([
+      child.exited,
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+    ])
+    return { exit, out, err }
+  }
+
   // ⚠️ RFC-319 T36（审计条目 OPS-002）—— 「`--port` 压过 config.json 的 bindPort」
   test.concurrent(
     'start --port overrides config.json bindPort (RFC-319 T36)',
@@ -345,29 +360,15 @@ describe('CLI isolated daemon spawns (concurrent)', () => {
     'db migration and restore lines reach the command that has them and end with its exit code',
     async () => {
       const localTmp = mkdtempSync(join(tmpdir(), 'aw-cli-dispatch-'))
-      const run = async (...argv: string[]) => {
-        const child = Bun.spawn({
-          cmd: [...resolveBackendCliCommand(), ...argv],
-          env: { ...(process.env as Record<string, string>), AGENT_WORKFLOW_HOME: localTmp },
-          stdout: 'pipe',
-          stderr: 'pipe',
-        })
-        const [exit, out, err] = await Promise.all([
-          child.exited,
-          new Response(child.stdout).text(),
-          new Response(child.stderr).text(),
-        ])
-        return { exit, out, err }
-      }
       try {
         const missing = join(localTmp, 'missing.tar.gz')
         const [forTheSwitch, forTheMove, forTheRestore] = await Promise.all([
-          run('db', 'migration', 'plan', '--wrong'),
-          run('db', 'migration', 'resume'),
-          run('restore', missing),
+          run(localTmp, 'db', 'migration', 'plan', '--wrong'),
+          run(localTmp, 'db', 'migration', 'resume'),
+          run(localTmp, 'restore', missing),
         ])
         expect(forTheSwitch).toMatchObject({ exit: 2, out: 'unknown option: --wrong' })
-        const failed = await run('db', 'migration', 'verify', 'dbm_e2_nobody_made_this')
+        const failed = await run(localTmp, 'db', 'migration', 'verify', 'dbm_e2_nobody_made_this')
         expect(failed.exit).toBe(1)
         expect(failed.out).toEndWith('v3-operation-not-found')
         expect(forTheMove).toMatchObject({
@@ -376,6 +377,30 @@ describe('CLI isolated daemon spawns (concurrent)', () => {
         })
         expect(forTheRestore).toMatchObject({ exit: 1, out: '' })
         expect(forTheRestore.err).toContain(`restore failed: no such file: ${missing}`)
+      } finally {
+        removeTempDirSync(localTmp)
+      }
+    },
+    DAEMON_TEST_TIMEOUT_MS,
+  )
+
+  // RFC-746: `config set` took any key, printed `nosuchkey = undefined` and ended with 0. A mistyped line in an installation
+  // script looked done, and one with a setting that no longer exists would go on looking done.
+  test.concurrent(
+    'config set with a key that does not exist prints one sentence, ends with 1 and leaves the file alone',
+    async () => {
+      const localTmp = mkdtempSync(join(tmpdir(), 'aw-cli-config-set-'))
+      try {
+        const path = join(localTmp, 'config.json')
+        const written = JSON.stringify({ ...DEFAULT_CONFIG, maxConcurrentNodes: 9 }, null, 2)
+        writeFileSync(path, written)
+        for (const key of ['nosuchkey', 'largeOutputThresholdBytes'])
+          expect(await run(localTmp, 'config', 'set', key, '65536')).toEqual({
+            exit: 1,
+            out: '',
+            err: `unknown config key: ${key}\n`,
+          })
+        expect(readFileSync(path, 'utf8')).toBe(written)
       } finally {
         removeTempDirSync(localTmp)
       }

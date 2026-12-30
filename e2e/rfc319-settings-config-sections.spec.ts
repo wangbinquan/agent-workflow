@@ -35,9 +35,9 @@
 //   * 【CFG-38】后端代理把渲染搬到了服务端，所以「端点 + 鉴权头」只在服务端到渲染器
 //     那一跳出现。五种响应形状是浏览器侧唯一的分支依据：混淆任意两种，用户看到的就是
 //     「图不出来，且说不出为什么」。
-//   * 【CFG-X1】Limits 的执行预算——账本写的是「保存后被新任务采用」。**这一句只对其中
-//     三项成立**（见文末 §账本勘误），本用例按源码实际写：per-node 超时值逐字出现在被
-//     杀节点的错误信息里，重试次数按 `(1+F)×(1+R)` 生长。
+//   * 【CFG-X1】Limits 的执行预算，保存后被新任务采用：per-node 超时值逐字出现在被杀
+//     节点的错误信息里，重试次数按 `(1+F)×(1+R)` 生长。同一张卡片上从前还有三格没有任何
+//     代码读，RFC-746 把它们去掉了；用例顺带看着旧配置里还写着它们时一切照常。
 //
 // 判据全部取自源码单一事实源（纯文本引用，禁 GitHub 外链——外链会被 CI 的
 // markdown link check 逐条请求，见 CLAUDE.md §opencode 源码自取规则）：
@@ -103,6 +103,7 @@
 //   · `budgetDaemon` —— CFG-X1 专用。同样的 hold 通道（用来把一个节点确定性地挂住
 //     以触发 per-node 超时），外加 `STUB_OPENCODE_SKIP_ENVELOPE=1`：不挂住时 stub
 //     秒退且不吐信封 ⇒ 节点以 `envelope-missing` 失败 ⇒ 走的正是重试预算那条路。
+//     它带着一份写着四个已经去掉的设置的 config.json 起来，升级上来的安装就是这样。
 
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
@@ -127,6 +128,13 @@ let spawnHoldFile: string
 let spawnMarker: string
 /** CFG-X1 专用：创建它 = 把下一次 stub 调用确定性地挂在半空中。 */
 let budgetHoldFile: string
+/** RFC-746 去掉的四个设置。后三个的值，旧版本写进了每一份 config.json。 */
+const REMOVED_SETTINGS = {
+  gitFetchOnReuse: true,
+  largeOutputThresholdBytes: 1_048_576,
+  defaultPerTaskMaxDurationMs: 3_600_000,
+  defaultPerTaskMaxTotalTokens: 0,
+}
 
 test.beforeAll(async () => {
   holdDir = mkdtempSync(join(tmpdir(), 'aw-rfc319-cfgsec-'))
@@ -139,6 +147,7 @@ test.beforeAll(async () => {
   })
   budgetDaemon = await startDaemon({
     stubMode: 'slow',
+    configOverrides: REMOVED_SETTINGS,
     extraEnv: { STUB_OPENCODE_HOLD_FILE: budgetHoldFile, STUB_OPENCODE_SKIP_ENVELOPE: '1' },
   })
 })
@@ -1475,19 +1484,8 @@ test('RFC-319 CFG-38：PlantUML 后端代理的五种响应各自成立，鉴权
 // --------------------------------------------------------------------------
 // CFG-X1 P2 —— Limits 执行预算保存后被新任务采用
 //
-// §账本勘误（按源码实际写，见回报④）：账本这一行把六项预算并列成「保存后被新任务
-// 采用」，但源码里只有三项真的进了启动漏斗：
-//   · `defaultPerNodeTimeoutMs` / `defaultNodeRetries` / `sessionRestartBudget`
-//     —— `modules/task-execution/application/launchConfiguration.ts` 逐条读进启动配置。
-//   · `defaultPerTaskMaxDurationMs` / `defaultPerTaskMaxTotalTokens` —— **刻意**不接线：
-//     RFC-108 PR-B 把自动接线撤了（存量 config 持久化着旧的 1h 默认值，一旦消费会
-//     被 limits ticker 当硬上限取消任务，而 canceled 不可 resume），
-//     `packages/backend/tests/rfc108-launch-budget-timeout-floor.test.ts` 正面锁着
-//     「不许泄漏这两个字段」。
-//   · `largeOutputThresholdBytes` —— 全仓零消费方（只出现在配置 schema / 设置页 /
-//     最小写入白名单里）。
-// 所以本用例对这三项只断言「存得住」，对另外三项断言「新任务真的按它跑」。
-// 照账本字面写会得到一条永远红的用例，而为了让它绿去改产品更是本末倒置。
+// `defaultPerNodeTimeoutMs` / `defaultNodeRetries` / `sessionRestartBudget` 由
+// `modules/task-execution/application/launchConfiguration.ts` 逐条读进启动配置。
 // --------------------------------------------------------------------------
 
 interface NodeRunWire {
@@ -1587,21 +1585,19 @@ test('RFC-319 CFG-X1：Limits 的执行预算保存后被新任务采用——�
 
   // ---- 第一次保存：把预算调成「一击必杀」---------------------------------
   await seedConfigOn(budgetDaemon, {
-    defaultPerTaskMaxDurationMs: 3_600_000,
-    defaultPerTaskMaxTotalTokens: 0,
     defaultPerNodeTimeoutMs: 1_800_000,
     defaultNodeRetries: 3,
     sessionRestartBudget: 1,
-    largeOutputThresholdBytes: 1_048_576,
   })
   await openSection(page, budgetDaemon, 'limits', 'Limits')
 
-  await page.getByRole('spinbutton', { name: /Per-task max duration \(ms\)/ }).fill('420000')
-  await page.getByRole('spinbutton', { name: /Per-task max total tokens/ }).fill('123456')
+  await expect(
+    page.getByRole('region', { name: 'Node time & retries' }).getByRole('spinbutton'),
+    '这张卡片上不止那三项真的有人读的预算 ⇒ 用户又会填一个不起作用的数',
+  ).toHaveCount(3)
   await page.getByRole('spinbutton', { name: /Per-node timeout \(ms\)/ }).fill('5000')
   await page.getByRole('spinbutton', { name: /Default node retries/ }).fill('0')
   await page.getByRole('spinbutton', { name: /Session restart budget/ }).fill('0')
-  await page.getByRole('spinbutton', { name: /Large output threshold \(bytes\)/ }).fill('65536')
   await saveButton(page).click()
   await expect(
     receipt(page),
@@ -1612,21 +1608,21 @@ test('RFC-319 CFG-X1：Limits 的执行预算保存后被新任务采用——�
     }`,
   ).toBeVisible({ timeout: 30_000 })
 
-  // ① 六项全部落库 + 落盘。三项当前没有消费方（见本节 §账本勘误），但它们仍然
-  //    必须存得住——否则连「以后接上线就生效」这条路都没有了。
+  // ① 三项全部落库 + 落盘；接口不给出那四个旧键，文件里的也随保存消失。
   const saved = await readConfigOn(budgetDaemon)
   const savedDisk = readDiskConfigOn(budgetDaemon)
   const firstRound: Json = {
-    defaultPerTaskMaxDurationMs: 420_000,
-    defaultPerTaskMaxTotalTokens: 123_456,
     defaultPerNodeTimeoutMs: 5_000,
     defaultNodeRetries: 0,
     sessionRestartBudget: 0,
-    largeOutputThresholdBytes: 65_536,
   }
   for (const [key, value] of Object.entries(firstRound)) {
     expect(saved[key], `${key} 没落库 ⇒ 用户改了、没报错、值却被静默丢掉`).toBe(value)
     expect(savedDisk[key], `${key} 没落盘 ⇒ 守护进程一重启就回到旧值`).toBe(value)
+  }
+  for (const key of Object.keys(REMOVED_SETTINGS)) {
+    expect(saved, `接口还给出 ${key} ⇒ 页面与脚本会以为它仍然有用`).not.toHaveProperty(key)
+    expect(savedDisk, `保存之后 ${key} 还留在文件里`).not.toHaveProperty(key)
   }
 
   // ---- 采用验证（一）：per-node 超时 --------------------------------------

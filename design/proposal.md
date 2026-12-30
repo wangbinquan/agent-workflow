@@ -431,8 +431,8 @@ UI 颜色：done=绿，running=黄，pending=灰，loop body 蓝（已跑可能�
 
 ### 6.6 资源限额
 
-- **per-task 最大耗时**：超过自动 cancel 整个 task。Settings 默认 / workflow 可覆写 / 启动表单可覆写
-- **per-task 最大 token 上限**：累计所有 node_run 的 input+output token，超过自动 cancel。token 数从 opencode JSON events 提取
+- **per-task 最大耗时**：超过自动 cancel 整个 task。启动时填，不填就不限
+- **per-task 最大 token 上限**：累计所有 node_run 的 input+output token，超过自动 cancel。token 数从 opencode JSON events 提取。启动时填，不填就不限
 - **per-node 最大耗时**：默认 30 分钟，settings 可调，节点上可覆写
 
 三者命中任一即触发 cancel；触发原因写到 task.error_message。
@@ -666,7 +666,7 @@ When you finish, emit a `<workflow-output>` block with the ports declared above.
 四个分组（标签页）：
 
 - **运行时**：opencode 路径覆写 / 默认 model / 默认 variant / 默认 temperature / `max_concurrent_nodes`
-- **限额**：默认 per-task 最大耗时 / 默认 per-task token 上限 / 默认 per-node 最大耗时
+- **限额**：默认 per-node 最大耗时
 - **GC**：worktree GC 开关与阈值 / events 表归档阈值
 - **网络**：bind host / bind port / 是否允许 0.0.0.0（仅重启后生效）
 

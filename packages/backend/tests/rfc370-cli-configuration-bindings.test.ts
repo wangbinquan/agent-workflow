@@ -178,6 +178,10 @@ describe('RFC-370 CLI configuration selected storage', () => {
     await expect(configSetCommand(['theme'], selected)).rejects.toThrow(
       'usage: agent-workflow config set <key> <value>',
     )
+    // RFC-746: a key nobody knows is refused before anything is asked of the storage, which would only leave it out.
+    await expect(configSetCommand(['totally-not-a-key', '1'], selected)).rejects.toThrow(
+      'unknown config key: totally-not-a-key',
+    )
     expect(selected.writes).toBe(writes)
     expect(readFileSync(join(directory, 'config.json'), 'utf8')).toBe(fileText)
   })
@@ -217,6 +221,9 @@ describe('RFC-370 CLI configuration selected storage', () => {
       theme: 'dark',
     })
     await expect(configGetCommand(['totally-not-a-key'], file)).rejects.toThrow(
+      /unknown config key/,
+    )
+    await expect(configSetCommand(['totally-not-a-key', '1'], file)).rejects.toThrow(
       /unknown config key/,
     )
     await expect(configSetCommand(['theme'], file)).rejects.toThrow(/usage:/)

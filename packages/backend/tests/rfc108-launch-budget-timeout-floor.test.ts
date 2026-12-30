@@ -15,6 +15,7 @@
 // PR-B——存量 config 文件已持久化旧的 1h 默认值（loadConfig 无版本迁移），一旦消费
 // 会把它当硬上限、limits ticker 取消任务，而 canceled 非 resumable（Codex 实现 gate
 // P1）。per-node floor 已兜住 hung 子进程的成本/挂死，per-task 预算自动默认推后。
+// RFC-746：那两个键从来没有接上，已经从配置里去掉；旧文件里还写着的照样能读，启动的任务不因此带上限。
 
 import { readDaemonGraphSource } from './helpers/daemonGraphSource'
 import { readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -48,11 +49,20 @@ describe('RFC-108 T4 resolveLaunchRuntimeConfig — 接线 per-node timeout floo
     expect(out.defaultPerNodeTimeoutMs).toBe(30 * 60 * 1000)
   })
 
-  test('不再泄漏 per-task 预算字段（自动接线移出 PR-B，防 stale-config 误杀）', async () => {
+  test('旧文件里写着的 per-task 预算不进启动参数（防 stale-config 误杀）', async () => {
     writeFileSync(path, JSON.stringify({ $schema_version: 1 }))
-    const out = (await resolveLaunchRuntimeConfig(path)) as Record<string, unknown>
-    expect('defaultPerTaskMaxDurationMs' in out).toBe(false)
-    expect('defaultPerTaskMaxTotalTokens' in out).toBe(false)
+    const without = await resolveLaunchRuntimeConfig(path)
+    writeFileSync(
+      path,
+      JSON.stringify({
+        $schema_version: 1,
+        defaultPerTaskMaxDurationMs: 3_600_000,
+        defaultPerTaskMaxTotalTokens: 500_000,
+      }),
+    )
+    expect(await resolveLaunchRuntimeConfig(path)).toEqual(without)
+    expect(without).not.toHaveProperty('defaultPerTaskMaxDurationMs')
+    expect(without).not.toHaveProperty('defaultPerTaskMaxTotalTokens')
   })
 })
 

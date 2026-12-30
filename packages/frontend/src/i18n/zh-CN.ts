@@ -5782,8 +5782,6 @@ export interface Resources {
     maxInvocationDepthHint: string
     logLevel: string
     logLevelHint: string
-    perTaskDuration: string
-    perTaskTokens: string
     perNodeTimeout: string
     nodeRetries: string
     nodeRetriesHint: string
@@ -5801,8 +5799,6 @@ export interface Resources {
     periodicOrphanReconcileMs: string
     periodicOrphanReconcileHint: string
     zeroDisabled: string
-    largeOutputThreshold: string
-    zeroUnlimited: string
     autoGcLabel: string
     webhookTaskWorkspaceAutoCleanup: string
     webhookTaskWorkspaceAutoCleanupHint: string
@@ -9357,7 +9353,7 @@ export const zhCN: Resources = {
     sectionDescriptions: {
       runtime: '注册命令运行时并选择默认项。',
       systemAgents: '设置内置自动化 Agent 的运行时与输出规则。',
-      limits: '统一设置工作流与数字员工的任务、token、超时、并发和重试边界。',
+      limits: '统一设置工作流与数字员工的节点超时、并发和重试边界。',
       recovery: '创建备份并配置恢复行为。',
       database: '查看当前数据库 provider，并把 SQLite 一键迁移到外置 PostgreSQL。',
       gc: '控制数据保留与自动清理。',
@@ -9483,15 +9479,15 @@ export const zhCN: Resources = {
       typeMigrate: '输入 MIGRATE 确认',
     },
     cardGroups: {
-      limitsBudgetsTitle: '任务预算',
-      limitsBudgetsHint: '统一限制单个任务可用的时长、token、步骤与讨论轮次。',
+      limitsBudgetsTitle: '节点时长与重试',
+      limitsBudgetsHint: '每个节点最多运行多久、失败后最多再试几次。',
       limitsSharedRetryTitle: '这里也是数字员工唯一的重试设置',
       limitsSharedRetryHint:
         '节点重试次数和会话重启预算同时用于工作流与数字员工。数字员工任务启动时会固化当时的值，运行中的任务不会随设置变更漂移。',
       limitsConcurrencyTitle: '并发与吞吐',
       limitsConcurrencyHint: '控制 daemon 与单个工作流可以并行执行的工作量。',
-      limitsLoggingTitle: '日志保留',
-      limitsLoggingHint: '限制每个任务保留的运行输出规模。',
+      limitsLoggingTitle: '日志',
+      limitsLoggingHint: 'daemon 自己的日志写多细。',
       recoveryAutomationTitle: '自动恢复',
       recoveryAutomationHint: '选择中断任务在什么条件下无需人工操作即可继续。',
       recoverySafetyTitle: '恢复安全边界',
@@ -13078,9 +13074,9 @@ export const zhCN: Resources = {
     callWorkflowChildInputs: '输入端口',
     callWorkflowChildOutputs: '输出端口',
     fieldCallMaxDurationMs: '子任务时长上限（毫秒）',
-    fieldCallMaxDurationMsHint: '可选；留空时沿用全局限额。',
+    fieldCallMaxDurationMsHint: '可选；留空表示不限。',
     fieldCallMaxTotalTokens: '子任务 token 总量上限',
-    fieldCallMaxTotalTokensHint: '可选；留空时沿用全局限额。',
+    fieldCallMaxTotalTokensHint: '可选；留空表示不限。',
     fieldCallWorkgroup: '被调用工作组',
     fieldCallWorkgroupHint: '以独立子任务运行所选工作组；目标由下方模板渲染后传入。',
     pickCallWorkgroup: '— 选择工作组 —',
@@ -13685,8 +13681,6 @@ export const zhCN: Resources = {
       '调用链最大深度：父任务派生子任务算 1 层，子任务再派生算 2 层，依此类推。超限的那一次派生直接判失败（invocation-depth-exceeded），已在跑的调用链不受影响。用于兜住工作流互相调用形成的环。保存后立即生效。默认 3。',
     logLevel: '日志级别',
     logLevelHint: '保存后立即调整当前 daemon 的日志级别。',
-    perTaskDuration: '单 task 最大时长 (ms)',
-    perTaskTokens: '单 task 最大 token 数',
     perNodeTimeout: '单节点超时 (ms)',
     nodeRetries: '默认节点重试次数',
     nodeRetriesHint:
@@ -13711,8 +13705,6 @@ export const zhCN: Resources = {
     periodicOrphanReconcileMs: '周期孤儿回收间隔 (ms)',
     periodicOrphanReconcileHint: '0 表示关闭；保存后立即停止或按新周期重新计时。',
     zeroDisabled: '0 表示禁用',
-    largeOutputThreshold: '大输出阈值 (bytes)',
-    zeroUnlimited: '0 = 无限制。',
     autoGcLabel: '自动 GC 已合并的 worktree',
     webhookTaskWorkspaceAutoCleanup: 'Webhook 任务完成或取消后清理工作区',
     webhookTaskWorkspaceAutoCleanupHint:

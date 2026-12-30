@@ -180,7 +180,7 @@ CREATE TABLE tasks (
   inputs            TEXT NOT NULL,            -- JSON: 启动表单值
   -- 人审：每次 review 决策 (approve/reject/iterate) 单调 +1。WS 与 REST 用作乐观锁（防多 tab 抢决）
   review_iteration  INTEGER NOT NULL DEFAULT 0,
-  -- 资源限额（启动时拷贝 settings 默认 / workflow 覆写 / 启动表单覆写）
+  -- 资源限额（启动时填，不填就不限）
   max_duration_ms   INTEGER,                  -- per-task 总耗时上限
   max_total_tokens  INTEGER,                  -- per-task 累计 token 上限
   -- 时间
@@ -321,7 +321,7 @@ CREATE INDEX idx_clarify_sessions_node_shard  ON clarify_sessions(clarify_node_i
 
 > events 与 outputs 之所以分两表：events 是高频追加；outputs 是节点结束时一次性 upsert。两者读路径不一样。
 >
-> 大文本（diff / 单行超长 stdout）超过 `largeOutputThresholdBytes`（默认 1MB）的部分写入 `logs/{task}/{node}.jsonl`，DB 内仅保留指针 (`@file://logs/...:offset:length`)。阈值在 config 中可调。
+> 大文本整份存在数据库里：节点产出 64 KiB 以内的在 `node_run_outputs` 行内，更大的在 `content_bytes`；事件整条写进 `node_run_events`，子进程单行输出超过 1 Mi 个字符时截断并加标记。过多的旧事件由每小时的归档搬到 `logs/{task}/{node_run}.jsonl`（阈值是 §11 的 `eventsArchiveThresholds`），事件接口照样能读到。
 
 ---
 
@@ -756,7 +756,7 @@ edges:
 
 ### 6.1 调度核心
 
-- 启动一个 task 时，引擎拷贝 workflow definition → `tasks.workflow_snapshot`，从 settings 拷贝默认资源限额（可被 workflow / 启动表单覆写）。
+- 启动一个 task 时，引擎拷贝 workflow definition → `tasks.workflow_snapshot`；任务的时长与 token 上限是启动时填的，不填就不限。
 - 创建 worktree（base 分支取 `tasks.base_branch`）。失败 → 整个 task 标 `failed`，仍创建 task 记录便于用户排查。
 - 内存里建一个 **执行图**：wrapper 展开为子图；多进程节点保留为占位（runtime 决定分片数）。
 - 调度循环：
@@ -1365,9 +1365,7 @@ type Config = {
   defaultTemperature?: number
   maxConcurrentNodes: number // 默认 4
   multiProcessSubprocessConcurrency: number // 默认 4，多进程节点内部子进程的独立并发上限
-  // 限额（默认值，workflow 与启动表单可覆写）
-  defaultPerTaskMaxDurationMs: number // 默认 60 * 60 * 1000（1 小时）
-  defaultPerTaskMaxTotalTokens: number // 默认 0 = 不限
+  // 单个节点最多运行多久。任务的时长与 token 上限在启动时填，没有默认值
   defaultPerNodeTimeoutMs: number // 默认 30 * 60 * 1000（30 分钟）
   // GC
   worktreeAutoGc: {
@@ -1381,8 +1379,6 @@ type Config = {
     perNodeRunRows: number // 默认 50_000
     globalRows: number // 默认 1_000_000
   }
-  // 大输出
-  largeOutputThresholdBytes: number // 默认 1_048_576 (1MB)
   // 网络（重启后生效）
   bindHost: string // 默认 '127.0.0.1'
   bindPort?: number // 不填随机
@@ -1405,7 +1401,7 @@ type Config = {
 
 ### 11.1 配置生效方式
 
-- **大多数项保存即热生效**（运行时参数、限额默认、GC、模型、language/theme）
+- **大多数项保存即热生效**（运行时参数、节点超时、GC、模型、language/theme）
 - **bindHost / bindPort** 仅 daemon 重启后生效；UI 在保存这些字段后会 toast"重启 daemon 后生效"
 - **`maxConcurrentNodes`** 改动 → 立即调整 semaphore 容量；正在等待的节点根据新容量重新唤醒
 
@@ -1506,7 +1502,7 @@ type Config = {
 | `status`                                        | 打印 daemon PID + 端口 + URL + 运行时长 + 当前 task 数                                                                     |
 | `version`                                       | 打印 daemon 版本 + opencode 版本 + 最低兼容 opencode 版本                                                                  |
 | `doctor`                                        | 执行 § 11.3 的全套健康检查，不启动 daemon                                                                                  |
-| `config get [key]` / `config set <key> <value>` | 读 / 写 config.json 字段（点路径）                                                                                         |
+| `config get [key]` / `config set <key> <value>` | 读 / 写 config.json 的顶层字段；不认识的键报错，退出码 1                                                                   |
 | `config rotate-token`                           | 重生 token 并写入 `~/.agent-workflow/token`                                                                                |
 | `migrate`                                       | 手动跑 drizzle migration（startup 时已自动跑，此命令仅 debug / 故障恢复用）                                                |
 | `backup`                                        | 触发一次备份，输出 `~/.agent-workflow/backups/{date}.tar.gz` 路径                                                          |

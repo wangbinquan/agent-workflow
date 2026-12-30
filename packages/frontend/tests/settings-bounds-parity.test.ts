@@ -95,7 +95,8 @@ describe('Settings numeric bounds parity', () => {
     // RFC-746 C1：38 → 43，每次运行给代理多少记忆，五个范围各一个数。它在配置里存了很久没有人读，
     // 接上之后直接决定代理看到哪些记忆。
     // RFC-746 C2：43 → 44，脚本依赖环境保留几天。它同样存了很久没有人读，接上之后会删目录。
-    expect(Object.keys(SETTINGS_NUMERIC_BOUNDS)).toHaveLength(44)
+    // RFC-746 C3：44 → 41，去掉三个没有任何代码读的：单任务最长时长、单任务 token 上限、大输出阈值。
+    expect(Object.keys(SETTINGS_NUMERIC_BOUNDS)).toHaveLength(41)
     for (const path of Object.keys(SETTINGS_NUMERIC_BOUNDS) as SettingsNumericPath[]) {
       const matches = SETTINGS_SOURCE.match(
         new RegExp(`setting="${path.replaceAll('.', '\\.')}"`, 'g'),

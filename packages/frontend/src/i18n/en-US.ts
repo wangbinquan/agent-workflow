@@ -2647,7 +2647,7 @@ export const enUS: Resources = {
       runtime: 'Register command runtimes and choose the default.',
       systemAgents: 'Choose runtimes and output rules for built-in automation.',
       limits:
-        'Set task, token, timeout, concurrency, and retry guardrails shared by workflows and digital employees.',
+        'Set node timeout, concurrency, and retry guardrails shared by workflows and digital employees.',
       recovery: 'Create backups and configure recovery behavior.',
       database: 'Inspect the live provider and migrate SQLite to external PostgreSQL.',
       gc: 'Control retention and automatic cleanup.',
@@ -2783,17 +2783,16 @@ export const enUS: Resources = {
       typeMigrate: 'Type MIGRATE to confirm',
     },
     cardGroups: {
-      limitsBudgetsTitle: 'Task budgets',
-      limitsBudgetsHint:
-        'Bound the time, tokens, steps, and discussion rounds available to one task.',
+      limitsBudgetsTitle: 'Node time & retries',
+      limitsBudgetsHint: 'How long one node may run, and how often a failed one is tried again.',
       limitsSharedRetryTitle: 'This is also the only retry setting for digital employees',
       limitsSharedRetryHint:
         'Node retries and session restarts apply to workflows and digital employees. A digital employee case freezes the current values when it starts, so running work does not drift after a settings change.',
       limitsConcurrencyTitle: 'Concurrency & throughput',
       limitsConcurrencyHint:
         'Control how much work the daemon and each workflow may run in parallel.',
-      limitsLoggingTitle: 'Log retention',
-      limitsLoggingHint: 'Limit how much runtime output is retained for each task.',
+      limitsLoggingTitle: 'Logging',
+      limitsLoggingHint: "How detailed the daemon's own log is.",
       recoveryAutomationTitle: 'Automatic recovery',
       recoveryAutomationHint:
         'Choose when interrupted work is resumed without operator intervention.',
@@ -6653,9 +6652,9 @@ export const enUS: Resources = {
     callWorkflowChildInputs: 'Inputs',
     callWorkflowChildOutputs: 'Outputs',
     fieldCallMaxDurationMs: 'Child task duration limit (ms)',
-    fieldCallMaxDurationMsHint: 'Optional; falls back to the global limit when empty.',
+    fieldCallMaxDurationMsHint: 'Optional; empty means no limit.',
     fieldCallMaxTotalTokens: 'Child task total-token limit',
-    fieldCallMaxTotalTokensHint: 'Optional; falls back to the global limit when empty.',
+    fieldCallMaxTotalTokensHint: 'Optional; empty means no limit.',
     fieldCallWorkgroup: 'Called workgroup',
     fieldCallWorkgroupHint:
       'Runs the selected workgroup as an independent child task; its goal is rendered from the template below.',
@@ -7289,8 +7288,6 @@ export const enUS: Resources = {
       'Ceiling on invocation-chain depth: a parent spawning a child is depth 1, that child spawning another is depth 2, and so on. The spawn that would exceed it fails outright (invocation-depth-exceeded); chains already running are unaffected. Bounds cycles formed by workflows calling each other. Applies on save. Default 3.',
     logLevel: 'Log level',
     logLevelHint: 'Applies to the running daemon immediately after save.',
-    perTaskDuration: 'Per-task max duration (ms)',
-    perTaskTokens: 'Per-task max total tokens',
     perNodeTimeout: 'Per-node timeout (ms)',
     nodeRetries: 'Default node retries',
     nodeRetriesHint:
@@ -7317,8 +7314,6 @@ export const enUS: Resources = {
     periodicOrphanReconcileHint:
       '0 disables the loop. Saving stops it or rearms it with the new interval immediately.',
     zeroDisabled: '0 disables it',
-    largeOutputThreshold: 'Large output threshold (bytes)',
-    zeroUnlimited: '0 = unlimited.',
     autoGcLabel: 'Auto-GC merged worktrees',
     webhookTaskWorkspaceAutoCleanup: 'Clean up Webhook workspaces after completion or cancel',
     webhookTaskWorkspaceAutoCleanupHint:

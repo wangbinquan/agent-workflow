@@ -3553,7 +3553,7 @@
     {
       "id": "CFG-X1",
       "domain": "设置、运行时管理、文档与总览",
-      "title": "Limits 执行预算默认值（任务时长 / token / 节点超时 / 重试 / 会话重启预算 / 大输出阈值）保存后被新任务采用",
+      "title": "Limits 执行预算默认值（节点超时 / 重试 / 会话重启预算）保存后被新任务采用",
       "risk": "P2",
       "tier": "nightly",
       "status": "covered",

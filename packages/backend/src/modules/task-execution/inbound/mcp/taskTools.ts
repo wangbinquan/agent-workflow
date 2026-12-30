@@ -76,8 +76,13 @@ const LAUNCH_TASK_INPUT_SCHEMA = {
     .int()
     .nonnegative()
     .optional()
-    .describe('Per-task wall-clock budget; falls back to the global setting'),
-  maxTotalTokens: z.number().int().nonnegative().optional(),
+    .describe('Cancels the task after this many milliseconds; leave out for no limit'),
+  maxTotalTokens: z
+    .number()
+    .int()
+    .nonnegative()
+    .optional()
+    .describe('Cancels the task past this many tokens in total; leave out for no limit'),
   collaboratorUserIds: z
     .array(z.string().min(1))
     .optional()

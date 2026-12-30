@@ -755,12 +755,9 @@ async function startDaemonWithPortAllocator(
             $schema_version: 1,
             maxConcurrentNodes: 4,
             multiProcessSubprocessConcurrency: 4,
-            defaultPerTaskMaxDurationMs: 60 * 60 * 1000,
-            defaultPerTaskMaxTotalTokens: 0,
             defaultPerNodeTimeoutMs: 30 * 60 * 1000,
             worktreeAutoGc: { enabled: false },
             eventsArchiveThresholds: { perNodeRunRows: 50_000, globalRows: 1_000_000 },
-            largeOutputThresholdBytes: 1_048_576,
             ...(opts.configOverrides ?? {}),
             // Explicit harness runtime selection is authoritative. A broad
             // configOverrides fixture must not accidentally turn a declared

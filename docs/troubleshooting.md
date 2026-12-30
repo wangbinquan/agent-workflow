@@ -70,14 +70,15 @@ public internet; tunnel via SSH or run it inside a private network.
 
 ## A node hangs / never finishes
 
-The daemon enforces three limits per `~.agent-workflow/config.json`:
+The daemon enforces three limits. Only the first one has a default:
 
-- `defaultPerNodeTimeoutMs` (30 min) — exceeded → node SIGTERM'd, run row
-  marked `failed` with `node-timeout: exceeded Nms`.
-- `defaultPerTaskMaxDurationMs` (1 h) — exceeded → task cancelled, summary
-  `task-time-limit-exceeded`.
-- `defaultPerTaskMaxTotalTokens` (0 = off) — exceeded → task cancelled,
-  summary `task-token-limit-exceeded`.
+- How long one node may run: `defaultPerNodeTimeoutMs` in
+  `~/.agent-workflow/config.json` (30 min; Settings → Limits) — exceeded → node
+  SIGTERM'd, run row marked `failed` with `node-timeout: exceeded Nms`.
+- How long a task may run: given when the task is started; empty means no limit —
+  exceeded → task cancelled, summary `task-time-limit-exceeded`.
+- How many tokens a task may use: given when the task is started; empty means no
+  limit — exceeded → task cancelled, summary `task-token-limit-exceeded`.
 
 Cancel a stuck task explicitly from the UI's task detail page (status flips
 to `canceled`, worktree is preserved) or via

@@ -365,19 +365,22 @@ test('RFC-319 OPS-016: config get/set 在发行二进制上闭环——值按 JS
         '这是最坏的一种半提交',
     ).toBe(before)
 
-    // ⑥ 未知键：产品的 schema 会把它剥掉。这里锁的是**剥掉这件事**——一旦有人把
-    //    patch schema 改成 passthrough，用户敲错的键名会静静躺进 config.json，
-    //    看起来"配上了"，实际永远不生效。
-    const unknownSet = runCli(home, ['config', 'set', 'bogusKey', '1'])
+    // ⑥ 不存在的键：点名拒绝、退出码 1、文件不变。RFC-746 之前它打印 `bogusKey = undefined`
+    //    并以 0 退出。拼错的键名与已经去掉的设置走的是同一条路。
+    for (const key of ['bogusKey', 'largeOutputThresholdBytes']) {
+      const unknownSet = runCli(home, ['config', 'set', key, '65536'])
+      expect(
+        unknownSet.code,
+        `config set ${key} 以 0 退出 ⇒ 安装脚本里一个不存在的键名会被记成「配好了」`,
+      ).toBe(1)
+      expect(unknownSet.out, '拒绝时没有点名是哪个键 ⇒ 用户看不出自己写错的是哪一行').toContain(
+        `unknown config key: ${key}`,
+      )
+    }
     expect(
-      Object.keys(configJson(home)),
-      '未知的配置键被写进了 config.json ⇒ 用户会拿着一份看起来配好了、实际全程被忽略的配置，' +
-        '而且再也没有任何东西会告诉他这一点',
-    ).not.toContain('bogusKey')
-    expect(
-      unknownSet.out,
-      '未知键的回执里连键名都没有 ⇒ 用户完全看不出自己这条命令落在了哪里',
-    ).toContain('bogusKey')
+      configText(home),
+      '不存在的键动到了 config.json ⇒ 用户会拿着一份看起来配好了、实际全程被忽略的配置',
+    ).toBe(before)
 
     // ⑦ 用法错 vs 值不合法必须用**不同的退出码**：脚本要能分辨「我命令写错了」
     //    和「我值给错了」。
@@ -1168,18 +1171,13 @@ test('RFC-319 OPS-018: backup 说「写好了」当且仅当盘上真有一个�
 //    校验账本上写的那件事（真的产出一个含 db.sqlite + manifest.json 的 tar.gz）。
 //    两种二进制都实跑验证过全绿。
 //
-// 2. **`config set <未知键> <值>` 以 0 退出并打印 `<键> = undefined`。** schema 把
-//    未知键剥掉（这是对的，用例锁住了「不落盘」），但退出码骗人——脚本里一个拼错
-//    的键名会被记成"配好了"。上面只断言了"不落盘"与"回执里至少有键名"，没有把
-//    退出码写成期望，因为 0 是缺陷而不是契约。
-//
-// 3. **未覆盖的 restore 分支**：`--no-migrate` / `--skip-integrity-check` 两个逃生
+// 2. **未覆盖的 restore 分支**：`--no-migrate` / `--skip-integrity-check` 两个逃生
 //    闸、`direction: forward` 的真迁移路径、以及 pre-migration 备份的二进制绑定拒绝
 //    （`RestorePreMigrationBinaryError`）。它们都需要**两个迁移代数不同的二进制**
 //    才能在 e2e 层构造，单次 CI 只产出一个。同理未覆盖 `--stage` 之后重启真正生效
 //    的那一跳——它已由 `e2e/ops-local-recovery.spec.ts` 的 OPS-020 从 HTTP 面覆盖。
 //
-// 4. **未覆盖的 user 分支**：`--role admin|user|guest` 的另外三个取值（只跑了
+// 3. **未覆盖的 user 分支**：`--role admin|user|guest` 的另外三个取值（只跑了
 //    manager 与 --admin）、OIDC 托管用户的改密拒绝（`oidc-password-managed`，需要
 //    先接一个 OIDC 提供方）、以及对 `__system__` 的三条不可变拒绝——CLI 走的是
 //    `findByUsername`，而 `__system__` 是一行真实存在的用户，够得着但会改动那行

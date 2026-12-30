@@ -6,6 +6,9 @@
 // replaces), adjacent-search preservation, the legacy #runtime one-shot, and
 // shared initial/stale config states. Source-only tests cannot catch a URL and
 // visible panel drifting apart after Back/Forward.
+//
+// RFC-746: the last block reads the rendered Limits section. It catches a box or a sentence that promises a limit nobody
+// enforces, as three boxes there did.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -19,7 +22,7 @@ import {
 import { DEFAULT_CONFIG, type Config } from '@agent-workflow/shared'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import '../src/i18n'
+import i18n from '../src/i18n'
 import { RUNTIMES_QUERY_KEY } from '../src/components/RuntimeList'
 import { getConfigQueryKey } from '../src/lib/config-resource'
 import { Route as SettingsRoute, validateSettingsSearch } from '../src/routes/settings'
@@ -135,6 +138,13 @@ function expectActivePanel(tab: string): void {
   expect(document.querySelectorAll('.settings-section-panel')).toHaveLength(1)
 }
 
+/** By its label: which box comes first has changed (RFC-746 took two out in front of this one). */
+function nodeTimeout(): HTMLInputElement {
+  return within(activePanel('limits')).getByRole<HTMLInputElement>('spinbutton', {
+    name: /单节点超时|Per-node timeout/,
+  })
+}
+
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', DesktopResizeObserver)
   setBaseUrl('http://daemon.test')
@@ -154,7 +164,7 @@ describe('/settings rendered URL-backed tabs', () => {
 
     await waitFor(() => expectActivePanel('limits'))
     const panel = within(activePanel('limits'))
-    const timeout = panel.getAllByRole('spinbutton')[2] as HTMLInputElement
+    const timeout = nodeTimeout()
     fireEvent.change(timeout, { target: { value: '2147483648' } })
 
     await waitFor(() => {
@@ -174,10 +184,9 @@ describe('/settings rendered URL-backed tabs', () => {
     })
 
     await waitFor(() => expectActivePanel('limits'))
-    const limitsPanel = activePanel('limits')
-    const duration = within(limitsPanel).getAllByRole('spinbutton')[0] as HTMLInputElement
-    fireEvent.change(duration, { target: { value: '424242' } })
-    expect(duration.value).toBe('424242')
+    const timeout = nodeTimeout()
+    fireEvent.change(timeout, { target: { value: '424242' } })
+    expect(timeout.value).toBe('424242')
     await waitFor(() => {
       expect(screen.getByRole('link', { name: /Limits.*(unsaved|未保存)/i })).toBeTruthy()
     })
@@ -190,9 +199,7 @@ describe('/settings rendered URL-backed tabs', () => {
     fireEvent.click(sectionDestination('limits'))
     await waitFor(() => {
       expectActivePanel('limits')
-      expect(
-        (within(activePanel('limits')).getAllByRole('spinbutton')[0] as HTMLInputElement).value,
-      ).toBe('424242')
+      expect(nodeTimeout().value).toBe('424242')
     })
 
     router.history.back()
@@ -200,9 +207,7 @@ describe('/settings rendered URL-backed tabs', () => {
     router.history.forward()
     await waitFor(() => {
       expectActivePanel('limits')
-      expect(
-        (within(activePanel('limits')).getAllByRole('spinbutton')[0] as HTMLInputElement).value,
-      ).toBe('424242')
+      expect(nodeTimeout().value).toBe('424242')
       expect(router.state.location.search).toEqual({ tab: 'limits', focus: 'keep' })
     })
   })
@@ -328,5 +333,60 @@ describe('/settings rendered config-query states', () => {
       expect(document.querySelector('.settings-section-panel--appearance .form-grid')).toBeTruthy()
     })
     expect(qc.getQueryData(getConfigQueryKey())).toEqual(DEFAULT_CONFIG)
+  })
+})
+
+describe('/settings Limits section', () => {
+  test('its cards promise what their boxes do: limits for one node and a log level, none for a whole task or for the texts it leaves', async () => {
+    const language = i18n.language
+    installFetch(() => undefined)
+    try {
+      for (const { spoken, about, node, log } of [
+        {
+          spoken: 'en-US',
+          about:
+            'Set node timeout, concurrency, and retry guardrails shared by workflows and digital employees.',
+          node: {
+            title: 'Node time & retries',
+            hint: 'How long one node may run, and how often a failed one is tried again.',
+            boxes: [
+              'Per-node timeout (ms) *',
+              'Default node retries *',
+              'Session restart budget *',
+            ],
+          },
+          log: {
+            title: 'Logging',
+            hint: "How detailed the daemon's own log is.",
+            boxes: ['Log level'],
+          },
+        },
+        {
+          spoken: 'zh-CN',
+          about: '统一设置工作流与数字员工的节点超时、并发和重试边界。',
+          node: {
+            title: '节点时长与重试',
+            hint: '每个节点最多运行多久、失败后最多再试几次。',
+            boxes: ['单节点超时 (ms) *', '默认节点重试次数 *', '会话重启预算 *'],
+          },
+          log: { title: '日志', hint: 'daemon 自己的日志写多细。', boxes: ['日志级别'] },
+        },
+      ]) {
+        await i18n.changeLanguage(spoken)
+        renderSettingsRoute(['/settings?tab=limits'], { config: DEFAULT_CONFIG })
+        await waitFor(() => expectActivePanel('limits'))
+        expect(screen.getAllByText(about).length).toBeGreaterThan(0)
+        for (const { title, hint, boxes } of [node, log]) {
+          const card = within(activePanel('limits')).getByRole('region', { name: title })
+          expect(card.querySelector('.settings-hint')?.textContent).toBe(hint)
+          expect(
+            Array.from(card.querySelectorAll('.form-field__label'), (label) => label.textContent),
+          ).toEqual(boxes)
+        }
+        cleanup()
+      }
+    } finally {
+      await i18n.changeLanguage(language)
+    }
   })
 })

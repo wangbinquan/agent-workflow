@@ -345,4 +345,25 @@ describe('CallWorkgroupEdit inspector', () => {
       .nodes[0] as unknown as Record<string, unknown>
     expect(patched.limits).toBeUndefined()
   })
+
+  // RFC-746: the hints used to promise that an empty box falls back to a global limit. There has never been one.
+  test('both limits say, in either language, that empty means no limit', async () => {
+    const language = i18n.language
+    try {
+      for (const [spoken, hint] of [
+        ['zh-CN', '可选；留空表示不限。'],
+        ['en-US', 'Optional; empty means no limit.'],
+      ] as const) {
+        await i18n.changeLanguage(spoken)
+        renderInspector(callNode())
+        for (const box of ['call-workgroup-max-duration', 'call-workgroup-max-tokens']) {
+          const field = (await screen.findByTestId(box)).closest('label')
+          expect(field?.querySelector('.form-field__hint')?.textContent).toBe(hint)
+        }
+        cleanup()
+      }
+    } finally {
+      await i18n.changeLanguage(language)
+    }
+  })
 })
