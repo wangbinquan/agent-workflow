@@ -53,7 +53,7 @@
 
 domain 决定，用例抛错，infrastructure 只读、写与报告结果。没有新的跨模块引用、端口或公开合同，没有按引擎区分的代码。
 
-前端照 [RFC-743](../RFC-743-frontend-layout-and-api-contract/design.md) §1.2（已获批，正在实现）。澄清是旧功能，旧目录原地有效，小改就地改（该文 `:78`、`:92`）。
+前端照 [RFC-743](../RFC-743-frontend-layout-and-api-contract/design.md) §1.2（已获批，正在实现）。（2026-12-30：RFC-743 已完成，`6c9f8961b`。）澄清是旧功能，旧目录原地有效，小改就地改（该文 `:78`、`:92`）。
 
 | 文件 | 新旧 | 改什么 |
 | --- | --- | --- |
@@ -72,7 +72,7 @@ domain 决定，用例抛错，infrastructure 只读、写与报告结果。没�
 **RFC-743 的“新端点先写合同”用不上。** 它判“新”的依据是方法加路径（该文 §3.3，`:492-494`），`PUT /api/clarify/:nodeRunId/draft` 早已登记（`BT/contracts/registry.ts:904`）。给旧端点加一个可选字段，按它的规则只改两端共用的请求 schema。
 它的合同也只管成功时的应答；拒绝时的 `details` 在 `ApiError` 上是 `unknown`，而页面要拿它画表单，所以这里单独给一份共享的 schema（§2.4）。
 
-RFC-743 会把 `FE/lib/clarify/useClarifyFollowup.ts` 搬到 `FE/hooks/`，并改 `DET` 的一行 `import`（该文 `:106`）。两件互不依赖，后上库的一方照当时的位置接。
+RFC-743 会把 `FE/lib/clarify/useClarifyFollowup.ts` 搬到 `FE/hooks/`，并改 `DET` 的一行 `import`（该文 `:106`）。两件互不依赖，后上库的一方照当时的位置接。（2026-12-30：RFC-743 先上了库，`6c9f8961b`：文件已搬到 `FE/hooks/useClarifyFollowup.ts`，`DET` 的那一行 `import` 今天在 `:64`。）
 
 ### 0.2 承担的一步演进
 
