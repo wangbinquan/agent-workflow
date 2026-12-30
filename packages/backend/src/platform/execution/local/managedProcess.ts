@@ -180,20 +180,25 @@ function appendBounded(
   return { text: joined.slice(joined.length - maxChars), truncated: true }
 }
 
+/**
+ * Where the launcher's record begins on a line; the end of the line when there is none. The launcher and its target share
+ * one stderr, so a target that has half a line out by then has the record behind it.
+ */
+function launcherRecordAt(line: string, launchNonce: string | undefined): number {
+  if (launchNonce === undefined) return line.length
+  const offsets = [
+    `${MANAGED_PROCESS_LAUNCH_READY_PREFIX}${launchNonce}`,
+    `${MANAGED_PROCESS_LAUNCH_ERROR_PREFIX}${launchNonce}:`,
+    `${MANAGED_PROCESS_LAUNCH_OUTPUT_PREFIX}${launchNonce}:`,
+  ].map((start) => line.indexOf(start))
+  return Math.min(line.length, ...offsets.filter((at) => at >= 0))
+}
+
 function stripLauncherProtocol(text: string, launchNonce: string | undefined): string {
   if (launchNonce === undefined) return text
-  const ready = `${MANAGED_PROCESS_LAUNCH_READY_PREFIX}${launchNonce}`
-  const error = `${MANAGED_PROCESS_LAUNCH_ERROR_PREFIX}${launchNonce}:`
-  const output = `${MANAGED_PROCESS_LAUNCH_OUTPUT_PREFIX}${launchNonce}:`
   return text
     .split('\n')
-    .map((line) => {
-      const readyAt = line.indexOf(ready)
-      const errorAt = line.indexOf(error)
-      const outputAt = line.indexOf(output)
-      const controlOffsets = [readyAt, errorAt, outputAt].filter((index) => index >= 0)
-      return controlOffsets.length === 0 ? line : line.slice(0, Math.min(...controlOffsets))
-    })
+    .map((line) => line.slice(0, launcherRecordAt(line, launchNonce)))
     .join('\n')
 }
 
@@ -740,8 +745,9 @@ export async function runManagedProcess(req: ManagedProcessRequest): Promise<Man
           interrupted: launcherInterrupted,
         }),
     async (line) => {
-      if (consumeLauncherControlLine(line)) return
-      await req.onStderrLine?.(line)
+      const at = launcherRecordAt(line, launchNonce)
+      consumeLauncherControlLine(line.slice(at))
+      if (at > 0) await req.onStderrLine?.(line.slice(0, at))
     },
     (chunk) => {
       const next = appendBounded(stderrTail, chunk, MANAGED_PROCESS_MAX_STREAM_CHARS)

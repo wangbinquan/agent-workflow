@@ -405,6 +405,45 @@ describe('RFC-328 managed-process pre-activation launcher', () => {
     expect(result.stderrTail).not.toContain('AW_MANAGED_PROCESS_LAUNCH_')
   })
 
+  // The launcher and its target share one stderr. A target that had half a line out when the launcher wrote its readiness
+  // got the record behind that half. It was not recognised there: the time limit never began, and the record went into the
+  // log of the node (30 of 100 runs of `printf half >&2; exec sleep 3`, started twenty at a time). The two really race, so
+  // a script stands in for the launcher here and writes both in the order that went wrong.
+  test.skipIf(process.platform === 'win32')(
+    'a launcher record behind half a line of the target is still the launcher’s',
+    async () => {
+      const root = fixtureRoot()
+      const launcher = join(root, 'launcher')
+      const record = `${MANAGED_PROCESS_LAUNCH_READY_PREFIX}$${MANAGED_PROCESS_LAUNCH_NONCE_ENV}`
+      writeFileSync(
+        launcher,
+        ['#!/bin/sh', 'read -r frame', `echo "half${record}" >&2`, 'exec sleep 20', ''].join('\n'),
+        { mode: 0o755 },
+      )
+      const stderrLines: string[] = []
+      const bun = process.execPath
+      process.execPath = launcher
+      try {
+        const result = await runManagedProcess({
+          argv: ['/usr/bin/true'],
+          cwd: root,
+          env: { PATH: '/usr/bin:/bin' },
+          timeoutMs: 300,
+          killEscalationGraceMs: 1_000,
+          requireSpawnReceipt: true,
+          onSpawned: () => {},
+          onStderrLine: (line) => void stderrLines.push(line),
+        })
+        expect(result.outcome).toBe('timeout')
+        expect(stderrLines).toEqual(['half'])
+        expect(result.stderrTail).toBe('half\n')
+      } finally {
+        process.execPath = bun
+      }
+    },
+    30_000,
+  )
+
   test('timeout closes an interrupted launcher output barrier without waiting for drain grace', async () => {
     const root = fixtureRoot()
     const startedAt = Date.now()
