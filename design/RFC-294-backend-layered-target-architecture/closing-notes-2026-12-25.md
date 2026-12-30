@@ -123,7 +123,7 @@ RFC-294 只该改结构，不该改变用户看到的东西。搬代码、逐条
 | CI 上由环境引起的红格：macOS 端到端移出主 CI 的判定，值守规则写进两份规则文件 | [RFC-742](../RFC-742-macos-e2e-own-workflow/proposal.md) 草案，13 件等确认（后来：用户当天确认，2026-12-27 已完成，`c8b5683e0`、`bb9f5e31e`） |
 | 发布升级夜跑在 Windows 上取不到旧标签 | `c0443c3c0` 已修；51837220055 上 16 组全过，负对照（51849200773）也过 |
 | 前端的落位规则与前后端接口合同 | [RFC-743](../RFC-743-frontend-layout-and-api-contract/proposal.md) 草案，13 条等确认 |
-| PostgreSQL 上升级过的库，旧程序重启后打不开；改库一次写多处改动 | [RFC-744](../RFC-744-postgresql-older-binary-reopen/proposal.md)、[RFC-745](../RFC-745-schema-history-multi-change-command/proposal.md) 草案，等确认 |
+| PostgreSQL 上升级过的库，旧程序重启后打不开；改库一次写多处改动 | [RFC-744](../RFC-744-postgresql-older-binary-reopen/proposal.md)、[RFC-745](../RFC-745-schema-history-multi-change-command/proposal.md) 草案，等确认（后来：两份都由用户当天确认；RFC-744 2026-12-30 已完成，`759fc4a26`） |
 | 旧 Mission 链的退役：先关两个新建入口并补强制收口的办法，再限期排干，最后删执行代码 | 等用户在生产库上跑[检查方法](../../docs/legacy-mission-drain-check.md)里的查询 |
 
 ### 5.2 还没有定的

@@ -185,7 +185,7 @@ design §14 的 24 行在 `a8372f66f` 上全部成立。逐行的门、实测与
 | 旧 Mission 链的排干与退役 | 顺序已定，第一步之前等用户的生产库数字（plan §9.3） |
 | macOS 端到端移出主 CI 的判定、CI 红格的值守 | [RFC-742](../RFC-742-macos-e2e-own-workflow/proposal.md)（写这份记录时是 Draft；2026-12-27 已完成，`c8b5683e0`、`bb9f5e31e`） |
 | 前端的落位与接口合同 | [RFC-743](../RFC-743-frontend-layout-and-api-contract/proposal.md)（Draft） |
-| PostgreSQL 上升级过的库旧程序重启后打不开；“一个版本多处改动” | [RFC-744](../RFC-744-postgresql-older-binary-reopen/proposal.md)、[RFC-745](../RFC-745-schema-history-multi-change-command/proposal.md)（Draft） |
+| PostgreSQL 上升级过的库旧程序重启后打不开；“一个版本多处改动” | [RFC-744](../RFC-744-postgresql-older-binary-reopen/proposal.md)、[RFC-745](../RFC-745-schema-history-multi-change-command/proposal.md)（Draft）（2026-12-30：RFC-744 已完成，`759fc4a26`） |
 | 从别的文件转出的名字还有 105 个 | 只减不增，随各文件下一次改动收（RFC-735 design §7） |
 | 扇出内链（W8）、扇出的部分失败、循环的跨轮反馈 | 另行批准的可选能力（plan §4.4、§9.3） |
 | 触发式的演进 | plan §9.2，随左列的功能立项 |

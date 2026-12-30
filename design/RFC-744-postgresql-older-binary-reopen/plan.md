@@ -24,7 +24,7 @@
 | **RFC-744-T7** | 文档与积压（§4.3） | T2～T6 | 手册与代码一致 |
 | **RFC-744-T8** | 集中验证（§5），结果写进 design §7 | T7 | 全绿或逐条归因 |
 | **RFC-744-T9** | 实现门（独立只读检视，只审功能），修发现并复验 | T8 | 结论写进 design §9 |
-| **RFC-744-T10** | 发布，按确切提交跟踪 CI；看下一次发布升级夜跑里 v0.20.0、v0.20.1 的新步骤；索引与 `STATE.md` 标 Done | T9 | CI 与夜跑都有结论 |
+| **RFC-744-T10** | 发布，按确切提交跟踪 CI；看下一次发布升级夜跑里 v0.20.0、v0.20.1 的新步骤；索引与 `STATE.md` 标 Done（2026-12-30：都做了。主 CI run 52257233667 绿；发布升级夜跑 run 52352761146、52557096904 里两个来源的新步骤都通过，见 [design](./design.md) §7 末尾） | T9 | CI 与夜跑都有结论 |
 
 ## 3. 依赖与提交拆分
 
@@ -120,16 +120,35 @@ FROM agent_workflow_meta.schema_history ORDER BY version DESC LIMIT 1;
 
 ## 6. 验收清单
 
-- [ ] AC-1：升级写的每一行都带服务器大版本的目录，单机与托管都是；用旧历史重跑迁移作业也成功。
-- [ ] AC-2：停在每一个中间版本，旧程序都能打开；新装后再升级的库，建库的程序能打开。
-- [ ] AC-3：去掉行里的目录，旧程序报 `catalog-artifact-missing`。
-- [ ] AC-4：目录是别的大版本时，同版程序照常启动、备份的预检通过；旧程序报 `catalog-postgresql-major`，再改一次库后又能打开。
-- [ ] AC-5：没有目录的大版本，升级在写第一行之前失败，历史表与业务表不变。
-- [ ] AC-6：SQLite、新装、转换写下的行都没有目录。
-- [ ] AC-7：没有版本要应用时，启动只查版本号。
-- [ ] AC-8：真的 v0.20.1 在真的 PostgreSQL 上，停在中间与升完都能用、没有丢东西，再换回新程序也正常；没有本 RFC 时变红。
-- [ ] AC-9：发布门与夜跑都有这一段，删掉后推送的 CI 有用例变红。
-- [ ] AC-10：真的换过一次大版本，结果入档。
-- [ ] AC-11：黄金语句、版本文件、种子、映射预言都没有改动。
-- [ ] AC-12：手册写明做法、前提与限制，含备份与 `doctor`。
-- [ ] AC-13：0021 起的版本都是“只增加”的，推送后的 CI 有用例锁住。
+2026-12-30 逐条核对。用例只写它在哪一组与名字：第 1 组是 `BT/rfc744-postgresql-older-binary-reopen.test.ts`（PostgreSQL），第 2 组是 `BT/rfc744-history-with-major.test.ts`（不需要 PostgreSQL），第 3 组是 `.github/scripts/release-upgrade.test.ts` 里名字带 RFC-744 的 14 条。
+第 1、2 组（11 条与 15 条）在落地那次推送的主 CI run 52257233667 与之后的两次后端全量夜跑（run 52262893445、52486445011）里都跑过并通过。第 3 组主 CI 不跑，在两次发布升级夜跑（run 52352761146、52557096904）里跑过并通过。
+收口时在 `d73839e8f` 的代码上又各跑一次，都通过：第 1 组在 Linux 容器里、PostgreSQL 17.12；第 2 组与第 3 组在 macOS 上。
+
+- [x] AC-1：升级写的每一行都带服务器大版本的目录，单机与托管都是；用旧历史重跑迁移作业也成功。
+  用例：第 1 组“a standalone upgrade stores the catalog of the server major with every new row”“a hosted migration Job does the same; the older slot serves, and its Job run again applies nothing”。代码：`P/databaseProviderRuntime.ts:786-793`、`packages/backend/src/bootstrap/persistenceSchema.ts:240`。
+- [x] AC-2：停在每一个中间版本，旧程序都能打开；新装后再升级的库，建库的程序能打开。
+  用例：第 1 组“the older program opens the database wherever the upgrade stopped, and the newer one finishes it”（21～29 逐版停下）“a database installed by a later program goes back to that program, not to one older still”（由版本 25 新装）。
+- [x] AC-3：去掉行里的目录，旧程序报 `catalog-artifact-missing`。
+  用例：第 1 组“negative control: without the catalog in the last row the older program refuses”。
+- [x] AC-4：目录是别的大版本时，同版程序照常启动、备份的预检通过；旧程序报 `catalog-postgresql-major`，再改一次库后又能打开。
+  用例：第 1 组“a server moved to another major: the same program opens and may back up, the older one is refused”“the next version applied after such a move lets the older program in again”。代码：`H/admission.ts:78-91`。
+- [x] AC-5：没有目录的大版本，升级在写第一行之前失败，历史表与业务表不变。
+  用例：第 1 组“a server major without catalogs is refused before the first write”（报 `catalog-postgresql-major: 19`，前后两次取的结构与逐表内容相同；只有问大版本的那一句由替身回答，其余照样发到真的库），第 2 组“a major without catalogs is refused by name”。
+- [x] AC-6：SQLite、新装、转换写下的行都没有目录。
+  用例：第 2 组“the rows an upgrade writes have no catalog, and the older program still opens the database”（SQLite），第 1 组“a fresh install and both conversions write a head without a catalog”（PostgreSQL）。
+- [x] AC-7：没有版本要应用时，启动只查版本号。
+  用例：第 1 组“a start with nothing to apply asks for the version number, reads its own row once and no lineage with catalogs”，第 2 组“rows, an empty table and no table”。代码：`H/apply.ts:52-59`。
+- [x] AC-8：真的 v0.20.1 在真的 PostgreSQL 上，停在中间与升完都能用、没有丢东西，再换回新程序也正常；没有本 RFC 时变红。
+  真实运行：两次发布升级夜跑（run 52352761146、52557096904）里，来源 v0.20.1 与 v0.20.0 的 `postgresql` 用例（Linux，PostgreSQL 16.16）每次都通过，design §3.2 的十三个断言名一个不少。没有本 RFC 时变红：design §7“真的旧程序”表的“对照”一行，报 `catalog-artifact-missing`。
+- [x] AC-9：发布门与夜跑都有这一段，删掉后推送的 CI 有用例变红。
+  夜跑见上一条。发布门跑同一份 `RU/verify.ts`（`.github/workflows/release.yml:198-199`，`--selection gate`；PostgreSQL 16 在同一文件的 `:133`），照它自己的选择函数算，门里有这一段的是来源 v0.20.1 的 `postgresql` 一例。落地之后还没有发过版，所以还没有一次真的发布走过它。
+  没有中间版本可停时记 `postgresql-halfway:not-applicable`，不会记成停过：第 3 组“RFC-744: the recorded assertions name both schema versions, or that there was only one”“RFC-744: a passed case must have recorded every check of the steps that apply to it”。
+  删掉就变红：第 2 组“half-way before the candidate first starts, fully upgraded after doctor”。收口时把 `verifyCase` 里的两处调用各删一次试过（没有入库），第 2 组每次都只有这一条变红。
+- [x] AC-10：真的换过一次大版本，结果入档。
+  结果在 design §7：“真的旧程序”表的“换大版本：升完的库从 16 导出、导入 18.7”一行，与“实现门补跑的”表的“手工：升完的库从 17 导出、导入 18.7”一行。新程序照常启动，v0.20.1 报 `catalog-postgresql-major`。
+- [x] AC-11：黄金语句、版本文件、种子、映射预言都没有改动。
+  `759fc4a26` 没有动 `packages/backend/db/`（版本文件）与 `BT/fixtures/`（黄金语句的录制、发布升级的种子与映射预言）。`schema-history.ts --check` 在主 CI run 52257233667 的“Static checks”作业里通过，收口时又跑过一次，也通过。黄金语句的 16 个用例文件在后端全量夜跑 run 52262893445 里两种引擎都通过。
+- [x] AC-12：手册写明做法、前提与限制，含备份与 `doctor`。
+  `docs/release-upgrade-rollback.md` §3f 的 PostgreSQL 一段（六条前提与限制、怎样查目录、哪些实跑过），`docs/crewstation-deployment.md` 的“回退”，`docs/disaster-recovery.md` §1.3 的末尾。收口时把 §3f 引的九种报错同实跑的日志逐个对过，都有；结果在 design §7。
+- [x] AC-13：0021 起的版本都是“只增加”的，推送后的 CI 有用例锁住。
+  用例：第 2 组“the older program can open a database upgraded to any of them”“negative control: a unique index is reported with what to do, a plain one is not”。第 2 组在核心档，主 CI run 52257233667 里在分片 3/4。
