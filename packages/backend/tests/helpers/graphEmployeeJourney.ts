@@ -209,6 +209,8 @@ export interface ToolCall {
     readonly materials: Record<string, any>
   }
   readonly instructions: string | null
+  /** The folders of the platform that a tool gets when it works in a copy of the workspace. */
+  readonly inputFolders: readonly string[]
   /** The files of the folder `verification` of the round, as they were when the tool started. */
   readonly failure: ReadonlyMap<string, Buffer>
   write(path: string, content: string): void
@@ -270,6 +272,12 @@ export interface JourneyOptions {
   readonly retries?: { readonly defaultNodeRetries: number; readonly sessionRestartBudget: number }
   /** The commit the work starts on already lies here: the local copy of a repository of a code host. */
   readonly repositoryPath?: string
+  /** Files the person uploads with the request. One without a path is only for the tools to read. */
+  readonly uploads?: readonly {
+    readonly originalName: string
+    readonly content: string
+    readonly targetPath: string | null
+  }[]
   /** With a pipeline or an approval gateway the employee is connected to that one as well. */
   readonly codeHost?: Pick<CodeHostPorts, 'repoRemote' | 'mrEffects' | 'mrFacts'> &
     Partial<Pick<CodeHostPorts, 'pipelineEvidence' | 'approvalGateway'>>
@@ -609,6 +617,7 @@ export async function graphJourney(db: PersistenceDb, options: JourneyOptions) {
         workspacePath: scene.workspacePath,
         input,
         instructions: scene.materialInstructions ?? null,
+        inputFolders: scene.platformInputPaths,
         failure: new Map(
           folder && input.materials.verificationFailure
             ? filesBelow(folder).map((path) => [path, readFileSync(join(folder, path))])
@@ -845,15 +854,29 @@ export async function graphJourney(db: PersistenceDb, options: JourneyOptions) {
       toolOverrides: [],
     },
   })
+  const uploads = await Promise.all(
+    (options.uploads ?? []).map(async ({ originalName, content, targetPath }) => {
+      writeFiles(join(options.root, 'uploads'), { [originalName]: content })
+      const { id: uploadRef } = await module.inputUploads.create({
+        absolutePath: join(options.root, 'uploads', originalName),
+        originalName,
+        actorUserId: PERSON,
+        idempotencyKey: null,
+      })
+      return targetPath === null
+        ? { uploadRef, placement: 'temporary' as const, targetPath }
+        : { uploadRef, placement: 'repository' as const, targetPath }
+    }),
+  )
   const caseId = (
     await runtime.commands.launchWork({
       employeeId: employee.id,
       actorUserId: PERSON,
       intake: {
         name: '预约规则',
-        kind: 'body',
+        kind: uploads.length ? 'body-and-files' : 'body',
         body: '同一时段最多一笔预约；界面用中文名称。',
-        uploads: [],
+        uploads,
         target: { repositoryId: JOURNEY_REPOSITORY },
         advanced: { typeOptions: options.typeOptions ?? { 'working-branch': 'main' } },
         executionOptions: {},

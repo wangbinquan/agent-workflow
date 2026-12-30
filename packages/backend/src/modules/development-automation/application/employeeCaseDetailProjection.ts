@@ -41,6 +41,16 @@ function parseVersionOneContext<T>(
   }
 }
 
+type ShownUpload = EmployeeCaseDetailInputProjection['uploads'][number]
+/** What the page says about an uploaded file. A context keeps more of it, and the page's data refuse anything else. */
+export const shownUploads = (uploads: readonly ShownUpload[]): ShownUpload[] =>
+  uploads.map(({ artifactRef, originalName, placement, targetPath }) => ({
+    artifactRef,
+    originalName,
+    placement,
+    targetPath,
+  }))
+
 function unknownInput(
   input: EmployeeCaseDetailProjectionInputV1,
 ): EmployeeCaseDetailInputProjection {
@@ -92,14 +102,7 @@ export function projectDevelopmentEmployeeCaseDetail(input: {
           repositoryRef: issue.repositoryRef,
           body: issue.request.body,
           externalId: issue.request.externalId,
-          uploads: issue.request.uploads.map(
-            ({ artifactRef, originalName, placement, targetPath }) => ({
-              artifactRef,
-              originalName,
-              placement,
-              targetPath,
-            }),
-          ),
+          uploads: shownUploads(issue.request.uploads),
           executionOptions: issue.request.executionOptions,
           advancedOptions:
             issue.request.workingBranch === null

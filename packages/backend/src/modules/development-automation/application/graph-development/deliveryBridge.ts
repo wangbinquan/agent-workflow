@@ -616,8 +616,8 @@ export function createGraphDeliveryBridge(deps: {
       }
       const issue = deliveryIssue(input, [frozen.artifact.artifactRef])
       const uploads = issue.request.uploads
-      // Graph intake stores temporary files in its own material directory. The
-      // shared care tools consume the existing requirements-directory contract.
+      // The shared care tools look for temporary files where the request says. A
+      // task that an earlier version began has them in the material directory of the graph.
       await withSelectedAutomationWorkspaceEffects(deps.factory, async (effects) => {
         for (const [index, upload] of uploads.entries()) {
           if (upload.placement !== 'temporary') continue

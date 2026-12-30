@@ -160,11 +160,9 @@ export function createGraphEmployeeWorkspace(deps: {
       )
       await effects.createDirectory(root, true)
       await effects.writeText(factory.resolve(root, 'request.md'), work.request.body ?? '')
-      for (const [index, upload] of work.request.uploads.entries()) {
-        const relative =
-          upload.placement === 'repository'
-            ? upload.targetPath
-            : `${PLATFORM_WORKSPACE_DIR}/inputs/graph/uploads/${index}-${stableIdentityComponent(upload.originalName)}`
+      for (const upload of work.request.uploads) {
+        // The request names the place of a temporary file as well, to the tools and on the page.
+        const relative = upload.targetPath
         if (
           !relative ||
           relative.startsWith('/') ||
@@ -198,6 +196,23 @@ export function createGraphEmployeeWorkspace(deps: {
     const ready = { ...value, uploadPlan: { planDigest: graphDigest(entries), entries } }
     await deps.commands.finishRecord(record, 'ready', ready)
     return ready
+  }
+  /** A tool that works in a copy of the workspace gets only the folders it is given. A task that an earlier version began
+   * has its temporary files below `inputs/graph`. */
+  async function temporaryFileFolders(work: GraphEmployeeContext, workspacePath: WorkspaceRef) {
+    const folders = new Set(
+      work.request.uploads.flatMap(({ placement, targetPath }) =>
+        placement === 'temporary' && targetPath
+          ? [targetPath.split('/').slice(0, -1).join('/')]
+          : [],
+      ),
+    )
+    return await withAutomationWorkspaceEffects(factory, async (effects) => {
+      const present: string[] = []
+      for (const folder of folders)
+        if (await effects.exists(factory.resolve(workspacePath, folder))) present.push(folder)
+      return present
+    })
   }
   const roots = (workspacePath: string) => ({
     'git-meta': factory.resolve(workspacePath, '.git'),
@@ -488,7 +503,10 @@ export function createGraphEmployeeWorkspace(deps: {
         kind: 'repository' as const,
         workspacePath: workspace.workspacePath,
         baselineSha: repositoryMaterializationCommit(workspace.baseline),
-        platformInputPaths: [`${PLATFORM_WORKSPACE_DIR}/inputs/graph`],
+        platformInputPaths: [
+          `${PLATFORM_WORKSPACE_DIR}/inputs/graph`,
+          ...(await temporaryFileFolders(material.work, workspace.workspacePath)),
+        ],
         contractProjectionJson: canonicalJson(scene.projection),
         ...(scene.materialInstructions ? { materialInstructions: scene.materialInstructions } : {}),
       }

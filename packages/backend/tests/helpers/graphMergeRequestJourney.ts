@@ -182,7 +182,7 @@ function approvalGateway(says: () => 'pending' | 'approved'): CodeHost['approval
   }
 }
 
-export interface MergeRequestOptions {
+export interface MergeRequestOptions extends Pick<JourneyOptions, 'uploads'> {
   /** What the pipeline says about the merge request; without it there is none. */
   readonly pipeline?: () => 'pass' | 'fail'
   /** The merge request needs an approval outside of the code host; this is what is known of it. */
@@ -260,6 +260,7 @@ export function mergeRequestJourneys() {
       repositoryPath,
       implement,
       care,
+      uploads: options.uploads,
       codeHost: {
         repoRemote: { resolve: () => ({ remoteUrl: remote, defaultBranch: 'main' }) },
         mrEffects: createDevelopmentMrEffects({ binding: () => host }),

@@ -5,7 +5,7 @@ import type {
   EmployeeCaseDetailProjectionInputV1,
   EmployeeCaseDetailProjectionParticipant,
 } from '@/modules/digital-employee/public/types'
-import { projectDevelopmentEmployeeCaseDetail } from '../employeeCaseDetailProjection'
+import { projectDevelopmentEmployeeCaseDetail, shownUploads } from '../employeeCaseDetailProjection'
 import type { DevelopmentEmployeeCaseWorkspaceDetailReader } from '../employeeWorkspace'
 import { GraphEmployeeContextSchema } from './employeeCodec'
 import { GRAPH_CONTEXT_TYPE, GRAPH_EMPLOYEE_TYPE } from './employeeType'
@@ -33,7 +33,7 @@ export function createGraphCaseDetailProjection(
           repositoryRef: work?.repositoryId ?? null,
           body: work?.request.body ?? null,
           externalId: null,
-          uploads: work?.request.uploads ?? [],
+          uploads: shownUploads(work?.request.uploads ?? []),
           executionOptions: {},
           advancedOptions: work?.request.targetBranch
             ? { 'working-branch': work.request.targetBranch }

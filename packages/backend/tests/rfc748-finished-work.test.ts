@@ -166,4 +166,64 @@ describeEachProvider('RFC-748 finished work that waits', (harness) => {
     },
     JOURNEY_MS,
   )
+
+  describe('the tool removed a file that the person had uploaded, so no candidate can be formed', () => {
+    const SPEC = '# 预约规则\n'
+    const NO_CANDIDATE = '候选校验未通过：没有形成候选：上传的文件 docs/spec.md 不见了。'
+    async function specRemoved() {
+      const w = await onCodeHost(
+        turns(
+          firstWork,
+          (call) => {
+            call.remove('docs/spec.md')
+            return secondWork(call)
+          },
+          (call) => {
+            call.write('docs/spec.md', SPEC)
+            return secondWork(call)
+          },
+        ),
+        {},
+        { uploads: [{ originalName: 'spec.md', content: SPEC, targetPath: 'docs/spec.md' }] },
+      )
+      await w.publish()
+      await w.j.request()
+      expect(await w.j.drive()).toMatchObject({
+        state: 'blocked',
+        currentWorkItemRef: 'verify-change',
+        blockReason: NO_CANDIDATE,
+      })
+      return w
+    }
+    test(
+      'something else was merged into main: the task stops at the same failure, and its repair arrives',
+      async () => {
+        const w = await specRemoved()
+        const { j } = w
+        await mainMoved(w)
+        await j.resume()
+        expect(await j.drive()).toMatchObject({
+          state: 'blocked',
+          currentWorkItemRef: 'verify-change',
+          blockReason: NO_CANDIDATE,
+        })
+        await j.startRepair()
+        expect(await j.drive()).toMatchObject({ state: 'waiting', blockReason: null })
+        await published(w)
+        expect(await w.file('docs/spec.md')).toBe(SPEC.trim())
+      },
+      JOURNEY_MS,
+    )
+    test(
+      'a colleague pushed: the task says that the work is gone',
+      async () => {
+        const w = await specRemoved()
+        await branchMoved(w)
+        expect(await w.j.drive()).toMatchObject({ state: 'blocked', blockReason: NO_CANDIDATE })
+        await w.j.resume()
+        await saysItIsLost(w)
+      },
+      JOURNEY_MS,
+    )
+  })
 })

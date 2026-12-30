@@ -289,7 +289,15 @@ describe('the case page of a graph employee', () => {
       },
     ]
     const shown = await page({ ...given, request: { ...given.request, uploads } })
-    expect(shown.input).toMatchObject({ uploads })
+    // Without the digest: the data of the page refuse a key they do not know, and the whole page with it.
+    expect(shown.input).toHaveProperty('uploads', [
+      {
+        artifactRef: 'artifact:plan',
+        originalName: 'plan.md',
+        placement: 'repository',
+        targetPath: 'docs/plan.md',
+      },
+    ])
   })
 
   test('a case that has not understood its request yet has a page as well', async () => {

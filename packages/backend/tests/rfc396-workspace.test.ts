@@ -32,6 +32,8 @@ import {
 import { createHostedRepositoryCandidateOperations } from '@/modules/source-control/infrastructure/crewstation/repositoryCandidate'
 import { createTestRepositoryPublicationTransport } from './helpers/taskExecutionTestTopology'
 
+/** A place as the launch of a task writes it into the request. */
+const REFERENCE = '.agent-workflow/inputs/requirements/case-a/uploads/002-reference'
 const roots: string[] = []
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
@@ -155,7 +157,7 @@ describeEachProvider('RFC-396 selected workspace material and recovery', (harnes
                   sha256: '1'.repeat(64),
                   originalName: 'reference.md',
                   placement: 'temporary',
-                  targetPath: null,
+                  targetPath: REFERENCE,
                 },
               ],
             },
@@ -234,6 +236,11 @@ describeEachProvider('RFC-396 selected workspace material and recovery', (harnes
         planJson: JSON.stringify(plan),
         attemptJson: JSON.stringify({ ordinal: 1, mode: 'fresh' }),
       })
+      // A temporary file lies where the request says, and a tool in a copy of the workspace gets it too.
+      expect(readFileSync(join(physical(first.workspacePath), REFERENCE), 'utf8')).toBe(
+        'user supplied reference',
+      )
+      expect(first.platformInputPaths).toEqual(['.agent-workflow/inputs/graph', dirname(REFERENCE)])
       const projection = JSON.parse(first.contractProjectionJson)
       expect(projection.materials.authoringRules.join('\n')).toContain('rows[].ruleId')
       expect(projection.materials.authoringRules.join('\n')).toContain('omit its optional decision')
