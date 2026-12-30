@@ -21,26 +21,29 @@
 // The cases do only what a person can do: write in the room, act on the board, decide. None resumes the group itself.
 import { expect, test } from 'bun:test'
 
-import type { WorkgroupRuntimeConfig } from '@agent-workflow/shared'
 import { createManualTaskQuestion } from '@/modules/collaboration/application/questions/taskQuestionBoard'
 import { createTaskQuestionBoardDependencies } from '@/modules/collaboration/infrastructure/questions/taskQuestionBoardStore'
-import type { DirectAuthenticatedAuthority } from '@/modules/identity-access/public/participants'
 import { composeCollaborationTaskRolePolicy } from '@/modules/resource-catalog/composition'
-import { buildWorkgroupHostSnapshot } from '@/modules/task-execution/domain/workgroupRuntimeConfig'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
 
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
-import {
-  clarifyRoundFixture,
-  patchNodeRunFixture,
-  patchTaskFixture,
-  readNodeRunFixtures,
-} from './helpers/model'
+import { clarifyRoundFixture } from './helpers/model'
 import { o2Ports } from './helpers/o2Closure'
 import { CL, freshTaskId, mkQ, seedRun, seedTask } from './helpers/questionDispatchFixture'
+import {
+  COMMENT,
+  HAND_OUT,
+  LEADER,
+  MEMBER,
+  questionGroup,
+  TASK,
+  WAIT,
+  WORK,
+  type GroupOptions,
+} from './helpers/questionGroup'
 import {
   ACTED,
   ask,
@@ -52,112 +55,26 @@ import {
   IN_FLIGHT,
   newId,
   obligations,
-  PERSON,
-  taskTurns,
   TURNS_LIMIT,
   type Step,
 } from './helpers/questionTurns'
-import { testTaskCommandContext } from './helpers/taskCommandContext'
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
-import { composeTestWorkgroupTaskRoom, roomDocument } from './helpers/workgroupTaskRoom'
 import { questionsOf } from './helpers/workgroupTurns'
 
-const LEADER = '__wg_leader__'
-const MEMBER = '__wg_member__'
 const QUESTION = 'Cap the retries at three'
 const SECOND = 'Say which queue it is'
-const COMMENT = 'Name the owner too'
 const NO_LEADER = { code: 'workgroup-question-without-leader' }
 const NO_ADDRESSEE = { code: 'manual-question-workgroup-member-target' }
 const NOT_NOW = { code: 'illegal-task-transition' }
 
-/** A card for the writer, and cards for other members. */
-const HAND_OUT = (title: string, others: Readonly<Record<string, string>> = {}): Step => ({
-  output: {
-    wg_assignments: JSON.stringify(
-      Object.entries({ writer: title, ...others }).map(([member, title]) => ({
-        member,
-        title,
-        brief: 'do it',
-      })),
-    ),
-    wg_decision: JSON.stringify({ action: 'continue' }),
-  },
-})
 const END = (summary: string): Step => ({
   output: { wg_decision: JSON.stringify({ action: 'done', summary }) },
 })
-/** The leader neither ends the work nor hands any out. */
-const WAIT: Step = { output: { wg_decision: JSON.stringify({ action: 'continue' }) } }
 /** A reply that nobody can read: the leader is asked once more, in a new conversation. */
 const UNREADABLE: Step = { output: { wg_decision: 'done' } }
-const WORK: Step = { output: { wg_result: JSON.stringify({ summary: 'did the work' }) } }
-/** What a member without a leader does first: it puts a task on the list, which it then takes. */
-const TASK: Step = {
-  output: { wg_tasks_add: JSON.stringify([{ title: 'alpha', brief: 'do it' }]) },
-}
 /** The leader's program breaks off: no answer. */
 const BREAK: Step = { crash: true }
 const BREAK_LATER: Step = { crash: true, waitFile: ACTED }
-
-const person = {
-  ...PERSON,
-  userId: ASKING_PERSON.userId,
-} as unknown as DirectAuthenticatedAuthority
-
-interface GroupOptions {
-  readonly mode?: 'leader_worker' | 'free_collab'
-  readonly writer?: readonly Step[]
-  /** A second member that works, if there is one. */
-  readonly checker?: readonly Step[]
-}
-
-function groupTask(
-  agents: Readonly<Record<string, string>>,
-  completionGate: boolean,
-  { mode = 'leader_worker' }: GroupOptions,
-) {
-  const led = mode === 'leader_worker'
-  const member = (id: string) => ({
-    id,
-    memberType: 'agent' as const,
-    agentId: agents[id]!,
-    agentName: id,
-    userId: null,
-    displayName: id,
-    roleDesc: id,
-  })
-  const config: WorkgroupRuntimeConfig = {
-    workgroupId: 'group',
-    workgroupName: 'group',
-    mode,
-    leaderMemberId: led ? 'lead' : null,
-    switches: { shareOutputs: true, directMessages: false, blackboard: false },
-    maxRounds: 10,
-    completionGate,
-    clarifyBudget: 3,
-    instructions: 'Hand out the work.',
-    goal: 'Write alpha.',
-    members: [
-      ...Object.keys(agents)
-        .filter((id) => led || id !== 'lead')
-        .map(member),
-      {
-        id: 'owner',
-        memberType: 'human',
-        agentId: null,
-        agentName: null,
-        userId: ASKING_PERSON.userId,
-        displayName: 'owner',
-        roleDesc: 'decides',
-      },
-    ],
-  }
-  return {
-    snapshot: buildWorkgroupHostSnapshot(config),
-    columns: { workgroupId: config.workgroupId, workgroupConfigJson: JSON.stringify(config) },
-  }
-}
 
 /** The board of an older version did not ask whether the group has a leader. */
 async function addedBeforeTheBoardRefused(db: PersistenceDb, taskId: string): Promise<string> {
@@ -174,88 +91,7 @@ async function addedBeforeTheBoardRefused(db: PersistenceDb, taskId: string): Pr
 }
 
 function cases(provider: ProviderHarness) {
-  const startTask = taskTurns(provider)
-
-  /** A group after its first drive, whatever that came to. */
-  async function group(lead: readonly Step[], completionGate: boolean, options: GroupOptions = {}) {
-    const { writer = [WORK], checker } = options
-    const f = await startTask({ lead, writer, ...(checker && { checker }) }, [], (agents) =>
-      groupTask(agents, completionGate, options),
-    )
-    const room = composeTestWorkgroupTaskRoom(f.db)
-    /** What the page of the group shows. */
-    const page = async () => {
-      const view = roomDocument<{
-        pauseReason: string | null
-        gate: { awaitingConfirmation: boolean; summary: string | null }
-      }>(await room.queries.room(person, { taskId: f.taskId }))
-      const status: string = (await f.task()).status
-      return {
-        status,
-        pauseReason: view.pauseReason,
-        canConfirm: view.gate.awaitingConfirmation,
-        summary: view.gate.summary,
-      }
-    }
-    return {
-      ...f,
-      page,
-      /** The runs that hold the place of a confirmation. */
-      gateRuns: async () =>
-        (await readNodeRunFixtures(f.db, { taskId: f.taskId }))
-          .filter((run) => run.rerunCause === 'wg-gate')
-          .map((run) => run.status),
-      decide: async (decision: 'approve' | 'reject') => {
-        const submission = {
-          kind: 'json-body' as const,
-          body: JSON.stringify({ decision, comment: COMMENT }),
-        }
-        await room.commands.confirmGate(
-          person,
-          { taskId: f.taskId, submission },
-          testTaskCommandContext(),
-        )
-        await f.goOn()
-      },
-      answered: async (directive: 'continue' | 'stop' = 'continue') => {
-        await f.answer(directive)
-        await f.goOn()
-      },
-      send: async (question: string) => {
-        await f.dispatch(question)
-        await f.goOn()
-      },
-      /** "Send all" on the board. */
-      sendAll: async () => {
-        await f.dispatch(...(await f.unsent()))
-        await f.goOn()
-      },
-      say: async (body: string) => {
-        const submission = { kind: 'json-body' as const, body: JSON.stringify({ body }) }
-        await room.commands.postMessage(
-          person,
-          { taskId: f.taskId, submission },
-          testTaskCommandContext(),
-        )
-        await f.goOn()
-      },
-      /** Why the leader was run, turn by turn. */
-      leaderCauses: async () =>
-        (await readNodeRunFixtures(f.db, { taskId: f.taskId }))
-          .filter((run) => run.nodeId === LEADER)
-          .sort((a, b) => (a.id < b.id ? -1 : 1))
-          .map((run) => run.rerunCause),
-      /** An older version opened the confirmation and stopped for the question at once: neither led on. */
-      stoppedByAnOlderVersion: () =>
-        patchTaskFixture(f.db, { id: f.taskId }, { status: 'awaiting_human' }),
-      /** What a service that stops while a program of the group runs leaves behind once it is up again. */
-      serviceStopped: async () => {
-        for (const run of await readNodeRunFixtures(f.db, { taskId: f.taskId, status: 'failed' }))
-          await patchNodeRunFixture(f.db, { id: run.id }, { status: 'interrupted' })
-        await patchTaskFixture(f.db, { id: f.taskId }, { status: 'interrupted' })
-      },
-    }
-  }
+  const group = questionGroup(provider)
 
   /** A group whose leader waits for an answer, with a question on the board for it. */
   async function leaderAsked(

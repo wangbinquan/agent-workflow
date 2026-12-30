@@ -13,6 +13,7 @@ import { waitOrAborted } from '@/platform/background/interruptibleWait'
 import { ConflictError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { createLogger } from '@/platform/logging/logger'
 import { applicationWorkAbortCause } from '@/platform/contracts/applicationWork'
+import { workgroupHasNoLeader } from '../../domain/taskSubject'
 import {
   ConfigPatchSchema,
   ConfirmSchema,
@@ -33,6 +34,7 @@ import type {
 } from '../ports/workgroupTaskRoom'
 import type { TaskCommandContext } from '../ports/taskCommandContext'
 import { loggedTaskCommand, taskCommandLog } from '../taskCommandContext'
+import { TaskExecutionError } from '../taskExecutionError'
 import type { WorkgroupTaskRoomCommands } from './taskRoomContracts'
 import {
   identity,
@@ -51,6 +53,10 @@ export const WORKGROUP_LATE_KICK_WORK_KIND = 'workgroup-late-kick'
 const LATE_KICK_DELAY_MS = 2_500
 
 const log = createLogger('workgroup-room')
+
+/** The engine has not let go of the task yet, so nobody else may continue it, although its status already says it stopped. */
+const isStillDriven = (error: unknown): boolean =>
+  error instanceof TaskExecutionError && error.code === 'task-execution-stale-owner'
 
 export function createWorkgroupTaskRoomCommands(
   dependencies: WorkgroupTaskRoomCommandDependencies,
@@ -101,11 +107,15 @@ export function createWorkgroupTaskRoomCommands(
   /**
    * 「还停着就补一次续跑」：自己开一笔短事务重读**新鲜**状态，可恢复才准入 + 驱动。
    *
-   * 用途只有一个——配置更新把最后一个人类成员遣散之后。引擎可能带着**遣散前**的快照，
-   * 慢一拍才把任务提交成 `awaiting_human`；那一拍落在配置更新的事务之后，上面那条
-   * `isResumable(loaded.task.status)` 看不到它，任务就会永远停在等一个已经不存在的人。
+   * 用途只有一个——配置更新移走了引擎可能还在等的人之后：最后一个人类成员，或自由协作里的智能体成员
+   * （他在消息轮提的反问会让任务停下）。引擎可能带着**移走前**的快照，慢一拍才把任务提交成
+   * `awaiting_human`；那一拍落在配置更新的事务之后，上面那条 `isResumable(loaded.task.status)` 看不到它，
+   * 任务就会永远停在等一个已经不在组里的人。
    * 合一前 SQLite 的 configActions 用「立刻重读一次 + 2.5s 后再重读一次」兜这个窗口
    * （`kickIfParked` / `lateKick.unref()`），这里是同一条，只是准入换成房间的继续意图。
+   *
+   * 任务刚停下、引擎还没放手的那一瞬，准入会拒绝。这一次就当没叫成，不抛给调用方：名单早已提交，
+   * 移走成员的请求不能因此失败；立刻的那一次留给 2.5s 后的那一次。
    */
   const continueIfStillParked = async (
     taskId: string,
@@ -120,6 +130,10 @@ export function createWorkgroupTaskRoomCommands(
         occurredAt: now(),
         identity: identity('workgroup-task-room.dismissed-humans-kick.v1', nextId, context),
       }))
+    }).catch((refusal: unknown): AdmittedContinuation => {
+      if (!isStillDriven(refusal)) throw refusal
+      log.info('the task is still driven — not continued after the roster change', { taskId })
+      return null
     })
     await drive(taskId, continuation)
   }
@@ -564,7 +578,8 @@ export function createWorkgroupTaskRoomCommands(
         const changes: string[] = []
         let members = [...loaded.config.members]
         const hadHumanMember = workgroupHasHumanMember(members)
-        let dismissedHumans = false
+        // The engine reads the roster before it stops for somebody, so it may stop for one who has just left.
+        let mayStopForALeaver = false
         const removing = new Set(patch.removeMemberIds ?? [])
         if (removing.size > 0) {
           if (loaded.config.leaderMemberId !== null && removing.has(loaded.config.leaderMemberId)) {
@@ -582,6 +597,10 @@ export function createWorkgroupTaskRoomCommands(
             )
           }
           for (const member of removed) changes.push(`removed @${member.displayName}`)
+          // A group without a leader stops for the question a member asked in a message turn.
+          mayStopForALeaver =
+            workgroupHasNoLeader(loaded.config.mode) &&
+            removed.some((member) => member.memberType === 'agent')
         }
         const latestMessageId = (await room.listMessageIds(input.taskId)).at(-1)?.id
         const humanIds: string[] = []
@@ -796,7 +815,7 @@ export function createWorkgroupTaskRoomCommands(
               `dismissed ${dismissed.dismissedSessions} open clarify session(s) (no human member left)`,
             )
           }
-          dismissedHumans = true
+          mayStopForALeaver = true
         }
         const messageId = nextId()
         await room.insertMessage({
@@ -815,7 +834,7 @@ export function createWorkgroupTaskRoomCommands(
           occurredAt: at,
           identity: identity('workgroup-task-room.update-config.v1', nextId, context),
         }))
-        return { changes, assignmentEvents, messageId, continuation, dismissedHumans }
+        return { changes, assignmentEvents, messageId, continuation, mayStopForALeaver }
       })
       factsChanged(input.taskId)
       for (const event of result.assignmentEvents) {
@@ -831,7 +850,7 @@ export function createWorkgroupTaskRoomCommands(
         kind: 'system',
       })
       await drive(input.taskId, result.continuation)
-      if (result.dismissedHumans) {
+      if (result.mayStopForALeaver) {
         // 紧接着一次，外加 2.5s 后一次：慢一拍才提交的 park 也能被接住（形态同合一前）。
         await continueIfStillParked(input.taskId, context)
         // RFC-713: the second beat runs as the application's admitted work — a provider switch's freeze cuts the wait

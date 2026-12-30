@@ -18,7 +18,11 @@ import {
   createRunHistorySnapshot,
 } from '@/modules/task-execution/public/queries'
 
-import { WORKGROUP_PROTOCOL_RETRY_RERUN_CAUSE, type RunLineageView } from '@agent-workflow/shared'
+import {
+  parseMsgShardKey,
+  WORKGROUP_PROTOCOL_RETRY_RERUN_CAUSE,
+  type RunLineageView,
+} from '@agent-workflow/shared'
 import type { ClarifyLedgerEntryRow, ClarifyLedgerRunRow } from '../ports/clarifyAutoDispatch'
 
 // RFC-311：本 ledger 消费的运行行列合同（dispatch 侧的四处 per-task 查询按此
@@ -63,13 +67,13 @@ export function causeClassForEntry(
  *  RFC-132 ③). A FAILED/canceled/interrupted continuation stays open in BOTH modes: it is revivable
  *  (retry/resume still owes that rerun), and releasing it at the gate would let dispatch mint a
  *  second same-home rerun (Codex impl-gate). Locked by rfc139-clarify-ask-closes-ledger.test.ts +
- *  rfc133-queued-run-obligation.test.ts case 8. */
+ *  rfc133-queued-run-obligation.test.ts case 8. One exception at the gate: `isMessageTurnOver`. */
 export type LedgerOpenMode = 'revivable' | 'in-flight'
 
 /** Is a dispatched entry CONSUMED? = its handler run (resolved through the same resolveHandlerRun
  *  lineage the read-side uses) has reached the terminal-success bar for `mode`. Running, GC'd
  *  anchor, and every NON-done terminal (failed/canceled/interrupted) → NOT consumed (still open —
- *  revivable via retry/resume) in EITHER mode.
+ *  revivable via retry/resume) in EITHER mode; in-flight: but for `isMessageTurnOver`.
  *
  *  QUEUED (trigger NULL — dispatched but not yet bound by any run's queue injection):
  *   - 'revivable' (borrow oracle): open, unconditionally (unchanged — the deferred rerun is still
@@ -118,6 +122,7 @@ export async function isDispatchedEntryConsumed(
     const target = entry.overrideTargetNodeId ?? entry.defaultTargetNodeId
     if (target === null || target === '') return false // no target (data anomaly) → conservative
     if (mintCause !== undefined && causeClassForEntry(entry) !== mintCause) return false // (b)
+    if (await isMessageTurnOver(runs, target, shardKey)) return true
     const hasRunObligation = runs.some(
       (r) =>
         r.nodeId === target &&
@@ -156,10 +161,36 @@ export async function isDispatchedEntryConsumed(
     // first caller to pass a real shard; until then this is a no-op capability wire.
     shardKey,
   })
-  if (hr === null || hr.status !== 'done') return false
+  if (hr === null) return false
   // RFC-139: done = consumed in BOTH modes (output presence is irrelevant — a done-no-output
   // handler asked a follow-up round; its rerun debt is paid, the new round's entries carry on).
-  return true
+  if (hr.status === 'done') return true
+  return mode === 'in-flight' && (await isMessageTurnOver(runs, anchorRow.nodeId, shardKey))
+}
+
+/**
+ * A member's turn on a message is over when it is done, and just as much when it has failed: the room says so, and there
+ * is no card that could be handed out once more (the engine's `driveMessageTurn`). So a failed one owes no rerun, and the
+ * next answer for the same asker may be sent; the turn that takes it is told the answers of the lost one as well. Held
+ * open, the lost turn would refuse that answer for good, while a group without a leader waits for it.
+ * The newest run of the turn tells: it was to make good whatever became of those before it. After a broken stream the
+ * engine repeats the turn by itself. An answer sent just before it does brings a newer run, and the engine leaves the
+ * turn to that one (`repeatOf` of `mint-host-run`).
+ */
+async function isMessageTurnOver(
+  runs: ReadonlyArray<NodeRunRow>,
+  nodeId: string,
+  shardKey: string | null | undefined,
+): Promise<boolean> {
+  if (shardKey == null || parseMsgShardKey(shardKey) === null || !isWorkgroupHostNode(nodeId))
+    return false
+  const turn = await createRunHistorySnapshot('', runs).familyHistory(
+    '',
+    { nodeId, shardKey },
+    { topLevelOnly: true },
+  )
+  const newest = turn.at(-1)?.status
+  return newest === 'failed' || newest === 'done'
 }
 
 /** RFC-132 ②a 缺口② — review supersede 例外的单一判据(与 isTargetNodeConsumed /

@@ -10,7 +10,10 @@ import { taskExecutionParticipants } from './taskExecutionParticipantBindings'
 // 恢复执行的驱动端口默认是空操作：它按**部署形态**注入（单进程查工作树 + 内联驱动、多进程交给
 // daemon 的续跑 worker），行为断言归 bootstrap 侧的套件，房间自己的套件不该被它影响。
 
+import { and, eq, isNotNull } from 'drizzle-orm'
+
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import { tablesOf } from '@/platform/persistence/sessionTables'
 import { composeWorkgroupTaskRoomClarifyParticipantFactory } from '@/modules/collaboration/composition/workgroupTaskRoomClarify'
 import { composeWorkgroupTaskRoom } from '@/modules/task-execution/composition/workgroupTaskRoom'
 import type {
@@ -19,7 +22,9 @@ import type {
 } from '@/modules/task-execution/application/ports/workgroupTaskRoom'
 import type { WorkgroupTaskRoomModule } from '@/modules/task-execution/application/workgroup/taskRoomContracts'
 import { composeWorkgroupTaskRoomTaskParticipantFactory } from '@/modules/task-execution/composition/workgroupTaskRoomTask'
+import type { WorkgroupTaskRoomDependencies } from '@/modules/task-execution/infrastructure/workgroupTaskRoom'
 import { createWorkgroupRoomAgentVisibility } from '@/modules/resource-catalog/composition'
+import type { ApplicationWork } from '@/platform/contracts/applicationWork'
 import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import { TEST_MEMBER_ADMISSION } from './memberAdmission'
 import { taskMembershipSubquery } from './taskMembershipFacts'
@@ -34,15 +39,18 @@ export interface TestWorkgroupTaskRoomOptions {
   readonly systemUserId?: string
   readonly now?: () => number
   readonly id?: () => string
+  /** Where the room puts work that outlives its request; without it, a register nobody closes. */
+  readonly work?: ApplicationWork
 }
 
-export function composeTestWorkgroupTaskRoom(
+/** What the room is made of. A suite that acts between two of its transactions puts the commands together itself. */
+export function testWorkgroupTaskRoomDependencies(
   db: PersistenceDb,
   options: TestWorkgroupTaskRoomOptions = {},
-): WorkgroupTaskRoomModule {
+): WorkgroupTaskRoomDependencies {
   const broadcasts = options.broadcasts
-  return composeWorkgroupTaskRoom({
-    work: openApplicationWork(),
+  return {
+    work: options.work ?? openApplicationWork(),
     db,
     taskParticipantFactory: composeWorkgroupTaskRoomTaskParticipantFactory({
       memberTaskIds: taskMembershipSubquery,
@@ -88,7 +96,24 @@ export function composeTestWorkgroupTaskRoom(
     ...(options.now === undefined ? {} : { now: options.now }),
     ...(options.id === undefined ? {} : { id: options.id }),
     processFactChanges: NO_PROCESS_FACT_CHANGES,
-  })
+  }
+}
+
+export function composeTestWorkgroupTaskRoom(
+  db: PersistenceDb,
+  options: TestWorkgroupTaskRoomOptions = {},
+): WorkgroupTaskRoomModule {
+  return composeWorkgroupTaskRoom(testWorkgroupTaskRoomDependencies(db, options))
+}
+
+/** What the platform has written in the room by itself, by the name of the text, oldest first. */
+export async function roomNotes(db: PersistenceDb, taskId: string): Promise<readonly string[]> {
+  const { workgroupMessages } = tablesOf(db)
+  const rows = await db
+    .select({ id: workgroupMessages.id, note: workgroupMessages.templateKey })
+    .from(workgroupMessages)
+    .where(and(eq(workgroupMessages.taskId, taskId), isNotNull(workgroupMessages.templateKey)))
+  return rows.sort((left, right) => (left.id < right.id ? -1 : 1)).map((row) => row.note!)
 }
 
 /** 房间的查询面回的是 JSON document；测试大多要的是解出来的那个对象。 */

@@ -6,6 +6,7 @@
 
 import {
   attributeWorkgroupHostRun,
+  parseMsgShardKey,
   uniqueAgentMembersOf,
   WORKGROUP_TURN_LEADER_NODE_ID,
   WORKGROUP_TURN_MEMBER_NODE_ID,
@@ -245,6 +246,25 @@ export function deriveMemberCurrentRuns(
           }
   }
   return current
+}
+
+/**
+ * The members whose question from a message turn is still open, or answered without the answer having been sent; each
+ * once. The question of a card shows in the status of the card, but a message turn holds none, so nothing else in the
+ * ledger tells that the group owes somebody an answer. Whoever has left the group since is listed too; the engine leaves
+ * them out (`membersOwedAnAnswer`).
+ */
+export function messageTurnAskerIdsOf(
+  hostRuns: readonly Readonly<Pick<WorkgroupRoomHostRun, 'id' | 'nodeId' | 'shardKey'>>[],
+  askingNodeRunIds: ReadonlySet<string>,
+): readonly string[] {
+  const askerIds = new Set<string>()
+  for (const run of hostRuns) {
+    if (run.nodeId !== WORKGROUP_TURN_MEMBER_NODE_ID || !askingNodeRunIds.has(run.id)) continue
+    const messageTurn = parseMsgShardKey(run.shardKey ?? '')
+    if (messageTurn !== null) askerIds.add(messageTurn.memberId)
+  }
+  return [...askerIds]
 }
 
 /** Minimal host-ledger row consumed by the round-budget projection. */

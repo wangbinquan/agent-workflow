@@ -269,8 +269,11 @@ lw 的「等本轮全清再唤醒 leader」= 拍板 #2 预览图的批语义；�
 
 - lw：leader `decision=done` ⇒（确认门开）task `awaiting_review` / （关）收尾 done；
   硬顶 `leader 轮数 > max_rounds` ⇒ **failed** + 系统消息（loop wrapper 触顶同语义）。
-- fc：无 `open/dispatched/running/awaiting_human` 单 且 无未消费消息 ⇒ 平台合成总结系统消息
-  （聚合各单 result）→ 确认门/收尾同上；硬顶 `成员 run 总数 > max_rounds` ⇒ failed。
+- fc：无 `open/dispatched/running/awaiting_human` 单 且 无未消费消息 且 没有在组成员的消息轮反问未了结
+  ⇒ 平台合成总结系统消息（聚合各单 result）→ 确认门/收尾同上；硬顶 `成员 run 总数 > max_rounds` ⇒ failed。
+  第三个条件是 2026-12-30 补的（缺陷修复）。“未了结”指没答，或答案还没发给那个成员。消息轮（含开局规划）不占单，
+  从前没有谁看它，任务会越过问题结束。现在任务停在 `awaiting_human`：不写总结，不开确认门，也先不按硬顶收场。
+  提问的成员已被移出组的不等，答了也没有人接。
 - 收尾不新增合并动作：成员 run 的 worktree merge-back 逐 run 已完成（RFC-130 既有）。
 
 ### 4.5 leader session 续接与游标增量

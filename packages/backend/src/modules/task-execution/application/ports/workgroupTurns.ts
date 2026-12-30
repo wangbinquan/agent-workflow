@@ -55,6 +55,8 @@ export interface WorkgroupTurnsSnapshot {
   readonly memberAgents: readonly WorkgroupTurnMemberAgent[]
   readonly hostRuns: readonly WorkgroupTurnHostRun[]
   readonly leaderClarifyParked: boolean
+  /** As the host ledger gives it: also those who have left the group since they asked. */
+  readonly messageTurnAskerIds: readonly string[]
   /** When the read began. What was written since then may be missing here. */
   readonly readAt?: number
 }

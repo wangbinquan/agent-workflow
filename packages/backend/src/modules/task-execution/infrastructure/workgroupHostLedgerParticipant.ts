@@ -7,9 +7,11 @@ import { taskWorkgroupConfigSelection } from './taskWorkgroupConfig'
 
 import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { generateEnvelopeNonce } from '@/platform/contracts/envelopeNonce'
+import { messageTurnAskerIdsOf } from '../domain/workgroup/roomProjection'
 import type { WorkgroupTaskRoomClarifyParticipantInTx } from '../public/commands'
 import {
   type WorkgroupHostLedgerFailRunOperation,
+  type WorkgroupHostLedgerMintOperation,
   type WorkgroupHostLedgerMintReceipt,
   type WorkgroupHostLedgerOperation,
   type WorkgroupHostLedgerParticipantInTx,
@@ -124,14 +126,16 @@ async function loadSnapshot(
       taskId,
     ),
     leaderClarifyParked: leaderClarifyParkedOf(hostRows, askingNodeRunIds),
+    messageTurnAskerIds: messageTurnAskerIdsOf(hostRows, askingNodeRunIds),
   }
 }
 
 /**
  * RFC-187 F3 —— 「领队自己在等人回答」的判据：**领队宿主 run** 上挂着一个未答的反问。
  *
- * 与成员反问的区别在于后果：成员反问会把它那张卡停成 `awaiting_human`（由 humanPending 抓到），
- * 而领队反问没有卡——不单独认这一条，驱动每轮都会再叫醒领队，于是它反复重问、孤儿出 N 个反问
+ * 与成员反问的区别在于后果：成员做卡片时反问，会把那张卡停成 `awaiting_human`（由 humanPending 抓到）；
+ * 成员在消息轮反问时没有卡，由 `messageTurnAskerIdsOf` 单独认（自由协作据它停下，领队制不看它）。
+ * 领队反问也没有卡——不单独认这一条，驱动每轮都会再叫醒领队，于是它反复重问、孤儿出 N 个反问
  * 会话，最后撞 max_rounds。
  *
  * RFC-359 W4-D19c-tail：合一前这条住在 `legacy/workgroup/strategies/leaderWorker.ts` 的
@@ -180,6 +184,20 @@ async function failPendingHostRun(
   return true
 }
 
+/** Whether the turn has a newer run than the one that is to be repeated (`repeatOf`). */
+async function isTakenOver(
+  transaction: PersistenceTx,
+  taskId: string,
+  operation: WorkgroupHostLedgerMintOperation,
+): Promise<boolean> {
+  const newest = await createRunSelectionReader(transaction).current(taskId, {
+    kind: 'workgroup-host',
+    nodeId: operation.nodeId,
+    shardKey: operation.shardKey,
+  })
+  return newest !== null && newest.id !== operation.repeatOf
+}
+
 async function applyOperation(
   transaction: PersistenceTx,
   taskId: string,
@@ -189,6 +207,9 @@ async function applyOperation(
   >,
 ): Promise<WorkgroupHostLedgerMintReceipt | null> {
   if (operation.kind === 'mint-host-run') {
+    if (operation.repeatOf !== undefined && (await isTakenOver(transaction, taskId, operation))) {
+      throw new WorkgroupHostLedgerConflict(operation.operationKey)
+    }
     // Returning the inserted value avoids a SERIALIZABLE predicate read on
     // node_runs while sibling workgroup turns are inserting into the same page.
     const envelopeNonce = generateEnvelopeNonce()

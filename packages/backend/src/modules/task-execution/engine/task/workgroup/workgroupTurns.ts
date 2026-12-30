@@ -509,6 +509,7 @@ async function runHostTurnAttempts<T>(
           agentOverrideName: spec.agent.name,
           agentOverrideId: spec.agent.id,
           wgRound: spec.wgRound,
+          ...(isFirstStart ? {} : { repeatOf: lastRunId }),
         },
         ...(isFirstStart ? spec.firstStartOperations(runId) : spec.retryStartOperations(runId)),
         ...(rejectedRunId === null ? [] : [takeAnswer(rejectedRunId)]),
@@ -1738,6 +1739,21 @@ function agentMemberIds(snapshot: WorkgroupTurnsSnapshot): readonly string[] {
     .map((member) => member.id)
 }
 
+function isInGroup(snapshot: WorkgroupTurnsSnapshot, memberId: string): boolean {
+  return snapshot.config.members.some((member) => member.id === memberId)
+}
+
+/**
+ * Whom a group without a leader still owes an answer that no card shows: the members whose question from a message turn
+ * has no answer yet, or one that has not been sent. Until they have it, the group neither ends nor asks for the
+ * confirmation, and it does not give up over used-up rounds. Nobody takes the answer for somebody who has left the
+ * group, so the group does not wait for them. Where there is a leader, the leader says when the work is done.
+ */
+function membersOwedAnAnswer(snapshot: WorkgroupTurnsSnapshot): readonly string[] {
+  if (!workgroupHasNoLeader(snapshot.config.mode)) return []
+  return snapshot.messageTurnAskerIds.filter((memberId) => isInGroup(snapshot, memberId))
+}
+
 function agentAssignee(
   snapshot: WorkgroupTurnsSnapshot,
   assignment: WorkgroupTurnAssignment,
@@ -1812,8 +1828,9 @@ function trailingNudgeCount(messages: readonly WorkgroupMessage[]): number {
 }
 
 /**
- * 自由协作组里，规划到一半被重启打断的成员：别人的计划已经在了，他的还没有。规划一直到有人领第一张卡为止——全员先
- * 规划完才开始领卡，所以那之后不会再有欠着的规划。
+ * 自由协作组里，规划到一半被重启打断的成员：别人的计划已经在了，他的还没有。断流之后引擎自己重跑、重跑的那一次被打断的
+ * 也算，所以失败过的那一次，只要同一轮里后面还有一次，就不看它。规划一直到有人领第一张卡为止——全员先规划完才开始领卡，
+ * 所以那之后不会再有欠着的规划。
  */
 function interruptedPlanners(
   snapshot: WorkgroupTurnsSnapshot,
@@ -1832,10 +1849,19 @@ function interruptedPlanners(
     const own = turns.get(memberId)
     return (
       own !== undefined &&
-      own.every((run) => run.status === 'interrupted') &&
+      own.every(
+        (run) => run.status === 'interrupted' || (run.status === 'failed' && repeated(run, own)),
+      ) &&
       !inflight.messageTurnMemberIds.has(memberId)
     )
   })
+}
+
+/** Whether the same turn has a later run. */
+function repeated(run: WorkgroupTurnHostRun, among: readonly WorkgroupTurnHostRun[]): boolean {
+  return among.some(
+    (other) => other.shardKey === run.shardKey && other.selection.sequence > run.selection.sequence,
+  )
 }
 
 export function deriveWakeSet(snapshot: WorkgroupTurnsSnapshot, inflight: InflightTurns): WakeSet {
@@ -2018,6 +2044,9 @@ export function decideWorkgroupOutcome(
   }
   if (snapshot.state.gateStatus === 'awaiting_confirmation') {
     return { kind: 'awaiting-gate' }
+  }
+  if (membersOwedAnAnswer(snapshot).length > 0) {
+    return { kind: 'awaiting-human', reason: 'clarify-or-delivery' }
   }
   if (wake.capExceeded) {
     return hasSalvageableWork(snapshot)
@@ -2447,8 +2476,8 @@ async function leaderHasNotHeard(
 
 /**
  * Whether somebody in the group would hear it if it were sent now: the leader, if there is one, or the member whose turn
- * asked, as long as its card is open (`waitsForRun`). A message turn has no card. An answer for the members that names
- * none of them cannot be sent (`workgroup-member-shardless-dispatch`).
+ * asked, as long as its card is open (`waitsForRun`). A message turn has no card: its member hears it while it is in the
+ * group. An answer for the members that names none of them cannot be sent (`workgroup-member-shardless-dispatch`).
  */
 export function wouldStillBeHeard(
   snapshot: WorkgroupTurnsSnapshot,
@@ -2456,7 +2485,8 @@ export function wouldStillBeHeard(
 ): boolean {
   if (nodeId === WORKGROUP_TURN_LEADER_NODE_ID) return !workgroupHasNoLeader(snapshot.config.mode)
   if (nodeId !== WORKGROUP_TURN_MEMBER_NODE_ID || shardKey === null) return false
-  if (parseMsgShardKey(shardKey) !== null) return true
+  const messageTurn = parseMsgShardKey(shardKey)
+  if (messageTurn !== null) return isInGroup(snapshot, messageTurn.memberId)
   const cardIds = parseBatchShardKey(shardKey)?.assignmentIds ?? [shardKey]
   return snapshot.assignments.some(
     (card) => cardIds.includes(card.id) && !CLOSED_CARD_STATUSES.has(card.status),
@@ -2476,6 +2506,7 @@ async function hasUnsentQuestion(
  * 交给正常的 pending 采纳去驱动。只复活最新一条——更早的 interrupted 续跑已被后来的行取代，
  * 属于历史。幂等：重铸之后该分组最新的是 pending，再跑一次就不再命中。
  * The same for a leader that still has a question to hear (`leaderHasNotHeard`).
+ * The engine repeats a turn under a cause of its own, so what the turn was for is read from the run it began with.
  */
 async function reviveKilledClarifyContinuations(
   persistence: WorkgroupTurnsPersistencePort,
@@ -2496,7 +2527,13 @@ async function reviveKilledClarifyContinuations(
     // Explicit mint order also covers snapshots supplied in a different order.
     const latest = group.sort((a, b) => a.selection.sequence - b.selection.sequence).at(-1)
     if (latest === undefined) continue
-    if (!isKilledClarifyContinuation(latest) && !(await leaderHasNotHeard(host, latest))) continue
+    const rerunCause =
+      group.filter((run) => run.rerunCause !== 'wg-protocol-retry').at(-1)?.rerunCause ?? null
+    if (
+      !isKilledClarifyContinuation({ status: latest.status, rerunCause }) &&
+      !(await leaderHasNotHeard(host, latest))
+    )
+      continue
     const runId = ulid()
     operations.push({
       kind: 'mint-host-run',
@@ -2506,8 +2543,7 @@ async function reviveKilledClarifyContinuations(
       status: 'pending',
       // 保住澄清血缘：正是它让人回答过的 Q&A 重新注回提示词。
       cause:
-        NEW_CLARIFY_TRIGGER_CAUSES.find((cause) => cause === latest.rerunCause) ??
-        'cross-clarify-answer',
+        NEW_CLARIFY_TRIGGER_CAUSES.find((cause) => cause === rerunCause) ?? 'cross-clarify-answer',
       retryIndex: nodeRunAttemptIndex({ kind: 'workgroup-revival', rows: group }),
       shardKey: latest.shardKey,
       agentOverrideName: null,
@@ -2915,8 +2951,15 @@ export function createWorkgroupTurnsOperations(
         // A group ends no more than an ordinary node does while a question or an answer waits to be sent: nobody could
         // send it afterwards. It goes before the gate opens, so that a person confirms what came of it. Under an open
         // gate the decision comes first (a waiting review takes no question), and then the group stops here.
+        // The room names what is not sent also when the group waits for the answer to a message turn: once that answer
+        // lies on the board, the list of open questions may be empty. Every other stop (a card, the leader, the used-up
+        // rounds) keeps its own reason.
         if (
-          (outcome.kind === 'done' || outcome.kind === 'awaiting-gate') &&
+          (outcome.kind === 'done' ||
+            outcome.kind === 'awaiting-gate' ||
+            (outcome.kind === 'awaiting-human' &&
+              outcome.reason === 'clarify-or-delivery' &&
+              membersOwedAnAnswer(snapshot).length > 0)) &&
           snapshot.state.gateStatus !== 'awaiting_confirmation' &&
           (await hasUnsentQuestion(input.host, snapshot))
         ) {

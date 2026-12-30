@@ -32,6 +32,8 @@ import {
   parseWgResultPort,
   parseWgTasksAddPort,
   WORKGROUP_ASSIGNMENT_STATUSES,
+  WORKGROUP_TURN_MEMBER_NODE_ID,
+  type NodeRunStatus,
   type WorkgroupAssignment,
   type WorkgroupMessage,
   type WorkgroupRuntimeConfig,
@@ -56,6 +58,7 @@ import {
   deriveWakeSet,
   wouldStillBeHeard,
 } from '@/modules/task-execution/engine/task/workgroup/workgroupTurns'
+import { projectWorkgroupRunSelections } from './helpers/workgroupSelectionFixture'
 import { wakeSnapshotOf, type LegacyWakeInput as WakeInput } from './helpers/workgroupWake'
 import { createAgentExecutionQueries } from './helpers/executionResourceQueries'
 
@@ -730,6 +733,89 @@ describe('RFC-164 core — deriveWakeSet (free_collab)', () => {
     ])
   })
 
+  // Everybody plans before anybody takes a card. A stop of the service can cut an opening turn short: whoever has no plan
+  // yet then gets a new turn, also when others have planned. A stop during the engine's own repeat after a broken stream
+  // was overlooked: nobody planned for that member, and with nothing else to do the group ended with nothing made.
+  for (const { what, opening, later, again } of [
+    { what: 'was cut short', opening: ['interrupted'], later: [], again: true },
+    {
+      what: 'was cut short twice',
+      opening: ['interrupted', 'interrupted'],
+      later: [],
+      again: true,
+    },
+    {
+      what: 'was cut short in its repeat',
+      opening: ['failed', 'interrupted'],
+      later: [],
+      again: true,
+    },
+    {
+      what: 'was cut short, and the next one in its repeat',
+      opening: ['interrupted'],
+      later: ['failed', 'interrupted'],
+      again: true,
+    },
+    {
+      what: 'failed, and so did its repeat',
+      opening: ['failed', 'failed'],
+      later: [],
+      again: false,
+    },
+    {
+      what: 'was cut short, done again and failed',
+      opening: ['interrupted', 'failed'],
+      later: [],
+      again: false,
+    },
+    { what: 'is about to be repeated', opening: ['failed', 'pending'], later: [], again: false },
+    {
+      what: 'failed, and a turn on a message was cut short',
+      opening: ['failed'],
+      later: ['interrupted'],
+      again: false,
+    },
+    {
+      what: 'is over, and a turn on a message was cut short',
+      opening: ['done'],
+      later: ['interrupted'],
+      again: false,
+    },
+    // The turn with the answer is taken up by itself; a new plan beside it would be one turn too many.
+    {
+      what: 'asked, and was cut short with the answer',
+      opening: ['done', 'interrupted'],
+      later: [],
+      again: false,
+    },
+  ] as const)
+    test(`one member has planned, the opening turn of another ${what}: ${again ? 'it plans again' : 'no new plan'}`, async () => {
+      const { snapshot, inflight } = await wakeSnapshotOf(wakeInput({ config: fcCfg }))
+      const turn = (memberId: string, upTo: string, statuses: readonly NodeRunStatus[]) =>
+        statuses.map((status) => ({ status, shardKey: buildMsgShardKey(memberId, upTo) }))
+      const hostRuns = await projectWorkgroupRunSelections(
+        [
+          ...turn('m-coder', '0', ['done']),
+          ...turn('m-lead', '0', opening),
+          ...turn('m-lead', 'm1', later),
+        ].map((run, index) => ({
+          ...run,
+          id: `run-${index}`,
+          seq: null,
+          nodeId: WORKGROUP_TURN_MEMBER_NODE_ID,
+          rerunCause: 'wg-message-turn',
+          retryIndex: 0,
+          wgRound: null,
+          envelopeNonce: '',
+          startedAt: 1,
+        })),
+      )
+      expect(deriveWakeSet({ ...snapshot, hostRuns }, inflight)).toEqual({
+        items: again ? [{ kind: 'fc-initial', memberId: 'm-lead' }] : [],
+        capExceeded: false,
+      })
+    })
+
   test('task batches wait for the complete parallel initial-planning burst', async () => {
     const open = asg({ status: 'open', assigneeMemberId: null, source: 'self_claim' })
     const input = wakeInput({
@@ -815,6 +901,16 @@ describe('which answers on the board would still be heard', () => {
   test('a turn on a message has no card; without a shard nothing tells which member it is', async () => {
     expect(await heard(MEMBER, buildMsgShardKey('m-coder', '01M'))).toBe(true)
     expect(await heard(MEMBER, null)).toBe(false)
+  })
+
+  // Otherwise a group would wait for ever with an answer for somebody who has left it.
+  test('a member who has left the group does not hear the answer to what it asked in a turn on a message', async () => {
+    const members = cfg().members.filter((member) => member.id !== 'm-coder')
+    expect(members).toHaveLength(cfg().members.length - 1)
+    const turn = buildMsgShardKey('m-coder', '01M')
+    expect(await heard(MEMBER, turn, cfg({ members }))).toBe(false)
+    const free = { mode: 'free_collab', leaderMemberId: null } as const
+    expect(await heard(MEMBER, turn, cfg({ ...free, members }))).toBe(false)
   })
 })
 

@@ -198,6 +198,8 @@ willHave  = workgroupHasHumanMember(<写入的 nextConfig.members>)
 shardKey 直接当身份会漏一条路：**message turn 也能反问**，而它的 shardKey 是
 `msg:${memberId}:${maxMessageId}`（`workgroupRunner.ts:1951`）——**每被新消息唤醒一次就是一个新 shardKey**，预算永远从 0 开始；而在 `leader_worker` 下这些 member run 又不计入 `maxRounds`，等于留了一条可持续反问的旁路（二轮设计门 P2）。
 
+> **2026-12-30 补（缺陷修复）：消息轮的反问怎样停住任务。** 派单上的反问把那张单停成 `awaiting_human`，任务跟着停下；消息轮没有单，这里只规定了次数怎么算，没有写任务怎样停，自由协作因此会越过问题结束，与 proposal §6 第 2 条相反。现在，自由协作里没有轮次在跑、也没有活可派时，只要还有**在组**成员的消息轮反问没答，或者答了还没发给他，任务就停在 `awaiting_human`，原因是 `clarify-or-delivery`；看板上有存下、还没派发而且有人听的回答时，原因是 `unsent-question`（引擎下一次看这个任务时才换成它，存下回答的那一刻不换）。答案到了，他接着做；一轮问了几条的，每条都要送到，先答的那条接着做时失败了，剩下的照样能派。提问的成员已被移出组的不等。leader 制里，什么时候做完仍由 leader 说；那里变的只有：给已被移出组的人存下、还没派发的回答，不再等；成员续答的消息轮失败了，剩下的回答照样能派，引擎自己重跑时被停服务打断了，照样重做，这两条和自由协作一样。判断在引擎的 `decideWorkgroupOutcome`，“谁还没等到答案”由宿主账本的 `messageTurnAskerIds` 给出。
+
 故定义一个纯函数做归一化，**预算计数与 stop directive 共用同一个键**：
 
 ```ts

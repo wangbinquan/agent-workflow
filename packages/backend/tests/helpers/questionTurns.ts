@@ -147,6 +147,44 @@ export async function addManualQuestion(
   return id
 }
 
+/** What a person answers. */
+export const answersTo = (questions: readonly { readonly id: string }[]) =>
+  questions.map(({ id }) => ({
+    questionId: id,
+    selectedOptionIndices: [0],
+    selectedOptionLabels: ['A'],
+    customText: '',
+  }))
+
+/** Answers questions of one round in the pane of the board, which sends nothing yet. */
+export const storeAnswers = (
+  db: PersistenceDb,
+  originNodeRunId: string,
+  questions: readonly { readonly id: string }[],
+) =>
+  sealRoundQuestions({
+    taskExecutionParticipants,
+    db,
+    originNodeRunId,
+    answers: answersTo(questions),
+    directive: 'continue',
+    sealedBy: ASKING_PERSON.userId,
+    sealedByRole: ASKING_PERSON.role,
+    autoStage: true,
+  })
+
+/** Sends questions of the board in the state the task is in, which the command changes as well. */
+export const sendQuestions = (db: PersistenceDb, taskId: string, questionIds: readonly string[]) =>
+  createQuestionDispatchCommand(db, o2Ports(db).taskLock, {
+    taskExecutionParticipants,
+    historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
+  }).dispatch({
+    actor: PERSON,
+    actorRole: ASKING_PERSON.role,
+    taskId,
+    entryIds: [...questionIds],
+  })
+
 export interface TurnsTask {
   /** The frozen workflow; the agents it names are the keys of the script. */
   readonly snapshot: WorkflowDefinition
@@ -273,35 +311,29 @@ export function taskTurns(provider: ProviderHarness) {
       (await readNodeRunFixtures(db, { $and: [{ taskId }, { nodeId }] }))
         .filter((row) => row.parentNodeRunId === null)
         .sort((a, b) => (a.id < b.id ? -1 : 1))
-    /** The round that nobody has answered yet, and what a person answers to it. */
-    const waitingRound = async () => {
+    /** The rounds that nobody has answered to the end yet, each with its questions. */
+    const waitingRounds = async () => {
       const { clarifyRounds } = tablesOf(db)
-      const [round] = await db
+      const rows = await db
         .select()
         .from(clarifyRounds)
         .where(and(eq(clarifyRounds.taskId, taskId), eq(clarifyRounds.status, 'awaiting_human')))
-      expect(round, 'an agent waits for an answer').toBeDefined()
-      return {
-        originNodeRunId: round!.intermediaryNodeRunId,
-        answers: (JSON.parse(round!.questionsJson) as { id: string }[]).map(({ id }) => ({
-          questionId: id,
-          selectedOptionIndices: [0],
-          selectedOptionLabels: ['A'],
-          customText: '',
-        })),
-      }
+      return rows.map((row) => ({
+        originNodeRunId: row.intermediaryNodeRunId,
+        questions: JSON.parse(row.questionsJson) as { id: string; title: string }[],
+      }))
+    }
+    /** The one of them that holds this question; without a title, any. */
+    const waitingRound = async (title?: string) => {
+      const round = (await waitingRounds()).find(
+        ({ questions }) =>
+          title === undefined || questions.some((question) => question.title === title),
+      )
+      expect(round, `an agent waits for an answer to ${title ?? 'a question'}`).toBeDefined()
+      return round!
     }
     const board = () => listTaskQuestions(db, taskExecutionParticipants, taskId)
-    const dispatch = (...questionIds: string[]) =>
-      createQuestionDispatchCommand(db, o2Ports(db).taskLock, {
-        taskExecutionParticipants,
-        historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-      }).dispatch({
-        actor: PERSON,
-        actorRole: ASKING_PERSON.role,
-        taskId,
-        entryIds: questionIds,
-      })
+    const dispatch = (...questionIds: string[]) => sendQuestions(db, taskId, questionIds)
     /** The task goes on, as it does after a person acted. */
     const goOn = async () => {
       if (provider.applicationBinding.provider === 'sqlite') {
@@ -343,27 +375,33 @@ export function taskTurns(provider: ProviderHarness) {
         await driven
         return result
       },
-      answer: async (directive: 'continue' | 'stop' = 'stop') => {
+      /** Submits a round, which sends the answers: the only one that waits, or the one with this question. */
+      answer: async (directive: 'continue' | 'stop' = 'stop', title?: string) => {
+        const { originNodeRunId, questions } = await waitingRound(title)
         await autoDispatchClarifyRound({
           taskExecutionParticipants,
           db,
           memoryDistillEnqueuer: createSqliteMemoryDistillEnqueuer(db as never),
-          ...(await waitingRound()),
+          originNodeRunId,
+          answers: answersTo(questions),
           directive,
           actor: ASKING_PERSON,
         })
       },
-      /** Answers in the pane of the board, which sends nothing yet. */
-      answerOnTheBoard: async () => {
-        await sealRoundQuestions({
-          taskExecutionParticipants,
-          db,
-          ...(await waitingRound()),
-          directive: 'continue',
-          sealedBy: ASKING_PERSON.userId,
-          sealedByRole: ASKING_PERSON.role,
-          autoStage: true,
-        })
+      /** Answers in the pane of the board, which sends nothing yet: a whole round, or only the question with this title. */
+      answerOnTheBoard: async (title?: string) => {
+        const { originNodeRunId, questions } = await waitingRound(title)
+        const answered = questions.filter(
+          (question) => title === undefined || question.title === title,
+        )
+        await storeAnswers(db, originNodeRunId, answered)
+      },
+      /** The questions that still wait for an answer, by title. */
+      openQuestions: async () => {
+        const answered = (await board()).filter((card) => card.sealed)
+        return (await waitingRounds())
+          .flatMap(({ questions }) => questions.map(({ title }) => title))
+          .filter((title) => !answered.some((card) => card.questionTitle === title))
       },
       addQuestion: (nodeId: string, body: string) => addManualQuestion(db, taskId, nodeId, body),
       /** Gives a question that an agent asked to another node. */

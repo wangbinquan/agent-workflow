@@ -26,29 +26,15 @@
 // clarify round, the answer and the continuation.
 
 import { expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 
-import { composeCollaborationTaskRolePolicy } from '@/modules/resource-catalog/composition'
-import { createCollaborationRuntimeMechanics } from '@/modules/collaboration/composition'
-import {
-  composeNodeRunPromptOperations,
-  createFileNodeRunPromptContent,
-} from '@/modules/task-execution/composition/nodeRunPrompts'
-import {
-  composePortArtifactOperations,
-  createFilePortArtifactContent,
-} from '@/modules/task-execution/composition/portArtifacts'
-import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import { buildActor } from './helpers/auth/actor'
-import { createSession } from './helpers/auth/sessionStore'
 import { setNodeClarifyDirective } from './helpers/clarifyDirectives'
 import { autoDispatchClarifyRound } from './helpers/clarifyUseCases'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
-import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
-import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixture'
 import { createSqliteMemoryDistillEnqueuer } from './helpers/memoryDistill'
 import {
   patchTaskFixture,
@@ -56,54 +42,42 @@ import {
   readNodeRunFixtures,
   readTaskFixtures,
 } from './helpers/model'
-import { createAgent, createWorkgroup } from './helpers/model/resourceWrites'
-import { o2Ports } from './helpers/o2Closure'
 import {
   createTestTaskExecutionLaunchParticipant,
   launchWorkgroupTaskViaParticipant,
 } from './helpers/participantLaunch'
-import { createProviderHttpApplication } from './helpers/providerHttpApplication'
-import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 import { createResumeEngine } from './helpers/resumeEngine'
-import { useScopedEnv } from './helpers/scopedEnv'
-import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
 import {
-  createTaskExecutionTestTopology,
-  runTaskWithRealTestTopology,
-} from './helpers/taskExecutionTestTopology'
+  answerWith,
+  asks,
+  CASE_TIMEOUT_MS,
+  createGroup,
+  GroupView,
+  HUMAN_ID,
+  launchDriver,
+  LEADER,
+  meetingPoint,
+  MEMBER,
+  NOTES,
+  outcomeOf,
+  PLANS_ONE_CARD,
+  REPORTS_BATCH,
+  roomGroups,
+  runtimeCommand,
+  TOLD_TO_DECIDE,
+  until,
+  untilCardWaits,
+  writePlan,
+  type GroupScript,
+  type Step,
+  type StoredGroup,
+} from './helpers/roomGroup'
+import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
+import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
 
-const scopedEnv = useScopedEnv()
-
-const SCENARIO_STUB = resolve(import.meta.dir, 'fixtures', 'scenario-opencode.ts')
-const RUNTIME_COMMAND = ['bun', 'run', SCENARIO_STUB]
-const LEADER = '__wg_leader__'
-const MEMBER = '__wg_member__'
-const HUMAN_ID = 'u-owner'
-
-/** What a turn that may still ask is told, and what a turn whose question was refused is told. */
+/** What a turn that may still ask is told. */
 const INVITED_TO_ASK = 'If you need a human decision first'
-const TOLD_TO_DECIDE = 'Proceed with your best judgment'
 
-/** Several child processes per case; an allowance for a loaded machine, not a tolerance for slower turns. */
-const CASE_TIMEOUT_MS = 90_000
-
-/** A step with `waitFile` holds its process until that file appears in the state directory. */
-type Step = ({ output: Record<string, string> } | { clarify: { questions: unknown[] } }) & {
-  waitFile?: string
-}
-
-const asks = (questionId: string): Step => ({
-  clarify: {
-    questions: [
-      {
-        id: questionId,
-        title: `Question ${questionId}`,
-        kind: 'single',
-        options: [{ label: 'JSON', recommended: true }, { label: 'YAML' }],
-      },
-    ],
-  },
-})
 const decides = (action: 'continue' | 'done'): Step => ({
   output: { wg_decision: JSON.stringify({ action, summary: action }) },
 })
@@ -116,12 +90,6 @@ const dispatches = (...members: string[]): Step => ({
   },
 })
 const REPORTS_RESULT: Step = { output: { wg_result: JSON.stringify({ summary: 'did the work' }) } }
-const PLANS_ONE_CARD: Step = {
-  output: {
-    wg_result: JSON.stringify({ summary: 'planned' }),
-    wg_tasks_add: JSON.stringify([{ title: 'alpha', brief: 'do it' }]),
-  },
-}
 const PLANS_TWO_CARDS: Step = {
   output: {
     wg_result: JSON.stringify({ summary: 'planned' }),
@@ -131,85 +99,10 @@ const PLANS_TWO_CARDS: Step = {
     ]),
   },
 }
-const NOTES: Step = { output: { wg_result: JSON.stringify({ summary: 'noted' }) } }
-const REPORTS_BATCH: Step = {
-  output: {
-    wg_task_results: JSON.stringify([{ task: 1, status: 'done', summary: 'alpha done' }]),
-  },
-}
 
 const actor = buildActor({
   user: { id: HUMAN_ID, username: 'owner', displayName: 'owner', role: 'admin', status: 'active' },
   source: 'daemon',
-})
-
-interface GroupScript {
-  readonly mode?: 'leader_worker' | 'free_collab'
-  /** Left out: the group does not set it, and the default of 3 applies. */
-  readonly clarifyBudget?: number
-  /** Agent members in roster order with what each does turn by turn; the last step repeats. */
-  readonly agents: Readonly<Record<string, readonly Step[]>>
-  /** Awaited between the moment a turn's question is stored and the turn's second look at the permit. */
-  readonly onceStored?: OnceStored
-  /** Awaited between a turn's last check before it stores its question and that store. */
-  readonly beforeStored?: (questionId: string) => Promise<void>
-}
-type OnceStored = (
-  db: DbClient,
-  taskId: string,
-  gateRunId: string,
-  questionId: string,
-) => Promise<void>
-/** Sends one of the human's requests to the application and returns what it answers; refused, it throws. */
-type SendRequest = (method: 'POST' | 'PUT', path: string, body: unknown) => Promise<unknown>
-type StoreSteps = Pick<GroupScript, 'onceStored' | 'beforeStored'>
-
-/** Tells the runtime double what each agent does turn by turn. */
-function writePlan(home: string, script: GroupScript): void {
-  const stateDir = join(home, 'state')
-  const planFile = join(home, 'plan.json')
-  mkdirSync(stateDir, { recursive: true })
-  writeFileSync(planFile, JSON.stringify(script.agents))
-  scopedEnv.set('SCENARIO_PLAN_FILE', planFile)
-  scopedEnv.set('SCENARIO_STATE_DIR', stateDir)
-}
-
-/** The real scheduler driver; its collaboration runtime awaits the given steps around the store of a question. */
-function launchDriver(db: DbClient, { onceStored, beforeStored }: StoreSteps) {
-  const { schedulerDriver } = createTaskExecutionTestTopology({ db, driver: 'real' })
-  if (onceStored === undefined && beforeStored === undefined) return schedulerDriver
-  const drive: typeof schedulerDriver.drive = (request) => {
-    const collaboration = createCollaborationRuntimeMechanics(db, {
-      ...epoch2RuntimeTestPorts(db),
-      portArtifactReaderFor: (appHome: string) =>
-        composePortArtifactOperations(createFilePortArtifactContent(appHome)),
-      taskExecutionParticipants,
-      taskRolePolicy: composeCollaborationTaskRolePolicy(),
-      taskLock: o2Ports(db).taskLock,
-      upstreamAgents: o2Ports(db).upstreamAgents,
-      realtime: testTaskRealtimeTopic(),
-    })
-    const openAgentClarify: typeof collaboration.openAgentClarify = async (input) => {
-      const questionId = input.questions[0]!.id
-      await beforeStored?.(questionId)
-      const receipt = await collaboration.openAgentClarify(input)
-      await onceStored?.(db, input.taskId, receipt.intermediaryNodeRunId, questionId)
-      return receipt
-    }
-    return runTaskWithRealTestTopology({
-      ...request,
-      db,
-      collaborationRuntime: { ...collaboration, openAgentClarify },
-    })
-  }
-  return { ...schedulerDriver, drive }
-}
-
-const answerWith = (questionId: string) => ({
-  questionId,
-  selectedOptionIndices: [0],
-  selectedOptionLabels: ['JSON'],
-  customText: answerTo(questionId),
 })
 
 /** The human submits the answer to one question; what runs next is up to the caller. */
@@ -230,76 +123,15 @@ async function submitAnswer(
   })
 }
 
-/** One launched group: what the human sees of its questions, and the answer and continuation path. */
-class RunningGroup {
-  private constructor(
-    private readonly db: DbClient,
-    private readonly home: string,
-    readonly taskId: string,
-  ) {}
-
-  /** The human user, the agents and the group with the human as its last member; returns the group. */
-  private static async createGroup(db: DbClient, script: GroupScript): Promise<string> {
-    await seedTestDefaultOpencodeRuntime(db)
-    const { users } = tablesOf(db)
-    await db.insert(users).values({
-      id: HUMAN_ID,
-      username: 'owner',
-      displayName: 'owner',
-      email: 'owner@example.test',
-      gitName: 'owner',
-      role: 'admin',
-      status: 'active',
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-    })
-    const members: unknown[] = []
-    for (const name of Object.keys(script.agents)) {
-      const agent = await createAgent(db, {
-        name,
-        description: name,
-        outputs: [],
-        syncOutputsOnIterate: true,
-        permission: {},
-        skills: [],
-        dependsOn: [],
-        mcp: [],
-        plugins: [],
-        frontmatterExtra: {},
-        bodyMd: `you are ${name}`,
-      })
-      members.push({ memberType: 'agent', agentId: agent.id, displayName: name, roleDesc: name })
-    }
-    // The human is the last member: `removeHumanWhenARoundIsCreated` relies on it.
-    members.push({
-      memberType: 'human',
-      userId: HUMAN_ID,
-      displayName: 'owner',
-      roleDesc: 'decides',
-    })
-    const mode = script.mode ?? 'leader_worker'
-    const group = await createWorkgroup(db, {
-      name: 'last-question',
-      description: '',
-      instructions: 'small steps',
-      mode,
-      ...(mode === 'leader_worker' ? { leaderDisplayName: 'lead' } : {}),
-      switches: { shareOutputs: true, directMessages: true, blackboard: true },
-      maxRounds: 20,
-      completionGate: false,
-      ...(script.clarifyBudget === undefined ? {} : { clarifyBudget: script.clarifyBudget }),
-      members,
-    } as Parameters<typeof createWorkgroup>[1])
-    return group.id
-  }
-
+/** A group without the application around it: the case itself launches it and lets it go on after an answer. */
+class RunningGroup extends GroupView {
   static async launch(db: DbClient, home: string, script: GroupScript): Promise<RunningGroup> {
-    const groupId = await RunningGroup.createGroup(db, script)
+    const groupId = await createGroup(db, script)
     const participant = createTestTaskExecutionLaunchParticipant({
       db,
       appHome: home,
       schedulerDriver: launchDriver(db, script),
-      runConfig: { binaryOverride: RUNTIME_COMMAND },
+      runConfig: { binaryOverride: runtimeCommand(home) },
     })
     const task = await launchWorkgroupTaskViaParticipant(participant, db, actor, groupId, {
       name: 'last-question',
@@ -309,60 +141,9 @@ class RunningGroup {
     return new RunningGroup(db, home, task.id)
   }
 
-  /** Launches in the application and lets it drive what an answer or a change of the roster starts, until the task rests. */
-  static async launchInRoom(
-    db: DbClient,
-    home: string,
-    script: GroupScript,
-    send: SendRequest,
-    continueTask: (intent: { taskId: string; continuationRef: string }) => Promise<void>,
-  ): Promise<RunningGroup> {
-    const groupId = await RunningGroup.createGroup(db, script)
-    const task = (await send('POST', `/api/workgroups/${groupId}/tasks`, {
-      name: 'last-question',
-      goal: 'produce alpha',
-      scratch: true,
-    })) as { id: string }
-    const { taskExecutionIntents } = tablesOf(db)
-    await until('the task rests', async () => {
-      const intents = await db.select().from(taskExecutionIntents)
-      if (intents.some((intent) => intent.state === 'claimed')) return false
-      const [row] = await readTaskFixtures(db, { id: task.id })
-      if (row!.status === 'done') return true
-      // The launch's drive is over. The daemon's background worker would now take up what the answer admitted.
-      const admitted = intents.find((intent) => intent.state === 'pending')
-      if (admitted !== undefined) {
-        await continueTask({ taskId: task.id, continuationRef: admitted.id })
-        return false
-      }
-      return row!.status !== 'pending' && row!.status !== 'running'
-    })
-    return new RunningGroup(db, home, task.id)
-  }
-
-  async taskStatus(): Promise<string | undefined> {
-    return (await readTaskFixtures(this.db, { id: this.taskId }))[0]?.status
-  }
-
-  private async rounds() {
-    const rows = await readClarifyRoundFixtures(this.db, { taskId: this.taskId })
-    return rows.map((row) => ({
-      questionId: (JSON.parse(row.questions ?? '[]') as Array<{ id: string }>)[0]!.id,
-      status: row.status,
-      gateRunId: row.intermediaryNodeRunId,
-    }))
-  }
-
-  /** Every question ever asked in this task, by question id, with where it stands now. */
-  async questions(): Promise<Record<string, string>> {
-    return Object.fromEntries(
-      (await this.rounds()).map((round) => [round.questionId, round.status]),
-    )
-  }
-
   /** The human answers one open question; the task then runs on until it settles again. */
   async answer(questionId: string, directive: 'continue' | 'stop' = 'continue'): Promise<void> {
-    const round = (await this.rounds()).find((entry) => entry.questionId === questionId)
+    const round = (await this.rounds()).find((entry) => entry.questionIds.includes(questionId))
     if (round === undefined) throw new Error(`${questionId} was never asked`)
     await submitAnswer(this.db, round.gateRunId, questionId, directive)
     await createResumeEngine(this.db, {
@@ -370,69 +151,11 @@ class RunningGroup {
       schedulerDriver: createTaskExecutionTestTopology({ db: this.db, driver: 'real' })
         .schedulerDriver,
       awaitScheduler: true,
-      runConfig: { binaryOverride: RUNTIME_COMMAND, awaitScheduler: true },
+      runConfig: { binaryOverride: runtimeCommand(this.home), awaitScheduler: true },
     }).resume(this.taskId)
-  }
-
-  /** The agent turns of one host node, oldest first. */
-  async turns(nodeId: string) {
-    const rows = await readNodeRunFixtures(this.db, { taskId: this.taskId })
-    // A long prompt is stored as a file below the home, a short one in the row.
-    const prompts = composeNodeRunPromptOperations(
-      createFileNodeRunPromptContent(join(this.home, 'runs')),
-    )
-    const turns = []
-    for (const row of rows
-      .filter((entry) => entry.nodeId === nodeId)
-      .sort((left, right) => (left.id < right.id ? -1 : 1))) {
-      const prompt = await prompts.read(row)
-      if (prompt === null) throw new Error(`the prompt of turn ${row.id} was not stored`)
-      turns.push({
-        status: row.status,
-        failureCode: row.failureCode,
-        shardKey: row.shardKey,
-        prompt,
-      })
-    }
-    return turns
-  }
-
-  /** The turns worked on one card, oldest first, and whether each was told to decide by itself. */
-  async cardTurns(title: string) {
-    const { workgroupAssignments } = tablesOf(this.db)
-    const card = (await this.db.select().from(workgroupAssignments)).find(
-      (row) => row.title === title,
-    )
-    if (card === undefined) throw new Error(`there is no card ${title}`)
-    return (await this.turns(MEMBER))
-      .filter((turn) => turn.shardKey?.includes(card.id) === true)
-      .map(outcomeOf)
-  }
-
-  /** The turns of one host node that were given the answer to this question. */
-  async turnsTold(nodeId: string, questionId: string): Promise<number> {
-    return (await this.turns(nodeId)).filter((turn) => turn.prompt.includes(answerTo(questionId)))
-      .length
-  }
-
-  async humanMembers(): Promise<number> {
-    const [task] = await readTaskFixtures(this.db, { id: this.taskId })
-    const config = JSON.parse(task!.workgroupConfigJson!) as StoredGroup
-    return config.members.filter((member) => member.memberType === 'human').length
-  }
-
-  async cards(): Promise<Record<string, string>> {
-    const { workgroupAssignments } = tablesOf(this.db)
-    const rows = await this.db.select().from(workgroupAssignments)
-    return Object.fromEntries(rows.map((row) => [row.title, row.status]))
   }
 }
 
-const outcomeOf = (turn: { status: string; failureCode: string | null; prompt: string }) => ({
-  status: turn.status,
-  failureCode: turn.failureCode,
-  toldToDecide: turn.prompt.includes(TOLD_TO_DECIDE),
-})
 const WENT_WELL = { status: 'done', failureCode: null, toldToDecide: false }
 /** A turn whose question was refused, and the turn that follows it. */
 const REFUSED_THEN_DECIDES = [
@@ -466,11 +189,6 @@ async function whileTheLeaderWorks(
   }
 }
 
-interface StoredGroup {
-  members: Array<{ id: string; memberType: string }>
-  clarifyBudget?: number
-}
-
 async function patchGroup(
   db: DbClient,
   taskId: string,
@@ -494,32 +212,6 @@ const removeHuman = (db: DbClient, taskId: string): Promise<void> =>
   patchGroup(db, taskId, ({ members }) => ({
     members: members.filter((member) => member.memberType !== 'human'),
   }))
-
-/** Waits until the stored facts say so; a step that awaits it keeps its turn held. */
-async function until(what: string, holds: () => Promise<boolean>): Promise<void> {
-  // Ends before the case does, so that the failure says what did not happen.
-  const deadline = Date.now() + CASE_TIMEOUT_MS - 10_000
-  while (!(await holds())) {
-    if (Date.now() > deadline) throw new Error(`never happened: ${what}`)
-    await Bun.sleep(20)
-  }
-}
-
-/** A card waits for its answer: the turn that asked has ended. */
-const untilCardWaits = (db: DbClient, title: string): Promise<void> =>
-  until(`${title} waits for an answer`, async () => {
-    const { workgroupAssignments } = tablesOf(db)
-    const rows = await db.select().from(workgroupAssignments)
-    return rows.some((row) => row.title === title && row.status === 'awaiting_human')
-  })
-
-/** Something one turn waits for and another one reaches. */
-function meetingPoint(): { readonly reached: Promise<void>; readonly reach: () => void } {
-  const { promise, resolve: reach } = Promise.withResolvers<void>()
-  return { reached: promise, reach: () => reach() }
-}
-
-const answerTo = (questionId: string): string => `ANSWER-TO-${questionId}`
 
 /**
  * The narrowest form of "the last human member is removed while the round is being created": the removal happens in the
@@ -553,6 +245,7 @@ async function removeHumanWhenARoundIsCreated(
 }
 
 describeEachProvider('RFC-207 — the last permitted workgroup question', (harness) => {
+  const { withRoom } = roomGroups(harness)
   const withGroup = async (
     script: GroupScript,
     body: (group: RunningGroup) => Promise<void>,
@@ -573,101 +266,6 @@ describeEachProvider('RFC-207 — the last permitted workgroup question', (harne
       if (changed.status === 'rejected') throw changed.reason
       await body(launched.value)
     } finally {
-      rmSync(home, { recursive: true, force: true })
-    }
-  }
-
-  /** What the human does while the turns are held, each as the request the browser sends. */
-  interface Room {
-    answer(taskId: string, questionId: string): Promise<void>
-    /** Returns what the room is told about the change. */
-    removeTheHuman(taskId: string): Promise<readonly string[]>
-    /** Adds the same user to the roster again; returns what the room is told about the change. */
-    addTheHumanBack(taskId: string): Promise<readonly string[]>
-  }
-
-  /** Runs the group inside the application, over the same database. */
-  const withRoom = async (
-    scriptIn: (room: Room) => GroupScript,
-    body: (group: RunningGroup) => Promise<void>,
-  ): Promise<void> => {
-    const home = mkdtempSync(join(tmpdir(), 'aw-wg-last-question-'))
-    const db = harness.db as DbClient
-    const send: SendRequest = async (method, path, payload) => {
-      const { token } = await createSession({ db, userId: HUMAN_ID })
-      const response = await application.app.request(path, {
-        method,
-        headers: { Authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-        body: JSON.stringify(payload),
-      })
-      const answer: unknown = await response.json()
-      if (!response.ok) throw new Error(`${path}: ${response.status} ${JSON.stringify(answer)}`)
-      return answer
-    }
-    const script = scriptIn({
-      async answer(taskId, questionId) {
-        const rounds = await readClarifyRoundFixtures(db, { taskId })
-        const round = rounds.find((row) => row.questions?.includes(`"${questionId}"`) === true)
-        await send('POST', `/api/clarify/${round!.intermediaryNodeRunId}/answers`, {
-          answers: [answerWith(questionId)],
-        })
-      },
-      async removeTheHuman(taskId) {
-        const [task] = await readTaskFixtures(db, { id: taskId })
-        const { members } = JSON.parse(task!.workgroupConfigJson!) as StoredGroup
-        const { changes } = (await send('PUT', `/api/workgroup-tasks/${taskId}/config`, {
-          removeMemberIds: members.filter((row) => row.memberType === 'human').map((row) => row.id),
-        })) as { changes: string[] }
-        return changes
-      },
-      async addTheHumanBack(taskId) {
-        const { changes } = (await send('PUT', `/api/workgroup-tasks/${taskId}/config`, {
-          addMembers: [
-            { memberType: 'human', userId: HUMAN_ID, displayName: 'owner', roleDesc: 'decides' },
-          ],
-        })) as { changes: string[] }
-        return changes
-      },
-    })
-    // A step that fails would only fail the turn it holds; the case must see it.
-    const failures: unknown[] = []
-    const reported =
-      <A extends unknown[]>(step: ((...args: A) => Promise<void>) | undefined) =>
-      async (...args: A): Promise<void> => {
-        try {
-          await step?.(...args)
-        } catch (error) {
-          failures.push(error)
-          throw error
-        }
-      }
-    const driver = launchDriver(db, {
-      onceStored: reported(script.onceStored),
-      beforeStored: reported(script.beforeStored),
-    })
-    const application = await createProviderHttpApplication(harness, {
-      token: 'a'.repeat(64),
-      opencodeVersion: '1.14.25',
-      dbVersion: 1,
-      appHome: home,
-      schedulerDriver: {
-        ...driver,
-        drive: (request) => driver.drive({ ...request, binaryOverride: RUNTIME_COMMAND }),
-      },
-    })
-    try {
-      writePlan(home, script)
-      const group = await RunningGroup.launchInRoom(
-        db,
-        home,
-        script,
-        send,
-        application.runtime.taskExecutionModules.gateContinuation,
-      )
-      if (failures.length > 0) throw failures[0]
-      await body(group)
-    } finally {
-      await application.dispose()
       rmSync(home, { recursive: true, force: true })
     }
   }
@@ -865,8 +463,8 @@ describeEachProvider('RFC-207 — the last permitted workgroup question', (harne
           mode: 'free_collab',
           clarifyBudget: 1,
           agents: {
-            // The planner adds a card and claims it (first idle member in roster order). Its question about the card
-            // keeps the task waiting: a question from a message turn alone does not.
+            // The planner adds a card and claims it (first idle member in roster order). The question about the card
+            // and the one of the message turn each keep the task waiting; here the latter is answered first.
             planner: [PLANS_ONE_CARD, asks('c1'), REPORTS_BATCH],
             thinker: [asks('p1'), { output: { wg_result: JSON.stringify({ summary: 'noted' }) } }],
           },
@@ -1163,6 +761,43 @@ describeEachProvider('RFC-207 — the last permitted workgroup question', (harne
           expect(await group.cardTurns('beta')).toEqual(REFUSED_THEN_DECIDES)
           expect(await group.cardTurns('alpha')).toEqual([WENT_WELL, WENT_WELL])
           expect(await group.cards()).toEqual({ alpha: 'done', beta: 'done' })
+          expect(await group.taskStatus()).toBe('done')
+        },
+      )
+    },
+    CASE_TIMEOUT_MS,
+  )
+
+  test(
+    'free collaboration, the removal closes the question of a message turn before the second look: the turn has failed, the room says so, and the task ends',
+    async () => {
+      let changes: readonly string[] = []
+      await withRoom(
+        (room) => ({
+          mode: 'free_collab',
+          agents: { first: [asks('f1'), NOTES], second: [asks('s1')] },
+          onceStored: async (db, taskId, _gateRunId, questionId) => {
+            if (questionId !== 's1') return
+            await until('the turn that asked f1 has ended', async () =>
+              (await readNodeRunFixtures(db, { taskId })).some(
+                (run) => run.nodeId === MEMBER && run.status === 'done',
+              ),
+            )
+            await room.answer(taskId, 'f1')
+            changes = await room.removeTheHuman(taskId)
+          },
+        }),
+        async (group) => {
+          expect(changes).toEqual(['removed @owner', DISMISSED(1)])
+          expect(await group.questions()).toEqual({ f1: 'answered', s1: 'canceled' })
+          // A message turn has no card that somebody could take up again, so it is not repeated.
+          const turns = (await group.turns(MEMBER)).map(outcomeOf)
+          expect(turns.filter((turn) => turn.failureCode === null)).toEqual([WENT_WELL, WENT_WELL])
+          expect(turns.filter((turn) => turn.failureCode !== null)).toEqual([
+            REFUSED_THEN_DECIDES[0]!,
+          ])
+          expect(await group.turnsTold(MEMBER, 'f1')).toBe(1)
+          expect(await group.notes()).toContain('messageTurnFailed')
           expect(await group.taskStatus()).toBe('done')
         },
       )

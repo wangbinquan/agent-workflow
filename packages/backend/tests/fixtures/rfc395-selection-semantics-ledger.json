@@ -34,6 +34,16 @@
       "whyFrameless": "从外往里每一层都要看，frame 是一层一层算出来的；所以整份取出，由规则（task-execution 的 domain/rerunReach.ts）按 frame 挑。"
     },
     {
+      "site": "src/modules/collaboration/application/clarify/rerunLedger.ts#isMessageTurnOver:1",
+      "path": "src/modules/collaboration/application/clarify/rerunLedger.ts",
+      "symbol": "isMessageTurnOver",
+      "ordinal": 1,
+      "source": "createRunHistorySnapshot('', runs).familyHistory( '', { nodeId, shardKey }, { topLevelOnly: true }, )",
+      "reference": "工作组消息轮的反问（2026-12-30 缺陷修复）",
+      "today": "同一个成员同一轮消息（node 加 shardKey）的全部顶层运行，取最新一次：做完了或者失败了，这一轮就不再欠一次重跑，下一个回答可以派。",
+      "whyFrameless": "消息轮的 shardKey 由成员和他当时看到的最后一条消息拼成，一轮一个；工作组的宿主节点不在包装器里，同一轮不会跨 frame，按 shardKey 取就是这一轮。"
+    },
+    {
       "site": "src/modules/collaboration/application/clarify/rerunLedger.ts#isTargetNodeConsumed:1",
       "path": "src/modules/collaboration/application/clarify/rerunLedger.ts",
       "symbol": "isTargetNodeConsumed",

@@ -47,6 +47,8 @@ export interface LegacyWakeInput {
   budgetUsed: number
   readonlyMemberIds?: ReadonlySet<string>
   leaderClarifyParked?: boolean
+  /** Members who asked in a message turn and have not been given the answer. */
+  messageTurnAskerIds?: readonly string[]
   gate: {
     declaredDone: boolean
     awaitingConfirmation: boolean
@@ -130,6 +132,7 @@ export async function wakeSnapshotOf(input: LegacyWakeInput): Promise<{
       memberAgents,
       hostRuns: await hostRunsForBudget(input.config, input.budgetUsed),
       leaderClarifyParked: input.leaderClarifyParked ?? false,
+      messageTurnAskerIds: input.messageTurnAskerIds ?? [],
     },
     inflight: {
       leaderRunning: input.inFlight.leaderRunning,

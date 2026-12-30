@@ -28,7 +28,12 @@ import {
   causeClassForEntry,
   isDispatchedEntryConsumed,
 } from '@/modules/collaboration/application/clarify/rerunLedger'
-import type { RunLineageView } from '@agent-workflow/shared'
+import {
+  buildBatchShardKey,
+  buildMsgShardKey,
+  type NodeRunStatus,
+  type RunLineageView,
+} from '@agent-workflow/shared'
 
 type NodeRunRow = ReturnType<typeof projectNodeRunReadFacts>
 type TaskQuestionRow = PersistenceTables['taskQuestions']['$inferSelect']
@@ -238,6 +243,128 @@ describe('RFC-133 queued run-obligation matrix — isDispatchedEntryConsumed (in
     )
     const gone: EntryPick = { ...queued(), triggerRunId: 'gone' }
     expect(await isDispatchedEntryConsumed(gone, doneRuns, doneNoOut, 'in-flight')).toBe(false)
+  })
+})
+
+// 2026-12-30: a member of a workgroup asks two questions in a turn on a message, the first one is answered and sent, and
+// the turn that goes on with it fails. Nothing runs such a turn again (it holds no card), so waiting for it refused the
+// second answer for good, while the group waited for just that answer.
+describe('a failed turn of a workgroup member on a message owes no rerun', () => {
+  const MEMBER = '__wg_member__'
+  const ON_A_MESSAGE = buildMsgShardKey('anna', '01M')
+
+  /** Whether the next answer for the same asker may be sent, after a turn that got the first one has come to this. */
+  const nextMayBeSent = async (
+    turn: { nodeId?: string; shardKey?: string | null; status: NodeRunStatus },
+    { bound, scoped = true }: { bound: boolean; scoped?: boolean },
+  ): Promise<boolean> => {
+    const { nodeId = MEMBER, shardKey = ON_A_MESSAGE, status } = turn
+    const run = { id: 'h1', nodeId, shardKey, status, rerunCause: 'clarify-answer' }
+    return await isDispatchedEntryConsumed(
+      queued({ defaultTargetNodeId: nodeId, triggerRunId: bound ? 'h1' : null }),
+      [mkRun(run)],
+      [mkLineage(run)],
+      'in-flight',
+      'clarify-answer',
+      scoped ? shardKey : undefined,
+    )
+  }
+
+  // The turn takes the answer when it starts: one that has not come that far leaves the answer unbound.
+  for (const bound of [true, false]) {
+    const taken = bound ? 'the turn had taken the answer' : 'the turn had not taken the answer yet'
+
+    test(`it has failed: the next answer may be sent (${taken})`, async () => {
+      expect(await nextMayBeSent({ status: 'failed' }, { bound })).toBe(true)
+    })
+
+    test(`in any other state but done it keeps the next answer waiting (${taken})`, async () => {
+      for (const status of ['pending', 'running', 'interrupted', 'canceled'] as const)
+        expect([status, await nextMayBeSent({ status }, { bound })]).toEqual([status, false])
+    })
+
+    test(`any other failed run keeps the next answer waiting, as before (${taken})`, async () => {
+      for (const other of [
+        { shardKey: 'one-card' },
+        { shardKey: buildBatchShardKey('anna', ['one', 'two']) },
+        { nodeId: '__wg_leader__', shardKey: null },
+        // Only by its name like a turn on a message.
+        { nodeId: TARGET, shardKey: ON_A_MESSAGE },
+      ])
+        expect([other, await nextMayBeSent({ ...other, status: 'failed' }, { bound })]).toEqual([
+          other,
+          false,
+        ])
+    })
+  }
+
+  test('the engine repeats it by itself: the next answer waits for the repeat, not for the first try', async () => {
+    const first = { id: 'h1', nodeId: MEMBER, shardKey: ON_A_MESSAGE, status: 'failed' } as const
+    for (const bound of [true, false])
+      for (const status of ['running', 'interrupted', 'failed', 'done'] as const) {
+        const runs = [
+          { ...first, rerunCause: 'clarify-answer' },
+          { ...first, id: 'h2', status, rerunCause: 'wg-protocol-retry' },
+        ]
+        const mayBeSent = await isDispatchedEntryConsumed(
+          queued({ defaultTargetNodeId: MEMBER, triggerRunId: bound ? 'h1' : null }),
+          runs.map(mkRun),
+          runs.map(mkLineage),
+          'in-flight',
+          'clarify-answer',
+          ON_A_MESSAGE,
+        )
+        const over = status === 'failed' || status === 'done'
+        expect([bound, status, mayBeSent]).toEqual([bound, status, over])
+      }
+  })
+
+  test('it was cut short, and the run that took its place has failed: the next answer may be sent', async () => {
+    const turn = { nodeId: MEMBER, shardKey: ON_A_MESSAGE, rerunCause: 'clarify-answer' } as const
+    const [cutShort, failed] = [
+      { ...turn, id: 'h1', status: 'interrupted' },
+      { ...turn, id: 'h2', status: 'failed' },
+    ] as const
+    const ofAnother = { ...failed, shardKey: buildMsgShardKey('bob', '01M') }
+    for (const triggerRunId of ['h1', null])
+      for (const [next, over] of [
+        [failed, true],
+        [ofAnother, false],
+      ] as const) {
+        const runs = [cutShort, next]
+        const mayBeSent = await isDispatchedEntryConsumed(
+          queued({ defaultTargetNodeId: MEMBER, triggerRunId }),
+          runs.map(mkRun),
+          runs.map(mkLineage),
+          'in-flight',
+          'clarify-answer',
+          ON_A_MESSAGE,
+        )
+        expect([triggerRunId, next.shardKey, mayBeSent]).toEqual([
+          triggerRunId,
+          next.shardKey,
+          over,
+        ])
+      }
+  })
+
+  test('asked about the whole node, it counts as open: the newest run there may be the one of another member', async () => {
+    expect(await nextMayBeSent({ status: 'failed' }, { bound: true, scoped: false })).toBe(false)
+  })
+
+  test('the borrow side still counts it as open', async () => {
+    const run = { id: 'h1', nodeId: MEMBER, shardKey: ON_A_MESSAGE, status: 'failed' } as const
+    const entry = queued({ defaultTargetNodeId: MEMBER, triggerRunId: 'h1' })
+    expect(
+      await isDispatchedEntryConsumed(
+        entry,
+        [mkRun(run)],
+        [mkLineage(run)],
+        'revivable',
+        undefined,
+        ON_A_MESSAGE,
+      ),
+    ).toBe(false)
   })
 })
 

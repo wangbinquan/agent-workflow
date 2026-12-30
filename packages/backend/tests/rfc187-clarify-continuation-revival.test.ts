@@ -204,8 +204,9 @@ describe('RFC-187 T13 — source locks (driver-entry revive)', () => {
     expect(RUNNER).toMatch(/reviveKilledClarifyContinuations[\s\S]{0,1600}kind: 'mint-host-run'/)
     // 保住澄清血缘——正是它让人回答过的 Q&A 重新注回提示词。
     // 用 regex 而非 toContain：prettier 会按行宽折行，锁字面串等于锁排版。
+    // 2026-12-30：读的是这一轮开头那条 run 的原因——断流后引擎自己重跑的那条另记一种。
     expect(RUNNER).toMatch(
-      /cause:\s*NEW_CLARIFY_TRIGGER_CAUSES\.find\(\(cause\) => cause === latest\.rerunCause\)/,
+      /cause:\s*NEW_CLARIFY_TRIGGER_CAUSES\.find\(\(cause\) => cause === rerunCause\)/,
     )
     // 只复活每组最新那条（更早的 interrupted 续跑已被取代，属于历史）。RFC-374：「最新」按铸造
     // 序显式选取，不再依赖装载顺序的最后一条。

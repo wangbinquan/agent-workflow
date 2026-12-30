@@ -104,6 +104,11 @@ export interface WorkgroupHostLedgerSnapshot {
   readonly workgroupConfig: TaskWorkgroupConfig | null
   readonly hostRuns: readonly WorkgroupHostLedgerRun[]
   readonly leaderClarifyParked: boolean
+  /**
+   * The members whose question from a message turn has no answer yet, or an answer that has not been sent. No card shows
+   * it. Whoever has left the group since then is still in here; the engine leaves them out.
+   */
+  readonly messageTurnAskerIds: readonly string[]
 }
 
 export interface WorkgroupHostLedgerMintOperation {
@@ -129,6 +134,11 @@ export interface WorkgroupHostLedgerMintOperation {
   readonly agentOverrideName: string | null
   readonly agentOverrideId: string | null
   readonly wgRound: number | null
+  /**
+   * The run this one repeats. Nothing is minted, and the commit is refused, once the same turn has a newer run: an answer
+   * sent in between brought it, and it carries on. Two runs of one turn must not work side by side.
+   */
+  readonly repeatOf?: string
 }
 
 export interface WorkgroupHostLedgerStampOperation {

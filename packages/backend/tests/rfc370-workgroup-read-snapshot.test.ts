@@ -177,6 +177,8 @@ describe('RFC-370 workgroup read snapshot CI repair', () => {
       ),
       hostRuns: [],
       leaderClarifyParked: false,
+      // Not in the roster above: who still counts is for the reader to say, the adapter only hands it on.
+      messageTurnAskerIds: ['has-left'],
     })
     const result = await f.persistence.load('task')
     expect(result).not.toBeNull()
@@ -188,6 +190,7 @@ describe('RFC-370 workgroup read snapshot CI repair', () => {
     expect(result!.memberAgents).toEqual([])
     expect(result!.hostRuns).toEqual([])
     expect(result!.leaderClarifyParked).toBe(false)
+    expect(result!.messageTurnAskerIds).toEqual(['has-left'])
     expect(result!.cursors.get('human')).toBe('message-last')
     expect(f.transactions()).toBe(1)
     expect(f.participants).toEqual([f.tx])

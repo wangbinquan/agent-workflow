@@ -13,6 +13,7 @@ import { createTaskDagCollaborationOperations } from '@/modules/collaboration/in
 import { composeWorkgroupTurnsOperations } from '@/modules/task-execution/composition/workgroupTurns'
 import { composeWorkgroupHostLedgerParticipantFactory } from '@/modules/task-execution/composition/workgroupHostLedger'
 import { publishNodeStatus } from '@/modules/task-execution/infrastructure/nodeStatusEvents'
+import { createWorkgroupTurnsPersistence } from '@/modules/task-execution/infrastructure/workgroupTurnsPersistence'
 import type { TaskRealtimeTopic } from '@/modules/task-execution/infrastructure/realtimeTopics'
 import { testTaskRealtimeTopic } from './realtimeTopics'
 import type { NodeRunStatus } from '@agent-workflow/shared'
@@ -58,6 +59,17 @@ export function composeTestWorkgroupTurns(db: PersistenceDb) {
     createAgentExecutionQueries,
   )
 }
+
+/** The store those operations work on, for a suite that reads it as they do or steps in between two of its reads. */
+export const composeTestWorkgroupTurnsPersistence = (db: PersistenceDb) =>
+  createWorkgroupTurnsPersistence({
+    db,
+    createAgentExecutionQueries,
+    hostLedgerFactory: composeWorkgroupHostLedgerParticipantFactory({
+      collaboration: composeWorkgroupTaskRoomClarifyParticipantFactory(taskExecutionParticipants),
+    }),
+    clarifyAskGate: createWorkgroupClarifyAskGate(db, taskExecutionParticipants),
+  })
 
 /** 与 legacy `runWorkgroupEngine(args)` 同形的调用面，跑的是中立回合驱动。 */
 export async function runWorkgroupTurns(args: {

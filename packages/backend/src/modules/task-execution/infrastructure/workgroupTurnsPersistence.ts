@@ -247,6 +247,7 @@ async function loadSnapshot(
     memberAgents,
     hostRuns: hostSnapshot.hostRuns,
     leaderClarifyParked: hostSnapshot.leaderClarifyParked,
+    messageTurnAskerIds: hostSnapshot.messageTurnAskerIds,
   }
 }
 

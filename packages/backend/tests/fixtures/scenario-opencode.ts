@@ -16,6 +16,7 @@
 //         | { "clarify": <bodyObject> }                  // emit <workflow-clarify>
 //         | { "skipEnvelope": true }                     // emit text, no envelope
 //         | { "crash": true }                            // exit 1, no envelope
+//         | { "streamBreaks": true }                     // two sessions named in one stream: the runner gives it up
 //       When an agent is invoked MORE times than its plan has steps, the LAST
 //       step repeats (so "always output v2 from now on" = just leave v2 last).
 //   SCENARIO_STATE_DIR   dir for per-agent counter files (created by test).
@@ -88,6 +89,13 @@ interface WaitMixin {
    *  actually produce worktree deltas so merge-back / salvage paths run for
    *  real. Absent ⇒ no writes (every existing plan unaffected). */
   writeFiles?: Record<string, string>
+  /** The step belongs to the turns whose prompt holds this text. They have a
+   *  list and a counter of their own, because an agent can get two kinds of turn
+   *  at the same time, and which program starts first is not fixed (a member of a
+   *  free-collaboration group that a person speaks to: its task and its message).
+   *  Absent ⇒ the step belongs to all other turns (every existing plan is
+   *  unaffected). */
+  whenPromptHas?: string
 }
 interface OutputStep extends WaitMixin {
   output: Record<string, string>
@@ -101,7 +109,10 @@ interface SkipStep extends WaitMixin {
 interface CrashStep extends WaitMixin {
   crash: true
 }
-type Step = OutputStep | ClarifyStep | SkipStep | CrashStep
+interface StreamBreaksStep extends WaitMixin {
+  streamBreaks: true
+}
+type Step = OutputStep | ClarifyStep | SkipStep | CrashStep | StreamBreaksStep
 
 const planFile = cliPlanFile ?? env.SCENARIO_PLAN_FILE
 const stateDir = cliStateDir ?? env.SCENARIO_STATE_DIR
@@ -115,8 +126,21 @@ try {
   fail(`SCENARIO_PLAN_FILE parse: ${(e as Error).message}`)
 }
 
+// The steps for this kind of turn: those marked with a text that the prompt holds,
+// else the unmarked ones.
+const allSteps = plan[agentName] ?? []
+const kindOfTurn = allSteps
+  .map((candidate) => candidate.whenPromptHas)
+  .find((text) => text !== undefined && prompt.includes(text))
+const steps = allSteps.filter((candidate) => candidate.whenPromptHas === kindOfTurn)
+
 // Per-(agent) invocation counter — increments each spawn so we can step the plan.
-const counterFile = join(stateDir, `count-${agentName}`)
+const counterFile = join(
+  stateDir,
+  kindOfTurn === undefined
+    ? `count-${agentName}`
+    : `count-${agentName}-${encodeURIComponent(kindOfTurn)}`,
+)
 let n = 0
 if (existsSync(counterFile)) n = Number(readFileSync(counterFile, 'utf-8').trim()) || 0
 const callIndex = n // 0-based for this invocation
@@ -134,9 +158,8 @@ appendFileSync(
   JSON.stringify({ agent: agentName, callIndex, session: sessionArg }) + '\n',
 )
 
-const steps = plan[agentName]
 let step: Step
-if (steps && steps.length > 0) {
+if (steps.length > 0) {
   step = steps[Math.min(callIndex, steps.length - 1)]!
 } else if (env.SCENARIO_DEFAULT_OUTPUT) {
   step = { output: JSON.parse(env.SCENARIO_DEFAULT_OUTPUT) as Record<string, string> }
@@ -186,6 +209,18 @@ if (writeFiles !== undefined && writeFiles !== null && typeof writeFiles === 'ob
 if ('crash' in step && step.crash) {
   emitText('(scenario: agent crashed)')
   process.exit(1)
+}
+if ('streamBreaks' in step && step.streamBreaks) {
+  // A stream that contradicts itself fails like one that is cut off (`isTransientRuntimeFailure`).
+  for (const session of ['one', 'another'])
+    process.stdout.write(
+      JSON.stringify({
+        type: 'session.created',
+        sessionID: `${agentName}-${callIndex}-${session}`,
+        timestamp: Date.now(),
+      }) + '\n',
+    )
+  process.exit(0)
 }
 if ('skipEnvelope' in step && step.skipEnvelope) {
   emitText('(scenario: agent produced text without an envelope)')

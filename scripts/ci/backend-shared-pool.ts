@@ -1480,7 +1480,7 @@ export const SQLITE_INMEMORY_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc683-clarify-answer-chain-application-boundary.test.ts',
 ] as const)
 
-/** AST-verified SQLite / dual-engine application batch pool (1493 files). */
+/** AST-verified SQLite / dual-engine application batch pool (1495 files). */
 export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/admin-only-gate.test.ts',
   'packages/backend/tests/agent-depends-on-cascade-guard.test.ts',
@@ -2965,6 +2965,8 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/workflow-schema-migrate.test.ts',
   'packages/backend/tests/workflows.test.ts',
   'packages/backend/tests/workgroup-host-output-isolation.test.ts',
+  'packages/backend/tests/workgroup-message-turn-question-holds.test.ts',
+  'packages/backend/tests/workgroup-message-turn-question-in-the-room.test.ts',
   'packages/backend/tests/workgroup-question-for-the-leader.test.ts',
   'packages/backend/tests/workspace-missing-fail-fast.test.ts',
   'packages/backend/tests/worktree-files-acl.test.ts',
