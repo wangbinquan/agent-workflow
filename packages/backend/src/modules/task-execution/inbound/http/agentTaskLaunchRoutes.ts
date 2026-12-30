@@ -75,6 +75,7 @@ export function mountAgentTaskLaunchRoutes(
       permissions: ['tasks:execute'],
       tokenAccess: 'allow',
       summary: 'Launch a task from an agent',
+      jsonFormParts: ['payload'],
     },
     async (c) => {
       const actor = requestPrincipalOf<Actor>(c)
@@ -88,7 +89,7 @@ export function mountAgentTaskLaunchRoutes(
         | { parts: TaskRouteMultipartFilePart[]; limits: TaskRouteUploadLimits }
         | undefined
       if (ct.toLowerCase().startsWith('multipart/form-data')) {
-        const parsedForm = await parseMultipartLaunch(c.req.raw)
+        const parsedForm = await parseMultipartLaunch(c.req)
         body = parsedForm.payloadJson
         uploads = { parts: parsedForm.parts, limits: await module.taskLaunch.uploadLimits() }
       } else {

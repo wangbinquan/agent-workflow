@@ -14491,6 +14491,8 @@ export const zhCN: Resources = {
     'internal-error__hint': '稍后重试；若持续出现，请查看 daemon 日志。',
     'invalid-json': '请求内容不是有效 JSON。',
     'invalid-body': '请求内容不合法。',
+    'text-nul-character': '“{{field}}”里有一个看不见的 NUL 字符（U+0000），不能保存。',
+    'text-nul-character__hint': '位置（␀ 处）：{{near}}。删掉这一处再试。',
     'import-ref-unresolved': '导入内容引用了当前不可用的资源。',
     'import-ref-unresolved__hint': '确认资源仍存在且你仍有访问权后，重新生成导入预览。',
     'import-ref-ambiguous': '导入内容中的资源引用匹配到多个候选。',

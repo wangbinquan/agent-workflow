@@ -250,6 +250,47 @@ describeEachProvider('rfc310 pr3 — platform clarification channel', (harness) 
       value: 'answers-committed',
     })
   }, 120_000)
+
+  // RFC-746: an old question can carry a NUL character in the id an agent gave it. The page sends the id back as it is; the
+  // answer has to find its question, and is stored without the character.
+  test('a question whose id holds a NUL character can be answered', async () => {
+    const fx = await buildPr3Fixture({ db: harness.db, rules: CLARIFYING_RULES })
+    const missionId = await fx.launchDirect('rfc746-q-nul')
+    await fx.materializer.stashDirectSubmission({
+      missionId,
+      submission: { title: 'Add feature', body: 'do the thing', uploads: [] },
+    })
+    const deps = fx.deps()
+    await runMissionReconcile(deps, missionId)
+    const stashed = await fx.materializer.stashQuestionSet({
+      missionId,
+      origin: 'agent',
+      channel: 'platform',
+      questions: [{ questionId: 'q\u0000', text: 'scope?', answerKind: 'text', choices: null }],
+    })
+    if (!stashed.ok) throw new Error('fixture: the question set was not stored')
+    await runMissionReconcile(deps, missionId)
+    expect((await fx.store.getMission(missionId))?.status).toBe('awaiting-information')
+
+    const result = await submitMissionAnswers(
+      {
+        store: createMissionPersistence(fx.db),
+        snapshots: fx.snapshots,
+        requirement: fx.materializer,
+        ports: deps.ports,
+        now: () => Date.now(),
+      },
+      {
+        missionId,
+        questionSetRef: stashed.questionSetRef,
+        answers: [{ questionId: 'q\u0000', answer: 'billing' }],
+      },
+    )
+    expect(result.status).toBe('working')
+    expect(result.answerRevision).toBe(
+      answerRevisionOf([{ questionId: 'q\uFFFD', answer: 'billing' }]),
+    )
+  }, 120_000)
 })
 
 describe('rfc310 pr3 — questionSet domain codec', () => {

@@ -479,7 +479,10 @@ describe('AC-3: every DomainError keeps its HEAD status per code (oracle frozen 
       // (plugin-install-failed 422 10 → 7); a hosted installation reports a missing npm and a timeout under the codes of the
       // local one instead of as internal errors (npm-unavailable 2 → 3, plugin-install-timeout 1 → 3); the revision that the
       // plugin operations name is read in one place (plugin-operation-invalid 2 → 1). No new code.
-      expect(Object.keys(frozen.codes).length).toBe(1127)
+      // RFC-746 D: + text-nul-character (422 × 1, the check of every route); a package that holds the character is refused at
+      // its own place (package-invalid 422 42 → 43); the size limit of the diagram route counts what arrives and says its
+      // refusal once (plantuml-source-too-large 413 2 → 1); 1127 → 1128.
+      expect(Object.keys(frozen.codes).length).toBe(1128)
       // RFC-737: the codes behind a name, `structural-diff-refs-failed` (500) among them, which RFC-735 took for gone when
       // its one written-out site left.
       expect(Object.keys(frozen.handedCodes).length).toBe(46)

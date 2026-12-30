@@ -252,6 +252,36 @@ describe('GET /api/clarify/:nodeRunId — branches by node kind', () => {
           'clarify-followup-mode',
           409,
         ],
+        // RFC-746: the parent's id and the category were written by an agent and are sent back as they are, so a NUL
+        // character in them is not what this request is refused for; in what the person adds, it is.
+        [
+          {
+            requestId: '84f7d478-e89b-4b55-95df-a43e3687fa23',
+            parentQuestionId: 'q\u0000',
+            basis: 'v1:basis',
+          },
+          'clarify-followup-mode',
+          409,
+        ],
+        [
+          {
+            requestId: '84f7d478-e89b-4b55-95df-a43e3687fa23',
+            categoryPath: ['c\u0000'],
+            basis: 'v1:basis',
+          },
+          'clarify-followup-mode',
+          409,
+        ],
+        [
+          {
+            requestId: '84f7d478-e89b-4b55-95df-a43e3687fa23',
+            parentQuestionId: 'q1',
+            instruction: 'more\u0000',
+            basis: 'v1:basis',
+          },
+          'text-nul-character',
+          422,
+        ],
       ] as const) {
         const response = await req(app, path + '/followup', {
           method: 'POST',

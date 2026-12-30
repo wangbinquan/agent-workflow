@@ -18,6 +18,7 @@ import { assertEvidenceStagingFactory, assertEvidenceStagingLease } from './evid
 
 import type { EvidenceDocumentCommands } from '../application/evidenceDocumentCommands'
 import { ulid } from 'ulid'
+import { cleanTextValues } from '@agent-workflow/shared'
 
 import { canonicalDigest, canonicalStringify } from '../domain/canonicalJson'
 import type { FactCell } from '../domain/factCell'
@@ -730,13 +731,15 @@ export function createSelectedRequirementMaterializer(
           'platform submission must answer every question',
         )
       }
-      const answerRevision = answerRevisionOf(input.answers)
+      // Compared as they came in, stored without what a text column refuses.
+      const answers = cleanTextValues(input.answers)
+      const answerRevision = answerRevisionOf(answers)
       const answerSetRef = await stashAnswerSetDoc({
         missionId: input.missionId,
         questionSetRef: input.questionSetRef,
         channel: 'platform',
         answerRevision,
-        answers: input.answers,
+        answers,
         complete: true,
       })
       return { ok: true, answerSetRef, answerRevision }

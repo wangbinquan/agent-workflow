@@ -1157,6 +1157,37 @@ describeEachProviderHttpApplication(
       expect(events.count()).toBe(0)
     })
 
+    // RFC-746: the three quoted texts of an anchor are the document's; refused, a passage an agent wrote a NUL character
+    // into could not be commented on in a decision.
+    test('a NUL character is refused in what the reviewer types, not in the texts an anchor quotes', async () => {
+      const application = await scope.open({
+        contentStore: epoch2RuntimeTestPorts(scope.harness.db).content,
+      })
+      f = await buildSingle('running', application.appHome)
+      events = countTaskEvents(f.taskId)
+      const before = await snapshot(f.db)
+      const quoting = {
+        ...webAnchor(SINGLE_BODY, 'Design v1'),
+        selectedText: 'not in the document\u0000',
+        contextBefore: 'before\u0000',
+        contextAfter: 'after\u0000',
+      }
+      const decide = (commentText: string) =>
+        post(application.app, `/api/reviews/${f.reviewRunId}/decision`, {
+          decision: 'iterated',
+          reviewIteration: 0,
+          comments: [{ anchor: quoting, commentText }],
+        })
+      // Past the entrance, the anchor is judged like any other.
+      const quoted = await decide('fine')
+      expect([quoted.status, quoted.json.code]).toEqual([422, 'anchor-selection-not-found'])
+      const typed = await decide('typed\u0000')
+      expect([typed.status, typed.json.code]).toEqual([422, 'text-nul-character'])
+      expect((typed.json.details as { field: string }).field).toBe('comments.0.commentText')
+      expect(await snapshot(f.db)).toEqual(before)
+      expect(events.count()).toBe(0)
+    })
+
     test('service-level refusals surface with their own code over REST (single-document)', async () => {
       const application = await scope.open({
         contentStore: epoch2RuntimeTestPorts(scope.harness.db).content,

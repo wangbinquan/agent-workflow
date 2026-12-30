@@ -359,6 +359,11 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
       permissions: ['intent:write'],
       tokenAccess: 'allow',
       summary: 'Answer intent questions',
+      acceptsNul: {
+        fields: ['answers.*.id', 'answers.*.picked.*'],
+        reason:
+          'the page sends back the question ids and option texts the model wrote; they have to match the stored ones exactly',
+      },
     },
     async (c) => {
       const parsed = PostIntentAnswersSchema.safeParse(
@@ -429,6 +434,11 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
       permissions: ['intent:write'],
       tokenAccess: 'allow',
       summary: 'Answer questions and decide resource suggestions in one action',
+      acceptsNul: {
+        fields: ['answers.*.id', 'answers.*.picked.*', 'decisions.*.name'],
+        reason:
+          'the page sends back question ids, option texts and resource names the model wrote; they have to match the stored ones exactly',
+      },
     },
     async (c) => {
       const parsed = PostIntentCurrentActionSchema.safeParse(
@@ -466,6 +476,11 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
       permissions: ['intent:write'],
       tokenAccess: 'allow',
       summary: 'Approve an intent mount',
+      acceptsNul: {
+        fields: ['decisions.*.name'],
+        reason:
+          'the page sends back the resource names the model suggested; they have to match the stored ones exactly',
+      },
     },
     async (c) => {
       const parsed = PostIntentMountApprovalsSchema.safeParse(

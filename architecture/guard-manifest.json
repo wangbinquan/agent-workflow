@@ -2172,6 +2172,20 @@
       "runner": "bun"
     },
     {
+      "assertsAbsence": true,
+      "corpusScanner": true,
+      "file": "packages/backend/tests/architecture/rfc746-nul-text-routes.test.ts",
+      "id": "rfc746-nul-text-routes",
+      "keep": {
+        "invariant": "one-storage-semantics-on-both-engines",
+        "kind": "lasting"
+      },
+      "mechanism": "source-text",
+      "minCorpusFiles": 3000,
+      "negativeFixture": true,
+      "runner": "bun"
+    },
+    {
       "assertsAbsence": false,
       "corpusScanner": false,
       "file": "packages/backend/tests/architecture/source-path-reads.test.ts",

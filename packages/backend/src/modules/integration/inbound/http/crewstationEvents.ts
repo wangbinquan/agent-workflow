@@ -57,6 +57,10 @@ export function mountCrewStationEventRoutes(
       publicReason:
         'CrewStation service-domain delivery; verifies the signed platform cs-events source token and audience, never user identity or upstream signature headers',
       summary: 'Persist a CrewStation event delivery',
+      acceptsNul: {
+        fields: 'everything',
+        reason: 'the platform wrote the event and sends it again until it is taken',
+      },
     },
     async (c) => {
       const token = c.req.header('x-cs-source-token')

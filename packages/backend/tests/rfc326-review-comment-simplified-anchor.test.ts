@@ -368,6 +368,40 @@ registerProviderFixture('RFC-326 AC-11 / AC-12 — simplified anchors over REST'
     expect(json.warnings).toEqual([])
   })
 
+  // RFC-746: the page builds the anchor from the document it shows. A NUL character in or next to the selected text was
+  // written by the agent; refused, that passage could not be commented on.
+  test('a passage that holds a NUL character can be commented on', async () => {
+    const body = 'The \u0000order_status\u0000 enum should include one more state.\n'
+    f = await buildFixtureOnProvider(harness, 'single', [body])
+    const at = body.indexOf('order_status\u0000 enum')
+    const selectedText = 'order_status\u0000 enum'
+    const anchor: ReviewCommentAnchor = {
+      sectionPath: '',
+      paragraphIdx: 0,
+      offsetStart: at,
+      offsetEnd: at + selectedText.length,
+      selectedText,
+      contextBefore: body.slice(0, at),
+      contextAfter: body.slice(at + selectedText.length, at + selectedText.length + 20),
+      occurrenceIndex: 1,
+    }
+    const written = await postJson(f, commentsPath(f), { anchor, commentText: 'which state?' })
+    expect(written.status, JSON.stringify(written.json)).toBe(201)
+    const { reviewComments } = tablesOf(f.db)
+    const row = (await f.db.select().from(reviewComments))[0]!
+    expect(row.selectedText).toBe('order_status\uFFFD enum')
+    expect([row.anchorOffsetStart, row.anchorOffsetEnd]).toEqual([
+      anchor.offsetStart,
+      anchor.offsetEnd,
+    ])
+
+    // What the reviewer types is checked like everything else a person types.
+    const typed = await postJson(f, commentsPath(f), { anchor, commentText: 'which\u0000state?' })
+    expect([typed.status, typed.json.code]).toEqual([422, 'text-nul-character'])
+    expect((typed.json.details as { field: string }).field).toBe('commentText')
+    expect(await commentRowCount(f)).toBe(1)
+  })
+
   test('warnings ride on the 201: code block / spans blocks / no rendered projection', async () => {
     f = await buildFixtureOnProvider(harness, 'single')
     const cases: Array<[Record<string, unknown>, string]> = [

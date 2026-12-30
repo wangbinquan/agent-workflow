@@ -15,6 +15,7 @@
 //     `files[<key>][]` grammar; defs-agnostic).
 
 import { ValidationError } from '@/platform/errors/domainErrors'
+import type { TaskRouteOperations } from '../../public/commands'
 
 const UPLOAD_FIELD_PREFIX = 'files['
 const UPLOAD_FIELD_SUFFIX = '][]'
@@ -58,7 +59,9 @@ export interface ParsedMultipartLaunch {
  * throw here; key-vs-defs membership and byte copies happen in
  * `bufferUploadParts` because only the caller knows its defs.
  */
-export async function parseMultipartLaunch(req: Request): Promise<ParsedMultipartLaunch> {
+export async function parseMultipartLaunch(
+  req: Parameters<TaskRouteOperations['launchMultipart']>[0],
+): Promise<ParsedMultipartLaunch> {
   let form: Awaited<ReturnType<typeof req.formData>>
   try {
     form = await req.formData()

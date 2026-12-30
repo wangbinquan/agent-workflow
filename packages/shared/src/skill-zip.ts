@@ -5,6 +5,7 @@
 // at `modules/resource-catalog/domain/zipArchive.ts`; this module only sees
 // already-normalised entries (posix paths, no `..`, no leading `/`).
 
+import { nulTextRefusal } from './nulText'
 import { parseSkillMarkdown } from './skill-md'
 import { SKILL_NAME_RE } from './schemas/skill'
 import type { SkillZipError } from './schemas/skill'
@@ -230,6 +231,22 @@ export function parseSkillZipEntries(entries: ZipEntryRef[]): ParseSkillZipResul
     }
 
     const parsed = parseSkillMarkdown(skillMdText)
+    const nul = nulTextRefusal({
+      frontmatter: {
+        name: parsed.name,
+        description: parsed.description,
+        ...parsed.frontmatterExtra,
+      },
+      body: parsed.bodyMd,
+    })
+    if (nul !== null) {
+      errors.push({
+        path: dir,
+        code: 'text-nul-character',
+        message: `SKILL.md of '${dir}': ${nul.message}`,
+      })
+      continue
+    }
     const warnings = [...parsed.warnings]
 
     // SKILL.md `name` field is informational; the directory name wins because

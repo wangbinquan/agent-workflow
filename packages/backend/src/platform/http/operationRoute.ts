@@ -14,6 +14,7 @@ import type {
   TokenAccess,
 } from '@/platform/operations/contracts'
 import { invokeOperation } from '@/platform/operations/invoke'
+import type { NulTextException } from './nulText'
 import { registerRoute } from './routeRegistry'
 import { ValidationError } from '@/platform/errors/domainErrors'
 
@@ -43,6 +44,8 @@ export interface OperationHttpBinding<P extends string, I, O, C> {
   readonly executionGroup?: ExecutionGroup
   /** RFC-743: handed to the route's metadata as it is; only `registerEndpointRoute` writes it. */
   readonly contract?: EndpointContract
+  /** RFC-746: where this route takes a NUL character as it is. */
+  readonly acceptsNul?: NulTextException
   /** Pure HTTP fields -> operation input projection; codec runs immediately after. */
   readonly decode: (context: Context<BlankEnv, P>) => Promise<unknown> | unknown
   /** Route-owned transport middleware that must remain in the declared handler chain. */
@@ -84,6 +87,7 @@ export function registerOperationRoute<P extends string, I, O, C>(
     summary: descriptor.summary,
     ...(binding.executionGroup === undefined ? {} : { executionGroup: binding.executionGroup }),
     ...(binding.contract === undefined ? {} : { contract: binding.contract }),
+    ...(binding.acceptsNul === undefined ? {} : { acceptsNul: binding.acceptsNul }),
   } as const
   const handler: Handler<BlankEnv, P> = async (httpContext) => {
     try {

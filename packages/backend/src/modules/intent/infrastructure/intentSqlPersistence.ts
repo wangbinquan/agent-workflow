@@ -5,6 +5,7 @@ import { and, inArray, isNotNull, lt, ne, notInArray, sql, type SQLWrapper } fro
 import { ulid } from 'ulid'
 import {
   canonicalJson,
+  cleanTextValues,
   DEFAULT_CONFIG_DIR_PROFILE,
   IntentMountRequestsSchema,
   IntentQuestionsSchema,
@@ -2243,9 +2244,10 @@ export class IntentSqlPersistence implements IntentPersistence {
           seq: userSeq,
           role: 'user',
           kind: 'answers',
+          // Compared as they came in, stored without what a text column refuses; the digest stays the request's.
           contentJson: JSON.stringify({
-            answers: input.request.answers,
-            mountDecisions: input.request.decisions,
+            answers: cleanTextValues(input.request.answers),
+            mountDecisions: cleanTextValues(input.request.decisions),
             sourceTurnId: freshSource.id,
             requestDigest: digest,
           }),

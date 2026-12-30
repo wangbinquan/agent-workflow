@@ -10,6 +10,8 @@
 // 这样不必起 git smart-HTTP 远端夹具，也就不把网络时序混进等价性判据里。
 import { readTaskFixtures } from './helpers/model'
 import { beforeEach, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { Hono } from 'hono'
 import { ulid } from 'ulid'
 
@@ -174,6 +176,39 @@ describeEachProviderHttpApplication(
     beforeEach(async () => {
       await seedTestDefaultOpencodeRuntime(scope.harness.db)
       ;({ app } = ending(await scope.open()))
+    })
+
+    // RFC-746: every text of a request is looked through for a NUL character; what is inside an uploaded file is not one of
+    // them, JSON or not.
+    test('an uploaded file that holds a NUL character reaches the workspace byte for byte', async () => {
+      const suffix = ulid().slice(-8).toLowerCase()
+      const writerId = await createAgent(app, `mp-nul-${suffix}`)
+      const created = await req(app, '/api/workflows', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: `mp-nul-${suffix}`,
+          description: '',
+          definition: definitionWith('refs', writerId),
+        }),
+      })
+      expect(created.status, await created.clone().text()).toBe(201)
+      const workflow = (await created.json()) as { id: string }
+      const content = '{"a":"\\u0000"}\n\u0000'
+      const response = await postMultipart(
+        app,
+        multipart(
+          {
+            workflowId: workflow.id,
+            name: 'nul in a file',
+            scratch: true,
+            inputs: { refs: '' },
+          },
+          [['refs', 'data.txt', content]],
+        ),
+      )
+      expect(response.status, await response.clone().text()).toBe(201)
+      const { worktreePath } = (await response.json()) as { worktreePath: string }
+      expect(readFileSync(join(worktreePath, 'inputs/refs/data.txt'), 'utf8')).toBe(content)
     })
 
     test('同一份 multipart POST /api/tasks：两个引擎落出的 task 行逐字相同', async () => {

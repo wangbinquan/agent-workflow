@@ -174,6 +174,11 @@ export function mountDevelopmentMissionRoutes(
     path: '/api/code/missions/:id/answers',
     executionGroup: 'development',
     tokenAccess: 'allow',
+    acceptsNul: {
+      fields: ['answers.*.questionId'],
+      reason:
+        'the page sends back the question id an agent wrote; whoever answers cannot change it',
+    },
     decode: async (c) => ({
       missionId: c.req.param('id'),
       body: await safeJsonOrEmpty(c.req.raw),

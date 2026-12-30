@@ -143,7 +143,7 @@ export async function commitSkillZip(
     return preserveSkillMarkdownBytes(previous, mainContent(candidate, candidate.name))
   }
 
-  const { skills: candidates } = parseSkillZipEntries(decodeZip(archive))
+  const { skills: candidates, errors } = parseSkillZipEntries(decodeZip(archive))
   const decisionOf = new Map(Object.entries(decisions))
   const written = new Set<string>()
   const outcome: CommitSkillZipResponse = { created: [], updated: [], skipped: [], failed: [] }
@@ -219,9 +219,14 @@ export async function commitSkillZip(
     }
   }
 
-  for (const name of decisionOf.keys()) {
-    if (!candidates.some((candidate) => candidate.name === name)) {
+  for (const [name, { action }] of decisionOf) {
+    if (candidates.some((candidate) => candidate.name === name)) continue
+    // The archive does hold this one, but its text cannot be stored: the import was asked for and did not happen.
+    const refusal = errors.find(({ path, code }) => path === name && code === 'text-nul-character')
+    if (refusal === undefined || action === 'skip') {
       outcome.skipped.push({ name, reason: 'no matching candidate in zip' })
+    } else {
+      outcome.failed.push({ name, code: 'text-nul-character', message: refusal.message })
     }
   }
   return outcome

@@ -107,7 +107,7 @@ export function mountSkillRoutes(app: Hono, module: SkillRouteDependencies): voi
       summary: 'Parse a skill ZIP (pure, no side effect)',
     },
     async (c) => {
-      const buffer = await readZipFileFromMultipart(c.req.raw)
+      const buffer = await readZipFileFromMultipart(c.req)
       const response = await module.zipImport.parse(
         module.authorityFor(requestPrincipalOf<Actor>(c)),
         {
@@ -128,9 +128,9 @@ export function mountSkillRoutes(app: Hono, module: SkillRouteDependencies): voi
       summary: 'Commit a parsed skill ZIP as a new skill',
     },
     async (c) => {
-      let form: Awaited<ReturnType<Request['formData']>>
+      let form: FormData
       try {
-        form = await c.req.raw.formData()
+        form = await c.req.formData()
       } catch (err) {
         throw new ValidationError(
           'zip-multipart-invalid',
@@ -426,8 +426,10 @@ function skillZipArchive(buffer: Uint8Array) {
   })
 }
 
-async function readZipFileFromMultipart(req: Request): Promise<Uint8Array> {
-  let form: Awaited<ReturnType<Request['formData']>>
+async function readZipFileFromMultipart(req: {
+  formData(): Promise<FormData>
+}): Promise<Uint8Array> {
+  let form: FormData
   try {
     form = await req.formData()
   } catch (err) {
@@ -439,9 +441,7 @@ async function readZipFileFromMultipart(req: Request): Promise<Uint8Array> {
   return extractZipBuffer(form)
 }
 
-async function extractZipBuffer(
-  form: Awaited<ReturnType<Request['formData']>>,
-): Promise<Uint8Array> {
+async function extractZipBuffer(form: FormData): Promise<Uint8Array> {
   const file = form.get('file')
   if (file === null || typeof file === 'string') {
     throw new ValidationError(

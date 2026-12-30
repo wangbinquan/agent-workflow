@@ -70,9 +70,9 @@ export function mountRestoreRoutes(
     path: '/api/restore',
     tokenAccess: 'allow',
     decode: async (c) => {
-      let form: Awaited<ReturnType<Request['formData']>>
+      let form: FormData
       try {
-        form = await c.req.raw.formData()
+        form = await c.req.formData()
       } catch (err) {
         throw new Error(
           `failed to parse multipart body: ${err instanceof Error ? err.message : err}`,

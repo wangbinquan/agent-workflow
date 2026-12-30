@@ -131,6 +131,40 @@ describeEachProvider('commitSkillZipBuffer', (harness) => {
       )
     })
 
+    // RFC-746: SQLite stored such a text (and could never be moved to PostgreSQL afterwards), PostgreSQL failed the import.
+    test('a skill whose SKILL.md holds a NUL fails by name, the others are imported', async () => {
+      const buf = buildZip({
+        'skill-ok/SKILL.md': skillMd('skill-ok'),
+        'skill-nul/SKILL.md': skillMd('skill-nul', '"boom\\0bang"'),
+        'skill-left/SKILL.md': `${skillMd('skill-left')}\u0000`,
+      })
+      const preview = (await parseSkillZipBuffer(h.db, ADMIN, buf)).response
+      expect(preview.skills.map((skill) => skill.name)).toEqual(['skill-ok'])
+      expect(preview.errors.map(({ path, code }) => [path, code]).sort()).toEqual([
+        ['skill-left', 'text-nul-character'],
+        ['skill-nul', 'text-nul-character'],
+      ])
+      const r = await commitSkillZipBuffer(
+        h.db,
+        h.fsOpts,
+        buf,
+        {
+          'skill-ok': { action: 'import' },
+          'skill-nul': { action: 'import' },
+          'skill-left': { action: 'skip' },
+        },
+        { actor: ADMIN },
+      )
+      expect(r.created.map((skill) => skill.name)).toEqual(['skill-ok'])
+      expect(r.failed.map(({ name, code }) => [name, code])).toEqual([
+        ['skill-nul', 'text-nul-character'],
+      ])
+      expect(r.failed[0]!.message).toContain("field 'frontmatter.description'")
+      expect(r.failed[0]!.message).toContain('boom␀bang')
+      expect(r.skipped.map(({ name }) => name)).toEqual(['skill-left'])
+      expect(await getSkill(h.db, 'skill-nul')).toBeNull()
+    })
+
     test('skip decision leaves DB + FS untouched for that candidate', async () => {
       const buf = buildZip({ 'skill-x/SKILL.md': skillMd('skill-x') })
       const r = await commitSkillZipBuffer(

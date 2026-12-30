@@ -2,6 +2,7 @@
 
 import { ulid } from 'ulid'
 import {
+  cleanTextValues,
   IntentMountRequestsSchema,
   type AclResourceType,
   type IntentMountApprovalReceipt,
@@ -394,7 +395,8 @@ export async function decideIntentMountSuggestions(
   const approvalTurnId = ulid()
   const approvalTurnSeq = session.turnSeq + 1
   const resultingContextRevision = session.contextRevision + (changed ? 1 : 0)
-  const receipt: IntentMountApprovalReceipt = {
+  // The names are the model's. An old one can hold a NUL character; the receipt does not carry it on.
+  const receipt: IntentMountApprovalReceipt = cleanTextValues({
     sourceTurnId: sourceTurn.id,
     sourceTurnSeq: sourceTurn.seq,
     approvalTurnId,
@@ -402,7 +404,7 @@ export async function decideIntentMountSuggestions(
     resultingContextRevision,
     approved,
     rejected,
-  }
+  })
   const status = await persistence.commitMountSuggestionDecision({
     ownerUserId: actor.user.id,
     sessionId,
@@ -453,7 +455,7 @@ export async function insertUserTurnAndReserve(
     agentTurnId: ulid(),
     envelopeNonce: generateEnvelopeNonce(),
     kind,
-    contentJson: JSON.stringify(content),
+    contentJson: JSON.stringify(cleanTextValues(content)),
     now: Date.now(),
     maxGenerateRounds,
   })

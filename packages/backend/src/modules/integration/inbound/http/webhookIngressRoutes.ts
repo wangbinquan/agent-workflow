@@ -72,6 +72,11 @@ export function mountWebhookIngressRoutes(
         'code-host webhook ingress; the caller is the code host (GitLab/GitHub), not a platform user — authenticated by the per-endpoint secret (constant-time token compare or HMAC signature) plus the high-entropy URL token, never by session/PAT',
       tokenAccess: 'allow',
       summary: 'Receive a code-host webhook delivery (RFC-257)',
+      acceptsNul: {
+        fields: 'everything',
+        reason:
+          'a code host wrote the delivery and can change nothing about it; its signature is over the bytes as they came',
+      },
     },
     async (c) => {
       const outcome = await receiver.receive({

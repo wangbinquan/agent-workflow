@@ -8,7 +8,7 @@
 import { patchAgentFixture, readAgentFixtures } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { beforeEach, expect, test } from 'bun:test'
-import { eq } from 'drizzle-orm'
+import { asc, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { createSession } from './helpers/auth/sessionStore'
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
@@ -991,6 +991,125 @@ describeEachProviderHttpApplication('intent session routes', SCOPE_OPTIONS, (sco
     ])
     expect(settled.mountSuggestions).toBeNull()
     expect(settled.turns.filter((turn) => turn.kind === 'mount-approval')).toHaveLength(1)
+  })
+
+  // RFC-746: new questions are cleaned when they are read. A turn stored before that still holds what the model wrote, and
+  // the page sends those texts back; refused or changed on the way in, that turn could never be answered.
+  test('a question, an option and a suggestion that hold a NUL character can be answered and decided', async () => {
+    currentRunFn = stubQuestionsWithRequests([
+      { resourceType: 'agent', name: 'missing-agent', reason: 'optional dependency' },
+    ])
+    const { intentTurns } = tablesOf(db)
+    const turnsOf = (sessionId: string) =>
+      db
+        .select()
+        .from(intentTurns)
+        .where(eq(intentTurns.sessionId, sessionId))
+        .orderBy(asc(intentTurns.seq))
+    const openQuestion = async () => {
+      const created = await req(ownerToken, '/api/intent-sessions', {
+        method: 'POST',
+        body: JSON.stringify({ message: 'ask me first' }),
+      })
+      const { id } = (await created.json()) as { id: string }
+      const detail = (await pollDetail(
+        ownerToken,
+        id,
+        (value) => (value as { mountSuggestions: unknown }).mountSuggestions !== null,
+      )) as {
+        session: { turnSeq: number; contextRevision: number }
+        mountSuggestions: { sourceTurnId: string }
+      }
+      const { sourceTurnId } = detail.mountSuggestions
+      const source = (await turnsOf(id)).find((turn) => turn.id === sourceTurnId)
+      await db
+        .update(intentTurns)
+        .set({
+          contentJson: JSON.stringify({
+            ...(JSON.parse(source?.contentJson ?? '{}') as object),
+            questions: [
+              {
+                id: 'q\u0000',
+                question: 'Continue\u0000?',
+                options: ['yes\u0000', 'no'],
+                multiSelect: false,
+              },
+            ],
+            mountRequests: [{ resourceType: 'agent', name: 'missing\u0000agent' }],
+          }),
+        })
+        .where(eq(intentTurns.id, sourceTurnId))
+      return {
+        id,
+        position: {
+          sourceTurnId,
+          expectedTurnSeq: detail.session.turnSeq,
+          expectedContextRevision: detail.session.contextRevision,
+        },
+        send: (to: string, body: unknown) =>
+          req(ownerToken, `/api/intent-sessions/${id}/${to}`, {
+            method: 'POST',
+            body: JSON.stringify(body),
+          }),
+        settled: () =>
+          pollDetail(
+            ownerToken,
+            id,
+            (value) => (value as { session: { inFlight: boolean } }).session.inFlight === false,
+          ),
+      }
+    }
+    const answer = { id: 'q\u0000', picked: ['yes\u0000'] }
+    const decision = { resourceType: 'agent', name: 'missing\u0000agent', action: 'reject' }
+    const storedAnswer = { id: 'q\uFFFD', picked: ['yes\uFFFD'] }
+    const storedDecision = { ...decision, name: 'missing\uFFFDagent' }
+
+    const both = await openQuestion()
+    const typed = await both.send('current-action', {
+      ...both.position,
+      clientMutationId: ulid(),
+      answers: [{ ...answer, other: 'typed\u0000' }],
+      decisions: [decision],
+    })
+    expect(typed.status).toBe(422)
+    expect(await typed.json()).toMatchObject({
+      code: 'text-nul-character',
+      details: { field: 'answers.0.other' },
+    })
+    const request = {
+      ...both.position,
+      clientMutationId: ulid(),
+      answers: [answer],
+      decisions: [decision],
+    }
+    const accepted = await both.send('current-action', request)
+    expect(accepted.status, await accepted.clone().text()).toBe(202)
+    await both.settled()
+    // The receipt is found by a digest of the request as it came in.
+    const replayed = await both.send('current-action', request)
+    expect(replayed.status).toBe(200)
+    expect(await replayed.json()).toMatchObject({ replayed: true })
+    const written = (await turnsOf(both.id)).find((turn) => turn.kind === 'answers')
+    expect(JSON.parse(written?.contentJson ?? '{}')).toMatchObject({
+      answers: [storedAnswer],
+      mountDecisions: [storedDecision],
+    })
+
+    const answersOnly = await openQuestion()
+    const answered = await answersOnly.send('answers', { answers: [answer] })
+    expect(answered.status, await answered.clone().text()).toBe(202)
+    await answersOnly.settled()
+    const answers = (await turnsOf(answersOnly.id)).find((turn) => turn.kind === 'answers')
+    expect(JSON.parse(answers?.contentJson ?? '{}')).toEqual({ answers: [storedAnswer] })
+
+    const decisionsOnly = await openQuestion()
+    const decided = await decisionsOnly.send('mount-approvals', {
+      ...decisionsOnly.position,
+      decisions: [decision],
+    })
+    expect(decided.status, await decided.clone().text()).toBe(200)
+    const receipt = (await decided.json()) as { rejected: Array<{ name: string }> }
+    expect(receipt.rejected.map((item) => item.name)).toEqual(['missing\uFFFDagent'])
   })
 
   // Design-gate P2-2 manager boundary: `?all=1` is an ADMIN audit affordance;

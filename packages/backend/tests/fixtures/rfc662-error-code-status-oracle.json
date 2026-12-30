@@ -1893,7 +1893,7 @@
       "422": 1
     },
     "package-invalid": {
-      "422": 42
+      "422": 43
     },
     "package-preview-expired": {
       "409": 1
@@ -1980,7 +1980,7 @@
       "400": 1
     },
     "plantuml-source-too-large": {
-      "413": 2
+      "413": 1
     },
     "platform-workspace-path-unsafe": {
       "409": 3
@@ -2842,6 +2842,9 @@
     },
     "task-worktree-not-ready": {
       "404": 2
+    },
+    "text-nul-character": {
+      "422": 1
     },
     "token-forbidden-route": {
       "403": 1

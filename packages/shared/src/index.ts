@@ -85,6 +85,7 @@ export * from './agent-md'
 export * from './agent-md-serialize' // RFC-234
 export * from './intentSecretSlots' // RFC-234
 export * from './intent-dump-serialize' // RFC-234
+export * from './nulText' // RFC-746
 export * from './skill-md'
 export * from './skill-zip'
 export * from './outputKinds'

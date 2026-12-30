@@ -133,6 +133,42 @@ describe('parseSkillZipEntries', () => {
     expect(r.skills[0]!.warnings.some((w) => w.includes('yaml-parse-failed'))).toBe(true)
   })
 
+  // RFC-746: a skill whose text cannot be stored is left out by name; before, it was imported on SQLite and broke the
+  // whole request on PostgreSQL.
+  test('a NUL in the front matter or the body leaves out that skill only, and says where', () => {
+    const r = parseSkillZipEntries([
+      fileEntry('skill-ok/SKILL.md', skillMd('skill-ok')),
+      fileEntry('skill-head/SKILL.md', skillMd('skill-head', '"boom\\0bang"')),
+      fileEntry(
+        'skill-extra/SKILL.md',
+        '---\nname: skill-extra\nmetadata:\n  tags: ["x\\0y"]\n---\nBody.\n',
+      ),
+      fileEntry('skill-body/SKILL.md', `${skillMd('skill-body')}first\u0000second\n`),
+    ])
+    expect(r.skills.map((skill) => skill.name)).toEqual(['skill-ok'])
+    expect(r.errors.map(({ path, code }) => [path, code]).sort()).toEqual([
+      ['skill-body', 'text-nul-character'],
+      ['skill-extra', 'text-nul-character'],
+      ['skill-head', 'text-nul-character'],
+    ])
+    const messageOf = (path: string) => r.errors.find((error) => error.path === path)!.message
+    expect(messageOf('skill-head')).toContain("'skill-head': field 'frontmatter.description'")
+    expect(messageOf('skill-head')).toContain('boom␀bang')
+    expect(messageOf('skill-extra')).toContain("field 'frontmatter.metadata.tags.0'")
+    expect(messageOf('skill-body')).toContain("field 'body'")
+  })
+
+  test('a NUL in another file of a skill is content, not text of the skill', () => {
+    const r = parseSkillZipEntries([
+      fileEntry('skill-bin/SKILL.md', skillMd('skill-bin')),
+      fileEntry('skill-bin/data.txt', 'a\u0000b'),
+    ])
+    expect(r.errors).toEqual([])
+    expect(r.skills[0]!.files.find((file) => file.relPath === 'data.txt')!.bytes).toEqual(
+      utf8('a\u0000b'),
+    )
+  })
+
   test('frontmatter `name` differs from dirname → dirname wins, warning emitted', () => {
     const entries: ZipEntryRef[] = [
       fileEntry('actual-dir/SKILL.md', skillMd('different-name', 'd')),

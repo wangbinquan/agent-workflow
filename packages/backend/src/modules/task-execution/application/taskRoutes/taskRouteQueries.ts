@@ -45,7 +45,7 @@ const TASK_DIFF_MAX_BYTES = 1024 * 1024
 
 /** RFC-682: the multipart launch's parser (`inbound/http/multipartLaunch`'s, injected by the composition). */
 export type TaskRouteMultipartParser = (
-  request: Request,
+  request: Parameters<TaskRouteOperations['launchMultipart']>[0],
 ) => Promise<Readonly<{ payloadJson: unknown; parts: readonly TaskRouteMultipartFilePart[] }>>
 
 function parseJson(raw: string | null | undefined, fallback: unknown): unknown {
@@ -164,7 +164,7 @@ export interface TaskRouteMultipartLaunchDependencies {
 
 export async function launchMultipartTask(
   dependencies: TaskRouteMultipartLaunchDependencies,
-  request: Request,
+  request: Parameters<TaskRouteMultipartParser>[0],
   actor: Actor,
   context: TaskCommandContext,
 ): Promise<Task> {

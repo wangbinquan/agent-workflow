@@ -690,7 +690,7 @@ describe('RFC-104 — source-level guard anchors (regression: do not delete the 
     // RFC-663: both launch verbs also take the command's operation context.
     expect(tasksSrc).toContain('operations.launchWorkflow(actor, parsed.data, commandContextOf(c))')
     expect(tasksSrc).toContain(
-      'operations.launchMultipart(\n          c.req.raw,\n          requestPrincipalOf<Actor>(c),\n          commandContextOf(c),\n        )',
+      'operations.launchMultipart(\n          c.req,\n          requestPrincipalOf<Actor>(c),\n          commandContextOf(c),\n        )',
     )
     // RFC-359 AC-1（plan §5hn 批次二 ⑥⑦）改锚：`services/multipartTaskStart.ts` 整份删除。
     // 它那道 `assertWorkflowSnapshotLaunchable`（= 带候选的启动期静态校验）现在由**共用的

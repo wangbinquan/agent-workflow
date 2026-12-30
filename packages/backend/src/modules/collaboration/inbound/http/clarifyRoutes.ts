@@ -123,6 +123,11 @@ export function mountClarifyRoutes(app: Hono, operations: CollaborationRouteOper
       permissions: ['tasks:execute'],
       tokenAccess: 'allow',
       summary: 'Start generating classified follow-up questions for this open round',
+      acceptsNul: {
+        fields: ['parentQuestionId', 'categoryPath.*'],
+        reason:
+          'the page sends back the id and the category an agent gave the question; whoever asks cannot see or change them',
+      },
     },
     async (c) => {
       const nodeRunId = c.req.param('nodeRunId')
@@ -264,6 +269,16 @@ export function mountClarifyRoutes(app: Hono, operations: CollaborationRouteOper
       permissions: ['tasks:execute'],
       tokenAccess: 'allow',
       summary: 'Submit clarify answers (advances the task)',
+      acceptsNul: {
+        fields: [
+          'answers.*.questionId',
+          'answers.*.selectedOptionLabels.*',
+          'questionIds.*',
+          'resubmitQuestionIds.*',
+        ],
+        reason:
+          'the page sends back the question ids and option texts an agent wrote; refused, such an option could never be chosen',
+      },
     },
     async (c) => {
       const nodeRunId = c.req.param('nodeRunId')
@@ -408,6 +423,11 @@ export function mountClarifyRoutes(app: Hono, operations: CollaborationRouteOper
       permissions: ['tasks:execute'],
       tokenAccess: 'allow',
       summary: 'Save a collaborative clarify draft',
+      acceptsNul: {
+        fields: ['questionId'],
+        reason:
+          'the page sends back the question id an agent wrote; whoever answers cannot change it',
+      },
     },
     async (c) => {
       const nodeRunId = c.req.param('nodeRunId')

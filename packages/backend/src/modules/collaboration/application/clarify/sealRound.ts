@@ -41,6 +41,7 @@ import { ulid } from 'ulid'
 import {
   ClarifyAnswerSchema,
   clarifyQuestionSetKey,
+  cleanText,
   isClarifyAnswerConfirmed,
   isMindmapRound,
   withoutStaleClarifySkip,
@@ -519,7 +520,10 @@ export function sealAnswersServerSide(
       continue
     }
     const indices = a.selectedOptionIndices.filter((i) => i >= 0 && i < q.options.length)
-    const labels = indices.map((i) => q.options[i]?.label ?? '').filter((s) => s.length > 0)
+    // An old question can hold characters that a text column refuses; the answer does not carry them on.
+    const labels = indices
+      .map((i) => cleanText(q.options[i]?.label ?? ''))
+      .filter((s) => s.length > 0)
     // RFC-490 design §2.2: whole-round submit, per-question seal and re-answer all seal
     // through here. An answer that carries a real choice next to a skip status is sealed
     // as that choice; it is judged on the indices that survived the range filter above.

@@ -11,7 +11,7 @@
 //   { unconfigured: true }   — no endpoint configured (browser shows source)
 //   { errorSvg, host }       — PlantUML 4xx diagnostic (browser extracts msg)
 //   { error } (400)          — missing source
-//   { error } (413)          — oversized source (Content-Length or length cap)
+//   { error } (413)          — oversized body or source
 //   { error } (200)          — all render attempts failed (union member; api.post
 //                              throws + drops the body on non-2xx, so 200 keeps
 //                              `error` reachable on the browser)
@@ -20,11 +20,25 @@ import type { Hono } from 'hono'
 import type { ApplicationConfigurationQueries } from '@/modules/system-operations/public/queries'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import { PLANTUML_SOURCE_MAX, hostOf, renderPlantuml } from '@/platform/http/plantuml'
+import { verifiedBodyLimit } from '@/platform/http/verifiedBodyLimit'
 import { DomainError } from '@/platform/errors/domainErrors'
 
 export interface PlantumlRouteDependencies {
   readonly configuration: ApplicationConfigurationQueries
 }
+
+const sourceTooLarge = () =>
+  new DomainError(
+    'plantuml-source-too-large',
+    'plantuml source exceeds render limit',
+    'payload-too-large',
+  )
+
+/** Refuses a body before it is read; the length of the source itself is checked once it is known. */
+const plantumlBodyLimit = verifiedBodyLimit({
+  maxSize: PLANTUML_SOURCE_MAX + 1024,
+  tooLarge: sourceTooLarge,
+})
 
 export function mountPlantumlRoutes(app: Hono, deps: PlantumlRouteDependencies): void {
   registerRoute(
@@ -36,19 +50,8 @@ export function mountPlantumlRoutes(app: Hono, deps: PlantumlRouteDependencies):
       tokenAccess: 'allow',
       summary: 'Render a PlantUML diagram',
     },
+    plantumlBodyLimit,
     async (c) => {
-      // Reject oversized requests BEFORE buffering/parsing the JSON body
-      // (Content-Length is a cheap first cap; the post-parse check below is the
-      // authoritative source-length guard when the header is absent / lying).
-      const declaredLen = Number(c.req.header('content-length') ?? '0')
-      if (Number.isFinite(declaredLen) && declaredLen > PLANTUML_SOURCE_MAX + 1024) {
-        // RFC-203 T6: uniform DomainError body (was `{error:string}`).
-        throw new DomainError(
-          'plantuml-source-too-large',
-          'plantuml source exceeds render limit',
-          'payload-too-large',
-        )
-      }
       const body = (await c.req.json().catch(() => ({}))) as { source?: unknown }
       const source = typeof body.source === 'string' ? body.source : ''
       if (source.length === 0) {
@@ -58,13 +61,7 @@ export function mountPlantumlRoutes(app: Hono, deps: PlantumlRouteDependencies):
           'invalid-request',
         )
       }
-      if (source.length > PLANTUML_SOURCE_MAX) {
-        throw new DomainError(
-          'plantuml-source-too-large',
-          'plantuml source exceeds render limit',
-          'payload-too-large',
-        )
-      }
+      if (source.length > PLANTUML_SOURCE_MAX) throw sourceTooLarge()
       const cfg = await deps.configuration.read()
       const endpoint = (cfg.plantumlEndpoint ?? '').trim()
       if (endpoint.length === 0) {

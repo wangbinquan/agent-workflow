@@ -230,6 +230,30 @@ describeEachProviderHttpApplication(
       expect((await post(ctx.app, DAEMON_TOKEN, 'x'.repeat(100 * 1024 + 1))).status).toBe(413)
     })
 
+    // RFC-746: every body is read before the handler gets it, so the limit has to hold for one that does not say how long
+    // it is.
+    test('an oversized body without a length → 413', async () => {
+      ctx = await buildApp(scope, { endpoint: 'https://p.test' })
+      const chunk = new Uint8Array(4096).fill(0x20)
+      let left = 30
+      const body = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (left === 0) return controller.close()
+          left -= 1
+          controller.enqueue(chunk)
+        },
+      })
+      const init = {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${DAEMON_TOKEN}`, 'content-type': 'application/json' },
+        body,
+        duplex: 'half',
+      } satisfies RequestInit & { duplex: 'half' }
+      const r = await ctx.app.request('/api/plantuml/render', init)
+      expect(r.status).toBe(413)
+      expect(await r.json()).toMatchObject({ code: 'plantuml-source-too-large' })
+    })
+
     test('all renderer attempts fail → 200 { error } (not a thrown non-2xx)', async () => {
       ctx = await buildApp(scope, { endpoint: 'https://kroki.test' })
       spies

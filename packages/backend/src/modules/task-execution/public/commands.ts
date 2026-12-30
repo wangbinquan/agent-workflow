@@ -151,7 +151,8 @@ export interface TaskRouteOperations {
     context: TaskCommandContext,
   ): Promise<Task>
   launchMultipart(
-    request: Request,
+    // The route has parsed the form already (RFC-746) and hands over what holds it, not the raw request.
+    request: Pick<Request, 'formData'> | { formData(): Promise<FormData> },
     actor: AuthenticatedAuthoritySnapshot,
     context: TaskCommandContext,
   ): Promise<Task>

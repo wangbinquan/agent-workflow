@@ -8220,6 +8220,9 @@ export const enUS: Resources = {
     'internal-error__hint': 'Retry later; if it persists, check the daemon logs.',
     'invalid-json': 'The request body is not valid JSON.',
     'invalid-body': 'Invalid request body.',
+    'text-nul-character':
+      '"{{field}}" contains an invisible NUL character (U+0000) and cannot be saved.',
+    'text-nul-character__hint': 'Its place (at ␀): {{near}}. Delete it there and try again.',
     'import-ref-unresolved': 'An imported resource reference is not available.',
     'import-ref-unresolved__hint':
       'Check that the resource exists and that you still have access, then retry the preview.',

@@ -304,6 +304,7 @@ export function mountDigitalEmployeeRoutes(
       permissions: ['development-missions:launch'],
       tokenAccess: 'allow',
       summary: 'Upload one temporary file that a digital employee must commit at an exact path',
+      acceptsNul: { fields: 'everything', reason: 'the body is the bytes of a file' },
     },
     async (c) => {
       const declared = Number(c.req.header('content-length') ?? '0')

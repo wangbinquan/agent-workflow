@@ -292,6 +292,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
       permissions: ['tasks:execute'],
       tokenAccess: 'allow',
       summary: 'Launch a task',
+      jsonFormParts: ['payload'],
     },
     async (c) => {
       const ct = c.req.header('content-type') ?? ''
@@ -300,7 +301,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
       // contents bound to `kind: 'upload'` inputs.
       if (ct.toLowerCase().startsWith('multipart/form-data')) {
         const task = await operations.launchMultipart(
-          c.req.raw,
+          c.req,
           requestPrincipalOf<Actor>(c),
           commandContextOf(c),
         )

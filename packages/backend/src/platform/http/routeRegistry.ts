@@ -45,6 +45,7 @@ import {
 import type { EndpointContract } from '@agent-workflow/shared/api/endpoint'
 import { assertExecutionAvailable } from '@/platform/http/executionAvailability'
 import { createLogger } from '@/platform/logging/logger'
+import { refuseNulInAddress, refuseNulInBody, type NulTextException } from './nulText'
 import { requestTransportOf, tryRequestPrincipalOf } from './requestPrincipal'
 import {
   declareHttpOperation,
@@ -184,6 +185,10 @@ export interface RouteMeta<P extends string = string> {
    * of the handler come from the contract there, and a route that names one any other way is checked by nothing.
    */
   readonly contract?: EndpointContract
+  /** RFC-746: every route refuses a NUL character in what it is sent; this one takes it here, for this reason. */
+  readonly acceptsNul?: NulTextException
+  /** RFC-746: form parts that hold JSON. A page may send one as a file, and it is checked all the same. */
+  readonly jsonFormParts?: readonly string[]
 }
 
 const REGISTRY = new Map<string, RouteMeta>()
@@ -219,6 +224,12 @@ function sameOperation(a: HttpOperationRef | undefined, b: HttpOperationRef | un
   return a.id === b.id && a.method === b.method && a.path === b.path
 }
 
+function sameNulCheck(a: RouteMeta, b: RouteMeta): boolean {
+  const declared = ({ acceptsNul, jsonFormParts }: RouteMeta) =>
+    JSON.stringify([acceptsNul?.fields, acceptsNul?.reason, jsonFormParts])
+  return declared(a) === declared(b)
+}
+
 /** Two declarations describe the same contract. */
 function sameMeta(a: RouteMeta, b: RouteMeta): boolean {
   return (
@@ -230,6 +241,7 @@ function sameMeta(a: RouteMeta, b: RouteMeta): boolean {
     sameOperation(a.operation, b.operation) &&
     // One contract is one exported value, so it is compared by reference.
     a.contract === b.contract &&
+    sameNulCheck(a, b) &&
     a.permissions.length === b.permissions.length &&
     a.permissions.every((p, i) => p === b.permissions[i])
   )
@@ -278,6 +290,14 @@ function validate(meta: RouteMeta): void {
   ) {
     throw new RouteMetaError(
       `${key(meta.method, meta.path)}: its contract is the one of ${key(meta.contract.method, meta.contract.path)}`,
+    )
+  }
+  if (
+    meta.acceptsNul !== undefined &&
+    (meta.acceptsNul.reason.trim() === '' || meta.acceptsNul.fields.length === 0)
+  ) {
+    throw new RouteMetaError(
+      `${key(meta.method, meta.path)}: acceptsNul needs the fields it is about and a reason`,
     )
   }
 }
@@ -392,20 +412,44 @@ export function registerRoute<P extends string>(
       await next()
     })
   const gate = meta.observe === undefined ? admit : observed(app, meta.observe, admit)
+  const chain = withNulCheck(meta, handlers)
   registerBoundOperationHandler({
     app,
     operationId: operation.operationId,
     method: meta.method,
     path: meta.path,
     gate,
-    handlers,
+    handlers: chain,
   })
   // `app.on(method, path, ...)` rather than `app.get`/`app.post`/… : the latter
   // are generic over a literal path type, which a runtime `meta.path` cannot
   // satisfy. `on` takes the method as data, which is exactly what a registry
   // needs — and it keeps this switch-free, so a future HttpMethod addition
   // cannot silently fall through.
-  app.on(meta.method, meta.path, gate, ...handlers)
+  app.on(meta.method, meta.path, gate, ...chain)
+}
+
+/**
+ * RFC-746 — the address is looked at before the route's own middleware, which may already look something up by it;
+ * the body after that middleware, so that a size limit answers first, and right before the handler.
+ */
+function withNulCheck<P extends string>(
+  meta: RouteMeta<P>,
+  handlers: ReadonlyArray<Handler<BlankEnv, P>>,
+): Array<Handler<BlankEnv, P>> {
+  const accepts = meta.acceptsNul?.fields ?? []
+  if (accepts === 'everything') return [...handlers]
+  return [
+    async (c, next) => {
+      refuseNulInAddress(c)
+      await next()
+    },
+    ...handlers.slice(0, -1),
+    ...(meta.method === 'GET'
+      ? []
+      : [refuseNulInBody({ accepts, jsonParts: meta.jsonFormParts ?? [] })]),
+    ...handlers.slice(-1),
+  ]
 }
 
 /**
@@ -480,13 +524,19 @@ export function registerRouteMiddleware<P extends string>(
     throw new RouteMetaError(
       `${path}: an exact-path middleware declaration needs a reason and an exact /api/ path`,
     )
+  // It runs before the route itself is reached, so an address no route would take is refused here already: otherwise
+  // the answer would depend on what this middleware makes of it for the caller.
+  const checked: MiddlewareHandler<BlankEnv, P> = async (c, next) => {
+    refuseNulInAddress(c)
+    return handler(c, next)
+  }
   registerBoundOperationMiddleware({
     app,
     path,
-    handler,
+    handler: checked,
     ...(reason === undefined ? {} : { exactPathReason: reason }),
   })
-  app.use(path, handler)
+  app.use(path, checked)
 }
 
 export interface RouteMetaRegistrySnapshot {

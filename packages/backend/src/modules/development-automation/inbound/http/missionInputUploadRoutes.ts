@@ -30,6 +30,7 @@ export function mountMissionInputUploadRoutes(
       permissions: ['development-missions:launch'],
       tokenAccess: 'allow',
       summary: 'Upload one temporary input file for a future mission launch',
+      acceptsNul: { fields: 'everything', reason: 'the body is the bytes of a file' },
     },
     async (c) => {
       const actor = requestPrincipalOf<Actor>(c)

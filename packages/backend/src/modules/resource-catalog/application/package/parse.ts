@@ -11,7 +11,7 @@
 
 import { parse as parseYaml } from 'yaml'
 import { z } from 'zod'
-import { utf16MaxLength } from '@agent-workflow/shared'
+import { nulTextRefusal, utf16MaxLength } from '@agent-workflow/shared'
 import {
   ResourcePackageTypeSchema,
   BundleSchema,
@@ -147,6 +147,7 @@ export async function parseResourcePackage(zip: Uint8Array): Promise<ParsedPacka
       `package format version ${formatVersion} is newer than this instance supports (${PACKAGE_FORMAT_VERSION}); upgrade before importing`,
     )
   }
+  refuseNulTexts(MANIFEST, rawManifest)
   const parsedManifest = PackageManifestSchema.safeParse(rawManifest)
   if (!parsedManifest.success) {
     throw new ValidationError('package-invalid', 'manifest.yaml has an invalid shape', {
@@ -155,14 +156,23 @@ export async function parseResourcePackage(zip: Uint8Array): Promise<ParsedPacka
   }
   const manifest = parsedManifest.data
 
-  let bundle: ResourceBundle
-  try {
-    bundle = BundleSchema.parse(JSON.parse(new TextDecoder().decode(bundleEntry.bytes())))
-  } catch (err) {
-    throw new ValidationError(
+  const invalidBundle = (err: unknown): ValidationError =>
+    new ValidationError(
       'package-invalid',
       `bundle.json is not a valid resource bundle: ${err instanceof Error ? err.message : String(err)}`,
     )
+  let rawBundle: unknown
+  try {
+    rawBundle = JSON.parse(new TextDecoder().decode(bundleEntry.bytes()))
+  } catch (err) {
+    throw invalidBundle(err)
+  }
+  refuseNulTexts(BUNDLE, rawBundle)
+  let bundle: ResourceBundle
+  try {
+    bundle = BundleSchema.parse(rawBundle)
+  } catch (err) {
+    throw invalidBundle(err)
   }
   const issues = collectBundleRefIssues(bundle)
   if (issues.length > 0) {
@@ -218,6 +228,16 @@ export async function parseResourcePackage(zip: Uint8Array): Promise<ParsedPacka
   }
 
   return { manifest, bundle, files, digest: await digestOf(zip) }
+}
+
+/**
+ * Refused while a package is read, not by the bundle format: an export checks what it writes against that format, and a
+ * resource that has held a NUL character since before it was refused must stay exportable.
+ */
+function refuseNulTexts(file: string, content: unknown): void {
+  const refusal = nulTextRefusal(content)
+  if (refusal !== null)
+    throw new ValidationError('package-invalid', `${file}: ${refusal.message}`, refusal.details)
 }
 
 function assertManifestMatchesBundle(manifest: PackageManifest, bundle: ResourceBundle): void {

@@ -324,6 +324,15 @@ export function mountReviewRoutes(
       permissions: ['tasks:execute'],
       tokenAccess: 'allow',
       summary: 'Submit a review decision (advances the task)',
+      acceptsNul: {
+        fields: [
+          'comments.*.anchor.selectedText',
+          'comments.*.anchor.contextBefore',
+          'comments.*.anchor.contextAfter',
+        ],
+        reason:
+          'an anchor repeats the text of the reviewed document, which the reviewer cannot change',
+      },
     },
     reviewWriteBodyLimit,
     async (c) => {
@@ -417,6 +426,11 @@ export function mountReviewRoutes(
       permissions: ['tasks:execute'],
       tokenAccess: 'allow',
       summary: 'Add a review comment',
+      acceptsNul: {
+        fields: ['anchor.selectedText', 'anchor.contextBefore', 'anchor.contextAfter'],
+        reason:
+          'an anchor repeats the text of the reviewed document, which the reviewer cannot change',
+      },
     },
     reviewWriteBodyLimit,
     async (c) => {

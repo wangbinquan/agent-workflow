@@ -24,6 +24,7 @@ import { eq } from 'drizzle-orm'
 import { createClarifyRound } from './helpers/clarifyUseCases'
 import type {
   ClarifyAnswer,
+  ClarifyQuestion,
   ClarifySession,
   ClarifySessionSummary,
   WorkflowDefinition,
@@ -58,6 +59,7 @@ async function seedSession(
     taskId?: string
     sourceShardKey?: string | null
     iterationIndex?: number
+    question?: ClarifyQuestion
   } = {},
   lineage?: typeof providerTaskLineage,
 ): Promise<{ taskId: string; intermediaryNodeRunId: string; sessionId: string }> {
@@ -126,7 +128,7 @@ async function seedSession(
       askingShardKey: opts.sourceShardKey ?? null,
       intermediaryNodeId: 'c1',
       iteration: opts.iterationIndex ?? 0,
-      questions: [QUESTION],
+      questions: [opts.question ?? QUESTION],
     }),
   )
   return { taskId, intermediaryNodeRunId: clarifyNodeRunId, sessionId: session.id }
@@ -295,6 +297,58 @@ describe('POST /api/clarify/:nodeRunId/answers', () => {
   // with deployed clients) and default to 'continue'; 'stop' must round-trip
   // into the session row so a later prompt assembly can act on it. Locks the
   // wire format that the frontend two-button footer relies on.
+  // RFC-746: a new question is cleaned when it is read; one that was asked before that still holds what the agent wrote, and
+  // the page sends its option texts back. Refused, that option could never be chosen.
+  registerProviderApplication((buildApp, seedSession) => {
+    test('an option an agent wrote a NUL into can be drafted and submitted; the answer keeps the replacement', async () => {
+      const { db, app } = await buildApp()
+      const { intermediaryNodeRunId } = await seedSession(db, {
+        question: {
+          ...QUESTION,
+          title: 'Which\u0000 database?',
+          options: [{ ...QUESTION.options[0]!, label: 'Post\u0000gres' }, QUESTION.options[1]!],
+        },
+      })
+      const path = `/api/clarify/${intermediaryNodeRunId}`
+      const shown = (await (await req(app, path)).json()) as ClarifySession
+      const label = shown.questions[0]!.options[0]!.label
+      expect(label).toBe('Post\u0000gres')
+      const send = (method: string, to: string, body: unknown) =>
+        req(app, `${path}/${to}`, {
+          method,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        })
+      const drafted = await send('PUT', 'draft', {
+        questionId: 'qdb',
+        selectedOptionIndices: [0],
+        customText: '',
+      })
+      expect(drafted.status, await drafted.clone().text()).toBe(200)
+
+      const answer = {
+        questionId: 'qdb',
+        selectedOptionIndices: [0],
+        selectedOptionLabels: [label],
+      }
+      const refused = await send('POST', 'answers', {
+        answers: [{ ...answer, customText: 'typed\u0000' }],
+      })
+      expect(refused.status).toBe(422)
+      expect(await refused.json()).toMatchObject({
+        code: 'text-nul-character',
+        details: { field: 'answers.0.customText' },
+      })
+
+      const submitted = await send('POST', 'answers', { answers: [{ ...answer, customText: '' }] })
+      expect(submitted.status, await submitted.clone().text()).toBe(200)
+      const round = (await readClarifyRoundFixtures(db, { intermediaryNodeRunId }, { limit: 1 }))[0]
+      expect(round?.status).toBe('answered')
+      const answers = JSON.parse(round?.answers ?? '[]') as ClarifyAnswer[]
+      expect(answers[0]?.selectedOptionLabels).toEqual(['Post\uFFFDgres'])
+    })
+  })
+
   describe('POST /answers — directive iteration', () => {
     registerProviderApplication((buildApp, seedSession) => {
       test('omitted directive defaults to "continue" on the persisted session', async () => {

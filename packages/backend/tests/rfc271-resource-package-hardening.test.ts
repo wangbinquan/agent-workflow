@@ -439,6 +439,51 @@ secrets: []
       })
     })
 
+    // RFC-746: an export checks what it wrote against the package format. Were the character refused by the format instead of
+    // by whoever reads a package, a resource that has held one since before could no longer leave its instance.
+    describe('a text that has held a NUL character since before it was refused', () => {
+      test('the resource can still be exported; whoever reads the package is told the place', async () => {
+        const appHome = mkdtempSync(join(tmpdir(), 'rfc746-nul-export-'))
+        try {
+          await seedUser(source, 'u1')
+          await workflowFixture(source, {
+            id: 'OLD',
+            name: 'old-workflow',
+            description: '',
+            definition: JSON.stringify({
+              $schema_version: 4,
+              inputs: [{ kind: 'text', key: 'topic', label: 'boom\u0000bang', required: true }],
+              edges: [],
+              nodes: [],
+            }),
+            ownerUserId: 'u1',
+            visibility: 'private',
+            version: 1,
+            createdAt: 1,
+            updatedAt: 1,
+          } as never)
+          const exported = await exportResourcePackage(
+            source,
+            actorOf('u1'),
+            { type: 'workflow', id: 'OLD' },
+            { appHome },
+          )
+          const failure = await parseResourcePackage(exported.zip).catch((error: unknown) => error)
+          expect(failure).toMatchObject({
+            code: 'package-invalid',
+            details: {
+              field: 'ops.0.payload.definition.inputs.0.label',
+              near: 'boom␀bang',
+              issues: [{ path: ['ops', 0, 'payload', 'definition', 'inputs', 0, 'label'] }],
+            },
+          })
+          expect((failure as Error).message).toStartWith('bundle.json: field ')
+        } finally {
+          removeTempDirSync(appHome)
+        }
+      })
+    })
+
     describe('exact root fence 覆盖闭包之后的 live 读取窗口', () => {
       test('初检后、最终复核前 version 漂移 ⇒ 409，不返回混合快照', async () => {
         const db = source
@@ -566,6 +611,32 @@ secrets: []
       ])
       expect(await codeOf(parseResourcePackage(zip))).toBe('package-invalid')
     }
+  })
+
+  // RFC-746: YAML can spell the character too.
+  test('a NUL character in the manifest is refused with its place', async () => {
+    const zip = encodeZip([
+      {
+        path: 'manifest.yaml',
+        bytes: utf8(`formatVersion: 1
+exportedAt: 0
+root: { slug: workflow-probe, type: workflow, name: "boom\\0bang" }
+resources: []
+requirements: {}
+secrets: []
+`),
+      },
+      {
+        path: 'bundle.json',
+        bytes: utf8(JSON.stringify({ bundleVersion: 1, ops: [], rootRef: 'local:workflow-probe' })),
+      },
+    ])
+    const failure = await parseResourcePackage(zip).catch((error: unknown) => error)
+    expect(failure).toMatchObject({
+      code: 'package-invalid',
+      details: { field: 'root.name', near: 'boom␀bang' },
+    })
+    expect((failure as Error).message).toStartWith("manifest.yaml: field 'root.name' ")
   })
 
   test('认证通过但 shape 损坏的 preview token 仍返回稳定 4xx', () => {

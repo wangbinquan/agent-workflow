@@ -74,7 +74,8 @@ const SCOPE: Readonly<Record<string, readonly string[]>> = {
     'watch',
   ],
   // RFC-721: the error contract's two directories. RFC-734 adds `requestLog` and `unmatchedRequest`, two steps of the
-  // request pipeline that were in `server.ts`. RFC-743 adds `endpointRoute`: a route registered by its shared contract.
+  // request pipeline that were in `server.ts`. RFC-743 adds `endpointRoute`: a route registered by its shared contract;
+  // RFC-746 `nulText`, the check every route's texts go through.
   'platform/http': [
     'deleteConfirm',
     'deleteSnapshot',
@@ -83,6 +84,7 @@ const SCOPE: Readonly<Record<string, readonly string[]>> = {
     'errorStatus',
     'executionAvailability',
     'jsonDocument',
+    'nulText',
     'operationRoute',
     'plantuml',
     'publicOrigin',
