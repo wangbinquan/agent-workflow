@@ -11,8 +11,8 @@ export function contractTable(id: string): LogicalTableContract {
 }
 
 /**
- * A row that has a value in every column that needs one, by column name. The number makes its texts and numbers differ from
- * those of another row.
+ * A row that has a value in every column that needs one, by column name. The number makes its texts and numbers, and with
+ * them its key, differ from those of another row. Outside the key a column with a fixed set of values gets the first of them.
  */
 export function contractRow(
   table: LogicalTableContract,
@@ -20,9 +20,10 @@ export function contractRow(
   values: Readonly<Record<string, unknown>> = {},
 ): Record<string, unknown> {
   return Object.fromEntries(
-    table.columns.map(({ name, nullable, logicalCodec }): [string, unknown] => {
+    table.columns.map(({ name, nullable, logicalCodec, enumValues }): [string, unknown] => {
       if (name in values) return [name, values[name]]
       if (nullable) return [name, null]
+      if (enumValues.length > 0 && !table.migrationKey.includes(name)) return [name, enumValues[0]]
       switch (logicalCodec) {
         case 'boolean':
           return [name, 0]

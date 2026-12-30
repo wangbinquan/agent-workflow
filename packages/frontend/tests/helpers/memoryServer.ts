@@ -58,6 +58,8 @@ export interface MemoryServer {
   refusal: { status: number; code: string } | null
   /** A decision is carried out at once and answered after this. */
   beforeAnswering: Promise<void>
+  /** The lists with the names of agents, workflows and repositories are answered after this. */
+  beforeNames: Promise<void>
   /** What was decided, in the order of arrival. */
   decisions: Array<{ id: string; body: MemoryCandidatePromote }>
 }
@@ -107,6 +109,7 @@ export function serveMemories(rows: readonly Memory[]): MemoryServer {
     unreadable: new Set(),
     refusal: null,
     beforeAnswering: Promise.resolve(),
+    beforeNames: Promise.resolve(),
     decisions: [],
   }
 
@@ -138,12 +141,16 @@ export function serveMemories(rows: readonly Memory[]): MemoryServer {
         })
       }
       case '/api/agents':
+        await server.beforeNames
         return json(200, server.agents)
       case '/api/workflows':
+        await server.beforeNames
         return json(200, server.workflows)
       case '/api/cached-repos':
+        await server.beforeNames
         return json(200, { items: server.repos })
       case '/api/repo-groups':
+        await server.beforeNames
         return json(200, { items: server.repoGroups })
       case '/api/auth/me':
         return json(200, accountWith(['users:search']))

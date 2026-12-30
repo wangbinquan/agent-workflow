@@ -2,7 +2,9 @@ import { withWorkspaceMaintenancePorts } from './helpers/sourceControlTaskPorts'
 // RFC-370: selected workspace maintenance reads may be remote and asynchronous.
 // Use real provider stores/claims with explicit effect fakes; local fallback must
 // not run and durable cleanup completion must follow acknowledged effects.
-// RFC-747: a workspace that could not be removed is named, beside the counters.
+// RFC-747: a workspace that could not be removed or looked at is named, beside the counters. Until its gate (P-2) one that
+// could not be looked at ended the whole phase, and the tasks after it were never done; the two cases about an existence
+// check that fails expected that error and expect the named task now.
 import { patchTaskFixture, readTaskFixtures, taskFixture, workflowFixture } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
@@ -36,9 +38,9 @@ function selectedEffects(
     removeWorkspace: unexpected,
     removeIsoContainer: unexpected,
     isMerged: unexpected,
-    listScratchDirectories: () => [],
-    listWorktreeLeaves: () => [],
-    listIsoTaskIds: () => [],
+    listScratchDirectories: () => ({ found: [] }),
+    listWorktreeLeaves: () => ({ found: [] }),
+    listIsoTaskIds: () => ({ found: [] }),
     removeAgedPath: unexpected,
     runPartialCloneGc: async () => ({ scanned: 0, removed: 0 }),
     ...overrides,
@@ -125,18 +127,18 @@ describeEachProvider('RFC-370 selected async workspace maintenance', (harness) =
       }),
     )
     const first = maintenance.runGcPhase(gcInput('worktree'))
-    // Observe rejection immediately, while retaining a promise for the assertion.
-    const firstResult = first.then(
-      () => null,
-      (error: unknown) => error,
-    )
     try {
       await entered.pending
       const pendingRow = (await readTaskFixtures(harness.db, { id: taskId }))[0]!
       expect(pendingRow.workspacePruningAt).toBeNull()
       expect(pendingRow.workspacePrunedAt).toBeNull()
       release.release()
-      expect(await firstResult).toEqual(new Error('remote existence unavailable'))
+      expect(await first).toEqual({
+        scanned: 1,
+        removed: 0,
+        skipped: 1,
+        failure: { piece: taskId, code: 'job-failed', message: 'remote existence unavailable' },
+      })
       expect((await readTaskFixtures(harness.db, { id: taskId }))[0]!.workspacePrunedAt).toBeNull()
       fail = false
       expect(await maintenance.runGcPhase(gcInput('worktree'))).toEqual({
@@ -148,9 +150,55 @@ describeEachProvider('RFC-370 selected async workspace maintenance', (harness) =
       expect(calls).toEqual(['exists', 'exists'])
     } finally {
       release.release()
-      await firstResult
+      await first
     }
   })
+
+  for (const question of ['exists', 'isMerged'] as const)
+    test(`RFC-747: a workspace whose ${question} is not answered is named, and the others are removed`, async () => {
+      const ended = [await terminalTask(harness.db), await terminalTask(harness.db)]
+      for (const { taskId } of ended)
+        await patchTaskFixture(harness.db, { id: taskId }, { spaceKind: 'remote' })
+      const taskOf = (path: string) => ended.find(({ workspace }) => workspace === path)!.taskId
+      const asked: string[] = []
+      const removed: string[] = []
+      const answer = async (path: string) => {
+        asked.push(taskOf(path))
+        if (asked.length === 1) throw new Error('this container does not answer')
+        return true
+      }
+      const maintenance = command(
+        harness.db,
+        selectedEffects({
+          exists: question === 'exists' ? answer : () => true,
+          isMerged: question === 'isMerged' ? answer : async () => true,
+          async removeWorkspace(task) {
+            removed.push(task.id)
+            return true
+          },
+        }),
+      )
+      const run = () =>
+        maintenance.runGcPhase({
+          ...gcInput('worktree'),
+          worktreeAutoGc: { enabled: true, onlyMerged: true },
+        })
+      expect(await run()).toEqual({
+        scanned: 2,
+        removed: 1,
+        skipped: 1,
+        failure: {
+          piece: asked[0]!,
+          code: 'job-failed',
+          message: 'this container does not answer',
+        },
+      })
+      expect(asked).toHaveLength(2)
+      expect(removed).toEqual([asked[1]!])
+
+      expect(await run()).toEqual({ scanned: 1, removed: 1, skipped: 0 })
+      expect(removed).toEqual([asked[1]!, asked[0]!])
+    })
 
   test('retains the claim after failed cleanup, waits for retry acknowledgement before finalization', async () => {
     const { taskId, workspace } = await terminalTask(harness.db)
@@ -262,15 +310,21 @@ describeEachProvider('RFC-370 selected async workspace maintenance', (harness) =
       }),
     )
     const first = maintenance.recover({ activeTaskIds: [], now: 10000 })
-    const firstResult = first.then(
-      () => null,
-      (error: unknown) => error,
-    )
     try {
       await entered.pending
       expect((await readTaskFixtures(harness.db, { id: taskId }))[0]!.workspacePrunedAt).toBeNull()
       release.release()
-      expect(await firstResult).toEqual(new Error('remote recovery existence unavailable'))
+      expect(await first).toEqual({
+        completed: 0,
+        failed: 1,
+        skipped: 0,
+        healed: 0,
+        failure: {
+          piece: taskId,
+          code: 'job-failed',
+          message: 'remote recovery existence unavailable',
+        },
+      })
       expect((await readTaskFixtures(harness.db, { id: taskId }))[0]!.workspacePrunedAt).toBeNull()
       fail = false
       expect(await maintenance.recover({ activeTaskIds: [], now: 10001 })).toEqual({
@@ -282,8 +336,33 @@ describeEachProvider('RFC-370 selected async workspace maintenance', (harness) =
       expect((await readTaskFixtures(harness.db, { id: taskId }))[0]!.workspacePrunedAt).toBe(10001)
     } finally {
       release.release()
-      await firstResult
+      await first
     }
+  })
+
+  test('RFC-747: recovery goes on after a workspace it cannot look at', async () => {
+    const ended = [await terminalTask(harness.db), await terminalTask(harness.db)]
+    const asked: string[] = []
+    const maintenance = command(
+      harness.db,
+      selectedEffects({
+        async exists(path) {
+          asked.push(ended.find(({ workspace }) => workspace === path)!.taskId)
+          if (asked.length === 1) throw new Error('this container does not answer')
+          return false
+        },
+      }),
+    )
+    expect(await maintenance.recover({ activeTaskIds: [], now: 10000 })).toEqual({
+      completed: 0,
+      failed: 1,
+      skipped: 0,
+      healed: 1,
+      failure: { piece: asked[0]!, code: 'job-failed', message: 'this container does not answer' },
+    })
+    const prunedAt = async (taskId: string) =>
+      (await readTaskFixtures(harness.db, { id: taskId }))[0]!.workspacePrunedAt
+    expect([await prunedAt(asked[0]!), await prunedAt(asked[1]!)]).toEqual([null, 10000])
   })
 
   for (const stale of ['resumed', 'new-terminal-revision', 'changed-path', 'deleted'] as const) {
@@ -434,7 +513,7 @@ describeEachProvider('RFC-370 selected async workspace maintenance', (harness) =
         calls.push('list')
         entered.release()
         await release.pending
-        return entries
+        return { found: entries }
       }
       const maintenance = command(
         harness.db,
@@ -495,7 +574,7 @@ describeEachProvider('RFC-370 selected async workspace maintenance', (harness) =
         async listIsoTaskIds() {
           entered.release()
           await release.pending
-          return [activeId, orphanId]
+          return { found: [activeId, orphanId] }
         },
         async removeIsoContainer(task, taskId) {
           expect(task).toBeNull()

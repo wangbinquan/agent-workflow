@@ -2,12 +2,16 @@ import { openMaintenanceWorkerEffectsScope } from '@/bootstrap/maintenanceWorker
 // RFC-389 — graph composition failures must retain the original close/drain event ordering.
 // Execute the real runtime with a graph port; no Worker entry is imported on the main thread.
 import { expect, test } from 'bun:test'
-import { runMaintenanceWorker } from '@/platform/background/maintenanceWorkerRuntime'
+import {
+  runMaintenanceWorker,
+  type MaintenanceWorkerGraph,
+} from '@/platform/background/maintenanceWorkerRuntime'
 import { MAINTENANCE_CATALOG_DIGEST } from '@/platform/background/maintenanceCatalog'
 import {
   MAINTENANCE_PROTOCOL_VERSION,
   type MaintenanceWorkerEvent,
 } from '@/platform/background/maintenanceProtocol'
+import type { MaintenanceJobExecutionResult } from '@/platform/contracts/maintenanceJob'
 
 function gate() {
   let release!: () => void
@@ -116,3 +120,74 @@ test('catalog mismatch rejects before opening a graph', async () => {
     })
   })
 })
+
+// RFC-747: a run can take several slices, and only the last one settles it. It is recorded as failed with the first piece that
+// could not be done, whatever the slices after that one met (gate, small findings 9 and 10).
+const sliceWithout = (piece: string): MaintenanceJobExecutionResult => ({
+  counters: {},
+  delta: { kind: 'none' },
+  failure: { piece, code: 'EACCES', message: 'permission denied' },
+})
+for (const [what, last] of [
+  ['could not do another piece', async () => sliceWithout('the second piece')],
+  [
+    'threw',
+    async () => {
+      throw new Error('the last slice broke')
+    },
+  ],
+] as const)
+  test(`RFC-747: a run whose first slice left a piece and whose last one ${what} names the first piece`, async () => {
+    const slices: readonly (() => Promise<MaintenanceJobExecutionResult>)[] = [
+      async () => ({
+        ...sliceWithout('the first piece'),
+        continuation: { cursor: {}, resumeAfterMs: 0 },
+      }),
+      last,
+    ]
+    const settled: unknown[] = []
+    const settledAll = gate()
+    const run = {
+      id: 'run',
+      jobKey: 'worktreeGc',
+      jobClass: 'recovery',
+      payloadJson: '{}',
+      cursorJson: null,
+      countersJson: '{}',
+      sliceNo: 0,
+      attempt: 0,
+      startedAt: null,
+    }
+    const graph = {
+      busyDeferralCounter: 'sqliteBusyDeferrals',
+      handlers: { worktreeGc: async () => await slices[settled.length]!() },
+      store: {
+        recoverRunning: async () => 0,
+        claimNext: async () => (settled.length < slices.length ? { row: run } : null),
+        async settle(settlement: unknown) {
+          settled.push(settlement)
+          if (settled.length === slices.length) settledAll.release()
+          return true
+        },
+      },
+      close: async () => undefined,
+    } as unknown as MaintenanceWorkerGraph
+    await withWorker(async (worker) => {
+      runMaintenanceWorker({
+        openEffectsScope: openMaintenanceWorkerEffectsScope,
+        composeGraph: async () => graph,
+      })
+      worker.send(init)
+      await settledAll.promise
+      worker.send({ type: 'drain', version: MAINTENANCE_PROTOCOL_VERSION })
+      await worker.drained
+    })
+    expect(settled).toMatchObject([
+      { outcome: 'deferred' },
+      {
+        outcome: 'failed',
+        errorCode: 'EACCES',
+        errorMessage: 'the first piece: permission denied',
+      },
+    ])
+  })

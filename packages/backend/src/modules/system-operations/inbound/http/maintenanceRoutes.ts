@@ -7,9 +7,7 @@ import type { Hono } from 'hono'
 
 import type { ApplicationConfigurationQueries } from '@/modules/system-operations/public/queries'
 import { registerRoute } from '@/platform/http/routeRegistry'
-
-/** Where more than this keeps failing there is one cause behind it, and the ones failing longest show it. */
-const MAX_FAILING_JOBS = 200
+import { failingJobsAnswer } from '../../application/failingJobsAnswer'
 
 export interface MaintenanceRouteDependencies {
   readonly configuration: ApplicationConfigurationQueries
@@ -45,11 +43,11 @@ export function mountMaintenanceRoutes(app: Hono, deps: MaintenanceRouteDependen
       })
       const status = deps.maintenanceStatus?.() ?? (await fallback())
       const database = deps.databaseTelemetry?.()
-      const failingJobs = deps.failingJobs?.().slice(0, MAX_FAILING_JOBS)
+      const failingJobs = deps.failingJobs?.()
       return c.json({
         ...status,
         ...(database === undefined ? {} : { database }),
-        ...(failingJobs === undefined ? {} : { failingJobs }),
+        ...(failingJobs === undefined ? {} : failingJobsAnswer(failingJobs)),
       } satisfies MaintenanceStatus)
     },
   )

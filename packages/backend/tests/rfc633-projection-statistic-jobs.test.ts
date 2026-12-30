@@ -37,6 +37,9 @@
 //     yet, although the read had just asked for it to be;
 //   - `stop` waited for the jobs in progress — minutes, with the database freeze behind it;
 //   - a failure of the failure write itself was an unhandled rejection.
+//
+// RFC-747 (gate, P-3): old jobs are dropped once a minute and the runner looks every second. The looks in between cleared the
+// failures of the dropping, so one that failed every time was never told.
 import { recordRounds, uncheckedRounds } from './helpers/jobOutcomes'
 import { createStatisticJobMarkFence } from '@/modules/run-observability/application/statistics/statisticJobs'
 import { afterEach, describe, expect, test } from 'bun:test'
@@ -1002,4 +1005,45 @@ describeEachProvider('RFC-633 statistic jobs — the runner under failure and st
       'the failure could not be written',
     ])
   }, 30_000)
+
+  test('RFC-747: old jobs that cannot be dropped are counted at every try, and the looks in between do not clear it', async () => {
+    let away = true
+    let looks = 0
+    const world = jobsOf(harness, {
+      store: (store) => ({
+        ...store,
+        async purge(now) {
+          if (away) throw new Error('the old jobs cannot be dropped')
+          return await store.purge(now)
+        },
+        async claim(...args) {
+          looks += 1
+          return await store.claim(...args)
+        },
+      }),
+    })
+    const failed = 'failed: the old jobs cannot be dropped'
+    /** Two more looks for work: the second begins once the first has said how it ended. */
+    const looked = async () => {
+      const seen = looks
+      world.jobs.runner.wake?.()
+      await eventually(
+        async () => looks,
+        (count) => count >= seen + 2,
+        { what: 'two more looks', timeoutMs: 15_000 },
+      )
+    }
+    world.startRunner()
+    await looked()
+    expect(world.rounds).toEqual([failed])
+
+    world.clock.advance(MINUTE)
+    await looked()
+    expect(world.rounds).toEqual([failed, failed])
+
+    away = false
+    world.clock.advance(MINUTE)
+    await looked()
+    expect(world.rounds.slice(0, 3)).toEqual([failed, failed, 'ended'])
+  }, 60_000)
 })

@@ -48,6 +48,7 @@ type CountedBesideItsModule =
   | 'task-idle-timeout' // rfc350-idle-timeout-reaper
   | 'hosted-execution-settlement' // rfc370-m1-hosted-execution
   | 'hosted-workspace-command-reconciliation' // rfc370-m1-workspace-commands
+  | 'event-center' // rfc370-m3-event-inbox
 
 const PIECES = ['first', 'second', 'third'] as const
 

@@ -7665,12 +7665,24 @@ RFC-751 的设计门与原型查出来的，在它之前就有。标“跑过”
 - **后果**：多一行一直在转的记录；万一上传其实传完了，那个对象也一直不删。没有内容会错。
 - **待办**：按作废的时刻（`released_at`）算这段等待，不按上一次查看的时刻。
 
-## 意图写作与技能融合：技能里既有一个文件、又有同名的目录时，工作目录铺不开（2026-12-28 登记，写 RFC-746 第 5 件时读码看到，没有跑过；未处置）
+## 意图写作：技能里既有一个文件、又有同名的目录时，工作目录铺不开（2026-12-28 登记，2026-12-29 RFC-746 的实现门跑过；技能融合那一处已随 RFC-746 改好）
 
-- 托管部署上，RFC-746 之前可以把 `a` 和 `a/b` 两个文件存进同一个技能（库里两行，互不知道）。落到真的目录上，`a` 不能既是文件又是目录。
-- `packages/backend/src/modules/intent/application/dumpBuilder.ts:605-621` 把两个都写进意图写作的工作目录，写第二个时失败；技能融合拷出的工作副本是同一种写法。
-- RFC-746 之后不会再存进这样的技能；从前存下的，运行代理时怎样处理写在它的设计里，这两处没有跟上。
-- **待办**：两处照运行代理时的规则办，或者直接说清是哪个技能的哪两个名字。
+- 托管部署上，RFC-746 之前可以把 `a` 和 `a/b` 两个文件存进同一个技能（库里两行，互不知道）。落到真的目录上，`a` 不能既是文件又是目录。300 字节的一级名字也一样：库里存得下，磁盘放不下。
+- `packages/backend/src/modules/intent/application/dumpBuilder.ts:605-621` 把技能的文件全列进意图写作的工作目录，铺开它们的是
+  `packages/backend/src/modules/runtime-management/infrastructure/local/agentMaterialWorkspace.ts:108-112`（托管是 `packages/backend/src/modules/source-control/infrastructure/crewstation/taskImageWorkspace.ts:446-456`）。写到放不下的那个时，整次对话以一句系统原文结束，看不出是哪个技能的哪个文件。
+- RFC-746 之后不会再存进这样的技能，只有从前存下的会碰到。技能融合与运行代理已经写得出是哪个文件（它的 design E2、E3），这一处没有跟上。
+- **待办**：照技能融合的做法，在开始之前说清是哪个技能的哪两个名字。
+
+## 单机接管托管库里的技能：改过它的一个文件之前，用到它的代理起不来（2026-12-29 登记，RFC-746 的实现门跑过，比它早；未处置）
+
+- 单机打开一份原来由托管部署写的库时，技能的文件仍是库里的行，磁盘上没有目录。文件接口两种存法都认，代理的运行不认：`packages/backend/src/modules/resource-catalog/infrastructure/local/taskAgentMaterialReferences.ts:31` 直接给出 `skills/<编号>/files` 这个目录。
+- **后果**：用到这个技能的代理每次运行都以 `ENOENT … skills/<编号>/files` 失败，直到有人改过它的一个文件（那时才写到磁盘上）。
+- **待办**：照文件接口的做法，按它现在存放的地方取。
+
+## 导入技能压缩包：单个技能的错误在页面上是错误代码加英文（2026-12-29 登记，RFC-746 的实现门读码看到，比它早；未处置）
+
+- `packages/frontend/src/components/skills/ImportZipPanel.tsx:587-590`、`:814-817`：预览与提交之后的错误表直接写服务端的 `code` 与英文句子，中文页面也一样。
+- **待办**：用 `resolveApiError`（`packages/frontend/src/i18n/errors.ts`）给出两种语言的话，原文折起来。
 
 ## 记忆合并进技能之后，别的页面上的记忆列表不刷新（2026-12-28 登记，写 RFC-746 第 2 件时读码看到，没有跑过；未处置）
 
@@ -7741,3 +7753,17 @@ RFC-751 的设计门与原型查出来的，在它之前就有。标“跑过”
 4. **搁到一边的 webhook 没有页面可以重新收。** 连着 5 次收不进来的，要到机器上把文件从 `webhook-spool/failed/` 挪回上一层，或删掉。卡片上写着是哪一个、文件在哪里，动手仍要能登上那台机器的人。
 5. **数据库写不进去时（例如磁盘满），整个页面打不开。** 每个请求核对登录时顺带盖“最近使用”的时间（`packages/backend/src/modules/identity-access/infrastructure/authPersistence.ts` 的
    `resolveSessionByHash`），盖失败就答 500；时间没盖上，下一个请求又要盖，又是 500。盖不上时照常放行，页面才打得开，RFC-747 的卡片也才看得到。
+
+## RFC-747 的实现门核对时看到、没有修的四件（2026-12-29；第 1 件跑过，其余是读代码看到；未处置）
+
+1. **使命的一步做的时候抛错，之后不再重做。** 推进使命时先把决定写进库，再去做这一步（`packages/backend/src/modules/development-automation/application/missionReconciler.ts` 的 `commitAndHandle`）。做的时候抛错（例如取仓库情况时代码托管没有应答），
+   下一次推进算出的还是同一个决定，库里已经有了，就当作“没有新情况”，不再做。跑过（SQLite，真的推进程序，取仓库情况从第四轮起恢复）：六轮里只取了一次，使命一直是 `working`，页面上没有原因，“使命唤醒扫描”只记了一次失败，下一轮就清掉了。
+   到期的唤醒与外部事件引起的都一样；已有合并请求的使命，收到新的投递会重新算。RFC-747 只管到决定还没有写进库就抛错的那一段。
+   **待办**：在决定上记下做完了没有（要加一列），没做完的隔一阵再做——不隔开的话，一直失败的使命每 30 秒多一份事实快照；或者把使命停在“受阻”，写明原因，由人重试。两种都改变产品行为，先走 RFC。
+2. **失联任务的收尾：修会话租约时抛错，就没有下一次。** `packages/backend/src/modules/task-execution/infrastructure/local/deadRunReconcile.ts` 先把那次节点运行改成 `interrupted`，再修它占着的会话租约；第二步抛错时，这次运行已经不在名单里，
+   下一轮不再看它：任务仍显示运行中，租约一直占着，要到守护进程重启。次序不能倒过来：修租约只认已经结束的运行。
+   **待办**：两步放进一个事务；或者每一轮另找一遍“运行已经结束、租约还占着”的。
+3. **开发记录保留期清理每次只看最早结束的 200 个使命**（`packages/backend/src/modules/development-automation/infrastructure/retentionSweeper.ts` 的 `RETENTION_SWEEP_MISSION_LIMIT`）。清过的也一直排在这 200 个里，结束的使命超过 200 个以后，后来的再也轮不到，它们的尝试记录一直不删。
+   **待办**：只取还有东西可清的。
+4. **托管部署：一直收不进来的平台事件多到 160 个左右时，新的事件轮不到。** 每秒一轮，取到期的 32 个，最早的在前，失败的 5 秒后又到期（`packages/backend/src/modules/integration/infrastructure/crewstation/eventInbox.ts` 的 `due` 与 `RETRY_DELAY_MS`）。
+   **待办**：失败次数多的隔得久一些再试，或者没试过的先来。

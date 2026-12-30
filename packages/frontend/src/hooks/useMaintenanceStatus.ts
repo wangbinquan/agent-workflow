@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { MaintenanceStatusSchema } from '@agent-workflow/shared'
+import { ReadMaintenanceStatusSchema } from '@agent-workflow/shared'
 import { api } from '@/api/client'
 
 export const MAINTENANCE_STATUS_QUERY_KEY = ['maintenance', 'status'] as const
@@ -9,7 +9,7 @@ export function useMaintenanceStatus() {
   return useQuery({
     queryKey: MAINTENANCE_STATUS_QUERY_KEY,
     queryFn: async ({ signal }) =>
-      MaintenanceStatusSchema.parse(
+      ReadMaintenanceStatusSchema.parse(
         await api.get<unknown>('/api/maintenance/status', undefined, signal),
       ),
     refetchInterval: 5_000,

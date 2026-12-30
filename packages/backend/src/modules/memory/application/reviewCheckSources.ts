@@ -1,4 +1,8 @@
-import { MemoryCreateRequestSchema, ReviewCheckDraftFieldsSchema } from '@agent-workflow/shared'
+import {
+  cleanTextValues,
+  MemoryCreateRequestSchema,
+  ReviewCheckDraftFieldsSchema,
+} from '@agent-workflow/shared'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { ForbiddenError, ValidationError } from '@/platform/errors/domainErrors'
 import type { ArchivedReviewQueries } from '@/modules/collaboration/public/queries'
@@ -117,7 +121,9 @@ export function createCheckSources(
           throw new Error('review-suggestion-failed')
         const raw = result.eventText
         const fields = ReviewCheckDraftFieldsSchema.parse(
-          JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)),
+          cleanTextValues(
+            JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)) as unknown,
+          ),
         )
         if (!Object.keys(fields).length) throw new Error('review-empty-draft')
         return fields

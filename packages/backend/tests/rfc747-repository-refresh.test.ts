@@ -70,8 +70,8 @@ describeEachProvider('RFC-747: a repository that cannot be refreshed', (harness)
   afterEach(() => removeTempDirSync(root))
 
   function platform() {
-    let hour = 0
-    const now = () => START + hour * HOUR
+    let at = START
+    const now = () => at
     const store = composeRepositoryWorkspaceStore(
       harness.db,
       composeRepositoryWorkspacePorts(harness.db),
@@ -86,9 +86,10 @@ describeEachProvider('RFC-747: a repository that cannot be refreshed', (harness)
       rounds,
       failing: () => outcomes.failing(),
       counted: () => outcomes.failing().map(({ piece, failures }) => [piece, failures]),
+      pass: (ms: number) => void (at += ms),
       /** The job wakes up once an hour. */
-      async roundAt(next: number) {
-        hour = next
+      async roundAt(hour: number) {
+        at = START + hour * HOUR
         await refreshDueRepos(store, REFRESHED, rounds, { now, appHome })
       },
       /** A repository somebody used today, which the job refreshed last at `refreshedAt`. */
@@ -137,6 +138,31 @@ describeEachProvider('RFC-747: a repository that cannot be refreshed', (harness)
     expect(await inBetween.wasRefreshed()).toBe(true)
     expect(await alongside.wasRefreshed()).toBe(true)
   }, 120_000)
+
+  // A sweep takes the repositories one after the other. It used to note the time of the refresh for all of them at its end,
+  // and what somebody had done by hand meanwhile looked older than that (gate, small finding 16).
+  test('it is no longer listed when it was refreshed by hand while the others still had their turn', async () => {
+    const { store, appHome, now, pass, repository, roundAt, counted } = platform()
+    const repositories = [await repository('one'), await repository('other')]
+    for (const { passwordExpires } of repositories) passwordExpires()
+    const asked: string[] = []
+    const find = store.findCachedRepoById.bind(store)
+    store.findCachedRepoById = async (id) => {
+      asked.push(id)
+      if (asked.length === 2) {
+        clearAllGitHttpBasicAuth()
+        pass(HOUR / 4)
+        await refreshCachedRepo({ store, appHome, now }, asked[0]!)
+        pass(HOUR / 4)
+      }
+      return await find(id)
+    }
+    await roundAt(0)
+    const first = repositories.find(({ id }) => id === asked[0])!
+    expect(counted()).toEqual([[first.url, 1]])
+    await roundAt(1)
+    expect(counted()).toEqual([])
+  }, 60_000)
 
   // Until then nothing took it from the list but its own next refresh, which none of the three has.
   test.each([

@@ -1,6 +1,7 @@
 // RFC-747: a webhook that arrives during a database change waits in a file and is received afterwards. One that cannot be
 // received five times in a row is set aside, and nothing tries it again: a line in the log was all that was left of it.
-// It is listed now for as long as its file lies there, by a daemon that started later too.
+// It is listed now for as long as its file lies there, by a daemon that started later too, and by the name of that file:
+// whoever has to move one of several back must know which.
 //
 // Real files in a home of their own; only the endpoint and the recording of a delivery are stood in for.
 import type { FailingJobKey } from '@agent-workflow/shared'
@@ -8,10 +9,10 @@ import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { WEBHOOK_SPOOL_QUARANTINE_AFTER } from '@agent-workflow/shared'
 import {
   createWebhookSpoolReplay,
   runWebhookSpoolReplayRound,
-  WEBHOOK_SPOOL_QUARANTINE_AFTER,
   type WebhookSpoolReplayDependencies,
 } from '@/modules/integration/application/webhookSpoolReplay'
 import {
@@ -36,8 +37,8 @@ afterEach(() => removeTempDirSync(home))
 const waiting = () => join(home, WEBHOOK_SPOOL_DIRECTORY)
 const setAside = () => join(waiting(), WEBHOOK_SPOOL_FAILED_DIRECTORY)
 const FIRST = Date.UTC(2026, 11, 27, 8)
-/** As the card calls a delivery: the name an administrator gave its endpoint, and when it arrived. */
-const named = (index: number) => `shop, ${new Date(FIRST + index * 60_000).toISOString()}`
+/** As the card calls a delivery: the name an administrator gave its endpoint, and the file it waits in. */
+const named = (id: string, endpoint = 'shop') => `${endpoint}, ${id}.json`
 
 /** What a daemon does with the deliveries in this home from its start on. */
 function daemon(receive: (arrival: number) => 'accepted' | 'rate-limited' | Error) {
@@ -89,9 +90,11 @@ test('the delivery that cannot be received is counted, the ones behind it are no
   const { arrives, round, received, listed } = daemon((arrival) =>
     arrival === 1 ? new Error('database unavailable') : 'accepted',
   )
-  for (const arrival of [0, 1, 2]) await arrives(arrival)
+  await arrives(0)
+  const piece = named(await arrives(1))
+  await arrives(2)
   const failing = (failures: number) => [
-    { job: 'webhook-spool-replay', piece: named(1), failures, why: 'database unavailable' },
+    { job: 'webhook-spool-replay', piece, failures, why: 'database unavailable' },
   ]
   for (let pass = 1; pass < WEBHOOK_SPOOL_QUARANTINE_AFTER; pass += 1) {
     await round()
@@ -111,7 +114,10 @@ test('the delivery that cannot be received is counted, the ones behind it are no
 
 test('a daemon that starts later lists what was set aside, until its file is moved back and received, or deleted', async () => {
   const before = daemon(() => 'rate-limited')
-  const ids = [await before.arrives(0), await before.arrives(1, 'endpoint-that-was-deleted')]
+  const ids = [
+    await before.arrives(0),
+    await before.arrives(1, 'endpoint-that-was-deleted'),
+  ] as const
   for (let pass = 0; pass < 2 * WEBHOOK_SPOOL_QUARANTINE_AFTER; pass += 1) await before.round()
   expect(readdirSync(setAside()).sort()).toEqual(ids.map((id) => `${id}.json`))
   expect(new Set(before.listed().map(({ why }) => why))).toEqual(
@@ -120,7 +126,7 @@ test('a daemon that starts later lists what was set aside, until its file is mov
 
   const after = daemon(() => 'accepted')
   await after.round()
-  const [first, second] = [named(0), named(1).replace('shop', 'endpoint-that-was-deleted')]
+  const [first, second] = [named(ids[0]), named(ids[1], 'endpoint-that-was-deleted')]
   expect(
     after
       .listed()
@@ -151,7 +157,7 @@ test('a file that holds no delivery is listed by its name', async () => {
   expect(listed()).toEqual([
     {
       job: 'webhook-spool-replay',
-      piece: id,
+      piece: `${id}.json`,
       failures: 1,
       why: 'the file cannot be read as a webhook delivery',
     },

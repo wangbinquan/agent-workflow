@@ -1032,7 +1032,7 @@ test('REPO-05 刷新失败的五种原因在界面上各说各的：抓取失败
   expect(
     fetchText,
     '抓取失败没有把 git 的原话带出来 ⇒ 「404 / 权限 / DNS」三种截然不同的成因在界面上同形',
-  ).toContain('git output')
+  ).toContain('Command output')
 
   // 2) 目录损坏 —— 与抓取失败必须**不同**，且处方是「删掉重克隆」
   const corruptText = await refreshAndRead(corruptMirror, 'corrupted.git')

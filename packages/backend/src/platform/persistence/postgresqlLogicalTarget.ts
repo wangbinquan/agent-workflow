@@ -30,7 +30,12 @@ import {
   verifyPostgresqlLogicalTargetBusinessInvariants,
   verifyPostgresqlLogicalTargetIdentitySequences,
 } from './postgresqlLogicalTargetInvariants'
-import { storedTexts, unstorableColumns, type UnstorableTextRow } from './unstorableText'
+import {
+  storedTexts,
+  takesUnstorableText,
+  unstorableColumns,
+  type UnstorableTextRow,
+} from './unstorableText'
 export class PostgresqlLogicalTargetError extends Error {
   /** RFC-746: the row whose text PostgreSQL refused. */
   readonly details: UnstorableTextRow | undefined
@@ -227,7 +232,7 @@ export async function openPostgresqlLogicalTarget(input: {
   const refusedText = (
     table: LogicalTableContract,
     batch: LogicalTableChunk['payload']['rows'],
-    cause: unknown,
+    cause?: unknown,
   ): PostgresqlLogicalTargetError | null => {
     const texts = storedTexts(table)
     for (const row of batch) {
@@ -244,6 +249,8 @@ export async function openPostgresqlLogicalTarget(input: {
     return null
   }
   const insertRows = async (table: LogicalTableContract, chunk: LogicalTableChunk) => {
+    const silently = takesUnstorableText(table) ? refusedText(table, chunk.payload.rows) : null
+    if (silently !== null) throw silently
     for (const batch of batches(chunk.payload.rows, table.columns.length)) {
       const parameters: unknown[] = []
       const values = batch.map((row) => {

@@ -42,7 +42,7 @@ export const DAEMON_JOB_OUTCOMES = {
   'committed-event-dispatcher': 'rounds',
   'memory-distill': 'rounds',
   'digital-employee-os': 'rounds',
-  'event-center': 'rounds',
+  'event-center': 'rounds-and-pieces',
   'webhook-spool-replay': 'rounds-and-pieces',
   'fusion-reconcile': 'rounds-and-pieces',
   'resource-limits': 'rounds-and-pieces',

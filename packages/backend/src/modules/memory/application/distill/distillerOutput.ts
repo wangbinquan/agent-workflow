@@ -8,7 +8,7 @@
 // 输入是**已规范化的 assistant 文本**（`runSystemAgent` 的 `eventText`），不是 stdout：
 // 逐行 `driver.parseEvent` 的规范化只有 pump 一个 owner，这里不再做第二遍。
 
-import { extractLastEnvelope, parseEnvelope } from '@agent-workflow/shared'
+import { cleanTextValues, extractLastEnvelope, parseEnvelope } from '@agent-workflow/shared'
 
 export interface RawCandidate {
   scopeType: 'agent' | 'workflow' | 'repo' | 'global'
@@ -71,7 +71,8 @@ export function parseDistillerCandidates(
   const body = (parsed.ports.get('candidates') ?? '').trim()
   let json: unknown
   try {
-    json = JSON.parse(body)
+    // RFC-746 D: the tags are kept as JSON, and the page sends them back when the candidate is edited.
+    json = cleanTextValues(JSON.parse(body) as unknown)
   } catch (err) {
     return {
       ok: false,

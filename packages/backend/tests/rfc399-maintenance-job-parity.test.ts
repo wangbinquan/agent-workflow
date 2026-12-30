@@ -368,6 +368,13 @@ test('the piece an owner could not do reaches the result, and the counters stay 
     queuedSessionIds: [],
   })
   commands.atomicApply.converge = async () => ({ failed: 1, rolledForward: 0, failure })
+  const swept = {
+    missionsScanned: 2,
+    prunedAttempts: 1,
+    markedBundleRefs: 1,
+    expiredBundleRefsPending: 0,
+  }
+  commands.developmentAutomation.sweepRetention = async () => ({ ...swept, failure })
   const hosted: MaintenanceOwnerCommands = {
     ...commands,
     pluginGenerationGc: {
@@ -398,6 +405,7 @@ test('the piece an owner could not do reaches the result, and the counters stay 
       { failed: 1, rolledForward: 0, queuedWorkingSets: 0, orphanedTurns: 0 },
     ],
     ['pluginGenerationGc', {}, { removed: 1 }],
+    ['developmentRetentionSweep', {}, swept],
     ['hostedObjectRecovery', {}, hostedObjectReceipt({ failures: 1 })],
   ] as const)
     expect(await run(hosted, job, payload, cursor)).toMatchObject({ counters, failure })

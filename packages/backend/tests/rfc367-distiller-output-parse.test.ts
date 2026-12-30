@@ -40,6 +40,19 @@ describe('RFC-367 — well-formed output', () => {
     expect(r.candidates[0]!.title).toContain('[category:invariant]')
   })
 
+  test('RFC-746: a NUL in a candidate is replaced where it is parsed, in its tags too', () => {
+    // The tags are kept as JSON, and the page sends them back when somebody edits the candidate.
+    const candidate = { ...CANDIDATE, title: 'a\0b', newTags: ['a\0b'] }
+    const r = parseDistillerCandidates(
+      `<workflow-output nonce="N1"><port name="candidates">${JSON.stringify({ candidates: [candidate] })}</port></workflow-output>`,
+      'N1',
+    )
+    expect(r).toMatchObject({
+      ok: true,
+      candidates: [{ title: 'a\ufffdb', newTags: ['a\ufffdb'] }],
+    })
+  })
+
   test('an empty array is SUCCESS, not a protocol failure', () => {
     // "nothing worth distilling" is a legitimate answer. Conflating it with a
     // format failure would just trade one silent mode for a noisy wrong one.

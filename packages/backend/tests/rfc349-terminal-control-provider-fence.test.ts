@@ -55,6 +55,7 @@ function idlePersistence(
     finishAttempt: async () => {},
     recordReceipts: async () => {},
     listReleaseOutcomes: async () => [],
+    failedMergeRequests: async () => new Map(),
     reconcileStaleOnBoot: async () => 0,
     ...overrides,
   } as unknown as MrTerminalEffectPersistencePort

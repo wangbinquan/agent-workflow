@@ -131,6 +131,14 @@ describe('a memory in use, in the scope of the candidate', () => {
   })
 })
 
+test('long texts can be scrolled with the keyboard: the body of the dialog takes the focus', async () => {
+  serveMemories([EXISTING, CANDIDATE])
+  openDialog()
+
+  const text = await existingSide().findByText('The text of today')
+  expect(text.closest('.dialog__body')?.getAttribute('tabindex')).toBe('0')
+})
+
 describe('what stands in the way of replacing the existing memory is said, and rejecting stays possible', () => {
   test.each([
     {
@@ -138,14 +146,14 @@ describe('what stands in the way of replacing the existing memory is said, and r
       existing: { scopeType: 'global', scopeId: null },
       english:
         'The two memories are in different scopes. Move the candidate first (Edit), or approve it as a separate memory.',
-      chinese: '两条记忆的范围不同。先在“编辑”里移动候选，或把它单独批准。',
+      chinese: '两条记忆的作用域不同。先在“编辑”里移动候选，或把它单独批准。',
     },
     {
       name: 'it belongs to another agent',
       existing: { scopeId: 'agent-2' },
       english:
         'The two memories are in different scopes. Move the candidate first (Edit), or approve it as a separate memory.',
-      chinese: '两条记忆的范围不同。先在“编辑”里移动候选，或把它单独批准。',
+      chinese: '两条记忆的作用域不同。先在“编辑”里移动候选，或把它单独批准。',
     },
     {
       name: 'it is archived',
@@ -270,6 +278,21 @@ describe('a memory that another one has replaced', () => {
     )
   })
 
+  test('a refusal does not stay above the comparison with the replacement', async () => {
+    const server = serveMemories([EXISTING, NEWER, CANDIDATE])
+    openDialog()
+    await waitFor(() => expect(replaceButton().disabled).toBe(false))
+    server.memories.set('mem_existing', REPLACED)
+    server.refusal = { status: 409, code: 'supersede-target-not-approved' }
+    fireEvent.click(replaceButton())
+    expect(await screen.findByTestId('memory-compare-error')).toBeTruthy()
+
+    fireEvent.click(await screen.findByTestId('memory-compare-with-replacement'))
+    expect(await existingSide().findByText('The text that took its place')).toBeTruthy()
+    expect(screen.queryByTestId('memory-compare-error')).toBeNull()
+    expect(replaceButton().disabled).toBe(false)
+  })
+
   test('the candidate is not offered as its own replacement', async () => {
     // Somebody else approved it in place of the old one; the queue here has not heard of it yet.
     serveMemories([{ ...REPLACED, supersededById: 'mem_candidate' }, CANDIDATE])
@@ -300,7 +323,7 @@ describe('a refusal by the server', () => {
       code: 'supersede-scope-mismatch',
       english:
         'The candidate and the existing memory are in different scopes. Move the candidate first, or approve it as a separate memory.',
-      chinese: '候选与已有记忆的范围不同。先移动候选，或单独批准。',
+      chinese: '候选与已有记忆的作用域不同。先移动候选，或单独批准。',
     },
     {
       status: 409,
@@ -419,6 +442,21 @@ describe('whose the two memories are', () => {
 
     expect(await existingSide().findByText('auditor · #AAAAAA')).toBeTruthy()
     expect(candidateSide().getByText('auditor · #BBBBBB')).toBeTruthy()
+  })
+
+  test('until the names are here there is no name, and no id in its place', async () => {
+    const server = serveMemories([EXISTING, CANDIDATE])
+    server.agents = [{ id: 'agent-1', name: 'auditor', ownerUserId: null }]
+    let answer!: () => void
+    server.beforeNames = new Promise((resolve) => {
+      answer = resolve
+    })
+    openDialog()
+
+    expect(await existingSide().findByText('The text of today')).toBeTruthy()
+    expect(existingSide().getByText('Agent').nextElementSibling?.textContent).toBe('Approved')
+    answer()
+    expect(await existingSide().findByText('auditor')).toBeTruthy()
   })
 
   test('an agent that is not in the list is named by its id', async () => {

@@ -10,6 +10,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { createPat } from './helpers/auth/patStore'
 import { createSession } from './helpers/auth/sessionStore'
+import { readTaskFixtures } from './helpers/model'
 import {
   describeEachProviderHttpApplication,
   type ProviderHttpApplicationScope,
@@ -328,7 +329,7 @@ describeEachProviderHttpApplication(
       expect(read.refused).toBe(true)
       expect(read.text).toStartWith("text-nul-character: field 'id' ")
       const search = await callTool(app, pat, 'resource_read', {
-        kind: 'memories',
+        kind: 'memory',
         method: 'list',
         query: { search: 'a\u0000b' },
       })
@@ -353,7 +354,7 @@ describeEachProviderHttpApplication(
           ])
         }
       }
-      expect(await db.select().from(tablesOf(db).tasks)).toEqual([])
+      expect(await readTaskFixtures(db)).toEqual([])
     })
 
     // Half a character is nothing a person could have typed, so it is replaced and not refused. The two lists of a code

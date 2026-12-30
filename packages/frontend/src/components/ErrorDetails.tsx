@@ -150,7 +150,7 @@ export function ErrorDetails({ details, raw, hint }: ErrorDetailsProps): ReactEl
       )
     }
 
-    // ---- git stderr -------------------------------------------------------
+    // ---- what the failed command wrote (git, npm) -------------------------
     if (typeof d.stderr === 'string' && d.stderr.trim() !== '') {
       rows.push(
         <details className="error-details__raw" key="stderr">

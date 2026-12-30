@@ -566,13 +566,13 @@ export async function composeDaemonSession(
     intervalMs: digitalEmployeeOsIntervalMs,
     outcomes: jobOutcomes,
     runImmediately: true,
-    async run() {
-      await runEventCenterCycle({
+    run: (_lifecycle, _signal, notReceived) =>
+      runEventCenterCycle({
         worker: runtime.eventCenter.worker,
         sources: runtime.eventSources,
+        notReceived,
         log: input.log,
-      })
-    },
+      }),
     onError: logsFailure(input.log, 'warn', 'event center cycle failed'),
   })
   // RFC-712 (design §2.4): replay the host-level webhook spool through this application's ingress. Each pass runs

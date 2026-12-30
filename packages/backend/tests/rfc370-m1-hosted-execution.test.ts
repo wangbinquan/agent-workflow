@@ -35,6 +35,7 @@ import {
   type HostedExecutionSink,
 } from '@/modules/task-execution/infrastructure/crewstation/execution'
 import { createHostedExecutionSettler } from '@/modules/task-execution/infrastructure/crewstation/executionSettler'
+import { createBackgroundJobOutcomes, jobOutcomeReporter } from '@/platform/background/jobOutcomes'
 import { describeEachProvider } from './helpers/eachProvider'
 
 const lease = {
@@ -1014,6 +1015,25 @@ describeEachProvider('RFC-370 hosted execution settlement in the background', (h
     expect(observed).toEqual([])
   }
 
+  /** One pass, stopped once it has said `last` and left nothing but `left` unsettled; answers with what it said (RFC-747). */
+  const passesOf = (f: Awaited<ReturnType<typeof setup>>) => {
+    const rounds = recordRounds()
+    return async (last: string, left: readonly string[]): Promise<readonly string[]> => {
+      const before = rounds.reports.length
+      const stop = new AbortController()
+      const running = f.settler.run(stop.signal, rounds)
+      await eventually(
+        async () => ({ said: rounds.reports.slice(before), left: await unsettled(f) }),
+        ({ said, left: still }) => said.includes(last) && still.length === left.length,
+        { what: 'the end of the settlement pass' },
+      )
+      stop.abort(DAEMON_SHUTDOWN_ABORT_REASON)
+      await running
+      expect(await unsettled(f)).toEqual([...left])
+      return rounds.reports.slice(before)
+    }
+  }
+
   test('a pending run keeps its execution for the scheduler; ended runs are cancelled or settled', async () => {
     const f = await setup()
     await f.bind('pending', { nodeRunId: 'pending-run' })
@@ -1202,22 +1222,7 @@ describeEachProvider('RFC-370 hosted execution settlement in the background', (h
       if (broken && executionId === 'two') throw new Error('its result could not be written')
       return await adopt(executionId, ...rest)
     }
-    const rounds = recordRounds()
-    /** One pass, stopped once it has said `last` and left nothing but `left` unsettled. */
-    const pass = async (last: string, left: readonly string[]) => {
-      const before = rounds.reports.length
-      const stop = new AbortController()
-      const running = f.settler.run(stop.signal, rounds)
-      await eventually(
-        async () => ({ said: rounds.reports.slice(before), left: await unsettled(f) }),
-        ({ said, left: still }) => said.includes(last) && still.length === left.length,
-        { what: 'the end of the settlement pass' },
-      )
-      stop.abort(DAEMON_SHUTDOWN_ABORT_REASON)
-      await running
-      expect(await unsettled(f)).toEqual([...left])
-      return rounds.reports.slice(before)
-    }
+    const pass = passesOf(f)
     const failed = 'two failed: its result could not be written'
     expect(await pass(failed, ['two'])).toEqual(['ended, open: one, three, two', failed])
     expect(await pass(failed, ['two'])).toEqual(['ended, open: two', failed])
@@ -1225,5 +1230,111 @@ describeEachProvider('RFC-370 hosted execution settlement in the background', (h
     // It stays open for the pass that settles it, and is gone with the next one.
     expect(await pass('ended, open: two', [])).toEqual(['ended, open: two'])
     expect(await pass('ended', [])).toEqual(['ended'])
+  })
+
+  // Only the start of the daemon said a word about such a record (gate, small finding 13).
+  test('RFC-747: an execution whose record cannot be read is named every pass until it can be', async () => {
+    const f = await setup()
+    for (const id of ['broken', 'good']) {
+      await f.bind(id, {}, 1)
+      f.history(id, [resultOf(id, 'c1')])
+    }
+    const { hostedExecutionBindings } = tablesOf(harness.db)
+    const isBroken = eq(hostedExecutionBindings.executionId, 'broken')
+    const [record] = await harness.db
+      .select({ requestJson: hostedExecutionBindings.requestJson })
+      .from(hostedExecutionBindings)
+      .where(isBroken)
+    const write = async (requestJson: string) =>
+      await harness.db.update(hostedExecutionBindings).set({ requestJson }).where(isBroken)
+    await write('null')
+    const pass = passesOf(f)
+    const failed = 'broken failed: the record of this execution cannot be read'
+    expect(await pass('ended, open: good', ['broken'])).toEqual([failed, 'ended, open: good'])
+    expect(await pass('ended', ['broken'])).toEqual([failed, 'ended'])
+    await write(record!.requestJson)
+    expect(await pass('ended, open: broken', [])).toEqual(['ended, open: broken'])
+    expect(await pass('ended', [])).toEqual(['ended'])
+  })
+
+  // A result can take longer than the time between two passes. Those in between do not try it again, and must not forget it.
+  test('RFC-747: a settlement that is still under way keeps its count', async () => {
+    const f = await setup()
+    await f.bind('slow', {}, 1)
+    f.history('slow', [resultOf('slow', 'c1')])
+    const { adopt, observing } = f.executions
+    let write = (): Promise<void> => Promise.reject(new Error('its result could not be written'))
+    let underWay = false
+    f.executions.observing = (executionId) => underWay || observing(executionId)
+    f.executions.adopt = async (...args) => {
+      underWay = true
+      await write().finally(() => {
+        underWay = false
+      })
+      return await adopt(...args)
+    }
+    const pass = passesOf(f)
+    const failed = 'slow failed: its result could not be written'
+    expect(await pass(failed, ['slow'])).toEqual(['ended, open: slow', failed])
+    const slowly = Promise.withResolvers<void>()
+    write = () => slowly.promise
+    for (const _ of ['it is started', 'it is under way'])
+      expect(await pass('ended, open: slow', ['slow'])).toEqual(['ended, open: slow'])
+    slowly.reject(new Error('its result could not be written'))
+    await eventually(
+      async () => f.logs.length,
+      (lines) => lines === 2,
+      { what: 'the failure of the slow one' },
+    )
+    write = () => Promise.resolve()
+    expect(await pass('ended, open: slow', [])).toEqual(['ended, open: slow'])
+    expect(await pass('ended', [])).toEqual(['ended'])
+  })
+
+  // Eight are settled at a time. The first eight had the places in every pass, so while they failed nobody else had a turn.
+  test('RFC-747: those that fail leave the others their turn, and one without a place keeps its count', async () => {
+    const f = await setup()
+    const failing = Array.from({ length: 17 }, (_, index) => `a${String(index).padStart(2, '0')}`)
+    for (const id of [...failing, 'b']) {
+      await f.bind(id, {}, 1)
+      f.history(id, [resultOf(id, 'c1')])
+    }
+    // Which come first is up to the database; here it is those that fail.
+    const { unsettled: rows } = f.store
+    f.store.unsettled = async () =>
+      [...(await rows())].sort((left, right) => (left.executionId < right.executionId ? -1 : 1))
+    const adopt = f.executions.adopt
+    f.executions.adopt = async (executionId, ...rest) => {
+      if (executionId !== 'b') throw new Error('its result could not be written')
+      return await adopt(executionId, ...rest)
+    }
+    const outcomes = createBackgroundJobOutcomes<'settlement'>({ now: Date.now })
+    /** One pass, stopped once it has left `left` unsettled and so many failures of each counted, a digit for each. */
+    const pass = async (failures: string, left: readonly string[]) => {
+      const stop = new AbortController()
+      const running = f.settler.run(stop.signal, jobOutcomeReporter(outcomes, 'settlement'))
+      const expected = Object.fromEntries(
+        failing
+          .map((id, index) => [id, Number(failures[index])])
+          .filter(([, count]) => count !== 0),
+      )
+      await eventually(
+        async () => ({
+          counted: Object.fromEntries(
+            outcomes.failing().map((entry) => [entry.piece!, entry.failures]),
+          ),
+          left: await unsettled(f),
+        }),
+        (now) => Bun.deepEquals(now, { counted: expected, left: [...left] }),
+        { what: 'the end of the settlement pass' },
+      )
+      stop.abort(DAEMON_SHUTDOWN_ABORT_REASON)
+      await running
+    }
+    await pass('11111111000000000', [...failing, 'b'])
+    await pass('11111111111111110', [...failing, 'b'])
+    // The last two come first now. The seventh and the eighth have waited for two passes, and still count one failure.
+    await pass('22222211111111111', failing)
+    await pass('22222222222222111', failing)
   })
 })

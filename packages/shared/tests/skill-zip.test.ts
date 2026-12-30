@@ -49,9 +49,12 @@ describe('parseSkillZipEntries', () => {
     expect(bar.files.map((f) => f.relPath)).toEqual(['SKILL.md'])
   })
 
+  // The decoder hands folders over without the slash at the end (backend, `skill-zip-decode.test.ts`). Written with it, this
+  // case did not see that the wrapper's own entry stayed behind as one more skill "without files".
   test('shape B: wrapper dir gets peeled, three skills found', () => {
     const entries: ZipEntryRef[] = [
-      dirEntry('pack/'),
+      dirEntry('pack'),
+      dirEntry('pack/skill-a'),
       fileEntry('pack/skill-a/SKILL.md', skillMd('skill-a')),
       fileEntry('pack/skill-b/SKILL.md', skillMd('skill-b')),
       fileEntry('pack/skill-b/data.txt', 'x'),

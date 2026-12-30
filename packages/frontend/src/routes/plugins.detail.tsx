@@ -6,11 +6,12 @@ import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type {
   PluginOperationResource,
-  PluginReinstallResult,
   PluginUpdateCheck,
   PluginUpgradeResult,
 } from '@agent-workflow/shared'
+import { reinstallPluginEndpoint } from '@agent-workflow/shared/api/resourceCatalog'
 import { api, ApiError } from '@/api/client'
+import { callEndpoint } from '@/api/endpoint'
 import { ResourcePackageExportButton } from '@/components/ResourcePackageExportButton'
 import { DetailHeaderActions } from '@/components/DetailHeaderActions'
 import { IntentEntryButton } from '@/components/IntentEntryButton'
@@ -300,8 +301,9 @@ function PluginDetailPage() {
 
   const reinstall = useMutation({
     mutationFn: (variables: OperationVariables & { previousVersion: string | null }) =>
-      api.post<PluginReinstallResult>(`/api/plugins/${encodeURIComponent(id)}/reinstall`, {
-        expectedConfigHash: variables.expectedHash,
+      callEndpoint(reinstallPluginEndpoint, {
+        params: { id },
+        body: { expectedConfigHash: variables.expectedHash },
       }),
     onSuccess: (receipt, variables) => {
       if (!acceptResource(receipt, variables)) return

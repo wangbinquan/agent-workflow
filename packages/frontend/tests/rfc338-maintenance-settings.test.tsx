@@ -3,7 +3,9 @@
 // every input rule beside its field and never require daemon-log inspection.
 //
 // RFC-747: the backlog holds only what waits, so it no longer says "or failed" (what keeps failing has a card of its own,
-// `rfc747-failing-jobs-card.test.tsx`).
+// `rfc747-failing-jobs-card.test.tsx`). That card writes its times in the browser's zone, this one in the schedule's: where
+// the two differ, a time that does not say its zone looks like another run. And the page stays open while the daemon is
+// replaced: one job that it does not know, or one waiting run it cannot read, must not cost it the whole status.
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -21,6 +23,7 @@ import { DEFAULT_CONFIG, type MaintenanceStatus } from '@agent-workflow/shared'
 import { GcTab } from '../src/routes/settings'
 import i18n from '../src/i18n'
 import { setBaseUrl, setToken } from '../src/stores/auth'
+import { browserIn } from './helpers/browserTimezone'
 
 function wrap(qc: QueryClient) {
   return function Wrapped({ children }: { children: React.ReactNode }) {
@@ -53,10 +56,12 @@ const READY_STATUS: MaintenanceStatus = {
   backlog: [],
 }
 
-let status: MaintenanceStatus = READY_STATUS
+/** What the daemon answers: `MaintenanceStatus`, or what one of another version makes of it. */
+let status: object = READY_STATUS
 let configPuts: Array<Record<string, unknown>> = []
 
 beforeEach(async () => {
+  browserIn('UTC')
   status = READY_STATUS
   configPuts = []
   await i18n.changeLanguage('en-US')
@@ -187,5 +192,54 @@ describe('RFC-338 maintenance Settings card', () => {
     expect(screen.getByText('worker exited')).toBeTruthy()
     expect(screen.getByText('disk unavailable')).toBeTruthy()
     expect(screen.getByText(/\(UTC\)/)).toBeTruthy()
+  })
+
+  test.each([
+    { browser: 'UTC', zone: '' },
+    { browser: 'Asia/Tokyo', zone: ' (UTC)' },
+  ])(
+    'RFC-747: a run says whose time it is when the browser is in another zone: $browser',
+    async ({ browser, zone }) => {
+      browserIn(browser)
+      const run = { runId: 'run', job: 'taskArchive', counters: {} }
+      status = {
+        ...READY_STATUS,
+        schedule: { kind: 'daily', at: '03:00', timezone: 'UTC' },
+        nextRunAt: Date.UTC(2026, 7, 29, 3, 0),
+        active: { ...run, cycleKey: null, startedAt: Date.UTC(2026, 7, 28, 3, 0) },
+        last: { ...run, outcome: 'succeeded', finishedAt: Date.UTC(2026, 7, 27, 3, 0) },
+      }
+      renderGc()
+      const said = async (testId: string) =>
+        (await screen.findByTestId(testId)).textContent!.replaceAll('\u202f', ' ')
+      expect(await said('maintenance-active-job')).toBe(
+        `Settled-task archive · started Aug 28, 2026, 3:00 AM${zone}`,
+      )
+      expect(await said('maintenance-last-run')).toBe(
+        `Settled-task archive · Succeeded · Aug 27, 2026, 3:00 AM${zone}`,
+      )
+    },
+  )
+
+  test('RFC-747: a job the page does not know goes by its key; a waiting run it cannot read is left out', async () => {
+    const run = { runId: 'run', job: 'moonPhaseGc', counters: {} }
+    status = {
+      ...READY_STATUS,
+      active: { ...run, cycleKey: null, startedAt: 1 },
+      last: { ...run, outcome: 'succeeded', finishedAt: 1 },
+      backlog: [
+        { runId: 'waiting', job: 'taskArchive', state: 'pending', since: 1 },
+        // As a daemon before RFC-747 sent it.
+        { runId: 'failed', job: 'worktreeGc', state: 'failed', since: 1 },
+        { runId: 'newer', job: 'moonPhaseGc', state: 'deferred', since: 1 },
+      ],
+    }
+    renderGc()
+    expect((await screen.findByTestId('maintenance-active-job')).textContent).toContain(
+      'moonPhaseGc',
+    )
+    expect(screen.getByTestId('maintenance-last-run').textContent).toContain('moonPhaseGc')
+    expect(screen.getByTestId('maintenance-backlog').textContent).toContain('2 waiting')
+    expect(screen.getByText('Settled-task archive · moonPhaseGc')).toBeTruthy()
   })
 })

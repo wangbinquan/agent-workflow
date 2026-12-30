@@ -8,8 +8,10 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { CrewStationMutationFence } from '@/platform/crewstation/mutationFence'
 import {
   createCrewStationEventIngress,
+  type CrewStationEventPass,
   type CrewStationEventPublisher,
 } from '../application/crewStationEventIngress'
+import { tellUnreceived } from '../application/unreceivedDeliveries'
 import { mountCrewStationEventRoutes } from '../inbound/http/crewstationEvents'
 import { createCrewStationEventInbox } from '../infrastructure/crewstation/eventInbox'
 import {
@@ -22,7 +24,7 @@ export interface CrewStationEventIngress {
   /** Mount `POST /integrations/crewstation/events` among the public routes (before authentication). */
   mount(app: Hono): void
   /** Admit and publish the due frozen targets; the hosted event-center loop runs it. */
-  runPending(publisher: CrewStationEventPublisher): Promise<number>
+  runPending(publisher: CrewStationEventPublisher): Promise<CrewStationEventPass>
 }
 
 export function composeCrewStationEventIngress(input: {
@@ -55,12 +57,24 @@ export function composeCrewStationEventIngress(input: {
  * RFC-739: what the event center empties before each of its cycles. A hosted deployment's events arrive only through the
  * platform and wait in the inbox; a standalone deployment (`null`) has nothing to empty. The ingress is one per process, the
  * publisher one per application, so they are joined where the application is composed.
+ *
+ * RFC-747: `notReceived` hears of every event that could not be taken in; the ones in `open` wait for their next try.
  */
 export function createCrewStationEventSources(
   ingress: CrewStationEventIngress | null,
   publisher: CrewStationEventPublisher,
-): readonly { drain(): Promise<unknown> }[] {
-  return ingress === null ? [] : [{ drain: () => ingress.runPending(publisher) }]
+): readonly {
+  drain(
+    notReceived: (event: string, error: unknown) => void,
+  ): Promise<{ readonly open: readonly string[] }>
+}[] {
+  if (ingress === null) return []
+  return [
+    {
+      drain: async (notReceived) =>
+        tellUnreceived(await ingress.runPending(publisher), notReceived),
+    },
+  ]
 }
 
 export { readCrewStationEventSources } from '../infrastructure/crewstation/eventContract'

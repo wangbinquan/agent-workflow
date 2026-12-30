@@ -255,10 +255,42 @@ const ALLOWANCES: readonly Allowance[] = [
     why: 'synthesizes the `--- /dev/null` header of a unified diff — diff-format text, never opened as a device',
   },
 
+  // RFC-746 E: the names of the files of a skill are one grammar on every platform. `normalizeSkillFilePath` turns `\` into
+  // `/` before any of these looks at them, and a name becomes a host path only by joining it to the folder of the skill.
+  {
+    rule: 'posix-path-prefix',
+    file: 'modules/resource-catalog/domain/skills/skillFiles.ts',
+    match: '`${directory}/`',
+    count: 1,
+    why: 'both operands are names of skill files, `/`-separated on every platform, never host paths',
+  },
+  {
+    rule: 'posix-dirname',
+    file: 'modules/resource-catalog/infrastructure/local/fileSkillTree.ts',
+    match: "lastIndexOf('/')",
+    count: 1,
+    why: 'walks up the name of a skill file, `/`-separated on every platform; each folder is joined to the root before the disk is asked',
+  },
+  {
+    rule: 'posix-path-prefix',
+    file: 'modules/resource-catalog/application/skills/skillZipCommit.ts',
+    match: '`${skill}/`',
+    count: 1,
+    why: 'operands are the path an import error names and the folder of a skill in the archive, both `/`-separated names of the archive',
+  },
+  {
+    rule: 'posix-path-prefix',
+    file: 'modules/resource-catalog/domain/zipArchive.ts',
+    match: '`${path}/`',
+    count: 1,
+    why: 'the key of a folder entry of a zip archive, `/`-separated by the format',
+  },
+
   // --- pending migration (must only shrink) ----------------------------------
   {
     rule: 'posix-file-identity',
-    file: 'modules/resource-catalog/infrastructure/local/fileSkillLiveFiles.ts',
+    // RFC-746 E moved the comparison here unchanged, out of fileSkillLiveFiles.ts.
+    file: 'modules/resource-catalog/infrastructure/local/fileSkillTree.ts',
     match: '.dev === ',
     count: 1,
     why: 'NOT a verified-store fence — it detects case-folding collisions in skill dirs. Failing closed here would break skill management on Windows outright, so it needs a non-fail-closed identity notion (own design question)',
@@ -266,7 +298,7 @@ const ALLOWANCES: readonly Allowance[] = [
   },
   {
     rule: 'posix-file-identity',
-    file: 'modules/resource-catalog/infrastructure/local/fileSkillLiveFiles.ts',
+    file: 'modules/resource-catalog/infrastructure/local/fileSkillTree.ts',
     match: '.ino === ',
     count: 1,
     why: 'NOT a verified-store fence — it detects case-folding collisions in skill dirs. Failing closed here would break skill management on Windows outright, so it needs a non-fail-closed identity notion (own design question)',

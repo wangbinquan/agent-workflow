@@ -149,7 +149,8 @@ describe('RFC-349 concrete daemon provider runtime session', () => {
     events.length = 0
     await session.pause(lifecycle)
     await session.pause(lifecycle)
-    // The counting ends before anything stops: what the stop cuts short did not fail.
+    // The counting ends before anything stops: what the stop cuts short did not fail. A second pause stops nothing; it
+    // only says once more that nothing counts, and that is so already.
     expect(events).toEqual([
       'jobs:count-no-more',
       'admission:writer:close',
@@ -158,6 +159,7 @@ describe('RFC-349 concrete daemon provider runtime session', () => {
       'stop:runtime-1',
       'drain:background-1',
       'drain:runtime-1',
+      'jobs:count-no-more',
     ])
 
     events.length = 0

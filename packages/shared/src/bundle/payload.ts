@@ -16,6 +16,7 @@
 
 import { z } from 'zod'
 import { utf16MaxLength } from '../schemas/utf16Length'
+import { SKILL_FILE_PATH_LIMITS } from '../skill-path'
 import {
   AgentInputPortsSchema,
   AgentOutputKindsMapSchema,
@@ -197,6 +198,10 @@ export type BundleAgentPayload = z.infer<typeof BundleAgentPayloadSchema>
 
 // --- skill ---
 
+const SKILL_FILE_PATH_MAX = SKILL_FILE_PATH_LIMITS.pathBytes
+/** 前面那一截最长是 `skills/` + 64 字符的 slug + `/files/`。 */
+const SKILL_FILE_REF_MAX = SKILL_FILE_PATH_MAX + 'skills/'.length + 64 + '/files/'.length
+
 /** 技能文件是任意字节（含二进制），因此走**外部载体引用**而不是内联。 */
 export const BundleSkillFileSchema = z
   .object({
@@ -207,13 +212,16 @@ export const BundleSkillFileSchema = z
     path: z
       .string()
       .min(1)
-      .check(utf16MaxLength(1024))
+      .check(utf16MaxLength(SKILL_FILE_PATH_MAX))
       .refine((p) => !p.startsWith('/') && !p.split('/').includes('..'), {
         error: ({ input }) =>
           `skill file path ${JSON.stringify(input)} must be relative and must not traverse`,
       }),
-    /** 载体引用：包内 zip 路径 / intent 的内联句柄。由 provider 的 readSkillFile 解。 */
-    ref: z.string().min(1).check(utf16MaxLength(1024)),
+    /**
+     * 载体引用：包内 zip 路径 / intent 的内联句柄。由 provider 的 readSkillFile 解。包里是 `skills/<slug>/files/<path>`，
+     * 比 `path` 多出前面那一截；两者同一个上限时，一条规则收得下的长路径会让整个技能导不出来。
+     */
+    ref: z.string().min(1).check(utf16MaxLength(SKILL_FILE_REF_MAX)),
   })
   .strict()
 

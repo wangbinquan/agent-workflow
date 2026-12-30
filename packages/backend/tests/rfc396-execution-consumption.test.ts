@@ -2,6 +2,7 @@ import { fixtureContentStore } from './helpers/model/content'
 // The graph imports committed Task outputs while the native clarify gate is still waiting.
 import { nodeRunFixture, nodeRunOutputFixture, taskFixture } from './helpers/model'
 import { expect, test } from 'bun:test'
+import { findNulTexts } from '@agent-workflow/shared'
 import { createGraphPlatformWorkItems } from '@/modules/development-automation/application/graph-development/platformWorkItems'
 import { graphExecutionContractRegistrations } from '@/modules/development-automation/application/graph-development/toolContracts'
 import { bindCandidateDeliveryParticipant } from '@/modules/source-control/application/repositoryCandidateParticipants'
@@ -119,6 +120,7 @@ describeEachProvider('RFC-396 committed execution consumption', (harness) => {
       result: { document, candidates: [bookingView()] },
     })
     let answered = false
+    let option = '先到先得'
     let activeTaskId = 'task'
     const answerReads: string[] = []
     const queries: CollaborationHumanInputQueries = {
@@ -138,7 +140,7 @@ describeEachProvider('RFC-396 committed execution consumption', (harness) => {
                   {
                     questionId: 'q',
                     selectedOptionIndices: [0],
-                    selectedOptionLabels: ['先到先得'],
+                    selectedOptionLabels: [option],
                     customText: '负责人还不知道',
                     decision: {
                       status: 'provisional',
@@ -212,8 +214,9 @@ describeEachProvider('RFC-396 committed execution consumption', (harness) => {
           projection: { materials: { document: current } },
         })
       },
-      setAnswer() {
+      setAnswer(label = option) {
         answered = true
+        option = label
       },
       setContent(next: string) {
         content = next
@@ -249,6 +252,35 @@ describeEachProvider('RFC-396 committed execution consumption', (harness) => {
       decision: { status: 'provisional', uncertainty: '暂时单地区' },
     })
     expect(f.requests).toHaveLength(0)
+  })
+  // RFC-746: the page sends the whole document back with every change, and nobody can delete a NUL from a source.
+  test('what a model writes into a design comes in without a NUL, and so does an answer that quotes its option', async () => {
+    const f = await fixture()
+    f.setAnswer('先到\0先得')
+    const next = structuredClone(f.document)
+    next.elements[0]!.description = '同一时段\0最多一笔'
+    f.setContent(
+      JSON.stringify({ summary: '设计', result: { document: next, candidates: [bookingView()] } }),
+    )
+    await f.consumption.progress({ roundRef: 'round', executionRef: 'task' })
+    const imported = await f.commands.document(f.document.id)
+    expect(imported.revision).toBe(f.document.revision + 1)
+    expect(imported.elements[0]!.description).toBe('同一时段\ufffd最多一笔')
+    expect(imported.sources.find(({ kind }) => kind === 'clarify')).toMatchObject({
+      originalAnswer: '先到\ufffd先得\n负责人还不知道',
+    })
+    expect(findNulTexts(imported)).toEqual([])
+
+    // The design now quotes the answer, and what it quotes is compared with the answer itself.
+    imported.elements[0]!.description = '采用先到先得'
+    f.setContent(
+      JSON.stringify({
+        summary: '更新',
+        result: { document: imported, candidates: [bookingView()] },
+      }),
+    )
+    await f.consumption.progress({ roundRef: 'round', executionRef: 'task' })
+    expect((await f.commands.document(imported.id)).elements[0]!.description).toBe('采用先到先得')
   })
   test('concurrent human edits leave old committed output as a stale proposal', async () => {
     const f = await fixture(),
@@ -398,7 +430,8 @@ describeEachProvider('RFC-396 committed execution consumption', (harness) => {
         result: {
           traceProposals: [],
           testRefs: [],
-          limitations: ['Concurrent cancellation remains unresolved'],
+          // RFC-746: a model wrote this too.
+          limitations: ['Concurrent\0cancellation remains unresolved'],
           deliveryContent: { commitMessage: 'partial', title: 'partial', description: '' },
         },
       }),
@@ -411,7 +444,7 @@ describeEachProvider('RFC-396 committed execution consumption', (harness) => {
     expect(proposal.document.concerns.at(-1)).toMatchObject({
       priority: 'required',
       disposition: 'open',
-      statement: 'Concurrent cancellation remains unresolved',
+      statement: 'Concurrent\ufffdcancellation remains unresolved',
     })
     expect((await f.commands.document(f.document.id)).revision).toBe(f.document.revision)
   })

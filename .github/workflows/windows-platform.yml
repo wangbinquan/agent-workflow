@@ -478,6 +478,9 @@ on:
       - 'packages/backend/tests/runner-inventory-integration.test.ts'
       - 'packages/backend/tests/e2e-stub-argv-contract.test.ts'
       - 'packages/backend/tests/rfc308-workspace-exclude.test.ts'
+      - 'packages/backend/src/modules/resource-catalog/infrastructure/local/fileSkillTree.ts'
+      - 'packages/shared/src/skill-path.ts'
+      - 'packages/backend/tests/rfc746-skill-names-on-this-disk.test.ts'
       - 'packages/system-mocks/**'
       - 'e2e/harness.ts'
       - 'packages/frontend/tests/e2e-harness.test.ts'
@@ -940,6 +943,9 @@ on:
       - 'packages/backend/tests/runner-inventory-integration.test.ts'
       - 'packages/backend/tests/e2e-stub-argv-contract.test.ts'
       - 'packages/backend/tests/rfc308-workspace-exclude.test.ts'
+      - 'packages/backend/src/modules/resource-catalog/infrastructure/local/fileSkillTree.ts'
+      - 'packages/shared/src/skill-path.ts'
+      - 'packages/backend/tests/rfc746-skill-names-on-this-disk.test.ts'
       - 'packages/system-mocks/**'
       - 'e2e/harness.ts'
       - 'packages/frontend/tests/e2e-harness.test.ts'
@@ -1097,6 +1103,7 @@ jobs:
           packages/backend/tests/memory-distill-scheduler.test.ts
           packages/backend/tests/memory-distiller-source-context.test.ts
           packages/backend/tests/rfc205-git-credential.test.ts
+          packages/backend/tests/rfc746-skill-names-on-this-disk.test.ts
           packages/backend/tests/rfc254-stub-differential.test.ts
           packages/backend/tests/e2e-stub-argv-contract.test.ts
           packages/backend/tests/rfc254-e2e-node-runtime-guard.test.ts

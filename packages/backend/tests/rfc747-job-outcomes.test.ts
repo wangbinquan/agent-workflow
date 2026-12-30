@@ -5,7 +5,8 @@
 // any page. What is counted here is what the settings page lists, so these cases catch the ways to count wrong: a success
 // that clears nothing; a tick on which nothing was due that counts as a success, so that a failing job never shows; a piece
 // of work that was not tried this time forgotten, or one that no longer exists kept for ever; a round that a stop cut short
-// counted as a failure, or left open, so that the first round after the stop is taken for its second half.
+// counted as a failure, or left open, so that the first round after the stop is taken for its second half. And a job that
+// tries every second asks here whether a failure is news: without that it writes the same line every second, or none.
 import { COUNTED_DAEMON_JOB_KEYS } from '@agent-workflow/shared'
 import { DrizzleQueryError } from 'drizzle-orm'
 import { describe, expect, test } from 'bun:test'
@@ -25,6 +26,7 @@ import {
   createBackgroundJobOutcomes,
   createSessionJobOutcomes,
   jobOutcomeReporter,
+  MAX_PIECES_PER_JOB,
   type JobOutcomeReports,
   type JobOutcomes,
 } from '@/platform/background/jobOutcomes'
@@ -104,17 +106,22 @@ describe('RFC-747: the count of one job', () => {
     expect(outcomes.failing()[0]?.reason).toEqual({ code: '40P01', message: 'deadlock detected' })
   })
 
-  test('a reason is cut at 2,000 characters, whoever hands it in', () => {
+  test('a reason is cut after 2,000 characters, whoever hands it in, and one that was cut shows it', () => {
     const { outcomes, backup, refresh } = counted()
-    const message = 'x'.repeat(5_000)
-    backup.failed(new Error(message))
-    refresh.seed({
-      failures: 1,
-      firstFailedAt: 1,
-      lastFailedAt: 1,
-      reason: { code: 'refused', message },
-    })
-    expect(outcomes.failing().map(({ reason }) => reason?.message.length)).toEqual([2_000, 2_000])
+    const reasons = (length: number) => {
+      const message = 'x'.repeat(length)
+      backup.failed(new Error(message))
+      refresh.seed({
+        failures: 1,
+        firstFailedAt: 1,
+        lastFailedAt: 1,
+        reason: { code: 'refused', message },
+      })
+      return outcomes.failing().map(({ reason }) => reason?.message)
+    }
+    const whole = 'x'.repeat(2_000)
+    expect(reasons(2_000)).toEqual([whole, whole])
+    expect(reasons(2_001)).toEqual([`${whole}…`, `${whole}…`])
   })
 
   test('what the records of a job say is where its count goes on from', () => {
@@ -206,23 +213,42 @@ describe('RFC-747: the count of one piece of a job', () => {
     ])
   })
 
-  test('a job keeps 200 pieces, those failing longest; one that recovers makes room for the next', () => {
+  test('the pieces kept are bounded, those failing longest stay; one that recovers makes room for the next', () => {
     const { outcomes, refresh } = counted()
     const round = (pieces: readonly number[]) => {
       for (const piece of pieces) refresh.pieceFailed(`piece ${piece}`, new Error('unreachable'))
       refresh.ended()
     }
-    const all = Array.from({ length: 201 }, (_, index) => index)
+    const all = Array.from({ length: MAX_PIECES_PER_JOB + 1 }, (_, index) => index)
+    const last = `piece ${MAX_PIECES_PER_JOB}`
     round(all)
     const listed = () => new Set(outcomes.failing().map(({ piece }) => piece))
-    expect(listed().size).toBe(200)
-    expect(listed()).not.toContain('piece 200')
+    expect(listed().size).toBe(MAX_PIECES_PER_JOB)
+    expect(listed()).not.toContain(last)
 
     round(all.filter((piece) => piece !== 7))
     round(all.filter((piece) => piece !== 7))
-    expect(listed().size).toBe(200)
+    expect(listed().size).toBe(MAX_PIECES_PER_JOB)
     expect(listed()).not.toContain('piece 7')
-    expect(listed()).toContain('piece 200')
+    expect(listed()).toContain(last)
+  })
+
+  test('the first failure in a row is news, and so is another reason; the same one again is not', () => {
+    const { refresh } = counted()
+    const piece = 'https://git.example/shop.git'
+    const round = (...messages: string[]) => {
+      const news = messages.map((message) => refresh.pieceFailed(piece, new Error(message)))
+      refresh.ended()
+      return news
+    }
+    const down = (ms: number) => `unable to access '${piece}/': no answer after ${ms} ms`
+    expect(round(down(12))).toEqual([true])
+    // The same, whatever the try took; and a second time in one round is told by nobody.
+    expect(round(down(9), 'the disk is full')).toEqual([false, false])
+    expect(round('could not read Username')).toEqual([true])
+    expect(round('could not read Username')).toEqual([false])
+    expect(round()).toEqual([])
+    expect(round('could not read Username')).toEqual([true])
   })
 })
 
@@ -278,7 +304,7 @@ describe('RFC-747: how a polling job reports its rounds', () => {
   test('a round says which pieces are still there although it did not try them', async () => {
     const { outcomes } = counted()
     await runRounds(outcomes, [
-      (pieceFailed) => pieceFailed('bad', new Error('unreachable')),
+      (pieceFailed) => void pieceFailed('bad', new Error('unreachable')),
       () => ({ open: ['bad'] }),
     ])
     expect(outcomes.failing()).toMatchObject([{ piece: 'bad', failures: 1 }])
@@ -458,6 +484,8 @@ describe('RFC-747: the counts and the sessions of the daemon', () => {
     const refresh = jobOutcomeReporter(session, 'refresh')
     refresh.failed(new Error('while the session is being built'))
     refresh.seed({ failures: 9, firstFailedAt: 1, lastFailedAt: 2, reason: null })
+    // Not counted, so not news either: a round that a stop cuts short fails for that reason alone.
+    expect(refresh.pieceFailed('piece', new Error('while the session is being built'))).toBe(false)
     expect(session.failing()).toEqual([])
     session.open()
     refresh.failed(new Error('while it runs'))

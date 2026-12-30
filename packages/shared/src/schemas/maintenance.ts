@@ -89,6 +89,16 @@ export const FailingJobKeySchema = z.enum([
 ])
 export type FailingJobKey = z.infer<typeof FailingJobKeySchema>
 
+const FailureReasonSchema = z.object({
+  code: z.string(),
+  /** At most `FAILURE_MESSAGE_LIMIT` characters; one that was cut has a "…" behind them. */
+  message: z.string(),
+})
+export type FailureReason = z.infer<typeof FailureReasonSchema>
+
+/** A longer reason is cut here; the daemon log has all of it. */
+export const FAILURE_MESSAGE_LIMIT = 2_000
+
 /** One thing that failed the last time it was tried: a whole job, or one piece of its work. */
 export const FailingJobSchema = z.object({
   job: FailingJobKeySchema,
@@ -99,9 +109,18 @@ export const FailingJobSchema = z.object({
   firstFailedAt: z.number().int().nonnegative(),
   lastFailedAt: z.number().int().nonnegative(),
   /** The last failure's reason; `null` when the record it was read from holds none. */
-  reason: z.object({ code: z.string(), message: z.string() }).nullable(),
+  reason: FailureReasonSchema.nullable(),
 })
 export type FailingJob = z.infer<typeof FailingJobSchema>
+
+/** How many more pieces of a job keep failing than the answer lists. */
+export const FailingJobsNotListedSchema = z.object({
+  job: FailingJobKeySchema,
+  /** They fail for the same reason as some that are listed: the `failingRowKey` of those. Absent: for another one. */
+  rowKey: z.string().optional(),
+  count: z.number().int().positive(),
+})
+export type FailingJobsNotListed = z.infer<typeof FailingJobsNotListedSchema>
 
 /** A job that runs every second fails three times in three seconds, so the count alone does not say "keeps failing". */
 export const FAILING_JOB_THRESHOLD = { failures: 3, spanMs: 60_000 } as const
@@ -114,6 +133,64 @@ export function isFailingLongEnough(
     entry.lastFailedAt - entry.firstFailedAt >= FAILING_JOB_THRESHOLD.spanMs
   )
 }
+
+/**
+ * A webhook that could not be received this many times in a row is set aside. The daemon goes on reporting it but no longer
+ * tries it, so from here on its count does not say how often it was tried, and the page must not say so.
+ */
+export const WEBHOOK_SPOOL_QUARANTINE_AFTER = 5
+
+/** An entry whose job may be one this version has no name for (`ReadMaintenanceStatusSchema`). */
+export type FailingEntry = Omit<FailingJob, 'job'> & { readonly job: string }
+
+export const isSetAsideWebhook = ({
+  job,
+  piece,
+  failures,
+}: Pick<FailingEntry, 'job' | 'piece' | 'failures'>): boolean =>
+  job === 'webhook-spool-replay' &&
+  piece !== undefined &&
+  failures >= WEBHOOK_SPOOL_QUARANTINE_AFTER
+
+const ID = /\b[0-9A-HJKMNP-TV-Z]{26}\b/g
+/** The status of an HTTP answer, or any other number. */
+const HTTP_STATUS_OR_NUMBER =
+  /\b(?:HTTP(?:\/[\d.]+)?|error:|status(?: code)?:?) [1-5]\d\d(?!\d)|\d+/gi
+
+/**
+ * A reason without what differs from one piece to the next: the piece's own name (an address also without its `.git`, or
+ * with a `/` behind it), ids, and numbers. A code host that is down gives every repository a text of its own, with its
+ * address and the milliseconds the try took, and there is one reason all the same. The status of an HTTP answer stays:
+ * 403 and 502 are two reasons.
+ */
+export function commonReason({ code, message }: FailureReason, piece?: string): string {
+  const name = (piece ?? '').replace(/\/+$/, '').replace(/\.git$/, '')
+  const withoutName =
+    name === ''
+      ? message
+      : message.replace(
+          new RegExp(
+            `(?<![\\w-])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:\\.git)?/?(?![\\w-])`,
+            'g',
+          ),
+          '…',
+        )
+  return JSON.stringify([
+    code,
+    withoutName
+      .replace(ID, '#')
+      .replace(HTTP_STATUS_OR_NUMBER, (found) => (/^\d/.test(found) ? '#' : found)),
+  ])
+}
+
+/**
+ * Equal for what stands in one row of the settings page: it fails for the same reason. Webhooks that were set aside stand
+ * apart from those still tried, and nothing says that two entries without a reason have the same one.
+ */
+export const failingRowKey = (entry: FailingEntry): string =>
+  entry.reason === null
+    ? JSON.stringify([entry.job, entry.piece ?? null])
+    : `${isSetAsideWebhook(entry) ? 'set aside ' : ''}${commonReason(entry.reason, entry.piece)}`
 
 export const MaintenanceJobClassSchema = z.enum(['cleanup', 'recovery', 'checkpoint'])
 export type MaintenanceJobClass = z.infer<typeof MaintenanceJobClassSchema>
@@ -140,6 +217,29 @@ export const DatabaseRuntimeTelemetrySchema = z.object({
 })
 export type DatabaseRuntimeTelemetry = z.infer<typeof DatabaseRuntimeTelemetrySchema>
 
+const ActiveRunSchema = z.object({
+  runId: z.string(),
+  cycleKey: z.string().nullable(),
+  job: MaintenanceJobKeySchema,
+  startedAt: z.number().int().nonnegative(),
+  counters: MaintenanceCountersSchema,
+})
+const LastRunSchema = z.object({
+  runId: z.string(),
+  job: MaintenanceJobKeySchema,
+  outcome: z.enum(['succeeded', 'failed', 'deferred']),
+  finishedAt: z.number().int().nonnegative(),
+  counters: MaintenanceCountersSchema,
+  errorCode: z.string().optional(),
+  errorMessage: z.string().optional(),
+})
+const WaitingRunSchema = z.object({
+  runId: z.string(),
+  job: MaintenanceJobKeySchema,
+  state: z.enum(['pending', 'deferred']),
+  since: z.number().int().nonnegative(),
+})
+
 export const MaintenanceStatusSchema = z.object({
   version: z.literal(1),
   worker: z.object({
@@ -160,39 +260,40 @@ export const MaintenanceStatusSchema = z.object({
   database: DatabaseRuntimeTelemetrySchema.optional(),
   schedule: MaintenanceScheduleSchema,
   nextRunAt: z.number().int().nonnegative().nullable(),
-  active: z
-    .object({
-      runId: z.string(),
-      cycleKey: z.string().nullable(),
-      job: MaintenanceJobKeySchema,
-      startedAt: z.number().int().nonnegative(),
-      counters: MaintenanceCountersSchema,
-    })
-    .nullable(),
-  last: z
-    .object({
-      runId: z.string(),
-      job: MaintenanceJobKeySchema,
-      outcome: z.enum(['succeeded', 'failed', 'deferred']),
-      finishedAt: z.number().int().nonnegative(),
-      counters: MaintenanceCountersSchema,
-      errorCode: z.string().optional(),
-      errorMessage: z.string().optional(),
-    })
-    .nullable(),
+  active: ActiveRunSchema.nullable(),
+  last: LastRunSchema.nullable(),
   /** Runs that wait; a run that failed is no longer waiting (`failingJobs` lists what keeps failing). */
-  backlog: z.array(
-    z.object({
-      runId: z.string(),
-      job: MaintenanceJobKeySchema,
-      state: z.enum(['pending', 'deferred']),
-      since: z.number().int().nonnegative(),
-    }),
-  ),
+  backlog: z.array(WaitingRunSchema),
   /**
-   * Every background job, or piece of one, that failed the last time it was tried, the longest failing first. No
-   * threshold is applied here (`isFailingLongEnough` is the page's); optional for older embedded callers.
+   * What of the background work failed the last time it was tried, the longest failing first: every job that fails as a
+   * whole, and of the pieces as many as there is room for. No threshold is applied (`isFailingLongEnough` is the
+   * page's), but what keeps failing has the first claim to the room. Optional for older embedded callers.
    */
   failingJobs: z.array(FailingJobSchema).optional(),
+  /** The pieces that keep failing and found no room above. */
+  failingJobsNotListed: z.array(FailingJobsNotListedSchema).optional(),
 })
 export type MaintenanceStatus = z.infer<typeof MaintenanceStatusSchema>
+
+/** The entries that can be read: one from a daemon of another version costs itself, not the whole status. */
+const readable = <Entry extends z.ZodType>(entry: Entry) =>
+  z.array(z.unknown()).transform((all) =>
+    all.flatMap((one) => {
+      const read = entry.safeParse(one)
+      return read.success ? [read.data] : []
+    }),
+  )
+const anyJob = { job: z.string() }
+
+/**
+ * The same status as a page reads it, which stays open while the daemon behind it is replaced. A newer daemon has jobs
+ * the page does not know: they keep their key. An older one lists runs that failed among the waiting ones.
+ */
+export const ReadMaintenanceStatusSchema = MaintenanceStatusSchema.extend({
+  active: ActiveRunSchema.extend(anyJob).nullable(),
+  last: LastRunSchema.extend(anyJob).nullable(),
+  backlog: readable(WaitingRunSchema.extend(anyJob)),
+  failingJobs: readable(FailingJobSchema.extend(anyJob)).optional(),
+  failingJobsNotListed: readable(FailingJobsNotListedSchema.extend(anyJob)).optional(),
+})
+export type ReadMaintenanceStatus = z.infer<typeof ReadMaintenanceStatusSchema>

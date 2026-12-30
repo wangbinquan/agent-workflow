@@ -104,7 +104,7 @@ export interface BackupOperations {
 // well inside that; the first archive is always checked (one larger than the budget is read alone in its run).
 const DEFAULT_LEGACY_CHECK_BUDGET = { bytes: 1024 * 1024 * 1024, ms: 2_000 }
 
-/** What the sweep goes through: the reason names the file that stopped it. */
+/** The sweep as a whole, if it cannot go through the leftovers at all; one that is stuck is named by the sweep itself. */
 const TEMPORARIES = 'backups'
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -379,6 +379,7 @@ export function createBackupOperations(deps: BackupOperationsDependencies): Back
       try {
         const result = deps.store.sweep({ underDaemonLock: false })
         swept = result.removed + result.interrupted + result.rolledForward + result.orphanSidecars
+        failure = result.failure
       } catch (error) {
         deps.log.warn('backup temporaries could not be swept', { error: messageOf(error) })
         failure ??= maintenancePieceFailure(TEMPORARIES, error)

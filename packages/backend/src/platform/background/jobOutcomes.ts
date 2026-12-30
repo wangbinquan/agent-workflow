@@ -5,16 +5,14 @@
 // due would clear what the bad one had gathered, and it would never be seen.
 //
 // Nothing is stored: a daemon counts for as long as it runs, and a job whose own records reach further back says so (`seed`).
+import { commonReason, FAILURE_MESSAGE_LIMIT, type FailureReason } from '@agent-workflow/shared'
 import { recordedFailure } from '@/platform/persistence/queryErrorCause'
 
-/** Pieces kept per job. The ones failing longest stay; the rest find room again as those recover. */
-const MAX_PIECES_PER_JOB = 200
-const MAX_MESSAGE_LENGTH = 2_000
-
-interface FailureReason {
-  readonly code: string
-  readonly message: string
-}
+/**
+ * Pieces kept per job. Only there to keep the memory bounded: no installation comes near it, so what is told about how
+ * many fail is their number. Beyond it the ones failing longest stay, and the rest find room again as those recover.
+ */
+export const MAX_PIECES_PER_JOB = 10_000
 
 /** What a job's own records say about its failures before this start. */
 export interface SeededFailures {
@@ -44,8 +42,11 @@ export interface JobOutcomeReports<Job extends string> {
   /**
    * One piece failed; the round goes on. `piece` is what the administrator reads: an address, a task id. It counts once per
    * round, however many times the round met it (two runs of one task).
+   *
+   * Answers whether that is news: the first failure in a row, or for another reason than the last time. A job that tries
+   * every second writes only the news to the log.
    */
-  pieceFailed(job: Job, piece: string, error: unknown): void
+  pieceFailed(job: Job, piece: string, error: unknown): boolean
   /** Replaces what was counted for the job with what its own records say. */
   seed(job: Job, counted: SeededFailures): void
 }
@@ -65,22 +66,33 @@ export interface BackgroundJobOutcomes<Job extends string> extends JobOutcomes<J
 export interface JobOutcomeReporter {
   ended(open?: readonly string[]): void
   failed(error: unknown): void
-  pieceFailed(piece: string, error: unknown): void
+  pieceFailed(piece: string, error: unknown): boolean
   seed(counted: SeededFailures): void
+}
+
+/** Counted by this daemon, so why it failed is known. */
+interface CountedFailures extends SeededFailures {
+  readonly reason: FailureReason
 }
 
 interface CountedJob {
   whole: SeededFailures | null
-  readonly pieces: Map<string, SeededFailures>
+  readonly pieces: Map<string, CountedFailures>
   /** The pieces that failed in the round in progress: its end does not clear them. */
   readonly failedThisRound: Set<string>
 }
 
-function clipped(reason: FailureReason): FailureReason {
-  return { code: reason.code, message: reason.message.slice(0, MAX_MESSAGE_LENGTH) }
+function clipped({ code, message }: FailureReason): FailureReason {
+  return {
+    code,
+    message:
+      message.length > FAILURE_MESSAGE_LIMIT
+        ? `${message.slice(0, FAILURE_MESSAGE_LIMIT)}…`
+        : message,
+  }
 }
 
-function oneMore(counted: SeededFailures | null, error: unknown, now: number): SeededFailures {
+function oneMore(counted: SeededFailures | null, error: unknown, now: number): CountedFailures {
   return {
     failures: (counted?.failures ?? 0) + 1,
     firstFailedAt: counted?.firstFailedAt ?? now,
@@ -119,11 +131,15 @@ export function createBackgroundJobOutcomes<Job extends string>(options: {
     },
     pieceFailed(job: Job, piece: string, error: unknown) {
       const entry = counted(job)
-      if (entry.failedThisRound.has(piece)) return
+      if (entry.failedThisRound.has(piece)) return false
       const before = entry.pieces.get(piece) ?? null
-      if (before === null && entry.pieces.size >= MAX_PIECES_PER_JOB) return
-      entry.pieces.set(piece, oneMore(before, error, options.now()))
+      if (before === null && entry.pieces.size >= MAX_PIECES_PER_JOB) return false
+      const after = oneMore(before, error, options.now())
+      entry.pieces.set(piece, after)
       entry.failedThisRound.add(piece)
+      return (
+        before === null || commonReason(before.reason, piece) !== commonReason(after.reason, piece)
+      )
     },
     seed(job: Job, seeded: SeededFailures) {
       jobs.delete(job)
@@ -173,7 +189,8 @@ export function createSessionJobOutcomes<Job extends string>(
     },
     ended: whileRunning(outcomes.ended),
     failed: whileRunning(outcomes.failed),
-    pieceFailed: whileRunning(outcomes.pieceFailed),
+    pieceFailed: (job: Job, piece: string, error: unknown) =>
+      running && outcomes.pieceFailed(job, piece, error),
     seed: whileRunning(outcomes.seed),
     failing: outcomes.failing,
   })

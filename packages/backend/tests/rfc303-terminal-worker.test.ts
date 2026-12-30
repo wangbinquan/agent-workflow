@@ -243,7 +243,9 @@ describeEachProvider('RFC-303 terminal control worker', (harness) => {
       createMrTerminalEffectPersistence(db),
       guards(),
       {
+        // As the real one does: a task it was told to stop once is answered for in every later round as well.
         async apply(_capability, input) {
+          if (input.effectId !== 'effect-2') return []
           return stuck.has(input.effectId)
             ? [
                 {
@@ -255,7 +257,16 @@ describeEachProvider('RFC-303 terminal control worker', (harness) => {
                   errorCode: 'child-unkillable',
                 },
               ]
-            : []
+            : [
+                {
+                  taskId: 'task-1',
+                  priorStatus: 'canceled',
+                  fenceOutcome: 'unchanged',
+                  cancelOutcome: 'already-terminal',
+                  releaseOutcome: 'no-active-owner',
+                  errorCode: null,
+                },
+              ]
         },
       },
       mintSourceTerminationEffectCapability,
@@ -322,5 +333,41 @@ describeEachProvider('RFC-303 terminal control worker', (harness) => {
     await db.update(webhookMrControlEffects).set({ status: 'succeeded' })
     await oneRound(worker)
     expect(rounds.reports.slice(2)).toEqual(['ended'])
+  })
+
+  // What failed is read from the database, so a daemon that just started, or the next one of a hosted deployment, does not
+  // report a merge request as done only because it has not tried it itself yet (gate, small finding 15).
+  test('a worker that takes over names what the one before it could not finish', async () => {
+    const db = harness.db
+    const { webhookMrControlEffects } = tablesOf(db)
+    await closedMergeRequest(db, 5)
+    let broken = true
+    const start = () => {
+      const rounds = recordRounds()
+      const worker = new MrTerminalControlWorker(
+        createMrTerminalEffectPersistence(db),
+        guards(),
+        {
+          async apply() {
+            if (broken) throw new Error('task directory unavailable')
+            return []
+          },
+        },
+        mintSourceTerminationEffectCapability,
+        rounds,
+      )
+      return { rounds, worker }
+    }
+    await oneRound(start().worker)
+    await db.update(webhookMrControlEffects).set({ nextAttemptAt: Date.now() + 3_600_000 })
+
+    const next = start()
+    await oneRound(next.worker)
+    expect(next.rounds.reports).toEqual(['ended, open: platform/shop|mr:5'])
+
+    broken = false
+    await db.update(webhookMrControlEffects).set({ nextAttemptAt: Date.now() - 1 })
+    await oneRound(next.worker)
+    expect(next.rounds.reports.slice(1)).toEqual(['ended'])
   })
 })

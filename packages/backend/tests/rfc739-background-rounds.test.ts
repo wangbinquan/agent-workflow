@@ -138,13 +138,21 @@ describe("what the event center empties before a cycle of a hosted deployment's 
       mount: () => undefined,
       async runPending(to) {
         published.push(to)
-        return 3
+        return {
+          worked: 3,
+          failed: [{ delivery: 'shop, today', error: 'the reason' }],
+          open: ['crm, yesterday'],
+        }
       },
     }
     const sources = createCrewStationEventSources(ingress, publisher)
     expect(published).toEqual([])
     expect(sources).toHaveLength(1)
-    expect(await sources[0]!.drain()).toBe(3)
+    // RFC-747: an event that could not be taken in is told to the round; the one that waits is still open.
+    const notReceived: unknown[] = []
+    const drained = await sources[0]!.drain((...failed) => void notReceived.push(failed))
+    expect(drained).toEqual({ open: ['crm, yesterday'] })
+    expect(notReceived).toEqual([['shop, today', 'the reason']])
     expect(published).toEqual([publisher])
     expect(published[0]).toBe(publisher)
   })

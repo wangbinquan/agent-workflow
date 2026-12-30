@@ -554,7 +554,7 @@ test('RFC-319 RES-32: 插件检查更新的三种结果——已是最新 / 有�
     '不知道装的是哪一份，也就不知道有没有新版 ⇒ 这时点升级没有依据',
   ).toBeDisabled()
   await expect(
-    panel.getByText(/Reinstall once to establish a safe baseline/),
+    panel.getByText(/Which copy is installed cannot be told.*Reinstall it once\./),
     '说了身份未知却没说该怎么办 ⇒ 用户卡在这里',
   ).toBeVisible()
   await expect(reinstallButton, '提示让人重新安装，按钮却点不动').toBeEnabled()
@@ -683,6 +683,42 @@ test('RFC-319 RES-33: 插件升级换到新的不可变代次并把版本推进�
     existsSync(join(repaired.cachedPath, 'index.js')),
     '重新安装之后入口文件仍然没有 ⇒ 插件还是加载不了',
   ).toBe(true)
+
+  // ⑤ 来源坏了（它依赖的包不在 registry 上）⇒ 失败，页面写出 npm 自己的那句话，已装的那一份原样留着；来源好了再点就行。
+  const goneDependency = `${pkg}-gone`
+  await mocks.seedNpm({
+    name: pkg,
+    version: '2.0.0',
+    packageJson: { dependencies: { [goneDependency]: '1.0.0' } },
+  })
+  const generationsBefore = generationDirs(row.id)
+  const refused = waitForResponseOn(page, 'POST', `/api/plugins/${row.id}/reinstall`)
+  await page.getByTestId('plugin-reinstall').click()
+  expect((await refused).status(), '依赖装不出来却说装好了').toBe(422)
+  const failure = panel.getByRole('alert')
+  await expect(failure).toContainText('Plugin install failed.')
+  await failure.getByText('Command output', { exact: true }).click()
+  const output = failure.locator('details').filter({ hasText: 'Command output' }).locator('pre')
+  await expect(output).toBeVisible()
+  await expect(
+    output,
+    '只说装不上、不说为什么 ⇒ 分不清是写错了名字、源里没有了，还是网络不通',
+  ).toContainText(goneDependency)
+  expect(
+    await json<PluginRow>(`/api/plugins/${row.id}`, 'read plugin after a failed reinstall'),
+    '失败的重新安装改了这一行 ⇒ 任务可能用上一份没装全的',
+  ).toEqual(repaired)
+  expect(generationDirs(row.id), '失败的重新安装留下了装到一半的目录').toEqual(generationsBefore)
+
+  await mocks.seedNpm({ name: pkg, version: '2.0.0' })
+  await reinstall(page, row.id)
+  await expect(
+    panel.getByText('Reinstalled. Installed version: 2.0.0.', { exact: true }),
+  ).toBeVisible()
+  await expect(
+    panel.getByText('Plugin install failed.', { exact: true }),
+    '这一次装好了，上一次的报错却还挂着',
+  ).toHaveCount(0)
 })
 
 // ---------------------------------------------------------------------------

@@ -24,6 +24,7 @@ import {
   IntentQuestionsSchema,
   buildProtocolBlock,
   canonicalIntentJson,
+  cleanJsonText,
   cleanTextValues,
   maskDiagnosticsText,
   parseIntentChangeset,
@@ -712,7 +713,8 @@ EXCLUSIVITY RULE — emit EXACTLY ONE of \`changeset\` or \`questions\`, never b
       )
     }
 
-    const cs = parseIntentChangeset(changesetText)
+    // RFC-746 D: what is applied comes back from the page with every save, and a page may not send the character.
+    const cs = parseIntentChangeset(cleanJsonText(changesetText))
     if (!cs.ok) {
       return settle(
         'error',

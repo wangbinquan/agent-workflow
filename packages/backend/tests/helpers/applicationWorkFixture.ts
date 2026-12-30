@@ -56,7 +56,7 @@ export function memoryWebhookDeliverySpool(): WebhookDeliverySpool & {
   const inArrivalOrder = (of: ReadonlyMap<string, SpooledWebhookDelivery>) =>
     [...of.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([id, delivery]) => ({ id, delivery }))
+      .map(([id, delivery]) => ({ id, file: `${id}.json`, delivery }))
   let sequence = 0
   return {
     entries,
@@ -83,7 +83,11 @@ export function memoryWebhookDeliverySpool(): WebhookDeliverySpool & {
       quarantined.set(id, entry)
     },
     async setAside() {
-      return inArrivalOrder(quarantined)
+      return inArrivalOrder(quarantined).map(({ id, file, delivery: { endpointId } }) => ({
+        id,
+        file,
+        endpointId,
+      }))
     },
   }
 }

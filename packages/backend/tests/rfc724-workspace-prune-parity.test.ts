@@ -162,15 +162,15 @@ function scriptedFilesystem(state: Script, calls: unknown[][]): PruneDriverFiles
     // RFC-727: the filesystem's paths are the adapter's references (the scripted state keeps plain paths).
     listScratchDirectories() {
       calls.push(['listScratchDirectories'])
-      return state.scratch.map((entry) => ({ ...entry, path: wsRef(entry.path) }))
+      return { found: state.scratch.map((entry) => ({ ...entry, path: wsRef(entry.path) })) }
     },
     listWorktreeLeaves() {
       calls.push(['listWorktreeLeaves'])
-      return state.leaves.map((entry) => ({ ...entry, path: wsRef(entry.path) }))
+      return { found: state.leaves.map((entry) => ({ ...entry, path: wsRef(entry.path) })) }
     },
     listIsoTaskIds() {
       calls.push(['listIsoTaskIds'])
-      return [...state.iso]
+      return { found: [...state.iso] }
     },
     async removeAgedPath(path: string, now: number, minAgeMs: number) {
       calls.push(['removeAgedPath', path, now, minAgeMs])

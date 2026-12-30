@@ -48,7 +48,7 @@ describeEachProvider('RFC-370 durable hosted plugin generations', (harness) => {
     const calls: string[] = []
     let held = true,
       failRelease = false,
-      writer = false
+      writer: boolean | string = false
     let retained: readonly string[] = []
     let epoch = 1
     let retentionReads = 0
@@ -61,7 +61,8 @@ describeEachProvider('RFC-370 durable hosted plugin generations', (harness) => {
         const request = input as { method: string; generationId: string }
         calls.push(request.method)
         if (request.method === 'discard') {
-          if (writer) throw new Error('writer-not-settled')
+          if (writer === true || writer === request.generationId)
+            throw new Error('writer-not-settled')
           return null as T
         }
         if (installFailure !== null) throw installFailure
@@ -131,7 +132,8 @@ describeEachProvider('RFC-370 durable hosted plugin generations', (harness) => {
       loseRelease: () => {
         failRelease = true
       },
-      writer: (value: boolean) => {
+      /** Something still writes: into every generation, or into the one named. */
+      writer: (value: boolean | string) => {
         writer = value
       },
       retain: (value: readonly string[]) => {
@@ -248,7 +250,7 @@ describeEachProvider('RFC-370 durable hosted plugin generations', (harness) => {
     const { plugins } = tablesOf(harness.db)
     await insertOne(harness.db, plugins, {
       id: 'plugin',
-      name: 'Plugin',
+      name: 'plugin',
       spec: 'file:/work/source',
       sourceKind: 'file',
       cachedPath: 'external',
@@ -291,6 +293,27 @@ describeEachProvider('RFC-370 durable hosted plugin generations', (harness) => {
     await expect(f.create().installGeneration('plugin', 'fixture@1', 'gen')).rejects.toThrow(
       'retired',
     )
+  }, 15_000)
+
+  test('RFC-747: a generation that cannot be removed is named, and the others are removed', async () => {
+    const f = fixture()
+    for (const id of ['gen-a', 'gen-b', 'gen-c'])
+      await f.create().installGeneration('plugin', 'fixture@1', id)
+    const collect = async () =>
+      await f
+        .create()
+        .gc.collect({ referencedCachedPaths: new Set(), graceMs: 0, now: Date.now() + 1000 })
+    f.writer('gen-b')
+    const { removedGenerationPaths, failure } = await collect()
+    expect(new Set(removedGenerationPaths)).toEqual(
+      new Set(['cs-plugin:plugin/gen-a', 'cs-plugin:plugin/gen-c']),
+    )
+    expect(failure).toMatchObject({
+      piece: 'cs-plugin:plugin/gen-b',
+      message: 'writer-not-settled',
+    })
+    f.writer(false)
+    expect(await collect()).toEqual({ removedGenerationPaths: ['cs-plugin:plugin/gen-b'] })
   }, 15_000)
 
   test('GC rechecks journals in its claim transaction and publication rejects a generation after retirement begins', async () => {
@@ -414,6 +437,20 @@ describeEachProvider('RFC-370 durable hosted plugin generations', (harness) => {
     }, 15_000)
   }
 
+  test('a generation installed from another source does not make this plugin count as up to date', async () => {
+    const f = fixture()
+    const bound = application(f)
+    const created = await createPlugin(bound, { name: 'respecified', spec: 'fixture@1' })
+    const { plugins } = tablesOf(harness.db)
+    await harness.db.update(plugins).set({ spec: 'fixture@2' }).where(eq(plugins.id, created.id))
+
+    expect(await checkPluginUpdate(bound, created.id)).toMatchObject({
+      available: false,
+      identityStatus: 'unknown',
+    })
+    expect((await upgradePlugin(bound, created.id)).outcome).toBe('upgraded')
+  }, 15_000)
+
   test('an installation that fails or runs out of time says so and leaves no generation in use, however often it is tried', async () => {
     const f = fixture()
     const plugins = application(f)
@@ -448,12 +485,13 @@ describeEachProvider('RFC-370 durable hosted plugin generations', (harness) => {
 
     f.writer(false)
     f.retain([created.cachedPath])
-    const removed = await f.create().gc.collect({
+    const { removedGenerationPaths, failure } = await f.create().gc.collect({
       referencedCachedPaths: new Set([created.cachedPath]),
       graceMs: 0,
       now: Date.now() + 1000,
     })
-    expect(removed).toHaveLength(2)
+    expect(removedGenerationPaths).toHaveLength(2)
+    expect(failure).toBeUndefined()
     expect(await statesOf()).toEqual(['ready', 'retired', 'retired'])
   }, 15_000)
 })

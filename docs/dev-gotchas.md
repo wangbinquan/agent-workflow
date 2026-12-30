@@ -227,7 +227,7 @@ context 值级 DAG 与 `platform` 不 import `modules` 已由结构门锁死（`
   手动刷新的页面要显式 `invalidateQueries`；键里不含时间范围的详情查询更是从不会被挪锚点带动。
 - **e2e 的运行时替身只应答带输出信封的提示词。** 自由文本的系统 Agent（没有信封 nonce）在每种替身模式下都以 3 退出，所以“让模型归纳文本”这类功能
   在 e2e 里只能走“没有可分析的文本”分支；`URL.pathname` 不解码 `%40`，按路径匹配路由时要用编码后的写法。
-- **本机 `tsc --noEmit` 要给 6 GB 堆**（`NODE_OPTIONS=--max-old-space-size=6144`），否则在后端包上内存溢出，溢出的输出看起来像一堆类型错误之前的崩溃栈。
+- **本机 `tsc --noEmit` 要给 8 GB 堆**（`NODE_OPTIONS=--max-old-space-size=8192`，与夜间那条一样；2026-12-28 量到后端包要 6.9 GB，从前写的 6 GB 已经不够），否则在后端包上内存溢出，溢出的输出看起来像一堆类型错误之前的崩溃栈。
 
 ## 把两套读模型并成一套、按工作包并行实现时碰到的事（RFC-630，2026-11-28）
 
@@ -1770,6 +1770,10 @@ e2e 分片 4 个 worker 各起 daemon 又各开浏览器，3 核机器严重超�
 - 需要比对嵌套对象时，**先把后面要用的值取出来**，或拆成两条：`toMatchObject({ … 顶层 … })` +
   `expect(value.usage).toMatchObject({ calls: 2 })`；
 - 只在比对后不再读取该对象时才用嵌套的非对称匹配器。
+- （2026-12-28 补，Bun 1.4.3 实测，RFC-747）**别的匹配器也一样，也不限于嵌套。** `toMatchObject` 里写 `expect.any(String)`、`expect.stringContaining(…)`，比过以后，被比的对象里那一格就换成了匹配器本身：
+  在顶层、在列表里、连冻结了的对象都是这样。之后再读，它已经不是文字，报的是“两边都得是字符串”，看不出是谁换掉的（`rfc747-every-job` 的 31 条用例因此一起红）。`toEqual` 不改被比的对象。
+  做法还是第一条：先 `const { message } = …` 取出来，再一句句比。
+- 同一次撞到的另一处：`expect.stringMatching('^a (b|c)$')` 给的是**文字**时按原文去找，不当正则（Jest 会转成正则）。要正则就写 `new RegExp(…)`。红的时候左右两边看起来都对，容易误去查被测代码。
 
 ## 改测试**标题**会踩到按名字钉死的账本（RFC-359 §5go 实撞，2026-09-16）
 
@@ -10588,6 +10592,12 @@ PostgreSQL 的 UPDATE 写出新的行版本，没有 `ORDER BY` 的扫描于是�
 - **修法**（2026-12-02，用户把 RFC-635 交给发现它的会话之后）：在共享的 `tests/setup.ts` 里统一处理——每个用例结束、每个文件前后，对一个专门留着的 React 根的容器发一次 `mouseup`，把标志复位（`releaseReactPointerState`；React 只听得到自己根里的事件，所以要有一个根；每个 worker 一个，不挂到页面上）。这是 `dom-shared` 自己的职责：共享模块的项目由 setup 负责把跨文件状态还原，RFC-634 修 i18n 语言泄漏时走的也是这里。没有选“让受害用例自保”或“给 73 个文件补 `mouseUp`”，那两种都挡不住以后新写的。回归锁：`tests/rfc635-shared-dom-react-pointer-state.test.tsx`（用修复前的 setup 跑会红）。
 - **同类**：凡是测试依赖 react-dom 或别的第三方模块的**模块级**状态（这里是 `mouseDown`，同一个插件里还有 `activeElement` / `lastSelection`），在 `isolate: false` 的项目里都要自己先把状态置到已知值，不能假设“上一个文件收拾过”。
 
+## 前端整套用例不要只给一个 worker：`dom-isolated` 的文件之间会互相影响（2026-12-29 本机实撞）
+
+- **症状**：`vitest run --maxWorkers=1` 跑整套 935 个文件，`dom-isolated`（`vmThreads`，`isolate: true`）里 11 个文件、99 条红，都与当时的改动无关：`parent.init is not a function` 占三十条，其余多是找不到本文件用 `vi.mock` 换上的替身（`breakdown-stub`、`split-stub`、`calls-stub` 之类）。
+- **核对过的**：只拿这 11 个文件、仍给一个 worker，红 2 个文件 5 条，在没有改动的旧代码上一模一样；给两个 worker，11 个文件 264 条全过，整套 936 个文件也没有这一类红。从症状看，是上一个文件换掉的模块留给了下一个文件；没有往 vitest 里追。
+- **做法**：本机跑整套至少给两个 worker（`bun run test:gate` 就是两个）。只给一个 worker 的跑法留给上一节那种“按次序重放 `dom-shared`”。一个 worker 下的红，先用两个 worker 跑同一批文件，再谈归因。
+
 ## 前端：传送到 body 的弹层超出视口，会把整页横向滚走（2026-12-02 用户实报）
 
 - **症状**：运行观测页点开“只看…”，整页往左移了 77 像素，侧栏被切掉一截，弹层收起才复原（用户原话“弹出的时候会把界面压坏”）。1280、1024、390 三种宽度都一样，手机宽度下移了 97 像素。
@@ -10932,7 +10942,8 @@ macOS 上 `bun:sqlite` 用系统的 SQLite，这两个文件一直留着；Linux
 
 ## 两种字符 PostgreSQL 存不下：NUL，和被切成两半的表情符号（2026-12-28，RFC-746）
 
-- 人写的文字带 NUL（U+0000），在入口就答 422 `text-nul-character`；每条路由登记时自带这道检查，新路由不用做什么。程序写的文字不拒：语句的参数里的 NUL 在两种引擎上都先换成 `�`（`platform/persistence/storedText.ts`）。
+- 人写的文字带 NUL（U+0000），在入口就答 422 `text-nul-character`；每条路由登记时自带这道检查，新路由不用做什么。程序写的文字不拒：语句的参数里的 NUL 与半个字符，在两种引擎上都先换成 `�`（`platform/persistence/storedText.ts`）。半个字符两种引擎都收下，读回来却不一样：PostgreSQL 的驱动写成 `�`，SQLite 的把它与后面的字连成另一个字，少一个字、多一个错字。
+- **读过请求体再包一个新的，别把“没有”变成“空的”。** `new Request(url, { body: 空的字节 })` 的 `body` 不是 `null`。入口这道检查起初对每个请求都重新包一次，托管部署的“导出备份”用 `body === null` 认没有请求体的请求，于是答 422。读完只在 `bodyUsed` 为真时才包。
 - **PostgreSQL 当 JSON 解析的列，写入处要登记。** 这样的列，`CHECK` 里有 `json_valid`，索引里转成 `jsonb`，或者有语句用 SQL 从里面取一个成员。转义过的 NUL（`\u0000`）与半个字符（例如单独的 `\ud83d`）放在别的文本列里没有事，放在这种列里，有 `CHECK` 的写不进去，没有的让列表整个报错或悄悄少一行。写它们的代码要在算摘要之前先过 `cleanTextValues`，没有摘要的可以用 `cleanJsonText`（都在 `packages/shared/src/nulText.ts`），并登记在 `packages/backend/tests/helpers/parsedJsonColumns.ts`。多一列或多一处写入没有登记，`rfc629-shared-program-guards` 就红。
 - **按长度截断会把表情符号切成两半。** `text.slice(0, 2000)` 数的是 UTF-16 单元，一个表情符号占两个，切在中间就剩半个字符。脚本的错误输出截成这样，写进上面那种列就失败，脚本自己说的话丢了，任务上只剩一句 `task drive failed`。截完再过一遍 `cleanText`。
 - **给已经存着的文字加摘要，要回来改搬库的名单。** 搬到 PostgreSQL 时，旧数据里的这两种字符可以换成 `�` 再搬；摘要还是按原文算的，搬完就对不上。名单在 `modules/system-operations/domain/sourceTexts.ts`：摘要与文字在同一行里，就给那张表写一条重算的规则；摘要存在别的行里，就把那张表从名单里拿掉，只能先在页面上改掉那个字符。这份名单没有守卫提醒（理由在 RFC-746 design D4）。

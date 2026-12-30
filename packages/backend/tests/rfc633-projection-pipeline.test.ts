@@ -1253,6 +1253,25 @@ describe('RFC-633 the hint merger (design §2.3)', () => {
     expect(await merger.flush()).toBeUndefined()
   })
 
+  test('RFC-747: a flush in which the usage and the marks both failed fails with the first of the two', async () => {
+    const { marks, failNext } = recordingMarks()
+    const merger = createHintMerger({
+      marks,
+      clock: handClock(T0).now,
+      report: (error) => {
+        throw error
+      },
+      async usageMoved() {
+        throw new Error('versions unavailable')
+      },
+    })
+    failNext()
+    merger.sink.changed({ taskIds: ['a'], urgency: 'usage' })
+    merger.sink.changed({ taskIds: ['b'], urgency: 'transition' })
+    await expect(merger.flush()).rejects.toThrow('versions unavailable')
+    expect(merger.pending()).toBe(true)
+  })
+
   test('two flushes at once write each hint once', async () => {
     const calls: string[] = []
     const gate = deferred()

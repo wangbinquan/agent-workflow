@@ -1,8 +1,9 @@
 # Skill reference
 
 A **skill** is a directory of Markdown and optional supporting files that a runtime
-can load for an Agent. Managed skill content lives on disk; the database indexes
-its identity, metadata, ACL and content revision.
+can load for an Agent. A single machine keeps the content of managed skills on its
+disk, a hosted deployment in the database; the database also holds a skill's identity,
+metadata, ACL and content revision.
 
 ## Source kinds
 
@@ -35,8 +36,9 @@ hooks, agents and MCP servers.
 ## File names
 
 A file is named by its path inside the skill, such as `references/api.md`. One rule
-holds for the file API, the page, ZIP archives, resource packages, Builder drafts and
-fusion, on a single machine and on a hosted deployment:
+holds for the file API, the page, ZIP archives, resource packages and fusion, on a single
+machine and on a hosted deployment. The drafts of the Builder follow it too, but are
+refused when a name is not in its stored form already, or is not plain ASCII.
 
 - **Stored in one form.** `\` becomes `/`; `./`, doubled slashes and a slash at the
   end are dropped. `./a.md` is stored as `a.md`, `docs//b.md` and `docs\b.md` as
@@ -44,8 +46,12 @@ fusion, on a single machine and on a hosted deployment:
 - **Not allowed**: `..` as a step of the path (`a..b.md` is fine), a `/` or a drive
   letter at the start, a path that names no file, the character U+0000, a name of more
   than 255 bytes, a path of more than 1,024 bytes. Bytes are counted in UTF-8, where a
-  Chinese character has three. Answer: 422 `skill-file-path-invalid`; `details.reason` is
-  `parent`, `absolute`, `drive`, `empty`, `nul` or `too-long`.
+  Chinese character has three. The disk of a single machine may take less: on macOS the
+  folder the skill lies in counts towards the 1,024, and on Windows no file name can hold
+  `:`, `?` or `*`. Answer: 422 `skill-file-path-invalid`;
+  `details.reason` is `parent`, `absolute`, `drive`, `empty`, `nul` or `too-long`. For
+  U+0000 in a request the answer is 422 `text-nul-character` instead, with the name of the
+  field, as everywhere in the API.
 - **No clash with another file**: a file cannot take the name of a folder or lie below
   a file, and two names have to differ in more than upper/lower case or the way their
   letters are encoded. Answer: 409 `skill-file-path-conflict`; `details.existing` is the
@@ -62,6 +68,11 @@ skill's other files, its version history and its export work as before. Where a 
 a folder have the same name, deleting that name deletes the file first and the folder
 the next time. An import applies the rule, so a package with a name that is not allowed
 or clashes cannot be imported until the name is changed in the skill it was exported from.
+Three things need such a name gone first, and say which file it is: an export where two
+names differ only in `\` and `/` (409 `skill-file-path-conflict`), a fusion whose
+workspace cannot hold the file (422 `fusion-workspace-path-invalid`), and a hosted run of
+an agent with the skill, which does not take `\`, control characters or a folder called
+`.crewstation` in a name.
 
 ## SKILL.md frontmatter
 

@@ -31,6 +31,7 @@
 //   FAKE_NPM_INTEGRITY   → the lock entry's integrity, for a source that gives other files under the same version
 //   FAKE_NPM_COMMIT      → the commit of a git source
 // FAKE_NPM_COUNTER_FILE  → gets one line per `install` call, failed ones included
+// `--silent` → a failure says nothing, as with the real npm; only the exit code tells of it.
 // Other commands → silently exit 0.
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -54,6 +55,9 @@ if (counterFile !== undefined && counterFile.length > 0) appendFileSync(counterF
 // later positional overwrites an earlier one.
 let prefix = ''
 let spec = ''
+const say = argv.includes('--silent')
+  ? () => undefined
+  : (line: string) => void process.stderr.write(line)
 for (let i = 1; i < argv.length; i += 1) {
   const arg = argv[i]!
   if (arg === '--prefix') {
@@ -66,8 +70,8 @@ for (let i = 1; i < argv.length; i += 1) {
 }
 
 if (mode === 'fail') {
-  process.stderr.write(`ERR! 404 Not Found - GET https://registry.example.com/fake/${spec}\n`)
-  process.stderr.write(`ERR! 404 ${spec} is not in the npm registry.\n`)
+  say(`ERR! 404 Not Found - GET https://registry.example.com/fake/${spec}\n`)
+  say(`ERR! 404 ${spec} is not in the npm registry.\n`)
   process.exit(1)
 }
 
@@ -91,14 +95,14 @@ if (mode === 'pause') {
 if (mode === 'huge-stderr') {
   // RFC-284 T16（proposal C7）：>64KB stderr——失败文案的头 2KB 切片在收编前
   // （64KB 前缀捕获）与收编后（8MB rolling tail，此规模无截断）必须逐字节同轴。
-  process.stderr.write('ERR! HEAD-MARKER first line\n')
+  say('ERR! HEAD-MARKER first line\n')
   const filler = `ERR! ${'x'.repeat(120)}\n`
   let written = 0
   while (written < 96 * 1024) {
-    process.stderr.write(filler)
+    say(filler)
     written += filler.length
   }
-  process.stderr.write('ERR! TAIL-MARKER last line\n')
+  say('ERR! TAIL-MARKER last line\n')
   process.exit(1)
 }
 
@@ -112,9 +116,7 @@ if (mode === 'self-kill') {
 
 if (mode === 'leak-secret') {
   // Used to verify redactSensitiveString catches secrets in stderr.
-  process.stderr.write(
-    'ERR! Failed at https://x-token-auth:SUPER_SECRET_TOKEN_123@example.com/foo\n',
-  )
+  say('ERR! Failed at https://x-token-auth:SUPER_SECRET_TOKEN_123@example.com/foo\n')
   process.exit(1)
 }
 

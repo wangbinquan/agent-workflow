@@ -584,7 +584,8 @@ describeEachProvider('RFC-359 W8 —— 后继 daemon 恢复端口在两个引�
               kind: 'applied',
               proofCode: 'pipeline-canceled',
               responseStatus: 200,
-              responseBody: '{"status":"canceled"}',
+              // RFC-746: port values are kept as bytes. A NUL in an answer stays in it, and stops the recovery on neither engine.
+              responseBody: '{"status":"canceled","by":"a\0b"}',
             }
           : {
               kind: 'definitely-not-applied',
@@ -624,7 +625,7 @@ describeEachProvider('RFC-359 W8 —— 后继 daemon 恢复端口在两个引�
         .map((row) => ({ ...row }))
         .sort((left, right) => left.port.localeCompare(right.port)),
     ).toEqual([
-      { port: 'response', content: '{"status":"canceled"}' },
+      { port: 'response', content: '{"status":"canceled","by":"a\0b"}' },
       { port: 'status', content: '200' },
     ])
     expect(

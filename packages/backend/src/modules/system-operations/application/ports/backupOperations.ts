@@ -1,6 +1,7 @@
 // RFC-716 — the ports of the backup use cases (`../backupOperations.ts`). The local backups directory (publication,
 // catalog, attempt records, sweep) is one store; the live database's snapshot and the raw file copies are the provider
 // and file mechanisms the archive members come from.
+import type { MaintenancePieceFailure } from '@/platform/contracts/maintenanceJob'
 import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
 import type {
   BackupAttemptRecord,
@@ -55,6 +56,8 @@ export interface BackupSweepResult {
   readonly uploads: number
   /** Temporaries left alone because their writer may be alive. */
   readonly live: number
+  /** RFC-747: the first leftover that could not be dealt with, named by its place in the home. The others were. */
+  readonly failure?: MaintenancePieceFailure
 }
 
 export interface BackupArchiveVerification {

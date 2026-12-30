@@ -6,16 +6,20 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, readdirSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { ulid } from 'ulid'
 import { createLocalBackupCoordinator } from '@/modules/system-operations/application/backupOperations'
 import type { BackupSnapshotPort } from '@/modules/system-operations/application/ports/backupOperations'
+import { recordBackupAttempt } from '@/modules/system-operations/infrastructure/local/backupPublication'
 import { createLocalBackupOperations } from '@/modules/system-operations/infrastructure/local/localBackupOperations'
 import {
   createBackgroundJobOutcomes,
   jobOutcomeReporter,
   type FailingJob,
+  type SeededFailures,
 } from '@/platform/background/jobOutcomes'
 import { startBackupScheduler } from '@/platform/background/providerBackupScheduler'
 import { removeTempDirSync } from './fixtures/tempDir'
+import { recordRounds } from './helpers/jobOutcomes'
 
 const DAY_MS = 86_400_000
 const FIRST_DAY = Date.UTC(2026, 0, 1)
@@ -115,6 +119,29 @@ describe('RFC-747: the scheduled backup of a daemon that is restarted now and th
     expect(await daemonRuns(1)).toMatchObject([{ failures: 1, firstFailedAt: clock }])
   })
 
+  test('a backup that the end of the daemon cut short was interrupted, it did not fail', async () => {
+    diskFull = true
+    await daemonRuns(2)
+    clock += DAY_MS
+    recordBackupAttempt(appHome, {
+      recordVersion: 1,
+      backupId: `bkp_${ulid()}`,
+      kind: 'scheduled',
+      provider: 'sqlite',
+      outcome: 'interrupted',
+      phase: 'archived',
+      fileName: null,
+      startedAt: clock,
+      endedAt: clock,
+      writer: null,
+      request: null,
+      error: { code: 'backup-interrupted', message: 'the writer stopped' },
+    })
+    expect(await daemonRuns(0)).toMatchObject([
+      { failures: 2, lastFailedAt: FIRST_DAY + 2 * DAY_MS },
+    ])
+  })
+
   test('a backup asked for by hand says nothing about the scheduled ones', async () => {
     diskFull = true
     await daemonRuns(1)
@@ -129,3 +156,33 @@ describe('RFC-747: the scheduled backup of a daemon that is restarted now and th
     expect(await daemonRuns(0)).toMatchObject([{ failures: 1 }])
   })
 })
+
+test.each([
+  { backup: 'is made', createScheduledBackup: async () => undefined, says: 'ended' },
+  {
+    backup: 'fails',
+    createScheduledBackup: async () => {
+      throw new Error('no space left on device')
+    },
+    says: 'failed: no space left on device',
+  },
+])(
+  'RFC-747: a backup that $backup while the recorded failures are still being read comes after them',
+  async ({ createScheduledBackup, says }) => {
+    const recorded = Promise.withResolvers<SeededFailures | null>()
+    const settled = Promise.withResolvers<void>()
+    const rounds = recordRounds()
+    const scheduler = startBackupScheduler({
+      intervalMs: 1,
+      outcomes: rounds,
+      recordedFailures: () => recorded.promise,
+      createScheduledBackup,
+      onBackupSettled: settled.resolve,
+    })
+    await settled.promise
+    scheduler.stop()
+    recorded.resolve({ failures: 2, firstFailedAt: 1, lastFailedAt: 2, reason: null })
+    await scheduler.awaitIdle()
+    expect(rounds.reports).toEqual(['2 recorded', says])
+  },
+)

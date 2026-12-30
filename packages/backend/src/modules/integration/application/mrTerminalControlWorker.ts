@@ -47,8 +47,7 @@ export class MrTerminalControlWorker {
   private requested = false
   private stopped = false
   private timer: IntervalTimer | null = null
-  /** RFC-747: the effects whose last finished attempt failed, and what failed since the last round was reported. */
-  private readonly undone = new Set<string>()
+  /** RFC-747: why an effect's last attempt failed, for the attempts since the last round was reported. */
   private readonly failures = new Map<string, unknown>()
 
   constructor(
@@ -121,18 +120,16 @@ export class MrTerminalControlWorker {
     await this.reportRound()
   }
 
-  /** An effect that is done, or gone, is not named any more: nothing of its merge request is left to report. */
+  /**
+   * A merge request is named for as long as its last attempt stands as failed in the database: also by a worker that took
+   * over from another one, and not once somebody has finished it.
+   */
   private async reportRound(): Promise<void> {
     const open: string[] = []
-    if (this.undone.size > 0) {
-      const mergeRequests = await this.persistence.unfinishedMergeRequests([...this.undone])
-      for (const effectId of this.undone) {
-        const mergeRequest = mergeRequests.get(effectId)
-        if (mergeRequest === undefined) this.undone.delete(effectId)
-        else if (this.failures.has(effectId))
-          this.rounds.pieceFailed(mergeRequest, this.failures.get(effectId))
-        else open.push(mergeRequest)
-      }
+    for (const [effectId, mergeRequest] of await this.persistence.failedMergeRequests()) {
+      if (this.failures.has(effectId))
+        this.rounds.pieceFailed(mergeRequest, this.failures.get(effectId))
+      else open.push(mergeRequest)
     }
     this.failures.clear()
     this.rounds.ended(open)
@@ -196,7 +193,6 @@ export class MrTerminalControlWorker {
         nextAttemptAt: Date.now(),
         lastError: null,
       })
-      this.undone.delete(effect.id)
     } catch (error) {
       await this.retryLater(effect, error, safeError(error))
     }
@@ -207,7 +203,6 @@ export class MrTerminalControlWorker {
     error: unknown,
     lastError: string,
   ): Promise<void> {
-    this.undone.add(effect.id)
     this.failures.set(effect.id, error)
     log.warn('terminal control attempt failed; retrying', {
       effectId: effect.id,

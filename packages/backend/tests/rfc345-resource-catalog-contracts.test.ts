@@ -19,6 +19,8 @@ import {
   type IntentResourceType,
   type Workgroup,
 } from '@agent-workflow/shared'
+import type { EndpointContract } from '@agent-workflow/shared/api/endpoint'
+import * as endpointContracts from '@agent-workflow/shared/api/resourceCatalog'
 import {
   type AgentCatalogResource,
   type CatalogSelectorKind,
@@ -1916,14 +1918,24 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       expect(publicOperationContracts).not.toContain(builder)
       expect(descriptorConstruction).toContain(`export function ${builder}`)
     }
+    // RFC-743: method and path of an endpoint with a shared contract stand in the contract.
+    const contracts: Readonly<Record<string, EndpointContract>> = endpointContracts
     const operationBindings = (route: string): string[] =>
       [
-        ...route.matchAll(
-          /descriptor:\s*(operations\.[A-Za-z][A-Za-z0-9]*),\s*\n\s*method:\s*'([^']+)',\s*\n\s*path:\s*'([^']+)'/gu,
-        ),
-      ]
-        .map((match) => `${match[1]}|${match[2]}|${match[3]}`)
-        .sort()
+        ...[
+          ...route.matchAll(
+            /descriptor:\s*(operations\.[A-Za-z][A-Za-z0-9]*),\s*\n\s*method:\s*'([^']+)',\s*\n\s*path:\s*'([^']+)'/gu,
+          ),
+        ].map((match) => `${match[1]}|${match[2]}|${match[3]}`),
+        ...[
+          ...route.matchAll(
+            /registerEndpointRoute\(\s*app,\s*([A-Za-z][A-Za-z0-9]*),?\s*\)\(\{\s*descriptor:\s*(operations\.[A-Za-z][A-Za-z0-9]*),/gu,
+          ),
+        ].map((match) => {
+          const contract = contracts[match[1]!]
+          return `${match[2]}|${contract?.method}|${contract?.path}`
+        }),
+      ].sort()
     const routeCases = [
       [
         // RFC-589: the agent and workgroup bindings moved into resource-catalog's inbound layer.
@@ -2026,7 +2038,11 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     for (const [file, resource, expectedBindings] of routeCases) {
       const route = readFileSync(resolve(sourceRoot, file), 'utf8')
       expect(operationBindings(route), file).toEqual([...expectedBindings].sort())
-      expect(route.split('registerOperationRoute(app, {').length - 1).toBe(expectedBindings.length)
+      expect(
+        route.split('registerOperationRoute(app, {').length -
+          1 +
+          (route.split('registerEndpointRoute(').length - 1),
+      ).toBe(expectedBindings.length)
       expect(route).toContain('descriptor: operations.getAcl')
       expect(route).toContain('descriptor: operations.updateAcl')
       expect(route).not.toContain('mountAclEndpoints')

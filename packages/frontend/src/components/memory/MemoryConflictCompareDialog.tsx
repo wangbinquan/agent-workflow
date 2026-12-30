@@ -80,6 +80,8 @@ export function MemoryConflictCompareDialog({
       dismissDisabled={promote.isPending}
       title={t('memory.conflictDialog.title')}
       size="lg"
+      // Two long texts and nothing in them that takes the focus: the keyboard scrolls them from here.
+      bodyTabIndex={0}
       data-testid="memory-conflict-compare-dialog"
       panelClassName="memory-compare-dialog"
       footer={

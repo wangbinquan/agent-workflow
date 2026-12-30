@@ -628,11 +628,15 @@ function shortFindings(text: string): string[] {
   return findings
 }
 
-/** The round open: one clock draw before the first read, the preparation, the park, then the projection. */
+/**
+ * The round open: one clock draw before the first read, the preparation, the park, then the projection. RFC-746: the
+ * questions are made fit to store before anything else is done with them, because the preparation keeps a digest over them.
+ */
 const OPEN_ORDER = [
   'const now = args.now ?? Date.now;',
-  'ClarifyEnvelopeBodySchema.parse({ questions: args.questions })',
-  'args.questions.map((question) => ClarifyQuestionSchema.parse(question))',
+  'const asked = cleanTextValues(args.questions);',
+  'ClarifyEnvelopeBodySchema.parse({ questions: asked })',
+  'asked.map((question) => ClarifyQuestionSchema.parse(question))',
   'const createdAt = now();',
   'existingRun = await findSelfGateRunForShard(dependencies.reads,',
   "throw new ValidationError('clarify-node-run-not-parkable',",

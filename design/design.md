@@ -594,9 +594,7 @@ type AgentNode = {
   agentName: string
   promptTemplate?: string // 支持 {{port_name}} + {{__repo_path__}} / {{__base_branch__}} / {{__task_id__}}
   overrides?: AgentOverrides
-  retries?: number // 默认 0
-  timeoutMs?: number // 默认沿用 settings.defaultPerNodeTimeoutMs
-  position: XY
+  position: XY // 重试次数与最多运行多久是全局设置，节点上没有（RFC-115）
 } & (
   | { kind: 'agent-single' }
   | {
@@ -1502,7 +1500,7 @@ type Config = {
 | `status`                                        | 打印 daemon PID + 端口 + URL + 运行时长 + 当前 task 数                                                                     |
 | `version`                                       | 打印 daemon 版本 + opencode 版本 + 最低兼容 opencode 版本                                                                  |
 | `doctor`                                        | 执行 § 11.3 的全套健康检查，不启动 daemon                                                                                  |
-| `config get [key]` / `config set <key> <value>` | 读 / 写 config.json 的顶层字段；不认识的键报错，退出码 1                                                                   |
+| `config get [key]` / `config set <key> <value>` | 读 / 写 config.json 的顶层字段；没有设过的读出 `null`，不认识的键报错，退出码 1                                            |
 | `config rotate-token`                           | 重生 token 并写入 `~/.agent-workflow/token`                                                                                |
 | `migrate`                                       | 手动跑 drizzle migration（startup 时已自动跑，此命令仅 debug / 故障恢复用）                                                |
 | `backup`                                        | 触发一次备份，输出 `~/.agent-workflow/backups/{date}.tar.gz` 路径                                                          |

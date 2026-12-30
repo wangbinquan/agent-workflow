@@ -214,7 +214,7 @@ export interface MissionStore {
     readonly now: number
   }): void
   getWake(missionId: string, decisionId: string): (DeferredWakeRow & { readonly id: string }) | null
-  /** fire：armed→fired；early 唤醒不清零 ordinal（domain/deferredWake 语义）。 */
+  /** fire：armed→fired，推进走通后才调用；early 唤醒不清零 ordinal（domain/deferredWake 语义）。 */
   fireWake(id: string, now: number): boolean
   listDueWakes(now: number): (DeferredWakeRow & { readonly id: string })[]
 

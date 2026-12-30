@@ -167,16 +167,21 @@ function reached(phase: DatabaseMigrationPhase, step: DatabaseMigrationPhase): b
 }
 
 /** RFC-746: a move does not begin while the database holds a text PostgreSQL refuses and nobody has said what to do about it. */
-function assertTextsSettled(found: DatabaseMigrationSourceText, replaceNul: boolean): void {
+function assertTextsSettled(
+  found: DatabaseMigrationSourceText,
+  replaceNul: boolean,
+  target: DatabaseMigrationTargetView,
+): void {
   if (found.rowCount === 0 || (replaceNul && found.fixedRowCount === 0)) return
+  const to = `--to postgresql --url-env ${target.urlEnv}`
   const wayOut =
     found.fixedRowCount === 0
-      ? 'Change them on their page first, or have the character replaced in the copy (`db migrate --replace-nul`).'
+      ? `Change them on their page first, or have the character replaced in the copy (\`agent-workflow db migrate ${to} --auto --replace-nul\`).`
       : `${found.fixedRowCount} of them cannot be replaced: change them on their page first.`
   throw new ConflictError(
     'database-migration-source-text',
     `${found.rowCount} row(s) hold a character that PostgreSQL cannot store (usually NUL, U+0000); the move has not started. ` +
-      `\`agent-workflow db preflight\` lists them. ${wayOut}`,
+      `\`agent-workflow db preflight ${to}\` lists them. ${wayOut}`,
     {
       count: found.rowCount,
       fixedRowCount: found.fixedRowCount,
@@ -870,7 +875,7 @@ export function createDatabaseMigrationCoordinator(
       }
       const sourceGenerationId = assertSqliteSource(generation)
       const source = await inspectSqliteSource()
-      assertTextsSettled(source.text, input.replaceNul === true)
+      assertTextsSettled(source.text, input.replaceNul === true, input.target)
       const status = controlPlane.start({
         idempotencyKey: input.idempotencyKey,
         sourceGenerationId,
@@ -954,6 +959,14 @@ export function createDatabaseMigrationCoordinator(
         generation.kind !== 'operation-recovery'
       ) {
         await readExplicitTarget()
+      }
+      // RFC-746: a start keeps the rows to replace right after it has made the operation. Stopped between the two, the copy
+      // would meet them halfway, and a target that is no longer empty takes no second start.
+      if (
+        !reached(operation.phase, 'copying') &&
+        artifacts.readTextReplacements(input.operationId) === null
+      ) {
+        assertTextsSettled((await inspectSqliteSource()).text, false, operation.target)
       }
       return await executeOperation(input.operationId, { resumeFailed: true })
     },

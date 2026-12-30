@@ -127,13 +127,22 @@ const REASONS: Readonly<Record<SkillFilePathReason, string>> = {
 const quote = (path: string): string =>
   JSON.stringify(path.length > 160 ? `${path.slice(0, 160)}…` : path)
 
-/**
- * For the message of an error, which is all that a program or an agent reads. Without a reason it was the disk that did
- * not take a name the rule lets in.
- */
-export function skillFilePathInvalidText(raw: string, reason?: SkillFilePathReason): string {
-  const why = reason === undefined ? 'the disk does not take this name' : REASONS[reason]
-  return `skill file path ${quote(raw)} is not allowed: ${why}`
+const notAllowed = (path: string, why: string): string =>
+  `skill file path ${quote(path)} is not allowed: ${why}`
+
+/** For the message of an error, which is all that a program or an agent reads. */
+export function skillFilePathInvalidText(raw: string, reason: SkillFilePathReason): string {
+  return notAllowed(raw, REASONS[reason])
+}
+
+/** The same for a name the rule lets in and the disk does not take. On some, the way to the skill's folder counts too. */
+export function skillFilePathRefusedText(path: string, reason?: 'too-long'): string {
+  return notAllowed(
+    path,
+    reason === undefined
+      ? 'the disk does not take this name'
+      : 'the disk this skill lies on does not take a path this long',
+  )
 }
 
 /** `file` is the file that was to be written; the conflict may lie in a folder on the way to it. */

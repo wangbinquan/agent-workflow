@@ -290,7 +290,10 @@ export const COVERAGE_PARITY_LEDGER: readonly string[] = [
   // the common logical-source conformance still drives both paired adapters.
   // RFC-744 (+1 PostgreSQL ref and drive): `rfc744-postgresql-older-binary-reopen` asks the backup preflight after the server
   // moved to another major. SQLite has no server major and no stored catalog; the gap narrows from 4 to 3.
-  'platform/persistence/LogicalSource: sqlite 13/9, postgresql 10/7',
+  // RFC-746 (+1 SQLite ref and drive): `rfc746-source-texts` looks for the texts PostgreSQL cannot store before a database
+  // moves there. That move starts from SQLite only, and a database on PostgreSQL holds no such text: there is no second side
+  // to ask. The gap widens from 3 to 4.
+  'platform/persistence/LogicalSource: sqlite 14/10, postgresql 10/7',
   // T18: the retired Migrator pair is gone. Frozen SourceReader is the exact
   // relocated provider pair; 10/9 vs 3/3 comes from this guard's import/drive census,
   // not line coverage. The reference gap of seven remains an observation.
@@ -370,7 +373,8 @@ export const INVERTED_PAIRS: readonly string[] = [
   //（新基线 `rfc359-w5hn-workflow-route-launch-provider-parity` 归在 SQLite 一侧）。
   // RFC-398 design §5 / §7.6: native WAL witness; see the exact coverage row above.
   // RFC-744: 13 vs 9 -> 13 vs 10, see the coverage row above.
-  'platform/persistence/LogicalSource: 13 vs 10',
+  // RFC-746: 13 vs 10 -> 14 vs 10, see the coverage row above.
+  'platform/persistence/LogicalSource: 14 vs 10',
   // 同上：原文件落位使这一既有引用差首次进入观察名单，阈值保持不变。
   // RFC-398 design §3.8 / §5 / §7.6: paired bridge plus native WAL witness; §11: one
   // type-only reference from the dual-provider codec-correction regression (see above).

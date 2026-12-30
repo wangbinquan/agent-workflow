@@ -24,7 +24,10 @@ export function recordRounds(): JobOutcomeReporter & { readonly reports: string[
       reports.push(`failed: ${messageOf(error)}`)
     },
     pieceFailed(piece, error) {
-      reports.push(`${piece} failed: ${messageOf(error)}`)
+      const report = `${piece} failed: ${messageOf(error)}`
+      const news = !reports.includes(report)
+      reports.push(report)
+      return news
     },
     seed(counted) {
       reports.push(`${counted.failures} recorded`)

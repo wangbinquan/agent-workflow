@@ -123,6 +123,10 @@ export async function observeSubtask(input: {
         'ended',
         `the platform ended the subtask (${subtask.state}${subtask.error === undefined ? '' : `: ${subtask.error.code}`}) without a result event`,
       )
+    // The caller stands behind the result and still asks for it: it stopped before it had stored what came out. No event
+    // follows a result, so the result itself is the answer.
+    if (subtask.result.finalCursor === cursor)
+      return { kind: 'result', result: subtask.result, cursor }
     // Journaled like the event it should have been, so the owner's projection
     // and the stored binding see the same result.
     const result = await consume({

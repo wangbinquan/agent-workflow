@@ -370,4 +370,44 @@ describeEachProvider('RFC-108 T17 — reconcileDeadRunningRuns', (harness) => {
     const t = await readTaskFixtures(db, { id: taskId })
     expect(t[0]!.status).toBe('running')
   })
+
+  test('RFC-747: a task that cannot be looked at is named, and the ones after it are dealt with', async () => {
+    const db = harness.db
+    const runs = new Map<string, string>()
+    for (let task = 0; task < 2; task += 1) {
+      const taskId = await seedRunningTask(db)
+      runs.set(taskId, await seedRun(db, taskId, 'running', NOW - 50_000))
+    }
+    const { recoveryAdministration: operations } = createTaskExecutionPersistence(db, {
+      terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+      humanGateOpen: composeHumanGateOpenParticipantFactory(),
+      historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
+      collaborationReads: o2Ports(db).collaborationReads,
+      activeUsers: o2Ports(db).memberAdmission.activeUsers,
+      recoveryEvents: o2Ports(db).recoveryEvents,
+    })
+    const asked: string[] = []
+    const failed: string[] = []
+    const res = await reconcileDeadRunningRuns({
+      operations: {
+        ...operations,
+        async loadPeriodicReconcileSnapshot(taskId) {
+          asked.push(taskId)
+          if (asked.length === 1) throw new Error('the task cannot be read')
+          return await operations.loadPeriodicReconcileSnapshot(taskId)
+        },
+      },
+      taskFailed: (taskId) => void failed.push(taskId),
+      graceMs: 1000,
+      now: NOW,
+      probeProcessAlive: () => false,
+      taskHasDriver: () => false,
+    })
+    const [stuck, other] = asked
+    expect(new Set(asked)).toEqual(new Set(runs.keys()))
+    expect(failed).toEqual([stuck!])
+    expect(res.reapedRuns).toEqual([runs.get(other!)!])
+    expect(res.reapedTasks).toEqual([other!])
+    expect((await readTaskFixtures(db, { id: stuck! }))[0]!.status).toBe('running')
+  })
 })

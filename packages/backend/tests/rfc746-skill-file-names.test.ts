@@ -9,12 +9,13 @@
 // The names an older release let in are planted through the stores, which have no rule of their own.
 
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import type { SkillContentBinding } from '@/modules/resource-catalog/application/ports/skillContentBinding'
 import { createFileSkillContentBinding } from '@/modules/resource-catalog/infrastructure/local/fileSkillContentBinding'
+import { writeSkillFiles } from '@/modules/resource-catalog/infrastructure/local/fileSkillTree'
 import { createDatabaseSkillContent } from '@/modules/resource-catalog/infrastructure/skills/databaseSkillContent'
 
 import {
@@ -271,6 +272,41 @@ describeEachProvider('RFC-746 the files of one skill', (harness) => {
     expect(await skill.names()).toEqual(['SKILL.md', 'docs/a.md', 'new.md'])
   }, 30_000)
 
+  // The first change puts every file on the disk. Written over one another, one of the two would be gone without a word.
+  test('no file of such rows is lost on a disk that holds only one of the two', async () => {
+    const sharp = '\u017fa.md'
+    const pairs = [
+      {
+        files: { docs: 'file', 'docs/deep/a.md': 'below' },
+        kind: 'file-folder',
+        heldByADisk: false,
+      },
+      {
+        files: { 'Case.md': 'upper', 'case.md': 'lower' },
+        kind: 'case',
+        heldByADisk: DISK_KEEPS_CASE,
+      },
+      {
+        files: { 'sa.md': 's', [sharp]: 'long s' },
+        kind: 'case',
+        heldByADisk: toldApart('sa.md', sharp),
+      },
+    ] as const
+    for (const { files, kind, heldByADisk } of pairs) {
+      const skill = await skillIn(TAKEN_OVER, files)
+      const [first, second] = Object.keys(files) as [string, string]
+      if (heldByADisk) {
+        expect(await skill.write('new.md', 'new')).toBe('new.md')
+        expect(await skill.contents()).toEqual({ ...files, 'SKILL.md': MAIN, 'new.md': 'new' })
+        continue
+      }
+      const before = await everything(skill.id)
+      expect(await skill.write('new.md')).toEqual(clash(second, first, kind))
+      expect(await everything(skill.id)).toEqual(before)
+      expect(await skill.contents()).toEqual({ ...files, 'SKILL.md': MAIN })
+    }
+  }, 30_000)
+
   // -------------------------------------------------------------- folders
 
   test('a skill that has both Docs/ and docs/ still gets files in either', async () => {
@@ -327,13 +363,27 @@ describeEachProvider('RFC-746 the files of one skill', (harness) => {
   }
 
   describe('folders an older release left behind empty on the disk', () => {
-    /** The list still shows such a folder, with nothing in it. */
     async function withEmptyFolders(...folders: string[]) {
       const skill = await skillIn(DISK, { 'keep/a.md': 'kept' })
-      for (const folder of folders)
-        mkdirSync(join(liveFolder(skill.id), folder), { recursive: true })
+      // In the version that was made of the files as well: that is what the list shows.
+      const version = join(home, 'skills', skill.id, 'versions', 'v1', 'files')
+      for (const tree of [liveFolder(skill.id), version]) {
+        expect(existsSync(join(tree, 'keep/a.md'))).toBe(true)
+        for (const folder of folders) mkdirSync(join(tree, folder), { recursive: true })
+      }
       return skill
     }
+
+    // The list used to show them, and deleting one was answered with success and changed nothing.
+    test('they are not there, as in rows: not in the list, and not for a deletion', async () => {
+      const skill = await withEmptyFolders('docs/deep/deeper', 'keep/empty')
+      expect(await skill.folders()).toEqual(['keep'])
+      for (const folder of ['docs', 'docs/deep', 'keep/empty'])
+        expect([folder, await skill.remove(folder)]).toEqual([folder, MISSING])
+      expect(await skill.versions()).toBe(1)
+      expect(await skill.remove('keep')).toBe('keep')
+      expect(await skill.names()).toEqual(['SKILL.md'])
+    }, 30_000)
 
     // `EISDIR`, a 500.
     test('they give way to a file of the same name', async () => {
@@ -396,6 +446,24 @@ describeEachProvider('RFC-746 the files of one skill', (harness) => {
     // Rows have no such limit.
     expect(await (await skillIn(ROWS, {})).write(path)).toBe(path)
   }, 30_000)
+
+  // Windows takes some names and keeps the file elsewhere (`rfc746-skill-names-on-this-disk.test.ts` runs there). Here a folder
+  // that does not list what is in it stands in for such a disk.
+  test('a file that is not there under its name once it is written is refused, not lost', () => {
+    if (process.getuid?.() === 0) return // The administrator may list any folder.
+    const bytes = new Uint8Array()
+    const silent = join(home, 'silent')
+    mkdirSync(silent)
+    chmodSync(silent, 0o300)
+    try {
+      expect(() => writeSkillFiles(home, [{ path: 'silent/a.md', bytes }])).toThrow(
+        'skill file path "silent/a.md" is not allowed: the disk does not take this name',
+      )
+    } finally {
+      chmodSync(silent, 0o700)
+    }
+    expect(() => writeSkillFiles(home, [{ path: 'silent/b.md', bytes }])).not.toThrow()
+  })
 
   test('a refused write leaves the number of versions as it was, an accepted one adds one', async () => {
     for (const place of Object.values(DEPLOYMENTS)) {
@@ -512,11 +580,12 @@ describeEachProviderHttpApplication(
       ['DELETE', 'docs/a.md/', 200, { token: expect.any(String) }],
     ]
 
+    const hosted = () => ({
+      skillContent: createDatabaseSkillContent({ db: scope.harness.db }),
+    })
     const deployments = {
       'a standalone deployment': () => ({}),
-      'a hosted deployment': () => ({
-        skillContent: createDatabaseSkillContent({ db: scope.harness.db }),
-      }),
+      'a hosted deployment': hosted,
     }
     for (const [deployment, content] of Object.entries(deployments)) {
       test(`${deployment} answers with the stored name, and says which file is refused and why`, async () => {

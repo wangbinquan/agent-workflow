@@ -14,7 +14,7 @@
 //
 // `parseIntentChangeset` 本来就在 `@agent-workflow/shared`，两侧都能用；SQLite 只是没用。
 
-import { parseIntentChangeset, type IntentChangeset } from '@agent-workflow/shared'
+import { cleanJsonText, parseIntentChangeset, type IntentChangeset } from '@agent-workflow/shared'
 
 import { ValidationError } from '@/platform/errors/domainErrors'
 
@@ -24,9 +24,11 @@ import { ValidationError } from '@/platform/errors/domainErrors'
  * 失败一律是 `intent-changeset-invalid`——包括「JSON 都不合法」这一种：
  * 一个连 JSON 都不是的 draft 与一个 schema 不合法的 draft，对调用方是同一件事
  * （这份草稿没法应用），不该一个 500 一个 4xx。
+ *
+ * RFC-746 D：模型写进来的 NUL 今天在收下时就换掉；更早存下的草稿在这里换，应用出来的资源才存得回去。
  */
 export function decodeStoredChangeset(changesetJson: string): IntentChangeset {
-  const parsed = parseIntentChangeset(changesetJson)
+  const parsed = parseIntentChangeset(cleanJsonText(changesetJson))
   if (!parsed.ok) {
     throw new ValidationError(
       'intent-changeset-invalid',

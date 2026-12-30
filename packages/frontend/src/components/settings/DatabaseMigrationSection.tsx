@@ -180,7 +180,7 @@ export function DatabaseMigrationSection({ config }: { readonly config: Config }
   const [draft, setDraft] = useState<MigrationDraft>(DEFAULT_DRAFT)
   const [confirmation, setConfirmation] = useState<Confirmation>(null)
   const [preflight, setPreflight] = useState<DatabaseMigrationPreflightView | null>(null)
-  const [preflightTargetKey, setPreflightTargetKey] = useState<string | null>(null)
+  const [preflightTarget, setPreflightTarget] = useState<DatabaseMigrationTargetView | null>(null)
   const [replaceNul, setReplaceNul] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [downloadingArtifact, setDownloadingArtifact] =
@@ -232,7 +232,7 @@ export function DatabaseMigrationSection({ config }: { readonly config: Config }
       ),
     onSuccess(receipt, nextTarget) {
       setPreflight(receipt)
-      setPreflightTargetKey(targetKey(nextTarget))
+      setPreflightTarget(nextTarget)
       setFormError(null)
     },
   })
@@ -277,7 +277,7 @@ export function DatabaseMigrationSection({ config }: { readonly config: Config }
     const nextTarget = validateTarget()
     if (nextTarget === null) return
     setPreflight(null)
-    setPreflightTargetKey(null)
+    setPreflightTarget(null)
     // The choice was for the rows that were listed.
     setReplaceNul(false)
     preflightMutation.mutate(nextTarget)
@@ -286,7 +286,7 @@ export function DatabaseMigrationSection({ config }: { readonly config: Config }
   const requestStart = (): void => {
     const nextTarget = validateTarget()
     if (nextTarget === null) return
-    if (preflight === null || preflightTargetKey !== targetKey(nextTarget)) {
+    if (preflightTarget === null || targetKey(preflightTarget) !== targetKey(nextTarget)) {
       setFormError(t('settings.database.preflightRequired'))
       return
     }
@@ -508,9 +508,10 @@ export function DatabaseMigrationSection({ config }: { readonly config: Config }
             {formatBytes(preflight.databaseBytes)} · {preflight.targetState}
           </NoticeBanner>
         )}
-        {sourceText !== undefined && sourceText.rowCount > 0 && (
+        {sourceText !== undefined && sourceText.rowCount > 0 && preflightTarget !== null && (
           <SourceTextRows
             sourceText={sourceText}
+            urlEnv={preflightTarget.urlEnv}
             replaceNul={replaceNul}
             onReplaceNul={setReplaceNul}
           />
@@ -760,10 +761,13 @@ export function DatabaseMigrationSection({ config }: { readonly config: Config }
 /** RFC-746: the rows whose text PostgreSQL cannot store, and the choice to replace those characters in the copy. */
 function SourceTextRows({
   sourceText,
+  urlEnv,
   replaceNul,
   onReplaceNul,
 }: {
   readonly sourceText: DatabaseMigrationSourceText
+  /** The target these rows were looked up for: the command line has to be told the same one. */
+  readonly urlEnv: string
   readonly replaceNul: boolean
   readonly onReplaceNul: (replaceNul: boolean) => void
 }) {
@@ -773,9 +777,12 @@ function SourceTextRows({
   const someFixed = fixedRowCount > 0
   return (
     <>
-      <NoticeBanner tone="warning" testid="database-migration-source-text">
-        <p>{title}</p>
-        {someFixed && <p>{t('settings.database.sourceText.fixed')}</p>}
+      <NoticeBanner
+        tone="warning"
+        testid="database-migration-source-text"
+        {...(someFixed ? { title } : {})}
+      >
+        {someFixed ? t('settings.database.sourceText.fixed') : title}
       </NoticeBanner>
       <TableViewport label={title}>
         <table className="data-table data-table--compact">
@@ -807,7 +814,9 @@ function SourceTextRows({
           </tbody>
         </table>
       </TableViewport>
-      {rowCount > rows.length && <p className="muted">{t('settings.database.sourceText.more')}</p>}
+      {rowCount > rows.length && (
+        <p className="muted">{t('settings.database.sourceText.more', { urlEnv })}</p>
+      )}
       <Checkbox
         checked={replaceNul}
         onChange={onReplaceNul}

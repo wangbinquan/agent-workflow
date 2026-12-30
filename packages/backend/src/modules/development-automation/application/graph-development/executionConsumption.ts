@@ -1,4 +1,9 @@
-import { canonicalJson, GraphProposalSchema, type GraphSource } from '@agent-workflow/shared'
+import {
+  canonicalJson,
+  cleanTextValues,
+  GraphProposalSchema,
+  type GraphSource,
+} from '@agent-workflow/shared'
 import type { EmployeeReactionRoundQueryPort } from '@/modules/digital-employee/public/types'
 import type { GraphHumanInputFacts, GraphExecutionFacts } from '../ports/graphHostFacts'
 import { sha256Hex } from '@/platform/contracts/hash'
@@ -88,7 +93,8 @@ export function createGraphExecutionConsumption(deps: {
             actual.push(source)
         }
     }
-    return actual
+    // Compared with a design that was read without the characters a database refuses.
+    return cleanTextValues(actual)
   }
   async function reviewReceipt(input: {
     caseId: string
@@ -136,7 +142,8 @@ export function createGraphExecutionConsumption(deps: {
       work = graphWork(plan)
     const output = graphDesignResult(work.request.designVersion ?? 1).parse(
       graphToolResultSchema('design-and-clarify', work.request.designVersion).parse(
-        JSON.parse(input.content),
+        // RFC-746 D: what a model wrote is kept as it can be stored.
+        cleanTextValues(JSON.parse(input.content) as unknown),
       ).result,
     )
     const links = await deps.store.links(work.designId)
@@ -167,10 +174,10 @@ export function createGraphExecutionConsumption(deps: {
     ).projection?.materials?.request?.decisionJudgmentId
     const frozen = previousImports[0]?.appliedRevision
       ? await deps.commands.document(work.designId, previousImports[0].appliedRevision)
-      : (
+      : cleanTextValues(
           JSON.parse(scenes[0].payloadJson) as {
             projection: { materials: { document: typeof output.document } }
-          }
+          },
         ).projection.materials.document
     if (output.document.id !== work.designId || output.document.caseId !== work.caseId)
       throw new Error('graph-import-design-mismatch')
@@ -351,7 +358,7 @@ export function createGraphExecutionConsumption(deps: {
       const output = graphToolResultSchema(
         plan.workItemRef,
         graphWork(plan).request.designVersion,
-      ).parse(JSON.parse(input.outputJson))
+      ).parse(cleanTextValues(JSON.parse(input.outputJson) as unknown))
       if (plan.workItemRef === 'design-and-clarify') {
         const host = await deps.cases.inspect(work.caseId)
         const task = host.executionRef

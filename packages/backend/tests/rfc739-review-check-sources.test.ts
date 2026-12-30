@@ -130,3 +130,33 @@ describe('the comment a review check begins with', () => {
       ).toBeNull()
   })
 })
+
+// RFC-746: the person takes the suggestion over into the form and sends it from there, and a page may not send a NUL.
+test('a suggestion with a NUL is offered without it', async () => {
+  const suggestions = createCheckSources({
+    runtime: {
+      resolve: async () => ({
+        protocol: 'opencode',
+        binaryPath: null,
+        model: 'model',
+        isSandbox: false,
+      }),
+    },
+    system: {
+      bindRuntime: (profile: object) => profile,
+      family: {
+        workspaces: { capture: () => ({}) },
+        retainedContents: { forget: () => {} },
+        run: async () => ({
+          status: 'ok',
+          outputEvidence: { eventTextCapHit: false },
+          eventText: JSON.stringify({ name: 'a\0b', constraint: 'fine' }),
+        }),
+      },
+    },
+  } as unknown as CheckSourcesInput)
+  expect(await suggestions.suggest(archived as never, undefined as never, 'request-1')).toEqual({
+    name: 'a\ufffdb',
+    constraint: 'fine',
+  })
+})

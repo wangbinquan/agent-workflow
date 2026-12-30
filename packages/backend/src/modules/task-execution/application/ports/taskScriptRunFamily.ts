@@ -104,6 +104,9 @@ export class ScriptDepsInstallError extends Error {
   }
 }
 
+/** The run that installed was stopped, and the installation with it: nothing is wrong with the packages. */
+export class ScriptDepsInstallStopped extends ScriptDepsInstallError {}
+
 /** Complete bootstrap selection for one drive. A child binds its own family;
  * there are no native defaults or per-member compatibility fallbacks. */
 export interface TaskScriptRunFamily {

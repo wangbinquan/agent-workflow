@@ -156,17 +156,20 @@ describe('RFC-746 — every route refuses a NUL character', () => {
     const checked = routes.filter((meta) => TAKEN_AS_THEY_ARE[keyOf(meta)] === undefined)
     expect(checked.length).toBeGreaterThan(400)
     const wrong: string[] = []
-    const ask = async (meta: RouteMeta, path: string, ...expected: string[]): Promise<void> => {
+    const ask = async (meta: RouteMeta, path: string, expected: string): Promise<void> => {
       const answer = await refusedField(await reqAsAdmin(harness.app, meta.method, path))
-      if (!expected.includes(answer)) wrong.push(`${meta.method} ${path}: ${answer}`)
+      if (answer !== expected) wrong.push(`${meta.method} ${path}: ${answer}, not ${expected}`)
     }
-    // Whether a task is visible is decided before its routes are reached, by a check that knows no parameter but its id.
-    const early = (meta: RouteMeta): string[] =>
-      meta.path.startsWith('/api/tasks/:') ? ['path'] : []
+    // Whether a task is visible is decided before its routes are reached, by a check that calls the task `id`, whatever
+    // the route calls it, and knows no other parameter.
+    const named = (meta: RouteMeta, name: string, index: number): string =>
+      meta.path.startsWith('/api/tasks/:') ? (index === 0 ? 'id' : 'path') : name
     for (const meta of checked) {
       await ask(meta, `${address(meta.path, {})}?probe=a%00b`, 'probe')
-      for (const [, name] of meta.path.matchAll(/:([A-Za-z_][A-Za-z0-9_]*)/g))
-        await ask(meta, address(meta.path, { [name!]: 'a%00b' }), name!, ...early(meta))
+      for (const [index, [, name]] of [
+        ...meta.path.matchAll(/:([A-Za-z_][A-Za-z0-9_]*)/g),
+      ].entries())
+        await ask(meta, address(meta.path, { [name!]: 'a%00b' }), named(meta, name!, index))
       // What a wildcard matched has no name of its own.
       if (meta.path.includes('*')) await ask(meta, address(meta.path, { '*': 'a%00b' }), 'path')
     }
@@ -286,6 +289,20 @@ describe('RFC-746 — what the check does to a request', () => {
     expect(broken.seen).toEqual(['{"a":"\\u0000"'])
   })
 
+  test('a request without a body still has none for the handler, and one with an empty body still has that', async () => {
+    // A route may take the absence for an answer of its own: a hosted backup is asked for that way.
+    const { app, seen } = probe({
+      read: async (raw) => [raw.body === null, await raw.text()],
+    })
+    for (const init of [{}, { headers: { 'content-type': 'application/json' } }, { body: '' }])
+      expect((await app.request('/probe', { method: 'POST', ...init })).status).toBe(200)
+    expect(seen).toEqual([
+      [true, ''],
+      [true, ''],
+      [false, ''],
+    ])
+  })
+
   test('the size limit of a route answers before the text is looked at', async () => {
     const { json, seen } = probe({ maxSize: 40 })
     const refused = await json(JSON.stringify({ a: `\u0000${'x'.repeat(60)}` }))
@@ -340,6 +357,13 @@ describe('RFC-746 — what the check does to a request', () => {
     expect((await app.request(request)).status).toBe(200)
     expect(seen).toEqual([{ title: 'fine', file: '{"a":"\\u0000"}\u0000' }])
     expect(parsed).toBe(1)
+  })
+
+  test('JSON that calls itself a form without being one still reaches the handler, and is checked', async () => {
+    const { send, seen } = probe()
+    expect((await send('{"a":"x"}', 'multipart/form-data')).status).toBe(200)
+    expect(seen).toEqual([{ a: 'x' }])
+    expect(await refusedField(await send('{"a":"\\u0000"}', 'multipart/form-data'))).toBe('a')
   })
 
   test('a form’s texts are checked, and the JSON in them, sent as a text or as a file', async () => {

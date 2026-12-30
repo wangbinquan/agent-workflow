@@ -17,7 +17,7 @@ import { realpathWriteInside } from '@/platform/workspace/local/safePath'
 import {
   placeSkillFile,
   skillFilePathConflict,
-  skillFilePathInvalid,
+  skillFilePathRefusedByDisk,
 } from '../../domain/skills/skillFiles'
 import type { SkillTreeFile } from '../skills/databaseSkillTrees'
 
@@ -39,6 +39,11 @@ export function hasSkillEntry(root: string, path: string): boolean {
   return true
 }
 
+/** Whether there is a file of this name, or a folder with a file somewhere below it. */
+export function hasSkillFileOrFolder(root: string, path: string): boolean {
+  return hasSkillEntry(root, path) && !holdsNoFile(join(root, path))
+}
+
 /** Whether two spellings lead to the same thing on this disk. */
 export function isSameSkillEntry(left: string, right: string): boolean {
   try {
@@ -56,6 +61,10 @@ export function writeSkillFiles(
   modes?: SkillTreeModes,
 ): void {
   for (const { path, bytes } of files) createFile(root, path, bytes, modes)
+  assertKeptByName(
+    root,
+    files.map(({ path }) => path),
+  )
 }
 
 /** Adds a file, or writes over the one of this name. */
@@ -72,6 +81,7 @@ export function writeSkillFile(
   }
   makeRoom(root, path)
   createFile(root, path, bytes, modes)
+  assertKeptByName(root, [path])
 }
 
 /**
@@ -125,6 +135,24 @@ function createFile(
   }
 }
 
+/**
+ * A disk may say yes and keep the file under another name or inside another file: Windows takes `a:b` for a part of `a`.
+ * The file would be lost without a word. How the letters of a name are encoded is the disk's affair.
+ */
+function assertKeptByName(root: string, paths: readonly string[]): void {
+  const asStored = (name: string): string => name.normalize('NFC')
+  const listed = new Map<string, ReadonlySet<string>>()
+  for (const path of paths) {
+    let directory = root
+    for (const name of path.split('/')) {
+      const names = listed.get(directory) ?? new Set(namesIn(directory).map(asStored))
+      listed.set(directory, names)
+      if (!names.has(asStored(name))) throw skillFilePathRefusedByDisk(path)
+      directory = join(directory, name)
+    }
+  }
+}
+
 /** The disk has the last word on a name; what it says becomes the same answer the rule would have given. */
 function refusedByDisk(root: string, path: string, error: unknown): unknown {
   switch ((error as NodeJS.ErrnoException).code) {
@@ -133,9 +161,11 @@ function refusedByDisk(root: string, path: string, error: unknown): unknown {
     case 'ENOTDIR':
       return skillFilePathConflict(path, whatIsInTheWay(root, path))
     case 'ENAMETOOLONG':
-      return skillFilePathInvalid(path, 'too-long')
+      return skillFilePathRefusedByDisk(path, 'too-long')
+    // ENOENT too: the folders are there, so nothing is missing. Windows answers it to a name it cannot store.
     case 'EINVAL':
-      return skillFilePathInvalid(path)
+    case 'ENOENT':
+      return skillFilePathRefusedByDisk(path)
     default:
       return error
   }

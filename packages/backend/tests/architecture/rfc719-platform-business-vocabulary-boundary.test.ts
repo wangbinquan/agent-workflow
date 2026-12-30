@@ -26,7 +26,7 @@
 //    identity oracle checks the composed catalog against the same registry at runtime.
 // ⑤ negative and neutral fixtures for ①–④.
 //
-// Coverage (C12): ① reads exactly the 42 files of the five directories (exact witness below); ③④ scan every source
+// Coverage (C12): ① reads exactly the 43 files of the five directories (exact witness below); ③④ scan every source
 // file of `packages/backend/src` (corpus floor 3000).
 //
 // RFC-721 (RFC-294 W9-C2 step 1, exit gate G1) extends ① to `platform/http` and `platform/errors`: S21 handed their five
@@ -74,8 +74,8 @@ const SCOPE: Readonly<Record<string, readonly string[]>> = {
     'watch',
   ],
   // RFC-721: the error contract's two directories. RFC-734 adds `requestLog` and `unmatchedRequest`, two steps of the
-  // request pipeline that were in `server.ts`. RFC-743 adds `endpointRoute`: a route registered by its shared contract;
-  // RFC-746 `nulText`, the check every route's texts go through.
+  // request pipeline that were in `server.ts`. RFC-743 adds `endpointRoute`: a route registered by its shared contract.
+  // RFC-746 adds `nulText`, the check every route's texts go through.
   'platform/http': [
     'deleteConfirm',
     'deleteSnapshot',
@@ -317,7 +317,7 @@ const unitAt = (path: string): SourceUnit => {
 }
 
 describe('RFC-719 ① the five platform directories hold mechanism only', () => {
-  test('corpus: every backend source file; the five directories are exactly the listed 42 files', () => {
+  test('corpus: every backend source file; the five directories are exactly the listed 43 files', () => {
     expect(units.length).toBeGreaterThanOrEqual(3000)
     for (const dir of Object.keys(SCOPE))
       expect([
@@ -327,7 +327,7 @@ describe('RFC-719 ① the five platform directories hold mechanism only', () => 
           .map((unit) => unit.path)
           .sort(),
       ]).toEqual([dir, SCOPE_FILES.filter((path) => path.startsWith(`${SRC}${dir}/`)).sort()])
-    expect(SCOPE_FILES.length).toBe(42)
+    expect(SCOPE_FILES.length).toBe(43)
   })
 
   test('no vocabulary word, owner reason or business /api/ path in a code literal or a declared name', () => {

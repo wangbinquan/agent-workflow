@@ -79,10 +79,11 @@ test.each(['clock', 'list', 'note'] as const)(
     expect(await recovery.converge({ intent: [], 'resource-package': [] })).toEqual({
       failed: 1,
       rolledForward: failure === 'note' ? 1 : 0,
+      // The first thing that was not done: with nothing to be written, the end of the first record already is not.
       failure: {
-        piece: failure === 'note' ? 'intent bad' : 'intent',
+        piece: failure === 'note' ? 'intent completed' : 'intent',
         code: 'job-failed',
-        message: failure === 'note' ? 'effect failed' : 'scene unavailable',
+        message: 'scene unavailable',
       },
     })
     expect(packageRow.state).toBe('failed')

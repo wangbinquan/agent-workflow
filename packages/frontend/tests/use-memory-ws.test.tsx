@@ -7,8 +7,8 @@
 // MockSocket pattern follows use-clarify-ws.test.tsx.
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, act, cleanup } from '@testing-library/react'
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
+import { render, act, cleanup, screen } from '@testing-library/react'
 import { setBaseUrl, setToken } from '../src/stores/auth'
 import { useMemoryWs } from '../src/hooks/useMemoryWs'
 
@@ -37,6 +37,10 @@ class MockSocket {
   }
   fireOpen(): void {
     for (const fn of this.listeners.open ?? []) fn(null)
+  }
+  /** The other side is gone. */
+  fireClose(): void {
+    for (const fn of this.listeners.close ?? []) fn({ code: 1006 })
   }
 }
 
@@ -140,6 +144,47 @@ describe('useMemoryWs', () => {
       ['memories', 'all'],
     ]) {
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey })
+    }
+  })
+
+  // RFC-746 B: no message tells of what changed while the connection was away. An open comparison would go on showing the
+  // old text, and offer to replace a memory that nobody has read as it is now.
+  test('a memory that is open is read again when the connection comes back', async () => {
+    vi.useFakeTimers()
+    try {
+      const qc = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } })
+      let text = 'the text of before'
+      function Shown() {
+        const { data } = useQuery({
+          queryKey: ['memories', 'detail', 'mem_a'],
+          queryFn: () => text,
+        })
+        return <p>{data}</p>
+      }
+      render(
+        <QueryClientProvider client={qc}>
+          <Probe />
+          <Shown />
+        </QueryClientProvider>,
+      )
+      const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+      await wait(0)
+      act(() => MockSocket.instances.at(-1)!.fireOpen())
+      await wait(50)
+      expect(screen.getByText('the text of before')).toBeTruthy()
+
+      const before = MockSocket.instances.length
+      text = 'the text of now'
+      act(() => MockSocket.instances.at(-1)!.fireClose())
+      await wait(60_000)
+      expect(MockSocket.instances.length).toBe(before + 1)
+      expect(screen.getByText('the text of before')).toBeTruthy()
+
+      act(() => MockSocket.instances.at(-1)!.fireOpen())
+      await wait(50)
+      expect(screen.getByText('the text of now')).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
     }
   })
 

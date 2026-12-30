@@ -29,31 +29,49 @@ import { ensureWorkspaceExcludeProfile } from '../workspaceExcludeManager'
 
 export type FusionWorkspaceGit = typeof runGit
 
-/** Relative POSIX paths inside the working copy, never its Git or platform directory. */
+/** Names the file: the skill cannot be fused before it is gone or has another name. */
+function cannotHold(path: string): ValidationError {
+  return new ValidationError(
+    'fusion-workspace-path-invalid',
+    `the workspace of a fusion cannot hold the skill file ${JSON.stringify(path)}`,
+    { path },
+  )
+}
+
+/** Relative paths inside the working copy, never its Git or platform directory. */
 function targetOf(root: string, path: string): string {
   const segments = path.split('/')
   if (
     path.length === 0 ||
-    path.includes('\\') ||
+    // An older release stored such names. It is one letter of the name, except where it separates folders.
+    (sep === '\\' && path.includes('\\')) ||
     path.includes('\0') ||
     segments.some((segment) => segment === '' || segment === '.' || segment === '..') ||
     segments[0] === '.git' ||
     segments[0] === PLATFORM_WORKSPACE_DIR
   ) {
-    throw new ValidationError('fusion-workspace-path-invalid', `invalid skill file path: ${path}`)
+    throw cannotHold(path)
   }
   const target = resolve(root, ...segments)
-  if (!target.startsWith(resolve(root) + sep)) {
-    throw new ValidationError('fusion-workspace-path-invalid', `invalid skill file path: ${path}`)
-  }
+  if (!target.startsWith(resolve(root) + sep)) throw cannotHold(path)
   return target
 }
 
+/** What a disk answers to a name it does not take beside the others: too long, a file and a folder, or there already. */
+const REFUSED_BY_DISK = new Set(['EEXIST', 'EISDIR', 'ENOTDIR', 'ENAMETOOLONG', 'EINVAL'])
+
+/** Into an empty folder. A skill kept as rows may hold names that no disk holds side by side. */
 function writeTree(root: string, files: readonly FusionWorkspaceFile[]): void {
   for (const file of files) {
     const target = targetOf(root, file.path)
-    mkdirSync(dirname(target), { recursive: true })
-    writeFileSync(target, file.content)
+    try {
+      mkdirSync(dirname(target), { recursive: true })
+      // Never over another file: where case does not count, the agent would work without one of the two.
+      writeFileSync(target, file.content, { flag: 'wx' })
+    } catch (error) {
+      if (!REFUSED_BY_DISK.has((error as NodeJS.ErrnoException).code ?? '')) throw error
+      throw cannotHold(file.path)
+    }
   }
 }
 

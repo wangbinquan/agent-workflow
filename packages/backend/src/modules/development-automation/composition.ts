@@ -155,7 +155,7 @@ export function composeDevelopmentAutomationMaintenanceCommands(
 export interface DevelopmentAutomationModule extends DevelopmentMissionAutomation {
   readonly evidence: EvidenceArtifactPort
   /**
-   * 30s 级 sweep：到期 durable wake（fireWake CAS 认领）+ 未消费 wake hint + RFC-714 当前 attempt 在途的使命。
+   * 30s 级 sweep：到期 durable wake（推进走通后 fireWake 用掉）+ 未消费 wake hint + RFC-714 当前 attempt 在途的使命。
    * RFC-714：`development-wake` 句柄每拍调用；`signal` 是句柄的停止信号（冻结时在步与步之间停下）。
    */
   sweepWakes(options?: { readonly signal?: AbortSignal }): Promise<{ reconciled: number }>

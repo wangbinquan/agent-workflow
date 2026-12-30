@@ -1221,174 +1221,174 @@
       },
       {
         "call": "write 'docs'",
-        "answer": "ok {\"ok\":true,\"path\":\"docs\",\"token\":\"<token <alpha> v4 m0>\"}",
+        "answer": "ConflictError skill-file-path-conflict: skill file \"docs\" clashes with \"docs/a.md\": one name cannot be both a file and a folder {\"path\":\"docs\",\"existing\":\"docs/a.md\",\"kind\":\"file-folder\"}",
         "sqlite": {
-          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 4",
-          "digest": "7b1c99218df473ba",
-          "rows": "695cfe1c3c9a998e"
+          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 [versionContent.stage threw] [versionContent.abort] 9 c 1 c 3",
+          "digest": "f1a652cd087175d5",
+          "rows": "9456ba391710f55f"
         },
         "postgresql": {
-          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 6",
-          "digest": "b0774e08de430df7",
-          "rows": "b17157f4e534b111"
+          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 [versionContent.stage threw] [versionContent.abort] 11 c 2 c 5",
+          "digest": "20467f2e4ded13a3",
+          "rows": "46807ffe87e7e5fb"
         }
       },
       {
         "call": "delete 'docs'",
-        "answer": "ok {\"deleted\":{\"skillId\":\"<alpha>\",\"name\":\"alpha\",\"path\":\"docs\"},\"token\":\"<token <alpha> v5 m0>\"}",
+        "answer": "ok {\"deleted\":{\"skillId\":\"<alpha>\",\"name\":\"alpha\",\"path\":\"docs\"},\"token\":\"<token <alpha> v4 m0>\"}",
         "sqlite": {
           "steps": "3 [liveFiles.isMain] [liveFiles.has] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 4",
-          "digest": "6935582f99f34034",
-          "rows": "a1df4276033df4e9"
+          "digest": "da23d4d7bfe62565",
+          "rows": "0af730e1853a497c"
         },
         "postgresql": {
           "steps": "3 [liveFiles.isMain] [liveFiles.has] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 6",
-          "digest": "d8fb27e8746c8ad3",
-          "rows": "a1a414801345a9be"
+          "digest": "3eecc68ba480b27f",
+          "rows": "d655a5aae649556a"
         }
       },
       {
         "call": "read './docs/a.md'",
-        "answer": "ValidationError skill-file-path-invalid: invalid skill file path: ./docs/a.md",
-        "steps": "2 [content.readFile] [content.readFile threw]",
+        "answer": "NotFoundError skill-file-not-found: file 'docs/a.md' not found in skill 'alpha'",
+        "steps": "2 [content.listFiles] 3 [content.readFile] 3 [content.readFile threw]",
         "sqlite": {
-          "digest": "4969817f1ba550a0"
+          "digest": "7b10e12ffe1898d2"
         },
         "postgresql": {
-          "digest": "45bfd4ce7ea145e2"
+          "digest": "8fb63aa260b3ba19"
         }
       },
       {
         "call": "write './docs/a.md'",
-        "answer": "ValidationError skill-file-path-invalid: invalid skill file path: ./docs/a.md",
+        "answer": "ok {\"ok\":true,\"path\":\"docs/a.md\",\"token\":\"<token <alpha> v5 m0>\"}",
         "sqlite": {
-          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 [versionContent.stage threw] [versionContent.abort] 9 c 1 c 3",
-          "digest": "ce40d6c214d1f5f8",
-          "rows": "c818220e8cfb764e"
+          "steps": "3 [content.listFiles] 3 [liveFiles.isMain] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 4",
+          "digest": "12afc814953474e2",
+          "rows": "02ac5c232b8cab48"
         },
         "postgresql": {
-          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 [versionContent.stage threw] [versionContent.abort] 11 c 2 c 5",
-          "digest": "e7fd589ca1423cbd",
-          "rows": "63df23748b18e78d"
+          "steps": "3 [content.listFiles] 3 [liveFiles.isMain] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 6",
+          "digest": "cb213c3dfb0ab361",
+          "rows": "106cadbb825e5957"
         }
       },
       {
         "call": "delete './docs/a.md'",
-        "answer": "ValidationError skill-file-path-invalid: invalid skill file path: ./docs/a.md",
-        "steps": "3 [liveFiles.isMain] [liveFiles.has] [liveFiles.has threw]",
+        "answer": "ok {\"deleted\":{\"skillId\":\"<alpha>\",\"name\":\"alpha\",\"path\":\"docs/a.md\"},\"token\":\"<token <alpha> v6 m0>\"}",
         "sqlite": {
-          "digest": "1294562046e6f70b"
+          "steps": "3 [content.listFiles] 3 [liveFiles.isMain] [liveFiles.has] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 4",
+          "digest": "84c0c85abe8a3796",
+          "rows": "132dc45dca241bbd"
         },
         "postgresql": {
-          "digest": "108e75996ce12ddc"
+          "steps": "3 [content.listFiles] 3 [liveFiles.isMain] [liveFiles.has] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 6",
+          "digest": "eff9b4cd36dfc678",
+          "rows": "f3705f788e9696f2"
         }
       },
       {
         "call": "read 'docs//a.md'",
-        "answer": "ValidationError skill-file-path-invalid: invalid skill file path: docs//a.md",
-        "steps": "2 [content.readFile] [content.readFile threw]",
+        "answer": "NotFoundError skill-file-not-found: file 'docs/a.md' not found in skill 'alpha'",
+        "steps": "2 [content.listFiles] 3 [content.readFile] 3 [content.readFile threw]",
         "sqlite": {
-          "digest": "e59130a01d744c1e"
+          "digest": "92a5868a026353bf"
         },
         "postgresql": {
-          "digest": "47bfd321314cff1f"
+          "digest": "4a741106f30bd254"
         }
       },
       {
         "call": "write 'docs//a.md'",
-        "answer": "ValidationError skill-file-path-invalid: invalid skill file path: docs//a.md",
+        "answer": "ok {\"ok\":true,\"path\":\"docs/a.md\",\"token\":\"<token <alpha> v7 m0>\"}",
         "sqlite": {
-          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 [versionContent.stage threw] [versionContent.abort] 9 c 1 c 3",
-          "digest": "7495e76121fe1c23",
-          "rows": "590870d564fc1ade"
+          "steps": "3 [content.listFiles] 3 [liveFiles.isMain] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 4",
+          "digest": "a2de8ea2913bd6e0",
+          "rows": "78c5b31e2c66dfff"
         },
         "postgresql": {
-          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 [versionContent.stage threw] [versionContent.abort] 11 c 2 c 5",
-          "digest": "d466f0c7545af880",
-          "rows": "c3a19084a3f4dc1f"
+          "steps": "3 [content.listFiles] 3 [liveFiles.isMain] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 6",
+          "digest": "466c5efabe96e5ec",
+          "rows": "0cfa134505ccf4af"
         }
       },
       {
         "call": "delete 'docs//a.md'",
-        "answer": "ValidationError skill-file-path-invalid: invalid skill file path: docs//a.md",
-        "steps": "3 [liveFiles.isMain] [liveFiles.has] [liveFiles.has threw]",
+        "answer": "ok {\"deleted\":{\"skillId\":\"<alpha>\",\"name\":\"alpha\",\"path\":\"docs/a.md\"},\"token\":\"<token <alpha> v8 m0>\"}",
         "sqlite": {
-          "digest": "bc89cb721f0f094a"
+          "steps": "3 [content.listFiles] 3 [liveFiles.isMain] [liveFiles.has] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 4",
+          "digest": "3e25eab586e68452",
+          "rows": "6c0f828ada6585e4"
         },
         "postgresql": {
-          "digest": "f49421eb72fc6e84"
+          "steps": "3 [content.listFiles] 3 [liveFiles.isMain] [liveFiles.has] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 6",
+          "digest": "27432cca1c329e6b",
+          "rows": "3bc351284007d5bb"
         }
       },
       {
         "call": "read '../a.md'",
-        "answer": "ValidationError skill-file-path-invalid: invalid skill file path: ../a.md",
-        "steps": "2 [content.readFile] [content.readFile threw]",
+        "answer": "ValidationError skill-file-path-invalid: skill file path \"../a.md\" is not allowed: it must not contain \"..\" {\"path\":\"../a.md\",\"reason\":\"parent\"}",
+        "steps": "2 [content.listFiles] 3",
         "sqlite": {
-          "digest": "90ce5666e11381b8"
+          "digest": "2d6d4d43b78a0ccf"
         },
         "postgresql": {
-          "digest": "bfcc32819dc107e9"
+          "digest": "d94e6353f002ffcf"
         }
       },
       {
         "call": "write '../a.md'",
-        "answer": "ValidationError skill-file-path-invalid: invalid skill file path: ../a.md",
+        "answer": "ValidationError skill-file-path-invalid: skill file path \"../a.md\" is not allowed: it must not contain \"..\" {\"path\":\"../a.md\",\"reason\":\"parent\"}",
+        "steps": "3 [content.listFiles] 3",
         "sqlite": {
-          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 [versionContent.stage threw] [versionContent.abort] 9 c 1 c 3",
-          "digest": "7f1402d24d4e74be",
-          "rows": "e1838909c4daf3ce"
+          "digest": "af6322957036d351"
         },
         "postgresql": {
-          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 [versionContent.stage threw] [versionContent.abort] 11 c 2 c 5",
-          "digest": "7e61c33a923a0a1c",
-          "rows": "01d594f3a1b75403"
+          "digest": "28692b02dd61b3cb"
         }
       },
       {
         "call": "delete '../a.md'",
-        "answer": "ValidationError skill-file-path-invalid: invalid skill file path: ../a.md",
-        "steps": "3 [liveFiles.isMain] [liveFiles.has] [liveFiles.has threw]",
+        "answer": "ValidationError skill-file-path-invalid: skill file path \"../a.md\" is not allowed: it must not contain \"..\" {\"path\":\"../a.md\",\"reason\":\"parent\"}",
+        "steps": "3 [content.listFiles] 3",
         "sqlite": {
-          "digest": "4453c9557cf9a695"
+          "digest": "af6322957036d351"
         },
         "postgresql": {
-          "digest": "931ba0deb4a1e5b2"
+          "digest": "28692b02dd61b3cb"
         }
       },
       {
         "call": "read '/a.md'",
-        "answer": "ValidationError skill-file-path-invalid: invalid skill file path: /a.md",
-        "steps": "2 [content.readFile] [content.readFile threw]",
+        "answer": "ValidationError skill-file-path-invalid: skill file path \"/a.md\" is not allowed: it must not start with a slash {\"path\":\"/a.md\",\"reason\":\"absolute\"}",
+        "steps": "2 [content.listFiles] 3",
         "sqlite": {
-          "digest": "0bc3d603396ce7c2"
+          "digest": "2d6d4d43b78a0ccf"
         },
         "postgresql": {
-          "digest": "cd5549771c9790b0"
+          "digest": "d94e6353f002ffcf"
         }
       },
       {
         "call": "write '/a.md'",
-        "answer": "ValidationError skill-file-path-invalid: invalid skill file path: /a.md",
+        "answer": "ValidationError skill-file-path-invalid: skill file path \"/a.md\" is not allowed: it must not start with a slash {\"path\":\"/a.md\",\"reason\":\"absolute\"}",
+        "steps": "3 [content.listFiles] 3",
         "sqlite": {
-          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 [versionContent.stage threw] [versionContent.abort] 9 c 1 c 3",
-          "digest": "3ee5b4321c800f6d",
-          "rows": "1063de7b9f766407"
+          "digest": "af6322957036d351"
         },
         "postgresql": {
-          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 [versionContent.stage threw] [versionContent.abort] 11 c 2 c 5",
-          "digest": "7369092cf2681beb",
-          "rows": "333db2531a527bb0"
+          "digest": "28692b02dd61b3cb"
         }
       },
       {
         "call": "delete '/a.md'",
-        "answer": "ValidationError skill-file-path-invalid: invalid skill file path: /a.md",
-        "steps": "3 [liveFiles.isMain] [liveFiles.has] [liveFiles.has threw]",
+        "answer": "ValidationError skill-file-path-invalid: skill file path \"/a.md\" is not allowed: it must not start with a slash {\"path\":\"/a.md\",\"reason\":\"absolute\"}",
+        "steps": "3 [content.listFiles] 3",
         "sqlite": {
-          "digest": "35d7d0741f2a215d"
+          "digest": "af6322957036d351"
         },
         "postgresql": {
-          "digest": "7e47b362a5729d89"
+          "digest": "28692b02dd61b3cb"
         }
       },
       {
@@ -1396,38 +1396,38 @@
         "answer": "NotFoundError skill-file-not-found: file 'docs/a.md/b.md' not found in skill 'alpha'",
         "steps": "2 [content.readFile] 3 [content.readFile threw]",
         "sqlite": {
-          "digest": "84ed97e5f804b1d2"
+          "digest": "6785a6c36051d092"
         },
         "postgresql": {
-          "digest": "952afd1f557963bb"
+          "digest": "8a582ef378dac877"
         }
       },
       {
         "call": "write 'docs/a.md/b.md'",
-        "answer": "ok {\"ok\":true,\"path\":\"docs/a.md/b.md\",\"token\":\"<token <alpha> v6 m0>\"}",
+        "answer": "ok {\"ok\":true,\"path\":\"docs/a.md/b.md\",\"token\":\"<token <alpha> v9 m0>\"}",
         "sqlite": {
           "steps": "3 [liveFiles.isMain] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 4",
-          "digest": "96dc539cf0574b64",
-          "rows": "5ab90990d7c18da2"
+          "digest": "cabda1e960693ec7",
+          "rows": "b09a0f473fd352bd"
         },
         "postgresql": {
           "steps": "3 [liveFiles.isMain] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 6",
-          "digest": "536779a73dfcc49b",
-          "rows": "3fc5a5cf8afab32d"
+          "digest": "ddfa0ab19aa877f7",
+          "rows": "fa036af000e5b467"
         }
       },
       {
         "call": "delete 'docs/a.md/b.md'",
-        "answer": "ok e6f67440419f7a85",
+        "answer": "ok af33df74daece8bc",
         "sqlite": {
           "steps": "3 [liveFiles.isMain] [liveFiles.has] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 2 c 5 [versionContent.captureVersion] 1 c 7 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] 2 c 9 [availability.markVerified] 1 c 4",
-          "digest": "d1a0d01a64880a63",
-          "rows": "4c9b6573350c8c19"
+          "digest": "710cbab88bb9e031",
+          "rows": "be03953e8053fcd6"
         },
         "postgresql": {
           "steps": "3 [liveFiles.isMain] [liveFiles.has] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 2 c 7 [versionContent.captureVersion] 1 c 9 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] 2 c 12 [availability.markVerified] 1 c 6",
-          "digest": "c0c2d82b8b4ccfbd",
-          "rows": "7d954d0e6b75b9cb"
+          "digest": "1c2d4e3718541f89",
+          "rows": "604d4982f9ec0c96"
         }
       },
       {
@@ -1455,70 +1455,67 @@
       {
         "call": "write 'skill.md'",
         "answer": "ConflictError skill-md-protected: cannot write or delete SKILL.md; edit content via POST /api/skills/:id/save",
-        "steps": "3",
+        "steps": "3 [content.listFiles] 3",
         "sqlite": {
-          "digest": "2f6e0f77e784f282"
+          "digest": "2ed9bba16bb955e3"
         },
         "postgresql": {
-          "digest": "ede9a331c3cad853"
+          "digest": "00f58373f299d182"
         }
       },
       {
         "call": "delete 'skill.md'",
         "answer": "ConflictError skill-md-protected: cannot write or delete SKILL.md; edit content via POST /api/skills/:id/save",
-        "steps": "3",
+        "steps": "3 [content.listFiles] 3",
         "sqlite": {
-          "digest": "2f6e0f77e784f282"
+          "digest": "2ed9bba16bb955e3"
         },
         "postgresql": {
-          "digest": "ede9a331c3cad853"
+          "digest": "00f58373f299d182"
         }
       },
       {
         "call": "write './SKILL.md'",
         "answer": "ConflictError skill-md-protected: cannot write or delete SKILL.md; edit content via POST /api/skills/:id/save",
-        "steps": "3",
+        "steps": "3 [content.listFiles] 3",
         "sqlite": {
-          "digest": "2f6e0f77e784f282"
+          "digest": "2ed9bba16bb955e3"
         },
         "postgresql": {
-          "digest": "ede9a331c3cad853"
+          "digest": "00f58373f299d182"
         }
       },
       {
         "call": "delete './SKILL.md'",
         "answer": "ConflictError skill-md-protected: cannot write or delete SKILL.md; edit content via POST /api/skills/:id/save",
-        "steps": "3",
+        "steps": "3 [content.listFiles] 3",
         "sqlite": {
-          "digest": "2f6e0f77e784f282"
+          "digest": "2ed9bba16bb955e3"
         },
         "postgresql": {
-          "digest": "ede9a331c3cad853"
+          "digest": "00f58373f299d182"
         }
       },
       {
         "call": "write 'docs/../SKILL.md'",
-        "answer": "ValidationError skill-file-path-invalid: invalid skill file path: docs/../SKILL.md",
+        "answer": "ValidationError skill-file-path-invalid: skill file path \"docs/../SKILL.md\" is not allowed: it must not contain \"..\" {\"path\":\"docs/../SKILL.md\",\"reason\":\"parent\"}",
+        "steps": "3 [content.listFiles] 3",
         "sqlite": {
-          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 3 [versionContent.stage threw] [versionContent.abort] 9 c 1 c 3",
-          "digest": "af924e0188d20fd8",
-          "rows": "d49b2b97e9335e51"
+          "digest": "2ed9bba16bb955e3"
         },
         "postgresql": {
-          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 3 [versionContent.stage threw] [versionContent.abort] 11 c 2 c 5",
-          "digest": "d8c67f60d54fe0a4",
-          "rows": "dcc8785f20ed3fb0"
+          "digest": "00f58373f299d182"
         }
       },
       {
         "call": "delete 'docs/../SKILL.md'",
-        "answer": "ValidationError skill-file-path-invalid: invalid skill file path: docs/../SKILL.md",
-        "steps": "3 [liveFiles.isMain] [liveFiles.has] [liveFiles.has threw]",
+        "answer": "ValidationError skill-file-path-invalid: skill file path \"docs/../SKILL.md\" is not allowed: it must not contain \"..\" {\"path\":\"docs/../SKILL.md\",\"reason\":\"parent\"}",
+        "steps": "3 [content.listFiles] 3",
         "sqlite": {
-          "digest": "ac6be0ca698394ad"
+          "digest": "2ed9bba16bb955e3"
         },
         "postgresql": {
-          "digest": "ea90a26ca866f26b"
+          "digest": "00f58373f299d182"
         }
       }
     ],

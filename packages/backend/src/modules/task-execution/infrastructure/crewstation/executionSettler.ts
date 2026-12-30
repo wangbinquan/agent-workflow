@@ -34,7 +34,7 @@ import {
 
 const SETTLEMENT_CONCURRENCY = 8
 
-/** RFC-747: where the settler says how each pass ended, and which executions it could not settle. */
+/** RFC-747: where the settler says how each pass ended, and which executions it could not settle or not even read. */
 export interface HostedSettlementRounds {
   /** `open`: the executions that are being settled, or that found no free place. */
   ended(open: readonly string[]): void
@@ -50,6 +50,12 @@ export interface HostedExecutionSettler {
 interface SettlementCandidate {
   readonly binding: HostedExecutionBinding
   readonly cancel: boolean
+}
+
+interface SettlementWork {
+  readonly candidates: readonly SettlementCandidate[]
+  /** The executions whose record cannot be read: nobody can settle them. */
+  readonly unreadable: readonly string[]
 }
 
 export function createHostedExecutionSettler(input: {
@@ -71,11 +77,10 @@ export function createHostedExecutionSettler(input: {
     )
     await adopted.settle()
   }
-  const candidates = async (): Promise<readonly SettlementCandidate[]> => {
+  const findWork = async (): Promise<SettlementWork> => {
     const unsettled = await input.store.unsettled()
-    const deferred = new Set(
-      unsettled.filter((row) => 'unreadable' in row).map((row) => row.taskId),
-    )
+    const unreadable = unsettled.filter((row) => 'unreadable' in row)
+    const deferred = new Set(unreadable.map((row) => row.taskId))
     const bindings = unsettled.filter(
       (binding): binding is HostedExecutionBinding =>
         !('unreadable' in binding) && !input.executions.observing(binding.executionId),
@@ -102,7 +107,7 @@ export function createHostedExecutionSettler(input: {
           ).map((row) => [row.id, row] as const),
     )
     const epoch = input.fence.current().epoch
-    return bindings.flatMap((binding) => {
+    const candidates = bindings.flatMap((binding) => {
       if (binding.cancelReason === 'restored') return [{ binding, cancel: true }]
       // An owner of this process is between preparing and observing its own
       // execution; only an earlier owner's executions are orphans. Their
@@ -129,8 +134,19 @@ export function createHostedExecutionSettler(input: {
         return []
       return [{ binding, cancel: true }]
     })
+    return { candidates, unreadable: unreadable.map((row) => row.executionId) }
   }
   const inFlight = new Set<SettlementCandidate>()
+  /** The pass in which an execution was last taken up. Those that keep failing must not keep the places from the others. */
+  const lastTaken = new Map<string, number>()
+  let passes = 0
+  const notSettled = (executionId: string, error: unknown, rounds: HostedSettlementRounds) => {
+    input.log.warn('hosted execution settlement deferred', {
+      executionId,
+      reason: error instanceof Error ? error.message : String(error),
+    })
+    rounds.pieceFailed(executionId, error)
+  }
   const settleTracked = async (
     candidate: SettlementCandidate,
     signal: AbortSignal,
@@ -149,27 +165,31 @@ export function createHostedExecutionSettler(input: {
         })
         return
       }
-      input.log.warn('hosted execution settlement deferred', {
-        executionId: candidate.binding.executionId,
-        reason: error instanceof Error ? error.message : String(error),
-      })
-      rounds.pieceFailed(candidate.binding.executionId, error)
+      notSettled(candidate.binding.executionId, error, rounds)
     } finally {
       inFlight.delete(candidate)
     }
   }
-  /** Starts at most the free share of the global concurrency; executions
-   * this process already observes are never picked twice. */
+  /** Starts at most the free share of the global concurrency, those first that were not taken up for the longest time;
+   * executions this process already observes are never picked twice. */
   const pass = async (signal: AbortSignal, rounds: HostedSettlementRounds) => {
     if (signal.aborted) return
     const free = Math.max(0, SETTLEMENT_CONCURRENCY - inFlight.size)
-    const found = await candidates()
+    const { candidates, unreadable } = await findWork()
+    for (const executionId of unreadable)
+      notSettled(executionId, new Error('the record of this execution cannot be read'), rounds)
     // RFC-747: the pass is over once it knows what there is to do. It cannot wait for its settlements: the next pass does
     // not either, and a slow old one would then take back what a newer one had reported.
-    rounds.ended([...inFlight, ...found].map(({ binding }) => binding.executionId))
-    await Promise.all(
-      found.slice(0, free).map((candidate) => settleTracked(candidate, signal, rounds)),
-    )
+    const open = [...inFlight, ...candidates].map(({ binding }) => binding.executionId)
+    rounds.ended(open)
+    const waiting = new Set(open)
+    for (const executionId of lastTaken.keys())
+      if (!waiting.has(executionId)) lastTaken.delete(executionId)
+    passes += 1
+    const taken = ({ binding }: SettlementCandidate) => lastTaken.get(binding.executionId) ?? 0
+    const next = [...candidates].sort((left, right) => taken(left) - taken(right)).slice(0, free)
+    for (const { binding } of next) lastTaken.set(binding.executionId, passes)
+    await Promise.all(next.map((candidate) => settleTracked(candidate, signal, rounds)))
   }
   return {
     async run(signal, rounds) {

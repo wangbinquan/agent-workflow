@@ -298,7 +298,8 @@ async function installPluginGeneration(
       pluginDir,
       '--no-audit',
       '--no-fund',
-      '--silent',
+      // Not `--silent`: with it npm fails without a word, and the page could only say that the installation failed.
+      '--loglevel=error',
       spec,
     ],
     { timeoutMs, command: opts.command },

@@ -13,15 +13,17 @@
 //
 // RFC-747: nobody tries an entry that was set aside again, so it is reported as not received after every pass, also by a
 // daemon that started later, until its file is moved back or deleted.
+import { WEBHOOK_SPOOL_QUARANTINE_AFTER } from '@agent-workflow/shared'
 import type { ApplicationWork, ApplicationWorkOutcome } from '@/platform/contracts/applicationWork'
 import { createLogger, type Logger } from '@/platform/logging/logger'
 import type {
-  SpooledWebhookDelivery,
+  SpooledWebhookName,
   WebhookDeliverySpool,
   WebhookDeliverySpoolEntry,
 } from './ports/webhookDeliverySpool'
 import type { WebhookIngressEndpointReads } from './ports/webhookIngressPersistence'
 import type { CodeHostWebhookOutcome, CodeHostWebhookReceiver } from './receiveCodeHostWebhook'
+import { tellUnreceived, type UnreceivedWebhookDeliveries } from './unreceivedDeliveries'
 
 const log = createLogger('webhook-spool')
 
@@ -33,9 +35,6 @@ export interface WebhookSpoolReplayDependencies {
   readonly receiver: Pick<CodeHostWebhookReceiver, 'replaySpooled'> | null
   readonly work: ApplicationWork
 }
-
-/** Consecutive passes an entry may fail to record before it is set aside, so it stops holding back later deliveries. */
-export const WEBHOOK_SPOOL_QUARANTINE_AFTER = 5
 
 export interface WebhookSpoolReplayResult {
   readonly replayed: number
@@ -54,22 +53,14 @@ const NOT_RECORDED: ReadonlySet<CodeHostWebhookOutcome['kind']> = new Set([
   'payload-too-large',
 ])
 
-/** RFC-747: what the last pass leaves behind, each delivery by its endpoint and the time it arrived. */
-export interface UnreceivedWebhookDeliveries {
-  /** Not recorded by this pass, or set aside earlier. */
-  readonly failed: readonly { readonly delivery: string; readonly error: unknown }[]
-  /** Not recorded by an earlier pass, and not tried by this one, which stopped before it. */
-  readonly open: readonly string[]
-}
-
 export interface WebhookSpoolReplay {
   replay(): Promise<WebhookSpoolReplayResult>
+  /** RFC-747: what the last pass leaves behind. */
   unreceived(): Promise<UnreceivedWebhookDeliveries>
 }
 
-interface UnrecordedEntry {
+interface UnrecordedEntry extends SpooledWebhookName {
   readonly attempts: number
-  readonly delivery: Pick<SpooledWebhookDelivery, 'endpointId' | 'receivedAt'>
   readonly error: unknown
 }
 
@@ -80,19 +71,15 @@ export function createWebhookSpoolReplay(deps: WebhookSpoolReplayDependencies): 
   // What an entry set aside by this replay failed at, and how the unreceived ones are called, by entry id.
   const setAsideReasons = new Map<string, unknown>()
   const names = new Map<string, string>()
-  const nameOf = async (
-    id: string,
-    delivery: Pick<SpooledWebhookDelivery, 'endpointId' | 'receivedAt'> | null,
-  ): Promise<string> => {
-    const known = names.get(id)
-    if (known !== undefined) return known
-    const receivedAt = new Date(delivery?.receivedAt ?? Number.NaN)
-    let name = id
-    if (delivery !== null && !Number.isNaN(receivedAt.getTime())) {
-      const endpoint = await deps.endpoints.get(delivery.endpointId)
-      name = `${endpoint?.name ?? delivery.endpointId}, ${receivedAt.toISOString()}`
+  const nameOf = async ({ id, file, endpointId }: SpooledWebhookName): Promise<string> => {
+    let name = names.get(id)
+    if (name === undefined) {
+      name =
+        endpointId === null
+          ? file
+          : `${(await deps.endpoints.get(endpointId))?.name ?? endpointId}, ${file}`
+      names.set(id, name)
     }
-    names.set(id, name)
     return name
   }
   return Object.freeze({
@@ -116,13 +103,13 @@ export function createWebhookSpoolReplay(deps: WebhookSpoolReplayDependencies): 
       })
       /** Count a pass that could not record the entry; true once it has been set aside (the pass goes on). */
       const notRecorded = async (
-        { id, delivery }: WebhookDeliverySpoolEntry,
+        { id, file, delivery: { endpointId } }: WebhookDeliverySpoolEntry,
         error: unknown,
         detail: Record<string, string>,
       ): Promise<boolean> => {
         const attempts = (failures.get(id)?.attempts ?? 0) + 1
         if (attempts < WEBHOOK_SPOOL_QUARANTINE_AFTER) {
-          failures.set(id, { attempts, delivery, error })
+          failures.set(id, { id, file, endpointId, attempts, error })
           failedNow.add(id)
           log.warn('spooled webhook delivery not recorded; kept for the next pass', {
             id,
@@ -179,19 +166,19 @@ export function createWebhookSpoolReplay(deps: WebhookSpoolReplayDependencies): 
     async unreceived(): Promise<UnreceivedWebhookDeliveries> {
       const failed: { readonly delivery: string; readonly error: unknown }[] = []
       const open: string[] = []
-      for (const [id, { delivery, error }] of failures) {
-        const name = await nameOf(id, delivery)
-        if (failedInLastPass.has(id)) failed.push({ delivery: name, error })
+      for (const entry of failures.values()) {
+        const name = await nameOf(entry)
+        if (failedInLastPass.has(entry.id)) failed.push({ delivery: name, error: entry.error })
         else open.push(name)
       }
       const setAside = await deps.spool.setAside()
-      for (const { id, delivery } of setAside)
+      for (const entry of setAside)
         failed.push({
-          delivery: await nameOf(id, delivery),
+          delivery: await nameOf(entry),
           error:
-            setAsideReasons.get(id) ??
+            setAsideReasons.get(entry.id) ??
             new Error(
-              delivery === null
+              entry.endpointId === null
                 ? 'the file cannot be read as a webhook delivery'
                 : 'it was set aside before this start of the daemon, whose log has the reason',
             ),
@@ -206,17 +193,15 @@ export function createWebhookSpoolReplay(deps: WebhookSpoolReplayDependencies): 
 
 /**
  * One round of the application's replay job: a pass that moved something says so, and every delivery that is still not
- * received is reported by the endpoint and time it is known by.
+ * received is reported by its endpoint and its file.
  */
 export async function runWebhookSpoolReplayRound(
   replay: WebhookSpoolReplay,
   deliveryFailed: (delivery: string, error: unknown) => void,
   roundLog: Pick<Logger, 'info'>,
-): Promise<{ readonly open: readonly string[] }> {
+): Promise<Pick<UnreceivedWebhookDeliveries, 'open'>> {
   const result = await replay.replay()
   if (result.replayed > 0 || result.quarantined > 0)
     roundLog.info('webhook spool replay pass', { ...result })
-  const { failed, open } = await replay.unreceived()
-  for (const { delivery, error } of failed) deliveryFailed(delivery, error)
-  return { open }
+  return tellUnreceived(await replay.unreceived(), deliveryFailed)
 }

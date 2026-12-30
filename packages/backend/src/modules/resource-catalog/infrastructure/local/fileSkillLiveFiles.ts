@@ -11,7 +11,7 @@ import {
   fileSkillTreeReference,
   readFileSkillReference,
 } from './fileSkillReferences'
-import { hasSkillEntry, isSameSkillEntry } from './fileSkillTree'
+import { hasSkillFileOrFolder, isSameSkillEntry } from './fileSkillTree'
 
 /** A standalone deployment's live tree: files under the app home, or the rows a converted database still keeps. */
 export function createFileSkillLiveFiles(appHome: string, db: PersistenceDb): SkillLiveFiles {
@@ -19,7 +19,7 @@ export function createFileSkillLiveFiles(appHome: string, db: PersistenceDb): Sk
     async has(skillId, path) {
       const reference = await fileSkillTreeReference(db, skillId)
       if (reference?.kind === 'local-file')
-        return hasSkillEntry(fileSkillReferencePath(appHome, reference), path)
+        return hasSkillFileOrFolder(fileSkillReferencePath(appHome, reference), path)
       // A live tree still kept as rows, as a converted database leaves it.
       const live = await readFileSkillReference(appHome, db, reference)
       return live?.nodes.some((node) => node.path === path) ?? false

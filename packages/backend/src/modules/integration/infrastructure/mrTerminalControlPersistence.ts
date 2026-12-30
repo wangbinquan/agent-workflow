@@ -4,7 +4,7 @@
 
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { and, asc, eq, inArray, lt, lte, ne, or } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, lt, lte, ne, or } from 'drizzle-orm'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor, engineOf } from '@/platform/persistence/databaseTransaction'
@@ -376,7 +376,7 @@ export function createMrTerminalEffectPersistence(
           ),
         )
     },
-    async unfinishedMergeRequests(effectIds) {
+    async failedMergeRequests() {
       const { webhookMrControlEffects, webhookDeliveries } = tablesOf(db)
       const rows = await db
         .select({
@@ -388,8 +388,8 @@ export function createMrTerminalEffectPersistence(
         .leftJoin(webhookDeliveries, eq(webhookDeliveries.id, webhookMrControlEffects.deliveryId))
         .where(
           and(
-            inArray(webhookMrControlEffects.id, [...effectIds]),
-            ne(webhookMrControlEffects.status, 'succeeded'),
+            inArray(webhookMrControlEffects.status, ['retryable', 'leased']),
+            isNotNull(webhookMrControlEffects.lastError),
           ),
         )
       return new Map(rows.map((row) => [row.effectId, row.streamHint ?? row.streamKey]))

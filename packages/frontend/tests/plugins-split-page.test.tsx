@@ -707,7 +707,11 @@ describe('/plugins split page', () => {
     await openUpdatesTab()
     fireEvent.click(operationButton('check-update'))
     await waitFor(() => expect(screen.getByText('Update baseline is unknown')).toBeTruthy())
-    expect(screen.getByText(/Reinstall once to establish a safe baseline/)).toBeTruthy()
+    expect(
+      screen.getByText(
+        'Which copy is installed cannot be told: it may be an old installation, or its files are damaged. Reinstall it once.',
+      ),
+    ).toBeTruthy()
     // It used to turn into the reinstall button here.
     expect(operationButton('upgrade').textContent).toBe('Upgrade')
     expect(operationButton('upgrade').disabled).toBe(true)

@@ -6,26 +6,47 @@
 // only directories inside the volume; the parent closes only when its owner is
 // deleted. With parents paused while idle, GC sweeps and existence checks must
 // also never wake a paused parent (one resume per volume per GC pass).
+//
+// RFC-747 (gate, P-2): the sweeps ask one container after the other, and one that did not answer ended them, so what lay in
+// the containers after it was never cleared. It is named by its task now, and the others are asked all the same.
 import { repoRef, wsRef } from './helpers/workspaceRefs'
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { executeTaskImageWorkspaceOperation } from '@/modules/source-control/composition'
 import { createHostedWorkspaceMaintenance } from '@/modules/source-control/infrastructure/crewstation/workspaceMaintenance'
 import { createHostedTaskDeletionRepositories } from '@/modules/source-control/infrastructure/crewstation/taskDeletionRepositories'
 import type { HostedWorkspaceProbe } from '@/modules/source-control/infrastructure/crewstation/taskWorkspace'
 import type { WorkspaceTaskRecord } from '@/modules/task-execution/application/ports/taskWorkspacePrune'
 import type { WorkspaceHelper } from '@/platform/crewstation/workspaceProtocol'
+import { removeTempDirSync } from './fixtures/tempDir'
 
-function harness(probes: Record<string, HostedWorkspaceProbe> = {}) {
+const volumes: string[] = []
+afterEach(() => {
+  for (const volume of volumes.splice(0)) removeTempDirSync(volume)
+})
+
+/** What the helper answers in every container, unless a test says otherwise. */
+function answerOf(method: string | undefined): unknown {
+  if (method === 'listIsoTaskIds') return ['iso-task']
+  if (method === 'listScratchDirectories' || method === 'listWorktreeLeaves')
+    return [{ taskId: 'leaf', path: '/work/scratch/leaf' }]
+  if (method === 'runPartialCloneGc') return { scanned: 2, removed: 1 }
+  return true
+}
+
+function harness(
+  probes: Record<string, HostedWorkspaceProbe> = {},
+  /** A container that answers something else, or nothing. */
+  inside: (taskId: string, method: string | undefined) => unknown = (_, method) => answerOf(method),
+) {
   const calls: { taskId: string; operation: string; value: unknown }[] = []
   const lifecycle: string[] = []
   const helper: WorkspaceHelper = {
     async call<T>(taskId: string, operation: string, value: unknown): Promise<T> {
       calls.push({ taskId, operation, value })
-      const method = (value as { method?: string }).method
-      if (method === 'listIsoTaskIds') return ['iso-task'] as T
-      if (method === 'listScratchDirectories' || method === 'listWorktreeLeaves')
-        return [{ taskId: 'leaf', path: '/work/scratch/leaf' }] as T
-      if (method === 'runPartialCloneGc') return { scanned: 2, removed: 1 } as T
-      return true as T
+      return inside(taskId, (value as { method?: string }).method) as T
     },
   }
   const registered = (taskId: string) =>
@@ -121,13 +142,10 @@ test('existence checks answer from the platform state without waking a dormant p
 
 test('orphan sweeps visit only running parents', async () => {
   const f = harness({ live: 'running', paused: 'dormant' })
-  expect<unknown>(await f.maintenance.listScratchDirectories()).toEqual([
-    { taskId: 'leaf', path: 'cs-workspace:live/scratch/leaf' },
-  ])
-  expect<unknown>(await f.maintenance.listWorktreeLeaves()).toEqual([
-    { taskId: 'leaf', path: 'cs-workspace:live/scratch/leaf' },
-  ])
-  expect(await f.maintenance.listIsoTaskIds()).toEqual(['iso-task'])
+  const found = [{ taskId: 'leaf', path: 'cs-workspace:live/scratch/leaf' }]
+  expect<unknown>(await f.maintenance.listScratchDirectories()).toEqual({ found })
+  expect<unknown>(await f.maintenance.listWorktreeLeaves()).toEqual({ found })
+  expect(await f.maintenance.listIsoTaskIds()).toEqual({ found: ['iso-task'] })
   expect(await f.maintenance.runPartialCloneGc(1, 2)).toEqual({ scanned: 2, removed: 1 })
   expect(new Set(f.calls.map((call) => call.taskId))).toEqual(new Set(['live']))
   // The orphan isolation container is removed from the volume it was seen in.
@@ -167,4 +185,58 @@ test('task deletion cleans repositories in a registered volume and never closes 
     }),
   ).rejects.toThrow('owner-mismatch')
   expect(f.lifecycle).toEqual([])
+})
+
+test('RFC-747: a container that does not answer is named by its task, and the others are swept all the same', async () => {
+  const f = harness({ away: 'running', live: 'running' }, (taskId, method) => {
+    if (taskId === 'away') throw new Error('this container does not answer')
+    return answerOf(method)
+  })
+  const failure = { piece: 'away', code: 'job-failed', message: 'this container does not answer' }
+  const found = [{ taskId: 'leaf', path: 'cs-workspace:live/scratch/leaf' }]
+  expect<unknown>(await f.maintenance.listScratchDirectories()).toEqual({ found, failure })
+  expect<unknown>(await f.maintenance.listWorktreeLeaves()).toEqual({ found, failure })
+  expect(await f.maintenance.listIsoTaskIds()).toEqual({ found: ['iso-task'], failure })
+  expect(await f.maintenance.runPartialCloneGc(1, 2)).toEqual({ scanned: 2, removed: 1, failure })
+})
+
+test('RFC-747: what a container could not do of its own is told with the task it belongs to', async () => {
+  const failure = { piece: '/work/iso', code: 'EACCES', message: 'permission denied' }
+  const f = harness({ first: 'running', second: 'running' }, (taskId, method) => {
+    if (taskId === 'second') return answerOf(method)
+    return method === 'runPartialCloneGc'
+      ? { scanned: 3, removed: 2, failure }
+      : { found: ['of-first'], failure }
+  })
+  const told = { piece: 'first', code: 'EACCES', message: '/work/iso: permission denied' }
+  expect(await f.maintenance.listIsoTaskIds()).toEqual({
+    found: ['of-first', 'iso-task'],
+    failure: told,
+  })
+  expect(await f.maintenance.runPartialCloneGc(1, 2)).toEqual({
+    scanned: 5,
+    removed: 3,
+    failure: told,
+  })
+})
+
+// A container keeps the program it was made with, and a daemon may be older than a container it made later: both read the
+// bare list, so it stays the answer as long as there is nothing else to say.
+test('RFC-747: a container answers the bare list, and says so when one of its folders cannot be read', async () => {
+  const volume = mkdtempSync(join(tmpdir(), 'aw-rfc747-volume-'))
+  volumes.push(volume)
+  const inside = (method: string) =>
+    executeTaskImageWorkspaceOperation(
+      'workspace-maintenance',
+      { method, args: [] },
+      undefined,
+      volume,
+    )
+  const scratch = join(volume, 'scratch', 'leaf')
+  mkdirSync(scratch, { recursive: true })
+  const iso = join(volume, 'iso')
+  writeFileSync(iso, 'a file where the folder should be')
+  expect(await inside('listScratchDirectories')).toEqual([{ taskId: 'leaf', path: scratch }])
+  expect(await inside('listWorktreeLeaves')).toEqual([])
+  expect(await inside('listIsoTaskIds')).toMatchObject({ found: [], failure: { piece: iso } })
 })

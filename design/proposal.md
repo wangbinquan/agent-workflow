@@ -433,7 +433,7 @@ UI 颜色：done=绿，running=黄，pending=灰，loop body 蓝（已跑可能�
 
 - **per-task 最大耗时**：超过自动 cancel 整个 task。启动时填，不填就不限
 - **per-task 最大 token 上限**：累计所有 node_run 的 input+output token，超过自动 cancel。token 数从 opencode JSON events 提取。启动时填，不填就不限
-- **per-node 最大耗时**：默认 30 分钟，settings 可调，节点上可覆写
+- **per-node 最大耗时**：默认 30 分钟，在 settings 里调，所有代理节点与脚本节点用同一个值；节点上不能单独改（RFC-115）
 
 三者命中任一即触发 cancel；触发原因写到 task.error_message。
 

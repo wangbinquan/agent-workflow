@@ -52,6 +52,11 @@ export type MaintenanceWorkerGraphFactory<Selection extends object> = (input: {
   readonly registerConnectionClose: (close: () => Promise<void>) => void
 }) => Promise<MaintenanceWorkerGraph>
 
+/** What a run is recorded as failed with when a piece of its work could not be done. */
+function pieceReason({ piece, code, message }: MaintenancePieceFailure) {
+  return { errorCode: code, errorMessage: `${piece}: ${message}` }
+}
+
 export function runMaintenanceWorker<Selection extends object>({
   composeGraph,
   openEffectsScope,
@@ -382,10 +387,7 @@ export function runMaintenanceWorker<Selection extends object>({
             if (failure !== undefined) earlierFailures.set(claimed.row.id, failure)
           } else if (failure !== undefined) {
             outcome = 'failed'
-            reason = {
-              errorCode: failure.code,
-              errorMessage: `${failure.piece}: ${failure.message}`,
-            }
+            reason = pieceReason(failure)
           }
           const settlement = await settleWithBusyBackoff(currentStore, {
             runId: claimed.row.id,
@@ -431,8 +433,11 @@ export function runMaintenanceWorker<Selection extends object>({
           )
           const outcome = busy ? 'deferred' : 'failed'
           const recorded = recordedFailure(error, 'job-failed')
-          const reason = { errorCode: retryable ?? recorded.code, errorMessage: recorded.message }
+          let reason = { errorCode: retryable ?? recorded.code, errorMessage: recorded.message }
           if (!busy) {
+            // The piece an earlier slice could not do is still the first thing that is left.
+            const earlier = earlierFailures.get(claimed.row.id)
+            if (earlier !== undefined) reason = pieceReason(earlier)
             earlierFailures.delete(claimed.row.id)
             // The record keeps the database's own reason; the statement it was raised by is only here.
             maintenanceLog.warn('maintenance job threw', {

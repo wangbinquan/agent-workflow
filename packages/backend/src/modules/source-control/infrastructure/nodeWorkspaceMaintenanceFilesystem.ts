@@ -10,12 +10,14 @@ import {
   withWorktreeRegistryLock,
 } from '@/modules/source-control/infrastructure/local/gitRepository'
 import { runGit } from '@/platform/execution/local/gitProcess'
-import type { MaintenancePieceFailure } from '@/platform/contracts/maintenanceJob'
+import { maintenancePieceFailure } from '@/platform/background/maintenancePieceFailure'
 import { DomainError } from '@/platform/errors/domainErrors'
 import { createLogger } from '@/platform/logging/logger'
 import type {
+  TaskDirectory,
   TaskWorkspaceReclamationMount,
   TaskWorkspaceReclamationTarget,
+  WorkspaceListing,
   WorkspaceMaintenanceEffectsFilesystem,
 } from '../application/ports/workspaceMaintenance'
 import type { WorkspaceRef } from '../domain/workspaceRef'
@@ -31,6 +33,29 @@ async function removeDirectory(path: string): Promise<void> {
   // RFC-356 T5：Windows 上一击即弃会在句柄尚未释放时留下整棵树。
   const { removed, lastError } = await removeDirectoryWithRetry(path, { log })
   if (!removed) throw new DomainError(NOT_REMOVED, lastError ?? path, 'internal')
+}
+
+/** RFC-747: the names of the folders in one. A folder that cannot be read has none, and says so; the caller goes on. */
+function foldersIn(path: string): WorkspaceListing<string> {
+  if (!existsSync(path)) return { found: [] }
+  try {
+    const entries = readdirSync(path, { withFileTypes: true })
+    return { found: entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name) }
+  } catch (error) {
+    log.warn('failed to read a folder of the workspace clean-up', {
+      path,
+      error: error instanceof Error ? error.message : String(error),
+    })
+    return { found: [], failure: maintenancePieceFailure(path, error) }
+  }
+}
+
+function taskDirectoriesIn(root: string): WorkspaceListing<TaskDirectory> {
+  const { found, failure } = foldersIn(root)
+  return {
+    found: found.map((taskId) => ({ taskId, path: join(root, taskId) as WorkspaceRef })),
+    failure,
+  }
 }
 
 export function createNodeWorkspaceMaintenanceFilesystem(input: {
@@ -134,39 +159,23 @@ export function createNodeWorkspaceMaintenanceFilesystem(input: {
     },
 
     listScratchDirectories() {
-      const root = join(input.appHome, 'scratch')
-      if (!existsSync(root)) return []
-      return readdirSync(root, { withFileTypes: true })
-        .filter((entry) => entry.isDirectory())
-        .map((entry) => ({ taskId: entry.name, path: join(root, entry.name) as WorkspaceRef }))
+      return taskDirectoriesIn(join(input.appHome, 'scratch'))
     },
 
     listWorktreeLeaves() {
       const root = join(input.appHome, 'worktrees')
-      if (!existsSync(root)) return []
-      const leaves: Array<{ readonly taskId: string; readonly path: WorkspaceRef }> = []
-      for (const repository of readdirSync(root, { withFileTypes: true })) {
-        if (!repository.isDirectory()) continue
-        const repositoryRoot = join(root, repository.name)
-        for (const task of readdirSync(repositoryRoot, { withFileTypes: true })) {
-          if (task.isDirectory()) {
-            leaves.push({
-              taskId: task.name,
-              path: join(repositoryRoot, task.name) as WorkspaceRef,
-            })
-          }
-        }
+      const repositories = foldersIn(root)
+      const found: TaskDirectory[] = []
+      let failure = repositories.failure
+      for (const repository of repositories.found) {
+        const tasks = taskDirectoriesIn(join(root, repository))
+        found.push(...tasks.found)
+        failure ??= tasks.failure
       }
-      return leaves
+      return { found, failure }
     },
 
-    listIsoTaskIds() {
-      const root = join(input.appHome, 'iso')
-      if (!existsSync(root)) return []
-      return readdirSync(root, { withFileTypes: true })
-        .filter((entry) => entry.isDirectory())
-        .map((entry) => entry.name)
-    },
+    listIsoTaskIds: () => foldersIn(join(input.appHome, 'iso')),
 
     async removeAgedPath(path: WorkspaceRef, now: number, minAgeMs: number): Promise<boolean> {
       if (now - statSync(path).mtimeMs < minAgeMs) return false
@@ -176,15 +185,15 @@ export function createNodeWorkspaceMaintenanceFilesystem(input: {
 
     async runPartialCloneGc(now: number, cloneTimeoutMs: number) {
       const root = join(input.appHome, 'repos')
-      if (!existsSync(root)) return { scanned: 0, removed: 0 }
       const minAgeMs = Math.max(WORKSPACE_ORPHAN_MIN_AGE_MS, 2 * cloneTimeoutMs)
+      const clones = foldersIn(root)
       let scanned = 0
       let removed = 0
-      let failure: MaintenancePieceFailure | undefined
-      for (const entry of readdirSync(root, { withFileTypes: true })) {
-        if (!entry.isDirectory() || !PARTIAL_CLONE_DIRECTORY.test(entry.name)) continue
+      let failure = clones.failure
+      for (const name of clones.found) {
+        if (!PARTIAL_CLONE_DIRECTORY.test(name)) continue
         scanned += 1
-        const path = join(root, entry.name)
+        const path = join(root, name)
         try {
           if (now - statSync(path).mtimeMs < minAgeMs) continue
           // RFC-356 T5：半成品 clone 目录同样可能被 Windows 上尚未退出的 git

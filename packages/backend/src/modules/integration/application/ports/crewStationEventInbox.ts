@@ -114,11 +114,22 @@ export interface CrewStationAdmittedTarget {
   readonly published: readonly number[]
 }
 
+/** RFC-747: a target that failed at least once and is tried again. */
+export interface CrewStationRetryingTarget {
+  readonly targetId: string
+  /** The endpoint's name, or its id once it was deleted. */
+  readonly endpoint: string
+  /** When its event arrived. */
+  readonly arrivedAt: number
+}
+
 export interface CrewStationEventInboxPort {
   /** Durably record a delivery; the first sighting of its event freezes `route()`. */
   record(delivery: CrewStationInboundDelivery): Promise<CrewStationRecordOutcome>
   /** Targets due for admission or publication, oldest first. */
   due(limit: number): Promise<readonly string[]>
+  /** The targets that wait for another try, due or not, oldest first. */
+  retrying(limit: number): Promise<readonly CrewStationRetryingTarget[]>
   /**
    * In one transaction under the execution fence: decide a pending target
    * (admitting it records the verified delivery fact atomically), or return the

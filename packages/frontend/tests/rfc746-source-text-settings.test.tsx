@@ -237,7 +237,7 @@ describe('RFC-746 rows PostgreSQL cannot store are listed before the move', () =
     await testTarget(view)
 
     expect(view.getByTestId('database-migration-source-text').textContent).toContain(
-      'These rows cannot be replaced: change them on their page first, then move.',
+      'Change the rows marked “Cannot be replaced” on their page first, then move.',
     )
     const rows = within(view.getByRole('table')).getAllByRole('row').slice(1)
     expect(rows.map((row) => within(row).getAllByRole('cell').at(-1)!.textContent)).toEqual([
@@ -257,7 +257,12 @@ describe('RFC-746 rows PostgreSQL cannot store are listed before the move', () =
     expect((await view.findByTestId('database-migration-source-text')).textContent).toBe(
       '有 73 行文本含有 PostgreSQL 存不下的字符（多半是看不见的 NUL）',
     )
-    expect(view.getByText('只列前 50 行，全部见 `db preflight --json`')).toBeTruthy()
+    // The whole command: without its target it only answers that one is missing.
+    expect(
+      view.getByText(
+        '只列前 50 行，全部见 `agent-workflow db preflight --to postgresql --url-env AGENT_WORKFLOW_DATABASE_URL --json`',
+      ),
+    ).toBeTruthy()
   })
 })
 

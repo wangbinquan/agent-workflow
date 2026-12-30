@@ -763,7 +763,12 @@ describeEachProvider('RFC-718 hosted backup alignment', (harness) => {
         workflows: { exportWorkflows: async () => 0 },
       })
       expect(Object.keys(composed).sort()).toEqual(['backup', 'maintenance'])
-      expect(Object.keys(composed.backup).sort()).toEqual(['catalog', 'request', 'retire'])
+      expect(Object.keys(composed.backup).sort()).toEqual([
+        'catalog',
+        'request',
+        'retire',
+        'scheduledFailures',
+      ])
       expect(typeof composed.backup.retire).toBe('function')
     })
 

@@ -9,6 +9,7 @@ import { readContentObject } from '@/platform/content/infrastructure/contentStor
 //
 // RFC-747: a maintenance run that leaves an object unsettled after a failed attempt names it. The counters do not tell:
 // an object whose next attempt is not due is in none of them, and one that waits for a backup to expire has not failed.
+import { rejectionOf } from './helpers/rejectionOf'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describe, expect, test } from 'bun:test'
@@ -604,6 +605,63 @@ describeEachProvider('RFC-370 hosted object publication journal', (harness) => {
     expect(await f.row('task-artifact', 'third')).toMatchObject({ state: 'released' })
   })
 
+  // The object of a row was read outside the `try` of its loop: a row that did not fit its object ended every run at the
+  // same place, was not named and never waited for a later turn (gate, P-2).
+  test('RFC-747: a row that does not fit its object is named and waits its turn, and the others are settled', async () => {
+    const f = fixture()
+    const { contentPublications } = tablesOf(harness.db)
+    const idOf = (key: string) => hostedPublicationId('task-artifact', key)
+    await released(f, 'release-a')
+    f.advance(1)
+    await released(f, 'release-b')
+    const object = (await f.row('task-artifact', 'release-a'))!
+    const upload = async (key: string, contentId: string | null) => {
+      const bytes = content(key)
+      await insertOne(harness.db, contentPublications, {
+        id: idOf(key),
+        owner: 'task-artifact',
+        logicalKey: key,
+        scope: 't',
+        attempt: 'attempt-1',
+        state: 'pending',
+        contentId,
+        sha256: bytes.sha256,
+        size: bytes.size,
+        epoch: 1,
+        createdAt: f.now(),
+        updatedAt: f.now(),
+      })
+      f.advance(1)
+    }
+    // An upload that refers to the object of another one, and a release whose object has another size.
+    await upload('upload-a', object.contentId)
+    await upload('upload-b', null)
+    await harness.db
+      .update(contentPublications)
+      .set({ size: object.size + 1 })
+      .where(eq(contentPublications.id, idOf('release-a')))
+    f.rotate()
+
+    const reason = { message: 'hosted-object-publication-receipt-mismatch' }
+    expect(await f.maintenance().run()).toMatchObject({
+      failures: 2,
+      failure: { piece: 'task-artifact/upload-a', ...reason },
+    })
+    for (const key of ['release-b', 'upload-b'])
+      expect(await f.row('task-artifact', key)).toMatchObject({ state: 'released' })
+    for (const [key, state] of [
+      ['upload-a', 'pending'],
+      ['release-a', 'releasing'],
+    ] as const)
+      expect(await f.row('task-artifact', key)).toMatchObject({
+        state,
+        attempts: 1,
+        nextAttemptAt: f.now() + 60_000,
+      })
+    f.advance(30_000)
+    expect((await f.maintenance().run()).failures).toBe(0)
+  })
+
   test('RFC-747: an upload that was finished at the second attempt has not failed', async () => {
     let reachable = true
     const f = fixture({
@@ -611,17 +669,16 @@ describeEachProvider('RFC-370 hosted object publication journal', (harness) => {
       refuses: () => (reachable ? undefined : 'object storage is not reachable'),
     })
     f.losePinReply()
-    await expect(
-      f.publications.publish([
-        {
-          owner: 'node-event-archive',
-          key: 'chunk',
-          scope: 't',
-          bytes: Buffer.from('events'),
-          recoverable: true,
-        },
-      ]),
-    ).rejects.toThrow('pin reply lost')
+    const interrupted = f.publications.publish([
+      {
+        owner: 'node-event-archive',
+        key: 'chunk',
+        scope: 't',
+        bytes: Buffer.from('events'),
+        recoverable: true,
+      },
+    ])
+    expect(await rejectionOf(interrupted)).toMatchObject({ message: 'pin reply lost' })
     f.rotate()
     reachable = false
     const maintenance = f.maintenance()

@@ -9,7 +9,7 @@
 // in the current execution epoch; the failure cleanup is retried in process; `retire` is a user's delete.
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { and, desc, eq, inArray, lt, lte, ne, or } from 'drizzle-orm'
+import { and, desc, eq, inArray, lt, lte, ne, or, sql } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { CrewStationMutationFence } from '@/platform/crewstation/mutationFence'
 import type { CrewStationStreamObjectStorage } from '@/platform/crewstation/objectStorage'
@@ -42,6 +42,8 @@ import type { SchemaHistoryRuntime } from '@/platform/persistence/schema/history
 
 /** Settled catalog rows are kept this long for the administrator's history. */
 export const HOSTED_BACKUP_HISTORY_MS = 30 * 86_400_000
+/** RFC-747: the epoch of a backup that the end of its daemon cut short: it was interrupted, it did not fail. */
+const INTERRUPTED_EPOCH = 0
 /** RFC-718: in-process attempts of a failed build's cleanup write (then the heartbeat expiry fails the row). */
 const CLEANUP_ATTEMPTS = 3
 const CLEANUP_RETRY_MS = 1_000
@@ -132,14 +134,20 @@ export function createHostedDatabaseBackups(input: {
   const recover = async (): Promise<number> =>
     write(async (tx) => {
       const { hostedDatabaseBackups } = tablesOf(tx)
+      const { epoch } = input.fence.current()
       const rows = await tx
         .update(hostedDatabaseBackups)
-        .set({ state: 'failed', activeSlot: null, updatedAt: now() })
+        .set({
+          state: 'failed',
+          activeSlot: null,
+          epoch: sql`CASE WHEN ${hostedDatabaseBackups.epoch} = ${epoch} THEN ${hostedDatabaseBackups.epoch} ELSE ${INTERRUPTED_EPOCH} END`,
+          updatedAt: now(),
+        })
         .where(
           and(
             eq(hostedDatabaseBackups.state, 'building'),
             or(
-              ne(hostedDatabaseBackups.epoch, input.fence.current().epoch),
+              ne(hostedDatabaseBackups.epoch, epoch),
               lt(hostedDatabaseBackups.updatedAt, now() - staleAfterMs),
             ),
           ),
@@ -374,6 +382,7 @@ export function createHostedDatabaseBackups(input: {
       const settled = await input.db
         .select({
           state: hostedDatabaseBackups.state,
+          epoch: hostedDatabaseBackups.epoch,
           createdAt: hostedDatabaseBackups.createdAt,
           updatedAt: hostedDatabaseBackups.updatedAt,
         })
@@ -388,7 +397,7 @@ export function createHostedDatabaseBackups(input: {
       return failuresSinceLastBackup(
         settled.filter((row) => row.state !== 'failed').map((row) => row.createdAt),
         settled
-          .filter((row) => row.state === 'failed')
+          .filter((row) => row.state === 'failed' && row.epoch !== INTERRUPTED_EPOCH)
           .map((row) => ({ startedAt: row.createdAt, endedAt: row.updatedAt, error: null })),
       )
     },

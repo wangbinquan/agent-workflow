@@ -86,7 +86,7 @@ interface JobCase {
   readonly away: keyof PersistenceTables | { readonly refuses: string }
   /** The piece the failure is counted under, for a job that comes past the outage only inside a piece of its work. */
   readonly piece?: string
-  /** The daemon's start needs the same table, and a start that fails is no matter of the counts. */
+  /** The job starts with the table in place: the daemon's own start needs it, or a part of the job that has its turn once a minute. */
   readonly startsFirst?: true
   start(world: World): Promise<RunningJob> | RunningJob
 }
@@ -287,13 +287,13 @@ const CASES: Record<CountedDaemonJobKey, JobCase> = {
   'event-center': {
     away: 'observerActivations',
     start: polled('event-center', ({ runtime }) => ({
-      async run() {
-        await runEventCenterCycle({
+      run: (_lifecycle, _signal, notReceived) =>
+        runEventCenterCycle({
           worker: runtime.eventCenter.worker,
           sources: runtime.eventSources,
+          notReceived,
           log: quiet,
-        })
-      },
+        }),
     })),
   },
   'webhook-spool-replay': {
@@ -420,7 +420,16 @@ const CASES: Record<CountedDaemonJobKey, JobCase> = {
   },
   'observation-statistic-jobs': {
     away: 'observationStatisticJobs',
-    start: observed((jobs) => jobs.executionJobs.statisticJobs),
+    // It begins with dropping old jobs, which it does once a minute. An outage met there is over at the next minute:
+    // rfc633-projection-statistic-jobs.test.ts.
+    startsFirst: true,
+    async start(world) {
+      jobOutcomeReporter(world.outcomes, 'observation-statistic-jobs').failed(new Error('not yet'))
+      const running = observed((jobs) => jobs.executionJobs.statisticJobs)(world)
+      const failing = async () => world.outcomes.failing()
+      await eventually(failing, (entries) => entries.length === 0, { what: 'its first round' })
+      return running
+    },
   },
   'observation-hint-merger': {
     away: 'observationUnits',
@@ -570,14 +579,11 @@ describeEachProviderHttpApplication(
           if (startsFirst === true) await goes()
 
           const failing = await until((entries) => entries.some(({ failures }) => failures >= 2))
-          expect(failing).toHaveLength(1)
-          expect(failing[0]).toMatchObject({
-            job,
-            reason: { message: expect.stringContaining(words) },
-          })
-          expect(failing[0]!.piece).toBe(piece)
+          expect(failing.map((entry) => [entry.job, entry.piece])).toEqual([[job, piece]])
           // The words of the database, not the statement it was given.
-          expect(failing[0]!.reason!.message).not.toContain('Failed query')
+          const { message } = failing[0]!.reason!
+          expect(message).toContain(words)
+          expect(message).not.toContain('Failed query')
 
           await comesBack()
           expect(await until((entries) => entries.length === 0)).toEqual([])

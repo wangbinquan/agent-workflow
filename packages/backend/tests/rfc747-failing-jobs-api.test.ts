@@ -7,6 +7,8 @@ import { expect, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  failingRowKey,
+  isFailingLongEnough,
   MaintenanceStatusSchema,
   RoleSchema,
   type FailingJobKey,
@@ -72,10 +74,11 @@ describeEachProviderHttpApplication(
       return { app, appHome, signedIn }
     }
 
-    const listed = async (answer: Response) => {
+    const read = async (answer: Response) => {
       expect(answer.status).toBe(200)
-      return MaintenanceStatusSchema.parse(await answer.json()).failingJobs!
+      return MaintenanceStatusSchema.parse(await answer.json())
     }
+    const listed = async (answer: Response) => (await read(answer)).failingJobs!
 
     test('an administrator reads all of them, the one failing longest first; nobody else does', async () => {
       const { session, at } = counting()
@@ -123,19 +126,51 @@ describeEachProviderHttpApplication(
       }
     })
 
-    test('when hundreds fail it lists the 200 that have been failing longest', async () => {
+    test('a code host that was away for a moment does not hide the job that has been failing ever since', async () => {
       const { session, at } = counting()
       const { app, signedIn } = await open(session)
-      let failure = 0
-      for (let piece = 0; piece < 100; piece += 1)
-        for (const job of ['submodule-refresh', 'resource-limits', 'task-idle-timeout'] as const) {
-          at((failure += 1))
-          session.pieceFailed(job, `piece ${piece}`, new Error('all have one cause'))
-        }
-      const answer = await listed(await app.fetch((await signedIn('admin'))()))
-      expect(answer.map(({ firstFailedAt }) => firstFailedAt)).toEqual(
-        Array.from({ length: 200 }, (_, index) => index + 1),
+      // Each is due again hours later, so each has failed once, before anything else.
+      for (let index = 0; index < 220; index += 1)
+        session.pieceFailed('submodule-refresh', `repository ${index}`, new Error('unreachable'))
+      session.ended('submodule-refresh')
+      for (let round = 1; round <= 120; round += 1) {
+        at(round * 30_000)
+        session.failed('scheduled-tasks', new Error('no such table'))
+      }
+      const answer = await read(await app.fetch((await signedIn('admin'))()))
+      expect(answer.failingJobs!.filter(isFailingLongEnough)).toMatchObject([
+        { job: 'scheduled-tasks', failures: 120 },
+      ])
+      expect(answer.failingJobsNotListed).toEqual([])
+    })
+
+    test('hundreds of webhooks that were set aside neither hide what fails besides, nor are counted wrong', async () => {
+      const { session, at } = counting()
+      const { app, signedIn } = await open(session)
+      for (let round = 0; round < 10; round += 1) {
+        at(round * 10_000)
+        for (let index = 0; index < 250; index += 1)
+          session.pieceFailed('webhook-spool-replay', `shop, ${index}.json`, new Error('refused'))
+        session.ended('webhook-spool-replay')
+      }
+      for (let round = 0; round < 10; round += 1) {
+        at(1_000_000 + round * 10_000)
+        session.failed('digital-employee-os', new Error('no such table'))
+        session.pieceFailed('resource-limits', 'a task', new Error('it cannot be stopped'))
+        session.ended('resource-limits')
+      }
+      const answer = await read(await app.fetch((await signedIn('admin'))()))
+      const [webhook] = answer.failingJobs!
+      expect(answer.failingJobs!.filter(({ job }) => job !== 'webhook-spool-replay')).toMatchObject(
+        [
+          { job: 'digital-employee-os', failures: 10 },
+          { job: 'resource-limits', piece: 'a task', failures: 10 },
+        ],
       )
+      expect(answer.failingJobs).toHaveLength(201)
+      expect(answer.failingJobsNotListed).toEqual([
+        { job: 'webhook-spool-replay', rowKey: failingRowKey(webhook!), count: 51 },
+      ])
     })
 
     test('it comes although the configuration file cannot be read', async () => {

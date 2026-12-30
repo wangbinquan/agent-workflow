@@ -19,6 +19,7 @@
 // 两道开关各管一段（决策 D1/D10）。
 
 import { createLogger } from '@/platform/logging/logger'
+import { recordedFailure } from '@/platform/persistence/queryErrorCause'
 
 import {
   idleTimeoutReason,
@@ -26,7 +27,7 @@ import {
   judgeIdleTree,
   type IdleTreeVerdict,
 } from '../domain/idleTimeoutPolicy'
-import type { TaskRoundFailure } from './ports/periodicRounds'
+import type { TaskRoundFailureNews } from './ports/periodicRounds'
 import type {
   IdleTimeoutTreeSnapshot,
   TaskIdleTimeoutOperations,
@@ -70,7 +71,7 @@ export interface IdleTimeoutSweepOptions {
 export async function runTaskIdleTimeoutSweep(
   operations: TaskIdleTimeoutOperations,
   config: TaskIdleTimeoutConfig,
-  taskFailed: TaskRoundFailure,
+  taskFailed: TaskRoundFailureNews,
   options: IdleTimeoutSweepOptions = {},
 ): Promise<IdleTimeoutSweepResult> {
   const thresholdMs = idleTimeoutThresholdMs(config.idleHours)
@@ -132,7 +133,7 @@ async function reapTree(
   verdict: IdleTreeVerdict,
   thresholdMs: number,
   now: number,
-  taskFailed: TaskRoundFailure,
+  taskFailed: TaskRoundFailureNews,
 ): Promise<number> {
   const live = new Set(verdict.liveTaskIds)
   // 按**任务**分桶，不是整棵树合计：审计行挂在单个任务上，写进兄弟任务杀掉的进程
@@ -187,7 +188,11 @@ async function reapTree(
     if (!claimed) {
       log.debug('idle-timeout reap lost the race; task settled on its own', { taskId })
       // One that settled on its own is no candidate next time, and its failure goes with it.
-      if (refusal !== null) taskFailed(taskId, refusal.error)
+      if (refusal !== null && taskFailed(taskId, refusal.error))
+        log.warn('an idle task was not ended', {
+          taskId,
+          error: recordedFailure(refusal.error, 'job-failed').message,
+        })
       continue
     }
     reaped += 1

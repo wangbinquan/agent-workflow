@@ -59,6 +59,7 @@ test('the local system agent opener checks content references and offers no pers
   expect(family.bindRuntime).toBe(bindRuntime as never)
   const result = await family.family.run({
     feature: 'probe',
+    prompt: 'a prompt',
     protocol: 'opencode',
     workspaceScope: {},
     log,
@@ -160,6 +161,7 @@ test('the hosted system agent opener derives its invocation id from the demand a
   const demand = { kind: 'review', originalId: 'run-1', originalAttempt: 'attempt-1' }
   await family.run({
     feature: 'narrate',
+    prompt: 'a prompt',
     workspaceScope: {},
     observationDemand: demand,
     log,
@@ -167,7 +169,7 @@ test('the hosted system agent opener derives its invocation id from the demand a
   expect(opened[0]!.invocationId).toBe(
     sha256Hex(JSON.stringify(['narrate', 'review', 'run-1', 'attempt-1'])),
   )
-  await family.run({ feature: 'narrate', workspaceScope: {}, log } as never)
+  await family.run({ feature: 'narrate', prompt: 'a prompt', workspaceScope: {}, log } as never)
   expect(opened[1]!.invocationId).toMatch(
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
   )

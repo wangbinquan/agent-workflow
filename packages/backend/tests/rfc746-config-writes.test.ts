@@ -21,6 +21,7 @@ import { describeEachProviderHttpApplication } from './helpers/providerHttpAppli
 import { useScopedEnv } from './helpers/scopedEnv'
 
 const FOUR = '{"agent":11,"workflow":22,"repo":33,"global":44}'
+const FOUR_IN_USE = '{"agent":11,"workflow":22,"repo":33,"repoGroup":800,"global":44}'
 const DEFAULTS = '{"agent":1500,"workflow":800,"repo":800,"repoGroup":800,"global":500}'
 
 /** The four settings nothing read, with values nobody would take for a default. */
@@ -66,21 +67,41 @@ describe('agent-workflow config', () => {
     expect(JSON.parse(before)).not.toHaveProperty('memoryInjectionBudget')
   })
 
-  test('a budget with a number missing is refused and the file stays as it was', async () => {
+  test('a budget with a number missing is refused, with the names of those, and the file stays as it was', async () => {
     await set('memoryInjectionBudget', FOUR)
     const before = file()
-    await expect(set('memoryInjectionBudget', '{"agent":100}')).rejects.toThrow(
-      'config patch failed validation',
-    )
+    const refusal = set('memoryInjectionBudget', '{"agent":100}')
+    await expect(refusal).rejects.toThrow(/^config patch failed validation: .+/)
+    for (const missing of ['workflow', 'repo', 'global'])
+      await expect(refusal).rejects.toThrow(`memoryInjectionBudget.${missing}: `)
+    await expect(refusal).rejects.not.toThrow('repoGroup')
     expect(file()).toBe(before)
-    expect(await get('memoryInjectionBudget')).toBe(`${FOUR}\n`)
+    expect(await get('memoryInjectionBudget')).toBe(`${FOUR_IN_USE}\n`)
+  })
+
+  test('four numbers, as they were stored before there were repository groups: get and set name the fifth one too', async () => {
+    expect(await set('memoryInjectionBudget', FOUR)).toBe(
+      `memoryInjectionBudget = ${FOUR_IN_USE}\n`,
+    )
+    expect(JSON.parse(file()).memoryInjectionBudget).toEqual(JSON.parse(FOUR))
+    expect(await get('memoryInjectionBudget')).toBe(`${FOUR_IN_USE}\n`)
   })
 
   test('null takes the budget out of the file; the receipt names the numbers that apply from now on', async () => {
-    expect(await set('memoryInjectionBudget', FOUR)).toBe(`memoryInjectionBudget = ${FOUR}\n`)
+    await set('memoryInjectionBudget', FOUR)
     expect(await set('memoryInjectionBudget', 'null')).toBe(`memoryInjectionBudget = ${DEFAULTS}\n`)
     expect(JSON.parse(file())).not.toHaveProperty('memoryInjectionBudget')
     expect(await get('memoryInjectionBudget')).toBe(`${DEFAULTS}\n`)
+  })
+
+  test('a setting nobody has set reads as null instead of being called unknown, and taking one out says the same', async () => {
+    expect(await get('publicBaseUrl')).toBe('null\n')
+    expect(await set('publicBaseUrl', 'https://flow.example')).toBe(
+      'publicBaseUrl = https://flow.example\n',
+    )
+    expect(await get('publicBaseUrl')).toBe('https://flow.example\n')
+    expect(await set('memoryDistillModel', 'null')).toBe('memoryDistillModel = null\n')
+    await expect(get('publicBaseURL')).rejects.toThrow('unknown config key: publicBaseURL')
   })
 
   test('a file that still holds the four removed settings is read as if they were not there, and loses them with the next save', async () => {
@@ -106,6 +127,11 @@ describe('agent-workflow config', () => {
       ['toString', '1'],
     ] as const)
       await expect(set(key, value)).rejects.toThrow(`unknown config key: ${key}`)
+    // One that can be read is not unknown.
+    expect(await get('$schema_version')).toBe('1\n')
+    await expect(set('$schema_version', '1')).rejects.toThrow(
+      'config key $schema_version is kept by the program and cannot be set',
+    )
     expect(file()).toBe(before)
   })
 })

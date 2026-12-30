@@ -241,7 +241,7 @@ describeEachProvider('RFC-343 Intent apply 正确性（双引擎）', (harness) 
         failed: 0,
         rolledForward: 0,
         failure: {
-          piece: expect.stringMatching(`^intent (${preparedId}|${committedId})$`),
+          piece: expect.stringMatching(new RegExp(`^intent (${preparedId}|${committedId})$`)),
           code: 'IntentApplyArtifactDecodeError',
           message: expect.any(String),
         },

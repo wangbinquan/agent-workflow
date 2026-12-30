@@ -1,10 +1,10 @@
 // RFC-746 C1 — the memory budget as the two runtimes really receive it. A run is started with the stand-in programs; what
 // is looked at is what they were handed: OpenCode's one environment variable, and the system prompt file of Claude Code.
 //
-// What these cases catch: the setting read everywhere but in the prompt of one of the two; a change that only takes effect
-// with the next task or after a restart; a limit that holds for the raw text and not for the JSON text in the variable (the
-// program does not start then); an agent that gets other memories because it runs on the other runtime; a run record that
-// lists memories the model never saw.
+// What these cases catch: the setting read everywhere but in the prompt of one of the two; a limit that holds for the raw
+// text and not for the JSON text in the variable (the program does not start then); an agent that gets other memories
+// because it runs on the other runtime; a run record that lists memories the model never saw. That a change takes effect
+// with the next run, and not only after a restart, is held by `rfc746-memory-injection-budget.test.ts`.
 
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'

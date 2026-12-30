@@ -5,8 +5,8 @@
 //   1. fence 悬挂（cancel/handoff-pending）→ 重跑 reconcile 的 settle 路径；
 //   2. epoch 过期的 prepared effect → invalidate（fence/upgrade 已把旧
 //      continuation 摘除，它们准备的副作用不得再派发）；
-//   3. 到期的 deferred wake → fireWake（ordinal 语义由 domain/deferredWake
-//      保证：early/重启都不清零）→ reconcile。
+//   3. 到期的 deferred wake → reconcile → fireWake（ordinal 语义由 domain/deferredWake
+//      保证：early/重启都不清零）；reconcile 失败的唤醒仍然到期（RFC-747）。
 // Agent attempt 的 interrupted 结算属 task-execution 联动，归 PR-4 T51。
 // RFC-714（实现门）：一个使命的失败不结束整轮恢复——逐个记下、继续，整轮结束后合并抛出（句柄记日志，下一拍恢复仍到期、重试）。
 
@@ -83,13 +83,14 @@ export async function recoverMissions(
     })
   }
 
-  // 3) 到期 wake：fire（ordinal 不清零）后走正常 reconcile。
+  // 3) 到期 wake：走正常 reconcile，走通后 fire（ordinal 不清零）。
   for (const wake of await deps.store.listDueWakes(now)) {
     if (signal?.aborted === true) break
-    if (await deps.store.fireWake(wake.id, now)) {
-      firedWakes += 1
-      await failures.each(wake.missionId, () => drive(wake.missionId, driveOptions))
-    }
+    if (failures.has(wake.missionId)) continue
+    await failures.each(wake.missionId, async () => {
+      await drive(wake.missionId, driveOptions)
+      if (await deps.store.fireWake(wake.id, now)) firedWakes += 1
+    })
   }
 
   failures.settle()

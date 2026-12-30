@@ -9425,8 +9425,8 @@ export const zhCN: Resources = {
         columns: '列',
         note: '说明',
         cannotReplace: '不能替换，要先在页面上改掉',
-        fixed: '这几行不能替换：请先在页面上改掉，再搬。',
-        more: '只列前 50 行，全部见 `db preflight --json`',
+        fixed: '标着“不能替换”的行，请先在页面上改掉，再搬。',
+        more: '只列前 50 行，全部见 `agent-workflow db preflight --to postgresql --url-env {{urlEnv}} --json`',
         replace: '把这些字符换成 \ufffd 再搬（原库不动）',
         replaced_one:
           '换了 {{count}} 行：PostgreSQL 存不下的字符，在搬过去的那份里写成 \ufffd；原库没有变。',
@@ -9760,7 +9760,7 @@ export const zhCN: Resources = {
       memoryHint: '从任务产物提炼长期记忆候选的内置 agent（RFC-041）。',
       memoryInjectionTitle: '每次运行给代理的记忆',
       memoryInjectionHint:
-        '按范围、从最新的开始放。按“字符数 ÷ 4”估算，中文实际占用更多。0 = 不放。所有范围合计最多 64 KB（Windows 上最多 24,000 个字符），按代理、工作流、仓库、仓库组、全局的次序放，放满为止。从下一次代理运行开始生效。',
+        '每个范围最多放这么多 token，从最新的开始放；放不下的那一条和比它更早的都不放。按“字符数 ÷ 4”估算，中文实际占用更多。0 = 不放。所有范围合计最多 64 KB（Windows 上最多 24,000 个字符），按代理、工作流、仓库、仓库组、全局的次序放，放满为止。从下一次代理运行开始生效。',
       mergeTitle: '合并冲突解决',
       mergeHint: '按节点隔离合并回主干、遇真实三方冲突时解决冲突的内置 agent（RFC-130）。',
       narrativeTitle: '变更导读',
@@ -10830,7 +10830,8 @@ export const zhCN: Resources = {
     updateReadyBody: '版本 {{version}} 可用于当前精确保存的插件。',
     noUpdateAvailable: '当前已保存插件已是最新。',
     identityUnknownTitle: '更新基线未知',
-    identityUnknownBody: '此旧安装没有不可变来源标识。请重新安装一次以建立安全基线。',
+    identityUnknownBody:
+      '认不出已安装的是哪一份：可能是很早以前装的，也可能是安装文件坏了。请重新安装一次。',
     draftChangedDuringSave: '保存期间草稿又有修改。请检查新改动，然后再次执行“保存并检查”。',
     staleOperationResult: '此结果属于旧的已保存版本，未应用。页面将使用重新加载的数据。',
     upgradeSuccess: '已升级，当前版本 {{version}}。',
@@ -14396,7 +14397,7 @@ export const zhCN: Resources = {
     referencedByCount: '存在 {{count}} 个引用方，需先解除引用。',
     availableRefs: '可用分支/引用：{{refs}}',
     versionConflict: '版本冲突：你基于 v{{expected}}，服务器已是 v{{current}}——请刷新后重试。',
-    stderrSummary: 'git 输出',
+    stderrSummary: '命令输出',
     rawSummary: '原始错误信息',
   },
   // Error codes thrown by the backend (DomainError family + transport).
@@ -14736,7 +14737,7 @@ export const zhCN: Resources = {
     'memory-not-candidate': '这条候选已经处理过了。',
     'supersede-target-not-found': '要取代的那条记忆已经不在了。可以把候选单独批准，或驳回它。',
     'supersede-target-not-approved': '要取代的那条记忆已不在使用中，不能再取代。',
-    'supersede-scope-mismatch': '候选与已有记忆的范围不同。先移动候选，或单独批准。',
+    'supersede-scope-mismatch': '候选与已有记忆的作用域不同。先移动候选，或单独批准。',
     // --- runtime ---
     'runtime-not-found': '运行时不存在。',
     'runtime-exists': '同名运行时已存在。',
@@ -14824,10 +14825,16 @@ export const zhCN: Resources = {
     'skill-file-is-dir': '目标路径是目录，不是文件。',
     'skill-file-path-invalid': '文件路径不合法。',
     'skill-file-path-invalid__hint':
-      '请用技能目录内的相对路径：不能含“..”，不能以“/”或盘符开头；每一级名字最多约 85 个汉字（255 字节），整条最多约 340 个汉字（1,024 字节）。',
+      '请写技能目录内、带文件名的相对路径：不能含“..”，不能以“/”或盘符开头；每一级名字最多约 85 个汉字（255 字节），整条最多约 340 个汉字（1,024 字节）。单机部署时，磁盘收的可能更短，也可能不收某些符号（Windows 上的 : ? * 等）。',
     'skill-file-path-conflict':
       '“{{path}}”与已有的“{{existing}}”冲突：同一个名字不能既是文件又是文件夹。',
     'skill-file-path-conflict__case': '“{{path}}”与已有的“{{existing}}”只差大小写或字符编码方式。',
+    'skill-file-path-conflict__package':
+      '技能“{{skill}}”导不出来：“{{existing}}”和“{{path}}”在配置包里会是同一个文件。先删掉其中一个。',
+    'fusion-workspace-path-invalid':
+      '技能里的文件“{{path}}”放不进融合用的工作目录。先删掉它，或给它换个名字，再发起融合。',
+    'package-invalid': '配置包不符合要求。',
+    'package-invalid__hint': '哪里不符合，写在下面的“原始错误信息”里。',
     'skill-md-missing': '缺少 SKILL.md。',
     'skill-md-protected': 'SKILL.md 不能直接写入或删除，请走技能保存流程。',
     'skill-not-managed': '该技能不是纳管技能，没有版本管理。',
@@ -15291,7 +15298,7 @@ export const zhCN: Resources = {
       existing: '已有记忆',
       candidate: '候选记忆',
       tagsLabel: '标签',
-      scopesDiffer: '两条记忆的范围不同。先在“编辑”里移动候选，或把它单独批准。',
+      scopesDiffer: '两条记忆的作用域不同。先在“编辑”里移动候选，或把它单独批准。',
       existingArchived: '已有的这条记忆已归档，不再使用。',
       existingSuperseded: '已有的这条记忆已经被取代。',
       compareWithReplacement: '与取代它的那条对比',

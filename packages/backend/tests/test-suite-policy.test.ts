@@ -202,9 +202,9 @@ const ALLOWED_SKIP_COUNTS: Record<string, number> = {
   // RFC-310 T71：GB 级 soak 默认关（成本），由 evidence-soak-nightly 那格打开。
   // 它的 RUN_EVIDENCE_SOAK 已登记在 REQUIRED_GATE_ACTIVATIONS 里，不是无人执行的 skip。
   'packages/backend/tests/rfc310-evidence-soak.test.ts#skipIf': 1,
-  // RFC-747: these cases hold a directory in place with its permissions. Windows has no such permissions and the
+  // RFC-747: these cases hold or hide a directory with its permissions. Windows has no such permissions and the
   // superuser is not bound by them; the counting, the record of a failed run and its message are tested everywhere.
-  'packages/backend/tests/rfc747-maintenance-pieces.test.ts#skipIf': 1,
+  'packages/backend/tests/rfc747-maintenance-pieces.test.ts#skipIf': 2,
 }
 
 interface TestModifierUse {

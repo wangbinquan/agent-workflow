@@ -163,12 +163,10 @@ export async function refreshDueRepos(
       })
       rounds.pieceFailed(repo.url, err)
     }
+    // Each one after its own turn: a crash mid-sweep leaves the untouched repos due, and a refresh by hand while the
+    // others are still being done is the later one.
+    await store.stampAutoRefreshed([repo.id], now())
   }
-  // Stamp AFTER the sweep so a crash mid-sweep leaves the untouched repos due.
-  await store.stampAutoRefreshed(
-    due.map((r) => r.id),
-    now(),
-  )
   log.info('submodule auto-refresh tick', { due: due.length, refreshed, failed })
   rounds.ended(open)
   return { refreshed, failed }

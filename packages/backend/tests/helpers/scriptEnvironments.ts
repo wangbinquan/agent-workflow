@@ -34,7 +34,12 @@ export interface ScriptEnvironmentHome {
   /** What stands in for the Python interpreter: it answers `--version`, and `-m pip install --target`. */
   readonly interpreter: string
   /** What a script node with these packages does before its script starts. */
-  use(packages: readonly string[], onLine?: EnsureDepsInput['onLine']): Promise<ScriptDepsEnv>
+  use(
+    packages: readonly string[],
+    run?: Pick<EnsureDepsInput, 'onLine' | 'signal'>,
+  ): Promise<ScriptDepsEnv>
+  /** Installations that start from now on do not end before `letGo`. */
+  hold(): { letGo(): void }
   /** How many installations have started so far. */
   installations(): number
   /** Whether a run finds in this environment all that was installed. */
@@ -61,6 +66,7 @@ export function scriptEnvironmentHome(
   const manifest = (name: string) => join(root, name, 'manifest.json')
   const started = join(appHome, 'installations.log')
   const interpreter = join(appHome, 'python')
+  const held = join(appHome, 'installations.held')
   writeFileSync(
     interpreter,
     [
@@ -70,6 +76,7 @@ export function scriptEnvironmentHome(
       'for a in "$@"; do if [ "$prev" = "--target" ]; then target="$a"; fi; prev="$a"; done',
       `echo "$target" >> "${started}"`,
       'echo "Collecting pkg"',
+      `while [ -e "${held}" ]; do sleep 0.02; done`,
       ...PACKAGE_FILES.map(
         (file) => `mkdir -p "$(dirname "$target/${file}")" && echo "x = 1" > "$target/${file}"`,
       ),
@@ -83,7 +90,7 @@ export function scriptEnvironmentHome(
   const home: ScriptEnvironmentHome = {
     appHome,
     interpreter,
-    async use(packages, onLine) {
+    async use(packages, run = {}) {
       const environment = await ensureScriptDepsEnv(builds, {
         appHome,
         language: 'python',
@@ -91,10 +98,14 @@ export function scriptEnvironmentHome(
         interpreterVersion: 'Python 3.12.0',
         specs: packages,
         timeoutMs: 30_000,
-        ...(onLine === undefined ? {} : { onLine }),
+        ...run,
       })
       if (environment === null) throw new Error('a script without packages has no environment')
       return environment
+    },
+    hold() {
+      writeFileSync(held, '')
+      return { letGo: () => rmSync(held, { force: true }) }
     },
     installations: () =>
       existsSync(started) ? readFileSync(started, 'utf8').split('\n').filter(Boolean).length : 0,

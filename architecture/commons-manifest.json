@@ -1131,7 +1131,7 @@
     },
     {
       "auditedBy": "transport-platform",
-      "claimAudit": "RFC-746. Three uses, one definition of what a text may hold: the entrances refuse (shared `nulTextRefusal`, one HTTP check that every route gets from the registry), texts written by programs are replaced where they are stored, and a move to PostgreSQL finds and replaces what an old database holds. The replacement of statement parameters lives with the two engine clients and calls `replaceNul`.",
+      "claimAudit": "RFC-746. Three uses, one definition of what a text may hold: the entrances refuse (shared `nulTextRefusal`, one HTTP check that every route gets from the registry), texts written by programs are replaced where they are stored, and a move to PostgreSQL finds and replaces what an old database holds. The replacement of statement parameters lives with the two engine clients and calls `cleanText`.",
       "core": false,
       "files": [
         "packages/shared/src/nulText.ts",
@@ -1145,7 +1145,7 @@
       "id": "nul-text",
       "layer": "domain",
       "owner": "shared-contracts",
-      "singleSourceOf": "Which characters a stored text cannot hold (NUL, and in the JSON columns PostgreSQL parses also half characters), how they are found, how the refusal names the place, and what they are replaced with.",
+      "singleSourceOf": "Which characters a stored text cannot hold (NUL and half characters, and in the JSON columns PostgreSQL parses their escapes too), how they are found, how the refusal names the place, and what they are replaced with.",
       "title": "NUL in texts"
     },
     {

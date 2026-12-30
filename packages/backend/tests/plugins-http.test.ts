@@ -639,7 +639,7 @@ describeProviderPluginCases(PROVIDER_PLUGIN_INSTALL_GROUP, (buildHarness) => {
       body: JSON.stringify({}),
     })
     expect(incomplete.status).toBe(422)
-    expect(((await incomplete.json()) as { code: string }).code).toBe('plugin-operation-invalid')
+    expect(((await incomplete.json()) as { code: string }).code).toBe('validation-failed')
   })
 
   test('without npm on this machine none of the three operations changes anything, and each says so', async () => {

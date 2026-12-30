@@ -192,7 +192,7 @@ test('the actual intent artifact writer calls the existing shared serializer', (
     ).toBe(false)
     const writer = source.statements.find(
       (node): node is ts.FunctionDeclaration =>
-        ts.isFunctionDeclaration(node) && node.name?.text === 'writeSkillTree',
+        ts.isFunctionDeclaration(node) && node.name?.text === 'createSkillStage',
     )
     if (writer?.body === undefined) throw new Error('Actual intent artifact writer missing')
     const calls: string[] = []
@@ -203,6 +203,7 @@ test('the actual intent artifact writer calls the existing shared serializer', (
     }
     visit(writer.body)
     // RFC-401 T5：第二个实参是当前版本的 SKILL.md（解析等价时保留原字节）。
-    expect(calls).toEqual([`${local}(payload, previous)`])
+    // RFC-746 E：写文件归共用的 `writeUpdatedSkill`，暂存那一步只交出怎样写 SKILL.md。
+    expect(calls).toEqual([`${local}(input.payload, previous)`])
   }
 })

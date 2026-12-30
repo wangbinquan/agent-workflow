@@ -123,9 +123,10 @@ function peelWrapper(entries: ZipEntryRef[]): ZipEntryRef[] {
   if (top.length !== 1) return entries
   const wrapper = top[0]!
   if (hasSkillMdDirectlyUnder(entries, wrapper)) return entries
+  // `zip -r` writes an entry for the wrapper itself; kept, it would count as one more skill, without files.
   return entries
+    .filter((e) => !(e.isDir && e.path === wrapper))
     .map((e) => ({ ...e, path: stripLeadingSegment(e.path, wrapper) }))
-    .filter((e) => e.path.length > 0)
 }
 
 function collectFilesFor(entries: ZipEntryRef[], skillDir: string): ZipFileSlice[] {

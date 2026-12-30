@@ -1,8 +1,8 @@
 // RFC-310 PR-3 —— 30s 级 wake sweep（daemon 定时面）。
 //
 // 与 missionRecovery 第 3 步同一机制（定时/恢复没有专用逻辑，design §2.6）：
-//   1. 到期 durable wake：fireWake 的 armed→fired CAS 即认领——重复 sweep /
-//      并发 sweeper 不重触发；
+//   1. 到期 durable wake：先推进使命，推进走通了才 fireWake（armed→fired CAS）用掉它——
+//      推进失败、或守护进程中途退出的，唤醒仍然到期，下一拍与下一次启动都会再试（RFC-747）；
 //   2. 未消费 wake hint（外部事件提示）：逐 mission reconcile 一轮，hint 由
 //      reconcile 顶部 consumeWakeHints 消费。
 // resumeAt NULL 的 wake 永不因时间 due（listDueWakes 语义），平台渠道
@@ -15,7 +15,7 @@
 //      直接 drive 仍在跑的使命并不只读：reconcile 在收取得到 still-running 之后照常走规则，每次都记一条新的等待决定、
 //      一份事实快照并推进 revision（实测每拍 3 条写），30 秒一拍就是无界增长，并会关上迁入代次的回滚窗口。
 // 每个 drive 经组合的单飞（同一使命同一时刻只推进一次），并遵守句柄的停止信号：被中止时在步与步之间停下、记提示。
-// 一个使命的失败不结束整轮（实现门）：失败逐个记下、继续下一个使命，整轮结束后合并抛出，由句柄记日志、下一拍重试。
+// 一个使命的失败不结束整轮（实现门）：失败逐个记下、继续下一个使命，整轮结束后合并抛出，由句柄记日志；到期唤醒的使命下一拍重试。
 
 import { inFlightAttemptStillRunning } from './agentActionOrchestrator'
 import {
@@ -61,12 +61,14 @@ async function sweepPass(
   let reconciled = 0
   for (const wake of await deps.store.listDueWakes(now)) {
     if (signal?.aborted === true) return reconciled
-    if (await deps.store.fireWake(wake.id, now)) {
-      const outcome = await failures.each(wake.missionId, () =>
-        options.drive(wake.missionId, { signal }),
-      )
-      if (outcome !== undefined) reconciled += 1
-    }
+    // A mission can have several due wakes: it is tried once in a pass.
+    if (failures.has(wake.missionId)) continue
+    const outcome = await failures.each(wake.missionId, async () => {
+      const driven = await options.drive(wake.missionId, { signal })
+      await deps.store.fireWake(wake.id, now)
+      return driven
+    })
+    if (outcome !== undefined) reconciled += 1
   }
   const driven = new Set<string>()
   for (const missionId of await readers.listUnconsumedWakeHintMissionIds()) {

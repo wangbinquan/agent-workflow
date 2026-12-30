@@ -415,11 +415,7 @@ describe('RFC-746 what the operation says about texts PostgreSQL cannot store', 
     const raw = readFileSync(join(fx.operationsRoot, OPERATION_ID, 'manifest.json'), 'utf8')
     expect(raw).not.toContain('sourceText')
 
-    fx.control.resume(OPERATION_ID, {
-      requesterOwnerId: 'dbo_owner_0713',
-      ownerLeaseMs: 60_000,
-      now: 5_000,
-    })
+    // Nobody can go on with this operation. A failure with another time is another failure, with the same code as well.
     const owner = fx.control.readManifest(OPERATION_ID).payload.owner
     fx.control.fail(OPERATION_ID, {
       category: 'source-codec',

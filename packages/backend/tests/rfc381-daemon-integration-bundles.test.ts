@@ -340,9 +340,9 @@ describeEachProvider('RFC-381 daemon integration bundles', (harness) => {
       },
       removeIsoContainer: async () => true,
       isMerged: async () => false,
-      listScratchDirectories: () => [],
-      listWorktreeLeaves: () => [],
-      listIsoTaskIds: () => [],
+      listScratchDirectories: () => ({ found: [] }),
+      listWorktreeLeaves: () => ({ found: [] }),
+      listIsoTaskIds: () => ({ found: [] }),
       removeAgedPath: async () => false,
       runPartialCloneGc: async () => ({ scanned: 0, removed: 0 }),
     }

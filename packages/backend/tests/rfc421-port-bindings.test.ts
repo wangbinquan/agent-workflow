@@ -90,7 +90,9 @@ test('a rejected system agent invocation releases its retained reference and ret
   expect(family.workspaces).toEqual({ sentinel: 'workspaces' } as never)
   const warnings: unknown[] = []
   const log = { warn: (...args: unknown[]) => warnings.push(args) } as never
-  await expect(family.run({ feature: 'probe', log } as never)).rejects.toBe(rejection)
+  await expect(family.run({ feature: 'probe', prompt: 'a prompt', log } as never)).rejects.toBe(
+    rejection,
+  )
   expect(forgotten).toEqual([{ retainedRef: 'retained-1' }])
   expect(warnings).toEqual([])
 })
@@ -105,7 +107,9 @@ test('a failed release is only logged; the original rejection still reaches the 
   })
   const warnings: unknown[] = []
   const log = { warn: (...args: unknown[]) => warnings.push(args) } as never
-  await expect(family.run({ feature: 'probe', log } as never)).rejects.toBe(rejection)
+  await expect(family.run({ feature: 'probe', prompt: 'a prompt', log } as never)).rejects.toBe(
+    rejection,
+  )
   expect(warnings).toEqual([
     ['system-agent-retained-reference-forget-failed', { feature: 'probe', err: 'forget failed' }],
   ])

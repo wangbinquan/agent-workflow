@@ -83,12 +83,6 @@ interface PhaseOwner {
  */
 const PHASE_OWNERS: readonly PhaseOwner[] = [
   {
-    // RFC-724: the reclamation protocol moved verbatim into task-execution's application.
-    file: 'packages/backend/src/modules/task-execution/application/taskWorkspacePrune.ts',
-    functionName: 'runWorktree',
-    why: 'RFC-395 II-a replaced the existing empty-path check with the shared predicate; GC checks filesystem presence and resumes pruning claims, never derives preparing or a workspace phase.',
-  },
-  {
     // RFC-681：同步的七道门随命令用例迁入 task-execution 的 application。
     file: 'packages/backend/src/modules/task-execution/application/taskRoutes/syncWorkflow.ts',
     functionName: 'assertTaskWorkflowSyncable',

@@ -1,6 +1,7 @@
 import { testReviewMutationQueue } from './helpers/reviewMutationQueue'
 import { testExecutionPermits } from './helpers/executionPermits'
 import type { TaskExecutionParticipantBindings } from '@/modules/collaboration/infrastructure/taskExecutionParticipantBindings'
+import { cleanTextValues } from '@agent-workflow/shared'
 import { expect, test } from 'bun:test'
 import { composeHumanGateTaskLockPort } from '@/modules/task-execution/composition'
 import { readFileSync } from 'node:fs'
@@ -108,6 +109,7 @@ function fixture(ambient: object | undefined, parkFailure?: Error) {
   >('modules/collaboration/application/clarify/openRound.ts', 'createClarifyRound', {
     ClarifyEnvelopeBodySchema: { parse: (value: unknown) => value },
     ClarifyQuestionSchema: { parse: (value: unknown) => value },
+    cleanTextValues,
     findSelfGateRunForShard: async () => undefined,
     sha256Hex: (value: string) => value,
     currentTaskExecutionContext: (taskId: unknown) => {

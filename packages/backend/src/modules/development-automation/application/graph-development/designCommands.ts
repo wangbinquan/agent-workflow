@@ -1,5 +1,6 @@
 import {
   canonicalJson,
+  cleanTextValues,
   GraphDesignDocumentSchema,
   GraphImplementationBasisSchema,
   GraphProposalSchema,
@@ -47,12 +48,20 @@ export interface GraphDesignDependencies {
   readonly changed?: (caseId: string) => void
 }
 
+/**
+ * RFC-746 D: until its answers were cleaned, a model could write a NUL into a design, and a proposal or a basis holds the
+ * same text. The page sends the whole document back with every change, and nobody can delete the character from a source.
+ */
+function storedContent(text: string): unknown {
+  return cleanTextValues(JSON.parse(text) as unknown)
+}
+
 export function createGraphDesignCommands(deps: GraphDesignDependencies) {
   const now = deps.now ?? Date.now
   async function readRevision(reference: GraphStoredRevision): Promise<GraphDesignDocument> {
     const text = await deps.artifacts.read(reference, 'design.json')
     if (text === null) throw new NotFoundError('graph-design-content-missing', '设计内容暂不可读取')
-    const value = GraphDesignDocumentSchema.parse(JSON.parse(text))
+    const value = GraphDesignDocumentSchema.parse(storedContent(text))
     if (value.id !== reference.designId || value.revision !== reference.revision)
       throw new Error('graph-design-content-identity-mismatch')
     return value
@@ -115,7 +124,7 @@ export function createGraphDesignCommands(deps: GraphDesignDependencies) {
     if (!stored) throw new NotFoundError('graph-basis-not-found', '实现依据不存在')
     const content = await deps.artifacts.read(stored, 'basis.json')
     if (!content) throw new NotFoundError('graph-basis-content-missing', '实现依据材料暂不可读取')
-    return { basis: GraphImplementationBasisSchema.parse(JSON.parse(content)), artifact: stored }
+    return { basis: GraphImplementationBasisSchema.parse(storedContent(content)), artifact: stored }
   }
   async function beginRecord(
     designId: string,
@@ -346,7 +355,7 @@ export function createGraphDesignCommands(deps: GraphDesignDependencies) {
       const artifact = JSON.parse(stored.payloadJson) as GraphArtifactReference
       const text = await deps.artifacts.read(artifact, 'proposal.json')
       if (!text) throw new NotFoundError('graph-proposal-content-missing', '提案材料暂不可读')
-      const proposal = GraphProposalSchema.parse(JSON.parse(text))
+      const proposal = GraphProposalSchema.parse(storedContent(text))
       const requestDigest = graphDigest({ proposalId, proposalDigest: stored.requestDigest })
       const applyId = `proposal-apply:${graphDigest(proposalId)}`
       const replay = await deps.store.record(id, `change:${applyId}`)

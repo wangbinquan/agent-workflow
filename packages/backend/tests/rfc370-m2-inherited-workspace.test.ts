@@ -71,7 +71,7 @@ test('workspace GC never reclaims a borrowed canonical scene and orphan isolatio
     async call<T>(taskId: string, _operation: string, value: unknown): Promise<T> {
       const request = value as { method: string; args: unknown[] }
       calls.push({ taskId, ...request })
-      return (request.method === 'listIsoTaskIds' ? ['child'] : true) as T
+      return (request.method === 'listIsoTaskIds' ? { found: ['child'] } : true) as T
     },
   }
   // RFC-370 §9.2 V3: GC only removes directories inside a volume; the spy
@@ -113,7 +113,7 @@ test('workspace GC never reclaims a borrowed canonical scene and orphan isolatio
   expect(closed).toEqual([])
   expect(await maintenance.removeIsoContainer(child, 'child')).toBe(true)
   expect(calls[0]).toMatchObject({ taskId: 'parent', method: 'removeIsoContainer' })
-  expect(await maintenance.listIsoTaskIds()).toEqual(['child'])
+  expect(await maintenance.listIsoTaskIds()).toEqual({ found: ['child'] })
   expect(await maintenance.removeIsoContainer(null, 'child')).toBe(true)
   expect(calls.at(-1)).toMatchObject({
     taskId: 'parent',

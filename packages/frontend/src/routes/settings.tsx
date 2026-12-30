@@ -31,10 +31,9 @@ import {
   type AuthLoginPolicy,
   type Config,
   type ConfigPatch,
-  type MaintenanceJobKey,
-  type MaintenanceStatus,
   type MemoryInjectionBudget,
   type OidcProvider,
+  type ReadMaintenanceStatus,
   type UpdateAuthLoginPolicyBody,
 } from '@agent-workflow/shared'
 import { api, apiPostMultipart, ApiError } from '@/api/client'
@@ -69,9 +68,10 @@ import { LoadingState } from '@/components/LoadingState'
 import { NoticeBanner } from '@/components/NoticeBanner'
 import { PageHeader } from '@/components/PageHeader'
 import { PageSectionLink, PageSectionNav, type PageSectionGroup } from '@/components/PageSectionNav'
-import { MAINTENANCE_JOB_I18N } from '@/components/settings/backgroundJobs'
+import { maintenanceJobName } from '@/components/settings/backgroundJobs'
 import { CodeHostsSection } from '@/components/settings/CodeHostsSection'
 import { FailingJobsCard } from '@/components/settings/FailingJobsCard'
+import { browserTimezone, maintenanceTimezone } from '@/components/settings/maintenanceTime'
 import { SettingsNumberInput } from '@/components/settings/SettingsNumberInput'
 import { RuntimeSelect } from '@/components/RuntimeSelect'
 import { Select } from '@/components/Select'
@@ -966,20 +966,19 @@ function GitTab({ config }: TabProps) {
 
 const MAINTENANCE_TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/
 
-function browserTimezone(): string {
-  return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
-}
-
-function MaintenanceStatusSummary({ status }: { status: MaintenanceStatus }) {
+function MaintenanceStatusSummary({ status }: { status: ReadMaintenanceStatus }) {
   const { t, i18n } = useTranslation()
-  const timezone = status.schedule.kind === 'daily' ? status.schedule.timezone : browserTimezone()
+  const timezone = maintenanceTimezone(status.schedule)
   const formatTime = (value: number): string =>
     new Intl.DateTimeFormat(i18n.resolvedLanguage ?? i18n.language, {
       dateStyle: 'medium',
       timeStyle: 'short',
       timeZone: timezone,
     }).format(new Date(value))
-  const jobLabel = (job: MaintenanceJobKey): string => t(MAINTENANCE_JOB_I18N[job])
+  const formatZoned = (value: number): string => `${formatTime(value)} (${timezone})`
+  // Not the browser's zone, which the card of the failing jobs uses: every time here says which one it is.
+  const formatRunTime = timezone === browserTimezone() ? formatTime : formatZoned
+  const jobLabel = (job: string): string => maintenanceJobName(t, job)
   const workerKind =
     status.worker.state === 'ready'
       ? 'success'
@@ -1014,7 +1013,7 @@ function MaintenanceStatusSummary({ status }: { status: MaintenanceStatus }) {
               dateTime={new Date(status.nextRunAt).toISOString()}
               title={new Date(status.nextRunAt).toISOString()}
             >
-              {formatTime(status.nextRunAt)} ({timezone})
+              {formatZoned(status.nextRunAt)}
             </time>
           )}
         </Field>
@@ -1025,7 +1024,7 @@ function MaintenanceStatusSummary({ status }: { status: MaintenanceStatus }) {
             <span data-testid="maintenance-active-job">
               {t('settings.maintenance.jobAt', {
                 job: jobLabel(status.active.job),
-                time: formatTime(status.active.startedAt),
+                time: formatRunTime(status.active.startedAt),
               })}
             </span>
           )}
@@ -1038,7 +1037,7 @@ function MaintenanceStatusSummary({ status }: { status: MaintenanceStatus }) {
               {t('settings.maintenance.lastAt', {
                 job: jobLabel(status.last.job),
                 outcome: t(`settings.maintenance.outcome.${status.last.outcome}`),
-                time: formatTime(status.last.finishedAt),
+                time: formatRunTime(status.last.finishedAt),
               })}
             </span>
           )}

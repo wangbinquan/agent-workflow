@@ -81,8 +81,8 @@ export interface MrTerminalEffectPersistencePort {
     readonly now: number
   }): Promise<void>
   /**
-   * The merge request of each of these effects that is not done yet, by effect id, as the page of webhook deliveries
+   * The merge request of each effect whose last finished attempt failed, by effect id, as the page of webhook deliveries
    * names it.
    */
-  unfinishedMergeRequests(effectIds: readonly string[]): Promise<ReadonlyMap<string, string>>
+  failedMergeRequests(): Promise<ReadonlyMap<string, string>>
 }

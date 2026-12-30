@@ -10,8 +10,9 @@
 
 import { describe, expect, test } from 'bun:test'
 import type { Agent, DwTokenMap } from '@agent-workflow/shared'
-import { dwGeneratedToWorkflowDef } from '@agent-workflow/shared'
+import { dwGeneratedToWorkflowDef, findNulTexts } from '@agent-workflow/shared'
 import { validateWorkflowDef } from '../src/modules/resource-catalog/domain/workflowValidator'
+import { evaluateGeneratedWorkflow } from '../src/modules/task-execution/domain/dynamicWorkflowGeneration'
 
 function agent(name: string, outputs: string[] = []): Agent {
   return {
@@ -103,4 +104,20 @@ describe('RFC-167 dwGeneratedToWorkflowDef → validateWorkflowDef', () => {
     })
     expect(res.ok).toBe(false)
   })
+})
+
+// RFC-746: a generated workflow can be saved as one of the workflows. The editor then sends the whole definition back with
+// every save, and a page may not send a NUL.
+test('a generated workflow with a NUL in a prompt is taken without it', () => {
+  const evaluated = evaluateGeneratedWorkflow(
+    JSON.stringify({
+      nodes: [{ id: 'n1', agentToken: 'member#1', promptTemplate: 'split at \0', inputs: [] }],
+      edges: [],
+    }),
+    TOKENS,
+    (def) => validateWorkflowDef(def, { agents: [agent('coder'), agent('auditor')], skills: [] }),
+  )
+  if (!evaluated.ok) throw new Error(evaluated.errors.join('\n'))
+  expect(evaluated.def.nodes[0]).toMatchObject({ promptTemplate: 'split at \ufffd' })
+  expect(findNulTexts(evaluated.def)).toEqual([])
 })

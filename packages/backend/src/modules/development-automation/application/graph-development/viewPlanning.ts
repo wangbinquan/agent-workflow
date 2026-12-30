@@ -3,6 +3,7 @@ import { utf16MaxLength } from '@agent-workflow/shared'
 import { toInputJsonSchema } from '@/platform/operations/zodJsonSchema'
 import {
   canonicalJson,
+  cleanTextValues,
   GraphDesignActionRequestSchema,
   GraphDesignDocumentV1Schema,
   GraphViewProposalSchema,
@@ -172,7 +173,10 @@ export function createGraphViewPlanning(deps: {
           if (controller.signal.aborted) throw new Error('graph-assist-aborted')
           const current = await deps.store.record(id, running.id)
           if (current?.status !== 'running' || current.version !== running.version) return
-          const output = GraphAssistOutputSchema.parse(JSON.parse(result.outputJson))
+          // RFC-746 D: what a model wrote is kept as it can be stored.
+          const output = GraphAssistOutputSchema.parse(
+            cleanTextValues(JSON.parse(result.outputJson) as unknown),
+          )
           if (output.document.id !== id || output.document.caseId !== document.caseId)
             throw new Error('graph-assist-identity-mismatch')
           if (

@@ -9,8 +9,8 @@ import { join } from 'node:path'
 import { monotonicFactory } from 'ulid'
 import { createLogger } from '@/platform/logging/logger'
 import type {
-  SetAsideWebhookDelivery,
   SpooledWebhookDelivery,
+  SpooledWebhookName,
   WebhookDeliverySpool,
   WebhookDeliverySpoolEntry,
 } from '../../application/ports/webhookDeliverySpool'
@@ -45,6 +45,7 @@ const NODE_FILE_SYSTEM: WebhookSpoolFileSystem = Object.freeze({
 })
 
 const ENTRY_NAME = /^([0-9A-HJKMNP-TV-Z]{26})\.json$/
+const fileOf = (id: string): string => `${id}.json`
 
 function isSpooledDelivery(value: unknown): value is SpooledWebhookDelivery {
   if (typeof value !== 'object' || value === null) return false
@@ -74,7 +75,7 @@ export function createLocalWebhookDeliverySpool(
   const failedDirectory = join(directory, WEBHOOK_SPOOL_FAILED_DIRECTORY)
   const nextId = monotonicFactory()
   // Asked for every second, and a file may hold a megabyte: each one is read once for as long as it lies there.
-  let setAside: ReadonlyMap<string, SetAsideWebhookDelivery> = new Map()
+  let setAside: ReadonlyMap<string, SpooledWebhookName> = new Map()
 
   /** The ids of the entries in a directory, in arrival order; none when the directory does not exist. */
   const entryIds = async (path: string): Promise<string[]> => {
@@ -106,7 +107,7 @@ export function createLocalWebhookDeliverySpool(
   const quarantine = async (id: string): Promise<void> => {
     await fs.mkdir(failedDirectory, { recursive: true, mode: 0o700 })
     try {
-      await fs.rename(join(directory, `${id}.json`), join(failedDirectory, `${id}.json`))
+      await fs.rename(join(directory, fileOf(id)), join(failedDirectory, fileOf(id)))
     } catch (error) {
       if (isMissing(error)) return
       throw error
@@ -129,7 +130,7 @@ export function createLocalWebhookDeliverySpool(
         } finally {
           await handle.close()
         }
-        await fs.rename(temporary, join(directory, `${id}.json`))
+        await fs.rename(temporary, join(directory, fileOf(id)))
       } catch (error) {
         // A failed write leaves no temporary behind (best effort; `list` and `hasEntries` ignore one anyway).
         await fs.rm(temporary, { force: true }).catch(() => undefined)
@@ -144,7 +145,7 @@ export function createLocalWebhookDeliverySpool(
       for (const id of await entryIds(directory)) {
         let delivery: SpooledWebhookDelivery | null
         try {
-          delivery = await readDelivery(join(directory, `${id}.json`))
+          delivery = await readDelivery(join(directory, fileOf(id)))
         } catch (error) {
           if (isMissing(error)) continue
           log.warn('unreadable spooled webhook delivery set aside', { id, error: String(error) })
@@ -156,13 +157,13 @@ export function createLocalWebhookDeliverySpool(
           await quarantine(id)
           continue
         }
-        entries.push(Object.freeze({ id, delivery }))
+        entries.push(Object.freeze({ id, file: fileOf(id), delivery }))
       }
       return entries
     },
 
     async remove(id: string): Promise<void> {
-      await fs.rm(join(directory, `${id}.json`), { force: true })
+      await fs.rm(join(directory, fileOf(id)), { force: true })
     },
 
     async hasEntries(): Promise<boolean> {
@@ -171,8 +172,8 @@ export function createLocalWebhookDeliverySpool(
 
     quarantine,
 
-    async setAside(): Promise<readonly SetAsideWebhookDelivery[]> {
-      const present = new Map<string, SetAsideWebhookDelivery>()
+    async setAside(): Promise<readonly SpooledWebhookName[]> {
+      const present = new Map<string, SpooledWebhookName>()
       for (const id of await entryIds(failedDirectory)) {
         const known = setAside.get(id)
         if (known !== undefined) {
@@ -181,20 +182,14 @@ export function createLocalWebhookDeliverySpool(
         }
         let delivery: SpooledWebhookDelivery | null
         try {
-          delivery = await readDelivery(join(failedDirectory, `${id}.json`))
+          delivery = await readDelivery(join(failedDirectory, fileOf(id)))
         } catch (error) {
           if (isMissing(error)) continue
           delivery = null
         }
         present.set(
           id,
-          Object.freeze({
-            id,
-            delivery: delivery && {
-              endpointId: delivery.endpointId,
-              receivedAt: delivery.receivedAt,
-            },
-          }),
+          Object.freeze({ id, file: fileOf(id), endpointId: delivery?.endpointId ?? null }),
         )
       }
       setAside = present

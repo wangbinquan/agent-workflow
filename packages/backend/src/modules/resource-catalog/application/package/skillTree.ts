@@ -1,6 +1,6 @@
-import { parseSkillMarkdown } from '@agent-workflow/shared'
+import { isProtectedSkillMainFile, parseSkillMarkdown } from '@agent-workflow/shared'
 
-import { ValidationError } from '@/platform/errors/domainErrors'
+import { ConflictError, ValidationError } from '@/platform/errors/domainErrors'
 
 import type { SkillPackageContentReader } from '../skills/packageContentReader'
 import type { SkillRowReads } from '../skills/ports'
@@ -39,7 +39,10 @@ export async function readPackageSkillTree(
   const entries = [...(await content.readTree(skillContentReference(skill)))].sort((left, right) =>
     left.path.localeCompare(right.path),
   )
-  const main = entries.find(({ path }) => path === 'SKILL.md')
+  // A disk that ignores case may have the main file under another spelling.
+  const main =
+    entries.find(({ path }) => path === 'SKILL.md') ??
+    entries.find(({ path }) => isProtectedSkillMainFile(path))
   const { frontmatterExtra, bodyMd } =
     main === undefined
       ? { frontmatterExtra: {}, bodyMd: '' }
@@ -47,7 +50,37 @@ export async function readPackageSkillTree(
   const files = entries
     .filter((entry) => entry !== main)
     .map(({ path, bytes }) => Object.freeze({ path, bytes: new Uint8Array(bytes) }))
+  assertPackageCanHold(
+    skill.name,
+    files.map(({ path }) => path),
+  )
   return Object.freeze({ frontmatterExtra, bodyMd, files })
+}
+
+/**
+ * An archive writes `\` as `/`. So two names an older release let in can come to one name there, and one can lead out of
+ * its folder. Only deleting such a file makes the skill, and all that uses it, exportable again: the answer names it.
+ */
+function assertPackageCanHold(skill: string, paths: readonly string[]): void {
+  const cannot = `skill ${JSON.stringify(skill)} cannot be exported`
+  const packed = new Map<string, string>()
+  for (const path of paths) {
+    const entry = path.replaceAll('\\', '/')
+    if (entry.split('/').includes('..'))
+      throw new ValidationError(
+        'skill-file-path-invalid',
+        `${cannot}: its file ${JSON.stringify(path)} would lie outside the skill in the package; delete it first`,
+        { skill, path, reason: 'parent' },
+      )
+    const existing = packed.get(entry)
+    if (existing !== undefined)
+      throw new ConflictError(
+        'skill-file-path-conflict',
+        `${cannot}: its files ${JSON.stringify(existing)} and ${JSON.stringify(path)} would have one name in the package; delete one of them first`,
+        { skill, path, existing, kind: 'package' },
+      )
+    packed.set(entry, path)
+  }
 }
 
 /** Package payload path; the ref and ZIP entry are intentionally identical. */

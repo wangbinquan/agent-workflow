@@ -330,12 +330,19 @@ export function createHostedWorkspaceCommands(input: {
             if (event.type === 'output')
               await options.onOutput?.(event.data.stream, event.data.text)
             cursor = event.cursor
-            await patch(executionId, { lastCursor: cursor })
+            // The place of the result is stored with the outcome, below: nothing
+            // follows it, so with its file unreadable just now the next observer
+            // would wait for a result that has come already.
+            if (event.type !== 'result') await patch(executionId, { lastCursor: cursor })
           },
         })
         if (end.kind === 'result') {
           const outcome = await readOutcome(row, end.result, timedOut)
-          await patch(executionId, { state: 'settled', outcomeJson: JSON.stringify(outcome) })
+          await patch(executionId, {
+            state: 'settled',
+            lastCursor: end.cursor,
+            outcomeJson: JSON.stringify(outcome),
+          })
           return answer(outcome)
         }
         if (

@@ -16,12 +16,13 @@
 // (`TaskResourceLimitFacts`) and the cancel audit (`TaskResourceLimitAudit`, implemented by system-operations and
 // handed in by bootstrap).
 
-import type { TaskRoundFailure } from './ports/periodicRounds'
+import type { TaskRoundFailureNews } from './ports/periodicRounds'
 import type { TaskResourceLimitFacts } from './ports/taskResourceLimitFacts'
 import type { TaskResourceLimitAudit } from './ports/taskResourceLimitAudit'
 import { callRowHumanWait } from './taskResourceUsage'
 import { errorText } from '@/platform/errors/errorText'
 import { createLogger, type Logger } from '@/platform/logging/logger'
+import { recordedFailure } from '@/platform/persistence/queryErrorCause'
 
 const log: Logger = createLogger('limits')
 
@@ -42,7 +43,7 @@ export interface ResourceLimitOperations {
 /** `taskFailed` hears of a task over its limit that this tick could not stop; the tasks after it are still checked. */
 export async function enforceLimits(
   operations: ResourceLimitOperations,
-  taskFailed: TaskRoundFailure,
+  taskFailed: TaskRoundFailureNews,
   now: number = Date.now(),
 ): Promise<EnforceLimitsResult> {
   // RFC-311 (audit L1-9): this runs at 1Hz — checkOne consumes exactly five
@@ -82,7 +83,12 @@ export async function enforceLimits(
       })
       if (!landed) {
         // A task that ended by itself is not scanned again, and its failure goes with it.
-        if (refusal !== null) taskFailed(t.id, refusal.error)
+        if (refusal !== null && taskFailed(t.id, refusal.error))
+          log.warn('a task over its limit was not stopped', {
+            taskId: t.id,
+            summary: reason.summary,
+            error: recordedFailure(refusal.error, 'job-failed').message,
+          })
         continue
       }
       canceled.push(t.id)

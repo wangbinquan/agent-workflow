@@ -2710,8 +2710,8 @@ export const enUS: Resources = {
         columns: 'Columns',
         note: 'Note',
         cannotReplace: 'Cannot be replaced: change it on its page first',
-        fixed: 'These rows cannot be replaced: change them on their page first, then move.',
-        more: 'First 50 rows; all of them with `db preflight --json`',
+        fixed: 'Change the rows marked “Cannot be replaced” on their page first, then move.',
+        more: 'First 50 rows; all of them with `agent-workflow db preflight --to postgresql --url-env {{urlEnv}} --json`',
         replace:
           'Replace these characters with \ufffd in the copy (the original database stays as it is)',
         replaced_one:
@@ -3063,7 +3063,7 @@ export const enUS: Resources = {
         'Built-in agent that distills long-term memory candidates from task output (RFC-041).',
       memoryInjectionTitle: 'Memory given to agent runs',
       memoryInjectionHint:
-        'Per scope, newest first. Estimated as characters ÷ 4; Chinese text really uses more. 0 = none. All scopes together: at most 64 KB (24,000 characters on Windows), filled in the order agent, workflow, repository, repository group, global. Applies from the next agent run.',
+        'The most tokens of each scope, newest memories first; the first one that does not fit and all older ones are left out. Estimated as characters ÷ 4; Chinese text really uses more. 0 = none. All scopes together: at most 64 KB (24,000 characters on Windows), filled in the order agent, workflow, repository, repository group, global. Applies from the next agent run.',
       mergeTitle: 'Merge-conflict resolver',
       mergeHint:
         'Built-in agent that resolves real 3-way conflicts during isolated per-node merge-back (RFC-130).',
@@ -4204,7 +4204,7 @@ export const enUS: Resources = {
     noUpdateAvailable: 'This saved plugin is up to date.',
     identityUnknownTitle: 'Update baseline is unknown',
     identityUnknownBody:
-      'This legacy install has no immutable source identity. Reinstall once to establish a safe baseline.',
+      'Which copy is installed cannot be told: it may be an old installation, or its files are damaged. Reinstall it once.',
     draftChangedDuringSave:
       'The draft changed while it was saving. Review the newer edits, then run Save and check again.',
     staleOperationResult:
@@ -8076,7 +8076,7 @@ export const enUS: Resources = {
     availableRefs: 'Available branches/refs: {{refs}}',
     versionConflict:
       'Version conflict: yours is v{{expected}}, server is at v{{current}} — refresh and retry.',
-    stderrSummary: 'git output',
+    stderrSummary: 'Command output',
     rawSummary: 'Raw error message',
   },
   errors: {
@@ -8595,11 +8595,17 @@ export const enUS: Resources = {
     'skill-file-is-dir': 'That path is a directory.',
     'skill-file-path-invalid': 'That file path is not allowed.',
     'skill-file-path-invalid__hint':
-      'Use a path inside the skill: no "..", no leading "/" or drive letter; each name at most 255 bytes (255 plain letters), the whole path at most 1,024.',
+      'Use a path inside the skill that ends in a file name: no "..", no leading "/" or drive letter; each name at most 255 bytes (255 plain letters), the whole path at most 1,024. The disk of a single machine may take less, and on Windows not : ? * and some others.',
     'skill-file-path-conflict':
       '"{{path}}" clashes with "{{existing}}": one name cannot be both a file and a folder.',
     'skill-file-path-conflict__case':
       '"{{path}}" differs from "{{existing}}" only in upper/lower case or in how its letters are encoded.',
+    'skill-file-path-conflict__package':
+      'The skill "{{skill}}" cannot be exported: "{{existing}}" and "{{path}}" would be one file in the package. Delete one of them first.',
+    'fusion-workspace-path-invalid':
+      'The workspace of a fusion cannot hold the skill file "{{path}}". Delete it or give it another name, then start the fusion.',
+    'package-invalid': 'The config package is not valid.',
+    'package-invalid__hint': 'The raw error message below says what is wrong with it.',
     'skill-md-missing': 'SKILL.md not found.',
     'skill-md-protected':
       'SKILL.md cannot be written or deleted directly; use the skill save flow.',

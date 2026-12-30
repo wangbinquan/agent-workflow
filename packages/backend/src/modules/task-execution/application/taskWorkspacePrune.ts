@@ -28,6 +28,7 @@ import type {
   TaskWorkspaceRecoveryReceipt,
   WorkspaceMaintenanceStore,
   WorkspaceTaskRecord,
+  WorkspaceTaskRepositoryRecord,
   WorkspaceTerminalMaintenance,
 } from './ports/taskWorkspacePrune'
 import type { TaskWorkspaceFinalizationCommand } from '../public/commands'
@@ -252,6 +253,21 @@ export function createTaskWorkspacePruneCommand(input: {
     }
   }
 
+  /** Whether every repository of the task is merged; the first one that is not decides. */
+  async function isMerged(
+    task: WorkspaceTaskRecord,
+    repositories: readonly WorkspaceTaskRepositoryRecord[],
+  ): Promise<boolean> {
+    // Rows predating task_repos retain the task-level root projection.
+    const mounts = repositories.length === 0 ? [''] : repositories.map((repo) => repo.mountPath)
+    if (isSingleRootRepository(mounts))
+      return await filesystem.isMerged(task.worktreePath, task.baseBranch, task.branch)
+    for (const { worktreePath, baseBranch, branch } of repositories) {
+      if (!(await filesystem.isMerged(worktreePath, baseBranch, branch))) return false
+    }
+    return true
+  }
+
   async function runWorktree(input: WorkspaceGcInput, now: number): Promise<WorkspaceGcReceipt> {
     if (!input.worktreeAutoGc.enabled) return emptyReceipt()
     const minAgeMs =
@@ -264,16 +280,36 @@ export function createTaskWorkspacePruneCommand(input: {
     let removed = 0
     let skipped = 0
     let failure: MaintenancePieceFailure | undefined
+    /** RFC-747: `undefined` when the workspace cannot be looked at. The next run asks again, the other tasks are done now. */
+    const ask = async (
+      task: WorkspaceTaskRecord,
+      question: () => boolean | Promise<boolean>,
+    ): Promise<boolean | undefined> => {
+      try {
+        return await question()
+      } catch (error) {
+        log.warn('workspace prune could not look at a workspace', {
+          taskId: task.id,
+          error: error instanceof Error ? error.message : String(error),
+        })
+        failure ??= maintenancePieceFailure(task.id, error)
+        return undefined
+      }
+    }
 
     for (const task of candidates) {
       if (active.has(task.id)) {
         skipped += 1
         continue
       }
-      if (
-        isTaskWorkspaceUnbound(task.worktreePath) ||
-        !(await filesystem.exists(task.worktreePath))
-      ) {
+      const present =
+        !isTaskWorkspaceUnbound(task.worktreePath) &&
+        (await ask(task, () => filesystem.exists(task.worktreePath)))
+      if (present === undefined) {
+        skipped += 1
+        continue
+      }
+      if (!present) {
         if (task.workspacePruningAt !== null) {
           const outcome = await finishClaimedWorkspace(task.id, now)
           if (outcome.kind === 'failed') failure ??= maintenancePieceFailure(task.id, outcome.error)
@@ -290,27 +326,7 @@ export function createTaskWorkspacePruneCommand(input: {
       }
       if (input.worktreeAutoGc.onlyMerged === true && task.spaceKind !== 'scratch') {
         const repositories = await store.listTaskRepositories(task.id)
-        // Rows predating task_repos retain the task-level root projection.
-        const mounts = repositories.length === 0 ? [''] : repositories.map((repo) => repo.mountPath)
-        if (!isSingleRootRepository(mounts)) {
-          let allMerged = repositories.length > 0
-          for (const repository of repositories) {
-            if (
-              !(await filesystem.isMerged(
-                repository.worktreePath,
-                repository.baseBranch,
-                repository.branch,
-              ))
-            ) {
-              allMerged = false
-              break
-            }
-          }
-          if (!allMerged) {
-            skipped += 1
-            continue
-          }
-        } else if (!(await filesystem.isMerged(task.worktreePath, task.baseBranch, task.branch))) {
+        if ((await ask(task, () => isMerged(task, repositories))) !== true) {
           skipped += 1
           continue
         }
@@ -328,13 +344,13 @@ export function createTaskWorkspacePruneCommand(input: {
   }
 
   async function runIso(input: WorkspaceGcInput, now: number): Promise<WorkspaceGcReceipt> {
-    const taskIds = await filesystem.listIsoTaskIds()
-    if (taskIds.length === 0) return emptyReceipt()
+    const { found: taskIds, failure: unread } = await filesystem.listIsoTaskIds()
+    if (taskIds.length === 0) return { ...emptyReceipt(), failure: unread }
     const active = new Set(input.activeTaskIds)
     const tasks = new Map((await store.listTasks(taskIds)).map((task) => [task.id, task]))
     let removed = 0
     let skipped = 0
-    let failure: MaintenancePieceFailure | undefined
+    let failure = unread
 
     for (const taskId of taskIds) {
       if (active.has(taskId)) {
@@ -482,7 +498,16 @@ export function createTaskWorkspacePruneCommand(input: {
     // reconcileLegacyPrunedWorkspaces 做这件事。
     let healed = 0
     for (const row of await store.listUnstampedTerminalWorkspaces()) {
-      if (await filesystem.exists(row.worktreePath)) continue
+      try {
+        if (await filesystem.exists(row.worktreePath)) continue
+      } catch (error) {
+        taskFailed(row.id, error)
+        log.warn('workspace maintenance recovery could not look at a workspace', {
+          taskId: row.id,
+          error: error instanceof Error ? error.message : String(error),
+        })
+        continue
+      }
       if (await store.healMissingWorkspace(row.id, now, row)) healed += 1
     }
     if (healed > 0) log.info('reconciled legacy pruned workspaces', { healed })

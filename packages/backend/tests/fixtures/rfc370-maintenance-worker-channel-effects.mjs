@@ -40,7 +40,7 @@ class ChannelEnvironment {
         await held
         if (this.#configuration.collectFailure) throw new Error('selected-gc-failure')
         this.#post('gc-collected')
-        return ['logical:retired-worker-generation']
+        return { removedGenerationPaths: ['logical:retired-worker-generation'] }
       },
     })
     Object.freeze(this)

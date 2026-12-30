@@ -7,6 +7,7 @@ import {
   RenamePluginRequestSchema,
   UpdatePluginRequestSchema,
 } from '@agent-workflow/shared'
+import { reinstallPluginEndpoint } from '@agent-workflow/shared/api/resourceCatalog'
 import type { Hono } from 'hono'
 import type { Actor } from '../../application/ports/actor'
 import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
@@ -27,6 +28,7 @@ import type {
   UpgradePluginCatalogInput,
   UpgradePluginCatalogReceipt,
 } from '../../application/plugins/operationContracts'
+import { registerEndpointRoute } from '@/platform/http/endpointRoute'
 import { registerOperationRoute } from '@/platform/http/operationRoute'
 import { captureDeleteSnapshot } from '@/platform/http/deleteSnapshot'
 import { serializePluginFor } from '../../domain/tokenReadRedaction'
@@ -51,7 +53,7 @@ export function mountPluginRoutes(app: Hono, module: PluginRouteDependencies): v
     return plugin
   }
 
-  /** Check, upgrade and reinstall take the same request: a plugin, and the revision of it the caller has seen. */
+  /** Check and upgrade take the same request: a plugin, and the revision of it the caller has seen. */
   async function readExactOperation(actor: Actor, id: string, request: Request) {
     const parsed = PluginOperationRequestSchema.safeParse(await safeJsonOrEmpty(request))
     if (!parsed.success) {
@@ -61,8 +63,7 @@ export function mountPluginRoutes(app: Hono, module: PluginRouteDependencies): v
     }
     const initial = await loadVisiblePlugin(actor, id)
     return { id: initial.id, operation: parsed.data } satisfies CheckPluginUpdateCatalogInput &
-      UpgradePluginCatalogInput &
-      ReinstallPluginCatalogInput
+      UpgradePluginCatalogInput
   }
 
   registerOperationRoute(app, {
@@ -217,14 +218,18 @@ export function mountPluginRoutes(app: Hono, module: PluginRouteDependencies): v
     },
   })
 
-  registerOperationRoute(app, {
+  registerEndpointRoute(
+    app,
+    reinstallPluginEndpoint,
+  )({
     descriptor: operations.reinstall,
-    method: 'POST',
-    path: '/api/plugins/:id/reinstall',
     tokenAccess: 'allow',
-    decode: (c) => readExactOperation(requestPrincipalOf<Actor>(c), c.req.param('id'), c.req.raw),
+    decode: async (c, { body }) => {
+      const initial = await loadVisiblePlugin(requestPrincipalOf<Actor>(c), c.req.param('id'))
+      return { id: initial.id, operation: body } satisfies ReinstallPluginCatalogInput
+    },
     context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
-    encode: (c, receipt: ReinstallPluginCatalogReceipt) => c.json(receipt),
+    encode: (_c, receipt: ReinstallPluginCatalogReceipt) => receipt,
     mapError: (error) => {
       throw wrapInstallErrors(error)
     },

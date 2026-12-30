@@ -10,6 +10,7 @@ import {
   normalizeSkillFilePath,
   skillFileNames,
   skillFilePathInvalidText,
+  skillFilePathRefusedText,
   skillPathConflict,
   skillPathConflictText,
 } from '../src/skill-path'
@@ -196,9 +197,17 @@ describe('what an answer says to a reader who sees nothing but the message', () 
     ['drive', 'C:/a.md', '"C:/a.md" is not allowed: it must not start with a drive letter'],
     ['empty', './', '"./" is not allowed: it names no file'],
     ['nul', 'a\u0000.md', '"a\\u0000.md" is not allowed: it must not contain the character U+0000'],
-    [undefined, 'a?.md', '"a?.md" is not allowed: the disk does not take this name'],
   ] as const)('a refusal names the path and the reason: %s', (reason, typed, said) => {
     expect(skillFilePathInvalidText(typed, reason)).toBe(`skill file path ${said}`)
+  })
+
+  test('a disk refuses in other words than the rule: its limits are not the ones the rule names', () => {
+    expect(skillFilePathRefusedText('a?.md')).toBe(
+      'skill file path "a?.md" is not allowed: the disk does not take this name',
+    )
+    expect(skillFilePathRefusedText('deep/a.md', 'too-long')).toBe(
+      'skill file path "deep/a.md" is not allowed: the disk this skill lies on does not take a path this long',
+    )
   })
 
   test('a path refused for its length is not repeated in full', () => {

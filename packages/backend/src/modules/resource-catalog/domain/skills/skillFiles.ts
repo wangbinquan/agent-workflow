@@ -4,6 +4,7 @@
 import {
   skillFileNames,
   skillFilePathInvalidText,
+  skillFilePathRefusedText,
   skillPathConflictText,
   type SkillFileNames,
   type SkillFilePathReason,
@@ -12,9 +13,16 @@ import {
 
 import { ConflictError, ValidationError } from '@/platform/errors/domainErrors'
 
-/** Without a reason: the disk did not take a name that the rule lets in. */
-export function skillFilePathInvalid(path: string, reason?: SkillFilePathReason): ValidationError {
+export function skillFilePathInvalid(path: string, reason: SkillFilePathReason): ValidationError {
   return new ValidationError('skill-file-path-invalid', skillFilePathInvalidText(path, reason), {
+    path,
+    reason,
+  })
+}
+
+/** The rule lets the name in, the disk does not take it. */
+export function skillFilePathRefusedByDisk(path: string, reason?: 'too-long'): ValidationError {
+  return new ValidationError('skill-file-path-invalid', skillFilePathRefusedText(path, reason), {
     path,
     ...(reason !== undefined && { reason }),
   })

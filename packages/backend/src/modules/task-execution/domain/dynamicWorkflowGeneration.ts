@@ -7,6 +7,7 @@
 // injected, so this file depends on nothing outside the domain and shared.
 
 import {
+  cleanTextValues,
   DEFAULT_PROTOCOL_RETRY_BUDGET,
   DW_VALIDATION_CODES,
   DwGeneratedWorkflowSchema,
@@ -83,7 +84,8 @@ export function evaluateGeneratedWorkflow(
   }
   let parsed: unknown
   try {
-    parsed = JSON.parse(extractJsonPayload(rawPort))
+    // RFC-746 D: it can be saved as a workflow, and the editor sends the whole definition back with every save.
+    parsed = cleanTextValues(JSON.parse(extractJsonPayload(rawPort)) as unknown)
   } catch (err) {
     return { ok: false, errors: [`invalid JSON: ${(err as Error).message}`] }
   }

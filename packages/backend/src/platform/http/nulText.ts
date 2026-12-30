@@ -56,13 +56,15 @@ function parsedWhereEscaped(text: string): unknown {
 async function jsonBody(c: Context): Promise<unknown> {
   const { raw } = c.req
   const bytes = await raw.arrayBuffer()
-  // A body can be read once; the handler gets the same bytes again.
-  c.req.raw = new Request(raw.url, {
-    method: raw.method,
-    headers: raw.headers,
-    body: bytes,
-    signal: raw.signal,
-  })
+  // A body can be read once; the handler gets the same bytes again. A request that came without one keeps being without:
+  // a handler may take the absence for an answer of its own.
+  if (raw.bodyUsed)
+    c.req.raw = new Request(raw.url, {
+      method: raw.method,
+      headers: raw.headers,
+      body: bytes,
+      signal: raw.signal,
+    })
   return Buffer.from(bytes).includes(JSON_NUL)
     ? parsedWhereEscaped(new TextDecoder().decode(bytes))
     : undefined
@@ -109,7 +111,8 @@ export function refuseNulInBody(input: {
 }): MiddlewareHandler {
   const accepts = matcher(input.accepts)
   return async (c, next) => {
-    const form = /^multipart\/form-data\b/i.test(c.req.header('content-type') ?? '')
+    // A form names what separates its parts. A body that only calls itself one is read the way the handler reads it.
+    const form = /^multipart\/form-data\b.*;\s*boundary=/i.test(c.req.header('content-type') ?? '')
     refuse(form ? await formTexts(c, input.jsonParts) : await jsonBody(c), accepts)
     await next()
   }

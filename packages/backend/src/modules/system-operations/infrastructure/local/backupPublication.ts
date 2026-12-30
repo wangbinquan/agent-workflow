@@ -27,7 +27,9 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { hostname } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, join, relative } from 'node:path'
+import { maintenancePieceFailure } from '@/platform/background/maintenancePieceFailure'
+import type { MaintenancePieceFailure } from '@/platform/contracts/maintenanceJob'
 import { createLogger } from '@/platform/logging/logger'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { isProcessAlive } from '@/platform/execution/local/daemonLock'
@@ -173,6 +175,34 @@ function bytesOf(path: string): number {
   return total
 }
 
+/**
+ * RFC-747: goes through leftovers one by one. One that cannot be dealt with stays for the next sweep and is logged; the
+ * first of them is kept with its name, so that the run that met it can say which one it was.
+ */
+function leftoversOf(appHome: string) {
+  let stuck: MaintenancePieceFailure | undefined
+  const attempt = (path: string, work: () => void): void => {
+    try {
+      work()
+    } catch (error) {
+      log.warn('a backup leftover could not be dealt with', { path, error: errorOf(error).message })
+      stuck ??= maintenancePieceFailure(relative(appHome, path) || path, error)
+    }
+  }
+  return {
+    attempt,
+    namesIn(directory: string): string[] {
+      let names: string[] = []
+      if (existsSync(directory))
+        attempt(directory, () => {
+          names = readdirSync(directory)
+        })
+      return names
+    },
+    firstStuck: () => stuck,
+  }
+}
+
 /** Record an attempt that did not publish (bounded to the newest `ATTEMPT_RECORDS_KEPT`). */
 export function recordBackupAttempt(appHome: string, record: BackupAttemptRecord): void {
   writeAttemptRecord(appHome, record)
@@ -188,19 +218,22 @@ function writeAttemptRecord(appHome: string, record: BackupAttemptRecord): void 
   boundAttemptRecords(appHome)
 }
 
-function boundAttemptRecords(appHome: string): void {
+function boundAttemptRecords(appHome: string, leftovers = leftoversOf(appHome)): void {
   const directory = join(backupsDirectoryOf(appHome), ATTEMPTS)
-  if (!existsSync(directory)) return
-  const names = readdirSync(directory)
+  const names = leftovers.namesIn(directory)
+  const remove = (name: string) => {
+    const path = join(directory, name)
+    leftovers.attempt(path, () => rmSync(path, { force: true }))
+  }
   const ids = names
     .filter((name) => /^bkp_[0-9A-HJKMNP-TV-Z]{26}\.json$/.test(name))
     .map((name) => name.slice(0, -'.json'.length))
-  for (const id of attemptRecordsToDrop(ids)) rmSync(join(directory, `${id}.json`), { force: true })
+  for (const id of attemptRecordsToDrop(ids)) remove(`${id}.json`)
   // A record whose writer died between its temporary and its rename.
   for (const name of names) {
     const match = /\.json\.(\d+)-[0-9a-f-]{36}\.tmp$/.exec(name)
     if (match !== null && Number(match[1]) !== process.pid && !isProcessAlive(Number(match[1])))
-      rmSync(join(directory, name), { force: true })
+      remove(name)
   }
 }
 
@@ -458,7 +491,7 @@ export interface SweepOptions {
 
 /**
  * Sweep stale temporaries of every backup writer and of RFC-715's restore (design §0.4). Never removes anything whose
- * writer may still be alive (see `temporaryWriterGone`).
+ * writer may still be alive (see `temporaryWriterGone`). One that cannot be removed does not keep the others.
  */
 export function sweepBackupTemporaries(appHome: string, options: SweepOptions): BackupSweepResult {
   const self: SweepingProcess = {
@@ -477,17 +510,14 @@ export function sweepBackupTemporaries(appHome: string, options: SweepOptions): 
     live: 0,
   }
   const dry = options.dryRun === true
+  const leftovers = leftoversOf(appHome)
   const remove = (path: string) => {
-    result.bytes += bytesOf(path)
+    const bytes = bytesOf(path)
     if (!dry) rmSync(path, { recursive: true, force: true })
+    result.bytes += bytes
   }
   const backups = backupsDirectoryOf(appHome)
-  let names: string[] = []
-  try {
-    names = readdirSync(backups)
-  } catch {
-    names = []
-  }
+  const names = leftovers.namesIn(backups)
   // The backup ids whose receipt is in place (read on first need): a staging left behind after its backup was
   // published and described is leftover cleanup, not an interrupted attempt (implementation gate nit).
   let publishedIds: Set<string> | undefined
@@ -505,8 +535,7 @@ export function sweepBackupTemporaries(appHome: string, options: SweepOptions): 
     )
     return publishedIds.has(backupId)
   }
-  for (const name of names) {
-    const path = join(backups, name)
+  const sweepBackupEntry = (name: string, path: string): void => {
     const staging = STAGING.exec(name)
     if (staging !== null) {
       const attempt = readAttempt(path)
@@ -518,7 +547,7 @@ export function sweepBackupTemporaries(appHome: string, options: SweepOptions): 
       }
       if (!temporaryWriterGone(facts, self)) {
         result.live++
-        continue
+        return
       }
       const receipt = readStagedReceipt(path)
       const decision = decideGoneStaging({
@@ -526,24 +555,23 @@ export function sweepBackupTemporaries(appHome: string, options: SweepOptions): 
         published: receipt !== null && stagedArchivePublished(backups, path, receipt),
       })
       if (decision === 'roll-forward' && receipt !== null) {
-        result.rolledForward++
         if (!dry) {
           renameSync(join(path, 'receipt.json'), receiptPathOf(join(backups, receipt.fileName)))
           fsyncDirectory(backups)
-          rmSync(path, { recursive: true, force: true })
           log.warn('rolled forward an interrupted backup publication', {
             backupId: receipt.backupId,
             path: join(backups, receipt.fileName),
           })
         }
-        continue
+        result.rolledForward++
+        if (!dry) rmSync(path, { recursive: true, force: true })
+        return
       }
       if (receipt === null && isPublished(attempt?.backupId ?? staging[1]!)) {
-        result.removed++
         remove(path)
-        continue
+        result.removed++
+        return
       }
-      result.interrupted++
       if (!dry && attempt !== null)
         writeAttemptRecord(appHome, {
           recordVersion: 1,
@@ -565,19 +593,20 @@ export function sweepBackupTemporaries(appHome: string, options: SweepOptions): 
             message: `the writer (pid ${attempt.writer.pid} on ${attempt.writer.host}) stopped before the backup was published`,
           },
         })
+      remove(path)
+      result.interrupted++
       if (!dry)
         log.warn('removed an interrupted backup attempt', {
           backupId: attempt?.backupId ?? staging[1],
         })
-      remove(path)
-      continue
+      return
     }
     if (LEGACY_PIDLESS.some((pattern) => pattern.test(name))) {
       if (self.now - lastChangedOf(path) > 24 * 60 * 60 * 1000) {
-        result.removed++
         remove(path)
+        result.removed++
       } else result.live++
-      continue
+      return
     }
     const pidNamed = PID_NAMED.map((pattern) => pattern.exec(name)).find((match) => match !== null)
     if (pidNamed !== undefined && pidNamed !== null) {
@@ -587,30 +616,27 @@ export function sweepBackupTemporaries(appHome: string, options: SweepOptions): 
           self,
         )
       ) {
-        result.removed++
         remove(path)
+        result.removed++
       } else result.live++
-      continue
+      return
     }
     for (const suffix of [RECEIPT_SUFFIX, CHECK_SUFFIX])
       if (
         name.endsWith(`.tar.gz${suffix}`) &&
         !existsSync(join(backups, name.slice(0, -suffix.length)))
       ) {
-        result.orphanSidecars++
         remove(path)
+        result.orphanSidecars++
       }
   }
-  if (!dry) boundAttemptRecords(appHome)
-  // RFC-715's restore temporaries in the installation home.
-  let homeNames: string[] = []
-  try {
-    homeNames = readdirSync(appHome)
-  } catch {
-    homeNames = []
+  for (const name of names) {
+    const path = join(backups, name)
+    leftovers.attempt(path, () => sweepBackupEntry(name, path))
   }
-  for (const name of homeNames) {
-    const path = join(appHome, name)
+  if (!dry) boundAttemptRecords(appHome, leftovers)
+  // RFC-715's restore temporaries in the installation home.
+  const sweepHomeEntry = (name: string, path: string): void => {
     const pidNamed = HOME_PID_NAMED.map((pattern) => pattern.exec(name)).find(
       (match) => match !== null,
     )
@@ -621,26 +647,33 @@ export function sweepBackupTemporaries(appHome: string, options: SweepOptions): 
           self,
         )
       ) {
-        result.removed++
         remove(path)
+        result.removed++
       } else result.live++
-      continue
+      return
     }
     if (HOME_PIDLESS_CONFIG.test(name)) {
       if (options.underDaemonLock || self.now - lastChangedOf(path) > 24 * 60 * 60 * 1000) {
-        result.removed++
         remove(path)
+        result.removed++
       } else result.live++
     }
   }
+  for (const name of leftovers.namesIn(appHome)) {
+    const path = join(appHome, name)
+    leftovers.attempt(path, () => sweepHomeEntry(name, path))
+  }
   // The HTTP upload area has one writer: the daemon's ingress. A daemon starting with the lock owns all of it.
   const uploads = join(appHome, '.restore-upload')
-  if (options.underDaemonLock && existsSync(uploads))
-    for (const name of readdirSync(uploads)) {
-      result.uploads++
-      remove(join(uploads, name))
+  if (options.underDaemonLock)
+    for (const name of leftovers.namesIn(uploads)) {
+      const path = join(uploads, name)
+      leftovers.attempt(path, () => {
+        remove(path)
+        result.uploads++
+      })
     }
-  return Object.freeze(result)
+  return Object.freeze({ ...result, failure: leftovers.firstStuck() })
 }
 
 /** The archive file name a receipt beside `archivePath` would carry (for readers that only have a path). */

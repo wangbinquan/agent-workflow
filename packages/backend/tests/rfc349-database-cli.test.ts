@@ -411,7 +411,7 @@ describe('RFC-746 rows PostgreSQL cannot store, on the command line', () => {
   const agent = { table: 'agents', key: ['agent-1'], columns: ['description'], replaceable: false }
   /** What stands below the six lines about the target and the source. */
   const listed = (sourceText: DatabaseMigrationSourceText) =>
-    formatDatabasePreflight({ ...preflight, sourceText })
+    formatDatabasePreflight({ ...preflight, sourceText }, target)
       .split('\n')
       .slice(7)
 
@@ -439,7 +439,7 @@ describe('RFC-746 rows PostgreSQL cannot store, on the command line', () => {
         '2 row(s) hold a character that PostgreSQL cannot store (usually NUL, U+0000):',
         '  clarify_rounds, key round-1: title, questions_json',
         '  task_node_clarify_directives, key task-1, node-1, src/a\u2400b.ts: shard_key',
-        'Change them on their page, or start with `db migrate --replace-nul`: the copy gets \ufffd, this database stays as it is.\n',
+        'Change them on their page, or start with `agent-workflow db migrate --to postgresql --url-env AW_DATABASE_URL --auto --replace-nul`: the copy gets \ufffd, this database stays as it is.\n',
       ].join('\n'),
     )
   })
@@ -462,7 +462,9 @@ describe('RFC-746 rows PostgreSQL cannot store, on the command line', () => {
       '51 row(s) hold a character that PostgreSQL cannot store (usually NUL, U+0000):',
     )
     expect(lines.filter((line) => line.startsWith('  clarify_rounds'))).toHaveLength(50)
-    expect(lines.at(-2)).toBe('First 50 rows; all of them with `db preflight --json`.')
+    expect(lines.at(-2)).toBe(
+      'First 50 rows; all of them with `agent-workflow db preflight --to postgresql --url-env AW_DATABASE_URL --json`.',
+    )
 
     const json = await databaseCommand([...PREFLIGHT, '--json'], fixture(sourceText).operations)
     expect(json.status).toBe('error')

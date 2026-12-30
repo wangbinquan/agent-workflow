@@ -49,7 +49,10 @@ function assertMaterialFiles(files: readonly HostedMaterialSourceFile[]): void {
         .split('/')
         .some((part) => !part || part === '.' || part === '..' || part === '.crewstation')
     )
-      throw new Error('hosted-material-file-path-invalid')
+      // `<skill>/<file>`: only this answer tells which file keeps every run of the agent from starting.
+      throw new Error(
+        `hosted-material-file-path-invalid: CrewStation does not take the skill file ${JSON.stringify(file.path)}; delete it or give it another name`,
+      )
     if (
       file.mode !== undefined &&
       (!Number.isInteger(file.mode) || file.mode < 0 || file.mode > 0o777)

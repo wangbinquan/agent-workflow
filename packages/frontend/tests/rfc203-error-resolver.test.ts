@@ -128,6 +128,7 @@ describe('resolveApiError', () => {
     const clash = (kind: unknown) =>
       resolveApiError(
         new ApiError(409, 'skill-file-path-conflict', 'raw', {
+          skill: 'notes',
           path: 'Docs/A.md',
           existing: 'Docs/a.md',
           kind,
@@ -136,7 +137,21 @@ describe('resolveApiError', () => {
     const general = '“Docs/A.md”与已有的“Docs/a.md”冲突：同一个名字不能既是文件又是文件夹。'
     expect(clash('file-folder')).toBe(general)
     expect(clash('case')).toBe('“Docs/A.md”与已有的“Docs/a.md”只差大小写或字符编码方式。')
+    // The export of an agent is refused for a file of one of its skills, so this one names the skill too.
+    expect(clash('package')).toBe(
+      '技能“notes”导不出来：“Docs/a.md”和“Docs/A.md”在配置包里会是同一个文件。先删掉其中一个。',
+    )
     for (const unknown of ['newer', undefined, 7]) expect(clash(unknown)).toBe(general)
+  })
+
+  test('RFC-746 a fusion names the file it cannot take, a package points at the raw reason', () => {
+    const fusion = new ApiError(422, 'fusion-workspace-path-invalid', 'raw', { path: 'docs/a.md' })
+    expect(resolveApiError(fusion).title).toContain('“docs/a.md”')
+    const refused = resolveApiError(new ApiError(422, 'package-invalid', 'skill x: file y'))
+    expect(refused).toMatchObject({ matched: 'exact', raw: 'skill x: file y' })
+    expect(refused.hint).toContain(i18n.t('errorDetails.rawSummary'))
+    for (const code of ['fusion-workspace-path-invalid', 'package-invalid'])
+      expect(i18n.exists(`errors.${code}`, { lng: 'en-US' })).toBe(true)
   })
 
   test('RFC-305 user-directory denial has exact bilingual copy', () => {

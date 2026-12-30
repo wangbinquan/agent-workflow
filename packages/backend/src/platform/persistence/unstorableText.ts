@@ -18,6 +18,11 @@ const JSON_READ_IN_SQL: ReadonlySet<string> = new Set([
   'workflow_evaluations.snapshot_json',
 ])
 
+/** Whether the server takes such a text into this table without a word. The query that reads it then fails, or passes it over. */
+export function takesUnstorableText(table: LogicalTableContract): boolean {
+  return table.columns.some(({ name }) => JSON_READ_IN_SQL.has(`${table.id}.${name}`))
+}
+
 /** A row with such text: where it is, and nothing of what it says. */
 export interface UnstorableTextRow {
   readonly table: string

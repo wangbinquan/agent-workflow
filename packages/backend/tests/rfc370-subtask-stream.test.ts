@@ -309,6 +309,26 @@ describe('RFC-370 CrewStation subtask observation', () => {
         attempt: 2,
       })
     })
+    test('with its result already read gives that result again instead of waiting for an event after it', async () => {
+      const ended = event('c9', 'result') as BusinessEvent & { type: 'result' }
+      const { api } = fake({
+        stream: async function* () {
+          await Bun.sleep(1) // else waiting for ever would keep the time limit below from ending it
+          yield* []
+        },
+        subtask: () => view('succeeded', ended),
+      })
+      const end = await observeSubtask({
+        api,
+        target,
+        after: 'c9',
+        signal: AbortSignal.timeout(3_000),
+        onEvent: async () => {
+          throw new Error('nothing new was read')
+        },
+      })
+      expect(end).toEqual({ kind: 'result', result: ended.data, cursor: 'c9' })
+    })
     test('that still runs keeps being observed', async () => {
       let streams = 0
       const { api } = fake({

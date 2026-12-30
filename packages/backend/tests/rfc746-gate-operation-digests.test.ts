@@ -10,6 +10,7 @@ import { eq, getTableColumns } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
 import { getLogicalSchemaContract } from '@/bootstrap/persistenceSchema'
+import { CommittedHumanGateFinalizer } from '@/modules/collaboration/application/finalizeCommittedHumanGate'
 import { ReviewGateOpenPreparation } from '@/modules/collaboration/application/prepareReviewGateOpen'
 import { gateOperationDigests } from '@/modules/collaboration/composition/gateOperationDigests'
 import { createContentHumanGateArtifactStore } from '@/modules/collaboration/infrastructure/humanGateOperationJournal'
@@ -20,6 +21,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { storableRow, storedTexts } from '@/platform/persistence/unstorableText'
 
 import { describeEachProvider } from './helpers/eachProvider'
+import { readClarifyRoundFixtures } from './helpers/model'
 import { withO2Closure } from './helpers/o2Closure'
 import {
   OLD_TEXT,
@@ -124,16 +126,14 @@ describeEachProvider('RFC-746 a gate operation after its text was replaced', (ha
 
     expect(await statusOf(db, taskId)).toBe('awaiting_human')
     expect((await operationOf(db, before.operation.id)).state).toBe('completed')
-    const { clarifyRounds, taskQuestions } = tablesOf(db)
-    expect(
-      await db.select().from(clarifyRounds).where(eq(clarifyRounds.taskId, taskId)),
-    ).toMatchObject([
+    expect(await readClarifyRoundFixtures(db, { taskId })).toMatchObject([
       {
         status: 'awaiting_human',
         askingShardKey: STORED_TEXT,
-        questionsJson: JSON.stringify([{ id: `q-${STORED_TEXT}`, title: `Which ${STORED_TEXT}?` }]),
+        questions: JSON.stringify([{ id: `q-${STORED_TEXT}`, title: `Which ${STORED_TEXT}?` }]),
       },
     ])
+    const { taskQuestions } = tablesOf(db)
     expect(
       await db.select().from(taskQuestions).where(eq(taskQuestions.taskId, taskId)),
     ).toMatchObject([
@@ -160,16 +160,14 @@ describeEachProvider('RFC-746 a gate operation after its text was replaced', (ha
   test('documents of an agent that were not put to a reviewer yet are put to them', async () => {
     const db = harness.db
     const { taskId, taskRevision } = await seedRunningTask(db)
-    const preparation = new ReviewGateOpenPreparation(
-      operationsOf(db),
-      createContentHumanGateArtifactStore({
+    const artifacts = createContentHumanGateArtifactStore({
+      db,
+      content: createContentStore({
         db,
-        content: createContentStore({
-          db,
-          policy: { inlineMaxBytes: 0, externalKind: 'database-bytes' },
-        }),
+        policy: { inlineMaxBytes: 0, externalKind: 'database-bytes' },
       }),
-    )
+    })
+    const preparation = new ReviewGateOpenPreparation(operationsOf(db), artifacts)
     const prepare = async (text: string) => {
       const opening = await preparation.prepare({
         taskId,
@@ -205,8 +203,12 @@ describeEachProvider('RFC-746 a gate operation after its text was replaced', (ha
     const after = await prepare(STORED_TEXT)
     expect(after.operation.id).toBe(before.operation.id)
     await gatesOf(db).parkPrepared({ prepared: after.prepared, now: NOW + 1 })
-
     expect(await statusOf(db, taskId)).toBe('awaiting_review')
+    // An opening with documents has one step more: their content is made final once the task waits.
+    await new CommittedHumanGateFinalizer(operationsOf(db), artifacts).finalize({
+      operationId: before.operation.id,
+      now: NOW + 2,
+    })
     expect((await operationOf(db, before.operation.id)).state).toBe('completed')
     const { docVersions } = tablesOf(db)
     expect(await db.select().from(docVersions).where(eq(docVersions.taskId, taskId))).toMatchObject(

@@ -473,10 +473,9 @@ describeEachProvider('RFC-746 the names of the files a fusion leaves', (harness)
   })
   afterEach(() => rmSync(home, { recursive: true, force: true }))
 
-  const STORES = {
-    disk: () => createFileSkillContentBinding(harness.db, home),
-    rows: () => createDatabaseSkillContent({ db: harness.db }),
-  } as const
+  const disk = () => createFileSkillContentBinding(harness.db, home)
+  const rows = () => createDatabaseSkillContent({ db: harness.db })
+  const STORES = { disk, rows } as const
   const filesOf = (files: FilesByName) =>
     Object.entries(files).map(([path, text]) => ({ path, content: enc(text) }))
   const TWICE = 'differs from it only in upper/lower case or in how its letters are encoded'

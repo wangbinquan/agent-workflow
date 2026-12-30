@@ -20,6 +20,7 @@ import { and, eq } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { createHmac } from 'node:crypto'
 import { ulid } from 'ulid'
+import { findNulTexts } from '@agent-workflow/shared'
 import { patchTaskFixture, readTaskFixtures, taskFixture, workflowFixture } from './helpers/model'
 
 import { composeWebhookIngressTransport } from '@/modules/integration/composition/webhookIngress'
@@ -410,6 +411,39 @@ describeEachProvider('RFC-257 T14 · Webhook 全链路（双引擎）', (harness
             .limit(1)
         )[0]?.status,
       ).toBe('matched')
+      await h.terminalControl.stop()
+    })
+
+    // RFC-746: whoever sends a delivery can change nothing about it, so a NUL in a title is no reason to refuse it. The task
+    // it starts gets the title without the character: the page sends such a text back when the task is started again.
+    test('a delivery with a NUL in a title starts its task once, and the task is told a title it can hand back', async () => {
+      const h = await seedFixture(harness)
+      const { headers, body } = pipelineFailedBody('uuid-nul')
+      const parsed = JSON.parse(body) as { merge_request: Record<string, unknown> }
+      parsed.merge_request['title'] = 'boom\u0000bang'
+      const deliver = async () => {
+        const response = await h.app.request('/webhooks/gitlab/aw_whk_e2e', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(parsed),
+        })
+        expect(response.status).toBe(200)
+        return (await response.json()) as Record<string, unknown>
+      }
+      const { deliveryId } = await deliver()
+      const { webhookTriggerFires, webhookDeliveries } = tablesOf(h.db)
+      await waitFor(async () => {
+        const [fire] = await h.db.select().from(webhookTriggerFires)
+        return fire?.outcome === 'launched' ? fire : null
+      })
+      expect(await deliver()).toMatchObject({ deliveryId, status: 'duplicate' })
+
+      expect(await h.db.select().from(webhookDeliveries)).toHaveLength(1)
+      const tasks = await readTaskFixtures(h.db)
+      expect(tasks).toHaveLength(1)
+      const context = JSON.parse(tasks[0]!.triggerContextJson!) as unknown
+      expect(findNulTexts(context)).toEqual([])
+      expect(JSON.stringify(context)).toContain('boom\ufffdbang')
       await h.terminalControl.stop()
     })
 

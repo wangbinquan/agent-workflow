@@ -1,5 +1,5 @@
 // RFC-370: transport-neutral provider normalization shared by direct and CS ingress.
-import type { CodeHostEventType } from '@agent-workflow/shared'
+import { cleanTextValues, type CodeHostEventType } from '@agent-workflow/shared'
 import type { HeaderBag, NormalizeResult } from './codeHostNormalization'
 
 function str(v: unknown): string | undefined {
@@ -146,7 +146,8 @@ function parseUser(body: Record<string, unknown>): {
  * ignored，不落 fire）。
  */
 export function gitlabNormalize(headers: HeaderBag, body: unknown): NormalizeResult {
-  const root = rec(body)
+  // RFC-746: a page sends the texts of an event back whole when a task it started is started again, so they are cleaned here.
+  const root = rec(cleanTextValues(body))
   if (!root) return { ok: false, reason: 'parse-failed', detail: 'payload is not a JSON object' }
   const objectKind = str(root['object_kind'])
   if (objectKind === undefined) {
@@ -168,7 +169,7 @@ export function gitlabNormalize(headers: HeaderBag, body: unknown): NormalizeRes
     ...project,
     author: { username: user.username, name: user.name },
     authorId: user.id,
-    raw: body,
+    raw: root,
   }
 
   if (objectKind === 'push' || objectKind === 'tag_push') {

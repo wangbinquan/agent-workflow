@@ -4,14 +4,16 @@
 //   * Initially global scope; Save POSTs { scopeType: 'global', scopeId: null, ... }
 //   * Save with empty title/body is blocked (button disabled).
 //   * onCreated fires with the returned Memory; dialog closes.
+//   * RFC-746 B (the lists now come from useMemoryScopeOptions): each kind of scope offers its own list.
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { Memory } from '@agent-workflow/shared'
 import { setBaseUrl, setToken } from '../src/stores/auth'
 import { MemoryNewDialog } from '../src/components/memory/MemoryNewDialog'
 import '../src/i18n'
+import { serveMemories } from './helpers/memoryServer'
 
 interface FetchCall {
   url: string
@@ -97,6 +99,29 @@ describe('MemoryNewDialog — RFC-045', () => {
     for (const s of ['global', 'agent', 'workflow', 'repo']) {
       expect(screen.getByTestId(`memory-form-scope-${s}`)).toBeTruthy()
     }
+  })
+
+  test.each([
+    { scope: 'agent', target: 'auditor' },
+    { scope: 'workflow', target: 'release' },
+    { scope: 'repo', target: 'https://git.test/one.git' },
+    { scope: 'repo_group', target: 'mobile' },
+  ])('a memory for the scope $scope can be given one of its targets', async ({ scope, target }) => {
+    const server = serveMemories([])
+    server.agents = [{ id: 'agent-1', name: 'auditor', ownerUserId: null }]
+    server.workflows = [{ id: 'workflow-1', name: 'release', ownerUserId: null }]
+    server.repos = [{ id: 'repo-1', urlRedacted: 'https://git.test/one.git' }]
+    server.repoGroups = [{ id: 'group-1', name: 'mobile' }]
+    renderDialog()
+
+    fireEvent.click(await screen.findByTestId(`memory-form-scope-${scope}`))
+    fireEvent.click(within(screen.getByTestId('memory-form-scope-id')).getByRole('combobox'))
+    await waitFor(() =>
+      expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+        expect.any(String),
+        target,
+      ]),
+    )
   })
 
   test('empty title/body blocks Save (button disabled)', async () => {

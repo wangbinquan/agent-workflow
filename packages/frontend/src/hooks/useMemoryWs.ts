@@ -68,6 +68,7 @@ const RULES: WsInvalidationRules<MemoryWsMessage> = {
 
 export function useMemoryWs({ enabled = true }: UseMemoryWsOpts = {}): void {
   useWsInvalidation<MemoryWsMessage>(enabled ? WS_PATHS.memories : null, RULES, undefined, {
-    reconcileOnOpen: broadSurface,
+    // What changed while the connection was away has no message: a memory that is open is read again as well.
+    reconcileOnOpen: () => [...broadSurface(), ['memories', 'detail']],
   })
 }

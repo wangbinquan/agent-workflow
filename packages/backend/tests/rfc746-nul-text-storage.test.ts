@@ -98,13 +98,21 @@ describeEachProvider('RFC-746: a text parameter with a NUL', (harness) => {
     expect(await found('firstsecond')).toEqual([])
   })
 
-  test('half a character is stored as the replacement character too', async () => {
-    // Nothing of ours does this: both drivers write UTF-8, which has no half characters. A text cut by its length can
-    // hold one, and the rest of the text must survive.
+  test('half a character is replaced as well, and the letters beside it stay', async () => {
+    // A text cut by its length can begin or end with half an emoji. PostgreSQL's driver made a replacement character of
+    // it; SQLite joined it to the next character, so that a letter was lost and a wrong one stood in its place.
     const { recoveryEvents } = tablesOf(harness.db)
-    const half = `cut ${'\u{1f600}'.slice(0, 1)}`
-    await harness.db.insert(recoveryEvents).values(event('half', half))
-    expect(await stored('half')).toEqual({ kind: 'cut \ufffd', reason: 'cut \ufffd' })
+    const [high, low] = ['\ud83d', '\ude00']
+    for (const [id, given, expected] of [
+      ['at the end', `cut ${high}`, 'cut \ufffd'],
+      ['at the start', `${low}abc`, '\ufffdabc'],
+      ['in the middle', `a${high}b${low}c`, 'a\ufffdb\ufffdc'],
+      ['the wrong way round', `${low}${high}x`, '\ufffd\ufffdx'],
+      ['a whole one', `${high}${low}x`, '\u{1f600}x'],
+    ] as const) {
+      await harness.db.insert(recoveryEvents).values(event(id, given))
+      expect([id, await stored(id)]).toEqual([id, { kind: expected, reason: expected }])
+    }
   })
 
   test('a JSON text that nothing parses keeps the character as an escape', async () => {

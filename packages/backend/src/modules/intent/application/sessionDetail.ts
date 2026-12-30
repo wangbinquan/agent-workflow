@@ -12,6 +12,7 @@
 // 的 wire 面冻结），契约注册表与 e2e 双锁。
 
 import {
+  cleanJsonText,
   IntentApplyReceiptSchema,
   IntentDraftDtoSchema,
   IntentMountRequestsSchema,
@@ -93,7 +94,13 @@ export async function projectIntentSessionDetail(
   }
   const drafts: IntentDraftDto[] = draftRows
     .map((draft): IntentDraftDto => {
-      const parsedChangeset = parseIntentChangeset(draft.changesetJson)
+      const changesetJson = cleanJsonText(draft.changesetJson)
+      const parsedChangeset = parseIntentChangeset(changesetJson)
+      const validation = IntentDraftDtoSchema.shape.validation.parse(
+        JSON.parse(draft.validationJson),
+      )
+      // Accepted by an older release, refused by today's rules: applying it would be refused as well, so it says why.
+      const refusals = parsedChangeset.ok ? [] : parsedChangeset.errors
       const slots = parsedChangeset.ok
         ? deriveIntentSlots(sessionManifest(session), parsedChangeset.changeset).slots
         : []
@@ -106,8 +113,8 @@ export async function projectIntentSessionDetail(
       return {
         id: draft.id,
         revision: draft.revision,
-        changeset: JSON.parse(draft.changesetJson),
-        validation: IntentDraftDtoSchema.shape.validation.parse(JSON.parse(draft.validationJson)),
+        changeset: JSON.parse(changesetJson),
+        validation: { ...validation, errors: [...new Set([...validation.errors, ...refusals])] },
         slots,
         draftHash: draft.draftHash,
         contextRevision: draft.contextRevision,

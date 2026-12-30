@@ -23,6 +23,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
+import { findNulTexts } from '@agent-workflow/shared'
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -32,6 +33,7 @@ import { composeIntentApplyOperations } from '../src/modules/intent/composition/
 import { createIntentSession as createSession } from './helpers/intentSession'
 import { intentResourceVisibility } from '../src/modules/intent/application/resourceCatalog'
 import { composeIntentPersistence } from '../src/modules/intent/composition/persistence'
+import { decodeStoredChangeset } from '../src/modules/intent/domain/storedChangeset'
 import type { IntentApplyInput } from '../src/modules/intent/application/ports/intentApplyOperations'
 import { AuthorityClaimRegistry } from './helpers/operationContext'
 import { composeIntentContextResourceAuthorizationFactory } from '../src/modules/resource-catalog/composition/intentContextAuthorization'
@@ -216,3 +218,26 @@ describeEachProvider(
     })
   },
 )
+
+// RFC-746: the draft of an earlier version still has what the model wrote. Applied as it is, the resource could not be saved
+// again: the editor of a workflow sends the whole definition back, and a page may not send the character.
+test('a stored draft with a NUL is applied without it', () => {
+  const changeset = decodeStoredChangeset(
+    JSON.stringify({
+      $schema_version: 1,
+      ops: [
+        {
+          opId: 'op-1',
+          action: 'create',
+          resourceType: 'agent',
+          tempRef: '$new:auditor',
+          payload: { name: 'auditor', description: 'a\0b', outputs: ['findings'], bodyMd: 'a\0b' },
+        },
+      ],
+    }),
+  )
+  expect(findNulTexts(changeset)).toEqual([])
+  expect(changeset.ops[0]).toMatchObject({
+    payload: { description: 'a\ufffdb', bodyMd: 'a\ufffdb' },
+  })
+})

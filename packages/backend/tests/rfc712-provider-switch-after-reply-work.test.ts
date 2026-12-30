@@ -518,6 +518,7 @@ describeEachProvider('RFC-712 a provider switch drains after-reply work', (h) =>
       runEventCenterCycle({
         worker: app.runtime.eventCenter.worker,
         sources: app.runtime.eventSources,
+        notReceived: () => undefined,
         log: { warn: () => undefined },
       })
     await Promise.all([cycle(fx), cycle(other)])

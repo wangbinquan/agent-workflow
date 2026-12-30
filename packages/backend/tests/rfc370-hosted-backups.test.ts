@@ -7,7 +7,8 @@ import { registerContentObjectInTx } from '@/platform/content/infrastructure/con
 // `stat`); the read-back, heartbeat and delete cases are in
 // `rfc718-hosted-backup-alignment.test.ts`.
 // RFC-747 (design §3.7): the catalog also says how often the scheduled backup has failed since the last one that was made; the
-// daemon counts on from there when it starts.
+// daemon counts on from there when it starts. A backup that the end of its daemon cut short was interrupted and did not fail:
+// a deployment that is updated every night would have been told of three failed backups after three nights (gate, P-6).
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
@@ -229,6 +230,39 @@ describeEachProvider('RFC-370 hosted database backups', (harness) => {
     f.failArchives()
     await rejectionOf(nextDay())
     expect(await failures()).toMatchObject({ failures: 1 })
+  })
+
+  test('RFC-747: a scheduled backup that the end of its daemon cut short is no failure; one that got stuck in this one is', async () => {
+    const f = fixture()
+    const { hostedDatabaseBackups } = tablesOf(harness.db)
+    /** One that is being made: the daemon of `epoch` wrote its last sign of life at `at`. */
+    const beingMade = (id: string, epoch: number, at: number) =>
+      insertOne(harness.db, hostedDatabaseBackups, {
+        id: `01a13e6d-3e00-7000-9e3c-0000000000${id}`,
+        epoch,
+        kind: 'scheduled',
+        state: 'building',
+        activeSlot: 'global',
+        createdAt: at,
+        updatedAt: at,
+      })
+    const failures = () => f.backups.backup.scheduledFailures()
+    f.failArchives()
+    await rejectionOf(f.backups.backup.request({ includeWorktrees: false, kind: 'scheduled' }))
+    expect(await failures()).toMatchObject({ failures: 1 })
+
+    f.advance(1)
+    await beingMade('e1', 1, 10_000_001)
+    f.rotate()
+    await f.backups.maintenance.prune({ retentionCount: 7, retentionDays: 7 })
+    expect((await f.rows()).map((row) => row.state)).toEqual(['failed', 'failed'])
+    expect(await failures()).toMatchObject({ failures: 1 })
+
+    // This daemon is still there, and the backup has given no sign of life for a day.
+    await beingMade('e2', 2, 10_000_002)
+    f.advance(86_400_000)
+    await f.backups.maintenance.prune({ retentionCount: 7, retentionDays: 7 })
+    expect(await failures()).toMatchObject({ failures: 2 })
   })
 
   test('prune releases catalog references only; the newest and the restore source are kept', async () => {

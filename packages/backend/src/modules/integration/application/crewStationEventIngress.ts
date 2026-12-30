@@ -5,12 +5,16 @@
 // channel and its endpoint decide whether the event is admitted through the
 // same verified-delivery fact as a direct webhook, and an admitted target
 // publishes its two observations and finalizes its delivery with the shared
-// outcome. A failing target is retried later without holding back the others.
+// outcome. A failing target is retried later without holding back the others;
+// RFC-747: until then it is reported as not received, like a webhook that one
+// machine cannot take in.
 import type {
   EventObservationInput,
   EventObservationReceipt,
 } from '@/modules/event-center/public/types'
+import { MAX_PIECES_PER_JOB } from '@/platform/background/jobOutcomes'
 import { ConflictError, DomainError } from '@/platform/errors/domainErrors'
+import { createLogger } from '@/platform/logging/logger'
 import type {
   CrewStationEventInboxPort,
   CrewStationInboundDelivery,
@@ -19,6 +23,9 @@ import type {
 } from './ports/crewStationEventInbox'
 import { webhookDeliveryOutcome } from './webhookDeliveryOutcome'
 import { codeHostEventObservations } from './codeHostEvents'
+import { eventDeliveryName, type UnreceivedWebhookDeliveries } from './unreceivedDeliveries'
+
+const log = createLogger('crewstation-events')
 
 export interface CrewStationEventPublisher {
   observe(input: EventObservationInput): Promise<EventObservationReceipt>
@@ -60,10 +67,15 @@ export function decideCrewStationTarget(
   }
 }
 
+/** One pass over the targets that are due. */
+export interface CrewStationEventPass extends UnreceivedWebhookDeliveries {
+  /** How many targets it worked on. */
+  readonly worked: number
+}
+
 export interface CrewStationEventIngressCommands {
   receive(delivery: CrewStationInboundDelivery): Promise<void>
-  /** Returns the number of targets it worked on. */
-  runPending(publisher: CrewStationEventPublisher, limit?: number): Promise<number>
+  runPending(publisher: CrewStationEventPublisher, limit?: number): Promise<CrewStationEventPass>
 }
 
 export function createCrewStationEventIngress(deps: {
@@ -103,19 +115,31 @@ export function createCrewStationEventIngress(deps: {
     },
     async runPending(publisher: CrewStationEventPublisher, limit = 32) {
       const due = await deps.inbox.due(Math.max(1, Math.min(limit, 100)))
+      const failures = new Map<string, unknown>()
       for (const targetId of due) {
         try {
           await processTarget(targetId, publisher)
         } catch (error) {
+          const message = error instanceof Error ? error.message : 'event-worker-error'
           // The deferral runs under the execution fence too: an instance that
           // lost authority neither records an error nor retires another's work.
-          await deps.inbox.defer(
+          await deps.inbox.defer(targetId, message.slice(0, 2000))
+          failures.set(targetId, error)
+          log.warn('an event could not be taken in; it is tried again', {
             targetId,
-            error instanceof Error ? error.message.slice(0, 2000) : 'event-worker-error',
-          )
+            error: message,
+          })
         }
       }
-      return due.length
+      const failed: { readonly delivery: string; readonly error: unknown }[] = []
+      const open: string[] = []
+      for (const target of await deps.inbox.retrying(MAX_PIECES_PER_JOB)) {
+        const delivery = eventDeliveryName(target.endpoint, new Date(target.arrivedAt))
+        if (failures.has(target.targetId))
+          failed.push({ delivery, error: failures.get(target.targetId) })
+        else open.push(delivery)
+      }
+      return { worked: due.length, failed, open }
     },
   })
 }

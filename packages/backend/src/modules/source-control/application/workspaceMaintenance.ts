@@ -1,5 +1,4 @@
 import { maintenancePieceFailure } from '@/platform/background/maintenancePieceFailure'
-import type { MaintenancePieceFailure } from '@/platform/contracts/maintenanceJob'
 import { createLogger } from '@/platform/logging/logger'
 import type {
   WorkspaceAnchorQueries,
@@ -31,12 +30,12 @@ export function createWorkspaceMaintenanceCommand(input: {
   const { anchors, filesystem } = input
 
   async function runScratch(now: number, active: ReadonlySet<string>): Promise<WorkspaceGcReceipt> {
-    const directories = await filesystem.listScratchDirectories()
-    if (directories.length === 0) return emptyReceipt()
+    const { found: directories, failure: unread } = await filesystem.listScratchDirectories()
+    if (directories.length === 0) return { ...emptyReceipt(), failure: unread }
     const anchored = await anchors.anchoredTaskIds(directories.map(({ taskId }) => taskId))
     let removed = 0
     let skipped = 0
-    let failure: MaintenancePieceFailure | undefined
+    let failure = unread
     for (const directory of directories) {
       if (
         active.has(directory.taskId) ||
@@ -65,12 +64,12 @@ export function createWorkspaceMaintenanceCommand(input: {
   }
 
   async function runOrphan(now: number, active: ReadonlySet<string>): Promise<WorkspaceGcReceipt> {
-    const leaves = await filesystem.listWorktreeLeaves()
-    if (leaves.length === 0) return emptyReceipt()
+    const { found: leaves, failure: unread } = await filesystem.listWorktreeLeaves()
+    if (leaves.length === 0) return { ...emptyReceipt(), failure: unread }
     const anchored = await anchors.anchoredTaskIds(leaves.map(({ taskId }) => taskId))
     let removed = 0
     let skipped = 0
-    let failure: MaintenancePieceFailure | undefined
+    let failure = unread
     for (const leaf of leaves) {
       if (
         anchored.has(leaf.taskId) ||

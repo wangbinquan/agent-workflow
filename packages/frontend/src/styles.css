@@ -7324,6 +7324,7 @@ button:disabled:hover {
 }
 
 .status-chip__dot {
+  flex-shrink: 0;
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -7683,6 +7684,11 @@ button:disabled:hover {
   color: var(--text);
   font-weight: 500;
   font-size: 13px;
+}
+
+/* The field is a column that stretches what is in it; a state is not a bar. */
+.form-field > .status-chip {
+  align-self: flex-start;
 }
 
 .form-field__heading {
@@ -18569,8 +18575,10 @@ button.changes__narrative-ref:hover {
 }
 
 /* RFC-747 — this card stands between the page's title and its sections, which keep no distance of their own. */
+/* The rows name repositories by their address: one long word, which a narrow window has to break. */
 .failing-jobs-card {
   margin-bottom: var(--space-5);
+  overflow-wrap: anywhere;
 }
 
 fieldset.settings-card {
@@ -23166,7 +23174,7 @@ button.status-chip {
 }
 
 .split-card__primary-status > .status-chip {
-  max-width: 104px;
+  max-width: 100%;
   overflow: hidden;
   white-space: nowrap;
 }

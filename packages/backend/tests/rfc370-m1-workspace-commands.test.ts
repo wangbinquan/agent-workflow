@@ -7,6 +7,7 @@
 // waits for the result, and commands whose caller is gone are abandoned
 // instead of blocking the volume forever.
 import { recordRounds, uncheckedRounds } from './helpers/jobOutcomes'
+import { rejectionOf } from './helpers/rejectionOf'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
@@ -108,7 +109,13 @@ describeEachProvider('RFC-370 hosted workspace commands', (harness) => {
       resumeTask: unused,
       listSubtasks: unused,
       createMaterial: unused,
-      getSubtask: unused,
+      async getSubtask(_taskId, subtaskId) {
+        const subtask = [...byKey.values()].find((one) => one.id === subtaskId)!
+        const last = results.get(subtaskId)?.at(-1)
+        return last?.type === 'result'
+          ? { ...subtask, state: 'succeeded', result: last.data }
+          : subtask
+      },
       listFiles: unused,
       async submitSubtask(taskId, request) {
         submits.push(request)
@@ -132,7 +139,9 @@ describeEachProvider('RFC-370 hosted workspace commands', (harness) => {
       },
       async events(_taskId, query) {
         if (state.eventsError !== null) throw state.eventsError
-        return { items: results.get(query.subtaskId ?? '') ?? [], hasMore: false, nextCursor: null }
+        const all = results.get(query.subtaskId ?? '') ?? []
+        const after = all.findIndex((one) => one.cursor === query.after) + 1
+        return { items: all.slice(after), hasMore: false, nextCursor: null }
       },
       streamEvents: (_taskId, _query, signal) => stream(signal),
       async readFile(_taskId, query) {
@@ -358,9 +367,8 @@ describeEachProvider('RFC-370 hosted workspace commands', (harness) => {
         shutdown.abort(DAEMON_SHUTDOWN_ABORT_REASON)
         yield* idle(signal)
       })
-      await expect(
-        former.call('task-1', 'diff', {}, { operationId, signal: shutdown.signal }),
-      ).rejects.toBeInstanceOf(WorkspaceCommandDetachedError)
+      const letGo = former.call('task-1', 'diff', {}, { operationId, signal: shutdown.signal })
+      expect(await rejectionOf(letGo)).toBeInstanceOf(WorkspaceCommandDetachedError)
       const id = `sub-${index + 1}`
       f.results.set(id, [
         f.event(
@@ -385,7 +393,8 @@ describeEachProvider('RFC-370 hosted workspace commands', (harness) => {
     const rounds = recordRounds()
     const pass = async () => {
       const before = rounds.reports.length
-      await successor.reconcile(new AbortController().signal, rounds)
+      // A command nobody can settle any more would keep a pass forever; let go of, it is missing from the reports.
+      await successor.reconcile(AbortSignal.timeout(30_000), rounds)
       return rounds.reports.slice(before)
     }
     const states = async () =>
@@ -407,6 +416,48 @@ describeEachProvider('RFC-370 hosted workspace commands', (harness) => {
     expect(await pass()).toEqual(['ended, open: command:task-1:two'])
     expect(await pass()).toEqual(['ended'])
     expect(await successor.recover('task-1', 'two')).toEqual({ value: 'two' })
+  })
+
+  test('RFC-747: a result file that cannot be read now is read by the next call of the same operation', async () => {
+    // The place of the result used to be stored before the file was read. Nothing comes after it, so the second call
+    // waited until its caller gave up.
+    const f = setup()
+    f.finish('later', { ok: true, value: 'text' }, { output: 'one line' })
+    f.state.unreadableFile = f.resultFile('task-1', 'later')
+    const call = () =>
+      f
+        .commands()
+        .call('task-1', 'diff', {}, { operationId: 'later', signal: AbortSignal.timeout(30_000) })
+    expect(await rejectionOf(call())).toMatchObject({ message: 'the volume is not attached' })
+    expect((await f.rows())[0]).toMatchObject({ state: 'running', lastCursor: 'c1' })
+    f.state.unreadableFile = null
+    expect(await call()).toBe('text')
+    expect((await f.rows())[0]).toMatchObject({ state: 'settled', lastCursor: 'c2' })
+    expect(f.submits).toHaveLength(1)
+  })
+
+  test('a command that v0.20.1 left behind its own result is settled by the next pass', async () => {
+    // Up to v0.20.1 the place of the result was stored before its file was read. A file that could not be read at that
+    // moment left a row that waited for an event after the last one, over every restart.
+    const f = setup()
+    f.setStream(async function* () {
+      await Bun.sleep(1) // else the waiting this case is about would keep the time limits from ending it
+      yield* []
+    })
+    f.finish('stuck', { ok: true, value: 'text' }, { output: 'one line' })
+    f.state.unreadableFile = f.resultFile('task-1', 'stuck')
+    await expect(f.commands().call('task-1', 'diff', {}, { operationId: 'stuck' })).rejects.toThrow(
+      'the volume is not attached',
+    )
+    f.state.unreadableFile = null
+    const { hostedWorkspaceCommands } = tablesOf(harness.db)
+    await harness.db.update(hostedWorkspaceCommands).set({ lastCursor: 'c2' })
+
+    const successor = f.commands()
+    await successor.reconcile(AbortSignal.timeout(3_000), recordRounds())
+    expect((await f.rows())[0]).toMatchObject({ state: 'settled', lastCursor: 'c2' })
+    expect(await successor.recover('task-1', 'stuck')).toEqual({ value: 'text' })
+    expect(f.submits).toHaveLength(1)
   })
 
   test('a caller abort cancels the remote command once and waits for its platform result', async () => {

@@ -183,6 +183,20 @@ describe('the limit of all scopes together', () => {
     }
   })
 
+  test('every scope has the number that is set for it, and none has that of another', () => {
+    const set = setOf(Object.fromEntries(SCOPES.map(([scope]) => [scope, ['short']])))
+    for (const [without] of SCOPES) {
+      const { snapshot } = formatMemoryBlockWithSnapshot(
+        set,
+        { ...EVERYTHING, [without]: 0 },
+        memoryBlockLimit('linux'),
+        FENCED,
+      )
+      const others = SCOPES.filter(([scope]) => scope !== without)
+      expect(ids(snapshot)).toEqual(others.map(([scope]) => `${scope}-1`))
+    }
+  })
+
   test('the first memory that does not fit ends the list: a smaller one of a later scope does not slip in', () => {
     // 31,000 characters are within one scope's 8000 (characters ÷ 4), and 93,000 bytes alone.
     const set = setOf({ agent: ['small'], workflow: ['字'.repeat(31_000)], global: ['small'] })

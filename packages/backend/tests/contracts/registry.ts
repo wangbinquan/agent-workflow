@@ -52,6 +52,7 @@ import {
   serializeWorkflowDefinitionCandidateV1,
 } from '@agent-workflow/shared'
 import type { EndpointContract } from '@agent-workflow/shared/api/endpoint'
+import { reinstallPluginEndpoint } from '@agent-workflow/shared/api/resourceCatalog'
 import { cancelChangeNarrativeEndpoint } from '@agent-workflow/shared/api/workspaceInsight'
 import { createHash } from 'node:crypto'
 import type { ContractHarness } from './harness'
@@ -571,7 +572,7 @@ export const ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/api/plugins/:id/rename' },
   { method: 'POST', path: '/api/plugins/:id/check-update' },
   { method: 'POST', path: '/api/plugins/:id/upgrade' },
-  { method: 'POST', path: '/api/plugins/:id/reinstall' },
+  { ...ofContract(reinstallPluginEndpoint) },
 
   // ---- skills ----
   {

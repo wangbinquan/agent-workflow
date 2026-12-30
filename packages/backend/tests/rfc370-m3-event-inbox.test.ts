@@ -15,11 +15,15 @@
 //   cannot receive; a hosted deployment has no direct webhook ingress.
 // - Completing a target re-implemented the direct ingress' delivery outcome;
 //   both now share `webhookDeliveryOutcome`.
+//
+// RFC-747: an event that cannot be taken in was tried again every few seconds without a line in the log, and the page of
+// deliveries said that it had been received. It is named now, by its endpoint and its arrival, for as long as it waits.
 import { memoryWebhookDeliverySpool } from './helpers/applicationWorkFixture'
 import { createApplicationWork } from '@/platform/background/applicationWork'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
+import { findNulTexts } from '@agent-workflow/shared'
 import { eq } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
@@ -28,8 +32,12 @@ import type {
   EventObservationInput,
   EventObservationReceipt,
 } from '@/modules/event-center/public/types'
+import { runEventCenterCycle } from '@/modules/event-center/application/eventCenterWorker'
 import { createCrewStationEventIngress } from '@/modules/integration/application/crewStationEventIngress'
-import { composeCrewStationEventIngress } from '@/modules/integration/composition/crewstationEvents'
+import {
+  composeCrewStationEventIngress,
+  createCrewStationEventSources,
+} from '@/modules/integration/composition/crewstationEvents'
 import {
   composeWebhookIngressPersistenceFor,
   composeWebhookIngressTransport,
@@ -52,7 +60,11 @@ import { createWebhookDeliveryPersistence } from '@/modules/integration/infrastr
 import { createWebhookDeliveryQueries } from '@/modules/integration/infrastructure/webhookDeliveryQueries'
 import { codeHostEventCatalogJson } from '@/modules/integration/public/events'
 import { errorHandler } from '@/platform/http/errorResponse'
+import { createBackgroundJobOutcomes } from '@/platform/background/jobOutcomes'
+import type { FailingJobKey } from '@agent-workflow/shared'
 import { describeEachProvider } from './helpers/eachProvider'
+import { oneJobRound } from './helpers/oneJobRound'
+import { withLogLines } from './helpers/logLines'
 import { createTaskTriggerQueries } from '@/modules/task-execution/infrastructure/taskTriggerQueries'
 import { createTaskMembershipProbe } from '@/modules/collaboration/infrastructure/taskMembershipProbe'
 
@@ -602,7 +614,7 @@ describeEachProvider('RFC-370 permanent CS inbox', (harness) => {
     expect(
       (await harness.db.select().from(csEventTargets)).map((row) => row.endpointId).sort(),
     ).toEqual(['endpoint-a', 'endpoint-b'])
-    expect(await f.ingress().runPending(f.publisher)).toBe(2)
+    expect(await f.ingress().runPending(f.publisher)).toEqual({ worked: 2, failed: [], open: [] })
     expect(
       (await harness.db.select().from(csEventTargets)).every((row) => row.stage === 'completed'),
     ).toBe(true)
@@ -643,7 +655,11 @@ describeEachProvider('RFC-370 permanent CS inbox', (harness) => {
     expect(partial.nextAttemptAt).toBe(1000 + 5000)
     expect(Object.keys(JSON.parse(partial.publishedJson))).toHaveLength(1)
     // Not due yet: a retry before the backoff does nothing.
-    expect(await f.ingress().runPending(f.publisher)).toBe(0)
+    expect(await f.ingress().runPending(f.publisher)).toEqual({
+      worked: 0,
+      failed: [],
+      open: ['endpoint-b, 1970-01-01T00:00:01.000Z'],
+    })
     const { webhookDeliveries, webhookMrStreamStates, csEventTargets } = tablesOf(harness.db)
     await harness.db
       .update(webhookDeliveries)
@@ -675,7 +691,7 @@ describeEachProvider('RFC-370 permanent CS inbox', (harness) => {
     expect(retained?.bodyJson).not.toBeNull()
     f.failWith(null)
     f.advance()
-    expect(await f.ingress().runPending(f.publisher)).toBe(1)
+    expect(await f.ingress().runPending(f.publisher)).toEqual({ worked: 1, failed: [], open: [] })
     expect(await harness.db.select().from(webhookDeliveries)).toHaveLength(2)
     expect(
       (await harness.db.select().from(webhookMrStreamStates)).every((row) => row.revision === 1),
@@ -685,6 +701,73 @@ describeEachProvider('RFC-370 permanent CS inbox', (harness) => {
     expect(
       (await harness.db.select().from(csEventTargets)).every((row) => row.stage === 'completed'),
     ).toBe(true)
+  })
+
+  test('RFC-747: an event that cannot be taken in is named until it is, and the ones around it are taken in', async () => {
+    const f = await setup()
+    const { csEventTargets, webhookEndpoints } = tablesOf(harness.db)
+    const isB = eq(webhookEndpoints.id, 'endpoint-b')
+    await harness.db.update(webhookEndpoints).set({ name: 'Shop' }).where(isB)
+    // Two endpoints are told of the first event, and only endpoint-a of the one after it.
+    await f.receive(f.delivery)
+    f.advance()
+    await f.receive(
+      { ...f.delivery, deliveryId: Bun.randomUUIDv7(), eventId: Bun.randomUUIDv7() },
+      [{ ...f.source, bindings: [f.source.bindings[0]!] }],
+    )
+    f.failWith((observation) => observation.dedupeKey.includes('endpoint-b'))
+
+    const outcomes = createBackgroundJobOutcomes<FailingJobKey>({ now: Date.now })
+    const counted = () =>
+      outcomes.failing().map(({ job, piece, failures }) => [job, piece, failures])
+    const round = oneJobRound(outcomes, 'event-center', (notReceived) =>
+      runEventCenterCycle({
+        worker: { runOneDueObserver: async () => 'idle', runOneNotification: async () => 'idle' },
+        sources: createCrewStationEventSources(
+          { mount: () => undefined, runPending: (publisher) => f.ingress().runPending(publisher) },
+          f.publisher,
+        ),
+        notReceived,
+        log: { warn: () => undefined },
+      }),
+    )
+    const takenIn = async () =>
+      (await harness.db.select().from(csEventTargets)).filter((row) => row.stage === 'completed')
+
+    const { lines } = await withLogLines('an event could not be taken in; it is tried again', round)
+    expect(await takenIn()).toHaveLength(2)
+    const named = 'Shop, 1970-01-01T00:00:01.000Z'
+    expect(counted()).toEqual([['event-center', named, 1]])
+    expect(outcomes.failing()[0]?.reason?.message).toBe('observation committed; ACK lost')
+    expect(lines).toMatchObject([{ error: 'observation committed; ACK lost' }])
+
+    // Its next try has not come: it still waits.
+    await round()
+    expect(counted()).toEqual([['event-center', named, 1]])
+    f.advance()
+    await round()
+    expect(counted()).toEqual([['event-center', named, 2]])
+
+    f.failWith(null)
+    f.advance()
+    await round()
+    expect(await takenIn()).toHaveLength(3)
+    expect(counted()).toEqual([])
+  })
+
+  test('RFC-747: an event whose endpoint was deleted while it waits goes by the id of that endpoint', async () => {
+    const f = await setup()
+    const { webhookEndpoints } = tablesOf(harness.db)
+    const isB = eq(webhookEndpoints.id, 'endpoint-b')
+    await harness.db.update(webhookEndpoints).set({ name: 'Shop' }).where(isB)
+    await f.receive(f.delivery, [{ ...f.source, bindings: [f.source.bindings[1]!] }])
+    f.failWith(() => true)
+    const pass = () => f.ingress().runPending(f.publisher)
+    expect((await pass()).failed.map(({ delivery }) => delivery)).toEqual([
+      'Shop, 1970-01-01T00:00:01.000Z',
+    ])
+    await harness.db.delete(webhookEndpoints).where(isB)
+    expect((await pass()).open).toEqual(['endpoint-b, 1970-01-01T00:00:01.000Z'])
   })
 
   test('identity conflicts are durable audit facts and never add targets or business effects', async () => {
@@ -921,6 +1004,71 @@ describeEachProvider('RFC-370 permanent CS inbox', (harness) => {
     expect(await harness.db.select().from(csEventTargets)).toHaveLength(2)
     expect((await request()).status).toBe(204)
     expect(await harness.db.select().from(csEventInbox)).toHaveLength(1)
+  })
+
+  // RFC-746: the platform sends an event again until it is taken, so a NUL in a title must not refuse it; what comes out of
+  // it for the subscribers no longer has the character.
+  test('an event with a NUL in a title is taken once, and both targets are done with a title that has none', async () => {
+    const f = await setup()
+    const app = new Hono()
+    composeCrewStationEventIngress({
+      db: harness.db,
+      installationId: 'aw/aw',
+      fence: f.fence,
+      sources: [f.source],
+      verifySource: async () => true,
+    }).mount(app)
+    app.onError(errorHandler)
+    const attributes = f.delivery.payload.object_attributes as Record<string, unknown>
+    const delivery = {
+      ...f.delivery,
+      payload: {
+        ...f.delivery.payload,
+        object_attributes: { ...attributes, title: 'boom\u0000bang' },
+      },
+    }
+    for (const attempt of [1, 2]) {
+      const response = await app.request('/integrations/crewstation/events', {
+        method: 'POST',
+        headers: {
+          'x-cs-source-token': 'platform-events',
+          'x-cs-delivery-id': delivery.deliveryId,
+          'x-cs-event-type': delivery.eventType,
+          'x-cs-delivery-attempt': String(attempt),
+        },
+        body: JSON.stringify({ ...delivery, attempt }),
+      })
+      expect([attempt, response.status]).toEqual([attempt, 204])
+    }
+    const observed: EventObservationInput[] = []
+    const publisher = {
+      ...f.publisher,
+      observe: async (observation: EventObservationInput) => {
+        observed.push(observation)
+        return await f.publisher.observe(observation)
+      },
+    }
+    // The route took the event at the time of this machine, not at that of the fixture.
+    const ingress = createCrewStationEventIngress({
+      inbox: createCrewStationEventInbox({
+        db: harness.db,
+        installationId: 'aw/aw',
+        fence: f.fence,
+        now: Date.now,
+      }),
+    })
+    expect(await ingress.runPending(publisher)).toEqual({ worked: 2, failed: [], open: [] })
+    const { csEventInbox, csEventTargets, webhookDeliveries } = tablesOf(harness.db)
+    expect(await harness.db.select().from(csEventInbox)).toHaveLength(1)
+    expect((await harness.db.select().from(csEventTargets)).map(({ stage }) => stage)).toEqual([
+      'completed',
+      'completed',
+    ])
+    expect((await harness.db.select().from(webhookDeliveries)).map(({ status }) => status)).toEqual(
+      ['matched', 'matched'],
+    )
+    expect(observed.length).toBeGreaterThan(0)
+    expect(findNulTexts(observed)).toEqual([])
   })
 
   test('a hosted deployment has no direct webhook ingress; a standalone one keeps it', async () => {

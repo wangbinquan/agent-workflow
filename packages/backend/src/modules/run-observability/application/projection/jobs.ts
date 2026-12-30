@@ -17,6 +17,7 @@ import type { ObservationWsMessage } from '@agent-workflow/shared'
 import { DAEMON_CADENCE } from '@/platform/background/daemonCadence'
 import type { ProcessSources } from '../process/sources'
 import type { ProjectionMarkReason } from '../../domain/projection/vocabulary'
+import { createSlowerPart } from '../slowerPart'
 import type {
   ObservationDrainJob,
   ObservationFailureReport,
@@ -223,7 +224,7 @@ interface IntervalContext {
 
 /**
  * A job that runs `tick` every `intervalMs` until stopped; one tick at a time. `not-due`: the tick was too early to try
- * again what an earlier one had failed at.
+ * again what an earlier one may have failed at, so it says nothing about that.
  */
 function intervalJob(
   id: ObservationJobId,
@@ -376,12 +377,11 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
     }
   }
 
-  let lastSweep = 0
+  const sweep = createSlowerPart(SWEEP_MS)
   let reviewedTo: number | null = null
   let failedRetryRanAt: number | null = null
   async function periodicMarks(now: number): Promise<void> {
-    if (now - lastSweep >= SWEEP_MS) {
-      lastSweep = now
+    await sweep.run(now, async () => {
       // Every running task and every active case (design §5.3), a page at a time.
       for (let after: string | null = null; ; ) {
         const page = await sources.tasks.runningTaskIds(MARK_PAGE, after)
@@ -397,7 +397,7 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
         after = page[page.length - 1]!
         if (page.length < MARK_PAGE) break
       }
-    }
+    })
     // Ended an hour ago, a day ago: re-read once more, minute by minute with full pagination
     // (design §5.4). Advance `reviewedTo` in memory only after `setState` persists cleanly.
     reviewedTo ??= (await store.state<number>(PROJECTION_STATE_KEYS.reviewedTo)) ?? now
@@ -548,6 +548,10 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
     return { changedScopes, written, failed, marks, pacedMs }
   }
 
+  const roundDone = (): void => {
+    if (!sweep.failing()) rounds.ended()
+  }
+
   /** The merger's own job tries what failed again and counts it; the units that are marked already do not wait for it. */
   const flushHints = async (): Promise<void> => {
     try {
@@ -587,7 +591,7 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
               await store.setState(PROJECTION_STATE_KEYS.drainedAt, started, started)
               drainedWrittenAt = started
             }
-            rounds.ended()
+            roundDone()
           }
           // A stop that came while this loop was looking woke only the loops that were waiting.
           if (!running) break
@@ -625,7 +629,7 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
         const hasLiveUnits = claimed.some((unit) => LIVE_PART.has(unit.reason ?? 'live'))
         if (lead) {
           await maybeMarkUnfinishedProjected(clock())
-          rounds.ended()
+          roundDone()
         }
         // Size the next slice to the budget, by the actual work time a unit took (excluding
         // inter-unit pacing already slept inside `project`).
@@ -740,7 +744,8 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
         }
       }
       const backlog = await store.backlog(now)
-      if ((backlog.byReason.get('backfill') ?? 0) > 0) return
+      // The next page is not due before the one before it is projected.
+      if ((backlog.byReason.get('backfill') ?? 0) > 0) return 'not-due'
       // Everything marked so far is projected: if both cursors already reached the end, finalize!
       if (state.taskDone && state.caseDone) {
         const finished: BackfillState = { ...state, coveredFrom: floor, complete: true }
@@ -851,8 +856,8 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
   )
 
   let seen = new Map<string, number>()
+  const slowFrames = createSlowerPart(SLOW_FRAME_MS)
   let lastLag: number | null = null
-  let lastLagAt = 0
   let lastBackfill = ''
   let jobsSince = 0
   const versionPoller = intervalJob(
@@ -878,8 +883,7 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
         jobsSince = now - 2_000
         for (const { frame, watchers } of moved) deps.frames.emit(frame, { jobWatchers: watchers })
       }
-      if (now - lastLagAt >= SLOW_FRAME_MS) {
-        lastLagAt = now
+      await slowFrames.run(now, async () => {
         const coverage = await coverageOf(store, now)
         const lag = coverage.lagMs ?? 0
         if (lag !== lastLag) {
@@ -904,7 +908,8 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
             coveredFrom: coverage.coveredFrom,
           })
         }
-      }
+      })
+      if (slowFrames.failing()) return 'not-due'
     },
     deps,
   )

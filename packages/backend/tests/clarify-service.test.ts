@@ -331,7 +331,7 @@ describeEachProvider('createClarifyRound', (harness) => {
         .select({ state: collaborationGateOperations.state })
         .from(collaborationGateOperations)
         .where(eq(collaborationGateOperations.taskId, taskId)),
-    ).toEqual([{ state: 'committed' }])
+    ).toEqual([{ state: 'completed' }])
   })
 
   test('passes through sourceShardKey for agent-multi and clarifyIteration on the node_run row', async () => {

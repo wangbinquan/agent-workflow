@@ -96,7 +96,15 @@ reason; and what stands still because of it. The job tries again at its own
 pace and leaves the card with its first success.
 
 - `GET /api/maintenance/status` has the same list as `failingJobs`, jobs that
-  failed only once included. The daemon log has every failure.
+  failed only once included. Every job that fails as a whole is in it, and up to
+  200 failing pieces of work; how many more keep failing is in
+  `failingJobsNotListed`, and the card says so.
+- The daemon log has the reason of each of them. A task that could not be
+  stopped, over its limit or idle, is written there once per reason, not at
+  every try.
+- While the daemon does not answer, the card keeps what it showed last and says
+  from when that is. Without anything to show, it says that the state cannot be
+  read.
 - A webhook that could not be received five times in a row is set aside and
   stays listed: move its file from `~/.agent-workflow/webhook-spool/failed/`
   one level up to have it received again, or delete it.

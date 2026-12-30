@@ -153,7 +153,7 @@ const SESSION_ROUND_WRITERS = {
   'event-center': {
     intervalMs: 'digitalEmployeeOsIntervalMs',
     runImmediately: 'true',
-    run: 'async run() { await runEventCenterCycle({ worker: runtime.eventCenter.worker, sources: runtime.eventSources, log: input.log, }) }',
+    run: '(_lifecycle, _signal, notReceived) => runEventCenterCycle({ worker: runtime.eventCenter.worker, sources: runtime.eventSources, notReceived, log: input.log, })',
   },
   'webhook-spool-replay': {
     intervalMs: 'DAEMON_CADENCE.webhookSpoolReplay',
@@ -206,16 +206,37 @@ const STARTED_WRITERS = {
 } as const
 
 /**
- * RFC-747 —— 不走轮询工厂的作业，各自以哪个名字报每一轮的结局：成员名、报给哪一个计数对象、作业名。名字写错一样能编译，失败会记在另一个作业
- * 头上。定时备份与仓库刷新在上面那张表里已经逐字对过，这里一并列出，免得有人在别处再绑一次。
+ * RFC-747 —— 不走轮询工厂的作业，各自以哪个名字报每一轮的结局：交给哪一次调用、成员名、报给哪一个计数对象、作业名。名字写错一样能编译，失败会
+ * 记在另一个作业头上；两个作业对调了名字也一样，所以名字与它交给的那一次调用要一起对。定时备份与仓库刷新在上面那张表里已经逐字对过，这里一并
+ * 列出，免得有人在别处再绑一次。
  */
 const REPORTED_BY_NAME = [
-  ['mcpRuntimeTestRounds', 'input.jobOutcomes', 'mcp-runtime-tests'],
-  ['outcomes', 'jobOutcomes', 'scheduled-backup'],
-  ['rounds', 'jobOutcomes', 'committed-event-dispatcher'],
-  ['rounds', 'jobOutcomes', 'human-gate-continuation'],
-  ['rounds', 'jobOutcomes', 'submodule-refresh'],
-  ['terminalControlRounds', 'input.jobOutcomes', 'webhook-terminal-control'],
+  [
+    'createHumanGateContinuationWorkerDefinition',
+    'rounds',
+    'jobOutcomes',
+    'human-gate-continuation',
+  ],
+  [
+    'createCommittedEventDispatcherWorkerDefinition',
+    'rounds',
+    'jobOutcomes',
+    'committed-event-dispatcher',
+  ],
+  ['startBackupScheduler', 'outcomes', 'jobOutcomes', 'scheduled-backup'],
+  ['input.repositoryMirrorRefresh', 'rounds', 'jobOutcomes', 'submodule-refresh'],
+  [
+    'composeDaemonObservationModules',
+    'mcpRuntimeTestRounds',
+    'input.jobOutcomes',
+    'mcp-runtime-tests',
+  ],
+  [
+    'composeDaemonIntegrationModules',
+    'terminalControlRounds',
+    'input.jobOutcomes',
+    'webhook-terminal-control',
+  ],
 ] as const
 
 /** 一种作业工厂的每一次调用 `<factory>({ … })`：作业 id → 其余成员的原文（去掉行注释，空白压成一个）。 */
@@ -246,6 +267,26 @@ function factoryCalls(source: string, factory: string): Record<string, Record<st
   }
   visit(file)
   return calls
+}
+
+/** 每一处 `<member>: jobOutcomeReporter(<outcomes>, '<job>')`，连同它交给的那一次调用。 */
+function boundReporters(source: string): string[][] {
+  const file = ts.createSourceFile('daemon.ts', source, ts.ScriptTarget.Latest, true)
+  const bound: string[][] = []
+  const visit = (node: ts.Node, handedTo: string): void => {
+    if (
+      ts.isPropertyAssignment(node) &&
+      ts.isCallExpression(node.initializer) &&
+      node.initializer.expression.getText(file) === 'jobOutcomeReporter'
+    ) {
+      const [outcomes = '', job = ''] = node.initializer.arguments.map((of) => of.getText(file))
+      bound.push([handedTo, node.name.getText(file), outcomes, job.slice(1, -1)])
+    }
+    const callee = ts.isCallExpression(node) ? node.expression.getText(file) : handedTo
+    ts.forEachChild(node, (child) => visit(child, callee))
+  }
+  visit(file, '')
+  return bound
 }
 
 /** RFC-747 —— 每个周期作业都把一轮的结局报给会话的那一层壳；各处一样，所以从上面的表里拿掉，在这里一次说完。 */
@@ -306,10 +347,7 @@ describe('RFC-349 SQLite daemon periodic writers are provider-session handles', 
   })
 
   test('RFC-747: a job that has a loop of its own reports its rounds under its own name', () => {
-    const bound = [...START.matchAll(/(\w+): jobOutcomeReporter\(([\w.]+), '([^']+)'\)/g)].map(
-      ([, member, outcomes, job]) => [member, outcomes, job],
-    )
-    expect(bound.sort()).toEqual(REPORTED_BY_NAME.map((entry) => [...entry]))
+    expect(boundReporters(START)).toEqual(REPORTED_BY_NAME.map((entry) => [...entry]))
     // 观测的六个作业在自己的模块里报作业名，会话这边只给一个按名字取的口子。
     expect(START.match(/jobOutcomeReporter\(/g)).toHaveLength(REPORTED_BY_NAME.length)
   })

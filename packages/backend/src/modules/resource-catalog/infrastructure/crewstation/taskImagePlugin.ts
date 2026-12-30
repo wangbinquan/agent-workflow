@@ -76,6 +76,7 @@ export async function executeTaskImagePlugin(
   value: unknown,
   signal?: AbortSignal,
   volumeRoot = '/work',
+  installTimeoutMs?: number,
 ): Promise<TaskImagePluginResult | null> {
   const request = Request.parse(value)
   const pluginsDir = requireWorkPathWithoutSymlinks(join(volumeRoot, 'plugins'), volumeRoot)
@@ -170,6 +171,7 @@ export async function executeTaskImagePlugin(
         pluginsDir,
         generationId: request.generationId,
         ...(npmBin ? { npmBin } : {}),
+        ...(installTimeoutMs === undefined ? {} : { timeoutMs: installTimeoutMs }),
         async command(command) {
           quiesced = false
           const result = await runManagedProcess({

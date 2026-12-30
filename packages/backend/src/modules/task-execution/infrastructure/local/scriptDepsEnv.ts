@@ -21,7 +21,10 @@ import { ulid } from 'ulid'
 import type { Logger } from '@/platform/logging/logger'
 import { runManagedProcess } from '@/platform/execution/local/managedProcess'
 import { sha256Hex } from '@/platform/contracts/hash'
-import { ScriptDepsInstallError } from '../../application/ports/taskScriptRunFamily'
+import {
+  ScriptDepsInstallError,
+  ScriptDepsInstallStopped,
+} from '../../application/ports/taskScriptRunFamily'
 import { expiredDirectoryName, installationDirectoryName } from '../../domain/scriptEnvironments'
 import {
   readScriptDepsManifest,
@@ -148,11 +151,19 @@ export async function ensureScriptDepsEnv(
   // an empty search path, so `language: 'node'` + dependencies never worked.
   const libDir = join(rootDir, input.language === 'node' ? 'node_modules' : 'lib')
 
-  const existing = readScriptDepsManifest(rootDir)
-  if (existing !== null && recordUse(rootDir, existing)) return { hash, libDir, rootDir }
-
-  const pending = inFlight.get(hash)
-  if (pending !== undefined) return pending
+  for (;;) {
+    const existing = readScriptDepsManifest(rootDir)
+    if (existing !== null && recordUse(rootDir, existing)) return { hash, libDir, rootDir }
+    const pending = inFlight.get(hash)
+    if (pending === undefined) break
+    try {
+      return await pending
+    } catch (error) {
+      // The installation went with the run that had started it. This run was not stopped, so it sees to its own.
+      if (!(error instanceof ScriptDepsInstallStopped) || input.signal?.aborted === true)
+        throw error
+    }
+  }
 
   const build = (async (): Promise<ScriptDepsEnv> => {
     const buildDir = join(
@@ -212,6 +223,8 @@ export async function ensureScriptDepsEnv(
     if (result.outcome !== 'exited' || result.exitCode !== 0) {
       rmSync(buildDir, { recursive: true, force: true })
       const tail = result.stderrTail.slice(-2000)
+      if (input.signal?.aborted === true)
+        throw new ScriptDepsInstallStopped('dependency install stopped with its run', tail)
       // The most common failure by far is "this package has no wheel", and the
       // raw pip message does not explain why the platform refuses it.
       const hint = /no matching distribution|only-binary|could not build/i.test(tail)

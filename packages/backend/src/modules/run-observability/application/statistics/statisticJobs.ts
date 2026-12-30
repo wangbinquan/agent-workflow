@@ -34,6 +34,7 @@ import type {
 } from '../projection/participants'
 import { platformInScope, requestOf, type ObservationRequest } from '../process/observationScope'
 import { OBSERVATION_UNSUPPORTED_CODE, type ObservationCaller } from '../process/observationApi'
+import { createSlowerPart } from '../slowerPart'
 import { coveredWindow, scopeKeyOf } from './coverage'
 import type { StatisticsScope } from './ports'
 import { OPEN_END_MS, WINDOW_ALIGN_MS } from './resultCache'
@@ -561,7 +562,7 @@ export function createStatisticJobs(deps: StatisticJobsDeps) {
    * watchers looking at a progress bar — until the next restart.
    */
   const unwritten = new Map<string, (typeof STATISTIC_JOB_ERRORS)[number]>()
-  let purgedAt = 0
+  const purge = createSlowerPart(PURGE_EVERY_MS)
 
   /** Resolves after `ms`, or as soon as the runner stops. */
   const waitWhileRunning = (ms: number) =>
@@ -674,10 +675,7 @@ export function createStatisticJobs(deps: StatisticJobsDeps) {
         while (running) {
           try {
             const now = clock()
-            if (now - purgedAt >= PURGE_EVERY_MS) {
-              purgedAt = now
-              await store.purge(now)
-            }
+            await purge.run(now, () => store.purge(now))
             if (unwritten.size > 0) await writeUnwritten()
             const room = STATISTIC_JOB_CONCURRENCY - active.size
             if (room > 0) {
@@ -696,7 +694,7 @@ export function createStatisticJobs(deps: StatisticJobsDeps) {
                   })
                 active.set(record.jobId, work)
               }
-              deps.rounds.ended()
+              if (!purge.failing()) deps.rounds.ended()
             }
           } catch (error) {
             deps.report(error)

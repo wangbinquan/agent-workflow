@@ -2,10 +2,16 @@
 // failing (RFC-747). Every table is typed by job: a job that is counted but has no entry here does not compile.
 
 import type { LinkProps } from '@tanstack/react-router'
-import type { CountedDaemonJobKey, FailingJobKey, MaintenanceJobKey } from '@agent-workflow/shared'
+import type { TFunction } from 'i18next'
+import type {
+  CountedDaemonJobKey,
+  FailingEntry,
+  FailingJobKey,
+  MaintenanceJobKey,
+} from '@agent-workflow/shared'
 import type { MaintenanceStandstill } from '@/i18n/failingJobs'
 
-export const MAINTENANCE_JOB_I18N: Record<MaintenanceJobKey, string> = {
+const MAINTENANCE_JOB_I18N: Record<MaintenanceJobKey, string> = {
   worktreeGc: 'settings.maintenance.jobs.worktreeGc',
   webhookDeliveryGc: 'settings.maintenance.jobs.webhookDeliveryGc',
   eventsArchive: 'settings.maintenance.jobs.eventsArchive',
@@ -26,6 +32,13 @@ export const MAINTENANCE_JOB_I18N: Record<MaintenanceJobKey, string> = {
   humanGateRecovery: 'settings.maintenance.jobs.humanGateRecovery',
   walCheckpoint: 'settings.maintenance.jobs.walCheckpoint',
 }
+
+const isKeyOf = <Key extends string>(table: Record<Key, unknown>, key: string): key is Key =>
+  Object.hasOwn(table, key)
+
+/** A job of a newer daemon goes by its key. */
+export const maintenanceJobName = (t: TFunction, job: string): string =>
+  isKeyOf(MAINTENANCE_JOB_I18N, job) ? t(MAINTENANCE_JOB_I18N[job]) : job
 
 type FailingMaintenanceJobKey = Exclude<FailingJobKey, CountedDaemonJobKey>
 
@@ -84,7 +97,7 @@ const JOB_PAGES: Record<CountedDaemonJobKey, JobPage | null> = {
   'event-center': EVENT_CENTER,
   'webhook-spool-replay': null,
   'fusion-reconcile': { label: 'memory.tab.fusion', to: '/memory', search: { tab: 'fusion' } },
-  'resource-limits': { label: 'settings.tabLimits', to: '/settings', search: { tab: 'limits' } },
+  'resource-limits': null,
   'task-idle-timeout': null,
   // The page that lists the backups and restores one.
   'scheduled-backup': { label: 'settings.tabGc', to: '/settings', search: { tab: 'gc' } },
@@ -104,24 +117,50 @@ const JOB_PAGES: Record<CountedDaemonJobKey, JobPage | null> = {
   'hosted-recovery-requests': null,
 }
 
-const isMaintenanceJob = (job: FailingJobKey): job is FailingMaintenanceJobKey =>
-  job in MAINTENANCE_STANDSTILL
+/** Where a job's own sentence would claim more than one failing piece of it means, what stands still for that piece. */
+const PIECE_STANDSTILL: Partial<Record<string, string>> = {
+  'event-center': 'failingJobs.eventNotReceived',
+} satisfies Partial<Record<FailingJobKey, string>>
 
-/** The text keys of a job's name and of what stands still while it fails, and the page to look at. */
-export function failingJobTexts(job: FailingJobKey): {
+/** The jobs whose pieces are tasks. The containers of a hosted deployment have other owners too, which are no ids. */
+const COUNTED_BY_TASK: ReadonlySet<string> = new Set<CountedDaemonJobKey>([
+  'task-orphan-reconcile',
+  'workgroup-room-continuation',
+  'human-gate-continuation',
+  'resource-limits',
+  'task-idle-timeout',
+  'hosted-workspace-lifecycle',
+])
+const TASK_ID = /^[0-9A-HJKMNP-TV-Z]{26}$/
+
+export interface FailingJobTexts {
   readonly name: string
-  readonly standstill: string
+  /** What stands still while it fails; unknown for a job of a newer daemon. */
+  readonly standstill: string | null
   readonly page: JobPage | null
-} {
-  return isMaintenanceJob(job)
-    ? {
-        name: MAINTENANCE_JOB_I18N[job],
-        standstill: `failingJobs.maintenance.${MAINTENANCE_STANDSTILL[job]}`,
-        page: null,
-      }
-    : {
-        name: `failingJobs.jobs.${job}.name`,
-        standstill: `failingJobs.jobs.${job}.standstill`,
-        page: JOB_PAGES[job],
-      }
+  /** The task its piece is. */
+  readonly taskId: string | null
+}
+
+/** How the page speaks of a job, or of the piece of its work that fails. A job of a newer daemon goes by its key. */
+export function failingJobTexts(
+  t: TFunction,
+  { job, piece }: Pick<FailingEntry, 'job' | 'piece'>,
+): FailingJobTexts {
+  if (isKeyOf(MAINTENANCE_STANDSTILL, job))
+    return {
+      name: maintenanceJobName(t, job),
+      standstill: t(`failingJobs.maintenance.${MAINTENANCE_STANDSTILL[job]}`),
+      page: null,
+      taskId: null,
+    }
+  if (!isKeyOf(JOB_PAGES, job)) return { name: job, standstill: null, page: null, taskId: null }
+  return {
+    name: t(`failingJobs.jobs.${job}.name`),
+    standstill: t(
+      (piece !== undefined && PIECE_STANDSTILL[job]) || `failingJobs.jobs.${job}.standstill`,
+    ),
+    page: JOB_PAGES[job],
+    taskId: piece !== undefined && COUNTED_BY_TASK.has(job) && TASK_ID.test(piece) ? piece : null,
+  }
 }

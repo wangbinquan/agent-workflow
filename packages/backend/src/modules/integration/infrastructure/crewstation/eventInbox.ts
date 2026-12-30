@@ -6,7 +6,7 @@
 // execution fence, so an instance that lost authority leaves them untouched.
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { and, asc, eq, inArray, lte, sql } from 'drizzle-orm'
+import { and, asc, eq, gt, inArray, lte, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type {
@@ -195,6 +195,33 @@ export function createCrewStationEventInbox(input: {
         .orderBy(asc(csEventTargets.createdAt), asc(csEventTargets.id))
         .limit(limit)
       return rows.map((row) => row.id)
+    },
+
+    async retrying(limit) {
+      const { csEventTargets, csEventRoutes, webhookEndpoints } = tablesOf(db)
+      const rows = await db
+        .select({
+          targetId: csEventTargets.id,
+          endpointId: csEventTargets.endpointId,
+          endpointName: webhookEndpoints.name,
+          arrivedAt: csEventTargets.createdAt,
+        })
+        .from(csEventTargets)
+        .innerJoin(csEventRoutes, eq(csEventRoutes.id, csEventTargets.logicalId))
+        .leftJoin(webhookEndpoints, eq(webhookEndpoints.id, csEventTargets.endpointId))
+        .where(
+          and(
+            eq(csEventRoutes.installationId, installationId),
+            inArray(csEventTargets.stage, DUE_STAGES),
+            gt(csEventTargets.attempts, 0),
+          ),
+        )
+        .orderBy(asc(csEventTargets.createdAt), asc(csEventTargets.id))
+        .limit(limit)
+      return rows.map(({ endpointId, endpointName, ...row }) => ({
+        ...row,
+        endpoint: endpointName ?? endpointId,
+      }))
     },
 
     async admit(targetId, decide) {

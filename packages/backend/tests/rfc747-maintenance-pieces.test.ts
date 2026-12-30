@@ -11,7 +11,7 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { getTableName } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { MAINTENANCE_WORKER_ENTRY } from '@/bootstrap/maintenanceWorkerEntries'
@@ -34,6 +34,7 @@ import {
   openProviderMaintenanceWorkerDatabase,
   type ProviderMaintenanceWorkerDatabase,
 } from './helpers/providerMaintenanceWorker'
+import { DEFAULT_LIMITS } from './helpers/scriptEnvironments'
 
 const LONG_AGO = new Date(Date.now() - 40 * 86_400_000)
 /** The permissions of a directory keep neither a privileged user nor anybody on Windows from deleting what is in it. */
@@ -65,6 +66,10 @@ interface Leftovers {
   readonly others: readonly string[]
 }
 
+/** The packages of a script that no run has used for a long time. */
+const unusedEnvironment = (home: Home): string =>
+  home.directory('script-envs', 'python', '0123456789abcdef'.repeat(4))
+
 const CASES: Record<
   TestedJob,
   {
@@ -74,9 +79,13 @@ const CASES: Record<
     readonly finishedBy?: TestedJob
   }
 > = {
-  // It runs in five parts, the first of which does the tasks that have ended. The run was what its last part said.
+  // It runs in six parts, the first of which does the tasks that have ended. The run was what its last part said.
   worktreeGc: {
-    payload: { worktreeAutoGc: { enabled: true }, activeTaskIds: [] },
+    payload: {
+      worktreeAutoGc: { enabled: true },
+      activeTaskIds: [],
+      scriptEnvironments: DEFAULT_LIMITS,
+    },
     // The workspace stays claimed, and what is claimed belongs to the recovery.
     finishedBy: 'workspaceRecovery',
     async leave(home) {
@@ -91,6 +100,7 @@ const CASES: Record<
           home.directory('scratch', 'of-no-task'),
           home.directory('worktrees', 'repository', 'of-no-task'),
           home.directory('repos', 'repository~partial~01ARZ3NDEKTSV4RRFFQ69G5FAV'),
+          unusedEnvironment(home),
         ],
       }
     },
@@ -143,8 +153,10 @@ const CASES: Record<
   backupPrune: {
     payload: { retentionCount: 1, retentionDays: 1, maxTotalBytes: 0, protectedKeepCount: 0 },
     leave(home) {
-      // Left by a process that has ended. What such processes left is one piece, called by the folder it is in.
-      const stuck = home.directory('backups', '.verify-2147483647-0123456789abcdef')
+      // Left by processes that have ended. The one that cannot be removed comes first.
+      const leftover = (id: string) => home.directory('backups', `.verify-2147483647-${id}`)
+      const stuck = leftover('0123456789abcdef')
+      const other = leftover('fedcba9876543210')
       const archive = (name: string, writtenAt: Date) => {
         const path = join(home.path, 'backups', name)
         writeFileSync(path, syntheticArchive(name))
@@ -152,7 +164,11 @@ const CASES: Record<
         return path
       }
       archive('scheduled-new.tar.gz', new Date())
-      return { stuck, piece: 'backups', others: [archive('scheduled-old.tar.gz', LONG_AGO)] }
+      return {
+        stuck,
+        piece: join('backups', '.verify-2147483647-0123456789abcdef'),
+        others: [other, archive('scheduled-old.tar.gz', LONG_AGO)],
+      }
     },
   },
 }
@@ -268,6 +284,35 @@ describeEachProvider('RFC-747: what the record of a maintenance run says', (harn
       },
       90_000,
     )
+
+  // What no task owns is looked for in one folder per repository. A folder that could not be read ended the run there: what lay
+  // in the folders after it was never found, and the parts after it, the environments of scripts last, never had their turn.
+  test.skipIf(NOTHING_CAN_BE_HELD)(
+    'worktreeGc names a folder it cannot read and clears the ones after it',
+    async () => {
+      const here = await home()
+      const behind = here.directory('worktrees', 'a-repository', 'of-no-task')
+      const others = [
+        here.directory('worktrees', 'b-repository', 'of-no-task'),
+        unusedEnvironment(here),
+      ]
+      const unreadable = dirname(behind)
+      chmodSync(unreadable, 0o000)
+      try {
+        const failed = await run('worktreeGc')
+        expect([failed.state, failed.errorCode]).toEqual(['failed', 'EACCES'])
+        expect(failed.errorMessage).toStartWith(`${unreadable}: `)
+        expect(others.filter((path) => existsSync(path))).toEqual([])
+      } finally {
+        chmodSync(unreadable, 0o700)
+      }
+      expect(existsSync(behind)).toBe(true)
+      const finished = await run('worktreeGc')
+      expect([finished.state, finished.errorMessage]).toEqual(['succeeded', null])
+      expect(existsSync(behind)).toBe(false)
+    },
+    90_000,
+  )
 
   test('a run whose statement failed is recorded with the words of the database, not with the statement', async () => {
     const { directory } = await home()

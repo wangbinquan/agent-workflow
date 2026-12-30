@@ -13,9 +13,11 @@
 
 import {
   ConfigPatchSchema,
+  ConfigSchema,
   resolveMemoryInjectionBudget,
   type Config,
 } from '@agent-workflow/shared'
+import { ValidationError } from '@/platform/errors/domainErrors'
 
 /** The read half of the configuration storage (system-operations' `ApplicationConfigurationPersistencePort` satisfies it). */
 export interface ConfigCommandReader {
@@ -43,19 +45,21 @@ function formatConfigurationRead(args: string[], cfg: Config): { output: string 
     return { output: JSON.stringify(cfg, null, 2) + '\n' }
   }
   const value = valueInUse(key, cfg)
-  if (value === undefined) {
+  // A setting that exists and that nobody has set reads as null; only a key that does not exist is an error.
+  if (value === undefined && !Object.hasOwn(ConfigPatchSchema.shape, key)) {
     throw new Error(`unknown config key: ${key}`)
   }
   return { output: formatValue(value) + '\n' }
 }
 
 /**
- * What a key stands at. The memory budget has numbers in use although a configuration that never set it does not hold
- * them, so those are what a reader gets.
+ * What a key stands at. The memory budget has five numbers in use, also where the configuration holds none of them or only
+ * the four that it had before there were repository groups: those five are what a reader gets.
  */
 function valueInUse(key: string, cfg: Config): unknown {
-  if (Object.hasOwn(cfg, key)) return (cfg as Record<string, unknown>)[key]
-  return key === 'memoryInjectionBudget' ? resolveMemoryInjectionBudget() : undefined
+  if (key === 'memoryInjectionBudget')
+    return resolveMemoryInjectionBudget(cfg.memoryInjectionBudget)
+  return Object.hasOwn(cfg, key) ? (cfg as Record<string, unknown>)[key] : undefined
 }
 
 export async function configSetCommand(
@@ -63,8 +67,22 @@ export async function configSetCommand(
   storage: ConfigCommandWriter,
 ): Promise<{ output: string }> {
   const { key, parsedValue } = parseConfigurationWrite(args)
-  const updated = await storage.applyPatch({ [key]: parsedValue })
-  return formatConfigurationWrite(key, updated)
+  try {
+    return formatConfigurationWrite(key, await storage.applyPatch({ [key]: parsedValue }))
+  } catch (error) {
+    throw withWhatIsWrong(error)
+  }
+}
+
+/** The page shows which field is wrong beside the field; on the command line it has to be in the sentence. */
+function withWhatIsWrong(error: unknown): unknown {
+  if (!(error instanceof ValidationError)) return error
+  const { issues } = (error.details ?? {}) as {
+    readonly issues?: readonly { readonly path: readonly PropertyKey[]; readonly message: string }[]
+  }
+  if (issues === undefined || issues.length === 0) return error
+  const wrong = issues.map(({ path, message }) => `${path.map(String).join('.')}: ${message}`)
+  return new Error(`${error.message}: ${wrong.join('; ')}`, { cause: error })
 }
 
 function parseConfigurationWrite(args: string[]): { key: string; parsedValue: unknown } {
@@ -77,7 +95,12 @@ function parseConfigurationWrite(args: string[]): { key: string; parsedValue: un
     throw new Error('usage: agent-workflow config set <key> <value>')
   }
   // The storage leaves out what it does not know, so without this a mistyped key would look saved.
-  if (!Object.hasOwn(ConfigPatchSchema.shape, key)) throw new Error(`unknown config key: ${key}`)
+  if (!Object.hasOwn(ConfigPatchSchema.shape, key))
+    throw new Error(
+      Object.hasOwn(ConfigSchema.shape, key)
+        ? `config key ${key} is kept by the program and cannot be set`
+        : `unknown config key: ${key}`,
+    )
   const parsedValue = parseValue(rawValue)
   return { key, parsedValue }
 }
@@ -97,5 +120,5 @@ function parseValue(raw: string): unknown {
 
 function formatValue(v: unknown): string {
   if (typeof v === 'string') return v
-  return JSON.stringify(v)
+  return JSON.stringify(v ?? null)
 }

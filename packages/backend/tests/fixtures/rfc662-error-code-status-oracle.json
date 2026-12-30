@@ -1173,7 +1173,7 @@
       "409": 2
     },
     "fusion-workspace-path-invalid": {
-      "422": 2
+      "422": 1
     },
     "git-identity-snapshot-invalid": {
       "409": 1
@@ -2521,10 +2521,10 @@
       "404": 3
     },
     "skill-file-path-conflict": {
-      "409": 1
+      "409": 2
     },
     "skill-file-path-invalid": {
-      "422": 1
+      "422": 3
     },
     "skill-identity-invalid": {
       "422": 1

@@ -1,5 +1,5 @@
 // RFC-370: transport-neutral provider normalization shared by direct and CS ingress.
-import type { CodeHostEventType } from '@agent-workflow/shared'
+import { cleanTextValues, type CodeHostEventType } from '@agent-workflow/shared'
 import type { HeaderBag, NormalizeResult } from './codeHostNormalization'
 
 function str(v: unknown): string | undefined {
@@ -208,7 +208,8 @@ export function githubNormalize(headers: HeaderBag, body: unknown): NormalizeRes
   if (eventName === 'ping') {
     return { ok: false, reason: 'unsupported-event', detail: 'ping acknowledged' }
   }
-  const root = rec(body)
+  // RFC-746: a page sends the texts of an event back whole when a task it started is started again, so they are cleaned here.
+  const root = rec(cleanTextValues(body))
   if (!root) return { ok: false, reason: 'parse-failed', detail: 'payload is not a JSON object' }
   const repository = parseRepository(root)
   if (!repository) {
@@ -226,7 +227,7 @@ export function githubNormalize(headers: HeaderBag, body: unknown): NormalizeRes
     ...repository,
     author: { username: sender.username, name: sender.name },
     authorId: sender.id,
-    raw: body,
+    raw: root,
   }
 
   if (eventName === 'push') {

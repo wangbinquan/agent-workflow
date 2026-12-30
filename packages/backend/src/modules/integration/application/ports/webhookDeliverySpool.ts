@@ -18,16 +18,17 @@ export interface SpooledWebhookDelivery {
 }
 
 export interface WebhookDeliverySpoolEntry {
-  /** Orders entries by arrival (a monotonic ULID); also the entry's file name. */
+  /** Orders entries by arrival (a monotonic ULID). */
   readonly id: string
+  /** The name an operator finds the entry's file by. */
+  readonly file: string
   readonly delivery: SpooledWebhookDelivery
 }
 
-/** An entry in `failed/`: nothing tries it again while it lies there. */
-export interface SetAsideWebhookDelivery {
-  readonly id: string
-  /** Which delivery it is; null when the file cannot be read as one. */
-  readonly delivery: Pick<SpooledWebhookDelivery, 'endpointId' | 'receivedAt'> | null
+/** Which entry it is, without what was delivered. */
+export interface SpooledWebhookName extends Pick<WebhookDeliverySpoolEntry, 'id' | 'file'> {
+  /** The endpoint the delivery came to; null when the file cannot be read as a delivery. */
+  readonly endpointId: string | null
 }
 
 export interface WebhookDeliverySpool {
@@ -51,8 +52,8 @@ export interface WebhookDeliverySpool {
    */
   quarantine(id: string): Promise<void>
   /**
-   * RFC-747: everything set aside and still there, in arrival order. An operator who moves a file one level up has it
-   * replayed again; one who deletes it is done with it.
+   * RFC-747: everything in `failed/`, in arrival order. Nothing tries it again while it lies there: an operator who moves
+   * a file one level up has it replayed again; one who deletes it is done with it.
    */
-  setAside(): Promise<readonly SetAsideWebhookDelivery[]>
+  setAside(): Promise<readonly SpooledWebhookName[]>
 }

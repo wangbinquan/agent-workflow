@@ -332,59 +332,73 @@ if (resolveTestProviders(process.env).includes('postgresql'))
     const feedback = contractTable('task_feedback')
     const oneFeedback = contractRow(feedback, 1, { body_md: OLD_TEXT })
 
-    test('a text that comes in after the scan ends the move, and its table and key are named', async () => {
-      const appHome = emptyFolder()
-      const source = sqliteSourceHome(appHome).$client
-      writeFileSync(databaseFileOf(appHome), source.serialize())
-      source.close()
-      const coordinator = moveCoordinator(appHome, {
-        env: await emptyTarget(),
-        // Work that was under way when the move began still writes its result.
-        freezeAndDrain: async () => {
-          const late = openDb({ path: databaseFileOf(appHome), journalMode: 'preserve' }).$client
-          insertAsItIs(late, feedback, oneFeedback)
-          late.close()
-        },
-      })
-
-      await expect(coordinator.start(START)).rejects.toMatchObject({
-        code: 'source-codec-text-nul',
-      })
-      expect(await coordinator.list()).toMatchObject([
-        {
-          phase: 'copying',
-          failure: {
-            category: 'source-codec',
-            detailCode: 'source-codec-text-nul',
-            retryable: false,
-            sourceText: { table: 'task_feedback', key: ['id-1'], columns: ['body_md'] },
+    // PostgreSQL answers differently for each: a text cannot hold the character itself, a column with a check refuses the
+    // escape of it, and a column that only a query reads as JSON takes it without a word.
+    const runs = contractTable('maintenance_runs')
+    const evaluations = contractTable('workflow_evaluations')
+    const ESCAPED = '{"text":"a\\u0000b"}'
+    const oneEvaluation = contractRow(evaluations, 1, { snapshot_json: ESCAPED })
+    for (const { table, row, column } of [
+      { table: feedback, row: oneFeedback, column: 'body_md' },
+      { table: runs, row: contractRow(runs, 1, { payload_json: ESCAPED }), column: 'payload_json' },
+      { table: evaluations, row: oneEvaluation, column: 'snapshot_json' },
+    ])
+      test(`a text that comes in after the scan ends the move, and its table and key are named: ${table.id}.${column}`, async () => {
+        const appHome = emptyFolder()
+        const source = sqliteSourceHome(appHome).$client
+        writeFileSync(databaseFileOf(appHome), source.serialize())
+        source.close()
+        const coordinator = moveCoordinator(appHome, {
+          env: await emptyTarget(),
+          // Work that was under way when the move began still writes its result.
+          freezeAndDrain: async () => {
+            const late = openDb({ path: databaseFileOf(appHome), journalMode: 'preserve' }).$client
+            insertAsItIs(late, table, row)
+            late.close()
           },
-        },
-      ])
-    })
+        })
 
-    test('a restore of a backup with such a text names its table and key as well', async () => {
-      const source = emptyFolder()
-      const db = sqliteSourceHome(source)
-      insertAsItIs(db.$client, feedback, oneFeedback)
-      const backup = await createBackup({ contract: CONTRACT, db, appHome: source })
-      db.$client.close()
-
-      const restored = coldRestoreForTest(backup.path, {
-        appHome: emptyFolder(),
-        databaseConfig: TARGET,
-        env: await emptyTarget(),
-        noSafetyBackup: true,
-      })
-      await expect(restored).rejects.toMatchObject({
-        code: 'restore-operation-incomplete',
-        details: {
-          failure: {
-            code: 'source-codec-text-nul',
-            message:
-              'task_feedback, key id-1: body_md holds a character that PostgreSQL cannot store (usually NUL, U+0000)',
+        await expect(coordinator.start(START)).rejects.toMatchObject({
+          code: 'source-codec-text-nul',
+        })
+        expect(await coordinator.list()).toMatchObject([
+          {
+            phase: 'copying',
+            failure: {
+              category: 'source-codec',
+              detailCode: 'source-codec-text-nul',
+              retryable: false,
+              sourceText: { table: table.id, key: ['id-1'], columns: [column] },
+            },
           },
-        },
+        ])
       })
-    })
+
+    for (const { table, row, column } of [
+      { table: feedback, row: oneFeedback, column: 'body_md' },
+      { table: evaluations, row: oneEvaluation, column: 'snapshot_json' },
+    ])
+      test(`a restore of a backup with such a text names its table and key as well: ${table.id}.${column}`, async () => {
+        const source = emptyFolder()
+        const db = sqliteSourceHome(source)
+        insertAsItIs(db.$client, table, row)
+        const backup = await createBackup({ contract: CONTRACT, db, appHome: source })
+        db.$client.close()
+
+        const restored = coldRestoreForTest(backup.path, {
+          appHome: emptyFolder(),
+          databaseConfig: TARGET,
+          env: await emptyTarget(),
+          noSafetyBackup: true,
+        })
+        await expect(restored).rejects.toMatchObject({
+          code: 'restore-operation-incomplete',
+          details: {
+            failure: {
+              code: 'source-codec-text-nul',
+              message: `${table.id}, key id-1: ${column} holds a character that PostgreSQL cannot store (usually NUL, U+0000)`,
+            },
+          },
+        })
+      })
   })

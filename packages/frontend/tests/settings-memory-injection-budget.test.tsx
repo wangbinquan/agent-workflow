@@ -128,12 +128,12 @@ describe('the card "Memory given to agent runs"', () => {
     const text = (key: 'Title' | 'Hint') => i18n.t(`settings.systemAgents.memoryInjection${key}`)
     expect(text('Title')).toBe('每次运行给代理的记忆')
     expect(text('Hint')).toBe(
-      '按范围、从最新的开始放。按“字符数 ÷ 4”估算，中文实际占用更多。0 = 不放。所有范围合计最多 64 KB（Windows 上最多 24,000 个字符），按代理、工作流、仓库、仓库组、全局的次序放，放满为止。从下一次代理运行开始生效。',
+      '每个范围最多放这么多 token，从最新的开始放；放不下的那一条和比它更早的都不放。按“字符数 ÷ 4”估算，中文实际占用更多。0 = 不放。所有范围合计最多 64 KB（Windows 上最多 24,000 个字符），按代理、工作流、仓库、仓库组、全局的次序放，放满为止。从下一次代理运行开始生效。',
     )
     await i18n.changeLanguage('en-US')
     expect(text('Title')).toBe('Memory given to agent runs')
     expect(text('Hint')).toBe(
-      'Per scope, newest first. Estimated as characters ÷ 4; Chinese text really uses more. 0 = none. All scopes together: at most 64 KB (24,000 characters on Windows), filled in the order agent, workflow, repository, repository group, global. Applies from the next agent run.',
+      'The most tokens of each scope, newest memories first; the first one that does not fit and all older ones are left out. Estimated as characters ÷ 4; Chinese text really uses more. 0 = none. All scopes together: at most 64 KB (24,000 characters on Windows), filled in the order agent, workflow, repository, repository group, global. Applies from the next agent run.',
     )
   })
 })

@@ -178,10 +178,13 @@ export function createMissionDriveCoalescer(
  * RFC-714 (implementation gate) — a pass over many missions (the wake sweep, recovery) that one mission's failure does not
  * end: before, a mission whose drive threw on every tick ended every pass at that mission, and the missions after it were
  * never swept again. `each` runs one mission's work and keeps its failure; `settle` throws them together once the pass is
- * over — the `development-wake` handle logs it, and its next tick tries those missions again.
+ * over — the `development-wake` handle logs it. RFC-747: a mission woken by its own due wake is tried again at the next
+ * tick, because only a drive that went through uses the wake up.
  */
 export function createMissionPassFailures(pass: string): {
   each<T>(missionId: string, work: () => Promise<T>): Promise<T | undefined>
+  /** This mission failed earlier in the pass. */
+  has(missionId: string): boolean
   settle(): void
 } {
   const failures: Array<{ readonly missionId: string; readonly error: unknown }> = []
@@ -194,6 +197,7 @@ export function createMissionPassFailures(pass: string): {
         return undefined
       }
     },
+    has: (missionId) => failures.some((failure) => failure.missionId === missionId),
     settle() {
       if (failures.length === 0) return
       // RFC-747: a failed query names its statement; what an administrator needs is what the database said.

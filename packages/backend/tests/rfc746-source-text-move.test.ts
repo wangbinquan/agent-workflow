@@ -12,6 +12,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { StartDatabaseMigrationInput } from '@agent-workflow/shared'
 
+import { DATABASE_MIGRATION_TEXT_REPLACEMENTS_FILE } from '@/modules/system-operations/infrastructure/fileDatabaseMigrationArtifactStore'
+
 import { contractRow, contractTable, insertAsItIs } from './helpers/contractRows'
 import { databaseFileOf, moveCoordinator, movesOf } from './helpers/moveCoordinator'
 import { createTestDb } from './helpers/testDatabase'
@@ -56,6 +58,8 @@ async function installation(rows: readonly Row[]) {
     coordinator: moveCoordinator(root),
     /** What stands on the disk of any move that was begun. */
     begun: () => (existsSync(moves) ? readdirSync(moves) : []),
+    forgetTheRows: (operationId: string) =>
+      rmSync(join(moves, operationId, DATABASE_MIGRATION_TEXT_REPLACEMENTS_FILE)),
   }
 }
 
@@ -69,7 +73,12 @@ describe('RFC-746 the start of a move and the texts PostgreSQL cannot store', ()
     await expect(coordinator.start(START)).rejects.toMatchObject({
       category: 'conflict',
       code: 'database-migration-source-text',
-      message: expect.stringContaining('`db migrate --replace-nul`'),
+      // Both commands run as they stand here.
+      message:
+        '1 row(s) hold a character that PostgreSQL cannot store (usually NUL, U+0000); the move has not started. ' +
+        `\`agent-workflow db preflight --to postgresql --url-env ${START.target.urlEnv}\` lists them. Change them on ` +
+        'their page first, or have the character replaced in the copy ' +
+        `(\`agent-workflow db migrate --to postgresql --url-env ${START.target.urlEnv} --auto --replace-nul\`).`,
       details: {
         count: 1,
         fixedRowCount: 0,
@@ -109,7 +118,7 @@ describe('RFC-746 the start of a move and the texts PostgreSQL cannot store', ()
   test('with the choice the move begins, and all its rows are written down before one is copied', async () => {
     const { coordinator } = await installation([
       REPLACEABLE,
-      ['workflow_evaluations', { status: 'a\0b', snapshot_json: '{"text":"\\ud83d"}' }],
+      ['maintenance_runs', { error_message: 'a\0b', payload_json: '{"text":"\\ud83d"}' }],
     ])
 
     await expect(coordinator.start({ ...START, replaceNul: true })).rejects.toMatchObject(
@@ -129,9 +138,39 @@ describe('RFC-746 the start of a move and the texts PostgreSQL cannot store', ()
       operationId,
       rows: [
         { table: 'task_feedback', key: ['id-1'], columns: ['body_md'] },
-        { table: 'workflow_evaluations', key: ['id-2'], columns: ['status', 'snapshot_json'] },
+        { table: 'maintenance_runs', key: ['id-2'], columns: ['payload_json', 'error_message'] },
       ],
     })
+  })
+
+  // The program ended after the operation was made and before its rows were: what stands on the disk then is an operation
+  // that knows nothing of them. The copy would come upon the first one with the target half filled.
+  test('a move that ended before its rows were written down looks for them again when it is resumed', async () => {
+    const { coordinator, forgetTheRows } = await installation([REPLACEABLE])
+    await expect(coordinator.start({ ...START, replaceNul: true })).rejects.toMatchObject(
+      PAST_THE_QUESTION,
+    )
+    const [operation] = await coordinator.list()
+    const { operationId } = operation!
+
+    // With its rows it goes on: nobody is asked a second time.
+    await expect(coordinator.resume({ operationId })).rejects.toMatchObject(PAST_THE_QUESTION)
+
+    forgetTheRows(operationId)
+    await expect(coordinator.resume({ operationId })).rejects.toMatchObject({
+      code: 'database-migration-source-text',
+      details: { count: 1, fixedRowCount: 0 },
+    })
+  })
+
+  test('a move of a database without such a text is resumed as before', async () => {
+    const { coordinator } = await installation([['task_feedback', { body_md: 'a' }]])
+    await expect(coordinator.start(START)).rejects.toMatchObject(PAST_THE_QUESTION)
+    const [operation] = await coordinator.list()
+
+    await expect(coordinator.resume({ operationId: operation!.operationId })).rejects.toMatchObject(
+      PAST_THE_QUESTION,
+    )
   })
 
   test('a database without such a text is not asked about: the choice changes nothing, and no list is written', async () => {

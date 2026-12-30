@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import {
+  CreateAgentSchema,
   INTENT_CHANGESET_SCHEMA_VERSION,
   type ResourceBundle,
   type SkillZipDecision,
@@ -21,8 +22,10 @@ import { eq } from 'drizzle-orm'
 import { unzipSync, zipSync } from 'fflate'
 import { ulid } from 'ulid'
 
+import { projectIntentSessionDetail } from '@/modules/intent/application/sessionDetail'
 import { composeIntentApplyOperations } from '@/modules/intent/composition/apply'
 import { composeCrewStationIntentArtifacts } from '@/modules/intent/composition/crewstationArtifacts'
+import { composeIntentPersistence } from '@/modules/intent/composition/persistence'
 import {
   proposedSkillTree,
   type FusionTreeFile,
@@ -30,10 +33,13 @@ import {
 import type { ResourcePackageSkillArtifactOwner } from '@/modules/resource-catalog/application/package/artifactOwners'
 import { parseResourcePackage } from '@/modules/resource-catalog/application/package/parse'
 import { collectPackageRequirements } from '@/modules/resource-catalog/application/package/requirements'
+import { readPackageSkillTree } from '@/modules/resource-catalog/application/package/skillTree'
 import type { SkillContentBinding } from '@/modules/resource-catalog/application/ports/skillContentBinding'
+import { composeIntentContextResourceAuthorizationFactory } from '@/modules/resource-catalog/composition/intentContextAuthorization'
 import { createDatabaseSkillArtifactOwners } from '@/modules/resource-catalog/infrastructure/crewstation/skillArtifacts'
 import { createFileSkillContentBinding } from '@/modules/resource-catalog/infrastructure/local/fileSkillContentBinding'
 import { createDatabaseSkillContent } from '@/modules/resource-catalog/infrastructure/skills/databaseSkillContent'
+import { createRuntimeProfileRows } from '@/modules/runtime-management/composition/runtimeProfileRows'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { DomainError } from '@/platform/errors/domainErrors'
@@ -44,7 +50,10 @@ import { insertOne } from '@/platform/persistence/singleInsert'
 import { ARCHIVE_MADE_BY_TAR } from './helpers/archiveMadeByTar'
 import { buildActor } from './helpers/auth/actor'
 import { describeEachProvider } from './helpers/eachProvider'
+import { createAgentExecutionQueries } from './helpers/executionResourceQueries'
 import { composeStandaloneIntentApply } from './helpers/intentApply'
+import { intentResourceCatalogBinding } from './helpers/intentResourceCatalogBinding'
+import { createAgent } from './helpers/model/resourceWrites'
 import { AuthorityClaimRegistry } from './helpers/operationContext'
 import { commitResourcePackageForTest } from './helpers/resourcePackageApply'
 import { buildPackagePreview, exportResourcePackage } from './helpers/resourcePackageProvider'
@@ -156,9 +165,10 @@ describe('a package with a file that cannot be stored', () => {
       `skill 'packed': skill file path ".//." is not allowed: it names no file`,
     ],
     [
+      // Every text of a package is looked at for this one, before the names are judged (design D2).
       'U+0000',
       [{ path: 'a\u0000.md' }],
-      `skill 'packed': skill file path "a\\u0000.md" is not allowed: it must not contain the character U+0000`,
+      `bundle.json: field 'ops.0.payload.files.0.path' contains the NUL character (U+0000), which text cannot hold: "a\u2400.md"`,
     ],
     [
       'two names that differ only in case',
@@ -294,6 +304,36 @@ describe('what an agent leaves in the workspace of a fusion', () => {
   })
 })
 
+describe('what a package takes of a skill', () => {
+  const treeOf = (files: FilesByName) =>
+    readPackageSkillTree(
+      { get: async (id) => ({ id, name: 'named' }) as never },
+      {
+        readTree: async () =>
+          Object.entries(files).map(([path, text]) => ({ path, bytes: utf8(text) })),
+      },
+      'the-skill',
+    )
+
+  // A disk that ignores case may have it as `skill.md`. The package had an empty body then, and no import took it.
+  test('the main file as the disk spells it, and SKILL.md where both are there', async () => {
+    const alone = await treeOf({ 'skill.md': main('named'), 'a.md': 'a' })
+    expect(alone.bodyMd).toBe('body of named')
+    expect(alone.files.map(({ path }) => path)).toEqual(['a.md'])
+    const both = await treeOf({ 'skill.md': 'another file', 'SKILL.md': main('named') })
+    expect(both.bodyMd).toBe('body of named')
+    expect(both.files.map(({ path }) => path)).toEqual(['skill.md'])
+  })
+
+  test('a name that would lead out of the skill in the archive is refused by name', async () => {
+    expect(await answer(treeOf({ 'SKILL.md': main('named'), 'a\\..\\b.md': 'b' }))).toEqual({
+      code: 'skill-file-path-invalid',
+      category: 'validation',
+      details: { skill: 'named', path: 'a\\..\\b.md', reason: 'parent' },
+    })
+  })
+})
+
 // ---------------------------------------------------------------- into a skill
 
 /** What a hosted deployment writes the skills of a draft with. No draft here has a plugin. */
@@ -331,17 +371,23 @@ describeEachProvider('RFC-746 files brought into a skill', (harness) => {
     readonly packages: () => { readonly skillArtifacts?: ResourcePackageSkillArtifactOwner }
     readonly drafts: () => Partial<ReturnType<typeof hostedDraftArtifacts>>
   }
+  const diskContent = () => createFileSkillContentBinding(harness.db, home)
   const STANDALONE: Deployment = {
     store: 'disk',
-    content: () => createFileSkillContentBinding(harness.db, home),
+    content: diskContent,
     packages: () => ({}),
     drafts: () => ({}),
   }
+  const rowContent = () => createDatabaseSkillContent({ db: harness.db })
+  const rowPackages = () => ({
+    skillArtifacts: createDatabaseSkillArtifactOwners(harness.db).packages,
+  })
+  const rowDrafts = () => hostedDraftArtifacts(harness.db)
   const HOSTED: Deployment = {
     store: 'rows',
-    content: () => createDatabaseSkillContent({ db: harness.db }),
-    packages: () => ({ skillArtifacts: createDatabaseSkillArtifactOwners(harness.db).packages }),
-    drafts: () => hostedDraftArtifacts(harness.db),
+    content: rowContent,
+    packages: rowPackages,
+    drafts: rowDrafts,
   }
   const DEPLOYMENTS = { 'a standalone deployment': STANDALONE, 'a hosted deployment': HOSTED }
 
@@ -368,8 +414,20 @@ describeEachProvider('RFC-746 files brought into a skill', (harness) => {
     return receipt.applied[0]!.resourceId
   }
 
-  /** An agent's draft that changes the skill `named`, applied by its owner. */
-  async function applyDraft(deployment: Deployment, id: string, files: FilesByName) {
+  /** The skill, or an agent that uses it, as a package. */
+  const exported = async (
+    { content }: Deployment,
+    root: { readonly type: 'skill' | 'agent'; readonly id: string },
+  ) =>
+    (
+      await exportResourcePackage(harness.db, actor, root, {
+        appHome: home,
+        skillPackageContent: content().packageContent,
+      })
+    ).zip
+
+  /** An agent's draft that changes the skill `named`, as it lies there when its owner opens the session. */
+  async function storedDraft(deployment: Deployment, id: string, files: FilesByName) {
     const { db } = harness
     const { token } = await readSkillContent(db, deployment.content(), id)
     const changesetJson = JSON.stringify({
@@ -423,6 +481,12 @@ describeEachProvider('RFC-746 files brought into a skill', (harness) => {
       .update(intentSessions)
       .set({ currentDraftId: draftId, contextManifestJson: JSON.stringify(manifest) })
       .where(eq(intentSessions.id, sessionId))
+    return { sessionId, draftHash }
+  }
+
+  async function applyDraft(deployment: Deployment, id: string, files: FilesByName) {
+    const { db } = harness
+    const { sessionId, draftHash } = await storedDraft(deployment, id, files)
     return composeIntentApplyOperations({
       db,
       ...composeStandaloneIntentApply({ db, appHome: home, ...deployment.drafts() }),
@@ -577,19 +641,14 @@ describeEachProvider('RFC-746 files brought into a skill', (harness) => {
     test(`${where}: a skill with old names is exported; the import says which of them it does not take`, async () => {
       const { db } = harness
       const content = deployment.content()
-      const exported = async (name: string, files: FilesByName) => {
-        const id = await plantSkill(db, content, name, files, OWNER)
-        const { zip: archive } = await exportResourcePackage(
-          db,
-          actor,
-          { type: 'skill', id },
-          { appHome: home, skillPackageContent: content.packageContent },
-        )
-        return archive
-      }
+      const exportedNew = async (name: string, files: FilesByName) =>
+        exported(deployment, {
+          type: 'skill',
+          id: await plantSkill(db, content, name, files, OWNER),
+        })
 
       const old = oldNamesIn(deployment.store)
-      const texts = Object.values(unzipSync(await exported('everything', old))).map((bytes) =>
+      const texts = Object.values(unzipSync(await exportedNew('everything', old))).map((bytes) =>
         new TextDecoder().decode(bytes),
       )
       expect(texts).toEqual(expect.arrayContaining(Object.values(old)))
@@ -602,22 +661,101 @@ describeEachProvider('RFC-746 files brought into a skill', (harness) => {
       ]
       for (const [index, names] of refused.entries()) {
         const files = Object.fromEntries(names.map((name) => [name, name]))
-        const refusal = await parseResourcePackage(await exported(`refused-${index}`, files)).catch(
-          (error: unknown) => error,
-        )
+        const refusal = await parseResourcePackage(
+          await exportedNew(`refused-${index}`, files),
+        ).catch((error: unknown) => error)
         expect([names, refusal]).toMatchObject([names, { code: 'package-invalid' }])
         for (const name of names)
           expect((refusal as DomainError).message).toContain(`"${name.slice(0, 160)}`)
       }
 
       // A backslash is no obstacle: here too it becomes the slash it stood for.
-      const archive = await exported('backslash', { 'a\\b.md': 'backslash' })
+      const archive = await exportedNew('backslash', { 'a\\b.md': 'backslash' })
       const id = await importPackage(deployment, archive, { action: 'new', finalName: 'copied' })
       expect(await skillFilesOf(db, content, id).contents()).toMatchObject({
         'a/b.md': 'backslash',
       })
     }, 60_000)
+
+    // An archive writes both names as `a/b.md`. The export used to end in a 500 that named nothing, for the skill and for
+    // every agent that uses it, and the skill's own package was enough to get there.
+    test(`${where}: two files that a package would give one name are told by name, until one of them is deleted`, async () => {
+      const { db } = harness
+      const skill = await planted(deployment, { 'a\\b.md': 'backslash' })
+      const agent = await createAgent(
+        db,
+        CreateAgentSchema.parse({
+          name: 'uses-it',
+          skills: [{ kind: 'managed', skillId: skill.id }],
+        }),
+        { ownerUserId: OWNER },
+      )
+      const roots = [
+        { type: 'skill', id: skill.id },
+        { type: 'agent', id: agent.id },
+      ] as const
+      const archive = await exported(deployment, roots[0])
+      await importPackage(deployment, archive, { action: 'overwrite', targetId: skill.id })
+      expect(await skill.names()).toEqual(['SKILL.md', 'a/b.md', 'a\\b.md'])
+
+      for (const root of roots)
+        expect([root.type, await answer(exported(deployment, root))]).toEqual([
+          root.type,
+          {
+            code: 'skill-file-path-conflict',
+            category: 'conflict',
+            details: { skill: NAME, path: 'a\\b.md', existing: 'a/b.md', kind: 'package' },
+          },
+        ])
+      expect(await skill.remove('a\\b.md')).toBe('a\\b.md')
+      for (const root of roots)
+        expect(Object.keys(unzipSync(await exported(deployment, root)))).toContain(
+          `skills/skill-${NAME}/files/a/b.md`,
+        )
+    }, 60_000)
   }
+
+  // The package refers to a file by its path with the folder of the skill in front, and both had one limit.
+  test('the longest path the rule takes goes through a package, whatever the skill is called', async () => {
+    const longest = [...Array.from({ length: 4 }, () => 'n'.repeat(204)), 'n'.repeat(204)].join('/')
+    expect(longest).toHaveLength(1024)
+    const name = 's'.repeat(64)
+    const id = await plantSkill(harness.db, rowContent(), name, { [longest]: 'far down' }, OWNER)
+    const archive = await exported(HOSTED, { type: 'skill', id })
+    const copy = await importPackage(HOSTED, archive, { action: 'new', finalName: 'copied' })
+    expect(await skillFilesOf(harness.db, rowContent(), copy).contents()).toMatchObject({
+      [longest]: 'far down',
+    })
+  }, 30_000)
+
+  // It was shown as a draft without content that could be applied, and applying it was refused.
+  test('a draft of an older release that the rule refuses says why as soon as it is opened', async () => {
+    const { db } = harness
+    const skill = await planted(STANDALONE, { 'notes.md': 'n' })
+    const { sessionId } = await storedDraft(STANDALONE, skill.id, {
+      'Docs/a.md': 'a',
+      'docs/b.md': 'b',
+    })
+    const { currentDraft, session } = await projectIntentSessionDetail(
+      composeIntentPersistence({
+        createRuntimeRows: createRuntimeProfileRows,
+        db,
+        createAgentExecutionQueries,
+        contextAuthorization: composeIntentContextResourceAuthorizationFactory(),
+      }),
+      actor,
+      sessionId,
+      intentResourceCatalogBinding(db, actor),
+    )
+    const [error, ...others] = currentDraft!.validation.errors
+    expect(others).toEqual([])
+    expect(error).toContain('skill file "docs/b.md" clashes with "Docs"')
+    expect(session.journey).toMatchObject({ reason: 'draft-invalid' })
+    const applied = await answer(
+      applyDraft(STANDALONE, skill.id, { 'Docs/a.md': 'a', 'docs/b.md': 'b' }),
+    )
+    expect(applied).toMatchObject({ code: 'intent-changeset-invalid' })
+  }, 30_000)
 
   // A disk cannot hold a file and a folder of one name, so nothing else can be written there. This is the way out
   // where a skill has several such pairs.

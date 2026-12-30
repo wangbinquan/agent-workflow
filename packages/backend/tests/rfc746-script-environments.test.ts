@@ -9,6 +9,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import {
   chmodSync,
   closeSync,
+  cpSync,
   mkdirSync,
   openSync,
   readdirSync,
@@ -27,6 +28,7 @@ import type {
   ScriptEnvironmentDirectory,
   ScriptEnvironmentFiles,
 } from '@/modules/task-execution/application/ports/scriptEnvironments'
+import { ScriptDepsInstallError } from '@/modules/task-execution/application/ports/taskScriptRunFamily'
 import {
   expiredDirectoryName,
   installationDirectoryName,
@@ -100,8 +102,13 @@ describe('what is deleted and what stays', () => {
     home.setLastUsed(hash, now - 7 * DAY_MS - HOUR_MS)
     home.setLastUsed(hashOf('a'), now - 7 * DAY_MS + HOUR_MS)
     home.setLastUsed(hashOf('b'), now)
-    expect(await cleanup(home).run({ ttlDays: 7, now })).toBe(1)
+    // Those of Node scripts lie beside them, and go the same way.
+    const forNode = join(home.appHome, 'script-envs', 'node')
+    cpSync(home.path(hash), join(forNode, hash), { recursive: true })
+    cpSync(home.path(hashOf('b')), join(forNode, hashOf('b')), { recursive: true })
+    expect(await cleanup(home).run({ ttlDays: 7, now })).toBe(2)
     expect(home.entries()).toEqual([hashOf('a'), hashOf('b')].sort())
+    expect(readdirSync(forNode)).toEqual([hashOf('b')])
     // The days are the ones of the settings, not a fixed number.
     expect(await cleanup(home).run({ ttlDays: 6, now })).toBe(1)
     expect(home.entries()).toEqual([hashOf('b')])
@@ -174,6 +181,33 @@ describe('what is deleted and what stays', () => {
     home.copy(hash, leftover)
     expect(await cleanup(home, { inUse: [hash] }).run()).toBe(1)
     expect(home.entries()).toEqual([hash])
+  })
+
+  test('what an earlier cleanup could not delete comes last, whatever the order on the disk', async () => {
+    const home = newHome()
+    const { hash } = await home.use(PACKAGES)
+    const now = Date.now()
+    const first = expiredDirectoryName(hashOf('0'), 'left')
+    for (const name of [first, hashOf('1'), hashOf('f')]) home.copy(hash, name)
+    for (const name of [hashOf('1'), hashOf('f')]) home.setLastUsed(name, now - 90 * DAY_MS)
+    const deleted: string[] = []
+    const watched = (real: ScriptEnvironmentDirectory): ScriptEnvironmentDirectory => ({
+      ...real,
+      async rename(name) {
+        const renamed = await real.rename(name)
+        return renamed === null ? null : watched(renamed)
+      },
+      async remove() {
+        deleted.push(real.name)
+        await real.remove()
+      },
+    })
+    const files = (real: ScriptEnvironmentFiles): ScriptEnvironmentFiles => ({
+      list: async () =>
+        (await real.list()).map(watched).sort((left, right) => (left.name < right.name ? -1 : 1)),
+    })
+    expect(await cleanup(home, { files }).run({ now })).toBe(3)
+    expect(deleted.at(-1)).toBe(first)
   })
 
   test('nothing else in there is touched', async () => {
@@ -432,9 +466,11 @@ describe('a run comes while its environment is being cleaned up', () => {
           // The second one comes a moment later and does not: it installs, and ends only after the directory is back.
           else if (step === 'record' && home.entries().some((name) => name.includes('.expired-'))) {
             const installing = Promise.withResolvers<void>()
-            second ??= home.use(PACKAGES, async () => {
-              installing.resolve()
-              await putBack.promise
+            second ??= home.use(PACKAGES, {
+              onLine: async () => {
+                installing.resolve()
+                await putBack.promise
+              },
             })
             await installing.promise
           }
@@ -455,13 +491,95 @@ describe('a run comes while its environment is being cleaned up', () => {
     rmSync(join(home.path(hash), 'manifest.json'))
     home.setLastChanged(hash, Date.now() - 2 * DAY_MS)
     const removed: number[] = []
-    const environment = await home.use(PACKAGES, async () => {
-      removed.push(await cleanup(home).run())
+    const environment = await home.use(PACKAGES, {
+      onLine: async () => {
+        removed.push(await cleanup(home).run())
+      },
     })
     // The broken one, and not the installation that is under way.
     expect(removed).toEqual([1])
     expect(home.isWhole(environment)).toBe(true)
     expect(home.entries()).toEqual([hash])
+  })
+})
+
+test('an environment taken away between the look at its record and the note that it is used is installed again', async () => {
+  const home = newHome()
+  const first = await home.use(PACKAGES)
+  const record = join(first.rootDir, 'manifest.json')
+  const text = readFileSync(record, 'utf8')
+  // The record is a pipe: who reads it waits until the cleanup, played by the shell, has given the directory another name.
+  rmSync(record)
+  expect(Bun.spawnSync(['mkfifo', record]).exitCode).toBe(0)
+  const cleanup = Bun.spawn([
+    'sh',
+    '-c',
+    'exec 3>"$1"; printf "%s" "$2" >&3; mv "$3" "$3.expired-1"; exec 3>&-',
+    'sh',
+    record,
+    text,
+    first.rootDir,
+  ])
+  const given = await home.use(PACKAGES)
+  expect(await cleanup.exited).toBe(0)
+  expect(home.isWhole(given)).toBe(true)
+  expect(home.installations()).toBe(2)
+})
+
+describe('runs of two tasks that need the same packages at the same time', () => {
+  const outcome = (run: Promise<ScriptDepsEnv>) =>
+    run.then(
+      () => 'installed' as const,
+      (error: unknown) => error,
+    )
+  /** Until the first installation is under way, and every run that came with it waits for it. */
+  const underWay = async (home: ScriptEnvironmentHome) => {
+    while (home.installations() === 0) await Bun.sleep(5)
+  }
+
+  test('the one that installs is stopped: the others install the packages themselves, once for all of them', async () => {
+    const home = newHome()
+    const { letGo } = home.hold()
+    const stop = new AbortController()
+    const first = outcome(home.use(PACKAGES, { signal: stop.signal }))
+    const others = [home.use(PACKAGES), home.use(PACKAGES)]
+    await underWay(home)
+    stop.abort()
+    expect(await first).toMatchObject({ name: 'ScriptDepsInstallError' })
+    letGo()
+    for (const given of await Promise.all(others)) expect(home.isWhole(given)).toBe(true)
+    expect(home.installations()).toBe(2)
+  })
+
+  test('one that was stopped itself does not begin an installation', async () => {
+    const home = newHome()
+    const { letGo } = home.hold()
+    const stop = new AbortController()
+    const both = [0, 1].map(() => outcome(home.use(PACKAGES, { signal: stop.signal })))
+    await underWay(home)
+    stop.abort()
+    const [first, second] = await Promise.all(both)
+    expect((first as ScriptDepsInstallError).message).toBe(
+      'dependency install stopped with its run',
+    )
+    // The answer of the installation it waited for. One of its own would be started only to be stopped again.
+    expect(second).toBe(first)
+    letGo()
+    expect(home.installations()).toBe(1)
+  })
+
+  test('packages that cannot be installed fail every one of them, with the reason and after one attempt', async () => {
+    const home = newHome()
+    writeFileSync(
+      home.interpreter,
+      `#!/bin/sh\necho x >> "${join(home.appHome, 'installations.log')}"\necho "ERROR: no such package" >&2\nexit 1\n`,
+    )
+    const errors = await Promise.all([0, 1].map(() => outcome(home.use(PACKAGES))))
+    for (const error of errors as ScriptDepsInstallError[]) {
+      expect(error).toBeInstanceOf(ScriptDepsInstallError)
+      expect(error.detail).toContain('ERROR: no such package')
+    }
+    expect(home.installations()).toBe(1)
   })
 })
 
@@ -571,7 +689,7 @@ describe('an environment whose record is gone or damaged', () => {
     if (typeof process.getuid === 'function' && process.getuid() === 0) return
     const home = newHome()
     const root = join(home.appHome, 'script-envs', 'python')
-    const installing = home.use(PACKAGES, async () => chmodSync(root, 0o555))
+    const installing = home.use(PACKAGES, { onLine: async () => chmodSync(root, 0o555) })
     try {
       await expect(installing).rejects.toMatchObject({
         name: 'ScriptDepsInstallError',

@@ -594,8 +594,9 @@ describeEachProvider('RFC-359 W25 review decision providers', (harness) => {
         })
         .from(collaborationGateOperations)
         .where(eq(collaborationGateOperations.taskId, h.taskId))
-      expect(operations.filter((operation) => operation.operationKind !== 'open')).toHaveLength(1)
-      expect(operations.every((operation) => operation.state === 'committed')).toBe(true)
+      expect(operations.filter(({ operationKind }) => operationKind === 'decide')).toEqual([
+        { operationKind: 'decide', state: 'completed' },
+      ])
     })
 
     test('A5 iterate with no comments: decisionReason gracefully nonempty (or empty string)', async () => {

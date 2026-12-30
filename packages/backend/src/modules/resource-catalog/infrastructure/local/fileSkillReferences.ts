@@ -112,8 +112,10 @@ export async function readFileSkillReference(
     for (const entry of readdirSync(join(root, directory), { withFileTypes: true })) {
       const path = directory ? `${directory}/${entry.name}` : entry.name
       if (entry.isDirectory()) {
-        nodes.push({ path, type: 'dir' })
+        const before = nodes.length
         walk(path)
+        // As in rows, a folder is there as long as a file lies below it. Deleting used to leave empty ones behind.
+        if (nodes.length > before) nodes.splice(before, 0, { path, type: 'dir' })
       } else if (entry.isFile()) {
         const stat = statSync(join(root, path))
         nodes.push({ path, type: 'file', size: stat.size, modifiedAt: Math.floor(stat.mtimeMs) })

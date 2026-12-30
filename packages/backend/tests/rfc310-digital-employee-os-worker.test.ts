@@ -121,9 +121,15 @@ describe('RFC-310 durable Digital Employee OS worker', () => {
       {
         log,
         // RFC-739: what a deployment's platform delivered is observed first, once per cycle, in the sources' order.
+        // RFC-747: what a source could not take in is told to the round, and what waits for its next try comes back.
         sources: ['first', 'second'].map((name) => ({
-          drain: async () => void calls.push(`source:${name}`),
+          async drain(notReceived) {
+            calls.push(`source:${name}`)
+            notReceived(`bad event of ${name}`, 'the reason')
+            return { open: [`waiting event of ${name}`] }
+          },
         })),
+        notReceived: (event, error) => void calls.push(`${event}: ${String(error)}`),
         worker: {
           async runOneDueObserver() {
             calls.push(`observer:${cycle}`)
@@ -142,7 +148,9 @@ describe('RFC-310 durable Digital Employee OS worker', () => {
 
     expect(calls).toEqual([
       'source:first',
+      'bad event of first: the reason',
       'source:second',
+      'bad event of second: the reason',
       'observer:0',
       'notification:0',
       'observer:1',
@@ -154,11 +162,13 @@ describe('RFC-310 durable Digital Employee OS worker', () => {
       observerRuns: 1,
       notificationDeliveries: 1,
       madeProgress: true,
+      open: ['waiting event of first', 'waiting event of second'],
     })
   })
 
   test('a source that fails ends the event cycle before its steps; a used-up budget is said by the cycle', async () => {
     const { said, log } = warnings()
+    const notReceived = () => undefined
     let steps = 0
     const worker = {
       runOneDueObserver: async () => {
@@ -170,6 +180,7 @@ describe('RFC-310 durable Digital Employee OS worker', () => {
     await expect(
       runEventCenterCycle({
         log,
+        notReceived,
         sources: [
           {
             drain: async () => {
@@ -182,7 +193,7 @@ describe('RFC-310 durable Digital Employee OS worker', () => {
     ).rejects.toThrow('the inbox cannot be read')
     expect({ steps, said }).toEqual({ steps: 0, said: [] })
 
-    await runEventCenterCycle({ log, sources: [], worker }, 2)
+    await runEventCenterCycle({ log, notReceived, sources: [], worker }, 2)
     expect({ steps, said }).toEqual({
       steps: 2,
       said: [

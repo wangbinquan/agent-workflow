@@ -14,6 +14,7 @@ import {
   nodeRunFixture,
   taskFixture,
   workflowFixture,
+  patchClarifyRoundFixture,
   readClarifyRoundFixtures,
 } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -24,7 +25,6 @@ import { eq } from 'drizzle-orm'
 import { createClarifyRound } from './helpers/clarifyUseCases'
 import type {
   ClarifyAnswer,
-  ClarifyQuestion,
   ClarifySession,
   ClarifySessionSummary,
   WorkflowDefinition,
@@ -59,7 +59,6 @@ async function seedSession(
     taskId?: string
     sourceShardKey?: string | null
     iterationIndex?: number
-    question?: ClarifyQuestion
   } = {},
   lineage?: typeof providerTaskLineage,
 ): Promise<{ taskId: string; intermediaryNodeRunId: string; sessionId: string }> {
@@ -128,7 +127,7 @@ async function seedSession(
       askingShardKey: opts.sourceShardKey ?? null,
       intermediaryNodeId: 'c1',
       iteration: opts.iterationIndex ?? 0,
-      questions: [opts.question ?? QUESTION],
+      questions: [QUESTION],
     }),
   )
   return { taskId, intermediaryNodeRunId: clarifyNodeRunId, sessionId: session.id }
@@ -292,23 +291,19 @@ describe('POST /api/clarify/:nodeRunId/answers', () => {
     })
   })
 
-  // RFC-023 directive iteration — the POST body now carries an optional
-  // `directive` field. Bodies that omit it must still parse (back-compat
-  // with deployed clients) and default to 'continue'; 'stop' must round-trip
-  // into the session row so a later prompt assembly can act on it. Locks the
-  // wire format that the frontend two-button footer relies on.
   // RFC-746: a new question is cleaned when it is read; one that was asked before that still holds what the agent wrote, and
   // the page sends its option texts back. Refused, that option could never be chosen.
   registerProviderApplication((buildApp, seedSession) => {
     test('an option an agent wrote a NUL into can be drafted and submitted; the answer keeps the replacement', async () => {
       const { db, app } = await buildApp()
-      const { intermediaryNodeRunId } = await seedSession(db, {
-        question: {
-          ...QUESTION,
-          title: 'Which\u0000 database?',
-          options: [{ ...QUESTION.options[0]!, label: 'Post\u0000gres' }, QUESTION.options[1]!],
-        },
-      })
+      const { intermediaryNodeRunId, sessionId } = await seedSession(db)
+      // The round as an earlier version stored it.
+      const asked = {
+        ...QUESTION,
+        title: 'Which\u0000 database?',
+        options: [{ ...QUESTION.options[0]!, label: 'Post\u0000gres' }, QUESTION.options[1]!],
+      }
+      await patchClarifyRoundFixture(db, { id: sessionId }, { questions: JSON.stringify([asked]) })
       const path = `/api/clarify/${intermediaryNodeRunId}`
       const shown = (await (await req(app, path)).json()) as ClarifySession
       const label = shown.questions[0]!.options[0]!.label
@@ -320,6 +315,7 @@ describe('POST /api/clarify/:nodeRunId/answers', () => {
           body: JSON.stringify(body),
         })
       const drafted = await send('PUT', 'draft', {
+        roundId: sessionId,
         questionId: 'qdb',
         selectedOptionIndices: [0],
         customText: '',
@@ -349,6 +345,11 @@ describe('POST /api/clarify/:nodeRunId/answers', () => {
     })
   })
 
+  // RFC-023 directive iteration — the POST body now carries an optional
+  // `directive` field. Bodies that omit it must still parse (back-compat
+  // with deployed clients) and default to 'continue'; 'stop' must round-trip
+  // into the session row so a later prompt assembly can act on it. Locks the
+  // wire format that the frontend two-button footer relies on.
   describe('POST /answers — directive iteration', () => {
     registerProviderApplication((buildApp, seedSession) => {
       test('omitted directive defaults to "continue" on the persisted session', async () => {

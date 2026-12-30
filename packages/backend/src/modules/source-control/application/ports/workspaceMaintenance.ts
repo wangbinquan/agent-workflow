@@ -24,6 +24,12 @@ export interface TaskWorkspaceReclamationMount {
   readonly worktreePath: WorkspaceRef | ''
 }
 
+/** RFC-747: what was found, and the first folder or container that could not be looked into. The others were looked into. */
+export interface WorkspaceListing<Found> {
+  readonly found: readonly Found[]
+  readonly failure?: MaintenancePieceFailure
+}
+
 /**
  * The physical half of a task workspace reclamation (the local and hosted adapters implement it). A removal reports whether
  * the directory existed (`false` once nothing is left, so a repeated call converges) and throws on failure, which keeps
@@ -32,7 +38,7 @@ export interface TaskWorkspaceReclamationMount {
 export interface TaskWorkspaceReclamationParticipant {
   exists(path: WorkspaceRef | ''): boolean | Promise<boolean>
   /** Task ids that still have an isolation container (the hosted adapter remembers the volume each one was seen in). */
-  listIsoTaskIds(): readonly string[] | Promise<readonly string[]>
+  listIsoTaskIds(): WorkspaceListing<string> | Promise<WorkspaceListing<string>>
   removeWorkspace(
     workspace: TaskWorkspaceReclamationTarget,
     repositories: readonly TaskWorkspaceReclamationMount[],
@@ -49,15 +55,19 @@ export interface WorkspaceAnchorQueries {
   anchoredTaskIds(ids: readonly string[]): Promise<ReadonlySet<string>>
 }
 
-/** The scratch, orphan-worktree and partial-clone phases' filesystem (RFC-727: the paths are the adapter's references). */
+/** A directory named after a task, wherever it lies (RFC-727: the path is the adapter's reference). */
+export interface TaskDirectory {
+  readonly taskId: string
+  readonly path: WorkspaceRef
+}
+
+/** The scratch, orphan-worktree and partial-clone phases' filesystem. */
 export interface WorkspaceMaintenanceFilesystem {
   isMaterializingTask(taskId: string): boolean | Promise<boolean>
   listScratchDirectories():
-    | readonly { readonly taskId: string; readonly path: WorkspaceRef }[]
-    | Promise<readonly { readonly taskId: string; readonly path: WorkspaceRef }[]>
-  listWorktreeLeaves():
-    | readonly { readonly taskId: string; readonly path: WorkspaceRef }[]
-    | Promise<readonly { readonly taskId: string; readonly path: WorkspaceRef }[]>
+    | WorkspaceListing<TaskDirectory>
+    | Promise<WorkspaceListing<TaskDirectory>>
+  listWorktreeLeaves(): WorkspaceListing<TaskDirectory> | Promise<WorkspaceListing<TaskDirectory>>
   /** False: too young to be removed. Throws when the directory is still there. */
   removeAgedPath(path: WorkspaceRef, now: number, minAgeMs: number): Promise<boolean>
   runPartialCloneGc(now: number, cloneTimeoutMs: number): Promise<PartialCloneGcReceipt>

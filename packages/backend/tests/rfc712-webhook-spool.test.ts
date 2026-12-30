@@ -22,10 +22,7 @@ import type {
   SpooledWebhookDelivery,
   WebhookDeliverySpool,
 } from '@/modules/integration/application/ports/webhookDeliverySpool'
-import {
-  createWebhookSpoolReplay,
-  WEBHOOK_SPOOL_QUARANTINE_AFTER,
-} from '@/modules/integration/application/webhookSpoolReplay'
+import { createWebhookSpoolReplay } from '@/modules/integration/application/webhookSpoolReplay'
 import {
   createLocalWebhookDeliverySpool,
   WEBHOOK_SPOOL_DIRECTORY,
@@ -33,7 +30,7 @@ import {
   type WebhookSpoolFileSystem,
 } from '@/modules/integration/infrastructure/local/webhookDeliverySpool'
 import { memoryWebhookDeliverySpool, workInFlight } from './helpers/applicationWorkFixture'
-import type { CodeHostEvent } from '@agent-workflow/shared'
+import { WEBHOOK_SPOOL_QUARANTINE_AFTER, type CodeHostEvent } from '@agent-workflow/shared'
 import { createVerifiedWebhookIngress } from '@/modules/integration/application/verifiedWebhookIngress'
 
 const SECRET = 'S3CRET-token'
@@ -95,7 +92,13 @@ describe('RFC-712 local webhook spool', () => {
         '01ARZ3NDEKTSV4RRFFQ69G5FAV.json',
       ])
       // RFC-747: it is still said to be there, although nobody can tell whose delivery it was.
-      expect(await spool.setAside()).toEqual([{ id: '01ARZ3NDEKTSV4RRFFQ69G5FAV', delivery: null }])
+      expect(await spool.setAside()).toEqual([
+        {
+          id: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+          file: '01ARZ3NDEKTSV4RRFFQ69G5FAV.json',
+          endpointId: null,
+        },
+      ])
     } finally {
       rmSync(home, { recursive: true, force: true })
     }
@@ -211,7 +214,7 @@ describe('RFC-712 local webhook spool', () => {
         `${first}.json`,
       ])
       expect(await spool.setAside()).toEqual([
-        { id: first, delivery: { endpointId: 'ep-1', receivedAt: 1 } },
+        { id: first, file: `${first}.json`, endpointId: 'ep-1' },
       ])
       await spool.remove(second)
       // Only complete entries count: a temporary and the failed/ area do not hold live deliveries back.

@@ -526,7 +526,7 @@ export function createHostedObjectPublications(input: {
     },
   }
 
-  const backoff = async (row: Row, error: unknown) => {
+  const backoff = async (row: StoredRow, error: unknown) => {
     log.warn('hosted object publication settlement deferred', {
       owner: row.owner,
       state: row.state,
@@ -704,7 +704,8 @@ export function createHostedObjectPublications(input: {
               failure ??= maintenancePieceFailure(sweep.name, error)
             }
           }
-          const unsettled = async (row: Row, error: unknown) => {
+          /** Takes the stored row: one whose object cannot be read is unsettled like any other (RFC-747). */
+          const unsettled = async (row: StoredRow, error: unknown) => {
             counters.failures++
             await backoff(row, error)
             const reason = maintenancePieceFailure(nameOf(row), error)
@@ -733,13 +734,12 @@ export function createHostedObjectPublications(input: {
             .orderBy(asc(hostedObjectPublications.updatedAt), asc(hostedObjectPublications.id))
             .limit(batch)
           for (const stored of abandoned) {
-            const row = await publicationWithObject(input.db, stored)
             try {
-              const outcome = await settleAbandoned(row)
+              const outcome = await settleAbandoned(await publicationWithObject(input.db, stored))
               if (outcome === 'completed') counters.completed++
               else counters.resolved++
             } catch (error) {
-              await unsettled(row, error)
+              await unsettled(stored, error)
             }
           }
           const releasing = await input.db
@@ -755,11 +755,11 @@ export function createHostedObjectPublications(input: {
             .orderBy(asc(hostedObjectPublications.releasedAt), asc(hostedObjectPublications.id))
             .limit(batch)
           for (const stored of releasing) {
-            const row = await publicationWithObject(input.db, stored)
             try {
+              const row = await publicationWithObject(input.db, stored)
               counters[await settleReleasing(row, options.horizon)]++
             } catch (error) {
-              await unsettled(row, error)
+              await unsettled(stored, error)
             }
           }
           const left = await input.db

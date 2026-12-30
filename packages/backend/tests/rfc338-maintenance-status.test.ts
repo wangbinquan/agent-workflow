@@ -91,6 +91,7 @@ describeEachProviderHttpApplication(
       expect(MaintenanceStatusSchema.parse(await response.json())).toEqual({
         ...status,
         failingJobs: [],
+        failingJobsNotListed: [],
         database,
       })
     })

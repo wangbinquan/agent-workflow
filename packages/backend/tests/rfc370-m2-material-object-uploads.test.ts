@@ -111,4 +111,19 @@ describeEachProvider('RFC-370 hosted skill material objects', (harness) => {
     expect(f.f.pins).toEqual([])
     expect(await f.rows()).toEqual([])
   })
+
+  // RFC-746: a skill may hold such a name, and then no run of an agent with it starts. The bare code did not say why.
+  test('a name that CrewStation does not take is told with its skill', async () => {
+    const f = fixture()
+    f.parent('running')
+    for (const path of ['skill/Icon\r', 'skill/a\\b.md', 'skill/.crewstation/x'])
+      await expect(
+        f.material.files.stage({
+          ...f.request('agent:task-1:node-1'),
+          files: [{ path, bytes: new Uint8Array([1]) }],
+        }),
+      ).rejects.toThrow(
+        `hosted-material-file-path-invalid: CrewStation does not take the skill file ${JSON.stringify(path)}`,
+      )
+  })
 })

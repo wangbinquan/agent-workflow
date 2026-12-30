@@ -1,6 +1,12 @@
 /** RFC-747: a round could not deal with this task and went on with the others. */
 export type TaskRoundFailure = (taskId: string, error: unknown) => void
 
+/**
+ * The same, and it answers whether that is news: the first failure in a row, or another reason than the last time. A round
+ * that comes back to the task again and again writes only the news to the log.
+ */
+export type TaskRoundFailureNews = (taskId: string, error: unknown) => boolean
+
 /** RFC-737: the periodic work of this module, one round at a time; the daemon's lifecycle program says when. */
 export interface TaskPeriodicRounds {
   /** Repairs what the switched-on rules find. */

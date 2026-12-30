@@ -33,6 +33,8 @@
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { and, count, eq, inArray, isNotNull } from 'drizzle-orm'
 
+import { maintenancePieceFailure } from '@/platform/background/maintenancePieceFailure'
+import type { MaintenancePieceFailure } from '@/platform/contracts/maintenanceJob'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { automationPolicyContentSchema } from '../domain/automationPolicy'
 
@@ -53,6 +55,8 @@ export interface RetentionSweepResult {
    * 报出来是为了让这笔债有个数字，而不是沉默地涨。
    */
   readonly expiredBundleRefsPending: number
+  /** RFC-747：第一条读不到策略、因此原样留下的 Mission。 */
+  readonly failure?: MaintenancePieceFailure
 }
 
 interface PolicyRetention {
@@ -65,29 +69,16 @@ export interface RetentionPolicyReader {
   getPolicyRevisionContent(policyId: string, revision: number): Promise<unknown | null>
 }
 
-async function retentionOf(
+async function readRetention(
   reader: RetentionPolicyReader,
-  cache: Map<string, PolicyRetention | null>,
-  policyId: string | null,
-  policyRevision: number | null,
-): Promise<PolicyRetention | null> {
-  if (policyId === null || policyRevision === null) return null
-  const key = `${policyId}@${policyRevision}`
-  const cached = cache.get(key)
-  if (cached !== undefined) return cached
-  let value: PolicyRetention | null = null
-  try {
-    const raw = await reader.getPolicyRevisionContent(policyId, policyRevision)
-    if (raw !== null) {
-      const parsed = automationPolicyContentSchema.safeParse(raw)
-      if (parsed.success) value = parsed.data.retention
-    }
-  } catch {
-    // 读不到策略就不动这条 Mission 的数据——沉默跳过好过按默认值删东西。
-    value = null
-  }
-  cache.set(key, value)
-  return value
+  policyId: string,
+  policyRevision: number,
+): Promise<PolicyRetention> {
+  const raw = await reader.getPolicyRevisionContent(policyId, policyRevision)
+  const parsed = automationPolicyContentSchema.safeParse(raw)
+  if (!parsed.success)
+    throw new Error(`revision ${policyRevision} of policy ${policyId} is missing or not valid`)
+  return parsed.data.retention
 }
 
 export async function sweepDevelopmentRetention(
@@ -114,13 +105,33 @@ export async function sweepDevelopmentRetention(
     .orderBy(developmentMissions.terminalAt)
     .limit(limit)
 
-  const cache = new Map<string, PolicyRetention | null>()
+  let failure: MaintenancePieceFailure | undefined
+  const readPolicies = new Map<string, PolicyRetention | null>()
+  /** `null`：没有策略，或策略读不到——后一种原样留下这条 Mission（跳过好过按默认值删东西），并记下是哪一条。 */
+  const retentionOf = async ({
+    id,
+    policyId,
+    policyRevision,
+  }: (typeof missions)[number]): Promise<PolicyRetention | null> => {
+    if (policyId === null || policyRevision === null) return null
+    const key = `${policyId}@${policyRevision}`
+    const known = readPolicies.get(key)
+    if (known !== undefined) return known
+    let retention: PolicyRetention | null = null
+    try {
+      retention = await readRetention(reader, policyId, policyRevision)
+    } catch (error) {
+      failure ??= maintenancePieceFailure(id, error)
+    }
+    readPolicies.set(key, retention)
+    return retention
+  }
   let prunedAttempts = 0
   let markedBundleRefs = 0
 
   for (const mission of missions) {
     if (mission.terminalAt === null) continue
-    const retention = await retentionOf(reader, cache, mission.policyId, mission.policyRevision)
+    const retention = await retentionOf(mission)
     if (retention === null) continue
     const age = now - mission.terminalAt
 
@@ -170,5 +181,6 @@ export async function sweepDevelopmentRetention(
     prunedAttempts,
     markedBundleRefs,
     expiredBundleRefsPending: Number(pending?.n ?? 0),
+    failure,
   }
 }

@@ -35,8 +35,8 @@ export function createDevelopmentAutomationMaintenanceJobHandlers(
     },
     async developmentRetentionSweep(input) {
       parseMaintenanceJobPayload('developmentRetentionSweep', input.payload)
-      const result = await commands.sweepRetention(Date.now())
-      return { counters: { ...result }, delta: NONE }
+      const { failure, ...counters } = await commands.sweepRetention(Date.now())
+      return { counters, delta: NONE, failure }
     },
   }
 }

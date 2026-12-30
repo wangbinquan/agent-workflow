@@ -1,5 +1,8 @@
 // RFC-035 PR1 — render matrix for the unified <StatusChip>.
 
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vitest'
 import { render } from '@testing-library/react'
 import { StatusChip, type StatusChipKind, type StatusChipSize } from '../src/components/StatusChip'
@@ -79,5 +82,32 @@ describe('<StatusChip />', () => {
     const chip = container.querySelector('.status-chip')
     expect(chip?.className).toContain('status-chip--danger')
     expect(chip?.className).toContain('extra-anchor')
+  })
+})
+
+// The English plugin list: "update available" needs 119 px and its chip was held at 104 px, so the last letter was cut and
+// the dot in front squeezed to nothing. The clean-up page: the state of the maintenance worker was drawn as a bar over
+// the whole column.
+describe('how wide a status chip is', () => {
+  const css = readFileSync(
+    path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src/styles.css'),
+    'utf8',
+  )
+  const rule = (selector: string) => {
+    const from = css.indexOf(`${selector} {`)
+    expect(from, selector).toBeGreaterThan(-1)
+    return css.slice(from, css.indexOf('}', from))
+  }
+
+  test('may use the width the header of a card leaves it', () => {
+    expect(rule('.split-card__primary-status > .status-chip')).toMatch(/max-width: 100%;/)
+  })
+
+  test('keeps its dot when it is too narrow', () => {
+    expect(rule('.status-chip__dot')).toMatch(/flex-shrink: 0;/)
+  })
+
+  test('is as wide as its text in a form field', () => {
+    expect(rule('.form-field > .status-chip')).toMatch(/align-self: flex-start;/)
   })
 })

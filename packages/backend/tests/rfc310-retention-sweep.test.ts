@@ -11,6 +11,8 @@
 //   ④终态过期但 attempt **未结算** ⇒ 不删。终态 Mission 理论上不该还有在途行，
 //     真有就是需要有人看的异常，不该被保留期顺手抹掉。
 //
+// RFC-747：策略读不到的那条原样留下，并报出是哪一条；别的照清。从前它一声不响地被跳过，这一轮照样算成功。
+//
 // 另锁一条口径：**不删 evidence blob**。这一版只标记，因为本仓没有覆盖全部生产者
 // 的引用索引（pipeline bundle 根本没有 DB 指针行），删 blob 等于按猜测删证据。
 
@@ -49,6 +51,7 @@ function readerWith(ttlDays: { bundles: number; attempts: number }): RetentionPo
 interface SeedOptions {
   readonly terminalAt: number | null
   readonly settleAttempt?: boolean
+  readonly policyRevision?: number | null
 }
 
 async function seedMission(
@@ -79,7 +82,7 @@ async function seedMission(
     employeeId: fx.employeeId,
     employeeRevision: 1,
     policyId: fx.policyId,
-    policyRevision: 1,
+    policyRevision: options.policyRevision === undefined ? 1 : options.policyRevision,
     requirementBundleRef: null,
     repositoryFactsRef: null,
     uploadPlanRef: null,
@@ -208,6 +211,52 @@ describeEachProvider('RFC-310 T71 —— 终态 Mission 的 retention 执行', (
     })
     expect(await attemptExists(fx, seeded.attemptId)).toBe(true)
   })
+
+  const UNREADABLE: readonly (readonly [string, () => Promise<unknown>, RegExp])[] = [
+    ['cannot be read', () => Promise.reject(new Error('the policy table is locked')), /locked/],
+    ['is gone', () => Promise.resolve(null), /^revision 2 of policy \S+ is missing or not valid$/],
+    ['is not valid', () => Promise.resolve({ retention: 'for ever' }), /missing or not valid$/],
+  ]
+  test.each(UNREADABLE)(
+    'RFC-747: a mission whose policy %s stays as it is and is named, the others are swept',
+    async (_what, unreadable, message) => {
+      const fx = await buildPr3Fixture({ db: harness.db })
+      const expired = { terminalAt: NOW - 40 * DAY }
+      // The one that ended first comes first; the mission without a policy is no failure.
+      await seedMission(fx, 'm-without', { terminalAt: NOW - 43 * DAY, policyRevision: null })
+      const stuck = await seedMission(fx, 'm-stuck', {
+        terminalAt: NOW - 42 * DAY,
+        policyRevision: 2,
+      })
+      const same = await seedMission(fx, 'm-same', {
+        terminalAt: NOW - 41 * DAY,
+        policyRevision: 2,
+      })
+      const other = await seedMission(fx, 'm-other', expired)
+      const readable = readerWith({ bundles: 30, attempts: 30 })
+      const result = await sweepDevelopmentRetention(
+        fx.db,
+        {
+          async getPolicyRevisionContent(policyId, revision): Promise<unknown> {
+            if (revision === 2) return await unreadable()
+            return await readable.getPolicyRevisionContent(policyId, revision)
+          },
+        },
+        NOW,
+      )
+      expect(result).toMatchObject({
+        missionsScanned: 4,
+        prunedAttempts: 1,
+        markedBundleRefs: 1,
+        failure: { piece: 'm-stuck', message: expect.stringMatching(message) },
+      })
+      for (const left of [stuck, same]) {
+        expect(await attemptExists(fx, left.attemptId)).toBe(true)
+        expect(await bundleState(fx, left.bundleRefId)).toBe('active')
+      }
+      expect(await attemptExists(fx, other.attemptId)).toBe(false)
+    },
+  )
 
   test('an unsettled attempt on a terminal mission survives the sweep', async () => {
     const fx = await buildPr3Fixture({ db: harness.db })

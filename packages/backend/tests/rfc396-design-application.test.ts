@@ -1,9 +1,32 @@
 // Real provider transactions, immutable artifacts, request replay and human-gate boundaries.
 import { expect, test } from 'bun:test'
+import { findNulTexts } from '@agent-workflow/shared'
 import { graphContentRefs } from '@/modules/development-automation/domain/graph-development/model'
 import { createGraphDesignCommands } from '@/modules/development-automation/application/graph-development/designCommands'
 import { describeEachProvider } from './helpers/eachProvider'
 import { graphFixture } from './helpers/graphDesign'
+
+const NUL_TEXT = 'a\0b'
+const CLEAN_TEXT = 'a\ufffdb'
+
+/** The commands over content in which an earlier version stored `text` where the fixture has `standIn`. */
+function storedWith(
+  f: Awaited<ReturnType<typeof graphFixture>>,
+  standIn: string,
+  text: string,
+): ReturnType<typeof createGraphDesignCommands> {
+  return createGraphDesignCommands({
+    ...f,
+    artifacts: {
+      ...f.artifacts,
+      read: async (ref, path) =>
+        (await f.artifacts.read(ref, path))?.replaceAll(
+          standIn,
+          JSON.stringify(text).slice(1, -1),
+        ) ?? null,
+    },
+  })
+}
 
 describeEachProvider('RFC-396 design owner transactions', (harness) => {
   test('semantic writes replay, concurrent writes conflict, and layouts leave semantic revisions intact', async () => {
@@ -74,6 +97,89 @@ describeEachProvider('RFC-396 design owner transactions', (harness) => {
     expect(replay.status).toBe('accepted')
     expect((await f.commands.document(current.id)).revision).toBe(current.revision + 1)
     expect((await f.queries.proposal(current.id, 'p')).status).toBe('accepted')
+  })
+  // RFC-746: until its answers were cleaned, a model could write a NUL into a design, for instance in the label of a source.
+  // The page sends the whole document back with every change, a text of a page may not hold the character, and nobody can
+  // delete it from a source: such a design could no longer be changed or confirmed.
+  test('a design stored with a NUL can be sent back whole: with an edit, a view pinned, a check confirmed', async () => {
+    const f = await graphFixture(harness.db, undefined, 2)
+    const { id } = await f.commands.document('design-a')
+    const commands = storedWith(f, '原始需求', NUL_TEXT)
+
+    const shown = await commands.document(id)
+    expect(shown.sources[0]).toMatchObject({ label: CLEAN_TEXT })
+    expect(findNulTexts(shown)).toEqual([])
+
+    const edited = structuredClone(shown)
+    edited.elements[0]!.description = '返回已有预约，不创建第二笔'
+    const afterEdit = await commands.change(id, {
+      requestId: 'edit',
+      expectedRevision: shown.revision,
+      document: edited,
+    })
+    const pinned = structuredClone(afterEdit)
+    pinned.views[0]!.pinned = true
+    const afterPin = await commands.change(id, {
+      requestId: 'pin',
+      expectedRevision: afterEdit.revision,
+      document: pinned,
+    })
+    const confirmed = await commands.change(
+      id,
+      {
+        requestId: 'confirm',
+        expectedRevision: afterPin.revision,
+        document: afterPin,
+        confirmIds: ['unique', 'one-mr'],
+      },
+      'owner',
+    )
+    expect(confirmed.revision).toBe(shown.revision + 3)
+
+    // With its checks confirmed there is something to implement from.
+    const { basis } = await commands.preview(id, {
+      requestId: 'basis',
+      expectedRevision: confirmed.revision,
+      includedElementIds: ['booking'],
+    })
+    expect(findNulTexts(basis)).toEqual([])
+  })
+  test('a basis and a proposal stored with a NUL are used without it', async () => {
+    const f = await graphFixture(harness.db)
+    const current = await f.commands.document('design-a')
+    const next = structuredClone(current)
+    next.elements[0]!.label = '并发预约'
+    await f.commands.storeProposal({
+      schemaVersion: 1,
+      id: 'p',
+      designId: current.id,
+      requestId: 'p',
+      kind: 'semantic-change',
+      readSet: graphContentRefs(current),
+      invocationRef: 'invoke',
+      status: 'proposed',
+      explanation: '明确并发',
+      document: next,
+      plan: null,
+      createdAt: 10,
+    })
+    const applied = await storedWith(f, '并发预约', NUL_TEXT).applyProposal(
+      current.id,
+      'p',
+      'apply',
+    )
+    if (applied.status !== 'accepted') throw new Error('the proposal reads what is current')
+    expect(applied.document.elements[0]).toMatchObject({ label: CLEAN_TEXT })
+    expect(findNulTexts(applied)).toEqual([])
+
+    const { basis } = await f.commands.preview(current.id, {
+      requestId: 'basis',
+      expectedRevision: applied.document.revision,
+      includedElementIds: ['booking'],
+    })
+    const read = await storedWith(f, '原始需求', NUL_TEXT).basis(current.id, basis.id)
+    expect(read.basis.digest).toBe(basis.digest)
+    expect(findNulTexts(read)).toEqual([])
   })
   test('the event sees prepared material, and review approval is tied to the same basis', async () => {
     const f = await graphFixture(harness.db),

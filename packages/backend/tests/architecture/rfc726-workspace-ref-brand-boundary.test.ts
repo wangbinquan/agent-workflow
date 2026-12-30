@@ -95,8 +95,8 @@ export const UNNAMED_REFERENCES: readonly string[] = [
   'CandidateDeliveryParticipant.stage=>.ws',
   'WorkspaceLocations.reference=>',
   'RepositoryWorkspaceReadQueries.isolationRoot=>',
-  'WorkspaceMaintenanceFilesystem.listScratchDirectories=>.path',
-  'WorkspaceMaintenanceFilesystem.listWorktreeLeaves=>.path',
+  // RFC-747: what the clean-up finds in a folder or a container
+  'TaskDirectory.path',
   'WorkspaceMaintenanceFilesystem.removeAgedPath(path)',
   // RFC-728: the script request's repository worktrees, the run's mount references and the merge agent's working copy
   'TaskScriptRunRequest.repositories.reference',
@@ -332,9 +332,12 @@ export function referenceCensus(
   return [...found.values()].sort((left, right) => left.key.localeCompare(right.key))
 }
 
-/** Words that spell a location: a bare string under one is listed member by member below. */
+/**
+ * Words that spell a location: a bare string under one is listed member by member below. RFC-747: so is a `piece`, what
+ * one round of a job could not do; it can be a directory, and the word alone does not say so.
+ */
 export const LOCATION_WORD =
-  /path|dir|file|root|folder|mount|location|relative|cwd|worktree|workspace|home/i
+  /path|dir|file|root|folder|mount|location|relative|cwd|worktree|workspace|home|piece/i
 
 /**
  * The public surface's bare strings whose names spell a location, by what they are: none is a workspace or repository
@@ -417,6 +420,7 @@ export const LISTED_LOCATIONS: Readonly<Record<string, readonly string[]>> = {
     'AgentWorkspaceGitControlSnapshot.worktreeConfig',
     'ConflictMergeWorkspaceEffects.readConflictFile=>',
     'IsoWorkspaceBlockedError.detail.residualPath',
+    'MaintenancePieceFailure.piece',
     'MaterializedRepo.workspaceProfileDigest',
     'MaterializedRepo.worktreeDirName',
     'ResolvedRepoSource.pathFetchError',
@@ -430,14 +434,14 @@ export const BARE_STRING_NAMES: ReadonlySet<string> = new Set(
 RepositoryClassIndex activeTaskIds activeVolumeOwners=> actualHeadSha added agentName agentOutcomeRef args
 authorEmail authorName base baseBranch baseCommit baseKey baseRef baseSnapshot baseSnapshots baseline baselineSha
 baselineSnapshotRef blobHashes=> bodyMd branch branchAfter branchBefore branchPorts branchRef
-buildMergeResolvePrompt=> businessTaskId cachedRepoId candidateRef causationId checkpointDigest classIndex=>
+buildMergeResolvePrompt=> businessTaskId cachedRepoId candidateRef causationId checkpointDigest classIndex=> code
 commitSha configuredPatterns conflictNodeId content correlationId credentialSource currentMessage dbNodeRunId
 defaultBranch deleted dependsOn description detail diagnosticsJson diff diffTruncated digest earlyError email
 employeeCaseRef emptyTreeOid endpointBindingDigest endpointUrl env envelopeNonce error evidenceJson excludePatterns
 excludePolicyDigest executionId expectedCheckpointDigest expectedHeadSha expectedRemoteSha expectedTreeOid from
 fromCommit fromSha fusionId generation gitDiffSnapshot=> grep=> groupName head headSha id index issueContextRef key
-kind lastError lineStats listIsoTaskIds=> localConfig localRef materializationCommitSha mcp mergeCommitSha
-mergeResolveNodeId=> mergedTree message missionId modified msg name newSha nodeRunId oldSha operation operationId
+found kind lastError lineStats localConfig localRef materializationCommitSha mcp mergeCommitSha
+mergeResolveNodeId=> mergedTree message missionId modified msg name newSha nodeRunId oldSha open operation operationId
 outputKinds outputWrapperPortNames outputs owner ownerUserId patterns pendingSubResolutions planDigest planJson
 plugins policyDigest poolRefs preferredBranch preparedTree priorBaseCommit priorNodeCommit prompt pushError
 pushStderr pushTarget rawConflictOutput readRevision=> receiptJson recoverKey=> ref refs remote remoteHeadSha
@@ -597,6 +601,7 @@ export const BRANDED_RECORDS = [
   'RepositoryGitWorkspaceScope',
   'StageCandidateTreeResult',
   'StagedCandidateInSession',
+  'TaskDirectory',
   'TaskWorkspaceReclamationMount',
   'TaskWorkspaceReclamationTarget',
   'WorkspaceChangePublicationDeps',
@@ -1835,7 +1840,7 @@ describe('RFC-726 T1 — source-control public references are branded', () => {
         '  run(input: { readonly workingDirectory?: string }): Promise<readonly string[]>\n' +
         '  readonly targets: ReadonlyMap<string, WorkspaceRef>\n  readonly storedAt: string | null\n' +
         "  readonly commitSha: string\n  readonly scene: WorkspaceRef\n  readonly kind: 'a' | 'b'\n" +
-        '  readonly paths: readonly string[]\n  readonly workspaceRef: string\n}\n' +
+        '  readonly paths: readonly string[]\n  readonly workspaceRef: string\n  readonly piece: string\n}\n' +
         'export type ProbeLocation = string\n',
     )
     const members = bareStringMembers(probe.program, probe.entries, [])
@@ -1845,6 +1850,7 @@ describe('RFC-726 T1 — source-control public references are branded', () => {
       }),
     ).toEqual([
       'bare location: Probe.open(root)',
+      'bare location: Probe.piece',
       'bare location: Probe.run(input).workingDirectory',
       'bare location: ProbeLocation',
       'bare string under a new name: Probe.run=>',

@@ -453,6 +453,11 @@ describeEachProvider('RFC-359 W7 —— workspace GC 终结事务迁离 dbTxSync
       failed: 1,
       skipped: 0,
       healed: 0,
+      failure: {
+        piece: taskId,
+        code: 'WorkspaceMaintenanceConflictError',
+        message: `task '${taskId}' lost its workspace-prune tombstone`,
+      },
     })
 
     const row = (

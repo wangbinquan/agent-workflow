@@ -406,7 +406,9 @@ function stateFindings(units: readonly SourceUnit[]): string[] {
     !ensure.startsWith(
       'exportasyncfunctionensureScriptDepsEnv(inFlight:ScriptDepsBuilds,input:EnsureDepsInput,):Promise<ScriptDepsEnv|null>{',
     ) ||
-    !ensure.includes('constpending=inFlight.get(hash)if(pending!==undefined)returnpending') ||
+    !ensure.includes(
+      'constpending=inFlight.get(hash)if(pending===undefined)breaktry{returnawaitpending}',
+    ) ||
     !ensure.includes('inFlight.set(hash,build)try{returnawaitbuild}finally{inFlight.delete(hash)}')
   )
     found.push('builds:ensure')

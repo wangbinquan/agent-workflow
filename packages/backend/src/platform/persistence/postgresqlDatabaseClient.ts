@@ -225,7 +225,7 @@ export function createPostgresqlDatabaseClient(
     $provider: 'postgresql' as const,
     $generationId: runtime.generationId,
   })
-  // The single insert goes past `clientFor`, so its texts lose their NUL here.
+  // The single insert goes past `clientFor`, so its texts are cleaned here.
   const unfenced = nativeDatabase({
     unsafe: (statement, given) => pool.unsafe(statement, given && storedParameters(given)),
   })

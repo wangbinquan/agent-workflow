@@ -100,15 +100,16 @@ describeEachProvider('RFC-746: text with a NUL from a program', (harness) => {
       nodes: readonly Record<string, unknown>[],
       edges: readonly Edge[] = [],
       options: {
-        readonly inputs?: Record<string, string>
+        /** What the person who starts the task gives, one path per line. */
+        readonly files?: Record<string, string>
         readonly runtime?: string
       } = {},
     ) {
       const { db } = harness
-      const inputs = options.inputs ?? {}
+      const inputs = options.files ?? {}
       const definition = {
         $schema_version: 4,
-        inputs: Object.keys(inputs).map((key) => ({ kind: 'text', key, label: key })),
+        inputs: Object.keys(inputs).map((key) => ({ kind: 'files', key, label: key })),
         nodes,
         edges,
       } as unknown as WorkflowDefinition
@@ -194,11 +195,13 @@ describeEachProvider('RFC-746: text with a NUL from a program', (harness) => {
     }
 
     test('a script whose last words are cut through an emoji fails with the rest of them', async () => {
-      // The last 2,000 characters are kept. The emoji counts as two, and the cut leaves its second half.
+      // The last 2,000 characters are kept. The emoji counts as two, and the cut leaves its second half. The program that
+      // starts a script writes a line of its own to the same stream first; if it came last, its line break would stay and
+      // the cut would fall one character further on, so the script gives it a moment.
       const { task, only } = await run([
         script(
           'sc',
-          `printf '\\360\\237\\230\\200' >&2; head -c 1999 /dev/zero | tr '\\0' x >&2; exit 1`,
+          `sleep 1; printf '\\360\\237\\230\\200' >&2; head -c 1999 /dev/zero | tr '\\0' x >&2; exit 1`,
         ),
       ])
       expect([task.status, only('sc').status]).toEqual(['failed', 'failed'])
@@ -350,7 +353,7 @@ describeEachProvider('RFC-746: text with a NUL from a program', (harness) => {
                 id: 'fan',
                 kind: 'wrapper-fanout',
                 nodeIds: ['inner', 'merge'],
-                inputs: [{ name: 'docs', kind: 'list<path<md>>', isShardSource: true }],
+                inputs: [{ name: 'docs', kind: 'list<path<*>>', isShardSource: true }],
               },
               { id: 'inner', kind: 'agent-single', ...worker, promptTemplate: 'Process {{doc}}' },
               { id: 'merge', kind: 'agent-single', ...merger, promptTemplate: 'Merge {{items}}' },
@@ -360,7 +363,7 @@ describeEachProvider('RFC-746: text with a NUL from a program', (harness) => {
               edge('fan.docs', 'inner.doc', { boundary: 'wrapper-input' }),
               edge('inner.result', 'merge.items'),
             ],
-            { inputs: { docs: 'a\0b.md\nplain.md' } },
+            { files: { docs: 'a\0b.md\nplain.md' } },
           ),
       )
       expect([task.status, task.errorMessage ?? null]).toEqual(['done', null])

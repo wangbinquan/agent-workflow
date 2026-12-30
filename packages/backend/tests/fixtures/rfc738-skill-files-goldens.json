@@ -1254,16 +1254,16 @@
       },
       {
         "call": "write 'docs'",
-        "answer": "Error EISDIR: EISDIR: illegal operation on a directory, open '<home>/skills/<alpha>/files.op-<id20>.staged/docs'",
+        "answer": "ConflictError skill-file-path-conflict: skill file \"docs\" clashes with \"docs/a.md\": one name cannot be both a file and a folder {\"path\":\"docs\",\"existing\":\"docs/a.md\",\"kind\":\"file-folder\"}",
         "sqlite": {
           "steps": "3 [liveFiles.isMain] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.stage threw] [versionContent.abort] 1 c 1 c 3",
-          "digest": "1e7634097924b5a3",
-          "rows": "f85582799a81ee7c"
+          "digest": "96359ee49c12ecc2",
+          "rows": "63ed14b61a01391c"
         },
         "postgresql": {
           "steps": "3 [liveFiles.isMain] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.stage threw] [versionContent.abort] 1 c 2 c 5",
-          "digest": "bf76d623863e3216",
-          "rows": "f343b358670a9e15"
+          "digest": "137d433feb022b1b",
+          "rows": "0c62131c37eca3e9"
         }
       },
       {
@@ -1283,156 +1283,150 @@
       },
       {
         "call": "read './docs/a.md'",
-        "answer": "ValidationError skill-file-path-invalid: invalid skill file path: ./docs/a.md",
-        "steps": "2 [content.readFile] [content.readFile threw]",
+        "answer": "NotFoundError skill-file-not-found: file 'docs/a.md' not found in skill 'alpha'",
+        "steps": "2 [content.listFiles] 1 [content.readFile] 2 [content.readFile threw]",
         "sqlite": {
-          "digest": "447c39e3ff4de0ba"
+          "digest": "62f3fa29c068bcb4"
         },
         "postgresql": {
-          "digest": "2a144e853794d10c"
+          "digest": "535af34a8c5648d2"
         }
       },
       {
         "call": "write './docs/a.md'",
-        "answer": "ok {\"ok\":true,\"path\":\"./docs/a.md\",\"token\":\"<token <alpha> v5 m0>\"}",
+        "answer": "ok {\"ok\":true,\"path\":\"docs/a.md\",\"token\":\"<token <alpha> v5 m0>\"}",
         "files": "5bc1a7f3913c7345",
         "sqlite": {
-          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 4",
-          "digest": "cad6a515712d7f29",
+          "steps": "3 [content.listFiles] 1 [liveFiles.isMain] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 4",
+          "digest": "63d0c5d1b6da86d7",
           "rows": "70ee6bd87cbbe131"
         },
         "postgresql": {
-          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6",
-          "digest": "bf48af5499d2c428",
+          "steps": "3 [content.listFiles] 1 [liveFiles.isMain] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6",
+          "digest": "eb32ab77ca886272",
           "rows": "34df163b96375f95"
         }
       },
       {
         "call": "delete './docs/a.md'",
-        "answer": "ok 2358246fb17bd9e4",
-        "files": "c8731c5819f56563",
+        "answer": "ok {\"deleted\":{\"skillId\":\"<alpha>\",\"name\":\"alpha\",\"path\":\"docs/a.md\"},\"token\":\"<token <alpha> v6 m0>\"}",
+        "files": "842ab56a17033aeb",
         "sqlite": {
-          "steps": "3 [liveFiles.isMain] [liveFiles.has] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 4",
-          "digest": "c39a9dccf31d3cdd",
+          "steps": "3 [content.listFiles] 1 [liveFiles.isMain] [liveFiles.has] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 4",
+          "digest": "d8ce266ec546bb28",
           "rows": "de70bdddb3212fbd"
         },
         "postgresql": {
-          "steps": "3 [liveFiles.isMain] [liveFiles.has] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6",
-          "digest": "326ec7c4bdfcc0de",
+          "steps": "3 [content.listFiles] 1 [liveFiles.isMain] [liveFiles.has] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6",
+          "digest": "9178f53481f7cdf5",
           "rows": "31e1d9d4720ea6f3"
         }
       },
       {
         "call": "read 'docs//a.md'",
-        "answer": "ValidationError skill-file-path-invalid: invalid skill file path: docs//a.md",
-        "steps": "2 [content.readFile] [content.readFile threw]",
+        "answer": "NotFoundError skill-file-not-found: file 'docs/a.md' not found in skill 'alpha'",
+        "steps": "2 [content.listFiles] 1 [content.readFile] 2 [content.readFile threw]",
         "sqlite": {
-          "digest": "25ac3c137675ef9c"
+          "digest": "03aa5bd6c387b283"
         },
         "postgresql": {
-          "digest": "b9649447778305db"
+          "digest": "abc303915c62e73f"
         }
       },
       {
         "call": "write 'docs//a.md'",
-        "answer": "ok {\"ok\":true,\"path\":\"docs//a.md\",\"token\":\"<token <alpha> v7 m0>\"}",
-        "files": "e100a141cc62557e",
+        "answer": "ok {\"ok\":true,\"path\":\"docs/a.md\",\"token\":\"<token <alpha> v7 m0>\"}",
+        "files": "b683ffb7c11136e5",
         "sqlite": {
-          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 4",
-          "digest": "0e99e1ea07011cc4",
+          "steps": "3 [content.listFiles] 1 [liveFiles.isMain] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 4",
+          "digest": "5521a0679aa91d72",
           "rows": "f3cf05f2c2cd3884"
         },
         "postgresql": {
-          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6",
-          "digest": "ada01dfa976958ca",
+          "steps": "3 [content.listFiles] 1 [liveFiles.isMain] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6",
+          "digest": "70a58519b09ba70e",
           "rows": "fdc11f2e9a14208f"
         }
       },
       {
         "call": "delete 'docs//a.md'",
-        "answer": "ok {\"deleted\":{\"skillId\":\"<alpha>\",\"name\":\"alpha\",\"path\":\"docs//a.md\"},\"token\":\"<token <alpha> v8 m0>\"}",
-        "files": "3739ca48f6642cc4",
+        "answer": "ok {\"deleted\":{\"skillId\":\"<alpha>\",\"name\":\"alpha\",\"path\":\"docs/a.md\"},\"token\":\"<token <alpha> v8 m0>\"}",
+        "files": "78e1fd4c4ca62fe4",
         "sqlite": {
-          "steps": "3 [liveFiles.isMain] [liveFiles.has] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 4",
-          "digest": "2b408fc59c0284ba",
+          "steps": "3 [content.listFiles] 1 [liveFiles.isMain] [liveFiles.has] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 4",
+          "digest": "781359b2ebe027d7",
           "rows": "346477df838de11e"
         },
         "postgresql": {
-          "steps": "3 [liveFiles.isMain] [liveFiles.has] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6",
-          "digest": "05bfc96e38ca89da",
+          "steps": "3 [content.listFiles] 1 [liveFiles.isMain] [liveFiles.has] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6",
+          "digest": "5eb476460ef4b825",
           "rows": "179b01cac0130575"
         }
       },
       {
         "call": "read '../a.md'",
-        "answer": "ValidationError skill-file-path-invalid: invalid skill file path: ../a.md",
-        "steps": "2 [content.readFile] [content.readFile threw]",
+        "answer": "ValidationError skill-file-path-invalid: skill file path \"../a.md\" is not allowed: it must not contain \"..\" {\"path\":\"../a.md\",\"reason\":\"parent\"}",
+        "steps": "2 [content.listFiles] 1",
         "sqlite": {
-          "digest": "9980e876da6027b4"
+          "digest": "159f0edd883319c0"
         },
         "postgresql": {
-          "digest": "9d795354b13dce4d"
+          "digest": "430f8aa9dc7024be"
         }
       },
       {
         "call": "write '../a.md'",
-        "answer": "ValidationError path-traversal: path escapes the allowed root",
+        "answer": "ValidationError skill-file-path-invalid: skill file path \"../a.md\" is not allowed: it must not contain \"..\" {\"path\":\"../a.md\",\"reason\":\"parent\"}",
+        "steps": "3 [content.listFiles] 1",
         "sqlite": {
-          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.stage threw] [versionContent.abort] 1 c 1 c 3",
-          "digest": "d48853e540242e37",
-          "rows": "d3e33fa9c68a9524"
+          "digest": "e9cf048995b3e1d7"
         },
         "postgresql": {
-          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.stage threw] [versionContent.abort] 1 c 2 c 5",
-          "digest": "e2ad4cadd9867474",
-          "rows": "e6c85615181c5dfc"
+          "digest": "bb331516efec2bf2"
         }
       },
       {
         "call": "delete '../a.md'",
-        "answer": "ValidationError path-traversal: path escapes the allowed root",
-        "steps": "3 [liveFiles.isMain] [liveFiles.has] 1 [liveFiles.has threw]",
+        "answer": "ValidationError skill-file-path-invalid: skill file path \"../a.md\" is not allowed: it must not contain \"..\" {\"path\":\"../a.md\",\"reason\":\"parent\"}",
+        "steps": "3 [content.listFiles] 1",
         "sqlite": {
-          "digest": "f1023cbd60656152"
+          "digest": "e9cf048995b3e1d7"
         },
         "postgresql": {
-          "digest": "a782c81fc897b709"
+          "digest": "bb331516efec2bf2"
         }
       },
       {
         "call": "read '/a.md'",
-        "answer": "ValidationError skill-file-path-invalid: invalid skill file path: /a.md",
-        "steps": "2 [content.readFile] [content.readFile threw]",
+        "answer": "ValidationError skill-file-path-invalid: skill file path \"/a.md\" is not allowed: it must not start with a slash {\"path\":\"/a.md\",\"reason\":\"absolute\"}",
+        "steps": "2 [content.listFiles] 1",
         "sqlite": {
-          "digest": "e51ce441319c0568"
+          "digest": "159f0edd883319c0"
         },
         "postgresql": {
-          "digest": "f64cc0dd7aa3f3f8"
+          "digest": "430f8aa9dc7024be"
         }
       },
       {
         "call": "write '/a.md'",
-        "answer": "ValidationError path-absolute: path must be relative",
+        "answer": "ValidationError skill-file-path-invalid: skill file path \"/a.md\" is not allowed: it must not start with a slash {\"path\":\"/a.md\",\"reason\":\"absolute\"}",
+        "steps": "3 [content.listFiles] 1",
         "sqlite": {
-          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.stage threw] [versionContent.abort] 1 c 1 c 3",
-          "digest": "b7893a989e6eb1cc",
-          "rows": "0ed7fb1b64b241cc"
+          "digest": "e9cf048995b3e1d7"
         },
         "postgresql": {
-          "steps": "3 [liveFiles.isMain] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.stage threw] [versionContent.abort] 1 c 2 c 5",
-          "digest": "988f79c9e2fccc15",
-          "rows": "2eee82679ec26d86"
+          "digest": "bb331516efec2bf2"
         }
       },
       {
         "call": "delete '/a.md'",
-        "answer": "ValidationError path-absolute: path must be relative",
-        "steps": "3 [liveFiles.isMain] [liveFiles.has] 1 [liveFiles.has threw]",
+        "answer": "ValidationError skill-file-path-invalid: skill file path \"/a.md\" is not allowed: it must not start with a slash {\"path\":\"/a.md\",\"reason\":\"absolute\"}",
+        "steps": "3 [content.listFiles] 1",
         "sqlite": {
-          "digest": "6a93dad366a83a54"
+          "digest": "e9cf048995b3e1d7"
         },
         "postgresql": {
-          "digest": "cd409a37415ba3b1"
+          "digest": "bb331516efec2bf2"
         }
       },
       {
@@ -1449,31 +1443,31 @@
       {
         "call": "write 'docs/a.md/b.md'",
         "answer": "ok {\"ok\":true,\"path\":\"docs/a.md/b.md\",\"token\":\"<token <alpha> v9 m0>\"}",
-        "files": "6e812dd90d1d1808",
+        "files": "7135effa458b4198",
         "sqlite": {
           "steps": "3 [liveFiles.isMain] 1 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 4",
-          "digest": "fbf3b18b4fbbad9e",
-          "rows": "ea197e553dfd94e6"
+          "digest": "f369c7eff6ec6156",
+          "rows": "24aa4f97c54bb4ed"
         },
         "postgresql": {
           "steps": "3 [liveFiles.isMain] 1 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6",
-          "digest": "e0b00c47d7610214",
-          "rows": "1644f230a4b03d86"
+          "digest": "fa78077c4dcba239",
+          "rows": "3d5896f89de44723"
         }
       },
       {
         "call": "delete 'docs/a.md/b.md'",
         "answer": "ok af33df74daece8bc",
-        "files": "9ee5936d6a180d1c",
+        "files": "2c6c3d036665108c",
         "sqlite": {
           "steps": "3 [liveFiles.isMain] [liveFiles.has] 2 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 1 c 1 c 3 i 2 c 1 c 2 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 4",
-          "digest": "43cc8f20bb257990",
-          "rows": "58e3f41082bb6932"
+          "digest": "d6034c684fb6b6ae",
+          "rows": "f7a0391ed13d8aea"
         },
         "postgresql": {
           "steps": "3 [liveFiles.isMain] [liveFiles.has] 2 i i 2 c i 8 i [versionContent.plan] 1 c 2 c 3 [versionContent.stage] 1 [versionContent.captureVersion] 1 c 2 c 2 c 3 i 4 c 2 c 3 [availability.unmarkVerified] [versionContent.publish] [availability.markVerified] 1 c 6",
-          "digest": "0d41c4829931fbed",
-          "rows": "b966e204788ac7ff"
+          "digest": "7298520e821cf052",
+          "rows": "601472890dfd4baf"
         }
       },
       {
@@ -1501,67 +1495,67 @@
       {
         "call": "write 'skill.md'",
         "answer": "ConflictError skill-md-protected: cannot write or delete SKILL.md; edit content via POST /api/skills/:id/save",
-        "steps": "3",
+        "steps": "3 [content.listFiles] 1",
         "sqlite": {
-          "digest": "2f6e0f77e784f282"
+          "digest": "068212030d03d55a"
         },
         "postgresql": {
-          "digest": "ede9a331c3cad853"
+          "digest": "fe710fe72cc9f1c4"
         }
       },
       {
         "call": "delete 'skill.md'",
         "answer": "ConflictError skill-md-protected: cannot write or delete SKILL.md; edit content via POST /api/skills/:id/save",
-        "steps": "3",
+        "steps": "3 [content.listFiles] 1",
         "sqlite": {
-          "digest": "2f6e0f77e784f282"
+          "digest": "068212030d03d55a"
         },
         "postgresql": {
-          "digest": "ede9a331c3cad853"
+          "digest": "fe710fe72cc9f1c4"
         }
       },
       {
         "call": "write './SKILL.md'",
         "answer": "ConflictError skill-md-protected: cannot write or delete SKILL.md; edit content via POST /api/skills/:id/save",
-        "steps": "3",
+        "steps": "3 [content.listFiles] 1",
         "sqlite": {
-          "digest": "2f6e0f77e784f282"
+          "digest": "068212030d03d55a"
         },
         "postgresql": {
-          "digest": "ede9a331c3cad853"
+          "digest": "fe710fe72cc9f1c4"
         }
       },
       {
         "call": "delete './SKILL.md'",
         "answer": "ConflictError skill-md-protected: cannot write or delete SKILL.md; edit content via POST /api/skills/:id/save",
-        "steps": "3",
+        "steps": "3 [content.listFiles] 1",
         "sqlite": {
-          "digest": "2f6e0f77e784f282"
+          "digest": "068212030d03d55a"
         },
         "postgresql": {
-          "digest": "ede9a331c3cad853"
+          "digest": "fe710fe72cc9f1c4"
         }
       },
       {
         "call": "write 'docs/../SKILL.md'",
-        "answer": "ConflictError skill-md-protected: cannot write or delete SKILL.md; edit content via POST /api/skills/:id/save",
-        "steps": "3 [liveFiles.isMain]",
+        "answer": "ValidationError skill-file-path-invalid: skill file path \"docs/../SKILL.md\" is not allowed: it must not contain \"..\" {\"path\":\"docs/../SKILL.md\",\"reason\":\"parent\"}",
+        "steps": "3 [content.listFiles] 1",
         "sqlite": {
-          "digest": "e1eeef98dc8023a9"
+          "digest": "068212030d03d55a"
         },
         "postgresql": {
-          "digest": "1f3fe7e114deeae6"
+          "digest": "fe710fe72cc9f1c4"
         }
       },
       {
         "call": "delete 'docs/../SKILL.md'",
-        "answer": "ConflictError skill-md-protected: cannot write or delete SKILL.md; edit content via POST /api/skills/:id/save",
-        "steps": "3 [liveFiles.isMain]",
+        "answer": "ValidationError skill-file-path-invalid: skill file path \"docs/../SKILL.md\" is not allowed: it must not contain \"..\" {\"path\":\"docs/../SKILL.md\",\"reason\":\"parent\"}",
+        "steps": "3 [content.listFiles] 1",
         "sqlite": {
-          "digest": "e1eeef98dc8023a9"
+          "digest": "068212030d03d55a"
         },
         "postgresql": {
-          "digest": "1f3fe7e114deeae6"
+          "digest": "fe710fe72cc9f1c4"
         }
       }
     ],
@@ -1763,7 +1757,7 @@
       {
         "call": "a file somebody else deletes first",
         "answer": "ok {\"deleted\":{\"skillId\":\"<alpha>\",\"name\":\"alpha\",\"path\":\"docs/b.md\"},\"token\":\"<token <alpha> v5 m0>\"}",
-        "files": "0b8ca02b675bd7b3",
+        "files": "7c34b60825153586",
         "sqlite": {
           "steps": "3 [liveFiles.isMain] [liveFiles.has] 1 [-- after liveFiles.has: something else happens] 34 i i 2 c i 5 i [versionContent.plan] 1 c 1 c 2 [versionContent.stage] 1 [versionContent.discardStage] 1 c 1 c 2 c 1 c 3 c 4",
           "digest": "7d58035dc96f5a2f",

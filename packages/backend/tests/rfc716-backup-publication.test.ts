@@ -7,7 +7,8 @@
 //   - the receipt's digest is the file's sha-256 (a restore operation's `artifactDigest` for the same file);
 //   - the sweep: a gone writer's staging is discarded and recorded `interrupted`, or rolled forward when its archive
 //     already reached the final name; pid, host and 24 h rules; RFC-715's restore temporaries; the upload area only
-//     under the daemon lock; orphan receipts. Locks research P1 / P3b (nothing cleaned, nothing recorded).
+//     under the daemon lock; orphan receipts. Locks research P1 / P3b (nothing cleaned, nothing recorded). One leftover
+//     that cannot be dealt with does not keep the ones after it, and the result names it (RFC-747).
 import { afterEach, describe, expect, test } from 'bun:test'
 import {
   existsSync,
@@ -514,6 +515,27 @@ describe('sweepBackupTemporaries', () => {
       sweepBackupTemporaries(appHome, { underDaemonLock: false, now: later }).interrupted,
     ).toBe(4)
     for (const path of [live, self, remote, unknown]) expect(existsSync(path)).toBe(false)
+  })
+
+  test('RFC-747: a leftover that cannot be removed is named, and the ones after it are removed', async () => {
+    const appHome = tmp()
+    const attempts = join(appHome, 'backups', '.attempts')
+    mkdirSync(attempts, { recursive: true })
+    // 50 records are kept, so the two oldest of these go, the older one last. A folder in the place of a record cannot be
+    // removed as one.
+    const ids = Array.from({ length: 52 }, backupId)
+    const stuck = `${ids[1]}.json`
+    mkdirSync(join(attempts, stuck))
+    for (const id of ids)
+      if (`${id}.json` !== stuck) writeFileSync(join(attempts, `${id}.json`), '{}')
+    const restore = join(appHome, `.skills.restore-${await deadPid()}.tmp`)
+    mkdirSync(restore)
+
+    const result = sweepBackupTemporaries(appHome, { underDaemonLock: false })
+    expect(result.failure?.piece).toBe(join('backups', '.attempts', stuck))
+    expect(readdirSync(attempts).sort()).toEqual(ids.slice(1).map((id) => `${id}.json`))
+    expect(existsSync(restore)).toBe(false)
+    expect(result.removed).toBe(1)
   })
 
   // Implementation gate SF1: `tar -x` puts the archive's times on what it extracts (GNU tar on the extraction root too),

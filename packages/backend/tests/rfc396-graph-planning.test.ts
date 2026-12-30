@@ -1,5 +1,6 @@
 import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { expect, test } from 'bun:test'
+import { findNulTexts } from '@agent-workflow/shared'
 import {
   createGraphViewPlanning,
   graphDesignAssistPrompt,
@@ -46,6 +47,35 @@ describeEachProvider('RFC-396 observed short design calls', (harness) => {
     expect(f.requests).toEqual([])
     await f.commands.applyProposal(document.id, 'action:one', 'apply')
     expect((await f.commands.document(document.id)).revision).toBe(document.revision + 1)
+  })
+  test('RFC-746: a NUL in what the model answers does not reach the proposal', async () => {
+    const f = await graphFixture(harness.db),
+      document = await f.commands.document('design-a')
+    const planner = createGraphViewPlanning({
+      work: openApplicationWork(),
+      ...f,
+      assist: {
+        generate: async () => ({
+          invocationRef: 'nul',
+          outputJson: JSON.stringify({
+            document,
+            candidates: [{ ...bookingView(), rationale: 'a\0b' }],
+            explanation: 'a\0b',
+          }),
+        }),
+      },
+    })
+    await planner.start(document.id, {
+      requestId: 'nul',
+      expectedRevision: document.revision,
+      action: 'replan',
+      instruction: '',
+      anchor: null,
+    })
+    await planner.settled(document.id, 'nul')
+    const proposal = await f.queries.proposal(document.id, 'action:nul')
+    expect(proposal.explanation).toBe('a\ufffdb')
+    expect(findNulTexts(proposal)).toEqual([])
   })
   test('a concurrent design edit leaves the result stale and preserves the human edit', async () => {
     const f = await graphFixture(harness.db),

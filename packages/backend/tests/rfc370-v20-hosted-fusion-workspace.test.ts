@@ -11,7 +11,7 @@
 // task-image dispatch against a fixture volume, translating `/work`, exactly as
 // the CS task container would.
 import { wsRef } from './helpers/workspaceRefs'
-import { afterEach, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 import {
   mkdtempSync,
   readdirSync,
@@ -29,7 +29,9 @@ import { createFileFusionWorkspaceEffects } from '@/modules/source-control/compo
 import { createHostedFusionWorkspaces } from '@/modules/source-control/infrastructure/crewstation/fusionWorkspace'
 import type { FusionWorkspaceFile } from '@/modules/source-control/application/ports/fusionWorkspaceEffects'
 import type { WorkspaceHelper } from '@/platform/crewstation/workspaceProtocol'
+import type { DomainError } from '@/platform/errors/domainErrors'
 import { runGit } from '@/platform/execution/local/gitProcess'
+import { toldApart } from './helpers/skillFileNames'
 
 const enc = (text: string) => new TextEncoder().encode(text)
 const roots: string[] = []
@@ -213,6 +215,63 @@ test('a failed preparation and every release give the engine task parent back', 
     mode: 'finished',
   })
   expect(v.abandoned).toEqual([v.taskId, v.taskId])
+})
+
+// RFC-746: a skill keeps the names older releases let in. What a disk holds goes into the fusion under its own name. The
+// rest used to end the launch with the words of the operating system, or, where case does not count, with one file less.
+describe('names an older release stored in the skill', () => {
+  const places = {
+    'under the app home': () => {
+      const appHome = mkdtempSync(join(tmpdir(), 'aw-v20-names-'))
+      roots.push(appHome)
+      return {
+        taskId: ulid(),
+        abandoned: null,
+        effects: createFileFusionWorkspaceEffects({ appHome }),
+      }
+    },
+    'in a task volume': volume,
+  }
+  for (const [where, place] of Object.entries(places)) {
+    const start = async (files: Readonly<Record<string, string>>) => {
+      const { effects, taskId, abandoned } = place()
+      const base = seed(Object.entries(files).map(([path, text]) => ({ path, content: enc(text) })))
+      const prepared = await effects
+        .prepare({ fusionId: ulid(), iteration: 1, taskId, base, overlay: null })
+        .catch((error: unknown) => error as DomainError)
+      return { effects, taskId, abandoned, prepared }
+    }
+
+    test(`what a disk holds is there under its own name, ${where}`, async () => {
+      const old = { 'C:/d.md': 'drive', 'a\\b.md': 'backslash', 'tab\there.md': 'tab' }
+      const { effects, taskId, prepared } = await start(old)
+      if (prepared instanceof Error) throw prepared
+      const { files, diff } = await effects.collect({ taskId, ...prepared })
+      expect(diff).toBe('')
+      const texts = files.map(({ path, content }) => [path, new TextDecoder().decode(content)])
+      expect(Object.fromEntries(texts)).toMatchObject(old)
+      expect(files).toHaveLength(seed().length + 3)
+    })
+
+    test(`what it does not hold is refused by name, ${where}`, async () => {
+      const refused: readonly (readonly [files: readonly string[], named: string])[] = [
+        [['docs', 'docs/a.md'], 'docs/a.md'],
+        [['docs/a.md', 'docs'], 'docs'],
+        [['n'.repeat(300)], 'n'.repeat(300)],
+        ...(toldApart('Case.md', 'case.md') ? [] : [[['Case.md', 'case.md'], 'case.md'] as const]),
+      ]
+      for (const [names, path] of refused) {
+        const { abandoned, prepared } = await start(
+          Object.fromEntries(names.map((name) => [name, name])),
+        )
+        expect([names, prepared]).toMatchObject([
+          names,
+          { code: 'fusion-workspace-path-invalid', category: 'validation', details: { path } },
+        ])
+        if (abandoned !== null) expect(abandoned).toHaveLength(1)
+      }
+    })
+  }
 })
 
 test('the standalone adapter builds the same working copy under the app home and keeps it once finished', async () => {

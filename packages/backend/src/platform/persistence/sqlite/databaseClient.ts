@@ -131,7 +131,7 @@ function cpuMicros(): number | null {
 /**
  * The two places where a statement of ours differs from Bun's own:
  *
- * - Its texts go in without NUL (`storedParameters`), as they do on PostgreSQL.
+ * - Its texts go in without NUL and half characters (`storedParameters`), as they do on PostgreSQL.
  * - Bun 1.4.0 reports total_changes deltas, including trigger/cascade side writes.
  *   Drizzle's run result must retain the directly affected rows for business CAS
  *   predicates. Capture changes() before outer telemetry can execute another SQL.

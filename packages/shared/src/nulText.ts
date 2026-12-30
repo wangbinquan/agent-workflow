@@ -122,7 +122,9 @@ export function replaceNul(text: string): string {
 
 /** Without NUL and without half surrogate pairs. */
 export function cleanText(text: string): string {
-  return replaceNul(text).replace(/\p{Cs}/gu, REPLACEMENT_CHARACTER)
+  // Every text of every statement comes through here, and a pattern takes a hundred times as long on a large one. The
+  // method is ES2024, one step past the library the packages are compiled with.
+  return (replaceNul(text) as string & { toWellFormed(): string }).toWellFormed()
 }
 
 /**

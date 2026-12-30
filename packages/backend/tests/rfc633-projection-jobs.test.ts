@@ -39,6 +39,9 @@
 //   - `observation.changed` was sent as often as versions moved (design §10: once a second), and
 //     the instance that projects sent every version twice (its own frame, then its poller's);
 //   - an idle loop wrote the drain time every second.
+//
+// RFC-747 (gate, P-1 and P-3): a part of a job that is tried less often than its rounds come and fails every time was never
+// told, because the rounds in between cleared its count. The sweep, the backfill's page and the poller's lag each have a case.
 import { recordRounds, uncheckedRounds } from './helpers/jobOutcomes'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { sql } from 'drizzle-orm'
@@ -655,6 +658,30 @@ describeEachProvider('RFC-633 projection jobs — the drain loop', (harness) => 
     const rounds = w.roundsOf('observation-projection')
     expect(rounds.filter((round) => round !== 'ended')).toEqual(['failed: claim failed'])
     expect(rounds.at(-1)).toBe('ended')
+  }, 30_000)
+
+  test('RFC-747: a sweep that keeps failing is counted at every try, and the looks in between do not clear it', async () => {
+    const { projector } = recordingProjector()
+    const w = jobsWorld(harness, { tasks: [task('running', { status: 'running' })] }, { projector })
+    const reads = useScopedSpy()
+    reads
+      .spy(w.sources.tasks, 'runningTaskIds')
+      .mockRejectedValue(new Error('the running tasks cannot be read'))
+    const failed = 'failed: the running tasks cannot be read'
+    w.start(w.drain)
+    await w.nextIdle(false)
+    await w.nextIdle(true)
+    expect(w.roundsOf('observation-projection')).toEqual([failed])
+
+    w.clock.advance(MINUTE)
+    await w.nextIdle(true)
+    expect(w.roundsOf('observation-projection')).toEqual([failed, failed])
+
+    reads.restore()
+    w.clock.advance(MINUTE)
+    await w.nextIdle(true)
+    expect(w.roundsOf('observation-projection').slice(0, 3)).toEqual([failed, failed, 'ended'])
+    expect(w.counts.running).toBe(1)
   }, 30_000)
 
   // Found 2026-12-25: marking in the caller's transaction woke the parked loop at once. With a
@@ -1553,6 +1580,44 @@ describeEachProvider('RFC-633 projection jobs — the history backfill', (harnes
     )
     expect((await coverageOf(w.store, NOW)).coveredFrom).toBe(NOW - PROJECTION_RETENTION_MS)
   }, 60_000)
+
+  test('RFC-747: a page that cannot be read stays counted while the marks made before it wait for projection', async () => {
+    const w = backfillWorld(3, 2)
+    const reads = useScopedSpy()
+    reads
+      .spy(w.sources.employees, 'casePage')
+      .mockRejectedValue(new Error('the cases cannot be read'))
+    const failed = 'failed: the cases cannot be read'
+    const told = async (count: number) =>
+      await eventually(
+        async () => w.roundsOf('observation-backfill'),
+        (rounds) => rounds.length >= count,
+        { what: `${count} rounds told`, timeoutMs: 20_000 },
+      )
+    w.start(w.backfill)
+    await told(1)
+    // The tasks of the page are marked and wait: the looks from here on only find that out.
+    expect(await reasonOf(harness.db, taskId(0))).toBe('backfill')
+    const looks = w.recording.settled('backlog')
+    w.backfill.wake?.()
+    await eventually(
+      async () => w.recording.settled('backlog'),
+      (count) => count >= looks + 2,
+      { what: 'two more looks', timeoutMs: 20_000 },
+    )
+    expect(w.roundsOf('observation-backfill')).toEqual([failed])
+
+    // Projected: the same page is read again.
+    await settleAll(harness.db)
+    await told(2)
+    expect(w.roundsOf('observation-backfill')).toEqual([failed, failed])
+
+    reads.restore()
+    await settleAll(harness.db)
+    await told(3)
+    expect(w.roundsOf('observation-backfill').slice(0, 3)).toEqual([failed, failed, 'ended'])
+    expect(await reasonOf(harness.db, caseId(0))).toBe('backfill')
+  }, 60_000)
 })
 
 describeEachProvider('RFC-633 projection jobs — retention', (harness) => {
@@ -1786,6 +1851,45 @@ describeEachProvider(
       )
       expect(framesOf('observation.backfill')).toHaveLength(backfills)
       expect(framesOf('observation.lag')).toHaveLength(3)
+    }, 30_000)
+
+    test('RFC-747: a lag that cannot be read is counted at every try, and the polls in between do not clear it', async () => {
+      const w = jobsWorld(harness)
+      let away = true
+      w.recording.replace('backlog', async (...args) => {
+        if (away) throw new Error('the lag cannot be read')
+        return await createProjectionStore(harness.db).backlog(...(args as [number]))
+      })
+      const failed = 'failed: the lag cannot be read'
+      const rounds = () => w.roundsOf('observation-version-poller')
+      /** Two more polls: the second begins once the first has said how it ended. */
+      const polled = async () => {
+        const seen = w.recording.count('versions')
+        w.poller.wake?.()
+        await eventually(
+          async () => w.recording.count('versions'),
+          (count) => count >= seen + 2,
+          { what: 'two more polls' },
+        )
+      }
+      w.start(w.poller)
+      await polled()
+      await polled()
+      expect(rounds()).toEqual([failed])
+
+      w.clock.advance(5 * SECOND)
+      await polled()
+      expect(rounds()).toEqual([failed, failed])
+
+      away = false
+      w.clock.advance(5 * SECOND)
+      await polled()
+      expect(rounds().slice(0, 3)).toEqual([failed, failed, 'ended'])
+      // The versions themselves were read all the while.
+      expect(w.reported.map((error) => (error as Error).message)).toEqual([
+        'the lag cannot be read',
+        'the lag cannot be read',
+      ])
     }, 30_000)
   },
 )

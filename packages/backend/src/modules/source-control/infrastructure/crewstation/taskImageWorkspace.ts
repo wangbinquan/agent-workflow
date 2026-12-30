@@ -26,6 +26,7 @@ import type {
   IsolationWorkspaceBinding,
 } from '../../application/ports/isolationWorkspace'
 import type { RepositoryCommitWorkspaceOperations } from '../../application/ports/repositoryGitWorkspace'
+import type { WorkspaceListing } from '../../application/ports/workspaceMaintenance'
 import type { RepositoryRef, WorkspaceRef } from '../../domain/workspaceRef'
 import {
   commitPreparedRepository,
@@ -59,6 +60,10 @@ import {
   TASK_IMAGE_REPOSITORY_OPERATIONS,
 } from './taskImageRepositoryEffects'
 import { executeTaskImageUploadOperation, TASK_IMAGE_UPLOAD_OPERATIONS } from './taskImageUploads'
+
+/** RFC-747: the bare list, which a daemon of an earlier release can read too, unless a folder could not be read. */
+const listingAnswer = <Found>(listing: WorkspaceListing<Found>) =>
+  listing.failure === undefined ? listing.found : listing
 
 /** RFC-727: on the volume the module's references are its local paths; the local receivers take them as references. */
 const volumeWorkspaceRef = (path: string) => path as WorkspaceRef
@@ -539,11 +544,11 @@ export async function executeTaskImageWorkspaceOperation(
         case 'isMerged':
           return filesystem.isMerged(...(input.args as Parameters<typeof filesystem.isMerged>))
         case 'listScratchDirectories':
-          return filesystem.listScratchDirectories()
+          return listingAnswer(await filesystem.listScratchDirectories())
         case 'listWorktreeLeaves':
-          return filesystem.listWorktreeLeaves()
+          return listingAnswer(await filesystem.listWorktreeLeaves())
         case 'listIsoTaskIds':
-          return filesystem.listIsoTaskIds()
+          return listingAnswer(await filesystem.listIsoTaskIds())
         case 'removeAgedPath':
           return filesystem.removeAgedPath(
             ...(input.args as Parameters<typeof filesystem.removeAgedPath>),

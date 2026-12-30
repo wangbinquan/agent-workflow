@@ -184,9 +184,13 @@ export function formatDatabaseRuntimeOverview(overview: DatabaseRuntimeOverview)
   ].join('\n')
 }
 
-export function formatDatabasePreflight(preflight: DatabaseMigrationPreflightView): string {
+export function formatDatabasePreflight(
+  preflight: DatabaseMigrationPreflightView,
+  target: Pick<DatabaseMigrationTargetView, 'urlEnv'>,
+): string {
   const { rowCount, fixedRowCount, rows } = preflight.sourceText
   const shown = rows.slice(0, DATABASE_MIGRATION_SOURCE_TEXT_ROWS_SHOWN)
+  const to = `--to postgresql --url-env ${target.urlEnv}`
   return [
     `PostgreSQL migration preflight: ${rowCount === 0 ? 'ready' : 'not ready'}`,
     `  target:       PostgreSQL ${preflight.serverMajor}, ${preflight.serverEncoding}, ${preflight.timezone}`,
@@ -204,10 +208,12 @@ export function formatDatabasePreflight(preflight: DatabaseMigrationPreflightVie
               `  ${formatTextRow(row)}${row.replaceable ? '' : ' (cannot be replaced: change it on its page first)'}`,
           ),
           ...(rowCount > shown.length
-            ? [`First ${shown.length} rows; all of them with \`db preflight --json\`.`]
+            ? [
+                `First ${shown.length} rows; all of them with \`agent-workflow db preflight ${to} --json\`.`,
+              ]
             : []),
           fixedRowCount === 0
-            ? 'Change them on their page, or start with `db migrate --replace-nul`: the copy gets \ufffd, this database stays as it is.'
+            ? `Change them on their page, or start with \`agent-workflow db migrate ${to} --auto --replace-nul\`: the copy gets \ufffd, this database stays as it is.`
             : `${fixedRowCount} of them cannot be replaced: change them on their page first, then move.`,
         ]),
   ].join('\n')
@@ -281,13 +287,16 @@ export async function databaseCommand(
       }
     }
     if (argv[0] === 'preflight') {
+      const target = targetFromArgs(argv)
       const receipt = await operations.application.commands.preflight.execute(operations.context, {
-        target: targetFromArgs(argv),
+        target,
       })
       return {
         // A script that asks whether the move can begin reads the exit code.
         status: receipt.sourceText.rowCount === 0 ? 'ok' : 'error',
-        output: json ? `${JSON.stringify(receipt)}\n` : `${formatDatabasePreflight(receipt)}\n`,
+        output: json
+          ? `${JSON.stringify(receipt)}\n`
+          : `${formatDatabasePreflight(receipt, target)}\n`,
       }
     }
     if (argv[0] === 'migrate') {

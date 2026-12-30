@@ -20,6 +20,7 @@ import {
   ROLE_PERMISSIONS,
   WORKFLOW_SCHEMA_VERSION,
   canonicalIntentJson,
+  findNulTexts,
   parseIntentChangeset,
 } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -727,6 +728,37 @@ describeEachProvider('RFC-234 意图回合引擎（双引擎）', (harness) => {
         50,
       )
       expect(reservation).toBeDefined()
+    })
+
+    test('RFC-746: a changeset with a NUL becomes a draft without it, and its hash is that of the clean text', async () => {
+      // What is applied comes back from the editor of the workflow with every save, and a page may not send the character.
+      const { session } = await createIntentSession(db, actor, { message: 'build something' })
+      const written = MINIMAL_CHANGESET.replace('You audit.', 'You\\u0000audit.')
+      const clean = MINIMAL_CHANGESET.replace('You audit.', 'You\ufffdaudit.')
+      const draftOf = async (changeset: string) => {
+        const { kind, draftRevision } = await runIntentTurn(
+          {
+            db,
+            appHome,
+            config: config(),
+            runFn: scriptedRun((_o, nonce) =>
+              okResult(envelope(nonce, { summary: 'built', changeset })),
+            ),
+          },
+          { sessionId: session.id, actor },
+        )
+        expect(kind).toBe('changeset')
+        const { intentDrafts } = tablesOf(db)
+        const drafts = await db
+          .select()
+          .from(intentDrafts)
+          .where(eq(intentDrafts.sessionId, session.id))
+        return drafts.find(({ revision }) => revision === draftRevision)!
+      }
+      const draft = await draftOf(written)
+      expect(findNulTexts(JSON.parse(draft.changesetJson))).toEqual([])
+      expect(draft.changesetJson).toContain('You\ufffdaudit.')
+      expect(draft.draftHash).toBe((await draftOf(clean)).draftHash)
     })
 
     test('missing envelope / both ports / invalid changeset settle as retryable errors', async () => {
