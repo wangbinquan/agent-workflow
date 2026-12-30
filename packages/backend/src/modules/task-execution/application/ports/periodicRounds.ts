@@ -1,3 +1,6 @@
+/** RFC-747: a round could not deal with this task and went on with the others. */
+export type TaskRoundFailure = (taskId: string, error: unknown) => void
+
 /** RFC-737: the periodic work of this module, one round at a time; the daemon's lifecycle program says when. */
 export interface TaskPeriodicRounds {
   /** Repairs what the switched-on rules find. */
@@ -9,6 +12,9 @@ export interface TaskPeriodicRounds {
    * starts again after a refused database switch must not wait a whole period anew.
    */
   startReconcilePeriod(): void
-  /** Ends the runs that belong to nobody any more, once per configured period. */
-  orphanReconcile(): Promise<void>
+  /**
+   * Ends the runs that belong to nobody any more, once per configured period. `not-due`: the period is still running. With
+   * the reconciliation switched off the round just ends.
+   */
+  orphanReconcile(taskFailed: TaskRoundFailure): Promise<'not-due' | void>
 }

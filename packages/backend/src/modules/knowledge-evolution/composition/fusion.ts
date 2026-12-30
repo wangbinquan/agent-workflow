@@ -76,6 +76,6 @@ export function composeFusionOperationsFor(
 // (RFC-294 design §3.2) and are handed over here.
 export {
   recoverFusionDecisions,
-  reconcileRunningFusions,
+  runFusionReconcileRound,
   seedFusionResources,
 } from '../application/fusionOrchestration'

@@ -21,6 +21,7 @@ export function createFileScriptEnvironments(appHome: string): ScriptEnvironment
     return {
       language,
       name,
+      path,
       async record() {
         return readScriptDepsManifest(path)
       },

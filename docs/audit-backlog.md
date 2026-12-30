@@ -6092,7 +6092,7 @@ RFC-310 的 `verification.repair`（修复本地验证失败）有能力定义�
 所以只补证据会更糟：从「停住」变成「发布一份只含修复、不含功能的改动」。要三件一起做：失败步骤的收据与日志做成只读证据包，挂进工作区并写进提示词；修复的工作区带上前一轮的改动；
 候选改动按累计结果产出。这是新的产品行为，先走 RFC。在那之前，员工策略里不要写「失败就派 `verification.repair`」，让任务停在 `verification-failed:<profile>`，由人处理。
 
-## 清理没有人调用的操作时看见的产品缺口（2026-12-23，RFC-735，未处置，各自单独决定）
+## 清理没有人调用的操作时看见的产品缺口（2026-12-23，RFC-735；第 6 条已由 RFC-747 处理，其余未处置，各自单独决定）
 
 都是更早就有的；RFC-735 只删掉从来没有接上的那一半，没有改它们。前三条与第 8 条用户会遇到：
 
@@ -6107,6 +6107,7 @@ RFC-310 的 `verification.repair`（修复本地验证失败）有能力定义�
    前端还没有用到这个功能。
 6. **后台作业一直失败时，没有页面说得出来。** RFC-379 的 AC-5 要“作业的健康可从 `state()` 读出”，却从来没有人读过它，RFC-735 去掉了那份收集；失败仍各写一行日志，
    `/health` 只报两个消费者的死信。要做给运维看，得先定哪些作业、放在哪一页。
+   **处置**：已由 RFC-747 做（`design/RFC-747-failing-background-jobs/`）：设置页最上面的卡片“一直失败的后台作业”，没有这样的作业时不出现。
 7. 只写不读的数据：`code_history_query_records.record_payload_json`；`employee_external_context_bindings` 里合并请求那一类行；开发任务的等待记录从不落到 `settled`
    （提前唤醒的等待到点会再看一次任务，没有害处）。
 8. **任务的子模块没有拉下来，页面上看不出。** 工作树建好、子模块拉取失败时任务照常继续，代理看到的是空目录；失败记在 `task_repos.submodule_init_ok/error`，接口也返回，
@@ -7729,3 +7730,14 @@ RFC-751 的设计门与原型查出来的，在它之前就有。标“跑过”
 - **怎样跑的**：本机 macOS，2026-12-27 到 28；先跑挑出来的相关用例，没有红的再跑 `vitest related` 找到的全部用例。`workflow-connection-plan.ts` 那一处只跑了挑出来的 21 个文件。没有跑浏览器与端到端，所以端到端里会不会红，不知道。种错之后 main 又加过前端用例，没有再种一遍。
 - **后端当时另有 3 处**同样没有动静：`packages/backend/src/modules/workspace-insight/inbound/http/taskWorkspaceInsightRoutes.ts` 的取消导读端点，声明的权限点与令牌设置改掉（2 处）；`packages/backend/src/platform/http/operationRoute.ts` 不把执行分组写进路由的元数据（1 处；RFC-743 实现门之后补的用例已经拦得住它，种回去会红）。
 - **待办**：动到其中哪个文件，就顺手给那几处补上用例；补的时候把上面的错种回去，看它变红。
+
+## RFC-747 记下、不归它做的五件事（2026-12-28，做“一直失败的后台作业”时核对过代码，未处置）
+
+1. **结束的维护作业记录从不删除。** `maintenance_runs` 只删还在排队、被后一次并掉的行（`packages/backend/src/modules/system-operations/infrastructure/maintenanceRunStore.ts`），成功的与失败的一直留着，
+   一年约 34 万行。守护进程每次启动要把它读一遍（设计门在一年的行数上量过，0.27 秒）。
+2. **仓库刷新失败也盖“自动刷新”的时间。** 到期的仓库不论成没成都盖（`packages/backend/src/modules/source-control/infrastructure/local/repositoryMirrorAutoRefresh.ts` 的 `stampAutoRefreshed`），
+   仓库页上看起来像是刚刷新过。RFC-747 的卡片只是把这一点写明；要改的是只在成功时盖，或给失败另存一个时间。
+3. **失败的备份尝试没有页面列出。** 单机的只有 `agent-workflow backup list` 与 `GET /api/backup/local` 给出，托管的只在库里。连着失败的定时备份今后在 RFC-747 的卡片上，手动的、偶尔失败一次的仍看不到。
+4. **搁到一边的 webhook 没有页面可以重新收。** 连着 5 次收不进来的，要到机器上把文件从 `webhook-spool/failed/` 挪回上一层，或删掉。卡片上写着是哪一个、文件在哪里，动手仍要能登上那台机器的人。
+5. **数据库写不进去时（例如磁盘满），整个页面打不开。** 每个请求核对登录时顺带盖“最近使用”的时间（`packages/backend/src/modules/identity-access/infrastructure/authPersistence.ts` 的
+   `resolveSessionByHash`），盖失败就答 500；时间没盖上，下一个请求又要盖，又是 500。盖不上时照常放行，页面才打得开，RFC-747 的卡片也才看得到。

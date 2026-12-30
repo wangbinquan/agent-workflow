@@ -26,7 +26,7 @@ import type {
   HostedObjectReceipt,
 } from '@/platform/content/hostedObjectPublications'
 import type { DatabaseBackupMaintenance } from '../../public/commands'
-import { BackupOperationError } from '../../domain/backupOperation'
+import { BackupOperationError, failuresSinceLastBackup } from '../../domain/backupOperation'
 import {
   createHostedDatabaseBackupArchive,
   hostedBackupFileContent,
@@ -368,6 +368,29 @@ export function createHostedDatabaseBackups(input: {
       } finally {
         await heartbeat.stop()
       }
+    },
+    async scheduledFailures() {
+      const { hostedDatabaseBackups } = tablesOf(input.db)
+      const settled = await input.db
+        .select({
+          state: hostedDatabaseBackups.state,
+          createdAt: hostedDatabaseBackups.createdAt,
+          updatedAt: hostedDatabaseBackups.updatedAt,
+        })
+        .from(hostedDatabaseBackups)
+        .where(
+          and(
+            eq(hostedDatabaseBackups.kind, 'scheduled'),
+            ne(hostedDatabaseBackups.state, 'building'),
+          ),
+        )
+      // A released backup was made and retired later. A failed row keeps no reason.
+      return failuresSinceLastBackup(
+        settled.filter((row) => row.state !== 'failed').map((row) => row.createdAt),
+        settled
+          .filter((row) => row.state === 'failed')
+          .map((row) => ({ startedAt: row.createdAt, endedAt: row.updatedAt, error: null })),
+      )
     },
   }
 

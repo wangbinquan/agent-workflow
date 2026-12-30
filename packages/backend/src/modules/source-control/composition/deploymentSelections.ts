@@ -10,7 +10,10 @@ import type { RepositoryWorkspaceStore } from '../application/ports/repositoryWo
 import type { DevelopmentWorkspaceRepositoryPreparation } from '../application/ports/developmentWorkspaceRepositoryPreparation'
 import type { RepositoryPreparationEffectFactory } from '../application/ports/repositoryPreparationEffects'
 import type { ScratchWorkspaceEffects } from '../application/ports/scratchWorkspaceEffects'
-import type { RepositoryMirrors } from '../application/ports/repositoryMirrors'
+import type {
+  RepositoryMirrors,
+  RepositoryRefreshRounds,
+} from '../application/ports/repositoryMirrors'
 import type { RepositoryPreparationInput } from '../infrastructure/local/repositoryPreparation'
 import type { RepositoryEndpointDiscoveryParticipant } from '../application/ports/repositoryEndpointDiscovery'
 
@@ -64,6 +67,7 @@ export type RepositoryMirrorRefreshSelection = (input: {
   readonly configuration: {
     readonly read: () => MirrorRefreshConfiguration | Promise<MirrorRefreshConfiguration>
   }
+  readonly rounds: RepositoryRefreshRounds
   readonly appHome: string
   readonly secretBox: SecretBox
 }) => RepositoryMirrorRefresh | Promise<RepositoryMirrorRefresh>

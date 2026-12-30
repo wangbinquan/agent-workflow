@@ -15,6 +15,7 @@
 //
 // The other contexts' facts are in-memory fakes here: platform calls belong to no task, and
 // the real fact implementations have their own dual-provider tests.
+import { uncheckedRounds } from './helpers/jobOutcomes'
 import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { expect, test } from 'bun:test'
 import { Hono } from 'hono'
@@ -70,6 +71,7 @@ describeEachProvider('run-observability assembled write and query contract', (ha
     return composeRunObservation({
       writable: () => true,
       work: openApplicationWork(),
+      rounds: uncheckedRounds,
       db: harness.db,
       runtimes: {
         async directory() {

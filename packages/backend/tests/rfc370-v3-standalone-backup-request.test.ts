@@ -48,6 +48,7 @@ test('a standalone HTTP backup never reads its body and never captures worktrees
   cleanup.push(() => rmSync(appHome, { recursive: true, force: true }))
   const calls: unknown[] = []
   const app = await standaloneApplication(appHome, {
+    scheduledFailures: async () => null,
     async request(input) {
       calls.push(input)
       return {
@@ -101,6 +102,7 @@ test('a standalone installation serves its local backup catalog at GET /api/back
     syntheticArchive('an archive an older binary wrote'),
   )
   const app = await standaloneApplication(appHome, {
+    scheduledFailures: async () => null,
     request() {
       throw new Error('not invoked')
     },

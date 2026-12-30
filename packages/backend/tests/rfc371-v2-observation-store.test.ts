@@ -17,6 +17,7 @@
 // RFC-633: the summary and the unit list are read from the statistics projection; the tests
 // project their tasks (`projectObservationTasks`) before they read them. One unit's own call
 // table is still read from its live facts.
+import { uncheckedRounds } from './helpers/jobOutcomes'
 import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
@@ -75,6 +76,7 @@ function compose(db: PersistenceDb, now: { value: number }) {
   return composeRunObservation({
     writable: () => true,
     work: openApplicationWork(),
+    rounds: uncheckedRounds,
     db,
     runtimes,
     tasks: createProcessTaskFacts(db, processTaskMembership, () => now.value),

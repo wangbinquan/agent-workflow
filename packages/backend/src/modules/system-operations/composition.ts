@@ -185,6 +185,8 @@ export interface SystemOperationsModule {
    * module's coordinator, so the daemon's backup ticker calls this and nothing else.
    */
   scheduledBackup(): Promise<unknown>
+  /** RFC-747: what the deployment's own records say about the scheduled backups that failed. */
+  scheduledBackupFailures(): ReturnType<AdminBackupCoordinatorPort['scheduledFailures']>
 }
 
 export interface SystemOperationsRecoveryAdapter {
@@ -632,6 +634,7 @@ function composeSystemOperationsWithArtifacts(deps: {
     artifacts: deps.artifacts,
     localContext: Object.freeze({}) as LocalSystemOperationContext,
     scheduledBackup: () => deps.adapter.scheduledBackup(),
+    scheduledBackupFailures: () => deps.adapter.backup.scheduledFailures(),
   })
 }
 

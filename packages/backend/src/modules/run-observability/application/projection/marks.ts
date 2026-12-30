@@ -129,7 +129,7 @@ export function createHintMerger(deps: {
    */
   readonly usageMoved?: (taskIds: readonly string[], platform: boolean) => Promise<void>
   readonly clock?: () => number
-  /** Errors are reported, never thrown at the write site. */
+  /** An error of the sink is reported, never thrown at the write site. */
   readonly report: (error: unknown) => void
 }) {
   const clock = deps.clock ?? Date.now
@@ -140,6 +140,7 @@ export function createHintMerger(deps: {
   let usageTasks = new Set<string>()
   let usagePlatform = false
   let usageMovedAt = 0
+  let usageFailed = false
   let flushing: Promise<void> | null = null
 
   const pending = () =>
@@ -162,11 +163,14 @@ export function createHintMerger(deps: {
     },
   }
 
-  /** The usage of running calls moved: their scopes' versions, at most once a second. */
-  async function flushUsage(): Promise<void> {
-    if (deps.usageMoved === undefined || (usageTasks.size === 0 && !usagePlatform)) return
+  /**
+   * The usage of running calls moved: their scopes' versions, at most once a second. True: what the last try failed at
+   * still waits for its second to pass.
+   */
+  async function flushUsage(): Promise<boolean> {
+    if (deps.usageMoved === undefined || (usageTasks.size === 0 && !usagePlatform)) return false
     const now = clock()
-    if (now - usageMovedAt < USAGE_VERSION_MS) return
+    if (now - usageMovedAt < USAGE_VERSION_MS) return usageFailed
     usageMovedAt = now
     const tasks = [...usageTasks]
     const platform = usagePlatform
@@ -174,16 +178,39 @@ export function createHintMerger(deps: {
     usagePlatform = false
     try {
       await deps.usageMoved(tasks, platform)
+      usageFailed = false
+      return false
     } catch (error) {
       for (const id of tasks) usageTasks.add(id)
       usagePlatform ||= platform
-      deps.report(error)
+      usageFailed = true
+      throw error
     }
   }
 
-  async function flush(): Promise<void> {
+  /**
+   * Both kinds of hints are tried whatever the other one fails at; the first failure is thrown at the end. `not-due`: an
+   * earlier failure stands, and this flush was too early to try it again.
+   */
+  async function flush(): Promise<'not-due' | void> {
     if (flushing !== null) return await flushing
-    await flushUsage()
+    let failure: { readonly error: unknown } | null = null
+    let usageWaits = false
+    try {
+      usageWaits = await flushUsage()
+    } catch (error) {
+      failure = { error }
+    }
+    try {
+      await flushMarks()
+    } catch (error) {
+      failure ??= { error }
+    }
+    if (failure !== null) throw failure.error
+    if (usageWaits) return 'not-due'
+  }
+
+  async function flushMarks(): Promise<void> {
     if (!pending()) return
     const batch = { transitionTasks, transitionCases, liveTasks, liveCases }
     transitionTasks = new Set()
@@ -209,7 +236,7 @@ export function createHintMerger(deps: {
         for (const id of batch.transitionCases) transitionCases.add(id)
         for (const id of batch.liveTasks) liveTasks.add(id)
         for (const id of batch.liveCases) liveCases.add(id)
-        deps.report(error)
+        throw error
       } finally {
         flushing = null
       }

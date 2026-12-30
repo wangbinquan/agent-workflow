@@ -1,13 +1,22 @@
-import type { DatabaseRuntimeTelemetry, MaintenanceStatus } from '@agent-workflow/shared'
+import type {
+  DatabaseRuntimeTelemetry,
+  FailingJob,
+  MaintenanceStatus,
+} from '@agent-workflow/shared'
 import type { Hono } from 'hono'
 
 import type { ApplicationConfigurationQueries } from '@/modules/system-operations/public/queries'
 import { registerRoute } from '@/platform/http/routeRegistry'
 
+/** Where more than this keeps failing there is one cause behind it, and the ones failing longest show it. */
+const MAX_FAILING_JOBS = 200
+
 export interface MaintenanceRouteDependencies {
   readonly configuration: ApplicationConfigurationQueries
   readonly maintenanceStatus?: () => MaintenanceStatus
   readonly databaseTelemetry?: () => DatabaseRuntimeTelemetry
+  /** RFC-747: the background jobs that failed the last time they were tried, the longest failing first. */
+  readonly failingJobs?: () => readonly FailingJob[]
 }
 
 export function mountMaintenanceRoutes(app: Hono, deps: MaintenanceRouteDependencies): void {
@@ -36,7 +45,12 @@ export function mountMaintenanceRoutes(app: Hono, deps: MaintenanceRouteDependen
       })
       const status = deps.maintenanceStatus?.() ?? (await fallback())
       const database = deps.databaseTelemetry?.()
-      return c.json(database === undefined ? status : { ...status, database })
+      const failingJobs = deps.failingJobs?.().slice(0, MAX_FAILING_JOBS)
+      return c.json({
+        ...status,
+        ...(database === undefined ? {} : { database }),
+        ...(failingJobs === undefined ? {} : { failingJobs }),
+      } satisfies MaintenanceStatus)
     },
   )
 }

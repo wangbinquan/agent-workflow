@@ -9,6 +9,8 @@ import { composeTaskLaunchConfiguration } from '@/modules/task-execution/composi
 
 import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
 import { createExecutionExitRequests } from './executionActivation'
+import type { DaemonJobOutcomes } from './daemonJobOutcomes'
+import { createBackgroundJobOutcomes } from '@/platform/background/jobOutcomes'
 import { ensureTokenFile } from '@/platform/crypto/tokenFile'
 import {
   databaseCorruptionGuidance,
@@ -219,6 +221,8 @@ export async function startCommand(
     // and candidate provider applications below both receive it, so a login started before a provider switch still
     // completes on the candidate (as it did when the table was module state).
     const oidcLoginFlows = createOidcLoginFlows()
+    // RFC-747: counted per daemon start, so a provider switch, which builds every job anew, keeps the counts.
+    const jobOutcomes: DaemonJobOutcomes = createBackgroundJobOutcomes({ now: Date.now })
     // RFC-370 v2 §3.2 — crash-only execution authority: leaving active, or a
     // background set that fails to activate, drains and exits non-zero so the
     // platform restarts this instance as standby. Standalone never loses it.
@@ -295,6 +299,7 @@ export async function startCommand(
       token,
       secretBox,
       oidcLoginFlows,
+      jobOutcomes,
       onExecutionActivationFailure(error: unknown) {
         log.error('background activation failed', { error: errorText(error) })
         executionExit.request('execution-activation-failed')

@@ -1,5 +1,7 @@
 // RFC-370: the real repository refresh loop waits for its selected live query.
 // Initial reads, tick reads and hot reconfiguration share the stop/drain boundary.
+// RFC-747: the loop reads every repository in use, not only those whose turn has come.
+import { uncheckedRounds } from './helpers/jobOutcomes'
 import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { expect, test } from 'bun:test'
 import { useScopedSpy } from './helpers/scopedSpy'
@@ -28,24 +30,28 @@ describeEachProvider('RFC-370 selected repository refresh settings', (harness) =
       harness.db,
       composeRepositoryWorkspacePorts(harness.db),
     )
-    const select = scopedSpies.spy(store, 'listDueCachedRepos')
+    const select = scopedSpies.spy(store, 'listCachedReposInUse')
     const timeout = scopedSpies.spy(globalThis, 'setTimeout')
     const tickEntered = deferred<void>()
     const tickRelease = deferred<RefreshConfig>()
     const hotRelease = deferred<RefreshConfig>()
     const failure = new Error('hot refresh read failed during close')
     let reads = 0
-    const loop = await startConfiguredSubmoduleRefreshLoop(store, {
-      read() {
-        reads += 1
-        if (reads === 1) return { submoduleAutoRefresh: { enabled: true, intervalMs: 60_000 } }
-        if (reads === 2) {
-          tickEntered.resolve()
-          return tickRelease.promise
-        }
-        return hotRelease.promise
+    const loop = await startConfiguredSubmoduleRefreshLoop(
+      store,
+      {
+        read() {
+          reads += 1
+          if (reads === 1) return { submoduleAutoRefresh: { enabled: true, intervalMs: 60_000 } }
+          if (reads === 2) {
+            tickEntered.resolve()
+            return tickRelease.promise
+          }
+          return hotRelease.promise
+        },
       },
-    })
+      uncheckedRounds(),
+    )
     let hot: Promise<boolean> | undefined
     let closing: Promise<void> | undefined
     try {
@@ -91,7 +97,7 @@ describeEachProvider('RFC-370 selected repository refresh settings', (harness) =
       harness.db,
       composeRepositoryWorkspacePorts(harness.db),
     )
-    const select = scopedSpies.spy(store, 'listDueCachedRepos')
+    const select = scopedSpies.spy(store, 'listCachedReposInUse')
     const timeout = scopedSpies.spy(globalThis, 'setTimeout')
     let entered = deferred<void>()
     let released = deferred<RefreshConfig>()
@@ -104,7 +110,11 @@ describeEachProvider('RFC-370 selected repository refresh settings', (harness) =
       },
     }
     let opened = false
-    const opening = startConfiguredSubmoduleRefreshLoop(store, configuration).then((loop) => {
+    const opening = startConfiguredSubmoduleRefreshLoop(
+      store,
+      configuration,
+      uncheckedRounds(),
+    ).then((loop) => {
       opened = true
       return loop
     })
@@ -159,7 +169,11 @@ describeEachProvider('RFC-370 selected repository refresh settings', (harness) =
     let selected: RefreshConfig | Promise<RefreshConfig> = {
       submoduleAutoRefresh: { enabled: false },
     }
-    const loop = await startConfiguredSubmoduleRefreshLoop(store, { read: () => selected })
+    const loop = await startConfiguredSubmoduleRefreshLoop(
+      store,
+      { read: () => selected },
+      uncheckedRounds(),
+    )
     const older = deferred<RefreshConfig>()
     const last = deferred<RefreshConfig>()
     let oldChange: Promise<boolean> | undefined
@@ -214,9 +228,11 @@ describeEachProvider('RFC-370 selected repository refresh settings', (harness) =
     }
     let loop: Awaited<ReturnType<typeof startConfiguredSubmoduleRefreshLoop>> | undefined
     try {
-      await expect(startConfiguredSubmoduleRefreshLoop(store, configuration)).rejects.toBe(failure)
+      await expect(
+        startConfiguredSubmoduleRefreshLoop(store, configuration, uncheckedRounds()),
+      ).rejects.toBe(failure)
       reject = false
-      loop = await startConfiguredSubmoduleRefreshLoop(store, configuration)
+      loop = await startConfiguredSubmoduleRefreshLoop(store, configuration, uncheckedRounds())
       reject = true
       await expect(loop.reconfigure()).rejects.toBe(failure)
       expect(timeout.mock.calls.filter((args) => args[1] === 60_000)).toEqual([])

@@ -40,7 +40,7 @@ import {
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import { createMaintenanceRunStore } from '@/modules/system-operations/infrastructure/maintenanceRunStore'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { readMaintenanceRun } from './maintenanceRuns'
+import { failedMaintenanceJobs, readMaintenanceRun } from './maintenanceRuns'
 import { createPostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { timeoutSignal } from '@/platform/contracts/timeoutSignal'
@@ -1227,7 +1227,7 @@ async function waitForBootMaintenance(daemon: DaemonHandle): Promise<void> {
   const deadline = Date.now() + 180_000
   while (Date.now() < deadline) {
     const status = await maintenanceStatus(daemon)
-    const failed = status.backlog.filter((row) => row.state === 'failed')
+    const failed = failedMaintenanceJobs(status)
     if (failed.length > 0) throw new Error(`boot maintenance failed: ${JSON.stringify(failed)}`)
     if (status.worker.state === 'ready' && status.active === null && status.backlog.length === 0) {
       return

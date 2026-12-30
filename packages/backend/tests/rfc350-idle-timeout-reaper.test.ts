@@ -12,6 +12,7 @@
 //
 // 对应 design.md §9 的 T-8～T-14。
 
+import { noTaskFails, recordRounds } from './helpers/jobOutcomes'
 import { describe, expect, test } from 'bun:test'
 
 import {
@@ -125,6 +126,7 @@ describe('RFC-350 runTaskIdleTimeoutSweep', () => {
     const result = await runTaskIdleTimeoutSweep(
       operations,
       { enabled: false, idleHours: 24 },
+      noTaskFails,
       { now: NOW },
     )
     expect(result).toEqual({ scanned: 0, reapedTrees: 0, reapedTasks: 0, skipped: 0 })
@@ -133,13 +135,15 @@ describe('RFC-350 runTaskIdleTimeoutSweep', () => {
 
   test('阈值为 0 同样一次 IO 都不发（配置层 min:1 之外的兜底）', async () => {
     const { operations, recorder } = makeOperations({ trees: [idleTree('root')] })
-    await runTaskIdleTimeoutSweep(operations, { enabled: true, idleHours: 0 }, { now: NOW })
+    await runTaskIdleTimeoutSweep(operations, { enabled: true, idleHours: 0 }, noTaskFails, {
+      now: NOW,
+    })
     expect(recorder.calls).toEqual([])
   })
 
   test('T-8 先杀进程树再取消，然后写原因与审计（AC-2 / AC-5）', async () => {
     const { operations, recorder } = makeOperations({ trees: [idleTree('root')] })
-    const result = await runTaskIdleTimeoutSweep(operations, IDLE_CONFIG, { now: NOW })
+    const result = await runTaskIdleTimeoutSweep(operations, IDLE_CONFIG, noTaskFails, { now: NOW })
 
     expect(result).toEqual({ scanned: 1, reapedTrees: 1, reapedTasks: 1, skipped: 0 })
     expect(recorder.calls).toEqual([
@@ -166,7 +170,7 @@ describe('RFC-350 runTaskIdleTimeoutSweep', () => {
       liveRuns: [run('root', 'root-run'), run('settled', 'settled-run')],
     }
     const { operations, recorder } = makeOperations({ trees: [tree] })
-    await runTaskIdleTimeoutSweep(operations, IDLE_CONFIG, { now: NOW })
+    await runTaskIdleTimeoutSweep(operations, IDLE_CONFIG, noTaskFails, { now: NOW })
     expect(recorder.killed).toEqual(['root-run'])
     expect(recorder.calls).not.toContain('cancel:settled')
   })
@@ -182,7 +186,7 @@ describe('RFC-350 runTaskIdleTimeoutSweep', () => {
       liveRuns: [],
     }
     const { operations, recorder } = makeOperations({ trees: [tree] })
-    await runTaskIdleTimeoutSweep(operations, IDLE_CONFIG, { now: NOW })
+    await runTaskIdleTimeoutSweep(operations, IDLE_CONFIG, noTaskFails, { now: NOW })
     const cancels = recorder.calls.filter((call) => call.startsWith('cancel:'))
     expect(cancels[0]).toBe('cancel:root')
     expect(cancels).toHaveLength(3)
@@ -193,7 +197,7 @@ describe('RFC-350 runTaskIdleTimeoutSweep', () => {
       trees: [idleTree('root')],
       killOutcome: 'window-expired',
     })
-    const result = await runTaskIdleTimeoutSweep(operations, IDLE_CONFIG, { now: NOW })
+    const result = await runTaskIdleTimeoutSweep(operations, IDLE_CONFIG, noTaskFails, { now: NOW })
     expect(result.reapedTasks).toBe(1)
     expect(recorder.calls).toContain('cancel:root')
     expect(recorder.audits[0]?.killOutcomes).toEqual({ 'window-expired': 1 })
@@ -204,7 +208,7 @@ describe('RFC-350 runTaskIdleTimeoutSweep', () => {
       trees: [idleTree('root')],
       killThrows: true,
     })
-    const result = await runTaskIdleTimeoutSweep(operations, IDLE_CONFIG, { now: NOW })
+    const result = await runTaskIdleTimeoutSweep(operations, IDLE_CONFIG, noTaskFails, { now: NOW })
     expect(result.reapedTasks).toBe(1)
     expect(recorder.audits[0]?.killOutcomes).toEqual({ 'kill-failed': 1 })
   })
@@ -222,7 +226,7 @@ describe('RFC-350 runTaskIdleTimeoutSweep', () => {
       trees: [tree],
       cancelThrowsFor: ['root'],
     })
-    const result = await runTaskIdleTimeoutSweep(operations, IDLE_CONFIG, { now: NOW })
+    const result = await runTaskIdleTimeoutSweep(operations, IDLE_CONFIG, noTaskFails, { now: NOW })
     expect(result.reapedTasks).toBe(2)
     expect(recorder.reasons.map((r) => r.taskId).sort()).toEqual(['root', 'sibling'])
   })
@@ -232,9 +236,33 @@ describe('RFC-350 runTaskIdleTimeoutSweep', () => {
       trees: [idleTree('bad'), idleTree('good')],
       loadThrowsFor: ['bad'],
     })
-    const result = await runTaskIdleTimeoutSweep(operations, IDLE_CONFIG, { now: NOW })
+    const { pieceFailed, reports } = recordRounds()
+    const result = await runTaskIdleTimeoutSweep(operations, IDLE_CONFIG, pieceFailed, { now: NOW })
     expect(result).toEqual({ scanned: 2, reapedTrees: 1, reapedTasks: 1, skipped: 1 })
     expect(recorder.calls).toContain('cancel:good')
+    expect(reports).toEqual(['bad failed: load blew up for bad'])
+  })
+
+  test('RFC-747: a task that refuses to be canceled and still runs is reported, the others are ended', async () => {
+    const tree: IdleTimeoutTreeSnapshot = {
+      rootTaskId: 'root',
+      members: [
+        member('root', 'running', NOW - 40 * HOUR),
+        member('stuck', 'running', NOW - 40 * HOUR),
+        member('last', 'running', NOW - 40 * HOUR),
+      ],
+      liveRuns: [],
+    }
+    const { operations, recorder } = makeOperations({
+      trees: [tree],
+      cancelThrowsFor: ['stuck'],
+      unclaimableTasks: ['stuck'],
+    })
+    const { pieceFailed, reports } = recordRounds()
+    const result = await runTaskIdleTimeoutSweep(operations, IDLE_CONFIG, pieceFailed, { now: NOW })
+    expect(result.reapedTasks).toBe(2)
+    expect(recorder.audits.map((audit) => audit.taskId)).toEqual(['root', 'last'])
+    expect(reports).toEqual(["stuck failed: task 'stuck' is already terminal"])
   })
 
   test('T-11b 树在扫描后消失（并发删除）⇒ 静默跳过，不算失败', async () => {
@@ -248,7 +276,7 @@ describe('RFC-350 runTaskIdleTimeoutSweep', () => {
         },
       },
     }
-    const result = await runTaskIdleTimeoutSweep(gone, IDLE_CONFIG, { now: NOW })
+    const result = await runTaskIdleTimeoutSweep(gone, IDLE_CONFIG, noTaskFails, { now: NOW })
     expect(result).toEqual({ scanned: 1, reapedTrees: 0, reapedTasks: 0, skipped: 0 })
     expect(recorder.calls).not.toContain('cancel:vanished')
   })
@@ -260,7 +288,7 @@ describe('RFC-350 runTaskIdleTimeoutSweep', () => {
       liveRuns: [run('root', 'root-run')],
     }
     const { operations, recorder } = makeOperations({ trees: [fresh] })
-    const result = await runTaskIdleTimeoutSweep(operations, IDLE_CONFIG, { now: NOW })
+    const result = await runTaskIdleTimeoutSweep(operations, IDLE_CONFIG, noTaskFails, { now: NOW })
     expect(result).toEqual({ scanned: 1, reapedTrees: 0, reapedTasks: 0, skipped: 0 })
     expect(recorder.reasons).toEqual([])
     expect(recorder.audits).toEqual([])
@@ -280,7 +308,7 @@ describe('RFC-350 runTaskIdleTimeoutSweep', () => {
       trees: [tree],
       unclaimableTasks: ['finished-itself'],
     })
-    const result = await runTaskIdleTimeoutSweep(operations, IDLE_CONFIG, { now: NOW })
+    const result = await runTaskIdleTimeoutSweep(operations, IDLE_CONFIG, noTaskFails, { now: NOW })
     expect(result.reapedTasks).toBe(1)
     expect(recorder.audits.map((audit) => audit.taskId)).toEqual(['root'])
     // 覆盖仍然发起过（写入门自己判），只是没认领到。
@@ -301,7 +329,7 @@ describe('RFC-350 runTaskIdleTimeoutSweep', () => {
       liveRuns: [run('root', 'root-run-a'), run('root', 'root-run-b')],
     }
     const { operations, recorder } = makeOperations({ trees: [tree] })
-    await runTaskIdleTimeoutSweep(operations, IDLE_CONFIG, { now: NOW })
+    await runTaskIdleTimeoutSweep(operations, IDLE_CONFIG, noTaskFails, { now: NOW })
     const byTask = new Map(recorder.audits.map((audit) => [audit.taskId, audit.killOutcomes]))
     expect(byTask.get('root')).toEqual({ killed: 2 })
     // 这条是重点：quiet 自己没有任何进程，它的恢复记录不能显示 root 杀掉的那两个。
@@ -318,7 +346,7 @@ describe('RFC-350 runTaskIdleTimeoutSweep', () => {
       trees: [tree],
       unclaimableTasks: ['root'],
     })
-    const result = await runTaskIdleTimeoutSweep(operations, IDLE_CONFIG, { now: NOW })
+    const result = await runTaskIdleTimeoutSweep(operations, IDLE_CONFIG, noTaskFails, { now: NOW })
     expect(result).toEqual({ scanned: 1, reapedTrees: 0, reapedTasks: 0, skipped: 0 })
     expect(recorder.audits).toEqual([])
   })
@@ -326,14 +354,17 @@ describe('RFC-350 runTaskIdleTimeoutSweep', () => {
   test('T-14 单拍上限传给 persistence，可被调用方收窄（F-7 / F-8）', async () => {
     const trees = Array.from({ length: 5 }, (_, i) => idleTree(`root-${i}`))
     const { operations, recorder } = makeOperations({ trees })
-    const result = await runTaskIdleTimeoutSweep(operations, IDLE_CONFIG, { now: NOW, maxTrees: 2 })
+    const result = await runTaskIdleTimeoutSweep(operations, IDLE_CONFIG, noTaskFails, {
+      now: NOW,
+      maxTrees: 2,
+    })
     expect(recorder.calls[0]).toBe('list:2')
     expect(result.reapedTrees).toBe(2)
   })
 
   test('默认上限就是 MAX_TREES_PER_SWEEP', async () => {
     const { operations, recorder } = makeOperations({ trees: [] })
-    await runTaskIdleTimeoutSweep(operations, IDLE_CONFIG, { now: NOW })
+    await runTaskIdleTimeoutSweep(operations, IDLE_CONFIG, noTaskFails, { now: NOW })
     expect(recorder.calls[0]).toBe(`list:${MAX_TREES_PER_SWEEP}`)
     expect(MAX_TREES_PER_SWEEP).toBe(20)
   })

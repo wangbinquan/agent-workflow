@@ -1,3 +1,4 @@
+import { noTaskFails } from './helpers/jobOutcomes'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { o2Ports } from './helpers/o2Closure'
@@ -100,6 +101,7 @@ describeEachProvider('RFC-108 T17 — reconcileDeadRunningRuns', (harness) => {
         activeUsers: o2Ports(db).memberAdmission.activeUsers,
         recoveryEvents: o2Ports(db).recoveryEvents,
       }).recoveryAdministration,
+      taskFailed: noTaskFails,
       graceMs: 1000,
       now: NOW,
       probeProcessAlive: () => false,
@@ -151,6 +153,7 @@ describeEachProvider('RFC-108 T17 — reconcileDeadRunningRuns', (harness) => {
         activeUsers: o2Ports(db).memberAdmission.activeUsers,
         recoveryEvents: o2Ports(db).recoveryEvents,
       }).recoveryAdministration,
+      taskFailed: noTaskFails,
       graceMs: 1000,
       now: NOW,
       probeProcessAlive: () => false,
@@ -185,6 +188,7 @@ describeEachProvider('RFC-108 T17 — reconcileDeadRunningRuns', (harness) => {
       leaseNonceDigest: 'periodic-unproven-nonce',
     })
 
+    const failed: string[] = []
     const res = await reconcileDeadRunningRuns({
       operations: createTaskExecutionPersistence(db, {
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
@@ -194,6 +198,7 @@ describeEachProvider('RFC-108 T17 — reconcileDeadRunningRuns', (harness) => {
         activeUsers: o2Ports(db).memberAdmission.activeUsers,
         recoveryEvents: o2Ports(db).recoveryEvents,
       }).recoveryAdministration,
+      taskFailed: (id, error) => void failed.push(`${id}: ${(error as Error).message}`),
       graceMs: 1000,
       now: NOW,
       probeProcessAlive: () => false,
@@ -203,6 +208,10 @@ describeEachProvider('RFC-108 T17 — reconcileDeadRunningRuns', (harness) => {
 
     expect(res.reapedRuns).toEqual([])
     expect(res.reapedTasks).toEqual([])
+    // RFC-747: the task goes on showing as running although nothing drives it, so somebody has to hear of it.
+    expect(failed).toEqual([
+      `${taskId}: the program of node run ${runId} is not proven gone (no-pid)`,
+    ])
     expect(
       (
         await readNodeRunFixtures(db, { id: runId }).then((rows) =>
@@ -240,6 +249,7 @@ describeEachProvider('RFC-108 T17 — reconcileDeadRunningRuns', (harness) => {
       leaseNonceDigest: 'periodic-command-mismatch-nonce',
     })
 
+    const failed: string[] = []
     const res = await reconcileDeadRunningRuns({
       operations: createTaskExecutionPersistence(db, {
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
@@ -249,6 +259,7 @@ describeEachProvider('RFC-108 T17 — reconcileDeadRunningRuns', (harness) => {
         activeUsers: o2Ports(db).memberAdmission.activeUsers,
         recoveryEvents: o2Ports(db).recoveryEvents,
       }).recoveryAdministration,
+      taskFailed: (id, error) => void failed.push(`${id}: ${(error as Error).message}`),
       graceMs: 1000,
       now: NOW,
       // The coarse probe cannot tell a dead process from a recycled/live PID
@@ -260,6 +271,10 @@ describeEachProvider('RFC-108 T17 — reconcileDeadRunningRuns', (harness) => {
 
     expect(res.reapedRuns).toEqual([])
     expect(res.reapedTasks).toEqual([])
+    // RFC-747: the task goes on showing as running although nothing drives it, so somebody has to hear of it.
+    expect(failed).toEqual([
+      `${taskId}: the program of node run ${runId} is not proven gone (command-mismatch)`,
+    ])
     const { runtimeSessionLeases } = tablesOf(db)
     expect(
       (
@@ -298,6 +313,7 @@ describeEachProvider('RFC-108 T17 — reconcileDeadRunningRuns', (harness) => {
         activeUsers: o2Ports(db).memberAdmission.activeUsers,
         recoveryEvents: o2Ports(db).recoveryEvents,
       }).recoveryAdministration,
+      taskFailed: noTaskFails,
       graceMs: 1000,
       now: NOW,
       probeProcessAlive: () => false,
@@ -319,6 +335,7 @@ describeEachProvider('RFC-108 T17 — reconcileDeadRunningRuns', (harness) => {
         activeUsers: o2Ports(db).memberAdmission.activeUsers,
         recoveryEvents: o2Ports(db).recoveryEvents,
       }).recoveryAdministration,
+      taskFailed: noTaskFails,
       graceMs: 1000,
       now: NOW,
       probeProcessAlive: () => true,
@@ -342,6 +359,7 @@ describeEachProvider('RFC-108 T17 — reconcileDeadRunningRuns', (harness) => {
         activeUsers: o2Ports(db).memberAdmission.activeUsers,
         recoveryEvents: o2Ports(db).recoveryEvents,
       }).recoveryAdministration,
+      taskFailed: noTaskFails,
       graceMs: 1000,
       now: NOW,
       probeProcessAlive: () => false,

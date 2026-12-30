@@ -49,8 +49,11 @@ export type IntentApplyRecoveryArtifact = IntentApplyArtifact | IntentJournalArt
 
 export interface IntentApplyArtifactLifecycle {
   compensate(artifact: IntentApplyRecoveryArtifact): Promise<void>
-  /** Returns false when a committed tail remains retryable. */
-  rollForward(artifacts: readonly IntentApplyRecoveryArtifact[], log: Logger): Promise<boolean>
+  /** Tries every artifact and answers with what went wrong; none = the committed tail is done, else it stays retryable. */
+  rollForward(
+    artifacts: readonly IntentApplyRecoveryArtifact[],
+    log: Logger,
+  ): Promise<readonly unknown[]>
 }
 
 export interface IntentApplyResourceBinding {
@@ -323,9 +326,9 @@ export function createIntentApplyEngine(
         attempt.commitSucceeded()
         request.faults?.afterTxBeforeRollForward?.()
         await resourceSession.rollForwardCommitted()
-        const complete = await dependencies.artifacts.rollForward(artifacts, log)
+        const errors = await dependencies.artifacts.rollForward(artifacts, log)
         await resourceSession.broadcastCommitted()
-        return complete
+        return errors.length === 0
       },
       async committedFailure(error) {
         try {

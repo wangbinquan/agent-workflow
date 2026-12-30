@@ -15,11 +15,19 @@ export type PendingHumanGateContinuation = Readonly<{
   continuationRef: string
 }>
 
+/** RFC-747: where the worker says how each round ended, and which tasks it could not carry on. */
+export interface HumanGateContinuationRounds {
+  ended(): void
+  failed(error: unknown): void
+  pieceFailed(taskId: string, error: unknown): void
+}
+
 export function createHumanGateContinuationWorkerDefinition(input: {
   /** RFC-431: `null` (standalone) — the deployment has no artifact recovery. */
   readonly artifacts?: HumanGateArtifactRecovery | null
   readonly listPending: () => Promise<readonly PendingHumanGateContinuation[]>
   readonly drive: (continuation: PendingHumanGateContinuation) => Promise<void>
+  readonly rounds: HumanGateContinuationRounds
   readonly reconcileMs?: number
   readonly now?: () => number
   readonly onError?: (input: PendingHumanGateContinuation & { error: unknown }) => void
@@ -54,6 +62,7 @@ export function createHumanGateContinuationWorkerDefinition(input: {
       try {
         await input.drive(continuation)
       } catch (error) {
+        input.rounds.pieceFailed(continuation.taskId, error)
         input.onError?.({ ...continuation, error })
       }
     }
@@ -71,6 +80,7 @@ export function createHumanGateContinuationWorkerDefinition(input: {
         signal: context.signal,
         round,
         pause: () => latch.wait(reconcileMs, context.signal),
+        onRound: input.rounds,
         onError: ({ code, message }) =>
           log.warn('human-gate continuation round failed', {
             errorCode: code,

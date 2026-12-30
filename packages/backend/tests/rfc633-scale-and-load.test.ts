@@ -13,6 +13,7 @@
 //   `AW_RFC633_BACKFILL_UNITS` overrides):
 //     * SQLite target: 520,000 projected units (10,000/week × 52w) + 10,000 raw-fact backfill sample
 //     * PostgreSQL target: 5,200,000 projected units (100,000/week × 52w) + 50,000 raw-fact sample
+import { uncheckedRounds } from './helpers/jobOutcomes'
 import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -485,6 +486,7 @@ describeEachProvider('RFC-633 T19 scale, sustained-load and calibration', (harne
       const observation = composeRunObservation({
         writable: () => true,
         work: openApplicationWork(),
+        rounds: uncheckedRounds,
         db,
         runtimes: {
           async directory() {
@@ -1010,6 +1012,7 @@ describeEachProvider('RFC-633 T19 scale, sustained-load and calibration', (harne
           report: (e) => {
             throw e
           },
+          rounds: uncheckedRounds,
         })
         // Seed `drainedAt` before recent terminal tasks (`t19-live-*`, `t19-bf-write-*`) and
         // `reviewedTo` at `NOW` so both `markAtStart` AND the 1h `periodicMarks` age-review pass

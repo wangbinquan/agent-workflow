@@ -1,3 +1,4 @@
+import { uncheckedOutcomes } from './jobOutcomes'
 import { memoryWebhookDeliverySpool } from './applicationWorkFixture'
 import { createApplicationWork } from '@/platform/background/applicationWork'
 import { createFileSnapshotTracker } from '@/platform/persistence/fileSnapshots'
@@ -104,6 +105,7 @@ export async function createProviderHttpCompositionFixture(
         token: input.token,
         // RFC-698: each composed HTTP graph gets its own OIDC login flow table.
         oidcLoginFlows: createOidcLoginFlows(),
+        jobOutcomes: input.jobOutcomes ?? uncheckedOutcomes(),
         appHome: application.appHome,
         secretBox: application.secretBox,
         dbVersion: input.dbVersion,

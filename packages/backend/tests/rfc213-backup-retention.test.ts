@@ -13,6 +13,7 @@
 //     days-window scenario deletes backups it should keep → red.
 //   - remove the `running` reentrancy guard → the source lock test reds.
 
+import { recordRounds } from './helpers/jobOutcomes'
 import { afterEach, describe, expect, test } from 'bun:test'
 import {
   mkdirSync,
@@ -207,9 +208,16 @@ describe('startBackupScheduler side-effects (AC-6)', () => {
 
   test('intervalMs=0 creates no timer and no backups', async () => {
     const dir = tmp()
+    const rounds = recordRounds()
+    let recordsRead = 0
     const handle = startBackupScheduler({
       createScheduledBackup: async () => undefined, // never used — the ticker never fires
       intervalMs: 0,
+      outcomes: rounds,
+      recordedFailures: async () => {
+        recordsRead += 1
+        return null
+      },
     })
     // Give any (erroneously-scheduled) tick a chance to fire.
     await new Promise((r) => setTimeout(r, 60))
@@ -220,6 +228,9 @@ describe('startBackupScheduler side-effects (AC-6)', () => {
       /* backups dir never created — good */
     }
     expect(backups.filter((f) => f.endsWith('.tar.gz'))).toEqual([])
+    // RFC-747: switched off, it fails at nothing any more, whatever its records hold.
+    expect(rounds.reports).toEqual(['ended'])
+    expect(recordsRead).toBe(0)
     expect(() => handle.stop()).not.toThrow()
   })
 

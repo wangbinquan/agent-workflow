@@ -16,7 +16,10 @@
 //
 // 循环本身遵循仓里既定样板（eventsArchive / gc）：{stop} 句柄、重入保护、
 // 每 tick 读一次 config、错误只记日志不抛——后台刷新绝不能把 daemon 拖挂。
+//
+// RFC-747：选仓多答一份“还没到期、自上次自动刷新后也没有人手动取过”的仓，它们上次失败的事仍然算数；一轮怎么结束的报给守护进程。
 
+import { recordRounds, uncheckedRounds } from './helpers/jobOutcomes'
 import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { rawExec, rawRows } from '@/platform/persistence/queryHelpers'
@@ -61,8 +64,10 @@ describeEachProvider('RFC-210 background refresh — repo selection', (harness) 
       { id: 'never', fetchedAt: NOW - DAY, autoRefreshAt: null },
       { id: 'stale', fetchedAt: NOW - DAY, autoRefreshAt: NOW - 12 * 60 * 60 * 1000 },
       { id: 'fresh', fetchedAt: NOW - DAY, autoRefreshAt: NOW - 60_000 },
+      // Refreshed by hand since the loop last tried it.
+      { id: 'by-hand', fetchedAt: NOW - 1_000, autoRefreshAt: NOW - 60_000 },
     ])
-    const due = await selectDueRepos(
+    const { due, waiting } = await selectDueRepos(
       composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
       {
         now: NOW,
@@ -71,6 +76,8 @@ describeEachProvider('RFC-210 background refresh — repo selection', (harness) 
       },
     )
     expect(due.map((r) => r.id).sort()).toEqual(['never', 'stale'])
+    // RFC-747: what the loop failed at last time still holds only for a repository nobody has fetched since.
+    expect(waiting.map((r) => r.id)).toEqual(['fresh'])
   })
 
   test('skips repos nobody has used lately, however stale they are', async () => {
@@ -79,8 +86,10 @@ describeEachProvider('RFC-210 background refresh — repo selection', (harness) 
       { id: 'recent', fetchedAt: NOW - 5 * DAY, autoRefreshAt: null },
       // Untouched for a year: refreshing it forever serves nobody.
       { id: 'abandoned', fetchedAt: NOW - 365 * DAY, autoRefreshAt: null },
+      // The loop kept it fresh until a minute ago: what it failed at there is over too.
+      { id: 'just-abandoned', fetchedAt: NOW - 31 * DAY, autoRefreshAt: NOW - 60_000 },
     ])
-    const due = await selectDueRepos(
+    const { due, waiting } = await selectDueRepos(
       composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
       {
         now: NOW,
@@ -89,6 +98,7 @@ describeEachProvider('RFC-210 background refresh — repo selection', (harness) 
       },
     )
     expect(due.map((r) => r.id)).toEqual(['recent'])
+    expect(waiting).toEqual([])
   })
 
   test('the recency window is configurable', async () => {
@@ -102,7 +112,7 @@ describeEachProvider('RFC-210 background refresh — repo selection', (harness) 
         onlyRecentDays: 30,
       },
     )
-    expect(narrow).toHaveLength(0)
+    expect(narrow.due).toHaveLength(0)
     const wide = await selectDueRepos(
       composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
       {
@@ -111,7 +121,7 @@ describeEachProvider('RFC-210 background refresh — repo selection', (harness) 
         onlyRecentDays: 90,
       },
     )
-    expect(wide).toHaveLength(1)
+    expect(wide.due).toHaveLength(1)
   })
 })
 
@@ -119,13 +129,17 @@ describeEachProvider('RFC-210 background refresh — tick behaviour', (harness) 
   test('disabled config makes the tick a no-op that touches nothing', async () => {
     const db = harness.db
     await seed(db, [{ id: 'r', fetchedAt: NOW - DAY, autoRefreshAt: null }])
+    const rounds = recordRounds()
     const res = await refreshDueRepos(
       composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
       {
         submoduleAutoRefresh: { enabled: false },
       },
+      rounds,
     )
     expect(res).toEqual({ refreshed: 0, failed: 0 })
+    // Switched off, the job fails at nothing any more.
+    expect(rounds.reports).toEqual(['ended'])
     const { cachedRepos } = tablesOf(db)
     const row = (await rawRows(
       db,
@@ -138,15 +152,27 @@ describeEachProvider('RFC-210 background refresh — tick behaviour', (harness) 
     // refreshCachedRepo raises repo-cache-corrupt for a missing cache dir. One
     // broken repo must not abort the whole sweep.
     const db = harness.db
-    await seed(db, [{ id: 'gone', fetchedAt: NOW - DAY, autoRefreshAt: null }])
+    // Both times are now: `refreshDueRepos` reads the clock.
+    const now = Date.now()
+    await seed(db, [
+      { id: 'gone', fetchedAt: now - DAY, autoRefreshAt: null },
+      { id: 'waiting', fetchedAt: now - DAY, autoRefreshAt: now - 60_000 },
+    ])
+    const rounds = recordRounds()
     const res = await refreshDueRepos(
       composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
       {
         submoduleAutoRefresh: { enabled: true },
       },
+      rounds,
     )
     expect(res.failed).toBe(1)
     expect(res.refreshed).toBe(0)
+    // RFC-747: the administrator reads which repository it is, and one that was not due keeps what it failed at.
+    expect(rounds.reports).toEqual([
+      expect.stringMatching(/^https:\/\/x\/gone failed: /),
+      'ended, open: https://x/waiting',
+    ])
     const { cachedRepos } = tablesOf(db)
     // Still stamped, so a permanently broken repo cannot spin every tick.
     const row = (await rawRows(
@@ -164,6 +190,7 @@ describeEachProvider('RFC-210 background refresh — tick behaviour', (harness) 
       {
         submoduleAutoRefresh: { enabled: true },
       },
+      uncheckedRounds(),
     )
     expect(res).toEqual({ refreshed: 0, failed: 0 })
   })
@@ -181,6 +208,7 @@ describeEachProvider('RFC-210 background refresh — loop contract', (harness) =
           return { submoduleAutoRefresh: { enabled: false } }
         },
       },
+      uncheckedRounds(),
       50,
     )
     try {
@@ -209,6 +237,7 @@ describeEachProvider('RFC-210 background refresh — loop contract', (harness) =
           }
         },
       },
+      uncheckedRounds(),
       20,
     )
     try {

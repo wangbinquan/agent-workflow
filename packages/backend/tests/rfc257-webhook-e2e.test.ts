@@ -1,3 +1,4 @@
+import { uncheckedRounds } from './helpers/jobOutcomes'
 import { memoryWebhookDeliverySpool } from './helpers/applicationWorkFixture'
 import { createApplicationWork } from '@/platform/background/applicationWork'
 import { taskReadColumns } from '@/modules/task-execution/infrastructure/taskRepositorySql'
@@ -134,6 +135,7 @@ async function seedFixture(providerHarness: ProviderHarness) {
       terminalEffects: createMrTerminalEffectPersistence(db),
     },
     taskTermination: taskSourceTerminationFor(providerHarness),
+    rounds: uncheckedRounds(),
   })
   // 后台恢复扫描是 setInterval 驱动的：用例失败时也必须停，否则 PostgreSQL 侧它会在下一个
   // 用例的整库 TRUNCATE 期间继续读表（harness 头注记的 40P01 现场）。

@@ -114,9 +114,10 @@ export function isUnknownTaskImageOperation(error: unknown): boolean {
 }
 
 export interface HostedWorkspaceImageUpgrades {
-  /** Proactive: a shared owner's paused parent runs another image than the
-   * release declares (and the platform did not just refuse that upgrade). */
-  due(owner: string, task: BusinessTask): Promise<boolean>
+  /** Proactive: whether a shared owner's paused parent runs another image than
+   * the release declares. `refused`: it does, and the platform refused that
+   * upgrade so recently that it is not requested again yet. */
+  due(owner: string, task: BusinessTask): Promise<'due' | 'refused' | 'no'>
   /** Upgrades that paused parent; true once the platform re-pinned it. Stops
    * waiting (false) once `signal` aborts; the platform completes it anyway. */
   upgradePaused(
@@ -130,7 +131,7 @@ export interface HostedWorkspaceImageUpgrades {
 }
 
 export const NO_HOSTED_IMAGE_UPGRADES: HostedWorkspaceImageUpgrades = Object.freeze({
-  due: async () => false,
+  due: async () => 'no' as const,
   upgradePaused: async () => false,
   afterUnknownOperation: async () => false,
 })
@@ -332,15 +333,11 @@ export function createHostedWorkspaceImageUpgrades(input: {
 
   return {
     async due(owner, task) {
-      if (hostedWorkspaceOwnerKind(owner) !== 'shared' || task.state !== 'paused') return false
+      if (hostedWorkspaceOwnerKind(owner) !== 'shared' || task.state !== 'paused') return 'no'
       const current = task.runtimeImage?.versionId
       const target = await declared()
-      return (
-        current !== undefined &&
-        target !== null &&
-        current !== target &&
-        refusalOf(owner, current, target) === null
-      )
+      if (current === undefined || target === null || current === target) return 'no'
+      return refusalOf(owner, current, target) === null ? 'due' : 'refused'
     },
     async upgradePaused(registration, task, signal) {
       const current = task.runtimeImage?.versionId

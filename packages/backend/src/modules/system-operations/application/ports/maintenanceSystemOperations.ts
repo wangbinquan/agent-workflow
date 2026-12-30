@@ -1,5 +1,8 @@
 import type { HostedObjectPublicationMaintenance } from '@/platform/content/hostedObjectPublications'
-import type { MaintenanceJobExecutionResult } from '@/platform/contracts/maintenanceJob'
+import type {
+  MaintenanceJobExecutionResult,
+  MaintenancePieceFailure,
+} from '@/platform/contracts/maintenanceJob'
 import type { DatabaseBackupMaintenance } from '../../public/commands'
 
 export interface MaintenanceSystemOperations {
@@ -50,5 +53,7 @@ export interface LocalBackupMaintenance {
     readonly checked: number
     /** RFC-716: stale temporaries swept this run. */
     readonly swept: number
+    /** RFC-747: the first archive that could not be checked or deleted, or the unfinished sweep. */
+    readonly failure?: MaintenancePieceFailure
   }>
 }

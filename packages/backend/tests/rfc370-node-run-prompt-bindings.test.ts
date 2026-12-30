@@ -1,3 +1,4 @@
+import { uncheckedOutcomes } from './helpers/jobOutcomes'
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
 import { memoryRealtimeOf } from './helpers/realtimeTopics'
 import {
@@ -411,6 +412,7 @@ describeEachProvider('RFC-370 selected prompt consumer bindings', (harness) => {
     const loop = await createPollingDaemonRuntimeHandleFactory({
       id: 'memory-distill',
       intervalMs: 10,
+      outcomes: uncheckedOutcomes(),
       run: () => memory.distillWorker.tick({}).then(() => undefined),
       onError: (error) => failure.resolve(String(error)),
     }).start({

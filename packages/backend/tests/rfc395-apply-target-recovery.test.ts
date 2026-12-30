@@ -1,6 +1,8 @@
 import { createFileResourcePackageSkillArtifactOwner } from '@/modules/resource-catalog/infrastructure/local/fileResourcePackageArtifacts'
 import type { ResourceRequestContext } from '@/modules/resource-catalog/public/participants'
 // RFC-395 P: target envelopes recover against explicit live/snapshot references on both providers.
+// RFC-747: a roll-forward answers with the errors of what it could not do (none = done), where it used to answer true or false,
+// and a recovery run names the first record it left behind.
 import { expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs'
@@ -453,7 +455,7 @@ describeEachProvider('RFC-395 P target apply recovery', (h) => {
           },
           async rollForward() {
             effects += 1
-            return true
+            return []
           },
         },
       }),
@@ -533,7 +535,7 @@ describeEachProvider('RFC-395 P target apply recovery', (h) => {
           },
         },
       ),
-    ).toBe(false)
+    ).toEqual([new Error('intent-apply-plugin-publication-missing:plugin')])
     expect(warnings).toEqual([
       {
         message: 'intent-apply-artifact-roll-forward-retryable',
@@ -562,13 +564,17 @@ describeEachProvider('RFC-395 P target apply recovery', (h) => {
             state !== 'missing-snapshot',
           )
         const { lifecycle, published, discarded } = recordingContent()
-        const ok = await lifecycle.rollForward(
+        const errors = await lifecycle.rollForward(
           intentApplyArtifactCodecs.decode(intentApplyArtifactCodecs.encode([artifact])),
           log,
         )
         // RFC-401 T5：账面落后于工件（missing-generation）= 已提交的 apply 没有写下这一代——内容不变的更新不推进版本——
         // 按未发布清掉暂存，不再重试；仍然绝不把 live 换成别的内容。
-        expect(ok).toBe(state !== 'missing-snapshot')
+        expect(errors).toEqual(
+          state === 'missing-snapshot'
+            ? [new Error(`intent-apply-skill-snapshot-missing:${skillId}:2`)]
+            : [],
+        )
         if (state === 'current' || state === 'superseded') {
           expect(published).toHaveLength(1)
           expect(published[0]).toMatchObject({
@@ -642,7 +648,15 @@ describeEachProvider('RFC-395 P target apply recovery', (h) => {
     const recovery = createAtomicApplyRecovery([
       createIntentApplyRecoveryScene({ db: h.db, artifacts: lifecycle, log, now: () => 42 }),
     ])
-    expect(await recovery.converge({ intent: [] })).toEqual({ failed: 0, rolledForward: 0 })
+    expect(await recovery.converge({ intent: [] })).toEqual({
+      failed: 0,
+      rolledForward: 0,
+      failure: {
+        piece: 'intent journal',
+        code: 'job-failed',
+        message: 'storage temporarily unavailable',
+      },
+    })
     expect((await h.db.select().from(intentApplyJournal))[0]).toMatchObject({
       state: 'committed',
       preparedArtifactsJson: json,
@@ -744,17 +758,19 @@ describeEachProvider('RFC-395 P target apply recovery', (h) => {
             warnings.push({ message, fields })
           },
         }
-        expect(await lifecycle.rollForward(artifacts, recordingLog)).toBe(phase === 'done')
-        expect(await lifecycle.rollForward(artifacts, recordingLog)).toBe(phase === 'done')
+        const notReplayable =
+          kind === 'skill-stage'
+            ? 'intent-skill-finish-op-not-replayable'
+            : 'intent-skill-publish-op-not-replayable'
+        const errors = phase === 'done' ? [] : [new Error(`${notReplayable}:${skillId}:${phase}`)]
+        expect(await lifecycle.rollForward(artifacts, recordingLog)).toEqual(errors)
+        expect(await lifecycle.rollForward(artifacts, recordingLog)).toEqual(errors)
         expect(effects).toBe(0)
         expect(warnings).toEqual(
           phase === 'done'
             ? []
             : [1, 2].map(() => ({
-                message:
-                  kind === 'skill-stage'
-                    ? 'intent-skill-finish-op-not-replayable'
-                    : 'intent-skill-publish-op-not-replayable',
+                message: notReplayable,
                 fields: { skillId, opId: 'operation-id', phase },
               })),
         )
@@ -810,9 +826,9 @@ describeEachProvider('RFC-395 P target apply recovery', (h) => {
         ]),
       ),
     )
-    expect(await lifecycle.rollForward(artifacts, log)).toBe(true)
+    expect(await lifecycle.rollForward(artifacts, log)).toEqual([])
     expect(finished).toEqual(['create-op'])
-    expect(await lifecycle.rollForward(artifacts, log)).toBe(true)
+    expect(await lifecycle.rollForward(artifacts, log)).toEqual([])
     expect(finished).toEqual(['create-op'])
   })
 

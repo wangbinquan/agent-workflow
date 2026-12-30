@@ -1,6 +1,7 @@
 // RFC-370: ordinary diagnostics use one selected prototype family and opaque
 // execution identities. (RFC-370 v2 P1 retired the root-completeness AST pins that
 // reconstructed the pre-RFC-370 daemon roots through inverse transforms.)
+import { uncheckedRounds } from './helpers/jobOutcomes'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { createMcpRuntimeTestsRealtimeTopic } from '@/modules/resource-catalog/composition'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -291,7 +292,12 @@ async function fixture(db: PersistenceDb, protocol: McpDiagnosticRuntime['protoc
   }
   const provider = composeMcpRuntimeTestProvider(db),
     effects = new PortableDiagnostics(provider.persistence, row)
-  const app = createMcpDiagnosticsApplication({ ...provider, effects, loadMcp: async () => mcp })
+  const app = createMcpDiagnosticsApplication({
+    ...provider,
+    effects,
+    loadMcp: async () => mcp,
+    rounds: uncheckedRounds(),
+  })
   applications.push(app)
   return { db, mcp, row, provider, effects, app }
 }
@@ -527,6 +533,7 @@ describeEachProvider('RFC-370 selected complete MCP diagnostics family', (harnes
             ...provider,
             effects: h.effects,
             loadMcp: async () => h.mcp,
+            rounds: uncheckedRounds(),
             maintainOnRead: false,
           })
           applications.push(reader)
@@ -546,6 +553,7 @@ describeEachProvider('RFC-370 selected complete MCP diagnostics family', (harnes
         receivers: unknown[] = []
       const native = createLocalMcpDiagnosticsApplication({
         updates: createMcpRuntimeTestsRealtimeTopic(),
+        rounds: uncheckedRounds(),
         ...h.provider,
         execution: composeLocalMcpDiagnosticRunnerSelection({}),
         loadMcp: async () => h.mcp,

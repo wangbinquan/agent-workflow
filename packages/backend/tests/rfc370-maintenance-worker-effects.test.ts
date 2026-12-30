@@ -1,3 +1,4 @@
+import { hostedObjectReceipt } from './helpers/maintenanceRuns'
 import { MAINTENANCE_WORKER_ENTRY } from '@/bootstrap/maintenanceWorkerEntries'
 import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
@@ -42,12 +43,14 @@ const context = { appHome: 'logical:worker-home', instanceRef: 'worker-instance-
 
 // RFC-370 v3 V6: one hosted object recovery/GC job replaces the per-owner
 // development and employee publication recovery that ran as side effects.
+// RFC-747: its receipt, and that of the plugin generations, can name what could not be done.
 test('hosted object maintenance is selected in the Worker environment and requires its complete port', async () => {
   let calls = 0
+  const receipt = hostedObjectReceipt({ resolved: 1, released: 2 })
   const effects = {
     run: async () => {
       calls++
-      return { resolved: 1, released: 2 }
+      return receipt
     },
   }
   const scope = openMaintenanceWorkerEffectsScope({
@@ -59,7 +62,7 @@ test('hosted object maintenance is selected in the Worker environment and requir
   })
   const selected = await scope.ready
   expect(calls).toBe(0)
-  expect(await selected.objectPublications!.run()).toEqual({ resolved: 1, released: 2 })
+  expect(await selected.objectPublications!.run()).toBe(receipt)
   expect(calls).toBe(1)
   await scope.dispose()
   const incomplete = openMaintenanceWorkerEffectsScope({
@@ -214,7 +217,7 @@ class PrototypeEnvironment implements MaintenanceWorkerEffectsEnvironment<Mainte
       },
       async collect(request: { readonly referencedCachedPaths: ReadonlySet<string> }) {
         calls.push(`collect:${[...request.referencedCachedPaths].join(',')}`)
-        return ['logical:retired-generation']
+        return { removedGenerationPaths: ['logical:retired-generation'] }
       },
     })
     this.resourcePackageRecovery = Object.freeze({
@@ -286,7 +289,7 @@ test('selected complete objects and archive locations keep their receivers; extr
     await selected.pluginGenerationGc?.collect({
       referencedCachedPaths: new Set(['logical:live']),
     }),
-  ).toEqual(['logical:retired-generation'])
+  ).toEqual({ removedGenerationPaths: ['logical:retired-generation'] })
   await scope.dispose()
   expect(calls).toEqual(['has-candidates', 'collect:logical:live', 'dispose', 'disposed'])
 })
@@ -303,7 +306,7 @@ test('the actual external module entry supplies a frozen prototype receiver', as
   expect(await selected.pluginGenerationGc?.hasCandidates({})).toBe(true)
   expect(
     await selected.pluginGenerationGc?.collect({ referencedCachedPaths: new Set(['logical:one']) }),
-  ).toEqual(['worker-instance-one:logical:one'])
+  ).toEqual({ removedGenerationPaths: ['worker-instance-one:logical:one'] })
   await scope.dispose()
   await expect(selected.pluginGenerationGc!.hasCandidates({})).rejects.toThrow(
     'fixture-effects-disposed',

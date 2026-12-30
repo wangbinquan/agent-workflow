@@ -1,3 +1,4 @@
+import { recordRounds } from './helpers/jobOutcomes'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { useScopedSpy } from './helpers/scopedSpy'
 import { createMcpRuntimeTestsRealtimeTopic } from '@/modules/resource-catalog/composition'
@@ -103,9 +104,11 @@ function fixture(overrides: Partial<McpRuntimeTestPersistence> = {}) {
     },
   }
   Object.assign(persistence, overrides)
+  const rounds = recordRounds()
   const deps: McpDiagnosticsApplicationInput = {
     persistence,
     updates: createMcpRuntimeTestsRealtimeTopic(),
+    rounds,
     leaseOperations: {
       claimNew: unexpected,
       preclaim: unexpected,
@@ -126,7 +129,7 @@ function fixture(overrides: Partial<McpRuntimeTestPersistence> = {}) {
   }
   const service = createMcpDiagnosticsApplication(deps)
   services.push(service)
-  return { service, persistence, deps, calls }
+  return { service, persistence, deps, calls, rounds }
 }
 
 const START = [
@@ -221,6 +224,39 @@ describe('RFC359 W29 original MCP lifecycle controls', () => {
     await stopped
     expect(Reflect.get(f.service, 'activeWorkers')).toBe(0)
     emptyLocalState(f.service)
+  })
+})
+
+describe('RFC-747: the timed reconcile tells how it ended', () => {
+  test('a reconcile that fails is reported with its error, the next one that works ends it', async () => {
+    const failure = new Error('MCP test sessions unreadable')
+    let broken = false
+    const f = fixture({
+      expireTurns: async () => {
+        if (broken) throw failure
+        return { settled: [], abort: [] }
+      },
+    })
+    const clock = timers()
+    await f.service.start()
+    // The reconcile of the start is the start's own: its caller sees what it threw.
+    expect(f.rounds.reports).toEqual([])
+    const tick = clock.interval.mock.calls.find(([, everyMs]) => everyMs === 60_000)?.[0]
+    if (typeof tick !== 'function') throw new Error('the reconcile timer is not armed')
+    const oneTick = async () => {
+      const reported = f.rounds.reports.length
+      tick()
+      for (let turn = 0; turn < 50 && f.rounds.reports.length === reported; turn += 1)
+        await Promise.resolve()
+    }
+
+    broken = true
+    await oneTick()
+    expect(f.rounds.reports).toEqual(['failed: MCP test sessions unreadable'])
+    broken = false
+    await oneTick()
+    expect(f.rounds.reports.slice(1)).toEqual(['ended'])
+    await f.service.stop(0)
   })
 })
 

@@ -1,3 +1,5 @@
+// RFC-747: the session also says from when to when its jobs count their rounds, so every recorded order holds these two steps.
+import { uncheckedSessionJobs } from './helpers/jobOutcomes'
 import { createApplicationWork } from '@/platform/background/applicationWork'
 import { describe, expect, test } from 'bun:test'
 
@@ -40,6 +42,11 @@ function admission(events: string[]): DaemonProviderRuntimeAdmission {
       events.push('admission:ws:open')
     },
   }
+}
+
+/** RFC-747: from which moment to which other one the session lets its jobs count their rounds. */
+function recordingOutcomes(events: string[]) {
+  return { open: append(events, 'jobs:count'), close: append(events, 'jobs:count-no-more') }
 }
 
 function recordingFactory(id: string, events: string[]): DaemonProviderRuntimeHandleFactory {
@@ -90,6 +97,7 @@ describe('RFC-349 concrete daemon provider runtime session', () => {
           openWebSocketAdmission: () => undefined,
         },
         applicationWork: createApplicationWork().control,
+        jobOutcomes: uncheckedSessionJobs(),
         providerCloseParticipants: [
           {
             id: 'runtime-close',
@@ -117,6 +125,7 @@ describe('RFC-349 concrete daemon provider runtime session', () => {
       runtime: runtimePayload(),
       admission: admission(events),
       applicationWork: createApplicationWork().control,
+      jobOutcomes: recordingOutcomes(events),
       runtimeFactories: [recordingFactory('runtime', events)],
       backgroundWriterFactories: [recordingFactory('background', events)],
       shutdownIdentity: append(events, 'identity:shutdown'),
@@ -130,6 +139,7 @@ describe('RFC-349 concrete daemon provider runtime session', () => {
     await session.resume(lifecycle)
     await session.resume(lifecycle)
     expect(events).toEqual([
+      'jobs:count',
       'start:runtime-1',
       'start:background-1',
       'admission:ws:open',
@@ -139,7 +149,9 @@ describe('RFC-349 concrete daemon provider runtime session', () => {
     events.length = 0
     await session.pause(lifecycle)
     await session.pause(lifecycle)
+    // The counting ends before anything stops: what the stop cuts short did not fail.
     expect(events).toEqual([
+      'jobs:count-no-more',
       'admission:writer:close',
       'admission:ws:close',
       'stop:background-1',
@@ -150,7 +162,7 @@ describe('RFC-349 concrete daemon provider runtime session', () => {
 
     events.length = 0
     await session.resume(lifecycle)
-    expect(events.slice(0, 2)).toEqual(['start:runtime-2', 'start:background-2'])
+    expect(events.slice(0, 3)).toEqual(['jobs:count', 'start:runtime-2', 'start:background-2'])
   })
 
   test('rolls back a partial resume in reverse order and remains retryable while frozen', async () => {
@@ -176,6 +188,7 @@ describe('RFC-349 concrete daemon provider runtime session', () => {
       runtime: runtimePayload(),
       admission: admission(events),
       applicationWork: createApplicationWork().control,
+      jobOutcomes: recordingOutcomes(events),
       runtimeFactories: [recordingFactory('runtime', events)],
       backgroundWriterFactories: [second],
       shutdownIdentity: () => undefined,
@@ -185,8 +198,10 @@ describe('RFC-349 concrete daemon provider runtime session', () => {
 
     await expect(session.resume(lifecycle)).rejects.toThrow('background-start-failed')
     expect(events).toEqual([
+      'jobs:count',
       'start:runtime-1',
       'start:background',
+      'jobs:count-no-more',
       'stop:runtime-1',
       'drain:runtime-1',
     ])
@@ -194,6 +209,7 @@ describe('RFC-349 concrete daemon provider runtime session', () => {
     events.length = 0
     await session.resume(lifecycle)
     expect(events).toEqual([
+      'jobs:count',
       'start:runtime-2',
       'start:background',
       'admission:ws:open',
@@ -229,6 +245,7 @@ describe('RFC-349 concrete daemon provider runtime session', () => {
       runtime: runtimePayload(),
       admission: admission(events),
       applicationWork: createApplicationWork().control,
+      jobOutcomes: uncheckedSessionJobs(),
       runtimeFactories: [recordingFactory('runtime', events)],
       providerCloseParticipants: closeParticipants,
       shutdownIdentity: append(events, 'identity:shutdown'),
@@ -304,6 +321,7 @@ describe('RFC-349 concrete daemon provider runtime session', () => {
       runtime: runtimePayload(),
       admission: admission(events),
       applicationWork: createApplicationWork().control,
+      jobOutcomes: recordingOutcomes(events),
       runtimeFactories: [factory],
       shutdownIdentity: append(events, 'identity:shutdown'),
       closeProvider: append(events, 'provider:close'),
@@ -318,10 +336,12 @@ describe('RFC-349 concrete daemon provider runtime session', () => {
     await Promise.all([firstResume, duplicateResume, shutdown])
 
     expect(events).toEqual([
+      'jobs:count',
       'start:begin',
       'start:end',
       'admission:ws:open',
       'admission:writer:open',
+      'jobs:count-no-more',
       'admission:writer:close',
       'admission:ws:close',
       'stop:runtime',
@@ -338,6 +358,7 @@ describe('RFC-349 concrete daemon provider runtime session', () => {
       runtime: runtimePayload(),
       admission: admission([]),
       applicationWork: createApplicationWork().control,
+      jobOutcomes: uncheckedSessionJobs(),
       shutdownIdentity: () => undefined,
       closeProvider: () => undefined,
     })

@@ -1,3 +1,4 @@
+import { recordRounds, uncheckedRounds } from './helpers/jobOutcomes'
 import { readDaemonGraphSource } from './helpers/daemonGraphSource'
 // RFC-349 — the MR terminal-control worker must live inside the provider
 // pause/resume fence, and its fire-and-forget drain must never kill the daemon.
@@ -74,6 +75,7 @@ describe('RFC-349 terminal-control worker inside the provider fence', () => {
   test('a drain failure is contained: wake does not reject and the worker keeps serving', async () => {
     let failNext = true
     let abortCalls = 0
+    const rounds = recordRounds()
     const worker = new MrTerminalControlWorker(
       idlePersistence(),
       guards(() => {
@@ -83,6 +85,7 @@ describe('RFC-349 terminal-control worker inside the provider fence', () => {
       }),
       noopParticipant,
       mintSourceTerminationEffectCapability,
+      rounds,
     )
 
     const rejections: unknown[] = []
@@ -95,11 +98,16 @@ describe('RFC-349 terminal-control worker inside the provider fence', () => {
       worker.wake()
       await settle()
       expect(abortCalls).toBe(1)
+      // RFC-747: contained, and still told to the administrator.
+      expect(rounds.reports).toEqual([
+        'failed: no such table: agent_workflow.webhook_mr_launch_guards',
+      ])
 
       failNext = false
       worker.wake()
       await settle()
       expect(abortCalls).toBe(2)
+      expect(rounds.reports.slice(1)).toEqual(['ended'])
       await worker.stop()
     } finally {
       process.off('unhandledRejection', onRejection)
@@ -123,6 +131,7 @@ describe('RFC-349 terminal-control worker inside the provider fence', () => {
       guards(() => 0),
       noopParticipant,
       mintSourceTerminationEffectCapability,
+      uncheckedRounds(),
     )
 
     await worker.stop()

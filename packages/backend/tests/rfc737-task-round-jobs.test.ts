@@ -5,6 +5,7 @@
 //   · a daemon shutdown: the drivers are told first — the round may itself be waiting for one of them;
 //   · no job begins another round while the session is still waiting for the job before it.
 // The jobs run in the real program and the real session here; only the rounds and the drivers are stand-ins.
+import { uncheckedOutcomes } from './helpers/jobOutcomes'
 import { describe, expect, test } from 'bun:test'
 
 import {
@@ -37,6 +38,7 @@ function heldRound(events: string[], id: string) {
   const factory = createPollingDaemonRuntimeHandleFactory({
     id,
     intervalMs: 1,
+    outcomes: uncheckedOutcomes(),
     finishRoundBeforeStop: true,
     async run(_lifecycle, signal) {
       rounds += 1
@@ -182,6 +184,7 @@ describe('RFC-737 task round jobs', () => {
       createPollingDaemonRuntimeHandleFactory({
         id,
         intervalMs: 1,
+        outcomes: uncheckedOutcomes(),
         finishRoundBeforeStop: true,
         run: async () => {
           others += 1

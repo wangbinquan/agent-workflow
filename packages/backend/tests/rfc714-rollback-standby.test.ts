@@ -9,6 +9,7 @@
 //     generations and archive rows the source still references), and starts when the window closes;
 //   - the runtime session's write fence: engaged after a successful pause, released when `resume` starts (before any
 //     handle starts), kept engaged through close.
+import { uncheckedSessionJobs, uncheckedOutcomes } from './helpers/jobOutcomes'
 import { describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -236,6 +237,7 @@ describe('maintenance waits for the rollback window', () => {
       configApplied: { register: () => () => undefined },
       loadConfig,
       fileSnapshotInFlight: () => false,
+      jobOutcomes: uncheckedOutcomes(),
       payloadSources: {
         activeTaskIds: () => [],
         activeIntentApplyJournalIds: () => [],
@@ -247,6 +249,7 @@ describe('maintenance waits for the rollback window', () => {
         return {
           store: {
             readProjection: async () => ({ active: null, last: null, backlog: [] }),
+            failuresSinceLastSuccess: async () => [],
             enqueue: async () => ({ inserted: false, coalesced: false }),
           } as never,
         }
@@ -365,6 +368,7 @@ describe('the runtime session write fence', () => {
         openWebSocketAdmission: () => undefined,
       },
       applicationWork: createApplicationWork().control,
+      jobOutcomes: uncheckedSessionJobs(),
       backgroundWriterFactories: [
         {
           id: 'writer',

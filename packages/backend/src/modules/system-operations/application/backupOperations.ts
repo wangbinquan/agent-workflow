@@ -4,18 +4,23 @@
 // the pre-restore safety copies of a SQLite restore. Retention, the listing, verification and the sweep read the
 // catalog of receipts. The policies (when a pre-migration copy is due, forensic dedupe, which archives to keep) are
 // this module's; platform keeps the mechanisms.
+import { maintenancePieceFailure } from '@/platform/background/maintenancePieceFailure'
+import type { MaintenancePieceFailure } from '@/platform/contracts/maintenanceJob'
 import { recordedFailure } from '@/platform/persistence/queryErrorCause'
 import {
+  ATTEMPT_RECORDS_KEPT,
   backupFileStem,
   BackupOperationError,
   classifyBackupCatalogEntry,
   decideBackupRetention,
+  failuresSinceLastBackup,
   forensicCandidates,
   forensicDuplicateOf,
   reusableSafetyCopy,
   type BackupAttemptRecord,
   type BackupCatalogEntry,
   type BackupRetentionPolicy,
+  type RecordedBackupFailures,
 } from '../domain/backupOperation'
 import { SCHEDULED_REQUEST_CONTEXT, type OperationRequestContext } from '../domain/operationRequest'
 import type { AdminBackupReceipt } from '../domain/backup'
@@ -66,6 +71,8 @@ export interface BackupPruneResult {
   /** Archives without a receipt checked this run. */
   readonly checked: number
   readonly swept: number
+  /** RFC-747: the first archive that could not be checked or deleted, or the unfinished sweep. */
+  readonly failure?: MaintenancePieceFailure
 }
 
 export interface BackupOperations {
@@ -82,6 +89,8 @@ export interface BackupOperations {
     readonly livePath: string | null
   }): Promise<{ readonly database: string | null; readonly filesystem: string | null }>
   list(): BackupListing
+  /** RFC-747: the scheduled backups that failed since the last one that was made, as recorded; `null`: none. */
+  scheduledFailures(): RecordedBackupFailures | null
   verify(
     target: string | 'all',
     options: { readonly deep: boolean },
@@ -94,6 +103,9 @@ export interface BackupOperations {
 // (`platform/background/maintenanceWorkerSupervisor.ts` drain). ~0.6 s per 400 MB measured, so 1 GiB / 2 s keeps the slice
 // well inside that; the first archive is always checked (one larger than the budget is read alone in its run).
 const DEFAULT_LEGACY_CHECK_BUDGET = { bytes: 1024 * 1024 * 1024, ms: 2_000 }
+
+/** What the sweep goes through: the reason names the file that stopped it. */
+const TEMPORARIES = 'backups'
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -337,6 +349,21 @@ export function createBackupOperations(deps: BackupOperationsDependencies): Back
       })
     },
 
+    scheduledFailures() {
+      const scheduled = ({ kind }: { readonly kind: BackupCatalogEntry['kind'] }) =>
+        kind === 'scheduled'
+      return failuresSinceLastBackup(
+        // One that was damaged later on had been made all the same.
+        catalogEntries()
+          .filter(scheduled)
+          .map((entry) => entry.createdAt),
+        // An attempt the daemon's end cut short is recorded as well: it was interrupted, it did not fail.
+        deps.store
+          .attempts(ATTEMPT_RECORDS_KEPT)
+          .filter((attempt) => scheduled(attempt) && attempt.outcome === 'failed'),
+      )
+    },
+
     async verify(target, options) {
       const targets = target === 'all' ? catalogEntries().map((entry) => entry.name) : [target]
       const results: BackupArchiveVerification[] = []
@@ -347,12 +374,14 @@ export function createBackupOperations(deps: BackupOperationsDependencies): Back
     sweep: (options) => deps.store.sweep(options),
 
     async prune(policy) {
+      let failure: MaintenancePieceFailure | undefined
       let swept = 0
       try {
         const result = deps.store.sweep({ underDaemonLock: false })
         swept = result.removed + result.interrupted + result.rolledForward + result.orphanSidecars
       } catch (error) {
         deps.log.warn('backup temporaries could not be swept', { error: messageOf(error) })
+        failure ??= maintenancePieceFailure(TEMPORARIES, error)
       }
       // The one-time check of archives without a receipt (made before RFC-716 or by an older binary), newest first,
       // bounded per run: a home with many large archives spreads the reads over the hourly runs.
@@ -383,6 +412,7 @@ export function createBackupOperations(deps: BackupOperationsDependencies): Back
             backup: entry.name,
             error: messageOf(error),
           })
+          failure ??= maintenancePieceFailure(entry.name, error)
         }
       }
       const decision = decideBackupRetention(catalogEntries(), { ...policy, now: deps.now() })
@@ -393,6 +423,7 @@ export function createBackupOperations(deps: BackupOperationsDependencies): Back
           deleted++
         } catch (error) {
           deps.log.warn('prune: unlink failed', { file: name, error: messageOf(error) })
+          failure ??= maintenancePieceFailure(name, error)
         }
       }
       if (decision.excluded.length > 0)
@@ -405,6 +436,7 @@ export function createBackupOperations(deps: BackupOperationsDependencies): Back
         excluded: decision.excluded.length,
         checked,
         swept,
+        failure,
       }
     },
   }
@@ -440,6 +472,7 @@ export function createLocalBackupPort(operations: BackupOperations): AdminBackup
         }),
       )
     },
+    scheduledFailures: async () => operations.scheduledFailures(),
   } satisfies AdminBackupCoordinatorPort)
 }
 

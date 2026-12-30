@@ -15,6 +15,10 @@
 // held the drain until the sweep finished on its own).
 //
 // `recoverMissions` takes the tick's signal: aborted, it stops before its next mission (it used to have no signal).
+//
+// RFC-747: what these joined failures say is shown to the administrator. On PostgreSQL the message of a failed query is its
+// statement, so each one is unwrapped before it is joined.
+import { DrizzleQueryError } from 'drizzle-orm'
 import { describe, expect, test } from 'bun:test'
 import { createApplicationWork } from '@/platform/background/applicationWork'
 import {
@@ -25,7 +29,10 @@ import { recoverMissions } from '@/modules/development-automation/application/mi
 import { sweepMissionWakes } from '@/modules/development-automation/application/missionWakeSweep'
 import { inFlightOfLatestAttempts } from '@/modules/development-automation/infrastructure/reconcilerReaders'
 import { createMissionExecutionTerminalObserver } from '@/modules/development-automation/application/executionTerminalObserver'
-import type { MissionDriveOptions } from '@/modules/development-automation/application/missionDriver'
+import {
+  createMissionPassFailures,
+  type MissionDriveOptions,
+} from '@/modules/development-automation/application/missionDriver'
 import type { ReconcileDeps } from '@/modules/development-automation/application/missionReconciler'
 import { workInFlight } from './helpers/applicationWorkFixture'
 
@@ -331,6 +338,36 @@ describe("RFC-714 — one mission's failure never ends a pass for the others (im
       },
     })
     await expect(tick({ recover: true })).rejects.toThrow('recovery failed; sweep failed')
+  })
+
+  test('a query that failed is joined with the words of the database, not with its statement', async () => {
+    const failedQuery = (table: string) =>
+      new DrizzleQueryError(
+        `select "id" from "${table}"`,
+        [],
+        new Error(`relation "${table}" does not exist`),
+      )
+    const tick = createMissionWakeTick({
+      work: createApplicationWork().work,
+      recover: async () => {
+        throw failedQuery('mission_wakes')
+      },
+      sweepWakes: async () => {
+        throw failedQuery('missions')
+      },
+    })
+    const whole = await tick({ recover: true }).catch((error: unknown) => error)
+    expect((whole as Error).message).toBe(
+      'relation "mission_wakes" does not exist; relation "missions" does not exist',
+    )
+
+    const pass = createMissionPassFailures('mission wake sweep')
+    await pass.each('m-1', async () => {
+      throw failedQuery('mission_attempts')
+    })
+    expect(() => pass.settle()).toThrow(
+      'mission wake sweep: 1 mission(s) failed (m-1: relation "mission_attempts" does not exist)',
+    )
   })
 })
 

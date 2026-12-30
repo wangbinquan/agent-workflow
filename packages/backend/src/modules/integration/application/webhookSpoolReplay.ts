@@ -10,15 +10,25 @@
 // passes it is set aside (`failed/`, kept for an operator) and the pass goes on. A closed admission is not a failure.
 // A crash between the recording and the removal replays the entry again: the delivery id (`eventUuid`, migration
 // 0138's partial unique index) turns that second recording into a duplicate.
+//
+// RFC-747: nobody tries an entry that was set aside again, so it is reported as not received after every pass, also by a
+// daemon that started later, until its file is moved back or deleted.
 import type { ApplicationWork, ApplicationWorkOutcome } from '@/platform/contracts/applicationWork'
 import { createLogger, type Logger } from '@/platform/logging/logger'
-import type { WebhookDeliverySpool } from './ports/webhookDeliverySpool'
+import type {
+  SpooledWebhookDelivery,
+  WebhookDeliverySpool,
+  WebhookDeliverySpoolEntry,
+} from './ports/webhookDeliverySpool'
+import type { WebhookIngressEndpointReads } from './ports/webhookIngressPersistence'
 import type { CodeHostWebhookOutcome, CodeHostWebhookReceiver } from './receiveCodeHostWebhook'
 
 const log = createLogger('webhook-spool')
 
 export interface WebhookSpoolReplayDependencies {
   readonly spool: WebhookDeliverySpool
+  /** Where the name an administrator gave the endpoint of an unreceived delivery is read. */
+  readonly endpoints: Pick<WebhookIngressEndpointReads, 'get'>
   /** `null`: this deployment has no direct ingress (nothing is ever spooled then). */
   readonly receiver: Pick<CodeHostWebhookReceiver, 'replaySpooled'> | null
   readonly work: ApplicationWork
@@ -44,15 +54,51 @@ const NOT_RECORDED: ReadonlySet<CodeHostWebhookOutcome['kind']> = new Set([
   'payload-too-large',
 ])
 
+/** RFC-747: what the last pass leaves behind, each delivery by its endpoint and the time it arrived. */
+export interface UnreceivedWebhookDeliveries {
+  /** Not recorded by this pass, or set aside earlier. */
+  readonly failed: readonly { readonly delivery: string; readonly error: unknown }[]
+  /** Not recorded by an earlier pass, and not tried by this one, which stopped before it. */
+  readonly open: readonly string[]
+}
+
 export interface WebhookSpoolReplay {
   replay(): Promise<WebhookSpoolReplayResult>
+  unreceived(): Promise<UnreceivedWebhookDeliveries>
+}
+
+interface UnrecordedEntry {
+  readonly attempts: number
+  readonly delivery: Pick<SpooledWebhookDelivery, 'endpointId' | 'receivedAt'>
+  readonly error: unknown
 }
 
 export function createWebhookSpoolReplay(deps: WebhookSpoolReplayDependencies): WebhookSpoolReplay {
   // Consecutive passes that could not record an entry, by entry id (this replay's own state, one per application).
-  const failures = new Map<string, number>()
+  const failures = new Map<string, UnrecordedEntry>()
+  let failedInLastPass: ReadonlySet<string> = new Set()
+  // What an entry set aside by this replay failed at, and how the unreceived ones are called, by entry id.
+  const setAsideReasons = new Map<string, unknown>()
+  const names = new Map<string, string>()
+  const nameOf = async (
+    id: string,
+    delivery: Pick<SpooledWebhookDelivery, 'endpointId' | 'receivedAt'> | null,
+  ): Promise<string> => {
+    const known = names.get(id)
+    if (known !== undefined) return known
+    const receivedAt = new Date(delivery?.receivedAt ?? Number.NaN)
+    let name = id
+    if (delivery !== null && !Number.isNaN(receivedAt.getTime())) {
+      const endpoint = await deps.endpoints.get(delivery.endpointId)
+      name = `${endpoint?.name ?? delivery.endpointId}, ${receivedAt.toISOString()}`
+    }
+    names.set(id, name)
+    return name
+  }
   return Object.freeze({
     async replay(): Promise<WebhookSpoolReplayResult> {
+      const failedNow = new Set<string>()
+      failedInLastPass = failedNow
       const entries = await deps.spool.list()
       const listed = new Set(entries.map((entry) => entry.id))
       for (const id of [...failures.keys()]) if (!listed.has(id)) failures.delete(id)
@@ -69,10 +115,15 @@ export function createWebhookSpoolReplay(deps: WebhookSpoolReplayDependencies): 
         stoppedBy,
       })
       /** Count a pass that could not record the entry; true once it has been set aside (the pass goes on). */
-      const notRecorded = async (id: string, detail: Record<string, string>): Promise<boolean> => {
-        const attempts = (failures.get(id) ?? 0) + 1
+      const notRecorded = async (
+        { id, delivery }: WebhookDeliverySpoolEntry,
+        error: unknown,
+        detail: Record<string, string>,
+      ): Promise<boolean> => {
+        const attempts = (failures.get(id)?.attempts ?? 0) + 1
         if (attempts < WEBHOOK_SPOOL_QUARANTINE_AFTER) {
-          failures.set(id, attempts)
+          failures.set(id, { attempts, delivery, error })
+          failedNow.add(id)
           log.warn('spooled webhook delivery not recorded; kept for the next pass', {
             id,
             attempts,
@@ -82,6 +133,7 @@ export function createWebhookSpoolReplay(deps: WebhookSpoolReplayDependencies): 
         }
         failures.delete(id)
         await deps.spool.quarantine(id)
+        setAsideReasons.set(id, error)
         quarantined += 1
         log.error('spooled webhook delivery set aside: consecutive passes could not record it', {
           id,
@@ -99,7 +151,7 @@ export function createWebhookSpoolReplay(deps: WebhookSpoolReplayDependencies): 
           )
         } catch (error) {
           const detail = { error: error instanceof Error ? error.message : String(error) }
-          if (await notRecorded(entry.id, detail)) continue
+          if (await notRecorded(entry, error, detail)) continue
           return stop('failed')
         }
         if (!outcome.admitted) return stop('closed')
@@ -107,7 +159,8 @@ export function createWebhookSpoolReplay(deps: WebhookSpoolReplayDependencies): 
         // A recording deferred by a closed admission is not a failure of the entry.
         if (result.kind === 'deferred') return stop('not-recorded')
         if (NOT_RECORDED.has(result.kind)) {
-          if (await notRecorded(entry.id, { outcome: result.kind })) continue
+          const error = new Error(`the delivery was not recorded: ${result.kind}`)
+          if (await notRecorded(entry, error, { outcome: result.kind })) continue
           return stop('not-recorded')
         }
         if (result.kind === 'not-found') {
@@ -122,15 +175,48 @@ export function createWebhookSpoolReplay(deps: WebhookSpoolReplayDependencies): 
       }
       return { replayed, quarantined, kept: 0, stoppedBy: null }
     },
+
+    async unreceived(): Promise<UnreceivedWebhookDeliveries> {
+      const failed: { readonly delivery: string; readonly error: unknown }[] = []
+      const open: string[] = []
+      for (const [id, { delivery, error }] of failures) {
+        const name = await nameOf(id, delivery)
+        if (failedInLastPass.has(id)) failed.push({ delivery: name, error })
+        else open.push(name)
+      }
+      const setAside = await deps.spool.setAside()
+      for (const { id, delivery } of setAside)
+        failed.push({
+          delivery: await nameOf(id, delivery),
+          error:
+            setAsideReasons.get(id) ??
+            new Error(
+              delivery === null
+                ? 'the file cannot be read as a webhook delivery'
+                : 'it was set aside before this start of the daemon, whose log has the reason',
+            ),
+        })
+      const present = new Set([...failures.keys(), ...setAside.map(({ id }) => id)])
+      for (const known of [setAsideReasons, names])
+        for (const id of known.keys()) if (!present.has(id)) known.delete(id)
+      return { failed, open }
+    },
   })
 }
 
-/** One round of the application's replay job: a pass that moved something says so. */
+/**
+ * One round of the application's replay job: a pass that moved something says so, and every delivery that is still not
+ * received is reported by the endpoint and time it is known by.
+ */
 export async function runWebhookSpoolReplayRound(
   replay: WebhookSpoolReplay,
+  deliveryFailed: (delivery: string, error: unknown) => void,
   roundLog: Pick<Logger, 'info'>,
-): Promise<void> {
+): Promise<{ readonly open: readonly string[] }> {
   const result = await replay.replay()
   if (result.replayed > 0 || result.quarantined > 0)
     roundLog.info('webhook spool replay pass', { ...result })
+  const { failed, open } = await replay.unreceived()
+  for (const { delivery, error } of failed) deliveryFailed(delivery, error)
+  return { open }
 }

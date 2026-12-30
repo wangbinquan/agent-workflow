@@ -1,3 +1,4 @@
+import { uncheckedSessionJobs } from './helpers/jobOutcomes'
 import { createApplicationWork } from '@/platform/background/applicationWork'
 import { describe, expect, test } from 'bun:test'
 
@@ -66,6 +67,7 @@ async function testSession(
     runtime,
     admission: noOpAdmission,
     applicationWork: createApplicationWork().control,
+    jobOutcomes: uncheckedSessionJobs(),
     shutdownIdentity() {},
     closeProvider() {},
   })

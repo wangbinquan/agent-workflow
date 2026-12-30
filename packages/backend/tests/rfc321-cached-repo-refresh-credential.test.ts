@@ -8,6 +8,7 @@
 // a real Basic-authenticated Git smart-HTTP remote so removing the refresh lease
 // makes both cases deterministically red.
 
+import { uncheckedRounds } from './helpers/jobOutcomes'
 import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { describeEachProvider } from './helpers/eachProvider'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -397,6 +398,7 @@ describeEachProvider('private cached-repo refresh credential lease', (harness) =
       refreshDueRepos(
         composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
         { submoduleAutoRefresh: { enabled: true, intervalMs: 1, onlyRecentDays: 30 } },
+        uncheckedRounds(),
         { appHome, secretBox: box, now: () => now },
       ),
     )

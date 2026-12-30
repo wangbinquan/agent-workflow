@@ -33,29 +33,19 @@ export function createSystemOperationsMaintenanceJobHandlers(
       })
     },
     async backupPrune(input) {
-      const { appHome } = input
       const payload = parseMaintenanceJobPayload('backupPrune', input.payload)
       if (system.databaseBackups) {
         const result = await system.databaseBackups.prune(payload)
         return { counters: result, delta: NONE }
       }
-      const result = await localBackups.prune({
-        appHome,
+      const { failure, ...counters } = await localBackups.prune({
+        appHome: input.appHome,
         retentionCount: payload.retentionCount,
         retentionDays: payload.retentionDays,
         maxTotalBytes: payload.maxTotalBytes,
         protectedKeepCount: payload.protectedKeepCount,
       })
-      return {
-        counters: {
-          deleted: result.deleted,
-          kept: result.kept,
-          excluded: result.excluded,
-          checked: result.checked,
-          swept: result.swept,
-        },
-        delta: NONE,
-      }
+      return { counters, delta: NONE, failure }
     },
     async walCheckpoint(input) {
       parseMaintenanceJobPayload('walCheckpoint', input.payload)
@@ -63,11 +53,9 @@ export function createSystemOperationsMaintenanceJobHandlers(
     },
     async hostedObjectRecovery(input) {
       parseMaintenanceJobPayload('hostedObjectRecovery', input.payload)
-      const maintenance = system.objectPublications
-      return {
-        counters: maintenance === undefined ? { skipped: 1 } : { ...(await maintenance.run()) },
-        delta: NONE,
-      }
+      if (system.objectPublications === undefined) return { counters: { skipped: 1 }, delta: NONE }
+      const { failure, ...counters } = await system.objectPublications.run()
+      return { counters, delta: NONE, failure }
     },
   }
 }

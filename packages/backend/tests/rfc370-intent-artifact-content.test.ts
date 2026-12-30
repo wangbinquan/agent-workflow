@@ -8,6 +8,8 @@ import { contentRowColumns } from '@/platform/content/infrastructure/contentStor
 import { tablesOf } from '@/platform/persistence/sessionTables'
 // RFC-370: selected content must drive real Intent apply and recovery without
 // replacing AW's resource transaction, durable journal or old-format replay.
+// RFC-747: the sweep names the first conversation directory it could not remove; a roll-forward answers with the errors of what
+// it could not do, where it used to answer true or false.
 import { createAtomicApplyRecovery } from '@/platform/atomic-apply/convergence'
 import { insertOne } from '@/platform/persistence/singleInsert'
 
@@ -666,7 +668,9 @@ describeEachProvider('RFC-370 selected Intent artifact content', (harness) => {
     })
     const { skillVersions, skills } = tablesOf(harness.db)
     await harness.db.delete(skillVersions)
-    expect(await lifecycle.rollForward([artifact], log)).toBe(false)
+    expect(await lifecycle.rollForward([artifact], log)).toEqual([
+      new Error(`intent-apply-skill-snapshot-missing:${f.existingSkillId}:1`),
+    ])
     expect(publications).toEqual([])
     await insertOne(harness.db, skillVersions, {
       id: ulid(),
@@ -681,7 +685,7 @@ describeEachProvider('RFC-370 selected Intent artifact content', (harness) => {
       .update(skills)
       .set({ contentVersion: 3 })
       .where(eq(skills.id, f.existingSkillId))
-    expect(await lifecycle.rollForward([artifact], log)).toBe(true)
+    expect(await lifecycle.rollForward([artifact], log)).toEqual([])
     expect(publications).toMatchObject([
       {
         artifact,
@@ -733,7 +737,7 @@ describeEachProvider('RFC-370 selected Intent artifact content', (harness) => {
     const converted = intentApplyArtifactCodecs.decode(
       reencodeIntentApplyArtifacts(legacyIntentJournal([artifact])),
     )
-    expect(await lifecycle.rollForward(converted, log)).toBe(true)
+    expect(await lifecycle.rollForward(converted, log)).toEqual([])
     expect(discarded).toEqual([{ artifact: converted[0], version: 2 }])
     expect(existsSync(f.appHome)).toBe(false)
   })
@@ -1050,7 +1054,10 @@ describeEachProvider('RFC-370 selected Intent artifact content', (harness) => {
       expect(settled).toBe(false)
       expect((await retained()).every((row) => row.retained)).toBe(true)
       removeRelease.release()
-      expect(await pending).toEqual({ removed: 1 })
+      expect(await pending).toEqual({
+        removed: 1,
+        failure: { piece: 'failed', code: 'job-failed', message: 'objects unavailable' },
+      })
       expect(calls).toEqual(['failed', 'removed'])
       expect(await retained()).toEqual([
         { id: 'failed', retained: true },

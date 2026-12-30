@@ -21,6 +21,14 @@ export interface MrTerminalControl {
   resume(): void
 }
 
+/** RFC-747: where a round of the terminal control says how it ended, and which merge requests it could not finish. */
+export interface MrTerminalControlRounds {
+  /** `open`: merge requests an earlier round could not finish either, and whose next try has not come yet. */
+  ended(open: readonly string[]): void
+  failed(error: unknown): void
+  pieceFailed(mergeRequest: string, error: unknown): void
+}
+
 // RFC-303 — exact integration-owned launch/control surface used by the transitional webhook dispatcher and
 // bootstrap; it exposes no task selector. RFC-434: folded in from the former non-exact `public/mrTerminalControl`.
 export type ProtectedMrLaunchGuardInput = Readonly<{

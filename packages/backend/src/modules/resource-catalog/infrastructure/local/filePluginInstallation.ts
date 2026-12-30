@@ -34,6 +34,9 @@ import { createLogger } from '@/platform/logging/logger'
 import { Paths } from '@/platform/configuration/installationPaths'
 import { isLexicallyInsideForHost } from '@/platform/execution/local/platformExec'
 import { runManagedProcess } from '@/platform/execution/local/managedProcess'
+import { maintenancePieceFailure } from '@/platform/background/maintenancePieceFailure'
+import type { MaintenancePieceFailure } from '@/platform/contracts/maintenanceJob'
+import type { PluginGenerationGcReceipt } from '../../public/commands'
 
 const log = createLogger('plugin-installer')
 
@@ -578,6 +581,13 @@ export async function cleanupInstallGeneration(
   await rm(result.generationDir, { recursive: true, force: true }).catch(() => undefined)
 }
 
+/** The directory is not there: nothing was installed, or somebody else removed it meanwhile. */
+export function isMissingDirectory(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false
+  const code = Reflect.get(error, 'code')
+  return code === 'ENOENT' || code === 'ENOTDIR'
+}
+
 /** Conservative orphan/old-generation collection. Unknown/active paths stay. */
 export async function garbageCollectPluginGenerations(opts: {
   pluginsDir?: string
@@ -585,17 +595,22 @@ export async function garbageCollectPluginGenerations(opts: {
   activeCachedPaths?: ReadonlySet<string>
   graceMs?: number
   now?: number
-}): Promise<string[]> {
+}): Promise<PluginGenerationGcReceipt> {
   const root = opts.pluginsDir ?? Paths.pluginsDir
   const active = opts.activeCachedPaths ?? new Set<string>()
   const graceMs = opts.graceMs ?? 24 * 60 * 60_000
   const now = opts.now ?? Date.now()
   const removed: string[] = []
-  let pluginDirs: Dirent[]
+  let failure: MaintenancePieceFailure | undefined
+  /** A directory that cannot be read or removed stays for the next run; the other ones are still collected. */
+  const stays = (path: string, error: unknown): void => {
+    if (!isMissingDirectory(error)) failure ??= maintenancePieceFailure(path, error)
+  }
+  let pluginDirs: Dirent[] = []
   try {
     pluginDirs = await readdir(root, { withFileTypes: true })
-  } catch {
-    return removed
+  } catch (error) {
+    stays(root, error)
   }
   for (const pluginDirent of pluginDirs) {
     if (!pluginDirent.isDirectory()) continue
@@ -607,8 +622,8 @@ export async function garbageCollectPluginGenerations(opts: {
           await rm(checkDir, { recursive: true, force: true })
           removed.push(checkDir)
         }
-      } catch {
-        // Conservative best effort: an unreadable or concurrently-removed dir stays.
+      } catch (error) {
+        stays(checkDir, error)
       }
       continue
     }
@@ -616,7 +631,8 @@ export async function garbageCollectPluginGenerations(opts: {
     let generations: Dirent[]
     try {
       generations = await readdir(generationsRoot, { withFileTypes: true })
-    } catch {
+    } catch (error) {
+      stays(generationsRoot, error)
       continue
     }
     for (const generation of generations) {
@@ -630,22 +646,16 @@ export async function garbageCollectPluginGenerations(opts: {
         isLexicallyInsideForHost(generationDir, path),
       )
       if (isReferenced) continue
-      let age = 0
       try {
-        age = now - (await stat(generationDir)).mtimeMs
-      } catch {
-        continue
-      }
-      if (age < graceMs) continue
-      try {
+        if (now - (await stat(generationDir)).mtimeMs < graceMs) continue
         await rm(generationDir, { recursive: true, force: true })
         removed.push(generationDir)
-      } catch {
-        // Conservative best effort: failed deletions are not reported as removed.
+      } catch (error) {
+        stays(generationDir, error)
       }
     }
   }
-  return removed
+  return { removedGenerationPaths: removed, failure }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

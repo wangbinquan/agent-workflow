@@ -25,8 +25,10 @@
 //     host tasks by their case, never-projected within / before retention, preview writes no mark)
 //     and a left-out root that is archivable on the next round;
 //   - §2.3 / §8.10: the hint merger — merged per flush, transition before live, failures put back
-//     and reported; running calls' usage moves the versions of the scopes holding them at most once
-//     a second, a platform call moves `all`, and no unit is projected for it.
+//     and failing that flush (RFC-747: the merger's round has to end as a failure); running calls'
+//     usage moves the versions of the scopes holding them at most once a second, a platform call
+//     moves `all`, and no unit is projected for it.
+import { uncheckedRounds } from './helpers/jobOutcomes'
 import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { describe, expect, test } from 'bun:test'
 
@@ -220,6 +222,7 @@ describeEachProvider('RFC-633 projection pipeline — marks reach what holds a t
     const w = world(harness)
     const projection = createObservationProjection({
       work: openApplicationWork(),
+      rounds: uncheckedRounds,
       db: harness.db,
       sources: w.sources,
       store: w.store,
@@ -837,6 +840,7 @@ describeEachProvider('RFC-633 projection pipeline — the deletion participant',
     const frames: ObservationWsMessage[] = []
     const projection = createObservationProjection({
       work: openApplicationWork(),
+      rounds: uncheckedRounds,
       db: harness.db,
       sources: w.sources,
       store: w.store,
@@ -1196,17 +1200,57 @@ describe('RFC-633 the hint merger (design §2.3)', () => {
     expect(calls).toHaveLength(2)
   })
 
-  test('a write that fails puts the ids back for the next flush and is reported, never thrown at the write site', async () => {
+  test('a write that fails puts the ids back for the next flush and fails that flush, never the write site', async () => {
     const { marks, calls, failNext } = recordingMarks()
-    const reported: unknown[] = []
-    const merger = createHintMerger({ marks, report: (error) => void reported.push(error) })
+    const merger = createHintMerger({
+      marks,
+      report: (error) => {
+        throw error
+      },
+    })
     failNext()
     merger.sink.changed({ taskIds: ['a'], urgency: 'transition' })
-    await merger.flush()
-    expect(reported).toHaveLength(1)
+    // RFC-747: the flush is the merger's round; it used to report the error and end like one that worked.
+    await expect(merger.flush()).rejects.toThrow('the database is frozen')
     expect(merger.pending()).toBe(true)
-    await merger.flush()
+    expect(await merger.flush()).toBeUndefined()
     expect(calls).toEqual([{ taskIds: ['a'], caseIds: [], reason: 'transition' }])
+  })
+
+  test('RFC-747: marks that work do not hide a usage write that failed, not even while its second has not passed', async () => {
+    const { marks, calls } = recordingMarks()
+    const clock = handClock(T0)
+    let versions: 'broken' | 'good' = 'broken'
+    const moved: string[][] = []
+    const merger = createHintMerger({
+      marks,
+      clock: clock.now,
+      report: (error) => {
+        throw error
+      },
+      async usageMoved(tasks) {
+        if (versions === 'broken') throw new Error('versions unavailable')
+        moved.push([...tasks])
+      },
+    })
+    merger.sink.changed({ taskIds: ['a'], urgency: 'usage' })
+    merger.sink.changed({ taskIds: ['b'], urgency: 'transition' })
+    await expect(merger.flush()).rejects.toThrow('versions unavailable')
+    // The marks were written all the same.
+    expect(calls).toEqual([{ taskIds: ['b'], caseIds: [], reason: 'transition' }])
+
+    clock.advance(USAGE_VERSION_MS / 2)
+    merger.sink.changed({ taskIds: ['c'], urgency: 'transition' })
+    expect(await merger.flush()).toBe('not-due')
+    expect(calls).toHaveLength(2)
+
+    versions = 'good'
+    clock.advance(USAGE_VERSION_MS / 2)
+    expect(await merger.flush()).toBeUndefined()
+    expect(moved).toEqual([['a']])
+    // Nothing failed any more: holding the next ones back for a second is no failure.
+    merger.sink.changed({ taskIds: ['d'], urgency: 'usage' })
+    expect(await merger.flush()).toBeUndefined()
   })
 
   test('two flushes at once write each hint once', async () => {
@@ -1236,11 +1280,12 @@ describe('RFC-633 the hint merger (design §2.3)', () => {
     const clock = handClock(T0)
     const moved: { tasks: string[]; platform: boolean }[] = []
     let failUsage = false
-    const reported: unknown[] = []
     const merger = createHintMerger({
       marks,
       clock: clock.now,
-      report: (error) => void reported.push(error),
+      report: (error) => {
+        throw error
+      },
       async usageMoved(tasks, platform) {
         if (failUsage) {
           failUsage = false
@@ -1271,8 +1316,7 @@ describe('RFC-633 the hint merger (design §2.3)', () => {
     clock.advance(USAGE_VERSION_MS)
     failUsage = true
     merger.sink.changed({ taskIds: ['c'], urgency: 'usage' })
-    await merger.flush()
-    expect(reported).toHaveLength(1)
+    await expect(merger.flush()).rejects.toThrow('versions unavailable')
     clock.advance(USAGE_VERSION_MS)
     await merger.flush()
     expect(moved[3]).toEqual({ tasks: ['c'], platform: false })
@@ -1310,6 +1354,7 @@ describeEachProvider(
       const w = world(harness)
       const projection = createObservationProjection({
         work: openApplicationWork(),
+        rounds: uncheckedRounds,
         db: harness.db,
         sources: w.sources,
         store: w.store,

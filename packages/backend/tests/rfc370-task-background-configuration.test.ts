@@ -1,3 +1,4 @@
+import { noTaskFails } from './helpers/jobOutcomes'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { o2Ports } from './helpers/o2Closure'
@@ -172,11 +173,14 @@ describeEachProvider('RFC-370 Task background selected settings', (harness) => {
         return current
       },
     })
-    async function heldRound(round: () => Promise<void>, assertBefore: () => void) {
+    async function heldRound(
+      round: (taskFailed: typeof noTaskFails) => Promise<unknown>,
+      assertBefore: () => void,
+    ) {
       readEntered = barrier()
       readRelease = barrier()
       let ended = false
-      const pending = round().then(() => {
+      const pending = round(noTaskFails).then(() => {
         ended = true
       })
       await readEntered.pending

@@ -1,7 +1,7 @@
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createPluginGenerationGcCommand } from '../application/pluginGenerationGc'
 import type { PluginGenerationFilesystemGcPort } from '../application/ports/pluginGenerationGc'
-import type { PluginGenerationGcCommand } from '../public/commands'
+import type { PluginGenerationGcCommand, PluginGenerationGcReceipt } from '../public/commands'
 import { createPluginGenerationReferenceReadPort } from '../infrastructure/pluginGenerationGc'
 
 /** RFC-359 W4-D17 —— 插件代际清扫命令一份装配（此前 SQLite / PG 各一份只做绑定的具名装配）。 */
@@ -34,11 +34,10 @@ export async function runPluginGenerationGc(opts: {
   executionFence: 'clear' | 'busy'
   graceMs?: number
   now?: number
-}): Promise<string[]> {
-  const receipt = await opts.command.run({
+}): Promise<PluginGenerationGcReceipt> {
+  return await opts.command.run({
     executionFence: opts.executionFence,
     graceMs: opts.graceMs ?? DEFAULT_GRACE_MS,
     ...(opts.now === undefined ? {} : { now: opts.now }),
   })
-  return [...receipt.removedGenerationPaths]
 }

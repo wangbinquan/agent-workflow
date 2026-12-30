@@ -6,6 +6,9 @@ import { readContentObject } from '@/platform/content/infrastructure/contentStor
 // bytes; owner release is unpinned only behind the backup release horizon;
 // links pin without copying; settled rows are purged; nothing here blocks a
 // backup. Replaces the six per-owner journals deleted by §9.3.
+//
+// RFC-747: a maintenance run that leaves an object unsettled after a failed attempt names it. The counters do not tell:
+// an object whose next attempt is not due is in none of them, and one that waits for a backup to expire has not failed.
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describe, expect, test } from 'bun:test'
@@ -20,9 +23,11 @@ import {
   HOSTED_PUBLICATION_RETENTION_MS,
 } from '@/platform/content/infrastructure/hostedObjectPublications'
 import type {
+  HostedBackupReleaseHorizon,
   HostedObjectContent,
   HostedObjectOwnerSweep,
 } from '@/platform/content/hostedObjectPublications'
+import type { CrewStationStreamObjectStorage } from '@/platform/crewstation/objectStorage'
 import { describeEachProvider } from './helpers/eachProvider'
 import { objectFixture } from './helpers/rfc370Objects'
 
@@ -39,8 +44,29 @@ const unopenable = (text: string): HostedObjectContent => ({
 })
 
 describeEachProvider('RFC-370 hosted object publication journal', (harness) => {
-  function fixture(options: { sealer?: boolean } = {}) {
+  /** `refuses`: the object storage fails the upload or the release of a reference with this reason. */
+  function fixture(
+    options: {
+      sealer?: boolean
+      refuses?: (step: 'upload' | 'release', reference: string) => string | undefined
+    } = {},
+  ) {
     const objects = objectFixture()
+    const ask = (step: 'upload' | 'release', reference: string) => {
+      const reason = options.refuses?.(step, reference)
+      if (reason !== undefined) throw new Error(reason)
+    }
+    const storage: CrewStationStreamObjectStorage = {
+      ...objects.objects,
+      putStream: async (...request) => {
+        ask('upload', request[0])
+        return await objects.objects.putStream(...request)
+      },
+      release: async (...request) => {
+        ask('release', request[0])
+        await objects.objects.release(...request)
+      },
+    }
     let epoch = 1,
       held = true,
       timestamp = 1_000_000
@@ -53,7 +79,7 @@ describeEachProvider('RFC-370 hosted object publication journal', (harness) => {
     const journal = createHostedObjectPublications({
       db: harness.db,
       fence,
-      objects: objects.objects,
+      objects: storage,
       now: () => timestamp,
       ...(options.sealer
         ? {
@@ -69,8 +95,10 @@ describeEachProvider('RFC-370 hosted object publication journal', (harness) => {
       ...objects,
       journal,
       publications: journal.publications,
-      maintenance: (sweeps: readonly HostedObjectOwnerSweep[] = []) =>
-        journal.maintenance({ horizon, sweeps }),
+      maintenance: (
+        sweeps: readonly HostedObjectOwnerSweep[] = [],
+        backups: HostedBackupReleaseHorizon = horizon,
+      ) => journal.maintenance({ horizon: backups, sweeps }),
       row: async (owner: string, key: string) => {
         const { contentPublications: hostedObjectPublications } = tablesOf(harness.db)
         const row = (
@@ -514,7 +542,126 @@ describeEachProvider('RFC-370 hosted object publication journal', (harness) => {
       ])
       .run()
     expect(calls).toEqual(['broken', 'ok'])
-    expect(counters).toMatchObject({ swept: 2, sweepFailures: 1 })
+    expect(counters).toMatchObject({
+      swept: 2,
+      sweepFailures: 1,
+      failure: { piece: 'broken', code: 'job-failed', message: 'sweep failed' },
+    })
+  })
+
+  const released = async (f: ReturnType<typeof fixture>, ...keys: readonly string[]) => {
+    await f.publications.publish(
+      keys.map((key) => ({ owner: 'task-artifact', key, scope: 't', bytes: Buffer.from(key) })),
+    )
+    await f.publications.release({ owner: 'task-artifact', keys })
+  }
+
+  test('RFC-747: an object that cannot be given up is named until it is, also between two attempts and after a restart', async () => {
+    let reachable = true
+    const f = fixture({
+      refuses: () => (reachable ? undefined : 'object storage is not reachable'),
+    })
+    await released(f, 'stuck')
+    reachable = false
+    const maintenance = f.maintenance()
+    const named = {
+      piece: 'task-artifact/stuck',
+      code: 'job-failed',
+      message: 'object storage is not reachable',
+    }
+    expect(await maintenance.run()).toMatchObject({ failures: 1, failure: named })
+    // The next attempt is a minute away: this run tries nothing, and the object is still not given up.
+    f.advance(30_000)
+    expect(await maintenance.run()).toMatchObject({ failures: 0, released: 0, failure: named })
+    // The row counts the attempts and holds no reason: a process that has just started can only say that much.
+    expect(await f.maintenance().run()).toMatchObject({
+      failures: 0,
+      failure: { ...named, message: 'attempt 1 failed; the next one is not due yet' },
+    })
+
+    reachable = true
+    f.advance(60_000)
+    const settled = await maintenance.run()
+    expect(settled).toMatchObject({ released: 1, failures: 0 })
+    expect(settled.failure).toBeUndefined()
+    expect((await maintenance.run()).failure).toBeUndefined()
+  })
+
+  test('RFC-747: one object that cannot be given up does not keep the others', async () => {
+    let stuck: string | null = null
+    const f = fixture({
+      refuses: (_step, reference) =>
+        reference === stuck ? 'object storage refuses this one' : undefined,
+    })
+    await released(f, 'first', 'second', 'third')
+    stuck = hostedPublicationPin((await f.row('task-artifact', 'second'))!)
+    expect(await f.maintenance().run()).toMatchObject({
+      released: 2,
+      failures: 1,
+      failure: { piece: 'task-artifact/second', message: 'object storage refuses this one' },
+    })
+    expect(await f.row('task-artifact', 'first')).toMatchObject({ state: 'released' })
+    expect(await f.row('task-artifact', 'third')).toMatchObject({ state: 'released' })
+  })
+
+  test('RFC-747: an upload that was finished at the second attempt has not failed', async () => {
+    let reachable = true
+    const f = fixture({
+      sealer: true,
+      refuses: () => (reachable ? undefined : 'object storage is not reachable'),
+    })
+    f.losePinReply()
+    await expect(
+      f.publications.publish([
+        {
+          owner: 'node-event-archive',
+          key: 'chunk',
+          scope: 't',
+          bytes: Buffer.from('events'),
+          recoverable: true,
+        },
+      ]),
+    ).rejects.toThrow('pin reply lost')
+    f.rotate()
+    reachable = false
+    const maintenance = f.maintenance()
+    expect(await maintenance.run()).toMatchObject({
+      failures: 1,
+      failure: { piece: 'node-event-archive/chunk', message: 'object storage is not reachable' },
+    })
+    reachable = true
+    f.advance(60_000)
+    const finished = await maintenance.run()
+    expect(finished).toMatchObject({ completed: 1 })
+    expect(finished.failure).toBeUndefined()
+    // It stays ready with the failed attempt on its row, for as long as its owner keeps it.
+    expect(await f.row('node-event-archive', 'chunk')).toMatchObject({
+      state: 'ready',
+      attempts: 1,
+    })
+    expect((await f.maintenance().run()).failure).toBeUndefined()
+  })
+
+  test('RFC-747: waiting for a backup to expire is no failure, not even after an attempt that failed', async () => {
+    let reachable = true
+    const f = fixture({
+      refuses: () => (reachable ? undefined : 'object storage is not reachable'),
+    })
+    await released(f, 'kept')
+    reachable = false
+    expect((await f.maintenance().run()).failure).toBeDefined()
+
+    reachable = true
+    f.advance(60_000)
+    const waiting = f.maintenance([], { protects: async () => true })
+    const looked = await waiting.run()
+    expect(looked).toMatchObject({ protected: 1, failures: 0 })
+    expect(looked.failure).toBeUndefined()
+    // Not due for an hour, and still nothing that failed.
+    f.advance(60_000)
+    const between = await waiting.run()
+    expect(between).toMatchObject({ protected: 0, released: 0 })
+    expect(between.failure).toBeUndefined()
   })
 })
 

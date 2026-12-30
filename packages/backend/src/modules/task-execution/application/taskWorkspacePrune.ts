@@ -10,6 +10,8 @@ import {
   type TaskStatus,
 } from '@agent-workflow/shared'
 
+import { maintenancePieceFailure } from '@/platform/background/maintenancePieceFailure'
+import type { MaintenancePieceFailure } from '@/platform/contracts/maintenanceJob'
 import { DomainError } from '@/platform/errors/domainErrors'
 import { createLogger } from '@/platform/logging/logger'
 import {
@@ -29,6 +31,7 @@ import type {
   WorkspaceTerminalMaintenance,
 } from './ports/taskWorkspacePrune'
 import type { TaskWorkspaceFinalizationCommand } from '../public/commands'
+import { isTerminalMaintenanceConflict } from './taskExecutionError'
 
 type WorkspaceGcInput = TaskWorkspaceGcInput
 type WorkspaceGcReceipt = TaskWorkspaceGcReceipt
@@ -55,11 +58,19 @@ class WorkspaceMaintenanceConflictError extends Error {
  * throw at a task-terminal event.
  */
 function isMaintenanceConflict(error: unknown): boolean {
-  return (
-    error instanceof WorkspaceMaintenanceConflictError ||
-    (error instanceof DomainError && error.code === 'task-terminal-maintenance-conflict')
-  )
+  return error instanceof WorkspaceMaintenanceConflictError || isTerminalMaintenanceConflict(error)
 }
+
+/** The reclamation did what it could, and the directory is still there. */
+const isDirectoryLeft = (error: unknown): boolean =>
+  error instanceof DomainError && error.code === 'workspace-directory-not-removed'
+
+/** How taking up a claimed workspace ended. `busy`: somebody else is at it, or the execution plane is still settling. */
+type ClaimedWorkspaceOutcome =
+  | {
+      readonly kind: 'removed' | 'finalized-missing' | 'already-pruned' | 'not-claimed' | 'busy'
+    }
+  | { readonly kind: 'failed'; readonly error: unknown }
 
 function isTerminal(task: WorkspaceTaskRecord): boolean {
   return isTerminalTaskStatus(task.status as TaskStatus)
@@ -124,7 +135,11 @@ export function createTaskWorkspacePruneCommand(input: {
     }
   }
 
-  async function resumeClaim(item: RecoverableClaim, now: number): Promise<{ removed: boolean }> {
+  /** `left`: why an isolation container is still there, although its claim is settled. */
+  async function resumeClaim(
+    item: RecoverableClaim,
+    now: number,
+  ): Promise<{ removed: boolean; left?: unknown }> {
     const plan = parseCleanupPlan(item.cleanupPlanJson)
     if (plan === null || plan.taskId !== item.rootTaskId) {
       throw new Error(`workspace maintenance claim '${item.claim.claimId}' has an invalid plan`)
@@ -132,6 +147,7 @@ export function createTaskWorkspacePruneCommand(input: {
     let claim = item.claim
     let state = item.state
     let removed = false
+    let left: unknown
 
     if (state === 'recovery-required') {
       claim = await terminalMaintenance.transition({ claim, to: 'claimed', now })
@@ -154,7 +170,14 @@ export function createTaskWorkspacePruneCommand(input: {
         const repositories = await store.listTaskRepositories(plan.taskId)
         removed = await filesystem.removeWorkspace(task, repositories)
       } else {
-        removed = await filesystem.removeIsoContainer(task, plan.taskId)
+        try {
+          removed = await filesystem.removeIsoContainer(task, plan.taskId)
+        } catch (error) {
+          // The next pass finds a container that is still there again. Its claim is settled nevertheless: as long as it is
+          // held the task cannot be resumed, and an old directory must not be what stops it.
+          if (!isDirectoryLeft(error)) throw error
+          left = error
+        }
       }
       claim = await terminalMaintenance.transition({ claim, to: 'io-complete', now })
       state = 'io-complete'
@@ -190,41 +213,40 @@ export function createTaskWorkspacePruneCommand(input: {
       }
       await terminalMaintenance.complete({ claim, now })
     }
-    return { removed }
+    return { removed, left }
   }
 
   async function finishClaimedWorkspace(
     taskId: string,
     now: number,
-  ): Promise<
-    'removed' | 'finalized-missing' | 'already-pruned' | 'not-claimed' | 'busy' | 'failed'
-  > {
-    if (inFlight.has(taskId)) return 'busy'
+  ): Promise<ClaimedWorkspaceOutcome> {
+    if (inFlight.has(taskId)) return { kind: 'busy' }
     inFlight.add(taskId)
     try {
       const task = (await store.listTasks([taskId]))[0]
-      if (task === undefined) return 'already-pruned'
+      if (task === undefined) return { kind: 'already-pruned' }
       const existing = await terminalMaintenance.listRecoverable({
         operation: 'workspace-gc',
         rootTaskId: taskId,
       })
-      if (task.workspacePrunedAt !== null && existing.length === 0) return 'already-pruned'
+      if (task.workspacePrunedAt !== null && existing.length === 0)
+        return { kind: 'already-pruned' }
       if (
         task.workspacePrunedAt === null &&
         (task.workspacePruningAt === null || !isTerminal(task))
       ) {
-        return 'not-claimed'
+        return { kind: 'not-claimed' }
       }
       const item = await ensureClaim({ v: 1, kind: 'workspace-prune', taskId }, now)
       const result = await resumeClaim(item, now)
-      return result.removed ? 'removed' : 'finalized-missing'
+      return { kind: result.removed ? 'removed' : 'finalized-missing' }
     } catch (error) {
-      if (isMaintenanceConflict(error)) return 'busy'
+      if (isMaintenanceConflict(error)) return { kind: 'busy' }
       log.warn('workspace prune failed (durable claim kept for recovery)', {
         taskId,
         error: error instanceof Error ? error.message : String(error),
       })
-      return 'failed'
+      return { kind: 'failed', error }
     } finally {
       inFlight.delete(taskId)
     }
@@ -241,6 +263,7 @@ export function createTaskWorkspacePruneCommand(input: {
     const candidates = await store.listGcCandidates()
     let removed = 0
     let skipped = 0
+    let failure: MaintenancePieceFailure | undefined
 
     for (const task of candidates) {
       if (active.has(task.id)) {
@@ -252,7 +275,8 @@ export function createTaskWorkspacePruneCommand(input: {
         !(await filesystem.exists(task.worktreePath))
       ) {
         if (task.workspacePruningAt !== null) {
-          await finishClaimedWorkspace(task.id, now)
+          const outcome = await finishClaimedWorkspace(task.id, now)
+          if (outcome.kind === 'failed') failure ??= maintenancePieceFailure(task.id, outcome.error)
         } else if (!isTaskWorkspaceUnbound(task.worktreePath)) {
           await store.healMissingWorkspace(task.id, now, task)
         }
@@ -296,10 +320,11 @@ export function createTaskWorkspacePruneCommand(input: {
         continue
       }
       const outcome = await finishClaimedWorkspace(task.id, now)
-      if (outcome === 'removed' || outcome === 'finalized-missing') removed += 1
+      if (outcome.kind === 'removed' || outcome.kind === 'finalized-missing') removed += 1
       else skipped += 1
+      if (outcome.kind === 'failed') failure ??= maintenancePieceFailure(task.id, outcome.error)
     }
-    return { scanned: candidates.length, removed, skipped }
+    return { scanned: candidates.length, removed, skipped, failure }
   }
 
   async function runIso(input: WorkspaceGcInput, now: number): Promise<WorkspaceGcReceipt> {
@@ -309,6 +334,7 @@ export function createTaskWorkspacePruneCommand(input: {
     const tasks = new Map((await store.listTasks(taskIds)).map((task) => [task.id, task]))
     let removed = 0
     let skipped = 0
+    let failure: MaintenancePieceFailure | undefined
 
     for (const taskId of taskIds) {
       if (active.has(taskId)) {
@@ -355,6 +381,7 @@ export function createTaskWorkspacePruneCommand(input: {
               error: error instanceof Error ? error.message : String(error),
             })
             skipped += 1
+            if (!isMaintenanceConflict(error)) failure ??= maintenancePieceFailure(taskId, error)
             continue
           }
         }
@@ -367,12 +394,14 @@ export function createTaskWorkspacePruneCommand(input: {
           const result = await resumeClaim(item, now)
           if (result.removed) removed += 1
           else skipped += 1
+          if (result.left !== undefined) failure ??= maintenancePieceFailure(taskId, result.left)
         } catch (error) {
           log.warn('iso worktree GC failed (durable claim kept for recovery)', {
             taskId,
             error: error instanceof Error ? error.message : String(error),
           })
           skipped += 1
+          if (!isMaintenanceConflict(error)) failure ??= maintenancePieceFailure(taskId, error)
         } finally {
           inFlight.delete(taskId)
         }
@@ -387,9 +416,10 @@ export function createTaskWorkspacePruneCommand(input: {
           error: error instanceof Error ? error.message : String(error),
         })
         skipped += 1
+        failure ??= maintenancePieceFailure(taskId, error)
       }
     }
-    return { scanned: taskIds.length, removed, skipped }
+    return { scanned: taskIds.length, removed, skipped, failure }
   }
 
   async function recover(recoveryInput: WorkspaceRecoveryInput): Promise<WorkspaceRecoveryReceipt> {
@@ -398,6 +428,11 @@ export function createTaskWorkspacePruneCommand(input: {
     let completed = 0
     let failed = 0
     let skipped = 0
+    let failure: MaintenancePieceFailure | undefined
+    const taskFailed = (taskId: string, error: unknown): void => {
+      failed += 1
+      if (!isTerminalMaintenanceConflict(error)) failure ??= maintenancePieceFailure(taskId, error)
+    }
     const interrupted = await terminalMaintenance.listRecoverable({ operation: 'workspace-gc' })
     for (const item of interrupted) {
       if (inFlight.has(item.rootTaskId)) {
@@ -406,10 +441,11 @@ export function createTaskWorkspacePruneCommand(input: {
       }
       inFlight.add(item.rootTaskId)
       try {
-        await resumeClaim(item, now)
-        completed += 1
+        const { left } = await resumeClaim(item, now)
+        if (left === undefined) completed += 1
+        else taskFailed(item.rootTaskId, left)
       } catch (error) {
-        failed += 1
+        taskFailed(item.rootTaskId, error)
         log.warn('workspace maintenance recovery failed', {
           taskId: item.rootTaskId,
           claimId: item.claim.claimId,
@@ -436,8 +472,8 @@ export function createTaskWorkspacePruneCommand(input: {
         continue
       }
       const outcome = await finishClaimedWorkspace(row.id, now)
-      if (outcome === 'removed' || outcome === 'finalized-missing') completed += 1
-      else if (outcome === 'failed') failed += 1
+      if (outcome.kind === 'removed' || outcome.kind === 'finalized-missing') completed += 1
+      else if (outcome.kind === 'failed') taskFailed(row.id, outcome.error)
       else skipped += 1
     }
 
@@ -450,7 +486,7 @@ export function createTaskWorkspacePruneCommand(input: {
       if (await store.healMissingWorkspace(row.id, now, row)) healed += 1
     }
     if (healed > 0) log.info('reconciled legacy pruned workspaces', { healed })
-    return { completed, failed, skipped, healed }
+    return { completed, failed, skipped, healed, failure }
   }
 
   return Object.freeze({
@@ -466,7 +502,7 @@ export function createTaskWorkspacePruneCommand(input: {
     recover,
     async finalizeClaimedWorkspace(taskId: string, at?: number): Promise<void> {
       const outcome = await finishClaimedWorkspace(taskId, at ?? Date.now())
-      if (outcome === 'failed') {
+      if (outcome.kind === 'failed') {
         throw new Error(`workspace-prune-finalization-failed:${taskId}`)
       }
     },

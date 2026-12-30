@@ -255,7 +255,8 @@ describe('RFC-552 —— 判据：豁免只为操作描述工厂而设', () => {
 
 describe('RFC-552 —— knowledge-evolution 的运维函数由 composition 交给 bootstrap', () => {
   // RFC-735：bootstrap 只取这三个；另外两个（单个融合的收敛、来源补写）由它们内部调用，不再从 composition 转出。
-  const MAINTENANCE = ['reconcileRunningFusions', 'recoverFusionDecisions', 'seedFusionResources']
+  // RFC-747：作业取的是整轮（它说出没做成的那几个），逐个收敛的那一步只在模块内部用。
+  const MAINTENANCE = ['recoverFusionDecisions', 'runFusionReconcileRound', 'seedFusionResources']
 
   test('public/operations.ts 不在；composition/fusion 交出三个运维函数', () => {
     expect(existsSync(join(MODULES, 'knowledge-evolution', 'public', 'operations.ts'))).toBe(false)

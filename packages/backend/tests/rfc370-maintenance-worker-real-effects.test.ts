@@ -1,6 +1,7 @@
 import { renderGenerated } from '../../../scripts/build-binary'
 import { resourcePackageArtifactCodecs } from '@/modules/resource-catalog/infrastructure/resourcePackageArtifactCodec'
 // RFC-370 CI: explicitly bind the real Worker to the current per-file PG environment.
+// RFC-747: a recovery that leaves a record behind is a failed run that names it; it used to be recorded as done.
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { first } from '@/platform/persistence/queryHelpers'
@@ -185,8 +186,8 @@ describeEachProvider('RFC-370 actual selected maintenance Worker', (harness) => 
         phases.release('content-close')
         expect((await phases.wait('dispose-entered')).instanceRef).toBe(factory.instanceRef)
         const receipt = await completed.promise
-        // Original converge retains failed content for retry; the maintenance job itself completes.
-        expect(receipt.outcome).toBe('succeeded')
+        // The record whose content could not be released stays for the next run, and this one says which and why.
+        expect(receipt.outcome).toBe(closeFailure ? 'failed' : 'succeeded')
         expect(receipt.counters.failed).toBe(closeFailure ? 0 : 1)
         expect(
           (
@@ -199,8 +200,14 @@ describeEachProvider('RFC-370 actual selected maintenance Worker', (harness) => 
           )?.state,
         ).toBe(closeFailure ? 'prepared' : 'failed')
         expect(await readMaintenanceRun(database.db, runId)).toMatchObject({
-          state: 'succeeded',
           attempt: 1,
+          ...(closeFailure
+            ? {
+                state: 'failed',
+                errorCode: 'job-failed',
+                errorMessage: `resource-package ${journalId}: selected-recovery-close-failed`,
+              }
+            : { state: 'succeeded', errorMessage: null }),
         })
         expect(drained).toBe(false)
         expect(events.some((event) => event.type === 'drained')).toBe(false)

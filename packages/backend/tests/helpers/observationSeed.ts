@@ -13,6 +13,7 @@
 //     tasks and node runs through the model fixtures, runtime calls with their model rows (a
 //     call's totals are the sum of its model rows, as the recorder keeps them), review versions,
 //     clarify rounds, operations, alerts, recovery events, digital employees, cases and rounds.
+import { uncheckedRounds } from './jobOutcomes'
 import { openApplicationWork } from './applicationWorkFixture'
 import {
   TASK_DEFINITION_HOSTS,
@@ -116,6 +117,7 @@ export function composeObservation(db: PersistenceDb, clock: () => number): RunO
   return composeRunObservation({
     writable: () => true,
     work: openApplicationWork(),
+    rounds: uncheckedRounds,
     db,
     runtimes: {
       async directory() {

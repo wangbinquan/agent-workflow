@@ -12,6 +12,8 @@ import type { MaintenanceJobHandlers } from '@/platform/contracts/maintenanceJob
 //
 // 覆盖验收条款：AC-12（根资源 exact-revision 保护）
 //   （编号锚点由 rfc271-ac-coverage.test.ts 机械核查，别删）
+//
+// RFC-747：恢复没做完就抛错（此前是返回 false），行上的说明由场景的 `retryable` 给出，收敛的结果写明是哪一条、为什么。
 
 import { createAtomicApplyRecovery } from '@/platform/atomic-apply/convergence'
 import type { AtomicApplyRecoveryScene, AtomicApplyRow } from '@/platform/contracts/atomicApply'
@@ -51,7 +53,6 @@ function scene<Key extends string>(
     },
     errors: {
       abandoned: 'abandoned',
-      committedIncomplete: 'incomplete',
       retryable: () => 'retryable',
     },
     warn: (error) => {
@@ -278,16 +279,24 @@ describe('P1-6 · 补偿没做干净就不许终态化 failed', () => {
       warnings: unknown[] = []
     let complete = false
     const selected = scene('resource-package', [entry], calls, warnings)
-    const recovery = createAtomicApplyRecovery([{ ...selected, recover: async () => complete }])
+    const recovery = createAtomicApplyRecovery([
+      {
+        ...selected,
+        recover: async () => {
+          if (!complete) throw new Error('the staged folder is still there')
+        },
+      },
+    ])
     expect(await recovery.converge({ 'resource-package': [] })).toEqual({
       failed: 0,
       rolledForward: 0,
+      failure: {
+        piece: 'resource-package incomplete',
+        code: 'job-failed',
+        message: 'the staged folder is still there',
+      },
     })
-    expect(entry).toMatchObject({
-      state: 'prepared',
-      updatedAt: 1,
-      error: 'retryable: compensation incomplete',
-    })
+    expect(entry).toMatchObject({ state: 'prepared', updatedAt: 1, error: 'retryable' })
     complete = true
     expect(await recovery.converge({ 'resource-package': [] })).toEqual({
       failed: 1,

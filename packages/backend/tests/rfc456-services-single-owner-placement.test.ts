@@ -8,6 +8,8 @@
 // ③ 插件代际 GC 的兼容包装并入 resource-catalog composition 后，包装函数没有第二份定义，`runPluginGenerationGc` 的默认宽限、
 //    `now` 转发与回执映射不变。
 // ④ 守护进程代际：一个 ULID，进程内稳定。
+//
+// RFC-747：③ 的回执整份转出来，删不掉的那一代因此能被点名。
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
@@ -112,18 +114,21 @@ describe('RFC-456 —— 插件代际 GC 包装并入 resource-catalog compositi
     )
   })
 
-  test('runPluginGenerationGc：默认宽限 24 小时、显式 now 才转发、回执路径原样返回', async () => {
+  test('runPluginGenerationGc：默认宽限 24 小时、显式 now 才转发、回执原样返回', async () => {
     const inputs: PluginGenerationGcInput[] = []
-    const removed = ['/plugins/a/gen-1', '/plugins/b/gen-2']
+    // RFC-747: the whole receipt, so that a directory that could not be removed reaches the job.
+    const receipt = {
+      removedGenerationPaths: ['/plugins/a/gen-1', '/plugins/b/gen-2'],
+      failure: { piece: '/plugins/c/gen-3', code: 'EACCES', message: 'permission denied' },
+    }
     const command: PluginGenerationGcCommand = {
       async run(input) {
         inputs.push(input)
-        return { removedGenerationPaths: removed }
+        return receipt
       },
     }
     const first = await rcGcComposition.runPluginGenerationGc({ command, executionFence: 'clear' })
-    expect(first).toEqual(removed)
-    expect(first).not.toBe(removed)
+    expect(first).toEqual(receipt)
     await rcGcComposition.runPluginGenerationGc({
       command,
       executionFence: 'busy',

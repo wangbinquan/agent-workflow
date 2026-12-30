@@ -10,7 +10,10 @@ import type {
   MrTerminalEffectPersistencePort,
 } from './ports/mrTerminalControlPersistence'
 import type { TaskSourceTerminationParticipant } from '@/modules/task-execution/public/participants'
-import type { SourceTerminationCapabilityMint } from './ports/mrTerminalControl'
+import type {
+  MrTerminalControlRounds,
+  SourceTerminationCapabilityMint,
+} from './ports/mrTerminalControl'
 import { createLogger } from '@/platform/logging/logger'
 import { startInterval, type IntervalTimer } from '@/platform/background/intervalTimer'
 import {
@@ -44,12 +47,16 @@ export class MrTerminalControlWorker {
   private requested = false
   private stopped = false
   private timer: IntervalTimer | null = null
+  /** RFC-747: the effects whose last finished attempt failed, and what failed since the last round was reported. */
+  private readonly undone = new Set<string>()
+  private readonly failures = new Map<string, unknown>()
 
   constructor(
     private readonly persistence: MrTerminalEffectPersistencePort,
     private readonly launchGuards: MrLaunchGuardCoordinator,
     private readonly participant: TaskSourceTerminationParticipant,
     private readonly mintCapability: SourceTerminationCapabilityMint,
+    private readonly rounds: MrTerminalControlRounds,
   ) {}
 
   start(): void {
@@ -74,6 +81,7 @@ export class MrTerminalControlWorker {
         // daemon down — RFC-349 cutover reproduced exactly that when the
         // process-wide schema projection flipped under a still-armed worker.
         log.error('mr terminal control drain failed', { error: safeError(error) })
+        this.rounds.failed(error)
       })
       .finally(() => {
         this.running = null
@@ -110,6 +118,24 @@ export class MrTerminalControlWorker {
       await this.launchGuards.abortRevoked()
       await this.drainAllDue()
     } while (this.requested && !this.stopped)
+    await this.reportRound()
+  }
+
+  /** An effect that is done, or gone, is not named any more: nothing of its merge request is left to report. */
+  private async reportRound(): Promise<void> {
+    const open: string[] = []
+    if (this.undone.size > 0) {
+      const mergeRequests = await this.persistence.unfinishedMergeRequests([...this.undone])
+      for (const effectId of this.undone) {
+        const mergeRequest = mergeRequests.get(effectId)
+        if (mergeRequest === undefined) this.undone.delete(effectId)
+        else if (this.failures.has(effectId))
+          this.rounds.pieceFailed(mergeRequest, this.failures.get(effectId))
+        else open.push(mergeRequest)
+      }
+    }
+    this.failures.clear()
+    this.rounds.ended(open)
   }
 
   private async drainAllDue(): Promise<void> {
@@ -158,11 +184,11 @@ export class MrTerminalControlWorker {
       await this.persistReceipts(effect.id, final)
       const releaseOutcomes = await this.persistence.listReleaseOutcomes(effect.id)
       if (releaseOutcomes.some((outcome) => outcome === 'unreaped')) {
-        await this.finishAttempt(effect.id, {
-          status: 'retryable',
-          nextAttemptAt: Date.now() + retryDelay(effect.attemptCount),
-          lastError: 'task-driver-unreaped',
-        })
+        await this.retryLater(
+          effect,
+          new Error('a task of this merge request was told to stop and is still running'),
+          'task-driver-unreaped',
+        )
         return
       }
       await this.finishAttempt(effect.id, {
@@ -170,19 +196,29 @@ export class MrTerminalControlWorker {
         nextAttemptAt: Date.now(),
         lastError: null,
       })
+      this.undone.delete(effect.id)
     } catch (error) {
-      const message = safeError(error)
-      log.warn('terminal control attempt failed; retrying', {
-        effectId: effect.id,
-        attempt: effect.attemptCount,
-        error: message,
-      })
-      await this.finishAttempt(effect.id, {
-        status: 'retryable',
-        nextAttemptAt: Date.now() + retryDelay(effect.attemptCount),
-        lastError: message,
-      })
+      await this.retryLater(effect, error, safeError(error))
     }
+  }
+
+  private async retryLater(
+    effect: MrControlEffectClaim,
+    error: unknown,
+    lastError: string,
+  ): Promise<void> {
+    this.undone.add(effect.id)
+    this.failures.set(effect.id, error)
+    log.warn('terminal control attempt failed; retrying', {
+      effectId: effect.id,
+      attempt: effect.attemptCount,
+      error: lastError,
+    })
+    await this.finishAttempt(effect.id, {
+      status: 'retryable',
+      nextAttemptAt: Date.now() + retryDelay(effect.attemptCount),
+      lastError,
+    })
   }
 
   private async persistReceipts(effectId: string, receipts: readonly Receipt[]): Promise<void> {

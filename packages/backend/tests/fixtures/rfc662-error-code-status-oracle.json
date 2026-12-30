@@ -3261,6 +3261,9 @@
     "workspace-exclude-config-conflict": {
       "409": 2
     },
+    "workspace-directory-not-removed": {
+      "500": 1
+    },
     "workspace-exclude-config-failed": {
       "500": 2
     },

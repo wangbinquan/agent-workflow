@@ -14,6 +14,7 @@
 //
 // Two layers are locked here: the gate's own seal/pause algebra, and the
 // consequence at the session boundary (the provider still closes).
+import { uncheckedSessionJobs } from './helpers/jobOutcomes'
 import { createApplicationWork } from '@/platform/background/applicationWork'
 import { describe, expect, test } from 'bun:test'
 
@@ -109,6 +110,7 @@ describe('RFC-349 shutdown seals task execution before the provider session clos
       },
       admission: admission(),
       applicationWork: createApplicationWork().control,
+      jobOutcomes: uncheckedSessionJobs(),
       backgroundWriterFactories: [taskExecutionHandle],
       providerCloseParticipants: [closeParticipant],
       shutdownIdentity: () => {

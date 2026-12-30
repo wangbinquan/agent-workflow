@@ -1,5 +1,7 @@
 // RFC-370: provider close awaits the scheduled backup acknowledgement and the
 // existing post-backup retention wake. Timer stop alone cannot close its DB.
+// RFC-747: each backup also tells how it went, the last one before the stop included.
+import { recordRounds, uncheckedRounds } from './helpers/jobOutcomes'
 import { describe, expect, test } from 'bun:test'
 import { useScopedSpy } from './helpers/scopedSpy'
 import { startBackupScheduler } from '@/platform/background/providerBackupScheduler'
@@ -24,6 +26,8 @@ describe('RFC-370 scheduled backup stop and drain', () => {
     let wakes = 0
     const scheduler: ReturnType<typeof startBackupScheduler> = startBackupScheduler({
       intervalMs: 123_456,
+      outcomes: uncheckedRounds(),
+      recordedFailures: async () => null,
       onBackupSettled: () => {
         wakes += 1
       },
@@ -70,8 +74,11 @@ describe('RFC-370 scheduled backup stop and drain', () => {
       const interval = scopedSpies.spy(globalThis, 'setInterval')
       let calls = 0
       let wakes = 0
+      const rounds = recordRounds()
       const scheduler = startBackupScheduler({
         intervalMs: 123_456,
+        outcomes: rounds,
+        recordedFailures: async () => null,
         onBackupSettled: () => {
           wakes += 1
         },
@@ -114,6 +121,7 @@ describe('RFC-370 scheduled backup stop and drain', () => {
         expect(wakes).toBe(1)
         expect(calls).toBe(1)
         await scheduler.awaitIdle()
+        expect(rounds.reports).toEqual([fail ? 'failed: selected backup failed' : 'ended'])
       } finally {
         released.resolve()
         scheduler.stop()

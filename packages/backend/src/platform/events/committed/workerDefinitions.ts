@@ -5,6 +5,7 @@ import {
   defineManagedWorker,
   type ManagedWorkerDefinition,
 } from '@/platform/background/definitions'
+import type { JobOutcomeReporter } from '@/platform/background/jobOutcomes'
 import { createLogger } from '@/platform/logging/logger'
 import { recordedFailure } from '@/platform/persistence/queryErrorCause'
 import type { CommittedEventDispatcher } from './dispatcherWorker'
@@ -47,6 +48,9 @@ export function createWakeLatch(): WakeLatch {
   }
 }
 
+/** RFC-747: where a worker says what each of its rounds came to. */
+type WorkerRounds = Pick<JobOutcomeReporter, 'failed'> & { ended(): void }
+
 /**
  * The loop of a managed worker: one round after another until the daemon stops it. A round that throws is reported, and the
  * next one follows after the pause. Nothing starts a worker again before the daemon itself, so a database that was gone for a
@@ -57,13 +61,16 @@ export async function runRounds(input: {
   /** `true`: there may be more to do at once. */
   readonly round: () => Promise<boolean>
   readonly pause: () => Promise<void>
+  readonly onRound: WorkerRounds
   readonly onError: (failure: ReturnType<typeof recordedFailure>) => void
 }): Promise<void> {
   while (!input.signal.aborted) {
     let more = false
     try {
       more = await input.round()
+      input.onRound.ended()
     } catch (error) {
+      input.onRound.failed(error)
       input.onError(recordedFailure(error, 'worker-round-error'))
     }
     if (!more) await input.pause()
@@ -72,6 +79,7 @@ export async function runRounds(input: {
 
 export function createCommittedEventDispatcherWorkerDefinition(input: {
   readonly dispatcher: CommittedEventDispatcher
+  readonly rounds: WorkerRounds
   readonly reconcileMs?: number
 }): Readonly<{
   definition: Readonly<ManagedWorkerDefinition>
@@ -91,6 +99,7 @@ export function createCommittedEventDispatcherWorkerDefinition(input: {
         signal: context.signal,
         round: async () => (await input.dispatcher.drain(32)).madeProgress,
         pause: () => latch.wait(reconcileMs, context.signal),
+        onRound: input.rounds,
         onError: ({ code, message }) =>
           log.warn('committed event round failed', { errorCode: code, errorSummary: message }),
       }),

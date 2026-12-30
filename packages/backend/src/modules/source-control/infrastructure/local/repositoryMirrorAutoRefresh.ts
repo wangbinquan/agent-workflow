@@ -12,6 +12,7 @@
 
 import { isFileSchemeUrl, type Config } from '@agent-workflow/shared'
 import type { SecretBox } from '@/platform/contracts/secretBox'
+import type { RepositoryRefreshRounds } from '../../application/ports/repositoryMirrors'
 import type { RepositoryWorkspaceStore } from '../../application/ports/repositoryWorkspaceStore'
 import { refreshCachedRepo } from './repositoryMirrorCache'
 import { createLogger } from '@/platform/logging/logger'
@@ -25,10 +26,15 @@ export const DEFAULT_ONLY_RECENT_DAYS = 30
 
 type RefreshConfig = Pick<Config, 'submoduleAutoRefresh'>
 
+interface RefreshedRepo {
+  readonly id: string
+  readonly url: string
+}
+
 /**
- * Repos due for a background refresh.
+ * Repos due for a background refresh, and those whose turn has not come.
  *
- * Two conditions, both deliberate:
+ * Two conditions for being due, both deliberate:
  *  - never auto-refreshed, or last auto-refresh older than one interval;
  *  - fetched by a USER path (task-launch warm fetch or manual refresh) within
  *    `onlyRecentDays`.
@@ -41,14 +47,18 @@ type RefreshConfig = Pick<Config, 'submoduleAutoRefresh'>
  * would never age out. The loop's cadence lives in `last_auto_refresh_at`, which
  * is tracked separately precisely so it can be reasoned about independently of
  * user traffic.
+ *
+ * RFC-747: `waiting` are the others the loop keeps fresh and nobody has fetched since it last tried: what their last
+ * automatic refresh failed at still holds.
  */
 export async function selectDueRepos(
   store: RepositoryWorkspaceStore,
   opts: { now: number; intervalMs: number; onlyRecentDays: number },
-): Promise<Array<{ id: string; urlRedacted: string | null }>> {
+): Promise<{ readonly due: readonly RefreshedRepo[]; readonly waiting: readonly RefreshedRepo[] }> {
   const dueBefore = opts.now - opts.intervalMs
   const freshAfter = opts.now - opts.onlyRecentDays * 24 * HOUR_MS
-  const rows = await store.listDueCachedRepos({ dueBefore, freshAfter })
+  const due: RefreshedRepo[] = []
+  const waiting: RefreshedRepo[] = []
   // RFC-287 G5：`file://` 存量镜像**不再自动保鲜**。
   //
   // 启动面已按非法参数拒了它（schemas/task.ts 的 refineRepoSourceFields），但后台
@@ -68,10 +78,14 @@ export async function selectDueRepos(
   //
   // 排掉 NULL 行也不会误伤：它们的 URL 已经解不出来，本来就不能被启动，唯一正确
   // 的处置是等人补回密钥、由 repair 把 url_redacted 填好再谈保鲜。
-  return rows.filter((r) => {
-    if (typeof r.urlRedacted !== 'string' || r.urlRedacted.trim().length === 0) return false
-    return !isFileSchemeUrl(r.urlRedacted)
-  })
+  for (const row of await store.listCachedReposInUse({ freshAfter })) {
+    const url = row.urlRedacted
+    if (url === null || url.trim().length === 0 || isFileSchemeUrl(url)) continue
+    if (row.lastAutoRefreshAt === null || row.lastAutoRefreshAt < dueBefore)
+      due.push({ id: row.id, url })
+    else if (row.lastFetchedAt <= row.lastAutoRefreshAt) waiting.push({ id: row.id, url })
+  }
+  return { due, waiting }
 }
 
 /**
@@ -81,22 +95,30 @@ export async function selectDueRepos(
  * ticks would mostly queue behind each other anyway, and a background job has no
  * business competing with task launches for network and disk.
  *
- * A failing repo is logged and skipped — one unreachable remote must not stop
- * the rest of the sweep.
+ * A failing repo is logged, reported and skipped — one unreachable remote must
+ * not stop the rest of the sweep.
  */
 export async function refreshDueRepos(
   store: RepositoryWorkspaceStore,
   cfg: RefreshConfig,
+  rounds: Pick<RepositoryRefreshRounds, 'ended' | 'pieceFailed'>,
   opts?: { now?: () => number; appHome?: string; secretBox?: SecretBox },
 ): Promise<{ refreshed: number; failed: number }> {
   const enabled = cfg.submoduleAutoRefresh?.enabled ?? true
-  if (!enabled) return { refreshed: 0, failed: 0 }
+  if (!enabled) {
+    rounds.ended([])
+    return { refreshed: 0, failed: 0 }
+  }
   const now = opts?.now ?? Date.now
   const intervalMs = cfg.submoduleAutoRefresh?.intervalMs ?? DEFAULT_REFRESH_INTERVAL_MS
   const onlyRecentDays = cfg.submoduleAutoRefresh?.onlyRecentDays ?? DEFAULT_ONLY_RECENT_DAYS
 
-  const due = await selectDueRepos(store, { now: now(), intervalMs, onlyRecentDays })
-  if (due.length === 0) return { refreshed: 0, failed: 0 }
+  const { due, waiting } = await selectDueRepos(store, { now: now(), intervalMs, onlyRecentDays })
+  const open = waiting.map((repo) => repo.url)
+  if (due.length === 0) {
+    rounds.ended(open)
+    return { refreshed: 0, failed: 0 }
+  }
 
   let refreshed = 0
   let failed = 0
@@ -128,7 +150,7 @@ export async function refreshDueRepos(
         // telemetry columns, which /repos already renders.
         log.warn('submodule sync failed during auto-refresh', {
           repoId: repo.id,
-          url: repo.urlRedacted ?? '',
+          url: repo.url,
           error: res.submoduleSyncError ?? '',
         })
       }
@@ -136,9 +158,10 @@ export async function refreshDueRepos(
       failed += 1
       log.warn('auto-refresh failed', {
         repoId: repo.id,
-        url: repo.urlRedacted ?? '',
+        url: repo.url,
         error: err instanceof Error ? err.message : String(err),
       })
+      rounds.pieceFailed(repo.url, err)
     }
   }
   // Stamp AFTER the sweep so a crash mid-sweep leaves the untouched repos due.
@@ -147,6 +170,7 @@ export async function refreshDueRepos(
     now(),
   )
   log.info('submodule auto-refresh tick', { due: due.length, refreshed, failed })
+  rounds.ended(open)
   return { refreshed, failed }
 }
 
@@ -154,6 +178,7 @@ export async function refreshDueRepos(
 export async function startConfiguredSubmoduleRefreshLoop(
   store: RepositoryWorkspaceStore,
   configuration: { readonly read: () => RefreshConfig | Promise<RefreshConfig> },
+  rounds: RepositoryRefreshRounds,
   intervalMs: number = HOUR_MS,
   appHome?: string,
   secretBox?: SecretBox,
@@ -166,6 +191,7 @@ export async function startConfiguredSubmoduleRefreshLoop(
   const loop = createSubmoduleRefreshLoop(
     store,
     () => configuration.read(),
+    rounds,
     intervalMs,
     appHome,
     secretBox,
@@ -177,6 +203,7 @@ export async function startConfiguredSubmoduleRefreshLoop(
 function createSubmoduleRefreshLoop(
   store: RepositoryWorkspaceStore,
   loadConfig: () => RefreshConfig | Promise<RefreshConfig>,
+  rounds: RepositoryRefreshRounds,
   intervalMs: number,
   appHome?: string,
   secretBox?: SecretBox,
@@ -188,12 +215,12 @@ function createSubmoduleRefreshLoop(
 } {
   let stopped = false
   let revision = 0
-  const pending = new Set<Promise<boolean>>()
+  const pending = new Set<Promise<unknown>>()
   const job = createManagedPeriodicJob({
     run: async () => {
       const current = await loadConfig()
       if (stopped) return
-      await refreshDueRepos(store, current, {
+      await refreshDueRepos(store, current, rounds, {
         ...(appHome !== undefined ? { appHome } : {}),
         ...(secretBox !== undefined ? { secretBox } : {}),
       })
@@ -204,12 +231,21 @@ function createSubmoduleRefreshLoop(
       log.error('submodule auto-refresh tick failed', {
         error: err instanceof Error ? err.message : String(err),
       })
+      rounds.failed(err)
     },
   })
   const apply = (current: RefreshConfig, ownerRevision: number): boolean => {
     if (stopped || ownerRevision !== revision) return false
     const refresh = current.submoduleAutoRefresh
-    if (refresh?.enabled === false) return job.reconfigure(0)
+    if (refresh?.enabled === false) {
+      // Switched off, nothing runs any more that could be failing; a tick under way still reports what it did.
+      const told: Promise<unknown> = job.awaitIdle().then(() => {
+        pending.delete(told)
+        if (ownerRevision === revision) rounds.ended([])
+      })
+      pending.add(told)
+      return job.reconfigure(0)
+    }
     const configured = refresh?.intervalMs ?? DEFAULT_REFRESH_INTERVAL_MS
     return job.reconfigure(Math.min(configured, HOUR_MS))
   }

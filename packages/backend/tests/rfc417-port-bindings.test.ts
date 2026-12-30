@@ -5,6 +5,8 @@
 // (workspace references, helper-backed seeds / observation / validation, invocation ID and the managed-skill staging
 // rule down to the platform material request). The recovery proof stays in composition: RFC-328 lets only
 // composition/bootRecovery.ts mint it.
+// RFC-747: the reconciliation loop also reports a failed pass, so that one that keeps failing is counted.
+import { recordRounds } from './helpers/jobOutcomes'
 import { expect, test } from 'bun:test'
 import { wsRef } from './helpers/workspaceRefs'
 import {
@@ -105,7 +107,8 @@ test('command reconciliation logs a failed pass, keeps its identity and stops on
   })
   expect(owner.id).toBe('hosted-workspace-command-reconciliation')
   const controller = new AbortController()
-  const running = owner.run(controller.signal)
+  const rounds = recordRounds()
+  const running = owner.run(controller.signal, rounds)
   controller.abort()
   await running
   await new Promise((resolve) => setTimeout(resolve, 0))
@@ -113,9 +116,10 @@ test('command reconciliation logs a failed pass, keeps its identity and stops on
   expect(warns).toEqual([
     ['hosted workspace command reconciliation failed', { reason: 'rfc417-boom' }],
   ])
+  expect(rounds.reports).toEqual(['failed: rfc417-boom'])
   const aborted = new AbortController()
   aborted.abort()
-  await owner.run(aborted.signal)
+  await owner.run(aborted.signal, rounds)
   expect(passes).toBe(1)
 })
 

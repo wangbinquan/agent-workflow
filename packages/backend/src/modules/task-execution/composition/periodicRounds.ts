@@ -19,11 +19,12 @@ export function composeTaskPeriodicRounds(
       lifecycleRepair: runtime.lifecycleRepair,
       recovery: runtime.recovery,
       killChild: killStaleRunProcessTree,
-      reconcileOrphans: () =>
+      reconcileOrphans: (taskFailed) =>
         reconcileDeadRunningRuns({
           operations: runtime.recovery,
           taskHasDriver: runtime.taskHasDriver,
           graceMs: 60_000,
+          taskFailed,
         }),
     },
     configuration,

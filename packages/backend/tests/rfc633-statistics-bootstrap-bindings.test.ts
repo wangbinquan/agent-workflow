@@ -265,6 +265,8 @@ describe('RFC-633 the call recorder and the background error report are bound (s
     expect(composed[0]!.get('report')).toBe(
       "logsFailureWithStack(observationLog, 'error', 'run observation background work failed')",
     )
+    // RFC-747: and each of its jobs counts its failures under its own name.
+    expect(composed[0]!.get('rounds')).toBe('(job) => jobOutcomeReporter(input.jobOutcomes, job)')
     expect(composed[0]!.get('statisticsDatabase')).toBe('input.statisticsDatabase')
     expect(composed[0]!.get('statisticsReadersPaused')).toBe('input.statisticsReadersPaused')
     const httpCalls = callArguments('daemonApplication.ts', 'composeProviderAppComposition')

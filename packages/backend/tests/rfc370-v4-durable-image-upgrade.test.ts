@@ -23,6 +23,9 @@
 //   the platform's reason; a refusal is not requested again right away;
 // - a client or platform without the operation never upgrades, and the wire
 //   and bootstrap wiring follow the CS RFC-043 contract.
+//
+// RFC-747: a pass says why an upgrade failed, and names the owners whose refused one it did not ask for again.
+import { createBackgroundJobOutcomes, jobOutcomeReporter } from '@/platform/background/jobOutcomes'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
@@ -35,7 +38,10 @@ import {
 } from '@/modules/source-control/infrastructure/crewstation/taskWorkspace'
 import { createHostedWorkspaceCommands } from '@/modules/source-control/infrastructure/crewstation/workspaceCommands'
 import { createHostedWorkspaceImageUpgrades } from '@/modules/source-control/infrastructure/crewstation/workspaceImageUpgrade'
-import { createHostedWorkspaceLifecycle } from '@/modules/source-control/infrastructure/crewstation/workspaceLifecycle'
+import {
+  createHostedWorkspaceLifecycle,
+  hostedWorkspaceLifecycleOwner,
+} from '@/modules/source-control/infrastructure/crewstation/workspaceLifecycle'
 import { createDatabaseHostedExecutionControl } from '@/modules/system-operations/infrastructure/hostedExecutionControl'
 import {
   createCrewStationBusinessExecution,
@@ -610,8 +616,22 @@ describeEachProvider('RFC-370 V21 durable parents follow the release task image'
       }),
     )
     // A permanent refusal is not a lifecycle race.
-    expect(await f.pass()).toEqual({ paused: [], closed: [], failed: ['development:shared'] })
-    expect(await f.pass()).toEqual({ paused: [], closed: [], failed: [] })
+    expect(await f.pass()).toEqual({
+      paused: [],
+      closed: [],
+      failed: [
+        {
+          owner: 'development:shared',
+          error: expect.objectContaining({ code: 'hosted-task-image-upgrade-failed' }),
+        },
+      ],
+    })
+    expect(await f.pass()).toEqual({
+      paused: [],
+      closed: [],
+      failed: [],
+      refused: ['development:shared'],
+    })
     expect(f.upgrades).toHaveLength(1)
     // On demand the same reason comes back without another request.
     const remembered = await f.commands
@@ -630,6 +650,57 @@ describeEachProvider('RFC-370 V21 durable parents follow the release task image'
       .catch((e: unknown) => e)
     expect(again).toMatchObject({ details: { platformCode: 'runtime_image_mismatch' } })
     expect(f.upgrades).toHaveLength(2)
+  })
+
+  // The passes in between do not ask. Taken for passes that worked, they would forget the refusal, and an upgrade that is
+  // refused for good would never reach the settings page.
+  test('RFC-747: an upgrade that is refused again and again counts up, although it is asked for every ten minutes only', async () => {
+    const f = await setup()
+    await f.register('development:shared', paused)
+    f.refuseUpgrades(
+      new CrewStationApiError(409, 'conflict', 'different image', {
+        code: 'runtime_image_mismatch',
+      }),
+    )
+    let clock = 0
+    let passes = 0
+    const loop = new AbortController()
+    const outcomes = createBackgroundJobOutcomes<'hosted-workspace-lifecycle'>({ now: () => clock })
+    const owner = hostedWorkspaceLifecycleOwner(
+      {
+        async pass() {
+          const outcome = await f.pass()
+          passes += 1
+          if (passes === 25) loop.abort()
+          return outcome
+        },
+      },
+      { intervalMs: 1 },
+    )
+    const reports = jobOutcomeReporter(outcomes, owner.id)
+    await owner.run(loop.signal, {
+      ...reports,
+      ended(open) {
+        reports.ended(open)
+        // The next pass comes a minute later.
+        clock += 60_000
+        f.advance(60_000)
+      },
+    })
+    expect(f.upgrades).toHaveLength(3)
+    expect(outcomes.failing()).toEqual([
+      {
+        job: 'hosted-workspace-lifecycle',
+        piece: 'development:shared',
+        failures: 3,
+        firstFailedAt: 0,
+        lastFailedAt: 1_200_000,
+        reason: {
+          code: 'hosted-task-image-upgrade-failed',
+          message: expect.stringContaining('runtime_image_mismatch'),
+        },
+      },
+    ])
   })
 
   test('a client without the operation never upgrades', async () => {

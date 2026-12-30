@@ -16,6 +16,7 @@
 // request/callback stack.
 
 import { ulid } from 'ulid'
+import { recordedFailure } from '@/platform/persistence/queryErrorCause'
 
 import { runMissionReconcile, type ReconcileDeps, type ReconcileOutcome } from './missionReconciler'
 
@@ -195,10 +196,10 @@ export function createMissionPassFailures(pass: string): {
     },
     settle() {
       if (failures.length === 0) return
+      // RFC-747: a failed query names its statement; what an administrator needs is what the database said.
       const detail = failures
         .map(
-          ({ missionId, error }) =>
-            `${missionId}: ${error instanceof Error ? error.message : String(error)}`,
+          ({ missionId, error }) => `${missionId}: ${recordedFailure(error, 'job-failed').message}`,
         )
         .join('; ')
       throw new AggregateError(

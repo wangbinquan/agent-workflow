@@ -10,5 +10,16 @@ export interface HostedWorkspaceCommands extends WorkspaceHelper {
   hasUnsettledCommands(businessTaskId: string): Promise<boolean>
   /** Settle running commands left by a previous process and abandon the
    * never-acknowledged ones. Commands of this process are left alone. */
-  reconcile(signal: AbortSignal): Promise<void>
+  reconcile(
+    signal: AbortSignal,
+    rounds: {
+      /** RFC-747: the pass knows which commands still run (`open`); from here on each is settled on its own. */
+      ended(open: readonly string[]): void
+      /** This command's outcome could not be read or recorded; the next pass tries again. */
+      pieceFailed(
+        executionId: string,
+        failure: { readonly code: string; readonly message: string },
+      ): void
+    },
+  ): Promise<void>
 }

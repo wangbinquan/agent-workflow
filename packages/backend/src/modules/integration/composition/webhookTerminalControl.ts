@@ -15,6 +15,7 @@ import type { TaskSourceTerminationParticipant } from '@/modules/task-execution/
 import { InMemoryWebhookLaunchSupervisor } from '../infrastructure/inMemoryWebhookLaunchSupervisor'
 import type {
   MrTerminalControl,
+  MrTerminalControlRounds,
   SourceTerminationCapabilityMint,
 } from '../application/ports/mrTerminalControl'
 
@@ -32,6 +33,7 @@ export interface MrTerminalControlTaskTermination {
 export function composeMrTerminalControlWithPorts(input: {
   readonly persistence: MrTerminalControlPersistence
   readonly taskTermination: MrTerminalControlTaskTermination
+  readonly rounds: MrTerminalControlRounds
 }): MrTerminalControl {
   const launchGuards = new MrLaunchGuardCoordinator(
     input.persistence.launchGuards,
@@ -42,6 +44,7 @@ export function composeMrTerminalControlWithPorts(input: {
     launchGuards,
     input.taskTermination.participant,
     input.taskTermination.mintCapability,
+    input.rounds,
   )
   return {
     reserveLaunch: (input) => launchGuards.reserve(input),
@@ -70,6 +73,7 @@ export function composeMrTerminalControlWithPorts(input: {
 export function composeMrTerminalControl(input: {
   readonly db: PersistenceDb
   readonly taskTermination: MrTerminalControlTaskTermination
+  readonly rounds: MrTerminalControlRounds
 }): MrTerminalControl {
   return composeMrTerminalControlWithPorts({
     persistence: {
@@ -77,5 +81,6 @@ export function composeMrTerminalControl(input: {
       terminalEffects: createMrTerminalEffectPersistence(input.db),
     },
     taskTermination: input.taskTermination,
+    rounds: input.rounds,
   })
 }

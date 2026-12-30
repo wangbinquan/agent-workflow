@@ -8,6 +8,7 @@ import { observationEn } from './observation'
 import { mindmapEn } from './mindmap'
 import { markdownEditorEn } from './markdownEditor'
 import { executionEn } from './execution'
+import { failingJobsEn } from './failingJobs'
 import { hostedEventsEn } from './hostedEvents'
 import { hostedBackupEn } from './hostedBackup'
 
@@ -15,6 +16,7 @@ export const enUS: Resources = {
   hostedEvents: hostedEventsEn,
   hostedBackup: hostedBackupEn,
   execution: executionEn,
+  failingJobs: failingJobsEn,
   markdownEditor: markdownEditorEn,
   mindmap: mindmapEn,
   observationPricing: observationPricingEn,
@@ -2881,7 +2883,7 @@ export const enUS: Resources = {
       neverRun: 'No completed run yet',
       noProgress: 'No counters reported yet',
       noBacklog: 'Nothing waiting',
-      backlogCount: '{{count}} waiting or failed',
+      backlogCount: '{{count}} waiting',
       jobAt: '{{job}} · started {{time}}',
       lastAt: '{{job}} · {{outcome}} · {{time}}',
       workerError: 'Maintenance Worker degraded',

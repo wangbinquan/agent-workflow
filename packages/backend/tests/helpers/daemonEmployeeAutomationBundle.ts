@@ -1,3 +1,4 @@
+import { uncheckedRounds } from './jobOutcomes'
 import { openApplicationWork } from './applicationWorkFixture'
 import { epoch2RuntimeTestPorts } from './epoch2RuntimePorts'
 import { testRealtimeTopics } from './realtimeTopics'
@@ -109,6 +110,7 @@ export function employeeAutomationFixture(harness: ProviderDatabaseHarness, appH
   })
   const integration = composeDaemonIntegrationModules({
     db,
+    terminalControlRounds: uncheckedRounds(),
     terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     secretBox,
     configuration: { read: async () => DEFAULT_CONFIG },

@@ -14,6 +14,8 @@
 //      不命中。已 done 任务的 errorSummary/errorMessage/finishedAt 保持原值，
 //      不被 limit 文案涂掉。
 
+import { jobOutcomeReporter } from '@/platform/background/jobOutcomes'
+import { uncheckedOutcomes } from './helpers/jobOutcomes'
 import {
   type TaskFixtureSpec,
   agentFixture,
@@ -259,7 +261,9 @@ describe('RFC-097 — cancel 赢家语义 + limits 不污染', () => {
     // 扫描已读到 running、还没走到取消时，由生产写点把任务翻 done——精确复现
     // 「scan 与 cancel 之间任务自然完成」的竞态窗口（注入点在两者之间，不靠调度时序碰运气）。
     const flips: boolean[] = []
-    const r = await enforceLimits(h.db, Date.now(), async (candidate) => {
+    const outcomes = uncheckedOutcomes<'resource-limits'>()
+    const rounds = jobOutcomeReporter(outcomes, 'resource-limits')
+    const finishBeforeCancel = async (candidate: string) => {
       expect(candidate).toBe(taskId)
       flips.push(
         await taskStatusWriter(h.db).trySet({
@@ -271,7 +275,9 @@ describe('RFC-097 — cancel 赢家语义 + limits 不污染', () => {
           reason: 'test: scheduler done landing between limits scan and cancel',
         }),
       )
-    })
+    }
+    const r = await enforceLimits(h.db, Date.now(), finishBeforeCancel, rounds.pieceFailed)
+    rounds.ended()
     expect(flips).toEqual([true]) // 窗口构造成立：done 在 cancel 落账前先赢
     expect(r.scanned).toBe(1) // 任务确实在扫描集里（竞态真实发生过）
 
@@ -289,6 +295,15 @@ describe('RFC-097 — cancel 赢家语义 + limits 不污染', () => {
     expect(
       await h.db.select().from(recoveryEvents).where(eq(recoveryEvents.taskId, taskId)),
     ).toEqual([])
+
+    // RFC-747: the refused cancel counts once. The task is over, so the next tick does not meet it, and it is forgotten.
+    expect(outcomes.failing()).toMatchObject([{ piece: taskId, failures: 1 }])
+    expect(await enforceLimits(h.db, Date.now(), undefined, rounds.pieceFailed)).toEqual({
+      scanned: 0,
+      canceled: [],
+    })
+    rounds.ended()
+    expect(outcomes.failing()).toEqual([])
   })
 
   test('stale/duplicate driver finally checks ownership before reading DB', () => {

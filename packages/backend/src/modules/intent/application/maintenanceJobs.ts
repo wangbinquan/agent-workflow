@@ -14,10 +14,10 @@ export function createIntentMaintenanceJobHandlers(
   return {
     async intentScratchGc(input) {
       const payload = parseMaintenanceJobPayload('intentScratchGc', input.payload)
-      const { removed } = await commands.scratch.sweep({
+      const { removed, failure } = await commands.scratch.sweep({
         retentionHours: payload.retentionHours,
       })
-      return { counters: { removed }, delta: NONE }
+      return { counters: { removed }, delta: NONE, failure }
     },
     async intentRecovery(input) {
       const payload = parseMaintenanceJobPayload('intentRecovery', input.payload)
@@ -38,6 +38,7 @@ export function createIntentMaintenanceJobHandlers(
           orphanedTurns: result.orphanedTurns,
         },
         delta: { kind: 'intent-queued', sessionIds: [...result.queuedSessionIds] },
+        failure: applies.failure,
       }
     },
   }

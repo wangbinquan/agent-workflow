@@ -1,4 +1,5 @@
 // RFC-379: dependency ordering, readiness and shutdown-only stop budgets. A stopped job's receipt is its log line.
+import { uncheckedOutcomes } from './helpers/jobOutcomes'
 import { expect, test } from 'bun:test'
 import { startOnExecutionActive } from '../src/bootstrap/executionActivation'
 import type { ExecutionFence } from '../src/modules/system-operations/public/participants'
@@ -176,6 +177,7 @@ test('a failed tick is reported and the polling loop goes on', async () => {
   const handle = await createPollingDaemonRuntimeHandleFactory({
     id: 'poll',
     intervalMs: 1,
+    outcomes: uncheckedOutcomes(),
     runImmediately: true,
     async run() {
       if (++runs === 1) throw new Error('tick failed')

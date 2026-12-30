@@ -155,7 +155,7 @@ describeEachProvider('RFC-287 G5 绕过③ — 后台保鲜对 url_redacted=NULL
       { id: 'unknown', urlRedacted: null },
       { id: 'blank', urlRedacted: '   ' },
     ])
-    const due = await selectDueRepos(
+    const { due } = await selectDueRepos(
       composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
       {
         now: Date.now(),

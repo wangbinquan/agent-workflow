@@ -18568,6 +18568,11 @@ button.changes__narrative-ref:hover {
   flex-wrap: wrap;
 }
 
+/* RFC-747 — this card stands between the page's title and its sections, which keep no distance of their own. */
+.failing-jobs-card {
+  margin-bottom: var(--space-5);
+}
+
 fieldset.settings-card {
   min-inline-size: 0;
 }

@@ -1,3 +1,4 @@
+import { uncheckedRounds } from './helpers/jobOutcomes'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { createMcpRuntimeTestsRealtimeTopic } from '@/modules/resource-catalog/composition'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -112,6 +113,7 @@ function runtimeTestDependencies(db: PersistenceDb, root: string): McpDiagnostic
   return {
     ...composeMcpRuntimeTestProvider(db),
     updates: createMcpRuntimeTestsRealtimeTopic(),
+    rounds: uncheckedRounds(),
     isRuntimeEligible: isRuntimeMcpTestEligible,
     loadMcp: (mcpId) => getMcpById(mcp, mcpId),
     loadRuntime: (name) => runtimeRegistry.getRuntime(name),

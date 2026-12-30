@@ -2,6 +2,7 @@
 // background work nobody waits for. They now state the level, the text and the fields of the line and one function writes it.
 // Guarded here: what the line holds and in which order (a line for people prints its fields in that order), that a value which
 // is not an `Error` is told by the message it carries, and that the stack is there only where it was asked for and exists.
+// RFC-747 (design §3.4): the six jobs of the run statistics share one text, so the line names the one that failed.
 import { describe, expect, test } from 'bun:test'
 import { logsFailure, logsFailureWithStack } from '@/platform/logging/logsFailure'
 import { recordedLog } from './helpers/recordedLog'
@@ -73,5 +74,15 @@ describe('the same with where the failure came from', () => {
       { error: 'terminating connection' },
     ])
     for (const line of log.lines) expect(line.fields).not.toHaveProperty('stack')
+  })
+
+  test('RFC-747: where several jobs share one text, the line begins with the job it was', () => {
+    const log = recordedLog()
+    const report = logsFailureWithStack(log, 'error', 'run observation background work failed')
+    report(new Error('disk full'), 'observation-retention')
+    expect(Object.entries(log.lines[0]!.fields!).slice(0, 2)).toEqual([
+      ['job', 'observation-retention'],
+      ['error', 'disk full'],
+    ])
   })
 })

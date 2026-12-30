@@ -7,6 +7,7 @@ import {
 import { databaseTransactionIsActive } from '@/platform/persistence/databaseTransaction'
 import { o2Ports } from './helpers/o2Closure'
 // RFC-370 A2: content ACKs must precede archive finalization; recovery uses the same claim.
+// RFC-747: a sweep names the first tree it could not archive.
 import {
   nodeRunFixture,
   patchTaskFixture,
@@ -407,7 +408,11 @@ describeEachProvider('RFC-370 selected archive content', (harness) => {
       { enabled: true, retentionDays: 1, maxTreesPerSweep: 10 },
       OPTIONS,
     )
-    expect(first).toEqual({ archived: [], skipped: 1 })
+    expect(first).toEqual({
+      archived: [],
+      skipped: 1,
+      failure: { piece: ROOT, code: 'job-failed', message: 'selected commit ACK lost' },
+    })
     expect(await taskExists(db)).toBe(true)
     const snapshot = (await claims(db))[0]!
     expect(snapshot.state).toBe('claimed')
@@ -451,7 +456,11 @@ describeEachProvider('RFC-370 selected archive content', (harness) => {
     )
     expect(
       await command.runSweep({ enabled: true, retentionDays: 1, maxTreesPerSweep: 10 }, OPTIONS),
-    ).toEqual({ archived: [], skipped: 1 })
+    ).toEqual({
+      archived: [],
+      skipped: 1,
+      failure: { piece: ROOT, code: 'job-failed', message: 'selected append rejected' },
+    })
     expect(await taskExists(db)).toBe(true)
     const claim = (await claims(db))[0]!
     expect(claim.state).toBe('claimed')

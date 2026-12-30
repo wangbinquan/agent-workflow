@@ -15,9 +15,11 @@ class FixtureGc {
 
   async collect(input) {
     if (this.#closed()) throw new Error('fixture-effects-disposed')
-    return [...input.referencedCachedPaths].map(
-      (reference) => `${this.#context.instanceRef}:${reference}`,
-    )
+    return {
+      removedGenerationPaths: [...input.referencedCachedPaths].map(
+        (reference) => `${this.#context.instanceRef}:${reference}`,
+      ),
+    }
   }
 }
 

@@ -39,6 +39,7 @@
 //   - `observation.changed` was sent as often as versions moved (design §10: once a second), and
 //     the instance that projects sent every version twice (its own frame, then its poller's);
 //   - an idle loop wrote the drain time every second.
+import { recordRounds, uncheckedRounds } from './helpers/jobOutcomes'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { sql } from 'drizzle-orm'
 
@@ -55,7 +56,10 @@ import {
   type DrainBudget,
 } from '@/modules/run-observability/application/projection/jobs'
 import { createMarkCommands } from '@/modules/run-observability/application/projection/marks'
-import type { ObservationJob } from '@/modules/run-observability/application/projection/participants'
+import type {
+  ObservationJob,
+  ObservationJobId,
+} from '@/modules/run-observability/application/projection/participants'
 import type { ClaimedUnit } from '@/modules/run-observability/application/projection/ports'
 import {
   createProjector,
@@ -166,6 +170,9 @@ function jobsWorld(
     received.push({ frame, watchers: audience.jobWatchers })
   })
   const reported: unknown[] = []
+  /** What each loop said about its rounds, in the order it was said (RFC-747). */
+  const rounds = new Map<ObservationJobId, string[]>()
+  const roundsOf = (job: ObservationJobId) => rounds.get(job) ?? []
   const planned = plannedAssemblers()
   const projector =
     over.projector ??
@@ -195,6 +202,11 @@ function jobsWorld(
     owner: 'instance-1',
     budget: over.budget ?? PROJECTION_BUDGETS['read-committed'],
     report: (error) => void reported.push(error),
+    rounds(job) {
+      const recorded = recordRounds()
+      rounds.set(job, recorded.reports)
+      return recorded
+    },
     drainedWriteMs: over.drainedWriteMs ?? 0,
     ...(over.jobFrames === undefined ? {} : { jobFrames: over.jobFrames }),
   })
@@ -247,6 +259,7 @@ function jobsWorld(
     clock,
     received,
     reported,
+    roundsOf,
     planned,
     jobs,
     drain,
@@ -639,6 +652,9 @@ describeEachProvider('RFC-633 projection jobs — the drain loop', (harness) => 
     expect(String(w.reported[0])).toContain('claim failed')
     await w.nextIdle(true)
     expect(await w.store.state(PROJECTION_STATE_KEYS.drainedAt)).toBe(NOW)
+    const rounds = w.roundsOf('observation-projection')
+    expect(rounds.filter((round) => round !== 'ended')).toEqual(['failed: claim failed'])
+    expect(rounds.at(-1)).toBe('ended')
   }, 30_000)
 
   // Found 2026-12-25: marking in the caller's transaction woke the parked loop at once. With a
@@ -679,6 +695,7 @@ describeEachProvider('RFC-633 projection jobs — the drain loop', (harness) => 
       isolation: harness.capabilities.isolation,
       owner: 'instance-1',
       report: (error) => void reported.push(error),
+      rounds: uncheckedRounds,
     })
     const drain = projection.executionJobs.projection
     started.push(drain)
@@ -959,6 +976,8 @@ describeEachProvider('RFC-633 projection jobs — takeover review (2026-12-02)',
       'Error: the shared read failed',
     ])
     expect(w.recording.count('unclaim')).toBe(0)
+    // RFC-747: a unit that failed is counted on the unit; the loop itself did its round.
+    expect(new Set(w.roundsOf('observation-projection'))).toEqual(new Set(['ended']))
   }, 30_000)
 
   test('…and when even a unit’s failure cannot be written, the rest keeps its claims: nothing is hammered', async () => {
@@ -992,6 +1011,7 @@ describeEachProvider('RFC-633 projection jobs — takeover review (2026-12-02)',
     for (const id of ['u', 'v'])
       expect(await unitOfDb(harness.db, id)).toMatchObject({ claimedBy: 'instance-1', failures: 0 })
     expect(w.recording.count('unclaim')).toBe(0)
+    expect(w.roundsOf('observation-projection')).toContain('failed: no write either')
   }, 30_000)
 
   // Pins the order "both workers answered, then the stop": the stop is asked for in the same step

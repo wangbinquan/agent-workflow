@@ -2,6 +2,7 @@ import { withWorkspaceMaintenancePorts } from './helpers/sourceControlTaskPorts'
 // RFC-370: selected workspace maintenance reads may be remote and asynchronous.
 // Use real provider stores/claims with explicit effect fakes; local fallback must
 // not run and durable cleanup completion must follow acknowledged effects.
+// RFC-747: a workspace that could not be removed is named, beside the counters.
 import { patchTaskFixture, readTaskFixtures, taskFixture, workflowFixture } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
@@ -187,6 +188,7 @@ describeEachProvider('RFC-370 selected async workspace maintenance', (harness) =
       scanned: 1,
       removed: 0,
       skipped: 1,
+      failure: { piece: taskId, code: 'job-failed', message: 'remote cleanup unavailable' },
     })
     const { taskExecutionMaintenanceClaims } = tablesOf(harness.db)
     const row = (await readTaskFixtures(harness.db, { id: taskId }))[0]!

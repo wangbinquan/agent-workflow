@@ -94,6 +94,8 @@ describe('RFC-712 local webhook spool', () => {
       expect(readdirSync(join(directory, WEBHOOK_SPOOL_FAILED_DIRECTORY))).toEqual([
         '01ARZ3NDEKTSV4RRFFQ69G5FAV.json',
       ])
+      // RFC-747: it is still said to be there, although nobody can tell whose delivery it was.
+      expect(await spool.setAside()).toEqual([{ id: '01ARZ3NDEKTSV4RRFFQ69G5FAV', delivery: null }])
     } finally {
       rmSync(home, { recursive: true, force: true })
     }
@@ -201,11 +203,15 @@ describe('RFC-712 local webhook spool', () => {
       const first = await spool.write(delivery({ receivedAt: 1 }))
       const second = await spool.write(delivery({ receivedAt: 2 }))
       expect(await spool.hasEntries()).toBe(true)
+      expect(await spool.setAside()).toEqual([])
       await spool.quarantine(first)
       await spool.quarantine(first)
       expect((await spool.list()).map((entry) => entry.id)).toEqual([second])
       expect(readdirSync(join(directory, WEBHOOK_SPOOL_FAILED_DIRECTORY))).toEqual([
         `${first}.json`,
+      ])
+      expect(await spool.setAside()).toEqual([
+        { id: first, delivery: { endpointId: 'ep-1', receivedAt: 1 } },
       ])
       await spool.remove(second)
       // Only complete entries count: a temporary and the failed/ area do not hold live deliveries back.
@@ -244,6 +250,7 @@ function receiverFixture(
   }
   const persistence = {
     endpoints: {
+      get: async (id: string) => (id === endpoint.id ? endpoint : null),
       getByUrlToken: async (token: string) => (token === endpoint.urlToken ? endpoint : null),
     },
     deliveries: {
@@ -293,7 +300,7 @@ function receiverFixture(
     }
     return receiver.receive(request)
   }
-  return { receiver, send, inserts, received, admission, spool }
+  return { receiver, send, inserts, received, admission, spool, endpoints: persistence.endpoints }
 }
 
 describe('RFC-712 the ingress splits a read-only preparation from the recording', () => {
@@ -398,6 +405,7 @@ describe('RFC-712 the replay is the only writer while the spool holds deliveries
     expect(fx.received).toEqual([])
     const replay = createWebhookSpoolReplay({
       spool: fx.spool,
+      endpoints: fx.endpoints,
       receiver: fx.receiver,
       work: fx.admission.work,
     })
@@ -457,6 +465,7 @@ describe('RFC-712 the replay is the only writer while the spool holds deliveries
     expect(await first).toEqual({ kind: 'deferred' })
     const replay = createWebhookSpoolReplay({
       spool,
+      endpoints: fx.endpoints,
       receiver: fx.receiver,
       work: fx.admission.work,
     })
@@ -478,6 +487,7 @@ describe('RFC-712 spool replay pass', () => {
     let index = 0
     const replay = createWebhookSpoolReplay({
       spool,
+      endpoints: { get: async () => null },
       work: admission.work,
       receiver: {
         async replaySpooled(spooled) {
@@ -651,6 +661,7 @@ describe('RFC-712 spool replay pass', () => {
     const spool = memoryWebhookDeliverySpool()
     const replay = createWebhookSpoolReplay({
       spool,
+      endpoints: { get: async () => null },
       receiver: null,
       work: createApplicationWork().work,
     })

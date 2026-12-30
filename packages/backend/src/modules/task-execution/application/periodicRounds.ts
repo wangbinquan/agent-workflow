@@ -6,7 +6,7 @@ import {
   runHeartbeatKillOnce,
   type HeartbeatKillDeps,
 } from './recovery/heartbeatKill'
-import type { TaskPeriodicRounds } from './ports/periodicRounds'
+import type { TaskPeriodicRounds, TaskRoundFailure } from './ports/periodicRounds'
 import type {
   TaskBackgroundConfiguration,
   TaskBackgroundConfigurationQuery,
@@ -19,8 +19,12 @@ export interface TaskPeriodicRoundDependencies {
   readonly recovery: TaskRecoveryOperations
   readonly killChild: HeartbeatKillDeps['killChild']
   /** Ends the runs that no driver and no process belong to any more. */
-  readonly reconcileOrphans: () => Promise<unknown>
+  readonly reconcileOrphans: (taskFailed: TaskRoundFailure) => Promise<unknown>
 }
+
+/** The off position yields no sweep at all, not a sweep that reads rows and spares them. */
+const periodicReconcileIsOff = (configuredMs: number): boolean =>
+  !Number.isFinite(configuredMs) || configuredMs <= 0
 
 /**
  * Is a periodic sweep due right now?
@@ -32,16 +36,13 @@ export interface TaskPeriodicRoundDependencies {
  * change to the knob is only observed after the PREVIOUS cadence elapses, and
  * with the knob off that was ten minutes: turning periodic reconciliation on
  * looked exactly like a knob that needs a daemon restart.
- *
- * `configuredMs <= 0` is the off position and yields no sweep at all — not a
- * sweep that reads rows and spares them.
  */
 export function isPeriodicReconcileDue(input: {
   readonly configuredMs: number
   readonly lastReconcileAt: number
   readonly now: number
 }): boolean {
-  if (!Number.isFinite(input.configuredMs) || input.configuredMs <= 0) return false
+  if (periodicReconcileIsOff(input.configuredMs)) return false
   return input.now - input.lastReconcileAt >= input.configuredMs
 }
 
@@ -79,13 +80,14 @@ export function createTaskPeriodicRounds(
     startReconcilePeriod() {
       lastReconcileAt ??= Date.now()
     },
-    async orphanReconcile() {
-      if (lastReconcileAt === null) return
+    async orphanReconcile(taskFailed: TaskRoundFailure) {
+      if (lastReconcileAt === null) return 'not-due'
       const now = Date.now()
       const { periodicOrphanReconcileMs: configuredMs } = await configuration.read()
-      if (!isPeriodicReconcileDue({ configuredMs, lastReconcileAt, now })) return
+      if (periodicReconcileIsOff(configuredMs)) return
+      if (!isPeriodicReconcileDue({ configuredMs, lastReconcileAt, now })) return 'not-due'
       lastReconcileAt = now
-      await dependencies.reconcileOrphans()
+      await dependencies.reconcileOrphans(taskFailed)
     },
   })
 }

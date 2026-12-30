@@ -2,6 +2,7 @@
 // `walCheckpoint` job unless a whole-file snapshot of its session's database is in flight; the tests that used to call a
 // checkpoint tick of their own drive that look. No connection, no Worker and no waiting for the minute: the calling test's
 // `withScopedSpy` scope sees the timers the service starts, and is over when the beat has started.
+import { uncheckedOutcomes } from './jobOutcomes'
 import { DEFAULT_CONFIG } from '@agent-workflow/shared'
 import {
   createMaintenanceService,
@@ -29,6 +30,7 @@ export async function startCheckpointBeat(
       return { row: null as never, inserted: true, coalesced: false }
     },
     readProjection: async () => ({ active: null, last: null, backlog: [] }),
+    failuresSinceLastSuccess: async () => [],
   } as unknown as MaintenanceRunStore
   const service = createMaintenanceService({
     provider: 'sqlite',
@@ -37,6 +39,7 @@ export async function startCheckpointBeat(
     // A checkpoint is due as soon as a millisecond has passed since the last one that succeeded.
     loadConfig: () => ({ ...DEFAULT_CONFIG, walCheckpointIntervalMs: 1 }),
     fileSnapshotInFlight,
+    jobOutcomes: uncheckedOutcomes(),
     payloadSources: {
       activeTaskIds: () => [],
       activeIntentApplyJournalIds: () => [],

@@ -66,9 +66,27 @@ export interface ObservationArchiveParticipant {
   markArchivedInTx(tx: PersistenceTx, taskIds: readonly string[]): Promise<void>
 }
 
+/** The statistics' background loops, by the names the daemon lifecycle knows them by. */
+export type ObservationJobId =
+  | 'observation-projection'
+  | 'observation-backfill'
+  | 'observation-retention'
+  | 'observation-hint-merger'
+  | 'observation-version-poller'
+  | 'observation-statistic-jobs'
+
+/** Logs an error of background work; `job`: the loop it happened in. */
+export type ObservationFailureReport = (error: unknown, job?: ObservationJobId) => void
+
+/** RFC-747: where a loop says how each of its rounds ended. */
+export interface ObservationJobRounds {
+  ended(): void
+  failed(error: unknown): void
+}
+
 /** One background loop of the projection; the daemon lifecycle starts and stops it. */
 export interface ObservationJob {
-  readonly id: string
+  readonly id: ObservationJobId
   start(): void
   /** Resolves once the slice in progress has finished; no new one starts. */
   stop(): Promise<void>

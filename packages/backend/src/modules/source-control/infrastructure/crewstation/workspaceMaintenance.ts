@@ -8,7 +8,10 @@
 // answer from the parent's platform state while it is dormant.
 import { isTaskWorkspaceUnbound } from '@agent-workflow/shared'
 import type { WorkspaceHelper } from '@/platform/crewstation/workspaceProtocol'
-import type { WorkspaceMaintenanceEffectsFilesystem } from '../../application/ports/workspaceMaintenance'
+import type {
+  PartialCloneGcReceipt,
+  WorkspaceMaintenanceEffectsFilesystem,
+} from '../../application/ports/workspaceMaintenance'
 import type { WorkspacePresenceQueries } from '../../application/ports/workspacePresence'
 import type { WorkspaceRef } from '../../domain/workspaceRef'
 import type { HostedTaskWorkspaces } from './taskWorkspace'
@@ -130,15 +133,18 @@ export function createHostedWorkspaceMaintenance(input: {
       return call(location.taskId, 'removeAgedPath', [location.path, now, minAgeMs])
     },
     async runPartialCloneGc(now, cloneTimeoutMs) {
-      const total = { scanned: 0, removed: 0 }
+      let total: PartialCloneGcReceipt = { scanned: 0, removed: 0 }
       for (const workspace of await input.workspaces.listRunning()) {
-        const count = await call<{ scanned: number; removed: number }>(
+        const { scanned, removed, failure } = await call<PartialCloneGcReceipt>(
           workspace.taskId,
           'runPartialCloneGc',
           [now, cloneTimeoutMs],
         )
-        total.scanned += count.scanned
-        total.removed += count.removed
+        total = {
+          scanned: total.scanned + scanned,
+          removed: total.removed + removed,
+          failure: total.failure ?? failure,
+        }
       }
       return total
     },

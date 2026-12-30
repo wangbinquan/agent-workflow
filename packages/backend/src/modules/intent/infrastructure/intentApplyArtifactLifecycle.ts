@@ -116,7 +116,7 @@ export function createIntentApplyArtifactLifecycle(
       })
     },
     async rollForward(values: readonly IntentApplyRecoveryArtifact[], log: Logger) {
-      let complete = true
+      const errors: unknown[] = []
       const operations: IntentJournalArtifact[] = []
       for (const value of values) {
         try {
@@ -193,7 +193,7 @@ export function createIntentApplyArtifactLifecycle(
             disposition: skill.contentVersion > version ? 'superseded' : 'current',
           })
         } catch (error) {
-          complete = false
+          errors.push(error)
           log.warn(INTENT_APPLY_DIAGNOSTICS.artifactRollForwardRetryable, {
             kind: value.kind,
             operationId:
@@ -208,24 +208,26 @@ export function createIntentApplyArtifactLifecycle(
       }
       if (operations.length > 0) {
         if (input.legacySkillArtifacts === undefined) {
-          complete = false
+          const err = 'skill operation recovery is not composed'
+          errors.push(new Error(err))
           log.warn(INTENT_APPLY_DIAGNOSTICS.artifactRollForwardRetryable, {
             kind: 'skill-operation',
             operationId: 'unconfigured',
-            err: 'skill operation recovery is not composed',
+            err,
           })
-        } else if (
-          !(await rollForwardSkillOperations({
-            recovery: input.legacySkillArtifacts,
-            db: input.db,
-            appHome: input.appHome,
-            artifacts: operations,
-            log,
-          }))
-        )
-          complete = false
+        } else {
+          errors.push(
+            ...(await rollForwardSkillOperations({
+              recovery: input.legacySkillArtifacts,
+              db: input.db,
+              appHome: input.appHome,
+              artifacts: operations,
+              log,
+            })),
+          )
+        }
       }
-      return complete
+      return errors
     },
   })
 }
@@ -236,9 +238,9 @@ export async function rollForwardSkillOperations(input: {
   readonly appHome: string
   readonly artifacts: readonly IntentJournalArtifact[]
   readonly log: Logger
-}): Promise<boolean> {
+}): Promise<readonly unknown[]> {
   const { recovery, db, log } = input
-  let complete = true
+  const errors: unknown[] = []
 
   const stagedVersions = input.artifacts.flatMap((artifact) =>
     artifact.kind === 'skill-version-stage' ? [artifact.staged] : [],
@@ -263,11 +265,12 @@ export async function rollForwardSkillOperations(input: {
       continue
     }
     if (operation?.phase !== 'done') {
-      complete = false
+      const phase = operation?.phase ?? 'missing'
+      errors.push(new Error(`intent-skill-publish-op-not-replayable:${staged.skillId}:${phase}`))
       log.warn('intent-skill-publish-op-not-replayable', {
         skillId: staged.skillId,
         opId: staged.opId,
-        phase: operation?.phase ?? 'missing',
+        phase,
       })
     }
   }
@@ -277,7 +280,7 @@ export async function rollForwardSkillOperations(input: {
     try {
       await recovery.publishStagedSkillVersion(db, { appHome: input.appHome }, staged)
     } catch (error) {
-      complete = false
+      errors.push(error)
       log.warn('intent-skill-publish-replayed-or-failed', {
         skillId: staged.skillId,
         err: error instanceof Error ? error.message : String(error),
@@ -289,11 +292,12 @@ export async function rollForwardSkillOperations(input: {
     const operation = await recovery.loadSkillOperationState(db, stage.opId)
     if (operation?.active === 0 && operation.phase === 'done') continue
     if (operation?.active !== 1 || operation.phase !== 'db-committed') {
-      complete = false
+      const phase = operation?.phase ?? 'missing'
+      errors.push(new Error(`intent-skill-finish-op-not-replayable:${stage.skillId}:${phase}`))
       log.warn('intent-skill-finish-op-not-replayable', {
         skillId: stage.skillId,
         opId: stage.opId,
-        phase: operation?.phase ?? 'missing',
+        phase,
       })
       continue
     }
@@ -302,12 +306,12 @@ export async function rollForwardSkillOperations(input: {
         async (transaction) => await recovery.finishOperation(transaction, stage.opId),
       )
     } catch (error) {
-      complete = false
+      errors.push(error)
       log.warn('intent-skill-finish-replayed-or-failed', {
         skillId: stage.skillId,
         err: error instanceof Error ? error.message : String(error),
       })
     }
   }
-  return complete
+  return errors
 }

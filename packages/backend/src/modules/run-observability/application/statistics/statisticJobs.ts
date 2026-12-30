@@ -28,7 +28,10 @@ import {
 import { DAEMON_CADENCE } from '@/platform/background/daemonCadence'
 import { DomainError } from '@/platform/errors/domainErrors'
 import { stableJson } from '../../domain/projection/rowDiff'
-import type { ObservationJob as BackgroundJob } from '../projection/participants'
+import type {
+  ObservationJob as BackgroundJob,
+  ObservationJobRounds,
+} from '../projection/participants'
 import { platformInScope, requestOf, type ObservationRequest } from '../process/observationScope'
 import { OBSERVATION_UNSUPPORTED_CODE, type ObservationCaller } from '../process/observationApi'
 import { coveredWindow, scopeKeyOf } from './coverage'
@@ -203,6 +206,8 @@ export interface StatisticJobsDeps {
   /** This instance, for claims. */
   readonly owner: string
   readonly report: (error: unknown) => void
+  /** RFC-747: where the runner says whether it could take jobs; a job that fails has a state of its own. */
+  readonly rounds: ObservationJobRounds
   /** How long the actual-spend step waits between its attempts (`STATISTIC_JOB_ACTUAL_WAIT_MS`). */
   readonly actualWaitMs?: number
   /**
@@ -691,9 +696,11 @@ export function createStatisticJobs(deps: StatisticJobsDeps) {
                   })
                 active.set(record.jobId, work)
               }
+              deps.rounds.ended()
             }
           } catch (error) {
             deps.report(error)
+            deps.rounds.failed(error)
           }
           if (!running) break
           await sleep(RUNNER_IDLE_MS)

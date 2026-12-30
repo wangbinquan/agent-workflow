@@ -68,6 +68,8 @@ export interface McpDiagnosticsDependencies {
   readonly leaseOperations: McpRuntimeTestLeaseOperations
   readonly loadMcp: (mcpId: string) => Promise<Mcp | null>
   readonly effects: McpDiagnosticsEffects
+  /** RFC-747: where the reconciles that the timers start say how they ended. */
+  readonly rounds: { ended(): void; failed(error: unknown): void }
   readonly capacity?: number
   /** Roots with an explicit background lifecycle keep queries side-effect free. */
   readonly maintainOnRead?: boolean
@@ -212,11 +214,15 @@ export class McpDiagnosticsApplication {
 
   /** RFC-713: a timer's reconcile, tracked until it settles so a pause can wait for it. */
   private reconcileFromTimer(failure: string): void {
-    const run = this.reconcile().catch((error: unknown) => {
-      this.log.warn(failure, {
-        error: error instanceof Error ? error.message : String(error),
-      })
-    })
+    const run = this.reconcile().then(
+      () => this.deps.rounds.ended(),
+      (error: unknown) => {
+        this.log.warn(failure, {
+          error: error instanceof Error ? error.message : String(error),
+        })
+        this.deps.rounds.failed(error)
+      },
+    )
     this.timerReconciles.add(run)
     void run.finally(() => this.timerReconciles.delete(run)).catch(() => undefined)
   }

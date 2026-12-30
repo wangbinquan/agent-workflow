@@ -17,6 +17,7 @@ import { observationZh, type ObservationMessages } from './observation'
 import { mindmapZh, type MindmapMessages } from './mindmap'
 import { markdownEditorZh, type MarkdownEditorMessages } from './markdownEditor'
 import { executionZh, type ExecutionMessages } from './execution'
+import { failingJobsZh, type FailingJobMessages } from './failingJobs'
 import { hostedEventsZh, type HostedEventMessages } from './hostedEvents'
 import { hostedBackupZh, type HostedBackupMessages } from './hostedBackup'
 
@@ -24,6 +25,7 @@ export interface Resources {
   hostedBackup: HostedBackupMessages
   hostedEvents: HostedEventMessages
   execution: ExecutionMessages
+  failingJobs: FailingJobMessages
   markdownEditor: MarkdownEditorMessages
   mindmap: MindmapMessages
   observationPricing: ObservationPricingMessages
@@ -6904,6 +6906,7 @@ export const zhCN: Resources = {
   hostedEvents: hostedEventsZh,
   hostedBackup: hostedBackupZh,
   execution: executionZh,
+  failingJobs: failingJobsZh,
   markdownEditor: markdownEditorZh,
   mindmap: mindmapZh,
   observationPricing: observationPricingZh,
@@ -9583,7 +9586,7 @@ export const zhCN: Resources = {
       neverRun: '尚无已完成记录',
       noProgress: '尚未上报计数',
       noBacklog: '没有等待中的任务',
-      backlogCount: '{{count}} 项等待或失败',
+      backlogCount: '{{count}} 项在等',
       jobAt: '{{job}} · {{time}} 开始',
       lastAt: '{{job}} · {{outcome}} · {{time}}',
       workerError: '维护 Worker 已降级',

@@ -1,6 +1,7 @@
 import { intentApplyArtifactCodecs } from '@/modules/intent/infrastructure/intentApplyArtifactCodec'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 // RFC-395 II-pre：崩溃收敛改走生产维护装配，保留补偿与前滚断言。
+// RFC-747：收敛的结果带上第一条没恢复成的记录与原因。
 // RFC-343 / RFC-294 P0-B — Intent apply must not be weaker than BundleApply:
 // bounded lock cardinality, durable/retryable compensation, a versioned and
 // complete artifact oracle, corruption fail-closed, and committed roll-forward.
@@ -239,6 +240,11 @@ describeEachProvider('RFC-343 Intent apply 正确性（双引擎）', (harness) 
       ).toEqual({
         failed: 0,
         rolledForward: 0,
+        failure: {
+          piece: expect.stringMatching(`^intent (${preparedId}|${committedId})$`),
+          code: 'IntentApplyArtifactDecodeError',
+          message: expect.any(String),
+        },
       })
       const { intentApplyJournal } = tablesOf(db)
       const prepared = await firstRow(
@@ -315,6 +321,7 @@ describeEachProvider('RFC-343 Intent apply 正确性（双引擎）', (harness) 
       ).toEqual({
         failed: 0,
         rolledForward: 0,
+        failure: expect.objectContaining({ piece: `intent ${journalId}` }),
       })
       const { skillOperations } = tablesOf(db)
       const { intentApplyJournal } = tablesOf(db)

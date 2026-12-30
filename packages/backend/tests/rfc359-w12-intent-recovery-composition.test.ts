@@ -4,6 +4,8 @@
 // 恢复按旧列表误删已完成写入的文件（docs/audit-backlog.md 的 “e2e `fusion-access.spec.ts:200` 先红后绿”）：写入在恢复列出之后、
 // 接管之前提交，恢复曾按列表里的旧行补偿它，刚装好的插件目录被删。rfc401-atomic-apply-lease.test.ts 只在机制层用手搭的场景锁
 // 它；这里跑真实的 intent 场景与磁盘上的插件目录——场景若不把接管后重读的行交给恢复，只有这里会红。
+//
+// RFC-747：恢复每小时一次，没恢复成的记录下一次再试；收敛的结果写明第一条没恢复成的是哪一条、为什么，这一次运行据此算失败。
 import { createAtomicApplyRecovery } from '@/platform/atomic-apply/convergence'
 import { createAtomicApplyClaimStore } from '@/platform/atomic-apply/infrastructure/claimStore'
 import { insertOne } from '@/platform/persistence/singleInsert'
@@ -321,7 +323,15 @@ describeEachProvider('RFC-359 W12 Intent recovery complete composition', (harnes
       updatedAt: Date.now(),
     })
     rmSync(published.entry)
-    expect(await recover()).toEqual({ failed: 0, rolledForward: 0 })
+    expect(await recover()).toEqual({
+      failed: 0,
+      rolledForward: 0,
+      failure: {
+        piece: `intent ${committed.id}`,
+        code: 'job-failed',
+        message: `intent-apply-plugin-publication-missing:${published.pluginId}`,
+      },
+    })
     expect((await readJournal(committed.id)).error).toBe(
       INTENT_APPLY_COMMITTED_ROLL_FORWARD_RETRYABLE,
     )
@@ -354,6 +364,11 @@ describeEachProvider('RFC-359 W12 Intent recovery complete composition', (harnes
     expect(await compose(input).converge({ intent: [] })).toEqual({
       failed: 0,
       rolledForward: 0,
+      failure: {
+        piece: `intent ${corrupt.id}`,
+        code: 'IntentApplyArtifactDecodeError',
+        message: 'intent apply journal artifacts are not valid JSON',
+      },
     })
     const retained = await readJournal(corrupt.id)
     expect(retained.state).toBe('prepared')

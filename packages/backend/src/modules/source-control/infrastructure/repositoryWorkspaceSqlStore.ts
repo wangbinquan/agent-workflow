@@ -593,24 +593,37 @@ export class RepositoryWorkspaceSqlStore {
     }
   }
 
-  async listDueCachedRepos(input: {
-    readonly dueBefore: number
+  async listCachedReposInUse(input: {
     readonly freshAfter: number
-  }): Promise<readonly Pick<CachedRepositoryRecord, 'id' | 'urlRedacted'>[]> {
+  }): Promise<
+    readonly Pick<
+      CachedRepositoryRecord,
+      'id' | 'urlRedacted' | 'lastFetchedAt' | 'lastAutoRefreshAt'
+    >[]
+  > {
     const persistenceDb = this.database
 
     const { cachedRepos } = tablesOf(persistenceDb)
-    const rows = await this.executor.all<{ id: string; url_redacted: string | null }>(sql`
-      SELECT ${cachedRepos.id} AS id, ${cachedRepos.urlRedacted} AS url_redacted
+    const rows = await this.executor.all<{
+      id: string
+      url_redacted: string | null
+      last_fetched_at: number
+      last_auto_refresh_at: number | null
+    }>(sql`
+      SELECT ${cachedRepos.id} AS id, ${cachedRepos.urlRedacted} AS url_redacted,
+        ${cachedRepos.lastFetchedAt} AS last_fetched_at,
+        ${cachedRepos.lastAutoRefreshAt} AS last_auto_refresh_at
       FROM ${cachedRepos}
       WHERE ${cachedRepos.lastFetchedAt} >= ${input.freshAfter}
-        AND (
-          ${cachedRepos.lastAutoRefreshAt} IS NULL
-          OR ${cachedRepos.lastAutoRefreshAt} < ${input.dueBefore}
-        )
         AND ${cachedRepos.localPath} IS NOT NULL
     `)
-    return rows.map((row) => ({ id: row.id, urlRedacted: row.url_redacted }))
+    return rows.map((row) => ({
+      id: row.id,
+      urlRedacted: row.url_redacted,
+      lastFetchedAt: Number(row.last_fetched_at),
+      lastAutoRefreshAt:
+        row.last_auto_refresh_at === null ? null : Number(row.last_auto_refresh_at),
+    }))
   }
 
   async stampAutoRefreshed(ids: readonly string[], at: number): Promise<void> {

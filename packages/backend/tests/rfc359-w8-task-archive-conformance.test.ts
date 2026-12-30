@@ -11,6 +11,9 @@ import { o2Ports } from './helpers/o2Closure'
 // 为什么用 `createDrizzleTaskArchiveMaintenanceCommand` 而不是直接 import 某个实现：
 // 它是 daemon 与维护 Worker 真正装配归档命令的那个工厂（composition/taskArchiveMaintenance.ts），
 // 对拍因此打在**产品装配**上，换实现不用改测试。
+//
+// RFC-747 加了两条：归档不了的那一棵树留下认领，下一次先续它；以前续不下去会把那一次整个带倒，后面的树再也不归档，
+// 开机时的恢复也一样。
 
 import { nodeRunFixture, taskFixture, taskRepoFixture, workflowFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
@@ -22,6 +25,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -412,6 +416,56 @@ describeEachProvider(
       expect(await rowCount(harness.db, tasks)).toBe(1)
     })
 
+    // A stray file lies where the archive of a task is put together: that task cannot be archived until it is gone.
+    const blockArchive = (dirs: Dirs, taskId: string): void =>
+      writeFileSync(join(dirs.archiveDir, `.tmp-${taskId}`), 'stray', 'utf8')
+
+    test('RFC-747: a tree that cannot be archived is named and keeps no other, neither in its own run nor in the next', async () => {
+      const dirs = tmpDirs()
+      await seedBase(harness.db)
+      for (const id of ['a', 'b', 'c'])
+        await addTask(harness.db, { id, status: 'done', finishedAt: NOW - 300 * DAY })
+      blockArchive(dirs, 'b')
+      const sweep = () => command().runSweep({ enabled: true, retentionDays: 90 }, options(dirs))
+      const failure = { piece: 'b', message: expect.stringContaining('.tmp-b') }
+
+      const first = await sweep()
+      expect(first.archived.map((tree) => tree.rootTaskId).sort()).toEqual(['a', 'c'])
+      expect(first).toMatchObject({ skipped: 1, failure })
+
+      // Another tree has become due. The claim `b` left behind is taken up first, and fails again.
+      await addTask(harness.db, { id: 'd', status: 'done', finishedAt: NOW - 299 * DAY })
+      const second = await sweep()
+      expect(second.archived.map((tree) => tree.rootTaskId)).toEqual(['d'])
+      expect(second.failure).toMatchObject(failure)
+
+      rmSync(join(dirs.archiveDir, '.tmp-b'))
+      expect((await sweep()).failure).toBeUndefined()
+      expect(existsSync(join(dirs.archiveDir, 'b', 'manifest.json'))).toBe(true)
+      const { tasks } = tablesOf(harness.db)
+      expect(await rowCount(harness.db, tasks)).toBe(0)
+    })
+
+    test('RFC-747: at the start of the daemon a claim that cannot be finished keeps no other', async () => {
+      const dirs = tmpDirs()
+      await seedBase(harness.db)
+      for (const id of ['a', 'b', 'c']) {
+        await addTask(harness.db, { id, status: 'done', finishedAt: NOW - 300 * DAY })
+        blockArchive(dirs, id)
+      }
+      const swept = await command().runSweep({ enabled: true, retentionDays: 90 }, options(dirs))
+      expect(swept).toMatchObject({ archived: [], skipped: 3 })
+
+      for (const id of ['a', 'c']) rmSync(join(dirs.archiveDir, `.tmp-${id}`))
+      const recovered = await command().recover(options(dirs))
+      expect([...recovered.promoted].sort()).toEqual(['a', 'c'])
+      expect(recovered.discarded).toEqual([])
+      const { tasks } = tablesOf(harness.db)
+      expect((await harness.db.select({ id: tasks.id }).from(tasks)).map((row) => row.id)).toEqual([
+        'b',
+      ])
+    })
+
     // crash branch B —— rename 之后、删库之前崩：boot 恢复必须把 tmp 提升为正式目录并删库。
     test('recover promotes a tmp directory whose manifest is complete', async () => {
       const dirs = tmpDirs()
@@ -425,7 +479,7 @@ describeEachProvider(
       const finalDir = join(dirs.archiveDir, 'root')
       expect(existsSync(finalDir)).toBe(true)
 
-      const { renameSync, rmSync } = await import('node:fs')
+      const { renameSync } = await import('node:fs')
       renameSync(finalDir, join(dirs.archiveDir, '.tmp-root'))
       rmSync(join(dirs.archiveDir, '.tmp-root', 'runs'), { recursive: true, force: true })
       rmSync(join(dirs.archiveDir, '.tmp-root', 'logs'), { recursive: true, force: true })

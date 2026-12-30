@@ -56,6 +56,7 @@ function fakePorts(log: string[]): {
 } {
   return {
     backup: {
+      scheduledFailures: async () => null,
       async request(input) {
         log.push(`backup:${input.includeWorktrees}`)
         return {

@@ -1,3 +1,5 @@
+import type { MaintenancePieceFailure } from '@/platform/contracts/maintenanceJob'
+
 // RFC-724: the worktree and iso phases, recovery and the claim finalization are Task Execution's
 // (`createTaskWorkspacePruneCommand`); Source Control keeps the phases that read no task state.
 type WorkspaceGcPhase = 'scratch' | 'orphan' | 'partial'
@@ -18,6 +20,8 @@ interface WorkspaceGcReceipt {
   readonly scanned: number
   readonly removed: number
   readonly skipped: number
+  /** RFC-747: the first directory that could not be removed; it is among the skipped. */
+  readonly failure?: MaintenancePieceFailure
 }
 
 /** Provider-selected Source Control cleanup command consumed by RFC-338 (Task Execution's `worktreeGc` job). */

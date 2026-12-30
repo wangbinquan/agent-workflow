@@ -6,6 +6,7 @@
 // the command from its platform result), a caller abort / deadline cancels and
 // waits for the result, and commands whose caller is gone are abandoned
 // instead of blocking the volume forever.
+import { recordRounds, uncheckedRounds } from './helpers/jobOutcomes'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
@@ -40,7 +41,12 @@ const digest = (value: string) => createHash('sha256').update(value).digest('hex
 
 describeEachProvider('RFC-370 hosted workspace commands', (harness) => {
   function setup() {
-    const state = { epoch: 1, refuse: null as Error | null, eventsError: null as Error | null }
+    const state = {
+      epoch: 1,
+      refuse: null as Error | null,
+      eventsError: null as Error | null,
+      unreadableFile: null as string | null,
+    }
     const fence: CrewStationMutationFence = {
       current: () => ({ epoch: state.epoch, leaseId: 'lease', instanceId: 'instance' }),
       assertHeld: async () => {
@@ -130,6 +136,8 @@ describeEachProvider('RFC-370 hosted workspace commands', (harness) => {
       },
       streamEvents: (_taskId, _query, signal) => stream(signal),
       async readFile(_taskId, query) {
+        if (query.path === state.unreadableFile)
+          throw new CrewStationApiError(503, 'unavailable', 'the volume is not attached', {})
         const content = files.get(query.path)
         if (content === undefined) throw new CrewStationApiError(404, 'not-found', 'no file', {})
         const bytes = Buffer.from(content)
@@ -189,6 +197,7 @@ describeEachProvider('RFC-370 hosted workspace commands', (harness) => {
       files,
       results,
       finish,
+      resultFile,
       rows,
       event,
       setStream(next: typeof stream) {
@@ -332,11 +341,72 @@ describeEachProvider('RFC-370 hosted workspace commands', (harness) => {
       JSON.stringify({ ok: true, value: 'cloned' }),
     )
     const successor = f.commands()
-    await successor.reconcile(new AbortController().signal)
+    await successor.reconcile(new AbortController().signal, uncheckedRounds())
     expect((await f.rows())[0]?.state).toBe('settled')
     expect(await successor.hasUnsettledCommands('parent-1')).toBe(false)
     expect(await successor.recover('task-1', 'clone')).toEqual({ value: 'cloned' })
     expect(f.submits).toHaveLength(1)
+  })
+
+  test('RFC-747: a command that cannot be settled is named every pass until it is, the others are settled', async () => {
+    const f = setup()
+    const former = f.commands()
+    // Three commands a former process let go of; the platform has finished them since.
+    for (const [index, operationId] of ['one', 'two', 'three'].entries()) {
+      const shutdown = new AbortController()
+      f.setStream(async function* (signal) {
+        shutdown.abort(DAEMON_SHUTDOWN_ABORT_REASON)
+        yield* idle(signal)
+      })
+      await expect(
+        former.call('task-1', 'diff', {}, { operationId, signal: shutdown.signal }),
+      ).rejects.toBeInstanceOf(WorkspaceCommandDetachedError)
+      const id = `sub-${index + 1}`
+      f.results.set(id, [
+        f.event(
+          { id, taskId: 'parent-1', kind: 'command', attempt: 1, state: 'done', executionId: 'e' },
+          'c9',
+          { type: 'result' },
+        ),
+      ])
+      f.files.set(
+        f.resultFile('task-1', operationId),
+        // The last command failed: that is an outcome like any other.
+        JSON.stringify(
+          operationId === 'three'
+            ? { ok: false, error: { code: 'ENOENT', message: 'missing' } }
+            : { ok: true, value: operationId },
+        ),
+      )
+    }
+    f.state.epoch = 2
+    f.state.unreadableFile = f.resultFile('task-1', 'two')
+    const successor = f.commands()
+    const rounds = recordRounds()
+    const pass = async () => {
+      const before = rounds.reports.length
+      await successor.reconcile(new AbortController().signal, rounds)
+      return rounds.reports.slice(before)
+    }
+    const states = async () =>
+      Object.fromEntries((await f.rows()).map((row) => [row.executionId, row.state]))
+    const failed = 'command:task-1:two failed: the volume is not attached'
+
+    expect(await pass()).toEqual([
+      'ended, open: command:task-1:one, command:task-1:three, command:task-1:two',
+      failed,
+    ])
+    expect(await states()).toEqual({
+      'command:task-1:one': 'settled',
+      'command:task-1:two': 'running',
+      'command:task-1:three': 'settled',
+    })
+    expect(await pass()).toEqual(['ended, open: command:task-1:two', failed])
+    f.state.unreadableFile = null
+    // It stays open for the pass that settles it, and is gone with the next one.
+    expect(await pass()).toEqual(['ended, open: command:task-1:two'])
+    expect(await pass()).toEqual(['ended'])
+    expect(await successor.recover('task-1', 'two')).toEqual({ value: 'two' })
   })
 
   test('a caller abort cancels the remote command once and waits for its platform result', async () => {
@@ -452,10 +522,10 @@ describeEachProvider('RFC-370 hosted workspace commands', (harness) => {
     )
     expect(await stale.hasUnsettledCommands('parent-1')).toBe(true)
     // Within the grace period a caller of this process may still come back.
-    await stale.reconcile(new AbortController().signal)
+    await stale.reconcile(new AbortController().signal, uncheckedRounds())
     expect((await f.rows()).map((row) => row.state)).toEqual(['submitting', 'submitting'])
     clock += 120_000
-    await stale.reconcile(new AbortController().signal)
+    await stale.reconcile(new AbortController().signal, uncheckedRounds())
     expect((await f.rows()).map((row) => row.state)).toEqual(['abandoned', 'abandoned'])
     expect(await stale.hasUnsettledCommands('parent-1')).toBe(false)
     expect(f.submits).toHaveLength(2)

@@ -1,3 +1,4 @@
+import { uncheckedOutcomes } from './jobOutcomes'
 import { createFileSnapshotTracker } from '@/platform/persistence/fileSnapshots'
 import {
   attachSkillBootAvailability,
@@ -82,6 +83,8 @@ export type ProviderHttpApplicationInput = Pick<DaemonApplicationInput, 'token' 
       | 'executionAuthority'
       // RFC-698: a case hands one table to two applications (the provider-switch shape); otherwise each gets its own.
       | 'oidcLoginFlows'
+      // RFC-747: as above; a case that looks at what was counted hands in the counting object.
+      | 'jobOutcomes'
     >
   > &
   Omit<
@@ -438,6 +441,7 @@ export async function createProviderHttpApplicationFromBinding(
       reviewArtifacts,
       resourcePackageSkillArtifacts,
       oidcLoginFlows,
+      jobOutcomes,
       deploymentSelections,
       endTaskDrives: _endTaskDrives,
       ...selections
@@ -483,6 +487,7 @@ export async function createProviderHttpApplicationFromBinding(
       secretBox,
       // RFC-698: as the daemon start does, one OIDC login flow table per daemon — here, per application.
       oidcLoginFlows: oidcLoginFlows ?? createOidcLoginFlows(),
+      jobOutcomes: jobOutcomes ?? uncheckedOutcomes(),
       databaseMigration,
       appHome,
       configPath,

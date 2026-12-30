@@ -60,9 +60,13 @@ export const HOSTED_WORKSPACE_LIFECYCLE_INTERVAL_MS = 60_000
 export interface HostedWorkspaceLifecyclePass {
   readonly paused: readonly string[]
   readonly closed: readonly string[]
-  readonly failed: readonly string[]
+  /** Owners whose step threw; the next pass tries them again. */
+  readonly failed: readonly { readonly owner: string; readonly error: unknown }[]
   /** Paused parents upgraded to the release's task image; only when any were. */
   readonly upgraded?: readonly string[]
+  /** Owners whose image upgrade the platform refused and that this pass was too
+   * early to ask for again; only when any were. */
+  readonly refused?: readonly string[]
 }
 
 export interface HostedWorkspaceLifecycle {
@@ -135,13 +139,15 @@ export function createHostedWorkspaceLifecycle(input: {
     async pass(signal) {
       const paused: string[] = []
       const closed: string[] = []
-      const failed: string[] = []
+      const failed: { readonly owner: string; readonly error: unknown }[] = []
       const upgraded: string[] = []
+      const refused: string[] = []
       const outcome = (): HostedWorkspaceLifecyclePass => ({
         paused,
         closed,
         failed,
         ...(upgraded.length === 0 ? {} : { upgraded }),
+        ...(refused.length === 0 ? {} : { refused }),
       })
       const candidates = await rows()
       if (candidates.length === 0) return outcome()
@@ -167,7 +173,9 @@ export function createHostedWorkspaceLifecycle(input: {
             continue
           }
           const retire = await input.workspaces.superseded(owner)
-          const upgrade = !retire && (await imageUpgrades.due(owner, task))
+          const imageUpgrade = retire ? 'no' : await imageUpgrades.due(owner, task)
+          if (imageUpgrade === 'refused') refused.push(owner)
+          const upgrade = imageUpgrade === 'due'
           if (task.state !== 'running' && !retire && !upgrade) continue
           // Re-check use right before the effect: a use that started during this
           // pass refreshed `updatedAt` or made the owner active meanwhile.
@@ -203,7 +211,7 @@ export function createHostedWorkspaceLifecycle(input: {
             if (!isLifecycleRace(error)) throw error
           }
         } catch (error) {
-          failed.push(owner)
+          failed.push({ owner, error })
           input.log?.warn('hosted workspace lifecycle step failed', {
             owner,
             reason: error instanceof Error ? error.message : String(error),
@@ -213,6 +221,14 @@ export function createHostedWorkspaceLifecycle(input: {
       return outcome()
     },
   }
+}
+
+/** RFC-747: where the lifecycle job says how each pass ended, and which owners' workspaces it could not take further. */
+interface HostedWorkspaceLifecycleRounds {
+  /** `open`: owners whose refused image upgrade was not asked for again in this pass. */
+  ended(open: readonly string[]): void
+  failed(error: unknown): void
+  pieceFailed(owner: string, error: unknown): void
 }
 
 /** The background owner shape the hosted daemon runs while it holds execution
@@ -226,15 +242,18 @@ export function hostedWorkspaceLifecycleOwner(
 ) {
   const intervalMs = options.intervalMs ?? HOSTED_WORKSPACE_LIFECYCLE_INTERVAL_MS
   return {
-    id: 'hosted-workspace-lifecycle',
-    async run(signal: AbortSignal) {
+    id: 'hosted-workspace-lifecycle' as const,
+    async run(signal: AbortSignal, rounds: HostedWorkspaceLifecycleRounds) {
       while (!signal.aborted) {
         try {
-          await lifecycle.pass(signal)
+          const { failed, refused = [] } = await lifecycle.pass(signal)
+          for (const { owner, error } of failed) rounds.pieceFailed(owner, error)
+          rounds.ended(refused)
         } catch (error) {
           options.log?.warn('hosted workspace lifecycle pass failed', {
             reason: error instanceof Error ? error.message : String(error),
           })
+          rounds.failed(error)
         }
         await waitOrAborted(intervalMs, signal)
       }

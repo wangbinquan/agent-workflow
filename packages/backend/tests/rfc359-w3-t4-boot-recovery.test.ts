@@ -1,3 +1,4 @@
+import { noTaskFails } from './helpers/jobOutcomes'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { NO_CODE_HOST_ANSWER } from './helpers/driveParticipants'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
@@ -246,6 +247,7 @@ describeEachProvider('RFC-359 W3-T4 —— boot 恢复四步（P0-3 / P0-4）', 
     expect((await persistence.ownership.read(taskId))?.state).toBe('revoked')
     const result = await reconcileDeadRunningRuns({
       operations: persistence.recoveryAdministration,
+      taskFailed: noTaskFails,
       graceMs: 0,
       now: Date.now(),
       probeProcessAlive: () => false,

@@ -72,7 +72,7 @@ export function createVolumeRepositoryMirrorStore(volumeRoot: string): Repositor
     countCachedRepos: unsupported('countCachedRepos'),
     listCachedRepos: unsupported('listCachedRepos'),
     listCachedRepoPage: unsupported('listCachedRepoPage'),
-    listDueCachedRepos: unsupported('listDueCachedRepos'),
+    listCachedReposInUse: unsupported('listCachedReposInUse'),
     stampAutoRefreshed: unsupported('stampAutoRefreshed'),
     listKnownRepositoryPaths: unsupported('listKnownRepositoryPaths'),
     groupsReferencingRepo: unsupported('groupsReferencingRepo'),

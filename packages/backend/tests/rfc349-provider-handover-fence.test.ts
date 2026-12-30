@@ -21,6 +21,7 @@
 //   3. `/api/maintenance/status` 是运维盯迁移用的端点，必须豁免维护门——它自己
 //      不碰数据库，拦了只是让调用方在最需要看的窗口里瞎掉。
 
+import { uncheckedSessionJobs } from './helpers/jobOutcomes'
 import { fakeAdmissionApplicationWork } from './helpers/applicationWorkFixture'
 import { createApplicationWork } from '@/platform/background/applicationWork'
 import { describe, expect, test } from 'bun:test'
@@ -71,6 +72,7 @@ async function testSession(
     },
     admission: noOpAdmission,
     applicationWork: createApplicationWork().control,
+    jobOutcomes: uncheckedSessionJobs(),
     shutdownIdentity() {},
     closeProvider() {},
   })

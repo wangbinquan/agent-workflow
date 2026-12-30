@@ -32,6 +32,8 @@ import { PluginInstallTimeoutError } from '../local/filePluginInstallation'
 import { validatePluginMaterialTree } from './pluginMaterialTree'
 import type { PluginInstallerPort } from '../../application/plugins/ports'
 import type { PluginGenerationFilesystemGcPort } from '../../application/ports/pluginGenerationGc'
+import { maintenancePieceFailure } from '@/platform/background/maintenancePieceFailure'
+import type { MaintenancePieceFailure } from '@/platform/contracts/maintenanceJob'
 
 export const HOSTED_PLUGIN_OWNER = 'plugin-generation'
 
@@ -431,6 +433,7 @@ export function createHostedPluginGenerations(input: {
     hasCandidates: async (request) => (await candidates(request)).length > 0,
     async collect(request) {
       const removed: string[] = []
+      let failure: MaintenancePieceFailure | undefined
       for (const row of await candidates(request)) {
         if (
           [...request.referencedCachedPaths].some(
@@ -452,10 +455,10 @@ export function createHostedPluginGenerations(input: {
               'hosted-plugin-installation-active',
             ].includes(error.message)
           )
-            throw error
+            failure ??= maintenancePieceFailure(row.reference, error)
         }
       }
-      return removed
+      return { removedGenerationPaths: removed, failure }
     },
   }
   return { installer, installGeneration: install, generationReference, read, discard, gc }

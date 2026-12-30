@@ -39,6 +39,7 @@ import { proposedSkillTree, type FusionTreeFile } from '../domain/fusionTree'
 import type { FusionEngineTaskOperations } from './ports/fusionEngineTasks'
 import { hasResourceAclBypass } from '@/modules/resource-catalog/public/types'
 import { ConflictError, NotFoundError } from '@/platform/errors/domainErrors'
+import { errorText } from '@/platform/errors/errorText'
 import type { Logger } from '@/platform/logging/logger'
 
 // Built-in resource identities live in resource-catalog's domain list (single source of truth
@@ -460,14 +461,37 @@ export async function awaitingApprovalFusionOwners(
   return [...(await deps.operations.persistence.listAwaitingApprovalOwners())]
 }
 
-export async function reconcileRunningFusions(deps: FusionDeps): Promise<void> {
-  const ids = await deps.operations.persistence.listIdsByStatus('running')
-  for (const id of ids) {
+/** A running fusion whose end could not be recorded; it shows as running until a later try succeeds. */
+interface UnreconciledFusion {
+  readonly fusionId: string
+  readonly error: unknown
+}
+
+/**
+ * What failed is handed back, not thrown: the inbox badge and the list of merges reconcile before they read, and must
+ * answer whatever one running fusion is stuck on.
+ */
+async function reconcileRunningFusions(deps: FusionDeps): Promise<readonly UnreconciledFusion[]> {
+  const failed: UnreconciledFusion[] = []
+  for (const fusionId of await deps.operations.persistence.listIdsByStatus('running')) {
     try {
-      await reconcileFusion(deps, id)
-    } catch {
-      // best-effort per fusion
+      await reconcileFusion(deps, fusionId)
+    } catch (error) {
+      failed.push({ fusionId, error })
     }
+  }
+  return failed
+}
+
+/** One round of the daemon's `fusion-reconcile` job, the one caller that says what failed. */
+export async function runFusionReconcileRound(
+  deps: FusionDeps,
+  fusionFailed: (fusionId: string, error: unknown) => void,
+  log: Pick<Logger, 'warn'>,
+): Promise<void> {
+  for (const { fusionId, error } of await reconcileRunningFusions(deps)) {
+    log.warn('fusion reconciliation failed', { fusionId, error: errorText(error) })
+    fusionFailed(fusionId, error)
   }
 }
 

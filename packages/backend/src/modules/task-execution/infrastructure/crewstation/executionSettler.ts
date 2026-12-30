@@ -34,9 +34,22 @@ import {
 
 const SETTLEMENT_CONCURRENCY = 8
 
+/** RFC-747: where the settler says how each pass ended, and which executions it could not settle. */
+export interface HostedSettlementRounds {
+  /** `open`: the executions that are being settled, or that found no free place. */
+  ended(open: readonly string[]): void
+  failed(error: unknown): void
+  pieceFailed(executionId: string, error: unknown): void
+}
+
 export interface HostedExecutionSettler {
   /** Passes until the signal stops; failures of a pass are logged. */
-  run(signal: AbortSignal): Promise<void>
+  run(signal: AbortSignal, rounds: HostedSettlementRounds): Promise<void>
+}
+
+interface SettlementCandidate {
+  readonly binding: HostedExecutionBinding
+  readonly cancel: boolean
 }
 
 export function createHostedExecutionSettler(input: {
@@ -47,10 +60,7 @@ export function createHostedExecutionSettler(input: {
   readonly log: Pick<Logger, 'info' | 'warn'>
   readonly intervalMs?: number
 }): HostedExecutionSettler {
-  const settleOne = async (
-    { binding, cancel }: { binding: HostedExecutionBinding; cancel: boolean },
-    signal: AbortSignal,
-  ) => {
+  const settleOne = async ({ binding, cancel }: SettlementCandidate, signal: AbortSignal) => {
     // The observation sends the (idempotent) platform cancel itself.
     if (cancel && binding.result === null && !binding.cancelRequested)
       await input.store.requestCancel(binding.executionId, 'user')
@@ -61,9 +71,7 @@ export function createHostedExecutionSettler(input: {
     )
     await adopted.settle()
   }
-  const candidates = async (): Promise<
-    readonly { binding: HostedExecutionBinding; cancel: boolean }[]
-  > => {
+  const candidates = async (): Promise<readonly SettlementCandidate[]> => {
     const unsettled = await input.store.unsettled()
     const deferred = new Set(
       unsettled.filter((row) => 'unreadable' in row).map((row) => row.taskId),
@@ -122,12 +130,13 @@ export function createHostedExecutionSettler(input: {
       return [{ binding, cancel: true }]
     })
   }
-  let inFlight = 0
+  const inFlight = new Set<SettlementCandidate>()
   const settleTracked = async (
-    candidate: { binding: HostedExecutionBinding; cancel: boolean },
+    candidate: SettlementCandidate,
     signal: AbortSignal,
+    rounds: HostedSettlementRounds,
   ) => {
-    inFlight += 1
+    inFlight.add(candidate)
     try {
       await settleOne(candidate, signal)
     } catch (error) {
@@ -144,30 +153,35 @@ export function createHostedExecutionSettler(input: {
         executionId: candidate.binding.executionId,
         reason: error instanceof Error ? error.message : String(error),
       })
+      rounds.pieceFailed(candidate.binding.executionId, error)
     } finally {
-      inFlight -= 1
+      inFlight.delete(candidate)
     }
   }
   /** Starts at most the free share of the global concurrency; executions
    * this process already observes are never picked twice. */
-  const pass = async (signal: AbortSignal) => {
+  const pass = async (signal: AbortSignal, rounds: HostedSettlementRounds) => {
     if (signal.aborted) return
-    const free = Math.max(0, SETTLEMENT_CONCURRENCY - inFlight)
-    const started = (await candidates())
-      .slice(0, free)
-      .map((candidate) => settleTracked(candidate, signal))
-    await Promise.all(started)
+    const free = Math.max(0, SETTLEMENT_CONCURRENCY - inFlight.size)
+    const found = await candidates()
+    // RFC-747: the pass is over once it knows what there is to do. It cannot wait for its settlements: the next pass does
+    // not either, and a slow old one would then take back what a newer one had reported.
+    rounds.ended([...inFlight, ...found].map(({ binding }) => binding.executionId))
+    await Promise.all(
+      found.slice(0, free).map((candidate) => settleTracked(candidate, signal, rounds)),
+    )
   }
   return {
-    async run(signal) {
+    async run(signal, rounds) {
       const interval = input.intervalMs ?? 60_000
       while (!signal.aborted) {
         // A long remote result does not hold back the next pass: each pass
         // only starts settlements, bounded by the global concurrency.
-        pass(signal).catch((error: unknown) => {
+        pass(signal, rounds).catch((error: unknown) => {
           input.log.warn('hosted execution settlement pass failed', {
             reason: error instanceof Error ? error.message : String(error),
           })
+          rounds.failed(error)
         })
         await waitOrAborted(interval, signal)
       }

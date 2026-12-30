@@ -30,6 +30,7 @@
 //     Mutation check: flip auto-refresh back to touchRecency:true (or drop the
 //     arg) and test #2 goes red — the mirror stays due forever.
 
+import { uncheckedRounds } from './helpers/jobOutcomes'
 import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test, beforeEach, afterEach, beforeAll } from 'bun:test'
@@ -186,7 +187,7 @@ describeEachProvider(
       const outcomes: Array<{ day: number; refreshed: number; due: number }> = []
       for (let day = 0; day <= 5; day++) {
         const at = NOW + day * DAY + 1000
-        const due = await selectDueRepos(
+        const { due } = await selectDueRepos(
           composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
           {
             now: at,
@@ -197,6 +198,7 @@ describeEachProvider(
         const res = await refreshDueRepos(
           composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
           cfg,
+          uncheckedRounds(),
           {
             now: () => at,
             appHome,

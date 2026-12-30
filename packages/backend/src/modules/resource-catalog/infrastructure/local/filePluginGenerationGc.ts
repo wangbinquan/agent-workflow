@@ -3,15 +3,10 @@ import type { Dirent } from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Paths } from '@/platform/configuration/installationPaths'
-import { garbageCollectPluginGenerations } from './filePluginInstallation'
+import type { PluginGenerationGcReceipt } from '../../public/commands'
+import { garbageCollectPluginGenerations, isMissingDirectory } from './filePluginInstallation'
 
 const DEFAULT_GRACE_MS = 24 * 60 * 60_000
-
-function missingDirectory(error: unknown): boolean {
-  if (typeof error !== 'object' || error === null) return false
-  const code = Reflect.get(error, 'code')
-  return code === 'ENOENT' || code === 'ENOTDIR'
-}
 
 /**
  * Cheap filesystem preflight for the common empty-installation case. An
@@ -29,7 +24,7 @@ export async function hasPluginGenerationGcCandidates(
   try {
     plugins = await readdir(root, { withFileTypes: true })
   } catch (error) {
-    return !missingDirectory(error)
+    return !isMissingDirectory(error)
   }
   for (const plugin of plugins) {
     if (!plugin.isDirectory()) continue
@@ -37,7 +32,7 @@ export async function hasPluginGenerationGcCandidates(
       try {
         if (now - (await stat(join(root, plugin.name))).mtimeMs >= graceMs) return true
       } catch (error) {
-        if (!missingDirectory(error)) return true
+        if (!isMissingDirectory(error)) return true
       }
       continue
     }
@@ -53,11 +48,11 @@ export async function hasPluginGenerationGcCandidates(
             return true
           }
         } catch (error) {
-          if (!missingDirectory(error)) return true
+          if (!isMissingDirectory(error)) return true
         }
       }
     } catch (error) {
-      if (!missingDirectory(error)) return true
+      if (!isMissingDirectory(error)) return true
     }
   }
   return false
@@ -77,7 +72,7 @@ export interface PluginGenerationFilesystemGcInput {
 
 export interface PluginGenerationFilesystemGcAdapter {
   hasCandidates(input: { readonly graceMs?: number; readonly now?: number }): Promise<boolean>
-  collect(input: PluginGenerationFilesystemGcInput): Promise<readonly string[]>
+  collect(input: PluginGenerationFilesystemGcInput): Promise<PluginGenerationGcReceipt>
 }
 
 export function createPluginGenerationFilesystemGcPort(

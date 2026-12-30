@@ -1,5 +1,6 @@
 // RFC-349 — owner maintenance ports remain provider-neutral and preserve the
 // recovery/sweep fences that bootstrap previously implemented with SQLite.
+// RFC-747: the first directory a sweep could not remove is named, beside the counters.
 
 import { describe, expect, test } from 'bun:test'
 
@@ -52,6 +53,7 @@ describe('RFC-349 Intent and Integration maintenance ports', () => {
 
     await expect(commands.scratch.sweep({ retentionHours: 1, now: 3_610_000 })).resolves.toEqual({
       removed: 1,
+      failure: { piece: 'turn-failed', code: 'job-failed', message: 'fixture removal failure' },
     })
     expect(removed).toEqual(['turn-removed'])
     expect(marked).toEqual([

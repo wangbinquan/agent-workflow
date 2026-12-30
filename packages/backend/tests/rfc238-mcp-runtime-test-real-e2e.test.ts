@@ -1,3 +1,4 @@
+import { uncheckedRounds } from './helpers/jobOutcomes'
 import { readTaskFixtures } from './helpers/model'
 import { createMcpRuntimeTestsRealtimeTopic } from '@/modules/resource-catalog/composition'
 import { insertOne } from '@/platform/persistence/singleInsert'
@@ -204,6 +205,7 @@ describeEachProvider('RFC-238 真实进程多轮夹具（双引擎）', (harness
         const runtimeRegistry = new DrizzleRuntimeRegistryPersistence(db)
         const service = createMcpDiagnosticsApplication({
           updates: createMcpRuntimeTestsRealtimeTopic(),
+          rounds: uncheckedRounds(),
           ...composeMcpRuntimeTestProvider(db),
           isRuntimeEligible: isRuntimeMcpTestEligible,
           loadMcp: (mcpId) => getMcpById(mcpBinding, mcpId),

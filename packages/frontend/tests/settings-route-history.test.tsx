@@ -9,6 +9,9 @@
 //
 // RFC-746: the last block reads the rendered Limits section. It catches a box or a sentence that promises a limit nobody
 // enforces, as three boxes there did.
+//
+// RFC-747: every tab also reads which background jobs keep failing. None does unless a test says so, and the tests that look
+// at what the page asked the daemon for look past that read.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -19,7 +22,7 @@ import {
   createRoute,
   createRouter,
 } from '@tanstack/react-router'
-import { DEFAULT_CONFIG, type Config } from '@agent-workflow/shared'
+import { DEFAULT_CONFIG, type Config, type MaintenanceStatus } from '@agent-workflow/shared'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import i18n from '../src/i18n'
@@ -48,15 +51,33 @@ function json(payload: unknown, status = 200): Response {
   })
 }
 
+const MAINTENANCE_STATUS_PATH = '/api/maintenance/status'
+const NOTHING_FAILING: MaintenanceStatus = {
+  version: 1,
+  worker: { state: 'ready', lastHeartbeatAt: 1, error: null },
+  schedule: { kind: 'hourly' },
+  nextRunAt: null,
+  active: null,
+  last: null,
+  backlog: [],
+  failingJobs: [],
+}
+
+/** Answers the page's requests, and hands out the paths it asked for besides the failing background jobs. */
 function installFetch(
   handler: (path: string) => Response | Promise<Response> | undefined,
-): ReturnType<typeof vi.spyOn> {
-  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (request: RequestInfo | URL) => {
+  maintenance: MaintenanceStatus = NOTHING_FAILING,
+): () => string[] {
+  const requested: string[] = []
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (request: RequestInfo | URL) => {
     const path = new URL(request.toString()).pathname
+    if (path === MAINTENANCE_STATUS_PATH) return json(maintenance)
+    requested.push(path)
     const response = handler(path)
     if (response !== undefined) return response
     throw new Error(`unexpected fetch in settings route harness: ${path}`)
   })
+  return () => requested
 }
 
 function renderSettingsRoute(
@@ -159,7 +180,7 @@ afterEach(() => {
 
 describe('/settings rendered URL-backed tabs', () => {
   test('a directly typed value above the shared max is inline-invalid and cannot be saved', async () => {
-    const fetchSpy = installFetch(() => undefined)
+    const requested = installFetch(() => undefined)
     renderSettingsRoute(['/settings?tab=limits'], { config: DEFAULT_CONFIG })
 
     await waitFor(() => expectActivePanel('limits'))
@@ -174,7 +195,7 @@ describe('/settings rendered URL-backed tabs', () => {
         true,
       )
     })
-    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(requested()).toEqual([])
   })
 
   test('a Config draft survives active-panel unmount and browser tab history', async () => {
@@ -289,7 +310,7 @@ describe('/settings rendered config-query states', () => {
   test('initial loading becomes a retryable error, then retry restores the requested panel', async () => {
     const first = deferred<Response>()
     let attempts = 0
-    const fetchSpy = installFetch((path) => {
+    const requested = installFetch((path) => {
       if (path !== '/api/config') return undefined
       attempts += 1
       return attempts === 1 ? first.promise : json(DEFAULT_CONFIG)
@@ -308,7 +329,7 @@ describe('/settings rendered config-query states', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /重试|Retry/ }))
     await waitFor(() => {
-      expect(fetchSpy).toHaveBeenCalledTimes(2)
+      expect(requested()).toEqual(['/api/config', '/api/config'])
       expect(screen.queryByRole('alert')).toBeNull()
       expect(router.state.location.search).toEqual({ tab: 'appearance', focus: 'keep' })
       expectActivePanel('appearance')
@@ -316,7 +337,7 @@ describe('/settings rendered config-query states', () => {
   })
 
   test('a failed stale refetch keeps the cached panel visible beside the error', async () => {
-    const fetchSpy = installFetch((path) =>
+    const requested = installFetch((path) =>
       path === '/api/config'
         ? json({ code: 'stale-config', message: 'refresh failed' }, 503)
         : undefined,
@@ -327,7 +348,7 @@ describe('/settings rendered config-query states', () => {
     })
 
     await waitFor(() => {
-      expect(fetchSpy).toHaveBeenCalled()
+      expect(requested()).toContain('/api/config')
       expect(screen.getByRole('alert').textContent).toContain('refresh failed')
       expectActivePanel('appearance')
       expect(document.querySelector('.settings-section-panel--appearance .form-grid')).toBeTruthy()
@@ -389,4 +410,42 @@ describe('/settings Limits section', () => {
       await i18n.changeLanguage(language)
     }
   })
+})
+
+// The scheduled tasks stand still because nobody can read the configuration: that is when the list is needed.
+test('RFC-747: the jobs that keep failing stand above the sections, also while the configuration cannot be read', async () => {
+  let readable = false
+  installFetch(
+    (path) => {
+      if (path !== '/api/config') return undefined
+      return readable
+        ? json(DEFAULT_CONFIG)
+        : json({ code: 'internal', message: 'the file cannot be read' }, 500)
+    },
+    {
+      ...NOTHING_FAILING,
+      failingJobs: [
+        {
+          job: 'scheduled-tasks',
+          failures: 3,
+          firstFailedAt: 0,
+          lastFailedAt: 60_000,
+          reason: { code: 'job-failed', message: 'the file cannot be read' },
+        },
+      ],
+    },
+  )
+  const { router } = renderSettingsRoute(['/settings?tab=appearance'])
+  expect((await screen.findByRole('alert')).textContent).toContain('the file cannot be read')
+  const card = await screen.findByTestId('failing-jobs-card')
+  const follows = (element: Element) =>
+    (card.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+  expect(follows(sectionDestination('appearance'))).toBe(true)
+
+  readable = true
+  fireEvent.click(screen.getByRole('button', { name: /重试|Retry/ }))
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  await act(() => router.navigate({ to: '/settings', search: { tab: 'limits' } }))
+  await waitFor(() => expectActivePanel('limits'))
+  expect(screen.getByTestId('failing-jobs-card')).toBe(card)
 })

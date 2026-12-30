@@ -7,6 +7,7 @@
 // owner rows. The hosted object maintenance job (one job, registered once)
 // resolves abandoned uploads, unpins owner-released objects behind the backup
 // release horizon and purges settled rows.
+import type { MaintenancePieceFailure } from '@/platform/contracts/maintenanceJob'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 
 export interface HostedObjectReceipt {
@@ -111,7 +112,23 @@ export interface HostedBackupReleaseHorizon {
   protects(lifetime: { readonly createdAt: number; readonly releasedAt: number }): Promise<boolean>
 }
 
+export interface HostedObjectMaintenanceReceipt {
+  readonly swept: number
+  readonly sweepFailures: number
+  readonly completed: number
+  readonly resolved: number
+  readonly released: number
+  /** Waiting for a backup to expire. */
+  readonly protected: number
+  readonly deferred: number
+  readonly failures: number
+  readonly purged: number
+  /** RFC-747: an owner sweep that failed, or an object still unsettled after a failed attempt — also when its next
+   * attempt was not due in this run. */
+  readonly failure?: MaintenancePieceFailure
+}
+
 /** The single hosted object maintenance command (one maintenance job). */
 export interface HostedObjectPublicationMaintenance {
-  run(): Promise<Readonly<Record<string, number>>>
+  run(): Promise<HostedObjectMaintenanceReceipt>
 }

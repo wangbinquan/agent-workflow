@@ -3,6 +3,8 @@
 // RFC-746: a check is a trial installation compared with the installed identity, so the check cases go through the
 // check operation (the installer no longer has a check of its own). "Upgrade" publishes only something new; installing
 // the same version again is "Reinstall".
+//
+// RFC-747: the collector hands back a receipt, so that a generation it could not remove can be named.
 
 import { nodeRunFixture, patchNodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -216,7 +218,7 @@ describe('generation GC safety', () => {
         graceMs: 1,
         now: Date.now() + 60_000,
       }),
-    ).toEqual([])
+    ).toEqual({ removedGenerationPaths: [] })
   })
 
   test('fresh filesystem generations bypass the reference scan until grace expires', async () => {
@@ -237,7 +239,7 @@ describe('generation GC safety', () => {
         graceMs: 60_000,
         now: Date.now(),
       }),
-    ).toEqual([])
+    ).toEqual({ removedGenerationPaths: [] })
     expect(existsSync(fresh)).toBe(true)
   })
 })
@@ -253,7 +255,7 @@ describeEachProvider('generation GC safety', (harness) => {
     await mkdir(crashedCheck, { recursive: true })
     await writeFile(join(orphan, 'partial'), 'x')
     const now = Date.now() + 60_000
-    const removed = await garbageCollectPluginGenerations({
+    const { removedGenerationPaths: removed, failure } = await garbageCollectPluginGenerations({
       pluginsDir,
       referencedCachedPaths: new Set([created.cachedPath]),
       graceMs: 1,
@@ -261,6 +263,7 @@ describeEachProvider('generation GC safety', (harness) => {
     })
     expect(removed).toContain(orphan)
     expect(removed).toContain(crashedCheck)
+    expect(failure).toBeUndefined()
     expect(existsSync(created.cachedPath)).toBe(true)
   })
 
@@ -304,13 +307,17 @@ describeEachProvider('generation GC safety', (harness) => {
     )
     expect(
       await runPluginGenerationGc({ command, executionFence: 'busy', graceMs: 1, now }),
-    ).toEqual([])
+    ).toEqual({ removedGenerationPaths: [] })
     expect(existsSync(orphan)).toBe(true)
 
     await patchNodeRunFixture(db, { id: nodeRunId }, { status: 'done' })
-    expect(
-      await runPluginGenerationGc({ command, executionFence: 'clear', graceMs: 1, now }),
-    ).toContain(orphan)
+    const collected = await runPluginGenerationGc({
+      command,
+      executionFence: 'clear',
+      graceMs: 1,
+      now,
+    })
+    expect(collected.removedGenerationPaths).toContain(orphan)
     expect(existsSync(orphan)).toBe(false)
   })
 

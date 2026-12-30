@@ -1,3 +1,4 @@
+import { noTaskFails } from './helpers/jobOutcomes'
 import {
   createDrizzleTaskArchiveMaintenanceCommand,
   createFileTaskArchiveContent,
@@ -197,7 +198,9 @@ describeEachProvider('RFC-350 端到端', (provider) => {
     })
     await seedRun('root', 'root-run', NOW - 40 * HOUR)
 
-    const result = await runTaskIdleTimeoutSweep(operations(), IDLE_CONFIG, { now: NOW })
+    const result = await runTaskIdleTimeoutSweep(operations(), IDLE_CONFIG, noTaskFails, {
+      now: NOW,
+    })
     expect(result).toMatchObject({ reapedTrees: 1, skipped: 0 })
     expect(killed).toEqual(['root-run'])
 
@@ -229,7 +232,9 @@ describeEachProvider('RFC-350 端到端', (provider) => {
     // 子任务 1 小时前刚起了一条新 run ⇒ 整棵树算活着。
     await seedRun('child', 'fresh-run', NOW - 1 * HOUR)
 
-    const result = await runTaskIdleTimeoutSweep(operations(), IDLE_CONFIG, { now: NOW })
+    const result = await runTaskIdleTimeoutSweep(operations(), IDLE_CONFIG, noTaskFails, {
+      now: NOW,
+    })
     expect(result.reapedTrees).toBe(0)
     expect((await statusOf('root'))?.status).toBe('running')
     expect((await statusOf('child'))?.status).toBe('running')
@@ -239,7 +244,7 @@ describeEachProvider('RFC-350 端到端', (provider) => {
   test('AC-9：收割后的任务作为普通终态任务被既有归档按保留期出库', async () => {
     await seedBase()
     await seedTask({ id: 'root', status: 'running', startedAt: NOW - 40 * HOUR })
-    await runTaskIdleTimeoutSweep(operations(), IDLE_CONFIG, { now: NOW })
+    await runTaskIdleTimeoutSweep(operations(), IDLE_CONFIG, noTaskFails, { now: NOW })
     const reaped = await statusOf('root')
     expect(reaped?.status).toBe('canceled')
 
@@ -278,7 +283,7 @@ describeEachProvider('RFC-350 端到端', (provider) => {
   test('AC-10：只开收割、不开归档 ⇒ 只终结，不出库，仍可查看', async () => {
     await seedBase()
     await seedTask({ id: 'root', status: 'running', startedAt: NOW - 40 * HOUR })
-    await runTaskIdleTimeoutSweep(operations(), IDLE_CONFIG, { now: NOW })
+    await runTaskIdleTimeoutSweep(operations(), IDLE_CONFIG, noTaskFails, { now: NOW })
 
     const dirs = tmpDirs()
     const archived = await createDrizzleTaskArchiveMaintenanceCommand(
@@ -299,6 +304,7 @@ describeEachProvider('RFC-350 端到端', (provider) => {
     const result = await runTaskIdleTimeoutSweep(
       operations(),
       { enabled: false, idleHours: 24 },
+      noTaskFails,
       { now: NOW },
     )
     expect(result.reapedTrees).toBe(0)
@@ -313,7 +319,9 @@ describeEachProvider('RFC-350 端到端', (provider) => {
       startedAt: NOW - 400 * HOUR,
       deletedAt: NOW - 1 * HOUR,
     })
-    const result = await runTaskIdleTimeoutSweep(operations(), IDLE_CONFIG, { now: NOW })
+    const result = await runTaskIdleTimeoutSweep(operations(), IDLE_CONFIG, noTaskFails, {
+      now: NOW,
+    })
     expect(result).toMatchObject({ scanned: 0, reapedTrees: 0 })
     expect((await statusOf('gone'))?.status).toBe('running')
   })

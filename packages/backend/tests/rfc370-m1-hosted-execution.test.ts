@@ -6,6 +6,8 @@
 // delay, and an unobservable outcome (410, rejected request, identity mismatch)
 // settles the binding as an explicit unknown so it never blocks a volume.
 // Boot and the settler share the unsettled scan. Keep damaged rows visible as occupied.
+import { eventually } from './helpers/eventually'
+import { recordRounds, uncheckedRounds } from './helpers/jobOutcomes'
 import { eq } from 'drizzle-orm'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
@@ -1000,7 +1002,7 @@ describeEachProvider('RFC-370 hosted execution settlement in the background', (h
     f: Awaited<ReturnType<typeof setup>>,
   ): Promise<void> => {
     const stop = new AbortController()
-    const running = f.settler.run(stop.signal)
+    const running = f.settler.run(stop.signal, uncheckedRounds())
     const limit = Date.now() + 5_000
     while ((await unsettled(f)).length > left.length && Date.now() < limit) await Bun.sleep(1)
     const observed = left.filter((id) => f.executions.observing(id))
@@ -1177,11 +1179,51 @@ describeEachProvider('RFC-370 hosted execution settlement in the background', (h
       shutdown.abort(DAEMON_SHUTDOWN_ABORT_REASON)
       yield* idleUntilAbort(signal)
     }
-    await f.settler.run(shutdown.signal)
+    const rounds = recordRounds()
+    await f.settler.run(shutdown.signal, rounds)
     while (f.executions.observing('earlier')) await Bun.sleep(1)
     await Bun.sleep(1)
     expect(f.transport.cancels).toEqual([])
     expect(await unsettled(f)).toEqual(['earlier'])
     expect(f.logs).toEqual([])
+    // RFC-747: an interrupted settlement is no failure.
+    expect(rounds.reports).toEqual(['ended, open: earlier'])
+  })
+
+  test('RFC-747: an execution that cannot be settled is named every pass until it is, the others are settled', async () => {
+    const f = await setup()
+    for (const id of ['one', 'three', 'two']) {
+      await f.bind(id, {}, 1)
+      f.history(id, [resultOf(id, 'c1')])
+    }
+    let broken = true
+    const adopt = f.executions.adopt
+    f.executions.adopt = async (executionId, ...rest) => {
+      if (broken && executionId === 'two') throw new Error('its result could not be written')
+      return await adopt(executionId, ...rest)
+    }
+    const rounds = recordRounds()
+    /** One pass, stopped once it has said `last` and left nothing but `left` unsettled. */
+    const pass = async (last: string, left: readonly string[]) => {
+      const before = rounds.reports.length
+      const stop = new AbortController()
+      const running = f.settler.run(stop.signal, rounds)
+      await eventually(
+        async () => ({ said: rounds.reports.slice(before), left: await unsettled(f) }),
+        ({ said, left: still }) => said.includes(last) && still.length === left.length,
+        { what: 'the end of the settlement pass' },
+      )
+      stop.abort(DAEMON_SHUTDOWN_ABORT_REASON)
+      await running
+      expect(await unsettled(f)).toEqual([...left])
+      return rounds.reports.slice(before)
+    }
+    const failed = 'two failed: its result could not be written'
+    expect(await pass(failed, ['two'])).toEqual(['ended, open: one, three, two', failed])
+    expect(await pass(failed, ['two'])).toEqual(['ended, open: two', failed])
+    broken = false
+    // It stays open for the pass that settles it, and is gone with the next one.
+    expect(await pass('ended, open: two', [])).toEqual(['ended, open: two'])
+    expect(await pass('ended', [])).toEqual(['ended'])
   })
 })

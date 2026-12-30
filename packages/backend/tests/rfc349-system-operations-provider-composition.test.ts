@@ -26,7 +26,14 @@ describe('RFC-349 provider-aware System Operations composition', () => {
       backupId: 'bkp_01KD0000000000000000000000',
       archiveDigest: `sha256:${'d'.repeat(64)}`,
     }
+    const failures = {
+      failures: 2,
+      firstFailedAt: 1,
+      lastFailedAt: 2,
+      reason: { code: 'ENOSPC', message: 'no space left on device' },
+    }
     const module = systemOperationsWithBackup(appHome, {
+      scheduledFailures: async () => failures,
       async request(input) {
         requests.push(input.includeWorktrees)
         return receipt
@@ -34,6 +41,8 @@ describe('RFC-349 provider-aware System Operations composition', () => {
     })
     // RFC-426: the module hands the daemon's backup ticker the selected coordinator's own scheduled backup.
     await expect(module.scheduledBackup()).resolves.toEqual(receipt)
+    // RFC-747: and what that coordinator recorded about the ones that failed.
+    await expect(module.scheduledBackupFailures()).resolves.toEqual(failures)
 
     await expect(
       module.application.commands.requestBackup.execute({} as LocalSystemOperationContext, {

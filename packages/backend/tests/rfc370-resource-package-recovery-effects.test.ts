@@ -7,6 +7,7 @@ import { legacyContentRef } from '@/platform/content/contentRef'
 import { contentRowColumns } from '@/platform/content/infrastructure/contentStore'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 // RFC-370: real AW recovery rules consume logical content references and await close.
+// RFC-747: a recovery run names the first record it left behind, and why.
 import { createAtomicApplyRecovery } from '@/platform/atomic-apply/convergence'
 import { insertOne } from '@/platform/persistence/singleInsert'
 
@@ -453,7 +454,19 @@ describeEachProvider('RFC-370 logical resource package recovery', (harness) => {
           // 账面落后于工件：现行格式按「已提交的 apply 没有写下这一代」清理暂存（RFC-401 T5，内容不变不推进版本）；旧格式没有
           // 不变跳过，仍按缺失代际报错留痕。
           const rejected = legacy && currentVersion === 1
-          expect(result).toEqual({ failed: 0, rolledForward: rejected ? 0 : 1 })
+          expect(result).toEqual({
+            failed: 0,
+            rolledForward: rejected ? 0 : 1,
+            ...(rejected
+              ? {
+                  failure: {
+                    piece: `resource-package ${journalId}`,
+                    code: 'job-failed',
+                    message: `resource-package-skill-publication-missing:${id}`,
+                  },
+                }
+              : {}),
+          })
           expect(isVerified(availability, id)).toBe(currentVersion === 2)
           expect(state.calls.filter((call) => call.startsWith('swap:'))).toEqual(
             currentVersion === 2 ? [`swap:${live}:${publishId}`] : [],
@@ -531,7 +544,19 @@ describeEachProvider('RFC-370 logical resource package recovery', (harness) => {
       } finally {
         closing.release()
       }
-      expect(await pending).toEqual({ failed: closeFailure ? 0 : 1, rolledForward: 0 })
+      expect(await pending).toEqual({
+        failed: closeFailure ? 0 : 1,
+        rolledForward: 0,
+        ...(closeFailure
+          ? {
+              failure: {
+                piece: `resource-package ${id}`,
+                code: 'job-failed',
+                message: 'logical-close-failed',
+              },
+            }
+          : {}),
+      })
       expect(
         (
           await first(

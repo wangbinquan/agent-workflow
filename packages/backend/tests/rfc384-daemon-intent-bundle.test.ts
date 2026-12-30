@@ -1,5 +1,6 @@
 // RFC-395 II-pre：用户夹具改接生产 identity-access 运行时，保留原用例意图。
 // RFC-384: pin one passive Intent graph, live defaults, maintenance activity and isolated run families on both providers.
+import { uncheckedOutcomes } from './helpers/jobOutcomes'
 import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { composeLocalIntentArtifacts } from '@/modules/intent/composition/apply'
 import { createIntentSessionsRealtimeTopic } from '@/modules/intent/composition/apply'
@@ -433,6 +434,7 @@ describeEachProvider('RFC-384 intent bundle', (harness) => {
       configApplied: createConfigAppliedListeners(join(f.input.appHome, 'config.json')),
       loadConfig: () => DEFAULT_CONFIG,
       fileSnapshotInFlight: () => false,
+      jobOutcomes: uncheckedOutcomes(),
       openAdmissionStore: () => ({ store: createMaintenanceRunStore(harness.db) }),
       startSupervisor: (_config, handlers) => {
         seam.handlers = handlers

@@ -84,6 +84,28 @@ Cancel a stuck task explicitly from the UI's task detail page (status flips
 to `canceled`, worktree is preserved) or via
 `POST /api/tasks/:id/cancel`.
 
+## A background job keeps failing
+
+While one of the daemon's own jobs (scheduled tasks, repository refresh,
+backup, event delivery, clean-up, …) keeps failing, **Settings** shows a card
+**Background jobs that keep failing** above its sections, for administrators.
+A job is listed once it has failed at least three times in a row over a minute
+or more. The line says which job it is and, where only one piece of its work
+fails, which repository, task or file; since when and how often; the last
+reason; and what stands still because of it. The job tries again at its own
+pace and leaves the card with its first success.
+
+- `GET /api/maintenance/status` has the same list as `failingJobs`, jobs that
+  failed only once included. The daemon log has every failure.
+- A webhook that could not be received five times in a row is set aside and
+  stays listed: move its file from `~/.agent-workflow/webhook-spool/failed/`
+  one level up to have it received again, or delete it.
+- After a daemon start the maintenance jobs and the scheduled backup go on from
+  their recorded failures. The other jobs are counted anew, so one that runs
+  rarely takes a while to show up again; the repository refresh about a day.
+- When the database cannot be read or written, the Settings page itself does
+  not open. Look in the daemon log.
+
 ## Resume after daemon crash
 
 On daemon start, any task still in `running` is flipped to `interrupted`

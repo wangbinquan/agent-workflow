@@ -33,7 +33,21 @@
 
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import { cleanTextValues } from '@agent-workflow/shared'
-import { and, asc, eq, inArray, lte, ne, sql } from 'drizzle-orm'
+import {
+  and,
+  asc,
+  count,
+  eq,
+  gt,
+  inArray,
+  lte,
+  max,
+  min,
+  ne,
+  notInArray,
+  or,
+  sql,
+} from 'drizzle-orm'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type {
@@ -350,7 +364,7 @@ export function createMaintenanceRunStore(db: PersistenceDb): MaintenanceRunStor
         db
           .select()
           .from(maintenanceRuns)
-          .where(inArray(maintenanceRuns.state, ['pending', 'deferred', 'failed']))
+          .where(inArray(maintenanceRuns.state, [...QUEUED]))
           .orderBy(asc(maintenanceRuns.createdAt))
           .limit(50),
       ])
@@ -359,6 +373,78 @@ export function createMaintenanceRunStore(db: PersistenceDb): MaintenanceRunStor
         last: lastRows[0] === undefined ? null : record(lastRows[0]),
         backlog: backlog.map(record),
       }
+    },
+
+    async failuresSinceLastSuccess(until) {
+      const { maintenanceRuns } = tablesOf(db)
+      // The last success of every job first, then the failures after it. Asking per failed run whether a later success
+      // exists takes minutes on SQLite once a job that runs every five minutes has failed for a week. A finished run never
+      // changes, so the bound makes the statements agree without a transaction.
+      const lastSuccesses = await db
+        .select({ jobKey: maintenanceRuns.jobKey, finishedAt: max(maintenanceRuns.finishedAt) })
+        .from(maintenanceRuns)
+        .where(and(eq(maintenanceRuns.state, 'succeeded'), lte(maintenanceRuns.finishedAt, until)))
+        .groupBy(maintenanceRuns.jobKey)
+      const counted = await db
+        .select({
+          jobKey: maintenanceRuns.jobKey,
+          failures: count(),
+          firstFailedAt: min(maintenanceRuns.finishedAt),
+          lastFailedAt: max(maintenanceRuns.finishedAt),
+        })
+        .from(maintenanceRuns)
+        .where(
+          and(
+            eq(maintenanceRuns.state, 'failed'),
+            lte(maintenanceRuns.finishedAt, until),
+            or(
+              notInArray(
+                maintenanceRuns.jobKey,
+                lastSuccesses.map((job) => job.jobKey),
+              ),
+              ...lastSuccesses.map((job) =>
+                and(
+                  eq(maintenanceRuns.jobKey, job.jobKey),
+                  gt(maintenanceRuns.finishedAt, job.finishedAt!),
+                ),
+              ),
+            ),
+          ),
+        )
+        .groupBy(maintenanceRuns.jobKey)
+      if (counted.length === 0) return []
+      const lastFailures = await db
+        .select({
+          jobKey: maintenanceRuns.jobKey,
+          code: maintenanceRuns.errorCode,
+          message: maintenanceRuns.errorMessage,
+        })
+        .from(maintenanceRuns)
+        .where(
+          or(
+            ...counted.map((job) =>
+              and(
+                eq(maintenanceRuns.state, 'failed'),
+                eq(maintenanceRuns.jobKey, job.jobKey),
+                eq(maintenanceRuns.finishedAt, job.lastFailedAt!),
+              ),
+            ),
+          ),
+        )
+      const reasons = new Map(lastFailures.map((row) => [row.jobKey, row]))
+      return counted.map((job) => {
+        const reason = reasons.get(job.jobKey)
+        return {
+          jobKey: job.jobKey,
+          failures: job.failures,
+          firstFailedAt: job.firstFailedAt!,
+          lastFailedAt: job.lastFailedAt!,
+          reason:
+            reason === undefined || reason.message === null
+              ? null
+              : { code: reason.code ?? 'job-failed', message: reason.message },
+        }
+      })
     },
   }
   return Object.freeze(store)

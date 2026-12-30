@@ -29,6 +29,8 @@ import { contentRowColumns } from '@/platform/content/infrastructure/contentStor
 //   B. 旧词汇的兼容面——补偿与前滚各自认得出、走得完；
 //   C. 工件词汇的纯编解码判据（不碰库，两个 provider 上结论相同，只跑一遍）。
 //
+// RFC-747：前滚交回的不再是 true / false，而是没做完的各件的错误（空 = 做完了）；每小时的恢复据此写明没做成的原因。
+//
 // 端口层早有同结论的记载（`modules/intent/application/ports/skillArtifactCompensation.ts` 头注释：
 // 「端口按消费者的真实需要划，不按对称美感划」）——这份测试把它从注释变成可跑的判据。
 
@@ -77,6 +79,9 @@ function recordingLog(): RecordingLog {
   }
   return { log, warnings: () => warnings }
 }
+
+const messagesOf = (errors: readonly unknown[]): readonly string[] =>
+  errors.map((error) => (error as Error).message)
 
 /** 旧词汇恢复路径的技能原语替身：本用例不测 RC 自己的机制，只数它被怎么调。 */
 function legacySkillRecovery(operation?: {
@@ -189,10 +194,10 @@ function lifecycleFor(harness: ProviderHarness, legacy?: LegacyIntentSkillArtifa
 // ─────────────────────────────────────────────────────────────────────────────
 
 describeEachProvider('RFC-359 W7 Intent apply 工件生命周期 · 共同子集', (harness) => {
-  test('空工件列表前滚 ⇒ true，不产生任何告警', async () => {
+  test('空工件列表前滚 ⇒ 没有错误，不产生任何告警', async () => {
     const lifecycle = lifecycleFor(harness)
     const recorder = recordingLog()
-    await expect(lifecycle.rollForward([], recorder.log)).resolves.toBe(true)
+    await expect(lifecycle.rollForward([], recorder.log)).resolves.toEqual([])
     expect(recorder.warnings()).toEqual([])
   })
 
@@ -222,13 +227,13 @@ describeEachProvider('RFC-359 W7 Intent apply 工件生命周期 · 共同子集
   // 于是「插件其实没装成」在 SQLite 部署上永远不会被这条路径发现。两侧字段名相同
   // （pluginId / generationId / generationDir），所以同一个对象在两个解码器下都解得出来，
   // 差的只是解码之后的判据。诊断词也必须逐字相同，否则运维的 grep 还是对不上。
-  test('plugin-install 前滚：没落地的发布判 false 并记 retryable，落地了的判 true 且静默', async () => {
+  test('plugin-install 前滚：没落地的发布交回错误并记 retryable，落地了的没有错误且静默', async () => {
     const lifecycle = lifecycleFor(harness)
 
     // RFC-395 II-a A6：提交后已经删除的插件不用继续发布；存在行但缺内容仍须重试。
     const missing = recordingLog()
     const orphan = pluginInstallArtifact('never-published', generationDir('never-published'))
-    await expect(lifecycle.rollForward([orphan] as never[], missing.log)).resolves.toBe(true)
+    await expect(lifecycle.rollForward([orphan] as never[], missing.log)).resolves.toEqual([])
     expect(missing.warnings()).toEqual([])
 
     const now = Date.now()
@@ -254,16 +259,18 @@ describeEachProvider('RFC-359 W7 Intent apply 工件生命周期 · 共同子集
         [pluginInstallArtifact('published', cachedPath)] as never[],
         published.log,
       ),
-    ).resolves.toBe(true)
+    ).resolves.toEqual([])
     expect(published.warnings()).toEqual([])
     rmSync(cachedPath, { recursive: true, force: true })
     const absentContent = recordingLog()
-    await expect(
-      lifecycle.rollForward(
-        [pluginInstallArtifact('published', cachedPath)] as never[],
-        absentContent.log,
+    expect(
+      messagesOf(
+        await lifecycle.rollForward(
+          [pluginInstallArtifact('published', cachedPath)] as never[],
+          absentContent.log,
+        ),
       ),
-    ).resolves.toBe(false)
+    ).toEqual(['intent-apply-plugin-publication-missing:published'])
     expect(absentContent.warnings()).toEqual(['intent-apply-artifact-roll-forward-retryable'])
   })
 })
@@ -322,7 +329,7 @@ describeEachProvider('RFC-359 Intent apply 工件生命周期 · 旧词汇兼容
     const lifecycle = lifecycleFor(harness, recovery)
     const recorder = recordingLog()
 
-    await expect(lifecycle.rollForward(convertedVersion(), recorder.log)).resolves.toBe(true)
+    await expect(lifecycle.rollForward(convertedVersion(), recorder.log)).resolves.toEqual([])
     expect(recorder.warnings(), '走得完就不该记 retryable').toEqual([])
     expect(recovery.calls()).toEqual([
       'loadSkillOperationState',
@@ -331,12 +338,14 @@ describeEachProvider('RFC-359 Intent apply 工件生命周期 · 旧词汇兼容
     ])
   })
 
-  test('旧词汇的 skill-version-stage —— operation 账不可重放时判 false 并记 retryable', async () => {
+  test('旧词汇的 skill-version-stage —— operation 账不可重放时交回错误并记 retryable', async () => {
     const recovery = legacySkillRecovery({ active: 0, phase: 'fs-staged' })
     const lifecycle = lifecycleFor(harness, recovery)
     const recorder = recordingLog()
 
-    await expect(lifecycle.rollForward(convertedVersion(), recorder.log)).resolves.toBe(false)
+    expect(messagesOf(await lifecycle.rollForward(convertedVersion(), recorder.log))).toEqual([
+      'intent-skill-publish-op-not-replayable:skill-1:fs-staged',
+    ])
     expect(recorder.warnings()).toEqual(['intent-skill-publish-op-not-replayable'])
     expect(recovery.calls()).toEqual(['loadSkillOperationState'])
   })
@@ -359,18 +368,20 @@ describeEachProvider('RFC-359 Intent apply 工件生命周期 · 旧词汇兼容
         ),
         recorder.log,
       ),
-    ).resolves.toBe(true)
+    ).resolves.toEqual([])
     expect(recorder.warnings()).toEqual([])
     expect(recovery.calls()).toEqual(['loadSkillOperationState', 'finishOperation'])
   })
 
-  // 兼容面没装配 = 旧行前滚不了。判 false（留着重试）而**不是**判 failed——把一条还能救的
+  // 兼容面没装配 = 旧行前滚不了。交回错误（留着重试）而**不是**判 failed——把一条还能救的
   // 行终态化成失败，等于把半成品永久留在盘上。
-  test('兼容面未装配时旧词汇工件判 false 并记 retryable，绝不终态化', async () => {
+  test('兼容面未装配时旧词汇工件交回错误并记 retryable，绝不终态化', async () => {
     const lifecycle = lifecycleFor(harness)
     const recorder = recordingLog()
 
-    await expect(lifecycle.rollForward(convertedVersion(), recorder.log)).resolves.toBe(false)
+    expect(messagesOf(await lifecycle.rollForward(convertedVersion(), recorder.log))).toEqual([
+      'skill operation recovery is not composed',
+    ])
     expect(recorder.warnings()).toEqual(['intent-apply-artifact-roll-forward-retryable'])
   })
 })

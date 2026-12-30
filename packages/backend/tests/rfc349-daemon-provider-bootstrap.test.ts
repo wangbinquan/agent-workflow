@@ -1,3 +1,4 @@
+import { uncheckedSessionJobs } from './helpers/jobOutcomes'
 import { createApplicationWork } from '@/platform/background/applicationWork'
 import { describe, expect, test } from 'bun:test'
 
@@ -86,6 +87,7 @@ async function session(input: {
     runtime,
     admission,
     applicationWork: createApplicationWork().control,
+    jobOutcomes: uncheckedSessionJobs(),
     shutdownIdentity() {
       input.lifecycleEvents.push(`${input.runtimeId}:identity:shutdown`)
     },

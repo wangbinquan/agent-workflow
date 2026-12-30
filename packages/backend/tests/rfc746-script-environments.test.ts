@@ -80,11 +80,13 @@ function cleanup(
     },
     log,
   })
+  const slice = (limits: Partial<ScriptEnvironmentLimits> = {}) =>
+    command.runSlice({ ...DEFAULT_LIMITS, now: Date.now(), ...limits })
   return {
     log,
     asked: () => asked,
-    run: async (limits: Partial<ScriptEnvironmentLimits> = {}) =>
-      (await command.runSlice({ ...DEFAULT_LIMITS, now: Date.now(), ...limits })).removed,
+    slice,
+    run: async (limits?: Partial<ScriptEnvironmentLimits>) => (await slice(limits)).removed,
   }
 }
 
@@ -291,6 +293,7 @@ function stepByStep(
   const directory = (real: ScriptEnvironmentDirectory): ScriptEnvironmentDirectory => ({
     language: real.language,
     name: real.name,
+    path: real.path,
     record: () => step('record', () => real.record()),
     lastChangedAt: () => step('lastChangedAt', () => real.lastChangedAt()),
     async rename(name) {
@@ -477,15 +480,24 @@ describe('a deletion that fails', () => {
     return { list: async () => (await files.list()).map(directory) }
   }
 
-  test('is one warning; no run finds the directory any more, and the next cleanup takes it', async () => {
+  test('is one warning and named to the job; no run finds the directory any more, and the next cleanup takes it', async () => {
     const home = newHome()
     const { hash } = await home.use(PACKAGES)
     home.setLastUsed(hash, 0)
     const failing = cleanup(home, { files: stuck })
-    expect(await failing.run()).toBe(0)
+    const receipt = await failing.slice()
     const [leftover, ...others] = home.entries()
     expect(others).toEqual([])
     expect(leftover).toStartWith(`${hash}.expired-`)
+    // RFC-747: under the name it has now, which is where an administrator finds it.
+    expect(receipt).toEqual({
+      removed: 0,
+      failure: {
+        piece: home.path(leftover!),
+        code: 'job-failed',
+        message: 'EBUSY: resource busy or locked',
+      },
+    })
     expect(failing.log.lines).toEqual([
       {
         level: 'warn',
@@ -499,7 +511,7 @@ describe('a deletion that fails', () => {
     ])
     expect(home.isWhole(await home.use(PACKAGES))).toBe(true)
     expect(home.installations()).toBe(2)
-    expect(await cleanup(home).run()).toBe(1)
+    expect(await cleanup(home).slice()).toEqual({ removed: 1 })
     expect(home.entries()).toEqual([hash])
   })
 
@@ -512,7 +524,7 @@ describe('a deletion that fails', () => {
     )
     for (const name of leftovers) home.copy(hash, name)
     home.setLastUsed(hash, 0)
-    const { run } = cleanup(home, {
+    const { slice } = cleanup(home, {
       files: (files) => ({
         list: async () => {
           const blocked = await stuck(files).list()
@@ -522,10 +534,13 @@ describe('a deletion that fails', () => {
         },
       }),
     })
-    expect(await run()).toBe(1)
+    const { removed, failure } = await slice()
     expect(home.entries()).toEqual(leftovers.sort())
+    expect(removed).toBe(1)
+    // One of the twelve speaks for all of them; which one depends on the order the system lists them in.
+    expect(leftovers.map(home.path)).toContain(failure!.piece)
     // Nothing deleted: the job does not go on for ever.
-    expect(await run()).toBe(0)
+    expect((await slice()).removed).toBe(0)
   })
 })
 

@@ -4,6 +4,8 @@ import type {
   AtomicApplyRecoveryScene,
   AtomicApplyRow,
 } from '@/platform/contracts/atomicApply'
+import type { MaintenancePieceFailure } from '@/platform/contracts/maintenanceJob'
+import { maintenancePieceFailure } from '@/platform/background/maintenancePieceFailure'
 import { ATOMIC_APPLY_LEASE_MS } from './lease'
 
 /**
@@ -44,6 +46,7 @@ export function createAtomicApplyRecovery<const Scenes extends readonly AtomicAp
       }
       let failed = 0
       let rolledForward = 0
+      let failure: MaintenancePieceFailure | undefined
       for (const scene of registered.values()) {
         try {
           const sceneNow = scene.now ?? now
@@ -72,22 +75,7 @@ export function createAtomicApplyRecovery<const Scenes extends readonly AtomicAp
               ...(tail === undefined ? {} : { tail }),
             })
             try {
-              const complete = await scene.recover(row, action)
-              if (complete === false) {
-                // 未完成：写下备注并释放租约，下一轮再接管。
-                await scene.compareAndSet(
-                  row,
-                  {
-                    error:
-                      action === 'roll-forward'
-                        ? scene.errors.committedIncomplete
-                        : 'retryable: compensation incomplete',
-                    ...noteTime,
-                  },
-                  fence(true),
-                )
-                continue
-              }
+              await scene.recover(row, action)
               if (action === 'compensate') {
                 if (
                   await scene.compareAndSet(
@@ -107,6 +95,8 @@ export function createAtomicApplyRecovery<const Scenes extends readonly AtomicAp
                 )
               }
             } catch (error) {
+              // 写下备注并释放租约，下一轮再接管；其余的记录照做。
+              failure ??= maintenancePieceFailure(`${scene.key} ${row.id}`, error)
               scene.warn(error, row, action)
               await scene.compareAndSet(
                 row,
@@ -117,10 +107,11 @@ export function createAtomicApplyRecovery<const Scenes extends readonly AtomicAp
           }
         } catch (error) {
           // list / 错误备注写入失败只结束当前场景；保留已完成计数并继续下一场景。
+          failure ??= maintenancePieceFailure(scene.key, error)
           scene.warnScene(error)
         }
       }
-      return Object.freeze({ failed, rolledForward })
+      return Object.freeze({ failed, rolledForward, failure })
     },
   })
 }

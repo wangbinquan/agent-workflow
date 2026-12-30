@@ -27,8 +27,6 @@ export function createResourcePackageRecoveryScene(
     },
     errors: {
       abandoned: 'converged: crashed before commit',
-      committedIncomplete:
-        'retryable: committed roll-forward incomplete; inspect resource package apply logs',
       retryable: (error, action) =>
         `retryable: ${action === 'compensate' ? 'compensation' : 'committed roll-forward'} incomplete: ${error instanceof Error ? error.message : String(error)}`,
     },

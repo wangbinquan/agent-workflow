@@ -41,6 +41,7 @@ async function setup(standby = false) {
   const backupId = crypto.randomUUID()
   const calls: unknown[] = []
   const systemOperations = systemOperationsWithBackup(appHome, {
+    scheduledFailures: async () => null,
     async request(input) {
       calls.push(input)
       if (input.includeWorktrees) throw new HostedBackupWorktreesUnsupportedError()

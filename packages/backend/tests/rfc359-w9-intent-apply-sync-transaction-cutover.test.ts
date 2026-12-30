@@ -33,8 +33,11 @@
 // 生产链的 I14 兜底（`legacyIntentApplyResourceParticipants.ts` 的三处 `await
 // context.recordArtifact`）是源码层文本断言：漏掉 await 不会让任何既有测试变红，
 // 而 `bun run lint:promises` 挡得住裸调用、挡不住显式 `void`。
+//
+// RFC-747：前滚交回没做完的各件的错误（空 = 做完了），不再是 true / false；收敛的结果带上第一条没恢复成的记录与原因。
 
 import { createAtomicApplyRecovery } from '@/platform/atomic-apply/convergence'
+import type { AtomicApplyConvergenceReceipt } from '@/platform/contracts/atomicApply'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import { createIntentApplyRecoveryScene } from '@/modules/intent/infrastructure/intentApplyRecovery'
@@ -274,14 +277,14 @@ interface PortOptions {
   readonly afterRecord?: () => Promise<void>
   readonly faults?: ApplyIntentFaults
   readonly compensate?: (artifact: unknown) => Promise<void>
-  readonly rollForward?: () => Promise<boolean>
+  readonly rollForward?: () => Promise<readonly unknown[]>
 }
 
 interface ApplyPort {
   apply(input: IntentApplyInput): Promise<IntentApplyReceipt>
   converge(options?: {
     readonly activeJournalIds?: readonly string[]
-  }): Promise<{ failed: number; rolledForward: number }>
+  }): Promise<AtomicApplyConvergenceReceipt>
   readonly prestaged: () => number
 }
 
@@ -328,7 +331,7 @@ function applyPortFor(
   } as unknown as IntentApplyResourceSession
   const artifacts = {
     compensate: options.compensate ?? (async () => {}),
-    rollForward: options.rollForward ?? (async () => true),
+    rollForward: options.rollForward ?? (async () => []),
   }
   const operations = createIntentApplyEngine({
     db: harness.db,
@@ -545,7 +548,15 @@ describeEachProvider('RFC-359 W9 Intent apply 同步事务切换', (harness) => 
       preparedArtifactsJson: 'not json at all',
     })
 
-    expect(await port.converge()).toEqual({ failed: 0, rolledForward: 0 })
+    expect(await port.converge()).toEqual({
+      failed: 0,
+      rolledForward: 0,
+      failure: {
+        piece: `intent ${journalId}`,
+        code: 'IntentApplyArtifactDecodeError',
+        message: 'intent apply journal artifacts are not valid JSON',
+      },
+    })
     const row = await journalRow(harness, journalId)
     expect(row?.state).toBe('prepared')
     expect(row?.error).toStartWith('retryable: artifact decode failed:')
@@ -563,7 +574,15 @@ describeEachProvider('RFC-359 W9 Intent apply 同步事务切换', (harness) => 
       preparedArtifactsJson: intentApplyArtifactCodecs.encode([ARTIFACT]),
     })
 
-    expect(await port.converge()).toEqual({ failed: 0, rolledForward: 0 })
+    expect(await port.converge()).toEqual({
+      failed: 0,
+      rolledForward: 0,
+      failure: {
+        piece: `intent ${journalId}`,
+        code: 'job-failed',
+        message: 'cleanup unavailable',
+      },
+    })
     const row = await journalRow(harness, journalId)
     expect(row?.state).toBe('applying')
     expect(row?.error).toBe('retryable: compensation incomplete')
@@ -609,7 +628,7 @@ describeEachProvider('RFC-359 W9 Intent apply 同步事务切换', (harness) => 
 
   test('收敛④：committed 前滚完成 ⇒ 清掉旧的 retryable 说明', async () => {
     const fixture = await seedSession(harness, 'w9-converge-clear')
-    const port = applyPortFor(harness, appHome, { rollForward: async () => true })
+    const port = applyPortFor(harness, appHome, { rollForward: async () => [] })
     const journalId = await seedJournal(harness, fixture, {
       state: 'committed',
       preparedArtifactsJson: intentApplyArtifactCodecs.encode([ARTIFACT]),
@@ -624,13 +643,23 @@ describeEachProvider('RFC-359 W9 Intent apply 同步事务切换', (harness) => 
 
   test('收敛⑤：committed 前滚未完成 ⇒ 写回 retryable 说明，行留 committed', async () => {
     const fixture = await seedSession(harness, 'w9-converge-incomplete')
-    const port = applyPortFor(harness, appHome, { rollForward: async () => false })
+    const port = applyPortFor(harness, appHome, {
+      rollForward: async () => [new Error('the published folder is gone')],
+    })
     const journalId = await seedJournal(harness, fixture, {
       state: 'committed',
       preparedArtifactsJson: intentApplyArtifactCodecs.encode([ARTIFACT]),
     })
 
-    expect(await port.converge()).toEqual({ failed: 0, rolledForward: 0 })
+    expect(await port.converge()).toEqual({
+      failed: 0,
+      rolledForward: 0,
+      failure: {
+        piece: `intent ${journalId}`,
+        code: 'job-failed',
+        message: 'the published folder is gone',
+      },
+    })
     const row = await journalRow(harness, journalId)
     expect(row?.state).toBe('committed')
     expect(row?.error).toBe(

@@ -4,6 +4,8 @@ import type { IntentMaintenancePersistence } from './ports/intentPersistence'
 import type { IntentScratchStore } from './ports/intentScratchStore'
 import type { IntentMaintenanceCommands } from '../public/commands'
 import type { IntentBootRecoveryInput, IntentScratchSweepInput } from '../public/commands'
+import { maintenancePieceFailure } from '@/platform/background/maintenancePieceFailure'
+import type { MaintenancePieceFailure } from '@/platform/contracts/maintenanceJob'
 
 export interface IntentMaintenanceLog {
   info(message: string, fields: Readonly<Record<string, unknown>>): void
@@ -27,6 +29,7 @@ export function createIntentMaintenanceCommands(
         const staleTurnIds = await dependencies.scratch.staleTurnIds(cutoff)
         const running = await dependencies.persistence.listRunningTurnIds(staleTurnIds)
         const failed: string[] = []
+        let failure: MaintenancePieceFailure | undefined
         let removed = 0
         for (const turnId of staleTurnIds) {
           if (running.has(turnId)) continue
@@ -36,6 +39,7 @@ export function createIntentMaintenanceCommands(
             dependencies.log?.info('intent-scratch-swept', { turnId })
           } catch (error) {
             failed.push(turnId)
+            failure ??= maintenancePieceFailure(turnId, error)
             dependencies.log?.warn('intent-scratch-sweep-failed', {
               turnId,
               error: error instanceof Error ? error.message : String(error),
@@ -46,7 +50,7 @@ export function createIntentMaintenanceCommands(
           cutoff,
           excludedTurnIds: [...running, ...failed],
         })
-        return { removed }
+        return { removed, failure }
       },
     }),
     recovery: Object.freeze({

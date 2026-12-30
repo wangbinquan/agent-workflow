@@ -5,11 +5,13 @@
 // said so. The daemon went on serving, and until it was started again no committed event was delivered and no answered
 // question went on. Every other loop of the backend already outlived such a round. Two smaller things of the same loops: a
 // recovery of gate artifacts that failed kept every continuation waiting, and nothing said that it had failed.
+import { recordRounds, uncheckedOutcomes } from './helpers/jobOutcomes'
 import { expect, setDefaultTimeout, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { createHumanGateContinuationWorkerDefinition } from '@/modules/collaboration/application/humanGateContinuationWorker'
 import { appendTaskLifecycleTransitionCommittedEvent } from '@/modules/task-execution/infrastructure/taskLifecycleCommittedEvents'
+import { jobOutcomeReporter } from '@/platform/background/jobOutcomes'
 import { startManagedWorkerDefinition } from '@/platform/events/committed/workerDefinitions'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -76,16 +78,27 @@ describeEachProvider('the event dispatcher', (harness) => {
       ).map(({ state }) => state)
 
     await installAbortTrigger(harness, FAULT)
+    // RFC-747: what the daemon counts for this job, on both engines in the database's own words.
+    const counted = uncheckedOutcomes<string>()
     const { lines } = await withLogLines('committed event round failed', async () => {
-      const life = startWorkerLife(db, { generation: 'loop', maxAttempts: 2 })
+      const life = startWorkerLife(db, {
+        generation: 'loop',
+        maxAttempts: 2,
+        rounds: jobOutcomeReporter(counted, 'committed-event-dispatcher'),
+      })
       try {
         await until('the loop goes on after a failed round', () => life.cycles() > 2)
+        expect(counted.failing()).toMatchObject([
+          { job: 'committed-event-dispatcher', reason: { message: FAULT.error } },
+        ])
+        expect(counted.failing()[0]!.failures).toBeGreaterThanOrEqual(2)
         expect(new Set(await states())).toEqual(new Set(['pending']))
         await dropAbortTrigger(harness, FAULT)
         await until('everything is delivered', async () =>
           (await states()).every((state) => state === 'accepted'),
         )
         expect(life.closed).toEqual(['task-done'])
+        await until('the job no longer counts as failing', () => counted.failing().length === 0)
       } finally {
         await dropAbortTrigger(harness, FAULT)
         await life.stop()
@@ -102,6 +115,7 @@ const WAITING = { taskId: 'task', continuationRef: 'intent' }
 test('the continuation worker goes on after a list that failed', async () => {
   let lists = 0
   const driven: unknown[] = []
+  const rounds = recordRounds()
   const { lines } = await withLogLines('human-gate continuation round failed', async () => {
     const worker = createHumanGateContinuationWorkerDefinition({
       async listPending() {
@@ -110,6 +124,7 @@ test('the continuation worker goes on after a list that failed', async () => {
         return driven.length === 0 ? [WAITING] : []
       },
       drive: async (continuation) => void driven.push(continuation),
+      rounds,
       reconcileMs: 5,
     })
     const running = startManagedWorkerDefinition(worker.definition, 'loop')
@@ -118,12 +133,15 @@ test('the continuation worker goes on after a list that failed', async () => {
   })
   expect(driven).toEqual([WAITING])
   expect(lines).toMatchObject([{ errorSummary: 'connection reset' }])
+  // RFC-747: the job says it too, and that the next round went through.
+  expect(rounds.reports.slice(0, 2)).toEqual(['failed: connection reset', 'ended'])
 })
 
 test('a failed recovery of gate artifacts is logged, keeps its pace, and keeps nobody waiting', async () => {
   let now = 0
   let recoveries = 0
   let driven = 0
+  const rounds = recordRounds()
   const { lines } = await withLogLines('human-gate artifact recovery failed', async () => {
     const worker = createHumanGateContinuationWorkerDefinition({
       now: () => now,
@@ -144,6 +162,7 @@ test('a failed recovery of gate artifacts is logged, keeps its pace, and keeps n
       },
       listPending: async () => [WAITING],
       drive: async () => void (driven += 1),
+      rounds,
       reconcileMs: 5,
     })
     const running = startManagedWorkerDefinition(worker.definition, 'loop')
@@ -159,4 +178,6 @@ test('a failed recovery of gate artifacts is logged, keeps its pace, and keeps n
     ['the lease is gone'],
     ['operation-1: object not found'],
   ])
+  // RFC-747: it repairs what an interruption left behind and holds nobody up, so the job itself has not failed.
+  expect(new Set(rounds.reports)).toEqual(new Set(['ended']))
 })

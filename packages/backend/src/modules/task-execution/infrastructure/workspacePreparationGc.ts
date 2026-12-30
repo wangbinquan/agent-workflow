@@ -4,6 +4,8 @@
 // cleanup never falls through to a generic removal. Runs inside the existing workspace orphan job.
 import { and, eq, isNull } from 'drizzle-orm'
 import type { WorkspaceMaintenanceCommand } from '@/modules/source-control/public/commands'
+import { maintenancePieceFailure } from '@/platform/background/maintenancePieceFailure'
+import type { MaintenancePieceFailure } from '@/platform/contracts/maintenanceJob'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { createLogger } from '@/platform/logging/logger'
@@ -48,6 +50,7 @@ export async function runWorkspacePreparationGcPhase(
   const active = new Set(request.activeTaskIds)
   const now = request.now ?? Date.now()
   let removed = 0
+  let failure: MaintenancePieceFailure | undefined
   for (const plan of plans) {
     if (active.has(plan.id) || now - plan.createdAt < MIN_AGE_MS) continue
     try {
@@ -58,12 +61,17 @@ export async function runWorkspacePreparationGcPhase(
         binding: input.repositoryPreparation,
         taskId: plan.id,
       })
-      if (result.complete) removed += 1
+      if (!result.complete)
+        throw new Error(
+          result.failures.map(({ path, message }) => `${path}: ${message}`).join('; '),
+        )
+      removed += 1
     } catch (error) {
       log.warn('workspace preparation compensation deferred', {
         taskId: plan.id,
         error: error instanceof Error ? error.message : String(error),
       })
+      failure ??= maintenancePieceFailure(plan.id, error)
     }
   }
   // A partial cleanup must never fall through to generic rm: SC owns its
@@ -76,6 +84,7 @@ export async function runWorkspacePreparationGcPhase(
     scanned: receipt.scanned + plans.length,
     removed: receipt.removed + removed,
     skipped: receipt.skipped + plans.length - removed,
+    failure: failure ?? receipt.failure,
   }
 }
 

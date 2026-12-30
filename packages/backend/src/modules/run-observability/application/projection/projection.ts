@@ -21,6 +21,7 @@ import { createHintMerger, createMarkCommands } from './marks'
 import type {
   ObservationArchiveParticipant,
   ObservationDeletionParticipant,
+  ObservationFailureReport,
   ObservationProjectionParticipants,
 } from './participants'
 import type { ProjectionStore, UnitMark } from './ports'
@@ -40,7 +41,9 @@ export interface ObservationProjectionDeps {
   readonly isolation: 'read-committed' | 'exclusive'
   /** This instance, for claims. */
   readonly owner: string
-  readonly report: (error: unknown) => void
+  readonly report: ObservationFailureReport
+  /** RFC-747: where each background loop says how its rounds ended. */
+  readonly rounds: ProjectionJobsDeps['rounds']
   /** Design §10: the statistic jobs' frames, sent by the version poller. */
   readonly jobFrames?: ProjectionJobsDeps['jobFrames']
   /**
@@ -226,6 +229,7 @@ export function createObservationProjection(
     owner: deps.owner,
     budget,
     report: deps.report,
+    rounds: deps.rounds,
     ...(deps.jobFrames === undefined ? {} : { jobFrames: deps.jobFrames }),
   })
   wakeLoop = jobs.wake

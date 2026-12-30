@@ -7,7 +7,11 @@ import { createLogger } from '@/platform/logging/logger'
 import type { ClaimedMaintenanceRun, MaintenanceRunStore } from './maintenanceRunStorePort'
 import { MAINTENANCE_CATALOG_DIGEST } from './maintenanceCatalog'
 import { runMaintenanceJob } from './maintenanceJobRunner'
-import type { MaintenanceJobHandlers } from '@/platform/contracts/maintenanceJob'
+import type {
+  MaintenanceJobHandlers,
+  MaintenancePieceFailure,
+} from '@/platform/contracts/maintenanceJob'
+import { recordedFailure } from '@/platform/persistence/queryErrorCause'
 import { installMaintenanceWorkerErrorBoundary } from './maintenanceWorkerErrorBoundary'
 import { MAINTENANCE_PROTOCOL_VERSION, type MaintenanceWorkerEvent } from './maintenanceProtocol'
 import {
@@ -83,6 +87,11 @@ export function runMaintenanceWorker<Selection extends object>({
   let transactionTimings: TimingHistogram | null = null
   let sliceDiagnostics: MaintenanceSliceDiagnostics | null = null
   const maintenanceLog = createLogger('maintenanceWorker')
+  /**
+   * What a run that goes on in another slice could not do so far, by run id: only its last slice settles it. A Worker that
+   * restarts in between forgets it, and the next run meets the same piece again.
+   */
+  const earlierFailures = new Map<string, MaintenancePieceFailure>()
 
   interface TimingHistogram {
     count: number
@@ -364,13 +373,27 @@ export function runMaintenanceWorker<Selection extends object>({
           const finishedAt = Date.now()
           const counters = addCounters(parseCounters(claimed.row.countersJson), sliceCounters)
           const continuation = result.continuation
-          const outcome = continuation === undefined ? 'succeeded' : 'deferred'
+          const failure = earlierFailures.get(claimed.row.id) ?? result.failure
+          earlierFailures.delete(claimed.row.id)
+          let outcome: 'succeeded' | 'deferred' | 'failed' = 'succeeded'
+          let reason = {}
+          if (continuation !== undefined) {
+            outcome = 'deferred'
+            if (failure !== undefined) earlierFailures.set(claimed.row.id, failure)
+          } else if (failure !== undefined) {
+            outcome = 'failed'
+            reason = {
+              errorCode: failure.code,
+              errorMessage: `${failure.piece}: ${failure.message}`,
+            }
+          }
           const settlement = await settleWithBusyBackoff(currentStore, {
             runId: claimed.row.id,
             leaseToken,
             now: finishedAt,
             outcome,
             counters,
+            ...reason,
             ...(continuation === undefined
               ? {}
               : {
@@ -388,6 +411,7 @@ export function runMaintenanceWorker<Selection extends object>({
               counters: settlement.counters,
               delta: result.delta,
               finishedAt,
+              ...reason,
             })
           }
           if (continuation !== undefined) await delay(continuation.resumeAfterMs)
@@ -399,7 +423,6 @@ export function runMaintenanceWorker<Selection extends object>({
           statementTimings = null
           transactionTimings = null
           const finishedAt = Date.now()
-          const message = errorMessage(error)
           const retryable = retryableLedgerError(error)
           const busy = retryable !== undefined
           const backoff = Math.min(
@@ -407,12 +430,17 @@ export function runMaintenanceWorker<Selection extends object>({
             250 * 2 ** Math.min(8, Math.max(0, claimed.row.attempt)),
           )
           const outcome = busy ? 'deferred' : 'failed'
-          const errorCode =
-            retryable === 'sqlite-busy'
-              ? 'sqlite-busy'
-              : retryable === 'postgresql-transient'
-                ? 'postgresql-transient'
-                : 'job-failed'
+          const recorded = recordedFailure(error, 'job-failed')
+          const reason = { errorCode: retryable ?? recorded.code, errorMessage: recorded.message }
+          if (!busy) {
+            earlierFailures.delete(claimed.row.id)
+            // The record keeps the database's own reason; the statement it was raised by is only here.
+            maintenanceLog.warn('maintenance job threw', {
+              job,
+              runId: claimed.row.id,
+              error: errorMessage(error),
+            })
+          }
           const counters = addCounters(parseCounters(claimed.row.countersJson), {
             ...(retryable === 'sqlite-busy'
               ? { sqliteBusyDeferrals: 1 }
@@ -425,9 +453,8 @@ export function runMaintenanceWorker<Selection extends object>({
             leaseToken,
             now: finishedAt,
             outcome,
-            errorCode,
-            errorMessage: message,
             counters,
+            ...reason,
             ...(busy ? { nextAttemptAt: finishedAt + backoff } : {}),
           })
           if (settlement.settled) {
@@ -440,8 +467,7 @@ export function runMaintenanceWorker<Selection extends object>({
               counters: settlement.counters,
               delta: { kind: 'none' },
               finishedAt,
-              errorCode,
-              errorMessage: message,
+              ...reason,
             })
           }
         } finally {

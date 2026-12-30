@@ -37,6 +37,7 @@
 //     yet, although the read had just asked for it to be;
 //   - `stop` waited for the jobs in progress — minutes, with the database freeze behind it;
 //   - a failure of the failure write itself was an unhandled rejection.
+import { recordRounds, uncheckedRounds } from './helpers/jobOutcomes'
 import { createStatisticJobMarkFence } from '@/modules/run-observability/application/statistics/statisticJobs'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
@@ -165,6 +166,7 @@ function jobsOf(
   const clock = over.clock ?? handClock(FINISHED)
   const computed = over.computed ?? computations()
   const reported: unknown[] = []
+  const rounds = recordRounds()
   let next = 0
   const realStore = createStatisticJobStore(harness.db)
   const jobs = createStatisticJobs({
@@ -177,6 +179,7 @@ function jobsOf(
     newId: () => `${owner}-job-${String(++next).padStart(3, '0')}`,
     owner,
     report: (error) => void reported.push(error),
+    rounds,
     // The actual-spend step's waits, short enough for a test.
     actualWaitMs: 20,
   })
@@ -195,7 +198,17 @@ function jobsOf(
         timeoutMs: 15_000,
       },
     )
-  return { jobs, clock, computed, reported, startRunner, stateOf, until, owner }
+  return {
+    jobs,
+    clock,
+    computed,
+    reported,
+    rounds: rounds.reports,
+    startRunner,
+    stateOf,
+    until,
+    owner,
+  }
 }
 
 const recordOf = async (harness: ProviderHarness, jobId: string): Promise<StatisticJobRecord> => {
@@ -385,6 +398,8 @@ describeEachProvider('RFC-633 statistic jobs — the runner', (harness) => {
     expect((await world.jobs.get(ADMIN, notCovered.id))?.error).toBe('not-covered')
     expect(await world.jobs.get(ADMIN, broken.id)).toMatchObject({ error: 'failed', result: null })
     expect(world.reported).toHaveLength(2)
+    // RFC-747: a job that fails shows it itself; the runner that took it did its round.
+    expect(new Set(world.rounds)).toEqual(new Set(['ended']))
   }, 30_000)
 
   test('a job canceled while it runs is never overwritten by its runner', async () => {
@@ -660,6 +675,7 @@ describeEachProvider('RFC-633 statistic jobs — frames for the watchers', (harn
       newId: () => `uncovered-${Math.random()}`,
       owner: 'instance-a',
       report: () => {},
+      rounds: uncheckedRounds(),
     })
     await expect(uncoveredJobs.request(ADMIN, WINDOW)).rejects.toMatchObject({
       code: OBSERVATION_NOT_COVERED_CODE,

@@ -1,3 +1,4 @@
+import { uncheckedRounds } from './helpers/jobOutcomes'
 import { createForeignResourceGrantRows } from '@/modules/resource-catalog/composition/foreignResourceGrantRows'
 import { testReviewMutationQueue } from './helpers/reviewMutationQueue'
 import { createScheduledTasksRealtimeTopic } from '@/modules/integration/composition/scheduledTasks'
@@ -591,6 +592,7 @@ describeEachProvider('RFC-359 W7 —— Integration 组合根：端点 / 入口 
     const control = composeMrTerminalControl({
       db: asPostgresql(harness.db),
       taskTermination,
+      rounds: uncheckedRounds(),
     })
     try {
       const input = {

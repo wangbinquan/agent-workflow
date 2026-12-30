@@ -9,6 +9,7 @@
 // forever. Now: the pause gets what is left of the freeze's deadline (never less than its floor), outliving it fails
 // retryably naming the step it waits on, the failure reaches the caller first, and the recovery waits for every handle
 // that has not drained before restarting them (`recovering` meanwhile, business requests refused).
+import { uncheckedOutcomes, uncheckedSessionJobs } from './helpers/jobOutcomes'
 import { describe, expect, test } from 'bun:test'
 import { createApplicationWork } from '@/platform/background/applicationWork'
 import {
@@ -90,6 +91,7 @@ async function fixture(options: {
       openWebSocketAdmission: () => void events.push('ws:open'),
     },
     applicationWork: work.control,
+    jobOutcomes: uncheckedSessionJobs(),
     backgroundWriterFactories: [factory],
     ...(options.beforePause === undefined ? {} : { beforePause: options.beforePause }),
     shutdownIdentity: () => {},
@@ -311,6 +313,7 @@ describe('RFC-713 the model-run handles stop their tick on a provider switch', (
     const factory = createPollingDaemonRuntimeHandleFactory({
       id: 'model-run',
       intervalMs: 10_000,
+      outcomes: uncheckedOutcomes(),
       runImmediately: true,
       async run(_input, signal) {
         entered.resolve(signal)

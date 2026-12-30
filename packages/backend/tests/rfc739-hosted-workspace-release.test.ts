@@ -1,6 +1,7 @@
 // RFC-739 — what the hosted workspace parents follow of the running CrewStation release: a scratch owner's parent belongs to
 // one release, a durable owner's parent follows the task image the release declares. The assembly root hands the capability reads
 // over as they are; until then it decided both itself. A maintenance thread follows no release.
+import { uncheckedRounds } from './helpers/jobOutcomes'
 import { describe, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
@@ -202,7 +203,7 @@ describeEachProvider('RFC-739 the composed workspace owner', (harness) => {
         return new Set<string>()
       },
     }
-    await owner.lifecycleOwner(activity, { intervalMs: 1 }).run(stop.signal)
+    await owner.lifecycleOwner(activity, { intervalMs: 1 }).run(stop.signal, uncheckedRounds())
     return asked
   }
 

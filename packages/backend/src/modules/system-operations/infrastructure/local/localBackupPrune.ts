@@ -10,17 +10,10 @@ import { createLocalBackupOperations } from './localBackupOperations'
 export async function pruneLocalBackups(
   input: Parameters<LocalBackupMaintenance['prune']>[0],
 ): ReturnType<LocalBackupMaintenance['prune']> {
-  const result = await createLocalBackupOperations({ appHome: input.appHome }).prune({
+  return await createLocalBackupOperations({ appHome: input.appHome }).prune({
     count: input.retentionCount,
     days: input.retentionDays,
     maxTotalBytes: input.maxTotalBytes,
     protectedKeepCount: input.protectedKeepCount,
   })
-  return {
-    deleted: result.deleted,
-    kept: result.kept,
-    excluded: result.excluded,
-    checked: result.checked,
-    swept: result.swept,
-  }
 }

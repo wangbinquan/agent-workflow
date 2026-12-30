@@ -23,6 +23,13 @@ export interface WebhookDeliverySpoolEntry {
   readonly delivery: SpooledWebhookDelivery
 }
 
+/** An entry in `failed/`: nothing tries it again while it lies there. */
+export interface SetAsideWebhookDelivery {
+  readonly id: string
+  /** Which delivery it is; null when the file cannot be read as one. */
+  readonly delivery: Pick<SpooledWebhookDelivery, 'endpointId' | 'receivedAt'> | null
+}
+
 export interface WebhookDeliverySpool {
   /** Write one delivery durably (temporary file, fsync, rename, directory fsync) and return its id. */
   write(delivery: SpooledWebhookDelivery): Promise<string>
@@ -43,4 +50,9 @@ export interface WebhookDeliverySpool {
    * no longer replayed), so it stops holding back every later delivery. Quarantining an absent entry is not an error.
    */
   quarantine(id: string): Promise<void>
+  /**
+   * RFC-747: everything set aside and still there, in arrival order. An operator who moves a file one level up has it
+   * replayed again; one who deletes it is done with it.
+   */
+  setAside(): Promise<readonly SetAsideWebhookDelivery[]>
 }

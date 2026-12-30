@@ -1,3 +1,4 @@
+import { uncheckedRounds } from './helpers/jobOutcomes'
 import { taskFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -99,6 +100,7 @@ describe('RFC-341 human-gate continuation worker', () => {
             .where(eq(taskExecutionIntents.id, continuation.continuationRef))
         },
         now: () => NOW,
+        rounds: uncheckedRounds(),
       })
       expect(worker.definition.kind).toBe('long-running')
       expect(worker.definition.owner).toBe('collaboration')
@@ -143,6 +145,7 @@ describe('RFC-341 human-gate continuation worker', () => {
       },
       reconcileMs: 60_000,
       now: () => NOW,
+      rounds: uncheckedRounds(),
     })
     const running = startManagedWorkerDefinition(worker.definition, 'rfc341-test')
     await initialScan
@@ -175,6 +178,7 @@ describe('RFC-341 human-gate continuation worker', () => {
       },
       reconcileMs: 60_000,
       now: () => NOW,
+      rounds: uncheckedRounds(),
     })
     const running = startManagedWorkerDefinition(worker.definition, 'rfc341-test')
     await entered
@@ -197,6 +201,7 @@ test('artifact recovery completes before continuation discovery and does not run
   const calls: string[] = []
   const worker = createHumanGateContinuationWorkerDefinition({
     now: () => now,
+    rounds: uncheckedRounds(),
     artifacts: {
       async runOnce() {
         calls.push('artifacts')

@@ -20,11 +20,13 @@ import {
   createCommittedEventDispatcherWorkerDefinition,
   startManagedWorkerDefinition,
 } from '@/platform/events/committed/workerDefinitions'
+import type { JobOutcomeReporter } from '@/platform/background/jobOutcomes'
 import { configureLogger } from '@/platform/logging/logger'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import { createPostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
 import type { ProviderApplicationBinding } from './eachProvider'
+import { uncheckedRounds } from './jobOutcomes'
 import { taskExecutionParticipants } from './taskExecutionParticipantBindings'
 
 export type SharedDatabase = Readonly<
@@ -83,7 +85,11 @@ export type FirstLife = Readonly<{
 /** Starts the worker. `closed` lists what the gates it closed were closed for, in order; `cycles` counts the rounds begun. */
 export function startWorkerLife(
   db: PersistenceDb,
-  input: FirstLife & { readonly generation: string; readonly now?: () => number },
+  input: FirstLife & {
+    readonly generation: string
+    readonly now?: () => number
+    readonly rounds?: JobOutcomeReporter
+  },
 ) {
   const persistence = createCommittedEventDeliveryPersistence(db)
   const sweep = createHumanGateTerminalSweepCommand(db, taskExecutionParticipants)
@@ -127,6 +133,7 @@ export function startWorkerLife(
         return await dispatcher.drain(limit)
       },
     },
+    rounds: input.rounds ?? uncheckedRounds(),
     reconcileMs: 20,
   })
   const running = startManagedWorkerDefinition(worker.definition, input.generation)

@@ -1,3 +1,4 @@
+import { uncheckedOutcomes } from './helpers/jobOutcomes'
 import { describe, expect, test } from 'bun:test'
 
 import {
@@ -107,6 +108,7 @@ describe('RFC-349 daemon provider runtime handle adapters', () => {
     const factory = createPollingDaemonRuntimeHandleFactory({
       id: 'event-center',
       intervalMs: 60_000,
+      outcomes: uncheckedOutcomes(),
       runImmediately: true,
       async run(input) {
         receivedLifecycle.push(input)
@@ -137,6 +139,7 @@ describe('RFC-349 daemon provider runtime handle adapters', () => {
     const factory = createPollingDaemonRuntimeHandleFactory({
       id: 'digital-employee',
       intervalMs: 60_000,
+      outcomes: uncheckedOutcomes(),
       runImmediately: true,
       async run() {
         ticks += 1

@@ -3,6 +3,7 @@ import { sql, eq } from 'drizzle-orm'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 // RFC-370: selected storage owners must drive the real package apply and recovery,
 // while AW retains durable journal, database publication and replay semantics.
+// RFC-747: a recovery run names the first record it left behind, and why.
 import { createAtomicApplyRecovery } from '@/platform/atomic-apply/convergence'
 import { insertOne } from '@/platform/persistence/singleInsert'
 
@@ -545,6 +546,11 @@ describeEachProvider('RFC-370 selected resource package artifacts', (harness) =>
     ).toEqual({
       failed: 0,
       rolledForward: 0,
+      failure: {
+        piece: expect.stringMatching(/^resource-package (committed|stale)$/),
+        code: 'job-failed',
+        message: 'storage offline',
+      },
     })
     failing = false
     const pending = createAtomicApplyRecovery([maintenance.scene])

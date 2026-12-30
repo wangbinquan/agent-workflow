@@ -1,3 +1,9 @@
+import {
+  noTaskFails,
+  recordRounds,
+  uncheckedOutcomes,
+  uncheckedRounds,
+} from './helpers/jobOutcomes'
 import { openReadonlySqliteDatabase } from '@/platform/persistence/sqlite/readonlySqliteDatabase'
 import { testTaskCommandContext } from './helpers/taskCommandContext'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -286,10 +292,12 @@ describeEachProvider('RFC-333 pending human-gate continuation recovery', (harnes
     const calls: PendingHumanGateContinuation[] = []
 
     const failures: Array<PendingHumanGateContinuation & { error: unknown }> = []
+    const rounds = recordRounds()
     const worker = createHumanGateContinuationWorkerDefinition({
       listPending: () =>
         new DrizzleTaskExecutionIntentPersistence(db).listPendingGateContinuations(),
       onError: (failure) => failures.push(failure),
+      rounds,
       drive: async (continuation) => {
         calls.push(continuation)
         if (continuation.continuationRef === 'intent-gate-b') {
@@ -310,6 +318,8 @@ describeEachProvider('RFC-333 pending human-gate continuation recovery', (harnes
         error: new Error('wake-b-failed'),
       },
     ])
+    // RFC-747: the round ends all the same; only the task that could not go on is named.
+    expect(rounds.reports).toEqual(['task-gate-b failed: wake-b-failed', 'ended'])
     expect(await db.select().from(taskExecutionIntents)).toEqual(before)
   })
 })
@@ -434,6 +444,7 @@ async function handoff(db: PersistenceDb, readCommitted: () => Promise<string[]>
     const driven: PendingHumanGateContinuation[] = []
     const worker = createHumanGateContinuationWorkerDefinition({
       listPending: () => workerStore.listPendingGateContinuations(),
+      rounds: uncheckedRounds(),
       async drive(command) {
         driven.push(command)
       },
@@ -512,6 +523,12 @@ describeEachProvider('RFC-708 online room handoff', (harness) => {
     expect(await roomWake.isPending(ref)).toBe(true)
     expect(await intents.listPendingGateContinuations()).toEqual([])
     const calls: PendingHumanGateContinuation[] = []
+    // RFC-747: what a round says about the tasks it could not carry on, and which ones it left for later.
+    const failed: string[] = []
+    const taskFailed = (id: string, error: unknown) => {
+      expect(id).toBe(ref.taskId)
+      failed.push(error instanceof Error ? error.message : String(error))
+    }
     let now = 0
     const driver = createRoomContinuation({
       now: () => now,
@@ -527,20 +544,28 @@ describeEachProvider('RFC-708 online room handoff', (harness) => {
     await driver.driveAfterCommit(ref)
     await driver.driveAfterCommit(ref)
     now = 999
-    await driver.reconcile(roomWake)
+    expect(await driver.reconcile(roomWake, taskFailed)).toEqual({ open: [ref.taskId] })
     expect(calls).toHaveLength(1)
+    expect(failed).toEqual([])
     now = 1000
-    await driver.reconcile({
-      ...roomWake,
-      async isPending() {
-        throw new Error('read unavailable')
+    const unreadable = await driver.reconcile(
+      {
+        ...roomWake,
+        async isPending() {
+          throw new Error('read unavailable')
+        },
       },
-    })
+      taskFailed,
+    )
+    expect(unreadable).toEqual({ open: [] })
+    expect(failed.splice(0)).toEqual(['read unavailable'])
     for (let i = 0; i < 3; i++) {
       now += 1000
-      await driver.reconcile(roomWake)
+      await driver.reconcile(roomWake, taskFailed)
       expect(await roomWake.isPending(ref)).toBe(true)
     }
+    // Only the second retry threw. The other two found the driver busy and came back without a word: no failure.
+    expect(failed.splice(0)).toEqual(['driver unavailable'])
     expect(calls).toEqual(
       Array.from({ length: 4 }, () => ({
         taskId: ref.taskId,
@@ -548,15 +573,19 @@ describeEachProvider('RFC-708 online room handoff', (harness) => {
       })),
     )
     now += 1000
-    await driver.reconcile({
-      ...roomWake,
-      async interruptPending() {
-        throw new Error('write unavailable')
+    await driver.reconcile(
+      {
+        ...roomWake,
+        async interruptPending() {
+          throw new Error('write unavailable')
+        },
       },
-    })
+      taskFailed,
+    )
     expect(await roomWake.isPending(ref)).toBe(true)
+    expect(failed.splice(0)).toEqual(['write unavailable'])
     now += 1000
-    await driver.reconcile(roomWake)
+    await driver.reconcile(roomWake, taskFailed)
     expect(await task()).toMatchObject({
       status: 'interrupted',
       errorSummary: 'room-wake-exhausted',
@@ -584,7 +613,8 @@ describeEachProvider('RFC-708 online room handoff', (harness) => {
     expect(successor.intentId).not.toBe(ref.intentId)
     expect(await roomWake.isPending(successor)).toBe(true)
     expect(await roomWake.interruptPending(ref)).toBe(false)
-    await driver.reconcile(roomWake)
+    expect(await driver.reconcile(roomWake, taskFailed)).toEqual({ open: [] })
+    expect(failed).toEqual([])
     expect(calls).toHaveLength(4)
     expect(await roomWake.isPending(successor)).toBe(true)
   }, 30_000)
@@ -616,7 +646,7 @@ describeEachProvider('RFC-708 online room handoff', (harness) => {
     })
     await driver.driveAfterCommit(ref)
     expect(await read()).toMatchObject({ state: 'claimed' })
-    for (now = 1_000; now <= 6_000; now += 1_000) await driver.reconcile(roomWake)
+    for (now = 1_000; now <= 6_000; now += 1_000) await driver.reconcile(roomWake, noTaskFails)
     expect(calls).toBe(1)
     expect(await roomWake.isPending(ref)).toBe(false)
     expect((await readTaskFixtures(db, { id: ref.taskId }))[0]?.status).toBe('pending')
@@ -654,10 +684,10 @@ describeEachProvider('RFC-708 online room handoff', (harness) => {
       b = application()
     await a.driver.driveAfterCommit(ref)
     now = 1000
-    await b.driver.reconcile(roomWake)
+    await b.driver.reconcile(roomWake, noTaskFails)
     expect(b.calls).toEqual([])
     await b.driver.driveAfterCommit(ref)
-    await a.driver.reconcile(roomWake)
+    await a.driver.reconcile(roomWake, noTaskFails)
     expect(a.calls).toEqual([ref.intentId, ref.intentId])
     expect(b.calls).toEqual([ref.intentId])
     expect(await roomWake.isPending(ref)).toBe(true)
@@ -685,10 +715,11 @@ describeEachProvider('RFC-708 online room handoff', (harness) => {
     const job = createPollingDaemonRuntimeHandleFactory({
       id: 'workgroup-room-continuation',
       intervalMs: 5,
+      outcomes: uncheckedOutcomes(),
       finishRoundBeforeStop: true,
       async run() {
         now += 1_000
-        await driver.reconcile(roomWake)
+        await driver.reconcile(roomWake, noTaskFails)
         ticks++
         if (ticks === 1) firstTick.resolve()
         if (ticks === 4) fourthTick.resolve()
@@ -775,6 +806,7 @@ describeEachProvider('RFC-707 AC-02 continuation owners', (harness) => {
     const driven: PendingHumanGateContinuation[] = []
     const worker = createHumanGateContinuationWorkerDefinition({
       listPending: () => store.listPendingGateContinuations(),
+      rounds: uncheckedRounds(),
       async drive(item) {
         driven.push(item)
       },
@@ -797,6 +829,7 @@ describeEachProvider('RFC-707 AC-02 continuation owners', (harness) => {
       const { intents, ownership, runtimeLifecycle } = persistence
       const worker = createHumanGateContinuationWorkerDefinition({
         listPending: () => intents.listPendingGateContinuations(),
+        rounds: uncheckedRounds(),
         onError({ taskId, continuationRef, error }) {
           // Any other error stays with its row, and the comparison below shows it.
           failed.push({ taskId, continuationRef, ...(error === unavailable ? {} : { error }) })

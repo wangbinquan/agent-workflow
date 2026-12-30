@@ -24,6 +24,15 @@ export interface RepositoryRemoteEffects {
   verify(url: string): Promise<RepositoryRemoteFacts>
 }
 
+/** RFC-747: where the automatic refresh says how each round ended, and which repositories it could not refresh. */
+export interface RepositoryRefreshRounds {
+  /** `open`: repositories that were not due, and that nobody has fetched since their last automatic refresh. */
+  ended(open: readonly string[]): void
+  failed(error: unknown): void
+  /** The repository by its address without credentials. */
+  pieceFailed(repository: string, error: unknown): void
+}
+
 export interface RepositoryRegistration {
   readonly cachedRepoId: string
   /** False when the URL was already registered. */

@@ -16,14 +16,18 @@ export function logsFailure(
   }
 }
 
-/** The same with the stack, for work whose failures leave no other trace of where they came from. */
+/**
+ * The same with the stack, for work whose failures leave no other trace of where they came from. One message serves several
+ * background jobs: the caller names the one the failure happened in.
+ */
 export function logsFailureWithStack(
   log: Pick<Logger, 'warn' | 'error'>,
   level: 'warn' | 'error',
   message: string,
-): (error: unknown) => void {
-  return (error) => {
+): (error: unknown, job?: string) => void {
+  return (error, job) => {
     log[level](message, {
+      ...(job === undefined ? {} : { job }),
       error: errorText(error),
       ...(error instanceof Error && error.stack !== undefined ? { stack: error.stack } : {}),
     })

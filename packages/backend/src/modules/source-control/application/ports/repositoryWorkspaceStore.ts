@@ -197,10 +197,15 @@ export interface RepositoryWorkspaceStore {
   listCachedRepoPage(query: CachedRepositoryPageQuery): Promise<CachedRepositoryPageRecords>
   /** Retire this database's cached facets and in-flight page reads — for every store on it (RFC-548). */
   invalidateCachedRepoFacets(): void
-  listDueCachedRepos(input: {
-    readonly dueBefore: number
+  /** The mirrors somebody fetched since `freshAfter`: the ones the automatic refresh keeps fresh. */
+  listCachedReposInUse(input: {
     readonly freshAfter: number
-  }): Promise<readonly Pick<CachedRepositoryRecord, 'id' | 'urlRedacted'>[]>
+  }): Promise<
+    readonly Pick<
+      CachedRepositoryRecord,
+      'id' | 'urlRedacted' | 'lastFetchedAt' | 'lastAutoRefreshAt'
+    >[]
+  >
   stampAutoRefreshed(ids: readonly string[], at: number): Promise<void>
   listKnownRepositoryPaths(): Promise<readonly string[]>
   groupsReferencingRepo(id: string): Promise<readonly { id: string; name: string }[]>

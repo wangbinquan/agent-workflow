@@ -32,9 +32,9 @@ import { settleBoth } from '@/platform/contracts/closing'
 import { createLogger } from '@/platform/logging/logger'
 import { logsFailure } from '@/platform/logging/logsFailure'
 
-import { DAEMON_SHUTDOWN_ABORT_REASON } from '@agent-workflow/shared'
+import { DAEMON_SHUTDOWN_ABORT_REASON, type FailingJobKey } from '@agent-workflow/shared'
 import type { createComposedApp } from '@/bootstrap/httpApplication'
-import { reconcileRunningFusions } from '@/modules/knowledge-evolution/composition/fusion'
+import { runFusionReconcileRound } from '@/modules/knowledge-evolution/composition/fusion'
 import { DAEMON_GENERATION } from '@/platform/execution/daemonGeneration'
 import { runTaskIdleTimeoutSweep } from '@/modules/task-execution/composition/taskIdleTimeout'
 import { startBatchImportGc } from '@/modules/source-control/composition'
@@ -92,7 +92,10 @@ import {
   createSignalledDaemonRuntimeHandleFactory,
   createStartedDaemonRuntimeHandleFactory,
   createStartStopDaemonRuntimeHandleFactory,
+  type PollingRound,
 } from '@/bootstrap/daemonProviderRuntimeHandles'
+import type { DaemonSessionJobOutcomes } from '@/bootstrap/daemonJobOutcomes'
+import { createSessionJobOutcomes, jobOutcomeReporter } from '@/platform/background/jobOutcomes'
 import { MAINTENANCE_WORKER_ENTRY } from '@/bootstrap/maintenanceWorkerEntries'
 import { startMaintenanceWorkerSupervisor } from '@/platform/background/maintenanceWorkerSupervisor'
 import { createHumanGateTerminalSweepCommand } from '@/modules/collaboration/composition'
@@ -112,6 +115,7 @@ interface DaemonProviderRuntimeComposition {
   readonly readyOnResume: boolean
   readonly shutdownIdentity: () => void | Promise<void>
   readonly closeProvider: () => void | Promise<void>
+  readonly jobOutcomes: DaemonSessionJobOutcomes
   /** RFC-714: the provider runtime's write fence (SQLite) and live-write horizon. */
   readonly writeFence: Pick<DatabaseWriteFence, 'engage' | 'release'>
   readonly liveWriteHorizon: Pick<LiveWriteHorizon, 'startServing' | 'onWindowClosed'>
@@ -129,18 +133,20 @@ const taskRoundLog = createLogger('task-execution.provider-background')
 
 /** RFC-737: a job of one periodic task round; the log line of a failed round keeps the name it had before. */
 function createTaskRoundFactory(job: {
-  readonly id: string
+  readonly id: FailingJobKey
   readonly intervalMs: number
+  readonly outcomes: DaemonSessionJobOutcomes
   readonly round: string
   readonly beforeStart?: () => void
-  readonly run: () => Promise<void>
+  readonly run: (taskFailed: (taskId: string, error: unknown) => void) => Promise<PollingRound>
 }): DaemonProviderRuntimeHandleFactory {
   return createPollingDaemonRuntimeHandleFactory({
     id: job.id,
     intervalMs: job.intervalMs,
+    outcomes: job.outcomes,
     finishRoundBeforeStop: true,
     ...(job.beforeStart === undefined ? {} : { beforeStart: job.beforeStart }),
-    run: () => job.run(),
+    run: (_lifecycle, _signal, taskFailed) => job.run(taskFailed),
     onError: logsFailure(taskRoundLog, 'warn', `${job.round} tick failed`),
   })
 }
@@ -171,6 +177,7 @@ async function _createComposedDaemonProviderRuntimeSession(
     closeProvider: input.closeProvider,
     writeFence: input.writeFence,
     liveWriteHorizon: input.liveWriteHorizon,
+    jobOutcomes: input.jobOutcomes,
   })
 }
 
@@ -190,6 +197,8 @@ export async function composeDaemonSession(
   // window (the maintenance service and the provider-switch controller follow it).
   await input.provider.primeRollbackWindow()
   const liveWriteHorizon = input.provider.liveWriteHorizon
+  // RFC-747: what this session's jobs report while it runs; the counts are the daemon's and outlive it.
+  const jobOutcomes = createSessionJobOutcomes(input.jobOutcomes)
   const activeDbPath = selectedSqlitePath(input.provider, Paths.db)
   input.log.info('db ready', {
     provider: input.provider.provider,
@@ -247,6 +256,7 @@ export async function composeDaemonSession(
       databaseMigration,
       dbVersion: input.dbVersion,
       maintenanceStatus: () => maintenanceService.status(),
+      jobOutcomes,
     },
     { kind: 'daemon' },
   )
@@ -296,6 +306,7 @@ export async function composeDaemonSession(
     onIntentQueued(sessionIds) {
       intentQueuedResumption.enqueue(sessionIds)
     },
+    jobOutcomes,
     // RFC-714: no maintenance while a moved-in generation's rollback window is open.
     rollbackWindow: liveWriteHorizon,
   })
@@ -330,18 +341,21 @@ export async function composeDaemonSession(
   const taskAutoRepairFactory = createTaskRoundFactory({
     id: 'task-auto-repair',
     intervalMs: DAEMON_CADENCE.autoRepair,
+    outcomes: jobOutcomes,
     round: 'auto-repair',
     run: taskRounds.autoRepair,
   })
   const taskHeartbeatKillFactory = createTaskRoundFactory({
     id: 'task-heartbeat-kill',
     intervalMs: DAEMON_CADENCE.autoKill,
+    outcomes: jobOutcomes,
     round: 'heartbeat-kill',
     run: taskRounds.heartbeatKill,
   })
   const taskOrphanReconcileFactory = createTaskRoundFactory({
     id: 'task-orphan-reconcile',
     intervalMs: DAEMON_CADENCE.orphanReconcileSupervisory,
+    outcomes: jobOutcomes,
     round: 'orphan-reconcile',
     beforeStart: taskRounds.startReconcilePeriod,
     run: taskRounds.orphanReconcile,
@@ -349,6 +363,7 @@ export async function composeDaemonSession(
   const scheduledTasksFactory = createTaskRoundFactory({
     id: 'scheduled-tasks',
     intervalMs: DAEMON_CADENCE.scheduledTasks,
+    outcomes: jobOutcomes,
     round: 'scheduled-task',
     run: createScheduledTaskRound({
       operations: runtime.scheduledTasks.operations,
@@ -360,10 +375,12 @@ export async function composeDaemonSession(
   const roomContinuationFactory = createTaskRoundFactory({
     id: 'workgroup-room-continuation',
     intervalMs: DAEMON_CADENCE.workgroupRoomContinuation,
+    outcomes: jobOutcomes,
     round: 'room-continuation',
-    run: () =>
+    run: (taskFailed) =>
       runtime.taskExecutionModules.roomContinuation.reconcile(
         runtime.taskExecutionModules.persistence.roomWake,
+        taskFailed,
       ),
   })
   // Only a hosted deployment has a platform that asks for tasks to be recovered.
@@ -375,6 +392,7 @@ export async function composeDaemonSession(
           createTaskRoundFactory({
             id: 'hosted-recovery-requests',
             intervalMs: DAEMON_CADENCE.hostedRecoveryRequests,
+            outcomes: jobOutcomes,
             round: 'hosted-recovery',
             run: recoveryRequests.tick,
           }),
@@ -386,6 +404,7 @@ export async function composeDaemonSession(
     artifacts: input.humanGateArtifactRecovery,
     listPending: () => taskExecutionIntents.listPendingGateContinuations(),
     drive: runtime.driveHumanGateContinuation,
+    rounds: jobOutcomeReporter(jobOutcomes, 'human-gate-continuation'),
     onError: ({ taskId, continuationRef, error }) =>
       logsFailure(input.log, 'warn', 'pending human-gate continuation drive failed', {
         taskId,
@@ -481,6 +500,7 @@ export async function composeDaemonSession(
   })
   const committedEventWorker = createCommittedEventDispatcherWorkerDefinition({
     dispatcher: committedEventDispatcher,
+    rounds: jobOutcomeReporter(jobOutcomes, 'committed-event-dispatcher'),
   })
   const committedEventRuntimeFactory = createManagedWorkerRuntimeHandleFactory({
     id: 'committed-event-dispatcher',
@@ -515,6 +535,7 @@ export async function composeDaemonSession(
   const memoryDistillRuntimeFactory = createPollingDaemonRuntimeHandleFactory({
     id: 'memory-distill',
     intervalMs: 1_000,
+    outcomes: jobOutcomes,
     // RFC-714: the jobs a previous holder left `running` go back to `pending` when this session starts (it moved here
     // from a close participant: a frozen source's close must write nothing). A repair the source recomputes: uncounted.
     beforeStart: () => runUncountedWrites(() => runtime.memory.distillWorker.recoverRunning()),
@@ -530,24 +551,28 @@ export async function composeDaemonSession(
   const digitalEmployeeRuntimeFactory = createPollingDaemonRuntimeHandleFactory({
     id: 'digital-employee-os',
     intervalMs: digitalEmployeeOsIntervalMs,
+    outcomes: jobOutcomes,
     runImmediately: true,
-    run: () =>
-      runDigitalEmployeeOsCycle({
+    async run() {
+      await runDigitalEmployeeOsCycle({
         runtime: runtime.digitalEmployee.runtime.worker,
         log: input.log,
-      }),
+      })
+    },
     onError: logsFailure(input.log, 'warn', 'digital employee OS cycle failed'),
   })
   const eventCenterRuntimeFactory = createPollingDaemonRuntimeHandleFactory({
     id: 'event-center',
     intervalMs: digitalEmployeeOsIntervalMs,
+    outcomes: jobOutcomes,
     runImmediately: true,
-    run: () =>
-      runEventCenterCycle({
+    async run() {
+      await runEventCenterCycle({
         worker: runtime.eventCenter.worker,
         sources: runtime.eventSources,
         log: input.log,
-      }),
+      })
+    },
     onError: logsFailure(input.log, 'warn', 'event center cycle failed'),
   })
   // RFC-712 (design §2.4): replay the host-level webhook spool through this application's ingress. Each pass runs
@@ -556,30 +581,39 @@ export async function composeDaemonSession(
   const webhookSpoolReplayRuntimeFactory = createPollingDaemonRuntimeHandleFactory({
     id: 'webhook-spool-replay',
     intervalMs: DAEMON_CADENCE.webhookSpoolReplay,
+    outcomes: jobOutcomes,
     runImmediately: true,
-    run: () => runWebhookSpoolReplayRound(runtime.webhookSpoolReplay, input.log),
+    run: (_lifecycle, _signal, deliveryFailed) =>
+      runWebhookSpoolReplayRound(runtime.webhookSpoolReplay, deliveryFailed, input.log),
     onError: logsFailure(input.log, 'warn', 'webhook spool replay failed'),
   })
   const fusionRuntimeFactory = createPollingDaemonRuntimeHandleFactory({
     id: 'fusion-reconcile',
     intervalMs: DAEMON_CADENCE.fusionReconcile,
-    run: () => reconcileRunningFusions({ operations: runtime.fusion }),
-    onError() {},
+    outcomes: jobOutcomes,
+    run: (_lifecycle, _signal, fusionFailed) =>
+      runFusionReconcileRound({ operations: runtime.fusion }, fusionFailed, input.log),
+    onError: logsFailure(input.log, 'warn', 'fusion reconciliation round failed'),
   })
   const limitsRuntimeFactory = createPollingDaemonRuntimeHandleFactory({
     id: 'resource-limits',
     intervalMs: DAEMON_CADENCE.resourceLimits,
-    run: () => enforceLimits(runtime.resourceLimits),
+    outcomes: jobOutcomes,
+    async run(_lifecycle, _signal, taskFailed) {
+      await enforceLimits(runtime.resourceLimits, taskFailed)
+    },
     onError: logsFailure(input.log, 'error', 'resource limit enforcement failed'),
   })
   // RFC-350: inactivity reaping remains disabled by default for both providers.
   const idleTimeoutRuntimeFactory = createPollingDaemonRuntimeHandleFactory({
     id: 'task-idle-timeout',
     intervalMs: DAEMON_CADENCE.taskIdleTimeout,
-    async run() {
+    outcomes: jobOutcomes,
+    async run(_lifecycle, _signal, taskFailed) {
       await runTaskIdleTimeoutSweep(
         runtime.taskIdleTimeout,
         (await input.configuration.read()).taskIdleTimeout,
+        taskFailed,
       )
     },
     onError: logsFailure(input.log, 'error', 'task idle-timeout sweep failed'),
@@ -592,6 +626,8 @@ export async function composeDaemonSession(
         // RFC-426: the deployment's backup choice is already the system operations module's coordinator.
         createScheduledBackup: application.core.systemOperations.scheduledBackup,
         intervalMs: (await input.configuration.read()).backupIntervalMs,
+        outcomes: jobOutcomeReporter(jobOutcomes, 'scheduled-backup'),
+        recordedFailures: application.core.systemOperations.scheduledBackupFailures,
         // RFC-716: retention is the maintenance job's (boot + hourly, whatever the interval); a settled backup wakes it.
         onBackupSettled: () => maintenanceService.runSoon('backupPrune'),
       }),
@@ -605,6 +641,7 @@ export async function composeDaemonSession(
       const ticker = await input.repositoryMirrorRefresh({
         store: application.core.repositoryWorkspaceStore,
         configuration: input.configuration,
+        rounds: jobOutcomeReporter(jobOutcomes, 'submodule-refresh'),
         appHome: Paths.root,
         secretBox: input.secretBox,
       })
@@ -638,6 +675,7 @@ export async function composeDaemonSession(
   const reviewExperimentRuntimeFactory = createPollingDaemonRuntimeHandleFactory({
     id: 'review-experiments',
     intervalMs: DAEMON_CADENCE.reviewExperiments,
+    outcomes: jobOutcomes,
     run: () =>
       settleBoth(
         () => runtime.reviewChecks.tick(),
@@ -648,6 +686,7 @@ export async function composeDaemonSession(
   const processInsightRuntimeFactory = createPollingDaemonRuntimeHandleFactory({
     id: 'process-insight',
     intervalMs: DAEMON_CADENCE.processInsight,
+    outcomes: jobOutcomes,
     // RFC-714: a start-up repair the source recomputes — uncounted.
     beforeStart: () => runUncountedWrites(() => runtime.processInsights.repairInterrupted()),
     // RFC-713: a provider switch's pause aborts the analysis's model run; it stays `running` for `repairInterrupted()`.
@@ -710,6 +749,7 @@ export async function composeDaemonSession(
   const developmentWakeRuntimeFactory = createPollingDaemonRuntimeHandleFactory({
     id: 'development-wake',
     intervalMs: DAEMON_CADENCE.developmentWakeSweep,
+    outcomes: jobOutcomes,
     beforeStart: missionWakeRounds.startPeriod,
     run: missionWakeRounds.run,
     onError: logsFailure(input.log, 'warn', 'development mission wake sweep failed'),
@@ -804,7 +844,7 @@ export async function composeDaemonSession(
     },
     profileJobs: [
       ...input.hostedBackgroundOwners.map((owner) =>
-        createSignalledDaemonRuntimeHandleFactory(owner, DAEMON_SHUTDOWN_ABORT_REASON),
+        createSignalledDaemonRuntimeHandleFactory(owner, DAEMON_SHUTDOWN_ABORT_REASON, jobOutcomes),
       ),
       ...recoveryRequestsFactories,
     ],
@@ -826,6 +866,7 @@ export async function composeDaemonSession(
     closeProvider: () => input.provider.close(),
     writeFence: input.provider.writeFence,
     liveWriteHorizon,
+    jobOutcomes,
   })
   return Object.freeze({ application, session })
 }

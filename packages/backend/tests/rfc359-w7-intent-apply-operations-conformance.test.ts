@@ -36,8 +36,11 @@
 //
 // 资源会话在两侧都是**注入的接口**，所以这里用替身驱动真实管线：测的是 intent 的编排，
 // 不是 resource-catalog 的六条提交臂。
+//
+// RFC-747：前滚交回没做完的各件的错误（空 = 做完了），不再是 true / false；收敛的结果带上第一条没恢复成的记录与原因。
 
 import { createAtomicApplyRecovery } from '@/platform/atomic-apply/convergence'
+import type { AtomicApplyConvergenceReceipt } from '@/platform/contracts/atomicApply'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import { createIntentApplyRecoveryScene } from '@/modules/intent/infrastructure/intentApplyRecovery'
@@ -221,7 +224,7 @@ function emptyCalls(): ResourceCalls {
 
 interface ArtifactStub {
   compensate(artifact: unknown): Promise<void>
-  rollForward(artifacts: readonly unknown[], log: Logger): Promise<boolean>
+  rollForward(artifacts: readonly unknown[], log: Logger): Promise<readonly unknown[]>
 }
 
 interface ApplyHarnessOptions {
@@ -230,7 +233,7 @@ interface ApplyHarnessOptions {
   readonly faults?: ApplyIntentFaults
   /** 工件生命周期替身；缺省是「补偿成功 / 前滚完成」。 */
   readonly compensate?: (artifact: unknown) => Promise<void>
-  readonly rollForward?: (artifacts: readonly unknown[]) => Promise<boolean>
+  readonly rollForward?: (artifacts: readonly unknown[]) => Promise<readonly unknown[]>
 }
 
 interface ApplyPort {
@@ -238,7 +241,7 @@ interface ApplyPort {
   converge(
     log: Logger,
     options?: { readonly activeJournalIds?: readonly string[] },
-  ): Promise<{ failed: number; rolledForward: number }>
+  ): Promise<AtomicApplyConvergenceReceipt>
   readonly calls: ResourceCalls
 }
 
@@ -247,7 +250,7 @@ function applyPortFor(harness: ProviderHarness, options: ApplyHarnessOptions = {
   const calls = emptyCalls()
   const artifacts: ArtifactStub = {
     compensate: options.compensate ?? (async () => {}),
-    rollForward: options.rollForward ?? (async () => true),
+    rollForward: options.rollForward ?? (async () => []),
   }
   const preflight = async () => {
     calls.preflight += 1
@@ -627,7 +630,7 @@ describeEachProvider('RFC-359 W7 Intent apply 编排 · 共同子集', (harness)
 
   test('收敛：committed 前滚成功 ⇒ 计数并清掉旧的 retryable 说明', async () => {
     const fixture = await seedSession(harness, 'w7-converge-forward')
-    const port = applyPortFor(harness, { rollForward: async () => true })
+    const port = applyPortFor(harness, { rollForward: async () => [] })
     const committed = await seedJournal(harness, fixture, {
       state: 'committed',
       preparedArtifactsJson: intentApplyArtifactCodecs.encode([AGENT_ARTIFACT]),
@@ -642,13 +645,23 @@ describeEachProvider('RFC-359 W7 Intent apply 编排 · 共同子集', (harness)
 
   test('收敛：committed 前滚未完成 ⇒ 行留 committed，写回 retryable 说明', async () => {
     const fixture = await seedSession(harness, 'w7-converge-incomplete')
-    const port = applyPortFor(harness, { rollForward: async () => false })
+    const port = applyPortFor(harness, {
+      rollForward: async () => [new Error('the published folder is gone'), new Error('later')],
+    })
     const committed = await seedJournal(harness, fixture, {
       state: 'committed',
       preparedArtifactsJson: intentApplyArtifactCodecs.encode([AGENT_ARTIFACT]),
     })
 
-    expect(await port.converge(recordingLog().log)).toEqual({ failed: 0, rolledForward: 0 })
+    expect(await port.converge(recordingLog().log)).toEqual({
+      failed: 0,
+      rolledForward: 0,
+      failure: {
+        piece: `intent ${committed}`,
+        code: 'job-failed',
+        message: 'the published folder is gone',
+      },
+    })
     const row = await journalRow(harness, committed)
     expect(row?.state).toBe('committed')
     expect(row?.error).toBe(
@@ -666,7 +679,7 @@ describeEachProvider('RFC-359 W7 Intent apply 编排 · 共同子集', (harness)
     const fixture = await seedSession(harness, 'w7-post-commit')
     const port = applyPortFor(harness, {
       artifact: AGENT_ARTIFACT,
-      rollForward: async () => false,
+      rollForward: async () => [new Error('the published folder is gone')],
     })
 
     const receipt = await port.apply(command(fixture))
@@ -686,7 +699,15 @@ describeEachProvider('RFC-359 W7 Intent apply 编排 · 共同子集', (harness)
     })
 
     const recorder = recordingLog()
-    expect(await port.converge(recorder.log)).toEqual({ failed: 0, rolledForward: 0 })
+    expect(await port.converge(recorder.log)).toEqual({
+      failed: 0,
+      rolledForward: 0,
+      failure: {
+        piece: `intent ${corrupt}`,
+        code: 'IntentApplyArtifactDecodeError',
+        message: 'intent apply journal artifacts are not valid JSON',
+      },
+    })
     expect(recorder.warnings()).toContain('intent-journal-artifact-corrupt')
     const row = await journalRow(harness, corrupt)
     expect(row?.state).toBe('prepared')

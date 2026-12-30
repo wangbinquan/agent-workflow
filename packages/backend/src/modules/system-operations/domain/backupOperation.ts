@@ -522,6 +522,38 @@ export function reusableSafetyCopy(
   )
 }
 
+/** The backups that failed since the last one that was made, as the records tell it. */
+export interface RecordedBackupFailures {
+  readonly failures: number
+  readonly firstFailedAt: number
+  readonly lastFailedAt: number
+  /** Why the last one failed; `null` when its record does not say. */
+  readonly reason: { readonly code: string; readonly message: string } | null
+}
+
+/** `madeAt`: when each backup that was made had been started; `null`: none failed since the newest of them. */
+export function failuresSinceLastBackup(
+  madeAt: readonly number[],
+  failed: readonly {
+    readonly startedAt: number
+    readonly endedAt: number
+    readonly error: { readonly code: string; readonly message: string } | null
+  }[],
+): RecordedBackupFailures | null {
+  const lastMadeAt = Math.max(-1, ...madeAt)
+  const since = failed
+    .filter((attempt) => attempt.startedAt > lastMadeAt)
+    .sort((a, b) => a.endedAt - b.endedAt)
+  const last = since.at(-1)
+  if (last === undefined) return null
+  return {
+    failures: since.length,
+    firstFailedAt: since[0]!.endedAt,
+    lastFailedAt: last.endedAt,
+    reason: last.error,
+  }
+}
+
 /** Attempt record ids beyond the newest `keep` (ids are time-ordered). */
 export function attemptRecordsToDrop(
   ids: readonly string[],

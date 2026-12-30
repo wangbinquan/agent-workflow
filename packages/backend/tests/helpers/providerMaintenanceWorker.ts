@@ -13,6 +13,8 @@ export interface ProviderMaintenanceWorkerDatabase {
   readonly db: PersistenceDb
   readonly databaseInit: MaintenanceWorkerDatabaseInit
   readonly workerFactory?: MaintenanceWorkerSupervisorOptions['workerFactory']
+  /** Fixture DDL on the database the Worker works with. */
+  executeFixtureDdl(statement: string): Promise<void>
   dispose(): Promise<void>
 }
 
@@ -41,6 +43,7 @@ export function openProviderMaintenanceWorkerDatabase(
           { env },
         )
       },
+      executeFixtureDdl: harness.executeFixtureDdl,
       async dispose() {},
     })
   }
@@ -63,8 +66,11 @@ export function openProviderMaintenanceWorkerDatabase(
         busyTimeoutMs: 50,
       }),
     }),
+    async executeFixtureDdl(statement: string) {
+      db.$client.exec(statement)
+    },
     async dispose() {
-      ;(db as unknown as { $client: { close(): void } }).$client.close()
+      db.$client.close()
     },
   })
 }

@@ -15,6 +15,7 @@
 // 任何 refactor 一旦让下面任一条变红，说明「没有进程 ⇒ 已经死了」这个只对
 // agent 成立的前提又被悄悄推广到了容器行上。
 
+import { noTaskFails } from './helpers/jobOutcomes'
 import {
   nodeRunFixture,
   patchTaskFixture,
@@ -403,6 +404,7 @@ describeEachProvider('RFC-230 — reconcileDeadRunningRuns 对 wrapper 行的处
     })
     const res = await reconcileDeadRunningRuns({
       operations: taskRecoveryOperations(db),
+      taskFailed: noTaskFails,
       graceMs: 1000,
       now: NOW,
       probeProcessAlive: ALIVE,
@@ -423,6 +425,7 @@ describeEachProvider('RFC-230 — reconcileDeadRunningRuns 对 wrapper 行的处
     await seedRun(db, taskId, { nodeId: 'a', containerRunId: wrapperId, status: 'done', pid: 777 })
     const res = await reconcileDeadRunningRuns({
       operations: taskRecoveryOperations(db),
+      taskFailed: noTaskFails,
       graceMs: 1000,
       now: NOW,
       probeProcessAlive: ALIVE,
@@ -442,6 +445,7 @@ describeEachProvider('RFC-230 — reconcileDeadRunningRuns 对 wrapper 行的处
     await seedRun(db, taskId, { nodeId: 'a', containerRunId: wrapperId, status: 'done', pid: 777 })
     const res = await reconcileDeadRunningRuns({
       operations: taskRecoveryOperations(db),
+      taskFailed: noTaskFails,
       graceMs: 1000,
       now: NOW,
       probeProcessAlive: DEAD,
@@ -466,6 +470,7 @@ describeEachProvider('RFC-230 — reconcileDeadRunningRuns 对 wrapper 行的处
     try {
       const guarded = await reconcileDeadRunningRuns({
         operations: taskRecoveryOperations(db),
+        taskFailed: noTaskFails,
         graceMs: 1000,
         now: NOW,
         probeProcessAlive: DEAD,
@@ -476,6 +481,7 @@ describeEachProvider('RFC-230 — reconcileDeadRunningRuns 对 wrapper 行的处
       activeTaskId = undefined
       const reaped = await reconcileDeadRunningRuns({
         operations: taskRecoveryOperations(db),
+        taskFailed: noTaskFails,
         graceMs: 1000,
         now: NOW,
         probeProcessAlive: DEAD,
@@ -496,6 +502,7 @@ describeEachProvider('RFC-230 — reconcileDeadRunningRuns 对 wrapper 行的处
     await seedRun(db, taskId, { nodeId: 'solo', status: 'pending' }) // 任务仍有活
     const res = await reconcileDeadRunningRuns({
       operations: taskRecoveryOperations(db),
+      taskFailed: noTaskFails,
       graceMs: 1000,
       now: NOW,
       probeProcessAlive: ALIVE,
@@ -514,13 +521,17 @@ describeEachProvider('RFC-230 — reconcileDeadRunningRuns 对 wrapper 行的处
     const taskId = await seedTask(db, gitWrapperDef())
     await patchTaskFixture(db, { id: taskId }, { workflowSnapshot: '{ not json' })
     await seedRun(db, taskId, { nodeId: 'w', status: 'running' })
+    const failed: string[] = []
     const res = await reconcileDeadRunningRuns({
       operations: taskRecoveryOperations(db),
+      taskFailed: (id, error) => void failed.push(`${id}: ${(error as Error).message}`),
       graceMs: 1000,
       now: NOW,
       probeProcessAlive: DEAD,
       taskHasDriver: () => false,
     })
     expect(res.reapedRuns).toHaveLength(0)
+    // RFC-747：不敢判的任务会一直显示“运行中”，所以要点名，不能只写一行日志。
+    expect(failed).toEqual([`${taskId}: the workflow snapshot of the task cannot be read`])
   })
 })

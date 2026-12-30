@@ -1,3 +1,4 @@
+import { uncheckedRounds } from './helpers/jobOutcomes'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { memoryRealtimeOf, testRealtimeTopics } from './helpers/realtimeTopics'
 // RFC-380: construction is passive, session identities are shared, and a replacement gets its own graph.
@@ -104,6 +105,7 @@ function graph(
   const observationModules = composeDaemonObservationModules({
     processFactChanges: NO_PROCESS_FACT_CHANGES,
     mcpRuntimeTestUpdates: realtime.mcpRuntimeTests,
+    mcpRuntimeTestRounds: uncheckedRounds(),
     db,
     appHome,
     configuration: configuration.queries,

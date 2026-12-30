@@ -1,4 +1,5 @@
 // RFC-395 II-pre：用户夹具改接生产 identity-access 运行时，保留原用例意图。
+// RFC-747：回答里多了守护进程自己数的“一直失败的后台作业”。哪些会在里面，见 rfc747-failing-jobs-api.test.ts。
 import { afterEach, expect, test } from 'bun:test'
 import { rmSync } from 'node:fs'
 
@@ -87,7 +88,11 @@ describeEachProviderHttpApplication(
         headers: { authorization: `Bearer ${token}` },
       })
       expect(response.status).toBe(200)
-      expect(MaintenanceStatusSchema.parse(await response.json())).toEqual({ ...status, database })
+      expect(MaintenanceStatusSchema.parse(await response.json())).toEqual({
+        ...status,
+        failingJobs: [],
+        database,
+      })
     })
 
     test('reports an explicit degraded fallback when an embedding omits the service', async () => {

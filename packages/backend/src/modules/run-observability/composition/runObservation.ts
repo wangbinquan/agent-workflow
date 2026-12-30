@@ -54,7 +54,10 @@ import { createSubjectActivity } from '../application/process/subjectActivity'
 import { createCallRecorder } from '../application/recordCalls'
 import type {
   ObservationArchiveParticipant,
+  ObservationFailureReport,
   ObservationJob,
+  ObservationJobId,
+  ObservationJobRounds,
   ObservationProjectionParticipants,
 } from '../application/projection/participants'
 import { createScopeCoverage } from '../application/projection/jobs'
@@ -162,7 +165,9 @@ export interface RunObservationInput {
   readonly writable: () => boolean
   readonly clock?: () => number
   /** RFC-633: errors of the projection's and the statistic jobs' background work. */
-  readonly report: (error: unknown) => void
+  readonly report: ObservationFailureReport
+  /** RFC-747: where each of its background loops says how its rounds ended. */
+  readonly rounds: (job: ObservationJobId) => ObservationJobRounds
   /**
    * RFC-633 D6, SQLite: the daemon's database file the statistics read Workers open read-only, and
    * the Workers' entry. Absent or null: the statistics are read in process (PostgreSQL ignores it).
@@ -338,7 +343,8 @@ export function composeRunObservation(input: RunObservationInput): RunObservatio
     clock,
     newId: ulid,
     owner,
-    report,
+    report: (error) => report(error, 'observation-statistic-jobs'),
+    rounds: input.rounds('observation-statistic-jobs'),
   })
   const summaryOrJob = createProjectedSummary({
     sources,
@@ -380,6 +386,7 @@ export function composeRunObservation(input: RunObservationInput): RunObservatio
     isolation,
     owner,
     report,
+    rounds: input.rounds,
     jobFrames: jobs.frames,
     work: input.work,
   })

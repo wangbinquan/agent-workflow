@@ -1,4 +1,5 @@
 // RFC-395 II-a A6 — 逐场景失败隔离与活动快照；真实 runner 接线见 rfc271-impl-gate-fixes。
+// RFC-747：收敛的结果多一项——第一条没恢复成的记录与原因；场景没做完就抛错，不再有「返回 false」这一种说法。
 import { expect, test } from 'bun:test'
 import { createAtomicApplyRecovery } from '@/platform/atomic-apply/convergence'
 import type { AtomicApplyRecoveryScene, AtomicApplyRow } from '@/platform/contracts/atomicApply'
@@ -24,7 +25,6 @@ function scene<Key extends string>(
     },
     errors: {
       abandoned: 'abandoned',
-      committedIncomplete: 'incomplete',
       retryable: () => 'retryable',
     },
     warn: (error) => {
@@ -79,11 +79,50 @@ test.each(['clock', 'list', 'note'] as const)(
     expect(await recovery.converge({ intent: [], 'resource-package': [] })).toEqual({
       failed: 1,
       rolledForward: failure === 'note' ? 1 : 0,
+      failure: {
+        piece: failure === 'note' ? 'intent bad' : 'intent',
+        code: 'job-failed',
+        message: failure === 'note' ? 'effect failed' : 'scene unavailable',
+      },
     })
     expect(packageRow.state).toBe('failed')
     expect(warnings).toContain(original)
   },
 )
+
+test('one record that cannot be recovered keeps nobody waiting, and the first of them is named', async () => {
+  const calls: string[] = [],
+    warnings: unknown[] = []
+  const rows = [row('good'), row('bad'), row('worse', 'committed'), row('last', 'committed')]
+  const selected = scene('intent', rows, calls, warnings)
+  const recovery = createAtomicApplyRecovery([
+    {
+      ...selected,
+      recover: async (entry, action) => {
+        if (entry.id === 'bad') throw new Error('the staged folder cannot be removed')
+        if (entry.id === 'worse') throw new Error('the published folder is gone')
+        return selected.recover(entry, action)
+      },
+    },
+  ])
+  expect(await recovery.converge({ intent: [] })).toEqual({
+    failed: 1,
+    rolledForward: 1,
+    failure: {
+      piece: 'intent bad',
+      code: 'job-failed',
+      message: 'the staged folder cannot be removed',
+    },
+  })
+  expect(calls).toEqual(['intent:good', 'intent:last'])
+  // Both stay as they were, for the next run.
+  expect(rows.map(({ state, error }) => [state, error])).toEqual([
+    ['failed', 'abandoned'],
+    ['prepared', 'retryable'],
+    ['committed', 'retryable'],
+    ['committed', null],
+  ])
+})
 
 test('missing or unknown registered activity keys fail before any recovery effect', async () => {
   const calls: string[] = [],

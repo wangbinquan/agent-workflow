@@ -1,6 +1,8 @@
 // RFC-399 B1: lock pre-move counters, deltas and continuation semantics for the job
 // handlers not dispatched by rfc338-maintenance-slices; invoke the real bootstrap handler table.
 // RFC-746 gave `worktreeGc` a sixth phase, so the fifth is no longer the last one: it continues now.
+// RFC-747: a handler also hands out the first piece its owner could not do; the counters did not change.
+import { hostedObjectReceipt } from './helpers/maintenanceRuns'
 import { expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -141,11 +143,12 @@ test('worktreeGc deletes no script environments when the job does not say how lo
 
 test('worktreeGc goes on deleting script environments in slices until one finds nothing', async () => {
   const commands = owners()
-  const found = [10, 3, 0]
+  const failure = { piece: '/home/script-envs/python/abc', code: 'job-failed', message: 'EBUSY' }
+  const found = [{ removed: 10 }, { removed: 3, failure }, { removed: 0, failure }]
   const limits: unknown[] = []
   commands.scriptEnvironments.runSlice = async (input) => {
     limits.push(input)
-    return { removed: found.shift()! }
+    return found.shift()!
   }
   const before = Date.now()
   const results: MaintenanceJobExecutionResult[] = []
@@ -166,8 +169,8 @@ test('worktreeGc goes on deleting script environments in slices until one finds 
   const continuation = { cursor: SCRIPT_ENVIRONMENTS, resumeAfterMs: 25 }
   expect(results).toEqual([
     { counters: { scriptEnvironmentsRemoved: 10 }, delta: none, continuation },
-    { counters: { scriptEnvironmentsRemoved: 3 }, delta: none, continuation },
-    { counters: { scriptEnvironmentsRemoved: 0 }, delta: none },
+    { counters: { scriptEnvironmentsRemoved: 3 }, delta: none, failure, continuation },
+    { counters: { scriptEnvironmentsRemoved: 0 }, delta: none, failure },
   ])
   expect(limits).toEqual(
     results.map(() => ({ ttlDays: 30, installTimeoutMs: 600_000, now: expect.any(Number) })),
@@ -325,16 +328,79 @@ test('hostedObjectRecovery preserves selected owner counters and absent-owner sk
     counters: { skipped: 1 },
     delta: none,
   })
+  const { failure, ...counters } = hostedObjectReceipt({ released: 4 })
+  expect(failure).toBeUndefined()
   expect(
     await run(
       {
         ...commands,
-        system: { ...commands.system, objectPublications: { run: async () => ({ released: 4 }) } },
+        system: {
+          ...commands.system,
+          objectPublications: { run: async () => hostedObjectReceipt({ released: 4 }) },
+        },
       },
       'hostedObjectRecovery',
       {},
     ),
-  ).toEqual({ counters: { released: 4 }, delta: none })
+  ).toEqual({ counters, delta: none })
+})
+
+// RFC-747: until then a job whose work was only partly done looked like one that had done everything. What the owner could
+// not do has to come through the handler, beside the counters and not among them (a counter is a number).
+test('the piece an owner could not do reaches the result, and the counters stay as they were', async () => {
+  const failure = { piece: 'what stayed', code: 'EACCES', message: 'permission denied' }
+  const commands = owners()
+  const phase = { scanned: 3, removed: 1, skipped: 2 }
+  commands.taskWorkspace.runGcPhase = async () => ({ ...phase, failure })
+  commands.workspace.runGcPhase = async () => ({ ...phase, failure })
+  commands.taskWorkspace.recover = async () => ({
+    completed: 1,
+    failed: 1,
+    skipped: 0,
+    healed: 0,
+    failure,
+  })
+  commands.taskArchive.runSweep = async () => ({ archived: [], skipped: 0, failure })
+  commands.intent.scratch.sweep = async () => ({ removed: 1, failure })
+  commands.intent.recovery.recover = async () => ({
+    queuedWorkingSets: 0,
+    orphanedTurns: 0,
+    queuedSessionIds: [],
+  })
+  commands.atomicApply.converge = async () => ({ failed: 1, rolledForward: 0, failure })
+  const hosted: MaintenanceOwnerCommands = {
+    ...commands,
+    pluginGenerationGc: {
+      command: { run: async () => ({ removedGenerationPaths: ['removed'], failure }) },
+      executionFence: async () => 'clear',
+    },
+    system: {
+      ...commands.system,
+      objectPublications: { run: async () => hostedObjectReceipt({ failures: 1, failure }) },
+    },
+  }
+  const archive = { enabled: true, retentionDays: 14, maxTreesPerSweep: 3 }
+  const gc = { worktreeAutoGc: { enabled: true }, activeTaskIds: [] }
+  for (const [job, payload, counters, cursor] of [
+    ['worktreeGc', gc, phase],
+    ['worktreeGc', gc, phase, { version: 1, phase: 'scratch' }],
+    [
+      'workspaceRecovery',
+      { activeTaskIds: [] },
+      { completed: 1, failed: 1, skipped: 0, healed: 0 },
+    ],
+    ['taskArchive', archive, { trees: 0, tasks: 0, skipped: 0 }],
+    ['intentScratchGc', { retentionHours: 48 }, { removed: 1 }],
+    [
+      'intentRecovery',
+      {},
+      // `failed` counts the records that were undone and settled, not the one that is left.
+      { failed: 1, rolledForward: 0, queuedWorkingSets: 0, orphanedTurns: 0 },
+    ],
+    ['pluginGenerationGc', {}, { removed: 1 }],
+    ['hostedObjectRecovery', {}, hostedObjectReceipt({ failures: 1 })],
+  ] as const)
+    expect(await run(hosted, job, payload, cursor)).toMatchObject({ counters, failure })
 })
 
 test('intentScratchGc keeps retention hours and removed count', async () => {

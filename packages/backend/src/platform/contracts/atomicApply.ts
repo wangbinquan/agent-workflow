@@ -1,4 +1,6 @@
 // RFC-395 II-a A6 — 场景拥有表和幂等域，机制只读写这个 journal 合同。
+import type { MaintenancePieceFailure } from './maintenanceJob'
+
 export type AtomicApplyState = 'prepared' | 'applying' | 'committed' | 'failed'
 
 export interface AtomicApplyRow {
@@ -60,8 +62,11 @@ export interface AtomicApplyArtifactRegistry<Artifact> {
 }
 
 export interface AtomicApplyConvergenceReceipt {
+  /** 补偿完、记为 failed 的条数。 */
   readonly failed: number
   readonly rolledForward: number
+  /** RFC-747：第一条没恢复成的记录；它留在原状态，下一次再试。 */
+  readonly failure?: MaintenancePieceFailure
 }
 
 export type AtomicApplyWriteFormat = 'versioned-envelope'
@@ -168,10 +173,10 @@ export interface AtomicApplyRecoveryScene<
       readonly release?: boolean
     },
   ): Promise<boolean>
-  recover(row: Row, action: 'compensate' | 'roll-forward'): Promise<boolean | void>
+  /** 没做完就抛错：记录留在原状态，下一次再接管。 */
+  recover(row: Row, action: 'compensate' | 'roll-forward'): Promise<void>
   readonly errors: {
     readonly abandoned: string
-    readonly committedIncomplete: string
     retryable(error: unknown, action: 'compensate' | 'roll-forward'): string
   }
   warn(error: unknown, row: Row, action: 'compensate' | 'roll-forward'): void

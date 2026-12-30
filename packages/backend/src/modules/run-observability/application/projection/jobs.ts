@@ -17,7 +17,14 @@ import type { ObservationWsMessage } from '@agent-workflow/shared'
 import { DAEMON_CADENCE } from '@/platform/background/daemonCadence'
 import type { ProcessSources } from '../process/sources'
 import type { ProjectionMarkReason } from '../../domain/projection/vocabulary'
-import type { ObservationDrainJob, ObservationFrameSource, ObservationJob } from './participants'
+import type {
+  ObservationDrainJob,
+  ObservationFailureReport,
+  ObservationFrameSource,
+  ObservationJob,
+  ObservationJobId,
+  ObservationJobRounds,
+} from './participants'
 import type { MarkCommands } from './marks'
 import type { ClaimedUnit, ProjectionStore, UnitMark } from './ports'
 import type { ProjectionRun, Projector } from './projector'
@@ -214,14 +221,18 @@ interface IntervalContext {
   readonly wait: (ms: number) => Promise<void>
 }
 
-/** A job that runs `tick` every `intervalMs` until stopped; one tick at a time. */
+/**
+ * A job that runs `tick` every `intervalMs` until stopped; one tick at a time. `not-due`: the tick was too early to try
+ * again what an earlier one had failed at.
+ */
 function intervalJob(
-  id: string,
+  id: ObservationJobId,
   intervalMs: number,
-  tick: (ctx: IntervalContext) => Promise<void>,
-  report: (error: unknown) => void,
-  options: { readonly onStop?: () => Promise<void> } = {},
+  tick: (ctx: IntervalContext) => Promise<'not-due' | void>,
+  deps: Pick<ProjectionJobsDeps, 'report' | 'rounds'>,
+  options: { readonly onStop?: () => Promise<unknown> } = {},
 ): ObservationJob {
+  const rounds = deps.rounds(id)
   let running = false
   let loop: Promise<void> | null = null
   const latch = createLatch()
@@ -237,9 +248,10 @@ function intervalJob(
       loop = (async () => {
         while (running) {
           try {
-            await tick(ctx)
+            if ((await tick(ctx)) !== 'not-due') rounds.ended()
           } catch (error) {
-            report(error)
+            deps.report(error, id)
+            rounds.failed(error)
           }
           if (!running) break
           await latch.wait(intervalMs)
@@ -255,7 +267,7 @@ function intervalJob(
         try {
           await options.onStop()
         } catch (error) {
-          report(error)
+          deps.report(error, id)
         }
       }
     },
@@ -269,12 +281,14 @@ export interface ProjectionJobsDeps {
   readonly projector: Projector
   readonly marks: MarkCommands
   readonly frames: ReturnType<typeof createFrameHub>
-  readonly flushHints: () => Promise<void>
+  readonly flushHints: () => Promise<'not-due' | void>
   readonly clock: () => number
   /** This instance, for claims. */
   readonly owner: string
   readonly budget: DrainBudget
-  readonly report: (error: unknown) => void
+  readonly report: ObservationFailureReport
+  /** RFC-747: where each loop says how its rounds ended. */
+  readonly rounds: (job: ObservationJobId) => ObservationJobRounds
   /**
    * Design §10 — the statistic jobs that moved since `since`, with the accounts that follow each
    * (`observation.job` frames go to those only).
@@ -293,6 +307,8 @@ const SLOW_FRAME_MS = 5_000
 
 export function createProjectionJobs(deps: ProjectionJobsDeps) {
   const { store, sources, clock } = deps
+  const rounds = deps.rounds('observation-projection')
+  const reportProjection = (error: unknown) => deps.report(error, 'observation-projection')
   const latch = createLatch()
   const stopLatch = createLatch()
 
@@ -508,14 +524,14 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
             claimed.slice(index).map((left) => left.unitId),
             deps.owner,
           )
-          .catch(deps.report)
+          .catch(reportProjection)
         break
       }
       let one: ProjectionRun
       try {
         one = await deps.projector.project([unit], options)
       } catch (error) {
-        deps.report(error)
+        reportProjection(error)
         const recorded = await store.write(
           [{ kind: 'failed', claimed: unit, error: String(error) }],
           clock(),
@@ -532,6 +548,15 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
     return { changedScopes, written, failed, marks, pacedMs }
   }
 
+  /** The merger's own job tries what failed again and counts it; the units that are marked already do not wait for it. */
+  const flushHints = async (): Promise<void> => {
+    try {
+      await deps.flushHints()
+    } catch (error) {
+      deps.report(error, 'observation-hint-merger')
+    }
+  }
+
   const drainWorker = async (workerIndex: number): Promise<void> => {
     const lead = workerIndex === 0
     while (running) {
@@ -540,7 +565,7 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
         if (lead) {
           await periodicMarks(started)
           if (!running) break
-          await deps.flushHints()
+          await flushHints()
           if (!running) break
         }
         const background = Math.max(1, Math.round(batch * deps.budget.backgroundShare))
@@ -562,6 +587,7 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
               await store.setState(PROJECTION_STATE_KEYS.drainedAt, started, started)
               drainedWrittenAt = started
             }
+            rounds.ended()
           }
           // A stop that came while this loop was looking woke only the loops that were waiting.
           if (!running) break
@@ -577,7 +603,7 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
             result = await deps.projector.project(claimed, options)
           } catch (error) {
             // The slice failed as a whole: nothing of it was written. Unit by unit, then.
-            deps.report(error)
+            reportProjection(error)
             result = await projectEach(claimed, options)
           }
           pacedMs = result.pacedMs ?? 0
@@ -597,7 +623,10 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
           if (!lead && projectingWorkers === 0) latch.wake()
         }
         const hasLiveUnits = claimed.some((unit) => LIVE_PART.has(unit.reason ?? 'live'))
-        if (lead) await maybeMarkUnfinishedProjected(clock())
+        if (lead) {
+          await maybeMarkUnfinishedProjected(clock())
+          rounds.ended()
+        }
         // Size the next slice to the budget, by the actual work time a unit took (excluding
         // inter-unit pacing already slept inside `project`).
         const totalSpent = Math.max(1, clock() - started)
@@ -615,7 +644,8 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
           if (remainingPause > 0) await stopLatch.wait(remainingPause)
         }
       } catch (error) {
-        deps.report(error)
+        reportProjection(error)
+        rounds.failed(error)
         if (!running) break
         await latch.wait(DAEMON_CADENCE.observationProjectionIdle)
       }
@@ -635,7 +665,8 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
             drainedWrittenAt = -Infinity
             markAtStartDone = true
           } catch (error) {
-            deps.report(error)
+            reportProjection(error)
+            rounds.failed(error)
             if (!running) return
             await latch.wait(DAEMON_CADENCE.observationProjectionIdle)
           }
@@ -781,7 +812,7 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
       })
       projection.wake?.()
     },
-    deps.report,
+    deps,
   )
 
   // --- retention -----------------------------------------------------------------------------
@@ -807,7 +838,7 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
         await store.setState(PROJECTION_STATE_KEYS.retentionRanAt, now, now)
       }
     },
-    deps.report,
+    deps,
   )
 
   // --- instance jobs ---------------------------------------------------------------------------
@@ -815,7 +846,7 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
     'observation-hint-merger',
     DAEMON_CADENCE.observationHintMerger,
     deps.flushHints,
-    deps.report,
+    deps,
     { onStop: deps.flushHints },
   )
 
@@ -875,7 +906,7 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
         }
       }
     },
-    deps.report,
+    deps,
   )
 
   return {

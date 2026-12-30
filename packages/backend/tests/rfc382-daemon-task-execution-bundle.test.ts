@@ -1,5 +1,6 @@
 // RFC-382: exercise the real session graph on both databases, including pre-fix controls.
 
+import { noTaskFails } from './helpers/jobOutcomes'
 import { agentFixture, nodeRunFixture, readNodeRunFixtures } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -325,7 +326,7 @@ describeEachProvider('RFC-382 session task execution bundle', (harness) => {
     })
     const statusAfterRound = async () => {
       await Bun.sleep(5)
-      await rounds.orphanReconcile()
+      await rounds.orphanReconcile(noTaskFails)
       return (await readNodeRunFixtures(harness.db, { id: runId }))[0]!.status
     }
     rounds.startReconcilePeriod()

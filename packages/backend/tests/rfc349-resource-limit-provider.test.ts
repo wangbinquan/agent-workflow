@@ -1,3 +1,4 @@
+import { noTaskFails } from './helpers/jobOutcomes'
 import { createEpoch2PostgresqlMetadata } from './helpers/epoch2PostgresqlMetadata'
 // RFC-349 — resource-limit policy consumes a provider-neutral persistence and
 // Task Execution cancellation command; SQLite/PG SQL lives in infrastructure.
@@ -149,7 +150,7 @@ describe('RFC-349 resource-limit provider seam', () => {
       },
     }
 
-    await expect(enforceLimits(operations, 20_000)).resolves.toEqual({
+    await expect(enforceLimits(operations, noTaskFails, 20_000)).resolves.toEqual({
       scanned: 1,
       canceled: ['task-policy'],
     })
@@ -174,7 +175,7 @@ describe('RFC-349 resource-limit provider seam', () => {
       },
     })
 
-    await expect(enforceLimits(operations, 20_000)).resolves.toEqual({
+    await expect(enforceLimits(operations, noTaskFails, 20_000)).resolves.toEqual({
       scanned: 1,
       canceled: ['task-pg'],
     })

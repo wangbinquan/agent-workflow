@@ -3,6 +3,7 @@
 // configured arguments, a switched-off round calls nothing, the control starts once and refuses to start again, and its
 // terminal stop drains the task drivers before it ends their heartbeats. When the rounds run is the daemon's lifecycle
 // program's business (rfc737-task-round-jobs); the real persistence is behind them in rfc370-task-background-configuration.
+import { noTaskFails } from './helpers/jobOutcomes'
 import { afterEach, describe, expect, test } from 'bun:test'
 import {
   DAEMON_SHUTDOWN_ABORT_REASON,
@@ -88,7 +89,8 @@ describe('periodic rounds', () => {
     now.mockReturnValue(1_000_000 + 24 * 60 * 60 * 1_000)
     await rounds.autoRepair()
     await rounds.heartbeatKill()
-    await rounds.orphanReconcile()
+    // Switched off is not "not due": what the job failed at before is no longer its business (RFC-747).
+    expect(await rounds.orphanReconcile(noTaskFails)).toBeUndefined()
     expect(calls).toEqual([])
   })
 
@@ -99,26 +101,26 @@ describe('periodic rounds', () => {
     const { rounds, calls } = roundsOver(() => current)
     at(0)
     // Nothing is due before the period has begun.
-    await rounds.orphanReconcile()
+    expect(await rounds.orphanReconcile(noTaskFails)).toBe('not-due')
     rounds.startReconcilePeriod()
     at(59_999)
-    await rounds.orphanReconcile()
+    expect(await rounds.orphanReconcile(noTaskFails)).toBe('not-due')
     expect(calls).toEqual([])
     // The job starts again after a refused database switch: the period goes on, it does not begin anew.
     rounds.startReconcilePeriod()
     at(60_000)
-    await rounds.orphanReconcile()
+    expect(await rounds.orphanReconcile(noTaskFails)).toBeUndefined()
     expect(calls).toHaveLength(1)
     at(119_999)
-    await rounds.orphanReconcile()
+    expect(await rounds.orphanReconcile(noTaskFails)).toBe('not-due')
     expect(calls).toHaveLength(1)
     // Off, then on again long after the last one: due at the very next round.
     current = disabled
     at(600_000)
-    await rounds.orphanReconcile()
+    await rounds.orphanReconcile(noTaskFails)
     expect(calls).toHaveLength(1)
     current = enabled
-    await rounds.orphanReconcile()
+    await rounds.orphanReconcile(noTaskFails)
     expect(calls).toHaveLength(2)
   })
 })
@@ -147,11 +149,14 @@ test('the reconciliation leaves a run alone for its first minute, and a task tha
   )
   rounds.startReconcilePeriod()
   now.mockReturnValue(1_060_000)
-  await rounds.orphanReconcile()
+  const failed: string[] = []
+  await rounds.orphanReconcile((taskId) => void failed.push(taskId))
   expect(calls).toEqual([
     ['candidates started before', 1_000_000],
     ['judged', 'left behind'],
   ])
+  // Without its workflow snapshot the task cannot be judged, and shows as running for ever: it is named (RFC-747).
+  expect(failed).toEqual(['left behind'])
 })
 
 describe('provider-session control', () => {

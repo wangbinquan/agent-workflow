@@ -1,4 +1,5 @@
 import type { AdminBackupReceipt } from '../../domain/backup'
+import type { RecordedBackupFailures } from '../../domain/backupOperation'
 import type { OperationRequestContext } from '../../domain/operationRequest'
 import type { HostedBackupCatalog, HostedBackupVerification } from '@agent-workflow/shared'
 
@@ -16,4 +17,6 @@ export interface AdminBackupCoordinatorPort {
     /** RFC-716: who asked (the command's request id is recorded in the attempt and the receipt). */
     context?: OperationRequestContext,
   ): Promise<AdminBackupReceipt>
+  /** RFC-747: the scheduled backups that failed since the last one that was made, as recorded; `null`: none. */
+  scheduledFailures(): Promise<RecordedBackupFailures | null>
 }

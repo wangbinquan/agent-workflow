@@ -1261,6 +1261,8 @@ const PLATFORM_CONTRACT_INTERFACES: ReadonlySet<string> = new Set([
   // RFC-606: the JSON-safe value types (design §3.3) for documents that are JSON by construction.
   '@/platform/contracts/json#JsonValue',
   '@/platform/contracts/json#JsonObject',
+  // RFC-747: what a cleanup could not do, in three strings: the maintenance Worker records it as the run's failure.
+  '@/platform/contracts/maintenanceJob#MaintenancePieceFailure',
 ])
 
 /**

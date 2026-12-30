@@ -6,6 +6,7 @@ import { TASK_OPERATION_REFS } from '@/modules/task-execution/composition/mcp'
 import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
 import type { ProcessFactChangeSink } from '@/platform/contracts/processFactChanges'
 import type { ApplicationWork } from '@/platform/contracts/applicationWork'
+import { jobOutcomeReporter } from '@/platform/background/jobOutcomes'
 import { createLogger } from '@/platform/logging/logger'
 import { logsFailureWithStack } from '@/platform/logging/logsFailure'
 import type { CodeHistoryQueryReader as ImportedCodeHistoryReader } from '@/modules/development-automation/composition/codeHistoryQueries'
@@ -30,6 +31,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createDatabaseHealthIdentity } from '@/platform/persistence/databaseHealthIdentity'
 import { composeClarifyFollowupGenerator } from '@/modules/task-execution/composition/clarifyFollowupGenerator'
 import type { PortArtifactOperations } from '@/modules/task-execution/public/types'
+import type { ApplicationJobOutcomes } from './daemonJobOutcomes'
 import type { DeploymentSelections } from './deploymentProfile'
 import { composeEvaluationReports } from '@/modules/run-observability/composition/evaluationReports'
 import {
@@ -184,6 +186,8 @@ export interface ProviderAppOwnerInput<P extends DatabaseProvider> {
   readonly frontendMarker: string | null
   readonly databaseTelemetry: () => DatabaseRuntimeTelemetry
   readonly maintenanceStatus?: () => MaintenanceStatus
+  /** RFC-747: where the run statistics' loops say how their rounds ended, and what the maintenance status lists. */
+  readonly jobOutcomes: ApplicationJobOutcomes
   /** RFC-524: required — the session passes the daemon host. */
   readonly daemonRuntime: DaemonRuntimeQueries
   readonly databaseMigration: DatabaseMigrationModule
@@ -598,6 +602,7 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
     writable: () => core.sourceWriteWindow.writable(),
     // RFC-633: the projection's and the statistic jobs' background failures go to the daemon log.
     report: logsFailureWithStack(observationLog, 'error', 'run observation background work failed'),
+    rounds: (job) => jobOutcomeReporter(input.jobOutcomes, job),
     statisticsDatabase: input.statisticsDatabase,
     statisticsReadersPaused: input.statisticsReadersPaused,
   })
@@ -627,6 +632,7 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
         configuration,
         maintenanceStatus: input.maintenanceStatus,
         databaseTelemetry: input.databaseTelemetry,
+        failingJobs: input.jobOutcomes.failing,
       }),
       daemon: Object.freeze({
         runtime: input.daemonRuntime,

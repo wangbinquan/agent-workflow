@@ -133,7 +133,6 @@ export function createSkillApplyRecoveryScene(
     },
     errors: {
       abandoned: 'converged: crashed before commit',
-      committedIncomplete: 'retryable: committed skill publication incomplete',
       retryable: (error, action) =>
         `retryable: ${action === 'compensate' ? 'compensation' : 'committed roll-forward'} incomplete: ${error instanceof Error ? error.message : String(error)}`,
     },

@@ -207,6 +207,8 @@ import {
 } from '@/modules/runtime-management/composition'
 import { createRealtimeTopics } from './realtimeTopics'
 import { composeDaemonRealtimePolicy } from '@/bootstrap/daemonRealtimePolicy'
+import type { ApplicationJobOutcomes } from '@/bootstrap/daemonJobOutcomes'
+import { jobOutcomeReporter } from '@/platform/background/jobOutcomes'
 import type {
   McpDiagnosticsRuntime,
   McpDiagnosticsSelection,
@@ -251,6 +253,8 @@ export interface DaemonApplicationInput<
       SelectedDaemonProviderCore<P>
     >['platform']['maintenance']['maintenanceStatus']
   >
+  /** RFC-747: where the background jobs composed with the application say how their rounds ended. */
+  readonly jobOutcomes: ApplicationJobOutcomes
   /** Test-only instance ports. The production session never supplies this object. */
   readonly testSeams?: DaemonApplicationTestSeams<P>
 }
@@ -523,6 +527,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     mcpProbe,
     mcpOperationCoordinator,
     mcpRuntimeTestUpdates: realtimeTopics.mcpRuntimeTests,
+    mcpRuntimeTestRounds: jobOutcomeReporter(input.jobOutcomes, 'mcp-runtime-tests'),
     adapters: {
       systemAgentRunFamily: input.systemAgentRunFamily,
       // RFC-488: a test fixture selects the local family in the daemon phase (the CrewStation family has no fixture
@@ -728,6 +733,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     scheduledTaskRuntime,
     identityAccess: integrationIdentityAccess,
     bindEventAutomationContexts: createEventAutomationDelegatedContextBinding,
+    terminalControlRounds: jobOutcomeReporter(input.jobOutcomes, 'webhook-terminal-control'),
     runtimeRegistry: taskExecutionProvider.executionModule.runtimeRegistry,
     // RFC-711: the source termination takes each task's turn in the application's review mutation queue.
     reviewMutationQueue: taskExecutionProvider.reviewMutationQueue,
@@ -937,6 +943,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     frontendMarker: input.frontendMarker,
     databaseTelemetry: input.provider.telemetry,
     maintenanceStatus: input.maintenanceStatus,
+    jobOutcomes: input.jobOutcomes,
     daemonRuntime: input.daemonRuntime,
     databaseMigration: input.databaseMigration,
     portArtifacts,

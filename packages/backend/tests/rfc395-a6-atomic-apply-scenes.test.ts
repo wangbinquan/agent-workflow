@@ -1,6 +1,7 @@
 import { createSkillContentLocationQuery } from '@/modules/resource-catalog/infrastructure/skills/databaseSkillTrees'
 import { resourcePackageArtifactCodecs } from '@/modules/resource-catalog/infrastructure/resourcePackageArtifactCodec'
 // RFC-395 II-a A6 — 场景回放、历史回执与共同恢复调度的双 provider 回归。
+// RFC-747：收敛的结果带上第一条没恢复成的记录与原因；前滚交回各件的错误（空 = 做完了），不再是 true / false。
 import { beforeEach, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 import { eq } from 'drizzle-orm'
@@ -102,7 +103,7 @@ describeEachProvider('RFC-395 II-a A6 scene adapters', (harness) => {
       artifacts: {
         async compensate() {},
         async rollForward() {
-          return true
+          return []
         },
       },
     })
@@ -232,7 +233,7 @@ describeEachProvider('RFC-395 II-a A6 scene adapters', (harness) => {
               calls.push('intent')
             },
             async rollForward() {
-              return true
+              return []
             },
           },
         }),
@@ -331,6 +332,11 @@ describeEachProvider('RFC-395 II-a A6 scene adapters', (harness) => {
     expect(await recovery.converge({ 'resource-package': [] })).toEqual({
       failed: 0,
       rolledForward: 0,
+      failure: {
+        piece: 'resource-package package-journal',
+        code: 'job-failed',
+        message: 'offline artifact storage',
+      },
     })
     const { resourceBundleApplies } = tablesOf(harness.db)
     expect((await first(harness.db.select().from(resourceBundleApplies)))?.error).toBe(
@@ -369,7 +375,18 @@ describeEachProvider('RFC-395 II-a A6 scene adapters', (harness) => {
           },
         }),
       ])
-      expect(await recovery.converge({ intent: [] })).toEqual({ failed: 0, rolledForward: 0 })
+      expect(await recovery.converge({ intent: [] })).toEqual({
+        failed: 0,
+        rolledForward: 0,
+        failure: {
+          piece: `intent ${receipt.journalId}`,
+          code: kind === 'decode' ? 'IntentApplyArtifactDecodeError' : 'job-failed',
+          message:
+            kind === 'decode'
+              ? 'intent apply journal artifacts are not valid JSON'
+              : databaseError.message,
+        },
+      })
       expect(warnings).toEqual([
         {
           message:

@@ -85,6 +85,9 @@ import {
   transitionTerminalMaintenanceClaimTx,
 } from './terminalMaintenanceClaim'
 import { DrizzleTerminalMaintenancePersistence } from './terminalMaintenancePersistence'
+import { isTerminalMaintenanceConflict } from '../application/taskExecutionError'
+import { maintenancePieceFailure } from '@/platform/background/maintenancePieceFailure'
+import type { MaintenancePieceFailure } from '@/platform/contracts/maintenanceJob'
 
 const log = createLogger('task-archive')
 
@@ -770,10 +773,11 @@ function parseArchiveCleanupPlan(value: string): ArchiveCleanupPlanV2 | null {
   }
 }
 
+type RecoverableArchive = Awaited<ReturnType<TerminalMaintenanceStore['listRecoverable']>>[number]
+
 /**
- * 续做崩溃留下的 RFC-328 耐久归档认领。**认领里冻结的 cleanupPlan 是归档根的唯一权威**：
- * plan 读不出来、或它记的 archiveRoot 与本次恢复的根不同，这条认领就不归本次恢复管——直接跳过，
- * 不改它的状态（判据缺口 10 的强侧行为）。
+ * 续做崩溃留下的 RFC-328 耐久归档认领。一条认领做不下去不挡别的（RFC-747）：它留着，下一次再续；
+ * 第一条做不下去的写进 `failure`。
  */
 async function recoverClaimedArchives(
   db: PersistenceDb,
@@ -781,105 +785,138 @@ async function recoverClaimedArchives(
   maintenance: TerminalMaintenanceStore,
   options: ArchiveOptions,
   content: TaskArchiveContentPort,
-): Promise<{ readonly promoted: readonly string[]; readonly claimedRoots: ReadonlySet<string> }> {
+): Promise<{
+  readonly promoted: readonly string[]
+  readonly claimedRoots: ReadonlySet<string>
+  readonly failure?: MaintenancePieceFailure
+}> {
   const promoted: string[] = []
   const claimedRoots = new Set<string>()
+  let failure: MaintenancePieceFailure | undefined
   const recoverable = [
     ...(await maintenance.listRecoverable({ operation: 'archive' })),
     ...(await maintenance.listRecoverable({ operation: 'retention' })),
   ]
   for (const item of recoverable) {
     claimedRoots.add(item.rootTaskId)
-    const plan = parseArchiveCleanupPlan(item.cleanupPlanJson)
-    if (plan === null || plan.archiveRoot !== options.archiveDir) continue
-    const claimOptions: ArchiveOptions = {
-      ...options,
-      archiveDir: plan.archiveRoot,
-      runsDir: plan.runsRoot,
-      logsDir: plan.logsRoot,
-    }
-    let claim = item.claim
-    let state = item.state
-    const tmpDir = content.resolve(plan.archiveRoot, `.tmp-${item.rootTaskId}`)
-    const finalDir = content.resolve(plan.archiveRoot, item.rootTaskId)
-    const { tasks } = tablesOf(db)
-    const rootRows = await db
-      .select({ id: tasks.id })
-      .from(tasks)
-      .where(eq(tasks.id, item.rootTaskId))
-      .limit(1)
-    const rootExists = rootRows[0] !== undefined
-    const members = item.members.map((member) => member.taskId)
-
-    if (state === 'recovery-required') {
-      if (await content.exists(finalDir)) {
-        claim = await maintenance.transition({
-          claim,
-          to: rootExists ? 'io-complete' : 'db-finalized',
-        })
-        state = rootExists ? 'io-complete' : 'db-finalized'
-      } else if (rootExists) {
-        claim = await maintenance.transition({ claim, to: 'claimed' })
-        state = 'claimed'
-      } else {
-        continue
-      }
-    }
-    if (state === 'claimed' && !(await content.exists(finalDir))) {
-      if (!rootExists) continue
-      await archiveClaimed(
-        db,
-        readers,
-        maintenance,
-        item.rootTaskId,
-        members,
-        claim,
-        claimOptions,
-        content,
-      )
-      promoted.push(item.rootTaskId)
-      continue
-    }
-    if (state === 'claimed') {
-      claim = await maintenance.transition({ claim, to: 'io-complete' })
-      state = 'io-complete'
-    }
-    if (state === 'io-complete') {
-      // 崩在 rename 与删库之间时 tmp 里已有完整 manifest，提升为正式目录。
-      if (
-        !(await content.exists(finalDir)) &&
-        (await content.exists(content.resolve(tmpDir, 'manifest.json')))
-      ) {
-        await content.move(tmpDir, finalDir)
+    try {
+      if (await recoverClaimedArchive(db, readers, maintenance, item, options, content))
         promoted.push(item.rootTaskId)
-      }
-      if (!(await content.exists(finalDir))) {
-        await maintenance.transition({ claim, to: 'recovery-required' })
-        continue
-      }
-      claim = rootExists
-        ? await finalizeDatabase(
-            db,
-            readers.collaboration,
-            item.rootTaskId,
-            members,
-            claim,
-            Date.now(),
-            options.observation,
-          )
-        : await maintenance.transition({ claim, to: 'db-finalized' })
-      state = 'db-finalized'
-    }
-    if (state === 'db-finalized' || state === 'cleanup-pending') {
-      if (!(await content.exists(finalDir))) {
-        await maintenance.transition({ claim, to: 'recovery-required' })
-        continue
-      }
-      await content.releaseTaskStorage(members)
-      await maintenance.complete({ claim })
+    } catch (error) {
+      log.warn('archive recovery failed; the claim is kept for the next run', {
+        rootTaskId: item.rootTaskId,
+        claimId: item.claim.claimId,
+        error: error instanceof Error ? error.message : String(error),
+      })
+      if (!isTerminalMaintenanceConflict(error))
+        failure ??= maintenancePieceFailure(item.rootTaskId, error)
     }
   }
-  return { promoted, claimedRoots }
+  return { promoted, claimedRoots, failure }
+}
+
+/**
+ * 续做一条认领，答这棵树的归档目录是不是这一次放上去的。**认领里冻结的 cleanupPlan 是归档根的唯一权威**：
+ * plan 读不出来、或它记的 archiveRoot 与本次恢复的根不同，这条认领就不归本次恢复管——直接跳过，
+ * 不改它的状态（判据缺口 10 的强侧行为）。
+ */
+async function recoverClaimedArchive(
+  db: PersistenceDb,
+  readers: ArchiveSectionReaders,
+  maintenance: TerminalMaintenanceStore,
+  item: RecoverableArchive,
+  options: ArchiveOptions,
+  content: TaskArchiveContentPort,
+): Promise<boolean> {
+  const plan = parseArchiveCleanupPlan(item.cleanupPlanJson)
+  if (plan === null || plan.archiveRoot !== options.archiveDir) return false
+  const claimOptions: ArchiveOptions = {
+    ...options,
+    archiveDir: plan.archiveRoot,
+    runsDir: plan.runsRoot,
+    logsDir: plan.logsRoot,
+  }
+  let claim = item.claim
+  let state = item.state
+  let promoted = false
+  const tmpDir = content.resolve(plan.archiveRoot, `.tmp-${item.rootTaskId}`)
+  const finalDir = content.resolve(plan.archiveRoot, item.rootTaskId)
+  const { tasks } = tablesOf(db)
+  const rootRows = await db
+    .select({ id: tasks.id })
+    .from(tasks)
+    .where(eq(tasks.id, item.rootTaskId))
+    .limit(1)
+  const rootExists = rootRows[0] !== undefined
+  const members = item.members.map((member) => member.taskId)
+
+  if (state === 'recovery-required') {
+    if (await content.exists(finalDir)) {
+      claim = await maintenance.transition({
+        claim,
+        to: rootExists ? 'io-complete' : 'db-finalized',
+      })
+      state = rootExists ? 'io-complete' : 'db-finalized'
+    } else if (rootExists) {
+      claim = await maintenance.transition({ claim, to: 'claimed' })
+      state = 'claimed'
+    } else {
+      return false
+    }
+  }
+  if (state === 'claimed' && !(await content.exists(finalDir))) {
+    if (!rootExists) return false
+    await archiveClaimed(
+      db,
+      readers,
+      maintenance,
+      item.rootTaskId,
+      members,
+      claim,
+      claimOptions,
+      content,
+    )
+    return true
+  }
+  if (state === 'claimed') {
+    claim = await maintenance.transition({ claim, to: 'io-complete' })
+    state = 'io-complete'
+  }
+  if (state === 'io-complete') {
+    // 崩在 rename 与删库之间时 tmp 里已有完整 manifest，提升为正式目录。
+    if (
+      !(await content.exists(finalDir)) &&
+      (await content.exists(content.resolve(tmpDir, 'manifest.json')))
+    ) {
+      await content.move(tmpDir, finalDir)
+      promoted = true
+    }
+    if (!(await content.exists(finalDir))) {
+      await maintenance.transition({ claim, to: 'recovery-required' })
+      return promoted
+    }
+    claim = rootExists
+      ? await finalizeDatabase(
+          db,
+          readers.collaboration,
+          item.rootTaskId,
+          members,
+          claim,
+          Date.now(),
+          options.observation,
+        )
+      : await maintenance.transition({ claim, to: 'db-finalized' })
+    state = 'db-finalized'
+  }
+  if (state === 'db-finalized' || state === 'cleanup-pending') {
+    if (!(await content.exists(finalDir))) {
+      await maintenance.transition({ claim, to: 'recovery-required' })
+      return promoted
+    }
+    await content.releaseTaskStorage(members)
+    await maintenance.complete({ claim })
+  }
+  return promoted
 }
 
 /**
@@ -918,9 +955,10 @@ async function archiveCandidates(
   candidates: readonly TreeCandidate[],
   options: ArchiveOptions,
   content: TaskArchiveContentPort,
-): Promise<{ readonly archived: ArchivedTaskTreeReceipt[]; readonly skipped: number }> {
+): Promise<TaskArchiveSweepReceipt> {
   const archived: ArchivedTaskTreeReceipt[] = []
   let skipped = 0
+  let failure: MaintenancePieceFailure | undefined
   for (const candidate of candidates) {
     try {
       archived.push(
@@ -933,9 +971,11 @@ async function archiveCandidates(
         rootTaskId: candidate.rootTaskId,
         error: error instanceof Error ? error.message : String(error),
       })
+      if (!isTerminalMaintenanceConflict(error))
+        failure ??= maintenancePieceFailure(candidate.rootTaskId, error)
     }
   }
-  return { archived, skipped }
+  return { archived, skipped, failure }
 }
 
 /**
@@ -969,14 +1009,14 @@ export function createTaskArchiveContentCoordinator(
       if (!config.enabled || config.retentionDays <= 0) return { archived: [], skipped: 0 }
       const now = options.now ?? Date.now()
       const effective = { ...options, now, source: 'sweep' as const, ...withObservation }
-      await recoverClaimedArchives(db, readers, maintenance, effective, content)
+      const recovered = await recoverClaimedArchives(db, readers, maintenance, effective, content)
       const candidates = await findArchivableTrees(
         db,
         now - config.retentionDays * 86_400_000,
         config.maxTreesPerSweep ?? 50,
         readiness(false),
       )
-      const { archived, skipped } = await archiveCandidates(
+      const { archived, skipped, failure } = await archiveCandidates(
         db,
         readers,
         maintenance,
@@ -995,7 +1035,7 @@ export function createTaskArchiveContentCoordinator(
           now,
         })
       }
-      return { archived, skipped }
+      return { archived, skipped, failure: recovered.failure ?? failure }
     },
     /** 供 CLI / admin API 使用：按条件预览可归档的树，不动任何数据。 */
     async preview(

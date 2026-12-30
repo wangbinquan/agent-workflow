@@ -74,6 +74,13 @@ describe('RFC-294 AC-17: what a failure is recorded with', () => {
     ],
     ['a plain error', new Error('boom'), 'step-failed', 'boom'],
     ['something that is no Error', 'boom', 'step-failed', 'boom'],
+    // RFC-747: a failure that comes over a module's contract is recorded a second time where it is counted.
+    [
+      'what was recorded once already',
+      { code: 'name-taken', message: 'taken' },
+      'name-taken',
+      'taken',
+    ],
   ])('%s', (_name, error, code, message) => {
     expect(recordedFailure(error, 'step-failed')).toEqual({ code, message })
   })

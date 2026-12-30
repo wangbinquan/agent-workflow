@@ -1,3 +1,4 @@
+import { uncheckedRounds } from './helpers/jobOutcomes'
 import { taskReadColumns } from '@/modules/task-execution/infrastructure/taskRepositorySql'
 import { testReviewMutationQueue } from './helpers/reviewMutationQueue'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -545,6 +546,7 @@ test('RFC-303 real GitLab close stops the task driver and prunes its remote work
       reviewMutationQueue: testReviewMutationQueue,
       terminalWorkspacePrune: prune,
     }),
+    rounds: uncheckedRounds(),
   })
   await terminalControl.reconcileOnBoot()
   terminalControl.resume()

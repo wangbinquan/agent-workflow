@@ -1,6 +1,7 @@
 // Module contract audit: existing Intent suites cover generation/apply and mocked maintenance.
 // Exercise the public maintenance commands with real persistence, including admission-time
 // recovery snapshots, scratch retention boundaries and one batched running-turn lookup.
+// RFC-747: a scratch directory that could not be removed is named, beside the counters.
 import { expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import {
@@ -166,6 +167,11 @@ describeEachProvider('module contract — intent maintenance', (harness) => {
     try {
       expect(await maintenance.scratch.sweep({ retentionHours: 1, now: 3_600_100 })).toEqual({
         removed: 1,
+        failure: {
+          piece: 'scratch-failed',
+          code: 'job-failed',
+          message: 'fixture scratch filesystem unavailable',
+        },
       })
     } finally {
       recording.stop()

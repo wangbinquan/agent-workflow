@@ -10,6 +10,8 @@ import {
   withWorktreeRegistryLock,
 } from '@/modules/source-control/infrastructure/local/gitRepository'
 import { runGit } from '@/platform/execution/local/gitProcess'
+import type { MaintenancePieceFailure } from '@/platform/contracts/maintenanceJob'
+import { DomainError } from '@/platform/errors/domainErrors'
 import { createLogger } from '@/platform/logging/logger'
 import type {
   TaskWorkspaceReclamationMount,
@@ -21,6 +23,15 @@ import { WORKSPACE_ORPHAN_MIN_AGE_MS } from '../application/workspaceMaintenance
 
 const PARTIAL_CLONE_DIRECTORY = /~partial~[0-9A-HJKMNP-TV-Z]{26}$/
 const log = createLogger('workspace-maintenance-filesystem')
+
+const NOT_REMOVED = 'workspace-directory-not-removed'
+
+/** RFC-747: a directory that is still there was not reclaimed, and the caller has to hear of it, or nobody does. */
+async function removeDirectory(path: string): Promise<void> {
+  // RFC-356 T5：Windows 上一击即弃会在句柄尚未释放时留下整棵树。
+  const { removed, lastError } = await removeDirectoryWithRetry(path, { log })
+  if (!removed) throw new DomainError(NOT_REMOVED, lastError ?? path, 'internal')
+}
 
 export function createNodeWorkspaceMaintenanceFilesystem(input: {
   readonly appHome: string
@@ -41,9 +52,12 @@ export function createNodeWorkspaceMaintenanceFilesystem(input: {
       const mounts = repositories.length === 0 ? [''] : repositories.map((repo) => repo.mountPath)
       if (task.spaceKind === 'scratch') {
         if (workspaceExisted) {
-          // RFC-356 T5：Windows 上一击即弃会在句柄尚未释放时留下整棵树。
-          await removeDirectoryWithRetry(task.worktreePath, { log })
-          input.invalidateWorkspacePath(task.worktreePath)
+          try {
+            await removeDirectory(task.worktreePath)
+          } finally {
+            // A removal that failed may have taken half of the files with it.
+            input.invalidateWorkspacePath(task.worktreePath)
+          }
         }
       } else if (!isSingleRootRepository(mounts)) {
         for (const repository of repositories) {
@@ -60,7 +74,7 @@ export function createNodeWorkspaceMaintenanceFilesystem(input: {
           }
           await deleteSnapshotRefs(repository.repoPath, task.id)
         }
-        if (workspaceExisted) await removeDirectoryWithRetry(task.worktreePath, { log })
+        if (workspaceExisted) await removeDirectory(task.worktreePath)
       } else {
         if (workspaceExisted) {
           await removeWorktree({
@@ -86,9 +100,11 @@ export function createNodeWorkspaceMaintenanceFilesystem(input: {
       // RFC-356 T5：退避删除。容器是装着 N 棵 iso 工作树的普通父目录，
       // 所以这里**不能**走 `reclaimWorktreePath` 的阶梯（它会先撞
       // `is not a working tree`），只能整体删。
-      await removeDirectoryWithRetry(containerRoot, { log })
-      if (task !== null) {
-        for (const worktreePath of [task.worktreePath, task.repoPath]) {
+      try {
+        await removeDirectory(containerRoot)
+      } finally {
+        // What a failed removal took with it is gone from the registry too.
+        for (const worktreePath of task === null ? [] : [task.worktreePath, task.repoPath]) {
           if (!isTaskWorkspaceUnbound(worktreePath) && existsSync(worktreePath)) {
             // RFC-356 T5：`prune` 改到 registry 锁内执行——它与
             // `worktree add` / `remove` 一样改 common-dir 注册表，不持锁时会把
@@ -154,7 +170,7 @@ export function createNodeWorkspaceMaintenanceFilesystem(input: {
 
     async removeAgedPath(path: WorkspaceRef, now: number, minAgeMs: number): Promise<boolean> {
       if (now - statSync(path).mtimeMs < minAgeMs) return false
-      await removeDirectoryWithRetry(path, { log }) // RFC-356 T5
+      await removeDirectory(path)
       return true
     },
 
@@ -164,6 +180,7 @@ export function createNodeWorkspaceMaintenanceFilesystem(input: {
       const minAgeMs = Math.max(WORKSPACE_ORPHAN_MIN_AGE_MS, 2 * cloneTimeoutMs)
       let scanned = 0
       let removed = 0
+      let failure: MaintenancePieceFailure | undefined
       for (const entry of readdirSync(root, { withFileTypes: true })) {
         if (!entry.isDirectory() || !PARTIAL_CLONE_DIRECTORY.test(entry.name)) continue
         scanned += 1
@@ -172,15 +189,16 @@ export function createNodeWorkspaceMaintenanceFilesystem(input: {
           if (now - statSync(path).mtimeMs < minAgeMs) continue
           // RFC-356 T5：半成品 clone 目录同样可能被 Windows 上尚未退出的 git
           // 句柄占着——退避一次，并按真实结果计数（此前无条件 +1）。
-          if ((await removeDirectoryWithRetry(path, { log })).removed) removed += 1
+          const reclaimed = await removeDirectoryWithRetry(path, { log })
+          if (reclaimed.removed) removed += 1
+          else failure ??= { piece: path, code: NOT_REMOVED, message: reclaimed.lastError ?? path }
         } catch (error) {
-          log.warn('failed to remove an orphaned partial clone directory', {
-            path,
-            error: error instanceof Error ? error.message : String(error),
-          })
+          const message = error instanceof Error ? error.message : String(error)
+          log.warn('failed to remove an orphaned partial clone directory', { path, error: message })
+          failure ??= { piece: path, code: NOT_REMOVED, message }
         }
       }
-      return { scanned, removed }
+      return { scanned, removed, failure }
     },
   })
 }

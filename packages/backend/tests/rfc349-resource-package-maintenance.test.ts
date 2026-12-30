@@ -1,5 +1,6 @@
 // RFC-345/W6 + RFC-349: Resource Package recovery is owned by Resource Catalog,
 // keeps active applies live, and replays real provider-specific artifact tails.
+// RFC-747: a recovery run names the first record it left behind, and why.
 
 import { createAtomicApplyRecovery } from '@/platform/atomic-apply/convergence'
 import { createResourcePackageRecoveryScene } from '@/modules/resource-catalog/infrastructure/resourcePackageRecovery'
@@ -108,6 +109,11 @@ describe('RFC-349 provider-neutral Resource Package maintenance', () => {
     await expect(command.converge({ 'resource-package': [] })).resolves.toEqual({
       failed: 0,
       rolledForward: 0,
+      failure: {
+        piece: 'resource-package retry',
+        code: 'job-failed',
+        message: 'filesystem still busy',
+      },
     })
     expect(settled).toEqual([])
   })

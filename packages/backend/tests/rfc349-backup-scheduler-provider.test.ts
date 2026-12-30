@@ -10,6 +10,7 @@
 // 是什么、落到哪里由系统运维模块决定（`SystemOperationsModule.scheduledBackup`，见
 // `rfc426-scheduled-backup-source.test.ts`），定时器只管节拍：每拍无参调用一次注入的函数。
 
+import { uncheckedRounds } from './helpers/jobOutcomes'
 import { describe, expect, test } from 'bun:test'
 import { startBackupScheduler } from '@/platform/background/providerBackupScheduler'
 
@@ -23,6 +24,8 @@ describe('RFC-349 provider-aware backup scheduler', () => {
 
     const scheduler = startBackupScheduler({
       intervalMs: 30,
+      outcomes: uncheckedRounds(),
+      recordedFailures: async () => null,
       // 生产形状：注入部署的定时备份（系统运维模块的参与者），定时器没有 SQLite 客户端分支。
       createScheduledBackup: async (...request: unknown[]) => {
         calls.push(request)

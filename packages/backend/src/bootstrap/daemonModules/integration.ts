@@ -75,6 +75,8 @@ export function composeDaemonIntegrationModules(input: {
   readonly bindEventAutomationContexts: (
     delegatedRequests: WebhookDispatchDeps['identityAccess']['delegatedRequests'],
   ) => EventAutomationContexts
+  /** RFC-747: where the MR terminal control says how its rounds end. */
+  readonly terminalControlRounds: Parameters<typeof composeMrTerminalControl>[0]['rounds']
   // RFC-530: required at the participant too (no process-level registry to fall back to).
   readonly runtimeRegistry: Parameters<typeof composeTaskSourceTermination>[0]['runtimeRegistry']
   /** RFC-711 (RFC-294 S20): the application's review mutation queue (Task Execution's). */
@@ -116,6 +118,7 @@ export function composeDaemonIntegrationModules(input: {
       finalizeWithoutDriver: finalizeKeepingClaim(input.workspaceMaintenance, log),
       terminalWorkspacePrune: input.terminalWorkspacePrune,
     }),
+    rounds: input.terminalControlRounds,
   })
   // RFC-565: Task Execution's trigger read, built once on the root db for the dispatch persistence and the delivery read
   // model (they used to build it from their own handle on every call).

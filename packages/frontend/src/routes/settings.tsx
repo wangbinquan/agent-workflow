@@ -25,7 +25,6 @@ import {
   DEFAULT_MEMORY_INJECTION_BUDGET,
   DISTILL_SOURCE_CONFIG_KEY,
   DISTILL_SOURCE_KINDS,
-  MaintenanceStatusSchema,
   TASK_LAUNCH_ORIGINS,
   isValidIanaTz,
   resolveMemoryInjectionBudget,
@@ -70,7 +69,9 @@ import { LoadingState } from '@/components/LoadingState'
 import { NoticeBanner } from '@/components/NoticeBanner'
 import { PageHeader } from '@/components/PageHeader'
 import { PageSectionLink, PageSectionNav, type PageSectionGroup } from '@/components/PageSectionNav'
+import { MAINTENANCE_JOB_I18N } from '@/components/settings/backgroundJobs'
 import { CodeHostsSection } from '@/components/settings/CodeHostsSection'
+import { FailingJobsCard } from '@/components/settings/FailingJobsCard'
 import { SettingsNumberInput } from '@/components/settings/SettingsNumberInput'
 import { RuntimeSelect } from '@/components/RuntimeSelect'
 import { Select } from '@/components/Select'
@@ -81,6 +82,7 @@ import { RuntimePricing } from '@/components/observability/RuntimePricing'
 import { UnsavedChangesGuard } from '@/components/split/UnsavedChangesGuard'
 import { describeApiError, setLanguage, type SupportedLanguage } from '@/i18n'
 import { isSupportedLanguage } from '@/hooks/useLanguage'
+import { MAINTENANCE_STATUS_QUERY_KEY, useMaintenanceStatus } from '@/hooks/useMaintenanceStatus'
 import { queryConfig, useConfigQueryKey } from '@/lib/config-resource'
 import { appQueryClient } from '@/lib/query-client'
 import {
@@ -518,6 +520,7 @@ function SettingsPage() {
   return (
     <div className="page">
       <PageHeader title={t('settings.title')} />
+      <FailingJobsCard />
       {config.data === undefined ? (
         sectionShell
       ) : (
@@ -961,30 +964,7 @@ function GitTab({ config }: TabProps) {
   )
 }
 
-const MAINTENANCE_STATUS_QUERY_KEY = ['maintenance', 'status'] as const
 const MAINTENANCE_TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/
-
-const MAINTENANCE_JOB_I18N: Record<MaintenanceJobKey, string> = {
-  worktreeGc: 'settings.maintenance.jobs.worktreeGc',
-  webhookDeliveryGc: 'settings.maintenance.jobs.webhookDeliveryGc',
-  eventsArchive: 'settings.maintenance.jobs.eventsArchive',
-  retentionSweep: 'settings.maintenance.jobs.retentionSweep',
-  taskArchive: 'settings.maintenance.jobs.taskArchive',
-  backupPrune: 'settings.maintenance.jobs.backupPrune',
-  pluginGenerationGc: 'settings.maintenance.jobs.pluginGenerationGc',
-  developmentUploadGc: 'settings.maintenance.jobs.developmentUploadGc',
-  developmentRetentionSweep: 'settings.maintenance.jobs.developmentRetentionSweep',
-  employeeInputGc: 'settings.maintenance.jobs.employeeInputGc',
-  intentScratchGc: 'settings.maintenance.jobs.intentScratchGc',
-  tokenAuditGc: 'settings.maintenance.jobs.tokenAuditGc',
-  workspaceRecovery: 'settings.maintenance.jobs.workspaceRecovery',
-  intentRecovery: 'settings.maintenance.jobs.intentRecovery',
-  lifecycleInvariants: 'settings.maintenance.jobs.lifecycleInvariants',
-  stuckTaskDetector: 'settings.maintenance.jobs.stuckTaskDetector',
-  hostedObjectRecovery: 'settings.maintenance.jobs.hostedObjectRecovery',
-  humanGateRecovery: 'settings.maintenance.jobs.humanGateRecovery',
-  walCheckpoint: 'settings.maintenance.jobs.walCheckpoint',
-}
 
 function browserTimezone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
@@ -1119,14 +1099,7 @@ export function GcTab({ config }: TabProps) {
       ? config.maintenanceSchedule
       : { kind: 'daily', at: '02:00', timezone: browserTimezone() },
   )
-  const maintenanceStatus = useQuery<MaintenanceStatus>({
-    queryKey: MAINTENANCE_STATUS_QUERY_KEY,
-    queryFn: async ({ signal }) =>
-      MaintenanceStatusSchema.parse(
-        await api.get<unknown>('/api/maintenance/status', undefined, signal),
-      ),
-    refetchInterval: 5_000,
-  })
+  const maintenanceStatus = useMaintenanceStatus()
   const timeValid = schedule.kind !== 'daily' || MAINTENANCE_TIME_RE.test(schedule.at)
   const timezoneValid = schedule.kind !== 'daily' || isValidIanaTz(schedule.timezone)
   return (

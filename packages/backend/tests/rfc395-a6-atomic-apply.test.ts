@@ -1,4 +1,5 @@
 // RFC-395 II-a A6 — 用两种真实 provider、两张现有 journal 表锁住唯一状态机与恢复协议。
+// RFC-747：恢复没做完就抛错（不再返回 false），收敛的结果写明第一条没恢复成的记录。
 import { beforeEach, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
@@ -164,10 +165,7 @@ for (const scene of ['intent', 'resource-package'] as const) {
       })
     }
     function recovery(
-      recover: (
-        row: AtomicApplyRow,
-        action: 'compensate' | 'roll-forward',
-      ) => Promise<boolean | void>,
+      recover: (row: AtomicApplyRow, action: 'compensate' | 'roll-forward') => Promise<void>,
     ) {
       return createAtomicApplyRecovery(
         [
@@ -178,7 +176,6 @@ for (const scene of ['intent', 'resource-package'] as const) {
             recover,
             errors: {
               abandoned: 'crashed before commit',
-              committedIncomplete: errors.committedIncomplete,
               retryable: () => 'retryable: recovery failed',
             },
             warn() {},
@@ -404,7 +401,15 @@ for (const scene of ['intent', 'resource-package'] as const) {
           attempts++
           throw new Error('storage unavailable')
         })
-        await sweep.converge({ [scene]: [] })
+        expect(await sweep.converge({ [scene]: [] })).toEqual({
+          failed: 0,
+          rolledForward: 0,
+          failure: {
+            piece: `${scene} ${journalId}`,
+            code: 'job-failed',
+            message: 'storage unavailable',
+          },
+        })
         expect(await row('retry-age')).toMatchObject({
           state,
           updatedAt: 1,

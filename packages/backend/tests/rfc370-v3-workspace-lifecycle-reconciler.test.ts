@@ -8,6 +8,8 @@
 // deterministic per-generation request key), the shared-owner idle period,
 // the re-check right before the effect, tolerance of lifecycle races, the
 // completion of lost close receipts, and per-row failure isolation.
+// RFC-747: a pass hands out why each owner failed, because the settings page shows the reason.
+import { recordRounds, uncheckedRounds } from './helpers/jobOutcomes'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
@@ -298,10 +300,14 @@ describeEachProvider('RFC-370 V3 hosted parent lifecycle reconciler', (harness) 
     f.failPause(null)
     await f.register('01BROKEN')
     f.failRead('cs-01BROKEN', new Error('platform down'))
-    expect(await pass(f)).toEqual({ paused: ['01RACE'], closed: [], failed: ['01BROKEN'] })
+    expect(await pass(f)).toEqual({
+      paused: ['01RACE'],
+      closed: [],
+      failed: [{ owner: '01BROKEN', error: new Error('platform down') }],
+    })
     f.failPause(new CrewStationApiError(400, 'validation', 'bad', {}))
     f.tasks.set('cs-01RACE', { ...f.tasks.get('cs-01RACE')!, state: 'running' })
-    expect([...(await pass(f)).failed].sort()).toEqual(['01BROKEN', '01RACE'])
+    expect((await pass(f)).failed.map(({ owner }) => owner).sort()).toEqual(['01BROKEN', '01RACE'])
   })
 
   test('lost close receipts converge and platform-released parents are recorded closed', async () => {
@@ -358,14 +364,28 @@ describeEachProvider('RFC-370 V3 hosted parent lifecycle reconciler', (harness) 
           passes++
           if (passes === 3) loop.abort()
           if (passes === 2) throw new Error('transient')
-          return { paused: [], closed: [], failed: [] }
+          return {
+            paused: [],
+            closed: [],
+            failed: [{ owner: '01BROKEN', error: new Error('platform down') }],
+            ...(passes === 3 ? { refused: ['development:shared'] } : {}),
+          }
         },
       },
       { intervalMs: 1 },
     )
     expect(owner.id).toBe('hosted-workspace-lifecycle')
-    await owner.run(loop.signal)
+    const rounds = recordRounds()
+    await owner.run(loop.signal, rounds)
     expect(passes).toBe(3)
+    // RFC-747: a workspace that could not be taken further is named; the pass itself did its round.
+    expect(rounds.reports).toEqual([
+      '01BROKEN failed: platform down',
+      'ended',
+      'failed: transient',
+      '01BROKEN failed: platform down',
+      'ended, open: development:shared',
+    ])
   })
 
   // RFC-737: until 2026-12 the wait after a pass did not look at a signal that had aborted during it, so the instance
@@ -383,7 +403,7 @@ describeEachProvider('RFC-370 V3 hosted parent lifecycle reconciler', (harness) 
       },
       { intervalMs: 60_000 },
     )
-    await owner.run(loop.signal)
+    await owner.run(loop.signal, uncheckedRounds())
     expect(passes).toBe(1)
   }, 5_000)
 })

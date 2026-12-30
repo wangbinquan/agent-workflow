@@ -13,6 +13,7 @@ export const composeLocalRepositoryMirrorRefresh: RepositoryMirrorRefreshSelecti
   startConfiguredSubmoduleRefreshLoop(
     input.store,
     input.configuration,
+    input.rounds,
     undefined,
     input.appHome,
     input.secretBox,

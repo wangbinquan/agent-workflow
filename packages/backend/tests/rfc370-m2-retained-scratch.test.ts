@@ -1,3 +1,4 @@
+// RFC-747: a conversation directory that could not be removed is named, beside the counters.
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
@@ -75,6 +76,7 @@ describeEachProvider('RFC-370 retained scratch and remote writers', (harness) =>
     })
     expect(await commands.scratch.sweep({ retentionHours: 24, now: 86_400_100 })).toEqual({
       removed: 1,
+      failure: { piece: 'unknown', code: 'job-failed', message: 'remote writer unknown' },
     })
     expect(removed).toEqual(['done'])
     expect(

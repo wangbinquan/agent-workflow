@@ -26,6 +26,7 @@ import {
   judgeIdleTree,
   type IdleTreeVerdict,
 } from '../domain/idleTimeoutPolicy'
+import type { TaskRoundFailure } from './ports/periodicRounds'
 import type {
   IdleTimeoutTreeSnapshot,
   TaskIdleTimeoutOperations,
@@ -65,9 +66,11 @@ export interface IdleTimeoutSweepOptions {
   readonly maxTrees?: number
 }
 
+/** `taskFailed` hears of a tree that could not be judged (its root) and of a task that could not be stopped. */
 export async function runTaskIdleTimeoutSweep(
   operations: TaskIdleTimeoutOperations,
   config: TaskIdleTimeoutConfig,
+  taskFailed: TaskRoundFailure,
   options: IdleTimeoutSweepOptions = {},
 ): Promise<IdleTimeoutSweepResult> {
   const thresholdMs = idleTimeoutThresholdMs(config.idleHours)
@@ -93,7 +96,7 @@ export async function runTaskIdleTimeoutSweep(
         thresholdMs,
       })
       if (!verdict.idle) continue
-      const reapedHere = await reapTree(operations, snapshot, verdict, thresholdMs, now)
+      const reapedHere = await reapTree(operations, snapshot, verdict, thresholdMs, now, taskFailed)
       // 整棵树都在判定后的窗口里自己跑完时 reapedHere = 0：那不算「收了一棵树」。
       if (reapedHere === 0) continue
       reapedTasks += reapedHere
@@ -105,6 +108,7 @@ export async function runTaskIdleTimeoutSweep(
         rootTaskId,
         error: err instanceof Error ? err.message : String(err),
       })
+      taskFailed(rootTaskId, err)
     }
   }
 
@@ -128,6 +132,7 @@ async function reapTree(
   verdict: IdleTreeVerdict,
   thresholdMs: number,
   now: number,
+  taskFailed: TaskRoundFailure,
 ): Promise<number> {
   const live = new Set(verdict.liveTaskIds)
   // 按**任务**分桶，不是整棵树合计：审计行挂在单个任务上，写进兄弟任务杀掉的进程
@@ -160,6 +165,7 @@ async function reapTree(
   const reason = idleTimeoutReason({ silentMs: verdict.silentMs, thresholdMs })
   let reaped = 0
   for (const taskId of ordered) {
+    let refusal: { readonly error: unknown } | null = null
     try {
       await operations.cancelTask(taskId, reason)
     } catch (err) {
@@ -169,6 +175,7 @@ async function reapTree(
         taskId,
         error: err instanceof Error ? err.message : String(err),
       })
+      refusal = { error: err }
     }
     const claimed = await operations.persistence.writeIdleTimeoutReason({
       taskId,
@@ -179,6 +186,8 @@ async function reapTree(
     // 给一个刚刚成功完成的任务留一条「因长时间无活动被自动终结」的恢复记录是撒谎。
     if (!claimed) {
       log.debug('idle-timeout reap lost the race; task settled on its own', { taskId })
+      // One that settled on its own is no candidate next time, and its failure goes with it.
+      if (refusal !== null) taskFailed(taskId, refusal.error)
       continue
     }
     reaped += 1

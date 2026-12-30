@@ -65,6 +65,11 @@ import { reencodeBundleApplyReceipt } from '@/modules/resource-catalog/infrastru
 // docs/audit-backlog.md 的 “e2e `fusion-access.spec.ts:200` 先红后绿”：写入在恢复列出之后、接管之前提交，恢复曾按列表里的旧行
 // 补偿它，刚装好的插件目录被删。rfc401-atomic-apply-lease.test.ts 只在机制层用手搭的场景锁它；这里跑真实的资源包场景与磁盘上
 // 的插件目录——场景若不把接管后重读的行交给恢复，只有这里会红。
+//
+// # RFC-747：没收成的一条，这一次运行记成失败
+//
+// 以前只写日志、留着原状态，运行照样算成功。现在结果里多一个 `failure`，写明第一条没收成的是哪一条、为什么；计数与
+// 留在库里的状态不变。
 
 import { createAtomicApplyRecovery } from '@/platform/atomic-apply/convergence'
 import { createAtomicApplyClaimStore } from '@/platform/atomic-apply/infrastructure/claimStore'
@@ -713,6 +718,13 @@ describeEachProvider('RFC-359 W8 —— ResourcePackageMaintenance 双引擎对�
       ).toEqual({
         failed: 0,
         rolledForward: 0,
+        failure: {
+          piece: 'resource-package w8rpm-roll',
+          code: 'job-failed',
+          message: expect.stringContaining(
+            `resource-package-plugin-publication-missing:${PLUGIN_ID}`,
+          ),
+        },
       })
       expect(missingWarnings.map((entry) => entry.message)).toEqual([
         'resource-package-roll-forward-retryable',
@@ -790,7 +802,15 @@ describeEachProvider('RFC-359 W8 —— ResourcePackageMaintenance 双引擎对�
         const warnings: Warning[] = []
         const receipt = await convergeCommand(ports, warnings).converge({ 'resource-package': [] })
 
-        expect(receipt).toEqual({ failed: 0, rolledForward: 0 })
+        expect(receipt).toEqual({
+          failed: 0,
+          rolledForward: 0,
+          failure: {
+            piece: `resource-package ${broken.id}`,
+            code: 'job-failed',
+            message: expect.stringContaining(`${broken.code}:${broken.id}`),
+          },
+        })
         expect(warnings.map((entry) => entry.message)).toEqual([
           'resource-package-roll-forward-retryable',
         ])

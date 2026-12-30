@@ -14,6 +14,8 @@ import { readDaemonGraphSource } from './helpers/daemonGraphSource'
 // ②两个 daemon 组装的这四个 id 一一对应（不对称就是回归）；
 // ③关机路径不再逐个 `.stop()` 它们——那意味着它们又回到了 session 之外；
 // ④`startLimitsTicker` 这个裸 ticker 入口已经没有生产调用者。
+//
+// RFC-747：每一轮怎么结束要报给守护进程，下面几条作业的原文因此多了“哪一件没做成”这个入参。
 
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
@@ -118,7 +120,7 @@ const TASK_ROUND_WRITERS = [
     call: {
       intervalMs: 'DAEMON_CADENCE.workgroupRoomContinuation',
       round: "'room-continuation'",
-      run: '() => runtime.taskExecutionModules.roomContinuation.reconcile( runtime.taskExecutionModules.persistence.roomWake, )',
+      run: '(taskFailed) => runtime.taskExecutionModules.roomContinuation.reconcile( runtime.taskExecutionModules.persistence.roomWake, taskFailed, )',
     },
   },
 ] as const
@@ -146,29 +148,29 @@ const SESSION_ROUND_WRITERS = {
   'digital-employee-os': {
     intervalMs: 'digitalEmployeeOsIntervalMs',
     runImmediately: 'true',
-    run: '() => runDigitalEmployeeOsCycle({ runtime: runtime.digitalEmployee.runtime.worker, log: input.log, })',
+    run: 'async run() { await runDigitalEmployeeOsCycle({ runtime: runtime.digitalEmployee.runtime.worker, log: input.log, }) }',
   },
   'event-center': {
     intervalMs: 'digitalEmployeeOsIntervalMs',
     runImmediately: 'true',
-    run: '() => runEventCenterCycle({ worker: runtime.eventCenter.worker, sources: runtime.eventSources, log: input.log, })',
+    run: 'async run() { await runEventCenterCycle({ worker: runtime.eventCenter.worker, sources: runtime.eventSources, log: input.log, }) }',
   },
   'webhook-spool-replay': {
     intervalMs: 'DAEMON_CADENCE.webhookSpoolReplay',
     runImmediately: 'true',
-    run: '() => runWebhookSpoolReplayRound(runtime.webhookSpoolReplay, input.log)',
+    run: '(_lifecycle, _signal, deliveryFailed) => runWebhookSpoolReplayRound(runtime.webhookSpoolReplay, deliveryFailed, input.log)',
   },
   'fusion-reconcile': {
     intervalMs: 'DAEMON_CADENCE.fusionReconcile',
-    run: '() => reconcileRunningFusions({ operations: runtime.fusion })',
+    run: '(_lifecycle, _signal, fusionFailed) => runFusionReconcileRound({ operations: runtime.fusion }, fusionFailed, input.log)',
   },
   'resource-limits': {
     intervalMs: 'DAEMON_CADENCE.resourceLimits',
-    run: '() => enforceLimits(runtime.resourceLimits)',
+    run: 'async run(_lifecycle, _signal, taskFailed) { await enforceLimits(runtime.resourceLimits, taskFailed) }',
   },
   'task-idle-timeout': {
     intervalMs: 'DAEMON_CADENCE.taskIdleTimeout',
-    run: 'async run() { await runTaskIdleTimeoutSweep( runtime.taskIdleTimeout, (await input.configuration.read()).taskIdleTimeout, ) }',
+    run: 'async run(_lifecycle, _signal, taskFailed) { await runTaskIdleTimeoutSweep( runtime.taskIdleTimeout, (await input.configuration.read()).taskIdleTimeout, taskFailed, ) }',
   },
   'review-experiments': {
     intervalMs: 'DAEMON_CADENCE.reviewExperiments',
@@ -194,14 +196,27 @@ const STARTED_WRITERS = {
   'after-commit-event-pump':
     '() => ({ stop: attachAfterCommitEventPump(db, committedEventPump), awaitIdle: () => committedEventPump.awaitDrained(), })',
   'scheduled-backup':
-    "async () => startBackupScheduler({ createScheduledBackup: application.core.systemOperations.scheduledBackup, intervalMs: (await input.configuration.read()).backupIntervalMs, onBackupSettled: () => maintenanceService.runSoon('backupPrune'), })",
+    "async () => startBackupScheduler({ createScheduledBackup: application.core.systemOperations.scheduledBackup, intervalMs: (await input.configuration.read()).backupIntervalMs, outcomes: jobOutcomeReporter(jobOutcomes, 'scheduled-backup'), recordedFailures: application.core.systemOperations.scheduledBackupFailures, onBackupSettled: () => maintenanceService.runSoon('backupPrune'), })",
   'submodule-refresh':
-    'async start() { const ticker = await input.repositoryMirrorRefresh({ store: application.core.repositoryWorkspaceStore, configuration: input.configuration, appHome: Paths.root, secretBox: input.secretBox, }) const unregister = input.applicationConfiguration.listeners.register(() => ticker.reconfigure().then(() => undefined), ) return { stop() { unregister() ticker.stop() }, awaitIdle: () => ticker.awaitIdle(), } }',
+    "async start() { const ticker = await input.repositoryMirrorRefresh({ store: application.core.repositoryWorkspaceStore, configuration: input.configuration, rounds: jobOutcomeReporter(jobOutcomes, 'submodule-refresh'), appHome: Paths.root, secretBox: input.secretBox, }) const unregister = input.applicationConfiguration.listeners.register(() => ticker.reconfigure().then(() => undefined), ) return { stop() { unregister() ticker.stop() }, awaitIdle: () => ticker.awaitIdle(), } }",
   'batch-import-gc':
     'async () => ({ ...startBatchImportGc( application.runtime.repositoryBatchImports, undefined, (await input.configuration.read()).repoBatchImportRetentionMs, ), awaitIdle: null, })',
   'webhook-terminal-control':
     'start() { runtime.webhookTerminalControl.resume() return { stop: () => runtime.webhookTerminalControl.stop(), awaitIdle: null } }',
 } as const
+
+/**
+ * RFC-747 —— 不走轮询工厂的作业，各自以哪个名字报每一轮的结局：成员名、报给哪一个计数对象、作业名。名字写错一样能编译，失败会记在另一个作业
+ * 头上。定时备份与仓库刷新在上面那张表里已经逐字对过，这里一并列出，免得有人在别处再绑一次。
+ */
+const REPORTED_BY_NAME = [
+  ['mcpRuntimeTestRounds', 'input.jobOutcomes', 'mcp-runtime-tests'],
+  ['outcomes', 'jobOutcomes', 'scheduled-backup'],
+  ['rounds', 'jobOutcomes', 'committed-event-dispatcher'],
+  ['rounds', 'jobOutcomes', 'human-gate-continuation'],
+  ['rounds', 'jobOutcomes', 'submodule-refresh'],
+  ['terminalControlRounds', 'input.jobOutcomes', 'webhook-terminal-control'],
+] as const
 
 /** 一种作业工厂的每一次调用 `<factory>({ … })`：作业 id → 其余成员的原文（去掉行注释，空白压成一个）。 */
 function factoryCalls(source: string, factory: string): Record<string, Record<string, string>> {
@@ -233,6 +248,18 @@ function factoryCalls(source: string, factory: string): Record<string, Record<st
   return calls
 }
 
+/** RFC-747 —— 每个周期作业都把一轮的结局报给会话的那一层壳；各处一样，所以从上面的表里拿掉，在这里一次说完。 */
+function reportingToTheSession(
+  calls: Record<string, Record<string, string>>,
+): Record<string, Record<string, string>> {
+  return Object.fromEntries(
+    Object.entries(calls).map(([id, { outcomes, ...members }]) => {
+      expect({ id, outcomes }).toEqual({ id, outcomes: 'jobOutcomes' })
+      return [id, members]
+    }),
+  )
+}
+
 describe('RFC-349 SQLite daemon periodic writers are provider-session handles', () => {
   test('RFC-737: the periodic task writers are session handles, stopped before the task drivers', () => {
     const runtimeList = propertyBodies(START, 'runtimeJobs')
@@ -249,7 +276,7 @@ describe('RFC-349 SQLite daemon periodic writers are provider-session handles', 
   })
 
   test('RFC-737: each of them runs its own round, at its own pace, under its own name', () => {
-    expect(factoryCalls(START, 'createTaskRoundFactory')).toEqual(
+    expect(reportingToTheSession(factoryCalls(START, 'createTaskRoundFactory'))).toEqual(
       Object.fromEntries(
         [...TASK_ROUND_WRITERS, HOSTED_ROUND_WRITER].map(({ id, call }) => [id, { ...call }]),
       ),
@@ -257,7 +284,9 @@ describe('RFC-349 SQLite daemon periodic writers are provider-session handles', 
   })
 
   test('RFC-739: so does every other periodic job of the session', () => {
-    const jobs = Object.entries(factoryCalls(START, 'createPollingDaemonRuntimeHandleFactory')).map(
+    const jobs = Object.entries(
+      reportingToTheSession(factoryCalls(START, 'createPollingDaemonRuntimeHandleFactory')),
+    ).map(
       // 失败那一行怎么写由 `rfc739-failure-lines` 看着。
       ([id, { onError: _, ...members }]) => [id, members],
     )
@@ -272,8 +301,17 @@ describe('RFC-349 SQLite daemon periodic writers are provider-session handles', 
 
   test('RFC-739: what only a hosted deployment runs is part of the session too', () => {
     expect(propertyBodies(START, 'profileJobs').map((body) => body.replace(/\s+/g, ' '))).toEqual([
-      '[ ...input.hostedBackgroundOwners.map((owner) => createSignalledDaemonRuntimeHandleFactory(owner, DAEMON_SHUTDOWN_ABORT_REASON), ), ...recoveryRequestsFactories, ]',
+      '[ ...input.hostedBackgroundOwners.map((owner) => createSignalledDaemonRuntimeHandleFactory(owner, DAEMON_SHUTDOWN_ABORT_REASON, jobOutcomes), ), ...recoveryRequestsFactories, ]',
     ])
+  })
+
+  test('RFC-747: a job that has a loop of its own reports its rounds under its own name', () => {
+    const bound = [...START.matchAll(/(\w+): jobOutcomeReporter\(([\w.]+), '([^']+)'\)/g)].map(
+      ([, member, outcomes, job]) => [member, outcomes, job],
+    )
+    expect(bound.sort()).toEqual(REPORTED_BY_NAME.map((entry) => [...entry]))
+    // 观测的六个作业在自己的模块里报作业名，会话这边只给一个按名字取的口子。
+    expect(START.match(/jobOutcomeReporter\(/g)).toHaveLength(REPORTED_BY_NAME.length)
   })
 
   test('the SQLite session owns all four periodic writers', () => {

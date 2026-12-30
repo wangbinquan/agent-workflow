@@ -1,6 +1,7 @@
 // The hosted side of `restartScene.ts`: the agents and scripts of the task run on the platform and outlive the service
 // that started them. Real are the hosted execution owner, its boot recovery and settlement, the scheduler, the isolation
 // adapter and git. Only the platform is a fake, and the task volume (`/work` in the container) is a directory here.
+import { uncheckedRounds } from './jobOutcomes'
 import { expect } from 'bun:test'
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -476,7 +477,7 @@ export const hostedDeployment: RestartDeployment<HostedRestartScene> = {
           async recover() {
             await recoverTasks()
             settled = Promise.allSettled(
-              owner.backgroundOwners.map(({ run }) => run(settling.signal)),
+              owner.backgroundOwners.map(({ run }) => run(settling.signal, uncheckedRounds())),
             )
             return owner.selections.recoveredExecutionTaskIds()
           },

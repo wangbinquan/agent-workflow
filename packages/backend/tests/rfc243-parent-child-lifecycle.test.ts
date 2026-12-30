@@ -1,3 +1,4 @@
+import { noTaskFails } from './helpers/jobOutcomes'
 import { testExecutionPermits } from './helpers/executionPermits'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import {
@@ -405,6 +406,7 @@ describe('RFC-243 §4.1 — liveness delegation to the child task', () => {
     const callRun = await seedRun(db, parent, 'call1', { childTaskId: child })
     const deps = {
       operations: taskRecoveryOperations(db),
+      taskFailed: noTaskFails,
       graceMs: 1_000,
       taskHasDriver: () => false,
       probeProcessAlive: () => false,

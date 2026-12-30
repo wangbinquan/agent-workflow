@@ -7,6 +7,8 @@
 // RFC-746: an update check and an upgrade compare the identity before anything is uploaded; the installer has no check
 // of its own any more, so "a file source is never installed by a check" is asked of the plugin application, with this
 // installer behind it.
+//
+// RFC-747: the collector hands back a receipt, so that a generation it could not remove can be named.
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
@@ -218,7 +220,7 @@ describeEachProvider('RFC-370 durable hosted plugin generations', (harness) => {
       await f
         .create()
         .gc.collect({ referencedCachedPaths: new Set(), graceMs: 0, now: Date.now() + 1 }),
-    ).toEqual([])
+    ).toEqual({ removedGenerationPaths: [] })
     f.retain([])
     f.writer(true)
     await expect(f.create().discard(reference)).rejects.toThrow('writer-not-settled')
@@ -273,9 +275,12 @@ describeEachProvider('RFC-370 durable hosted plugin generations', (harness) => {
       'pin reply lost',
     )
     const request = { referencedCachedPaths: new Set<string>(), graceMs: 0, now: Date.now() + 1000 }
-    expect(await f.create().gc.collect(request)).toEqual([])
+    // RFC-747: another daemon still owns the installation, so leaving it alone is no failure.
+    expect(await f.create().gc.collect(request)).toEqual({ removedGenerationPaths: [] })
     f.advanceLease()
-    expect(await f.create().gc.collect(request)).toEqual(['cs-plugin:plugin/gen'])
+    expect(await f.create().gc.collect(request)).toEqual({
+      removedGenerationPaths: ['cs-plugin:plugin/gen'],
+    })
     expect(f.calls).toEqual(['install', 'discard'])
     const { pluginArtifactGenerations } = tablesOf(harness.db)
     expect((await harness.db.select().from(pluginArtifactGenerations))[0]!.state).toBe('retired')
@@ -296,7 +301,7 @@ describeEachProvider('RFC-370 durable hosted plugin generations', (harness) => {
       await f
         .create()
         .gc.collect({ referencedCachedPaths: new Set(), graceMs: 0, now: Date.now() + 1000 }),
-    ).toEqual([])
+    ).toEqual({ removedGenerationPaths: [] })
     const { pluginArtifactGenerations } = tablesOf(harness.db)
     expect((await harness.db.select().from(pluginArtifactGenerations))[0]!.state).toBe('ready')
     expect(f.releases).toHaveLength(0)

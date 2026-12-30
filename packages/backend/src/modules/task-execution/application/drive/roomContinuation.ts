@@ -1,4 +1,5 @@
 // RFC-387: room admission is durable; an immediate drive is only a best-effort wake.
+import type { TaskRoundFailure } from '../ports/periodicRounds'
 import type { TaskExecutionTopologyLogger } from '../ports/taskExecutionTopology'
 import type { RoomWakePersistence, RoomWakeRef } from '../ports/roomWake'
 
@@ -19,7 +20,7 @@ export function createRoomContinuation(input: {
   const clock = input.now ?? (() => performance.now())
   const wakes = new Map<string, { ref: RoomWakeRef; eligibleAt: number; retries: number }>()
 
-  const drive = async (ref: RoomWakeRef): Promise<void> => {
+  const drive = async (ref: RoomWakeRef, taskFailed?: TaskRoundFailure): Promise<void> => {
     try {
       await input.gateContinuation({ taskId: ref.taskId, continuationRef: ref.intentId })
     } catch (error) {
@@ -27,6 +28,7 @@ export function createRoomContinuation(input: {
         ...ref,
         error: error instanceof Error ? error.message : String(error),
       })
+      taskFailed?.(ref.taskId, error)
     }
   }
 
@@ -40,18 +42,26 @@ export function createRoomContinuation(input: {
       await drive(ref)
     },
     // One round of the daemon's `workgroup-room-continuation` job, one at a time. An early
-    // return from the driver (busy task) is not evidence of a durable claim.
-    async reconcile(persistence: RoomWakePersistence): Promise<void> {
+    // return from the driver (busy task) is not evidence of a durable claim. `open`: the tasks
+    // whose message is too fresh for this round.
+    async reconcile(
+      persistence: RoomWakePersistence,
+      taskFailed: TaskRoundFailure,
+    ): Promise<{ readonly open: readonly string[] }> {
       const now = clock()
+      const open: string[] = []
       for (const wake of [...wakes.values()]) {
-        if (now < wake.eligibleAt) continue
         const { ref } = wake
+        if (now < wake.eligibleAt) {
+          open.push(ref.taskId)
+          continue
+        }
         try {
           if (!(await persistence.isPending(ref))) {
             wakes.delete(ref.intentId)
           } else if (wake.retries < MAX_RETRIES) {
             wake.retries += 1
-            await drive(ref)
+            await drive(ref, taskFailed)
           } else if (await persistence.interruptPending(ref)) {
             wakes.delete(ref.intentId)
           }
@@ -61,8 +71,10 @@ export function createRoomContinuation(input: {
             ...ref,
             error: error instanceof Error ? error.message : String(error),
           })
+          taskFailed(ref.taskId, error)
         }
       }
+      return { open }
     },
   })
 }

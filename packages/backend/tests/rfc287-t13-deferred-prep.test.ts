@@ -532,9 +532,9 @@ describe('RFC-287 T13 — 准备期间不被孤儿回收器误收', () => {
     )
     // 三处清扫各有一道豁免，存在性断言只要活一处就算过（五轮门自查实测：只反转第一处
     // 或只删掉第一处，用例照样绿——而任何一路丢掉豁免，准备窗口里的任务就会被误收）。
-    // 按**基数**锁。
+    // 按**基数**锁。RFC-747：两处按任务的清扫改成逐个任务各做各的函数，豁免在那里是 `return`。
     expect(
-      [...src.matchAll(/if \(hasDriver\(taskId\)\) continue/g)],
+      [...src.matchAll(/if \(hasDriver\(taskId\)\) (?:continue|return)/g)],
       'orphanReconcile 的三处清扫都必须有驱动豁免',
     ).toHaveLength(3)
   })

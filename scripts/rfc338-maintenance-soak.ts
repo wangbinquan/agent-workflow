@@ -27,6 +27,7 @@ import {
   HEAVY_MAINTENANCE_JOB_KEYS,
   maintenanceJobSpec,
 } from '../packages/backend/src/platform/background/maintenanceCatalog'
+import { failedMaintenanceJobs } from '../packages/backend/tests/helpers/maintenanceRuns'
 import { openDb } from '../packages/backend/tests/helpers/sqliteDatabase'
 import { createMaintenanceRunStore } from '../packages/backend/src/modules/system-operations/infrastructure/maintenanceRunStore'
 import {
@@ -600,13 +601,9 @@ async function waitForBootMaintenance(daemon: DaemonHandle): Promise<void> {
       await Bun.sleep(250)
       continue
     }
-    const failed = latest.backlog.filter((row) => row.state === 'failed')
+    const failed = failedMaintenanceJobs(latest)
     if (failed.length > 0) throw new Error(`boot maintenance failed: ${JSON.stringify(failed)}`)
-    if (
-      latest.worker.state === 'ready' &&
-      latest.active === null &&
-      latest.backlog.every((row) => row.state === 'failed')
-    ) {
+    if (latest.worker.state === 'ready' && latest.active === null && latest.backlog.length === 0) {
       return
     }
     await Bun.sleep(250)

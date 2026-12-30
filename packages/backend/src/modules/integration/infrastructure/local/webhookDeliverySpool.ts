@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { monotonicFactory } from 'ulid'
 import { createLogger } from '@/platform/logging/logger'
 import type {
+  SetAsideWebhookDelivery,
   SpooledWebhookDelivery,
   WebhookDeliverySpool,
   WebhookDeliverySpoolEntry,
@@ -63,12 +64,35 @@ function isSpooledDelivery(value: unknown): value is SpooledWebhookDelivery {
   )
 }
 
+const isMissing = (error: unknown): boolean => (error as { code?: unknown }).code === 'ENOENT'
+
 export function createLocalWebhookDeliverySpool(
   appHome: string,
   fs: WebhookSpoolFileSystem = NODE_FILE_SYSTEM,
 ): WebhookDeliverySpool {
   const directory = join(appHome, WEBHOOK_SPOOL_DIRECTORY)
+  const failedDirectory = join(directory, WEBHOOK_SPOOL_FAILED_DIRECTORY)
   const nextId = monotonicFactory()
+  // Asked for every second, and a file may hold a megabyte: each one is read once for as long as it lies there.
+  let setAside: ReadonlyMap<string, SetAsideWebhookDelivery> = new Map()
+
+  /** The ids of the entries in a directory, in arrival order; none when the directory does not exist. */
+  const entryIds = async (path: string): Promise<string[]> => {
+    let names: string[]
+    try {
+      names = await fs.readdir(path)
+    } catch (error) {
+      if (isMissing(error)) return []
+      throw error
+    }
+    return names.sort().flatMap((name) => ENTRY_NAME.exec(name)?.[1] ?? [])
+  }
+
+  /** Null: the file holds something else than a delivery. Throws when it cannot be read, or is gone. */
+  const readDelivery = async (path: string): Promise<SpooledWebhookDelivery | null> => {
+    const value: unknown = JSON.parse(await fs.readFile(path, 'utf8'))
+    return isSpooledDelivery(value) ? value : null
+  }
 
   const syncDirectory = async (): Promise<void> => {
     const handle = await fs.open(directory, 'r')
@@ -80,12 +104,11 @@ export function createLocalWebhookDeliverySpool(
   }
 
   const quarantine = async (id: string): Promise<void> => {
-    const failed = join(directory, WEBHOOK_SPOOL_FAILED_DIRECTORY)
-    await fs.mkdir(failed, { recursive: true, mode: 0o700 })
+    await fs.mkdir(failedDirectory, { recursive: true, mode: 0o700 })
     try {
-      await fs.rename(join(directory, `${id}.json`), join(failed, `${id}.json`))
+      await fs.rename(join(directory, `${id}.json`), join(failedDirectory, `${id}.json`))
     } catch (error) {
-      if ((error as { code?: unknown }).code === 'ENOENT') return
+      if (isMissing(error)) return
       throw error
     }
     await syncDirectory()
@@ -117,27 +140,18 @@ export function createLocalWebhookDeliverySpool(
     },
 
     async list(): Promise<readonly WebhookDeliverySpoolEntry[]> {
-      let names: string[]
-      try {
-        names = await fs.readdir(directory)
-      } catch (error) {
-        if ((error as { code?: unknown }).code === 'ENOENT') return []
-        throw error
-      }
       const entries: WebhookDeliverySpoolEntry[] = []
-      for (const name of names.sort()) {
-        const id = ENTRY_NAME.exec(name)?.[1]
-        if (id === undefined) continue
-        let delivery: unknown
+      for (const id of await entryIds(directory)) {
+        let delivery: SpooledWebhookDelivery | null
         try {
-          delivery = JSON.parse(await fs.readFile(join(directory, name), 'utf8'))
+          delivery = await readDelivery(join(directory, `${id}.json`))
         } catch (error) {
-          if ((error as { code?: unknown }).code === 'ENOENT') continue
+          if (isMissing(error)) continue
           log.warn('unreadable spooled webhook delivery set aside', { id, error: String(error) })
           await quarantine(id)
           continue
         }
-        if (!isSpooledDelivery(delivery)) {
+        if (delivery === null) {
           log.warn('malformed spooled webhook delivery set aside', { id })
           await quarantine(id)
           continue
@@ -152,16 +166,39 @@ export function createLocalWebhookDeliverySpool(
     },
 
     async hasEntries(): Promise<boolean> {
-      let names: string[]
-      try {
-        names = await fs.readdir(directory)
-      } catch (error) {
-        if ((error as { code?: unknown }).code === 'ENOENT') return false
-        throw error
-      }
-      return names.some((name) => ENTRY_NAME.test(name))
+      return (await entryIds(directory)).length > 0
     },
 
     quarantine,
+
+    async setAside(): Promise<readonly SetAsideWebhookDelivery[]> {
+      const present = new Map<string, SetAsideWebhookDelivery>()
+      for (const id of await entryIds(failedDirectory)) {
+        const known = setAside.get(id)
+        if (known !== undefined) {
+          present.set(id, known)
+          continue
+        }
+        let delivery: SpooledWebhookDelivery | null
+        try {
+          delivery = await readDelivery(join(failedDirectory, `${id}.json`))
+        } catch (error) {
+          if (isMissing(error)) continue
+          delivery = null
+        }
+        present.set(
+          id,
+          Object.freeze({
+            id,
+            delivery: delivery && {
+              endpointId: delivery.endpointId,
+              receivedAt: delivery.receivedAt,
+            },
+          }),
+        )
+      }
+      setAside = present
+      return [...present.values()]
+    },
   })
 }

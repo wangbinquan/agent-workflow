@@ -4,6 +4,8 @@ import { epoch2RuntimeTestPorts } from './epoch2RuntimePorts'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { composeResourceLimitOperations } from '@/bootstrap/resourceLimits'
 import { enforceLimits as enforceLimitsWithPorts } from '@/modules/task-execution/application/resourceLimitEnforcement'
+import type { TaskRoundFailure } from '@/modules/task-execution/application/ports/periodicRounds'
+import { noTaskFails } from './jobOutcomes'
 import { composeTaskCancellation } from './taskCancellation'
 import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 
@@ -12,6 +14,7 @@ export function enforceLimits(
   now?: number,
   /** Runs between the scan and the cancel of a task over its limit: where a test lands a competing write. */
   beforeCancel: (taskId: string) => Promise<void> = async () => {},
+  taskFailed: TaskRoundFailure = noTaskFails,
 ) {
   return enforceLimitsWithPorts(
     composeResourceLimitOperations({
@@ -29,6 +32,7 @@ export function enforceLimits(
         })
       },
     }),
+    taskFailed,
     now,
   )
 }

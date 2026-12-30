@@ -80,7 +80,7 @@ import type { CallGraphIndexCache } from '@/modules/workspace-insight/compositio
 import type { MaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import type { RepositoryRevisionContentFactory } from '@/modules/source-control/public/participants'
 import type { RepositoryWorkspaceReadQueries } from '@/modules/source-control/public/queries'
-import type { Config } from '@agent-workflow/shared'
+import type { Config, CountedDaemonJobKey } from '@agent-workflow/shared'
 
 export type DeploymentKind = 'standalone' | 'crewstation'
 
@@ -200,7 +200,7 @@ export interface DeploymentSelections {
   actionWorkspaceEntries: ActionWorkspaceEntries
   readonly recoveredExecutionTaskIds: () => readonly string[]
   /** RFC-370 §9.2 V1 — deployment workers started with execution authority (standalone: none). */
-  readonly hostedBackgroundOwners: readonly SignalledDaemonRuntimeOwner[]
+  readonly hostedBackgroundOwners: readonly SignalledDaemonRuntimeOwner<CountedDaemonJobKey>[]
   /** RFC-489: Runtime Management's assembly with the smoke run family bootstrap pairs in. RFC-531: each selection below
    * is typed by its owner's selection type (the session's input and the returned port), not a local factory. */
   readonly runtimeManagement: RuntimeManagementSelection

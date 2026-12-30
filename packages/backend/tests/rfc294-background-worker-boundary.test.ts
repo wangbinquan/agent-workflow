@@ -7,6 +7,7 @@
 // before a crash is not launched twice by the next daemon. (The narrow task
 // participant the integration worker consumes: rfc303-architecture-lock.)
 
+import { uncheckedRounds } from './helpers/jobOutcomes'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { first as firstRow } from '@/platform/persistence/queryHelpers'
@@ -89,6 +90,7 @@ describeEachProvider('RFC-294 托管后台兼容（双引擎）', (harness) => {
           },
         },
         mintSourceTerminationEffectCapability,
+        uncheckedRounds(),
       )
       await first.reconcileOnBoot()
       await first.stop()
@@ -115,6 +117,7 @@ describeEachProvider('RFC-294 托管后台兼容（双引擎）', (harness) => {
           },
         },
         mintSourceTerminationEffectCapability,
+        uncheckedRounds(),
       )
       await second.reconcileOnBoot()
       await second.stop()
@@ -141,6 +144,7 @@ describeEachProvider('RFC-294 托管后台兼容（双引擎）', (harness) => {
         guards(),
         participant,
         mintSourceTerminationEffectCapability,
+        uncheckedRounds(),
       )
 
       await worker.stop()

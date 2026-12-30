@@ -43,6 +43,78 @@ export const MAINTENANCE_JOB_KEYS = [
 export const MaintenanceJobKeySchema = z.enum(MAINTENANCE_JOB_KEYS)
 export type MaintenanceJobKey = z.infer<typeof MaintenanceJobKeySchema>
 
+/**
+ * The daemon's own background jobs whose failures are counted (RFC-747). The backend decides for every job it declares
+ * whether it is counted, and is held to this list by type: one key too many or too few does not compile there.
+ */
+export const COUNTED_DAEMON_JOB_KEYS = [
+  'task-auto-repair',
+  'task-heartbeat-kill',
+  'task-orphan-reconcile',
+  'scheduled-tasks',
+  'workgroup-room-continuation',
+  'mcp-runtime-tests',
+  'webhook-terminal-control',
+  'human-gate-continuation',
+  'committed-event-dispatcher',
+  'memory-distill',
+  'digital-employee-os',
+  'event-center',
+  'webhook-spool-replay',
+  'fusion-reconcile',
+  'resource-limits',
+  'task-idle-timeout',
+  'scheduled-backup',
+  'submodule-refresh',
+  'review-experiments',
+  'process-insight',
+  'development-wake',
+  'observation-projection',
+  'observation-backfill',
+  'observation-retention',
+  'observation-statistic-jobs',
+  'observation-hint-merger',
+  'observation-version-poller',
+  'hosted-execution-settlement',
+  'hosted-workspace-command-reconciliation',
+  'hosted-workspace-lifecycle',
+  'hosted-recovery-requests',
+] as const
+export type CountedDaemonJobKey = (typeof COUNTED_DAEMON_JOB_KEYS)[number]
+
+/** `humanGateRecovery` only names rows written by older releases; nothing runs it, so it can never fail. */
+export const FailingJobKeySchema = z.enum([
+  ...COUNTED_DAEMON_JOB_KEYS,
+  ...MaintenanceJobKeySchema.exclude(['humanGateRecovery']).options,
+])
+export type FailingJobKey = z.infer<typeof FailingJobKeySchema>
+
+/** One thing that failed the last time it was tried: a whole job, or one piece of its work. */
+export const FailingJobSchema = z.object({
+  job: FailingJobKeySchema,
+  /** What of the job fails, as the administrator reads it (a repository address, a task id); absent: the whole job. */
+  piece: z.string().optional(),
+  /** Failures in a row; one success drops the entry. */
+  failures: z.number().int().positive(),
+  firstFailedAt: z.number().int().nonnegative(),
+  lastFailedAt: z.number().int().nonnegative(),
+  /** The last failure's reason; `null` when the record it was read from holds none. */
+  reason: z.object({ code: z.string(), message: z.string() }).nullable(),
+})
+export type FailingJob = z.infer<typeof FailingJobSchema>
+
+/** A job that runs every second fails three times in three seconds, so the count alone does not say "keeps failing". */
+export const FAILING_JOB_THRESHOLD = { failures: 3, spanMs: 60_000 } as const
+
+export function isFailingLongEnough(
+  entry: Pick<FailingJob, 'failures' | 'firstFailedAt' | 'lastFailedAt'>,
+): boolean {
+  return (
+    entry.failures >= FAILING_JOB_THRESHOLD.failures &&
+    entry.lastFailedAt - entry.firstFailedAt >= FAILING_JOB_THRESHOLD.spanMs
+  )
+}
+
 export const MaintenanceJobClassSchema = z.enum(['cleanup', 'recovery', 'checkpoint'])
 export type MaintenanceJobClass = z.infer<typeof MaintenanceJobClassSchema>
 
@@ -108,13 +180,19 @@ export const MaintenanceStatusSchema = z.object({
       errorMessage: z.string().optional(),
     })
     .nullable(),
+  /** Runs that wait; a run that failed is no longer waiting (`failingJobs` lists what keeps failing). */
   backlog: z.array(
     z.object({
       runId: z.string(),
       job: MaintenanceJobKeySchema,
-      state: z.enum(['pending', 'deferred', 'failed']),
+      state: z.enum(['pending', 'deferred']),
       since: z.number().int().nonnegative(),
     }),
   ),
+  /**
+   * Every background job, or piece of one, that failed the last time it was tried, the longest failing first. No
+   * threshold is applied here (`isFailingLongEnough` is the page's); optional for older embedded callers.
+   */
+  failingJobs: z.array(FailingJobSchema).optional(),
 })
 export type MaintenanceStatus = z.infer<typeof MaintenanceStatusSchema>

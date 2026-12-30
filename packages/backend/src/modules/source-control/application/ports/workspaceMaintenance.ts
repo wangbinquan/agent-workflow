@@ -2,6 +2,7 @@
 // terminal-maintenance claim, the final stamp and recovery. Source Control keeps the physical half (the reclamation
 // participant below) and the three phases that read no task state: scratch, orphan worktree and partial clone.
 
+import type { MaintenancePieceFailure } from '@/platform/contracts/maintenanceJob'
 import type { RepositoryRef, WorkspaceRef } from '../../domain/workspaceRef'
 
 /**
@@ -57,14 +58,16 @@ export interface WorkspaceMaintenanceFilesystem {
   listWorktreeLeaves():
     | readonly { readonly taskId: string; readonly path: WorkspaceRef }[]
     | Promise<readonly { readonly taskId: string; readonly path: WorkspaceRef }[]>
+  /** False: too young to be removed. Throws when the directory is still there. */
   removeAgedPath(path: WorkspaceRef, now: number, minAgeMs: number): Promise<boolean>
-  runPartialCloneGc(
-    now: number,
-    cloneTimeoutMs: number,
-  ): Promise<{
-    readonly scanned: number
-    readonly removed: number
-  }>
+  runPartialCloneGc(now: number, cloneTimeoutMs: number): Promise<PartialCloneGcReceipt>
+}
+
+export interface PartialCloneGcReceipt {
+  readonly scanned: number
+  readonly removed: number
+  /** RFC-747: the first directory that is old enough and could not be removed. */
+  readonly failure?: MaintenancePieceFailure
 }
 
 /** A deployment's maintenance filesystem: both halves over one adapter (the hosted one shares its observed iso owners). */

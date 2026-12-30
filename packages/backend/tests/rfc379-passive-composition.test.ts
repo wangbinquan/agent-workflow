@@ -1,4 +1,5 @@
 // RFC-379: construction does no work; templates must be seeded before loading platform tools.
+import { uncheckedRounds } from './helpers/jobOutcomes'
 import { expect, test } from 'bun:test'
 import { useScopedSpy } from './helpers/scopedSpy'
 import { DigitalEmployeeAuthoringService } from '../src/modules/digital-employee/application/authoringService'
@@ -58,6 +59,7 @@ test('MR boot reconciliation does not arm the interval; resume owns the timer', 
     } as unknown as ConstructorParameters<typeof MrTerminalControlWorker>[1],
     { apply: async () => [] },
     mintSourceTerminationEffectCapability,
+    uncheckedRounds(),
   )
   const intervals = scopedSpies.spy(globalThis, 'setInterval')
   try {
@@ -92,6 +94,7 @@ test('MR recovery persists retry state without arming a retry timer before resum
     } as unknown as ConstructorParameters<typeof MrTerminalControlWorker>[1],
     { apply: async () => [] },
     mintSourceTerminationEffectCapability,
+    uncheckedRounds(),
   )
   const timers = scopedSpies.spy(globalThis, 'setTimeout')
   try {

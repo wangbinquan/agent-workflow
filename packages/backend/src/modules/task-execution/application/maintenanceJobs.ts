@@ -6,7 +6,10 @@ import type {
   TaskLifecycleAlertProjection,
   TaskLifecycleAlertReconciliation,
 } from './ports/taskRecoveryOperations'
-import type { ScriptEnvironmentGcCommand } from './ports/scriptEnvironments'
+import type {
+  ScriptEnvironmentGcCommand,
+  ScriptEnvironmentGcReceipt,
+} from './ports/scriptEnvironments'
 import type { TaskArchiveMaintenanceCommand } from './ports/taskArchiveMaintenanceCommand'
 import type { TaskWorkspacePruneCommand } from './ports/taskWorkspacePrune'
 import type { WorkspaceMaintenanceCommand } from '@/modules/source-control/public/commands'
@@ -88,11 +91,12 @@ async function runScriptEnvironmentsPhase(
   limits: MaintenanceJobPayload<'worktreeGc'>['scriptEnvironments'],
 ): Promise<MaintenanceJobExecutionResult> {
   // A job queued before this phase existed does not say how long environments are kept, so it deletes none.
-  const removed =
-    limits === undefined ? 0 : (await command.runSlice({ ...limits, now: Date.now() })).removed
+  const { removed, failure }: ScriptEnvironmentGcReceipt =
+    limits === undefined ? { removed: 0 } : await command.runSlice({ ...limits, now: Date.now() })
   return {
     counters: { scriptEnvironmentsRemoved: removed },
     delta: NONE,
+    failure,
     ...(removed === 0
       ? {}
       : {
@@ -222,6 +226,7 @@ export function createTaskExecutionMaintenanceJobHandlers(
       return {
         counters: { scanned: result.scanned, removed: result.removed, skipped: result.skipped },
         delta: NONE,
+        failure: result.failure,
         ...(nextPhase === null
           ? {}
           : {
@@ -234,14 +239,11 @@ export function createTaskExecutionMaintenanceJobHandlers(
     },
     async workspaceRecovery(input) {
       const payload = parseMaintenanceJobPayload('workspaceRecovery', input.payload)
-      const result = await commands.taskWorkspace.recover({
+      const { failure, ...counters } = await commands.taskWorkspace.recover({
         activeTaskIds: payload.activeTaskIds,
         now: Date.now(),
       })
-      return {
-        counters: { ...result },
-        delta: NONE,
-      }
+      return { counters, delta: NONE, failure }
     },
     async taskArchive(input) {
       const { appHome } = input
@@ -258,6 +260,7 @@ export function createTaskExecutionMaintenanceJobHandlers(
           skipped: result.skipped,
         },
         delta: NONE,
+        failure: result.failure,
       }
     },
     async lifecycleInvariants(input) {

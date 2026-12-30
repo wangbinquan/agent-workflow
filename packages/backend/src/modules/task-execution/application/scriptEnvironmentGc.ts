@@ -4,6 +4,8 @@
 // afterwards: a run that came before the rename has left its use in the record, and one that comes after it finds no
 // directory and installs a new one. Reading first and renaming then would hand a run a directory that is about to go.
 import { ulid } from 'ulid'
+import { maintenancePieceFailure } from '@/platform/background/maintenancePieceFailure'
+import type { MaintenancePieceFailure } from '@/platform/contracts/maintenanceJob'
 import type { Logger } from '@/platform/logging/logger'
 import {
   brokenEnvironmentExpired,
@@ -58,11 +60,12 @@ export function createScriptEnvironmentGcCommand(ports: {
 }): ScriptEnvironmentGcCommand {
   const { files, use, log } = ports
 
-  /** True when the directory was deleted. */
+  /** True when the directory was deleted; `stays` hears of one that had to go and is still there. */
   async function cleanUp(
     found: ScriptEnvironmentDirectory,
     limits: ScriptEnvironmentLimits,
     inUse: ReadonlySet<string>,
+    stays: (path: string, error: unknown) => void,
   ): Promise<boolean> {
     const entry = scriptEnvironmentEntry(found.name)
     if (entry === null) return false
@@ -97,6 +100,7 @@ export function createScriptEnvironmentGcCommand(ports: {
         directory: directory.name,
         error: error instanceof Error ? error.message : String(error),
       })
+      stays(directory.path, error)
       return false
     }
   }
@@ -109,11 +113,15 @@ export function createScriptEnvironmentGcCommand(ports: {
       if (directories.length === 0) return { removed: 0 }
       const inUse = await use.hashesInUse()
       let removed = 0
+      let failure: MaintenancePieceFailure | undefined
+      const stays = (path: string, error: unknown): void => {
+        failure ??= maintenancePieceFailure(path, error)
+      }
       for (const directory of leftoversLast(directories)) {
         if (removed === DIRECTORIES_PER_SLICE) break
-        if (await cleanUp(directory, limits, inUse)) removed += 1
+        if (await cleanUp(directory, limits, inUse, stays)) removed += 1
       }
-      return { removed }
+      return { removed, failure }
     },
   })
 }

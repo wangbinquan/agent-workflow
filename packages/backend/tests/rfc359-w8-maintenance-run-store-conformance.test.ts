@@ -14,12 +14,17 @@
 // 所以按 W4-D19b/D23a/D28a 的方法论：**先按端口取证、再合一**——同一批场景通过同一个端口在两个
 // 引擎上各跑一遍，用实测差异代替纸面对账。这份文件是合一的判据基线：它现在锁住的每一条，
 // 合一之后必须继续成立。
+//
+// RFC-747 改了一条、加了一组：失败的运行已经结束，不再算“在等”（以前它们占满“积压”的前 50 行，真正在等的一条也看不到）；
+// 守护进程起步时按作业读一次“最近一次成功之后失败了几次”。
 
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 
+import type { MaintenanceJobKey } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import { rawExec } from '@/platform/persistence/queryHelpers'
 import type { MaintenanceRunStore } from '@/platform/background/maintenanceRunStorePort'
 import { createMaintenanceRunStore } from '@/modules/system-operations/infrastructure/maintenanceRunStore'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -809,7 +814,7 @@ describeEachProvider('RFC-359 W8 —— 状态投影与读面', (harness) => {
     expect(projection.last?.id).toBe('done-with-finish')
   })
 
-  test('backlog 收 pending / deferred / failed，按 createdAt 升序', async () => {
+  test('backlog 收 pending / deferred，按 createdAt 升序；失败的运行已经结束，不在等', async () => {
     const store = storeFor(harness.db)
     await store.enqueue({
       id: 'failed-run',
@@ -857,11 +862,7 @@ describeEachProvider('RFC-359 W8 —— 状态投影与读面', (harness) => {
     })
 
     const projection = await store.readProjection()
-    expect(projection.backlog.map((row) => row.id)).toEqual([
-      'failed-run',
-      'deferred-run',
-      'pending-run',
-    ])
+    expect(projection.backlog.map((row) => row.id)).toEqual(['deferred-run', 'pending-run'])
     expect(projection.last?.id).toBe('failed-run')
     expect(projection.active).toBeNull()
     expect(await rowOf(harness.db, 'failed-run')).toMatchObject({
@@ -870,4 +871,234 @@ describeEachProvider('RFC-359 W8 —— 状态投影与读面', (harness) => {
       errorMessage: 'exploded',
     })
   })
+
+  test('RFC-747：六十次旧失败不会把真正在等的运行挤出 backlog', async () => {
+    const store = storeFor(harness.db)
+    await insertFinishedRuns(
+      harness.db,
+      Array.from({ length: 60 }, (_, i) => ({
+        jobKey: 'tokenAuditGc' as const,
+        state: 'failed' as const,
+        finishedAt: i + 1,
+      })),
+    )
+    await store.enqueue({
+      id: 'waiting',
+      jobKey: 'tokenAuditGc',
+      jobClass: 'cleanup',
+      slotKey: 'now',
+      payload: {},
+      scheduledAt: 1_000,
+      now: 1_000,
+    })
+
+    expect((await store.readProjection()).backlog.map((row) => row.id)).toEqual(['waiting'])
+  })
+})
+
+interface FinishedRun {
+  readonly jobKey: MaintenanceJobKey
+  readonly state: 'succeeded' | 'failed'
+  readonly finishedAt: number
+  readonly errorCode?: string
+  readonly errorMessage?: string
+}
+
+/** Runs that are over, as `settle` leaves them. */
+async function insertFinishedRuns(db: PersistenceDb, runs: readonly FinishedRun[]): Promise<void> {
+  const { maintenanceRuns } = tablesOf(db)
+  await db.insert(maintenanceRuns).values(
+    runs.map((run, i) => ({
+      id: `${run.jobKey}-${run.state}-${i}-${run.finishedAt}`,
+      jobClass: 'cleanup' as const,
+      slotKey: `finished:${i}`,
+      payloadJson: '{}',
+      scheduledAt: run.finishedAt - 1,
+      startedAt: run.finishedAt - 1,
+      createdAt: run.finishedAt - 1,
+      updatedAt: run.finishedAt,
+      ...run,
+    })),
+  )
+}
+
+describeEachProvider('RFC-747 —— 起步时读记录：最近一次成功之后的失败', (harness) => {
+  const counted = async (until = Number.MAX_SAFE_INTEGER) =>
+    [...(await storeFor(harness.db).failuresSinceLastSuccess(until))].sort((a, b) =>
+      a.jobKey.localeCompare(b.jobKey),
+    )
+
+  test('没有记录、或者失败之后成功过的作业不出现', async () => {
+    expect(await counted()).toEqual([])
+    await insertFinishedRuns(harness.db, [
+      { jobKey: 'tokenAuditGc', state: 'failed', finishedAt: 10, errorMessage: 'disk full' },
+      { jobKey: 'tokenAuditGc', state: 'failed', finishedAt: 20, errorMessage: 'disk full' },
+      { jobKey: 'tokenAuditGc', state: 'succeeded', finishedAt: 30 },
+    ])
+    expect(await counted()).toEqual([])
+  })
+
+  test('成功之后失败三次：次数、第一次与最近一次的时间、最近一次的原因', async () => {
+    await insertFinishedRuns(harness.db, [
+      { jobKey: 'tokenAuditGc', state: 'failed', finishedAt: 5, errorMessage: 'long gone' },
+      { jobKey: 'tokenAuditGc', state: 'succeeded', finishedAt: 10 },
+      { jobKey: 'tokenAuditGc', state: 'failed', finishedAt: 20, errorMessage: 'first' },
+      { jobKey: 'tokenAuditGc', state: 'failed', finishedAt: 30, errorMessage: 'second' },
+      {
+        jobKey: 'tokenAuditGc',
+        state: 'failed',
+        finishedAt: 40,
+        errorCode: 'EACCES',
+        errorMessage: 'third',
+      },
+    ])
+    expect(await counted()).toEqual([
+      {
+        jobKey: 'tokenAuditGc',
+        failures: 3,
+        firstFailedAt: 20,
+        lastFailedAt: 40,
+        reason: { code: 'EACCES', message: 'third' },
+      },
+    ])
+  })
+
+  test('每个作业各数各的：别的作业成功，不清掉这一个的失败；从没成功过的作业从头数起', async () => {
+    await insertFinishedRuns(harness.db, [
+      { jobKey: 'eventsArchive', state: 'failed', finishedAt: 10, errorMessage: 'archive one' },
+      { jobKey: 'eventsArchive', state: 'failed', finishedAt: 30, errorMessage: 'archive two' },
+      { jobKey: 'retentionSweep', state: 'succeeded', finishedAt: 15 },
+      { jobKey: 'retentionSweep', state: 'failed', finishedAt: 25, errorMessage: 'sweep' },
+      { jobKey: 'tokenAuditGc', state: 'succeeded', finishedAt: 40 },
+    ])
+    expect(await counted()).toEqual([
+      {
+        jobKey: 'eventsArchive',
+        failures: 2,
+        firstFailedAt: 10,
+        lastFailedAt: 30,
+        reason: { code: 'job-failed', message: 'archive two' },
+      },
+      {
+        jobKey: 'retentionSweep',
+        failures: 1,
+        firstFailedAt: 25,
+        lastFailedAt: 25,
+        reason: { code: 'job-failed', message: 'sweep' },
+      },
+    ])
+  })
+
+  test('读到某一刻为止：之后才结束的运行由它自己的事件去数，不会数两遍', async () => {
+    await insertFinishedRuns(harness.db, [
+      { jobKey: 'tokenAuditGc', state: 'failed', finishedAt: 20, errorMessage: 'before' },
+      { jobKey: 'tokenAuditGc', state: 'failed', finishedAt: 50, errorMessage: 'after' },
+      { jobKey: 'eventsArchive', state: 'failed', finishedAt: 20, errorMessage: 'still failing' },
+      { jobKey: 'eventsArchive', state: 'succeeded', finishedAt: 50 },
+    ])
+    expect((await counted(49)).map((job) => [job.jobKey, job.failures, job.lastFailedAt])).toEqual([
+      ['eventsArchive', 1, 20],
+      ['tokenAuditGc', 1, 20],
+    ])
+  })
+
+  test('没有写原因的失败照样数，原因留空', async () => {
+    await insertFinishedRuns(harness.db, [
+      { jobKey: 'tokenAuditGc', state: 'failed', finishedAt: 20 },
+    ])
+    expect(await counted()).toEqual([
+      {
+        jobKey: 'tokenAuditGc',
+        failures: 1,
+        firstFailedAt: 20,
+        lastFailedAt: 20,
+        reason: null,
+      },
+    ])
+  })
+
+  test('在等的、正在跑的运行不算失败', async () => {
+    const store = storeFor(harness.db)
+    const enqueue = (id: string, jobKey: MaintenanceJobKey, now: number) =>
+      store.enqueue({
+        id,
+        jobKey,
+        jobClass: 'cleanup',
+        slotKey: id,
+        payload: {},
+        scheduledAt: now,
+        now,
+      })
+    await enqueue('put-off', 'eventsArchive', 1)
+    await store.claimNext({ leaseToken: 'a', now: 2, leaseMs: 100 })
+    // A run that a busy database put off keeps the reason, and goes on later.
+    await store.settle({
+      runId: 'put-off',
+      leaseToken: 'a',
+      now: 3,
+      outcome: 'deferred',
+      errorCode: 'sqlite-busy',
+      errorMessage: 'database is locked',
+      nextAttemptAt: 9_000,
+    })
+    await enqueue('running', 'tokenAuditGc', 4)
+    await store.claimNext({ leaseToken: 'b', now: 5, leaseMs: 100 })
+
+    expect(await counted()).toEqual([])
+  })
+
+  // AC-10. The daemon waits for this once, at its start. Asking per failed run whether a later success exists takes minutes
+  // here, so ten seconds tell the two apart on a busy machine; the acceptance run holds the one second of the RFC.
+  const STRICT = process.env.AW_PERF_STRICT === '1'
+  test('一年的记录（34 万行），其中一个五分钟一次的作业最近一周一直失败：起步不会卡住', async () => {
+    const FIVE_MINUTES = 5 * 60_000
+    const YEAR = 340_000
+    const PER_JOB = Math.floor(YEAR / 3)
+    const WEEK = (7 * 24 * 60 * 60_000) / FIVE_MINUTES
+    const pg = harness.capabilities.isolation === 'read-committed'
+    const numbers = pg
+      ? sql`WITH seq(n) AS (SELECT generate_series(1, ${YEAR}))`
+      : sql`WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < ${YEAR})`
+    const text = pg ? sql.raw('n::text') : sql.raw('CAST(n AS TEXT)')
+    // Three jobs that run every five minutes share the rows; the first one has failed for the last week.
+    const round = `((n - 1) / 3 + 1)`
+    const finishedAt = sql.raw(`${round}${pg ? '::bigint' : ''} * ${FIVE_MINUTES}`)
+    const failing = sql.raw(`((n - 1) % 3 = 0 AND ${round} > ${PER_JOB - WEEK})`)
+    await rawExec(
+      harness.db,
+      sql`
+          ${numbers}
+          INSERT INTO maintenance_runs (
+            id, job_key, job_class, slot_key, state, payload_json, scheduled_at, started_at, finished_at,
+            error_code, error_message, created_at, updated_at
+          )
+          SELECT
+            'run-' || ${text},
+            CASE (n - 1) % 3 WHEN 0 THEN 'lifecycleInvariants' WHEN 1 THEN 'stuckTaskDetector' ELSE 'walCheckpoint' END,
+            'recovery', 'slot-' || ${text},
+            CASE WHEN ${failing} THEN 'failed' ELSE 'succeeded' END,
+            '{}', ${finishedAt}, ${finishedAt}, ${finishedAt},
+            CASE WHEN ${failing} THEN 'EACCES' END,
+            CASE WHEN ${failing} THEN 'round ' || ${sql.raw(round)} END,
+            ${finishedAt}, ${finishedAt}
+          FROM seq
+        `,
+    )
+
+    const startedAt = performance.now()
+    const rows = await counted()
+    const tookMs = performance.now() - startedAt
+
+    const last = Math.floor((YEAR - 1) / 3) + 1
+    expect(rows).toEqual([
+      {
+        jobKey: 'lifecycleInvariants',
+        failures: last - (PER_JOB - WEEK),
+        firstFailedAt: (PER_JOB - WEEK + 1) * FIVE_MINUTES,
+        lastFailedAt: last * FIVE_MINUTES,
+        reason: { code: 'EACCES', message: `round ${last}` },
+      },
+    ])
+    expect(tookMs).toBeLessThan(STRICT ? 1_000 : 10_000)
+  }, 120_000)
 })

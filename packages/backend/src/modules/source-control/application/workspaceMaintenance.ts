@@ -1,3 +1,5 @@
+import { maintenancePieceFailure } from '@/platform/background/maintenancePieceFailure'
+import type { MaintenancePieceFailure } from '@/platform/contracts/maintenanceJob'
 import { createLogger } from '@/platform/logging/logger'
 import type {
   WorkspaceAnchorQueries,
@@ -34,6 +36,7 @@ export function createWorkspaceMaintenanceCommand(input: {
     const anchored = await anchors.anchoredTaskIds(directories.map(({ taskId }) => taskId))
     let removed = 0
     let skipped = 0
+    let failure: MaintenancePieceFailure | undefined
     for (const directory of directories) {
       if (
         active.has(directory.taskId) ||
@@ -55,9 +58,10 @@ export function createWorkspaceMaintenanceCommand(input: {
           error: error instanceof Error ? error.message : String(error),
         })
         skipped += 1
+        failure ??= maintenancePieceFailure(directory.path, error)
       }
     }
-    return { scanned: directories.length, removed, skipped }
+    return { scanned: directories.length, removed, skipped, failure }
   }
 
   async function runOrphan(now: number, active: ReadonlySet<string>): Promise<WorkspaceGcReceipt> {
@@ -66,6 +70,7 @@ export function createWorkspaceMaintenanceCommand(input: {
     const anchored = await anchors.anchoredTaskIds(leaves.map(({ taskId }) => taskId))
     let removed = 0
     let skipped = 0
+    let failure: MaintenancePieceFailure | undefined
     for (const leaf of leaves) {
       if (
         anchored.has(leaf.taskId) ||
@@ -87,9 +92,10 @@ export function createWorkspaceMaintenanceCommand(input: {
           error: error instanceof Error ? error.message : String(error),
         })
         skipped += 1
+        failure ??= maintenancePieceFailure(leaf.path, error)
       }
     }
-    return { scanned: leaves.length, removed, skipped }
+    return { scanned: leaves.length, removed, skipped, failure }
   }
 
   return Object.freeze({
@@ -102,11 +108,7 @@ export function createWorkspaceMaintenanceCommand(input: {
           return await runOrphan(now, new Set(gcInput.activeTaskIds))
         case 'partial': {
           const receipt = await filesystem.runPartialCloneGc(now, gcInput.gitCloneTimeoutMs)
-          return {
-            scanned: receipt.scanned,
-            removed: receipt.removed,
-            skipped: receipt.scanned - receipt.removed,
-          }
+          return { ...receipt, skipped: receipt.scanned - receipt.removed }
         }
       }
     },

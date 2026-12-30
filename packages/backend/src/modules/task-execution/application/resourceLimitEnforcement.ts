@@ -16,9 +16,11 @@
 // (`TaskResourceLimitFacts`) and the cancel audit (`TaskResourceLimitAudit`, implemented by system-operations and
 // handed in by bootstrap).
 
+import type { TaskRoundFailure } from './ports/periodicRounds'
 import type { TaskResourceLimitFacts } from './ports/taskResourceLimitFacts'
 import type { TaskResourceLimitAudit } from './ports/taskResourceLimitAudit'
 import { callRowHumanWait } from './taskResourceUsage'
+import { errorText } from '@/platform/errors/errorText'
 import { createLogger, type Logger } from '@/platform/logging/logger'
 
 const log: Logger = createLogger('limits')
@@ -37,8 +39,10 @@ export interface ResourceLimitOperations {
   ) => Promise<void>
 }
 
+/** `taskFailed` hears of a task over its limit that this tick could not stop; the tasks after it are still checked. */
 export async function enforceLimits(
   operations: ResourceLimitOperations,
+  taskFailed: TaskRoundFailure,
   now: number = Date.now(),
 ): Promise<EnforceLimitsResult> {
   // RFC-311 (audit L1-9): this runs at 1Hz — checkOne consumes exactly five
@@ -51,37 +55,48 @@ export async function enforceLimits(
   const canceled: string[] = []
 
   for (const t of running) {
-    const reason = await checkOne(operations.persistence, t, now)
-    if (reason === null) continue
-
     try {
-      await operations.cancelTask(t.id, reason)
+      const reason = await checkOne(operations.persistence, t, now)
+      if (reason === null) continue
+
+      let refusal: { readonly error: unknown } | null = null
+      try {
+        await operations.cancelTask(t.id, reason)
+      } catch (error) {
+        // Usually the task ended between the scan and this cancel. Whatever happened, the write below tells whether the
+        // task is canceled; one that still runs is scanned again on the next tick.
+        log.debug('limit cancel refused', { taskId: t.id, error: String(error) })
+        refusal = { error }
+      }
+      // The cancel above already lands the limit-specific reason in the same write
+      // (RFC-368 implementation gate P2-1). This rewrite stays for the race where a
+      // concurrent user cancel landed first: RFC-097 (audit S-14): only
+      // on rows where the cancel actually landed — a task that reached
+      // done/failed between the scan and the cancel keeps its real terminal
+      // message instead of being painted over with limit copy, and no limit cancel
+      // is counted or audited for it.
+      const landed = await operations.persistence.writeLimitReason({
+        taskId: t.id,
+        summary: reason.summary,
+        message: reason.message,
+      })
+      if (!landed) {
+        // A task that ended by itself is not scanned again, and its failure goes with it.
+        if (refusal !== null) taskFailed(t.id, refusal.error)
+        continue
+      }
+      canceled.push(t.id)
+      log.warn('limit exceeded', { taskId: t.id, summary: reason.summary })
+      // RFC-108 T3 (AR-11): durable audit of the resource-limit cancel.
+      await operations.persistence.recordLimitCancellation({
+        taskId: t.id,
+        reason: reason.summary,
+        now,
+      })
     } catch (error) {
-      // Usually the task ended between the scan and this cancel. Whatever happened, the write below tells whether the
-      // task is canceled; one that still runs is scanned again on the next tick.
-      log.debug('limit cancel refused', { taskId: t.id, error: String(error) })
+      log.error('limit enforcement failed for a task', { taskId: t.id, error: errorText(error) })
+      taskFailed(t.id, error)
     }
-    // The cancel above already lands the limit-specific reason in the same write
-    // (RFC-368 implementation gate P2-1). This rewrite stays for the race where a
-    // concurrent user cancel landed first: RFC-097 (audit S-14): only
-    // on rows where the cancel actually landed — a task that reached
-    // done/failed between the scan and the cancel keeps its real terminal
-    // message instead of being painted over with limit copy, and no limit cancel
-    // is counted or audited for it.
-    const landed = await operations.persistence.writeLimitReason({
-      taskId: t.id,
-      summary: reason.summary,
-      message: reason.message,
-    })
-    if (!landed) continue
-    canceled.push(t.id)
-    log.warn('limit exceeded', { taskId: t.id, summary: reason.summary })
-    // RFC-108 T3 (AR-11): durable audit of the resource-limit cancel.
-    await operations.persistence.recordLimitCancellation({
-      taskId: t.id,
-      reason: reason.summary,
-      now,
-    })
   }
 
   return { scanned: running.length, canceled }

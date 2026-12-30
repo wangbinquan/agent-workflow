@@ -13,6 +13,7 @@ import type {
 import { createLogger } from '@/platform/logging/logger'
 import type { ApplicationWorkControl } from '@/platform/contracts/applicationWork'
 import type { LiveWriteHorizon } from '@/platform/persistence/liveWriteHorizon'
+import type { SessionJobOutcomes } from '@/platform/background/jobOutcomes'
 
 const log = createLogger('daemon-runtime')
 
@@ -134,6 +135,11 @@ export interface CreateDaemonProviderRuntimeSessionInput<
    * writes before it — composition, boot steps, recovery — never count); the controller hears the rollback window close.
    */
   readonly liveWriteHorizon?: Pick<LiveWriteHorizon, 'startServing' | 'onWindowClosed'>
+  /**
+   * RFC-747: what the session's jobs report their rounds through. Open from a resume to the first moment of the next pause or
+   * close, so a round that the stop cuts short is not counted as one that failed.
+   */
+  readonly jobOutcomes: Pick<SessionJobOutcomes<string>, 'open' | 'close'>
 }
 
 export class DaemonProviderRuntimeSessionError extends Error {
@@ -472,6 +478,7 @@ export async function createDaemonProviderRuntimeSession<UpgradeServer, WebSocke
             `cannot pause daemon provider runtime while ${phase}`,
           )
         }
+        input.jobOutcomes.close()
         if (input.beforePause !== undefined) {
           inProgress = { id: 'before-pause', step: 'before-pause' }
           try {
@@ -516,6 +523,7 @@ export async function createDaemonProviderRuntimeSession<UpgradeServer, WebSocke
           )
         }
 
+        input.jobOutcomes.open()
         try {
           for (const factory of handleFactories) {
             const receipt: DaemonJobReceipt = { id: factory.id, startedAt: Date.now() }
@@ -541,6 +549,7 @@ export async function createDaemonProviderRuntimeSession<UpgradeServer, WebSocke
           phase = 'running'
           if (input.readyOnResume) await input.postReady?.()
         } catch (error) {
+          input.jobOutcomes.close()
           const rollbackFailures = await freezeRuntime()
           phase = 'frozen'
           // RFC-714 (C): frozen again, fenced again (a retry's `resume` releases it).
@@ -558,6 +567,7 @@ export async function createDaemonProviderRuntimeSession<UpgradeServer, WebSocke
       return serialize(async () => {
         if (phase === 'closed') return
         phase = 'closing'
+        input.jobOutcomes.close()
         await input.beforeClose?.(reason)
         const freezeFailures = await freezeRuntime(reason)
         if (freezeFailures.length > 0) {

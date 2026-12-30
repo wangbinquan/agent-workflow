@@ -1,4 +1,5 @@
 // RFC-381: passive bundle fixtures keep the database/provider real; unused outbound effects fail explicitly.
+import { uncheckedRounds } from './jobOutcomes'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createTaskReviewMutationQueue } from '@/modules/task-execution/infrastructure/reviewMutationQueue'
 import { testRealtimeTopics } from './realtimeTopics'
@@ -66,6 +67,7 @@ export function integrationBundleFixture(
   let webhookDispatcher: WebhookDispatcher | undefined
   const integrationModules = composeDaemonIntegrationModules({
     db,
+    terminalControlRounds: uncheckedRounds(),
     terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     secretBox: createSecretBoxFromKey(Buffer.alloc(32, 17)),
     configuration: configuration.queries,

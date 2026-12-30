@@ -3,6 +3,11 @@
 // deliberately stay outside this module.
 
 import { waitOrAborted } from '@/platform/background/interruptibleWait'
+import {
+  jobOutcomeReporter,
+  type JobOutcomeReporter,
+  type JobOutcomeReports,
+} from '@/platform/background/jobOutcomes'
 import type { DaemonProviderSessionLifecycleInput } from './daemonProviderSession'
 import type {
   DaemonProviderCloseParticipant,
@@ -36,8 +41,15 @@ export interface PausableDaemonRuntimeServiceBindings {
   readonly closeParticipant: DaemonProviderCloseParticipant
 }
 
-export interface PollingDaemonRuntimeHandleFactoryInput {
-  readonly id: string
+/**
+ * RFC-747 — how a tick ended that did not throw. `not-due`: it had nothing to do yet, or was not let in; that says nothing
+ * about the job, so what it failed at before still counts. `open`: the pieces that are still there but were not tried this
+ * time. A job that is switched off answers nothing: it no longer fails at anything.
+ */
+export type PollingRound = 'not-due' | { readonly open: readonly string[] } | void
+
+export interface PollingDaemonRuntimeHandleFactoryInput<Job extends string = string> {
+  readonly id: Job
   readonly intervalMs: number
   readonly runImmediately?: boolean
   /**
@@ -55,7 +67,10 @@ export interface PollingDaemonRuntimeHandleFactoryInput {
   readonly run: (
     input: DaemonProviderSessionLifecycleInput,
     signal: AbortSignal,
-  ) => Promise<unknown>
+    /** RFC-747: one piece of the tick's work failed; the others are still done, and the tick ends as usual. */
+    pieceFailed: JobOutcomeReporter['pieceFailed'],
+  ) => Promise<PollingRound>
+  readonly outcomes: JobOutcomeReports<Job>
   readonly onError: (
     error: unknown,
     input: DaemonProviderSessionLifecycleInput,
@@ -115,12 +130,13 @@ export function createManagedWorkerRuntimeHandleFactory(
  * tick, while `drain` awaits the exact in-flight tick before provider close.
  * A resumed provider session receives a fresh controller and loop instance.
  */
-export function createPollingDaemonRuntimeHandleFactory(
-  input: PollingDaemonRuntimeHandleFactoryInput,
+export function createPollingDaemonRuntimeHandleFactory<Job extends string>(
+  input: PollingDaemonRuntimeHandleFactoryInput<Job>,
 ): DaemonProviderRuntimeHandleFactory {
   if (!Number.isSafeInteger(input.intervalMs) || input.intervalMs <= 0) {
     throw new Error(`daemon polling runtime ${input.id} interval must be a positive integer`)
   }
+  const outcomes = jobOutcomeReporter(input.outcomes, input.id)
 
   return Object.freeze({
     id: input.id,
@@ -135,8 +151,10 @@ export function createPollingDaemonRuntimeHandleFactory(
         }
         while (!controller.signal.aborted) {
           try {
-            await input.run(lifecycleInput, tickAbort.signal)
+            const round = await input.run(lifecycleInput, tickAbort.signal, outcomes.pieceFailed)
+            if (round !== 'not-due') outcomes.ended(round?.open)
           } catch (error) {
+            outcomes.failed(error)
             await input.onError(error, lifecycleInput)
           }
           await waitOrAborted(input.intervalMs, controller.signal)
@@ -359,20 +377,24 @@ export function createStartStopDaemonRuntimeHandleFactory(
 /** RFC-370 §9.2 V1 — a deployment-contributed background owner. Stopping it
  * aborts its signal with the daemon-shutdown reason: an owner observing remote
  * executions detaches from them instead of cancelling them. */
-export interface SignalledDaemonRuntimeOwner {
-  readonly id: string
-  readonly run: (signal: AbortSignal) => Promise<void>
+export interface SignalledDaemonRuntimeOwner<Job extends string = string> {
+  readonly id: Job
+  /** The deployment builds its owners before the daemon counts anything, so what counts their passes comes with the run. */
+  readonly run: (signal: AbortSignal, outcomes: JobOutcomeReporter) => Promise<void>
 }
 
-export function createSignalledDaemonRuntimeHandleFactory(
-  owner: SignalledDaemonRuntimeOwner,
+export function createSignalledDaemonRuntimeHandleFactory<Job extends string>(
+  owner: SignalledDaemonRuntimeOwner<Job>,
   stopReason: string,
+  outcomes: JobOutcomeReports<Job>,
 ): DaemonProviderRuntimeHandleFactory {
   return Object.freeze({
     id: owner.id,
     start() {
       const controller = new AbortController()
-      const done = owner.run(controller.signal).catch(() => undefined)
+      const done = owner
+        .run(controller.signal, jobOutcomeReporter(outcomes, owner.id))
+        .catch(() => undefined)
       let stopped = false
       return Object.freeze({
         stop() {

@@ -18,6 +18,7 @@
 // `running` for the next start's recovery. The oracle, where a database is involved: once the admission is closed and
 // drained (or the handle stopped and drained), the statement recorder sees no insert / update / delete / replace until
 // everything held has been released and has settled.
+import { uncheckedRounds, uncheckedOutcomes, uncheckedSessionJobs } from './helpers/jobOutcomes'
 import { testTaskCommandContext } from './helpers/taskCommandContext'
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -428,6 +429,7 @@ describeEachProvider(
         store: recorded.store,
         assemblers: plannedAssemblers().assemblers,
         clock: handClock(T0 + 1_000).now,
+        rounds: uncheckedRounds,
         isolation: harness.capabilities.isolation,
         owner: 'rfc713',
         report: (error) => {
@@ -732,6 +734,7 @@ function runtimeTestDependencies(db: PersistenceDb, root: string): RuntimeTestIn
   return {
     ...composeMcpRuntimeTestProvider(db),
     updates: createMcpRuntimeTestsRealtimeTopic(),
+    rounds: uncheckedRounds(),
     isRuntimeEligible: isRuntimeMcpTestEligible,
     loadMcp: (mcpId) => getMcpById(mcp, mcpId),
     loadRuntime: (name) => runtimeRegistry.getRuntime(name),
@@ -1035,6 +1038,7 @@ describeEachProvider('RFC-713 I-17: a job past its stop writes no projection mar
     let next = 0
     const jobs = createStatisticJobs({
       marks: fence,
+      rounds: uncheckedRounds(),
       store: createStatisticJobStore(harness.db),
       queries: createStatisticJobQueries(harness.db),
       // The job's read: it asks for the tasks it cannot place yet to be projected (the backfill mark), as the actual
@@ -1126,6 +1130,7 @@ describe('RFC-713: the polling handle aborts the tick in flight on a provider sw
       const factory = createPollingDaemonRuntimeHandleFactory({
         id: 'model-run',
         intervalMs: 60_000,
+        outcomes: uncheckedOutcomes(),
         runImmediately: true,
         async run(_input, signal) {
           seen = signal
@@ -1393,6 +1398,7 @@ describeEachProvider('RFC-713: a provider switch’s stop aborts the distill run
       const handle = await createPollingDaemonRuntimeHandleFactory({
         id: 'memory-distill',
         intervalMs: 60_000,
+        outcomes: uncheckedOutcomes(),
         runImmediately: true,
         run: async (_input, signal) => {
           await tick(context, runFn, signal)
@@ -1477,10 +1483,12 @@ describeEachProvider('RFC-713: a provider switch’s stop aborts the distill run
           openWebSocketAdmission() {},
         },
         applicationWork: createApplicationWork().control,
+        jobOutcomes: uncheckedSessionJobs(),
         backgroundWriterFactories: [
           createPollingDaemonRuntimeHandleFactory({
             id: 'memory-distill',
             intervalMs: 60_000,
+            outcomes: uncheckedOutcomes(),
             runImmediately: true,
             run: async (_input, signal) => {
               await tick(context, blockingRun(calls, entered), signal)

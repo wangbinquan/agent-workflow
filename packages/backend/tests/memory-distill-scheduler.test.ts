@@ -1,3 +1,4 @@
+import { uncheckedOutcomes } from './helpers/jobOutcomes'
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
 import { captureTopic, memoryRealtimeOf } from './helpers/realtimeTopics'
 import { createNodeRunQueries, createNodeOutputQueries } from '@/modules/task-execution/composition'
@@ -936,6 +937,7 @@ describeEachProvider('daemon lifecycle memory-distill polling reentrancy', (harn
     const loop = await createPollingDaemonRuntimeHandleFactory({
       id: 'memory-distill',
       intervalMs: 5,
+      outcomes: uncheckedOutcomes(),
       run: async () => {
         await distillTick({ ...workerDeps(memory), runFn: slowRun })
       },

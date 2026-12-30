@@ -1,6 +1,9 @@
 // RFC-338 — the Settings maintenance card is the product surface for both the
 // daily wall-clock schedule and the durable Worker projection. It must expose
 // every input rule beside its field and never require daemon-log inspection.
+//
+// RFC-747: the backlog holds only what waits, so it no longer says "or failed" (what keeps failing has a card of its own,
+// `rfc747-failing-jobs-card.test.tsx`).
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -180,7 +183,7 @@ describe('RFC-338 maintenance Settings card', () => {
     expect(screen.getByTestId('maintenance-active-job').textContent).toContain('Event archive')
     expect(screen.getByTestId('maintenance-last-run').textContent).toContain('Token audit cleanup')
     expect(screen.getByTestId('maintenance-progress').textContent).toContain('deleted: 42')
-    expect(screen.getByTestId('maintenance-backlog').textContent).toContain('1 waiting or failed')
+    expect(screen.getByTestId('maintenance-backlog').textContent).toMatch(/1 waiting(?! or failed)/)
     expect(screen.getByText('worker exited')).toBeTruthy()
     expect(screen.getByText('disk unavailable')).toBeTruthy()
     expect(screen.getByText(/\(UTC\)/)).toBeTruthy()

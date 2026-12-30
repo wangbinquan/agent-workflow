@@ -6,6 +6,7 @@
 // through it, the runtime session holds it as a required third admission pair, the freeze closes and drains it before
 // the pause, the admission primitive holds no module state, and the two request classifications do not come back. The two
 // judgements that could go quiet (the freeze's order, the module state) are fed forged sources at the end.
+// RFC-747 changed the text of the replay round's call (it names what could not be received); the lock follows it.
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -118,7 +119,7 @@ describe('RFC-712 application work admission wiring', () => {
     expect(session).toContain('applicationWork: application.applicationWork,')
     // RFC-739: that a round replays, and what it says, is behaviour (`rfc739-background-rounds.test.ts`).
     expect(session).toContain(
-      'run: () => runWebhookSpoolReplayRound(runtime.webhookSpoolReplay, input.log),',
+      'runWebhookSpoolReplayRound(runtime.webhookSpoolReplay, deliveryFailed, input.log),',
     )
     expect(session).toContain("'webhook-spool-replay': webhookSpoolReplayRuntimeFactory,")
     const application = read('bootstrap/daemonApplication.ts')

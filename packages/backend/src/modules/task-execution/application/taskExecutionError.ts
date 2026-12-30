@@ -13,6 +13,10 @@ export type TaskExecutionCommandErrorCode =
   | 'task-execution-outcome-unknown'
   | 'task-execution-shutting-down'
 
+/** Somebody else holds the task, or its execution plane is still settling: a later pass takes it up, nothing failed. */
+export const isTerminalMaintenanceConflict = (error: unknown): boolean =>
+  error instanceof DomainError && error.code === 'task-terminal-maintenance-conflict'
+
 export class TaskExecutionError extends DomainError {
   constructor(
     code: TaskExecutionCommandErrorCode,

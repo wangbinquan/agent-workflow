@@ -41,6 +41,8 @@ import type { CrewStationStreamObjectStorage } from '@/platform/crewstation/obje
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { createLogger } from '@/platform/logging/logger'
+import { maintenancePieceFailure } from '@/platform/background/maintenancePieceFailure'
+import type { MaintenancePieceFailure } from '@/platform/contracts/maintenanceJob'
 import type {
   HostedBackupReleaseHorizon,
   HostedObjectContent,
@@ -85,6 +87,8 @@ export const hostedPublicationId = (owner: string, key: string): string =>
 /** The CS application owner of exactly one publication lifetime. */
 export const hostedPublicationPin = (row: Pick<Row, 'owner' | 'logicalKey' | 'attempt'>): string =>
   `aw-publication:${sha256Hex(JSON.stringify([row.owner, row.logicalKey, row.attempt]))}`
+
+const nameOf = (row: Pick<Row, 'owner' | 'logicalKey'>): string => `${row.owner}/${row.logicalKey}`
 
 const receiptOf = (row: Row): HostedObjectReceipt => {
   if (row.objectId === null)
@@ -623,6 +627,7 @@ export function createHostedObjectPublications(input: {
     })
     return 'releasing'
   }
+  /** Waiting for an upload or for a backup to expire is no failed attempt: both waits set `attempts` back. */
   const settleReleasing = async (
     row: Row,
     horizon: HostedBackupReleaseHorizon,
@@ -635,7 +640,10 @@ export function createHostedObjectPublications(input: {
         current.epoch >= input.fence.current().epoch &&
         current.updatedAt > now() - abandonAfter
       ) {
-        await advance(current, 'releasing', { nextAttemptAt: now() + IN_FLIGHT_RECHECK_MS })
+        await advance(current, 'releasing', {
+          attempts: 0,
+          nextAttemptAt: now() + IN_FLIGHT_RECHECK_MS,
+        })
         return 'deferred'
       }
       const object = await input.objects.resolve(pin, current, { attempt: current.attempt })
@@ -647,7 +655,10 @@ export function createHostedObjectPublications(input: {
       current = { ...current, objectId: object.id }
     }
     if (await horizon.protects({ createdAt: current.createdAt, releasedAt: current.releasedAt! })) {
-      await advance(current, 'releasing', { nextAttemptAt: now() + HORIZON_RECHECK_MS })
+      await advance(current, 'releasing', {
+        attempts: 0,
+        nextAttemptAt: now() + HORIZON_RECHECK_MS,
+      })
       return 'protected'
     }
     await input.objects.release(pin, receiptOf(current))
@@ -664,8 +675,12 @@ export function createHostedObjectPublications(input: {
       readonly batch?: number
     }): HostedObjectPublicationMaintenance {
       const batch = options.batch ?? 100
+      /** Why an object is still unsettled. Its row counts the attempts but holds no reason, and a run between two
+       * attempts has to name it as well. */
+      const reasons = new Map<string, MaintenancePieceFailure>()
       return {
         async run() {
+          let failure: MaintenancePieceFailure | undefined
           const counters = {
             swept: 0,
             sweepFailures: 0,
@@ -686,7 +701,15 @@ export function createHostedObjectPublications(input: {
                 sweep: sweep.name,
                 error: error instanceof Error ? error.message : String(error),
               })
+              failure ??= maintenancePieceFailure(sweep.name, error)
             }
+          }
+          const unsettled = async (row: Row, error: unknown) => {
+            counters.failures++
+            await backoff(row, error)
+            const reason = maintenancePieceFailure(nameOf(row), error)
+            reasons.set(row.id, reason)
+            failure ??= reason
           }
           const lease = input.fence.current()
           const { contentPublications: hostedObjectPublications, contentObjects } = tablesOf(
@@ -716,8 +739,7 @@ export function createHostedObjectPublications(input: {
               if (outcome === 'completed') counters.completed++
               else counters.resolved++
             } catch (error) {
-              counters.failures++
-              await backoff(row, error)
+              await unsettled(row, error)
             }
           }
           const releasing = await input.db
@@ -737,10 +759,36 @@ export function createHostedObjectPublications(input: {
             try {
               counters[await settleReleasing(row, options.horizon)]++
             } catch (error) {
-              counters.failures++
-              await backoff(row, error)
+              await unsettled(row, error)
             }
           }
+          const left = await input.db
+            .select({
+              id: hostedObjectPublications.id,
+              owner: hostedObjectPublications.owner,
+              logicalKey: hostedObjectPublications.logicalKey,
+              attempts: hostedObjectPublications.attempts,
+            })
+            .from(hostedObjectPublications)
+            .where(
+              and(
+                inArray(hostedObjectPublications.state, ['pending', 'releasing']),
+                objectPublication,
+                gt(hostedObjectPublications.attempts, 0),
+              ),
+            )
+            .orderBy(asc(hostedObjectPublications.createdAt), asc(hostedObjectPublications.id))
+            .limit(batch)
+          const stillLeft = new Set(left.map((row) => row.id))
+          for (const id of reasons.keys()) if (!stillLeft.has(id)) reasons.delete(id)
+          const waiting = left.find((row) => reasons.has(row.id)) ?? left[0]
+          if (waiting !== undefined)
+            failure ??=
+              reasons.get(waiting.id) ??
+              maintenancePieceFailure(
+                nameOf(waiting),
+                new Error(`attempt ${waiting.attempts} failed; the next one is not due yet`),
+              )
           const settled = await input.db
             .select({ id: hostedObjectPublications.id })
             .from(hostedObjectPublications)
@@ -768,7 +816,7 @@ export function createHostedObjectPublications(input: {
                 .returning({ id: hostedObjectPublications.id })
               return rows.length
             })
-          return counters
+          return { ...counters, failure }
         },
       }
     },

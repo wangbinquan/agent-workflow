@@ -126,7 +126,12 @@ export function composeWebhookIngressTransport(input: WebhookIngressTransportInp
     verifiedIngress,
     receiver,
     // RFC-712: the spool's replay through this ingress, run by the application's `webhook-spool-replay` handle.
-    spoolReplay: createWebhookSpoolReplay({ spool: input.spool, receiver, work: input.work }),
+    spoolReplay: createWebhookSpoolReplay({
+      spool: input.spool,
+      receiver,
+      work: input.work,
+      endpoints: input.webhookIngressPersistence.endpoints,
+    }),
   })
 }
 

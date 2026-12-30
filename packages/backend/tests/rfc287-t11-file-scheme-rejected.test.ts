@@ -10,6 +10,8 @@
 //
 // 后台自动保鲜是**第二条独立通道**：它按 last_fetched_at 自己选行、不经任何启动
 // 校验。漏掉它，一个再也不能被启动的 file:// 镜像仍会被 daemon 定时 fetch。
+//
+// RFC-747：选仓的判据没有变，写法变了（一次读出到期的与没到期的），锁原文的那一条跟着改。
 
 import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { insertOne } from '@/platform/persistence/singleInsert'
@@ -81,7 +83,7 @@ describeEachProvider('RFC-287 T11 ② — 后台自动保鲜也不再碰 file://
         createdAt: now - 1_000,
       })
     }
-    const due = await selectDueRepos(
+    const { due } = await selectDueRepos(
       composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
       {
         now,
@@ -194,12 +196,15 @@ describe('RFC-287 T11 ③ — 内外通道源码锁', () => {
     // 因此一口气找出三条没被抄到的入口）。锁的**意图**不变——过滤仍只看
     // `url_redacted`、不解密任何东西——但锚点从字面 `file:` 换成「读 urlRedacted 且
     // 走共享谓词」，否则收敛判据这个正确动作反而会把这条锁打红。
-    expect(src).toMatch(/isFileSchemeUrl\(r\.urlRedacted\)/)
+    // RFC-747 又挪了一次锚：同一段判据现在一次读出“到期的”与“还没到期的”，不合格的行两边都不进。
+    expect(src).toMatch(/const url = row\.urlRedacted\n/)
     // 反向：这里不得自己再写一遍 scheme 正则（那就是第四份手抄）。
     expect(src).not.toMatch(/\/\^file:/)
     // 且必须 fail-closed：url_redacted 为 NULL / 空白时不知 scheme，不能自动 fetch。
     // 行为断言在 rfc287-t14-file-scheme-bypasses.test.ts，这里只锁住判断确实存在。
-    expect(src).toMatch(/urlRedacted !== 'string'[\s\S]{0,120}return false/)
+    expect(src).toMatch(
+      /url === null \|\| url\.trim\(\)\.length === 0 \|\| isFileSchemeUrl\(url\)\) continue/,
+    )
   })
 })
 

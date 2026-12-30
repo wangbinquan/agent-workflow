@@ -2,6 +2,7 @@
 // The session only names the job, its interval and the text of a tick that failed. The cycles of the employees' worker and
 // of the event center are in `rfc310-digital-employee-os-worker.test.ts`, a round of the distiller in
 // `rfc739-distill-configuration.test.ts`, the review checks and comparisons in `rfc737-task-round-jobs.test.ts`.
+// RFC-747: a round also says which pieces of its work failed and which are still open.
 import { describe, expect, test } from 'bun:test'
 import { createDevelopmentMissionWakeRounds } from '@/modules/development-automation/composition/missionWakeRounds'
 import {
@@ -41,8 +42,9 @@ describe('the wake sweep of the development missions', () => {
   test('a round that was refused has recovered nothing: the first admitted one does', async () => {
     const { rounds, done, admission } = missions()
     admission.close('provider-switch')
-    await rounds.run()
-    await rounds.run()
+    // RFC-747: it did nothing, so it says nothing about a mission that failed before.
+    expect(await rounds.run()).toBe('not-due')
+    expect(await rounds.run()).toBe('not-due')
     expect(done).toEqual([])
     admission.reopen()
     await rounds.run()
@@ -75,9 +77,14 @@ describe('the wake sweep of the development missions', () => {
 })
 
 describe('one pass over the deliveries that waited in the spool', () => {
+  const everythingReceived = async () => ({ failed: [], open: [] })
+  const noDeliveryFails = (delivery: string) => {
+    throw new Error(`the delivery '${delivery}' was reported as failed`)
+  }
   async function said(result: WebhookSpoolReplayResult) {
     const log = recordedLog()
-    await runWebhookSpoolReplayRound({ replay: async () => result }, log)
+    const replay = { replay: async () => result, unreceived: everythingReceived }
+    expect(await runWebhookSpoolReplayRound(replay, noDeliveryFails, log)).toEqual({ open: [] })
     return log.lines
   }
 
@@ -104,8 +111,11 @@ describe('one pass over the deliveries that waited in the spool', () => {
 
   test('whose spool cannot be read fails the tick', async () => {
     const log = recordedLog()
-    const unreadable = { replay: () => Promise.reject(new Error('the spool cannot be read')) }
-    await expect(runWebhookSpoolReplayRound(unreadable, log)).rejects.toThrow(
+    const unreadable = {
+      replay: () => Promise.reject(new Error('the spool cannot be read')),
+      unreceived: everythingReceived,
+    }
+    await expect(runWebhookSpoolReplayRound(unreadable, noDeliveryFails, log)).rejects.toThrow(
       'the spool cannot be read',
     )
     expect(log.lines).toEqual([])

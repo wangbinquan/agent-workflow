@@ -1,3 +1,5 @@
+import type { MaintenancePieceFailure } from '@/platform/contracts/maintenanceJob'
+
 export interface TaskArchiveConfig {
   readonly enabled: boolean
   readonly retentionDays: number
@@ -21,6 +23,8 @@ export interface ArchivedTaskTreeReceipt {
 export interface TaskArchiveSweepReceipt {
   readonly archived: readonly ArchivedTaskTreeReceipt[]
   readonly skipped: number
+  /** RFC-747: the first tree that could not be archived, one a stopped run left claimed included. */
+  readonly failure?: MaintenancePieceFailure
 }
 
 export interface TaskArchivePreviewTree {

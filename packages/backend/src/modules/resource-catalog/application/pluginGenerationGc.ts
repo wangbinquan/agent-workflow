@@ -24,12 +24,15 @@ export function createPluginGenerationGcCommand(input: {
         return Object.freeze({ removedGenerationPaths: Object.freeze([]) })
       }
       const referencedCachedPaths = new Set(await input.references.listReferencedCachedPaths())
-      const removedGenerationPaths = await input.filesystem.collect({
+      const { removedGenerationPaths, failure } = await input.filesystem.collect({
         referencedCachedPaths,
         ...(command.graceMs === undefined ? {} : { graceMs: command.graceMs }),
         ...(command.now === undefined ? {} : { now: command.now }),
       })
-      return Object.freeze({ removedGenerationPaths: Object.freeze([...removedGenerationPaths]) })
+      return Object.freeze({
+        removedGenerationPaths: Object.freeze([...removedGenerationPaths]),
+        failure,
+      })
     },
   })
 }

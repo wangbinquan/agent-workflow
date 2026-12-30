@@ -1,5 +1,6 @@
 // RFC-389 — exercise the one passive Worker graph on both real database providers.
 // Locks owner keys, selected storage/archive operations, observers and connection lifetime.
+// RFC-747: the hosted object job's receipt has more counters, so it is compared as a whole.
 import { expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -23,7 +24,7 @@ import { objectFixture } from './helpers/rfc370Objects'
 import { existsSync, mkdirSync } from 'node:fs'
 import { nodeRunFixture, readTaskFixtures, taskFixture, workflowFixture } from './helpers/model'
 import { runMaintenanceJob } from '@/platform/background/maintenanceJobRunner'
-import { readMaintenanceRun } from './helpers/maintenanceRuns'
+import { readMaintenanceRun, hostedObjectReceipt } from './helpers/maintenanceRuns'
 import { scriptRunParametersJson } from '@/modules/task-execution/domain/scriptRunParameters'
 import { DEFAULT_LIMITS, scriptEnvironmentHome } from './helpers/scriptEnvironments'
 
@@ -382,6 +383,7 @@ describeEachProvider('RFC-389 neutral maintenance Worker graph', (harness) => {
   test('both providers pass selected backup/publication commands unchanged without calling them', async () => {
     await fixture(harness, async ({ compose }) => {
       const calls: string[] = []
+      const receipt = hostedObjectReceipt({ released: 4 })
       const databaseBackups = {
         async prune() {
           calls.push('backup')
@@ -391,7 +393,7 @@ describeEachProvider('RFC-389 neutral maintenance Worker graph', (harness) => {
       const objectPublications = {
         async run() {
           calls.push('publication')
-          return { released: 4 }
+          return receipt
         },
       }
       const graph = await compose({ databaseBackups, objectPublications })
@@ -404,7 +406,7 @@ describeEachProvider('RFC-389 neutral maintenance Worker graph', (harness) => {
           retentionDays: 1,
         }),
       ).toEqual({ deleted: 2, kept: 3 })
-      expect(await graph.ownerCommands.system.objectPublications!.run()).toEqual({ released: 4 })
+      expect(await graph.ownerCommands.system.objectPublications!.run()).toBe(receipt)
       expect(calls).toEqual(['backup', 'publication'])
     })
   })

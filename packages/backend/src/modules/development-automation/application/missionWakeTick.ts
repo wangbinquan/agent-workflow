@@ -7,6 +7,7 @@
 // tick then throws, so the handle logs it and recovery stays due — it is idempotent, and the next tick retries it.
 
 import type { ApplicationWork } from '@/platform/contracts/applicationWork'
+import { recordedFailure } from '@/platform/persistence/queryErrorCause'
 
 /** The admitted work the tick runs as (counted in the freeze's drain, aborted when the admission closes). */
 export const MISSION_WAKE_SWEEP_WORK_KIND = 'mission-wake-sweep'
@@ -30,9 +31,11 @@ export function createMissionWakeTick(deps: {
           await deps.sweepWakes({ signal })
         } catch (error) {
           if (recovery === null) throw error
+          const both = [recovery.error, error]
+          // RFC-747: as in a pass over many missions, what the database said and not the statement that failed.
           throw new AggregateError(
-            [recovery.error, error],
-            `${messageOf(recovery.error)}; ${messageOf(error)}`,
+            both,
+            both.map((failure) => recordedFailure(failure, 'job-failed').message).join('; '),
           )
         }
         if (recovery !== null) throw recovery.error
@@ -43,8 +46,4 @@ export function createMissionWakeTick(deps: {
     await launched.settled
     return true
   }
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }

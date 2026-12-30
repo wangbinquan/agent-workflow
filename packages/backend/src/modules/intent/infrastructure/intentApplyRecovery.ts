@@ -9,7 +9,7 @@ import {
 } from '../application/journalConvergence'
 import { createIntentApplyJournal } from './intentApplyJournal'
 import { intentApplyArtifactCodecs } from './intentApplyArtifactCodec'
-import type { IntentApplyArtifactLifecycle } from './intentApplyEngine'
+import type { IntentApplyArtifactLifecycle, IntentApplyRecoveryArtifact } from './intentApplyEngine'
 
 export class IntentApplyArtifactDecodeError extends Error {
   constructor(cause: unknown) {
@@ -29,6 +29,28 @@ export function createIntentApplyRecoveryScene(
   input: IntentApplyRecoveryInput,
 ): AtomicApplyRecoveryScene<'intent'> {
   const journal = createIntentApplyJournal(input.db)
+
+  /** The last one staged goes first; one that cannot be undone does not keep the others. */
+  async function compensateAll(
+    journalId: string,
+    artifacts: readonly IntentApplyRecoveryArtifact[],
+  ): Promise<readonly unknown[]> {
+    const errors: unknown[] = []
+    for (const artifact of [...artifacts].reverse()) {
+      try {
+        await input.artifacts.compensate(artifact)
+      } catch (error) {
+        errors.push(error)
+        input.log.warn(INTENT_APPLY_DIAGNOSTICS.convergeCompensationFailed, {
+          journalId,
+          kind: artifact.kind,
+          err: error instanceof Error ? error.message : String(error),
+        })
+      }
+    }
+    return errors
+  }
+
   return {
     key: 'intent',
     ...(input.now === undefined ? {} : { now: input.now }),
@@ -42,25 +64,14 @@ export function createIntentApplyRecoveryScene(
       } catch (cause) {
         throw new IntentApplyArtifactDecodeError(cause)
       }
-      if (action === 'roll-forward') return input.artifacts.rollForward(artifacts, input.log)
-      let complete = true
-      for (const artifact of [...artifacts].reverse()) {
-        try {
-          await input.artifacts.compensate(artifact)
-        } catch (error) {
-          complete = false
-          input.log.warn(INTENT_APPLY_DIAGNOSTICS.convergeCompensationFailed, {
-            journalId: row.id,
-            kind: artifact.kind,
-            err: error instanceof Error ? error.message : String(error),
-          })
-        }
-      }
-      return complete
+      const errors =
+        action === 'roll-forward'
+          ? await input.artifacts.rollForward(artifacts, input.log)
+          : await compensateAll(row.id, artifacts)
+      if (errors.length > 0) throw errors[0]
     },
     errors: {
       abandoned: 'daemon-restart before commit',
-      committedIncomplete: INTENT_APPLY_COMMITTED_ROLL_FORWARD_RETRYABLE,
       retryable: (error, action) =>
         error instanceof IntentApplyArtifactDecodeError
           ? `retryable: artifact decode failed: ${error.message}`

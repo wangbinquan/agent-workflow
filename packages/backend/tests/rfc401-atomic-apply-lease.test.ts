@@ -9,6 +9,8 @@
 //   · 提交后尾部未完成（pending）由恢复前滚一次后记为 complete，下一轮不再前滚；
 //   · 旧版本留下的 journal（没有 claim 行）被恢复接管。
 //
+// RFC-747：没做完的前滚以抛错表示（此前是返回 false），行上留下的是 `retryable` 那一句说明，收敛的结果写明是哪一条。
+//
 // 恢复按旧列表误删已完成写入的文件（两次在主 CI 里看到：run 49926195087，2026-12-16；run 51895189079，2026-12-26；都是
 // e2e/fusion-access.spec.ts 的 INTENT-X3 答 409 `fusion-skill-unversioned`。自 9498cca64，2026-11-02 起）。恢复先列出 journal、
 // 再逐条接管；一次写入在列出时还是 prepared、在接管之前做完并释放了租约，接管就会成功，此前的恢复仍按列表里的旧行补偿，
@@ -248,11 +250,11 @@ for (const scene of ['intent', 'resource-package'] as const) {
             async recover(row, action) {
               calls.push(`${action}:${row.id}`)
               options.seen?.push(row)
-              if (action === 'roll-forward' && options.incompleteRollForward === true) return false
+              if (action === 'roll-forward' && options.incompleteRollForward === true)
+                throw new Error('the publication is not done')
             },
             errors: {
               abandoned: 'crashed before commit',
-              committedIncomplete: errors.committedIncomplete,
               retryable: () => 'retryable: recovery failed',
             },
             warn() {},
@@ -369,9 +371,19 @@ for (const scene of ['intent', 'resource-package'] as const) {
       const { apply, journalId } = await claimed()
       await execute(apply, journalId, { afterCommit: async () => false })
       const calls: string[] = []
-      await recovery(calls, { incompleteRollForward: true }).converge({ [scene]: [] } as never)
+      expect(
+        await recovery(calls, { incompleteRollForward: true }).converge({ [scene]: [] } as never),
+      ).toEqual({
+        failed: 0,
+        rolledForward: 0,
+        failure: {
+          piece: `${scene} ${journalId}`,
+          code: 'job-failed',
+          message: 'the publication is not done',
+        },
+      })
       expect(await claimRow(journalId)).toMatchObject({ tailState: 'pending' })
-      expect((await journalRow(journalId))?.error).toBe(errors.committedIncomplete)
+      expect((await journalRow(journalId))?.error).toBe('retryable: recovery failed')
       await recovery(calls).converge({ [scene]: [] } as never)
       expect(calls).toEqual([`roll-forward:${journalId}`, `roll-forward:${journalId}`])
       expect(await claimRow(journalId)).toMatchObject({ tailState: 'complete' })

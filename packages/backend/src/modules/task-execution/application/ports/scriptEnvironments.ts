@@ -1,4 +1,5 @@
 import type { ScriptLanguage } from '@agent-workflow/shared'
+import type { MaintenancePieceFailure } from '@/platform/contracts/maintenanceJob'
 import type { ScriptEnvironmentLimits } from '../../domain/scriptEnvironments'
 
 /** What the installer writes beside an environment and every run that uses it renews. */
@@ -11,6 +12,8 @@ export interface ScriptEnvironmentRecord {
 export interface ScriptEnvironmentDirectory {
   readonly language: ScriptLanguage
   readonly name: string
+  /** Where it lies, for an administrator who has to look. */
+  readonly path: string
   /** Null without a readable record. */
   record(): Promise<ScriptEnvironmentRecord | null>
   /** When the directory or its record last changed; null when it is gone. */
@@ -32,6 +35,8 @@ export interface ScriptEnvironmentUse {
 
 export interface ScriptEnvironmentGcReceipt {
   readonly removed: number
+  /** RFC-747: the first directory that had to go and could not be deleted. */
+  readonly failure?: MaintenancePieceFailure
 }
 
 /** The last step of the `worktreeGc` job. */

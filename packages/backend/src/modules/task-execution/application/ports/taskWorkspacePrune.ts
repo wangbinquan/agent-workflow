@@ -4,6 +4,7 @@
 // maintenance persistence); the physical half is Source Control's reclamation participant.
 import type { TaskWorkspaceReclamationParticipant } from '@/modules/source-control/public/participants'
 import type { RepositoryRef, WorkspaceRef } from '@/modules/source-control/public/types'
+import type { MaintenancePieceFailure } from '@/platform/contracts/maintenanceJob'
 import type { TerminalMaintenanceStore } from './terminalMaintenanceStore'
 
 export type { TaskWorkspaceReclamationParticipant }
@@ -84,6 +85,8 @@ export interface TaskWorkspaceGcReceipt {
   readonly scanned: number
   readonly removed: number
   readonly skipped: number
+  /** RFC-747: the first task this phase could not clean up after; it is among the skipped. */
+  readonly failure?: MaintenancePieceFailure
 }
 
 export interface TaskWorkspaceRecoveryInput {
@@ -102,6 +105,8 @@ export interface TaskWorkspaceRecoveryReceipt {
   readonly skipped: number
   /** RFC-165 R3-2-r4：目录已消失但没有 tombstone 的终态任务补上 workspace_pruned_at 的条数。 */
   readonly healed: number
+  /** RFC-747: the first of the failed ones. */
+  readonly failure?: MaintenancePieceFailure
 }
 
 /** The reclamation's worktree and iso phases and its recovery (the `worktreeGc` / `workspaceRecovery` jobs run them). */

@@ -1,3 +1,4 @@
+// RFC-747: the refresh loop reads every repository in use, not only those whose turn has come.
 import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { createEpoch2PostgresqlMetadata } from './helpers/epoch2PostgresqlMetadata'
 import { withNativeTransactions } from './helpers/nativeTransactions'
@@ -210,9 +211,15 @@ describeEachProvider('RFC-349 repository workspace provider boundary', (harness)
       scrubbed: 0,
     })
     expect(await store.listKnownRepositoryPaths()).toEqual(['/cache/repo-1'])
-    expect(await store.listDueCachedRepos({ dueBefore: 500, freshAfter: 150 })).toEqual([
-      { id: 'repo-1', urlRedacted: 'https://example.test/acme/repo.git' },
+    expect(await store.listCachedReposInUse({ freshAfter: 200 })).toEqual([
+      {
+        id: 'repo-1',
+        urlRedacted: 'https://example.test/acme/repo.git',
+        lastFetchedAt: 200,
+        lastAutoRefreshAt: null,
+      },
     ])
+    expect(await store.listCachedReposInUse({ freshAfter: 201 })).toEqual([])
 
     const page = await store.listCachedRepoPage({ view: 'attention', limit: 20 })
     expect(page.rows.map((row) => row.id)).toEqual(['repo-1'])

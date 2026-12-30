@@ -17,6 +17,10 @@
 // RFC-746 gave `worktreeGc` a sixth phase after the recorded five: the partial step now continues, and the step added at
 // the end deletes nothing, because the job of this scenario — like every job queued before RFC-746 — does not say how long
 // script environments are kept.
+//
+// RFC-747: a receipt now also names the first task it could not clean up after (`failure`). The recording is of the code
+// before that, so the names are taken out of the transcript and compared with `NAMED_FAILURES`; everything else must
+// still equal the recording.
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -344,12 +348,53 @@ const wall = (value: unknown): unknown => {
   return value
 }
 
-async function settle<T>(run: () => Promise<T>): Promise<unknown> {
+async function settle<T>(run: () => Promise<T>): Promise<Settled> {
   try {
     return { ok: plain(await run()) }
   } catch (error) {
     return { error: error instanceof Error ? error.message : String(error) }
   }
+}
+
+type Settled = { readonly ok: unknown } | { readonly error: string }
+
+function withoutFailure(settled: Settled): {
+  readonly result: Settled
+  readonly failure?: unknown
+} {
+  if (!('ok' in settled) || settled.ok === null || typeof settled.ok !== 'object')
+    return { result: settled }
+  if (Array.isArray(settled.ok) || !('failure' in settled.ok)) return { result: settled }
+  const { failure, ...receipt } = settled.ok
+  return { result: { ok: receipt }, failure }
+}
+
+const named = (n: number, message: string, code = 'job-failed') => ({ piece: id(n), code, message })
+const stoppedIso = (before: string) => ({
+  'run until the stop': named(1, `rfc724-stopped-before:${before}`),
+})
+/** Scenario, step, and the task its receipt names. A step that is not here names none. */
+const NAMED_FAILURES: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
+  'worktree deletion failure then recovery': {
+    'worktree with failing deletion': named(1, `scripted-remove-failure:${id(1)}`),
+  },
+  'iso full matrix': {
+    'iso (9 active)': named(11, `scripted-iso-failure:${id(11)}`),
+    'iso again': named(11, `scripted-iso-failure:${id(11)}`),
+    'recovery completes the kept iso claim': named(
+      7,
+      `task '${id(7)}' no longer owns a workspace-prune tombstone`,
+      'WorkspaceMaintenanceConflictError',
+    ),
+  },
+  'recovery protocol conflicts': {
+    recover: named(1, "workspace maintenance claim 'claim#0' has an invalid plan"),
+  },
+  'P4 stop iso-container claimed': stoppedIso('io-complete'),
+  'P4 stop iso-container recovery-required': stoppedIso('io-complete'),
+  'P4 stop iso-container io-complete': stoppedIso('db-finalized'),
+  'P4 stop iso-container db-finalized': stoppedIso('completed'),
+  'P4 stop iso-container cleanup-pending': stoppedIso('completed'),
 }
 
 // ── Crash injection: a step that throws once, as if the process stopped there ──────────────────
@@ -520,10 +565,14 @@ describeEachProvider('RFC-724 workspace-prune parity transcript', (h) => {
     c.calls.length = 0
     logLines = []
     const steps: unknown[] = []
+    const failures: Record<string, unknown> = {}
     await act(c, async (label, run) => {
-      steps.push({ label, result: await settle(run) })
+      const { result, failure } = withoutFailure(await settle(run))
+      steps.push({ label, result })
+      if (failure !== undefined) failures[label] = failure
     })
     const after = await rows(h.db)
+    expect(claimIdsAliased(aliases(after), failures)).toEqual(NAMED_FAILURES[scenarioName] ?? {})
     record(
       `${scenarioName} [${engine()}]`,
       claimIdsAliased(aliases(after), {

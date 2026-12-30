@@ -376,5 +376,23 @@ export function createMrTerminalEffectPersistence(
           ),
         )
     },
+    async unfinishedMergeRequests(effectIds) {
+      const { webhookMrControlEffects, webhookDeliveries } = tablesOf(db)
+      const rows = await db
+        .select({
+          effectId: webhookMrControlEffects.id,
+          streamKey: webhookMrControlEffects.streamKey,
+          streamHint: webhookDeliveries.streamHint,
+        })
+        .from(webhookMrControlEffects)
+        .leftJoin(webhookDeliveries, eq(webhookDeliveries.id, webhookMrControlEffects.deliveryId))
+        .where(
+          and(
+            inArray(webhookMrControlEffects.id, [...effectIds]),
+            ne(webhookMrControlEffects.status, 'succeeded'),
+          ),
+        )
+      return new Map(rows.map((row) => [row.effectId, row.streamHint ?? row.streamKey]))
+    },
   }
 }

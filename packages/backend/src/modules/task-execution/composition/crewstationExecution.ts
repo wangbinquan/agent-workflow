@@ -138,10 +138,7 @@ export function composeCrewStationExecutionOwner(
      * runtime management with runtime-management's hosted contents and management. */
     hostedAgents: { ...hostedAgents, capabilities, initialCapabilities: input.initialCapabilities },
     backgroundOwners: [
-      {
-        id: 'hosted-execution-settlement',
-        run: (signal: AbortSignal) => settler.run(signal),
-      },
+      { id: 'hosted-execution-settlement' as const, run: settler.run },
       createHostedWorkspaceCommandReconciliation({ commands: input.commands, log: input.log }),
     ],
     selections: {

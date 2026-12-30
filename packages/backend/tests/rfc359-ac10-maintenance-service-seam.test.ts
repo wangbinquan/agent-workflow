@@ -15,12 +15,15 @@
 // schedulable job stores, field by field, and that it follows the saved settings. The compiler already refuses a job
 // key without a payload row; these cases see what it cannot: a misspelled optional field, a wrong source setting, a
 // configuration captured once. RFC-746 adds how long the dependency environments of script nodes are kept to `worktreeGc`.
+//
+// RFC-747 (design §3.6) adds what the runs of the Worker come to in the daemon's counting object, from the records of the
+// runs before this start on. What the records say on a real database is locked in rfc359-w8-maintenance-run-store-conformance.
 import { expect, test } from 'bun:test'
 import { useScopedSpy } from './helpers/scopedSpy'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Config, MaintenanceJobKey } from '@agent-workflow/shared'
+import type { Config, FailingJobKey, MaintenanceJobKey } from '@agent-workflow/shared'
 
 import { loadConfig } from '@/platform/configuration/fileConfiguration'
 import { MAINTENANCE_PHASE } from '@/platform/background/daemonCadence'
@@ -31,7 +34,11 @@ import {
   type MaintenanceServiceOptions,
 } from '@/platform/background/maintenanceService'
 import type { MaintenanceRunStore } from '@/platform/background/maintenanceRunStorePort'
-import type { MaintenanceWorkerDelta } from '@/platform/background/maintenanceProtocol'
+import { createBackgroundJobOutcomes, type JobOutcomes } from '@/platform/background/jobOutcomes'
+import {
+  MAINTENANCE_PROTOCOL_VERSION,
+  type MaintenanceWorkerDelta,
+} from '@/platform/background/maintenanceProtocol'
 import type { MaintenanceWorkerSupervisor } from '@/platform/background/maintenanceWorkerSupervisor'
 import { eventually } from './helpers/eventually'
 import {
@@ -39,6 +46,7 @@ import {
   type ConfigAppliedListeners,
 } from '@/platform/configuration/configAppliedListeners'
 import { resetLoggerForTest, setLoggerStdoutWriterForTest } from '@/platform/logging/logger'
+import { createLiveWriteHorizon } from '@/platform/persistence/liveWriteHorizon'
 
 const scopedSpies = useScopedSpy()
 
@@ -67,6 +75,7 @@ interface Harness {
     handlers: Parameters<MaintenanceServiceOptions['startSupervisor']>[1] | null
   }
   readonly supervisorStops: { count: number }
+  readonly outcomes: JobOutcomes<FailingJobKey>
 }
 
 async function startHarness(
@@ -80,6 +89,9 @@ async function startHarness(
     /** Saved settings the service starts with; everything else keeps its default. */
     readonly settings?: Partial<Config>
     readonly payloadSources?: Partial<MaintenancePayloadSources>
+    /** What the records of earlier runs answer; without it they hold no failure. */
+    readonly recordedFailures?: MaintenanceRunStore['failuresSinceLastSuccess']
+    readonly rollbackWindow?: MaintenanceServiceOptions['rollbackWindow']
   } = {},
 ): Promise<Harness> {
   const { path, config } = configFixture(overrides.settings)
@@ -88,6 +100,7 @@ async function startHarness(
   const configApplied = createConfigAppliedListeners(path)
   const closed = { count: 0 }
   const supervisorStops = { count: 0 }
+  const outcomes = createBackgroundJobOutcomes<FailingJobKey>({ now: Date.now })
   const seams: Harness['seams'] = {
     admissionConfigs: [],
     supervisorConfigs: [],
@@ -111,6 +124,7 @@ async function startHarness(
     async readProjection() {
       return { active: null, last: null, backlog: [] }
     },
+    failuresSinceLastSuccess: overrides.recordedFailures ?? (async () => []),
   } as unknown as MaintenanceRunStore
 
   const supervisor: MaintenanceWorkerSupervisor = {
@@ -130,6 +144,7 @@ async function startHarness(
     configApplied,
     loadConfig: () => loadConfig(path),
     fileSnapshotInFlight: () => false,
+    jobOutcomes: outcomes,
     payloadSources: Object.freeze({
       activeTaskIds: () => [],
       activeIntentApplyJournalIds: () => [],
@@ -157,13 +172,14 @@ async function startHarness(
       ? {}
       : { onLifecycleDelta: overrides.onLifecycleDelta }),
     ...(overrides.onIntentQueued === undefined ? {} : { onIntentQueued: overrides.onIntentQueued }),
+    ...(overrides.rollbackWindow === undefined ? {} : { rollbackWindow: overrides.rollbackWindow }),
   })
   if (!overrides.passive) {
     await service.captureBootSnapshot()
     await service.start()
   }
   void config
-  return { service, enqueued, admissions, configApplied, closed, seams, supervisorStops }
+  return { service, enqueued, admissions, configApplied, closed, seams, supervisorStops, outcomes }
 }
 
 test('两个接缝各被调用一次，并且拿到的是同一份 live config', async () => {
@@ -615,5 +631,160 @@ test('RFC-740: a live list that cannot be read fails that one admission and no o
   } finally {
     await harness.service.stop()
     resetLoggerForTest()
+  }
+})
+
+// --- RFC-747: what the runs come to ---------------------------------------------------------------------------------
+
+/** What the records say about a job whose last runs failed. */
+const recorded = (jobKey: MaintenanceJobKey, failures: number) => ({
+  jobKey,
+  failures,
+  firstFailedAt: 1_000,
+  lastFailedAt: 1_000 * failures,
+  reason: { code: 'job-failed', message: 'as the record has it' },
+})
+
+/** The Worker tells of a run that has ended. */
+function runEnded(
+  harness: Harness,
+  job: MaintenanceJobKey,
+  outcome: 'succeeded' | 'failed' | 'deferred',
+): void {
+  harness.seams.handlers!.onEvent({
+    type: 'completed',
+    version: MAINTENANCE_PROTOCOL_VERSION,
+    runId: `a run of ${job}`,
+    job,
+    outcome,
+    counters: {},
+    delta: { kind: 'none' },
+    finishedAt: Date.now(),
+    ...(outcome === 'failed' ? { errorCode: 'EACCES', errorMessage: 'permission denied' } : {}),
+  })
+}
+
+/** How often each job has failed. All that lies between the stand-ins and the count are promises: one turn settles them. */
+async function counted(harness: Harness): Promise<Record<string, number>> {
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  return Object.fromEntries(harness.outcomes.failing().map(({ job, failures }) => [job, failures]))
+}
+
+test('RFC-747: counting goes on from the records of the runs before this start, each job for itself', async () => {
+  const harness = await startHarness({
+    recordedFailures: async () => [recorded('taskArchive', 2), recorded('backupPrune', 1)],
+  })
+  try {
+    expect(await counted(harness)).toEqual({ taskArchive: 2, backupPrune: 1 })
+
+    runEnded(harness, 'taskArchive', 'failed')
+    // A job that works says nothing about the others, and a run that goes on in its next slice has not ended.
+    runEnded(harness, 'eventsArchive', 'succeeded')
+    runEnded(harness, 'taskArchive', 'deferred')
+    expect(await counted(harness)).toEqual({ taskArchive: 3, backupPrune: 1 })
+    expect(harness.outcomes.failing().find(({ job }) => job === 'taskArchive')).toMatchObject({
+      firstFailedAt: 1_000,
+      reason: { code: 'EACCES', message: 'permission denied' },
+    })
+
+    runEnded(harness, 'taskArchive', 'succeeded')
+    expect(await counted(harness)).toEqual({ backupPrune: 1 })
+  } finally {
+    await harness.service.stop()
+  }
+})
+
+test('RFC-747: a run that ends while the records are being read is added to them', async () => {
+  let answer!: (rows: ReturnType<typeof recorded>[]) => void
+  const harness = await startHarness({
+    recordedFailures: () => new Promise((resolve) => (answer = resolve)),
+  })
+  try {
+    runEnded(harness, 'taskArchive', 'failed')
+    runEnded(harness, 'backupPrune', 'succeeded')
+    expect(await counted(harness)).toEqual({})
+    answer([recorded('taskArchive', 2), recorded('backupPrune', 5)])
+    expect(await counted(harness)).toEqual({ taskArchive: 3 })
+  } finally {
+    await harness.service.stop()
+  }
+})
+
+test('RFC-747: records that cannot be read stop nothing; the log says so and counting starts at zero', async () => {
+  const lines: string[] = []
+  resetLoggerForTest()
+  setLoggerStdoutWriterForTest((line) => {
+    if (line.includes('counting starts now')) lines.push(line)
+  })
+  const harness = await startHarness({
+    recordedFailures: async () => {
+      throw new Error('no such table')
+    },
+  })
+  try {
+    expect(await counted(harness)).toEqual({})
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toContain('no such table')
+    expect(harness.service.status().worker.state).toBe('ready')
+    runEnded(harness, 'taskArchive', 'failed')
+    expect(await counted(harness)).toEqual({ taskArchive: 1 })
+  } finally {
+    await harness.service.stop()
+    resetLoggerForTest()
+  }
+})
+
+test('RFC-747: a checkpoint that is switched off fails at nothing, whatever its records or its last run say', async () => {
+  const recordedFailures = async () => [recorded('walCheckpoint', 4)]
+  const off = await startHarness({ settings: { walCheckpointIntervalMs: 0 }, recordedFailures })
+  try {
+    runEnded(off, 'walCheckpoint', 'failed')
+    expect(await counted(off)).toEqual({})
+  } finally {
+    await off.service.stop()
+  }
+
+  const on = await startHarness({ recordedFailures })
+  try {
+    expect(await counted(on)).toEqual({ walCheckpoint: 4 })
+    await on.configApplied.notify({
+      ...on.seams.supervisorConfigs[0]!,
+      walCheckpointIntervalMs: 0,
+    })
+    expect(await counted(on)).toEqual({})
+  } finally {
+    await on.service.stop()
+  }
+})
+
+test('RFC-747: a service that resumes counts from the records again', async () => {
+  let rows = [recorded('taskArchive', 2)]
+  const harness = await startHarness({ recordedFailures: async () => rows })
+  try {
+    expect(await counted(harness)).toEqual({ taskArchive: 2 })
+    // Two runs ended while the service was being paused; nobody was told.
+    await harness.service.pause()
+    rows = [recorded('backupPrune', 1)]
+    await harness.service.resume()
+    expect(await counted(harness)).toEqual({ backupPrune: 1 })
+  } finally {
+    await harness.service.stop()
+  }
+})
+
+test('RFC-747: while a database change can still be undone, what was counted before it stands', async () => {
+  const rollbackWindow = createLiveWriteHorizon({ rollbackWindow: true })
+  const harness = await startHarness({
+    rollbackWindow,
+    recordedFailures: async () => [recorded('backupPrune', 1)],
+  })
+  try {
+    // By the service on the database before.
+    harness.outcomes.seed('taskArchive', recorded('taskArchive', 2))
+    expect(await counted(harness)).toEqual({ taskArchive: 2 })
+    rollbackWindow.closeWindow('finalized')
+    expect(await counted(harness)).toEqual({ backupPrune: 1 })
+  } finally {
+    await harness.service.stop()
   }
 })

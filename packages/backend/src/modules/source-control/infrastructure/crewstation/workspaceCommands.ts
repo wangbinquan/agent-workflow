@@ -23,6 +23,7 @@ import { DAEMON_SHUTDOWN_ABORT_REASON } from '@agent-workflow/shared'
 import { DomainError } from '@/platform/errors/domainErrors'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
+import { recordedFailure } from '@/platform/persistence/queryErrorCause'
 import {
   isParentNotRunningError,
   type BusinessResult,
@@ -227,6 +228,7 @@ export function createHostedWorkspaceCommands(input: {
   const observe = async <T>(
     initial: Row,
     options: WorkspaceHelperOptions & { readonly detachOnAbort?: boolean },
+    answer: (outcome: CommandOutcome) => T = conclude<T>,
   ): Promise<T> => {
     const executionId = initial.executionId
     if (inFlight.has(executionId)) throw new Error('hosted-command-observer-already-running')
@@ -334,7 +336,7 @@ export function createHostedWorkspaceCommands(input: {
         if (end.kind === 'result') {
           const outcome = await readOutcome(row, end.result, timedOut)
           await patch(executionId, { state: 'settled', outcomeJson: JSON.stringify(outcome) })
-          return conclude<T>(outcome)
+          return answer(outcome)
         }
         if (
           !authorityHeld(input.fence) ||
@@ -374,7 +376,7 @@ export function createHostedWorkspaceCommands(input: {
           helper: null,
         }
         await patch(executionId, { state: 'settled', outcomeJson: JSON.stringify(outcome) })
-        return conclude<T>(outcome)
+        return answer(outcome)
       }
       throw error
     } finally {
@@ -490,7 +492,7 @@ export function createHostedWorkspaceCommands(input: {
         .limit(1)
       return rows.length > 0
     },
-    async reconcile(signal) {
+    async reconcile(signal, rounds) {
       const lease = input.fence.current()
       const { hostedWorkspaceCommands } = tablesOf(input.db)
       // Never-acknowledged commands whose caller is gone (an earlier owner,
@@ -531,14 +533,18 @@ export function createHostedWorkspaceCommands(input: {
         .select()
         .from(hostedWorkspaceCommands)
         .where(eq(hostedWorkspaceCommands.state, 'running'))
+      rounds.ended(running.map((row) => row.executionId))
       await Promise.all(
         running.map(async (row) => {
           if (signal.aborted || inFlight.has(row.executionId)) return
           try {
-            await observe(row, { signal, detachOnAbort: true })
-          } catch {
-            // The outcome (success or failure) is recorded on the row; a
-            // detached or unknown observation is retried on the next pass.
+            // A command that failed is settled like any other: what throws
+            // here has no outcome on its row yet.
+            await observe(row, { signal, detachOnAbort: true }, () => undefined)
+          } catch (error) {
+            // Let go of (a stop, a lost lease), it is observed again later.
+            if (error instanceof WorkspaceCommandDetachedError) return
+            rounds.pieceFailed(row.executionId, recordedFailure(error, 'job-failed'))
           }
         }),
       )

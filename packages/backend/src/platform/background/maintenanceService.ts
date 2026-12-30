@@ -23,6 +23,7 @@ import type { MaintenanceWorkerSupervisor } from './maintenanceWorkerSupervisor'
 import { databaseProviderTraits } from '@/platform/persistence/providerTraits'
 import type { LiveWriteHorizon } from '@/platform/persistence/liveWriteHorizon'
 import type { DatabaseProvider } from '@/platform/persistence/schemaContract'
+import type { JobOutcomeReports } from './jobOutcomes'
 
 const log = createLogger('maintenance-service')
 const CHECKPOINT_SUPERVISOR_MS = 60_000
@@ -46,6 +47,12 @@ export function eventLoopStallLogThreshold(
   return Math.min(60_000, Math.max(EVENT_LOOP_SAMPLE_MS * 2, Math.round(raw)))
 }
 
+/** Nothing runs `humanGateRecovery` any more: rows of an older version may hold it, and it has nothing to count. */
+type CountedMaintenanceJobKey = Exclude<MaintenanceJobKey, 'humanGateRecovery'>
+const COUNTED_MAINTENANCE_JOBS = MaintenanceJobKeySchema.exclude(['humanGateRecovery']).options
+const isCounted = (job: MaintenanceJobKey): job is CountedMaintenanceJobKey =>
+  job !== 'humanGateRecovery'
+
 interface MaintenanceServiceCommonOptions {
   readonly appHome: string
   /** RFC-536: the application configuration's applied listeners (the schedule follows saved settings). */
@@ -66,6 +73,8 @@ interface MaintenanceServiceCommonOptions {
     delta: Extract<MaintenanceWorkerDelta, { kind: 'lifecycle-alerts' }>,
   ) => void
   readonly onIntentQueued?: (sessionIds: readonly string[]) => void
+  /** RFC-747: the daemon's counting object; every job of the Worker is counted in it under its own name. */
+  readonly jobOutcomes: Omit<JobOutcomeReports<CountedMaintenanceJobKey>, 'pieceFailed'>
   /**
    * RFC-714: the serving provider runtime's rollback window (a moved-in generation before its first counted write,
    * finalize or rollback). While it is open the service does not start at all — no admission, no Worker, no run record,
@@ -565,6 +574,40 @@ function startMaintenanceService(
   }
   refreshProjection()
 
+  const switchedOff = (job: MaintenanceJobKey): boolean =>
+    job === 'walCheckpoint' && currentConfig.walCheckpointIntervalMs <= 0
+  const outcomes = options.jobOutcomes
+  // Counting goes on from what the records say, and replaces what an earlier database had counted. The bound leaves out a
+  // run the Worker settles while this is read: its own event counts it, and events wait until the records are in.
+  const countRecords = (): Promise<void> =>
+    store
+      .failuresSinceLastSuccess(Date.now())
+      .then((rows) => {
+        const recorded = new Map(rows.map((row) => [row.jobKey, row]))
+        for (const job of COUNTED_MAINTENANCE_JOBS) {
+          const failures = switchedOff(job) ? undefined : recorded.get(job)
+          if (failures === undefined) outcomes.ended(job)
+          else outcomes.seed(job, failures)
+        }
+      })
+      .catch((error: unknown) => {
+        log.warn('maintenance failures of earlier runs could not be read; counting starts now', {
+          error: error instanceof Error ? error.message : String(error),
+        })
+      })
+  let counted = countRecords()
+  const countOutcome = (
+    event: Extract<MaintenanceWorkerEvent, { readonly type: 'completed' }>,
+  ): void => {
+    const { job, outcome } = event
+    // A deferred run goes on in its next slice: it has not ended yet.
+    if (!isCounted(job) || outcome === 'deferred') return
+    counted = counted.then(() => {
+      if (outcome === 'succeeded' || switchedOff(job)) outcomes.ended(job)
+      else outcomes.failed(job, { code: event.errorCode, message: event.errorMessage })
+    })
+  }
+
   const consumeDelta = (
     _runId: string,
     _job: MaintenanceJobKey,
@@ -575,6 +618,7 @@ function startMaintenanceService(
   }
   const observeWorkerEvent = (event: MaintenanceWorkerEvent): void => {
     if (event.type === 'active' || event.type === 'completed') refreshProjection()
+    if (event.type === 'completed') countOutcome(event)
     if (
       event.type === 'completed' &&
       event.job === 'walCheckpoint' &&
@@ -726,6 +770,7 @@ function startMaintenanceService(
         (previousSchedule.at !== nextSchedule.at ||
           previousSchedule.timezone !== nextSchedule.timezone))
     if (scheduleChanged) scheduleCoordinator.reconfigure()
+    if (switchedOff('walCheckpoint')) counted = counted.then(() => outcomes.ended('walCheckpoint'))
   })
 
   const runSoon = (job: MaintenanceJobKey): void => {
@@ -758,6 +803,8 @@ function startMaintenanceService(
     if (stopped || !paused) return
     await pausePromise
     if (stopped || !paused) return
+    // The run that ended while the service was being paused was reported to nobody; its record holds it.
+    counted = counted.then(countRecords)
     await supervisor.resume()
     admission.resume()
     paused = false
@@ -775,7 +822,7 @@ function startMaintenanceService(
       clearInterval(checkpointTimer)
       clearInterval(eventLoopTimer)
       await Promise.all([admission.stop(), supervisor.stop()])
-      await projectionRefresh?.catch(() => undefined)
+      await Promise.all([projectionRefresh, counted])
       admissionStore.close?.()
     })()
     stopPromise = pending
@@ -851,7 +898,7 @@ function startMaintenanceService(
             {
               runId: row.id,
               job: parsed.data,
-              state: row.state as 'pending' | 'deferred' | 'failed',
+              state: row.state as 'pending' | 'deferred',
               since: row.createdAt,
             },
           ]

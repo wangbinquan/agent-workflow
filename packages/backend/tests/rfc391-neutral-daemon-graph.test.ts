@@ -4,6 +4,7 @@
 // RFC-715: no restore runs inside the application graph any more — PostgreSQL's after-core pending restore applied a
 // staged restore after the boot had installed a fresh schema into the empty target (research M8); the boot's restore
 // step now runs before the database is prepared, for both providers, and after-core is empty for both.
+import { uncheckedOutcomes } from './helpers/jobOutcomes'
 import { createFileSnapshotTracker } from '@/platform/persistence/fileSnapshots'
 import { gateOperationDigests } from '@/modules/collaboration/composition/gateOperationDigests'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
@@ -109,6 +110,7 @@ function fixture(harness: ProviderDatabaseHarness) {
     },
     token: 'rfc391-token',
     oidcLoginFlows: createOidcLoginFlows(),
+    jobOutcomes: uncheckedOutcomes(),
     appHome,
     configPath,
     daemonRuntime: createFileDaemonRuntimeQueries({ infoPath: join(appHome, '.daemon.info') }),

@@ -1,5 +1,6 @@
 import type { MaintenanceJobClass, MaintenanceJobKey } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import type { SeededFailures } from './jobOutcomes'
 
 export type MaintenanceRunState = 'pending' | 'running' | 'deferred' | 'succeeded' | 'failed'
 
@@ -87,11 +88,19 @@ export interface MaintenanceRunStore {
     readonly errorMessage?: string
     readonly nextAttemptAt?: number
   }): Promise<boolean>
+  /** `backlog`: the runs that wait. A failed run is over; `failuresSinceLastSuccess` is where it counts. */
   readProjection(): Promise<{
     readonly active: MaintenanceRunRecord | null
     readonly last: MaintenanceRunRecord | null
     readonly backlog: readonly MaintenanceRunRecord[]
   }>
+  /**
+   * RFC-747: per job, the runs that failed after its last success and finished at or before `until`; a job without one is
+   * left out. It reads every finished run there is (a year holds some 340,000), so it is asked once, when the service starts.
+   */
+  failuresSinceLastSuccess(
+    until: number,
+  ): Promise<readonly (SeededFailures & { readonly jobKey: string })[]>
 }
 
 /**

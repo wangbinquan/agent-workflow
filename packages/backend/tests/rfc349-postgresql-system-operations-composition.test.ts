@@ -146,6 +146,7 @@ describe('RFC-349 PostgreSQL System Operations composition', () => {
     const contexts: unknown[] = []
     const systemOperations = composeFixture({
       backup: {
+        scheduledFailures: async () => null,
         async request(input, context) {
           requests.push(input)
           contexts.push(context)

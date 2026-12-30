@@ -6,6 +6,8 @@ import { registerContentObjectInTx } from '@/platform/content/infrastructure/con
 // RFC-718: the verify downloads and reads the archive back (it used to be a
 // `stat`); the read-back, heartbeat and delete cases are in
 // `rfc718-hosted-backup-alignment.test.ts`.
+// RFC-747 (design §3.7): the catalog also says how often the scheduled backup has failed since the last one that was made; the
+// daemon counts on from there when it starts.
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
@@ -31,6 +33,7 @@ import {
 import type { PostgresqlLogicalSource } from '@/platform/persistence/postgresqlLogicalSource'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { describeEachProvider } from './helpers/eachProvider'
+import { rejectionOf } from './helpers/rejectionOf'
 import { objectFixture } from './helpers/rfc370Objects'
 import { writeHostedBackupArchive } from './helpers/hostedBackupArchive'
 
@@ -110,8 +113,8 @@ describeEachProvider('RFC-370 hosted database backups', (harness) => {
       rotate: () => {
         epoch++
       },
-      failArchives: () => {
-        failArchive = true
+      failArchives: (fails = true) => {
+        failArchive = fails
       },
       rows: () => {
         const { hostedDatabaseBackups } = tablesOf(harness.db)
@@ -190,6 +193,42 @@ describeEachProvider('RFC-370 hosted database backups', (harness) => {
     const states = (await f.rows()).map((row) => row.state).sort()
     expect(states).toEqual(['failed', 'failed'])
     expect(f.pins).toEqual([])
+  })
+
+  test('RFC-747: the scheduled backups that failed since the last one that was made are told', async () => {
+    const DAY_MS = 86_400_000
+    const f = fixture()
+    const request = (kind: 'manual' | 'scheduled') =>
+      f.backups.backup.request({ includeWorktrees: false, kind })
+    const nextDay = () => {
+      f.advance(DAY_MS)
+      return request('scheduled')
+    }
+    const failures = () => f.backups.backup.scheduledFailures()
+    expect(await failures()).toBeNull()
+
+    f.failArchives()
+    await rejectionOf(nextDay())
+    await rejectionOf(nextDay())
+    await rejectionOf(request('manual'))
+    // The catalog keeps no reason.
+    expect(await failures()).toEqual({
+      failures: 2,
+      firstFailedAt: 10_000_000 + DAY_MS,
+      lastFailedAt: 10_000_000 + 2 * DAY_MS,
+      reason: null,
+    })
+
+    f.failArchives(false)
+    await nextDay()
+    expect(await failures()).toBeNull()
+    // Retired later, it had been made all the same.
+    await f.backups.retire((await f.rows()).find((row) => row.state === 'ready')!.id)
+    expect(await failures()).toBeNull()
+
+    f.failArchives()
+    await rejectionOf(nextDay())
+    expect(await failures()).toMatchObject({ failures: 1 })
   })
 
   test('prune releases catalog references only; the newest and the restore source are kept', async () => {

@@ -28,6 +28,7 @@
 // job (application/periodicRounds.ts, bound in composition/periodicRounds.ts) wires the real
 // isProcessAlive + binary-identity check and the real activeTasks registry.
 
+import type { TaskRoundFailure } from '../../application/ports/periodicRounds'
 import type { TaskPeriodicRecoveryOperations } from '../../application/ports/taskRecoveryOperations'
 import { recordRecoveryEvent } from '../../application/recovery/recoveryEvents'
 import {
@@ -42,6 +43,7 @@ import {
   type StaleRunKillOutcome,
   type StaleRunKillOpts,
 } from '@/platform/execution/local/process'
+import { errorText } from '@/platform/errors/errorText'
 import { createLogger } from '@/platform/logging/logger'
 import {
   isTerminalTaskStatus,
@@ -95,6 +97,8 @@ export interface ReconcileDeps {
     run: { pid: number | null; startedAt: number | null; spawnBinaryPath?: string | null },
     opts?: StaleRunKillOpts,
   ) => Promise<StaleRunKillOutcome>
+  /** Hears of a task that still shows as running because it could not be judged, or because its child is not proven gone. */
+  taskFailed: TaskRoundFailure
   now?: number
 }
 
@@ -126,11 +130,26 @@ export async function reconcileDeadRunningRuns(deps: ReconcileDeps): Promise<Rec
   }
 
   const affectedTasks = new Set<string>()
-  for (const [taskId, taskCandidates] of byTask) {
+  // A task that cannot be dealt with does not keep the others waiting.
+  const eachTask = async (
+    taskIds: Iterable<string>,
+    work: (taskId: string) => Promise<void>,
+  ): Promise<void> => {
+    for (const taskId of taskIds) {
+      try {
+        await work(taskId)
+      } catch (error) {
+        log.error('orphan reconcile: task failed', { taskId, error: errorText(error) })
+        deps.taskFailed(taskId, error)
+      }
+    }
+  }
+  await eachTask(byTask.keys(), async (taskId) => {
+    const taskCandidates = byTask.get(taskId) ?? []
     // RFC-230 ① driver gate. An in-process scheduler owning this task means
     // every row under it has a live owner; a background sweep has no business
     // pronouncing them dead (RFC-097 audit S-23's rule, now applied here too).
-    if (hasDriver(taskId)) continue
+    if (hasDriver(taskId)) return
     const snapshot = await operations.loadPeriodicReconcileSnapshot(taskId)
     const definition = loadTaskDefinition(snapshot?.workflowSnapshot ?? null)
     if (definition === null) {
@@ -139,7 +158,8 @@ export async function reconcileDeadRunningRuns(deps: ReconcileDeps): Promise<Rec
       // row's evidence source, so we refuse to judge. Every other "no evidence"
       // case is decided, not deferred.
       log.warn('orphan reconcile: task snapshot unresolvable — refusing to judge', { taskId })
-      continue
+      deps.taskFailed(taskId, new Error('the workflow snapshot of the task cannot be read'))
+      return
     }
     const rows: LivenessRunRow[] = (snapshot?.runs ?? []).map((run) => ({
       id: run.id,
@@ -189,6 +209,10 @@ export async function reconcileDeadRunningRuns(deps: ReconcileDeps): Promise<Rec
             reason: verdict.reason,
             reapOutcome,
           })
+          deps.taskFailed(
+            taskId,
+            new Error(`the program of node run ${run.id} is not proven gone (${reapOutcome})`),
+          )
           continue
         }
       }
@@ -223,18 +247,18 @@ export async function reconcileDeadRunningRuns(deps: ReconcileDeps): Promise<Rec
         now,
       })
     }
-  }
+  })
 
-  for (const taskId of affectedTasks) {
+  await eachTask(affectedTasks, async (taskId) => {
     // The driver gate applies to the task row too: a live scheduler's task must
     // never be pronounced interrupted underneath it.
-    if (hasDriver(taskId)) continue
+    if (hasDriver(taskId)) return
     const flipped = await operations.interruptPeriodicTaskIfIdle({
       taskId,
       now,
       failureCode: 'orphan-reconcile',
     })
-    if (!flipped) continue
+    if (!flipped) return
     out.reapedTasks.push(taskId)
     await recordRecoveryEvent(operations, {
       taskId,
@@ -245,7 +269,7 @@ export async function reconcileDeadRunningRuns(deps: ReconcileDeps): Promise<Rec
       after: { status: 'interrupted' },
       now,
     })
-  }
+  })
   return out
 }
 

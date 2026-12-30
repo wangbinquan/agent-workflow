@@ -39,6 +39,10 @@ export interface DaemonObservationInput {
   readonly mcpRuntimeTestUpdates: Parameters<
     DaemonObservationAdapters['mcpDiagnostics']
   >[0]['updates']
+  /** RFC-747: where the MCP runtime tests' timed reconciles say how they ended. */
+  readonly mcpRuntimeTestRounds: Parameters<
+    DaemonObservationAdapters['mcpDiagnostics']
+  >[0]['rounds']
   readonly adapters: DaemonObservationAdapters
   /** What a test replaces in the MCP runtime tests; `{}` otherwise. */
   readonly mcpRuntimeTestDependencies: Partial<
@@ -124,6 +128,7 @@ export function composeDaemonObservationModules(input: DaemonObservationInput) {
     loadRuntime: (name) => runtimeRegistry.getRuntime(name),
     configuration: input.configuration,
     updates: input.mcpRuntimeTestUpdates,
+    rounds: input.mcpRuntimeTestRounds,
     execution: composeLocalMcpDiagnosticRunnerSelection(
       mcpRunFixture === undefined ? {} : { fixture: { runFn: mcpRunFixture } },
     ),

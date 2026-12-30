@@ -312,6 +312,7 @@ describe('RFC-723 one request context for backups and restores (design §0 1)', 
     const seen: unknown[] = []
     const application = createSystemOperationsApplication({
       backup: {
+        scheduledFailures: async () => null,
         async request(_input, context) {
           seen.push(context)
           return {

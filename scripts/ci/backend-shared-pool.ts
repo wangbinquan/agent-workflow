@@ -1040,7 +1040,7 @@ export const SQLITE_MIGRATION_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/migration-0257-rfc370-v2-retire-host-execution.test.ts',
 ] as const)
 
-/** AST-verified in-memory SQLite / dual-engine unit batch pool (416 files). */
+/** AST-verified in-memory SQLite / dual-engine unit batch pool (417 files). */
 export const SQLITE_INMEMORY_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc317-acl-column-enrolment-guard.test.ts',
   'packages/backend/tests/architecture/rfc317-registry-reverse-completeness.test.ts',
@@ -1439,6 +1439,7 @@ export const SQLITE_INMEMORY_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc739-provider-steps.test.ts',
   'packages/backend/tests/rfc739-started-job-handles.test.ts',
   'packages/backend/tests/rfc746-nul-text-storage.test.ts',
+  'packages/backend/tests/rfc747-job-outcomes.test.ts',
   'packages/backend/tests/runtime-session-lease.test.ts',
   'packages/backend/tests/scheduler-audit-s10-async-transaction-decorative.test.ts',
   'packages/backend/tests/scheduler-cross-clarify-no-runaway.test.ts',
@@ -1479,7 +1480,7 @@ export const SQLITE_INMEMORY_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc683-clarify-answer-chain-application-boundary.test.ts',
 ] as const)
 
-/** AST-verified SQLite / dual-engine application batch pool (1488 files). */
+/** AST-verified SQLite / dual-engine application batch pool (1492 files). */
 export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/admin-only-gate.test.ts',
   'packages/backend/tests/agent-depends-on-cascade-guard.test.ts',
@@ -2835,6 +2836,10 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc746-skill-file-names.test.ts',
   'packages/backend/tests/rfc746-source-text-move.test.ts',
   'packages/backend/tests/rfc746-source-texts.test.ts',
+  'packages/backend/tests/rfc747-failing-jobs-api.test.ts',
+  'packages/backend/tests/rfc747-jobs-by-piece.test.ts',
+  'packages/backend/tests/rfc747-scheduled-backup.test.ts',
+  'packages/backend/tests/rfc747-webhooks-not-received.test.ts',
   'packages/backend/tests/routes-clarify.test.ts',
   'packages/backend/tests/routes-cross-clarify.test.ts',
   'packages/backend/tests/routes-inventory.test.ts',
@@ -3021,7 +3026,7 @@ export const SQLITE_APP_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc690-ci-zero-loss-consolidation.test.ts',
 ] as const)
 
-/** AST-verified zero-PG subset of SQLITE_INMEMORY ∪ SQLITE_APP (639 files). */
+/** AST-verified zero-PG subset of SQLITE_INMEMORY ∪ SQLITE_APP (644 files). */
 export const PURE_SQLITE_UNIT_BATCH_FILES = Object.freeze([
   'packages/backend/tests/api-contract-coverage.test.ts',
   'packages/backend/tests/api-contract.test.ts',
@@ -3622,6 +3627,9 @@ export const PURE_SQLITE_UNIT_BATCH_FILES = Object.freeze([
   'packages/backend/tests/rfc743-endpoint-route.test.ts',
   'packages/backend/tests/rfc746-script-environments.test.ts',
   'packages/backend/tests/rfc746-source-text-move.test.ts',
+  'packages/backend/tests/rfc747-job-outcomes.test.ts',
+  'packages/backend/tests/rfc747-scheduled-backup.test.ts',
+  'packages/backend/tests/rfc747-webhooks-not-received.test.ts',
   'packages/backend/tests/runner-plugin-load-failed.test.ts',
   'packages/backend/tests/runner-resume-session-flag.test.ts',
   'packages/backend/tests/runner-stream-bounds.test.ts',

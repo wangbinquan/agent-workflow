@@ -1,6 +1,11 @@
 // RFC-303 durable worker locks: the first cancellation receipt remains the
 // audit truth across the fixed-point sweep, and unreaped ownership is never
 // reported as succeeded.
+// RFC-747: a merge request the worker cannot finish is told to the administrator by name until it is finished; the
+// others are finished meanwhile. A task that was told to stop and still runs fails without throwing anything.
+import { MR_STREAM_KEY_VERSION } from '@/modules/integration/domain/mrTerminalControl'
+import type { MrTerminalControlRounds } from '@/modules/integration/application/ports/mrTerminalControl'
+import { recordRounds, uncheckedRounds } from './helpers/jobOutcomes'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
@@ -23,7 +28,11 @@ function guards(): MrLaunchGuardCoordinator {
   } as unknown as MrLaunchGuardCoordinator
 }
 
-async function fixture(db: PersistenceDb, participant: TaskSourceTerminationParticipant) {
+async function fixture(
+  db: PersistenceDb,
+  participant: TaskSourceTerminationParticipant,
+  rounds: MrTerminalControlRounds = uncheckedRounds(),
+) {
   const now = Date.now()
   const { webhookMrControlEffects } = tablesOf(db)
   await insertOne(db, webhookMrControlEffects, {
@@ -45,10 +54,51 @@ async function fixture(db: PersistenceDb, participant: TaskSourceTerminationPart
     guards(),
     participant,
     mintSourceTerminationEffectCapability,
+    rounds,
   )
   await worker.reconcileOnBoot()
   await worker.stop()
   return db
+}
+
+/** One round to its end: `stop` waits for the drain under way, and no retry timer is armed meanwhile. */
+async function oneRound(worker: MrTerminalControlWorker): Promise<void> {
+  worker.resume()
+  worker.wake()
+  await worker.stop()
+}
+
+/** What a closed merge request leaves behind: the delivery, and the control effect to work off. */
+async function closedMergeRequest(db: PersistenceDb, iid: number): Promise<void> {
+  const now = Date.now()
+  const streamKey = JSON.stringify([MR_STREAM_KEY_VERSION, '77', String(iid)])
+  const { webhookDeliveries, webhookMrControlEffects } = tablesOf(db)
+  await insertOne(db, webhookDeliveries, {
+    id: `delivery-${iid}`,
+    endpointId: 'endpoint-1',
+    eventType: 'mr_closed',
+    repoPath: 'platform/shop',
+    streamHint: `platform/shop|mr:${iid}`,
+    mrStreamKey: streamKey,
+    mrStreamRevision: 2,
+    mrStateAfter: 'closed',
+    status: 'matched',
+    statusReason: 'terminal-control-accepted',
+  })
+  await insertOne(db, webhookMrControlEffects, {
+    id: `effect-${iid}`,
+    deliveryId: `delivery-${iid}`,
+    endpointId: 'endpoint-1',
+    streamKey,
+    binding: `binding-${iid}`,
+    revision: 2,
+    observedEventType: 'mr_closed',
+    kind: 'fence-closed',
+    status: 'pending',
+    nextAttemptAt: now,
+    createdAt: now + iid,
+    updatedAt: now,
+  })
 }
 
 describeEachProvider('RFC-303 terminal control worker', (harness) => {
@@ -165,6 +215,7 @@ describeEachProvider('RFC-303 terminal control worker', (harness) => {
         },
       },
       mintSourceTerminationEffectCapability,
+      uncheckedRounds(),
     )
     worker.wake()
     await started
@@ -180,5 +231,96 @@ describeEachProvider('RFC-303 terminal control worker', (harness) => {
     await stop
     expect(stopped).toBe(true)
     expect(calls).toBe(2)
+  })
+
+  test('a merge request whose task does not stop is named every round until it is finished, the others are finished', async () => {
+    const db = harness.db
+    const { webhookMrControlEffects } = tablesOf(db)
+    for (const iid of [1, 2, 3]) await closedMergeRequest(db, iid)
+    const stuck = new Set(['effect-2'])
+    const rounds = recordRounds()
+    const worker = new MrTerminalControlWorker(
+      createMrTerminalEffectPersistence(db),
+      guards(),
+      {
+        async apply(_capability, input) {
+          return stuck.has(input.effectId)
+            ? [
+                {
+                  taskId: 'task-1',
+                  priorStatus: 'running',
+                  fenceOutcome: 'fenced-closed',
+                  cancelOutcome: 'canceled',
+                  releaseOutcome: 'unreaped',
+                  errorCode: 'child-unkillable',
+                },
+              ]
+            : []
+        },
+      },
+      mintSourceTerminationEffectCapability,
+      rounds,
+    )
+    const statuses = async () =>
+      new Map((await db.select().from(webhookMrControlEffects)).map((row) => [row.id, row.status]))
+    const nextAttempt = async (at: number) =>
+      await db
+        .update(webhookMrControlEffects)
+        .set({ nextAttemptAt: at })
+        .where(eq(webhookMrControlEffects.id, 'effect-2'))
+    const notStopped =
+      'platform/shop|mr:2 failed: a task of this merge request was told to stop and is still running'
+
+    await oneRound(worker)
+    expect(rounds.reports).toEqual([notStopped, 'ended'])
+    expect(await statuses()).toEqual(
+      new Map([
+        ['effect-1', 'succeeded'],
+        ['effect-2', 'retryable'],
+        ['effect-3', 'succeeded'],
+      ]),
+    )
+
+    // Its next try has not come: nothing is known about it, and it stays named.
+    await nextAttempt(Date.now() + 3_600_000)
+    await oneRound(worker)
+    expect(rounds.reports.slice(2)).toEqual(['ended, open: platform/shop|mr:2'])
+
+    await nextAttempt(Date.now() - 1)
+    await oneRound(worker)
+    expect(rounds.reports.slice(3)).toEqual([notStopped, 'ended'])
+
+    stuck.clear()
+    await nextAttempt(Date.now() - 1)
+    await oneRound(worker)
+    expect(rounds.reports.slice(5)).toEqual(['ended'])
+    expect((await statuses()).get('effect-2')).toBe('succeeded')
+  })
+
+  test('a merge request whose control throws is named with what was thrown, until another worker has finished it', async () => {
+    const db = harness.db
+    await closedMergeRequest(db, 4)
+    const rounds = recordRounds()
+    const worker = new MrTerminalControlWorker(
+      createMrTerminalEffectPersistence(db),
+      guards(),
+      {
+        async apply() {
+          throw new Error('task directory unavailable')
+        },
+      },
+      mintSourceTerminationEffectCapability,
+      rounds,
+    )
+    await oneRound(worker)
+    expect(rounds.reports).toEqual([
+      'platform/shop|mr:4 failed: task directory unavailable',
+      'ended',
+    ])
+
+    const { webhookMrControlEffects } = tablesOf(db)
+    await db.update(webhookMrControlEffects).set({ status: 'succeeded' })
+    await oneRound(worker)
+    expect(rounds.reports.slice(2)).toEqual(['ended'])
   })
 })
