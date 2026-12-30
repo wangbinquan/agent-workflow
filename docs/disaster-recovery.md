@@ -214,6 +214,18 @@ daemon 每次启动都会对 pointer 选中的 SQLite 文件跑 `PRAGMA quick_ch
   ——跳过完整性门强行启动。只用于「quick_check 误报但库其实还能读」的抢救场景，
   正常情况请走 restore。
 
+**别的进程正占着库文件，不算损坏。** 有两种时候，整个库文件有一小会儿不让别人读：最后一个用库的进程关库时；上一个进程被杀、
+WAL 还没写回，下一个进程打开它、先整理 WAL 时。量到的都不到 1 秒（WAL 大到 2.5 GB 时是 0.3～0.7 秒）。`start`、`backup`、`user`
+等命令和 `doctor` 恰好这时开库，最多等 5 秒；等不到就报 `another process holds the database <文件>; try again when it has finished`，
+不写取证拷贝，也不建议恢复。
+
+- 再跑一次就行。一再这样，在 macOS 与 Linux 上用 `lsof <文件>` 看是谁占着。
+- 只报一句 `database is locked`，也是这个意思。`db compact` 一刻也不等就这样报；还没升级的旧库（`db.sqlite` 直接放在主目录里）
+  等约 10 秒之后这样报。
+- v0.20.1 及更早的版本把它说成损坏：`start`、`backup`、`user` 的损坏详情里写着 `database is locked`，`doctor` 有时只写
+  `SQLite database is unavailable or unreadable`。看到这两句先别恢复，再跑一次。当时写下的
+  `backups/pre-migration-unknown-*.tar.gz` 不是备份，别拿它恢复。
+
 `agent-workflow doctor` 里的 `database provider` 项跑的是同一检查（只读，不动库文件）。
 
 ### 2.1 冷恢复：`agent-workflow restore`

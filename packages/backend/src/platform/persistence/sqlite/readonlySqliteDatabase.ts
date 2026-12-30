@@ -13,6 +13,9 @@ export interface ReadonlySqliteDatabase {
   close(): void
 }
 
+/** These files are read on the daemon's main thread, where a wait stops everything else. */
+const NATIVE_LOCK_WAIT_MS = 1_000
+
 export function openReadonlySqliteDatabase(path: string): ReadonlySqliteDatabase {
-  return openSqliteForRead(path) as unknown as ReadonlySqliteDatabase
+  return openSqliteForRead(path, NATIVE_LOCK_WAIT_MS) as unknown as ReadonlySqliteDatabase
 }

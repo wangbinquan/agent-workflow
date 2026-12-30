@@ -57,7 +57,8 @@ const seedSqliteTask: KillMatrixTaskSeed = async (template, worktree) => {
       branch: worktree.branch,
     })
   } finally {
-    db.$client.close()
+    // `close()` alone leaves the file open until the statements are collected, somewhere in the cases that follow.
+    db.$client.close(true)
   }
 }
 

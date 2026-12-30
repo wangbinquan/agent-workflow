@@ -37,6 +37,7 @@ import { BackupReceiptSchema } from '@/modules/system-operations/domain/backupOp
 import { readAttemptRecords } from '@/modules/system-operations/infrastructure/local/backupPublication'
 import { removeTempDirSync } from './fixtures/tempDir'
 import { preMigrationCopy } from './helpers/backups'
+import { holdDatabase } from './helpers/heldDatabase'
 
 let restoreHistory = (): void => {}
 const homes: string[] = []
@@ -213,7 +214,8 @@ describe('the forensic copy of a corrupt database', () => {
     expect(archives()).toHaveLength(2)
   })
 
-  test('the corruption still surfaces when the forensic copy fails (the error carries why)', async () => {
+  /** An installation at this binary's head, stopped. */
+  async function installed() {
     const home = tmp()
     const options = {
       config: { provider: 'sqlite' as const },
@@ -229,7 +231,21 @@ describe('the forensic copy of a corrupt database', () => {
     await first.runtime.close()
     const pointer = readGenerationPointerV2(options.generationPointerPath)
     if (pointer.payload.database.kind !== 'sqlite-file') throw new Error('fixture')
-    const dbPath = join(home, pointer.payload.database.relativePath)
+    return { home, options, dbPath: join(home, pointer.payload.database.relativePath) }
+  }
+
+  test('a healthy database that another process is just closing gets none: the preparation waits for it', async () => {
+    const { home, options, dbPath } = await installed()
+    const held = await holdDatabase(dbPath)
+    held.letGoSoon()
+    const prepared = await prepareDatabaseProviderForBoot(options)
+    await prepared.runtime.close()
+    expect(await held.ended).toBe(0)
+    expect(existsSync(join(home, 'backups'))).toBeFalse()
+  })
+
+  test('the corruption still surfaces when the forensic copy fails (the error carries why)', async () => {
+    const { home, options, dbPath } = await installed()
     const bytes = readFileSync(dbPath)
     for (let offset = 4096 * 3; offset < Math.min(bytes.length, 4096 * 6); offset++)
       bytes[offset] = 0x5a

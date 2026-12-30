@@ -19,6 +19,8 @@ import {
   installSqliteBaseline,
   stampHydratedSqliteBaselineMetadata,
 } from './baseline'
+import { databaseHeldError } from './databaseHeld'
+import { SQLITE_LOCK_WAIT_MS } from './openForRead'
 import {
   CrossContextTransactionError,
   foreignExplicitTransactionOpen,
@@ -342,7 +344,7 @@ export function openDb(liveSchema: RuntimeSchemaBinding, opts: OpenDbOptions): D
     // a database lock. The primary establishes persistent WAL mode once;
     // secondary maintenance/probe connections preserve it instead of
     // reissuing a journal transition while a foreground writer is active.
-    const busyTimeoutMs = Math.max(0, Math.floor(opts.busyTimeoutMs ?? 5_000))
+    const busyTimeoutMs = Math.max(0, Math.floor(opts.busyTimeoutMs ?? SQLITE_LOCK_WAIT_MS))
     sqlite.exec(`PRAGMA busy_timeout = ${busyTimeoutMs};`)
     if (opts.journalMode !== 'preserve') sqlite.exec('PRAGMA journal_mode = WAL;')
     sqlite.exec(`PRAGMA synchronous = ${resolveSqliteSynchronousPragma(opts.synchronous)};`)
@@ -356,7 +358,10 @@ export function openDb(liveSchema: RuntimeSchemaBinding, opts: OpenDbOptions): D
     sqlite.exec(`PRAGMA mmap_size = ${mmapMib * 1024 * 1024};`)
     sqlite.exec('PRAGMA temp_store = MEMORY;')
   } catch (err) {
-    throw new DbCorruptionError(opts.path, [err instanceof Error ? err.message : String(err)])
+    throw (
+      databaseHeldError(opts.path, err) ??
+      new DbCorruptionError(opts.path, [err instanceof Error ? err.message : String(err)])
+    )
   }
 
   // RFC-213 fail-closed integrity gate, BEFORE migrations. Catches a header-intact

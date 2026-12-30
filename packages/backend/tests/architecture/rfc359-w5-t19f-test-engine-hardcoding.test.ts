@@ -92,6 +92,7 @@ export const TEST_ENGINE_HARDCODING_DEBT: readonly string[] = [
   // RFC-733: moved from src/db/schemaAdmission.ts, which no production path called; it replays the frozen chain in memory.
   'helpers/epoch1Protocol/schemaAdmission.ts: 1', // frozen-migration-revision
   'helpers/epoch1Protocol/sqliteClient.ts: 2', // frozen-migration-revision
+  'helpers/heldDatabase.ts: 1', // real-file-database; the lock of a SQLite file, which PostgreSQL does not have
   'helpers/nativeQueryFixture.ts: 1', // real-file-database
   // RFC-398 design §7.2 / §7.4 + RFC-635 B4: real released SQLite files, SQLite baseline sentinel cache rewrite, and the SQLite bridge used to build PG sources; both provider matrix lanes consume this helper.
   'helpers/releaseUpgrade/build.ts: 7', // real-file-database
@@ -240,6 +241,7 @@ export const TEST_ENGINE_HARDCODING_DEBT: readonly string[] = [
   'rfc204-cached-repo-wire-and-reuse.test.ts: 3', // provider-composition-root
   'rfc204-cold-clone-seal.test.ts: 2', // provider-composition-root
   'rfc212-revalidation-behavior.test.ts: 13', // sqlite-only-primitive
+  'rfc213-boot-integrity.test.ts: 1', // real-file-database; the same lock, met by the boot check of the file
   'rfc213-pending-restore.test.ts: 1', // real-file-database
   // RFC-716: + 1 — the copy-failure case opens a real SQLite file (the pre-migration copy is the SQLite boot's).
   'rfc213-pre-migration-backup.test.ts: 3', // real-file-database

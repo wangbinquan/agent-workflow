@@ -38,6 +38,7 @@ import {
   requireDatabaseProviderRuntime,
   type ResolvedDatabaseProviderRuntime,
 } from '@/platform/persistence/databaseProviderRuntime'
+import type { DatabaseDoctorReport } from '@/platform/persistence/databaseOperationalAdapter'
 import type { PostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
 import type { LogicalSchemaContract } from '@/platform/persistence/schemaContract'
 import type { RuntimeSchemaBinding } from '@/platform/persistence/schema/tables'
@@ -163,6 +164,15 @@ const ENGINE_HEALTH_CHECKS = {
   ) => Promise<readonly CheckResult[]>
 >
 
+/** Nobody could look at the database: one line says why. The checks that read it would only fail the same way. */
+const databaseCheckFailure = (error: unknown): CheckResult[] => [
+  {
+    name: 'database provider',
+    ok: false,
+    message: error instanceof Error ? error.message : String(error),
+  },
+]
+
 export async function checkConfiguredDatabase(
   contract: LogicalSchemaContract,
   liveSchema: RuntimeSchemaBinding,
@@ -187,13 +197,7 @@ export async function checkConfiguredDatabase(
     const upgrade = await doctorEpochUpgrade(Paths.root, config)
     if (upgrade) return [upgrade]
   } catch (error) {
-    return [
-      {
-        name: 'database provider',
-        ok: false,
-        message: error instanceof Error ? error.message : String(error),
-      },
-    ]
+    return databaseCheckFailure(error)
   }
   const absentLocalStore = databaseProviderTraits(config.database.provider).absentLocalStoreMessage
   if (
@@ -223,17 +227,16 @@ export async function checkConfiguredDatabase(
       liveSchema,
     })
   } catch (error) {
-    return [
-      {
-        name: 'database provider',
-        ok: false,
-        message: error instanceof Error ? error.message : String(error),
-      },
-    ]
+    return databaseCheckFailure(error)
   }
 
   try {
-    const report = await resolved.operations.doctor()
+    let report: DatabaseDoctorReport
+    try {
+      report = await resolved.operations.doctor()
+    } catch (error) {
+      return databaseCheckFailure(error)
+    }
     const actualDatabase = await databaseProviderName(resolved)
     const details = report.checks
       .map((check) => `${check.code}=${check.ok ? 'ok' : check.message}`)

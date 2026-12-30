@@ -1,3 +1,4 @@
+import { databaseHeldError } from '@/platform/persistence/sqlite/databaseHeld'
 import { openSqliteForRead } from '@/platform/persistence/sqlite/openForRead'
 // RFC-349 — provider-specific database doctor and storage-maintenance
 // mechanisms. Business retention remains owner application work; this adapter
@@ -35,6 +36,7 @@ export interface DatabaseStorageMaintenanceReceipt {
 
 export interface DatabaseOperationalAdapter {
   readonly provider: DatabaseProvider
+  /** Throws when another process holds the database: it was not looked at, so there is nothing to report about it. */
   doctor(): Promise<DatabaseDoctorReport>
   runStorageMaintenance(): Promise<DatabaseStorageMaintenanceReceipt>
 }
@@ -72,7 +74,9 @@ export function createSqliteDatabaseOperationalAdapter(input: {
         const pageSize = database.query('PRAGMA page_size').get() as { page_size: number }
         metrics.pageCount = safeCount(pageCount.page_count, 'sqlite page count')
         metrics.pageSize = safeCount(pageSize.page_size, 'sqlite page size')
-      } catch {
+      } catch (error) {
+        const held = databaseHeldError(input.path, error)
+        if (held !== null) throw held
         checks.push({
           code: 'sqlite-open',
           ok: false,

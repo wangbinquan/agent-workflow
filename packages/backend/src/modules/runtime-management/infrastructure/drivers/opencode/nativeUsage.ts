@@ -65,7 +65,6 @@ export function readOpencodeTreeUsage(
   let db: ReadonlySqliteDatabase | undefined
   try {
     db = openReadonlySqliteDatabase(path)
-    db.query<unknown, []>('PRAGMA busy_timeout = 1000').get()
     const placeholders = roots.map(() => '?').join(',')
     const tree = `WITH RECURSIVE tree(id, depth) AS (
         SELECT id, 0 FROM session WHERE id IN (${placeholders})

@@ -1479,7 +1479,7 @@ export const SQLITE_INMEMORY_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc683-clarify-answer-chain-application-boundary.test.ts',
 ] as const)
 
-/** AST-verified SQLite / dual-engine application batch pool (1492 files). */
+/** AST-verified SQLite / dual-engine application batch pool (1491 files). */
 export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/admin-only-gate.test.ts',
   'packages/backend/tests/agent-depends-on-cascade-guard.test.ts',
@@ -1836,7 +1836,6 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc212-revalidation-behavior.test.ts',
   'packages/backend/tests/rfc212-revalidation-infrastructure.test.ts',
   'packages/backend/tests/rfc213-backup-retention.test.ts',
-  'packages/backend/tests/rfc213-boot-integrity.test.ts',
   'packages/backend/tests/rfc213-credential-brick.test.ts',
   'packages/backend/tests/rfc213-pending-restore.test.ts',
   'packages/backend/tests/rfc213-raw-snapshot.test.ts',
@@ -3025,7 +3024,7 @@ export const SQLITE_APP_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc690-ci-zero-loss-consolidation.test.ts',
 ] as const)
 
-/** AST-verified zero-PG subset of SQLITE_INMEMORY ∪ SQLITE_APP (644 files). */
+/** AST-verified zero-PG subset of SQLITE_INMEMORY ∪ SQLITE_APP (643 files). */
 export const PURE_SQLITE_UNIT_BATCH_FILES = Object.freeze([
   'packages/backend/tests/api-contract-coverage.test.ts',
   'packages/backend/tests/api-contract.test.ts',
@@ -3172,7 +3171,6 @@ export const PURE_SQLITE_UNIT_BATCH_FILES = Object.freeze([
   'packages/backend/tests/rfc210-subsnap-pin-hard-fails.test.ts',
   'packages/backend/tests/rfc212-revalidation-behavior.test.ts',
   'packages/backend/tests/rfc213-backup-retention.test.ts',
-  'packages/backend/tests/rfc213-boot-integrity.test.ts',
   'packages/backend/tests/rfc213-credential-brick.test.ts',
   'packages/backend/tests/rfc213-pending-restore.test.ts',
   'packages/backend/tests/rfc213-raw-snapshot.test.ts',

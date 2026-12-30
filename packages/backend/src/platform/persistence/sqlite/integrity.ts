@@ -9,9 +9,11 @@
 // first PRAGMA (before quick_check runs); only a header-intact, page-corrupt
 // file actually reaches quick_check and returns non-'ok' rows. Both paths must
 // be treated as corrupt — hence the catch below folds an open/PRAGMA throw into
-// `{ ok: false }` rather than letting it escape.
+// `{ ok: false }` rather than letting it escape. Only a file another process
+// holds is let through: nobody looked at that one.
 
 import { Database } from 'bun:sqlite'
+import { databaseHeldError } from '@/platform/persistence/sqlite/databaseHeld'
 import { openSqliteForRead } from '@/platform/persistence/sqlite/openForRead'
 
 export interface IntegrityResult {
@@ -23,7 +25,8 @@ export interface IntegrityResult {
 /**
  * Run `PRAGMA quick_check` against `dbPath`. Returns `{ ok:false }` (never
  * throws) for a corrupt / not-a-database file, so callers decide the policy
- * (restore refuses, boot fails closed, doctor reports).
+ * (restore refuses, boot fails closed, doctor reports). Throws when another
+ * process held the file for longer than the reader waits: it was not checked.
  *
  * RFC-398: default to the shared WAL-sidecar rule. Existing WAL bytes are never
  * checkpointed by this reader and a missing database is never created. Explicit
@@ -43,6 +46,8 @@ export function quickCheckDbFile(
     const ok = rows.length === 1 && rows[0]?.quick_check === 'ok'
     return { ok, errors: ok ? [] : rows.map((r) => r.quick_check) }
   } catch (err) {
+    const held = databaseHeldError(dbPath, err)
+    if (held !== null) throw held
     return { ok: false, errors: [err instanceof Error ? err.message : String(err)] }
   } finally {
     db?.close()

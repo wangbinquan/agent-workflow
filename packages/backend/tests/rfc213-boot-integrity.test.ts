@@ -10,14 +10,19 @@
 //   - delete the quick_check block in openDb → the page-corrupt DB opens
 //     silently → the "should throw DbCorruptionError" case reds.
 //   - change platform/persistence/sqlite/integrity.ts to `{ readonly: false }` → the readonly source lock reds.
+//
+// 2026-12-30 (main CI run 52720100487, docs/audit-backlog.md): `backup` started while another process was closing the same
+// database, and called the healthy file corrupt, with a forensic copy beside the backups. Closing takes the whole file for a
+// moment, and so does the first process that opens it after a killed one; the check did not wait at all. The last describe holds
+// what it does now.
 
 import { workflowFixture } from './helpers/model'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { removeTempDirSync } from './fixtures/tempDir'
-import { readFileSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import type { Database } from 'bun:sqlite'
+import { Database } from 'bun:sqlite'
 import { ulid } from 'ulid'
 import { openDb } from './helpers/sqliteDatabase'
 import { DbCorruptionError, type DbClient } from '../src/platform/persistence/sqlite/databaseClient'
@@ -28,6 +33,11 @@ import { checkConfiguredDatabase } from '@/modules/system-operations/infrastruct
 import { composeSystemOperationsTaskPorts } from '@/modules/task-execution/composition'
 import { publishLiveSqlitePointer } from './helpers/restoreLiveHome'
 import { useScopedEnv } from './helpers/scopedEnv'
+import { holdDatabase, takeWholeDatabase } from './helpers/heldDatabase'
+import { databaseHeldError } from '@/platform/persistence/sqlite/databaseHeld'
+import { openSqliteForRead } from '@/platform/persistence/sqlite/openForRead'
+import { openReadonlySqliteDatabase } from '@/platform/persistence/sqlite/readonlySqliteDatabase'
+import { retryableSqliteWriteErrorCode } from '@/platform/persistence/sqliteWriteRetry'
 const scopedEnv = useScopedEnv()
 
 const tmps: string[] = []
@@ -140,6 +150,16 @@ describe('RFC-213 doctor DB-integrity check (AC-10, read-only)', () => {
     else scopedEnv.set('AGENT_WORKFLOW_HOME', savedHome)
   })
 
+  const databaseCheck = async () => {
+    const checks = await checkConfiguredDatabase(
+      getLogicalSchemaContract(),
+      persistenceSchemaBinding,
+      composeSystemOperationsTaskPorts(),
+      { listSealedUrls: listSealedRepositoryUrls },
+    )
+    return checks.find((check) => check.name === 'database provider')!
+  }
+
   test('reports ok for a healthy DB and FAILS with restore guidance for a corrupt one', async () => {
     const home = tmp()
     scopedEnv.set('AGENT_WORKFLOW_HOME', home)
@@ -148,16 +168,6 @@ describe('RFC-213 doctor DB-integrity check (AC-10, read-only)', () => {
 
     // A booted home: the doctor follows the pointer to the installed file.
     publishLiveSqlitePointer(home, dbPath)
-    const databaseCheck = async () => {
-      const checks = await checkConfiguredDatabase(
-        getLogicalSchemaContract(),
-        persistenceSchemaBinding,
-        composeSystemOperationsTaskPorts(),
-        { listSealedUrls: listSealedRepositoryUrls },
-      )
-      return checks.find((check) => check.name === 'database provider')!
-    }
-
     const healthy = await databaseCheck()
     expect(healthy.message).toContain('sqlite-quick-check=ok')
     expect(healthy.ok).toBe(true)
@@ -171,6 +181,22 @@ describe('RFC-213 doctor DB-integrity check (AC-10, read-only)', () => {
     expect(readFileSync(dbPath)).toEqual(bytes)
   })
 
+  // Takes the five seconds a reader waits, which is also Bun's default limit of a test: hence its own.
+  test('a database another process holds: says so, and does not send the operator to a backup', async () => {
+    const home = tmp()
+    scopedEnv.set('AGENT_WORKFLOW_HOME', home)
+    // Where an installation keeps it; a file in the home itself is first looked at as an old installation.
+    const dbPath = join(home, 'databases', 'dbg_held', 'db.sqlite')
+    sqliteOf(openDb({ path: dbPath })).close(true)
+    publishLiveSqlitePointer(home, dbPath)
+    const holder = takeWholeDatabase(dbPath)
+    const check = await databaseCheck().finally(() => holder.close(true))
+    expect(check.ok).toBe(false)
+    expect(check.message).toBe(
+      `another process holds the database ${dbPath}; try again when it has finished (database is locked)`,
+    )
+  }, 20_000)
+
   test('sqlite/integrity.ts opens the DB read-only (config-invariant source lock)', () => {
     // byte-equality can NOT prove read-only-ness (quick_check never writes — design
     // gate blocker #5), so lock the actual invariant: the shared checker opens with
@@ -181,5 +207,87 @@ describe('RFC-213 doctor DB-integrity check (AC-10, read-only)', () => {
     )
     expect(src.includes('{ readonly: true }')).toBe(true)
     expect(src.includes('readonly: false')).toBe(false)
+  })
+})
+
+describe('a database another process holds is not a damaged one', () => {
+  /** A healthy database that nobody has open: `close()` alone would leave it open here until the statements are collected. */
+  function closedDatabase(): string {
+    const dbPath = join(tmp(), 'db.sqlite')
+    sqliteOf(openDb({ path: dbPath })).close(true)
+    return dbPath
+  }
+  const thrownBy = (act: () => unknown): unknown => {
+    try {
+      act()
+    } catch (error) {
+      return error
+    }
+    throw new Error('nothing was thrown')
+  }
+
+  test('the check waits until the other process lets go', async () => {
+    const dbPath = closedDatabase()
+    const held = await holdDatabase(dbPath)
+    // It does hold the file: a reader that does not wait fails at once.
+    const impatient = new Database(dbPath, { readonly: true })
+    expect(() => impatient.query('SELECT 1 FROM sqlite_schema').get()).toThrow('locked')
+    impatient.close(true)
+    held.letGoSoon()
+    expect(quickCheckDbFile(dbPath)).toEqual({ ok: true, errors: [] })
+    expect(await held.ended).toBe(0)
+  })
+
+  test('the shared reader waits as long as the primary client', () => {
+    const dbPath = join(tmp(), 'db.sqlite')
+    const primary = openDb({ path: dbPath })
+    const wait = (database: Database) => database.query('PRAGMA busy_timeout').get()
+    const reader = openSqliteForRead(dbPath)
+    expect(wait(reader)).toEqual({ timeout: 5_000 })
+    expect(wait(reader)).toEqual(wait(sqliteOf(primary)))
+    reader.close()
+    sqliteOf(primary).close(true)
+    // A file without a -wal is opened another way. On Linux a closing process removes the -wal before it lets go of the file.
+    rmSync(`${dbPath}-wal`, { force: true })
+    const alone = openSqliteForRead(dbPath)
+    expect(wait(alone)).toEqual({ timeout: 5_000 })
+    alone.close()
+  })
+
+  test("a reader of the runtime's own store waits one second: the daemon's main thread stands still meanwhile", () => {
+    const store = openReadonlySqliteDatabase(closedDatabase())
+    expect(store.query('PRAGMA busy_timeout').get()).toEqual({ timeout: 1_000 })
+    store.close()
+  })
+
+  test('held for longer than the wait: the failure names the file and does not call it corrupt', () => {
+    const dbPath = closedDatabase()
+    const holder = takeWholeDatabase(dbPath)
+    try {
+      for (const failure of [
+        // The strict reader does not wait, so this case takes no five seconds.
+        thrownBy(() => quickCheckDbFile(dbPath, { allowWalSidecarCreation: false })),
+        thrownBy(() => openDb({ path: dbPath, busyTimeoutMs: 20 })),
+      ]) {
+        expect(failure).not.toBeInstanceOf(DbCorruptionError)
+        expect((failure as Error).message).toBe(
+          `another process holds the database ${dbPath}; try again when it has finished (database is locked)`,
+        )
+        // SQLite's own code can still be read from it.
+        expect(retryableSqliteWriteErrorCode(failure)).toBe('SQLITE_BUSY')
+      }
+    } finally {
+      holder.close(true)
+    }
+    // Nothing was wrong with it.
+    expect(quickCheckDbFile(dbPath).ok).toBe(true)
+  })
+
+  test('the first process to open it after a killed one holds it too, under a code of its own', () => {
+    const failure = (code: string) => Object.assign(new Error('database is locked'), { code })
+    const held = databaseHeldError('/x/db.sqlite', failure('SQLITE_BUSY_RECOVERY'))
+    expect(held?.message).toContain('another process holds the database /x/db.sqlite')
+    // Any other failure is not this one's to explain.
+    expect(databaseHeldError('/x/db.sqlite', failure('SQLITE_NOTADB'))).toBeNull()
   })
 })

@@ -11010,3 +11010,14 @@ macOS 上 `bun:sqlite` 用系统的 SQLite，这两个文件一直留着；Linux
 - **写完之后变了**：还写着“没有红”“待夜跑验证”，那几次运行已经有了结果。
 
 做法：数字由脚本从提交里数；运行写运行号与各系统的条数；“都比过”写明比了哪些、哪些没有比；请核对的人逐句标对、错或没有依据，不要只问“有没有问题”。
+
+## `close()` 之后，SQLite 文件可能还开着；别人关库或整理 WAL 的那一刻，开库会失败（2026-12-30 实测，Bun 1.4.3）
+
+- **`close()` 不等于关上。** 用 `prepare()` 得到的语句没有收尾时（drizzle 每条查询都是这样），`close()` 立刻返回，文件却还开着，要等垃圾回收才真的关：Linux 上量 12 次，晚了 0.12～9.7 秒。`query()` 得到的语句不拖。
+- **`close(true)` 当场关上**：它先收掉这个连接的全部语句，迭代到一半的也收。Linux 与 macOS 各量 40 次，都是这样；Windows 没有量。用例里写完库，后面还有别的进程要用这个文件，或要把整个目录拷走，就写 `close(true)`。
+- **有两种时候，整个文件不让别人读**，别的连接一读就是 `database is locked`：
+  - 最后一个连接真的关上时，要把 WAL 写回去：上面 12 次里是 4～143 毫秒，WAL 有 2.5 GB 时 0.27 秒。
+  - 上一个进程被杀、WAL 还留着，第一个打开它的要重建 WAL 索引：WAL 有 4 MB 时约 10 毫秒，2.5 GB 时 0.73 秒；错误码是 `SQLITE_BUSY_RECOVERY`。产品自己的命令结束时很少真的关库（量过的几条里只有 `db compact`），所以实际碰到的多半是这一种：两条命令同时开库。
+- **Bun 的连接默认一刻也不等**（`busy_timeout` 是 0）。产品里只读开库走 `openSqliteForRead`，它与主连接一样等 5 秒；自己写 `new Database(…)` 去开别人可能在用的库，要自己设 `PRAGMA busy_timeout`。在 daemon 主线程上等锁，整个 daemon 都停着：读 opencode 自己的库（`openReadonlySqliteDatabase`）因此只等 1 秒。
+- **读不到不等于坏了。** 先认错误码：`SQLITE_BUSY` 开头的是被人占着，只能说“没有看成”（`sqlite/databaseHeld.ts` 的 `databaseHeldError`）。启动前的检查曾把它当成损坏：健康的库，写了取证拷贝，还叫人去恢复备份（主 CI run 52720100487，经过在 `docs/audit-backlog.md`）。
+- 用例里要造出“正被别的进程占着”，用 `tests/helpers/heldDatabase.ts`。
