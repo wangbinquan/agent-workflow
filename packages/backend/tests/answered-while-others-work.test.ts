@@ -20,13 +20,14 @@ import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { createTaskRuntimeLifecyclePersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import { DatabaseHumanGateTaskLifecyclePersistence } from '@/modules/task-execution/infrastructure/humanGateTaskLifecyclePersistence'
+import { attachAfterCommitEventPump } from '@/platform/events/committed/runtime'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describeEachProvider } from './helpers/eachProvider'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { eventually } from './helpers/eventually'
 import { hostedDeployment } from './helpers/hostedRestartScene'
-import { patchTaskFixture } from './helpers/model'
+import { patchTaskFixture, readTaskFixtures, taskFixture } from './helpers/model'
 import {
   standaloneDeployment,
   withRestartScene,
@@ -270,14 +271,20 @@ describeEachProvider('a part of a task asks after another one was answered', (ha
     })
   }, 60_000)
 
-  for (const deployment of [standaloneDeployment, hostedDeployment] as readonly RestartDeployment[])
-    test(`${deployment.name}: a task that a service before this one left like that goes on`, async () => {
+  // No drive stops for a review second; the last line is there so that the rule holds for both stops.
+  for (const [deployment, waits] of [
+    [standaloneDeployment, 'awaiting_human'],
+    [hostedDeployment, 'awaiting_human'],
+    [standaloneDeployment, 'awaiting_review'],
+  ] as readonly (readonly [RestartDeployment, 'awaiting_human' | 'awaiting_review'])[])
+    test(`${deployment.name}: a task that a service before this one left like that goes on (${waits})`, async () => {
       await scene(deployment, sideBySide({ askers: ['a', 'b'] }), async (f) => {
         const before = await f.service()
         await before.start()
         await untilBothHaveAsked(f, before)
         await before.stop()
         expect([await status(f), (await accepted(f)).length]).toEqual(['awaiting_human', 1])
+        await patchTaskFixture(f.db, { id: f.taskId }, { status: waits })
         const service = await f.service()
         await service.boots()
         service.carriesOn()
@@ -334,12 +341,14 @@ describeEachProvider('a part of a task asks after another one was answered', (ha
   }, 60_000)
 
   describe('what leaves its stop', () => {
-    /** The task as it stands before the accepted answer is carried on, and what comes of the attempt. */
-    const released = async (
-      f: RestartScene,
-      { taskId = f.taskId, continuationRef = '' }: { taskId?: string; continuationRef?: string },
-    ) => {
-      const before = await f.task()
+    /** Asks for the release of a task, as the drive does before it carries the answer on, and says what comes of it. */
+    const released = async (f: RestartScene, continuationRef: string, taskId = f.taskId) => {
+      const task = async () => (await readTaskFixtures(f.db)).find(({ id }) => id === taskId)!
+      const before = await task()
+      const heard: string[] = []
+      const detach = attachAfterCommitEventPump(f.db, {
+        publishNow: async (events) => void heard.push(...events.map(({ eventId }) => eventId)),
+      })
       const lifecycle = new DatabaseHumanGateTaskLifecyclePersistence(
         f.db,
         createTaskRuntimeLifecyclePersistence(f.db, {
@@ -350,13 +359,13 @@ describeEachProvider('a part of a task asks after another one was answered', (ha
           historyRestrictions: epoch2RuntimeTestPorts(f.db).historyRestrictions,
         },
       )
-      const goes = await lifecycle.releaseForAcceptedDecision({
-        taskId,
-        continuationRef,
-        now: Date.now(),
-      })
-      const after = await f.task()
-      expect(after.lifecycleEventRevision - before.lifecycleEventRevision).toBe(goes ? 1 : 0)
+      const goes = await lifecycle
+        .releaseForAcceptedDecision({ taskId, continuationRef, now: Date.now() })
+        .finally(detach)
+      const after = await task()
+      // One step of the task, and the pages hear of it at once.
+      const steps = after.lifecycleEventRevision - before.lifecycleEventRevision
+      expect([steps, heard.length]).toEqual(goes ? [1, 1] : [0, 0])
       return [goes, after.status]
     }
     const stopped = (run: (f: RestartScene, answer: string) => Promise<void>) =>
@@ -375,26 +384,60 @@ describeEachProvider('a part of a task asks after another one was answered', (ha
         const others = async () =>
           (await f.db.select().from(taskExecutionIntents)).filter(({ id }) => id !== answer)
         for (const { id } of await others())
-          expect(await released(f, { continuationRef: id })).toEqual([false, 'awaiting_human'])
-        expect(await released(f, { continuationRef: ulid() })).toEqual([false, 'awaiting_human'])
+          expect(await released(f, id)).toEqual([false, 'awaiting_human'])
+        expect(await released(f, ulid())).toEqual([false, 'awaiting_human'])
         for (const waits of waitsForPerson) {
           await patchTaskFixture(f.db, { id: f.taskId }, { status: waits as 'awaiting_human' })
-          expect(await released(f, { continuationRef: answer })).toEqual([true, 'pending'])
+          expect(await released(f, answer)).toEqual([true, 'pending'])
         }
         for (const other of ['pending', 'running', 'failed', 'canceled', 'done'] as const) {
           await patchTaskFixture(f.db, { id: f.taskId }, { status: other })
-          expect(await released(f, { continuationRef: answer })).toEqual([false, other])
+          expect(await released(f, answer)).toEqual([false, other])
         }
       })
     }, 60_000)
 
-    test('not a task whose answer is being carried on already', async () => {
+    test('not a task whose answer is being carried on already, nor for anything but an answer', async () => {
       await stopped(async (f, answer) => {
         const { taskExecutionIntents } = tablesOf(f.db)
         const [row] = await accepted(f)
-        await f.db.delete(taskExecutionIntents).where(eq(taskExecutionIntents.id, answer))
-        await insertOne(f.db, taskExecutionIntents, { ...row!, state: 'completed' })
-        expect(await released(f, { continuationRef: answer })).toEqual([false, 'awaiting_human'])
+        for (const instead of [{ state: 'completed' }, { kind: 'resume' }] as const) {
+          await f.db.delete(taskExecutionIntents).where(eq(taskExecutionIntents.id, answer))
+          await insertOne(f.db, taskExecutionIntents, { ...row!, ...instead })
+          expect(await released(f, answer)).toEqual([false, 'awaiting_human'])
+        }
+      })
+    }, 60_000)
+
+    test('not another task that waits as well', async () => {
+      await stopped(async (f, answer) => {
+        const { workflowId } = await f.task()
+        const [waiting] = await taskFixture(f.db, {
+          id: ulid(),
+          workflowId,
+          workflowSnapshot: {},
+          repoPath: '/repo',
+          worktreePath: '/worktree',
+          baseBranch: 'main',
+          branch: 'task',
+          status: 'awaiting_human',
+          inputs: {},
+          startedAt: Date.now(),
+        })
+        expect(await released(f, answer, waiting!.id)).toEqual([false, 'awaiting_human'])
+      })
+    }, 60_000)
+
+    test('not a task whose earlier drive still has a node at work', async () => {
+      const spec = sideBySide({ askers: ['a', 'b'], others: ['c'] })
+      await scene(standaloneDeployment, spec, async (f) => {
+        const service = await f.service()
+        await service.start()
+        await f.work.started(2)
+        await untilBothHaveAsked(f, service)
+        const [answer] = await accepted(f)
+        await expect(released(f, answer!.id)).rejects.toThrow('ownerless task mutation refused')
+        expect(await status(f)).toBe('awaiting_human')
       })
     }, 60_000)
   })
