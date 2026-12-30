@@ -68,7 +68,7 @@ const TARGET = {
   statementTimeoutMs: 30_000,
   idleTimeoutMs: 30_000,
 } as const satisfies DatabaseConfig
-const START: StartDatabaseMigrationInput = { idempotencyKey: 'rfc746-move-01', target: TARGET }
+const START: StartDatabaseMigrationInput = { idempotencyKey: 'rfc746-move-01', target: TARGET } // gitleaks:allow
 const PARSED = Object.keys(PARSED_JSON_COLUMNS).sort()
 
 /** Where the program finds the address of the target. */
