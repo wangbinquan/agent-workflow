@@ -442,7 +442,7 @@ async function main(): Promise<void> {
         '  db compact                        reclaim free pages (VACUUM; daemon must be stopped)',
       )
       console.log(
-        '  db migrate --to postgresql --url-env NAME --auto',
+        '  db migrate --to postgresql --url-env NAME --auto [--replace-nul]',
         'migrate SQLite to external PostgreSQL',
       )
       console.log(

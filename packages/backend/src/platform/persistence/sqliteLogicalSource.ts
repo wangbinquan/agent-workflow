@@ -20,6 +20,7 @@ import {
   type LogicalSchemaContract,
   type LogicalTableContract,
 } from './schemaContract'
+import { storedTexts, unstorableColumns, type UnstorableTextRow } from './unstorableText'
 
 export interface SqliteLogicalSourceSnapshot {
   readonly databaseFingerprint: string
@@ -35,6 +36,8 @@ export interface SqliteLogicalSource {
   readonly provider: 'sqlite'
   readonly path: string
   preflight(): Promise<SqliteLogicalSourceSnapshot>
+  /** RFC-746: every row whose text PostgreSQL refuses. It is an answer, not an error: the caller lists them. */
+  unstorableTexts(): Promise<readonly UnstorableTextRow[]>
   assertUnchanged(snapshot: SqliteLogicalSourceSnapshot): Promise<void>
   readChunk(
     table: LogicalTableContract,
@@ -88,6 +91,10 @@ function scalarNumber(db: Database, sql: string): number {
   }
   return value
 }
+
+/** Finds every text that can hold what PostgreSQL refuses; an escaped backslash before `u0000` is found as well. */
+const REFUSED_IN_TEXT = ['char(0)']
+const REFUSED_IN_JSON = ["'\\u0000'", "'\\ud'", "'\\uD'"]
 
 function sqliteKeyValue(value: CanonicalLogicalValue): unknown {
   const decoded = decodeLogicalValue(value)
@@ -198,6 +205,38 @@ export function openSqliteLogicalSource(input: {
     readMetadata: () => captureEpochMetadata(sqliteHistoryConnection(db), input.metaTables),
     async preflight() {
       return snapshot()
+    },
+    async unstorableTexts() {
+      assertOpen()
+      const found: UnstorableTextRow[] = []
+      for (const table of input.contract.tables) {
+        const texts = storedTexts(table)
+        if (texts.length === 0) continue
+        const read = new Set([...table.migrationKey, ...texts.map(({ column }) => column)])
+        const suspects = texts.flatMap(({ column, json }) =>
+          (json ? REFUSED_IN_JSON : REFUSED_IN_TEXT).map(
+            (refused) => `instr(${quote(column)}, ${refused})`,
+          ),
+        )
+        const query = db.query(
+          `SELECT ${[...read].map(quote).join(', ')} FROM ${quote(table.sourceTable)} WHERE ${suspects.join(' OR ')}`,
+        )
+        ;(query as typeof query & { safeIntegers(enabled: boolean): void }).safeIntegers(true)
+        try {
+          for (const row of query.iterate() as Iterable<Record<string, unknown>>) {
+            const columns = unstorableColumns(texts, row)
+            if (columns.length === 0) continue
+            const key = table.migrationKey.map((column) => String(row[column]))
+            found.push({ table: table.id, key, columns })
+          }
+        } catch {
+          throw new SqliteLogicalSourceError(
+            'sqlite-source-read',
+            `SQLite logical read failed for ${table.id}`,
+          )
+        }
+      }
+      return found
     },
     async assertUnchanged(expected) {
       assertOpen()

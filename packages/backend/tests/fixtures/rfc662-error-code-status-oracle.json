@@ -517,6 +517,9 @@
     "cutover-rollback-after-flip": {
       "409": 1
     },
+    "database-migration-source-text": {
+      "409": 1
+    },
     "delete-confirm-mismatch": {
       "422": 6
     },

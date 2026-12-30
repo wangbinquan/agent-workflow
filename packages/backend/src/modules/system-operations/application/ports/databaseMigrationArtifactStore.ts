@@ -7,7 +7,10 @@ import type {
   LogicalDatabaseArtifactManifest,
   LogicalTableChunk,
 } from '@/platform/persistence/logicalDatabaseArtifact'
-import type { DatabaseMigrationFailureDetail } from '../../domain/databaseMigration'
+import type {
+  DatabaseMigrationFailureDetail,
+  DatabaseMigrationTextReplacements,
+} from '../../domain/databaseMigration'
 
 export interface DatabaseMigrationRollbackReceipt {
   readonly version: 1
@@ -78,4 +81,8 @@ export interface DatabaseMigrationArtifactStorePort {
   writeFailureDetail(operationId: string, detail: DatabaseMigrationFailureDetail): void
   /** RFC-713: the recorded failure detail, or null (none, unreadable, or written by a newer binary). */
   readFailureDetail(operationId: string): DatabaseMigrationFailureDetail | null
+  /** RFC-746: the choice to replace what PostgreSQL cannot store, with the rows it is about. Written before the copy. */
+  writeTextReplacements(operationId: string, replacements: DatabaseMigrationTextReplacements): void
+  /** RFC-746: that choice, or null when there was nothing to choose. */
+  readTextReplacements(operationId: string): DatabaseMigrationTextReplacements | null
 }

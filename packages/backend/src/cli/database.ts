@@ -5,8 +5,11 @@ import type { CodeHistoryIndexBuildReceipt } from '@/modules/development-automat
 
 import { sha256Hex } from '@/platform/contracts/hash'
 import {
+  DATABASE_MIGRATION_SOURCE_TEXT_ROWS_SHOWN,
   databaseMigrationStartIdempotencyKeyWith,
   databaseMigrationStartIdentityFromOverview,
+  showNul,
+  type DatabaseMigrationRefusedRow,
 } from '@agent-workflow/shared'
 import type { Lock } from '@/platform/execution/local/daemonLock'
 import { acquireLock, DaemonLockHeldError } from '@/platform/execution/local/daemonLock'
@@ -46,11 +49,11 @@ const USAGE =
   '  agent-workflow db rebuild-code-history-index [--json]\n' +
   '  agent-workflow db status [--json]\n' +
   '  agent-workflow db preflight --to postgresql --url-env NAME [pool/timeout flags] [--json]\n' +
-  '  agent-workflow db migrate --to postgresql --url-env NAME --auto [pool/timeout flags] [--json]\n' +
+  '  agent-workflow db migrate --to postgresql --url-env NAME --auto [--replace-nul] [pool/timeout flags] [--json]\n' +
   '  agent-workflow db migration plan|acknowledge|withdraw-acknowledgement|run|status|trace|verify [arguments] [--json]\n' +
   '  agent-workflow db migration rollback|complete|discard|receipt|restore-backup [arguments] [--json]\n' +
   '  agent-workflow db migration resume|cancel|rollback|finalize <operation-id> [--json]\n' +
-  '  agent-workflow db migration artifact <operation-id> logical-backup|legacy-archive|verification|receipt|rollback-receipt\n' +
+  '  agent-workflow db migration artifact <operation-id> logical-backup|legacy-archive|verification|receipt|rollback-receipt|text-replacements\n' +
   '  agent-workflow db legacy inspect <operation-id> <table> [--json]\n' +
   '  agent-workflow db legacy export <operation-id> <table> --chunk N\n'
 
@@ -134,6 +137,11 @@ function formatBytes(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MiB`
 }
 
+/** RFC-746: where the text stands that PostgreSQL cannot store. */
+function formatTextRow({ table, key, columns }: DatabaseMigrationRefusedRow): string {
+  return `${table}, key ${key.map(showNul).join(', ')}: ${columns.join(', ')}`
+}
+
 export function formatDatabaseMigrationStatus(status: DatabaseMigrationStatusView): string {
   const failure =
     status.failure === null
@@ -152,6 +160,14 @@ export function formatDatabaseMigrationStatus(status: DatabaseMigrationStatusVie
     `  rollback:    ${status.rollback.eligible ? 'eligible' : 'not eligible'} (${status.rollback.reason})`,
     `  first write: ${status.firstLiveWriteAt === null ? 'none' : new Date(status.firstLiveWriteAt).toISOString()}`,
     `  failure:     ${failure}`,
+    ...(status.failure?.sourceText === undefined
+      ? []
+      : [`  failed row:  ${formatTextRow(status.failure.sourceText)}`]),
+    ...(status.replacedRows === undefined
+      ? []
+      : [
+          `  replaced:    ${status.replacedRows} row(s) got \ufffd in the copy (list: \`db migration artifact ${status.operationId} text-replacements\`)`,
+        ]),
   ].join('\n')
 }
 
@@ -169,14 +185,31 @@ export function formatDatabaseRuntimeOverview(overview: DatabaseRuntimeOverview)
 }
 
 export function formatDatabasePreflight(preflight: DatabaseMigrationPreflightView): string {
+  const { rowCount, fixedRowCount, rows } = preflight.sourceText
+  const shown = rows.slice(0, DATABASE_MIGRATION_SOURCE_TEXT_ROWS_SHOWN)
   return [
-    'PostgreSQL migration preflight: ready',
+    `PostgreSQL migration preflight: ${rowCount === 0 ? 'ready' : 'not ready'}`,
     `  target:       PostgreSQL ${preflight.serverMajor}, ${preflight.serverEncoding}, ${preflight.timezone}`,
     `  fingerprint:  ${preflight.databaseFingerprint}`,
     `  state:        ${preflight.targetState}`,
     `  target size:  ${formatBytes(preflight.databaseBytes)}`,
     `  source:       ${formatBytes(preflight.sourceBytes)}, ${preflight.sourceRows} rows`,
     `  tables:       ${preflight.tableCounts.source} source (${preflight.tableCounts.active} active + ${preflight.tableCounts.archiveOnly} archive-only)`,
+    ...(rowCount === 0
+      ? []
+      : [
+          `${rowCount} row(s) hold a character that PostgreSQL cannot store (usually NUL, U+0000):`,
+          ...shown.map(
+            (row) =>
+              `  ${formatTextRow(row)}${row.replaceable ? '' : ' (cannot be replaced: change it on its page first)'}`,
+          ),
+          ...(rowCount > shown.length
+            ? [`First ${shown.length} rows; all of them with \`db preflight --json\`.`]
+            : []),
+          fixedRowCount === 0
+            ? 'Change them on their page, or start with `db migrate --replace-nul`: the copy gets \ufffd, this database stays as it is.'
+            : `${fixedRowCount} of them cannot be replaced: change them on their page first, then move.`,
+        ]),
   ].join('\n')
 }
 
@@ -252,7 +285,8 @@ export async function databaseCommand(
         target: targetFromArgs(argv),
       })
       return {
-        status: 'ok',
+        // A script that asks whether the move can begin reads the exit code.
+        status: receipt.sourceText.rowCount === 0 ? 'ok' : 'error',
         output: json ? `${JSON.stringify(receipt)}\n` : `${formatDatabasePreflight(receipt)}\n`,
       }
     }
@@ -269,6 +303,7 @@ export async function databaseCommand(
           return await operations.application.commands.start.execute(operations.context, {
             idempotencyKey: databaseMigrationStartIdempotencyKey(overview, target),
             target,
+            ...(argv.includes('--replace-nul') ? { replaceNul: true } : {}),
           })
         }, lockFactory),
       )

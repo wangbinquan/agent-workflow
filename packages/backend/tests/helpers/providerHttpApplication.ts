@@ -7,6 +7,7 @@ import type { TaskExecutionPermitRegistry } from '@/modules/task-execution/appli
 import type { ChildTaskBudgetRuntime } from '@/modules/task-execution/infrastructure/childBudget'
 import { registerProviderFixtureCleanup } from './providerFixtureCleanup'
 // RFC-392: every HTTP fixture enters the same application graph and owns its finite lifetime.
+import { gateOperationDigests } from '@/modules/collaboration/composition/gateOperationDigests'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { afterAll, afterEach, expect } from 'bun:test'
 import { existsSync, readFileSync, rmSync, writeFileSync, mkdtempSync } from 'node:fs'
@@ -381,6 +382,7 @@ export async function createProviderHttpApplicationFromBinding(
       composeDatabaseMigrationModule({
         schemaHistory: persistenceSchemaBinding.history,
         contract: getLogicalSchemaContract(),
+        gateOperationDigests,
         admission: {
           freezeAndDrain: unexpectedAdmission,
           reopenSqlite: unexpectedAdmission,

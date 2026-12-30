@@ -5,7 +5,9 @@
 import { z } from 'zod'
 import { utf16MaxLength, utf16MinLength } from '@agent-workflow/shared'
 import {
+  databaseMigrationRefusedRowSchema,
   databaseMigrationStartIdempotencyKeyWith,
+  type DatabaseMigrationRefusedRow,
   type DatabaseMigrationStartIdentity,
 } from '@agent-workflow/shared'
 import { canonicalSchemaJson, digestSchemaContract } from '@/platform/persistence/schemaContract'
@@ -838,16 +840,41 @@ export const DatabaseMigrationFailureDetailSchema = z
     operationId: OperationIdSchema,
     failedAt: z.number().int().nonnegative(),
     detailCode: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,127}$/),
-    inFlight: DatabaseMigrationFailureInFlightSchema,
+    inFlight: DatabaseMigrationFailureInFlightSchema.optional(),
+    /** RFC-746: the row whose text PostgreSQL refused. */
+    sourceText: databaseMigrationRefusedRowSchema.optional(),
   })
   .strict()
 
 export type DatabaseMigrationFailureDetail = z.infer<typeof DatabaseMigrationFailureDetailSchema>
 
+/**
+ * RFC-746: the rows whose text the copy gets with `�`, as the person who started the move was shown them. Beside the
+ * manifest as well (`text-replacements.json`): the copy reads the choice in it, and the person can fetch the list later.
+ */
+export const DatabaseMigrationTextReplacementsSchema = z
+  .object({
+    version: z.literal(1),
+    operationId: OperationIdSchema,
+    rows: z.array(databaseMigrationRefusedRowSchema).min(1),
+  })
+  .strict()
+
+export type DatabaseMigrationTextReplacements = z.infer<
+  typeof DatabaseMigrationTextReplacementsSchema
+>
+
 /** The refusal of a retry while the source is still recovering from a timed-out pause (design gate S6). */
 const RECOVERING_DETAIL_CODE = 'database-admission-recovering'
 /** The timed-out pause whose recovery a refused retry waits for — the only record a refusal keeps showing. */
 const PAUSE_TIMEOUT_DETAIL_CODE = 'database-admission-pause-timeout'
+
+function describesFailure(
+  record: DatabaseMigrationFailureDetail,
+  failure: Pick<DatabaseMigrationFailure, 'failedAt' | 'detailCode'>,
+): boolean {
+  return record.failedAt === failure.failedAt && record.detailCode === failure.detailCode
+}
 
 /**
  * RFC-713: the detail of `failure` when the record belongs to it, else null. A retry refused while the source is still
@@ -860,13 +887,21 @@ export function failureInFlightOf(
   record: DatabaseMigrationFailureDetail | null,
 ): DatabaseMigrationFailureInFlight | null {
   if (failure === null || record === null) return null
-  if (record.failedAt === failure.failedAt && record.detailCode === failure.detailCode)
-    return record.inFlight
   if (
-    failure.detailCode === RECOVERING_DETAIL_CODE &&
-    record.detailCode === PAUSE_TIMEOUT_DETAIL_CODE &&
-    record.failedAt <= failure.failedAt
+    describesFailure(record, failure) ||
+    (failure.detailCode === RECOVERING_DETAIL_CODE &&
+      record.detailCode === PAUSE_TIMEOUT_DETAIL_CODE &&
+      record.failedAt <= failure.failedAt)
   )
-    return record.inFlight
+    return record.inFlight ?? null
   return null
+}
+
+/** RFC-746: the row whose text PostgreSQL refused, when the record belongs to `failure`, else null. */
+export function failureSourceTextOf(
+  failure: Pick<DatabaseMigrationFailure, 'failedAt' | 'detailCode'> | null,
+  record: DatabaseMigrationFailureDetail | null,
+): DatabaseMigrationRefusedRow | null {
+  if (failure === null || record === null || !describesFailure(record, failure)) return null
+  return record.sourceText ?? null
 }

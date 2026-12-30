@@ -1,3 +1,4 @@
+import { showNul } from '@agent-workflow/shared'
 import { postgresqlHistorySession } from '@/platform/persistence/postgresql/historySession'
 import {
   withNativeTransaction,
@@ -15,7 +16,7 @@ import {
   encodeLogicalRow,
   type LogicalTableChunk,
 } from './logicalDatabaseArtifact'
-import { createPostgresqlCapabilities } from './capabilities'
+import { createPostgresqlCapabilities, postgresqlSqlState } from './capabilities'
 import type { PostgresqlDatabaseRuntime } from './postgresqlRuntime'
 import type { PostgresqlSchemaPlan } from './schema/postgresqlPlan'
 import type { LogicalTargetTableVerification } from './logicalDatabaseRestore'
@@ -29,7 +30,11 @@ import {
   verifyPostgresqlLogicalTargetBusinessInvariants,
   verifyPostgresqlLogicalTargetIdentitySequences,
 } from './postgresqlLogicalTargetInvariants'
+import { storedTexts, unstorableColumns, type UnstorableTextRow } from './unstorableText'
 export class PostgresqlLogicalTargetError extends Error {
+  /** RFC-746: the row whose text PostgreSQL refused. */
+  readonly details: UnstorableTextRow | undefined
+
   constructor(
     public readonly code:
       | 'postgresql-target-lock-held'
@@ -45,16 +50,21 @@ export class PostgresqlLogicalTargetError extends Error {
       // bare `postgresql-target-verification` leaves the operator nothing to act
       // on.
       | `postgresql-target-verification.${string}`
-      | 'postgresql-target-generation-fence',
+      | 'postgresql-target-generation-fence'
+      | 'source-codec-text-nul',
     message: string,
     // Carrying the provider failure lets `classifyDatabaseMigrationFailure` walk
     // the chain and read the real PostgreSQL code instead of guessing from ours.
-    options?: { readonly cause?: unknown },
+    options?: { readonly cause?: unknown; readonly details?: UnstorableTextRow },
   ) {
     super(message, options)
     this.name = 'PostgresqlLogicalTargetError'
+    this.details = options?.details
   }
 }
+
+/** A character no text can hold, and the two ways to refuse a JSON text with its escape: by the cast, by the column's check. */
+const TEXT_REFUSED = new Set(['22021', '22P05', '23514'])
 
 export interface PostgresqlLogicalTarget {
   readonly provider: 'postgresql'
@@ -213,6 +223,26 @@ export async function openPostgresqlLogicalTarget(input: {
       result.push(rows.slice(offset, offset + size))
     return result
   }
+  /** RFC-746: PostgreSQL does not say which row of the statement it refused. Null when the text of none is the reason. */
+  const refusedText = (
+    table: LogicalTableContract,
+    batch: LogicalTableChunk['payload']['rows'],
+    cause: unknown,
+  ): PostgresqlLogicalTargetError | null => {
+    const texts = storedTexts(table)
+    for (const row of batch) {
+      const values = decodeLogicalRow(table, row)
+      const columns = unstorableColumns(texts, values)
+      if (columns.length === 0) continue
+      const key = table.migrationKey.map((column) => String(values[column]))
+      return new PostgresqlLogicalTargetError(
+        'source-codec-text-nul',
+        `${table.id}, key ${showNul(key.join(' / '))}: ${columns.join(', ')} holds a character that PostgreSQL cannot store (usually NUL, U+0000)`,
+        { cause, details: { table: table.id, key, columns } },
+      )
+    }
+    return null
+  }
   const insertRows = async (table: LogicalTableContract, chunk: LogicalTableChunk) => {
     for (const batch of batches(chunk.payload.rows, table.columns.length)) {
       const parameters: unknown[] = []
@@ -225,10 +255,16 @@ export async function openPostgresqlLogicalTarget(input: {
           })
           .join(',')})`
       })
-      await connection.unsafe(
-        `INSERT INTO ${tableName(table.providerTables.postgresql!)} (${table.columns.map((c) => quote(c.name)).join(',')}) VALUES ${values.join(',')}`,
-        parameters,
-      )
+      try {
+        await connection.unsafe(
+          `INSERT INTO ${tableName(table.providerTables.postgresql!)} (${table.columns.map((c) => quote(c.name)).join(',')}) VALUES ${values.join(',')}`,
+          parameters,
+        )
+      } catch (error) {
+        throw TEXT_REFUSED.has(postgresqlSqlState(error) ?? '')
+          ? (refusedText(table, batch, error) ?? error)
+          : error
+      }
     }
   }
   const assertRows = async (table: LogicalTableContract, chunk: LogicalTableChunk) => {

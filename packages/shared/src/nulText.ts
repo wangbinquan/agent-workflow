@@ -25,7 +25,8 @@ export interface NulText {
   readonly near: string
 }
 
-function marked(text: string): string {
+/** The text for a person to read: the character itself shows nothing on a page or a terminal. */
+export function showNul(text: string): string {
   return text.replaceAll(NUL, NUL_MARK)
 }
 
@@ -34,7 +35,7 @@ function nearFirstNul(text: string): string {
   // A cut can leave half of a surrogate pair at either end.
   const before = text.slice(Math.max(0, at - NEAR_CHARS), at).replace(/^[\udc00-\udfff]/, '')
   const after = text.slice(at + 1, at + 1 + NEAR_CHARS).replace(/[\ud800-\udbff]$/, '')
-  return marked(`${before}${NUL}${after}`)
+  return showNul(`${before}${NUL}${after}`)
 }
 
 /**
@@ -70,7 +71,7 @@ export function findNulTexts(
       return
     }
     for (const [name, member] of Object.entries(current)) {
-      path.push(marked(name))
+      path.push(showNul(name))
       if (name.includes(NUL) && found.length < limit) keep(name)
       visit(member)
       path.pop()

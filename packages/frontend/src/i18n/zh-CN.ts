@@ -2210,6 +2210,21 @@ export interface Resources {
       fixFields: string
       preflightRequired: string
       preflightReady: string
+      /** RFC-746: rows whose text PostgreSQL cannot store. */
+      sourceText: {
+        title_one: string
+        title_other: string
+        table: string
+        key: string
+        columns: string
+        note: string
+        cannotReplace: string
+        fixed: string
+        more: string
+        replace: string
+        replaced_one: string
+        replaced_other: string
+      }
       testing: string
       testConnection: string
       migrating: string
@@ -2272,6 +2287,7 @@ export interface Resources {
         verification: string
         receipt: string
         'rollback-receipt': string
+        'text-replacements': string
       }
       archiveTitle: string
       archiveHint: string
@@ -9398,6 +9414,22 @@ export const zhCN: Resources = {
       fixFields: '请修正上方每一个无效的目标字段。',
       preflightRequired: '开始迁移前，必须先对当前这组目标参数完成检测。',
       preflightReady: '目标预检已通过',
+      sourceText: {
+        title_one: '有 {{count}} 行文本含有 PostgreSQL 存不下的字符（多半是看不见的 NUL）',
+        title_other: '有 {{count}} 行文本含有 PostgreSQL 存不下的字符（多半是看不见的 NUL）',
+        table: '表',
+        key: '主键',
+        columns: '列',
+        note: '说明',
+        cannotReplace: '不能替换，要先在页面上改掉',
+        fixed: '这几行不能替换：请先在页面上改掉，再搬。',
+        more: '只列前 50 行，全部见 `db preflight --json`',
+        replace: '把这些字符换成 \ufffd 再搬（原库不动）',
+        replaced_one:
+          '换了 {{count}} 行：PostgreSQL 存不下的字符，在搬过去的那份里写成 \ufffd；原库没有变。',
+        replaced_other:
+          '换了 {{count}} 行：PostgreSQL 存不下的字符，在搬过去的那份里写成 \ufffd；原库没有变。',
+      },
       testing: '检测中…',
       testConnection: '检测目标',
       migrating: '迁移执行中…',
@@ -9462,6 +9494,7 @@ export const zhCN: Resources = {
         verification: '下载校验 receipt',
         receipt: '下载最终 receipt',
         'rollback-receipt': '下载回滚 receipt',
+        'text-replacements': '下载换过的行的清单',
       },
       archiveTitle: '仅归档的 legacy 表',
       archiveHint:
@@ -14373,6 +14406,9 @@ export const zhCN: Resources = {
       '在守护进程停止时运行 `agent-workflow db migration rollback <operation>`。',
     'database-migration-operation-busy': '迁移仍在完成割接，请几秒后重试。',
     'database-migration-finalize-not-ready': '当前状态下不能完成迁移。',
+    'database-migration-source-text':
+      '有 {{count}} 行文本含有 PostgreSQL 存不下的字符（多半是看不见的 NUL），搬迁还没有开始。',
+    'database-migration-source-text__hint': '再点一次“检测目标”，会列出是哪些行。',
     'database-admission-drain-timeout': '在冻结期限内仍有工作没有完成，未做任何改动，请重试。',
     'database-admission-pause-timeout': '后台任务没有在冻结预算内停下，未做任何改动，请重试。',
     'database-admission-recovering': '数据库仍在从中断的冻结中恢复，请在恢复后重试。',

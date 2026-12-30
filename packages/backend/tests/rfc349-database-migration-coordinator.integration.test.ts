@@ -16,6 +16,7 @@ import { createInMemoryDb } from './helpers/sqliteDatabase'
 import { createDatabaseMigrationCoordinator } from '@/modules/system-operations/infrastructure/databaseMigrationCoordinator'
 import { persistenceHead } from '@/bootstrap/persistenceHead'
 import { writeGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
+import { gateOperationDigests } from '@/modules/collaboration/composition/gateOperationDigests'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { createPostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
 import { resolvePostgresqlTestUrlEnv, resolveTestProviders } from './helpers/eachProvider'
@@ -43,6 +44,7 @@ describe('RFC-349 production database migration coordinator', () => {
       fileSnapshots: createFileSnapshotTracker(),
       headContract: getLogicalSchemaContract(),
       contract: getLogicalSchemaContract(),
+      gateOperationDigests,
       sqlitePath,
       operationsRoot: join(root, 'database-migrations'),
       generationPointerPath: join(root, 'database-generation.json'),
@@ -89,6 +91,7 @@ describe('RFC-349 production database migration coordinator', () => {
       fileSnapshots: createFileSnapshotTracker(),
       headContract: getLogicalSchemaContract(),
       contract: getLogicalSchemaContract(),
+      gateOperationDigests,
       sqlitePath,
       operationsRoot: join(root, 'database-migrations'),
       generationPointerPath: join(root, 'database-generation.json'),
@@ -192,6 +195,7 @@ describe('RFC-349 production database migration coordinator', () => {
         schemaHistory: persistenceSchemaBinding.history,
         fileSnapshots: createFileSnapshotTracker(),
         contract: getLogicalSchemaContract(),
+        gateOperationDigests,
         sqlitePath,
         operationsRoot: join(root, 'database-migrations'),
         generationPointerPath: join(root, 'database-generation.json'),

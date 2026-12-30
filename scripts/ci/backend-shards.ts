@@ -247,6 +247,8 @@ export const MIGRATION_TIER_PATTERNS: readonly RegExp[] = Object.freeze([
   /^packages\/backend\/tests\/rfc349-database-migration-coordinator\.integration\.test\.ts$/,
   // RFC-712: the real provider switch built on the coordinator harness above (a pure-PostgreSQL gated suite).
   /^packages\/backend\/tests\/rfc712-real-provider-switch\.integration\.test\.ts$/,
+  // RFC-746: a real move of a database that holds texts PostgreSQL cannot store (a pure-PostgreSQL suite).
+  /^packages\/backend\/tests\/rfc746-source-text-move\.integration\.test\.ts$/,
   // RFC-714: the live-write horizon on a real PostgreSQL generation (a pure-PostgreSQL gated suite).
   /^packages\/backend\/tests\/rfc714-live-write-horizon\.integration\.test\.ts$/,
   // RFC-714: instant rollback after a real switch on a real daemon (a pure-PostgreSQL gated suite).

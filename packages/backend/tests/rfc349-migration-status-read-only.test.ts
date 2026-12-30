@@ -14,6 +14,7 @@
 // `postgresql-url-env-missing` 失败，不去开就安静返回 manifest。
 
 import { createFileSnapshotTracker } from '@/platform/persistence/fileSnapshots'
+import { gateOperationDigests } from '@/modules/collaboration/composition/gateOperationDigests'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -114,6 +115,7 @@ function coordinatorOn(root: string, operationsRoot: string) {
     fileSnapshots: createFileSnapshotTracker(),
     headContract: getLogicalSchemaContract(),
     contract: getLogicalSchemaContract(),
+    gateOperationDigests,
     sqlitePath: join(root, 'db.sqlite'),
     operationsRoot,
     generationPointerPath: join(root, 'database-generation.json'),

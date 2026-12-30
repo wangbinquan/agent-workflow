@@ -12,8 +12,12 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
+import type { ZodType } from 'zod'
 import type { DatabaseMigrationArtifactStorePort } from '../application/ports/databaseMigrationArtifactStore'
-import { DatabaseMigrationFailureDetailSchema } from '../domain/databaseMigration'
+import {
+  DatabaseMigrationFailureDetailSchema,
+  DatabaseMigrationTextReplacementsSchema,
+} from '../domain/databaseMigration'
 import { digestDatabaseArtifact } from '@/platform/persistence/generationStore'
 import {
   persistLogicalTableChunk,
@@ -23,6 +27,8 @@ import {
 
 /** RFC-713: the failure detail's file, beside the operation's `manifest.json` (which it never changes). */
 export const DATABASE_MIGRATION_FAILURE_DETAIL_FILE = 'failure-detail.json'
+/** RFC-746: the rows a person chose to have replaced; it stands there too, and for the same reason. */
+export const DATABASE_MIGRATION_TEXT_REPLACEMENTS_FILE = 'text-replacements.json'
 
 function fsyncPath(path: string): void {
   // FlushFileBuffers on Windows needs a write-capable handle (see the manifest store).
@@ -60,6 +66,21 @@ export function createFileDatabaseMigrationArtifactStore(input: {
   readonly operationsRoot: string
 }): DatabaseMigrationArtifactStorePort {
   const operationRoot = (operationId: string): string => join(input.operationsRoot, operationId)
+  /** A record beside the manifest, or null: there is none, or this binary does not know its shape. */
+  const readRecord = <T extends { readonly operationId: string }>(
+    operationId: string,
+    name: string,
+    schema: ZodType<T>,
+  ): T | null => {
+    const path = join(operationRoot(operationId), name)
+    try {
+      if (!existsSync(path)) return null
+      const parsed = schema.safeParse(JSON.parse(readFileSync(path, 'utf8')))
+      return parsed.success && parsed.data.operationId === operationId ? parsed.data : null
+    } catch {
+      return null
+    }
+  }
 
   const store: DatabaseMigrationArtifactStorePort = {
     operationRoot,
@@ -104,18 +125,26 @@ export function createFileDatabaseMigrationArtifactStore(input: {
         `${JSON.stringify(parsed)}\n`,
       )
     },
-    readFailureDetail(operationId) {
-      const path = join(operationRoot(operationId), DATABASE_MIGRATION_FAILURE_DETAIL_FILE)
-      try {
-        if (!existsSync(path)) return null
-        const parsed = DatabaseMigrationFailureDetailSchema.safeParse(
-          JSON.parse(readFileSync(path, 'utf8')),
-        )
-        return parsed.success && parsed.data.operationId === operationId ? parsed.data : null
-      } catch {
-        return null
-      }
+    readFailureDetail: (operationId) =>
+      readRecord(
+        operationId,
+        DATABASE_MIGRATION_FAILURE_DETAIL_FILE,
+        DatabaseMigrationFailureDetailSchema,
+      ),
+    writeTextReplacements(operationId, replacements) {
+      const parsed = DatabaseMigrationTextReplacementsSchema.parse(replacements)
+      replaceDurably(
+        operationRoot(operationId),
+        DATABASE_MIGRATION_TEXT_REPLACEMENTS_FILE,
+        `${JSON.stringify(parsed)}\n`,
+      )
     },
+    readTextReplacements: (operationId) =>
+      readRecord(
+        operationId,
+        DATABASE_MIGRATION_TEXT_REPLACEMENTS_FILE,
+        DatabaseMigrationTextReplacementsSchema,
+      ),
   }
   return Object.freeze(store)
 }

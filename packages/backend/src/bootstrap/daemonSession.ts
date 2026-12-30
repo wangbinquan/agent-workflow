@@ -96,6 +96,7 @@ import {
 import { MAINTENANCE_WORKER_ENTRY } from '@/bootstrap/maintenanceWorkerEntries'
 import { startMaintenanceWorkerSupervisor } from '@/platform/background/maintenanceWorkerSupervisor'
 import { createHumanGateTerminalSweepCommand } from '@/modules/collaboration/composition'
+import { gateOperationDigests } from '@/modules/collaboration/composition/gateOperationDigests'
 import { enforceLimits, relayLifecycleAlertDelta } from '@/modules/task-execution/composition'
 import { createScheduledTaskRound } from '@/modules/integration/composition/scheduledTasks'
 
@@ -198,6 +199,7 @@ export async function composeDaemonSession(
   const databaseMigration = composeDatabaseMigrationModule({
     contract: getLogicalSchemaContract(),
     schemaHistory: persistenceSchemaBinding.history,
+    gateOperationDigests,
     admission: input.migrationAdmission,
     sqlitePath: activeDbPath,
     operationsRoot: Paths.databaseMigrationsDir,

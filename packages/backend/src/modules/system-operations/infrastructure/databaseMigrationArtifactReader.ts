@@ -15,7 +15,11 @@ import type {
   DatabaseMigrationLegacyTableInput,
   DatabaseMigrationLegacyTableView,
 } from '../public/types'
-import type { DatabaseMigrationManifest } from '../domain/databaseMigration'
+import {
+  DatabaseMigrationTextReplacementsSchema,
+  type DatabaseMigrationManifest,
+} from '../domain/databaseMigration'
+import { DATABASE_MIGRATION_TEXT_REPLACEMENTS_FILE } from './fileDatabaseMigrationArtifactStore'
 import { digestDatabaseArtifact } from '@/platform/persistence/generationStore'
 import {
   verifyLegacyArchiveManifest,
@@ -274,7 +278,10 @@ export function createDatabaseMigrationArtifactReader(input: {
   const readAnchoredJson = (
     operationId: string,
     control: DatabaseMigrationManifest,
-    kind: Exclude<DatabaseMigrationArtifactKind, 'logical-backup' | 'legacy-archive'>,
+    kind: Exclude<
+      DatabaseMigrationArtifactKind,
+      'logical-backup' | 'legacy-archive' | 'text-replacements'
+    >,
     fileName: string,
     digestField: ArtifactDigestField,
   ): RawArtifact => {
@@ -338,6 +345,14 @@ export function createDatabaseMigrationArtifactReader(input: {
     return raw
   }
 
+  /** RFC-746: this one stands beside the manifest, not in it: nothing there names its digest. */
+  const readTextReplacements = (operationId: string): RawArtifact => {
+    const raw = readRaw(join(operationRoot(operationId), DATABASE_MIGRATION_TEXT_REPLACEMENTS_FILE))
+    const parsed = DatabaseMigrationTextReplacementsSchema.safeParse(parseJson(raw.body))
+    assertEqual(parsed.data?.operationId, operationId, 'text replacements operation')
+    return raw
+  }
+
   const view = (value: {
     readonly operationId: string
     readonly kind: DatabaseMigrationArtifactView['kind']
@@ -377,6 +392,16 @@ export function createDatabaseMigrationArtifactReader(input: {
           fileName: `${query.operationId}-legacy-archive.json`,
           digest: requireDigest(control.payload.legacyArchiveDigest, query.kind),
           raw: artifact.raw,
+        })
+      }
+      if (query.kind === 'text-replacements') {
+        const raw = readTextReplacements(query.operationId)
+        return view({
+          operationId: query.operationId,
+          kind: query.kind,
+          fileName: `${query.operationId}-${DATABASE_MIGRATION_TEXT_REPLACEMENTS_FILE}`,
+          digest: raw.fileDigest,
+          raw,
         })
       }
       const spec = {

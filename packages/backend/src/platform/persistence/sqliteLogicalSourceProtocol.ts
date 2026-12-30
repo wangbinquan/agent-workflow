@@ -52,6 +52,7 @@ export const SqliteLogicalSourceWorkerRequestSchema = z.discriminatedUnion('type
     })
     .strict(),
   z.object({ ...BaseRequest, type: z.literal('preflight') }).strict(),
+  z.object({ ...BaseRequest, type: z.literal('unstorable-texts') }).strict(),
   z.object({ ...BaseRequest, type: z.literal('metadata') }).strict(),
   z
     .object({
@@ -91,6 +92,21 @@ export const SqliteLogicalSourceWorkerEventSchema = z.discriminatedUnion('type',
       ...EventBase,
       type: z.literal('snapshot'),
       snapshot: SqliteLogicalSourceSnapshotSchema,
+    })
+    .strict(),
+  z
+    .object({
+      ...EventBase,
+      type: z.literal('unstorable-texts'),
+      rows: z.array(
+        z
+          .object({
+            table: z.string().regex(/^[a-z][a-z0-9_]{0,127}$/),
+            key: z.array(z.string()).min(1),
+            columns: z.array(z.string()).min(1),
+          })
+          .strict(),
+      ),
     })
     .strict(),
   z.object({ ...EventBase, type: z.literal('unchanged') }).strict(),

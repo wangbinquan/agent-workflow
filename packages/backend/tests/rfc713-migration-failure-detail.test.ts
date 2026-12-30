@@ -9,12 +9,16 @@ import '@/bootstrap/persistenceSchema'
 // failures), the manifest it writes still verifies with the unchanged strict schema and carries exactly the old keys,
 // the store still lists and reads the operation beside the extra file, and the read model shows the detail only while
 // the failure it belongs to is current (a later failure, or a resumed operation, never inherits it).
+// RFC-746: the row whose text PostgreSQL refused is recorded there on the same terms, and the rows whose text the copy
+// replaces stand in a file of their own; their number is shown once the copy is done.
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { databaseMigrationStatusViewSchema } from '@agent-workflow/shared'
 import { createFileSnapshotTracker } from '@/platform/persistence/fileSnapshots'
+import { gateOperationDigests } from '@/modules/collaboration/composition/gateOperationDigests'
+import { sourceTextRules } from '@/modules/system-operations/domain/sourceTexts'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { createDatabaseMigrationControlPlane } from '@/modules/system-operations/application/databaseMigrationControlPlane'
 import {
@@ -31,10 +35,12 @@ import {
 } from '@/modules/system-operations/infrastructure/fileDatabaseMigrationArtifactStore'
 import { DatabaseMigrationDaemonAdmissionError } from '@/modules/system-operations/infrastructure/databaseMigrationDaemonAdmission'
 import {
+  DATABASE_MIGRATION_PHASES,
   DatabaseMigrationManifestSchema,
   failureInFlightOf,
   verifyDatabaseMigrationManifest,
 } from '@/modules/system-operations/domain/databaseMigration'
+import { PostgresqlLogicalTargetError } from '@/platform/persistence/postgresqlLogicalTarget'
 
 const OPERATION_ID = 'dbm_operation_0713'
 const DIGEST = `sha256:${'a'.repeat(64)}`
@@ -142,6 +148,7 @@ function runnerFailingFreezeWith(fx: ReturnType<typeof operation>, error: unknow
     target: unreachable<RunnerDependencies['target']>('target'),
     targetRuntime: unreachable<RunnerDependencies['targetRuntime']>('targetRuntime'),
     contract: getLogicalSchemaContract(),
+    sourceTexts: sourceTextRules(gateOperationDigests),
     admission,
     safetyBackup: { create: unused },
     artifacts: fx.artifacts,
@@ -158,6 +165,7 @@ function coordinatorOn(fx: ReturnType<typeof operation>) {
     fileSnapshots: createFileSnapshotTracker(),
     headContract: getLogicalSchemaContract(),
     contract: getLogicalSchemaContract(),
+    gateOperationDigests,
     sqlitePath: join(fx.root, 'db.sqlite'),
     operationsRoot: fx.operationsRoot,
     generationPointerPath: join(fx.root, 'database-generation.json'),
@@ -383,5 +391,84 @@ describe('RFC-713 the freeze timeout detail beside the operation', () => {
         { ...record, detailCode: 'database-admission-drain-timeout' },
       ),
     ).toBeNull()
+  })
+})
+
+describe('RFC-746 what the operation says about texts PostgreSQL cannot store', () => {
+  test('the refused row is shown while its failure is the current one', async () => {
+    const row = { table: 'task_feedback', key: ['feedback-1'], columns: ['body_md'] }
+    const refused = new PostgresqlLogicalTargetError('source-codec-text-nul', 'refused', {
+      details: row,
+    })
+    const fx = operation()
+    await expect(runnerFailingFreezeWith(fx, refused).run(OPERATION_ID)).rejects.toBe(refused)
+    const coordinator = coordinatorOn(fx)
+
+    const shown = await coordinator.get({ operationId: OPERATION_ID })
+    expect(databaseMigrationStatusViewSchema.parse(shown).failure).toMatchObject({
+      category: 'source-codec',
+      detailCode: 'source-codec-text-nul',
+      retryable: false,
+      sourceText: row,
+    })
+    // An older binary reads the same manifest: the row is not in it.
+    const raw = readFileSync(join(fx.operationsRoot, OPERATION_ID, 'manifest.json'), 'utf8')
+    expect(raw).not.toContain('sourceText')
+
+    fx.control.resume(OPERATION_ID, {
+      requesterOwnerId: 'dbo_owner_0713',
+      ownerLeaseMs: 60_000,
+      now: 5_000,
+    })
+    const owner = fx.control.readManifest(OPERATION_ID).payload.owner
+    fx.control.fail(OPERATION_ID, {
+      category: 'source-codec',
+      detailCode: 'source-codec-text-nul',
+      retryable: false,
+      retryCount: 0,
+      nextRetryAt: null,
+      now: 6_000,
+      ownerId: owner.id,
+      ownerFence: owner.fence,
+    })
+    const later = await coordinator.get({ operationId: OPERATION_ID })
+    expect(later.failure).not.toHaveProperty('sourceText')
+  })
+
+  test('the number of replaced rows is shown from the end of the copy on, not before', async () => {
+    const fx = operation()
+    fx.artifacts.writeTextReplacements(OPERATION_ID, {
+      version: 1,
+      operationId: OPERATION_ID,
+      rows: ['feedback-1', 'feedback-2'].map((id) => ({
+        table: 'task_feedback',
+        key: [id],
+        columns: ['body_md'],
+      })),
+    })
+    const coordinator = coordinatorOn(fx)
+    const shown = new Map<string, number | undefined>()
+    let now = 100
+    for (;;) {
+      const { phase, owner } = fx.control.readManifest(OPERATION_ID).payload
+      shown.set(phase, (await coordinator.get({ operationId: OPERATION_ID })).replacedRows)
+      if (phase === 'verifying') break
+      fx.control.advance(OPERATION_ID, {
+        expectedPhase: phase,
+        nextPhase: DATABASE_MIGRATION_PHASES[DATABASE_MIGRATION_PHASES.indexOf(phase) + 1]!,
+        ownerId: owner.id,
+        ownerFence: owner.fence,
+        idempotencyKey: `phase-after-${phase}-0746`,
+        now: ++now,
+      })
+    }
+    expect([...shown]).toEqual([
+      ['preflighted', undefined],
+      ['source-frozen', undefined],
+      ['backed-up', undefined],
+      ['target-prepared', undefined],
+      ['copying', undefined],
+      ['verifying', 2],
+    ])
   })
 })

@@ -14,9 +14,12 @@ import {
   databaseMigrationTargetSchema,
   serializeDatabaseMigrationStartIdentityV1,
   databaseRuntimeOverviewSchema,
+  showNul,
   type Config,
   type DatabaseMigrationArtifactKind,
   type DatabaseMigrationPreflightView,
+  type DatabaseMigrationRefusedRow,
+  type DatabaseMigrationSourceText,
   type DatabaseMigrationStartIdentity,
   type DatabaseMigrationStatusView,
   type DatabaseMigrationTargetView,
@@ -25,12 +28,13 @@ import { api } from '@/api/client'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
-import { Field, NumberInput, TextInput } from '@/components/Form'
+import { Checkbox, Field, NumberInput, TextInput } from '@/components/Form'
 import { LoadingState } from '@/components/LoadingState'
 import { NoticeBanner } from '@/components/NoticeBanner'
 import { ProgressBar } from '@/components/ProgressBar'
 import { SettingsCard } from '@/components/settings/SettingsCard'
 import { StatusChip, type StatusChipKind } from '@/components/StatusChip'
+import { TableViewport } from '@/components/TableViewport'
 import { DOWNLOAD_DEADLINE_MS, saveBlobAs } from '@/lib/download'
 import { sha256Hex } from '@/lib/sha256'
 
@@ -151,11 +155,18 @@ export function availableDatabaseMigrationArtifacts(
   if (phase >= MIGRATION_PHASE_ORDER.indexOf('cutover-prepared')) kinds.push('verification')
   if (status.phase === 'finalized') kinds.push('receipt')
   if (status.rolledBackAt !== null) kinds.push('rollback-receipt')
+  if (status.replacedRows !== undefined) kinds.push('text-replacements')
   return Object.freeze(kinds)
 }
 
+interface StartRequest {
+  readonly identity: DatabaseMigrationStartIdentity
+  /** RFC-746: replace, in the copy, the characters the target cannot store. */
+  readonly replaceNul: boolean
+}
+
 type Confirmation =
-  | { readonly kind: 'start'; readonly identity: DatabaseMigrationStartIdentity }
+  | ({ readonly kind: 'start' } & StartRequest)
   | {
       readonly kind: 'cancel' | 'rollback' | 'finalize'
       readonly operationId: string
@@ -170,12 +181,18 @@ export function DatabaseMigrationSection({ config }: { readonly config: Config }
   const [confirmation, setConfirmation] = useState<Confirmation>(null)
   const [preflight, setPreflight] = useState<DatabaseMigrationPreflightView | null>(null)
   const [preflightTargetKey, setPreflightTargetKey] = useState<string | null>(null)
+  const [replaceNul, setReplaceNul] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [downloadingArtifact, setDownloadingArtifact] =
     useState<DatabaseMigrationArtifactKind | null>(null)
   const [artifactError, setArtifactError] = useState<unknown>(null)
   const fieldErrors = useMemo(() => databaseMigrationFieldErrors(draft), [draft])
   const target = databaseMigrationTargetFromDraft(draft)
+  const sourceText = preflight?.sourceText
+  const textStopsStart =
+    sourceText !== undefined &&
+    sourceText.rowCount > 0 &&
+    (sourceText.fixedRowCount > 0 || !replaceNul)
 
   const overview = useQuery({
     queryKey: OVERVIEW_QUERY,
@@ -220,7 +237,7 @@ export function DatabaseMigrationSection({ config }: { readonly config: Config }
     },
   })
   const startMutation = useMutation({
-    mutationFn: async (identity: DatabaseMigrationStartIdentity) =>
+    mutationFn: async ({ identity, replaceNul }: StartRequest) =>
       databaseMigrationStatusViewSchema.parse(
         // The daemon returns the durable planned status (202) before copy;
         // this request must retain the ordinary bounded JSON deadline. The
@@ -228,6 +245,7 @@ export function DatabaseMigrationSection({ config }: { readonly config: Config }
         await api.post('/api/database/migrations', {
           idempotencyKey: await databaseMigrationStartIdempotencyKey(identity),
           target: identity.target,
+          ...(replaceNul ? { replaceNul: true } : {}),
         }),
       ),
     onSuccess: refresh,
@@ -260,6 +278,8 @@ export function DatabaseMigrationSection({ config }: { readonly config: Config }
     if (nextTarget === null) return
     setPreflight(null)
     setPreflightTargetKey(null)
+    // The choice was for the rows that were listed.
+    setReplaceNul(false)
     preflightMutation.mutate(nextTarget)
   }
 
@@ -278,7 +298,7 @@ export function DatabaseMigrationSection({ config }: { readonly config: Config }
       setFormError(t('settings.database.sourceUnavailable'))
       return
     }
-    setConfirmation({ kind: 'start', identity })
+    setConfirmation({ kind: 'start', identity, replaceNul })
   }
 
   const downloadArtifact = async (
@@ -488,6 +508,13 @@ export function DatabaseMigrationSection({ config }: { readonly config: Config }
             {formatBytes(preflight.databaseBytes)} · {preflight.targetState}
           </NoticeBanner>
         )}
+        {sourceText !== undefined && sourceText.rowCount > 0 && (
+          <SourceTextRows
+            sourceText={sourceText}
+            replaceNul={replaceNul}
+            onReplaceNul={setReplaceNul}
+          />
+        )}
         <div className="form-actions">
           <button
             type="button"
@@ -504,7 +531,7 @@ export function DatabaseMigrationSection({ config }: { readonly config: Config }
             type="button"
             className="btn btn--primary"
             onClick={requestStart}
-            disabled={startMutation.isPending}
+            disabled={startMutation.isPending || textStopsStart}
           >
             {startMutation.isPending
               ? t('settings.database.migrating')
@@ -572,6 +599,14 @@ export function DatabaseMigrationSection({ config }: { readonly config: Config }
                 {latest.failure.inFlight !== undefined && (
                   <FailureInFlight inFlight={latest.failure.inFlight} />
                 )}
+                {latest.failure.sourceText !== undefined && (
+                  <FailureSourceText row={latest.failure.sourceText} />
+                )}
+              </NoticeBanner>
+            )}
+            {latest.replacedRows !== undefined && (
+              <NoticeBanner tone="info" testid="database-migration-replaced-rows">
+                {t('settings.database.sourceText.replaced', { count: latest.replacedRows })}
               </NoticeBanner>
             )}
             <NoticeBanner
@@ -707,7 +742,7 @@ export function DatabaseMigrationSection({ config }: { readonly config: Config }
           if (current.kind === 'start') {
             // Close after dispatch so the durable operation/status panel stays
             // visible while the long request continues in the background.
-            startMutation.mutate(current.identity)
+            startMutation.mutate(current)
             return
           }
           return operationMutation
@@ -719,6 +754,94 @@ export function DatabaseMigrationSection({ config }: { readonly config: Config }
         }}
       />
     </div>
+  )
+}
+
+/** RFC-746: the rows whose text PostgreSQL cannot store, and the choice to replace those characters in the copy. */
+function SourceTextRows({
+  sourceText,
+  replaceNul,
+  onReplaceNul,
+}: {
+  readonly sourceText: DatabaseMigrationSourceText
+  readonly replaceNul: boolean
+  readonly onReplaceNul: (replaceNul: boolean) => void
+}) {
+  const { t } = useTranslation()
+  const { rowCount, fixedRowCount, rows } = sourceText
+  const title = t('settings.database.sourceText.title', { count: rowCount })
+  const someFixed = fixedRowCount > 0
+  return (
+    <>
+      <NoticeBanner tone="warning" testid="database-migration-source-text">
+        <p>{title}</p>
+        {someFixed && <p>{t('settings.database.sourceText.fixed')}</p>}
+      </NoticeBanner>
+      <TableViewport label={title}>
+        <table className="data-table data-table--compact">
+          <thead>
+            <tr>
+              <th>{t('settings.database.sourceText.table')}</th>
+              <th>{t('settings.database.sourceText.key')}</th>
+              <th>{t('settings.database.sourceText.columns')}</th>
+              {someFixed && <th>{t('settings.database.sourceText.note')}</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={JSON.stringify([row.table, row.key])}>
+                <td>
+                  <code>{row.table}</code>
+                </td>
+                <td>
+                  <code>{row.key.map(showNul).join(', ')}</code>
+                </td>
+                <td>
+                  <code>{row.columns.join(', ')}</code>
+                </td>
+                {someFixed && (
+                  <td>{!row.replaceable && t('settings.database.sourceText.cannotReplace')}</td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </TableViewport>
+      {rowCount > rows.length && <p className="muted">{t('settings.database.sourceText.more')}</p>}
+      <Checkbox
+        checked={replaceNul}
+        onChange={onReplaceNul}
+        label={t('settings.database.sourceText.replace')}
+        data-testid="database-migration-replace-nul"
+      />
+    </>
+  )
+}
+
+/** RFC-746: the row whose text PostgreSQL refused. */
+function FailureSourceText({ row }: { readonly row: DatabaseMigrationRefusedRow }) {
+  const { t } = useTranslation()
+  return (
+    <dl className="database-migration-facts" data-testid="database-migration-failure-source-text">
+      <div>
+        <dt>{t('settings.database.sourceText.table')}</dt>
+        <dd>
+          <code>{row.table}</code>
+        </dd>
+      </div>
+      <div>
+        <dt>{t('settings.database.sourceText.key')}</dt>
+        <dd>
+          <code>{row.key.map(showNul).join(', ')}</code>
+        </dd>
+      </div>
+      <div>
+        <dt>{t('settings.database.sourceText.columns')}</dt>
+        <dd>
+          <code>{row.columns.join(', ')}</code>
+        </dd>
+      </div>
+    </dl>
   )
 }
 

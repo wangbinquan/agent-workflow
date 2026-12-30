@@ -6,6 +6,7 @@ import {
 } from '@/platform/persistence/fileSnapshots'
 import type { LogicalSchemaContract } from '@/platform/persistence/schemaContract'
 import type { SchemaHistoryRuntime } from '@/platform/persistence/schema/history/runtime'
+import type { RecomputedColumns } from '@/platform/persistence/unstorableText'
 import { Paths } from '@/platform/configuration/installationPaths'
 import type { DatabaseConfigurationPort } from '../application/ports/databaseConfiguration'
 import { createFileDatabaseConfiguration } from '../infrastructure/local/fileDatabaseConfiguration'
@@ -28,6 +29,8 @@ export function composeDatabaseMigrationModule(input: {
   readonly contract: LogicalSchemaContract
   /** RFC-549: the binary's schema history, from bootstrap. */
   readonly schemaHistory: SchemaHistoryRuntime
+  /** RFC-746: how collaboration makes the digests of a gate operation again when the copy replaces its text. */
+  readonly gateOperationDigests: RecomputedColumns
   readonly admission: DatabaseMigrationAdmissionPort
   readonly sqlitePath?: string
   readonly operationsRoot?: string
@@ -49,6 +52,7 @@ export function composeDatabaseMigrationModule(input: {
     headContract: input.contract,
     contract: input.contract,
     schemaHistory: input.schemaHistory,
+    gateOperationDigests: input.gateOperationDigests,
     sqlitePath: input.sqlitePath ?? Paths.db,
     operationsRoot: input.operationsRoot ?? Paths.databaseMigrationsDir,
     generationPointerPath: input.generationPointerPath ?? Paths.databaseGenerationPointer,
@@ -82,10 +86,12 @@ export interface LocalDatabaseMigrationOperations {
 export function composeLocalDatabaseMigrationOperations(
   contract: LogicalSchemaContract,
   schemaHistory: SchemaHistoryRuntime,
+  gateOperationDigests: RecomputedColumns,
 ): LocalDatabaseMigrationOperations {
   const module = composeDatabaseMigrationModule({
     contract,
     schemaHistory,
+    gateOperationDigests,
     configuration: createFileDatabaseConfiguration(Paths.config),
     // RFC-539: the CLI holds the daemon lock — no daemon checkpoint runs while it snapshots.
     fileSnapshots: createFileSnapshotTracker(),

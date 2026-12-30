@@ -5,6 +5,7 @@
 // staged restore after the boot had installed a fresh schema into the empty target (research M8); the boot's restore
 // step now runs before the database is prepared, for both providers, and after-core is empty for both.
 import { createFileSnapshotTracker } from '@/platform/persistence/fileSnapshots'
+import { gateOperationDigests } from '@/modules/collaboration/composition/gateOperationDigests'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { ALWAYS_WRITABLE_DATABASE_SOURCE } from '@/platform/contracts/databaseSourceWriteWindow'
 import { composeApplicationConfigurationBinding } from '@/modules/system-operations/composition/applicationConfiguration'
@@ -57,6 +58,7 @@ function fixture(harness: ProviderDatabaseHarness) {
     schemaHistory: persistenceSchemaBinding.history,
     fileSnapshots: createFileSnapshotTracker(),
     contract: getLogicalSchemaContract(),
+    gateOperationDigests,
     admission: {
       freezeAndDrain: unexpected,
       reopenSqlite: unexpected,

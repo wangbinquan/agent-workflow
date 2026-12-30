@@ -9,6 +9,7 @@ import {
   findNulTexts,
   nulTextRefusal,
   replaceNul,
+  showNul,
 } from '../src'
 
 const EMOJI = '\u{1F600}'
@@ -102,6 +103,13 @@ describe('nulTextRefusal', () => {
 
   test('says nothing about a value that holds none', () => {
     expect(nulTextRefusal({ a: 'plain', b: ['␀', '�'] })).toBeNull()
+  })
+})
+
+describe('showNul', () => {
+  test('shows every NUL, and leaves a replacement character that was there before apart from them', () => {
+    expect(showNul('a\u0000b\u0000 �')).toBe('a␀b␀ �')
+    expect(showNul('plain')).toBe('plain')
   })
 })
 

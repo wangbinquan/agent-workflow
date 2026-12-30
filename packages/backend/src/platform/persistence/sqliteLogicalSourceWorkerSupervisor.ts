@@ -186,6 +186,11 @@ export async function openSqliteLogicalSourceWorker(
       if (event.type !== 'snapshot') throw new Error('unreachable SQLite source response')
       return event.snapshot
     },
+    async unstorableTexts() {
+      const event = await request({ type: 'unstorable-texts' }, 'unstorable-texts')
+      if (event.type !== 'unstorable-texts') throw new Error('unreachable SQLite source response')
+      return event.rows
+    },
     async assertUnchanged(snapshot: SqliteLogicalSourceSnapshot) {
       await request({ type: 'assert-unchanged', snapshot }, 'unchanged')
     },

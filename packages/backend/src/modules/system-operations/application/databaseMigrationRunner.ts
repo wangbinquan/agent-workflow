@@ -6,8 +6,13 @@ import type {
   DatabaseMigrationControlPlane,
   DatabaseMigrationStatusView,
 } from './databaseMigrationControlPlane'
+import {
+  databaseMigrationRefusedRowSchema,
+  type DatabaseMigrationRefusedRow,
+} from '@agent-workflow/shared'
 import type { DatabaseGenerationPointer } from './ports/databaseGenerationPointer'
 import type { DatabaseMigrationArtifactStorePort } from './ports/databaseMigrationArtifactStore'
+import type { SourceTextRules } from '../domain/sourceTexts'
 import type {
   DatabaseMigrationFailure,
   DatabaseMigrationFailureInFlight,
@@ -34,6 +39,7 @@ import type {
   SqliteLogicalSourceSnapshot,
 } from '@/platform/persistence/sqliteLogicalSource'
 import type { LogicalTargetTableVerification } from '@/platform/persistence/logicalDatabaseRestore'
+import { storableRow, storedTexts } from '@/platform/persistence/unstorableText'
 
 export interface DatabaseMigrationAdmissionPort {
   freezeAndDrain(input: {
@@ -331,6 +337,12 @@ export function failureInFlightFromError(error: unknown): DatabaseMigrationFailu
   return { businessRequests: Math.max(0, businessRequests), applicationWork, backgroundWriters }
 }
 
+/** RFC-746: the row the target names when PostgreSQL refuses its text. Read by shape too: the target is an adapter. */
+function refusedRowFromError(error: unknown): DatabaseMigrationRefusedRow | undefined {
+  if (typeof error !== 'object' || error === null || !('details' in error)) return undefined
+  return databaseMigrationRefusedRowSchema.safeParse(error.details).data
+}
+
 export function createDatabaseMigrationRunner(deps: {
   readonly controlPlane: DatabaseMigrationControlPlane
   readonly source: SqliteLogicalSource
@@ -338,6 +350,8 @@ export function createDatabaseMigrationRunner(deps: {
   readonly target: PostgresqlLogicalTarget
   readonly targetRuntime: PostgresqlDatabaseRuntime
   readonly contract: LogicalSchemaContract
+  /** RFC-746: what may be replaced in a text PostgreSQL cannot store, and what follows it in the row. */
+  readonly sourceTexts: SourceTextRules
   /** RFC-549: the binary's schema history (the switched pointer records its head). */
   readonly schemaHistory: SchemaHistoryRuntime
   readonly admission: DatabaseMigrationAdmissionPort
@@ -396,7 +410,8 @@ export function createDatabaseMigrationRunner(deps: {
 
   /**
    * RFC-713: the freeze's in-flight detail, beside the manifest (never in it — an older binary's strict parse). Best
-   * effort: the recorded failure is authoritative, the detail only explains it.
+   * effort: the recorded failure is authoritative, the detail only explains it. RFC-746: the same for the row whose text
+   * PostgreSQL refused.
    */
   const recordFailureDetail = (
     operationId: string,
@@ -404,8 +419,9 @@ export function createDatabaseMigrationRunner(deps: {
     detailCode: string,
     error: unknown,
   ): void => {
-    const inFlight = failureInFlightFromError(error)
-    if (inFlight === null) return
+    const inFlight = failureInFlightFromError(error) ?? undefined
+    const sourceText = refusedRowFromError(error)
+    if (inFlight === undefined && sourceText === undefined) return
     try {
       deps.artifacts.writeFailureDetail(operationId, {
         version: 1,
@@ -413,6 +429,7 @@ export function createDatabaseMigrationRunner(deps: {
         failedAt,
         detailCode,
         inFlight,
+        sourceText,
       })
     } catch {
       // The failure itself is recorded; a missing detail only leaves the Settings page with the code.
@@ -495,6 +512,8 @@ export function createDatabaseMigrationRunner(deps: {
   } | null> => {
     const copyingManifest = deps.controlPlane.readManifest(operationId)
     const artifactCreatedAt = phaseCommittedAt(copyingManifest, 'copying')
+    const chosen = deps.artifacts.readTextReplacements(operationId)
+    const replacedTables = new Set(chosen?.rows.map((row) => row.table))
     const entries: LogicalTableArtifactEntry[] = []
     let rowsCopied = 0
     let bytesCopied = 0
@@ -510,11 +529,14 @@ export function createDatabaseMigrationRunner(deps: {
       // `node_run_events` 在 full 种子下是 1000 万行，托管取证跑的 daemon 因此在拷贝
       // 阶段被运行环境按内存杀掉（exit 143）。entry 的每个字段都是可折叠的累计量。
       const summary = createLogicalTableChunkSummary(table)
+      const replaced = replacedTables.has(table.id) ? storedTexts(table) : []
+      const recomputed = deps.sourceTexts.get(table.id) ?? null
       let afterKey = null
       let chunkIndex = 0
       while (true) {
-        const rows = await deps.source.readChunk(table, afterKey, chunkRows)
-        if (rows.length === 0) break
+        const read = await deps.source.readChunk(table, afterKey, chunkRows)
+        if (read.length === 0) break
+        const rows = read.map((row) => storableRow(table, replaced, row, recomputed))
         const chunk = createLogicalTableChunk({
           operationId,
           contract: deps.contract,
@@ -530,7 +552,8 @@ export function createDatabaseMigrationRunner(deps: {
           return null
         }
         summary.add(persisted.chunk)
-        afterKey = rows.at(-1)!.key
+        // The key the source has, not the one that was stored: with a replaced character in it the next read would skip rows.
+        afterKey = read.at(-1)!.key
         chunkIndex += 1
         rowsCopied += rows.length
         bytesCopied += persisted.bytes

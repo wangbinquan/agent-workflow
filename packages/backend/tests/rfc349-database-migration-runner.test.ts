@@ -1,9 +1,12 @@
 import '@/bootstrap/persistenceSchema'
 // AF-D21: exercise the live epoch-2 provider-move protocol.
+// RFC-746: the last group holds how a text PostgreSQL cannot store is copied. The archive, the target and the receipt have to
+// hold the same `�`; reading goes on from the key the source has; a second attempt does the same as the first.
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { DatabaseMigrationRefusedRow } from '@agent-workflow/shared'
 import { createDatabaseMigrationControlPlane } from '@/modules/system-operations/application/databaseMigrationControlPlane'
 import {
   classifyDatabaseMigrationFailure,
@@ -14,11 +17,22 @@ import { createFileDatabaseGenerationPointer } from '@/modules/system-operations
 import { createFileDatabaseMigrationStore } from '@/modules/system-operations/infrastructure/fileDatabaseMigrationStore'
 import { createFileDatabaseMigrationArtifactStore } from '@/modules/system-operations/infrastructure/fileDatabaseMigrationArtifactStore'
 import {
+  compareCanonicalLogicalKeys,
+  decodeLogicalRow,
   encodeLogicalRow,
   type CanonicalLogicalRow,
+  type LogicalTableChunk,
 } from '@/platform/persistence/logicalDatabaseArtifact'
+import {
+  logicalChunkPath,
+  readLogicalArtifactManifest,
+  readLogicalTableChunk,
+} from '@/platform/persistence/logicalArtifactFiles'
 import { readDatabaseGeneration } from '@/platform/persistence/generationStore'
-import type { PostgresqlLogicalTarget } from '@/platform/persistence/postgresqlLogicalTarget'
+import {
+  PostgresqlLogicalTargetError,
+  type PostgresqlLogicalTarget,
+} from '@/platform/persistence/postgresqlLogicalTarget'
 import type { PostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
 import type {
   LogicalColumnContract,
@@ -36,6 +50,7 @@ import {
 } from '@/platform/persistence/generationPointerV2'
 import type { EpochMetadataSnapshot } from '@/platform/persistence/schema/history/metadataSnapshot'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import type { RecomputedColumns } from '@/platform/persistence/unstorableText'
 
 const roots: string[] = []
 const DIGEST = `sha256:${'a'.repeat(64)}`
@@ -104,6 +119,15 @@ afterEach(() => {
 function harness(
   options: {
     failFirstChunk?: boolean
+    /** RFC-746: the chunk whose first copy fails (`failFirstChunk`: number 0). */
+    failChunkOnce?: number
+    /** RFC-746: what the source holds instead of the two rows above, read in pages of `chunkRows`. */
+    sourceRows?: readonly CanonicalLogicalRow[]
+    chunkRows?: number
+    /** RFC-746: what changes in a row along with its text. */
+    recomputed?: RecomputedColumns
+    /** RFC-746: what PostgreSQL does with a chunk that still holds such a text. */
+    refusal?: Error
     firstLiveWriteAt?: number | null
     cancelAfterFirstChunk?: boolean
     failFinalizeOnce?: boolean
@@ -116,6 +140,8 @@ function harness(
   const root = mkdtempSync(join(tmpdir(), 'rfc349-runner-'))
   roots.push(root)
   const migrationsDir = join(root, 'database-migrations')
+  const artifacts = createFileDatabaseMigrationArtifactStore({ operationsRoot: migrationsDir })
+  const sourceRows = options.sourceRows ?? SOURCE_ROWS
   const store = createFileDatabaseMigrationStore({ root: migrationsDir })
   const controlPlane = createDatabaseMigrationControlPlane({
     store,
@@ -128,8 +154,8 @@ function harness(
     pageCount: 1,
     pageSize: 4096,
     fileBytes: 4096,
-    totalRows: 2,
-    tableRows: { fixture_rows: 2 },
+    totalRows: sourceRows.length,
+    tableRows: { fixture_rows: sourceRows.length },
   }
   const source: SqliteLogicalSource = {
     provider: 'sqlite',
@@ -138,14 +164,20 @@ function harness(
       options.frozenSourceFingerprint === undefined
         ? sourceSnapshot
         : { ...sourceSnapshot, databaseFingerprint: options.frozenSourceFingerprint },
+    unstorableTexts: async () => [],
     assertUnchanged: async () => undefined,
-    readChunk: async (_table, afterKey) => (afterKey === null ? SOURCE_ROWS : []),
+    // As the database does it: the rows whose key is greater, in the order of the keys.
+    readChunk: async (_table, afterKey, limit) =>
+      sourceRows
+        .filter(({ key }) => afterKey === null || compareCanonicalLogicalKeys(key, afterKey) > 0)
+        .slice(0, limit),
     close: async () => undefined,
     readMetadata: async () =>
       ({ payload: { version: 1, tables: [] }, digest: DIGEST }) satisfies EpochMetadataSnapshot,
   }
   const calls: string[] = []
-  let failFirstChunk = options.failFirstChunk === true
+  const handed: LogicalTableChunk[] = []
+  let failChunk = options.failFirstChunk === true ? 0 : options.failChunkOnce
   let failFinalize = options.failFinalizeOnce === true
   const target: PostgresqlLogicalTarget = {
     provider: 'postgresql',
@@ -158,13 +190,15 @@ function harness(
     },
     copyChunk: async (_table, chunk) => {
       calls.push(`target:chunk:${chunk.payload.chunkIndex}`)
+      handed.push(chunk)
       if (options.cancelAfterFirstChunk === true) {
         controlPlane.requestCancel('dbm_operation_01', 5)
       }
-      if (failFirstChunk) {
-        failFirstChunk = false
+      if (chunk.payload.chunkIndex === failChunk) {
+        failChunk = undefined
         throw Object.assign(new Error('temporary target outage'), { code: 'target-unreachable' })
       }
+      if (options.refusal !== undefined) throw options.refusal
     },
     finalizeSchema: async () => {
       calls.push('target:verify')
@@ -317,17 +351,18 @@ function harness(
     target,
     targetRuntime: runtime,
     contract: CONTRACT,
+    sourceTexts: new Map([[TABLE.id, options.recomputed ?? null]]),
     admission,
     safetyBackup: {
       create: async () => ({ path: join(root, 'backup.sqlite'), digest: PLAN_DIGEST }),
     },
-    artifacts: createFileDatabaseMigrationArtifactStore({ operationsRoot: migrationsDir }),
+    artifacts,
     generationPointer: createFileDatabaseGenerationPointer(join(root, 'database-generation.json')),
-    chunkRows: 10,
+    chunkRows: options.chunkRows ?? 10,
     now: () => ++clock,
     preflightTarget: async () => ({ databaseFingerprint: 'pg:fixture' }),
   })
-  return { root, migrationsDir, controlPlane, runner, calls }
+  return { root, migrationsDir, controlPlane, runner, calls, handed, artifacts }
 }
 
 describe('RFC-349 database migration runner', () => {
@@ -708,5 +743,129 @@ describe('RFC-349 database migration runner', () => {
       persistenceSchemaBinding.history.head().contract.contract.digest,
     )
     expect(pointer.contractDigest).not.toBe(manifest.payload.source.schemaDigest)
+  })
+})
+
+describe('RFC-746 a text PostgreSQL cannot store, in the copy', () => {
+  const OPERATION = 'dbm_operation_01'
+  // The character sorts before every letter and what replaces it after them: who reads on from the replaced key loses `a-c`.
+  const WITH_NUL = [
+    encodeLogicalRow(TABLE, { id: 'a\0b', value: 'one' }),
+    encodeLogicalRow(TABLE, { id: 'a-c', value: 'two\0' }),
+    encodeLogicalRow(TABLE, { id: 'b', value: 'three' }),
+  ]
+  const REPLACED = [
+    { id: 'a\ufffdb', value: 'one' },
+    { id: 'a-c', value: 'two\ufffd' },
+    { id: 'b', value: 'three' },
+  ]
+  const CHOSEN: DatabaseMigrationRefusedRow[] = [
+    { table: 'fixture_rows', key: ['a\0b'], columns: ['id'] },
+    { table: 'fixture_rows', key: ['a-c'], columns: ['value'] },
+  ]
+
+  function chosen(
+    options: Parameters<typeof harness>[0] = {},
+    rows: DatabaseMigrationRefusedRow[] = CHOSEN,
+  ) {
+    const fixture = harness({ sourceRows: WITH_NUL, chunkRows: 1, ...options })
+    fixture.artifacts.writeTextReplacements(OPERATION, { version: 1, operationId: OPERATION, rows })
+    return fixture
+  }
+
+  const rowsOf = (chunks: readonly LogicalTableChunk[]) =>
+    chunks.flatMap(({ payload }) => payload.rows.map((row) => decodeLogicalRow(TABLE, row)))
+
+  test('the archive, the target and the receipt hold the same replaced rows, and a replaced key loses no row', async () => {
+    const fixture = chosen()
+
+    const status = await fixture.runner.run(OPERATION)
+
+    expect(status).toMatchObject({
+      phase: 'accepting-writes',
+      progress: { tablesCompleted: 1, rowsCopied: 3 },
+    })
+    expect(rowsOf(fixture.handed)).toEqual(REPLACED)
+    const operationRoot = join(fixture.migrationsDir, OPERATION)
+    const archived = [0, 1, 2].map((index) =>
+      readLogicalTableChunk(logicalChunkPath(operationRoot, TABLE, index)),
+    )
+    expect(archived).toEqual(fixture.handed)
+    expect(
+      readLogicalArtifactManifest(join(operationRoot, 'logical-manifest.json')).payload.tables,
+    ).toMatchObject([{ rowCount: 3, chunkDigests: archived.map(({ digest }) => digest) }])
+  })
+
+  test('an attempt after a stop reads the choice again and copies exactly the same', async () => {
+    const fixture = chosen({ failChunkOnce: 1 })
+    await expect(fixture.runner.run(OPERATION)).rejects.toThrow('temporary target outage')
+    expect(fixture.controlPlane.get(OPERATION)).toMatchObject({
+      phase: 'copying',
+      failure: { category: 'copy-transient', retryable: true },
+    })
+
+    const resumed = await fixture.runner.run(OPERATION, { resumeFailed: true })
+
+    expect(resumed.phase).toBe('accepting-writes')
+    const [first, stoppedAt, ...again] = fixture.handed
+    expect(again.map(({ payload }) => payload.chunkIndex)).toEqual([0, 1, 2])
+    // The target remembers the digest of a chunk it has: another one would be a conflict.
+    expect(again.slice(0, 2).map(({ digest }) => digest)).toEqual([
+      first!.digest,
+      stoppedAt!.digest,
+    ])
+    expect(rowsOf(again)).toEqual(REPLACED)
+  })
+
+  test('what follows from the text of a row is made again, and only in a row whose text was replaced', async () => {
+    const fixture = chosen({ recomputed: ({ id }) => ({ value: `made of ${String(id)}` }) })
+
+    await fixture.runner.run(OPERATION)
+
+    expect(rowsOf(fixture.handed)).toEqual([
+      { id: 'a\ufffdb', value: 'made of a\ufffdb' },
+      { id: 'a-c', value: 'made of a-c' },
+      { id: 'b', value: 'three' },
+    ])
+  })
+
+  test('nothing is replaced in a table the person was not shown', async () => {
+    const fixture = chosen({}, [{ table: 'other_rows', key: ['x'], columns: ['value'] }])
+
+    await fixture.runner.run(OPERATION)
+
+    expect(rowsOf(fixture.handed)).toEqual(WITH_NUL.map((row) => decodeLogicalRow(TABLE, row)))
+  })
+
+  test('a row that PostgreSQL refuses in the copy ends the move with the table and the key on record', async () => {
+    const refused = { table: 'fixture_rows', key: ['a\0b'], columns: ['id'] }
+    const fixture = harness({
+      sourceRows: WITH_NUL,
+      refusal: new PostgresqlLogicalTargetError('source-codec-text-nul', 'refused', {
+        cause: Object.assign(new Error('invalid byte sequence for encoding "UTF8": 0x00'), {
+          code: 'ERR_POSTGRES_SERVER_ERROR',
+          errno: '22021',
+        }),
+        details: refused,
+      }),
+    })
+
+    await expect(fixture.runner.run(OPERATION)).rejects.toThrow('refused')
+
+    const { failure } = fixture.controlPlane.get(OPERATION)
+    expect(failure).toMatchObject({
+      phase: 'copying',
+      category: 'source-codec',
+      detailCode: 'source-codec-text-nul',
+      retryable: false,
+    })
+    expect(fixture.artifacts.readFailureDetail(OPERATION)).toEqual({
+      version: 1,
+      operationId: OPERATION,
+      failedAt: failure!.failedAt,
+      detailCode: 'source-codec-text-nul',
+      sourceText: refused,
+    })
+    expect(fixture.calls.at(-1)).toBe('admission:sqlite')
   })
 })

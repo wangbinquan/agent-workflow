@@ -1135,10 +1135,12 @@
       "core": false,
       "files": [
         "packages/shared/src/nulText.ts",
-        "packages/backend/src/platform/http/nulText.ts"
+        "packages/backend/src/platform/http/nulText.ts",
+        "packages/backend/src/platform/persistence/unstorableText.ts"
       ],
       "guards": [
-        "packages/backend/tests/architecture/rfc746-nul-text-routes.test.ts"
+        "packages/backend/tests/architecture/rfc746-nul-text-routes.test.ts",
+        "packages/backend/tests/architecture/rfc746-parsed-json-columns.test.ts"
       ],
       "id": "nul-text",
       "layer": "domain",

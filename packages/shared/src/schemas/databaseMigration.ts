@@ -85,6 +85,36 @@ export const databaseMigrationTableCountsSchema = z
   })
   .strict()
 
+/** How many rows of a list that can be long the page and the command line show. */
+export const DATABASE_MIGRATION_SOURCE_TEXT_ROWS_SHOWN = 50
+
+/** RFC-746: a row of the SQLite database with a character PostgreSQL cannot store (usually the invisible NUL). */
+export const databaseMigrationRefusedRowSchema = z
+  .object({
+    table: z.string().min(1),
+    key: z.array(z.string()).min(1),
+    columns: z.array(z.string()).min(1),
+  })
+  .strict()
+export type DatabaseMigrationRefusedRow = z.infer<typeof databaseMigrationRefusedRowSchema>
+
+export const databaseMigrationSourceTextRowSchema = databaseMigrationRefusedRowSchema.extend({
+  /** False where something outside the row depends on the exact text: only the row's own page can change it. */
+  replaceable: z.boolean(),
+})
+export type DatabaseMigrationSourceTextRow = z.infer<typeof databaseMigrationSourceTextRowSchema>
+
+export const databaseMigrationSourceTextSchema = z
+  .object({
+    /** Every row that was found; `rows` can be the first of them only. */
+    rowCount: z.number().int().nonnegative(),
+    /** Those among them that cannot be replaced. They come first in `rows`. */
+    fixedRowCount: z.number().int().nonnegative(),
+    rows: z.array(databaseMigrationSourceTextRowSchema),
+  })
+  .strict()
+export type DatabaseMigrationSourceText = z.infer<typeof databaseMigrationSourceTextSchema>
+
 export const databaseMigrationPreflightInputSchema = z
   .object({ target: databaseMigrationTargetSchema })
   .strict()
@@ -105,6 +135,7 @@ export const databaseMigrationPreflightViewSchema = z
     sourceDatabaseFingerprint: z.string().min(1).check(utf16MaxLength(256)),
     sourceBytes: z.number().int().nonnegative(),
     sourceRows: z.number().int().nonnegative(),
+    sourceText: databaseMigrationSourceTextSchema,
     tableCounts: databaseMigrationTableCountsSchema,
   })
   .strict()
@@ -163,6 +194,8 @@ export const startDatabaseMigrationInputSchema = z
   .object({
     idempotencyKey: z.string().check(utf16MinLength(8)).check(utf16MaxLength(256)),
     target: databaseMigrationTargetSchema,
+    /** The copy gets `�` for every character PostgreSQL cannot store. Without it a database that holds one is refused. */
+    replaceNul: z.boolean().optional(),
   })
   .strict()
 export type StartDatabaseMigrationInput = z.infer<typeof startDatabaseMigrationInputSchema>
@@ -178,6 +211,7 @@ export const databaseMigrationArtifactKindSchema = z.enum([
   'verification',
   'receipt',
   'rollback-receipt',
+  'text-replacements',
 ])
 export type DatabaseMigrationArtifactKind = z.infer<typeof databaseMigrationArtifactKindSchema>
 
@@ -202,6 +236,7 @@ export const databaseMigrationArtifactViewSchema = z
       'verification',
       'receipt',
       'rollback-receipt',
+      'text-replacements',
     ]),
     fileName: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,255}\.json$/),
     contentType: z.literal('application/json; charset=utf-8'),
@@ -302,9 +337,13 @@ export const databaseMigrationStatusViewSchema = z
           })
           .strict()
           .optional(),
+        /** RFC-746: the row whose text PostgreSQL refused while it was copied. Kept in the same place. */
+        sourceText: databaseMigrationRefusedRowSchema.optional(),
       })
       .strict()
       .nullable(),
+    /** RFC-746: how many rows were moved with `�` in place of what PostgreSQL cannot store; absent when none were. */
+    replacedRows: z.number().int().positive().optional(),
     cancelEligible: z.boolean(),
     resumeEligible: z.boolean(),
     rollback: z

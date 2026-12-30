@@ -4,6 +4,7 @@
 // these rules independently.
 
 import { ulid } from 'ulid'
+import type { DatabaseMigrationRefusedRow } from '@agent-workflow/shared'
 import type { DatabaseMigrationStorePort } from './ports/databaseMigrationStore'
 import {
   advanceDatabaseMigration,
@@ -59,11 +60,17 @@ export interface DatabaseMigrationStatusView {
   readonly progress: DatabaseMigrationProgress
   /**
    * RFC-713: `inFlight` — what the freeze still had in flight when it timed out, merged from the record beside the
-   * manifest (never stored in the manifest itself); present only on the failure that record belongs to.
+   * manifest (never stored in the manifest itself); present only on the failure that record belongs to. RFC-746:
+   * `sourceText` — the row whose text PostgreSQL refused, from the same record.
    */
   readonly failure:
-    | (DatabaseMigrationFailure & { readonly inFlight?: DatabaseMigrationFailureInFlight })
+    | (DatabaseMigrationFailure & {
+        readonly inFlight?: DatabaseMigrationFailureInFlight
+        readonly sourceText?: DatabaseMigrationRefusedRow
+      })
     | null
+  /** RFC-746: how many rows were copied with `�` in place of what PostgreSQL cannot store, once they are copied. */
+  readonly replacedRows?: number
   readonly cancelEligible: boolean
   readonly resumeEligible: boolean
   readonly rollback: DatabaseRollbackEligibility

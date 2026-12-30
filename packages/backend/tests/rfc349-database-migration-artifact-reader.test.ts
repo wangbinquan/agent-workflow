@@ -5,13 +5,14 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { DatabaseMigrationControlPlane } from '@/modules/system-operations/application/databaseMigrationControlPlane'
 import { createDatabaseMigrationManifest } from '@/modules/system-operations/domain/databaseMigration'
 import {
   createDatabaseMigrationArtifactReader,
   DatabaseMigrationArtifactError,
 } from '@/modules/system-operations/infrastructure/databaseMigrationArtifactReader'
+import { createFileDatabaseMigrationArtifactStore } from '@/modules/system-operations/infrastructure/fileDatabaseMigrationArtifactStore'
 import {
   createLegacyArchiveManifest,
   createLogicalArtifactManifest,
@@ -263,5 +264,35 @@ describe('RFC-349 database migration artifact reader', () => {
   test('derives the chunk path from validated contract data only', () => {
     const { chunkPath, operationRoot } = fixture()
     expect(chunkPath).toBe(logicalChunkPath(operationRoot, ARCHIVE, 0))
+  })
+
+  test('RFC-746: hands out the list of the replaced rows, says when there is none, and refuses a foreign one', () => {
+    const { reader, operationRoot } = fixture()
+    const query = { operationId: OPERATION_ID, kind: 'text-replacements' as const }
+    expect(() => reader.readArtifact(query)).toThrow('is not available')
+
+    const list = {
+      version: 1 as const,
+      operationId: OPERATION_ID,
+      rows: [{ table: ACTIVE.id, key: ['a\0b'], columns: ['value'] }],
+    }
+    createFileDatabaseMigrationArtifactStore({
+      operationsRoot: dirname(operationRoot),
+    }).writeTextReplacements(OPERATION_ID, list)
+    const artifact = reader.readArtifact(query)
+    expect(artifact).toMatchObject({
+      operationId: OPERATION_ID,
+      kind: 'text-replacements',
+      fileName: `${OPERATION_ID}-text-replacements.json`,
+      byteLength: Buffer.byteLength(artifact.json),
+      digest: artifact.fileDigest,
+    })
+    expect(JSON.parse(artifact.json)).toEqual(list)
+
+    writeFileSync(
+      join(operationRoot, 'text-replacements.json'),
+      JSON.stringify({ ...list, operationId: 'dbm_operation_0002' }),
+    )
+    expect(() => reader.readArtifact(query)).toThrow('text replacements operation')
   })
 })

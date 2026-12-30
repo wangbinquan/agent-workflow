@@ -2698,6 +2698,25 @@ export const enUS: Resources = {
       fixFields: 'Fix every invalid target field shown above.',
       preflightRequired: 'Test this exact target profile successfully before starting migration.',
       preflightReady: 'Target preflight passed',
+      sourceText: {
+        title_one:
+          '{{count}} row holds a character that PostgreSQL cannot store (usually the invisible NUL)',
+        title_other:
+          '{{count}} rows hold a character that PostgreSQL cannot store (usually the invisible NUL)',
+        table: 'Table',
+        key: 'Key',
+        columns: 'Columns',
+        note: 'Note',
+        cannotReplace: 'Cannot be replaced: change it on its page first',
+        fixed: 'These rows cannot be replaced: change them on their page first, then move.',
+        more: 'First 50 rows; all of them with `db preflight --json`',
+        replace:
+          'Replace these characters with \ufffd in the copy (the original database stays as it is)',
+        replaced_one:
+          '{{count}} row changed: a character that PostgreSQL cannot store is \ufffd in the copy. The original database stays as it was.',
+        replaced_other:
+          '{{count}} rows changed: a character that PostgreSQL cannot store is \ufffd in the copy. The original database stays as it was.',
+      },
       testing: 'Testing…',
       testConnection: 'Test target',
       migrating: 'Migration running…',
@@ -2765,6 +2784,7 @@ export const enUS: Resources = {
         verification: 'Download verification receipt',
         receipt: 'Download final receipt',
         'rollback-receipt': 'Download rollback receipt',
+        'text-replacements': 'Download the list of replaced rows',
       },
       archiveTitle: 'Archive-only legacy tables',
       archiveHint:
@@ -8069,6 +8089,9 @@ export const enUS: Resources = {
       'The migration is still settling its cutover. Try again in a few seconds.',
     'database-migration-finalize-not-ready':
       'This migration cannot be finalized in its current state.',
+    'database-migration-source-text':
+      '{{count}} rows hold a character that PostgreSQL cannot store (usually the invisible NUL). The move has not started.',
+    'database-migration-source-text__hint': 'Press “Test target” again to list these rows.',
     'database-admission-drain-timeout':
       'Running work did not finish within the freeze deadline. Nothing was changed; try again.',
     'database-admission-pause-timeout':

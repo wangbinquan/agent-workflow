@@ -1,11 +1,14 @@
 // RFC-349 T9 — CLI is a projector over the same system-operations application,
 // and mutating commands hold the daemon lock for the whole operation.
+// RFC-746: `db preflight` names the rows PostgreSQL cannot store, `db migrate --replace-nul` is the choice to replace them.
 
 import { describe, expect, test } from 'bun:test'
+import type { DatabaseMigrationSourceText } from '@agent-workflow/shared'
 import {
   databaseCommand,
   databaseMigrationStartIdempotencyKey,
   formatDatabaseMigrationStatus,
+  formatDatabasePreflight,
   type LocalDatabaseMigrationOperations,
 } from '@/cli/database'
 import { createDatabaseMigrationApplication } from '@/modules/system-operations/application/databaseMigrationApplication'
@@ -76,6 +79,7 @@ const preflight = {
   sourceDatabaseFingerprint: 'sqlite:fixture',
   sourceBytes: 4_096,
   sourceRows: 12_345,
+  sourceText: { rowCount: 0, fixedRowCount: 0, rows: [] } as DatabaseMigrationSourceText,
   tableCounts: status.tableCounts,
 }
 const artifactDigest = `sha256:${'c'.repeat(64)}`
@@ -101,12 +105,12 @@ const legacyInspection = {
   blobBytes: 0,
 }
 
-function fixture() {
+function fixture(sourceText = preflight.sourceText) {
   const calls: Array<{ action: string; input: unknown }> = []
   const coordinator: DatabaseMigrationCoordinatorPort = {
     async preflight(input) {
       calls.push({ action: 'preflight', input })
-      return preflight
+      return { ...preflight, sourceText }
     },
     async start(input) {
       calls.push({ action: 'start', input })
@@ -392,5 +396,132 @@ describe('RFC-349 database CLI', () => {
       { action: 'readArtifact', input: { operationId, kind: 'receipt' } },
     ])
     expect(fake.acquired).toBe(0)
+  })
+})
+
+describe('RFC-746 rows PostgreSQL cannot store, on the command line', () => {
+  const PREFLIGHT = ['preflight', '--to', 'postgresql', '--url-env', 'AW_DATABASE_URL']
+  const MIGRATE = ['migrate', '--to', 'postgresql', '--url-env', 'AW_DATABASE_URL', '--auto']
+  const round = {
+    table: 'clarify_rounds',
+    key: ['round-1'],
+    columns: ['title', 'questions_json'],
+    replaceable: true,
+  }
+  const agent = { table: 'agents', key: ['agent-1'], columns: ['description'], replaceable: false }
+  /** What stands below the six lines about the target and the source. */
+  const listed = (sourceText: DatabaseMigrationSourceText) =>
+    formatDatabasePreflight({ ...preflight, sourceText })
+      .split('\n')
+      .slice(7)
+
+  test('preflight lists each row with its table, key and columns, says what can be done, and exits with an error', async () => {
+    const sourceText = {
+      rowCount: 2,
+      fixedRowCount: 0,
+      rows: [
+        round,
+        {
+          table: 'task_node_clarify_directives',
+          key: ['task-1', 'node-1', 'src/a\0b.ts'],
+          columns: ['shard_key'],
+          replaceable: true,
+        },
+      ],
+    }
+    const result = await databaseCommand(PREFLIGHT, fixture(sourceText).operations)
+
+    // `main.ts` turns this status into exit code 1: a script must not take the answer for a go-ahead.
+    expect(result.status).toBe('error')
+    expect(result.output).toStartWith('PostgreSQL migration preflight: not ready\n  target:')
+    expect(result.output).toEndWith(
+      [
+        '2 row(s) hold a character that PostgreSQL cannot store (usually NUL, U+0000):',
+        '  clarify_rounds, key round-1: title, questions_json',
+        '  task_node_clarify_directives, key task-1, node-1, src/a\u2400b.ts: shard_key',
+        'Change them on their page, or start with `db migrate --replace-nul`: the copy gets \ufffd, this database stays as it is.\n',
+      ].join('\n'),
+    )
+  })
+
+  test('preflight says which rows cannot be replaced, and does not offer to replace while there is one', () => {
+    expect(listed({ rowCount: 2, fixedRowCount: 1, rows: [agent, round] })).toEqual([
+      '2 row(s) hold a character that PostgreSQL cannot store (usually NUL, U+0000):',
+      '  agents, key agent-1: description (cannot be replaced: change it on its page first)',
+      '  clarify_rounds, key round-1: title, questions_json',
+      '1 of them cannot be replaced: change them on their page first, then move.',
+    ])
+  })
+
+  test('preflight shows the first 50 rows and says that --json has them all', async () => {
+    const rows = Array.from({ length: 51 }, (_, index) => ({ ...round, key: [`round-${index}`] }))
+    const sourceText = { rowCount: rows.length, fixedRowCount: 0, rows }
+
+    const lines = listed(sourceText)
+    expect(lines[0]).toBe(
+      '51 row(s) hold a character that PostgreSQL cannot store (usually NUL, U+0000):',
+    )
+    expect(lines.filter((line) => line.startsWith('  clarify_rounds'))).toHaveLength(50)
+    expect(lines.at(-2)).toBe('First 50 rows; all of them with `db preflight --json`.')
+
+    const json = await databaseCommand([...PREFLIGHT, '--json'], fixture(sourceText).operations)
+    expect(json.status).toBe('error')
+    expect(JSON.parse(json.output)).toEqual({ ...preflight, sourceText })
+  })
+
+  test('migrate asks for the replacement only when --replace-nul is given', async () => {
+    const started = async (argv: string[]) => {
+      const fake = fixture()
+      expect(await databaseCommand(argv, fake.operations, fake.lockFactory)).toMatchObject({
+        status: 'ok',
+      })
+      return fake.calls.at(-1)
+    }
+    const plain = await started(MIGRATE)
+    expect(plain?.action).toBe('start')
+    expect(plain?.input).not.toHaveProperty('replaceNul')
+    expect(await started([...MIGRATE, '--replace-nul'])).toMatchObject({
+      action: 'start',
+      input: { replaceNul: true },
+    })
+  })
+
+  test('status names the row the move failed at, and after the copy how many rows were replaced', async () => {
+    const failed = formatDatabaseMigrationStatus({
+      ...status,
+      failure: {
+        phase: 'copying',
+        category: 'source-codec',
+        detailCode: 'source-codec-text-nul',
+        retryable: false,
+        failedAt: 3,
+        retryCount: 0,
+        nextRetryAt: null,
+        sourceText: { table: 'agents', key: ['agent\0one'], columns: ['id'] },
+      },
+    }).split('\n')
+    expect(failed.at(-1)).toBe('  failed row:  agents, key agent\u2400one: id')
+    expect(failed.at(-2)).toContain('source-codec-text-nul')
+
+    const moved = formatDatabaseMigrationStatus({ ...status, replacedRows: 3 }).split('\n')
+    expect(moved.at(-1)).toBe(
+      `  replaced:    3 row(s) got \ufffd in the copy (list: \`db migration artifact ${status.operationId} text-replacements\`)`,
+    )
+
+    // The command that line names.
+    const fake = fixture()
+    expect(
+      await databaseCommand(
+        ['migration', 'artifact', status.operationId, 'text-replacements'],
+        fake.operations,
+        fake.lockFactory,
+      ),
+    ).toMatchObject({ status: 'ok' })
+    expect(fake.calls).toEqual([
+      {
+        action: 'readArtifact',
+        input: { operationId: status.operationId, kind: 'text-replacements' },
+      },
+    ])
   })
 })

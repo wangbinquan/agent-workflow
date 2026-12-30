@@ -1,6 +1,7 @@
 // RFC-349 — HTTP adapter over the database-migration operation descriptors.
 
 import type { Hono } from 'hono'
+import { DATABASE_MIGRATION_SOURCE_TEXT_ROWS_SHOWN } from '@agent-workflow/shared'
 import type { Actor } from '../../application/ports/actor'
 import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import type {
@@ -65,7 +66,15 @@ export function mountDatabaseMigrationRoutes(
     tokenAccess: 'allow',
     decode: (c) => safeJsonOrEmpty(c.req.raw),
     context: (c) => commandContext(identity, requestPrincipalOf<Actor>(c)),
-    encode: (c, output) => c.json(output),
+    // The rows found can be very many; the whole list is for `db preflight --json`.
+    encode: (c, { sourceText, ...output }) =>
+      c.json({
+        ...output,
+        sourceText: {
+          ...sourceText,
+          rows: sourceText.rows.slice(0, DATABASE_MIGRATION_SOURCE_TEXT_ROWS_SHOWN),
+        },
+      }),
   })
   registerOperationRoute(app, {
     descriptor: operations.list,

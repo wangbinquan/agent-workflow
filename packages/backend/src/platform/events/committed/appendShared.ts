@@ -20,14 +20,17 @@ import type {
 
 export const MIGRATED_CANONICAL_HEX_DIGEST_PREFIX = 'canonical-hex-v1:'
 
+/** The digest of a body, written the way `like` is: a stored digest has one of two forms. */
+export function payloadDigestInFormOf(payloadJson: string, like: string): string {
+  if (!like.startsWith(MIGRATED_CANONICAL_HEX_DIGEST_PREFIX)) return sha256Hex(payloadJson)
+  const bytes = Array.from(new TextEncoder().encode(payloadJson), (byte) =>
+    byte.toString(16).padStart(2, '0'),
+  ).join('')
+  return `${MIGRATED_CANONICAL_HEX_DIGEST_PREFIX}${bytes}`
+}
+
 export function payloadDigestMatches(payloadJson: string, payloadDigest: string): boolean {
-  if (payloadDigest.startsWith(MIGRATED_CANONICAL_HEX_DIGEST_PREFIX)) {
-    const expected = Array.from(new TextEncoder().encode(payloadJson), (byte) =>
-      byte.toString(16).padStart(2, '0'),
-    ).join('')
-    return payloadDigest === `${MIGRATED_CANONICAL_HEX_DIGEST_PREFIX}${expected}`
-  }
-  return payloadDigest === sha256Hex(payloadJson)
+  return payloadDigest === payloadDigestInFormOf(payloadJson, payloadDigest)
 }
 
 export function assertPositiveInteger(value: number, field: string): void {

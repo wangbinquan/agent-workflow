@@ -25,6 +25,7 @@ import { eq } from 'drizzle-orm'
 import type { DatabaseConfig } from '@agent-workflow/shared'
 import { openDb } from './helpers/sqliteDatabase'
 import { persistenceHead } from '@/bootstrap/persistenceHead'
+import { gateOperationDigests } from '@/modules/collaboration/composition/gateOperationDigests'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { composeDatabaseMigrationModule } from '@/modules/system-operations/composition/databaseMigration'
 import { createDatabaseMigrationDaemonAdmission } from '@/modules/system-operations/infrastructure/databaseMigrationDaemonAdmission'
@@ -349,6 +350,7 @@ async function realSwitch<Evidence extends object>(
     schemaHistory: persistenceSchemaBinding.history,
     fileSnapshots: createFileSnapshotTracker(),
     contract: getLogicalSchemaContract(),
+    gateOperationDigests,
     sqlitePath,
     operationsRoot: join(root, 'database-migrations'),
     generationPointerPath: join(root, 'database-generation.json'),

@@ -282,7 +282,8 @@ context 值级 DAG 与 `platform` 不 import `modules` 已由结构门锁死（`
 
 - **PostgreSQL 的 `text` 不能含 NUL。** 在 SQL 里把两列拼成一个键（`runtime || '\u0000' || model`）时，SQLite 照常，PostgreSQL 直接报
   `invalid byte sequence for encoding "UTF8": 0x00`。SQL 里的复合键用单元分隔符 `\u001f`（`infrastructure/statistics/sqlParts.ts` 的
-  `KEY_SEPARATOR`），只在 JS 内存里当 Map 键的才可以用 `\u0000`。
+  `KEY_SEPARATOR`），只在 JS 内存里当 Map 键的才可以用 `\u0000`。RFC-746 之后，语句的参数里带 NUL 不再报错，两种引擎都先换成 `�`：
+  键写得进去，读回来却对不上，所以分隔符照旧不能用它。
 - **统计的每个读接口在回填状态写入前都答 409 `observation-not-covered`。** 新库也一样：投影的状态行要由后台作业第一轮写下。不跑后台作业
   就组装应用或 `composeRunObservation` 的用例（契约清单、HTTP 用例），先调 `tests/helpers/statisticsCoverage.ts` 的
   `seedCompleteStatisticsCoverage(db)`；要断言数字的，还要先把单元投影进去。e2e 的观测夹具在播种后等统计吃进全部单元
@@ -10536,7 +10537,7 @@ PostgreSQL 的 UPDATE 写出新的行版本，没有 `ORDER BY` 的扫描于是�
 
 ## RFC-633：运行统计投影的双引擎与并发陷阱（2026-11-30）
 
-- **PostgreSQL `text` 列不允许 NUL (`\u0000`) 字节**：复合键（如 `observation_unit_facts` 的 `row_key` / `k_instance`）在 SQLite 中可用 `\u0000` 拼接且不会报错，但在 PostgreSQL UTF-8 库上写入直接报 `PostgresError 22021: invalid byte sequence for encoding "UTF8": 0x00`。凡会落库的复合键分隔符统一使用 ASCII Unit Separator `\u001f`。
+- **PostgreSQL `text` 列不允许 NUL (`\u0000`) 字节**：复合键（如 `observation_unit_facts` 的 `row_key` / `k_instance`）在 SQLite 中可用 `\u0000` 拼接且不会报错，但在 PostgreSQL UTF-8 库上写入直接报 `PostgresError 22021: invalid byte sequence for encoding "UTF8": 0x00`（RFC-746 起参数里的 NUL 在两种引擎上都换成 `�`，不再报错，键却变了样）。凡会落库的复合键分隔符统一使用 ASCII Unit Separator `\u001f`。
 - **SQL 三值逻辑下的 `<> 'interrupted'` 会静默漏掉 `NULL`**：`observation_units` 中 `non-unit` 行的 `status` 为 `NULL`；保留期清理语句若写成 `o.status <> 'interrupted'`，在 SQL 三值逻辑下求值为 `UNKNOWN`（即 `FALSE`），导致 `non-unit` 永远不被清理。对可空枚举做排除条件时务必显式写 `o.status IS NULL OR o.status <> '...'`。
 - **按行 diff 写回时，跨类别共用递增 `seq` 会导致无关行批量误判为变更**：`flattenUnit` 若对所有 fact 类别共用同一个 `order` 计数器，新增一条 `run` 行会使后续 `call-slice` / `failure-code` 的 `seq` 整体偏移，触发不必要的全量删插。`seq` 必须按 `kind` 独立计数。
 - **统计读 Worker 必须被动构造并随 provider session 暂停/恢复**：SQLite 模式下读 Worker 打开只读连接；若在组合根装配期就立即 `new Worker(...)`，一方面违背被动组合契约，另一方面在数据库迁移冻结窗口会持有打开的文件句柄或竞态。经 `startPaused: true` 延迟启动，挂进 `DAEMON_INSTANCE_JOBS`（最先启动、最后暂停）与 `DAEMON_CLOSE_PARTICIPANTS`，并在迁移冻结时 `pause()` 排空关闭连接。
@@ -10929,6 +10930,13 @@ macOS 上 `bun:sqlite` 用系统的 SQLite，这两个文件一直留着；Linux
 - 替身程序的计时不要从它自己启动算起。启动有时要一两秒，“超时之后才写出”的那一句就在写出之前被杀了。从它真正等的那件事（停止信号、文件出现）算起。
 - 两个时限不要取同一个数。节点时限和“睡过头”的替身都是 10 秒时，36 次里有 1 次是替身先答完。两边写明差多少，并用一条用例看着。
 
+## 两种字符 PostgreSQL 存不下：NUL，和被切成两半的表情符号（2026-12-28，RFC-746）
+
+- 人写的文字带 NUL（U+0000），在入口就答 422 `text-nul-character`；每条路由登记时自带这道检查，新路由不用做什么。程序写的文字不拒：语句的参数里的 NUL 在两种引擎上都先换成 `�`（`platform/persistence/storedText.ts`）。
+- **PostgreSQL 当 JSON 解析的列，写入处要登记。** 这样的列，`CHECK` 里有 `json_valid`，索引里转成 `jsonb`，或者有语句用 SQL 从里面取一个成员。转义过的 NUL（`\u0000`）与半个字符（例如单独的 `\ud83d`）放在别的文本列里没有事，放在这种列里，有 `CHECK` 的写不进去，没有的让列表整个报错或悄悄少一行。写它们的代码要在算摘要之前先过 `cleanTextValues`，没有摘要的可以用 `cleanJsonText`（都在 `packages/shared/src/nulText.ts`），并登记在 `packages/backend/tests/helpers/parsedJsonColumns.ts`。多一列或多一处写入没有登记，`rfc629-shared-program-guards` 就红。
+- **按长度截断会把表情符号切成两半。** `text.slice(0, 2000)` 数的是 UTF-16 单元，一个表情符号占两个，切在中间就剩半个字符。脚本的错误输出截成这样，写进上面那种列就失败，脚本自己说的话丢了，任务上只剩一句 `task drive failed`。截完再过一遍 `cleanText`。
+- **给已经存着的文字加摘要，要回来改搬库的名单。** 搬到 PostgreSQL 时，旧数据里的这两种字符可以换成 `�` 再搬；摘要还是按原文算的，搬完就对不上。名单在 `modules/system-operations/domain/sourceTexts.ts`：摘要与文字在同一行里，就给那张表写一条重算的规则；摘要存在别的行里，就把那张表从名单里拿掉，只能先在页面上改掉那个字符。这份名单没有守卫提醒（理由在 RFC-746 design D4）。
+
 ## 小改动最容易漏的是登记：动了这几样，对着表看一眼（2026-12-25，RFC-294 收口前的最后两笔）
 
 最后两笔小改动都先跑过自己认为相关的守卫，上库之前才发现还有四份登记没跟着改，推上去就是红的。这些登记离改动很远，按改到的文件名去搜，搜不到它们：
@@ -10937,6 +10945,8 @@ macOS 上 `bun:sqlite` 用系统的 SQLite，这两个文件一直留着；Linux
 | --- | --- |
 | 用例里多一处或少一处跳过（`test.skipIf`、条件跳过） | `packages/backend/tests/test-suite-policy.test.ts` 的 `ALLOWED_SKIP_COUNTS` |
 | 多一处或少一处带错误码的报错，没有新的码也算 | `packages/backend/tests/fixtures/rfc662-error-code-status-oracle.json` |
+| 多一列要 PostgreSQL 当 JSON 解析，或多一处、少一处写这种列的语句 | `packages/backend/tests/helpers/parsedJsonColumns.ts`（见上一节） |
+| 给已经存着的文字加一个摘要 | `packages/backend/src/modules/system-operations/domain/sourceTexts.ts` 的名单（见上一节；没有守卫提醒） |
 | 装配文件里多一处或少一处“没给就用别的顶上” | `packages/backend/tests/architecture/rfc521-composition-adapter-fallbacks.test.ts` 的登记表 |
 | 后端用例去读 `e2e/`、前端、文档或截图 | `scripts/ci/run-backend-frontend-contract-tests.ts` 里对应的那份 `BACKEND_*_CONTRACT_TESTS` |
 | 后端用例把测试目录走一遍 | `scripts/ci/classify-ci-changes.ts` 的 `BACKEND_TEST_META_GUARD_FILES` |

@@ -23,7 +23,55 @@ const TARGET = Object.freeze({
   idleTimeoutMs: 30_000,
 })
 
+const NO_SOURCE_TEXT = Object.freeze({
+  rowCount: 0,
+  fixedRowCount: 0,
+  rows: [] as readonly unknown[],
+})
+
 type MigrationStatus = ReturnType<typeof status>
+
+function overview(liveProvider: 'sqlite' | 'postgresql', operationId: string | null) {
+  return {
+    provider: liveProvider,
+    generationId: liveProvider === 'sqlite' ? 'dbg_e2e00001' : 'dbg_e2e00002',
+    schemaDigest: DIGEST,
+    databaseFingerprint: liveProvider === 'sqlite' ? 'sqlite:e2e-source' : 'postgresql:e2e-target',
+    serverVersion: liveProvider === 'sqlite' ? null : 'PostgreSQL 17.4',
+    operationId,
+    target: operationId === null ? null : TARGET,
+    source: {
+      databaseFingerprint: 'sqlite:e2e-source',
+      fileBytes: 1_234_567,
+      totalRows: 98_765,
+    },
+    tableCounts: { source: 184, active: 178, archiveOnly: 6 },
+  }
+}
+
+function preflight(sourceText: {
+  readonly rowCount: number
+  readonly fixedRowCount: number
+  readonly rows: readonly unknown[]
+}) {
+  return {
+    ok: true,
+    databaseFingerprint: 'postgresql:e2e-target',
+    serverMajor: 17,
+    serverVersionNum: 170_004,
+    serverEncoding: 'UTF8',
+    timezone: 'UTC',
+    databaseBytes: 8_192,
+    targetState: 'empty',
+    applicationTableCount: 0,
+    metadataTableCount: 0,
+    sourceDatabaseFingerprint: 'sqlite:e2e-source',
+    sourceBytes: 1_234_567,
+    sourceRows: 98_765,
+    tableCounts: { source: 184, active: 178, archiveOnly: 6 },
+    sourceText,
+  }
+}
 
 function status(input: {
   readonly revision: number
@@ -166,22 +214,7 @@ test('one click is idempotent, reload resumes, cutover closes rollback, and rece
     const url = new URL(request.url())
     const path = url.pathname
     if (request.method() === 'GET' && path === '/api/database') {
-      await json(route, {
-        provider: liveProvider,
-        generationId: liveProvider === 'sqlite' ? 'dbg_e2e00001' : 'dbg_e2e00002',
-        schemaDigest: DIGEST,
-        databaseFingerprint:
-          liveProvider === 'sqlite' ? 'sqlite:e2e-source' : 'postgresql:e2e-target',
-        serverVersion: liveProvider === 'sqlite' ? null : 'PostgreSQL 17.4',
-        operationId: current?.operationId ?? null,
-        target: current === null ? null : TARGET,
-        source: {
-          databaseFingerprint: 'sqlite:e2e-source',
-          fileBytes: 1_234_567,
-          totalRows: 98_765,
-        },
-        tableCounts: { source: 184, active: 178, archiveOnly: 6 },
-      })
+      await json(route, overview(liveProvider, current?.operationId ?? null))
       return
     }
     if (request.method() === 'GET' && path === '/api/database/migrations') {
@@ -192,22 +225,7 @@ test('one click is idempotent, reload resumes, cutover closes rollback, and rece
       const body = request.postDataJSON() as { target: unknown }
       expect(body).toEqual({ target: TARGET })
       expect(JSON.stringify(body)).not.toContain('postgresql://')
-      await json(route, {
-        ok: true,
-        databaseFingerprint: 'postgresql:e2e-target',
-        serverMajor: 17,
-        serverVersionNum: 170_004,
-        serverEncoding: 'UTF8',
-        timezone: 'UTC',
-        databaseBytes: 8_192,
-        targetState: 'empty',
-        applicationTableCount: 0,
-        metadataTableCount: 0,
-        sourceDatabaseFingerprint: 'sqlite:e2e-source',
-        sourceBytes: 1_234_567,
-        sourceRows: 98_765,
-        tableCounts: { source: 184, active: 178, archiveOnly: 6 },
-      })
+      await json(route, preflight(NO_SOURCE_TEXT))
       return
     }
     if (request.method() === 'POST' && path === '/api/database/migrations') {
@@ -299,4 +317,86 @@ test('one click is idempotent, reload resumes, cutover closes rollback, and rece
     await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     'database migration settings overflow the 390px viewport',
   ).toBe(true)
+})
+
+// RFC-746 — a text with NUL (U+0000) cannot go into PostgreSQL. The page has to say which rows before the move starts, take
+// the choice to replace the character in the copy, and give the list of what was changed afterwards.
+test('RFC-746: rows PostgreSQL cannot store are listed first, the choice opens Start, and the finished move offers the list @nightly', async ({
+  page,
+}) => {
+  await primeToken(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+
+  let current: (MigrationStatus & { readonly replacedRows: number }) | null = null
+  const starts: Array<Record<string, unknown>> = []
+  // Long enough to push a table past a narrow page.
+  const longKey = `node-run-${'x'.repeat(200)}`
+
+  await page.route('**/api/database**', async (route) => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname
+    if (request.method() === 'GET' && path === '/api/database')
+      return json(
+        route,
+        overview(current === null ? 'sqlite' : 'postgresql', current?.operationId ?? null),
+      )
+    if (request.method() === 'GET' && path === '/api/database/migrations')
+      return json(route, { operations: current === null ? [] : [current] })
+    if (request.method() === 'POST' && path === '/api/database/migrations/preflight')
+      return json(
+        route,
+        preflight({
+          rowCount: 51,
+          fixedRowCount: 0,
+          rows: [
+            {
+              table: 'node_run_outputs',
+              key: [longKey, 'por\0t'],
+              columns: ['port_name', 'content_ref_json'],
+              replaceable: true,
+            },
+            { table: 'node_run_events', key: ['41'], columns: ['payload'], replaceable: true },
+          ],
+        }),
+      )
+    if (request.method() === 'POST' && path === '/api/database/migrations') {
+      starts.push(request.postDataJSON() as Record<string, unknown>)
+      current = { ...status({ revision: 1, phase: 'accepting-writes' }), replacedRows: 51 }
+      return json(route, current, 202)
+    }
+    if (request.method() === 'GET' && path.endsWith('/artifacts/text-replacements'))
+      return json(route, { version: 1, operationId: 'dbm_e2e00001', rows: [] })
+    return route.continue()
+  })
+
+  await page.goto(`${daemon.baseUrl}/settings?tab=database`)
+  await expect(page.getByTestId('database-migration-settings')).toBeVisible({ timeout: 30_000 })
+  await page.getByRole('button', { name: 'Test target' }).click()
+  await expect(page.getByTestId('database-migration-source-text')).toContainText(
+    '51 rows hold a character that PostgreSQL cannot store',
+  )
+  const table = page.getByRole('table')
+  await expect(table).toContainText('por␀t')
+  await expect(table).toContainText('node_run_events')
+  await expect(page.getByText('First 50 rows; all of them with')).toBeVisible()
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    'the list of rows overflows the 390px viewport',
+  ).toBe(true)
+
+  const start = page.getByRole('button', { name: 'Detect and migrate' })
+  await expect(start).toBeDisabled()
+  await page.getByRole('checkbox', { name: /Replace these characters with \ufffd/ }).check()
+  await expect(start).toBeEnabled()
+  await start.click()
+  await confirmMigration(page)
+  await expect(page.getByTestId('database-migration-replaced-rows')).toContainText(
+    '51 rows changed',
+  )
+  expect(starts).toHaveLength(1)
+  expect(starts[0]).toMatchObject({ target: TARGET, replaceNul: true })
+
+  const downloading = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download the list of replaced rows' }).click()
+  expect((await downloading).suggestedFilename()).toBe('dbm_e2e00001-text-replacements.json')
 })

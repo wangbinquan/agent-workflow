@@ -30,6 +30,8 @@ import { openPostgresqlLogicalSource } from '@/platform/persistence/postgresqlLo
 import { openPostgresqlLogicalTarget } from '@/platform/persistence/postgresqlLogicalTarget'
 import { createPostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
 import { buildPostgresqlSchemaPlan } from '@/platform/persistence/schema/postgresqlPlan'
+import { gateOperationDigests } from '@/modules/collaboration/composition/gateOperationDigests'
+import { sourceTextRules } from '@/modules/system-operations/domain/sourceTexts'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { openSqliteLogicalSource } from '@/platform/persistence/sqliteLogicalSource'
 
@@ -144,6 +146,7 @@ describe('RFC-349 real SQLite to PostgreSQL logical migration', () => {
           target,
           targetRuntime: runtime,
           contract,
+          sourceTexts: sourceTextRules(gateOperationDigests),
           admission: {
             freezeAndDrain: async () => undefined,
             reopenSqlite: async () => undefined,

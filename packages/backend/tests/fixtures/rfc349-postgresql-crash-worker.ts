@@ -26,6 +26,8 @@ import {
   type PostgresqlLogicalTarget,
 } from '@/platform/persistence/postgresqlLogicalTarget'
 import { createPostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
+import { gateOperationDigests } from '@/modules/collaboration/composition/gateOperationDigests'
+import { sourceTextRules } from '@/modules/system-operations/domain/sourceTexts'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { openSqliteLogicalSource } from '@/platform/persistence/sqliteLogicalSource'
 
@@ -248,6 +250,7 @@ async function main(): Promise<void> {
       target,
       targetRuntime: runtime,
       contract,
+      sourceTexts: sourceTextRules(gateOperationDigests),
       admission: {
         freezeAndDrain: async () => undefined,
         reopenSqlite: async () => undefined,

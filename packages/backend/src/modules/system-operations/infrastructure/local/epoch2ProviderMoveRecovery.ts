@@ -79,6 +79,9 @@ export async function recoverEpoch2ProviderMove(
     headContract: options.contract,
     schemaHistory: options.liveSchema.history,
     interruptedOperationId: pending.operationId,
+    gateOperationDigests() {
+      throw new Error('a move that boot recovery takes over has been copied')
+    },
     admission: {
       async freezeAndDrain() {},
       async reopenSqlite() {},

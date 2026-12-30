@@ -15,6 +15,7 @@ import { contentRowColumns } from '@/platform/content/infrastructure/contentStor
 //   - packages/backend/tests/architecture/rfc317-route-contract-oracle.test.ts  (registry ↔ mounted routes)
 
 import { agentFixture, nodeRunFixture, taskFixture, workflowFixture } from '../helpers/model'
+import { gateOperationDigests } from '@/modules/collaboration/composition/gateOperationDigests'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
@@ -86,6 +87,7 @@ export async function buildContractHarness(): Promise<ContractHarness> {
   const databaseMigration = composeDatabaseMigrationModule({
     schemaHistory: persistenceSchemaBinding.history,
     contract: getLogicalSchemaContract(),
+    gateOperationDigests,
     sqlitePath,
     operationsRoot: join(homePath, 'database-migrations'),
     generationPointerPath: join(homePath, 'database-generation.json'),

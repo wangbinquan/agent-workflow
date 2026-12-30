@@ -112,6 +112,18 @@ export function createSqliteLogicalSourceWorkerHandler(
             snapshot: await requireSource().preflight(),
           })
           return
+        case 'unstorable-texts':
+          emit({
+            type: 'unstorable-texts',
+            version: SQLITE_LOGICAL_SOURCE_PROTOCOL_VERSION,
+            requestId: request.requestId,
+            rows: (await requireSource().unstorableTexts()).map(({ table, key, columns }) => ({
+              table,
+              key: [...key],
+              columns: [...columns],
+            })),
+          })
+          return
         case 'assert-unchanged':
           await requireSource().assertUnchanged(request.snapshot)
           emit({

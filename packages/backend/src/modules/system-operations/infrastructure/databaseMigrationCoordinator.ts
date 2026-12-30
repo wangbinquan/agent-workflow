@@ -13,7 +13,11 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { sha256Hex } from '@/platform/contracts/hash'
-import type { DatabaseConfig } from '@agent-workflow/shared'
+import {
+  DATABASE_MIGRATION_SOURCE_TEXT_ROWS_SHOWN,
+  type DatabaseConfig,
+  type DatabaseMigrationSourceText,
+} from '@agent-workflow/shared'
 import { createDatabaseMigrationControlPlane } from '../application/databaseMigrationControlPlane'
 import {
   classifyDatabaseMigrationFailure,
@@ -44,7 +48,14 @@ import {
   type DatabaseGenerationBootstrapCandidate,
   type DatabaseGenerationPayload,
 } from '@/platform/persistence/generationStore'
-import { failureInFlightOf, verifyDatabaseMigrationManifest } from '../domain/databaseMigration'
+import {
+  DATABASE_MIGRATION_PHASES,
+  failureInFlightOf,
+  failureSourceTextOf,
+  verifyDatabaseMigrationManifest,
+  type DatabaseMigrationPhase,
+} from '../domain/databaseMigration'
+import { sourceTextOf, sourceTextRules } from '../domain/sourceTexts'
 import { loadPostgresqlMigrationHistory } from '@/platform/persistence/schema/history/logicalHistory'
 import type { SchemaHistoryRuntime } from '@/platform/persistence/schema/history/runtime'
 import {
@@ -60,7 +71,7 @@ import {
   PostgresqlRuntimeError,
 } from '@/platform/persistence/postgresqlRuntime'
 import { preflightPostgresqlTarget } from '@/platform/persistence/postgresqlPreflight'
-import { ValidationError } from '@/platform/errors/domainErrors'
+import { ConflictError, ValidationError } from '@/platform/errors/domainErrors'
 import { buildPostgresqlSchemaPlan } from '@/platform/persistence/schema/postgresqlPlan'
 import { type LogicalSchemaContract } from '@/platform/persistence/schemaContract'
 import type {
@@ -68,6 +79,7 @@ import type {
   SqliteLogicalSourceSnapshot,
 } from '@/platform/persistence/sqliteLogicalSource'
 import { openSqliteLogicalSourceWorker } from '@/platform/persistence/sqliteLogicalSourceWorkerSupervisor'
+import type { RecomputedColumns } from '@/platform/persistence/unstorableText'
 import type { FileSnapshotTracker } from '@/platform/persistence/fileSnapshots'
 
 type PostgresqlConfig = Extract<DatabaseConfig, { provider: 'postgresql' }>
@@ -113,6 +125,8 @@ export interface DatabaseMigrationCoordinatorOptions {
   readonly operationsRoot: string
   readonly generationPointerPath: string
   readonly contract: LogicalSchemaContract
+  /** RFC-746: collaboration's digests in a gate operation whose text the copy replaces. */
+  readonly gateOperationDigests: RecomputedColumns
   readonly env?: Readonly<Record<string, string | undefined>>
   readonly admission: DatabaseMigrationAdmissionPort
   readonly safetyBackup?: DatabaseMigrationSafetyBackupPort
@@ -147,6 +161,29 @@ export interface DatabaseMigrationCoordinatorOptions {
 /** RFC-714: the bounded wait a rollback gives the operation's run before it answers busy. */
 export const DATABASE_MIGRATION_ROLLBACK_RUN_WAIT_MS = 30_000
 const ROLLBACK_LOCK_RETRY_MS = 250
+
+function reached(phase: DatabaseMigrationPhase, step: DatabaseMigrationPhase): boolean {
+  return DATABASE_MIGRATION_PHASES.indexOf(phase) >= DATABASE_MIGRATION_PHASES.indexOf(step)
+}
+
+/** RFC-746: a move does not begin while the database holds a text PostgreSQL refuses and nobody has said what to do about it. */
+function assertTextsSettled(found: DatabaseMigrationSourceText, replaceNul: boolean): void {
+  if (found.rowCount === 0 || (replaceNul && found.fixedRowCount === 0)) return
+  const wayOut =
+    found.fixedRowCount === 0
+      ? 'Change them on their page first, or have the character replaced in the copy (`db migrate --replace-nul`).'
+      : `${found.fixedRowCount} of them cannot be replaced: change them on their page first.`
+  throw new ConflictError(
+    'database-migration-source-text',
+    `${found.rowCount} row(s) hold a character that PostgreSQL cannot store (usually NUL, U+0000); the move has not started. ` +
+      `\`agent-workflow db preflight\` lists them. ${wayOut}`,
+    {
+      count: found.rowCount,
+      fixedRowCount: found.fixedRowCount,
+      rows: found.rows.slice(0, DATABASE_MIGRATION_SOURCE_TEXT_ROWS_SHOWN),
+    },
+  )
+}
 
 function targetConfig(target: DatabaseMigrationTargetView): PostgresqlConfig {
   return {
@@ -299,6 +336,7 @@ export function createDatabaseMigrationCoordinator(
   const safetyBackup =
     options.safetyBackup ?? createSqliteMigrationSafetyBackup(options.fileSnapshots)
   const now = options.now ?? Date.now
+  const sourceTexts = sourceTextRules(options.gateOperationDigests)
   // A daemon owns one coordinator instance. Keep execution singular so
   // duplicate resume requests cannot race the same durable owner fence, and
   // let the active runner settle cancellation at a safe phase/chunk boundary.
@@ -361,7 +399,10 @@ export function createDatabaseMigrationCoordinator(
       schemaHistory: options.schemaHistory,
     })
     try {
-      return await source.preflight()
+      return {
+        snapshot: await source.preflight(),
+        text: sourceTextOf(await source.unstorableTexts(), sourceTexts),
+      }
     } finally {
       await source.close()
     }
@@ -438,6 +479,9 @@ export function createDatabaseMigrationCoordinator(
             path: sourceSqlitePath,
             preflight() {
               throw new Error('SQLite source preflight is unavailable in status-only mode')
+            },
+            unstorableTexts() {
+              throw new Error('SQLite source texts are not read in status-only mode')
             },
             assertUnchanged() {
               throw new Error('SQLite source mutation checks are unavailable in status-only mode')
@@ -560,6 +604,7 @@ export function createDatabaseMigrationCoordinator(
       target: logicalTarget,
       targetRuntime: runtime,
       contract: version.contract,
+      sourceTexts,
       schemaHistory: options.schemaHistory,
       admission,
       safetyBackup,
@@ -598,19 +643,34 @@ export function createDatabaseMigrationCoordinator(
     statusProbes.set(operationId, probe)
     return probe
   }
-  /** RFC-713: the failure's in-flight detail, from the record beside the manifest, while it is the current failure. */
-  const withFailureDetail = (status: DatabaseMigrationStatusView): DatabaseMigrationStatusView => {
-    if (status.failure === null) return status
-    const inFlight = failureInFlightOf(
-      status.failure,
-      artifacts.readFailureDetail(status.operationId),
-    )
-    if (inFlight === null) return status
-    return Object.freeze({ ...status, failure: Object.freeze({ ...status.failure, inFlight }) })
+  /**
+   * What the records beside the manifest add to a status. RFC-713: what was in flight, while the failure it belongs to is
+   * the current one. RFC-746: the row whose text PostgreSQL refused, on the same terms, and once the copy is done, how many
+   * rows were replaced.
+   */
+  const withRecords = (status: DatabaseMigrationStatusView): DatabaseMigrationStatusView => {
+    const detail = status.failure === null ? null : artifacts.readFailureDetail(status.operationId)
+    const inFlight = failureInFlightOf(status.failure, detail)
+    const sourceText = failureSourceTextOf(status.failure, detail)
+    const replaced = reached(status.phase, 'verifying')
+      ? artifacts.readTextReplacements(status.operationId)
+      : null
+    return Object.freeze({
+      ...status,
+      failure:
+        status.failure === null
+          ? null
+          : Object.freeze({
+              ...status.failure,
+              ...(inFlight === null ? {} : { inFlight }),
+              ...(sourceText === null ? {} : { sourceText }),
+            }),
+      ...(replaced === null ? {} : { replacedRows: replaced.rows.length }),
+    })
   }
   const projectStatus = async (
     status: DatabaseMigrationStatusView,
-  ): Promise<DatabaseMigrationStatusView> => withFailureDetail(await projectLiveWrite(status))
+  ): Promise<DatabaseMigrationStatusView> => withRecords(await projectLiveWrite(status))
   const projectLiveWrite = async (
     status: DatabaseMigrationStatusView,
   ): Promise<DatabaseMigrationStatusView> => {
@@ -678,9 +738,9 @@ export function createDatabaseMigrationCoordinator(
     runOptions?: { readonly resumeFailed?: boolean },
   ): Promise<DatabaseMigrationStatusView> => {
     const run = runOperation(operationId, runOptions)
-    if (options.executionMode !== 'background') return await run
+    if (options.executionMode !== 'background') return withRecords(await run)
     void run.catch((error) => options.onBackgroundFailure?.({ operationId, error }))
-    return controlPlane.get(operationId)
+    return withRecords(controlPlane.get(operationId))
   }
 
   /**
@@ -714,7 +774,7 @@ export function createDatabaseMigrationCoordinator(
     }
     for (;;) {
       try {
-        return await withRunner(operationId, command, false)
+        return withRecords(await withRunner(operationId, command, false))
       } catch (error) {
         if (!isDatabaseMigrationTargetProbeUnavailable(error) || now() >= deadline) throw error
         await new Promise<void>((resolve) =>
@@ -748,9 +808,10 @@ export function createDatabaseMigrationCoordinator(
         })
         return Object.freeze({
           ...target,
-          sourceDatabaseFingerprint: source.databaseFingerprint,
-          sourceBytes: source.fileBytes,
-          sourceRows: source.totalRows,
+          sourceDatabaseFingerprint: source.snapshot.databaseFingerprint,
+          sourceBytes: source.snapshot.fileBytes,
+          sourceRows: source.snapshot.totalRows,
+          sourceText: source.text,
           tableCounts: Object.freeze({
             source: contract.tables.length,
             active: contract.activeTableCount,
@@ -804,16 +865,17 @@ export function createDatabaseMigrationCoordinator(
           operation.cancelledAt === null &&
           (operation.phase === 'accepting-writes' || operation.phase === 'finalized')
         ) {
-          return controlPlane.get(generation.operationId)
+          return withRecords(controlPlane.get(generation.operationId))
         }
       }
       const sourceGenerationId = assertSqliteSource(generation)
-      const sourceSnapshot = await inspectSqliteSource()
+      const source = await inspectSqliteSource()
+      assertTextsSettled(source.text, input.replaceNul === true)
       const status = controlPlane.start({
         idempotencyKey: input.idempotencyKey,
         sourceGenerationId,
         sourceSchemaDigest: contract.digest,
-        sourceDatabaseFingerprint: sourceSnapshot.databaseFingerprint,
+        sourceDatabaseFingerprint: source.snapshot.databaseFingerprint,
         target: input.target,
         tableCounts: {
           source: contract.tables.length,
@@ -830,6 +892,13 @@ export function createDatabaseMigrationCoordinator(
           'idempotent migration start reused an operation with a different target config',
         )
       }
+      if (source.text.rowCount > 0 && !reached(status.phase, 'copying')) {
+        artifacts.writeTextReplacements(status.operationId, {
+          version: 1,
+          operationId: status.operationId,
+          rows: source.text.rows.map(({ table, key, columns }) => ({ table, key, columns })),
+        })
+      }
       if (
         status.failure === null &&
         status.rolledBackAt === null &&
@@ -838,7 +907,7 @@ export function createDatabaseMigrationCoordinator(
       ) {
         return await executeOperation(status.operationId)
       }
-      return status
+      return withRecords(status)
     },
 
     async resume(input: DatabaseMigrationOperationInput) {
@@ -891,14 +960,14 @@ export function createDatabaseMigrationCoordinator(
 
     async cancel(input: DatabaseMigrationOperationInput) {
       const requested = controlPlane.requestCancel(input.operationId, now())
-      if (activeRuns.has(input.operationId)) return requested
+      if (activeRuns.has(input.operationId)) return withRecords(requested)
       const settled = controlPlane.settleCancelled(input.operationId, now())
       await options.activateSourceConfig()
       await options.admission.reopenSqlite({
         operationId: input.operationId,
         sourceGenerationId: settled.sourceGenerationId,
       })
-      return settled
+      return withRecords(settled)
     },
 
     async rollback(input: DatabaseMigrationOperationInput) {

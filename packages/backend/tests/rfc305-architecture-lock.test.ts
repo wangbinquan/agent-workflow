@@ -3,6 +3,7 @@
 // RFC-305 architecture lock: additions must flow through the shared catalog,
 // the identity-access public surface, and the sole transactional writer.
 import { createFileSnapshotTracker } from '@/platform/persistence/fileSnapshots'
+import { gateOperationDigests } from '@/modules/collaboration/composition/gateOperationDigests'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { registerProviderHttpApplicationLifetime } from './helpers/providerHttpApplication'
 import { beforeEach, describe, expect, test } from 'bun:test'
@@ -583,6 +584,7 @@ describe('RFC-305 permission catalog architecture', () => {
           schemaHistory: persistenceSchemaBinding.history,
           fileSnapshots: createFileSnapshotTracker(),
           contract: getLogicalSchemaContract(),
+          gateOperationDigests,
           sqlitePath: join(home, 'db.sqlite'),
           operationsRoot: join(home, 'database-migrations'),
           generationPointerPath: join(home, 'database-generation.json'),

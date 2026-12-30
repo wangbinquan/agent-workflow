@@ -32,6 +32,7 @@ import {
   type RestoreArtifactVerifier,
 } from '@/modules/system-operations/composition'
 import { composeLocalDatabaseMigrationOperations } from '@/modules/system-operations/composition/databaseMigration'
+import { gateOperationDigests } from '@/modules/collaboration/composition/gateOperationDigests'
 import {
   createAuthRuntimeFor,
   createIdentityAccessRuntime,
@@ -266,6 +267,7 @@ export function composeLocalDatabaseMigrationCommandOperations() {
   const migration = composeLocalDatabaseMigrationOperations(
     getLogicalSchemaContract(),
     persistenceSchemaBinding.history,
+    gateOperationDigests,
   )
   return {
     ...migration,

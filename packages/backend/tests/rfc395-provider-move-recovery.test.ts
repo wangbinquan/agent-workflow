@@ -6,6 +6,7 @@ import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { mkdtempSync, readFileSync, rmSync, existsSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { gateOperationDigests } from '@/modules/collaboration/composition/gateOperationDigests'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { persistenceHead } from '@/bootstrap/persistenceHead'
 import { createSqliteBaseline } from './helpers/persistenceBaseline'
@@ -275,6 +276,7 @@ test('invalid target environment is rejected before retained-source access or an
     fileSnapshots: createFileSnapshotTracker(),
     ...f.options,
     headContract: getLogicalSchemaContract(),
+    gateOperationDigests,
     env: {},
     interruptedOperationId: operationId,
     admission: {
@@ -315,6 +317,7 @@ test('the coordinator itself never clears a failed move during automatic recover
     fileSnapshots: createFileSnapshotTracker(),
     ...f.options,
     headContract: getLogicalSchemaContract(),
+    gateOperationDigests,
     interruptedOperationId: operationId,
     admission: {
       async freezeAndDrain() {

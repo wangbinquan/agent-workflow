@@ -1,17 +1,23 @@
 // RFC-349 T9 — Settings/HTTP and CLI share one exact application surface;
 // raw PostgreSQL URLs cannot enter its DTOs or observable operation status.
+// RFC-746: the page gets the first 50 rows PostgreSQL cannot store, and its choice about them reaches the move.
 
 import { describe, expect, test } from 'bun:test'
-import { Hono } from 'hono'
+import { Hono, type MiddlewareHandler } from 'hono'
 import {
+  databaseMigrationPreflightViewSchema,
   databaseMigrationStatusViewSchema,
   startDatabaseMigrationInputSchema,
+  type DatabaseMigrationSourceText,
 } from '@agent-workflow/shared'
 import { createDatabaseMigrationApplication } from '@/modules/system-operations/application/databaseMigrationApplication'
 import type { DatabaseMigrationCoordinatorPort } from '@/modules/system-operations/application/ports/databaseMigrationCoordinator'
 import type { DatabaseMigrationStatusView } from '@/modules/system-operations/public/types'
 import { mountDatabaseMigrationRoutes } from '@/modules/system-operations/inbound/http/databaseMigrationRoutes'
+import { ConflictError } from '@/platform/errors/domainErrors'
+import { errorHandler } from '@/platform/http/errorResponse'
 import { allRouteMeta } from '@/platform/http/routeRegistry'
+import { buildActor } from './helpers/auth/actor'
 import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
 import { createDatabaseMigrationOperationDescriptors } from '@/modules/system-operations/application/operationDescriptors'
 
@@ -78,6 +84,7 @@ const preflight = {
   sourceDatabaseFingerprint: 'sqlite:fixture',
   sourceBytes: 4096,
   sourceRows: 0,
+  sourceText: { rowCount: 0, fixedRowCount: 0, rows: [] } as DatabaseMigrationSourceText,
   tableCounts: status.tableCounts,
 }
 const digest = `sha256:${'b'.repeat(64)}`
@@ -103,7 +110,7 @@ const legacyTable = {
   blobBytes: 0,
 }
 
-function fixture() {
+function fixture(answers: Partial<DatabaseMigrationCoordinatorPort> = {}) {
   const calls: string[] = []
   const coordinator: DatabaseMigrationCoordinatorPort = {
     async preflight() {
@@ -157,6 +164,7 @@ function fixture() {
     async resumeInterrupted() {
       return null
     },
+    ...answers,
   }
   const application = createDatabaseMigrationApplication(coordinator)
   return {
@@ -251,5 +259,110 @@ describe('RFC-349 database migration public operations', () => {
     } finally {
       routesScope.restore()
     }
+  })
+})
+
+describe('RFC-746 rows PostgreSQL cannot store, over HTTP', () => {
+  const signedIn: MiddlewareHandler = async (c, next) => {
+    c.set(
+      'actor',
+      buildActor({
+        user: { id: 'u1', username: 'ada', displayName: 'Ada', role: 'admin', status: 'active' },
+        source: 'session',
+      }),
+    )
+    await next()
+  }
+
+  async function post(
+    path: string,
+    body: unknown,
+    answers: Partial<DatabaseMigrationCoordinatorPort>,
+  ): Promise<{ status: number; body: unknown }> {
+    const routesScope = useScopedRouteRegistry({ reset: true })
+    try {
+      const app = new Hono()
+      app.use('*', signedIn)
+      app.onError(errorHandler)
+      mountDatabaseMigrationRoutes(app, fixture(answers).descriptors, {
+        contexts: { fromAuthority: () => ({}), queryFromAuthority: () => ({}) },
+        directAuthority: { authorityForLegacyProjection: () => ({}) },
+      } as never)
+      const response = await app.request(path, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      return { status: response.status, body: await response.json() }
+    } finally {
+      routesScope.restore()
+    }
+  }
+
+  const found = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      table: 'clarify_rounds',
+      key: [`round-${index}`],
+      columns: ['title'],
+      replaceable: true,
+    }))
+
+  test('the page gets the first 50 rows and the number of all of them', async () => {
+    const answer = await post(
+      '/api/database/migrations/preflight',
+      { target },
+      {
+        preflight: async () => ({
+          ...preflight,
+          sourceText: { rowCount: 51, fixedRowCount: 0, rows: found(51) },
+        }),
+      },
+    )
+
+    expect(answer.status).toBe(200)
+    expect(databaseMigrationPreflightViewSchema.parse(answer.body)).toEqual({
+      ...preflight,
+      sourceText: { rowCount: 51, fixedRowCount: 0, rows: found(50) },
+    })
+  })
+
+  test('the choice to replace reaches the move, and a start without it says nothing about it', async () => {
+    const started: unknown[] = []
+    const answers: Partial<DatabaseMigrationCoordinatorPort> = {
+      async start(input) {
+        started.push(input)
+        return status
+      },
+    }
+    const request = { idempotencyKey: 'settings:2026-12-28:01', target }
+
+    expect((await post('/api/database/migrations', request, answers)).status).toBe(202)
+    expect(
+      (await post('/api/database/migrations', { ...request, replaceNul: true }, answers)).status,
+    ).toBe(202)
+
+    expect(started).toStrictEqual([request, { ...request, replaceNul: true }])
+  })
+
+  test('a refused start answers 409 with the rows, so that the page can show where they are', async () => {
+    const details = { count: 1, fixedRowCount: 0, rows: found(1) }
+    const answer = await post(
+      '/api/database/migrations',
+      { idempotencyKey: 'settings:2026-12-28:02', target },
+      {
+        start: async () => {
+          throw new ConflictError(
+            'database-migration-source-text',
+            'the move has not started',
+            details,
+          )
+        },
+      },
+    )
+
+    expect(answer).toMatchObject({
+      status: 409,
+      body: { code: 'database-migration-source-text', details },
+    })
   })
 })
