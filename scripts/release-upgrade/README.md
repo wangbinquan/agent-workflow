@@ -141,6 +141,43 @@ details. `captureProjections` and `projectRows` are exported for T10's verifier.
 The standalone CLI stops its Git server on exit; use the programmatic API for
 candidate execution in the same orchestration lifetime.
 
+## Steps of a `sqlite` case
+
+What `verify.ts` does with one registered release and the candidate, in this order:
+
+1. The old binary seeds a home, its API projections are captured, and it stops.
+2. The candidate starts on that home, which upgrades it. It must be healthy and show
+   the same projections, apart from the documented conversions.
+3. The candidate finishes the seeded reviews and questions and runs a new task to
+   `done`. It is started again, still has that task, and `doctor` passes.
+4. **Direct open (RFC-745)**, only when the source release is v0.20.0 or newer:
+   1. The candidate creates one more agent; its projections are captured and it stops.
+   2. The older binary starts on the same home, with **no copy restored**. It must be the
+      published one: the registered file, calling itself by its tag, with the schema
+      version of that release. (Where a tag build is allowed, a build of the registered
+      commit passes too; the name it calls itself is then not checked.) It must show the
+      candidate's new task and agent, must show nothing the candidate does not show with
+      the same value (the candidate may have more fields), and runs another task to `done`.
+   3. The candidate starts once more, still has the older binary's task, and stops.
+5. **Restore (RFC-716)**, when the candidate wrote a pre-migration copy: with the
+   candidate stopped, the older binary restores that copy, starts, and its projections
+   must equal the ones of step 1.
+
+Step 4 comes first because step 5 replaces the whole database. It records
+`direct-open:<source>-><upgraded>` with the two schema versions, or
+`direct-open:same-schema` when the candidate brought no newer one. Its failures start
+with `direct open:` and end the case, so step 5 then has no result. Its extra starts
+log to `release-upgrade-direct-open-*.log`, and a failure names the program it happened
+with as described for PostgreSQL below. Backups by the older binary are not tried:
+they are known to fail once the upgrade has added a table. `sqlite-no-sidecar` and
+`chain` run the same binaries over the same structure and skip step 4; a negative
+control ends in step 2.
+
+`buildVerificationCases` writes into each case whether it takes step 4
+(`directOpenApplies`). Every check of the step records its name (`direct-open*`) once it
+has held, and before the case passes `verifyCase` compares them with
+`requiredDirectOpenAssertions`; a step that was skipped fails the case.
+
 ## Older binary on an upgraded PostgreSQL database (RFC-744)
 
 For a `postgresql` case whose source release is v0.20.0 or newer, `verify.ts` also
@@ -153,8 +190,8 @@ variants, the older sources and the negative control skip these steps.
    middle one. The trigger is removed again before anything else opens the database.
 2. The older binary opens the half-upgraded database. It must be the published one:
    the registered file, calling itself by its tag, with the schema version of that
-   release. Its API projections must equal the ones captured before the upgrade, and
-   it runs one task to `done`.
+   release (or a build of the registered commit, as above). Its API projections must
+   equal the ones captured before the upgrade, and it runs one task to `done`.
 3. The candidate finishes the upgrade and goes through the ordinary assertions; the
    task of step 2 must still be `done`.
 4. After `doctor`, the candidate's projections are captured and it stops. The older
@@ -177,7 +214,8 @@ and steps 1 and 2 are skipped. The same happens, with the suffix
 `:candidate-source-differs`, when `--candidate-ref` does not name the commit of this
 checkout, because the candidate's newest version is then unknown. The ref may be a full
 or short SHA, a tag, a branch or `HEAD`: it is resolved in this checkout first, and one
-that does not resolve here counts as another source. Steps 4 and 5 always run.
+that does not resolve here counts as another source. Steps 4 and 5 always run; they
+share their code (`reopenWithOlderBinary`) with the direct open of a `sqlite` case.
 
 Every check records its name (`postgresql-halfway*`, `postgresql-reopen*`) in the
 summary's `assertions` once it has held. Before the case passes, `verifyCase` compares

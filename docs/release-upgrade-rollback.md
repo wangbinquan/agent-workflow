@@ -38,24 +38,38 @@ epoch-1 → epoch-2 升级：停止旧版本、保留备份、换二进制后直
    workflow artifact。此时不修改任何 release 资产。
 3. `upgrade-gate` 使用这些候选产物和 registry 的 `gate` 集合：Linux 运行全部 SQLite、PG 与
    逐级链变体，macOS / Windows 运行 SQLite 两种变体。SQLite 用例在候选升级之后还走一遍降级回滚：
-   源版本的旧二进制 `restore <候选写下的迁移前拷贝> --yes --no-migrate`、启动，API 投影须与升级之前相同（RFC-716）。先执行 `registry.ts --check`，并从 GitHub
+   源版本的旧二进制 `restore <候选写下的迁移前拷贝> --yes --no-migrate`、启动，API 投影须与升级之前相同（RFC-716）。
+   ［2026-12-29：只有候选写了这份拷贝的用例才走，即最近发布版的用例与逐级链的用例；来源是 epoch 1、直接升到候选的没有这份拷贝，记 `downgrade-restore-not-applicable`。］先执行 `registry.ts --check`，并从 GitHub
    **所有分页的已公开 release**（含 prerelease）里按语义版本顺序选择低于本 tag 的最高版本，检查登记与种子覆盖。
 4. `macos-e2e-evidence` 不等任何作业，在 `build` 之前就开始（`build` 要先等 `create-release`），查 tag 指向的提交有没有 macOS 端到端通过的证据（RFC-742），几分钟内有结果。
    没有证据（退出码 1）或查不了（退出码 2）都不通过。两种的处置不同，见下面“macOS 端到端的证据”。
 5. `publish` 依赖全部 build、upgrade-gate 与 macos-e2e-evidence 成功，才以 `--clobber` 上传四个正式资产并取消草稿。
    任一门失败，新 release 保持 draft；已公开版本重跑失败时其旧资产保持原样。
 
+**三格都用真的旧二进制验 SQLite 直接换回（RFC-745）。** 来源不低于 v0.20.0 的 `sqlite` 用例多一步，在 `doctor` 之后、恢复迁移前拷贝之前：候选再建一个代理后停下，
+**不恢复拷贝**，源版本的旧二进制打开同一个目录（先核对它就是登记的那个发布版），读得到候选跑完的任务与那个代理、API 投影里不少东西、能跑完一个新任务；
+再换回候选，旧二进制跑的任务还在。每处核对都在汇总的 `assertions` 里留名（`direct-open*`），少一个这个用例就不通过。
+门里这样的来源只有最近登记的那一个，记 `direct-open:<旧版本>-><新版本>`；它与候选的库结构相同时记 `direct-open:same-schema`，表示这次没有验到结构升级。
+这一步失败时报错以 `direct open:` 开头，同一个用例的恢复拷贝一步不再执行，修好重跑才有结果。夜跑走同一段代码：Linux 覆盖 v0.20.0 起的每个登记版本，
+macOS／Windows 只有最近的那一个。部署方怎样直接换回、有哪些限制，见[灾难恢复手册 §1.3](./disaster-recovery.md#13-pre-migration-自动备份)。
+
 **Linux 一格还用真的旧二进制验 PostgreSQL 直接换回（RFC-744）。** 来源不低于 v0.20.0 的 `postgresql` 用例多几步：先让候选的升级停在中间某一版，
 源版本的旧二进制打开这个库，API 投影须与升级之前相同，并跑完一个任务；候选接着升完，那个任务还在；候选跑完 `doctor` 之后停下，旧二进制再打开升完的库，
 读得到候选跑完的任务、API 投影里不少东西、能跑完一个新任务；最后换回候选，旧二进制跑的任务还在。门里这样的来源只有最近登记的那一个：
 自它以来没有改过库、或只加过一版时，没有中间可停，记 `postgresql-halfway:not-applicable`；停在中间的长期证据在 Linux 夜跑，v0.20.0 与 v0.20.1 一直是它的来源。
 
-**候选含有不是“只增加”的版本时**（加唯一索引、改已有列、改检查约束、加外键、退役表、改安装数据、做数据变换），旧二进制以 `non-expand-successor` 拒绝打开升级过的库：
-推送后的 CI 有用例变红（`packages/backend/tests/rfc744-history-with-major.test.ts`），上面这一段变红、发布停在草稿，Linux 夜跑也会一直红到改掉为止。没有例外名单，
-也不要删掉步骤了事。先在引入它的那份 RFC 的能力影响清单里写明“从哪个版本起不能直接换回”，经用户确认，再把用例、`scripts/release-upgrade/verify.ts` 与手册（§3f）一起改。
+**候选含有不是“只增加”的版本时**（加唯一索引、改已有列、改检查约束、加外键、退役表、改安装数据、做数据变换），旧二进制拒绝打开升级过的库，SQLite 上报 `binary-contract-mismatch`，PostgreSQL 上报 `non-expand-successor`：
+推送后的 CI 有用例变红（`packages/backend/tests/` 下的 `rfc744-history-with-major.test.ts` 与 `rfc745-direct-open-successors.test.ts`），上面两段变红、发布停在草稿，夜跑也会一直红到改掉为止。
+没有例外名单，也不要删掉步骤了事。先在引入它的那份 RFC 的能力影响清单里写明“从哪个版本起不能直接换回”，经用户确认，再把用例、`scripts/release-upgrade/verify.ts` 与手册
+（§3f、灾难恢复手册 §1.3）一起改。
+
+**抬高内置数字人类型的版本号**（例如 `graph-development` 从 3 到 4）不改库，上面的用例与门都不会红；但升级过的库直接换回旧程序之后，那一种数字人接不了新任务（灾难恢复手册 §1.3 限制的第 8 条）。
+抬版本的那份 RFC 同样先在能力影响清单里写明，再改手册的那一条。
 
 `upgrade-gate` 的三格并行。v0.20.0 发版时的实测（门的集合 8 个版本）：Linux 一格 22～29 分钟（三次实跑 22.0、25.6、28.7），Windows 约 23～27 分钟，
 macOS 8～13 分钟；v0.20.1 的一次：Linux 29.2、Windows 24.7、macOS 13.7 分钟。门的集合固定是 8 个版本：七个固定的历史版本加最新登记的那一个，新版本登记后替换上一个最新版。作业时限 60 分钟。
+这几次都还没有恢复迁移前拷贝的一步。有这一步的底数取自夜跑 51803102893：macOS 跑同一组来源用 7.2 分钟；v0.20.1 的 `sqlite` 一个用例 Linux 33 秒、macOS 47 秒、Windows 59 秒。
+直接换回的一步（RFC-745）再多一次旧程序启动、一次候选启动和一个任务，在一台 macOS 上量过两次，多约 10 秒与约 22 秒；Linux 与 Windows 没有量过，下次发布后看一次。
 与操作系统无关的两步（策略用例、风格检查）只在 Linux 一格跑。
 偶发失败按 `CLAUDE.md` 文首第 4 条的值守规则登记（7 天内第二次出现就要修），发版可以先重跑失败的作业（`gh run rerun <run> --failed`），候选产物仍是本次运行的 artifact，通过后 `publish` 接着执行；
 需要改工作流或代码才能过的失败，要把 tag 移到修好的提交上重新推——草稿 release 与已经写进去的说明会原样保留。
@@ -399,7 +413,7 @@ agent-workflow db migration receipt <op> switch --json
 **同 epoch 后续升级**：`agent-workflow migration-report` 读取当前 pointer 所选库；`agent-workflow migrate` / daemon prepare
 在锁内应用原生 history，SQLite 按 `backupOnMigration` 先尝试 pre-migration 备份。它不重放
 `db/migrations` 的 epoch-1 链。先停止 daemon，保留备份，再换 binary、检查并启动。
-PostgreSQL 没有自动的升级前拷贝，要留备份就在升级之前自己做；升级之后能不能直接换回旧程序，见 §3f。
+PostgreSQL 没有自动的升级前拷贝，要留备份就在升级之前自己做；两种库升级之后能不能直接换回旧程序，见 §3f。
 
 ---
 
@@ -491,6 +505,10 @@ OK / BLOCKED 当成 epoch-2 的回退许可。
 
 本节只讲 epoch 2 之内的升级：库的格式没有换，只是多应用了几个版本。换回 epoch 1 看 §3b、§3c。
 
+**SQLite（RFC-745）**：停掉新程序，换上旧程序，照常启动；不用恢复升级前拷贝，升级之后写的数据还在。
+前提与限制有十条（升级之前就由 v0.20.0 或更新的发布版用过、旧程序期间做不了备份、图驱动研发数字人接不了新任务等），写在[灾难恢复手册 §1.3](./disaster-recovery.md#13-pre-migration-自动备份)。
+拿不准就按那一节恢复升级前拷贝；从 v0.19.2 或更早的版本直接升上来的库没有这份拷贝，看 §3b、§3c。
+
 **PostgreSQL（RFC-744）**：停掉新程序，换上旧程序，照常启动；不用恢复备份，升级之后写的数据还在。升级停在中间某一版时也可以这样做，
 之后换回新程序，它会接着升完。单机与托管走同一段代码，只有第 4 条的恢复与第 5 条的 `doctor` 只说单机。
 换回之前先看有没有开着的恢复：旧版本会无视它，先续完或退回（§3e）。前提与限制：
@@ -511,7 +529,10 @@ OK / BLOCKED 当成 epoch-2 的回退许可。
    （升级加过表）或 `PostgreSQL logical source migration history does not match the contract`（没有加表）。单机上 `agent-workflow doctor` 有一项失败（`PostgreSQL schema, migration history, or generation fence differs`）；
    它查的是家目录的配置文件里写的那个库，不查托管部署的库。
    这是预料之中的，库没有坏，换回新程序就好。要备份就在升级之前先备好，或先换回新程序。
-6. 新版本才有的功能，旧程序看不到，或当普通内容处理。没跑完的评测任务与检查试跑任务会被当成普通任务，先跑完或取消再换。
+6. 新版本才有的功能，旧程序多半看不到，或当普通内容处理。没跑完的评测与检查试用会被当成普通任务，先跑完或取消再换。
+7. 在用图驱动研发数字人（类型 `graph-development`）的，直接换回后它们接不了新任务，细节与办法见[灾难恢复手册 §1.3](./disaster-recovery.md#13-pre-migration-自动备份) 限制的第 8 条。那里是在 SQLite 上跑的；
+   升版本与拒绝的代码不分引擎，PostgreSQL 上没有跑。PostgreSQL 没有升级前拷贝，要接着用就在旧程序上新建一个。
+8. 在新程序上把 `scriptEnvTtlDays` 改成过 0 的，先改回大于 0 的数再换，见同一处限制的第 9 条：旧程序读配置文件时就拒绝，与用哪种库无关。托管部署没有试过。
 
 第 3 条的语句：
 
@@ -520,14 +541,14 @@ SELECT version, artifact_json::json -> 'postgresqlCatalog' ->> 'postgresqlMajor'
 FROM agent_workflow_meta.schema_history ORDER BY version DESC LIMIT 1;
 ```
 
-以上内容除末尾列出的以外，在 2026-12-27 用发布的 v0.20.1 与 RFC-744 的成品在真的 PostgreSQL 上单机跑过（macOS，除非另写），结果记在 `design/RFC-744-postgresql-older-binary-reopen/design.md` §7：
+以上 PostgreSQL 的内容除末尾列出的以外，在 2026-12-27 用发布的 v0.20.1 与 RFC-744 的成品在真的 PostgreSQL 上单机跑过（macOS，除非另写），结果记在 `design/RFC-744-postgresql-older-binary-reopen/design.md` §7：
 
 - 升完换回、再换来：16、17、18；其中 16 上在 Linux 容器里也跑过。停在中间换回：16 停在 24（升级途中强行杀掉）与 25，17 停在 21 与 25，18 停在 29。
 - 第 2～5 条的报错与第 3 条的语句。旧程序的定时备份只在 16 上升完的库上跑过。
 - 第 4 条：把库从 16 与 17 换到 18；换过之后再应用一个新版本，旧程序又能打开——那个版本是为试验编出来的（31），只跑过一次；恢复升级前备份的做法，在 17 与 18 的空库上各跑过一次。
 - v0.20.0 只在 16 上跑过一次升级、停在 25、换回与再换来，另在升完的库上跑过 `doctor` 与备份。（2026-12-30 补：发布升级夜跑在 Linux、PostgreSQL 16 上也用 v0.20.0 与 v0.20.1 跑升级、停在 25、换回与再换来，12-28 与 12-29 两次都通过。）
 
-没有这样跑过的：托管部署；PostgreSQL 15；Windows，以及 Linux 上除升级与换回之外的各条；第 6 条的任务一例（写自源码）。
+没有这样跑过的：托管部署；PostgreSQL 15；Windows，以及 Linux 上除升级与换回之外的各条；第 6 条的任务一例（写自源码）；第 7、8 条（只在 SQLite 上跑过，PostgreSQL 上是读代码得出的）。
 
 ---
 

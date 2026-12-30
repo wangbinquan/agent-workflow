@@ -307,7 +307,13 @@ describe('RFC-744 — the release gate keeps the steps with the real older progr
     const recorded = [
       ...steps.matchAll(/\bchecked\(\s*([^,(]+)[,(]/g),
       ...steps.matchAll(/\brecordCheck\(result\.assertions, ([^,]+),/g),
-    ].map((match) => match[1]!.trim().replace(/^['`]([\w-]+)(?::[^'`]*)?['`]$/, '$1'))
+    ].map((match) =>
+      match[1]!
+        .trim()
+        // Steps 4 and 5 are shared with RFC-745's SQLite step, each with its own prefix.
+        .replace('${step.assertion}', 'postgresql-reopen')
+        .replace(/^['`]([\w-]+)(?::[^'`]*)?['`]$/, '$1'),
+    )
     const required = requiredReopenAssertions('postgresql', release('v0.20.1'), {
       source: 20,
       candidateHead: 30,
@@ -320,11 +326,13 @@ describe('RFC-744 — the release gate keeps the steps with the real older progr
           name === 'postgresql-halfway'
             ? 'stop.assertion'
             : name === 'postgresql-reopen'
-              ? 'postgresqlReopenLabel'
+              ? 'label'
               : name,
         )
         .sort(),
     )
+    expect(steps).toContain("assertion: 'postgresql-reopen',")
+    expect(steps).toMatch(/label: async \(\) =>\s*postgresqlReopenLabel\(sourceVersion, /)
   })
 
   const binary = (tag: string): DaemonOptions['binary'] => ({

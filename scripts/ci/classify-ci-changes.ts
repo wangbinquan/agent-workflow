@@ -134,6 +134,7 @@ export const FULL_TRIGGER_EXACT_PATHS = Object.freeze([
   'packages/backend/tests/helpers/epochMigrationReachability.ts',
   'packages/backend/tests/helpers/epochSwitchProgram.ts',
   'scripts/schema-history.ts',
+  'scripts/lib/schemaHistoryBatch.ts',
   'scripts/rfc359-p0-mutations.ts',
   'scripts/ci/backend-shards.ts',
   'scripts/ci/backend-shared-pool.ts',

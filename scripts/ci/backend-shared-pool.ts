@@ -3,7 +3,7 @@
 // Zero third-party dependencies: runs directly under Bun in no-install CI jobs.
 // Locked by `packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts`.
 
-/** Pure read-only core backend tests (800 files). */
+/** Pure read-only core backend tests (801 files). */
 export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/agent-execution-contract-ports.test.ts',
   'packages/backend/tests/agent-multi-grep-guard.test.ts',
@@ -3673,7 +3673,7 @@ export const PURE_SQLITE_UNIT_BATCH_FILES = Object.freeze([
   'packages/backend/tests/zod4-contracts.test.ts',
 ] as const)
 
-/** AST-verified zero-PG migration-tier tests (183 files). */
+/** AST-verified zero-PG migration-tier tests (185 files). */
 export const PURE_SQLITE_MIGRATION_TEST_FILES = Object.freeze([
   'packages/backend/tests/epoch1-permission-text-contract.test.ts',
   'packages/backend/tests/release-upgrade-matrix-00-v0_1_0-sqlite.test.ts',
@@ -3857,10 +3857,12 @@ export const PURE_SQLITE_MIGRATION_TEST_FILES = Object.freeze([
   'packages/backend/tests/rfc626-upgrade-report.test.ts',
   'packages/backend/tests/rfc716-backup-kill-matrix.integration.test.ts',
   'packages/backend/tests/rfc716-downgrade-restore.integration.test.ts',
+  'packages/backend/tests/rfc745-schema-history-batch-command.test.ts',
+  'packages/backend/tests/rfc745-schema-history-split.test.ts',
   'packages/backend/tests/upgrade-rolling.test.ts',
 ] as const)
 
-/** RFC-705 T2b: AST-verified zero-PG migration unit batch pool (94 files). */
+/** RFC-705 T2b: AST-verified zero-PG migration unit batch pool (96 files). */
 export const PURE_SQLITE_MIGRATION_UNIT_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/epoch1-permission-text-contract.test.ts',
   'packages/backend/tests/rfc349-postgresql-migration-history-load.test.ts',
@@ -3956,6 +3958,8 @@ export const PURE_SQLITE_MIGRATION_UNIT_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc626-task-settlement-settlers.test.ts',
   'packages/backend/tests/rfc626-tolerant-source-read.test.ts',
   'packages/backend/tests/rfc626-upgrade-report.test.ts',
+  'packages/backend/tests/rfc745-schema-history-batch-command.test.ts',
+  'packages/backend/tests/rfc745-schema-history-split.test.ts',
 ] as const)
 
 /** RFC-696 T2c: AST-verified core SQLite git-http batch pool (30 files). */
@@ -3992,7 +3996,7 @@ export const SQLITE_GIT_HTTP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/tasks.test.ts',
 ] as const)
 
-/** RFC-700 T3a / RFC-705 T2d: AST-verified core SQLite git-subprocess batch pool (86 files). */
+/** RFC-700 T3a / RFC-705 T2d: AST-verified core SQLite git-subprocess batch pool (87 files). */
 export const SQLITE_GIT_SUBPROCESS_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc317-module-boundary.test.ts',
   'packages/backend/tests/input-port-contract.test.ts',
@@ -4062,6 +4066,7 @@ export const SQLITE_GIT_SUBPROCESS_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc627-ci-change-classification.test.ts',
   'packages/backend/tests/rfc717-archive-members.test.ts',
   'packages/backend/tests/rfc744-history-with-major.test.ts',
+  'packages/backend/tests/rfc745-release-gate-direct-open.test.ts',
   'packages/backend/tests/rfc746-nul-text-runs.test.ts',
   'packages/backend/tests/route-error-code-coverage.test.ts',
   'packages/backend/tests/scheduler-audit-gap4-loop-exit-out-of-scope-port.test.ts',
@@ -4090,7 +4095,7 @@ export const SQLITE_LOOPBACK_HTTP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc739-switch-platform.test.ts',
 ] as const)
 
-/** RFC-696 T2a / RFC-700 T2a: AST-verified migration PG V1/R2/V2/V3/626 shared batch pool (115 files). */
+/** RFC-696 T2a / RFC-700 T2a: AST-verified migration PG V1/R2/V2/V3/626 shared batch pool (116 files). */
 export const MIGRATION_PG_V2_V3_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/epoch1-permission-text-backup.test.ts',
   'packages/backend/tests/fusion-provenance-repair.test.ts',
@@ -4204,6 +4209,7 @@ export const MIGRATION_PG_V2_V3_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc626-trace-resolutions.test.ts',
   'packages/backend/tests/rfc626-validation-reconciliation.test.ts',
   'packages/backend/tests/rfc637-meta-store-scan.test.ts',
+  'packages/backend/tests/rfc745-direct-open-successors.test.ts',
   'packages/backend/tests/rfc746-memory-reference-upgrade.test.ts',
   'packages/backend/tests/skill-identity-migration.test.ts',
   'packages/backend/tests/skill-legacy-op-upgrade.test.ts',

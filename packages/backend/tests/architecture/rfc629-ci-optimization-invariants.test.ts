@@ -1486,6 +1486,46 @@ describe('RFC-631 shared batch purity & frontend-contract invariants — negativ
     ).toBe(true)
   })
 
+  test('RFC-745 a file that takes a schema-history writer stays out of the shared pool and out of the migration pool', () => {
+    const history = 'packages/backend/src/platform/persistence/schema/history'
+    // Per file that exports a writer: the writer, and an export of the same file that writes nothing.
+    const sources = [
+      {
+        file: `${history}/artifactFiles.ts`,
+        writer: 'writeHistoryFiles',
+        reader: 'historyFileNames',
+      },
+      {
+        file: `${history}/artifacts.ts`,
+        writer: 'appendSchemaHistory',
+        reader: 'readSchemaHistory',
+      },
+      {
+        file: 'scripts/lib/schemaHistoryBatch.ts',
+        writer: 'appendSchemaHistoryBatch',
+        reader: 'planSchemaHistoryBatch',
+      },
+    ]
+    const resolveSource = (_from: string, spec: string): string | null =>
+      sources.some(({ file }) => file === spec) ? spec : null
+    for (const analyze of [analyzeSharedBatchPurity, analyzeSqliteMigrationBatchPurity])
+      for (const { file, writer, reader } of sources) {
+        const seen = (relPath: string, name: string) =>
+          [
+            `import { ${name} } from '${file}'\nvoid ${name}`,
+            `export { ${name} } from '${file}'`,
+          ].map((text) => analyze(relPath, text, resolveSource).violations)
+        const probe = 'packages/backend/tests/forged-history.test.ts'
+        const label = `${analyze.name}: ${writer}, imported and re-exported`
+        const writes = ['fs-write-import:history-artifacts-writer']
+        expect(seen(probe, writer), label).toEqual([writes, writes])
+        expect(seen(probe, reader), `${analyze.name}: ${reader}`).toEqual([[], []])
+        // The writer files use each other; a test that only reads a history through one of them is not a writer.
+        for (const { file: other } of sources)
+          if (other !== file) expect(seen(other, writer), `${label} by ${other}`).toEqual([[], []])
+      }
+  })
+
   test('backend frontend-contract detector catches all 4 access classes and stays clean on false-positive controls', () => {
     const positiveCases: readonly [string, string, string][] = [
       [

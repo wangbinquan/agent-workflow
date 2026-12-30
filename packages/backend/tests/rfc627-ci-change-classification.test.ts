@@ -138,6 +138,7 @@ describe('RFC-627 change classification rules', () => {
       'scripts/ci/classify-ci-changes.ts',
       'scripts/release-upgrade/registry.ts',
       'scripts/schema-history.ts',
+      'scripts/lib/schemaHistoryBatch.ts',
       '.github/scripts/release-upgrade.ts',
       '.github/scripts/ci-postgresql-service.sh',
       '.github/workflows/ci.yml',

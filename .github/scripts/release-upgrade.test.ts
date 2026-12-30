@@ -1,4 +1,5 @@
 // RFC-398: these checks are also run by the workflows before real binary verification.
+import { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -13,11 +14,14 @@ import {
   assertProjectionEqual,
   candidateSchemaVersion,
   checkoutSchemaVersion,
+  directOpenApplies,
+  directOpenLabel,
   halfwayStop,
   halfwayVersion,
   NEGATIVE_SIGNATURES,
   postgresqlReopenApplies,
   postgresqlReopenLabel,
+  readSqliteSchemaVersion,
   recordCheck,
   reopensUpgradedDatabase,
   requiredReopenAssertions,
@@ -1212,4 +1216,63 @@ test('RFC-744: each step names the task it creates', async () => {
     'candidate-new-task',
     'older-program-halfway-task',
   ])
+})
+
+// RFC-745 design §7 group 5: the real older binary opens the upgraded SQLite home, with no copy restored. These are the
+// decisions of that step; the step itself needs real binaries. That `verifyCase` takes it, and what a passed case must have
+// recorded, is asserted in the backend suite, which every push runs (`rfc745-release-gate-direct-open.test.ts`). The option
+// of `captureProjections` it relies on is covered by the RFC-744 case above.
+test('RFC-745: only the plain SQLite variant of releases from v0.20.0 on is opened directly by the older binary', () => {
+  const registry = readRegistry()
+  const variantsOf = (tag: string) => {
+    const release = registry.releases.find((entry) => entry.tag === tag)!
+    return VARIANTS.filter((variant) => directOpenApplies(variant, release))
+  }
+  for (const tag of ['v0.20.0', 'v0.20.1']) expect(variantsOf(tag), tag).toEqual(['sqlite'])
+  // Epoch-1 sources are converted; v0.19.3 is epoch 2 and was withdrawn.
+  for (const tag of ['v0.18.18', 'v0.19.2', 'v0.19.3']) expect(variantsOf(tag), tag).toEqual([])
+  // The release gate takes the step for exactly one source, on every system.
+  expect(
+    selectReleases(registry, 'gate').filter((release) => directOpenApplies('sqlite', release)),
+  ).toHaveLength(1)
+})
+
+test('RFC-745: the direct-open assertion names both schema versions, or that there was only one', () => {
+  expect(directOpenLabel(20, 30)).toBe('direct-open:20->30')
+  expect(directOpenLabel(30, 30)).toBe('direct-open:same-schema')
+})
+
+test('RFC-745: the upgraded version is read from the database the home points to', () => {
+  const home = mkdtempSync(join(tmpdir(), 'rfc745-schema-version-'))
+  const record = (name: string, versions: number[]) => {
+    const db = new Database(join(home, name))
+    try {
+      db.run('PRAGMA journal_mode = WAL')
+      db.run('CREATE TABLE aw_meta_schema_history (version INTEGER PRIMARY KEY)')
+      for (const version of versions)
+        db.run('INSERT INTO aw_meta_schema_history (version) VALUES (?)', [version])
+    } finally {
+      db.close()
+    }
+  }
+  const pointTo = (relativePath: string) =>
+    writeFileSync(
+      join(home, 'database-generation.json'),
+      JSON.stringify({ payload: { database: { kind: 'sqlite-file', relativePath } } }),
+    )
+  try {
+    // No database at all is an error, not a new empty file.
+    expect(() => readSqliteSchemaVersion(home)).toThrow()
+    expect(readdirSync(home)).toEqual([])
+    record('db.sqlite', [20, 9, 30, 21])
+    expect(readSqliteSchemaVersion(home)).toBe(30)
+    record('other.sqlite', [20])
+    pointTo('other.sqlite')
+    expect(readSqliteSchemaVersion(home)).toBe(20)
+    record('empty.sqlite', [])
+    pointTo('empty.sqlite')
+    expect(() => readSqliteSchemaVersion(home)).toThrow('SQLite schema history is empty')
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
 })

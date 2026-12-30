@@ -6,7 +6,32 @@ import type {
   PostgresqlMigrationVersion,
 } from '../../postgresqlMigrationSequence'
 import type { SchemaHistoryRuntime } from './runtime'
+import type { HistoryVersion } from './types'
 import { projectLogicalSchemaContract } from '../logicalContract'
+/** What the row bridge folds: one recorded version as its logical contract, its head and its reviewed edge. */
+export function logicalMigrationVersion(version: HistoryVersion): PostgresqlMigrationVersion {
+  const schema = version.contract.contract
+  const contract = projectLogicalSchemaContract(registryFromContract(schema))
+  const plan: PostgresqlSchemaPlan = {
+    version: 1,
+    baselineId: '0000_rfc395_epoch2',
+    schemaEpoch: 2,
+    contractDigest: contract.digest,
+    activeTableCount: schema.tables.length,
+    archiveOnlyTableCount: 0,
+    statements: version.postgresql.head.map((statement) => ({
+      ...statement,
+      kind: statement.kind as PostgresqlSchemaPlan['statements'][number]['kind'],
+    })),
+    digest: version.postgresql.digest,
+  }
+  return {
+    contract,
+    plan,
+    // RFC-401: the row bridge folds these reviewed edges (`postgresqlMigrationSequence.ts`).
+    schemaEdge: version.contract.edge,
+  }
+}
 export async function loadPostgresqlMigrationHistory(input: {
   headContract: LogicalSchemaContract
   plan?: PostgresqlSchemaPlan
@@ -15,31 +40,7 @@ export async function loadPostgresqlMigrationHistory(input: {
   schemaHistory: SchemaHistoryRuntime
 }): Promise<PostgresqlMigrationHistory> {
   const binding = input.schemaHistory
-  const versions: PostgresqlMigrationVersion[] = (binding.history?.() ?? [binding.head()]).map(
-    (version) => {
-      const schema = version.contract.contract
-      const contract = projectLogicalSchemaContract(registryFromContract(schema))
-      const plan: PostgresqlSchemaPlan = {
-        version: 1,
-        baselineId: '0000_rfc395_epoch2',
-        schemaEpoch: 2,
-        contractDigest: contract.digest,
-        activeTableCount: schema.tables.length,
-        archiveOnlyTableCount: 0,
-        statements: version.postgresql.head.map((statement) => ({
-          ...statement,
-          kind: statement.kind as PostgresqlSchemaPlan['statements'][number]['kind'],
-        })),
-        digest: version.postgresql.digest,
-      }
-      return {
-        contract,
-        plan,
-        // RFC-401: the row bridge folds these reviewed edges (`postgresqlMigrationSequence.ts`).
-        schemaEdge: version.contract.edge,
-      }
-    },
-  )
+  const versions = (binding.history?.() ?? [binding.head()]).map(logicalMigrationVersion)
   const head = versions.at(-1)!
   if (head.contract.digest !== input.headContract.digest)
     throw new Error('live-logical-history-contract-mismatch')

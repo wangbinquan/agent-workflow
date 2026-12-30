@@ -130,13 +130,43 @@ agent-workflow backup verify <file|--all> [--deep]  # 整读一遍并与回执�
 
 一次升级把库写坏时，用它回滚：先换回旧二进制，再
 `agent-workflow restore backups/pre-migration-....tar.gz --yes --no-migrate`。发布升级门对每个 SQLite 用例都用真的旧二进制
-走一遍这条路（恢复候选写下的迁移前拷贝、启动、API 投影与升级前相同，RFC-716）。
+走一遍这条路（恢复候选写下的迁移前拷贝、启动、API 投影与升级前相同，RFC-716）。［2026-12-29：其实只有候选写了这份拷贝的用例才走，即最近发布版的用例与逐级链的用例；
+从 v0.19.2 或更早的版本直接升到候选的用例没有这份拷贝，原因见下面第 2 条。］这样回滚，升级之后写的数据会丢。
+
+**不恢复拷贝，直接换回旧程序（RFC-745）**：升级成功、只是新版本不合用时，停掉新程序，换上旧程序，照常启动；不要跑 `restore`。
+升级之后写的数据还在，以后再换回新程序也可以。限制：
+
+1. 只限 SQLite。（PostgreSQL 见下面一段。）
+2. 升级之前，这个库就由 v0.20.0 或更新的发布版打开并使用过。从更早的版本先升到 v0.20.x、用过再升级的，也算，两条路都能走。新程序全新安装的库不行；
+   从 v0.19.2 或更早的版本直接升到新版的库也不行：那次升级换了库的格式，不写 `pre-migration-*` 拷贝，要按 [runbook §3b](./release-upgrade-rollback.md#3b-首次业务写入前撤回-epoch-切换)、[§3c](./release-upgrade-rollback.md#3c-首写后前滚或从目标备份恢复)
+   用切换前的备份与原来的程序换回，切换之后写的数据会丢。不满足时旧程序拒绝启动，报 `schema-history binary-contract-mismatch: <版本号>`，库不会被改动；
+   旧程序的 `doctor` 看不出这个问题，仍说都通过。
+3. 换回的程序不能早于 v0.20.0，也不能早于建这个库的那一个（新装的，或转换旧格式的）；发布升级门只验升级前用的那一个。
+4. 升级后写的数据仍在库里，但只有新版才有的功能，旧程序多半看不到，或当普通内容处理，已知的一种例外见第 8 条；换回新程序后这些功能是否完整，没有逐个核过。
+5. 没跑完的评测与检查试用，先跑完或取消再换：旧程序会把这两种任务当普通任务。
+6. 旧程序期间做不了备份，手动与定时的都一样：接口只答内部错误（HTTP 500），命令行与日志写
+   `SQLite source table roster does not match the RFC-349 schema contract`。要备份就先换回新程序，或在升级前备好。
+7. 有没做完的恢复时，先续完或退回再换（§2.2「降级」）；只暂存、还没开始的，用 `agent-workflow restore cancel` 取消。留着不管，新程序下一次启动会接着恢复，旧程序期间写的数据就被换掉了。
+8. 在用图驱动研发数字人（类型 `graph-development`）的，直接换回后它们接不了新任务：新程序第一次启动就把已有的这种数字人从第 3 版升到第 4 版，而 v0.20.0 与 v0.20.1 只会跑到第 3 版。
+   - 给它们创建任务，最后一步报 `digital employee graph-development@4 cannot start new work`；从类型列表进去新建一个，也会被拒。
+   - 在新程序上交给它们的任务打不开，页面报内部错误，日志每秒多一条警告。
+   - 响应规则派给它们的事件作废，日志里没有记录；换回新程序之后也不会补派，要手工派。
+   - 升级之前就开始的任务照常做完；换回新程序之后，创建任务与接收新事件都恢复。另一种内置数字人（`development`）不受影响。
+
+   要在旧程序上接着用它们，恢复升级前拷贝；或者打开 `/digital-employees/graph-development@3` 这个地址，新建一个来用。
+9. 在新程序上把脚本依赖环境的保留天数（设置 `scriptEnvTtlDays`）改成过 0 的，换之前先改回大于 0 的数，例如 `agent-workflow config set scriptEnvTtlDays 3650`。0 是新程序才收的（RFC-746）：
+   旧程序读到它就不启动，报 `config: validation failed`，后面写着这一项的名字；这时它自己的 `config set` 也用不了，要手工改安装目录里的 `config.json`。
+10. 拿不准时，用上面恢复升级前拷贝的那条路（没有这份拷贝的库见第 2 条）。
+
+发布升级门对最近的发布版走一遍直接换回（SQLite，三个系统），Linux 夜跑对 v0.20.0 起的每个登记版本都走一遍；它们用的数据里没有数字人，第 8 条它们验不到。2026-12-29 在一台 macOS 上
+用 RFC-745 的成品与发布的旧程序跑过：第 2、3 条用 v0.19.2、v0.20.0 与 v0.20.1，第 5～8 条只用 v0.20.1；第 9 条在 2026-12-30 跑过，也只用 v0.20.1。
 
 以上只对 SQLite。PostgreSQL 没有升级前拷贝：升级之后可以直接换回旧程序，不用恢复（RFC-744），前提与限制见
 [发布 / 升级 / 回滚 runbook §3f](./release-upgrade-rollback.md#3f-同一格式内直接换回旧程序)；要留备份，在升级之前自己跑一次 `agent-workflow backup`。
 
 换回 RFC-716 之前的二进制之后：它不认识 `backup list` / `backup verify`，会把它们当成 `backup`、照样写出一份完整备份
-（PostgreSQL 的库已经由新二进制升级过时，这份备份会失败，见 [runbook §3f 第 5 条](./release-upgrade-rollback.md#3f-同一格式内直接换回旧程序)）；
+（只在恢复升级前拷贝之后换回时成立；直接换回时旧程序的备份会失败：SQLite 的库在升级里加过表就会，见上面第 6 条，
+PostgreSQL 的库见 [runbook §3f 第 5 条](./release-upgrade-rollback.md#3f-同一格式内直接换回旧程序)）；
 它写的新备份没有回执，新二进制把它们列为“无回执”并由保留任务各校验一次。
 
 ### 1.4 WAL checkpoint 纪律
@@ -355,8 +385,8 @@ PostgreSQL → PostgreSQL；反向路径不支持。恢复后的验证、首写�
 
 epoch-2 PostgreSQL 备份走同 epoch logical restore：目标先安装 native head，再导入业务行与
 摘要绑定的 metadata，保留 archive bytes、历史限制及祖先 lineage。较旧 epoch-2 版本做的备份
-（例如升级前的备份）同样直接恢复进当前 head：其后的 history 版本只新增整表或索引时，旧行原样导入、
-新增表为空；含其他变更的版本需用备份对应的 binary 恢复后再升级（RFC-401 §10.4）。generation / first-write
+（例如升级前的备份）同样直接恢复进当前 head：其后的 history 版本只有加表、加列（可空，或默认值是字面量）、加索引、改表的归属时，旧行原样导入、
+新增表为空、新增列取默认值（没有默认值的为空）；含其他变更的版本需用备份对应的 binary 恢复后再升级（RFC-401 §10.4）。generation / first-write
 由目标恢复协议建立，不能把源的活动 writer 状态当成新安装继续使用。托管动作及两个 Job
 见 [CrewStation 备份与恢复](./crewstation-deployment.md#备份与恢复)。
 

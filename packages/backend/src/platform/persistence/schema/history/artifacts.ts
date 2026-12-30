@@ -1,10 +1,17 @@
 // RFC-395 II-b R2: append-only contract, plans and optional generated PostgreSQL catalog artifacts, usable by A without target-table imports.
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { canonicalSchemaJson, digestSchemaContract } from '../canonical'
 import type { SchemaRegistry } from '../registry'
 import { compileContract } from '../contract'
+import {
+  assertNoHistoryWriteInProgress,
+  diskHistoryFiles,
+  historyFileNames,
+  writeHistoryFiles,
+  type HistoryFile,
+} from './artifactFiles'
 import { createHistoryVersion } from './compiler'
 import { verifyPostgresqlCatalogArtifact, type PostgresqlCatalogArtifact } from './catalog'
 import { HISTORY_META_TABLES, type MetaTableDeclaration } from './meta'
@@ -97,12 +104,8 @@ export function historyArtifactStem(version: HistoryVersion): string {
   return `${String(version.contract.version).padStart(4, '0')}_${version.contract.slug}`
 }
 export function schemaHistoryFiles(directory: string): Readonly<Record<string, string>> {
-  if (!existsSync(directory)) return {}
   return Object.fromEntries(
-    readdirSync(directory)
-      .filter((file) => file.endsWith('.json'))
-      .sort()
-      .map((file) => [file, join(directory, file)]),
+    historyFileNames(directory).map((file) => [file, join(directory, file)]),
   )
 }
 export function postgresqlCatalogArtifactName(version: HistoryVersion, major: number): string {
@@ -277,42 +280,49 @@ export function readSchemaHistory(
 ): readonly HistoryVersion[] {
   return readSchemaHistoryFiles(schemaHistoryFiles(directory), postgresqlMajor)
 }
+/** The files of one version, in the order they enter the directory: a version cut short shows as `artifact-missing`. */
+export function historyVersionFiles(version: HistoryVersion): readonly HistoryFile[] {
+  const stem = historyArtifactStem(version)
+  const catalog = version.postgresqlCatalog
+  return [
+    { name: `${stem}.contract.json`, text: canonicalSchemaJson(version.contract) },
+    { name: `${stem}.sqlite-plan.json`, text: canonicalSchemaJson(version.sqlite) },
+    { name: `${stem}.postgresql-plan.json`, text: canonicalSchemaJson(version.postgresql) },
+    ...(catalog
+      ? [
+          {
+            name: postgresqlCatalogArtifactName(version, catalog.postgresqlMajor),
+            text: canonicalSchemaJson(catalog),
+          },
+        ]
+      : []),
+  ]
+}
+/** `files` is the listing `version` was derived from: the write is refused when the directory holds others by then. */
 export function writeHistoryArtifacts(
   directory: string,
   version: HistoryVersion,
+  files: Readonly<Record<string, string>> = schemaHistoryFiles(directory),
 ): readonly string[] {
-  const versions = readSchemaHistory(directory)
-  verifySchemaHistory([...versions, version])
-  mkdirSync(directory, { recursive: true })
-  const stem = historyArtifactStem(version)
-  const entries = [
-    ['contract', version.contract],
-    ['sqlite-plan', version.sqlite],
-    ['postgresql-plan', version.postgresql],
-    ...(version.postgresqlCatalog
-      ? [
-          [
-            `postgresql-${version.postgresqlCatalog.postgresqlMajor}-catalog`,
-            version.postgresqlCatalog,
-          ] as const,
-        ]
-      : []),
-  ] as const
-  const paths = entries.map(([suffix]) => join(directory, `${stem}.${suffix}.json`))
-  if (paths.some((path) => existsSync(path)))
-    throw new SchemaHistoryError('immutable-artifact', stem)
-  for (const [index, [, artifact]] of entries.entries())
-    writeFileSync(paths[index]!, canonicalSchemaJson(artifact), { flag: 'wx' })
-  return paths
+  verifySchemaHistory([...readSchemaHistoryFiles(files), version])
+  return writeHistoryFiles(
+    directory,
+    Object.keys(files),
+    historyVersionFiles(version),
+    diskHistoryFiles,
+  )
 }
 export function generateHistoryBaseline(
   directory: string,
   registry: SchemaRegistry,
   slug = 'baseline',
 ): readonly string[] {
-  if (readSchemaHistory(directory).length)
+  // Before reading: a run that was killed can leave a history that no longer reads.
+  assertNoHistoryWriteInProgress(directory)
+  const files = schemaHistoryFiles(directory)
+  if (readSchemaHistoryFiles(files).length)
     throw new SchemaHistoryError('baseline-exists', directory)
-  return writeHistoryArtifacts(directory, createHistoryVersion({ registry, slug }))
+  return writeHistoryArtifacts(directory, createHistoryVersion({ registry, slug }), files)
 }
 export function appendSchemaHistory(input: {
   readonly directory: string
@@ -321,7 +331,9 @@ export function appendSchemaHistory(input: {
   readonly slug: string
   readonly explicitEdge?: SchemaEdge
 }): readonly string[] {
-  const previous = readSchemaHistory(input.directory).at(-1)
+  assertNoHistoryWriteInProgress(input.directory)
+  const files = schemaHistoryFiles(input.directory)
+  const previous = readSchemaHistoryFiles(files).at(-1)
   if (!previous) throw new SchemaHistoryError('baseline-missing', 'run --baseline first')
   const edge = deriveSchemaEdge(
     input.kind,
@@ -332,8 +344,11 @@ export function appendSchemaHistory(input: {
   return writeHistoryArtifacts(
     input.directory,
     createHistoryVersion({ registry: input.registry, slug: input.slug, previous, edge }),
+    files,
   )
 }
+export const SCHEMA_HISTORY_USAGE =
+  '--baseline <slug> | --append <edgeKind> <slug> | --append-batch <slugPrefix> [--dry-run] | --check'
 export function runSchemaHistoryCommand(
   argv: readonly string[],
   input: {
@@ -358,7 +373,7 @@ export function runSchemaHistoryCommand(
     SCHEMA_EDGE_KINDS.includes(argv[1] as SchemaEdgeKind)
   )
     return appendSchemaHistory({ ...input, kind: argv[1] as SchemaEdgeKind, slug: argv[2]! })
-  throw new SchemaHistoryError('usage', '--baseline <slug> | --append <edgeKind> <slug> | --check')
+  throw new SchemaHistoryError('usage', SCHEMA_HISTORY_USAGE)
 }
 
 export function readPostgresqlCatalogArtifact(

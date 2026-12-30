@@ -250,6 +250,7 @@ describe('what a failed case says about its daemon', () => {
       candidate: program.binary,
       protocol: program.release,
       candidateHead: null,
+      directOpen: false,
       chain: [],
       binaryOptions: { allowTagBuild: false, cacheDir: join(root, 'cache') },
       stubPath: join(root, 'stub'),

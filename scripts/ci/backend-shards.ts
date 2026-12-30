@@ -238,6 +238,9 @@ export const MIGRATION_TIER_PATTERNS: readonly RegExp[] = Object.freeze([
   // RFC-744: an upgraded PostgreSQL database and the program it was upgraded from (a pure-PostgreSQL gated suite). Only this
   // file: `rfc744-history-with-major` needs no server and stays in the core tier, on every push.
   /^packages\/backend\/tests\/rfc744-postgresql-older-binary-reopen\.test\.ts$/,
+  // RFC-745: several schema changes split into one history version each — beside the rfc395 history suites. Not
+  // `rfc745-release-gate-direct-open`: it holds the release gate's SQLite step and stays in the core tier, on every push.
+  /^packages\/backend\/tests\/rfc745-(?!release-gate-direct-open\.test\.ts$)/,
   // `db migration trace` asked after a real automatic upgrade, on both engines.
   /^packages\/backend\/tests\/migration-trace-grouped-rows\.test\.ts$/,
   // An upgrade verifies the recorded versions once, on both engines (the core shards run on SQLite only). The code it looks at

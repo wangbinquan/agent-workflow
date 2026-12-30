@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 /** RFC-398 §7.7. Run only after development: real old and candidate binaries. */
+import { Database } from 'bun:sqlite'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -10,7 +11,13 @@ import {
   resolveRuntimeShim,
 } from './lib/binaries'
 import type { BinaryEvidence, ResolveBinaryOptions } from './lib/binaries'
-import { captureProjections, continueMigratedTasks, ReleaseClient, runNewTask } from './lib/client'
+import {
+  captureProjections,
+  continueMigratedTasks,
+  id,
+  ReleaseClient,
+  runNewTask,
+} from './lib/client'
 import { DaemonStartError, oldCli, startOldDaemon } from './lib/daemon'
 import type { DaemonOptions, OldDaemon } from './lib/daemon'
 import { canonical, command, readRegistry, REPO_ROOT, sha256, writeJson } from './lib/io'
@@ -25,6 +32,7 @@ import {
   withSchemaHistoryStop,
 } from './lib/postgresql'
 import type { PostgresqlFixture } from './lib/postgresql'
+import { recordingSqlitePath } from './record'
 import { prepareScenario, VARIANTS } from './scenario'
 import { migrateWorkflowDefinitionToLatest } from '../../packages/shared/src/workflowMigration'
 import { WORKFLOW_SCHEMA_VERSION } from '../../packages/shared/src/schemas/workflow'
@@ -325,6 +333,11 @@ export function postgresqlReopenApplies(variant: ScenarioVariant, release: Relea
   return variant === 'postgresql' && reopensUpgradedDatabase(release)
 }
 
+/** RFC-745: `sqlite-no-sidecar` and `chain` run the same binaries over the same structure, so they do not repeat it. */
+export function directOpenApplies(variant: ScenarioVariant, release: ReleaseEntry): boolean {
+  return variant === 'sqlite' && reopensUpgradedDatabase(release)
+}
+
 /** The middle one of the versions still to apply, or null when fewer than two are (nothing lies in between). */
 export function halfwayVersion(installed: number, head: number): number | null {
   const pending = head - installed
@@ -345,6 +358,25 @@ export function halfwayStop(
 
 export function postgresqlReopenLabel(source: number, upgraded: number): string {
   return `postgresql-reopen:${source === upgraded ? 'same-schema' : `${source}->${upgraded}`}`
+}
+
+export function directOpenLabel(source: number, upgraded: number): string {
+  return `direct-open:${source === upgraded ? 'same-schema' : `${source}->${upgraded}`}`
+}
+
+/** The last schema version an epoch-2 SQLite home records. */
+export function readSqliteSchemaVersion(home: string): number {
+  // Read-write: macOS's SQLite refuses a read-only WAL database whose sidecars are gone (see NEGATIVE_SIGNATURES).
+  const db = new Database(recordingSqlitePath(home), { readwrite: true, create: false })
+  try {
+    const row = db.query('SELECT max(version) AS version FROM aw_meta_schema_history').get() as {
+      version: number | null
+    }
+    if (row.version === null) throw new Error('SQLite schema history is empty')
+    return row.version
+  } finally {
+    db.close()
+  }
 }
 
 /** The schema versions a case went through, as far as `requiredReopenAssertions` needs them. */
@@ -389,6 +421,31 @@ export function requiredReopenAssertions(
     'postgresql-reopen-task-done',
     'postgresql-reopen-returned',
     'postgresql-reopen-task-retained',
+  ]
+}
+
+/**
+ * RFC-745: the same for the step on SQLite. `reached` is read from the database once the candidate has upgraded it and
+ * before the restore, which takes it back.
+ */
+export function requiredDirectOpenAssertions(
+  variant: ScenarioVariant,
+  release: ReleaseEntry,
+  reached: number | null,
+): string[] {
+  if (!directOpenApplies(variant, release)) return []
+  const source = release.epoch2?.version
+  if (source === undefined || reached === null)
+    throw new Error('direct open: the schema versions of the database are unknown')
+  return [
+    directOpenLabel(source, reached),
+    `direct-open-older-program:${release.tag}`,
+    'direct-open-candidate-task-found',
+    'direct-open-new-data-visible',
+    'direct-open-projections-equal',
+    'direct-open-task-done',
+    'direct-open-returned',
+    'direct-open-task-retained',
   ]
 }
 
@@ -465,6 +522,8 @@ export interface CaseOptions {
   protocol: ReleaseEntry
   /** `candidateSchemaVersion`: null when this checkout does not describe the candidate. */
   candidateHead: number | null
+  /** `directOpenApplies`: this case has the SQLite step with the older binary. A negative control ends before it. */
+  directOpen: boolean
   chain: ReleaseEntry[]
   binaryOptions: ResolveBinaryOptions
   adminUrl?: string
@@ -697,14 +756,29 @@ async function openedProgram(
   }
 }
 
-/** RFC-744: what the two PostgreSQL steps with the real older binary share. */
-export interface PostgresqlReopenCase {
+/** What every step with the real older binary needs, on PostgreSQL (RFC-744) and on SQLite (RFC-745). */
+export interface OlderProgramCase {
   scenario: PreparedScenario
-  databaseUrl: string
   /** The release that last wrote this home, with its published binary. */
   older: DaemonOptions
   candidate: DaemonOptions
   assertions: string[]
+}
+
+function olderProgramCase(
+  step: string,
+  input: Omit<OlderProgramCase, 'older'> & { release: ReleaseEntry },
+): OlderProgramCase {
+  const { release, scenario, candidate, assertions } = input
+  const binary = scenario.manifest.binaries.at(-1)
+  if (binary === undefined || scenario.manifest.releases.at(-1) !== release.tag)
+    throw new Error(`${step}: the scenario does not name the release that wrote its home`)
+  return { scenario, older: { ...candidate, release, binary }, candidate, assertions }
+}
+
+/** RFC-744: what the two PostgreSQL steps share. */
+export interface PostgresqlReopenCase extends OlderProgramCase {
+  databaseUrl: string
 }
 
 /** The steps' case, or null where they do not apply (`postgresqlReopenApplies`). */
@@ -716,19 +790,21 @@ export function postgresqlReopenCase(input: {
   candidate: DaemonOptions
   assertions: string[]
 }): PostgresqlReopenCase | null {
-  const { variant, release, scenario, fixture, candidate, assertions } = input
+  const { variant, release, fixture } = input
   if (!postgresqlReopenApplies(variant, release)) return null
   if (!fixture) throw new Error('PostgreSQL reopen: the case has no database')
-  const binary = scenario.manifest.binaries.at(-1)
-  if (binary === undefined || scenario.manifest.releases.at(-1) !== release.tag)
-    throw new Error('PostgreSQL reopen: the scenario does not name the release that wrote its home')
-  return {
-    scenario,
-    databaseUrl: fixture.url,
-    older: { ...candidate, release, binary },
-    candidate,
-    assertions,
-  }
+  return { ...olderProgramCase('PostgreSQL reopen', input), databaseUrl: fixture.url }
+}
+
+/** RFC-745: the case of the SQLite step, or null where the case list says it does not apply (`CaseOptions.directOpen`). */
+export function directOpenCase(input: {
+  applies: boolean
+  release: ReleaseEntry
+  scenario: PreparedScenario
+  candidate: DaemonOptions
+  assertions: string[]
+}): OlderProgramCase | null {
+  return input.applies ? olderProgramCase('direct open', input) : null
 }
 
 /**
@@ -797,66 +873,145 @@ async function verifyPostgresqlHalfway(
   })
 }
 
+/** What a step on the upgraded database writes under its own names. */
+interface UpgradedDatabaseStep {
+  /** Prefix of its assertions. */
+  assertion: string
+  /** Middle part of its two log names. */
+  log: string
+  projections: { before: string; seen: string }
+  taskName: string
+}
+const POSTGRESQL_REOPEN: UpgradedDatabaseStep = {
+  assertion: 'postgresql-reopen',
+  log: 'reopen',
+  projections: {
+    before: 'release-upgrade-api-before-reopen.json',
+    seen: 'release-upgrade-api-reopened.json',
+  },
+  taskName: 'older-program-reopen-task',
+}
+const SQLITE_DIRECT_OPEN: UpgradedDatabaseStep = {
+  assertion: 'direct-open',
+  log: 'direct-open',
+  projections: {
+    before: 'release-upgrade-api-before-direct-open.json',
+    seen: 'release-upgrade-api-direct-open.json',
+  },
+  taskName: 'older-program-direct-open-task',
+}
+
 /**
- * RFC-744 design §3.2 steps 4 and 5, once the candidate has finished the upgrade and worked on it: the older binary
- * opens the upgraded database, misses nothing the candidate shows, and runs a task the candidate still has after it
- * takes over again. `running` is the candidate, still up; this stops it.
+ * RFC-744 design §3.2 steps 4 and 5 and RFC-745 design §4.2, once the candidate has finished the upgrade and worked on it:
+ * the older binary opens the upgraded database, misses nothing the candidate shows, and runs a task the candidate still
+ * has after it takes over again. `running` is the candidate, still up; this stops it, and no program runs afterwards.
  */
+async function reopenWithOlderBinary(
+  step: UpgradedDatabaseStep,
+  opened: OlderProgramCase,
+  running: ReleaseClient,
+  candidateTaskId: string,
+  own: {
+    /** Names the schema versions; called while no program runs. */
+    label: () => string | Promise<string>
+    /** What else the older binary must show of the candidate's work; records its own names. */
+    alsoVisible?: (client: ReleaseClient) => Promise<void>
+  },
+): Promise<void> {
+  const { scenario, older, candidate, assertions } = opened
+  const { release } = older
+  const { seeds } = scenario.manifest
+  // The seeded reviews and questions are answered by now, so the state before the upgrade is no longer the measure.
+  const answered = { requirePending: false }
+  const current = await captureProjections(running, seeds, release, answered)
+  writeJson(join(older.home, step.projections.before), current)
+  const cachedRepos = await running.list('/api/cached-repos')
+  await running.daemon.stop()
+  const label = await own.label()
+  const checked = <T>(name: string, check: () => T | Promise<T>) =>
+    recordCheck(assertions, name, check)
+  const olderTaskId = await withProgram(
+    { ...older, logName: `release-upgrade-${step.log}-older.log` },
+    async (client) => {
+      await checked(label, () => assertHealth(client, scenario))
+      await checked(`${step.assertion}-older-program:${release.tag}`, async () =>
+        assertOlderProgram(release, await openedProgram(client)),
+      )
+      await checked(`${step.assertion}-candidate-task-found`, () =>
+        client.waitForTask(candidateTaskId, 'done'),
+      )
+      await own.alsoVisible?.(client)
+      await checked(`${step.assertion}-projections-equal`, async () => {
+        const seen = await captureProjections(client, seeds, release, answered)
+        writeJson(join(older.home, step.projections.seen), seen)
+        const documented = applyDocumentedConversions(
+          seen.collections,
+          current.collections,
+          cachedRepos,
+        )
+        assertProjectionEqual(documented.collections, current.collections)
+      })
+      return checked(`${step.assertion}-task-done`, () =>
+        runNewTask(client, seeds, scenario.git, step.taskName),
+      )
+    },
+  )
+  await withProgram(
+    { ...candidate, logName: `release-upgrade-${step.log}-candidate.log` },
+    async (client) => {
+      await checked(`${step.assertion}-returned`, () => assertHealth(client, scenario))
+      await checked(`${step.assertion}-task-retained`, () =>
+        client.waitForTask(olderTaskId, 'done'),
+      )
+    },
+  )
+}
+
+/** RFC-744 design §3.2 steps 4 and 5. */
 async function verifyPostgresqlReopen(
   reopen: PostgresqlReopenCase,
   running: ReleaseClient,
   sourceVersion: number,
   candidateTaskId: string,
 ): Promise<void> {
-  await inStep('reopen', async () => {
-    const { scenario, databaseUrl } = reopen
-    const { seeds } = scenario.manifest
-    // The seeded reviews and questions are answered by now, so the state before the upgrade is no longer the measure.
-    const answered = { requirePending: false }
-    const current = await captureProjections(running, seeds, reopen.older.release, answered)
-    writeJson(join(reopen.older.home, 'release-upgrade-api-before-reopen.json'), current)
-    const cachedRepos = await running.list('/api/cached-repos')
-    await running.daemon.stop()
-    const upgradedVersion = await readPostgresqlSchemaVersion(databaseUrl)
-    const { release } = reopen.older
-    const checked = <T>(name: string, check: () => T | Promise<T>) =>
-      recordCheck(reopen.assertions, name, check)
-    const olderTaskId = await withProgram(
-      { ...reopen.older, logName: 'release-upgrade-reopen-older.log' },
-      async (client) => {
-        await checked(postgresqlReopenLabel(sourceVersion, upgradedVersion), () =>
-          assertHealth(client, scenario),
-        )
-        await checked(`postgresql-reopen-older-program:${release.tag}`, async () =>
-          assertOlderProgram(release, await openedProgram(client)),
-        )
-        await checked('postgresql-reopen-candidate-task-found', () =>
-          client.waitForTask(candidateTaskId, 'done'),
-        )
-        await checked('postgresql-reopen-projections-equal', async () => {
-          const seen = await captureProjections(client, seeds, release, answered)
-          writeJson(join(reopen.older.home, 'release-upgrade-api-reopened.json'), seen)
-          const documented = applyDocumentedConversions(
-            seen.collections,
-            current.collections,
-            cachedRepos,
-          )
-          assertProjectionEqual(documented.collections, current.collections)
-        })
-        return checked('postgresql-reopen-task-done', () =>
-          runNewTask(client, seeds, scenario.git, 'older-program-reopen-task'),
-        )
-      },
-    )
-    await withProgram(
-      { ...reopen.candidate, logName: 'release-upgrade-reopen-candidate.log' },
-      async (client) => {
-        await checked('postgresql-reopen-returned', () => assertHealth(client, scenario))
-        await checked('postgresql-reopen-task-retained', () =>
-          client.waitForTask(olderTaskId, 'done'),
-        )
-      },
-    )
+  await inStep('reopen', () =>
+    reopenWithOlderBinary(POSTGRESQL_REOPEN, reopen, running, candidateTaskId, {
+      label: async () =>
+        postgresqlReopenLabel(sourceVersion, await readPostgresqlSchemaVersion(reopen.databaseUrl)),
+    }),
+  )
+}
+
+/**
+ * RFC-745 design §4.2, on the upgraded SQLite home and with no copy restored. The candidate first creates an agent the
+ * older binary must show. Backups by the older binary are not tried: they are known to fail once a table was added
+ * (design §1.3).
+ */
+async function verifyDirectOpen(
+  directOpen: OlderProgramCase,
+  running: ReleaseClient,
+  candidateTaskId: string,
+): Promise<void> {
+  await inStep('direct open', async () => {
+    const { older, assertions } = directOpen
+    const { epoch2, tag } = older.release
+    if (epoch2 === null) throw new Error(`${tag} has no epoch-2 schema version`)
+    // The projections hold only seeded resources, so they cannot show that later ones survive.
+    const agent: Row = {
+      name: 'release-upgrade-direct-open',
+      description: 'Created by the candidate after the upgrade',
+      bodyMd: 'The older binary must still show this agent.',
+    }
+    const agentId = id(await running.create('/api/agents', agent))
+    await reopenWithOlderBinary(SQLITE_DIRECT_OPEN, directOpen, running, candidateTaskId, {
+      label: () => directOpenLabel(epoch2.version, readSqliteSchemaVersion(older.home)),
+      alsoVisible: (client) =>
+        recordCheck(assertions, 'direct-open-new-data-visible', async () => {
+          const seen = (await client.list('/api/agents')).find((row) => row.id === agentId)
+          if (!seen) throw new Error(`the agent the candidate created is missing: ${agentId}`)
+          assertProjectionEqual(agent, seen, '$.agent')
+        }),
+    })
   })
 }
 
@@ -959,6 +1114,14 @@ export async function verifyCase(options: CaseOptions): Promise<VerificationResu
       assertions: result.assertions,
     })
     const halfway = reopen && (await verifyPostgresqlHalfway(reopen, options.candidateHead))
+    // RFC-745: the older binary on the upgraded SQLite home, after `doctor`.
+    const directOpen = directOpenCase({
+      applies: options.directOpen,
+      release: options.release,
+      scenario,
+      candidate: driver,
+      assertions: result.assertions,
+    })
     if (options.variant === 'postgresql-restricted-role' && options.release.epoch1) {
       try {
         daemon = await start('release-upgrade-permission-refusal.log')
@@ -1033,6 +1196,9 @@ export async function verifyCase(options: CaseOptions): Promise<VerificationResu
     // Stops the candidate behind `daemon`; the stop below then has nothing left to do.
     if (reopen && halfway)
       await verifyPostgresqlReopen(reopen, restarted, halfway.sourceVersion, newTaskId)
+    // The restore below replaces the whole database, so both the step and the version it is judged by come before it.
+    if (directOpen) await verifyDirectOpen(directOpen, restarted, newTaskId)
+    const directOpenReached = directOpen && readSqliteSchemaVersion(result.home)
     // RFC-716 (design gate S5): the documented downgrade path with the real older binary — the release that last wrote
     // this home restores the pre-migration copy the candidate took before upgrading it (`restore <copy> --yes
     // --no-migrate`, research P9), starts healthy and serves exactly the state captured before the upgrade.
@@ -1074,16 +1240,16 @@ export async function verifyCase(options: CaseOptions): Promise<VerificationResu
       if (options.release.epoch2)
         result.assertions.push('epoch2-native-history-no-epoch-provisioning-needed')
     }
-    assertRecorded(
-      result.assertions,
-      requiredReopenAssertions(options.variant, options.release, {
+    assertRecorded(result.assertions, [
+      ...requiredReopenAssertions(options.variant, options.release, {
         source: options.release.epoch2?.version ?? null,
         candidateHead: options.candidateHead,
         // Only an epoch-2 source keeps its database; the conversion of an older one leaves it behind.
         reached:
           fixture && options.release.epoch2 ? await readPostgresqlSchemaVersion(fixture.url) : null,
       }),
-    )
+      ...requiredDirectOpenAssertions(options.variant, options.release, directOpenReached),
+    ])
     result.status = 'passed'
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
@@ -1116,7 +1282,10 @@ export async function verifyCase(options: CaseOptions): Promise<VerificationResu
  * it was given and is resolved here and nowhere else, so that no caller can compare the unresolved name with a commit.
  */
 export async function buildVerificationCases(
-  input: Omit<CaseOptions, 'release' | 'variant' | 'candidateHead' | 'chain' | 'signature'> & {
+  input: Omit<
+    CaseOptions,
+    'release' | 'variant' | 'candidateHead' | 'directOpen' | 'chain' | 'signature'
+  > & {
     releases: readonly ReleaseEntry[]
     variants: readonly ScenarioVariant[]
     candidateSource: {
@@ -1152,6 +1321,7 @@ export async function buildVerificationCases(
       release,
       variant,
       candidateHead,
+      directOpen: directOpenApplies(variant, release),
       chain:
         variant === 'chain' && intermediate && compareTags(intermediate.tag, release.tag) > 0
           ? [intermediate]

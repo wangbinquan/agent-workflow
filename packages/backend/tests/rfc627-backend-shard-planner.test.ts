@@ -73,6 +73,19 @@ describe('RFC-627 backend tiering and PostgreSQL coverage invariants', () => {
     expect([migrationSet.has(history), coreSet.has(history)]).toEqual([false, true])
   })
 
+  // RFC-745: the migration shards run only in full mode, while the file that holds the release gate's SQLite step has to run
+  // on every push, as RFC-744's does.
+  test('of the RFC-745 suites the one about the release gate runs in core, the others in migration', () => {
+    const suites = all.filter((file) => file.startsWith('packages/backend/tests/rfc745-'))
+    expect(suites.length).toBeGreaterThan(1)
+    expect(suites.filter((file) => coreSet.has(file))).toEqual([
+      'packages/backend/tests/rfc745-release-gate-direct-open.test.ts',
+    ])
+    expect(suites.filter((file) => !migrationSet.has(file))).toEqual([
+      'packages/backend/tests/rfc745-release-gate-direct-open.test.ts',
+    ])
+  })
+
   test('every non-architecture migration-PG helper suite belongs to migration and every pure-PG gated suite belongs to migration or test-backend-postgresql', () => {
     const migrationPgHelperPattern =
       /\b(?:describeQ3PhaseBoundar(?:y|ies)|describeV[123]Providers|describeV3CrossProvider|describeRfc398Postgresql)\b/

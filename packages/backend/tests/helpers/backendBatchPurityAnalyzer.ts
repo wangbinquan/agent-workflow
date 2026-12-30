@@ -111,6 +111,36 @@ export const HISTORY_ARTIFACTS_WRITER_SYMBOLS = new Set([
   'generatePostgresqlCatalogArtifacts',
 ])
 
+/** The files that export functions writing schema-history artifacts, with those functions (RFC-745 added two files). */
+const HISTORY_WRITERS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  [
+    'packages/backend/src/platform/persistence/schema/history/artifacts.ts',
+    HISTORY_ARTIFACTS_WRITER_SYMBOLS,
+  ],
+  [
+    'packages/backend/src/platform/persistence/schema/history/artifactFiles.ts',
+    new Set(['writeHistoryFiles']),
+  ],
+  ['scripts/lib/schemaHistoryBatch.ts', new Set(['appendSchemaHistoryBatch'])],
+])
+/**
+ * Whether `relPath` takes a history writer from `resolved`. The writer files use each other; what counts is who takes a
+ * writer from them, so a test that only reads or plans a history stays free of it.
+ */
+export function takesHistoryWriter(
+  relPath: string,
+  resolved: string | null,
+  isNamed: boolean,
+  names: readonly string[],
+): boolean {
+  const writers = resolved === null ? undefined : HISTORY_WRITERS.get(resolved)
+  return (
+    writers !== undefined &&
+    !HISTORY_WRITERS.has(relPath) &&
+    hasNonTypeOnlyImportOrExportMemberMatch(isNamed, names, writers)
+  )
+}
+
 export const HISTORY_CATALOG_DB_SYMBOLS = new Set([
   'compilePostgresqlHistoryCatalog',
   'readPostgresqlMajor',
@@ -119,6 +149,7 @@ export const HISTORY_CATALOG_DB_SYMBOLS = new Set([
 export const SHARED_BATCH_AUDITED_READONLY_LEAVES = new Set([
   'packages/backend/src/platform/logging/logger.ts',
   'packages/backend/src/platform/persistence/schema/history/artifacts.ts',
+  'packages/backend/src/platform/persistence/schema/history/artifactFiles.ts',
   'packages/backend/src/platform/persistence/schema/history/catalog.ts',
   'packages/backend/src/platform/persistence/sqliteWriteRetry.ts',
   'packages/backend/src/platform/persistence/postgresqlSerializationRetry.ts',
@@ -2712,14 +2743,7 @@ export function analyzeSharedBatchPurity(
     ) {
       violations.add('mutable-singleton:persistenceSchema-mutator')
     }
-    if (
-      imp.resolved === 'packages/backend/src/platform/persistence/schema/history/artifacts.ts' &&
-      hasNonTypeOnlyImportOrExportMemberMatch(
-        imp.isNamedImports,
-        imp.namedOrigNames,
-        HISTORY_ARTIFACTS_WRITER_SYMBOLS,
-      )
-    ) {
+    if (takesHistoryWriter(relPath, imp.resolved, imp.isNamedImports, imp.namedOrigNames)) {
       violations.add('fs-write-import:history-artifacts-writer')
     }
     if (
@@ -2759,14 +2783,7 @@ export function analyzeSharedBatchPurity(
     ) {
       violations.add('mutable-singleton:persistenceSchema-mutator')
     }
-    if (
-      exp.resolved === 'packages/backend/src/platform/persistence/schema/history/artifacts.ts' &&
-      hasNonTypeOnlyImportOrExportMemberMatch(
-        exp.isNamedExports,
-        exp.namedOrigNames,
-        HISTORY_ARTIFACTS_WRITER_SYMBOLS,
-      )
-    ) {
+    if (takesHistoryWriter(relPath, exp.resolved, exp.isNamedExports, exp.namedOrigNames)) {
       violations.add('fs-write-import:history-artifacts-writer')
     }
     if (
@@ -2948,14 +2965,7 @@ export function analyzeSqliteMigrationBatchPurity(
     ) {
       violations.add('mutable-singleton:persistenceSchema-mutator')
     }
-    if (
-      imp.resolved === 'packages/backend/src/platform/persistence/schema/history/artifacts.ts' &&
-      hasNonTypeOnlyImportOrExportMemberMatch(
-        imp.isNamedImports,
-        imp.namedOrigNames,
-        HISTORY_ARTIFACTS_WRITER_SYMBOLS,
-      )
-    ) {
+    if (takesHistoryWriter(relPath, imp.resolved, imp.isNamedImports, imp.namedOrigNames)) {
       violations.add('fs-write-import:history-artifacts-writer')
     }
     recordSpec(imp.spec, imp.resolved)
@@ -2983,14 +2993,7 @@ export function analyzeSqliteMigrationBatchPurity(
     ) {
       violations.add('mutable-singleton:persistenceSchema-mutator')
     }
-    if (
-      exp.resolved === 'packages/backend/src/platform/persistence/schema/history/artifacts.ts' &&
-      hasNonTypeOnlyImportOrExportMemberMatch(
-        exp.isNamedExports,
-        exp.namedOrigNames,
-        HISTORY_ARTIFACTS_WRITER_SYMBOLS,
-      )
-    ) {
+    if (takesHistoryWriter(relPath, exp.resolved, exp.isNamedExports, exp.namedOrigNames)) {
       violations.add('fs-write-import:history-artifacts-writer')
     }
     recordSpec(exp.spec, exp.resolved)

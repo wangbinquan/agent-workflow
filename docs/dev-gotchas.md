@@ -187,15 +187,36 @@ context 值级 DAG 与 `platform` 不 import `modules` 已由结构门锁死（`
 
 一次交付里连撞的十几处，都不是功能缺陷，是“守卫看的东西和你以为的不一样”。按动手的先后列：
 
-- **结构历史一次只能追加一张表。** `bun run scripts/schema-history.ts --append add-table <slug>` 只接受恰好一张新表；同一个 RFC 加两张，
-  就先把另一张从模块的 `schemaContribution.tables` 里临时拿掉，追加完一张再放回去追加第二张。四个 PostgreSQL 大版本的目录用
+- **库里仍是一个版本只记一处改动，多处改动交给命令去拆（RFC-745）。** 同一个 RFC 要加几张表、几列，就在声明里一次写完，跑
+  `bun run scripts/schema-history.ts --append-batch <名字前缀>`：它推出改动、排好次序、起好名字，每处写成一个版本，内容与逐处 `--append` 写出的相同。
+  先加 `--dry-run` 可以只看清单，不写文件。它只收四种“只增加”的改动：加表、加列、加非唯一索引、改表的归属。
+  - 批里混了不能拆的改动（改已有列、唯一索引、加外键……），整批拒绝，不写文件，报错逐处写明怎么办。要单独 `--append` 的那几处，先从声明里拿掉（连同依赖它们的），
+    用 `--append-batch` 把其余的出完，再一处一处放回来，各跑一次 `--append`。不要反过来先出它们：被拒绝的那一处可能用到同一批里的新表或新列；
+    而且 `--append` 一次只认一处，别的改动还在时报 `ambiguous-diff`。
+  - **写到一半被杀，怎样清理。** 再跑会报 `append-in-progress`：历史目录旁边的 `packages/backend/db/schema-history/.epoch2.append-staging` 还在，要么另一次运行没完，要么上一次被杀了；
+    `--append` 与 `--baseline` 也会这样拒绝。先确认没有别的运行，再跑 `--check`：通过，说明版本文件都已写好，只删这个临时目录；
+    不通过（`registry-head-mismatch` 或 `artifact-missing`），删掉 `git status` 里这次新出现的版本文件和临时目录，再重跑。
+  - **报 `history-changed`：这一次推导的时候，另一次运行写完了。** 它一个文件都没写，也没有残留，重跑就好。
+- **追加之后还要补的东西，命令不代做**（批量命令写完会列出来，带完整路径）。四个 PostgreSQL 大版本的目录用
   `--catalog --postgresql-url-env <变量名>` 逐个生成（已存在的会被复核）；生成出的 `*.contract.json` 要过 prettier（格式门覆盖
-  `packages/**/*.json`，摘要不受影响）。同一笔还要带：`tests/fixtures/release-upgrade/seeds/epoch2/NNNN.json`、`mapping-oracle.json`
-  的条目、两个备份用例里的 `activeTableCount`。每多一个 epoch-2 版本，`rfc401-epoch2-history-bridge` 的整链用例在 CI 上多约 0.4 秒
-  （13 个版本 2.8 秒，15 个版本 3.5 秒，上限 5 秒）。
+  `packages/**/*.json`，摘要不受影响）。同一笔还要带下面这些。没有写全路径的都在 `packages/backend/tests/` 下；名册指 `packages/backend/src/bootstrap/targetSchemaRoster.json`：
+  - 每一版：`fixtures/release-upgrade/seeds/epoch2/NNNN.json`。
+  - 加表：名册里一条，`fixtures/release-upgrade/mapping-oracle.json` 里一条（漏了它没有用例会红），`backup.test.ts` 与 `rfc349-postgresql-provider-backup.test.ts` 里的 `activeTableCount`。
+  - 加列、加索引、改归属：在 `rfc401-epoch2-history-bridge.test.ts` 的第一条用例里登记那处改动。
+  - 给名册里 `sources` 不空的表（epoch 1 就有数据的）加列：在转换旧行的那条规则里写上新列的值；不写会怎样、写在哪里，见“RFC-374：NodeRun 的 seq、种子夹具与 V8 加列”一节里“加列的表如果也由……”那一段。
+    同一个值再写进映射预言：`fixtures/release-upgrade/mapping-oracle.json` 里这张表的一条 projection，加上 `helpers/releaseUpgrade/projections.ts` 里对它的核对，例子是 `memories`（漏了这两样没有用例会红）。
+    表在 `fixtures/rfc395-column-destinations.json` 的 `targetColumns` 里的，那里也要写上。
+  - 给名册标成 `"definition": "reused"` 的表加列或加索引：改标 `target`，把这张表原来的每一列写进 `packages/backend/src/bootstrap/targetColumnDestinations.json`，
+    改 `rfc395-v2-generic-copy.test.ts` 里 `reused` 的表数，再在 `architecture/rfc395-v1-frozen-source.test.ts` 里定下它的处置（那里只认 `reused` 的表是 `preserved`）。
+  - 改归属：名册里这张表的 `owner`，`design/RFC-395-database-target-schema-rebuild/table-mapping.md` 里有这张表的也改；名册标成 `reused` 的，还有 `rfc395-r1-target-contract.test.ts` 的 `ownerCorrections`。
+
+  每多一个 epoch-2 版本，`rfc401-epoch2-history-bridge` 的整链用例在 CI 上多约 0.4 秒（13 个版本 2.8 秒，15 个版本 3.5 秒，上限 5 秒）。
 - **不是“只增加”的版本，会让旧程序打不开升级过的库。** “只增加”指加表、加列、加非唯一索引、改表的归属；加唯一索引、改已有列、改检查约束、加外键、退役表、
-  改安装数据、做数据变换都不是。引入这样的版本，推送后的 CI 会红（`rfc744-history-with-major.test.ts`），发布门与夜跑也会红。先在那份 RFC 的能力影响清单里
-  写明“从哪个版本起不能直接换回”，经用户确认，再把用例、发布门（`scripts/release-upgrade/verify.ts`）和手册（`docs/release-upgrade-rollback.md` §3f）一起改（RFC-744）。
+  改安装数据、做数据变换都不是。引入这样的版本，推送后的 CI 会红（`rfc744-history-with-major.test.ts` 与 `rfc745-direct-open-successors.test.ts`），发布门与夜跑也会红，
+  SQLite 与 PostgreSQL 都是。先在那份 RFC 的能力影响清单里写明“从哪个版本起不能直接换回”，经用户确认，再把用例、发布门（`scripts/release-upgrade/verify.ts`）和手册
+  （`docs/release-upgrade-rollback.md` §3f、`docs/disaster-recovery.md` §1.3）一起改（RFC-744、RFC-745）。
+- **新表的外键要写明父行删除时怎么办：`onDelete: 'cascade'`，或 `'set null'` 且那几列都可空。** 缺省是 `no action`：换回去的旧程序不认识新表，新表里有子行时它删不掉那条父行，
+  启动检查与发布门都看不出来，只有 `rfc745-direct-open-successors.test.ts` 会红（RFC-745）。
 - **枚举列别再手写一份 CHECK。** `c.enum(...)` 已经生成取值约束；旁边再写同义的 `checks: [...]`，表上就有两条一样的约束。同模块旧表上的
   显式 CHECK 是历史转换留下的，不是范式。
 - **模块根的 `composition.ts` 不转出表结构**（RFC-733；`rfc395-explicit-schema-contributions` 拒绝）：新表从 `composition/schema.ts` 导出，由
@@ -3796,7 +3817,7 @@ run」单独记即可。
 RFC-395 activation 后，`bootstrap/persistenceSchema.ts` 汇集唯一 live schema contribution，运行库的逻辑合同从该 registry 派生；两 provider 的 DDL 来自 `schema/{sqlitePlan,postgresqlPlan}.ts`，`db/schema.ts` 兼容出口已删除。以下事故描述的是 epoch 1。
 迁移 SQL 里手写、没同步进 drizzle 声明的东西——部分唯一索引、CHECK、触发器——PG 上一律不存在：`webhook_deliveries` 的
 `idx_webhook_deliveries_dedupe` / `idx_webhook_deliveries_mr_fact` 只在迁移 0157 里，PG 上同 uuid 重投不撞唯一键，去重分支
-永远走不到（RFC-359 W4-D2 双引擎用例抓到）。规矩：**迁移里加索引 / 约束，必须同时更新 owner 的 `infrastructure/persistence/schema.ts` contribution**。用 `defineContribution(owner).table(...)` 声明表，索引用 `index(name, [columnName], { unique: true, where: expression })`，外键用 `foreignKey(...)`，CHECK 放入 `checks`；epoch-1 表达式用 `raw(sqliteText, postgresqlText)` 保留既有拼写，目标贡献采用类型化表达式 AST，epoch-2 变更完成后，在仓库根运行 `bun run scripts/schema-history.ts --append <edgeKind> <slug> --postgresql-url-env <变量名>`，生成两侧 history 与对应 PostgreSQL major 的 catalog。`--check` 将最后一份 artifact 与唯一 live registry 比较；epoch-1 历史材料保持冻结。
+永远走不到（RFC-359 W4-D2 双引擎用例抓到）。规矩：**迁移里加索引 / 约束，必须同时更新 owner 的 `infrastructure/persistence/schema.ts` contribution**。用 `defineContribution(owner).table(...)` 声明表，索引用 `index(name, [columnName], { unique: true, where: expression })`，外键用 `foreignKey(...)`，CHECK 放入 `checks`；epoch-1 表达式用 `raw(sqliteText, postgresqlText)` 保留既有拼写，目标贡献采用类型化表达式 AST，epoch-2 变更完成后，在仓库根运行 `bun run scripts/schema-history.ts --append <edgeKind> <slug> --postgresql-url-env <变量名>`，生成两侧 history 与对应 PostgreSQL major 的 catalog；一次有多处“只增加”的改动时用 `--append-batch <名字前缀>`，由它拆成多个版本（RFC-745）。`--check` 将最后一份 artifact 与唯一 live registry 比较；epoch-1 历史材料保持冻结。
 
 ## prettier 只认仓库根的配置：在 `packages/backend` 下跑出来的排版会被 CI 的 format 门打回（2026-09-05 实撞）
 
@@ -5196,7 +5217,7 @@ git show HEAD:architecture/ledger-baselines.json | grep -c '"allowGrowth"'   # �
 
 `seq` 是同事务铸造分配的顺序。RFC-395 D4（2026-10-29）之后，epoch-2 的每一行都有 seq，共享的 `compareNodeRunMintOrder` 只比 seq：seq 相等就算相等，不再按 id 回退，也没有 NULL 在前的规则（旧规则只留在 `migration/oracle/legacyOrder.ts`，供转换器复刻 epoch-1）。所以夹具要给每行不同的 seq，不能全写 `seq: 0` 再靠 ULID 区分新旧；前端用例可用 `packages/frontend/tests/node-run-seq.helpers.ts` 的 `seqFromId` 按 id 的字典序生成。测试需要代表较新一代时，应经 mint 工厂铸造；直接 `insert(nodeRuns)` 的夹具用 `tests/helpers/rfc374Fixtures.ts` 的 `allocateNodeRunSeq` 从 identity 表取号（与 mint 同源；手写的 `seq` 数值可能高于分配表，启动追平会以 `node-run-seq-allocator-behind` 拒绝启动），不要依靠更大的 ULID。SQL 升序写 `engineOf(db).ascNullsFirst(nodeRuns.seq), asc(nodeRuns.id)`；降序写 `engineOf(db).descNullsLast(nodeRuns.seq), desc(nodeRuns.id)`。已有的 `retryIndex` / `startedAt` 主排序键保留，seq 替换原 id 平局位置。
 
-epoch-2 给已有表加列时，在 owner contribution 中追加可空列或字面量默认值，再用 `bun run scripts/schema-history.ts --append add-column <slug> --postgresql-url-env <变量名>` 生成不可变 history。追加之后，还要对预检承认的每个 PostgreSQL 大版本（`SUPPORTED_POSTGRESQL_MAJORS`，目前 15～18）各跑一次 `bun run scripts/schema-history.ts --catalog --postgresql-url-env <变量名>`，生成该版本的 catalog（每个版本起一个 tmpfs 的 `postgres:<major>` 容器即可；`postgres:18` 镜像的数据目录改成了 `/var/lib/postgresql`，tmpfs 要挂在这一层而不是 `/var/lib/postgresql/data`，否则容器启动即退出、生成器只报 `ERR_POSTGRES_CONNECTION_REFUSED`，2026-11-02 实撞）。漏掉任何一个版本，`packages/backend/tests/rfc395-a3-embedded-history.test.ts` 会变红；否则那个版本的目标库会在数据搬完后才被拒（2026-10-29 实撞：只生成了 17，Ubuntu 24.04 自带的 16 在最后一步失败）。边编译器拒绝歧义变更、PostgreSQL 列重排及不满足严格 expand-only 条件的旧 binary 准入。冻结 epoch-1 迁移测试使用 frozen 表集；历史迁移不可改写。
+epoch-2 给已有表加列时，在 owner contribution 中追加可空列或字面量默认值，在转换 epoch-1 旧行的规则里写上它的值（要补的全部东西见“新增持久化表与新增页面时会碰到的守卫”那一节），再用 `bun run scripts/schema-history.ts --append add-column <slug> --postgresql-url-env <变量名>` 生成不可变 history；一次加几列、或同时还加表加索引时，改用 `--append-batch <名字前缀>`，每处仍是一个版本（RFC-745）。追加之后，还要对预检承认的每个 PostgreSQL 大版本（`SUPPORTED_POSTGRESQL_MAJORS`，目前 15～18）各跑一次 `bun run scripts/schema-history.ts --catalog --postgresql-url-env <变量名>`，生成该版本的 catalog（每个版本起一个 tmpfs 的 `postgres:<major>` 容器即可；`postgres:18` 镜像的数据目录改成了 `/var/lib/postgresql`，tmpfs 要挂在这一层而不是 `/var/lib/postgresql/data`，否则容器启动即退出、生成器只报 `ERR_POSTGRES_CONNECTION_REFUSED`，2026-11-02 实撞）。漏掉任何一个版本，`packages/backend/tests/rfc395-a3-embedded-history.test.ts` 会变红；否则那个版本的目标库会在数据搬完后才被拒（2026-10-29 实撞：只生成了 17，Ubuntu 24.04 自带的 16 在最后一步失败）。边编译器拒绝歧义变更、PostgreSQL 列重排及不满足严格 expand-only 条件的旧 binary 准入。冻结 epoch-1 迁移测试使用 frozen 表集；历史迁移不可改写。
 
 加列的表如果也由 v0.19.2 及更早的库整库转换来填，转换规则里同样要写出这一列；没有来源就写 `null`，写法见 `packages/backend/src/platform/persistence/migration/conversion/alignment/memories.ts` 与 `modules/task-execution/infrastructure/migration/task/alignment.ts`。转换要求目标表的每一列都有值，少一列的行会被逐条搁到一边：升级报告成功，那张表却是空的（RFC-746 设计时跑过：三条已批准的记忆，升级后 0 条）。加列时一并给那张表的每一种行补转换用例，写法见 `packages/backend/tests/rfc746-memory-reference-upgrade.test.ts`。
 
@@ -5205,7 +5226,7 @@ epoch-2 给已有表加列时，在 owner contribution 中追加可空列或字�
 ## 改表的 owner 也要出 epoch-2 schema history 版本，而且一表一个（RFC-656，2026-12-05）
 
 - epoch-2 的 history 合同记录每张表的 owner，改 owner 就是一个新版本（`owner-metadata` 边，物理语句为空），按 RFC-398 配种子（`rows: []`、`content: []`、
-  `historyExpectations` 取该表在 0000 种子里的行），映射预言按表、与 owner 无关，不用改。
+  `historyExpectations` 取该表在 0000 种子里的行），映射预言按表、与 owner 无关，不用改；名册与映射文档里的 owner、`rfc401` 用例里的登记要改，清单见“新增持久化表与新增页面时会碰到的守卫”那一节。几张表一起改 owner 时，声明一次改完，用 `--append-batch <名字前缀>` 拆成一表一个（RFC-745）。
 - `deriveSchemaEdge` 每个版本只认一张变化的表；已发布的二进制接纳升级库时会逐个重新推导新版本的边，所以多表 owner 变化必须拆成多个版本，不能合成一条边。
 - 注册表按模块贡献顺序列表：把定义搬到新 owner 的模块，这张表的语句会在 head 里换位置。编译器对 owner 边只要求“这张表自己的语句不变、其余语句次序不变”。
 - PostgreSQL 逻辑恢复的行桥（`foldEpoch2RowEdge`）要能折过 owner 边，否则升级后旧备份全被拒；新增别的边种类时同理，要自带行桥规则（RFC-401 桥用例锁着）。
@@ -8440,7 +8461,7 @@ replace 掉、不会再出现，只能挂满 30s 超时。满载 runner 更容�
 
 **规矩**：
 
-- **epoch-2 的完整实现和测试编写完成后生成 schema history**：在仓库根运行 `bun run scripts/schema-history.ts --append <edgeKind> <slug> --postgresql-url-env <变量名>`，随后 `--check` 对齐 artifact 和 registry。
+- **epoch-2 的完整实现和测试编写完成后生成 schema history**：在仓库根运行 `bun run scripts/schema-history.ts --append <edgeKind> <slug> --postgresql-url-env <变量名>`（多处“只增加”的改动用 `--append-batch <名字前缀>`，RFC-745），随后 `--check` 对齐 artifact 和 registry。
 - 下述旧 PG 漂移错误只适用于冻结的 epoch-1 converter 输入；历史报告工具已移至 `migration/legacy/scripts/`。
 - 看到 `postgresql-migration-history-drift` 时**先怀疑基线没同步**，不要去改测试、更不要绕过校验
   （`postgresqlMigrator.ts` 里显式传 `plan` 能跳过这道校验——那是给别的用途的分支，拿它来消红
@@ -8682,7 +8703,7 @@ PostgreSQL 文档说「用 `CASE` 而不是 `AND`/`OR` 来控制求值顺序」�
 
 ## epoch-2 schema-history 命令与冻结的 epoch-1 工具
 
-在仓库根运行 `bun run scripts/schema-history.ts --check`；默认使用唯一 live registry，`--registry <module> [--export <symbol>]` 保留给显式 registry 工具。追加变更使用 `--append <edgeKind> <slug>`，PG catalog 生成使用 `--postgresql-url-env <变量名>`。首次 baseline 只用一次 `--baseline <slug>`。
+在仓库根运行 `bun run scripts/schema-history.ts --check`；默认使用唯一 live registry，`--registry <module> [--export <symbol>]` 保留给显式 registry 工具。追加一处变更使用 `--append <edgeKind> <slug>`；多处“只增加”的变更一次写完，用 `--append-batch <名字前缀> [--dry-run]` 拆成多个版本（RFC-745）。PG catalog 生成使用 `--postgresql-url-env <变量名>`。首次 baseline 只用一次 `--baseline <slug>`。
 
 PostgreSQL 当前随 artifact 支持 15～18，每个版本四份目录；新增 major 时只需将 URL 指向该 major 并运行 `bun run scripts/schema-history.ts --catalog --postgresql-url-env <变量名>`。生成器创建并删除独立 scratch database，文件名携带 major，支持列表由完整 artifact 集合派生。
 

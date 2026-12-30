@@ -1,6 +1,6 @@
 import { postgresqlHistorySession } from '@/platform/persistence/postgresql/historySession'
 // RFC-395 II-b R2: real R1 registry edges, direct head installs and generated PostgreSQL artifacts close review gaps.
-import { expect, test, afterEach } from 'bun:test'
+import { describe, expect, test, afterEach } from 'bun:test'
 import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -41,6 +41,7 @@ import { compileSqlitePlan } from '@/platform/persistence/schema/sqlitePlan'
 import { compilePostgresqlPlan } from '@/platform/persistence/schema/postgresqlPlan'
 import { rebindSqliteTableReferences } from '@/platform/persistence/schema/sqliteReferences'
 import { r2Registry, itemTable, parentTable } from './helpers/rfc395R2Schema'
+import { deriveSchemaBatch, splitSchemaBatch } from '../../../scripts/lib/schemaHistoryBatch'
 
 // Real target history replay and catalog compilation take about 12 s per CI-scaled case; allow 40 s.
 ensureMinDefaultTimeout(40_000)
@@ -339,6 +340,101 @@ describeEachProvider('RFC-395 II-b R2 real registry and install', (harness) => {
       })
       await h.apply(retired)
       expect((await h.admit(retired)).contract.digest).toBe(retired.contract.digest)
+    })
+
+    // RFC-745 group 4: the versions `--append-batch` splits a declaration into, executed. `h.admit` compares the whole
+    // physical catalog with the one the version's own from-scratch install gives.
+    describe('RFC-745 a batch of the four extend-only kinds', () => {
+      const moving = defineContribution('memory').table({
+        id: 'r2_moving',
+        schemaSymbol: 'r2Moving',
+        retention: retention.business,
+        columns: { id: column.id('id', { primary: true }), name: column.text('name') },
+      })
+      const added = defineContribution('system-operations').table({
+        id: 'r2_batch_links',
+        schemaSymbol: 'r2BatchLinks',
+        retention: retention.business,
+        columns: { id: column.id('id', { primary: true }), itemId: column.id('item_id') },
+        foreignKeys: [
+          foreignKey('r2_batch_links_item', ['item_id'], 'r2_items', ['id'], {
+            onDelete: 'cascade',
+          }),
+        ],
+      })
+      const batch = () => {
+        const baseline = createHistoryVersion({
+          registry: r2Registry([parentTable, itemTable, moving]),
+          slug: 'baseline',
+        })
+        const registry = r2Registry([
+          parentTable,
+          {
+            ...itemTable,
+            columns: { ...itemTable.columns, note: column.text('note', { default: 'new' }) },
+            indexes: [...itemTable.indexes, index('r2_items_note', ['note'])],
+          },
+          added,
+          { ...moving, owner: 'system-operations' },
+        ])
+        const versions = splitSchemaBatch(
+          registry,
+          baseline,
+          deriveSchemaBatch(registry, baseline, 'batch'),
+        )
+        expect(versions.map((version) => version.contract.edge!.kind)).toEqual([
+          'add-table',
+          'add-column',
+          'add-index',
+          'owner-metadata',
+        ])
+        return { baseline, versions, head: versions.at(-1)! }
+      }
+      const prepare = async (baseline: ReturnType<typeof batch>['baseline']) => {
+        await h.apply(baseline)
+        await h.native.execute(
+          `INSERT INTO ${h.table('r2_items')} (id, amount, label) VALUES ('kept', 3, 'Kept')`,
+        )
+        await h.native.execute(
+          `INSERT INTO ${h.table('r2_moving')} (id, name) VALUES ('kept', 'Kept')`,
+        )
+      }
+      const expectWholeBatch = async ({ baseline, head }: ReturnType<typeof batch>) => {
+        expect((await h.admit(head)).contract.digest).toBe(head.contract.digest)
+        // The program that stopped before the batch admits the whole of it too.
+        expect((await h.admit(baseline)).contract.digest).toBe(head.contract.digest)
+        expect(
+          await h.native.execute(`SELECT id, label, note FROM ${h.table('r2_items')}`),
+        ).toEqual([{ id: 'kept', label: 'Kept', note: 'new' }])
+        expect(await h.native.execute(`SELECT id, name FROM ${h.table('r2_moving')}`)).toEqual([
+          { id: 'kept', name: 'Kept' },
+        ])
+      }
+
+      test('applied one after another they give the physical schema of a fresh install and keep the rows', async () => {
+        const split = batch()
+        await prepare(split.baseline)
+        for (const version of split.versions) {
+          expect(await h.apply(version)).toBe(true)
+          expect((await h.admit(version)).contract.digest).toBe(version.contract.digest)
+        }
+        await expectWholeBatch(split)
+      })
+
+      test('stopped after the second version and continued later, the result is the same', async () => {
+        const split = batch()
+        await prepare(split.baseline)
+        for (const version of split.versions.slice(0, 2)) await h.apply(version)
+        expect((await h.admit(split.baseline)).contract.digest).toBe(
+          split.versions[1]!.contract.digest,
+        )
+        // A later start goes through the whole history again: recorded versions are left alone.
+        const applied: boolean[] = []
+        for (const version of [split.baseline, ...split.versions])
+          applied.push(await h.apply(version))
+        expect(applied).toEqual([false, false, false, true, true])
+        await expectWholeBatch(split)
+      })
     })
 
     test('head install executes only the head plan and current seeds in the history transaction', async () => {
