@@ -11,7 +11,7 @@ import { liveSqlitePath } from './storage'
 //   * REPO-02 「改 URL 重试」是失败行**唯一**的自助出口。没有它，用户只能关掉弹窗、
 //     把剩下的 URL 重新拼一遍再导一次；已经成功的那些还会被重复走一遍缓存命中。
 //   * REPO-03 进度是 `/ws/repo-imports/{batchId}` 推的，前端**不轮询**（BatchImportDialog
-//     只在重开批次时读一次快照）。推送断了，界面就永远停在「Queued」：克隆其实早就
+//     只在打开批次时与每次接上推送连接时各读一次快照）。推送断了，界面就永远停在「Queued」：克隆其实早就
 //     跑完了，用户却在等一个永远不来的完成，最后关掉弹窗以为导入挂了。
 //   * REPO-08 主表的每一列都是决策依据：脱敏 URL 决定「这是哪个仓」，本地路径决定
 //     「盘上是哪一份」，抓取时间决定「敢不敢直接拿它开任务」，引用数决定「能不能删」，
@@ -37,7 +37,8 @@ import { liveSqlitePath } from './storage'
 //     epoch 0 → 「Never synced」，不渲染成「56 年前」；
 //     canExecute / canDelete 决定行内按钮，两者皆无渲染 em dash
 //   packages/frontend/src/components/repos/BatchImportDialog.tsx
-//     重开批次时**只读一次**快照；WS row.update / batch.completed 应用到界面；
+//     打开批次时读一次快照，每次接上推送连接再读一次（断线期间说过的，服务端不会再说）；
+//     WS row.update / batch.completed 应用到界面；
 //     订阅路径来自 WS_PATHS.repoImport；改 URL 重试：空串 = 原 URL 重试
 //   packages/frontend/src/components/VirtualList.tsx  aria-setsize = 已加载总数
 //   packages/backend/src/modules/source-control/inbound/http/cachedRepoRoutes.ts
@@ -549,9 +550,9 @@ test('REPO-03 导入进度由 /ws/repo-imports 推上来，界面不靠轮询也
     socket.on('framereceived', (frame) => frames.push(String(frame.payload)))
   })
 
-  // 快照读取是 REPO-03 的对照面：前端只在「重开一个已有批次」时读一次
-  // （BatchImportDialog.tsx），此后完全靠 WS。把它数出来，才能排除
-  // 「其实是轮询轮出来的」这个解释。
+  // 快照读取是 REPO-03 的对照面：前端在打开一个批次时读一次，每次接上推送连接时再读一次
+  // （BatchImportDialog.tsx，断线期间做完的行服务端不会再推），此外完全靠 WS。把它数出来，
+  // 才能排除「其实是轮询轮出来的」这个解释。
   const snapshotReads: string[] = []
   page.on('request', (request) => {
     const pathname = new URL(request.url()).pathname
@@ -599,14 +600,14 @@ test('REPO-03 导入进度由 /ws/repo-imports 推上来，界面不靠轮询也
     '整批完成没有推送 ⇒ 弹窗永远给不出「Import more」，用户只能靠关掉重开来确认结束',
   ).toBe(true)
 
-  // 决定性的一步：整个过程中快照接口**只被读过一次**（重开批次那一次）。既然状态
+  // 决定性的一步：快照接口读过的次数都有出处——打开批次一次，每条推送连接一次。既然状态
   // 后来还变了，那它只能是推上来的——排除掉「其实是轮询」这个解释。
   expect(
     snapshotReads.length,
-    `进度快照被读了 ${snapshotReads.length} 次（${snapshotReads.join(
+    `推送连接有 ${socketUrls.length} 条，进度快照却被读了 ${snapshotReads.length} 次（${snapshotReads.join(
       ', ',
     )}）⇒ 界面在轮询兜底，一旦 WS 真的断了也看不出来，这条推送契约就失去了守卫`,
-  ).toBe(1)
+  ).toBeLessThanOrEqual(1 + socketUrls.length)
 })
 
 // ===========================================================================

@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { initGitRepo, repoRemoteUrl } from './command'
+import { pageWasClosed } from './helpers/closedPage'
 import { scheduledOperationsFixture } from './operations-surface-fixtures'
 import { expect, sharedBasicTest as test, type DaemonHandle } from './shared-basic-fixture'
 
@@ -66,7 +67,7 @@ async function primePage(
         const config = (await response.json()) as Record<string, unknown>
         await route.fulfill({ response, json: { ...config, language } })
       } catch (error) {
-        if (!/Target page, context or browser has been closed/.test(String(error))) throw error
+        if (!pageWasClosed(error)) throw error
       }
     })
   }
