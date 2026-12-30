@@ -22,7 +22,7 @@ import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresq
 import { postgresqlHistorySession } from '@/platform/persistence/postgresql/historySession'
 import { sqliteHistorySession } from '@/platform/persistence/sqlite/historySession'
 import {
-  applyHistoryVersion,
+  applyHistoryVersions,
   installHistoryHead,
   readSchemaHistoryRows,
 } from '@/platform/persistence/schema/history/apply'
@@ -312,13 +312,13 @@ function indexInput(db: PersistenceDb) {
 }
 
 /**
- * The time limit of one upgrade from version 2 or 3 to the head. Nearly all of the time is `applyHistoryVersion`: before each
- * version it reads back every version recorded so far (about 2 MB each) and checks its digests. From version 2 to version 30
- * that is 406 recorded versions; when this case was written the head was version 12 and it was 55. Passing runs in the CI
- * logs of December 2026 took 13.3 to 57.8 s; on PostgreSQL three were cut off at the old limit of 60 s (61.4 s in run
- * 49859283147, 62.6 s in run 51524647220, 60.3 s in run 51803435651), so nobody knows how long those would have taken. The
- * upgrade has to reach the head, so no version is left out. 180 s is about three times the slowest passing run; the cost
- * grows with the square of the number of versions, so it will not last for ever.
+ * The time limit of one upgrade from version 2 or 3 to the head; it has to reach the head, so no version is left out. It was
+ * set when every applied version still read back and verified all versions recorded before it (about 2 MB each): 406 from
+ * version 2 to version 30, most of the time. Passing runs in the CI logs of December 2026 took 13.3 to 57.8 s, and on
+ * PostgreSQL three were cut off at the limit before this one, 60 s (runs 49859283147, 51524647220 and 51803435651); 180 s is
+ * about three times the slowest passing run. An upgrade now verifies each recorded version once, 28 on the same way
+ * (`upgrade-verifies-history-once`), and the case grows with the number of versions, not with its square. The limit can come
+ * down when some CI runs have shown what it takes now.
  */
 const UPGRADE_TO_HEAD_LIMIT_MS = 180_000
 
@@ -349,12 +349,13 @@ describeR2Providers(
           ),
         })
         const originals = await originalFacts(h)
-        const session = historySession(h)
-        for (const version of versions.filter((entry) => entry.contract.version > initialVersion)) {
-          expect(
-            await applyHistoryVersion(session, { version, metaTables: EPOCH2_META_TABLES }),
-          ).toBeTrue()
-        }
+        // The whole list at once, as every start hands it over.
+        expect(
+          await applyHistoryVersions(historySession(h), {
+            versions: versions.filter((entry) => entry.contract.version > initialVersion),
+            metaTables: EPOCH2_META_TABLES,
+          }),
+        ).toBeTrue()
         expect((await readSchemaHistoryRows(h.native)).map((row) => row.version)).toEqual(
           versions
             .filter((version) => version.contract.version >= initialVersion)

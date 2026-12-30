@@ -4,7 +4,7 @@ import { persistenceSchemaBinding } from '../../packages/backend/src/bootstrap/p
 import { Database } from 'bun:sqlite'
 import { join } from 'node:path'
 import { createRestoreSuccessor } from '../../packages/backend/tests/helpers/rfc395V3/successor'
-import { applyHistoryVersion } from '../../packages/backend/src/platform/persistence/schema/history/apply'
+import { applyHistoryVersions } from '../../packages/backend/src/platform/persistence/schema/history/apply'
 import { sqliteHistorySession } from '../../packages/backend/src/platform/persistence/sqlite/historySession'
 import type { HistoryVersion } from '../../packages/backend/src/platform/persistence/schema/history/types'
 
@@ -17,8 +17,8 @@ try {
     .get() as { artifact_json: string }
   const previous = JSON.parse(row.artifact_json) as HistoryVersion
   const successor = createRestoreSuccessor(previous, 'ops019_future_probe', 'ops019-future')
-  await applyHistoryVersion(sqliteHistorySession(db), {
-    version: successor,
+  await applyHistoryVersions(sqliteHistorySession(db), {
+    versions: [successor],
     metaTables: persistenceSchemaBinding.history.metaTables,
   })
   db.exec('PRAGMA wal_checkpoint(TRUNCATE)')

@@ -13,7 +13,7 @@ import {
   verifyPostgresqlCatalogArtifact,
   type PostgresqlCatalogArtifact,
 } from '@/platform/persistence/schema/history/catalog'
-import { applyHistoryVersion } from '@/platform/persistence/schema/history/apply'
+import { applyHistoryVersions } from '@/platform/persistence/schema/history/apply'
 import { withOpSourceCatalogBuildLock } from '@/platform/persistence/migration/freeze/sourceManifest'
 import type {
   PostgresqlDatabaseRuntime,
@@ -122,8 +122,8 @@ export async function appendHostedSuccessor(runtime: PostgresqlDatabaseRuntime, 
   }
 
   const complete = { ...version, postgresqlCatalog }
-  await applyHistoryVersion(postgresqlHistorySession(runtime.providerPool()), {
-    version: complete,
+  await applyHistoryVersions(postgresqlHistorySession(runtime.providerPool()), {
+    versions: [complete],
     metaTables: EPOCH2_META_TABLES,
   })
   await runtime

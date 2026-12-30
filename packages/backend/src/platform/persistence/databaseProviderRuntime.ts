@@ -60,7 +60,7 @@ import type { GenerationPointerV2 } from './generationPointerDocument'
 import { runtimeHistoryAdmission, type SchemaHistoryRuntime } from './schema/history/runtime'
 import {
   installHistoryHead,
-  applyHistoryVersion,
+  applyHistoryVersions,
   readInstalledSchemaVersion,
   readSchemaHistoryRows,
 } from './schema/history/apply'
@@ -645,11 +645,10 @@ export async function prepareEpoch2DatabaseProviderRuntime(
       if (pending.length) {
         const database = new Database(path)
         try {
-          for (const version of pending)
-            await applyHistoryVersion(sqliteHistorySession(database), {
-              version,
-              metaTables: binding.metaTables,
-            })
+          await applyHistoryVersions(sqliteHistorySession(database), {
+            versions: pending,
+            metaTables: binding.metaTables,
+          })
         } finally {
           database.close()
         }
@@ -796,11 +795,13 @@ async function preparePostgresqlEpoch2(
       // Applying reserves its own connection, and the pool may hold only one.
       connection.release()
     }
-    for (const version of pending) {
+    // The daemon holds the upgrade lock while it runs: asked for with nothing to apply, it would refuse `user`, `backup` and
+    // the other commands an up-to-date database.
+    if (pending.length) {
       await requireUpgradeLock?.()
       applied =
-        (await applyHistoryVersion(postgresqlHistorySession(pool), {
-          version,
+        (await applyHistoryVersions(postgresqlHistorySession(pool), {
+          versions: pending,
           metaTables: binding.metaTables,
         })) || applied
     }

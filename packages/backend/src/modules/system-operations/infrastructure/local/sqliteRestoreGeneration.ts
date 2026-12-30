@@ -40,7 +40,7 @@ import {
   writeGenerationPointerV2,
 } from '@/platform/persistence/generationPointerV2'
 import type { LogicalSchemaContract } from '@/platform/persistence/schemaContract'
-import { applyHistoryVersion } from '@/platform/persistence/schema/history/apply'
+import { applyHistoryVersions } from '@/platform/persistence/schema/history/apply'
 import type { SchemaHistoryRuntime } from '@/platform/persistence/schema/history/runtime'
 import type { RuntimeSchemaBinding } from '@/platform/persistence/schema/tables'
 import { sqliteHistorySession } from '@/platform/persistence/sqlite/historySession'
@@ -271,12 +271,12 @@ export function createSqliteRestoreGeneration(input: {
       const native = new Database(building)
       try {
         if (facts.direction === 'forward')
-          for (const version of input.schemaHistory.history?.() ?? [])
-            if (version.contract.version > facts.backupVersion)
-              await applyHistoryVersion(sqliteHistorySession(native), {
-                version,
-                metaTables: input.schemaHistory.metaTables,
-              })
+          await applyHistoryVersions(sqliteHistorySession(native), {
+            versions: (input.schemaHistory.history?.() ?? []).filter(
+              (version) => version.contract.version > facts.backupVersion,
+            ),
+            metaTables: input.schemaHistory.metaTables,
+          })
         const head = input.schemaHistory.head()
         atomicScratch(native, () => {
           const active = native

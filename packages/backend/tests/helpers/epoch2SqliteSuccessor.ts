@@ -3,7 +3,7 @@ import { createRestoreSuccessor } from './rfc395V3/successor'
 import type { Database } from 'bun:sqlite'
 import { persistenceHead } from '@/bootstrap/persistenceHead'
 import { EPOCH2_META_TABLES } from '@/modules/system-operations/infrastructure/persistence/migrationMetaTables'
-import { applyHistoryVersion } from '@/platform/persistence/schema/history/apply'
+import { applyHistoryVersions } from '@/platform/persistence/schema/history/apply'
 
 export async function appendSqliteSuccessor(database: Database) {
   const version = createRestoreSuccessor(
@@ -11,8 +11,8 @@ export async function appendSqliteSuccessor(database: Database) {
     'rfc213_successor_probe',
     'restore-successor',
   )
-  await applyHistoryVersion(sqliteHistorySession(database), {
-    version,
+  await applyHistoryVersions(sqliteHistorySession(database), {
+    versions: [version],
     metaTables: EPOCH2_META_TABLES,
   })
   database

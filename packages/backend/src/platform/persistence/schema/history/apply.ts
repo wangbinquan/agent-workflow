@@ -21,11 +21,15 @@ import {
   type HistoryStatement,
 } from './types'
 
-export interface ApplyHistoryOptions {
-  readonly version: HistoryVersion
+/** What an upgrade and an installation of the head share. */
+interface HistoryWriteOptions {
   readonly now?: () => number
   readonly metaTables?: readonly MetaTableDeclaration[]
   readonly afterStatement?: (index: number) => void
+}
+export interface ApplyHistoryOptions extends HistoryWriteOptions {
+  /** The versions the database does not have yet, oldest first. */
+  readonly versions: readonly HistoryVersion[]
 }
 async function assertSchemaHistoryPresent(connection: HistoryConnection): Promise<void> {
   let presenceQuery: string
@@ -85,26 +89,45 @@ export function assertHistoryRow(row: SchemaHistoryRow): void {
   )
     throw new SchemaHistoryError('receipt-mismatch', String(row.version))
 }
-async function apply(
+/**
+ * One transaction of an upgrade: verifies the rows from `fromVersion` on, compares the pending versions that the database has
+ * by now (another process may have written them) and writes the first one it does not have. At most one, so that a failure
+ * leaves the database at the version before. `finished` counts the versions it compared or wrote.
+ */
+async function applyNext(
   connection: HistoryConnection,
-  options: ApplyHistoryOptions,
-): Promise<boolean> {
-  const version = options.version
-  verifyHistoryVersion(version)
+  options: HistoryWriteOptions,
+  pending: readonly HistoryVersion[],
+  fromVersion: number,
+): Promise<{ readonly finished: number; readonly wrote: boolean }> {
+  // Before the database is touched; the versions after it when their turn comes.
+  verifyHistoryVersion(pending[0]!)
   for (const sql of compileMetaTables(
     connection.provider,
     options.metaTables ?? HISTORY_META_TABLES,
   ))
     await connection.execute(sql)
-  const rows = await readSchemaHistoryRows(connection)
+  const rows = await readSchemaHistoryRows(connection, fromVersion)
   for (const row of rows) assertHistoryRow(row)
-  const existing = rows.find((row) => row.version === version.contract.version)
-  if (existing) {
+  for (const [position, version] of pending.entries()) {
+    if (position > 0) verifyHistoryVersion(version)
+    const existing = rows.find((row) => row.version === version.contract.version)
+    if (!existing) {
+      // Its predecessor is the last row read here: another process may have written it since the transaction before.
+      await writeVersion(connection, options, version, rows.at(-1)?.artifact)
+      return { finished: position + 1, wrote: true }
+    }
     if (!sameHistoryVersion(existing.artifact, version))
       throw new SchemaHistoryError('immutable-version', String(existing.version))
-    return false
   }
-  const last = rows.at(-1)?.artifact
+  return { finished: pending.length, wrote: false }
+}
+async function writeVersion(
+  connection: HistoryConnection,
+  options: HistoryWriteOptions,
+  version: HistoryVersion,
+  last: HistoryVersion | undefined,
+): Promise<void> {
   if (
     version.contract.version !== (last ? last.contract.version + 1 : 0) ||
     version.contract.previousDigest !== (last?.contract.digest ?? null)
@@ -164,15 +187,36 @@ async function apply(
       `UPDATE ${metaTableName(connection.provider, 'generations')} SET contract_digest = ${parameters(connection, 2).split(', ')[0]}, plan_digest = ${parameters(connection, 2).split(', ')[1]} WHERE state = 'active'`,
       [version.contract.contract.digest, version[connection.provider].digest],
     )
-  return true
 }
-export function applyHistoryVersion(
+/**
+ * Upgrades to the last of `versions`, one transaction for each version it writes, and answers whether it wrote any.
+ *
+ * The first transaction verifies every row the database has, even if there turns out to be nothing to write. Each later one
+ * reads back from the last version this call finished with, and verifies what it reads: the next version must follow what the
+ * database holds, not what this process remembers. "Verified" is never kept beyond the call. The one thing this gives up: an
+ * older row that somebody alters while the upgrade runs is not found by it, but by the next upgrade, or by an older program
+ * that reads the row when it opens the database. (A row that is no longer JSON stops every later start on SQLite: it parses
+ * all rows to learn the installed version.)
+ */
+export async function applyHistoryVersions(
   session: HistorySession,
   options: ApplyHistoryOptions,
 ): Promise<boolean> {
-  return session.transaction((connection) => apply(connection, options))
+  let pending = options.versions
+  let fromVersion = 0
+  let wrote = false
+  while (pending.length) {
+    const step = await session.transaction((connection) =>
+      applyNext(connection, options, pending, fromVersion),
+    )
+    wrote ||= step.wrote
+    fromVersion = pending[step.finished - 1]!.contract.version
+    pending = pending.slice(step.finished)
+  }
+  return wrote
 }
-export interface InstallHistoryHeadOptions extends ApplyHistoryOptions {
+export interface InstallHistoryHeadOptions extends HistoryWriteOptions {
+  readonly version: HistoryVersion
   readonly generationId: string
   readonly installPath: InstallPath
 }
@@ -248,7 +292,8 @@ export function installHistoryHead(
   return session.transaction((connection) => installHead(connection, options))
 }
 
-export interface InstallConversionHeadOptions extends ApplyHistoryOptions {
+export interface InstallConversionHeadOptions extends HistoryWriteOptions {
+  readonly version: HistoryVersion
   readonly generationId: string
 }
 /** Conversion uses the head without install-only seeds, and validates FKs after loading. */

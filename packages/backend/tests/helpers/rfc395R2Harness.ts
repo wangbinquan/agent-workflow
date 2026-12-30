@@ -30,7 +30,7 @@ import {
   type HistoryConnection,
 } from '@/platform/persistence/schema/history/connection'
 import {
-  applyHistoryVersion,
+  applyHistoryVersions,
   type ApplyHistoryOptions,
   installHistoryHead,
   type InstallHistoryHeadOptions,
@@ -70,7 +70,7 @@ export interface R2Harness {
   readonly pool: PostgresqlPool
   readonly cache: HistoryCatalogCache
   table(name: string): string
-  apply(version: HistoryVersion, options?: Omit<ApplyHistoryOptions, 'version'>): Promise<boolean>
+  apply(version: HistoryVersion, options?: Omit<ApplyHistoryOptions, 'versions'>): Promise<boolean>
   admit(binary: HistoryVersion): Promise<HistoryVersion>
   transaction<T>(body: (connection: HistoryConnection) => Promise<T>): Promise<T>
 }
@@ -462,12 +462,12 @@ function createR2TargetHarness(
     apply: async (version, options = {}) => {
       if (provider === 'postgresql')
         version = { ...version, postgresqlCatalog: await catalog(version) }
-      return await (provider === 'sqlite'
-        ? applyHistoryVersion(sqliteHistorySession(generation.sqlite), { ...options, version })
-        : applyHistoryVersion(postgresqlHistorySession(generation.runtime.providerPool()), {
-            ...options,
-            version,
-          }))
+      return await applyHistoryVersions(
+        provider === 'sqlite'
+          ? sqliteHistorySession(generation.sqlite)
+          : postgresqlHistorySession(generation.runtime.providerPool()),
+        { ...options, versions: [version] },
+      )
     },
     admit: (binary) =>
       provider === 'sqlite'

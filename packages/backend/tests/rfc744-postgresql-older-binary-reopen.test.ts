@@ -29,7 +29,6 @@ import {
   createPostgresqlDatabaseRuntime,
   type PostgresqlPool,
   type PostgresqlPoolOptions,
-  type PostgresqlReservedConnection,
 } from '@/platform/persistence/postgresqlRuntime'
 import { canonicalSchemaJson } from '@/platform/persistence/schema/canonical'
 import { readPostgresqlCatalogArtifact } from '@/platform/persistence/schema/history/artifacts'
@@ -42,6 +41,7 @@ import { buildPostgresqlSchemaPlan } from '@/platform/persistence/schema/postgre
 import { withSchemaHistoryStop } from '../../../scripts/release-upgrade/lib/postgresql'
 import { resolvePostgresqlTestUrlEnv, resolveTestProviders } from './helpers/eachProvider'
 import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
+import { observedPool } from './helpers/observedPostgresqlPool'
 import {
   currentProgram,
   EPOCH2_HISTORY_DIRECTORY,
@@ -66,28 +66,6 @@ const MAJOR_QUERY = "SELECT current_setting('server_version_num') AS version"
 
 const range = (from: number, to: number) =>
   Array.from({ length: Math.max(0, to - from + 1) }, (_, offset) => from + offset)
-
-/** The real pool, with every statement passing `see`, which answers the text to send. */
-function observedPool(
-  options: PostgresqlPoolOptions,
-  see: (sql: string, values: readonly unknown[]) => string,
-): PostgresqlPool {
-  const physical = new SQL(options) as unknown as PostgresqlPool
-  const pool: PostgresqlPool = {
-    unsafe: (sql, values) => physical.unsafe(see(sql, values ?? []), values),
-    close: (closing) => physical.close(closing),
-    async reserve(reserving) {
-      const connection = await physical.reserve(reserving)
-      const reserved: PostgresqlReservedConnection = {
-        unsafe: (sql, values) => connection.unsafe(see(sql, values ?? []), values),
-        begin: (body) => connection.begin(body),
-        release: () => connection.release(),
-      }
-      return reserved
-    },
-  }
-  return pool
-}
 
 if (resolveTestProviders(process.env).includes('postgresql'))
   describe('RFC-744 — an upgraded database and the program it was upgraded from [postgresql]', () => {

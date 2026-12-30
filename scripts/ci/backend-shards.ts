@@ -240,6 +240,9 @@ export const MIGRATION_TIER_PATTERNS: readonly RegExp[] = Object.freeze([
   /^packages\/backend\/tests\/rfc744-postgresql-older-binary-reopen\.test\.ts$/,
   // `db migration trace` asked after a real automatic upgrade, on both engines.
   /^packages\/backend\/tests\/migration-trace-grouped-rows\.test\.ts$/,
+  // An upgrade verifies the recorded versions once, on both engines (the core shards run on SQLite only). The code it looks at
+  // is in `platform/persistence` and `system-operations`: every push that changes these runs this tier.
+  /^packages\/backend\/tests\/upgrade-verifies-history-once\.test\.ts$/,
   /^packages\/backend\/tests\/rfc349-postgresql-logical-target-finalization\.test\.ts$/,
   /^packages\/backend\/tests\/rfc349-database-migration-coordinator\.integration\.test\.ts$/,
   // RFC-712: the real provider switch built on the coordinator harness above (a pure-PostgreSQL gated suite).

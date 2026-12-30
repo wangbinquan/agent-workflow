@@ -438,6 +438,9 @@ export const TEST_ENGINE_HARDCODING_DEBT: readonly string[] = [
   'task-start-pre-worktree.test.ts: 1', // sqlite-execution-engine
   'task-start-working-branch.test.ts: 1', // sqlite-execution-engine
   'upgrade-rolling.test.ts: 7', // sqlite-execution-engine
+  // Reads and alters the database file of an installation beside the program. The same entries run on a real PostgreSQL server
+  // in the same file; only the restore of a SQLite backup has no counterpart there.
+  'upgrade-verifies-history-once.test.ts: 1', // real-file-database
 ]
 
 /**
