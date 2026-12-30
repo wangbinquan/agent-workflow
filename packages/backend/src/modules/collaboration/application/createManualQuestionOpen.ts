@@ -7,6 +7,7 @@
 // id inside it again), the publication after the runner returns.
 
 import { ulid } from 'ulid'
+import { cleanText } from '@agent-workflow/shared'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { ConflictError } from '@/platform/errors/domainErrors'
 import {
@@ -32,6 +33,9 @@ export class ManualQuestionOpenCreation {
 
   async create(input: CreateManualQuestionOpenInput): Promise<CreatedManualQuestionOpen> {
     const at = input.now ?? Date.now()
+    // RFC-746 D: the operation keeps digests over both, so they are fit to store before those are made.
+    const title = cleanText(input.title)
+    const body = cleanText(input.body)
     const operationId = ulid(at)
     const questionId = ulid(at)
     const originNodeRunId = ulid(at)
@@ -51,7 +55,7 @@ export class ManualQuestionOpenCreation {
         taskId: input.taskId,
         originNodeRunId,
         questionId: ulid(at),
-        questionTitle: input.title,
+        questionTitle: title,
         sourceKind: 'manual',
         roleKind: 'designer',
         iteration: 0,
@@ -72,7 +76,7 @@ export class ManualQuestionOpenCreation {
         confirmedAt: null,
         lastReassignedBy: null,
         lastReassignedAt: null,
-        manualBody: input.body,
+        manualBody: body,
         manualCreatedBy: input.actorUserId,
         createdAt: at,
         updatedAt: at,
@@ -80,8 +84,8 @@ export class ManualQuestionOpenCreation {
       const sourceSnapshotDigest = sha256Hex(
         canonicalHumanGateValueJson({
           taskId: input.taskId,
-          title: input.title,
-          body: input.body,
+          title,
+          body,
           targetNodeId: input.targetNodeId,
           actorUserId: input.actorUserId,
         }),

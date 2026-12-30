@@ -21,6 +21,7 @@ import { tablesOf, type PersistenceTables } from '@/platform/persistence/session
 
 import { insertOne } from '@/platform/persistence/singleInsert'
 
+import { cleanJsonText } from '@agent-workflow/shared'
 import { and, asc, eq, inArray, isNull, like } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
@@ -873,7 +874,7 @@ function boundedReceipt(value: string): string {
     throw new Error('effect receipt exceeds the internal 64 KiB limit')
   }
   JSON.parse(value)
-  return value
+  return cleanJsonText(value)
 }
 
 /**

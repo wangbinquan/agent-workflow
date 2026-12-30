@@ -11,6 +11,7 @@ import { taskReadColumns } from './taskRepositorySql'
 import { first } from '@/platform/persistence/queryHelpers'
 
 import { insertOne } from '@/platform/persistence/singleInsert'
+import { cleanTextValues } from '@agent-workflow/shared'
 import { and, desc, eq, inArray } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
@@ -68,7 +69,7 @@ export function pendingIntentInsertConflict(
 }
 
 function encodedIntentPayload(payload: unknown): string {
-  const encoded = canonicalJson(payload)
+  const encoded = canonicalJson(cleanTextValues(payload))
   if (Buffer.byteLength(encoded) > MAX_INTENT_PAYLOAD_BYTES) {
     throw new TaskExecutionError(
       'task-continuation-conflict',
@@ -265,13 +266,15 @@ export async function submitTaskContinuation(
   })
   const replayAuthorizationId = replayAuthorized ? ulid() : null
   const authorizationScopeJson = replayAuthorized
-    ? canonicalJson({
-        v: 1,
-        executionLineageId,
-        continuationSlotKey,
-        slotPath,
-        operationGeneration,
-      })
+    ? canonicalJson(
+        cleanTextValues({
+          v: 1,
+          executionLineageId,
+          continuationSlotKey,
+          slotPath,
+          operationGeneration,
+        }),
+      )
     : null
 
   const selected = await undecidedReplays(tx, { executionLineageId, slotPath })

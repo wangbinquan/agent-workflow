@@ -1,4 +1,5 @@
 import {
+  cleanText,
   maskDiagnosticsText,
   type DeclaredInjectionManifest,
   type StartupObservation,
@@ -641,7 +642,10 @@ export function createSystemAgentRunFamily(input: {
   const family = Object.freeze<SystemAgentRunFamily>({
     workspaces: input.workspaces,
     retainedContents: input.retainedContents,
-    async run(request) {
+    async run(given) {
+      // RFC-746 D: a runtime can take the prompt as an argument, and no program can be started with a NUL in one.
+      const prompt = cleanText(given.prompt)
+      const request = prompt === given.prompt ? given : { ...given, prompt }
       const log = request.log ?? createLogger('systemAgentRun')
       const timeoutMs = request.timeoutMs ?? DEFAULT_TIMEOUT_MS
       const maxEventTextBytes = request.maxEventTextBytes ?? DEFAULT_MAX_EVENT_TEXT_BYTES

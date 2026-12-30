@@ -1,5 +1,6 @@
 import { copyPortArchive } from '@/platform/content/locations/portArchive'
 import {
+  cleanText,
   deriveWrapperFanoutOutputsInScope,
   FANOUT_DONE_PORT_NAME,
   findFanoutAggregatorInScope,
@@ -229,7 +230,9 @@ export class FanoutStrategy implements WrapperStrategy<'wrapper-fanout'> {
     const keyOf = resolveKeyOf(itemKind)
     const seenShardKeys = new Set<string>()
     const shards: FanoutShardSpec[] = items.map((value, index) => {
-      let shardKey = keyOf(value, index, itemKind)
+      // The key is an item of the port, and it is looked up again in the row of the shard: what a text column cannot
+      // hold is replaced here, or neither a resume nor the aggregator would find that row. The item stays as it is.
+      let shardKey = cleanText(keyOf(value, index, itemKind))
       if (seenShardKeys.has(shardKey)) shardKey = `${shardKey}#${index}`
       seenShardKeys.add(shardKey)
       return { shardKey, value }

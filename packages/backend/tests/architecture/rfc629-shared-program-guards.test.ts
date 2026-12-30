@@ -20,6 +20,8 @@
 //      in `rfc739-direct-writes.test.ts` too), whether it is called or written as text: a statement stands in a store, a table
 //      is used by its owner only, a node run is inserted in one place, and who writes the claim on a task and the rows of a
 //      resource is listed.
+//   8. RFC-746 D: who writes a column that PostgreSQL parses as JSON, and makes its text fit for that
+//      (`tests/helpers/parsedJsonColumns.ts`; fixtures in `rfc746-parsed-json-columns.test.ts`).
 //
 // Each original guard file retains its isolated negative fixtures, unit tests and behavior proofs.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
@@ -51,10 +53,18 @@ import {
   OTHER_TASK_WRITES,
   TASK_STATUS_WRITES,
   tableWrites,
+  type TableWrite,
   updates,
   updatesOthersThan,
   writesPerFile,
 } from '../helpers/directWrites'
+import {
+  cleansStoredJson,
+  columnsParsedByTheSchema,
+  PARSED_JSON_COLUMNS,
+  READ_IN_SQL,
+  textsReadInSql,
+} from '../helpers/parsedJsonColumns'
 import {
   aliasesCalledLikeATable,
   BESIDE_THE_RESOURCES,
@@ -276,6 +286,21 @@ function requireBackendLoaded(): LoadedBackendProgram {
     }
   }
   return loadedBackend
+}
+
+let readWrites: readonly (TableWrite & { readonly file: string })[] | undefined
+/** Every direct write of `src/`, read once: two inventories ask for it. */
+function directWrites(): readonly (TableWrite & { readonly file: string })[] {
+  if (readWrites === undefined) {
+    const { backendSharedProgram, backendChecker } = requireBackendLoaded()
+    readWrites = BACKEND_FILES.flatMap((file) => {
+      const rel = slash(relative(BACKEND_SRC, file))
+      const source = backendSharedProgram.getSourceFile(file)
+      if (source === undefined) throw new Error(`direct-write corpus missing ${rel}`)
+      return tableWrites(source, backendChecker).map((write) => ({ file: rel, ...write }))
+    })
+  }
+  return readWrites
 }
 
 // RFC-705 T2c: Prune frontend TypeScript program roots to files that can match `detectNodeRunIdOrder`
@@ -604,13 +629,7 @@ describe('RFC-629 shared TypeScript program guards', () => {
 
 describe('RFC-053 / RFC-097 / RFC-144: a status and a merge state change through their state machines only', () => {
   test('the direct writes of a task and of a node run, known by their types, equal their ledgers', () => {
-    const { backendSharedProgram, backendChecker } = requireBackendLoaded()
-    const writes = BACKEND_FILES.flatMap((file) => {
-      const rel = slash(relative(BACKEND_SRC, file))
-      const source = backendSharedProgram.getSourceFile(file)
-      if (source === undefined) throw new Error(`direct-write corpus missing ${rel}`)
-      return tableWrites(source, backendChecker).map((write) => ({ file: rel, ...write }))
-    })
+    const writes = directWrites()
     expect(writes.length).toBeGreaterThanOrEqual(600)
     // An update whose table nobody can name would be in no ledger.
     expect(writes.filter(({ tables, kind }) => kind === 'update' && tables.length === 0)).toEqual(
@@ -637,6 +656,59 @@ describe('RFC-053 / RFC-097 / RFC-144: a status and a merge state change through
     ] as const)
       for (const written of [updates('mergeState'), inserts('mergeState')])
         expect([table, writesPerFile(writes, table, written)]).toEqual([table, expected])
+  }, 120_000)
+})
+
+describe('RFC-746: whoever writes a column that PostgreSQL parses as JSON makes its text fit for that', () => {
+  test('the columns, the readers in SQL and the writers equal their ledgers', () => {
+    const { backendSharedProgram } = requireBackendLoaded()
+    const sourceOf = (rel: string): ts.SourceFile => {
+      const source = backendSharedProgram.getSourceFile(join(BACKEND_SRC, rel))
+      if (source === undefined) throw new Error(`parsed column corpus missing ${rel}`)
+      return source
+    }
+    const readInSql: Record<string, readonly string[]> = {}
+    for (const file of BACKEND_FILES.map((path) => slash(relative(BACKEND_SRC, path)))) {
+      const texts = textsReadInSql(sourceOf(file))
+      if (texts.length > 0) readInSql[file] = texts
+    }
+    expect(
+      readInSql,
+      'PostgreSQL parses a text whose members are read in SQL: say which column it is, and enter who writes it',
+    ).toEqual(
+      Object.fromEntries(
+        Object.entries(READ_IN_SQL).map(([file, reads]) => [file, reads.map(([text]) => text)]),
+      ),
+    )
+    const parsed = new Set([
+      ...columnsParsedByTheSchema(persistenceSchema.tables),
+      ...Object.values(READ_IN_SQL).flatMap((reads) => reads.map(([, column]) => column)),
+    ])
+    expect(
+      Object.keys(PARSED_JSON_COLUMNS).sort(),
+      'PostgreSQL parses this column: enter who writes it, and where its text is made fit for that',
+    ).toEqual([...parsed].sort())
+    for (const [column, writers] of Object.entries(PARSED_JSON_COLUMNS)) {
+      const [table, name] = column.split('.') as [string, string]
+      const { columns } = persistenceSchema.tables.find(({ id }) => id === table)!
+      const key = Object.entries(columns).find(([, definition]) => definition.name === name)![0]
+      expect([
+        column,
+        writesPerFile(directWrites(), table, (write) => write.columns.includes(key)),
+      ]).toEqual([
+        column,
+        Object.fromEntries(Object.entries(writers).map(([file, { writes }]) => [file, writes])),
+      ])
+      for (const [file, { cleanedIn = [], plain }] of Object.entries(writers)) {
+        expect([column, file, cleanedIn.length > 0]).toEqual([column, file, plain === undefined])
+        for (const cleaner of cleanedIn)
+          expect([column, cleaner, cleansStoredJson(sourceOf(cleaner))]).toEqual([
+            column,
+            cleaner,
+            true,
+          ])
+      }
+    }
   }, 120_000)
 })
 

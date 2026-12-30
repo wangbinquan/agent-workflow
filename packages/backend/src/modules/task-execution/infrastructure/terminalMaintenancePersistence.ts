@@ -36,7 +36,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 // （删除恢复 / 归档都挂在它上面），`transition` / `complete` 直接复用它，同一张状态转移表只此一份。
 
 import { insertOne } from '@/platform/persistence/singleInsert'
-import { isTerminalTaskStatus, type TaskStatus } from '@agent-workflow/shared'
+import { cleanJsonText, isTerminalTaskStatus, type TaskStatus } from '@agent-workflow/shared'
 import { and, asc, eq, inArray, isNull, or } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
@@ -404,7 +404,7 @@ export class DrizzleTerminalMaintenancePersistence implements TerminalMaintenanc
           memberSetDigest,
           expectedTreeDigest,
           revision: 1,
-          cleanupPlanJson: input.cleanupPlanJson,
+          cleanupPlanJson: cleanJsonText(input.cleanupPlanJson),
           createdAt: now,
           updatedAt: now,
         })

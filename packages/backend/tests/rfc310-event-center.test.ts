@@ -403,6 +403,67 @@ describeEachProvider('RFC-310 shared Event Center', (harness) => {
     ])
   })
 
+  // RFC-746: a webhook brings texts nobody here typed, and they are not refused. The rule's delivery carries a digest
+  // over the subject. Made over the text as it came, it did not match the stored subject, and the rule counted as
+  // edited in the meantime: nothing was started, and nothing said so.
+  test('an event whose subject holds the NUL character starts its response rule', async () => {
+    const now = 42_000
+    let ordinal = 0
+    const launches: string[] = []
+    const eventCenter = await composeForProvider(harness, {
+      typePackageDescriptorJsons: [
+        codeHostEventCatalogJson,
+        developmentEmployeeTypePackage.descriptorJson,
+      ],
+      now: () => now,
+      id: () => `nul-subject-resource-${++ordinal}`,
+      automation: testAutomation(harness, async (input) => {
+        launches.push(input.targetRefId)
+        return { taskId: 'started-task' }
+      }),
+    })
+    await eventCenter.responseRules.commands.create(
+      {
+        name: 'repair the pipeline',
+        enabled: true,
+        eventTypeRef: { id: 'code-host.pipeline.failed', revision: 1 },
+        subjectMatch: 'all',
+        subjectPattern: null,
+        target: { kind: 'workflow', refId: 'workflow-repair', nameTemplate: 'repair', inputs: {} },
+      },
+      OWNER_PRINCIPAL,
+    )
+    const receipt = await eventCenter.participant.observe(
+      codeHostBusinessEventObservation({
+        endpointId: 'endpoint-nul',
+        deliveryId: 'delivery-nul',
+        occurredAt: now,
+        event: {
+          provider: 'gitlab',
+          eventUuid: 'provider-nul',
+          eventType: 'pipeline_failed',
+          repoPath: 'platform/ser\0vice',
+          repoHttpUrl: 'https://gitlab.example.com/platform/service.git',
+          repoSshUrl: 'git@gitlab.example.com:platform/service.git',
+          branch: 'feature/f\0ix',
+          mrIid: '43',
+          pipelineId: 'pipeline-n\0ul',
+          pipelineStatus: 'failed',
+          author: { username: 'auto\0mation' },
+          raw: { object_kind: 'pipeline' },
+        },
+      }),
+    )
+    expect(receipt.deliveryIds).toHaveLength(1)
+    expect(await eventCenter.worker.runOneNotification()).toBe('completed')
+    expect(launches).toEqual(['workflow-repair'])
+    const [event] = await harness.db
+      .select({ subjectRef: tablesOf(harness.db).eventRecords.subjectRef })
+      .from(tablesOf(harness.db).eventRecords)
+    expect(event!.subjectRef).toContain('\ufffd')
+    expect(event!.subjectRef).not.toContain('\0')
+  })
+
   test('an upgrade preserves immutable employee-private revisions while publishing new business facts', async () => {
     const db = harness.db
     const employeePackage = JSON.parse(developmentEmployeeTypePackage.descriptorJson) as {

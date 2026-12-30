@@ -16,6 +16,7 @@ import {
   type WorkflowDefinition,
   type WorkflowNode,
 } from './schemas/workflow'
+import { NUL } from './nulText'
 import { canonicalJson } from './workflow-canonical'
 import { inboundEdgeSignature, wrapperAncestryOf } from './workflowNodeAncestry'
 
@@ -219,6 +220,9 @@ function utf8ByteLength(value: string): number {
  * A spilled value sets ONLY `AW_PORT_FILE_<SUFFIX>`; the inline variable is
  * left absent rather than truncated, so a script can never silently read half
  * a value and believe it read all of it.
+ *
+ * A value that holds a NUL spills at any size: an environment variable cannot
+ * carry that character, and the script would not start.
  */
 export function planScriptPortEnv(inputs: Record<string, string>): ScriptPortEnvPlan {
   const plan: ScriptPortEnvPlan = { inline: {}, spilled: [], suffixByPort: {} }
@@ -228,7 +232,11 @@ export function planScriptPortEnv(inputs: Record<string, string>): ScriptPortEnv
     const suffix = scriptEnvSuffix(portName)
     plan.suffixByPort[portName] = suffix
     const bytes = utf8ByteLength(value)
-    if (bytes > SCRIPT_ENV_INLINE_LIMIT || inlineBytes + bytes > SCRIPT_ENV_TOTAL_LIMIT) {
+    if (
+      bytes > SCRIPT_ENV_INLINE_LIMIT ||
+      inlineBytes + bytes > SCRIPT_ENV_TOTAL_LIMIT ||
+      value.includes(NUL)
+    ) {
       plan.spilled.push({ portName, envName: `${SCRIPT_ENV_FILE_PREFIX}${suffix}`, value })
       continue
     }

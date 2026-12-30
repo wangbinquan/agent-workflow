@@ -1,5 +1,5 @@
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
-import { McpSchema, mcpOperationConfigHashWith, type Mcp } from '@agent-workflow/shared'
+import { McpSchema, mcpOperationConfigHashWith, NUL, type Mcp } from '@agent-workflow/shared'
 import { and, eq, isNull } from 'drizzle-orm'
 import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { ValidationError } from '@/platform/errors/domainErrors'
@@ -93,7 +93,9 @@ function fullMcpRowWhere(db: object, row: PersistenceTables['mcps']['$inferSelec
   return and(
     eq(mcps.id, row.id),
     eq(mcps.name, row.name),
-    eq(mcps.description, row.description),
+    // RFC-746 D: a text stored before this release can hold a NUL and a parameter cannot, so such a row would never
+    // match itself again; the clock and the revisions below still tell whether somebody changed it.
+    row.description.includes(NUL) ? undefined : eq(mcps.description, row.description),
     eq(mcps.type, row.type),
     eq(mcps.config, row.config),
     eq(mcps.enabled, row.enabled),

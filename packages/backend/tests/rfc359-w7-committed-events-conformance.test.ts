@@ -277,6 +277,30 @@ describeEachProvider('RFC-359 W7 —— 已提交事件出站存储 · append �
     ).rejects.toThrow('conflicts with immutable event')
   })
 
+  test('RFC-746: an event whose body holds a NUL or half a character is stored, replayed and read, and its digest fits', async () => {
+    // PostgreSQL reads the body as JSON and refuses both escapes, and the whole business write is rolled back with it.
+    // The characters have to go before the digest is made: replaced underneath it, the event would be written and then
+    // refused by every reader.
+    const db = harness.db
+    await enableCutover(db)
+    const input = appendInput({
+      operation: 'nul-event',
+      value: `a\0b ${'\u{1f600}'.slice(0, 1)} \\u0000`,
+    })
+    const first = await harness.session.transaction(
+      async (tx) => await appendCommittedEvent(tx, input),
+    )
+    const replay = await harness.session.transaction(
+      async (tx) => await appendCommittedEvent(tx, input),
+    )
+    expect(replay.eventRef).toEqual(first.eventRef)
+    const { committedEvents } = tablesOf(db)
+    expect(await db.select().from(committedEvents)).toHaveLength(1)
+    const claim = await persistenceFor(harness).claimNext({ workerId: 'w1', now: NOW })
+    expect(claim?.event.envelope.payload).toEqual({ value: 'a\ufffdb \ufffd \\u0000' })
+    expect(claim?.event.payloadDigest).toBe(sha256Hex(claim!.event.payloadJson))
+  })
+
   test('端口自身的结算写也归外层事务管：回滚后投递仍停在 claimed', async () => {
     // trap #1 的形状：PG 侧若用裸 `db.transaction` / 事务外语句，结算会逃出外层事务，
     // 于是「业务回滚了、投递却记成已投递」。两个引擎都必须回滚得掉。

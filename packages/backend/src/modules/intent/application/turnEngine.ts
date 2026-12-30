@@ -24,6 +24,7 @@ import {
   IntentQuestionsSchema,
   buildProtocolBlock,
   canonicalIntentJson,
+  cleanTextValues,
   maskDiagnosticsText,
   parseIntentChangeset,
   classifyMissingEnvelope,
@@ -663,7 +664,9 @@ EXCLUSIVITY RULE — emit EXACTLY ONE of \`changeset\` or \`questions\`, never b
     let mountRequests: unknown[] = []
     if (requestsText !== '') {
       try {
-        const parsedRequests = IntentMountRequestsSchema.safeParse(JSON.parse(requestsText))
+        const parsedRequests = IntentMountRequestsSchema.safeParse(
+          cleanTextValues(JSON.parse(requestsText) as unknown),
+        )
         if (parsedRequests.success) mountRequests = parsedRequests.data
       } catch {
         /* invalid requests are dropped — they are suggestions only */
@@ -673,7 +676,8 @@ EXCLUSIVITY RULE — emit EXACTLY ONE of \`changeset\` or \`questions\`, never b
     if (questionsText !== '') {
       let questions: unknown
       try {
-        questions = JSON.parse(questionsText)
+        // RFC-746 D: the answer names the question and quotes the option, so both are kept as they can be stored.
+        questions = cleanTextValues(JSON.parse(questionsText) as unknown)
       } catch (err) {
         return settle(
           'error',

@@ -1,5 +1,9 @@
 import { and, asc, count, desc, eq, gte, lt, or } from 'drizzle-orm'
-import type { EvaluationSummary, EvaluationSpec } from '@agent-workflow/shared'
+import {
+  cleanTextValues,
+  type EvaluationSummary,
+  type EvaluationSpec,
+} from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { databaseSessionFor, engineOf } from '@/platform/persistence/databaseTransaction'
@@ -26,7 +30,8 @@ function projection(row: EvaluationRecord) {
     updatedAt: row.updatedAt,
     pending: evaluationPending(row),
     summaryJson: JSON.stringify({ ...evaluationSummary(row), origin: row.spec.origin }),
-    snapshotJson: JSON.stringify(row),
+    // It holds what the judging model wrote, and the lists read members of it in SQL.
+    snapshotJson: JSON.stringify(cleanTextValues(row)),
   }
 }
 export function createWorkflowEvaluationStore(db: PersistenceDb): EvaluationStore {

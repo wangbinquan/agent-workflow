@@ -231,6 +231,34 @@ describe('rfc310 pr0 codecs', () => {
     expect(agentOutcomeEnvelopeSchema.safeParse(mismatched).success).toBe(false)
   })
 
+  test('RFC-746: questions with a NUL or half a character are parsed into texts that can be stored', () => {
+    // A question, its id and its reason are kept in several places, and the answer names the id. Replaced here, before
+    // any of them is written, they all say the same.
+    const bad = `a\0b ${'\u{1f600}'.slice(0, 1)}`
+    const good = 'a\ufffdb \ufffd'
+    const asks = (questions: unknown) => ({
+      ...envelopeFixture,
+      outcome: 'needs-information',
+      result: { questions },
+    })
+    const parsed = parseOk(
+      agentOutcomeEnvelopeSchema,
+      asks([{ questionId: bad, text: bad, rationale: bad }]),
+    )
+    expect(parsed.result).toEqual({
+      questions: [{ questionId: good, text: good, rationale: good }],
+    })
+    // The replacement stands in front of the format check and does not take its place.
+    for (const broken of [
+      [],
+      'a text',
+      [{ questionId: 'q', text: 't' }],
+      [{ questionId: 'q', text: 't', rationale: 'r', extra: 1 }],
+    ]) {
+      expect(agentOutcomeEnvelopeSchema.safeParse(asks(broken)).success).toBe(false)
+    }
+  })
+
   test('requirement manifest: ordering, totals and placement contract enforced', () => {
     const parsed = parseOk(requirementBundleManifestV1Schema, requirementManifestFixture)
     expect(parsed.files).toHaveLength(2)

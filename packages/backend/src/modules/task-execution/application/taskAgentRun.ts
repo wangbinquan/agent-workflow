@@ -42,6 +42,7 @@ import type {
   StartupObservation,
 } from '@agent-workflow/shared'
 import {
+  cleanText,
   isAgentNodeKind,
   isDaemonInterruptionAbortReason,
   clarifyDispositionFor,
@@ -435,7 +436,8 @@ export async function runNode(
     }
   }
 
-  const prompt =
+  // RFC-746 D: a runtime can take the prompt as an argument, and no program can be started with a NUL in one.
+  const prompt = cleanText(
     followupMode !== undefined
       ? renderEnvelopeFollowupPrompt({
           envelopeNonce,
@@ -523,7 +525,8 @@ export async function runNode(
           ...(opts.priorSessionAbandonedReason !== undefined
             ? { priorSessionAbandoned: { reason: opts.priorSessionAbandonedReason } }
             : {}),
-        })
+        }),
+  )
 
   // Write the prompt FIRST (no status change). RFC-053: the status flip
   // pending → running goes through transitionNodeRunStatus below.

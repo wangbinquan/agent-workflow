@@ -136,6 +136,7 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc739-direct-writes.test.ts',
   'packages/backend/tests/architecture/rfc739-worker-entries.test.ts',
   'packages/backend/tests/architecture/rfc743-endpoint-contracts.test.ts',
+  'packages/backend/tests/architecture/rfc746-parsed-json-columns.test.ts',
   'packages/backend/tests/architecture/source-path-reads.test.ts',
   'packages/backend/tests/audit-gate.test.ts',
   'packages/backend/tests/auto-commit-push-parent.test.ts',
@@ -1039,7 +1040,7 @@ export const SQLITE_MIGRATION_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/migration-0257-rfc370-v2-retire-host-execution.test.ts',
 ] as const)
 
-/** AST-verified in-memory SQLite / dual-engine unit batch pool (415 files). */
+/** AST-verified in-memory SQLite / dual-engine unit batch pool (416 files). */
 export const SQLITE_INMEMORY_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc317-acl-column-enrolment-guard.test.ts',
   'packages/backend/tests/architecture/rfc317-registry-reverse-completeness.test.ts',
@@ -1437,6 +1438,7 @@ export const SQLITE_INMEMORY_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc739-closing.test.ts',
   'packages/backend/tests/rfc739-provider-steps.test.ts',
   'packages/backend/tests/rfc739-started-job-handles.test.ts',
+  'packages/backend/tests/rfc746-nul-text-storage.test.ts',
   'packages/backend/tests/runtime-session-lease.test.ts',
   'packages/backend/tests/scheduler-audit-s10-async-transaction-decorative.test.ts',
   'packages/backend/tests/scheduler-cross-clarify-no-runaway.test.ts',
@@ -1477,7 +1479,7 @@ export const SQLITE_INMEMORY_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc683-clarify-answer-chain-application-boundary.test.ts',
 ] as const)
 
-/** AST-verified SQLite / dual-engine application batch pool (1477 files). */
+/** AST-verified SQLite / dual-engine application batch pool (1478 files). */
 export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/admin-only-gate.test.ts',
   'packages/backend/tests/agent-depends-on-cascade-guard.test.ts',
@@ -2821,6 +2823,7 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc743-endpoint-route.test.ts',
   'packages/backend/tests/rfc746-distilled-memory-reference.test.ts',
   'packages/backend/tests/rfc746-nul-text-entrances.test.ts',
+  'packages/backend/tests/rfc746-old-nul-descriptions.test.ts',
   'packages/backend/tests/rfc746-plugin-upgrade-and-reinstall.test.ts',
   'packages/backend/tests/routes-clarify.test.ts',
   'packages/backend/tests/routes-cross-clarify.test.ts',
@@ -3970,7 +3973,7 @@ export const SQLITE_GIT_HTTP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/tasks.test.ts',
 ] as const)
 
-/** RFC-700 T3a / RFC-705 T2d: AST-verified core SQLite git-subprocess batch pool (85 files). */
+/** RFC-700 T3a / RFC-705 T2d: AST-verified core SQLite git-subprocess batch pool (86 files). */
 export const SQLITE_GIT_SUBPROCESS_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc317-module-boundary.test.ts',
   'packages/backend/tests/input-port-contract.test.ts',
@@ -4040,6 +4043,7 @@ export const SQLITE_GIT_SUBPROCESS_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc627-ci-change-classification.test.ts',
   'packages/backend/tests/rfc717-archive-members.test.ts',
   'packages/backend/tests/rfc744-history-with-major.test.ts',
+  'packages/backend/tests/rfc746-nul-text-runs.test.ts',
   'packages/backend/tests/route-error-code-coverage.test.ts',
   'packages/backend/tests/scheduler-audit-gap4-loop-exit-out-of-scope-port.test.ts',
   'packages/backend/tests/scheduler-audit-s05-fanout-inner-chain.test.ts',

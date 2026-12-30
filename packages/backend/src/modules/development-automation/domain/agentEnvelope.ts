@@ -10,7 +10,7 @@
 // zod 的 intersection 会让两侧 strict 互相把对方的键当 unknown 拒掉。
 
 import { z } from 'zod'
-import { utf16MaxLength, utf16MinLength } from '@agent-workflow/shared'
+import { cleanTextValues, utf16MaxLength, utf16MinLength } from '@agent-workflow/shared'
 
 export const AGENT_RESULT_PORT = 'agent-result'
 
@@ -23,17 +23,21 @@ const headerShape = {
   capabilityId: z.string().min(1),
 } as const
 
-const questions = z
-  .array(
-    z
-      .object({
-        questionId: z.string().min(1),
-        text: z.string().min(1),
-        rationale: z.string().min(1),
-      })
-      .strict(),
-  )
-  .min(1)
+/** RFC-746 D: an answer names its question, and both are kept in several places: they are fit to store from here on. */
+const questions = z.preprocess(
+  cleanTextValues,
+  z
+    .array(
+      z
+        .object({
+          questionId: z.string().min(1),
+          text: z.string().min(1),
+          rationale: z.string().min(1),
+        })
+        .strict(),
+    )
+    .min(1),
+)
 
 export const agentChangedResultSchema = z.discriminatedUnion('capabilityId', [
   z

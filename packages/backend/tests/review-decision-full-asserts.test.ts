@@ -561,6 +561,43 @@ describeEachProvider('RFC-359 W25 review decision providers', (harness) => {
       expect(original.errorMessage).toContain('superseded-by-review-rejected')
     })
 
+    test('RFC-746: a reject reason with a NUL goes through, and the same decision again is that decision', async () => {
+      // The operation keeps the reason as JSON that PostgreSQL parses. The page's route refuses the character; the
+      // decision itself has to take it from whoever else calls it, in one spelling for the operation, the digest that
+      // recognises a repeat, and the document.
+      h = await buildHarness()
+      const decide = () =>
+        submitReviewDecision(
+          withO2Closure({
+            db: h!.db,
+            appHome: h!.appHome,
+            nodeRunId: h!.reviewRunId,
+            decision: 'rejected',
+            expectedReviewIteration: 0,
+            author: 'tester',
+            rejectReason: `not\0this ${'\u{1f600}'.slice(0, 1)}`,
+          }),
+        )
+      await decide()
+      await decide()
+
+      const { collaborationGateOperations, docVersions } = tablesOf(h.db)
+      const [document] = await h.db.select().from(docVersions).where(eq(docVersions.id, h.dvId))
+      expect(document).toMatchObject({
+        decision: 'rejected',
+        decisionReason: 'not\ufffdthis \ufffd',
+      })
+      const operations = await h.db
+        .select({
+          operationKind: collaborationGateOperations.operationKind,
+          state: collaborationGateOperations.state,
+        })
+        .from(collaborationGateOperations)
+        .where(eq(collaborationGateOperations.taskId, h.taskId))
+      expect(operations.filter((operation) => operation.operationKind !== 'open')).toHaveLength(1)
+      expect(operations.every((operation) => operation.state === 'committed')).toBe(true)
+    })
+
     test('A5 iterate with no comments: decisionReason gracefully nonempty (or empty string)', async () => {
       h = await buildHarness({ withInlineComments: false })
       await submitReviewDecision(

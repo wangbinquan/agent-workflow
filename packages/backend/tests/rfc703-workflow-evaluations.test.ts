@@ -67,7 +67,13 @@ describeEachProvider('RFC-703 frozen operations and reports', (h) => {
   function fixture(owner = 'author') {
     const store = createWorkflowEvaluationStore(h.db)
     const tasks = new Map<string, { plan: ReviewRunPlan; sample: ReviewSample }>()
-    const state = { content: 'original', status: 'done', lost: false, drift: false }
+    const state = {
+      content: 'original',
+      status: 'done',
+      lost: false,
+      drift: false,
+      actual: 'an observed issue',
+    }
     const runs = createReviewRuns({
       facts: {
         source: async (taskId, repoId) => ({
@@ -99,7 +105,7 @@ describeEachProvider('RFC-703 frozen operations and reports', (h) => {
             error: state.status === 'failed' ? 'timeout' : null,
             raw: JSON.stringify({
               ...output,
-              actual: 'an observed issue',
+              actual: state.actual,
               findings: task.plan.method.id === 'B' ? [{ id: 'f', text: 'delivery' }] : [],
             }),
           }
@@ -284,6 +290,43 @@ describeEachProvider('RFC-703 frozen operations and reports', (h) => {
       (await open().detail(author, created.id, undefined, true)).preview.materials?.[0]?.files[0]
         ?.content,
     ).toBe('originalQ1')
+  })
+  test('RFC-746: an answer with a NUL or half a character leaves its evaluation in both lists that look into the snapshot', async () => {
+    // PostgreSQL takes members out of the stored snapshot for these two lists and refuses the escapes of such characters:
+    // the list by check failed as a whole, and the list by origin left the evaluation out without a word.
+    const { open, start, state, store } = fixture()
+    state.actual = `seen \0, cut ${'\u{1f600}'.slice(0, 1)}`
+    const origin = {
+      type: 'workflow',
+      subjectId: 'original',
+      groupId: 'delivery',
+      groupRevision: 2,
+      theme: 'Delivery v2',
+      templateOnly: true,
+      from: 1,
+      to: 100,
+      unitIds: [],
+    }
+    const { created } = await start({ ...spec(1), origin })
+    for (let turn = 0; turn < 4; turn++) await open().tick()
+    const stored = (await store.get(created.id))!
+    expect(
+      stored.cells.flatMap(({ attempts }) => attempts.map((a) => a.receipt.output?.actual)),
+    ).toEqual(stored.cells.map(() => 'seen \ufffd, cut \ufffd'))
+    const page = { page: 1, size: 5 }
+    expect(await open().list(author, { ...page, groupId: 'delivery' })).toMatchObject({
+      total: 1,
+      items: [{ id: created.id }],
+    })
+    expect((await open().list(author, { ...page, checkId: 'some-check' })).total).toBe(0)
+    await store.update(created.id, (row) => {
+      row.spec.cases[0]!.checkRef = { id: 'some-check', revision: 1 }
+      row.version++
+    })
+    expect(await open().list(author, { ...page, checkId: 'some-check' })).toMatchObject({
+      total: 1,
+      items: [{ id: created.id }],
+    })
   })
   test('freeze compares candidate bytes, method revision and reviewer. Duplicate requests do not launch twice', async () => {
     const { open, state, tasks } = fixture()

@@ -162,6 +162,29 @@ describe('rfc310 pr5 — candidate commit + CAS publish', () => {
     if (replayedPush.ok) expect(replayedPush.receipt.reused).toBe(true)
   })
 
+  test('RFC-746: a summary with a NUL is committed, and the same candidate again is that commit', async () => {
+    // An agent wrote it, and git takes the message as an argument, which can hold no NUL.
+    const overlay = makeOverlay({ ...BASE_FILES, 'src/nul.ts': 'export const n = 1\n' })
+    const receipt = await derivedReceipt(overlay)
+    const commit = () =>
+      commitCandidate({
+        baselineRepoPath: baselineRepo,
+        baselineSha,
+        overlayRoot: overlay,
+        expectedTreeOid: receipt.treeOid,
+        missionId: '01M09NULLULID0000000000000',
+        summarySource: 'add\0feature',
+        uploadPlan: null,
+      })
+    const first = await commit()
+    expect(first).toMatchObject({ ok: true, reused: false })
+    if (!first.ok) return
+    expect(git(baselineRepo, 'log', '-1', '--format=%s', first.commitSha).trim()).toBe(
+      'aw: add\ufffdfeature',
+    )
+    expect(await commit()).toMatchObject({ ok: true, reused: true, commitSha: first.commitSha })
+  })
+
   test('candidate drift after prepare voids the whole candidate (no commit happens)', async () => {
     const overlay = makeOverlay({ ...BASE_FILES, 'src/other.ts': 'export const o = 1\n' })
     const receipt = await derivedReceipt(overlay)

@@ -16,6 +16,7 @@
 import type { WorkspaceRef } from '../domain/workspaceRef'
 import { AW_INTERNAL_GIT_IDENTITY } from '@/modules/source-control/domain/gitRepositoryModel'
 import {
+  cleanText,
   repositoryBusinessParent,
   repositoryMaterializationCommit,
   type RepositoryContentBaseline,
@@ -157,7 +158,13 @@ export async function commitCandidate(
         ...(input.contextEnvelope === undefined ? {} : { contextEnvelope: input.contextEnvelope }),
       })
       const committed = await staged.workspace.run(
-        ['commit-tree', staged.treeOid, ...(parent === null ? [] : ['-p', parent]), '-m', message],
+        [
+          'commit-tree',
+          staged.treeOid,
+          ...(parent === null ? [] : ['-p', parent]),
+          '-m',
+          cleanText(message),
+        ],
         { env: { ...AW_INTERNAL_GIT_IDENTITY } },
       )
       if (committed.exitCode !== 0) {

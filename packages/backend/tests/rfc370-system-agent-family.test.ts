@@ -87,6 +87,43 @@ describe('RFC-370 complete System family binding', () => {
     expect(events).toEqual(['log', 'timeout', 'cap', 'open'])
   })
 
+  test('RFC-746: a prompt with a NUL is handed to the runtime without it', async () => {
+    // A runtime can take the prompt as an argument, and no program can be started with a NUL in one. The prompt of a
+    // system agent quotes what people, agents and programs wrote.
+    const prompts: string[] = []
+    const opened = new Error('opened')
+    const family = createSystemAgentRunFamily({
+      invocations: {
+        open(input: SystemAgentRunRequest): never {
+          prompts.push(input.prompt)
+          throw opened
+        },
+      },
+      workspaces: {
+        capture: (scope) => scope,
+        withName: (scope, name) => ({ namespace: scope.namespace, name }),
+      },
+      retainedContents: {
+        forget() {},
+        release() {
+          throw new Error('not reached')
+        },
+      },
+    })
+    await expect(
+      family.run({
+        feature: 'selected',
+        agentName: 'persona',
+        systemPrompt: 'system',
+        prompt: `a\0b ${'\u{1f600}'.slice(0, 1)}`,
+        protocol: 'opencode',
+        workspaceScope: { namespace: 'shared', name: 'selected' },
+        log: createLogger('system-family-nul'),
+      }),
+    ).rejects.toBe(opened)
+    expect(prompts).toEqual(['a\ufffdb \ufffd'])
+  })
+
   test('the same explicit native root interprets its lazy runtime reference for a fixture', async () => {
     const events: string[] = []
     class Profile {

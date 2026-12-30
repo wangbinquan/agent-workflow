@@ -10,6 +10,7 @@
 import {
   ClarifyEnvelopeBodySchema,
   ClarifyQuestionSchema,
+  cleanTextValues,
   validateClarifyMindmap,
   type ClarifyQuestion,
   type ClarifyTruncationWarning,
@@ -113,10 +114,12 @@ export async function createClarifyRound(
   // must NOT re-run this schema: RFC-056 §4.1 lifts the 5-question cap for
   // cross-clarify and the cross parser at the runner is the validation
   // authority (locked by scheduler-cross-clarify-dispatch '5-question cap').
+  // RFC-746 D: the gate operation below keeps a digest over these texts, so they are fit to store before it is made.
+  const asked = cleanTextValues(args.questions)
   let questions =
     args.kind === 'self'
-      ? ClarifyEnvelopeBodySchema.parse({ questions: args.questions }).questions
-      : args.questions.map((question) => ClarifyQuestionSchema.parse(question))
+      ? ClarifyEnvelopeBodySchema.parse({ questions: asked }).questions
+      : asked.map((question) => ClarifyQuestionSchema.parse(question))
 
   let iteration: number
   const createdAt = now()

@@ -279,6 +279,61 @@ describeEachProvider('createClarifyRound', (harness) => {
     ).toEqual([1, 2])
   })
 
+  test('RFC-746: questions with a NUL or half a character open a round, and the same questions again are that round', async () => {
+    // The gate keeps the questions as JSON that PostgreSQL parses, with a digest over them. Uncleaned, the round could not
+    // be opened there; cleaned after the digest, the same questions would open a second one.
+    const db = await createProjectionDb(harness.db)
+    const { taskId } = await seedTask(db)
+    const { taskQuestions, clarifyRounds, collaborationGateOperations } = tablesOf(db)
+    await nodeRunFixture(db, {
+      id: 'nr_source_nul',
+      taskId,
+      nodeId: 'designer',
+      status: 'done',
+      retryIndex: 0,
+      iteration: 0,
+    })
+    const bad = `a\0b ${'\u{1f600}'.slice(0, 1)}`
+    const good = 'a\ufffdb \ufffd'
+    const request = {
+      kind: 'self' as const,
+      db,
+      taskId,
+      askingNodeId: 'designer',
+      askingNodeRunId: 'nr_source_nul',
+      askingShardKey: null,
+      intermediaryNodeId: 'clarify1',
+      iteration: 0,
+      questions: [
+        makeQuestion({
+          title: bad,
+          options: [
+            { label: bad, description: bad, recommended: true, recommendationReason: bad },
+            { label: 'MySQL', description: '', recommended: false, recommendationReason: '' },
+          ],
+        }),
+      ],
+    }
+    const first = await createClarifyRound(withO2Closure(request))
+    expect(first.round.questions[0]).toMatchObject({
+      title: good,
+      options: [{ label: good, description: good, recommendationReason: good }, { label: 'MySQL' }],
+    })
+    const replay = await createClarifyRound(withO2Closure(request))
+    expect(replay.round.id).toBe(first.round.id)
+    const [round] = await db.select().from(clarifyRounds).where(eq(clarifyRounds.taskId, taskId))
+    expect((JSON.parse(round!.questionsJson) as ClarifyQuestion[])[0]!.title).toBe(good)
+    expect(await db.select().from(taskQuestions).where(eq(taskQuestions.taskId, taskId))).toEqual([
+      expect.objectContaining({ questionId: 'q1', questionTitle: good }),
+    ])
+    expect(
+      await db
+        .select({ state: collaborationGateOperations.state })
+        .from(collaborationGateOperations)
+        .where(eq(collaborationGateOperations.taskId, taskId)),
+    ).toEqual([{ state: 'committed' }])
+  })
+
   test('passes through sourceShardKey for agent-multi and clarifyIteration on the node_run row', async () => {
     const db = harness.db
     const { taskId } = await seedTask(db)

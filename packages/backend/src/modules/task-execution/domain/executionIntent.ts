@@ -1,5 +1,6 @@
 // RFC-328 — canonical continuation intent and replay-authorization rules.
 
+import { cleanTextValues } from '@agent-workflow/shared'
 import { sha256Hex } from '@/platform/contracts/hash'
 
 export const TASK_EXECUTION_INTENT_KINDS = [
@@ -163,7 +164,8 @@ export function encodeLineageSlotPath(path: readonly LineageSlot[]): string {
       throw new Error('lineage slot keys must not be empty')
     }
   }
-  return canonicalJson(path)
+  // A shard key is text an agent wrote, and PostgreSQL reads the path as JSON. The digest of a path is made over this.
+  return canonicalJson(cleanTextValues(path))
 }
 
 export function decodeLineageSlotPath(raw: string): readonly LineageSlot[] {
@@ -195,9 +197,12 @@ export function decodeLineageSlotPath(raw: string): readonly LineageSlot[] {
 }
 
 export function lineagePathHasPrefix(
-  candidate: readonly LineageSlot[],
-  prefix: readonly LineageSlot[],
+  storedCandidate: readonly LineageSlot[],
+  storedPrefix: readonly LineageSlot[],
 ): boolean {
+  // The path of an older task can still hold a character that a path written today has replaced (`encodeLineageSlotPath`).
+  const candidate = cleanTextValues(storedCandidate)
+  const prefix = cleanTextValues(storedPrefix)
   if (prefix.length > candidate.length) return false
   return prefix.every((slot, index) => {
     const value = candidate[index]

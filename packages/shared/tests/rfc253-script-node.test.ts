@@ -85,6 +85,15 @@ describe('port → environment variable mapping', () => {
     expect(planScriptPortEnv(inputs)).toEqual(plan)
   })
 
+  test('RFC-746: a value with a NUL is handed over as a file, whatever its size', () => {
+    // No environment variable can hold the character, and the script would not start at all.
+    const plan = planScriptPortEnv({ before: 'ok', port: 'a\0b', after: 'ok' })
+    expect(plan.inline).toEqual({ AW_PORT_BEFORE: 'ok', AW_PORT_AFTER: 'ok' })
+    expect(plan.spilled).toEqual([
+      { portName: 'port', envName: 'AW_PORT_FILE_PORT', value: 'a\0b' },
+    ])
+  })
+
   test('multi-byte characters are counted as UTF-8 bytes, not code units', () => {
     // 2 bytes per char in UTF-8, so half the ceiling in chars still fits.
     const half = 'é'.repeat(SCRIPT_ENV_INLINE_LIMIT / 2 - 1)

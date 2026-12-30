@@ -1,7 +1,6 @@
 import { ulid } from 'ulid'
 import { z } from 'zod'
-import { utf16MaxLength } from '@agent-workflow/shared'
-import { createTriggerContext } from '@agent-workflow/shared'
+import { cleanTextValues, createTriggerContext, utf16MaxLength } from '@agent-workflow/shared'
 
 import {
   effectiveE2eLeaseMs,
@@ -283,7 +282,11 @@ export class EventCenterService {
       }
     }
     const { routingFactsJson: _routingFactsJson, ...transport } = input
-    const observation = eventObservationSchema.parse({ ...transport, routingFacts })
+    // A webhook brings texts nobody here typed. They are fit to store before the event is matched: a response rule keeps a
+    // digest over the subject, and it is compared with the subject as it was stored.
+    const observation = eventObservationSchema.parse(
+      cleanTextValues({ ...transport, routingFacts }),
+    )
     const eventType = await this.#store.getEventType(observation.eventTypeRef)
     if (eventType === null) {
       throw new NotFoundError('event-type-not-found', 'event type is unavailable')

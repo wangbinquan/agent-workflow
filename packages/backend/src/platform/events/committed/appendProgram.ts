@@ -4,7 +4,7 @@ import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { first, queryWrite, queryRows } from '@/platform/persistence/queryHelpers'
 import { and, eq } from 'drizzle-orm'
-import { canonicalJson } from '@agent-workflow/shared'
+import { canonicalJson, cleanTextValues } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   transactionStep,
@@ -146,6 +146,34 @@ function* reserveAggregateSequenceProgram(
 }
 
 /**
+ * The text of an event and the digest over exactly that text. PostgreSQL reads the column as JSON, so the values are
+ * cleaned before either is made: a text changed underneath its digest would be refused at every read.
+ */
+function storedEnvelope<TType extends string, TPayload>(
+  input: AppendCommittedEventInput<TType, TPayload>,
+  eventId: string,
+  aggregateSeq: number,
+): Readonly<{ payloadJson: string; payloadDigest: string }> {
+  const envelope: CommittedEventEnvelopeV1<TType, TPayload> = {
+    eventId,
+    eventGroupId: input.eventGroupId,
+    eventGroupOrdinal: input.eventGroupOrdinal,
+    type: input.type,
+    schemaVersion: 1,
+    producer: input.producer,
+    family: input.family,
+    aggregate: { kind: input.aggregate.kind, id: input.aggregate.id, seq: aggregateSeq },
+    operationRef: input.operationRef,
+    correlationRef: input.correlationRef ?? null,
+    causationRef: input.causationRef ?? null,
+    occurredAt: new Date(input.occurredAt).toISOString(),
+    payload: input.payload,
+  }
+  const payloadJson = canonicalJson(cleanTextValues(envelope))
+  return { payloadJson, payloadDigest: sha256Hex(payloadJson) }
+}
+
+/**
  * 在调用方已持有的事务里追加一条 committed event。同一 `(eventGroupId, eventGroupOrdinal)` 的
  * 重放必须逐字节等于已存在的事件（含消费者清单），否则抛错；新事件始终可派发。
  */
@@ -172,27 +200,11 @@ export function* appendCommittedEventProgram<TType extends string, TPayload>(
   })
   if (existing !== undefined) {
     const eventId = input.eventId ?? existing.id
-    const envelope: CommittedEventEnvelopeV1<TType, TPayload> = {
+    const { payloadJson, payloadDigest } = storedEnvelope(
+      input,
       eventId,
-      eventGroupId: input.eventGroupId,
-      eventGroupOrdinal: input.eventGroupOrdinal,
-      type: input.type,
-      schemaVersion: 1,
-      producer: input.producer,
-      family: input.family,
-      aggregate: {
-        kind: input.aggregate.kind,
-        id: input.aggregate.id,
-        seq: input.aggregate.seq ?? existing.aggregateSeq,
-      },
-      operationRef: input.operationRef,
-      correlationRef: input.correlationRef ?? null,
-      causationRef: input.causationRef ?? null,
-      occurredAt: new Date(input.occurredAt).toISOString(),
-      payload: input.payload,
-    }
-    const payloadJson = canonicalJson(envelope)
-    const payloadDigest = sha256Hex(payloadJson)
+      input.aggregate.seq ?? existing.aggregateSeq,
+    )
     if (
       existing.id !== eventId ||
       existing.payloadDigest !== payloadDigest ||
@@ -230,23 +242,7 @@ export function* appendCommittedEventProgram<TType extends string, TPayload>(
       type: input.type,
       operationRef: input.operationRef,
     })
-  const envelope: CommittedEventEnvelopeV1<TType, TPayload> = {
-    eventId,
-    eventGroupId: input.eventGroupId,
-    eventGroupOrdinal: input.eventGroupOrdinal,
-    type: input.type,
-    schemaVersion: 1,
-    producer: input.producer,
-    family: input.family,
-    aggregate: { kind: input.aggregate.kind, id: input.aggregate.id, seq: aggregateSeq },
-    operationRef: input.operationRef,
-    correlationRef: input.correlationRef ?? null,
-    causationRef: input.causationRef ?? null,
-    occurredAt: new Date(input.occurredAt).toISOString(),
-    payload: input.payload,
-  }
-  const payloadJson = canonicalJson(envelope)
-  const payloadDigest = sha256Hex(payloadJson)
+  const { payloadJson, payloadDigest } = storedEnvelope(input, eventId, aggregateSeq)
   const deliveryMode = 'dispatchable' as const
   yield* transactionStep(() => {
     const { committedEvents } = tablesOf(tx)

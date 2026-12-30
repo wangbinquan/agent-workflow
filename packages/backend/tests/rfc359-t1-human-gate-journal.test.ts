@@ -392,6 +392,103 @@ describeEachProvider('RFC-359 T1 —— human-gate 操作日志', (harness) => {
     ).toBeUndefined()
   })
 
+  test('RFC-746: receipts with a NUL or half a character are stored, and the same receipt again is a repeat', async () => {
+    // PostgreSQL reads these columns as JSON and refuses both escapes: the operation could not be committed, and whoever
+    // waited for it never went on.
+    await seedTask(harness.db)
+    const bad = JSON.stringify({ note: `a\0b ${'\u{1f600}'.slice(0, 1)}` })
+    const good = JSON.stringify({ note: 'a\ufffdb \ufffd' })
+    const operationId = 'operation-nul'
+    await harness.session.transaction(async (tx) => {
+      await begin(
+        tx,
+        operationId,
+        request({
+          operationKind: 'open',
+          actorUserId: null,
+          expectedGateRevision: 0,
+          payload: { kind: 'open', manifestDigest: 'manifest-digest' },
+        }),
+        'nul-key',
+      )
+      await journal(tx).declareArtifactsTx({
+        tx,
+        operationId,
+        artifacts: [
+          {
+            artifactKey: 'doc:0001',
+            stagedPath: 'staged',
+            finalPath: 'final',
+            sha256: sha256Hex(Buffer.from('gate document')),
+            byteSize: Buffer.byteLength('gate document'),
+          },
+        ],
+        now: NOW + 1,
+      })
+      await tx
+        .update(tablesOf(tx).collaborationGateArtifacts)
+        .set(inlineContentColumns(Buffer.from('gate document'), 'text/markdown'))
+        .where(eq(tablesOf(tx).collaborationGateArtifacts.operationId, operationId))
+      const stage = {
+        tx,
+        operationId,
+        artifactKey: 'doc:0001',
+        from: 'declared' as const,
+        to: 'staged' as const,
+        receiptJson: bad,
+        now: NOW + 2,
+      }
+      await journal(tx).transitionArtifactTx(stage)
+      // The same receipt again is the same step, although the row holds the cleaned text.
+      await journal(tx).transitionArtifactTx(stage)
+      await journal(tx).markPreparedTx({
+        tx,
+        operationId,
+        expectedClaimEpoch: 1,
+        manifestJson: JSON.stringify({ schemaVersion: 2, kind: 'review-open' }),
+        now: NOW + 3,
+      })
+      const commit = { tx, operationId, expectedClaimEpoch: 1, receiptJson: bad, now: NOW + 4 }
+      expect((await journal(tx).commitTx(commit)).receiptJson).toBe(good)
+      expect((await journal(tx).commitTx(commit)).receiptJson).toBe(good)
+    })
+    const { collaborationGateArtifacts } = tablesOf(harness.db)
+    expect(
+      await harness.db
+        .select({ receiptJson: collaborationGateArtifacts.receiptJson })
+        .from(collaborationGateArtifacts)
+        .where(eq(collaborationGateArtifacts.operationId, operationId)),
+    ).toEqual([{ receiptJson: good }])
+  })
+
+  test('RFC-746: an operation that was given up is closed with a reason that holds a NUL', async () => {
+    // Recovery writes a fixed code today. The column is read as JSON like the others: the first message somebody puts
+    // there must not leave the operation in its cleanup for good.
+    await seedTask(harness.db)
+    const operationId = 'operation-cleanup-nul'
+    const closed = await harness.session.transaction(async (tx) => {
+      const begun = await begin(
+        tx,
+        operationId,
+        request({
+          operationKind: 'open',
+          actorUserId: null,
+          expectedGateRevision: 0,
+          payload: { kind: 'open', manifestDigest: 'manifest-digest' },
+        }),
+        'nul-cleanup-key',
+      )
+      const step = { tx, operationId, expectedClaimEpoch: begun.operation.claimEpoch, now: NOW + 1 }
+      await journal(tx).markCleanupPendingTx(step)
+      return await journal(tx).completeCleanupTx({
+        ...step,
+        failureJson: JSON.stringify({ reason: `a\0b ${'\u{1f600}'.slice(0, 1)}` }),
+      })
+    })
+    expect(closed.state).toBe('completed')
+    expect(JSON.parse(closed.failureJson!)).toEqual({ reason: 'a\ufffdb \ufffd' })
+  })
+
   test('播种一条 legacy gate 操作并重放它，不再分配第二个修订', async () => {
     await seedTask(harness.db)
     const legacy = request({

@@ -2,7 +2,12 @@
 // `infrastructure/review.ts`: the `{{__review_comments__}}` rendering, the canonical decision payload (the request hash
 // and the compatibility idempotency key are taken over it), the supersede breadcrumb prefix and the review-node boolean
 // config read.
-import type { ReviewComment, ReviewDecisionKind, WorkflowNode } from '@agent-workflow/shared'
+import {
+  cleanText,
+  type ReviewComment,
+  type ReviewDecisionKind,
+  type WorkflowNode,
+} from '@agent-workflow/shared'
 import { canonicalHumanGateValueJson } from './canonicalGateRequest'
 
 /** RFC-145: human-readable supersede breadcrumb prefix (message builder only —
@@ -69,7 +74,8 @@ export function canonicalReviewDecisionPayload(args: ReviewDecisionPayloadInput)
     kind: 'review-decision' as const,
     decision: args.decision,
     reviewIteration: args.expectedReviewIteration,
-    rejectReason: args.rejectReason ?? null,
+    // RFC-746 D: the one free text that the operation holds as it is (the comments below are JSON inside a text).
+    rejectReason: args.rejectReason === undefined ? null : cleanText(args.rejectReason),
     commentsJson: canonicalHumanGateValueJson(args.comments ?? []),
     selectionsJson: canonicalHumanGateValueJson(args.selections ?? []),
   }

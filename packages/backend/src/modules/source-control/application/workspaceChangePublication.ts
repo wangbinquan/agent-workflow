@@ -12,11 +12,12 @@
 // force-push, and a push that can't be honored never loses the agent's work —
 // the local commit always lands first.
 import type { WorkspaceRef } from '../domain/workspaceRef'
-import type {
-  CommitPushMeta,
-  CommitPushOutcome,
-  RepositoryPublicationReceipt,
-  SubrepoPushResult,
+import {
+  cleanText,
+  type CommitPushMeta,
+  type CommitPushOutcome,
+  type RepositoryPublicationReceipt,
+  type SubrepoPushResult,
 } from '@agent-workflow/shared'
 import {
   AW_INTERNAL_GIT_IDENTITY,
@@ -560,7 +561,7 @@ export async function publishWorkspaceChanges(
             throw new CommitAgentUnreapedError()
           }
           if (rep.message != null && rep.message.trim() !== '') {
-            message = rep.message.trim()
+            message = cleanText(rep.message.trim())
             messageSource = 'llm-repair'
             await gc(['commit', '--amend', '-m', message])
           }

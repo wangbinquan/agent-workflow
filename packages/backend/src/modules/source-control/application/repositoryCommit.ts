@@ -4,6 +4,7 @@
 // their own orchestration and push modes. They both delegate the Git mechanism
 // here so stage/preview/freeze/history can no longer drift.
 
+import { cleanText } from '@agent-workflow/shared'
 import { AW_INTERNAL_GIT_IDENTITY } from '@/modules/source-control/domain/gitRepositoryModel'
 import type { RepositoryPreviewIndexPort } from './ports/repositoryPreviewIndex'
 import { createTaskCommitPolicy, type TaskCommitPolicy } from '../domain/taskCommitPolicy'
@@ -270,7 +271,8 @@ export async function commitPreparedRepository(input: {
       'commit',
       ...(input.verification === 'artifact' ? ['--no-verify', '--no-gpg-sign'] : []),
       '-m',
-      input.message,
+      // RFC-746 D: a model can have written it, and no program can be started with a NUL in an argument.
+      cleanText(input.message),
     ],
     commitOptions,
   )

@@ -11,6 +11,7 @@ import type {
   RepositoryTransportMappingV1,
 } from '@agent-workflow/shared'
 import {
+  cleanTextValues,
   normalizeCodeHostBaseUrl,
   normalizeGitLabRepositoryUrlPrefix,
   normalizeRepositoryTransportMappings,
@@ -333,8 +334,9 @@ export function createCodeHostConnectionsService(deps: {
       const values = {
         provider,
         baseUrl: normalized.value,
-        repositoryUrlPrefixesJson: JSON.stringify(repositoryUrlPrefixes),
-        transportMappingsJson: JSON.stringify(transportMappings),
+        // PostgreSQL reads both as JSON; the projection for the repositories below is made from these texts.
+        repositoryUrlPrefixesJson: JSON.stringify(cleanTextValues(repositoryUrlPrefixes)),
+        transportMappingsJson: JSON.stringify(cleanTextValues(transportMappings)),
         connectionGeneration,
         rejectUnauthorized,
         tokenEnc,

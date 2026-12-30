@@ -2188,6 +2188,20 @@
     {
       "assertsAbsence": false,
       "corpusScanner": false,
+      "file": "packages/backend/tests/architecture/rfc746-parsed-json-columns.test.ts",
+      "id": "rfc746-parsed-json-columns",
+      "keep": {
+        "invariant": "one-storage-semantics-on-both-engines",
+        "kind": "lasting"
+      },
+      "mechanism": "ast",
+      "minCorpusFiles": null,
+      "negativeFixture": true,
+      "runner": "bun"
+    },
+    {
+      "assertsAbsence": false,
+      "corpusScanner": false,
       "file": "packages/backend/tests/architecture/source-path-reads.test.ts",
       "id": "source-path-reads",
       "keep": {

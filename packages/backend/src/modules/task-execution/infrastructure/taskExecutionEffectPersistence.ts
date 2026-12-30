@@ -40,6 +40,7 @@ import { taskReadColumns } from './taskRepositorySql'
 // RFC-397：READ COMMITTED + owner 围栏 + 任务根 + family advisory 锁；40001 / 40P01 整笔重放。
 // SQLite 仍为 BEGIN IMMEDIATE。事务体只 await 数据库操作。
 
+import { cleanJsonText } from '@agent-workflow/shared'
 import { and, asc, desc, eq, inArray, max } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
@@ -79,7 +80,12 @@ import {
 
 const MAX_RECEIPT_BYTES = 64 * 1024
 
-/** 回执 / 恢复描述符的入库闸：≤64 KiB 且必须是合法 JSON。 */
+/**
+ * 回执 / 恢复描述符的入库闸：≤64 KiB 且必须是合法 JSON。
+ *
+ * PostgreSQL reads both columns as JSON, so the characters it cannot parse are replaced here; no digest is made over
+ * either text.
+ */
 function bounded(value: string | null | undefined): string | null {
   if (value === undefined || value === null) return null
   if (Buffer.byteLength(value) > MAX_RECEIPT_BYTES) {
@@ -90,7 +96,7 @@ function bounded(value: string | null | undefined): string | null {
   } catch {
     throw new TaskExecutionError('task-continuation-conflict', 'effect receipt is not valid JSON')
   }
-  return value
+  return cleanJsonText(value)
 }
 
 /** code-host 结算的 node_run 投影：输出 upsert + 共用的事务内状态 CAS。 */

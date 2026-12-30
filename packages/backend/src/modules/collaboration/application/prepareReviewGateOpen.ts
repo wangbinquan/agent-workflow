@@ -1,6 +1,7 @@
 // RFC-333 T6 — prepare the complete review round before TaskParkTx.
 
 import { ulid } from 'ulid'
+import { cleanTextValues } from '@agent-workflow/shared'
 import { sha256Hex } from '@/platform/contracts/hash'
 import type { HumanGateArtifactStore, PlannedReviewArtifact } from './ports/humanGateArtifactStore'
 import type { HumanGateOperationStore } from './ports/humanGateOperationStore'
@@ -222,7 +223,9 @@ export class ReviewGateOpenPreparation {
         finalPath: finalContentKey,
         body: draft.body,
       })
-      const document: ReviewGateDocumentProjection = {
+      // RFC-746 D: a path and a prompt hold what an agent wrote. They are fit to store before the digests below are made
+      // over them; the document itself stays as it is.
+      const document: ReviewGateDocumentProjection = cleanTextValues({
         id: `${operationId}:doc:${String(index).padStart(6, '0')}`,
         taskId: input.taskId,
         reviewNodeId: input.reviewNodeId,
@@ -249,7 +252,7 @@ export class ReviewGateOpenPreparation {
         artifactKey,
         bodySha256: plan.sha256,
         byteSize: plan.byteSize,
-      }
+      })
       return { plan, document, body: draft.body }
     })
     const documents = planned.map((entry) => entry.document)

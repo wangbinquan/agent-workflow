@@ -659,6 +659,42 @@ describeEachProvider('RFC-395 C open v2', (h) => {
     expect(contentReads).toBe(1)
   })
 
+  test('RFC-746: a path and a prompt with a NUL or half a character open a review, and the document keeps its bytes', async () => {
+    // The operation keeps the projection of the document as JSON that PostgreSQL parses, with a digest over it that is
+    // checked when the round opens: the texts have to be cleaned before the digest, not underneath it.
+    const f = await setup()
+    const bad = `a\0b ${'\u{1f600}'.slice(0, 1)}`
+    const good = 'a\ufffdb \ufffd'
+    const body = 'first\0second\n'
+    const r = await prepareReview(f, {
+      documents: [
+        {
+          body,
+          sourceNodeId: 'author',
+          sourcePortName: 'doc',
+          versionIndex: 1,
+          reviewIteration: 0,
+          sourceFilePath: bad,
+          itemPath: bad,
+          promptSnapshot: bad,
+        },
+      ],
+    })
+    const replay = await r.preparation.prepare(r.input)
+    expect(replay.operation.requestHash).toBe(r.prepared.operation.requestHash)
+    await consumeReview(f, r.prepared, allowed)
+    const { docVersions } = tablesOf(h.db)
+    const [doc] = await h.db.select().from(docVersions).where(eq(docVersions.taskId, f.taskId))
+    expect(doc).toMatchObject({ sourceFilePath: good, itemPath: good, promptSnapshot: good })
+    expect(r.prepared.manifest.documents[0]).toMatchObject({
+      sourceFilePath: good,
+      itemPath: good,
+      promptSnapshot: good,
+    })
+    expect(
+      await r.content.read(contentRefColumns.decode(doc!.contentRefJson, doc!.contentInlineBytes)!),
+    ).toEqual(new TextEncoder().encode(body))
+  })
   test('converted committed v1 content falls back to staged bytes for finalize and history digests', async () => {
     const f = await setup()
     const r = await prepareReview(f)

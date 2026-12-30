@@ -1,3 +1,4 @@
+import { cleanJsonText } from '@agent-workflow/shared'
 import { canonicalSchemaJson } from '@/platform/persistence/schema/canonical'
 import { createContentPublicationLedger } from '@/platform/content/infrastructure/contentStore'
 import type {
@@ -189,7 +190,11 @@ function snapshot(row: OperationRow): HumanGateOperationSnapshot {
   }
 }
 
-function assertJson(value: string, label: string): void {
+/**
+ * A receipt or a result as its column takes it: PostgreSQL reads these columns as JSON. No digest is made over them, so
+ * their text can be cleaned here; a manifest arrives clean, because its digest is made before it gets here.
+ */
+function storedJson(value: string, label: string): string {
   try {
     JSON.parse(value)
   } catch {
@@ -198,6 +203,7 @@ function assertJson(value: string, label: string): void {
       `${label} must be valid JSON`,
     )
   }
+  return cleanJsonText(value)
 }
 
 async function operationById(tx: PersistenceTx, operationId: string): Promise<OperationRow> {
@@ -679,10 +685,10 @@ export class DatabaseHumanGateOperationJournal implements HumanGateOperationJour
     readonly receiptJson: string
     readonly now: number
   }): Promise<HumanGateOperationSnapshot> {
-    assertJson(input.receiptJson, 'human-gate operation receipt')
+    const receiptJson = storedJson(input.receiptJson, 'human-gate operation receipt')
     const row = await operationById(input.tx, input.operationId)
     if (row.state === 'committed' || row.state === 'completed') {
-      if (row.claimEpoch === input.expectedClaimEpoch && row.receiptJson === input.receiptJson) {
+      if (row.claimEpoch === input.expectedClaimEpoch && row.receiptJson === receiptJson) {
         return snapshot(row)
       }
       staleOperation(row, input.expectedClaimEpoch)
@@ -703,7 +709,7 @@ export class DatabaseHumanGateOperationJournal implements HumanGateOperationJour
       .set({
         state: 'committed',
         resultGateRevision: row.expectedGateRevision + 1,
-        receiptJson: input.receiptJson,
+        receiptJson,
         committedAt: input.now,
         claimExpiresAt: input.now + DEFAULT_HUMAN_GATE_CLAIM_LEASE_MS,
         updatedAt: input.now,
@@ -853,7 +859,7 @@ export class DatabaseHumanGateOperationJournal implements HumanGateOperationJour
     readonly failureJson: string
     readonly now: number
   }): Promise<HumanGateOperationSnapshot> {
-    assertJson(input.failureJson, 'human-gate cleanup result')
+    const failureJson = storedJson(input.failureJson, 'human-gate cleanup result')
     const row = await operationById(input.tx, input.operationId)
     if (row.state !== 'cleanup_pending') {
       throw new HumanGateOperationError(
@@ -881,7 +887,7 @@ export class DatabaseHumanGateOperationJournal implements HumanGateOperationJour
       .update(collaborationGateOperations)
       .set({
         state: 'completed',
-        failureJson: input.failureJson,
+        failureJson,
         claimExpiresAt: null,
         completedAt: input.now,
         updatedAt: input.now,
@@ -961,12 +967,13 @@ export class DatabaseHumanGateOperationJournal implements HumanGateOperationJour
         staleOperation(operation, input.expectedClaimEpoch)
       }
     }
-    if (input.receiptJson !== undefined && input.receiptJson !== null) {
-      assertJson(input.receiptJson, 'human-gate artifact receipt')
-    }
+    const receiptJson =
+      input.receiptJson === undefined || input.receiptJson === null
+        ? input.receiptJson
+        : storedJson(input.receiptJson, 'human-gate artifact receipt')
     const row = await artifactByKey(input.tx, input.operationId, input.artifactKey)
     if (row.state === input.to) {
-      if (input.receiptJson === undefined || row.receiptJson === input.receiptJson) return
+      if (receiptJson === undefined || row.receiptJson === receiptJson) return
       throw new HumanGateOperationError(
         'human-gate-idempotency-conflict',
         `human-gate artifact '${input.artifactKey}' receipt changed during replay`,
@@ -985,7 +992,7 @@ export class DatabaseHumanGateOperationJournal implements HumanGateOperationJour
       artifactContent(row)
     if (
       (input.to === 'staged' || input.to === 'finalized') &&
-      (input.receiptJson === undefined || input.receiptJson === null)
+      (receiptJson === undefined || receiptJson === null)
     ) {
       throw new HumanGateOperationError(
         'human-gate-operation-manifest-invalid',
@@ -998,7 +1005,7 @@ export class DatabaseHumanGateOperationJournal implements HumanGateOperationJour
       .update(collaborationGateArtifacts)
       .set({
         state: input.to,
-        receiptJson: input.receiptJson === undefined ? row.receiptJson : input.receiptJson,
+        receiptJson: receiptJson === undefined ? row.receiptJson : receiptJson,
         updatedAt: input.now,
       })
       .where(

@@ -1,4 +1,5 @@
 import {
+  cleanTextValues,
   decodeTaskWorkgroupLaunchConfig,
   isTaskWorkspaceUnbound,
   taskBranch,
@@ -174,7 +175,8 @@ export function deriveTaskCreationLineage(
   return {
     rootTaskId: launch.kind === 'root' ? taskId : (launch.parent.rootTaskId ?? launch.parent.id),
     executionLineageId,
-    lineageSlotPathJson: JSON.stringify(lineage),
+    // An occurrence key can hold the shard key of the calling run, which is text an agent wrote.
+    lineageSlotPathJson: JSON.stringify(cleanTextValues(lineage)),
     launchOrigin: launch.kind === 'root' ? launch.launchOrigin : launch.parent.launchOrigin,
   }
 }

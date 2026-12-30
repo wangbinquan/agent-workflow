@@ -32,6 +32,7 @@
 // 里有，所以从能力矩阵取 `descNullsLast`，判据锁在上面那份对拍文件里。
 
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
+import { cleanTextValues } from '@agent-workflow/shared'
 import { and, asc, eq, inArray, lte, ne, sql } from 'drizzle-orm'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -44,8 +45,9 @@ import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 
 const QUEUED = ['pending', 'deferred'] as const
 
+/** A payload, a cursor or counters as their columns take them: PostgreSQL reads all three as JSON. */
 function json(value: unknown): string {
-  return JSON.stringify(value ?? {})
+  return JSON.stringify(cleanTextValues(value ?? {}))
 }
 
 function record(value: PersistenceTables['maintenanceRuns']['$inferSelect']): MaintenanceRunRecord {

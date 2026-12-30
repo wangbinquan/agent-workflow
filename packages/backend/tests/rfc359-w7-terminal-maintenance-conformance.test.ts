@@ -242,6 +242,31 @@ describeEachProvider('RFC-359 W7 —— 终态维护认领：并发冲突按闭�
   })
 })
 
+describeEachProvider(
+  'RFC-746: a cleanup plan with text that PostgreSQL cannot parse',
+  (harness) => {
+    test('the claim is taken, and the plan reads back with the replacement character', async () => {
+      // A plan lists paths and names. Refused by the database, the task could be neither cleaned up nor deleted.
+      const db = harness.db
+      const taskId = await claimableTask(db)
+      const members = await store(db).snapshotMembers([taskId])
+      const claimed = await store(db).claim({
+        rootTaskId: taskId,
+        operation: 'workspace-gc',
+        members,
+        cleanupPlanJson: JSON.stringify({ v: 1, branch: `a\0b ${'\u{1f600}'.slice(0, 1)}` }),
+        now: NOW,
+      })
+      const { taskExecutionMaintenanceClaims } = tablesOf(db)
+      const [row] = await db
+        .select({ plan: taskExecutionMaintenanceClaims.cleanupPlanJson })
+        .from(taskExecutionMaintenanceClaims)
+        .where(eq(taskExecutionMaintenanceClaims.id, claimed.claimId))
+      expect(JSON.parse(row!.plan)).toEqual({ v: 1, branch: 'a\ufffdb \ufffd' })
+    })
+  },
+)
+
 describeEachProvider('RFC-359 W7 —— snapshotTree：枚举与快照在同一笔事务里', (harness) => {
   test('并发删掉子任务不会撞上「枚举到了、快照时没了」的半态', async () => {
     const db = harness.db

@@ -18,6 +18,7 @@ import type {
   SqlRows,
 } from './postgresqlRuntime'
 import { assertPostgresqlBusinessStatement } from './postgresqlSql'
+import { storedParameters } from './storedText'
 
 export class PostgresqlGenerationFenceError extends Error {
   constructor() {
@@ -173,7 +174,8 @@ export function createPostgresqlDatabaseClient(
     transaction?: { connection: PostgresqlTransactionConnection; state: WriteState },
   ): NativeClient => {
     const client: NativeClient = {
-      unsafe(statement, parameters): SqlRows {
+      unsafe(statement, given): SqlRows {
+        const parameters = given && storedParameters(given)
         const operation = assertPostgresqlBusinessStatement(statement)
         if (operation !== 'write') return connection.unsafe(statement, parameters)
         const execute = async <T>(read: (executor: SqlClient) => Promise<T>): Promise<T> => {
@@ -223,7 +225,10 @@ export function createPostgresqlDatabaseClient(
     $provider: 'postgresql' as const,
     $generationId: runtime.generationId,
   })
-  const unfenced = nativeDatabase(pool)
+  // The single insert goes past `clientFor`, so its texts lose their NUL here.
+  const unfenced = nativeDatabase({
+    unsafe: (statement, given) => pool.unsafe(statement, given && storedParameters(given)),
+  })
   bindSingleInsert(db, async (table, value, fallback) => {
     if (!markedGenerations.has(runtime) || options.beforeWrite !== undefined)
       return await fallback()

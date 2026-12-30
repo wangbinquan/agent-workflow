@@ -24,6 +24,7 @@ import type {
   WorkflowDefinition,
   WorkflowEdge,
 } from './schemas/workflow'
+import { cleanTextValues } from './nulText'
 import { fenceUntrusted, sanitizeInlineField } from './promptFencing'
 import {
   CLARIFY_INPUT_PORT_NAME,
@@ -94,7 +95,9 @@ export function parseClarifyEnvelopeBody(
 
   let raw: unknown
   try {
-    raw = JSON.parse(jsonText)
+    // RFC-746 D: a question, an option and an id are kept in several places, and the person who answers can neither see
+    // nor delete a character that cannot be stored. Replaced here, every place keeps the same text.
+    raw = cleanTextValues(JSON.parse(jsonText) as unknown)
   } catch (err) {
     errors.push({
       code: 'clarify-questions-malformed',

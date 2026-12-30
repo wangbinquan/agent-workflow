@@ -376,6 +376,21 @@ describe('A2 rollback plan', () => {
       '[{"stableNodeKey":"task-root","frozenOccurrenceKey":"root","workflowRevision":7},{"stableNodeKey":"child-task","frozenOccurrenceKey":"legacy-call:call","workflowRevision":null}]',
     )
   })
+  test('RFC-746: a child of a shard whose item holds a NUL gets a path PostgreSQL can parse', () => {
+    const child = deriveTaskCreationLineage('child', null, {
+      kind: 'child',
+      parent: {
+        id: 'root',
+        ...deriveTaskCreationLineage('root', 7, { kind: 'root', launchOrigin: 'webhook' }),
+      },
+      parentNodeRunId: 'call',
+      continuationSlotKey: `shard:a\0b ${'\u{1f600}'.slice(0, 1)}`,
+      parentRunLineageSlotPathJson: null,
+    })
+    const path = JSON.parse(child.lineageSlotPathJson) as { frozenOccurrenceKey: string }[]
+    expect(path.at(-1)!.frozenOccurrenceKey).toBe('shard:a\ufffdb \ufffd')
+    expect(child.lineageSlotPathJson).not.toContain('\\u0000')
+  })
 })
 
 // RFC-167 discriminator matrix follows the live TaskSubject oracle after removing the raw-row duplicate.

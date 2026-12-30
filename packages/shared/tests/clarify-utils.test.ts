@@ -73,6 +73,63 @@ describe('parseClarifyEnvelopeBody — happy + truncation', () => {
     expect(r.body?.questions[0]?.options.length).toBe(4)
   })
 
+  // RFC-746 D: a question is kept in several places, and whoever answers can neither see nor delete the character. It is
+  // replaced before anything looks at the body, so every place gets the same text.
+  test('a NUL or half a character is replaced in every text of a question, its id and its options', () => {
+    const bad = `a\0b ${'\u{1f600}'.slice(0, 1)}`
+    const good = 'a\ufffdb \ufffd'
+    const r = parseClarifyEnvelopeBody(
+      JSON.stringify({
+        questions: [
+          {
+            id: bad,
+            title: bad,
+            kind: 'single',
+            options: [
+              { label: bad, description: bad, recommended: true, recommendationReason: bad },
+              { label: 'plain', description: '', recommended: false, recommendationReason: '' },
+            ],
+          },
+        ],
+      }),
+    )
+    expect(r.errors).toEqual([])
+    expect(r.body?.questions[0]).toMatchObject({
+      id: good,
+      title: good,
+      options: [{ label: good, description: good, recommendationReason: good }, { label: 'plain' }],
+    })
+    expect(JSON.stringify(r.body)).not.toContain('\\u0000')
+  })
+
+  test('a mindmap keeps its shape: categories and parents are replaced together with the ids they name', () => {
+    const question = (id: string, parentQuestionId?: string) => ({
+      id,
+      title: 'x',
+      kind: 'single',
+      options: ['a', 'b'],
+      mindmap: { categoryPath: ['Data\0'], ...(parentQuestionId ? { parentQuestionId } : {}) },
+    })
+    const parsed = parseClarifyEnvelopeBody(
+      JSON.stringify({ questions: [question('root\0'), question('child', 'root\0')] }),
+      { mindmap: true },
+    )
+    expect(parsed.errors).toEqual([])
+    expect(parsed.body?.questions.map((q) => [q.id, q.mindmap])).toEqual([
+      ['root\ufffd', { categoryPath: ['Data\ufffd'] }],
+      ['child', { categoryPath: ['Data\ufffd'], parentQuestionId: 'root\ufffd' }],
+    ])
+
+    // Replaced after the check, two ids that end up the same would both be kept, and one answer would hide the other.
+    const twice = parseClarifyEnvelopeBody(
+      JSON.stringify({ questions: [question('q\0'), question('q\ufffd')] }),
+      { mindmap: true },
+    )
+    expect(twice.errors).toEqual([
+      { code: 'clarify-questions-malformed', detail: 'duplicate question id: q\ufffd' },
+    ])
+  })
+
   test('rejects options < 2 with clarify-options-too-few', () => {
     const r = parseClarifyEnvelopeBody(
       JSON.stringify({

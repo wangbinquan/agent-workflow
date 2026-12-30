@@ -355,5 +355,38 @@ describeEachProviderHttpApplication(
       }
       expect(await db.select().from(tablesOf(db).tasks)).toEqual([])
     })
+
+    // Half a character is nothing a person could have typed, so it is replaced and not refused. The two lists of a code
+    // host are JSON that PostgreSQL parses: it used to answer 500 where SQLite saved them.
+    test('half a character in the addresses of a code host is replaced, and the host is saved', async () => {
+      const { app, db, admin } = await world(scope)
+      const half = '\u{1f600}'.slice(0, 1)
+      const saved = await send(app, admin, 'PUT', '/api/code-hosts/gitlab', {
+        baseUrl: 'https://gitlab.example.test/api/v4',
+        token: 'glpat-nul-text',
+        repositoryUrlPrefixes: [`https://mirror.example.test/team${half}`],
+        transportMappings: [
+          {
+            sshHost: 'git.example.test',
+            sshPathPrefix: `team${half}`,
+            httpBaseUrl: 'https://mirror.example.test',
+          },
+        ],
+      })
+      expect(saved.status).toBe(200)
+      const { codeHostConnections } = tablesOf(db)
+      const [row] = await db.select().from(codeHostConnections)
+      expect(JSON.parse(row!.repositoryUrlPrefixesJson)).toEqual([
+        'https://mirror.example.test/team\ufffd',
+      ])
+      expect(JSON.parse(row!.transportMappingsJson)).toMatchObject([
+        { sshPathPrefix: 'team\ufffd' },
+      ])
+      // The page reads the lists back from the row, so it shows what is stored.
+      const listed = await app.request('/api/code-hosts', {
+        headers: { Authorization: `Bearer ${admin}` },
+      })
+      expect(await listed.text()).toContain('https://mirror.example.test/team\ufffd')
+    })
   },
 )

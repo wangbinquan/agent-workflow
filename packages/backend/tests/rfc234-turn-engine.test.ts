@@ -683,6 +683,52 @@ describeEachProvider('RFC-234 意图回合引擎（双引擎）', (harness) => {
       expect(seenDoc).toContain('which sharding?')
     })
 
+    test('RFC-746: a question with a NUL is kept as it can be stored, and answering it quotes the same text', async () => {
+      // The page sends the option's text back and the server compares it letter by letter: were only one of the two
+      // places cleaned, the option could never be chosen.
+      const { session } = await createIntentSession(db, actor, { message: 'build something' })
+      const bad = `a\0b ${'\u{1f600}'.slice(0, 1)}`
+      const good = 'a\ufffdb \ufffd'
+      const turn = await runIntentTurn(
+        {
+          db,
+          appHome,
+          config: config(),
+          runFn: scriptedRun((_o, nonce) =>
+            okResult(
+              envelope(nonce, {
+                summary: 'need info',
+                questions: JSON.stringify([
+                  { id: bad, question: bad, options: [bad, 'other'], multiSelect: false },
+                ]),
+                requests: JSON.stringify([{ resourceType: 'agent', name: bad, reason: bad }]),
+              }),
+            ),
+          ),
+        },
+        { sessionId: session.id, actor },
+      )
+      expect(turn.kind).toBe('questions')
+      const { intentTurns } = tablesOf(db)
+      const asked = (
+        await db.select().from(intentTurns).where(eq(intentTurns.sessionId, session.id))
+      ).find((row) => row.kind === 'questions')
+      expect(JSON.parse(asked?.contentJson ?? '{}')).toMatchObject({
+        questions: [{ id: good, question: good, options: [good, 'other'] }],
+        mountRequests: [{ resourceType: 'agent', name: good, reason: good }],
+      })
+
+      const { reservation } = await insertUserTurnAndReserve(
+        persistence,
+        actor,
+        session.id,
+        'answers',
+        { answers: [{ id: good, picked: [good] }] },
+        50,
+      )
+      expect(reservation).toBeDefined()
+    })
+
     test('missing envelope / both ports / invalid changeset settle as retryable errors', async () => {
       const { session } = await createIntentSession(db, actor, { message: 'x' })
       const cases: Array<[string, (nonce: string) => string]> = [

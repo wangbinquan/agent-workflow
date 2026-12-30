@@ -1,5 +1,6 @@
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import {
+  NUL,
   PluginSchema,
   pluginOperationConfigHashWith,
   type Plugin,
@@ -99,7 +100,9 @@ export function fullPluginRowWhere(db: object, row: PluginPersistenceRow) {
     eq(plugins.name, row.name),
     eq(plugins.spec, row.spec),
     eq(plugins.optionsJson, row.optionsJson),
-    eq(plugins.description, row.description),
+    // RFC-746 D: a text stored before this release can hold a NUL and a parameter cannot, so such a row would never
+    // match itself again; the clock and the revisions below still tell whether somebody changed it.
+    row.description.includes(NUL) ? undefined : eq(plugins.description, row.description),
     eq(plugins.enabled, row.enabled),
     eq(plugins.sourceKind, row.sourceKind),
     eq(plugins.cachedPath, row.cachedPath),

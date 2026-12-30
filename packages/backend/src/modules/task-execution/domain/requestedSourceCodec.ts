@@ -1,6 +1,6 @@
 // The persisted source is deployment-neutral; Task owns its creation and conversion (RFC-734: from
 // `platform/taskRepository.ts`).
-import { canonicalJson, redactGitUrl } from '@agent-workflow/shared'
+import { canonicalJson, cleanTextValues, redactGitUrl } from '@agent-workflow/shared'
 import { z } from 'zod'
 import type { RequestedSource, TaskRepositoryPrimarySurface } from './taskRepository'
 
@@ -27,7 +27,7 @@ const RequestedSourceSchema = z.strictObject({
 export type PersistedRequestedSource = z.infer<typeof RequestedSourceSchema>
 
 export function encodeRequestedSource(source: PersistedRequestedSource): string {
-  return canonicalJson(RequestedSourceSchema.parse(source))
+  return canonicalJson(cleanTextValues(RequestedSourceSchema.parse(source)))
 }
 
 export function decodeRequestedSourceJson(json: string): PersistedRequestedSource {

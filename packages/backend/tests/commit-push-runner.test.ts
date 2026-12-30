@@ -485,6 +485,27 @@ describeEachProvider('提交并推送执行器（双引擎）', (harness) => {
       expect(remoteMsg).toBe('OK: corrected subject')
     })
 
+    test('RFC-746: a message with a NUL is committed, and so is the one a repair answers with', async () => {
+      // git takes the message as an argument, and no program can be started with a NUL in one: the work of the whole run
+      // was done, and its commit failed on a character nobody can see.
+      f = await build(harness, { rejectUnlessOk: true })
+      writeFileSync(join(f.repo, 'b.txt'), 'x\n')
+      const { meta } = await runCommitPush(
+        baseParams(f, {
+          generateMessage: async () => ({ message: 'first\0 try' }),
+          generateRepair: async ({ currentMessage }) => ({
+            message: `OK: after ${currentMessage} ${'\u{1f600}'.slice(0, 1)}`,
+          }),
+        }),
+        composeSqliteCommitPushDeps(f.db),
+      )
+      expect(meta.pushError ?? null).toBeNull()
+      expect(meta.pushOutcome).toBe('pushed')
+      expect(meta.messageSource).toBe('llm-repair')
+      const subjects = await runGit(f.remote, ['log', '--format=%s', 'feature/x'])
+      expect(subjects.stdout.split('\n')[0]).toBe('OK: after first\ufffd try \ufffd')
+    })
+
     test('repair never satisfies the hook → exhausts retries → commit-local-failed', async () => {
       f = await build(harness, { rejectUnlessOk: true })
       writeFileSync(join(f.repo, 'b.txt'), 'x\n')

@@ -18,6 +18,7 @@ import {
   taskFixture,
   workflowFixture,
 } from './helpers/model'
+import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
 import { and, eq } from 'drizzle-orm'
@@ -38,17 +39,22 @@ import {
 import { operationFamilyKey, requestHash } from '@/modules/task-execution/domain/executionEffect'
 import {
   canonicalJson,
+  encodeLineageSlotPath,
   type CanonicalContinuationRequest,
   type LineageSlot,
 } from '@/modules/task-execution/domain/executionIntent'
 import { describeEachProvider } from './helpers/eachProvider'
-import { submitIntent } from './helpers/continuationAdmission'
+import { submitContinuation, submitIntent } from './helpers/continuationAdmission'
 
 const rootPath = (taskId: string): readonly LineageSlot[] => [
   { stableNodeKey: 'task-root', frozenOccurrenceKey: taskId, workflowRevision: 1 },
 ]
 
-function continuation(taskId: string): CanonicalContinuationRequest {
+function continuation(
+  taskId: string,
+  slotPath: readonly LineageSlot[],
+  payload: CanonicalContinuationRequest['payload'],
+): CanonicalContinuationRequest {
   return {
     taskId,
     kind: 'launch',
@@ -58,15 +64,22 @@ function continuation(taskId: string): CanonicalContinuationRequest {
     scope: {
       executionLineageId: taskId,
       continuationSlotKey: `${taskId}:root`,
-      slotPath: rootPath(taskId),
+      slotPath,
       operationGeneration: 0,
     },
-    payload: { v: 1 },
+    payload,
   }
 }
 
-async function seedClaimedTask(db: PersistenceDb) {
+async function seedClaimedTask(
+  db: PersistenceDb,
+  given: {
+    readonly slots: readonly LineageSlot[]
+    readonly payload: CanonicalContinuationRequest['payload']
+  } = { slots: [], payload: { v: 1 } },
+) {
   const taskId = `t7_${ulid()}`
+  const slotPath = [...rootPath(taskId), ...given.slots]
   const snapshot = '{"$schema_version":2,"inputs":[],"nodes":[],"edges":[]}'
   await workflowFixture(db, {
     id: `wf_${taskId}`,
@@ -90,7 +103,7 @@ async function seedClaimedTask(db: PersistenceDb) {
     inputs: '{}',
     startedAt: Date.now() - 1_000,
     executionLineageId: taskId,
-    lineageSlotPathJson: canonicalJson(rootPath(taskId)),
+    lineageSlotPathJson: canonicalJson(slotPath),
   })
   const runId = ulid()
   await nodeRunFixture(db, {
@@ -114,7 +127,7 @@ async function seedClaimedTask(db: PersistenceDb) {
     persistence,
   })
   const intentId = `intent_${ulid()}`
-  await submitIntent(db, { request: continuation(taskId), intentId })
+  await submitIntent(db, { request: continuation(taskId, slotPath, given.payload), intentId })
   const claimed = await module.claimPersisted({ intentId })
   module.claimGate.leave(claimed.permit)
   const context = createTaskExecutionContext({ intentId, token: claimed.token, persistence })
@@ -330,6 +343,194 @@ describeEachProvider('RFC-359 T7 —— owner 围栏同一规则（P0-1 / P0-2�
     await expectSettledEffect(db, seeded, prepared, 'test-settled-without-heartbeat')
   })
 })
+
+describeEachProvider(
+  'RFC-746: text that PostgreSQL cannot parse on the way through an execution',
+  (harness) => {
+    // A shard key is an item an agent wrote, a request comes from a page, and a receipt quotes a program. PostgreSQL reads
+    // the columns they end in as JSON: the statement it refuses there is the one that admits, starts or settles the run,
+    // and the task stays "running".
+    const bad = `a\0b ${'\u{1f600}'.slice(0, 1)}`
+    const good = 'a\ufffdb \ufffd'
+    const slots: readonly LineageSlot[] = [
+      { stableNodeKey: 'fan-out', frozenOccurrenceKey: bad, workflowRevision: 1 },
+    ]
+
+    test('the run is admitted, an effect opens under its path, and the receipt settles it', async () => {
+      const db = harness.db
+      const seeded = await seedClaimedTask(db, { slots, payload: { v: 1, note: bad } })
+      const slotPath = [...rootPath(seeded.taskId), ...slots]
+      const cleanPath = [
+        ...rootPath(seeded.taskId),
+        { stableNodeKey: 'fan-out', frozenOccurrenceKey: good, workflowRevision: 1 },
+      ]
+      const { taskExecutionIntents, taskExecutionEffects, taskExecutionEffectAttempts } =
+        tablesOf(db)
+      const [intent] = await db
+        .select()
+        .from(taskExecutionIntents)
+        .where(eq(taskExecutionIntents.id, seeded.intentId))
+      expect(JSON.parse(intent!.payloadJson)).toEqual({ v: 1, note: good })
+      expect(JSON.parse(intent!.slotPathJson)).toEqual(cleanPath)
+
+      const slotPathJson = encodeLineageSlotPath(slotPath)
+      const open = async () =>
+        await seeded.persistence.effects.prepareAndAcquire({
+          token: seeded.token,
+          intentId: seeded.intentId,
+          operationKey: `${seeded.taskId}:process:agent`,
+          executionLineageId: seeded.taskId,
+          operationFamilyKey: operationFamilyKey({
+            executionLineageId: seeded.taskId,
+            slotPath,
+            effectKind: 'process',
+            stableActionOrdinal: 'managed-agent',
+          }),
+          operationGeneration: 0,
+          kind: 'process',
+          requestHash: requestHash({ argv: ['/opt/opencode'] }),
+          slotPathJson,
+          slotPathDigest: requestHash(slotPathJson),
+          candidateId: `agent:${seeded.runId}`,
+          recoveryClass: 'managed-process-preactivation',
+          classifierVersion: 'rfc328-managed-process-v1',
+          transportPolicyVersion: 'rfc328-preactivation-v1',
+          retryAuthority: 'none',
+          recoveryDescriptorJson: JSON.stringify({ command: bad }),
+          resourceKeys: [`process:${seeded.taskId}:${seeded.runId}`],
+        })
+      const prepared = await open()
+      await seeded.persistence.effects.settle({
+        token: seeded.token,
+        effectId: prepared.effectId,
+        attemptId: prepared.attemptId,
+        state: 'succeeded',
+        applicationEvidence: 'applied',
+        retryAuthority: 'none',
+        receiptJson: JSON.stringify({ output: bad }),
+      })
+      const [effect] = await db
+        .select()
+        .from(taskExecutionEffects)
+        .where(eq(taskExecutionEffects.id, prepared.effectId))
+      const [attempt] = await db
+        .select()
+        .from(taskExecutionEffectAttempts)
+        .where(eq(taskExecutionEffectAttempts.id, prepared.attemptId))
+      expect(effect!.state).toBe('succeeded')
+      expect(JSON.parse(effect!.slotPathJson)).toEqual(cleanPath)
+      // The digest is compared with the path's own wherever the two are read together.
+      expect(effect!.slotPathDigest).toBe(requestHash(effect!.slotPathJson))
+      expect(JSON.parse(attempt!.recoveryDescriptorJson!)).toEqual({ command: good })
+      expect(JSON.parse(attempt!.receiptJson!)).toEqual({ output: good })
+    })
+
+    /** Only SQLite could store such a path before, and the task keeps it as it is. */
+    async function taskWithOldPath(db: PersistenceDb): Promise<string> {
+      const taskId = `t7_${ulid()}`
+      const snapshot = '{"$schema_version":2,"inputs":[],"nodes":[],"edges":[]}'
+      await workflowFixture(db, {
+        id: `wf_${taskId}`,
+        name: 'rfc746-old-path',
+        description: '',
+        definition: snapshot,
+        version: 1,
+        schemaVersion: 2,
+      })
+      await taskFixture(db, {
+        id: taskId,
+        name: taskId,
+        workflowId: `wf_${taskId}`,
+        workflowSnapshot: snapshot,
+        workflowVersion: 1,
+        repoPath: '/tmp/repo',
+        worktreePath: '/tmp/worktree',
+        baseBranch: 'main',
+        branch: `agent-workflow/${taskId}`,
+        status: 'failed',
+        inputs: '{}',
+        startedAt: Date.now() - 1_000,
+        executionLineageId: taskId,
+        lineageSlotPathJson: canonicalJson([...rootPath(taskId), ...slots]),
+      })
+      return taskId
+    }
+
+    test('a task whose own path was stored with the character is continued', async () => {
+      const db = harness.db
+      const taskId = await taskWithOldPath(db)
+      const submitted = await submitContinuation(db, {
+        taskId,
+        intentId: `intent_${ulid()}`,
+        kind: 'resume',
+        source: 'rest',
+        actorUserId: 'actor-1',
+        payload: { v: 1, note: bad },
+        now: Date.now(),
+        advanceOperationGeneration: false,
+      })
+      const { taskExecutionIntents } = tablesOf(db)
+      const [intent] = await db
+        .select()
+        .from(taskExecutionIntents)
+        .where(eq(taskExecutionIntents.id, submitted.intentId))
+      expect(JSON.parse(intent!.payloadJson)).toEqual({ v: 1, note: good })
+      expect(intent!.slotPathJson).not.toContain('\\u0000')
+      expect(JSON.parse(intent!.authorizationScopeJson!)).toMatchObject({
+        slotPath: JSON.parse(intent!.slotPathJson) as unknown,
+      })
+    })
+
+    test('an operation whose outcome nobody knows is still found under such a path', async () => {
+      // The operation is recorded under the path as it is stored today, the task holds the old spelling of the same path.
+      // Taken for another path, the operation would be repeated without asking anybody.
+      const db = harness.db
+      const taskId = await taskWithOldPath(db)
+      const slotPathJson = encodeLineageSlotPath([...rootPath(taskId), ...slots])
+      const { taskExecutionLineageOperationRecords } = tablesOf(db)
+      const decisionId = ulid()
+      await insertOne(db, taskExecutionLineageOperationRecords, {
+        id: decisionId,
+        recordKind: 'replay-decision',
+        executionLineageId: taskId,
+        operationFamilyKey: `family_${taskId}`,
+        operationGeneration: 0,
+        lastOutcome: 'outcome-unknown',
+        requestHash: requestHash({ argv: ['/opt/opencode'] }),
+        slotPathJson,
+        slotPathDigest: requestHash(slotPathJson),
+        rootAnchorTaskId: taskId,
+        decisionState: 'requires-actor',
+        recordRevision: 1,
+        createdAt: 1,
+        updatedAt: 1,
+      })
+      const resume = async (source: 'auto' | 'rest', actorUserId: string | null) =>
+        await submitContinuation(db, {
+          taskId,
+          intentId: `intent_${ulid()}`,
+          kind: 'resume',
+          source,
+          actorUserId,
+          payload: { v: 1 },
+          now: Date.now(),
+          advanceOperationGeneration: false,
+        })
+      await expect(resume('auto', null)).rejects.toMatchObject({
+        code: 'task-execution-outcome-unknown',
+      })
+      const submitted = await resume('rest', 'actor-1')
+      const [decision] = await db
+        .select()
+        .from(taskExecutionLineageOperationRecords)
+        .where(eq(taskExecutionLineageOperationRecords.id, decisionId))
+      expect(decision).toMatchObject({
+        decisionState: 'actor-replay-authorized',
+        boundIntentId: submitted.intentId,
+      })
+    })
+  },
+)
 
 test('源码锁：每个 PG owner 围栏都先读环境上下文；effect 账本围栏不再对 revision / lease 做等值', () => {
   const infrastructure = resolve(

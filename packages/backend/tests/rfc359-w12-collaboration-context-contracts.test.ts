@@ -46,6 +46,7 @@ import {
   createReviewDecisionCommand,
 } from '@/modules/collaboration/composition/decisionCommands'
 import { DatabaseCommittedReviewArtifactReader } from '@/modules/collaboration/infrastructure/committedReviewArtifactReader'
+import { decodeManualQuestionOpenManifest } from '@/modules/collaboration/domain/manualQuestionOpen'
 import {
   createManualQuestionOpen,
   type dispatchTaskQuestions,
@@ -548,5 +549,42 @@ describeEachProvider('RFC-359 W12 collaboration context capabilities', (harness)
     expect(resolveCollaborationCommandContext(context).questionDispatches).toBeUndefined()
     expect(resolveCollaborationCommandContext(context).clarifyDecisions).toBeUndefined()
     expect(resolveCollaborationCommandContext(context).taskExecutionReadModels).toBeUndefined()
+  })
+
+  test('RFC-746: a manual question with a NUL is stored as the operation that opens it holds it', async () => {
+    // The round opens only while the question still equals the one in the operation. The routes refuse the character; the
+    // creation itself has to keep the two equal for whoever else calls it.
+    const db = harness.db
+    const taskId = freshTaskId()
+    await seedTask(db, taskId)
+    const context = createCollaborationCommandContext({
+      ...withO2Closure({ db }),
+      taskExecutionParticipants,
+    })
+    const created = await createManualQuestionOpen(context, {
+      taskId,
+      title: `a\0b ${'\u{1f600}'.slice(0, 1)}`,
+      body: 'first\0second',
+      targetNodeId: DESIGNER,
+      actorUserId: 'u1',
+      now: 1_700_000_000_000,
+    })
+    const { taskQuestions, collaborationGateOperations } = tablesOf(db)
+    const [question] = await db
+      .select()
+      .from(taskQuestions)
+      .where(eq(taskQuestions.id, created.questionId))
+    expect(question).toMatchObject({
+      questionTitle: 'a\ufffdb \ufffd',
+      manualBody: 'first\ufffdsecond',
+    })
+    const [operation] = await db
+      .select()
+      .from(collaborationGateOperations)
+      .where(eq(collaborationGateOperations.id, created.operationId))
+    expect(decodeManualQuestionOpenManifest(operation!.manifestJson).question).toMatchObject({
+      questionTitle: question!.questionTitle,
+      manualBody: question!.manualBody,
+    })
   })
 })

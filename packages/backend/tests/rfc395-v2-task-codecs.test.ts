@@ -91,6 +91,42 @@ describe('RFC-395 V2-T persisted codecs', () => {
     ).toThrow()
   })
 
+  test('RFC-746: a source and a goal with a NUL or half a character are stored as text PostgreSQL can parse', () => {
+    // Both columns are read as JSON in the database: refused there, the task could not be launched at all.
+    const bad = `a\0b ${'\u{1f600}'.slice(0, 1)}`
+    const good = 'a\ufffdb \ufffd'
+    const source: PersistedRequestedSource = {
+      codec: REQUESTED_SOURCE_CODEC,
+      kind: 'local',
+      kindProvenance: 'epoch1-stored-fields',
+      spaceKind: 'local',
+      repoPath: bad,
+      repoUrl: null,
+      cachedRepoId: null,
+      repoGroupId: null,
+      repoGroupName: bad,
+      requestedRef: { value: bad, provenance: 'resolved-base-branch' },
+      legacyBaseCommit: null,
+    }
+    expect(decodeRequestedSourceJson(encodeRequestedSource(source))).toEqual({
+      ...source,
+      repoPath: good,
+      repoGroupName: good,
+      requestedRef: { value: good, provenance: 'resolved-base-branch' },
+    })
+    expect(
+      decodeTaskWorkgroupLaunchConfig(
+        encodeWorkgroupLaunchConfig({
+          workgroupId: 'id',
+          workgroupName: bad,
+          mode: 'free_collab',
+          leaderMemberId: null,
+          goal: bad,
+        }),
+      ),
+    ).toMatchObject({ workgroupName: good, goal: good })
+  })
+
   test('workgroup launch codec selects only original five values and has stable canonical bytes', () => {
     const launch = {
       workgroupId: 'id',

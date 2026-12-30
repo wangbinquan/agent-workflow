@@ -11,6 +11,7 @@ import { bindSchemaRowRuleErrors } from '@/platform/persistence/schema/rowRules'
 import type { NativeTableSets, RuntimeSchemaBinding } from '@/platform/persistence/schema/tables'
 import { bindDatabaseHandle } from '@/platform/persistence/sessionTables'
 import { createSqliteCapabilities } from '@/platform/persistence/capabilities'
+import { storedParameters } from '@/platform/persistence/storedText'
 import { admitSqliteHistorySync } from '@/platform/persistence/schema/history/admission'
 import { guardSqliteGenerationWrites } from '@/platform/persistence/sqliteGenerationFence'
 import {
@@ -128,11 +129,14 @@ function cpuMicros(): number | null {
 }
 
 /**
- * Bun 1.4.0 reports total_changes deltas, including trigger/cascade side writes.
- * Drizzle's run result must retain the directly affected rows for business CAS
- * predicates. Capture changes() before outer telemetry can execute another SQL.
+ * The two places where a statement of ours differs from Bun's own:
+ *
+ * - Its texts go in without NUL (`storedParameters`), as they do on PostgreSQL.
+ * - Bun 1.4.0 reports total_changes deltas, including trigger/cascade side writes.
+ *   Drizzle's run result must retain the directly affected rows for business CAS
+ *   predicates. Capture changes() before outer telemetry can execute another SQL.
  */
-function normalizeDirectStatementChanges(sqlite: Database): void {
+function normalizeStatements(sqlite: Database): void {
   // Capture the native entry point, not one cached statement: public finalize()
   // or clearQueryCache() may invalidate the probe between ordinary writes.
   // Query-owned statements remain finalized by Database.close() after eviction.
@@ -148,7 +152,8 @@ function normalizeDirectStatementChanges(sqlite: Database): void {
         get(target, prop) {
           const value = Reflect.get(target, prop) as unknown
           if (typeof value !== 'function') return value
-          const bound = (value as (...args: unknown[]) => unknown).bind(target)
+          const native = (value as (...args: unknown[]) => unknown).bind(target)
+          const bound = (...params: unknown[]) => native(...storedParameters(params))
           if (prop !== 'run') return bound
           return (...params: unknown[]) => {
             const result = bound(...params) as Changes
@@ -271,7 +276,7 @@ export function instrumentSlowStatements(
 /** Bind an already installed SQLite image to the live schema with the same native semantics as openDb. */
 export function bindSqliteClient(liveSchema: RuntimeSchemaBinding, sqlite: Database): DbClient {
   const schema = liveSchema.nativeTables.sqlite
-  normalizeDirectStatementChanges(sqlite)
+  normalizeStatements(sqlite)
   const db = bindDatabaseHandle(
     drizzle(sqlite, { schema }),
     schema,

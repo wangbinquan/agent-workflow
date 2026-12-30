@@ -554,6 +554,71 @@ describeEachProvider('RFC-359 W8 —— 边界与拒绝分支', (harness) => {
     })
   })
 
+  test('RFC-746: every step is stored when a payload, counters, a cursor or an error hold a NUL or half a character', async () => {
+    // PostgreSQL reads the three JSON columns as JSON and refuses both escapes: a cleanup job reported its error, stayed
+    // "running", and started over when its lease ran out.
+    const bad = `a\0b ${'\u{1f600}'.slice(0, 1)}`
+    const good = 'a\ufffdb \ufffd'
+    const store = storeFor(harness.db)
+    await store.enqueue({
+      id: 'nul-run',
+      jobKey: 'eventsArchive',
+      jobClass: 'cleanup',
+      slotKey: 'n:1',
+      payload: { path: bad },
+      scheduledAt: 0,
+      now: 0,
+    })
+    await store.claimNext({ leaseToken: 'l1', now: 1, leaseMs: 100 })
+    expect(
+      await store.heartbeat({
+        runId: 'nul-run',
+        leaseToken: 'l1',
+        now: 2,
+        leaseMs: 100,
+        counters: { [bad]: 1 },
+      }),
+    ).toBe(true)
+    expect(await rowOf(harness.db, 'nul-run')).toMatchObject({
+      payloadJson: JSON.stringify({ path: good }),
+      countersJson: JSON.stringify({ [good]: 1 }),
+    })
+    expect(
+      await store.settle({
+        runId: 'nul-run',
+        leaseToken: 'l1',
+        now: 3,
+        outcome: 'deferred',
+        cursor: { after: bad },
+        errorCode: 'step-failed',
+        errorMessage: bad,
+        nextAttemptAt: 3,
+      }),
+    ).toBe(true)
+    expect(await rowOf(harness.db, 'nul-run')).toMatchObject({
+      state: 'deferred',
+      cursorJson: JSON.stringify({ after: good }),
+      errorMessage: good,
+    })
+    await store.claimNext({ leaseToken: 'l2', now: 4, leaseMs: 100 })
+    expect(
+      await store.settle({
+        runId: 'nul-run',
+        leaseToken: 'l2',
+        now: 5,
+        outcome: 'failed',
+        counters: { [bad]: 2 },
+        errorCode: 'step-failed',
+        errorMessage: bad,
+      }),
+    ).toBe(true)
+    expect(await rowOf(harness.db, 'nul-run')).toMatchObject({
+      state: 'failed',
+      countersJson: JSON.stringify({ [good]: 2 }),
+      errorMessage: good,
+    })
+  })
+
   test('recoverRunning 一次恢复多个 running job，返回恢复条数', async () => {
     const store = storeFor(harness.db)
     for (const [id, jobKey] of [
