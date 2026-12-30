@@ -283,11 +283,35 @@ describe('RFC-130 T1 iso worktree primitives', () => {
   })
 
   test('residualConflictMarkers pure oracle', () => {
-    expect(residualConflictMarkers('clean text\n')).toBe(false)
-    expect(residualConflictMarkers('a\n<<<<<<< HEAD\nb\n=======\nc\n>>>>>>> other\n')).toBe(true)
-    expect(residualConflictMarkers('=======\n')).toBe(true)
-    expect(residualConflictMarkers('a ======= b\n')).toBe(false) // markers must start the line
-    expect(residualConflictMarkers('==== not seven ====\n')).toBe(false)
+    const written = 'a\n<<<<<<< HEAD\nb\n=======\nc\n>>>>>>> other\n'
+    expect(residualConflictMarkers('clean text\n', written)).toBe(false)
+    expect(residualConflictMarkers(written, written)).toBe(true)
+    expect(residualConflictMarkers('=======\n', written)).toBe(true)
+    expect(residualConflictMarkers('a ======= b\n', written)).toBe(false) // markers must start the line
+    expect(residualConflictMarkers('==== not seven ====\n', written)).toBe(false)
+    expect(residualConflictMarkers('b\n>>>>>>> other\n', written)).toBe(true)
+  })
+
+  // Git writes eight where it merges into two names of one renamed file, and whatever `.gitattributes` says elsewhere.
+  test('residualConflictMarkers knows longer markers', () => {
+    for (const size of [8, 32]) {
+      const [open, middle, close] = ['<', '=', '>'].map((mark) => mark.repeat(size))
+      const written = `a\n${open} ours:q\nb\n${middle}\nc\n${close} theirs:r\n`
+      expect(residualConflictMarkers(written, written)).toBe(true)
+      expect(residualConflictMarkers(`a\n${middle}\nc\n`, written)).toBe(true)
+      expect(residualConflictMarkers('a\nb\nc\n', written)).toBe(false)
+    }
+  })
+
+  // A file whose headings are underlined with `=======` could never be settled: the underline was taken for a marker.
+  test("residualConflictMarkers leaves the file's own lines of equals signs alone", () => {
+    const heading = 'Summary\n=======\n\n'
+    const written = `${heading}<<<<<<< HEAD\none\n=======\nuno\n>>>>>>> other\n`
+    expect(residualConflictMarkers(`${heading}one, uno\n`, written)).toBe(false)
+    expect(residualConflictMarkers('one, uno\n', written)).toBe(false)
+    expect(residualConflictMarkers(`${heading}one\n=======\nuno\n`, written)).toBe(true)
+    // Git left no such file: whoever settled the conflict wrote it.
+    expect(residualConflictMarkers(`${heading}new\n`, null)).toBe(false)
   })
 
   test('isoRefName gives distinct base/node refs under one nodeRun (D26)', () => {

@@ -15,11 +15,22 @@
 import { envelopeOpenTag, sanitizeInlineField, type Agent } from '@agent-workflow/shared'
 
 // RFC-586: moved verbatim from util/git.ts — only this file (and its unit test) uses it, and the domain takes no git module.
-/** RFC-130 D30: pure oracle — does the text contain a residual git conflict marker?
- *  (Content conflicts only; modify-delete/binary/submodule leave NO markers, so
- *  this is a fast pre-check, NOT the authoritative resolution check.) */
-export function residualConflictMarkers(text: string): boolean {
-  return /^(<{7}|={7}|>{7})(\s|$)/m.test(text)
+/**
+ * RFC-130 D30: pure oracle — does a settled text still have a git conflict marker?
+ * (Content conflicts only; modify-delete/binary/submodule leave NO markers.) A
+ * marker is seven characters long, eight where git merges into two names of one
+ * renamed file, and longer where the repository's `.gitattributes` asks for it.
+ *
+ * `written` is the file as git wrote it, conflicts and all, `null` when git left
+ * no such file. A line of `=======` can be the file's own, the underline of a
+ * heading: as many are as git wrote beyond one for each conflict.
+ */
+export function residualConflictMarkers(text: string, written: string | null): boolean {
+  if (/^(?:<{7,}|>{7,})(?:\s|$)/m.test(text)) return true
+  if (written === null) return false
+  const separators = (of: string): number => of.match(/^={7,}[ \t\r]*$/gm)?.length ?? 0
+  const conflicts = written.match(/^<{7,}(?:\s|$)/gm)?.length ?? 0
+  return separators(text) > separators(written) - conflicts
 }
 
 /** Name of the framework-internal merge-resolver agent (never a user row). */
@@ -109,7 +120,7 @@ import type {
  * Real formats (verified against git 2.x):
  *   CONFLICT (content): Merge conflict in <path>
  *   CONFLICT (modify/delete): <path> deleted in <sha> and modified in <sha>. ...
- *   CONFLICT (rename/delete): <path> renamed ... but deleted in ...
+ *   CONFLICT (rename/delete): <old path> renamed to <path> in <sha>, but deleted in <sha>.
  *   CONFLICT (submodule): Merge conflict in <path>
  * Returns null for non-CONFLICT lines (Auto-merging, warnings, blanks).
  */
@@ -132,11 +143,9 @@ export function classifyConflictLine(
   // "modify/delete": "<path> deleted in <sha> and modified in <sha>. ..."
   const modDel = /^(.+?) deleted in .* and modified in /.exec(rest)
   if (modDel !== null) return { path: modDel[1]!, type: 'modify-delete' }
-  // "rename/delete": "<path> renamed to ... but deleted in ..." / "<path> deleted ..."
-  if (kind.startsWith('rename/delete')) {
-    const rd = /^(.+?) (?:renamed|deleted) /.exec(rest)
-    if (rd !== null) return { path: rd[1]!, type: 'rename-delete' }
-  }
+  // "rename/delete": git lists the file under its new name.
+  const renamed = /^.+? renamed to (.+) in \S+, but deleted in /.exec(rest)
+  if (renamed !== null) return { path: renamed[1]!, type: 'rename-delete' }
   return null
 }
 
@@ -168,6 +177,21 @@ export function parseConflictManifest(stdout: string, mountPath: string): MergeC
     out.push({ mountPath, path: c.path, type: c.type })
   }
   return out
+}
+
+/**
+ * The listed paths the manifest does not name. An agent is not asked about them and its result is not taken while there
+ * is one; a person decides them (`evaluateResolution`).
+ */
+export function unrecognizedConflicts(
+  paths: readonly string[],
+  manifest: MergeConflictManifest,
+  mountPath: string,
+): MergeConflictEntry[] {
+  const named = new Set(manifest.map((entry) => entry.path))
+  return paths
+    .filter((path) => !named.has(path))
+    .map((path) => ({ mountPath, path, type: 'unrecognized' }))
 }
 
 // ---------------------------------------------------------------------------
@@ -233,6 +257,8 @@ function conflictInstruction(type: MergeConflictType): string {
       return 'binary conflict (no markers): choose exactly one side'
     case 'submodule':
       return 'submodule pointer conflict (no markers): choose exactly one commit'
+    case 'unrecognized':
+      return 'conflict of another kind: decide which files stay, and under which name'
   }
 }
 
@@ -253,6 +279,8 @@ export interface ResolvedPathState {
   /** For present text files: raw content (used for residual-marker grep). null
    *  if absent or binary (binary has no markers → judged by `present`/decision). */
   content: string | null
+  /** The file as git wrote it when the conflict arose; needed only if `content` has a line of `=======` (`residualConflictMarkers`). */
+  written: string | null
 }
 
 export interface ResolutionVerdict {
@@ -272,6 +300,7 @@ export interface ResolutionVerdict {
  *                       either kept the file (present) or removed it (absent);
  *                       both are valid resolutions. The only failure is a
  *                       leftover text marker if they kept+edited it.
+ *   - unrecognized:   the same, for a person (`unrecognizedConflicts`).
  * A content path with no observed state (missing from `states`) is treated as
  * UNRESOLVED (fail-closed).
  */
@@ -290,7 +319,7 @@ export function evaluateResolution(
         unresolved.push(e)
         continue
       }
-      if (s.content !== null && residualConflictMarkers(s.content)) {
+      if (s.content !== null && residualConflictMarkers(s.content, s.written)) {
         unresolved.push(e)
         continue
       }
@@ -300,18 +329,18 @@ export function evaluateResolution(
         unresolved.push(e)
         continue
       }
-      if (s.content !== null && residualConflictMarkers(s.content)) {
+      if (s.content !== null && residualConflictMarkers(s.content, s.written)) {
         unresolved.push(e)
         continue
       }
     } else {
-      // modify-delete / rename-delete: keep-or-delete both fine; only a leftover
-      // marker (they kept + edited but left markers) fails.
+      // modify-delete / rename-delete / unrecognized: keep-or-delete both fine; only
+      // a leftover marker (they kept + edited but left markers) fails.
       if (
         s !== undefined &&
         s.present &&
         s.content !== null &&
-        residualConflictMarkers(s.content)
+        residualConflictMarkers(s.content, s.written)
       ) {
         unresolved.push(e)
         continue

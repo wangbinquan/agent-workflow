@@ -11,6 +11,7 @@
 
 import { AW_INTERNAL_GIT_IDENTITY } from '@/modules/source-control/domain/gitRepositoryModel'
 import type { ConflictMergeWorkspaceEffects } from './ports/conflictMergeWorkspaceEffects'
+import { residualConflictMarkers } from '../domain/mergeConflictResolution'
 import type { RepositoryRef, WorkspaceRef } from '../domain/workspaceRef'
 
 export type PrepareConflictMergeResult =
@@ -83,14 +84,14 @@ export async function prepareConflictMerge(
       `merge of ${input.targetSha.slice(0, 12)} into ${input.sourceSha.slice(0, 12)} is clean`,
     )
   }
-  const unresolved = await effects.run(ws, ['diff', '--name-only', '--diff-filter=U'])
+  // `-z`：文件名按原样列出。不带它，中文名是带引号的转义形式，后面读不到这个文件，也认不出 Agent 改的就是它。
+  const unresolved = await effects.run(ws, ['diff', '--name-only', '-z', '--diff-filter=U'])
   if (unresolved.exitCode !== 0) {
     return fail('merge-failed', unresolved.stderr.slice(0, 300))
   }
   const conflictPaths = unresolved.stdout
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0)
+    .split('\0')
+    .filter((path) => path !== '')
     .sort()
   if (conflictPaths.length === 0) {
     // merge 非零退出但没有 U 文件：不是内容冲突（如 unrelated histories）。
@@ -115,12 +116,41 @@ export type InspectConflictMergeResult =
       readonly detail: string
     }
 
-/** porcelain 行 → 涉及的路径（rename 形态两侧都算）。 */
-function porcelainPaths(line: string): string[] {
-  const body = line.slice(3)
-  const arrow = body.indexOf(' -> ')
-  if (arrow >= 0) return [body.slice(0, arrow), body.slice(arrow + 4)]
-  return [body]
+/** `git status --porcelain -z` → 涉及的路径（rename 形态两侧都算；旧名是紧跟的下一个字段）。 */
+function porcelainPaths(stdout: string): string[] {
+  const fields = stdout.split('\0')
+  const paths: string[] = []
+  for (let at = 0; at < fields.length; at++) {
+    const entry = fields[at]!
+    if (entry === '') continue
+    paths.push(entry.slice(3))
+    if (/[RC]/.test(entry.slice(0, 2))) paths.push(fields[++at] ?? '')
+  }
+  return paths
+}
+
+/** 冲突文件当初由 git 写成的样子（带标记）：把同一次合并在内存里再做一遍，取其中的文件。 */
+function conflictsAsWritten(
+  workspacePath: WorkspaceRef,
+  effects: ConflictMergeWorkspaceEffects,
+): (path: string) => Promise<string | null> {
+  let tree: string | undefined
+  return async (path) => {
+    if (tree === undefined) {
+      const merged = await effects.run(workspacePath, [
+        'merge-tree',
+        '--write-tree',
+        '--no-messages',
+        'HEAD',
+        'MERGE_HEAD',
+      ])
+      tree = (merged.stdout.split('\n')[0] ?? '').trim()
+    }
+    // 合并没做成：当作 git 什么都没写，文件里的等号行一律算没处理完。
+    if (tree === '') return ''
+    const file = await effects.run(workspacePath, ['show', `${tree}:${path}`])
+    return file.exitCode === 0 ? file.stdout : null
+  }
 }
 
 /**
@@ -143,11 +173,16 @@ export async function inspectConflictMerge(
   },
   effects: ConflictMergeWorkspaceEffects,
 ): Promise<InspectConflictMergeResult> {
-  const markerLine = /^(<{7}|={7}|>{7})( |$)/m
+  const written = conflictsAsWritten(input.workspacePath, effects)
   const remaining: string[] = []
   for (const path of input.conflictPaths) {
     const text = await effects.readConflictFile(input.workspacePath, path)
-    if (text !== null && markerLine.test(text)) remaining.push(path)
+    if (text === null) continue
+    // 一行等号可能是文件自己的（标题的下划线），这时才去问 git 当初写的是什么。
+    const mayBeItsOwn = text.includes('=======')
+    if (residualConflictMarkers(text, mayBeItsOwn ? await written(path) : null)) {
+      remaining.push(path)
+    }
   }
   if (remaining.length > 0) {
     return {
@@ -172,15 +207,11 @@ export async function inspectConflictMerge(
     return { ok: true }
   }
 
-  const status = await effects.run(input.workspacePath, ['status', '--porcelain'])
+  const status = await effects.run(input.workspacePath, ['status', '--porcelain', '-z'])
   if (status.exitCode !== 0) {
     return { ok: false, code: 'finish-failed', detail: status.stderr.slice(0, 300) }
   }
-  const extras = status.stdout
-    .split('\n')
-    .filter((line) => line.length > 0)
-    .flatMap(porcelainPaths)
-    .filter((path) => !allowed.has(path))
+  const extras = porcelainPaths(status.stdout).filter((path) => !allowed.has(path))
   if (extras.length > 0) {
     return {
       ok: false,

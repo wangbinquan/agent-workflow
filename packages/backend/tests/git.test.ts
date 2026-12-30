@@ -117,6 +117,13 @@ describe('ref/file parsers', () => {
     const files = await listFiles(repoPath)
     expect(files.sort()).toEqual(['README.md', 'a.txt'])
   })
+
+  // The launch page offers these as the files of a repository; a quoted name (`"\\350\\257\\264…"`) names no file.
+  test('listFiles names a file as it is, whatever its name', async () => {
+    writeFileSync(join(repoPath, '说明 1.md'), 'x\n')
+    await runGit(repoPath, ['add', '.'])
+    expect((await listFiles(repoPath)).sort()).toEqual(['README.md', 'a.txt', '说明 1.md'])
+  })
 })
 
 describe('repoSlug', () => {

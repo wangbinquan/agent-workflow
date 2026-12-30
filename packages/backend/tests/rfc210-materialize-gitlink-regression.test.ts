@@ -99,12 +99,12 @@ async function commitIn(dir: string, msg: string): Promise<string> {
 }
 
 /** Canonical worktree owning a submodule, wired like production (linked worktree). */
-async function canonWithSubmodule(): Promise<string> {
+async function canonWithSubmodule(folder = 'vendor'): Promise<string> {
   const sub = tmp('aw-rfc210-gl-sub-')
   await initRepo(sub, 'a.txt', 'v1\n')
   const host = tmp('aw-rfc210-gl-host-')
   await initRepo(host, 'README.md', 'root\n')
-  await runGit(host, ['-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', sub, 'vendor'])
+  await runGit(host, ['-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', sub, folder])
   await runGit(host, ['commit', '-q', '-m', 'add submodule'])
   const canon = join(tmp('aw-rfc210-gl-wt-'), 'canon')
   await runGit(host, ['worktree', 'add', '-q', '--detach', canon, 'HEAD'])
@@ -156,6 +156,26 @@ describe('RFC-210 merge-back preserves submodule commits', () => {
     expect(unstaged).toContain('vendor')
     expect((await runGit(canon, ['diff', '--cached', '--name-only'])).stdout.trim()).toBe('')
 
+    await discardNodeIso(nativeIsolationCleanup(), engineIsoHandle(handle))
+  }, 120_000)
+
+  // `git ls-tree` without `-z` quotes a name that is not ASCII: the submodule was not found under it and stayed at the old
+  // commit, without a word.
+  test('a node commit reaches canonical in a submodule whose folder has a Chinese name', async () => {
+    const canon = await canonWithSubmodule('子模块')
+    const handle = await createNodeIso({
+      appHome,
+      taskId: 'tgl-names',
+      nodeRunId: 'rgl-names',
+      canonRepos: [canonRepo(canon)],
+    })
+    const isoSub = join(handle.repos[0]!.isoWorktreePath, '子模块')
+    writeFileSync(join(isoSub, 'a.txt'), 'edited-by-node\n')
+    const nodeSubSha = await commitIn(isoSub, 'node edits submodule')
+    expect((await mergeBackNodeIso(handle, await snapshotNodeIsoFinal(handle))).clean).toBe(true)
+    const canonSub = join(canon, '子模块')
+    expect((await runGit(canonSub, ['rev-parse', 'HEAD'])).stdout.trim()).toBe(nodeSubSha)
+    expect(readFileSync(join(canonSub, 'a.txt'), 'utf8')).toBe('edited-by-node\n')
     await discardNodeIso(nativeIsolationCleanup(), engineIsoHandle(handle))
   }, 120_000)
 

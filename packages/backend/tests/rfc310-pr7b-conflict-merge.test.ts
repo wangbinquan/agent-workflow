@@ -20,9 +20,11 @@ import {
   createFileConflictMergeWorkspaceEffects,
 } from '../src/modules/source-control/composition'
 
-const { finish: finishConflictMerge, prepare: prepareConflictMerge } = bindConflictMergeParticipant(
-  { effects: createFileConflictMergeWorkspaceEffects() },
-)
+const {
+  finish: finishConflictMerge,
+  inspect: inspectConflictMerge,
+  prepare: prepareConflictMerge,
+} = bindConflictMergeParticipant({ effects: createFileConflictMergeWorkspaceEffects() })
 
 ensureMinDefaultTimeout(120_000)
 
@@ -248,6 +250,71 @@ describe('rfc310 pr7b T77 — conflict merge prepare/finish', () => {
       missionId: 'm-t78-shape',
     })
     expect(again).toEqual(finished)
+    await prepared.cleanup()
+  })
+
+  // 没有 `-z` 时 git 把中文名列成带引号的转义形式：给 Agent 的名单读不懂，它改的文件不在名单里（永远
+  // `conflict-extra-changes`），没处理完的标记也看不见。标题下面恰好七个等号的一行则被当成标记，永远交不了差。
+  test('a file with a Chinese name, a heading underlined with =======: named as they are, settled, and leftovers seen', async () => {
+    const page = (line: string): string => `摘要说明\n=======\n\n${line}\n`
+    const file = 'docs/说明.md'
+    const repo = mkdtempSync(join(tmpdir(), 'rfc310-t77-names-'))
+    git(repo, 'init', '-q', '-b', 'main')
+    mkdirSync(join(repo, 'docs'))
+    writeFileSync(join(repo, file), page('base'))
+    writeFileSync(join(repo, 'docs/另一份.md'), page('other'))
+    git(repo, 'add', '-A')
+    git(repo, 'commit', '-q', '-m', 'base')
+    const side = (name: string): string => {
+      git(repo, 'checkout', '-q', '-b', name, 'main')
+      writeFileSync(join(repo, file), page(name))
+      git(repo, 'commit', '-q', '-a', '-m', name)
+      return git(repo, 'rev-parse', 'HEAD').trim()
+    }
+    const sourceSha = side('source')
+    const targetSha = side('target')
+    const prepared = await prepareConflictMerge({
+      baselineRepoPath: repoRef(repo),
+      sourceSha,
+      targetSha,
+    })
+    expect(prepared.ok).toBe(true)
+    if (!prepared.ok) return
+    expect(prepared.conflictPaths).toEqual([file])
+    const { workspacePath, conflictPaths } = prepared
+    const scene = { workspacePath, conflictPaths }
+
+    expect(await inspectConflictMerge(scene)).toMatchObject({
+      ok: false,
+      code: 'conflict-unresolved',
+      detail: `unresolved conflicts: ${file}`,
+    })
+    writeFileSync(join(workspacePath, file), page('source\n=======\ntarget'))
+    expect(await inspectConflictMerge(scene)).toMatchObject({ code: 'conflict-unresolved' })
+
+    writeFileSync(join(workspacePath, file), page('source and target'))
+    expect(await inspectConflictMerge(scene)).toEqual({ ok: true })
+    expect(await inspectConflictMerge({ ...scene, validatedChangedPaths: [file] })).toEqual({
+      ok: true,
+    })
+
+    // 改名算两个文件：旧名、新名都在冲突集之外。
+    git(workspacePath, 'mv', 'docs/另一份.md', 'docs/改了名.md')
+    expect(await inspectConflictMerge(scene)).toMatchObject({
+      code: 'conflict-extra-changes',
+      detail: 'workspace has changes outside the conflict set: docs/另一份.md, docs/改了名.md',
+    })
+    git(workspacePath, 'mv', 'docs/改了名.md', 'docs/另一份.md')
+
+    const finished = await finishConflictMerge({
+      ...scene,
+      sourceSha,
+      targetSha,
+      validatedChangedPaths: [file],
+      missionId: 'm-t77-names',
+    })
+    expect(finished.ok).toBe(true)
+    expect(git(workspacePath, 'show', `HEAD:${file}`)).toBe(page('source and target'))
     await prepared.cleanup()
   })
 

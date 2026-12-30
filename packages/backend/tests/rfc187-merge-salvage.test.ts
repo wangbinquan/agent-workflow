@@ -1,8 +1,8 @@
 // RFC-187 PR-2 — §4-2 fan-out 合并逐路径救回 + human-replay 恢复契约修复。
 //
 // 锁三件事（workgroup-e2e-audit §4-2 + design.md §2.2 / §8 P1-9）：
-//   1. buildSalvageTree：冲突 merge 的「救回树」= mergedTree 上把冲突路径回退为
-//      ours 条目（ours 缺失 ⇒ 删除）；目录级冲突 fail-closed 返回 null。
+//   1. buildSalvageTree：冲突 merge 的「救回树」= ours 加上合并里与冲突无关的那些改动；
+//      改名、目录对文件的情形见 merge-back-names.test.ts。
 //   2. mergeBackNodeIso：冲突 repo 不再整仓扣留——干净路径立刻 materialize、
 //      仅冲突路径保持 canonical 原样，`salvagedPaths` 结构化上报；重放幂等
 //      （第二次跑救回为空、canonical 不再变化）。
@@ -105,20 +105,15 @@ describe('RFC-187 §4-2 buildSalvageTree', () => {
     const merge = await mergeTreeInMemory(repo, { base, ours, theirs })
     expect(merge.conflicts.sort()).toEqual(['conflict.txt', 'del.txt'])
 
-    const salvage = await buildSalvageTree(repo, {
-      mergedTree: merge.mergedTree,
-      ours,
-      conflicts: merge.conflicts,
-    })
-    expect(salvage).not.toBeNull()
+    const salvage = await buildSalvageTree(repo, { base, ours, theirs, merge })
     // 干净路径落进救回树；冲突路径 = ours 内容；del.txt 保持 ours 的「已删除」。
-    const ls = (await runGit(repo, ['ls-tree', '-r', '--name-only', salvage!.tree])).stdout
+    const ls = (await runGit(repo, ['ls-tree', '-r', '--name-only', salvage.tree])).stdout
     expect(ls).toContain('clean.txt')
     expect(ls).toContain('new.txt')
     expect(ls).not.toContain('del.txt')
-    const conflictBlob = (await runGit(repo, ['show', `${salvage!.tree}:conflict.txt`])).stdout
+    const conflictBlob = (await runGit(repo, ['show', `${salvage.tree}:conflict.txt`])).stdout
     expect(conflictBlob).toBe('ours\n')
-    expect(salvage!.landedPaths.sort()).toEqual(['clean.txt', 'new.txt'])
+    expect(salvage.landedPaths.sort()).toEqual(['clean.txt', 'new.txt'])
     rmSync(repo, { recursive: true, force: true })
   })
 
@@ -138,15 +133,10 @@ describe('RFC-187 §4-2 buildSalvageTree', () => {
     // merge-ort 语义：directory in the way → 文件被改名为 `d~<oid>` 并报为冲突路径。
     expect(merge.conflicts).toHaveLength(1)
     expect(merge.conflicts[0]!).toMatch(/^d~/)
-    const salvage = await buildSalvageTree(repo, {
-      mergedTree: merge.mergedTree,
-      ours,
-      conflicts: merge.conflicts,
-    })
-    // 改名冲突文件在 ours 缺失 → 从救回树删除；干净兄弟路径照常落地。
-    expect(salvage).not.toBeNull()
-    expect(salvage!.landedPaths).toEqual(['clean.txt'])
-    const ls = (await runGit(repo, ['ls-tree', '-r', '--name-only', salvage!.tree])).stdout
+    const salvage = await buildSalvageTree(repo, { base, ours, theirs, merge })
+    // 改名冲突文件在 ours 缺失 → 救回树里没有它；干净兄弟路径照常落地。
+    expect(salvage.landedPaths).toEqual(['clean.txt'])
+    const ls = (await runGit(repo, ['ls-tree', '-r', '--name-only', salvage.tree])).stdout
     expect(ls).toContain('d/x.txt')
     expect(ls).toContain('clean.txt')
     expect(ls).not.toMatch(/^d~/m)

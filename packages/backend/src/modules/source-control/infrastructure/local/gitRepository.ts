@@ -228,7 +228,7 @@ export async function defaultBranch(repoPath: string): Promise<string | null> {
 }
 
 export async function listFiles(repoPath: string): Promise<string[]> {
-  const r = await runGit(repoPath, ['ls-files'])
+  const r = await runGit(repoPath, ['ls-files', '-z'])
   if (r.exitCode !== 0) {
     throw new DomainError(
       'git-ls-files-failed',
@@ -236,7 +236,12 @@ export async function listFiles(repoPath: string): Promise<string[]> {
       'internal',
     )
   }
-  return r.stdout.split('\n').filter((s) => s.length > 0)
+  return zeroSeparated(r.stdout)
+}
+
+/** The fields of a `git … -z` listing. Only with `-z` does git print every file name as it is: without it a name that is not ASCII comes quoted and escaped. */
+export function zeroSeparated(stdout: string): string[] {
+  return stdout.split('\0').filter((field) => field !== '')
 }
 
 // -----------------------------------------------------------------------------
@@ -2623,11 +2628,12 @@ export interface MergeTreeResult {
   /** Conflicted paths reported by merge-tree (empty ⟹ clean auto-merge). */
   conflicts: string[]
   /**
-   * Full `git merge-tree` stdout including the `CONFLICT (<class>): ...` info
-   * messages (RFC-130 §6.2③). Downstream (mergeAgent.parseConflictManifest)
-   * classifies the conflict CLASS from this — content conflicts carry text
-   * markers, but modify-delete/rename-delete/binary/submodule are SILENT and can
-   * only be recovered from these messages. Empty tail when the merge is clean.
+   * What `git merge-tree` says about the merge, one message a line, the
+   * `CONFLICT (<class>): ...` ones among them (RFC-130 §6.2③). Downstream
+   * (parseConflictManifest) classifies the conflict CLASS from this — content
+   * conflicts carry text markers, but modify-delete/rename-delete/binary/submodule
+   * are SILENT and can only be recovered from these messages. Empty when the
+   * merge is clean.
    */
   rawConflictOutput: string
 }
@@ -2640,10 +2646,13 @@ export interface MergeTreeResult {
  *
  * NOTE: intentionally NOT `--name-only` — that flag suppresses the
  * `CONFLICT (<class>)` info messages we need to classify silent conflicts
- * (§6.2③). Without it, the lines after the tree OID up to the first blank line
- * are the conflicted-file-info stanzas (`<mode> <oid> <stage>\t<path>`), from
- * which we recover the (deduped) conflicted paths; the blank-line-separated tail
- * carries the human-readable CONFLICT messages, preserved in `rawConflictOutput`.
+ * (§6.2③). With `-z` the fields after the tree OID up to the first empty one are
+ * the conflicted-file-info stanzas (`<mode> <oid> <stage>\t<path>`), from which we
+ * recover the (deduped) conflicted paths; the records behind it (number of paths,
+ * the paths, the class, the message) carry the human-readable CONFLICT messages,
+ * preserved in `rawConflictOutput`. The messages name a path as it is. Without
+ * `-z` the stanzas quote a name that is not ASCII, and the two never matched: a
+ * conflict in such a file could not be settled by anybody.
  */
 export async function mergeTreeInMemory(
   repoPath: string,
@@ -2652,107 +2661,93 @@ export async function mergeTreeInMemory(
   const r = await runGit(repoPath, [
     'merge-tree',
     '--write-tree',
+    '-z',
     `--merge-base=${opts.base}`,
     opts.ours,
     opts.theirs,
   ])
-  // exit 0 = clean, 1 = conflicts (tree still emitted on line 1), >1 = error.
+  // exit 0 = clean, 1 = conflicts (tree still emitted first), >1 = error.
   if (r.exitCode > 1) {
     throw new DomainError('merge-tree-failed', `git merge-tree: ${r.stderr.trim()}`, 'internal')
   }
-  const lines = r.stdout.split('\n')
-  const mergedTree = (lines[0] ?? '').trim()
+  const fields = r.stdout.split('\0')
+  const mergedTree = (fields[0] ?? '').trim()
   if (mergedTree === '') {
     throw new DomainError('merge-tree-failed', 'git merge-tree produced no tree oid', 'internal')
   }
-  // Conflicted-file-info stanzas run from line 1 until the first blank line;
+  // Conflicted-file-info stanzas run from field 1 until the first empty one;
   // each is `<mode> <oid> <stage>\t<path>` (a path recurs across stages 1/2/3).
   const paths = new Set<string>()
-  for (let i = 1; i < lines.length; i++) {
-    const line = lines[i]!
-    if (line === '') break // blank line separates stanzas from CONFLICT messages
-    const tab = line.indexOf('\t')
-    if (tab >= 0) paths.add(line.slice(tab + 1))
+  let at = 1
+  for (; at < fields.length && fields[at] !== ''; at++) {
+    const stanza = fields[at]!
+    const tab = stanza.indexOf('\t')
+    if (tab >= 0) paths.add(stanza.slice(tab + 1))
   }
-  return { mergedTree, conflicts: [...paths], rawConflictOutput: r.stdout }
+  let messages = ''
+  for (at += 1; at < fields.length; ) {
+    const pathCount = Number.parseInt(fields[at]!, 10)
+    if (!Number.isInteger(pathCount)) break // behind the last record
+    messages += fields[at + pathCount + 2] ?? ''
+    at += pathCount + 3
+  }
+  return { mergedTree, conflicts: [...paths], rawConflictOutput: messages }
 }
 
 /**
- * RFC-187 §4-2 — the SALVAGE tree of a conflicted 3-way merge: start from the
- * conflicted `mergedTree` and revert every conflicted path to its `ours` entry
- * (ours blob/gitlink restored; path deleted when ours lacks it). Materializing
- * the result lands every cleanly-merged path NOW while each conflicted path
- * stays exactly as canonical has it — the conflict remains for the merge agent
- * / human, but clean sibling work is no longer held hostage by whole-repo
- * all-or-nothing merge-back (workgroup-e2e-audit §4-2: N-way fan-out used to
- * drop the loser's ENTIRE delta).
+ * RFC-187 §4-2 — the SALVAGE tree of a conflicted 3-way merge: `ours` plus every change of the merge that no conflict is
+ * about. Materializing it lands the clean sibling work NOW while everything a conflict is about stays exactly as
+ * canonical has it, for the merge agent / human (workgroup-e2e-audit §4-2: N-way fan-out used to drop the loser's ENTIRE
+ * delta).
  *
- * FAIL-CLOSED: returns null (caller keeps today's withhold-everything path)
- * whenever a conflicted path involves a DIRECTORY entry on either side
- * (file↔dir / rename family — index surgery there is not a plain entry swap).
- * Plain content / modify-delete / binary / gitlink conflicts all salvage.
+ * What a conflict is about takes more than the listed paths (`waitsForConflict`).
  *
- * Returns the salvage tree + the paths it actually lands relative to `oursTree`
- * (empty ⇒ nothing clean to land — the caller can skip materialize entirely).
+ * Returns the salvage tree + the paths it actually lands relative to `ours` (empty ⇒ nothing clean to land — the caller
+ * can skip materialize entirely).
  */
 export async function buildSalvageTree(
   repoPath: string,
   opts: {
-    /** Conflicted merge tree from `mergeTreeInMemory`. */
-    mergedTree: string
+    base: string
     /** `ours` commit (canonical snapshot the merge ran against). */
     ours: string
-    /** Conflicted paths reported by `mergeTreeInMemory`. */
-    conflicts: string[]
+    theirs: string
+    /** What `mergeTreeInMemory` made of the three. */
+    merge: MergeTreeResult
   },
-): Promise<{ tree: string; landedPaths: string[] } | null> {
-  if (opts.conflicts.length === 0) return null
-  const infoLines: string[] = []
-  for (const p of opts.conflicts) {
-    const inOurs = await runGit(repoPath, ['ls-tree', opts.ours, '--', p])
-    if (inOurs.exitCode !== 0) {
-      throw new DomainError(
-        'salvage-tree-failed',
-        `ls-tree ours: ${inOurs.stderr.trim()}`,
-        'internal',
-      )
-    }
-    const inMerged = await runGit(repoPath, ['ls-tree', opts.mergedTree, '--', p])
-    if (inMerged.exitCode !== 0) {
-      throw new DomainError(
-        'salvage-tree-failed',
-        `ls-tree merged: ${inMerged.stderr.trim()}`,
-        'internal',
-      )
-    }
-    // Directory entry on either side ⇒ exotic conflict class — fail closed.
-    if (/^\d+ tree /m.test(inOurs.stdout) || /^\d+ tree /m.test(inMerged.stdout)) return null
-    const oursLine = inOurs.stdout.trimEnd()
-    if (oursLine === '') {
-      // Absent in ours → revert = delete from the merged tree (mode 0 removes).
-      infoLines.push(`0 ${'0'.repeat(40)}\t${p}`)
-    } else {
-      // `ls-tree` line format is accepted verbatim by `update-index --index-info`.
-      infoLines.push(oursLine)
-    }
+): Promise<{ tree: string; landedPaths: string[] }> {
+  const waits = await waitsForConflict(repoPath, opts)
+  // `:<mode> <mode in the merge> <oid> <oid in the merge> <status>` and the path, in turn.
+  const fields = await diffTree(repoPath, ['--no-renames', opts.ours, opts.merge.mergedTree])
+  const landedPaths: string[] = []
+  const entries: string[] = []
+  for (let at = 0; at + 1 < fields.length; at += 2) {
+    const [, mode, , oid] = fields[at]!.split(' ')
+    const path = fields[at + 1]!
+    if (waits(path)) continue
+    landedPaths.push(path)
+    // Mode 0 removes.
+    entries.push(`${mode} ${oid}\t${path}`)
   }
   const tmpIndex = join(tmpdir(), `aw-salvage-index-${process.pid}-${isoTmpIndexCounter++}`)
   const env = { GIT_INDEX_FILE: tmpIndex }
   try {
-    const seed = await runGit(repoPath, ['read-tree', opts.mergedTree], { env })
+    const seed = await runGit(repoPath, ['read-tree', opts.ours], { env })
     if (seed.exitCode !== 0) {
       throw new DomainError('salvage-tree-failed', `read-tree: ${seed.stderr.trim()}`, 'internal')
     }
-    const surgery = await runGit(repoPath, ['update-index', '--index-info'], {
-      env,
-      stdin: infoLines.join('\n') + '\n',
-    })
-    if (surgery.exitCode !== 0) {
-      throw new DomainError(
-        'salvage-tree-failed',
-        `index-info: ${surgery.stderr.trim()}`,
-        'internal',
-      )
+    if (entries.length > 0) {
+      const surgery = await runGit(repoPath, ['update-index', '-z', '--index-info'], {
+        env,
+        stdin: entries.join('\0') + '\0',
+      })
+      if (surgery.exitCode !== 0) {
+        throw new DomainError(
+          'salvage-tree-failed',
+          `index-info: ${surgery.stderr.trim()}`,
+          'internal',
+        )
+      }
     }
     const writeTree = await runGit(repoPath, ['write-tree'], { env })
     if (writeTree.exitCode !== 0) {
@@ -2762,21 +2757,63 @@ export async function buildSalvageTree(
         'internal',
       )
     }
-    const tree = writeTree.stdout.trim()
-    const oursTree = (await runGit(repoPath, ['rev-parse', `${opts.ours}^{tree}`])).stdout.trim()
-    const landed =
-      tree === oursTree
-        ? []
-        : (await runGit(repoPath, ['diff', '--name-only', oursTree, tree])).stdout
-            .split('\n')
-            .map((l) => l.trim())
-            .filter((l) => l !== '')
-    return { tree, landedPaths: landed }
+    return { tree: writeTree.stdout.trim(), landedPaths }
   } finally {
     await unlink(tmpIndex).catch(() => {
       /* best-effort */
     })
   }
+}
+
+/**
+ * Which changes of a conflicted merge wait until the conflict is settled: those of the listed paths, of everything below
+ * one of them (one side may have a folder where the other has a file), and the other half of a move.
+ *
+ * Git lists a conflict in a file that `theirs` renamed under the new name only, and says nothing about the old one. To
+ * land the rest of the merge deleted the old file while the new one waited: canonical had lost it for as long as the
+ * conflict was open, and for good when the change was given up (a fan-out's child, a group's turn).
+ */
+async function waitsForConflict(
+  repoPath: string,
+  opts: { base: string; ours: string; theirs: string; merge: MergeTreeResult },
+): Promise<(path: string) => boolean> {
+  const { base, ours, theirs, merge } = opts
+  const waiting = new Set(merge.conflicts)
+  const waits = (path: string): boolean => {
+    for (let end = path.length; end > 0; end = path.lastIndexOf('/', end - 1)) {
+      if (waiting.has(path.slice(0, end))) return true
+    }
+    return false
+  }
+
+  // `:<modes, oids> R<similarity>`, the old name and the new one, in turn.
+  const fields = await diffTree(repoPath, ['-M', '--diff-filter=R', base, theirs])
+  const newNames = new Map<string, string>()
+  for (let at = 0; at + 2 < fields.length; at += 3) newNames.set(fields[at + 1]!, fields[at + 2]!)
+  for (const [oldName, newName] of newNames) {
+    if (waits(oldName) || waits(newName)) waiting.add(oldName).add(newName)
+  }
+
+  // Of two files that are alike the merge may take the other one for the renamed one: it looks only at those `ours`
+  // changed. So such a file goes only if the merge has put the change of `ours` where the pairs above say.
+  const changedByOurs = new Set(await gitDiffNames(repoPath, base, ours))
+  const changedByMerge = new Set(await gitDiffNames(repoPath, theirs, merge.mergedTree))
+  for (const path of await gitDiffNames(repoPath, ours, merge.mergedTree, 'D')) {
+    const newName = newNames.get(path)
+    if (!changedByOurs.has(path) || (newName !== undefined && changedByMerge.has(newName))) continue
+    waiting.add(path)
+    if (newName !== undefined) waiting.add(newName)
+  }
+  return waits
+}
+
+/** The `-z` fields of a recursive `git diff-tree` between two trees. */
+async function diffTree(repoPath: string, args: string[]): Promise<string[]> {
+  const r = await runGit(repoPath, ['diff-tree', '-r', '-z', ...args])
+  if (r.exitCode !== 0) {
+    throw new DomainError('salvage-tree-failed', `diff-tree: ${r.stderr.trim()}`, 'internal')
+  }
+  return zeroSeparated(r.stdout)
 }
 
 /** RFC-130 P2-2: wrap a tree OID in a commit so `git worktree add` (which needs a
@@ -2999,12 +3036,14 @@ async function checkoutMergedGitlinks(
   // their full path; it does NOT descend into a gitlink (that commit belongs to
   // another repository), so the explicit recursion further down still does the
   // nested-submodule work.
-  const listed = await runGit(worktreePath, ['ls-tree', '-r', tree])
+  const listed = await runGit(worktreePath, ['ls-tree', '-r', '-z', tree])
   if (listed.exitCode !== 0) return changed
-  for (const line of listed.stdout.split('\n')) {
+  for (const entry of zeroSeparated(listed.stdout)) {
     // `<mode> <type> <sha>\t<name>`; gitlinks are type `commit`.
-    const [meta, name] = line.split('\t')
-    if (meta === undefined || name === undefined) continue
+    const tab = entry.indexOf('\t')
+    if (tab < 0) continue
+    const meta = entry.slice(0, tab)
+    const name = entry.slice(tab + 1)
     const parts = meta.trim().split(/\s+/)
     if (parts[1] !== 'commit') continue
     const sha = parts[2]
@@ -3217,21 +3256,30 @@ async function checkoutMergedGitlinks(
   return changed
 }
 
-/** `git diff --name-only --diff-filter=<filter> <from> <to>` (RFC-130 materialize helper). */
+/**
+ * The paths that differ between two trees, those of `filter` only (RFC-130 materialize helper). Without rename
+ * detection: a renamed file is its old name deleted and its new name added, and whoever makes a worktree equal `to` has
+ * to remove the old one.
+ */
 async function gitDiffNames(
   worktreePath: string,
   from: string,
   to: string,
-  filter: string,
+  filter?: string,
 ): Promise<string[]> {
-  const r = await runGit(worktreePath, ['diff', '--name-only', `--diff-filter=${filter}`, from, to])
+  const r = await runGit(worktreePath, [
+    'diff',
+    '--name-only',
+    '--no-renames',
+    '-z',
+    ...(filter === undefined ? [] : [`--diff-filter=${filter}`]),
+    from,
+    to,
+  ])
   if (r.exitCode !== 0) {
     throw new DomainError('materialize-failed', `diff --name-only: ${r.stderr.trim()}`, 'internal')
   }
-  return r.stdout
-    .split('\n')
-    .map((l) => l.trim())
-    .filter((l) => l !== '')
+  return zeroSeparated(r.stdout)
 }
 
 /** RFC-130: delete both iso pin refs (base + node) for a completed run. */

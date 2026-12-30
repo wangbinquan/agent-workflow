@@ -23,6 +23,7 @@ import {
   mergeResolveNodeId,
   parseBinaryWarningPaths,
   parseConflictManifest,
+  unrecognizedConflicts,
   type MergeConflictManifest,
 } from '../src/modules/source-control/domain/mergeConflictResolution'
 
@@ -102,6 +103,13 @@ describe('RFC-130 §6.2③ — merge-tree conflict classifier', () => {
       type: 'submodule',
     })
     // Non-CONFLICT lines are ignored.
+    // Git lists a renamed file under its new name; the old one named here never matched it.
+    expect(
+      classifyConflictLine(
+        'CONFLICT (rename/delete): old name.txt renamed to 新名.txt in 1111111, but deleted in 2222222.',
+        bins,
+      ),
+    ).toEqual({ path: '新名.txt', type: 'rename-delete' })
     expect(classifyConflictLine('Auto-merging f.txt', bins)).toBeNull()
     expect(
       classifyConflictLine('warning: Cannot merge binary files: b.bin (a vs. b)', bins),
@@ -122,6 +130,37 @@ describe('RFC-130 §6.2③ — merge-tree conflict classifier', () => {
 
   test('a clean merge (no CONFLICT lines) yields an empty manifest', () => {
     expect(parseConflictManifest('586043a0\n', 'repo')).toEqual([])
+  })
+})
+
+describe('conflicts the platform has no rule for', () => {
+  const known: MergeConflictManifest = [{ mountPath: 'repo', path: 'f.txt', type: 'content' }]
+  const rest = unrecognizedConflicts(['p', 'f.txt', 'q'], known, 'repo')
+
+  test('are the listed paths that no message of a known class names', () => {
+    expect(rest).toEqual([
+      { mountPath: 'repo', path: 'p', type: 'unrecognized' },
+      { mountPath: 'repo', path: 'q', type: 'unrecognized' },
+    ])
+    expect(unrecognizedConflicts(['f.txt'], known, 'repo')).toEqual([])
+  })
+
+  test('are decided by what is there, unless a marker is left in it', () => {
+    const states = (content: string) => [
+      { mountPath: 'repo', path: 'p', present: false, content: null, written: null },
+      { mountPath: 'repo', path: 'q', present: true, content, written: null },
+    ]
+    expect(evaluateResolution(rest, states('kept\n'))).toEqual({ resolved: true, unresolved: [] })
+    expect(evaluateResolution(rest, states('<<<<<<<< a:q\nkept\n'))).toEqual({
+      resolved: false,
+      unresolved: [rest[1]!],
+    })
+  })
+
+  test('have an instruction of their own', () => {
+    expect(buildMergeResolvePrompt({ manifest: rest })).toContain(
+      '- q — conflict of another kind: decide which files stay, and under which name',
+    )
   })
 })
 
@@ -151,9 +190,15 @@ describe('RFC-130 §6.2③ — framework resolution verdict (D6, self-check not 
 
   test('all resolved: content marker-free + delete chosen + binary present → resolved', () => {
     const v = evaluateResolution(manifest, [
-      { mountPath: 'repo', path: 'f.txt', present: true, content: 'line1\nMERGED\nline3\n' },
-      { mountPath: 'repo', path: 'del.txt', present: false, content: null }, // deleted — valid
-      { mountPath: 'repo', path: 'b.bin', present: true, content: null }, // one side chosen
+      {
+        mountPath: 'repo',
+        path: 'f.txt',
+        present: true,
+        content: 'line1\nMERGED\nline3\n',
+        written: null,
+      },
+      { mountPath: 'repo', path: 'del.txt', present: false, content: null, written: null }, // deleted — valid
+      { mountPath: 'repo', path: 'b.bin', present: true, content: null, written: null }, // one side chosen
     ])
     expect(v.resolved).toBe(true)
     expect(v.unresolved).toEqual([])
@@ -166,9 +211,10 @@ describe('RFC-130 §6.2③ — framework resolution verdict (D6, self-check not 
         path: 'f.txt',
         present: true,
         content: 'line1\n<<<<<<< ours\nA\n=======\nB\n>>>>>>> theirs\nline3\n',
+        written: null,
       },
-      { mountPath: 'repo', path: 'del.txt', present: false, content: null },
-      { mountPath: 'repo', path: 'b.bin', present: true, content: null },
+      { mountPath: 'repo', path: 'del.txt', present: false, content: null, written: null },
+      { mountPath: 'repo', path: 'b.bin', present: true, content: null, written: null },
     ])
     expect(v.resolved).toBe(false)
     expect(v.unresolved.map((e) => e.path)).toEqual(['f.txt'])
@@ -177,8 +223,8 @@ describe('RFC-130 §6.2③ — framework resolution verdict (D6, self-check not 
   test('content path missing from observed state → fail-closed unresolved', () => {
     const v = evaluateResolution(manifest, [
       // f.txt omitted entirely
-      { mountPath: 'repo', path: 'del.txt', present: false, content: null },
-      { mountPath: 'repo', path: 'b.bin', present: true, content: null },
+      { mountPath: 'repo', path: 'del.txt', present: false, content: null, written: null },
+      { mountPath: 'repo', path: 'b.bin', present: true, content: null, written: null },
     ])
     expect(v.resolved).toBe(false)
     expect(v.unresolved.map((e) => e.path)).toEqual(['f.txt'])
@@ -193,6 +239,7 @@ describe('RFC-130 §6.2③ — framework resolution verdict (D6, self-check not 
           path: 'del.txt',
           present: true,
           content: '<<<<<<< ours\n=======\nkeep\n>>>>>>> theirs\n',
+          written: null,
         },
       ],
     )
@@ -202,7 +249,7 @@ describe('RFC-130 §6.2③ — framework resolution verdict (D6, self-check not 
   test('binary path absent (no side chosen) → unresolved', () => {
     const v = evaluateResolution(
       [{ mountPath: 'repo', path: 'b.bin', type: 'binary' }],
-      [{ mountPath: 'repo', path: 'b.bin', present: false, content: null }],
+      [{ mountPath: 'repo', path: 'b.bin', present: false, content: null, written: null }],
     )
     expect(v.resolved).toBe(false)
   })

@@ -2440,7 +2440,7 @@
       "422": 1
     },
     "salvage-tree-failed": {
-      "500": 5
+      "500": 4
     },
     "schedule-kind-invalid": {
       "422": 1
