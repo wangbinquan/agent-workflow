@@ -23,7 +23,7 @@
 | **RFC-745-T7** | 账本与文档（§4.2、§4.3），用例第 6 组，两条积压 | T2～T6 | 文档与代码一致 |
 | **RFC-745-T8** | 集中验证（§5），种错的试验；结果写进 design §7 | T7 | 全绿或逐条归因 |
 | **RFC-745-T9** | 实现门（独立只读检视，只审功能），修发现并复验 | T8 | 结论写进 design §10 |
-| **RFC-745-T10** | 发布，按确切提交跟踪 CI；看下一次发布升级夜跑里三个系统的新步骤；索引与 `STATE.md` 标 Done | T9 | CI 与夜跑都有结论 |
+| **RFC-745-T10** | 发布，按确切提交跟踪 CI；看下一次发布升级夜跑里三个系统的新步骤；索引与 `STATE.md` 标 Done（2026-12-30：做完。这次推送的主 CI run 52720100487 红在一处早就有的产品缺陷上，修好之后的 run 52742946716 绿；发布升级夜跑 run 52724475460 里，新的一步在 Linux 与 Windows 上都通过，macOS 没有分到机器、没有结果，见 [design](./design.md) §7 末尾） | T9 | CI 与夜跑都有结论 |
 
 ## 3. 依赖与提交拆分
 
@@ -115,17 +115,41 @@
 
 ## 6. 验收清单
 
-- [ ] AC-1：真实历史 0001 起每一版拆得准。
-- [ ] AC-2：批量写出的三种文件与逐处追加的相同，只有一处时也相同。
-- [ ] AC-3：次序排得对。
-- [ ] AC-4：`--dry-run` 不写文件、不连 PostgreSQL，正式跑会拒绝的它同样拒绝。
-- [ ] AC-5：每种拒绝有用例，写明怎么办，目录前后相同，两处问题一次报全。
-- [ ] AC-6：接受的每一批，旧 PostgreSQL 备份折得过去。
-- [ ] AC-7：写盘全成或全不成，三条命令用同一个写盘函数。
-- [ ] AC-8：两种引擎真的执行，物理结构相同，停在中间能继续。
-- [ ] AC-9：批前的程序接纳整批与中间状态的 SQLite 库。
-- [ ] AC-10：0021 起都是只扩展的，新表的外键跟着删或置空，有用例锁住，两个负对照会红。
-- [ ] AC-11：真的 v0.20.1 与候选跑过，新的一步与恢复拷贝的一步都通过；有常设用例看住这一步被调用。
-- [ ] AC-12：种一个唯一索引的版本，新的一步变红。
-- [ ] AC-13：`--check` 与既有行为不变，旧用例不改（§4.1 列出的几条除外）。
-- [ ] AC-14：文档与代码一致。
+2026-12-30 逐条核对。用例只写它在哪一组与名字，分组同 design §7：第 1 组是 `BT/rfc745-schema-history-split.test.ts`（21 条），第 2 组是 `BT/rfc745-schema-history-batch-command.test.ts`（110 条），第 3 组是 `BT/rfc745-direct-open-successors.test.ts`（5 条，其中一条两种引擎各跑一遍），
+第 4 组是 `BT/rfc395-r2-target-history.test.ts` 里“RFC-745 a batch of the four extend-only kinds”下面的 2 条（两种引擎各跑一遍），第 5 组是 `BT/rfc745-release-gate-direct-open.test.ts`（7 条）与 `.github/scripts/release-upgrade.test.ts` 里名字带 RFC-745 的 3 条。
+它们在主 CI run 52742946716 里都跑过并通过；`.github/` 下的 3 条主 CI 不跑，在发布升级夜跑 run 52724475460 里跑过并通过。那次主 CI 跑在后继提交 `e750a0166` 上，原因见 design §7 末尾。收口时在 `41064d484` 的代码上又各跑一次（macOS，只开 SQLite），都通过。
+
+- [x] AC-1：真实历史 0001 起每一版拆得准。
+  用例：第 1 组“the runs cover every extend-only version after the baseline”，“versions 1 to 5 come back from the last declaration, byte for byte”起每 5 版一条、到“versions 31 to 31 come back …”共七条，“the last run comes back from the live declaration as well”。
+- [x] AC-2：批量写出的三种文件与逐处追加的相同，只有一处时也相同。
+  用例：第 2 组“four changes of the four kinds: the same twelve files, and --check accepts them”“one change alone: the same three files”。真的把命令走过一遍：design §7“命令走一遍”。
+- [x] AC-3：次序排得对。
+  用例：第 1 组“a referenced new table comes before the one declared in front of it”“three layers declared from the leaf up come out from the root down”“a reference to itself or to an existing table changes nothing, and unrelated tables keep the declared order”“tables, then columns in their own order, then the index that uses one, then the owner”。
+- [x] AC-4：`--dry-run` 不写文件、不连 PostgreSQL，正式跑会拒绝的它同样拒绝。
+  用例：第 2 组“--dry-run prints the list as JSON and nothing else, writes no file and never asks for PostgreSQL”（环境变量指向一个连不上的地址），“--dry-run refuses what the real run refuses: …”三条（`batch-invalid-step`、`batch-bridge`、`batch-unsupported`），“--dry-run refuses while a staging directory is present, like the real run”。
+- [x] AC-5：每种拒绝有用例，写明怎么办，目录前后相同，两处问题一次报全。
+  用例：第 2 组“RFC-745 --append-batch refuses the whole batch and writes nothing”下面的 61 条，其中 54 条逐条造一种拒绝，断言代号、文字里的名字、目录前后相同，50 条还断言报错里写的做法（其余四条：一条是没有改动可追加，三条的做法由同类的用例断言）；“every problem is in one message, one line each, in the declared order”放了三处，一条报错写全。
+  design §3.5 第二组的 `history-changed`、`usage` 与 `immutable-artifact` 另有“--append-batch writes nothing when another run finishes while it derives”“wrong arguments answer with the one usage line, which names the new command”“a file that is already there is never replaced”。
+- [x] AC-6：接受的每一批，旧 PostgreSQL 备份折得过去。
+  代码：`scripts/lib/schemaHistoryBatch.ts:666` 的 `assertOlderBackupsRestore` 用恢复旧备份时的同一个函数（`resolvePostgresqlAdditiveRowBridge`）把每一版折一遍，折不过去就拒绝；`:713` 在写文件之前调用它。
+  用例：第 2 组里代号是 `batch-bridge` 的九条拒绝，“every version that older backups cannot reach is listed”“with the owner change first, an older backup crosses every version; on a table that is not kept it does not”。
+- [x] AC-7：写盘全成或全不成，三条命令用同一个写盘函数。
+  用例：第 2 组“an error in write number 2 leaves only what was there before”“an error in rename number 3 leaves only what was there before”“--append and --baseline write through it: a failed rename leaves nothing of either”。
+  代码：`H/artifactFiles.ts:69` 的 `writeHistoryFiles`，由 `H/artifacts.ts:308`（`--append` 与 `--baseline`）和 `scripts/lib/schemaHistoryBatch.ts:719`（批量命令）调用。
+- [x] AC-8：两种引擎真的执行，物理结构相同，停在中间能继续。
+  用例：第 4 组“applied one after another they give the physical schema of a fresh install and keep the rows”“stopped after the second version and continued later, the result is the same”，SQLite 与 PostgreSQL 各一遍。
+- [x] AC-9：批前的程序接纳整批与中间状态的 SQLite 库。
+  用例：第 3 组“admits a database after part of a batch, and after all of it”，SQLite 与 PostgreSQL 各一遍。
+- [x] AC-10：0021 起都是只扩展的，新表的外键跟着删或置空，有用例锁住，两个负对照会红。
+  用例：第 3 组“the versions after 0020 are all extend-only”“a foreign key of a table added after 0020 cascades or sets nullable columns to null”；负对照“negative control: a version with a unique index is named, one with a plain index is not”“negative control: a foreign key with the default action is named, and so is a null set on a required column”。
+- [x] AC-11：真的 v0.20.1 与候选跑过，新的一步与恢复拷贝的一步都通过；有常设用例看住这一步被调用。
+  真实运行：design §7 里 2026-12-28 的 `sqlite` 一次（macOS，公开的 v0.20.1）；发布升级夜跑 run 52724475460 里另有三例，Linux 上 v0.20.0 与 v0.20.1，Windows 上 v0.20.1。每次八个断言齐全，之后的恢复拷贝也通过。
+  常设用例：第 5 组“verifyCase takes the step after doctor and before the restore, and judges the case by it”。收口时在副本里拿掉 `RU/verify.ts:1200` 的那次调用试过（没有入库），这份文件的 7 条里只有这一条变红。
+- [x] AC-12：种一个唯一索引的版本，新的一步变红。
+  真实运行：design §7 里 2026-12-28 种错的一次（macOS）。报错以 `direct open: Daemon exited before readiness` 开头，带旧程序那份日志的路径，日志里是 `schema-history binary-contract-mismatch: 31`。夜跑没有种过错。
+- [x] AC-13：`--check` 与既有行为不变，旧用例不改（§4.1 列出的几条除外）。
+  `bun run scripts/schema-history.ts --check` 在主 CI run 52742946716 的“Static checks”作业里通过，收口时又跑过一次，也通过。`c04fc40f2` 改过的旧用例文件恰好是 §4.1 列出的七份；§4.1 说一字不改的六份都没有动，在同一次主 CI 里通过，收口时又各跑一次，也通过。
+  `--append` 与 `--baseline` 写出的内容不变：第 2 组“--baseline and --append still write each artifact as its canonical text, under the same names”。
+- [x] AC-14：文档与代码一致。
+  2026-12-30 把 §4.3 的每一行对着文档与代码核过，都做了：做法与限制在 `docs/disaster-recovery.md` §1.3，发布与换回在 `docs/release-upgrade-rollback.md` §1 与 §3f，怎样出版本在 `docs/dev-gotchas.md` 的“库里仍是一个版本只记一处改动”一条与它后面几条；手册的限制里引的报错在代码里都找得到。
+  命令打印的待办由第 2 组“the real run prints the written files and what is left to do by hand”逐条看着。实现门里逐句核对过两次，见 design §10。
