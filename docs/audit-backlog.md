@@ -108,6 +108,7 @@ Windows 端到端第 2/2 片（作业 161585037698，镜像 `windows-2025-vs2026
 2026-12-30 的夜跑（做 RFC-294 收口说明各件的会话登记；没分到机器的 macOS 作业，0 步、空 runner 名，没有重跑）：
 - `backend-macos-nightly` run 52741639060（`35586540c`）：分片 1/6、2/6、5/6（11:36:33 → 11:56:34）、4/6（→ 11:54:24）。构建与分片 3/6、6/6 通过。
 - `e2e-cross-os-nightly` run 52746083952（`e750a0166`）：macOS 四片（12:04:48 → 12:21:01～12:22:42）。其余 9 个作业通过。
+- `e2e-macos` run 52757047717（`6771f6487`，推送触发，不是夜跑）：13:11:56 → 13:27:35。同一次推送的主 CI run 52757047777 与 `windows-platform` run 52757047723 都绿。
 
 ## e2e `rfc396-graph-care-repair.spec.ts:411` 焦点断言间歇失败（2026-12-18，RFC-716 的 CI 顺带发现，当时归给 RFC-701 那段用例的作者会话；查明是产品缺陷，已修复于 `4967bf47e`）
 
@@ -6088,7 +6089,9 @@ graph@2 的 `verify-change` 要求实现依据里的每条义务在**交付前**
 `:539-545`），遇到同样的临时失败会把整轮验证判为不通过，操作者看不出验收其实已经记录。可选处置（未立项）：读取产物时区分
 「不存在 / 摘要不符」与临时错误，临时错误有限重试；或在阻塞原因与证据页写明是读取失败、可重试。
 
-## 数字员工：规则把失败的检查交给 Agent 修复，从来修不成（2026-12-23，清理死代码时发现并复现，未处置，需要单独立 RFC）
+**2026-12-28 做了一半（RFC-748）**　停住的原因现在写明是“人工验收的记录暂不可读，先重新验证候选”，不再像没有验收过。读取本身没有改：临时失败仍会让这一轮校验不通过，证据页仍把那一条显示成「未知」。
+
+## 数字员工：规则把失败的检查交给 Agent 修复，从来修不成（2026-12-23，清理死代码时发现并复现；去处已由 RFC-748 定下，不在旧链上修）
 
 RFC-310 的 `verification.repair`（修复本地验证失败）有能力定义、规则谓词（`verification.lastOutcome` 等）、输出契约与语义校验，派出去的 Agent 却一次也成功不了：
 
@@ -6101,6 +6104,9 @@ RFC-310 的 `verification.repair`（修复本地验证失败）有能力定义�
 
 所以只补证据会更糟：从「停住」变成「发布一份只含修复、不含功能的改动」。要三件一起做：失败步骤的收据与日志做成只读证据包，挂进工作区并写进提示词；修复的工作区带上前一轮的改动；
 候选改动按累计结果产出。这是新的产品行为，先走 RFC。在那之前，员工策略里不要写「失败就派 `verification.repair`」，让任务停在 `verification-failed:<profile>`，由人处理。
+
+**去处**　[RFC-748](../design/RFC-748-repair-a-failed-candidate-verification/proposal.md) 把这三件做在现在活着的路上，也就是数字员工的“图需求交付”任务：整次校验没通过时，人点一下，实现工具就拿到失败清单、日志、
+报告文件和以前各轮的报告，在没通过的候选上继续；平台再把整个候选重新校验一遍，交付的是全部改动。旧链上的 `verification.repair` 不修，随旧链一起删；删掉之前，上面说的“不要写”照旧，旧链上校验没通过的任务仍由人处理。
 
 ## 清理没有人调用的操作时看见的产品缺口（2026-12-23，RFC-735；第 6 条已由 RFC-747 处理，其余未处置，各自单独决定）
 
@@ -7577,10 +7583,31 @@ RFC-310 的 `verification.repair`（修复本地验证失败）有能力定义�
 
 - 工具在工作区里装过依赖（`node_modules` 里有符号链接），随后崩溃或超时：越界检查只在那一轮的任务做完时才跑（没做完的，在 `packages/backend/src/modules/task-execution/application/digitalEmployeeExecution.ts:529` 就返回了），符号链接留在工作区。
 - 下一轮开工前要存检查点（`packages/backend/src/modules/development-automation/application/employeeWorkspace.ts:1043`），遇到符号链接就失败；再点“继续”也一样。
-- 图需求交付的同一处由 RFC-748 修：开工前先按判越界的规则看一遍工作区，不合格就恢复到上一轮开始之前。这里可以照做。
+- 图需求交付的同一处已由 RFC-748 修（`packages/backend/src/modules/development-automation/infrastructure/graph-development/employeeWorkspace.ts`）：每一轮存检查点之前，先按判越界的规则看一遍工作区，不合格就恢复到上一轮开始之前。这里可以照做。
 - 再读代码时另看到两处（2026-12-28，没有跑过）：
   - 仓库里本来就提交了符号链接的，一次检查点也存不成：拷工作区遇到符号链接就报错（`packages/backend/src/modules/source-control/application/employeeCaseWorkspace.ts:35-36`），不管它是不是工具留下的。
   - `.agent-workflow` 下面的符号链接，判越界的快照是顺着链接去看的（`packages/backend/src/modules/development-automation/application/protectedSnapshot.ts:70`），指向不存在地方的那种就看不见。
+
+## 经典数字员工：合并冲突由人解决、推送之后马上点“已处理，继续工作”，又停在同一个原因上（2026-12-29，走 RFC-748 时读了代码，没有跑过；未处置）
+
+- 发布冲突修复的那一步（`publish-conflict`）只与任务自己记着的合并请求比，不问代码托管。人推送之后点得比平台下一次看合并请求早（没有 webhook 时 30 秒一次），任务就把旧的修复再发布一遍，远端已经前进，推送被拒，又停住。等平台看到那次推送之后再点一次才行。
+- 图需求交付的同一处已由 RFC-748 改好（`packages/backend/src/modules/development-automation/application/employeePlatformWorkItems.ts` 的 `mergeRequestMovedOn`）：先问一次，合并请求变了就直接重新读取。
+- **待办**：去掉那里的类型条件，经典任务也先问。
+
+## 经典数字员工：流水线修复做完、还没有提交时来了合并请求的消息，这次修复没有下文（2026-12-30，RFC-748 的实现门在图需求交付上跑出同一处；经典任务只读了代码，没有跑过；未处置）
+
+- 一个任务只记一个“下一步”。流水线修复（`repair-pipeline`）做完，下一步应是 `prepare-change`；这时合并请求来了能抢先的消息，例如只是目标分支合入了别的东西，“下一步”就换成 `observe-mr`。读完之后（`packages/backend/src/modules/development-automation/application/employeeTypePackage.ts:5400-5491`）只从评审的账本里找得回没做完的评审修复（RFC-628），找不回流水线修复，于是走到 `evaluate-ready`，任务在等合入，改动留在工作区里没有提交。
+- 评审修复不受影响。合并请求自己的分支有了新提交的也不受影响：工作区会重建，流水线在新的提交上重跑。
+- 图需求交付的同一处已由 RFC-748 改好（`packages/backend/src/modules/development-automation/application/graph-development/interruptedWork.ts`，design §17）。办法现成：被顶掉的那一步已经记在那一轮的计划里，结算时也传给了经典类型（`interruptedWorkItemRef`），它现在收下不用。
+- **待办**：经典类型读完合并请求、头没有变时，接着做记着的 `prepare-change`。
+
+## 图需求交付：一轮改动超过 5,000 个文件，校验通过了也交不到合并请求（2026-12-30，RFC-748 的实现门跑出，比它早；未处置）
+
+- 人看到的：校验通过，下一步 `deliver-result` 停住，原因是一段原样的 JSON：`"code":"too_big","maximum":5000,…,"path":["changedPaths"]`。再点“已处理，继续工作”，每次都停在同一处。跑过：5,050 个文件的一轮，没有别的事插进来，SQLite。
+- 两处上限不一样：一轮可以改 10,000 个文件（`packages/backend/src/modules/development-automation/infrastructure/graph-development/employeeWorkspace.ts` 的 `maxChangedFiles`），
+  交接时候选只收 5,000 个路径（`packages/backend/src/modules/development-automation/application/employeeTypePackage.ts` 的 `changeCandidateContextSchema`；页面的数据同样是 5,000，`packages/backend/src/modules/digital-employee/application/runtimeService.ts:215`）。
+- 眼下的出路：再发起一次实现，让它去掉一些文件（多半是生成出来的、不该提交的）。
+- **待办**：两处用同一个上限，超过时在那一轮结束时就停，用一句话写明改了多少、最多多少。
 
 ## 端到端两条用例各一次先红后绿：`task-wizard.spec.ts:88`（Linux）与 `mcp-runtime-playground.spec.ts:86`（Windows）（2026-12-27 首见，偶发，原因没有查；只登记，归属按值守规则）
 
