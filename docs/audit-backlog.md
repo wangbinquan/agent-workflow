@@ -109,6 +109,8 @@ Windows 端到端第 2/2 片（作业 161585037698，镜像 `windows-2025-vs2026
 - `backend-macos-nightly` run 52741639060（`35586540c`）：分片 1/6、2/6、5/6（11:36:33 → 11:56:34）、4/6（→ 11:54:24）。构建与分片 3/6、6/6 通过。
 - `e2e-cross-os-nightly` run 52746083952（`e750a0166`）：macOS 四片（12:04:48 → 12:21:01～12:22:42）。其余 9 个作业通过。
 - `e2e-macos` run 52757047717（`6771f6487`，推送触发，不是夜跑）：13:11:56 → 13:27:35。同一次推送的主 CI run 52757047777 与 `windows-platform` run 52757047723 都绿。
+- `e2e-webkit-nightly` run 52775165705（`62267bcd2`）：macOS 的构建格（14:56:57 → 15:11:58），macOS 的四片因此没跑。Linux 四片通过。
+- `Release upgrade nightly` run 52779415435（`131353ce3`）：macOS 的候选二进制没有构建（15:21:43 → 15:36:44），macOS 的校验下载不到它，跟着红。其余 24 个作业通过。
 
 ## e2e `rfc396-graph-care-repair.spec.ts:411` 焦点断言间歇失败（2026-12-18，RFC-716 的 CI 顺带发现，当时归给 RFC-701 那段用例的作者会话；查明是产品缺陷，已修复于 `4967bf47e`）
 
@@ -7862,7 +7864,7 @@ RFC-751 的设计门与原型查出来的，在它之前就有。标“跑过”
 - 手册 §2b 与 §2c 已经写明：空目录一开始就建在以后要用的位置，之后不要搬。
 - **待办**：启动时把落在自己家目录之内的绝对路径改写成相对的；已经搬过的，照 `skills/<id>/…` 找得到就认。手动恢复来的，把文件一并拷到 `skills/<id>/…`，`database-migrations/` 才可以删。会改库里的行，先走 RFC。
 
-## 恢复与转换命令里几处说得不清楚、或者留下东西的（2026-12-30 登记，RFC-749 的实现门与返工时看到；都比它早，未处置）
+## 恢复与转换命令里几处说得不清楚、或者留下东西的（2026-12-30 登记，RFC-749 的实现门与返工时看到；除第 9 处的话是它加的，都比它早，未处置）
 
 都不丢数据。标“跑过”的是用真的 v0.20.1 与新程序走到的，其余只读了代码。
 
@@ -7875,8 +7877,16 @@ RFC-751 的设计门与原型查出来的，在它之前就有。标“跑过”
 5. **目标库的文件被人手工删掉的转换，`db migration discard` 做不完**。
 6. **PostgreSQL 上恢复一份更新版本做的备份**：只说 `portable database restore schema does not match this binary`（`packages/backend/src/modules/system-operations/infrastructure/portableDatabaseRestore.ts:80`），不说备份是哪一版、该用哪一版。
 7. **PostgreSQL 上退回转换、在最后一刻被杀，紧接着的第一条命令是 `restore`**：说的是“先装 v0.20.1”，不是“把退回再跑一次”；别的命令说得对。
+8. **退回转换（`db migration rollback`）恰好在两次写之间被杀**（跑过，那个状态是照着做出来的）：它先把新格式的库停用，再写下 `rollback-retired.json`（`packages/backend/src/modules/system-operations/application/epochSwitch/rollback.ts:77-88`），而别的命令靠后面这个文件认出“退回做到一半”
+   （`packages/backend/src/modules/system-operations/infrastructure/epochSwitch/bootAdmission.ts` 的 `rollbackBegun`）。只差这一次写时，`start`、`user list`、`backup` 只说 `sqlite-active-generation-mismatch`，`restore` 说 `epoch-switch-active-generation-missing`，`doctor` 是绿的；
+   `db migration status <op>` 说安装在用，其实没有，不过它下一行教的 `rollback` 再跑一次就做完了。
+9. **什么也没有丢的目录，也说“写明用哪个库的文件不见了”**（跑过）：一种是 v0.20.1 在空目录里 `db migration restore-backup`、`run`，随后 `rollback`；另一种是往空目录里 `restore`，库刚放好进程就停了，随后 `restore cancel`（留下的就是第 3 处那个目录）。
+   照它说的恢复一份备份走得出去；想在这里新装一份的，要自己把目录清空，话里没有写。从前这里只有一个错误代码（只读了代码）。
+10. **该 `rollback` 的地方用了 `discard`**（跑过）：转换过、库已经升到最新、还没有写过东西的安装，中间又用 v0.20.1 启动过一次的，`discard` 之后每条命令都叫人回到 v0.20.1，而它的 `start`、`db migration auto`、`--retry` 都停在 `reverse-migration-required`。
+    `db migration status` 教的是 `rollback`，那样做得完；中间没有启动过旧版本的，`discard` 也做得完。用本版本恢复一份备份走得出来。
+11. **PostgreSQL：把库清空了、还没有恢复，先跑了别的命令**（跑过，v0.20.1 一样）：`user list` 这样的命令，还有 `start`，会在空库里装好一个空的安装，之后 `restore` 停下，要一个空的库。照它说的把配置指向另一个空库，或再清空一次，就能恢复。
 
-- **待办**：第 1、2、6 处把错误代码换成一句话，写明缺什么、先做什么；第 4 处先看目标是不是真的在用；第 3、5 处把留下的收掉。
+- **待办**：第 1、2、6 处把错误代码换成一句话，写明缺什么、先做什么；第 4 处先看目标是不是真的在用；第 3、5 处把留下的收掉，第 9 处的后一种随第 3 处就没有了；第 8 处先写下打算、再停用库；第 11 处，开着的恢复或丢过库的安装，别的命令先不装。
 
 ## `doctor` 在三种情形下说的话对不上（2026-12-30 登记，做 RFC-749 时看到；比它早，未处置）
 
