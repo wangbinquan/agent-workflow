@@ -95,6 +95,9 @@ Windows 端到端第 2/2 片（作业 161585037698，镜像 `windows-2025-vs2026
 没有重跑，等下一次推送自己再跑这一片。7 天内再出现同样的样子（整片慢一个量级、撞作业的上限），按值守规则由撞上的会话查。
 
 2026-12-30（起草 RFC-740～745 的会话登记；没分到机器，0 步、空 runner 名、同一句注记，没有重跑）：`e2e-macos` run 52681058601（`3346c45f2`，与 `89096467b` 一起推送）：04:43:12 → 04:58:45。同一次推送的主 CI run 52681058767 是绿的。
+同一天又两次，同一个会话登记，样子相同，都没有重跑，都在 `35586540c`（与 `c04fc40f2` 一起推送）上：
+- `e2e-macos` run 52720100408：09:21:12 → 09:37:07。同一次推送的主 CI run 52720100487 红一格，见本文末尾“别的进程正占着库文件时”一条。
+- 手动触发的 `release-upgrade-nightly` run 52724475460，作业 `Verify macos-latest`：09:51:38 → 10:07:55。同一次运行其余 25 个作业通过，Linux 与 Windows 上的升级、回滚都验了；macOS 上没有验。
 
 2026-12-28 与 12-29 两夜的夜跑（都在 `d73839e8f` 上，时刻都是 UTC；做 RFC-294 收口说明各件的会话登记）。没分到机器的 macOS 作业，都是 0 步、空 runner 名，都没有重跑：
 - `backend-macos-nightly` run 52298502247（12-28）：分片 1/6、3/6（12:50:52 → 13:10:53）、4/6、5/6、6/6（→ 13:05:53）；run 52516160861（12-29）：分片 2/6（12:02:06 → 12:22:07）、1/6、3/6、4/6、6/6（→ 12:17:07）。两夜其余 2 个作业都通过。
@@ -1801,6 +1804,7 @@ POSIX 仍然照抛，因为在那里删不掉自己的临时目录是真问题�
 
 - ⏳ **(P2) 真正的根治**是让 drizzle 释放语句缓存后再 close；目前没有公开 API 可用。
   若将来 Bun 或 drizzle 提供 finalize-all，这条降级应当撤掉。
+  - 2026-12-30：Bun 1.4.3 上 `close(true)` 不再抛，它先收掉这个连接的全部语句，当场关上（Linux 与 macOS 各量 40 次）。Windows 没有量；量过也是这样，并且用例改用 `close(true)` 之后，这条降级就可以撤。
 - **生产含义**：守护进程在 Windows 上同样关不干净这个 SQLite 连接。目前靠进程退出
   兜底，热重启 / 同进程内换库的路径需要单独验。
 
@@ -7853,3 +7857,19 @@ RFC-751 的设计门与原型查出来的，在它之前就有。标“跑过”
 - **手册已写明**：`docs/disaster-recovery.md` §1.3 限制的第 8 条、`docs/release-upgrade-rollback.md` §3f 第 7 条（PostgreSQL 上是读同一段源码得出的，没有跑）。
 - **同一类的另一例**（2026-12-30，合到 main 时查出）：RFC-746 让 `scriptEnvTtlDays` 可以设成 0，旧程序读到 0 就不启动（用 v0.20.1 跑过；手册同一节的第 9 条）。门里的候选不改设置，所以也看不出来。
 - **待办**：造旧数据时建一个图驱动研发数字人和一条派给它的响应规则，直接换回之后看它还接不接得了新任务。设置那一类，要在换回之前让候选把新放宽的设置改一遍。
+
+## 别的进程正占着库文件时，`start`、`backup`、`user` 等命令把健康的 SQLite 库说成损坏（2026-12-30，主 CI run 52720100487 上第一次看到；已修复于 `5136ea43a`）
+
+- **看到的**：`35586540c` 的主 CI run 52720100487，后端用例第 1/4 片，`packages/backend/tests/rfc715-restore-kill-matrix.integration.test.ts` 的“a staging killed inside its acceptance leaves no wedge (M5)”在准备夹具时失败：`fixture backup failed: … database corruption detected at …/db.sqlite: database is locked`。其余 25 个作业通过，没有重跑。
+- **原因**：两处凑在一起。
+  - 用例在自己的进程里写了一条任务再 `close()`，文件其实还开着，要到垃圾回收才真的关；真关的那一刻，整个文件被独占（Linux 上量到 4～143 毫秒）。
+  - `backup` 恰好这时开库。开库前的检查（`quickCheckDbFile`）一刻也不等，又把“读不到”当成损坏：写了取证拷贝，退出 1。`user` 也走这里；`start` 会拒绝启动，叫人去恢复备份；`doctor` 同样建议恢复。
+- **平常用的时候，多半是在另一种时刻碰到**：上一个进程被杀、WAL 还留着，两条命令同时开库，先到的那条在重建 WAL 索引，后到的那条读不到（错误码 `SQLITE_BUSY_RECOVERY`）。照这样试修之前的程序：WAL 留下 201 MB 时，13 次里 13 次有一条命令把健康的库说成损坏；留下 4 MB 时，27 次里 10 次。修之后同样试 21 次，一次也没有。
+- **影响的版本**：`start`、`backup`、`user` 等命令，v0.19.3 到 v0.20.1 一刻也不等；更早的版本在主连接上检查，会等 5 秒，过了 5 秒也说成损坏。`doctor` 从 v0.16.0 起就一刻也不等。
+- **归因**：不是那次推送（RFC-745）引入的，它没有碰这条路径。以前也没有见过：主 CI 从 12-23 起、全量夜跑从 12-05 起、macOS 夜跑从 12-14 起，另外 46 个红掉的后端作业，日志里都没有这句报错。
+- **修法**：只读开库与主连接一样，最多等 5 秒；等不到就说另一个进程占着哪个文件，不写取证拷贝，也不建议恢复（`sqlite/databaseHeld.ts`）。读 opencode 自己的库是在 daemon 主线程上，只等 1 秒。夹具改用 `close(true)`，当场关上。
+- **怎样验的**：让另一个进程独占库文件 2 秒，`start`、`backup`、`user create`、`doctor` 修之前都当场失败，修之后都等到并做完；占 8 秒，四条都在五六秒时停下，说明文件被占着。用例在 `rfc213-boot-integrity.test.ts` 与 `rfc716-pre-migration-copy.test.ts`：把改动逐处撤掉，每处都有用例变红。出事的那个文件在 Linux 容器里整份跑两遍，通过。
+- **没有改的**：
+  - 直接用 `new Database(…)` 打开正在用的库、又没有设等待的，还有六处：升级时写入新版本（`databaseProviderRuntime.ts:646`）、`db compact`（`offlineCompaction.ts:64`）、切换之后的登记（`pointerReplacement.ts:97`）、切换之后重新打开新库的 `db migration status` 与 `verify` 等（`migration/target/connection.ts:34`）、恢复的收尾（`sqliteRestoreGeneration.ts:518`）、写原始拷贝之前的那次 checkpoint（`rawDbSnapshotMechanisms.ts:22`）。前五处撞上时报 `database is locked`，不会说成损坏；最后一处不报，照样按原始字节拷贝。
+  - 等不到时只报 `database is locked`、不说是哪个文件的：还没升级的旧库（先后等两次，约 10 秒），以及用 `AGENT_WORKFLOW_SKIP_INTEGRITY_CHECK=1` 启动。
+  - 旧库恰好在升级前的检查那一步才被占住 5 秒以上，会说它读不成 SQLite 库、请核对文件是否完整，句子里带着 `database is locked`（`sourcePrecheck.ts:214`）。只读了代码并直接调用过，没有在整条启动里造出来。
