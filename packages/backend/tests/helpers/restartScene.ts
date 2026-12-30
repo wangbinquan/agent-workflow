@@ -23,13 +23,23 @@ import {
   PROVIDER_SESSION_PAUSE_ABORT_REASON,
   type WorkflowDefinition,
 } from '@agent-workflow/shared'
+import { createExclusiveDaemonLockProof } from '@/modules/task-execution/domain/ownership'
+import { createLocalBootExecutionRecoveryFactory } from '@/modules/task-execution/composition/localBootExecutionRecovery'
+import { createRuntimeSessionLeaseOperations } from '@/modules/task-execution/composition/taskExecutionPersistence'
+import type { BootExecutionRecoveryFactory } from '@/modules/task-execution/application/ports/bootExecutionRecovery'
+import { createLogger } from '@/platform/logging/logger'
+import { createClarifyDecisionCommand } from '@/modules/collaboration/infrastructure/clarifyDecisionCommand'
+import { createClarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
+import { createReviewDecisionCommand } from '@/modules/collaboration/infrastructure/reviewDecisionCommand'
 import { runGit } from '@/platform/execution/local/gitProcess'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { buildActor } from './auth/actor'
+import { NO_CODE_HOST_ANSWER } from './driveParticipants'
 import type { ProviderHarness } from './eachProvider'
 import { createEachProviderTaskExecution } from './eachProviderTaskExecution'
 import { eventually } from './eventually'
+import { createSqliteMemoryDistillEnqueuer } from './memoryDistill'
 import {
   agentFixture,
   patchWorkflowFixture,
@@ -39,6 +49,7 @@ import {
   taskFixture,
   workflowFixture,
 } from './model'
+import { withO2Closure } from './o2Closure'
 import { seedBuiltinRuntimes } from './runtimeRegistryApplication'
 import { runtimeRegistryPersistence } from './runtimeRegistryPersistence'
 import { testTaskCommandContext } from './taskCommandContext'
@@ -62,6 +73,8 @@ export interface HeldWork {
 export interface RestartService {
   /** Takes over what the service before it left, and resumes the task. */
   start(): Promise<void>
+  /** Takes over what the service before it left, and no more: the task stays as it is. */
+  boots(): Promise<void>
   /** Ends the drives the way a stopping daemon does, and waits for them. */
   stop(): Promise<void>
   /** Ends the drives before the database is switched, and waits for them; the service itself goes on. */
@@ -74,6 +87,16 @@ export interface RestartService {
   repeat(nodeRunId: string): Promise<void>
   /** A person brings the task up to date with its workflow, which has this version now; the task goes on. */
   sync(expectedVersion: number): Promise<void>
+  /** A person answers `question` for the last time (the node shall not ask again), by the run of its clarify node. */
+  answer(nodeRunId: string): Promise<void>
+  /** A person approves what a review shows, by the run of the review node. */
+  approve(nodeRunId: string): Promise<void>
+  /** A person returns it to its writer, with a comment on a part of the text. */
+  sendBack(nodeRunId: string, quote: string, comment: string): Promise<void>
+  /** From now on the service carries accepted answers and decisions on, as a daemon does; until then they wait. */
+  carriesOn(): void
+  /** What went wrong when it carried one on. */
+  carryingOnFailed(): readonly unknown[]
 }
 
 export interface RestartDeploymentScene {
@@ -297,17 +320,42 @@ type Execution = Awaited<ReturnType<typeof createEachProviderTaskExecution>>
 
 /** Stops the drives of an execution composition, the way a stopping daemon does if not said otherwise. */
 export async function stopDrives(
-  { provider }: Execution,
+  { provider, decisionWorker }: Execution,
   reason: string = DAEMON_SHUTDOWN_ABORT_REASON,
 ): Promise<void> {
+  await decisionWorker.stop()
   const tickets = await provider.executionModule.pause(reason)
   await Promise.all(
     tickets.map((ticket) => provider.executionModule.runtimeRegistry.awaitStopped(ticket)),
   )
 }
 
+/** What a daemon does with the tasks before it serves: it ends what the one before it left at work. */
+export async function recoverExecutions(
+  execution: Execution,
+  recovery: BootExecutionRecoveryFactory,
+  daemonGeneration: string,
+): Promise<void> {
+  const steps = recovery.create({
+    persistence: execution.persistence,
+    lockProof: createExclusiveDaemonLockProof({
+      daemonGeneration,
+      acquiredAt: Date.now(),
+      lockReceiptDigest: 'a'.repeat(64),
+    }),
+    runtimeSessionLeases: createRuntimeSessionLeaseOperations(execution.db),
+    codeHostProbe: NO_CODE_HOST_ANSWER,
+    log: createLogger('restart-scene'),
+  })
+  await steps.prepare()
+  const { reapRef } = await steps.reap()
+  const { finalizationRef } = await steps.repair(reapRef)
+  await steps.finalize(finalizationRef)
+}
+
 /** What a service does with a task the same way on every deployment. */
 export function taskActions(execution: Execution, taskId: string, userId: string) {
+  const { db, appHome, decisionWorker } = execution
   const { autoResume, routes } = execution.provider
   const person = () =>
     buildActor({
@@ -320,6 +368,20 @@ export function taskActions(execution: Execution, taskId: string, userId: string
       },
       source: 'session',
     })
+  const reviews = createReviewDecisionCommand(withO2Closure({ db, appHome }))
+  const decide = async (
+    nodeRunId: string,
+    said: Pick<Parameters<typeof reviews.submit>[0], 'decision' | 'comments'>,
+  ): Promise<void> => {
+    const [run] = await readNodeRunFixtures(db, { id: nodeRunId })
+    await reviews.submit({
+      actor: person(),
+      authorRole: 'owner',
+      nodeRunId,
+      expectedReviewIteration: run!.reviewIteration,
+      ...said,
+    })
+  }
   return {
     /** The daemon goes on with the task. */
     async resume(): Promise<void> {
@@ -352,6 +414,34 @@ export function taskActions(execution: Execution, taskId: string, userId: string
         context: testTaskCommandContext(),
       })
     },
+    async answer(nodeRunId: string): Promise<void> {
+      const { taskLock, ...ports } = withO2Closure({ db })
+      await createClarifyDecisionCommand(db, createSqliteMemoryDistillEnqueuer(db), taskLock, {
+        ...ports,
+        clarifyFollowups: createClarifyFollowupActivity(),
+      }).submit({
+        actor: person(),
+        actorRole: 'owner',
+        nodeRunId,
+        answers: [
+          {
+            questionId: 'q1',
+            selectedOptionIndices: [0],
+            selectedOptionLabels: ['Postgres'],
+            customText: '',
+          },
+        ],
+        directive: 'stop',
+      })
+    },
+    approve: (nodeRunId: string) => decide(nodeRunId, { decision: 'approved' }),
+    sendBack: (nodeRunId: string, quote: string, comment: string) =>
+      decide(nodeRunId, {
+        decision: 'iterated',
+        comments: [{ commentText: comment, anchorRequest: { quote } }],
+      }),
+    carriesOn: () => decisionWorker.start(),
+    carryingOnFailed: () => decisionWorker.failures,
     pause: () => stopDrives(execution, PROVIDER_SESSION_PAUSE_ABORT_REASON),
   }
 }
@@ -438,7 +528,13 @@ export const standaloneDeployment: RestartDeployment = {
           await execution.shutdown()
         })
         const { resume, ...actions } = taskActions(execution, taskId, userId)
-        return { ...actions, start: resume, stop: () => stopDrives(execution) }
+        return {
+          ...actions,
+          boots: () =>
+            recoverExecutions(execution, createLocalBootExecutionRecoveryFactory(), ulid()),
+          start: resume,
+          stop: () => stopDrives(execution),
+        }
       },
     }
   },

@@ -20,6 +20,18 @@ export interface HumanGateTaskLifecycle {
     readonly now: number
   }): Promise<HumanGateTaskParkResult>
   /**
+   * Another question or review stopped the task again after a person had answered the one before, and before that
+   * answer was carried on (the drive before it still had nodes at work). The answer goes first: the task leaves its
+   * stop, in the state the answer had put it in. The other gate stays open, and the task stops for it again when
+   * nothing else is left to do. False if the task does not wait for a person, or no accepted answer waits to be
+   * carried on by this continuation.
+   */
+  releaseForAcceptedDecision(input: {
+    readonly taskId: string
+    readonly continuationRef: string
+    readonly now: number
+  }): Promise<boolean>
+  /**
    * Consume the task's obligations to stop for a manual question, and park it if one of those questions is still open.
    * `dueOnly` leaves the obligation of a question that cannot be dispatched yet for a later check: its node still owes
    * another question its rerun, and a task that stopped here would never get to that rerun.

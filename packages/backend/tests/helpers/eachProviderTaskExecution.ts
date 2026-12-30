@@ -1,4 +1,8 @@
 import { UNWATCHED_AGENT_RUNS } from './driveParticipants'
+import { createHumanGateContinuationWorkerDefinition } from '@/modules/collaboration/composition/committedEvents'
+import { createGateContinuationDriver } from '@/modules/task-execution/public/participants'
+import { startManagedWorkerDefinition } from '@/platform/events/committed/workerDefinitions'
+import { uncheckedRounds } from './jobOutcomes'
 import type { AgentRunSettledObserver } from '@/modules/task-execution/application/ports/agentRunSettledObserver'
 import { localActionWorkspaceEntries } from '@/modules/task-execution/infrastructure/local/localActionWorkspaceEntries'
 import { openApplicationWork } from './applicationWorkFixture'
@@ -208,6 +212,47 @@ function unusedCapability<T>(name: string): T {
       },
     },
   ) as T
+}
+
+/**
+ * The daemon's worker that carries accepted answers and decisions on (`bootstrap/daemonSession.ts`), over one composition.
+ * A case starts it; without it they wait, as while the daemon is away.
+ */
+function decisionWorkerOf(
+  db: PersistenceDb,
+  provider: SelectedTaskExecutionProviderRuntime,
+  runConfiguration: () => TaskDriveRuntimeOptions,
+) {
+  let running: ReturnType<typeof startManagedWorkerDefinition> | undefined
+  const failures: unknown[] = []
+  return {
+    /** What went wrong when it carried one on; it tries again. */
+    failures: failures as readonly unknown[],
+    start(): void {
+      running ??= startManagedWorkerDefinition(
+        createHumanGateContinuationWorkerDefinition({
+          listPending: () => provider.persistence.intents.listPendingGateContinuations(),
+          drive: createGateContinuationDriver({
+            isDriving: (taskId) => provider.executionModule.runtimeRegistry.hasTask(taskId),
+            coordinator: testDriveFactory(
+              db,
+              provider.driverLifecycle,
+              runConfiguration,
+            ).coordinatorFor({ engine: provider.runtime.schedulerDriver }),
+          }),
+          rounds: uncheckedRounds(),
+          onError: ({ error }) => failures.push(error),
+          reconcileMs: 20,
+        }).definition,
+        'decision-worker',
+      )
+    },
+    async stop(): Promise<void> {
+      const ending = running
+      running = undefined
+      await ending?.stop()
+    },
+  }
 }
 
 export async function createEachProviderTaskExecution(
@@ -543,6 +588,8 @@ export async function createEachProviderTaskExecution(
     // RFC-711: this runtime's owner heartbeats are its port's; the shared pool's reset stops them (no dispose reaches them).
     trackTestDriverLifecycle(provider.driverLifecycle)
     return {
+      db,
+      appHome,
       provider,
       actor,
       identityAccess,
@@ -626,6 +673,7 @@ export async function createEachProviderTaskExecution(
       },
       launchViaKernel,
       isActive: provider.runtime.schedulerDriver.isTaskActive,
+      decisionWorker: decisionWorkerOf(db, provider, () => ({ configPath, ...runConfig })),
       overview: () => provider.overview.load({ actor, since: 0 }),
       shutdown: () => identityAccess.shutdown(),
     }
@@ -790,6 +838,8 @@ export async function createEachProviderTaskExecution(
     },
   })
   return {
+    db,
+    appHome,
     provider,
     actor,
     identityAccess,
@@ -855,6 +905,7 @@ export async function createEachProviderTaskExecution(
     },
     launchViaKernel,
     isActive: provider.participants.activity.isActive,
+    decisionWorker: decisionWorkerOf(db, provider, () => ({ configPath, ...runConfig })),
     overview: () => provider.overview.load({ actor, since: 0 }),
     shutdown: () => identityAccess.shutdown(),
   }

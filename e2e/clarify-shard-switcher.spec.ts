@@ -206,21 +206,32 @@ test('答掉其中一份之后：只剩一份在等，切换器就该收起来 @
   await seedAuth(page)
   const [first, second] = shardRounds
   const detail = await api<{ iteration: number }>(`/api/clarify/${second!.nodeRunId}`)
-  await api(`/api/clarify/${second!.nodeRunId}/answers`, {
-    method: 'POST',
-    body: JSON.stringify({
-      answers: [
-        {
-          questionId: 'q-build-target',
-          selectedOptionIndices: [0],
-          selectedOptionLabels: ['debug'],
-          customText: '',
-        },
-      ],
-      directive: 'stop',
-      ifMatchIteration: detail.iteration,
-    }),
+  const answer = JSON.stringify({
+    answers: [
+      {
+        questionId: 'q-build-target',
+        selectedOptionIndices: [0],
+        selectedOptionLabels: ['debug'],
+        customText: '',
+      },
+    ],
+    directive: 'stop',
+    ifMatchIteration: detail.iteration,
   })
+  // 组长那一轮常常是在组还在干活时答掉的：那次回答要等组停下来才算接着办完，在那之前这一次会被拒（409）。
+  // 那不是这条用例要看的，所以被拒就再交一次；一直被拒仍然是红。
+  await expect
+    .poll(
+      async () => {
+        const response = await apiFetch(`/api/clarify/${second!.nodeRunId}/answers`, {
+          method: 'POST',
+          body: answer,
+        })
+        return response.ok ? '收下了' : `${response.status} ${await response.text()}`
+      },
+      { timeout: 30_000 },
+    )
+    .toBe('收下了')
   await expect
     .poll(async () => (await awaitingRounds()).filter((r) => r.askingShardKey !== null).length, {
       timeout: 60_000,

@@ -91,17 +91,29 @@ export async function attachTaskDriver(
         .where(eq(tasks.id, input.taskId))
         .limit(1)
     )[0]
-    if (
-      row === undefined ||
-      !DRIVER_ATTACHABLE_STATUSES.has(row.status) ||
-      row.sourceTerminationFence !== null
-    ) {
-      return { kind: 'not-attached' }
-    }
+    if (row === undefined || row.sourceTerminationFence !== null) return { kind: 'not-attached' }
+    // Stopped for a person: only an answer that was accepted before the stop is carried on.
+    const stopped = row.status === 'awaiting_human' || row.status === 'awaiting_review'
+    if (!stopped && !DRIVER_ATTACHABLE_STATUSES.has(row.status)) return { kind: 'not-attached' }
 
     // 两阶段停机（RFC-359 T7b 修订）：上一任 driver 已停但库里 owner 行还在转移时，等它 settle
     // 再认领——否则这里的 claim 会撞上仍是 'claimed' 的 owner 行。
     await deps.module.runtimeRegistry.awaitReleasedSettled(input.taskId)
+    // Two agents at work side by side: one asks and is answered, then the other asks. The task stops for the second
+    // question while the first answer still waits for its drive, and only that drive can end the wait: until it has
+    // begun, no other answer is taken and nobody can continue the task.
+    if (stopped) {
+      const released = await deps.persistence.humanGateLifecycle.releaseForAcceptedDecision({
+        taskId: input.taskId,
+        continuationRef: input.intentId,
+        now: Date.now(),
+      })
+      if (!released) return { kind: 'not-attached' }
+      deps.log.info('task goes on with an answer accepted before it stopped again', {
+        taskId: input.taskId,
+        intentId: input.intentId,
+      })
+    }
     const claimed = await deps.claim(input.intentId)
     let attached: ReturnType<typeof deps.module.runtimeRegistry.tryAttach>
     try {

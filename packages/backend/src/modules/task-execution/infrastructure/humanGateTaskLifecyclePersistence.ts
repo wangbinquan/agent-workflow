@@ -22,7 +22,7 @@ import { createHumanGatePersistenceParticipantInTx } from './humanGatePersistenc
 // collaboration 侧的投影由 `DatabaseHumanGateOpenParticipantInTx` 在同一笔事务里完成；本文件只
 // 负责任务生命周期 CAS、围栏与提交后的事件发布。
 
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 
 import { publishCommittedEventsAfterCommit } from '@/platform/events/committed/runtime'
 import { committedEventGroupId } from '@/platform/events/committed/types'
@@ -167,6 +167,49 @@ export class DatabaseHumanGateTaskLifecyclePersistence implements HumanGateTaskL
     })
     await publishCommittedEventsAfterCommit(this.db, result.eventRefs)
     return result
+  }
+
+  async releaseForAcceptedDecision(
+    input: Parameters<HumanGateTaskLifecycle['releaseForAcceptedDecision']>[0],
+  ): Promise<boolean> {
+    const released = await withTaskExecutionAggregateWrite(this.db, async (tx) => {
+      await fence(tx, input.taskId, undefined, input.now)
+      const { taskExecutionIntents, tasks } = tablesOf(tx)
+      const accepted = await tx
+        .select({ id: taskExecutionIntents.id })
+        .from(taskExecutionIntents)
+        .where(
+          and(
+            eq(taskExecutionIntents.id, input.continuationRef),
+            eq(taskExecutionIntents.taskId, input.taskId),
+            eq(taskExecutionIntents.kind, 'gate-continuation'),
+            eq(taskExecutionIntents.state, 'pending'),
+          ),
+        )
+        .limit(1)
+      const task = (
+        await tx
+          .select({ status: tasks.status, lifecycleEventRevision: tasks.lifecycleEventRevision })
+          .from(tasks)
+          .where(eq(tasks.id, input.taskId))
+          .limit(1)
+      )[0]
+      if (
+        accepted.length === 0 ||
+        (task?.status !== 'awaiting_human' && task?.status !== 'awaiting_review')
+      ) {
+        return null
+      }
+      return await transitionHumanGateTask(tx, {
+        taskId: input.taskId,
+        expectedTaskRevision: task.lifecycleEventRevision,
+        transition: task.status === 'awaiting_review' ? 'release-review' : 'release-human',
+        now: input.now,
+      })
+    })
+    if (released === null) return false
+    await publishCommittedEventsAfterCommit(this.db, released.eventRefs)
+    return true
   }
 
   async settleManualQuestionParks(

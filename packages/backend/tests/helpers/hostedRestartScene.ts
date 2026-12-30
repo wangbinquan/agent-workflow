@@ -22,8 +22,6 @@ import {
   HostedExecutionLeaseLostError,
 } from '@/modules/system-operations/infrastructure/hostedExecutionControl'
 import { composeCrewStationExecutionOwner } from '@/modules/task-execution/composition/crewstationExecution'
-import { createRuntimeSessionLeaseOperations } from '@/modules/task-execution/composition/taskExecutionPersistence'
-import { createExclusiveDaemonLockProof } from '@/modules/task-execution/domain/ownership'
 import type {
   BusinessEvent,
   CrewStationBusinessExecution,
@@ -36,7 +34,6 @@ import { writeWorkspaceHelperOutcome } from '@/platform/crewstation/workspaceHel
 import { decodeWorkspaceHelperArguments } from '@/platform/crewstation/workspaceProtocol'
 import { createLogger } from '@/platform/logging/logger'
 import { inheritDatabaseHandle } from '@/platform/persistence/sessionTables'
-import { NO_CODE_HOST_ANSWER } from './driveParticipants'
 import type { ProviderHarness } from './eachProvider'
 import { createEachProviderTaskExecution } from './eachProviderTaskExecution'
 import { eventually } from './eventually'
@@ -44,6 +41,7 @@ import {
   answerEnvelope,
   promptNonce,
   questionEnvelope,
+  recoverExecutions,
   stopDrives,
   taskActions,
   type RestartDeployment,
@@ -454,32 +452,22 @@ export const hostedDeployment: RestartDeployment<HostedRestartScene> = {
           await execution.shutdown()
         })
         const { resume, ...actions } = taskActions(execution, taskId, userId)
-        const recoverTasks = async () => {
-          const recovery = owner.selections.bootExecutionRecovery.create({
-            persistence: execution.persistence,
-            lockProof: createExclusiveDaemonLockProof({
-              daemonGeneration: lease.instanceId,
-              acquiredAt: Date.now(),
-              lockReceiptDigest: 'a'.repeat(64),
-            }),
-            runtimeSessionLeases: createRuntimeSessionLeaseOperations(db),
-            codeHostProbe: NO_CODE_HOST_ANSWER,
-            log,
-          })
-          await recovery.prepare()
-          const { reapRef } = await recovery.reap()
-          const { finalizationRef } = await recovery.repair(reapRef)
-          await recovery.finalize(finalizationRef)
-        }
         const service: HostedRestartService = {
           ...actions,
           resume,
           async recover() {
-            await recoverTasks()
+            await recoverExecutions(
+              execution,
+              owner.selections.bootExecutionRecovery,
+              lease.instanceId,
+            )
             settled = Promise.allSettled(
               owner.backgroundOwners.map(({ run }) => run(settling.signal, uncheckedRounds())),
             )
             return owner.selections.recoveredExecutionTaskIds()
+          },
+          async boots() {
+            await service.recover()
           },
           async start() {
             const goesOn = await service.recover()

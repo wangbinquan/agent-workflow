@@ -530,6 +530,16 @@ claimed current intent / owner
 它只停止新 frontier admission，等 in-flight map（含已经触发的 commit/push synthetic）归零后释放。workgroup/dynamic engine
 没有这种同 scope sibling 并发形状，仍沿现有顺序释放 owner；不为它们复制第二套 handoff worker。
 
+2026-12-30 补两处（缺陷修复，原因与验证见 `docs/audit-backlog.md` 末尾“两个节点前后脚提问”一条）：
+
+- **排空期间，还在跑的 sibling 自己也会提问**，任务随之再次停驻（`pending → awaiting_human`），而那条 pending successor 还没有
+  被 claim。attach 原先只接 `pending`、`running` 的任务，于是没有谁再 claim 它，后一个决定又按 §3.4 第 4 条被拒，任务永远停着。
+  现在 attach 在 claim 之前先把任务从这次停驻里放出来，回到决定当时写下的 `pending`（`releaseForAcceptedDecision`：没有 owner、
+  这条 successor 仍 pending、任务仍停在人工门，三样都对上才放），再照常 claim。后一个门一直开着，这次 drive 收尾时照常再为它停驻。
+  review 平常不会成为后一个：它的节点要由新的 frontier 派发，而排空期间不派发。
+- **“workgroup 没有这种形状”今天不成立**：成员是并行的。它的主循环不看 successor，答完的那一轮由旧 owner 自己接着跑，留下的 successor
+  等旧 owner 释放之后由上面这条路收掉。
+
 ## 7. revision、幂等与并发
 
 ### 7.1 canonical request hash
