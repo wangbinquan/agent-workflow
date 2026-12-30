@@ -3169,6 +3169,7 @@ RFC-060 PR-D 推迟到 PR-D2，至今未落地。
    服务端只回 `urlRedacted`（`packages/shared/src/schemas/cachedRepo.ts:15`、
    `packages/backend/src/services/gitRepoCache.ts:353-359`）。全仓只剩这一个消费方还在读 `url`。
    用户后果：给 repo 挂记忆时只能靠位置盲选。
+   （2026-12-28 补：仍未修；RFC-743 写明不顺带处理这一条，可以单独改。今天在 `packages/frontend/src/components/memory/MemoryDialogShell.tsx:201`。）
 3. **`?focus=` 是个空载参数，「在审批队列中打开」实际落在 All Approved。** `routes/memory.tsx:54-61` 只把
    `focus` 透传，全仓**没有任何组件消费 `search.focus`**；且 `CandidatesList.tsx:55` 用 `search={{ focus }}`
    **整体替换**了 search，`tab` 因而回落到默认值。深链既不进审批队列，也不滚动/高亮那条候选。
@@ -7133,6 +7134,7 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
   - 有一个名为 `questions` 的输出：拖到按边命名输入的节点上接不上，因为拖线沿用来源的名字（这一点只读了代码，`packages/frontend/src/components/canvas/WorkflowCanvas.tsx:1906-1930`）；用对话框可以，默认名取 `questions_2`（RFC-740 起）。
   - 在边上插入步骤（用规划函数直接试过插代理、脚本与评审）：来源端口叫 `questions` 的边只插得进评审，它的输入名是固定的，别的步骤要拿来源端口的名字作输入名；来源端口叫 `answers`，或目标输入叫 `questions` 的边，三种都插不进。目标输入叫 `answers` 的不受影响。
 - **依据**：规划器先按名字拒绝，再看目标是什么节点（`packages/frontend/src/lib/workflow-connection-plan.ts:643-653`；跨扇出边界的两个函数在 `:942` 与 `:1059`，没有这项检查，用规划函数直接试过），名单在 `packages/frontend/src/components/canvas/crossClarifyDragHelper.ts:333-347`，从 `620f279f4`（2026-06-25）起。那里防的是误接到反问通道的端口。
+  （2026-12-28 补：RFC-743 把这份名单所在的文件搬到了 `packages/frontend/src/lib/canvas/crossClarifyDragHelper.ts`，内容与行号没有变。）
   后端校验对这几种边一条意见都没有（直接调用校验函数试过：`answers` 作来源，代理与工作流调用的 `questions` 作目标）；调度也只剔除带通道规格的端口（`packages/shared/src/nodePorts.ts:518`、`:580`），`questions` 与 `answers` 没有这种规格。所以按名字拒绝比运行时宽。在边检查器里把别的边改名，能造出接在 `questions` 上的边。
 - **待办**：`questions` 与 `answers` 只在一端真是反问节点时才拒绝，三个带双下划线的名字与 `to_designer`、`to_questioner` 照旧。放开之前，先逐处看过按名字认反问通道的代码。
 
@@ -7579,6 +7581,7 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
   `rfc319-task-list-and-filters.spec.ts` 的 TASK-24 是同一种写法（同一个守护进程在它之前跑过任务），一并改成只认自己代理的标记；它随后还要等自己的任务进入 `running`，没有见它红过，改后单独跑过。
 - **没有跑的**：WebKit、Linux、Windows 上的端到端，CI。
 - **没有改的**：别的端到端文件里还有几条读不带代理名的标记（WG-18、AGENT-11、WF-50、RES-26、RES-28、CFG-13、CFG-18），它们所在的守护进程在那之前没有跑过任务，读代码看今天没有这个毛病；以后给那些守护进程加任务时要一起改。
+- **2026-12-28 补**：标题里说的“另一份 RFC”是 RFC-743，首见的那一次是它的集中验证。同一条红在它的基底 `bb2579329` 上也做得出来，与它改的代码无关。
 
 ## 合并回任务目录时按文件名对账的几处错：改了名、中文名、两边对不上的文件（2026-12-27，RFC-751 的设计门看 git 一侧时查出，逐条用产品自己的函数复现过；旧缺陷，已修复于 `6e7bd78c6` 与 `92d8a00b6`，2026-12-29）
 
@@ -7664,3 +7667,43 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
 - `packages/backend/src/platform/events/committed/appendShared.ts:21-23` 认两种摘要：今天的，与迁移过来的 `canonical-hex-v1:`。再写同一条事件时，`appendProgram.ts:195-207` 只拿今天的那一种去比。
 - **后果**：升级之前写下的事件，升级之后由同一次操作再写一遍（重试、恢复），会报“committed event replay conflicts with immutable event”，而不是当作已经写过。什么操作真会走到，没有查。
 - **待办**：这里也用 `payloadDigestMatches`。
+
+## 前端 `components/` 下的旧功能目录与旧业务组件还在原地（2026-12-28 登记，RFC-743 有意留下，未处置）
+
+- **现状**：RFC-743 起，新功能放 `packages/frontend/src/features/<用户看到的功能>/`。`components/` 下 34 个旧功能目录与根上 8 个业务组件（名单在 `.dependency-cruiser.cjs` 的 `frontend-new-feature-goes-under-features` 与 `frontend-shared-piece-takes-no-feature`）没有搬，两种放法长期并存。
+- **怎样收**：由动到某个功能的那份 RFC 决定搬不搬；要搬就整个目录一起搬，同批把它从规则的名单里去掉。名单只减不增，没有期限。
+- **不受影响的**：旧目录里照常小改。根上没有点名的组件按公共件看，要引用某个功能目录时会报错，得先搬家。
+
+## 前后端接口合同还写不了下载与上传（2026-12-28 登记，RFC-743 有意留下，未处置）
+
+- **现状**：`packages/shared/src/api/` 的合同只管 JSON。下载、上传、原始字节的新端点写不进去，在 `packages/backend/tests/contracts/registry.ts` 的登记里写 `not-json` 与一句理由，两端仍各写一遍路径。
+- **为什么没做**：RFC-743 起草时查过，近三个月新增、能静态找到调用的 60 个端点里没有这一类，做了就是没人用的分支。
+- **待办**：第一个真的需要的端点出现时，再给合同加这一种。
+
+## 前端有 28 处改坏了没有用例变红（2026-12-28 登记，RFC-743 实现门种错时查出，在它之前就有，未处置）
+
+都是 RFC-743 只搬了家或只改了引用路径的代码。每处种一个错，在 RFC-743 的候选与它的基底 `bb2579329` 上各跑一遍与那个文件有关的用例，两边都没有一条变红。今天这些代码本身没有查出错。下面的路径都省去开头的 `packages/frontend/src/`。
+
+- **画布连线**
+  - `lib/canvas/clarifyDragHelper.ts`（2 处）：代理的任何一条出边都被当成反问通道；删节点清理边时，连不属于反问通道的边一起删掉。
+  - `lib/canvas/crossClarifyDragHelper.ts`（1 处）：任何种类的节点都能当提问的一方。
+  - `lib/canvas/syncInputDefs.ts`（4 处）：新加的输入排到已有输入的前面；改名时不查是否与已有的输入定义重名；改名时把别的节点上同名端口的边也改了；接受空名字。
+  - `lib/workflow-connection-plan.ts`（1 处）：规划时不再认出代理已经接了一个反问节点。
+  - `lib/workflow-transition.ts`（1 处）：图改动之后，工作流的输入清单不再跟着更新。
+  - `components/canvas/WorkflowCanvas.tsx`（1 处）：拖线落在反问通道上时认不出来。
+- **图块**
+  - `components/prose/MermaidBlock.tsx`（1 处）：画不出来时不显示源文。
+  - `components/prose/PlantUmlBlock.tsx`（3 处）：经服务端代理渲染时没有那行隐私说明；图的宽高比算反；报错时从头而不是从尾找原因。
+- **反问的追问**
+  - `hooks/useClarifyFollowup.ts`（3 处）：保存草稿期间点的取消不算数；出错之后不刷新；换到另一轮之后，上一轮的错误仍抛给当前页面。
+  - `routes/clarify.detail.tsx`（1 处）：服务端已有的生成状态没有传给这个 hook。
+- **MCP 探测**
+  - `hooks/useMcpProbes.ts`（6 处）：认错“从没探测过”的错误码；不能执行时仍发请求；结果被后来的操作取代时不提示过期；重新探测后“过期”提示不消失；单个探测的缓存键形状；列表的请求地址。
+  - `routes/mcps.detail.tsx`（1 处）：刷新时用错探测的缓存键。
+- **工作区文件下载**
+  - `lib/worktree-download.ts`（2 处）：地址里的任务编号不编码；路径里的空段不去掉。
+  - `components/WorktreeFilesPanel.tsx`（1 处）：保存时用整条路径而不是文件名。
+
+- **怎样跑的**：本机 macOS，2026-12-27 到 28；先跑挑出来的相关用例，没有红的再跑 `vitest related` 找到的全部用例。`workflow-connection-plan.ts` 那一处只跑了挑出来的 21 个文件。没有跑浏览器与端到端，所以端到端里会不会红，不知道。种错之后 main 又加过前端用例，没有再种一遍。
+- **后端当时另有 3 处**同样没有动静：`packages/backend/src/modules/workspace-insight/inbound/http/taskWorkspaceInsightRoutes.ts` 的取消导读端点，声明的权限点与令牌设置改掉（2 处）；`packages/backend/src/platform/http/operationRoute.ts` 不把执行分组写进路由的元数据（1 处；RFC-743 实现门之后补的用例已经拦得住它，种回去会红）。
+- **待办**：动到其中哪个文件，就顺手给那几处补上用例；补的时候把上面的错种回去，看它变红。

@@ -407,7 +407,7 @@ symbol / field 不公开；“无 commands / events”是合法且更好的 publ
 
 - 每个 operation 只有一个 `execute`；HTTP 与 MCP 表达同一用例时调用同一 handler（RFC-344 OperationCatalog 已落）。
   目录里有两种声明（2026-12-23，RFC-733 §1.2）：**描述符**带版本化的输入输出编解码、封闭的公开错误表、幂等键与不经 HTTP 的调用入口；**`route`** 是一条普通 HTTP 路由在目录里的样子，
-  是常驻形态，不是待迁移的债。只有一个 HTTP 路由的操作什么都不必声明；还要给 MCP 工具用、或由带授权上下文的 CLI 命令执行的，owner 写描述符。已经由 MCP 工具绑在 `route` 上的 75 个操作是冻结名单，只能少、不能换。
+  是常驻形态，不是待迁移的债。只有一个 HTTP 路由的操作什么都不必声明；还要给 MCP 工具用、或由带授权上下文的 CLI 命令执行的，owner 写描述符。（2026-12-28：操作目录里仍什么都不必声明；前端要用的新端点，另在 `packages/shared/src/api/` 写一份合同，见 [RFC-743](../RFC-743-frontend-layout-and-api-contract/design.md) §2。）已经由 MCP 工具绑在 `route` 上的 75 个操作是冻结名单，只能少、不能换。
   描述符的 id 会出现在 422 的报文与 CLI 的报错里，不随意改名；`route` 的 id 不出进程。
 - RouteMeta 做 transport 粗粒度 admission；OCC、状态机、事务与 audit / event 在 command 内完成。访问控制按 CLAUDE.md
   2026-08-26 硬规则处理（路由层单门、复用既有 ACL kernel，不在命令内叠加二次重验；2026-11-09 修订，review R12）。
