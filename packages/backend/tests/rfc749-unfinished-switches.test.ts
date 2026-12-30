@@ -2,13 +2,14 @@
 // check of its automatic upgrade, or somebody switched by hand and left it at that. As long as that release can open the
 // database, every command sends there: a harmless one like `backup` used to bring the database to the schema of this release
 // first, and from then on nobody could end the upgrade, `start` undid the switch or failed for good (second gate reader). Once
-// the database is past the floor the installation is in use, whatever its records say.
+// the database is past the floor the installation is in use, whatever its records say. A switch that was checked is left open as
+// well, until somebody completes it: the last part is about the way back after such a database was lost.
 // What `status --json` says about a rollback is what `rollback` does, and `trace` of a replaced switch answers as long as its
 // database lies there: on a server the restore has taken it away, and "v3-target-generation-mismatch" was all it said.
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { installedConfiguration } from '@/bootstrap/installedDatabase'
 import { persistenceHead } from '@/bootstrap/persistenceHead'
 import { undoBeforeFirstWrite } from '@/modules/system-operations/application/epochSwitch/status'
@@ -45,6 +46,8 @@ import {
   lines,
   start,
 } from './helpers/installationCommands'
+import { liveSqlitePath } from './helpers/restoreLiveHome'
+import { restoreOperationsForTest } from './helpers/restoreOperations'
 import { rfc398Postgresql } from './helpers/rfc398Postgresql'
 import { useScopedEnv } from './helpers/scopedEnv'
 import {
@@ -53,6 +56,7 @@ import {
   copyOf,
   emptied,
   switchedByHand,
+  upgradedByItself,
   type SwitchedDatabase,
 } from './helpers/switchedInstallations'
 
@@ -60,6 +64,8 @@ setDefaultTimeout(180_000)
 
 const OPERATION = 'dbm_e2_switched_by_v0201'
 const UNFINISHED = upgradeLeftUnfinished(UPGRADE_FLOOR, OPERATION)
+const NOT_EMPTY =
+  'PostgreSQL restore requires the configured database profile to point at an empty target or the same resumable restore operation; stop writes, switch the profile to an empty target, and retry'
 const { schemaVersion: FLOOR } = UPGRADE_FLOOR
 const HEAD = persistenceHead().contract.version
 
@@ -126,10 +132,36 @@ const restoring = (backup: string) => ({
   'restore --stage': () => refusalOf(() => restore(backup, '--stage')),
 })
 
+/** The same from the settings page, which asks for no plan before. */
+const uploading = (home: string, backup: string) => ({
+  'POST /api/restore': () =>
+    refusalOf(() =>
+      restoreOperationsForTest({
+        appHome: home,
+        databaseConfig: installedConfiguration().database,
+        env: process.env,
+      }).request({
+        artifactPath: backup,
+        mode: 'staged',
+        options: { noSafetyBackup: false, noMigrate: false, skipIntegrityCheck: false },
+      }),
+    ),
+})
+
+/** What is written about the end of a switch. */
+async function endOf(operationId: string): Promise<unknown> {
+  const { said, exitCode } = await db('migration', 'receipt', operationId, 'switch', '--json')
+  expect({ said, exitCode }).toMatchObject({ exitCode: 0 })
+  const { json } = JSON.parse(said) as { readonly json: string }
+  const { payload } = JSON.parse(json) as { readonly payload: { readonly kind: string } }
+  expect(payload.kind).toBe('completed')
+  return payload
+}
+
 const MADE = ['by itself', 'by hand'] as const
 
 for (const provider of providers)
-  describe(`a switch nobody has checked, on ${provider}`, () => {
+  describe(`a switch another release left open, on ${provider}`, () => {
     let made: { readonly home: string; readonly database: SwitchedDatabase | null }
     let backup: string
     beforeAll(async () => {
@@ -266,6 +298,23 @@ for (const provider of providers)
         // The file it made still lies beside the one in use.
         else await answered(trace)
       })
+
+    test('checked and not completed, it has to be completed or undone before a restore, and then the backup takes its place', async () => {
+      const { home, database } = await switched('by hand')
+      await localEpochSwitch(given(home)).verify({ operationId: OPERATION })
+      const open = `epoch-switch-rollback-window-open: complete or roll back db migration ${OPERATION} before restore or provider move`
+      await expectRefused(home, database, open, uploading(home, backup))
+      // The command makes a plan first, and on a server that one wants an empty database.
+      await expectRefused(home, database, database ? NOT_EMPTY : open, restoring(backup))
+
+      await answered(`complete ${OPERATION}`)
+      const end = await endOf(OPERATION)
+      if (database) await emptied(database)
+      await restore(backup, '--yes')
+      await expectInUse(home, database, { workflows: ['restored'] })
+      expect(await endOf(OPERATION)).toEqual(end)
+      expect(end).toMatchObject({ health: { passed: true } })
+    })
   })
 
 // `db migration restore-backup` of v0.20.1, and nobody ran it. The installation beside it was never touched.
@@ -348,4 +397,37 @@ for (const provider of providers)
         { ...lines(['migration plan']), ...goingOnWith(operationId) },
       )
     })
+  })
+
+// v0.20.1 checks every upgrade it makes by itself, and nobody has to complete it. When such a database was lost, no backup could
+// be restored in its home any more: the restore looked into it for the end of the switch and stopped with "schema-history
+// metadata is absent". On a server that hit everybody, for a restore wants an empty database under the name of the one in use.
+for (const provider of providers)
+  describe(`an upgrade that v0.20.1 made and checked, on ${provider}`, () => {
+    let from: string
+    let upgraded: Awaited<ReturnType<typeof upgradedByItself>>
+    let backup: string
+    beforeAll(async () => {
+      from = newHome()
+      upgraded = await upgradedByItself(from, serverOf(provider))
+      backup = await backupOfThisRelease(newHome(), 'restored')
+    })
+
+    // A file can be gone altogether. On a server the restore wants a database there, and an empty one.
+    for (const lost of provider === 'sqlite' ? ['gone', 'empty'] : ['empty'])
+      for (const flag of ['--yes', '--stage'])
+        test(`with its database ${lost}, \`restore ${flag}\` puts a backup in its place, and the next start serves that`, async () => {
+          const { operationId, database } = upgraded
+          const home = newHome(from)
+          workIn(home, database?.before)
+          if (database) await emptied(database)
+          else if (lost === 'gone') rmSync(dirname(liveSqlitePath(home)), { recursive: true })
+          else writeFileSync(liveSqlitePath(home), '')
+          await restore(backup, flag)
+          await start()
+          await expectInUse(home, database, { workflows: ['restored'] })
+          const { guidance } = await answered(`status ${operationId}`)
+          expect(guidance).toEqual([switchReplaced(operationId)])
+          expect(await endOf(operationId)).toMatchObject({ health: { passed: false } })
+        })
   })

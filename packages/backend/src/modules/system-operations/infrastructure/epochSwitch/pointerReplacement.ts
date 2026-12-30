@@ -2,7 +2,7 @@ import { postgresqlHistorySession } from '@/platform/persistence/postgresql/hist
 import { PostgresqlDatabaseConfigSchema } from '@agent-workflow/shared'
 // Runtime completion of an already activated switch; no converter or source reader is loaded.
 import { Database } from 'bun:sqlite'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type { GenerationPointerV2 } from '@/platform/persistence/generationPointerDocument'
 import { readGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
@@ -44,6 +44,18 @@ import { createFileEpochSwitchJournal } from './fileJournal'
 import { readSelectedPointer } from './selectedPointer'
 import { createEpochSourceRetention } from './sourceRetention'
 
+/** Written down where no check speaks for the database: the one thing that was seen of it here. */
+function withoutAcceptance(seen: string, admitted: boolean): SwitchReceipt['payload']['health'] {
+  const report = {
+    version: 1 as const,
+    checkedAt: Date.now(),
+    catalogAdmitted: admitted,
+    probes: [{ id: seen, passed: admitted, detail: { acceptance: 'not-run' } }],
+    passed: false,
+  }
+  return { ...report, digest: digestSchemaContract(report) }
+}
+
 /** The database in use; its schema history is only admitted when somebody asks for it. */
 function openSelectedDatabase(
   input: Parameters<typeof settleEpochSwitchBeforePointerReplacement>[0],
@@ -55,7 +67,9 @@ function openSelectedDatabase(
 } {
   const admission = runtimeHistoryAdmission(input.schemaHistory)
   if (pointer.payload.database.kind === 'sqlite-file') {
-    const database = new Database(resolve(input.appHome, pointer.payload.database.relativePath))
+    const file = resolve(input.appHome, pointer.payload.database.relativePath)
+    // One that is gone is an empty database, and looking for it must not put one there.
+    const database = new Database(existsSync(file) ? file : ':memory:')
     return {
       connection: sqliteHistoryConnection(database),
       admit: async () => {
@@ -141,7 +155,7 @@ export async function settleEpochSwitchBeforePointerReplacement(input: {
     const { connection } = database
     close = database.close
     const verifiedBytes = await store.readArtifact(operationId, 'switch-receipt.json')
-    const version = floor === null ? null : await installedSchemaVersion(connection)
+    const version = await installedSchemaVersion(connection)
     if (floor !== null && version !== null) {
       const undoing = (await store.readArtifact(operationId, 'rollback-retired.json')) !== null
       if (undoing && endsRollback(pointer, version, floor.schemaVersion))
@@ -151,9 +165,11 @@ export async function settleEpochSwitchBeforePointerReplacement(input: {
       if ((undoing || verifiedBytes === null) && version <= floor.schemaVersion)
         throw sourceVersionUnsupported(upgradeLeftUnfinished(floor, operationId))
     }
+    // On a server a restore asks for an empty database under the name the pointer has. The one this switch made is gone by then,
+    // so nobody can complete the switch or undo it any more, checked or not.
+    const gone = version === null
+    // Nor can anybody complete one whose check cannot pass any more (`switchStanding`). Replacing the database ends both.
     const unchecked = floor !== null && verifiedBytes === null
-    // On a server a restore asks for an empty database under the name the pointer has: the one of this switch is gone by then.
-    const emptied = unchecked && version === null
     const firstWrite = async (): Promise<number | null> => {
       await database.admit()
       const marker = await connection.execute(
@@ -164,9 +180,8 @@ export async function settleEpochSwitchBeforePointerReplacement(input: {
       const written = marker[0]!.first_live_write_at
       return written === null ? null : Number(written)
     }
-    const firstLiveWriteAt = emptied ? null : await firstWrite()
-    // Nobody can complete a switch whose check cannot pass any more (`switchStanding`): replacing its database ends it.
-    if (firstLiveWriteAt === null && !unchecked)
+    const firstLiveWriteAt = gone ? p.firstLiveWriteAt : await firstWrite()
+    if (firstLiveWriteAt === null && !gone && !unchecked)
       throw new Error(
         `epoch-switch-rollback-window-open: complete or roll back db migration ${operationId} before restore or provider move`,
       )
@@ -177,7 +192,7 @@ export async function settleEpochSwitchBeforePointerReplacement(input: {
       )
     }
     const record = async (receipt: SwitchReceipt) => {
-      if (emptied) return
+      if (gone) return
       const values = [
         receipt.payload.generationId,
         receipt.payload.kind,
@@ -220,21 +235,18 @@ export async function settleEpochSwitchBeforePointerReplacement(input: {
       if (!path) throw new Error('epoch-switch-acceptance-evidence-missing')
       acceptanceBytes = readFileSync(path)
     }
-    const admissionOnly = {
-      version: 1 as const,
-      checkedAt: Date.now(),
-      catalogAdmitted: !emptied,
-      probes: [
-        { id: 'runtime-admission-only', passed: !emptied, detail: { acceptance: 'not-run' } },
-      ],
-      passed: false,
-    }
-    const health = acceptanceBytes
+    const acceptance = acceptanceBytes
       ? HealthReportSchema.parse(JSON.parse(Buffer.from(acceptanceBytes).toString('utf8')))
-      : { ...admissionOnly, digest: digestSchemaContract(admissionOnly) }
+      : null
     const verified = verifiedBytes
       ? parseSwitchReceipt(Buffer.from(verifiedBytes).toString('utf8'))
       : null
+    // No report from before speaks for a database that is gone.
+    const health = gone
+      ? withoutAcceptance('database-present', false)
+      : (verified?.payload.health ??
+        acceptance ??
+        withoutAcceptance('runtime-admission-only', true))
     if (verified) await record(verified)
     if (journal.payload.phase === 'activated')
       await save({ phase: 'verified', status: 'running', firstLiveWriteAt })
@@ -257,7 +269,7 @@ export async function settleEpochSwitchBeforePointerReplacement(input: {
           activationReceiptDigest: p.activation!.receiptDigest,
           pointerDigest: pointer.digest,
           firstLiveWriteAt,
-          health: verified?.payload.health ?? health,
+          health,
           retained: await createEpochSourceRetention({ journal: store }).retain({
             operationId,
             source: sourceToday(p.source.location, (path) =>
@@ -272,15 +284,18 @@ export async function settleEpochSwitchBeforePointerReplacement(input: {
       operationId,
       generationId: pointer.payload.generationId,
       completionReceiptDigest: completed.digest,
-      reason: firstLiveWriteAt === null ? 'never-checked' : 'first-write-closed-rollback-window',
-      verification:
-        verified || (acceptanceBytes && health.passed)
-          ? 'acceptance-passed'
-          : acceptanceBytes
-            ? 'acceptance-failed'
-            : emptied
-              ? 'none'
-              : 'admission-only',
+      ...(gone
+        ? { reason: 'database-gone', verification: 'none' }
+        : {
+            reason:
+              firstLiveWriteAt === null ? 'never-checked' : 'first-write-closed-rollback-window',
+            verification:
+              verified || acceptance?.passed
+                ? 'acceptance-passed'
+                : acceptance
+                  ? 'acceptance-failed'
+                  : 'admission-only',
+          }),
     })
     await save({
       phase: 'completed',

@@ -422,7 +422,11 @@ epoch-2 PostgreSQL 备份走同 epoch logical restore：目标先安装 native h
 
 若当前安装还有 open epoch switch，首写前的 restore / provider move 会被拒绝，并提示先
 `complete` 或 `rollback`。已首写时，替换 pointer 前先持久化该 switch 的完成与保留记录；
-这不会授权回到旧快照。v0.20.x 切换了却没有校验过的（RFC-749）：数据库还是它那一版时，恢复被拒绝，先用
+这不会授权回到旧快照。那次切换换到的库已经清空或丢了的，没有什么可以 `complete` 或 `rollback`：恢复照常进行，
+把那次切换记成结束，记录里写明库已经不在、没有校验。PostgreSQL 服务器丢了时，先在原来的名字下建一个空库，再恢复，
+中间不要启动：启动会在空库里装出一个空的安装，恢复之前又要清空一次。由 v0.20.x 转换过的，正在用的是 `<名字>_epoch2`，
+不是 `config.json` 里的那个，`agent-workflow doctor` 会写出它的名字。
+v0.20.x 切换了却没有校验过的（RFC-749）：数据库还是它那一版时，恢复被拒绝，先用
 v0.20.1 做完；数据库已经升到更新的版本时，恢复照常进行，并把那次切换记成结束，它已经不能 `complete` 或
 `rollback` 了。恢复后核对非空 Task / 人工门 / 内容、restrictions 和 generation lineage，
 再决定是否恢复执行。旧源、转换目标、备份与操作回执不会因完成自动删除。

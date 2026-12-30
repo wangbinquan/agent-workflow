@@ -150,7 +150,7 @@ export async function upgradedByItself(
 /** What a person does before a restore on a server: the database keeps its name and has nothing in it. */
 export async function emptied({ sql }: NonNullable<ServerDatabase>): Promise<void> {
   for (const schema of ['agent_workflow', 'agent_workflow_meta'])
-    await sql.unsafe(`DROP SCHEMA ${schema} CASCADE`)
+    await sql.unsafe(`DROP SCHEMA IF EXISTS ${schema} CASCADE`)
 }
 
 /** Puts a database with the version v0.20.1 ends at in the place of the one a switch made. One repository group is in it. */

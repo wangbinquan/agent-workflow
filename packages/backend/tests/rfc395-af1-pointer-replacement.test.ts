@@ -35,8 +35,33 @@ import {
 } from '@/modules/system-operations/domain/epochSwitch/upgradeFloor'
 import { readEpochBootFacts } from '@/modules/system-operations/infrastructure/epochSwitch/bootAdmission'
 
+type Fixture = Awaited<ReturnType<typeof plannedFixture>>
+
+/** The release that made the switch checks it, with this result. */
+async function checked(f: Fixture, passed: boolean) {
+  const payload = {
+    version: 1 as const,
+    checkedAt: 123,
+    catalogAdmitted: true,
+    probes: [{ id: 'acceptance-fixture', passed, detail: { rows: 7 } }],
+    passed,
+  }
+  const health = { ...payload, digest: digestSchemaContract(payload) }
+  const open = f.deps.target.open.bind(f.deps.target)
+  f.deps.target.open = async (input) => ({
+    ...(await open(input)),
+    async healthCheck() {
+      return health
+    },
+  })
+  const { operationId } = f
+  if (passed) await f.app.verify({ operationId })
+  else await expect(f.app.verify({ operationId })).rejects.toThrow('v3-acceptance-failed')
+  return health
+}
+
 /** Runs the switch; the new database gets its first write when `write` is called. */
-async function switched(f: Awaited<ReturnType<typeof plannedFixture>>) {
+async function switched(f: Fixture) {
   await f.app.run({ operationId: f.operationId, approve: f.plan.plan.approvalDigest })
   const pointer = readGenerationPointerV2(f.pointerPath)
   if (pointer.payload.database.kind !== 'sqlite-file') throw new Error('SQLite fixture required')
@@ -150,9 +175,12 @@ test('RFC-749: the window of a switch that was checked stays open until somebody
 
 // "Complete or roll back" was said to somebody whose switch can no longer be completed, and there was no way to restore a backup
 // into such an installation.
-describe('RFC-749: a switch that another release never checked', () => {
+describe('RFC-749: a switch that another release left open', () => {
   /** What is recorded of it once a restore or a move has asked. */
-  type Made = Awaited<ReturnType<typeof switched>> & { record(name: string): Promise<unknown> }
+  type Made = Awaited<ReturnType<typeof switched>> & {
+    readonly fixture: Fixture
+    record(name: string): Promise<unknown>
+  }
   async function settled(prepare: (at: Made) => unknown) {
     const f = await plannedFixture()
     try {
@@ -164,7 +192,7 @@ describe('RFC-749: a switch that another release never checked', () => {
       const before = await f.deps.journal.read(f.operationId)
       const record = (name: string) =>
         f.deps.journal.writeOnce(f.operationId, name, Buffer.from('{}'))
-      await prepare({ ...made, record })
+      await prepare({ ...made, fixture: f, record })
       const refusal = await settleEpochSwitchBeforePointerReplacement({
         schemaHistory: persistenceSchemaBinding.history,
         appHome: f.root,
@@ -175,10 +203,12 @@ describe('RFC-749: a switch that another release never checked', () => {
       const after = await f.deps.journal.read(f.operationId)
       return {
         ...made,
+        fixture: f,
         operationId: f.operationId,
         refusal,
         untouched: digestSchemaContract(before) === digestSchemaContract(after),
         payload: after!.payload,
+        fileThere: existsSync(made.targetPath),
         replacement: await read('pointer-replacement.json'),
         completion: await read('completion-receipt.json'),
       }
@@ -196,7 +226,7 @@ describe('RFC-749: a switch that another release never checked', () => {
     )
   }
 
-  test('belongs to that release as long as it can open the database', async () => {
+  test('never checked, it belongs to that release as long as it can open the database', async () => {
     const { refusal, untouched, operationId } = await settled(asItWas)
     expect(refusal).toBe(upgradeLeftUnfinished(UPGRADE_FLOOR, operationId))
     expect(untouched).toBe(true)
@@ -221,7 +251,7 @@ describe('RFC-749: a switch that another release never checked', () => {
       expect(there.untouched).toBe(true)
     })
 
-  test('ends with the database it made, whether or not anything was written there', async () => {
+  test('never checked, it ends with the database it made, whether or not anything was written there', async () => {
     const { refusal, payload, replacement, completion } = await settled(() => {})
     expect(refusal).toBeNull()
     expect(payload).toMatchObject({ phase: 'completed', firstLiveWriteAt: null })
@@ -231,17 +261,50 @@ describe('RFC-749: a switch that another release never checked', () => {
     })
   })
 
-  // On a server the name in the pointer has to lead to an empty database before a restore; the one it made is gone then.
-  test('ends without it when that database is gone already', async () => {
-    const { refusal, payload, replacement, completion } = await settled(({ targetPath }) =>
-      writeFileSync(targetPath, ''),
-    )
-    expect(refusal).toBeNull()
-    expect(payload).toMatchObject({ phase: 'completed', firstLiveWriteAt: null })
-    expect(replacement).toMatchObject({ reason: 'never-checked', verification: 'none' })
-    expect(completion).toMatchObject({
-      payload: { health: { catalogAdmitted: false, passed: false } },
+  // On a server the name in the pointer has to lead to an empty database before a restore, and the one it made is gone then. A
+  // checked one ended with "schema-history metadata is absent", and v0.20.1 leaves every upgrade it makes checked and open. What
+  // is recorded says that the database was gone: no report from before speaks for it.
+  const known: Readonly<Record<string, (made: Made) => unknown>> = {
+    'nobody had checked it': () => {},
+    'its check had failed': ({ fixture }) => checked(fixture, false),
+    'it was checked': ({ fixture }) => checked(fixture, true),
+    'it was checked while it was in use': ({ fixture }) => {
+      fixture.control.firstWrite = 123
+      return checked(fixture, true)
+    },
+    'somebody had begun to undo it': ({ record }) => record('rollback-retired.json'),
+  }
+  for (const [before, prepare] of Object.entries(known))
+    test(`ends when its database is gone: ${before}`, async () => {
+      const { refusal, payload, replacement, completion, fixture } = await settled(async (made) => {
+        await prepare(made)
+        writeFileSync(made.targetPath, '')
+      })
+      const firstLiveWriteAt = fixture.control.firstWrite
+      expect(refusal).toBeNull()
+      expect(payload).toMatchObject({ phase: 'completed', status: 'completed', firstLiveWriteAt })
+      expect(replacement).toMatchObject({ reason: 'database-gone', verification: 'none' })
+      expect(completion).toMatchObject({
+        payload: {
+          firstLiveWriteAt,
+          health: {
+            catalogAdmitted: false,
+            passed: false,
+            probes: [{ id: 'database-present', passed: false, detail: { acceptance: 'not-run' } }],
+          },
+        },
+      })
     })
+
+  // An empty file made by looking for the lost one kept `restore --yes` from its copy of the database in use.
+  test('ends when the file of its database is gone, and none is put there', async () => {
+    const { refusal, replacement, fileThere } = await settled(async ({ fixture, targetPath }) => {
+      await checked(fixture, true)
+      rmSync(targetPath)
+    })
+    expect(refusal).toBeNull()
+    expect(replacement).toMatchObject({ reason: 'database-gone' })
+    expect(fileThere).toBe(false)
   })
 })
 
@@ -341,26 +404,7 @@ for (const passed of [false, true])
     const f = await plannedFixture()
     try {
       await f.app.run({ operationId: f.operationId, approve: f.plan.plan.approvalDigest })
-      const payload = {
-        version: 1 as const,
-        checkedAt: 123,
-        catalogAdmitted: true,
-        probes: [{ id: 'acceptance-fixture', passed, detail: { rows: 7 } }],
-        passed,
-      }
-      const health = { ...payload, digest: digestSchemaContract(payload) }
-      const open = f.deps.target.open.bind(f.deps.target)
-      f.deps.target.open = async (input) => ({
-        ...(await open(input)),
-        async healthCheck() {
-          return health
-        },
-      })
-      if (passed) await f.app.verify({ operationId: f.operationId })
-      else
-        await expect(f.app.verify({ operationId: f.operationId })).rejects.toThrow(
-          'v3-acceptance-failed',
-        )
+      const health = await checked(f, passed)
       const pointer = readGenerationPointerV2(f.pointerPath)
       if (pointer.payload.database.kind !== 'sqlite-file')
         throw new Error('SQLite fixture required')
