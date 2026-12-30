@@ -135,7 +135,10 @@ import {
   composeReviewPricing,
 } from '@/modules/run-observability/composition/reviewUsage'
 import { composeReviewChecks } from '@/modules/memory/composition/reviewChecks'
-import { createDistillPolicySource } from '@/modules/memory/composition'
+import {
+  createDistillPolicySource,
+  createMemoryInjectionBudgetSource,
+} from '@/modules/memory/composition'
 import { createDesignReviewHandoffs } from '@/modules/development-automation/composition/reviewHandoffs'
 import { composeChangeNarrativeInterrupt } from '@/modules/workspace-insight/composition'
 import { createArchivedReviewQueries } from '@/modules/collaboration/composition'
@@ -588,6 +591,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     db: input.db,
     accounts: core.accountReads,
     distillPolicy: createDistillPolicySource(configuration),
+    injectionBudget: createMemoryInjectionBudgetSource(configuration),
     nodeRunPrompts,
     systemAgentBinding: memorySystemAgentBinding,
     // RFC-487: the distiller resolves its runtime through runtime-management's internal-agent resolution.

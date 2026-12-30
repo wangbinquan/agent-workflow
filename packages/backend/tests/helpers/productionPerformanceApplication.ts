@@ -84,6 +84,7 @@ import {
 import { standaloneDigitalEmployeeSelections } from './digitalEmployeeSelections'
 import { composeMemoryInjectionQueriesFor } from '@/modules/memory/composition'
 import { taskKnowledgeQueriesFor } from './taskKnowledge'
+import { defaultMemoryInjectionBudget } from './memoryInjection'
 import { createRepositoryIdentityQueries } from '@/modules/source-control/infrastructure/repositoryIdentityQueries'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { createTestAuthRuntime } from './auth/authRuntime'
@@ -180,6 +181,7 @@ export async function createProductionPerformanceApplication(
       createNodeRunQueries(db),
       taskKnowledgeQueriesFor(db),
       createRepositoryIdentityQueries(db),
+      defaultMemoryInjectionBudget,
     ),
     taskNodeRuns: createNodeRunQueries(db),
     taskNodeOutputs: createNodeOutputQueries(db),

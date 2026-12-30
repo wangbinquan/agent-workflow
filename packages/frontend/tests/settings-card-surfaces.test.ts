@@ -38,7 +38,8 @@ describe('RFC-299 — every settings surface uses semantic SettingsCard groups',
     ['network', 'export function NetworkTab', 'export function AppearanceTab', 2],
     ['appearance', 'export function AppearanceTab', '// RFC-156/234', 1],
     // RFC-616：6 → 7，多出来的一张是「过程主题分析」（运行时 + 触发方式）。
-    ['system agents', 'export function SystemAgentsTab', 'function RenderingTab', 7],
+    // RFC-746 C1：7 → 8，「每次运行给代理的记忆」（五个范围各一个数）。
+    ['system agents', 'export function SystemAgentsTab', 'function RenderingTab', 8],
     ['rendering', 'function RenderingTab', '// RFC-036 — OIDC providers', 1],
     ['authentication', 'function AuthenticationTab', '// RFC-286 F3', 2],
   ])('%s section keeps its expected card count', (_name, start, end, expected) => {

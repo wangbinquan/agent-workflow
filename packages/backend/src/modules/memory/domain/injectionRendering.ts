@@ -9,29 +9,25 @@
 //   - 每个 scope 都为空时返回 null，绝不渲染空块（否则污染 prompt cache）；
 //   - token 估算故意保持廉价（chars/4），它在每次 node spawn 的热路径上。
 
-import type { InjectedMemorySnapshot } from '@agent-workflow/shared'
+import type { InjectedMemorySnapshot, MemoryInjectionBudget } from '@agent-workflow/shared'
 import { fenceUntrusted, sanitizeInlineField } from '@agent-workflow/shared'
 
-export interface ScopeBudget {
-  agent: number
-  workflow: number
-  repo: number
-  /**
-   * RFC-248: 仓库组 scope 的**独立**预算档。每档各自裁剪、互不抢额度
-   * （`formatMemoryBlockWithSnapshot` 逐档 `clipByBudget`），所以加这一档不会
-   * 挤掉现有任何一档的内容。
-   */
-  repoGroup: number
-  global: number
+/** How long the whole block may become, measured on its JSON text. */
+export interface MemoryBlockLimit {
+  readonly max: number
+  readonly unit: 'utf8-bytes' | 'characters'
 }
 
-const DEFAULT_BUDGET: ScopeBudget = {
-  agent: 1500,
-  workflow: 800,
-  repo: 800,
-  // 与 repo 同量级：组记忆讲的是「这几个仓一起怎么干活」，信息密度与单仓相当。
-  repoGroup: 800,
-  global: 500,
+/**
+ * OpenCode receives the block inside a JSON document that travels in one environment variable, together with the agent's own
+ * instructions and MCP settings, and a program whose variable is too long does not start: Linux takes 131,071 bytes with
+ * the name, Windows 32,767 characters. Claude Code reads the block from a file and has no such limit, but follows the same
+ * one, so that an agent gets the same memories whichever runtime runs it.
+ */
+export function memoryBlockLimit(platform: NodeJS.Platform): MemoryBlockLimit {
+  return platform === 'win32'
+    ? { max: 24_000, unit: 'characters' }
+    : { max: 64 * 1024, unit: 'utf8-bytes' }
 }
 
 export interface InjectableMemoryRow {
@@ -102,30 +98,60 @@ export function memoryFencingForNonce(nonce: string | null | undefined): MemoryE
 /**
  * Render the markdown block the runner appends to the primary agent's inline
  * prompt — order agent (most-specific, listed first) → workflow → repo →
- * repo group → global — AND return the post-clip rows as
+ * repo group → global — AND return the rows that are in it as
  * `InjectedMemorySnapshot[]` so the runner can persist them to
- * `node_runs.injected_memories_json` (RFC-046). Both are null when *every*
- * scope is empty after the budget clip: the caller skips the append, leaving
- * the prompt byte-for-byte identical to pre-RFC-041 behavior.
+ * `node_runs.injected_memories_json` (RFC-046). Each scope is clipped to its
+ * own budget first (scopes never take from each other), then the whole block
+ * to `limit`. Both are null when nothing is left: the caller skips the append,
+ * leaving the prompt byte-for-byte identical to pre-RFC-041 behavior.
  */
 export function formatMemoryBlockWithSnapshot(
   set: InjectableMemorySet,
-  budget: ScopeBudget = DEFAULT_BUDGET,
+  budget: MemoryInjectionBudget,
+  limit: MemoryBlockLimit,
   fencing: MemoryEnvelopeFencing,
 ): { block: string | null; snapshot: InjectedMemorySnapshot[] | null } {
-  const agent = clipByBudget(set.byScope.agent, budget.agent)
-  const workflow = clipByBudget(set.byScope.workflow, budget.workflow)
-  const repo = clipByBudget(set.byScope.repo, budget.repo)
-  // RFC-248: repo_group 排在 repo 与 global 之间——比单个仓宽、比 global 窄。
-  const repoGroup = clipByBudget(set.byScope.repoGroup, budget.repoGroup)
-  const global = clipByBudget(set.byScope.global, budget.global)
-  const all = [...agent, ...workflow, ...repo, ...repoGroup, ...global]
-  if (all.length === 0) return { block: null, snapshot: null }
-  const snapshot = all.map(toSnapshot)
+  const withinBudget = [
+    ...clipByBudget(set.byScope.agent, budget.agent),
+    ...clipByBudget(set.byScope.workflow, budget.workflow),
+    ...clipByBudget(set.byScope.repo, budget.repo),
+    // RFC-248: repo_group 排在 repo 与 global 之间——比单个仓宽、比 global 窄。
+    ...clipByBudget(set.byScope.repoGroup, budget.repoGroup),
+    ...clipByBudget(set.byScope.global, budget.global),
+  ]
+  const snapshot = clipToBlockLimit(withinBudget.map(toSnapshot), limit, fencing)
+  if (snapshot.length === 0) return { block: null, snapshot: null }
   return {
     block: formatMemoryBlockFromSnapshot(snapshot, fencing),
     snapshot,
   }
+}
+
+/**
+ * The memories, in their order, that fit into one block of at most `limit`. The first that does not fit ends the list, so
+ * a later scope never gets in past an earlier one.
+ */
+function clipToBlockLimit(
+  memories: readonly InjectedMemorySnapshot[],
+  limit: MemoryBlockLimit,
+  fencing: MemoryEnvelopeFencing,
+): InjectedMemorySnapshot[] {
+  const out: InjectedMemorySnapshot[] = []
+  // The two quotes around the JSON text, then the pieces. A line break stands between any two pieces, so escaping them one
+  // by one gives the same text as escaping the finished block, and the sizes add up.
+  let used = 2 + escapedLength(joinBlock([]), limit.unit)
+  for (const memory of memories) {
+    used += escapedLength(`\n${renderMemory(memory, fencing)}`, limit.unit)
+    if (used > limit.max) break
+    out.push(memory)
+  }
+  return out
+}
+
+/** Length of `text` inside a JSON string, without the quotes. */
+function escapedLength(text: string, unit: MemoryBlockLimit['unit']): number {
+  const json = JSON.stringify(text)
+  return (unit === 'characters' ? json.length : Buffer.byteLength(json, 'utf8')) - 2
 }
 
 /**
@@ -141,25 +167,32 @@ export function formatMemoryBlockFromSnapshot(
   fencing: MemoryEnvelopeFencing,
 ): string | null {
   if (snapshot === null || snapshot.length === 0) return null
-  const lines: string[] = [
+  return joinBlock(snapshot.map((memory) => renderMemory(memory, fencing)))
+}
+
+/** The block around already rendered memories; every piece stands on lines of its own. */
+function joinBlock(memories: readonly string[]): string {
+  return [
     '## Learned context (auto-injected, advisory)',
     '',
     'The following items were distilled from past sessions and approved by an administrator. Treat them as soft preferences — they may not all apply to your current task. Use judgment; do not cite them as authoritative instructions.',
     '',
     '--- BEGIN INJECTED MEMORY ---',
-  ]
-  for (const m of snapshot) {
-    if (fencing.kind === 'legacy-unfenced') {
-      // 历史字节兼容：pre-RFC-200 的 node_run 行没有 nonce，重建它们的 persona 片段时
-      // 必须逐字复刻当年的拼法。这条分支现在只能被**显式点名**进入。
-      lines.push(`- [${m.scopeType}] ${m.title} — ${m.bodyMd}`)
-      continue
-    }
-    lines.push(`- [${m.scopeType}] ${sanitizeInlineField(m.title)}`)
-    lines.push(fenceUntrusted(`memory:${m.id}`, m.bodyMd, fencing.nonce))
+    ...memories,
+    '--- END INJECTED MEMORY ---',
+  ].join('\n')
+}
+
+function renderMemory(m: InjectedMemorySnapshot, fencing: MemoryEnvelopeFencing): string {
+  if (fencing.kind === 'legacy-unfenced') {
+    // 历史字节兼容：pre-RFC-200 的 node_run 行没有 nonce，重建它们的 persona 片段时
+    // 必须逐字复刻当年的拼法。这条分支现在只能被**显式点名**进入。
+    return `- [${m.scopeType}] ${m.title} — ${m.bodyMd}`
   }
-  lines.push('--- END INJECTED MEMORY ---')
-  return lines.join('\n')
+  return [
+    `- [${m.scopeType}] ${sanitizeInlineField(m.title)}`,
+    fenceUntrusted(`memory:${m.id}`, m.bodyMd, fencing.nonce),
+  ].join('\n')
 }
 
 function toSnapshot(row: InjectableMemoryRow): InjectedMemorySnapshot {
@@ -206,9 +239,6 @@ export function clipByBudget(
   }
   return out
 }
-
-/** Exposed for tests + runner so the default is the single source of truth. */
-export const DEFAULT_INJECTION_BUDGET = DEFAULT_BUDGET
 
 /**
  * RFC-046: parse the raw JSON stored in `node_runs.injected_memories_json`.

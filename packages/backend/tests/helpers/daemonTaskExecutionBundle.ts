@@ -59,6 +59,7 @@ import { createTestRepositoryPublicationTransport } from './taskExecutionTestTop
 import { createFileSkillContentBinding } from '@/modules/resource-catalog/composition/skillContentBinding'
 import { createLocalPluginInstaller } from '@/modules/resource-catalog/composition/pluginOperations'
 import { taskKnowledgeQueriesFor } from './taskKnowledge'
+import { defaultMemoryInjectionBudget } from './memoryInjection'
 import { createRepositoryIdentityQueries } from '@/modules/source-control/infrastructure/repositoryIdentityQueries'
 import { QUIET_ACL_CHANGE_NOTICE, QUIET_MEMBERSHIP_REALTIME } from './webSocketRevalidation'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
@@ -180,6 +181,7 @@ export function taskBundleInput(
         createNodeRunQueries(db),
         taskKnowledgeQueriesFor(db),
         createRepositoryIdentityQueries(db),
+        defaultMemoryInjectionBudget,
       ),
       memoryOperations: {
         distillCommands: distill,

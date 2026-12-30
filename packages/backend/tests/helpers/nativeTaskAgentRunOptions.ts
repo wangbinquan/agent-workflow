@@ -88,8 +88,6 @@ import { type RuntimePlugin } from '@/modules/runtime-management/infrastructure/
 
 // RFC-297 T18 —— 结算时构造统一清单观测（与 verifyStartup 共用同一套对账语义）。
 
-// RFC-559: the run options carry Task Execution's own memory injection budget.
-import type { TaskMemoryInjectionBudget } from '@/modules/task-execution/application/ports/taskMemoryInjection'
 import type { MemoryInjectionQueries } from '@/modules/memory/application/memoryOperationContracts'
 
 import type { TaskExecutionPersistence } from '@/modules/task-execution/application/ports/taskExecutionPersistence'
@@ -377,12 +375,6 @@ export interface RunNodeOptions {
    * 与 followup 分支互斥：调度器在判定升级时已把 RFC-042 的续跑决策收回。
    */
   priorSessionAbandonedReason?: EnvelopeFollowupReason
-  /**
-   * RFC-041 PR3: per-scope token budget for memory inject. Optional —
-   * scheduler/daemon reads `config.memoryInjectionBudget` and passes it
-   * through; tests omit to use the design.md §3.3 defaults.
-   */
-  memoryInjectionBudget?: TaskMemoryInjectionBudget
   /** Provider-neutral memory read participant selected by daemon composition. */
   memorySnapshots: TaskMemorySnapshotPort
   memoryInjectionQueries: MemoryInjectionQueries

@@ -33,6 +33,7 @@ import { createLocalPluginInstaller } from '@/modules/resource-catalog/compositi
 import { createMcpProbeEnvironment } from '@/modules/resource-catalog/composition/mcpProbeOperations'
 import { createResourceOperationCoordinator } from '@/modules/resource-catalog/composition/resourceOperationCoordinators'
 import { defaultDistillPolicy } from './helpers/memoryDistill'
+import { defaultMemoryInjectionBudget } from './helpers/memoryInjection'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 import { composeBackupArchiveMembers } from '@/bootstrap/backupArchiveMembers'
 import { STAGED_RESTORES_ONLY } from '@/modules/system-operations/composition'
@@ -162,6 +163,7 @@ function graph(
     realtime: memoryRealtimeOf(realtime),
     accounts: core.accountReads,
     distillPolicy: defaultDistillPolicy,
+    injectionBudget: defaultMemoryInjectionBudget,
     nodeRunPrompts: composeNodeRunPromptOperations(
       createFileNodeRunPromptContent(join(appHome, 'runs')),
     ),

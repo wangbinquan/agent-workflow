@@ -3,21 +3,11 @@
 // two methods a task run uses; types come from the shared contracts, not from memory.
 import type { Agent, InjectedMemorySnapshot } from '@agent-workflow/shared'
 
-/** Per-scope injection budget (characters). */
-export interface TaskMemoryInjectionBudget {
-  readonly agent: number
-  readonly workflow: number
-  readonly repo: number
-  readonly repoGroup: number
-  readonly global: number
-}
-
 export interface TaskMemoryInjectionPort {
   injectForRun(input: {
     readonly taskId: string
     readonly primaryAgent: Agent
     readonly dependents: readonly Agent[]
-    readonly budget?: TaskMemoryInjectionBudget
     readonly envelopeNonce?: string
   }): Promise<{
     readonly block: string | null

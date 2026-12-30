@@ -27,7 +27,7 @@ import { createSession } from './helpers/auth/sessionStore'
 import { describeEachProvider } from './helpers/eachProvider'
 import { memoryCatalogOf } from './helpers/memoryCatalog'
 import { createSqliteMemoryDistillTestContext, runDistill } from './helpers/memoryDistill'
-import { sqliteMemoryInjectionStore } from './helpers/memoryInjection'
+import { DEFAULT_INJECTION_LIMITS, sqliteMemoryInjectionStore } from './helpers/memoryInjection'
 import { agentFixture, taskFixture, workflowFixture } from './helpers/model'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import { useScopedEnv } from './helpers/scopedEnv'
@@ -283,6 +283,7 @@ describeEachProvider('what a distillation stores of the id its model wrote', (ha
     const injected = async () =>
       (
         await injectMemoryForRun({
+          ...DEFAULT_INJECTION_LIMITS,
           store: sqliteMemoryInjectionStore(db),
           taskId,
           primaryAgent: { id: 'agent-a', name: 'agent-a', dependsOn: [] } as unknown as Agent,

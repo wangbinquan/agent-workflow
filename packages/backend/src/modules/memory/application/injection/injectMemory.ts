@@ -10,14 +10,14 @@ import { createRunHistorySnapshot } from '@/modules/task-execution/public/querie
 import type { Agent, InjectedMemorySnapshot } from '@agent-workflow/shared'
 import type { MemoryInjectionReadStore, MemoryInjectionRecord } from '../ports/injectionReadStore'
 import {
-  DEFAULT_INJECTION_BUDGET,
   formatMemoryBlockWithSnapshot,
   memoryFencingForNonce,
   parseInjectedSnapshotJson,
   type InjectableMemoryRow,
   type InjectableMemorySet,
-  type ScopeBudget,
+  type MemoryBlockLimit,
 } from '../../domain/injectionRendering'
+import type { MemoryInjectionBudgetSource } from './injectionBudget'
 
 export interface LoadInjectableMemoriesOptions {
   /**
@@ -154,7 +154,8 @@ function parseTagsField(raw: string | null | undefined): string[] {
 /**
  * Convenience top-level orchestrator for runner.ts. One call resolves the
  * task's workflow / repo / agent-closure scope ids, loads the matching
- * approved memories, applies the per-scope budget, and renders the block.
+ * approved memories, applies the per-scope budget and the limit of the whole
+ * block, and renders the block.
  * Returns `null` when there is nothing to inject — the runner then
  * leaves the inline agent prompt untouched, byte-for-byte identical to
  * the pre-RFC-041 path.
@@ -184,7 +185,10 @@ export async function injectMemoryForRun(deps: {
   taskId: string
   primaryAgent: Agent
   dependents: readonly Agent[]
-  budget?: ScopeBudget
+  /** Asked once for each run: what every scope may contribute to it. */
+  budget: MemoryInjectionBudgetSource
+  /** How long the finished block may be. */
+  blockLimit: MemoryBlockLimit
   /** RFC-200 per-run nonce; absent preserves pre-upgrade rendering. */
   envelopeNonce?: string
 }): Promise<InjectMemoryResult> {
@@ -240,7 +244,8 @@ export async function injectMemoryForRun(deps: {
   })
   return formatMemoryBlockWithSnapshot(
     set,
-    deps.budget ?? DEFAULT_INJECTION_BUDGET,
+    await deps.budget(),
+    deps.blockLimit,
     memoryFencingForNonce(deps.envelopeNonce),
   )
 }

@@ -6290,6 +6290,20 @@
       ]
     },
     {
+      "id": "MEM-51",
+      "domain": "记忆",
+      "title": "设置页调整每次运行给代理多少记忆（五个范围各一个数），下一次代理运行按新的数放",
+      "risk": "P2",
+      "tier": "nightly",
+      "status": "covered",
+      "evidence": [
+        {
+          "file": "e2e/rfc319-memory-and-workgroup-ops.spec.ts",
+          "test": "RFC-746 MEM-51: a number saved on the settings page decides what the next agent run gets, and 0 gives nothing of that scope @nightly"
+        }
+      ]
+    },
+    {
       "id": "MEM-X10",
       "domain": "记忆",
       "title": "【补漏】任务反馈的存在性隔离：对看不见的任务读/写反馈返回与「任务不存在」逐字节相同的 404",

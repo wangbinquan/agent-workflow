@@ -23,7 +23,7 @@ import {
   loadInjectableMemories,
 } from '../src/modules/memory/application/injection/injectMemory'
 import type { Agent } from '@agent-workflow/shared'
-import { memoryInjectionReadStoreFor } from './helpers/memoryInjection'
+import { DEFAULT_INJECTION_LIMITS, memoryInjectionReadStoreFor } from './helpers/memoryInjection'
 
 function mkAgent(id: string, name = id): Agent {
   return {
@@ -122,6 +122,7 @@ describeEachProvider('RFC-046 — injectMemoryForRun snapshot capture', (harness
       approvedAt: 1_700_000_000_000,
     })
     const out = await injectMemoryForRun({
+      ...DEFAULT_INJECTION_LIMITS,
       store: memoryInjectionReadStoreFor(db),
       taskId,
       primaryAgent: mkAgent('agent-1'),
@@ -162,11 +163,12 @@ describeEachProvider('RFC-046 — injectMemoryForRun snapshot capture', (harness
       createdAt: 1_000_000_000_000,
     })
     const out = await injectMemoryForRun({
+      ...DEFAULT_INJECTION_LIMITS,
       store: memoryInjectionReadStoreFor(db),
       taskId,
       primaryAgent: mkAgent('agent-1'),
       dependents: [],
-      budget: { agent: 0, workflow: 0, repo: 0, repoGroup: 0, global: 12 },
+      budget: () => ({ agent: 0, workflow: 0, repo: 0, repoGroup: 0, global: 12 }),
     })
     expect(out.block).toContain('KEEP')
     expect(out.block).not.toContain('DROP')
@@ -176,6 +178,7 @@ describeEachProvider('RFC-046 — injectMemoryForRun snapshot capture', (harness
   test('B3: four-scope empty → block null AND snapshot null (in lock-step)', async () => {
     const { taskId } = await seedTask(db)
     const out = await injectMemoryForRun({
+      ...DEFAULT_INJECTION_LIMITS,
       store: memoryInjectionReadStoreFor(db),
       taskId,
       primaryAgent: mkAgent('agent-1'),
@@ -194,6 +197,7 @@ describeEachProvider('RFC-046 — injectMemoryForRun snapshot capture', (harness
       tags: '{not-an-array',
     })
     const out = await injectMemoryForRun({
+      ...DEFAULT_INJECTION_LIMITS,
       store: memoryInjectionReadStoreFor(db),
       taskId,
       primaryAgent: mkAgent('agent-1'),

@@ -383,7 +383,7 @@ PostgreSQL 会去解析的有 26 列，下文叫“**要解析的 JSON 列**”�
 | `..`、开头的 `/` 或 `\`、盘符、只有点和斜杠、太长、NUL           | 422 `skill-file-path-invalid`，`details {path, reason}`，`reason` 取 `parent`、`absolute`、`drive`、`empty`、`too-long`、`nul`                                                                                                          |
 | 没有 `path`                                                      | 422 `path-required`，照旧                                                                                                                                                                                                               |
 | 文件压着文件夹、在文件下面、在 `SKILL.md` 下面、只差大小写或编码 | 409 `skill-file-path-conflict`，`details {path, existing, kind}`                                                                                                                                                                        |
-| `SKILL.md` 的任何写法                                            | 409 `skill-md-protected`，照旧（先查它，再查冲突）                                                                                                                                                                                      |
+| `SKILL.md` 的任何写法                                            | 409 `skill-md-protected`，照旧（先查它，再查冲突）。旧版本的托管部署可能在 `SKILL.md` 旁边另存了一份 `skill.md`：它在文件清单里，照原样写就能改、能删                                                                                   |
 | 目录是空的，写一个同名文件                                       | 200。单机上空目录真的在磁盘上，先删掉它再写。今天删掉里面最后一个文件，空目录会留下；改后单机上删一个文件时，把因此变空的上级文件夹一起删掉（托管本来就没有空文件夹），写之前也先删掉挡在路上的空文件夹（名字相同，或只差大小写、写法） |
 | 文件与文件夹同名的旧数据，删这个名字                             | 先删文件，再删一次才删文件夹                                                                                                                                                                                                            |
 | 压缩包里的 `./`                                                  | 收下；只写着根目录自己的那一项（用 `tar -a -cf x.zip .` 打出来的第一项就是 `./`）跳过。`..` 与开头的 `/` 仍拒整包 `zip-traversal`；一个文件两种写法仍是 `zip-decode-failed`                                                             |
@@ -393,6 +393,8 @@ PostgreSQL 会去解析的有 26 列，下文叫“**要解析的 JSON 列**”�
 | 意图                                                             | 草稿内部的由格式查（顺带补上长度）；与已有文件冲突是 409                                                                                                                                                                                |
 | 融合                                                             | 那次融合失败 `fusion-proposal-invalid`，写明是哪个文件、为什么或与谁冲突；技能不变                                                                                                                                                      |
 | 恢复旧版本                                                       | 原样恢复，旧的冲突也在                                                                                                                                                                                                                  |
+
+写在地址里的 NUL 先被 D2 的入口看到，答 422 `text-nul-character`，点名是哪个参数；表里的 `nul` 用在压缩包、意图与融合里来的名字上。
 
 单机上系统的错误仍是最后一道：`EISDIR`、`EEXIST`、`ENOTDIR` 译成冲突，`ENAMETOOLONG`、`EINVAL` 译成不合法。整条取 1,024 字节：macOS 上一整条绝对路径最多就是这么长；PostgreSQL 的主键里有这一列，2,700 字节左右就存不下（真库）。
 

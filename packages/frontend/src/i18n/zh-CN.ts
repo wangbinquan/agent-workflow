@@ -2511,6 +2511,8 @@ export interface Resources {
       commitPushHint: string
       memoryTitle: string
       memoryHint: string
+      memoryInjectionTitle: string
+      memoryInjectionHint: string
       mergeTitle: string
       mergeHint: string
       narrativeTitle: string
@@ -6554,7 +6556,6 @@ export interface Resources {
       title: string
       existing: string
       candidate: string
-      close: string
       tagsLabel: string
       scopesDiffer: string
       existingArchived: string
@@ -9723,6 +9724,9 @@ export const zhCN: Resources = {
       commitPushHint: '自动提交时生成 commit message、修复被拒推送的内置 agent（RFC-075）。',
       memoryTitle: '记忆提取',
       memoryHint: '从任务产物提炼长期记忆候选的内置 agent（RFC-041）。',
+      memoryInjectionTitle: '每次运行给代理的记忆',
+      memoryInjectionHint:
+        '按范围、从最新的开始放。按“字符数 ÷ 4”估算，中文实际占用更多。0 = 不放。所有范围合计最多 64 KB（Windows 上最多 24,000 个字符），按代理、工作流、仓库、仓库组、全局的次序放，放满为止。从下一次代理运行开始生效。',
       mergeTitle: '合并冲突解决',
       mergeHint: '按节点隔离合并回主干、遇真实三方冲突时解决冲突的内置 agent（RFC-130）。',
       narrativeTitle: '变更导读',
@@ -15250,7 +15254,6 @@ export const zhCN: Resources = {
       title: '与已有记忆对比',
       existing: '已有记忆',
       candidate: '候选记忆',
-      close: '关闭',
       tagsLabel: '标签',
       scopesDiffer: '两条记忆的范围不同。先在“编辑”里移动候选，或把它单独批准。',
       existingArchived: '已有的这条记忆已归档，不再使用。',

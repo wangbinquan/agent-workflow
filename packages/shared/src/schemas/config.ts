@@ -5,6 +5,7 @@
 import { z } from 'zod'
 import { utf16MaxLength } from './utf16Length'
 import { sparsePatch } from './sparsePatch'
+import { utf8ByteLength } from '../utf8'
 import { MaintenanceScheduleSchema } from './maintenance'
 import { ProcessInsightScheduleSchema } from './processMetrics'
 import { SETTINGS_NUMERIC_BOUNDS, type SettingsNumericPath } from '../settingsNumericBounds'
@@ -13,15 +14,6 @@ import { SETTINGS_NUMERIC_BOUNDS, type SettingsNumericPath } from '../settingsNu
 // provider-neutral shared codec), so the whitelist cannot drift from the column.
 import { TaskLaunchOriginSchema, type TaskLaunchOrigin } from '../taskOperations'
 import { DISTILL_SOURCE_CONFIG_KEY, DISTILL_SOURCE_KINDS, type DistillSourceKind } from './memory'
-
-function utf8ByteLength(value: string): number {
-  let bytes = 0
-  for (const char of value) {
-    const point = char.codePointAt(0)!
-    bytes += point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4
-  }
-  return bytes
-}
 
 function boundedSettingsInteger(path: SettingsNumericPath) {
   const bound = SETTINGS_NUMERIC_BOUNDS[path]
@@ -153,6 +145,20 @@ export const TaskCommitExcludePatternsSchema = z
       })
     }
   })
+
+/**
+ * How much approved memory an agent run gets from each scope. `repoGroup` is optional and the other four are not:
+ * configurations written before repository groups existed carry exactly those four, and the object is always replaced as a
+ * whole, so one missing number would silently put a chosen value back to its default. `resolveMemoryInjectionBudget` fills
+ * in what is not set.
+ */
+const MemoryInjectionBudgetSchema = z.object({
+  agent: boundedSettingsInteger('memoryInjectionBudget.agent'),
+  workflow: boundedSettingsInteger('memoryInjectionBudget.workflow'),
+  repo: boundedSettingsInteger('memoryInjectionBudget.repo'),
+  repoGroup: boundedSettingsInteger('memoryInjectionBudget.repoGroup').optional(),
+  global: boundedSettingsInteger('memoryInjectionBudget.global'),
+})
 
 export const ConfigSchema = z.object({
   $schema_version: z.literal(CONFIG_SCHEMA_VERSION),
@@ -577,20 +583,10 @@ export const ConfigSchema = z.object({
    *  (naming conventions, style constraints). ≤8 KiB. */
   intentBuilderExtraInstructions: z.string().check(utf16MaxLength(8192)).optional(),
   /**
-   * Per-scope token budget for runtime memory inject (PR3). When the
-   * sum of "- [scope] title — body" lines for a scope exceeds its
-   * budget, the runner drops the oldest (lowest createdAt) entries
-   * until it fits. Setting any field to 0 disables that scope's
-   * contribution. Defaults below are the design.md §3.3 values.
+   * How much approved memory an agent run gets, per scope, estimated as characters ÷ 4. A scope's newest memories go in
+   * first; 0 leaves the scope out. Read when an agent run starts, so a change applies from the next run.
    */
-  memoryInjectionBudget: z
-    .object({
-      agent: z.number().int().min(0).max(8000),
-      workflow: z.number().int().min(0).max(8000),
-      repo: z.number().int().min(0).max(8000),
-      global: z.number().int().min(0).max(8000),
-    })
-    .optional(),
+  memoryInjectionBudget: MemoryInjectionBudgetSchema.optional(),
 
   // --- RFC-044 distiller source context ---
   /**
@@ -1019,6 +1015,7 @@ export const ConfigPatchSchema = sparsePatch(ConfigSchema)
     memoryDistillAgentRunDebounceMs: boundedSettingsInteger('memoryDistillAgentRunDebounceMs')
       .nullable()
       .optional(),
+    memoryInjectionBudget: MemoryInjectionBudgetSchema.nullable().optional(),
     commitPushLang: LanguageSchema.nullable().optional(),
     // RFC-234: the intent-builder settings card follows the same
     // "null-in-patch = delete = inherit/default" contract for its selector
@@ -1098,6 +1095,36 @@ export function resolveSourceContextBudget(
       DEFAULT_SOURCE_CONTEXT_BUDGET.agentInjectedMemoriesMaxBytes,
     taskSummaryMaxBytes:
       raw.taskSummaryMaxBytes ?? DEFAULT_SOURCE_CONTEXT_BUDGET.taskSummaryMaxBytes,
+  }
+}
+
+/** The memory an agent run gets from each scope (characters ÷ 4), with every scope stated. */
+export interface MemoryInjectionBudget {
+  agent: number
+  workflow: number
+  repo: number
+  repoGroup: number
+  global: number
+}
+export const DEFAULT_MEMORY_INJECTION_BUDGET: MemoryInjectionBudget = {
+  agent: 1500,
+  workflow: 800,
+  repo: 800,
+  repoGroup: 800,
+  global: 500,
+}
+
+/** The only place `config.memoryInjectionBudget` becomes the five numbers in use, and the only home of their defaults. */
+export function resolveMemoryInjectionBudget(
+  raw?: Config['memoryInjectionBudget'],
+): MemoryInjectionBudget {
+  if (raw === undefined) return { ...DEFAULT_MEMORY_INJECTION_BUDGET }
+  return {
+    agent: raw.agent,
+    workflow: raw.workflow,
+    repo: raw.repo,
+    repoGroup: raw.repoGroup ?? DEFAULT_MEMORY_INJECTION_BUDGET.repoGroup,
+    global: raw.global,
   }
 }
 

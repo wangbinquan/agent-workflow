@@ -136,6 +136,12 @@ export const SETTINGS_NUMERIC_BOUNDS = {
     step: 1_000,
     unit: 'ms',
   },
+  // How much approved memory one agent run gets from each scope, estimated as characters ÷ 4. 0 = nothing from that scope.
+  'memoryInjectionBudget.agent': { min: 0, max: 8_000 },
+  'memoryInjectionBudget.workflow': { min: 0, max: 8_000 },
+  'memoryInjectionBudget.repo': { min: 0, max: 8_000 },
+  'memoryInjectionBudget.repoGroup': { min: 0, max: 8_000 },
+  'memoryInjectionBudget.global': { min: 0, max: 8_000 },
 } as const satisfies Record<string, SettingsNumericBound>
 
 export type SettingsNumericPath = keyof typeof SETTINGS_NUMERIC_BOUNDS

@@ -4,6 +4,7 @@
 // only new writes are constrained.
 import {
   ConfigPatchSchema,
+  DEFAULT_MEMORY_INJECTION_BUDGET,
   RUNTIME_NUMERIC_BOUNDS,
   SETTINGS_NUMERIC_BOUNDS,
   type SettingsNumericPath,
@@ -43,6 +44,17 @@ function patchFor(path: SettingsNumericPath, value: number): unknown {
           perNodeRunBytes: value,
         },
       }
+    case 'memoryInjectionBudget.agent':
+    case 'memoryInjectionBudget.workflow':
+    case 'memoryInjectionBudget.repo':
+    case 'memoryInjectionBudget.repoGroup':
+    case 'memoryInjectionBudget.global':
+      return {
+        memoryInjectionBudget: {
+          ...DEFAULT_MEMORY_INJECTION_BUDGET,
+          [path.slice('memoryInjectionBudget.'.length)]: value,
+        },
+      }
     case 'taskArchive.retentionDays':
       return { taskArchive: { enabled: false, retentionDays: value } }
     case 'taskIdleTimeout.idleHours':
@@ -61,7 +73,7 @@ function patchFor(path: SettingsNumericPath, value: number): unknown {
 }
 
 describe('Settings numeric bounds parity', () => {
-  test('all 37 Config-backed numeric controls use the shared adapter exactly once', () => {
+  test('every Config-backed numeric control uses the shared adapter exactly once', () => {
     expect(SETTINGS_SOURCE).not.toMatch(/<NumberInput\b/)
     // RFC-287 T10：25 → 28，补齐 maxConcurrentCodeHostCalls / maxActiveChildTasks /
     // maxInvocationDepth 三项配额（此前只能改配置文件）。
@@ -80,7 +92,9 @@ describe('Settings numeric bounds parity', () => {
     // RFC-366：37 → 38，agent 结束去抖窗口。每个 agent node_run 结算各入队一次
     // （loop 每轮 / fanout 每分片 / 每次重试都算），这个窗口直接决定一次任务烧几次
     // 蒸馏——同样是成本旋钮，同样必须在界面上可调。
-    expect(Object.keys(SETTINGS_NUMERIC_BOUNDS)).toHaveLength(38)
+    // RFC-746 C1：38 → 43，每次运行给代理多少记忆，五个范围各一个数。它在配置里存了很久没有人读，
+    // 接上之后直接决定代理看到哪些记忆。
+    expect(Object.keys(SETTINGS_NUMERIC_BOUNDS)).toHaveLength(43)
     for (const path of Object.keys(SETTINGS_NUMERIC_BOUNDS) as SettingsNumericPath[]) {
       const matches = SETTINGS_SOURCE.match(
         new RegExp(`setting="${path.replaceAll('.', '\\.')}"`, 'g'),

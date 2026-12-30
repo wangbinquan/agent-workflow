@@ -52,6 +52,8 @@ describe('RFC-201 Settings draft registry', () => {
       'memoryDistillLaunchOrigins',
       'memoryDistillSources',
       'memoryDistillAgentRunDebounceMs',
+      // RFC-746 C1：每次运行给代理多少记忆，五个数一起存。
+      'memoryInjectionBudget',
       'mergeAgentRuntime',
       'mergeAgentModel',
       // RFC-239 change narrative (AI 导读)

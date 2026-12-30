@@ -17,6 +17,8 @@ import { liveSqlitePath } from './storage'
 //          没看到，用户却在 /memory 里明明看得到它是 approved。节点会话页那张快照卡是
 //          「这次到底看到了哪几条」的唯一读面；它要是照着 `/api/memories` 画（而不是照着
 //          node_runs.injected_memories_json 画），裁剪就永远看不见。
+//  MEM-51  “每次运行给代理多少记忆”在设置页上改了、保存了，却没有传到代理运行那一步：页面回显的是新的数，
+//          代理拿到的还是默认的那些（RFC-746 之前这个配置项存得进去、没有任何代码读它）。
 //  MEM-X8  蒸馏队列的三个来源里，feedback 那一路已被 e2e/task-feedback-distill.spec.ts 锁住，
 //          **clarify 与 review 两路没有任何 e2e**。它们断掉的形态是：人答了反问、人做了评审
 //          决定，这两处最有价值的经验一条都不进蒸馏——队列看起来一直是空的，没有人会觉得
@@ -644,7 +646,7 @@ test('RFC-319 MEM-40: 会话页的注入快照卡摆的是**裁剪之后**的真
   const keptTitle = `${tag}-agent-scoped-kept`
   const keptTail = `${tag}-KEPT-TAIL-MARKER`
 
-  // 两档预算不同（injectionRendering.ts 的 DEFAULT_BUDGET）：global 500 token / agent 1500 token，
+  // 两档预算不同（DEFAULT_MEMORY_INJECTION_BUDGET）：global 500 token / agent 1500 token，
   // 估算是 chars/4（estimateTokens）。故意造一条 global 记忆**单条就超预算**——
   // clipByBudget 首次溢出即截断，所以它无论排第几都进不来，判据与 createdAt 的
   // 先后无关（同一毫秒内建两条会让「谁新谁旧」失去意义，那种夹具本身就是 flaky 的）。
@@ -735,6 +737,97 @@ test('RFC-319 MEM-40: 会话页的注入快照卡摆的是**裁剪之后**的真
     keptRow.locator('pre.injected-memory-row__body'),
     '展开之后读不到完整正文 ⇒ 人无法核对模型到底看到了什么',
   ).toContainText(keptTail)
+})
+
+// ---------------------------------------------------------------------------
+// MEM-51 —— 设置页上“每次运行给代理的记忆”
+// ---------------------------------------------------------------------------
+
+test('RFC-746 MEM-51: a number saved on the settings page decides what the next agent run gets, and 0 gives nothing of that scope @nightly', async ({
+  page,
+}) => {
+  const tag = `MEM51-${Date.now()}`
+  const agentName = 'rfc746-memory-budget'
+  const agentId = await createAgent(agentName, [])
+  const workflowId = await createLinearWorkflow('rfc746-memory-budget', agentId, agentName)
+  await seedApprovedMemory({
+    scopeType: 'agent',
+    scopeId: agentId,
+    title: `${tag}-agent`,
+    bodyMd: 'Agent rule.',
+  })
+  await seedApprovedMemory({
+    scopeType: 'workflow',
+    scopeId: workflowId,
+    title: `${tag}-workflow`,
+    bodyMd: 'Workflow rule.',
+  })
+
+  /** What one run got, only the memories of this case: the daemon also holds those of the cases before it. */
+  const givenToNextRun = async (): Promise<string[]> => {
+    const launched = await api<{ id: string }>(
+      memDaemon,
+      '/api/tasks',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          workflowId,
+          name: `rfc746-mem51-${Date.now()}`,
+          inputs: { topic: 'memory budget' },
+          scratch: true,
+        }),
+      },
+      'launch scratch task for the memory budget',
+    )
+    const done = await waitTask(
+      memDaemon,
+      launched.id,
+      (t) => t.status === 'done' || t.status === 'failed',
+      'the task of MEM-51 did not end',
+    )
+    expect(done.status, done.errorMessage ?? '').toBe('done')
+    const given = (await nodeRunsOf(memDaemon, launched.id)).find((r) => r.nodeId === 'agent_1')
+    return (given?.injectedMemories ?? [])
+      .map((m) => m.title)
+      .filter((title) => title.startsWith(tag))
+  }
+
+  try {
+    expect(await givenToNextRun()).toEqual([`${tag}-agent`, `${tag}-workflow`])
+
+    await primeAuth(page, memDaemon)
+    await page.goto(`${memDaemon.baseUrl}/settings?tab=systemAgents`)
+    const card = page
+      .locator('section.settings-card')
+      .filter({ has: page.getByRole('heading', { name: 'Memory given to agent runs' }) })
+    const workflowBox = card.getByRole('spinbutton', { name: 'Workflow' })
+    await expect(
+      workflowBox,
+      'nothing is set, so the box must show the default in use',
+    ).toHaveValue('800', { timeout: 30_000 })
+    await workflowBox.fill('0')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(page.locator('.form-actions__ok')).toBeVisible({ timeout: 20_000 })
+
+    expect(
+      (await api<{ memoryInjectionBudget?: unknown }>(memDaemon, '/api/config'))
+        .memoryInjectionBudget,
+      'the page must save all five numbers, not only the changed one',
+    ).toEqual({ agent: 1500, workflow: 0, repo: 800, repoGroup: 800, global: 500 })
+    expect(
+      await givenToNextRun(),
+      'the run after the change must no longer get the workflow memory, and must still get the agent memory',
+    ).toEqual([`${tag}-agent`])
+
+    await page.reload()
+    await expect(workflowBox).toHaveValue('0', { timeout: 30_000 })
+  } finally {
+    // The daemon is shared with the cases below; `null` removes the setting again.
+    await api(memDaemon, '/api/config', {
+      method: 'PUT',
+      body: JSON.stringify({ memoryInjectionBudget: null }),
+    })
+  }
 })
 
 // ---------------------------------------------------------------------------

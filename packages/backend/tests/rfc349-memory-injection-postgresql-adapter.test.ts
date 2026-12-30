@@ -8,7 +8,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { describeEachProvider } from './helpers/eachProvider'
 import { workflowFixture, taskFixture, taskRepoFixture, nodeRunFixture } from './helpers/model'
-import { memoryInjectionReadStoreFor } from './helpers/memoryInjection'
+import { DEFAULT_INJECTION_LIMITS, memoryInjectionReadStoreFor } from './helpers/memoryInjection'
 
 const primaryAgent = { id: 'agent-1' } as Agent
 
@@ -75,6 +75,7 @@ describeEachProvider('RFC-349 runtime memory injection', (h) => {
     }
 
     const result = await injectMemoryForRun({
+      ...DEFAULT_INJECTION_LIMITS,
       store: fake.store,
       taskId: 'task-1',
       primaryAgent,

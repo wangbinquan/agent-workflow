@@ -282,7 +282,6 @@ export async function runNode(
         taskId: opts.taskId,
         primaryAgent: opts.agent,
         dependents: opts.dependents ?? [],
-        budget: opts.memoryInjectionBudget,
         envelopeNonce,
       })
       injectedSnapshot = snapshot

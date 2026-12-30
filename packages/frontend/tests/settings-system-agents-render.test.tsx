@@ -139,6 +139,7 @@ describe('SystemAgentsTab — card title hierarchy', () => {
     for (const key of [
       'settings.systemAgents.commitPushTitle',
       'settings.systemAgents.memoryTitle',
+      'settings.systemAgents.memoryInjectionTitle',
       'settings.systemAgents.mergeTitle',
       'settings.systemAgents.intentTitle',
       'settings.systemAgents.fusionTitle',

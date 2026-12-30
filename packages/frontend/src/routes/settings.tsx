@@ -22,16 +22,19 @@ import { useTranslation } from 'react-i18next'
 import {
   CreateOidcProviderBodySchema,
   DEFAULT_DISTILL_LAUNCH_ORIGINS,
+  DEFAULT_MEMORY_INJECTION_BUDGET,
   DISTILL_SOURCE_CONFIG_KEY,
   DISTILL_SOURCE_KINDS,
   MaintenanceStatusSchema,
   TASK_LAUNCH_ORIGINS,
   isValidIanaTz,
+  resolveMemoryInjectionBudget,
   type AuthLoginPolicy,
   type Config,
   type ConfigPatch,
   type MaintenanceJobKey,
   type MaintenanceStatus,
+  type MemoryInjectionBudget,
   type OidcProvider,
   type UpdateAuthLoginPolicyBody,
 } from '@agent-workflow/shared'
@@ -2281,6 +2284,16 @@ export function SystemAgentsTab({ config, fusionDraft: routeFusionDraft }: Syste
   const { t } = useTranslation()
   const draft = useTabState(SETTINGS_CONFIG_SCOPE_IDS.systemAgents, config)
   const { state, setState, save } = draft
+  // The budget is stored as one object that every save replaces, so an edit of one number writes all five.
+  const memoryBudget = resolveMemoryInjectionBudget(state.memoryInjectionBudget ?? undefined)
+  const setMemoryBudget = (scope: keyof MemoryInjectionBudget, value: number | undefined) =>
+    setState({
+      ...state,
+      memoryInjectionBudget: {
+        ...memoryBudget,
+        [scope]: value ?? DEFAULT_MEMORY_INJECTION_BUDGET[scope],
+      },
+    })
   // Hooks cannot be conditional. The fallback keeps this exported leaf usable in
   // focused tests; the actual route passes its persistent, above-tab owner and
   // disables this dormant instance.
@@ -2542,6 +2555,49 @@ export function SystemAgentsTab({ config, fusionDraft: routeFusionDraft }: Syste
               onChange={(v) => setState({ ...state, memoryDistillAgentRunDebounceMs: v })}
             />
           </Field>
+        </SettingsCard>
+
+        <SettingsCard
+          title={t('settings.systemAgents.memoryInjectionTitle')}
+          hint={t('settings.systemAgents.memoryInjectionHint')}
+        >
+          <div className="form-grid form-grid--cols-2">
+            <Field label={t('memory.scope.agent')}>
+              <SettingsNumberInput
+                setting="memoryInjectionBudget.agent"
+                value={memoryBudget.agent}
+                onChange={(v) => setMemoryBudget('agent', v)}
+              />
+            </Field>
+            <Field label={t('memory.scope.workflow')}>
+              <SettingsNumberInput
+                setting="memoryInjectionBudget.workflow"
+                value={memoryBudget.workflow}
+                onChange={(v) => setMemoryBudget('workflow', v)}
+              />
+            </Field>
+            <Field label={t('memory.scope.repo')}>
+              <SettingsNumberInput
+                setting="memoryInjectionBudget.repo"
+                value={memoryBudget.repo}
+                onChange={(v) => setMemoryBudget('repo', v)}
+              />
+            </Field>
+            <Field label={t('memory.scope.repo_group')}>
+              <SettingsNumberInput
+                setting="memoryInjectionBudget.repoGroup"
+                value={memoryBudget.repoGroup}
+                onChange={(v) => setMemoryBudget('repoGroup', v)}
+              />
+            </Field>
+            <Field label={t('memory.scope.global')}>
+              <SettingsNumberInput
+                setting="memoryInjectionBudget.global"
+                value={memoryBudget.global}
+                onChange={(v) => setMemoryBudget('global', v)}
+              />
+            </Field>
+          </div>
         </SettingsCard>
 
         <SettingsCard

@@ -8,9 +8,8 @@
 // a sentence of its own now, so the case that expected the "?" expects that.
 
 import { describe, expect, test } from 'vitest'
-import type { Memory, MemorySummary } from '@agent-workflow/shared'
+import type { MemorySummary } from '@agent-workflow/shared'
 import {
-  buildConflictCompare,
   formatMemoryRow,
   groupCandidatesByScope,
   promoteActionToLabel,
@@ -176,44 +175,3 @@ describe('sortByRecency', () => {
     expect(sorted.map((r) => r.id)).toEqual(['c', 'a', 'b'])
   })
 })
-
-describe('buildConflictCompare', () => {
-  test('emits stable left=existing / right=candidate slots', () => {
-    const existing = mem({ id: 'old', title: 'Existing rule', bodyMd: 'old body', tags: ['t1'] })
-    const candidate = mem({
-      id: 'new',
-      title: 'Refined rule',
-      bodyMd: 'new body',
-      tags: ['t1', 't2'],
-    })
-    const cmp = buildConflictCompare(existing, candidate)
-    expect(cmp.left.id).toBe('old')
-    expect(cmp.right.id).toBe('new')
-    expect(cmp.left.tags).toEqual(['t1'])
-    expect(cmp.right.tags).toEqual(['t1', 't2'])
-  })
-})
-
-function mem(overrides: Partial<Memory>): Memory {
-  return {
-    id: overrides.id ?? 'mem_01',
-    scopeType: 'workflow',
-    scopeId: 'wf_x',
-    title: overrides.title ?? 'X',
-    bodyMd: overrides.bodyMd ?? 'body',
-    tags: overrides.tags ?? [],
-    status: 'approved',
-    sourceKind: 'clarify',
-    sourceEventId: null,
-    sourceTaskId: null,
-    distillJobId: null,
-    distillAction: null,
-    supersedesId: null,
-    supersededById: null,
-    approvedByUserId: null,
-    approvedAt: 1000,
-    createdAt: 500,
-    version: 1,
-    fusedIntoSkillId: null,
-  }
-}

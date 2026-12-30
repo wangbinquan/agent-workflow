@@ -301,7 +301,7 @@
     },
     {
       "auditedBy": "critic",
-      "claimAudit": "Claims DEFAULT_INJECTION_BUDGET is the single source of the budget and that the block shape is grep-guarded. Real gap: the per-scope query fan in loadInjectableMemories is five hand-written arms with no exhaustiveness over the scope union. The defaulted-envelopeNonce gap called out by the earlier audit is closed: RFC-317 T39 turned fencing into a required discriminant (memoryFencingForNonce + rfc317-memory-fencing-explicit). RFC-352 split the kernel across memory domain (pure rendering + snapshot codec) and application (orchestration behind MemoryInjectionReadStore); the exhaustiveness gap is unchanged and still AUDITED BY NOBODY.",
+      "claimAudit": "Claims the block shape is grep-guarded. The budget is not this kernel's own: `resolveMemoryInjectionBudget` in the shared package holds the only defaults, and the composition reads `config.memoryInjectionBudget` for every run (RFC-746). Real gap: the per-scope query fan in loadInjectableMemories is five hand-written arms with no exhaustiveness over the scope union. The defaulted-envelopeNonce gap called out by the earlier audit is closed: RFC-317 T39 turned fencing into a required discriminant (memoryFencingForNonce + rfc317-memory-fencing-explicit). RFC-352 split the kernel across memory domain (pure rendering + snapshot codec) and application (orchestration behind MemoryInjectionReadStore); the exhaustiveness gap is unchanged and still AUDITED BY NOBODY.",
       "core": false,
       "files": [
         "packages/backend/src/modules/memory/domain/injectionRendering.ts",
@@ -311,7 +311,7 @@
       "id": "memory-injection-kernel",
       "layer": "application",
       "owner": "memory",
-      "singleSourceOf": "Loads approved memories for the 5 scopes, clips by per-scope budget, renders the single '## Learned context' block appended to the primary agent's inline prompt, and produces the persisted snapshot.",
+      "singleSourceOf": "Loads approved memories for the 5 scopes, clips by per-scope budget and then by the limit of the whole block, renders the single '## Learned context' block appended to the primary agent's inline prompt, and produces the persisted snapshot.",
       "title": "Memory injection kernel"
     },
     {

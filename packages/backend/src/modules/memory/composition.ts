@@ -54,6 +54,8 @@ import {
   injectMemoryForRun,
   loadInjectedSnapshotFromFirstAttempt,
 } from './application/injection/injectMemory'
+import type { MemoryInjectionBudgetSource } from './application/injection/injectionBudget'
+import { memoryBlockLimit } from './domain/injectionRendering'
 
 // RFC-359 W4-D4：memory 的目录 / 融合 participant / 蒸馏运行时解析都只有一份实现，两个 provider 共用；
 // provider 只在 bootstrap 交来的数据库客户端上体现。
@@ -101,10 +103,15 @@ function composeMemoryOperations(input: {
   })
 }
 
-function composeMemoryInjectionQueries(store: MemoryInjectionReadStore): MemoryInjectionQueries {
+function composeMemoryInjectionQueries(
+  store: MemoryInjectionReadStore,
+  budget: MemoryInjectionBudgetSource,
+): MemoryInjectionQueries {
+  // A runtime starts on the daemon's own operating system; in a hosted deployment both are Linux.
+  const blockLimit = memoryBlockLimit(process.platform)
   return Object.freeze({
     injectForRun: async (command: Parameters<MemoryInjectionQueries['injectForRun']>[0]) =>
-      await injectMemoryForRun({ ...command, store }),
+      await injectMemoryForRun({ ...command, store, budget, blockLimit }),
     loadFirstAttemptSnapshot: async (
       command: Parameters<MemoryInjectionQueries['loadFirstAttemptSnapshot']>[0],
     ) => await loadInjectedSnapshotFromFirstAttempt(store, command),
@@ -113,16 +120,18 @@ function composeMemoryInjectionQueries(store: MemoryInjectionReadStore): MemoryI
 
 /**
  * RFC-565: besides the node-run reads (RFC-485), bootstrap hands over Task Execution's knowledge read and Source Control's
- * repository identity read, each built on the same root db.
+ * repository identity read, each built on the same root db. `budget` is asked again for every run.
  */
 export function composeMemoryInjectionQueriesFor(
   db: PersistenceDb,
   taskNodeRuns: TaskNodeRunReads,
   taskKnowledge: MemoryInjectionTaskKnowledge,
   repositories: RepositoryIdentityReads,
+  budget: MemoryInjectionBudgetSource,
 ): MemoryInjectionQueries {
   return composeMemoryInjectionQueries(
     new DrizzleMemoryInjectionReadStore(db, taskNodeRuns, taskKnowledge, repositories),
+    budget,
   )
 }
 
@@ -233,6 +242,10 @@ export { createDistillEventRetentionPhase } from './infrastructure/retentionPhas
 // RFC-739: what is distilled follows the configuration; bootstrap hands over its read and schedules the round.
 export { createDistillPolicySource } from './application/distill/schedule'
 export { createMemoryDistillRound } from './application/distill/distillRound'
+
+// How much memory a run gets follows the configuration too; bootstrap hands over the same read.
+export { createMemoryInjectionBudgetSource } from './application/injection/injectionBudget'
+export type { MemoryInjectionBudgetSource } from './application/injection/injectionBudget'
 
 export { composeTaskMemorySnapshotPort } from './application/adapters/task-execution-adapter'
 

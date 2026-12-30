@@ -25,20 +25,22 @@ import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   clipByBudget,
-  DEFAULT_INJECTION_BUDGET,
   estimateTokens,
   formatMemoryBlockWithSnapshot,
   type MemoryEnvelopeFencing,
   type InjectableMemoryRow,
-  type ScopeBudget,
 } from '../src/modules/memory/domain/injectionRendering'
 import {
   injectMemoryForRun,
   loadInjectableMemories,
 } from '../src/modules/memory/application/injection/injectMemory'
-import type { Agent } from '@agent-workflow/shared'
+import {
+  DEFAULT_MEMORY_INJECTION_BUDGET,
+  type Agent,
+  type MemoryInjectionBudget,
+} from '@agent-workflow/shared'
 import { describeEachProvider } from './helpers/eachProvider'
-import { memoryInjectionReadStoreFor } from './helpers/memoryInjection'
+import { DEFAULT_INJECTION_LIMITS, memoryInjectionReadStoreFor } from './helpers/memoryInjection'
 
 async function seedApprovedMemory(
   db: PersistenceDb,
@@ -261,7 +263,8 @@ describe('clipByBudget / estimateTokens / the rendered memory block', () => {
     expect(
       formatMemoryBlockWithSnapshot(
         { byScope: { agent: [], workflow: [], repo: [], repoGroup: [], global: [] } },
-        DEFAULT_INJECTION_BUDGET,
+        DEFAULT_MEMORY_INJECTION_BUDGET,
+        DEFAULT_INJECTION_LIMITS.blockLimit,
         LEGACY_UNFENCED,
       ),
     ).toEqual({ block: null, snapshot: null })
@@ -282,7 +285,8 @@ describe('clipByBudget / estimateTokens / the rendered memory block', () => {
           ],
         },
       },
-      DEFAULT_INJECTION_BUDGET,
+      DEFAULT_MEMORY_INJECTION_BUDGET,
+      DEFAULT_INJECTION_LIMITS.blockLimit,
       LEGACY_UNFENCED,
     )
     expect(block).not.toBeNull()
@@ -314,7 +318,8 @@ describe('clipByBudget / estimateTokens / the rendered memory block', () => {
           global: [],
         },
       },
-      DEFAULT_INJECTION_BUDGET,
+      DEFAULT_MEMORY_INJECTION_BUDGET,
+      DEFAULT_INJECTION_LIMITS.blockLimit,
       { kind: 'fenced', nonce },
     )
     expect(block).toContain('--- BEGIN INJECTED MEMORY ---')
@@ -372,7 +377,8 @@ describe('clipByBudget / estimateTokens / the rendered memory block', () => {
           ],
         },
       },
-      DEFAULT_INJECTION_BUDGET,
+      DEFAULT_MEMORY_INJECTION_BUDGET,
+      DEFAULT_INJECTION_LIMITS.blockLimit,
       LEGACY_UNFENCED,
     ).block!
     const ia = block.indexOf('Atitle')
@@ -386,7 +392,7 @@ describe('clipByBudget / estimateTokens / the rendered memory block', () => {
   })
 
   test('a per-scope budget override is honored (e.g. agent=0)', () => {
-    const tightBudget: ScopeBudget = {
+    const tightBudget: MemoryInjectionBudget = {
       agent: 0,
       workflow: 100,
       repo: 100,
@@ -422,6 +428,7 @@ describe('clipByBudget / estimateTokens / the rendered memory block', () => {
         },
       },
       tightBudget,
+      DEFAULT_INJECTION_LIMITS.blockLimit,
       LEGACY_UNFENCED,
     )
     expect(block).not.toBeNull()
@@ -429,8 +436,8 @@ describe('clipByBudget / estimateTokens / the rendered memory block', () => {
     expect(block).toContain('Gtitle')
   })
 
-  test('DEFAULT_INJECTION_BUDGET is the design.md §3.3 set', () => {
-    expect(DEFAULT_INJECTION_BUDGET).toEqual({
+  test('the default budget is the design.md §3.3 set', () => {
+    expect(DEFAULT_MEMORY_INJECTION_BUDGET).toEqual({
       agent: 1500,
       workflow: 800,
       repo: 800,
@@ -506,6 +513,7 @@ describeEachProvider('injectMemoryForRun', (harness) => {
   test('returns null when the task has no scope memories anywhere', async () => {
     const { taskId } = await seedTask()
     const { block } = await injectMemoryForRun({
+      ...DEFAULT_INJECTION_LIMITS,
       store: memoryInjectionReadStoreFor(db),
       taskId,
       primaryAgent: mkAgent('agent-1'),
@@ -516,6 +524,7 @@ describeEachProvider('injectMemoryForRun', (harness) => {
 
   test('returns null when taskId does not exist (degraded gracefully)', async () => {
     const { block } = await injectMemoryForRun({
+      ...DEFAULT_INJECTION_LIMITS,
       store: memoryInjectionReadStoreFor(db),
       taskId: 't_nope',
       primaryAgent: mkAgent('agent-1'),
@@ -528,6 +537,7 @@ describeEachProvider('injectMemoryForRun', (harness) => {
     const { taskId, workflowId } = await seedTask()
     await seedApprovedMemory(db, { scopeType: 'workflow', scopeId: workflowId, title: 'WF' })
     const { block } = await injectMemoryForRun({
+      ...DEFAULT_INJECTION_LIMITS,
       store: memoryInjectionReadStoreFor(db),
       taskId,
       primaryAgent: mkAgent('agent-1'),
@@ -556,6 +566,7 @@ describeEachProvider('injectMemoryForRun', (harness) => {
     const { taskId } = await seedTask({ repoUrl: url, cachedRepoId: 'cr-1' })
     await seedApprovedMemory(db, { scopeType: 'repo', scopeId: 'cr-1', title: 'REPO' })
     const { block } = await injectMemoryForRun({
+      ...DEFAULT_INJECTION_LIMITS,
       store: memoryInjectionReadStoreFor(db),
       taskId,
       primaryAgent: mkAgent('agent-1'),
@@ -584,6 +595,7 @@ describeEachProvider('injectMemoryForRun', (harness) => {
     })
     await seedApprovedMemory(db, { scopeType: 'repo', scopeId: 'cr-priv', title: 'PRIV' })
     const { block } = await injectMemoryForRun({
+      ...DEFAULT_INJECTION_LIMITS,
       store: memoryInjectionReadStoreFor(db),
       taskId,
       primaryAgent: mkAgent('agent-1'),
@@ -597,6 +609,7 @@ describeEachProvider('injectMemoryForRun', (harness) => {
     await seedApprovedMemory(db, { scopeType: 'agent', scopeId: 'primary', title: 'P' })
     await seedApprovedMemory(db, { scopeType: 'agent', scopeId: 'dep-1', title: 'D' })
     const { block } = await injectMemoryForRun({
+      ...DEFAULT_INJECTION_LIMITS,
       store: memoryInjectionReadStoreFor(db),
       taskId,
       primaryAgent: mkAgent('primary'),
@@ -610,6 +623,7 @@ describeEachProvider('injectMemoryForRun', (harness) => {
     const { taskId } = await seedTask()
     await seedApprovedMemory(db, { scopeType: 'global', scopeId: null, title: 'GG' })
     const { block } = await injectMemoryForRun({
+      ...DEFAULT_INJECTION_LIMITS,
       store: memoryInjectionReadStoreFor(db),
       taskId,
       primaryAgent: mkAgent('agent-1'),
@@ -623,11 +637,12 @@ describeEachProvider('injectMemoryForRun', (harness) => {
     await seedApprovedMemory(db, { scopeType: 'workflow', scopeId: workflowId, title: 'WF' })
     await seedApprovedMemory(db, { scopeType: 'global', scopeId: null, title: 'GG' })
     const { block } = await injectMemoryForRun({
+      ...DEFAULT_INJECTION_LIMITS,
       store: memoryInjectionReadStoreFor(db),
       taskId,
       primaryAgent: mkAgent('agent-1'),
       dependents: [],
-      budget: { agent: 0, workflow: 0, repo: 0, repoGroup: 0, global: 0 },
+      budget: () => ({ agent: 0, workflow: 0, repo: 0, repoGroup: 0, global: 0 }),
     })
     expect(block).toBeNull()
   })

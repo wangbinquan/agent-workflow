@@ -51,6 +51,7 @@ export const SETTINGS_CONFIG_SCOPE_KEYS = {
     'memoryDistillLaunchOrigins',
     'memoryDistillSources',
     'memoryDistillAgentRunDebounceMs',
+    'memoryInjectionBudget',
     'mergeAgentRuntime',
     'mergeAgentModel',
     // RFC-239 change narrative (AI 导读)

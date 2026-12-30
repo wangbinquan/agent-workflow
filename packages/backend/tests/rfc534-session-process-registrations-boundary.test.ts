@@ -3,7 +3,7 @@
 // 锁两件事（design §3 的清单即退出门）：
 // ① `task-execution/infrastructure/terminalWorkspacePrune.ts` 与 `memory/application/distill/schedule.ts` 顶层没有 `let`，没有导出的
 //    `register*` / `set*` / `reset*` / `bind*`；生产代码不再引用删去的名字；启动程序没有 `process-registrations` 步，运行期会话的输入没有
-//    `beforeResume`；daemon 只组合一次回收策略，把这一份交给 task-execution 与 integration 的装配、把蒸馏策略交给 memory 的装配；维护
+//    `beforeResume`；daemon 只组合一次回收策略，把这一份交给 task-execution 与 integration 的装配、把蒸馏策略与记忆预算交给 memory 的装配；维护
 //    Worker 交具名的从不回收（语料下限 3,000）。
 // ② 行为：判定只在 done / canceled 问策略、策略抛错给不回收；持久化聚合带的是它装配时拿到的那一份；入队按交入的蒸馏策略准入。
 // 负对照只喂伪造的源码，不碰真实语料。
@@ -142,6 +142,12 @@ export function registrationViolations(units: readonly SourceUnit[]): string[] {
       ['composeDaemonIntegrationModules', 'terminalWorkspacePrune', 'terminalWorkspacePrune'],
       // RFC-739: memory itself turns the application's settings into the policy; the daemon says which settings.
       ['composeDaemonMemoryModules', 'distillPolicy', 'createDistillPolicySource(configuration)'],
+      // RFC-746: how much memory a run gets follows the same settings; without this the setting is stored and does nothing.
+      [
+        'composeDaemonMemoryModules',
+        'injectionBudget',
+        'createMemoryInjectionBudgetSource(configuration)',
+      ],
     ] as const) {
       const sites = calls(application, bundle)
       if (sites.length !== 1 || propertyOf(sites[0]!, prop, application) !== value)
@@ -255,7 +261,7 @@ describe('RFC-534 负对照', () => {
       APPLICATION,
       [
         'const terminalWorkspacePrune = composeWebhookTerminalWorkspacePrunePolicy({ db })',
-        'composeDaemonMemoryModules({ db, distillPolicy: createDistillPolicySource(configuration) })',
+        'composeDaemonMemoryModules({ db, distillPolicy: createDistillPolicySource(configuration), injectionBudget: createMemoryInjectionBudgetSource(configuration) })',
         'composeDaemonTaskExecutionModules({ db, terminalWorkspacePrune })',
         'composeDaemonIntegrationModules({ db, terminalWorkspacePrune })',
       ].join('\n'),
@@ -320,6 +326,7 @@ describe('RFC-534 负对照', () => {
     ).toEqual([
       'daemon wiring:composeDaemonIntegrationModules.terminalWorkspacePrune',
       'daemon wiring:composeDaemonMemoryModules.distillPolicy',
+      'daemon wiring:composeDaemonMemoryModules.injectionBudget',
       'daemon wiring:prune policy composed 2x',
     ])
     expect(

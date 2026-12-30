@@ -19,14 +19,11 @@
 // 不要往这里加任何取数函数——加了就等于给 memory 开了第二条绕过授权的读路径。
 
 // 只导出**真的有生产 consumer** 的那几个（RFC-294 design §3.3「无 consumer 不公开」，
-// `rfc294-review-public-consumer-ledger` 逐条钉死）。预算常量、逐档裁剪、token 估算与另外
+// `rfc294-review-public-consumer-ledger` 逐条钉死）。逐档裁剪、token 估算与另外
 // 两个 format 变体都只在 memory 自己内部用，留在 domain 里。
 // RFC-578：候选收窄判据（RFC-352 AC-6）唯一的读者是记忆路由，路由进了本模块的 inbound，这里的转出随之撤回，判据仍只在
 // `domain/candidateVisibility` 一处。
 import type { Memory, MemoryPatchField } from '@agent-workflow/shared'
-
-// RFC-559: `ScopeBudget` left this entry point — its only outside reader (task-execution's run options) now uses
-// Task Execution's own `TaskMemoryInjectionBudget`; memory's injection keeps the domain type.
 
 // RFC-434: the memory catalog contract, folded in from the former non-exact `public/catalog`.
 export interface MemoryWithChain {

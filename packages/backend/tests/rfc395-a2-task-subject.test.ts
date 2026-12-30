@@ -76,7 +76,7 @@ import {
 } from '@/modules/collaboration/composition'
 import { createWorkflow } from './helpers/model/resourceWrites'
 import { workflowAuthorityFor, workflowCatalogFor } from './helpers/workflowCatalog'
-import { memoryInjectionReadStoreFor } from './helpers/memoryInjection'
+import { DEFAULT_INJECTION_LIMITS, memoryInjectionReadStoreFor } from './helpers/memoryInjection'
 import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
 import { workflowNameExpression } from './helpers/executionResourceQueries'
 import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
@@ -531,6 +531,7 @@ describeEachProvider('RFC-395 II-a A2 subject readers', (harness) => {
         workflowId: scopeId,
       })
       const injected = await injectMemoryForRun({
+        ...DEFAULT_INJECTION_LIMITS,
         store,
         taskId: task.id!,
         primaryAgent,

@@ -163,31 +163,3 @@ export const SCOPE_TABS: ReadonlyArray<MemoryScope> = [
   'repo_group',
   'global',
 ]
-
-/**
- * Build the comparison rows used by <MemoryConflictCompareDialog />. The
- * dialog renders title / body / tags side-by-side; this helper enforces a
- * stable left=existing right=candidate ordering so the snapshot test can
- * lock the column slots.
- */
-export interface ConflictComparePayload {
-  left: { id: string; title: string; bodyMd: string; tags: string[] }
-  right: { id: string; title: string; bodyMd: string; tags: string[] }
-}
-
-export function buildConflictCompare(existing: Memory, candidate: Memory): ConflictComparePayload {
-  return {
-    left: {
-      id: existing.id,
-      title: existing.title,
-      bodyMd: existing.bodyMd,
-      tags: existing.tags,
-    },
-    right: {
-      id: candidate.id,
-      title: candidate.title,
-      bodyMd: candidate.bodyMd,
-      tags: candidate.tags,
-    },
-  }
-}

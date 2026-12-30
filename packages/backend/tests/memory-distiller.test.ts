@@ -36,7 +36,7 @@ import { rowToDistillJob } from '../src/modules/memory/application/distill/memor
 import { memoryCatalogOf } from './helpers/memoryCatalog'
 import { injectMemoryForRun } from '../src/modules/memory/application/injection/injectMemory'
 import { createSqliteMemoryDistillTestContext } from './helpers/memoryDistill'
-import { sqliteMemoryInjectionStore } from './helpers/memoryInjection'
+import { DEFAULT_INJECTION_LIMITS, sqliteMemoryInjectionStore } from './helpers/memoryInjection'
 
 type MemoryTestContext = ReturnType<typeof createSqliteMemoryDistillTestContext>
 
@@ -586,6 +586,7 @@ describeEachProvider('runDistill orchestration (mocked runFn)', (harness) => {
     } as unknown as Agent
 
     const beforeApproval = await injectMemoryForRun({
+      ...DEFAULT_INJECTION_LIMITS,
       store: sqliteMemoryInjectionStore(db),
       taskId: nextTaskId,
       primaryAgent,
@@ -599,6 +600,7 @@ describeEachProvider('runDistill orchestration (mocked runFn)', (harness) => {
       'closed-loop-admin',
     )
     const afterApproval = await injectMemoryForRun({
+      ...DEFAULT_INJECTION_LIMITS,
       store: sqliteMemoryInjectionStore(db),
       taskId: nextTaskId,
       primaryAgent,

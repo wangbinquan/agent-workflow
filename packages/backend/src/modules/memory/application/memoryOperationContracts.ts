@@ -58,7 +58,6 @@ export interface MemoryInjectionQueries {
     readonly taskId: string
     readonly primaryAgent: Agent
     readonly dependents: readonly Agent[]
-    readonly budget?: MemoryInjectionBudget
     readonly envelopeNonce?: string
   }): Promise<{
     readonly block: string | null
@@ -72,12 +71,4 @@ export interface MemoryInjectionQueries {
     readonly reviewIteration: number
     readonly runId: string
   }): Promise<InjectedMemorySnapshot[] | null>
-}
-
-export interface MemoryInjectionBudget {
-  readonly agent: number
-  readonly workflow: number
-  readonly repo: number
-  readonly repoGroup: number
-  readonly global: number
 }

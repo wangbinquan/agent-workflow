@@ -17,6 +17,7 @@ import {
 import type {
   ComposeMemoryOperationsOptions,
   MemoryCatalogBinding,
+  MemoryInjectionBudgetSource,
 } from '@/modules/memory/composition'
 import {
   composeTaskMemorySnapshotPort,
@@ -39,6 +40,8 @@ export function composeDaemonMemoryModules(
     readonly contexts: MemoryCatalogBinding['contexts']
     /** RFC-659: identity-access's account reads (the provider core's factory reference). */
     readonly accounts: MemoryCatalogBinding['accounts']
+    /** How much memory an agent run gets; the daemon's re-reads the configuration at the start of every run. */
+    readonly injectionBudget: MemoryInjectionBudgetSource
   },
 ) {
   // RFC-485: task-execution's node-run and node-output reads memory uses, built on the root db (memory reads them outside
@@ -53,6 +56,7 @@ export function composeDaemonMemoryModules(
     taskNodeRuns,
     taskKnowledge,
     createRepositoryIdentityQueries(input.db),
+    input.injectionBudget,
   )
   const memoryOperations = composeMemoryOperationsFor({
     ...input,

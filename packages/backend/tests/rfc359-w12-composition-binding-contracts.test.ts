@@ -38,6 +38,7 @@ import {
 } from '@/modules/collaboration/composition'
 import { standaloneDigitalEmployeeSelections } from './helpers/digitalEmployeeSelections'
 import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
+import { defaultMemoryInjectionBudget } from './helpers/memoryInjection'
 import { createRepositoryIdentityQueries } from '@/modules/source-control/infrastructure/repositoryIdentityQueries'
 import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
@@ -101,6 +102,7 @@ describeEachProvider('RFC-359 W12 —— composition binding contracts', (harnes
         taskNodeRuns,
         taskKnowledgeQueriesFor(harness.db),
         createRepositoryIdentityQueries(harness.db),
+        defaultMemoryInjectionBudget,
       ),
       taskNodeOutputs: createNodeOutputQueries(harness.db),
       taskKnowledge: taskKnowledgeQueriesFor(harness.db),
@@ -147,6 +149,7 @@ describeEachProvider('RFC-359 W12 —— composition binding contracts', (harnes
         taskNodeRuns,
         taskKnowledgeQueriesFor(harness.db),
         createRepositoryIdentityQueries(harness.db),
+        defaultMemoryInjectionBudget,
       ),
       taskNodeOutputs: createNodeOutputQueries(harness.db),
       taskKnowledge: taskKnowledgeQueriesFor(harness.db),

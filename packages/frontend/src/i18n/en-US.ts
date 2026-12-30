@@ -3040,6 +3040,9 @@ export const enUS: Resources = {
       memoryTitle: 'Memory distiller',
       memoryHint:
         'Built-in agent that distills long-term memory candidates from task output (RFC-041).',
+      memoryInjectionTitle: 'Memory given to agent runs',
+      memoryInjectionHint:
+        'Per scope, newest first. Estimated as characters ÷ 4; Chinese text really uses more. 0 = none. All scopes together: at most 64 KB (24,000 characters on Windows), filled in the order agent, workflow, repository, repository group, global. Applies from the next agent run.',
       mergeTitle: 'Merge-conflict resolver',
       mergeHint:
         'Built-in agent that resolves real 3-way conflicts during isolated per-node merge-back (RFC-130).',
@@ -9074,7 +9077,6 @@ export const enUS: Resources = {
       title: 'Compare with the existing memory',
       existing: 'Existing memory',
       candidate: 'Candidate',
-      close: 'Close',
       tagsLabel: 'Tags',
       scopesDiffer:
         'The two memories are in different scopes. Move the candidate first (Edit), or approve it as a separate memory.',

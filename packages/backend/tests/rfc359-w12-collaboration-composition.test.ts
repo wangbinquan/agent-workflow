@@ -60,6 +60,7 @@ import {
 } from '@/modules/collaboration/composition'
 import { composeMemoryInjectionQueriesFor } from '@/modules/memory/composition'
 import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
+import { defaultMemoryInjectionBudget } from './helpers/memoryInjection'
 import { createRepositoryIdentityQueries } from '@/modules/source-control/infrastructure/repositoryIdentityQueries'
 import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 import { createClarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
@@ -103,6 +104,7 @@ function operations(harness: ProviderHarness): CollaborationRouteOperations {
       createNodeRunQueries(db),
       taskKnowledgeQueriesFor(db),
       createRepositoryIdentityQueries(db),
+      defaultMemoryInjectionBudget,
     ),
     taskNodeRuns: createNodeRunQueries(db),
     taskNodeOutputs: createNodeOutputQueries(db),

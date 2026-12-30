@@ -11,7 +11,7 @@
 // (`composeConfigCommandPersistence()`); a selected deployment's storage goes through the same path. Reads and writes are
 // awaited either way, and run with the storage itself as `this`.
 
-import type { Config } from '@agent-workflow/shared'
+import { resolveMemoryInjectionBudget, type Config } from '@agent-workflow/shared'
 
 /** The read half of the configuration storage (system-operations' `ApplicationConfigurationPersistencePort` satisfies it). */
 export interface ConfigCommandReader {
@@ -38,11 +38,20 @@ function formatConfigurationRead(args: string[], cfg: Config): { output: string 
   if (key === undefined) {
     return { output: JSON.stringify(cfg, null, 2) + '\n' }
   }
-  if (!(key in cfg)) {
+  const value = valueInUse(key, cfg)
+  if (value === undefined) {
     throw new Error(`unknown config key: ${key}`)
   }
-  const value = (cfg as Record<string, unknown>)[key]
   return { output: formatValue(value) + '\n' }
+}
+
+/**
+ * What a key stands at. The memory budget has numbers in use although a configuration that never set it does not hold
+ * them, so those are what a reader gets.
+ */
+function valueInUse(key: string, cfg: Config): unknown {
+  if (Object.hasOwn(cfg, key)) return (cfg as Record<string, unknown>)[key]
+  return key === 'memoryInjectionBudget' ? resolveMemoryInjectionBudget() : undefined
 }
 
 export async function configSetCommand(
@@ -68,8 +77,7 @@ function parseConfigurationWrite(args: string[]): { key: string; parsedValue: un
 }
 
 function formatConfigurationWrite(key: string, updated: Config): { output: string } {
-  const newValue = (updated as Record<string, unknown>)[key]
-  return { output: `${key} = ${formatValue(newValue)}\n` }
+  return { output: `${key} = ${formatValue(valueInUse(key, updated))}\n` }
 }
 
 /** Try JSON.parse(raw); on failure return raw unchanged as string. */
