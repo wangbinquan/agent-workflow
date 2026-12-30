@@ -198,7 +198,7 @@ Windows 端到端第 2/2 片（作业 161585037698，镜像 `windows-2025-vs2026
   （`infrastructure/crewstation/databaseRestoreInstallation.ts`）。
 - **托管恢复在最后一张回执提交之后被杀，复制阶段停在 `activated`**，之后也不会改成完成。没有找到读它的托管代码。
 
-## 迁移层 rfc398-rfc349-finalize：CLI 的 status / finalize 用例挂满 180 秒（2026-12-18，RFC-717 文档提交 `c3c5dc0d` 的 CI 顺带发现，归属按值守规则；原因没有查明，诊断已加于 `7ba9bd006`，2026-12-25，条目不关）
+## 迁移层 rfc398-rfc349-finalize：CLI 的 status / finalize 用例挂满 180 秒（2026-12-18，RFC-717 文档提交 `c3c5dc0d` 的 CI 顺带发现，归属按值守规则；原因没有查明，诊断已加于 `7ba9bd006`，2026-12-25；2026-12-30 第三次，诊断写出了停在哪里，用例改成让输出写进文件；条目不关）
 
 - **现象**：`c3c5dc0d`（只改文档）的主 CI run 50246538105（完整档）里 Backend migration tests（ubuntu-latest 分片 4/8）唯一的失败：`packages/backend/tests/rfc398-rfc349-finalize.test.ts` 的“v0.19.2-unwritten: CLI status/finalize route to epoch-1 adapter and never emit v2”超时（180,000 ms）；同一文件其余 32 条都过，最长 11.9 秒。
 - **证据**：这条用例依次起 `db migration status|finalize <id> --json` 两个 CLI 子进程，等子进程退出之后才读它们的输出，所以超时时日志里没有子进程的任何输出，挂在子进程还是夹具上从日志分不出。同一份代码（`f33cb027`，与 `c3c5dc0d` 只差文档）的 run 50232155000 里这条 16.5 秒通过，之后 `70348108` 的 run 50266849423 里 25.6 秒通过；此前 7 个完整档的 run（`d3b5397a`、`7b233fff`、`84e80c53`、`e099449f`、`72e668f6`、`c4135b15`、`b53bb698`）里四个版本的这条用例都在 2.9～23.4 秒内通过。
@@ -211,9 +211,13 @@ Windows 端到端第 2/2 片（作业 161585037698，镜像 `windows-2025-vs2026
 - **再现时这样读**：
   - 输出完整、`installation lock held: false`、进程还在：命令做完了，进程没有退。
   - `installation lock held: true`：停在命令里，看数据库会话在等什么。
-  - 写着进程 `has ended`、输出却 `still open`：有别的进程占着管道。
+  - 写着进程 `has ended`、输出却 `still open`：有别的进程占着管道。（2026-12-30 起这条用例的输出写进文件，不再有这一种，见下。）
   - 停在 `close the pools and drop the database`：是夹具收尾，`packages/backend/tests/helpers/rfc398Postgresql.ts` 关连接池没有时限（只读了代码）。
 - **正常用时**（CI 日志）：2.9～35.8 秒。
+- **第三次（2026-12-30，不在 CI 上：本机的 Linux 容器，PostgreSQL，做 RFC-749 的会话撞上）**：“v0.19.2-unwritten”的第二条命令 `finalize`。诊断第一次写出停在哪里：子进程已经正常退出（退出码 0），磁盘上的阶段已是 `finalized`，安装锁放开了，库里没有会话；
+  标准错误读完了，标准输出 `still open, 0 characters`。命令做完了，用例这一头既没有收到那几行 JSON，也没有等到管道结束。“别的进程占着管道”解释不了，那样数据仍会先到；像是读的一方（Bun 1.4.3）丢了这根管道的事件，没有证实。
+  - 试过、没有重现：整份用例在 `strace` 下跑一遍，没有一次失败的 `close`，看不出有谁把句柄关了两次；同一个容器里起两万三千多个子进程读它们的输出（主线程忙、内存吃紧、子进程是 shell 或 Bun 都试过），一个也没有丢。
+  - **处置**：这条用例改成让子进程把输出写进文件，只等进程退出；它要看的是命令的回答，不是管道。原因仍不知道。产品里也有许多处用管道读子进程的输出，没有见过停住的，也没有专门查过。
 
 ## 发布升级夜间：Windows 校验的检出永远是浅克隆（表达式里的 `0` 为假），标签构建缓存不命中时旧版本用例全红（2026-12-18，RFC-719 的夜间顺带查清；已修复于 `c0443c3c0`，2026-12-25 两次夜跑验证；Linux 上的一类同日由 `a8372f66f` 修在校验脚本里，另两类仍未归因）
 

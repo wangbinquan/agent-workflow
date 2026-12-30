@@ -125,24 +125,6 @@ export function describeDirectory(directory: string): string {
   return `${directory}:\n${lines.length === 0 ? '  (empty)' : lines.join('\n')}`
 }
 
-/** A stream read as it comes, so what a child wrote is known before it ends. */
-export function collectOutput(stream: ReadableStream<Uint8Array>) {
-  let text = ''
-  let ended = false
-  const read = async (): Promise<string> => {
-    const decoder = new TextDecoder()
-    for await (const chunk of stream) text += decoder.decode(chunk, { stream: true })
-    text += decoder.decode()
-    ended = true
-    return text
-  }
-  return {
-    done: read(),
-    describe: (name: string) =>
-      `${name} (${ended ? 'ended' : 'still open'}, ${text.length} characters): ${text === '' ? '(nothing)' : text}`,
-  }
-}
-
 /** Prints one report when the child has not ended after `afterMs`. Call the returned function when it has. */
 export function reportWhileStillRunning(input: {
   readonly command: readonly string[]

@@ -7,7 +7,6 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
-  collectOutput,
   describeDirectory,
   processTreeRows,
   reportWhileStillRunning,
@@ -212,25 +211,6 @@ test('without other wishes a child is reported after ten seconds, and both repor
   await running
   expect(printed).toHaveBeenCalledTimes(2)
   expect(printed.mock.calls[1]?.[0]).toContain('[stuck case] held: no end after')
-})
-
-test('output is known before the stream ends, characters split over two chunks included', async () => {
-  const bytes = new TextEncoder().encode('半行')
-  let controller: ReadableStreamDefaultController<Uint8Array> | undefined
-  const output = collectOutput(
-    new ReadableStream<Uint8Array>({
-      start(value) {
-        controller = value
-      },
-    }),
-  )
-  controller!.enqueue(bytes.slice(0, 4))
-  await Bun.sleep(1)
-  expect(output.describe('stdout')).toBe('stdout (still open, 1 characters): 半')
-  controller!.enqueue(bytes.slice(4))
-  controller!.close()
-  expect(await output.done).toBe('半行')
-  expect(output.describe('stdout')).toContain('(ended, 2 characters)')
 })
 
 test('a process tree is the process and what it started, nothing else', () => {

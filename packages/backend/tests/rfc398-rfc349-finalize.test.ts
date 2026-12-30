@@ -32,7 +32,7 @@ import {
   rfc398Postgresql,
 } from './helpers/rfc398Postgresql'
 import { resolveBackendCliCommand } from './helpers/releaseUpgrade/cliCommand'
-import { collectOutput, describeChild, withStepReport } from './helpers/stuckChildReport'
+import { describeChild, withStepReport } from './helpers/stuckChildReport'
 import { takeUpgradeFloorAway } from './helpers/upgradeFloor'
 import { changedFiles, homeState } from '../../../scripts/release-upgrade/lib/home-state'
 
@@ -400,29 +400,29 @@ describeRfc398Postgresql('RFC-398 epoch-1 finalize release equivalence', () => {
                 takeUpgradeFloorAway(hooks)
                 const env = { ...f.options.env, AGENT_WORKFLOW_TEST_EPOCH_UPGRADE: hooks }
                 for (const verb of ['status', 'finalize']) {
+                  // Files and not pipes: once, on 2026-12-30, the command had done its work and ended, and nothing of its output
+                  // arrived here until the time of the case was over (docs/audit-backlog.md, "用例挂满 180 秒").
+                  const written = (name: string) => join(f.root, `${verb}.${name}`)
                   const running = Bun.spawn(
                     [...cliCmd, 'db', 'migration', verb, f.operationId, '--json'],
                     {
                       cwd: resolve(import.meta.dirname, '..'),
                       env,
-                      stdout: 'pipe',
-                      stderr: 'pipe',
+                      stdout: Bun.file(written('stdout')),
+                      stderr: Bun.file(written('stderr')),
                     },
                   )
                   child = running
-                  const stdout = collectOutput(running.stdout)
-                  const stderr = collectOutput(running.stderr)
-                  steps.begin(`run db migration ${verb}`, () =>
-                    describeCliChild(f, running, [
-                      stdout.describe('stdout'),
-                      stderr.describe('stderr'),
-                    ]),
-                  )
-                  const [exit, out, err] = await Promise.all([
-                    running.exited,
-                    stdout.done,
-                    stderr.done,
-                  ])
+                  const output = () => ({
+                    out: readFileSync(written('stdout'), 'utf8'),
+                    err: readFileSync(written('stderr'), 'utf8'),
+                  })
+                  steps.begin(`run db migration ${verb}`, () => {
+                    const { out, err } = output()
+                    return describeCliChild(f, running, [`stdout: ${out}`, `stderr: ${err}`])
+                  })
+                  const exit = await running.exited
+                  const { out, err } = output()
                   child = undefined
                   expect({ exit, err }).toEqual({ exit: 0, err: '' })
                   expect(JSON.parse(out).phase).toBe(
