@@ -11,9 +11,14 @@
 //
 // 2026-10-26（RFC-395 II-b 的 CI 等价复跑）又撞到更长的一类：前一条用例经 HTTP 启动的任务，
 // 应用 dispose 后驱动还在读写约 3.4s，4 次尝试全被判死锁。尝试次数因此放宽，上下界见最后一条。
+//
+// 2026-12-30 又加一组：从模板库拷一个库，模板正被别的连接用着（55006）就等一等再拷，模板不在（3D000）就建一个空库。
+// 五份夹具各抄了一遍“先看 `code`、再看 `errno`”的读法，而 Bun.SQL 的 `code` 恒为通用值，两条从来没有走到过：一忙就直接红。
+// 现在都用产品的 `postgresqlSqlState`；下面用真的错误形状钉住。
 import { describe, expect, test } from 'bun:test'
 
 import {
+  createPostgresqlDatabaseFromTemplateWithFallback,
   HARNESS_TRUNCATE_ATTEMPTS,
   POSTGRESQL_DATABASE_RESET_TIMEOUT_MS,
   retryOnPostgresqlSerializationFailure,
@@ -129,5 +134,62 @@ describe('RFC-359 W8 —— 夹具 TRUNCATE 的序列化失败重试', () => {
     // 2026-10-26 实测残留驱动约 3.4s 后才被自己的写围栏终止；至少留一倍余量。
     expect(HARNESS_TRUNCATE_ATTEMPTS * deadlockTimeoutMs).toBeGreaterThanOrEqual(2 * 3_400)
     expect(worstCaseMs).toBeLessThan(POSTGRESQL_DATABASE_RESET_TIMEOUT_MS)
+  })
+})
+
+describe('从模板库拷一个库', () => {
+  /** 前几条建库语句依次失败，之后都成功；记下每一条语句。 */
+  function adminThatFails(...sqlStates: readonly string[]) {
+    const statements: string[] = []
+    return {
+      statements,
+      unsafe: async (statement: string): Promise<void> => {
+        statements.push(statement)
+        const sqlState = sqlStates[statements.length - 1]
+        if (sqlState !== undefined) throw postgresError(sqlState)
+      },
+      close: async (): Promise<void> => undefined,
+    }
+  }
+  const CLONE = 'create database "copy" template "base"'
+  const EMPTY = 'create database "copy"'
+
+  test('模板正被别的连接用着：等一等再拷', async () => {
+    const admin = adminThatFails('55006', '55006')
+    const waits: number[] = []
+    const outcome = await createPostgresqlDatabaseFromTemplateWithFallback(
+      admin,
+      'copy',
+      'base',
+      async (ms) => {
+        waits.push(ms)
+      },
+    )
+    expect(outcome).toBe('cloned')
+    expect(admin.statements).toEqual([CLONE, CLONE, CLONE])
+    expect(waits).toHaveLength(2)
+    expect(waits.every((ms) => ms > 0)).toBe(true)
+  })
+
+  test('模板不在，或者一直没有空下来：建一个空库', async () => {
+    const missing = adminThatFails('3D000')
+    expect(
+      await createPostgresqlDatabaseFromTemplateWithFallback(missing, 'copy', 'base', noSleep),
+    ).toBe('fallback')
+    expect(missing.statements).toEqual([CLONE, EMPTY])
+
+    const busy = adminThatFails(...Array.from({ length: 16 }, () => '55006'))
+    expect(
+      await createPostgresqlDatabaseFromTemplateWithFallback(busy, 'copy', 'base', noSleep),
+    ).toBe('fallback')
+    expect(busy.statements).toEqual([...Array.from({ length: 16 }, () => CLONE), EMPTY])
+  })
+
+  test('别的错一次都不重试，原样抛出', async () => {
+    const admin = adminThatFails('53300')
+    await expect(
+      createPostgresqlDatabaseFromTemplateWithFallback(admin, 'copy', 'base', noSleep),
+    ).rejects.toMatchObject({ errno: '53300' })
+    expect(admin.statements).toEqual([CLONE])
   })
 })

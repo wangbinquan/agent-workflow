@@ -27,7 +27,7 @@ import type { DatabaseConfig } from '@agent-workflow/shared'
 import { EPOCH2_META_TABLES } from '@/modules/system-operations/infrastructure/persistence/migrationMetaTables'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { isPostgresqlSerializationFailure } from '@/platform/persistence/postgresqlSerializationRetry'
-import type { EngineCapabilities } from '@/platform/persistence/capabilities'
+import { postgresqlSqlState, type EngineCapabilities } from '@/platform/persistence/capabilities'
 import {
   databaseSessionFor,
   type DatabaseSession,
@@ -1569,7 +1569,7 @@ async function ensurePostgresqlSlotTemplate(
         readySlotTemplates.add(slotTemplateName)
         return slotTemplateName
       } catch (error) {
-        const code = postgresqlErrorCode(error)
+        const code = postgresqlSqlState(error)
         if (code === '42P04') {
           readySlotTemplates.add(slotTemplateName)
           return slotTemplateName
@@ -1613,18 +1613,6 @@ async function ensurePostgresqlSlotTemplate(
   }
 }
 
-function postgresqlErrorCode(error: unknown): string | undefined {
-  if (!error || typeof error !== 'object') return undefined
-  const record = error as {
-    readonly code?: unknown
-    readonly errno?: unknown
-    readonly cause?: unknown
-  }
-  if (typeof record.code === 'string' && record.code.length > 0) return record.code
-  if (typeof record.errno === 'string' && record.errno.length > 0) return record.errno
-  return record.cause !== undefined ? postgresqlErrorCode(record.cause) : undefined
-}
-
 export async function createPostgresqlDatabaseFromTemplateWithFallback(
   admin: PostgresqlHarnessDropConnection,
   databaseName: string,
@@ -1636,7 +1624,7 @@ export async function createPostgresqlDatabaseFromTemplateWithFallback(
       await admin.unsafe(`create database "${databaseName}" template "${templateName}"`)
       return 'cloned'
     } catch (error) {
-      const code = postgresqlErrorCode(error)
+      const code = postgresqlSqlState(error)
       if (code === '3D000') {
         await admin.unsafe(`create database "${databaseName}"`)
         return 'fallback'

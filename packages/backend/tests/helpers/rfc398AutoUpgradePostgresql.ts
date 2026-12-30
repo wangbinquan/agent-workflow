@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
+import { postgresqlSqlState } from '@/platform/persistence/capabilities'
 import { loadFrozenEpoch1History } from '@/platform/persistence/migration/epoch1/bundle'
 import { executePostgresqlReferenceStatements } from '@/platform/persistence/postgresql/referenceStatements'
 import type { PostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
@@ -53,18 +54,6 @@ function nativeBootRows(): readonly NativeBootBlock[] {
   })
   cachedNativeBootRowsDigest = fixtureDigest(JSON.stringify(cachedNativeBootRows))
   return cachedNativeBootRows
-}
-
-function postgresqlErrorCode(error: unknown): string | undefined {
-  if (!error || typeof error !== 'object') return undefined
-  const record = error as {
-    readonly code?: unknown
-    readonly errno?: unknown
-    readonly cause?: unknown
-  }
-  if (typeof record.code === 'string' && record.code.length > 0) return record.code
-  if (typeof record.errno === 'string' && record.errno.length > 0) return record.errno
-  return record.cause !== undefined ? postgresqlErrorCode(record.cause) : undefined
 }
 
 async function waitForZeroBackends(admin: SQL, databaseName: string): Promise<void> {
@@ -214,7 +203,7 @@ async function cloneEpoch1SourceFromTemplate(
       pg.databases.add(database)
       return { database, url: pg.databaseUrl(database), sql: pg.connect(database) }
     } catch (error) {
-      const code = postgresqlErrorCode(error)
+      const code = postgresqlSqlState(error)
       if (code === '3D000') return null
       if (code === '55006' && attempt < TEMPLATE_BUSY_MAX_ATTEMPTS) {
         const delayMs =

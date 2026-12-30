@@ -4,6 +4,7 @@ import { Database } from 'bun:sqlite'
 import { createHash } from 'node:crypto'
 import { existsSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
+import { postgresqlSqlState } from '@/platform/persistence/capabilities'
 import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
 import type { PostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
 import { migrationPostgresqlRuntime } from '@/platform/persistence/migration/freeze/postgresqlDatabases'
@@ -372,18 +373,6 @@ const CLUSTER_TEMPLATE_BUSY_MAX_DELAY_MS = 600
 const CLUSTER_TEMPLATE_DRAIN_POLL_ATTEMPTS = 40
 const CLUSTER_TEMPLATE_DRAIN_POLL_DELAY_MS = 25
 
-function postgresqlErrorCode(error: unknown): string | undefined {
-  if (!error || typeof error !== 'object') return undefined
-  const record = error as {
-    readonly code?: unknown
-    readonly errno?: unknown
-    readonly cause?: unknown
-  }
-  if (typeof record.code === 'string' && record.code.length > 0) return record.code
-  if (typeof record.errno === 'string' && record.errno.length > 0) return record.errno
-  return record.cause !== undefined ? postgresqlErrorCode(record.cause) : undefined
-}
-
 function clusterTemplateIdentity(sourceUrl: string, key: string) {
   const parsedUrl = new URL(sourceUrl)
   const inputs = {
@@ -433,7 +422,7 @@ async function cloneDatabaseFromClusterTemplate(
         cloned = true
         break
       } catch (error) {
-        const code = postgresqlErrorCode(error)
+        const code = postgresqlSqlState(error)
         if (code === '3D000') return null
         if (code === '55006' && attempt < CLUSTER_TEMPLATE_BUSY_MAX_ATTEMPTS) {
           const delayMs =

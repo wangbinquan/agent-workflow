@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join } from 'node:path'
 import { persistenceSchema } from '@/bootstrap/persistenceSchema'
 import { EPOCH2_META_TABLES } from '@/modules/system-operations/infrastructure/persistence/migrationMetaTables'
+import { postgresqlSqlState } from '@/platform/persistence/capabilities'
 import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
 import {
   createPostgresqlDatabaseRuntime,
@@ -96,18 +97,6 @@ const V3_HEAD_TEMPLATE_BUSY_BASE_DELAY_MS = 50
 const V3_HEAD_TEMPLATE_BUSY_MAX_DELAY_MS = 600
 const V3_HEAD_TEMPLATE_DRAIN_POLL_ATTEMPTS = 40
 const V3_HEAD_TEMPLATE_DRAIN_POLL_DELAY_MS = 25
-
-function postgresqlErrorCode(error: unknown): string | undefined {
-  if (!error || typeof error !== 'object') return undefined
-  const record = error as {
-    readonly code?: unknown
-    readonly errno?: unknown
-    readonly cause?: unknown
-  }
-  if (typeof record.code === 'string' && record.code.length > 0) return record.code
-  if (typeof record.errno === 'string' && record.errno.length > 0) return record.errno
-  return record.cause !== undefined ? postgresqlErrorCode(record.cause) : undefined
-}
 
 export function resolveV3CatalogCacheFile(
   planDigest: string,
@@ -338,7 +327,7 @@ async function cloneV3HeadFromClusterTemplate(
         cloned = true
         break
       } catch (error) {
-        const code = postgresqlErrorCode(error)
+        const code = postgresqlSqlState(error)
         if (code === '3D000') return null
         if (code === '55006' && attempt < V3_HEAD_TEMPLATE_BUSY_MAX_ATTEMPTS) {
           const delayMs =

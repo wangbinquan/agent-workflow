@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { PostgresqlDatabaseConfigSchema } from '@agent-workflow/shared'
 import { resolveTestProviders } from './eachProvider'
+import { postgresqlSqlState } from '@/platform/persistence/capabilities'
 import { createPostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
 
 export const describeRfc398Postgresql = resolveTestProviders(process.env).includes('postgresql')
@@ -19,17 +20,6 @@ const TEMPLATE_CLONE_BUSY_MAX_ATTEMPTS = 16
 const TEMPLATE_CLONE_BUSY_BASE_DELAY_MS = 50
 const TEMPLATE_CLONE_BUSY_MAX_DELAY_MS = 600
 
-function pgSqlState(error: unknown): string | undefined {
-  if (!error || typeof error !== 'object') return undefined
-  const record = error as {
-    readonly code?: unknown
-    readonly errno?: unknown
-    readonly cause?: unknown
-  }
-  if (typeof record.code === 'string' && record.code.length > 0) return record.code
-  if (typeof record.errno === 'string' && record.errno.length > 0) return record.errno
-  return record.cause !== undefined ? pgSqlState(record.cause) : undefined
-}
 const COPY_REPLAY_BATCH = 200
 const COPY_HEADER = /^COPY (.+) FROM stdin;$/
 export type PlainDumpChunk =
@@ -154,7 +144,7 @@ export async function rfc398Postgresql() {
           databases.add(database)
           return { database, url: databaseUrl(database), sql: connect(database) }
         } catch (error) {
-          const code = pgSqlState(error)
+          const code = postgresqlSqlState(error)
           if (code === '3D000') return null
           if (code === '55006' && attempt < TEMPLATE_CLONE_BUSY_MAX_ATTEMPTS) {
             const delayMs =
