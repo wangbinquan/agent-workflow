@@ -14,7 +14,7 @@
 // RFC-740 F6 (design/RFC-740-closed-set-exhaustiveness-and-editor-fixes, section 8.3) adds the payload cases: what each
 // schedulable job stores, field by field, and that it follows the saved settings. The compiler already refuses a job
 // key without a payload row; these cases see what it cannot: a misspelled optional field, a wrong source setting, a
-// configuration captured once.
+// configuration captured once. RFC-746 adds how long the dependency environments of script nodes are kept to `worktreeGc`.
 import { expect, test } from 'bun:test'
 import { useScopedSpy } from './helpers/scopedSpy'
 import { mkdtempSync, writeFileSync } from 'node:fs'
@@ -338,6 +338,8 @@ const DISTINCT_SETTINGS: Partial<Config> = {
   backupProtectedKeepCount: 26,
   intentBuilderScratchRetentionHours: 27,
   tokenAuditRetentionDays: 28,
+  scriptEnvTtlDays: 29,
+  scriptDepsInstallTimeoutMs: 30_030,
 }
 
 const DISTINCT_SOURCES: MaintenancePayloadSources = {
@@ -358,6 +360,7 @@ const EXPECTED_PAYLOADS: Record<
   worktreeGc: {
     worktreeAutoGc: { enabled: true, olderThanDays: 11, onlyMerged: true },
     gitCloneTimeoutMs: 120_012,
+    scriptEnvironments: { ttlDays: 29, installTimeoutMs: 30_030 },
     activeTaskIds: ['task-b', 'task-a'],
   },
   webhookDeliveryGc: { bodyRetentionDays: 13, rowRetentionDays: 14 },
@@ -437,12 +440,36 @@ test('RFC-740: an optional setting nobody set leaves its field out or takes the 
     const worktreeGc = payloadOf(rows, 'worktreeGc')
     // `toEqual` treats a field that is `undefined` as absent; the stored row must not have the field at all.
     expect(Object.hasOwn(worktreeGc, 'gitCloneTimeoutMs')).toBe(false)
-    expect(worktreeGc).toEqual({ worktreeAutoGc: { enabled: false }, activeTaskIds: [] })
+    expect(worktreeGc).toEqual({
+      worktreeAutoGc: { enabled: false },
+      scriptEnvironments: { ttlDays: 30, installTimeoutMs: 600_000 },
+      activeTaskIds: [],
+    })
     expect(payloadOf(rows, 'intentScratchGc')).toEqual({ retentionHours: 24 })
     expect(payloadOf(rows, 'tokenAuditGc')).toEqual({ retentionDays: 90 })
   } finally {
     await harness.service.stop()
     resetLoggerForTest()
+  }
+})
+
+test('RFC-746: a configuration that keeps script environments longer than the page allows, or for ever, still gets its cleanup', async () => {
+  // Written by hand into the file, 10000 has always been read. Refused in the payload, it would stop the whole cleanup of
+  // workspaces, not only this step.
+  for (const scriptEnvTtlDays of [10_000, 0]) {
+    const failures = captureAdmissionFailures()
+    const harness = await startHarness({ settings: { scriptEnvTtlDays } })
+    try {
+      harness.service.runSoon('worktreeGc')
+      const rows = await admitted(() => immediateAdmissions(harness), 1, failures)
+      expect(payloadOf(rows, 'worktreeGc').scriptEnvironments).toEqual({
+        ttlDays: scriptEnvTtlDays,
+        installTimeoutMs: 600_000,
+      })
+    } finally {
+      await harness.service.stop()
+      resetLoggerForTest()
+    }
   }
 })
 

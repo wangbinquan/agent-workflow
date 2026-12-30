@@ -21,9 +21,11 @@ import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { objectFixture } from './helpers/rfc370Objects'
 import { existsSync, mkdirSync } from 'node:fs'
-import { readTaskFixtures, taskFixture, workflowFixture } from './helpers/model'
+import { nodeRunFixture, readTaskFixtures, taskFixture, workflowFixture } from './helpers/model'
 import { runMaintenanceJob } from '@/platform/background/maintenanceJobRunner'
 import { readMaintenanceRun } from './helpers/maintenanceRuns'
+import { scriptRunParametersJson } from '@/modules/task-execution/domain/scriptRunParameters'
+import { DEFAULT_LIMITS, scriptEnvironmentHome } from './helpers/scriptEnvironments'
 
 type MaintenanceWorkerGraph = Awaited<ReturnType<typeof composeMaintenanceWorkerGraph>>
 
@@ -159,6 +161,8 @@ describeEachProvider('RFC-389 neutral maintenance Worker graph', (harness) => {
         'integration',
         'intent',
         'pluginGenerationGc',
+        // RFC-746: the last phase of `worktreeGc`.
+        'scriptEnvironments',
         'system',
         'taskArchive',
         'taskRecovery',
@@ -238,6 +242,97 @@ describeEachProvider('RFC-389 neutral maintenance Worker graph', (harness) => {
       })
     })
   })
+  // RFC-746: the job goes on after its five workspace phases and cleans up the environments of script nodes, below the
+  // worker's own home and by the runs in its own database. The switch for deleting workspaces is off here: it is not theirs.
+  test('worktreeGc reaches the script environments as its last phase, with the workspace cleanup switched off', async () => {
+    await fixture(harness, async ({ compose, db, request }) => {
+      const { appHome } = request
+      const home = scriptEnvironmentHome(appHome)
+      const unused = await home.use(['unused==1.0'])
+      const used = await home.use(['used==1.0'])
+      for (const { hash } of [unused, used]) home.setLastUsed(hash, 0)
+      const workflowId = '01JR746SE0000000000000000W'
+      const taskId = '01JR746SE0000000000000000T'
+      await workflowFixture(db, { id: workflowId, name: 'rfc746 worker graph', definition: '{}' })
+      await taskFixture(db, {
+        id: taskId,
+        workflowId,
+        workflowSnapshot: '{}',
+        repoPath: appHome,
+        worktreePath: appHome,
+        baseBranch: 'main',
+        branch: 'agent-workflow/rfc746',
+        status: 'running',
+        inputs: '{}',
+        startedAt: 1,
+      })
+      await nodeRunFixture(db, {
+        id: '01JR746SE0000000000000000R',
+        taskId,
+        nodeId: 'script',
+        status: 'running',
+        runtimeParamsJson: scriptRunParametersJson({
+          interpreter: home.interpreter,
+          interpreterVersion: 'Python 3.12.0',
+          depsHash: used.hash,
+        }),
+      })
+      const { handlers } = await compose()
+      const phases: unknown[] = []
+      const counters: unknown[] = []
+      let cursor: unknown
+      do {
+        const result = await runMaintenanceJob({
+          handlers,
+          appHome,
+          job: 'worktreeGc',
+          payload: { worktreeAutoGc: { enabled: false }, scriptEnvironments: DEFAULT_LIMITS },
+          ...(cursor === undefined ? {} : { cursor }),
+        })
+        counters.push(result.counters)
+        cursor = result.continuation?.cursor
+        phases.push((cursor as { phase: string } | undefined)?.phase)
+      } while (cursor !== undefined)
+      const nothing = { scanned: 0, removed: 0, skipped: 0 }
+      expect(phases).toEqual([
+        'iso',
+        'scratch',
+        'orphan',
+        'partial',
+        'script-environments',
+        'script-environments',
+        undefined,
+      ])
+      expect(counters).toEqual([
+        ...Array.from({ length: 5 }, () => nothing),
+        { scriptEnvironmentsRemoved: 1 },
+        { scriptEnvironmentsRemoved: 0 },
+      ])
+      expect(home.entries()).toEqual([used.hash])
+      expect(home.isWhole(used)).toBe(true)
+    })
+  })
+
+  test('worktreeGc leaves the script environments of its own disk alone when the deployment says it keeps none', async () => {
+    await fixture(harness, async ({ compose, request }) => {
+      const { appHome } = request
+      const home = scriptEnvironmentHome(appHome)
+      const { hash } = await home.use(['pkg==1.0'])
+      home.setLastUsed(hash, 0)
+      const { handlers } = await compose({ scriptEnvironments: { list: async () => [] } })
+      expect(
+        await runMaintenanceJob({
+          handlers,
+          appHome,
+          job: 'worktreeGc',
+          payload: { worktreeAutoGc: { enabled: true }, scriptEnvironments: DEFAULT_LIMITS },
+          cursor: { version: 1, phase: 'script-environments' },
+        }),
+      ).toEqual({ counters: { scriptEnvironmentsRemoved: 0 }, delta: { kind: 'none' } })
+      expect(home.entries()).toEqual([hash])
+    })
+  })
+
   test('selected archive, retention and storage commands retain their provider receipts', async () => {
     await fixture(harness, async ({ compose, request }) => {
       const graph = await compose()

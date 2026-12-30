@@ -1,5 +1,6 @@
 // RFC-399 B1: lock pre-move counters, deltas and continuation semantics for the job
 // handlers not dispatched by rfc338-maintenance-slices; invoke the real bootstrap handler table.
+// RFC-746 gave `worktreeGc` a sixth phase, so the fifth is no longer the last one: it continues now.
 import { expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -30,6 +31,7 @@ function owners(): MaintenanceOwnerCommands {
   return {
     workspace: { runGcPhase: unexpected },
     taskWorkspace: { runGcPhase: unexpected, recover: unexpected },
+    scriptEnvironments: { runSlice: unexpected },
     developmentAutomation: { sweepExpiredUploads: unexpected, sweepRetention: unexpected },
     digitalEmployee: { sweepExpiredInputUploads: unexpected },
     atomicApply: { converge: unexpected },
@@ -70,10 +72,11 @@ function run(
 }
 const none = { kind: 'none' } as const
 
-test('worktreeGc preserves five phase order, counters, cursor version and 25 ms continuation', async () => {
+test('worktreeGc preserves the order of its five workspace phases, counters, cursor version and 25 ms continuation', async () => {
   const commands = owners()
   const calls: unknown[] = []
   const phases = ['worktree', 'iso', 'scratch', 'orphan', 'partial'] as const
+  const next = [...phases.slice(1), 'script-environments'] as const
   // RFC-724: the worktree / iso phases run Task Execution's reclamation, the other three Source Control's phases.
   const owner: unknown[] = []
   commands.taskWorkspace.runGcPhase = async (input) => {
@@ -104,9 +107,7 @@ test('worktreeGc preserves five phase order, counters, cursor version and 25 ms 
     expect(result).toEqual({
       counters: { scanned: 7, removed: 2, skipped: 5 },
       delta: none,
-      ...(i === 4
-        ? {}
-        : { continuation: { cursor: { version: 1, phase: phases[i + 1] }, resumeAfterMs: 25 } }),
+      continuation: { cursor: { version: 1, phase: next[i] }, resumeAfterMs: 25 },
     })
     cursor = result.continuation?.cursor
   }
@@ -126,6 +127,72 @@ test('worktreeGc preserves five phase order, counters, cursor version and 25 ms 
     'source-control',
     'source-control',
   ])
+})
+
+const SCRIPT_ENVIRONMENTS = { version: 1, phase: 'script-environments' } as const
+
+test('worktreeGc deletes no script environments when the job does not say how long they are kept', async () => {
+  // Such a job was queued before this phase existed. Taking the default of 30 days for it would delete the environments of
+  // an operator who had set more before the upgrade. The command of `owners()` throws when it is called.
+  expect(
+    await run(owners(), 'worktreeGc', { worktreeAutoGc: { enabled: true } }, SCRIPT_ENVIRONMENTS),
+  ).toEqual({ counters: { scriptEnvironmentsRemoved: 0 }, delta: none })
+})
+
+test('worktreeGc goes on deleting script environments in slices until one finds nothing', async () => {
+  const commands = owners()
+  const found = [10, 3, 0]
+  const limits: unknown[] = []
+  commands.scriptEnvironments.runSlice = async (input) => {
+    limits.push(input)
+    return { removed: found.shift()! }
+  }
+  const before = Date.now()
+  const results: MaintenanceJobExecutionResult[] = []
+  let cursor: unknown = SCRIPT_ENVIRONMENTS
+  while (cursor !== undefined) {
+    const result = await run(
+      commands,
+      'worktreeGc',
+      {
+        worktreeAutoGc: { enabled: true },
+        scriptEnvironments: { ttlDays: 30, installTimeoutMs: 600_000 },
+      },
+      cursor,
+    )
+    results.push(result)
+    cursor = result.continuation?.cursor
+  }
+  const continuation = { cursor: SCRIPT_ENVIRONMENTS, resumeAfterMs: 25 }
+  expect(results).toEqual([
+    { counters: { scriptEnvironmentsRemoved: 10 }, delta: none, continuation },
+    { counters: { scriptEnvironmentsRemoved: 3 }, delta: none, continuation },
+    { counters: { scriptEnvironmentsRemoved: 0 }, delta: none },
+  ])
+  expect(limits).toEqual(
+    results.map(() => ({ ttlDays: 30, installTimeoutMs: 600_000, now: expect.any(Number) })),
+  )
+  for (const { now } of limits as { now: number }[]) expect(now).toBeGreaterThanOrEqual(before)
+})
+
+test('worktreeGc cleans script environments with the automatic worktree cleanup off, and takes more days than the page allows', async () => {
+  const commands = owners()
+  const days: number[] = []
+  commands.scriptEnvironments.runSlice = async ({ ttlDays }) => {
+    days.push(ttlDays)
+    return { removed: 0 }
+  }
+  for (const ttlDays of [0, 10_000]) {
+    const payload = {
+      worktreeAutoGc: { enabled: false },
+      scriptEnvironments: { ttlDays, installTimeoutMs: 600_000 },
+    }
+    expect(await run(commands, 'worktreeGc', payload, SCRIPT_ENVIRONMENTS)).toEqual({
+      counters: { scriptEnvironmentsRemoved: 0 },
+      delta: none,
+    })
+  }
+  expect(days).toEqual([0, 10_000])
 })
 
 test('workspaceRecovery keeps active IDs, time and every recovery counter', async () => {

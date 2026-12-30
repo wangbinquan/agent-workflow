@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { createLocalRuntimeContent } from './contentRuntime'
 import type { StandaloneMaintenanceWorkerEffects } from './maintenanceWorkerEffects'
 import { composeRepositoryWorkspacePorts } from './repositoryWorkspacePorts'
+import { createFileScriptEnvironments } from '@/modules/task-execution/composition/scriptEnvironmentGc'
 import { createFileTaskArchiveContent } from '@/modules/task-execution/composition/taskArchiveMaintenance'
 import { composeLocalResourcePackageArtifactRecovery } from '@/modules/resource-catalog/composition/resourcePackageMaintenance'
 import { createPluginGenerationFilesystemGcPort } from '@/modules/resource-catalog/composition/pluginGenerationGc'
@@ -55,6 +56,7 @@ export const standaloneMaintenanceWorkerEffects: StandaloneMaintenanceWorkerEffe
     },
     pluginGenerationGc: ({ appHome }) =>
       createPluginGenerationFilesystemGcPort(join(appHome, 'plugins')),
+    scriptEnvironments: ({ appHome }) => createFileScriptEnvironments(appHome),
     intentScratch: ({ appHome }) => composeLocalIntentScratch({ appHome }),
     // RFC-595: the artifact content takes Resource Catalog's skill artifact compensation from here, not from inside
     // Intent's composition.

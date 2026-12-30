@@ -94,7 +94,8 @@ describe('Settings numeric bounds parity', () => {
     // 蒸馏——同样是成本旋钮，同样必须在界面上可调。
     // RFC-746 C1：38 → 43，每次运行给代理多少记忆，五个范围各一个数。它在配置里存了很久没有人读，
     // 接上之后直接决定代理看到哪些记忆。
-    expect(Object.keys(SETTINGS_NUMERIC_BOUNDS)).toHaveLength(43)
+    // RFC-746 C2：43 → 44，脚本依赖环境保留几天。它同样存了很久没有人读，接上之后会删目录。
+    expect(Object.keys(SETTINGS_NUMERIC_BOUNDS)).toHaveLength(44)
     for (const path of Object.keys(SETTINGS_NUMERIC_BOUNDS) as SettingsNumericPath[]) {
       const matches = SETTINGS_SOURCE.match(
         new RegExp(`setting="${path.replaceAll('.', '\\.')}"`, 'g'),

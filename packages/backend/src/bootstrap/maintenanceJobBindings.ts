@@ -36,6 +36,8 @@ export interface MaintenanceOwnerCommands {
   readonly workspace: WorkspaceMaintenanceCommand
   /** RFC-724: Task Execution's workspace reclamation — the worktree / iso phases and `workspaceRecovery`. */
   readonly taskWorkspace: TaskExecutionMaintenanceCommands['taskWorkspace']
+  /** RFC-746: the last phase of `worktreeGc`. */
+  readonly scriptEnvironments: TaskExecutionMaintenanceCommands['scriptEnvironments']
   readonly developmentAutomation: DevelopmentAutomationMaintenanceCommands
   readonly digitalEmployee: DigitalEmployeeMaintenanceCommands
   readonly atomicApply: {
@@ -75,6 +77,7 @@ export function composeMaintenanceJobBindings(
         taskArchive: commands.taskArchive,
         taskWorkspace: commands.taskWorkspace,
         sourceControlWorkspace: commands.workspace,
+        scriptEnvironments: commands.scriptEnvironments,
       },
       { runLifecycleInvariants, runStuckTaskDetector },
     ),

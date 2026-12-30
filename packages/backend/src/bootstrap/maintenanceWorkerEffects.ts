@@ -1,6 +1,9 @@
 // RFC-399 B2: business effect families are selected at the Worker composition root.
 import type { ContentStore as ImportedContentStore } from '@/platform/content/contentStore'
-import type { TaskArchiveContentBinding } from '@/modules/task-execution/public/types'
+import type {
+  ScriptEnvironmentFiles,
+  TaskArchiveContentBinding,
+} from '@/modules/task-execution/public/types'
 import type { IntentArtifactContentPort, IntentScratchStore } from '@/modules/intent/public/types'
 import type { WorkspaceMaintenanceEffects } from '@/modules/source-control/public/types'
 import type { PostgresqlDatabaseClientOptions } from '@/platform/persistence/postgresqlDatabaseClient'
@@ -39,6 +42,7 @@ export interface MaintenanceWorkerEffectsSelections {
   readonly resourcePackageRecovery?: ResourcePackageApplyArtifactRecoveryPort
   readonly resourcePackageRecoveryContent?: ResourcePackageRecoveryEffectsFactory
   readonly pluginGenerationGc?: PluginGenerationFilesystemGcPort
+  readonly scriptEnvironments?: ScriptEnvironmentFiles
   readonly intentArtifactContent?: IntentArtifactContentPort
   readonly intentScratch?: IntentScratchStore
   readonly workspaceMaintenance?: WorkspaceMaintenanceEffects
@@ -51,6 +55,7 @@ export type StandaloneMaintenanceWorkerFamily =
   | 'resourcePackageRecovery'
   | 'workspaceMaintenance'
   | 'pluginGenerationGc'
+  | 'scriptEnvironments'
   | 'intentScratch'
   | 'intentArtifactContent'
 
@@ -148,6 +153,7 @@ const selectEffects = createMaintenanceWorkerEffectsSelector<MaintenanceWorkerEf
       'acquire',
     ),
     pluginGenerationGc: effectMethods('hasCandidates', 'collect'),
+    scriptEnvironments: effectMethods('list'),
   },
   // The recovery itself, or the file effects it is built from: a worker gets one of them.
   notTogether: [['resourcePackageRecovery', 'resourcePackageRecoveryContent']],

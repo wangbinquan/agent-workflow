@@ -5838,6 +5838,8 @@ export interface Resources {
     eventStreamRetentionDaysHint: string
     webhookTriggerFiresRetentionDays: string
     webhookTriggerFiresRetentionDaysHint: string
+    scriptEnvTtlDays: string
+    scriptEnvTtlDaysHint: string
     taskArchiveEnabled: string
     taskIdleTimeoutEnabled: string
     taskIdleTimeoutIdleHours: string
@@ -13754,6 +13756,9 @@ export const zhCN: Resources = {
     webhookTriggerFiresRetentionDays: 'Webhook 触发记录保留(天)',
     webhookTriggerFiresRetentionDaysHint:
       '超期的触发记录会被删除;其启动的任务仍未终态时该行始终保留(supersede 依赖它)。0 = 不清理。',
+    scriptEnvTtlDays: '脚本依赖环境保留（天）',
+    scriptEnvTtlDaysHint:
+      '脚本节点装好的依赖环境，超过这么多天没有运行用到就删除；下次用到会重新安装，需要连得上包源。0 = 不删除。',
     taskArchiveEnabled: '启用终态任务自动归档',
     taskArchiveRetentionDays: '归档保留期(天)',
     taskArchiveRetentionDaysHint:

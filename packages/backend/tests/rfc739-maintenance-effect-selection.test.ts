@@ -197,6 +197,7 @@ describe('the families of the daemon', () => {
       'acquire',
     ),
     pluginGenerationGc: methods('hasCandidates', 'collect'),
+    scriptEnvironments: methods('list'),
   }
   const REPORTED: Readonly<Record<string, string>> = {
     'workspaceMaintenance.preparation': 'workspaceMaintenance-preparation',

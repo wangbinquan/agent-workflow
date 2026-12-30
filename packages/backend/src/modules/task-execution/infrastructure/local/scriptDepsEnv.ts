@@ -9,16 +9,26 @@
 // deterministic artifact settings (`--only-binary=:all:` / `--ignore-scripts`)
 // and run as ordinary managed child processes.
 
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
 import {
   normalizeScriptDependencies,
   serializeScriptDepsEnvKeyV1,
   type ScriptLanguage,
 } from '@agent-workflow/shared'
+import { ulid } from 'ulid'
 import type { Logger } from '@/platform/logging/logger'
 import { runManagedProcess } from '@/platform/execution/local/managedProcess'
 import { sha256Hex } from '@/platform/contracts/hash'
+import { ScriptDepsInstallError } from '../../application/ports/taskScriptRunFamily'
+import { expiredDirectoryName, installationDirectoryName } from '../../domain/scriptEnvironments'
+import {
+  readScriptDepsManifest,
+  scriptEnvsRoot,
+  writeScriptDepsManifest,
+  type ScriptDepsManifest,
+} from './scriptDepsManifest'
 
 export interface ScriptDepsEnv {
   /** Content hash identifying this environment; recorded on the node_run. */
@@ -29,43 +39,61 @@ export interface ScriptDepsEnv {
   rootDir: string
 }
 
-interface DepsManifest {
-  language: ScriptLanguage
-  interpreterPath: string
-  interpreterVersion: string
-  specs: string[]
-  createdAt: number
-  lastUsedAt: number
-  /** Resolved artifacts, for audit (design-gate P1). */
-  resolved?: string[]
-}
-
-export function scriptEnvsRoot(appHome: string): string {
-  return join(appHome, 'script-envs')
-}
-
 function envDirFor(appHome: string, language: ScriptLanguage, hash: string): string {
   return join(scriptEnvsRoot(appHome), language, hash)
 }
 
-function manifestPath(rootDir: string): string {
-  return join(rootDir, 'manifest.json')
+/**
+ * Records that the environment is used now. False when its directory is gone: the cleanup took it away after it was
+ * found. A record that cannot be written (a full or read-only disk) leaves an environment that still works.
+ */
+function recordUse(rootDir: string, found: ScriptDepsManifest): boolean {
+  try {
+    writeScriptDepsManifest(rootDir, { ...found, lastUsedAt: Date.now() })
+  } catch {
+    // The directory decides.
+  }
+  return existsSync(rootDir)
 }
 
-function readManifest(rootDir: string): DepsManifest | null {
+function moved(from: string, to: string): boolean {
   try {
-    const raw = readFileSync(manifestPath(rootDir), 'utf8')
-    const parsed = JSON.parse(raw) as DepsManifest
-    return Array.isArray(parsed.specs) ? parsed : null
+    renameSync(from, to)
+    return true
   } catch {
-    return null
+    return false
+  }
+}
+
+/** Deletes what nobody uses any more. What cannot be deleted keeps its name, by which the cleanup finds it. */
+async function discard(directory: string): Promise<void> {
+  await rm(directory, { recursive: true, force: true }).catch(() => undefined)
+}
+
+/** Puts a finished installation in its place. */
+async function publish(buildDir: string, rootDir: string): Promise<void> {
+  if (moved(buildDir, rootDir)) return
+  // A directory without a readable record can serve no run and would stand in the way of every later installation: it
+  // makes room for this one.
+  if (readScriptDepsManifest(rootDir) === null) {
+    const broken = join(dirname(rootDir), expiredDirectoryName(basename(rootDir), ulid()))
+    moved(rootDir, broken)
+    const published = moved(buildDir, rootDir)
+    await discard(broken)
+    if (published) return
+  }
+  // Lost the race to another builder (or another daemon). Their directory
+  // is equivalent by construction — same hash, same inputs — so drop ours.
+  await discard(buildDir)
+  if (readScriptDepsManifest(rootDir) === null) {
+    throw new ScriptDepsInstallError('dependency environment publish failed', rootDir)
   }
 }
 
 /**
  * In-process build lock keyed by hash. Two nodes starting the same cold
  * environment concurrently must produce ONE directory, not race each other's
- * partial installs (AC-21). The atomic rename below is the cross-process
+ * partial installs (AC-21). The atomic rename in `publish` is the cross-process
  * backstop; this map keeps the common single-daemon case from doing the work
  * twice.
  *
@@ -92,8 +120,6 @@ export interface EnsureDepsInput {
   onLine?: (stream: 'stdout' | 'stderr', line: string) => Promise<void> | void
   log?: Logger
 }
-
-import { ScriptDepsInstallError } from '../../application/ports/taskScriptRunFamily'
 
 /**
  * Return the prepared environment for `specs`, building it if absent.
@@ -122,26 +148,17 @@ export async function ensureScriptDepsEnv(
   // an empty search path, so `language: 'node'` + dependencies never worked.
   const libDir = join(rootDir, input.language === 'node' ? 'node_modules' : 'lib')
 
-  const existing = readManifest(rootDir)
-  if (existing !== null) {
-    // Touch so the collector can distinguish "still in use" from "abandoned".
-    try {
-      writeFileSync(
-        manifestPath(rootDir),
-        JSON.stringify({ ...existing, lastUsedAt: Date.now() }, null, 2),
-        'utf8',
-      )
-    } catch {
-      // A read-only or full disk must not fail an otherwise-usable cache hit.
-    }
-    return { hash, libDir, rootDir }
-  }
+  const existing = readScriptDepsManifest(rootDir)
+  if (existing !== null && recordUse(rootDir, existing)) return { hash, libDir, rootDir }
 
   const pending = inFlight.get(hash)
   if (pending !== undefined) return pending
 
   const build = (async (): Promise<ScriptDepsEnv> => {
-    const buildDir = `${rootDir}.build-${process.pid}-${Date.now()}`
+    const buildDir = join(
+      dirname(rootDir),
+      installationDirectoryName(hash, process.pid, Date.now()),
+    )
     const buildLib = join(buildDir, 'lib')
     mkdirSync(buildLib, { recursive: true })
 
@@ -203,7 +220,7 @@ export async function ensureScriptDepsEnv(
       throw new ScriptDepsInstallError(`dependency install failed${hint}`, tail)
     }
 
-    const manifest: DepsManifest = {
+    writeScriptDepsManifest(buildDir, {
       language: input.language,
       interpreterPath: input.interpreterPath,
       interpreterVersion: input.interpreterVersion,
@@ -211,20 +228,8 @@ export async function ensureScriptDepsEnv(
       createdAt: Date.now(),
       lastUsedAt: Date.now(),
       resolved: specs,
-    }
-    writeFileSync(manifestPath(buildDir), JSON.stringify(manifest, null, 2), 'utf8')
-
-    mkdirSync(join(scriptEnvsRoot(input.appHome), input.language), { recursive: true })
-    try {
-      renameSync(buildDir, rootDir)
-    } catch {
-      // Lost the race to another builder (or another daemon). Their directory
-      // is equivalent by construction — same hash, same inputs — so drop ours.
-      rmSync(buildDir, { recursive: true, force: true })
-      if (!existsSync(manifestPath(rootDir))) {
-        throw new ScriptDepsInstallError('dependency environment publish failed', rootDir)
-      }
-    }
+    })
+    await publish(buildDir, rootDir)
     return { hash, libDir, rootDir }
   })()
 

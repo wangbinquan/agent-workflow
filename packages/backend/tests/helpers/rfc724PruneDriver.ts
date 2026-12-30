@@ -47,6 +47,7 @@ function owners(
       recovery: { recover: unexpected },
     },
     pluginGenerationGc: { command: { run: unexpected }, executionFence: unexpected },
+    scriptEnvironments: { runSlice: unexpected },
     integration: { gcWebhookDeliveries: unexpected },
     taskRecovery: new Proxy({} as TaskRecoveryOperations, { get: () => unexpected }),
     taskArchive: {

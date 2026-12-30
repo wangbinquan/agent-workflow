@@ -6,6 +6,7 @@ import type {
   TaskLifecycleAlertProjection,
   TaskLifecycleAlertReconciliation,
 } from './ports/taskRecoveryOperations'
+import type { ScriptEnvironmentGcCommand } from './ports/scriptEnvironments'
 import type { TaskArchiveMaintenanceCommand } from './ports/taskArchiveMaintenanceCommand'
 import type { TaskWorkspacePruneCommand } from './ports/taskWorkspacePrune'
 import type { WorkspaceMaintenanceCommand } from '@/modules/source-control/public/commands'
@@ -14,7 +15,10 @@ import type {
   MaintenanceJobHandlers,
 } from '@/platform/contracts/maintenanceJob'
 import type { MaintenanceWorkerDelta } from '@/platform/background/maintenanceProtocol'
-import { parseMaintenanceJobPayload } from '@/platform/background/maintenanceJobPayload'
+import {
+  parseMaintenanceJobPayload,
+  type MaintenanceJobPayload,
+} from '@/platform/background/maintenanceJobPayload'
 
 // These consumer-owned function contracts describe only the inputs and projection
 // used by maintenance. Bootstrap supplies the existing runners unchanged.
@@ -49,8 +53,16 @@ const NONE: MaintenanceWorkerDelta = { kind: 'none' }
 
 // RFC-724 (RFC-294 W5 step one): the `worktreeGc` / `workspaceRecovery` bodies moved verbatim from source-control
 // `application/maintenanceJobs.ts` with the reclamation protocol. Cursor, phase order, counters and continuation are
-// unchanged; the worktree and iso phases run this module's command, the other three Source Control's.
-const WORKTREE_GC_PHASES = ['worktree', 'iso', 'scratch', 'orphan', 'partial'] as const
+// unchanged; the worktree and iso phases run this module's command, the next three Source Control's. RFC-746: the last one
+// deletes the dependency environments of script nodes, and is the only phase that may need several slices.
+const WORKTREE_GC_PHASES = [
+  'worktree',
+  'iso',
+  'scratch',
+  'orphan',
+  'partial',
+  'script-environments',
+] as const
 type WorktreeGcPhase = (typeof WORKTREE_GC_PHASES)[number]
 
 function worktreeGcPhase(value: unknown): WorktreeGcPhase {
@@ -69,6 +81,27 @@ function worktreeGcPhase(value: unknown): WorktreeGcPhase {
 function nextWorktreeGcPhase(phase: WorktreeGcPhase): WorktreeGcPhase | null {
   const index = WORKTREE_GC_PHASES.indexOf(phase)
   return WORKTREE_GC_PHASES[index + 1] ?? null
+}
+
+async function runScriptEnvironmentsPhase(
+  command: ScriptEnvironmentGcCommand,
+  limits: MaintenanceJobPayload<'worktreeGc'>['scriptEnvironments'],
+): Promise<MaintenanceJobExecutionResult> {
+  // A job queued before this phase existed does not say how long environments are kept, so it deletes none.
+  const removed =
+    limits === undefined ? 0 : (await command.runSlice({ ...limits, now: Date.now() })).removed
+  return {
+    counters: { scriptEnvironmentsRemoved: removed },
+    delta: NONE,
+    ...(removed === 0
+      ? {}
+      : {
+          continuation: {
+            cursor: { version: 1, phase: 'script-environments' satisfies WorktreeGcPhase },
+            resumeAfterMs: 25,
+          },
+        }),
+  }
 }
 
 export async function runLifecycleInvariantsMaintenanceJob(input: {
@@ -159,6 +192,7 @@ export function createTaskExecutionMaintenanceJobHandlers(
     readonly taskWorkspace: TaskWorkspacePruneCommand
     /** RFC-724: Source Control's scratch / orphan / partial phases. */
     readonly sourceControlWorkspace: WorkspaceMaintenanceCommand
+    readonly scriptEnvironments: ScriptEnvironmentGcCommand
   },
   runners: {
     readonly runLifecycleInvariants: TaskLifecycleInvariantsRunner
@@ -172,6 +206,8 @@ export function createTaskExecutionMaintenanceJobHandlers(
     async worktreeGc(input) {
       const payload = parseMaintenanceJobPayload('worktreeGc', input.payload)
       const phase = worktreeGcPhase(input.cursor)
+      if (phase === 'script-environments')
+        return runScriptEnvironmentsPhase(commands.scriptEnvironments, payload.scriptEnvironments)
       const request = {
         activeTaskIds: payload.activeTaskIds,
         worktreeAutoGc: payload.worktreeAutoGc,

@@ -16,6 +16,7 @@ import {
   resolveScriptInterpreter,
   type ResolvedInterpreter,
 } from '@/platform/execution/local/scriptInterpreter'
+import { scriptRunParametersJson } from '../../domain/scriptRunParameters'
 import { runScriptProcess, type ScriptRunRequest } from './scriptRun'
 import { ensureScriptDepsEnv, type ScriptDepsBuilds, type ScriptDepsEnv } from './scriptDepsEnv'
 import {
@@ -215,12 +216,10 @@ export function createLocalTaskScriptRunFamily(
     runtimeParameters(input) {
       const target = interpreter(input.interpreter)
       const depsEnv = dependencies(input.dependencies)
-      return JSON.stringify({
-        script: {
-          interpreter: target.path,
-          interpreterVersion: target.version,
-          depsHash: depsEnv?.hash ?? null,
-        },
+      return scriptRunParametersJson({
+        interpreter: target.path,
+        interpreterVersion: target.version,
+        depsHash: depsEnv?.hash ?? null,
       })
     },
     async recordUnownedStart(input) {

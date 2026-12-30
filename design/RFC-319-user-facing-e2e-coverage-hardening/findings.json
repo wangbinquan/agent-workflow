@@ -1,7 +1,7 @@
 {
   "generatedAt": "2026-08-24",
   "note": "逐条依据/证据/补测建议见同目录 findings.md；本文件只是它的机器索引",
-  "total": 844,
+  "total": 845,
   "rows": [
     {
       "id": "AGENT-01",
@@ -3818,6 +3818,15 @@
       "gapKind": "no-e2e-but-unit",
       "risk": "P2",
       "verdict": "confirmed-gap"
+    },
+    {
+      "id": "OPS-X11",
+      "domain": "运维面：CLI、守护进程、备份恢复、磁盘与健康",
+      "title": "脚本节点装好的依赖环境：超过设置的天数没有运行用到就删除，未结束的运行正用着的留下",
+      "coverage": "browser-e2e",
+      "gapKind": "covered",
+      "risk": "P2",
+      "verdict": "confirmed-covered"
     },
     {
       "id": "OPS-X2",

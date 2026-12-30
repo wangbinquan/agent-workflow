@@ -20,8 +20,9 @@
 // · script dependency builds: one profile handed to two applications installs one hash once (the families of both
 //   applications join one in-flight build); two profiles composed separately install separately;
 // · the instances themselves (no database): two queues share nothing and one keeps HEAD's FIFO and first-issued
-//   ordering; two build tables share nothing and one keeps HEAD's join, cache hit, install failure, lost-publish and
-//   failed-publish semantics (no test covered the last two before RFC-711).
+//   ordering; two build tables share nothing and one keeps HEAD's join, cache hit, install failure and lost-publish
+//   semantics (no test covered the last one before RFC-711). RFC-746 changed what follows when the target already exists
+//   without a record: until then the publish was refused, that time and every time after it; now the new one takes its place.
 // The wiring guard is `rfc711-task-execution-runtime-instance-boundary.test.ts` (sources only, in the read-only pool).
 import { afterAll, describe, expect, test } from 'bun:test'
 import {
@@ -29,12 +30,13 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { and, eq, sql } from 'drizzle-orm'
 import type { Hono } from 'hono'
 import { ulid } from 'ulid'
@@ -707,7 +709,7 @@ describe('RFC-711 — the instances themselves (no database)', () => {
     expect(order.slice(-2)).toEqual(['missing', 'after-failure'])
   })
 
-  test('two build tables share nothing; one joins, hits the cache, refuses, loses and fails a publish as HEAD did', async () => {
+  test('two build tables share nothing; one joins, hits the cache, refuses and loses a publish as HEAD did, and replaces a target without a record', async () => {
     const home = newHome('unit')
     const input = (interpreterPath: string, specs = ['pkg==1.0']) => ({
       appHome: home,
@@ -785,7 +787,7 @@ describe('RFC-711 — the instances themselves (no database)', () => {
     const lost = await ensureScriptDepsEnv(createScriptDepsBuilds(), input(racer, ['race==1.0']))
     expect(lost).not.toBeNull()
     expect(existsSync(join(lost!.rootDir, 'manifest.json'))).toBe(true)
-    // Failed publish: the target exists without a manifest — the build is dropped and the publish refused.
+    // The target exists without a manifest: it makes room for ours, and nothing of it is left.
     const broken = join(raceDir, 'python-broken')
     writeFileSync(
       broken,
@@ -800,11 +802,14 @@ describe('RFC-711 — the instances themselves (no database)', () => {
       ].join('\n'),
     )
     chmodSync(broken, 0o755)
-    const failed = await ensureScriptDepsEnv(
+    const repaired = await ensureScriptDepsEnv(
       createScriptDepsBuilds(),
       input(broken, ['broken==1.0']),
-    ).catch((error: unknown) => error)
-    expect(failed).toBeInstanceOf(ScriptDepsInstallError)
-    expect((failed as ScriptDepsInstallError).message).toBe('dependency environment publish failed')
+    )
+    expect(repaired).not.toBeNull()
+    expect(readdirSync(repaired!.rootDir).sort()).toEqual(['lib', 'manifest.json'])
+    expect(readdirSync(repaired!.libDir)).toEqual(['pkg.py'])
+    const inPlace = readdirSync(dirname(repaired!.rootDir))
+    expect(inPlace.filter((name) => name.startsWith(repaired!.hash))).toEqual([repaired!.hash])
   })
 })

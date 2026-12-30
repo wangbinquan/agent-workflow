@@ -488,6 +488,7 @@ test('RFC-319 CFG-27：GC 三组旋钮整体落库——嵌套对象不被拆散
     worktreeAutoGc: { enabled: false },
     eventsArchiveThresholds: { perNodeRunRows: 50_000, globalRows: 1_000_000 },
     eventStreamRetentionDays: 30,
+    scriptEnvTtlDays: 30,
   })
   const before = await readConfig()
 
@@ -500,6 +501,9 @@ test('RFC-319 CFG-27：GC 三组旋钮整体落库——嵌套对象不被拆散
   const perNodeRun = page.getByRole('spinbutton', { name: /per-node-run rows/ })
   const globalRows = page.getByRole('spinbutton', { name: /Events archive — global rows/ })
   const streamRetention = page.getByRole('spinbutton', { name: /Event stream retention \(days\)/ })
+  const scriptEnvironments = page.getByRole('spinbutton', {
+    name: /Script environment retention \(days\)/,
+  })
   await expect(autoGc).toBeVisible({ timeout: 30_000 })
 
   await autoGc.check()
@@ -508,6 +512,7 @@ test('RFC-319 CFG-27：GC 三组旋钮整体落库——嵌套对象不被拆散
   await perNodeRun.fill('12000')
   await globalRows.fill('120000')
   await streamRetention.fill('7')
+  await scriptEnvironments.fill('0')
 
   await saveButton(page).click()
   await expect(receipt(page)).toBeVisible({ timeout: 20_000 })
@@ -532,6 +537,8 @@ test('RFC-319 CFG-27：GC 三组旋钮整体落库——嵌套对象不被拆散
   expect(thresholds['globalBytes']).toBe(thresholdsBefore['globalBytes'])
 
   expect(after['eventStreamRetentionDays']).toBe(7)
+  // RFC-746: 0 is "never delete", not "nothing entered".
+  expect(after['scriptEnvTtlDays']).toBe(0)
 
   // ③ 真正落盘（守护进程下次启动读的就是它）。
   const disk = readDiskConfig()
@@ -540,6 +547,7 @@ test('RFC-319 CFG-27：GC 三组旋钮整体落库——嵌套对象不被拆散
     '只写进了内存没落盘 ⇒ 重启后自动回收又变回关闭，用户毫不知情',
   ).toEqual({ enabled: true, olderThanDays: 5, onlyMerged: true })
   expect(disk['eventStreamRetentionDays']).toBe(7)
+  expect(disk['scriptEnvTtlDays']).toBe(0)
 
   // ④ 一次保存只写本分区自己的键（settings-drafts.ts 的最小写入白名单）。
   //    不成立 ⇒ 我在 GC 分区点一次保存，别人刚在 Limits / Git 分区改的值被我
@@ -547,9 +555,14 @@ test('RFC-319 CFG-27：GC 三组旋钮整体落库——嵌套对象不被拆散
   expect(
     changedTopLevelKeys(before, after),
     '保存 GC 分区顺手改动了别的分区的键 ⇒ 一次保存会静默回滚同事刚做的改动',
-  ).toEqual(['eventStreamRetentionDays', 'eventsArchiveThresholds', 'worktreeAutoGc'])
+  ).toEqual([
+    'eventStreamRetentionDays',
+    'eventsArchiveThresholds',
+    'scriptEnvTtlDays',
+    'worktreeAutoGc',
+  ])
 
-  // ⑤ 重新加载后六个控件都回显新值——用户下次进来看到的就是生效值。
+  // ⑤ 重新加载后七个控件都回显新值——用户下次进来看到的就是生效值。
   await page.reload()
   await expect(page.getByRole('checkbox', { name: /Auto-GC merged worktrees/ })).toBeChecked({
     timeout: 30_000,
@@ -564,6 +577,9 @@ test('RFC-319 CFG-27：GC 三组旋钮整体落库——嵌套对象不被拆散
     page.getByRole('spinbutton', { name: /Event stream retention \(days\)/ }),
     '重载后回显的不是刚存下的值 ⇒ 用户会以为没存上，于是再存一遍',
   ).toHaveValue('7')
+  await expect(
+    page.getByRole('spinbutton', { name: /Script environment retention \(days\)/ }),
+  ).toHaveValue('0')
 })
 
 // --------------------------------------------------------------------------

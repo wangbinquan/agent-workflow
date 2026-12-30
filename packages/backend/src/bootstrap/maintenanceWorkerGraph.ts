@@ -65,6 +65,7 @@ import { composeWorkspaceMaintenanceCommand } from '@/modules/source-control/com
 import { createUnavailableWorkspaceGitOperations } from '@/modules/source-control/composition'
 import { createMaintenanceRunStore } from '@/modules/system-operations/composition/maintenanceRunStore'
 import { createMaintenanceExecutionFence } from '@/modules/task-execution/composition/maintenanceExecutionFence'
+import { composeScriptEnvironmentGcCommand } from '@/modules/task-execution/composition/scriptEnvironmentGc'
 import { composeEventsArchiveStore } from './eventsArchiveStore'
 import { composeRetentionSweepPhases } from './retentionSweepPhases'
 import { checkpointSqliteWal } from '@/platform/persistence/sqlite/systemMaintenanceOperations'
@@ -124,6 +125,7 @@ function selectWorkerEffects(input: {
       standalone.resourcePackageRecovery(scope, selected?.resourcePackageRecoveryContent),
     workspaceMaintenance: selected?.workspaceMaintenance ?? standalone.workspaceMaintenance(scope),
     pluginGenerationGc: selected?.pluginGenerationGc ?? standalone.pluginGenerationGc(scope),
+    scriptEnvironments: selected?.scriptEnvironments ?? standalone.scriptEnvironments(scope),
     intentScratch: selected?.intentScratch ?? standalone.intentScratch(scope),
     intentArtifactContent:
       selected?.intentArtifactContent ?? standalone.intentArtifactContent(scope),
@@ -395,6 +397,7 @@ export const composeMaintenanceWorkerGraph = async (
   const ownerCommands = Object.freeze({
     workspace: workspaceMaintenanceCommand,
     taskWorkspace: taskWorkspacePruneCommand,
+    scriptEnvironments: composeScriptEnvironmentGcCommand(client, effects.scriptEnvironments),
     developmentAutomation: developmentAutomationMaintenance,
     digitalEmployee: digitalEmployeeMaintenance,
     intent: intentMaintenanceCommands,

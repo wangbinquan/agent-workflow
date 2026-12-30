@@ -1405,6 +1405,19 @@ export function GcTab({ config }: TabProps) {
               onChange={(v) => setState({ ...state, webhookTriggerFiresRetentionDays: v ?? 90 })}
             />
           </Field>
+          {/* A hosted script's packages live in its task's volume and go with the task. */}
+          {!isGatewayIdentity() && (
+            <Field
+              label={t('settingsForm.scriptEnvTtlDays')}
+              hint={t('settingsForm.scriptEnvTtlDaysHint')}
+            >
+              <SettingsNumberInput
+                setting="scriptEnvTtlDays"
+                value={state.scriptEnvTtlDays}
+                onChange={(v) => setState({ ...state, scriptEnvTtlDays: v ?? 30 })}
+              />
+            </Field>
+          )}
         </div>
       </SettingsCard>
       <SettingsCard

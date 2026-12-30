@@ -443,6 +443,10 @@ const MAINTENANCE_PAYLOAD_BUILDERS: MaintenancePayloadBuilders = {
     ...(config.gitCloneTimeoutMs === undefined
       ? {}
       : { gitCloneTimeoutMs: config.gitCloneTimeoutMs }),
+    scriptEnvironments: {
+      ttlDays: config.scriptEnvTtlDays,
+      installTimeoutMs: config.scriptDepsInstallTimeoutMs,
+    },
     activeTaskIds: [...(await sources.activeTaskIds())],
   }),
   webhookDeliveryGc: ({ config }) => ({

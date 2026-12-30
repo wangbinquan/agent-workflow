@@ -2471,6 +2471,26 @@
               },
               "delta": {
                 "kind": "none"
+              },
+              "continuation": {
+                "cursor": {
+                  "version": 1,
+                  "phase": "script-environments"
+                },
+                "resumeAfterMs": 25
+              }
+            }
+          }
+        },
+        {
+          "label": "worktreeGc script-environments",
+          "result": {
+            "ok": {
+              "counters": {
+                "scriptEnvironmentsRemoved": 0
+              },
+              "delta": {
+                "kind": "none"
               }
             }
           }
@@ -2710,6 +2730,26 @@
                 "scanned": 3,
                 "removed": 1,
                 "skipped": 2
+              },
+              "delta": {
+                "kind": "none"
+              },
+              "continuation": {
+                "cursor": {
+                  "version": 1,
+                  "phase": "script-environments"
+                },
+                "resumeAfterMs": 25
+              }
+            }
+          }
+        },
+        {
+          "label": "worktreeGc script-environments",
+          "result": {
+            "ok": {
+              "counters": {
+                "scriptEnvironmentsRemoved": 0
               },
               "delta": {
                 "kind": "none"

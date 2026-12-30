@@ -79,7 +79,8 @@ const BUILDS_FACTORY = 'createScriptDepsBuilds'
 const PORT_FACTORY = 'createTaskDriverLifecyclePort'
 const CORPUS_TIMEOUT = 60_000
 
-/** Each state file's exports after RFC-711 (HEAD's module-level exports are not among them). */
+/** Each state file's exports after RFC-711 (HEAD's module-level exports are not among them). `scriptEnvsRoot` left
+ *  `scriptDepsEnv.ts` with RFC-746: the cleanup reads the same directories, and both find them in `scriptDepsManifest.ts`. */
 const EXPORTS: ReadonlyMap<string, readonly string[]> = new Map([
   [QUEUE, ['TaskReviewMutationQueueInstance', QUEUE_FACTORY]],
   [
@@ -88,14 +89,7 @@ const EXPORTS: ReadonlyMap<string, readonly string[]> = new Map([
   ],
   [
     BUILDS,
-    [
-      'EnsureDepsInput',
-      'ScriptDepsBuilds',
-      'ScriptDepsEnv',
-      BUILDS_FACTORY,
-      'ensureScriptDepsEnv',
-      'scriptEnvsRoot',
-    ],
+    ['EnsureDepsInput', 'ScriptDepsBuilds', 'ScriptDepsEnv', BUILDS_FACTORY, 'ensureScriptDepsEnv'],
   ],
 ])
 /** HEAD's module-level names: each is now declared only inside its owner (file, function). */

@@ -19,6 +19,7 @@ import type {
   TaskScriptResult,
 } from '../../application/ports/taskScriptRunFamily'
 import { classifyScriptOutcome } from '../../domain/scriptOutcome'
+import { scriptRunParametersJson } from '../../domain/scriptRunParameters'
 import type { ResolvedInterpreter } from '@/platform/execution/local/scriptInterpreter'
 import type { ScriptRunOutcome } from '../local/scriptRun'
 import type { ScriptDepsEnv } from '../local/scriptDepsEnv'
@@ -381,12 +382,10 @@ export function createHostedTaskScriptRunFamily(input: {
     },
     runtimeParameters(request) {
       const target = interpreter(request.interpreter)
-      return JSON.stringify({
-        script: {
-          interpreter: target.path,
-          interpreterVersion: target.version,
-          depsHash: dependencies(request.dependencies)?.hash ?? null,
-        },
+      return scriptRunParametersJson({
+        interpreter: target.path,
+        interpreterVersion: target.version,
+        depsHash: dependencies(request.dependencies)?.hash ?? null,
       })
     },
     async recordUnownedStart(request) {

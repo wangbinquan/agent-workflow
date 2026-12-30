@@ -267,8 +267,8 @@ export const ConfigSchema = z.object({
     .int()
     .positive()
     .default(10 * 60 * 1000),
-  /** Prepared dependency environments unused for this long are collected. */
-  scriptEnvTtlDays: z.number().int().positive().default(30),
+  /** Prepared dependency environments that no run has used for this many days are deleted; 0 deletes none. */
+  scriptEnvTtlDays: z.number().int().nonnegative().default(30),
 
   // --- RFC-108 task auto-check & recovery (all default-safe; auto-execution OFF) ---
   /** T18: auto-resume daemon-restart-interrupted tasks at boot. Default OFF. */
@@ -961,6 +961,7 @@ export const ConfigPatchSchema = sparsePatch(ConfigSchema)
       .optional(),
     backupProtectedKeepCount: boundedSettingsInteger('backupProtectedKeepCount').optional(),
     eventStreamRetentionDays: boundedSettingsInteger('eventStreamRetentionDays').optional(),
+    scriptEnvTtlDays: boundedSettingsInteger('scriptEnvTtlDays').optional(),
     webhookTriggerFiresRetentionDays: boundedSettingsInteger(
       'webhookTriggerFiresRetentionDays',
     ).optional(),

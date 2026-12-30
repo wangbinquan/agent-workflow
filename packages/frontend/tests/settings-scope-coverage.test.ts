@@ -62,13 +62,15 @@ describe('settings tabs only touch keys their scope may write', () => {
     }
   })
 
-  test('the GC scope carries every RFC-311 knob that deletes data', () => {
-    // 这四个键各自对应一个「会删东西」的旋钮,值丢了 = 用户以为配了、其实没配。
+  test('the GC scope carries every knob that deletes data', () => {
+    // 这几个键各自对应一个「会删东西」的旋钮,值丢了 = 用户以为配了、其实没配。
+    // 前四个来自 RFC-311；scriptEnvTtlDays 从 RFC-746 起会删脚本节点的依赖环境。
     for (const key of [
       'backupProtectedKeepCount',
       'eventStreamRetentionDays',
       'webhookTriggerFiresRetentionDays',
       'taskArchive',
+      'scriptEnvTtlDays',
     ]) {
       expect(SETTINGS_CONFIG_SCOPE_KEYS.gc as readonly string[]).toContain(key)
     }

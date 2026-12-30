@@ -14,6 +14,7 @@ const MaintenanceWorkerEffectsDescriptorSchema = z
           'taskArchive',
           'resourcePackageRecovery',
           'pluginGenerationGc',
+          'scriptEnvironments',
           'resourcePackageRecoveryContent',
           'intentArtifactContent',
           'intentScratch',

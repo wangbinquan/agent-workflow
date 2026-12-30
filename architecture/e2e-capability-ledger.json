@@ -6667,6 +6667,20 @@
       ]
     },
     {
+      "id": "OPS-X11",
+      "domain": "运维面：CLI、守护进程、备份恢复、磁盘与健康",
+      "title": "脚本节点装好的依赖环境：超过设置的天数没有运行用到就删除，未结束的运行正用着的留下",
+      "risk": "P2",
+      "tier": "nightly",
+      "status": "covered",
+      "evidence": [
+        {
+          "file": "e2e/rfc319-maintenance-tickers.spec.ts",
+          "test": "RFC-746 OPS-X11: the first maintenance after a start deletes the script environments nobody has used for longer than the setting, and keeps those a run still uses @nightly"
+        }
+      ]
+    },
+    {
       "id": "OPS-X2",
       "domain": "运维面：CLI、守护进程、备份恢复、磁盘与健康",
       "title": "卡住任务横幅（StuckTaskBanner）+ 诊断规则渲染 / 健康任务不打扰",

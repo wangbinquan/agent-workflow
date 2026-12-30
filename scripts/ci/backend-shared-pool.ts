@@ -1479,7 +1479,7 @@ export const SQLITE_INMEMORY_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc683-clarify-answer-chain-application-boundary.test.ts',
 ] as const)
 
-/** AST-verified SQLite / dual-engine application batch pool (1483 files). */
+/** AST-verified SQLite / dual-engine application batch pool (1485 files). */
 export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/admin-only-gate.test.ts',
   'packages/backend/tests/agent-depends-on-cascade-guard.test.ts',
@@ -2828,6 +2828,8 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc746-nul-text-entrances.test.ts',
   'packages/backend/tests/rfc746-old-nul-descriptions.test.ts',
   'packages/backend/tests/rfc746-plugin-upgrade-and-reinstall.test.ts',
+  'packages/backend/tests/rfc746-script-environments-in-use.test.ts',
+  'packages/backend/tests/rfc746-script-environments.test.ts',
   'packages/backend/tests/rfc746-skill-file-imports.test.ts',
   'packages/backend/tests/rfc746-skill-file-names.test.ts',
   'packages/backend/tests/routes-clarify.test.ts',
@@ -3016,7 +3018,7 @@ export const SQLITE_APP_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc690-ci-zero-loss-consolidation.test.ts',
 ] as const)
 
-/** AST-verified zero-PG subset of SQLITE_INMEMORY ∪ SQLITE_APP (639 files). */
+/** AST-verified zero-PG subset of SQLITE_INMEMORY ∪ SQLITE_APP (640 files). */
 export const PURE_SQLITE_UNIT_BATCH_FILES = Object.freeze([
   'packages/backend/tests/api-contract-coverage.test.ts',
   'packages/backend/tests/api-contract.test.ts',
@@ -3615,6 +3617,7 @@ export const PURE_SQLITE_UNIT_BATCH_FILES = Object.freeze([
   'packages/backend/tests/rfc739-workspace-helper.test.ts',
   'packages/backend/tests/rfc743-endpoint-contract-types.test.ts',
   'packages/backend/tests/rfc743-endpoint-route.test.ts',
+  'packages/backend/tests/rfc746-script-environments.test.ts',
   'packages/backend/tests/runner-plugin-load-failed.test.ts',
   'packages/backend/tests/runner-resume-session-flag.test.ts',
   'packages/backend/tests/runner-stream-bounds.test.ts',

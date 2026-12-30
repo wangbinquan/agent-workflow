@@ -73,6 +73,7 @@ const unusedOwnerCommands = (db: DbClient, appHome = '/provider-owned/applicatio
     command: { run: async () => ({ removedGenerationPaths: [] }) },
     executionFence: async () => 'clear' as const,
   },
+  scriptEnvironments: { runSlice: async () => ({ removed: 0 }) },
   integration: composeIntegrationMaintenanceCommands(createWebhookDeliveryPersistence(db)),
   taskRecovery: createTaskExecutionPersistence(db, {
     terminalWorkspacePrune: neverPruneTerminalWorkspaces,

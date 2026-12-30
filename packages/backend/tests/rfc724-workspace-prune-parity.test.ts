@@ -13,6 +13,10 @@
 // P4 (upgrade in flight): the `P4 stop` cases leave a claim in each state with HEAD's code; the rows they left are
 // stored verbatim in the fixture (`inflight`). The `P4 continue` cases insert those HEAD-written rows and let the current
 // code's recovery and finalization complete them.
+//
+// RFC-746 gave `worktreeGc` a sixth phase after the recorded five: the partial step now continues, and the step added at
+// the end deletes nothing, because the job of this scenario — like every job queued before RFC-746 — does not say how long
+// script environments are kept.
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -945,9 +949,9 @@ describeEachProvider('RFC-724 workspace-prune parity transcript', (h) => {
     )
   })
 
-  // ── Jobs: the five-phase cursor and the recovery job through the bootstrap table ──
+  // ── Jobs: the six-phase cursor and the recovery job through the bootstrap table ──
 
-  test('jobs: worktreeGc five phases with cursor, workspaceRecovery counters', async () => {
+  test('jobs: worktreeGc six phases with cursor, workspaceRecovery counters', async () => {
     const state = script({
       present: new Set(['/w/1']),
       iso: [id(2)],
@@ -975,7 +979,14 @@ describeEachProvider('RFC-724 workspace-prune parity transcript', (h) => {
       async (c, step) => {
         const driver = c.driver()
         let cursor: unknown
-        for (const phase of ['worktree', 'iso', 'scratch', 'orphan', 'partial']) {
+        for (const phase of [
+          'worktree',
+          'iso',
+          'scratch',
+          'orphan',
+          'partial',
+          'script-environments',
+        ]) {
           await step(`worktreeGc ${phase}`, async () => {
             const result = await driver.runJob(
               'worktreeGc',

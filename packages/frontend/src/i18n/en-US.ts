@@ -7365,6 +7365,9 @@ export const enUS: Resources = {
     webhookTriggerFiresRetentionDays: 'Webhook trigger fires retention (days)',
     webhookTriggerFiresRetentionDaysHint:
       'Expired fire rows are deleted; a row whose launched task is still non-terminal is always kept (supersede depends on it). 0 disables.',
+    scriptEnvTtlDays: 'Script environment retention (days)',
+    scriptEnvTtlDaysHint:
+      'Package environments of script nodes that no run has used for this long are deleted. The next run installs them again and needs the package source for that. 0 = never delete.',
     taskArchiveEnabled: 'Archive settled tasks automatically',
     taskArchiveRetentionDays: 'Archive retention (days)',
     taskArchiveRetentionDaysHint:

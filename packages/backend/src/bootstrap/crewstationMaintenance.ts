@@ -67,6 +67,7 @@ const HOSTED_FAMILIES = {
   taskArchive: true,
   resourcePackageRecovery: true,
   pluginGenerationGc: true,
+  scriptEnvironments: true,
   intentArtifactContent: true,
   intentScratch: true,
   workspaceMaintenance: true,
@@ -196,6 +197,8 @@ export const createCrewStationMaintenanceEffects: MaintenanceWorkerEffectsFactor
       ...resources.maintenance,
       databaseWrites,
       eventsArchive,
+      // None: a hosted script installs its packages in its task's volume, and they go with the task.
+      scriptEnvironments: { list: async () => [] },
       workspaceMaintenance: {
         filesystem: (isMaterializingTask) => ({
           ...workspaceEffects.workspaceMaintenanceFilesystem,

@@ -13,6 +13,14 @@ export const MAINTENANCE_JOB_PAYLOAD_SCHEMAS = {
     .object({
       worktreeAutoGc: WorktreeGcSchema,
       gitCloneTimeoutMs: z.number().int().positive().optional(),
+      // No upper limit on the days: the configuration has none either, and a value refused here would stop the whole job.
+      scriptEnvironments: z
+        .object({
+          ttlDays: z.number().int().nonnegative(),
+          installTimeoutMs: z.number().int().positive(),
+        })
+        .strict()
+        .optional(),
       activeTaskIds: ActiveTaskIdsSchema,
     })
     .strict(),

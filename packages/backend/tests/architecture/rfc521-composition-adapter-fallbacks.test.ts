@@ -73,6 +73,7 @@ const REGISTERED: Readonly<Record<string, readonly Entry[]>> = {
     ['standalone.intentScratch', 'option'],
     ['standalone.pluginGenerationGc', 'option'],
     ['standalone.resourcePackageRecovery', 'option'],
+    ['standalone.scriptEnvironments', 'option'],
     ['standalone.taskArchive', 'option'],
     ['standalone.workspaceMaintenance', 'option'],
   ],

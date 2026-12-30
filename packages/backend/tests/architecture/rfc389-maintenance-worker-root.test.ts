@@ -47,6 +47,8 @@ const FACTORIES = [
   'composeWorkspaceMaintenanceCommand',
   // RFC-724: the task workspace reclamation (worktree / iso phases, recovery) and the anchor query the three phases take.
   'composeTaskWorkspacePruneCommand',
+  // RFC-746: the last phase of `worktreeGc`.
+  'composeScriptEnvironmentGcCommand',
   'composeWorkspaceAnchorQueries',
   'createTokenCallAudit',
   'composePluginGenerationGcCommand',

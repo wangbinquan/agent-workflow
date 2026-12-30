@@ -1,12 +1,13 @@
 import { liveSqlitePath } from './storage'
 // RFC-319/RFC-338 —— 后台维护节奏的用户面验收
-// （EVENT-28 / EVENT-X4 / OPS-X9 / OPS-X3 / OPS-X5）。
+// （EVENT-28 / EVENT-X4 / OPS-X9 / OPS-X11 / OPS-X3 / OPS-X5）。
 //
 // RFC-338 把 DB/FS 重维护迁到独立 Worker。hourly 模式仍保留既有错峰周期，但 daemon
 // 重启后会在 30s 退让窗口结束时，把停机期间错过的 slot 合并成一次 durable catch-up。
 // 因而投递 GC / 保留清扫的端到端判据现在是：ready 后先保持明确静默窗口，随后两项都
 // 经 Worker 补跑，并继续保护 in-flight 投递与未终态宿主。具体相位、slot 去重、missed
 // slot 合并由 maintenanceSchedule 的单元门锁定，本文件锁真实数据效果。
+// OPS-X11（RFC-746）走同一次补跑，看的是磁盘：脚本节点装好的依赖环境到期删除。
 //
 // 两个自愈闭环（autoKill / autoRepair）仍是各自的 5 分钟进程内周期，没有 boot 首拍，
 // 所以后半文件继续先证明 T0+5min 前没有动作，再证明到点后的真实修复结果。
@@ -56,8 +57,13 @@ import { liveSqlitePath } from './storage'
 //   * e2e/crash-recovery.spec.ts 只借用它起「真子进程」的姿势（slow stub + 真任务），
 //     断言的对象（心跳停滞自动杀）与它的 SIGKILL 恢复语义无交集。
 
-import { taskFixtureSql, readNodeRunFixturesSql, fixtureSqlParameter } from './fixtures/model'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  taskFixtureSql,
+  nodeRunFixtureSql,
+  readNodeRunFixturesSql,
+  fixtureSqlParameter,
+} from './fixtures/model'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -426,6 +432,100 @@ test('RFC-319 EVENT-28/EVENT-X4/OPS-X9: boot catch-up 合并补跑投递与保�
     await deliverySnapshot(daemon),
     '保留期清扫跑完之后投递行的状态变了 ⇒ 两个 sweep 的作用域串了',
   ).toBe(DELIVERIES_AFTER_GC)
+})
+
+// ===========================================================================
+// OPS-X11 (RFC-746): the packages installed for script nodes
+// ===========================================================================
+
+const SCRIPT_TASK_ID = '01RFC746SCRIPTTASK000000'
+const SCRIPT_RUN_ID = '01RFC746SCRIPTRUN0000000'
+
+const ENVIRONMENT_UNUSED = 'a'.repeat(64)
+const ENVIRONMENT_IN_USE = 'b'.repeat(64)
+const ENVIRONMENT_RECENT = 'c'.repeat(64)
+const ENVIRONMENT_NO_RECORD = 'd'.repeat(64)
+const ENVIRONMENT_LEFTOVER = `${'e'.repeat(64)}.expired-01RFC746LEFTOVER`
+
+function environmentsRoot(daemon: DaemonHandle): string {
+  return join(daemon.home, 'script-envs', 'python')
+}
+
+/** One installed environment as an earlier run left it; without a time it has lost its record. */
+function seedEnvironment(daemon: DaemonHandle, name: string, lastUsedAt: number | null): void {
+  const root = join(environmentsRoot(daemon), name)
+  mkdirSync(join(root, 'lib', 'pkg'), { recursive: true })
+  writeFileSync(join(root, 'lib', 'pkg', '__init__.py'), 'VALUE = 1\n', 'utf-8')
+  if (lastUsedAt === null) return
+  writeFileSync(
+    join(root, 'manifest.json'),
+    JSON.stringify({
+      language: 'python',
+      interpreterPath: '/usr/bin/python3',
+      interpreterVersion: 'Python 3.12.0',
+      specs: ['pkg==1.0'],
+      createdAt: lastUsedAt,
+      lastUsedAt,
+      resolved: ['pkg==1.0'],
+    }),
+    'utf-8',
+  )
+}
+
+test('RFC-746 OPS-X11: the first maintenance after a start deletes the script environments nobody has used for longer than the setting, and keeps those a run still uses @nightly', async () => {
+  test.setTimeout(300_000)
+
+  // The workspace cleanup is off, as it is by default: this step does not depend on it.
+  const daemon = await launch({
+    configOverrides: {
+      scriptEnvTtlDays: 30,
+      worktreeAutoGc: { enabled: false },
+      periodicOrphanReconcileMs: 0,
+    },
+  })
+  const now = Date.now()
+
+  // A script that has been running for weeks: its environment was last used when it started.
+  runSqlite(
+    databasePath(daemon),
+    [
+      liveTaskInsert(SCRIPT_TASK_ID, now),
+      nodeRunFixtureSql({
+        id: SCRIPT_RUN_ID,
+        taskId: SCRIPT_TASK_ID,
+        nodeId: 'script_1',
+        status: 'running',
+        startedAt: now - 40 * DAY_MS,
+        runtimeParamsJson: JSON.stringify({
+          script: {
+            interpreter: '/usr/bin/python3',
+            interpreterVersion: 'Python 3.12.0',
+            depsHash: ENVIRONMENT_IN_USE,
+          },
+        }),
+      }),
+    ].join('\n'),
+  )
+  expect(
+    nodeRunStatus(daemon, SCRIPT_RUN_ID),
+    'the run that uses an environment is not there',
+  ).toBe('running')
+
+  seedEnvironment(daemon, ENVIRONMENT_UNUSED, now - 40 * DAY_MS)
+  seedEnvironment(daemon, ENVIRONMENT_IN_USE, now - 40 * DAY_MS)
+  seedEnvironment(daemon, ENVIRONMENT_RECENT, now - 20 * DAY_MS)
+  seedEnvironment(daemon, ENVIRONMENT_NO_RECORD, null)
+  seedEnvironment(daemon, ENVIRONMENT_LEFTOVER, now - 40 * DAY_MS)
+
+  // The leftover of an interrupted deletion goes last. Once it is gone, all others have been decided.
+  await expect
+    .poll(() => readdirSync(environmentsRoot(daemon)).sort(), {
+      timeout: 180_000,
+      intervals: [1_000],
+      message:
+        'expected exactly the environment in use, the one used 20 days ago and the one that changed today to be left',
+    })
+    .toEqual([ENVIRONMENT_IN_USE, ENVIRONMENT_RECENT, ENVIRONMENT_NO_RECORD])
 })
 
 // ===========================================================================

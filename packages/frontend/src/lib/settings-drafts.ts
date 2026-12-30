@@ -21,6 +21,7 @@ import {
   type ConfigReadReceipt,
   type ConfigWriteReceipt,
 } from '@/lib/config-receipts'
+import { isGatewayIdentity } from '@/stores/deployment'
 
 /** Stable leaf -> scope ids. System Agents' Agent-row draft is a separate owner. */
 export const SETTINGS_CONFIG_SCOPE_IDS = {
@@ -110,6 +111,7 @@ export const SETTINGS_CONFIG_SCOPE_KEYS = {
     'backupProtectedKeepCount',
     'eventStreamRetentionDays',
     'webhookTriggerFiresRetentionDays',
+    'scriptEnvTtlDays',
     'taskArchive',
     // RFC-350：不活跃超时收割。同样是「界面能改、不登记就静默丢掉」的键。
     'taskIdleTimeout',
@@ -132,6 +134,10 @@ export const SETTINGS_CONFIG_SCOPE_KEYS = {
   appearance: ['theme', 'language'],
   rendering: ['plantumlEndpoint', 'plantumlAuthHeader'],
 } as const satisfies Record<keyof typeof SETTINGS_CONFIG_SCOPE_IDS, readonly (keyof ConfigPatch)[]>
+
+/** No box for these on a hosted page. A tab checks all its values together before it saves: one that is out of range and
+ *  that nobody can see would keep the rest of the tab from being saved. */
+const NOT_ON_HOSTED_PAGES: ReadonlySet<keyof ConfigPatch> = new Set(['scriptEnvTtlDays'])
 
 export type SettingsConfigSection = keyof typeof SETTINGS_CONFIG_SCOPE_IDS
 export type SettingsConfigScopeId = (typeof SETTINGS_CONFIG_SCOPE_IDS)[SettingsConfigSection]
@@ -233,7 +239,8 @@ export function projectSettingsConfigScope(
 export function settingsConfigScopeKeys(
   scope: SettingsConfigScopeId,
 ): readonly (keyof ConfigPatch)[] {
-  return SETTINGS_CONFIG_SCOPE_KEYS[SECTION_BY_SCOPE[scope]]
+  const keys: readonly (keyof ConfigPatch)[] = SETTINGS_CONFIG_SCOPE_KEYS[SECTION_BY_SCOPE[scope]]
+  return isGatewayIdentity() ? keys.filter((key) => !NOT_ON_HOSTED_PAGES.has(key)) : keys
 }
 
 export function createSettingsDraftRegistry(
