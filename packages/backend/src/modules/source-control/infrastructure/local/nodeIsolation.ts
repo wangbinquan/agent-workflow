@@ -21,6 +21,7 @@ import type {
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { setGitRef } from './gitRefs'
 import { isoWorktreePathFor } from './isolationReferences'
 
 export { isoKeyOf } from './isolationReferences'
@@ -689,11 +690,7 @@ async function mergeSubmodulesIntoTheirs(
     // `discardNodeIso` turns canonical's gitlink into `bad object` — the
     // superproject's own `git status` (hence every later snapshot) dies with
     // it. Failing the merge-back keeps the node refs (and the iso) alive.
-    const anchored = await runGit(pool, [
-      'update-ref',
-      worktreeRefName(handleTaskIdOf(r), subPath),
-      mergedSha,
-    ])
+    const anchored = await setGitRef(pool, [worktreeRefName(handleTaskIdOf(r), subPath), mergedSha])
     if (anchored.exitCode !== 0) {
       throw new Error(
         `submodule worktree anchor failed for '${subPath}' at ${mergedSha}: ` +
@@ -776,7 +773,7 @@ async function anchorNewPathsAtDiscard(
       keep.add(subPath)
       continue
     }
-    const anchored = await runGit(pool, ['update-ref', wtRef, sha, expectedOld], {
+    const anchored = await setGitRef(pool, [wtRef, sha, expectedOld], {
       timeoutMs: ISO_DISCARD_GIT_TIMEOUT_MS,
     })
     if (anchored.exitCode !== 0) {
@@ -1008,7 +1005,7 @@ async function publishSubmoduleHeads(handle: NativeIsoHandle, r: NativeIsoRepo):
       // failed create with the ref already present just means a sibling got
       // here first — our sha stays reachable via the node ref until merged.
       const wtRef = worktreeRefName(handle.taskId, s.path)
-      const wt = await runGit(pool, ['update-ref', wtRef, sha, ''])
+      const wt = await setGitRef(pool, [wtRef, sha, ''])
       if (wt.exitCode !== 0) {
         const existing = await runGit(pool, ['rev-parse', '--verify', '--quiet', wtRef])
         if (existing.exitCode !== 0) fail(s.path, 'anchor', wt.stderr.trim())

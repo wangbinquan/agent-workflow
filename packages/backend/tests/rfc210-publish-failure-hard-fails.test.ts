@@ -268,7 +268,7 @@ describe('RFC-210 — submodule publish failures fail the snapshot', () => {
       ),
       'utf8',
     )
-    expect(iso).toContain("['update-ref', wtRef, sha, expectedOld]")
+    expect(iso).toContain('setGitRef(pool, [wtRef, sha, expectedOld]')
     // Round 6 (P1): the handoff must be offered the task write lock at every
     // scheduler discard — outside it a known-path merge can interleave and the
     // CAS can move the anchor backward.

@@ -40,6 +40,7 @@ import {
   AW_INTERNAL_GIT_IDENTITY,
   type WorktreeCleanupProvenance,
 } from '../../domain/gitRepositoryModel'
+import { setGitRef } from './gitRefs'
 
 /**
  * RFC-165: materialize a temporary-space ("scratch") workspace — a brand-new
@@ -2509,7 +2510,7 @@ export async function snapshotFullState(
     }
     const sha = commit.stdout.trim()
     if (opts?.pinRef !== undefined) {
-      const pin = await runGit(worktreePath, ['update-ref', opts.pinRef, sha])
+      const pin = await setGitRef(worktreePath, [opts.pinRef, sha])
       if (pin.exitCode !== 0) {
         // Impl-gate A5-fix: a pin failure is FATAL, not a warning. Every caller
         // that asks for a pinRef does so because the snapshot must survive gc

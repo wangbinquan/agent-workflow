@@ -104,6 +104,9 @@ const ALLOWED_SKIP_COUNTS: Record<string, number> = {
   'packages/backend/tests/rfc356-workspace-reclaim.test.ts#skipIf': 3,
   'packages/backend/tests/rfc356-iso-key-generations.test.ts#skipIf': 2,
   'packages/backend/tests/rfc356-process-tree-quiesce.test.ts#skipIf': 2,
+  // A folder in which nothing can be made (`chmod 0500`) stands in for one that git has just lost; the bit means nothing
+  // on Windows and to root. The retry after git's other wording, and the refusal that is final at once, run everywhere.
+  'packages/backend/tests/git-ref-beside-a-finishing-run.test.ts#skipIf': 2,
   // The stand-in's late output starts from SIGTERM, which Windows cannot deliver. There the plan keeps
   // counting from the stand-in's own start, watched by the end-to-end case that uses it.
   'packages/backend/tests/e2e-runtime-scenario-stub.test.ts#skipIf': 1,

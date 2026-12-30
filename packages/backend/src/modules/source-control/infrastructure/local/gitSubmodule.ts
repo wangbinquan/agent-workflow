@@ -13,6 +13,7 @@ import {
   submoduleGitDir,
   subSlug,
 } from '@/modules/source-control/infrastructure/local/gitRepository'
+import { setGitRef } from '@/modules/source-control/infrastructure/local/gitRefs'
 import { AW_INTERNAL_GIT_IDENTITY } from '@/modules/source-control/domain/gitRepositoryModel'
 import { runGit } from '@/platform/execution/local/gitProcess'
 
@@ -299,7 +300,7 @@ export async function pushObjectsToPool(
       error: redactGitUrl(fetched.stderr.trim()) || 'submodule object fetch failed',
     }
   }
-  const pinned = await runGit(poolDir, ['update-ref', keepRef, sha])
+  const pinned = await setGitRef(poolDir, [keepRef, sha])
   if (pinned.exitCode !== 0) {
     return {
       ok: false,
