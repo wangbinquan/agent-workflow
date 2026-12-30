@@ -359,7 +359,7 @@ source-control 的 `redactedUrl` 在仓库不存在时答空。这一条今天�
 | `packages/frontend/vitest.config.ts:243-244` | 去掉两个已删的测试，加上新的一个 |
 | `BT/rfc700-ci-wave3-consolidation.test.ts:154` | 去掉 `tests/rfc307-capability-flow.test.tsx` |
 
-**读过、不用改的**（集中验证与实现门之后，对应的用例都跑过，只有一行例外：`architecture/e2e-endpoint-coverage.json` 那一行要拿一次完整端到端运行的记录来比，本机没有这份记录，RFC-319 里做这种比对的几条用例一直是跳过的，在主 CI 里也跳过，只有夜跑 `e2e-full-nightly` 比；2026-12-28 收口时还没有一次包含 `1b910dff5` 的夜跑，所以这一行还没有拿真实运行比过。跑过的里面，除 `architecture/counts.json` 一行，都没有红。那一行的用例自己有 20 秒的上限，机器忙时会超时，没有断言不成立：单独跑这份文件，SQLite、macOS，改动前后的代码各三次，都是一次超时、两次通过；与别的文件一起跑时，改动之后的代码又超时三次，macOS 两次、Linux 容器一次。合到当天的主干之后，它在 Linux 容器里通过）：
+**读过、不用改的**（集中验证与实现门之后，对应的用例都跑过，只有一行例外：`architecture/e2e-endpoint-coverage.json` 那一行要拿一次完整端到端运行的记录来比，本机没有这份记录，RFC-319 里做这种比对的几条用例一直是跳过的，在主 CI 里也跳过，只有夜跑 `e2e-full-nightly` 比；2026-12-28 收口时还没有一次包含 `1b910dff5` 的夜跑，所以这一行还没有拿真实运行比过（2026-12-30：夜跑 run 52762042753 包含它，比过了，通过）。跑过的里面，除 `architecture/counts.json` 一行，都没有红。那一行的用例自己有 20 秒的上限，机器忙时会超时，没有断言不成立：单独跑这份文件，SQLite、macOS，改动前后的代码各三次，都是一次超时、两次通过；与别的文件一起跑时，改动之后的代码又超时三次，macOS 两次、Linux 容器一次。合到当天的主干之后，它在 Linux 容器里通过）：
 
 | 位置 | 原因 |
 | --- | --- |
