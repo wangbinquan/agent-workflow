@@ -238,6 +238,7 @@ describe('RFC-396 composed graph delivery codec', () => {
       'development.change-candidate',
     ])
     expect(result.output.artifactRefs).toEqual(['original-requirement', ...deliveryArtifacts])
+    expect(JSON.parse(result.output.contextPatches[0]!.stateJson).result).toBe('monitoring')
     expect(JSON.parse(result.output.contextPatches[2]!.stateJson).status).toBe('published')
     const legacy = delivery(1, true, [], {
       ...handoff,
@@ -266,7 +267,8 @@ describe('RFC-396 composed graph delivery codec', () => {
     expect(JSON.parse(result.output.contextPatches[0]!.stateJson)).toMatchObject({
       caseId: 'graph-case',
       designId: 'design:graph-case',
-      result: 'monitoring',
+      // Not published yet, so the work still waits.
+      result: 'verified',
       basisId: 'approved-basis',
       reviewReceiptId: 'approved-review',
       candidateRef,

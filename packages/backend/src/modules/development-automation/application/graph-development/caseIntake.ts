@@ -13,6 +13,7 @@ const projectionSchema = z
         id: z.string(),
         employeeRef: z.object({ id: z.string() }).passthrough(),
         state: z.enum(['active', 'waiting', 'blocked', 'terminal']),
+        blockReason: z.string().nullable(),
         currentWorkItemRef: z.string().nullable(),
         maxDurationMs: z.number().nullable(),
         maxTotalTokens: z.number().nullable(),
@@ -100,6 +101,7 @@ export function createGraphCaseIntake(input: {
       const value = await projection(caseId)
       return {
         state: value.case.state,
+        blockReason: value.case.blockReason,
         expiresAt: value.expiresAt,
         limited: value.case.maxDurationMs !== null || value.case.maxTotalTokens !== null,
         inbox: value.inbox.map((entry) => ({

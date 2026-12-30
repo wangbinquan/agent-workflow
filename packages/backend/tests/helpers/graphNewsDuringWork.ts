@@ -2,6 +2,7 @@
 // work can stand then, and what there is to see afterwards.
 import { expect } from 'bun:test'
 import {
+  git,
   RIGHT_RULE,
   turns,
   wholeReport,
@@ -28,6 +29,17 @@ export const branchMoved: News = async (w) => {
   await w.colleague(await w.branch(), colleaguesFile)
   await w.tell('lifecycle')
 }
+/** Somebody takes the pushes after this commit back. */
+export const branchPutBack =
+  (sha: string): News =>
+  async (w) => {
+    const on = await w.branch()
+    await w.colleague(on, (folder) => {
+      git(folder, 'reset', '-q', '--hard', sha)
+      git(folder, 'push', '-q', '--force', 'origin', `HEAD:refs/heads/${on}`)
+    })
+    await w.tell('lifecycle')
+  }
 export const conflictWithMain: News = async (w) => {
   await w.colleague(
     'main',

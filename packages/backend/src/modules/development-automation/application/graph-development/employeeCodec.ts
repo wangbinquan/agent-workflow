@@ -328,12 +328,16 @@ export const graphEmployeeRuntimeCodec: EmployeeTypeContextCodec &
         const mrDelivery = value.request.deliveryMode === 'merge-request'
         if (mrDelivery && !data.mergeRequestDelivery)
           throw new Error('graph-mr-delivery-handoff-missing')
-        state = { ...value, result: mrDelivery ? 'monitoring' : 'delivered' }
-        if (mrDelivery) {
+        if (!mrDelivery) state = { ...value, result: 'delivered' }
+        else {
+          const { issueStateJson, candidateStateJson } = data.mergeRequestDelivery!
+          // Handed over is not published: until then the changes lie in the workspace and nowhere else.
+          if ((JSON.parse(candidateStateJson) as { status: string }).status === 'published')
+            state = { ...value, result: 'monitoring' }
           const contexts = caseContexts(envelope.contextsJson)
           for (const [typeId, stateJson] of [
-            ['development.issue-handling', data.mergeRequestDelivery!.issueStateJson],
-            ['development.change-candidate', data.mergeRequestDelivery!.candidateStateJson],
+            ['development.issue-handling', issueStateJson],
+            ['development.change-candidate', candidateStateJson],
           ] as const) {
             const current = contexts.find((context) => context.typeId === typeId)
             deliveryPatches.push({

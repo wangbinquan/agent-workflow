@@ -1,6 +1,7 @@
 // RFC-748: the two rules that keep a step that news of the merge request pushed aside. The first says what a round of a
-// digital employee remembers; a round that a person asked for remembered the step before it, or a second piece of news
-// threw away what the first one had kept, and either is caught here. The second says what the graph delivery does with it
+// digital employee remembers; a round that a person asked for remembered the step before it, a second piece of news threw
+// away what the first one had kept, or a step was still remembered long after a look had decided against it, and each of
+// them is caught here. The second says what the graph delivery does with it
 // once the merge request has been looked at, and with changes that wait in its workspace; it catches a step that goes on
 // although the workspace was rebuilt under it, finished work that is forgotten, and work that disappears without a word.
 // The journeys are in rfc748-news-and-work.test.ts and rfc748-finished-work.test.ts.
@@ -17,7 +18,9 @@ describe('what a round remembers of the step that was due', () => {
   const rules = [news, request, { workItemRef: 'wait', preemptsContinuation: false }]
   const remembers = (
     round: Partial<Omit<Parameters<typeof interruptedWorkItem>[0], 'rules'>> & { starting: string },
-  ) => interruptedWorkItem({ due: null, rule: null, remembered: undefined, rules, ...round })
+  ) => interruptedWorkItem({ due: null, rule: null, before: null, rules, ...round })
+  /** The round before was a look that kept `check`. */
+  const looked = { workItemRef: 'look', remembered: 'check' }
 
   test('news that starts in the place of a due step keeps that step', () => {
     expect(remembers({ due: 'check', starting: 'look', rule: news })).toBe('check')
@@ -26,27 +29,33 @@ describe('what a round remembers of the step that was due', () => {
   })
   test('a step that starts because it was due keeps nothing of itself', () => {
     expect(remembers({ due: 'check', starting: 'check' })).toBeUndefined()
-    expect(remembers({ due: 'check', starting: 'check', remembered: 'check' })).toBeUndefined()
+    expect(remembers({ due: 'check', starting: 'check', before: looked })).toBeUndefined()
   })
   test('the look that follows a look keeps what the first one had kept', () => {
     // It ended and asked for another one, or it was stopped and somebody let it go on.
-    expect(remembers({ due: 'look', starting: 'look', remembered: 'check' })).toBe('check')
-    // More news came before that.
-    expect(remembers({ due: 'look', starting: 'look', rule: news, remembered: 'check' })).toBe(
-      'check',
+    expect(remembers({ due: 'look', starting: 'look', before: looked })).toBe('check')
+    // More news came before that, or while it waited for an answer.
+    expect(remembers({ due: 'look', starting: 'look', rule: news, before: looked })).toBe('check')
+    expect(remembers({ starting: 'look', rule: news, before: looked })).toBe('check')
+  })
+  test('a step that a look did not go on with is over, whatever comes next', () => {
+    expect(remembers({ due: 'repair', starting: 'repair', before: looked })).toBeUndefined()
+    // More news came before the step that the look had chosen, which is the one to come back to now.
+    expect(remembers({ due: 'repair', starting: 'look', rule: news, before: looked })).toBe(
+      'repair',
     )
-    expect(remembers({ starting: 'look', rule: news, remembered: 'check' })).toBe('check')
+    // A round that is no look decides nothing about it.
+    const other = { ...looked, workItemRef: 'wait' }
+    expect(remembers({ due: 'repair', starting: 'repair', before: other })).toBe('check')
   })
   test('a step that is due now replaces an older one', () => {
-    expect(remembers({ due: 'send', starting: 'look', rule: news, remembered: 'check' })).toBe(
-      'send',
-    )
+    expect(remembers({ due: 'send', starting: 'look', rule: news, before: looked })).toBe('send')
   })
   test('what a person asked for replaces everything, and is itself kept like any other step', () => {
     expect(remembers({ due: 'check', starting: 'build', rule: request })).toBeUndefined()
-    expect(remembers({ due: 'look', starting: 'build', rule: request, remembered: 'check' })).toBe(
-      undefined,
-    )
+    expect(
+      remembers({ due: 'look', starting: 'build', rule: request, before: looked }),
+    ).toBeUndefined()
     expect(remembers({ due: 'build', starting: 'look', rule: news })).toBe('build')
   })
 })
@@ -54,6 +63,7 @@ describe('what a round remembers of the step that was due', () => {
 describe('what becomes of the work once the merge request has been looked at', () => {
   const OLD = 'a'.repeat(40)
   const NEW = 'b'.repeat(40)
+  const LATER = 'f'.repeat(40)
   const OWN = 'e'.repeat(40)
   const tree = 'c'.repeat(40)
   const other = 'd'.repeat(40)
@@ -66,11 +76,14 @@ describe('what becomes of the work once the merge request has been looked at', (
   }
   const published = { ...handedOver, status: 'published' }
   const pipeline = { source: 'pipeline', status: 'resolved', headSha: OLD as string | null }
+  /** The commit of the merge request: its own once the candidate is published. */
+  const standsOn = ({ candidate }: Partial<InterruptedGraphWork>) =>
+    candidate?.status === 'published' ? OWN : OLD
   const outcome = (
     step: string | null,
     change: Partial<InterruptedGraphWork> = {},
-    now = OLD,
-    before = OLD,
+    now = standsOn(change),
+    before = standsOn(change),
   ) =>
     interruptedGraphWork({
       step,
@@ -118,6 +131,19 @@ describe('what becomes of the work once the merge request has been looked at', (
     ])
       expect([work, both('verify-change', work)]).toEqual([work, [null, null]])
   })
+  test('a tree that was published before does not say that the changes are in the merge request now', () => {
+    // Somebody pushed on top of it, and the last implementation took that change back.
+    const work = { verifiedTreeOid: tree, candidate: published }
+    for (const result of ['verified', 'verification-failed'])
+      expect([
+        result,
+        outcome('verify-change', { ...work, result }, NEW, NEW),
+        outcome('verify-change', { ...work, result }, LATER, NEW),
+      ]).toEqual([result, 'go-on', 'lost'])
+    // Nothing was implemented since.
+    for (const now of [NEW, LATER])
+      expect(outcome('verify-change', { ...work, result: 'monitoring' }, now, NEW)).toBeNull()
+  })
   test('a verified candidate is handed over, and published on the commit it was made for', () => {
     expect(both('deliver-result', { result: 'verified', verifiedTreeOid: tree })).toEqual([
       'go-on',
@@ -129,7 +155,8 @@ describe('what becomes of the work once the merge request has been looked at', (
     expect(both('deliver-result')).toEqual([null, null])
 
     const work = { verifiedTreeOid: tree, candidate: handedOver }
-    expect(both('publish-mr', work)).toEqual(['go-on', 'lost'])
+    for (const result of ['verified', 'monitoring'])
+      expect([result, both('publish-mr', { ...work, result })]).toEqual([result, ['go-on', 'lost']])
     for (const status of ['published', 'obsolete'])
       expect(both('publish-mr', { ...work, candidate: { ...handedOver, status } })).toEqual([
         null,
@@ -138,7 +165,7 @@ describe('what becomes of the work once the merge request has been looked at', (
     expect(both('publish-mr')).toEqual([null, null])
   })
   test('its own commit is not the push of somebody else', () => {
-    const work = { verifiedTreeOid: tree, candidate: handedOver }
+    const work = { result: 'verified', verifiedTreeOid: tree, candidate: handedOver }
     expect(outcome('publish-mr', work, OWN)).toBe('go-on')
     // Whatever was due instead: the changes are in the merge request.
     for (const step of ['verify-change', 'deliver-result', null])
@@ -154,8 +181,12 @@ describe('what becomes of the work once the merge request has been looked at', (
     expect(both('publish-mr', work)).toEqual(['go-on', null])
     expect(outcome('publish-mr', work, OWN)).toBe('go-on')
     // They were made on top of an implementation that had not been published yet.
-    expect(both('publish-mr', { ...work, result: 'implemented' })).toEqual(['go-on', 'lost'])
-    expect(outcome('publish-mr', { ...work, result: 'implemented' }, OWN)).toBe('go-on')
+    for (const result of ['implemented', 'verified'])
+      expect([
+        result,
+        both('publish-mr', { ...work, result }),
+        outcome('publish-mr', { ...work, result }, OWN),
+      ]).toEqual([result, ['go-on', 'lost'], 'go-on'])
   })
   test('an implementation that waits without a due step is missed as well', () => {
     for (const work of [

@@ -7,6 +7,11 @@ type ReactionRule = Pick<
   'workItemRef' | 'preemptsContinuation' | 'resumesBlocked'
 >
 
+export interface RoundBefore {
+  readonly workItemRef: string
+  readonly remembered: string | undefined
+}
+
 /** What the round that starts now remembers; undefined when nothing was pushed aside. */
 export function interruptedWorkItem(input: {
   /** The step that was due, if any. */
@@ -15,17 +20,22 @@ export function interruptedWorkItem(input: {
   /** The rule of the event that starts the round; null when the due step itself starts. */
   readonly rule: ReactionRule | null
   readonly rules: readonly ReactionRule[]
-  /** What the round before remembered. */
-  readonly remembered: string | undefined
+  /** Null for the first round of a Case. */
+  readonly before: RoundBefore | null
 }): string | undefined {
-  const { due, starting, rule, rules, remembered } = input
+  const { due, starting, rule, rules, before } = input
   // A person asked for something: that replaces whatever was under way.
   if (rule?.resumesBlocked) return undefined
-  // A look at earlier news that was due itself is no work to come back to: it happens again now, and what it had pushed
-  // aside is still owed.
-  const onlyLooked = rules.some(
-    (other) => other.preemptsContinuation && !other.resumesBlocked && other.workItemRef === due,
-  )
-  const interrupted = rule !== null && due !== null && !onlyLooked ? due : remembered
-  return interrupted === starting ? undefined : interrupted
+  const looks = (step: string) =>
+    rules.some(
+      (other) => other.preemptsContinuation && !other.resumesBlocked && other.workItemRef === step,
+    )
+  // A look that was due itself is no work to come back to: it happens again now, and what it had pushed aside is still
+  // owed.
+  if (due !== null && !looks(due)) {
+    if (rule !== null) return due === starting ? undefined : due
+    // The look before has chosen this step, so whatever it had pushed aside is over: it belonged to code that can be gone.
+    if (before !== null && looks(before.workItemRef)) return undefined
+  }
+  return before?.remembered === starting ? undefined : before?.remembered
 }

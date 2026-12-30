@@ -117,7 +117,7 @@ export function composeGraphDevelopment(input: {
     ...dependencies,
     repairs: {
       assertAvailable: (designId, asked) => repairs.assertAvailable(designId, asked),
-      assertNoneRequested: (designId) => repairs.assertNoneRequested(designId),
+      assertNoUnfinishedWork: (designId) => repairs.assertNoUnfinishedWork(designId),
     },
   })
   const caseWorkspaces = createEmployeeWorkspacePersistence(

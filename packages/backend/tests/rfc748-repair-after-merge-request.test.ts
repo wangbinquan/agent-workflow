@@ -5,8 +5,9 @@
 // the merge request, and a failure without a candidate from which nothing goes on. They also catch two rounds of the care
 // that could never start, however often somebody let the task go on: the repair of a conflict that was the first thing to
 // happen to the merge request ("frozen platform artifact is missing or linked"), and any round after one that crashed and
-// left a link ("workspace checkpoint contains symlink"). And they catch the repair of a comment that is held to the report
-// of an implementation whose changes it does not have.
+// left a link ("workspace checkpoint contains symlink"). They catch the repair of a comment that is held to the report of an
+// implementation whose changes it does not have, and half of a repair that is published because somebody had the candidate
+// verified while its tool had stopped.
 // The code host is the stateful GitLab of the system mocks with real bare repositories; the rest is the journey's.
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
@@ -42,7 +43,7 @@ import {
   type MergeRequestJourney,
   type MergeRequestOptions,
 } from './helpers/graphMergeRequestJourney'
-import { LOST } from './helpers/graphNewsDuringWork'
+import { bothSides, conflictWithMain, LOST } from './helpers/graphNewsDuringWork'
 
 const journeyOnCodeHost = mergeRequestJourneys()
 
@@ -458,16 +459,14 @@ describeEachProvider('RFC-748 a repair of a merge request', (harness) => {
       expect(await j.repair()).toMatchObject({ state: 'superseded', verificationId: id })
       await refused('graph-repair-verification-outdated')
 
+      // The comment is still open, so it is repaired once more on the code that is there now. That round crashes: the last
+      // verification is still the one before the push.
       await j.resume()
-      expect(await j.drive()).toMatchObject({ state: 'waiting' })
-      // The task has read the push and waits for what comes next: the old failure holds nothing up any more.
-      expect(await j.repair()).toBeNull()
-      await refused('graph-repair-verification-outdated')
-
-      // The next repair of the care crashes: the last verification is still the one before the push.
-      await w.comment('size', '字号太小。')
-      await w.tell('review')
-      expect((await j.drive()).state).toBe('blocked')
+      expect(await j.drive()).toMatchObject({
+        state: 'blocked',
+        currentWorkItemRef: 'repair-feedback',
+        blockReason: 'execution-failed: the tool crashed',
+      })
       expect(await j.repair()).toMatchObject({ state: 'superseded', verificationId: id })
       await refused('graph-repair-verification-outdated')
       expect(await w.commits()).toEqual(['a colleague helps', 'aw: feat: 第一轮'])
@@ -487,6 +486,15 @@ describeEachProvider('RFC-748 a repair of a merge request', (harness) => {
             atStart = { labels: call.read('src/labels.js'), files: call.files() }
           }),
         ),
+        (call) => {
+          // The code has it by now, so the comment only gets its answer.
+          expect(call.read('src/labels.js')).toBe(BOTH_NAMES)
+          const { report } = answering('src/labels.js', BOTH_NAMES)(call) as {
+            report: Record<string, unknown>
+          }
+          const { commitMessage: _commitMessage, ...answer } = report
+          return { report: answer }
+        },
       )
       const { j } = w
       const opened = await w.mergeRequest()
@@ -532,6 +540,7 @@ describeEachProvider('RFC-748 a repair of a merge request', (harness) => {
       ])
       expect(await w.file('src/colleague.js')).toBe('export const colleague = true')
       expect(await w.file('src/labels.js')).toBe(BOTH_NAMES.trim())
+      expect(await w.answers('title')).toHaveLength(1)
     },
     JOURNEY_MS,
   )
@@ -614,6 +623,77 @@ describeEachProvider('RFC-748 a repair of a merge request', (harness) => {
       },
       JOURNEY_MS,
     )
+  })
+
+  describe('the tool stopped halfway, and somebody wants the candidate verified again', () => {
+    const HALF = 'src/half.js'
+    const halfFirst = (work: Tool): Tool[] => [
+      (call) => {
+        call.write(HALF, 'half of a file\n')
+        return crash()
+      },
+      (call) => {
+        // Only the repair of a conflict begins in a new copy.
+        if (call.files().includes(HALF)) call.remove(HALF)
+        return work(call)
+      },
+    ]
+    let says: 'pass' | 'fail' = 'fail'
+    const header: Tool = (call) => {
+      call.write('src/labels.js', `// labels of the page\n${LABELS}`)
+      says = 'pass'
+      return { report: { outcome: 'completed', commitMessage: 'fix: 按流水线加文件头' } }
+    }
+    const repairs: Record<
+      string,
+      {
+        readonly care: Readonly<Record<string, Tool>>
+        readonly options?: MergeRequestOptions
+        ask(w: MergeRequestJourney): Promise<void>
+        readonly arrives: string
+      }
+    > = {
+      'repair-feedback': {
+        care: {
+          'repair-feedback': turns(...halfFirst(answering('src/labels.js', BOTH_NAMES))),
+        },
+        async ask(w) {
+          await w.comment('title', COMMENT)
+          await w.tell('review')
+        },
+        arrives: 'aw: fix: 按检视意见改标题',
+      },
+      'repair-pipeline': {
+        care: pipelineTools(...halfFirst(header)),
+        options: { pipeline: () => says },
+        ask: (w) => w.tell('pipeline'),
+        arrives: 'aw: fix: 按流水线加文件头',
+      },
+      'repair-conflict': {
+        care: { 'repair-conflict': turns(...halfFirst(bothSides)) },
+        ask: conflictWithMain,
+        arrives: expect.stringMatching(/^merge /),
+      },
+    }
+    for (const [step, { care, options, ask, arrives }] of Object.entries(repairs))
+      test(
+        `${step}: that is refused, and going on brings the whole repair into the merge request`,
+        async () => {
+          const w = await onCodeHost(turns(firstWork), care, options)
+          const { j } = w
+          await w.publish()
+          await ask(w)
+          expect(await j.drive()).toMatchObject({ state: 'blocked', currentWorkItemRef: step })
+          await expect(j.verifyAgain()).rejects.toMatchObject({
+            code: 'graph-repair-already-requested',
+          })
+          await j.resume()
+          expect(await j.drive()).toMatchObject({ state: 'waiting', blockReason: null })
+          expect(await w.commits()).toEqual([arrives, 'aw: feat: 第一轮'])
+          expect(await w.names()).not.toContain(HALF)
+        },
+        JOURNEY_MS,
+      )
   })
 
   test.each([

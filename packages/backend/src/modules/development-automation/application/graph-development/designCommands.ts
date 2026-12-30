@@ -53,7 +53,7 @@ export interface GraphRepairChecks {
     designId: string,
     asked: { readonly verificationId: string; readonly basisId: string },
   ): Promise<void>
-  assertNoneRequested(designId: string): Promise<void>
+  assertNoUnfinishedWork(designId: string): Promise<void>
 }
 export interface GraphImplementationRequest {
   readonly requestId: string
@@ -673,7 +673,7 @@ export function createGraphDesignCommands(
       }
       if (record.status === 'prepared')
         return dispatch(record, request, JSON.parse(record.payloadJson).payload)
-      await deps.repairs.assertNoneRequested(id)
+      await deps.repairs.assertNoUnfinishedWork(id)
       const active = implementationBinding(await deps.store.links(id))?.binding
       const frozen = active && (await basis(id, active.basisId)).basis
       if (

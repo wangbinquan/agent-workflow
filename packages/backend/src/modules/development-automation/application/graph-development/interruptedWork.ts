@@ -8,6 +8,7 @@ import {
   changeCandidateContextSchema,
   mergeRequestContextSchema,
   problemSetContextSchema,
+  reviewResolutionContextSchema,
 } from '../employeeTypePackage'
 import { caseContexts, graphContext, type GraphEmployeeContext } from './employeeCodec'
 
@@ -32,6 +33,9 @@ const settlementSchema = z.object({ contextPatches: z.array(z.unknown()) }).pass
 const WORK_LOST =
   '合并请求的分支有了新的提交，工作区已经换成那里的代码；上一轮做完、还没有提交到合并请求的修改不在工作区里了。请先看合并请求里的代码：还需要这些修改的话，打开已批准的实现依据，点“按此依据发起实现”重新做一次；不需要的话，点“已处理，继续工作”。'
 
+/** The only stop that a person has to read before the task goes on: nothing else says that finished changes are gone. */
+export const saysWorkIsLost = (blockReason: string | null): boolean => blockReason === WORK_LOST
+
 type ContextRecord = ReturnType<typeof caseContexts>[number]
 const withState = (record: ContextRecord, state: unknown) => ({
   contextId: record.id,
@@ -48,28 +52,40 @@ const nothingWaits = ({ record, value }: ReturnType<typeof graphContext>) =>
     ? []
     : [withState(record, { ...value, result: 'monitoring' } satisfies GraphEmployeeContext)]
 
-/** After a look at the merge request or at an approval of it, and after the platform has pushed the repair of a conflict. */
-export function settleInterruptedWork(json: string, settled: string): string {
+/** A look decides what comes next, so nobody works any more on a comment that was taken up before it. Without it in the
+ * ledger the next step finds it in the merge request like a new one, and it is repaired on the code that is there now. */
+function collectAgain(
+  record: ContextRecord,
+  ledger: z.infer<typeof reviewResolutionContextSchema>,
+  rebuilt: boolean,
+) {
+  // Published already: only the answer is missing. Prepared: the ledger itself brings back what lies in the workspace.
+  if (ledger.publishedHeadSha !== null || (ledger.status === 'prepared' && !rebuilt)) return []
+  const threads = ledger.threads.filter((thread) => thread.finalReply !== null)
+  if (threads.length === ledger.threads.length) return []
+  return [withState(record, { ...ledger, status: 'collected', commitSha: null, threads })]
+}
+
+/** After a look at the merge request or at an approval of it, and after the platform has pushed the repair of a conflict.
+ * `settle` is the settlement that every merge request gets. */
+export function settleInterruptedWork(json: string, settle: (json: string) => string): string {
   const request = requestSchema.parse(JSON.parse(json))
   const output = outputSchema.parse(JSON.parse(request.outputJson))
   // An approval that was given is followed by a look at the merge request, and that look decides.
   if (output.status !== (request.workItemRef === 'observe-approval' ? 'needs-input' : 'ok'))
-    return settled
+    return settle(json)
 
   const contexts = caseContexts(request.contextsJson)
   function context<T>(typeId: string, schema: { parse(value: unknown): T }) {
     const record = contexts.filter((item) => item.typeId === typeId).at(-1)
-    return record ? { record, state: schema.parse(JSON.parse(record.stateJson)) } : null
+    if (!record) return null
+    const patch = output.contextPatches.find((item) => item.contextTypeId === typeId)
+    const state = schema.parse(JSON.parse(record.stateJson))
+    return { record, state, after: patch ? schema.parse(JSON.parse(patch.stateJson)) : state }
   }
   const mergeRequest = context('development.merge-request', mergeRequestContextSchema)
-  if (!mergeRequest) return settled
-  const observed = output.contextPatches.find(
-    (patch) => patch.contextTypeId === 'development.merge-request',
-  )
-  const now = observed
-    ? mergeRequestContextSchema.parse(JSON.parse(observed.stateJson))
-    : mergeRequest.state
-  if (now.status !== 'active') return settled
+  if (mergeRequest?.after.status !== 'active') return settle(json)
+  const head = { before: mergeRequest.state.headSha, now: mergeRequest.after.headSha }
 
   const graph = graphContext(request.contextsJson)
   const candidate = context('development.change-candidate', changeCandidateContextSchema)
@@ -80,27 +96,40 @@ export function settleInterruptedWork(json: string, settled: string): string {
     verifiedTreeOid: graph.value.candidateTreeOid,
     candidate: candidate?.state ?? null,
     problems: context('development.problem-set', problemSetContextSchema)?.state ?? null,
-    head: { before: mergeRequest.state.headSha, now: now.headSha },
+    head,
   })
-  if (outcome === null) return settled
-  const settlement = settlementSchema.parse(JSON.parse(settled))
-  if (outcome === 'go-on')
-    return JSON.stringify({
-      ...settlement,
-      caseState: 'active',
-      blockReason: null,
-      nextWorkItemRef: step,
-    })
+  // The workspace holds the code of the merge request then, and nothing else.
+  const rebuilt = head.now !== head.before
+  const ledger = context('development.review-resolution', reviewResolutionContextSchema)
+  // A publication that goes on there has found its own commit, and answers the comments itself.
+  const again =
+    ledger && !(outcome === 'go-on' && step === 'publish-mr')
+      ? collectAgain(ledger.record, ledger.after, rebuilt)
+      : []
+  const outputJson = JSON.stringify({
+    ...output,
+    contextPatches: [
+      ...output.contextPatches.filter(
+        (patch) => !again.some(({ contextTypeId }) => contextTypeId === patch.contextTypeId),
+      ),
+      ...again,
+    ],
+  })
+  const settlement = settlementSchema.parse(
+    JSON.parse(settle(JSON.stringify({ ...request, outputJson }))),
+  )
   return JSON.stringify({
     ...settlement,
-    caseState: 'blocked',
-    blockReason: WORK_LOST,
-    nextWorkItemRef: null,
+    ...(outcome === 'go-on'
+      ? { caseState: 'active', blockReason: null, nextWorkItemRef: step }
+      : outcome === 'lost'
+        ? { caseState: 'blocked', blockReason: WORK_LOST, nextWorkItemRef: null }
+        : {}),
     contextPatches: [
       ...settlement.contextPatches,
-      // It is said once: the next look must not find this work waiting, nor a candidate that nobody can publish.
-      ...nothingWaits(graph),
-      ...(candidate?.state.status === 'prepared'
+      ...(rebuilt ? nothingWaits(graph) : []),
+      // The branch can be put back to the commit it was made for, but its changes are gone all the same.
+      ...(outcome === 'lost' && candidate?.state.status === 'prepared'
         ? [withState(candidate.record, { ...candidate.state, status: 'obsolete' })]
         : []),
     ],

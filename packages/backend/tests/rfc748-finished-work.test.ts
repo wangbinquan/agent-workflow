@@ -2,18 +2,23 @@
 // the Case and nowhere else, so it has to arrive in the merge request whatever comes in between; if a colleague's push has
 // replaced the workspace, somebody has to hear that they are gone. These cases catch finished work that is forgotten because
 // its verification stopped halfway, because no candidate could be formed, or because a person asked for one more
-// verification or a clarification; and a task that says it about work that is in the merge request by then.
+// verification, a review or a clarification; a sentence about it that is gone before anybody could read it; and a task that
+// says it about work that is in the merge request by then.
 // The rules themselves are in rfc748-interrupted-work.test.ts.
 import { describe, expect, test } from 'bun:test'
 import { describeEachProvider } from './helpers/eachProvider'
-import { turns } from './helpers/graphEmployeeJourney'
+import { crash, LABELS, turns, wholeReport } from './helpers/graphEmployeeJourney'
 import {
   answering,
   BOTH_NAMES,
+  colleaguesFile,
   COMMENT,
+  commit,
   firstWork,
   JOURNEY_MS,
   mergeRequestJourneys,
+  pipelineTools,
+  type MergeRequestJourney,
 } from './helpers/graphMergeRequestJourney'
 import {
   between,
@@ -31,6 +36,7 @@ import {
   saysItIsLost,
   secondWork,
   since,
+  steps,
   verificationStopped,
   whileItWorks,
   type OnCodeHost,
@@ -109,6 +115,177 @@ describeEachProvider('RFC-748 finished work that waits', (harness) => {
         JOURNEY_MS,
       )
   })
+
+  // Whoever asked had not seen that the work is gone, so the request is no answer to it.
+  describe('a colleague pushed, and somebody asked for something else before the task had looked', () => {
+    const afterIt = between('after the tool', 'verify-change')
+    for (const { ask, asked, point, step } of [
+      { ask: 'clarify', asked: 'a clarification', point: whileItWorks, step: 'design-and-clarify' },
+      { ask: 'clarify', asked: 'a clarification', point: afterIt, step: 'design-and-clarify' },
+      { ask: 'reviewAgain', asked: 'a review', point: afterIt, step: 'review-design' },
+    ] as const)
+      test(
+        `${asked}, ${point.when}: the task says that the work is gone until somebody lets it go on, and then does what was asked`,
+        async () => {
+          const w = await interrupted(onCodeHost, point, async (it) => {
+            await branchMoved(it)
+            await it.j[ask]()
+          })
+          const { j } = w
+          expect(await j.drive()).toMatchObject({ state: 'blocked', blockReason: LOST })
+          expect(await since(w)).toEqual(['implement-change', 'observe-mr'])
+          await j.resume()
+          expect(await j.drive()).toMatchObject({ state: 'waiting', blockReason: null })
+          expect((await since(w))[2]).toBe(step)
+          expect(await w.commits()).toEqual(['a colleague helps', 'aw: feat: 第一轮'])
+        },
+        JOURNEY_MS,
+      )
+    test(
+      'a request that comes after the sentence takes the task on, and the one from before has its turn as well',
+      async () => {
+        const w = await interrupted(
+          onCodeHost,
+          afterIt,
+          async (it) => {
+            await branchMoved(it)
+            await it.j.reviewAgain()
+          },
+          {},
+          secondWork,
+        )
+        const { j } = w
+        expect(await j.drive()).toMatchObject({ state: 'blocked', blockReason: LOST })
+        const before = (await steps(w)).length
+        await j.request()
+        expect(await j.drive()).toMatchObject({ state: 'waiting', blockReason: null })
+        expect((await steps(w)).slice(before, before + 2)).toEqual([
+          'review-design',
+          'implement-change',
+        ])
+        await published(w, 'a colleague helps')
+      },
+      JOURNEY_MS,
+    )
+  })
+  test(
+    'any other stop is still resumed by a request that waited',
+    async () => {
+      const w: MergeRequestJourney = await onCodeHost(
+        turns(firstWork, async () => {
+          await w.j.clarify()
+          return crash()
+        }),
+      )
+      const { j } = w
+      await w.publish()
+      await j.request()
+      expect(await j.drive()).toMatchObject({ state: 'waiting', blockReason: null })
+      expect(await since(w)).toEqual(['implement-change', 'design-and-clarify'])
+    },
+    JOURNEY_MS,
+  )
+
+  // Handed over is not published: the changes still lie in the workspace and nowhere else.
+  test(
+    'handed over and set aside, and the repair of a comment made a new candidate of it: a push before that one is published does not pass in silence',
+    async () => {
+      const w = await onCodeHost(turns(firstWork, secondWork), {
+        'repair-feedback': answering('src/labels.js', BOTH_NAMES),
+      })
+      const { j } = w
+      await w.publish()
+      await j.request()
+      await j.drive(j.next('publish-mr'))
+      await j.clarify()
+      expect(await j.drive()).toMatchObject({ state: 'waiting', blockReason: null })
+      await w.comment('title', COMMENT)
+      await w.tell('review')
+      await j.drive(j.next('publish-mr'))
+      await branchMoved(w)
+      expect(await j.drive()).toMatchObject({ state: 'blocked', blockReason: LOST })
+      expect(await w.commits()).toEqual(['a colleague helps', 'aw: feat: 第一轮'])
+      // The comment itself is still open.
+      await j.resume()
+      expect(await j.drive()).toMatchObject({ state: 'waiting', blockReason: null })
+      expect(await w.commits()).toEqual([
+        'aw: fix: 按检视意见改标题',
+        'a colleague helps',
+        'aw: feat: 第一轮',
+      ])
+      expect(await w.answers('title')).toHaveLength(1)
+      expect(await w.names()).not.toContain('src/second.js')
+    },
+    JOURNEY_MS,
+  )
+  test(
+    'handed over, reviewed once more and verified again: the work arrives in the merge request',
+    async () => {
+      const w = await onCodeHost(turns(firstWork, secondWork))
+      const { j } = w
+      await w.publish()
+      await j.request()
+      await j.drive(j.next('publish-mr'))
+      await j.reviewAgain()
+      expect(await j.drive()).toMatchObject({ state: 'waiting', blockReason: null })
+      await j.verifyAgain()
+      expect(await j.drive()).toMatchObject({ state: 'waiting', blockReason: null })
+      await published(w)
+    },
+    JOURNEY_MS,
+  )
+
+  // Its tree is the published one again, but the change that takes the other one back is not in the merge request.
+  test(
+    'an implementation took the change of a colleague back, and somebody pushed before it was published: the task says that it is gone',
+    async () => {
+      const w = await onCodeHost(
+        turns(firstWork, (call) => {
+          call.write('src/labels.js', LABELS)
+          return { report: wholeReport('第二轮') }
+        }),
+      )
+      const { j } = w
+      await w.publish()
+      const others = "export const labels = { booking: 'Booking' }\n"
+      await w.colleague(await w.branch(), commit('src/labels.js', others, 'a colleague renames'))
+      await w.tell('lifecycle')
+      expect(await j.drive()).toMatchObject({ state: 'waiting', blockReason: null })
+      await j.request()
+      await j.drive(j.next('deliver-result'))
+      await branchMoved(w)
+      await saysItIsLost(w, 'a colleague renames')
+      expect(await w.file('src/labels.js')).toBe(others.trim())
+    },
+    JOURNEY_MS,
+  )
+
+  test(
+    'set aside beside a merge request that is ready, and the push comes in with the wait for the merge: the task says that the work is gone',
+    async () => {
+      const w = await onCodeHost(turns(firstWork, secondWork), pipelineTools(), {
+        pipeline: () => 'pass',
+      })
+      const { j } = w
+      await w.publish()
+      await w.tell('pipeline')
+      await j.drive()
+      await j.request()
+      await j.drive(j.next('verify-change'))
+      await j.clarify()
+      await j.drive()
+      await w.tell('lifecycle')
+      expect(await j.drive(j.next('wait-merge'))).toMatchObject({
+        currentWorkItemRef: 'wait-merge',
+      })
+      await w.colleague(await w.branch(), colleaguesFile)
+      expect(await j.drive()).toMatchObject({ state: 'blocked', blockReason: LOST })
+      await j.resume()
+      expect(await j.drive()).toMatchObject({ state: 'waiting', blockReason: null })
+      expect(await w.commits()).toEqual(['a colleague helps', 'aw: feat: 第一轮'])
+    },
+    JOURNEY_MS,
+  )
 
   /** Nothing is due any more: a clarification took the place of the verification. */
   async function setAside(care = {}) {

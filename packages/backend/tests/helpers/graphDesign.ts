@@ -179,6 +179,7 @@ export async function graphFixture(
   const requests: Parameters<GraphDesignCasePort['requestWork']>[0][] = []
   // What the Case has done and still has waiting. A request reaches it at once and is taken up at once.
   const caseWork: Mutable<Omit<GraphCaseWork, 'state'>> = {
+    blockReason: null,
     expiresAt: null,
     limited: false,
     inbox: [],
@@ -231,13 +232,13 @@ export async function graphFixture(
     async assertAvailable() {
       throw new Error('repair-not-under-test')
     },
-    async assertNoneRequested() {},
+    async assertNoUnfinishedWork() {},
   }
   const commands = createGraphDesignCommands({
       ...deps,
       repairs: {
         assertAvailable: (...input) => repairs.assertAvailable(...input),
-        assertNoneRequested: (...input) => repairs.assertNoneRequested(...input),
+        assertNoUnfinishedWork: (...input) => repairs.assertNoUnfinishedWork(...input),
       },
     }),
     queries = createGraphDesignQueries({ ...deps, commands })

@@ -188,7 +188,7 @@ function acceptanceHarness(
     },
     repairs: {
       state: async () => null,
-      assertNoneRequested: async (id: string) => {
+      assertNoUnfinishedWork: async (id: string) => {
         calls.push(`implementation asked for? ${id}`)
       },
     },

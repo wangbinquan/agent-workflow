@@ -27,6 +27,7 @@ import type {
 import type { GraphDesignStore, GraphStoredLink } from '../ports/graphDesignStore'
 import { caseFinished } from './caseIntake'
 import type { GraphDesignCommands } from './designCommands'
+import { saysWorkIsLost } from './interruptedWork'
 import {
   buildRepairMaterial,
   implementationReports,
@@ -164,6 +165,8 @@ export function createGraphVerificationRepairs(
     )
       return 'past'
     if (work.expiresAt !== null && work.expiresAt <= now()) return 'expired'
+    // Nothing goes on before a person has read this stop, not even what was asked for before it.
+    if (saysWorkIsLost(work.blockReason)) return 'superseded'
     if (requested) return 'requested'
     // A Case that waits says so all the while it does the first step of something. What a person asked for counts; a look
     // at the pipeline, which it takes again and again, keeps nobody from starting a repair.
@@ -187,6 +190,23 @@ export function createGraphVerificationRepairs(
       if (start) return start
     }
     return null
+  }
+
+  /** Whether a tool has begun changes and not finished them: it still works, or it stopped halfway. */
+  async function halfDone({ designId, records, work }: Facts): Promise<boolean> {
+    const [last] = work.rounds
+    // The repair of a conflict works in a copy, so it leaves nothing in the workspace; the task repeats it all the same.
+    if (last?.workItemRef === 'repair-conflict' && !finished(last)) return true
+    const begun = roundsNotFinished(work)
+    if (begun.some((round) => RUNNING.has(round.state))) return true
+    if (begun.length === 0) return false
+    const { baselineSha } = await workspaceHead(designId)
+    for (const { id } of begun) {
+      // Without a start it never had its tool. On another commit, what it left went away with that workspace.
+      const start = await deps.roundStart(records, id)
+      if (start && (start.baselineSha ?? baselineSha) === baselineSha) return true
+    }
+    return false
   }
 
   /** What a verification lacked, and the approved basis it was about; null when that basis cannot be read any more. */
@@ -329,15 +349,11 @@ export function createGraphVerificationRepairs(
       if (repair.state === 'unapproved')
         await deps.commands.assertImplementationApproved(designId, repair)
     },
-    /** A candidate verified now would be compared with a report that is about to be replaced, and after an
-     * implementation that stopped halfway it would hold whatever that one had written. */
-    async assertNoneRequested(designId: string): Promise<void> {
+    /** A candidate verified now would be compared with a report that is about to be replaced, and after a round that
+     * stopped halfway it would hold whatever that one had written. */
+    async assertNoUnfinishedWork(designId: string): Promise<void> {
       const facts = await read(designId)
-      if (
-        underWay(facts, 'implementation') ||
-        (await firstStart(facts, implementationsNotFinished(facts.work))) !== null
-      )
-        throw alreadyRequested()
+      if (underWay(facts, 'implementation') || (await halfDone(facts))) throw alreadyRequested()
     },
     /** How a repair round begins. The merge request can have changed since its request was accepted. */
     async start(
@@ -420,7 +436,7 @@ export function createGraphVerificationRepairs(
 const alreadyRequested = () =>
   new ConflictError(
     'graph-repair-already-requested',
-    '已经有一个实现请求，做完后会自动重新验证。停住了的话，请到“概览”页签点“已处理，继续工作”；那里没有这个按钮，就重新发起实现。',
+    '有一轮实现或修复还没有做完，做完后会自动重新验证。停住了的话，请到“概览”页签点“已处理，继续工作”；那里没有这个按钮，就重新发起实现。',
   )
 export const evidenceUnreadable = () =>
   new ConflictError(
@@ -445,13 +461,11 @@ const writingRoundsAfter = (work: GraphCaseWork, verification: GraphVerification
     (round) => WRITING.has(round.workItemRef) && round.createdAt > verification.createdAt,
   )
 
-/** Since the last round that finished what it wrote. Newest first. */
-function implementationsNotFinished(work: GraphCaseWork) {
+/** The writing rounds since the last one that finished. Newest first. */
+function roundsNotFinished(work: GraphCaseWork) {
   const writing = work.rounds.filter((round) => WRITING.has(round.workItemRef))
   const last = writing.findIndex(finished)
-  return (last < 0 ? writing : writing.slice(0, last)).filter(
-    (round) => round.workItemRef === REQUESTS.implementation.step,
-  )
+  return last < 0 ? writing : writing.slice(0, last)
 }
 
 /** The workspace was rebuilt on another commit after the verification. */

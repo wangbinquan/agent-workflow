@@ -498,7 +498,8 @@ export function createGraphDeliveryBridge(deps: {
       }
       const approved = await validateGraphMrBasis(handoff, deps)
       if (!approved.ok) throw new Error(`${approved.code}: ${approved.detail}`)
-      const completed = completedVerifications(await deps.store.records(work.designId)).find(
+      const records = await deps.store.records(work.designId)
+      const completed = completedVerifications(records).find(
         (value) =>
           value.candidate.candidateRef === verification.candidate.candidateRef &&
           value.candidate.treeOid === verification.candidate.treeOid &&
@@ -512,31 +513,26 @@ export function createGraphDeliveryBridge(deps: {
       // Once handoff completes, workspace.state() resolves to care. A delivery
       // receipt retry must retain its identity across that physical path change.
       const { workspace: _workspace, ...identity } = handoff
-      const legacyRecordId = `mr-handoff:${graphDigest({ basis: handoff.basisDigest, candidate: handoff.candidateRef })}`
-      const legacyRecord = await deps.store.record(work.designId, legacyRecordId)
-      const publicationDigest = publicationIdentity(handoff, {
-        issueState: deliveryIssue(input, []),
+      const asked = { ...identity, baseline: workspace.baseline, sourceBranch, targetBranch }
+      const digest = graphDigest(asked)
+      const publication = publicationIdentity(handoff, { issueState: deliveryIssue(input, []) })
+      // The same hand-over can have been begun before. Its content finds it: earlier versions made the id of less than
+      // this, and an id that leaves something out is refused for good once that differs, a new review for example.
+      const begun = records.find((row) => {
+        if (row.kind !== 'mr-handoff' || row.requestDigest !== digest) return false
+        if (row.status !== 'completed') return true
+        const saved = JSON.parse(row.payloadJson) as {
+          handoff: GraphMrHandoff
+          result: GraphMrHandoffResult
+        }
+        return publicationIdentity(saved.handoff, saved.result) === publication
       })
-      const legacyPublication =
-        legacyRecord?.status === 'completed'
-          ? (JSON.parse(legacyRecord.payloadJson) as {
-              handoff: GraphMrHandoff
-              result: GraphMrHandoffResult
-            })
-          : null
-      const recordId =
-        legacyRecord &&
-        (!legacyPublication ||
-          publicationIdentity(legacyPublication.handoff, legacyPublication.result) ===
-            publicationDigest)
-          ? legacyRecordId
-          : `mr-handoff:${graphDigest({ basis: handoff.basisDigest, candidate: handoff.candidateRef, publication: publicationDigest })}`
-      let record = await deps.commands.beginRecord(work.designId, recordId, 'mr-handoff', {
-        ...identity,
-        baseline: workspace.baseline,
-        sourceBranch,
-        targetBranch,
-      })
+      let record = await deps.commands.beginRecord(
+        work.designId,
+        begun?.id ?? `mr-handoff:${graphDigest({ asked: digest, publication })}`,
+        'mr-handoff',
+        asked,
+      )
       if (record.status === 'completed')
         return (JSON.parse(record.payloadJson) as { result: GraphMrHandoffResult }).result
       const committed = await deps.sourceControl.resolveBaseline({

@@ -35,13 +35,14 @@ function implementationWaits({
 }: InterruptedGraphWork): boolean {
   if (result === 'implemented') return true
   if (verifiedTreeOid === null) return false
-  // Published work can be verified once more; its tree is in the merge request all the same.
-  if (candidate?.treeOid === verifiedTreeOid)
-    return (
-      candidate.status === 'prepared' &&
-      head.before === candidate.baselineSha &&
-      head.now !== candidate.commitSha
-    )
+  if (candidate?.treeOid === verifiedTreeOid) {
+    // It arrived when the merge request is on its commit, whether the answer of the code host did or not.
+    if (candidate.status === 'prepared')
+      return head.before === candidate.baselineSha && head.now !== candidate.commitSha
+    // Published work can be verified once more. When somebody pushed on top of it, the same tree is new work: it takes
+    // their change back.
+    if (candidate.status === 'published' && head.before === candidate.commitSha) return false
+  }
   return result === 'verified' || result === 'verification-failed'
 }
 

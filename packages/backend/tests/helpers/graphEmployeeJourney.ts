@@ -359,9 +359,13 @@ export async function graphJourney(db: PersistenceDb, options: JourneyOptions) {
     { readonly receiptId: string; readonly digest: string; readonly decidedAt: number }
   >()
   /** Set by a test: the program that runs the checks cannot be reached, a round of the design cannot keep the copy of the
-   * workspace it starts on, or Git answers this while a candidate is formed. */
-  const faults: { verification: Error | null; checkpoint: Error | null; candidate: string | null } =
-    { verification: null, checkpoint: null, candidate: null }
+   * workspace it starts on, Git answers this while a candidate is formed, or it answers this although a push arrived. */
+  const faults: {
+    verification: Error | null
+    checkpoint: Error | null
+    candidate: string | null
+    push: string | null
+  } = { verification: null, checkpoint: null, candidate: null, push: null }
   /** Set by a test: a person took the approval back. */
   const approvals = { withdrawn: false }
   const humanInputs: Parameters<typeof composeGraphDevelopment>[0]['humanInputs'] = {
@@ -460,17 +464,21 @@ export async function graphJourney(db: PersistenceDb, options: JourneyOptions) {
   const changeCandidates = bindChangeCandidateParticipant({
     candidateEffects: createLocalRepositoryCandidateEffects(),
   })
-  const candidates: ReturnType<typeof bindChangeCandidateParticipant> &
-    ReturnType<typeof bindCandidateDeliveryParticipant> = {
+  const candidateDelivery = bindCandidateDeliveryParticipant({
+    candidateEffects: createLocalRepositoryCandidateEffects(),
+    publicationTransport,
+  })
+  const candidates: typeof changeCandidates & typeof candidateDelivery = {
     async derive(input) {
       return faults.candidate === null
         ? await changeCandidates.derive(input)
         : { ok: false, code: 'candidate-workspace-failed', detail: faults.candidate }
     },
-    ...bindCandidateDeliveryParticipant({
-      candidateEffects: createLocalRepositoryCandidateEffects(),
-      publicationTransport,
-    }),
+    ...candidateDelivery,
+    async push(input) {
+      const answer = await candidateDelivery.push(input)
+      return faults.push === null ? answer : { ok: false, code: 'push-failed', detail: faults.push }
+    },
   }
   const evidence = composeStandalonePlatformWorkItemEvidence({ appHome })
   const graphEvidence = new EvidenceStore(join(appHome, 'graph-evidence'))
@@ -671,7 +679,8 @@ export async function graphJourney(db: PersistenceDb, options: JourneyOptions) {
           }
     },
   }
-  /** A retry waits seconds. Only the steps that take waiting work up look ahead; every stamp stays in order. */
+  /** A retry waits seconds. Only the question what is due looks ahead; every stamp says when something really happened, as
+   * the stamp of a request does. */
   let skipped = 0
   let ahead = 0
   async function withoutWaiting<T>(take: () => Promise<T>): Promise<T> {
@@ -682,6 +691,11 @@ export async function graphJourney(db: PersistenceDb, options: JourneyOptions) {
     } finally {
       ahead = 0
     }
+  }
+  function now(): number {
+    const at = Date.now() + ahead
+    ahead = 0
+    return at
   }
   const retries = options.retries ?? { defaultNodeRetries: 0, sessionRestartBudget: 0 }
   const connections = [
@@ -718,7 +732,7 @@ export async function graphJourney(db: PersistenceDb, options: JourneyOptions) {
           : null
       },
     },
-    now: () => Date.now() + ahead,
+    now,
     retryLimits: { current: () => retries },
     runtime: {
       eventCenter: eventCenter.participant,

@@ -381,12 +381,12 @@ export function mergeRequestJourneys() {
         const { number } = await mergeRequest()
         await suite.client.mutateCodeHost({ ...change, kind: 'set-mr-state', number, state })
       },
-      /** The answers of the platform in one thread. */
-      answers: async (threadId: string) =>
+      /** What the platform wrote into one thread: that it has the comment, or what became of it. */
+      answers: async (threadId: string, phase: 'received' | 'resolved' = 'resolved') =>
         (await mergeRequest()).reviewComments
           .filter((comment) => comment.threadId === threadId)
           .map((comment) => comment.body)
-          .filter((body) => body.includes(`aw-self:${j.caseId}:review-resolved:`)),
+          .filter((body) => body.includes(`aw-self:${j.caseId}:review-${phase}:`)),
       /** Somebody else works on one of the branches. */
       async colleague(on: string, work: (folder: string) => void) {
         const folder = clone(`colleague-${++ordinal}`)

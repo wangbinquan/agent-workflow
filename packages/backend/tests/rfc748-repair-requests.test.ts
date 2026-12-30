@@ -1,8 +1,8 @@
 // RFC-748: whether a failed verification can go back to the implementing tool, as the page is told and as a request is
 // answered. Both follow from the same state. These cases catch a button that leads to a refusal, a second round while
 // one is under way, a request that waits for ever in a Case that takes no further step, a failure that is still offered
-// for repair when the merge request has long moved on, and one that a clarification or one more review took off the page
-// although nothing about it had changed.
+// for repair when the merge request has long moved on, one that a clarification or one more review took off the page
+// although nothing about it had changed, and a candidate that is verified although a tool has written only half of it.
 import { afterEach, expect, test } from 'bun:test'
 import { Hono } from 'hono'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -22,6 +22,7 @@ import {
   type BenchOptions,
   type GraphVerificationBench,
 } from './helpers/graphVerificationBench'
+import { LOST } from './helpers/graphNewsDuringWork'
 import { useScopedSpy } from './helpers/scopedSpy'
 
 type State = GraphVerificationRepair['state']
@@ -40,7 +41,7 @@ const ASKED_FOR = [
 ] as const
 
 const ALREADY_REQUESTED =
-  '已经有一个实现请求，做完后会自动重新验证。停住了的话，请到“概览”页签点“已处理，继续工作”；那里没有这个按钮，就重新发起实现。'
+  '有一轮实现或修复还没有做完，做完后会自动重新验证。停住了的话，请到“概览”页签点“已处理，继续工作”；那里没有这个按钮，就重新发起实现。'
 
 /** The addresses of the product on this bench; every caller may see and edit the Case. */
 function client(b: GraphVerificationBench) {
@@ -481,6 +482,18 @@ describeEachProvider('RFC-748 repair of a failed verification', (harness) => {
       expect([path, refused.status, refused.body.code]).toEqual([path, 409, refusal])
       b.caseWork.inbox = arrived
       expect([path, await state(b)]).toEqual([path, 'available'])
+    }
+  })
+
+  // Nothing goes on before a person has read it, so a request that waits is not on its way.
+  test('a task that stopped because finished work is gone is let go on first, whatever was asked for before', async () => {
+    const b = await stopped()
+    for (const [request, , otherwise] of ASKED_FOR) {
+      wait(b, `graph-development.${request}-requested`)
+      b.caseWork.blockReason = LOST
+      expect([request, await state(b)]).toEqual([request, 'superseded'])
+      b.caseWork.blockReason = '候选校验未通过。'
+      expect([request, await state(b)]).toEqual([request, otherwise])
     }
   })
 
@@ -933,6 +946,50 @@ describeEachProvider('RFC-748 repair of a failed verification', (harness) => {
       b.ran('implement-change', 'build-3', 'failed')
       expect((await verifyAgain('again')).status).toBe(202)
       expect(b.requests.map((request) => request.kind)).toEqual(['verification', 'verification'])
+    })
+
+  for (const work of ['implement-change', 'repair-feedback', 'repair-pipeline', 'repair-conflict'])
+    test(`a candidate is not verified again while ${work} is at work or has stopped halfway`, async () => {
+      const b = await stopped({ version: 2 })
+      const http = client(b)
+      const { binding } = implementationBinding(await b.store.links(DESIGN))!
+      let asked = 0
+      async function verifyAgain() {
+        const { status, body } = await http.post('verification-requests', {
+          requestId: `again-${++asked}`,
+          binding,
+        })
+        return status === 202 ? 'accepted' : body.message
+      }
+      const { rounds } = b.caseWork
+      for (const running of ['planned', 'running', 'settling']) {
+        b.caseWork.rounds = rounds
+        b.ran(work, 'half', running)
+        expect([running, await verifyAgain()]).toEqual([running, ALREADY_REQUESTED])
+      }
+      b.caseWork.rounds = rounds
+      b.ran(work, 'half', 'failed')
+      if (work === 'repair-conflict') {
+        // It works in a copy: only the round itself says that the task still owes it.
+        expect(await verifyAgain()).toBe(ALREADY_REQUESTED)
+        b.ran('observe-mr', 'watch')
+        expect(await verifyAgain()).toBe('accepted')
+        return
+      }
+      // It never had a tool, so nothing was written.
+      expect(await verifyAgain()).toBe('accepted')
+      await scene(b, 'half')
+      // What it wrote stays, whatever the task did afterwards.
+      b.ran('observe-mr', 'watch')
+      expect(await verifyAgain()).toBe(ALREADY_REQUESTED)
+      const halfDone = b.caseWork.rounds
+      // Another tool has gone on with it and finished.
+      b.ran('repair-feedback', 'whole')
+      expect(await verifyAgain()).toBe('accepted')
+      // The workspace was rebuilt on another commit, and the half went with it.
+      b.caseWork.rounds = halfDone
+      b.head.baselineSha = 'b'.repeat(40)
+      expect(await verifyAgain()).toBe('accepted')
     })
 
   test('both pages of the design say the same about a repair', async () => {

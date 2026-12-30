@@ -90,6 +90,11 @@ export interface EmployeeTypeReactionCodec {
    * besides the declared successors.
    */
   resolveReactionSettlementJson(requestJson: string): string
+  /**
+   * Whether a stop for this reason tells people something that they have to read. Whoever asked for work before it had not
+   * read it, so only a later request resumes such a stop. Without the member every request that waits does.
+   */
+  stopHasToBeRead?(blockReason: string): boolean
 }
 
 /** Collaboration half of a runtime-only pure type-package codec. */

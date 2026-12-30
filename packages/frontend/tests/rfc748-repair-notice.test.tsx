@@ -55,7 +55,7 @@ const TEXT = {
     },
     outdated: '这次失败之后又有了新的改动或验证结果，请先看最新的。',
     alreadyRequested:
-      '已经有一个实现请求，做完后会自动重新验证。停住了的话，请到“概览”页签点“已处理，继续工作”；那里没有这个按钮，就重新发起实现。',
+      '有一轮实现或修复还没有做完，做完后会自动重新验证。停住了的话，请到“概览”页签点“已处理，继续工作”；那里没有这个按钮，就重新发起实现。',
     nothingToRepair: '这次验证没有可以交给工具修复的失败项。',
     ended: '任务已经结束。',
     pageOfEnded: '此任务已结束，设计和证据保留供查阅。',
@@ -113,7 +113,7 @@ const TEXT = {
     outdated:
       'There are newer changes or a newer verification result. Look at the latest state first.',
     alreadyRequested:
-      'An implementation request is already in progress. The candidate is verified again when it finishes. If it has stopped, choose “Resolved, continue work” on the “Overview” tab; if that button is not there, request the implementation again.',
+      'An implementation or a repair is not finished yet. The candidate is verified again when it finishes. If it has stopped, choose “Resolved, continue work” on the “Overview” tab; if that button is not there, request the implementation again.',
     nothingToRepair: 'This verification has no failure the tool can repair.',
     ended: 'This task has ended.',
     pageOfEnded: 'This case has ended. Design and evidence remain available for inspection.',
@@ -853,7 +853,7 @@ describe('RFC-748 where the notice is', () => {
 describe('RFC-748 the window while it is open', () => {
   const text = TEXT['zh-CN']
 
-  test('a refused verification says how an implementation that stopped goes on, and the window of the repair does not begin with that error', async () => {
+  test('a refused verification says how work that stopped goes on, and the window of the repair does not begin with that error', async () => {
     await open('zh-CN')
     vi.mocked(api.post).mockRejectedValue(new ApiError(409, 'graph-repair-already-requested', 'no'))
     fireEvent.click(button(text.verify))

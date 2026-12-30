@@ -62,7 +62,7 @@ import {
   type ReactionRetryFeedbackRef,
   type ReactionRetryFeedbackV1,
 } from '../domain/reactionExecutionRequest'
-import { interruptedWorkItem } from '../domain/interruptedWork'
+import { interruptedWorkItem, type RoundBefore } from '../domain/interruptedWork'
 import {
   attemptModeForOrdinal,
   dispatchRetrySchedule,
@@ -3004,13 +3004,22 @@ export class DigitalEmployeeRuntimeService {
             .filter((rule) => rule.resumesBlocked === true)
             .map((rule) => rule.eventTypeId),
         )
-        // Any waiting request resumes the Case, not only the first in line: an event of a higher rank (the merge request
+        // A stop that has to be read is resumed by what somebody asked for since.
+        const stopped = this.#codecs
+          .get(caseRecord.typeRef.typeId)
+          ?.stopHasToBeRead?.(caseRecord.blockReason ?? '')
+          ? ((await this.#store.latestRound(caseRecord.id))?.settledAt ?? 0)
+          : 0
+        // Any such request resumes the Case, not only the first in line: an event of a higher rank (the merge request
         // moved) resumes nothing by itself and would hold the accepted request back for good. The Case then takes the
         // entries in their order. A Case past its budget is blocked again by the next plan, so it stays blocked.
         if (
           caseRecord.blockReason !== CASE_BUDGET_EXHAUSTED &&
           (await this.#store.listInbox(caseRecord.id)).some(
-            (item) => item.state === 'pending' && resuming.has(item.eventTypeRef.id),
+            (item) =>
+              item.state === 'pending' &&
+              resuming.has(item.eventTypeRef.id) &&
+              item.occurredAt > stopped,
           )
         ) {
           await this.#store.resumeCase(caseRecord.id, this.#now())
@@ -3256,7 +3265,7 @@ export class DigitalEmployeeRuntimeService {
           starting: item.workItemRef,
           rule,
           rules: descriptor.reactionRules,
-          remembered: await this.#interruptedBefore(caseRecord.id),
+          before: await this.#roundBefore(caseRecord.id),
         })
         const executionNonce = runtimeDigest({
           roundId,
@@ -3426,11 +3435,12 @@ export class DigitalEmployeeRuntimeService {
     return null
   }
 
-  /** What the round planned last remembered. A plan of an earlier version says nothing. */
-  async #interruptedBefore(caseId: string): Promise<string | undefined> {
+  /** The round planned last, and what it remembered. A plan of an earlier version says nothing. */
+  async #roundBefore(caseId: string): Promise<RoundBefore | null> {
     const last = await this.#store.latestRound(caseId)
-    return reactionExecutionPlanSchema.safeParse(parseJsonOrUndefined(last?.planJson ?? '')).data
-      ?.interruptedWorkItemRef
+    if (last === null) return null
+    const plan = reactionExecutionPlanSchema.safeParse(parseJsonOrUndefined(last.planJson)).data
+    return { workItemRef: last.workItemRef, remembered: plan?.interruptedWorkItemRef }
   }
 
   async #retryOrFailExecution(

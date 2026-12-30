@@ -18,6 +18,8 @@ export interface GraphCaseSnapshot {
 /** What the Case did, does and still has waiting. */
 export interface GraphCaseWork {
   readonly state: GraphCaseSnapshot['state']
+  /** Why it stopped; null while it goes on. */
+  readonly blockReason: string | null
   /** When the Case's own time limit ends; from then on it takes no further step. */
   readonly expiresAt: number | null
   /** Whether somebody limited the time or the tokens of this Case. */

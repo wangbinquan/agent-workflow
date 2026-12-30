@@ -44,7 +44,7 @@ export interface GraphRepairMessages {
     omitted_other: string
     submit: string
   }
-  /** What a request hears when an implementation is under way. That one can have stopped halfway as well. */
+  /** What a request hears while a tool has not finished its changes. It can have stopped halfway as well. */
   alreadyRequested: string
   outdated: string
   nothingToRepair: string
@@ -130,7 +130,7 @@ export const graphRepairZh: GraphRepairMessages = {
     submit: '开始修复',
   },
   alreadyRequested:
-    '已经有一个实现请求，做完后会自动重新验证。停住了的话，请到“概览”页签点“已处理，继续工作”；那里没有这个按钮，就重新发起实现。',
+    '有一轮实现或修复还没有做完，做完后会自动重新验证。停住了的话，请到“概览”页签点“已处理，继续工作”；那里没有这个按钮，就重新发起实现。',
   outdated: '这次失败之后又有了新的改动或验证结果，请先看最新的。',
   nothingToRepair: '这次验证没有可以交给工具修复的失败项。',
 }
@@ -231,7 +231,7 @@ export const graphRepairEn: GraphRepairMessages = {
     submit: 'Start repair',
   },
   alreadyRequested:
-    'An implementation request is already in progress. The candidate is verified again when it finishes. If it has stopped, choose “Resolved, continue work” on the “Overview” tab; if that button is not there, request the implementation again.',
+    'An implementation or a repair is not finished yet. The candidate is verified again when it finishes. If it has stopped, choose “Resolved, continue work” on the “Overview” tab; if that button is not there, request the implementation again.',
   outdated:
     'There are newer changes or a newer verification result. Look at the latest state first.',
   nothingToRepair: 'This verification has no failure the tool can repair.',

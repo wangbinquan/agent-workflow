@@ -60,7 +60,7 @@ export interface GraphEvidenceAcceptanceDependencies {
   ) => Promise<(GraphVerificationWorkspace & { readonly remoteHeadSha: string | null }) | null>
   /** The employee workspace's current state. */
   readonly workspaceState: (designId: string) => Promise<GraphVerificationWorkspace>
-  readonly repairs: Pick<GraphVerificationRepairs, 'state' | 'assertNoneRequested'>
+  readonly repairs: Pick<GraphVerificationRepairs, 'state' | 'assertNoUnfinishedWork'>
   readonly changed?: (caseId: string) => void
 }
 
@@ -253,7 +253,7 @@ export function createGraphEvidenceAcceptance(deps: GraphEvidenceAcceptanceDepen
       const document = await commands.document(id)
       if (document.schemaVersion === 2)
         return commands.requestBoundVerification(id, requestId, binding)
-      await deps.repairs.assertNoneRequested(id)
+      await deps.repairs.assertNoUnfinishedWork(id)
       const payload = await artifacts.put([
         { path: 'request.json', content: canonicalJson({ requestId, designId: id }) },
       ])

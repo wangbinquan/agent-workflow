@@ -18,6 +18,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
+import { and, eq } from 'drizzle-orm'
 import { canonicalJson, repositoryMaterializationCommit } from '@agent-workflow/shared'
 import { stableIdentityComponent } from '@/platform/contracts/gitRef'
 import { sha256Hex } from '@/platform/contracts/hash'
@@ -2074,6 +2075,63 @@ function registerMrBridgeSuite(
       expect(f.getWorkspace()).not.toBeNull()
       const replay = await f.bridge.prepareHandoff(f.handoff)
       expect(replay.candidateState.commitSha).toBe(f.committed.commitSha)
+      expect(f.restores()).toBe(1)
+    },
+    30_000,
+  )
+
+  // RFC-748. Looked up by an id of its own making, the hand-over would begin again and find the workspace taken for good.
+  for (const [what, more] of [
+    ['the candidate', {}],
+    ['the candidate and the publication', { publication: 'f'.repeat(64) }],
+  ] as const)
+    caseTest(
+      `a hand-over that an earlier version began under an id of ${what} is finished, not begun again`,
+      async () => {
+        const f = await fixture()
+        const handOvers = async () =>
+          (await f.store.records(f.work.designId)).filter((row) => row.kind === 'mr-handoff')
+        f.interruptRegistration()
+        await expect(f.bridge.prepareHandoff(f.handoff)).rejects.toThrow('interrupted-registration')
+        const [begun, ...others] = await handOvers()
+        expect([begun!.status, others]).toEqual(['prepared', []])
+        const { basisDigest, candidate } = f.handoff.verification
+        const id = `mr-handoff:${graphDigest({ basis: basisDigest, candidate: candidate.candidateRef, ...more })}`
+        const { developmentDesignProposals } = tablesOf(harness.db)
+        await harness.db
+          .update(developmentDesignProposals)
+          .set({ id })
+          .where(
+            and(
+              eq(developmentDesignProposals.designId, f.work.designId),
+              eq(developmentDesignProposals.id, begun!.id),
+            ),
+          )
+        const finished = await f.bridge.prepareHandoff(f.handoff)
+        expect(finished.candidateState.commitSha).toBe(f.committed.commitSha)
+        expect(f.restores()).toBe(1)
+        expect((await handOvers()).map((row) => [row.id, row.status])).toEqual([[id, 'completed']])
+        // The answer of a finished one is found in the same way.
+        expect(await f.bridge.prepareHandoff(f.handoff)).toEqual(finished)
+        expect(await handOvers()).toHaveLength(1)
+      },
+      30_000,
+    )
+
+  caseTest(
+    'a finished hand-over does not answer for one with another title',
+    async () => {
+      const f = await fixture()
+      await f.bridge.prepareHandoff(f.handoff)
+      const { workspacePath } = (await f.bridge.continuationWorkspace('design-a'))!
+      const title = 'Booking, as the reviewer wants it'
+      const again = await f.bridge.prepareHandoff({
+        ...f.handoff,
+        workspace: { ...f.handoff.workspace, workspacePath },
+        deliveryContent: { ...f.handoff.deliveryContent, title },
+      })
+      expect(again.issueState.deliveryContent.mergeRequestTitle).toBe(title)
+      expect(again.candidateState.commitSha).toBe(f.committed.commitSha)
       expect(f.restores()).toBe(1)
     },
     30_000,
