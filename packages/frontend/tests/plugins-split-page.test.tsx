@@ -2,6 +2,9 @@
 //   - empty pane; card click opens the two-tab detail;
 //   - the Updates tab's check-update writes the shared cache → the list card
 //     lights up its "update available" chip (the cross-route cache link).
+//   - RFC-746: Upgrade is for something newer only (the answer says whether there was anything), and Reinstall is a
+//     button of its own. It used to be Upgrade under another name, and only when the check could not tell what is
+//     installed: a damaged plugin that counted as up to date could not be repaired from here.
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -60,6 +63,11 @@ let deferCheck = false
 let resolveDeferredCheck: ((response: Response) => void) | null = null
 let deferUpgrade = false
 let resolveDeferredUpgrade: (() => void) | null = null
+let upgradeOutcome: 'upgraded' | 'already-current' = 'upgraded'
+let reinstallVersion = '1.2.0'
+let failReinstall = false
+let deferReinstall = false
+let resolveDeferredReinstall: (() => void) | null = null
 let latestQueryClient: QueryClient | null = null
 let pluginRenderState: (() => unknown) | null = null
 let failSave = false
@@ -147,15 +155,19 @@ function installFetch() {
       }
       if (/\/api\/plugins\/[^/]+\/upgrade$/.test(path) && method === 'POST') {
         const current = plugins[0]!
-        const resource = {
-          ...current,
-          resolvedVersion: '1.3.0',
-          operationConfigHash: 'd'.repeat(64),
-          updatedAt: current.updatedAt + 1,
-        }
+        const resource =
+          upgradeOutcome === 'already-current'
+            ? current
+            : {
+                ...current,
+                resolvedVersion: '1.3.0',
+                operationConfigHash: 'd'.repeat(64),
+                updatedAt: current.updatedAt + 1,
+              }
         plugins[0] = resource
         const response = json({
           configHashUsed: (body as { expectedConfigHash: string }).expectedConfigHash,
+          outcome: upgradeOutcome,
           resource,
         })
         if (deferUpgrade) {
@@ -165,9 +177,51 @@ function installFetch() {
         }
         return response
       }
+      if (/\/api\/plugins\/[^/]+\/reinstall$/.test(path) && method === 'POST') {
+        if (failReinstall)
+          return json(
+            {
+              code: 'plugin-install-failed',
+              message: 'npm install failed',
+              details: { stderr: 'ERR! 404 my-plugin is not in the npm registry.' },
+            },
+            422,
+          )
+        const current = plugins[0]!
+        const resource = {
+          ...current,
+          resolvedVersion: reinstallVersion,
+          operationConfigHash: 'f'.repeat(64),
+          updatedAt: current.updatedAt + 1,
+        }
+        plugins[0] = resource
+        const response = json({
+          configHashUsed: (body as { expectedConfigHash: string }).expectedConfigHash,
+          resource,
+        })
+        if (deferReinstall) {
+          return new Promise<Response>((resolve) => {
+            resolveDeferredReinstall = () => resolve(response)
+          })
+        }
+        return response
+      }
       return json({ error: 'unhandled' }, 404)
     },
   )
+}
+
+const operationButton = (name: 'check-update' | 'upgrade' | 'reinstall') =>
+  screen.getByTestId(`plugin-${name}`) as HTMLButtonElement
+const requestsTo = (operation: string) =>
+  requests.filter((request) => request.path.endsWith(`/${operation}`))
+
+async function openUpdatesTab() {
+  await renderPlugins('/plugins/p1')
+  await waitFor(() => screen.getByRole('heading', { level: 2, name: 'my-plugin' }), {
+    onTimeout: onPluginRenderTimeout,
+  })
+  fireEvent.click(screen.getByRole('tab', { name: 'Updates' }))
 }
 
 function onPluginRenderTimeout(error: Error): Error {
@@ -257,6 +311,11 @@ beforeEach(() => {
   resolveDeferredCheck = null
   deferUpgrade = false
   resolveDeferredUpgrade = null
+  upgradeOutcome = 'upgraded'
+  reinstallVersion = '1.2.0'
+  failReinstall = false
+  deferReinstall = false
+  resolveDeferredReinstall = null
   latestQueryClient = null
   pluginRenderState = null
   failSave = false
@@ -528,7 +587,7 @@ describe('/plugins split page', () => {
     await waitFor(() => expect(screen.getByTestId('plugin-update-my-plugin')).toBeTruthy())
     fireEvent.click(screen.getByTestId('plugin-upgrade'))
     await waitFor(() =>
-      expect(screen.getByText('Upgrade published a new immutable plugin generation.')).toBeTruthy(),
+      expect(screen.getByText('Upgraded. Installed version: 1.3.0.')).toBeTruthy(),
     )
     expect(screen.queryByTestId('plugin-update-my-plugin')).toBeNull()
     const upgradeRequest = requests.find((request) => request.path.endsWith('/upgrade'))
@@ -587,15 +646,157 @@ describe('/plugins split page', () => {
     )
   })
 
-  test('file source explains external management and exposes no Check/Upgrade actions', async () => {
-    plugins[0] = { ...plugins[0]!, sourceKind: 'file', spec: '/tmp/external-plugin' }
+  test('an Upgrade that finds nothing new says so and takes the chip off the list card', async () => {
+    upgradeOutcome = 'already-current'
+    await openUpdatesTab()
+    fireEvent.click(operationButton('check-update'))
+    await waitFor(() => expect(screen.getByTestId('plugin-update-my-plugin')).toBeTruthy())
+    // The source took the newer version back between the check and the upgrade.
+    fireEvent.click(operationButton('upgrade'))
+    await waitFor(() => expect(screen.getByText('This saved plugin is up to date.')).toBeTruthy())
+    expect(screen.queryByText(/^Upgraded\./)).toBeNull()
+    expect(screen.queryByTestId('plugin-update-my-plugin')).toBeNull()
+    expect(operationButton('upgrade').disabled).toBe(true)
+    expect(latestQueryClient!.getQueryData(['plugins', 'updates'])).toEqual({
+      [`p1:${'a'.repeat(64)}`]: {
+        configHashUsed: 'a'.repeat(64),
+        available: false,
+        latest: '1.2.0',
+        identityStatus: 'known',
+      },
+    })
+  })
+
+  test('Reinstall needs no check first, uses the saved revision and names the installed version', async () => {
+    await openUpdatesTab()
+    expect(operationButton('upgrade').disabled).toBe(true)
+    expect(operationButton('reinstall').disabled).toBe(false)
+    expect(
+      screen.getByText(
+        'Installs this source again and replaces the installed files. Use it when the plugin fails to load.',
+      ),
+    ).toBeTruthy()
+    fireEvent.click(operationButton('reinstall'))
+    await waitFor(() =>
+      expect(screen.getByText('Reinstalled. Installed version: 1.2.0.')).toBeTruthy(),
+    )
+    expect(requestsTo('reinstall').map((request) => request.body)).toEqual([
+      { expectedConfigHash: 'a'.repeat(64) },
+    ])
+    expect(requestsTo('check-update')).toHaveLength(0)
+    expect(requestsTo('upgrade')).toHaveLength(0)
+    expect(latestQueryClient!.getQueryData<PluginRow>(['plugins', 'p1'])?.operationConfigHash).toBe(
+      'f'.repeat(64),
+    )
+  })
+
+  test('a reinstallation that brings another version names both', async () => {
+    reinstallVersion = '1.4.0'
+    await openUpdatesTab()
+    fireEvent.click(operationButton('reinstall'))
+    await waitFor(() =>
+      expect(
+        screen.getByText('Reinstalled. The source now gives 1.4.0; before it was 1.2.0.'),
+      ).toBeTruthy(),
+    )
+  })
+
+  test('when the check cannot tell what is installed, Upgrade stays grey and the hint names Reinstall', async () => {
+    checkAvailable = false
+    checkIdentityStatus = 'unknown'
+    await openUpdatesTab()
+    fireEvent.click(operationButton('check-update'))
+    await waitFor(() => expect(screen.getByText('Update baseline is unknown')).toBeTruthy())
+    expect(screen.getByText(/Reinstall once to establish a safe baseline/)).toBeTruthy()
+    // It used to turn into the reinstall button here.
+    expect(operationButton('upgrade').textContent).toBe('Upgrade')
+    expect(operationButton('upgrade').disabled).toBe(true)
+    expect(operationButton('reinstall').disabled).toBe(false)
+    fireEvent.click(operationButton('reinstall'))
+    await waitFor(() => expect(screen.getByText(/^Reinstalled\./)).toBeTruthy())
+    expect(screen.queryByText('Update baseline is unknown')).toBeNull()
+  })
+
+  test('a failed Reinstall changes nothing on the page, gives the reason and can be tried again', async () => {
+    failReinstall = true
+    await openUpdatesTab()
+    fireEvent.click(operationButton('reinstall'))
+    const retry = await screen.findByRole('button', { name: 'Retry' })
+    expect(screen.getByText('Plugin install failed.')).toBeTruthy()
+    expect(screen.getByText(/my-plugin is not in the npm registry/)).toBeTruthy()
+    expect(screen.queryByText(/^Reinstalled\./)).toBeNull()
+    expect(latestQueryClient!.getQueryData<PluginRow>(['plugins', 'p1'])?.operationConfigHash).toBe(
+      'a'.repeat(64),
+    )
+    failReinstall = false
+    fireEvent.click(retry)
+    await waitFor(() =>
+      expect(screen.getByText('Reinstalled. Installed version: 1.2.0.')).toBeTruthy(),
+    )
+    expect(requestsTo('reinstall')).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+  })
+
+  test('a Reinstall that works leaves no error of an earlier check on the page', async () => {
+    failCheck = true
+    await openUpdatesTab()
+    fireEvent.click(operationButton('check-update'))
+    await waitFor(() => expect(screen.getByText(/check failed/)).toBeTruthy())
+    fireEvent.click(operationButton('reinstall'))
+    await waitFor(() => expect(screen.getByText(/^Reinstalled\./)).toBeTruthy())
+    expect(screen.queryByText(/check failed/)).toBeNull()
+  })
+
+  test('while a reinstallation runs none of the three can be started', async () => {
+    deferReinstall = true
+    await openUpdatesTab()
+    fireEvent.click(operationButton('reinstall'))
+    await waitFor(() => expect(resolveDeferredReinstall).not.toBeNull())
+    expect(operationButton('reinstall').textContent).toBe('Reinstalling…')
+    for (const name of ['check-update', 'upgrade', 'reinstall'] as const)
+      expect(operationButton(name).disabled).toBe(true)
+    resolveDeferredReinstall!()
+    await waitFor(() => expect(screen.getByText(/^Reinstalled\./)).toBeTruthy())
+    expect(operationButton('reinstall').disabled).toBe(false)
+  })
+
+  test('late Reinstall receipt cannot roll the detail query back over a newer PUT hash', async () => {
+    deferReinstall = true
+    await openUpdatesTab()
+    fireEvent.click(operationButton('reinstall'))
+    await waitFor(() => expect(resolveDeferredReinstall).not.toBeNull())
+    const newer = {
+      ...plugins[0]!,
+      description: 'foreign PUT after the reinstallation',
+      operationConfigHash: 'e'.repeat(64),
+    }
+    plugins[0] = newer
+    latestQueryClient!.setQueryData(['plugins', 'p1'], newer)
+    resolveDeferredReinstall!()
+    await waitFor(() => expect(screen.getByText(/older saved revision/)).toBeTruthy())
+    expect(screen.queryByText(/^Reinstalled\./)).toBeNull()
+    expect(latestQueryClient!.getQueryData<PluginRow>(['plugins', 'p1'])?.description).toBe(
+      'foreign PUT after the reinstallation',
+    )
+  })
+
+  test('a draft that is not saved holds Reinstall back: it works on the saved plugin', async () => {
     await renderPlugins('/plugins/p1')
     await waitFor(() => screen.getByRole('heading', { level: 2, name: 'my-plugin' }), {
       onTimeout: onPluginRenderTimeout,
     })
+    fireEvent.change(screen.getByLabelText(/^Spec/), { target: { value: 'my-plugin@^2' } })
     fireEvent.click(screen.getByRole('tab', { name: 'Updates' }))
+    expect(operationButton('reinstall').disabled).toBe(true)
+    expect(operationButton('upgrade').disabled).toBe(true)
+  })
+
+  test('file source explains external management and exposes no Check/Upgrade/Reinstall actions', async () => {
+    plugins[0] = { ...plugins[0]!, sourceKind: 'file', spec: '/tmp/external-plugin' }
+    await openUpdatesTab()
     expect(screen.getByText('Managed by an external path')).toBeTruthy()
     expect(screen.queryByTestId('plugin-check-update')).toBeNull()
     expect(screen.queryByTestId('plugin-upgrade')).toBeNull()
+    expect(screen.queryByTestId('plugin-reinstall')).toBeNull()
   })
 })

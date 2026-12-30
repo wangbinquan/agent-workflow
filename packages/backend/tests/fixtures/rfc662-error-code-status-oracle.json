@@ -1797,7 +1797,7 @@
       "403": 2
     },
     "npm-unavailable": {
-      "422": 2
+      "422": 3
     },
     "observation-not-found": {
       "404": 1
@@ -1998,10 +1998,10 @@
       "422": 1
     },
     "plugin-install-failed": {
-      "422": 10
+      "422": 7
     },
     "plugin-install-timeout": {
-      "422": 1
+      "422": 3
     },
     "plugin-invalid": {
       "422": 2
@@ -2013,7 +2013,7 @@
       "404": 7
     },
     "plugin-operation-invalid": {
-      "422": 2
+      "422": 1
     },
     "plugin-operation-unsupported": {
       "422": 1

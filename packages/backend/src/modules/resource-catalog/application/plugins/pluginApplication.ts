@@ -2,6 +2,7 @@ import {
   CreatePluginSchema,
   PluginOptionsSchema,
   type Plugin,
+  type PluginReinstallResult,
   type PluginUpdateCheck,
   type PluginUpgradeResult,
 } from '@agent-workflow/shared'
@@ -16,6 +17,7 @@ import type {
   CheckPluginUpdateCatalogInput,
   CreatePluginCatalogInput,
   DeletePluginCatalogInput,
+  ReinstallPluginCatalogInput,
   RenamePluginCatalogInput,
   UpdatePluginCatalogInput,
   UpgradePluginCatalogInput,
@@ -26,6 +28,7 @@ import type { GetPluginCatalogInput, PluginCatalogResource } from '../../public/
 import type {
   PluginAccessPort,
   PluginAgentReference,
+  PluginInstallArtifact,
   PluginInstallerPort,
   PluginMutationClock,
   PluginOperationCoordinatorPort,
@@ -84,7 +87,7 @@ function assertOperationSupported(plugin: Plugin): void {
   if (plugin.sourceKind === 'file') {
     throw new ValidationError(
       'plugin-operation-unsupported',
-      'file source is externally managed and does not support Check or Upgrade',
+      'file source is externally managed and does not support Check, Upgrade or Reinstall',
     )
   }
 }
@@ -96,6 +99,18 @@ export function createPluginApplication(deps: PluginApplicationDependencies) {
       throw new NotFoundError('plugin-not-found', `plugin '${id}' not found`)
     }
     return plugin
+  }
+
+  /** The plugin as it is now, for a caller who may edit it and whose request was made for exactly this revision. */
+  async function loadForEdit(
+    authority: PluginOperationContext,
+    id: string,
+    expectedConfigHash: string,
+  ): Promise<Plugin> {
+    const fresh = await loadVisible(authority, id)
+    await deps.access.requireResourceEdit(authority, fresh)
+    assertExpectedHash(deps.projection, fresh, expectedConfigHash)
+    return fresh
   }
 
   async function refuseReferences(
@@ -110,6 +125,32 @@ export function createPluginApplication(deps: PluginApplicationDependencies) {
     )
   }
 
+  /** Installs whatever the source gives now, the same copy again included. */
+  async function installAnyway(pluginId: string, spec: string): Promise<PluginInstallArtifact> {
+    const install = await deps.installer.install(pluginId, spec)
+    if ('kind' in install) throw new Error('plugin-installation-not-kept')
+    return install
+  }
+
+  /**
+   * Installs what the source gives now unless the plugin has exactly that. What is installed counts as current only when
+   * its identity can be told: otherwise the new copy is kept and `identityStatus` says so.
+   */
+  async function installIfDifferent(plugin: Plugin) {
+    const installed = await deps.installer.installedIdentity(
+      plugin.id,
+      plugin.spec,
+      plugin.cachedPath,
+    )
+    const latest = await deps.installer.install(
+      plugin.id,
+      plugin.spec,
+      installed === null ? {} : { unless: installed },
+    )
+    return { identityStatus: installed === null ? 'unknown' : 'known', latest } as const
+  }
+
+  /** Publishes a finished installation. One that cannot be published is removed again. */
   async function publishInstalled(
     plugin: Plugin,
     expectedConfigHash: string,
@@ -119,8 +160,8 @@ export function createPluginApplication(deps: PluginApplicationDependencies) {
       description?: string
       enabled?: boolean
     }>,
+    install: PluginInstallArtifact,
   ): Promise<Plugin> {
-    const install = await deps.installer.install(plugin.id, patch.spec)
     try {
       return await deps.repository.publish({
         id: plugin.id,
@@ -171,7 +212,7 @@ export function createPluginApplication(deps: PluginApplicationDependencies) {
           ownerUserId: authority.user.id,
           name: parsed.name,
         })
-        const install = await deps.installer.install(id, parsed.spec)
+        const install = await installAnyway(id, parsed.spec)
         try {
           return await deps.repository.create({
             id,
@@ -202,9 +243,7 @@ export function createPluginApplication(deps: PluginApplicationDependencies) {
     ): Promise<PluginCatalogResource> {
       const resolved = await loadVisible(authority, input.id)
       const updated = await deps.coordinator.runExclusive(resolved.id, async () => {
-        const fresh = await loadVisible(authority, resolved.id)
-        await deps.access.requireResourceEdit(authority, fresh)
-        assertExpectedHash(deps.projection, fresh, input.update.expectedConfigHash)
+        const fresh = await loadForEdit(authority, resolved.id, input.update.expectedConfigHash)
         const patch = {
           ...(input.update.spec === undefined ? {} : { spec: input.update.spec }),
           ...(input.update.options === undefined ? {} : { options: input.update.options }),
@@ -215,10 +254,12 @@ export function createPluginApplication(deps: PluginApplicationDependencies) {
         }
         // 规格改变才在事务前重新安装；其余（选项校验、no-op、发布）在唯一的 plugin 写入参与者里（RFC-401 A2）。
         if (patch.spec !== undefined && patch.spec !== fresh.spec) {
-          return publishInstalled(fresh, input.update.expectedConfigHash, {
-            ...patch,
-            spec: patch.spec,
-          })
+          return publishInstalled(
+            fresh,
+            input.update.expectedConfigHash,
+            { ...patch, spec: patch.spec },
+            await installAnyway(fresh.id, patch.spec),
+          )
         }
         return deps.repository.publish({
           id: fresh.id,
@@ -293,24 +334,20 @@ export function createPluginApplication(deps: PluginApplicationDependencies) {
         expectedConfigHash,
         async () => {
           const captured = await deps.coordinator.runExclusive(resolved.id, async () => {
-            const fresh = await loadVisible(authority, resolved.id)
-            await deps.access.requireResourceEdit(authority, fresh)
-            assertExpectedHash(deps.projection, fresh, expectedConfigHash)
+            const fresh = await loadForEdit(authority, resolved.id, expectedConfigHash)
             assertOperationSupported(fresh)
             return fresh
           })
-          const checked = await deps.installer.checkForUpdate(
-            captured.id,
-            captured.spec,
-            captured.cachedPath,
-          )
+          const { identityStatus, latest } = await installIfDifferent(captured)
+          const unchanged = 'kind' in latest
+          if (!unchanged) await latest.cleanup()
           return deps.coordinator.runExclusive(captured.id, async () => {
-            const current = await loadVisible(authority, captured.id)
-            await deps.access.requireResourceEdit(authority, current)
-            assertExpectedHash(deps.projection, current, expectedConfigHash)
+            await loadForEdit(authority, captured.id, expectedConfigHash)
             return Object.freeze({
-              ...checked,
+              available: identityStatus === 'known' && !unchanged,
               current: captured.resolvedVersion,
+              latest: latest.resolvedVersion,
+              identityStatus,
               configHashUsed: expectedConfigHash,
             })
           })
@@ -324,18 +361,54 @@ export function createPluginApplication(deps: PluginApplicationDependencies) {
     ): Promise<PluginUpgradeResult> {
       const resolved = await loadVisible(authority, input.id)
       const expectedConfigHash = input.operation.expectedConfigHash
-      const updated = await deps.coordinator.runExclusive(resolved.id, async () => {
-        const fresh = await loadVisible(authority, resolved.id)
-        await deps.access.requireResourceEdit(authority, fresh)
-        assertExpectedHash(deps.projection, fresh, expectedConfigHash)
+      return deps.coordinator.runExclusive(resolved.id, async () => {
+        const fresh = await loadForEdit(authority, resolved.id, expectedConfigHash)
         assertOperationSupported(fresh)
-        await deps.installer.checkForUpdate(fresh.id, fresh.spec, fresh.cachedPath)
-        // 显式 upgrade：同一规格重新解析版本，带新安装发布。
-        return publishInstalled(fresh, expectedConfigHash, { spec: fresh.spec })
+        const { latest } = await installIfDifferent(fresh)
+        if ('kind' in latest) {
+          // Importing a package writes the plugin without taking this lock: answer with the plugin as it is after the
+          // installation, not as it was before.
+          const current = await loadForEdit(authority, fresh.id, expectedConfigHash)
+          return Object.freeze({
+            configHashUsed: expectedConfigHash,
+            outcome: 'already-current' as const,
+            resource: deps.projection.resourceOf(current),
+          })
+        }
+        const upgraded = await publishInstalled(
+          fresh,
+          expectedConfigHash,
+          { spec: fresh.spec },
+          latest,
+        )
+        return Object.freeze({
+          configHashUsed: expectedConfigHash,
+          outcome: 'upgraded' as const,
+          resource: deps.projection.resourceOf(upgraded),
+        })
+      })
+    },
+
+    /** Reads nothing of what is installed, so it also replaces an installation that is damaged or cannot be read. */
+    async reinstall(
+      authority: PluginOperationContext,
+      input: ReinstallPluginCatalogInput,
+    ): Promise<PluginReinstallResult> {
+      const resolved = await loadVisible(authority, input.id)
+      const expectedConfigHash = input.operation.expectedConfigHash
+      const reinstalled = await deps.coordinator.runExclusive(resolved.id, async () => {
+        const fresh = await loadForEdit(authority, resolved.id, expectedConfigHash)
+        assertOperationSupported(fresh)
+        return publishInstalled(
+          fresh,
+          expectedConfigHash,
+          { spec: fresh.spec },
+          await installAnyway(fresh.id, fresh.spec),
+        )
       })
       return Object.freeze({
         configHashUsed: expectedConfigHash,
-        resource: deps.projection.resourceOf(updated),
+        resource: deps.projection.resourceOf(reinstalled),
       })
     },
   })

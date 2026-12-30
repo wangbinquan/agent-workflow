@@ -1,5 +1,8 @@
 // RFC-031 T5 — /api/plugins HTTP route contract.
 //
+// RFC-746: Upgrade publishes only something new and answers which of the two happened (`outcome`); installing the same
+// source again is an operation of its own, /reinstall. The upgrade cases here therefore give the source a new version.
+//
 // Locks status codes (201 / 200 / 204 / 404 / 409 / 422), shape of error
 // bodies (referencedBy on still-referenced delete; stderr on install-failed)
 // and auth (401 without token). Uses the fake-npm shim so install paths stay
@@ -467,7 +470,7 @@ describeProviderPluginCases(PROVIDER_PLUGIN_INSTALL_GROUP, (buildHarness) => {
     expect(body.configHashUsed).toBe(created.operationConfigHash)
   })
 
-  test('stale Check/Upgrade hash returns stable 409 and performs zero npm I/O', async () => {
+  test('stale Check/Upgrade/Reinstall hash returns stable 409 and performs zero npm I/O', async () => {
     const { app } = buildHarness()
     const create = await req(app, '/api/plugins', {
       method: 'POST',
@@ -477,7 +480,7 @@ describeProviderPluginCases(PROVIDER_PLUGIN_INSTALL_GROUP, (buildHarness) => {
     const created = (await create.json()) as { id: string }
     const counter = join(pluginsDir, 'npm-counter.log')
     process.env.FAKE_NPM_COUNTER_FILE = counter
-    for (const operation of ['check-update', 'upgrade']) {
+    for (const operation of ['check-update', 'upgrade', 'reinstall']) {
       await writeFile(counter, '')
       const response = await req(app, `/api/plugins/${created.id}/${operation}`, {
         method: 'POST',
@@ -514,7 +517,7 @@ describeProviderPluginCases(PROVIDER_PLUGIN_INSTALL_GROUP, (buildHarness) => {
     delete process.env.FAKE_NPM_COUNTER_FILE
   })
 
-  test('file source fails closed for Check and Upgrade', async () => {
+  test('file source fails closed for Check, Upgrade and Reinstall', async () => {
     const { db, app } = buildHarness()
     const external = await mkdtemp(join(pluginsDir, 'external-'))
     const plugin = await createPlugin(
@@ -523,7 +526,7 @@ describeProviderPluginCases(PROVIDER_PLUGIN_INSTALL_GROUP, (buildHarness) => {
     )
     const detail = await req(app, `/api/plugins/${plugin.id}`)
     const wire = (await detail.json()) as { operationConfigHash: string }
-    for (const suffix of ['check-update', 'upgrade']) {
+    for (const suffix of ['check-update', 'upgrade', 'reinstall']) {
       const response = await req(app, `/api/plugins/${plugin.id}/${suffix}`, {
         method: 'POST',
         body: JSON.stringify({ expectedConfigHash: wire.operationConfigHash }),
@@ -559,12 +562,105 @@ describeProviderPluginCases(PROVIDER_PLUGIN_INSTALL_GROUP, (buildHarness) => {
     expect(r.status).toBe(200)
     const receipt = (await r.json()) as {
       configHashUsed: string
+      outcome: string
       resource: { installedAt: number; resolvedVersion: string; operationConfigHash: string }
     }
+    expect(receipt.outcome).toBe('upgraded')
     expect(receipt.configHashUsed).toBe(created.operationConfigHash)
     expect(receipt.resource.resolvedVersion).toBe('1.5.0')
     expect(receipt.resource.installedAt).toBeGreaterThanOrEqual(created.installedAt)
     expect(receipt.resource.operationConfigHash).not.toBe(created.operationConfigHash)
+  })
+
+  test('POST /api/plugins/:id/upgrade with nothing new answers already-current and the unchanged plugin', async () => {
+    const { app } = buildHarness()
+    const create = await req(app, '/api/plugins', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'up-to-date', spec: 'pkg@1' }),
+    })
+    const created = (await create.json()) as { id: string; operationConfigHash: string }
+    const before = await (await req(app, `/api/plugins/${created.id}`)).json()
+    const response = await req(app, `/api/plugins/${created.id}/upgrade`, {
+      method: 'POST',
+      body: JSON.stringify({ expectedConfigHash: created.operationConfigHash }),
+    })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({
+      configHashUsed: created.operationConfigHash,
+      outcome: 'already-current',
+      resource: before,
+    })
+    expect(await (await req(app, `/api/plugins/${created.id}`)).json()).toEqual(before)
+  })
+
+  test('POST /api/plugins/:id/reinstall installs the same version again and answers the new revision', async () => {
+    const { app } = buildHarness()
+    const create = await req(app, '/api/plugins', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'again', spec: 'pkg@1' }),
+    })
+    interface Wire {
+      id: string
+      cachedPath: string
+      resolvedVersion: string
+      operationConfigHash: string
+    }
+    const created = (await create.json()) as Wire
+    const response = await req(app, `/api/plugins/${created.id}/reinstall`, {
+      method: 'POST',
+      body: JSON.stringify({ expectedConfigHash: created.operationConfigHash }),
+    })
+    expect(response.status).toBe(200)
+    const receipt = (await response.json()) as { configHashUsed: string; resource: Wire }
+    expect(Object.keys(receipt).sort()).toEqual(['configHashUsed', 'resource'])
+    expect(receipt.configHashUsed).toBe(created.operationConfigHash)
+    expect(receipt.resource.resolvedVersion).toBe(created.resolvedVersion)
+    expect(receipt.resource.cachedPath).not.toBe(created.cachedPath)
+    expect(receipt.resource.operationConfigHash).not.toBe(created.operationConfigHash)
+    expect(await (await req(app, `/api/plugins/${created.id}`)).json()).toEqual(receipt.resource)
+  })
+
+  test('POST /api/plugins/:id/reinstall refuses an unknown plugin and a request without the revision', async () => {
+    const { app } = buildHarness()
+    const unknown = await req(app, `/api/plugins/${ulid()}/reinstall`, {
+      method: 'POST',
+      body: JSON.stringify({ expectedConfigHash: '0'.repeat(64) }),
+    })
+    expect(unknown.status).toBe(404)
+    expect(((await unknown.json()) as { code: string }).code).toBe('plugin-not-found')
+
+    const create = await req(app, '/api/plugins', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'incomplete', spec: 'pkg@1' }),
+    })
+    const created = (await create.json()) as { id: string }
+    const incomplete = await req(app, `/api/plugins/${created.id}/reinstall`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    })
+    expect(incomplete.status).toBe(422)
+    expect(((await incomplete.json()) as { code: string }).code).toBe('plugin-operation-invalid')
+  })
+
+  test('without npm on this machine none of the three operations changes anything, and each says so', async () => {
+    const { app } = buildHarness()
+    const create = await req(app, '/api/plugins', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'no-npm', spec: 'pkg@1' }),
+    })
+    const created = (await create.json()) as { id: string; operationConfigHash: string }
+    const before = await (await req(app, `/api/plugins/${created.id}`)).json()
+    process.env.PATH = await mkdtemp(join(pluginsDir, 'no-npm-'))
+    resetNpmProbeCacheForTests()
+    for (const operation of ['check-update', 'upgrade', 'reinstall']) {
+      const response = await req(app, `/api/plugins/${created.id}/${operation}`, {
+        method: 'POST',
+        body: JSON.stringify({ expectedConfigHash: created.operationConfigHash }),
+      })
+      expect(response.status).toBe(422)
+      expect(((await response.json()) as { code: string }).code).toBe('npm-unavailable')
+    }
+    expect(await (await req(app, `/api/plugins/${created.id}`)).json()).toEqual(before)
   })
 
   test('PUT waits behind an in-flight Upgrade and publishes from the upgraded row', async () => {

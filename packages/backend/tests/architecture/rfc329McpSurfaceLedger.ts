@@ -1101,6 +1101,7 @@ export const MCP_SURFACE_EXEMPTION_LEAVES: ReadonlyArray<ExemptLeaf> = [
   { leaf: 'GET /api/plugins/:id/acl', group: '/api/plugins', category: 'not-in-scope' },
   { leaf: 'GET /api/plugins/:id/export-package', group: '/api/plugins', category: 'not-in-scope' },
   { leaf: 'POST /api/plugins/:id/check-update', group: '/api/plugins', category: 'not-in-scope' },
+  { leaf: 'POST /api/plugins/:id/reinstall', group: '/api/plugins', category: 'not-in-scope' },
   { leaf: 'POST /api/plugins/:id/rename', group: '/api/plugins', category: 'not-in-scope' },
   { leaf: 'POST /api/plugins/:id/upgrade', group: '/api/plugins', category: 'not-in-scope' },
   { leaf: 'GET /api/repo-groups/:id/layout', group: '/api/repo-groups', category: 'not-in-scope' },

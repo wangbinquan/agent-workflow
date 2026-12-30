@@ -14,11 +14,12 @@ import { liveSqlitePath } from './storage'
 //     inferSourceKind：裸包名 ⇒ 'npm'；
 //     installPlugin：真 `npm install <spec>`（含版本钉），npm 源装完读不出版本 ⇒ 安装失败，
 //       每次安装写一份不可变 generation manifest；
-//     checkForUpdate：探针装到旁路目录后比 sourceIdentity；manifest 对不上 ⇒ 'unknown'
 //   packages/backend/src/modules/resource-catalog/application/plugins/pluginApplication.ts
-//     upgrade：不看检查结果，总是真的 reinstall 并发布新一代（「已是最新」时拦人的是按钮）
+//     checkUpdate：试装一份、比 sourceIdentity、再删掉；manifest 对不上 ⇒ 'unknown'
+//     upgrade：来源给的与已装的相同 ⇒ 什么都不改，回答 already-current；不同 ⇒ 发布刚比过的那一份
+//     reinstall：不读已装的那一份，总是重新装一遍并发布新一代（RFC-746）
 //   packages/frontend/src/routes/plugins.detail.tsx
-//     三种检查结果 ⇒ 三条互斥通知；canRebaseline 决定按钮文案与可用性
+//     三种检查结果 ⇒ 三条互斥通知；只有查出有新版时 Upgrade 才可点，Reinstall 不需要先检查
 //
 // 执行模型：全文件共用一个 daemon（stub 模式，不跑任何任务），管理员会话直连。每条 test 自己
 // seed 自己那一份**唯一命名**的 npm 包，互不依赖，因此可以整批注入变异后按「红了哪几条」逐条
@@ -328,8 +329,8 @@ function generationDirs(pluginId: string): string[] {
 
 /**
  * 把当前这一代的 manifest 删掉 —— 模拟「RFC-271 之前装出来的老代次」。
- * `readGenerationManifestForCachedPath` 读不到就把身份判成 unknown
- * （`filePluginInstallation.ts` 的 checkForUpdate），这正是第三种检查结果的唯一入口。
+ * 读不到它，已装的是哪一份就无从得知（`localPluginInstaller.ts` 的 installedIdentity 返回
+ * null），这正是第三种检查结果的入口。
  */
 function stripGenerationManifest(pluginId: string): void {
   const dirs = generationDirs(pluginId)
@@ -363,6 +364,16 @@ async function runCheck(page: Page, pluginId: string): Promise<void> {
   await page.getByTestId('plugin-check-update').click()
   const response = await done
   expect(response.status(), `检查更新被拒了：${response.status()} ${await response.text()}`).toBe(
+    200,
+  )
+}
+
+/** 点一次「重新安装」并等服务端真的答完。 */
+async function reinstall(page: Page, pluginId: string): Promise<void> {
+  const done = waitForResponseOn(page, 'POST', `/api/plugins/${pluginId}/reinstall`)
+  await page.getByTestId('plugin-reinstall').click()
+  const response = await done
+  expect(response.status(), `重新安装被拒了：${response.status()} ${await response.text()}`).toBe(
     200,
   )
 }
@@ -466,7 +477,7 @@ test('RFC-319 RES-30: 从 npm registry 装插件——真的取了 packument 与
 // RES-32 —— 检查更新的三种结果
 // ---------------------------------------------------------------------------
 
-test('RFC-319 RES-32: 插件检查更新的三种结果——已是最新 / 有新版且点名版本号 / 基线身份未知，三条通知互斥且各自决定升级按钮的文案与可用性 @nightly', async ({
+test('RFC-319 RES-32: 插件检查更新的三种结果——已是最新 / 有新版且点名版本号 / 基线身份未知，三条通知互斥，只有有新版时升级按钮可点，重新安装按钮三种情形下都可点 @nightly', async ({
   page,
 }) => {
   const pkg = nextSlug('rfc319-res32-pkg')
@@ -478,6 +489,7 @@ test('RFC-319 RES-32: 插件检查更新的三种结果——已是最新 / 有�
 
   const panel = page.getByTestId('plugin-panel-updates')
   const upgradeButton = page.getByTestId('plugin-upgrade')
+  const reinstallButton = page.getByTestId('plugin-reinstall')
   await openUpdatesTab(page, row.id)
 
   // 检查之前：空态在，三条结论通知一条都不该在。
@@ -485,6 +497,10 @@ test('RFC-319 RES-32: 插件检查更新的三种结果——已是最新 / 有�
     page.getByTestId('plugin-update-empty'),
     '没检查过就直接给结论 ⇒ 用户会把陈旧判断当成刚查过的结果',
   ).toBeVisible()
+  await expect(
+    reinstallButton,
+    '重新安装要先检查过才能点 ⇒ 插件坏了、来源又查不动时，用户没有任何修它的办法',
+  ).toBeEnabled()
 
   // ① 已是最新 —— registry 里还是 1.0.0。
   await runCheck(page, row.id)
@@ -500,6 +516,10 @@ test('RFC-319 RES-32: 插件检查更新的三种结果——已是最新 / 有�
     upgradeButton,
     '已经是最新了升级按钮却可点 ⇒ 用户会去点一次什么都不会发生的升级',
   ).toBeDisabled()
+  await expect(
+    reinstallButton,
+    '已是最新时重新安装点不动 ⇒ 文件坏了但来源没有新版的插件修不好',
+  ).toBeEnabled()
 
   // ② 有新版 —— 往 registry 里放 2.0.0，结论必须点名这个版本号。
   await mocks.seedNpm({ name: pkg, version: '2.0.0' })
@@ -513,10 +533,6 @@ test('RFC-319 RES-32: 插件检查更新的三种结果——已是最新 / 有�
     '「有新版」与「已是最新」同时在场 ⇒ 三态不互斥',
   ).toHaveCount(0)
   await expect(upgradeButton, '查出有新版，升级按钮却点不动').toBeEnabled()
-  await expect(
-    upgradeButton,
-    '有新版时按钮应当是 Upgrade，写成 Reinstall baseline ⇒ 把升级说成了重装',
-  ).toHaveText('Upgrade')
 
   // ③ 身份未知 —— 抹掉不可变代次的 manifest，比对失去基线。
   stripGenerationManifest(row.id)
@@ -531,15 +547,24 @@ test('RFC-319 RES-32: 插件检查更新的三种结果——已是最新 / 有�
   ).toHaveCount(0)
   await expect(
     upgradeButton,
-    '身份未知时按钮仍写 Upgrade ⇒ 用户以为自己在升版本，实际做的是重建基线',
-  ).toHaveText('Reinstall baseline')
+    '身份未知时升级按钮改了名字 ⇒ 同一颗按钮在两种情形下做两件事',
+  ).toHaveText('Upgrade')
+  await expect(
+    upgradeButton,
+    '不知道装的是哪一份，也就不知道有没有新版 ⇒ 这时点升级没有依据',
+  ).toBeDisabled()
+  await expect(
+    panel.getByText(/Reinstall once to establish a safe baseline/),
+    '说了身份未知却没说该怎么办 ⇒ 用户卡在这里',
+  ).toBeVisible()
+  await expect(reinstallButton, '提示让人重新安装，按钮却点不动').toBeEnabled()
 })
 
 // ---------------------------------------------------------------------------
-// RES-33 —— 升级 / 重装基线
+// RES-33 —— 升级 / 重新安装
 // ---------------------------------------------------------------------------
 
-test('RFC-319 RES-33: 插件升级换到新的不可变代次并把版本推进，身份未知时的「重装基线」装完真的把基线补回来 @nightly', async ({
+test('RFC-319 RES-33: 插件升级换到新的不可变代次并把版本推进，没有新版时什么都不改；身份未知、入口文件丢了都能用「重新安装」修好 @nightly', async ({
   page,
 }) => {
   const pkg = nextSlug('rfc319-res33-pkg')
@@ -560,7 +585,7 @@ test('RFC-319 RES-33: 插件升级换到新的不可变代次并把版本推进�
   await page.getByTestId('plugin-upgrade').click()
   expect((await upgraded).status(), '升级请求被拒').toBe(200)
   await expect(
-    panel.getByText('Upgrade published a new immutable plugin generation.', { exact: true }),
+    panel.getByText('Upgraded. Installed version: 2.0.0.', { exact: true }),
     '升级完没有给出成功结论 ⇒ 用户不知道这一次到底成没成',
   ).toBeVisible()
   await expect(
@@ -587,24 +612,42 @@ test('RFC-319 RES-33: 插件升级换到新的不可变代次并把版本推进�
     '已经在最新版了升级按钮还可点 ⇒ 用户会去点一次注定无事发生的升级',
   ).toBeDisabled()
 
-  // ③ 基线丢了 ⇒ 「重装基线」得真的把基线补回来：重装之后再查一次必须回到「已是最新」。
+  // 绕过按钮直打端点也一样：没有新版 ⇒ 回答 already-current，行与代次目录都不动。
+  const beforeNoop = await json<PluginRow>(`/api/plugins/${row.id}`, 'read plugin before no-op')
+  const noop = await json<{ outcome: string; resource: PluginRow }>(
+    `/api/plugins/${row.id}/upgrade`,
+    'upgrade with nothing new',
+    {
+      method: 'POST',
+      body: JSON.stringify({ expectedConfigHash: beforeNoop.operationConfigHash }),
+    },
+  )
+  expect(noop.outcome, '来源没有新版却说升级了 ⇒ 用户以为换了东西，其实没有').toBe(
+    'already-current',
+  )
+  expect(noop.resource, '没有新版的升级仍然改了这一行 ⇒ 每点一次就换一次版本号').toEqual(beforeNoop)
+  expect(generationDirs(row.id), '没有新版的升级留下了一个没人用的目录').toEqual(secondGeneration)
+
+  // ③ 基线丢了 ⇒ 重新安装得真的把基线补回来：装完再查一次必须回到「已是最新」。
   stripGenerationManifest(row.id)
   await runCheck(page, row.id)
   await expect(
     panel.getByText('Update baseline is unknown', { exact: true }),
-    '抹掉 manifest 之后仍认为基线已知 ⇒ 这条「重装基线」分支根本不可达',
+    '抹掉 manifest 之后仍认为基线已知 ⇒ 比对用的不是已装的那一份',
   ).toBeVisible()
-  const rebaselined = waitForResponseOn(page, 'POST', `/api/plugins/${row.id}/upgrade`)
-  await page.getByTestId('plugin-upgrade').click()
-  expect((await rebaselined).status(), '重装基线请求被拒').toBe(200)
+  await reinstall(page, row.id)
+  await expect(
+    panel.getByText('Reinstalled. Installed version: 2.0.0.', { exact: true }),
+    '重新安装完没有给出结论 ⇒ 用户不知道这一次到底成没成',
+  ).toBeVisible()
 
-  const afterRebaseline = await json<PluginRow>(
+  const afterReinstall = await json<PluginRow>(
     `/api/plugins/${row.id}`,
-    'read plugin after rebaseline',
+    'read plugin after reinstall',
   )
   expect(
     generationDirs(row.id).length,
-    '重装基线没有产生新的一代 ⇒ 那个没有 manifest 的代次还在被用',
+    '重新安装没有产生新的一代 ⇒ 那个没有 manifest 的代次还在被用',
   ).toBeGreaterThan(secondGeneration.length)
   expect(
     existsSync(
@@ -619,13 +662,27 @@ test('RFC-319 RES-33: 插件升级换到新的不可变代次并把版本推进�
     ),
     '重装完新代次里仍然没有 manifest ⇒ 基线没补回来，下次检查还会是 unknown',
   ).toBe(true)
-  expect(afterRebaseline.resolvedVersion, '重装基线把版本改了 ⇒ 它不该是一次升级').toBe('2.0.0')
+  expect(afterReinstall.resolvedVersion, '来源没变，重新安装却换了版本').toBe('2.0.0')
 
   await runCheck(page, row.id)
   await expect(
     panel.getByText('This saved plugin is up to date.', { exact: true }),
-    '重装基线之后再查仍不是「已是最新」⇒ 基线并没有真的建立起来',
+    '重新安装之后再查仍不是「已是最新」⇒ 基线并没有真的建立起来',
   ).toBeVisible()
+
+  // ④ 入口文件丢了、manifest 还在 ⇒ 检查只会说「已是最新」，升级点不动；能修它的只有重新安装。
+  const entryFile = join(afterReinstall.cachedPath, 'index.js')
+  expect(existsSync(entryFile), '夹具包没有 index.js ⇒ 下面删的是一个不存在的文件').toBe(true)
+  rmSync(entryFile)
+  await runCheck(page, row.id)
+  await expect(panel.getByText('This saved plugin is up to date.', { exact: true })).toBeVisible()
+  await expect(page.getByTestId('plugin-upgrade')).toBeDisabled()
+  await reinstall(page, row.id)
+  const repaired = await json<PluginRow>(`/api/plugins/${row.id}`, 'read plugin after repair')
+  expect(
+    existsSync(join(repaired.cachedPath, 'index.js')),
+    '重新安装之后入口文件仍然没有 ⇒ 插件还是加载不了',
+  ).toBe(true)
 })
 
 // ---------------------------------------------------------------------------

@@ -121,12 +121,11 @@ async function openSwitchFixture(
           sourceKind: 'npm' as const,
           cachedPath: `/rfc712/${pluginId}/${spec}`,
           resolvedVersion: '1',
+          sourceIdentity: `npm:${spec}`,
           cleanup: async () => {},
         }
       },
-      async checkForUpdate() {
-        return { available: false, latest: '1', identityStatus: 'known' as const }
-      },
+      installedIdentity: async () => null,
     },
   })
   composed.app = app

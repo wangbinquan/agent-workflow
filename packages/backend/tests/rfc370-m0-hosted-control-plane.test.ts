@@ -402,7 +402,13 @@ test('hosted refusals reach the caller as 503 through the operation contracts', 
   await expect(
     invokeOperation(plugins.create, {} as never, { name: 'hosted-plugin', spec: 'plugin@1.0.0' }),
   ).rejects.toBe(refusal)
-  for (const operation of [plugins.create, plugins.update, plugins.checkUpdate]) {
+  for (const operation of [
+    plugins.create,
+    plugins.update,
+    plugins.checkUpdate,
+    plugins.upgrade,
+    plugins.reinstall,
+  ]) {
     expect(operation.publicErrors).toContain('unavailable')
   }
   const packages = createResourcePackageOperationDescriptors({} as never, {} as never)

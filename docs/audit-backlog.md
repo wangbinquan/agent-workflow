@@ -6148,17 +6148,14 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
 
 ## RFC-735 记下而没有归处的几件事（2026-12-24 由 RFC-739 归到这里，未处置）
 
-第二次收口对账指出它们只写在 RFC-735 的设计里，没有人接。前两条用户看得见，要先定产品行为；后两条谁动到那里谁一起做：
+第二次收口对账指出它们只写在 RFC-735 的设计里，没有人接。第一条用户看得见，要先定产品行为；后两条谁动到那里谁一起做：
 
-1. **插件的“升级”不管有没有新版本，总是重新安装一遍。** `modules/resource-catalog/application/plugins/pluginApplication.ts` 的 `upgrade` 等了
-   `installer.checkForUpdate` 的结果却不用，接着照样重新解析、安装、发布一份。没有新版本时，点“升级”的人也要等一次完整的安装。要定的是：没有新版本就直接回答
-   “已经是最新”，还是保留“重装一遍”（它也能救一份装坏了的）。
-2. **记忆审批队列里的“对比”从来不出现。** 按钮只在候选写着它要取代哪一条时才显示（`packages/frontend/src/components/memory/MemoryApprovalQueue.tsx` 的 `supersedesId`），
+1. **记忆审批队列里的“对比”从来不出现。** 按钮只在候选写着它要取代哪一条时才显示（`packages/frontend/src/components/memory/MemoryApprovalQueue.tsx` 的 `supersedesId`），
    而蒸馏写候选时这一格恒为空（`modules/memory/application/distill/memoryDistiller.ts`、`infrastructure/memoryDistillWorkStore.ts`），到批准那一刻才写。要定的是：蒸馏时就把要取代的那一条
    记下来，还是把按钮与对比弹窗拿掉。
-3. **`webhook` 这一种启动来源没有人再构造**（`modules/task-execution/public/commands.ts` 的 `ExecutionInvoker`，与 `findByOrigin` 按它查的条件）：事件中心之后任务都以 `event` 起，
+2. **`webhook` 这一种启动来源没有人再构造**（`modules/task-execution/public/commands.ts` 的 `ExecutionInvoker`，与 `findByOrigin` 按它查的条件）：事件中心之后任务都以 `event` 起，
    旧任务的两列照读。归下一次动启动合同的 RFC。
-4. **每个带聚合节点的扇出，为两个只有测试在读的字段多查一次**（`modules/task-execution/application/ports/runSelection.ts` 的 `aggregatorInputs`、`aggregatorInputEvidence`）。
+3. **每个带聚合节点的扇出，为两个只有测试在读的字段多查一次**（`modules/task-execution/application/ports/runSelection.ts` 的 `aggregatorInputs`、`aggregatorInputEvidence`）。
    冻结的预言里也写着这两个字段，去掉时比较的范围要一起收。归下一次动扇出读取的 RFC。
 
 **结构上的余项**，没有一样影响行为，所以不另立 RFC：谁改到那个文件，谁把那一处一起收掉。
@@ -7515,7 +7512,7 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
     - 查插件有没有中过（2026-12-27 在旧代码上跑出来的，两种数据库，intent 与资源包各一遍，npm 用替身）：只有从 npm 或 git 装的插件有自己的安装目录，`file:` 来源的不受影响。插件的请求没有一个报错：`GET /api/plugins` 与 `GET /api/plugins/:id` 照常 200、版本照旧，插件行还在，`cached_path` 指着已经不在的目录；日志行仍是 `committed`。从下一轮恢复起，每轮都记一次：
       - intent：日志 `intent-apply-artifact-roll-forward-retryable`，`err` 是 `intent-apply-plugin-publication-missing:<插件 id>`；`intent_apply_journal.error` 是 `retryable: committed roll-forward incomplete; inspect intent apply logs`。
       - 资源包：日志 `resource-package-roll-forward-retryable`，`error` 是 `resource-package-plugin-publication-missing:<插件 id>`；`resource_bundle_applies.error` 是 `retryable: committed roll-forward incomplete: ` 加同一句。
-      - 重装能修好：`POST /api/plugins/:id/check-update` 答 200、`identityStatus` 是 `unknown`；接着 `POST /api/plugins/:id/upgrade` 按原规格装进一个新目录并改好 `cached_path`，再下一轮恢复就清掉 `error`，不再记。用原来的规格保存一次（`PUT`）不会重装。页面上对应插件详情里检查更新之后出现的“更新基线未知”与“重新安装并建立基线”按钮（页面这一句是读前端代码得出的）。
+      - 重装能修好：`POST /api/plugins/:id/check-update` 答 200、`identityStatus` 是 `unknown`；接着 `POST /api/plugins/:id/upgrade` 按原规格装进一个新目录并改好 `cached_path`，再下一轮恢复就清掉 `error`，不再记。用原来的规格保存一次（`PUT`）不会重装。页面上对应插件详情里检查更新之后出现的“更新基线未知”与“重新安装并建立基线”按钮（页面这一句是读前端代码得出的）。RFC-746 起不必先检查：直接点“重新安装”，或调 `POST /api/plugins/:id/reinstall`。
       - 任务用到这样的插件会怎样，只读了代码、没有起模型程序去试：平台在本机起节点之前不查这个目录在不在；OpenCode 载入插件失败时发一条 `Failed to load plugin …` 的会话错误，然后不带它往下跑（`packages/opencode/src/plugin/index.ts:160-214`），所以节点未必失败，只是少了这个插件。Claude Code 不载入插件。
       - 上面插件的几条都是在默认的本机部署形态下跑出来的；托管部署（`AW_DEPLOYMENT_MODE=crewstation`）里这个缺陷对插件安装会怎样，没有查。
     - 日志行从不删除（没有找到删这三张表的代码），每一条已提交的旧行在每一轮都要单开一个写事务，从列出到轮到最新一条的空档随历史变长。改后这个空档不再丢东西，只剩每小时白花的时间；要不要清理旧行没有定。

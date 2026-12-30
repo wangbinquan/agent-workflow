@@ -1,4 +1,4 @@
-// Plugin detail: exact saved-revision Check/Upgrade UX (RFC-169 / RFC-201).
+// Plugin detail: exact saved-revision Check / Upgrade / Reinstall UX (RFC-169 / RFC-201 / RFC-746).
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createRoute, useNavigate } from '@tanstack/react-router'
@@ -6,6 +6,7 @@ import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type {
   PluginOperationResource,
+  PluginReinstallResult,
   PluginUpdateCheck,
   PluginUpgradeResult,
 } from '@agent-workflow/shared'
@@ -33,6 +34,7 @@ import {
   pluginUpdateAvailable,
   pluginUpdateCacheKey,
   pluginUpdateEntry,
+  type PluginUpdateEntry,
   type PluginUpdatesCache,
 } from '@/lib/plugin-updates'
 import {
@@ -54,12 +56,13 @@ export const Route = createRoute({
 })
 
 type PluginTab = 'config' | 'updates'
-type OperationKind = 'check' | 'upgrade'
+type OperationKind = 'check' | 'upgrade' | 'reinstall'
 interface ActiveOperation {
   requestId: number
   expectedHash: string
   kind: OperationKind
 }
+type OperationVariables = ActiveOperation & { release: SplitBusyRelease }
 
 const NOOP_RELEASE: SplitBusyRelease = () => {}
 const EXACT_OPERATION_HASH_RE = /^[a-f0-9]{64}$/
@@ -96,6 +99,7 @@ function PluginDetailPage() {
     | 'draft-changed'
     | 'stale'
     | 'upgraded'
+    | 'reinstalled'
     | null
   >(null)
   const [lastOperationKind, setLastOperationKind] = useState<OperationKind>('check')
@@ -186,8 +190,55 @@ function PluginDetailPage() {
     onSettled: (_deleted, _error, { release }) => release(),
   })
 
+  const rememberCheck = (entry: PluginUpdateEntry) =>
+    qc.setQueryData<PluginUpdatesCache>(PLUGIN_UPDATES_KEY, (previous) => ({
+      ...(previous ?? {}),
+      [pluginUpdateCacheKey(id, entry.configHashUsed)]: entry,
+    }))
+
+  const finishOperation = (variables: OperationVariables) => {
+    if (activeOperation.current?.requestId === variables.requestId) activeOperation.current = null
+    variables.release()
+  }
+
+  /** Shows the plugin an upgrade or a reinstallation answered with, unless the page has moved on to another revision. */
+  const acceptResource = (
+    receipt: { configHashUsed: string; resource: PluginOperationResource },
+    variables: OperationVariables,
+  ): boolean => {
+    const active = activeOperation.current
+    let accepted = false
+    qc.setQueryData<PluginOperationResource>(['plugins', id], (current) => {
+      if (
+        active?.requestId !== variables.requestId ||
+        active.kind !== variables.kind ||
+        active.expectedHash !== variables.expectedHash ||
+        receipt.configHashUsed !== variables.expectedHash ||
+        current?.operationConfigHash !== receipt.configHashUsed
+      ) {
+        return current
+      }
+      accepted = true
+      return receipt.resource
+    })
+    if (!accepted) {
+      setOperationNotice('stale')
+      void qc.invalidateQueries({ queryKey: ['plugins', id], exact: true })
+      return false
+    }
+    qc.setQueryData<PluginOperationResource[]>(['plugins'], (rows) =>
+      rows?.map((row) =>
+        row.id === id && row.operationConfigHash === receipt.configHashUsed
+          ? receipt.resource
+          : row,
+      ),
+    )
+    void qc.invalidateQueries({ queryKey: ['plugins'], exact: true })
+    return true
+  }
+
   const checkUpdate = useMutation({
-    mutationFn: (variables: ActiveOperation & { release: SplitBusyRelease }) =>
+    mutationFn: (variables: OperationVariables) =>
       api.post<PluginUpdateCheck>(`/api/plugins/${encodeURIComponent(id)}/check-update`, {
         expectedConfigHash: variables.expectedHash,
       }),
@@ -205,15 +256,12 @@ function PluginDetailPage() {
         void qc.invalidateQueries({ queryKey: ['plugins', id], exact: true })
         return
       }
-      qc.setQueryData<PluginUpdatesCache>(PLUGIN_UPDATES_KEY, (previous) => ({
-        ...(previous ?? {}),
-        [pluginUpdateCacheKey(id, receipt.configHashUsed)]: {
-          configHashUsed: receipt.configHashUsed,
-          available: receipt.available,
-          latest: receipt.latest,
-          identityStatus: receipt.identityStatus,
-        },
-      }))
+      rememberCheck({
+        configHashUsed: receipt.configHashUsed,
+        available: receipt.available,
+        latest: receipt.latest,
+        identityStatus: receipt.identityStatus,
+      })
       setOperationNotice(
         receipt.identityStatus === 'unknown'
           ? 'identity-unknown'
@@ -223,57 +271,51 @@ function PluginDetailPage() {
       )
     },
     onError: handleOperationError,
-    onSettled: (_receipt, _error, variables) => {
-      if (activeOperation.current?.requestId === variables.requestId) activeOperation.current = null
-      variables.release()
-    },
+    onSettled: (_receipt, _error, variables) => finishOperation(variables),
   })
 
   const upgrade = useMutation({
-    mutationFn: (variables: ActiveOperation & { release: SplitBusyRelease }) =>
+    mutationFn: (variables: OperationVariables) =>
       api.post<PluginUpgradeResult>(`/api/plugins/${encodeURIComponent(id)}/upgrade`, {
         expectedConfigHash: variables.expectedHash,
       }),
     onSuccess: (receipt, variables) => {
-      const active = activeOperation.current
-      let accepted = false
-      qc.setQueryData<PluginOperationResource>(['plugins', id], (current) => {
-        if (
-          active?.requestId !== variables.requestId ||
-          active.kind !== 'upgrade' ||
-          active.expectedHash !== variables.expectedHash ||
-          receipt.configHashUsed !== variables.expectedHash ||
-          current?.operationConfigHash !== receipt.configHashUsed
-        ) {
-          return current
-        }
-        accepted = true
-        return receipt.resource
-      })
-      if (!accepted) {
-        setOperationNotice('stale')
-        void qc.invalidateQueries({ queryKey: ['plugins', id], exact: true })
+      if (!acceptResource(receipt, variables)) return
+      if (receipt.outcome === 'already-current') {
+        rememberCheck({
+          configHashUsed: receipt.configHashUsed,
+          available: false,
+          latest: receipt.resource.resolvedVersion,
+          identityStatus: 'known',
+        })
+        setOperationNotice('no-change')
         return
       }
-      qc.setQueryData<PluginOperationResource[]>(['plugins'], (rows) =>
-        rows?.map((row) =>
-          row.id === id && row.operationConfigHash === receipt.configHashUsed
-            ? receipt.resource
-            : row,
-        ),
-      )
       dropUpdateEntries()
       setOperationNotice('upgraded')
-      void qc.invalidateQueries({ queryKey: ['plugins'], exact: true })
     },
     onError: handleOperationError,
-    onSettled: (_receipt, _error, variables) => {
-      if (activeOperation.current?.requestId === variables.requestId) activeOperation.current = null
-      variables.release()
-    },
+    onSettled: (_receipt, _error, variables) => finishOperation(variables),
   })
 
-  const operationBusy = checkUpdate.isPending || upgrade.isPending
+  const reinstall = useMutation({
+    mutationFn: (variables: OperationVariables & { previousVersion: string | null }) =>
+      api.post<PluginReinstallResult>(`/api/plugins/${encodeURIComponent(id)}/reinstall`, {
+        expectedConfigHash: variables.expectedHash,
+      }),
+    onSuccess: (receipt, variables) => {
+      if (!acceptResource(receipt, variables)) return
+      dropUpdateEntries()
+      setOperationNotice('reinstalled')
+    },
+    onError: handleOperationError,
+    onSettled: (_receipt, _error, variables) => finishOperation(variables),
+  })
+
+  const operationBusy = checkUpdate.isPending || upgrade.isPending || reinstall.isPending
+  // Only the last operation has something to report: an earlier check that failed says nothing about the reinstallation
+  // that worked after it.
+  const operationError = { check: checkUpdate, upgrade, reinstall }[lastOperationKind].error
 
   function validateSnapshot(snapshot: PluginFormState): boolean {
     if (query.data === undefined) return false
@@ -354,7 +396,8 @@ function PluginDetailPage() {
     }
   }
 
-  function runUpgrade() {
+  /** Both work on the saved plugin, so neither starts while the draft differs from it. */
+  function runInstall(kind: 'upgrade' | 'reinstall') {
     const current = query.data
     const expectedHash = exactOperationHashOf(current)
     if (
@@ -370,12 +413,19 @@ function PluginDetailPage() {
     const request: ActiveOperation = {
       requestId: ++operationSequence.current,
       expectedHash,
-      kind: 'upgrade',
+      kind,
     }
     activeOperation.current = request
-    setLastOperationKind('upgrade')
+    setLastOperationKind(kind)
     setOperationNotice(null)
-    upgrade.mutate({ ...request, release: beginBusy(id) })
+    const variables = { ...request, release: beginBusy(id) }
+    if (kind === 'upgrade') upgrade.mutate(variables)
+    else reinstall.mutate({ ...variables, previousVersion: current.resolvedVersion })
+  }
+
+  function retryLastOperation() {
+    if (lastOperationKind === 'check') void runCheck()
+    else runInstall(lastOperationKind)
   }
 
   if (form === undefined) {
@@ -394,7 +444,8 @@ function PluginDetailPage() {
       ? undefined
       : pluginUpdateEntry(updateCache, resource)
   const updateReady = resource !== undefined && pluginUpdateAvailable(currentUpdate, resource)
-  const canRebaseline = currentUpdate?.identityStatus === 'unknown'
+  const installBlocked =
+    dirty || save.isPending || del.isPending || operationBusy || exactResourceHash === null
 
   const tabs: Array<TabDef<PluginTab>> = [
     { key: 'config', label: t('plugins.detailTabConfig'), testid: 'plugin-tab-config' },
@@ -447,35 +498,37 @@ function PluginDetailPage() {
             </button>
           )}
           {canUpdate && (
-            <button
-              type="button"
-              className="btn btn--sm btn--primary"
-              onClick={runUpgrade}
-              disabled={
-                dirty ||
-                save.isPending ||
-                del.isPending ||
-                operationBusy ||
-                exactResourceHash === null ||
-                (!updateReady && !canRebaseline)
-              }
-              data-testid="plugin-upgrade"
-            >
-              {upgrade.isPending
-                ? t('plugins.upgrading')
-                : canRebaseline
-                  ? t('plugins.reinstallBaselineButton')
-                  : t('plugins.upgradeButton')}
-            </button>
+            <>
+              <button
+                type="button"
+                className="btn btn--sm btn--primary"
+                onClick={() => runInstall('upgrade')}
+                disabled={installBlocked || !updateReady}
+                data-testid="plugin-upgrade"
+              >
+                {upgrade.isPending ? t('plugins.upgrading') : t('plugins.upgradeButton')}
+              </button>
+              <button
+                type="button"
+                className="btn btn--sm"
+                onClick={() => runInstall('reinstall')}
+                disabled={installBlocked}
+                data-testid="plugin-reinstall"
+              >
+                {reinstall.isPending ? t('plugins.reinstalling') : t('plugins.reinstallButton')}
+              </button>
+            </>
           )}
         </div>
       ) : null}
+      {resource !== undefined && resource.sourceKind !== 'file' && canUpdate && (
+        <p className="form-field__hint">{t('plugins.reinstallHint')}</p>
+      )}
 
       {operationBusy && <LoadingState size="compact" data-testid="plugin-operation-loading" />}
       {!operationBusy &&
         operationNotice === null &&
-        checkUpdate.error == null &&
-        upgrade.error == null &&
+        operationError === null &&
         resource?.sourceKind !== 'file' && (
           <EmptyState
             size="compact"
@@ -509,22 +562,32 @@ function PluginDetailPage() {
           {t('plugins.staleOperationResult')}
         </NoticeBanner>
       )}
-      {operationNotice === 'upgraded' && (
+      {operationNotice === 'upgraded' && upgrade.data !== undefined && (
         <NoticeBanner tone="success" size="compact">
-          {t('plugins.upgradeSuccess')}
+          {t('plugins.upgradeSuccess', {
+            version: upgrade.data.resource.resolvedVersion ?? t('common.emDash'),
+          })}
         </NoticeBanner>
       )}
-      {(checkUpdate.error ?? upgrade.error) != null && (
+      {operationNotice === 'reinstalled' && reinstall.data !== undefined && (
+        <NoticeBanner tone="success" size="compact">
+          {reinstall.data.resource.resolvedVersion === reinstall.variables.previousVersion
+            ? t('plugins.reinstallSuccess', {
+                version: reinstall.data.resource.resolvedVersion ?? t('common.emDash'),
+              })
+            : t('plugins.reinstallSuccessOther', {
+                version: reinstall.data.resource.resolvedVersion ?? t('common.emDash'),
+                previous: reinstall.variables.previousVersion ?? t('common.emDash'),
+              })}
+        </NoticeBanner>
+      )}
+      {operationError !== null && (
         <ErrorBanner
-          error={checkUpdate.error ?? upgrade.error}
+          error={operationError}
           onRetry={
-            lastOperationKind === 'check'
-              ? canExecute
-                ? () => void runCheck()
-                : undefined
-              : canUpdate
-                ? runUpgrade
-                : undefined
+            (lastOperationKind === 'check' ? canExecute : canUpdate)
+              ? retryLastOperation
+              : undefined
           }
         />
       )}

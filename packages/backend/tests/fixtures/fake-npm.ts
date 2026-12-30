@@ -24,6 +24,13 @@
 //     huge-stderr → >64KB stderr (HEAD marker first line, TAIL marker last), exit 1
 //                   (RFC-284 T16 / proposal C7 truncation-axis lock)
 //     self-kill   → SIGKILLs itself (signal-death exitCode fixture, RFC-284 T16)
+// What a successful install gives:
+//   FAKE_NPM_VERSION     → the version, in package.json and in the lock entry
+//   FAKE_NPM_VERSIONS    → one version per call, separated by commas; the last one repeats. The number of the call is
+//                          read from FAKE_NPM_COUNTER_FILE, so it needs that file.
+//   FAKE_NPM_INTEGRITY   → the lock entry's integrity, for a source that gives other files under the same version
+//   FAKE_NPM_COMMIT      → the commit of a git source
+// FAKE_NPM_COUNTER_FILE  → gets one line per `install` call, failed ones included
 // Other commands → silently exit 0.
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -124,7 +131,20 @@ const installDir = pkgName.startsWith('@')
       pkgName.slice(pkgName.indexOf('/') + 1),
     )
   : join(prefix, 'node_modules', pkgName)
-const version = process.env.FAKE_NPM_VERSION ?? '2.4.1'
+const versions = process.env.FAKE_NPM_VERSIONS?.split(',') ?? []
+const version =
+  versions.length > 0
+    ? versions[Math.min(installsSoFar(), versions.length) - 1]!
+    : (process.env.FAKE_NPM_VERSION ?? '2.4.1')
+
+/** Counts this call too: its line is written before anything else happens. */
+function installsSoFar(): number {
+  if (counterFile === undefined || counterFile.length === 0) {
+    process.stderr.write('FAKE_NPM_VERSIONS needs FAKE_NPM_COUNTER_FILE\n')
+    process.exit(1)
+  }
+  return readFileSync(counterFile, 'utf8').trimEnd().split('\n').length
+}
 
 // Mimic real `npm install`: drop transitive deps into node_modules/ with
 // DIFFERENT (misleading) versions, so any code that picks "the installed
@@ -180,7 +200,7 @@ writeFileSync(
         [`node_modules/${pkgName}`]: {
           version,
           resolved,
-          integrity: `sha512-fake-${version}`,
+          integrity: process.env.FAKE_NPM_INTEGRITY ?? `sha512-fake-${version}`,
           gitHead: isGit ? commit : null,
         },
       },

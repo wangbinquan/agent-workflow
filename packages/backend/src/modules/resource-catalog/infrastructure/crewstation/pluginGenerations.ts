@@ -23,10 +23,12 @@ import type { HostedObjectPublications } from '@/platform/content/hostedObjectPu
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import type { CrewStationMutationFence } from '@/platform/crewstation/mutationFence'
 import type { CrewStationStreamObjectStorage } from '@/platform/crewstation/objectStorage'
-import type { WorkspaceHelper } from '@/platform/crewstation/workspaceProtocol'
+import {
+  WorkspaceCommandStoppedError,
+  type WorkspaceHelper,
+} from '@/platform/crewstation/workspaceProtocol'
 import { sha256Hex } from '@/platform/contracts/hash'
-import { ValidationError } from '@/platform/errors/domainErrors'
-import { inferSourceKind } from '../local/filePluginInstallation'
+import { PluginInstallTimeoutError } from '../local/filePluginInstallation'
 import { validatePluginMaterialTree } from './pluginMaterialTree'
 import type { PluginInstallerPort } from '../../application/plugins/ports'
 import type { PluginGenerationFilesystemGcPort } from '../../application/ports/pluginGenerationGc'
@@ -84,6 +86,7 @@ const Manifest = Installed.omit({ root: true, files: true }).extend({
 })
 export type HostedPluginManifest = z.infer<typeof Manifest>
 const TASK = 'resource:plugins'
+const INSTALL_TIMEOUT_MS = 180_000
 type Row = PersistenceTables['pluginArtifactGenerations']['$inferSelect']
 
 export function createHostedPluginGenerations(input: {
@@ -185,27 +188,27 @@ export function createHostedPluginGenerations(input: {
         .where(eq(pluginArtifactGenerations.reference, reference))
       return row
     })
-  const install = async (pluginId: string, spec: string, generationId: string) => {
+  /** Has the task image install this generation; a repeated request goes on from the receipt of the first. */
+  const materialize = async (pluginId: string, spec: string, generationId: string) => {
     const reference = generationReference(pluginId, generationId)
-    const existing = await find(reference)
-    if (existing?.state === 'ready') {
-      const previous = await manifest(existing)
-      if (previous.requestedSpec !== spec) throw new Error('hosted-plugin-request-changed')
-      return {
-        sourceKind: previous.sourceKind,
-        resolvedVersion: previous.resolvedVersion,
-        cachedPath: cachedReference(reference, previous.entry),
-      }
-    }
     const installation = await begin(reference, pluginId, generationId, spec)
     const installed = Installed.parse(
       installation.installedJson === null
-        ? await input.helper.call(
-            TASK,
-            'plugin-installation',
-            { method: 'install', pluginId, generationId, spec },
-            { operationId: `plugin-install:${sha256Hex(reference)}`, timeoutMs: 180_000 },
-          )
+        ? await input.helper
+            .call(
+              TASK,
+              'plugin-installation',
+              { method: 'install', pluginId, generationId, spec },
+              {
+                operationId: `plugin-install:${sha256Hex(reference)}`,
+                timeoutMs: INSTALL_TIMEOUT_MS,
+              },
+            )
+            .catch((error: unknown) => {
+              throw error instanceof WorkspaceCommandStoppedError && error.outcome === 'timeout'
+                ? new PluginInstallTimeoutError(INSTALL_TIMEOUT_MS)
+                : error
+            })
         : JSON.parse(installation.installedJson),
     )
     validatePluginMaterialTree(installed.files, installed.entry)
@@ -221,6 +224,16 @@ export function createHostedPluginGenerations(input: {
         .set({ installedJson, updatedAt: now() })
         .where(eq(pluginArtifactGenerations.reference, reference))
     })
+    return installed
+  }
+  /** Uploads what `materialize` installed. The manifest, stored last, makes the generation ready. */
+  const upload = async (
+    pluginId: string,
+    spec: string,
+    generationId: string,
+    installed: z.infer<typeof Installed>,
+  ) => {
+    const reference = generationReference(pluginId, generationId)
     const regular = installed.files.filter(
       (file): file is z.infer<typeof WireFile> => file.kind === 'file',
     )
@@ -294,6 +307,20 @@ export function createHostedPluginGenerations(input: {
       cachedPath: cachedReference(reference, value.entry),
     }
   }
+  const install = async (pluginId: string, spec: string, generationId: string) => {
+    const reference = generationReference(pluginId, generationId)
+    const existing = await find(reference)
+    if (existing?.state === 'ready') {
+      const previous = await manifest(existing)
+      if (previous.requestedSpec !== spec) throw new Error('hosted-plugin-request-changed')
+      return {
+        sourceKind: previous.sourceKind,
+        resolvedVersion: previous.resolvedVersion,
+        cachedPath: cachedReference(reference, previous.entry),
+      }
+    }
+    return upload(pluginId, spec, generationId, await materialize(pluginId, spec, generationId))
+  }
   const discard = async (reference: string, collecting = false) => {
     const parsed = parseReference(reference)
     const claimed = await write(async (tx) => {
@@ -353,54 +380,34 @@ export function createHostedPluginGenerations(input: {
         .where(eq(pluginArtifactGenerations.reference, parsed.root))
     })
   }
+  // The generation stays marked as retiring when the process, volume or lease cannot prove yet that removing it is safe;
+  // the periodic collection takes it from there. The operation that no longer wants it has its own answer to give.
+  const retire = (reference: string) => discard(reference).catch(() => undefined)
   const installer: PluginInstallerPort = {
-    async install(pluginId, spec) {
+    async installedIdentity(pluginId, spec, cachedPath) {
+      if (!isHostedPluginReference(cachedPath)) return null
+      const current = await read(cachedPath).catch(() => null)
+      return current?.pluginId === pluginId && current.requestedSpec === spec
+        ? current.sourceIdentity
+        : null
+    },
+    async install(pluginId, spec, { unless } = {}) {
       const generationId = ulid()
       const reference = generationReference(pluginId, generationId)
       try {
-        const installed = await install(pluginId, spec, generationId)
-        return { ...installed, cleanup: () => discard(reference) }
-      } catch (error) {
-        // Retain the durable retirement phase if the process, volume or lease
-        // cannot yet prove that cleanup is safe. Preserve the installation error.
-        await discard(reference).catch(() => undefined)
-        throw error
-      }
-    },
-    async checkForUpdate(pluginId, spec, currentCachedPath) {
-      if (inferSourceKind(spec) === 'file')
-        throw new ValidationError(
-          'plugin-install-failed',
-          'file source is externally managed and cannot be checked',
-        )
-      const currentRow = isHostedPluginReference(currentCachedPath)
-        ? await find(parseReference(currentCachedPath).root)
-        : undefined
-      const current = currentRow ? await read(currentCachedPath) : null
-      const generationId = ulid(),
-        reference = generationReference(pluginId, generationId)
-      try {
-        await install(pluginId, spec, generationId)
-        const latest = await read(reference)
-        if (latest.sourceKind === 'file')
-          throw new ValidationError(
-            'plugin-install-failed',
-            'file source is externally managed and cannot be checked',
-          )
-        if (
-          !current ||
-          current.pluginId !== pluginId ||
-          current.sourceKind !== latest.sourceKind ||
-          current.requestedSpec !== spec
-        )
-          return { available: false, latest: latest.resolvedVersion, identityStatus: 'unknown' }
-        return {
-          available: current.sourceIdentity !== latest.sourceIdentity,
-          latest: latest.resolvedVersion,
-          identityStatus: 'known',
+        const installed = await materialize(pluginId, spec, generationId)
+        if (unless !== undefined && installed.sourceIdentity === unless) {
+          await retire(reference)
+          return { kind: 'unchanged', resolvedVersion: installed.resolvedVersion }
         }
-      } finally {
-        await discard(reference)
+        return {
+          ...(await upload(pluginId, spec, generationId, installed)),
+          sourceIdentity: installed.sourceIdentity,
+          cleanup: () => retire(reference),
+        }
+      } catch (error) {
+        await retire(reference)
+        throw error
       }
     },
   }

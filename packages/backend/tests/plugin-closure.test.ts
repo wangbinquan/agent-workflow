@@ -12,7 +12,10 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { buildActor } from './helpers/auth/actor'
 import { AuthorityClaimRegistry } from './helpers/operationContext'
-import { composePluginCatalog } from '../src/modules/resource-catalog/composition/pluginOperations'
+import {
+  composePluginCatalog,
+  createLocalPluginInstaller,
+} from '../src/modules/resource-catalog/composition/pluginOperations'
 import { composeResourceCatalogFor } from '../src/modules/resource-catalog/composition/providerResourceCatalog'
 import { ResourceOperationCoordinator } from '../src/modules/resource-catalog/infrastructure/resourceOperationCoordinator'
 import { createPluginRepository } from '../src/modules/resource-catalog/infrastructure/pluginRepository'
@@ -22,12 +25,7 @@ import {
   type PluginClosureQuery,
 } from './helpers/pluginClosure'
 import { createPlugin, type PluginServiceBinding } from './helpers/pluginServiceBinding'
-import {
-  checkForUpdate,
-  cleanupInstallGeneration,
-  installPlugin,
-  resetNpmProbeCacheForTests,
-} from '../src/modules/resource-catalog/infrastructure/local/filePluginInstallation'
+import { resetNpmProbeCacheForTests } from '../src/modules/resource-catalog/infrastructure/local/filePluginInstallation'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
@@ -109,7 +107,6 @@ describeEachProvider('loadPluginsByIds', (harness) => {
       { userId: actor.user.id, source: actor.source },
       { ...actor, userId: actor.user.id },
     ).actor
-    const installerOptions = { pluginsDir, npmBin: FAKE_NPM }
     binding = {
       authority,
       catalog: composePluginCatalog({
@@ -121,19 +118,7 @@ describeEachProvider('loadPluginsByIds', (harness) => {
           db,
         }),
         coordinator: new ResourceOperationCoordinator(),
-        installer: {
-          async install(pluginId, spec) {
-            const installed = await installPlugin(pluginId, spec, installerOptions)
-            return {
-              sourceKind: installed.sourceKind,
-              cachedPath: installed.cachedPath,
-              resolvedVersion: installed.resolvedVersion,
-              cleanup: () => cleanupInstallGeneration(installed),
-            }
-          },
-          checkForUpdate: (pluginId, spec, currentCachedPath) =>
-            checkForUpdate(pluginId, spec, currentCachedPath, installerOptions),
-        },
+        installer: createLocalPluginInstaller({ pluginsDir, npmBin: FAKE_NPM }),
       }),
     }
     const repository = createPluginRepository({ db }).repository

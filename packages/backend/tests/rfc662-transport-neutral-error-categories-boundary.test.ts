@@ -475,6 +475,10 @@ describe('AC-3: every DomainError keeps its HEAD status per code (oracle frozen 
       // task-question-target-in-fan-out (422 × 1): a question given to a node that nothing would come of; 1124 → 1127.
       // RFC-743: a route registered by its contract refuses a request that does not fit it with the code the operations already
       // use (validation-failed 422 4 → 5). No new code.
+      // RFC-746 A: an update check installs with the ordinary installer, so its own copy of the installation left
+      // (plugin-install-failed 422 10 → 7); a hosted installation reports a missing npm and a timeout under the codes of the
+      // local one instead of as internal errors (npm-unavailable 2 → 3, plugin-install-timeout 1 → 3); the revision that the
+      // plugin operations name is read in one place (plugin-operation-invalid 2 → 1). No new code.
       expect(Object.keys(frozen.codes).length).toBe(1127)
       // RFC-737: the codes behind a name, `structural-diff-refs-failed` (500) among them, which RFC-735 took for gone when
       // its one written-out site left.

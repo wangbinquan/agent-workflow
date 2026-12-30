@@ -1,3 +1,6 @@
+// RFC-370: the plugin installer that the deployment selected is the one the HTTP roots call, and both a creation and an
+// update check wait for its answer. RFC-746: a check is a trial installation compared with the installed identity, so the
+// selected installer is asked for that identity first and then told which one not to keep.
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expectDeploymentSelection } from './helpers/deploymentSelectionSource'
 import { readDaemonGraphSource } from './helpers/daemonGraphSource'
@@ -88,16 +91,25 @@ class SelectedInstaller implements PluginInstallerPort {
   readonly ready = Promise.withResolvers<void>()
   readonly checkEntered = Promise.withResolvers<void>()
   readonly checkReady = Promise.withResolvers<void>()
-  readonly installed: Array<{ id: string; spec: string }> = []
-  readonly checked: Array<{ id: string; spec: string; cachedPath: string }> = []
+  readonly installed: Array<{ id: string; spec: string; unless?: string }> = []
+  readonly identified: Array<{ id: string; spec: string; cachedPath: string }> = []
   cleanups = 0
   constructor(readonly outcome: 'installed' | 'failure') {}
   get installs() {
     return this.#installs
   }
-  async install(pluginId: string, spec: string) {
+  async installedIdentity(pluginId: string, spec: string, cachedPath: string) {
+    this.identified.push({ id: pluginId, spec, cachedPath })
+    return 'npm:selected-9.1.0'
+  }
+  async install(pluginId: string, spec: string, options: { readonly unless?: string } = {}) {
     this.#installs += 1
-    this.installed.push({ id: pluginId, spec })
+    this.installed.push({ id: pluginId, spec, ...options })
+    if (options.unless === 'npm:selected-9.1.0') {
+      this.checkEntered.resolve()
+      await this.checkReady.promise
+      return { kind: 'unchanged' as const, resolvedVersion: '9.1.0' }
+    }
     this.entered.resolve()
     await this.ready.promise
     if (this.outcome === 'failure') throw new Error('selected-plugin-install-unavailable')
@@ -105,16 +117,11 @@ class SelectedInstaller implements PluginInstallerPort {
       sourceKind: 'npm' as const,
       cachedPath: `artifact:plugin/${pluginId}/g1`,
       resolvedVersion: '9.1.0',
+      sourceIdentity: 'npm:selected-9.1.0',
       cleanup: async () => {
         this.cleanups += 1
       },
     }
-  }
-  async checkForUpdate(pluginId: string, spec: string, currentCachedPath: string) {
-    this.checked.push({ id: pluginId, spec, cachedPath: currentCachedPath })
-    this.checkEntered.resolve()
-    await this.checkReady.promise
-    return { available: false, latest: '9.1.0', identityStatus: 'known' as const }
   }
 }
 
@@ -131,7 +138,7 @@ describeEachProviderHttpApplication(
       test(`catalog waits for selected prototype install ACK and preserves ${outcome} publication`, async () => {
         const selected = new SelectedInstaller(outcome)
         expect(Object.hasOwn(selected, 'install')).toBe(false)
-        expect(Object.hasOwn(selected, 'checkForUpdate')).toBe(false)
+        expect(Object.hasOwn(selected, 'installedIdentity')).toBe(false)
         const { app, appHome } = await scope.open({ pluginInstaller: selected })
         const { plugins } = tablesOf(scope.harness.db)
         const before = await scope.harness.db.select().from(plugins)
@@ -204,7 +211,12 @@ describeEachProviderHttpApplication(
                 }),
               ])
               expect(checked).toBe(false)
-              expect(selected.checked).toEqual([{ id: created.id, spec: 'pkg@9.1.0', cachedPath }])
+              expect(selected.identified).toEqual([
+                { id: created.id, spec: 'pkg@9.1.0', cachedPath },
+              ])
+              expect(selected.installed.slice(1)).toEqual([
+                { id: created.id, spec: 'pkg@9.1.0', unless: 'npm:selected-9.1.0' },
+              ])
               selected.checkReady.resolve()
               const result = await checking
               expect(result.status).toBe(200)

@@ -9,6 +9,7 @@ import type {
   DeletePlugin,
   PluginOperationRequest,
   PluginOperationResource,
+  PluginReinstallResult,
   PluginUpdateCheck,
   PluginUpgradeResult,
   RenamePluginRequest,
@@ -53,6 +54,13 @@ export interface UpgradePluginCatalogInput {
 
 export type UpgradePluginCatalogReceipt = PluginUpgradeResult
 
+export interface ReinstallPluginCatalogInput {
+  readonly id: string
+  readonly operation: PluginOperationRequest
+}
+
+export type ReinstallPluginCatalogReceipt = PluginReinstallResult
+
 export interface PluginOperationDescriptors extends ResourceAclOperationDescriptors<PluginOperationContext> {
   readonly list: QueryOperationDescriptor<
     Record<never, never>,
@@ -92,6 +100,11 @@ export interface PluginOperationDescriptors extends ResourceAclOperationDescript
   readonly upgrade: CommandOperationDescriptor<
     UpgradePluginCatalogInput,
     UpgradePluginCatalogReceipt,
+    PluginOperationContext
+  >
+  readonly reinstall: CommandOperationDescriptor<
+    ReinstallPluginCatalogInput,
+    ReinstallPluginCatalogReceipt,
     PluginOperationContext
   >
 }

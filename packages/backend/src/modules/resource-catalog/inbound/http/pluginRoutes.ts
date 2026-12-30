@@ -20,6 +20,8 @@ import type {
   CreatePluginCatalogInput,
   DeletePluginCatalogInput,
   DeletePluginCatalogReceipt,
+  ReinstallPluginCatalogInput,
+  ReinstallPluginCatalogReceipt,
   RenamePluginCatalogInput,
   UpdatePluginCatalogInput,
   UpgradePluginCatalogInput,
@@ -47,6 +49,20 @@ export function mountPluginRoutes(app: Hono, module: PluginRouteDependencies): v
       throw new NotFoundError('plugin-not-found', `plugin '${id}' not found`)
     }
     return plugin
+  }
+
+  /** Check, upgrade and reinstall take the same request: a plugin, and the revision of it the caller has seen. */
+  async function readExactOperation(actor: Actor, id: string, request: Request) {
+    const parsed = PluginOperationRequestSchema.safeParse(await safeJsonOrEmpty(request))
+    if (!parsed.success) {
+      throw new ValidationError('plugin-operation-invalid', 'expectedConfigHash is required', {
+        issues: parsed.error.issues,
+      })
+    }
+    const initial = await loadVisiblePlugin(actor, id)
+    return { id: initial.id, operation: parsed.data } satisfies CheckPluginUpdateCatalogInput &
+      UpgradePluginCatalogInput &
+      ReinstallPluginCatalogInput
   }
 
   registerOperationRoute(app, {
@@ -180,20 +196,7 @@ export function mountPluginRoutes(app: Hono, module: PluginRouteDependencies): v
     method: 'POST',
     path: '/api/plugins/:id/check-update',
     tokenAccess: 'allow',
-    decode: async (c) => {
-      const parsed = PluginOperationRequestSchema.safeParse(await safeJsonOrEmpty(c.req.raw))
-      if (!parsed.success) {
-        throw new ValidationError('plugin-operation-invalid', 'expectedConfigHash is required', {
-          issues: parsed.error.issues,
-        })
-      }
-      const actor = requestPrincipalOf<Actor>(c)
-      const initial = await loadVisiblePlugin(actor, c.req.param('id'))
-      return {
-        id: initial.id,
-        operation: parsed.data,
-      } satisfies CheckPluginUpdateCatalogInput
-    },
+    decode: (c) => readExactOperation(requestPrincipalOf<Actor>(c), c.req.param('id'), c.req.raw),
     context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, receipt: CheckPluginUpdateCatalogReceipt) => c.json(receipt),
     mapError: (error) => {
@@ -206,19 +209,22 @@ export function mountPluginRoutes(app: Hono, module: PluginRouteDependencies): v
     method: 'POST',
     path: '/api/plugins/:id/upgrade',
     tokenAccess: 'allow',
-    decode: async (c) => {
-      const parsed = PluginOperationRequestSchema.safeParse(await safeJsonOrEmpty(c.req.raw))
-      if (!parsed.success) {
-        throw new ValidationError('plugin-operation-invalid', 'expectedConfigHash is required', {
-          issues: parsed.error.issues,
-        })
-      }
-      const actor = requestPrincipalOf<Actor>(c)
-      const initial = await loadVisiblePlugin(actor, c.req.param('id'))
-      return { id: initial.id, operation: parsed.data } satisfies UpgradePluginCatalogInput
-    },
+    decode: (c) => readExactOperation(requestPrincipalOf<Actor>(c), c.req.param('id'), c.req.raw),
     context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, receipt: UpgradePluginCatalogReceipt) => c.json(receipt),
+    mapError: (error) => {
+      throw wrapInstallErrors(error)
+    },
+  })
+
+  registerOperationRoute(app, {
+    descriptor: operations.reinstall,
+    method: 'POST',
+    path: '/api/plugins/:id/reinstall',
+    tokenAccess: 'allow',
+    decode: (c) => readExactOperation(requestPrincipalOf<Actor>(c), c.req.param('id'), c.req.raw),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
+    encode: (c, receipt: ReinstallPluginCatalogReceipt) => c.json(receipt),
     mapError: (error) => {
       throw wrapInstallErrors(error)
     },

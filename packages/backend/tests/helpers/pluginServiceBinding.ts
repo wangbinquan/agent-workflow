@@ -7,6 +7,8 @@
 import {
   CreatePluginSchema,
   type Plugin,
+  type PluginUpdateCheck,
+  type PluginUpgradeResult,
   type RenamePlugin,
   type UpdatePlugin,
 } from '@agent-workflow/shared'
@@ -51,6 +53,8 @@ export interface PluginServiceTestCompositionOptions {
   readonly pluginsDir?: string
   readonly npmBin?: string
   readonly installTimeoutMs?: number
+  /** Another installer than the local one, for example the hosted one. */
+  readonly installer?: PluginInstallerPort
   readonly beforePublish?: (
     captured: Plugin,
     prepared: Readonly<{ cachedPath: string }>,
@@ -119,17 +123,13 @@ export function composePluginServiceBindingForTest(
       references: readonly PluginAgentReference[],
     ) => discloseRefs(db, candidate, 'agent', references),
   })
-  const localInstaller = () =>
+  const installer =
+    options.installer ??
     createLocalPluginInstaller({
       pluginsDir: options.pluginsDir,
       npmBin: options.npmBin,
       timeoutMs: options.installTimeoutMs,
     })
-  const installer: PluginInstallerPort = Object.freeze({
-    install: (pluginId: string, spec: string) => localInstaller().install(pluginId, spec),
-    checkForUpdate: (pluginId: string, spec: string, currentCachedPath: string) =>
-      localInstaller().checkForUpdate(pluginId, spec, currentCachedPath),
-  })
   const acl = composeResourceAclOperationApplication<PluginOperationContext, Plugin>({
     accounts: createAccountDirectoryReads,
     aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
@@ -191,9 +191,31 @@ export async function updatePlugin(
   })
 }
 
+export async function checkPluginUpdate(
+  binding: PluginServiceBinding,
+  id: string,
+): Promise<PluginUpdateCheck> {
+  const existing = await requirePlugin(binding, id)
+  return binding.catalog.operations.checkUpdate.invoke(binding.authority, {
+    id,
+    operation: { expectedConfigHash: existing.operationConfigHash },
+  })
+}
+
+export async function upgradePlugin(
+  binding: PluginServiceBinding,
+  id: string,
+): Promise<PluginUpgradeResult> {
+  const existing = await requirePlugin(binding, id)
+  return binding.catalog.operations.upgrade.invoke(binding.authority, {
+    id,
+    operation: { expectedConfigHash: existing.operationConfigHash },
+  })
+}
+
 export async function reinstallPlugin(binding: PluginServiceBinding, id: string): Promise<Plugin> {
   const existing = await requirePlugin(binding, id)
-  const receipt = await binding.catalog.operations.upgrade.invoke(binding.authority, {
+  const receipt = await binding.catalog.operations.reinstall.invoke(binding.authority, {
     id,
     operation: { expectedConfigHash: existing.operationConfigHash },
   })

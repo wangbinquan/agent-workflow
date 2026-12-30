@@ -281,12 +281,11 @@ function installer(held?: { readonly spec: string; readonly gate: Gate }): Plugi
         sourceKind: 'npm' as const,
         cachedPath: `/rfc706/plugins/${pluginId}/${spec}`,
         resolvedVersion: spec.split('@').at(-1) ?? null,
+        sourceIdentity: `npm:${spec}`,
         cleanup: async () => {},
       }
     },
-    async checkForUpdate() {
-      return { available: false, latest: '1', identityStatus: 'known' as const }
-    },
+    installedIdentity: async () => null,
   }
 }
 

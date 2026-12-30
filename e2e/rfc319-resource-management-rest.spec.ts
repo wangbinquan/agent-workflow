@@ -47,8 +47,8 @@
 //     name / description / options 全部重敲一遍才能改那一个字；失败后要是留下了半条 DB 记录，
 //     列表里就多一个永远起不来的幽灵插件。
 //   * RES-34 —— file: 源插件的内容在平台之外被人改动，平台没有任何可比对的基线。这时候还
-//     给出 Check / Upgrade 两颗按钮 ⇒ 用户点下去要么拿到一个凭空捏造的「已是最新」，要么
-//     触发一次以外部路径当基线的「升级」——两种都是在给一个平台管不着的东西发合格证。
+//     给出 Check / Upgrade / Reinstall 按钮 ⇒ 用户点下去要么拿到一个凭空捏造的「已是最新」，
+//     要么触发一次以外部路径当基线的「升级」——都是在给一个平台管不着的东西发合格证。
 //   * RES-35 —— options 是一段自由 JSON，敲错一个括号是家常便饭。错误要是只在 Config 页
 //     显示、而用户此刻站在 Updates 页，他只会看到「按钮点了没反应」；不聚焦到出错字段 ⇒
 //     一屏六个输入框，用户得自己找哪个红了。
@@ -76,7 +76,7 @@
 //     引用闸：预检 + 删除事务内复核，两处都抛 mcp-still-referenced
 //   packages/backend/src/modules/resource-catalog/application/plugins/pluginApplication.ts
 //     插件删除的同款双闸与引用闸（预检 + 事务内复核）；
-//     assertOperationSupported：file 源 check/upgrade 422
+//     assertOperationSupported：file 源 check/upgrade/reinstall 422
 //   packages/frontend/src/components/ConfirmDialog.tsx
 //     键入名字才解锁；失败时弹窗留在原地并挂 ErrorBanner
 //   packages/backend/src/modules/resource-catalog/infrastructure/local/filePluginInstallation.ts
@@ -714,10 +714,10 @@ test('RFC-319 RES-31: 插件装不上时停在新建页、表单一字不丢，�
 })
 
 // ---------------------------------------------------------------------------
-// RES-34 —— file: 源插件禁用 Check / Upgrade
+// RES-34 —— file: 源插件没有 Check / Upgrade / Reinstall
 // ---------------------------------------------------------------------------
 
-test('RFC-319 RES-34: file: 源插件不给 Check / Upgrade 两颗按钮，绕过界面直打端点同样被 422 拒 @nightly', async ({
+test('RFC-319 RES-34: file: 源插件不给 Check / Upgrade / Reinstall 三颗按钮，绕过界面直打端点同样被 422 拒 @nightly', async ({
   page,
 }) => {
   const plugin = await seedFilePlugin(nextSlug('rfc319-file-src'))
@@ -737,7 +737,7 @@ test('RFC-319 RES-34: file: 源插件不给 Check / Upgrade 两颗按钮，绕�
   ).toBeVisible()
   await expect(
     panel.getByText(
-      'This file source can change outside Agent Workflow, so atomic Check and Upgrade are unavailable.',
+      'This file source can change outside Agent Workflow, so atomic Check, Upgrade and Reinstall are unavailable.',
     ),
     '只给一个标题、不说原因 ⇒ 用户不知道该拿这条插件怎么办',
   ).toBeVisible()
@@ -751,13 +751,17 @@ test('RFC-319 RES-34: file: 源插件不给 Check / Upgrade 两颗按钮，绕�
     'file 源还给 Upgrade 按钮 ⇒ 会以外部路径当基线做一次「升级」',
   ).toHaveCount(0)
   await expect(
+    page.getByTestId('plugin-reinstall'),
+    'file 源还给 Reinstall 按钮 ⇒ 平台没有替它装过东西，也就没有什么可以重新安装',
+  ).toHaveCount(0)
+  await expect(
     page.getByTestId('plugin-update-empty'),
     'file 源还渲染「还没检查过更新」的空态 ⇒ 在暗示用户「去点一下检查」，而这里根本没有可点的东西',
   ).toHaveCount(0)
 
   // 服务端才是权威实施：按钮没渲染不等于端点关着。
   const fresh = await readPlugin(plugin.id)
-  for (const operation of ['check-update', 'upgrade'] as const) {
+  for (const operation of ['check-update', 'upgrade', 'reinstall'] as const) {
     const response = await raw(`/api/plugins/${plugin.id}/${operation}`, {
       method: 'POST',
       body: JSON.stringify({ expectedConfigHash: fresh.operationConfigHash }),

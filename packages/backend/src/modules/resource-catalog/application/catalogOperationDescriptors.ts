@@ -14,6 +14,7 @@ import {
   DeletePluginSchema,
   PluginOperationRequestSchema,
   PluginOperationResourceSchema,
+  PluginReinstallResultSchema,
   PluginUpdateCheckSchema,
   PluginUpgradeResultSchema,
   RenamePluginRequestSchema,
@@ -90,6 +91,8 @@ import type {
   CreatePluginCatalogInput,
   DeletePluginCatalogInput,
   DeletePluginCatalogReceipt,
+  ReinstallPluginCatalogInput,
+  ReinstallPluginCatalogReceipt,
   RenamePluginCatalogInput,
   UpdatePluginCatalogInput,
   UpgradePluginCatalogInput,
@@ -227,6 +230,10 @@ interface PluginUpdateCommands {
     authority: PluginOperationContext,
     input: UpgradePluginCatalogInput,
   ): Promise<UpgradePluginCatalogReceipt>
+  reinstall(
+    authority: PluginOperationContext,
+    input: ReinstallPluginCatalogInput,
+  ): Promise<ReinstallPluginCatalogReceipt>
 }
 
 interface WorkflowCommands {
@@ -915,6 +922,9 @@ const checkPluginUpdateInputSchema = z
 const upgradePluginInputSchema = z
   .object({ id: z.string().min(1), operation: PluginOperationRequestSchema })
   .strict()
+const reinstallPluginInputSchema = z
+  .object({ id: z.string().min(1), operation: PluginOperationRequestSchema })
+  .strict()
 const deletePluginReceiptSchema = z.object({ deleted: PluginOperationResourceSchema }).strict()
 
 export function createPluginOperationDescriptors(
@@ -1011,6 +1021,16 @@ export function createPluginOperationDescriptors(
       outputSchema: PluginUpgradeResultSchema,
       invoke: (authority: PluginOperationContext, input: UpgradePluginCatalogInput) =>
         updateCommands.upgrade(authority, input),
+    }),
+    reinstall: defineCommandOperation({
+      id: 'plugin-catalog.reinstall-plugin.v1',
+      summary: 'Install a plugin again from its source',
+      permissions: ['plugins:update'],
+      publicErrors: PLUGIN_PUBLIC_ERRORS,
+      inputSchema: reinstallPluginInputSchema,
+      outputSchema: PluginReinstallResultSchema,
+      invoke: (authority: PluginOperationContext, input: ReinstallPluginCatalogInput) =>
+        updateCommands.reinstall(authority, input),
     }),
   })
 }

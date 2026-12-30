@@ -4160,15 +4160,18 @@ export const enUS: Resources = {
     saveAndCheckButton: 'Save and check',
     checking: 'Checking…',
     upgradeButton: 'Upgrade',
-    reinstallBaselineButton: 'Reinstall baseline',
     upgrading: 'Upgrading…',
+    reinstallButton: 'Reinstall',
+    reinstalling: 'Reinstalling…',
+    reinstallHint:
+      'Installs this source again and replaces the installed files. Use it when the plugin fails to load.',
     executionBasisDirtyTitle: 'Draft differs from the saved plugin',
     executionBasisDirtyBody: 'Check runs only after this draft is saved. Current saved revision:',
     executionBasisSavedTitle: 'Saved plugin revision',
-    executionBasisSavedBody: 'Check and Upgrade will use exactly this saved revision:',
+    executionBasisSavedBody: 'Check, Upgrade and Reinstall will use exactly this saved revision:',
     externalManagedTitle: 'Managed by an external path',
     externalManagedBody:
-      'This file source can change outside Agent Workflow, so atomic Check and Upgrade are unavailable.',
+      'This file source can change outside Agent Workflow, so atomic Check, Upgrade and Reinstall are unavailable.',
     notCheckedTitle: 'No update check yet',
     notCheckedBody:
       'Check the exact saved plugin revision to see whether a newer source is available.',
@@ -4182,7 +4185,10 @@ export const enUS: Resources = {
       'The draft changed while it was saving. Review the newer edits, then run Save and check again.',
     staleOperationResult:
       'This result belongs to an older saved revision and was not applied. Reloaded data will be used.',
-    upgradeSuccess: 'Upgrade published a new immutable plugin generation.',
+    upgradeSuccess: 'Upgraded. Installed version: {{version}}.',
+    reinstallSuccess: 'Reinstalled. Installed version: {{version}}.',
+    reinstallSuccessOther:
+      'Reinstalled. The source now gives {{version}}; before it was {{previous}}.',
     errorOptionsJson: 'Options must be a valid JSON object.',
     errors: {
       nameInvalid: 'name must match [a-z0-9][a-z0-9_-]* and be 1–64 chars',
@@ -8503,7 +8509,7 @@ export const enUS: Resources = {
     'plugin-install-timeout': 'Plugin install timed out.',
     'plugin-operation-invalid': 'The operation is missing its config check; refresh and retry.',
     'plugin-operation-unsupported':
-      'Externally managed file plugins do not support check or upgrade.',
+      'File plugins are managed outside; check, upgrade and reinstall do not apply.',
     'plugin-rename-invalid': 'Invalid rename payload.',
     'plugin-row-corrupt': 'This plugin record is corrupt.',
     'plugin-still-referenced': 'Agents still reference this plugin; it cannot be deleted.',

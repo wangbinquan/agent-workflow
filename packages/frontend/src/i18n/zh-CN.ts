@@ -755,8 +755,10 @@ export interface Resources {
     saveAndCheckButton: string
     checking: string
     upgradeButton: string
-    reinstallBaselineButton: string
     upgrading: string
+    reinstallButton: string
+    reinstalling: string
+    reinstallHint: string
     executionBasisDirtyTitle: string
     executionBasisDirtyBody: string
     executionBasisSavedTitle: string
@@ -773,6 +775,8 @@ export interface Resources {
     draftChangedDuringSave: string
     staleOperationResult: string
     upgradeSuccess: string
+    reinstallSuccess: string
+    reinstallSuccessOther: string
     errorOptionsJson: string
     errors: {
       nameInvalid: string
@@ -10762,14 +10766,17 @@ export const zhCN: Resources = {
     saveAndCheckButton: '保存并检查',
     checking: '检查中…',
     upgradeButton: '升级',
-    reinstallBaselineButton: '重新安装并建立基线',
     upgrading: '升级中…',
+    reinstallButton: '重新安装',
+    reinstalling: '重新安装中…',
+    reinstallHint: '按当前来源重新装一遍并换掉已装的文件；插件加载失败时用它。',
     executionBasisDirtyTitle: '草稿与已保存插件不同',
     executionBasisDirtyBody: '检查只会在保存此草稿后执行。当前已保存版本：',
     executionBasisSavedTitle: '已保存插件版本',
-    executionBasisSavedBody: '检查和升级将精确使用此已保存版本：',
+    executionBasisSavedBody: '检查、升级和重新安装将精确使用此已保存版本：',
     externalManagedTitle: '由外部路径管理',
-    externalManagedBody: '文件来源可能在系统外变化，因此不提供无法保证原子性的检查与升级。',
+    externalManagedBody:
+      '文件来源可能在系统外变化，因此不提供无法保证原子性的检查、升级与重新安装。',
     notCheckedTitle: '尚未检查更新',
     notCheckedBody: '检查当前精确保存的插件版本，以确认是否有更新的来源可用。',
     updateReadyTitle: '更新已就绪',
@@ -10779,7 +10786,9 @@ export const zhCN: Resources = {
     identityUnknownBody: '此旧安装没有不可变来源标识。请重新安装一次以建立安全基线。',
     draftChangedDuringSave: '保存期间草稿又有修改。请检查新改动，然后再次执行“保存并检查”。',
     staleOperationResult: '此结果属于旧的已保存版本，未应用。页面将使用重新加载的数据。',
-    upgradeSuccess: '升级已发布新的不可变插件代次。',
+    upgradeSuccess: '已升级，当前版本 {{version}}。',
+    reinstallSuccess: '已重新安装，当前版本 {{version}}。',
+    reinstallSuccessOther: '已重新安装；来源现在给出的是 {{version}}，之前是 {{previous}}。',
     errorOptionsJson: 'Options 必须是合法的 JSON 对象。',
     errors: {
       nameInvalid: 'name 必须匹配 [a-z0-9][a-z0-9_-]* 且长度 1–64',
@@ -14716,7 +14725,7 @@ export const zhCN: Resources = {
     'plugin-install-failed': '插件安装失败。',
     'plugin-install-timeout': '插件安装超时。',
     'plugin-operation-invalid': '操作缺少配置校验参数，请刷新后重试。',
-    'plugin-operation-unsupported': '外部纳管的文件插件不支持检查 / 升级。',
+    'plugin-operation-unsupported': '文件插件由外部路径管理，不支持检查、升级和重新安装。',
     'plugin-rename-invalid': '重命名参数不合法。',
     'plugin-row-corrupt': '该插件数据已损坏。',
     'plugin-still-referenced': '仍有代理引用该插件，无法删除。',

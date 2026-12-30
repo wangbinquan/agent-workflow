@@ -7386,21 +7386,21 @@
       "evidence": [
         {
           "file": "e2e/rfc319-plugin-registry-and-ops.spec.ts",
-          "test": "RFC-319 RES-32: 插件检查更新的三种结果——已是最新 / 有新版且点名版本号 / 基线身份未知，三条通知互斥且各自决定升级按钮的文案与可用性 @nightly"
+          "test": "RFC-319 RES-32: 插件检查更新的三种结果——已是最新 / 有新版且点名版本号 / 基线身份未知，三条通知互斥，只有有新版时升级按钮可点，重新安装按钮三种情形下都可点 @nightly"
         }
       ]
     },
     {
       "id": "RES-33",
       "domain": "技能 / 插件 / MCP 三类资源管理",
-      "title": "插件升级 / 重装基线（upgrade / reinstall baseline）",
+      "title": "插件升级与重新安装（upgrade / reinstall）",
       "risk": "P2",
       "tier": "nightly",
       "status": "covered",
       "evidence": [
         {
           "file": "e2e/rfc319-plugin-registry-and-ops.spec.ts",
-          "test": "RFC-319 RES-33: 插件升级换到新的不可变代次并把版本推进，身份未知时的「重装基线」装完真的把基线补回来 @nightly"
+          "test": "RFC-319 RES-33: 插件升级换到新的不可变代次并把版本推进，没有新版时什么都不改；身份未知、入口文件丢了都能用「重新安装」修好 @nightly"
         }
       ]
     },
@@ -12057,14 +12057,14 @@
     {
       "id": "RES-34",
       "domain": "技能 / 插件 / MCP 三类资源管理",
-      "title": "file: 源插件（外部托管）不提供 Check / Upgrade——按钮区整块换成说明，直打端点亦 422",
+      "title": "file: 源插件（外部托管）不提供 Check / Upgrade / Reinstall——按钮区整块换成说明，直打端点亦 422",
       "risk": "P3",
       "tier": "nightly",
       "status": "covered",
       "evidence": [
         {
           "file": "e2e/rfc319-resource-management-rest.spec.ts",
-          "test": "RFC-319 RES-34: file: 源插件不给 Check / Upgrade 两颗按钮，绕过界面直打端点同样被 422 拒 @nightly"
+          "test": "RFC-319 RES-34: file: 源插件不给 Check / Upgrade / Reinstall 三颗按钮，绕过界面直打端点同样被 422 拒 @nightly"
         }
       ]
     },

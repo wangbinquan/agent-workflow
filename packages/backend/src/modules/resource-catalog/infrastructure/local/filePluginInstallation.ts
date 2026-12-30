@@ -23,7 +23,7 @@
 
 import { existsSync } from 'node:fs'
 import type { Dirent } from 'node:fs'
-import { mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat } from 'node:fs/promises'
+import { mkdir, readFile, readdir, realpath, rename, rm, stat } from 'node:fs/promises'
 import path, { dirname, isAbsolute, join, relative, resolve as resolvePath } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { PluginSourceKind } from '@agent-workflow/shared'
@@ -501,51 +501,8 @@ async function readInstalledIdentity(
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// update flow
+// reading back and removing a generation
 // ─────────────────────────────────────────────────────────────────────────────
-
-/**
- * Probe whether a newer version of `spec` is available without overwriting
- * the cached install. Implementation: install into a sibling dir, read the
- * version, compare, then remove. Quick and side-effect-free for the live
- * cache.
- */
-export async function checkForUpdate(
-  pluginId: string,
-  spec: string,
-  currentCachedPath: string,
-  opts: { pluginsDir?: string; npmBin?: string; timeoutMs?: number } = {},
-): Promise<{ available: boolean; latest: string | null; identityStatus: 'known' | 'unknown' }> {
-  const sourceKind = inferSourceKind(spec)
-  if (sourceKind === 'file') {
-    throw new PluginInstallFailedError('file source is externally managed and cannot be checked', 0)
-  }
-  const root = opts.pluginsDir ?? Paths.pluginsDir
-  await mkdir(root, { recursive: true, mode: 0o700 })
-  const probeDir = await mkdtemp(join(root, '.check-'))
-  try {
-    const result = await installPluginGeneration(pluginId, ulid(), spec, sourceKind, {
-      ...opts,
-      pluginsDir: probeDir,
-    })
-    const current = await readGenerationManifestForCachedPath(currentCachedPath)
-    if (
-      current === null ||
-      current.pluginId !== pluginId ||
-      current.sourceKind !== sourceKind ||
-      current.requestedSpec !== spec
-    ) {
-      return { available: false, latest: result.resolvedVersion, identityStatus: 'unknown' }
-    }
-    return {
-      available: current.sourceIdentity !== result.sourceIdentity,
-      latest: result.resolvedVersion,
-      identityStatus: 'known',
-    }
-  } finally {
-    await rm(probeDir, { recursive: true, force: true }).catch(() => undefined)
-  }
-}
 
 export async function readGenerationManifestForCachedPath(
   cachedPath: string,
@@ -614,7 +571,9 @@ function isCompleteGenerationManifest(
   return true
 }
 
-export async function cleanupInstallGeneration(result: InstallResult): Promise<void> {
+export async function cleanupInstallGeneration(
+  result: Pick<InstallResult, 'generationDir'>,
+): Promise<void> {
   if (result.generationDir === null) return
   await rm(result.generationDir, { recursive: true, force: true }).catch(() => undefined)
 }
@@ -640,6 +599,7 @@ export async function garbageCollectPluginGenerations(opts: {
   }
   for (const pluginDirent of pluginDirs) {
     if (!pluginDirent.isDirectory()) continue
+    // Left by an update check of an earlier release that died halfway; a check installs like everything else today.
     if (pluginDirent.name.startsWith('.check-')) {
       const checkDir = join(root, pluginDirent.name)
       try {

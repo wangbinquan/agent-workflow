@@ -3,7 +3,7 @@
 // 普通 CRUD、Intent 与资源包都经这里写 plugin 行，全部 SQL 在调用方传入的事务上执行。规则与错误就是普通编辑此前的那一份：
 // 创建先查名称冲突（`plugin-name-in-use`）再插入；更新是 fence（`resource-operation-stale`，带两份 configHash）→ 选项校验 →
 // 语义 no-op 不写 → 以整行 CAS 发布。安装是事务外的效果：规格不变不重装、installedAt 不动（proposal §5 第 10 项），
-// 规格改变或显式 upgrade 才带新安装进来。
+// 规格改变、升级到不同的一份、或重新安装，才带新安装进来。
 //
 // 此前资源包每次覆盖都重新安装并推进 installedAt；Intent 与资源包的 stale 措辞不同、更新从不判 no-op。
 

@@ -155,9 +155,16 @@ export const PluginUpdateCheckSchema = z.object({
 })
 export type PluginUpdateCheck = z.infer<typeof PluginUpdateCheckSchema>
 
-/** Response shape for POST /api/plugins/:id/upgrade. */
-export const PluginUpgradeResultSchema = z.object({
+/** Response shape for POST /api/plugins/:id/reinstall. */
+export const PluginReinstallResultSchema = z.object({
   configHashUsed: OperationConfigHashSchema,
   resource: PluginOperationResourceSchema,
+})
+export type PluginReinstallResult = z.infer<typeof PluginReinstallResultSchema>
+
+/** Response shape for POST /api/plugins/:id/upgrade. */
+export const PluginUpgradeResultSchema = PluginReinstallResultSchema.extend({
+  /** `already-current`: the source gives what is installed already, and nothing was changed. */
+  outcome: z.enum(['upgraded', 'already-current']),
 })
 export type PluginUpgradeResult = z.infer<typeof PluginUpgradeResultSchema>

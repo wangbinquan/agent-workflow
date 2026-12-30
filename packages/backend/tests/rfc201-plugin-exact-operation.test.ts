@@ -1,4 +1,8 @@
 // RFC-201 T10.2 — immutable Plugin generations and full-row publication CAS.
+//
+// RFC-746: a check is a trial installation compared with the installed identity, so the check cases go through the
+// check operation (the installer no longer has a check of its own). "Upgrade" publishes only something new; installing
+// the same version again is "Reinstall".
 
 import { nodeRunFixture, patchNodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -13,19 +17,20 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { composePluginGenerationGcCommand } from '../src/modules/resource-catalog/composition/pluginGenerationGc'
 import {
+  checkPluginUpdate,
   composePluginServiceBindingForTest,
   createPlugin,
   getPlugin,
   reinstallPlugin,
   type PluginServiceBinding,
   updatePlugin,
+  upgradePlugin,
 } from './helpers/pluginServiceBinding'
 import {
   createPluginGenerationFilesystemGcPort,
   runPluginGenerationGc,
 } from '../src/modules/resource-catalog/composition/pluginGenerationGc'
 import {
-  checkForUpdate,
   garbageCollectPluginGenerations,
   PLUGIN_GENERATION_MANIFEST,
   readGenerationManifestForCachedPath,
@@ -87,10 +92,10 @@ describeEachProvider('immutable generation publication', (harness) => {
     const created = await createPlugin(binding, { name: 'same', spec: 'same@1' })
     scopedEnv.set('FAKE_NPM_VERSION', '2.0.0')
     resetNpmProbeCacheForTests()
-    const first = await reinstallPlugin(binding, created.id)
+    const first = (await upgradePlugin(binding, created.id)).resource
     scopedEnv.set('FAKE_NPM_VERSION', '3.0.0')
     resetNpmProbeCacheForTests()
-    const second = await reinstallPlugin(binding, created.id)
+    const second = (await upgradePlugin(binding, created.id)).resource
     expect(first.resolvedVersion).toBe('2.0.0')
     expect(second.resolvedVersion).toBe('3.0.0')
     expect(first.cachedPath).not.toBe(second.cachedPath)
@@ -152,7 +157,7 @@ describeEachProvider('source identity update checks', (harness) => {
     scopedEnv.set('FAKE_NPM_COMMIT', '1111111111111111111111111111111111111111')
     const created = await createPlugin(binding, { name: 'git-source', spec: 'github:org/repo' })
     scopedEnv.set('FAKE_NPM_COMMIT', '2222222222222222222222222222222222222222')
-    const checked = await checkForUpdate(created.id, created.spec, created.cachedPath, deps())
+    const checked = await checkPluginUpdate(binding, created.id)
     expect(checked.identityStatus).toBe('known')
     expect(checked.available).toBe(true)
     expect(checked.latest).toBe('222222222222')
@@ -163,8 +168,12 @@ describeEachProvider('source identity update checks', (harness) => {
     const generationDir = dirname(dirname(created.cachedPath))
     await unlink(join(generationDir, PLUGIN_GENERATION_MANIFEST))
     expect(await readGenerationManifestForCachedPath(created.cachedPath)).toBeNull()
-    const checked = await checkForUpdate(created.id, created.spec, created.cachedPath, deps())
-    expect(checked).toEqual({ available: false, latest: '1.0.0', identityStatus: 'unknown' })
+    const checked = await checkPluginUpdate(binding, created.id)
+    expect(checked).toMatchObject({
+      available: false,
+      latest: '1.0.0',
+      identityStatus: 'unknown',
+    })
   })
 
   test('incomplete or mismatched generation manifest fails closed as identity unknown', async () => {
@@ -178,7 +187,7 @@ describeEachProvider('source identity update checks', (harness) => {
     delete manifest.integrity
     await writeFile(manifestPath, JSON.stringify(manifest))
     expect(await readGenerationManifestForCachedPath(created.cachedPath)).toBeNull()
-    expect(await checkForUpdate(created.id, created.spec, created.cachedPath, deps())).toEqual({
+    expect(await checkPluginUpdate(binding, created.id)).toMatchObject({
       available: false,
       latest: '1.0.0',
       identityStatus: 'unknown',
@@ -327,7 +336,7 @@ describeEachProvider('generation GC safety', (harness) => {
 // 纯源码 ratchet：整块不碰任何夹具产物（db / binding / pluginsDir 都不用），所以一行
 // beforeEach 都不挂——挂了就是白建一个库 + 一个临时目录。判据见 pre-flight 的 IDLE-FIXTURE。
 describe('production coordinator callsite ratchet', () => {
-  test('Plugin mutations, Check/Upgrade, create, and generic ACL use the stable id fence', async () => {
+  test('Plugin mutations, Check/Upgrade/Reinstall, create, and generic ACL use the stable id fence', async () => {
     const route = await readFile(
       resolve(
         import.meta.dir,
@@ -362,6 +371,7 @@ describe('production coordinator callsite ratchet', () => {
     expect(application).toContain('staleConflictError(')
     expect(route).toContain('descriptor: operations.checkUpdate')
     expect(route).toContain('descriptor: operations.upgrade')
+    expect(route).toContain('descriptor: operations.reinstall')
     expect(route).toContain('queries.get(module.authorityFor(actor), { id })')
     expect(route).toContain('context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c))')
     expect(route).not.toContain('DbClient')

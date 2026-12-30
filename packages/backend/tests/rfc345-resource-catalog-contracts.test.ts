@@ -254,6 +254,7 @@ assertType<
     | 'rename'
     | 'checkUpdate'
     | 'upgrade'
+    | 'reinstall'
   >
 >(true)
 assertType<Equal<Extract<keyof PluginCatalogModule, string>, 'queries' | 'operations'>>(true)
@@ -1141,6 +1142,7 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       'descriptor: operations.rename',
       'descriptor: operations.checkUpdate',
       'descriptor: operations.upgrade',
+      'descriptor: operations.reinstall',
       'descriptor: operations.list',
       'descriptor: operations.get',
       'descriptor: operations.getAcl',
@@ -1177,6 +1179,7 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     expect(composition).toContain('application.updateCommands')
     expect(operations).toContain('updateCommands.checkUpdate')
     expect(operations).toContain('updateCommands.upgrade')
+    expect(operations).toContain('updateCommands.reinstall')
     for (const operationId of [
       'plugin-catalog.list-plugins.v1',
       'plugin-catalog.get-plugin.v1',
@@ -1191,6 +1194,7 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       'plugin-catalog.rename-plugin.v1',
       'plugin-catalog.check-plugin-update.v1',
       'plugin-catalog.upgrade-plugin.v1',
+      'plugin-catalog.reinstall-plugin.v1',
     ]) {
       expect(operations).toContain(operationId)
     }
@@ -1962,6 +1966,7 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
           'operations.rename|POST|/api/plugins/:id/rename',
           'operations.checkUpdate|POST|/api/plugins/:id/check-update',
           'operations.upgrade|POST|/api/plugins/:id/upgrade',
+          'operations.reinstall|POST|/api/plugins/:id/reinstall',
           'operations.getAcl|GET|/api/plugins/:id/acl',
           'operations.updateAcl|PUT|/api/plugins/:id/acl',
         ],

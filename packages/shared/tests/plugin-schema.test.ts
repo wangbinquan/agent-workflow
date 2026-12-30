@@ -21,9 +21,11 @@ import {
   PluginOptionsSchema,
   PluginSchema,
   PluginOperationResourceSchema,
+  PluginReinstallResultSchema,
   PluginSourceKindSchema,
   PluginSpecSchema,
   PluginUpdateCheckSchema,
+  PluginUpgradeResultSchema,
   RenamePluginSchema,
   UpdatePluginSchema,
 } from '../src'
@@ -136,29 +138,53 @@ describe('PluginSchema (response shape)', () => {
   })
 })
 
+const operationResource = {
+  id: '01HPLUGIN',
+  name: 'p1',
+  spec: 'pkg@1',
+  options: {},
+  description: '',
+  enabled: true,
+  sourceKind: 'npm' as const,
+  cachedPath: '/tmp/plugin',
+  resolvedVersion: '1.0.0',
+  installedAt: 1,
+  schemaVersion: 1,
+  createdAt: 1,
+  updatedAt: 1,
+  operationConfigHash: 'a'.repeat(64),
+}
+
 describe('PluginOperationResourceSchema', () => {
   test('accepts the full Plugin row plus an exact SHA-256 operation hash', () => {
-    const base = {
-      id: '01HPLUGIN',
-      name: 'p1',
-      spec: 'pkg@1',
-      options: {},
-      description: '',
-      enabled: true,
-      sourceKind: 'npm' as const,
-      cachedPath: '/tmp/plugin',
-      resolvedVersion: '1.0.0',
-      installedAt: 1,
-      schemaVersion: 1,
-      createdAt: 1,
-      updatedAt: 1,
-    }
-    expect(
-      PluginOperationResourceSchema.safeParse({
-        ...base,
-        operationConfigHash: 'a'.repeat(64),
-      }).success,
-    ).toBe(true)
+    expect(PluginOperationResourceSchema.safeParse(operationResource).success).toBe(true)
+    const { operationConfigHash: _drop, ...withoutHash } = operationResource
+    expect(PluginOperationResourceSchema.safeParse(withoutHash).success).toBe(false)
+  })
+})
+
+// RFC-746: the page shows "upgraded" or "up to date" by `outcome`, so an answer without it must not pass; a
+// reinstallation has only one outcome and names none.
+describe('PluginUpgradeResultSchema and PluginReinstallResultSchema', () => {
+  const receipt = { configHashUsed: 'b'.repeat(64), resource: operationResource }
+
+  test('an upgrade says whether there was anything to upgrade', () => {
+    for (const outcome of ['upgraded', 'already-current'])
+      expect(PluginUpgradeResultSchema.parse({ ...receipt, outcome })).toEqual({
+        ...receipt,
+        outcome,
+      })
+    expect(PluginUpgradeResultSchema.safeParse(receipt).success).toBe(false)
+    expect(PluginUpgradeResultSchema.safeParse({ ...receipt, outcome: 'unchanged' }).success).toBe(
+      false,
+    )
+  })
+
+  test('a reinstallation answers the revision it was asked for and the plugin as it is now', () => {
+    expect(PluginReinstallResultSchema.parse(receipt)).toEqual(receipt)
+    expect(PluginReinstallResultSchema.safeParse({ resource: operationResource }).success).toBe(
+      false,
+    )
   })
 })
 

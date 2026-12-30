@@ -1,5 +1,5 @@
 import type { PluginInstallation, PluginPatch } from '../ports/pluginMutation'
-import type { Plugin, PluginSourceKind, PluginUpdateCheck } from '@agent-workflow/shared'
+import type { Plugin, PluginSourceKind } from '@agent-workflow/shared'
 import type { PluginOperationContext } from '../../public/participants'
 import type { PluginCatalogResource } from '../../public/types'
 
@@ -38,7 +38,7 @@ export interface PluginRepository {
   create(record: PluginCreateRecord): Promise<Plugin>
   /**
    * RFC-401 A2：stale、选项校验、no-op 与整行 CAS 发布都在唯一的 plugin 写入参与者里（同一事务）。`installation` 是事务前
-   * 完成的新安装（规格改变或显式 upgrade），`null` 沿用当前安装。
+   * 完成的新安装（规格改变、升级或重新安装），`null` 沿用当前安装。
    */
   publish(input: {
     readonly id: string
@@ -96,22 +96,30 @@ export interface PluginInstallArtifact {
   readonly sourceKind: PluginSourceKind
   readonly cachedPath: string
   readonly resolvedVersion: string | null
+  /** Which copy the source gave, whatever its version says; null only for an external file source. */
+  readonly sourceIdentity: string | null
   cleanup(): Promise<void>
 }
 
-export interface PluginInstallerPort {
-  install(pluginId: string, spec: string): Promise<PluginInstallArtifact>
-  checkForUpdate(
-    pluginId: string,
-    spec: string,
-    currentCachedPath: string,
-  ): Promise<PluginUpdateCheckWithoutFence>
+/** The source gave what is installed already, so the new copy was not kept. */
+export interface PluginInstallUnchanged {
+  readonly kind: 'unchanged'
+  readonly resolvedVersion: string | null
 }
 
-export type PluginUpdateCheckWithoutFence = Pick<
-  PluginUpdateCheck,
-  'available' | 'latest' | 'identityStatus'
->
+export interface PluginInstallerPort {
+  /** The identity of what is installed at this place; null when it cannot be told. */
+  installedIdentity(pluginId: string, spec: string, cachedPath: string): Promise<string | null>
+  /**
+   * Installs what the source gives now. With `unless`, an installation of that identity is not kept: the answer is
+   * `unchanged` and nothing stays behind. A failed installation leaves nothing behind either.
+   */
+  install(
+    pluginId: string,
+    spec: string,
+    options?: { readonly unless?: string },
+  ): Promise<PluginInstallArtifact | PluginInstallUnchanged>
+}
 
 export interface PluginMutationClock {
   nextUpdatedAt(plugin: Plugin): number

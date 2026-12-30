@@ -571,6 +571,7 @@ export const ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/api/plugins/:id/rename' },
   { method: 'POST', path: '/api/plugins/:id/check-update' },
   { method: 'POST', path: '/api/plugins/:id/upgrade' },
+  { method: 'POST', path: '/api/plugins/:id/reinstall' },
 
   // ---- skills ----
   {

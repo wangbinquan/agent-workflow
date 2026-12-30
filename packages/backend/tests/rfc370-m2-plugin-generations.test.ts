@@ -3,6 +3,10 @@
 // to the generation (registered in one journal transaction, no per-file JSON
 // rewrite); retirement releases the scope with the generation row and the
 // hosted object maintenance job unpins them.
+//
+// RFC-746: an update check and an upgrade compare the identity before anything is uploaded; the installer has no check
+// of its own any more, so "a file source is never installed by a check" is asked of the plugin application, with this
+// installer behind it.
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
@@ -13,9 +17,19 @@ import { createHostedPluginGenerations } from '@/modules/resource-catalog/infras
 import { assertHostedPluginPublicationInTx } from '@/modules/resource-catalog/infrastructure/crewstation/pluginPublication'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { validatePluginMaterialTree } from '@/modules/resource-catalog/infrastructure/crewstation/pluginMaterialTree'
-import type { WorkspaceHelper } from '@/platform/crewstation/workspaceProtocol'
+import {
+  WorkspaceCommandStoppedError,
+  type WorkspaceHelper,
+} from '@/platform/crewstation/workspaceProtocol'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { describeEachProvider } from './helpers/eachProvider'
+import {
+  checkPluginUpdate,
+  composePluginServiceBindingForTest,
+  createPlugin,
+  reinstallPlugin,
+  upgradePlugin,
+} from './helpers/pluginServiceBinding'
 import { objectFixture } from './helpers/rfc370Objects'
 
 // Wall-clock allowance, not tolerance for a slower implementation: these
@@ -37,6 +51,8 @@ describeEachProvider('RFC-370 durable hosted plugin generations', (harness) => {
     let epoch = 1
     let retentionReads = 0
     let retainAfterScan: string | null = null
+    let source = { sourceIdentity: 'npm:immutable-1', resolvedVersion: '1.0.0' }
+    let installFailure: Error | null = null
     const helper: WorkspaceHelper = {
       async call<T>(_task: string, operation: string, input: unknown) {
         expect(operation).toBe('plugin-installation')
@@ -46,10 +62,10 @@ describeEachProvider('RFC-370 durable hosted plugin generations', (harness) => {
           if (writer) throw new Error('writer-not-settled')
           return null as T
         }
+        if (installFailure !== null) throw installFailure
         return {
           sourceKind: 'npm',
-          resolvedVersion: '1.0.0',
-          sourceIdentity: 'npm:immutable-1',
+          ...source,
           root: '/work/plugins/plugin/generations/' + request.generationId,
           entry: 'node_modules/fixture',
           files: [
@@ -126,8 +142,24 @@ describeEachProvider('RFC-370 durable hosted plugin generations', (harness) => {
         retentionReads = 0
         retainAfterScan = reference
       },
+      give: (sourceIdentity: string, resolvedVersion: string) => {
+        source = { sourceIdentity, resolvedVersion }
+      },
+      failInstall: (error: Error | null) => {
+        installFailure = error
+      },
     }
   }
+
+  /** The plugin application of this deployment: the hosted installer behind the ordinary operations. */
+  const application = (f: ReturnType<typeof fixture>) =>
+    composePluginServiceBindingForTest(harness.db, { installer: f.create().installer })
+  const generationsOf = async () => {
+    const { pluginArtifactGenerations } = tablesOf(harness.db)
+    return harness.db.select().from(pluginArtifactGenerations)
+  }
+  const statesOf = async () => (await generationsOf()).map((row) => row.state).sort()
+  const pluginRowsOf = () => harness.db.select().from(tablesOf(harness.db).plugins)
 
   test('lost pin reply retries the same objects and cold reads preserve dependency entry, modes and links', async () => {
     const f = fixture()
@@ -211,9 +243,17 @@ describeEachProvider('RFC-370 durable hosted plugin generations', (harness) => {
 
   test('lost authority prevents generation publication; externally managed plugins are never installed by update checks', async () => {
     const f = fixture()
-    await expect(
-      f.create().installer.checkForUpdate('plugin', 'file:/work/source', 'external'),
-    ).rejects.toThrow('externally managed')
+    const { plugins } = tablesOf(harness.db)
+    await insertOne(harness.db, plugins, {
+      id: 'plugin',
+      name: 'Plugin',
+      spec: 'file:/work/source',
+      sourceKind: 'file',
+      cachedPath: 'external',
+      installedAt: 1,
+    })
+    for (const operate of [checkPluginUpdate, upgradePlugin, reinstallPlugin])
+      await expect(operate(application(f), 'plugin')).rejects.toThrow('externally managed')
     expect(f.calls).toEqual([])
     f.loseFence()
     await expect(f.create().installGeneration('plugin', 'fixture@1', 'gen')).rejects.toThrow(
@@ -276,6 +316,140 @@ describeEachProvider('RFC-370 durable hosted plugin generations', (harness) => {
       ),
     ).rejects.toThrow('owner-mismatch')
     expect(f.releases).toHaveLength(0)
+  }, 15_000)
+
+  test('a check and an upgrade that find the installed copy upload nothing and retire what they installed', async () => {
+    const f = fixture()
+    const plugins = application(f)
+    const created = await createPlugin(plugins, { name: 'hosted', spec: 'fixture@1' })
+    const rows = await pluginRowsOf()
+    const pins = [...f.pins]
+
+    expect(await checkPluginUpdate(plugins, created.id)).toMatchObject({
+      available: false,
+      latest: '1.0.0',
+      identityStatus: 'known',
+    })
+    expect((await upgradePlugin(plugins, created.id)).outcome).toBe('already-current')
+
+    expect(f.pins).toEqual(pins)
+    expect(f.calls).toEqual(['install', 'install', 'discard', 'install', 'discard'])
+    expect(await statesOf()).toEqual(['ready', 'retired', 'retired'])
+    expect(await pluginRowsOf()).toEqual(rows)
+  }, 15_000)
+
+  test('an upgrade publishes the generation it compared, and a reinstallation makes a new one of the same copy', async () => {
+    const f = fixture()
+    const plugins = application(f)
+    const created = await createPlugin(plugins, { name: 'hosted', spec: 'fixture@1' })
+    f.give('npm:immutable-2', '2.0.0')
+
+    expect(await checkPluginUpdate(plugins, created.id)).toMatchObject({
+      available: true,
+      current: '1.0.0',
+      latest: '2.0.0',
+    })
+    f.calls.length = 0
+    const upgraded = await upgradePlugin(plugins, created.id)
+    expect(f.calls).toEqual(['install'])
+    expect(upgraded).toMatchObject({ outcome: 'upgraded', resource: { resolvedVersion: '2.0.0' } })
+    expect(await f.create().read(upgraded.resource.cachedPath)).toMatchObject({
+      pluginId: created.id,
+      sourceIdentity: 'npm:immutable-2',
+    })
+
+    const reinstalled = await reinstallPlugin(plugins, created.id)
+    expect(reinstalled.resolvedVersion).toBe('2.0.0')
+    expect(reinstalled.cachedPath).not.toBe(upgraded.resource.cachedPath)
+    expect(await f.create().read(reinstalled.cachedPath)).toMatchObject({
+      sourceIdentity: 'npm:immutable-2',
+    })
+  }, 15_000)
+
+  for (const [damage, inflict] of [
+    [
+      'its manifest is gone from the object store',
+      async (f: ReturnType<typeof fixture>, cachedPath: string) => {
+        const row = (await generationsOf()).find((one) => cachedPath.startsWith(one.reference))!
+        f.remove(row.objectId!)
+      },
+    ],
+    [
+      'it was retired',
+      async (_f: ReturnType<typeof fixture>, cachedPath: string) => {
+        const { pluginArtifactGenerations } = tablesOf(harness.db)
+        const row = (await generationsOf()).find((one) => cachedPath.startsWith(one.reference))!
+        await harness.db
+          .update(pluginArtifactGenerations)
+          .set({ state: 'retired' })
+          .where(eq(pluginArtifactGenerations.reference, row.reference))
+      },
+    ],
+  ] as const) {
+    test(`an installed generation that cannot be read because ${damage} makes no operation fail`, async () => {
+      const f = fixture()
+      const plugins = application(f)
+      const created = await createPlugin(plugins, { name: 'hosted', spec: 'fixture@1' })
+
+      await inflict(f, created.cachedPath)
+      expect(await checkPluginUpdate(plugins, created.id)).toMatchObject({
+        available: false,
+        identityStatus: 'unknown',
+      })
+      const upgraded = await upgradePlugin(plugins, created.id)
+      expect(upgraded.outcome).toBe('upgraded')
+      expect(await checkPluginUpdate(plugins, created.id)).toMatchObject({
+        available: false,
+        identityStatus: 'known',
+      })
+
+      await inflict(f, upgraded.resource.cachedPath)
+      const reinstalled = await reinstallPlugin(plugins, created.id)
+      expect((await f.create().read(reinstalled.cachedPath)).pluginId).toBe(created.id)
+    }, 15_000)
+  }
+
+  test('an installation that fails or runs out of time says so and leaves no generation in use, however often it is tried', async () => {
+    const f = fixture()
+    const plugins = application(f)
+    const created = await createPlugin(plugins, { name: 'hosted', spec: 'fixture@1' })
+    const rows = await pluginRowsOf()
+    for (const [error, expected] of [
+      [
+        new WorkspaceCommandStoppedError('timeout', null, '', '', false),
+        { code: 'plugin-install-timeout' },
+      ],
+      [new Error('workspace unavailable'), { message: 'workspace unavailable' }],
+    ] as const) {
+      f.failInstall(error)
+      for (const operate of [checkPluginUpdate, upgradePlugin, reinstallPlugin])
+        await expect(operate(plugins, created.id)).rejects.toMatchObject(expected)
+    }
+    expect(await statesOf()).toEqual(['ready', ...Array<'retired'>(6).fill('retired')])
+    expect(await pluginRowsOf()).toEqual(rows)
+    f.failInstall(null)
+    expect((await upgradePlugin(plugins, created.id)).outcome).toBe('already-current')
+  }, 15_000)
+
+  test('a trial installation that cannot be removed yet does not spoil the answer; the collection removes it later', async () => {
+    const f = fixture()
+    const plugins = application(f)
+    const created = await createPlugin(plugins, { name: 'hosted', spec: 'fixture@1' })
+    f.writer(true)
+    expect(await checkPluginUpdate(plugins, created.id)).toMatchObject({ available: false })
+    f.give('npm:immutable-2', '2.0.0')
+    expect(await checkPluginUpdate(plugins, created.id)).toMatchObject({ available: true })
+    expect(await statesOf()).toEqual(['ready', 'releasing', 'releasing'])
+
+    f.writer(false)
+    f.retain([created.cachedPath])
+    const removed = await f.create().gc.collect({
+      referencedCachedPaths: new Set([created.cachedPath]),
+      graceMs: 0,
+      now: Date.now() + 1000,
+    })
+    expect(removed).toHaveLength(2)
+    expect(await statesOf()).toEqual(['ready', 'retired', 'retired'])
   }, 15_000)
 })
 

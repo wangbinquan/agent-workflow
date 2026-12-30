@@ -114,10 +114,11 @@ describe('RFC-031 /plugins wiring', () => {
   // RFC-169: check-update + upgrade moved off the list row into the detail
   // "Updates" tab; the list card lights up an "update available" chip read from
   // the shared ['plugins','updates'] cache.
-  test('detail Updates tab hosts check-update + upgrade; list card shows the update chip', () => {
+  test('detail Updates tab hosts check-update + upgrade + reinstall; list card shows the update chip', () => {
     const detail = read('routes/plugins.detail.tsx')
     expect(detail).toContain('plugin-check-update')
     expect(detail).toContain('plugin-upgrade')
+    expect(detail).toContain('plugin-reinstall')
     expect(detail).toContain("key: 'updates'")
     const list = read('routes/plugins.tsx')
     expect(list).toContain('plugin-update-')

@@ -25,7 +25,9 @@ import {
   installPlugin,
   inferSourceKind,
   fileSpecToHostPath,
+  NpmUnavailableError,
   PLUGIN_GENERATION_MANIFEST,
+  PluginInstallTimeoutError,
   readGenerationManifestForCachedPath,
   type InstallResult,
 } from '../local/filePluginInstallation'
@@ -156,8 +158,12 @@ export async function executeTaskImagePlugin(
   let quiesced = true
   let installed: InstallResult
   try {
-    const npmBin = inferSourceKind(spec) === 'file' ? undefined : Bun.which('npm')
-    if (npmBin === null) throw new Error('npm-unavailable')
+    // PATH is named because Bun otherwise answers from the one the process was started with.
+    const npmBin =
+      inferSourceKind(spec) === 'file'
+        ? undefined
+        : Bun.which('npm', { PATH: process.env.PATH ?? '' })
+    if (npmBin === null) throw new NpmUnavailableError()
     installed =
       recovered ??
       (await installPlugin(request.pluginId, spec, {
@@ -184,7 +190,7 @@ export async function executeTaskImagePlugin(
             throw new Error('hosted-plugin-writer-unreaped')
           quiesced = true
           if (result.outcome === 'aborted') throw new Error('hosted-plugin-install-aborted')
-          if (result.outcome === 'timeout') throw new Error('hosted-plugin-install-timeout')
+          if (result.outcome === 'timeout') throw new PluginInstallTimeoutError(command.timeoutMs)
           if (result.outcome === 'spawn-failed')
             throw new Error('hosted-plugin-install-spawn-failed')
           return {
