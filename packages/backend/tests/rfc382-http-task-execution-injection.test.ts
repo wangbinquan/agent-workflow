@@ -18,6 +18,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { taskBundleInput, seedBundleTask } from './helpers/daemonTaskExecutionBundle'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
 import { operationHandlesForInvoker } from './helpers/mcpOperationRecording'
+import { ownershipTokenKey } from '@/modules/task-execution/domain/ownership'
 
 const scopedSpies = useScopedSpy()
 
@@ -37,6 +38,14 @@ describeEachProvider('RFC-382 task bundle HTTP injection', (harness) => {
     const core = opened.core
     const decision = scopedSpies.spy(decisionCommands, 'createClarifyDecisionCommand')
     const bundle = composeDaemonTaskExecutionModules({ ...fixture.input, core })
+    // The bundle is this case's own, not the application's, so the fixture does not end its drives. A drive has reached the
+    // stub before it gives its owner row back; `awaitReleasedSettled` returns at once for that stretch.
+    const driveEnded = async (taskId: string) => {
+      const registry = bundle.executionModule.runtimeRegistry
+      const token = registry.tokenForTask(taskId)
+      if (token !== null) await registry.awaitStopped({ token, tokenKey: ownershipTokenKey(token) })
+      expect(registry.tokenForTask(taskId)).toBeNull()
+    }
     const submit = scopedSpies.spy(bundle.coordinator, 'submit')
     const collaboration = scopedSpies.spy(
       collaborationComposition,
@@ -74,7 +83,7 @@ describeEachProvider('RFC-382 task bundle HTTP injection', (harness) => {
       expect(response.status, await response.clone().text()).toBe(201)
       const first = (await response.json()) as { id: string }
       await fixture.waitForDrive(1)
-      await bundle.executionModule.runtimeRegistry.awaitReleasedSettled(first.id)
+      await driveEnded(first.id)
       const identity = await admitTestDirectAuthority(core.identityAccess.directAuthority, {
         source: 'daemon',
       })
@@ -94,7 +103,7 @@ describeEachProvider('RFC-382 task bundle HTTP injection', (harness) => {
         },
       )) as { id: string }
       await fixture.waitForDrive(2)
-      await bundle.executionModule.runtimeRegistry.awaitReleasedSettled(second.id)
+      await driveEnded(second.id)
       expect(submit).toHaveBeenCalledTimes(2)
       expect(submit.mock.calls.map(([request]) => request.taskId)).toEqual([first.id, second.id])
       expect(fixture.driven.map((request) => request.taskId)).toEqual([first.id, second.id])

@@ -21,7 +21,6 @@ import {
 } from '@/modules/system-operations/composition/applicationConfiguration'
 import type { TaskDriveRequest } from '@/modules/task-execution/application/ports/taskExecutionTopology'
 import type { TaskRunRootSelection } from '@/modules/task-execution/application/ports/taskRunSelection'
-import { expectTaskWorkEnded } from './helpers/providerHttpApplication'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import { createSession } from './helpers/auth/sessionStore'
 import { chosenTaskRuns, unusedTaskRunContents } from './helpers/taskRunSelection'
@@ -68,11 +67,8 @@ describeEachProviderHttpApplication(
     dbVersion: 1,
     opencodeVersion: '1.15.0',
     tempPrefix: 'aw-selected-task-root-',
-    // The launched task's drive outlives its case; end it here, not in the next file of a shared process.
-    endTaskDrives: true,
   },
   (scope) => {
-    const ending = expectTaskWorkEnded()
     async function setup(applicationConfiguration?: ApplicationConfigurationBinding) {
       const storage = new SelectedTaskConfiguration()
       await composeRuntimeRegistryOperations(scope.harness.db).seedBuiltinRuntimes()
@@ -85,24 +81,22 @@ describeEachProviderHttpApplication(
           return chosen.selection.configurationFor(request)
         },
       }
-      const opened = ending(
-        await scope.open({
-          applicationConfiguration:
-            applicationConfiguration ??
-            composeApplicationConfigurationBinding({
-              kind: 'selected',
-              persistence: storage,
-              notificationKey: `selected-task-${ulid()}`,
-            }),
-          taskRunSelection: selection,
-          configuration: { read: () => structuredClone(DEFAULT_CONFIG) },
-          config: {
-            defaultRuntime: 'opencode',
-            defaultNodeRetries: 8,
-            gitBaselineSyncWindowMs: 60_000,
-          },
-        }),
-      )
+      const opened = await scope.open({
+        applicationConfiguration:
+          applicationConfiguration ??
+          composeApplicationConfigurationBinding({
+            kind: 'selected',
+            persistence: storage,
+            notificationKey: `selected-task-${ulid()}`,
+          }),
+        taskRunSelection: selection,
+        configuration: { read: () => structuredClone(DEFAULT_CONFIG) },
+        config: {
+          defaultRuntime: 'opencode',
+          defaultNodeRetries: 8,
+          gitBaselineSyncWindowMs: 60_000,
+        },
+      })
       const user = await createUser(scope.harness.db, {
         username: `task-live-${ulid().toLowerCase()}`,
         displayName: 'Live Task Configuration',

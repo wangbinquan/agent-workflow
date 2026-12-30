@@ -17,7 +17,9 @@ import { getActiveWithScopedSpyDepth, restoreAllUseScopedSpies } from './helpers
 export interface SetupAfterEachCleanupHook {
   readonly name: string
   checkDanglingDepth?(): number
-  cleanup(): void
+  cleanup?(): void
+  /** What the ended case started and left running, each by a name a reader can find it by. */
+  leftRunning?(): Promise<readonly string[]>
 }
 const SETUP_AFTER_EACH_HOOKS_KEY = Symbol.for('agent-workflow.backendTestSetup.afterEachHooks')
 function getSetupAfterEachHooks(): SetupAfterEachCleanupHook[] {
@@ -141,7 +143,7 @@ afterEach(() => {
   restoreAllUseScopedEnv()
   restoreAllUseScopedSpies()
   for (const hook of registeredHooks) {
-    hook.cleanup()
+    hook.cleanup?.()
   }
   if (env !== undefined) restoreEnv(env)
   if (cwd !== undefined && process.cwd() !== cwd) process.chdir(cwd)
@@ -202,6 +204,20 @@ afterEach(() => {
       }
     }
   }
+})
+
+// Work a case started and left running reaches later cases, and in a shared process later files. The helper that can start
+// such work names what is left; the case that started it turns red. A separate hook, so that the synchronous one above stays
+// synchronous for files that load no such helper. It runs last: the file's own hooks have ended what they end.
+afterEach(() => {
+  if (activeTestDepth > 0) return
+  const checks = getSetupAfterEachHooks().flatMap((hook) => hook.leftRunning?.() ?? [])
+  if (checks.length === 0) return
+  return Promise.all(checks).then((lists) => {
+    const left = lists.flat()
+    if (left.length > 0)
+      throw new Error(`Test ended while work it started still runs: ${left.join(', ')}.`)
+  })
 })
 
 afterAll(() => {

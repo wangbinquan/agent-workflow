@@ -63,6 +63,7 @@ import type { Hono } from 'hono'
 import { createRootTaskLaunchPorts } from '@/modules/task-execution/composition/taskRouteLaunch'
 import { createTaskRouteWorkspaceParticipant } from '@/modules/task-execution/infrastructure/taskRouteWorkspaceParticipant'
 import { composeRepositoryPreparation } from '@/modules/source-control/composition/repositoryPreparation'
+import { testTaskExecutionModule } from './helpers/taskExecutionModule'
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
 import { composeAgentLaunchResourceOperations } from '../src/modules/resource-catalog/composition/agentLaunchResources'
 import { createAgentLaunchReservation } from '../src/modules/resource-catalog/application/agents/agentLaunchReservation'
@@ -509,7 +510,16 @@ describe('RFC-165 §9b — fire dispatch by kind (K4/K5)', () => {
     writeFileSync(join(appHome, 'config.json'), JSON.stringify({ $schema_version: 1 }))
     ownerId = await seedOwner(db)
   })
-  afterEach(() => rmSync(appHome, { recursive: true, force: true }))
+  afterEach(async () => {
+    // These drives run on the tests' shared module, which the next file of the process sees too: end this case's own here.
+    const { runtimeRegistry } = testTaskExecutionModule
+    for (const { id } of await readTaskFixtures(db)) {
+      const token = runtimeRegistry.tokenForTask(id)
+      if (token !== null)
+        await runtimeRegistry.awaitStopped(runtimeRegistry.requestStop(token, 'rfc165-case-ended'))
+    }
+    rmSync(appHome, { recursive: true, force: true })
+  })
 
   test('K4 agent row fires through startAgentTask (sourceAgentName + scheduled_task_id)', async () => {
     const solo = await createAgent(db, { ...AGENT_FIELDS, name: 'solo' })

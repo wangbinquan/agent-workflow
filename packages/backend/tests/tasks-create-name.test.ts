@@ -20,14 +20,11 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
   createProviderHttpApplication,
-  expectTaskWorkEnded,
   type ProviderHttpApplication,
 } from './helpers/providerHttpApplication'
 
 describeEachProvider('RFC-359 W51 task name database', (databaseHarness) => {
   const TOKEN = 'a'.repeat(64)
-  // The cases' own describe disposes the application; its hooks run before the ones registered here.
-  const ending = expectTaskWorkEnded()
 
   interface Harness {
     db: PersistenceDb
@@ -78,10 +75,8 @@ describeEachProvider('RFC-359 W51 task name database', (databaseHarness) => {
         opencodeVersion: '1.14.25',
         dbVersion: 1,
         appHome,
-        // The launched task's drive outlives its case; end it here, not in the next file of a shared process.
-        endTaskDrives: true,
       })
-      const app = ending(application).app
+      const app = application.app
       return {
         db,
         app,

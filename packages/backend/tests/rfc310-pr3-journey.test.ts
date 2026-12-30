@@ -29,7 +29,8 @@
 // 原来放在 beforeAll 里的整套 fixture 因此改成 `seedFixture` 按用例重铺；只有
 // requirement provider mock 与只读的 baseline git 仓仍是整文件一份。
 
-import { openApplicationWork } from './helpers/applicationWorkFixture'
+import { createApplicationWork } from '@/platform/background/applicationWork'
+import type { ApplicationWorkControl } from '@/platform/contracts/applicationWork'
 import { createRepositoryIdentityQueries } from '@/modules/source-control/infrastructure/repositoryIdentityQueries'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
 import { composeDevelopmentMissionOperations } from '@/modules/development-automation/composition/missionOperations'
@@ -39,6 +40,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { createLocalVerificationCommandEffectsFactory } from '@/modules/development-automation/composition/localVerificationCommands'
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -102,6 +104,8 @@ let fx: ProviderPr3Fixture
 let app: Hono
 let token: string
 let historicalMissionOperations: ReturnType<typeof composeDevelopmentMissionOperations>
+/** 上面那套操作自己的后台工作登记：launch 先返回，推进记在这里；应用的 dispose 管不到它。 */
+let missionWork: ApplicationWorkControl
 let historicalActor: Parameters<ReturnType<typeof composeDevelopmentMissionOperations>['launch']>[0]
 let automation: DevelopmentAutomationModule
 let nativeBlobPath: (sha256: string) => string
@@ -330,6 +334,8 @@ async function seedFixture(scope: ProviderHttpApplicationScope): Promise<void> {
   )
   if (admitted === null) throw new Error('historical mission fixture authority unavailable')
   historicalActor = admitted.actor
+  const { work, control } = createApplicationWork()
+  missionWork = control
   historicalMissionOperations = composeDevelopmentMissionOperations({
     repositoryBaselines: createFileRepositoryBaselineEffectsFactory(),
     db,
@@ -340,7 +346,7 @@ async function seedFixture(scope: ProviderHttpApplicationScope): Promise<void> {
     mrEffects: opened.modules.repository.developmentCodeHost.mrEffects,
     repositoryClaimKeys: opened.modules.repository.developmentCodeHost.claimKeys,
     legacyAdmissionsEnabled: async () => true,
-    work: openApplicationWork(),
+    work,
   })
 }
 
@@ -355,6 +361,12 @@ describeEachProviderHttpApplication(
   (scope) => {
     beforeEach(async () => {
       await seedFixture(scope)
+    })
+
+    // 库交给下一条用例之前，停掉还在推进的 mission 并等完；否则它们的语句会落进后面的用例。
+    afterEach(async () => {
+      missionWork.close('daemon-shutdown')
+      expect(await missionWork.drain(Date.now() + 10_000)).toEqual({ drained: true })
     })
 
     test('epoch-2 live HTTP rejects new legacy missions without creating a row', async () => {

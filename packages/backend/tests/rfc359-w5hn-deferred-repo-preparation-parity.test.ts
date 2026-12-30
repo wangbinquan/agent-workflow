@@ -41,7 +41,6 @@ import { REPO_PREP_NODE_ID } from '@agent-workflow/shared'
 import { eq } from 'drizzle-orm'
 import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixture'
 import { remoteUrlFor, startGitHttpRemote, stopGitHttpRemote } from './helpers/gitHttpRemote'
-import { expectTaskWorkEnded } from './helpers/providerHttpApplication'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 
 const TOKEN = 'i'.repeat(64)
@@ -94,11 +93,8 @@ describeEachProviderHttpApplication(
     // 失败，开着窗口这条用例就要退避重试整整一分钟。判据要的是**失败之后的归宿**，
     // 不是退避策略本身（那条有自己的用例），所以显式关窗（0 = 关闭）。
     config: { gitBaselineSyncWindowMs: 0 },
-    // The launched task's drive outlives its case; end it here, not in the next file of a shared process.
-    endTaskDrives: true,
   },
   (scope) => {
-    const ending = expectTaskWorkEnded()
     let app: Hono
     let bareRepo = ''
 
@@ -113,7 +109,7 @@ describeEachProviderHttpApplication(
 
     beforeEach(async () => {
       await seedTestDefaultOpencodeRuntime(scope.harness.db)
-      ;({ app } = ending(await scope.open()))
+      ;({ app } = await scope.open())
     })
 
     async function createWorkflow(): Promise<string> {

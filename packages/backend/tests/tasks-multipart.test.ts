@@ -23,7 +23,6 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
   createProviderHttpApplication,
-  expectTaskWorkEnded,
   type ProviderHttpApplication,
 } from './helpers/providerHttpApplication'
 import { createAgent, createWorkflow } from './helpers/model/resourceWrites'
@@ -62,9 +61,6 @@ describeEachProvider('RFC-359 W51 multipart database', (databaseHarness) => {
         }
       }
     })
-
-    // After the hook above: it disposes the case's applications.
-    const ending = expectTaskWorkEnded()
 
     async function disposeProviderApplications(): Promise<void> {
       const outcomes = await Promise.allSettled(
@@ -194,10 +190,8 @@ describeEachProvider('RFC-359 W51 multipart database', (databaseHarness) => {
         opencodeVersion: '1.14.25',
         dbVersion: 1,
         appHome: join(tmp, 'home'),
-        // The launched task's drive outlives its case; end it here, not in the next file of a shared process.
-        endTaskDrives: true,
       })
-      applications.push(ending(application))
+      applications.push(application)
       const app = application.app
       // Pin opencode binary for the route handler.
       writeFileSync(

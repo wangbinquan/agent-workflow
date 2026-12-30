@@ -23,7 +23,6 @@ import { resolve } from 'node:path'
 import { createSession } from './helpers/auth/sessionStore'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createUser } from './helpers/userFixture'
-import { expectTaskWorkEnded } from './helpers/providerHttpApplication'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixture'
 import { createAgent } from './helpers/model/resourceWrites'
@@ -49,11 +48,8 @@ describeEachProviderHttpApplication(
     opencodeVersion: '1.14.25',
     dbVersion: 1,
     tempPrefix: 'aw-rfc349-launch-owner-',
-    // The launched task's drive outlives its case; end it here, not in the next file of a shared process.
-    endTaskDrives: true,
   },
   (scope) => {
-    const ending = expectTaskWorkEnded()
     let db: PersistenceDb
     let app: Hono
     let agentId: string
@@ -63,7 +59,7 @@ describeEachProviderHttpApplication(
     beforeEach(async () => {
       db = scope.harness.db
       await seedTestDefaultOpencodeRuntime(db)
-      app = ending(await scope.open()).app
+      app = (await scope.open()).app
       const bob = await createUser(db, {
         username: 'bob',
         email: 'bob@example.test',

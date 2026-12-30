@@ -19,7 +19,6 @@ import { ulid } from 'ulid'
 
 import { earlyLifecycleViolation } from './helpers/taskRowParity'
 import { comparableEpoch2TaskRow as comparableTaskRow } from './fixtures/rfc395TaskRowParity'
-import { expectTaskWorkEnded } from './helpers/providerHttpApplication'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixture'
 
@@ -49,16 +48,13 @@ describeEachProviderHttpApplication(
     opencodeVersion: '1.14.25',
     dbVersion: 1,
     tempPrefix: 'aw-rfc359-workgroup-launch-parity-',
-    // The launched task's drive outlives its case; end it here, not in the next file of a shared process.
-    endTaskDrives: true,
   },
   (scope) => {
-    const ending = expectTaskWorkEnded()
     let app: Hono
 
     beforeEach(async () => {
       await seedTestDefaultOpencodeRuntime(scope.harness.db)
-      ;({ app } = ending(await scope.open()))
+      ;({ app } = await scope.open())
     })
 
     test('同一份 launch 请求：两个引擎落出的 task 行逐字相同', async () => {

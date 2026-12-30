@@ -19,7 +19,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { expectTaskWorkEnded } from './helpers/providerHttpApplication'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import type { ProviderHttpApplicationScope } from './helpers/providerHttpApplicationScope'
 import { runGit } from '../src/platform/execution/local/gitProcess'
@@ -73,10 +72,7 @@ function getTasksTemplateRepo(): Promise<string> {
  * （`open()` 现建、`afterEach` 还原并删掉），这里只剩「一个真 git 仓」和 after-commit pump。
  * pump 要在**装配之前**装上——它挂在这个库上（RFC-537：写方按提交所在的库投递），应用装配之后再挂就漏掉了首批事件。
  */
-async function buildHarness(
-  scope: ProviderHttpApplicationScope,
-  ending: ReturnType<typeof expectTaskWorkEnded>,
-): Promise<Harness> {
+async function buildHarness(scope: ProviderHttpApplicationScope): Promise<Harness> {
   const repoPath = mkdtempSync(join(tmpdir(), 'aw-tasks-repo-'))
   cpSync(await getTasksTemplateRepo(), repoPath, { recursive: true })
 
@@ -84,7 +80,7 @@ async function buildHarness(
   // RFC-671: the pump's lifecycle projector publishes its list frames on this topic (the case reads it).
   const tasksList = testTasksListRealtimeTopic()
   const uninstallAfterCommitPump = installTaskLifecycleAfterCommitTestPump(db, { tasksList })
-  const opened = ending(await scope.open())
+  const opened = await scope.open()
   return {
     db,
     app: opened.app,
@@ -157,14 +153,11 @@ describeEachProviderHttpApplication(
     opencodeVersion: '1.14.25',
     dbVersion: 1,
     tempPrefix: 'aw-tasks-',
-    // The launched task's drive outlives its case; end it here, not in the next file of a shared process.
-    endTaskDrives: true,
   },
   (scope) => {
-    const ending = expectTaskWorkEnded()
     let h: Harness
     beforeEach(async () => {
-      h = await buildHarness(scope, ending)
+      h = await buildHarness(scope)
     })
     afterEach(() => h.cleanup())
 

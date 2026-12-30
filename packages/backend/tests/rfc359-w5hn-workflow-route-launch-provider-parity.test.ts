@@ -21,7 +21,6 @@ import { ulid } from 'ulid'
 
 import { earlyLifecycleViolation } from './helpers/taskRowParity'
 import { comparableEpoch2TaskRow as comparableTaskRow } from './fixtures/rfc395TaskRowParity'
-import { expectTaskWorkEnded } from './helpers/providerHttpApplication'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixture'
 
@@ -145,18 +144,15 @@ describeEachProviderHttpApplication(
     opencodeVersion: '1.14.25',
     dbVersion: 1,
     tempPrefix: 'aw-rfc359-workflow-route-parity-',
-    // The launched task's drive outlives its case; end it here, not in the next file of a shared process.
-    endTaskDrives: true,
   },
   (scope) => {
-    const ending = expectTaskWorkEnded()
     let app: Hono
 
     // Opening the HTTP application composes the whole daemon. CI run 43933933245 (31df05fb7, docs only) spent 6.2 s in this
     // hook on PostgreSQL and hit bun's 5 s default; the same code passed it in 0.7 s one commit earlier. Give it a budget.
     beforeEach(async () => {
       await seedTestDefaultOpencodeRuntime(scope.harness.db)
-      ;({ app } = ending(await scope.open()))
+      ;({ app } = await scope.open())
     }, 30_000)
 
     test('同一份 POST /api/tasks：两个引擎落出的 task 行逐字相同', async () => {

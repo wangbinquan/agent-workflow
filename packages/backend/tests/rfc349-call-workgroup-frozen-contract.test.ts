@@ -23,7 +23,6 @@ import { createSession } from './helpers/auth/sessionStore'
 import type { Hono } from 'hono'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createUser } from './helpers/userFixture'
-import { expectTaskWorkEnded } from './helpers/providerHttpApplication'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import { FrozenWorkgroupGroupSchema } from '../src/modules/resource-catalog/domain/callClosure'
 import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixture'
@@ -38,11 +37,8 @@ describeEachProviderHttpApplication(
     opencodeVersion: '1.14.25',
     dbVersion: 1,
     tempPrefix: 'aw-wg-frozen-',
-    // The launched task's drive outlives its case; end it here, not in the next file of a shared process.
-    endTaskDrives: true,
   },
   (scope) => {
-    const ending = expectTaskWorkEnded()
     let db: PersistenceDb
     let app: Hono
     let appHome: string
@@ -53,7 +49,7 @@ describeEachProviderHttpApplication(
       await seedTestDefaultOpencodeRuntime(db)
       appHome = mkdtempSync(join(tmpdir(), 'aw-rfc349-callwg-'))
       scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
-      app = ending(await scope.open()).app
+      app = (await scope.open()).app
       const admin = await createUser(db, {
         username: 'callwg_admin',
         email: 'callwg-admin@example.test',

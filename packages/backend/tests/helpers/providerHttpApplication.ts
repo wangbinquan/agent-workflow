@@ -10,7 +10,7 @@ import { registerProviderFixtureCleanup } from './providerFixtureCleanup'
 // RFC-392: every HTTP fixture enters the same application graph and owns its finite lifetime.
 import { gateOperationDigests } from '@/modules/collaboration/composition/gateOperationDigests'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
-import { afterAll, afterEach, expect } from 'bun:test'
+import { afterEach } from 'bun:test'
 import { existsSync, readFileSync, rmSync, writeFileSync, mkdtempSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -129,12 +129,13 @@ export type ProviderHttpApplicationInput = Pick<DaemonApplicationInput, 'token' 
     /** RFC-712: the source write window a provider-switch case wires to its migration admission. */
     readonly sourceWriteWindow?: DaemonApplicationInput['sourceWriteWindow']
     /**
-     * The disposal ends the task drives this application started (`endTaskDrives`). A launch answers while its drive goes
-     * on, and files of one shared process hand the same PostgreSQL pool to each other: a drive left running sends its
-     * statements into the next file's recording (nightly 52192403478). The fixture does not do this by default yet, so a
-     * file that launches without a scheduler of its own should state it, and prove it with `expectTaskWorkEnded`.
+     * Why this application's task work may go on after a case. The default is that it may not: the disposal ends it
+     * (`endTaskWork`) and `tests/setup.ts` checks after every case that none is left (`leftTaskWork`). A launch answers
+     * while its drive goes on, and files of one shared process hand the same PostgreSQL pool to each other, so a drive left
+     * running sends its statements into the next file's recording (nightly 52192403478). A case that states a reason here
+     * gets neither; it ends the work itself, before its database goes to the next file.
      */
-    readonly endTaskDrives?: true
+    readonly taskWorkGoesOnBecause?: string
   }
 
 export interface ProviderHttpApplication extends Pick<
@@ -259,49 +260,79 @@ export function createProviderHttpApplication(
   return createProviderHttpApplicationFromBinding(harness.applicationBinding, input)
 }
 
+type TaskWorkOwner = Pick<DaemonApplication, 'runtime' | 'applicationWork'>
+
+/** The opened applications whose task work is checked after each case; a disposed one is checked once more, then dropped. */
+const checkedApplications = new Map<TaskWorkOwner, { disposed: boolean }>()
+
+const TASK_WORK_END_MS = 10_000
+
 /**
- * End the task drives of an application as its daemon's close does: refuse further claims, abort the attached drives and
- * wait until each has given its owner row back; then wait for the admitted work, which includes the workspace finalization
- * a drive sends after that.
+ * End the task work of an application by the means its daemon's shutdown has: refuse further claims, abort the attached
+ * drives and wait until each has given its owner row back; then close the work admission, which aborts the work that can
+ * stop early (an intent turn, a mission drive, a batch import), and wait for all it had admitted. A shutdown closes the
+ * admission first and so skips the workspace finalization a drive sends after giving its owner row back; here the drives end
+ * first, so the finalization still runs and is waited for.
  */
-async function endTaskDrives(
-  application: Pick<DaemonApplication, 'runtime' | 'applicationWork'>,
-): Promise<void> {
-  await application.runtime.taskExecution.background.stop()
-  const work = await application.applicationWork.drain(Date.now() + 10_000)
-  if (!work.drained)
-    throw new Error(`application work did not end: ${JSON.stringify(work.inFlight)}`)
+async function endTaskWork(application: TaskWorkOwner): Promise<void> {
+  const deadline = Date.now() + TASK_WORK_END_MS
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    await Promise.race([
+      application.runtime.taskExecution.background.stop(),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, TASK_WORK_END_MS)
+      }),
+    ])
+  } finally {
+    clearTimeout(timer)
+    application.applicationWork.close('daemon-shutdown')
+  }
+  await application.applicationWork.drain(deadline)
+  const left = await taskWorkOf(application)
+  if (left.length > 0)
+    throw new Error(
+      `task work did not end within ${TASK_WORK_END_MS} ms of the disposal: ${left.join(', ')}`,
+    )
+}
+
+/** The running task drives and admitted work of an application, each by its name. */
+async function taskWorkOf({ runtime, applicationWork }: TaskWorkOwner): Promise<string[]> {
+  const drives = runtime.taskExecution.executionModule.runtimeRegistry
+    .activeTokens()
+    .map(({ taskId }) => `drive of task ${taskId}`)
+  const work = await applicationWork.drain(Date.now())
+  return work.drained
+    ? drives
+    : [...drives, ...Object.entries(work.inFlight).map(([kind, count]) => `${count} ${kind}`)]
 }
 
 /**
- * Registers a check after each case of the calling describe: no application given to the returned function has a task drive
- * or admitted work left. The case's application must be disposed by then: by an `afterEach` registered before this one, as
- * the scope's is, or by one of an inner describe. Kept apart from the ending itself (`endTaskDrives`), so a file that loses
- * it turns red here, at the case that launched, instead of in whichever file follows it in the process.
+ * The task work that still runs after a case, over every application this fixture opened without a stated reason. It looks
+ * at the applications themselves and not at whether their disposal ran, so a case whose ending is lost turns red here, where
+ * it launched, instead of in whichever file follows it in the process. An application nobody disposed is asked again after
+ * every later case of the process and keeps those red too, until its work has ended.
  */
-export function expectTaskWorkEnded(): <
-  T extends Pick<ProviderHttpApplication, 'taskExecution' | 'applicationWork'>,
->(
-  application: T,
-) => T {
-  const applications: Pick<ProviderHttpApplication, 'taskExecution' | 'applicationWork'>[] = []
-  let checked = 0
-  afterEach(async () => {
-    const left: string[] = []
-    for (const { taskExecution, applicationWork } of applications.splice(0)) {
-      checked += 1
-      for (const token of taskExecution.selected.executionModule.runtimeRegistry.activeTokens())
-        left.push(`drive of task ${token.taskId}`)
-      const work = await applicationWork.drain(Date.now())
-      if (!work.drained) left.push(...Object.keys(work.inFlight))
-    }
-    expect(left, 'task work still runs after the case').toEqual([])
-  })
-  afterAll(() => expect(checked, 'no application was given to the check').toBeGreaterThan(0))
-  return (application) => {
-    applications.push(application)
-    return application
+async function leftTaskWork(): Promise<string[]> {
+  const left: string[] = []
+  for (const [application, { disposed }] of [...checkedApplications]) {
+    left.push(...(await taskWorkOf(application)))
+    if (disposed) checkedApplications.delete(application)
   }
+  return left
+}
+
+// Self-register with `packages/backend/tests/setup.ts`, whose hooks run after every hook of the file itself. An `afterEach`
+// here would reach only the first importing file of a process that shares its modules between files.
+const SETUP_AFTER_EACH_HOOKS_KEY = Symbol.for('agent-workflow.backendTestSetup.afterEachHooks')
+{
+  const holder = globalThis as Record<PropertyKey, unknown>
+  const hooks = (holder[SETUP_AFTER_EACH_HOOKS_KEY] ??= []) as {
+    name: string
+    leftRunning?(): Promise<readonly string[]>
+  }[]
+  if (!hooks.some(({ name }) => name === 'providerHttpApplicationTaskWork'))
+    hooks.push({ name: 'providerHttpApplicationTaskWork', leftRunning: leftTaskWork })
 }
 
 /** Direct fixtures register this lifetime before their database cleanup hooks. */
@@ -331,6 +362,9 @@ export async function createProviderHttpApplicationFromBinding(
   binding: ProviderApplicationBinding,
   input: ProviderHttpApplicationInput,
 ): Promise<ProviderHttpApplication> {
+  const { taskWorkGoesOnBecause } = input
+  if (taskWorkGoesOnBecause?.trim() === '')
+    throw new Error('taskWorkGoesOnBecause must say why the task work goes on after the case')
   const ownedHome =
     input.appHome === undefined ? mkdtempSync(join(tmpdir(), 'aw-http-application-')) : undefined
   const appHome = input.appHome ?? ownedHome!
@@ -342,8 +376,8 @@ export async function createProviderHttpApplicationFromBinding(
     disposal ??= (async () => {
       try {
         try {
-          if (input.endTaskDrives === true && application !== undefined)
-            await endTaskDrives(application)
+          if (application !== undefined && taskWorkGoesOnBecause === undefined)
+            await endTaskWork(application)
         } finally {
           await application?.dispose()
         }
@@ -363,6 +397,8 @@ export async function createProviderHttpApplicationFromBinding(
         else writeFileSync(configPath, originalConfig)
         invalidateReadConfigCache(configPath)
         if (ownedHome !== undefined) rmSync(ownedHome, { recursive: true, force: true })
+        const checked = application === undefined ? undefined : checkedApplications.get(application)
+        if (checked !== undefined) checked.disposed = true
       }
     })()
     return disposal
@@ -443,7 +479,7 @@ export async function createProviderHttpApplicationFromBinding(
       oidcLoginFlows,
       jobOutcomes,
       deploymentSelections,
-      endTaskDrives: _endTaskDrives,
+      taskWorkGoesOnBecause: _taskWorkGoesOnBecause,
       ...selections
     } = input
     const standalone = deploymentSelections ?? standaloneSelections({ appHome })
@@ -523,6 +559,8 @@ export async function createProviderHttpApplicationFromBinding(
         legacyDaemonTestAccess: legacyDaemonTestAccess ?? binding.legacyDaemonTestAccess ?? true,
       },
     })
+    if (taskWorkGoesOnBecause === undefined)
+      checkedApplications.set(application, { disposed: false })
     registerProviderFixtureCleanup(binding.db, dispose)
     const { core, runtime } = application
     return Object.freeze({
