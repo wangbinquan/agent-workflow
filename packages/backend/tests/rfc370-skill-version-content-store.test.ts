@@ -4,6 +4,8 @@
 //
 // RFC-401 T5：写入经 skill 写入场景，「阶段」读 journal 状态与 claim 尾部：暂存期间 prepared、提交后 committed / 尾部
 // pending（锁仍持有）、发布后尾部 complete 并释放锁。
+//
+// RFC-746 E3：删掉文件夹里最后一个文件，文件夹跟着走；存储不再有自己的路径规则，只答“有没有正好叫这个名字的”。
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { and, eq } from 'drizzle-orm'
@@ -377,23 +379,20 @@ describeEachProvider('RFC-370 skill version content store', (harness) => {
     const answers = async () =>
       Object.fromEntries(
         await Promise.all(
-          ['docs/deep/a.md', './docs/deep', 'docs', 'doc', 'docs/deep/b.md'].map(async (path) => [
-            path,
-            await live.has(skillId, path),
-          ]),
+          ['docs/deep/a.md', 'docs/deep', 'docs', 'doc', 'docs/deep/b.md', '../a'].map(
+            async (path) => [path, await live.has(skillId, path)],
+          ),
         ),
       )
     const expected = {
       'docs/deep/a.md': true,
-      './docs/deep': true,
+      'docs/deep': true,
       docs: true,
       doc: false,
       'docs/deep/b.md': false,
+      '../a': false,
     }
     expect(await answers()).toEqual(expected)
-    await expect((async () => await live.has(skillId, '../a'))()).rejects.toMatchObject({
-      code: 'path-traversal',
-    })
 
     // The same tree as a database converted from a hosted deployment holds it: rows, no directory.
     await writeTree(
@@ -410,8 +409,13 @@ describeEachProvider('RFC-370 skill version content store', (harness) => {
     expect(await answers()).toEqual(expected)
     await deleteSkillFile(harness.db, { appHome }, skillId, 'docs/deep/a.md')
     expect(await currentVersion()).toBe(3)
-    // Published to disk again; the folder stays when its last file goes, as on disk before.
-    expect(await answers()).toEqual({ ...expected, 'docs/deep/a.md': false })
+    // Published to disk again, without the folders that held nothing else.
+    expect(await answers()).toEqual({
+      ...expected,
+      'docs/deep/a.md': false,
+      'docs/deep': false,
+      docs: false,
+    })
   })
 
   test('editor and restore changes use the selected asynchronous file adapter end to end', async () => {

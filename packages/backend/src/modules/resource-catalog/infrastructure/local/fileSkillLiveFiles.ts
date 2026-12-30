@@ -1,5 +1,5 @@
-import { existsSync, realpathSync, statSync } from 'node:fs'
-import { join, relative, sep } from 'node:path'
+import { realpathSync } from 'node:fs'
+import { join } from 'node:path'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { safeJoin } from '@/platform/workspace/local/safePath'
@@ -11,22 +11,18 @@ import {
   fileSkillTreeReference,
   readFileSkillReference,
 } from './fileSkillReferences'
+import { hasSkillEntry, isSameSkillEntry } from './fileSkillTree'
 
 /** A standalone deployment's live tree: files under the app home, or the rows a converted database still keeps. */
 export function createFileSkillLiveFiles(appHome: string, db: PersistenceDb): SkillLiveFiles {
   return Object.freeze({
     async has(skillId, path) {
       const reference = await fileSkillTreeReference(db, skillId)
-      const root =
-        reference?.kind === 'local-file'
-          ? fileSkillReferencePath(appHome, reference)
-          : skillFilesAbs(appHome, skillId)
-      const target = safeJoin(root, path)
-      if (reference?.kind === 'local-file') return existsSync(target)
+      if (reference?.kind === 'local-file')
+        return hasSkillEntry(fileSkillReferencePath(appHome, reference), path)
       // A live tree still kept as rows, as a converted database leaves it.
       const live = await readFileSkillReference(appHome, db, reference)
-      const name = relative(root, target).split(sep).join('/')
-      return live?.nodes.some((node) => node.path === name) ?? false
+      return live?.nodes.some((node) => node.path === path) ?? false
     },
     isMain: (skillId, path) => resolvesToMain(skillFilesAbs(appHome, skillId), path),
   } satisfies SkillLiveFiles)
@@ -50,11 +46,5 @@ function resolvesToMain(root: string, path: string): boolean {
   } catch {
     // One of them is not there yet; the inodes decide.
   }
-  try {
-    const [found, original] = [statSync(target), statSync(main)]
-    return found.dev === original.dev && found.ino === original.ino
-  } catch {
-    // Nothing on disk to meet.
-    return false
-  }
+  return isSameSkillEntry(target, main)
 }

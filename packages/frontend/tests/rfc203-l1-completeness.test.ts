@@ -2,7 +2,8 @@
 // zh/en 两份手维护的 Record，没有 interface 同构约束（刻意用 Record 免动
 // interface），一旦漂移（只加一边 / 键名打错 / 孤儿 hint）用户就会看到
 // 英文键名或缺失文案。本文件把 proposal §5-A3 的验收固化成可跑断言：
-//   1. zh/en 键集完全同构；L1 基础键 ≥150；hint 必须配对基础键；
+//   1. zh/en 键集完全同构；L1 基础键 ≥150；hint 与 `__<kind>`（RFC-746：
+//      一个错误码、几种情形）必须配对基础键；
 //   2. errorDomains 恒为 20 域（与 resolver 的 ErrorDomain 并集一致；RFC-330 加 digitalEmployee）；
 //   3. skill-source-* 孤儿键清零且不得回潮；
 //   4. 文案风格铁律：值非空、不含未插值的 ${、不含内部术语、标题不等于
@@ -17,7 +18,7 @@ const zh = zhCN.errors
 const en = enUS.errors
 const zhKeys = new Set(Object.keys(zh))
 const enKeys = new Set(Object.keys(en))
-const baseKeys = [...zhKeys].filter((k) => !k.endsWith('__hint'))
+const baseKeys = [...zhKeys].filter((k) => !k.includes('__'))
 
 describe('RFC-203 L1 词条完整性', () => {
   test('zh/en 键集完全同构', () => {
@@ -29,11 +30,10 @@ describe('RFC-203 L1 词条完整性', () => {
     expect(baseKeys.length).toBeGreaterThanOrEqual(150)
   })
 
-  test('每个 __hint 都有对应基础键', () => {
-    const orphans = [...zhKeys]
-      .filter((k) => k.endsWith('__hint'))
-      .filter((k) => !zhKeys.has(k.slice(0, -'__hint'.length)))
-    expect(orphans).toEqual([])
+  test('每个 __hint、每个 __<kind> 都有对应基础键', () => {
+    const paired = [...zhKeys].filter((k) => k.includes('__'))
+    expect(paired).toContain('skill-file-path-conflict__case')
+    expect(paired.filter((k) => !zhKeys.has(k.slice(0, k.indexOf('__'))))).toEqual([])
   })
 
   test('errorDomains 20 域齐全且与 resolver 域集一致', () => {

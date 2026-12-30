@@ -3159,12 +3159,12 @@ export interface Resources {
     fileDiscardConfirm: string
     fileTargetUnavailable: string
     fileErrPathRequired: string
-    fileErrRelativeOnly: string
     fileErrMainFileProtected: string
     fileErrAlreadyExists: string
     fileTreeHeader: string
     fileTreeEmpty: string
     fileNewPathPlaceholder: string
+    fileNewPathStoredAs: string
     fileAddButton: string
     fileStageAddButton: string
     fileEditorEmpty: string
@@ -10449,12 +10449,12 @@ export const zhCN: Resources = {
     fileDiscardConfirm: '放弃未保存的修改？',
     fileTargetUnavailable: '该文件已不可用，请刷新列表后重试。',
     fileErrPathRequired: '路径必填',
-    fileErrRelativeOnly: '仅允许相对路径；不能包含 ".."',
     fileErrMainFileProtected: 'SKILL.md 请在「编辑」页签中修改，不能在文件树中操作',
     fileErrAlreadyExists: '该路径已存在或已经加入待保存更改。',
     fileTreeHeader: '文件',
     fileTreeEmpty: '暂无文件。',
     fileNewPathPlaceholder: 'path/to/new-file.md',
+    fileNewPathStoredAs: '将存为 {{path}}',
     fileAddButton: '+ 新增',
     fileStageAddButton: '加入待保存更改',
     fileEditorEmpty: '请在左侧选择文件，或新增一个。',
@@ -14782,6 +14782,12 @@ export const zhCN: Resources = {
     'skill-file-invalid': '文件写入内容不合法。',
     'skill-file-not-found': '文件不存在于该技能中。',
     'skill-file-is-dir': '目标路径是目录，不是文件。',
+    'skill-file-path-invalid': '文件路径不合法。',
+    'skill-file-path-invalid__hint':
+      '请用技能目录内的相对路径：不能含“..”，不能以“/”或盘符开头；每一级名字最多约 85 个汉字（255 字节），整条最多约 340 个汉字（1,024 字节）。',
+    'skill-file-path-conflict':
+      '“{{path}}”与已有的“{{existing}}”冲突：同一个名字不能既是文件又是文件夹。',
+    'skill-file-path-conflict__case': '“{{path}}”与已有的“{{existing}}”只差大小写或字符编码方式。',
     'skill-md-missing': '缺少 SKILL.md。',
     'skill-md-protected': 'SKILL.md 不能直接写入或删除，请走技能保存流程。',
     'skill-not-managed': '该技能不是纳管技能，没有版本管理。',

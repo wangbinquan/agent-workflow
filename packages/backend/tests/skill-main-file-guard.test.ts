@@ -6,10 +6,14 @@
 // (`SKILL.md/` → safeJoin resolves back to the root file), or a case variant on
 // a case-insensitive filesystem. This locks both the lexical guard
 // (isProtectedSkillMainFile, shared) and the backend realpath/dev+inode
-// fallback that catches filesystem-equivalent names (APFS `ſKILL.md`).
+// fallback that catches what only the file system knows: a link to the file.
+//
+// Since RFC-746 `ſKILL.md` (U+017F) counts as a spelling of SKILL.md everywhere.
+// Until then the answer came from the disk: refused on a Mac, a second file on
+// Linux and on a hosted deployment.
 
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync, statSync } from 'node:fs'
+import { linkSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { isProtectedSkillMainFile } from '@agent-workflow/shared'
@@ -36,6 +40,8 @@ describe('isProtectedSkillMainFile (lexical, shared)', () => {
       'Skill.md',
       'SKILL.MD',
       './skill.md',
+      '.\\SKILL.md',
+      '\u017fKILL.md',
     ]) {
       expect(isProtectedSkillMainFile(p)).toBe(true)
     }
@@ -48,7 +54,8 @@ describe('isProtectedSkillMainFile (lexical, shared)', () => {
       'templates/a.txt',
       'a/skill.md',
       'SKILLXMD',
-      '../SKILL.md', // traversal — not the root main file (rejected by safeJoin elsewhere)
+      'SKILL.md/x', // a file below it — refused as a clash (skill-path.ts)
+      '../SKILL.md', // traversal — not the root main file (rejected by the rule for names, skill-path.ts)
     ]) {
       expect(isProtectedSkillMainFile(p)).toBe(false)
     }
@@ -77,7 +84,15 @@ describeEachProvider('writeSkillFile / deleteSkillFile SKILL.md guard', (harness
     rmSync(appHome, { recursive: true, force: true })
   })
 
-  const ALIASES = ['SKILL.md', './SKILL.md', 'SKILL.md/', 'skill.md', 'Skill.md', './SKILL.md//']
+  const ALIASES = [
+    'SKILL.md',
+    './SKILL.md',
+    'SKILL.md/',
+    'skill.md',
+    'Skill.md',
+    './SKILL.md//',
+    '\u017fKILL.md',
+  ]
 
   test('write is refused for every SKILL.md alias', async () => {
     for (const alias of ALIASES) {
@@ -102,28 +117,19 @@ describeEachProvider('writeSkillFile / deleteSkillFile SKILL.md guard', (harness
     await deleteSkillFile(db, fsOpts, skillId, 'docs/SKILL.md')
   })
 
-  // Filesystem-identity fallback (APFS `ſKILL.md` U+017F). OS-dependent: on a
-  // case/form-insensitive fs the alias resolves to SKILL.md's inode and must be
-  // refused; on a case-sensitive fs it's a genuinely different file and allowed.
-  test('fs-identity: `ſKILL.md` refused only where the fs folds it onto SKILL.md', async () => {
+  // What no reading of the name can tell: the file is SKILL.md under a second name on the disk.
+  test('a second name of the same file on the disk is refused too, and the file stays as it is', async () => {
     const skill = await getSkill(db, 'foo')
     if (skill === null) throw new Error('skill missing')
-    const root = skillRoot(skill, fsOpts)
-    const mainIno = statSync(join(root, 'SKILL.md')).ino
-    let foldsOntoMain = false
-    try {
-      foldsOntoMain = statSync(join(root, 'ſKILL.md')).ino === mainIno
-    } catch {
-      foldsOntoMain = false // ENOENT → case-sensitive fs
-    }
-    if (foldsOntoMain) {
-      await expect(writeSkillFile(db, fsOpts, skillId, 'ſKILL.md', 'HACK')).rejects.toBeInstanceOf(
-        ConflictError,
-      )
-    } else {
-      // Different file — allowed. (Then it exists and can be deleted normally.)
-      await writeSkillFile(db, fsOpts, skillId, 'ſKILL.md', 'a real other file')
-      await deleteSkillFile(db, fsOpts, skillId, 'ſKILL.md')
-    }
+    const main = join(skillRoot(skill, fsOpts), 'SKILL.md')
+    const before = readFileSync(main, 'utf8')
+    linkSync(main, join(skillRoot(skill, fsOpts), 'same.md'))
+    await expect(writeSkillFile(db, fsOpts, skillId, 'same.md', 'HACK')).rejects.toMatchObject({
+      code: 'skill-md-protected',
+    })
+    await expect(deleteSkillFile(db, fsOpts, skillId, 'same.md')).rejects.toMatchObject({
+      code: 'skill-md-protected',
+    })
+    expect(readFileSync(main, 'utf8')).toBe(before)
   })
 })

@@ -9,25 +9,16 @@
 import { parse as parseYaml } from 'yaml'
 
 /**
- * RFC-169 — is `relPath` the skill's protected main file (root `SKILL.md`)?
+ * RFC-169 — does `relPath` spell the skill's main file (`SKILL.md` in its root)?
  *
- * The file-tree endpoints (a file written, a file deleted) must never
- * write or delete the main file through an arbitrary relative path — users edit
- * it exclusively through `PUT /api/skills/:id/content`. Before RFC-169 the
- * write path had NO check at all (adding a file literally named `SKILL.md`
- * truncated it) and the delete path only did a raw `=== 'SKILL.md'` compare,
- * bypassable via `./SKILL.md`, a trailing separator (`SKILL.md/`, which
- * `safeJoin` resolves back to the root file), or case variants on a
- * case-insensitive filesystem.
+ * The file-tree endpoints must never write or delete the main file: it is
+ * edited through its own operation, which also reads its frontmatter. A name
+ * counts whatever its slashes, `.` segments, case or letter encoding, and also
+ * with `ſ` (U+017F) for the S: a disk that ignores case takes that for the same
+ * file, and every deployment has to give one answer.
  *
- * This is the LEXICAL guard, shared front + back: it canonicalizes the path
- * (normalize slashes, drop empty / `.` segments, reject anything but a single
- * root-level segment) and matches case-insensitively (NFC + lower-case) against
- * `skill.md`. Filesystem-equivalent names this lexical check can't see — e.g.
- * APFS folding `ſKILL.md` (U+017F long-s) onto the same inode as `SKILL.md` —
- * are caught by the backend's realpath / dev+inode fallback (design §5.2 F3);
- * on a case-sensitive filesystem those are genuinely different files and are
- * correctly allowed there.
+ * What only the file system can tell, a link or a second hard link, is asked of
+ * the skill store (`liveFiles.isMain`).
  *
  * Pure — no IO. Nested `docs/SKILL.md` etc. are NOT the main file and stay
  * writable.
@@ -38,7 +29,7 @@ export function isProtectedSkillMainFile(relPath: string): boolean {
     .split('/')
     .filter((s) => s !== '' && s !== '.')
   if (segments.length !== 1) return false
-  return segments[0]!.normalize('NFC').toLowerCase() === 'skill.md'
+  return segments[0]!.normalize('NFC').toLowerCase().replace(/ſ/g, 's') === 'skill.md'
 }
 
 export interface SkillMarkdownParseResult {

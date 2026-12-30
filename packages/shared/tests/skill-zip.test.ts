@@ -2,6 +2,7 @@
 // collection, dirname-as-name policy, and duplicate / invalid-name errors.
 
 import { describe, expect, test } from 'bun:test'
+import type { SkillZipErrorCode } from '../src/schemas/skill'
 import { parseSkillZipEntries, SKILL_ZIP_LIMITS, type ZipEntryRef } from '../src/skill-zip'
 
 function utf8(s: string): Uint8Array {
@@ -220,6 +221,66 @@ describe('parseSkillZipEntries', () => {
     expect(r.skills).toHaveLength(1)
     const jpg = r.skills[0]!.files.find((f) => f.relPath === 'logo.jpg')!
     expect(Array.from(jpg.bytes)).toEqual(Array.from(bin))
+  })
+
+  // RFC-746 E: the archive used to be taken as it was, and the skill store refused such a skill in the words of the
+  // operating system, or kept only one of the two files.
+  test.each([
+    [
+      'two names that differ only in case',
+      ['Docs/a.md', 'docs/A.md'],
+      'docs/A.md',
+      'skill-file-path-conflict',
+      '"docs/A.md" clashes with "Docs/a.md"',
+    ],
+    [
+      'one name in two encodings',
+      ['\u00e9.md', 'e\u0301.md'],
+      'e\u0301.md',
+      'skill-file-path-conflict',
+      'clashes with "\u00e9.md"',
+    ],
+    [
+      'a file and a folder of one name',
+      ['docs/a.md', 'docs'],
+      'docs',
+      'skill-file-path-conflict',
+      '"docs" clashes with "docs/a.md"',
+    ],
+    [
+      'a second SKILL.md in small letters',
+      ['skill.md'],
+      'skill.md',
+      'skill-file-path-conflict',
+      '"skill.md" clashes with "SKILL.md"',
+    ],
+    [
+      'a drive letter',
+      ['C:/a.md'],
+      'C:/a.md',
+      'skill-file-path-invalid',
+      'it must not start with a drive letter',
+    ],
+    [
+      'a name longer than a disk stores',
+      ['n'.repeat(256)],
+      'n'.repeat(256),
+      'skill-file-path-invalid',
+      'each name may have 255 bytes',
+    ],
+  ])('%s: only that skill is left out, and the file is named', (_what, names, file, code, said) => {
+    const { skills, errors } = parseSkillZipEntries([
+      fileEntry('good/SKILL.md', skillMd('good')),
+      fileEntry('good/Docs/a.md', 'a'),
+      fileEntry('bad/SKILL.md', skillMd('bad')),
+      ...names.map((name) => fileEntry(`bad/${name}`, name)),
+      fileEntry('other/SKILL.md', skillMd('other')),
+    ])
+    expect(skills.map(({ name }) => name)).toEqual(['good', 'other'])
+    expect(errors).toEqual([
+      { path: `bad/${file}`, code: code as SkillZipErrorCode, message: expect.any(String) },
+    ])
+    expect(errors[0]!.message).toContain(said)
   })
 
   test('totalBytes sums all file slices', () => {

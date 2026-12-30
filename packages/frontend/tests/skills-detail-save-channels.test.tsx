@@ -1,6 +1,11 @@
 // RFC-201 T3.2 — Skill detail owns one composite Save All pipeline.  Metadata
-// precedes stable path/op file steps, every receipt advances the OCC token, and
-// partial/ambiguous outcomes preserve exact pending scopes.
+// comes first, then the deleted files, then the written ones; every receipt
+// advances the OCC token, and partial/ambiguous outcomes preserve exact pending
+// scopes.
+//
+// RFC-746 E — the last group. Files used to be saved in the order of their
+// paths, so a file named after a folder was written before the folder's last
+// file was gone.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -12,6 +17,11 @@ import {
   createRouter,
 } from '@tanstack/react-router'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import {
+  normalizeSkillFilePath,
+  skillPathConflict,
+  skillPathConflictText,
+} from '@agent-workflow/shared'
 import type { ComponentType } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { setBaseUrl, setToken } from '../src/stores/auth'
@@ -110,7 +120,18 @@ function createServer(
         return json(snapshot)
       }
       if (method === 'GET' && url.endsWith('/api/skills/sk1/files')) {
-        return json([...files.keys()].sort().map((path) => ({ path, type: 'file' })))
+        const folders = new Set(
+          [...files.keys()].flatMap((path) =>
+            path
+              .split('/')
+              .slice(0, -1)
+              .map((_, index, parts) => parts.slice(0, index + 1).join('/')),
+          ),
+        )
+        return json([
+          ...[...folders].map((path) => ({ path, type: 'dir' })),
+          ...[...files.keys()].sort().map((path) => ({ path, type: 'file' })),
+        ])
       }
       if (method === 'GET' && url.includes('/api/skills/sk1/file?')) {
         const path = new URL(url).searchParams.get('path') ?? ''
@@ -144,7 +165,14 @@ function createServer(
       }
 
       if (method === 'PUT' && url.includes('/api/skills/sk1/file?')) {
-        const path = new URL(url).searchParams.get('path') ?? ''
+        const typed = new URL(url).searchParams.get('path') ?? ''
+        const name = normalizeSkillFilePath(typed)
+        const path = name.ok ? name.path : typed
+        const conflict = skillPathConflict([...files.keys()], path)
+        if (conflict !== null) {
+          const message = skillPathConflictText(path, conflict)
+          return json({ code: 'skill-file-path-conflict', message, details: conflict }, 409)
+        }
         const payload = JSON.parse(body ?? '{}') as { content: string; expectedToken: string }
         const failure = fileFailures.get(path)?.shift()
         if (failure === 'reject-422') {
@@ -502,5 +530,61 @@ describe('skills.detail RFC-201 Save All', () => {
       description: 'saved again',
       expectedToken: 'TOK2',
     })
+  })
+})
+
+describe('RFC-746 the names of files, when they are saved', () => {
+  const fileWrites = (calls: FetchCall[]) =>
+    calls
+      .filter((call) => call.url.includes('/file?') && call.method !== 'GET')
+      .map((call) => `${call.method} ${new URL(call.url).searchParams.get('path')}`)
+
+  test('a new file is sent by its normal name, so the page knows its receipt again', async () => {
+    const server = createServer()
+    renderDetail()
+    await stageFile('./docs//new.md', 'hello')
+    await clickSaveAll()
+
+    await screen.findByText(/1 change\(s\) saved/i)
+    expect(fileWrites(server.calls)).toEqual(['PUT docs/new.md'])
+    expect([...server.files]).toEqual([['docs/new.md', 'hello']])
+    expect(screen.queryByText(/save result unknown/i)).toBeNull()
+  })
+
+  test('deletions go first: a file can take the name of the folder they empty', async () => {
+    const server = createServer({ files: { 'docs/a.md': 'A' } })
+    renderDetail()
+    const panel = await openFiles()
+    fireEvent.click(await within(panel).findByRole('button', { name: /docs\/a\.md/ }))
+    fireEvent.click(await within(panel).findByRole('button', { name: /mark for deletion/i }))
+    await stageFile('docs', 'D')
+    await clickSaveAll()
+
+    await screen.findByText(/2 change\(s\) saved/i)
+    expect(fileWrites(server.calls)).toEqual(['DELETE docs/a.md', 'PUT docs'])
+    expect([...server.files]).toEqual([['docs', 'D']])
+  })
+
+  test('a clash only the server knows of is shown as such, and the next save needs no new token', async () => {
+    const server = createServer()
+    renderDetail()
+    await stageFile('docs', 'D')
+    // Stored after this page had read the list of files.
+    server.files.set('docs/x.md', 'X')
+    await clickSaveAll()
+
+    const reason = '"docs" clashes with "docs/x.md": one name cannot be both a file and a folder.'
+    expect(await screen.findByText(reason)).toBeTruthy()
+    await screen.findByText(/0 saved · 1 not saved/i)
+    expect(screen.queryByText(/stable server state differs/i)).toBeNull()
+    expect(screen.queryByText(/save result unknown/i)).toBeNull()
+    expect([...server.files]).toEqual([['docs/x.md', 'X']])
+
+    const panel = await openFiles()
+    fireEvent.click(within(panel).getByRole('button', { name: /undo pending change/i }))
+    await stageFile('docs/y.md', 'Y')
+    await clickSaveAll()
+    await waitFor(() => expect(server.files.get('docs/y.md')).toBe('Y'))
+    expect(bodies(server.calls, 'PUT', 'docs%2Fy.md')[0]).toMatchObject({ expectedToken: 'TOK1' })
   })
 })

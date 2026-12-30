@@ -23,10 +23,7 @@ import type {
   SkillContentReader,
   SkillContentReference,
 } from '../../application/skills/contentReader'
-import type {
-  SkillCreationContentStore,
-  SkillTreeFiles,
-} from '../../application/skills/creationContentStore'
+import type { SkillCreationContentStore } from '../../application/skills/creationContentStore'
 import type { SkillDeletionContentStore } from '../../application/skills/deletionContentStore'
 import type { SkillIdentityInspector } from '../../application/skills/identityInspector'
 import type {
@@ -40,14 +37,12 @@ import type {
   SkillVersionContentReader,
   SkillVersionTreeEntry,
 } from '../../application/skills/versionContentReader'
-import type {
-  SkillVersionContentChange,
-  SkillVersionContentStore,
-  SkillVersionPublication,
-} from '../../application/skills/versionContentStore'
+import type { SkillVersionContentStore } from '../../application/skills/versionContentStore'
 import type { SkillVersionRecoveryContentStore } from '../../application/skills/versionRecoveryContentStore'
 import type { SkillContentBinding } from '../../application/ports/skillContentBinding'
 import type { SkillVersionPresenceQueries } from '../../application/skills/contentAvailability'
+import { isInsideSkillDirectory } from '../../domain/skills/skillFiles'
+import { changedSkillFiles } from './changedSkillFiles'
 import {
   LIVE_TREE,
   copyTree,
@@ -56,9 +51,7 @@ import {
   fileExists,
   fileNodesOf,
   hashSkillTree,
-  isInsideSkillDirectory,
   liveTreeNames,
-  normalizeSkillPath,
   readTree,
   readTreeRows,
   createSkillContentLocationQuery,
@@ -70,33 +63,12 @@ import {
   treeExists,
   versionTree,
   writeTree,
-  type SkillTreeFile,
 } from './databaseSkillTrees'
 import { createDatabaseSkillTreeContent } from './databaseSkillTreeContent'
 
 const MAIN = 'SKILL.md'
 const stagingRef = skillStagingPath
 const trashRef = skillTrashPath
-
-/** `writeFileSkillTree`: files except SKILL.md, then SKILL.md from the main content. */
-function treeOfFiles(content: SkillTreeFiles): SkillTreeFile[] {
-  const files = content.files
-    .filter((file) => file.path !== MAIN && !file.path.endsWith('/'))
-    .map((file) => ({ path: normalizeSkillPath(file.path), bytes: file.content }))
-  return [...files, { path: MAIN, bytes: content.mainContent }]
-}
-
-function withFile(
-  files: readonly SkillTreeFile[],
-  path: string,
-  bytes: Uint8Array,
-): SkillTreeFile[] {
-  return [...files.filter((file) => file.path !== path), { path, bytes }]
-}
-
-function withoutPath(files: readonly SkillTreeFile[], path: string): SkillTreeFile[] {
-  return files.filter((file) => file.path !== path && !isInsideSkillDirectory(file.path, path))
-}
 
 export interface DatabaseSkillContent extends SkillContentBinding {
   readonly packageContent: SkillPackageContentReader
@@ -138,17 +110,16 @@ export function createDatabaseSkillContent(input: {
     async listFiles(reference) {
       return fileNodesOf(await readTreeRows(db, reference.id, await readRoot(reference)))
     },
-    async readFile(reference, relPath) {
-      const path = normalizeSkillPath(relPath)
+    async readFile(reference, path) {
       const rows = await readTreeRows(db, reference.id, await readRoot(reference))
       const row = rows.find((candidate) => candidate.path === path)
       if (row !== undefined) return decodeEntry(row)
       if (rows.some((candidate) => isInsideSkillDirectory(candidate.path, path))) {
-        throw new ValidationError('skill-file-is-dir', `'${relPath}' is a directory`)
+        throw new ValidationError('skill-file-is-dir', `'${path}' is a directory`)
       }
       throw new NotFoundError(
         'skill-file-not-found',
-        `file '${relPath}' not found in skill '${reference.name}'`,
+        `file '${path}' not found in skill '${reference.name}'`,
       )
     },
   } satisfies SkillContentReader)
@@ -183,28 +154,6 @@ export function createDatabaseSkillContent(input: {
     },
   } satisfies SkillCreationContentStore)
 
-  const applyChange = async (
-    handle: PersistenceDb,
-    publication: SkillVersionPublication,
-    change: SkillVersionContentChange,
-    staged: readonly SkillTreeFile[],
-  ): Promise<readonly SkillTreeFile[]> => {
-    switch (change.kind) {
-      case 'retain':
-        return staged
-      case 'write-main':
-        return withFile(staged, MAIN, change.content)
-      case 'write-file':
-        return withFile(staged, normalizeSkillPath(change.path), change.content)
-      case 'delete-file':
-        return withoutPath(staged, normalizeSkillPath(change.path))
-      case 'restore-version':
-        return await readTree(handle, publication.skillId, versionTree(change.version))
-      case 'replace-files':
-        return treeOfFiles(change)
-    }
-  }
-
   const versionContent = Object.freeze({
     plan(planInput) {
       const liveRef = skillFilesRel(planInput.skillId)
@@ -222,7 +171,10 @@ export function createDatabaseSkillContent(input: {
     async stage(publication, change, compareLive) {
       return await tx(async (handle) => {
         const live = await readTree(handle, publication.skillId, LIVE_TREE)
-        const staged = await applyChange(handle, publication, change, live)
+        const staged =
+          change.kind === 'restore-version'
+            ? await readTree(handle, publication.skillId, versionTree(change.version))
+            : changedSkillFiles(live, change)
         await writeTree(
           handle,
           publication.skillId,
@@ -272,8 +224,7 @@ export function createDatabaseSkillContent(input: {
   } satisfies SkillVersionContentStore)
 
   const liveFiles = Object.freeze({
-    async has(skillId, relPath) {
-      const path = normalizeSkillPath(relPath)
+    async has(skillId, path) {
       return (await readTreeRows(db, skillId, LIVE_TREE)).some(
         (row) => row.path === path || isInsideSkillDirectory(row.path, path),
       )

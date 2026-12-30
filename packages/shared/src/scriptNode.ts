@@ -17,6 +17,7 @@ import {
   type WorkflowNode,
 } from './schemas/workflow'
 import { NUL } from './nulText'
+import { utf8ByteLength } from './utf8'
 import { canonicalJson } from './workflow-canonical'
 import { inboundEdgeSignature, wrapperAncestryOf } from './workflowNodeAncestry'
 
@@ -184,30 +185,6 @@ export interface ScriptPortEnvPlan {
   spilled: Array<{ portName: string; envName: string; value: string }>
   /** Original port name → suffix, published to the script as `AW_PORT_NAMES`. */
   suffixByPort: Record<string, string>
-}
-
-/**
- * UTF-8 byte length without `TextEncoder`/`Buffer` — this package is isomorphic
- * and its tsconfig carries neither the DOM nor the Node lib. Surrogate pairs are
- * counted once (4 bytes), which is what the OS argv/env accounting sees.
- */
-function utf8ByteLength(value: string): number {
-  let bytes = 0
-  for (let i = 0; i < value.length; i++) {
-    const code = value.charCodeAt(i)
-    if (code < 0x80) bytes += 1
-    else if (code < 0x800) bytes += 2
-    else if (code >= 0xd800 && code <= 0xdbff && i + 1 < value.length) {
-      const next = value.charCodeAt(i + 1)
-      if (next >= 0xdc00 && next <= 0xdfff) {
-        bytes += 4
-        i++
-        continue
-      }
-      bytes += 3
-    } else bytes += 3
-  }
-  return bytes
 }
 
 /**

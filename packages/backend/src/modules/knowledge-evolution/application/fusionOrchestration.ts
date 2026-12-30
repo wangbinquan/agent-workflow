@@ -35,7 +35,7 @@ import {
 import type { Actor } from './ports/actor'
 import type { DirectTaskInitiator } from '@/modules/task-execution/public/types'
 import type { MemoryScopeAuthority } from '@/modules/memory/public/queries'
-import type { FusionTreeFile } from '../domain/fusionTree'
+import { proposedSkillTree, type FusionTreeFile } from '../domain/fusionTree'
 import type { FusionEngineTaskOperations } from './ports/fusionEngineTasks'
 import { hasResourceAclBypass } from '@/modules/resource-catalog/public/types'
 import { ConflictError, NotFoundError } from '@/platform/errors/domainErrors'
@@ -155,7 +155,23 @@ async function loadProposal(
   }
   if (row.currentTaskId === null) return null
   const legacy = await operations.tasks.collect(row.currentTaskId).catch(() => null)
-  return legacy?.files ?? null
+  return legacy === null ? null : await proposedFiles(operations, row, legacy.files)
+}
+
+/** What the agent left in its workspace, as files the skill can store; it throws where a name cannot be stored. */
+async function proposedFiles(
+  operations: FusionOperations,
+  row: FusionRow,
+  collected: readonly FusionTreeFile[],
+): Promise<readonly FusionTreeFile[]> {
+  const base = await operations.skillTrees.readVersionTree({
+    skillId: row.skillId,
+    version: row.baseSkillVersion,
+  })
+  return proposedSkillTree(
+    collected,
+    (base ?? []).map(({ path }) => path),
+  )
 }
 
 /** Best effort: a proposal nothing can decide any more is dropped. */
@@ -399,12 +415,9 @@ export async function reconcileFusion(deps: FusionDeps, id: string): Promise<voi
       } else if (!collected.files.some((file) => file.path === 'SKILL.md')) {
         await reconcileFail('the proposed skill tree has no SKILL.md')
       } else {
+        const files = await proposedFiles(operations, row, collected.files)
         const candidateId = ulid()
-        await operations.skillTrees.captureCandidate({
-          skillId: row.skillId,
-          candidateId,
-          files: collected.files,
-        })
+        await operations.skillTrees.captureCandidate({ skillId: row.skillId, candidateId, files })
         const proposed = await casFusionStatus(
           operations.persistence,
           id,

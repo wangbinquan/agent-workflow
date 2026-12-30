@@ -9277,22 +9277,23 @@ details.form-section--compact[open] > summary {
   white-space: nowrap;
 }
 
+.file-tree__new {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+
 .file-tree__add {
   display: flex;
   gap: 6px;
   align-items: stretch;
-  margin-top: 4px;
 }
 
 .file-tree__add > .form-input {
   flex: 1;
   font-size: 13px;
-}
-
-.file-tree__err {
-  margin-top: 4px;
-  font-size: 12px;
-  color: var(--danger);
 }
 
 .file-tree__editor {
@@ -24619,11 +24620,6 @@ button.status-chip {
   .file-tree__path-bar > code,
   .task-outputs-panel__detail-header > :first-child {
     min-width: 0;
-  }
-
-  .file-tree__err {
-    flex: 1 1 100%;
-    overflow-wrap: anywhere;
   }
 
   .file-tree__path-bar,

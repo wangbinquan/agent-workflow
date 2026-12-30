@@ -7,6 +7,7 @@
 
 import { nulTextRefusal } from './nulText'
 import { parseSkillMarkdown } from './skill-md'
+import { admitSkillFileNames } from './skill-path'
 import { SKILL_NAME_RE } from './schemas/skill'
 import type { SkillZipError } from './schemas/skill'
 
@@ -227,6 +228,16 @@ export function parseSkillZipEntries(entries: ZipEntryRef[]): ParseSkillZipResul
         code: 'skill-md-missing',
         message: `skill '${dir}' is missing SKILL.md`,
       })
+      continue
+    }
+
+    const admitted = admitSkillFileNames(
+      [],
+      files.map((file) => file.relPath),
+    )
+    if (!admitted.ok) {
+      const { file, code, message } = admitted.problem
+      errors.push({ path: `${dir}/${file}`, code, message })
       continue
     }
 

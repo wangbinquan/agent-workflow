@@ -12,6 +12,7 @@ import { ValidationError } from '@/platform/errors/domainErrors'
 export const ZIP_LIMITS = SKILL_ZIP_LIMITS
 
 type SafeZipPath = {
+  /** Empty for an entry that is only the root of the archive. */
   path: string
   isDir: boolean
 }
@@ -37,13 +38,14 @@ function safeZipPath(rawPath: string): SafeZipPath {
       `absolute path inside zip is not allowed: ${rawPath}`,
     )
   }
-  const segments = normalisedPath.split('/').filter((segment) => segment.length > 0)
-  if (segments.length === 0) {
+  if (normalisedPath === '') {
     throw new ValidationError('zip-decode-failed', 'zip entry path is empty')
   }
-  if (segments.some((segment) => segment === '..' || segment === '.')) {
+  const written = normalisedPath.split('/')
+  if (written.includes('..')) {
     throw new ValidationError('zip-traversal', `path traversal segment in zip entry: ${rawPath}`)
   }
+  const segments = written.filter((segment) => segment !== '' && segment !== '.')
   if (segments.length > ZIP_LIMITS.depth) {
     throw new ValidationError(
       'zip-limit-exceeded',
@@ -51,10 +53,10 @@ function safeZipPath(rawPath: string): SafeZipPath {
     )
   }
 
-  const isDir = normalisedPath.endsWith('/')
+  const last = written.at(-1)
   return {
     path: segments.join('/'),
-    isDir,
+    isDir: last === '' || last === '.',
   }
 }
 
@@ -88,14 +90,16 @@ function preflightZip(buffer: Uint8Array): ZipCentralEntry[] {
             `zip has more than ${ZIP_LIMITS.entries} entries`,
           )
         }
-        const safePath = safeZipPath(entry.name)
-        if (seenPaths.has(safePath.path)) {
+        const { path, isDir } = safeZipPath(entry.name)
+        // A file and a folder of one name are for whoever reads the files to refuse: only the skill they belong to fails.
+        const written = isDir ? `${path}/` : path
+        if (path !== '' && seenPaths.has(written)) {
           throw new ValidationError(
             'zip-decode-failed',
-            `duplicate normalized zip entry path '${safePath.path}'`,
+            `duplicate normalized zip entry path '${path}'`,
           )
         }
-        seenPaths.add(safePath.path)
+        seenPaths.add(written)
         if (entry.compression !== 0 && entry.compression !== 8) {
           throw new ValidationError(
             'zip-decode-failed',
@@ -247,7 +251,8 @@ export function decodeZip(buffer: Uint8Array): ZipEntryRef[] {
       if (remaining === 1) remainingCentralEntries.delete(centralKey)
       else remainingCentralEntries.set(centralKey, remaining - 1)
 
-      if (safePath.path.length === 0) return
+      // `tar -a -cf x.zip .` writes the folder it packs as the first entry, `./`.
+      if (safePath.path === '') return
       const cached = mergeZipChunks(chunks, entryBytes)
       chunks.length = 0
       out.push({

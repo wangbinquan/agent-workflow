@@ -20,6 +20,14 @@
 // the frontend confirm UI).
 
 import { z } from 'zod'
+import { isProtectedSkillMainFile } from '../skill-md'
+import {
+  normalizeSkillFilePath,
+  skillFileNames,
+  skillFilePathInvalidText,
+  skillPathConflictText,
+} from '../skill-path'
+import { utf8ByteLength } from '../utf8'
 import { utf16MaxLength } from './utf16Length'
 import { AgentOutputKindSchema } from './review'
 import { AGENT_NAME_RE, AgentBranchPortsSchema } from './agent'
@@ -91,15 +99,6 @@ export const INTENT_LIMITS = {
   maxMountRequests: 16,
 } as const
 
-// Walled-off global lookup (git-url.ts precedent) so the shared tsconfig needs
-// no DOM/Node lib entry: Bun and every modern browser provide TextEncoder.
-const utf8Bytes = (s: string): number => {
-  const TextEncoderCtor = (
-    globalThis as unknown as { TextEncoder: new () => { encode: (s: string) => Uint8Array } }
-  ).TextEncoder
-  return new TextEncoderCtor().encode(s).length
-}
-
 // -----------------------------------------------------------------------------
 // Per-type payloads (portable form; canonicalization happens server-side in
 // backend intent/application/resolveChangeset.ts — the single resolve seam)
@@ -164,26 +163,29 @@ export const IntentAgentPayloadSchema = z
     frontmatterExtra: z.record(z.string(), z.unknown()).optional(),
     bodyMd: z
       .string()
-      .refine((s) => utf8Bytes(s) <= INTENT_LIMITS.maxBodyMdBytes, 'bodyMd exceeds 256 KiB')
+      .refine((s) => utf8ByteLength(s) <= INTENT_LIMITS.maxBodyMdBytes, 'bodyMd exceeds 256 KiB')
       .default(''),
   })
   .strict()
 export type IntentAgentPayload = z.infer<typeof IntentAgentPayloadSchema>
 
-/** Skill file path: relative, normalized, no traversal, no SKILL.md (the main
- *  file is first-class `bodyMd`/`frontmatterExtra`, mirroring the platform's
- *  protected-main-file rule in shared/skill-md.ts). */
-const SKILL_FILE_PATH_RE = /^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/
-export const IntentSkillFilePathSchema = z
+/**
+ * Skill file path: the rule of every skill file (`skill-path.ts`) and already in its normal form, in plain ASCII. The
+ * main file is not one of them, it is first-class `bodyMd` / `frontmatterExtra`.
+ */
+const IntentSkillFilePathSchema = z
   .string()
-  .min(1)
-  .check(utf16MaxLength(512))
-  .regex(SKILL_FILE_PATH_RE, 'path must be relative segments of [A-Za-z0-9._-]')
-  .refine(
-    (p) => !p.split('/').some((seg) => seg === '.' || seg === '..'),
-    'path traversal forbidden',
-  )
-  .refine((p) => p.toUpperCase() !== 'SKILL.MD', 'SKILL.md is authored via bodyMd, not files[]')
+  .regex(/^[A-Za-z0-9._/-]*$/, 'path must be relative segments of [A-Za-z0-9._-]')
+  .superRefine((path, ctx) => {
+    const name = normalizeSkillFilePath(path)
+    if (!name.ok) {
+      ctx.addIssue({ code: 'custom', message: skillFilePathInvalidText(path, name.reason) })
+    } else if (isProtectedSkillMainFile(path)) {
+      ctx.addIssue({ code: 'custom', message: 'SKILL.md is authored via bodyMd, not files[]' })
+    } else if (name.path !== path) {
+      ctx.addIssue({ code: 'custom', message: `write the path as ${JSON.stringify(name.path)}` })
+    }
+  })
 
 export const IntentSkillPayloadSchema = z
   .object({
@@ -192,7 +194,7 @@ export const IntentSkillPayloadSchema = z
     frontmatterExtra: z.record(z.string(), z.unknown()).optional(),
     bodyMd: z
       .string()
-      .refine((s) => utf8Bytes(s) <= INTENT_LIMITS.maxBodyMdBytes, 'bodyMd exceeds 256 KiB'),
+      .refine((s) => utf8ByteLength(s) <= INTENT_LIMITS.maxBodyMdBytes, 'bodyMd exceeds 256 KiB'),
     /** Auxiliary TEXT files (D20). Binary content cannot ride an envelope. */
     files: z
       .array(
@@ -202,7 +204,7 @@ export const IntentSkillPayloadSchema = z
             content: z
               .string()
               .refine(
-                (s) => utf8Bytes(s) <= INTENT_LIMITS.maxSkillFileBytes,
+                (s) => utf8ByteLength(s) <= INTENT_LIMITS.maxSkillFileBytes,
                 'file exceeds 128 KiB',
               ),
           })
@@ -211,15 +213,18 @@ export const IntentSkillPayloadSchema = z
       .max(INTENT_LIMITS.maxSkillFiles)
       .default([])
       .superRefine((files, ctx) => {
-        const seen = new Set<string>()
+        const names = skillFileNames(['SKILL.md'])
         let total = 0
-        for (const f of files) {
-          const key = f.path.toLowerCase()
-          if (seen.has(key)) {
-            ctx.addIssue({ code: 'custom', message: `duplicate file path: ${f.path}` })
+        for (const { path, content } of files) {
+          total += utf8ByteLength(content)
+          if (isProtectedSkillMainFile(path)) continue
+          const conflict = names.conflictWith(path)
+          if (names.has(path)) {
+            ctx.addIssue({ code: 'custom', message: `duplicate file path: ${path}` })
+          } else if (conflict !== null) {
+            ctx.addIssue({ code: 'custom', message: skillPathConflictText(path, conflict) })
           }
-          seen.add(key)
-          total += utf8Bytes(f.content)
+          names.add(path)
         }
         if (total > INTENT_LIMITS.maxSkillFilesTotalBytes) {
           ctx.addIssue({ code: 'custom', message: 'skill files exceed 1 MiB total' })
@@ -907,7 +912,7 @@ export function parseIntentChangeset(portText: string): IntentChangesetParseResu
     return { ok: false, errors: formatChangesetIssues(parsed.error.issues) }
   }
   const canonicalJson = canonicalIntentJson(parsed.data)
-  const bytes = utf8Bytes(canonicalJson)
+  const bytes = utf8ByteLength(canonicalJson)
   if (bytes > INTENT_LIMITS.maxChangesetBytes) {
     return {
       ok: false,

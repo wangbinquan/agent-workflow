@@ -482,7 +482,10 @@ describe('AC-3: every DomainError keeps its HEAD status per code (oracle frozen 
       // RFC-746 D: + text-nul-character (422 × 1, the check of every route); a package that holds the character is refused at
       // its own place (package-invalid 422 42 → 43); the size limit of the diagram route counts what arrives and says its
       // refusal once (plantuml-source-too-large 413 2 → 1); 1127 → 1128.
-      expect(Object.keys(frozen.codes).length).toBe(1128)
+      // RFC-746 E, the names of skill files: + skill-file-path-conflict (409 × 1), a file that would take the name of a folder,
+      // lie below a file or differ from another in its case only; 1128 → 1129. A fusion whose agent left such a name says so
+      // itself (fusion-proposal-invalid 422 2 → 3).
+      expect(Object.keys(frozen.codes).length).toBe(1129)
       // RFC-737: the codes behind a name, `structural-diff-refs-failed` (500) among them, which RFC-735 took for gone when
       // its one written-out site left.
       expect(Object.keys(frozen.handedCodes).length).toBe(46)

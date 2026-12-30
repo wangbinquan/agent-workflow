@@ -11,6 +11,7 @@ import { createResourcePackageAtomicApplyOperations } from '../../src/modules/re
 import { createResourcePackageReadPort } from '../../src/modules/resource-catalog/infrastructure/packageResourceRows'
 import { createFileSkillPackageContentReader } from '../../src/modules/resource-catalog/infrastructure/local/fileSkillPackageContentReader'
 import { readPackageSkillTree } from '../../src/modules/resource-catalog/application/package/skillTree'
+import type { SkillPackageContentReader } from '../../src/modules/resource-catalog/application/skills/packageContentReader'
 import { createSkillRowReads } from '../../src/modules/resource-catalog/infrastructure/skills/skillRowReads'
 import { createResourcePackageExecutionAdapter } from '../../src/modules/resource-catalog/application/package/execution'
 import { createResourcePackagePluginInstaller } from '../../src/modules/resource-catalog/composition/resourcePackagePluginInstaller'
@@ -117,7 +118,12 @@ export function exportResourcePackage(
   db: PersistenceDb,
   actor: ExportParameters[2],
   root: ExportParameters[3],
-  options: ExportParameters[4] & Readonly<{ appHome: string }>,
+  options: ExportParameters[4] &
+    Readonly<{
+      appHome: string
+      /** Where the files of a skill are read; left out, those of a standalone deployment. */
+      skillPackageContent?: SkillPackageContentReader
+    }>,
 ): ReturnType<typeof exportResourcePackageFromReadPort> {
   return exportResourcePackageFromReadPort(
     createResourcePackageReadPort(
@@ -128,7 +134,7 @@ export function exportResourcePackage(
     (skillId) =>
       readPackageSkillTree(
         createSkillRowReads(db),
-        createFileSkillPackageContentReader(options.appHome, db),
+        options.skillPackageContent ?? createFileSkillPackageContentReader(options.appHome, db),
         skillId,
       ),
     actor,

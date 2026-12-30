@@ -667,7 +667,12 @@ function SkillDetailPage() {
               submittedRevision: step.submittedRevision,
             })
             if (reconciled === 'matched') saved += 1
-          } else if (error instanceof ApiError && error.status === 409) {
+          } else if (
+            error instanceof ApiError &&
+            error.status === 409 &&
+            // Refused for its name, not for the token: the reason has to stay on the page.
+            error.code !== 'skill-file-path-conflict'
+          ) {
             // The write was rejected, but the old token is unusable.  Refresh a
             // stable baseline/token before enabling a genuinely new request.
             await reconcileStep(step)

@@ -61,6 +61,16 @@ const HOME: Readonly<Record<string, readonly string[]>> = {
     'skillMainDescription',
   ],
   [`${RC}domain/skills/skillConflicts`]: ['skillNameInUse', 'skillChanged'],
+  // The rule for a name itself is `shared/skill-path.ts`: the pages ask it too.
+  [`${RC}domain/skills/skillFiles`]: [
+    'skillFilePathInvalid',
+    'skillFilePathConflict',
+    'skillMainFileProtected',
+    'placeSkillFile',
+    'isInsideSkillDirectory',
+    'withSkillFile',
+    'withoutSkillFile',
+  ],
   [`${RC}domain/skills/skillTreeDiff`]: ['gitStyleDirDiff'],
   [`${RC}domain/skills/skillTreeDigest`]: ['digestSortedTree'],
   [`${RC}domain/skills/skillVersionHistory`]: ['skillHistoryDefect'],

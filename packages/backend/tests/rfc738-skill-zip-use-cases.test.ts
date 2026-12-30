@@ -15,7 +15,7 @@ import {
   decodeSkillToken,
   encodeSkillToken,
 } from '@/modules/resource-catalog/domain/skills/skillToken'
-import { ConflictError } from '@/platform/errors/domainErrors'
+import { ConflictError, ValidationError } from '@/platform/errors/domainErrors'
 import { resetLoggerForTest, setLoggerStdoutWriterForTest } from '@/platform/logging/logger'
 
 import {
@@ -85,6 +85,17 @@ describe('an archive that is none', () => {
       expect(world.calls).toEqual([])
     }
   })
+})
+
+const TOO_LONG = 'n'.repeat(256)
+/** One good skill, one with two files a disk may not tell apart, one with a name longer than a disk stores. */
+const WITH_BAD_NAMES = zip({
+  'alpha/SKILL.md': main('alpha'),
+  'beta/SKILL.md': main('beta'),
+  'beta/Docs/a.md': 'a',
+  'beta/docs/A.md': 'b',
+  'gamma/SKILL.md': main('gamma'),
+  [`gamma/${TOO_LONG}`]: 'n',
 })
 
 describe('preview', () => {
@@ -181,6 +192,17 @@ describe('preview', () => {
       ['empty', 'skill-md-missing'],
     ])
   })
+
+  // RFC-746 E: such a skill used to be offered; written, it failed with the words of the operating system or lost a file.
+  test('a skill with a file name that cannot be stored is not offered, and the file is named; the others are', async () => {
+    const { skills, errors } = await preview(skillWorld(), WITH_BAD_NAMES)
+    expect(skills.map(({ name }) => name)).toEqual(['alpha'])
+    expect(errors.map(({ path, code }) => [path, code])).toEqual([
+      ['beta/docs/A.md', 'skill-file-path-conflict'],
+      [`gamma/${TOO_LONG}`, 'skill-file-path-invalid'],
+    ])
+    expect(errors[0]!.message).toContain('skill file "docs/A.md" clashes with "Docs/a.md"')
+  })
 })
 
 describe('commit: every candidate lands in one list', () => {
@@ -200,6 +222,23 @@ describe('commit: every candidate lands in one list', () => {
       ],
     })
     expect(world.calls).toEqual([])
+  })
+
+  test('asked for a skill the preview did not offer for a file name, it says what the preview said; the rest goes on', async () => {
+    const { errors } = await preview(skillWorld(), WITH_BAD_NAMES)
+    const world = skillWorld()
+    const { created, ...rest } = await commit(world, WITH_BAD_NAMES, {
+      alpha: { action: 'import' },
+      beta: { action: 'rename', newName: 'delta' },
+      gamma: { action: 'skip' },
+    })
+    expect(created).toHaveLength(1)
+    expect(rest).toEqual({
+      updated: [],
+      skipped: [{ name: 'gamma', reason: 'no matching candidate in zip' }],
+      failed: [{ name: 'beta', code: 'skill-file-path-conflict', message: errors[0]!.message }],
+    })
+    expect(world.requests.create.map(({ name }) => name)).toEqual(['alpha'])
   })
 
   test('new: the caller owns it, with every file of the directory and a SKILL.md under the name it gets', async () => {
@@ -470,6 +509,17 @@ describe('a write that fails', () => {
       [conflict('skill-name-in-use'), 'skill-rename-conflict', 'skill-rename-conflict'],
       [conflict('resource-operation-stale'), 'skill-write-failed', 'resource-operation-stale'],
       [conflict('skill-operation-busy'), 'skill-write-failed', 'skill-write-failed'],
+      // A disk may take fewer names than the rule, or fold more of them together.
+      [
+        conflict('skill-file-path-conflict'),
+        'skill-file-path-conflict',
+        'skill-file-path-conflict',
+      ],
+      [
+        new ValidationError('skill-file-path-invalid', 'not on this disk'),
+        'skill-file-path-invalid',
+        'skill-file-path-invalid',
+      ],
       [new Error('no room'), 'skill-write-failed', 'skill-write-failed'],
       ['just text', 'skill-write-failed', 'skill-write-failed'],
     ] as const) {

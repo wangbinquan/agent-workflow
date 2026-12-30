@@ -395,6 +395,27 @@ describe('payload 逐字段对照正式 schema（AC-B3b）', () => {
     expect(BundleOpSchema.safeParse(mk('/abs.md')).success).toBe(false)
   })
 
+  // RFC-746 E：导出也用这份格式检查自己。旧版本收下过的名字（盘符、过长、文件和文件夹同名）在这里不拒，由读包的一侧拒，
+  // 否则带着旧名字的技能连导出都做不到。拒绝时要说出是哪个文件。
+  test('技能文件的旧名字过得了格式；拒绝时说出是哪个文件', () => {
+    const op = (paths: readonly string[]) => ({
+      opId: 'op-1',
+      kind: 'skill-create' as const,
+      slug: 's1',
+      payload: {
+        name: 'review',
+        description: '',
+        frontmatterExtra: {},
+        bodyMd: '',
+        files: paths.map((path) => ({ path, ref: `skills/s1/files/${path}` })),
+      },
+    })
+    const stored = ['C:/a.md', 'n'.repeat(300), 'docs', 'docs/a.md', 'Docs/A.md']
+    expect(BundleOpSchema.safeParse(op(stored)).success).toBe(true)
+    const refused = BundleOpSchema.safeParse(op(['a.md', '../escape.md']))
+    expect(JSON.stringify(refused.error?.issues)).toContain('../escape.md')
+  })
+
   test('技能文件 path/ref 都必须唯一，避免同一落点或同一载体被含糊复用', () => {
     const mk = (files: Array<{ path: string; ref: string }>) => ({
       opId: 'op-1',

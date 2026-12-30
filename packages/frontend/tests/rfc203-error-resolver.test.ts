@@ -5,6 +5,7 @@
 // pre-tagged as ApiError('network-unreachable') from the fetch boundary
 // (impl-gate P2 — the resolver must NOT reclassify raw TypeErrors, that
 // masked app bugs as outages); details scalars interpolate with truncation;
+// one code for several cases: `details.kind` picks `errors.<code>__<kind>`;
 // describeApiError (string shell) keeps `: <raw>` appended for the
 // domain/fallback tiers ONLY (design-gate P1 — string-only surfaces must
 // not lose the diagnostic while exact matches stay clean sentences).
@@ -119,6 +120,23 @@ describe('resolveApiError', () => {
     const r = resolveApiError(new ApiError(0, 'network-unreachable', 'Failed to fetch'))
     expect(r.matched).toBe('exact')
     expect(r.hint).toContain('daemon')
+  })
+
+  // RFC-746 — a skill's file can clash with another in two ways that share one code. "Cannot be both a file and a
+  // folder" would be wrong for two files that differ in one capital letter.
+  test('one code, several cases: a case has its own sentence, any other gets the general one', () => {
+    const clash = (kind: unknown) =>
+      resolveApiError(
+        new ApiError(409, 'skill-file-path-conflict', 'raw', {
+          path: 'Docs/A.md',
+          existing: 'Docs/a.md',
+          kind,
+        }),
+      ).title
+    const general = '“Docs/A.md”与已有的“Docs/a.md”冲突：同一个名字不能既是文件又是文件夹。'
+    expect(clash('file-folder')).toBe(general)
+    expect(clash('case')).toBe('“Docs/A.md”与已有的“Docs/a.md”只差大小写或字符编码方式。')
+    for (const unknown of ['newer', undefined, 7]) expect(clash(unknown)).toBe(general)
   })
 
   test('RFC-305 user-directory denial has exact bilingual copy', () => {

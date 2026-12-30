@@ -6471,8 +6471,6 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
 - **同名的工作流，两处按名字找到的可能不是同一个**：启动时逐层展开调用的，取同名里 id 最小的；全量校验的取第一个被选中的（RFC-738 design §7）。
 - **“这个技能能不能用”，两处看的不一样**（读码）：保存代理、启动任务看“就绪，而且本次启动复核过”（`resource-catalog/infrastructure/agentResourceInventory.ts:128`；启动时的校验经 `workflowValidationContext.ts` 取 `skills/skillRowReads.ts:19`）；工作流的全量校验还要求当前版本的内容在（`infrastructure/workflowValidation.ts:121`、`infrastructure/skills/skillContentAvailability.ts`）。
   内容在启动之后丢了的技能，校验说缺，启动放行，到节点准备技能时才失败。
-- **技能文件的路径，两种部署收的不一样**（两种都实测）：单机收 `./b.md`、`x//c.md`，不收反斜杠；托管正相反，反斜杠当作 `/`。已有 `docs/a.md` 时，托管还能写出名叫 `docs` 的文件和 `docs/a.md/inner.md`，单机答没有说明的 `EISDIR`、`EEXIST`（500）。
-  规则分别在 `platform/workspace/local/safePath.ts:14` 与 `resource-catalog/infrastructure/skills/databaseSkillTrees.ts:59`；统一成一份要先定按哪一份，可能让某些现在写得进的路径不再写得进。
 - **旧版本留下的技能写入记录，处理它们的两段代码何时能退役**：旧 `skill_operations` 的恢复（`resource-catalog/infrastructure/skills/skillOperationRecovery.ts`）与旧 Intent 记录的前滚（`composition/intentApply.ts:88` 写着条件：没有部署会从 RFC-359 之前的版本直接升上来）。条件由发布支持的最低升级来源决定，等用户定。
   两段等的不是同一个版本：`skill_operations` 直到 v0.19.3 还在写（v0.19.3 已撤回；RFC-401 起不写，公开的版本里从 v0.20.0 起），所以前一段要等最低支持到 v0.20.0；后一段等的是 RFC-359 合并引擎，v0.19.1 起就有。定在 v0.20.0，两段都能删。
 - **`config.json` 里收下却没有人读的键，还有三个**（读码，2026-12-24；与上文 B95 第 1 条的 `largeOutputThresholdBytes` 同类）：`memoryInjectionBudget`（RFC-041 说管理员能改每个范围注入多少记忆，读它的那条线从未接上，一直用默认值）、`gitFetchOnReuse`（RFC-024）、

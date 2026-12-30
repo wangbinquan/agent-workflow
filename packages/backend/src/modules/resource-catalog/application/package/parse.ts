@@ -15,7 +15,12 @@ import { nulTextRefusal, utf16MaxLength } from '@agent-workflow/shared'
 import {
   ResourcePackageTypeSchema,
   BundleSchema,
+  admitSkillFileNames,
   collectBundleRefIssues,
+  isProtectedSkillMainFile,
+  normalizeSkillFilePath,
+  type BundleOp,
+  type BundleSkillPayload,
   type ResourceBundle,
 } from '@agent-workflow/shared'
 import { decodeZip } from '../../domain/zipArchive'
@@ -168,42 +173,30 @@ export async function parseResourcePackage(zip: Uint8Array): Promise<ParsedPacka
     throw invalidBundle(err)
   }
   refuseNulTexts(BUNDLE, rawBundle)
-  let bundle: ResourceBundle
+  let written: ResourceBundle
   try {
-    bundle = BundleSchema.parse(rawBundle)
+    written = BundleSchema.parse(rawBundle)
   } catch (err) {
     throw invalidBundle(err)
   }
-  const issues = collectBundleRefIssues(bundle)
+  const issues = collectBundleRefIssues(written)
   if (issues.length > 0) {
     throw new ValidationError('package-invalid', `bundle.json has reference issues`, {
       issues,
     })
   }
 
-  assertManifestMatchesBundle(manifest, bundle)
+  assertManifestMatchesBundle(manifest, written)
+  const bundle = { ...written, ops: written.ops.map(withAdmittedSkillFiles) }
 
   // ② 防夹带：登记面 = 三个固定条目 + bundle 里声明过的技能文件 ref。
   const declared = new Set<string>([MANIFEST, BUNDLE, README])
   const requiredSkillFiles = new Set<string>()
   for (const op of bundle.ops) {
     if (op.kind !== 'skill-create' && op.kind !== 'skill-update') continue
-    for (const file of (op.payload as { files?: Array<{ ref?: unknown }> }).files ?? []) {
-      if (typeof file.ref !== 'string') continue
-      if (!('slug' in op)) {
-        throw new ValidationError('package-invalid', 'package skill files require a create slug')
-      }
-      const path = (file as { path?: unknown }).path
-      const expected =
-        typeof path === 'string' ? packagedSkillFileRef(op.slug, path) : '<invalid-skill-path>'
-      if (file.ref !== expected) {
-        throw new ValidationError(
-          'package-invalid',
-          `skill file ref '${file.ref}' does not match its declared slug/path`,
-        )
-      }
-      declared.add(file.ref)
-      requiredSkillFiles.add(file.ref)
+    for (const { ref } of op.payload.files) {
+      declared.add(ref)
+      requiredSkillFiles.add(ref)
     }
   }
   const missingSkillFiles = [...requiredSkillFiles].filter((path) => !byPath.has(path))
@@ -238,6 +231,44 @@ function refuseNulTexts(file: string, content: unknown): void {
   const refusal = nulTextRefusal(content)
   if (refusal !== null)
     throw new ValidationError('package-invalid', `${file}: ${refusal.message}`, refusal.details)
+}
+
+/** The operation with the files of a skill under the names they get here, and each `ref` naming its entry in the archive. */
+function withAdmittedSkillFiles(op: BundleOp): BundleOp {
+  if (op.kind === 'skill-update' && op.payload.files.length > 0) {
+    throw new ValidationError('package-invalid', 'package skill files require a create slug')
+  }
+  if (op.kind !== 'skill-create') return op
+  return { ...op, payload: { ...op.payload, files: admittedSkillFiles(op.slug, op.payload.files) } }
+}
+
+function admittedSkillFiles(
+  slug: string,
+  files: BundleSkillPayload['files'],
+): BundleSkillPayload['files'] {
+  const refused = (message: string) =>
+    new ValidationError('package-invalid', `skill '${slug}': ${message}`)
+  const main = files.find(({ path }) => isProtectedSkillMainFile(path))
+  if (main !== undefined) {
+    throw refused(`the file ${JSON.stringify(main.path)} cannot replace its generated SKILL.md`)
+  }
+  const admitted = admitSkillFileNames(
+    ['SKILL.md'],
+    files.map(({ path }) => path),
+  )
+  if (!admitted.ok) throw refused(admitted.problem.message)
+  const folder = packagedSkillFileRef(slug, '')
+  return files.map(({ ref }, index) => {
+    const path = admitted.paths[index]!
+    const named = normalizeSkillFilePath(ref.startsWith(folder) ? ref.slice(folder.length) : '')
+    if (!named.ok || named.path !== path) {
+      throw new ValidationError(
+        'package-invalid',
+        `skill file ref '${ref}' does not match its declared slug/path`,
+      )
+    }
+    return { path, ref: packagedSkillFileRef(slug, path) }
+  })
 }
 
 function assertManifestMatchesBundle(manifest: PackageManifest, bundle: ResourceBundle): void {

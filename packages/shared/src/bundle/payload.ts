@@ -200,13 +200,17 @@ export type BundleAgentPayload = z.infer<typeof BundleAgentPayloadSchema>
 /** 技能文件是任意字节（含二进制），因此走**外部载体引用**而不是内联。 */
 export const BundleSkillFileSchema = z
   .object({
-    /** 相对路径。词法与正式写路径一致：相对、不越界；**允许非 ASCII**（AC-B3b）。 */
+    /**
+     * 相对路径，不越界；**允许非 ASCII**（AC-B3b）。技能文件名的完整规则（`skill-path.ts`）不写在这里，而在读包时查：
+     * 导出也用这份格式检查自己，写进来会让带着旧名字的技能导不出来。
+     */
     path: z
       .string()
       .min(1)
       .check(utf16MaxLength(1024))
       .refine((p) => !p.startsWith('/') && !p.split('/').includes('..'), {
-        message: 'path must be relative and must not traverse',
+        error: ({ input }) =>
+          `skill file path ${JSON.stringify(input)} must be relative and must not traverse`,
       }),
     /** 载体引用：包内 zip 路径 / intent 的内联句柄。由 provider 的 readSkillFile 解。 */
     ref: z.string().min(1).check(utf16MaxLength(1024)),

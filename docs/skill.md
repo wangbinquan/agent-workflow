@@ -32,6 +32,37 @@ skill so the runtime can read them. A directory named `.claude-plugin` is exclud
 from the staged copy because plugins are a separate resource type and can declare
 hooks, agents and MCP servers.
 
+## File names
+
+A file is named by its path inside the skill, such as `references/api.md`. One rule
+holds for the file API, the page, ZIP archives, resource packages, Builder drafts and
+fusion, on a single machine and on a hosted deployment:
+
+- **Stored in one form.** `\` becomes `/`; `./`, doubled slashes and a slash at the
+  end are dropped. `./a.md` is stored as `a.md`, `docs//b.md` and `docs\b.md` as
+  `docs/b.md`. The answer to a read or a write gives the stored path.
+- **Not allowed**: `..` as a step of the path (`a..b.md` is fine), a `/` or a drive
+  letter at the start, a path that names no file, the character U+0000, a name of more
+  than 255 bytes, a path of more than 1,024 bytes. Bytes are counted in UTF-8, where a
+  Chinese character has three. Answer: 422 `skill-file-path-invalid`; `details.reason` is
+  `parent`, `absolute`, `drive`, `empty`, `nul` or `too-long`.
+- **No clash with another file**: a file cannot take the name of a folder or lie below
+  a file, and two names have to differ in more than upper/lower case or the way their
+  letters are encoded. Answer: 409 `skill-file-path-conflict`; `details.existing` is the
+  name that is already there. A folder is there as long as a file lies below it.
+- **`SKILL.md` is not one of these files**, in any spelling (409 `skill-md-protected`).
+  `POST /api/skills/:id/save` changes it.
+
+A refused write leaves the skill as it was. In a ZIP archive only the skill with such a
+name is left out; `..` or a leading `/` in any entry refuses the whole archive.
+
+Older releases stored names that the rule no longer allows. They stay as they are: each
+can be read, changed and deleted by exactly the name the file list shows, and the
+skill's other files, its version history and its export work as before. Where a file and
+a folder have the same name, deleting that name deletes the file first and the folder
+the next time. An import applies the rule, so a package with a name that is not allowed
+or clashes cannot be imported until the name is changed in the skill it was exported from.
+
 ## SKILL.md frontmatter
 
 ```yaml
@@ -72,10 +103,13 @@ revision checks before assembly.
 | GET | `/api/skills` | list visible managed skills |
 | GET | `/api/skills/:id` | read metadata |
 | POST | `/api/skills` | create a managed skill and `SKILL.md` |
-| PUT | `/api/skills/:id` | update metadata |
-| PUT | `/api/skills/:id/content` | update frontmatter/body with OCC token |
-| GET | `/api/skills/:id/files` | recursively list supporting files |
-| GET/PUT/DELETE | `/api/skills/:id/files/*` | read, write or delete a supporting file |
+| GET | `/api/skills/:id/content` | read frontmatter, body and the OCC token |
+| POST | `/api/skills/:id/save` | save description, frontmatter and body with the OCC token |
+| GET | `/api/skills/:id/files` | recursively list files and folders |
+| GET/PUT/DELETE | `/api/skills/:id/file?path=…` | read, write or delete a supporting file |
 | DELETE | `/api/skills/:id` | delete when no Agent still references it |
+
+`PUT /api/skills/:id` and `PUT /api/skills/:id/content` are retired and answer 410; use
+`POST /api/skills/:id/save`.
 
 External symlink-backed skills and the former import-external API remain removed.

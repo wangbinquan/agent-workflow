@@ -4,21 +4,14 @@ import {
   readFileSkillReference,
   fileSkillReferencePath,
 } from './fileSkillReferences'
-import { hashSkillTree } from '../skills/databaseSkillTrees'
-import {
-  cpSync,
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  unlinkSync,
-  writeFileSync,
-} from 'node:fs'
+import { changedSkillFiles } from '../skills/changedSkillFiles'
+import { hashSkillTree, type SkillTreeFile } from '../skills/databaseSkillTrees'
+import { skillFileNames } from '@agent-workflow/shared'
+import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
-import { realpathWriteInside, safeJoin } from '@/platform/workspace/local/safePath'
-import { writeFileSkillTree } from './fileSkillTree'
+import { realpathWriteInside } from '@/platform/workspace/local/safePath'
+import { placeSkillFile } from '../../domain/skills/skillFiles'
+import { removeSkillFile, writeSkillFile, writeSkillFiles } from './fileSkillTree'
 import type {
   SkillVersionContentChange,
   SkillVersionContentStore,
@@ -78,30 +71,27 @@ export function createFileSkillVersionContentStore(
       mkdirSync(stagingRef, { recursive: true })
       const liveReference = await fileSkillTreeReference(db, publication.skillId)
       const live = await readFileSkillReference(appHome, db, liveReference)
-      if (liveReference?.kind === 'local-file' && live !== null) {
-        // Preserve the original tree while staging; individual changes and the final
-        // regular-tree check must see every entry, including symbolic links.
-        cpSync(fileSkillReferencePath(appHome, liveReference), stagingRef, { recursive: true })
-      } else if (live)
-        for (const file of live.files) {
-          const path = join(stagingRef, file.path)
-          mkdirSync(dirname(path), { recursive: true })
-          writeFileSync(path, file.bytes)
-        }
       if (change.kind === 'restore-version') {
         const snapshot = await readFileSkillReference(
           appHome,
           db,
           await fileSkillTreeReference(db, publication.skillId, change.version),
         )
-        for (const entry of readdirSync(stagingRef))
-          rmSync(join(stagingRef, entry), { recursive: true, force: true })
-        for (const file of snapshot?.files ?? []) {
-          const path = join(stagingRef, file.path)
-          mkdirSync(dirname(path), { recursive: true })
-          writeFileSync(path, file.bytes)
-        }
-      } else applyChange(stagingRef, change)
+        writeSkillFiles(stagingRef, snapshot?.files ?? [])
+      } else if (
+        change.kind !== 'replace-files' &&
+        liveReference?.kind === 'local-file' &&
+        live !== null
+      ) {
+        // Preserve the original tree while staging; individual changes and the final
+        // regular-tree check must see every entry, including symbolic links.
+        cpSync(fileSkillReferencePath(appHome, liveReference), stagingRef, { recursive: true })
+        applyChange(stagingRef, live.files, change)
+      } else {
+        // The whole tree is new, or was kept as rows. There a file and a folder may share a name, which a disk cannot
+        // hold: the change comes first, so that deleting one of them makes the rest writable.
+        writeSkillFiles(stagingRef, changedSkillFiles(live?.files ?? [], change))
+      }
       const contentHash = hashRegularFileTree(stagingRef)
       return {
         contentHash,
@@ -125,7 +115,8 @@ export function createFileSkillVersionContentStore(
 
 function applyChange(
   staging: string,
-  change: Exclude<SkillVersionContentChange, { kind: 'restore-version' }>,
+  files: readonly SkillTreeFile[],
+  change: Exclude<SkillVersionContentChange, { kind: 'restore-version' | 'replace-files' }>,
 ): void {
   switch (change.kind) {
     case 'retain':
@@ -135,30 +126,12 @@ function applyChange(
       writeFileSync(target, change.content)
       return
     }
-    case 'write-file': {
-      const abs = safeJoin(staging, change.path)
-      const target = realpathWriteInside(staging, abs)
-      mkdirSync(dirname(target), { recursive: true })
-      writeFileSync(target, change.content)
+    case 'write-file':
+      placeSkillFile(skillFileNames(files.map(({ path }) => path)), change.path)
+      writeSkillFile(staging, change.path, change.content)
       return
-    }
-    case 'delete-file': {
-      const abs = safeJoin(staging, change.path)
-      if (!existsSync(abs)) return
-      const target = realpathWriteInside(staging, abs)
-      if (lstatSync(target).isSymbolicLink()) {
-        unlinkSync(target)
-        return
-      }
-      if (statSync(target).isDirectory()) rmSync(target, { recursive: true })
-      else unlinkSync(target)
+    case 'delete-file':
+      removeSkillFile(staging, change.path)
       return
-    }
-    case 'replace-files': {
-      for (const entry of readdirSync(staging))
-        rmSync(join(staging, entry), { recursive: true, force: true })
-      writeFileSkillTree(staging, change)
-      return
-    }
   }
 }

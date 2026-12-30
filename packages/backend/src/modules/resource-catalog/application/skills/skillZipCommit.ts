@@ -10,9 +10,10 @@ import {
   type SkillZipCommitFailure,
   type SkillZipDecision,
   type SkillZipDecisionMap,
+  type SkillZipError,
 } from '@agent-workflow/shared'
 
-import { ConflictError } from '@/platform/errors/domainErrors'
+import { DomainError } from '@/platform/errors/domainErrors'
 import { createLogger } from '@/platform/logging/logger'
 
 import { preserveSkillMarkdownBytes, renderSkillMarkdown } from '../../domain/skills/skillMarkdown'
@@ -219,23 +220,43 @@ export async function commitSkillZip(
     }
   }
 
-  for (const [name, { action }] of decisionOf) {
+  for (const [name, decision] of decisionOf) {
     if (candidates.some((candidate) => candidate.name === name)) continue
-    // The archive does hold this one, but its text cannot be stored: the import was asked for and did not happen.
-    const refusal = errors.find(({ path, code }) => path === name && code === 'text-nul-character')
-    if (refusal === undefined || action === 'skip') {
+    const refusal = decision.action === 'skip' ? undefined : previewRefusal(errors, name)
+    if (refusal === undefined)
       outcome.skipped.push({ name, reason: 'no matching candidate in zip' })
-    } else {
-      outcome.failed.push({ name, code: 'text-nul-character', message: refusal.message })
-    }
+    else outcome.failed.push({ name, ...refusal })
   }
   return outcome
 }
 
+/** A skill with a text or a file name that is not let in is no candidate. Asked for all the same, it fails as the preview said. */
+function previewRefusal(errors: readonly SkillZipError[], skill: string): Refusal | undefined {
+  for (const { path, code, message } of errors) {
+    if (
+      (code === 'text-nul-character' && path === skill) ||
+      ((code === 'skill-file-path-invalid' || code === 'skill-file-path-conflict') &&
+        path.startsWith(`${skill}/`))
+    ) {
+      return { code, message }
+    }
+  }
+  return undefined
+}
+
 /** A write that lost to another between the checks above and its commit reads like the check that would have caught it. */
 function failureCode(error: unknown, destination: 'new' | 'existing'): Refusal['code'] {
-  const conflict = error instanceof ConflictError ? error.code : undefined
-  if (conflict === 'skill-name-in-use') return 'skill-rename-conflict'
-  if (conflict === 'resource-operation-stale' && destination === 'existing') return conflict
-  return 'skill-write-failed'
+  const code = error instanceof DomainError ? error.code : undefined
+  switch (code) {
+    case 'skill-name-in-use':
+      return 'skill-rename-conflict'
+    case 'resource-operation-stale':
+      return destination === 'existing' ? code : 'skill-write-failed'
+    // The disk may refuse a name the rule lets in.
+    case 'skill-file-path-invalid':
+    case 'skill-file-path-conflict':
+      return code
+    default:
+      return 'skill-write-failed'
+  }
 }

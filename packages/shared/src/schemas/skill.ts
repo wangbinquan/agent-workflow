@@ -160,6 +160,8 @@ export const SkillZipErrorCodeSchema = z.enum([
   'skill-name-duplicated-in-zip',
   // RFC-746: a text of SKILL.md holds a NUL character.
   'text-nul-character',
+  'skill-file-path-invalid',
+  'skill-file-path-conflict',
 ])
 export type SkillZipErrorCode = z.infer<typeof SkillZipErrorCodeSchema>
 
@@ -240,6 +242,8 @@ export const SkillZipCommitFailureCodeSchema = z.enum([
   'skill-write-failed',
   'skill-md-missing',
   'skill-name-invalid',
+  'skill-file-path-invalid',
+  'skill-file-path-conflict',
   // RFC-102/RFC-305: overwrite requested but the actor is neither owner nor ACL-bypass holder.
   'skill-overwrite-forbidden',
   // RFC-223 AC19: preview target or owner/ACL/content generation drifted.

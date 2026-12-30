@@ -38,7 +38,8 @@ import { hashRegularFileTree } from './skillTreeHash'
 import { skillFilesRel, skillVersionRelPath } from '@/platform/content/locations/skill'
 import { skillFilesAbs, skillVersionAbs } from './skillPaths'
 import { installPlugin, plannedGenerationDir } from './filePluginInstallation'
-import { safeJoin } from '@/platform/workspace/local/safePath'
+import { writeUpdatedSkill } from './fileSkillTree'
+import type { SkillTreeFile } from '../skills/databaseSkillTrees'
 
 function copyRegularTree(source: string, target: string): void {
   const sourceStat = lstatSync(source)
@@ -59,19 +60,6 @@ function copyRegularTree(source: string, target: string): void {
     }
     if (!stat.isFile()) throw new Error('intent-skill-source-tree-entry-invalid')
     writeFileSync(targetPath, readFileSync(sourcePath), { mode: 0o600 })
-  }
-}
-
-function writeSkillTree(root: string, payload: IntentSkillPayload): void {
-  mkdirSync(root, { recursive: true, mode: 0o700 })
-  // RFC-401 T5：当前版本的 SKILL.md 与新内容解析等价时保留原字节（design §2.3）。
-  const main = join(root, 'SKILL.md')
-  const previous = existsSync(main) ? readFileSync(main, 'utf8') : null
-  writeFileSync(main, skillMarkdown(payload, previous), { mode: 0o600 })
-  for (const file of payload.files) {
-    const target = safeJoin(root, file.path)
-    mkdirSync(dirname(target), { recursive: true, mode: 0o700 })
-    writeFileSync(target, file.content, { mode: 0o600 })
   }
 }
 
@@ -154,7 +142,7 @@ function createSkillStage(input: {
       rmSync(stagingDirectory, { recursive: true, force: true })
       rmSync(candidateDirectory, { recursive: true, force: true })
       try {
-        mkdirSync(stagingDirectory, { recursive: true, mode: 0o700 })
+        let stored: readonly SkillTreeFile[] = []
         if (input.copyCurrent) {
           const ref = await currentFileSkillReference(input.appHome, input.db, {
             id: input.skillId,
@@ -163,13 +151,17 @@ function createSkillStage(input: {
           })
           const source = await readFileSkillReference(input.appHome, input.db, ref)
           if (source === null) throw new Error('intent-skill-source-tree-missing')
-          for (const file of source.files) {
-            const target = safeJoin(stagingDirectory, file.path)
-            mkdirSync(dirname(target), { recursive: true, mode: 0o700 })
-            writeFileSync(target, file.bytes, { mode: 0o600 })
-          }
+          stored = source.files
         }
-        writeSkillTree(stagingDirectory, input.payload)
+        writeUpdatedSkill(stagingDirectory, {
+          stored,
+          // RFC-401 T5：当前版本的 SKILL.md 与新内容解析等价时保留原字节（design §2.3）。
+          main: (previous) => skillMarkdown(input.payload, previous),
+          files: input.payload.files.map(({ path, content }) => ({
+            path,
+            bytes: Buffer.from(content),
+          })),
+        })
         copyRegularTree(stagingDirectory, candidateDirectory)
         const contentHash = hashRegularFileTree(candidateDirectory)
         const result: IntentSkillPublication<PersistenceTx> = Object.freeze({

@@ -4,14 +4,13 @@
 // What is checked here is checked before the lock is taken, to answer early and in words. The write store checks the
 // fence again in the transaction that commits: nothing that happens in between gets lost.
 
-import {
-  isProtectedSkillMainFile,
-  type CombinedSaveSkill,
-  type CreateManagedSkill,
-  type DeleteSkill,
-  type Skill,
-  type SkillContent,
-  type WriteSkillFile,
+import type {
+  CombinedSaveSkill,
+  CreateManagedSkill,
+  DeleteSkill,
+  Skill,
+  SkillContent,
+  WriteSkillFile,
 } from '@agent-workflow/shared'
 
 import {
@@ -54,7 +53,7 @@ import { decodeSkillText, skillTextBytes, skillTextView } from './textView'
 export interface SkillWritePorts {
   readonly rows: Pick<SkillRowReads, 'get' | 'snapshot' | 'nameTaken'>
   readonly reader: SkillContentReader
-  readonly liveFiles: SkillLiveFiles
+  readonly liveFiles: Pick<SkillLiveFiles, 'has'>
   readonly writes: Pick<SkillWriteStore, 'create' | 'advance' | 'delete'>
   readonly references: AgentSkillReferenceLookup
   readonly access: Pick<SkillAccessPort, 'discloseReferences'>
@@ -134,16 +133,6 @@ export function createSkillWrites(ports: SkillWritePorts) {
     }
   }
 
-  /** SKILL.md is changed by saving it, not as one of the files: neither by its name nor by another that leads to it. */
-  async function assertNotMain(skillId: string, path: string): Promise<void> {
-    if (isProtectedSkillMainFile(path) || (await liveFiles.isMain(skillId, path))) {
-      throw new ConflictError(
-        'skill-md-protected',
-        'cannot write or delete SKILL.md; edit content via POST /api/skills/:id/save',
-      )
-    }
-  }
-
   async function assertUnreferenced(
     authority: SkillOperationContext,
     skill: Skill,
@@ -220,7 +209,6 @@ export function createSkillWrites(ports: SkillWritePorts) {
       path: string,
       input: WriteSkillFile,
     ): Promise<WriteSkillFileCatalogReceipt> {
-      await assertNotMain(skill.id, path)
       await writes.advance({
         skillId: skill.id,
         change: { kind: 'write-file', path, content: skillTextBytes(input.content) },
@@ -240,7 +228,6 @@ export function createSkillWrites(ports: SkillWritePorts) {
       path: string,
       expectedToken: string | undefined,
     ): Promise<DeleteSkillFileCatalogReceipt> {
-      await assertNotMain(skill.id, path)
       if (!(await liveFiles.has(skill.id, path))) {
         throw new NotFoundError(
           'skill-file-not-found',

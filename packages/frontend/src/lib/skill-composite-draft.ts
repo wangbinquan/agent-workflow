@@ -5,7 +5,17 @@
 // owns no React state and performs no writes; the Skill route remains the only
 // persistence owner.
 
-import type { FileNode, SkillContent } from '@agent-workflow/shared'
+import {
+  isProtectedSkillMainFile,
+  normalizeSkillFilePath,
+  skillFileNames,
+  skillFilePathInvalidText,
+  skillPathConflict,
+  skillPathConflictText,
+  type FileNode,
+  type SkillContent,
+  type SkillPathConflict,
+} from '@agent-workflow/shared'
 import { ApiError } from '@/api/client'
 import {
   aggregateEditScopeStates,
@@ -26,30 +36,34 @@ export interface SkillFileDraft {
   content: string
 }
 
+export type SkillFileScopes = Readonly<Record<string, EditScopeState<SkillFileDraft>>>
+
 export interface SkillCompositeDraftState {
   metadata: EditScopeState<SkillMetadataDraft>
-  files: Readonly<Record<string, EditScopeState<SkillFileDraft>>>
+  files: SkillFileScopes
   /** A typed-but-not-staged path is unsaved command state and blocks Save All. */
   newPath: EditScopeState<string>
 }
 
 export type SkillCompositeScopeTarget = { kind: 'metadata' } | { kind: 'file'; path: string }
 
-export type SkillSaveStep =
-  | {
-      kind: 'metadata'
-      scope: SkillCompositeScopeTarget
-      submittedRevision: number
-      submitted: SkillMetadataDraft
-    }
-  | {
-      kind: 'file'
-      scope: SkillCompositeScopeTarget
-      path: string
-      op: 'put' | 'delete'
-      submittedRevision: number
-      submitted: SkillFileDraft
-    }
+interface SkillMetadataSaveStep {
+  kind: 'metadata'
+  scope: SkillCompositeScopeTarget
+  submittedRevision: number
+  submitted: SkillMetadataDraft
+}
+
+interface SkillFileSaveStep {
+  kind: 'file'
+  scope: SkillCompositeScopeTarget
+  path: string
+  op: 'put' | 'delete'
+  submittedRevision: number
+  submitted: SkillFileDraft
+}
+
+export type SkillSaveStep = SkillMetadataSaveStep | SkillFileSaveStep
 
 export const ABSENT_SKILL_FILE: SkillFileDraft = { exists: false, content: '' }
 
@@ -154,13 +168,78 @@ export function editSkillFile(
   return { ...state, files: { ...state.files, [path]: next } }
 }
 
+/** The files of the skill after the next save: those that stay, and those that are added. */
+function filesAfterSave(
+  tree: readonly FileNode[],
+  files: SkillFileScopes,
+): { readonly kept: readonly string[]; readonly added: readonly string[] } {
+  const kept = tree
+    .filter(({ path, type }) => type === 'file' && files[path]?.draft.exists !== false)
+    .map(({ path }) => path)
+  const added = Object.entries(files)
+    .filter(([path, { draft }]) => draft.exists && !kept.includes(path))
+    .map(([path]) => path)
+  return { kept, added }
+}
+
+/** The answer the server would give, so that it is shown in the same words. */
+function conflictError(file: string, conflict: SkillPathConflict): ApiError {
+  const message = skillPathConflictText(file, conflict)
+  return new ApiError(409, 'skill-file-path-conflict', message, conflict)
+}
+
+/** The name a new file will be stored by. A refusal is an i18n key, or what the server would answer. */
+export type NewSkillFileName =
+  | { readonly ok: true; readonly path: string }
+  | { readonly ok: false; readonly refusal: string | ApiError }
+
+export function newSkillFileName(
+  tree: readonly FileNode[],
+  files: SkillFileScopes,
+  typed: string,
+): NewSkillFileName {
+  const refuse = (refusal: string | ApiError) => ({ ok: false, refusal }) as const
+  const taken = (path: string): boolean =>
+    files[path]?.draft.exists === true ||
+    tree.some((node) => node.type === 'file' && node.path === path)
+
+  const wanted = typed.trim()
+  if (wanted === '') return refuse('skills.fileErrPathRequired')
+  if (isProtectedSkillMainFile(wanted)) return refuse('skills.fileErrMainFileProtected')
+  const name = normalizeSkillFilePath(wanted)
+  // Also as it was typed: an older release may have stored a name the rule refuses.
+  if (taken(wanted) || (name.ok && taken(name.path))) return refuse('skills.fileErrAlreadyExists')
+  if (!name.ok) {
+    const message = skillFilePathInvalidText(wanted, name.reason)
+    return refuse(
+      new ApiError(422, 'skill-file-path-invalid', message, { path: wanted, reason: name.reason }),
+    )
+  }
+  const { kept, added } = filesAfterSave(tree, files)
+  const conflict = skillPathConflict([...kept, ...added], name.path)
+  return conflict === null ? name : refuse(conflictError(name.path, conflict))
+}
+
+/** Why a file marked for deletion cannot come back: a file added since then would no longer go with it. */
+export function undoDeleteConflict(
+  tree: readonly FileNode[],
+  files: SkillFileScopes,
+  path: string,
+): ApiError | null {
+  const { kept, added } = filesAfterSave(tree, files)
+  const names = skillFileNames([...kept, path])
+  for (const file of added) {
+    const conflict = names.conflictWith(file)
+    if (conflict !== null) return conflictError(file, conflict)
+  }
+  return null
+}
+
 export function stageSkillFileCreate(
   state: SkillCompositeDraftState,
-  rawPath: string,
+  path: string,
 ): SkillCompositeDraftState {
-  const path = rawPath.trim()
   const current = state.files[path]
-  if (path === '') throw new Error('skill file path is required')
   if (current !== undefined && current.draft.exists) {
     throw new Error(`skill file '${path}' already exists or is already staged`)
   }
@@ -328,7 +407,7 @@ export function captureSkillSavePlan(state: SkillCompositeDraftState): readonly 
   const fileSteps = Object.entries(state.files)
     .filter(([, scope]) => scope.dirty)
     .map(
-      ([path, scope]): SkillSaveStep => ({
+      ([path, scope]): SkillFileSaveStep => ({
         kind: 'file',
         scope: { kind: 'file', path },
         path,
@@ -337,11 +416,10 @@ export function captureSkillSavePlan(state: SkillCompositeDraftState): readonly 
         submitted: { ...scope.draft },
       }),
     )
-    .sort((left, right) => {
-      if (left.kind !== 'file' || right.kind !== 'file') return 0
-      return `${left.path}\0${left.op}`.localeCompare(`${right.path}\0${right.op}`)
-    })
-  steps.push(...fileSteps)
+    .sort((left, right) => left.path.localeCompare(right.path))
+  // What is deleted may stand in the way of what is written, such as the folder a file is to be named after.
+  steps.push(...fileSteps.filter(({ op }) => op === 'delete'))
+  steps.push(...fileSteps.filter(({ op }) => op === 'put'))
   return steps
 }
 
@@ -393,7 +471,7 @@ export async function readStableSkillSnapshot(
         const file = await reader.readFile(path)
         files[path] = { exists: true, content: file.content }
       } catch (error) {
-        if (isNotFound(error)) files[path] = ABSENT_SKILL_FILE
+        if (isNoSuchFile(error)) files[path] = ABSENT_SKILL_FILE
         else throw error
       }
     }
@@ -436,12 +514,9 @@ export async function readStableSkillSnapshot(
   }
 }
 
-function isNotFound(error: unknown): boolean {
-  return (
-    (error instanceof ApiError && error.status === 404) ||
-    (typeof error === 'object' &&
-      error !== null &&
-      'status' in error &&
-      (error as { status?: unknown }).status === 404)
-  )
+/** Also when a folder has the name: an older release could store both under one, and a deletion takes the file first. */
+function isNoSuchFile(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false
+  const { status, code } = error as { status?: unknown; code?: unknown }
+  return status === 404 || code === 'skill-file-is-dir'
 }

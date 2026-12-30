@@ -52,6 +52,10 @@
 //     用户会以为自己在加一个新文件，实际**把正文截断成空**；若允许删除，用户会一键删掉
 //     整条技能的内容而列表里那条技能还在——一条内容为空的技能被代理加载时不会报错，只会
 //     悄悄什么都不做。
+//   * RFC-746 —— 文件名是手敲的。`./notes//new.md` 若照原样送出去，服务端存成
+//     `notes/new.md`，页面认不出这份回执，就说「保存结果未知」；一个既是文件又是文件夹的
+//     名字若到保存时才被拒，前面几个文件已经存进去了，用户面对的是存了一半的技能；想把
+//     文件夹换成同名文件的人，若写排在删前面，就永远存不进去。
 //   * RES-12 —— 版本历史是「我上次到底改了什么、要不要回去」的唯一依据。列表若不标出哪一版
 //     是当前版，用户会对着一串 v1/v2/v3 猜；对比弹窗若拿不出真正的差异（空 diff、或拿错了
 //     两版），用户会在**看不清代价**的情况下按下回滚。
@@ -84,8 +88,9 @@
 //   packages/backend/src/modules/resource-catalog/domain/zipArchive.ts  坏 ZIP ⇒ zip-decode-failed
 //   packages/frontend/src/i18n/en-US.ts  errors['zip-decode-failed'] 有 exact 译文 ⇒ 只显示标题
 //   packages/frontend/src/components/SkillFileTree.tsx
-//     validateNewPath：主文件保护挡在 stage 之前；isPathReadonly（readonlyPaths + 词法判定）；
-//     只有非只读路径才渲染「Mark for deletion」
+//     只有不在 readonlyPaths 里的文件才渲染「Mark for deletion」
+//   packages/frontend/src/lib/skill-composite-draft.ts
+//     newSkillFileName：主文件保护与名字冲突都挡在 stage 之前；captureSkillSavePlan：先删后写
 //   packages/shared/src/skill-md.ts  isProtectedSkillMainFile（前后端共用的词法闸）
 //   packages/backend/src/modules/resource-catalog/application/skills/skillWrites.ts
 //     写、删 SKILL.md（含文件系统上的别名）→ ConflictError('skill-md-protected')
@@ -664,6 +669,85 @@ test('RFC-319 RES-11: SKILL.md 在文件树里既建不出同名、也删不掉�
     afterContent.bodyMd,
     '几轮攻击之后技能正文变了 ⇒ 上面那些 409 里至少有一条其实写进去了',
   ).toBe(beforeContent.bodyMd)
+})
+
+// ---------------------------------------------------------------------------
+// RFC-746 —— 新文件的名字：存成什么、和谁冲突，保存之前就说清楚
+// ---------------------------------------------------------------------------
+
+test('RFC-746: 文件树里手敲的名字存成普通写法，冲突的在保存之前拦下，清空的文件夹可以换成同名文件 @nightly', async ({
+  page,
+}) => {
+  const skill = await seedSkill(nextName('rfc746-file-names'), 'file names fixture', 'Body.')
+  const fileUrl = (path: string) => `/api/skills/${skill.id}/file?path=${encodeURIComponent(path)}`
+  await json(
+    fileUrl('docs/a.md'),
+    { method: 'PUT', body: JSON.stringify({ content: 'A\n' }) },
+    'seed docs/a.md',
+  )
+  const storedNames = async (): Promise<string[]> => {
+    const nodes = await json<Array<{ path: string; type: string }>>(
+      `/api/skills/${skill.id}/files`,
+      undefined,
+      'list the files',
+    )
+    return nodes.map(({ path, type }) => (type === 'dir' ? `${path}/` : path)).sort()
+  }
+
+  await primeAdmin(page)
+  await page.goto(`${daemon.baseUrl}/skills/${skill.id}`)
+  await page.getByTestId('skill-tab-files').click()
+  const filesPanel = page.getByTestId('skill-panel-files')
+  const newPath = page.getByTestId('skill-new-path')
+  const add = filesPanel.getByRole('button', { name: 'Add to changes', exact: true })
+  const editor = filesPanel.locator('textarea')
+  const save = page.getByTestId('skill-save-button')
+
+  // --- 冲突：保存之前就说，并说出和谁 --------------------------------------
+  await newPath.fill('docs')
+  await add.click()
+  await expect(
+    filesPanel.getByRole('alert'),
+    '名字冲突没有当场说出来 ⇒ 用户要等到保存失败才知道，那时别的文件已经存进去了',
+  ).toHaveText('"docs" clashes with "docs/a.md": one name cannot be both a file and a folder.')
+  await newPath.fill('Docs/b.md')
+  await add.click()
+  await expect(
+    filesPanel.getByRole('alert'),
+    '只差大小写的文件夹被当成新的 ⇒ 同一条技能换一台机器就少一个文件夹',
+  ).toContainText('"Docs" differs from "docs" only in upper/lower case')
+
+  // --- 多余的 `./` 与 `//`：先告诉用户会存成什么，再照那个名字存 ------------
+  await newPath.fill('./notes//new.md')
+  await expect(
+    filesPanel.getByText('Will be stored as notes/new.md', { exact: true }),
+    '没有说明会存成什么 ⇒ 用户在列表里找不到自己刚写的那个名字',
+  ).toBeVisible()
+  await add.click()
+  await editor.fill('hello\n')
+  await save.click()
+  await expect(
+    page.getByText('1 change(s) saved.', { exact: true }),
+    '页面不认自己刚存的文件 ⇒ 明明存好了，却说「保存结果未知」',
+  ).toBeVisible()
+  expect(await storedNames()).toEqual(['SKILL.md', 'docs/', 'docs/a.md', 'notes/', 'notes/new.md'])
+
+  // --- 文件夹里最后一个文件删掉，同名的文件一次保存就能写进去 ----------------
+  await filesPanel.getByRole('button', { name: 'docs/a.md' }).click()
+  await filesPanel.getByRole('button', { name: 'Mark for deletion', exact: true }).click()
+  await newPath.fill('docs')
+  await add.click()
+  await editor.fill('now a file\n')
+  await save.click()
+  await expect(
+    page.getByText('2 change(s) saved.', { exact: true }),
+    '写排在删前面，或空文件夹还占着名字 ⇒ 这次保存只成了一半',
+  ).toBeVisible()
+  expect(await storedNames()).toEqual(['SKILL.md', 'docs', 'notes/', 'notes/new.md'])
+  expect(await json(fileUrl('docs'), undefined, 'read docs')).toMatchObject({
+    path: 'docs',
+    content: 'now a file\n',
+  })
 })
 
 // ---------------------------------------------------------------------------

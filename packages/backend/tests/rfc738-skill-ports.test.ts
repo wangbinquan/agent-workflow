@@ -3,6 +3,9 @@
 // `rfc738-skill-use-cases` runs the use cases over stand-ins; this file holds the stand-ins to what the implementations
 // do: which rows each read answers and in which order, when a live tree has a path, when a path is SKILL.md under another
 // name, and what the write store answers when a transaction runs twice or an agent has come to refer to the skill.
+//
+// Since RFC-746 a store has no rule of its own for a path, and no refusal either: names are settled before it is asked,
+// and `has` answers whether there is something of exactly this name.
 
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import {
@@ -302,6 +305,9 @@ describeEachProvider('RFC-738 the live files of the skill use cases', (harness) 
       const found: Record<string, boolean> = {}
       for (const path of ['SKILL.md', 'notes.md', 'docs', 'docs/a.md', 'docs/b.md', 'doc', 'none'])
         found[path] = await liveFiles.has(id, path)
+      // Another spelling is another name, on a disk that ignores case too.
+      for (const path of ['Notes.md', 'DOCS', 'docs/A.md', 'Docs/a.md', './notes.md', 'docs/'])
+        expect([path, await liveFiles.has(id, path)]).toEqual([path, false])
       expect(found).toEqual({
         'SKILL.md': true,
         'notes.md': true,
@@ -314,15 +320,11 @@ describeEachProvider('RFC-738 the live files of the skill use cases', (harness) 
       expect(await liveFiles.has('nothing', 'SKILL.md')).toBe(false)
     })
 
-    test(`a path out of the tree is refused by has, and is not SKILL.md, ${where}`, async () => {
+    test(`a path out of the tree is no file of it, and is not SKILL.md, ${where}`, async () => {
       const id = await seed(written())
       const { liveFiles } = read()
       for (const path of ['../SKILL.md', '/SKILL.md', '../../another/files/SKILL.md']) {
-        const asked = (async () => liveFiles.has(id, path))()
-        await expect(asked).rejects.toMatchObject({
-          name: 'ValidationError',
-          code: read === hosted ? 'skill-file-path-invalid' : expect.stringMatching(/^path-/),
-        })
+        expect(await liveFiles.has(id, path)).toBe(false)
         expect(await liveFiles.isMain(id, path)).toBe(false)
       }
     })

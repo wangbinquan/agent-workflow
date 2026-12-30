@@ -1,7 +1,7 @@
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { fileSkillTreeReference, readFileSkillReference } from './fileSkillReferences'
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
 import { ulid } from 'ulid'
 import { ValidationError } from '@/platform/errors/domainErrors'
 import type { SkillPackageContentEntry } from '../../application/skills/packageContentReader'
@@ -9,7 +9,7 @@ import {
   SKILL_CANDIDATE_ID,
   type SkillTreeContentStore,
 } from '../../application/skills/treeContentStore'
-import { normalizeSkillPath } from '../skills/databaseSkillTrees'
+import { writeSkillFiles } from './fileSkillTree'
 import { skillRootAbs } from './skillPaths'
 import { assertRegularDirectory, collectSkillFiles } from './fileSkillPackageContentReader'
 
@@ -57,11 +57,7 @@ export function createFileSkillTreeContentStore(
       try {
         const files = join(staging, 'files')
         mkdirSync(files, { recursive: true })
-        for (const file of input.files) {
-          const target = join(files, ...normalizeSkillPath(file.path).split('/'))
-          mkdirSync(dirname(target), { recursive: true })
-          writeFileSync(target, file.bytes)
-        }
+        writeSkillFiles(files, input.files)
         rmSync(root, { recursive: true, force: true })
         renameSync(staging, root)
       } catch (error) {

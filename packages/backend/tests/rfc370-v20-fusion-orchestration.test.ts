@@ -13,10 +13,13 @@
 // proposal is collected through Task Execution and kept as a candidate tree,
 // approval versions the candidate through Resource Catalog, a re-run seeds
 // base + overlay, and every settled engine workspace is released.
+//
+// RFC-746 E: the last group is about the names of the files the agent leaves, with the skill in rows and on a disk. Two
+// that a disk may take for one used to become one file, or a version no other deployment could store.
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { createMemoriesRealtimeTopic } from '@/modules/memory/composition'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { beforeEach, expect, test } from 'bun:test'
+import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { and, eq } from 'drizzle-orm'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -25,6 +28,7 @@ import { ulid } from 'ulid'
 import { resolveEffectiveAccountPermissions, type TaskStatus } from '@agent-workflow/shared'
 import type { Actor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import type { SkillContentBinding } from '@/modules/resource-catalog/application/ports/skillContentBinding'
 import {
   approveFusion,
   cancelFusion,
@@ -45,7 +49,15 @@ import { composeMemoryCatalogOperations } from '../src/modules/memory/infrastruc
 
 import { composeSkillVersionCommitParticipantFactory } from '../src/modules/resource-catalog/composition/skillVersionCommit'
 import { createDatabaseSkillContent } from '../src/modules/resource-catalog/infrastructure/skills/databaseSkillContent'
+import { createFileSkillContentBinding } from '../src/modules/resource-catalog/infrastructure/local/fileSkillContentBinding'
 import { createManagedSkill } from './helpers/skillUseCases'
+import {
+  answer,
+  everythingOf,
+  oldNamesIn,
+  plantSkill,
+  type FilesByName,
+} from './helpers/skillFileNames'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createAtomicApplyRecovery } from '@/platform/atomic-apply/convergence'
 import { composeSkillApplyRecoveryScene } from '../src/modules/resource-catalog/composition/skillApplyMaintenance'
@@ -121,6 +133,130 @@ interface Harness {
   versionTree: (version: number) => Promise<Record<string, string>>
 }
 
+/** Fusion over a skill that is there, with a memory to put into it. */
+async function openFusion(
+  db: PersistenceDb,
+  skillContent: SkillContentBinding,
+  skillId: string,
+): Promise<Harness> {
+  const memoryId = ulid()
+  const { memories, skillContentEntries } = tablesOf(db)
+  await insertOne(db, memories, {
+    id: memoryId,
+    scopeType: 'global',
+    scopeId: null,
+    title: 'two spaces',
+    bodyMd: 'indent with two spaces',
+    tags: '[]',
+    status: 'approved',
+    sourceKind: 'manual',
+    createdAt: Date.now(),
+    version: 1,
+  })
+  const engine = fakeEngineTasks()
+  const operations = composeFusionOperationsFor({
+    createSkillRows: createFusionSkillRows,
+    resourceSeed: composeFusionResourceSeedParticipant(),
+    memoryMembership: composeSkillMemoryFusionParticipantFactory(),
+    skillVersionCommit: composeSkillVersionCommitParticipantFactory({ skillContent }),
+    db,
+    createWorkflowExecutionQueries,
+    memories: composeMemoryCatalogOperations({
+      realtime: createMemoriesRealtimeTopic(),
+      accounts: createAccountDirectoryReads,
+      db,
+      contexts: composeTestIdentityAccess(db).contexts,
+      authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
+      repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
+    }),
+    tasks: engine.tasks,
+  })
+  const trees = async (prefix: string) => {
+    return [
+      ...new Set(
+        (
+          await db
+            .select({ tree: skillContentEntries.tree })
+            .from(skillContentEntries)
+            .where(eq(skillContentEntries.skillId, skillId))
+        ).map((row) => row.tree),
+      ),
+    ].filter((tree) => tree.startsWith(prefix))
+  }
+  return {
+    db,
+    deps: { operations },
+    engine,
+    skillId,
+    memoryId,
+    candidateTrees: () => trees('candidate:'),
+    versionTree: async (version) =>
+      Object.fromEntries(
+        (await operations.skillTrees.readVersionTree({ skillId, version }))!.map((entry) => [
+          entry.path,
+          dec(entry.content),
+        ]),
+      ),
+  }
+}
+
+const launchOn = (h: Harness) =>
+  createFusion(
+    { skillId: h.skillId, memoryIds: [h.memoryId], intent: 'tidy up' },
+    h.deps,
+    resourceScopeAuthority(adminActor),
+    'api',
+  )
+
+/** The engine task is done, and this is what the agent left: SKILL.md with a new body, and other files. */
+function settleOn(
+  h: Harness,
+  taskId: string,
+  body: string,
+  left: {
+    readonly manifest?: FusionEngineTaskResult['manifest']
+    readonly files?: FusionEngineTaskResult['files']
+  } = {},
+) {
+  h.engine.status.set(taskId, 'done')
+  h.engine.results.set(taskId, {
+    diff: `diff --git a/SKILL.md b/SKILL.md\n+${body}`,
+    manifest: left.manifest ?? {
+      kind: 'file',
+      text: JSON.stringify({
+        incorporatedMemoryIds: [h.memoryId],
+        skipped: [],
+        changelog: 'Integrated the two-space rule.',
+      }),
+    },
+    files: [
+      { path: 'SKILL.md', content: enc(`---\nname: lint\ndescription: d\n---\n${body}`) },
+      ...(left.files ?? [{ path: 'assets/rule.bin', content: new Uint8Array([0, 1, 255]) }]),
+    ],
+  })
+}
+
+async function fusionRowOf(h: Harness, id: string) {
+  const { fusions } = tablesOf(h.db)
+  return (await h.db.select().from(fusions).where(eq(fusions.id, id)))[0]!
+}
+
+/** As a release before V20 recorded a proposal: by the directory the agent had worked in. */
+async function recordBeforeV20(h: Harness, id: string) {
+  const { fusions } = tablesOf(h.db)
+  await h.db
+    .update(fusions)
+    .set({
+      status: 'awaiting_approval',
+      proposedWorktreePath: '/home/aw/fusions/legacy/iter1/work',
+      proposedDiff: 'diff',
+      incorporatedMemoryIdsJson: JSON.stringify([h.memoryId]),
+      skippedJson: '[]',
+      changelog: 'legacy',
+    })
+    .where(eq(fusions.id, id))
+}
+
 describeEachProvider(
   'RFC-370 §10 V20 fusion orchestration on the database skill binding',
   (harness) => {
@@ -153,102 +289,16 @@ describeEachProvider(
       })
       // Nothing of the skill may live on the local disk.
       rmSync(appHome, { recursive: true, force: true })
-      const memoryId = ulid()
-      const { memories } = tablesOf(db),
-        { skillContentEntries } = tablesOf(db)
-      await insertOne(db, memories, {
-        id: memoryId,
-        scopeType: 'global',
-        scopeId: null,
-        title: 'two spaces',
-        bodyMd: 'indent with two spaces',
-        tags: '[]',
-        status: 'approved',
-        sourceKind: 'manual',
-        createdAt: Date.now(),
-        version: 1,
-      })
-      const engine = fakeEngineTasks()
-      const operations = composeFusionOperationsFor({
-        createSkillRows: createFusionSkillRows,
-        resourceSeed: composeFusionResourceSeedParticipant(),
-        memoryMembership: composeSkillMemoryFusionParticipantFactory(),
-        skillVersionCommit: composeSkillVersionCommitParticipantFactory({ skillContent: binding }),
-        db,
-        createWorkflowExecutionQueries,
-        memories: composeMemoryCatalogOperations({
-          realtime: createMemoriesRealtimeTopic(),
-          accounts: createAccountDirectoryReads,
-          db,
-          contexts: composeTestIdentityAccess(db).contexts,
-          authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
-          repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
-        }),
-        tasks: engine.tasks,
-      })
-      const trees = async (prefix: string) => {
-        return [
-          ...new Set(
-            (
-              await db
-                .select({ tree: skillContentEntries.tree })
-                .from(skillContentEntries)
-                .where(eq(skillContentEntries.skillId, skill.id))
-            ).map((row) => row.tree),
-          ),
-        ].filter((tree) => tree.startsWith(prefix))
-      }
-      h = {
-        db,
-        deps: { operations },
-        engine,
-        skillId: skill.id,
-        memoryId,
-        candidateTrees: () => trees('candidate:'),
-        versionTree: async (version) =>
-          Object.fromEntries(
-            (await operations.skillTrees.readVersionTree({ skillId: skill.id, version }))!.map(
-              (entry) => [entry.path, dec(entry.content)],
-            ),
-          ),
-      }
+      h = await openFusion(db, binding, skill.id)
     })
 
-    const launch = () =>
-      createFusion(
-        { skillId: h.skillId, memoryIds: [h.memoryId], intent: 'tidy up' },
-        h.deps,
-        resourceScopeAuthority(adminActor),
-        'api',
-      )
-
-    function settleWithProposal(
+    const launch = () => launchOn(h)
+    const settleWithProposal = (
       taskId: string,
       body: string,
       manifest?: FusionEngineTaskResult['manifest'],
-    ) {
-      h.engine.status.set(taskId, 'done')
-      h.engine.results.set(taskId, {
-        diff: `diff --git a/SKILL.md b/SKILL.md\n+${body}`,
-        manifest: manifest ?? {
-          kind: 'file',
-          text: JSON.stringify({
-            incorporatedMemoryIds: [h.memoryId],
-            skipped: [],
-            changelog: 'Integrated the two-space rule.',
-          }),
-        },
-        files: [
-          { path: 'SKILL.md', content: enc(`---\nname: lint\ndescription: d\n---\n${body}`) },
-          { path: 'assets/rule.bin', content: new Uint8Array([0, 1, 255]) },
-        ],
-      })
-    }
-
-    async function row(id: string) {
-      const { fusions } = tablesOf(h.db)
-      return (await h.db.select().from(fusions).where(eq(fusions.id, id)))[0]!
-    }
+    ) => settleOn(h, taskId, body, { manifest })
+    const row = (id: string) => fusionRowOf(h, id)
 
     test('createFusion on the database skill binding seeds the engine task from the v1 snapshot bytes', async () => {
       const fusion = await launch()
@@ -407,18 +457,7 @@ describeEachProvider(
       const fusion = await launch()
       const taskId = fusion.currentTaskId!
       settleWithProposal(taskId, 'legacy proposal')
-      const { fusions } = tablesOf(h.db)
-      await h.db
-        .update(fusions)
-        .set({
-          status: 'awaiting_approval',
-          proposedWorktreePath: '/home/aw/fusions/legacy/iter1/work',
-          proposedDiff: 'diff',
-          incorporatedMemoryIdsJson: JSON.stringify([h.memoryId]),
-          skippedJson: '[]',
-          changelog: 'legacy',
-        })
-        .where(eq(fusions.id, fusion.id))
+      await recordBeforeV20(h, fusion.id)
       const done = await approveFusion(h.deps, fusion.id, adminActor)
       expect(done.status).toBe('done')
       expect(h.engine.collected).toContain(taskId)
@@ -426,6 +465,109 @@ describeEachProvider(
     })
   },
 )
+
+describeEachProvider('RFC-746 the names of the files a fusion leaves', (harness) => {
+  let home: string
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'aw-fusion-names-'))
+  })
+  afterEach(() => rmSync(home, { recursive: true, force: true }))
+
+  const STORES = {
+    disk: () => createFileSkillContentBinding(harness.db, home),
+    rows: () => createDatabaseSkillContent({ db: harness.db }),
+  } as const
+  const filesOf = (files: FilesByName) =>
+    Object.entries(files).map(([path, text]) => ({ path, content: enc(text) }))
+  const TWICE = 'differs from it only in upper/lower case or in how its letters are encoded'
+
+  for (const store of ['disk', 'rows'] as const) {
+    /** Fusion over a new skill `lint` with these files, whatever they are called. */
+    const open = async (files: FilesByName) => {
+      const content = STORES[store]()
+      const skillId = await plantSkill(harness.db, content, 'lint', files)
+      return await openFusion(harness.db, content, skillId)
+    }
+
+    test(`two names that a disk may take for one fail the fusion, and the skill stays as it is, ${store}`, async () => {
+      const h = await open({ 'notes.md': 'n' })
+      const before = await everythingOf(harness.db, home, h.skillId)
+      for (const [left, error] of [
+        [
+          { 'notes.md': 'n', 'Docs/a.md': 'upper', 'docs/A.md': 'lower' },
+          `skill file "docs/A.md" clashes with "Docs/a.md": "docs/A.md" ${TWICE}`,
+        ],
+        // The one that was there is not to blame, whichever the agent left first.
+        [
+          { 'Notes.md': 'new', 'notes.md': 'n' },
+          `skill file "Notes.md" clashes with "notes.md": "Notes.md" ${TWICE}`,
+        ],
+      ] as const) {
+        const fusion = await launchOn(h)
+        settleOn(h, fusion.currentTaskId!, 'fused body', { files: filesOf(left) })
+        await reconcileFusion(h.deps, fusion.id)
+        expect(await fusionRowOf(h, fusion.id)).toMatchObject({
+          status: 'failed',
+          error,
+          proposedWorktreePath: null,
+        })
+        expect(h.engine.released.at(-1)).toBe(fusion.currentTaskId!)
+        expect(await everythingOf(harness.db, home, h.skillId)).toEqual(before)
+      }
+    }, 30_000)
+
+    test(`old names of the skill go through, new ones are stored in their normal form, ${store}`, async () => {
+      const old = oldNamesIn(store)
+      const h = await open({ ...old, 'dropped.md': 'the agent deletes it' })
+      const fusion = await launchOn(h)
+      settleOn(h, fusion.currentTaskId!, 'fused body', {
+        files: filesOf({ ...old, 'notes\\new.md': 'new' }),
+      })
+      await reconcileFusion(h.deps, fusion.id)
+      expect(await fusionRowOf(h, fusion.id)).toMatchObject({
+        status: 'awaiting_approval',
+        error: null,
+      })
+      expect(await approveFusion(h.deps, fusion.id, adminActor)).toMatchObject({
+        status: 'done',
+        appliedSkillVersion: 2,
+      })
+      expect(await h.versionTree(2)).toEqual({
+        ...old,
+        'SKILL.md': expect.stringContaining('fused body'),
+        'notes/new.md': 'new',
+      })
+    }, 30_000)
+
+    test(`a proposal recorded before V20 is held to the same rule when it is decided, ${store}`, async () => {
+      const h = await open({ 'notes.md': 'n' })
+      const before = await everythingOf(harness.db, home, h.skillId)
+      const fusion = await launchOn(h)
+      settleOn(h, fusion.currentTaskId!, 'legacy proposal', {
+        files: filesOf({ 'notes.md/x.md': 'below a file', 'notes.md': 'n' }),
+      })
+      await recordBeforeV20(h, fusion.id)
+      expect(await answer(approveFusion(h.deps, fusion.id, adminActor))).toMatchObject({
+        code: 'fusion-proposal-invalid',
+      })
+      expect(await fusionRowOf(h, fusion.id)).toMatchObject({
+        status: 'awaiting_approval',
+        error: null,
+      })
+      // Sent back, it ends there: the next attempt would start from the same files.
+      expect(
+        await answer(rejectFusion(h.deps, fusion.id, 'once more', adminActor, 'api')),
+      ).toMatchObject({ code: 'fusion-proposal-invalid' })
+      expect(await fusionRowOf(h, fusion.id)).toMatchObject({
+        status: 'failed',
+        error:
+          'skill file "notes.md/x.md" clashes with "notes.md": one name cannot be both a file and a folder',
+      })
+      expect(h.engine.launches).toHaveLength(1)
+      expect(await everythingOf(harness.db, home, h.skillId)).toEqual(before)
+    }, 30_000)
+  }
+})
 
 test('the orchestration has no filesystem, Git or Source Control dependency of its own (source lock)', () => {
   const source = readFileSync(

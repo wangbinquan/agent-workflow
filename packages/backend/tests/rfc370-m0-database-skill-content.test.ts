@@ -5,6 +5,9 @@ import { createSkillCatalogBootAdapter } from '@/modules/resource-catalog/infras
 // recorded in version metadata; every content port keeps its file-store
 // semantics; and real HTTP editing plus boot verification work end to end with
 // no skill file written to the local disk.
+//
+// RFC-746: the store has no rule of its own for a path any more. The one rule, which takes `a//b` and `./x` for `a/b`
+// and `x`, is `shared/skill-path.ts` with `skill-path.test.ts`; what reaches the store is stored as it is.
 import { skillTextView } from '@/modules/resource-catalog/application/skills/textView'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
@@ -20,10 +23,9 @@ import {
 } from '@/modules/resource-catalog/infrastructure/skills/databaseSkillContent'
 import {
   hashSkillTree,
-  isInsideSkillDirectory,
   liveTreeNames,
-  normalizeSkillPath,
 } from '@/modules/resource-catalog/infrastructure/skills/databaseSkillTrees'
+import { isInsideSkillDirectory } from '@/modules/resource-catalog/domain/skills/skillFiles'
 import {
   hashDir,
   hashRegularFileTree,
@@ -58,12 +60,7 @@ test('the database tree hash equals the canonical file-tree hash', () => {
   }
 })
 
-test('skill paths stay relative and inside the tree', () => {
-  expect(normalizeSkillPath('scripts/run.sh')).toBe('scripts/run.sh')
-  expect(normalizeSkillPath('scripts\\win.ps1')).toBe('scripts/win.ps1')
-  for (const bad of ['', '/abs', '../up', 'a/../b', 'a//b', './x', 'C:/x']) {
-    expect(() => normalizeSkillPath(bad)).toThrow('invalid skill file path')
-  }
+test('a path is inside a folder when the folder is a whole part of it', () => {
   expect(isInsideSkillDirectory('docs/guide.md', 'docs')).toBe(true)
   expect(isInsideSkillDirectory('docs/a/b.md', 'docs/a')).toBe(true)
   for (const [path, directory] of [
@@ -240,12 +237,10 @@ describeEachProvider('RFC-370 M0 database skill content ports', (harness) => {
       ['docs', true],
       ['doc', false],
       ['docs/deep/a', false],
+      ['../docs', false],
     ] as const)
       expect([path, await content.liveFiles.has(SKILL, path)]).toEqual([path, there])
     expect(await content.liveFiles.has(CREATION, 'SKILL.md')).toBe(false)
-    await expect(
-      (async () => await content.liveFiles.has(SKILL, '../docs'))(),
-    ).rejects.toMatchObject({ code: 'skill-file-path-invalid' })
   })
 
   test('deletion moves every tree to its trash and restores or discards it', async () => {

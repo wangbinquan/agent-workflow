@@ -5,7 +5,11 @@ import {
 } from '@/platform/content/locations/skill'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { and, eq } from 'drizzle-orm'
-import { BundleSkillPayloadSchema, IntentSkillPayloadSchema } from '@agent-workflow/shared'
+import {
+  BundleSkillPayloadSchema,
+  IntentSkillPayloadSchema,
+  skillFileNames,
+} from '@agent-workflow/shared'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import type { CrewStationMutationFence } from '@/platform/crewstation/mutationFence'
@@ -19,6 +23,7 @@ import type {
   ResourcePackageSkillArtifactOwner,
 } from '../../application/package/artifactOwners'
 import { renderResourcePackageSkillMarkdown } from '../resourcePackageSkillDocument'
+import { placeSkillFile } from '../../domain/skills/skillFiles'
 import { preserveSkillMarkdownBytes } from '../../domain/skills/skillMarkdown'
 import { skillBootAvailabilityOf } from '../skills/skillBootAvailability'
 import { resourcePackageSkillRecoveryDisposition } from '../../domain/resourcePackageSkillRecovery'
@@ -27,7 +32,6 @@ import {
   skillRowPath,
   deleteTree,
   hashSkillTree,
-  normalizeSkillPath,
   readTree,
   stagingTree,
   treeExists,
@@ -86,18 +90,19 @@ export function createDatabaseSkillArtifactOwners(
       if (identity.version > 1 && baseline.length === 0)
         throw new Error('hosted-skill-baseline-missing')
       const tree = new Map(baseline.map((file) => [file.path, file.bytes]))
-      for (const file of files) {
-        const path = normalizeSkillPath(file.path)
+      const names = skillFileNames([...tree.keys(), 'SKILL.md'])
+      for (const { path, bytes } of files) {
+        placeSkillFile(names, path)
         const previous = path === 'SKILL.md' ? tree.get(path) : undefined
         // RFC-401 T5：与当前版本解析等价的 SKILL.md 保留原字节（design §2.3）。
         tree.set(
           path,
           previous === undefined
-            ? file.bytes
+            ? bytes
             : Buffer.from(
                 preserveSkillMarkdownBytes(
                   Buffer.from(previous).toString('utf8'),
-                  Buffer.from(file.bytes).toString('utf8'),
+                  Buffer.from(bytes).toString('utf8'),
                 ),
               ),
         )
@@ -244,15 +249,10 @@ export function createDatabaseSkillArtifactOwners(
       async stage() {
         const read = context.readSkillFile
         if (!read) throw new Error('resource-package-skill-file-reader-missing')
-        const files: SkillTreeFile[] = [
+        return stage(identity, [
           { path: 'SKILL.md', bytes: Buffer.from(renderResourcePackageSkillMarkdown(payload)) },
-        ]
-        for (const file of payload.files) {
-          if (normalizeSkillPath(file.path).toLowerCase() === 'skill.md')
-            throw new Error('resource-package-skill-main-file-protected')
-          files.push({ path: file.path, bytes: read(file.ref) })
-        }
-        return stage(identity, files)
+          ...payload.files.map(({ path, ref }) => ({ path, bytes: read(ref) })),
+        ])
       },
     }
   }

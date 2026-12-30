@@ -11,19 +11,16 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, isAbsolute, join, relative, sep } from 'node:path'
-import {
-  BundlePluginPayloadSchema,
-  BundleSkillPayloadSchema,
-  isProtectedSkillMainFile,
-} from '@agent-workflow/shared'
+import { BundlePluginPayloadSchema, BundleSkillPayloadSchema } from '@agent-workflow/shared'
 import { renderResourcePackageSkillMarkdown as skillMarkdown } from '../resourcePackageSkillDocument'
 import { eq } from 'drizzle-orm'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { resourcePackageSkillRecoveryDisposition } from '../../domain/resourcePackageSkillRecovery'
 
 import { ValidationError } from '@/platform/errors/domainErrors'
-import { safeJoin } from '@/platform/workspace/local/safePath'
 import { assertRegularDirectory } from './fileSkillPackageContentReader'
+import { writeUpdatedSkill } from './fileSkillTree'
+import type { SkillTreeFile } from '../skills/databaseSkillTrees'
 import {
   cleanupOpDirs,
   opCandidateDir,
@@ -82,30 +79,6 @@ function copyRegularTree(source: string, target: string): void {
       )
     }
     writeFileSync(targetPath, readFileSync(sourcePath), { mode: 0o600 })
-  }
-}
-
-function writeSkillTree(
-  root: string,
-  mutation: SkillPackageMutation,
-  readSkillFile: (ref: string) => Uint8Array,
-): void {
-  const payload = BundleSkillPayloadSchema.parse(mutation.payload)
-  mkdirSync(root, { recursive: true, mode: 0o700 })
-  // RFC-401 T5：当前版本的 SKILL.md 与新内容解析等价时保留原字节（design §2.3）。
-  const main = join(root, 'SKILL.md')
-  const previous = existsSync(main) ? readFileSync(main, 'utf8') : null
-  writeFileSync(main, skillMarkdown(payload, previous), { mode: 0o600 })
-  for (const file of payload.files) {
-    if (isProtectedSkillMainFile(file.path)) {
-      throw new ValidationError(
-        'package-invalid',
-        'a resource package skill file cannot replace its generated SKILL.md',
-      )
-    }
-    const absolute = safeJoin(root, file.path)
-    mkdirSync(dirname(absolute), { recursive: true, mode: 0o700 })
-    writeFileSync(absolute, readSkillFile(file.ref), { mode: 0o600 })
   }
 }
 
@@ -209,7 +182,7 @@ export function createFileResourcePackageSkillArtifactOwner(input: {
     artifact: ResourcePackageSkillArtifact,
     copyCurrent: boolean,
   ) => {
-    BundleSkillPayloadSchema.parse(mutation.payload)
+    const payload = BundleSkillPayloadSchema.parse(mutation.payload)
     const liveDirectory = skillFilesAbs(input.appHome, skillId)
     const versionDirectory = skillVersionAbs(input.appHome, skillId, version)
     const candidateDirectory = candidateVersionDirectory(
@@ -247,7 +220,7 @@ export function createFileResourcePackageSkillArtifactOwner(input: {
         rmSync(stagingDirectory, { recursive: true, force: true })
         rmSync(candidateDirectory, { recursive: true, force: true })
         try {
-          mkdirSync(stagingDirectory, { recursive: true, mode: 0o700 })
+          let stored: readonly SkillTreeFile[] = []
           if (copyCurrent) {
             const ref = await currentFileSkillReference(input.appHome, input.db, {
               id: skillId,
@@ -256,13 +229,14 @@ export function createFileResourcePackageSkillArtifactOwner(input: {
             })
             const source = await readFileSkillReference(input.appHome, input.db, ref)
             if (source === null) throw new Error('resource-package-skill-source-tree-missing')
-            for (const file of source.files) {
-              const target = safeJoin(stagingDirectory, file.path)
-              mkdirSync(dirname(target), { recursive: true, mode: 0o700 })
-              writeFileSync(target, file.bytes, { mode: 0o600 })
-            }
+            stored = source.files
           }
-          writeSkillTree(stagingDirectory, mutation, readSkillFile)
+          writeUpdatedSkill(stagingDirectory, {
+            stored,
+            // RFC-401 T5：当前版本的 SKILL.md 与新内容解析等价时保留原字节（design §2.3）。
+            main: (previous) => skillMarkdown(payload, previous),
+            files: payload.files.map(({ path, ref }) => ({ path, bytes: readSkillFile(ref) })),
+          })
           copyRegularTree(stagingDirectory, candidateDirectory)
           const contentHash = hashRegularFileTree(candidateDirectory)
           state.publication = Object.freeze({

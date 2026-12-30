@@ -10,6 +10,10 @@
 // busy lease, and advances the server-issued composite token step-by-step. It
 // stays in place; a later file failure must not hide an earlier successful step.
 // Behavior coverage: skills-detail-save-channels.test.tsx.
+//
+// RFC-746 changed the order of the file steps on purpose: all deletions, then
+// all writes. The old order by path alone wrote a file before the folder of the
+// same name was emptied, which the backend refuses.
 
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -60,9 +64,9 @@ describe('edit routes navigate to list on save (source layer)', () => {
     expect(plan).toContain('state.metadata.dirty')
     expect(plan).toContain('Object.entries(state.files)')
     expect(plan).toContain('.filter(([, scope]) => scope.dirty)')
-    expect(plan).toContain(
-      '`${left.path}\\0${left.op}`.localeCompare(`${right.path}\\0${right.op}`)',
-    )
+    expect(plan).toContain('left.path.localeCompare(right.path)')
+    expect(plan.indexOf("op === 'delete'))")).toBeGreaterThan(0)
+    expect(plan.indexOf("op === 'put'))")).toBeGreaterThan(plan.indexOf("op === 'delete'))"))
 
     const writeStep = extractBetween(src, 'const writeStep = useCallback', 'const handleSave')
     expect(writeStep).toMatch(/\{\s*\.\.\.step\.submitted,\s*expectedToken,?\s*\}/)

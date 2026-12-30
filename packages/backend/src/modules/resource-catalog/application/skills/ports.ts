@@ -48,14 +48,11 @@ export interface SkillImportTarget {
 
 // --- files -----------------------------------------------------------------------
 
-/** The live tree as file writes address it: under each store's own rules for a path. */
+/** The live tree as file writes address it. */
 export interface SkillLiveFiles {
-  /** Whether it has this file or directory. */
+  /** Whether it has a file or directory of exactly this name, also on a disk where other spellings lead to it. */
   has(skillId: string, path: string): boolean | Promise<boolean>
-  /**
-   * Whether the path is SKILL.md under another name (a link, or a file system that folds case). A path the store would
-   * refuse is not: `has` and the write that follows are the ones to refuse it.
-   */
+  /** Whether the path leads to SKILL.md without being one of its spellings: by a link, or because the disk folds more. */
   isMain(skillId: string, path: string): boolean | Promise<boolean>
 }
 

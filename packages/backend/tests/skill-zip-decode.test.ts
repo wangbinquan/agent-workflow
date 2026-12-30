@@ -4,9 +4,10 @@
 
 import { describe, expect, test } from 'bun:test'
 import { zipSync, type Zippable } from 'fflate'
-import { SKILL_ZIP_LIMITS } from '@agent-workflow/shared'
+import { parseSkillZipEntries, SKILL_ZIP_LIMITS } from '@agent-workflow/shared'
 import { decodeZip, ZIP_LIMITS } from '../src/modules/resource-catalog/domain/zipArchive'
 import { ValidationError } from '../src/platform/errors/domainErrors'
+import { ARCHIVE_MADE_BY_TAR } from './helpers/archiveMadeByTar'
 
 function makeZip(files: Record<string, Uint8Array | string>): Uint8Array {
   const z: Zippable = {}
@@ -122,6 +123,63 @@ describe('decodeZip', () => {
     const buf = zipSync({ 'skill-w\\inner\\SKILL.md': new TextEncoder().encode('hi') })
     const entries = decodeZip(buf)
     expect(entries[0]!.path).toBe('skill-w/inner/SKILL.md')
+  })
+
+  // RFC-746 E: `./` in one name used to refuse the whole archive.
+  test('an archive that tar made of the folder it stood in is read, without an entry for that folder', () => {
+    const entries = decodeZip(ARCHIVE_MADE_BY_TAR)
+    expect(entries.map(({ path, isDir }) => [path, isDir])).toEqual([
+      ['tar-made', true],
+      ['tar-made/docs', true],
+      ['tar-made/SKILL.md', false],
+      ['tar-made/docs/a.md', false],
+    ])
+    const { skills, errors } = parseSkillZipEntries(entries)
+    expect(errors).toEqual([])
+    expect(skills.map(({ name, description, files }) => [name, description, files.length])).toEqual(
+      [['tar-made', 'packed with tar', 2]],
+    )
+  })
+
+  test('`.` and empty parts of a name are dropped', () => {
+    const entries = decodeZip(
+      makeZip({ './a/SKILL.md': 'x', 'a//b.md': 'x', 'a/./c.md': 'x', './': '', 'a/docs/.': '' }),
+    )
+    expect(entries.map(({ path, isDir }) => [path, isDir])).toEqual([
+      ['a/SKILL.md', false],
+      ['a/b.md', false],
+      ['a/c.md', false],
+      ['a/docs', true],
+    ])
+  })
+
+  test('`..` is refused wherever it stands, and so are two spellings of one file', () => {
+    const refusal = (files: Record<string, string>) => {
+      try {
+        decodeZip(makeZip(files))
+      } catch (error) {
+        return error instanceof ValidationError ? [error.code, error.message] : error
+      }
+      return 'it was read'
+    }
+    expect(refusal({ './a/../b.md': 'x' })).toEqual([
+      'zip-traversal',
+      'path traversal segment in zip entry: ./a/../b.md',
+    ])
+    expect(refusal({ 'a/SKILL.md': 'x', './a/SKILL.md': 'y' })).toEqual([
+      'zip-decode-failed',
+      "duplicate normalized zip entry path 'a/SKILL.md'",
+    ])
+  })
+
+  // One archive may hold several skills: whoever puts the files of one together refuses that one.
+  test('a file and a folder of one name do not refuse the whole archive', () => {
+    const entries = decodeZip(makeZip({ 'a/docs': 'file', 'a/docs/': '', 'a/docs/b.md': 'x' }))
+    expect(entries.map(({ path, isDir }) => [path, isDir])).toEqual([
+      ['a/docs', false],
+      ['a/docs', true],
+      ['a/docs/b.md', false],
+    ])
   })
 
   test('whole-zip too large (header check) rejected without decoding', () => {

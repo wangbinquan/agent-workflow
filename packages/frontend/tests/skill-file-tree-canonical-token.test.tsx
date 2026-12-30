@@ -1,7 +1,11 @@
 // RFC-201 T3.2 — composite-token save planning and stable snapshot recovery.
+//
+// RFC-746 E: an older release could store a file and a folder of one name. A deletion takes the file first, and where its
+// answer is lost, the page has to find out that it went through although the name still answers, as a folder.
 
 import { describe, expect, test } from 'vitest'
 import type { SkillContent } from '@agent-workflow/shared'
+import { ApiError } from '../src/api/client'
 import {
   aggregateSkillCompositeDraft,
   captureSkillSavePlan,
@@ -203,5 +207,25 @@ describe('RFC-201 Skill stable snapshot', () => {
     expect(result.kind).toBe('stable')
     if (result.kind !== 'stable') throw new Error('expected stable snapshot')
     expect(result.files['gone.md']).toEqual({ exists: false, content: '' })
+  })
+
+  test('a deleted file is gone as well where a folder of its name stays behind', async () => {
+    const result = await readStableSkillSnapshot(
+      {
+        readContent: async () => content('T2'),
+        readTree: async () => [
+          { path: 'docs', type: 'dir' },
+          { path: 'docs/a.md', type: 'file' },
+        ],
+        readFile: async () => {
+          throw new ApiError(422, 'skill-file-is-dir', "'docs' is a directory")
+        },
+      },
+      ['docs'],
+    )
+    expect(result).toMatchObject({
+      kind: 'stable',
+      files: { docs: { exists: false, content: '' } },
+    })
   })
 })

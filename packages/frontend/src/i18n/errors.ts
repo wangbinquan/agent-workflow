@@ -220,7 +220,7 @@ export function resolveApiError(err: unknown, opts?: ResolveApiErrorOptions): Re
     return { title: String(err), code: '', matched: 'fallback' }
   }
 
-  const interp = { ...interpolationContext(details), code }
+  const interp: Record<string, string | number> = { ...interpolationContext(details), code }
 
   // ---- three-tier lookup ---------------------------------------------
   if (code !== '') {
@@ -236,8 +236,10 @@ export function resolveApiError(err: unknown, opts?: ResolveApiErrorOptions): Re
     }
     if (i18n.exists(`errors.${code}`)) {
       const hintKey = `errors.${code}__hint`
+      // Where one code answers for several cases, `details.kind` says which, and a case may have a text of its own.
+      const kindKey = `errors.${code}__${interp.kind}`
       return {
-        title: t(`errors.${code}`, interp),
+        title: t(i18n.exists(kindKey) ? kindKey : `errors.${code}`, interp),
         ...(i18n.exists(hintKey) ? { hint: t(hintKey, interp) } : {}),
         code,
         details,

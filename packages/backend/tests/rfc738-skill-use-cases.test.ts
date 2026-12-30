@@ -7,6 +7,9 @@
 //     has to find unchanged.
 // The answers themselves, the statements and what lies in the files afterwards are in the golden tests
 // (`rfc738-skill-*-goldens`). The import of an archive has its own file, `rfc738-skill-zip-use-cases`.
+//
+// Since RFC-746 the use cases settle which file a typed name means, before a store is asked for it: a name that cannot
+// be one is refused here, and the file operations below are called with `./notes.md` for the file `notes.md`.
 
 import { describe, expect, test } from 'bun:test'
 
@@ -85,23 +88,32 @@ const editable = <Input>(): Step<Input> => ({
   breaks: (world) => world.fail('access.requireResourceEdit', forbidden()),
   refusal: [ForbiddenError, 'resource-forbidden'],
 })
-const notMain = <Input extends { path: string }>(): Step<Input>[] => [
-  {
-    step: 'the path is not SKILL.md',
-    breaks: (_world, input) => void (input.path = './SKILL.md'),
-    refusal: [ConflictError, 'skill-md-protected'],
-  },
-  {
-    step: 'nor another name of it',
-    breaks: (world, input) => void world.aliasesOfMain.add(input.path),
-    refusal: [ConflictError, 'skill-md-protected'],
-  },
-]
 const port = <Input>(call: Parameters<SkillWorld['fail']>[0]): Step<Input> => ({
   step: call,
   breaks: (world) => world.fail(call, failed(call)),
   refusal: 'thrown',
 })
+const aName = <Input extends { path: string }>(): Step<Input>[] => [
+  port('content.listFiles'),
+  {
+    step: 'the path can be a name',
+    breaks: (_world, input) => void (input.path = '../notes.md'),
+    refusal: [ValidationError, 'skill-file-path-invalid'],
+  },
+]
+const notMain = <Input extends { path: string }>(): Step<Input>[] => [
+  {
+    step: 'the path is not SKILL.md',
+    breaks: (_world, input) => void (input.path = 'SKILL.md'),
+    refusal: [ConflictError, 'skill-md-protected'],
+  },
+  ...aName<Input>(),
+  {
+    step: 'nor another name of it',
+    breaks: (world) => void world.aliasesOfMain.add('notes.md'),
+    refusal: [ConflictError, 'skill-md-protected'],
+  },
+]
 
 /** Which members were asked; what a refusal asks for its own answer (who refers to the skill) is no step. */
 const askedMembers = (world: SkillWorld): string[] =>
@@ -216,7 +228,7 @@ refusesInOrder(
 
 refusesInOrder(
   'writing a file refuses in this order',
-  { id: SKILL_ID, path: 'notes.md', body: json({ content: 'more', expectedToken: TOKEN }) },
+  { id: SKILL_ID, path: './notes.md', body: json({ content: 'more', expectedToken: TOKEN }) },
   (world, { id, path, body }) =>
     world.application.fileCommands.write(caller(), { id, path, submission: body }),
   [
@@ -246,7 +258,7 @@ refusesInOrder(
 
 refusesInOrder(
   'deleting a file refuses in this order',
-  { id: SKILL_ID, path: 'notes.md', body: json({}), token: TOKEN },
+  { id: SKILL_ID, path: './notes.md', body: json({}), token: TOKEN },
   (world, { id, path, body, token }) =>
     world.application.fileCommands.delete(caller(), {
       id,
@@ -441,7 +453,7 @@ refusesInOrder(
 
 refusesInOrder(
   'reading a file refuses in this order',
-  { id: SKILL_ID, path: 'notes.md' },
+  { id: SKILL_ID, path: './notes.md' },
   (world, input) => world.application.fileQueries.read(caller(), input),
   [
     ...invisible<{ id: string; path: string }>(),
@@ -450,6 +462,7 @@ refusesInOrder(
       breaks: (_world, input) => void (input.path = ''),
       refusal: [ValidationError, 'path-required'],
     },
+    ...aName<{ id: string; path: string }>(),
     {
       step: 'there is such a file',
       breaks: (world) => world.files.clear(),
@@ -664,6 +677,21 @@ const snapshot = () => ({
 })
 
 describe('files', () => {
+  const write = (world: SkillWorld, path: string) =>
+    world.application.fileCommands.write(caller(), {
+      id: SKILL_ID,
+      path,
+      submission: json({ content: 'x' }),
+    })
+  const remove = (world: SkillWorld, path: string) =>
+    world.application.fileCommands.delete(caller(), { id: SKILL_ID, path, submission: json({}) })
+  const read = (world: SkillWorld, path: string) =>
+    world.application.fileQueries.read(caller(), { id: SKILL_ID, path })
+  const changes = (world: SkillWorld): string[] =>
+    world.requests.advance.map(({ change }) =>
+      'path' in change ? `${change.kind} ${change.path}` : change.kind,
+    )
+
   test('a file written is one version, and the answer carries the token to go on with', async () => {
     const world = skillWorld()
     const receipt = await world.application.fileCommands.write(caller(), {
@@ -761,17 +789,77 @@ describe('files', () => {
   })
 
   test('SKILL.md is refused by every spelling of its name before the files are asked', async () => {
-    for (const path of ['SKILL.md', './SKILL.md', 'skill.MD', '.\\SKILL.md']) {
+    for (const path of ['SKILL.md', './SKILL.md', 'skill.MD', '.\\SKILL.md', '\u017fKILL.md']) {
       const world = skillWorld()
-      await expect(
-        world.application.fileCommands.write(caller(), {
-          id: SKILL_ID,
-          path,
-          submission: json({ content: 'x' }),
-        }),
-      ).rejects.toMatchObject({ code: 'skill-md-protected' })
+      await expect(write(world, path)).rejects.toMatchObject({ code: 'skill-md-protected' })
+      await expect(remove(world, path)).rejects.toMatchObject({ code: 'skill-md-protected' })
       expect(world.calls.filter((call) => call.startsWith('liveFiles'))).toEqual([])
     }
+  })
+
+  test('a second SKILL.md in other letters, let in by an older release, is a file like any other', async () => {
+    const world = skillWorld()
+    world.files = new Map([
+      ['SKILL.md', bytes('the main file')],
+      ['skill.md', bytes('the second one')],
+    ])
+    expect(await write(world, 'skill.md')).toMatchObject({ path: 'skill.md' })
+    expect((await remove(world, 'skill.md')).deleted).toMatchObject({ path: 'skill.md' })
+    expect(changes(world)).toEqual(['write-file skill.md', 'delete-file skill.md'])
+    // By its exact name only, and the main file itself never.
+    for (const path of ['./skill.md', 'Skill.md', 'SKILL.md'])
+      await expect(write(world, path)).rejects.toMatchObject({ code: 'skill-md-protected' })
+  })
+
+  test('a name written another way means the file it is stored by: in the write, the deletion, the read and every answer', async () => {
+    const world = skillWorld()
+    world.files.set('docs/a.md', bytes('a'))
+    for (const path of ['./docs/a.md', 'docs//a.md', 'docs\\a.md', 'docs/a.md/']) {
+      expect(await write(world, path)).toMatchObject({ path: 'docs/a.md' })
+      expect((await remove(world, path)).deleted).toMatchObject({ path: 'docs/a.md' })
+      expect(await read(world, path)).toEqual({ path: 'docs/a.md', content: 'a' })
+      // What a program has to repeat is what it sent.
+      expect(world.calls).toContain(`confirmations.assertFile ${path} session`)
+    }
+    expect(new Set(changes(world))).toEqual(
+      new Set(['write-file docs/a.md', 'delete-file docs/a.md']),
+    )
+  })
+
+  test('a name an older release let in is used as it is: read, changed under it, deleted', async () => {
+    const stored = ['C:/d.md', 'a\\b.md', 'a/../c.md', 'n'.repeat(300)]
+    const world = skillWorld()
+    // `a/b.md` is what the second of them would be called today.
+    world.files = new Map([...stored, 'a/b.md'].map((path) => [path, bytes(`in ${path}`)]))
+    for (const path of stored) {
+      expect(await read(world, path)).toEqual({ path, content: `in ${path}` })
+      expect(await write(world, path)).toMatchObject({ path })
+      expect((await remove(world, path)).deleted).toMatchObject({ path })
+    }
+    expect(changes(world)).toEqual(
+      stored.flatMap((path) => [`write-file ${path}`, `delete-file ${path}`]),
+    )
+    expect(await read(world, './a\\b.md')).toEqual({ path: 'a/b.md', content: 'in a/b.md' })
+  })
+
+  test('a name that cannot be one says which and why, and the store is not asked to write', async () => {
+    const world = skillWorld()
+    for (const [path, reason] of [
+      ['a/../b.md', 'parent'],
+      ['/a.md', 'absolute'],
+      ['\\a.md', 'absolute'],
+      ['C:/a.md', 'drive'],
+      ['./', 'empty'],
+      ['n'.repeat(256), 'too-long'],
+      ['a\u0000.md', 'nul'],
+    ] as const) {
+      const refusal = { code: 'skill-file-path-invalid', details: { path, reason } }
+      for (const operation of [read, write, remove])
+        await expect(operation(world, path)).rejects.toMatchObject(refusal)
+    }
+    expect(
+      world.calls.filter((call) => /^(?:liveFiles|writes|content\.readFile)/.test(call)),
+    ).toEqual([])
   })
 })
 

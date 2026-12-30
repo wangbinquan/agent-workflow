@@ -193,6 +193,99 @@ describe('IntentChangesetSchema', () => {
     ).toBe(true)
   })
 
+  // RFC-746 E: a draft's files go by the rule of every skill file. Before, a file over a folder and a name of 300 letters
+  // came through here and failed only when the draft was applied.
+  const skillDraft = (paths: readonly string[]) =>
+    changeset([
+      {
+        opId: 'op-1',
+        action: 'create',
+        resourceType: 'skill',
+        tempRef: '$new:sk',
+        payload: {
+          name: 'sk',
+          description: '',
+          bodyMd: 'body',
+          files: paths.map((path) => ({ path, content: 'x' })),
+        },
+      },
+    ])
+  const MAIN_FILE = 'SKILL.md is authored via bodyMd, not files[]'
+
+  test.each([
+    [
+      'a path that leaves the skill, even for a moment',
+      ['a/../b.md'],
+      ['files.0.path: skill file path "a/../b.md" is not allowed: it must not contain ".."'],
+    ],
+    [
+      'a slash in front',
+      ['/abs.md'],
+      ['files.0.path: skill file path "/abs.md" is not allowed: it must not start with a slash'],
+    ],
+    [
+      'no name at all',
+      ['./'],
+      ['files.0.path: skill file path "./" is not allowed: it names no file'],
+    ],
+    [
+      'a name longer than a disk stores',
+      [`docs/${'n'.repeat(256)}`],
+      [
+        `files.0.path: skill file path "docs/${'n'.repeat(155)}\u2026" is not allowed: each name may have 255 bytes, the whole path 1024`,
+      ],
+    ],
+    [
+      'another spelling than the one it is stored by',
+      ['./a.md', 'docs//b.md'],
+      ['files.0.path: write the path as "a.md"', 'files.1.path: write the path as "docs/b.md"'],
+    ],
+    [
+      'letters outside ASCII',
+      ['\u00e9.md'],
+      ['files.0.path: path must be relative segments of [A-Za-z0-9._-]'],
+    ],
+    ['the same file twice', ['a.md', 'a.md'], ['files: duplicate file path: a.md']],
+    [
+      'a file over a folder',
+      ['docs/a.md', 'docs'],
+      [
+        'files: skill file "docs" clashes with "docs/a.md": one name cannot be both a file and a folder',
+      ],
+    ],
+    [
+      'a file below SKILL.md',
+      ['SKILL.md/x'],
+      [
+        'files: skill file "SKILL.md/x" clashes with "SKILL.md": one name cannot be both a file and a folder',
+      ],
+    ],
+    [
+      'folders that differ only in case',
+      ['docs/a.md', 'Docs/b.md'],
+      [
+        'files: skill file "Docs/b.md" clashes with "docs": "Docs" differs from it only in upper/lower case or in how its letters are encoded',
+      ],
+    ],
+    [
+      'SKILL.md in any spelling, and nothing is said about a clash with it',
+      ['SKILL.md', 'skill.md', './SKILL.md'],
+      [`files.0.path: ${MAIN_FILE}`, `files.1.path: ${MAIN_FILE}`, `files.2.path: ${MAIN_FILE}`],
+    ],
+  ])('a file name that cannot be stored is refused in words: %s', (_what, paths, problems) => {
+    const parsed = parseIntentChangeset(JSON.stringify(skillDraft(paths)))
+    if (parsed.ok) throw new Error('the draft was accepted')
+    expect(parsed.errors).toEqual(problems.map((problem) => `ops.0.payload.${problem}`))
+  })
+
+  test('file names up to the limits of a skill file are accepted', () => {
+    const longPath = `${`${'n'.repeat(200)}/`.repeat(4)}${'n'.repeat(220)}`
+    const paths = ['n'.repeat(255), `long/${longPath.slice(5)}`, 'docs/SKILL.md', 'a..b.md', '.env']
+    expect(paths[1]).toHaveLength(1024)
+    const parsed = parseIntentChangeset(JSON.stringify(skillDraft(paths)))
+    expect(parsed.ok).toBe(true)
+  })
+
   test('size invariant: max legal payload parses; oversize rejected with guidance', () => {
     // 8 files × 128 KiB = 1 MiB (per-skill cap) still under the 2 MiB changeset cap.
     const files = Array.from({ length: 8 }, (_, i) => ({

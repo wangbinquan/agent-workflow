@@ -4,8 +4,11 @@ import {
   DeleteSkillSchema,
   RestoreSkillVersionSchema,
   WriteSkillFileSchema,
+  isProtectedSkillMainFile,
+  normalizeSkillFilePath,
 } from '@agent-workflow/shared'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
+import { skillFilePathInvalid, skillMainFileProtected } from '../../domain/skills/skillFiles'
 import type {
   CreateSkillCatalogInput,
   DeleteSkillCatalogInput,
@@ -107,6 +110,40 @@ export function createSkillApplication(ports: SkillApplicationPorts) {
     return skill
   }
 
+  async function hasFile(skill: SkillCatalogResource, path: string): Promise<boolean> {
+    return (await pages.listFiles(skill)).some(
+      (entry) => entry.type === 'file' && entry.path === path,
+    )
+  }
+
+  /**
+   * The file a caller means: the one of exactly this name, also when an older release let in a name the rule no longer
+   * does, otherwise the one of its normal form.
+   */
+  async function fileMeant(skill: SkillCatalogResource, typed: string): Promise<string> {
+    const name = normalizeSkillFilePath(typed)
+    if (name.ok && name.path === typed) return typed
+    if (await hasFile(skill, typed)) return typed
+    if (!name.ok) throw skillFilePathInvalid(typed, name.reason)
+    return name.path
+  }
+
+  /**
+   * SKILL.md is changed by saving it, not as one of the files: by none of its spellings, and by no other name that leads
+   * to it. An older release may have stored a second file that differs from it in case; that one is a file like any other.
+   */
+  async function fileToChange(skill: SkillCatalogResource, typed: string): Promise<string> {
+    if (
+      isProtectedSkillMainFile(typed) &&
+      (typed === 'SKILL.md' || !(await hasFile(skill, typed)))
+    ) {
+      throw skillMainFileProtected()
+    }
+    const path = await fileMeant(skill, typed)
+    if (await ports.content.liveFiles.isMain(skill.id, path)) throw skillMainFileProtected()
+    return path
+  }
+
   const queries: SkillQueries = Object.freeze({
     async list(authority: SkillOperationContext): Promise<readonly SkillCatalogResource[]> {
       return access.filterVisible(authority, await rows.list())
@@ -130,7 +167,7 @@ export function createSkillApplication(ports: SkillApplicationPorts) {
     },
     async read(authority: SkillOperationContext, input: ReadSkillFileCatalogInput) {
       const skill = await loadVisible(authority, input.id)
-      const path = requirePath(input.path)
+      const path = await fileMeant(skill, requirePath(input.path))
       return Object.freeze({ path, content: await pages.readFile(skill, path) })
     },
   } satisfies SkillFileQueries)
@@ -195,7 +232,7 @@ export function createSkillApplication(ports: SkillApplicationPorts) {
 
   const fileCommands: SkillFileCommands = Object.freeze({
     async write(authority, input: WriteSkillFileCatalogInput) {
-      const path = requirePath(input.path)
+      const typed = requirePath(input.path)
       const parsed = WriteSkillFileSchema.safeParse(jsonOrEmpty(input.submission.body))
       if (!parsed.success) {
         throw new ValidationError('skill-file-invalid', 'invalid file write payload', {
@@ -204,13 +241,15 @@ export function createSkillApplication(ports: SkillApplicationPorts) {
       }
       const current = await loadVisible(authority, input.id)
       await access.requireResourceEdit(authority, current)
+      const path = await fileToChange(current, typed)
       return writes.writeFile(authority, current, path, parsed.data)
     },
     async delete(authority, input: DeleteSkillFileCatalogInput) {
       const current = await loadVisible(authority, input.id)
       await access.requireResourceEdit(authority, current)
-      const path = requirePath(input.path)
-      confirmations.assertFile(jsonOrInvalid(input.submission.body), path, authority.source)
+      const typed = requirePath(input.path)
+      confirmations.assertFile(jsonOrInvalid(input.submission.body), typed, authority.source)
+      const path = await fileToChange(current, typed)
       return writes.deleteFile(authority, current, path, input.expectedToken)
     },
   } satisfies SkillFileCommands)

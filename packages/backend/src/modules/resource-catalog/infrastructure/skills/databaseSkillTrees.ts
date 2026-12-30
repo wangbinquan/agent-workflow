@@ -23,7 +23,6 @@ import { sha256Hex } from '@/platform/contracts/hash'
 import type { FileNode } from '@agent-workflow/shared'
 import { and, eq } from 'drizzle-orm'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
-import { ValidationError } from '@/platform/errors/domainErrors'
 import { digestSortedTree } from '../../domain/skills/skillTreeDigest'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
@@ -45,6 +44,7 @@ export {
 
 const TRASH_PREFIX = 'trash:'
 
+/** Under the name it is stored by: what comes in is brought into its normal form before it gets here. */
 export interface SkillTreeFile {
   readonly path: string
   readonly bytes: Uint8Array
@@ -53,32 +53,6 @@ export interface SkillTreeFile {
 type Handle = PersistenceTx
 type EntryRow = PersistenceTables['skillContentEntries']['$inferSelect'] & {
   readonly bytes: Uint8Array
-}
-
-/** Relative POSIX paths only: no absolute paths, empty, `.` or `..` segments. */
-export function normalizeSkillPath(path: string): string {
-  const segments = path.replaceAll('\\', '/').split('/')
-  if (
-    path.length === 0 ||
-    path.startsWith('/') ||
-    /^[A-Za-z]:/.test(path) ||
-    segments.some((segment) => segment === '' || segment === '.' || segment === '..')
-  ) {
-    throw new ValidationError('skill-file-path-invalid', `invalid skill file path: ${path}`)
-  }
-  return segments.join('/')
-}
-
-/**
- * Whether a normalized tree path lies inside a normalized tree directory.
- * Both operands come from `normalizeSkillPath`, so `/` is the only separator.
- */
-export function isInsideSkillDirectory(path: string, directory: string): boolean {
-  return (
-    path.length > directory.length + 1 &&
-    path.startsWith(directory) &&
-    path.charAt(directory.length) === '/'
-  )
 }
 
 export function decodeEntry(row: Pick<EntryRow, 'bytes'>): Uint8Array {
@@ -217,7 +191,6 @@ export async function writeTree(
   })
   const rows: PersistenceTables['skillContentEntries']['$inferInsert'][] = []
   for (const file of files) {
-    const path = normalizeSkillPath(file.path)
     const attempt = crypto.randomUUID()
     // The row is built from the ref `put` returns, not inside its commit hook (2026-12-11): nothing in a transaction
     // callback accumulates into state outside it. `put` hands its commit hook the ref it returns.
@@ -243,7 +216,7 @@ export async function writeTree(
     rows.push({
       skillId,
       tree,
-      path,
+      path: file.path,
       contentRefJson: encoded.json,
       contentInlineBytes: encoded.inlineBytes === null ? null : Buffer.from(encoded.inlineBytes),
       size: file.bytes.byteLength,

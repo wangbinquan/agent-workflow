@@ -20,6 +20,7 @@ import { createResourcePackageAtomicApplyOperations } from '../../src/modules/re
 import type { BundleReceipt } from '../../src/modules/resource-catalog/domain/bundlePlan'
 import { createResourcePackagePluginInstaller } from '../../src/modules/resource-catalog/composition/resourcePackagePluginInstaller'
 import type { ParsedPackage } from '../../src/modules/resource-catalog/application/package/parse'
+import type { ResourcePackageSkillArtifactOwner } from '../../src/modules/resource-catalog/application/package/artifactOwners'
 import { standaloneResourcePackageProviderSelections } from './resourceCatalog'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
@@ -32,6 +33,8 @@ export interface ResourcePackageApplyTestDeps {
   readonly pluginInstaller?: Parameters<
     typeof standaloneResourcePackageProviderSelections
   >[0]['pluginInstaller']
+  /** 技能写到哪里；省略即单机部署的文件。 */
+  readonly skillArtifacts?: ResourcePackageSkillArtifactOwner
   readonly id?: () => string
   readonly now?: () => number
 }
@@ -69,6 +72,7 @@ export async function commitResourcePackageForTest(
       db: deps.db,
       appHome: deps.appHome,
       pluginInstaller: deps.pluginInstaller ?? createResourcePackagePluginInstaller(),
+      ...(deps.skillArtifacts === undefined ? {} : { skillArtifacts: deps.skillArtifacts }),
     }),
     ...(deps.id === undefined ? {} : { id: deps.id }),
     ...(deps.now === undefined ? {} : { now: deps.now }),

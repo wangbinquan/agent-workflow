@@ -4,18 +4,25 @@
 // are staged into route-owned edit scopes; it never sends a persistence request.
 
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FileNode } from '@agent-workflow/shared'
-import { isProtectedSkillMainFile } from '@agent-workflow/shared'
-import { api } from '@/api/client'
+import { api, type ApiError } from '@/api/client'
+import { resolveApiError } from '@/i18n/errors'
 import type { EditScopeState } from '@/lib/edit-scope'
-import type { SkillFileDraft } from '@/lib/skill-composite-draft'
+import {
+  newSkillFileName,
+  undoDeleteConflict,
+  type SkillFileDraft,
+  type SkillFileScopes,
+} from '@/lib/skill-composite-draft'
 import { EmptyState } from './EmptyState'
 import { ErrorBanner } from './ErrorBanner'
 import { TextArea, TextInput } from './Form'
 import { LoadingState } from './LoadingState'
 import { NoticeBanner } from './NoticeBanner'
+
+const NOT_LOADED: readonly FileNode[] = []
 
 export interface SkillFileTreeProps {
   skillId: string
@@ -25,7 +32,7 @@ export interface SkillFileTreeProps {
   onSelectedChange: (path: string | null) => void
   newPath: string
   onNewPathChange: (path: string) => void
-  fileScopes: Readonly<Record<string, EditScopeState<SkillFileDraft>>>
+  fileScopes: SkillFileScopes
   onFileLoaded: (path: string, content: string, issuedEpoch: number) => void
   onFileChange: (path: string, content: string) => void
   onStageCreate: (path: string) => void
@@ -52,7 +59,8 @@ export function SkillFileTree({
 }: SkillFileTreeProps) {
   const { t } = useTranslation()
   const treeKey = ['skill-files', skillId]
-  const [newError, setNewError] = useState<string | null>(null)
+  const [newRefusal, setNewRefusal] = useState<string | ApiError | null>(null)
+  const newErrorId = useId()
   const readEpochRef = useRef(0)
   const onFileLoadedRef = useRef(onFileLoaded)
 
@@ -83,39 +91,47 @@ export function SkillFileTree({
     onFileLoadedRef.current(selected, file.data.content, readEpochRef.current)
   }, [file.data, file.dataUpdatedAt, selected])
 
+  const nodes = tree.data ?? NOT_LOADED
   const rows = useMemo(() => {
-    const byPath = new Map((tree.data ?? []).map((node) => [node.path, node]))
-    for (const [path, scope] of Object.entries(fileScopes)) {
-      if (scope.draft.exists && !byPath.has(path)) byPath.set(path, { path, type: 'file' })
-    }
-    return [...byPath.values()].sort((left, right) => left.path.localeCompare(right.path))
-  }, [fileScopes, tree.data])
+    const files = new Set(nodes.filter(({ type }) => type === 'file').map(({ path }) => path))
+    const added = Object.entries(fileScopes)
+      .filter(([path, { draft }]) => draft.exists && !files.has(path))
+      .map(([path]): FileNode => ({ path, type: 'file' }))
+    // An older release could store a file and a folder of one name: each has its row, the file first.
+    return [...nodes, ...added].sort(
+      (left, right) => left.path.localeCompare(right.path) || right.type.localeCompare(left.type),
+    )
+  }, [fileScopes, nodes])
 
-  const isPathReadonly = (path: string | null): boolean =>
-    path !== null && (readonlyPaths.includes(path) || isProtectedSkillMainFile(path))
+  const undoRefusal =
+    selected !== null && selectedScope?.draft.exists === false
+      ? undoDeleteConflict(nodes, fileScopes, selected)
+      : null
 
-  function validateNewPath(raw: string): string | null {
-    const path = raw.trim()
-    if (path === '') return t('skills.fileErrPathRequired')
-    if (path.startsWith('/') || path.includes('..')) return t('skills.fileErrRelativeOnly')
-    if (isProtectedSkillMainFile(path)) return t('skills.fileErrMainFileProtected')
-    if (rows.some((row) => row.path === path) || fileScopes[path]?.draft.exists === true) {
-      return t('skills.fileErrAlreadyExists')
-    }
-    return null
-  }
+  const name = newSkillFileName(nodes, fileScopes, newPath)
 
   function handleAdd() {
-    const path = newPath.trim()
-    const error = validateNewPath(path)
-    if (error !== null) {
-      setNewError(error)
+    if (!name.ok) {
+      setNewRefusal(name.refusal)
       return
     }
-    setNewError(null)
-    onStageCreate(path)
-    onSelectedChange(path)
+    setNewRefusal(null)
+    onStageCreate(name.path)
+    onSelectedChange(name.path)
   }
+
+  const newError =
+    newRefusal === null
+      ? null
+      : typeof newRefusal === 'string'
+        ? { title: t(newRefusal), hint: undefined }
+        : resolveApiError(newRefusal)
+  const newPathNote =
+    newError !== null
+      ? newError.hint
+      : name.ok && name.path !== newPath
+        ? t('skills.fileNewPathStoredAs', { path: name.path })
+        : undefined
 
   const pendingLabel = (scope: EditScopeState<SkillFileDraft> | undefined): string | null => {
     if (scope === undefined || !scope.dirty) return null
@@ -137,17 +153,17 @@ export function SkillFileTree({
         )}
         <ul className="file-tree__list">
           {rows.map((fileNode) => {
-            const scope = fileScopes[fileNode.path]
-            const status = pendingLabel(scope)
+            const isFile = fileNode.type === 'file'
+            const status = isFile ? pendingLabel(fileScopes[fileNode.path]) : null
             return (
-              <li key={fileNode.path}>
+              <li key={`${fileNode.type}:${fileNode.path}`}>
                 <button
                   type="button"
-                  className={`file-tree__item ${selected === fileNode.path ? 'file-tree__item--active' : ''}`}
+                  className={`file-tree__item ${isFile && selected === fileNode.path ? 'file-tree__item--active' : ''}`}
                   onClick={() => onSelectedChange(fileNode.path)}
-                  disabled={fileNode.type === 'dir'}
+                  disabled={!isFile}
                 >
-                  <span className="file-tree__icon">{fileNode.type === 'dir' ? '▸' : '·'}</span>
+                  <span className="file-tree__icon">{isFile ? '·' : '▸'}</span>
                   <span className="file-tree__path">{fileNode.path}</span>
                   {status !== null && <span className="chip chip--tight">{status}</span>}
                 </button>
@@ -156,21 +172,29 @@ export function SkillFileTree({
           })}
         </ul>
         {!readonly && (
-          <div className="file-tree__add">
-            <TextInput
-              value={newPath}
-              onChange={(value) => {
-                onNewPathChange(value)
-                setNewError(null)
-              }}
-              placeholder={t('skills.fileNewPathPlaceholder')}
-              data-testid="skill-new-path"
-              disabled={busy}
-            />
-            <button type="button" className="btn btn--sm" onClick={handleAdd} disabled={busy}>
-              {t('skills.fileStageAddButton')}
-            </button>
-            {newError !== null && <div className="file-tree__err">{newError}</div>}
+          <div className="file-tree__new">
+            <div className="file-tree__add">
+              <TextInput
+                value={newPath}
+                onChange={(value) => {
+                  onNewPathChange(value)
+                  setNewRefusal(null)
+                }}
+                placeholder={t('skills.fileNewPathPlaceholder')}
+                data-testid="skill-new-path"
+                disabled={busy}
+                {...(newError !== null && { 'aria-invalid': true, 'aria-describedby': newErrorId })}
+              />
+              <button type="button" className="btn btn--sm" onClick={handleAdd} disabled={busy}>
+                {t('skills.fileStageAddButton')}
+              </button>
+            </div>
+            {newError !== null && (
+              <span id={newErrorId} className="form-field__error" role="alert">
+                {newError.title}
+              </span>
+            )}
+            {newPathNote !== undefined && <span className="form-field__hint">{newPathNote}</span>}
           </div>
         )}
       </div>
@@ -185,21 +209,24 @@ export function SkillFileTree({
         ) : selectedScope === undefined ? (
           <LoadingState label={t('skills.fileLoadingNamed', { name: selected })} size="compact" />
         ) : !selectedScope.draft.exists ? (
-          <EmptyState
-            title={t('skills.fileDeleteStagedTitle', { path: selected })}
-            description={t('skills.fileDeleteStagedDescription')}
-            size="compact"
-            action={
-              <button
-                type="button"
-                className="btn btn--sm"
-                onClick={() => onUndo(selected)}
-                disabled={busy || selectedScope.inFlight !== undefined}
-              >
-                {t('skills.fileUndoPending')}
-              </button>
-            }
-          />
+          <>
+            <EmptyState
+              title={t('skills.fileDeleteStagedTitle', { path: selected })}
+              description={t('skills.fileDeleteStagedDescription')}
+              size="compact"
+              action={
+                <button
+                  type="button"
+                  className="btn btn--sm"
+                  onClick={() => onUndo(selected)}
+                  disabled={busy || selectedScope.inFlight !== undefined || undoRefusal !== null}
+                >
+                  {t('skills.fileUndoPending')}
+                </button>
+              }
+            />
+            {undoRefusal !== null && <ErrorBanner error={undoRefusal} />}
+          </>
         ) : (
           <>
             <div className="file-tree__path-bar">
@@ -226,16 +253,18 @@ export function SkillFileTree({
                     {t('skills.fileUndoPending')}
                   </button>
                 )}
-                {!readonly && !isPathReadonly(selected) && selectedScope.baseline.exists && (
-                  <button
-                    type="button"
-                    className="btn btn--sm btn--danger"
-                    onClick={() => onStageDelete(selected)}
-                    disabled={busy || selectedScope.inFlight !== undefined}
-                  >
-                    {t('skills.fileStageDeleteButton')}
-                  </button>
-                )}
+                {!readonly &&
+                  !readonlyPaths.includes(selected) &&
+                  selectedScope.baseline.exists && (
+                    <button
+                      type="button"
+                      className="btn btn--sm btn--danger"
+                      onClick={() => onStageDelete(selected)}
+                      disabled={busy || selectedScope.inFlight !== undefined}
+                    >
+                      {t('skills.fileStageDeleteButton')}
+                    </button>
+                  )}
               </div>
             </div>
             {selectedScope.staleRemote !== undefined && (
@@ -248,7 +277,7 @@ export function SkillFileTree({
               onChange={(value) => onFileChange(selected, value)}
               rows={20}
               monospace
-              disabled={busy || readonly || isPathReadonly(selected)}
+              disabled={busy || readonly || readonlyPaths.includes(selected)}
             />
           </>
         )}

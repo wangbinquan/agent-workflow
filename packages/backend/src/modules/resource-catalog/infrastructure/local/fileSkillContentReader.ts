@@ -1,5 +1,4 @@
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { normalizeSkillPath } from '../skills/databaseSkillTrees'
 import {
   currentFileSkillReference,
   readFileSkillReference,
@@ -33,8 +32,7 @@ export function createFileSkillContentReader(
     async listFiles(reference) {
       return (await tree(reference))?.nodes ?? []
     },
-    async readFile(reference, relPath) {
-      const path = normalizeSkillPath(relPath)
+    async readFile(reference, path) {
       const bytes = await readFileSkillReferenceFile(
         appHome,
         db,
@@ -44,10 +42,10 @@ export function createFileSkillContentReader(
       if (bytes !== null) return bytes
       const content = await tree(reference)
       if (content?.nodes.some((node) => node.path === path && node.type === 'dir'))
-        throw new ValidationError('skill-file-is-dir', `'${relPath}' is a directory`)
+        throw new ValidationError('skill-file-is-dir', `'${path}' is a directory`)
       throw new NotFoundError(
         'skill-file-not-found',
-        `file '${relPath}' not found in skill '${reference.name}'`,
+        `file '${path}' not found in skill '${reference.name}'`,
       )
     },
   } satisfies SkillContentReader)

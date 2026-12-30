@@ -37,6 +37,11 @@ import type { Actor } from '@/modules/resource-catalog/application/ports/actor'
 import type { SkillContentBinding } from '@/modules/resource-catalog/application/ports/skillContentBinding'
 import type { SkillVersionMutation } from '@/modules/resource-catalog/application/ports/skillMutation'
 import type { SkillInitialContent } from '@/modules/resource-catalog/application/skills/creationContentStore'
+import type {
+  DeleteSkillFileCatalogReceipt,
+  WriteSkillFileCatalogReceipt,
+} from '@/modules/resource-catalog/application/skills/operationContracts'
+import { createSkillApplication } from '@/modules/resource-catalog/application/skills/skillApplication'
 import { createSkillContentQueries } from '@/modules/resource-catalog/application/skills/skillContentQueries'
 import { createSkillVersions } from '@/modules/resource-catalog/application/skills/skillVersions'
 import {
@@ -227,6 +232,28 @@ function useCases(
   }
 }
 
+/**
+ * The operations on one file as the transports call them, for a caller who may do everything: that is where a name
+ * somebody typed becomes the file it means. `ownerUserId` as for `loaded`.
+ */
+function fileOperations(db: PersistenceDb, content: SkillTestContent, ownerUserId?: string | null) {
+  const { ports } = useCases(db, content)
+  return createSkillApplication({
+    ...ports,
+    rows: { ...ports.rows, get: (skillId) => loaded(db, skillId, ownerUserId) },
+    content: skillContentOf(db, content),
+    references: createAgentSkillReferenceLookup(db),
+    access: {
+      ...ports.access,
+      filterVisible: async (_caller, rows) => rows,
+      canView: async () => true,
+      requireResourceEdit: async () => undefined,
+      requireResourceGovern: async () => undefined,
+    },
+    confirmations: { assertResource: () => undefined, assertFile: () => undefined },
+  })
+}
+
 /** A caller of whom only the id is looked at. */
 function callerOf(userId: string | null | undefined): SkillOperationContext {
   const id = userId ?? 'someone'
@@ -366,14 +393,22 @@ export const listSkillFiles = async (
   skillId: string,
 ): Promise<FileNode[]> => useCases(db, content).pages.listFiles(await loaded(db, skillId))
 
+/** One file with the name it is stored by, which need not be the way it was asked for. */
+export const openSkillFile = (
+  db: PersistenceDb,
+  content: SkillTestContent,
+  skillId: string,
+  path: string,
+) => fileOperations(db, content).fileQueries.read(callerOf(null), { id: skillId, path })
+
 export const readSkillFile = async (
   db: PersistenceDb,
   content: SkillTestContent,
   skillId: string,
   path: string,
-): Promise<string> => useCases(db, content).pages.readFile(await loaded(db, skillId), path)
+): Promise<string> => (await openSkillFile(db, content, skillId, path)).content
 
-export async function writeSkillFile(
+export const writeSkillFile = (
   db: PersistenceDb,
   content: SkillTestContent,
   skillId: string,
@@ -382,15 +417,17 @@ export async function writeSkillFile(
   authorUserId?: string | null,
   expectedOwnerUserId?: string | null,
   expectedToken?: string,
-): Promise<void> {
-  const skill = await loaded(db, skillId, expectedOwnerUserId)
-  await useCases(db, content).writes.writeFile(callerOf(authorUserId), skill, path, {
-    content: text,
-    ...withToken(expectedToken),
+): Promise<WriteSkillFileCatalogReceipt> =>
+  fileOperations(db, content, expectedOwnerUserId).fileCommands.write(callerOf(authorUserId), {
+    id: skillId,
+    path,
+    submission: {
+      kind: 'json-body',
+      body: JSON.stringify({ content: text, ...withToken(expectedToken) }),
+    },
   })
-}
 
-export async function deleteSkillFile(
+export const deleteSkillFile = (
   db: PersistenceDb,
   content: SkillTestContent,
   skillId: string,
@@ -398,10 +435,13 @@ export async function deleteSkillFile(
   authorUserId?: string | null,
   expectedOwnerUserId?: string | null,
   expectedToken?: string,
-): Promise<void> {
-  const skill = await loaded(db, skillId, expectedOwnerUserId)
-  await useCases(db, content).writes.deleteFile(callerOf(authorUserId), skill, path, expectedToken)
-}
+): Promise<DeleteSkillFileCatalogReceipt> =>
+  fileOperations(db, content, expectedOwnerUserId).fileCommands.delete(callerOf(authorUserId), {
+    id: skillId,
+    path,
+    ...withToken(expectedToken),
+    submission: { kind: 'json-body', body: '' },
+  })
 
 // --- versions ------------------------------------------------------------------
 

@@ -10,10 +10,14 @@ import {
 } from '../skills/databaseSkillTrees'
 import type { SkillContentReference } from '../../application/skills/contentReader'
 import type { FileNode } from '@agent-workflow/shared'
-import { realpathInside, safeJoin } from '@/platform/workspace/local/safePath'
+import { realpathInside } from '@/platform/workspace/local/safePath'
 import { ValidationError } from '@/platform/errors/domainErrors'
+import { hasSkillEntry } from './fileSkillTree'
 
-/** File reads retain the original local semantics; a full-tree listing is not a file lookup. */
+/**
+ * File reads retain the original local semantics; a full-tree listing is not a file lookup. A file answers to its own
+ * spelling only, on a disk that folds case too. SKILL.md is asked for by this process, whatever case the disk has it in.
+ */
 export async function readFileSkillReferenceFile(
   appHome: string,
   db: PersistenceDb,
@@ -23,8 +27,8 @@ export async function readFileSkillReferenceFile(
   if (!ref) return null
   if (ref.kind === 'local-file') {
     const root = fileSkillReferencePath(appHome, ref)
-    const absolute = safeJoin(root, path)
-    if (!existsSync(absolute)) return null
+    const absolute = join(root, path)
+    if (!existsSync(absolute) || (path !== 'SKILL.md' && !hasSkillEntry(root, path))) return null
     const actual = realpathInside(root, absolute)
     if (statSync(actual).isDirectory())
       throw new ValidationError('skill-file-is-dir', `'${path}' is a directory`)

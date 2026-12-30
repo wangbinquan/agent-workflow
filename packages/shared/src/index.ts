@@ -87,6 +87,7 @@ export * from './intentSecretSlots' // RFC-234
 export * from './intent-dump-serialize' // RFC-234
 export * from './nulText' // RFC-746
 export * from './skill-md'
+export * from './skill-path'
 export * from './skill-zip'
 export * from './outputKinds'
 export * from './gitFailureClass'

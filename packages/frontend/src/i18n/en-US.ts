@@ -3808,12 +3808,12 @@ export const enUS: Resources = {
     fileDiscardConfirm: 'Discard unsaved changes?',
     fileTargetUnavailable: 'That file is no longer available. Refresh the list and try again.',
     fileErrPathRequired: 'path required',
-    fileErrRelativeOnly: 'relative paths only; no ".."',
     fileErrMainFileProtected: 'SKILL.md is edited in the Edit tab, not the file tree',
     fileErrAlreadyExists: 'That path already exists or is already staged.',
     fileTreeHeader: 'Files',
     fileTreeEmpty: 'No files yet.',
     fileNewPathPlaceholder: 'path/to/new-file.md',
+    fileNewPathStoredAs: 'Will be stored as {{path}}',
     fileAddButton: '+ Add',
     fileStageAddButton: 'Add to changes',
     fileEditorEmpty: 'Select a file on the left, or add a new one.',
@@ -8567,6 +8567,13 @@ export const enUS: Resources = {
     'skill-file-invalid': 'Invalid file write payload.',
     'skill-file-not-found': 'File not found in this skill.',
     'skill-file-is-dir': 'That path is a directory.',
+    'skill-file-path-invalid': 'That file path is not allowed.',
+    'skill-file-path-invalid__hint':
+      'Use a path inside the skill: no "..", no leading "/" or drive letter; each name at most 255 bytes (255 plain letters), the whole path at most 1,024.',
+    'skill-file-path-conflict':
+      '"{{path}}" clashes with "{{existing}}": one name cannot be both a file and a folder.',
+    'skill-file-path-conflict__case':
+      '"{{path}}" differs from "{{existing}}" only in upper/lower case or in how its letters are encoded.',
     'skill-md-missing': 'SKILL.md not found.',
     'skill-md-protected':
       'SKILL.md cannot be written or deleted directly; use the skill save flow.',

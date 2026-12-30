@@ -1149,7 +1149,7 @@
       "409": 6
     },
     "fusion-proposal-invalid": {
-      "422": 2
+      "422": 3
     },
     "fusion-proposal-missing": {
       "409": 1
@@ -2516,6 +2516,9 @@
     },
     "skill-file-not-found": {
       "404": 3
+    },
+    "skill-file-path-conflict": {
+      "409": 1
     },
     "skill-file-path-invalid": {
       "422": 1
