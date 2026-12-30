@@ -74,7 +74,7 @@ T1、T3 都把人送到 v0.20.1。它遇到自己也不能自动做的（关着�
 | 只剩退下来的或读不了的，旁边有旧格式的库                                         | 旧格式的那个在用：T1                                   |
 | 一次已经 `complete` 的切换，换到的是服务器上的库；配置里写的还是从前的文件       | 丢了：T5 的 PostgreSQL 那一句                          |
 
-**库文件是空的**（复看之后加的）不是旧格式的安装：没有拷全的就是这个样子，v0.20.1 也帮不上忙，所以不说 T1。0 字节的只看大小，不打开：SQLite 一打开这样的文件，就把旁边的 `-wal` 删掉，只读的也一样。有表、没有库版本历史的，没有哪个版本会留下，照旧在打开时说 `schema-history metadata is absent`；托管的例外，那里旧格式的库就是这样认出来的，仍是 T4。看或结束某一次切换的 `db migration status|trace|verify|complete|rollback|discard <操作>` 不说 T6：它们照旧直接打开那次切换的库，停在 `no such table: aw_meta_generations`，v0.20.1 的 `status` 与 `trace` 也这样。PostgreSQL 上没有 T6：打开一个空库的命令会照旧在里面装好一个空的安装，v0.20.1 也这样，登记在 `docs/audit-backlog.md`。
+**库文件是空的**（复看之后加的）不是旧格式的安装：没有拷全的就是这个样子，v0.20.1 也帮不上忙，所以不说 T1。0 字节的只看大小，不打开：SQLite 一打开这样的文件，就把旁边的 `-wal` 删掉，只读的也一样。有表、没有库版本历史的，没有哪个版本会留下，照旧在打开时说 `schema-history metadata is absent`；托管的例外，那里旧格式的库就是这样认出来的，仍是 T4。看或结束某一次切换的 `db migration status|trace|verify|complete|rollback|discard <操作>` 不说 T6：它们照旧直接打开那次切换的库，停在 `no such table: aw_meta_generations`，v0.20.1 的 `status` 与 `trace` 也这样。PostgreSQL 上清空了的库、SQLite 上整个不见了的库文件没有 T6：打开库的命令照旧在原处装好一个空的安装，v0.20.1 也这样，登记在 `docs/audit-backlog.md`。
 
 ### 2.2 各个入口
 

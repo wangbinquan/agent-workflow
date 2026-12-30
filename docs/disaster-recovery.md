@@ -232,6 +232,9 @@ WAL 还没写回，下一个进程打开它、先整理 WAL 时。量到的都�
 `doctor`、`backup` 等命令会直接说是哪个文件：`The database file of this installation, …, is empty.` 安装是从别处拷来的，
 就重新拷一份；不是的话照 §2.1 恢复一份备份，空文件不用先删。
 
+库文件整个不见了时没有这句话：`start` 与别的命令会在原处装好一个空的安装。所以先恢复，再运行别的命令；已经装出来的，
+先把那个新的库文件连同旁边的 `-wal`、`-shm` 删掉，再恢复。
+
 `agent-workflow doctor` 里的 `database provider` 项跑的是同一检查（只读，不动库文件）。
 
 ### 2.1 冷恢复：`agent-workflow restore`
