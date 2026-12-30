@@ -207,9 +207,6 @@ describeEachProvider('RFC-370 M0 database skill content ports', (harness) => {
       versionReference: third.versionJournalRef,
     })
     expect(recovery.publicationId).toBe(OPERATION)
-    expect(content.versionRecovery.matchesVersionReference(recovery, third.versionJournalRef)).toBe(
-      true,
-    )
     await content.versionContent.captureVersion(third)
     await content.versionRecovery.rollForward(recovery, restored.contentHash)
     expect(await content.content.listFiles(reference(3))).toHaveLength(1)

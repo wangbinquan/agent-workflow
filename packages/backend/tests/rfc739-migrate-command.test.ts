@@ -1,7 +1,8 @@
 // RFC-739 §12.1, the line "命令": `agent-workflow migrate` and the check of a restored database. The order was written into
 // `bootstrap/{migrate,deployment}.ts`; it is System Operations' now, and what it asks of an installation or of the platform is
 // handed in. `rfc370-manual-migration-bindings.test.ts` has the lifetime of the database that was opened, `cli.test.ts` the
-// command over a real file, the hosted integration tests the jobs over a real server.
+// command over a real file, the hosted integration tests the jobs over a real server. RFC-749: with a floor nothing is converted,
+// and the refusal has judged the installation before; only without one does the command look whether it was converted.
 import { describe, expect, test } from 'bun:test'
 import { DatabaseConfigSchema } from '@agent-workflow/shared'
 import {
@@ -14,6 +15,10 @@ import {
   verifyRestoredHostedDatabase,
 } from '@/modules/system-operations/application/hostedDatabaseCommands'
 import type { InstallationFacts } from '@/modules/system-operations/domain/epochSwitch/classification'
+import {
+  installationBelowFloor,
+  UPGRADE_FLOOR,
+} from '@/modules/system-operations/domain/epochSwitch/upgradeFloor'
 import { createCrewStationDatabaseConfiguration } from '@/modules/system-operations/infrastructure/crewstation/deploymentDatabase'
 import {
   DeploymentModeError,
@@ -76,9 +81,11 @@ function migrated(steps: string[], describe = () => 'migrations applied\n'): Mig
 }
 
 describe('migrate on an installation of its own', () => {
+  /** Of a release that converts the previous format, unless a test puts the floor in. */
   function command(replaced: Partial<LocalMigrateEffects> = {}) {
     const steps: string[] = []
     const effects: LocalMigrateEffects = {
+      upgradeFloor: null,
       async runAutomaticUpgrade() {
         steps.push('automatic upgrade')
         return NOTHING_TO_DO
@@ -143,6 +150,36 @@ describe('migrate on an installation of its own', () => {
     const { steps, run } = command({ runAutomaticUpgrade: async () => refused })
     await expect(run()).rejects.toThrow(JSON.stringify(refused))
     expect(steps).toEqual([])
+  })
+
+  // RFC-749: the conclusion of a refusal is for a program; what the operator can do about it stands in its guidance.
+  test('an installation this release does not take: says what to do instead and nothing else, and does nothing after it', async () => {
+    const { steps, run } = command({
+      runAutomaticUpgrade: async () => ({
+        ...NOTHING_TO_DO,
+        outcome: 'refused',
+        exitCode: 3,
+        code: 'source-version-unsupported',
+        guidance: [installationBelowFloor(UPGRADE_FLOOR, { restorePending: false })],
+      }),
+    })
+    const refused = await run().catch((error: unknown) => error as Error)
+    expect((refused as Error).message).toBe(
+      'This installation has the database format of a version before v0.20.0, and this version upgrades installations from v0.20.0 on. The database and its content were not changed. Install v0.20.1 and run `agent-workflow start` once until it serves requests (if it does not, do what it says), stop it, then start this version again. See docs/release-upgrade-rollback.md.',
+    )
+    expect(steps).toEqual([])
+  })
+
+  // What another release left open in its records made this one ask for a retry that has nothing to do.
+  test('with a floor an installation that is taken gets what is pending, whatever its records say', async () => {
+    for (const facts of [THIS_EPOCH, { ...THIS_EPOCH, autoUpgradeSessions: [UNFINISHED] }, FRESH]) {
+      const { steps, run } = command({
+        upgradeFloor: UPGRADE_FLOOR,
+        readFacts: async () => facts,
+      })
+      expect(await run()).toEqual({ output: 'migrations applied\n' })
+      expect(steps).toEqual(['automatic upgrade', 'prepared', 'described', 'closed'])
+    }
   })
 
   test('does not take a done upgrade at its word: the installation must have the epoch and no open session', async () => {

@@ -4,7 +4,8 @@
 //      RFC-317 exception of `systemProviderRestore.ts` narrows to the read-only skills check;
 //   3. the dead `postOpenRecovery` seam is gone;
 //   4. the boot has ONE restore step, before the installation is classified and the database prepared (research M8,
-//      M12), and the PostgreSQL post-open apply is gone;
+//      M12), and the PostgreSQL post-open apply is gone; what is classified is read after that step (RFC-749 also reads the
+//      installation once before it, to refuse one this release does not take: `rfc749-installation-judgement.test.ts`);
 //   5. a restore writes the pointer with role `installed` (older binaries refuse `restored` without an epoch-switch
 //      journal: `classification.ts` `v3-pointer-operation-missing`) and installs a NEW PostgreSQL generation id;
 //   6. the legacy pending-marker directories are only read by the journal's one-time adoption.
@@ -54,11 +55,11 @@ export function writesBusinessTables(text: string): boolean {
 
 export function bootRestoreStepFirst(text: string): boolean {
   const restore = text.indexOf('await effects.applyDueRestore()')
-  const facts = text.indexOf('await effects.readFacts(')
+  const classified = text.indexOf('classifyEpochInstallation(facts)')
   return (
     restore > -1 &&
-    facts > -1 &&
-    restore < facts &&
+    restore < classified &&
+    text.slice(restore, classified).includes('facts = await effects.readFacts(') &&
     text.split('effects.applyDueRestore(').length === 2 &&
     !text.includes('applyPendingRestore')
   )
@@ -101,9 +102,18 @@ describe('RFC-715 restore operation guards', () => {
     expect(
       bootRestoreStepFirst(source('modules/system-operations/application/epochBootAdmission.ts')),
     ).toBeTrue()
-    expect(
-      bootRestoreStepFirst('await effects.readFacts(x)\nawait effects.applyDueRestore()'),
-    ).toBeFalse()
+    const [read, step, classify] = [
+      'facts = await effects.readFacts(x)',
+      'await effects.applyDueRestore()',
+      'classifyEpochInstallation(facts)',
+    ]
+    expect(bootRestoreStepFirst([read, step, read, classify].join('\n'))).toBeTrue()
+    for (const wrong of [
+      [read, step, classify],
+      [read, classify, step, read],
+      [step, step, read, classify],
+    ])
+      expect(bootRestoreStepFirst(wrong.join('\n')), wrong.join(' > ')).toBeFalse()
     const adapters = source('bootstrap/daemonSessionAdapters.ts')
     expect(adapters).not.toContain('applyPendingRestore')
     expect(adapters).not.toContain('applyDue')
@@ -145,6 +155,7 @@ describe('RFC-715 restore operation guards', () => {
 
   // Implementation gate (mutation M32 survived): dropping the epoch-switch read left every test green. The predicates
   // are unit-tested (rfc715-physical-operation-exclusion); this anchors that the view applies them to both journals.
+  // RFC-749: of the open switches only those count that are in the way of another database (rfc749-installation-judgement).
   test('the physical-operation view reads provider moves and epoch switches through their open predicates', () => {
     const view = source(
       'modules/system-operations/infrastructure/local/filePhysicalOperationsView.ts',
@@ -153,6 +164,6 @@ describe('RFC-715 restore operation guards', () => {
     expect(view).toContain(
       'for (const journal of await createFileEpochSwitchJournal({ root }).list())',
     )
-    expect(view).toContain('if (epochSwitchOpen(journal.payload))')
+    expect(view).toContain('if (switchInTheWay(journal.payload, pointer))')
   })
 })

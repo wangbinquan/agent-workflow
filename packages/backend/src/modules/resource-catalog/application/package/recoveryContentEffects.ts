@@ -2,7 +2,6 @@ type Completion<T> = T | Promise<T>
 
 /** Durable path-named fields are references interpreted only by the selected store. */
 export interface ResourcePackageRecoveryEffectsFactory {
-  root(skillId: string): string
   live(skillId: string): string
   version(skillId: string, version: number): string
   staged(liveReference: string, publicationId: string): string
@@ -23,10 +22,6 @@ export interface ResourcePackageRecoveryEffects {
   cleanupOperation(liveReference: string, publicationId: string): Completion<void>
   swapStaged(liveReference: string, publicationId: string): Completion<{ hadPrevious: boolean }>
   restoreBackup(liveReference: string, publicationId: string): Completion<boolean>
-  directoryChainState(
-    rootReference: string,
-    reference: string,
-  ): Completion<'missing' | 'real-directory'>
   /** The existing AW sorted-relative-name/NUL/content/NUL digest, including native errors. */
   hashRegularTree(reference: string): Completion<string>
   close(): Completion<void>

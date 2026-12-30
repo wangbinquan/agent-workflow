@@ -26,7 +26,7 @@ import {
 } from '@/platform/persistence/databaseProviderRuntime'
 import { compileContract } from '@/platform/persistence/schema/contract'
 import { index } from '@/platform/persistence/schema/dsl'
-import { readInstalledSchemaVersion } from '@/platform/persistence/schema/history/apply'
+import { installedSchemaVersion } from '@/platform/persistence/schema/history/apply'
 import { readPostgresqlCatalogArtifact } from '@/platform/persistence/schema/history/artifacts'
 import { createHistoryVersion } from '@/platform/persistence/schema/history/compiler'
 import { sqliteHistoryConnection } from '@/platform/persistence/schema/history/connection'
@@ -164,21 +164,20 @@ describe('RFC-744 — the installed version is a number, not the rows', () => {
     const database = new Database(':memory:')
     try {
       const connection = sqliteHistoryConnection(database)
-      await expect(readInstalledSchemaVersion(connection)).rejects.toMatchObject({
-        code: 'not-epoch-2-database',
-      })
+      // An answer and not an error: what such a database is told depends on who asks (RFC-749).
+      expect(await installedSchemaVersion(connection)).toBeNull()
       for (const sql of compileMetaTables('sqlite')) database.exec(sql)
       // max() of nothing is NULL, and Number(null) would name the baseline.
-      expect(await readInstalledSchemaVersion(connection)).toBe(-1)
+      expect(await installedSchemaVersion(connection)).toBeNull()
       const insert = database.query(
         "INSERT INTO aw_meta_schema_history (version, contract_digest, sqlite_plan_digest, postgresql_plan_digest, applied_at, artifact_json) VALUES (?, '', '', '', 0, 'not a document: nobody parses it here')",
       )
       insert.run(0)
-      expect(await readInstalledSchemaVersion(connection)).toBe(0)
+      expect(await installedSchemaVersion(connection)).toBe(0)
       // Numeric, not textual: 9 < 10.
       insert.run(10)
       insert.run(9)
-      expect(await readInstalledSchemaVersion(connection)).toBe(10)
+      expect(await installedSchemaVersion(connection)).toBe(10)
     } finally {
       database.close()
     }
@@ -283,10 +282,7 @@ describe('RFC-744 — the release gate keeps the steps with the real older progr
     }
     const halfway = only('await verifyPostgresqlHalfway(')
     const reopen = only('await verifyPostgresqlReopen(')
-    // The negative control stands first in the text, but its branch always returns or throws.
-    const starts = [...flow.matchAll(/await start\('([^']+)'\)/g)].filter(
-      (match) => match[1] !== 'release-upgrade-negative-control.log',
-    )
+    const starts = [...flow.matchAll(/await start\('([^']+)'\)/g)]
     expect(starts.map((match) => match[1])).toContain('release-upgrade-candidate.log')
     expect(starts.filter((match) => match.index < halfway).map((match) => match[1])).toEqual([])
     expect(reopen).toBeGreaterThan(only("result.assertions.push('doctor-passed')"))
@@ -402,16 +398,16 @@ describe('RFC-744 — the release gate keeps the steps with the real older progr
     const commit = git('rev-parse', 'HEAD')
 
     const releases = [release('v0.19.2'), release('v0.20.1')]
-    const build = (source: { ref?: string; release?: (typeof releases)[number] }) =>
+    const build = (source: { ref?: string }) =>
       buildVerificationCases({
+        registry,
         releases,
-        variants: ['sqlite', 'chain', 'postgresql'],
+        variants: () => ['sqlite', 'chain', 'postgresql'],
         candidate: binary('candidate'),
         protocol: release('v0.20.1'),
         candidateSource: { ...source, checkout },
         binaryOptions: {},
-        intermediate: release('v0.20.1'),
-        expectFailure: false,
+        negativeControl: false,
       })
     const { candidateHead, cases } = await build({})
     expect(candidateHead).toBe(31)
@@ -420,7 +416,7 @@ describe('RFC-744 — the release gate keeps the steps with the real older progr
         ['sqlite', 'chain', 'postgresql'].map((variant) => [tag, variant, 31]),
       ),
     )
-    // The newest published release stands between an older source and the candidate, not before itself.
+    // Only a source the candidate no longer upgrades needs another release before it.
     expect(
       cases
         .filter((entry) => entry.chain.length)
@@ -437,15 +433,12 @@ describe('RFC-744 — the release gate keeps the steps with the real older progr
       expect([ref, await heads({ ref })]).toEqual([ref, [31]])
     for (const ref of [former, 'no-such-branch'])
       expect([ref, await heads({ ref })]).toEqual([ref, [null]])
-    expect(await heads({ release: release('v0.20.1') })).toEqual([RELEASED])
 
     // The command line hands over what it was given, and has no second way to the cases.
     const source = readFileSync(resolve(REPOSITORY, 'scripts/release-upgrade/verify.ts'), 'utf8')
     const main = source.slice(source.indexOf('if (import.meta.main)'))
     expect(main.split('buildVerificationCases(')).toHaveLength(2)
-    expect(main).toMatch(
-      /candidateSource: \{\s*release: candidateRelease,\s*ref: values\['candidate-ref'\],?\s*\}/,
-    )
+    expect(main).toMatch(/candidateSource: \{\s*ref: values\['candidate-ref'\],?\s*\}/)
   })
 })
 

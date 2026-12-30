@@ -176,7 +176,7 @@ const legacyScript: TestCase = {
 const skillBootRecovery: TestCase = {
   file: 'packages/backend/tests/rfc359-t7d-postgresql-skill-catalog-boot.test.ts',
   suite: 'RFC-359 T7d —— 技能启动屏障在两个引擎上各跑一遍',
-  name: 'P0-11 非空启动：原 boot 屏障回收崩溃 reservation 和锁，真实同名创建恢复',
+  name: 'P0-11 非空启动：原 boot 屏障收掉中途崩溃的新建和它的锁，真实同名创建恢复',
 }
 const skillBootReverify: TestCase = {
   ...skillBootRecovery,
@@ -394,9 +394,9 @@ export const PHASES: readonly Phase[] = [
       {
         test: skillBootRecovery,
         diagnostics: [
-          /P0-11 recoverOperations must settle the crashed reservation/,
-          /^- \[\]$/m,
-          /^\+\s+"intent",?$/m,
+          /P0-11 recoverOperations must settle the crashed creation/,
+          /^-\s+"failed",?$/m,
+          /^\+\s+"prepared",?$/m,
           /rfc359-t7d-postgresql-skill-catalog-boot\.test\.ts:\d+:\d+/,
         ],
       },

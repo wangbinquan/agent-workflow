@@ -4,6 +4,8 @@
 // their result, deliberate re-restores rotate retention, rollback puts the previous state back, staged restores are
 // applied by the boot step (bound to their generation), and one physical recovery operation is open at a time.
 // Locks design §0 2–5, §0 7 and proposal AC-1, AC-2, AC-5, AC-6, AC-7, AC-8 (legacy adoption).
+// RFC-749: a marker on an installation of the previous format is no longer set aside: this release refuses to upgrade that
+// installation, and the release that staged the restore still has to find it.
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import {
   cpSync,
@@ -33,6 +35,7 @@ import { composeLocalRestoreOperationCommands } from '@/modules/system-operation
 import { acquireLock } from '@/platform/execution/local/daemonLock'
 import { createFilePhysicalOperationsView } from '@/modules/system-operations/infrastructure/local/filePhysicalOperationsView'
 import { RESTORE_INTERRUPTION_MESSAGE } from '@/modules/task-execution/infrastructure/restoreNormalization'
+import { changedFiles, homeState } from '../../../scripts/release-upgrade/lib/home-state'
 import { taskFixture, workflowFixture } from './helpers/model'
 import {
   applyDueRestoreForTest,
@@ -677,18 +680,21 @@ describe('RFC-715 SQLite acceptance and legacy markers', () => {
     expect(pointer(fresh).payload.previous).toBeNull()
     expect(workflows(fresh)).toEqual(['wf-backup'])
 
-    // RFC-715 implementation gate: an epoch-1 installation (database at the root, no epoch-2 pointer) is converted by
-    // the automatic upgrade first. An adopted operation would stay open and refuse that upgrade; the marker is set
-    // aside instead (as before RFC-715, when the upgrade ran first and the marker was quarantined after it).
+    // An epoch-1 installation (database at the root, no epoch-2 pointer): nothing here can apply it, and an adopted
+    // operation would stay open. The marker, its archive and the folder stay as the older release left them.
     const epoch1 = mkdtempSync(join(tmpdir(), 'rfc715-epoch1-'))
     homes.push(epoch1)
     writeFileSync(join(epoch1, 'db.sqlite'), '')
     legacy(epoch1, 1)
+    const staged = homeState(epoch1)
+    expect(Object.keys(staged)).toEqual([
+      '.restore-pending/restore-pending.json',
+      '.restore-pending/staged.tar.gz',
+      'db.sqlite',
+    ])
     expect(await applyDueRestoreForTest({ appHome: epoch1 })).toBe('none')
     expect(existsSync(join(epoch1, 'restore-operations'))).toBeFalse()
-    const set = readdirSync(epoch1).filter((name) => name.startsWith('.restore-pending.failed-'))
-    expect(set).toHaveLength(1)
-    expect(readFileSync(join(epoch1, set[0]!, 'error.txt'), 'utf8')).toContain('epoch-1')
+    expect(changedFiles(staged, homeState(epoch1))).toEqual([])
 
     // The M5 wedge of an older binary (directory without marker) is cleared.
     const wedged = home()

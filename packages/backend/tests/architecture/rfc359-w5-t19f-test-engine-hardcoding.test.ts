@@ -96,8 +96,6 @@ export const TEST_ENGINE_HARDCODING_DEBT: readonly string[] = [
   'helpers/nativeQueryFixture.ts: 1', // real-file-database
   // RFC-398 design §7.2 / §7.4 + RFC-635 B4: real released SQLite files, SQLite baseline sentinel cache rewrite, and the SQLite bridge used to build PG sources; both provider matrix lanes consume this helper.
   'helpers/releaseUpgrade/build.ts: 7', // real-file-database
-  // RFC-398 design §7.5: mutate the frozen SQLite journal alias; a current-schema eachProvider DB cannot represent this release artifact.
-  'helpers/releaseUpgrade/negative.ts: 1', // real-file-database
   // RFC-626 design §7: writes the overlay of a matrix seed into the released SQLite file it was built
   // into (the PostgreSQL lane receives the same seed through the released bridge).
   'helpers/releaseUpgrade/rfc626.ts: 1', // real-file-database
@@ -350,7 +348,6 @@ export const TEST_ENGINE_HARDCODING_DEBT: readonly string[] = [
   // RFC-733: `rfc359-w16-task-lifecycle-write-sequence.test.ts: 1 → 0` — what held it to SQLite was the case of the
   // deleted task-status writer (`db.$client.inTransaction`); the human-gate case that is left runs on both engines.
   'rfc359-w25-task-page-bounded-prefix.test.ts: 1', // cross-provider-oracle
-  'rfc359-w36-skill-operation-state-query.test.ts: 1', // sqlite-only-primitive
   'rfc359-w6-t26-postgresql-plan-audit.test.ts: 1', // provider-composition-root
   'rfc359-w8-logical-source-conformance.test.ts: 1', // real-file-database
   'rfc359-w8-migrator-conformance.test.ts: 1', // real-file-database

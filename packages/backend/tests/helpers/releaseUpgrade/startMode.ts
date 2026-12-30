@@ -1,22 +1,14 @@
-// RFC-398 §7.3 nightly: real start -> db migration auto child, then the SAME
-// strict oracle before any daemon business writes, then A1 on that same daemon.
+// RFC-398 §7.3 nightly: the real start applies the schema history, then the SAME
+// strict checks before any daemon business writes, then A1 on that same daemon.
 import { existsSync, mkdirSync, readFileSync, watch, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { deserialize, serialize } from 'node:v8'
-import { readAutoUpgradeSessions } from '@/modules/system-operations/infrastructure/local/autoUpgradeState'
-import { parseEpochSwitchJournal } from '@/modules/system-operations/domain/epochSwitch/model'
 import type { BuiltRelease } from './build'
-import type { SourceCensus } from './source'
-import { checkEpoch1 } from './oracle'
+import { NATIVE_PREPARED } from './cliCommand'
 import { checkNativeHistory } from './nativeChecks'
 import { startSourceDaemon, type sourceCli } from './daemon'
-import { equal, invariant, type Snapshot } from './data'
+import { equal, invariant } from './data'
 import { epochOperations } from './upgrade'
 
-export interface MatrixStartInput {
-  built: Pick<BuiltRelease, 'home' | 'release' | 'provider' | 'before' | 'seeds' | 'contract'>
-  expected?: { rows: Snapshot }
-}
 interface Event {
   point: string
   pid: number
@@ -67,25 +59,11 @@ async function reached(
   })
 }
 
-export async function startUpgradeAndCheck(built: BuiltRelease, expected?: { rows: Snapshot }) {
+export async function startUpgradeAndCheck(built: BuiltRelease) {
   const hooks = join(built.home, 'matrix-start-hooks')
   mkdirSync(hooks)
-  const point = built.release.epoch1 ? 'completed' : 'matrix-native-prepared'
-  writeFileSync(join(hooks, 'barriers.json'), JSON.stringify([point]))
-  const input: MatrixStartInput = {
-    built: {
-      home: built.home,
-      release: built.release,
-      provider: built.provider,
-      before: built.before,
-      seeds: built.seeds,
-      contract: built.contract,
-    },
-    expected,
-  }
+  writeFileSync(join(hooks, 'barriers.json'), JSON.stringify([NATIVE_PREPARED]))
   built.env.AGENT_WORKFLOW_TEST_EPOCH_UPGRADE = hooks
-  built.env.AW_RELEASE_UPGRADE_START_INPUT = join(built.home, 'matrix-start-input.bin')
-  writeFileSync(built.env.AW_RELEASE_UPGRADE_START_INPUT, serialize(input))
   writeFileSync(
     join(built.home, 'bunfig.toml'),
     `preload = [${JSON.stringify(join(import.meta.dir, 'startPreload.ts'))}]\n`,
@@ -94,72 +72,37 @@ export async function startUpgradeAndCheck(built: BuiltRelease, expected?: { row
   try {
     return await startSourceDaemon(built, {
       cwd: built.home,
+      // Only a program run from its source loads the preload.
       forceSource: true,
       async beforeReady(child) {
         try {
-          const events = await reached(hooks, point, child)
+          const events = await reached(hooks, NATIVE_PREPARED, child)
           invariant(
             !existsSync(join(built.home, '.daemon.info')),
             'strict checks must precede daemon readiness/writes',
           )
-          if (built.release.epoch1) {
-            const delegated = events.filter((e) => e.point === 'delegated')
-            equal(delegated.length, 1, 'start delegates to exactly one production auto child')
-            equal(
-              delegated[0]!.parent,
-              child.process.pid,
-              'auto child belongs to this start process',
-            )
-            invariant(delegated[0]!.pid !== child.process.pid, 'auto upgrade must run in a child')
-            equal(
-              events.find((e) => e.point === point)!.pid,
-              delegated[0]!.pid,
-              'real auto child completed',
-            )
-            const sessions = readAutoUpgradeSessions(built.home)
-            equal(sessions.length, 1, 'start completed one automatic session')
-            equal(sessions[0]!.outcome, 'completed', 'automatic session completed')
-            const journal = parseEpochSwitchJournal(
-              readFileSync(
-                join(
-                  built.home,
-                  'database-migrations',
-                  sessions[0]!.operationId,
-                  'epoch-switch.json',
-                ),
-                'utf8',
-              ),
-            )
-            equal(journal.payload.phase, 'verified', 'start upgrade verified before strict checks')
-            const census = deserialize(
-              readFileSync(join(built.home, 'matrix-source-census.bin')),
-            ) as SourceCensus
-            await checkEpoch1(built, census, await built.snapshotTarget())
-          } else {
-            equal(
-              events.filter((e) => e.point === 'delegated'),
-              [],
-              'native start creates no auto child',
-            )
-            equal(
-              events.find((e) => e.point === point)!.pid,
-              child.process.pid,
-              'native history prepared by real start',
-            )
-            equal(epochOperations(built.home), initial, 'native start creates no conversion')
-            checkNativeHistory(built, await built.snapshotTarget())
-          }
+          equal(
+            events.filter((e) => e.point === 'delegated'),
+            [],
+            'native start creates no auto child',
+          )
+          equal(
+            events.find((e) => e.point === NATIVE_PREPARED)!.pid,
+            child.process.pid,
+            'native history prepared by real start',
+          )
+          equal(epochOperations(built.home), initial, 'native start creates no conversion')
+          checkNativeHistory(built, await built.snapshotTarget())
           console.info(
             `RFC-398 start strict checks passed before daemon writes: ${built.release.tag}/${built.provider}`,
           )
         } finally {
           // Also unblock failures before startSourceDaemon terminates its parent.
-          writeFileSync(join(hooks, `${point}.release`), '')
+          writeFileSync(join(hooks, `${NATIVE_PREPARED}.release`), '')
         }
       },
     })
   } finally {
     delete built.env.AGENT_WORKFLOW_TEST_EPOCH_UPGRADE
-    delete built.env.AW_RELEASE_UPGRADE_START_INPUT
   }
 }

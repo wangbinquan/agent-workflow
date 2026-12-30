@@ -1,3 +1,5 @@
+// RFC-749: a release refuses a backup of the previous format (`rfc749-older-backups.test.ts`). Its conversion, which the
+// cases here follow, takes one only with the floor taken away.
 import { restoreArtifactRegistry } from './helpers/rfc395V3/successor'
 import { expect, test } from 'bun:test'
 import {
@@ -18,7 +20,8 @@ import { resolveConfigurationValue } from '@/platform/configuration/configuratio
 import { openDb } from './helpers/sqliteDatabase'
 import { createBackup } from './helpers/backups'
 import { databasesClosedBy } from './helpers/closedDatabases'
-import { epochOfBackup, localEpochSwitch } from './helpers/epochSwitchProgram'
+import { converterMaterial, epochOfBackup, localEpochSwitch } from './helpers/epochSwitchProgram'
+import { takeUpgradeFloorAway, withoutFloor } from './helpers/upgradeFloor'
 import {
   type BackupManifestV2,
   writeManifest,
@@ -26,7 +29,11 @@ import {
 import { tarGz } from '@/platform/persistence/archive'
 import { openFrozenEpoch1Db, FROZEN_MIGRATIONS } from './migration-freeze'
 import { materializeFrozenEpoch1Sqlite } from './helpers/rfc398FrozenSqliteFixture'
-import { coldRestoreForTest, doorPayloadCheck } from './helpers/restoreOperations'
+import {
+  coldRestoreForTest,
+  doorArchiveAdmission,
+  doorPayloadCheck,
+} from './helpers/restoreOperations'
 import { liveSqlitePath, publishLiveSqlitePointer } from './helpers/restoreLiveHome'
 import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { workflowFixture, readWorkflowFixtures } from './helpers/model'
@@ -73,6 +80,7 @@ test('non-backup archives retain the restore and stage refusal before epoch rout
         appHome: root,
         contract: getLogicalSchemaContract(),
         checkPayload: doorPayloadCheck(),
+        admitArchive: doorArchiveAdmission(),
       }),
     ).rejects.toThrow('stage refused: backup contains no db.sqlite (not a backup tarball?)')
     expect(existsSync(join(root, '.restore-pending'))).toBeFalse()
@@ -112,17 +120,19 @@ test('an aliased epoch-1 SQLite backup is frozen conversion input and cannot ent
   })
   const original = readFileSync(sourcePath)
   try {
-    expect(await epochOfBackup(artifact)).toBe('epoch1')
+    const material = converterMaterial()
+    expect(await epochOfBackup(artifact, { material })).toBe('epoch1')
     const tarball = join(root, 'old.tar.gz')
     await tarGz(artifact, tarball)
-    expect(await epochOfBackup(tarball)).toBe('epoch1')
+    expect(await epochOfBackup(tarball, { material })).toBe('epoch1')
+    // Even with the floor taken away a native restore does not take it.
     await expect(
       coldRestoreForTest(tarball, {
-        schemaHistory: persistenceSchemaBinding.history,
+        schemaHistory: withoutFloor(persistenceSchemaBinding.history),
         appHome,
         noSafetyBackup: true,
       }),
-    ).rejects.toThrow('epoch-1 backup requires offline db migration restore-backup')
+    ).rejects.toMatchObject({ code: 'not-epoch-2-database' })
     // RFC-715: refused at the door — no restore operation, no generation.
     expect(existsSync(join(appHome, 'restore-operations'))).toBeFalse()
     expect(existsSync(join(appHome, 'databases'))).toBeFalse()
@@ -150,10 +160,13 @@ test('an aliased epoch-1 SQLite backup is frozen conversion input and cannot ent
 test('`restore` of an epoch-1 backup prints the plan, with the run files named beside it, and the command that runs it', async () => {
   const root = mkdtempSync(join(tmpdir(), 'rfc395-old-restore-line-'))
   try {
-    const [artifact, appHome, runFiles] = ['artifact', 'home', 'run-files'].map((name) => {
-      mkdirSync(join(root, name))
-      return join(root, name)
-    }) as [string, string, string]
+    const [artifact, appHome, runFiles, hooks] = ['artifact', 'home', 'run-files', 'hooks'].map(
+      (name) => {
+        mkdirSync(join(root, name))
+        return join(root, name)
+      },
+    ) as [string, string, string, string]
+    takeUpgradeFloorAway(hooks)
     writeFileSync(join(appHome, 'config.json'), '{}')
     const sourcePath = join(artifact, 'db.sqlite')
     await materializeFrozenEpoch1Sqlite(sourcePath)
@@ -169,7 +182,15 @@ test('`restore` of an epoch-1 backup prints the plan, with the run files named b
     await tarGz(artifact, tarball)
     const child = Bun.spawn(
       [...resolveBackendCliCommand(), 'restore', tarball, '--content-root', runFiles],
-      { env: { ...process.env, AGENT_WORKFLOW_HOME: appHome }, stdout: 'pipe', stderr: 'pipe' },
+      {
+        env: {
+          ...process.env,
+          AGENT_WORKFLOW_HOME: appHome,
+          AGENT_WORKFLOW_TEST_EPOCH_UPGRADE: hooks,
+        },
+        stdout: 'pipe',
+        stderr: 'pipe',
+      },
     )
     const [exit, printed, said] = await Promise.all([
       child.exited,
@@ -427,6 +448,7 @@ for (const skipIntegrityCheck of [false, true])
           contract: getLogicalSchemaContract(),
           skipIntegrityCheck,
           checkPayload: doorPayloadCheck({ skipIntegrityCheck }),
+          admitArchive: doorArchiveAdmission(),
         }),
       ).rejects.toBeInstanceOf(RestoreIntegrityError)
       await expect(
@@ -567,7 +589,9 @@ test('a database file without a known contract is judged by its own history', as
     const closed = await databasesClosedBy(async () => {
       expect(await epochOfBackup(current)).toBe('epoch2')
     })
-    expect(closed).toEqual([join(current, 'db.sqlite')])
+    // Opened twice: whether this release takes it at all (RFC-749), then which epoch it is from.
+    const file = join(current, 'db.sqlite')
+    expect(closed).toEqual([file, file])
     await expect(epochOfBackup(backupOf('another-epoch', 3))).rejects.toThrow(
       'restore-artifact-contract-unsupported',
     )

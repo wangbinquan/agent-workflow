@@ -7,11 +7,11 @@ import { createHostedPluginArtifactOwners } from './pluginArtifacts'
 import { createHostedResourcePackagePluginRetention } from './pluginRetention'
 import { createDatabaseSkillArtifactOwners } from './skillArtifacts'
 import {
+  committedResourcePackageArtifacts,
+  convertedSkillStage,
   decodeResourcePackageArtifacts,
-  decodeResourcePackageReceipt,
-  assertResourcePackageArtifactReceipt,
-} from '../resourcePackageApplyArtifactRecovery'
-import { isCurrentResourcePackageArtifact } from '../resourcePackageArtifactCodec'
+  isCurrentResourcePackageArtifact,
+} from '../resourcePackageArtifactCodec'
 import type { ResourcePackageApplyArtifactRecoveryPort } from '../../application/resourcePackageMaintenance'
 
 export function composeCrewStationResourceArtifacts(
@@ -28,11 +28,7 @@ export function composeCrewStationResourceArtifacts(
   const plugins = createHostedPluginArtifactOwners({ db: input.db, generations })
   const resourcePackageRecovery: ResourcePackageApplyArtifactRecoveryPort = {
     async rollForward(journal) {
-      const receipt = decodeResourcePackageReceipt(journal)
-      for (const artifact of decodeResourcePackageArtifacts(journal.preparedArtifactsJson)) {
-        if (!isCurrentResourcePackageArtifact(artifact))
-          throw new Error('hosted-resource-package-legacy-artifact-requires-migration')
-        assertResourcePackageArtifactReceipt(receipt, artifact)
+      for (const artifact of committedResourcePackageArtifacts(journal)) {
         if (artifact.kind === 'plugin-install') {
           plugins.recovery.assertReference(artifact)
           await plugins.recovery.verifyCurrent(artifact.pluginId, true)
@@ -43,9 +39,10 @@ export function composeCrewStationResourceArtifacts(
       for (const artifact of [
         ...decodeResourcePackageArtifacts(journal.preparedArtifactsJson),
       ].reverse()) {
-        if (!isCurrentResourcePackageArtifact(artifact))
-          throw new Error('hosted-resource-package-legacy-artifact-requires-migration')
-        if (artifact.kind === 'plugin-install') {
+        if (!isCurrentResourcePackageArtifact(artifact)) {
+          const stage = convertedSkillStage(artifact)
+          if (stage !== null) await skills.recovery.discard(stage)
+        } else if (artifact.kind === 'plugin-install') {
           plugins.recovery.assertReference(artifact)
           await generations.discard(artifact.generationDirectory)
         } else await skills.recovery.discardArtifact(artifact)

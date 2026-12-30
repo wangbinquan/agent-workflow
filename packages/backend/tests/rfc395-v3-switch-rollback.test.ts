@@ -237,6 +237,8 @@ test('completion checkpoint closes rollback before the first retained source mov
 })
 
 // Sampling trial on real data, 2026-10-24: after a successful rollback the status view still offered rollback, verify and complete.
+// RFC-749: nor does it name the command that plans a new switch: on a release with a floor that command only refuses, and the
+// next step comes from there (`rfc749-installation-judgement.test.ts`).
 test('a rolled-back or discarded operation states where the installation stands instead of offering switch steps', async () => {
   const f = await plannedFixture()
   try {
@@ -247,14 +249,11 @@ test('a rolled-back or discarded operation states where the installation stands 
     expect(rolledBack.rollback).toEqual({ allowed: false, reason: 'already-rolled-back' })
     expect(rolledBack.guidance).toEqual([
       'Rolled back: epoch 1 is active again and its daemon can be started. The target generation and migration metadata are kept.',
-      'To switch again, start a new operation: db migration plan',
     ])
     const discarded = await f.app.discard({ operationId: f.operationId, confirm: true })
     expect(discarded.status).toBe('abandoned')
     expect(discarded.rollback).toEqual({ allowed: false, reason: 'operation-abandoned' })
-    expect(discarded.guidance).toEqual([
-      'Discarded: nothing was switched. To switch, start a new operation: db migration plan',
-    ])
+    expect(discarded.guidance).toEqual(['Discarded: nothing was switched.'])
   } finally {
     f.close()
   }

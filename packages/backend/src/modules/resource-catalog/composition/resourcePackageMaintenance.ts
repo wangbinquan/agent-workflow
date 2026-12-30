@@ -7,8 +7,6 @@ import {
 } from '../application/resourcePackageMaintenance'
 import { createResourcePackageApplyArtifactRecovery } from '../infrastructure/resourcePackageApplyArtifactRecovery'
 import { createResourcePackageApplyJournalPort } from '../infrastructure/resourcePackageApplyJournal'
-import { createResourcePackageOperationArtifactRecovery } from '../infrastructure/resourcePackageOperationRecovery'
-import { createVersionedResourcePackageArtifactRecovery } from '../infrastructure/resourcePackageArtifactRecovery'
 import { createResourcePackageRecoveryScene } from '../infrastructure/resourcePackageRecovery'
 import type { AtomicApplyRecoveryScene } from '@/platform/contracts/atomicApply'
 import type { ResourcePackageRecoveryEffectsFactory } from '../application/package/recoveryContentEffects'
@@ -30,36 +28,24 @@ function maintenanceLog(log: Logger): ResourcePackageApplyMaintenanceLog {
 }
 
 /**
- * RFC-525 — the local versioned artifact recovery the maintenance composition used to build when the caller gave none;
- * a selected recovery-content effects factory stands in for the local file effects, as before.
+ * RFC-525 — the local artifact recovery the maintenance composition used to build when the caller gave none; a selected
+ * recovery-content effects factory stands in for the local file effects, as before.
  */
 export function composeLocalResourcePackageArtifactRecovery(input: {
   readonly db: PersistenceDb
   readonly appHome: string
   readonly pluginsDir: string
   readonly recoveryEffectsFactory?: ResourcePackageRecoveryEffectsFactory
-  readonly log?: Logger
 }): ResourcePackageApplyArtifactRecoveryPort {
-  const log = input.log ?? createLogger('resourcePackageMaintenance')
-  const effectsFactory = selectedResourcePackageRecoveryEffects(
-    input.recoveryEffectsFactory,
-    input.appHome,
-  )
-  return createVersionedResourcePackageArtifactRecovery(
-    createResourcePackageApplyArtifactRecovery({
-      db: input.db,
-      appHome: input.appHome,
-      pluginsDir: input.pluginsDir,
-      effectsFactory,
-    }),
-    createResourcePackageOperationArtifactRecovery({
-      db: input.db,
-      appHome: input.appHome,
-      pluginsDir: input.pluginsDir,
-      effectsFactory,
-      log: maintenanceLog(log),
-    }),
-  )
+  return createResourcePackageApplyArtifactRecovery({
+    db: input.db,
+    appHome: input.appHome,
+    pluginsDir: input.pluginsDir,
+    effectsFactory: selectedResourcePackageRecoveryEffects(
+      input.recoveryEffectsFactory,
+      input.appHome,
+    ),
+  })
 }
 
 export function composeResourcePackageApplyMaintenance(input: {

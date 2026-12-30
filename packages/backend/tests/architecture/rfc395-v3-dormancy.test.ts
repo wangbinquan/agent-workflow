@@ -16,8 +16,9 @@ import { BACKEND_PREFIX } from './rfc294Gates'
 // (run 40298205725) and 3.9 s on the macOS nightly; allow 20 s per test.
 const TEST_TIMEOUT_MS = 20_000
 
+// RFC-749: `selectedPointer` only reads the file that names the database in use.
 const runtimeRecovery = new Set(
-  ['fileJournal', 'pointerReplacement', 'sourceRetention', 'bootAdmission'].map(
+  ['fileJournal', 'pointerReplacement', 'sourceRetention', 'bootAdmission', 'selectedPointer'].map(
     (name) => BACKEND_PREFIX + `modules/system-operations/infrastructure/epochSwitch/${name}.ts`,
   ),
 )

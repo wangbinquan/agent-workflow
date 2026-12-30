@@ -1,5 +1,6 @@
 import { startMaintenanceTicker } from '@/platform/background/maintenanceTicker'
 // RFC-398 §2.1/2.3/2.4B,F/2.5: policy tables include negative controls.
+// RFC-749: an installation this release does not take is refused before any of it; the other cases state that theirs is taken.
 import { expect, test } from 'bun:test'
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -22,6 +23,7 @@ import { createAutoUpgradeRecords } from '@/modules/system-operations/infrastruc
 import { createFileEpochSwitchJournal } from '@/modules/system-operations/infrastructure/epochSwitch/fileJournal'
 import { createLocalEpochArtifacts } from '@/modules/system-operations/infrastructure/epochSwitch/fileJournal'
 import { createLocalEpochQuiesce } from '@/modules/system-operations/infrastructure/local/epochSwitchQuiesce'
+import { INSTALLED_POINTER } from './helpers/installedPointer'
 import { makeSwitchFixture, plannedFixture } from './helpers/rfc395V3SwitchFixture'
 import { epochMigrationCommand } from '@/cli/epochMigration'
 import { ConfigSchema, DEFAULT_CONFIG } from '@agent-workflow/shared'
@@ -115,6 +117,8 @@ for (const phase of ['accepting-writes', 'copying'] as const)
             return { ...status, phase: 'finalized' }
           },
         },
+        installationRefusal: async () => null,
+        converts: true,
       })
       expect(statusReads).toBe(1)
       expect(result.exitCode).toBe(phase === 'accepting-writes' ? 0 : 3)
@@ -131,6 +135,126 @@ for (const phase of ['accepting-writes', 'copying'] as const)
         expect(await port.list()).toEqual([])
         expect(await f.deps.journal.list()).toEqual([])
       }
+    } finally {
+      f.close()
+    }
+  })
+
+// RFC-749: with the automatic upgrade off a home of the previous format used to end as "nothing to do", and `--retry` used to
+// begin a new session after a failed one. Neither may hide the refusal.
+for (const [name, enabled, retry] of [
+  ['a first start', true, false],
+  ['the automatic upgrade off', false, false],
+  ['--retry after a failed verification', true, true],
+] as const)
+  test(`an installation this release does not take: ${name} is refused, and nothing is recorded or planned`, async () => {
+    const f = makeSwitchFixture()
+    try {
+      const port = createAutoUpgradeRecords(f.root)
+      const asked: string[] = []
+      const noted = (what: string) => async (): Promise<never> => {
+        asked.push(what)
+        throw new Error(`${what} was not expected to be asked`)
+      }
+      const result = await autoUpgrade(
+        {
+          epoch: { ...f.deps, installation: noted('installation') },
+          application: { ...f.app, plan: noted('plan'), run: noted('run') },
+          records: port,
+          enabled,
+          standalone: true,
+          lock: {
+            acquire: async () => void asked.push('lock'),
+            bind: noted('bind'),
+            assertHeld: async () => {},
+            release: async () => void asked.push('release'),
+          },
+          legacy: { status: noted('status'), finalize: noted('finalize') },
+          installationRefusal: async () => {
+            asked.push('refusal')
+            return 'go through the other version'
+          },
+          // The converter is there, and still the refusal comes first.
+          converts: true,
+        },
+        { retry },
+      )
+      expect(result).toEqual({
+        mode: 'auto',
+        outcome: 'refused',
+        exitCode: 3,
+        operationId: null,
+        guidance: ['go through the other version'],
+        code: 'source-version-unsupported',
+      })
+      expect(asked).toEqual(['lock', 'refusal', 'release'])
+      expect(await port.list()).toEqual([])
+      expect(await f.deps.journal.list()).toEqual([])
+    } finally {
+      f.close()
+    }
+  })
+
+// RFC-749: the records are another release's, and its check cannot pass on a database a later one has brought up to date. A
+// release that converts nothing took the session up all the same, saw the check fail and undid the switch.
+for (const [name, given, reason] of [
+  ['an upgrade that never ended', { left: ['intent', 'approved'] }, 'epoch2'],
+  [
+    'an upgrade whose check failed, with --retry',
+    { left: ['intent', 'verify-failed', 'rolled-back', 'failed'], retry: true },
+    'epoch2',
+  ],
+  ['the automatic upgrade off', { left: ['intent', 'approved'], enabled: false }, 'manual-mode'],
+  ['a new installation', { left: [], pointer: null }, 'fresh'],
+] as const)
+  test(`a release that converts nothing: ${name} is nothing to do, and nobody takes it up`, async () => {
+    const f = makeSwitchFixture()
+    try {
+      const port = createAutoUpgradeRecords(f.root)
+      for (const [index, kind] of given.left.entries())
+        await port.append(f.operationId, kind, index === 0 ? { sessionSequence: 1 } : {})
+      const before = await port.list()
+      const never = async (): Promise<never> => {
+        throw new Error('nothing was expected to be asked')
+      }
+      const result = await autoUpgrade(
+        {
+          epoch: {
+            ...f.deps,
+            async installation() {
+              const observed = await f.deps.installation()
+              const pointer =
+                'pointer' in given
+                  ? given.pointer
+                  : { payload: INSTALLED_POINTER, digest: `sha256:${'c'.repeat(64)}` }
+              return { ...observed, facts: { ...observed.facts, pointer } }
+            },
+          },
+          application: { ...f.app, status: never, plan: never, run: never, verify: never },
+          records: port,
+          enabled: !('enabled' in given),
+          standalone: true,
+          lock: {
+            acquire: async () => {},
+            bind: never,
+            assertHeld: async () => {},
+            release: async () => {},
+          },
+          legacy: { status: never, finalize: never },
+          installationRefusal: async () => null,
+          converts: false,
+        },
+        { retry: 'retry' in given },
+      )
+      expect(result).toEqual({
+        mode: 'auto',
+        outcome: 'noop',
+        exitCode: 0,
+        operationId: null,
+        guidance: [reason],
+      })
+      expect(await port.list()).toEqual(before)
+      expect(await f.deps.journal.list()).toEqual([])
     } finally {
       f.close()
     }
@@ -492,6 +616,8 @@ test('a frozen run reuses the persisted plan, approves its digest once, refuses 
           throw new Error('no legacy operation')
         },
       },
+      installationRefusal: async () => null,
+      converts: true,
       application: {
         ...f.app,
         async plan(input) {
@@ -601,6 +727,8 @@ test('a persisted source change resumes through new-run without re-preparing the
           throw new Error('no legacy operation')
         },
       },
+      installationRefusal: async () => null,
+      converts: true,
       provisioning: {
         async prepare() {
           prepares++

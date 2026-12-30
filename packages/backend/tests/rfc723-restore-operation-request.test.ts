@@ -8,6 +8,8 @@
 //   · a journal without it (written before RFC-723, or an adopted pre-RFC-715 marker) keeps its bytes and its digest;
 //   · `restore status` gains one line and `GET /api/restore/pending` one optional field; every other line and field is
 //     byte-identical to HEAD's (pinned literals).
+// RFC-749: taking hold of an operation no longer says that its copy has begun; that is an event of its own now. The pinned
+// records are from before, so the fixtures take hold of an operation as the programs of that time did.
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { hostname, tmpdir } from 'node:os'
@@ -17,6 +19,7 @@ import type { DatabaseConfig } from '@agent-workflow/shared'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { openDb } from './helpers/sqliteDatabase'
 import { writeGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
+import { digestSchemaContract } from '@/platform/persistence/schemaContract'
 import { restoreOperationCommand } from '@/cli/restore'
 import {
   AuthorityClaimRegistry,
@@ -138,13 +141,15 @@ function accepted(
   })
 }
 
+function claimedByAnOlderProgram(operation: RestoreOperation, now: number): RestoreOperation {
+  const { payload } = reviseRestoreOperation(operation, { kind: 'claim', owner: OWNER }, now)
+  const written = { ...payload, times: { ...payload.times, stagingStartedAt: now } }
+  return { payload: written, digest: digestSchemaContract(written) }
+}
+
 function fixtures(request?: OperationRequestContext) {
   const f1 = accepted('staged', 'sqlite', request)
-  let f2 = reviseRestoreOperation(
-    accepted('cold', 'sqlite', request),
-    { kind: 'claim', owner: OWNER },
-    1_700_000_000_100,
-  )
+  let f2 = claimedByAnOlderProgram(accepted('cold', 'sqlite', request), 1_700_000_000_100)
   f2 = reviseRestoreOperation(f2, { kind: 'staged', staged: STAGED }, 1_700_000_000_101)
   f2 = reviseRestoreOperation(f2, { kind: 'step', step: 'generation-activated' }, 1_700_000_000_150)
   f2 = reviseRestoreOperation(
@@ -155,11 +160,7 @@ function fixtures(request?: OperationRequestContext) {
     },
     1_700_000_000_160,
   )
-  let f5 = reviseRestoreOperation(
-    accepted('cold', 'postgresql', request),
-    { kind: 'claim', owner: OWNER },
-    1_700_000_000_400,
-  )
+  let f5 = claimedByAnOlderProgram(accepted('cold', 'postgresql', request), 1_700_000_000_400)
   f5 = reviseRestoreOperation(f5, { kind: 'staged', staged: STAGED }, 1_700_000_000_401)
   f5 = reviseRestoreOperation(f5, { kind: 'step', step: 'pointer-written' }, 1_700_000_000_402)
   f5 = reviseRestoreOperation(f5, { kind: 'replaced' }, 1_700_000_000_403)

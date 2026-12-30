@@ -1,5 +1,4 @@
-// Fixture inputs shared by in-process L1 and the real start/auto CLI processes.
-// No conversion or acceptance implementation is replaced.
+// Fixture inputs of the converter's own tests. No conversion or acceptance implementation is replaced.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { EpochSwitchDependencies } from '@/modules/system-operations/application/epochSwitch/session'

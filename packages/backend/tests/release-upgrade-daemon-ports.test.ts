@@ -254,7 +254,7 @@ describe('what a failed case says about its daemon', () => {
       chain: [],
       binaryOptions: { allowTagBuild: false, cacheDir: join(root, 'cache') },
       stubPath: join(root, 'stub'),
-      expectFailure: false,
+      refuses: false,
     })
     expect(result.status).toBe('failed')
     const path = /see (\S+release-upgrade-daemon\.log)/.exec(result.reason!)?.[1]
@@ -300,8 +300,13 @@ describe('daemon logs of failed cases as an artifact', () => {
     }
     const passed = home('aw-release-upgrade-home-passed', { 'release-upgrade-daemon.log': 'no' })
     const expected = home('aw-release-upgrade-home-expected', {
-      'release-upgrade-negative-control.log': 'no',
+      'release-upgrade-candidate.log': 'no',
     })
+    // RFC-749: this case unpacked its home from the backup of another one.
+    const unpacked = home('aw-release-upgrade-home-unpacked', {
+      'release-upgrade-daemon.log': 'no',
+    })
+    const madeIn = home('aw-release-upgrade-home-backed-up', { 'release-upgrade-daemon.log': 'no' })
     const failed = home('aw-release-upgrade-home-failed', {
       'release-upgrade-daemon.log': 'old daemon',
       'release-upgrade-candidate.log': `${'x'.repeat(2 * 1024 * 1024)}the end`,
@@ -319,6 +324,7 @@ describe('daemon logs of failed cases as an artifact', () => {
         results: [
           { status: 'passed', home: passed },
           { status: 'expected-failure', home: expected },
+          { status: 'passed', home: unpacked, madeIn },
           { status: 'failed', home: failed },
           { status: 'failed' },
           { status: 'skipped' },

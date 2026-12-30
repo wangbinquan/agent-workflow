@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
 // Copies the daemon logs of the failed cases of one verify.ts run into a folder for upload. A case that
 // fails while its old home is made has no home in the summary, so a home counts as failed unless a case
-// that ended well claims it; a run that was cut off leaves its open homes unclaimed too.
+// that ended well claims it; a run that was cut off leaves its open homes unclaimed too. A case that
+// unpacks a backup has two homes.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
@@ -12,13 +13,16 @@ export const MAX_LOG_BYTES = 1024 * 1024
 export const MAX_LOGS = 40
 
 interface Summary {
-  results: { status: string; home?: string }[]
+  results: { status: string; home?: string; madeIn?: string }[]
 }
 
 /** The end of every daemon log of a failed case, at most `MAX_LOGS` of them; returns what it wrote. */
 export function collectFailedLogs(homesRoot: string, summary: Summary, out: string): string[] {
   const endedWell = new Set(
-    summary.results.flatMap((r) => (r.status !== 'failed' && r.home ? [basename(r.home)] : [])),
+    summary.results
+      .filter((r) => r.status !== 'failed')
+      .flatMap((r) => [r.home, r.madeIn])
+      .flatMap((home) => (home ? [basename(home)] : [])),
   )
   const logs = readdirSync(homesRoot, { withFileTypes: true })
     .filter((e) => e.isDirectory() && e.name.startsWith(SCENARIO_HOME_PREFIX))

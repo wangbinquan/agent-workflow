@@ -135,9 +135,7 @@ export async function resolveLogicalDatabaseRestoreSourceContract(input: {
       schemaHistory: input.schemaHistory,
     })
     if (!history.versions.some((version) => version.contract.digest === input.sourceSchemaDigest))
-      corrupt(
-        'restore contract is not in the live epoch-2 history; epoch-1 artifacts require db migration restore-backup',
-      )
+      corrupt('restore contract is not in the live epoch-2 history')
     assertExact(
       history.head.contract,
       input.targetContract,

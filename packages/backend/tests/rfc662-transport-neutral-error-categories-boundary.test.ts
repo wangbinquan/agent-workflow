@@ -492,7 +492,12 @@ describe('AC-3: every DomainError keeps its HEAD status per code (oracle frozen 
       // graph-repair-nothing-to-repair, graph-repair-verification-outdated, graph-case-expired and graph-case-terminal
       // (409 × 1 each): what a request to repair a failed candidate, or a request to a finished task, is answered; 1131 → 1138.
       // The same request adds graph-design-not-found (404 3 → 4) and graph-request-invalid (422 2 → 3).
-      expect(Object.keys(frozen.codes).length).toBe(1138)
+      // RFC-749: the recovery of the skill operations a release before RFC-401 left behind is gone, and its codes with it:
+      // skill-operation-inactive, skill-operation-identity-mismatch, skill-operation-payload-invalid,
+      // skill-migration-operation-authority-invalid and skill-migration-path-unreadable; 1138 → 1133. An installation or a
+      // backup from before the floor: + source-version-unsupported (422 × 1); 1133 → 1134. The plan and the restore refuse a
+      // PostgreSQL target in one place (postgresql-restore-target-not-empty 409 2 → 1).
+      expect(Object.keys(frozen.codes).length).toBe(1134)
       // RFC-737: the codes behind a name, `structural-diff-refs-failed` (500) among them, which RFC-735 took for gone when
       // its one written-out site left.
       expect(Object.keys(frozen.handedCodes).length).toBe(46)

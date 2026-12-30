@@ -1,7 +1,23 @@
 // RFC-398: these checks are also run by the workflows before real binary verification.
+//
+// RFC-749: upgrading is supported from v0.20.0 on. Of the older releases the newest one runs, to
+// prove that its home is refused and unchanged and that the way through v0.20.1 works. What only a
+// direct upgrade of an older home needed is gone: the presence grant and the gitignore commit as
+// accepted differences, the statements of a refused database creation, the shards of `l1-start`,
+// the binaries kept in a draft release.
 import { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parse } from 'yaml'
@@ -12,21 +28,27 @@ import {
   assertRecorded,
   applyDocumentedConversions,
   assertProjectionEqual,
+  buildVerificationCases,
   candidateSchemaVersion,
   checkoutSchemaVersion,
   directOpenApplies,
   directOpenLabel,
   halfwayStop,
   halfwayVersion,
-  NEGATIVE_SIGNATURES,
+  hasFailed,
+  intermediatesFor,
+  judgeNegativeControl,
+  plannedVariants,
   postgresqlReopenApplies,
   postgresqlReopenLabel,
   readSqliteSchemaVersion,
   recordCheck,
+  REFUSAL,
   reopensUpgradedDatabase,
   requiredReopenAssertions,
   resolveCandidateRef,
   selectReleases,
+  verifyRefusal,
 } from '../../scripts/release-upgrade/verify'
 import type { VerificationResult } from '../../scripts/release-upgrade/verify'
 import { spawnSync } from 'node:child_process'
@@ -35,28 +57,37 @@ import { captureProjections, runNewTask } from '../../scripts/release-upgrade/li
 import type { ReleaseClient, SeedRound } from '../../scripts/release-upgrade/lib/client'
 import type { GitFixtureServer } from '../../scripts/release-upgrade/lib/git-server'
 import type { Json, ReleaseEntry, Row } from '../../scripts/release-upgrade/lib/model'
-import { DaemonStartError } from '../../scripts/release-upgrade/lib/daemon'
+import { DaemonStartError, startOldDaemon } from '../../scripts/release-upgrade/lib/daemon'
+import type { DaemonOptions } from '../../scripts/release-upgrade/lib/daemon'
+import {
+  backupBelowFloor,
+  UPGRADE_FLOOR,
+} from '../../packages/backend/src/modules/system-operations/domain/epochSwitch/upgradeFloor'
 import {
   explainLockfileRefusal,
   isPreWindowsOutfileStat,
   lockfileDrift,
   tagSourceArchive,
 } from '../../scripts/release-upgrade/lib/binaries'
+import { changedFiles, homeState } from '../../scripts/release-upgrade/lib/home-state'
 import {
-  printedDatabaseStatements,
   recordedSchemaVersion,
   schemaHistoryStopSql,
 } from '../../scripts/release-upgrade/lib/postgresql'
-import { FIXTURES, REPO_ROOT, readRegistry } from '../../scripts/release-upgrade/lib/io'
+import { FIXTURES, REPO_ROOT, readRegistry, sha256 } from '../../scripts/release-upgrade/lib/io'
+import {
+  belowFloor,
+  buildsToRun,
+  nativePlatform,
+  releasesToRun,
+} from '../../scripts/release-upgrade/lib/model'
 import { candidatePreMigrationCopy } from '../../scripts/release-upgrade/verify'
 import {
   l1StartFiles,
   l1StartChildEnv,
   nightlyMatrix,
-  parseL1ShardSpec,
   previousPublishedRelease,
   requireSeedCoverage,
-  selectL1StartShardFiles,
 } from './release-upgrade'
 import type { BuildCoverage, CoverageLedger } from '../../scripts/release-upgrade/lib/seed-model'
 import {
@@ -64,28 +95,324 @@ import {
   readApprovedExemptions,
 } from '../../scripts/release-upgrade/lib/seed-ledger'
 
-test('negative controls require a seeded home, a real candidate exit, and the specific signature', () => {
-  for (const signature of Object.values(NEGATIVE_SIGNATURES)) {
-    const failure = (
-      started = true,
-      code: number | null = 1,
-      output: string = signature,
-      timedOut = false,
-    ) =>
-      new DaemonStartError('fixture failure', started, code, output, '/tmp/candidate.log', timedOut)
-    expect(() => assertExpectedStartupFailure(failure(), true, signature)).not.toThrow()
-    for (const invalid of [
-      new Error('asset download failed'),
-      failure(false),
-      failure(true, null),
-      failure(true, 0),
-      failure(true, 1, 'different failure'),
-      failure(true, 1, signature, true),
-    ])
-      expect(() => assertExpectedStartupFailure(invalid, true, signature)).toThrow()
-    expect(() => assertExpectedStartupFailure(failure(), false, signature)).toThrow()
+test('a refusal counts only with a seeded home, a real exit of the candidate and the sentence itself', () => {
+  const failure = (
+    started = true,
+    code: number | null = 1,
+    output: string = REFUSAL,
+    timedOut = false,
+  ) =>
+    new DaemonStartError('fixture failure', started, code, output, '/tmp/candidate.log', timedOut)
+  expect(() => assertExpectedStartupFailure(failure(), true, REFUSAL)).not.toThrow()
+  for (const invalid of [
+    // A candidate that came up after all leaves no error behind.
+    undefined,
+    new Error('asset download failed'),
+    failure(false),
+    failure(true, null),
+    failure(true, 0),
+    failure(true, 1, 'different failure'),
+    failure(true, 1, REFUSAL, true),
+  ])
+    expect(() => assertExpectedStartupFailure(invalid, true, REFUSAL)).toThrow()
+  expect(() => assertExpectedStartupFailure(failure(), false, REFUSAL)).toThrow()
+})
+
+test('the negative control needs an ordinary case that ends with the refusal, not one that passes or fails otherwise', () => {
+  const result = (changes: Partial<VerificationResult>): VerificationResult => ({
+    tag: 'v0.19.2',
+    variant: 'sqlite',
+    status: 'failed',
+    reason: `candidate exited 1: ${REFUSAL}`,
+    oldHomeSeeded: true,
+    candidateStarted: true,
+    assertions: [],
+    durationMs: 1,
+    ...changes,
+  })
+  expect(judgeNegativeControl(result({}))).toMatchObject({
+    status: 'expected-failure',
+    signature: REFUSAL,
+  })
+  expect(judgeNegativeControl(result({ status: 'skipped' })).status).toBe('skipped')
+  for (const wrong of [
+    result({ status: 'passed', reason: undefined }),
+    result({ reason: 'candidate exited 1: port in use' }),
+    result({ oldHomeSeeded: false }),
+    result({ candidateStarted: false }),
+  ]) {
+    const judged = judgeNegativeControl(wrong)
+    expect(judged.status).toBe('failed')
+    expect(judged.reason).toContain('did not end with the refusal')
   }
 })
+
+// Nothing else tells the workflow that a case failed: `publish` waits for the job, the job for this exit code.
+test('a failed case and a run that broke off end the verifier with 1, and the release workflow takes that as it is', () => {
+  const results = (...all: VerificationResult['status'][]) => ({
+    results: all.map((status) => ({ status })),
+  })
+  expect(hasFailed(results('passed', 'skipped', 'expected-failure'))).toBe(false)
+  expect(hasFailed(results('passed', 'failed', 'passed'))).toBe(true)
+  expect(hasFailed({ ...results('passed'), fatal: 'Supply --candidate' })).toBe(true)
+
+  const folder = mkdtempSync(join(tmpdir(), 'aw-upgrade-exit-'))
+  try {
+    const summary = join(folder, 'summary.json')
+    const run = spawnSync(
+      process.execPath,
+      ['scripts/release-upgrade/verify.ts', '--summary', summary],
+      { cwd: REPO_ROOT, encoding: 'utf8' },
+    )
+    expect(JSON.parse(readFileSync(summary, 'utf8'))).toMatchObject({
+      fatal: 'Supply --candidate',
+    })
+    expect(run.status).toBe(1)
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+  }
+
+  const { jobs } = parse(
+    readFileSync(new URL('../workflows/release.yml', import.meta.url), 'utf8'),
+  ) as { jobs: Record<string, { steps: { run?: string }[] }> }
+  const gate = jobs['upgrade-gate']!
+  const verifies = gate.steps.find((step) => step.run?.includes('verify.ts --candidate'))!
+  for (const part of [gate, verifies]) expect(part).not.toHaveProperty('continue-on-error')
+  expect(verifies.run).toStartWith('set -euo pipefail\n')
+  // The verifier is the last command of its step, and nothing on its line answers in its place.
+  const last = verifies
+    .run!.replaceAll(/\\\n\s*/g, '')
+    .trimEnd()
+    .split('\n')
+    .at(-1)!
+  expect(last).toStartWith('bun scripts/release-upgrade/verify.ts ')
+  expect(last).not.toMatch(/[|&;]/)
+})
+
+test('an older release is tried as it is and through the release the refusal names, a newer one directly', () => {
+  const older = { tag: 'v0.19.2' }
+  const newer = { tag: 'v0.20.0' }
+  expect(plannedVariants(older, { nightly: false, linux: true })).toEqual(['sqlite', 'chain'])
+  expect(plannedVariants(older, { nightly: false, linux: false })).toEqual(['sqlite', 'chain'])
+  expect(plannedVariants(older, { nightly: true, linux: true })).toEqual([
+    'sqlite',
+    'postgresql',
+    'chain',
+    'postgresql-chain',
+    'old-backup',
+  ])
+  for (const nightly of [true, false]) {
+    expect(plannedVariants(newer, { nightly, linux: true })).toEqual([
+      'sqlite',
+      'sqlite-no-sidecar',
+      'postgresql',
+      'postgresql-restricted-role',
+      'chain',
+    ])
+    // Neither the macOS nor the Windows runner has a PostgreSQL server.
+    expect(plannedVariants(newer, { nightly, linux: false })).toEqual([
+      'sqlite',
+      'sqlite-no-sidecar',
+    ])
+  }
+})
+
+test('an older home keeps going through v0.20.1 when later releases exist; a newer one goes through the latest', () => {
+  const registry = readRegistry()
+  const through = registry.releases.find((release) => release.tag === 'v0.20.1')!
+  const later = { ...through, tag: 'v0.99.0' }
+  const grown = { ...registry, releases: [...registry.releases, later] }
+  const via = (tag: string, variant: Parameters<typeof intermediatesFor>[2], chainTag?: string) =>
+    intermediatesFor(
+      grown,
+      grown.releases.find((release) => release.tag === tag)!,
+      variant,
+      chainTag,
+    ).map((release) => release.tag)
+  for (const variant of ['chain', 'postgresql-chain', 'old-backup'] as const)
+    expect(via('v0.19.2', variant)).toEqual(['v0.20.1'])
+  expect(via('v0.20.0', 'chain')).toEqual(['v0.99.0'])
+  expect(via('v0.19.2', 'chain', 'v0.20.0')).toEqual(['v0.20.0'])
+  // Nothing lies between the latest release and the candidate, and a direct case has nobody between.
+  expect(via('v0.99.0', 'chain')).toEqual([])
+  expect(via('v0.19.2', 'sqlite')).toEqual([])
+  expect(() => via('v0.19.2', 'chain', 'v0.20.99')).toThrow('Unregistered intermediate release')
+})
+
+test('the homes the candidate has to refuse are the older ones that nothing serves before it; the negative control expects none', async () => {
+  const registry = readRegistry()
+  const refused = async (negativeControl: boolean) => {
+    const { cases } = await buildVerificationCases({
+      registry,
+      releases: selectReleases(registry, 'gate'),
+      variants: (release) => plannedVariants(release, { nightly: true, linux: true }),
+      candidate: {
+        path: '/fixture/candidate',
+        tag: 'candidate',
+        commit: 'local',
+        platform: 'linux-x86_64',
+        kind: 'local-candidate',
+        evidenceLevel: 3,
+        sha256: 'fixture',
+        verification: 'candidate-sha256',
+      },
+      protocol: registry.releases.at(-1)!,
+      candidateSource: {},
+      binaryOptions: {},
+      negativeControl,
+    })
+    expect(cases.length).toBeGreaterThan(5)
+    return cases
+      .filter((entry) => entry.refuses)
+      .map(({ release, variant }) => [release.tag, variant])
+  }
+  expect(await refused(false)).toEqual([
+    ['v0.19.2', 'sqlite'],
+    ['v0.19.2', 'postgresql'],
+  ])
+  expect(await refused(true)).toEqual([])
+})
+
+test('a refused home counts as changed when a single file is new, gone or different', () => {
+  const home = mkdtempSync(join(tmpdir(), 'aw-home-state-'))
+  try {
+    mkdirSync(join(home, 'skills', 'one'), { recursive: true })
+    mkdirSync(join(home, 'logs'))
+    writeFileSync(join(home, 'db.sqlite'), 'pages')
+    writeFileSync(join(home, 'db.sqlite-wal'), 'frames')
+    writeFileSync(join(home, 'config.json'), '{}')
+    writeFileSync(join(home, 'skills', 'one', 'SKILL.md'), 'text')
+    const before = homeState(home)
+    expect(Object.keys(before)).toEqual([
+      'config.json',
+      'db.sqlite',
+      'db.sqlite-wal',
+      'skills/one/SKILL.md',
+    ])
+
+    // What a refusing program may write, and the notes of these tools.
+    for (const name of [
+      join('logs', 'daemon.log'),
+      '.daemon.lock',
+      '.daemon.info',
+      '.daemon.control',
+      'db.sqlite-shm',
+      'release-upgrade-scenario.json',
+    ])
+      writeFileSync(join(home, name), 'written')
+    expect(changedFiles(before, homeState(home))).toEqual([])
+
+    writeFileSync(join(home, 'db.sqlite-wal'), 'more frames')
+    unlinkSync(join(home, 'skills', 'one', 'SKILL.md'))
+    symlinkSync('elsewhere', join(home, 'skills', 'one', 'SKILL.md'))
+    unlinkSync(join(home, 'config.json'))
+    writeFileSync(join(home, 'secret.key'), 'key')
+    expect(changedFiles(before, homeState(home))).toEqual([
+      'config.json',
+      'db.sqlite-wal',
+      'secret.key',
+      'skills/one/SKILL.md',
+    ])
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
+// The gate alone shows with released programs that a refused home keeps every byte. Here a small script plays the candidate,
+// says each sentence, and once does the one thing more that the case has to notice.
+test('a refusal passes when every command refuses and the home is as it was, and on no other terms', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'aw-upgrade-refusal-'))
+  const release = readRegistry().releases.find((entry) => entry.tag === 'v0.19.2')!
+  // No script ever starts the runtime, but the driver looks for it, and compiles its adapter when there is none.
+  const shim = join(
+    folder,
+    'cache/runtime-shim',
+    nativePlatform(),
+    sha256(readFileSync(join(REPO_ROOT, 'scripts/release-upgrade/lib/runtime-shim.ts'))),
+  )
+  mkdirSync(shim, { recursive: true })
+  writeFileSync(join(shim, 'opencode'), '')
+  writeFileSync(join(folder, 'stub'), '')
+
+  const refuse = async (name: string, command = '', does = '') => {
+    const home = join(folder, name)
+    mkdirSync(home)
+    writeFileSync(join(home, 'db.sqlite'), 'pages')
+    const path = join(folder, `${name}.ts`)
+    writeFileSync(
+      path,
+      `#!${process.execPath}
+import { writeFileSync } from 'node:fs'
+const command = process.argv.slice(2).join(' ')
+if (command.startsWith(${JSON.stringify(command)})) {
+  ${does}
+}
+console.error(command === 'restore own-backup.tar.gz --yes'
+  ? ${JSON.stringify(backupBelowFloor(UPGRADE_FLOOR, 'old-sqlite'))}
+  : ${JSON.stringify(REFUSAL)})
+process.exit(1)
+`,
+    )
+    chmodSync(path, 0o755)
+    const driver: DaemonOptions = {
+      home,
+      release,
+      binary: {
+        path,
+        tag: 'candidate',
+        commit: release.commit,
+        platform: nativePlatform(),
+        kind: 'local-candidate',
+        evidenceLevel: 1,
+        sha256: sha256(readFileSync(path)),
+        verification: 'candidate-sha256',
+      },
+      stubPath: join(folder, 'stub'),
+      cacheDir: join(folder, 'cache'),
+    }
+    const result: VerificationResult = {
+      tag: release.tag,
+      variant: 'sqlite',
+      status: 'failed',
+      oldHomeSeeded: true,
+      candidateStarted: true,
+      assertions: [],
+      durationMs: 0,
+    }
+    await verifyRefusal(result, {
+      release,
+      driver,
+      fixture: undefined,
+      ownBackup: 'own-backup.tar.gz',
+      start: (logName) => startOldDaemon({ ...driver, logName }),
+    })
+    return result
+  }
+
+  try {
+    expect(await refuse('as-it-should')).toMatchObject({
+      status: 'passed',
+      assertions: [
+        'start-refused',
+        'migrate-refused',
+        'doctor-refused',
+        'user-list-refused',
+        'db-migration-auto-refused',
+        'own-backup-refused',
+        'home-and-database-unchanged',
+      ],
+    })
+    for (const [name, command, does, reason] of [
+      ['writes-at-start', 'start', `writeFileSync('db.sqlite', 'others')`, 'changed: db.sqlite'],
+      ['writes-at-restore', 'restore', `writeFileSync('new.json', '{}')`, 'changed: new.json'],
+      ['says-nothing', 'doctor', `process.exit(1)`, '`doctor` did not refuse'],
+      ['goes-on', 'user list', `process.exit(0)`, '`user list` did not refuse: it succeeded'],
+    ] as const)
+      await expect(refuse(name, command, does)).rejects.toThrow(reason)
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+  }
+}, 60_000)
 
 test('projections preserve source fields, values and populations while accepting additional candidate fields', () => {
   const before = [
@@ -168,66 +495,6 @@ test('an older workflow definition is compared after the published format migrat
   expect(() =>
     assertProjectionEqual(applyDocumentedConversions(before, changed, []).collections, changed),
   ).toThrow()
-})
-
-test('the 0188 presence grant is accepted only for pre-0188 sources and only as that key', () => {
-  const before = { users: [{ id: 'u1', role: 'user', additionalPermissions: [] }] }
-  const after = {
-    users: [{ id: 'u1', role: 'user', additionalPermissions: ['users:presence'] }],
-  }
-  const documented = applyDocumentedConversions(before, after, [], { presenceBackfill: true })
-  expect(documented.proofs).toEqual(['users-presence-grant-0188:u1'])
-  expect(() => assertProjectionEqual(documented.collections, after)).not.toThrow()
-  // A source that already ran 0188 must not gain it, and no other key is ever accepted.
-  expect(() =>
-    assertProjectionEqual(applyDocumentedConversions(before, after, []).collections, after),
-  ).toThrow()
-  const other = { users: [{ id: 'u1', role: 'user', additionalPermissions: ['tasks:write'] }] }
-  expect(() =>
-    assertProjectionEqual(
-      applyDocumentedConversions(before, other, [], { presenceBackfill: true }).collections,
-      other,
-    ),
-  ).toThrow()
-})
-
-test('the 0173 gitignore commit retirement is accepted only for pre-0173 sources', () => {
-  const before = { tasks: [{ id: 't1', repos: [{ repoUrl: 'u', gitignoreCommit: null }] }] }
-  const after = { tasks: [{ id: 't1', repos: [{ repoUrl: 'u', workspaceProfileVersion: null }] }] }
-  const documented = applyDocumentedConversions(before, after, [], {
-    gitignoreCommitRetired: true,
-  })
-  expect(documented.proofs).toEqual(['task-repo-gitignore-commit-retired-0173:t1:0'])
-  expect(() => assertProjectionEqual(documented.collections, after)).not.toThrow()
-  expect(() =>
-    assertProjectionEqual(applyDocumentedConversions(before, after, []).collections, after),
-  ).toThrow('gitignoreCommit: source field is missing')
-})
-
-test('restricted-role refusal must contain both original executable DBA statements', () => {
-  const target = 'CREATE DATABASE "aw_upgrade_test_epoch2" TEMPLATE template0 OWNER "fixture";'
-  const scratch =
-    'CREATE DATABASE "aw_upgrade_test_epoch2_scratch" TEMPLATE template0 OWNER "fixture";'
-  expect(
-    printedDatabaseStatements(JSON.stringify({ error: { statements: [target, scratch] } })),
-  ).toEqual([target, scratch])
-  expect(
-    printedDatabaseStatements(`${target}\n${scratch}\n${JSON.stringify([target, scratch])}`),
-  ).toEqual([target, scratch])
-  const conclusion = JSON.stringify({
-    mode: 'auto',
-    outcome: 'refused',
-    exitCode: 3,
-    guidance: [
-      `postgresql-create-database-denied: ${JSON.stringify({ statements: [target, scratch] })}`,
-      'Prepare the reported empty databases, then run agent-workflow migrate again.',
-    ],
-  })
-  expect(printedDatabaseStatements(`Startup log\n${conclusion}\nRefused startup`)).toEqual([
-    target,
-    scratch,
-  ])
-  expect(() => printedDatabaseStatements(target)).toThrow()
 })
 
 test('published predecessor lookup excludes draft, withdrawn tags and the candidate itself', () => {
@@ -349,33 +616,86 @@ test('the committed ledger equals a real rebuild of the latest registered releas
   }
 }, 120_000)
 
-test('nightly matrix covers exactly the L2 registry shards, both desktop gates and every L1 build/provider through start', () => {
+test('the nightly matrix runs every release that has something to prove on Linux and the gate on the other systems', () => {
   const registry = readRegistry()
   const matrix = nightlyMatrix(registry, false).include
-  expect(matrix.filter((job) => job.os === 'ubuntu-latest').map((job) => job.shard)).toEqual(
-    registry.nightlyShards.map((shard) => shard.id),
-  )
+  const linux = matrix.filter((job) => job.os === 'ubuntu-latest')
+  expect(linux.map((job) => job.shard)).toEqual(registry.nightlyShards.map((shard) => shard.id))
   for (const shard of registry.nightlyShards)
     expect(selectReleases(registry, 'nightly', undefined, shard.id).map((r) => r.tag)).toEqual(
       shard.tags,
     )
-  expect(matrix.filter((job) => job.os !== 'ubuntu-latest').map((job) => job.selection)).toEqual([
-    'gate',
-    'gate',
+  // What an older release has to show differs from a newer one; a job must not name it for both.
+  expect(new Set(matrix.map((job) => job.variants))).toEqual(new Set(['']))
+  expect(linux.every((job) => job.needsPg)).toBe(true)
+  const others = matrix.filter((job) => job.os !== 'ubuntu-latest')
+  expect(others.map(({ os, selection, needsPg }) => ({ os, selection, needsPg }))).toEqual([
+    { os: 'macos-latest', selection: 'gate', needsPg: false },
+    { os: 'windows-latest', selection: 'gate', needsPg: false },
   ])
-  expect(nightlyMatrix(registry, true).include).toHaveLength(3)
   expect(() => selectReleases(registry, 'nightly', undefined, 'absent')).toThrow()
+  // A release that no job runs, and one that two jobs run.
+  const [first, ...rest] = registry.nightlyShards
+  expect(() => nightlyMatrix({ ...registry, nightlyShards: rest }, false)).toThrow('exactly once')
+  expect(() =>
+    nightlyMatrix({ ...registry, nightlyShards: [first!, ...registry.nightlyShards] }, false),
+  ).toThrow('exactly once')
+})
+
+test('the negative control runs the refused gate release on every system and nothing else', () => {
+  expect(nightlyMatrix(readRegistry(), true).include).toEqual([
+    {
+      os: 'ubuntu-latest',
+      id: 'linux-negative-control',
+      selection: 'gate',
+      shard: '',
+      tags: 'v0.19.2',
+      variants: 'sqlite,sqlite-no-sidecar,postgresql',
+      needsPg: true,
+    },
+    ...['macos-latest', 'windows-latest'].map((os) => ({
+      os,
+      id: os,
+      selection: 'gate',
+      shard: '',
+      tags: 'v0.19.2',
+      variants: 'sqlite,sqlite-no-sidecar',
+      needsPg: false,
+    })),
+  ])
+})
+
+test('the L1 nightly starts every build from the floor on with both providers, in one job', () => {
+  const registry = readRegistry()
   const files = l1StartFiles(registry)
-  expect(new Set(files).size).toBe(files.length)
-  expect(files.filter((f) => f.endsWith('-sqlite.test.ts'))).toHaveLength(registry.l1Builds.length)
-  expect(files.filter((f) => f.endsWith('-postgresql.test.ts'))).toHaveLength(
-    registry.l1Builds.filter((b) => {
-      const r = registry.releases.find((r) => r.tag === b.representative)!
-      return r.epoch2 || r.epoch1?.postgresql
-    }).length,
+  const comingUp = buildsToRun(registry).filter((build) =>
+    build.tags.some((tag) => !belowFloor({ tag })),
   )
-  expect(() => l1StartFiles({ ...registry, l1Builds: registry.l1Builds.slice(1) })).toThrow(
-    'every registered build/provider',
+  expect(comingUp.length).toBeGreaterThan(0)
+  expect(new Set(files).size).toBe(files.length)
+  for (const provider of ['sqlite', 'postgresql'])
+    expect(files.filter((file) => file.endsWith(`-${provider}.test.ts`))).toHaveLength(
+      comingUp.length,
+    )
+  // A new release whose build has no file yet, and a file whose build nobody runs any more.
+  const newest = releasesToRun(registry.releases).at(-1)!
+  expect(() =>
+    l1StartFiles({
+      ...registry,
+      releases: [...registry.releases, { ...newest, tag: 'v0.99.0' }],
+      l1Builds: [
+        ...registry.l1Builds,
+        {
+          buildKey: 'unwritten',
+          representative: 'v0.99.0',
+          tags: ['v0.99.0'],
+          providers: ['sqlite', 'postgresql'],
+        },
+      ],
+    }),
+  ).toThrow('every build that runs')
+  expect(() => l1StartFiles({ ...registry, l1Builds: registry.l1Builds.slice(0, -1) })).toThrow(
+    'every build that runs',
   )
   const workflow = parse(
     readFileSync(new URL('../workflows/release-upgrade-nightly.yml', import.meta.url), 'utf8'),
@@ -384,7 +704,7 @@ test('nightly matrix covers exactly the L2 registry shards, both desktop gates a
   expect(job.needs).toBe('plan')
   expect(job['runs-on']).toBe('ubuntu-latest')
   expect(job.if).toBeUndefined()
-  expect(job.strategy?.matrix).toEqual({ shard: [1, 2, 3, 4], shards: [4] })
+  expect(job.strategy).toBeUndefined()
   const steps = job.steps as {
     uses?: string
     run?: string
@@ -406,13 +726,9 @@ test('nightly matrix covers exactly the L2 registry shards, both desktop gates a
       typeof s.run === 'string' &&
       s.run.includes('bash .github/scripts/ci-postgresql-service.sh start awtest'),
   )
-  const run = steps.findIndex(
-    (s) =>
-      s.run ===
-      'bun .github/scripts/release-upgrade.ts l1-start --shard ${{ matrix.shard }}/${{ matrix.shards }}',
-  )
+  const run = steps.findIndex((s) => s.run === 'bun .github/scripts/release-upgrade.ts l1-start')
   const upload = steps.find((s) => s.uses?.startsWith('actions/upload-artifact@'))
-  expect(upload?.with?.name).toBe('release-upgrade-l1-start-shard-${{ matrix.shard }}')
+  expect(upload?.with?.name).toBe('release-upgrade-l1-start')
   const stop = steps.findIndex(
     (s) => s.run === 'bash .github/scripts/ci-postgresql-service.sh stop',
   )
@@ -445,25 +761,6 @@ test('L1 start children run both providers in start mode even when the caller na
     AW_RELEASE_UPGRADE_MODE: 'start',
     AW_TEST_POSTGRESQL_URL: 'postgresql://ci/awtest',
   })
-})
-
-test('L1 start --shard partitions all build/provider files disjointly with balanced PG/SQLite distribution', () => {
-  expect(parseL1ShardSpec(undefined)).toEqual({ shard: 1, shards: 1 })
-  expect(parseL1ShardSpec('2/4')).toEqual({ shard: 2, shards: 4 })
-  for (const bad of ['0/4', '5/4', '1/0', 'abc', '1/']) {
-    expect(() => parseL1ShardSpec(bad)).toThrow()
-  }
-  const files = l1StartFiles(readRegistry())
-  const slices = [1, 2, 3, 4].map((shard) => selectL1StartShardFiles(files, shard, 4))
-  const combined = slices.flat()
-  expect(combined).toHaveLength(files.length)
-  expect(new Set(combined).size).toBe(files.length)
-  expect([...combined].sort()).toEqual([...files].sort())
-  const pgCounts = slices.map(
-    (slice) => slice.filter((f) => f.endsWith('-postgresql.test.ts')).length,
-  )
-  expect(Math.max(...pgCounts) - Math.min(...pgCounts)).toBeLessThanOrEqual(1)
-  expect(selectL1StartShardFiles(files, 1, 1)).toHaveLength(files.length)
 })
 
 test('release re-runs have no public asset mutation before all upgrade gates pass', () => {
@@ -658,22 +955,19 @@ test('a Windows tag build tolerates only the pre-Windows outfile stat', () => {
   expect(binaries).toContain("await command([compiled, 'version'], {")
 })
 
-// User decision 2026-11-01: only the nightly verify job may read the draft release holding the
-// retained v0.19.3 assets (GitHub lists drafts only to write-capable tokens); it never publishes.
-test('nightly verify can read the retained draft assets and publishes nothing', () => {
+// No job of the nightly needs more than to read the repository, and none of them publishes.
+test('the nightly reads the repository and publishes nothing', () => {
   const nightly = parse(
     readFileSync(new URL('../workflows/release-upgrade-nightly.yml', import.meta.url), 'utf8'),
   )
   expect(nightly.permissions).toEqual({ contents: 'read', actions: 'read' })
-  expect(nightly.jobs.verify.permissions).toEqual({ contents: 'write', actions: 'read' })
   // 2026-12-03 nightly 47073868276 cancelled a passing `Verify windows-latest` at 30m 13s; keep
   // nightly verify aligned with release.yml's 60-minute ceiling (`dfabe146d`).
   expect(nightly.jobs.verify['timeout-minutes']).toBeGreaterThanOrEqual(60)
   for (const [name, job] of Object.entries(
     nightly.jobs as Record<string, { permissions?: unknown }>,
   ))
-    if (name !== 'verify')
-      expect({ name, permissions: job.permissions }).toEqual({ name, permissions: undefined })
+    expect({ name, permissions: job.permissions }).toEqual({ name, permissions: undefined })
   const steps = JSON.stringify(nightly.jobs.verify.steps)
   for (const mutation of [
     'gh release upload',
@@ -856,7 +1150,7 @@ test('RFC-744: only the plain PostgreSQL variant of releases from v0.20.0 on reo
       VARIANTS.filter((variant) => postgresqlReopenApplies(variant, release(tag))),
       tag,
     ).toEqual(['postgresql'])
-  // v0.19.3 is epoch 2 and was withdrawn; the others are epoch 1 and are converted.
+  // The candidate does not upgrade older ones any more (RFC-749), v0.19.3 with its numbered schema included.
   expect(release('v0.19.3').epoch2).not.toBeNull()
   for (const tag of ['v0.18.18', 'v0.19.2', 'v0.19.3'])
     expect(
@@ -868,8 +1162,8 @@ test('RFC-744: only the plain PostgreSQL variant of releases from v0.20.0 on reo
       .filter((entry) => Bun.semver.order(entry.tag.slice(1), '0.20.0') >= 0)
       .map((entry) => entry.tag),
   )
-  // The gate always holds one such release: the newest registered one.
-  expect(selectReleases(registry, 'gate').filter(reopensUpgradedDatabase).length).toBe(1)
+  // The gate always holds two such releases: the oldest one the candidate upgrades, and the newest registered one.
+  expect(selectReleases(registry, 'gate').filter(reopensUpgradedDatabase).length).toBe(2)
 })
 
 test('RFC-744: the recorded assertions name both schema versions, or that there was only one', () => {
@@ -883,12 +1177,8 @@ test('RFC-744: the recorded assertions name both schema versions, or that there 
     })
 })
 
-test('RFC-744: the candidate schema version comes from its registration or from its own checkout, never from another commit', () => {
+test('RFC-744: the candidate schema version comes from its own checkout, never from another commit', () => {
   const checkout = { commit: 'a'.repeat(40), version: 31 }
-  const release = readRegistry().releases.find((entry) => entry.tag === 'v0.20.1')!
-  expect(release.epoch2!.version).toBe(20)
-  // --candidate-release: the registered version, whatever is checked out.
-  expect(candidateSchemaVersion({ release, checkout })).toBe(20)
   // --candidate-ref naming this checkout (the daily nightly), and none at all (the release gate).
   expect(candidateSchemaVersion({ ref: checkout.commit, checkout })).toBe(31)
   expect(candidateSchemaVersion({ checkout })).toBe(31)
@@ -1154,36 +1444,38 @@ function answeringClient(
   } as unknown as ReleaseClient
 }
 
+/** What a home answers that holds nothing but these tasks, all done. */
+const homeWithTasks = (...tasks: Row[]): Record<string, Json> => ({
+  '/api/auth/me': {},
+  '/api/users': [],
+  '/api/agents': [],
+  '/api/workflows': [],
+  '/api/skills': [],
+  '/api/mcps': [],
+  '/api/scheduled-tasks': [],
+  '/api/workgroups': [],
+  '/api/memories?include=body': [],
+  '/api/reviews': [],
+  '/api/clarify': [],
+  ...Object.fromEntries(
+    tasks.flatMap((task): [string, Json][] => [
+      [`/api/tasks/${String(task.id)}`, { ...task, status: 'done' }],
+      [`/api/tasks/${String(task.id)}/node-runs`, { runs: [] }],
+    ]),
+  ),
+})
+const seededTasks = (tasks: Record<string, string>): SeedRound[] => [
+  { round: 'round-0', resources: {}, tasks, unavailable: [] },
+]
+
 test('RFC-744: answered reviews and questions are missing data unless the caller says they were answered', async () => {
   const release = readRegistry().releases.find((entry) => entry.tag === 'v0.20.1')!
-  const answers = (tasks: string[]): Record<string, Json> => ({
-    '/api/auth/me': {},
-    '/api/users': [],
-    '/api/agents': [],
-    '/api/workflows': [],
-    '/api/skills': [],
-    '/api/mcps': [],
-    '/api/scheduled-tasks': [],
-    '/api/workgroups': [],
-    '/api/memories?include=body': [],
-    '/api/reviews': [],
-    '/api/clarify': [],
-    ...Object.fromEntries(
-      tasks.flatMap((id): [string, Json][] => [
-        [`/api/tasks/${id}`, { id, status: 'done' }],
-        [`/api/tasks/${id}/node-runs`, { runs: [] }],
-      ]),
-    ),
-  })
-  const seed = (tasks: Record<string, string>): SeedRound[] => [
-    { round: 'round-0', resources: {}, tasks, unavailable: [] },
-  ]
   for (const [state, message] of [
     ['awaiting_review', 'Missing pending review projections'],
     ['awaiting_human', 'Missing pending question projections'],
   ] as const) {
-    const client = answeringClient(release, answers(['t1']))
-    const seeds = seed({ [state]: 't1' })
+    const client = answeringClient(release, homeWithTasks({ id: 't1' }))
+    const seeds = seededTasks({ [state]: 't1' })
     await expect(captureProjections(client, seeds)).rejects.toThrow(message)
     await expect(
       captureProjections(client, seeds, release, { requirePending: true }),
@@ -1196,6 +1488,24 @@ test('RFC-744: answered reviews and questions are missing data unless the caller
       captureProjections(client, lost, release, { requirePending: false }),
     ).rejects.toThrow('Missing seeded agents')
   }
+})
+
+test('RFC-749: a home rebuilt from a backup is compared without the folder that its rows still name', async () => {
+  const release = readRegistry().releases.find((entry) => entry.tag === 'v0.20.1')!
+  const seen = async (home: string, options?: Parameters<typeof captureProjections>[3]) => {
+    const task = { id: 't1', repoPath: `${home}/repos/business` }
+    const client = answeringClient(release, homeWithTasks(task))
+    const { collections } = await captureProjections(
+      client,
+      seededTasks({ done: 't1' }),
+      release,
+      options,
+    )
+    return collections.tasks
+  }
+  const inPlace = await seen('/fixture-home')
+  expect(await seen('/backed-up-home', { otherHomes: ['/backed-up-home'] })).toEqual(inPlace)
+  expect(await seen('/backed-up-home')).not.toEqual(inPlace)
 })
 
 test('RFC-744: each step names the task it creates', async () => {
@@ -1231,10 +1541,12 @@ test('RFC-745: only the plain SQLite variant of releases from v0.20.0 on is open
   for (const tag of ['v0.20.0', 'v0.20.1']) expect(variantsOf(tag), tag).toEqual(['sqlite'])
   // Epoch-1 sources are converted; v0.19.3 is epoch 2 and was withdrawn.
   for (const tag of ['v0.18.18', 'v0.19.2', 'v0.19.3']) expect(variantsOf(tag), tag).toEqual([])
-  // The release gate takes the step for exactly one source, on every system.
+  // The release gate takes the step for two sources, on every system: the floor and the newest release.
   expect(
-    selectReleases(registry, 'gate').filter((release) => directOpenApplies('sqlite', release)),
-  ).toHaveLength(1)
+    selectReleases(registry, 'gate')
+      .filter((release) => directOpenApplies('sqlite', release))
+      .map((release) => release.tag),
+  ).toEqual(['v0.20.0', registry.releases.at(-1)!.tag])
 })
 
 test('RFC-745: the direct-open assertion names both schema versions, or that there was only one', () => {

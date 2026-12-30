@@ -25,7 +25,6 @@ import type {
 } from '../../application/skills/contentReader'
 import type { SkillCreationContentStore } from '../../application/skills/creationContentStore'
 import type { SkillDeletionContentStore } from '../../application/skills/deletionContentStore'
-import type { SkillIdentityInspector } from '../../application/skills/identityInspector'
 import type {
   SkillLifecycleContentStore,
   SkillSnapshotInspector,
@@ -345,18 +344,6 @@ export function createDatabaseSkillContent(input: {
         versionRef,
       }
     },
-    matchesVersionReference: (plan, reference) => reference === plan.versionRef,
-    async rollback(plan) {
-      await tx(async (handle) => {
-        if (!(await fileExists(handle, plan.skillId, LIVE_TREE, MAIN))) {
-          throw new Error(
-            `version-write ${plan.operationId} rollback cannot prove a canonical live tree`,
-          )
-        }
-        await deleteTree(handle, plan.skillId, stagingTree(plan.publicationId))
-        await deleteTree(handle, plan.skillId, versionTree(plan.version))
-      })
-    },
     async rollForward(plan, contentHash) {
       await tx(async (handle) => {
         const candidate = await readTree(handle, plan.skillId, versionTree(plan.version))
@@ -373,42 +360,6 @@ export function createDatabaseSkillContent(input: {
       })
     },
   } satisfies SkillVersionRecoveryContentStore)
-
-  const identityInspector = Object.freeze({
-    async assertPublishedReserve(reserve) {
-      const live = await readTree(db, reserve.skillId, LIVE_TREE)
-      const first = await readTree(db, reserve.skillId, versionTree(1))
-      if (!live.some((file) => file.path === MAIN) || !first.some((file) => file.path === MAIN)) {
-        throw new ValidationError(
-          'skill-migration-operation-authority-invalid',
-          `reserve operation ${reserve.operationId} has no complete published v1 tree`,
-        )
-      }
-      if (
-        hashSkillTree(first) !== reserve.contentHash ||
-        hashSkillTree(live) !== reserve.contentHash
-      ) {
-        throw new ValidationError(
-          'skill-migration-operation-authority-invalid',
-          `reserve operation ${reserve.operationId} published v1 does not match DB authority`,
-        )
-      }
-    },
-    async assertCommittedDelete(deletion) {
-      if (deletion.backupReference !== trashRef(deletion.skillId, deletion.operationId)) {
-        throw new ValidationError(
-          'skill-migration-operation-authority-invalid',
-          `delete operation ${deletion.operationId} trash path does not match its identity`,
-        )
-      }
-      if ((await liveTreeNames(db, deletion.skillId)).length > 0) {
-        throw new ValidationError(
-          'skill-migration-operation-authority-invalid',
-          `delete operation ${deletion.operationId} has a committed row deletion but live root remains`,
-        )
-      }
-    },
-  } satisfies SkillIdentityInspector)
 
   const versionPresence = Object.freeze({
     exists: (reference) => treeExists(db, reference.id, versionTree(reference.contentVersion)),
@@ -441,7 +392,6 @@ export function createDatabaseSkillContent(input: {
     versionPresence,
     snapshotInspector,
     versionRecovery,
-    identityInspector,
     packageContent,
     treeContent: createDatabaseSkillTreeContent({ db, now }),
   })

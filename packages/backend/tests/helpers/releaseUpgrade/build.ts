@@ -1235,8 +1235,6 @@ export async function buildExpectedCurrent(
 ): Promise<{ path: string; rows: Snapshot }> {
   invariant(built.release.epoch1, 'expected epoch-1 source')
   const path = join(built.home, 'expected-current.sqlite')
-  // RFC-696 T2b: copy `built.sourcePath` synchronously before any `await` so concurrent
-  // `missingAliasProof` never races with SQLite copy.
   if (built.provider === 'sqlite') copyFileSync(built.sourcePath, path)
   const history = await loadFrozenEpoch1History({ includePostgresql: false })
   // Preserves exact `new Database(` literal count (7) for rfc359-w5-t19f while supporting

@@ -75,7 +75,7 @@ const POSTGRESQL_GATE_SCHEMA_RESET_PAIR_SET: ReadonlySet<string> = new Set(
 
 /**
  * RFC-705 T1e: Gate work units at or above 20s are prioritized ahead of non-root P0 mutation
- * tasks on concurrency >= 4 runners so heavy suites (`release-upgrade-matrix-56`, `tasks.test.ts`,
+ * tasks on concurrency >= 4 runners so heavy suites (`release-upgrade-matrix-57`, `tasks.test.ts`,
  * `rfc099`) never get starved behind the 14 P0 mutations.
  */
 export const HEAVY_GATE_UNIT_PRIORITY_THRESHOLD_MS = 20_000
@@ -524,7 +524,7 @@ export async function runPostgresqlGate(options: RunPostgresqlGateOptions): Prom
     // RFC-632 / RFC-705 T1e: unified priority queue + dynamic `freeSlots` borrow/return pool.
     // 1. Both P0 `current-before` baselines still launch immediately at t=0 so the 14-mutation
     //    DAG unlocks with zero delay.
-    // 2. On `concurrency >= 4`, heavy gate units (`weight >= 20_000ms`: `release-upgrade-matrix-56`,
+    // 2. On `concurrency >= 4`, heavy gate units (`weight >= 20_000ms`: `release-upgrade-matrix-57`,
     //    `tasks.test.ts`, `rfc099`) preempt non-root P0 tasks so no 45–75s suite is starved at
     //    the tail end behind short P0 mutations.
     const runWorker = async (workerIndex: number) => {

@@ -2064,7 +2064,7 @@
       "404": 1
     },
     "postgresql-restore-target-not-empty": {
-      "409": 2
+      "409": 1
     },
     "probe-not-found": {
       "404": 1
@@ -2568,12 +2568,6 @@
     "skill-md-protected": {
       "409": 1
     },
-    "skill-migration-operation-authority-invalid": {
-      "422": 10
-    },
-    "skill-migration-path-unreadable": {
-      "422": 1
-    },
     "skill-name-in-use": {
       "409": 1
     },
@@ -2583,17 +2577,8 @@
     "skill-operation-busy": {
       "409": 4
     },
-    "skill-operation-identity-mismatch": {
-      "422": 1
-    },
-    "skill-operation-inactive": {
-      "422": 1
-    },
     "skill-operation-path-invalid": {
       "422": 4
-    },
-    "skill-operation-payload-invalid": {
-      "422": 1
     },
     "skill-quarantined": {
       "409": 1
@@ -2624,6 +2609,9 @@
     },
     "source-termination-capability-invalid": {
       "409": 1
+    },
+    "source-version-unsupported": {
+      "422": 1
     },
     "start-task-path-retired": {
       "422": 6

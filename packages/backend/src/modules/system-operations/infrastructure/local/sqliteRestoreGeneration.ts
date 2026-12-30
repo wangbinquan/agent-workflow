@@ -68,6 +68,7 @@ import type { RestoreOperation, RestoreReplaceStep } from '../../domain/restoreO
 import type { BackupArchiveMembers } from '../../application/ports/backupArchiveMembers'
 import { createRecoveryEventRows } from '../recoveryEventRows'
 import { flushEpochFile, syncEpochDirectory } from '../epochSwitch/fileJournal'
+import { admitUnpackedBackup } from './olderBackup'
 import { readRestoreBinding, RestoreVerificationError } from './restoreBinding'
 import {
   clearRestoreVerifyProgress,
@@ -167,6 +168,8 @@ export function createSqliteRestoreGeneration(input: {
 
   /** The checks every restore path shares; returns the facts the stage records. */
   const inspect = async (extracted: string, options: RestoreOperation['payload']['options']) => {
+    // Again: another release may have accepted this operation.
+    await admitUnpackedBackup(extracted, input)
     const manifest = readManifest(extracted)
     const incomingDb = join(extracted, 'db.sqlite')
     if (!existsSync(incomingDb)) throw new Error('restore refused: backup contains no db.sqlite')
@@ -218,6 +221,7 @@ export function createSqliteRestoreGeneration(input: {
         skipIntegrityCheck: options.skipIntegrityCheck,
         schemaHistory: input.schemaHistory,
         refusal,
+        admitArchive: (extracted) => admitUnpackedBackup(extracted, input),
         checkPayload: (extracted, incomingDb) =>
           checkSkillsPayload(extracted, incomingDb, options, refusal),
       })
@@ -234,7 +238,7 @@ export function createSqliteRestoreGeneration(input: {
       return { direction: plan.direction }
     },
 
-    async stage({ operation, artifactPath, workDirectory }) {
+    async stage({ operation, artifactPath, workDirectory }, writing) {
       const p = operation.payload
       const { extract, staged } = paths(workDirectory)
       rmSync(extract, { recursive: true, force: true })
@@ -242,6 +246,7 @@ export function createSqliteRestoreGeneration(input: {
       await extractTarGz(artifactPath, extract)
       const facts = await inspect(extract, p.options)
       await input.checkpoint('restore-stage-checked')
+      writing()
 
       // Pre-restore safety backups (unchanged policy): a raw copy of the live database and the config / skills.
       let safetyBackupPath: string | null = null

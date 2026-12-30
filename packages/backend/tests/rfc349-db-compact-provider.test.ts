@@ -3,6 +3,8 @@ import { persistenceHead } from '@/bootstrap/persistenceHead'
 // RFC-349 T6 — `db compact` must dispatch by the verified live provider.
 // A retained pre-cutover db.sqlite is recovery material after PostgreSQL
 // activation; the CLI must not open, validate or rewrite it as live state.
+// RFC-749: whether this release takes the installation is asked first, which may have to look into a PostgreSQL database, so the
+// command answers later than it did.
 
 import { afterEach, describe, expect, test } from 'bun:test'
 import {
@@ -20,6 +22,7 @@ import { compactDatabase } from '@/bootstrap/databaseCompaction'
 import { dbCompactCommand } from '@/cli/dbCompact'
 import { applyConfigPatch, loadConfig } from '@/platform/configuration/fileConfiguration'
 import { digestDatabaseArtifact } from '@/platform/persistence/generationStore'
+import { digestSchemaContract } from '@/platform/persistence/schema/canonical'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import {
   currentSqlitePath,
@@ -39,12 +42,12 @@ afterEach(() => {
 })
 
 describe('RFC-349 db compact provider dispatch', () => {
-  test('reports a missing SQLite database without materializing default config', () => {
+  test('reports a missing SQLite database without materializing default config', async () => {
     const appHome = mkdtempSync(join(tmpdir(), 'rfc349-db-compact-no-database-'))
     roots.push(appHome)
     scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
 
-    expect(dbCompactCommand(compactDatabase)).toEqual({
+    expect(await dbCompactCommand(compactDatabase)).toEqual({
       status: 'no-db',
       output: `no database at ${join(appHome, 'db.sqlite')}\n`,
     })
@@ -89,7 +92,7 @@ describe('RFC-349 db compact provider dispatch', () => {
     expect(live).not.toBe(join(appHome, 'db.sqlite'))
     rmSync(live)
 
-    expect(dbCompactCommand(compactDatabase)).toEqual({
+    expect(await dbCompactCommand(compactDatabase)).toEqual({
       status: 'no-db',
       output: `no database at ${live}\n`,
     })
@@ -110,14 +113,14 @@ describe('RFC-349 db compact provider dispatch', () => {
       sqliteOptions: {},
     })
     await installed.runtime.close()
-    expect(dbCompactCommand(compactDatabase).status).toBe('ok')
+    expect((await dbCompactCommand(compactDatabase)).status).toBe('ok')
     writeFileSync(join(appHome, 'config.json'), '{ broken')
-    expect(() => dbCompactCommand(compactDatabase)).toThrow(
+    await expect(dbCompactCommand(compactDatabase)).rejects.toThrow(
       `config: failed to parse ${join(appHome, 'config.json')}`,
     )
   })
 
-  test('leaves the retained SQLite file untouched when PostgreSQL is live', () => {
+  test('leaves the retained SQLite file untouched when PostgreSQL is live', async () => {
     const appHome = mkdtempSync(join(tmpdir(), 'rfc349-db-compact-provider-'))
     roots.push(appHome)
     scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
@@ -139,7 +142,8 @@ describe('RFC-349 db compact provider dispatch', () => {
     const operationsRoot = join(appHome, 'database-migrations')
     const operationRoot = join(operationsRoot, operationId)
     mkdirSync(operationRoot, { recursive: true })
-    const manifest = '{"fixture":"rfc349-db-compact-provider"}\n'
+    const move = { operationId, phase: 'finalized', rolledBackAt: null }
+    const manifest = `${JSON.stringify({ payload: move, digest: digestSchemaContract(move) })}\n`
     writeFileSync(join(operationRoot, 'manifest.json'), manifest)
     writeGenerationPointerV2({
       pointerPath: join(appHome, 'database-generation.json'),
@@ -163,7 +167,7 @@ describe('RFC-349 db compact provider dispatch', () => {
     const retainedBytes = 'not even a SQLite database; compact must not open it\n'
     writeFileSync(retainedSqlite, retainedBytes)
 
-    const result = dbCompactCommand(compactDatabase)
+    const result = await dbCompactCommand(compactDatabase)
 
     expect(result).toEqual({
       status: 'ok',

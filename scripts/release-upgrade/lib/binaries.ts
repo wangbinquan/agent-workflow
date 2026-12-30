@@ -22,8 +22,8 @@ export interface BinaryEvidence {
   tag: string
   commit: string
   platform: Platform
-  kind: 'release-asset' | 'retained-asset' | 'tag-build' | 'workflow-artifact' | 'local-candidate'
-  evidenceLevel: 1 | 2 | 3 | 4
+  kind: 'release-asset' | 'tag-build' | 'workflow-artifact' | 'local-candidate'
+  evidenceLevel: 1 | 3 | 4
   sha256: string
   /** Fallback bytes are measured locally, never represented as release-authenticated. */
   verification: 'registry-sha256' | 'local-build-sha256' | 'candidate-sha256'

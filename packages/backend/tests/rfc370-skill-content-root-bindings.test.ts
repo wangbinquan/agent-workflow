@@ -59,10 +59,6 @@ function inheritedBinding(store: SkillContentBinding): SkillContentBinding {
       expect<SkillContentBinding>(this).toBe(receiver)
       return store.versionRecovery
     }
-    get identityInspector() {
-      expect<SkillContentBinding>(this).toBe(receiver)
-      return store.identityInspector
-    }
     get packageContent() {
       expect<SkillContentBinding>(this).toBe(receiver)
       return store.packageContent

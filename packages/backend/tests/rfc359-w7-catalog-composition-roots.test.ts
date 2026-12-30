@@ -29,10 +29,7 @@ import { createIntegrationTriggerResources } from '@/modules/integration/infrast
 import { composeMemoryCatalogOperations } from '@/modules/memory/infrastructure/memoryCatalogOperations'
 import { composeDemoResourceCatalogSeedParticipant } from '@/modules/resource-catalog/composition/demoResourceCatalogSeed'
 import { composeIntegrationTriggerSnapshots } from '@/modules/resource-catalog/composition/integrationTrigger'
-import {
-  composeSkillArtifactCompensation,
-  composeLegacyIntentSkillArtifactCompat,
-} from '@/modules/resource-catalog/composition/intentApply'
+import { composeSkillArtifactCompensation } from '@/modules/resource-catalog/composition/intentApply'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
 import { composeResourceCatalogOverviewQuery } from '@/modules/resource-catalog/composition/resourceCatalogOverview'
 import { composeResourceScopeAccessParticipant } from '@/modules/resource-catalog/composition/resourceScopeAuthorization'
@@ -353,37 +350,30 @@ describeEachProvider('RFC-359 W7 —— Identity Access / Auth / Memory 组合�
 // ---------------------------------------------------------------------------
 
 describeEachProvider('RFC-359 W7 —— 技能工件原语', (harness) => {
-  test('技能工件原语：现行机制交出真路径与真哈希，旧词汇兼容面交齐它那几件', async () => {
-    // RFC-359 —— 此前这里是「两个 provider 各交出自己那半套」。两台 apply 引擎合一之后不再
-    // 按 provider 分：`composeSkillArtifactCompensation` 是**现行**机制（两个 provider
-    // 共用），`composeLegacyIntentSkillArtifactCompat` 是只在读到旧词汇 journal 行时才走的兼容面。
-    // RFC-652：两者都按句柄取技能启动复核实例（harness 的库不挂实例 = 不设闸）。
-    const legacy = composeLegacyIntentSkillArtifactCompat(harness.db)
-    const postgresql = composeSkillArtifactCompensation(harness.db)
-    // 兼容面的可执行面：其余（发布 / 收尾）都要一个已 claim 的操作行，
-    // 这里驱动的是它唯一无副作用的读——缺行时返回 undefined。
-    expect(typeof legacy.publishStagedSkillVersion).toBe('function')
-    expect(typeof legacy.finishOperation).toBe('function')
-    expect(typeof legacy.unmarkSkillBootVerified).toBe('function')
+  test('技能工件原语：交出真路径与真哈希', async () => {
+    // RFC-359 —— 此前这里是「两个 provider 各交出自己那半套」；两台 apply 引擎合一之后两个 provider 共用这一套。RFC-749：旧发布
+    // 记录的那个兼容面已经删除。
+    // RFC-652：按句柄取技能启动复核实例（harness 的库不挂实例 = 不设闸）。
+    const artifacts = composeSkillArtifactCompensation(harness.db)
 
     const appHome = mkdtempSync(join(tmpdir(), 'aw-rfc359-w7-skill-'))
     try {
       const skillId = `skill_${ulid()}`
-      expect(postgresql.skillVersionAbs(appHome, skillId, 3)).toBe(
+      expect(artifacts.skillVersionAbs(appHome, skillId, 3)).toBe(
         join(appHome, 'skills', skillId, 'versions', 'v3', 'files'),
       )
-      expect(postgresql.skillFilesAbs(appHome, skillId)).toBe(
+      expect(artifacts.skillFilesAbs(appHome, skillId)).toBe(
         join(appHome, 'skills', skillId, 'files'),
       )
-      const staged = postgresql.opStagedDir(postgresql.skillFilesAbs(appHome, skillId), 'op-1')
+      const staged = artifacts.opStagedDir(artifacts.skillFilesAbs(appHome, skillId), 'op-1')
       mkdirSync(staged, { recursive: true })
       writeFileSync(join(staged, 'SKILL.md'), '# skill\n')
       // 同一棵树两次哈希必须相同，换内容必须变——证明这是真算不是占位。
-      const digest = await postgresql.hashRegularFileTree(staged)
+      const digest = await artifacts.hashRegularFileTree(staged)
       expect(digest).toMatch(/^[0-9a-f]{64}$/)
-      expect(await postgresql.hashRegularFileTree(staged)).toBe(digest)
+      expect(await artifacts.hashRegularFileTree(staged)).toBe(digest)
       writeFileSync(join(staged, 'SKILL.md'), '# skill changed\n')
-      expect(await postgresql.hashRegularFileTree(staged)).not.toBe(digest)
+      expect(await artifacts.hashRegularFileTree(staged)).not.toBe(digest)
     } finally {
       rmSync(appHome, { recursive: true, force: true })
     }

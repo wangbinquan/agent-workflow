@@ -20,7 +20,7 @@ import type {
   SkillDeletionContentStore,
 } from '../../application/skills/deletionContentStore'
 import { rebaseSkillOperationPath } from '@/platform/content/locations/skill'
-import { legacySkillRootAbs, skillRootAbs } from './skillPaths'
+import { skillRootAbs } from './skillPaths'
 
 /**
  * Moving a skill's whole content aside and back. A converted skill may have file trees and a database initial snapshot,
@@ -36,10 +36,7 @@ export function createFileSkillDeletionContentStore(
     JSON.parse(readFileSync(journal(backup), 'utf8')) as string[]
   return Object.freeze({
     plan(input) {
-      const rootRef =
-        input.legacyName === undefined
-          ? skillRootAbs(appHome, input.skillId)
-          : legacySkillRootAbs(appHome, input.legacyName)
+      const rootRef = skillRootAbs(appHome, input.skillId)
       const backupRef = trashPath(appHome, input.skillId, input.operationId)
       if (
         input.recordedBackupRef != null &&
@@ -103,7 +100,7 @@ export function createFileSkillDeletionContentStore(
   } satisfies SkillDeletionContentStore)
 }
 
-/** A deletion that never got to write down what it moved, or an older record that did not: all of it is one root. */
+/** A deletion that never got to write down what it moved: all of it is one root. */
 function rollbackWholeRoot(plan: SkillDeletionContentPlan, recovery: boolean): void {
   const label = recovery ? 'delete recovery' : 'delete rollback'
   const rootExists = pathEntryExists(plan.rootRef)

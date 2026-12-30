@@ -10,6 +10,8 @@
 //    子进程、重读配置并核对结果。负对照只喂伪造的源码，不碰真实语料。
 // RFC-715：单机安装多交一份恢复驱动（owner 参与方与在用 schema，`composeRestoreDrivers()`）；`admit` 先跑恢复步骤
 //    （`applyDueLocalRestoreOperation`，取代 `applyLocalEpoch2PendingRestore`），它同样只属于两种安装、daemon 文件不导入。
+// RFC-749：单机的 `admit` 先拒绝本版本不接的安装（同样只在两种安装里判断），开没开自动升级都一样；下面两条 epoch-1 的旧用例说的
+//    是没有下限时的转换路径，所以交入去掉下限的历史。
 import { Database } from 'bun:sqlite'
 import { afterEach, describe, expect, mock, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -23,7 +25,10 @@ import {
   composeSelectedDaemonDatabaseInstallation,
 } from '@/modules/system-operations/composition/daemonDatabaseInstallation'
 import { composeRestoreDrivers } from '@/bootstrap/restoreDrivers'
+import type { SchemaHistoryRuntime } from '@/platform/persistence/schema/history/runtime'
+import { changedFiles, homeState } from '../../../scripts/release-upgrade/lib/home-state'
 import { backendUnits, sourceUnit, type SourceUnit } from './architecture/census'
+import { withoutFloor } from './helpers/upgradeFloor'
 
 const REPO = resolve(import.meta.dir, '../../..')
 const SRC = 'packages/backend/src/'
@@ -39,6 +44,8 @@ const LOCAL_PATH = new Set([
   'classifyEpochInstallation',
   'autoUpgradeTrigger',
   'epochInstallationGuidance',
+  'installationRefusal',
+  'readInstallationRefusal',
   'applyDueLocalRestoreOperation',
   'prepareDaemonDatabaseProviderForBoot',
 ])
@@ -214,7 +221,10 @@ describe('RFC-532 ④ 两种安装的 admit', () => {
     db.close()
     return root
   }
-  const admission = (autoEpochMigration: boolean) => {
+  const admission = (
+    autoEpochMigration: boolean,
+    schemaHistory: SchemaHistoryRuntime = persistenceSchemaBinding.history,
+  ) => {
     const config = { database: DEFAULT_CONFIG.database, autoEpochMigration }
     const read = mock(async () => config)
     return {
@@ -222,7 +232,7 @@ describe('RFC-532 ④ 两种安装的 admit', () => {
         config,
         configuration: { read },
         contract: getLogicalSchemaContract(),
-        schemaHistory: persistenceSchemaBinding.history,
+        schemaHistory,
       },
       read,
     }
@@ -257,6 +267,28 @@ describe('RFC-532 ④ 两种安装的 admit', () => {
     expect(read).not.toHaveBeenCalled()
   })
 
+  for (const autoEpochMigration of [true, false])
+    test(`单机：epoch-1 安装说清楚先装哪个版本，不起升级子进程，目录一个字节不变（自动升级${autoEpochMigration ? '开着' : '关着'}）`, async () => {
+      const appHome = epoch1Home()
+      const before = homeState(appHome)
+      const runAutoUpgrade = mock(async () => undefined)
+      const installation = composeLocalDaemonDatabaseInstallation({
+        appHome,
+        runAutoUpgrade,
+        restore: composeRestoreDrivers(),
+      })
+      const { input, read } = admission(autoEpochMigration)
+      await expect(installation.admit(input)).rejects.toMatchObject({
+        code: 'source-version-unsupported',
+        message: expect.stringContaining(
+          'Install v0.20.1 and run `agent-workflow start` once until it serves requests',
+        ),
+      })
+      expect(runAutoUpgrade).not.toHaveBeenCalled()
+      expect(read).not.toHaveBeenCalled()
+      expect(changedFiles(before, homeState(appHome))).toEqual([])
+    })
+
   test('单机：epoch-1 安装关了自动升级时给出指引，不起升级子进程', async () => {
     const runAutoUpgrade = mock(async () => undefined)
     const installation = composeLocalDaemonDatabaseInstallation({
@@ -264,7 +296,8 @@ describe('RFC-532 ④ 两种安装的 admit', () => {
       runAutoUpgrade,
       restore: composeRestoreDrivers(),
     })
-    await expect(installation.admit(admission(false).input)).rejects.toThrow(
+    const converting = admission(false, withoutFloor(persistenceSchemaBinding.history))
+    await expect(installation.admit(converting.input)).rejects.toThrow(
       'This is an epoch-1 installation; autoEpochMigration is false.',
     )
     expect(runAutoUpgrade).not.toHaveBeenCalled()
@@ -277,7 +310,7 @@ describe('RFC-532 ④ 两种安装的 admit', () => {
       runAutoUpgrade,
       restore: composeRestoreDrivers(),
     })
-    const { input, read } = admission(true)
+    const { input, read } = admission(true, withoutFloor(persistenceSchemaBinding.history))
     await expect(installation.admit(input)).rejects.toThrow(
       'Automatic upgrade exited without a verified epoch-2 installation and completed session.',
     )

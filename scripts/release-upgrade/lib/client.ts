@@ -631,14 +631,15 @@ export function projectRows(kind: string, values: Row[], home: string): Json {
 /**
  * Stable identity + business fields; timestamps and process observations are excluded.
  * `requirePending: false` is for a home whose seeded reviews and questions have already been answered.
+ * `otherHomes`: rows of a home rebuilt from a backup still name the folder the backup was made in.
  */
 export async function captureProjections(
   client: ReleaseClient,
   seeds: SeedRound[],
   sourceRelease: ReleaseEntry = client.release,
-  options: { requirePending?: boolean } = {},
+  options: { requirePending?: boolean; otherHomes?: readonly string[] } = {},
 ): Promise<ApiProjection> {
-  const requirePending = options.requirePending ?? true
+  const { requirePending = true, otherHomes = [] } = options
   const collections: Record<string, Json> = {}
   const caps = sourceRelease.runtime.capabilities
   const api = client.release.runtime.capabilities
@@ -744,7 +745,12 @@ export async function captureProjections(
   return {
     formatVersion: 1,
     tag: sourceRelease.tag,
-    collections,
+    collections: Object.fromEntries(
+      Object.entries(collections).map(([kind, value]) => [
+        kind,
+        otherHomes.reduce(normalizeHome, value),
+      ]),
+    ),
     unavailable: seeds.flatMap((seed) => seed.unavailable),
   }
 }

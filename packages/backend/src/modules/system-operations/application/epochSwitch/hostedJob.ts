@@ -3,6 +3,12 @@
 // artifacts, freeze confirmation and switch observation; the assembly hands them in behind `compose`.
 import type { EpochSwitchApplication } from '../../public/commands'
 import { EpochOperationIdSchema, EpochSwitchError } from '../../domain/epochSwitch/model'
+import {
+  hostedBackupBelowFloor,
+  hostedDatabaseBelowFloor,
+  sourceVersionUnsupported,
+  type UpgradeFloor,
+} from '../../domain/epochSwitch/upgradeFloor'
 
 type Environment = Readonly<Record<string, string | undefined>>
 
@@ -96,13 +102,33 @@ export interface HostedEpochJobHandle {
   close(): Promise<void>
 }
 export interface HostedEpochJobEntryDependencies {
+  /** Null: this release still converts. */
+  readonly floor: UpgradeFloor | null
   compose(contract: HostedEpochJobContract): Promise<HostedEpochJobHandle>
 }
+
+/**
+ * The platform asks for these only when there is something of the previous format to convert, so no database and no backup
+ * is opened to say no. What accepts or undoes a switch that was made stays.
+ */
+const CONVERTING: readonly HostedEpochJobContract['action'][] = [
+  'plan',
+  'acknowledge',
+  'run',
+  'new-run',
+  'restore',
+]
 
 async function executeHostedJob(
   contract: HostedEpochJobContract,
   deps: HostedEpochJobEntryDependencies,
 ): Promise<string> {
+  if (deps.floor && CONVERTING.includes(contract.action))
+    throw sourceVersionUnsupported(
+      contract.restoreReference
+        ? hostedBackupBelowFloor(deps.floor)
+        : hostedDatabaseBelowFloor(deps.floor),
+    )
   const handle = await deps.compose(contract)
   try {
     const app = handle.application

@@ -1,5 +1,6 @@
 // RFC-739: the offline database switch as `bootstrap/epochSwitchProgram.ts` assembles it, for a home a test made (the
-// program itself takes its home and its environment from the process), or with the schema of a harness.
+// program itself takes its home and its environment from the process), or with the schema of a harness. RFC-749: the entrances
+// refuse an installation or a backup of the previous format, unless a test of the converter hands in `converterMaterial()`.
 import { composeEpochSwitchMaterial } from '@/bootstrap/conversionRules'
 import { classifyRestoreArtifact } from '@/bootstrap/epochSwitchProgram'
 import { createEpochSwitchApplication } from '@/modules/system-operations/application/epochSwitch/application'
@@ -12,6 +13,7 @@ import {
 import {
   composeAutomaticEpochUpgrade,
   createAutoUpgradeSessionLock,
+  createRestoreArtifactClassification,
   type AutomaticEpochUpgradeInput,
   type EpochSwitchMaterial,
 } from '@/modules/system-operations/composition/epochMigration'
@@ -23,10 +25,19 @@ import {
   composeLocalEpochSwitchDependencies,
   type LocalEpochSwitchOptions,
 } from '@/modules/system-operations/composition/localEpochSwitch'
+import type { EpochSwitchFaults } from '@/modules/system-operations/domain/epochSwitch/model'
 import type { HostedSwitchPlatform } from '@/modules/system-operations/infrastructure/crewstation/epochSwitchControl'
 import type { AutoUpgradeConclusion } from '@/modules/system-operations/public/types'
+import { Paths } from '@/platform/configuration/installationPaths'
 import type { PostgresqlCatalogArtifact } from '@/platform/persistence/schema/history/catalog'
 import type { HistoryVersion } from '@/platform/persistence/schema/history/types'
+import { withoutFloor } from './upgradeFloor'
+
+/** What this release brings to a switch, without the floor that keeps it from converting. */
+export function converterMaterial(): EpochSwitchMaterial {
+  const material = composeEpochSwitchMaterial()
+  return { ...material, schemaHistory: withoutFloor(material.schemaHistory) }
+}
 
 /** What this release brings to a switch, converting into the head and the catalogs of a harness instead of its own. */
 export function harnessSwitchMaterial(harness: {
@@ -106,22 +117,34 @@ export function operatedSwitch(given: OperatedSwitch): LocalEpochSwitchOptions {
   }
 }
 
-/** `db migration …` in the home of a test. */
-export function localEpochSwitch(given: OperatedSwitch): EpochSwitchApplicationWithWithdrawal {
-  return createEpochSwitchApplication(
-    composeLocalEpochSwitchDependencies(composeEpochSwitchMaterial(), operatedSwitch(given)),
-  )
+/**
+ * What `db migration …` does in the home of a test, once the command has admitted the installation (`refuseConversion`).
+ * `faults` is asked at every point where the program may stop.
+ */
+export function localEpochSwitch(
+  given: OperatedSwitch,
+  faults?: EpochSwitchFaults,
+): EpochSwitchApplicationWithWithdrawal {
+  return createEpochSwitchApplication({
+    ...composeLocalEpochSwitchDependencies(composeEpochSwitchMaterial(), operatedSwitch(given)),
+    faults,
+  })
 }
 
 /** `db migration auto` in the home of a test. */
-export function automaticUpgradeOf(
-  input: Pick<AutomaticEpochUpgradeInput, 'appHome' | 'env'> &
-    Partial<Pick<AutomaticEpochUpgradeInput, 'createSessionLock'>>,
-): Promise<AutoUpgradeConclusion> {
-  return composeAutomaticEpochUpgrade(composeEpochSwitchMaterial(), {
+export function automaticUpgradeOf({
+  material = composeEpochSwitchMaterial(),
+  retry,
+  ...input
+}: Pick<AutomaticEpochUpgradeInput, 'appHome' | 'env'> &
+  Partial<Pick<AutomaticEpochUpgradeInput, 'createSessionLock'>> & {
+    readonly material?: EpochSwitchMaterial
+    readonly retry?: boolean
+  }): Promise<AutoUpgradeConclusion> {
+  return composeAutomaticEpochUpgrade(material, {
     createSessionLock: createAutoUpgradeSessionLock,
     ...input,
-  })({})
+  })({ retry })
 }
 
 /** The question `restore` asks first: which epoch is this backup from? */
@@ -131,9 +154,17 @@ export function epochOfBackup(
     readonly operation?: 'restore' | 'stage'
     readonly skipIntegrityCheck?: boolean
     readonly artifactVerifier?: RestoreArtifactVerifier
+    readonly material?: EpochSwitchMaterial
   } = {},
 ): Promise<'epoch1' | 'epoch2'> {
-  return classifyRestoreArtifact({
+  const classify =
+    request.material === undefined
+      ? classifyRestoreArtifact
+      : createRestoreArtifactClassification({
+          material: request.material,
+          backupsDir: Paths.backupsDir,
+        })
+  return classify({
     artifact,
     operation: request.operation ?? 'restore',
     skipIntegrityCheck: request.skipIntegrityCheck === true,

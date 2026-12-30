@@ -9,6 +9,10 @@ binary's supported plan/run/verify/complete workflow, then captures the same URL
 from the target. All storage is under a new `/tmp/rfc395-q1-parity-*` home. No
 branch, worktree, checkout, temporary clone, or live instance is used.
 
+A release since RFC-749 refuses to convert such a database and names v0.20.1. For its
+four conversion commands the harness takes that refusal away
+(`tests/helpers/upgradeFloor.ts`); the captures run the binary as released.
+
 `RFC395_Q1_OLD_COMMIT` selects the old commit. If omitted, the harness resolves
 `origin/main` in `RFC395_Q1_REPOSITORY` once, before creating the fixture or checking
 the binary artifact. Pin the full baseline SHA **before** publishing activation;

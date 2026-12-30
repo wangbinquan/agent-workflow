@@ -12,7 +12,6 @@ export interface SkillDeletionContentStore {
   plan(input: {
     readonly skillId: string
     readonly operationId: string
-    readonly legacyName?: string
     readonly recordedBackupRef?: string | null
   }): SkillDeletionContentPlan
   stage(plan: SkillDeletionContentPlan): void | Promise<void>

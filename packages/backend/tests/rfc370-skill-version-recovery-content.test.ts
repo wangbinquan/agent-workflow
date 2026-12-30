@@ -1,22 +1,29 @@
-import { legacyContentRef } from '@/platform/content/contentRef'
-import { contentRowColumns } from '@/platform/content/infrastructure/contentStore'
-// RFC-370 H6: durable version metadata decides direction; the selected storage
-// performs rollback/publish and must finish before the recovery driver retires it.
-import { insertOne } from '@/platform/persistence/singleInsert'
+// RFC-370 H6: durable version metadata decides what recovery does with a version write that a crash cut off; the selected
+// storage does it and must finish before the write's record and lock are let go.
+//
+// RFC-749: these cases used to lay down operations of older releases. That machinery is gone; the writes here are today's,
+// stopped where a crash would stop them.
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ulid } from 'ulid'
-import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
-import type { SkillVersionRecoveryContentStore } from '@/modules/resource-catalog/application/skills/versionRecoveryContentStore'
-import { createManagedSkill, skillContentOf } from './helpers/skillUseCases'
-import { advancePhase } from '@/modules/resource-catalog/infrastructure/skills/skillOperationLog'
-import { activeSkillOperation, plantSkillOperation } from './helpers/skillOperation'
-import { recoverSkillOperations } from '@/modules/resource-catalog/infrastructure/skills/skillOperationRecovery'
-import { SKILL_OP_RECOVERY_REGISTRY } from '@/modules/resource-catalog/infrastructure/skills/skillOperationHandlers'
+import type { SkillContentBinding } from '@/modules/resource-catalog/application/ports/skillContentBinding'
+import type {
+  SkillVersionRecoveryContentStore,
+  SkillVersionRecoveryPlan,
+} from '@/modules/resource-catalog/application/skills/versionRecoveryContentStore'
+import { createSkillApplyRecoveryScene } from '@/modules/resource-catalog/infrastructure/skills/skillApplyRecovery'
+import { skillApplyArtifactCodecs } from '@/modules/resource-catalog/infrastructure/skills/skillApplyJournal'
+import { skillContentOfKind } from '@/modules/resource-catalog/infrastructure/skills/skillContentOfKind'
+import { createAtomicApplyRecovery } from '@/platform/atomic-apply/convergence'
+import {
+  beforeStep,
+  commitSkillVersion,
+  createManagedSkill,
+  skillContentOf,
+} from './helpers/skillUseCases'
 import { describeEachProvider } from './helpers/eachProvider'
 
 function barrier() {
@@ -48,19 +55,15 @@ function storage(): SkillVersionRecoveryContentStore {
         versionRef: input.versionReference,
       }
     },
-    matchesVersionReference(plan, reference) {
-      return plan.versionRef === reference
-    },
-    rollback() {},
     rollForward() {},
   }
 }
 
 describeEachProvider('RFC-370 skill version recovery content', (harness) => {
-  let directory: string, appHome: string, skillId: string
+  let directory: string, skillId: string
+  const files = () => skillContentOf(harness.db, { appHome: directory })
   beforeEach(async () => {
     directory = mkdtempSync(join(tmpdir(), 'aw-version-recovery-'))
-    appHome = join(directory, 'absent-home')
     const skill = await createManagedSkill(
       harness.db,
       { appHome: directory },
@@ -74,194 +77,180 @@ describeEachProvider('RFC-370 skill version recovery content', (harness) => {
     skillId = skill.id
   })
   afterEach(() => rmSync(directory, { recursive: true, force: true }))
-  /** A write of version 2, before or after its commit; `recorded` is whether the version's row is there. */
-  async function seed(committed: boolean, recorded = committed) {
-    return await databaseSessionFor(harness.db).transaction(async (tx) => {
-      const opId = await plantSkillOperation(tx, {
-        skillId,
-        kind: 'version-write',
-        targetVersion: 2,
-        preconditionJson: JSON.stringify({ skillId }),
-        stagingPath: 'object:staged',
-        candidatePath: 'object:version-2',
-      })
-      await advancePhase(tx, opId, 'fs-staged')
-      await advancePhase(tx, opId, 'fs-versioned')
-      const { skillVersions, skills } = tablesOf(tx)
-      if (recorded) {
-        await insertOne(tx, skillVersions, {
-          id: ulid(),
-          skillId,
-          versionIndex: 2,
-          ...contentRowColumns(legacyContentRef('skill-path', 'local-file', 'object:version-2')),
-          source: 'editor',
-          authorUserId: null,
-          contentHash: 'b'.repeat(64),
-          createdAt: Date.now(),
-        })
-      }
-      if (committed) {
-        await tx.update(skills).set({ contentVersion: 2 }).where(eq(skills.id, skillId))
-        await advancePhase(tx, opId, 'db-committed')
-      }
-      return opId
-    })
-  }
 
-  test('pre-commit rollback awaits selected storage and keeps the original version', async () => {
-    const opId = await seed(false),
-      entered = barrier(),
-      ready = barrier()
-    const content: SkillVersionRecoveryContentStore = {
-      ...storage(),
-      async rollback(plan) {
-        expect(plan).toMatchObject({
-          operationId: opId,
-          skillId,
-          version: 2,
-          stagingRef: 'object:staged',
-          versionRef: 'object:version-2',
-        })
-        entered.release()
-        await ready.pending
-      },
-      rollForward() {
-        throw new Error('uncommitted version must never publish')
-      },
+  /** A write of version 2 that ends at the first of these steps, and whatever comes after it, as a crash would end it. */
+  async function crashedAt(...steps: ('captureVersion' | 'abort' | 'publish')[]) {
+    let content: SkillContentBinding = files()
+    for (const step of steps)
+      content = beforeStep(content, 'versionContent', step, () => {
+        throw new Error('the process died')
+      })
+    await expect(
+      commitSkillVersion(
+        harness.db,
+        content,
+        skillId,
+        { kind: 'write-main', content: Buffer.from('second') },
+        { source: 'editor', authorUserId: null },
+      ),
+    ).rejects.toThrow('the process died')
+    return await write()
+  }
+  async function write() {
+    const { skillApplyJournal, skillOperationLocks } = tablesOf(harness.db)
+    const row = (await harness.db.select().from(skillApplyJournal)).find(
+      (entry) => entry.operation === 'version',
+    )!
+    const artifact = skillApplyArtifactCodecs.decode(row.preparedArtifactsJson)[0]!
+    if (artifact.kind !== 'skill-version') throw new Error('expected a version write')
+    const locks = await harness.db.select().from(skillOperationLocks)
+    return {
+      id: row.id,
+      state: row.state,
+      error: row.error,
+      artifact,
+      locked: locks.some((lock) => lock.opId === row.id),
     }
-    const pending = recoverSkillOperations(
-      harness.db,
-      skillContentOf(harness.db, { appHome, versionRecovery: content }),
-      SKILL_OP_RECOVERY_REGISTRY,
-    )
+  }
+  const recoverWith = (selected: Partial<SkillContentBinding>) =>
+    createAtomicApplyRecovery([
+      createSkillApplyRecoveryScene({
+        db: harness.db,
+        content: (kind) => ({ ...skillContentOfKind(harness.db, directory)(kind), ...selected }),
+      }),
+    ]).converge({ skill: [] })
+  const contentVersion = async () => {
+    const { skills } = tablesOf(harness.db)
+    return (await harness.db.select().from(skills).where(eq(skills.id, skillId)))[0]?.contentVersion
+  }
+  const live = () => readFileSync(join(directory, 'skills', skillId, 'files', 'SKILL.md'), 'utf8')
+
+  test('a write that was not committed: recovery awaits the selected storage and keeps the original version', async () => {
+    const left = await crashedAt('captureVersion', 'abort')
+    expect(left).toMatchObject({ state: 'prepared', locked: true })
+    const entered = barrier(),
+      ready = barrier()
+    const pending = recoverWith({
+      versionContent: {
+        ...files().versionContent,
+        async abort(publication) {
+          expect(publication).toMatchObject({
+            skillId,
+            version: 2,
+            publicationId: left.artifact.publicationId,
+          })
+          entered.release()
+          await ready.pending
+        },
+      },
+      versionRecovery: {
+        ...storage(),
+        rollForward() {
+          throw new Error('uncommitted version must never publish')
+        },
+      },
+    })
     try {
       await reached(entered, pending)
-      expect(await activeSkillOperation(harness.db, skillId)).toMatchObject({
-        active: 1,
-        phase: 'fs-versioned',
-      })
+      expect(await write()).toMatchObject({ state: 'prepared', locked: true })
     } finally {
       ready.release()
     }
-    expect(await pending).toMatchObject({ rolledBack: 1, rolledForward: 0 })
-    const { skills } = tablesOf(harness.db)
-    expect(
-      (await harness.db.select().from(skills).where(eq(skills.id, skillId)))[0]?.contentVersion,
-    ).toBe(1)
-    expect(await activeSkillOperation(harness.db, skillId)).toBeNull()
-    expect(existsSync(appHome)).toBe(false)
-  })
-
-  test('a version on record whose write says it never committed: nothing is taken away, the write stays open', async () => {
-    const opId = await seed(false, true)
-    const content: SkillVersionRecoveryContentStore = {
-      ...storage(),
-      rollback() {
-        throw new Error('a recorded version must never be taken away')
-      },
-    }
-    await expect(
-      recoverSkillOperations(
-        harness.db,
-        skillContentOf(harness.db, { appHome, versionRecovery: content }),
-        SKILL_OP_RECOVERY_REGISTRY,
-      ),
-    ).rejects.toThrow('phase disagrees with target version authority')
-    expect(await activeSkillOperation(harness.db, skillId)).toMatchObject({
-      opId,
-      active: 1,
-      phase: 'fs-versioned',
-    })
+    expect(await pending).toEqual({ failed: 1, rolledForward: 0 })
+    expect(await write()).toMatchObject({ state: 'failed', locked: false })
+    expect(await contentVersion()).toBe(1)
+    expect(live()).toContain('initial')
   })
 
   test('committed recovery waits for publish with the recorded hash and same references', async () => {
-    const opId = await seed(true),
-      entered = barrier(),
+    const left = await crashedAt('publish')
+    expect(left).toMatchObject({ state: 'committed', locked: true })
+    const { skillVersions } = tablesOf(harness.db)
+    const versions = await harness.db
+      .select()
+      .from(skillVersions)
+      .where(eq(skillVersions.skillId, skillId))
+    expect(versions.map((row) => row.versionIndex).sort()).toEqual([1, 2])
+    const recorded = versions.find((row) => row.versionIndex === 2)!.contentHash!
+    const entered = barrier(),
       ready = barrier()
-    const content: SkillVersionRecoveryContentStore = {
-      ...storage(),
-      rollback() {
-        throw new Error('committed version must never rollback')
+    const pending = recoverWith({
+      versionRecovery: {
+        ...storage(),
+        async rollForward(plan, hash) {
+          expect(plan).toMatchObject({
+            skillId,
+            version: 2,
+            operationId: left.artifact.publicationId,
+            stagingRef: left.artifact.stagingJournalRef,
+            versionRef: left.artifact.versionJournalRef,
+          })
+          expect(hash).toBe(recorded)
+          entered.release()
+          await ready.pending
+        },
       },
-      async rollForward(plan, hash) {
-        expect(plan.operationId).toBe(opId)
-        expect(hash).toBe('b'.repeat(64))
-        entered.release()
-        await ready.pending
-      },
-    }
-    const pending = recoverSkillOperations(
-      harness.db,
-      skillContentOf(harness.db, { appHome, versionRecovery: content }),
-      SKILL_OP_RECOVERY_REGISTRY,
-    )
+    })
     try {
       await reached(entered, pending)
-      expect(await activeSkillOperation(harness.db, skillId)).toMatchObject({
-        active: 1,
-        phase: 'db-committed',
-      })
+      expect(await write()).toMatchObject({ state: 'committed', locked: true })
     } finally {
       ready.release()
     }
-    expect(await pending).toMatchObject({ rolledForward: 1, rolledBack: 0 })
-    expect(await activeSkillOperation(harness.db, skillId)).toBeNull()
-    const { skillVersions } = tablesOf(harness.db)
+    expect(await pending).toEqual({ failed: 0, rolledForward: 1 })
+    expect(await write()).toMatchObject({ state: 'committed', locked: false })
     expect(
       await harness.db.select().from(skillVersions).where(eq(skillVersions.skillId, skillId)),
-    ).toHaveLength(2)
+    ).toEqual(versions)
   })
 
-  test('failed storage publish retains evidence for retry; metadata contradictions never invoke it', async () => {
-    const opId = await seed(true),
-      failure = new Error('publication unavailable')
-    let publishes = 0
-    const content: SkillVersionRecoveryContentStore = {
+  test('failed storage publish retains evidence for retry; a missing version row never invokes it', async () => {
+    const left = await crashedAt('publish')
+    const failed = (message: string) => ({
+      failed: 0,
+      rolledForward: 0,
+      failure: { piece: `skill ${left.id}`, code: 'job-failed', message },
+    })
+    const plans: SkillVersionRecoveryPlan[] = []
+    const failing: SkillVersionRecoveryContentStore = {
       ...storage(),
-      async rollForward() {
-        publishes++
-        throw failure
+      async rollForward(plan) {
+        plans.push(plan)
+        throw new Error('publication unavailable')
       },
     }
-    await expect(
-      recoverSkillOperations(
-        harness.db,
-        skillContentOf(harness.db, { appHome, versionRecovery: content }),
-        SKILL_OP_RECOVERY_REGISTRY,
-      ),
-    ).rejects.toBe(failure)
-    expect(await activeSkillOperation(harness.db, skillId)).toMatchObject({ opId, active: 1 })
-    const { skills } = tablesOf(harness.db)
-    await harness.db.update(skills).set({ contentVersion: 1 }).where(eq(skills.id, skillId))
-    await expect(
-      recoverSkillOperations(
-        harness.db,
-        skillContentOf(harness.db, { appHome, versionRecovery: content }),
-        SKILL_OP_RECOVERY_REGISTRY,
-      ),
-    ).rejects.toThrow("target is not the skill's current committed version")
-    expect(publishes).toBe(1)
-    await harness.db.update(skills).set({ contentVersion: 2 }).where(eq(skills.id, skillId))
-    const mismatched: SkillVersionRecoveryContentStore = {
-      ...content,
-      matchesVersionReference() {
-        return false
-      },
-    }
-    await expect(
-      recoverSkillOperations(
-        harness.db,
-        skillContentOf(harness.db, { appHome, versionRecovery: mismatched }),
-        SKILL_OP_RECOVERY_REGISTRY,
-      ),
-    ).rejects.toThrow('target row files_path does not match its candidate')
-    expect(publishes).toBe(1)
-    expect(
-      await recoverSkillOperations(
-        harness.db,
-        skillContentOf(harness.db, { appHome, versionRecovery: storage() }),
-        SKILL_OP_RECOVERY_REGISTRY,
-      ),
-    ).toMatchObject({ rolledForward: 1 })
+    expect(await recoverWith({ versionRecovery: failing })).toEqual(
+      failed('publication unavailable'),
+    )
+    expect(await write()).toMatchObject({
+      state: 'committed',
+      locked: true,
+      error: expect.stringContaining('publication unavailable'),
+    })
+    expect(plans).toHaveLength(1)
+
+    const { skillVersions } = tablesOf(harness.db)
+    const second = (await harness.db.select().from(skillVersions)).find(
+      (row) => row.versionIndex === 2,
+    )!
+    await harness.db.delete(skillVersions).where(eq(skillVersions.id, second.id))
+    const missing = `skill-apply-version-row-missing:${skillId}:2`
+    expect(await recoverWith({ versionRecovery: failing })).toEqual(failed(missing))
+    expect(await write()).toMatchObject({
+      state: 'committed',
+      locked: true,
+      error: expect.stringContaining(missing),
+    })
+    expect(plans).toHaveLength(1)
+    await harness.db.insert(skillVersions).values(second)
+
+    expect(existsSync(left.artifact.stagingRef)).toBe(true)
+    expect(await recoverWith({ versionRecovery: files().versionRecovery })).toEqual({
+      failed: 0,
+      rolledForward: 1,
+    })
+    expect(await write()).toMatchObject({ state: 'committed', locked: false, error: null })
+    expect(existsSync(left.artifact.stagingRef)).toBe(false)
+    expect(live()).toContain('second')
   })
 })

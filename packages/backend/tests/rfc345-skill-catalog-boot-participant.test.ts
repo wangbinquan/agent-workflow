@@ -12,7 +12,7 @@ describe('RFC-345 provider-owned Skill Catalog boot participant', () => {
     const participant = createSkillCatalogBootParticipant({
       async recoverOperations() {
         calls.push('identity')
-        return { total: 1, rolledBack: 1, rolledForward: 0, quarantined: 0 }
+        return { failed: 1, rolledForward: 2 }
       },
       activateAvailabilityGate() {
         calls.push('gate')
@@ -27,12 +27,7 @@ describe('RFC-345 provider-owned Skill Catalog boot participant', () => {
     })
 
     expect(Object.isFrozen(participant)).toBe(true)
-    expect(await participant.recoverOperations()).toEqual({
-      total: 1,
-      rolledBack: 1,
-      rolledForward: 0,
-      quarantined: 0,
-    })
+    expect(await participant.recoverOperations()).toEqual({ failed: 1, rolledForward: 2 })
     participant.activateAvailabilityGate()
     await participant.reconcileLiveFiles()
     expect(await participant.reverifySnapshots()).toEqual({ verified: 8, quarantined: 9 })
@@ -71,7 +66,9 @@ describe('RFC-345 provider-owned Skill Catalog boot participant', () => {
       /composeSqliteSkillCatalogBoot|composePostgresqlSkillCatalogBoot/,
     )
     // RFC-370 selects storage effects once; both engines still use this machine.
-    expect(adapter).toContain('recoverSkillOperations(db, content, SKILL_OP_RECOVERY_REGISTRY)')
+    // RFC-749: the scene of today's writes is the only thing the start settles; the operations of older releases are gone.
+    expect(adapter).toContain('createSkillApplyRecoveryScene({')
+    expect(adapter).not.toMatch(/recoverSkillOperations|skillOperation/i)
     expect(adapter).not.toContain('runSkillIdentityMigrationBarrier(')
     expect(adapter).toContain('reconcileSkillLiveFiles(db, content)')
     expect(adapter).toContain('runBootSnapshotReverify(db, content)')

@@ -514,8 +514,8 @@ const preparation = (home: string, program: TestProgram) => ({
 })
 
 /**
- * From which versions on the steps of an upgrade read the history back while `work` runs, on SQLite: there only a step reads it
- * inside a transaction. A start also asks for the installed version with the same statement, outside of one.
+ * From which versions on the history is read back while `work` runs, on SQLite: only the steps of an upgrade do that. A start
+ * asks for the number of the installed version and nothing else (RFC-749).
  */
 async function stepsReadFrom(work: () => Promise<unknown>): Promise<number[]> {
   const from: number[] = []
@@ -525,7 +525,7 @@ async function stepsReadFrom(work: () => Promise<unknown>): Promise<number[]> {
     sql: string,
   ) {
     const statement = query.call(this, sql)
-    if (!this.inTransaction || !READ_BACK.test(sql)) return statement
+    if (!READ_BACK.test(sql)) return statement
     return {
       all(fromVersion: number) {
         from.push(fromVersion)

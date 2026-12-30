@@ -218,7 +218,7 @@ async function main(): Promise<void> {
           import('./cli/dbCompact'),
           import('./bootstrap/databaseCompaction'),
         ])
-        const result = dbCompactCommand(compactDatabase)
+        const result = await dbCompactCommand(compactDatabase)
         process.stdout.write(result.output)
         if (result.status !== 'ok') process.exit(1)
         break
@@ -446,15 +446,8 @@ async function main(): Promise<void> {
         'migrate SQLite to external PostgreSQL',
       )
       console.log(
-        '  db migration auto [--json] [--retry] automatically upgrade or resume an epoch-1 install',
-      )
-      console.log(
-        '  db migration plan|acknowledge|withdraw-acknowledgement|run|status|trace|verify',
-        'plan, approve, run or inspect an epoch switch',
-      )
-      console.log(
-        '  db migration rollback|complete|discard|receipt|restore-backup',
-        'recover, finish or restore an epoch switch',
+        '  db migration status|trace|verify|rollback|complete|discard|receipt',
+        'inspect, accept or undo an epoch switch that an earlier release made',
       )
       console.log(
         '  db migration resume|cancel|finalize|artifact ID',

@@ -889,17 +889,25 @@ interface SwitchView {
   plan?: { approvalDigest: string; payload: { blocks: unknown[] } }
 }
 
-function switchCommand(home: string, args: string[]): { out: string; code: number } {
+function switchCommand(
+  home: string,
+  args: string[],
+  extraEnv: Record<string, string> = {},
+): { out: string; code: number } {
   const result = runCommandResult(defaultBinaryPath(), ['db', 'migration', ...args, '--json'], {
-    env: { AGENT_WORKFLOW_HOME: home },
+    env: { AGENT_WORKFLOW_HOME: home, ...extraEnv },
     // `run` converts and verifies the whole epoch-1 database in one call.
     timeoutMs: RELEASE_CLI_TIMEOUT_MS * 4,
   })
   return { out: result.output, code: result.status }
 }
 
-function switchView(home: string, args: string[]): SwitchView {
-  const result = switchCommand(home, args)
+function switchView(
+  home: string,
+  args: string[],
+  extraEnv: Record<string, string> = {},
+): SwitchView {
+  const result = switchCommand(home, args, extraEnv)
   expect(result.code, result.out).toBe(0)
   // Conversion emits operational log lines before the final JSON receipt.
   // Nested receipt objects are indented; the final top-level object starts at
@@ -907,33 +915,50 @@ function switchView(home: string, args: string[]): SwitchView {
   return JSON.parse(result.out.slice(result.out.lastIndexOf('\n{') + 1)) as SwitchView
 }
 
-function seedEpoch1Home(home: string, manual: boolean): void {
-  const seeded = runCommandResult(
+/** What a fixture that needs Bun prints. */
+function bunFixture(name: string, args: string[]): string {
+  const result = runCommandResult(
     process.env.AGENT_WORKFLOW_E2E_BUN ?? 'bun',
     [
       '--tsconfig-override',
       join(process.cwd(), 'packages/backend/tsconfig.json'),
-      join(process.cwd(), 'e2e/fixtures/epoch1-switch-home.ts'),
-      home,
-      ...(manual ? ['--manual'] : []),
+      join(process.cwd(), 'e2e/fixtures', name),
+      ...args,
     ],
     { timeoutMs: 60_000 },
   )
-  expect(seeded.status, seeded.output).toBe(0)
+  expect(result.status, result.output).toBe(0)
+  return result.output
 }
 
+function seedEpoch1Home(home: string, manual: boolean): void {
+  bunFixture('epoch1-switch-home.ts', [home, ...(manual ? ['--manual'] : [])])
+}
+
+/** Every file of a home by its digest, without what a program writes there although it refuses. */
+function filesOf(home: string): Record<string, string> {
+  return JSON.parse(bunFixture('home-state.ts', [home])) as Record<string, string>
+}
+
+/**
+ * RFC-749: the shipped binary still looks at a switch, accepts it and undoes it, but makes none any more. An earlier release
+ * made the one these cases are about; here it is made with the floor taken away, by the file its test hooks look for.
+ */
 function activateEpoch2(home: string): { operationId: string; sourceHash: string } {
   seedEpoch1Home(home, true)
   expect(JSON.parse(readFileSync(join(home, 'config.json'), 'utf8')).autoEpochMigration).toBe(false)
   const sourceHash = sha256Of(join(home, 'db.sqlite'))
-  const plan = switchView(home, ['plan'])
+  const hooks = freshDir('epoch-hooks')
+  writeFileSync(join(hooks, 'no-upgrade-floor'), '')
+  const converting = { AGENT_WORKFLOW_TEST_EPOCH_UPGRADE: hooks }
+  const plan = switchView(home, ['plan'], converting)
   expect(plan.plan!.payload.blocks).toEqual([])
-  const activated = switchView(home, [
-    'run',
-    plan.operationId,
-    '--approve',
-    plan.plan!.approvalDigest,
-  ])
+  const activated = switchView(
+    home,
+    ['run', plan.operationId, '--approve', plan.plan!.approvalDigest],
+    converting,
+  )
+  rmSync(hooks, { recursive: true, force: true })
   expect(activated.phase).toBe('activated')
   expect(activated.firstLiveWriteAt).toBeNull()
   expect(activated.rollback.allowed).toBe(true)
@@ -992,7 +1017,11 @@ test('RFC-319 OPS-015: epoch-2 switch rollback refuses after business writes and
     expect(status.rollback).toEqual({ allowed: false, reason: 'reverse-migration-required' })
     const refused = switchCommand(home, ['rollback', operationId])
     expect(refused.code, refused.out).not.toBe(0)
-    expect(refused.out).toContain('reverse-migration-required')
+    // RFC-749: nobody checked this switch, and this release has brought the database up to date since, so there is nothing left
+    // to undo or to end. The answer says that now, where it used to be the bare code that `status` still gives as the reason.
+    expect(refused.out).toContain(
+      `Nothing has to be done: this installation is in use, and operation ${operationId} can no longer be verified, completed, rolled back or discarded.`,
+    )
     expect(readFileSync(join(home, 'database-generation.json'))).toEqual(pointer)
     expect(liveSqliteGeneration(home)).toEqual(generation)
     expect(
@@ -1008,48 +1037,37 @@ test('RFC-319 OPS-015: epoch-2 switch rollback refuses after business writes and
 })
 
 // ---------------------------------------------------------------------------
-// RFC-398: ordinary start is the entire automatic upgrade command surface.
-test('RFC-398 OPS-015: epoch-1 data survives plain start in automatic mode @nightly', async () => {
+// RFC-749: an installation of the previous format goes through v0.20.1 first. What the shipped binary says to it on the
+// commands an operator tries, and that it leaves the folder alone. (That v0.20.1 then brings the installation here is walked
+// by the release gate, with the released programs.)
+test('RFC-749 OPS-015: an installation from before v0.20.0 is told which version to install first, and stays byte for byte @nightly', () => {
   test.setTimeout(OPS_TEST_TIMEOUT_MS)
-  const home = freshDir('epoch-auto-start')
-  let daemon: DaemonHandle | undefined
+  const home = freshDir('epoch-refused')
   try {
     seedEpoch1Home(home, false)
-    expect(existsSync(join(home, 'database-generation.json'))).toBe(false)
-    expect(
-      querySqlite(
-        join(home, 'db.sqlite'),
-        "SELECT name,body_md FROM agents WHERE id='rfc398-e2e-agent'",
-      ),
-    ).toEqual([{ name: 'epoch-one-agent', body_md: '# Preserve this agent\n' }])
-    daemon = await startDaemon({ home, readyTimeoutMs: OPS_TEST_TIMEOUT_MS - 30_000 })
-    const headers = { Authorization: `Bearer ${daemon.token}` }
-    // RFC-398 §2.7: the database identity is on the existing `/health` probe; there is no `/api/health`.
-    const health = await fetch(`${daemon.baseUrl}/health`, { headers })
-    expect(health.status).toBe(200)
-    expect(await health.json()).toMatchObject({
-      ok: true,
-      database: { provider: 'sqlite', databaseName: null },
-    })
-    const agent = await fetch(`${daemon.baseUrl}/api/agents/rfc398-e2e-agent`, { headers })
-    expect(agent.status).toBe(200)
-    expect(await agent.json()).toMatchObject({
-      id: 'rfc398-e2e-agent',
-      name: 'epoch-one-agent',
-      bodyMd: '# Preserve this agent\n',
-    })
-    const pointer = JSON.parse(readFileSync(join(home, 'database-generation.json'), 'utf8')).payload
-    expect(pointer).toMatchObject({ schemaEpoch: 2, role: 'converted' })
-    const sessions = join(home, 'database-migrations/auto-upgrade/sessions')
-    expect(readdirSync(sessions)).toEqual([pointer.operationId])
-    expect(
-      readdirSync(join(sessions, pointer.operationId)).some((name) =>
-        name.endsWith('-completed.json'),
-      ),
-    ).toBe(true)
-    expect(existsSync(join(sessions, pointer.operationId, 'receipt.json'))).toBe(true)
+    const before = filesOf(home)
+    expect(Object.keys(before)).toContain('db.sqlite')
+    const nextStep = 'Install v0.20.1 and run `agent-workflow start` once until it serves requests'
+    const commands: readonly (readonly [readonly string[], number])[] = [
+      [['start', '--host', '127.0.0.1', '--port', '0'], 1],
+      [['migrate'], 1],
+      [['user', 'list'], 1],
+      [['db', 'compact'], 1],
+      [['db', 'migration', 'plan'], 1],
+      [['db', 'migration', 'auto'], 3],
+    ]
+    for (const [args, code] of commands) {
+      const refused = runCli(home, [...args])
+      expect(refused.code, `${args.join(' ')}\n${refused.out}`).toBe(code)
+      expect(refused.out, args.join(' ')).toContain(nextStep)
+    }
+    const doctor = runCli(home, ['doctor'])
+    expect(doctor.code, doctor.out).toBe(1)
+    const database = doctorCheck(doctor.out, 'database provider')
+    expect(database.ok).toBe(false)
+    expect(database.message).toContain(nextStep)
+    expect(filesOf(home), 'the refused installation is the one the operator had').toEqual(before)
   } finally {
-    await daemon?.stop()
     rmSync(home, { recursive: true, force: true })
   }
 })

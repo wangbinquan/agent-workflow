@@ -1,30 +1,31 @@
 // RFC-370 H6: selected delete/reserve storage must finish before the durable
 // write can advance or release its lock, including restart recovery.
 //
-// RFC-401 T5：删除经 skill 写入场景——「阶段」读 journal 状态与 claim 尾部，提交后的清理失败由 AtomicApply 恢复前滚；
-// 手工构造的旧 delete / reserve operation 仍由启动兼容执行器排空（restart rollback、reserve restart 两条）。
+// RFC-401 T5：删除经 skill 写入场景——「阶段」读 journal 状态与 claim 尾部，提交后的清理失败由 AtomicApply 恢复前滚。
+// RFC-749：旧发布留下的 delete / reserve 操作不再有人处理；「重启后回滚」与「新建中断」两条改用今天的写入摆出来。
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { buildActor } from './helpers/auth/actor'
+import type { SkillContentBinding } from '@/modules/resource-catalog/application/ports/skillContentBinding'
 import type {
   SkillDeletionContentPlan,
   SkillDeletionContentStore,
 } from '@/modules/resource-catalog/application/skills/deletionContentStore'
 import { composeSkillCatalogBoot } from '@/modules/resource-catalog/composition/skillCatalogBoot'
 import { createFileSkillDeletionContentStore } from '@/modules/resource-catalog/infrastructure/local/fileSkillDeletionContentStore'
-import { createManagedSkill, deleteSkill, skillContentOf } from './helpers/skillUseCases'
+import {
+  beforeStep,
+  createManagedSkill,
+  deleteSkill,
+  skillContentOf,
+} from './helpers/skillUseCases'
 import { createAtomicApplyRecovery } from '@/platform/atomic-apply/convergence'
 import { skillContentOfKind } from '@/modules/resource-catalog/infrastructure/skills/skillContentOfKind'
 import { createSkillApplyRecoveryScene } from '@/modules/resource-catalog/infrastructure/skills/skillApplyRecovery'
-import { advancePhase } from '@/modules/resource-catalog/infrastructure/skills/skillOperationLog'
-import { activeSkillOperation, plantSkillOperation } from './helpers/skillOperation'
-import { recoverSkillOperations } from '@/modules/resource-catalog/infrastructure/skills/skillOperationRecovery'
-import { SKILL_OP_RECOVERY_REGISTRY } from '@/modules/resource-catalog/infrastructure/skills/skillOperationHandlers'
 import { describeEachProvider } from './helpers/eachProvider'
 
 function barrier() {
@@ -107,19 +108,21 @@ describeEachProvider('RFC-370 skill deletion content', (harness) => {
     )[0]
     const locks = await harness.db.select().from(skillOperationLocks)
     return {
+      id: entry.id,
       state: entry.state,
       tail: claim?.tailState,
       locked: locks.some((lock) => lock.opId === entry.id),
       artifacts: entry.preparedArtifactsJson,
+      error: entry.error,
     }
   }
-  const recoverWith = (deletionContent: SkillDeletionContentStore) =>
+  const recoverWith = (selected: Partial<SkillContentBinding>) =>
     createAtomicApplyRecovery([
       createSkillApplyRecoveryScene({
         db: harness.db,
         content: (kind) => ({
           ...skillContentOfKind(harness.db, appHome)(kind),
-          deletionContent,
+          ...selected,
         }),
       }),
     ]).converge({ skill: [] })
@@ -161,7 +164,6 @@ describeEachProvider('RFC-370 skill deletion content', (harness) => {
     }
     await pending
     expect(await journal()).toMatchObject({ state: 'committed', tail: 'complete', locked: false })
-    expect(await activeSkillOperation(harness.db, skillId)).toBeNull()
     expect(existsSync(appHome)).toBe(false)
   })
 
@@ -226,7 +228,7 @@ describeEachProvider('RFC-370 skill deletion content', (harness) => {
         await ready.pending
       },
     }
-    const pending = recoverWith(recovering)
+    const pending = recoverWith({ deletionContent: recovering })
     try {
       await reached(entered, pending)
       expect(await journal()).toMatchObject({ state: 'committed', tail: 'pending', locked: true })
@@ -235,62 +237,82 @@ describeEachProvider('RFC-370 skill deletion content', (harness) => {
     }
     expect(await pending).toEqual({ rolledForward: 1, failed: 0 })
     expect(await journal()).toMatchObject({ tail: 'complete', locked: false })
-    expect(await recoverWith(recovering)).toEqual({ rolledForward: 0, failed: 0 })
+    expect(await recoverWith({ deletionContent: recovering })).toEqual({
+      rolledForward: 0,
+      failed: 0,
+    })
   })
 
-  test('restart rollback restores selected content and retains the op when storage fails', async () => {
-    const opId = await databaseSessionFor(harness.db).transaction(async (tx) => {
-      const id = await plantSkillOperation(tx, {
-        skillId,
-        kind: 'delete',
-        preconditionJson: JSON.stringify({ skillId }),
-      })
-      await advancePhase(tx, id, 'fs-staged', { backupPath: `backup:${id}` })
-      return id
-    })
+  test('restart rollback restores selected content and keeps the record and the lock when storage fails', async () => {
+    const crash = new Error('the process died')
     const failure = new Error('restore unavailable')
-    const content: SkillDeletionContentStore = {
-      ...storage(),
-      async rollback(plan, recovery) {
-        expect(plan.operationId).toBe(opId)
-        expect(recovery).toBe(true)
-        throw failure
-      },
-    }
-    await expect(
-      recoverSkillOperations(
-        harness.db,
-        skillContentOf(harness.db, { appHome, deletionContent: content }),
-        SKILL_OP_RECOVERY_REGISTRY,
-      ),
-    ).rejects.toBe(failure)
-    expect(await row()).toBeDefined()
-    expect(await activeSkillOperation(harness.db, skillId)).toMatchObject({ opId, active: 1 })
-    const ready = barrier(),
-      entered = barrier()
-    const pending = recoverSkillOperations(
+    const left = deleteSkill(
       harness.db,
-      skillContentOf(harness.db, {
+      {
         appHome,
         deletionContent: {
           ...storage(),
-          async rollback() {
-            entered.release()
-            await ready.pending
+          stage() {
+            throw crash
+          },
+          rollback() {
+            throw crash
+          },
+        },
+      },
+      skillId,
+      actor,
+    )
+    await expect(left).rejects.toBe(crash)
+    const open = await journal()
+    expect(open).toMatchObject({ state: 'prepared', locked: true })
+
+    const plans: SkillDeletionContentPlan[] = []
+    expect(
+      await recoverWith({
+        deletionContent: {
+          ...storage(),
+          rollback(plan, recovery) {
+            plans.push(plan)
+            expect(recovery).toBe(true)
+            throw failure
           },
         },
       }),
-      SKILL_OP_RECOVERY_REGISTRY,
-    )
+    ).toEqual({
+      failed: 0,
+      rolledForward: 0,
+      failure: { piece: `skill ${open!.id}`, code: 'job-failed', message: 'restore unavailable' },
+    })
+    expect(open?.artifacts).toContain(plans[0]!.backupJournalRef)
+    expect(await row()).toBeDefined()
+    expect(await journal()).toMatchObject({
+      state: 'prepared',
+      locked: true,
+      error: expect.stringContaining('restore unavailable'),
+    })
+
+    const ready = barrier(),
+      entered = barrier()
+    const pending = recoverWith({
+      deletionContent: {
+        ...storage(),
+        async rollback(plan) {
+          expect(plan).toEqual(plans[0]!)
+          entered.release()
+          await ready.pending
+        },
+      },
+    })
     try {
       await reached(entered, pending)
-      expect(await activeSkillOperation(harness.db, skillId)).not.toBeNull()
+      expect(await journal()).toMatchObject({ state: 'prepared', locked: true })
     } finally {
       ready.release()
     }
-    expect(await pending).toMatchObject({ rolledBack: 1, rolledForward: 0 })
+    expect(await pending).toEqual({ failed: 1, rolledForward: 0 })
     expect(await row()).toBeDefined()
-    expect(await activeSkillOperation(harness.db, skillId)).toBeNull()
+    expect(await journal()).toMatchObject({ state: 'failed', locked: false })
   })
 
   test('production boot barrier forwards the selected recovery store and awaits real residue cleanup', async () => {
@@ -341,55 +363,63 @@ describeEachProvider('RFC-370 skill deletion content', (harness) => {
     } finally {
       ready.release()
     }
-    // 旧记录为零；skill 写入场景的 journal 在同一启动步骤里前滚。
-    expect(await pending).toMatchObject({ total: 0 })
+    expect(await pending).toEqual({ failed: 0, rolledForward: 1 })
     expect(await journal()).toMatchObject({ tail: 'complete', locked: false })
     expect(existsSync(staged.backupRef)).toBe(false)
   })
 
-  test('reserve restart waits for selected root discard before removing the reservation', async () => {
-    const { skills } = tablesOf(harness.db)
-    await harness.db
-      .update(skills)
-      .set({ reservationState: 'reserving' })
-      .where(eq(skills.id, skillId))
-    await databaseSessionFor(harness.db).transaction(
-      async (tx) =>
-        await plantSkillOperation(tx, {
-          skillId,
-          kind: 'reserve',
-          preconditionJson: JSON.stringify({ skillId }),
-        }),
-    )
+  test('a creation that a crash cut off: recovery waits for the selected root discard before it lets the lock go', async () => {
+    const crash = () => {
+      throw new Error('the process died')
+    }
+    const files = skillContentOf(harness.db, { appHome: directory })
+    await expect(
+      createManagedSkill(
+        harness.db,
+        beforeStep(
+          beforeStep(files, 'versionContent', 'captureVersion', crash),
+          'versionContent',
+          'abort',
+          crash,
+        ),
+        { name: 'half-made', description: '', bodyMd: 'body', frontmatterExtra: {} },
+      ),
+    ).rejects.toThrow('the process died')
+    const { skillApplyJournal, skillOperationLocks } = tablesOf(harness.db)
+    const creation = async () =>
+      (await harness.db.select().from(skillApplyJournal)).find(
+        (entry) => entry.operation === 'create' && entry.state !== 'committed',
+      )
+    const left = (await creation())!
+    const root = join(directory, 'skills', left.skillId)
+    expect(existsSync(root)).toBe(true)
+
     const entered = barrier(),
       ready = barrier()
-    const pending = recoverSkillOperations(
-      harness.db,
-      skillContentOf(harness.db, {
-        appHome,
-        creationContent: {
-          plan(id) {
-            return { skillId: id, rootRef: `object:${id}` }
-          },
-          async discard(root) {
-            expect(root.rootRef).toBe(`object:${skillId}`)
-            entered.release()
-            await ready.pending
-          },
+    const pending = recoverWith({
+      versionContent: files.versionContent,
+      creationContent: {
+        ...files.creationContent,
+        async discard(plan) {
+          expect(plan.skillId).toBe(left.skillId)
+          entered.release()
+          await ready.pending
+          await files.creationContent.discard(plan)
         },
-      }),
-      SKILL_OP_RECOVERY_REGISTRY,
-    )
+      },
+    })
     try {
       await reached(entered, pending)
-      expect(await row()).toMatchObject({ reservationState: 'reserving' })
-      expect(await activeSkillOperation(harness.db, skillId)).toMatchObject({ active: 1 })
+      expect((await creation())?.state).toBe('prepared')
+      expect(
+        (await harness.db.select().from(skillOperationLocks)).map((lock) => lock.opId),
+      ).toEqual([left.id])
     } finally {
       ready.release()
     }
-    expect(await pending).toMatchObject({ rolledBack: 1, rolledForward: 0 })
-    expect(await row()).toBeUndefined()
-    expect(await activeSkillOperation(harness.db, skillId)).toBeNull()
-    expect(existsSync(appHome)).toBe(false)
+    expect(await pending).toEqual({ failed: 1, rolledForward: 0 })
+    expect((await creation())?.state).toBe('failed')
+    expect(await harness.db.select().from(skillOperationLocks)).toEqual([])
+    expect(existsSync(root)).toBe(false)
   })
 })

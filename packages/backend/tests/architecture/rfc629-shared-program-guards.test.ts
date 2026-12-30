@@ -209,7 +209,9 @@ const FRONTEND_FILES = walkSources(FRONTEND_SRC, /\.[cm]?tsx?$/)
 // unresolved callbacks and every other scope unchanged. RFC-735 (T2): twenty transactions left with the operations nobody
 // called, in twelve files of eight modules; none came: 644 -> 624, the other three unchanged.
 // Before the closing of RFC-294, measured on `114ceb308`: 624 -> 626, 235 -> 237, 92 -> 93; unresolved callbacks unchanged.
-const SCOPES_FLOOR = 626
+// RFC-749: twelve transactions left with the code that only took further what a release before v0.20.0 had left open in a
+// skill, in five files of two modules; none came: 626 -> 614, the other three unchanged.
+const SCOPES_FLOOR = 614
 const ENTRY_DECLARATIONS_FLOOR = 237
 const FORWARDERS_FLOOR = 93
 const UNRESOLVED_CALLBACKS_CEILING = 25

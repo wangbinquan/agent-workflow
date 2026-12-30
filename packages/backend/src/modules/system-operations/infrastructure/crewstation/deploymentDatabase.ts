@@ -21,10 +21,16 @@ import {
 } from '@/platform/persistence/databaseProviderRuntime'
 import { hostedDatabaseGeneration } from '@/platform/persistence/generationValidation'
 import { seedHostedInstallation } from '@/platform/persistence/hostedInstallationSeed'
+import { SchemaBelowFloorError } from '@/platform/persistence/schema/history/floor'
 import type { LogicalSchemaContract } from '@/platform/persistence/schemaContract'
 import type { RuntimeSchemaBinding } from '@/platform/persistence/schema/tables'
 import type { DatabaseConfigurationPort } from '../../application/ports/databaseConfiguration'
 import type { RestoreNormalizationParticipant } from '../../application/ports/restoreNormalization'
+import {
+  hostedDatabaseBelowFloor,
+  sourceVersionUnsupported,
+  upgradeFloorOf,
+} from '../../domain/epochSwitch/upgradeFloor'
 import { type CrewStationExecutionAuthorityPort } from './crewStationExecutionAuthority'
 import type { createDatabaseHostedExecutionControl } from '../hostedExecutionControl'
 import { hostedLeaseOf, HostedExecutionLeaseLostError } from '../hostedExecutionControl'
@@ -82,19 +88,26 @@ export async function prepareCrewStationDatabase(input: {
   readonly env?: Readonly<Record<string, string | undefined>>
 }): Promise<PreparedPostgresqlProviderSchema> {
   const contract = input.contract
-  return await prepareHostedPostgresqlProviderRuntime({
-    config: crewStationDatabaseConfig(input.env ?? process.env),
-    contract,
-    liveSchema: input.liveSchema,
-    generation: hostedDatabaseGeneration({
-      project: input.environment.project,
-      service: input.environment.service,
-      schemaDigest: contract.digest,
-      env: input.env ?? process.env,
-    }),
-    schema: input.schema,
-    ...(input.env === undefined ? {} : { env: input.env }),
-  })
+  try {
+    return await prepareHostedPostgresqlProviderRuntime({
+      config: crewStationDatabaseConfig(input.env ?? process.env),
+      contract,
+      liveSchema: input.liveSchema,
+      generation: hostedDatabaseGeneration({
+        project: input.environment.project,
+        service: input.environment.service,
+        schemaDigest: contract.digest,
+        env: input.env ?? process.env,
+      }),
+      schema: input.schema,
+      ...(input.env === undefined ? {} : { env: input.env }),
+    })
+  } catch (error) {
+    const floor = upgradeFloorOf(input.liveSchema.history)
+    if (floor && error instanceof SchemaBelowFloorError)
+      throw sourceVersionUnsupported(hostedDatabaseBelowFloor(floor))
+    throw error
+  }
 }
 
 /** The migration Job's preparation: restore when asked, apply the schema history, give a fresh database its initial rows

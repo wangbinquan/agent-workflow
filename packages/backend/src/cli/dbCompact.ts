@@ -23,7 +23,9 @@ function mib(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MiB`
 }
 
-export function dbCompactCommand(compactDatabase: () => OfflineCompaction): DbCompactResult {
+export async function dbCompactCommand(
+  compactDatabase: () => Promise<OfflineCompaction>,
+): Promise<DbCompactResult> {
   const pid = readLivePidFromLock(Paths.lock)
   if (pid !== null) {
     return {
@@ -34,7 +36,7 @@ export function dbCompactCommand(compactDatabase: () => OfflineCompaction): DbCo
         `Stop it first:  agent-workflow stop\n`,
     }
   }
-  const result = compactDatabase()
+  const result = await compactDatabase()
   switch (result.kind) {
     case 'no-database':
       return { status: 'no-db', output: `no database at ${result.path}\n` }

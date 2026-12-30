@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -20,7 +21,8 @@ import { oldCli, SCENARIO_HOME_PREFIX, startOldDaemon } from './lib/daemon'
 import type { DaemonOptions, OldDaemon } from './lib/daemon'
 import { startGitServer } from './lib/git-server'
 import type { GitFixtureServer } from './lib/git-server'
-import { readRegistry, writeJson } from './lib/io'
+import { command, readRegistry, writeJson } from './lib/io'
+import { belowFloor } from './lib/model'
 import type { ReleaseEntry } from './lib/model'
 import { inspectPostgresqlRole } from './lib/postgresql'
 import { assertStoppedHome, recordingSqlitePath } from './record'
@@ -31,8 +33,15 @@ export const VARIANTS = [
   'postgresql',
   'postgresql-restricted-role',
   'chain',
+  'postgresql-chain',
+  'old-backup',
 ] as const
 export type ScenarioVariant = (typeof VARIANTS)[number]
+
+/** Whether other releases serve the home between the old one and the candidate. */
+export const goesThroughOthers = (variant: ScenarioVariant): boolean =>
+  variant === 'chain' || variant === 'postgresql-chain' || variant === 'old-backup'
+
 export interface ScenarioOptions {
   release: ReleaseEntry
   variant: ScenarioVariant
@@ -45,11 +54,6 @@ export interface ScenarioOptions {
   postgresqlUrlEnv?: string
   /** Explicit intermediate releases; the final candidate is started by verify.ts. */
   chain?: ReleaseEntry[]
-  /**
-   * PostgreSQL variants only. `false` stops right after the old one-click migration, before any
-   * live PostgreSQL write (the RFC-349 "unwritten" state recorded for T4 finalize equivalence).
-   */
-  postgresqlLiveRound?: boolean
 }
 export interface ScenarioManifest {
   formatVersion: 1
@@ -72,11 +76,22 @@ export interface ScenarioManifest {
     canCreateDatabase: boolean
     operationId: string
   }
+  /** The older release's own backup and the folder it was made in; `old-backup` unpacks it. */
+  backup?: { archive: string; madeIn: string }
   candidateWork: string[]
+}
+/** What a release showed of the rounds seeded until then. */
+export interface ShownRounds {
+  release: ReleaseEntry
+  seeds: SeedRound[]
+  projections: ApiProjection
 }
 export interface PreparedScenario {
   manifest: ScenarioManifest
-  projections: ApiProjection
+  /** One entry for every release that served the home. The candidate has to show all of them. */
+  shown: ShownRounds[]
+  /** The rounds whose waiting tasks can go on; a backup has no worktrees. */
+  resumable: SeedRound[]
   /** Remains alive for the candidate to resume pending tasks and clone new repos. */
   git: GitFixtureServer
   env: NodeJS.ProcessEnv
@@ -187,36 +202,126 @@ export const OLD_POSTGRESQL_TASK_DEFECTS: Readonly<
   },
 }
 
+const newHome = (): string => mkdtempSync(join(tmpdir(), SCENARIO_HOME_PREFIX))
+
+/** The old release's own one-click move. It stays as it ends: in use, and not finalized. */
+async function moveToPostgresql(
+  driver: DaemonOptions,
+  variant: ScenarioVariant,
+  urlEnv: string | undefined,
+  env: NodeJS.ProcessEnv,
+): Promise<NonNullable<ScenarioManifest['postgresql']>> {
+  if (!driver.release.epoch1?.postgresql && !driver.release.epoch2)
+    throw new Error(
+      'RFC-349 one-click variant requires a release with PostgreSQL support (v0.18.18+)',
+    )
+  if (!urlEnv || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(urlEnv))
+    throw new Error('postgresqlUrlEnv must name a configured environment variable')
+  const url = env[urlEnv]
+  if (!url) throw new Error(`Missing PostgreSQL fixture URL in ${urlEnv}`)
+  const role = await inspectPostgresqlRole(url)
+  if (variant === 'postgresql-restricted-role' && role.canCreateDatabase)
+    throw new Error('Restricted-role variant requires NOSUPERUSER NOCREATEDB')
+  // The old one-click migrate opens the SQLite source read-only, which cannot open a WAL
+  // database without sidecars (RFC-398 S4, fixed only in the candidate). Give the old
+  // binary the clean sidecars an idle connection leaves; the data bytes are unchanged.
+  retainCleanSqliteSidecars(driver.home)
+  const output = await oldCli(driver, [
+    'db',
+    'migrate',
+    '--to',
+    'postgresql',
+    '--url-env',
+    urlEnv,
+    '--auto',
+  ])
+  writeJson(join(driver.home, 'release-upgrade-migrate-output.json'), { stdout: output })
+  const migration = migrationManifest(driver.home)
+  if (migration.phase !== 'accepting-writes')
+    throw new Error('Old one-click migration did not reach accepting-writes')
+  return { urlEnv, ...role, operationId: migration.operationId }
+}
+
+async function writeBackup(driver: DaemonOptions): Promise<string> {
+  const printed = await oldCli(driver, ['backup'])
+  const archive = /^backup written: (.+)$/m.exec(printed)?.[1]?.trim()
+  if (archive === undefined || !existsSync(archive))
+    throw new Error(`${driver.release.tag}: backup named no archive:\n${printed}`)
+  return archive
+}
+
+/**
+ * What the refusal of an older backup tells a person to do. An archive of the previous format holds
+ * the database file itself, so unpacked it is a home; it has neither the key nor the files of the
+ * runs.
+ */
+async function unpackBackup(archive: string, madeIn: string): Promise<string> {
+  const home = newHome()
+  await command(['tar', '-xzf', archive, '-C', home], { label: 'unpack the old backup' })
+  // The last one is these tools' own note of the account they made.
+  for (const name of ['secret.key', 'runs', 'release-upgrade-auth.json'])
+    cpSync(join(madeIn, name), join(home, name), { recursive: true })
+  return home
+}
+
 /** Seeds and stops old daemons only. Candidate assertions belong to RFC-398 verify.ts. */
 export async function prepareScenario(options: ScenarioOptions): Promise<PreparedScenario> {
-  const home = options.home
-    ? resolve(options.home)
-    : mkdtempSync(join(tmpdir(), SCENARIO_HOME_PREFIX))
+  const { variant } = options
+  let home = options.home ? resolve(options.home) : newHome()
   mkdirSync(home, { recursive: true })
   if (readdirSync(home).length) throw new Error(`Scenario home must be empty: ${home}`)
-  if (options.variant === 'chain' && !options.chain?.length)
-    throw new Error('chain requires at least one explicit intermediate release')
-  const releases = [options.release, ...(options.variant === 'chain' ? options.chain! : [])]
+  if (goesThroughOthers(variant) && !options.chain?.length)
+    throw new Error(`${variant} requires at least one explicit intermediate release`)
+  if (variant === 'old-backup' && !options.release.epoch1)
+    throw new Error('old-backup unpacks an archive of the previous database format')
+  const releases = [options.release, ...(goesThroughOthers(variant) ? options.chain! : [])]
+  const refused = belowFloor(options.release) && releases.length === 1
   for (const release of releases)
     if (release.l2.unsupported) throw new Error(`${release.tag}: ${release.l2.unsupported}`)
   const git = await startGitServer(join(home, 'release-upgrade-git'))
   const binaries: BinaryEvidence[] = []
   const shutdowns: ScenarioManifest['shutdowns'] = []
   const seeds: SeedRound[] = []
+  const shown: ShownRounds[] = []
   let daemon: OldDaemon | undefined
-  let projections: ApiProjection | undefined
   let postgresql: ScenarioManifest['postgresql']
+  let backup: ScenarioManifest['backup']
   let candidateEnv: NodeJS.ProcessEnv = {
     ...process.env,
     ...options.env,
     AGENT_WORKFLOW_HOME: home,
   }
+  /** One release serves the home once: it seeds a round, shows what there is, and stops. */
+  const serve = async (
+    driver: DaemonOptions,
+    round: string,
+    limits?: Parameters<typeof seedRound>[3],
+  ): Promise<ShownRounds> => {
+    daemon = await startOldDaemon(driver)
+    const client = new ReleaseClient(daemon)
+    seeds.push(await seedRound(client, git, round, limits))
+    const projections = await captureProjections(
+      client,
+      seeds,
+      driver.release,
+      backup && { otherHomes: [backup.madeIn] },
+    )
+    candidateEnv = daemon.env
+    await daemon.stop()
+    if (!postgresql) removeCleanSqliteSidecars(driver.home)
+    shutdowns.push({
+      tag: driver.release.tag,
+      method: daemon.shutdownMethod,
+      sqliteCheckpointValidated: !postgresql,
+    })
+    daemon = undefined
+    return { release: driver.release, seeds: [...seeds], projections }
+  }
   try {
-    for (let index = 0; index < releases.length; index += 1) {
-      const release = releases[index]!
+    for (const [index, release] of releases.entries()) {
       const binary = await resolveBinary(release, options.binaryOptions)
       binaries.push(binary)
-      const driverOptions: DaemonOptions = {
+      const driver: DaemonOptions = {
         home,
         release,
         binary,
@@ -224,103 +329,47 @@ export async function prepareScenario(options: ScenarioOptions): Promise<Prepare
         cacheDir: options.binaryOptions?.cacheDir,
         env: options.env,
       }
-      daemon = await startOldDaemon(driverOptions)
-      let client = new ReleaseClient(daemon)
-      seeds.push(
-        await seedRound(
-          client,
-          git,
-          `round-${index}`,
-          // v0.18.18–v0.19.2 grant `users:presence` to every new regular user, and their own
-          // one-click migration then rejects that row ("logical database codec rejected invalid
-          // JSON at user_permission_grants.permission"). The regular user is created by the
-          // same old daemon on PostgreSQL in the live round instead.
-          options.variant.startsWith('postgresql') && index === releases.length - 1
-            ? {
-                deferUsers: `${release.tag} one-click migration rejects the users:presence grant it writes; the regular user is created in the postgresql-live round`,
-              }
-            : {},
-        ),
+      // The first release writes the backup and makes the move; the others find the home where it
+      // left it.
+      const backsUp = index === 0 && (refused || variant === 'old-backup')
+      const moves = index === 0 && variant.startsWith('postgresql')
+      let last = await serve(
+        driver,
+        `round-${index}`,
+        // v0.18.18–v0.19.2 grant `users:presence` to every new regular user. Their own `backup` and
+        // their own one-click migration then reject that row ("logical database codec rejected
+        // invalid JSON at user_permission_grants.permission"). A later round creates the user.
+        backsUp || moves
+          ? {
+              deferUsers: `${release.tag} rejects the users:presence grant it writes for a regular user when it backs up or moves its database`,
+            }
+          : {},
       )
-      projections = await captureProjections(client, seeds)
-      candidateEnv = daemon.env
-      await daemon.stop()
-      removeCleanSqliteSidecars(home)
-      shutdowns.push({
-        tag: release.tag,
-        method: daemon.shutdownMethod,
-        sqliteCheckpointValidated: true,
-      })
-      daemon = undefined
-      if (options.variant.startsWith('postgresql')) {
-        if (!release.epoch1?.postgresql && !release.epoch2)
-          throw new Error(
-            'RFC-349 one-click variant requires a release with PostgreSQL support (v0.18.18+)',
-          )
-        const urlEnv = options.postgresqlUrlEnv
-        if (!urlEnv || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(urlEnv))
-          throw new Error('postgresqlUrlEnv must name a configured environment variable')
-        const url = candidateEnv[urlEnv]
-        if (!url) throw new Error(`Missing PostgreSQL fixture URL in ${urlEnv}`)
-        const role = await inspectPostgresqlRole(url)
-        if (options.variant === 'postgresql-restricted-role' && role.canCreateDatabase)
-          throw new Error('Restricted-role variant requires NOSUPERUSER NOCREATEDB')
-        // The old one-click migrate opens the SQLite source read-only, which cannot open a WAL
-        // database without sidecars (RFC-398 S4, fixed only in the candidate). Give the old
-        // binary the clean sidecars an idle connection leaves; the data bytes are unchanged.
-        retainCleanSqliteSidecars(home)
-        const output = await oldCli(driverOptions, [
-          'db',
-          'migrate',
-          '--to',
-          'postgresql',
-          '--url-env',
-          urlEnv,
-          '--auto',
-        ])
-        writeJson(join(home, 'release-upgrade-migrate-output.json'), { stdout: output })
-        if (migrationManifest(home).phase !== 'accepting-writes')
-          throw new Error('Old one-click migration did not reach accepting-writes')
-        if (options.postgresqlLiveRound === false) {
-          const migration = migrationManifest(home)
-          if (migration.firstLiveWriteAt !== null)
-            throw new Error('Unwritten capture already recorded a PostgreSQL first write')
-          postgresql = { urlEnv, ...role, operationId: migration.operationId }
-          continue
-        }
-        daemon = await startOldDaemon(driverOptions)
-        client = new ReleaseClient(daemon)
-        seeds.push(
-          await seedRound(client, git, 'postgresql-live', {
-            ...(OLD_POSTGRESQL_TASK_DEFECTS[release.tag]
-              ? { knownTaskDefect: OLD_POSTGRESQL_TASK_DEFECTS[release.tag] }
-              : {}),
-          }),
-        )
-        projections = await captureProjections(client, seeds)
-        candidateEnv = daemon.env
-        await daemon.stop()
-        shutdowns.push({
-          tag: release.tag,
-          method: daemon.shutdownMethod,
-          sqliteCheckpointValidated: false,
-        })
-        daemon = undefined
+      if (backsUp) backup = { archive: await writeBackup(driver), madeIn: home }
+      if (moves) {
+        postgresql = await moveToPostgresql(driver, variant, options.postgresqlUrlEnv, candidateEnv)
+        const knownTaskDefect = OLD_POSTGRESQL_TASK_DEFECTS[release.tag]
+        last = await serve(driver, 'postgresql-live', knownTaskDefect ? { knownTaskDefect } : {})
         // Reading raw manifest is deliberate: CLI status refreshes firstLiveWriteAt.
-        const migration = migrationManifest(home)
-        if (migration.phase !== 'accepting-writes')
+        if (migrationManifest(home).phase !== 'accepting-writes')
           throw new Error('Scenario must leave RFC-349 un-finalized')
-        postgresql = { urlEnv, ...role, operationId: migration.operationId }
       }
+      shown.push(last)
+      if (index === 0 && variant === 'old-backup')
+        home = await unpackBackup(backup!.archive, backup!.madeIn)
     }
-    if (!projections) throw new Error('Scenario produced no projections')
-    if (options.variant === 'sqlite-no-sidecar') removeCleanSqliteSidecars(home)
+    if (variant === 'sqlite-no-sidecar') removeCleanSqliteSidecars(home)
     else if (!postgresql) retainCleanSqliteSidecars(home)
+    for (const entry of shown.slice(0, -1))
+      writeJson(
+        join(home, `release-upgrade-api-before-${entry.release.tag}.json`),
+        entry.projections,
+      )
     const projectionFile = join(home, 'release-upgrade-api-before.json')
-    writeJson(projectionFile, projections)
+    writeJson(projectionFile, shown.at(-1)!.projections)
     const manifest: ScenarioManifest = {
       formatVersion: 1,
-      variant: options.variant,
+      variant,
       home,
       releases: releases.map((release) => release.tag),
       binaries,
@@ -329,23 +378,26 @@ export async function prepareScenario(options: ScenarioOptions): Promise<Prepare
       projectionFile,
       git: { root: git.root, repository: git.repository, remoteUrl: git.remoteUrl },
       ...(postgresql ? { postgresql } : {}),
-      candidateWork: [
-        'start candidate against this home',
-        'compare API projections',
-        'resume pending reviews and questions',
-        'run a new task to done',
-        'restart and doctor',
-        ...(options.variant === 'postgresql-restricted-role'
-          ? [
-              'capture candidate refusal and DBA SQL',
-              'execute emitted SQL using admin connection',
-              'restart candidate without changing role privileges',
-            ]
-          : []),
-      ],
+      ...(backup ? { backup } : {}),
+      candidateWork: refused
+        ? ['start candidate against this home: it must refuse', 'compare the home and database']
+        : [
+            'start candidate against this home',
+            'compare API projections',
+            'resume pending reviews and questions',
+            'run a new task to done',
+            'restart and doctor',
+          ],
     }
     writeJson(join(home, 'release-upgrade-scenario.json'), manifest)
-    return { manifest, projections, git, env: candidateEnv, dispose: () => git.stop() }
+    return {
+      manifest,
+      shown,
+      resumable: variant === 'old-backup' ? seeds.slice(1) : seeds,
+      git,
+      env: candidateEnv,
+      dispose: () => git.stop(),
+    }
   } catch (error) {
     let failure = error
     try {

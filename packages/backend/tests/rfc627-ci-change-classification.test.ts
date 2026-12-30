@@ -117,6 +117,14 @@ describe('RFC-627 change classification rules', () => {
       'packages/backend/src/modules/system-operations/composition/localEpochSwitch.ts',
       'packages/backend/src/modules/system-operations/infrastructure/local/autoUpgradeChild.ts',
       'packages/backend/tests/helpers/epochSwitchProgram.ts',
+      // RFC-749: which installations a command takes, how the converter's tests take the floor away, and the homes and
+      // backups from before it, which only tests of the migration tier read.
+      'packages/backend/src/bootstrap/installedDatabase.ts',
+      'packages/backend/tests/helpers/upgradeFloor.ts',
+      'packages/backend/tests/helpers/earlierInstallations.ts',
+      'packages/backend/tests/helpers/earlierBackups.ts',
+      'packages/backend/tests/helpers/installationState.ts',
+      'packages/backend/tests/helpers/commandLine.ts',
       'packages/backend/src/bootstrap/conversionRules.ts',
       'packages/backend/src/bootstrap/migrate.ts',
       'packages/backend/src/bootstrap/persistenceSchema.ts',

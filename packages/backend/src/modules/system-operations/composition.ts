@@ -63,6 +63,7 @@ import { join } from 'node:path'
 import type { DatabaseConfigurationPort } from './application/ports/databaseConfiguration'
 import type { DatabaseInstallationPort } from './application/ports/databaseInstallation'
 import { prepareDatabaseInstallation } from './application/prepareDatabaseInstallation'
+import { preparationOnFirstBackup } from './application/repositoryBackupPreparation'
 import { requireSchemaPlanForContract } from './application/schemaPlanAdmission'
 import { releaseArtifactAfterStageRestore } from './application/stageRestoreArtifactRelease'
 
@@ -101,10 +102,12 @@ import {
   composeLocalRestoreOperationCommands,
   composeLocalRestorePlanner,
   lazyLocalRestoreOperations,
+  withOlderRestoreNamed,
   withRestoreArtifactVerifier,
   type LocalRestoreOperationCommands,
   type LocalRestoreOperationsInput,
 } from './composition/restoreOperations'
+import type { RestoreOperationsApplication } from './application/restoreOperations'
 import type { RestoreNormalizationParticipant } from './application/ports/restoreNormalization'
 import type { BackupArchiveMembers } from './application/ports/backupArchiveMembers'
 import type { RuntimeSchemaBinding } from '@/platform/persistence/schema/tables'
@@ -462,7 +465,9 @@ function composePostgresqlLocalSystemOperations({
     runtime: runtime.runtime,
     db: database,
     databaseConfig: postgresqlConfig,
-    repositoryBackupPreparation: repositoryBackupPreparationFactory(database),
+    repositoryBackupPreparation: preparationOnFirstBackup(() =>
+      repositoryBackupPreparationFactory(database),
+    ),
     appHome,
     lockPath: Paths.lock,
     contract,
@@ -500,19 +505,11 @@ function composeSqliteLocalSystemOperations({
     uploadRoot: join(appHome, '.restore-upload'),
   })
   let database: DbClient | null = null
-  let composedBackupPreparation: RepositoryBackupPreparation | null = null
   const sqliteRuntime = requireDatabaseProviderRuntime(provider, 'sqlite')
   const resolveDatabase = async (): Promise<DbClient> =>
     (database ??= sqliteRuntime.openClient({
       migrationsFolder: '',
     }))
-  const resolveBackupPreparation = async (): Promise<RepositoryBackupPreparation> =>
-    (composedBackupPreparation ??= repositoryBackupPreparationFactory(await resolveDatabase()))
-  const repositoryBackupPreparation: RepositoryBackupPreparation = Object.freeze({
-    async prepare(input: Parameters<RepositoryBackupPreparation['prepare']>[0]) {
-      return (await resolveBackupPreparation()).prepare(input)
-    },
-  })
   // RFC-716: the database opens on the first backup (a restore plan or doctor never opens it).
   const backups = createLocalBackupOperations({
     appHome,
@@ -523,7 +520,11 @@ function composeSqliteLocalSystemOperations({
         db: await resolveDatabase(),
         members: restore.members,
       }),
-    prepare: bindRepositoryBackupPreparation(repositoryBackupPreparation),
+    prepare: bindRepositoryBackupPreparation(
+      preparationOnFirstBackup(async () =>
+        repositoryBackupPreparationFactory(await resolveDatabase()),
+      ),
+    ),
   })
   const backup = createLocalBackupCoordinator(backups, { scheduledPreparation: false })
   const { coordinator, resolve } = composeRestoreCoordinator({
@@ -602,7 +603,11 @@ export function composeLocalSystemOperations(deps: {
     planLocalRestore: module.application.queries.planLocalRestore,
     stageRestore: module.application.commands.stageRestore,
     activateLocalRestore: module.application.commands.activateLocalRestore,
-    restoreOperations,
+    restoreOperations: withOlderRestoreNamed(restoreOperations, {
+      appHome,
+      database: databaseConfig,
+      schemaHistory: deps.schemaHistory,
+    }),
     prepareRestoreArtifact,
     releaseRestoreArtifact(ref) {
       module.artifacts.release(ref)
@@ -647,7 +652,7 @@ export { createResourceLimitAudit } from './infrastructure/resourceLimitAudit'
  */
 export async function applyDueLocalRestoreOperation(
   input: Omit<LocalRestoreOperationsInput, 'appHome'> & { readonly appHome?: string },
-): Promise<string> {
+): ReturnType<RestoreOperationsApplication['applyDue']> {
   return lazyLocalRestoreOperations({ ...input, appHome: input.appHome ?? Paths.root })().applyDue()
 }
 

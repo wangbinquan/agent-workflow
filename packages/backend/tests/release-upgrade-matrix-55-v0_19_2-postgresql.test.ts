@@ -1,4 +1,4 @@
-// RFC-398 T9 / §7.2–§7.5, §7.8: v0.19.2, postgresql; strict pre-daemon checks, A1, task/restart/doctor and applicable alias/bridge negative proof.
+// RFC-749: a home of v0.19.2 on postgresql is refused by every command a person tries, and neither its files nor its database change.
 import { setDefaultTimeout } from 'bun:test'
 import { registerMatrixCase } from './helpers/releaseUpgrade/matrix'
 

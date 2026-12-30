@@ -208,7 +208,7 @@ describe('RFC-311 T20 — reclaimable disk report and cleanup', () => {
         asked += 1
         return compactDatabase()
       }
-      expect(dbCompactCommand(compact)).toEqual({
+      expect(await dbCompactCommand(compact)).toEqual({
         status: 'daemon-running',
         output:
           `daemon is running (pid ${process.pid}) — VACUUM rewrites the whole database while holding\n` +
@@ -219,7 +219,7 @@ describe('RFC-311 T20 — reclaimable disk report and cleanup', () => {
 
       // 锁清掉之后才允许执行。
       rmSync(join(home, '.daemon.lock'))
-      const ok = dbCompactCommand(compact)
+      const ok = await dbCompactCommand(compact)
       expect([ok.status, asked]).toEqual(['ok', 1])
       const after = statSync(live).size
       expect(before - after).toBeGreaterThan(5 * 1024 * 1024)

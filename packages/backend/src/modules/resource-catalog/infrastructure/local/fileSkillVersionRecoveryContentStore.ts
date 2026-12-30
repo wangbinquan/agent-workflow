@@ -1,65 +1,33 @@
-import { cpSync, mkdirSync, rmSync } from 'node:fs'
+import { cpSync, mkdirSync } from 'node:fs'
 import { relative } from 'node:path'
 import type { SkillVersionRecoveryContentStore } from '../../application/skills/versionRecoveryContentStore'
 import { rebaseSkillOperationPath } from '@/platform/content/locations/skill'
-import { realDirectoryChainState, skillRootAbs } from './skillPaths'
-import { cleanupOpDirs, opBackupDir, restoreFromBackup, swapInStaged } from './skillTreePublish'
+import { realDirectoryChainState, skillFilesAbs, skillRootAbs } from './skillPaths'
+import { cleanupOpDirs, opBackupDir, swapInStaged } from './skillTreePublish'
 import { hashRegularFileTree } from './skillTreeHash'
 
 type RecoveryOperation = { readonly opId: string; readonly targetVersion: number }
 
-/** Original op-scoped rollback and committed snapshot republish effects. */
+/** A committed version, published again from its snapshot on the local disk. */
 export function createFileSkillVersionRecoveryContentStore(
   appHome: string,
 ): SkillVersionRecoveryContentStore {
   return Object.freeze({
     plan(input) {
-      const key = input.legacyName ?? input.skillId
+      const { skillId } = input
       const op = { opId: input.operationId, targetVersion: input.version }
-      const staging = requireStagingOpPath(appHome, input.stagingReference, key, op)
-      const candidate = requireCandidateOpPath(appHome, input.versionReference, key, op)
+      const staging = requireStagingOpPath(appHome, input.stagingReference, skillId, op)
+      const candidate = requireCandidateOpPath(appHome, input.versionReference, skillId, op)
       return {
-        skillId: input.skillId,
+        skillId,
         operationId: input.operationId,
         version: input.version,
         publicationId: staging.publishId,
-        rootRef: skillRootAbs(appHome, key),
-        liveRef: joinFilesRoot(appHome, key),
+        rootRef: skillRootAbs(appHome, skillId),
+        liveRef: skillFilesAbs(appHome, skillId),
         stagingRef: staging.path,
         versionRef: candidate,
       }
-    },
-    matchesVersionReference(plan, reference) {
-      const key = relative(`${appHome}/skills`, plan.rootRef).replaceAll('\\', '/')
-      return rebaseSkillOperationPath(appHome, reference, key) === plan.versionRef
-    },
-    rollback(plan) {
-      const op = { opId: plan.operationId, targetVersion: plan.version }
-      const root = plan.rootRef
-      const filesDir = plan.liveRef
-      assertRealDirectory(root, root, op, 'skill root')
-      const candidateExists = assertRealDirectoryIfPresent(
-        root,
-        plan.versionRef,
-        op,
-        'version candidate',
-      )
-      assertRealDirectoryIfPresent(root, plan.stagingRef, op, 'staged tree')
-      const backupExists = assertRealDirectoryIfPresent(
-        root,
-        opBackupDir(filesDir, plan.publicationId),
-        op,
-        'backup tree',
-      )
-      assertRealDirectoryIfPresent(root, filesDir, op, 'canonical live tree')
-      if (backupExists) {
-        restoreFromBackup(filesDir, plan.publicationId)
-      }
-      if (!assertRealDirectoryIfPresent(root, filesDir, op, 'canonical live tree')) {
-        throw new Error(`version-write ${op.opId} rollback cannot prove a canonical live tree`)
-      }
-      cleanupOpDirs(filesDir, plan.publicationId)
-      if (candidateExists) rmSync(plan.versionRef, { recursive: true, force: true })
     },
     rollForward(plan, contentHash) {
       const op = { opId: plan.operationId, targetVersion: plan.version }
@@ -134,10 +102,6 @@ function requireCandidateOpPath(
     )
   }
   return rebased
-}
-
-function joinFilesRoot(appHome: string, key: string): string {
-  return `${skillRootAbs(appHome, key)}/files`
 }
 
 function assertTreeFingerprint(

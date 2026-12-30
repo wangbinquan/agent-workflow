@@ -268,7 +268,12 @@ describe('RFC-615 row bridge invocation scope', () => {
     })
     const versions = [baseline, added, indexed]
     const history = await loadPostgresqlMigrationHistory({
-      schemaHistory: { head: () => indexed, history: () => versions, metaTables: [] },
+      schemaHistory: {
+        head: () => indexed,
+        history: () => versions,
+        metaTables: [],
+        floor: () => null,
+      },
       headContract: projectLogicalSchemaContract(registries[2]!),
     })
     // Drive the SQLite compiler directly, then verify both its stored DDL and the

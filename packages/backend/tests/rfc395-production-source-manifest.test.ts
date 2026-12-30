@@ -5,7 +5,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { resolveConfigurationValue } from '@/platform/configuration/configurationValues'
 import { composeEpochSwitchMaterial } from '@/bootstrap/conversionRules'
-import { composeHostedSwitchJob } from '@/bootstrap/epochSwitchProgram'
+import {
+  composeHostedEpochJob,
+  runHostedEpochSwitchJob,
+  verifyHostedEpochSwitch,
+} from '@/modules/system-operations/composition/epochMigration'
 import {
   composeLocalEpochSwitchDependencies,
   type LocalEpochSwitchOptions,
@@ -22,7 +26,7 @@ import {
 } from './helpers/rfc395V1Harness'
 import { writeV2SourceRows } from './helpers/rfc395V2SourceRows'
 import type { V2Harness } from './helpers/rfc395V2Harness'
-import { localEpochSwitch, operatedSwitch } from './helpers/epochSwitchProgram'
+import { converterMaterial, localEpochSwitch, operatedSwitch } from './helpers/epochSwitchProgram'
 import {
   createRfc395FixtureDatabase,
   createRfc395FixtureRuntime,
@@ -53,6 +57,15 @@ interface ProductionCaseHarness {
 const planInput = {
   target: { provider: 'postgresql' as const, urlEnv: 'CIC_TARGET_URL' },
   scratchUrlEnv: 'CIC_SCRATCH_URL',
+}
+
+/** The job of a hosted switch as this release assembles it, except that it converts the previous format (RFC-749). */
+function hostedSwitchJob(env: Readonly<Record<string, string | undefined>>) {
+  const entry = () => composeHostedEpochJob(converterMaterial(), env)
+  return {
+    run: async () => runHostedEpochSwitchJob(env, entry()),
+    verify: async () => verifyHostedEpochSwitch(env, entry()),
+  }
 }
 
 function catalogFile(appHome: string, operationId: string): string {
@@ -348,7 +361,7 @@ async function runCase(
         CS_DATABASE_MIGRATION_SCRATCH_ROOT: join(c.appHome, 'job-one'),
       }
       try {
-        const line = await composeHostedSwitchJob(jobEnv).run()
+        const line = await hostedSwitchJob(jobEnv).run()
         const plan = JSON.parse(line.slice(line.indexOf('=') + 1)) as EpochSwitchPlanView
         expect(plan.plan.payload.blocks).toEqual([])
         expect(plan.plan.payload.source.provider).toBe('postgresql')
@@ -385,12 +398,10 @@ async function runCase(
           CS_DATABASE_MIGRATION_ACTION: 'run',
           CS_DATABASE_MIGRATION_APPROVE: plan.plan.approvalDigest,
         }
-        expect(await composeHostedSwitchJob(resumed).run()).toStartWith(
-          'CS_DATABASE_MIGRATION_RECEIPT=',
-        )
+        expect(await hostedSwitchJob(resumed).run()).toStartWith('CS_DATABASE_MIGRATION_RECEIPT=')
         expect(prepared).toBe(true)
         pointsAt = 'target'
-        expect(await composeHostedSwitchJob(resumed).verify()).toStartWith(
+        expect(await hostedSwitchJob(resumed).verify()).toStartWith(
           'CS_DATABASE_MIGRATION_RECEIPT=',
         )
         expect(artifacts.get(catalogNames[0]!)).toEqual(originalCatalog)

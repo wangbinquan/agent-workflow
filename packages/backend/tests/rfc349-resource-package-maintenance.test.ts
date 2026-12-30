@@ -162,11 +162,7 @@ describe('RFC-349 provider-neutral Resource Package maintenance', () => {
       join(root, 'src/modules/resource-catalog/infrastructure/resourcePackageApplyJournal.ts'),
       'utf8',
     )
-    const sqlite = readFileSync(
-      join(root, 'src/modules/resource-catalog/infrastructure/resourcePackageOperationRecovery.ts'),
-      'utf8',
-    )
-    const postgresql = readFileSync(
+    const recovery = readFileSync(
       join(
         root,
         'src/modules/resource-catalog/infrastructure/resourcePackageApplyArtifactRecovery.ts',
@@ -197,16 +193,18 @@ describe('RFC-349 provider-neutral Resource Package maintenance', () => {
         'utf8',
       ),
     ).toContain('.from(table)')
-    expect(sqlite).toContain('await effects.swapStaged(filesDir, staged.publishId)')
-    expect(postgresql).toContain(
+    expect(recovery).toContain(
+      'await effects.swapStaged(liveDirectory, input.artifact.operationId)',
+    )
+    expect(recovery).toContain(
       'await effects.restoreBackup(liveDirectory, input.artifact.operationId)',
     )
-    expect(postgresql).toContain("disposition === 'cleanup-superseded'")
-    expect(postgresql).toContain('await effects.hashRegularTree(liveDirectory)')
+    expect(recovery).toContain("disposition === 'cleanup-superseded'")
+    expect(recovery).toContain('await effects.hashRegularTree(liveDirectory)')
     expect(nativeRecovery).toContain('return swapInStaged(liveReference, publicationId)')
     expect(nativeRecovery).toContain('return restoreFromBackup(liveReference, publicationId)')
     expect(nativeRecovery).toContain('return hashRegularFileTree(reference)')
-    expect(postgresql).not.toMatch(/from ['"][^'"]*resourcePackageOperationRecovery['"]/)
-    expect(composition).toContain('createVersionedResourcePackageArtifactRecovery(')
+    // RFC-749: one recovery for every record; the second one, for the operations of older releases, is gone.
+    expect(composition.match(/createResourcePackageApplyArtifactRecovery\(/g)).toHaveLength(1)
   })
 })

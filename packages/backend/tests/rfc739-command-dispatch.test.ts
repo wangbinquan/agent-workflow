@@ -258,8 +258,9 @@ describe('db migration: the epoch switch', () => {
     for (const [argv, text] of [
       ['plan --wrong', 'unknown option: --wrong'],
       ['run dbm_e2_switch --approve', '--approve requires a value'],
-      ['', 'db migration auto [--json] [--retry] | plan|'],
-      ['nonsense', 'db migration auto [--json] [--retry] | plan|'],
+      // RFC-749: the verbs that convert are not taught; on a release with a floor they only say what to do instead.
+      ['', 'db migration status|trace|verify|rollback|complete|discard|receipt '],
+      ['nonsense', 'db migration status|trace|verify|rollback|complete|discard|receipt '],
     ] as const) {
       const parts = program()
       const answer = await parts.line(argv)

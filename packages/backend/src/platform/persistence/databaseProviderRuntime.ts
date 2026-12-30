@@ -9,7 +9,11 @@ import {
 } from '@/platform/persistence/nativeTransaction'
 import { postgresqlHistoryConnection, sqliteHistoryConnection } from './schema/history/connection'
 import { Database } from 'bun:sqlite'
-import { unpublishedSqliteInstallation } from './unpublishedInstallation'
+import {
+  activeGenerationsSql,
+  adoptableWithoutPointer,
+  unpublishedSqliteInstallation,
+} from './unpublishedInstallation'
 import { PostgresqlDatabaseConfigSchema, SqliteDatabaseConfigSchema } from '@agent-workflow/shared'
 // RFC-349 — bootstrap/operations resolver for the verified live database
 // generation. The durable pointer is authoritative; config only supplies the
@@ -61,13 +65,12 @@ import { runtimeHistoryAdmission, type SchemaHistoryRuntime } from './schema/his
 import {
   installHistoryHead,
   applyHistoryVersions,
-  readInstalledSchemaVersion,
-  readSchemaHistoryRows,
+  installedSchemaVersion,
 } from './schema/history/apply'
 import { admitHistory } from './schema/history/admission'
 import { readPostgresqlMajor } from './schema/history/catalog'
+import { upgradableFrom } from './schema/history/floor'
 import { metaTableName } from './schema/history/meta'
-import type { HistoryVersion } from './schema/history/types'
 
 export interface Epoch2ProviderReceipt {
   readonly baselineId: '0000_rfc395_epoch2'
@@ -616,8 +619,10 @@ export async function prepareEpoch2DatabaseProviderRuntime(
       const reader = openSqliteForRead(path)
       let installed: number
       try {
-        installed =
-          (await readSchemaHistoryRows(sqliteHistoryConnection(reader))).at(-1)?.version ?? -1
+        installed = upgradableFrom(
+          binding,
+          await installedSchemaVersion(sqliteHistoryConnection(reader)),
+        )
       } finally {
         reader.close()
       }
@@ -739,6 +744,7 @@ async function preparePostgresqlEpoch2(
   )
   const fresh = present.length === 0
   let applied = fresh
+  let installed = head.contract.version
   if (fresh && mode === 'apply') {
     await requireUpgradeLock?.()
     // Install the identity receipt in the same transaction as the fresh head.
@@ -766,64 +772,47 @@ async function preparePostgresqlEpoch2(
       generationId,
       installPath: selection === 'hosted' ? 'hosted-installation' : 'new-install',
     })
-  } else if (
-    !present.some(
-      (row) => row.table_schema === 'agent_workflow_meta' && row.table_name === 'schema_history',
+  } else {
+    // Before anything is written, the hosted identity included; in `verify` too, so that a daemon on such a database says
+    // the same as the job that would upgrade it.
+    const found = await installedSchemaVersion(postgresqlHistoryConnection(pool))
+    if (found === null && !present.some((row) => row.table_schema === 'agent_workflow'))
+      throw new Error(
+        'No release has been installed in this database yet. Run its database job (agent-workflow migrate) before the service starts.',
+      )
+    installed = upgradableFrom(binding, found)
+    // Before pending versions are applied: a database that is refused stays as it is.
+    if (
+      selection === 'unpublished' &&
+      !adoptableWithoutPointer(await pool.unsafe(activeGenerationsSql('postgresql')))
     )
-  ) {
-    throw new Error(
-      'epoch-1 or uninstalled database: run db migration plan / migrate-for-deployment before starting the daemon',
-    )
+      throw new Error('epoch2-unpublished-installation-not-adoptable')
   }
   if (hosted) await assertHostedIdentity(pool, hosted, mode === 'apply')
-  if (!fresh && mode === 'apply') {
-    const connection = await pool.reserve()
-    let pending: readonly HistoryVersion[] = []
-    try {
-      const history = postgresqlHistoryConnection(connection)
-      const installed = await readInstalledSchemaVersion(history)
-      if (installed < head.contract.version) {
-        // RFC-744: every row written below carries the catalog of this server's major, so the binary the database was
-        // upgraded from can still open it, wherever the upgrade stops. A major without catalogs fails here, before the
-        // first write.
-        const postgresqlMajor = await readPostgresqlMajor(history)
-        pending = (binding.history?.(postgresqlMajor) ?? [head]).filter(
-          (version) => version.contract.version > installed,
-        )
-      }
-    } finally {
-      // Applying reserves its own connection, and the pool may hold only one.
-      connection.release()
-    }
-    // The daemon holds the upgrade lock while it runs: asked for with nothing to apply, it would refuse `user`, `backup` and
-    // the other commands an up-to-date database.
-    if (pending.length) {
-      await requireUpgradeLock?.()
-      applied =
-        (await applyHistoryVersions(postgresqlHistorySession(pool), {
-          versions: pending,
-          metaTables: binding.metaTables,
-        })) || applied
-    }
+  // Only with something to apply. The daemon holds the upgrade lock while it runs: asked for in vain, it would refuse `user`,
+  // `backup` and the other commands an up-to-date database.
+  if (mode === 'apply' && installed < head.contract.version) {
+    // RFC-744: every row written below carries the catalog of this server's major, so the binary the database was
+    // upgraded from can still open it, wherever the upgrade stops. A major without catalogs fails here, before the
+    // first write.
+    const postgresqlMajor = await readPostgresqlMajor(postgresqlHistoryConnection(pool))
+    const pending = (binding.history?.(postgresqlMajor) ?? [head]).filter(
+      (version) => version.contract.version > installed,
+    )
+    await requireUpgradeLock?.()
+    applied = await applyHistoryVersions(postgresqlHistorySession(pool), {
+      versions: pending,
+      metaTables: binding.metaTables,
+    })
   }
   const admitted = await admitHistory(
     postgresqlHistorySession(pool),
     runtimeHistoryAdmission(binding),
   )
-  const active = await pool.unsafe(
-    `SELECT g.generation_id, g.role, g.operation_id, w.generation_id AS marker, w.first_live_write_at FROM ${metaTableName('postgresql', 'generations')} g LEFT JOIN ${metaTableName('postgresql', 'first_write')} w ON w.generation_id = g.generation_id WHERE g.state = 'active'`,
-  )
+  const active = await pool.unsafe(activeGenerationsSql('postgresql'))
   if (active.length !== 1 || (selection === 'pointer' && active[0]?.generation_id !== generationId))
     throw new Error('epoch2-active-generation-mismatch')
   const selected = active[0]!
-  if (
-    selection === 'unpublished' &&
-    (selected.role !== 'installed' ||
-      selected.operation_id !== null ||
-      selected.marker == null ||
-      selected.first_live_write_at !== null)
-  )
-    throw new Error('epoch2-unpublished-installation-not-adoptable')
   const seedRows = head.contract.contract.contributions.flatMap(
     (entry) => entry.seeds?.flatMap((seed) => seed.rows.map(() => seed.table)) ?? [],
   )

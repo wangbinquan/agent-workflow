@@ -4,8 +4,10 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { PhysicalOperationsView } from '../../application/ports/restoreOperations'
+import { switchInTheWay } from '../../domain/epochSwitch/switchStanding'
 import { openRestoreView, type OpenPhysicalOperation } from '../../domain/restoreOperation'
 import { createFileEpochSwitchJournal } from '../epochSwitch/fileJournal'
+import { readSelectedPointer } from '../epochSwitch/selectedPointer'
 import { createFileDatabaseMigrationStore } from '../fileDatabaseMigrationStore'
 import { createFileRestoreOperationJournal } from './fileRestoreOperationJournal'
 
@@ -18,11 +20,6 @@ export function providerMoveOpen(payload: {
   return (
     payload.phase !== 'finalized' && payload.rolledBackAt === null && payload.cancelledAt === null
   )
-}
-
-/** An epoch switch stays open until it is completed, rolled back or abandoned. */
-export function epochSwitchOpen(payload: { readonly status: string }): boolean {
-  return !['completed', 'rolled-back', 'abandoned'].includes(payload.status)
 }
 
 export function createFilePhysicalOperationsView(input: {
@@ -49,8 +46,9 @@ export function createFilePhysicalOperationsView(input: {
             // RFC-715 proposal §4 item 1: name the commands that end the move (status shows which one applies).
             next: `agent-workflow db migration finalize|rollback ${manifest.payload.operationId} (see agent-workflow db migration status ${manifest.payload.operationId})`,
           })
+      const pointer = readSelectedPointer(input.appHome)
       for (const journal of await createFileEpochSwitchJournal({ root }).list())
-        if (epochSwitchOpen(journal.payload))
+        if (switchInTheWay(journal.payload, pointer))
           open.push({
             kind: 'epoch-switch',
             operationId: journal.payload.operationId,

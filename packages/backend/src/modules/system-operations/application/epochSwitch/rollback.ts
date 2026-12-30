@@ -1,3 +1,4 @@
+import { errorText } from '@/platform/errors/errorText'
 import { epochArtifactPath } from '@/platform/persistence/migration/run/paths'
 import type { TargetGenerationHandle } from '../ports/epochSwitch'
 import {
@@ -10,6 +11,22 @@ import { rollbackEligibility } from '../../domain/epochSwitch/transitions'
 import { phaseIndex } from '../../domain/epochSwitch/transitions'
 import { runArtifact, openEpochTargetIfCreated, type EpochSwitchSession } from './session'
 import { epochSwitchStatus } from './status'
+
+interface TargetToGiveUp {
+  readonly installed: boolean
+  /** Null for one that another release built: this one cannot open it, and needs only its identity to give it up. */
+  readonly handle: TargetGenerationHandle | null
+}
+
+async function targetToGiveUp(session: EpochSwitchSession): Promise<TargetToGiveUp> {
+  try {
+    const handle = await openEpochTargetIfCreated(session)
+    return { installed: handle !== null, handle }
+  } catch (error) {
+    if (errorText(error) !== 'v3-target-generation-mismatch') throw error
+    return { installed: true, handle: null }
+  }
+}
 
 export async function rollbackEpochSwitch(session: EpochSwitchSession) {
   const p = session.journal.payload
@@ -27,22 +44,25 @@ export async function rollbackEpochSwitch(session: EpochSwitchSession) {
   const activation = activationBytes
     ? parseActivationReceipt(Buffer.from(activationBytes).toString('utf8'))
     : null
-  let installed = false
   let activationReceiptDigest: string | null = null
-  let target: TargetGenerationHandle | undefined
+  const { installed, handle } =
+    phaseIndex(p.phase) >= phaseIndex('converting')
+      ? await targetToGiveUp(session)
+      : { installed: false, handle: null }
+  const identity = {
+    provider: p.target.provider,
+    generationId: p.target.generationId!,
+    location: p.target.location!,
+  }
+  let target = handle
   try {
-    if (phaseIndex(p.phase) >= phaseIndex('converting'))
-      target = (await openEpochTargetIfCreated(session)) ?? undefined
-    installed = target !== undefined
-    if (target) {
-      const firstLiveWriteAt = await target.firstLiveWriteAt()
-      if (firstLiveWriteAt !== null) {
-        throw new EpochSwitchError('reverse-migration-required', {
-          category: 'reverse-migration-required',
-        })
-      }
+    if (target && (await target.firstLiveWriteAt()) !== null)
+      throw new EpochSwitchError('reverse-migration-required', {
+        category: 'reverse-migration-required',
+      })
+    if (installed) {
       if (!session.deps.targetEvidence) throw new EpochSwitchError('v3-target-evidence-required')
-      const evidence = await session.deps.targetEvidence(p.target.generationId!, p.target.location!)
+      const evidence = await session.deps.targetEvidence(identity.generationId, identity.location)
       if (!evidence) throw new EpochSwitchError('v3-target-evidence-missing')
       activationReceiptDigest = evidence.activationReceiptDigest
     }
@@ -50,11 +70,14 @@ export async function rollbackEpochSwitch(session: EpochSwitchSession) {
       await session.deps.quiesce.quiesce({ operationId: p.operationId, drainTimeoutMs: 30_000 })
       await session.deps.quiesce.assertHeld(p.operationId)
     }
-    if (target) {
+    if (installed) {
       await session.write(runArtifact(session.journal, 'target-installed.json'), {
-        generationId: target.generationId,
+        generationId: identity.generationId,
       })
-      if ((await target.retireIfUnwritten()) === 'written')
+      const retired = target
+        ? await target.retireIfUnwritten()
+        : await session.deps.target.retire(identity)
+      if (retired === 'written')
         throw new EpochSwitchError('reverse-migration-required', {
           category: 'reverse-migration-required',
         })
@@ -79,7 +102,7 @@ export async function rollbackEpochSwitch(session: EpochSwitchSession) {
           category: 'rollback-incomplete',
         })
       await target?.close()
-      target = undefined
+      target = null
       await session.deps.activation.restorePrevious({
         previousBytes:
           activation.payload.previousPointer.bytesBase64 === null
@@ -109,13 +132,8 @@ export async function rollbackEpochSwitch(session: EpochSwitchSession) {
         })
     await session.write('rollback-receipt.json', receipt)
     session.deps.faults?.('after-rollback-file')
-    if (installed) {
-      target ??= await session.deps.target.open({
-        provider: p.target.provider,
-        generationId: p.target.generationId!,
-        location: p.target.location!,
-        faults: session.deps.faults,
-      })
+    if (handle) {
+      target ??= await session.deps.target.open({ ...identity, faults: session.deps.faults })
       await target.writeSwitchReceipt(receipt)
     }
     await session.save({

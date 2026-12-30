@@ -392,7 +392,8 @@ export const ConfigSchema = z.object({
    *  cannot be written refuses the boot (fail closed, RFC-716); false is the
    *  explicit opt-out (upgrade without a rollback copy). */
   backupOnMigration: z.boolean().default(true),
-  /** Standalone epoch-1 installs upgrade automatically on start/migrate; false keeps manual approval. */
+  /** False: `start` and `migrate` do not go on with an upgrade from the previous database format that another release began
+   *  here. The release that converts an older installation reads the same key: false makes it ask for an approved plan. */
   autoEpochMigration: z.boolean().default(true),
   /** PRAGMA synchronous mode. FULL trades throughput for stronger power-loss
    *  durability; NORMAL (default) is byte-equivalent to the historical setting. */

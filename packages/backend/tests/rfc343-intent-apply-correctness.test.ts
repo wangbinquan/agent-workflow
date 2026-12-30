@@ -10,7 +10,8 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 // 东西与引擎有关，而是因为**生产签名当时只收 `DbClient`**：apply 引擎、工件生命周期、收敛器
 // 三件都只有 SQLite 那一份。§5ea 把那三件合成一份中立实现之后这条限制没了——
 // 同一份 body 现在在两个引擎上各跑一遍，其中「已提交的技能版本尾巴」那一格是真正吃库的：
-// 它跨三次收敛读写 `intent_apply_journal` / `skill_operations` 与盘上的版本目录。
+// 它跨三次收敛读写 `intent_apply_journal` 与盘上的版本目录。RFC-749：那一格原来摆的是旧发布留下的写入记录，那条路已经删除，
+// 现在用今天的写入摆出同一个断点（库已提交、文件还没换上）。
 //
 // 会话串行锁那两格是**进程内**的，与库无关；留在双引擎里跑两遍无害。RFC-699（RFC-294 S20，intent）：锁不再是模块级 Map，
 // 而是每台 apply 引擎在 `createIntentApplyEngine` 里自己造的 `createAtomicApplyLock()`（bootstrap 每个应用组合一台引擎），
@@ -23,20 +24,25 @@ import { first as firstRow } from '@/platform/persistence/queryHelpers'
 import { composeIntentApplyRecoveryScene } from '@/modules/intent/composition/applyMaintenance'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
-import { stageCommittedLegacyVersionWrite } from './helpers/legacySkillVersionWrite'
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
 import { buildActor } from './helpers/auth/actor'
+import type { DirectAuthenticatedAuthority } from '@/modules/identity-access/public/participants'
+import { createFileIntentSkillArtifactOwner } from '@/modules/resource-catalog/infrastructure/local/fileIntentApplyArtifactOwners'
+import { createSkillMutationParticipant } from '@/modules/resource-catalog/infrastructure/skills/skillMutationParticipant'
+import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createAtomicApplyLock } from '@/platform/atomic-apply/keyedLock'
 import { decodeIntentJournalArtifacts } from '@/modules/intent/infrastructure/migration/intentApplyLegacyCodec'
-import type { IntentJournalArtifactV1 } from '@/modules/intent/domain/journalArtifacts'
+import type {
+  IntentJournalArtifactV1,
+  StagedSkillVersionRecord,
+} from '@/modules/intent/domain/journalArtifacts'
 import { createManagedSkillWithFiles } from './helpers/skillUseCases'
-import { type StagedSkillVersion } from '../src/modules/resource-catalog/infrastructure/skills/legacyIntentSkillPublication'
 import { composeStandaloneIntentArtifacts } from './helpers/intentApply'
 import { legacyIntentJournal } from './helpers/legacyIntentJournal'
 import { livePromises } from './helpers/livePromises'
@@ -95,7 +101,7 @@ function deferred(): { promise: Promise<void>; resolve: () => void } {
   return { promise, resolve }
 }
 
-function stagedFixture(): StagedSkillVersion {
+function stagedFixture(): StagedSkillVersionRecord {
   return {
     skillId: 'skill-1',
     skillName: 'skill-one',
@@ -273,40 +279,40 @@ describeEachProvider('RFC-343 Intent apply 正确性（双引擎）', (harness) 
           )
         },
       )
-      // RFC-401 T5：新写入不再产生旧 operation；这里摆出升级来源里的旧状态（旧格式 journal + 已提交的旧 version-write）。
-      const staged = await stageCommittedLegacyVersionWrite({
-        db,
-        appHome,
-        skillId: skill.id,
-        mainContent: '---\nname: intent-tail\ndescription: v2\n---\n\nbody v2\n',
-        authorUserId: OWNER_ID,
+      // An update that Intent committed and that a crash cut off before its files were published.
+      const plan = await createFileIntentSkillArtifactOwner({ db, appHome }).planUpdate({
+        authority: {} as DirectAuthenticatedAuthority,
+        operationId: ulid(),
+        current: skill,
+        payload: { name: 'intent-tail', description: 'v2', bodyMd: 'body v2', files: [] },
       })
-      const journalId = await seedJournal(
-        'committed',
-        intentApplyArtifactCodecs.encode([
-          {
-            kind: 'skill-version-stage',
-            skillId: staged.skillId,
-            operationId: staged.publishId,
-            version: staged.newVersion,
-            stagingDirectory: staged.stagingDir,
-            versionDirectory: staged.versionDir,
-            recovery: {
-              kind: 'version',
-              operationId: staged.opId,
-              publishId: staged.publishId,
-              skillName: staged.skillName,
-              contentHash: staged.newHash,
-              liveDirectory: staged.filesDir,
-            },
-          },
-        ]),
+      const { artifact } = plan
+      if (artifact.kind !== 'skill-version-stage') throw new Error('expected a version write')
+      const staged = await plan.stage()
+      await databaseSessionFor(db).transaction((tx) =>
+        createSkillMutationParticipant(tx).version({
+          skillId: skill.id,
+          versionIndex: artifact.version,
+          contentKind: staged.contentKind,
+          contentHash: staged.contentHash,
+          livePath: staged.managedPath,
+          versionPath: staged.filesPath,
+          fence: {},
+          source: 'editor',
+          summary: null,
+          fusionId: null,
+          restoredFromVersion: null,
+          authorUserId: OWNER_ID,
+          description: 'v2',
+          now: Date.now(),
+        }),
       )
+      const journalId = await seedJournal('committed', intentApplyArtifactCodecs.encode([artifact]))
 
       expect(
         readFileSync(join(appHome, 'skills', skill.id, 'files', 'SKILL.md'), 'utf8'),
       ).toContain('body v1')
-      rmSync(staged.stagingDir, { recursive: true, force: true })
+      rmSync(artifact.stagingDirectory, { recursive: true, force: true })
       expect(
         await createAtomicApplyRecovery([
           composeIntentApplyRecoveryScene({
@@ -323,7 +329,6 @@ describeEachProvider('RFC-343 Intent apply 正确性（双引擎）', (harness) 
         rolledForward: 0,
         failure: expect.objectContaining({ piece: `intent ${journalId}` }),
       })
-      const { skillOperations } = tablesOf(db)
       const { intentApplyJournal } = tablesOf(db)
       expect(
         await firstRow(
@@ -335,16 +340,8 @@ describeEachProvider('RFC-343 Intent apply 正确性（双引擎）', (harness) 
       ).toEqual({
         error: 'retryable: committed roll-forward incomplete; inspect intent apply logs',
       })
-      expect(
-        await firstRow(
-          db
-            .select({ active: skillOperations.active })
-            .from(skillOperations)
-            .where(eq(skillOperations.opId, staged.opId!)),
-        ),
-      ).toEqual({ active: 1 })
 
-      cpSync(staged.versionDir, staged.stagingDir, { recursive: true })
+      cpSync(artifact.versionDirectory, artifact.stagingDirectory, { recursive: true })
       expect(
         await createAtomicApplyRecovery([
           composeIntentApplyRecoveryScene({
@@ -371,14 +368,10 @@ describeEachProvider('RFC-343 Intent apply 正确性（双引擎）', (harness) 
       expect(
         readFileSync(join(appHome, 'skills', skill.id, 'files', 'SKILL.md'), 'utf8'),
       ).toContain('body v2')
-      const operation = await firstRow(
-        db.select().from(skillOperations).where(eq(skillOperations.opId, staged.opId!)),
-      )
-      expect(operation).toMatchObject({ phase: 'done', active: 0 })
+      expect(existsSync(artifact.stagingDirectory)).toBe(false)
 
-      // The retained audit row is seen again, but the completed exact op is not
-      // republished or unmarked as if it were still pending. RFC-401 T4: its tail is
-      // recorded complete, so the next convergence no longer rolls it forward at all.
+      // The retained audit row is seen again. RFC-401 T4: its tail is recorded complete, so the next convergence no longer
+      // rolls it forward at all.
       expect(
         await createAtomicApplyRecovery([
           composeIntentApplyRecoveryScene({

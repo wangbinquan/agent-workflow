@@ -31,7 +31,7 @@ export interface ApplyHistoryOptions extends HistoryWriteOptions {
   /** The versions the database does not have yet, oldest first. */
   readonly versions: readonly HistoryVersion[]
 }
-async function assertSchemaHistoryPresent(connection: HistoryConnection): Promise<void> {
+async function schemaHistoryPresent(connection: HistoryConnection): Promise<boolean> {
   let presenceQuery: string
   switch (connection.provider) {
     case 'sqlite':
@@ -45,27 +45,27 @@ async function assertSchemaHistoryPresent(connection: HistoryConnection): Promis
     default:
       return unhandledDatabaseProvider(connection.provider)
   }
-  const present = await connection.execute(presenceQuery)
-  if (!present.length)
-    throw new SchemaHistoryError('not-epoch-2-database', 'schema-history metadata is absent')
+  return (await connection.execute(presenceQuery)).length > 0
 }
 /**
- * The last version recorded in the database, -1 when the table is empty. RFC-744: startup needs only the number, and every
- * row holds megabytes. On an empty table max() is NULL, and Number(null) would be 0, the baseline.
+ * The version a database stands at; null without a schema history (it is empty, or from before there was one). RFC-744:
+ * only the number, because every row holds megabytes. max() of no rows is NULL, and Number(null) would be 0, the baseline.
  */
-export async function readInstalledSchemaVersion(connection: HistoryConnection): Promise<number> {
-  await assertSchemaHistoryPresent(connection)
-  const rows = await connection.execute(
+export async function installedSchemaVersion(
+  connection: HistoryConnection,
+): Promise<number | null> {
+  if (!(await schemaHistoryPresent(connection))) return null
+  const [row] = await connection.execute(
     `SELECT max(version) AS version FROM ${metaTableName(connection.provider, 'schema_history')}`,
   )
-  const version = rows[0]?.version
-  return version === null || version === undefined ? -1 : Number(version)
+  return row?.version == null ? null : Number(row.version)
 }
 export async function readSchemaHistoryRows(
   connection: HistoryConnection,
   fromVersion = 0,
 ): Promise<readonly SchemaHistoryRow[]> {
-  await assertSchemaHistoryPresent(connection)
+  if (!(await schemaHistoryPresent(connection)))
+    throw new SchemaHistoryError('not-epoch-2-database', 'schema-history metadata is absent')
   const rows = await connection.execute(
     `SELECT version, contract_digest, sqlite_plan_digest, postgresql_plan_digest, applied_at, artifact_json FROM ${metaTableName(connection.provider, 'schema_history')} WHERE version >= ${parameters(connection, 1)} ORDER BY version`,
     [fromVersion],
@@ -195,8 +195,7 @@ async function writeVersion(
  * reads back from the last version this call finished with, and verifies what it reads: the next version must follow what the
  * database holds, not what this process remembers. "Verified" is never kept beyond the call. The one thing this gives up: an
  * older row that somebody alters while the upgrade runs is not found by it, but by the next upgrade, or by an older program
- * that reads the row when it opens the database. (A row that is no longer JSON stops every later start on SQLite: it parses
- * all rows to learn the installed version.)
+ * that reads the row when it opens the database.
  */
 export async function applyHistoryVersions(
   session: HistorySession,

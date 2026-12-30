@@ -2,11 +2,13 @@
 // skill_operations / skill_operation_locks belong to the skill rule's groups (no longer the
 // generic copy) and that, with automatic resolution, a skill disposed of because an operation
 // was interrupted ends that operation: the operation converts with active=0 and its lock is set
-// aside, for each of the four recovery directions of skillOperationHandlers.ts. The converted rows are
-// then put through the new version's skill-operation recovery boot step
-// (skillCatalogBootAdapter.recoverOperations), which must accept them — while the same rows
-// carried over unchanged are refused, which is why the settlement exists. With operator
-// resolution the blocks are unchanged and both tables are copied as the generic copy copied them.
+// aside, for each of the four recovery directions of domain/skills/skillOperationRecovery.ts. The
+// converted rows are then put through the skill boot step (skillCatalogBootAdapter.recoverOperations),
+// after which the skill can be written — while a lock carried over unchanged keeps every later write
+// of the skill out, which is why the settlement exists. With operator resolution the blocks are
+// unchanged and both tables are copied as the generic copy copied them.
+// RFC-749: nothing reads the operations of an older release after the conversion any more. The cases
+// that expected the boot step to refuse an operation carried over unchanged now look at its lock.
 import { describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -18,6 +20,7 @@ import {
   SKILL_OPERATION_KEPT_INACTIVE,
 } from '@/modules/resource-catalog/infrastructure/migration/skillBootRules'
 import { createSkillCatalogBootAdapter } from '@/modules/resource-catalog/infrastructure/skills/skillCatalogBootAdapter'
+import { acquireOpLocks } from '@/modules/resource-catalog/infrastructure/skills/skillLocks'
 import { skillBootIdentityFacts } from '@/platform/persistence/migration/conversion/bootUpgradeFacts'
 import { valueDigest } from '@/platform/persistence/migration/conversion/digest'
 import { preservedRule } from '@/platform/persistence/migration/conversion/generic/preserved'
@@ -26,6 +29,7 @@ import { buildLookups } from '@/platform/persistence/migration/conversion/lookup
 import { createStagingStore } from '@/platform/persistence/migration/conversion/staging'
 import type { SourceRow, TargetRow } from '@/platform/persistence/migration/conversion/types'
 import { convertFrozenSkillContent } from '@/platform/content/migration/skillContent'
+import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { conversionContributions } from '@/bootstrap/conversionRules'
 import { createTestDb } from './helpers/testDatabase'
@@ -63,13 +67,16 @@ function columnsOf(table: Table, row: TargetRow): Record<string, unknown> {
   )
 }
 
-/** Installs converted rows in a fresh target database and runs the boot step on them. */
-async function bootRecovery(rows: {
-  readonly skills?: readonly TargetRow[]
-  readonly skill_versions?: readonly TargetRow[]
-  readonly skill_operations?: readonly TargetRow[]
-  readonly skill_operation_locks?: readonly TargetRow[]
-}) {
+/** Installs converted rows in a fresh target database, runs the boot step on them and starts a write of the skill. */
+async function writeAfterBoot(
+  rows: {
+    readonly skills?: readonly TargetRow[]
+    readonly skill_versions?: readonly TargetRow[]
+    readonly skill_operations?: readonly TargetRow[]
+    readonly skill_operation_locks?: readonly TargetRow[]
+  },
+  skillId: string = SKILL,
+) {
   const fixture = await createTestDb({ provider: 'sqlite' })
   const appHome = mkdtempSync(join(tmpdir(), 'rfc626-skill-boot-'))
   try {
@@ -84,11 +91,19 @@ async function bootRecovery(rows: {
       await fixture.db
         .insert(skillOperationLocks)
         .values(columnsOf(skillOperationLocks, row) as never)
-    return await createSkillCatalogBootAdapter({
-      db: fixture.db,
-      appHome,
-      content: createFileSkillContentBinding(fixture.db, appHome),
-    }).recoverOperations()
+    expect(
+      await createSkillCatalogBootAdapter({
+        db: fixture.db,
+        appHome,
+        content: createFileSkillContentBinding(fixture.db, appHome),
+      }).recoverOperations(),
+    ).toEqual({ failed: 0, rolledForward: 0 })
+    return await databaseSessionFor(fixture.db)
+      .transaction((tx) => acquireOpLocks(tx, 'next-write', [skillId]))
+      .then(
+        () => 'admitted',
+        (error: { code?: string }) => error.code,
+      )
   } finally {
     await fixture.close()
     rmSync(appHome, { recursive: true, force: true })
@@ -146,7 +161,7 @@ describe('RFC-626 3c: an interrupted skill operation is settled with its skill',
   }
 
   for (const item of cases)
-    test(`${item.direction}: operation inactive, lock set aside, the boot step accepts it`, async () => {
+    test(`${item.direction}: operation inactive, lock set aside, the skill can be written again`, async () => {
       const { skill, operation, lock, rows, fact } = fixture(item)
       expect(skillOperationDirection(operation.values)).toBe(item.direction)
       const result = await convertSkills({ rows, facts: [fact], resolution: 'automatic' })
@@ -190,31 +205,30 @@ describe('RFC-626 3c: an interrupted skill operation is settled with its skill',
         ])
         expect(result.rows('skill_versions')).toHaveLength(1)
       }
-      // The new version's skill-operation recovery runs on exactly these rows and starts.
       expect(
-        await bootRecovery({
+        await writeAfterBoot({
           skills: result.rows('skills'),
           skill_versions: result.rows('skill_versions'),
           skill_operations: result.rows('skill_operations'),
           skill_operation_locks: result.rows('skill_operation_locks'),
         }),
-      ).toMatchObject({ total: 0, rolledBack: 0, rolledForward: 0, orphanLocksCleared: 0 })
+      ).toBe('admitted')
     })
 
   for (const item of cases.filter(
     (entry) => entry.direction === 'rollback' || entry.direction === 'rollforward',
   ))
-    test(`${item.direction}: carried over unchanged, the same operation stops the boot step`, async () => {
+    test(`${item.direction}: carried over unchanged, the lock keeps every later write of the skill out`, async () => {
       const { operation, lock, rows, fact } = fixture(item)
       const result = await convertSkills({ rows, facts: [fact], resolution: 'automatic' })
-      await expect(
-        bootRecovery({
+      expect(
+        await writeAfterBoot({
           skills: result.rows('skills'),
           skill_versions: result.rows('skill_versions'),
           skill_operations: await genericCopy([operation], 'skill_operations'),
           skill_operation_locks: await genericCopy([lock], 'skill_operation_locks'),
         }),
-      ).rejects.toThrow()
+      ).toBe('skill-operation-busy')
     })
 
   for (const item of cases)
@@ -291,7 +305,7 @@ describe('RFC-626 3c: operation rows without a skill row', () => {
     )
   })
 
-  test('automatic resolution ends the pending one and the boot step accepts the result', async () => {
+  test('automatic resolution ends the pending one and leaves no lock behind', async () => {
     const result = await convertSkills({ rows, facts: [], groupKeys, resolution: 'automatic' })
     expect(result.output.blocks).toEqual([])
     const copied = await genericCopy([history, pending], 'skill_operations')
@@ -308,11 +322,14 @@ describe('RFC-626 3c: operation rows without a skill row', () => {
       expect.objectContaining({ opId: 'op-pending', direction: 'rollforward' }),
     ])
     expect(
-      await bootRecovery({
-        skill_operations: result.rows('skill_operations'),
-        skill_operation_locks: result.rows('skill_operation_locks'),
-      }),
-    ).toMatchObject({ total: 0, orphanLocksCleared: 0 })
+      await writeAfterBoot(
+        {
+          skill_operations: result.rows('skill_operations'),
+          skill_operation_locks: result.rows('skill_operation_locks'),
+        },
+        'deleting-skill',
+      ),
+    ).toBe('admitted')
   })
 })
 

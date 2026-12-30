@@ -93,14 +93,11 @@ class PrototypeRecoveryContent implements ResourcePackageRecoveryEffectsFactory 
     this.#prefix = prefix
     Object.freeze(this)
   }
-  root(id: string) {
-    return `${this.#prefix}/${id}`
-  }
   live(id: string) {
-    return `${this.root(id)}/files`
+    return `${this.#prefix}/${id}/files`
   }
   version(id: string, version: number) {
-    return `${this.root(id)}/v${version}`
+    return `${this.#prefix}/${id}/v${version}`
   }
   staged(reference: string, publication: string) {
     return `${reference}.staged-${publication}`

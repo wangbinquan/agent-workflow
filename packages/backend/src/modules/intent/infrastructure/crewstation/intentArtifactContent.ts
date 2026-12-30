@@ -29,5 +29,8 @@ export function createHostedIntentArtifactContent<Transaction>(
     discardSkill: async (request) => {
       await resources.discardSkill(identity(request.artifact, request.version))
     },
+    discardSkillStage: async ({ skillId, operationId, version }) => {
+      await resources.discardSkill({ skillId, operationId, version })
+    },
   }
 }

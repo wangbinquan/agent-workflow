@@ -1,6 +1,7 @@
 // RFC-349 T9 — CLI is a projector over the same system-operations application,
 // and mutating commands hold the daemon lock for the whole operation.
 // RFC-746: `db preflight` names the rows PostgreSQL cannot store, `db migrate --replace-nul` is the choice to replace them.
+// RFC-749: an installation this release does not take hears what to do instead, before a verb asks anything of it.
 
 import { describe, expect, test } from 'bun:test'
 import type { DatabaseMigrationSourceText } from '@agent-workflow/shared'
@@ -164,6 +165,7 @@ function fixture(sourceText = preflight.sourceText) {
     async codeHistoryRebuild() {
       throw new Error('unexpected code history rebuild')
     },
+    admit: async () => {},
     context: {} as LocalSystemOperationContext,
     application,
   }
@@ -202,6 +204,37 @@ describe('RFC-349 database CLI', () => {
     }
     expect(fake.calls).toHaveLength(0)
     expect(fake.acquired).toBe(0)
+  })
+
+  test('an installation this release does not take: every verb says what to do instead and neither asks nor locks', async () => {
+    const refused = 'go through the other version first'
+    const id = status.operationId
+    const target = ['--to', 'postgresql', '--url-env', 'AW_DATABASE_URL']
+    for (const argv of [
+      ['status'],
+      ['preflight', ...target],
+      ['migrate', ...target, '--auto'],
+      ['migration', 'status', id],
+      ['migration', 'resume', id],
+      ['migration', 'cancel', id],
+      ['migration', 'rollback', id],
+      ['migration', 'finalize', id],
+      ['migration', 'artifact', id, 'receipt'],
+      ['legacy', 'inspect', id, 'code_artifacts'],
+      ['legacy', 'export', id, 'code_artifacts', '--chunk', '0'],
+    ]) {
+      const fake = fixture()
+      const result = await databaseCommand(
+        argv,
+        { ...fake.operations, admit: () => Promise.reject(new Error(refused)) },
+        fake.lockFactory,
+      )
+      expect(result, argv.join(' ')).toEqual({
+        status: 'error',
+        output: `database command failed: ${refused}\n`,
+      })
+      expect([fake.calls.length, fake.acquired], argv.join(' ')).toEqual([0, 0])
+    }
   })
 
   test('requires explicit --auto and projects every target constraint', async () => {

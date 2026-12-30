@@ -56,7 +56,7 @@ const LOCAL_CONSTRUCTIONS: Readonly<Record<string, readonly string[]>> = {
   createLocalRuntimeContent: ['db', 'appHome'],
   createFileTaskArchiveContent: [],
   composeLocalResourcePackageArtifactRecovery: [
-    "{db,appHome,pluginsDir:join(appHome,'plugins'),recoveryEffectsFactory,log}",
+    "{db,appHome,pluginsDir:join(appHome,'plugins'),recoveryEffectsFactory}",
   ],
   composeLocalScratchWorkspaceEffects: ['preparationInput'],
   composeLocalRepositoryPreparationEffects: ['preparationInput'],

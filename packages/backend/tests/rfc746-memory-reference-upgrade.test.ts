@@ -1,10 +1,11 @@
 // RFC-746 B: what the upgrade that adds `memories.reference_memory_id` must not lose.
 //
-// There are two ways into the new schema. A database of v0.19.3 or later takes the steps between the versions, and its table
-// gets an empty column. A database of v0.19.2 or older is converted row by row on its first start, and a row that leaves one
-// column of the target open is set aside: without a value for the new column every memory was set aside, and the upgrade still
-// reported success. The release matrix (`release-upgrade-matrix-*`) runs both ways on the released samples, which hold one
-// approved memory. Here is one memory of every kind.
+// There are two ways into the new schema. A database of v0.20.0 or later takes the steps between the versions, and its table
+// gets an empty column. The other is the converter of v0.19.2 and older, which goes row by row and sets a row aside that leaves
+// one column of the target open: without a value for the new column every memory was set aside, and the upgrade still reported
+// success. No installation reaches the converter any more (RFC-749); as long as it is in the program it has to stay right. The
+// release matrix (`release-upgrade-matrix-*`) runs both ways on the released samples, which hold one approved memory. Here is
+// one memory of every kind.
 //
 // The version is found by what it adds, not by its number: when another version lands first, this one is generated again.
 import { expect, test } from 'bun:test'
@@ -147,7 +148,7 @@ describeV2Providers(
         await h.sourceHarness.native.execute(
           `UPDATE ${h.sourceHarness.table('memories')} ${POINT_BACK}`,
         )
-        // The rules of a real first start, in the mode it runs in.
+        // The rules of a real conversion, in the mode a first start ran it in.
         const input = await h.input(
           [fusionConversion, memoryConversion, { rules: [], validators: [], lookups: [memoryIds] }],
           { resolution: 'automatic' },

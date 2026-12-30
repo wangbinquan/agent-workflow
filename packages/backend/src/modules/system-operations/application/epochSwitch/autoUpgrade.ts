@@ -14,6 +14,7 @@ import type {
   SourcePrecheck,
 } from '../ports/epochSwitch'
 import { classifyEpochInstallation } from '../../domain/epochSwitch/classification'
+import { SOURCE_VERSION_UNSUPPORTED } from '../../domain/epochSwitch/upgradeFloor'
 import {
   autoUpgradePlanRecords,
   autoUpgradeTrigger,
@@ -65,6 +66,10 @@ export interface AutoUpgradeDependencies {
    * (implementation gate G4-5).
    */
   readonly homeConfigRefusal?: EnvironmentRefusal | null
+  /** RFC-749: what to say to an installation this release does not take; null when it takes it. */
+  readonly installationRefusal: () => Promise<string | null>
+  /** Whether this release converts at all. One that does not takes up no session of another release either. */
+  readonly converts: boolean
   readonly enabled: boolean
   readonly standalone: boolean
   readonly log?: (line: string, warning?: boolean) => void
@@ -211,9 +216,18 @@ export async function autoUpgrade(
   const previousApproval = epoch.approveActualPlan
   await lock.acquire()
   try {
+    // Before the trigger: with the automatic upgrade off, too, this installation is not the operator's to convert here.
+    const unsupported = await deps.installationRefusal()
+    if (unsupported !== null)
+      return conclusion('refused', [unsupported], { code: SOURCE_VERSION_UNSUPPORTED })
     // A. Lock precedes inspection; intent precedes finalize, allocation and discovery.
     const sessions = await records.list()
     const installation = await epoch.installation()
+    if (!deps.converts) {
+      const manual = !deps.standalone || !deps.enabled
+      const inUse = installation.facts.pointer !== null
+      return conclusion('noop', [manual ? 'manual-mode' : inUse ? 'epoch2' : 'fresh'])
+    }
     const facts = { ...installation.facts, autoUpgradeSessions: sessions }
     const trigger = autoUpgradeTrigger({
       facts,

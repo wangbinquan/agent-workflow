@@ -14,9 +14,16 @@ import {
   type AutomaticUpgradeRound,
 } from '../application/epochSwitch/automaticSession'
 import type { HostedEpochJobEntryDependencies } from '../application/epochSwitch/hostedJob'
+import { refuseConversion, refuseOlderMove } from '../application/epochSwitch/refusal'
 import { settleBeforeRestore } from '../application/epochSwitch/restore'
 import type { EpochSwitchApplicationWithWithdrawal } from '../application/epochSwitch/session'
-import type { AutoUpgradeEnvironmentPort, SessionLockPort } from '../application/ports/epochSwitch'
+import { recordedEpochSwitchStatus } from '../application/epochSwitch/status'
+import type {
+  AutoUpgradeEnvironmentPort,
+  LegacyMigrationFinalizePort,
+  SessionLockPort,
+} from '../application/ports/epochSwitch'
+import { upgradeFloorOf } from '../domain/epochSwitch/upgradeFloor'
 import type { EpochSwitchMaterial } from '../infrastructure/epochSwitch/switchMaterial'
 import { createHostedSwitchPlatform } from '../infrastructure/crewstation/epochSwitchControl'
 import { offersAutomaticUpgrade } from '../infrastructure/deploymentMode'
@@ -24,6 +31,11 @@ import {
   createAutoUpgradeRecords,
   recordProvisionedOnce,
 } from '../infrastructure/epochSwitch/autoUpgradeRecords'
+import {
+  readInstallationRefusal,
+  readLostPointerRefusal,
+  readSwitchStanding,
+} from '../infrastructure/epochSwitch/bootAdmission'
 import { createLegacyMigrationFinalize } from '../infrastructure/epochSwitch/legacyMigrationFinalize'
 import { settleEpochSwitchBeforePointerReplacement } from '../infrastructure/epochSwitch/pointerReplacement'
 import {
@@ -39,6 +51,8 @@ import {
   autoUpgradeTestCheckpoint,
 } from '../infrastructure/local/autoUpgradeTestHooks'
 import { createUpgradeProvisioning } from '../infrastructure/local/epochSwitchInstallation'
+import { createRestoreArtifactClassification } from '../infrastructure/local/restoreArtifactClassification'
+import { createRestoreArtifactVerifier } from '../infrastructure/local/restoreArtifactVerification'
 import type { AutoUpgradeConclusion } from '../public/types'
 import { composeHostedEpochSwitch } from './hostedEpochSwitch'
 import { composeLocalEpochSwitchDependencies } from './localEpochSwitch'
@@ -49,42 +63,82 @@ export {
   runHostedEpochSwitchJob,
   verifyHostedEpochSwitch,
 } from '../application/epochSwitch/hostedJob'
-export { createLegacyMigrationFinalize }
+export { createRestoreArtifactClassification }
 export { createAutoUpgradeSessionLock } from '../infrastructure/local/autoUpgradeSessionLock'
-export { createRestoreArtifactClassification } from '../infrastructure/local/restoreArtifactClassification'
 
 type Environment = Readonly<Record<string, string | undefined>>
 type Configuration = ReturnType<typeof loadConfig>
 
+interface LocalInstallation {
+  readonly appHome: string
+  readonly env: Environment
+}
+
 /** `db migration …` on this machine. */
 export function composeEpochMigrationCommand(
   material: EpochSwitchMaterial,
-  input: { readonly appHome: string; readonly env: Environment },
+  input: LocalInstallation,
 ): EpochSwitchApplicationWithWithdrawal {
   const { appHome, env } = input
+  const { schemaHistory } = material
   const config = loadConfig(join(appHome, 'config.json'))
-  const application = createEpochSwitchApplication(
-    composeLocalEpochSwitchDependencies(material, {
+  const switching = composeLocalEpochSwitchDependencies(material, {
+    appHome,
+    config,
+    env,
+    autoUpgradeRecords: createAutoUpgradeRecords(appHome),
+    // RFC-398 §3.5: status lists the databases an automatic PostgreSQL session allocated.
+    retainedDatabases: createUpgradeProvisioning({
       appHome,
-      config,
       env,
-      autoUpgradeRecords: createAutoUpgradeRecords(appHome),
-      // RFC-398 §3.5: status lists the databases an automatic PostgreSQL session allocated.
-      retainedDatabases: createUpgradeProvisioning({
-        appHome,
-        env,
-        database: config.database,
-        recordProvisioned: null,
-      })?.retained,
-      progress: createMigrationProgressReporter(writeStderr),
-      automatic: null,
-    }),
+      database: config.database,
+      recordProvisioned: null,
+    })?.retained,
+    progress: createMigrationProgressReporter(writeStderr),
+    automatic: null,
+  })
+  const application = settleBeforeRestore(createEpochSwitchApplication(switching), () =>
+    settleEpochSwitchBeforePointerReplacement({ appHome, env, schemaHistory }),
   )
-  return settleBeforeRestore(application, () =>
-    settleEpochSwitchBeforePointerReplacement({
+  const floor = upgradeFloorOf(schemaHistory)
+  if (floor === null) return application
+  const installation = { appHome, env, database: config.database, schemaHistory }
+  const classify = createRestoreArtifactClassification({
+    material,
+    backupsDir: join(appHome, 'backups'),
+  })
+  return refuseConversion(application, {
+    floor,
+    journal: switching.journal,
+    installation: (asker) => readInstallationRefusal({ ...installation, ...asker }),
+    lostPointer: () => readLostPointerRefusal(installation),
+    standing: (operation) => readSwitchStanding({ ...installation, floor }, operation),
+    recorded: (operation) => recordedEpochSwitchStatus(switching, operation),
+    async admitBackup(artifact) {
+      await classify({
+        artifact,
+        operation: 'restore',
+        skipIntegrityCheck: false,
+        artifactVerifier: createRestoreArtifactVerifier(),
+      })
+    },
+  })
+}
+
+/** `db migration finalize|status` for a provider move that a release of the previous format began. */
+export function composeOlderMoveCommand(
+  material: EpochSwitchMaterial,
+  input: LocalInstallation,
+): LegacyMigrationFinalizePort {
+  const { appHome, env } = input
+  const config = loadConfig(join(appHome, 'config.json'))
+  return refuseOlderMove(createLegacyMigrationFinalize({ appHome, env }), () =>
+    readInstallationRefusal({
       appHome,
       env,
+      database: config.database,
       schemaHistory: material.schemaHistory,
+      endsUpgrades: true,
     }),
   )
 }
@@ -167,6 +221,15 @@ function composeUpgradeRound(
     records,
     lock,
     legacy: createLegacyMigrationFinalize({ appHome, env }),
+    installationRefusal: () =>
+      readInstallationRefusal({
+        appHome,
+        env,
+        database: configuration.database,
+        schemaHistory: material.schemaHistory,
+        endsUpgrades: configuration.autoEpochMigration !== false,
+      }),
+    converts: upgradeFloorOf(material.schemaHistory) === null,
     provisioning,
     environment,
     homeConfigRefusal: round.homeConfigRefusal,
@@ -186,6 +249,7 @@ export function composeHostedEpochJob(
 ): HostedEpochJobEntryDependencies {
   const platformFor = createHostedSwitchPlatform(env)
   return {
+    floor: upgradeFloorOf(material.schemaHistory),
     compose: (contract) =>
       composeHostedEpochSwitch(material, contract, {
         platform: platformFor(contract.operationId),

@@ -82,6 +82,8 @@ export const BOOTSTRAP_FILES = [
   'packages/backend/src/bootstrap/conversionRules.ts',
   // RFC-739: the offline database switch, handed over as finished functions; its program is System Operations'.
   'packages/backend/src/bootstrap/epochSwitchProgram.ts',
+  // RFC-749: whether this release takes the installed database; `db …` and the plain commands ask it before anything else.
+  'packages/backend/src/bootstrap/installedDatabase.ts',
   'packages/backend/src/bootstrap/persistenceHead.ts',
   'packages/backend/src/bootstrap/contentRuntime.ts',
   'packages/backend/src/bootstrap/historyRestrictions.ts',

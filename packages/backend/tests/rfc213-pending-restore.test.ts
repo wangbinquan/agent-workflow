@@ -55,6 +55,7 @@ import { composeLocalSystemOperations } from '../src/modules/system-operations/c
 import { composeStandaloneLocalSystemOperationsSelection } from './helpers/systemOperations'
 import {
   applyDueRestoreForTest,
+  doorArchiveAdmission,
   doorPayloadCheck,
   failAt,
   restoreOperationsForTest,
@@ -408,6 +409,7 @@ describe('impl-gate P1-1 — validateBackupForStage refuses at the door', () => 
       schemaHistory: persistenceSchemaBinding.history,
       contract: getLogicalSchemaContract(),
       checkPayload: doorPayloadCheck(),
+      admitArchive: doorArchiveAdmission(),
       appHome: home,
       migrationsFolder: MIGRATIONS,
     })
@@ -418,6 +420,7 @@ describe('impl-gate P1-1 — validateBackupForStage refuses at the door', () => 
       schemaHistory: persistenceSchemaBinding.history,
       contract: getLogicalSchemaContract(),
       checkPayload: doorPayloadCheck(),
+      admitArchive: doorArchiveAdmission(),
       appHome: home,
       migrationsFolder: MIGRATIONS,
     })
@@ -429,6 +432,7 @@ describe('impl-gate P1-1 — validateBackupForStage refuses at the door', () => 
         schemaHistory: persistenceSchemaBinding.history,
         contract: getLogicalSchemaContract(),
         checkPayload: doorPayloadCheck(),
+        admitArchive: doorArchiveAdmission(),
         appHome: home,
         migrationsFolder: MIGRATIONS,
       }),
@@ -440,6 +444,7 @@ describe('impl-gate P1-1 — validateBackupForStage refuses at the door', () => 
         schemaHistory: persistenceSchemaBinding.history,
         contract: getLogicalSchemaContract(),
         checkPayload: doorPayloadCheck(),
+        admitArchive: doorArchiveAdmission(),
         appHome: home,
         migrationsFolder: MIGRATIONS,
       }),
@@ -448,6 +453,7 @@ describe('impl-gate P1-1 — validateBackupForStage refuses at the door', () => 
       schemaHistory: persistenceSchemaBinding.history,
       contract: getLogicalSchemaContract(),
       checkPayload: doorPayloadCheck({ skipIntegrityCheck: true }),
+      admitArchive: doorArchiveAdmission(),
       appHome: home,
       skipIntegrityCheck: true,
     })
@@ -463,6 +469,7 @@ describe('impl-gate P1-1 — validateBackupForStage refuses at the door', () => 
         schemaHistory: persistenceSchemaBinding.history,
         contract: getLogicalSchemaContract(),
         checkPayload: doorPayloadCheck(),
+        admitArchive: doorArchiveAdmission(),
         appHome: home,
       }),
     ).rejects.toThrow(RestoreIntegrityError)
@@ -470,6 +477,7 @@ describe('impl-gate P1-1 — validateBackupForStage refuses at the door', () => 
       schemaHistory: persistenceSchemaBinding.history,
       contract: getLogicalSchemaContract(),
       checkPayload: doorPayloadCheck({ skipIntegrityCheck: true }),
+      admitArchive: doorArchiveAdmission(),
       appHome: home,
       migrationsFolder: MIGRATIONS,
       skipIntegrityCheck: true,
@@ -483,6 +491,7 @@ describe('impl-gate P1-1 — validateBackupForStage refuses at the door', () => 
         schemaHistory: persistenceSchemaBinding.history,
         contract: getLogicalSchemaContract(),
         checkPayload: doorPayloadCheck(),
+        admitArchive: doorArchiveAdmission(),
         appHome: home,
         migrationsFolder: MIGRATIONS,
       }),

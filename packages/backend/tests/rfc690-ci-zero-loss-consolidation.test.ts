@@ -451,19 +451,11 @@ describe('RFC-690 Wave 3 — T8/T9/T10 migration, nightly PG pool & hotspots', (
       expect(resolveBackendCliCommand({ env: { AW_BACKEND_CLI_BINARY: fakeBin } })).toEqual([
         fakeBin,
       ])
-      // Fail-closed negative controls: forceSource & AW_RELEASE_UPGRADE_START_INPUT MUST bypass binary.
+      // Fail-closed negative control: forceSource MUST bypass the binary.
       expect(
         resolveBackendCliCommand({
           forceSource: true,
           env: { AW_BACKEND_CLI_BINARY: fakeBin },
-        })[1],
-      ).toBe('run')
-      expect(
-        resolveBackendCliCommand({
-          env: {
-            AW_BACKEND_CLI_BINARY: fakeBin,
-            AW_RELEASE_UPGRADE_START_INPUT: '/tmp/input.bin',
-          },
         })[1],
       ).toBe('run')
       // Missing binary path falls back cleanly to source execution.
@@ -561,10 +553,10 @@ describe('RFC-690 Wave 3 — T8/T9/T10 migration, nightly PG pool & hotspots', (
     )
     const matrixFiles = PURE_SQLITE_MIGRATION_TEST_FILES.filter(
       isPureSqliteReleaseMatrixFile,
-    ).slice(0, 8)
+    ).slice(0, 4)
     expect(dualInMem.length).toBe(4)
     expect(dualApp.length).toBe(4)
-    expect(matrixFiles.length).toBe(8)
+    expect(matrixFiles.length).toBe(4)
 
     const units = buildShardExecutionUnits({
       selectedFiles: [...dualInMem, ...dualApp, ...matrixFiles],
@@ -590,7 +582,7 @@ describe('RFC-690 Wave 3 — T8/T9/T10 migration, nightly PG pool & hotspots', (
       sharedAppPool: true,
       pgSharedBatch: true,
     })
-    expect(matrixUnits).toHaveLength(4) // 8 files / batchSize 2 => 4 chunks (RFC-704 T1a)
+    expect(matrixUnits).toHaveLength(2) // 4 files / batchSize 2 => 2 chunks (RFC-704 T1a)
     expect(matrixUnits.every((u) => !u.isolate && !u.usesPg && u.files.length <= 2)).toBe(true)
 
     // Verify deterministic prefix cleanup runs on BOTH workers=1 and workers=3 even on failure.

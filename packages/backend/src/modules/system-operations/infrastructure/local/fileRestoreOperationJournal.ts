@@ -52,6 +52,10 @@ const LEGACY_POSTGRESQL_PROVIDER: RestoreProvider = 'postgresql'
 export const restoreOperationsRoot = (appHome: string): string =>
   join(appHome, 'restore-operations')
 
+/** A restore a release before the restore journal staged, for its own next start. */
+export const legacyRestorePending = (appHome: string): boolean =>
+  [LEGACY_SQLITE, LEGACY_POSTGRESQL].some((name) => existsSync(join(appHome, name)))
+
 /** `sha256:<hex>` and size of a file, read through one reused buffer. */
 export async function restoreArtifactFacts(path: string): Promise<RestoreArtifactFacts> {
   const hash = createSha256DigestBuilder()
@@ -227,8 +231,7 @@ export function createFileRestoreOperationJournal(input: {
     },
     removeWorkFiles,
     hasAny() {
-      if (existsSync(join(input.appHome, LEGACY_SQLITE))) return true
-      if (existsSync(join(input.appHome, LEGACY_POSTGRESQL))) return true
+      if (legacyRestorePending(input.appHome)) return true
       if (!existsSync(root)) return false
       return readdirSync(root, { withFileTypes: true }).some(
         (entry) =>
@@ -326,15 +329,9 @@ export function createFileRestoreOperationJournal(input: {
             LEGACY_SQLITE,
             'not applied: the live database generation changed after this restore was staged',
           )
-        // An epoch-1 installation (its database at the root, no epoch-2 pointer) is converted by the automatic
-        // upgrade first; an adopted operation would stay open and refuse that upgrade (one physical operation at a
-        // time). As before RFC-715, the marker is set aside and the backup is restored again after the upgrade.
-        else if (binding.generationId === null && existsSync(join(input.appHome, 'db.sqlite')))
-          setMarkerAside(
-            LEGACY_SQLITE,
-            'not applied: staged on an epoch-1 installation, which is upgraded first; restore the backup again after the upgrade (an epoch-1 backup: agent-workflow db migration restore-backup)',
-          )
-        else
+        // On an installation of the previous format (its database at the root, no pointer) the release that staged the
+        // restore applies it (RFC-749); an adopted operation would only stay open there.
+        else if (!(binding.generationId === null && existsSync(join(input.appHome, 'db.sqlite'))))
           await adopt(LEGACY_SQLITE, {
             stagedTarball: parsed.data.stagedTarball,
             requestedAt: parsed.data.requestedAt,

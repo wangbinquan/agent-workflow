@@ -6456,8 +6456,8 @@ RFC-310 的 `verification.repair`（修复本地验证失败）有能力定义�
 - **同名的工作流，两处按名字找到的可能不是同一个**：启动时逐层展开调用的，取同名里 id 最小的；全量校验的取第一个被选中的（RFC-738 design §7）。
 - **“这个技能能不能用”，两处看的不一样**（读码）：保存代理、启动任务看“就绪，而且本次启动复核过”（`resource-catalog/infrastructure/agentResourceInventory.ts:128`；启动时的校验经 `workflowValidationContext.ts` 取 `skills/skillRowReads.ts:19`）；工作流的全量校验还要求当前版本的内容在（`infrastructure/workflowValidation.ts:121`、`infrastructure/skills/skillContentAvailability.ts`）。
   内容在启动之后丢了的技能，校验说缺，启动放行，到节点准备技能时才失败。
-- **旧版本留下的技能写入记录，处理它们的两段代码何时能退役**：旧 `skill_operations` 的恢复（`resource-catalog/infrastructure/skills/skillOperationRecovery.ts`）与旧 Intent 记录的前滚（`composition/intentApply.ts:88` 写着条件：没有部署会从 RFC-359 之前的版本直接升上来）。条件由发布支持的最低升级来源决定，等用户定。
-  两段等的不是同一个版本：`skill_operations` 直到 v0.19.3 还在写（v0.19.3 已撤回；RFC-401 起不写，公开的版本里从 v0.20.0 起），所以前一段要等最低支持到 v0.20.0；后一段等的是 RFC-359 合并引擎，v0.19.1 起就有。定在 v0.20.0，两段都能删。
+- **旧版本留下的技能写入记录，处理它们的两段代码何时能退役（已了结，RFC-749，2026-12-28）**：最低升级来源由用户定为 v0.20.0。旧 `skill_operations` 的恢复（`resource-catalog/infrastructure/skills/skillOperationRecovery.ts`）、
+  旧 Intent 记录的前滚（`composition/intentApply.ts`）与资源包里的那一段都删了，换成一条规则：带 `recovery` 的旧记录，已提交的标成完成，没有提交的作废，都不碰现有的文件（RFC-749 design §3）。
 
 ## `rfc287-t13-deferred-prep` 的两个用例偶发红（2026-12-24，本机一次、CI 一次；是用例的时序，已修复于 `7ba9bd006`，2026-12-25，只动用例）
 
@@ -6540,12 +6540,13 @@ RFC-310 的 `verification.repair`（修复本地验证失败）有能力定义�
     三条新用例在分片里跑的是 SQLite。完整档的 PostgreSQL 一格只跑固定的一组文件，不含 RFC-633 的，所以 PostgreSQL 上的依据仍是上面本机的运行
     （连 PostgreSQL 17：实现者、复核者各在 macOS 上跑过，上库前本会话又在 Linux 容器里跑一轮）；每天一次的后端夜跑两个引擎都跑，会跑到它们。
 
-## 旧位置的变更导读何时能退役（2026-12-24，RFC-731，未处置，条件等用户定）
+## 旧位置的变更导读何时能退役（2026-12-24，RFC-731，未处置，等底线抬到库版本 30）
 
 - **现状**：RFC-731 起，变更导读存在 `change_narratives` 表里，旧位置只读不写。读它的两小段还在：单机的 `structural-diffs/<任务>/narrative-task.json`（`packages/backend/src/modules/workspace-insight/infrastructure/local/fileCodeReviewArtifacts.ts`）
   与托管的 `code-review` 导读对象（`packages/backend/src/modules/workspace-insight/infrastructure/crewstation/objectCodeReviewArtifacts.ts`），都叫 `readLegacyNarrative`，条件也写在端口的注释里。
-- **条件**：支持的最低升级来源已经带这张表。删之前先把没有重新生成过的旧导读搬进表一次，否则它们从此看不到。
-- **为什么现在不能删**：没有声明过最低升级来源。发布登记（`packages/backend/tests/fixtures/release-upgrade/releases.json`）里从 v0.1.0 到 v0.20.1 的 82 个版本都算在内，没有一个带这张表。与上文“旧版本留下的技能写入记录”是同一个条件，等用户定。
+- **条件**：支持的最低升级来源已经带这张表，也就是底线（`packages/backend/src/modules/system-operations/domain/epochSwitch/upgradeFloor.ts` 的 `UPGRADE_FLOOR`）抬到库版本 30 及以上。
+  删之前先把没有重新生成过的旧导读搬进表一次，否则它们从此看不到。
+- **为什么现在不能删**：RFC-749 把底线定在 v0.20.0，它的库版本是 20，v0.20.1 也是；这张表从库版本 30 起才有，现有的发布版没有一个带它。底线抬到第一个带它的发布版，这两小段才能删。
 
 ## 记忆蒸馏的失败摘录取的是错误输出的开头（2026-12-24，RFC-731 实现门顺带看到，未处置）
 
@@ -6754,7 +6755,7 @@ RFC-310 的 `verification.repair`（修复本地验证失败）有能力定义�
     两处同时不对时，SQLite 上有一种情形改报另一处：库里有悬空的外键，清单里后面又有一版对不上；从前先报外键，现在先报那一版。都照旧拒绝，库不变。
   - **有一种拒绝来得晚些**：升级正在进行时，有人用别的工具改了更早的记录。从前下一步就停下报错；现在这一次照常升完，新程序照常启动。
     以后两种时候才报错：下次有版本要升时，由第一步拒绝；换回旧程序、而被改的那一版不早于旧程序自己的版本时，旧程序拒绝打开。这是“之后每版只核刚写下的那一版”的直接结果。
-    例外在 SQLite 上：那一行被改得连 JSON 都不是了时，新程序每次启动都起不来（报 `JSON Parse error`）——它要把全部版本行读回解析才知道库在哪一版，从前也这样。PostgreSQL 上照常启动。
+    例外在 SQLite 上：那一行被改得连 JSON 都不是了时，新程序每次启动都起不来（报 `JSON Parse error`）——它要把全部版本行读回解析才知道库在哪一版，从前也这样。PostgreSQL 上照常启动。（2026-12-30，RFC-749 起没有这个例外：SQLite 上也只查版本号。）
 - **核多少行**（起初 R 行、要升 K 版，从前 K×R + K×(K−1)/2 行，现在 R + K − 1 行）：从 20 升到 30，只有一行的库 55 → 10，已有 21 行的库 255 → 30；从 0 升到 30，465 → 30；上一条那两例 406 → 28、378 → 27。
   不再按平方增长，上面“再往后”那一句不再成立。
   这些行数在运行里用计数器数过（2026-12-28 与 12-29，SQLite 与 PostgreSQL 17，改前改后各一次），与公式相同；升完之后打开库时再核的那一行没有算进去。
@@ -7257,13 +7258,12 @@ RFC-310 的 `verification.repair`（修复本地验证失败）有能力定义�
 - 刷新规则：`packages/frontend/tests/ws-no-refresh-frames.test.tsx:183-194` 按 `NO_REFRESH` 这个名字找“不刷新”的规则，写成 `() => []` 的查不到。约定是写名字（`packages/frontend/src/hooks/useWsInvalidation.ts`）。
 - **待办**：下次改到这些文件时补上。
 
-## 历史表：SQLite 启动时为了一个版本号读回全部版本行；旧的版本行从不清理（2026-12-25，RFC-744 调研时读码发现，未处置）
+## 历史表：SQLite 启动时为了一个版本号读回全部版本行（已了结）；旧的版本行从不清理（2026-12-25，RFC-744 调研时读码发现，未处置）
 
 两件相邻的事，都不影响结果，只是多读、多占。历史表里每个库版本一行，行里是那一版完整的合同与两种引擎的建表计划。
 
-- **SQLite 启动多读**：`packages/backend/src/platform/persistence/databaseProviderRuntime.ts:619-620` 用 `readSchemaHistoryRows` 读回并解析全部版本行，只取最后一行的版本号。从 0020 升到 0030 的库有 11 行，文本约 27.6 MB。
-  PostgreSQL 的同一处已由 RFC-744 改成只查版本号（`readInstalledSchemaVersion`，在 `packages/backend/src/platform/persistence/schema/history/apply.ts`；它两种引擎都能用）。
-  改的时候留意：没有用例看着“取的是最后一行”，见下一条第 3 项。（2026-12-30：现在有一例看着，见那一项。）
+- **SQLite 启动多读（已了结，RFC-749，2026-12-30）**：原来用 `readSchemaHistoryRows` 读回并解析全部版本行，只取最后一行的版本号。从 0020 升到 0030 的库有 11 行，文本约 27.6 MB。
+  现在两种引擎都只查最大的版本号，同一个读法：`packages/backend/src/platform/persistence/schema/history/apply.ts` 的 `installedSchemaVersion`（RFC-744 给 PostgreSQL 加的 `readInstalledSchemaVersion` 并进了它）。
 - **旧的版本行从不清理**：每升一版多一行，一直留着；升级时每应用一版，又把已有的行全部读回核对一遍（同一份 `apply.ts` 的 `apply`）（2026-12-30：`89096467b` 起，一次升级只在第一步全部读回核对，之后每一步只读刚写下的那一行；见“跨多个版本升级时……”一条）。今天的 0021～0030，每行的文本约 2.5 MB；PostgreSQL 上由 RFC-744 起升级写下的行带目录，
   约 3.6 MB（15～17）或 4.1 MB（18）。PostgreSQL 会压缩，磁盘上小得多：11 行合计由 4.39 MB 变成 5.83 MB（16）或 6.37 MB（18）。数字见 RFC-744 design §2.4 与 §7。
   （2026-12-30，RFC-745：批量命令不减少版本数，一次改 K 处仍是 K 个版本、K 行。加上 0031，从 0020 升上来的库现在有 12 行。仓库里每版 7 个文件、约 7 MB，32 个版本共 224 个文件、215,801,937 字节，压缩后打包进程序。）
@@ -7279,6 +7279,7 @@ RFC-310 的 `verification.repair`（修复本地验证失败）有能力定义�
 2. **托管的核对方式也去应用版本**（同一文件 `:780`；条件里去掉 `mode === 'apply'`）。服务实例本该只核对，升级归迁移作业。跑了同样 9 个文件。
 3. **SQLite 取已装的版本时取成第一行**（同一文件 `:620`；`.at(-1)` 换成 `.at(0)`）。跑了 17 个 SQLite 用例文件。
    （2026-12-30，`89096467b`：同一份用例加了一例：升过级的库、锁被占着，没有版本要升的启动必须照常打开；取成第一行就会去要锁。照这一项改坏过，它红；“备份里的旧记录被改过就不恢复”那一例也红。）
+   （已了结，RFC-749，2026-12-30：不再取某一行，改查最大的版本号；`rfc744-history-with-major.test.ts` 的“rows, an empty table and no table”看着它。）
 4. **版本号相同而内容不同时不拒绝**（`packages/backend/src/platform/persistence/schema/history/admission.ts:79`；条件换成 `false`）。跑了同样 9 个 PostgreSQL 用例文件。
 5. **发布升级验证比对投影时，先认节点运行的编号、后认自己的编号**（`scripts/release-upgrade/verify.ts:93`；`value.id ?? value.nodeRunId` 对调）。跑了 `.github/scripts/release-upgrade.test.ts`。
 6. **发布升级验证里跑新任务的一步不等它做完**（`scripts/release-upgrade/lib/client.ts:832`；删掉 `waitForTask(…, 'done')`）。跑了同一个文件。
@@ -7846,6 +7847,44 @@ RFC-751 的设计门与原型查出来的，在它之前就有。标“跑过”
 4. **托管部署：一直收不进来的平台事件多到 160 个左右时，新的事件轮不到。** 每秒一轮，取到期的 32 个，最早的在前，失败的 5 秒后又到期（`packages/backend/src/modules/integration/infrastructure/crewstation/eventInbox.ts` 的 `due` 与 `RETRY_DELAY_MS`）。
    **待办**：失败次数多的隔得久一些再试，或者没试过的先来。
 
+## 从旧格式转换过来的单机安装，家目录换了位置，旧技能就找不到了（2026-12-30 登记，RFC-749 的实现门看到，跑过；比它早，未处置）
+
+- 现象：由 v0.20.0 或 v0.20.1 从 v0.19.2 及更早转换过来的安装，停掉、把家目录搬到别处、再启动。每个旧技能在日志里有一行 `managed skill snapshot quarantined this boot … ENOENT … lstat '<旧位置>/skills/<id>/versions/v1/files'`，
+  技能列表里没有它们，打开其中一个是 404 `skill-not-found`。文件一个都没少：搬回原处再启动，就都回来了。
+- 原因：转换把技能的位置写成了绝对路径。`packages/backend/src/modules/resource-catalog/infrastructure/migration/skillBootFacts.ts:183-234` 从家目录算出文件在哪里，这个结果原样存进 `skills` 与 `skill_versions` 的 `content_ref_json`；
+  v0.19.2 存的、本版本新建技能时存的，都是相对的 `skills/<id>/…`。读的时候 `packages/backend/src/modules/resource-catalog/infrastructure/skills/databaseSkillTrees.ts:376` 的 `skillReferencePath` 照原样用。
+- 手动恢复旧备份得来的家目录（手册 `docs/release-upgrade-rollback.md` §2b）还多一层：存的是 `<家目录>/database-migrations/<op>/old-epoch/<摘要>/payload/skills/<id>/…`，所以 `database-migrations/` 也不能删。
+- 跑过的：SQLite 上，原地升级的与手动恢复旧备份的家目录各一个，搬走、搬回。PostgreSQL 走的是同一段转换，没有跑。
+- 手册 §2b 与 §2c 已经写明：空目录一开始就建在以后要用的位置，之后不要搬。
+- **待办**：启动时把落在自己家目录之内的绝对路径改写成相对的；已经搬过的，照 `skills/<id>/…` 找得到就认。手动恢复来的，把文件一并拷到 `skills/<id>/…`，`database-migrations/` 才可以删。会改库里的行，先走 RFC。
+
+## 恢复与转换命令里几处说得不清楚、或者留下东西的（2026-12-30 登记，RFC-749 的实现门与返工时看到；都比它早，未处置）
+
+都不丢数据。标“跑过”的是用真的 v0.20.1 与新程序走到的，其余只读了代码。
+
+1. **换上新版本、还没有启动过，第一条命令就是 `restore`**（跑过）：从 v0.19.2 转换过来的安装，报 `database-older-than-binary`（`packages/backend/src/platform/persistence/schema/history/admission.ts:70`），看不出该做什么。先 `start` 一次就好。
+   同一时刻 `db migration status <op>` 也只答一个错误代码 `v3-target-generation-mismatch`；手册写了它要等第一次启动之后才答得上来。
+2. **`database-generation.json` 拷回来了，`database-migrations/` 没有**（跑过，v0.20.1 一样）：每条命令只说 `v3-pointer-operation-missing`（`packages/backend/src/modules/system-operations/domain/epochSwitch/classification.ts:46`）。
+   丢了文件时的那句话写着两样都要拷，只拷了一样的看不出还缺哪样。
+3. **`restore cancel` 留下一个目录**：恢复到一半进程崩了、随后取消的，`databases/dbg_restore_<…>` 不会删（RFC-715 起）。
+4. **同一份备份恢复第二次**：空目录里恢复出来的安装，再丢了 `database-generation.json`，第二次 `restore` 同一份备份答“已经恢复过”（`packages/backend/src/cli/restore.ts:318`），其实没有做。
+5. **目标库的文件被人手工删掉的转换，`db migration discard` 做不完**。
+6. **PostgreSQL 上恢复一份更新版本做的备份**：只说 `portable database restore schema does not match this binary`（`packages/backend/src/modules/system-operations/infrastructure/portableDatabaseRestore.ts:80`），不说备份是哪一版、该用哪一版。
+7. **PostgreSQL 上退回转换、在最后一刻被杀，紧接着的第一条命令是 `restore`**：说的是“先装 v0.20.1”，不是“把退回再跑一次”；别的命令说得对。
+
+- **待办**：第 1、2、6 处把错误代码换成一句话，写明缺什么、先做什么；第 4 处先看目标是不是真的在用；第 3、5 处把留下的收掉。
+
+## `doctor` 在三种情形下说的话对不上（2026-12-30 登记，做 RFC-749 时看到；比它早，未处置）
+
+都不影响启动，只是照着它的话会找错方向。前两处是用真的程序走到的；第三处的那一行，手册 `docs/release-upgrade-rollback.md` 写退回旧版本时已经提到，升级这一头没有写。
+
+1. **PostgreSQL 安装换上新版本、还没有启动过。** 有一项是红的：`PostgreSQL schema, migration history, or generation fence differs`（`packages/backend/src/platform/persistence/databaseOperationalAdapter.ts` 的 `postgresql-logical-contract`）。
+   库没有坏，只是还停在旧的库结构版本上，下一次启动会自己补上。每个升级之后先跑一次 `doctor` 的人都会看到。
+2. **关掉了自动升级（`autoEpochMigration: false`），库已经转换过、那次升级却没有收尾的安装。** 它写“epoch-1 sqlite source … manual-mode”（`packages/backend/src/modules/system-operations/infrastructure/local/doctorEpochUpgrade.ts`），其实早已不是旧格式，照常能用。
+3. **第一次安装时，在写下 `database-generation.json` 之前被打断的安装。** 它报那个文件的 `ENOENT`（`packages/backend/src/modules/system-operations/infrastructure/local/doctorDiagnostics.ts`），而下一次启动会自己接过这个库。
+
+- **待办**：第 1 处写成“库结构停在第几版，下一次启动会升到第几版”，不算失败；第 2 处写“已经转换，那次升级没有收尾”；第 3 处写“下一次启动会接过它”。
+
 ## 新加的表或列漏了映射预言，没有用例会红（2026-12-30 登记，RFC-745 的实现门与合到 main 时查出，在它之前就有，未处置）
 
 - **规矩**：`CLAUDE.md` 的“发版”一条要求，每个新的结构版本同时提交种子与映射预言（`packages/backend/tests/fixtures/release-upgrade/mapping-oracle.json`）。种子漏了有检查会红，预言漏了没有：
@@ -7865,6 +7904,8 @@ RFC-751 的设计门与原型查出来的，在它之前就有。标“跑过”
 - **原因**：一个版本的种子只有一份 `historyExpectations`，写的是升到这一版之后那张表有哪些行，所有来源共用（`packages/backend/tests/helpers/releaseUpgrade/nativeChecks.ts`）。0001～0020 加的表，从 v0.19.3 升上来时是空的（它停在 0000），从 v0.20.x 升上来时有种子行（停在 0020），一份期望没法两头都对。
 - **试过**（2026-12-29，副本，SQLite）：给 `observation_operations`（0013 加的）加一列。期望写成空，v0.20.0 那一组红；写成它的四行，v0.19.3 那一组红。用哪个命令出版本都一样，写出的文件相同。
 - **至今没有碰到**：0021 以来改过的旧表（`tasks`、`memories` 与换 owner 的四张）基线里就有。
+- **RFC-749 之后**（2026-12-30）：v0.19.3 被拒绝，不再升级；还升级的来源（v0.20.0、v0.20.1）都停在 0020，上面那个例子不再出错。登记下一个发布版之后会换一批表再出现：
+  0021 起加的表，从 v0.20.x 升上来是空的，从那个新版本升上来有种子行。
 - **待办**：第一次要改这样的表之前，让期望能按来源分开写。
 
 ## 结构声明里的 CHECK 用到不存在的列，出版本与 `--check` 都不报（2026-12-30 登记，RFC-745 的实现门查出，在它之前就有，未处置）

@@ -47,7 +47,7 @@ import {
   createAutoUpgradeEnvironment,
   estimateContentFiles,
 } from '@/modules/system-operations/infrastructure/local/autoUpgradeEnvironment'
-import { automaticUpgradeOf } from './helpers/epochSwitchProgram'
+import { automaticUpgradeOf, converterMaterial } from './helpers/epochSwitchProgram'
 import { directSwitchFixture, type DirectSwitchFixture } from './helpers/rfc626DirectSwitch'
 
 const GIB = 1024 ** 3
@@ -682,7 +682,8 @@ describe('RFC-626 —— config.json 的检查只在新会话之前做', () => {
     const source = join(appHome, 'db.sqlite')
     copyFileSync(join(import.meta.dir, 'fixtures/rfc395-v1/prefix-0000.sqlite'), source)
     const before = readFileSync(source)
-    const result = await automaticUpgradeOf({ appHome, env: {} })
+    // RFC-749: with the floor of a release its age is what it would be refused for.
+    const result = await automaticUpgradeOf({ appHome, env: {}, material: converterMaterial() })
     expect(result).toMatchObject({
       outcome: 'refused',
       exitCode: 3,

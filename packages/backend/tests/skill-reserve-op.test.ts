@@ -1,18 +1,14 @@
 import { legacyContentRef } from '@/platform/content/contentRef'
 import { contentRowColumns } from '@/platform/content/infrastructure/contentStore'
-// RFC-170 §9 — the `reserve` (creation) op: a mid-create skill is invisible
-// (reservation_state='reserving') until published+ready, and a crash mid-create
-// is recovered — pre-db-committed drops the reserving row+files, post-db-committed
-// finishes (the skill stays a complete, visible skill).
+// RFC-170 §9 — creating a skill: a mid-create skill is invisible (reservation_state='reserving') until published+ready,
+// and a crash after the commit is finished by the recovery (the skill stays a complete, visible skill).
 //
-// RFC-401 T5：新建经 skill 写入场景，不再产生 reserve operation（v1 先暂存，ready 行在提交事务里写入）；手工构造的旧 reserve
-// operation 仍由启动兼容执行器排空。提交后的故障由 AtomicApply 恢复前滚。
+// RFC-401 T5：新建经 skill 写入场景（v1 先暂存，ready 行在提交事务里写入），提交后的故障由 AtomicApply 恢复前滚。
 
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { first } from '@/platform/persistence/queryHelpers'
 import { expect, test, beforeEach, afterEach } from 'bun:test'
-import { databaseSessionFor } from '../src/platform/persistence/databaseTransaction'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -26,16 +22,12 @@ import {
   listSkills,
   skillContentOf,
 } from './helpers/skillUseCases'
-import { advancePhase } from '../src/modules/resource-catalog/infrastructure/skills/skillOperationLog'
-import { activeSkillOperation, plantSkillOperation } from './helpers/skillOperation'
-import { recoverSkillOperations } from '../src/modules/resource-catalog/infrastructure/skills/skillOperationRecovery'
-import { SKILL_OP_RECOVERY_REGISTRY } from '../src/modules/resource-catalog/infrastructure/skills/skillOperationHandlers'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createAtomicApplyRecovery } from '@/platform/atomic-apply/convergence'
 import { skillContentOfKind } from '../src/modules/resource-catalog/infrastructure/skills/skillContentOfKind'
 import { createSkillApplyRecoveryScene } from '../src/modules/resource-catalog/infrastructure/skills/skillApplyRecovery'
 
-describeEachProvider('RFC-170 reserve op', (harness) => {
+describeEachProvider('RFC-170 creating a skill', (harness) => {
   let db: PersistenceDb
   let appHome: string
   let fsOpts: { appHome: string }
@@ -93,75 +85,6 @@ describeEachProvider('RFC-170 reserve op', (harness) => {
     expect((await listSkills(db)).map((x) => x.name)).not.toContain('pending')
   })
 
-  test('recovery ROLLBACK: crash pre-db-committed drops the reserving row + files', async () => {
-    const id = ulid()
-    const skillDir = join(appHome, 'skills', id)
-    // Plant a crashed reserve at fs-staged: reserving row + files on disk.
-    const opId = await databaseSessionFor(db).transaction(async (tx) => {
-      const { skills } = tablesOf(tx)
-      await insertOne(tx, skills, {
-        id,
-        name: 'half',
-        ...contentRowColumns(legacyContentRef('skill-path', 'local-file', `skills/${id}/files`)),
-        reservationState: 'reserving',
-      })
-      return await plantSkillOperation(tx, {
-        skillId: id,
-        kind: 'reserve',
-        preconditionJson: JSON.stringify({ skillId: id }),
-      })
-    })
-    const { mkdirSync } = await import('node:fs')
-    mkdirSync(join(skillDir, 'files'), { recursive: true })
-    writeFileSync(join(skillDir, 'files', 'SKILL.md'), 'x', 'utf-8')
-    await databaseSessionFor(db).transaction(
-      async (tx) => await advancePhase(tx, opId, 'fs-staged'),
-    )
-
-    await recoverSkillOperations(db, skillContentOf(db, fsOpts), SKILL_OP_RECOVERY_REGISTRY)
-
-    const { skills } = tablesOf(db)
-    // Reserving row + files gone — the create never completed.
-    expect(await first(db.select().from(skills).where(eq(skills.id, id)))).toBeUndefined()
-    expect(existsSync(skillDir)).toBe(false)
-  })
-
-  test('recovery ROLLFORWARD: crash after db-committed keeps the skill ready', async () => {
-    const id = ulid()
-    const opId = await databaseSessionFor(db).transaction(async (tx) => {
-      const { skills } = tablesOf(tx)
-      await insertOne(tx, skills, {
-        id,
-        name: 'done1',
-        ...contentRowColumns(legacyContentRef('skill-path', 'local-file', 'skills/done1/files')),
-        reservationState: 'reserving',
-      })
-      return await plantSkillOperation(tx, {
-        skillId: id,
-        kind: 'reserve',
-        preconditionJson: JSON.stringify({ name: 'done1' }),
-      })
-    })
-    // Reached db-committed (ready set) but crashed before finishOperation.
-    await databaseSessionFor(db).transaction(
-      async (tx) => await advancePhase(tx, opId, 'fs-staged'),
-    )
-    await databaseSessionFor(db).transaction(
-      async (tx) => await advancePhase(tx, opId, 'fs-published'),
-    )
-    await databaseSessionFor(db).transaction(async (tx) => {
-      const { skills } = tablesOf(tx)
-      await tx.update(skills).set({ reservationState: 'ready' }).where(eq(skills.id, id))
-      await advancePhase(tx, opId, 'db-committed')
-    })
-
-    await recoverSkillOperations(db, skillContentOf(db, fsOpts), SKILL_OP_RECOVERY_REGISTRY)
-
-    // Skill stays ready + visible; the op finishes.
-    expect(await rowState(id)).toBe('ready')
-    expect(await getSkill('done1')).not.toBeNull()
-  })
-
   test('in-process fault after db-committed keeps the ready row and its journal for roll-forward', async () => {
     await expect(
       createManagedSkillWithFiles(
@@ -187,7 +110,6 @@ describeEachProvider('RFC-170 reserve op', (harness) => {
     expect(existsSync(join(appHome, 'skills', row.id, 'versions', 'v1', 'files', 'SKILL.md'))).toBe(
       true,
     )
-    expect(await activeSkillOperation(db, row.id)).toBeNull()
     expect(await db.select().from(skillOperationLocks)).toHaveLength(1)
 
     expect(

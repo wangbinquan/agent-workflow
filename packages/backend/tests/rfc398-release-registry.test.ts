@@ -1,5 +1,8 @@
 // RFC-398 T7: offline receipt/provenance guards. These tests deliberately do not
 // read Git tags, download releases, start a daemon, or call the registry generator.
+//
+// RFC-749: every release stays registered, and which of them run follows from the upgrade floor. The binaries that a draft
+// release kept for the withdrawn v0.19.3 are not used any more, so that release has none.
 import { describe, expect, test } from 'bun:test'
 import {
   existsSync,
@@ -16,13 +19,21 @@ import { gunzipSync } from 'node:zlib'
 import { readMigrationFiles } from 'drizzle-orm/migrator'
 import { LEGACY_MIGRATION_HASHES } from '../src/platform/persistence/migration/epoch1/journalAliases'
 import {
+  belowFloor,
   buildIdentity,
   compareTags,
   l1Builds,
+  planRuns,
   PLATFORMS,
+  releasesToRun,
   selectRegistryTags,
 } from '../../../scripts/release-upgrade/lib/model'
-import type { Json, ReleaseRegistry, Row } from '../../../scripts/release-upgrade/lib/model'
+import type {
+  Json,
+  ReleaseEntry,
+  ReleaseRegistry,
+  Row,
+} from '../../../scripts/release-upgrade/lib/model'
 import {
   canonical,
   FIXTURES,
@@ -217,7 +228,7 @@ describe('RFC-398 published release registry', () => {
     )
   })
 
-  test('binary provenance, Bun fallback and nightly shard mappings are complete, including unapproved exclusions', () => {
+  test('every binary is an asset its own release published, and a release without one says why', () => {
     for (const release of registry.releases) {
       expect(release.fallback).toEqual({
         kind: 'tag-build',
@@ -227,33 +238,67 @@ describe('RFC-398 published release registry', () => {
       for (const [platform, binary] of Object.entries(release.binaries)) {
         expect(PLATFORMS as readonly string[]).toContain(platform)
         expect(binary.sha256).toMatch(hex)
-        expect(binary.evidenceLevel).toBe(binary.kind === 'release-asset' ? 1 : 2)
-        expect(binary.release).toBe(
-          binary.kind === 'retained-asset' ? 'upgrade-fixture-binaries' : release.tag,
-        )
+        expect([binary.kind, binary.evidenceLevel, binary.release]).toEqual([
+          'release-asset',
+          1,
+          release.tag,
+        ])
       }
-      if (release.binaries['linux-x86_64']) {
-        expect(release.l2.nightly).toBe(true)
-        expect(
-          registry.nightlyShards.filter((shard) => shard.tags.includes(release.tag)),
-        ).toHaveLength(1)
-        expect(
-          registry.nightlyShards.find((shard) => shard.id === release.l2.shard)?.tags,
-        ).toContain(release.tag)
-      }
+      if (Object.keys(release.binaries).length === 0) expect(release.binaryAbsence).toBeTruthy()
       if (release.l2.unsupported) expect(release.l2.unsupported).toContain('requires user approval')
       expect(release.runtime.sourceSha256).toMatch(hex)
       expect(release.runtime.probeVersion).toMatch(/^\d+\.\d+\.\d+$/)
     }
-    expect(new Set(registry.nightlyShards.map((shard) => shard.id)).size).toBe(
-      registry.nightlyShards.length,
-    )
-    expect(registry.releases.at(-1)!.l2.gate).toBe(true)
     const withdrawn = registry.releases.find((release) => release.tag === 'v0.19.3')!
-    expect(withdrawn.binaries['linux-x86_64']!.sha256).toBe(
-      '364fafdbfdd4f54d360c4186ececbfed1aef96da9f25c32861544afb5768f4ca',
+    expect(withdrawn.binaries).toEqual({})
+  })
+
+  test('what runs is every release from the floor on and the newest one of each format before it', () => {
+    const tags = (releases: readonly ReleaseEntry[]) => releases.map((release) => release.tag)
+    const running = releasesToRun(registry.releases)
+    expect(tags(running.filter(belowFloor))).toEqual(['v0.19.2', 'v0.19.3'])
+    expect(tags(running.filter((release) => !belowFloor(release)))).toEqual(
+      tags(registry.releases.filter((release) => compareTags(release.tag, 'v0.20.0') >= 0)),
     )
-    expect(withdrawn.binaries['macos-arm64']!.provenance?.reportedVersion).toBe('d7b5d9d')
+    // The nightly runs those that have a program for Linux, each in one job.
+    const nightly = registry.releases.filter((release) => release.l2.nightly)
+    expect(tags(nightly)).toEqual(
+      tags(running.filter((release) => release.binaries['linux-x86_64'] !== undefined)),
+    )
+    expect(registry.nightlyShards.flatMap((shard) => shard.tags).sort(compareTags)).toEqual(
+      tags(nightly),
+    )
+    for (const shard of registry.nightlyShards)
+      for (const tag of shard.tags)
+        expect(nightly.find((release) => release.tag === tag)!.l2.shard).toBe(shard.id)
+    for (const release of registry.releases)
+      if (!release.l2.nightly) expect([release.tag, release.l2.shard]).toEqual([release.tag, null])
+    // The gate: the oldest and the newest home that must come up, and one that must be refused.
+    expect(tags(registry.releases.filter((release) => release.l2.gate))).toEqual([
+      'v0.19.2',
+      'v0.20.0',
+      registry.releases.at(-1)!.tag,
+    ])
+  })
+
+  test('the committed plan is the one the floor gives, and the next release takes its place in it', () => {
+    const planned = structuredClone(registry.releases)
+    expect(planRuns(planned)).toEqual(registry.nightlyShards)
+    expect(planned).toEqual(registry.releases)
+
+    const next = { ...structuredClone(registry.releases.at(-1)!), tag: 'v99.0.0' }
+    const grown = [...structuredClone(registry.releases), next]
+    const shards = planRuns(grown)
+    expect(grown.filter((release) => release.l2.gate).map((release) => release.tag)).toEqual([
+      'v0.19.2',
+      'v0.20.0',
+      'v99.0.0',
+    ])
+    expect(shards.flatMap((shard) => shard.tags).sort(compareTags)).toEqual(
+      [...registry.nightlyShards.flatMap((shard) => shard.tags), 'v99.0.0'].sort(compareTags),
+    )
+    const sizes = shards.map((shard) => shard.tags.length)
+    expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThanOrEqual(1)
   })
 
   test('runtime gates and resource selectors retain old protocol boundaries', () => {

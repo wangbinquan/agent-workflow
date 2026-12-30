@@ -23,13 +23,12 @@ export const standaloneMaintenanceWorkerEffects: StandaloneMaintenanceWorkerEffe
   {
     contentStore: ({ db, appHome }) => createLocalRuntimeContent(db, appHome),
     taskArchive: () => ({ content: createFileTaskArchiveContent() }),
-    resourcePackageRecovery: ({ db, appHome, log }, recoveryEffectsFactory) =>
+    resourcePackageRecovery: ({ db, appHome }, recoveryEffectsFactory) =>
       composeLocalResourcePackageArtifactRecovery({
         db,
         appHome,
         pluginsDir: join(appHome, 'plugins'),
         recoveryEffectsFactory,
-        log,
       }),
     workspaceMaintenance: ({ db, appHome }) => {
       // The task ports are thin stores over the database client, as in the preparation the graph builds. RFC-710: a

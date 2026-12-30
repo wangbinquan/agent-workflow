@@ -5,14 +5,23 @@
 // restore must never be followed by a preparation that installs a fresh schema into its emptied target (M8). Then the
 // automatic upgrade. The decisions are this module's epoch policy (domain); the composition hands in the effects —
 // the restore step, reading the installation facts, the upgrade child, re-reading the configuration and the log.
+// RFC-749: an installation this release does not take is refused before any of it, so nothing in its folder changes; only a
+// restore that was begun goes first, because until it has ended the folder does not say what the installation is. One it takes
+// is in use: with a floor nothing is converted, and what another release left open of a switch is not taken up either.
 import type { DatabaseConfig } from '@agent-workflow/shared'
 import type { Logger } from '@/platform/logging/logger'
 import { autoUpgradeTrigger } from '../domain/epochSwitch/autoUpgrade'
 import {
   classifyEpochInstallation,
   epochInstallationGuidance,
-  type InstallationFacts,
 } from '../domain/epochSwitch/classification'
+import {
+  installationRefusal,
+  sourceVersionUnsupported,
+  type UpgradeFacts,
+  type UpgradeFloor,
+} from '../domain/epochSwitch/upgradeFloor'
+import type { RestoreOperationsApplication } from './restoreOperations'
 
 export interface EpochBootConfiguration {
   readonly database: DatabaseConfig
@@ -20,19 +29,22 @@ export interface EpochBootConfiguration {
 }
 
 export interface LocalEpochBootAdmissionEffects {
+  readonly appHome: string
+  /** Null: every installation is taken, and one of the previous format is converted. */
+  readonly upgradeFloor: UpgradeFloor | null
   /**
    * RFC-716: sweep the stale temporaries of every backup writer and of a restore (daemon lock held), first — before
    * the restore step takes its safety copies.
    */
   sweepBackupTemporaries?(): void
   /** The installation facts for the configured database. */
-  readFacts(database: DatabaseConfig): Promise<InstallationFacts>
+  readFacts(database: DatabaseConfig): Promise<UpgradeFacts>
   /** The automatic upgrade (the standalone profile runs this binary's CLI in a child). */
   runAutoUpgrade(): Promise<void>
   /** Re-read after the upgrade, which may rewrite the database settings. */
   readConfiguration(): EpochBootConfiguration | Promise<EpochBootConfiguration>
   /** RFC-715: drive a due restore operation (or refuse to start while one is unverified). */
-  applyDueRestore(): Promise<unknown>
+  applyDueRestore(): ReturnType<RestoreOperationsApplication['applyDue']>
   /** The log the completed upgrade's receipt and restrictions go to. */
   upgradeLog(): Pick<Logger, 'info' | 'warn'>
 }
@@ -42,10 +54,37 @@ export async function admitLocalEpochInstallation(
   effects: LocalEpochBootAdmissionEffects,
   config: EpochBootConfiguration,
 ): Promise<void> {
+  const refuseUnsupported = (facts: UpgradeFacts) => {
+    const refusal =
+      effects.upgradeFloor &&
+      installationRefusal(effects.upgradeFloor, {
+        home: effects.appHome,
+        facts,
+        endsUpgrades: config.autoEpochMigration !== false,
+      })
+    if (refusal) throw sourceVersionUnsupported(refusal)
+  }
+  let facts = await effects.readFacts(config.database)
+  const restoreBegun = facts.openRestore !== null
+  if (!restoreBegun) refuseUnsupported(facts)
   effects.sweepBackupTemporaries?.()
-  await effects.applyDueRestore()
+  const restored = await effects.applyDueRestore()
+  if (restoreBegun || restored !== 'none') {
+    facts = await effects.readFacts(config.database)
+    refuseUnsupported(facts)
+  }
+  if (effects.upgradeFloor === null) facts = await convertWhereNeeded(effects, config, facts)
+  reportCompletedUpgrade(effects, facts)
+}
+
+/** Without a floor: the automatic upgrade, or what the operator has to do instead. */
+async function convertWhereNeeded(
+  effects: LocalEpochBootAdmissionEffects,
+  config: EpochBootConfiguration,
+  found: UpgradeFacts,
+): Promise<UpgradeFacts> {
   let current = config
-  let facts = await effects.readFacts(current.database)
+  let facts = found
   let installation = classifyEpochInstallation(facts)
   const trigger = autoUpgradeTrigger({
     facts,
@@ -67,17 +106,19 @@ export async function admitLocalEpochInstallation(
         'Automatic upgrade exited without a verified epoch-2 installation and completed session. Run agent-workflow db migration status.',
       )
   }
-  const latest = facts.autoUpgradeSessions?.at(-1)
-  if (latest?.outcome === 'completed') {
-    const receipt = latest.records.at(-1)?.data.receipt as Record<string, unknown> | undefined
-    if (receipt) {
-      const upgradeLog = effects.upgradeLog()
-      upgradeLog.info('automatic upgrade receipt', receipt)
-      if (Array.isArray(receipt.restrictions))
-        for (const restriction of receipt.restrictions)
-          upgradeLog.warn(`restriction: ${JSON.stringify(restriction)}`)
-    }
-  }
   const guidance = epochInstallationGuidance(installation, current.autoEpochMigration !== false)
   if (guidance !== null) throw new Error(guidance)
+  return facts
+}
+
+function reportCompletedUpgrade(effects: LocalEpochBootAdmissionEffects, facts: UpgradeFacts) {
+  const latest = facts.autoUpgradeSessions?.at(-1)
+  if (latest?.outcome !== 'completed') return
+  const receipt = latest.records.at(-1)?.data.receipt as Record<string, unknown> | undefined
+  if (!receipt) return
+  const upgradeLog = effects.upgradeLog()
+  upgradeLog.info('automatic upgrade receipt', receipt)
+  if (Array.isArray(receipt.restrictions))
+    for (const restriction of receipt.restrictions)
+      upgradeLog.warn(`restriction: ${JSON.stringify(restriction)}`)
 }

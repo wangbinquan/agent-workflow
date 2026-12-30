@@ -8,7 +8,7 @@ import {
 import {
   createResourcePackageArtifactCodecs,
   resourcePackageArtifactCodecs,
-  decodeResourcePackageRecoveryRow,
+  committedResourcePackageArtifacts,
   decodeResourcePackageReceiptJson,
 } from '@/modules/resource-catalog/infrastructure/resourcePackageArtifactCodec'
 import { decideAtomicApplyConverge } from '@/platform/atomic-apply/convergence'
@@ -206,32 +206,63 @@ test('package converter selects one source format for the whole array and preser
     preparedArtifactsJson: reencodeBundleApplyArtifacts(JSON.stringify([plugin]), receipt),
     receiptJson: receipt,
   }
-  expect(decodeResourcePackageRecoveryRow(row, 'rollForward')).toEqual({
-    format: 'current',
-    artifacts: [packagePlugin],
-  })
+  expect(committedResourcePackageArtifacts(row)).toEqual([packagePlugin])
   expect(() =>
-    decodeResourcePackageRecoveryRow(
-      { ...row, receiptJson: JSON.stringify(legacyReceipt) },
-      'rollForward',
-    ),
+    committedResourcePackageArtifacts({ ...row, receiptJson: JSON.stringify(legacyReceipt) }),
   ).toThrow(ZodError)
   expect(() => decodeResourcePackageReceiptJson(JSON.stringify(legacyReceipt))).toThrow(ZodError)
   expect(
-    decodeResourcePackageRecoveryRow(
-      { ...row, preparedArtifactsJson: reencodeBundleApplyArtifacts('[]', receipt) },
-      'rollForward',
-    ),
-  ).toEqual({ format: 'current', artifacts: [] })
+    committedResourcePackageArtifacts({
+      ...row,
+      preparedArtifactsJson: reencodeBundleApplyArtifacts('[]', receipt),
+    }),
+  ).toEqual([])
+  expect(() => committedResourcePackageArtifacts({ ...row, receiptJson: null })).toThrow(
+    'resource-package-committed-receipt-missing:j',
+  )
   expect(() =>
-    decodeResourcePackageRecoveryRow({ ...row, receiptJson: null }, 'rollForward'),
+    committedResourcePackageArtifacts({
+      ...row,
+      preparedArtifactsJson: JSON.stringify([oldStage]),
+    }),
+  ).toThrow('envelope-invalid')
+})
+
+// RFC-749: a converted skill artifact is no work for a committed record, and is told so before the receipt is asked: the
+// receipt of a record that has nothing else to do may be missing. Next to it, the plugin is still work.
+test('a committed package record leaves its converted skill artifacts out, and checks the receipt for the rest', () => {
+  const receipt = JSON.stringify({
+    journalId: 'j',
+    applied: [
+      {
+        operationId: 'op',
+        resourceType: 'plugin',
+        resourceId: 'p',
+        name: 'plugin',
+        action: 'create',
+      },
+    ],
+  })
+  const converted = resourcePackageArtifactCodecs.decode(
+    reencodeBundleApplyArtifacts(JSON.stringify([oldStage, oldVersion]), null),
+  )
+  const record = (artifacts: typeof converted, receiptJson: string | null) => ({
+    id: 'j',
+    preparedArtifactsJson: resourcePackageArtifactCodecs.encode(artifacts),
+    receiptJson,
+  })
+  expect(committedResourcePackageArtifacts(record(converted, null))).toEqual([])
+  expect(committedResourcePackageArtifacts(record([...converted, packagePlugin], receipt))).toEqual(
+    [packagePlugin],
+  )
+  expect(() =>
+    committedResourcePackageArtifacts(record([...converted, packagePlugin], null)),
   ).toThrow('resource-package-committed-receipt-missing:j')
   expect(() =>
-    decodeResourcePackageRecoveryRow(
-      { ...row, preparedArtifactsJson: JSON.stringify([oldStage]) },
-      'compensate',
+    committedResourcePackageArtifacts(
+      record([{ ...packagePlugin, operationId: 'somebody-else' }], receipt),
     ),
-  ).toThrow('envelope-invalid')
+  ).toThrow('resource-package-artifact-receipt-missing:somebody-else')
 })
 
 // RFC-401 T4：十分钟窗口删除——候选动作只看 journal 状态与本进程活跃集合，是否动手由持久 claim 决定（接管只对租约已过期

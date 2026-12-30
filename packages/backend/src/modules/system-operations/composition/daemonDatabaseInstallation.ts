@@ -14,6 +14,7 @@ import {
   admitLocalEpochInstallation,
   type EpochBootConfiguration,
 } from '../application/epochBootAdmission'
+import { upgradeFloorOf } from '../domain/epochSwitch/upgradeFloor'
 import type { SchemaHistoryRuntime } from '@/platform/persistence/schema/history/runtime'
 import { readEpochBootFactsForConfig } from '../infrastructure/epochSwitch/bootAdmission'
 import {
@@ -32,7 +33,7 @@ export interface DaemonDatabaseAdmissionInput {
   /** Re-read after an automatic upgrade, which may rewrite the database settings. */
   readonly configuration: { read(): EpochBootConfiguration | Promise<EpochBootConfiguration> }
   readonly contract: LogicalSchemaContract
-  /** RFC-549: the binary's schema history (a staged restore is applied against it). */
+  /** RFC-549: the binary's schema history (a staged restore is applied against it, and it carries the floor). */
   readonly schemaHistory: SchemaHistoryRuntime
 }
 
@@ -58,6 +59,8 @@ export function composeLocalDaemonDatabaseInstallation(input: {
     admit: ({ config, configuration, contract, schemaHistory }: DaemonDatabaseAdmissionInput) =>
       admitLocalEpochInstallation(
         {
+          appHome: input.appHome,
+          upgradeFloor: upgradeFloorOf(schemaHistory),
           // RFC-716: the daemon holds its lock and serves nothing yet.
           sweepBackupTemporaries: () => sweepBackupTemporariesAtStart(input.appHome),
           readFacts: (database) =>

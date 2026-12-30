@@ -12,6 +12,11 @@ export function phaseIndex(phase: EpochSwitchPhase): number {
   return EPOCH_SWITCH_PHASES.indexOf(phase)
 }
 
+/** An epoch switch stays open until it is completed, rolled back or abandoned. */
+export function epochSwitchOpen(payload: { readonly status: string }): boolean {
+  return !['completed', 'rolled-back', 'abandoned'].includes(payload.status)
+}
+
 export function rollbackEligibility(journal: EpochSwitchJournal): {
   allowed: boolean
   reason: string | null
@@ -64,7 +69,7 @@ export function reviseEpochSwitch(
   const to = patch.phase ?? from.phase
   if (to !== from.phase && phaseIndex(to) !== phaseIndex(from.phase) + 1)
     throw new EpochSwitchError(`v3-illegal-transition:${from.phase}:${to}`)
-  if (['completed', 'rolled-back', 'abandoned'].includes(from.status) && to !== from.phase)
+  if (!epochSwitchOpen(from) && to !== from.phase)
     throw new EpochSwitchError('v3-operation-terminal')
   if (to === 'backed-up' && from.phase !== to) assertApproved(current)
   if (to === 'completed' && from.phase !== to && from.phase !== 'verified')
@@ -113,7 +118,7 @@ export function epochRunIdentity(operationId: string, ordinal: number) {
 export function newEpochRun(current: EpochSwitchJournal, now: number): EpochSwitchJournal {
   if (
     phaseIndex(current.payload.phase) >= phaseIndex('activation-prepared') ||
-    ['completed', 'rolled-back', 'abandoned'].includes(current.payload.status)
+    !epochSwitchOpen(current.payload)
   )
     throw new EpochSwitchError('v3-new-run-after-activation-preparation')
   const ordinal = (current.payload.run?.ordinal ?? 0) + 1

@@ -1,6 +1,7 @@
 import { openSqliteForRead } from '@/platform/persistence/sqlite/openForRead'
 import { recordedLiveLogicalContract } from '@/platform/persistence/schema/history/logicalHistory'
 import { admitSqliteHistorySync } from '@/platform/persistence/schema/history/admission'
+import { upgradableFrom } from '../schema/history/floor'
 import type { SchemaHistoryRuntime } from '../schema/history/runtime'
 // RFC-213 PR-1a — the SQLite restore mechanisms (daemon stopped).
 //
@@ -53,7 +54,7 @@ export async function verifyPortableDatabasePayload(
   }
   if (!contract) {
     throw new Error(
-      `${prefix}: recorded contract is not in this binary's epoch-2 history; use the matching binary or db migration restore-backup`,
+      `${prefix}: recorded contract is not in this binary's epoch-2 history; use the matching binary`,
     )
   }
   const artifactRoot = join(staging, database.logicalPath)
@@ -161,14 +162,16 @@ export function recordedEpoch2Version(
           '--skip-integrity-check cannot restore an unreadable SQLite database; use a readable verified backup or recover it with SQLite recovery tools first',
       ])
     }
+    // A backup of the format before the schema history.
     if (!db.query("SELECT 1 FROM sqlite_schema WHERE name = 'aw_meta_schema_history'").get())
-      throw new Error('epoch-1 backup requires offline db migration restore-backup')
+      return upgradableFrom(schemaHistory, null)
     const row = db
       .query(
         'SELECT version, artifact_json FROM aw_meta_schema_history ORDER BY version DESC LIMIT 1',
       )
       .get() as { version: number; artifact_json: string } | null
     if (!row) throw new Error('restore recorded epoch-2 contract missing')
+    upgradableFrom(schemaHistory, row.version)
     admitSqliteHistorySync(db, {
       binary: JSON.parse(row.artifact_json),
       metaTables: schemaHistory.metaTables,
@@ -219,6 +222,8 @@ export async function planRestore(
     skipIntegrityCheck?: boolean
     /** RFC-549: the binary's schema history. */
     schemaHistory: SchemaHistoryRuntime
+    /** RFC-749: refuses an unpacked backup this release does not take, before anything else is read from it. */
+    admitArchive: (extracted: string) => Promise<void>
   },
 ): Promise<RestorePlan> {
   const appHome = opts.appHome ?? Paths.root
@@ -226,6 +231,7 @@ export async function planRestore(
   mkdirSync(staging, { recursive: true })
   try {
     await extractTarGz(tarballPath, staging)
+    await opts.admitArchive(staging)
     const manifest = readManifest(staging)
     const currentMaxWhen = opts.schemaHistory.head().contract.version
     const backupLastCreatedAt = recordedEpoch2Version(
@@ -266,6 +272,8 @@ export async function validateBackupForStage(
     schemaHistory: SchemaHistoryRuntime
     /** RFC-715: a cold restore validates through the same door and keeps its own wording. */
     refusal?: 'stage refused' | 'restore refused'
+    /** RFC-749: refuses an unpacked backup this release does not take, before anything else is read from it. */
+    admitArchive: (extracted: string) => Promise<void>
     /**
      * RFC-717: the members' payload checks over the extracted archive and its incoming database (the skills archive
      * member's), after the database checks; the caller binds them (no default — a door without them is not a door).
@@ -279,6 +287,7 @@ export async function validateBackupForStage(
   mkdirSync(staging, { recursive: true })
   try {
     await extractTarGz(tarballPath, staging)
+    await opts.admitArchive(staging)
     const manifest = readManifest(staging)
     const incomingDb = join(staging, 'db.sqlite')
     if (!existsSync(incomingDb)) {

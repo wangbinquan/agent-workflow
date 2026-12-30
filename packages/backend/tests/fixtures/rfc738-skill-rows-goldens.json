@@ -298,13 +298,13 @@
       },
       {
         "call": "restart: recover operations",
-        "answer": "ok {\"total\":0,\"rolledBack\":0,\"rolledForward\":0,\"quarantined\":0,\"noHandler\":0,\"orphanLocksCleared\":0}",
-        "steps": "8 i c c 3 i c c 3",
+        "answer": "ok {\"failed\":0,\"rolledForward\":0}",
+        "steps": "1 i c c 3 i c c 3",
         "sqlite": {
-          "digest": "4c6a82d8ce812587"
+          "digest": "369ad46bab0c285a"
         },
         "postgresql": {
-          "digest": "a522131d952e5981"
+          "digest": "6629e6c6d4a1b3e4"
         }
       },
       {
@@ -884,15 +884,15 @@
       },
       {
         "call": "restart: recover operations",
-        "answer": "ok {\"total\":0,\"rolledBack\":0,\"rolledForward\":0,\"quarantined\":0,\"noHandler\":0,\"orphanLocksCleared\":0}",
+        "answer": "ok {\"failed\":1,\"rolledForward\":0}",
         "sqlite": {
-          "steps": "8 i c c 3 i c c 3 i c c 6 [versionContent.abort] 8 c c 5",
-          "digest": "a951fc353226be10",
+          "steps": "1 i c c 3 i c c 3 i c c 6 [versionContent.abort] 8 c c 5",
+          "digest": "d2882bee8763f672",
           "rows": "f45cd9b77bb62ae0"
         },
         "postgresql": {
-          "steps": "8 i c c 3 i c c 3 i c c 8 [versionContent.abort] 10 c c 8",
-          "digest": "bc1f29842e56545b",
+          "steps": "1 i c c 3 i c c 3 i c c 8 [versionContent.abort] 10 c c 8",
+          "digest": "cdc8ceeecdbc832e",
           "rows": "ea1bfc0454c70c08"
         }
       },
@@ -2958,13 +2958,13 @@
     "boot: nothing to do, and healthy skills": [
       {
         "call": "empty: recover operations",
-        "answer": "ok {\"total\":0,\"rolledBack\":0,\"rolledForward\":0,\"quarantined\":0,\"noHandler\":0,\"orphanLocksCleared\":0}",
-        "steps": "8",
+        "answer": "ok {\"failed\":0,\"rolledForward\":0}",
+        "steps": "1",
         "sqlite": {
-          "digest": "fc4e484ccf13cb46"
+          "digest": "6138f56543002f9a"
         },
         "postgresql": {
-          "digest": "ceb0ee699e8fb7ec"
+          "digest": "34a73e6f47f88e3d"
         }
       },
       {
@@ -3000,13 +3000,13 @@
       },
       {
         "call": "two skills: recover operations",
-        "answer": "ok {\"total\":0,\"rolledBack\":0,\"rolledForward\":0,\"quarantined\":0,\"noHandler\":0,\"orphanLocksCleared\":0}",
-        "steps": "8 i c c 3 i c c 3 i c c 3",
+        "answer": "ok {\"failed\":0,\"rolledForward\":0}",
+        "steps": "1 i c c 3 i c c 3 i c c 3",
         "sqlite": {
-          "digest": "602113f58591d05c"
+          "digest": "980ff36ecc53c9c1"
         },
         "postgresql": {
-          "digest": "4f5c75edcc06cd4f"
+          "digest": "b732e36445470dfa"
         }
       },
       {
@@ -3056,13 +3056,13 @@
     "boot: a skill whose files are not what the rows say": [
       {
         "call": "first restart: recover operations",
-        "answer": "ok {\"total\":0,\"rolledBack\":0,\"rolledForward\":0,\"quarantined\":0,\"noHandler\":0,\"orphanLocksCleared\":0}",
-        "steps": "8 i c c 3 i c c 3 i c c 3 i c c 3 i c c 3 i c c 3 i c c 3 i c c 3 i c c 3",
+        "answer": "ok {\"failed\":0,\"rolledForward\":0}",
+        "steps": "1 i c c 3 i c c 3 i c c 3 i c c 3 i c c 3 i c c 3 i c c 3 i c c 3 i c c 3",
         "sqlite": {
-          "digest": "9d0f6be309b341db"
+          "digest": "664bd8bd8ea9b906"
         },
         "postgresql": {
-          "digest": "45ecc7b7c1e47175"
+          "digest": "b3c2b6c8706d185a"
         }
       },
       {
@@ -3143,13 +3143,13 @@
       },
       {
         "call": "second restart: recover operations",
-        "answer": "ok {\"total\":0,\"rolledBack\":0,\"rolledForward\":0,\"quarantined\":0,\"noHandler\":0,\"orphanLocksCleared\":0}",
-        "steps": "8 i c c 3 i c c 3 i c c 3 i c c 3 i c c 3 i c c 3 i c c 3 i c c 3 i c c 3",
+        "answer": "ok {\"failed\":0,\"rolledForward\":0}",
+        "steps": "1 i c c 3 i c c 3 i c c 3 i c c 3 i c c 3 i c c 3 i c c 3 i c c 3 i c c 3",
         "sqlite": {
-          "digest": "9d0f6be309b341db"
+          "digest": "664bd8bd8ea9b906"
         },
         "postgresql": {
-          "digest": "45ecc7b7c1e47175"
+          "digest": "b3c2b6c8706d185a"
         }
       },
       {
@@ -3359,14 +3359,14 @@
       },
       {
         "call": "restart within the lease: recover operations",
-        "answer": "ok {\"total\":0,\"rolledBack\":0,\"rolledForward\":0,\"quarantined\":0,\"noHandler\":0,\"orphanLocksCleared\":0}",
+        "answer": "ok {\"failed\":0,\"rolledForward\":0}",
         "sqlite": {
-          "steps": "8 i c c 3 i c c 5 i c c 3 i c c 5 i c c 3 i c c 5 i c c 3 i c c 5 i c c 5",
-          "digest": "8fc0c4044ceb5b51"
+          "steps": "1 i c c 3 i c c 5 i c c 3 i c c 5 i c c 3 i c c 5 i c c 3 i c c 5 i c c 5",
+          "digest": "71fa6ab710262696"
         },
         "postgresql": {
-          "steps": "8 i c c 3 i c c 7 i c c 3 i c c 7 i c c 3 i c c 7 i c c 3 i c c 7 i c c 7",
-          "digest": "bd5e0d26e1606128"
+          "steps": "1 i c c 3 i c c 7 i c c 3 i c c 7 i c c 3 i c c 7 i c c 3 i c c 7 i c c 7",
+          "digest": "e3d56c26eb110e5c"
         }
       },
       {
@@ -3432,13 +3432,13 @@
       },
       {
         "call": "restart after it: recover operations",
-        "answer": "ok {\"total\":0,\"rolledBack\":0,\"rolledForward\":0,\"quarantined\":0,\"noHandler\":0,\"orphanLocksCleared\":0}",
-        "steps": "8 i c c 3 i c c 3 i c c 3 i c c 3 i c c 3 i c c 3",
+        "answer": "ok {\"failed\":0,\"rolledForward\":0}",
+        "steps": "1 i c c 3 i c c 3 i c c 3 i c c 3 i c c 3 i c c 3",
         "sqlite": {
-          "digest": "d2a8e378e030b20a"
+          "digest": "6aa2bf1ea5a1b3f1"
         },
         "postgresql": {
-          "digest": "5448f175a297037d"
+          "digest": "3e0333377f83cf06"
         }
       },
       {
@@ -3508,254 +3508,6 @@
         },
         "postgresql": {
           "digest": "24809f291d8b9d60"
-        }
-      }
-    ],
-    "boot: operations of an older release": [
-      {
-        "call": "a reservation that never got its files: recover operations",
-        "answer": "ok {\"total\":1,\"rolledBack\":1,\"rolledForward\":0,\"quarantined\":0,\"noHandler\":0,\"orphanLocksCleared\":0}",
-        "logs": [
-          "INFO  [skill-op-recovery] skill operations recovered total=1 rolledBack=1 rolledForward=0 quarantined=0 noHandler=0 orphanLocksCleared=0"
-        ],
-        "sqlite": {
-          "steps": "4 [creationContent.plan] [creationContent.discard] 20 i c c 3",
-          "digest": "29db218653115170",
-          "rows": "ae28fb96159c83b6"
-        },
-        "postgresql": {
-          "steps": "4 [creationContent.plan] [creationContent.discard] 25 i c c 3",
-          "digest": "bfd2ae20e026dc68",
-          "rows": "3df611d6a042f729"
-        }
-      },
-      {
-        "call": "a reservation that never got its files: availability gate",
-        "answer": "ok null",
-        "steps": "[availability.activate]",
-        "digest": "1480344ee8c6b531"
-      },
-      {
-        "call": "a reservation that never got its files: reconcile live files",
-        "answer": "ok null",
-        "steps": "1",
-        "sqlite": {
-          "digest": "ea53cd98f163b660"
-        },
-        "postgresql": {
-          "digest": "9b157fca5719be18"
-        }
-      },
-      {
-        "call": "a reservation that never got its files: re-verify snapshots",
-        "answer": "ok {\"verified\":0,\"quarantined\":0}",
-        "steps": "1",
-        "logs": [
-          "INFO  [skill-boot-verify] boot snapshot reverify complete verified=0 quarantined=0 scanned=0"
-        ],
-        "sqlite": {
-          "digest": "c2eaab9a6d87e42b"
-        },
-        "postgresql": {
-          "digest": "52f2628fc1d1440a"
-        }
-      },
-      {
-        "call": "a reservation that was committed: recover operations",
-        "answer": "ok {\"total\":1,\"rolledBack\":0,\"rolledForward\":1,\"quarantined\":0,\"noHandler\":0,\"orphanLocksCleared\":0}",
-        "logs": [
-          "INFO  [skill-op-recovery] skill operations recovered total=1 rolledBack=0 rolledForward=1 quarantined=0 noHandler=0 orphanLocksCleared=0"
-        ],
-        "sqlite": {
-          "steps": "3 [identityInspector.assertPublishedReserve] 14 i c c 3 i c c 3",
-          "digest": "16e8d0c01a6ae43d",
-          "rows": "185a2d9ce88e645b"
-        },
-        "postgresql": {
-          "steps": "3 [identityInspector.assertPublishedReserve] 17 i c c 3 i c c 3",
-          "digest": "e9b00602e34a74cc",
-          "rows": "1e9236de41dde817"
-        }
-      },
-      {
-        "call": "a reservation that was committed: availability gate",
-        "answer": "ok null",
-        "steps": "[availability.activate]",
-        "digest": "1480344ee8c6b531"
-      },
-      {
-        "call": "a reservation that was committed: reconcile live files",
-        "answer": "ok null",
-        "steps": "2 [lifecycleContent.restoreLiveIfMissing] 3",
-        "sqlite": {
-          "digest": "bd8a80f08dd73192"
-        },
-        "postgresql": {
-          "digest": "71877f8cb01a35a1"
-        }
-      },
-      {
-        "call": "a reservation that was committed: re-verify snapshots",
-        "answer": "ok {\"verified\":1,\"quarantined\":0}",
-        "logs": [
-          "INFO  [skill-boot-verify] boot snapshot reverify complete verified=1 quarantined=0 scanned=1"
-        ],
-        "sqlite": {
-          "steps": "2 [snapshotInspector.inspect] 6 [availability.markVerified]",
-          "digest": "ebfbe1c4338ce24c"
-        },
-        "postgresql": {
-          "steps": "2 [snapshotInspector.inspect] 7 [availability.markVerified]",
-          "digest": "ac9904756e808f9e"
-        }
-      },
-      {
-        "call": "a deletion that never began: recover operations",
-        "answer": "ok {\"total\":1,\"rolledBack\":1,\"rolledForward\":0,\"quarantined\":0,\"noHandler\":0,\"orphanLocksCleared\":0}",
-        "logs": [
-          "INFO  [skill-op-recovery] skill operations recovered total=1 rolledBack=1 rolledForward=0 quarantined=0 noHandler=0 orphanLocksCleared=0"
-        ],
-        "sqlite": {
-          "steps": "4 [deletionContent.plan] [deletionContent.rollback] 14 i c c 3 i c c 3 i c c 3",
-          "digest": "3107ee82547e48af",
-          "rows": "3c45bfc46a621907"
-        },
-        "postgresql": {
-          "steps": "4 [deletionContent.plan] [deletionContent.rollback] 16 i c c 3 i c c 3 i c c 3",
-          "digest": "bbc3d24634aa064b",
-          "rows": "8538197d4c44fee4"
-        }
-      },
-      {
-        "call": "a deletion that never began: availability gate",
-        "answer": "ok null",
-        "steps": "[availability.activate]",
-        "digest": "1480344ee8c6b531"
-      },
-      {
-        "call": "a deletion that never began: reconcile live files",
-        "answer": "ok null",
-        "steps": "2 [lifecycleContent.restoreLiveIfMissing] 4 [lifecycleContent.restoreLiveIfMissing] 3",
-        "sqlite": {
-          "digest": "1e80c7576b4265f9"
-        },
-        "postgresql": {
-          "digest": "a6d86ce86fd149e1"
-        }
-      },
-      {
-        "call": "a deletion that never began: re-verify snapshots",
-        "answer": "ok {\"verified\":2,\"quarantined\":0}",
-        "logs": [
-          "INFO  [skill-boot-verify] boot snapshot reverify complete verified=2 quarantined=0 scanned=2"
-        ],
-        "sqlite": {
-          "steps": "2 [snapshotInspector.inspect] 6 [availability.markVerified] 1 [snapshotInspector.inspect] 6 [availability.markVerified]",
-          "digest": "5dd4c88d24c06eb1"
-        },
-        "postgresql": {
-          "steps": "2 [snapshotInspector.inspect] 7 [availability.markVerified] 1 [snapshotInspector.inspect] 7 [availability.markVerified]",
-          "digest": "86cc99fae407d5d2"
-        }
-      },
-      {
-        "call": "a phase its kind does not have: recover operations",
-        "answer": "ok {\"total\":1,\"rolledBack\":0,\"rolledForward\":0,\"quarantined\":1,\"noHandler\":0,\"orphanLocksCleared\":0}",
-        "logs": [
-          "WARN  [skill-op-recovery] quarantine impossible-state op opId=<id34> skillId=<odd> kind=delete phase=fs-versioned",
-          "INFO  [skill-op-recovery] skill operations recovered total=1 rolledBack=0 rolledForward=0 quarantined=1 noHandler=0 orphanLocksCleared=0"
-        ],
-        "sqlite": {
-          "steps": "13 i c c 3 i c c 3 i c c 3 i c c 3",
-          "digest": "17c347b901572c1e",
-          "rows": "1a37aedeb24db510"
-        },
-        "postgresql": {
-          "steps": "16 i c c 3 i c c 3 i c c 3 i c c 3",
-          "digest": "338fef3061527850",
-          "rows": "d7a4554eca186df0"
-        }
-      },
-      {
-        "call": "a phase its kind does not have: availability gate",
-        "answer": "ok null",
-        "steps": "[availability.activate]",
-        "digest": "1480344ee8c6b531"
-      },
-      {
-        "call": "a phase its kind does not have: reconcile live files",
-        "answer": "ok null",
-        "steps": "2 [lifecycleContent.restoreLiveIfMissing] 4 [lifecycleContent.restoreLiveIfMissing] 4 [lifecycleContent.restoreLiveIfMissing] 3",
-        "sqlite": {
-          "digest": "b7b43ea01d358a15"
-        },
-        "postgresql": {
-          "digest": "ab4bca932d1bb0af"
-        }
-      },
-      {
-        "call": "a phase its kind does not have: re-verify snapshots",
-        "answer": "ok {\"verified\":3,\"quarantined\":0}",
-        "logs": [
-          "INFO  [skill-boot-verify] quarantined skill snapshot verified again; restored skillId=<odd> name=odd",
-          "INFO  [skill-boot-verify] boot snapshot reverify complete verified=3 quarantined=0 scanned=3"
-        ],
-        "sqlite": {
-          "steps": "2 [snapshotInspector.inspect] 6 [availability.markVerified] 1 [snapshotInspector.inspect] 6 [availability.markVerified] 1 [snapshotInspector.inspect] 6 [availability.markVerified]",
-          "digest": "04f89d7982a9c200",
-          "rows": "5e020d2e1e6d5313"
-        },
-        "postgresql": {
-          "steps": "2 [snapshotInspector.inspect] 7 [availability.markVerified] 1 [snapshotInspector.inspect] 7 [availability.markVerified] 1 [snapshotInspector.inspect] 7 [availability.markVerified]",
-          "digest": "00100efa2c164a62",
-          "rows": "4e38c6ef37973389"
-        }
-      },
-      {
-        "call": "a version write that does not fit its skill",
-        "answer": "ValidationError skill-migration-operation-authority-invalid: version-write operation <id45> disagrees with version authority",
-        "steps": "3",
-        "sqlite": {
-          "digest": "948eda2953fdee29"
-        },
-        "postgresql": {
-          "digest": "94d6c8ce186556f5"
-        }
-      },
-      {
-        "call": "a version write whose skill is gone",
-        "answer": "ValidationError skill-migration-operation-authority-invalid: version-write operation <id45> has no matching skills row",
-        "steps": "2",
-        "sqlite": {
-          "digest": "ce97d11221af3af1"
-        },
-        "postgresql": {
-          "digest": "0c9cbdc2de74fcbb"
-        }
-      }
-    ],
-    "boot: an old record that only a conversion settles": [
-      {
-        "call": "a migration",
-        "answer": "Error null: skill-legacy-upgrade-requires-conversion",
-        "steps": "1",
-        "sqlite": {
-          "digest": "3166345e0e8fd144"
-        },
-        "postgresql": {
-          "digest": "ee3e1edb6af4a708"
-        }
-      },
-      {
-        "call": "the skill is busy",
-        "answer": "ConflictError skill-operation-busy: skill <alpha> is busy under another operation",
-        "sqlite": {
-          "steps": "5 [content.readMain] 4 i i 2 c i 4",
-          "digest": "c619607cca3a8956"
-        },
-        "postgresql": {
-          "steps": "5 [content.readMain] 4 i i 2 c i 7",
-          "digest": "8a1a4d0be110dac2"
         }
       }
     ],
@@ -4674,13 +4426,13 @@
     "boot: nothing to do, and healthy skills": [
       {
         "call": "empty: recover operations",
-        "answer": "ok {\"total\":0,\"rolledBack\":0,\"rolledForward\":0,\"quarantined\":0,\"noHandler\":0,\"orphanLocksCleared\":0}",
-        "steps": "8",
+        "answer": "ok {\"failed\":0,\"rolledForward\":0}",
+        "steps": "1",
         "sqlite": {
-          "digest": "fc4e484ccf13cb46"
+          "digest": "6138f56543002f9a"
         },
         "postgresql": {
-          "digest": "ceb0ee699e8fb7ec"
+          "digest": "34a73e6f47f88e3d"
         }
       },
       {
@@ -4716,13 +4468,13 @@
       },
       {
         "call": "two skills: recover operations",
-        "answer": "ok {\"total\":0,\"rolledBack\":0,\"rolledForward\":0,\"quarantined\":0,\"noHandler\":0,\"orphanLocksCleared\":0}",
-        "steps": "8 i c c 3 i c c 3 i c c 3",
+        "answer": "ok {\"failed\":0,\"rolledForward\":0}",
+        "steps": "1 i c c 3 i c c 3 i c c 3",
         "sqlite": {
-          "digest": "602113f58591d05c"
+          "digest": "980ff36ecc53c9c1"
         },
         "postgresql": {
-          "digest": "4f5c75edcc06cd4f"
+          "digest": "b732e36445470dfa"
         }
       },
       {

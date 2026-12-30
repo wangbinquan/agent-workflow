@@ -1,7 +1,4 @@
-import {
-  reencodeBundleApplyArtifacts,
-  reencodeBundleApplyReceipt,
-} from '@/modules/resource-catalog/infrastructure/migration/bundleAppliesRule'
+import { resourcePackageArtifactCodecs } from '@/modules/resource-catalog/infrastructure/resourcePackageArtifactCodec'
 import { legacyContentRef } from '@/platform/content/contentRef'
 import { contentRowColumns } from '@/platform/content/infrastructure/contentStore'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -22,7 +19,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 //   | 相等            | 换进去（roll-forward） | 技能内容变成崩溃前正在发布的那一版 |
 //   | 账面**更新**    | 别换，清掉暂存       | 技能保持用户后发布的**新**内容 |
 //   | 技能行**没了**  | 别换，清掉暂存       | 已删技能的目录**不复活** |
-//   | 账面**更旧**    | 报错（可重试）       | 收敛失败并留痕，而不是把库不认识的代际换进去 |
+//   | 账面**更旧**    | 别换，清掉暂存       | 这次应用没有写下这一代（内容不变不推进版本）；不把库不认识的代际换进去 |
 //
 // # 这份对拍照出的差异（先在两个旧实现上跑出来的红）
 //
@@ -39,13 +36,10 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 // 第一格（相等）两侧本来就一致，它在这里当**正向对照**：逐字断言 live 目录的文件名与字节，
 // 一个「永远清理、什么都不换」或「永远抛错」的退化实现过不去这一条。
 //
-// # 两侧各喂自己那套落盘工件格式
+// # 落盘工件
 //
-// `prepared_artifacts_json` 被两套互不认识的格式写着（已由
-// `tests/architecture/rfc359-w5-artifact-format-portability.test.ts` 的 12 格矩阵钉住），
-// 所以这里按引擎构造各自的工件：SQLite 是嵌套的 `staged{…opId/publishId/newVersion/newHash}`、
-// PostgreSQL 是扁平的 `{operationId/version/…}` 且 roll-forward 还要过 receipt 门与
-// `skill_versions` 快照。判据只谈**结果**，不谈这两套格式。
+// 两个引擎用同一份现行格式的工件与回执。RFC-749 之前 SQLite 这一侧喂的是旧发布的格式，由另一段恢复代码处理；那段代码已经删除，
+// 旧发布带来的记录见 rfc749-old-skill-write-records。
 //
 // 合一后的判定函数是中立的 `domain/resourcePackageSkillRecovery.ts`
 // （`resourcePackageSkillRecoveryDisposition`），两个引擎调同一份。
@@ -67,10 +61,7 @@ import { join } from 'node:path'
 
 import { eq } from 'drizzle-orm'
 
-import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
-import type { ResourcePackageApplyArtifactRecoveryPort } from '@/modules/resource-catalog/application/resourcePackageMaintenance'
 import { createResourcePackageApplyArtifactRecovery } from '@/modules/resource-catalog/infrastructure/resourcePackageApplyArtifactRecovery'
-import { createResourcePackageOperationArtifactRecovery } from '@/modules/resource-catalog/infrastructure/resourcePackageOperationRecovery'
 import { hashRegularFileTree } from '@/modules/resource-catalog/infrastructure/local/skillTreeHash'
 import { opStagedDir } from '@/modules/resource-catalog/infrastructure/local/skillTreePublish'
 import { skillVersionRelPath } from '@/platform/content/locations/skill'
@@ -78,7 +69,6 @@ import {
   skillFilesAbs,
   skillVersionAbs,
 } from '@/modules/resource-catalog/infrastructure/local/skillPaths'
-import type { PostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 
 const SKILL_ID = '01JW9RCV000000000000000SKL'
@@ -120,95 +110,41 @@ describeEachProvider(
       for (const root of created.splice(0)) rmSync(root, { recursive: true, force: true })
     })
 
-    const sqliteSide = (): boolean => harness.capabilities.isolation === 'exclusive'
-
     function newAppHome(): string {
       const root = mkdtempSync(join(tmpdir(), 'aw-w9-skill-recovery-'))
       created.push(root)
       return root
     }
 
-    /** Frozen provider-specific inputs; crashScene converts them before runtime recovery. */
     function artifactsJson(appHome: string): string {
       const liveDirectory = skillFilesAbs(appHome, SKILL_ID)
-      const versionDirectory = skillVersionAbs(appHome, SKILL_ID, ARTIFACT_VERSION)
-      const stagingDirectory = opStagedDir(liveDirectory, PUBLISH_ID)
-      if (sqliteSide()) {
-        return JSON.stringify([
-          {
-            kind: 'skill-version-stage',
-            staged: {
-              skillId: SKILL_ID,
-              skillName: 'w9-recovery',
-              opId: null,
-              publishId: PUBLISH_ID,
-              newVersion: ARTIFACT_VERSION,
-              newHash: hashRegularFileTree(stagingDirectory),
-              filesDir: liveDirectory,
-              versionDir: versionDirectory,
-              stagingDir: stagingDirectory,
-              noop: null,
-            },
-          },
-        ])
-      }
-      return JSON.stringify([
+      return resourcePackageArtifactCodecs.encode([
         {
           kind: 'skill-version-stage',
           operationId: PUBLISH_ID,
           skillId: SKILL_ID,
           publishId: PUBLISH_ID,
           version: ARTIFACT_VERSION,
-          stagingDirectory,
-          versionDirectory,
+          stagingDirectory: opStagedDir(liveDirectory, PUBLISH_ID),
+          versionDirectory: skillVersionAbs(appHome, SKILL_ID, ARTIFACT_VERSION),
         },
       ])
     }
 
-    /**
-     * 本引擎自己**生产写出**的回执。
-     *
-     * RFC-359 W10 起两个引擎的 roll-forward 都先过**回执信封门**（committed 必须带回执、
-     * 回执必须认领这一行，判定在中立的 `domain/resourcePackageApplyReceipt.ts`），所以这里
-     * 不能再像以前那样只给 PostgreSQL 一份、给 SQLite 塞 `null`——那样 SQLite 这一半会全部
-     * 停在信封门上，四格代际判定一格都跑不到。
-     *
-     * 载荷层仍是两套格式（SQLite 逐条 `opId`、PostgreSQL 逐条 `operationId` 且 `.strict()`），
-     * 与 `prepared_artifacts_json` 同源，所以这里也按引擎给各自的真形状。
-     */
-    function receiptJson(): string {
-      const applied = sqliteSide()
-        ? {
-            opId: PUBLISH_ID,
-            resourceType: 'skill',
-            resourceId: SKILL_ID,
-            action: 'update',
-            name: 'w9-recovery',
-          }
-        : {
+    /** 已提交的记录必须带着认领这一行的回执（`domain/resourcePackageApplyReceipt.ts`），否则四格代际判定一格都跑不到。 */
+    const receiptJson = (): string =>
+      JSON.stringify({
+        journalId: JOURNAL_ID,
+        applied: [
+          {
             resourceType: 'skill',
             operationId: PUBLISH_ID,
             resourceId: SKILL_ID,
             action: 'update',
             name: 'w9-recovery',
-          }
-      return JSON.stringify({ journalId: JOURNAL_ID, applied: [applied] })
-    }
-
-    function recoveryFor(appHome: string): ResourcePackageApplyArtifactRecoveryPort {
-      const pluginsDir = join(appHome, 'plugins')
-      return sqliteSide()
-        ? createResourcePackageOperationArtifactRecovery({
-            db: harness.db as unknown as DbClient,
-            appHome,
-            pluginsDir,
-          })
-        : createResourcePackageApplyArtifactRecovery({
-            db: harness.db as unknown as PostgresqlDatabaseClient,
-            appHome,
-            pluginsDir,
-          })
-    }
+          },
+        ],
+      })
 
     /**
      * 铺好「崩溃后」的现场：staged 目录在盘上，live 目录按 `liveTree` 铺（`null` = 技能被删、
@@ -277,11 +213,8 @@ describeEachProvider(
         key: `key-${JOURNAL_ID}`,
         actorUserId: 'w9-actor',
         state: 'committed',
-        preparedArtifactsJson: reencodeBundleApplyArtifacts(
-          artifactsJson(appHome),
-          reencodeBundleApplyReceipt(receiptJson()),
-        ),
-        receiptJson: reencodeBundleApplyReceipt(receiptJson()),
+        preparedArtifactsJson: artifactsJson(appHome),
+        receiptJson: receiptJson(),
         error: null,
         createdAt: NOW,
         updatedAt: NOW,
@@ -290,7 +223,7 @@ describeEachProvider(
     }
 
     /** 跑收敛，返回错误码（成功 = `'<resolved>'`）。 */
-    async function rollForward(): Promise<string> {
+    async function rollForward(appHome: string): Promise<string> {
       const { resourceBundleApplies } = tablesOf(harness.db)
       const rows = await harness.db
         .select()
@@ -305,35 +238,26 @@ describeEachProvider(
         updatedAt: row.updatedAt,
       }
       try {
-        await recoveryFor(appHomeOf(row.preparedArtifactsJson)).rollForward(journal)
+        await createResourcePackageApplyArtifactRecovery({
+          db: harness.db,
+          appHome,
+          pluginsDir: join(appHome, 'plugins'),
+        }).rollForward(journal)
       } catch (error) {
         return (error as Error).message
       }
       return '<resolved>'
     }
 
-    /** appHome 是每个用例的临时目录，从工件里的绝对路径反解出来。 */
-    function appHomeOf(preparedArtifactsJson: string): string {
-      const parsed = JSON.parse(preparedArtifactsJson) as {
-        artifacts: ReadonlyArray<Record<string, unknown>>
-      }
-      const first = parsed.artifacts[0]!
-      const dir =
-        'staged' in first
-          ? String((first['staged'] as Record<string, unknown>)['filesDir'])
-          : String(first['stagingDirectory'])
-      return dir.slice(0, dir.indexOf(`${'/skills/'}${SKILL_ID}`))
-    }
-
     test('正向对照 · 账面与工件同代：崩溃前正在发布的那一版内容被换进 live 目录（防「永远只清理」的假绿）', async () => {
-      const { liveDirectory } = await crashScene({ contentVersion: ARTIFACT_VERSION })
-      expect(await rollForward()).toBe('<resolved>')
+      const { appHome, liveDirectory } = await crashScene({ contentVersion: ARTIFACT_VERSION })
+      expect(await rollForward(appHome)).toBe('<resolved>')
       expect(snapshotTree(liveDirectory)).toEqual(STAGED_TREE)
     })
 
     test('账面更新（用户在崩溃后又发布了一版）：live 目录保持新内容，陈旧代际不得被换回去', async () => {
-      const { liveDirectory } = await crashScene({ contentVersion: ARTIFACT_VERSION + 1 })
-      expect(await rollForward()).toBe('<resolved>')
+      const { appHome, liveDirectory } = await crashScene({ contentVersion: ARTIFACT_VERSION + 1 })
+      expect(await rollForward(appHome)).toBe('<resolved>')
       expect(
         snapshotTree(liveDirectory),
         'live 目录被换成了崩溃前那一代——用户刚发布的内容被静默回退',
@@ -345,29 +269,28 @@ describeEachProvider(
       ['没有回执', null, 'missing'],
       ['回执属于另一次导入', JSON.stringify({ journalId: 'another-journal' }), 'mismatch'],
     ])('%s：拒绝收敛，live 目录一个字节都不动', async (_name, receipt, issue) => {
-      const { liveDirectory } = await crashScene({ contentVersion: ARTIFACT_VERSION })
+      const { appHome, liveDirectory } = await crashScene({ contentVersion: ARTIFACT_VERSION })
       const { resourceBundleApplies } = tablesOf(harness.db)
       await harness.db
         .update(resourceBundleApplies)
         .set({ receiptJson: receipt })
         .where(eq(resourceBundleApplies.id, JOURNAL_ID))
-      expect(await rollForward()).toBe(`resource-package-committed-receipt-${issue}:${JOURNAL_ID}`)
+      expect(await rollForward(appHome)).toBe(
+        `resource-package-committed-receipt-${issue}:${JOURNAL_ID}`,
+      )
       expect(snapshotTree(liveDirectory)).toEqual(LIVE_TREE)
     })
 
     test('技能已被删除：已删技能的目录不得复活成一棵没有数据库行的孤儿树', async () => {
-      const { liveDirectory } = await crashScene({ contentVersion: null, liveTree: null })
-      expect(await rollForward()).toBe('<resolved>')
+      const { appHome, liveDirectory } = await crashScene({ contentVersion: null, liveTree: null })
+      expect(await rollForward(appHome)).toBe('<resolved>')
       expect(snapshotTree(liveDirectory), '已删技能的 live 目录被收敛器复活了').toBeNull()
     })
 
     test('账面更旧（已提交的 apply 没有写下这一代）：不得把未知代际换进 live 目录', async () => {
-      const { liveDirectory } = await crashScene({ contentVersion: ARTIFACT_VERSION - 1 })
-      // RFC-401 T5：内容不变的更新不推进版本（design §10.2），现行格式按未写入清掉暂存；旧格式（RFC-401 之前写下，不存在
-      // 不变跳过）仍按缺失代际报错留痕。
-      if (sqliteSide())
-        expect(await rollForward()).toContain('resource-package-skill-publication-missing')
-      else expect(await rollForward()).toBe('<resolved>')
+      const { appHome, liveDirectory } = await crashScene({ contentVersion: ARTIFACT_VERSION - 1 })
+      // RFC-401 T5：内容不变的更新不推进版本（design §10.2），按未写入清掉暂存。
+      expect(await rollForward(appHome)).toBe('<resolved>')
       expect(snapshotTree(liveDirectory), '库不认识的代际被换进了 live 目录').toEqual(LIVE_TREE)
     })
   },

@@ -18,47 +18,15 @@ import type {
 
 import { skillBootAvailabilityOf } from './skills/skillBootAvailability'
 import {
+  committedResourcePackageArtifacts,
+  convertedSkillStage,
   decodeResourcePackageArtifacts,
-  decodeResourcePackageReceipt,
   isCurrentResourcePackageArtifact,
 } from './resourcePackageArtifactCodec'
-import type {
-  ResourcePackageCurrentArtifact,
-  ResourcePackageCurrentReceipt,
-} from './resourcePackageCurrentCodec'
+import type { ResourcePackageCurrentArtifact } from './resourcePackageCurrentCodec'
 import { resourcePackageSkillRecoveryDisposition } from '../domain/resourcePackageSkillRecovery'
 
-type ApplyArtifact = ResourcePackageCurrentArtifact
-type ApplySkillArtifact = Exclude<ApplyArtifact, { kind: 'plugin-install' }>
-type ApplyReceipt = ResourcePackageCurrentReceipt
-
-function parseArtifacts(json: string): readonly ApplyArtifact[] {
-  return decodeResourcePackageArtifacts(json).map((artifact) => {
-    if (!isCurrentResourcePackageArtifact(artifact))
-      throw new Error('resource-package-current-artifact-expected')
-    return artifact
-  })
-}
-
-export {
-  decodeResourcePackageArtifacts,
-  decodeResourcePackageReceipt,
-  assertOperationInReceipt as assertResourcePackageArtifactReceipt,
-}
-
-function assertOperationInReceipt(receipt: ApplyReceipt, artifact: ApplyArtifact): void {
-  if (
-    receipt.applied.some(
-      (entry) =>
-        entry.operationId === artifact.operationId &&
-        entry.resourceId ===
-          (artifact.kind === 'plugin-install' ? artifact.pluginId : artifact.skillId),
-    )
-  ) {
-    return
-  }
-  throw new Error(`resource-package-artifact-receipt-missing:${artifact.operationId}`)
-}
+type ApplySkillArtifact = Exclude<ResourcePackageCurrentArtifact, { kind: 'plugin-install' }>
 
 function skillArtifactVersion(artifact: ApplySkillArtifact): number {
   return artifact.kind === 'skill-stage' ? 1 : artifact.version
@@ -92,6 +60,19 @@ function assertSkillArtifactPaths(input: {
   }
 }
 
+/** The staged files of one skill write, named by that write and not by a recorded path. */
+async function discardSkillStage(
+  factory: ResourcePackageRecoveryEffectsFactory,
+  stage: { readonly skillId: string; readonly operationId: string; readonly version: number },
+): Promise<void> {
+  await withResourcePackageRecoveryEffects(factory, async (effects) => {
+    await effects.cleanupOperation(factory.live(stage.skillId), stage.operationId)
+    await effects.removeDirectory(
+      factory.candidate(factory.version(stage.skillId, stage.version), stage.operationId),
+    )
+  })
+}
+
 async function rollForwardSkillArtifact(input: {
   readonly db: PersistenceDb
   readonly appHome: string
@@ -122,11 +103,10 @@ async function rollForwardSkillArtifact(input: {
     disposition === 'cleanup-superseded' ||
     disposition === 'cleanup-unwritten'
   ) {
-    await withResourcePackageRecoveryEffects(factory, async (effects) => {
-      await effects.cleanupOperation(expectedLiveDirectory, input.artifact.operationId)
-      await effects.removeDirectory(
-        factory.candidate(expectedVersionDirectory, input.artifact.operationId),
-      )
+    await discardSkillStage(factory, {
+      skillId: input.artifact.skillId,
+      operationId: input.artifact.operationId,
+      version,
     })
     return
   }
@@ -215,11 +195,9 @@ export function createResourcePackageApplyArtifactRecovery(input: {
   const factory = selectedResourcePackageRecoveryEffects(input.effectsFactory, input.appHome)
   return Object.freeze({
     async rollForward(journal: ResourcePackageApplyJournalSnapshot) {
-      const receipt = decodeResourcePackageReceipt(journal)
       let failure: Error | undefined
-      for (const artifact of parseArtifacts(journal.preparedArtifactsJson)) {
+      for (const artifact of committedResourcePackageArtifacts(journal)) {
         try {
-          assertOperationInReceipt(receipt, artifact)
           if (artifact.kind === 'plugin-install') {
             const plugin = await first(pluginCachedPathQuery(input.db, artifact))
             if (
@@ -246,8 +224,15 @@ export function createResourcePackageApplyArtifactRecovery(input: {
     },
     async compensate(journal: ResourcePackageApplyJournalSnapshot) {
       let failure: Error | undefined
-      for (const artifact of [...parseArtifacts(journal.preparedArtifactsJson)].reverse()) {
+      for (const artifact of [
+        ...decodeResourcePackageArtifacts(journal.preparedArtifactsJson),
+      ].reverse()) {
         try {
+          if (!isCurrentResourcePackageArtifact(artifact)) {
+            const stage = convertedSkillStage(artifact)
+            if (stage !== null) await discardSkillStage(factory, stage)
+            continue
+          }
           if (artifact.kind === 'plugin-install') {
             factory.assertManaged(input.pluginsDir, artifact.generationDirectory)
             await withResourcePackageRecoveryEffects(factory, (effects) =>

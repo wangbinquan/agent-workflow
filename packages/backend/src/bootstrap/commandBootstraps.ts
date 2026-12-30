@@ -9,6 +9,7 @@ import { createLocalDoctorDiagnosticsFactory } from './doctorDiagnostics'
 import { createLocalRuntimeContent } from './contentRuntime'
 import { readActiveEpochInstallation } from '@/modules/system-operations/composition/epochInstallation'
 import { rebuildCodeHistoryIndex } from '@/modules/development-automation/composition/codeHistoryQueries'
+import { admitInstallation, installedConfiguration } from './installedDatabase'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from './persistenceSchema'
 import { unhandledDatabaseProvider } from '@/platform/persistence/databaseProviders'
 import { resolveDatabaseProviderRuntimeForRestore } from '@/platform/persistence/databaseProviderRuntime'
@@ -33,6 +34,7 @@ import {
 } from '@/modules/system-operations/composition'
 import { composeLocalDatabaseMigrationOperations } from '@/modules/system-operations/composition/databaseMigration'
 import { gateOperationDigests } from '@/modules/collaboration/composition/gateOperationDigests'
+import { admitRestoreTarget } from '@/modules/system-operations/composition/restoreOperations'
 import {
   createAuthRuntimeFor,
   createIdentityAccessRuntime,
@@ -124,6 +126,7 @@ async function resolveCommandProvider(lock?: Lock) {
     lockPath: Paths.lock,
     ...(lock === undefined ? {} : { lock }),
     sqliteOptions: {},
+    autoEpochMigration: config.autoEpochMigration,
   })
   const { runtime } = prepared
   // RFC-359 AC-10 —— bootstrap 客户端由 `prepareDatabaseProviderForBoot`（白名单层、品牌
@@ -234,6 +237,7 @@ export { createRestoreArtifactVerifier }
 
 /** `restore` (epoch-2 archives): the local system operations over the provider a restore targets. */
 export function composeRestoreCommandOperations(artifactVerifier: RestoreArtifactVerifier) {
+  admitRestoreTarget(Paths.root, persistenceSchemaBinding.history)
   const contract = getLogicalSchemaContract()
   const databaseConfig = loadConfig(Paths.config).database
   const providerRuntime = resolveDatabaseProviderRuntimeForRestore({
@@ -271,6 +275,7 @@ export function composeLocalDatabaseMigrationCommandOperations() {
   )
   return {
     ...migration,
+    admit: admitInstallation,
     codeHistoryRebuild: async (lock: Lock) =>
       closeAfter(await resolveCommandProvider(lock), ({ db }) =>
         rebuildCodeHistoryIndex({
@@ -298,9 +303,11 @@ export function composeStatusCommandDaemonRuntime() {
  * database handle keeps the folder locked.
  */
 export async function readLegacyAssetMigrationReport() {
+  const { autoEpochMigration, database } = installedConfiguration()
   const installed = await openInstalledDatabase(
     {
-      config: () => loadConfig(Paths.config).database,
+      config: database,
+      autoEpochMigration,
       sqlitePath: Paths.db,
       generationPointerPath: Paths.databaseGenerationPointer,
       operationsRoot: Paths.databaseMigrationsDir,

@@ -194,7 +194,7 @@ export async function checkConfiguredDatabase(
   }
   // Diagnostics follow the published installation, never an obsolete provider config.
   try {
-    const upgrade = await doctorEpochUpgrade(Paths.root, config)
+    const upgrade = await doctorEpochUpgrade(Paths.root, config, liveSchema.history)
     if (upgrade) return [upgrade]
   } catch (error) {
     return databaseCheckFailure(error)

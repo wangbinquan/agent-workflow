@@ -5219,7 +5219,7 @@ git show HEAD:architecture/ledger-baselines.json | grep -c '"allowGrowth"'   # �
 
 epoch-2 给已有表加列时，在 owner contribution 中追加可空列或字面量默认值，在转换 epoch-1 旧行的规则里写上它的值（要补的全部东西见“新增持久化表与新增页面时会碰到的守卫”那一节），再用 `bun run scripts/schema-history.ts --append add-column <slug> --postgresql-url-env <变量名>` 生成不可变 history；一次加几列、或同时还加表加索引时，改用 `--append-batch <名字前缀>`，每处仍是一个版本（RFC-745）。追加之后，还要对预检承认的每个 PostgreSQL 大版本（`SUPPORTED_POSTGRESQL_MAJORS`，目前 15～18）各跑一次 `bun run scripts/schema-history.ts --catalog --postgresql-url-env <变量名>`，生成该版本的 catalog（每个版本起一个 tmpfs 的 `postgres:<major>` 容器即可；`postgres:18` 镜像的数据目录改成了 `/var/lib/postgresql`，tmpfs 要挂在这一层而不是 `/var/lib/postgresql/data`，否则容器启动即退出、生成器只报 `ERR_POSTGRES_CONNECTION_REFUSED`，2026-11-02 实撞）。漏掉任何一个版本，`packages/backend/tests/rfc395-a3-embedded-history.test.ts` 会变红；否则那个版本的目标库会在数据搬完后才被拒（2026-10-29 实撞：只生成了 17，Ubuntu 24.04 自带的 16 在最后一步失败）。边编译器拒绝歧义变更、PostgreSQL 列重排及不满足严格 expand-only 条件的旧 binary 准入。冻结 epoch-1 迁移测试使用 frozen 表集；历史迁移不可改写。
 
-加列的表如果也由 v0.19.2 及更早的库整库转换来填，转换规则里同样要写出这一列；没有来源就写 `null`，写法见 `packages/backend/src/platform/persistence/migration/conversion/alignment/memories.ts` 与 `modules/task-execution/infrastructure/migration/task/alignment.ts`。转换要求目标表的每一列都有值，少一列的行会被逐条搁到一边：升级报告成功，那张表却是空的（RFC-746 设计时跑过：三条已批准的记忆，升级后 0 条）。加列时一并给那张表的每一种行补转换用例，写法见 `packages/backend/tests/rfc746-memory-reference-upgrade.test.ts`。
+加列的表如果也由 v0.19.2 及更早的库整库转换来填，转换规则里同样要写出这一列；没有来源就写 `null`，写法见 `packages/backend/src/platform/persistence/migration/conversion/alignment/memories.ts` 与 `modules/task-execution/infrastructure/migration/task/alignment.ts`。转换要求目标表的每一列都有值，少一列的行会被逐条搁到一边：升级报告成功，那张表却是空的（RFC-746 设计时跑过：三条已批准的记忆，升级后 0 条）。加列时一并给那张表的每一种行补转换用例，写法见 `packages/backend/tests/rfc746-memory-reference-upgrade.test.ts`。RFC-749 起没有安装再走到这个转换，但它从程序里删掉之前，规则与用例照旧要补。
 
 新 history 版本的 edge 也决定**跨版本行桥**：较旧的 epoch-2 PostgreSQL 备份恢复进 head、升级后读 provider move 状态 / 解析恢复源，都经平台行桥（`platform/persistence/postgresqlMigrationSequence.ts` 的 `foldEpoch2RowEdge`）从旧版本折叠到 head。它目前折叠 `add-table`（新增表恢复为空）、`add-index`、`owner-metadata`（RFC-656：行不变，只取下一版本的 owner 与表序）与 `add-column`（RFC-702 起；2026-12-24 订正，此前这里写着加列会失败）；`rebuild-table`、`replace-check` 等其余 edge 会让这些路径以 `historical row, codec, key or disposition changed` 失败。引入新 edge 种类的 RFC 要在同一提交里扩展折叠（恢复循环按源列重编码、目标列须追加在末尾），并改 `packages/backend/tests/rfc401-epoch2-history-bridge.test.ts` 里期望的边序列与“终止桥”的边种类清单——它们就是为此而红（RFC-401 §10.4，2026-11-02：0001 / 0002 是头两个增量版本，此前 root 即 head，这些路径从未跨过版本）。
 
@@ -10517,7 +10517,11 @@ I-b 之前 PostgreSQL 也走 sqlite-core 的 builder（sqlite-proxy），测试�
 - **WAL 数据库没有 sidecar 时，`{ readonly: true }` 可能打不开。** 干净关停、备份恢复或搬机器后没有 `-wal/-shm` 是合法形态，不能据此报告数据库损坏。生产磁盘读路径使用 `platform/persistence/sqlite/openForRead.ts`：已有 WAL 时只读；没有 WAL 时以 `readwrite: true, create: false` 打开，允许 SQLite 创建 sidecar，但不写业务数据。上文“默认完整性检查仍只读”的旧描述由 RFC-398 此规则更新。负对照须区分保留干净 sidecar 的普通 WAL 库与明确去 sidecar 的库；两者不能在关停时不小心变成同一种形态。
 - **冻结链造空库不能证明真实升级。** 它只能证明当前保存的 SQL 能形成某个 schema；缺少已发布收据、被改写的原字节、全表业务数据、pending review/question、实际旧 runtime 写入与 PostgreSQL 一键迁移状态。L1 必须逐表有种子／已批准豁免并按独立 mapping-oracle 核对；L2 必须由旧二进制造数、抓 API 投影、关停后只用候选 `start`，再比较数据、续跑人工门、新建任务、重启与 doctor。
 - **发布后改写 migration／baseline 会让真实收据与当前冻结链不同。** SQLite `0111`、`0095` 和 v0.18.18／v0.18.19 的 PostgreSQL 原始基线都属于必须保留发布原字节与真实 hash／时间／合同的例子。不能按迁移条数猜发布 schema，不能把当前 SQL 的 hash 冒充发布收据。两版 PG 基线独立登记并经 SQLite@0223 桥接，不能直接塞进后来线性 history 作为相邻版本。新增迁移或 epoch-2 history 版本同时交付种子及映射预言；登记与种子准备通过不等于转换或 L2 已通过。
-- **发布资产上传必须在升级门之后。** `build` 仅上传 workflow artifact，`publish` 依赖所有 build 和 upgrade-gate。已有公开 release 的重跑尤其不能在 build 阶段 `--clobber`。夜间直接使用 registry 的 nightlyShards，包含已批准 unsupported 版本的显式 skip 原因；不可静默减人口。v0.19.3 反证必须证明旧库造数成功、候选实际启动、非零退出和逐变体失败签名；下载失败不算成功。
+- **发布资产上传必须在升级门之后。** `build` 仅上传 workflow artifact，`publish` 依赖所有 build 和 upgrade-gate。已有公开 release 的重跑尤其不能在 build 阶段 `--clobber`。夜间直接使用 registry 的 nightlyShards（RFC-749 起：底线以上的每一个版本，加旧格式的最后一个，由 `scripts/release-upgrade/lib/model.ts` 从底线算出）；不可静默减人口。反证把 v0.19.2 当作受支持的来源来跑，必须证明旧库造数成功、候选实际启动、非零退出，而且失败的话就是拒绝的那一句；下载失败不算成功。
+- **旧格式的家目录与备份默认被拒绝，测转换器的用例要明写把底线拿掉（RFC-749）。** 底线跟着库版本历史走：装配交进来的 `SchemaHistoryRuntime.floor()` 是 20，返回 null 才照旧转换。用例显式交进去：`tests/helpers/upgradeFloor.ts` 的 `withoutFloor` / `schemaWithoutFloor`、
+  `tests/helpers/epochSwitchProgram.ts` 的 `converterMaterial()`；起真的程序时用 `takeUpgradeFloorAway(<钩子目录>)`。两样都没做的用例跑的就是带底线的程序，所以不会有用例因为拒绝被悄悄跳过而通过。不要用进程级的替换（`substitutePersistenceSchemaHistory`）：同一批里别的用例也会受影响。
+- **把底线往上抬时**：改 `modules/system-operations/domain/epochSwitch/upgradeFloor.ts` 的 `UPGRADE_FLOOR`（底线、它的库版本、更早的安装要经过的版本），重生成登记簿（`registry.ts --write`）；手册、两份 README 与页面两种语言的那几句由 `rfc749-one-supported-version.test.ts` 逐处点名，
+  多出或缺少的矩阵文件由 `release-upgrade-matrix-guards.test.ts` 点名。先看 `docs/audit-backlog.md` 里等着它的条目。
 - **第一次用真实旧二进制跑 L2 就抓到了合成夹具看不到的缺陷（2026-10-31 集中验证）。** ①造数客户端假设创建接口回裸行，而所有带记忆的版本 `POST /api/memories` 都回 `{ memory }`；②**任何带文件系统技能的真实安装都会在校验阶段被拒**：技能目录的转换回执记的是旧 `path\0bytes\0` 哈希与文件大小之和，而内容清点把技能目录观测为 `skill-tree-manifest@1` 清单字节，两套事实永不相等，`verifyUnchanged` 对每个本地技能报 `size-changed`。规则：**回执必须携带与其清点观测完全同一定义的事实**；回归要经真实转换器 + 真实冻结清点（`rfc395-v3-content-inventory.test.ts`），而不是用 fixture publisher 绕过。
 - **合成的 epoch-1 PostgreSQL 源要带上 daemon 启动时写入、而非 schema 计划写入的行**（RFC-341 `committed_event_family_cutovers` 四行）。缺了它们，转换照常成功，校验却因 epoch-2 required seeds 缺失报 `v3-validation-failed`。从已捕获的真实 v0.19.2 安装 dump 取这些行，不要手写。
 - **「需要重新批准」的场景必须改动批准摘要绑定的事实**（blocks / restrictions / 启动升级效果 / 计划表映射）。冻结前往源库插一行普通业务数据不会改变 `approvalDigest`，测试会一路跑到 `completed`、永远等不到 `awaiting-approval`。可用的真实改动：给 `name=protocol` 且 `binary_path` 为空的内置 runtime 行改变 `config.json` 里继承的二进制路径。
@@ -10679,9 +10683,10 @@ PostgreSQL 的 UPDATE 写出新的行版本，没有 `ORDER BY` 的扫描于是�
 - 发版前把它当成没跑过的代码来核：本地跑一遍那两条命令（`--candidate` / `--tag` 填将要推的 tag；需要完整的本地 tag 与 `gh` 读权限）；
   从最近几次夜间的 `release-upgrade-linux-<版本>` 产物里把门集合各版本的 `durationMs` 加总，加上约 2.5 分钟的固定开销（检出、登记校验、风格检查、下载），
   对照 `timeout-minutes`。2026-12-02 这样算出 Linux 一格 26.5～30 分钟，而时限是 30 分钟，已改为 60（RFC-398 design §7.8 的更正）。
-- 门的集合固定是 8 个版本（`registry.ts`：v0.1.0、v0.10.0、v0.16.3、v0.18.10、v0.18.18、v0.18.19、v0.19.2 加最新登记的那一个；新版本登记后替换上一个最新版），
+- 当时门的集合固定是 8 个版本（`registry.ts`：v0.1.0、v0.10.0、v0.16.3、v0.18.10、v0.18.18、v0.18.19、v0.19.2 加最新登记的那一个；新版本登记后替换上一个最新版），
   其中 PostgreSQL 变体最慢（v0.18.18～v0.19.2 每版 2～4 分钟）。这里原先写的是“每发布一个版本就多一个版本、这个数会继续涨”，那是从 README 里一句
   “最新登记版恒被选中”推出来的，没有去读选择规则；登记 v0.20.0 时看到 v0.19.3 被换出门的集合才发现写错。
+  RFC-749 起是三个：底线以上最早与最新登记的各一个，加旧格式的最后一个（v0.19.2，只证明它被拒绝、经过 v0.20.1 升得上来）。上面的耗时还没有按新的集合量过。
 - **当天就撞上了**：第一次推 `v0.20.0`（run 47018456203），Windows 一格 3 分钟处红在策略用例 `.github/scripts/release-upgrade.test.ts`——
   一处工作目录写成了文件 URL 的 `pathname`，在 Windows 上是 `/D:/a/…`，`git` 起不来，于是每个 tag 都读成“没找到”。升级验证还没开始。
   这个用例与后面的风格检查都与操作系统无关，平时只在 Linux 上跑（夜间的 plan 作业、主 CI 的 format／lint），发版门的另外两格是它们在那两个系统上唯一的运行。
@@ -10689,11 +10694,11 @@ PostgreSQL 的 UPDATE 写出新的行版本，没有 `ORDER BY` 的扫描于是�
   tag 移到修好的提交重新推。release 当时是草稿，没有公开过。给只在发版时运行的作业加步骤前，先问一句：这一步平时在这个系统上跑过吗？
 - **实测**：上面按夜间逐版相加估的 26.5～30 分钟，当天三次实跑是 22.0、25.6、28.7 分钟——同一批场景三次之间相差近 7 分钟，最慢的一次离原来的 30 分钟时限只有 1.3 分钟。
   “会超时”在发版前只是推算，写的时候就该标成推算；实跑证明这条线确实贴得太近。
-- **门还依赖一个仓库外的状态：草稿 release `upgrade-fixture-binaries`**（已撤回的 v0.19.3 的三个二进制）。第二次推 tag 的运行（47021348398）里它在中途消失了：
+- **门当时还依赖一个仓库外的状态：草稿 release `upgrade-fixture-binaries`**（已撤回的 v0.19.3 的三个二进制；RFC-749 起没有工具再用它）。第二次推 tag 的运行（47021348398）里它在中途消失了：
   macOS 一格 02:48Z 还取得到，Windows 一格 03:03Z 取不到（改为按 tag 构建，仍通过），Linux 一格 03:06Z 以 `release not found` 失败。
   仓库里的工作流与工具对它都只读，这段时间也没有任何修改 release 的命令，原因没有查明。草稿 release 在 Releases 页面上和要发布的草稿排在一起，
-  标题里的 “(not a release)” 挡不住被当成残留清掉。恢复：v0.19.3 那次主 CI（run 41157876045）的 artifacts 还在（到 2027-01-29），按 `releases.json` 的 sha256 核对后
-  重建草稿并上传，再 `gh run rerun <run> --failed`；步骤在 `docs/release-upgrade-rollback.md` §1。artifacts 过期之后就只剩草稿里的这一份，要另存副本。
+  标题里的 “(not a release)” 挡不住被当成残留清掉。当时从 v0.19.3 那次主 CI（run 41157876045，artifacts 留到 2027-01-29）重建草稿并上传，再 `gh run rerun <run> --failed`。
+  教训：门要用的东西放在会被人当残留清掉的地方，就得另存副本，并写下怎么恢复。
 - 移动一个还没公开的 tag 是安全的：草稿 release 认 tag 名，不认提交；`create-release` 见草稿已在就原样保留，写进去的标题与说明都不丢。
   草稿的网页地址（`…/releases/tag/untagged-<hash>`）每次编辑都会变，不要记它。
 - 门失败的后果是 release 停在草稿、不公开，已安装的用户不受影响。偶发失败按值守规则登记（7 天内第二次出现就要修），发版可以先重跑失败的作业（候选产物是本次运行的 artifact，重跑时还在）；

@@ -169,7 +169,7 @@ export const TEST_BACKEND_POSTGRESQL_FILES = Object.freeze([
   'packages/backend/tests/tasks.test.ts',
   'packages/backend/tests/rfc359-t2c-review-decision.test.ts',
   'packages/backend/tests/rfc099-acl-endpoints-matrix.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-56-v0_19_3-postgresql.test.ts',
+  'packages/backend/tests/release-upgrade-matrix-57-v0_20_0-postgresql.test.ts',
   // RFC-680: the development adapter definition rows' handle and serializable-transaction probes see the ACL identity's
   // handles only on PostgreSQL (on SQLite the root handle and the transaction share one connection).
   'packages/backend/tests/rfc680-development-adapter-definition-rows-boundary.test.ts',
@@ -222,8 +222,8 @@ export const TEST_BACKEND_POSTGRESQL_FILES = Object.freeze([
 /**
  * Heavy migration, cross-version upgrade, and hosted PostgreSQL recovery suites.
  * Any file matching these patterns (and not in `CORE_MIGRATION_SMOKE`) belongs to `migration`,
- * runs on every `mode=full` push (`test-backend-migration`, 12 shards, dual-engine PG) and
- * daily in `backend-full-nightly.yml` (20 shards, dual-engine PG + coverage).
+ * runs on every `mode=full` push (`test-backend-migration` in `ci-work.yml`, dual-engine PG) and
+ * daily in `backend-full-nightly.yml` (dual-engine PG + coverage); how many shards each has is written there.
  */
 export const MIGRATION_TIER_PATTERNS: readonly RegExp[] = Object.freeze([
   /^packages\/backend\/tests\/release-upgrade-matrix-/,
@@ -291,6 +291,9 @@ export const MIGRATION_TIER_PATTERNS: readonly RegExp[] = Object.freeze([
   /^packages\/backend\/tests\/rfc374-postgresql-column-upgrade\.test\.ts$/,
   /^packages\/backend\/tests\/rfc366-postgresql-check-upgrade\.test\.ts$/,
   /^packages\/backend\/tests\/rfc359-t19h-postgresql-upgrade\.test\.ts$/,
+  // RFC-749: every entrance on homes and backups from before the supported line, or left half way over it, built from the
+  // frozen history on both engines. The judgement they share stays in the core tier.
+  /^packages\/backend\/tests\/rfc749-(?:refused-installations|unfinished-switches|lost-pointer|older-backups)\.test\.ts$/,
 ])
 
 export interface BackendShardPlan {

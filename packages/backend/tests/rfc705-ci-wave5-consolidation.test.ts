@@ -59,11 +59,6 @@ import {
   type VerificationResult,
 } from '../../../scripts/release-upgrade/verify'
 import { runtimeShimTempPath } from '../../../scripts/release-upgrade/lib/binaries'
-import {
-  l1StartFiles,
-  parseL1ShardSpec,
-  selectL1StartShardFiles,
-} from '../../../.github/scripts/release-upgrade'
 import { readRegistry } from '../../../scripts/release-upgrade/lib/io'
 import { resolveStubIntentControls } from '../../system-mocks/src/runtime/mode-intent'
 import {
@@ -640,32 +635,31 @@ describe('RFC-705 Wave 3 & T4: release-upgrade-nightly, nightly DAG/timings, and
     ])
     expect(prewarm.map((r) => r.tag)).toEqual([supported!.tag])
 
-    expect(parseL1ShardSpec('3/4')).toEqual({ shard: 3, shards: 4 })
-    const allL1 = l1StartFiles(registry)
-    const allSlices = [1, 2, 3, 4].flatMap((s) => selectL1StartShardFiles(allL1, s, 4))
-    expect(allSlices.sort()).toEqual([...allL1].sort())
-
     const ruYml = readRepoFile('.github/workflows/release-upgrade-nightly.yml')
     expect(ruYml).toContain('op-source-catalogs-v2-${{ runner.os }}-pg16-')
     expect(ruYml).toContain('--mount type=tmpfs,destination=/var/lib/postgresql/data')
     expect(ruYml).toContain('--concurrency 2')
 
-    // `cond && x || y` picks x only when x is truthy. The number 0 is falsy in a GitHub expression,
-    // so `cond && 0 || 1` is always 1 and the checkout stays shallow: no tags, so releases without
-    // a published asset cannot be built from their tag. The non-empty string '0' is truthy.
+    // RFC-749: every release this workflow runs has a published binary, so none is built from its
+    // tag and no job but the plan needs the history.
     const ruJobs = (
       parseYaml(ruYml) as {
-        jobs: Record<string, { steps: { uses?: string; with?: Record<string, unknown> }[] }>
+        jobs: Record<
+          string,
+          { steps: { uses?: string; run?: string; with?: Record<string, unknown> }[] }
+        >
       }
     ).jobs
     const fetchDepths = (job: string) =>
       ruJobs[job]!.steps.filter((s) => s.uses?.startsWith('actions/checkout@')).map(
         (s) => s.with?.['fetch-depth'],
       )
-    expect(fetchDepths('candidate')).toEqual(["${{ inputs.negative_control && '0' || '1' }}"])
-    expect(fetchDepths('verify')).toEqual([
-      "${{ matrix.os == 'windows-latest' && !inputs.negative_control && '0' || '1' }}",
-    ])
+    expect(fetchDepths('candidate')).toEqual([1])
+    expect(fetchDepths('verify')).toEqual([1])
+    expect(ruJobs.verify!.steps.map((s) => s.run ?? '').join('\n')).toContain('--no-tag-build')
+    // `cond && x || y` picks x only when x is truthy. The number 0 is falsy in a GitHub expression,
+    // so `cond && 0 || 1` is always 1 and a checkout that needs the history stays shallow. The
+    // non-empty string '0' is truthy.
     const workflowDir = resolve(REPO_ROOT, '.github/workflows')
     const workflowFiles = readdirSync(workflowDir).filter((name) => /\.ya?ml$/.test(name))
     expect(workflowFiles).toContain('release-upgrade-nightly.yml')

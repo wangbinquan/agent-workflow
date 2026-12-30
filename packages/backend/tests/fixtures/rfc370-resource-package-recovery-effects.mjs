@@ -40,11 +40,6 @@ class RecoveryContentScope {
     this.#environment.record('restore', reference, { publication })
     return false
   }
-  async directoryChainState(root, reference) {
-    this.#open()
-    this.#environment.record('chain', reference, { root })
-    return 'missing'
-  }
   async hashRegularTree(reference) {
     this.#open()
     this.#environment.record('hash', reference)
@@ -66,14 +61,11 @@ class RecoveryContentFactory {
     this.#environment = environment
     Object.freeze(this)
   }
-  root(id) {
-    return `logical:skills/${id}`
-  }
   live(id) {
-    return `${this.root(id)}/files`
+    return `logical:skills/${id}/files`
   }
   version(id, version) {
-    return `${this.root(id)}/versions/v${version}/files`
+    return `logical:skills/${id}/versions/v${version}/files`
   }
   staged(reference, publication) {
     return `${reference}.op-${publication}.staged`

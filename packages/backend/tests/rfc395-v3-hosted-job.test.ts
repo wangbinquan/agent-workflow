@@ -1,3 +1,4 @@
+// RFC-749: these jobs convert, so they state that no floor holds; what a release answers instead: `rfc739-switch-hosted-job`.
 import { expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, existsSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -69,6 +70,7 @@ test('hosted entries emit plan and receipt lines and close the Job handle', asyn
     let closed = 0
     const app = f.app
     const deps: HostedEpochJobEntryDependencies = {
+      floor: null,
       async compose() {
         return {
           application: {
@@ -311,6 +313,7 @@ test('hosted acknowledge names every item, its operator and reason, and returns 
     const calls: unknown[] = []
     let closed = 0
     const deps: HostedEpochJobEntryDependencies = {
+      floor: null,
       async compose() {
         return {
           application: {
@@ -426,6 +429,7 @@ describeV3Providers(
           },
         }
         const deps: HostedEpochJobEntryDependencies = {
+          floor: null,
           compose: (contract) => composeHostedEpochSwitch(material, contract, options),
         }
         const line = await runHostedEpochSwitchJob(sourceEnv, deps)
@@ -530,6 +534,7 @@ describeV3Providers(
       let interrupt = true
       const firstEnv = await jobEnv()
       const deps: HostedEpochJobEntryDependencies = {
+        floor: null,
         compose: (contract) => composeHostedEpochSwitch(material, contract, options),
       }
       const planLine = await runHostedEpochSwitchJob(firstEnv, deps)

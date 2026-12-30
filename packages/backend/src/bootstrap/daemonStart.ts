@@ -248,6 +248,7 @@ export async function startCommand(
         liveSchema: persistenceSchemaBinding,
         lockPath: Paths.lock,
         lock,
+        autoEpochMigration: config.autoEpochMigration,
         backupOnMigration: config.backupOnMigration,
         sqliteOptions: {
           synchronous: config.sqliteSynchronous,

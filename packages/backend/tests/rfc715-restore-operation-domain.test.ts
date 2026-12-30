@@ -1,6 +1,8 @@
 // RFC-715 (RFC-294 W9-E, first batch) — the restore operation's pure decisions: identity, legal transitions (a failure
 // never changes the phase), admission (resume / result / re-accept / conflict), the boot's decision and the rollback
 // window. Locks design §0 2.1–2.2, §0 3 and §0 4 against regressions without any I/O.
+// RFC-749 changed when a PostgreSQL operation can no longer be canceled: once it begins to write into the target, not once it
+// is claimed. A backup that this release refuses was claimed as well, and could then be neither resumed nor canceled.
 import { describe, expect, test } from 'bun:test'
 import {
   canCancelRestore,
@@ -415,23 +417,27 @@ describe('RFC-715 rollback window and cancel', () => {
     ).toBeNull()
   })
 
-  // RFC-715 implementation gate S3: a PostgreSQL target holds this operation's copy once a drive claimed it to stage
+  // RFC-715 implementation gate S3: a PostgreSQL target holds this operation's copy once a drive began to stage it
   // (a kill mid-copy left it there and the guidance advertised cancel, after which the next boot met a non-empty target
   // and refused with a misleading schema-drift error); SQLite stages privately and stays cancelable until staged.
-  test('a claimed PostgreSQL operation can no longer be canceled; a claimed SQLite one still can', () => {
+  test('a PostgreSQL operation that writes into its target can no longer be canceled; a SQLite one still can', () => {
     for (const provider of ['sqlite', 'postgresql'] as const) {
       const fresh = accepted({ provider })
       expect(fresh.payload.times.stagingStartedAt).toBeNull()
       expect(canCancelRestore(fresh)).toBeTrue()
-      const claimed = reviseRestoreOperation(fresh, { kind: 'claim', owner }, 7)
-      expect(claimed.payload.times.stagingStartedAt).toBe(7)
-      // A resumed drive claims again and keeps the first time.
+      const writing = reviseRestoreOperation(
+        reviseRestoreOperation(fresh, { kind: 'claim', owner }, 6),
+        { kind: 'staging' },
+        7,
+      )
+      expect(writing.payload.times.stagingStartedAt).toBe(7)
+      // A resumed drive says it again and keeps the first time.
       expect(
-        reviseRestoreOperation(claimed, { kind: 'claim', owner }, 9).payload.times.stagingStartedAt,
+        reviseRestoreOperation(writing, { kind: 'staging' }, 9).payload.times.stagingStartedAt,
       ).toBe(7)
-      expect(canCancelRestore(claimed)).toBe(provider === 'sqlite')
+      expect(canCancelRestore(writing)).toBe(provider === 'sqlite')
       const failed = reviseRestoreOperation(
-        claimed,
+        writing,
         { kind: 'failed', failure: { step: 'stage', code: 'x', message: 'killed mid-copy' } },
         8,
       )
@@ -441,13 +447,39 @@ describe('RFC-715 rollback window and cancel', () => {
       else expect(next).toContain('agent-workflow restore cancel')
     }
     // A staged PostgreSQL restore whose boot drive was killed mid-copy (no failure recorded): resume only.
-    const stagedClaimed = reviseRestoreOperation(
+    const stagedWriting = reviseRestoreOperation(
       accepted({ mode: 'staged', provider: 'postgresql' }),
-      { kind: 'claim', owner },
+      { kind: 'staging' },
       7,
     )
-    expect(openRestoreView(stagedClaimed).next).toBe(
-      `agent-workflow restore resume ${stagedClaimed.payload.operationId}`,
+    expect(openRestoreView(stagedWriting).next).toBe(
+      `agent-workflow restore resume ${stagedWriting.payload.operationId}`,
+    )
+  })
+
+  test('a drive that refused the backup before it wrote anything leaves an operation that can be canceled', () => {
+    for (const provider of ['sqlite', 'postgresql'] as const)
+      for (const mode of ['cold', 'staged'] as const) {
+        const claimed = reviseRestoreOperation(
+          accepted({ provider, mode }),
+          { kind: 'claim', owner },
+          7,
+        )
+        expect(claimed.payload.times.stagingStartedAt).toBeNull()
+        const refused = reviseRestoreOperation(
+          claimed,
+          { kind: 'failed', failure: { step: 'stage', code: 'x', message: 'refused' } },
+          8,
+        )
+        expect(canCancelRestore(refused)).toBeTrue()
+        expect(openRestoreView(refused).next).toContain('agent-workflow restore cancel')
+      }
+  })
+
+  test('what is staged already is not staged again', () => {
+    const operation = reviseRestoreOperation(accepted(), { kind: 'staged', staged }, 2)
+    expect(() => reviseRestoreOperation(operation, { kind: 'staging' }, 3)).toThrow(
+      'stage only after acceptance',
     )
   })
 

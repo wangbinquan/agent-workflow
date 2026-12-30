@@ -51,9 +51,12 @@ import type {
   RestoreStageInput,
   RestoreTestCheckpoint,
 } from '../application/ports/restoreOperations'
+import { sourceVersionUnsupported } from '../domain/epochSwitch/upgradeFloor'
 import type { RestoreReplaceStep } from '../domain/restoreOperation'
 import type { BackupArchiveMembers } from '../application/ports/backupArchiveMembers'
+import { readDatabaseToKeep, type AskedInstallation } from './epochSwitch/bootAdmission'
 import { flushEpochFile, syncEpochDirectory } from './epochSwitch/fileJournal'
+import { admitUnpackedBackup } from './local/olderBackup'
 import { readRestoreBinding, RestoreVerificationError } from './local/restoreBinding'
 import {
   clearRestoreVerifyProgress,
@@ -69,8 +72,18 @@ import { createRecoveryEventRows } from './recoveryEventRows'
 
 type PostgresqlDatabaseConfig = Extract<DatabaseConfig, { provider: 'postgresql' }>
 
-const TARGET_GUIDANCE =
-  'PostgreSQL restore requires the configured database profile to point at an empty target or the same resumable restore operation; stop writes, switch the profile to an empty target, and retry'
+/** What a restore, or its plan, says when the target holds something else than its own half-finished copy. */
+export async function restoreTargetNotEmpty(input: AskedInstallation): Promise<DomainError> {
+  const kept = await readDatabaseToKeep(input).catch(() => null)
+  return kept === null
+    ? new DomainError(
+        'postgresql-restore-target-not-empty',
+        'PostgreSQL restore requires the configured database profile to point at an empty target or the same resumable restore operation; stop writes, switch the profile to an empty target, and retry',
+        'conflict',
+        undefined,
+      )
+    : sourceVersionUnsupported(kept)
+}
 
 const POINTER = 'database-generation.json'
 
@@ -139,12 +152,7 @@ export function createPostgresqlRestoreGeneration(input: {
       await (input.preflightTarget ?? preflightPostgresqlTarget)({ runtime, operationId })
     } catch (error) {
       if (error instanceof PostgresqlPreflightError && error.code === 'postgresql-target-not-empty')
-        throw new DomainError(
-          'postgresql-restore-target-not-empty',
-          TARGET_GUIDANCE,
-          'conflict',
-          undefined,
-        )
+        throw await restoreTargetNotEmpty({ ...input, database: input.databaseConfig })
       throw error
     }
   }
@@ -212,6 +220,7 @@ export function createPostgresqlRestoreGeneration(input: {
         restoreOperationId: operationId,
         contract: input.contract,
         schemaHistory: input.schemaHistory,
+        admitArchive: (extracted) => admitUnpackedBackup(extracted, input),
         // RFC-717: the skills payload check SQLite's door always made (an archive with skill rows and no `skills/` tree
         // used to be accepted here and restored an empty tree), over the logical manifest's row counts.
         inspectExtracted: (extracted, verified) =>
@@ -233,12 +242,14 @@ export function createPostgresqlRestoreGeneration(input: {
       }
     },
 
-    async stage({ operation, artifactPath, workDirectory }) {
+    async stage({ operation, artifactPath, workDirectory }, writing) {
       const p = operation.payload
       const { extract, staged } = paths(workDirectory)
       rmSync(extract, { recursive: true, force: true })
       mkdirSync(extract, { recursive: true })
       await extractTarGz(artifactPath, extract)
+      // Again: another release may have accepted this operation.
+      await admitUnpackedBackup(extract, input)
       const read = await readExtractedPortableDatabaseBackup({
         stagingDirectory: extract,
         headContract: input.headContract,
@@ -278,6 +289,7 @@ export function createPostgresqlRestoreGeneration(input: {
         const stage = await targetStage(runtime, p.operationId)
         if (stage === null || stage === 'prepared') {
           await assertTarget(runtime, p.operationId)
+          writing()
           const target = await openTarget(runtime, p.operationId, sourceGenerationId)
           let chunks = 0
           try {

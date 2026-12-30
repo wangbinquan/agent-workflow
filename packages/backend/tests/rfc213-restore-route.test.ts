@@ -12,6 +12,7 @@
 // RFC-723: the staged operation records the request that accepted it — over HTTP, the command context's correlation id
 // (this harness mints `rfc213-route`) — and GET /api/restore/pending names it; an operation staged without a request
 // (the in-process helper) has no such field in the view.
+// RFC-749: a backup from before v0.20.0 is refused 400 and names its code too, so that the page can say it in two languages.
 
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { afterEach, describe, expect, test } from 'bun:test'
@@ -19,7 +20,7 @@ import { removeTempDirSync } from './fixtures/tempDir'
 import { errorHandler } from '../src/platform/http/errorResponse'
 import type { Database } from 'bun:sqlite'
 import { Hono, type MiddlewareHandler } from 'hono'
-import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { openDb } from './helpers/sqliteDatabase'
@@ -36,6 +37,11 @@ import {
   STAGED_RESTORES_ONLY,
   composeSystemOperations,
 } from '../src/modules/system-operations/composition'
+import {
+  backupBelowFloor,
+  UPGRADE_FLOOR,
+} from '@/modules/system-operations/domain/epochSwitch/upgradeFloor'
+import { tarGz } from '@/platform/persistence/archive'
 import { createPostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { sqliteSourceHome } from './helpers/archiveMemberFixtures'
@@ -366,6 +372,33 @@ describe('impl-gate P1-5 — admin gate + pending visibility + cancel', () => {
     ).json()) as { cleared: boolean }
     expect(again.cleared).toBe(false)
   })
+})
+
+describe('RFC-749 — an upload from before v0.20.0', () => {
+  for (const provider of ['sqlite', 'postgresql'] as const)
+    test(`${provider}: refused 400 with a code of its own and the way to go, nothing staged`, async () => {
+      const appHome = tmp()
+      scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
+      // The oldest backup there is: the database file of the first release, without a manifest.
+      const unpacked = tmp()
+      copyFileSync(
+        join(import.meta.dir, 'fixtures/rfc395-v1/prefix-0000.sqlite'),
+        join(unpacked, 'db.sqlite'),
+      )
+      const archive = join(tmp(), 'old.tar.gz')
+      await tarGz(unpacked, archive)
+      const form = new FormData()
+      form.append('file', new Blob([readFileSync(archive)]), 'old.tar.gz')
+      const app = await appWithRoute('admin', provider)
+      const res = await app.request('/api/restore', { method: 'POST', body: form })
+      expect(res.status).toBe(400)
+      expect(await res.json()).toEqual({
+        error: backupBelowFloor(UPGRADE_FLOOR, 'old-sqlite'),
+        code: 'source-version-unsupported',
+      })
+      expect(operationsOf(appHome)).toEqual([])
+      expect(readdirSync(join(appHome, '.restore-upload'))).toEqual([])
+    })
 })
 
 describe('RFC-717 — both daemon assemblies run the skills archive member at the door', () => {

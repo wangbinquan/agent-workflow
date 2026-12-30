@@ -325,7 +325,10 @@ export function readDatabaseSchemaUpgradeGeneration(options: {
 export function createDatabaseMigrationCoordinator(
   options: DatabaseMigrationCoordinatorOptions,
 ): DatabaseMigrationCoordinatorPort {
-  const sourceSqlitePath = retainedSqlitePath(options.generationPointerPath, options.sqlitePath)
+  // Asked when it is needed. The commands make their coordinator before they ask whether this release takes the
+  // installation, and the pointer of one it does not take is of another format.
+  const sourceSqlitePath = () =>
+    retainedSqlitePath(options.generationPointerPath, options.sqlitePath)
   const contract = options.contract
   const plan = buildPostgresqlSchemaPlan(contract, { schemaHistory: options.schemaHistory })
   const store = createFileDatabaseMigrationStore({ root: options.operationsRoot })
@@ -399,7 +402,7 @@ export function createDatabaseMigrationCoordinator(
 
   const inspectSqliteSource = async () => {
     const source = await openSqliteLogicalSourceWorker({
-      path: sourceSqlitePath,
+      path: sourceSqlitePath(),
       contract,
       schemaHistory: options.schemaHistory,
     })
@@ -416,8 +419,9 @@ export function createDatabaseMigrationCoordinator(
   /** Lightweight polling projection. Full integrity/FK/184-table counts are
    * reserved for explicit preflight so Settings cannot recreate an hourly scan. */
   const inspectRetainedSqlite = (sourceGenerationId: string): DatabaseRuntimeOverview['source'] => {
-    if (!existsSync(sourceSqlitePath)) return null
-    const stat = statSync(sourceSqlitePath)
+    const path = sourceSqlitePath()
+    if (!existsSync(path)) return null
+    const stat = statSync(path)
     const latest = controlPlane
       .list()
       .filter((status) => status.sourceGenerationId === sourceGenerationId)
@@ -475,13 +479,13 @@ export function createDatabaseMigrationCoordinator(
     try {
       source = requireSourcePreflight
         ? await openSqliteLogicalSourceWorker({
-            path: sourceSqlitePath,
+            path: sourceSqlitePath(),
             contract: version.contract,
             schemaHistory: options.schemaHistory,
           })
         : {
             provider: 'sqlite',
-            path: sourceSqlitePath,
+            path: sourceSqlitePath(),
             preflight() {
               throw new Error('SQLite source preflight is unavailable in status-only mode')
             },

@@ -82,7 +82,6 @@ import { join, resolve } from 'node:path'
 import { ZodError } from 'zod'
 import { reencodeBundleApplyArtifacts } from '@/modules/resource-catalog/infrastructure/migration/bundleAppliesRule'
 import { createResourcePackageApplyArtifactRecovery } from '../../src/modules/resource-catalog/infrastructure/resourcePackageApplyArtifactRecovery'
-import { createResourcePackageOperationArtifactRecovery } from '../../src/modules/resource-catalog/infrastructure/resourcePackageOperationRecovery'
 import { opStagedDir } from '../../src/modules/resource-catalog/infrastructure/local/skillTreePublish'
 import {
   skillFilesAbs,
@@ -134,8 +133,8 @@ export const ARTIFACT_FORMAT_PORTABILITY: readonly string[] = [
  *
  * RFC-359 §5dv/§5dy：两台 apply 引擎合一之后**只剩一个写出点**——SQLite 那台
  * （`legacyResourcePackageBundleApply.ts`）随通用 bundle 引擎退役。`sqlite` 那一族样本
- * 因此不再有活着的生产者：它代表的是**合一之前留在盘上的存量工件**，读回侧仍然必须认得
- * （`createVersionedResourcePackageArtifactRecovery` 就是为它存在的），所以样本与矩阵都留着。
+ * 因此不再有活着的生产者：它代表的是**合一之前留在盘上的存量工件**，转换后的记录读回侧仍然必须认得
+ * （工件上的 `recovery` 一项；RFC-749 起按那条规则了结，不再有单独的恢复适配器），所以样本与矩阵都留着。
  */
 const WRITERS: Readonly<Partial<Record<Engine, string>>> = {
   postgresql: 'platform/atomic-apply/stateMachine.ts',
@@ -260,8 +259,7 @@ async function withScratch<T>(
 }
 
 describe('RFC-359 W5 format corpus anchors', () => {
-  test('both recovery factories and the live writer remain reachable', () => {
-    expect(typeof createResourcePackageOperationArtifactRecovery).toBe('function')
+  test('the recovery factory and the live writer remain reachable', () => {
     expect(typeof createResourcePackageApplyArtifactRecovery).toBe('function')
     const entries = Object.entries(WRITERS)
     expect(entries.length).toBeGreaterThanOrEqual(1)

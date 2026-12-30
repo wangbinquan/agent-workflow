@@ -1,6 +1,6 @@
 // RFC-739: which epoch a backup is from. An epoch-1 backup is converted (`db migration`), an epoch-2 one is restored as it
-// is; the operator only names a file.
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+// is; the operator only names a file. RFC-749: with a floor in force nothing is converted, and an older backup is refused here.
+import { existsSync, mkdirSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { extractTarGz } from '@/platform/persistence/archive'
 import { loadFrozenEpoch1History } from '@/platform/persistence/migration/epoch1/bundle'
@@ -10,6 +10,7 @@ import { openSqliteForRead } from '@/platform/persistence/sqlite/openForRead'
 import { readManifest } from '@/platform/persistence/sqlite/systemBackupManifest'
 import { RestoreDowngradeError } from '@/platform/persistence/sqlite/systemProviderRestore'
 import type { EpochSwitchMaterial } from '../epochSwitch/switchMaterial'
+import { admitUnpackedBackup, readLogicalEnvelope } from './olderBackup'
 import type { RestoreArtifactVerifier } from './restoreArtifactVerification'
 
 type RestoreEpoch = 'epoch1' | 'epoch2'
@@ -28,14 +29,8 @@ function recordedContractDigest(root: string): string | undefined {
   const manifest = readManifest(root)
   const digest = manifest?.manifestVersion === 2 ? manifest.database.schemaDigest : undefined
   if (digest) return digest
-  for (const name of ['logical-backup.json', 'database/logical/logical-backup.json'])
-    if (existsSync(join(root, name))) {
-      const value = JSON.parse(readFileSync(join(root, name), 'utf8')) as {
-        payload: { schemaDigest: string }
-      }
-      return value.payload.schemaDigest
-    }
-  return undefined
+  const envelope = readLogicalEnvelope(root) as { payload: { schemaDigest: string } } | undefined
+  return envelope?.payload.schemaDigest
 }
 
 /** What the database file says about itself, for a backup whose manifest names no contract this release knows. */
@@ -85,6 +80,7 @@ export function createRestoreArtifactClassification(input: {
 }): (request: RestoreClassificationRequest) => Promise<RestoreEpoch> {
   const { logicalContract, schemaHistory } = input.material
   const classify = async (root: string, operation: string): Promise<RestoreEpoch> => {
+    await admitUnpackedBackup(root, { contract: logicalContract(), schemaHistory })
     const digest = recordedContractDigest(root)
     if (digest) {
       if (await recordedLiveLogicalContract(digest, logicalContract(), schemaHistory))

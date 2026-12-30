@@ -373,3 +373,39 @@ describe('RFC-715 restore operation UI', () => {
     expect(screen.queryByText(i18n.t('settings.restoreStaged'))).toBeNull()
   })
 })
+
+// RFC-749 — a backup from before the oldest release this one upgrades from. The daemon refuses it with a code of its own and
+// writes the way to go in English; the page says what happened and what is next in the reader's language, and keeps that way.
+describe('RFC-749 an older backup', () => {
+  const WAY =
+    'Unpack it into an empty folder, copy secret.key and runs/ there from the folder it was made in'
+
+  for (const language of ['zh-CN', 'en-US'])
+    test(`the refusal is said in ${language}, with the next step and the words of the daemon`, async () => {
+      const before = i18n.language
+      await i18n.changeLanguage(language)
+      try {
+        apiGet.mockResolvedValue(EMPTY)
+        apiPostMultipart.mockResolvedValue(
+          jsonResponse(
+            { error: `Nothing was restored. ${WAY}.`, code: 'source-version-unsupported' },
+            400,
+          ),
+        )
+        render(wrap(<BackupCard canRun />))
+
+        pickFile()
+        const dialog = await screen.findByRole('dialog')
+        fireEvent.click(
+          within(dialog).getByRole('button', { name: i18n.t('settings.restoreConfirmAction') }),
+        )
+        const alert = await within(dialog).findByRole('alert')
+        expect(alert.textContent).toContain(i18n.t('errors.source-version-unsupported'))
+        expect(alert.textContent).toContain(i18n.t('errors.source-version-unsupported__hint'))
+        expect(alert.textContent).toContain(WAY)
+        expect(screen.queryByText(i18n.t('settings.restoreStaged'))).toBeNull()
+      } finally {
+        await i18n.changeLanguage(before)
+      }
+    })
+})

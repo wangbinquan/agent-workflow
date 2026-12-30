@@ -11,6 +11,9 @@
 // (it used to accept it and restore an empty tree); `--skip-integrity-check` admits it.
 // RFC-723: every case is accepted by the CLI and finished by another process (the rerun or the boot); the verified journal
 // still names the CLI as the accepting request (the PostgreSQL half of the SQLite matrix's check).
+// RFC-749: from the first row it writes a restore cannot be called off any more. Whoever asks for that in the middle of the
+// copy would keep a database with a part of the backup in it; no other test notices when a restore forgets to say that it
+// begins to write.
 import { afterAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -221,6 +224,11 @@ describe('RFC-715 PostgreSQL cold restore killed at every phase boundary', () =>
         expect(pointerPayload(home).generationId === original).toBe(
           PG_POINTS.indexOf(point) < PG_POINTS.indexOf('restore-after-pointer-written'),
         )
+        if (point === 'restore-stage-copied') {
+          const canceled = await cli(home, ['restore', 'cancel'])
+          expect(canceled.output).toMatch(/restore operation \S+ can no longer be canceled/)
+          expect(canceled.code).not.toBe(0)
+        }
         const rerun = await cli(home, ['restore', backup, '--yes'])
         expect(rerun.output).toMatch(/restore (complete|already complete)/)
         expect(rerun.code).toBe(0)

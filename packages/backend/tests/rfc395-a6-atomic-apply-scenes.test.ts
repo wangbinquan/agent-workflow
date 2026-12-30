@@ -283,7 +283,6 @@ describeEachProvider('RFC-395 II-a A6 scene adapters', (harness) => {
     const artifacts = createIntentApplyArtifactLifecycle({
       pluginCachedPaths: createPluginCachedPathReads(harness.db),
       skillContentLocations: createSkillContentLocationQuery(harness.db),
-      db: harness.db,
       appHome: '/unused',
       pluginsDir: '/unused/plugins',
       content: {
@@ -296,6 +295,9 @@ describeEachProvider('RFC-395 II-a A6 scene adapters', (harness) => {
         },
         discardSkill({ artifact }) {
           discarded.push(artifact.skillId)
+        },
+        discardSkillStage() {
+          throw new Error('only a converted record names its stage this way')
         },
       },
     })

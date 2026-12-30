@@ -99,6 +99,12 @@ function fixture(input: {
     activationReceiptDigest: null,
     targetState: null,
     rollbackIncomplete: false,
+    schemaVersion: null,
+    emptyDatabaseFile: null,
+    unnamedDatabase: null,
+    rollbackBegun: false,
+    openRestore: null,
+    restorePending: false,
   })
   const prepared = scopedSpies
     .spy(database, 'prepareDaemonDatabaseProviderForBoot')

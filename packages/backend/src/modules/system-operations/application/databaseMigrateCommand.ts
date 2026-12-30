@@ -7,6 +7,7 @@ import {
   epochInstallationGuidance,
   type InstallationFacts,
 } from '../domain/epochSwitch/classification'
+import { SOURCE_VERSION_UNSUPPORTED, type UpgradeFloor } from '../domain/epochSwitch/upgradeFloor'
 import type { EpochBootConfiguration } from './epochBootAdmission'
 
 /** A database brought to the schema of this release. It is open; who asked for it closes it. */
@@ -29,6 +30,8 @@ export async function migrateDatabase(
 }
 
 export interface LocalMigrateEffects {
+  /** Null: an installation of the previous format is converted. */
+  readonly upgradeFloor: UpgradeFloor | null
   /** It takes the lock of its own session and looks at the installation only when it has it. */
   runAutomaticUpgrade(): Promise<AutoUpgradeConclusion>
   readConfiguration(): EpochBootConfiguration
@@ -43,7 +46,26 @@ export async function migrateLocalInstallation(
   effects: LocalMigrateEffects,
 ): Promise<{ readonly output: string }> {
   const upgrade = await effects.runAutomaticUpgrade()
+  // What to do next is for a person to read, so it is not wrapped into the conclusion.
+  if (upgrade.code === SOURCE_VERSION_UNSUPPORTED) throw new Error(upgrade.guidance.join('\n'))
   if (upgrade.exitCode !== 0) throw new Error(JSON.stringify(upgrade))
+  // With a floor the installation has been judged by now, and there was nothing to convert.
+  if (effects.upgradeFloor === null) await requireConverted(effects, upgrade)
+  return migrateDatabase(async () => {
+    try {
+      return await effects.prepare()
+    } catch (error) {
+      const drift = effects.driftGuidance(error)
+      if (drift) throw new Error(drift, { cause: error })
+      throw error
+    }
+  })
+}
+
+async function requireConverted(
+  effects: LocalMigrateEffects,
+  upgrade: AutoUpgradeConclusion,
+): Promise<void> {
   // Read only now: the upgrade may have written other database settings.
   const config = effects.readConfiguration()
   const facts = await effects.readFacts(config.database)
@@ -56,13 +78,4 @@ export async function migrateLocalInstallation(
     throw new Error('automatic upgrade did not complete')
   const guidance = epochInstallationGuidance(installation, config.autoEpochMigration !== false)
   if (guidance) throw new Error(guidance)
-  return migrateDatabase(async () => {
-    try {
-      return await effects.prepare()
-    } catch (error) {
-      const drift = effects.driftGuidance(error)
-      if (drift) throw new Error(drift, { cause: error })
-      throw error
-    }
-  })
 }

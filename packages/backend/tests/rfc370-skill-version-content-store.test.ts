@@ -277,8 +277,6 @@ describeEachProvider('RFC-370 skill version content store', (harness) => {
               stagingRef: input.stagingReference,
               versionRef: input.versionReference,
             }),
-            matchesVersionReference: () => true,
-            rollback: async () => {},
             rollForward: async (plan, hash) => {
               await store.publish(
                 {

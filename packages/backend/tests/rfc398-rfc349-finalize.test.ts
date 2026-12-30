@@ -1,12 +1,17 @@
-// RFC-398 §4/§7.6: captured release outputs are the oracle, not the current runner.
+// RFC-398 §4/§7.6: captured release outputs are the oracle, not the current runner. RFC-749: only the converter still ends such
+// a move, so the commands of these cases run with the floor taken away; what a release answers is the last case of the suite.
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import {
   createLegacyMigrationFinalize,
   type LegacyFinalizeStep,
 } from '@/modules/system-operations/infrastructure/epochSwitch/legacyMigrationFinalize'
+import {
+  installationBelowFloor,
+  UPGRADE_FLOOR,
+} from '@/modules/system-operations/domain/epochSwitch/upgradeFloor'
 import {
   DATABASE_MIGRATION_PHASES,
   markDatabaseFirstLiveWrite,
@@ -28,6 +33,8 @@ import {
 } from './helpers/rfc398Postgresql'
 import { resolveBackendCliCommand } from './helpers/releaseUpgrade/cliCommand'
 import { collectOutput, describeChild, withStepReport } from './helpers/stuckChildReport'
+import { takeUpgradeFloorAway } from './helpers/upgradeFloor'
+import { changedFiles, homeState } from '../../../scripts/release-upgrade/lib/home-state'
 
 const fixtures = join(import.meta.dirname, 'fixtures/release-upgrade/rfc349-finalize')
 const read = (path: string) => JSON.parse(readFileSync(path, 'utf8'))
@@ -388,12 +395,16 @@ describeRfc398Postgresql('RFC-398 epoch-1 finalize release equivalence', () => {
               const f = await fixture(tag, beforeTemplates.get(tag))
               try {
                 const cliCmd = resolveBackendCliCommand({ env: f.options.env })
+                const hooks = join(f.root, 'hooks')
+                mkdirSync(hooks)
+                takeUpgradeFloorAway(hooks)
+                const env = { ...f.options.env, AGENT_WORKFLOW_TEST_EPOCH_UPGRADE: hooks }
                 for (const verb of ['status', 'finalize']) {
                   const running = Bun.spawn(
                     [...cliCmd, 'db', 'migration', verb, f.operationId, '--json'],
                     {
                       cwd: resolve(import.meta.dirname, '..'),
-                      env: f.options.env,
+                      env,
                       stdout: 'pipe',
                       stderr: 'pipe',
                     },
@@ -440,6 +451,52 @@ describeRfc398Postgresql('RFC-398 epoch-1 finalize release equivalence', () => {
       180_000,
     )
   }
+
+  test.concurrent(
+    'a release ends no such move: both commands name the version to install first, and nothing changes',
+    () =>
+      withFinalizeSlot(async () => {
+        const f = await fixture('v0.19.2', beforeTemplates.get('v0.19.2'))
+        try {
+          const tables = afterOracles.get('v0.19.2')!.tables
+          const files = homeState(f.appHome)
+          const rows = await collectFinalizeSnapshot(f.database.sql, tables)
+          for (const verb of ['status', 'finalize']) {
+            const child = Bun.spawn(
+              [
+                ...resolveBackendCliCommand({ env: f.options.env }),
+                'db',
+                'migration',
+                verb,
+                f.operationId,
+                '--json',
+              ],
+              {
+                cwd: resolve(import.meta.dirname, '..'),
+                env: f.options.env,
+                stdout: 'pipe',
+                stderr: 'pipe',
+                timeout: 60_000,
+              },
+            )
+            const [exit, out, err] = await Promise.all([
+              child.exited,
+              new Response(child.stdout).text(),
+              new Response(child.stderr).text(),
+            ])
+            expect({ exit, answer: `${out}${err}`.trim() }, verb).toEqual({
+              exit: 1,
+              answer: installationBelowFloor(UPGRADE_FLOOR, { restorePending: false }),
+            })
+          }
+          expect(changedFiles(files, homeState(f.appHome))).toEqual([])
+          expect(await collectFinalizeSnapshot(f.database.sql, tables)).toEqual(rows)
+        } finally {
+          await f.close()
+        }
+      }),
+    180_000,
+  )
 })
 
 // The captured release dumps are restored without a native psql (neither lane ships one); the

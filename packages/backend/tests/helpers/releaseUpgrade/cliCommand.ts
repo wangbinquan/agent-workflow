@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { REPO_ROOT } from '../../../../../scripts/release-upgrade/lib/io'
 
 const main = join(REPO_ROOT, 'packages/backend/src/main.ts')
+/** Where `startPreload.ts` stops a daemon: its database is prepared, nothing else has happened. */
+export const NATIVE_PREPARED = 'matrix-native-prepared'
 export const BACKEND_CLI_BINARY_ENV = 'AW_BACKEND_CLI_BINARY'
 export const RELEASE_MOCK_OPENCODE_BINARY_ENV = 'AW_RELEASE_MOCK_OPENCODE_BINARY'
 
@@ -12,9 +14,9 @@ export const RELEASE_MOCK_OPENCODE_BINARY_ENV = 'AW_RELEASE_MOCK_OPENCODE_BINARY
  * `AW_BACKEND_CLI_BINARY` points to an existing file, eliminating cold Bun TS transpilation on
  * every matrix daemon / doctor / resume child process.
  *
- * Fail-closed guard: whenever `forceSource` is true OR `AW_RELEASE_UPGRADE_START_INPUT` is set
- * (the `AW_RELEASE_UPGRADE_MODE=start` preload harness in `startMode.ts`), ALWAYS run from
- * source (`bun run packages/backend/src/main.ts`) so `bunfig.toml` `startPreload.ts` executes.
+ * Fail-closed guard: with `forceSource` (the `AW_RELEASE_UPGRADE_MODE=start` preload harness in
+ * `startMode.ts`) ALWAYS run from source (`bun run packages/backend/src/main.ts`) so
+ * `bunfig.toml` `startPreload.ts` executes.
  */
 export function resolveBackendCliCommand(
   options: {
@@ -22,16 +24,8 @@ export function resolveBackendCliCommand(
     readonly env?: Readonly<Record<string, string | undefined>>
   } = {},
 ): readonly [string, ...string[]] {
-  const sourceEnv = options.env ?? globalThis.process.env
-  if (
-    options.forceSource === true ||
-    sourceEnv.AW_RELEASE_UPGRADE_START_INPUT !== undefined ||
-    globalThis.process.env.AW_RELEASE_UPGRADE_START_INPUT !== undefined
-  ) {
-    return [globalThis.process.execPath, 'run', main]
-  }
-  const configured = sourceEnv[BACKEND_CLI_BINARY_ENV]?.trim() ?? ''
-  if (configured.length > 0 && existsSync(configured)) {
+  const configured = (options.env ?? globalThis.process.env)[BACKEND_CLI_BINARY_ENV]?.trim() ?? ''
+  if (options.forceSource !== true && configured.length > 0 && existsSync(configured)) {
     return [configured]
   }
   return [globalThis.process.execPath, 'run', main]

@@ -3,8 +3,10 @@ import type { ResourceRequestContext } from '@/modules/resource-catalog/public/p
 // RFC-395 P: target envelopes recover against explicit live/snapshot references on both providers.
 // RFC-747: a roll-forward answers with the errors of what it could not do (none = done), where it used to answer true or false,
 // and a recovery run names the first record it left behind.
+// RFC-749: skill artifacts that the conversion of a v0.19 database brought along are settled, not replayed: the cases that
+// drove the old operation of such a record (and expected warnings for an ended one) are replaced by that rule here, and by
+// the walks of rfc749-old-skill-write-records.
 import { expect, test } from 'bun:test'
-import { eq } from 'drizzle-orm'
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -23,8 +25,6 @@ import {
 } from '@/modules/resource-catalog/infrastructure/skills/databaseSkillTrees'
 import { createDatabaseSkillArtifactOwners } from '@/modules/resource-catalog/infrastructure/crewstation/skillArtifacts'
 import { createFileIntentSkillArtifactOwner } from '@/modules/resource-catalog/infrastructure/local/fileIntentApplyArtifactOwners'
-import { createResourcePackageOperationArtifactRecovery } from '@/modules/resource-catalog/infrastructure/resourcePackageOperationRecovery'
-import { createVersionedResourcePackageArtifactRecovery } from '@/modules/resource-catalog/infrastructure/resourcePackageArtifactRecovery'
 import { createResourcePackageApplyArtifactRecovery } from '@/modules/resource-catalog/infrastructure/resourcePackageApplyArtifactRecovery'
 import { resourcePackageArtifactCodecs } from '@/modules/resource-catalog/infrastructure/resourcePackageArtifactCodec'
 import {
@@ -39,7 +39,6 @@ import { INTENT_APPLY_COMMITTED_ROLL_FORWARD_RETRYABLE } from '@/modules/intent/
 import { createResourcePackageRecoveryScene } from '@/modules/resource-catalog/infrastructure/resourcePackageRecovery'
 import { createResourcePackageApplyJournalPort } from '@/modules/resource-catalog/infrastructure/resourcePackageApplyJournal'
 import { createFileResourcePackageRecoveryEffectsFactory } from '@/modules/resource-catalog/infrastructure/local/fileResourcePackageRecoveryEffects'
-import { finishOperation } from '@/modules/resource-catalog/infrastructure/skills/skillOperationLog'
 import type { ResourcePackageRecoveryEffectsFactory } from '@/modules/resource-catalog/application/package/recoveryContentEffects'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
@@ -107,10 +106,12 @@ describeEachProvider('RFC-395 P target apply recovery', (h) => {
       discardSkill: ({ artifact }) => {
         discarded.push(artifact.skillId)
       },
+      discardSkillStage() {
+        throw new Error('only a converted record names its stage this way')
+      },
     }
     const lifecycle = createIntentApplyArtifactLifecycle({
       pluginCachedPaths: createPluginCachedPathReads(h.db),
-      db: h.db,
       appHome: '/unused',
       pluginsDir: '/unused/plugins',
       skillContentLocations: createSkillContentLocationQuery(h.db),
@@ -123,7 +124,7 @@ describeEachProvider('RFC-395 P target apply recovery', (h) => {
     const paths = createFileResourcePackageRecoveryEffectsFactory('/unused')
     const publishId = 'source-publish'
     const effects: string[] = []
-    const warnings: { message: string; fields?: Record<string, unknown> }[] = []
+    const storage = { away: false }
     const factory: ResourcePackageRecoveryEffectsFactory = {
       ...paths,
       acquire() {
@@ -140,6 +141,7 @@ describeEachProvider('RFC-395 P target apply recovery', (h) => {
             throw new Error('unexpected move')
           },
           cleanupOperation(_reference, id) {
+            if (storage.away) throw new Error('the storage is away')
             effects.push(`cleanup:${id}`)
           },
           swapStaged(_reference, id) {
@@ -148,10 +150,6 @@ describeEachProvider('RFC-395 P target apply recovery', (h) => {
           },
           restoreBackup() {
             throw new Error('unexpected restore')
-          },
-          directoryChainState() {
-            effects.push('chain')
-            return 'real-directory'
           },
           hashRegularTree() {
             effects.push('hash')
@@ -201,29 +199,13 @@ describeEachProvider('RFC-395 P target apply recovery', (h) => {
       receiptJson,
       updatedAt: 1,
     }
-    const operations = createResourcePackageOperationArtifactRecovery({
+    const recovery = createResourcePackageApplyArtifactRecovery({
       db: h.db,
       appHome: '/unused',
       pluginsDir: '/unused/plugins',
       effectsFactory: factory,
-      log: {
-        warn: (message, fields) => {
-          warnings.push({ message, fields })
-        },
-      },
     })
-    const recovery = createVersionedResourcePackageArtifactRecovery(
-      {
-        rollForward() {
-          throw new Error('converted version must use the operation adapter')
-        },
-        compensate() {
-          throw new Error('converted version must use the operation adapter')
-        },
-      },
-      operations,
-    )
-    return { paths, effects, warnings, journal, recovery, publishId }
+    return { paths, effects, storage, journal, recovery, publishId }
   }
 
   test('target database defaults produce empty scene envelopes when both columns are omitted', async () => {
@@ -255,7 +237,7 @@ describeEachProvider('RFC-395 P target apply recovery', (h) => {
     'hash-mismatch',
     'missing-generation',
   ] as const)(
-    'converted package skill-version-stage: %s follows the operation adapter and keeps its identities',
+    'converted package skill-version-stage: %s is settled without touching the skill or its old operation',
     async (state) => {
       if (state !== 'deleted')
         await seed(
@@ -277,83 +259,21 @@ describeEachProvider('RFC-395 P target apply recovery', (h) => {
         targetVersion: 2,
         createdAt: 1,
       })
-      const { paths, journal, recovery, effects, warnings, publishId } = convertedPackageVersion()
+      const { journal, recovery, effects, publishId } = convertedPackageVersion()
       expect(resourcePackageArtifactCodecs.decode(journal.preparedArtifactsJson)[0]).toMatchObject({
         operationId: 'receipt-op',
         publishId,
         recovery: { operationId: 'source-version-op', publishId },
       })
-      if (
-        state === 'aborted' ||
-        state === 'missing-snapshot' ||
-        state === 'hash-mismatch' ||
-        state === 'missing-generation'
-      ) {
-        const error =
-          state === 'aborted'
-            ? 'resource-package-skill-operation-not-replayable:source-version-op'
-            : state === 'missing-generation'
-              ? `resource-package-skill-publication-missing:${skillId}`
-              : `resource-package-skill-snapshot-missing:${skillId}:2`
-        await expect(recovery.rollForward(journal)).rejects.toThrow(error)
-        await expect(recovery.rollForward(journal)).rejects.toThrow(error)
-        expect(effects).toEqual([])
-        expect(warnings).toEqual(
-          state === 'aborted'
-            ? [1, 2].map(() => ({
-                message: 'resource-package-skill-publish-op-not-replayable',
-                fields: { skillId, operationId: 'source-version-op', phase },
-              }))
-            : [],
-        )
-      } else {
-        await recovery.rollForward(journal)
-        expect(effects).toEqual(
-          state === 'active'
-            ? [
-                'acquire',
-                `mkdir:${paths.parent(paths.live(skillId))}`,
-                `swap:${publishId}`,
-                'chain',
-                'hash',
-                `cleanup:${publishId}`,
-                'close',
-              ]
-            : state === 'done'
-              ? []
-              : [
-                  'acquire',
-                  `cleanup:${publishId}`,
-                  `remove:${paths.candidate(paths.version(skillId, 2), publishId)}`,
-                  'close',
-                ],
-        )
-        expect(warnings).toEqual([])
-        if (state === 'active' || state === 'done') {
-          const firstEffects = [...effects]
-          const recording = h.recordStatements()
-          try {
-            await recovery.rollForward(journal)
-            expect(effects).toEqual(firstEffects)
-            expect(
-              recording.statements.filter(({ sql }) =>
-                /\bupdate\s+[^;]*skill_operations/i.test(sql),
-              ),
-            ).toEqual([])
-          } finally {
-            recording.stop()
-          }
-        }
-      }
-      expect((await h.db.select().from(skillOperations))[0]).toMatchObject({
-        opId: 'source-version-op',
-        active: state === 'active' ? 0 : active,
-        phase: state === 'active' ? 'done' : phase,
-      })
+      const operation = await h.db.select().from(skillOperations)
+      await recovery.rollForward(journal)
+      await recovery.rollForward(journal)
+      expect(effects).toEqual([])
+      expect(await h.db.select().from(skillOperations)).toEqual(operation)
     },
   )
 
-  test('converted package version compensation uses the operation adapter and preserves the published snapshot', async () => {
+  test('converted package version compensation removes only its staged files, waiting while it cannot, and preserves the published snapshot', async () => {
     await seed('local-file', 2, true)
     const { skillOperations, resourceBundleApplies } = tablesOf(h.db)
     const { skillVersions } = tablesOf(h.db)
@@ -366,7 +286,7 @@ describeEachProvider('RFC-395 P target apply recovery', (h) => {
       active: 1,
       createdAt: 1,
     })
-    const { paths, journal, recovery, effects, publishId } = convertedPackageVersion()
+    const { paths, journal, recovery, effects, storage, publishId } = convertedPackageVersion()
     await h.db.insert(resourceBundleApplies).values({
       ...journal,
       state: 'applying',
@@ -383,6 +303,23 @@ describeEachProvider('RFC-395 P target apply recovery', (h) => {
         now: () => 700_001,
       }),
     ])
+    // While its staged files cannot be removed the record waits, and the round names it.
+    storage.away = true
+    expect(await convergence.converge({ 'resource-package': [] })).toEqual({
+      failed: 0,
+      rolledForward: 0,
+      failure: {
+        piece: 'resource-package package-version',
+        code: 'job-failed',
+        message: 'the storage is away',
+      },
+    })
+    expect(effects.splice(0)).toEqual(['acquire', 'close'])
+    expect((await h.db.select().from(resourceBundleApplies))[0]).toMatchObject({
+      state: 'applying',
+      error: 'retryable: compensation incomplete: the storage is away',
+    })
+    storage.away = false
     expect(await convergence.converge({ 'resource-package': [] })).toEqual({
       failed: 1,
       rolledForward: 0,
@@ -394,8 +331,9 @@ describeEachProvider('RFC-395 P target apply recovery', (h) => {
       'close',
     ]
     expect(effects).toEqual(expectedEffects)
+    // The conversion's own cleanup owns this table; settling a record of it writes nothing there.
     expect((await h.db.select().from(skillOperations))[0]).toMatchObject({
-      active: 0,
+      active: 1,
       phase: 'fs-versioned',
     })
     expect(await h.db.select().from(skillVersions)).toEqual(snapshots)
@@ -507,7 +445,6 @@ describeEachProvider('RFC-395 P target apply recovery', (h) => {
     const warnings: { message: string; fields?: Record<string, unknown> }[] = []
     const lifecycle = createIntentApplyArtifactLifecycle({
       pluginCachedPaths: createPluginCachedPathReads(h.db),
-      db: h.db,
       appHome: '/unused',
       pluginsDir: '/unused/plugins',
       skillContentLocations: createSkillContentLocationQuery(h.db),
@@ -515,6 +452,7 @@ describeEachProvider('RFC-395 P target apply recovery', (h) => {
         pluginExists: () => false,
         discardPlugin() {},
         discardSkill() {},
+        discardSkillStage() {},
         publishSkill() {},
       },
     })
@@ -622,7 +560,6 @@ describeEachProvider('RFC-395 P target apply recovery', (h) => {
     let unavailable = true
     const lifecycle = createIntentApplyArtifactLifecycle({
       pluginCachedPaths: createPluginCachedPathReads(h.db),
-      db: h.db,
       appHome: '/unused',
       pluginsDir: '/unused',
       skillContentLocations: createSkillContentLocationQuery(h.db),
@@ -635,6 +572,7 @@ describeEachProvider('RFC-395 P target apply recovery', (h) => {
             operationId: artifact.operationId,
             version,
           }),
+        discardSkillStage: (stage) => owners.recovery.discard(stage),
         publishSkill: async ({ artifact, version }) => {
           if (unavailable) throw new Error('storage temporarily unavailable')
           await owners.recovery.publish({
@@ -678,160 +616,6 @@ describeEachProvider('RFC-395 P target apply recovery', (h) => {
     expect(await readTree(h.db, skillId, 'version:2')).toEqual(files)
   })
 
-  for (const kind of ['skill-stage', 'skill-version-stage'] as const) {
-    test.each(['done', 'intent', 'fs-versioned'] as const)(
-      `${kind}: only an inactive done operation settles; %s never republishes or finishes`,
-      async (phase) => {
-        await seed('local-file', 2, true)
-        if (kind === 'skill-stage') {
-          const { skillVersions } = tablesOf(h.db)
-          await h.db.insert(skillVersions).values({
-            id: 'snapshot-1',
-            skillId,
-            versionIndex: 1,
-            source: 'import',
-            contentHash: 'snapshot-hash',
-            ...skillTreeColumns(skillId, 'version:1', 'local-file', '/source/version'),
-            createdAt: 1,
-          })
-          const { skills } = tablesOf(h.db)
-          await h.db.update(skills).set({ contentVersion: 1 }).where(eq(skills.id, skillId))
-        }
-        const source =
-          kind === 'skill-stage'
-            ? {
-                kind,
-                skillId,
-                opId: 'operation-id',
-                skillDir: '/source/skill',
-              }
-            : {
-                kind: 'skill-version-stage',
-                staged: {
-                  skillId,
-                  skillName: 'skill',
-                  opId: 'operation-id',
-                  publishId: 'publication-id',
-                  newVersion: 2,
-                  newHash: 'snapshot-hash',
-                  filesDir: '/source/files',
-                  versionDir: '/source/version',
-                  stagingDir: '/source/staging',
-                  noop: null,
-                },
-              }
-        const artifacts = intentApplyArtifactCodecs.decode(
-          reencodeIntentApplyArtifacts(JSON.stringify({ version: 1, artifacts: [source] })),
-        )
-        let effects = 0
-        const lifecycle = createIntentApplyArtifactLifecycle({
-          pluginCachedPaths: createPluginCachedPathReads(h.db),
-          db: h.db,
-          appHome: '/unused',
-          pluginsDir: '/unused',
-          skillContentLocations: createSkillContentLocationQuery(h.db),
-          content: {
-            pluginExists: () => true,
-            discardPlugin() {},
-            discardSkill() {},
-            publishSkill() {
-              effects += 1
-            },
-          },
-          legacySkillArtifacts: {
-            loadSkillOperationState: async () => ({ active: 0, phase }),
-            unmarkSkillBootVerified() {
-              effects += 1
-            },
-            publishStagedSkillVersion() {
-              effects += 1
-            },
-            finishOperation() {
-              effects += 1
-            },
-          },
-        })
-        const warnings: { message: string; fields?: Record<string, unknown> }[] = []
-        const recordingLog: Logger = {
-          ...log,
-          warn: (message, fields) => {
-            warnings.push({ message, fields })
-          },
-        }
-        const notReplayable =
-          kind === 'skill-stage'
-            ? 'intent-skill-finish-op-not-replayable'
-            : 'intent-skill-publish-op-not-replayable'
-        const errors = phase === 'done' ? [] : [new Error(`${notReplayable}:${skillId}:${phase}`)]
-        expect(await lifecycle.rollForward(artifacts, recordingLog)).toEqual(errors)
-        expect(await lifecycle.rollForward(artifacts, recordingLog)).toEqual(errors)
-        expect(effects).toBe(0)
-        expect(warnings).toEqual(
-          phase === 'done'
-            ? []
-            : [1, 2].map(() => ({
-                message: notReplayable,
-                fields: { skillId, opId: 'operation-id', phase },
-              })),
-        )
-      },
-    )
-  }
-
-  test('converted Intent create finishes its active operation exactly once through the recording port', async () => {
-    await seed('local-file', 1, true, 'snapshot-hash', 1)
-    const { skillOperations } = tablesOf(h.db)
-    await h.db.insert(skillOperations).values({
-      opId: 'create-op',
-      skillId,
-      kind: 'reserve',
-      phase: 'db-committed',
-      active: 1,
-      createdAt: 1,
-    })
-    const finished: string[] = []
-    const lifecycle = createIntentApplyArtifactLifecycle({
-      pluginCachedPaths: createPluginCachedPathReads(h.db),
-      db: h.db,
-      appHome: '/unused',
-      pluginsDir: '/unused/plugins',
-      skillContentLocations: createSkillContentLocationQuery(h.db),
-      content: {
-        pluginExists: () => true,
-        discardPlugin() {},
-        discardSkill() {},
-        publishSkill() {
-          throw new Error('converted create uses the operation port')
-        },
-      },
-      legacySkillArtifacts: {
-        loadSkillOperationState: async (db, id) =>
-          (await db.select().from(skillOperations).where(eq(skillOperations.opId, id)))[0],
-        unmarkSkillBootVerified() {
-          throw new Error('create does not publish a version')
-        },
-        publishStagedSkillVersion() {
-          throw new Error('create does not publish a version')
-        },
-        async finishOperation(tx, id) {
-          finished.push(id)
-          await finishOperation(tx, id)
-        },
-      },
-    })
-    const artifacts = intentApplyArtifactCodecs.decode(
-      reencodeIntentApplyArtifacts(
-        JSON.stringify([
-          { kind: 'skill-stage', skillId, opId: 'create-op', skillDir: '/source/skill' },
-        ]),
-      ),
-    )
-    expect(await lifecycle.rollForward(artifacts, log)).toEqual([])
-    expect(finished).toEqual(['create-op'])
-    expect(await lifecycle.rollForward(artifacts, log)).toEqual([])
-    expect(finished).toEqual(['create-op'])
-  })
-
   test('converted source roots survive compensation for content-maintenance holder checks', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'aw-p-holder-'))
     try {
@@ -847,82 +631,6 @@ describeEachProvider('RFC-395 P target apply recovery', (h) => {
       expect(readFileSync(join(root, 'retained.bin'))).toEqual(Buffer.from([255, 0, 128]))
     } finally {
       rmSync(dir, { recursive: true, force: true })
-    }
-  })
-
-  test('converted package create instructions retain operation ids and never repeat the finish write', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'aw-p-package-'))
-    try {
-      const { skillOperations } = tablesOf(h.db)
-      await h.db.insert(skillOperations).values({
-        opId: 'source-op',
-        skillId,
-        kind: 'reserve',
-        phase: 'db-committed',
-        active: 1,
-        createdAt: 1,
-      })
-      const source = JSON.stringify([
-        {
-          kind: 'skill-stage',
-          skillId,
-          opId: 'source-op',
-          skillDir: join(root, 'skills', skillId),
-        },
-      ])
-      const receiptJson = reencodeBundleApplyReceipt(
-        JSON.stringify({
-          journalId: 'j',
-          applied: [
-            {
-              opId: 'bundle-op',
-              resourceType: 'skill',
-              resourceId: skillId,
-              action: 'create',
-              name: 'skill',
-            },
-          ],
-        }),
-      )
-      const preparedArtifactsJson = reencodeBundleApplyArtifacts(source, receiptJson)
-      const current = createResourcePackageApplyArtifactRecovery({
-        db: h.db,
-        appHome: root,
-        pluginsDir: join(root, 'plugins'),
-      })
-      const operations = createResourcePackageOperationArtifactRecovery({
-        db: h.db,
-        appHome: root,
-        pluginsDir: join(root, 'plugins'),
-      })
-      const recovery = createVersionedResourcePackageArtifactRecovery(current, operations)
-      const journal = {
-        id: 'j',
-        state: 'committed' as const,
-        preparedArtifactsJson,
-        receiptJson,
-        updatedAt: 1,
-      }
-      await recovery.rollForward(journal)
-      const recording = h.recordStatements()
-      try {
-        await recovery.rollForward(journal)
-        expect(
-          recording.statements.filter(({ sql }) => /\bupdate\s+[^;]*skill_operations/i.test(sql)),
-        ).toEqual([])
-      } finally {
-        recording.stop()
-      }
-      expect(resourcePackageArtifactCodecs.decode(preparedArtifactsJson)[0]).toMatchObject({
-        operationId: 'bundle-op',
-        recovery: { operationId: 'source-op' },
-      })
-      expect((await h.db.select().from(skillOperations))[0]).toMatchObject({
-        active: 0,
-        phase: 'done',
-      })
-    } finally {
-      rmSync(root, { recursive: true, force: true })
     }
   })
 })

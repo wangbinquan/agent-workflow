@@ -110,8 +110,9 @@ export const RestoreOperationPayloadSchema = z
       .object({
         acceptedAt: At,
         /**
-         * When a drive first claimed the accepted operation to stage it (implementation gate S3): a PostgreSQL target holds
-         * this operation's copy from then on, so the operation can no longer be canceled. Older journals omit it.
+         * When a drive of the accepted operation began to write outside its work directory (implementation gate S3): a
+         * PostgreSQL target holds this operation's copy from then on, so the operation can no longer be canceled. Older
+         * journals omit it.
          */
         stagingStartedAt: At.nullable().default(null),
         stagedAt: At.nullable(),
@@ -285,6 +286,8 @@ export function newRestoreOperation(input: {
 
 export type RestoreOperationEvent =
   | { readonly kind: 'claim'; readonly owner: RestoreOperationOwner }
+  /** The drive is about to write outside its work directory: everything that can refuse the backup was asked before. */
+  | { readonly kind: 'staging' }
   | { readonly kind: 'staged'; readonly staged: NonNullable<RestoreOperationPayload['staged']> }
   | { readonly kind: 'step'; readonly step: RestoreReplaceStep }
   | { readonly kind: 'replaced' }
@@ -321,14 +324,11 @@ export function reviseRestoreOperation(
   switch (event.kind) {
     case 'claim':
       if (!open && !(p.status === 'verified' && p.result?.cleaned === false)) illegal('ended')
-      next = {
-        ...p,
-        owner: event.owner,
-        times:
-          p.phase === 'accepted' && p.times.stagingStartedAt === null
-            ? { ...p.times, stagingStartedAt: now }
-            : p.times,
-      }
+      next = { ...p, owner: event.owner }
+      break
+    case 'staging':
+      if (!open || p.phase !== 'accepted') illegal('stage only after acceptance')
+      next = { ...p, times: { ...p.times, stagingStartedAt: p.times.stagingStartedAt ?? now } }
       break
     case 'staged':
       if (!open || p.phase !== 'accepted') illegal('stage only after acceptance')
@@ -606,8 +606,9 @@ export function latestVerifiedDuplicate(input: {
 
 /**
  * Only an accepted operation can be canceled, and only while canceling leaves nothing behind: SQLite stages into private
- * directories (removed with the operation), but a PostgreSQL target holds this operation's copy once a drive started
- * staging — canceling then would leave a non-empty target the next boot cannot use; resume it (implementation gate S3).
+ * directories (removed with the operation), but a PostgreSQL target holds this operation's copy once a drive began to
+ * write it — canceling then would leave a non-empty target the next boot cannot use; resume it (implementation gate S3).
+ * RFC-749: a backup that is refused before that can be called off; claiming the operation used to be taken for the copy.
  */
 export function canCancelRestore(operation: RestoreOperation): boolean {
   const p = operation.payload

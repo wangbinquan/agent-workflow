@@ -102,12 +102,6 @@ class LogicalScope implements ResourcePackageRecoveryEffects {
     this.#model.calls.push(`restore:${reference}:${publication}`)
     return this.#result(true)
   }
-  directoryChainState(root: string, reference: string) {
-    this.#model.calls.push(`chain:${root}:${reference}`)
-    return this.#result(
-      this.#model.existing.has(reference) ? ('real-directory' as const) : ('missing' as const),
-    )
-  }
   hashRegularTree(reference: string) {
     this.#model.calls.push(`hash:${reference}`)
     const hash = this.#model.hashes.get(reference)
@@ -127,20 +121,19 @@ class LogicalScope implements ResourcePackageRecoveryEffects {
   }
 }
 
+const logicalRoot = (id: string) => `logical:skills/${id}`
+
 class LogicalFactory implements ResourcePackageRecoveryEffectsFactory {
   readonly #model: Model
   constructor(model: Model) {
     this.#model = model
     Object.freeze(this)
   }
-  root(id: string) {
-    return `logical:skills/${id}`
-  }
   live(id: string) {
-    return `${this.root(id)}/files`
+    return `${logicalRoot(id)}/files`
   }
   version(id: string, version: number) {
-    return `${this.root(id)}/versions/v${version}/files`
+    return `${logicalRoot(id)}/versions/v${version}/files`
   }
   staged(reference: string, publication: string) {
     return `${reference}.op-${publication}.staged`
@@ -328,9 +321,12 @@ describeEachProvider('RFC-370 logical resource package recovery', (harness) => {
       now: () => NOW,
     })
 
+  // RFC-749: a record that the conversion of an older database brought along is settled without any effect, whatever became
+  // of the skill since; only a record of this format's own writes is published, cleaned up or dropped.
   for (const legacy of [false, true]) {
     for (const currentVersion of [2, 3, null, 1]) {
       test(`${legacy ? 'legacy' : 'modern'} receipt retains the AW generation decision for ${String(currentVersion)}`, async () => {
+        const published = !legacy && currentVersion === 2
         const id = randomUUID(),
           journalId = randomUUID(),
           publishId = randomUUID()
@@ -338,9 +334,7 @@ describeEachProvider('RFC-370 logical resource package recovery', (harness) => {
           entered = gate()
         const state = model({
           asynchronous: true,
-          ...(currentVersion === 2
-            ? { closeWait: closing.promise, closeEntered: entered.release }
-            : {}),
+          ...(published ? { closeWait: closing.promise, closeEntered: entered.release } : {}),
         })
         const factory = new LogicalFactory(state)
         const live = factory.live(id),
@@ -444,35 +438,21 @@ describeEachProvider('RFC-370 logical resource package recovery', (harness) => {
           const pending = createAtomicApplyRecovery([compose(factory).scene]).converge({
             'resource-package': [],
           })
-          if (currentVersion === 2) {
+          if (published) {
             await entered.promise
             expect(isVerified(availability, id)).toBe(false)
             expect(state.calls.includes('closed')).toBe(false)
             closing.release()
           }
           const result = await pending
-          // 账面落后于工件：现行格式按「已提交的 apply 没有写下这一代」清理暂存（RFC-401 T5，内容不变不推进版本）；旧格式没有
-          // 不变跳过，仍按缺失代际报错留痕。
-          const rejected = legacy && currentVersion === 1
-          expect(result).toEqual({
-            failed: 0,
-            rolledForward: rejected ? 0 : 1,
-            ...(rejected
-              ? {
-                  failure: {
-                    piece: `resource-package ${journalId}`,
-                    code: 'job-failed',
-                    message: `resource-package-skill-publication-missing:${id}`,
-                  },
-                }
-              : {}),
-          })
-          expect(isVerified(availability, id)).toBe(currentVersion === 2)
+          // 账面落后于工件：现行格式按「已提交的 apply 没有写下这一代」清理暂存（RFC-401 T5，内容不变不推进版本）。
+          expect(result).toEqual({ failed: 0, rolledForward: 1 })
+          expect(isVerified(availability, id)).toBe(published)
           expect(state.calls.filter((call) => call.startsWith('swap:'))).toEqual(
-            currentVersion === 2 ? [`swap:${live}:${publishId}`] : [],
+            published ? [`swap:${live}:${publishId}`] : [],
           )
-          expect(state.calls.includes('acquire')).toBe(!rejected)
-          expect(state.calls.includes('closed')).toBe(!rejected)
+          if (legacy) expect(state.calls).toEqual([])
+          else expect(state.calls).toEqual(expect.arrayContaining(['acquire', 'closed']))
           expect(state.existing.has(live)).toBe(true)
           const row = await first(harness.db.select().from(skills).where(eq(skills.id, id)))
           expect(row?.contentVersion ?? null).toBe(currentVersion)

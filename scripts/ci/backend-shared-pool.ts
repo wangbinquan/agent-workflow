@@ -3,7 +3,7 @@
 // Zero third-party dependencies: runs directly under Bun in no-install CI jobs.
 // Locked by `packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts`.
 
-/** Pure read-only core backend tests (802 files). */
+/** Pure read-only core backend tests (803 files). */
 export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/agent-execution-contract-ports.test.ts',
   'packages/backend/tests/agent-multi-grep-guard.test.ts',
@@ -729,6 +729,7 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc742-oncall-rule-text.test.ts',
   'packages/backend/tests/rfc747-failing-jobs-answer.test.ts',
   'packages/backend/tests/rfc748-interrupted-work.test.ts',
+  'packages/backend/tests/rfc749-one-supported-version.test.ts',
   'packages/backend/tests/root-test-entrypoint.test.ts',
   'packages/backend/tests/route-gate-single-source.test.ts',
   'packages/backend/tests/routes-no-cast.test.ts',
@@ -809,7 +810,7 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/wrapper-progress-schema.test.ts',
 ] as const)
 
-/** Subset of SHARED_BATCH_POOL_FILES reading the shared TS/file corpus (140 files). */
+/** Subset of SHARED_BATCH_POOL_FILES reading the shared TS/file corpus (141 files). */
 export const SHARED_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc294-design-parity.test.ts',
   'packages/backend/tests/architecture/rfc294-review-module-layer-rules.test.ts',
@@ -853,6 +854,7 @@ export const SHARED_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc395-fixture-direct-reads.test.ts',
   'packages/backend/tests/architecture/rfc395-port-role-classification.test.ts',
   'packages/backend/tests/architecture/rfc395-r1-target-dormancy.test.ts',
+  'packages/backend/tests/architecture/rfc395-r2-history.test.ts',
   'packages/backend/tests/architecture/rfc395-repository-boundary.test.ts',
   'packages/backend/tests/architecture/rfc395-task-definition-boundary.test.ts',
   'packages/backend/tests/architecture/rfc395-v2-dormancy.test.ts',
@@ -1041,7 +1043,7 @@ export const SQLITE_MIGRATION_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/migration-0257-rfc370-v2-retire-host-execution.test.ts',
 ] as const)
 
-/** AST-verified in-memory SQLite / dual-engine unit batch pool (416 files). */
+/** AST-verified in-memory SQLite / dual-engine unit batch pool (414 files). */
 export const SQLITE_INMEMORY_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc317-acl-column-enrolment-guard.test.ts',
   'packages/backend/tests/architecture/rfc317-registry-reverse-completeness.test.ts',
@@ -1215,7 +1217,6 @@ export const SQLITE_INMEMORY_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc359-w12-agent-write-values-conformance.test.ts',
   'packages/backend/tests/rfc359-w12-provider-cleanup.test.ts',
   'packages/backend/tests/rfc359-w12-rfc311-performance-harness.test.ts',
-  'packages/backend/tests/rfc359-w14-artifact-recovery-fallback.test.ts',
   'packages/backend/tests/rfc359-w16-filtered-catalog-query-conformance.test.ts',
   'packages/backend/tests/rfc359-w16-task-lifecycle-write-sequence.test.ts',
   'packages/backend/tests/rfc359-w19-resource-insert-rows-conformance.test.ts',
@@ -1448,7 +1449,6 @@ export const SQLITE_INMEMORY_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/services/mcpProbeStore.test.ts',
   'packages/backend/tests/sessions.test.ts',
   'packages/backend/tests/settings-managed-periodic-job.test.ts',
-  'packages/backend/tests/skill-op-recovery-driver.test.ts',
   'packages/backend/tests/skill-operations.test.ts',
   'packages/backend/tests/sqlite-generation-fence-reentry.test.ts',
   'packages/backend/tests/task-catalog-launch-origin-filter.test.ts',
@@ -1480,7 +1480,7 @@ export const SQLITE_INMEMORY_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc683-clarify-answer-chain-application-boundary.test.ts',
 ] as const)
 
-/** AST-verified SQLite / dual-engine application batch pool (1494 files). */
+/** AST-verified SQLite / dual-engine application batch pool (1493 files). */
 export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/admin-only-gate.test.ts',
   'packages/backend/tests/agent-depends-on-cascade-guard.test.ts',
@@ -2266,7 +2266,6 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc359-w3-t4-boot-recovery.test.ts',
   'packages/backend/tests/rfc359-w31-workflow-async-conformance.test.ts',
   'packages/backend/tests/rfc359-w32-workgroup-async-conformance.test.ts',
-  'packages/backend/tests/rfc359-w36-skill-operation-state-query.test.ts',
   'packages/backend/tests/rfc359-w4-b1-batch2a-adapters.test.ts',
   'packages/backend/tests/rfc359-w4-b1-batch2c-adapters.test.ts',
   'packages/backend/tests/rfc359-w4-b1-batch2d-adapters.test.ts',
@@ -3028,7 +3027,7 @@ export const SQLITE_APP_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc690-ci-zero-loss-consolidation.test.ts',
 ] as const)
 
-/** AST-verified zero-PG subset of SQLITE_INMEMORY ∪ SQLITE_APP (643 files). */
+/** AST-verified zero-PG subset of SQLITE_INMEMORY ∪ SQLITE_APP (642 files). */
 export const PURE_SQLITE_UNIT_BATCH_FILES = Object.freeze([
   'packages/backend/tests/api-contract-coverage.test.ts',
   'packages/backend/tests/api-contract.test.ts',
@@ -3366,7 +3365,6 @@ export const PURE_SQLITE_UNIT_BATCH_FILES = Object.freeze([
   'packages/backend/tests/rfc359-database-transaction.test.ts',
   'packages/backend/tests/rfc359-w11-composition-root-lexical-binding.test.ts',
   'packages/backend/tests/rfc359-w12-daemon-bootstrap-composition.test.ts',
-  'packages/backend/tests/rfc359-w14-artifact-recovery-fallback.test.ts',
   'packages/backend/tests/rfc359-w14-performance-query-profile.test.ts',
   'packages/backend/tests/rfc359-w29-mcp-application-lifecycle.test.ts',
   'packages/backend/tests/rfc359-w3-t14-serve-daemon.test.ts',
@@ -3675,67 +3673,13 @@ export const PURE_SQLITE_UNIT_BATCH_FILES = Object.freeze([
   'packages/backend/tests/zod4-contracts.test.ts',
 ] as const)
 
-/** AST-verified zero-PG migration-tier tests (185 files). */
+/** AST-verified zero-PG migration-tier tests (131 files). */
 export const PURE_SQLITE_MIGRATION_TEST_FILES = Object.freeze([
   'packages/backend/tests/epoch1-permission-text-contract.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-00-v0_1_0-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-01-v0_2_0-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-02-v0_5_0-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-03-v0_6_0-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-04-v0_6_1-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-05-v0_6_4-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-06-v0_7_0-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-07-v0_8_0-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-08-v0_9_0-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-09-v0_9_1-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-10-v0_9_2-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-11-v0_9_4-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-12-v0_9_5-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-13-v0_11_0-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-14-v0_12_0-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-15-v0_12_3-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-16-v0_13_0-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-17-v0_13_4-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-18-v0_13_5-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-19-v0_13_6-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-20-v0_14_0-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-21-v0_14_1-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-22-v0_15_0-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-23-v0_16_0-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-24-v0_16_1-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-25-v0_16_2-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-26-v0_16_3-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-27-v0_17_0-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-28-v0_17_1-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-29-v0_17_3-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-30-v0_17_4-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-31-v0_17_6-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-32-v0_17_7-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-33-v0_17_8-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-34-v0_17_11-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-35-v0_18_0-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-36-v0_18_1-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-37-v0_18_2-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-38-v0_18_3-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-39-v0_18_4-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-40-v0_18_5-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-41-v0_18_6-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-42-v0_18_7-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-43-v0_18_9-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-44-v0_18_11-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-45-v0_18_12-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-46-v0_18_13-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-47-v0_18_14-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-48-v0_18_15-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-49-v0_18_16-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-50-v0_18_17-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-51-v0_18_18-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-52-v0_18_19-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-53-v0_19_0-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-54-v0_19_1-sqlite.test.ts',
   'packages/backend/tests/release-upgrade-matrix-55-v0_19_2-sqlite.test.ts',
   'packages/backend/tests/release-upgrade-matrix-56-v0_19_3-sqlite.test.ts',
   'packages/backend/tests/release-upgrade-matrix-57-v0_20_0-sqlite.test.ts',
+  'packages/backend/tests/release-upgrade-matrix-converter-sqlite.test.ts',
   'packages/backend/tests/release-upgrade-matrix-guards.test.ts',
   'packages/backend/tests/release-upgrade-matrix-negative-seed.test.ts',
   'packages/backend/tests/release-upgrade-matrix-negative-sidecar.test.ts',
@@ -4218,7 +4162,7 @@ export const MIGRATION_PG_V2_V3_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/skill-legacy-op-upgrade.test.ts',
 ] as const)
 
-/** RFC-700 T2a: AST-verified migration PG describeEachProvider shared batch pool (29 files). */
+/** RFC-700 T2a: AST-verified migration PG describeEachProvider shared batch pool (28 files). */
 export const MIGRATION_PG_EACH_PROVIDER_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc395-a3-oracle-evidence.test.ts',
   'packages/backend/tests/rfc395-a3-oracle-query-cost.test.ts',
@@ -4247,7 +4191,6 @@ export const MIGRATION_PG_EACH_PROVIDER_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc398-database-health-identity.test.ts',
   'packages/backend/tests/rfc398-health-database.test.ts',
   'packages/backend/tests/rfc398-legacy-run-lineage.test.ts',
-  'packages/backend/tests/rfc398-skill-delete-recovery.test.ts',
   'packages/backend/tests/rfc626-stop-cause.test.ts',
 ] as const)
 

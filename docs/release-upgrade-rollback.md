@@ -6,9 +6,9 @@
 > **本文只写仓内真实存在的机制**，每条命令都能在 `packages/backend/src/cli/` 找到实现。
 > 读到与源码不符的地方，以源码为准并回来改这份文档——一份过期的 runbook 比没有更危险。
 
-本篇以**单二进制自托管 daemon** 为主。含 RFC-398 的候选版本默认在 `start` 内自动完成
-epoch-1 → epoch-2 升级：停止旧版本、保留备份、换二进制后直接启动。v0.19.3 没有这条自动路径，
-不能把本文当作该版本已经可用的说明。CrewStation 的迁移 Job、平台切换与独立校验见
+本篇以**单二进制自托管 daemon** 为主。**本版本支持从 v0.20.0 起的安装直接升级**：停掉旧 daemon，留好备份，
+换二进制后启动。更早的安装与备份先经过 v0.20.1，步骤见 [§2a](#2a-从-v0200-之前的版本升级先经过-v0201) 与
+[§2b](#2b-v0200-之前做的备份)。CrewStation 的迁移 Job、平台切换与独立校验见
 [托管部署运行手册](./crewstation-deployment.md#epoch-2-发布的数据库切换)。
 
 ---
@@ -18,14 +18,13 @@ epoch-1 → epoch-2 升级：停止旧版本、保留备份、换二进制后直
 1. **数据在 `AGENT_WORKFLOW_HOME`（默认 `~/.agent-workflow`）**。epoch 2 的 SQLite 库由
    `database-generation.json` 的 v2 pointer 选择，通常是 `databases/<generationId>/db.sqlite`；
    不要把根目录遗留的 `db.sqlite` 当作当前业务库。PostgreSQL pointer 记录目标 profile。
-2. **单机从 epoch 1 升级默认自动执行备份、转换与校验，再启动 daemon**。
-   `config.json` 设置 `"autoEpochMigration": false` 时保留人工流程。自动升级**不因旧数据而拒绝**
-   （RFC-626）：转换不了的数据按固定规则处置并逐条列入报告（§2）。只有环境问题（磁盘空间、旧库结构、
-   配置文件、PostgreSQL 建库权限）、非自动进行中的操作、pointer/receipt 不一致或退役 generation
-   才拒绝启动并给出指引。同 epoch 的后续结构升级由原生 schema history 执行。
-3. **回退窗口截止于目标首次业务写入**；主动 `complete` 开始保留源库时也会关闭窗口。
-   之后走前滚修复或目标备份恢复。旧二进制不接受 epoch-2 文件或 v2 pointer；仅换回旧 binary
-   不会把目标库变回 epoch 1。切换源、备份、回执与历史证据不会因 `complete` 自动删除。
+2. **从 v0.20.0 起的安装，换二进制后直接启动**，结构升级由原生 schema history 执行。更早的安装本版本不升级
+   （RFC-749）：它拒绝启动、说清下一步，数据库与内容一个字节都不动。先用 v0.20.1 启动一次（§2a）：把旧格式
+   （epoch 1）转换成新格式的是它，默认自动执行备份、转换与校验，**不因旧数据而拒绝**（RFC-626），
+   转换不了的数据按固定规则处置并逐条列入报告（§2d）。
+3. **转换的回退窗口截止于目标首次业务写入**；主动 `complete` 开始保留源库时也会关闭窗口。要撤回转换，
+   在装本版本之前用 v0.20.1 做。之后走前滚修复或目标备份恢复。旧二进制不接受 epoch-2 文件或 v2 pointer；
+   仅换回旧 binary 不会把目标库变回 epoch 1。切换源、备份、回执与历史证据不会因 `complete` 自动删除。
 
 ---
 
@@ -36,10 +35,12 @@ epoch-1 → epoch-2 升级：停止旧版本、保留备份、换二进制后直
 1. `create-release` 仅在不存在时建 draft；重跑已公开版本不会把它改回草稿。
 2. `build` 为 macOS arm64 / Linux x86_64 / Linux arm64 / Windows x86_64 构建，先上传为本次
    workflow artifact。此时不修改任何 release 资产。
-3. `upgrade-gate` 使用这些候选产物和 registry 的 `gate` 集合：Linux 运行全部 SQLite、PG 与
-   逐级链变体，macOS / Windows 运行 SQLite 两种变体。SQLite 用例在候选升级之后还走一遍降级回滚：
+3. `upgrade-gate` 使用这些候选产物和 registry 的 `gate` 集合，一共三个版本（RFC-749）：底线 v0.20.0、最近登记的那一个，
+   外加旧格式的最后一个 v0.19.2。前两个要升得上来、内容相同：Linux 运行全部 SQLite、PG 与
+   逐级链变体，macOS / Windows 运行 SQLite 两种变体；SQLite 用例在候选升级之后还走一遍降级回滚：
    源版本的旧二进制 `restore <候选写下的迁移前拷贝> --yes --no-migrate`、启动，API 投影须与升级之前相同（RFC-716）。
-   ［2026-12-29：只有候选写了这份拷贝的用例才走，即最近发布版的用例与逐级链的用例；来源是 epoch 1、直接升到候选的没有这份拷贝，记 `downgrade-restore-not-applicable`。］先执行 `registry.ts --check`，并从 GitHub
+   ［只有候选写了这份拷贝的用例才走；旧版本的库结构已经与候选相同时没有这份拷贝，记 `downgrade-restore-not-applicable`。］
+   v0.19.2 在三个系统上各走两例：候选必须拒绝它、数据库与内容没有改动；经过 v0.20.1 之后候选升得上来。先执行 `registry.ts --check`，并从 GitHub
    **所有分页的已公开 release**（含 prerelease）里按语义版本顺序选择低于本 tag 的最高版本，检查登记与种子覆盖。
 4. `macos-e2e-evidence` 不等任何作业，在 `build` 之前就开始（`build` 要先等 `create-release`），查 tag 指向的提交有没有 macOS 端到端通过的证据（RFC-742），几分钟内有结果。
    没有证据（退出码 1）或查不了（退出码 2）都不通过。两种的处置不同，见下面“macOS 端到端的证据”。
@@ -49,14 +50,14 @@ epoch-1 → epoch-2 升级：停止旧版本、保留备份、换二进制后直
 **三格都用真的旧二进制验 SQLite 直接换回（RFC-745）。** 来源不低于 v0.20.0 的 `sqlite` 用例多一步，在 `doctor` 之后、恢复迁移前拷贝之前：候选再建一个代理后停下，
 **不恢复拷贝**，源版本的旧二进制打开同一个目录（先核对它就是登记的那个发布版），读得到候选跑完的任务与那个代理、API 投影里不少东西、能跑完一个新任务；
 再换回候选，旧二进制跑的任务还在。每处核对都在汇总的 `assertions` 里留名（`direct-open*`），少一个这个用例就不通过。
-门里这样的来源只有最近登记的那一个，记 `direct-open:<旧版本>-><新版本>`；它与候选的库结构相同时记 `direct-open:same-schema`，表示这次没有验到结构升级。
+门里这样的来源有两个：底线 v0.20.0 与最近登记的那一个，记 `direct-open:<旧版本>-><新版本>`；来源与候选的库结构相同时记 `direct-open:same-schema`，表示这一例没有验到结构升级。
 这一步失败时报错以 `direct open:` 开头，同一个用例的恢复拷贝一步不再执行，修好重跑才有结果。夜跑走同一段代码：Linux 覆盖 v0.20.0 起的每个登记版本，
-macOS／Windows 只有最近的那一个。部署方怎样直接换回、有哪些限制，见[灾难恢复手册 §1.3](./disaster-recovery.md#13-pre-migration-自动备份)。
+macOS／Windows 与门相同，是那两个。部署方怎样直接换回、有哪些限制，见[灾难恢复手册 §1.3](./disaster-recovery.md#13-pre-migration-自动备份)。
 
 **Linux 一格还用真的旧二进制验 PostgreSQL 直接换回（RFC-744）。** 来源不低于 v0.20.0 的 `postgresql` 用例多几步：先让候选的升级停在中间某一版，
 源版本的旧二进制打开这个库，API 投影须与升级之前相同，并跑完一个任务；候选接着升完，那个任务还在；候选跑完 `doctor` 之后停下，旧二进制再打开升完的库，
-读得到候选跑完的任务、API 投影里不少东西、能跑完一个新任务；最后换回候选，旧二进制跑的任务还在。门里这样的来源只有最近登记的那一个：
-自它以来没有改过库、或只加过一版时，没有中间可停，记 `postgresql-halfway:not-applicable`；停在中间的长期证据在 Linux 夜跑，v0.20.0 与 v0.20.1 一直是它的来源。
+读得到候选跑完的任务、API 投影里不少东西、能跑完一个新任务；最后换回候选，旧二进制跑的任务还在。门里这样的来源有两个：底线 v0.20.0 与最近登记的那一个。
+自最近登记的那一个以来没有改过库、或只加过一版时，它没有中间可停，记 `postgresql-halfway:not-applicable`；v0.20.0 之后已经加过不止一版，停在中间的证据每次发版都由它给出。Linux 夜跑还跑两者之间登记过的版本。
 
 **候选含有不是“只增加”的版本时**（加唯一索引、改已有列、改检查约束、加外键、退役表、改安装数据、做数据变换），旧二进制拒绝打开升级过的库，SQLite 上报 `binary-contract-mismatch`，PostgreSQL 上报 `non-expand-successor`：
 推送后的 CI 有用例变红（`packages/backend/tests/` 下的 `rfc744-history-with-major.test.ts` 与 `rfc745-direct-open-successors.test.ts`），上面两段变红、发布停在草稿，夜跑也会一直红到改掉为止。
@@ -66,9 +67,10 @@ macOS／Windows 只有最近的那一个。部署方怎样直接换回、有哪�
 **抬高内置数字人类型的版本号**（例如 `graph-development` 从 3 到 4）不改库，上面的用例与门都不会红；但升级过的库直接换回旧程序之后，那一种数字人接不了新任务（灾难恢复手册 §1.3 限制的第 8 条）。
 抬版本的那份 RFC 同样先在能力影响清单里写明，再改手册的那一条。
 
-`upgrade-gate` 的三格并行。v0.20.0 发版时的实测（门的集合 8 个版本）：Linux 一格 22～29 分钟（三次实跑 22.0、25.6、28.7），Windows 约 23～27 分钟，
-macOS 8～13 分钟；v0.20.1 的一次：Linux 29.2、Windows 24.7、macOS 13.7 分钟。门的集合固定是 8 个版本：七个固定的历史版本加最新登记的那一个，新版本登记后替换上一个最新版。作业时限 60 分钟。
-这几次都还没有恢复迁移前拷贝的一步。有这一步的底数取自夜跑 51803102893：macOS 跑同一组来源用 7.2 分钟；v0.20.1 的 `sqlite` 一个用例 Linux 33 秒、macOS 47 秒、Windows 59 秒。
+`upgrade-gate` 的三格并行。门的集合还是 8 个版本时的实测：v0.20.0 的 Linux 一格 22～29 分钟（三次实跑 22.0、25.6、28.7），Windows 约 23～27 分钟，
+macOS 8～13 分钟；v0.20.1 的一次：Linux 29.2、Windows 24.7、macOS 13.7 分钟。现在只有三个版本，还没有在发版时量过。作业时限 60 分钟。
+哪些版本要跑由底线算出来（`scripts/release-upgrade/lib/model.ts`），登记时写进 `releases.json`，不用手改；新版本登记后替换上一个最新版。
+那几次都还没有恢复迁移前拷贝的一步。有这一步的底数取自夜跑 51803102893：macOS 跑那 8 个版本用 7.2 分钟；v0.20.1 的 `sqlite` 一个用例 Linux 33 秒、macOS 47 秒、Windows 59 秒。
 直接换回的一步（RFC-745）再多一次旧程序启动、一次候选启动和一个任务，在一台 macOS 上量过两次，多约 10 秒与约 22 秒；夜跑 52724475460 里，v0.20.1 的 `sqlite` 比不做这一步的 `sqlite-no-sidecar` 在 Linux 上多 7.0 秒，在 Windows 上多 5.3 秒。发布门还没有带着这一步发过版，下次发布后看一次。
 与操作系统无关的两步（策略用例、风格检查）只在 Linux 一格跑。
 偶发失败按 `CLAUDE.md` 文首第 4 条的值守规则登记（7 天内第二次出现就要修），发版可以先重跑失败的作业（`gh run rerun <run> --failed`），候选产物仍是本次运行的 artifact，通过后 `publish` 接着执行；
@@ -91,22 +93,8 @@ bun scripts/ci/macos-e2e.ts evidence <提交>   # 退出码 0 有证据，1 没�
 - 提交与 tag 一起推上去时，macOS 还没有跑完，发版的这道检查几分钟内就会不通过。等 `e2e-macos` 通过、发版这次运行也结束之后，
   再 `gh run rerun <发版运行> --failed`。已构建的程序不用重做，tag 也不用移动。
 
-**发版门与夜间依赖一个不公开的草稿 release：`upgrade-fixture-binaries`（标题 “Upgrade fixture binaries (not a release)”）。** 里面是已撤回的 v0.19.3 的三个二进制
-（`agent-workflow-v0.19.3-linux-x86_64`、`-macos-arm64`、`-windows-x86_64.exe`）。**不要发布它，也不要删除它**：发版门各格第一步的登记校验按 GitHub 给出的摘要核对这三个资产，
-缺了就报 `upgrade-fixture-binaries/… missing`；夜间把它们当作旧版本和反证候选（v0.20.0 登记之前，发版门也用它们验证从 v0.19.3 升级）。它若在运行中途消失，
-用到它的 Linux 与 macOS 作业在 v0.19.3 上以 `Asset download failed … release not found` 失败（Windows 会改为按 tag 源码构建，仍能通过）。
-它在 v0.20.0 发版过程中消失过一次（2026-12-03，原因没有查明，仓库里的工作流与工具对它都只读）。恢复办法：
-
-```bash
-# 原始产物在 v0.19.3 那次主 CI（run 41157876045）的 artifacts 里，保留到 2027-01-29；之后只能用另存的副本。
-gh run download 41157876045 -n agent-workflow-ubuntu-latest -D dl/linux     # 里面是 agent-workflow-linux-x86_64
-gh run download 41157876045 -n agent-workflow-macos-latest -D dl/macos      # agent-workflow-macos-arm64
-gh run download 41157876045 -n agent-workflow-windows-latest -D dl/windows  # agent-workflow-windows-x86_64.exe
-# 按上面的资产名改名，逐个与 releases.json 里 v0.19.3 的 sha256 比对一致后：
-gh release create upgrade-fixture-binaries --draft --title "Upgrade fixture binaries (not a release)" --notes "…"
-gh release upload upgrade-fixture-binaries agent-workflow-v0.19.3-linux-x86_64 agent-workflow-v0.19.3-macos-arm64 agent-workflow-v0.19.3-windows-x86_64.exe
-bun scripts/release-upgrade/registry.ts --check   # 登记表按 GitHub 给出的摘要核对这三个资产
-```
+不公开的草稿 release `upgrade-fixture-binaries`（标题 “Upgrade fixture binaries (not a release)”，里面是已撤回的 v0.19.3 的三个二进制）
+从 RFC-749 起没有工具再用：v0.19.3 仍在登记簿里，但没有产物，只在迁移测试里按它的建表历史建库。**不要发布它**；删不删由用户决定。
 
 ```bash
 git fetch origin main && bun scripts/ci/macos-e2e.ts evidence <提交>   # 退出码是 0 才往下做
@@ -134,48 +122,151 @@ bun scripts/release-upgrade/seed-ledger.ts check --write-coverage
 覆盖账本必须没有失败／缺表，豁免须为对应 build 的已批准项。登记检查、种子准备、L1 转换、
 L2 二进制验收各自保留证据，不能互相代签。
 
-`release-upgrade-nightly.yml` 默认构建固定到同一 main SHA 的候选。Linux 使用 registry 的
-`nightlyShards` 覆盖每个有 linux-x86_64 产物的版本；PG 变体覆盖其中支持 PG 的版本。
+`release-upgrade-nightly.yml` 默认构建固定到同一 main SHA 的候选。Linux 跑 registry 的
+`nightlyShards`：底线以上的每一个版本，外加 v0.19.2。v0.19.2 比门里多走三例：PostgreSQL 上的拒绝、
+PostgreSQL 上经过 v0.20.1，以及它自己的一份 SQLite 备份解到空目录之后经过 v0.20.1（§2b）。
 macOS／Windows 使用 gate 集合。手动输入 `candidate_ref`，或已有候选的
 `candidate_artifact_run_id` 与 artifact prefix（二选一）；产物名为 `<prefix>-<runner>`，
 其中 runner 为 `ubuntu-latest`、`macos-latest`、`windows-latest`。每片上传机器可读 summary。
 手动选的候选与验证程序的检出（总是 `main`）不是同一个提交时，不知道候选带到哪一版，PostgreSQL 停在中间的一步不做，
 记 `postgresql-halfway:not-applicable:candidate-source-differs`；升完再换回旧二进制的几步照做（RFC-744）。
 
-最早的 v0.1.0／v0.10.0／v0.16.3 没有 Windows 发布资产；Windows gate 用原 tag 归档源码及
-该 tag 指定的 Bun 版本构建，摘要明确记为 `tag-build`（证据等级 4）。这些历史构建没有原生
-Windows shutdown 通道时，记录 termination，再对保留的完整 WAL 做 `quick_check` 和 checkpoint，
-验证成功后才计为旧库造数完成；现代二进制使用原生 shutdown。候选启动失败签名与源码构建失败
-始终是两个不同结果。
+门与夜间只用已公开的旧二进制（`--no-tag-build`）。在本机手工核对没有产物的版本时，才按 tag 的源码构建
+（摘要记为 `tag-build`，证据等级 4），用法见 `scripts/release-upgrade/README.md`。
 
-Windows 上的 tag 构建在 `realpathSync.native` 展开后的长路径下进行（windows-latest 的临时目录是 8.3 短名，
-在那里 frozen install 会被拒）；仍被拒时摘要附上重新生成的 lockfile 与 tag 的增删行。这些 tag 的构建脚本编译后
-按不带 `.exe` 的文件名取大小，在 Windows 上必然报 ENOENT：只有这一种失败且 `.exe` 已生成时才接受产物，并由
-验证器补跑脚本跳过的 `version` 冒烟。
+手动勾选 `negative_control` 证明这些用例真的会失败：把 v0.19.2 当作受支持的来源，跑普通的升级用例，它必须以拒绝的那句话失败
+（`This installation has the database format of a version before v0.20.0 …`）。只有造数成功、候选实际启动且非零退出、
+输出里有这句话才算反证成功；下载失败、超时、被杀或错误发生在旧版阶段都失败。
 
-手动勾选 `negative_control` 使用未公开草稿 `upgrade-fixture-binaries` 留存的 v0.19.3
-候选（`retained-asset`），以 v0.19.2 造数。只有造数成功、候选实际启动且非零退出，并分别命中
-以下签名才算反证成功；下载失败、超时、被杀或错误发生在旧版阶段都失败：
-
-| 变体                              | 必须出现的候选失败签名                                                                   |
-| --------------------------------- | ---------------------------------------------------------------------------------------- |
-| SQLite 常规（保留干净 sidecar）   | `This is an epoch-1 installation`                                                        |
-| SQLite 无 sidecar                 | macOS：`unable to open database file`；Linux／Windows：`This is an epoch-1 installation` |
-| PG 一键迁移未 finalize + 再写一轮 | `Finish or roll back RFC-349 operation`                                                  |
-
-macOS 版 Bun 使用系统 SQLite，只读打开缺 sidecar 的 WAL 库直接失败（S4）；Linux／Windows 版
-Bun 内置的 SQLite 能打开（并在旁边建出 `-wal/-shm`），v0.19.3 于是走到与常规变体相同的 epoch-1 拒绝。
-
-v0.17.0–v0.17.11、v0.18.0、v0.18.1 的 L2 `unsupported` 排除已由用户于 2026-10-31 批准；
-仍留在夜间映射中输出带原因的 skip，L1 覆盖要求不变。运行记录应区分 `passed`、
-`expected-failure`、`skipped`、`failed`。
+运行记录应区分 `passed`、`expected-failure`、`skipped`、`failed`。
 
 ---
 
-## 2. 升级（部署方，默认自动）
+## 2. 升级（部署方）
 
-保留旧 binary、配置、key、完整 home 与一致性数据库备份，停止旧 daemon，然后换为含 RFC-398
-的候选，保持原 `AGENT_WORKFLOW_HOME` 与连接环境变量执行：
+**本版本支持从 v0.20.0 起的安装直接升级。更早的安装先升到 v0.20.1：装上它启动一次，再换成本版本。**
+
+| 现在的安装 | 怎么升 |
+| --- | --- |
+| v0.20.0 起的发布版 | 停掉旧 daemon，留好备份，换二进制，用原来的 `AGENT_WORKFLOW_HOME` 与连接环境变量启动（下面的命令；细节见 §2g） |
+| v0.1.0～v0.19.3，以及 2026-11-29 以前从 main 构建的 | 先经过 v0.20.1，见 §2a |
+| 托管部署 | 见[托管部署运行手册](./crewstation-deployment.md#epoch-2-发布的数据库切换)；更早的同样先经过由 v0.20.1 构建的版本 |
+
+```bash
+agent-workflow stop
+# 留好备份，换二进制
+agent-workflow start
+agent-workflow doctor
+```
+
+不确定现在是哪一种，直接启动本版本也没有关系：不支持的安装它拒绝启动、说清下一步，数据库与内容一个字节都不动。
+`migrate`、`db migration auto`、`doctor`、`user`、`auth`、`package`、`backup`、`db compact` 等会用到数据库的命令同样如此，说同一句话，退出码不为 0。
+
+### 2a. 从 v0.20.0 之前的版本升级：先经过 v0.20.1
+
+本版本遇到更早的安装会说 `This installation has the database format of a version before v0.20.0 …`。照下面做：
+
+1. **停掉旧 daemon，留一份完整的备份**：把整个家目录拷一份；数据库在 PostgreSQL 上的，再用 `pg_dump` 存一份库。
+   不要只靠旧版本自己的 `backup`：在 v0.18.18～v0.19.2 上，建过普通用户的安装做不了备份，也不能一键迁移到 PostgreSQL（那几个版本读不了自己给普通用户写下的一条权限）。
+2. **装 v0.20.1，用原来的家目录与环境变量运行 `agent-workflow start`，等它开始服务。** 备份、转换与校验都由它自动做，要留多少时间、内存与磁盘见 §2d。
+   它没有开始服务的话，照它打印的做，再启动一次。关掉了自动升级的安装（`config.json` 里 `"autoEpochMigration": false`），它先要人出计划（§2f）；去掉这一项，它就自动做完。
+3. 看一眼数据都在，停掉 v0.20.1。
+4. **换成本版本，运行 `agent-workflow start`。**
+
+几种特别的情形：
+
+- **本版本说 `Another version began to upgrade this installation and did not finish`**：v0.20.x 的转换没有做完，本版本不能接着做。启动 v0.20.1，它会做完，或说还需要什么；之后再换成本版本。
+- **本版本先说 `A restore is still waiting here`**：更早的版本收下了一份恢复，还没有做。用原来的版本再启动一次，它会做完。直接启动 v0.20.1 的话，它升级旧数据，把那份恢复移到一边不做。
+- **想撤回转换**：在装本版本之前，用 v0.20.1 撤回（§3b）。本版本启动过之后不能再撤回；v0.20.1 已经校验过的转换（自动做完的都是），`db migration status`、`trace`、`verify`、`receipt`、`complete` 照常回答。装了本版本、还没有启动过时，只有不带编号的 `db migration status` 与 `db migration receipt` 答得出来。
+- **用 `db migration run` 手工转换的**（§2f）：装本版本之前，用 v0.20.1 做完 `db migration verify <op>` 与 `db migration complete <op>`。没有校验就换成本版本的，它说上面那句 `Another version began to upgrade …`，回 v0.20.1 做完就好。
+  关着自动升级的（`"autoEpochMigration": false`）它不拦，直接启动，把库升到自己的版本。从那以后，那次转换再也不能校验或完成，也不用再做什么：安装照常使用，`db migration status <op>` 会说明这一点。
+- **v0.20.1 停在 `rfc349-target-fingerprint-mismatch`**（只在 PostgreSQL 上）：它把库名、服务器地址、端口与服务器版本，跟这个安装当初搬到 PostgreSQL 时记下的比，有一样不同就拒绝，没有改动任何东西。
+  所以换过地址或端口、升过 PostgreSQL（只升小版本也算）的安装，自动升级都会停在这里。做法：照 §2b 的六步，先处理没有结束的旧任务，再用旧版本做一份备份，恢复它。
+  建过普通用户的 v0.18.18～v0.19.2 做不了这份备份（见第 1 步）：把库放回原来的地址与服务器版本，再启动 v0.20.1。
+  换过地址的，两种做法 2026-12-30 都走过；升过 PostgreSQL 的没有走过。
+
+### 2b. v0.20.0 之前做的备份
+
+本版本只恢复 v0.20.0 起做的备份。更早的，`restore`（包括 `--stage`）、`db migration restore-backup` 与设置页上传都拒绝，说清走哪条路，没有恢复任何东西。
+做法都是用 v0.20.1 在**一个空目录**里恢复、启动一次，再换成本版本。
+这个空目录就是以后一直用的家目录，一开始就建在服务要用的位置。之后不要搬它，也不要删里面的 `database-migrations/`：从旧版本带来的技能按绝对路径找自己的文件，搬走以后就找不到了，搬回原处才好。
+备份里没有 `secret.key` 与 `runs/`，要从原来的目录拷来：没有前者，仓库地址读不出来；没有后者，运行内容算作丢失。（v0.5.0 之前的安装还没有 `secret.key`，不用拷。）
+
+| 备份是谁做的 | 做法 |
+| --- | --- |
+| v0.19.2 及更早，SQLite；v0.20.x 转换时自动留的那份拷贝（`database-migrations/<op>/backup/…/payload`）也算 | 里面就是一个家目录：解（拷）到空目录，拷来 `secret.key` 与 `runs/`，在那里启动一次 v0.20.1 |
+| v0.18.18～v0.19.2，PostgreSQL | v0.20.1 的转换器与两个空库，见下面的六步 |
+| v0.19.3，以及 2026-11-29 以前从 main 构建的 | 在空目录里用 v0.20.1 `restore <备份> --yes`（PostgreSQL 的，先在那里的 `config.json` 里指向一个空库），拷来 `secret.key` 与 `runs/`，再启动一次 v0.20.1 |
+
+SQLite 的那一种，写成命令是：
+
+```bash
+mkdir <空目录> && tar -xzf <备份> -C <空目录>
+cp <原来的目录>/secret.key <空目录>/
+cp -R <原来的目录>/runs <空目录>/
+export AGENT_WORKFLOW_HOME=<空目录>
+agent-workflow start   # v0.20.1：开始服务之后停掉
+agent-workflow start   # 本版本
+```
+
+原来的 `runs/` 已经没有了也走得通：正在等评审的任务由升级结束（§2d），别的照旧。
+
+**PostgreSQL 旧备份的六步。** 自动升级会自己结束接不下去的旧任务（§2d），这条路不会：备份里有一个，第 2 步就拒绝。所以做备份之前，先在旧版本的库上查一遍（只读，旧服务运行中也可以查）：
+
+```sh
+psql "<旧库的连接串>" -c "
+  SELECT t.id, t.status, t.name FROM agent_workflow.tasks t
+  WHERE t.status NOT IN ('done', 'failed', 'canceled')
+    AND EXISTS (SELECT 1 FROM agent_workflow.node_runs r
+                WHERE r.task_id = t.id AND r.envelope_nonce IS NULL);"
+```
+
+查出来的，在旧版本的界面里做完、取消或删除（已经中断的取消不了，只能继续跑完，或删除），然后才用旧版本做备份。没有查出来的不用动：在等评审、等回答的，恢复之后照样在等。
+
+再建两个空库，用两个环境变量指向它们：`AW_TARGET` 放升级之后的数据，`AW_SCRATCH` 在转换时放旧格式的数据（变量名可以自己取）。
+把 `AGENT_WORKFLOW_HOME` 指向空目录，下面全部用 v0.20.1：
+
+1. `agent-workflow db migration restore-backup <备份> --target postgresql --target-url-env AW_TARGET --scratch-url-env AW_SCRATCH --restore-config --content-root <原来的目录> --json`。
+   备份里没有 `runs/`，转换到 `--content-root` 那里去读，不改那里的东西；有任务在等评审的，少了它不行。
+   记下输出里的 `operationId` 与 `plan.approvalDigest`，看一遍计划里的 `blocks` 与 `restrictions`。`blocks` 不是空的，第 2 步会拒绝（`v3-plan-blocked`），怎么办见下面。
+2. `agent-workflow db migration run <operationId> --approve <approvalDigest> --json`
+3. `agent-workflow db migration verify <operationId> --json`
+4. `agent-workflow db migration complete <operationId> --json`。不做这一步，`start` 会停在 `Continue the manual operation: …`。
+5. 从原来的目录拷来 `secret.key` 与 `runs/`。
+6. `agent-workflow start`，开始服务之后停掉，再换成本版本启动。
+
+- **`AW_TARGET` 以后每次启动都要设着**，换成本版本之后也一样：程序按 `database-generation.json` 找库，那里记的是这个变量名。恢复出来的 `config.json` 里仍是旧安装用的名字，不用改。
+- 第二个库里是旧格式的数据，程序不会删它；验收之后可以自己删，删了之后 `db migration trace … --replay` 查不了这次转换。
+- **`blocks` 不是空的**，看它的代码：`v2-content-required-missing` 是没有读到还要用的内容，多半漏了 `--content-root`；写着 `Task … is still …` 的是上面说的旧任务，回旧版本处理掉，重新做一份备份。
+  再来一次之前，用 `agent-workflow db migration discard <operationId> --confirm` 丢掉这一次，把 `AW_SCRATCH` 换成一个新的空库（用过的会报 `postgresql-scratch-not-empty`），从第 1 步开始。
+- **没有人走通过的**：备份里有这样的旧任务，或者有任务在等评审而原来的 `runs/` 已经没有了，并且旧安装也不在了、重新做不了备份。所以要靠一份 PostgreSQL 旧备份的，趁旧安装还在，先照这六步恢复一遍。
+- 这六步 2026-12-28 与 12-30 用真的 v0.19.2 的备份与 v0.20.1 走过（macOS，PostgreSQL 17.12），旧密码登录得了，内容与原来一样，再换成本版本也一样。别的走法都不通：v0.19.2 自己不肯把这份备份恢复到空目录；
+  绕过去之后，v0.20.1 又不认恢复出来的库（`rfc349-target-fingerprint-mismatch` 或 `PostgreSQL target generation marker is missing`）。
+
+**带着工作树的备份**（SQLite，做的时候加了 `--include-worktrees`）：只有做它的那个版本能把工作树恢复出来。还需要它们的，先用那个版本恢复到一个空目录，再照 §2a 升级。
+
+### 2c. 安装丢了 `database-generation.json`
+
+单机安装用哪个库，只写在家目录的 `database-generation.json` 里。换机器时只拷了一部分文件，就会丢掉它。这时每个命令都说下面的一句，没有改动任何东西：
+
+- PostgreSQL：`This installation uses PostgreSQL, but …/database-generation.json, which names its database, is missing.`
+- SQLite：`This installation uses SQLite, but …/database-generation.json, which names its database file, is missing.`
+
+数据还在，只是没有东西写明它在哪里：
+
+- PostgreSQL：由 v0.20.x 转换过的，正在用的是 `<名字>_epoch2`，`config.json` 里写的仍是旧的那个库。
+- SQLite：在家目录的 `databases/<编号>/db.sqlite`。由 v0.20.x 转换过的，根目录里还有一个 `db.sqlite`，那是转换之前的旧库，之后写的内容不在里面，不要拿它再转换一次。
+
+做法：
+
+- 从原来的目录把 `database-generation.json` 与 `database-migrations/` 一起拷过来，再启动。家目录也要在原来的路径上，原因见 §2b。
+- 找不到的话，就在这个目录里恢复一份备份：`agent-workflow restore <备份> --yes`，再启动（旧格式的备份见 §2b）。
+  - PostgreSQL：先把 `config.json` 指向一个**空库**。**不要清空原来的库**：它可能就是正在用的那个。
+  - SQLite：不用改配置。原来的库文件留在原处，恢复出来的在 `databases/` 下另一个目录里。
+
+### 2d. v0.20.1 的自动升级
+
+从这里到 §2f 说的是 v0.20.0 与 v0.20.1 怎样把旧格式（epoch 1）转换成新格式；本版本自己不再转换。文中的“新版本”“候选”指的是它们。
 
 ```bash
 agent-workflow start
@@ -226,8 +317,8 @@ Decisions made by the upgrade: 37 unfinished task(s) ended; 5 content reference(
 
 完成回执的 `resolutions` 里有同样的清单（每类最多 1000 条）；`agent-workflow db migration status <op> --json` 的 `resolutions` 给出各类合计与按代码的计数。
 
-**不想让升级替你结束任务**：升级前在旧版本的界面里把仍未结束的任务完成或取消，再停服务、换二进制。哪些任务会被结束，
-可以在旧版本的库上先查（只读，旧服务运行中也可以查）：
+**不想让升级替你结束任务**：升级前在旧版本的界面里把仍未结束的任务做完或取消（已经中断的取消不了，只能继续跑完，或删除），再停服务、换二进制。哪些任务会被结束，
+可以在旧版本的库上先查（只读，旧服务运行中也可以查；PostgreSQL 上的写法见 §2b）：
 
 ```sh
 sqlite3 "file:$HOME/.agent-workflow/db.sqlite?mode=ro" "
@@ -247,7 +338,7 @@ sqlite3 "file:$HOME/.agent-workflow/db.sqlite?mode=ro" "
   磁盘已经完全写满、连旧库都打不开时，同样按空间不足报告并给出可用字节数；
 - **SQLite 旧库的结构不是任何已发布版本写出的样子**（多出或缺少表、列等对象）：列出具体对象；用旧版本恢复或移除它们；
 - **`config.json` 读不出来**（不是合法的 UTF-8 / JSON、顶层不是对象、路径项不是文本）：指出文件路径与解析器的原话；
-- **PostgreSQL 角色不能建库，也没有提供空库**：见 §2a。
+- **PostgreSQL 角色不能建库，也没有提供空库**：见 §2e。
 
 这些检查只在一次升级即将开始时做；已经升级完的安装、续做中的会话不再重复检查（配置文件仍须能加载）。
 
@@ -287,14 +378,14 @@ PostgreSQL 约 11 分钟；内存按 5 GB 预留（两轮实测的最大常驻�
 
 自动模式接受并记录 `restrictions`，每项以 WARN 输出；受限制的历史仍可查看，但相关重试／恢复
 可能不可用。人工流程里的 `blocks` 与可确认项在自动模式下按上表处置，不再需要人工处理；人工模式
-（§2b）不变，仍逐项阻塞并等待确认。
+（§2f）不变，仍逐项阻塞并等待确认。
 完成回执位于 `database-migrations/auto-upgrade/sessions/<operationId>/receipt.json`，记录源
 fingerprint、目标、RFC-349 收尾、保留库、限制、升级做出的处置（`resolutions`）、阶段耗时、备份位置
 与回退方法。`status` 显示 `mode: auto`；自动会话的 `completed` 表示已校验，操作的
 `db migration complete` 仍是验收后的独立保留登记步骤。daemon 启动即可产生首次业务写入，自动模式
 通常没有可供人操作的首写前窗口。
 
-### 2a. PostgreSQL 派生数据库、权限与历史桥接
+### 2e. PostgreSQL 派生数据库、权限与历史桥接（v0.20.1）
 
 同 provider 自动升级默认保留原连接环境变量，在同一 PG 服务器创建 `<源库名>_epoch2` 和
 `<源库名>_epoch2_scratch`。后续 run／retry 使用带分配序号的新名字，不复用退役目标；长名字
@@ -329,7 +420,7 @@ PG 活跃数据及保留归档重建为 SQLite@0223 离线副本，逐表比较�
 epoch 转换，最终仍写入 PG。原 PG 数据不原地修改；若不满足该 SQLite 合同的约束或摘要不等则
 阻塞并报告，不删除或修饰源行。保留 RFC-349 归档以供桥接验真。
 
-### 2b. 人工模式：计划、批准与离线切换
+### 2f. 人工模式：计划、批准与离线切换（v0.20.1）
 
 需要先审阅每个计划或演练首写前回退时，在 `config.json` 设置 `"autoEpochMigration": false`。
 在此模式下 `start` 遇到 epoch-1 安装拒绝并给出指引，下面的人工入口和批准语义保持有效。
@@ -410,6 +501,8 @@ agent-workflow db migration receipt <op> switch --json
 `receipt` 返回 `{path, json}`，其中 `json` 是回执原文；保存外层输出和内层原文。`receipt switch`
 在完成前返回 verification receipt，完成后返回 completion receipt。
 
+### 2g. 同一格式内的升级
+
 **同 epoch 后续升级**：`agent-workflow migration-report` 读取当前 pointer 所选库；`agent-workflow migrate` / daemon prepare
 在锁内应用原生 history，SQLite 按 `backupOnMigration` 先尝试 pre-migration 备份。它不重放
 `db/migrations` 的 epoch-1 链。先停止 daemon，保留备份，再换 binary、检查并启动。
@@ -418,6 +511,8 @@ PostgreSQL 没有自动的升级前拷贝，要留备份就在升级之前自己
 ---
 
 ## 3. 回滚
+
+§3a～§3c 说的是 v0.20.x 做的那次转换，重试与撤回用 v0.20.1 做：本版本不再转换，启动过之后也不能再撤回它（§2a）。
 
 ### 3a. 自动校验失败与 retry
 
@@ -459,7 +554,7 @@ rollback 会关闭目标写入权，再按 activation receipt 恢复原 pointer 
 
 切回 epoch-1 只能在停写后使用切换前备份和对应旧 build，并明确接受备份之后事实的处置；本
 发布没有反向转换器。不能把旧备份恢复称为无损 rollback。普通 epoch-2 restore 仍拒绝比 binary
-更新的合同；`--no-migrate` 不会允许 epoch-1 数据绕过 converter。
+更新的合同；v0.20.0 之前做的备份见 §2b，`--no-migrate` 与 `--skip-integrity-check` 都不能让本版本恢复它。
 
 实际返回旧版本时：停止候选及其 writer；另外保留升级后 home、目标库与回执；按切换前备份
 恢复**完整旧 home、旧 pointer（原来没有则不加入 v2 pointer）、内容文件与原 key/config**，
@@ -563,7 +658,7 @@ FROM agent_workflow_meta.schema_history ORDER BY version DESC LIMIT 1;
   `backupProtectedKeepCount` 份（默认 10，`0` = 不自动删除）；验证失败的包既不计入也不自动删（RFC-716）。
   它与 switch 的“保留全部操作证据”是两个范围，详见灾难恢复 §1.2。
 - **内容与 key**：仍被 live / history / backup 持有的内容不能提前释放；普通备份不包含
-  `secret.key`，必须另行保留原 key。旧备份 converter 的 key 选择见灾难恢复 §4。
+  `secret.key`，必须另行保留原 key。v0.20.1 转换旧备份时用哪个 key，见灾难恢复 §4。
 
 记录版本、完整 build SHA、合同摘要、generation、备份水位和保留位置；“备份完成”之后还要
 实际恢复并核对非空数据，不能只核对 tar 文件存在。

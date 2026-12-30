@@ -96,12 +96,7 @@ export interface SkillSnapshotReverifyReceipt {
  */
 export interface SkillCatalogBootParticipant {
   readonly [skillCatalogBootParticipantBrand]: 'skill-catalog-boot-participant'
-  recoverOperations(): Promise<{
-    readonly total: number
-    readonly rolledBack: number
-    readonly rolledForward: number
-    readonly quarantined: number
-  }>
+  recoverOperations(): Promise<{ readonly failed: number; readonly rolledForward: number }>
   activateAvailabilityGate(): void
   reconcileLiveFiles(): Promise<void>
   reverifySnapshots(): Promise<SkillSnapshotReverifyReceipt>

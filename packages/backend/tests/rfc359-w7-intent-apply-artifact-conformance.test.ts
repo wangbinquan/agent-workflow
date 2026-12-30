@@ -5,34 +5,22 @@ import {
 } from '@/modules/resource-catalog/composition/intentApply'
 import { legacyContentRef } from '@/platform/content/contentRef'
 import { contentRowColumns } from '@/platform/content/infrastructure/contentStore'
-// RFC-359 —— Intent apply **工件生命周期**：一台机制 + 一层旧词汇兼容面。
+// RFC-359 —— Intent apply **工件生命周期**：一台机制，两个 provider 共用。
 //
-// # 这份文件此前锁的是「不能合」，现在锁的是「合成了什么」
+// 两份生命周期（`sqliteIntentApplyArtifactLifecycle.ts` / `intentApplyArtifactLifecycle.ts`）合成一份时取的是**并集**：
+// `skills` / `skill_versions` 行 + 目录内容哈希重推、candidate→version 的 rename、staged 的 swap-in、托管根包含性检查、逐工件
+// 错误隔离。
 //
-// 原始结论是两份生命周期（`sqliteIntentApplyArtifactLifecycle.ts` 138 行 /
-// `intentApplyArtifactLifecycle.ts` 439 行）**不能合**，理由三条：工件词汇互不可解、
-// 前滚算法的事实源不同、能力缺口双向。第三条已经不成立了——合一没有取某一侧，而是取**并集**：
+// RFC-749：合一时留下的那层旧词汇兼容面（重放 `skill_operations` 账、替旧发布补发文件）已经删除。旧词汇的记录只会由转换器写进
+// 本格式的库，带着 `recovery` 字段；转换器接管技能时文件就是当时那一份，所以已提交的记录没有剩下的事要做。这里断言它们前滚时
+// 不碰任何技能文件；从收敛器一路跑到文件与行的，在 rfc749-old-skill-write-records。
 //
-//   · 现行机制取 PG 那套（`skills` / `skill_versions` 行 + 目录内容哈希重推，
-//     candidate→version 的 rename、staged 的 swap-in、托管根包含性检查、逐工件错误隔离）；
-//   · SQLite 独有的那条——重放 `skill_operations` 账（`phase` = db-committed / fs-published /
-//     done）与 `finishOperation` 收尾——**原样保留**，降级成只在读到旧词汇工件时才走的兼容面
-//     （`rollForwardLegacySkillArtifacts`）。
-//
-// 前两条**依然为真**，而且正是兼容面存在的理由：journal 行比进程活得久。一台跑着合一之前
-// 引擎的 daemon 在 apply 的提交后阶段崩了，库里留着一条 `committed` 的行，工件是旧词汇；
-// 升级之后收敛器仍然要把那条尾巴走完。原始结论里的这一句是这条路唯一走得通的方向：
-// 「PG 的解码器**单向**兼容 SQLite（RFC-349 逻辑复制是 SQLite→PG 的单向迁移），反向没有。」
-//
-// 于是本文件分三段：
+// 本文件分三段：
 //   A. 现行机制在两个 provider 上逐条同义（`describeEachProvider` 一份 body 跑两遍）；
-//   B. 旧词汇的兼容面——补偿与前滚各自认得出、走得完；
+//   B. 托管根之外的插件目录，与旧词汇的记录；
 //   C. 工件词汇的纯编解码判据（不碰库，两个 provider 上结论相同，只跑一遍）。
 //
 // RFC-747：前滚交回的不再是 true / false，而是没做完的各件的错误（空 = 做完了）；每小时的恢复据此写明没做成的原因。
-//
-// 端口层早有同结论的记载（`modules/intent/application/ports/skillArtifactCompensation.ts` 头注释：
-// 「端口按消费者的真实需要划，不按对称美感划」）——这份测试把它从注释变成可跑的判据。
 
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
@@ -47,10 +35,7 @@ import {
   createIntentApplyArtifactLifecycle,
   decodeIntentApplyRecoveryArtifacts,
 } from '@/modules/intent/infrastructure/intentApplyArtifactLifecycle'
-import type {
-  LegacyIntentSkillArtifactCompat,
-  SkillArtifactCompensation,
-} from '@/modules/intent/application/ports/skillArtifactCompensation'
+import type { SkillArtifactCompensation } from '@/modules/intent/application/ports/skillArtifactCompensation'
 import type { Logger } from '@/platform/logging/logger'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { legacyIntentJournal } from './helpers/legacyIntentJournal'
@@ -83,32 +68,8 @@ function recordingLog(): RecordingLog {
 const messagesOf = (errors: readonly unknown[]): readonly string[] =>
   errors.map((error) => (error as Error).message)
 
-/** 旧词汇恢复路径的技能原语替身：本用例不测 RC 自己的机制，只数它被怎么调。 */
-function legacySkillRecovery(operation?: {
-  readonly active: number
-  readonly phase: string
-}): LegacyIntentSkillArtifactCompat & { readonly calls: () => readonly string[] } {
-  const calls: string[] = []
-  return {
-    publishStagedSkillVersion() {
-      calls.push('publishStagedSkillVersion')
-    },
-    unmarkSkillBootVerified() {
-      calls.push('unmarkSkillBootVerified')
-    },
-    finishOperation() {
-      calls.push('finishOperation')
-    },
-    loadSkillOperationState() {
-      calls.push('loadSkillOperationState')
-      return operation
-    },
-    calls: () => calls,
-  }
-}
-
-/** PostgreSQL 恢复路径的技能原语替身。 */
-function postgresqlSkillArtifacts(): SkillArtifactCompensation & {
+/** 技能原语替身：本用例不测 RC 自己的机制，只数它被怎么调。 */
+function recordingSkillArtifacts(): SkillArtifactCompensation & {
   readonly calls: () => readonly string[]
 } {
   const calls: string[] = []
@@ -177,15 +138,13 @@ function pluginInstallArtifact(pluginId: string, dir: string) {
  * （生产装配见 `modules/intent/composition/apply.ts` 的 `composeIntentApplyArtifactLifecycle`；
  * 这里注替身只为数调用，机制本身由 RC 自己的用例覆盖。）
  */
-function lifecycleFor(harness: ProviderHarness, legacy?: LegacyIntentSkillArtifactCompat) {
+function lifecycleFor(harness: ProviderHarness, skillArtifacts = recordingSkillArtifacts()) {
   return createIntentApplyArtifactLifecycle({
     pluginCachedPaths: createPluginCachedPathReads(harness.db),
     skillContentLocations: createSkillContentLocationQuery(harness.db),
-    db: harness.db,
     appHome,
     pluginsDir,
-    skillArtifacts: postgresqlSkillArtifacts(),
-    ...(legacy === undefined ? {} : { legacySkillArtifacts: legacy }),
+    skillArtifacts,
   })
 }
 
@@ -276,10 +235,10 @@ describeEachProvider('RFC-359 W7 Intent apply 工件生命周期 · 共同子集
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
-// B. 实测分叉：同一份工件、同一个方法，两个引擎给出**不同的答案**
+// B. 托管根之外的插件目录，与转换器从旧发布带过来的技能记录
 // ─────────────────────────────────────────────────────────────────────────────
 
-describeEachProvider('RFC-359 Intent apply 工件生命周期 · 旧词汇兼容面', (harness) => {
+describeEachProvider('RFC-359 Intent apply 工件生命周期 · 托管根与旧词汇的记录', (harness) => {
   beforeEach(async () => {
     const { skills, skillVersions } = tablesOf(harness.db)
     await insertOne(harness.db, skills, {
@@ -321,44 +280,24 @@ describeEachProvider('RFC-359 Intent apply 工件生命周期 · 旧词汇兼容
     expect(existsSync(outside), '拒绝之后目录必须原样还在').toBe(true)
   })
 
-  // 合一之前这一条是「实测分叉③：SQLite 形状的 skill-version-stage —— PG 的前滚拒收，
-  // 要求人工按源 provider 恢复」。那个「拒收」在合一之后会变成**真实部署上的永久卡死**：
-  // 一台旧引擎留下的 committed 行，收敛器每小时看一次、每次都前滚不了。所以兼容面必须在。
-  test('旧词汇的 skill-version-stage —— 前滚走兼容面：整批先撤 boot 标记再逐条发布', async () => {
-    const recovery = legacySkillRecovery({ active: 1, phase: 'db-committed' })
-    const lifecycle = lifecycleFor(harness, recovery)
+  // The skill is at the recorded version: publishing it again could put an old version over the files that are there now.
+  test('a converted version write is settled without touching a skill file', async () => {
+    const skillArtifacts = recordingSkillArtifacts()
     const recorder = recordingLog()
-
-    await expect(lifecycle.rollForward(convertedVersion(), recorder.log)).resolves.toEqual([])
-    expect(recorder.warnings(), '走得完就不该记 retryable').toEqual([])
-    expect(recovery.calls()).toEqual([
-      'loadSkillOperationState',
-      'unmarkSkillBootVerified',
-      'publishStagedSkillVersion',
-    ])
+    await expect(
+      lifecycleFor(harness, skillArtifacts).rollForward(convertedVersion(), recorder.log),
+    ).resolves.toEqual([])
+    expect(recorder.warnings()).toEqual([])
+    expect(skillArtifacts.calls()).toEqual([])
   })
 
-  test('旧词汇的 skill-version-stage —— operation 账不可重放时交回错误并记 retryable', async () => {
-    const recovery = legacySkillRecovery({ active: 0, phase: 'fs-staged' })
-    const lifecycle = lifecycleFor(harness, recovery)
-    const recorder = recordingLog()
-
-    expect(messagesOf(await lifecycle.rollForward(convertedVersion(), recorder.log))).toEqual([
-      'intent-skill-publish-op-not-replayable:skill-1:fs-staged',
-    ])
-    expect(recorder.warnings()).toEqual(['intent-skill-publish-op-not-replayable'])
-    expect(recovery.calls()).toEqual(['loadSkillOperationState'])
-  })
-
-  test('旧词汇的 skill-stage —— 转换后前滚把 db-committed 的 operation 行收尾', async () => {
+  test('a converted creation is settled without touching a skill file', async () => {
     const { skills } = tablesOf(harness.db)
     await harness.db.update(skills).set({ contentVersion: 1 })
-    const recovery = legacySkillRecovery({ active: 1, phase: 'db-committed' })
-    const lifecycle = lifecycleFor(harness, recovery)
+    const skillArtifacts = recordingSkillArtifacts()
     const recorder = recordingLog()
-
     await expect(
-      lifecycle.rollForward(
+      lifecycleFor(harness, skillArtifacts).rollForward(
         decodeIntentApplyRecoveryArtifacts(
           reencodeIntentApplyArtifacts(
             JSON.stringify([
@@ -370,19 +309,7 @@ describeEachProvider('RFC-359 Intent apply 工件生命周期 · 旧词汇兼容
       ),
     ).resolves.toEqual([])
     expect(recorder.warnings()).toEqual([])
-    expect(recovery.calls()).toEqual(['loadSkillOperationState', 'finishOperation'])
-  })
-
-  // 兼容面没装配 = 旧行前滚不了。交回错误（留着重试）而**不是**判 failed——把一条还能救的
-  // 行终态化成失败，等于把半成品永久留在盘上。
-  test('兼容面未装配时旧词汇工件交回错误并记 retryable，绝不终态化', async () => {
-    const lifecycle = lifecycleFor(harness)
-    const recorder = recordingLog()
-
-    expect(messagesOf(await lifecycle.rollForward(convertedVersion(), recorder.log))).toEqual([
-      'skill operation recovery is not composed',
-    ])
-    expect(recorder.warnings()).toEqual(['intent-apply-artifact-roll-forward-retryable'])
+    expect(skillArtifacts.calls()).toEqual([])
   })
 })
 
@@ -469,7 +396,7 @@ test('工件词汇 ④：**裸数组**里的 skill-version-stage 是 pre-v1 残�
   // 顶层缺 operationId / stagingDirectory ⇒ decodePostgresqlArtifact 回 null ⇒
   // 交给 decodeIntentJournalArtifacts 的**裸数组**分支 ⇒ 该分支明确拒收 skill-version-stage
   // （pre-v1 只存了三个字段，不足以发布一个已提交的版本）。带 v1 信封的那条路走得通，
-  // 见上面「旧词汇的 skill-version-stage —— 前滚走兼容面」。
+  // 见上面 convertedVersion()。
   expect(() =>
     reencodeIntentApplyArtifacts(JSON.stringify([legacySkillVersionStageArtifact()])),
   ).toThrow(/legacy skill-version-stage artifact is incomplete/)

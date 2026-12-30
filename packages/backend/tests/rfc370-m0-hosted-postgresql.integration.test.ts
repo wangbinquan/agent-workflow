@@ -14,7 +14,8 @@
 // its generation, copies the initial rows once and is idempotent on retry; the
 // serving instance verifies the schema and its generation, then writes through
 // the fence; another service's Job or instance on the same database is refused;
-// an instance never starts on a database the Job has not installed.
+// an instance never starts on a database the Job has not installed. (RFC-749: it
+// names the Job. It named `db migration plan`, which no hosted release answers.)
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
 import { PostgresqlDatabaseConfigSchema } from '@agent-workflow/shared'
@@ -73,7 +74,9 @@ if (providers.includes('postgresql')) {
 
   test('a serving instance never starts on a database the migration Job has not installed', async () => {
     await emptyDatabase()
-    await expect(serve(PROJECT)).rejects.toThrow('epoch-1 or uninstalled database')
+    await expect(serve(PROJECT)).rejects.toThrow(
+      'No release has been installed in this database yet. Run its database job (agent-workflow migrate) before the service starts.',
+    )
   }, 120_000)
 
   // RFC-370 v3 acceptance: hosted backups failed on the real M0 → v3 database with

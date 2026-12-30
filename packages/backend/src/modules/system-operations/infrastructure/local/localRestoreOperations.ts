@@ -27,13 +27,17 @@ import type {
   RestoreNormalizationParticipant,
 } from '../../application/ports/restoreOperations'
 import type { BackupArchiveMembers } from '../../application/ports/backupArchiveMembers'
+import { readInstallationRefusal, type AskedInstallation } from '../epochSwitch/bootAdmission'
 import { settleEpochSwitchBeforePointerReplacement } from '../epochSwitch/pointerReplacement'
-import { autoUpgradeTestCheckpoint, autoUpgradeTestFailure } from './autoUpgradeTestHooks'
+import { autoUpgradeTestFailure } from './autoUpgradeTestFailure'
+import { autoUpgradeTestCheckpoint } from './autoUpgradeTestHooks'
 import {
   createFileRestoreOperationJournal,
+  legacyRestorePending,
   restoreArtifactFacts,
 } from './fileRestoreOperationJournal'
 import { createFilePhysicalOperationsView } from './filePhysicalOperationsView'
+import { admitUnpackedBackup } from './olderBackup'
 import { readRestoreBinding } from './restoreBinding'
 import { createSqliteRestoreGeneration } from './sqliteRestoreGeneration'
 import { createLocalBackupOperations } from './localBackupOperations'
@@ -41,8 +45,16 @@ import {
   createRestoreArtifactVerifier,
   type RestoreArtifactVerifier,
 } from './restoreArtifactVerification'
+import {
+  installationBelowFloor,
+  sourceVersionUnsupported,
+  upgradeFloorOf,
+} from '../../domain/epochSwitch/upgradeFloor'
 import { restoreOperationIdentity, type RestoreProvider } from '../../domain/restoreOperation'
-import { createPostgresqlRestoreGeneration } from '../postgresqlRestoreGeneration'
+import {
+  createPostgresqlRestoreGeneration,
+  restoreTargetNotEmpty,
+} from '../postgresqlRestoreGeneration'
 import { inspectPortableDatabaseBackup } from '../portableDatabaseRestore'
 import {
   preflightPostgresqlTarget,
@@ -92,12 +104,32 @@ export function withRestoreArtifactVerifier(
   return { ...input, artifactVerifier: input.artifactVerifier ?? createRestoreArtifactVerifier() }
 }
 
-function pointerProvider(appHome: string): DatabaseProvider | null {
+/** Null without a pointer. */
+function pointerVersion(appHome: string): number | null {
   const path = join(appHome, 'database-generation.json')
   if (!existsSync(path)) return null
-  const version = (JSON.parse(readFileSync(path, 'utf8')) as { payload?: { version?: number } })
-    .payload?.version
-  return version === 2 ? readGenerationPointerV2(path).payload.provider : null
+  return (
+    (JSON.parse(readFileSync(path, 'utf8')) as { payload?: { version?: number } }).payload
+      ?.version ?? 1
+  )
+}
+
+function pointerProvider(appHome: string): DatabaseProvider | null {
+  return pointerVersion(appHome) === 2
+    ? readGenerationPointerV2(join(appHome, 'database-generation.json')).payload.provider
+    : null
+}
+
+/**
+ * RFC-749: a restore replaces the database the pointer names, and a pointer of the previous format names none it could
+ * replace. Asked before the provider is resolved: that reads the pointer as one of this format.
+ */
+export function admitRestoreTarget(appHome: string, schemaHistory: SchemaHistoryRuntime): void {
+  const floor = upgradeFloorOf(schemaHistory)
+  if (floor && pointerVersion(appHome) === 1)
+    throw sourceVersionUnsupported(
+      installationBelowFloor(floor, { restorePending: legacyRestorePending(appHome) }),
+    )
 }
 
 /** The PostgreSQL target: the pointer's profile when a pointer exists (it is authoritative), else the configuration. */
@@ -251,6 +283,7 @@ const RESTORE_PLANNERS = {
         migrationsFolder: '',
         skipIntegrityCheck: options.skipIntegrityCheck,
         schemaHistory: input.schemaHistory,
+        admitArchive: (extracted) => admitUnpackedBackup(extracted, input),
       })
       return {
         backupKind: plan.manifest?.kind ?? null,
@@ -269,9 +302,11 @@ const RESTORE_PLANNERS = {
         restoreOperationId: `dbm_restore_inspect_${crypto.randomUUID().replaceAll('-', '')}`,
         contract: input.contract,
         schemaHistory: input.schemaHistory,
+        admitArchive: (extracted) => admitUnpackedBackup(extracted, input),
       })
+      const target = postgresqlTargetConfig(input.appHome, input.databaseConfig)
       const runtime = createPostgresqlDatabaseRuntime({
-        config: { ...postgresqlTargetConfig(input.appHome, input.databaseConfig), poolMax: 1 },
+        config: { ...target, poolMax: 1 },
         generationId: 'dbg_restore_plan',
         env: input.env,
       })
@@ -291,12 +326,7 @@ const RESTORE_PLANNERS = {
           error instanceof PostgresqlPreflightError &&
           error.code === 'postgresql-target-not-empty'
         )
-          throw new DomainError(
-            'postgresql-restore-target-not-empty',
-            'PostgreSQL restore requires the configured database profile to point at an empty target or the same resumable restore operation; stop writes, switch the profile to an empty target, and retry',
-            'conflict',
-            undefined,
-          )
+          throw await restoreTargetNotEmpty({ ...input, database: target })
         throw error
       } finally {
         await runtime.close()
@@ -384,5 +414,30 @@ export function createLocalRestoreOperationCommands(
     // holds it, so the CLI never removes an operation's files from under its driver (implementation gate S3). A running
     // daemon cancels in process through `DELETE /api/restore/pending`.
     cancel: () => stopped(() => resolve().cancel()),
+  })
+}
+
+/**
+ * RFC-749: a restore that a release of the previous format staged is no operation here. Where that installation is too old,
+ * `status` and `cancel` say what every other command says to it, which begins with that restore.
+ */
+export function withOlderRestoreNamed(
+  commands: LocalRestoreOperationCommands,
+  installation: AskedInstallation,
+): LocalRestoreOperationCommands {
+  const orOlder = async <Result extends { readonly operation: unknown }>(
+    asked: Promise<Result>,
+  ): Promise<Result> => {
+    const result = await asked
+    if (result.operation === null && legacyRestorePending(installation.appHome)) {
+      const refusal = await readInstallationRefusal({ ...installation, endsUpgrades: true })
+      if (refusal !== null) throw sourceVersionUnsupported(refusal)
+    }
+    return result
+  }
+  return Object.freeze({
+    ...commands,
+    status: () => orOlder(commands.status()),
+    cancel: () => orOlder(commands.cancel()),
   })
 }

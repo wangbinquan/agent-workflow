@@ -1,4 +1,5 @@
-// RFC-398 §7.6: real start/auto children, durable barriers and real process death.
+// RFC-398 §7.6: real start/auto children, durable barriers and real process death. RFC-749: a release refuses such a home;
+// these children convert it, because the fixture takes their floor away.
 import { Database, type SQLQueryBindings } from 'bun:sqlite'
 import { randomUUID } from 'node:crypto'
 import {
@@ -21,6 +22,7 @@ import { isProcessAlive } from '@/platform/execution/local/process'
 import { frozenValues } from './rfc395V2/frozenValues'
 import { materializeFrozenEpoch1Sqlite } from './rfc398FrozenSqliteFixture'
 import { resolveBackendCliCommand } from './releaseUpgrade/cliCommand'
+import { takeUpgradeFloorAway } from './upgradeFloor'
 
 /** A reader may already have opened the old file when the next checkpoint is published. */
 export function publishAutoUpgradeBarriers(hooks: string, points: readonly string[]): void {
@@ -122,6 +124,7 @@ export async function autoUpgradeFixture(
   const home = options.home ?? mkdtempSync(join(tmpdir(), 'aw-rfc398-auto-'))
   const hooks = join(home, 'test-hooks')
   mkdirSync(hooks, { recursive: true })
+  takeUpgradeFloorAway(hooks)
   if (!options.home) {
     await materializeFrozenEpoch1Sqlite(join(home, 'db.sqlite'))
     const db = new Database(join(home, 'db.sqlite'))

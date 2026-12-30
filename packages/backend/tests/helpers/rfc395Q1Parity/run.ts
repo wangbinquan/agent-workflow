@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -12,6 +12,7 @@ import {
   type Q1CaptureWindow,
 } from './compare'
 import { q1ResponseDifferences } from './differences'
+import { takeUpgradeFloorAway } from '../upgradeFloor'
 
 interface Options {
   readonly repository: string
@@ -26,9 +27,15 @@ async function binaryDigest(path: string) {
     .update(await readFile(path))
     .digest('hex')
 }
+const testHooks = (home: string) => join(home, 'test-hooks')
+/** RFC-749: a release converts nothing by itself any more, and the converter is what this harness measures. */
 async function command(binary: string, args: string[], home: string): Promise<unknown> {
   const child = Bun.spawn([binary, ...args], {
-    env: { ...process.env, AGENT_WORKFLOW_HOME: home },
+    env: {
+      ...process.env,
+      AGENT_WORKFLOW_HOME: home,
+      AGENT_WORKFLOW_TEST_EPOCH_UPGRADE: testHooks(home),
+    },
     stdout: 'pipe',
     stderr: 'pipe',
   })
@@ -191,6 +198,8 @@ export async function runQ1BinaryParity(options: Options): Promise<string> {
   const sourceErrors = [...source.values()].flatMap((value) => value.errors)
   if (sourceErrors.length)
     throw new Error(`q1-source-capture-invalid:${JSON.stringify(sourceErrors)}`)
+  await mkdir(testHooks(home))
+  takeUpgradeFloorAway(testHooks(home))
   const planArgs = ['db', 'migration', 'plan', '--target', options.target, '--json']
   if (options.target === 'postgresql') {
     if (!options.targetUrlEnv || !process.env[options.targetUrlEnv])

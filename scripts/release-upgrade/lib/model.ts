@@ -1,4 +1,6 @@
 /** RFC-398: committed, tag-independent contracts shared by L1 and L2 tooling. */
+import { UPGRADE_FLOOR } from '../../../packages/backend/src/modules/system-operations/domain/epochSwitch/upgradeFloor'
+
 export const PLATFORMS = [
   'linux-x86_64',
   'linux-arm64',
@@ -31,13 +33,12 @@ export interface ReleasedSql {
   recognizedAlias: boolean
 }
 export interface BinarySource {
-  kind: 'release-asset' | 'retained-asset'
+  kind: 'release-asset'
   release: string
   asset: string
   sha256: string
   digestSource: 'github-metadata' | 'download'
-  evidenceLevel: 1 | 2
-  provenance?: { runId: number; commit: string; reportedVersion: string }
+  evidenceLevel: 1
 }
 export interface ReleaseCapabilities {
   auth: 'token' | 'session' | 'bootstrap'
@@ -189,24 +190,39 @@ export function l1Builds(releases: readonly ReleaseEntry[]): BuildMapping[] {
   return [...builds.values()]
 }
 
-export const DEFAULT_NIGHTLY_SHARD_COUNT = 16
+/** A home of such a release is refused; it gets here through `UPGRADE_FLOOR.through`. */
+export const belowFloor = (release: Pick<ReleaseEntry, 'tag'>): boolean =>
+  compareTags(release.tag, UPGRADE_FLOOR.release) < 0
 
-function nightlyReleaseWeight(release: ReleaseEntry): number {
-  if (release.l2.unsupported) return 1
-  if (release.epoch1?.postgresql) return 35
-  if (release.epoch2) return 25
-  return 10
-}
+const newestFirst = (a: ReleaseEntry, b: ReleaseEntry): number => compareTags(b.tag, a.tag)
 
-function releaseNeedsPostgresql(release: ReleaseEntry): boolean {
-  return !release.l2.unsupported && Boolean(release.epoch1?.postgresql || release.epoch2)
-}
+/** The newest release with the previous database format. */
+const newestOldFormat = (releases: readonly ReleaseEntry[]): ReleaseEntry | undefined =>
+  releases.filter((release) => release.epoch1 !== null).sort(newestFirst)[0]
 
 /**
- * RFC-700 T1d: Deterministically pack Linux-binary releases into `targetShards` balanced
- * multi-tag nightly shards using 2-stage PG-first LPT over `0..targetShards-1`.
- * Stage 1 distributes PG-capable supported releases evenly across shards (at most ceil(pg/target)
- * per shard); Stage 2 fills SQLite-only and unsupported releases into the least loaded shards.
+ * The registered releases that are still tried. Every one from the floor on has to come up; of the
+ * older ones the newest of each database format shows the refusal and the way the refusal names.
+ */
+export function releasesToRun(releases: readonly ReleaseEntry[]): ReleaseEntry[] {
+  const older = releases.filter(belowFloor).sort(newestFirst)
+  const refused = [newestOldFormat(older), older.find((release) => release.epoch2 !== null)]
+  return releases.filter((release) => !belowFloor(release) || refused.includes(release))
+}
+
+/** The builds of those releases, for the tests that rebuild a home without the old program. */
+export function buildsToRun(
+  registry: Pick<ReleaseRegistry, 'releases' | 'l1Builds'>,
+): BuildMapping[] {
+  const tags = new Set(releasesToRun(registry.releases).map((release) => release.tag))
+  return registry.l1Builds.filter((build) => build.tags.some((tag) => tags.has(tag)))
+}
+
+export const DEFAULT_NIGHTLY_SHARD_COUNT = 2
+
+/**
+ * Deals the releases that run and have a Linux binary to the Linux jobs of the nightly, newest
+ * first, so that no job gets two more than another.
  */
 export function assignNightlyShards(
   releases: readonly ReleaseEntry[],
@@ -218,65 +234,36 @@ export function assignNightlyShards(
   if (!Number.isInteger(targetShards) || targetShards < 1) {
     throw new Error(`Invalid targetShards: ${String(targetShards)}`)
   }
-  const linuxReleases = releases.filter((release) => release.binaries['linux-x86_64'] !== undefined)
-  const shardByTag = new Map<string, string>()
-  if (linuxReleases.length === 0) return { shardByTag, nightlyShards: [] }
-
-  const shardCount = Math.min(targetShards, linuxReleases.length)
-  const width = Math.max(2, String(shardCount).length)
-  const shards = Array.from({ length: shardCount }, (_, idx) => ({
-    id: `linux-${String(idx + 1).padStart(width, '0')}`,
-    tags: [] as string[],
-    pgLoad: 0,
-    totalLoad: 0,
+  const tags = releasesToRun(releases)
+    .filter((release) => release.binaries['linux-x86_64'] !== undefined)
+    .sort(newestFirst)
+    .map((release) => release.tag)
+  const shardCount = Math.min(targetShards, tags.length)
+  const nightlyShards = Array.from({ length: shardCount }, (_, shard) => ({
+    id: `linux-${String(shard + 1).padStart(2, '0')}`,
+    tags: tags.filter((_tag, index) => index % shardCount === shard).sort(compareTags),
   }))
-
-  const byWeightDesc = (a: ReleaseEntry, b: ReleaseEntry) =>
-    nightlyReleaseWeight(b) - nightlyReleaseWeight(a) || compareTags(b.tag, a.tag)
-  const pgReleases = linuxReleases.filter(releaseNeedsPostgresql).sort(byWeightDesc)
-  const nonPgReleases = linuxReleases
-    .filter((release) => !releaseNeedsPostgresql(release))
-    .sort(byWeightDesc)
-
-  for (const release of pgReleases) {
-    let best = 0
-    for (let idx = 1; idx < shards.length; idx++) {
-      const cand = shards[idx]!
-      const cur = shards[best]!
-      if (
-        cand.pgLoad < cur.pgLoad ||
-        (cand.pgLoad === cur.pgLoad && cand.totalLoad < cur.totalLoad)
-      ) {
-        best = idx
-      }
-    }
-    const weight = nightlyReleaseWeight(release)
-    shards[best]!.tags.push(release.tag)
-    shards[best]!.pgLoad += weight
-    shards[best]!.totalLoad += weight
-    shardByTag.set(release.tag, shards[best]!.id)
-  }
-
-  for (const release of nonPgReleases) {
-    let best = 0
-    for (let idx = 1; idx < shards.length; idx++) {
-      const cand = shards[idx]!
-      const cur = shards[best]!
-      if (cand.totalLoad < cur.totalLoad) best = idx
-    }
-    const weight = nightlyReleaseWeight(release)
-    shards[best]!.tags.push(release.tag)
-    shards[best]!.totalLoad += weight
-    shardByTag.set(release.tag, shards[best]!.id)
-  }
-
-  const nightlyShards = shards
-    .filter((shard) => shard.tags.length > 0)
-    .map((shard) => ({
-      id: shard.id,
-      tags: [...shard.tags].sort(compareTags),
-    }))
+  const shardByTag = new Map(
+    nightlyShards.flatMap((shard) => shard.tags.map((tag) => [tag, shard.id] as const)),
+  )
   return { shardByTag, nightlyShards }
+}
+
+/**
+ * Writes into every entry where it runs. The release gate takes the oldest and the newest release
+ * that must come up, and the newest one with the previous database format, which is refused.
+ */
+export function planRuns(releases: ReleaseEntry[]): ReleaseRegistry['nightlyShards'] {
+  const running = releases.filter((release) => !belowFloor(release)).sort(newestFirst)
+  const gate = [running[0], running.at(-1), newestOldFormat(releases)]
+  const { shardByTag, nightlyShards } = assignNightlyShards(releases)
+  for (const release of releases) {
+    const shard = shardByTag.get(release.tag) ?? null
+    release.l2.gate = gate.includes(release)
+    release.l2.nightly = shard !== null
+    release.l2.shard = shard
+  }
+  return nightlyShards
 }
 
 export function nativePlatform(): Platform {

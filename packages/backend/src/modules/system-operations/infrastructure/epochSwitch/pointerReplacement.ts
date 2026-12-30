@@ -2,8 +2,9 @@ import { postgresqlHistorySession } from '@/platform/persistence/postgresql/hist
 import { PostgresqlDatabaseConfigSchema } from '@agent-workflow/shared'
 // Runtime completion of an already activated switch; no converter or source reader is loaded.
 import { Database } from 'bun:sqlite'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import type { GenerationPointerV2 } from '@/platform/persistence/generationPointerDocument'
 import { readGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
 import { pointerConfiguration } from '@/platform/persistence/databaseProviderRuntime'
 import { createPostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
@@ -11,6 +12,7 @@ import {
   admitHistory,
   admitSqliteHistorySync,
 } from '@/platform/persistence/schema/history/admission'
+import { installedSchemaVersion } from '@/platform/persistence/schema/history/apply'
 import {
   runtimeHistoryAdmission,
   type SchemaHistoryRuntime,
@@ -30,9 +32,53 @@ import {
   HealthReportSchema,
   type SwitchReceipt,
 } from '../../domain/epochSwitch/switchReceipt'
+import { endsRollback, switchInTheWay } from '../../domain/epochSwitch/switchStanding'
 import { phaseIndex, reviseEpochSwitch } from '../../domain/epochSwitch/transitions'
+import {
+  rollbackLeftUnfinished,
+  sourceVersionUnsupported,
+  upgradeFloorOf,
+  upgradeLeftUnfinished,
+} from '../../domain/epochSwitch/upgradeFloor'
 import { createFileEpochSwitchJournal } from './fileJournal'
+import { readSelectedPointer } from './selectedPointer'
 import { createEpochSourceRetention } from './sourceRetention'
+
+/** The database in use; its schema history is only admitted when somebody asks for it. */
+function openSelectedDatabase(
+  input: Parameters<typeof settleEpochSwitchBeforePointerReplacement>[0],
+  pointer: GenerationPointerV2,
+): {
+  readonly connection: HistoryConnection
+  admit(): Promise<void>
+  close(): void | Promise<void>
+} {
+  const admission = runtimeHistoryAdmission(input.schemaHistory)
+  if (pointer.payload.database.kind === 'sqlite-file') {
+    const database = new Database(resolve(input.appHome, pointer.payload.database.relativePath))
+    return {
+      connection: sqliteHistoryConnection(database),
+      admit: async () => {
+        admitSqliteHistorySync(database, admission)
+      },
+      close: () => database.close(),
+    }
+  }
+  const runtime = createPostgresqlDatabaseRuntime({
+    config: PostgresqlDatabaseConfigSchema.parse(
+      pointerConfiguration({ provider: 'sqlite' }, pointer),
+    ),
+    generationId: pointer.payload.generationId,
+    env: input.env,
+  })
+  return {
+    connection: postgresqlHistoryConnection(runtime.providerPool()),
+    admit: async () => {
+      await admitHistory(postgresqlHistorySession(runtime.providerPool()), admission)
+    },
+    close: () => runtime.close(),
+  }
+}
 
 export async function settleEpochSwitchBeforePointerReplacement(input: {
   appHome: string
@@ -41,17 +87,12 @@ export async function settleEpochSwitchBeforePointerReplacement(input: {
   schemaHistory: SchemaHistoryRuntime
 }): Promise<void> {
   const pointerPath = join(input.appHome, 'database-generation.json')
-  if (!existsSync(pointerPath)) return
-  if (
-    (JSON.parse(readFileSync(pointerPath, 'utf8')) as { payload?: { version?: number } }).payload
-      ?.version !== 2
-  )
-    return
-  const pointer = readGenerationPointerV2(pointerPath)
+  const selected = readSelectedPointer(input.appHome)
+  if (selected?.payload.version !== 2) return
+  const pointer = selected as GenerationPointerV2
+  const floor = upgradeFloorOf(input.schemaHistory)
   const store = createFileEpochSwitchJournal({ root: join(input.appHome, 'database-migrations') })
-  const open = (await store.list()).filter(
-    (j) => !['completed', 'rolled-back', 'abandoned'].includes(j.payload.status),
-  )
+  const open = (await store.list()).filter((j) => switchInTheWay(j.payload, pointer))
   if (!open.length) return
   const pending = []
   for (const journal of open) {
@@ -63,15 +104,19 @@ export async function settleEpochSwitchBeforePointerReplacement(input: {
     )
       pending.push(p)
   }
-  if (pending.length)
+  if (pending.length) {
+    // A release with a floor converts nothing: it cannot go on with any of them.
+    const next = (operationId: string) =>
+      floor === null ? `continue with db migration plan ${operationId} or discard` : 'discard'
     throw new Error(
       `v3-another-operation-active: ${pending
         .map(
           (p) =>
-            `${p.operationId} (${p.status}, ${p.phase}); continue with db migration plan ${p.operationId} or discard with db migration discard ${p.operationId} --confirm`,
+            `${p.operationId} (${p.status}, ${p.phase}); ${next(p.operationId)} with db migration discard ${p.operationId} --confirm`,
         )
         .join('; ')}`,
     )
+  }
   if (
     open.length !== 1 ||
     open[0]!.payload.operationId !== pointer.payload.operationId ||
@@ -92,38 +137,39 @@ export async function settleEpochSwitchBeforePointerReplacement(input: {
       throw new Error('epoch-switch-pointer-unreconciled')
     if (readGenerationPointerV2(pointerPath).digest !== pointer.digest)
       throw new Error('epoch-switch-pointer-changed')
-    let connection: HistoryConnection
-    if (pointer.payload.database.kind === 'sqlite-file') {
-      const db = new Database(resolve(input.appHome, pointer.payload.database.relativePath))
-      close = () => db.close()
-      admitSqliteHistorySync(db, runtimeHistoryAdmission(input.schemaHistory))
-      connection = sqliteHistoryConnection(db)
-    } else {
-      const config = PostgresqlDatabaseConfigSchema.parse(
-        pointerConfiguration({ provider: 'sqlite' }, pointer),
-      )
-      const runtime = createPostgresqlDatabaseRuntime({
-        config,
-        generationId: pointer.payload.generationId,
-        env: input.env,
-      })
-      close = () => runtime.close()
-      await admitHistory(
-        postgresqlHistorySession(runtime.providerPool()),
-        runtimeHistoryAdmission(input.schemaHistory),
-      )
-      connection = postgresqlHistoryConnection(runtime.providerPool())
+    const database = openSelectedDatabase(input, pointer)
+    const { connection } = database
+    close = database.close
+    const verifiedBytes = await store.readArtifact(operationId, 'switch-receipt.json')
+    const version = floor === null ? null : await installedSchemaVersion(connection)
+    if (floor !== null && version !== null) {
+      const undoing = (await store.readArtifact(operationId, 'rollback-retired.json')) !== null
+      if (undoing && endsRollback(pointer, version, floor.schemaVersion))
+        throw sourceVersionUnsupported(rollbackLeftUnfinished(operationId))
+      // Another release made this switch, and never checked it or began to undo it. As long as it can open the database, that is
+      // still its to end.
+      if ((undoing || verifiedBytes === null) && version <= floor.schemaVersion)
+        throw sourceVersionUnsupported(upgradeLeftUnfinished(floor, operationId))
     }
-    const marker = await connection.execute(
-      `SELECT w.first_live_write_at FROM ${metaTableName(connection.provider, 'generations')} g JOIN ${metaTableName(connection.provider, 'first_write')} w ON w.generation_id = g.generation_id WHERE g.generation_id = ${parameters(connection, 1)} AND g.state = 'active'`,
-      [pointer.payload.generationId],
-    )
-    if (marker.length !== 1) throw new Error('epoch-switch-active-generation-missing')
-    if (marker[0]!.first_live_write_at === null)
+    const unchecked = floor !== null && verifiedBytes === null
+    // On a server a restore asks for an empty database under the name the pointer has: the one of this switch is gone by then.
+    const emptied = unchecked && version === null
+    const firstWrite = async (): Promise<number | null> => {
+      await database.admit()
+      const marker = await connection.execute(
+        `SELECT w.first_live_write_at FROM ${metaTableName(connection.provider, 'generations')} g JOIN ${metaTableName(connection.provider, 'first_write')} w ON w.generation_id = g.generation_id WHERE g.generation_id = ${parameters(connection, 1)} AND g.state = 'active'`,
+        [pointer.payload.generationId],
+      )
+      if (marker.length !== 1) throw new Error('epoch-switch-active-generation-missing')
+      const written = marker[0]!.first_live_write_at
+      return written === null ? null : Number(written)
+    }
+    const firstLiveWriteAt = emptied ? null : await firstWrite()
+    // Nobody can complete a switch whose check cannot pass any more (`switchStanding`): replacing its database ends it.
+    if (firstLiveWriteAt === null && !unchecked)
       throw new Error(
         `epoch-switch-rollback-window-open: complete or roll back db migration ${operationId} before restore or provider move`,
       )
-    const firstLiveWriteAt = Number(marker[0]!.first_live_write_at)
     const save = async (patch: Parameters<typeof reviseEpochSwitch>[1]) => {
       journal = await store.compareAndSwap(
         { operationId, revision: journal.payload.revision, digest: journal.digest },
@@ -131,6 +177,7 @@ export async function settleEpochSwitchBeforePointerReplacement(input: {
       )
     }
     const record = async (receipt: SwitchReceipt) => {
+      if (emptied) return
       const values = [
         receipt.payload.generationId,
         receipt.payload.kind,
@@ -158,7 +205,6 @@ export async function settleEpochSwitchBeforePointerReplacement(input: {
     }
     const write = (name: string, value: unknown) =>
       store.writeOnce(operationId, name, Buffer.from(JSON.stringify(value)))
-    const verifiedBytes = await store.readArtifact(operationId, 'switch-receipt.json')
     // Catalog admission closes no acceptance requirement. Preserve the last
     // actual probe report, including a failure, without inventing a verify pass.
     const acceptanceRef = [...(p.artifacts ?? [])]
@@ -177,8 +223,10 @@ export async function settleEpochSwitchBeforePointerReplacement(input: {
     const admissionOnly = {
       version: 1 as const,
       checkedAt: Date.now(),
-      catalogAdmitted: true,
-      probes: [{ id: 'runtime-admission-only', passed: true, detail: { acceptance: 'not-run' } }],
+      catalogAdmitted: !emptied,
+      probes: [
+        { id: 'runtime-admission-only', passed: !emptied, detail: { acceptance: 'not-run' } },
+      ],
       passed: false,
     }
     const health = acceptanceBytes
@@ -224,13 +272,15 @@ export async function settleEpochSwitchBeforePointerReplacement(input: {
       operationId,
       generationId: pointer.payload.generationId,
       completionReceiptDigest: completed.digest,
-      reason: 'first-write-closed-rollback-window',
+      reason: firstLiveWriteAt === null ? 'never-checked' : 'first-write-closed-rollback-window',
       verification:
         verified || (acceptanceBytes && health.passed)
           ? 'acceptance-passed'
           : acceptanceBytes
             ? 'acceptance-failed'
-            : 'admission-only',
+            : emptied
+              ? 'none'
+              : 'admission-only',
     })
     await save({
       phase: 'completed',

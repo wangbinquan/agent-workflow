@@ -13,6 +13,9 @@
 //
 // RFC-746: the backup also holds a memory. Its table has grown the reference to the compared memory since the root version;
 // a restored memory must be there, whole, with that column empty.
+//
+// RFC-749: a home without the file that names its PostgreSQL database may be the one that uses the configured database. A
+// staging there that finds the target in use is told to copy that file back, no longer only to look for an empty target.
 import { persistenceHead, persistenceHistory } from '@/bootstrap/persistenceHead'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { EPOCH2_META_TABLES } from '@/modules/system-operations/composition/schema'
@@ -33,8 +36,10 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { databasePointerLost } from '@/modules/system-operations/domain/epochSwitch/upgradeFloor'
 import { inspectPortableDatabaseBackup } from '@/modules/system-operations/infrastructure/portableDatabaseRestore'
 import { restoreOperationsForTest } from './helpers/restoreOperations'
+import { withoutFloor } from './helpers/upgradeFloor'
 import {
   readGenerationPointerV2,
   writeGenerationPointerV2,
@@ -88,6 +93,9 @@ const restoreOperation = 'dbm_t19h_restore_current'
 const restoreGeneration = 'dbg_t19h_restore_current'
 const opaqueInputs = ' { "old" : true, "empty": null } '
 let history: PostgresqlMigrationHistory
+// RFC-749: the doors of a restore refuse a backup from before the floor. What comes behind them is tested here with a backup
+// of the very first version, so it goes through doors that take every one.
+const everyVersion = withoutFloor(persistenceSchemaBinding.history)
 
 beforeAll(async () => {
   history = await loadPostgresqlMigrationHistory({
@@ -340,6 +348,7 @@ describe('RFC-359 T19h epoch-2 logical backup restore protocol', () => {
       appHome: fixture.appHome,
       restoreOperationId: restoreOperation,
       contract: history.head.contract,
+      admitArchive: async () => {},
     })
     expect(inspection.envelope.payload.schemaDigest).toBe(history.versions[0]!.contract.digest)
     expect(inspection.verification.archiveRows).toBe(0)
@@ -565,10 +574,15 @@ function restoreHome(urlEnv: string, generationId?: string): string {
 }
 
 /** RFC-715: a cold restore of `artifactPath` into the configured (emptied) PostgreSQL database. */
-async function restoreThroughOperation(urlEnv: string, artifactPath: string, appHome?: string) {
+async function restoreThroughOperation(
+  urlEnv: string,
+  artifactPath: string,
+  given: { readonly appHome?: string; readonly schemaHistory?: typeof everyVersion } = {},
+) {
   const outcome = await restoreOperationsForTest({
-    appHome: appHome ?? restoreHome(urlEnv),
+    appHome: given.appHome ?? restoreHome(urlEnv),
     databaseConfig: postgresqlDatabase(urlEnv),
+    schemaHistory: given.schemaHistory,
   }).request({
     artifactPath,
     mode: 'cold',
@@ -687,7 +701,7 @@ describe('RFC-359 T19h selected provider restore mechanisms', () => {
         // The installation restores its own backup: its pointer names the generation the backup was taken from
         // (research M9 — the restored metadata holds that id as retired; activation must use a new one).
         const home = restoreHome(urlEnv, oldGeneration)
-        const restored = await restoreThroughOperation(urlEnv, backup.path, home)
+        const restored = await restoreThroughOperation(urlEnv, backup.path, { appHome: home })
         expect(restored.generationId).not.toBe(oldGeneration)
         const pointer = readGenerationPointerV2(join(home, 'database-generation.json'))
         expect(pointer.payload).toMatchObject({
@@ -816,7 +830,9 @@ describe('RFC-359 T19h selected provider restore mechanisms', () => {
       try {
         await pool.unsafe('DROP SCHEMA IF EXISTS agent_workflow CASCADE')
         await pool.unsafe('DROP SCHEMA IF EXISTS agent_workflow_meta CASCADE')
-        const restored = await restoreThroughOperation(urlEnv, fixture.backup.path)
+        const restored = await restoreThroughOperation(urlEnv, fixture.backup.path, {
+          schemaHistory: everyVersion,
+        })
         // The backup's contract is the older root: the restore bridged it forward into the head.
         expect(restored.staged?.direction).toBe('forward')
         expect(
@@ -890,6 +906,7 @@ describe('RFC-359 T19h selected provider restore mechanisms', () => {
         const operations = restoreOperationsForTest({
           appHome: home,
           databaseConfig: postgresqlDatabase(urlEnv),
+          schemaHistory: everyVersion,
         })
         const staged = await operations.request({
           artifactPath: fixture.backup.path,
@@ -964,33 +981,31 @@ describe('RFC-359 T19h selected provider restore mechanisms', () => {
             await source.close()
           }
         })()
-        const otherHome = restoreHome(urlEnv)
-        let refusal: unknown
-        try {
-          await restoreOperationsForTest({
-            appHome: otherHome,
+        const refusedIn = async (appHome: string): Promise<unknown> => {
+          const others = restoreOperationsForTest({
+            appHome,
             databaseConfig: postgresqlDatabase(urlEnv),
-          }).request({
-            artifactPath: otherBackup.path,
-            mode: 'staged',
-            options: { noSafetyBackup: false, noMigrate: false, skipIntegrityCheck: false },
           })
-        } catch (error) {
-          refusal = error
+          const refusal = await others
+            .request({
+              artifactPath: otherBackup.path,
+              mode: 'staged',
+              options: { noSafetyBackup: false, noMigrate: false, skipIntegrityCheck: false },
+            })
+            .catch((error: unknown) => error)
+          expect((await others.status()).operation).toBeNull()
+          return refusal
         }
-        expect(refusal).toMatchObject({
+        expect(await refusedIn(restoreHome(urlEnv, 'dbg_t19h_other_home'))).toMatchObject({
           code: 'postgresql-restore-target-not-empty',
           category: 'conflict',
+          message: expect.stringContaining('switch the profile to an empty target'),
         })
-        expect((refusal as Error).message).toContain('switch the profile to an empty target')
-        expect(
-          (
-            await restoreOperationsForTest({
-              appHome: otherHome,
-              databaseConfig: postgresqlDatabase(urlEnv),
-            }).status()
-          ).operation,
-        ).toBeNull()
+        const unnamed = restoreHome(urlEnv)
+        expect(await refusedIn(unnamed)).toMatchObject({
+          code: 'source-version-unsupported',
+          message: databasePointerLost(unnamed, 'postgresql'),
+        })
       } finally {
         try {
           await pool.unsafe('DROP SCHEMA IF EXISTS agent_workflow CASCADE')

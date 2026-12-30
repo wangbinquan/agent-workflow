@@ -5,12 +5,8 @@
 // 函数自己只能问“给了没有”“选了哪一种”，交出去的函数里没有判断、最多等一次、不把一条记录逐个成员抄成另一个对象。认不出的写法写在那个文件的开头。
 // 没有例外清单：实测为 0，谁违反谁红。（RFC-515 只看循环、`switch`、`try`、`throw` 与禁止的 import，范围不含 `bootstrap/`；
 // 按模块的分支计数 `composition-control-flow-*` 由这条规则取代。RFC-737 只把 `bootstrap/daemonModules/` 算进来，其余当作程序，RFC-739 改正。）
-//
-// 另钉 RFC-515 唯一的归位（design D2）：`loadSkillOperationState` 只在 resource-catalog 的 `infrastructure/skills/skillOperationStateQuery.ts` 声明，
-// `composition/intentApply.ts` 引用它。
 import { describe, expect, test } from 'bun:test'
 import { resolve } from 'node:path'
-import ts from 'typescript'
 import { assemblyFindings } from './assemblyRules'
 import { backendUnits, sourceUnit, type SourceUnit } from './census'
 import { isWiringFile } from './wiringFiles'
@@ -211,26 +207,4 @@ test('only the files that put parts together are judged, wherever they stand', (
     'packages/backend/src/cli/probe.ts',
   ])
     expect(violations([sourceUnit(outside, body)])).toEqual([])
-})
-
-test('RFC-515 D2: the operation state read lives in infrastructure; the composition only references it', () => {
-  const declaring = UNITS.filter((unit) => {
-    let found = false
-    const visit = (node: ts.Node) => {
-      if (ts.isFunctionDeclaration(node) && node.name?.text === 'loadSkillOperationState')
-        found = true
-      ts.forEachChild(node, visit)
-    }
-    visit(unit.source)
-    return found
-  }).map((unit) => unit.path)
-  expect(declaring).toEqual([
-    MODULES + 'resource-catalog/infrastructure/skills/skillOperationStateQuery.ts',
-  ])
-  const intentApply = UNITS.find(
-    (unit) => unit.path === MODULES + 'resource-catalog/composition/intentApply.ts',
-  )!
-  expect(intentApply.text).toContain(
-    "import { loadSkillOperationState } from '../infrastructure/skills/skillOperationStateQuery'",
-  )
 })

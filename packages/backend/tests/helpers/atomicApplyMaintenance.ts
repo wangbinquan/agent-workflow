@@ -19,7 +19,6 @@ import type { IntentArtifactContentPort } from '@/modules/intent/application/por
 import type { IntentScratchStore } from '@/modules/intent/application/ports/intentScratchStore'
 import type { IntentApplyArtifactLifecycle } from '@/modules/intent/infrastructure/intentApplyEngine'
 import {
-  composeLegacyIntentSkillArtifactCompat,
   composeSkillArtifactCompensation,
   createSkillContentLocationQuery,
   createPluginCachedPathReads,
@@ -64,7 +63,6 @@ export function composeIntentMaintenanceCommandsForDatabase(input: Input) {
           input.artifacts ??
           composeIntentApplyArtifactLifecycle({
             pluginCachedPaths: createPluginCachedPathReads(input.db),
-            db: input.db,
             appHome: input.appHome,
             pluginsDir,
             content:
@@ -74,7 +72,6 @@ export function composeIntentMaintenanceCommandsForDatabase(input: Input) {
                 pluginsDir,
                 skillArtifacts: composeSkillArtifactCompensation(input.db),
               }),
-            legacySkillArtifacts: composeLegacyIntentSkillArtifactCompat(input.db),
             // RFC-595: Resource Catalog's query, handed over by the caller as bootstrap does.
             skillContentLocations: createSkillContentLocationQuery(input.db),
           }),

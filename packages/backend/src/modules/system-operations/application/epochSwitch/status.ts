@@ -69,13 +69,19 @@ export function epochSwitchSummary(journal: EpochSwitchJournal): EpochSwitchSumm
   }
 }
 
-export async function epochSwitchStatus(
+export const undoBeforeFirstWrite = (operationId: string): string =>
+  `Before the first business write: db migration rollback ${operationId}`
+
+/** What only the database the switch made can say about it. */
+type SwitchedDatabaseReport = Pick<EpochSwitchStatusView, 'firstLiveWriteAt' | 'validation'>
+
+async function readSwitchedDatabase(
   deps: EpochSwitchDependencies,
   journal: EpochSwitchJournal,
-): Promise<EpochSwitchStatusView> {
+): Promise<SwitchedDatabaseReport> {
   const p = journal.payload
   let firstLiveWriteAt = p.firstLiveWriteAt
-  let validation = null
+  let validation: SwitchedDatabaseReport['validation'] = null
   if (
     p.target.generationId &&
     p.target.location &&
@@ -102,6 +108,31 @@ export async function epochSwitchStatus(
       }
     }
   }
+  return { firstLiveWriteAt, validation }
+}
+
+export const epochSwitchStatus = async (
+  deps: EpochSwitchDependencies,
+  journal: EpochSwitchJournal,
+): Promise<EpochSwitchStatusView> =>
+  await describeEpochSwitch(deps, journal, await readSwitchedDatabase(deps, journal))
+
+/** RFC-749: from its record alone, for a switch whose database this release does not open. */
+export const recordedEpochSwitchStatus = (
+  deps: EpochSwitchDependencies,
+  journal: EpochSwitchJournal,
+): Promise<EpochSwitchStatusView> =>
+  describeEpochSwitch(deps, journal, {
+    firstLiveWriteAt: journal.payload.firstLiveWriteAt,
+    validation: null,
+  })
+
+async function describeEpochSwitch(
+  deps: EpochSwitchDependencies,
+  journal: EpochSwitchJournal,
+  { firstLiveWriteAt, validation }: SwitchedDatabaseReport,
+): Promise<EpochSwitchStatusView> {
+  const p = journal.payload
   const rollback = (await deps.journal.readArtifact(p.operationId, 'completion-started.json'))
     ? { allowed: false, reason: 'reverse-migration-required' }
     : rollbackEligibility({ ...journal, payload: { ...p, firstLiveWriteAt } })
@@ -110,10 +141,9 @@ export async function epochSwitchStatus(
     p.status === 'rolled-back'
       ? [
           'Rolled back: epoch 1 is active again and its daemon can be started. The target generation and migration metadata are kept.',
-          'To switch again, start a new operation: db migration plan',
         ]
       : p.status === 'abandoned'
-        ? ['Discarded: nothing was switched. To switch, start a new operation: db migration plan']
+        ? ['Discarded: nothing was switched.']
         : p.status === 'completed'
           ? [
               'Completed: epoch 2 is active. The epoch-1 source, backup and migration metadata are kept; nothing is deleted automatically.',
@@ -180,7 +210,7 @@ export async function epochSwitchStatus(
             ]
           : []),
         rollback.allowed
-          ? `Before the first business write: db migration rollback ${p.operationId}`
+          ? undoBeforeFirstWrite(p.operationId)
           : `Rollback refused: ${rollback.reason}`,
         ...(p.phase === 'activated'
           ? [

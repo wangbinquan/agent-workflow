@@ -6,8 +6,10 @@ export interface PostgresqlFixture {
   url: string
   database: string
   role: string | null
+  /** The databases an upgrade made for this fixture; it names each after the one it reads. */
+  derivedDatabases(): Promise<string[]>
   /** Explicit cleanup; never called on a failed migration automatically. */
-  dispose(derivedDatabases?: string[]): Promise<void>
+  dispose(): Promise<void>
 }
 
 /** For later L2 orchestration. All names are new; no existing database is reused. */
@@ -41,14 +43,19 @@ export async function provisionPostgresqlFixture(
     url: location.toString(),
     database,
     role,
-    async dispose(derivedDatabases = []) {
+    async derivedDatabases() {
       const connection = new SQL(adminUrl, { max: 1 })
       try {
-        for (const derived of new Set(derivedDatabases)) {
-          if (!derived.startsWith(`${database}_epoch2`))
-            throw new Error(`Unexpected fixture database: ${derived}`)
-          await connection.unsafe(`DROP DATABASE IF EXISTS ${quote(derived)} WITH (FORCE)`)
-        }
+        return await derivedFrom(connection, database)
+      } finally {
+        await connection.close()
+      }
+    },
+    async dispose() {
+      const connection = new SQL(adminUrl, { max: 1 })
+      try {
+        for (const derived of await derivedFrom(connection, database))
+          await connection.unsafe(`DROP DATABASE ${quote(derived)} WITH (FORCE)`)
         await connection.unsafe(`DROP DATABASE ${quote(database)} WITH (FORCE)`)
         if (role) await connection.unsafe(`DROP ROLE ${quote(role)}`)
       } finally {
@@ -58,54 +65,13 @@ export async function provisionPostgresqlFixture(
   }
 }
 
-/** Consume the candidate's printed SQL, not a separately reconstructed approximation. */
-export function printedDatabaseStatements(output: string): string[] {
-  const statements = new Set<string>()
-  const seen = new Set<string>()
-  const collect = (text: string, depth = 0) => {
-    if (depth > 8 || seen.has(text)) return
-    seen.add(text)
-    for (const line of text.split('\n')) {
-      const start = line.indexOf('CREATE DATABASE "')
-      if (start >= 0 && line.trimEnd().endsWith(';')) statements.add(line.slice(start).trim())
-    }
-    // Plain start relays the child's JSON conclusion. Its guidance contains an
-    // error message with another JSON object, so decode strings layer by layer.
-    for (const match of text.matchAll(/"(?:\\.|[^"\\])*"/g)) {
-      let decoded: string
-      try {
-        decoded = JSON.parse(match[0]) as string
-      } catch {
-        continue // Mixed human-readable log lines need not be JSON strings.
-      }
-      if (decoded.startsWith('CREATE DATABASE ') && decoded.endsWith(';')) statements.add(decoded)
-      else if (decoded.includes('CREATE DATABASE ')) collect(decoded, depth + 1)
-    }
-  }
-  collect(output)
-  if (statements.size !== 2)
-    throw new Error(`Expected both DBA CREATE DATABASE statements, found ${statements.size}`)
-  return [...statements]
-}
-
-export async function executeDatabaseStatements(
-  adminUrl: string,
-  statements: string[],
-  fixture: PostgresqlFixture,
-): Promise<void> {
-  const sql = new SQL(adminUrl, { max: 1 })
-  try {
-    for (const statement of statements) {
-      if (
-        !statement.startsWith(`CREATE DATABASE "${fixture.database}_epoch2`) ||
-        !statement.includes(`OWNER ${quote(fixture.role!)}`)
-      )
-        throw new Error('DBA statement does not target this fixture and its restricted owner')
-      await sql.unsafe(statement)
-    }
-  } finally {
-    await sql.close()
-  }
+/** The random name of the fixture's database keeps every other database out of this list. */
+async function derivedFrom(connection: SQL, database: string): Promise<string[]> {
+  const found = (await connection.unsafe(
+    'SELECT datname FROM pg_database WHERE starts_with(datname, $1) ORDER BY datname',
+    [`${database}_epoch2`],
+  )) as { datname: string }[]
+  return found.map((row) => row.datname)
 }
 
 const SCHEMA_HISTORY = '"agent_workflow_meta"."schema_history"'

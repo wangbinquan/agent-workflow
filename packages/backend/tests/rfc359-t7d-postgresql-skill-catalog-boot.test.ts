@@ -1,7 +1,4 @@
 import { DAEMON_BOOT_STEPS } from '@/bootstrap/daemonLifecycleProgram'
-import { legacyContentRef } from '@/platform/content/contentRef'
-import { contentRowColumns } from '@/platform/content/infrastructure/contentStore'
-import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { bootImplementation, bootDeclaration, propertyBodies } from './helpers/daemonProgramSource'
 // RFC-359 W1-T7d（P0-11）—— PostgreSQL daemon 也装配技能启动屏障。
@@ -13,20 +10,19 @@ import { bootImplementation, bootDeclaration, propertyBodies } from './helpers/d
 //
 // RFC-359 W4-D23c 起装配只剩一份（`composeSkillCatalogBoot`），两个 daemon 同一个入口，
 // 下面的顺序锁与双引擎实跑照旧——它锁的是**接线顺序与可跑性**，与实现份数无关。
+//
+// RFC-749：旧发布留下的操作行不再在启动时处理；「中途崩溃的新建」一格改用今天的写入摆出来。
 
 import { expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { ulid } from 'ulid'
 
 import { composeSkillCatalogBoot } from '@/modules/resource-catalog/composition/skillCatalogBoot'
 import { attachSkillBootAvailability } from '@/modules/resource-catalog/infrastructure/skills/skillBootAvailability'
 import { createSkillBootAvailability } from '@/modules/resource-catalog/domain/skills/skillBootAvailability'
-import { createManagedSkill, listSkills, skillContentOf } from './helpers/skillUseCases'
-import { listActiveOps } from '@/modules/resource-catalog/infrastructure/skills/skillOperationLog'
-import { plantSkillOperation } from './helpers/skillOperation'
+import { beforeStep, createManagedSkill, listSkills, skillContentOf } from './helpers/skillUseCases'
 import { describeEachProvider } from './helpers/eachProvider'
 import { gateIsOn, isVerified } from './helpers/skillBootAvailability'
 
@@ -104,8 +100,7 @@ describeEachProvider('RFC-359 T7d —— 技能启动屏障在两个引擎上各
         appHome: tmp,
         content: skillContentOf(harness.db, { appHome: tmp }),
       })
-      const report = await boot.recoverOperations()
-      expect(report).toMatchObject({ total: 0, rolledBack: 0, rolledForward: 0 })
+      expect(await boot.recoverOperations()).toEqual({ failed: 0, rolledForward: 0 })
       boot.activateAvailabilityGate()
       expect(gateIsOn(availability)).toBe(true)
       await boot.reconcileLiveFiles()
@@ -116,62 +111,49 @@ describeEachProvider('RFC-359 T7d —— 技能启动屏障在两个引擎上各
     }
   })
 
-  test('P0-11 非空启动：原 boot 屏障回收崩溃 reservation 和锁，真实同名创建恢复', async () => {
+  test('P0-11 非空启动：原 boot 屏障收掉中途崩溃的新建和它的锁，真实同名创建恢复', async () => {
     const appHome = mkdtempSync(join(tmpdir(), 'aw-rfc359-skill-boot-recovery-'))
-    const { db, session } = harness
-    const skillId = ulid()
+    const { db } = harness
     const detach = attachSkillBootAvailability(db, createSkillBootAvailability())
+    const input = { name: 'crashed-boot-create', description: 'recovered', frontmatterExtra: {} }
+    const { skillApplyJournal, skillOperationLocks, skills } = tablesOf(db)
     try {
-      // The process died after the durable reserve intent and before file writes.
-      const opId = await session.transaction(async (tx) => {
-        const { skills } = tablesOf(tx)
-        await insertOne(tx, skills, {
-          id: skillId,
-          name: 'crashed-boot-create',
-          description: 'not yet published',
-          ...contentRowColumns(
-            legacyContentRef('skill-path', 'local-file', `skills/${skillId}/files`),
+      // The process died while the files of a new skill were being laid down: nobody came to take them back.
+      const died = () => {
+        throw new Error('the process died')
+      }
+      const content = skillContentOf(db, { appHome })
+      await expect(
+        createManagedSkill(
+          db,
+          beforeStep(
+            beforeStep(content, 'versionContent', 'captureVersion', died),
+            'versionContent',
+            'abort',
+            died,
           ),
-          reservationState: 'reserving',
-          contentVersion: 0,
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
-        })
-        return await plantSkillOperation(tx, {
-          skillId,
-          kind: 'reserve',
-          preconditionJson: JSON.stringify({ skillId }),
-        })
-      })
-      expect((await listActiveOps(db)).map((op) => op.opId)).toEqual([opId])
-      const boot = composeSkillCatalogBoot({
-        db,
-        appHome,
-        content: skillContentOf(db, { appHome }),
-      })
+          { ...input, bodyMd: 'HALF WRITTEN' },
+        ),
+      ).rejects.toThrow('the process died')
+      const [left] = await db.select().from(skillApplyJournal)
+      expect(left).toMatchObject({ operation: 'create', state: 'prepared' })
+      expect((await db.select().from(skillOperationLocks)).map((lock) => lock.opId)).toEqual([
+        left!.id,
+      ])
+      expect(existsSync(join(appHome, 'skills', left!.skillId))).toBe(true)
+
+      const boot = composeSkillCatalogBoot({ db, appHome, content })
       await boot.recoverOperations()
       // Observe actual persistence, independent of the barrier's receipt.
       expect(
-        (await listActiveOps(db)).map((op) => op.phase),
-        'P0-11 recoverOperations must settle the crashed reservation',
-      ).toEqual([])
-      const { skillOperationLocks } = tablesOf(db),
-        { skills } = tablesOf(db)
-      expect(
-        await db.select().from(skillOperationLocks).where(eq(skillOperationLocks.opId, opId)),
-      ).toEqual([])
-      expect(await db.select().from(skills).where(eq(skills.id, skillId))).toEqual([])
-      const revived = await createManagedSkill(
-        db,
-        { appHome },
-        {
-          name: 'crashed-boot-create',
-          description: 'recovered',
-          frontmatterExtra: {},
-          bodyMd: 'LIVE',
-        },
-      )
-      expect(revived.id).not.toBe(skillId)
+        (await db.select().from(skillApplyJournal)).map((row) => row.state),
+        'P0-11 recoverOperations must settle the crashed creation',
+      ).toEqual(['failed'])
+      expect(await db.select().from(skillOperationLocks)).toEqual([])
+      expect(await db.select().from(skills)).toEqual([])
+      expect(existsSync(join(appHome, 'skills', left!.skillId))).toBe(false)
+      const revived = await createManagedSkill(db, { appHome }, { ...input, bodyMd: 'LIVE' })
+      expect(revived.id).not.toBe(left!.skillId)
       expect((await listSkills(db)).map((row) => row.id)).toEqual([revived.id])
       expect(
         readFileSync(join(appHome, 'skills', revived.id, 'files', 'SKILL.md'), 'utf8'),

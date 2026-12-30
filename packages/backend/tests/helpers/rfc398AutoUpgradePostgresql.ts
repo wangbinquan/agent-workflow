@@ -222,22 +222,29 @@ async function cloneEpoch1SourceFromTemplate(
   return null
 }
 
+/** A database of the previous format that a release installed on the server itself: no move from SQLite came before it. */
+export async function nativeEpoch1Database(
+  pg: Awaited<ReturnType<typeof rfc398Postgresql>>,
+  release?: ReleasedPostgresqlSource,
+): Promise<{ database: string; url: string; sql: SQL }> {
+  const installed = release ?? (await loadFrozenEpoch1History()).postgresql.head
+  if (process.env[TEST_FIXTURE_CACHE_ENV]) {
+    const templateName = await ensureEpoch1AutoUpgradeTemplate(pg, installed)
+    const cloned = await cloneEpoch1SourceFromTemplate(pg, templateName)
+    if (cloned) return cloned
+  }
+  const source = await pg.create()
+  const runtime = pg.runtime(source.database)
+  await populateNativeEpoch1Database(source.sql, runtime, installed)
+  await runtime.close()
+  return source
+}
+
 /** Real native epoch-1 PG source; every process reuses the same source URL environment. */
 export async function postgresqlAutoUpgradeFixture(release?: ReleasedPostgresqlSource) {
   const pg = await rfc398Postgresql()
   try {
-    const history = (await loadFrozenEpoch1History()).postgresql
-    const installed = release ?? history.head
-    let source: { database: string; url: string; sql: SQL } | null = null
-    if (process.env[TEST_FIXTURE_CACHE_ENV]) {
-      const templateName = await ensureEpoch1AutoUpgradeTemplate(pg, installed)
-      source = await cloneEpoch1SourceFromTemplate(pg, templateName)
-    }
-    if (!source) {
-      source = await pg.create()
-      const runtime = pg.runtime(source.database)
-      await populateNativeEpoch1Database(source.sql, runtime, installed)
-    }
+    const source = await nativeEpoch1Database(pg, release)
     writeFileSync(
       join(pg.root, 'config.json'),
       JSON.stringify({
@@ -271,7 +278,12 @@ export async function postgresqlAutoUpgradeFixture(release?: ReleasedPostgresqlS
       allocations,
       async close() {
         await f.close()
-        for (const row of allocations()) pg.databases.add(row.database)
+        // By name, not from `allocations`: a case may have moved the home, and then nothing is recorded where it was.
+        const made: readonly { readonly name: string }[] = await pg.admin.unsafe(
+          'SELECT datname AS name FROM pg_database WHERE starts_with(datname, $1)',
+          [source.database],
+        )
+        for (const { name } of made) pg.databases.add(name)
         await pg.close()
       },
     }

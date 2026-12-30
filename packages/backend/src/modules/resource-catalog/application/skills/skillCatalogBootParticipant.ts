@@ -1,3 +1,4 @@
+import type { AtomicApplyConvergenceReceipt } from '@/platform/contracts/atomicApply'
 import { errorText } from '@/platform/errors/errorText'
 import type { Logger } from '@/platform/logging/logger'
 import type {
@@ -8,12 +9,7 @@ import { skillCatalogBootParticipantBrand } from '../../domain/participantBrands
 
 /** Provider-private mechanics consumed by the owner factory. */
 export interface SkillCatalogBootAdapter {
-  recoverOperations(): Promise<{
-    readonly total: number
-    readonly rolledBack: number
-    readonly rolledForward: number
-    readonly quarantined: number
-  }>
+  recoverOperations(): Promise<AtomicApplyConvergenceReceipt>
   activateAvailabilityGate(): void
   reconcileLiveFiles(): Promise<void>
   reverifySnapshots(): Promise<SkillSnapshotReverifyReceipt>

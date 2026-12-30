@@ -2,6 +2,9 @@
 // the assembly root. The checks are platform's now and the assembly states a table: how each family is checked, and which
 // families stand in for each other. Guarded here: every refusal the switch had, with its code — a module that built a family
 // without something the worker calls has to be refused before any job runs, not in the middle of one.
+// RFC-749 changed what the worker calls on two families: the staged files of one skill write are given up by the name of that
+// write (`discardSkillStage`), and only records of v0.19, which nobody takes further any more, needed the folder of a skill
+// (`root`).
 import { describe, expect, test } from 'bun:test'
 import {
   openMaintenanceWorkerEffectsScope,
@@ -167,7 +170,13 @@ describe('the families of the daemon', () => {
       scratch: methods('prepare', 'restore', 'cleanup'),
     },
     intentScratch: methods('staleTurnIds', 'remove'),
-    intentArtifactContent: methods('pluginExists', 'discardPlugin', 'publishSkill', 'discardSkill'),
+    intentArtifactContent: methods(
+      'pluginExists',
+      'discardPlugin',
+      'publishSkill',
+      'discardSkill',
+      'discardSkillStage',
+    ),
     taskArchive: {
       content: methods(
         'resolve',
@@ -185,7 +194,6 @@ describe('the families of the daemon', () => {
     },
     resourcePackageRecovery: methods('rollForward', 'compensate'),
     resourcePackageRecoveryContent: methods(
-      'root',
       'live',
       'version',
       'staged',

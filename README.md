@@ -253,15 +253,19 @@ In the UI:
 
 ## Upgrading an existing installation
 
-For a release containing RFC-398, stop the old daemon, retain its binary and a
+Upgrades are supported from v0.20.0. Stop the old daemon, keep its binary and a
 consistent backup of the home and database, replace the executable, and run
-`agent-workflow start` with the same home and connection environment. Standalone
-epoch-1 installations upgrade automatically: backup, conversion and verification
-finish before the daemon serves requests. Set `"autoEpochMigration": false` in
-`config.json` to use the manual plan and approval flow. v0.19.3 does not provide
-this automatic upgrade behavior.
+`agent-workflow start` with the same home and connection environment.
 
-PostgreSQL upgrades derive target and retained scratch databases on the same
+An older installation first goes to v0.20.1: install it, run `agent-workflow start`
+once until it serves requests, stop it, then install the current version. v0.20.1
+converts the old database format: backup, conversion and verification finish before
+it serves requests. Set `"autoEpochMigration": false` in `config.json` to use its
+manual plan and approval flow. The current version refuses an older installation,
+says what to do, and changes nothing in it. It refuses backups made before v0.20.0
+the same way; the runbook has the steps for each kind of backup.
+
+For PostgreSQL, v0.20.1 derives target and retained scratch databases on the same
 server. If the account cannot create them, startup prints two DBA statements;
 execute those as a superuser and start again with the original account. Check the
 actual database name in `doctor` or `/health` and update external backup and
@@ -274,7 +278,7 @@ binary directly, under the conditions in
 [runbook §3f](./docs/release-upgrade-rollback.md#3f-同一格式内直接换回旧程序).
 
 See the [upgrade and rollback runbook](./docs/release-upgrade-rollback.md) for
-PostgreSQL v0.18.18/v0.18.19 bridging, retained databases, recovery, and release
+the way through v0.20.1, old backups, retained databases, recovery, and release
 registration. Releases remain draft until the binary upgrade gate passes.
 
 ## Platform and safety

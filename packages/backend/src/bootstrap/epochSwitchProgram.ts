@@ -6,8 +6,8 @@ import {
   composeAutomaticEpochUpgrade,
   composeEpochMigrationCommand,
   composeHostedEpochJob,
+  composeOlderMoveCommand,
   createAutoUpgradeSessionLock,
-  createLegacyMigrationFinalize,
   createRestoreArtifactClassification,
   restoreHostedEpoch1Backup,
   runHostedEpochSwitchJob,
@@ -35,7 +35,10 @@ export function runAutomaticUpgrade(request: { readonly retry?: boolean }) {
 
 /** The end of a provider move that an older release began. */
 export function composeLegacyFinalize() {
-  return createLegacyMigrationFinalize({ appHome: Paths.root, env: process.env })
+  return composeOlderMoveCommand(composeEpochSwitchMaterial(), {
+    appHome: Paths.root,
+    env: process.env,
+  })
 }
 
 /** Which epoch a backup is from: one of the previous format is converted, not restored. */

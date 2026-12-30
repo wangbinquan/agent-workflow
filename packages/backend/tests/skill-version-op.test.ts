@@ -1,28 +1,15 @@
-import { legacyContentRef } from '@/platform/content/contentRef'
-import { contentRowColumns } from '@/platform/content/infrastructure/contentStore'
 // RFC-170 §6a/T7② — a skill version write is serialised by the skill's lock (a
 // concurrent same-skill write → busy 409) and its crash is recovered: rollback
 // discards the uncommitted staged/version dirs; rollforward verifies the committed
 // snapshot and publishes canonical live before freeing the lock.
 //
-// RFC-401 T5：新写入经 skill 写入场景（journal + 持久 claim + 同一把锁），恢复是 AtomicApply 的 skill 场景；RFC-401 之前写下
-// 的旧 version-write operation 仍由启动时的兼容执行器 `recoverSkillOperations` 排空（下面两条手工构造旧记录的用例）。
+// RFC-401 T5：写入经 skill 写入场景（journal + 持久 claim + 同一把锁），恢复是 AtomicApply 的 skill 场景。
 
-import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { first } from '@/platform/persistence/queryHelpers'
 import { expect, test, beforeEach, afterEach } from 'bun:test'
 import { databaseSessionFor } from '../src/platform/persistence/databaseTransaction'
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { eq } from 'drizzle-orm'
@@ -34,18 +21,11 @@ import {
   createManagedSkill,
   skillContentOf,
 } from './helpers/skillUseCases'
-import { skillVersionRelPath } from '../src/platform/content/locations/skill'
 import {
   skillFilesAbs,
   skillRootAbs,
-  skillVersionAbs,
 } from '../src/modules/resource-catalog/infrastructure/local/skillPaths'
-import { hashDir } from '../src/modules/resource-catalog/infrastructure/local/skillTreeHash'
-import { opStagedDir } from '../src/modules/resource-catalog/infrastructure/local/skillTreePublish'
-import { advancePhase } from '../src/modules/resource-catalog/infrastructure/skills/skillOperationLog'
-import { activeSkillOperation, plantSkillOperation } from './helpers/skillOperation'
-import { recoverSkillOperations } from '../src/modules/resource-catalog/infrastructure/skills/skillOperationRecovery'
-import { SKILL_OP_RECOVERY_REGISTRY } from '../src/modules/resource-catalog/infrastructure/skills/skillOperationHandlers'
+import { acquireOpLocks } from '../src/modules/resource-catalog/infrastructure/skills/skillLocks'
 import { ConflictError } from '../src/platform/errors/domainErrors'
 import { attachSkillBootAvailability } from '../src/modules/resource-catalog/infrastructure/skills/skillBootAvailability'
 import {
@@ -102,7 +82,7 @@ describeEachProvider('RFC-170 T7② — version-write op', (harness) => {
     ).find((row) => row.operation === 'version')
   }
 
-  test('a normal commit settles its journal and frees the lock (no legacy operation)', async () => {
+  test('a normal commit settles its journal and frees the lock', async () => {
     await commitSkillVersion(
       db,
       fsOpts,
@@ -112,7 +92,6 @@ describeEachProvider('RFC-170 T7② — version-write op', (harness) => {
       },
       { source: 'editor', authorUserId: 'u' },
     )
-    expect(await activeSkillOperation(db, skillId)).toBeNull()
     expect((await versionJournal())?.state).toBe('committed')
     expect(await locks()).toEqual([])
   })
@@ -120,7 +99,7 @@ describeEachProvider('RFC-170 T7② — version-write op', (harness) => {
   test('a held lock makes a concurrent commit busy (409)', async () => {
     // Someone else holds the skill's op lock.
     await databaseSessionFor(db).transaction(
-      async (tx) => await plantSkillOperation(tx, { skillId, kind: 'delete' }),
+      async (tx) => await acquireOpLocks(tx, ulid(), [skillId]),
     )
     await expect(
       commitSkillVersion(db, fsOpts, skillId, () => {}, {
@@ -128,34 +107,6 @@ describeEachProvider('RFC-170 T7② — version-write op', (harness) => {
         authorUserId: 'u',
       }),
     ).rejects.toThrow(ConflictError)
-  })
-
-  test('recovery ROLLBACK: crash pre-db-committed discards staged + orphan version dir', async () => {
-    const publishId = ulid()
-    const staging = opStagedDir(skillFilesAbs(appHome, skillId), publishId)
-    const versionDir = skillVersionAbs(appHome, skillId, 2)
-    mkdirSync(staging, { recursive: true })
-    mkdirSync(versionDir, { recursive: true })
-    const opId = await databaseSessionFor(db).transaction(
-      async (tx) =>
-        await plantSkillOperation(tx, {
-          skillId,
-          kind: 'version-write',
-          targetVersion: 2,
-          stagingPath: staging,
-          candidatePath: versionDir,
-          preconditionJson: JSON.stringify({ skillId }),
-        }),
-    )
-    await databaseSessionFor(db).transaction(
-      async (tx) => await advancePhase(tx, opId, 'fs-versioned'),
-    )
-
-    await recoverSkillOperations(db, skillContentOf(db, fsOpts), SKILL_OP_RECOVERY_REGISTRY)
-
-    expect(existsSync(staging)).toBe(false) // staged discarded
-    expect(existsSync(versionDir)).toBe(false) // orphan version dir discarded
-    expect(await activeSkillOperation(db, skillId)).toBeNull() // lock freed
   })
 
   test('pre-commit cleanup fault preserves the lock until recovery proves cleanup', async () => {
@@ -188,56 +139,6 @@ describeEachProvider('RFC-170 T7② — version-write op', (harness) => {
         /^files\.op-.*\.(?:staged|backup|candidate)$/.test(name),
       ),
     ).toBe(false)
-  })
-
-  test('recovery ROLLFORWARD: crash post-db-committed publishes live then frees the lock', async () => {
-    const publishId = ulid()
-    const filesDir = skillFilesAbs(appHome, skillId)
-    const staging = opStagedDir(filesDir, publishId)
-    const versionDir = skillVersionAbs(appHome, skillId, 2)
-    cpSync(filesDir, staging, { recursive: true })
-    writeFileSync(join(staging, 'SKILL.md'), '---\nname: foo\n---\nrecovered-v2', 'utf-8')
-    cpSync(staging, versionDir, { recursive: true })
-    const contentHash = hashDir(versionDir)
-    const opId = await databaseSessionFor(db).transaction(
-      async (tx) =>
-        await plantSkillOperation(tx, {
-          skillId,
-          kind: 'version-write',
-          targetVersion: 2,
-          stagingPath: staging,
-          candidatePath: versionDir,
-          preconditionJson: JSON.stringify({ skillId }),
-        }),
-    )
-    await databaseSessionFor(db).transaction(
-      async (tx) => await advancePhase(tx, opId, 'fs-staged'),
-    )
-    await databaseSessionFor(db).transaction(
-      async (tx) => await advancePhase(tx, opId, 'fs-versioned'),
-    )
-    await databaseSessionFor(db).transaction(async (tx) => {
-      const { skills, skillVersions } = tablesOf(tx)
-      await tx.update(skills).set({ contentVersion: 2 }).where(eq(skills.id, skillId))
-      await insertOne(tx, skillVersions, {
-        id: ulid(),
-        skillId,
-        versionIndex: 2,
-        ...contentRowColumns(
-          legacyContentRef('skill-path', 'local-file', skillVersionRelPath(skillId, 2)),
-        ),
-        source: 'editor',
-        authorUserId: 'u',
-        contentHash,
-      })
-      await advancePhase(tx, opId, 'db-committed')
-    })
-
-    await recoverSkillOperations(db, skillContentOf(db, fsOpts), SKILL_OP_RECOVERY_REGISTRY)
-
-    expect(await activeSkillOperation(db, skillId)).toBeNull() // lock freed, op finished
-    expect(existsSync(staging)).toBe(false) // leftover staged cleaned
-    expect(readFileSync(join(filesDir, 'SKILL.md'), 'utf-8')).toContain('recovered-v2')
   })
 
   test('a vanished staged tree cannot no-op publish old live as the new authority', async () => {

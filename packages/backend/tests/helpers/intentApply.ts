@@ -1,6 +1,6 @@
 // RFC-523 — intent apply composed the way the composition used to when a caller gave nothing but `db` + `appHome`: the standalone
-// artifact owners and content, the legacy skill artifact binding, a fresh MCP transaction lifecycle and the ACL identity read port
-// over the database. The composition now takes the resource binding and the artifact lifecycle from its caller; tests take them here.
+// artifact owners and content, a fresh MCP transaction lifecycle and the ACL identity read port over the database. The
+// composition now takes the resource binding and the artifact lifecycle from its caller; tests take them here.
 import type { Actor } from './auth/actor'
 import { join } from 'node:path'
 import {
@@ -13,11 +13,9 @@ import type {
   IntentApplyEngine,
   ApplyIntentFaults,
 } from '../../src/modules/intent/infrastructure/intentApplyEngine'
-import type { LegacyIntentSkillArtifactCompat } from '../../src/modules/intent/application/ports/skillArtifactCompensation'
 import type { ResourceCatalogAclIdentityReadPort } from '../../src/modules/resource-catalog/application/ports/providerResourceCatalogPersistence'
 import {
   composeIntentApplyResourceBinding,
-  composeLegacyIntentSkillArtifactCompat,
   composeSkillArtifactCompensation,
   createSkillContentLocationQuery,
 } from '../../src/modules/resource-catalog/composition/intentApply'
@@ -44,12 +42,10 @@ export function composeStandaloneIntentArtifacts(input: {
   readonly appHome: string
   readonly pluginsDir?: string
   readonly content?: IntentArtifactContentPort
-  readonly legacySkillArtifacts?: LegacyIntentSkillArtifactCompat
 }) {
   const pluginsDir = input.pluginsDir ?? join(input.appHome, 'plugins')
   return composeIntentApplyArtifactLifecycle({
     pluginCachedPaths: createPluginCachedPathReads(input.db),
-    db: input.db,
     appHome: input.appHome,
     pluginsDir,
     content:
@@ -59,8 +55,6 @@ export function composeStandaloneIntentArtifacts(input: {
         pluginsDir,
         skillArtifacts: composeSkillArtifactCompensation(input.db),
       }),
-    legacySkillArtifacts:
-      input.legacySkillArtifacts ?? composeLegacyIntentSkillArtifactCompat(input.db),
     // RFC-595: the composition takes Resource Catalog's query from its caller, as bootstrap hands it over.
     skillContentLocations: createSkillContentLocationQuery(input.db),
   })
@@ -74,7 +68,6 @@ export function composeStandaloneIntentApply(input: {
   readonly pluginArtifacts?: IntentPluginArtifactOwner
   readonly skillArtifacts?: IntentSkillArtifactOwner<PersistenceTx>
   readonly artifactContent?: IntentArtifactContentPort
-  readonly legacySkillArtifacts?: LegacyIntentSkillArtifactCompat
 }) {
   // Each standalone member is built only when the test gives none, exactly as the old per-member fallbacks did.
   const pluginsDir = join(input.appHome, 'plugins')
@@ -94,9 +87,6 @@ export function composeStandaloneIntentApply(input: {
       db: input.db,
       appHome: input.appHome,
       ...(input.artifactContent === undefined ? {} : { content: input.artifactContent }),
-      ...(input.legacySkillArtifacts === undefined
-        ? {}
-        : { legacySkillArtifacts: input.legacySkillArtifacts }),
     }),
   }
 }

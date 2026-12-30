@@ -5,8 +5,7 @@
 //   · skill 写入场景（AtomicApply）：claim 事务取技能锁（被占 → 409 `skill-operation-busy`，不留 journal）；提交前失败按工件补偿、
 //     记为 failed、释放锁；提交后发布失败不再把技能锁到重启——journal committed / 尾部 pending、锁仍持有，恢复在租约过期后
 //     接管、前滚发布、尾部 complete 并释放锁；提交前崩溃（prepared + 过期租约）被恢复补偿；
-//   · 字节合同：lineWidth 0 不折行；与当前 SKILL.md 解析等价时保留原字节；
-//   · 锁 GC 只回收既不属于在途旧 operation、也不属于未结算 journal 的锁。
+//   · 字节合同：lineWidth 0 不折行；与当前 SKILL.md 解析等价时保留原字节。
 // 覆盖验收条款：RFC-271 的 AC-24g（内容不变的技能写入仍在提交事务里过栅栏，只跳过版本写入与发布）——资源包的 big tx 与普通编辑
 // 经同一个参与者。
 //
@@ -50,10 +49,7 @@ import {
   preserveSkillMarkdownBytes,
   renderSkillMarkdown,
 } from '@/modules/resource-catalog/domain/skills/skillMarkdown'
-import {
-  acquireOpLocks,
-  gcOrphanLocks,
-} from '@/modules/resource-catalog/infrastructure/skills/skillLocks'
+import { acquireOpLocks } from '@/modules/resource-catalog/infrastructure/skills/skillLocks'
 import { describeEachProvider } from './helpers/eachProvider'
 import { agentFixture, patchAgentFixture } from './helpers/model'
 import { afterStep, beforeStep, skillContentOf } from './helpers/skillUseCases'
@@ -435,9 +431,7 @@ describeEachProvider('RFC-401 T5 skill write scene and recovery', (harness) => {
     expect((await skillRow(skillId))?.contentVersion).toBe(2)
     expect(live(skillId)).toContain('v1')
     expect((await locks()).map((lock) => lock.opId)).toEqual([pending.id])
-    // 记账时释放了租约，恢复立刻可接管；锁 GC 不回收未结算 journal 的锁。
-    await databaseSessionFor(db).transaction((tx) => gcOrphanLocks(tx))
-    expect(await locks()).toHaveLength(1)
+    // 记账时释放了租约，恢复立刻可接管。
     clock += ATOMIC_APPLY_LEASE_MS + 1
     expect(await recovery().converge({ skill: [] })).toEqual({ failed: 0, rolledForward: 1 })
     expect(live(skillId)).toContain('v2')

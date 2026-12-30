@@ -15,10 +15,7 @@ import type {
 } from '@/modules/resource-catalog/public/participants'
 import type { IntentArtifactContentPort } from '../application/ports/intentArtifactContent'
 import type { IntentPluginCachedPaths } from '../application/ports/intentPluginCachedPaths'
-import type {
-  LegacyIntentSkillArtifactCompat,
-  SkillArtifactCompensation,
-} from '../application/ports/skillArtifactCompensation'
+import type { SkillArtifactCompensation } from '../application/ports/skillArtifactCompensation'
 import { createFileIntentArtifactContent } from '../infrastructure/local/fileIntentArtifactContent'
 
 /**
@@ -102,12 +99,10 @@ export function composeLocalIntentArtifactContent(input: {
  * 装配发生在 composition 层——engine / application / 兼容门面都不再自己拼 provider。
  */
 export function composeIntentApplyArtifactLifecycle(input: {
-  readonly db: PersistenceDb
   readonly appHome: string
   readonly pluginsDir?: string
-  /** RFC-523: the caller states the artifact content and the legacy skill artifact binding. */
+  /** RFC-523: the caller states the artifact content. */
   readonly content: IntentArtifactContentPort
-  readonly legacySkillArtifacts: LegacyIntentSkillArtifactCompat
   /** RFC-595: Resource Catalog's skill content-location query, handed over by bootstrap. */
   readonly skillContentLocations: SkillContentLocationQuery
   /** RFC-666: Resource Catalog's plugin cached-path read (it owns `plugins`), handed over by bootstrap. */
@@ -115,13 +110,11 @@ export function composeIntentApplyArtifactLifecycle(input: {
 }): IntentApplyArtifactLifecycle {
   const pluginsDir = input.pluginsDir ?? join(input.appHome, 'plugins')
   return createIntentApplyArtifactLifecycle({
-    db: input.db,
     appHome: input.appHome,
     pluginsDir,
     content: input.content,
     skillContentLocations: input.skillContentLocations,
     pluginCachedPaths: input.pluginCachedPaths,
-    legacySkillArtifacts: input.legacySkillArtifacts,
   })
 }
 

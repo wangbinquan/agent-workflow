@@ -1,9 +1,16 @@
 # Automatic database epoch upgrades
 
-For the complete operator procedure, including pre-upgrade backups, DBA commands,
-v0.18.18/v0.18.19 PostgreSQL bridging, returning to an old binary, and the release
-gate, see the [release, upgrade and rollback runbook](./release-upgrade-rollback.md).
-This behavior requires a binary containing RFC-398; v0.19.3 predates it.
+This page describes what **v0.20.0 and v0.20.1** do with an installation of an older
+release: they convert its database to the current format. Versions after v0.20.1 upgrade
+installations from v0.20.0 on and do not convert older ones. They refuse to start on one,
+change nothing in it and say to go through v0.20.1; `agent-workflow db migration auto`
+then prints a conclusion with the code `source-version-unsupported` and exits with 3.
+Backups made before v0.20.0 are refused the same way.
+
+For the complete operator procedure, including the way through v0.20.1, pre-upgrade
+backups, DBA commands, v0.18.18/v0.18.19 PostgreSQL bridging, returning to an old binary,
+and the release gate, see the
+[release, upgrade and rollback runbook](./release-upgrade-rollback.md).
 
 Standalone installations default to `"autoEpochMigration": true` in `config.json`.
 After replacing the binary, `agent-workflow start` upgrades an epoch-1 database,

@@ -2,6 +2,8 @@ name: Release upgrade nightly
 
 # RFC-398 L1/L2: main is the default candidate. Linux uses the registry's complete
 # nightlyShards; macOS/Windows use its gate set. No job publishes a release.
+# RFC-749: a home from before the upgrade floor has to be refused and to stay as it was, and has
+# to come up after the release that the refusal names.
 on:
   schedule:
     - cron: '23 7 * * *'
@@ -20,7 +22,7 @@ on:
         type: string
         default: release-binary
       negative_control:
-        description: Use retained v0.19.3 candidate; require the three historical startup failures
+        description: Expect the refused releases to come up; every case must fail with the refusal
         type: boolean
         default: false
 
@@ -61,8 +63,8 @@ jobs:
         run: bun test ./.github/scripts/release-upgrade.test.ts
       - name: Check upgrade tooling style
         run: |
-          bunx prettier --check .github/workflows/release.yml .github/workflows/release-upgrade-nightly.yml .github/scripts/release-upgrade*.ts scripts/release-upgrade/verify.ts scripts/release-upgrade/scenario.ts scripts/release-upgrade/lib/{binaries,client,daemon,postgresql}.ts
-          bunx eslint .github/scripts/release-upgrade*.ts scripts/release-upgrade/verify.ts scripts/release-upgrade/scenario.ts scripts/release-upgrade/lib/{binaries,client,daemon,postgresql}.ts --max-warnings=0
+          bunx prettier --check .github/workflows/release.yml .github/workflows/release-upgrade-nightly.yml .github/scripts/release-upgrade*.ts scripts/release-upgrade/verify.ts scripts/release-upgrade/scenario.ts scripts/release-upgrade/lib/{binaries,client,daemon,home-state,postgresql}.ts
+          bunx eslint .github/scripts/release-upgrade*.ts scripts/release-upgrade/verify.ts scripts/release-upgrade/scenario.ts scripts/release-upgrade/lib/{binaries,client,daemon,home-state,postgresql}.ts --max-warnings=0
       - name: Plan registry shards
         id: matrix
         env:
@@ -76,21 +78,12 @@ jobs:
             exit 1
           fi
           args=()
-          if [[ "$NEGATIVE_CONTROL" == true ]]; then
-            test -z "$CANDIDATE_REF"
-            test -z "$ARTIFACT_RUN"
-            args+=(--negative-control)
-          fi
+          if [[ "$NEGATIVE_CONTROL" == true ]]; then args+=(--negative-control); fi
           bun .github/scripts/release-upgrade.ts matrix "${args[@]}"
 
   l1-start:
-    name: L1 start entry (${{ matrix.shard }}/${{ matrix.shards }})
+    name: L1 start entry
     needs: plan
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
-        shards: [4]
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -124,26 +117,6 @@ jobs:
         run: |
           echo "AW_TEST_FIXTURE_CACHE_DIR=$RUNNER_TEMP/aw-test-fixtures" >> "$GITHUB_ENV"
           echo "AW_TEST_JOB_IMMUTABLE_ROOT=1" >> "$GITHUB_ENV"
-      - name: Cache immutable op-source PG reference catalogs
-        uses: actions/cache@v6
-        with:
-          path: ${{ runner.temp }}/aw-op-source-catalogs
-          key: op-source-catalogs-v2-${{ runner.os }}-pg17-${{ hashFiles('packages/backend/db/migrations/**', 'packages/backend/db/postgresql-migrations/**', 'packages/backend/src/platform/persistence/migration/freeze/**', 'packages/backend/src/platform/persistence/migration/epoch1/**', 'packages/backend/src/platform/persistence/schema/**', 'packages/backend/src/modules/system-operations/infrastructure/persistence/migrationMetaTables.ts', 'packages/backend/tests/fixtures/shipped-migrations/**') }}
-          restore-keys: op-source-catalogs-v2-${{ runner.os }}-pg17-
-      - name: Prepare op-source PG catalog cache dir
-        run: echo "AW_OP_SOURCE_CATALOG_CACHE_DIR=$RUNNER_TEMP/aw-op-source-catalogs" >> "$GITHUB_ENV"
-      - name: Cache immutable release SQLite baseline templates
-        uses: actions/cache@v6
-        with:
-          path: ${{ runner.temp }}/aw-release-sqlite-templates
-          key: release-sqlite-templates-v2-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-l1-start-s${{ matrix.shard }}of${{ matrix.shards }}-${{ hashFiles('packages/backend/tests/fixtures/release-upgrade/**', 'scripts/release-upgrade/**', 'packages/backend/db/migrations/**', 'packages/backend/src/platform/persistence/migration/epoch1/**', 'packages/backend/tests/helpers/releaseUpgrade/build.ts', 'packages/backend/tests/helpers/releaseUpgrade/effects.ts', 'packages/backend/tests/helpers/releaseUpgrade/data.ts') }}
-          restore-keys: |
-            release-sqlite-templates-v2-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-l1-start-s${{ matrix.shard }}of${{ matrix.shards }}-
-            release-sqlite-templates-v2-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-l1-start-
-      - name: Prepare release SQLite template cache dir
-        run: |
-          mkdir -p "$RUNNER_TEMP/aw-release-sqlite-templates"
-          echo "AW_RELEASE_SQLITE_TEMPLATE_CACHE_DIR=$RUNNER_TEMP/aw-release-sqlite-templates" >> "$GITHUB_ENV"
       - name: Cache compiled release mock opencode binary
         uses: actions/cache@v6
         with:
@@ -161,16 +134,16 @@ jobs:
           chmod +x "$mock_bin"
           echo "AW_RELEASE_MOCK_OPENCODE_BINARY=$mock_bin" >> "$GITHUB_ENV"
       # Both providers are the describeEachProvider default; the runner also pins them per child.
-      - name: Run L1 build/provider shard through start (four workers, PG-first)
+      - name: Run every L1 build that comes up through start, with both providers
         env:
           AW_TEST_POSTGRESQL_URL: postgresql://postgres:postgres@127.0.0.1:5432/awtest
           AW_RELEASE_UPGRADE_MODE: start
-        run: bun .github/scripts/release-upgrade.ts l1-start --shard ${{ matrix.shard }}/${{ matrix.shards }}
+        run: bun .github/scripts/release-upgrade.ts l1-start
       - name: Upload L1 per-file results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: release-upgrade-l1-start-shard-${{ matrix.shard }}
+          name: release-upgrade-l1-start
           path: release-upgrade-l1-logs
           if-no-files-found: error
           retention-days: 30
@@ -190,7 +163,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: ${{ inputs.candidate_ref || needs.plan.outputs.tools-ref }}
-          fetch-depth: ${{ inputs.negative_control && '0' || '1' }}
+          fetch-depth: 1
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: '1.4.3'
@@ -202,7 +175,7 @@ jobs:
           key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
           restore-keys: ${{ runner.os }}-bun-
       - name: Cache pre-built frontend dist (main HEAD only)
-        if: ${{ !inputs.negative_control && inputs.candidate_artifact_run_id == '' && inputs.candidate_ref == '' }}
+        if: ${{ inputs.candidate_artifact_run_id == '' && inputs.candidate_ref == '' }}
         id: fe-dist-cache
         uses: actions/cache@v6
         with:
@@ -212,7 +185,7 @@ jobs:
         shell: bash
         run: bun install --frozen-lockfile
       - name: Build candidate from selected ref
-        if: ${{ !inputs.negative_control && inputs.candidate_artifact_run_id == '' }}
+        if: ${{ inputs.candidate_artifact_run_id == '' }}
         shell: bash
         env:
           CANDIDATE_REF: ${{ inputs.candidate_ref }}
@@ -225,7 +198,7 @@ jobs:
             bun run build:binary
           fi
       - name: Download existing candidate artifact
-        if: ${{ !inputs.negative_control && inputs.candidate_artifact_run_id != '' }}
+        if: ${{ inputs.candidate_artifact_run_id != '' }}
         uses: actions/download-artifact@v5
         with:
           name: ${{ inputs.candidate_artifact_prefix || 'release-binary' }}-${{ matrix.os }}
@@ -236,19 +209,16 @@ jobs:
         shell: bash
         env:
           ARTIFACT_RUN: ${{ inputs.candidate_artifact_run_id }}
-          NEGATIVE_CONTROL: ${{ inputs.negative_control }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           mkdir -p dist
           if [[ -n "$ARTIFACT_RUN" ]]; then
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ARTIFACT_RUN" --jq .head_sha > dist/candidate-source-ref.txt
-          elif [[ "$NEGATIVE_CONTROL" == true ]]; then
-            git rev-parse 'v0.19.3^{commit}' > dist/candidate-source-ref.txt
           else
             git rev-parse HEAD > dist/candidate-source-ref.txt
           fi
-          bun -e 'await Bun.write("dist/candidate-origin.json", JSON.stringify({sourceRef:(await Bun.file("dist/candidate-source-ref.txt").text()).trim(), artifactRun:process.env.ARTIFACT_RUN || null, retained:process.env.NEGATIVE_CONTROL === "true" ? "v0.19.3" : null}, null, 2))'
+          bun -e 'await Bun.write("dist/candidate-origin.json", JSON.stringify({sourceRef:(await Bun.file("dist/candidate-source-ref.txt").text()).trim(), artifactRun:process.env.ARTIFACT_RUN || null}, null, 2))'
       - uses: actions/upload-artifact@v4
         with:
           name: upgrade-candidate-${{ matrix.os }}
@@ -264,17 +234,9 @@ jobs:
     # A system whose candidate could not be built fails where it downloads it; the others are verified all the same. With
     # the default (every candidate built) the nights without a macOS machine (12-17, 12-22 and 12-24 of 2026) tested nothing.
     if: ${{ !cancelled() && needs.plan.result == 'success' }}
-    # Aligned with release.yml (`dfabe146d`): healthy Windows/Linux gate legs run 20–30 min and
-    # hit 30m 13s while passing in nightly 47073868276 (`Verify windows-latest`).
+    # Aligned with release.yml (`dfabe146d`): with eight gate releases, healthy Windows/Linux legs ran
+    # 20–30 min and hit 30m 13s while passing in nightly 47073868276 (`Verify windows-latest`).
     timeout-minutes: 60
-    # User decision 2026-11-01: the retained v0.19.3 assets (old version and negative-control
-    # candidate) live in the draft release `upgrade-fixture-binaries`; GitHub lists draft releases
-    # only to tokens with write access, so the read-only token got "release not found" (nightly
-    # 41287876705, macOS v0.19.3). release.yml runs its upgrade gate with the same permission.
-    # Nothing in this job publishes or uploads.
-    permissions:
-      contents: write
-      actions: read
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
@@ -299,7 +261,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: ${{ needs.plan.outputs.tools-ref }}
-          fetch-depth: ${{ matrix.os == 'windows-latest' && !inputs.negative_control && '0' || '1' }}
+          fetch-depth: 1
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: '1.4.3'
@@ -312,7 +274,7 @@ jobs:
           restore-keys: ${{ runner.os }}-bun-e2e-
       - name: Install dependencies (slim)
         run: bun install --frozen-lockfile --filter '!@agent-workflow/frontend'
-      - name: Cache content-addressed release upgrade binaries and tag builds
+      - name: Cache content-addressed release upgrade binaries
         uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/aw-release-upgrade-cache
@@ -341,8 +303,7 @@ jobs:
           name: upgrade-candidate-${{ matrix.os }}
           path: dist
       # Compile the fixture from the pinned verifier commit, independent of the
-      # candidate ref/artifact. Retained v0.19.3 is checksum-checked by verify.ts;
-      # an unavailable retained asset must fail the negative control.
+      # candidate ref/artifact.
       - name: Cache pinned verifier runtime stub
         id: stub-cache
         uses: actions/cache@v6
@@ -366,19 +327,15 @@ jobs:
           set -euo pipefail
           stub=$(bun .github/scripts/release-upgrade.ts stub-path)
           chmod +x "$stub"
-          args=(--selection "$SELECTION" --variants "$VARIANTS" --stub "$stub"
-            --concurrency 2
+          candidate=$(bun .github/scripts/release-upgrade.ts candidate-path)
+          chmod +x "$candidate"
+          args=(--candidate "$candidate" --candidate-ref "$(cat dist/candidate-source-ref.txt)"
+            --selection "$SELECTION" --stub "$stub" --no-tag-build --concurrency 2
             --postgresql-admin-url-env AW_UPGRADE_ADMIN_URL --summary release-upgrade-summary.json)
-          if [[ "$RUNNER_OS" != Windows || "$NEGATIVE_CONTROL" == true ]]; then args+=(--no-tag-build); fi
           if [[ -n "$SHARD" ]]; then args+=(--shard "$SHARD"); fi
           if [[ -n "$OLD_TAGS" ]]; then args+=(--tags "$OLD_TAGS"); fi
-          if [[ "$NEGATIVE_CONTROL" == true ]]; then
-            args+=(--candidate-release v0.19.3 --expect-failure)
-          else
-            candidate=$(bun .github/scripts/release-upgrade.ts candidate-path)
-            chmod +x "$candidate"
-            args+=(--candidate "$candidate" --candidate-ref "$(cat dist/candidate-source-ref.txt)")
-          fi
+          if [[ -n "$VARIANTS" ]]; then args+=(--variants "$VARIANTS"); fi
+          if [[ "$NEGATIVE_CONTROL" == true ]]; then args+=(--negative-control); fi
           bun scripts/release-upgrade/verify.ts "${args[@]}"
       - name: Upload verification summary
         if: always()

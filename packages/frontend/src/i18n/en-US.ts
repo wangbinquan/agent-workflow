@@ -8282,6 +8282,11 @@ export const enUS: Resources = {
     // --- RFC-715: one physical recovery operation at a time ---
     'recovery-operation-open':
       'Another recovery operation is still open: {{kind}} {{operationId}} ({{phase}}). Continue or end it first: {{next}}',
+    // --- RFC-749: an uploaded backup is too old; a guard compares the versions with the program, the manuals and the gate ---
+    'source-version-unsupported':
+      'This backup has the database format of a version before v0.20.0, and this version restores backups made by v0.20.0 or later. Nothing was restored.',
+    'source-version-unsupported__hint':
+      'To restore it, go through v0.20.1. The raw message below and docs/release-upgrade-rollback.md say how.',
     'http-500': 'Internal server error.',
     'http-502': 'Bad gateway.',
     'http-503': 'Service temporarily unavailable.',
@@ -8626,7 +8631,6 @@ export const enUS: Resources = {
     'skill-version-not-found': 'That skill version does not exist.',
     'skill-restore-invalid': 'Invalid restore payload.',
     'skill-operation-busy': 'The skill is busy under another operation; retry shortly.',
-    'skill-operation-inactive': 'That operation is gone or already inactive.',
     'skill-endpoint-gone':
       'This save endpoint is retired; refresh the page to use the new save flow.',
     'skill-quarantined': 'This skill failed verification this boot and is unavailable.',

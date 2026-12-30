@@ -14,7 +14,13 @@ import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { command, FIXTURES, REPO_ROOT, readRegistry } from '../../scripts/release-upgrade/lib/io'
 import { matrixCases } from '../../packages/backend/tests/helpers/releaseUpgrade/cases'
-import { executableName, nativePlatform } from '../../scripts/release-upgrade/lib/model'
+import {
+  belowFloor,
+  buildsToRun,
+  executableName,
+  nativePlatform,
+  releasesToRun,
+} from '../../scripts/release-upgrade/lib/model'
 import type { ReleaseEntry, ReleaseRegistry } from '../../scripts/release-upgrade/lib/model'
 import type { BuildCoverage, CoverageLedger } from '../../scripts/release-upgrade/lib/seed-model'
 import {
@@ -97,15 +103,23 @@ export function requireSeedCoverage(
     )
 }
 
+/**
+ * One job for each shard of the Linux binaries and one for each other system. An empty `variants`
+ * leaves the choice to verify.ts, which knows what a release has to show; the negative control names
+ * its own, because it runs a refused release as if it were upgraded.
+ */
 export function nightlyMatrix(registry: ReleaseRegistry, negativeControl: boolean) {
-  const byTag = new Map(registry.releases.map((release) => [release.tag, release]))
+  const refused = registry.releases
+    .filter((release) => release.l2.gate && belowFloor(release))
+    .map((release) => release.tag)
+    .join(',')
   const desktop = ['macos-latest', 'windows-latest'].map((os) => ({
     os,
     id: os,
     selection: 'gate',
     shard: '',
-    tags: negativeControl ? 'v0.19.2' : '',
-    variants: 'sqlite,sqlite-no-sidecar',
+    tags: negativeControl ? refused : '',
+    variants: negativeControl ? 'sqlite,sqlite-no-sidecar' : '',
     needsPg: false,
   }))
   const linux = negativeControl
@@ -115,63 +129,61 @@ export function nightlyMatrix(registry: ReleaseRegistry, negativeControl: boolea
           id: 'linux-negative-control',
           selection: 'gate',
           shard: '',
-          tags: 'v0.19.2',
+          tags: refused,
           variants: 'sqlite,sqlite-no-sidecar,postgresql',
           needsPg: true,
         },
       ]
-    : registry.nightlyShards.map((shard) => {
-        const needsPg = shard.tags.some((tag) => {
-          const release = byTag.get(tag)
-          return Boolean(
-            release && !release.l2.unsupported && (release.epoch1?.postgresql || release.epoch2),
-          )
-        })
-        return {
-          os: 'ubuntu-latest',
-          id: shard.id,
-          selection: 'nightly',
-          shard: shard.id,
-          tags: '',
-          variants: 'sqlite,sqlite-no-sidecar,postgresql,postgresql-restricted-role,chain',
-          needsPg,
-        }
-      })
+    : registry.nightlyShards.map((shard) => ({
+        os: 'ubuntu-latest',
+        id: shard.id,
+        selection: 'nightly',
+        shard: shard.id,
+        tags: '',
+        variants: '',
+        needsPg: true,
+      }))
   const assigned = registry.nightlyShards.flatMap((s) => s.tags)
-  const required = registry.releases.filter((r) => r.binaries['linux-x86_64']).map((r) => r.tag)
+  const required = releasesToRun(registry.releases)
+    .filter((r) => r.binaries['linux-x86_64'])
+    .map((r) => r.tag)
   if (
     new Set(assigned).size !== assigned.length ||
     required.some((tag) => !assigned.includes(tag)) ||
     assigned.some((tag) => !required.includes(tag))
   )
-    throw new Error(
-      'nightlyShards must map every Linux binary exactly once, including logged unsupported entries',
-    )
+    throw new Error('nightlyShards must map every release that runs on Linux exactly once')
   if (linux.length + desktop.length > 256)
     throw new Error('GitHub matrix exceeds 256 jobs; consolidate registry nightlyShards')
   return { include: [...linux, ...desktop] }
 }
 
-/** L1 is independent of L2 asset/approval selection: every registered build/provider. */
+/**
+ * The files that take a home through `start`: every build from the floor on, with both providers.
+ * Those of the older builds end at the refusal and run with the other backend tests.
+ */
 export function l1StartFiles(registry: ReleaseRegistry): string[] {
-  const expected = registry.l1Builds
-    .flatMap((build) => {
-      const release = registry.releases.find((r) => r.tag === build.representative)!
-      return (
-        release.epoch2 || release.epoch1?.postgresql ? ['sqlite', 'postgresql'] : ['sqlite']
-      ).map((provider) => `${build.buildKey}/${provider}`)
-    })
-    .sort()
+  const builds = buildsToRun(registry)
+  const expected = builds.flatMap((build) =>
+    build.providers.map((provider) => `${build.buildKey}/${provider}`),
+  )
   if (
     JSON.stringify(matrixCases.map((c) => `${c.buildKey}/${c.provider}`).sort()) !==
-    JSON.stringify(expected)
+    JSON.stringify(expected.sort())
   )
-    throw new Error('L1 cases must cover every registered build/provider exactly once')
-  return matrixCases.map((c) => {
-    const file = `packages/backend/tests/release-upgrade-matrix-${c.id}.test.ts`
-    if (!existsSync(join(REPO_ROOT, file))) throw new Error(`Missing L1 matrix file: ${file}`)
-    return file
-  })
+    throw new Error('L1 cases must cover every build that runs, with each provider, exactly once')
+  const comesUp = new Set(
+    builds
+      .filter((build) => !belowFloor({ tag: build.representative }))
+      .map((build) => build.buildKey),
+  )
+  return matrixCases
+    .filter((c) => comesUp.has(c.buildKey))
+    .map((c) => {
+      const file = `packages/backend/tests/release-upgrade-matrix-${c.id}.test.ts`
+      if (!existsSync(join(REPO_ROOT, file))) throw new Error(`Missing L1 matrix file: ${file}`)
+      return file
+    })
 }
 
 /** Every L1 child runs both providers through `start`, whatever narrowing the caller inherited. */
@@ -202,46 +214,10 @@ export function orderL1StartFiles(files: readonly string[]): string[] {
   })
 }
 
-export function parseL1ShardSpec(raw: string | undefined): { shard: number; shards: number } {
-  if (raw === undefined || raw === '') return { shard: 1, shards: 1 }
-  const match = /^(\d+)\/(\d+)$/.exec(raw.trim())
-  if (!match) throw new Error(`Invalid --shard value (expected <k>/<n>): ${raw}`)
-  const shard = Number.parseInt(match[1]!, 10)
-  const shards = Number.parseInt(match[2]!, 10)
-  if (
-    !Number.isSafeInteger(shard) ||
-    !Number.isSafeInteger(shards) ||
-    shards < 1 ||
-    shard < 1 ||
-    shard > shards
-  ) {
-    throw new Error(`Invalid --shard range (expected 1 <= k <= n): ${raw}`)
-  }
-  return { shard, shards }
-}
-
-/**
- * RFC-705 T3a: Deterministically partition ordered PG-first L1 start files into `shards`
- * balanced disjoint slices via round-robin so every shard receives an even mix of PG and SQLite
- * builds.
- */
-export function selectL1StartShardFiles(
-  files: readonly string[],
-  shard: number,
-  shards: number,
-): string[] {
-  const ordered = orderL1StartFiles(files)
-  if (shards === 1) return ordered
-  return ordered.filter((_, index) => index % shards === shard - 1)
-}
-
-async function runL1Start(
-  registry: ReleaseRegistry,
-  shardSpec: { shard: number; shards: number } = { shard: 1, shards: 1 },
-): Promise<void> {
+async function runL1Start(registry: ReleaseRegistry): Promise<void> {
   if (!process.env.AW_TEST_POSTGRESQL_URL)
     throw new Error('L1 nightly requires the PostgreSQL service; no provider skips')
-  const files = selectL1StartShardFiles(l1StartFiles(registry), shardSpec.shard, shardSpec.shards)
+  const files = orderL1StartFiles(l1StartFiles(registry))
   const logs = join(REPO_ROOT, 'release-upgrade-l1-logs')
   mkdirSync(logs, { recursive: true })
   const results: { file: string; code: number; seconds: number }[] = []
@@ -319,7 +295,6 @@ if (import.meta.main) {
     allowPositionals: true,
     options: {
       tag: { type: 'string' },
-      shard: { type: 'string' },
       'negative-control': { type: 'boolean', default: false },
     },
   })
@@ -356,7 +331,7 @@ if (import.meta.main) {
       `Highest published release below ${values.tag}: ${previous}; registered with seed coverage`,
     )
   } else if (positionals[0] === 'l1-start') {
-    await runL1Start(registry, parseL1ShardSpec(values.shard))
+    await runL1Start(registry)
   } else if (positionals[0] === 'matrix') {
     const matrix = JSON.stringify(nightlyMatrix(registry, values['negative-control']!))
     if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `matrix=${matrix}\n`)

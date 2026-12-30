@@ -38,6 +38,7 @@ export async function prepareManualDatabaseMigration(
       installation: options.installation,
     })
   }
+  const { autoEpochMigration, backupOnMigration } = loadConfig(Paths.config)
   return await prepareDatabaseProviderForBoot({
     config,
     sqlitePath: Paths.db,
@@ -47,6 +48,7 @@ export async function prepareManualDatabaseMigration(
     liveSchema,
     lockPath: Paths.lock,
     sqliteOptions: { migrationsFolder: '' },
-    backupOnMigration: loadConfig(Paths.config).backupOnMigration,
+    autoEpochMigration,
+    backupOnMigration,
   })
 }

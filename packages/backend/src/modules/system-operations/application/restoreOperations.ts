@@ -129,7 +129,9 @@ export function createRestoreOperationsApplication(
     try {
       if (operation.payload.phase === 'accepted') {
         step = 'stage'
-        const staged = await adapter.stage(stageInput(operation))
+        const staged = await adapter.stage(stageInput(operation), () => {
+          operation = deps.journal.revise(operation, { kind: 'staging' }, deps.now())
+        })
         operation = deps.journal.revise(operation, { kind: 'staged', staged }, deps.now())
         await deps.checkpoint('restore-staged')
       }

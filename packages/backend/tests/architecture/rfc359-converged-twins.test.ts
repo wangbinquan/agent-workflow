@@ -470,4 +470,4 @@ describe('RFC-359 —— 孪生体守卫自证有牙', () => {
   })
 })
 
-// 2026-10-22 RFC-395 II-a A6：forkedFrom 保留原始来源；当前恢复在 resourcePackageOperationRecovery.ts，apply 在 resourcePackageAtomicApply.ts。
+// 2026-10-22 RFC-395 II-a A6：forkedFrom 保留原始来源；当前恢复在 resourcePackageApplyArtifactRecovery.ts，apply 在 resourcePackageAtomicApply.ts。

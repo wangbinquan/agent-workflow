@@ -7,7 +7,9 @@ name: Release
 #      The guard preserves the state and notes of an already-public release.
 #   2. `build` uploads workflow artifacts, never release assets.
 #   3. `upgrade-gate` starts the candidate on real old-version homes, across
-#      Linux (SQLite + PostgreSQL), macOS and Windows (SQLite).
+#      Linux (SQLite + PostgreSQL), macOS and Windows (SQLite). Homes from the
+#      upgrade floor on come up; an older one is refused, stays as it was, and
+#      comes up after the release that the refusal names (RFC-749).
 #   4. `macos-e2e-evidence` asks whether `e2e-macos.yml` has passed on the tagged
 #      commit or a successor, or on an ancestor with no end-to-end change since
 #      (RFC-742). It waits for no job and starts before the build, which needs
@@ -116,11 +118,10 @@ jobs:
   upgrade-gate:
     name: Upgrade gate ${{ matrix.os }}
     needs: build
-    # 60, not the 30 that RFC-398 §7.8 budgeted. Measured at v0.20.0, the first tag this job ran
-    # on: Linux 22.0, 25.6 and 28.7 min for the same eight gate releases, Windows 26.6 min,
-    # macOS 8–13 min. The gate set stays at eight (seven fixed releases and the latest one), but
-    # the slowest Linux run was 1.3 min short of 30, and a limit this job can reach while
-    # passing would leave a release a draft for no defect.
+    # A limit this job can reach while passing would leave a release a draft for no defect.
+    # Measured at v0.20.0, the first tag it ran on, with eight gate releases: Linux up to 28.7 min,
+    # Windows 26.6 min, macOS 8–13 min. Since RFC-749 there are three: the oldest and the newest
+    # release from the upgrade floor on, and the newest one with the previous database format.
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -172,8 +173,8 @@ jobs:
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          bunx prettier --check .github/workflows/release.yml .github/workflows/release-upgrade-nightly.yml .github/scripts/release-upgrade*.ts scripts/release-upgrade/verify.ts scripts/release-upgrade/scenario.ts scripts/release-upgrade/lib/{binaries,client,daemon,postgresql}.ts
-          bunx eslint .github/scripts/release-upgrade*.ts scripts/release-upgrade/verify.ts scripts/release-upgrade/scenario.ts scripts/release-upgrade/lib/{binaries,client,daemon,postgresql}.ts --max-warnings=0
+          bunx prettier --check .github/workflows/release.yml .github/workflows/release-upgrade-nightly.yml .github/scripts/release-upgrade*.ts scripts/release-upgrade/verify.ts scripts/release-upgrade/scenario.ts scripts/release-upgrade/lib/{binaries,client,daemon,home-state,postgresql}.ts
+          bunx eslint .github/scripts/release-upgrade*.ts scripts/release-upgrade/verify.ts scripts/release-upgrade/scenario.ts scripts/release-upgrade/lib/{binaries,client,daemon,home-state,postgresql}.ts --max-warnings=0
       - uses: actions/download-artifact@v5
         with:
           name: release-binary-${{ matrix.os }}
@@ -191,12 +192,8 @@ jobs:
           candidate=$(bun .github/scripts/release-upgrade.ts candidate-path)
           stub=$(bun .github/scripts/release-upgrade.ts stub-path)
           chmod +x "$candidate" "$stub"
-          evidence_args=(--no-tag-build)
-          # The earliest gate releases predate Windows assets. Their exact-tag
-          # native builds are allowed and recorded as evidence level 4.
-          if [[ "$RUNNER_OS" == Windows ]]; then evidence_args=(); fi
           bun scripts/release-upgrade/verify.ts --candidate "$candidate" --stub "$stub" \
-            --selection gate "${evidence_args[@]}" --postgresql-admin-url-env AW_UPGRADE_ADMIN_URL \
+            --selection gate --no-tag-build --postgresql-admin-url-env AW_UPGRADE_ADMIN_URL \
             --summary release-upgrade-summary.json
       - name: Upload upgrade summary
         if: always()

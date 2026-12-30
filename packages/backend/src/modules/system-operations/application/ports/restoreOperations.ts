@@ -105,8 +105,11 @@ export interface RestoreGenerationAdapter {
     readonly mode: RestoreOperationMode
     readonly options: RestoreOperationPayload['options']
   }): Promise<{ readonly direction: 'same' | 'forward' | 'downgrade' }>
-  /** Build the new generation inactive (SQLite: `databases/<gen>/`; PostgreSQL: the logical copy). */
-  stage(input: RestoreStageInput): Promise<RestoreStageResult>
+  /**
+   * Build the new generation inactive (SQLite: `databases/<gen>/`; PostgreSQL: the logical copy). `writing` is called once
+   * nothing can refuse the backup any more, before the first write outside the work directory.
+   */
+  stage(input: RestoreStageInput, writing: () => void): Promise<RestoreStageResult>
   /** One replacement step; `pointer-written` is the single authority switch. */
   replaceStep(step: RestoreReplaceStep, input: RestoreStageInput): Promise<void>
   /** The steps this provider runs, in order. */

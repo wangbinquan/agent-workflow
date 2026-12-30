@@ -7,6 +7,7 @@ import type { SkillArtifactCompensation } from '../../application/ports/skillArt
 import type {
   IntentArtifactContentPort,
   IntentSkillArtifactPublication,
+  IntentSkillStage,
 } from '../../application/ports/intentArtifactContent'
 
 // Original file publication and compensation effects, independent of DB policy.
@@ -101,8 +102,21 @@ function compensateSkill(input: {
   ) {
     throw new Error('intent-apply-skill-artifact-path-mismatch')
   }
-  input.rc.cleanupOpDirs(liveDirectory, input.artifact.operationId)
-  rmSync(input.rc.opCandidateDir(versionDirectory, input.artifact.operationId), {
+  discardStage({
+    rc: input.rc,
+    appHome: input.appHome,
+    skillId: input.artifact.skillId,
+    operationId: input.artifact.operationId,
+    version,
+  })
+}
+
+function discardStage(
+  input: IntentSkillStage & { readonly rc: SkillArtifactCompensation; readonly appHome: string },
+): void {
+  const { rc, appHome, skillId, operationId, version } = input
+  rc.cleanupOpDirs(rc.skillFilesAbs(appHome, skillId), operationId)
+  rmSync(rc.opCandidateDir(rc.skillVersionAbs(appHome, skillId, version), operationId), {
     recursive: true,
     force: true,
   })
@@ -124,6 +138,9 @@ export function createFileIntentArtifactContent(input: {
     },
     discardSkill(request: Parameters<IntentArtifactContentPort['discardSkill']>[0]) {
       compensateSkill({ ...request, rc: input.skillArtifacts, appHome: input.appHome })
+    },
+    discardSkillStage(stage: IntentSkillStage) {
+      discardStage({ ...stage, rc: input.skillArtifacts, appHome: input.appHome })
     },
   })
 }

@@ -39,7 +39,6 @@ import { openDb } from '@/platform/persistence/sqlite/databaseClient'
 import { composeIntentApplyRecoveryScene } from '@/modules/intent/composition/applyMaintenance'
 import { composeIntentApplyArtifactLifecycle } from '@/modules/intent/composition/apply'
 import {
-  composeLegacyIntentSkillArtifactCompat,
   createPluginCachedPathReads,
   createSkillContentLocationQuery,
 } from '@/modules/resource-catalog/composition/intentApply'
@@ -73,7 +72,7 @@ import { createPostgresqlDatabaseOperationalAdapter } from '@/platform/persisten
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import { createPostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
-import { createLogger, type Logger } from '@/platform/logging/logger'
+import { createLogger } from '@/platform/logging/logger'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type {
   MaintenanceWorkerGraph,
@@ -108,10 +107,9 @@ function selectWorkerEffects(input: {
   readonly selected: GraphInput['effects']
   readonly db: PersistenceDb
   readonly appHome: string
-  readonly log?: Logger
 }): MaintenanceWorkerEffects {
   const { selected } = input
-  const scope = { db: input.db, appHome: input.appHome, log: input.log }
+  const scope = { db: input.db, appHome: input.appHome }
   const standalone = standaloneMaintenanceWorkerEffects
   requireExclusiveRecoverySelection({
     artifacts: selected?.resourcePackageRecovery,
@@ -230,17 +228,11 @@ const MAINTENANCE_WORKER_ADAPTERS = {
       ;(db as unknown as { $client: { close(): void } }).$client.close()
     }
     registerConnectionClose(close)
-    const resourcePackageLog = createLogger('intentMaintenance')
-    const effects = selectWorkerEffects({
-      selected: workerEffects,
-      db,
-      appHome,
-      log: resourcePackageLog,
-    })
+    const effects = selectWorkerEffects({ selected: workerEffects, db, appHome })
     const resourcePackageMaintenance = composeResourcePackageApplyMaintenance({
       db,
       artifacts: effects.resourcePackageRecovery,
-      log: resourcePackageLog,
+      log: createLogger('intentMaintenance'),
     })
     return {
       db,
@@ -376,11 +368,9 @@ export const composeMaintenanceWorkerGraph = async (
     composeIntentApplyRecoveryScene({
       db: client,
       artifacts: composeIntentApplyArtifactLifecycle({
-        db: client,
         appHome,
         pluginsDir: intentPluginsDir,
         content: effects.intentArtifactContent,
-        legacySkillArtifacts: composeLegacyIntentSkillArtifactCompat(client),
         skillContentLocations: createSkillContentLocationQuery(client),
         pluginCachedPaths: createPluginCachedPathReads(client),
       }),

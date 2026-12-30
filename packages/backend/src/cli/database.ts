@@ -30,6 +30,9 @@ import type {
 } from '@/modules/system-operations/public/types'
 
 export interface LocalDatabaseMigrationOperations {
+  /** Throws what to do instead when this release does not take the installation. */
+  readonly admit: () => Promise<void>
+  /** Asks the same when it opens the database. */
   readonly codeHistoryRebuild: (lock: Lock) => Promise<CodeHistoryIndexBuildReceipt>
   readonly context: LocalSystemOperationContext
   readonly application: Readonly<{
@@ -50,8 +53,7 @@ const USAGE =
   '  agent-workflow db status [--json]\n' +
   '  agent-workflow db preflight --to postgresql --url-env NAME [pool/timeout flags] [--json]\n' +
   '  agent-workflow db migrate --to postgresql --url-env NAME --auto [--replace-nul] [pool/timeout flags] [--json]\n' +
-  '  agent-workflow db migration plan|acknowledge|withdraw-acknowledgement|run|status|trace|verify [arguments] [--json]\n' +
-  '  agent-workflow db migration rollback|complete|discard|receipt|restore-backup [arguments] [--json]\n' +
+  '  agent-workflow db migration status|trace|verify|rollback|complete|discard|receipt [arguments] [--json]\n' +
   '  agent-workflow db migration resume|cancel|rollback|finalize <operation-id> [--json]\n' +
   '  agent-workflow db migration artifact <operation-id> logical-backup|legacy-archive|verification|receipt|rollback-receipt|text-replacements\n' +
   '  agent-workflow db legacy inspect <operation-id> <table> [--json]\n' +
@@ -277,6 +279,8 @@ export async function databaseCommand(
             : `Rebuilt code history index ${receipt.buildId}: ${receipt.records} records.\n`,
       }
     }
+    if (['status', 'preflight', 'migrate', 'migration', 'legacy'].includes(argv[0] ?? ''))
+      await operations.admit()
     if (argv[0] === 'status') {
       const overview = await operations.application.queries.overview.execute(operations.context)
       return {

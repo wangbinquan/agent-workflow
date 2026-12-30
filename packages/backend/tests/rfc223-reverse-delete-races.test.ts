@@ -34,7 +34,6 @@ import {
   getSkillById,
   skillContentOf,
 } from './helpers/skillUseCases'
-import { activeSkillOperation } from './helpers/skillOperation'
 import { ConflictError } from '../src/platform/errors/domainErrors'
 
 const ACTOR = buildActor({
@@ -231,7 +230,6 @@ describeEachProvider('RFC-223 reverse-reference delete transaction races', (harn
     expect(readFileSync(join(root, 'files', 'SKILL.md'), 'utf8')).toContain('keep me')
     const trashDir = join(appHome, 'skills', '.trash')
     expect(existsSync(trashDir) ? readdirSync(trashDir) : []).toEqual([])
-    expect(await activeSkillOperation(db, skill.id)).toBeNull()
     expect(
       await db
         .select()

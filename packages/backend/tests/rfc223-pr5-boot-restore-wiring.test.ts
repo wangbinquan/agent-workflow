@@ -12,7 +12,11 @@ import { tmpdir } from 'node:os'
 import { createSqliteBaseline } from './helpers/persistenceBaseline'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { validateBackupForStage } from '@/platform/persistence/sqlite/systemProviderRestore'
-import { coldRestoreForTest, doorPayloadCheck } from './helpers/restoreOperations'
+import {
+  coldRestoreForTest,
+  doorArchiveAdmission,
+  doorPayloadCheck,
+} from './helpers/restoreOperations'
 import { liveSqlitePath } from './helpers/restoreLiveHome'
 import { tarGz } from '@/platform/persistence/archive'
 import { openDb } from './helpers/sqliteDatabase'
@@ -81,7 +85,9 @@ test('same-epoch restore validates before it replaces and retains current recove
   const platform = source('platform/persistence/sqlite/systemProviderRestore.ts')
   expect(platform).not.toContain('runSkillIdentityMigrationBarrier')
   expect(platform).not.toContain('postOpenRecovery')
-  expect(platform).toContain('epoch-1 backup requires offline db migration restore-backup')
+  // RFC-749: the platform asks the floor of the release and names no command of it; that a backup of the previous format is
+  // refused, and with which words: `rfc749-older-backups.test.ts`.
+  expect(platform).toContain('return upgradableFrom(schemaHistory, null)')
   // RFC-715: the platform no longer writes business tables during a restore.
   expect(platform).not.toContain('UPDATE tasks')
   const restore = source(
@@ -178,6 +184,7 @@ test('epoch-2 skill rows without a skills payload are refused by cold and staged
         appHome,
         contract: getLogicalSchemaContract(),
         checkPayload: doorPayloadCheck(),
+        admitArchive: doorArchiveAdmission(),
       }),
     ).rejects.toThrow(
       'stage refused: backup contains skill rows but no matching skills filesystem payload',

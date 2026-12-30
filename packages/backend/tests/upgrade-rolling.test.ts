@@ -46,7 +46,11 @@ import { readGenerationPointerV2 } from '@/platform/persistence/generationPointe
 import { classifyEpochInstallation } from '@/modules/system-operations/domain/epochSwitch/classification'
 import { readEpochBootFacts } from '@/modules/system-operations/infrastructure/epochSwitch/bootAdmission'
 import type { PersistenceDb as DbClient } from '@/platform/persistence/persistenceDb'
-import { automaticUpgradeOf, localEpochSwitch } from './helpers/epochSwitchProgram'
+import {
+  automaticUpgradeOf,
+  converterMaterial,
+  localEpochSwitch,
+} from './helpers/epochSwitchProgram'
 import { agentFixture, taskFixture, workflowFixture } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { runTaskWithRealTestTopology as runTask } from './helpers/taskExecutionTestTopology'
@@ -670,7 +674,14 @@ describe('RFC-054 W1-6 — rolling upgrade from old home reaches HEAD + runs toy
         })
         // RFC-398: the same CLI composition owns approval, activation, verify and
         // the automatic receipt. Freeze points and offline replay above stay fixed.
-        const automatic = await automaticUpgradeOf({ appHome: h.home, env: process.env })
+        // RFC-749: with the floor of a release it would refuse a database this old.
+        const upgrade = () =>
+          automaticUpgradeOf({
+            appHome: h.home,
+            env: process.env,
+            material: converterMaterial(),
+          })
+        const automatic = await upgrade()
         expect(automatic, JSON.stringify(automatic)).toMatchObject({
           mode: 'auto',
           outcome: 'done',
@@ -686,9 +697,7 @@ describe('RFC-054 W1-6 — rolling upgrade from old home reaches HEAD + runs toy
             join(h.home, 'database-migrations/auto-upgrade/sessions', operationId, 'receipt.json'),
           ),
         ).toBe(true)
-        expect((await automaticUpgradeOf({ appHome: h.home, env: process.env })).outcome).toBe(
-          'noop',
-        )
+        expect((await upgrade()).outcome).toBe('noop')
         // Retention registration remains explicit, after successful automatic verification.
         expect((await migration.complete({ operationId })).phase).toBe('completed')
         const pointer = readGenerationPointerV2(join(h.home, 'database-generation.json')).payload

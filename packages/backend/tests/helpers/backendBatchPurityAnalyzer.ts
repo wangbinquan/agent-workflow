@@ -3517,7 +3517,10 @@ export function usesPostgresqlTransitively(
     return true
   }
   if (/^packages\/backend\/tests\/release-upgrade-matrix-[^/]+-sqlite\.test\.ts$/.test(relPath)) {
-    if (/registerMatrixCase\(['"][^'"]+-sqlite['"]\)/.test(text) && !text.includes('postgresql')) {
+    if (
+      /register(?:MatrixCase\(['"][^'"]+-sqlite|ConverterCase\(['"]sqlite)['"]\)/.test(text) &&
+      !text.includes('postgresql')
+    ) {
       memo.set(relPath, false)
       return false
     }

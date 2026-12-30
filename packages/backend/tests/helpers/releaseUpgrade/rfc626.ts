@@ -423,6 +423,9 @@ export async function automaticUpgradeDirect(
       lock,
       legacy: createLegacyMigrationFinalize({ appHome, env }),
       provisioning,
+      // RFC-749: no installation reaches the converter any more. What it does is still looked at here.
+      installationRefusal: async () => null,
+      converts: true,
       enabled: config.autoEpochMigration !== false,
       standalone: true,
     })

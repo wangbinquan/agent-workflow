@@ -96,13 +96,13 @@ error: expect(received).toEqual(expected)
       at <anonymous> (/repo/packages/backend/tests/rfc359-w14-legacy-mission-execution.test.ts:422:28)`,
   ),
   'p0-11-barrier': [
-    `108 |       expect((await listActiveOps(db)).map((op) => op.phase),
-109 |         'P0-11 recoverOperations must settle the crashed reservation').toEqual([])
-error: P0-11 recoverOperations must settle the crashed reservation
-- []
-+ [
-+   "intent",
-+ ]
+    `108 |         (await db.select().from(skillApplyJournal)).map((row) => row.state),
+109 |         'P0-11 recoverOperations must settle the crashed creation').toEqual(['failed'])
+error: P0-11 recoverOperations must settle the crashed creation
+  [
+-   "failed",
++   "prepared",
+  ]
       at <anonymous> (/repo/packages/backend/tests/rfc359-t7d-postgresql-skill-catalog-boot.test.ts:108:63)`,
   ],
   'p0-11-reverify': [
@@ -398,7 +398,7 @@ describe('RFC-359 AC7 historical mutation verdict', () => {
         '+   "wakeDeliveryKeys": [],',
         '+   "wakeDeliveryKeys": ["agent-exec:task-1"],',
       ],
-      ['p0-11-barrier', '+   "intent",', '+   "fs-staged",'],
+      ['p0-11-barrier', '+   "prepared",', '+   "applying",'],
       ['p0-11-reverify', 'Received: false', 'Received: true'],
       ['p0-10-unsettled-release', '"ownerState":"claimed"', '"ownerState":"released"'],
       ['p0-10-unsettled-release', '"unresolvedEffectCount":1', '"unresolvedEffectCount":0'],

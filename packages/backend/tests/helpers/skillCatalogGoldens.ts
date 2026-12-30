@@ -20,6 +20,10 @@
 // start recovers something differ, and only in those statements — the two that take over, and the read after them. Answers,
 // errors, rows, files and log lines are the same.
 //
+// And once more for RFC-749: a start no longer works through the operations of a release before RFC-401. The two scenarios
+// that laid such operations down are gone with it; of the others only the calls "… recover operations" differ, by the
+// answer (the receipt of the write scene alone) and by the statements of that pass, which stood in front of the scene's.
+//
 // The four worlds: `files` is the standalone deployment (content under the app home), `rows` the hosted one (content in
 // `skill_content_entries`), `moved` a standalone installation converted from a hosted one (what it was given lies in rows,
 // what it writes goes to the disk), `upgraded` one that came from a release without version snapshots (the live files on
@@ -79,11 +83,9 @@ import {
   createSkillBootAvailability,
   type SkillBootAvailability,
 } from '@/modules/resource-catalog/domain/skills/skillBootAvailability'
-import { advancePhase } from '@/modules/resource-catalog/infrastructure/skills/skillOperationLog'
 import * as fileContentReader from '@/modules/resource-catalog/infrastructure/local/fileSkillContentReader'
 import * as fileCreation from '@/modules/resource-catalog/infrastructure/local/fileSkillCreationContentStore'
 import * as fileDeletion from '@/modules/resource-catalog/infrastructure/local/fileSkillDeletionContentStore'
-import * as fileIdentity from '@/modules/resource-catalog/infrastructure/local/fileSkillIdentityInspector'
 import * as fileLifecycle from '@/modules/resource-catalog/infrastructure/local/fileSkillLifecycleContentStore'
 import * as fileLive from '@/modules/resource-catalog/infrastructure/local/fileSkillLiveFiles'
 import * as filePackage from '@/modules/resource-catalog/infrastructure/local/fileSkillPackageContentReader'
@@ -112,7 +114,6 @@ import { buildActor } from './auth/actor'
 import type { ProviderHarness } from './eachProvider'
 import { diffGoldenDb, dumpGoldenDb } from './goldenDbSnapshot'
 import { agentFixture, workflowFixture } from './model'
-import { plantSkillOperation } from './skillOperation'
 import { TEST_SKILL_RESTORE_MEMBERSHIP } from './skillRestoreMembership'
 import { dispatchedConnection, type DispatchedStatement } from './statementRecorder'
 import { QUIET_ACL_CHANGE_NOTICE } from './webSocketRevalidation'
@@ -298,7 +299,6 @@ const original = {
   content: fileContentReader.createFileSkillContentReader,
   creationContent: fileCreation.createFileSkillCreationContentStore,
   deletionContent: fileDeletion.createFileSkillDeletionContentStore,
-  identityInspector: fileIdentity.createFileSkillIdentityInspector,
   lifecycleContent: fileLifecycle.createFileSkillLifecycleContentStore,
   liveFiles: fileLive.createFileSkillLiveFiles,
   packageContent: filePackage.createFileSkillPackageContentReader,
@@ -328,11 +328,6 @@ mock.module(`${LOCAL}/fileSkillDeletionContentStore`, () => ({
   ...fileDeletion,
   createFileSkillDeletionContentStore: (...args: Parameters<typeof original.deletionContent>) =>
     watched('files', 'deletionContent', original.deletionContent(...args)),
-}))
-mock.module(`${LOCAL}/fileSkillIdentityInspector`, () => ({
-  ...fileIdentity,
-  createFileSkillIdentityInspector: (...args: Parameters<typeof original.identityInspector>) =>
-    watched('files', 'identityInspector', original.identityInspector(...args)),
 }))
 mock.module(`${LOCAL}/fileSkillLifecycleContentStore`, () => ({
   ...fileLifecycle,
@@ -661,7 +656,7 @@ class World {
       `DO $$ DECLARE t record; BEGIN FOR t IN SELECT c.oid::regclass AS name, k.relname AS key FROM pg_index i ` +
         `JOIN pg_class c ON c.oid = i.indrelid JOIN pg_class k ON k.oid = i.indexrelid ` +
         `WHERE i.indisprimary AND c.relnamespace = current_schema()::regnamespace AND c.relname IN ` +
-        `('atomic_apply_claims', 'skill_apply_journal', 'skill_operation_locks', 'skill_operations', 'skills', 'skill_versions') ` +
+        `('atomic_apply_claims', 'skill_apply_journal', 'skill_operation_locks', 'skills', 'skill_versions') ` +
         `LOOP EXECUTE format('CLUSTER %s USING %I', t.name, t.key); END LOOP; END $$`,
     )
   }
@@ -1838,61 +1833,6 @@ scenario('boot: what a crash leaves', BOTH_STORES, async (w) => {
   await w.call('listed', () => w.skills.operations.list.invoke(who.owner, {}))
   await w.call('content of the first', () => content(w, who.owner, id))
   await w.call('content of the second', () => content(w, who.owner, beta))
-})
-scenario('boot: operations of an older release', BOTH_STORES, async (w) => {
-  const plant = async (
-    skillId: string,
-    kind: 'reserve' | 'delete' | 'version-write' | 'migrate',
-    phase: string,
-    row: Record<string, unknown> = {},
-  ): Promise<string> => {
-    const { skillOperations } = tablesOf(w.db)
-    return databaseSessionFor(w.db).transaction(async (tx) => {
-      const opId = await plantSkillOperation(tx, {
-        skillId,
-        kind,
-        preconditionJson: JSON.stringify({ skillId }),
-      })
-      if (phase !== 'intent') await advancePhase(tx, opId, phase as never)
-      if (Object.keys(row).length > 0)
-        await tx.update(skillOperations).set(row).where(eq(skillOperations.opId, opId))
-      return opId
-    })
-  }
-  const reserved = await w.seed('reserved')
-  await w.change(reserved, { reservationState: 'reserving', contentVersion: 0 })
-  const { skillVersions } = tablesOf(w.db)
-  await w.db.delete(skillVersions).where(eq(skillVersions.skillId, reserved))
-  await plant(reserved, 'reserve', 'intent')
-  await restart(w, 'a reservation that never got its files')
-  const published = await w.seed('published')
-  await plant(published, 'reserve', 'db-committed')
-  await restart(w, 'a reservation that was committed')
-  const kept = await w.seed('kept')
-  await plant(kept, 'delete', 'intent')
-  await restart(w, 'a deletion that never began')
-  const odd = await w.seed('odd')
-  await plant(odd, 'delete', 'fs-versioned')
-  await restart(w, 'a phase its kind does not have')
-  const wrong = await w.seed('wrong')
-  await plant(wrong, 'version-write', 'fs-staged', { targetVersion: 9 })
-  await w.call('a version write that does not fit its skill', () => w.boot().recoverOperations())
-  await w.drop(wrong)
-  await w.call('a version write whose skill is gone', () => w.boot().recoverOperations())
-})
-scenario('boot: an old record that only a conversion settles', BOTH_STORES, async (w) => {
-  const id = await w.seed('alpha')
-  await databaseSessionFor(w.db).transaction((tx) =>
-    plantSkillOperation(tx, {
-      skillId: id,
-      kind: 'migrate',
-      preconditionJson: JSON.stringify({ skillId: id }),
-    }),
-  )
-  await w.call('a migration', () => w.boot().recoverOperations())
-  await w.call('the skill is busy', async () =>
-    save(w, who.owner, id, { expectedToken: await w.token(id), bodyMd: 'x\n' }),
-  )
 })
 
 // ---- the fusion participant

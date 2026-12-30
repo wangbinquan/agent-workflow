@@ -21,14 +21,14 @@ import { assertRegularFileTree, hashRegularFileTree } from './skillTreeHash'
 import { cleanupOpDirs, opStagedDir, swapInStaged } from './skillTreePublish'
 import { realDirectoryChainState, skillFilesAbs, skillRootAbs, skillVersionAbs } from './skillPaths'
 
-/** Original local pre-commit cleanup, also used by old serialized journal callers. */
-export function abortFileSkillVersionPublication(publication: SkillVersionPublication): void {
+/** Undoes a write that was not committed. */
+function abortPublication(publication: SkillVersionPublication): void {
   cleanupOpDirs(publication.liveRef, publication.publicationId)
   rmSync(publication.versionRef, { recursive: true, force: true })
 }
 
 /** The staged tree becomes the live one, and what is live then is what was committed. */
-export function publishFileSkillVersion(
+function publishVersion(
   appHome: string,
   publication: SkillVersionPublication,
   contentHash: string,
@@ -107,9 +107,8 @@ export function createFileSkillVersionContentStore(
       cpSync(publication.stagingRef, publication.versionRef, { recursive: true })
       assertRegularFileTree(publication.versionRef)
     },
-    publish: (publication, contentHash) =>
-      publishFileSkillVersion(appHome, publication, contentHash),
-    abort: abortFileSkillVersionPublication,
+    publish: (publication, contentHash) => publishVersion(appHome, publication, contentHash),
+    abort: abortPublication,
   } satisfies SkillVersionContentStore)
 }
 

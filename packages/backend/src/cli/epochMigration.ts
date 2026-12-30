@@ -6,8 +6,9 @@ import type { EpochSwitchTargetInput } from '@/modules/system-operations/public/
 import { CanonicalLogicalValueSchema } from '@/platform/persistence/migration/legacy/logicalDatabaseArtifact'
 import type { AutoUpgradeConclusion } from '@/modules/system-operations/public/types'
 
+// The verbs that convert are not named: they only answer what to do instead.
 const usage =
-  'db migration auto [--json] [--retry] | plan|acknowledge|withdraw-acknowledgement|run|status|trace|verify|rollback|complete|discard|receipt|restore-backup [arguments] [--json]'
+  'db migration status|trace|verify|rollback|complete|discard|receipt [arguments] [--json]'
 const booleanFlags = new Set([
   '--all',
   '--rehearse',

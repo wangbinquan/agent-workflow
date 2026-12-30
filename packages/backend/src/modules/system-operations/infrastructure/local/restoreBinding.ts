@@ -15,7 +15,7 @@ export class RestoreVerificationError extends Error {
 
 const POINTER = 'database-generation.json'
 
-/** The pointer v2 of a home, or null (no pointer); an epoch-1 pointer is refused (`db migration restore-backup`). */
+/** The pointer v2 of a home, or null (no pointer). An older one has been refused by whoever asks, with what to do instead. */
 export function readRestoreBinding(appHome: string): RestoreBinding {
   const pointerPath = join(appHome, POINTER)
   if (!existsSync(pointerPath))
@@ -23,10 +23,7 @@ export function readRestoreBinding(appHome: string): RestoreBinding {
   const version = (
     JSON.parse(readFileSync(pointerPath, 'utf8')) as { payload?: { version?: number } }
   ).payload?.version
-  if (version !== 2)
-    throw new Error(
-      'This is an epoch-1 installation. Use db migration restore-backup for an epoch-1 restore.',
-    )
+  if (version !== 2) throw new Error('This is an epoch-1 installation.')
   const pointer = readGenerationPointerV2(pointerPath)
   return {
     generationId: pointer.payload.generationId,

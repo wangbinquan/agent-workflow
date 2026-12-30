@@ -10,6 +10,7 @@ import { DEFAULT_CONFIG } from '@agent-workflow/shared'
 import { discoverEpochOperation } from '@/modules/system-operations/application/epochSwitch/planner'
 import type { EpochSwitchDependencies } from '@/modules/system-operations/application/epochSwitch/session'
 import { assertNoConflictingPhysicalOperation } from '@/modules/system-operations/application/physicalOperations'
+import { epochSwitchOpen } from '@/modules/system-operations/domain/epochSwitch/transitions'
 import { newRestoreOperation } from '@/modules/system-operations/domain/restoreOperation'
 import {
   createFileRestoreOperationJournal,
@@ -17,7 +18,6 @@ import {
 } from '@/modules/system-operations/infrastructure/local/fileRestoreOperationJournal'
 import {
   createFilePhysicalOperationsView,
-  epochSwitchOpen,
   providerMoveOpen,
 } from '@/modules/system-operations/infrastructure/local/filePhysicalOperationsView'
 import { createDatabaseMigrationControlPlane } from '@/modules/system-operations/application/databaseMigrationControlPlane'

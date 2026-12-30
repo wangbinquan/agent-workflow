@@ -425,6 +425,6 @@ test('both real maintenance Worker composers bind the selected recovery content 
   )
   const standalone = load('bootstrap/standaloneMaintenanceWorker.ts')
   expect(compact(standalone, standalone)).toContain(
-    "composeLocalResourcePackageArtifactRecovery({db,appHome,pluginsDir:join(appHome,'plugins'),recoveryEffectsFactory,log,})",
+    "composeLocalResourcePackageArtifactRecovery({db,appHome,pluginsDir:join(appHome,'plugins'),recoveryEffectsFactory,})",
   )
 })

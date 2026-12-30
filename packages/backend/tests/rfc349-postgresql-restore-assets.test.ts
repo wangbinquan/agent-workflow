@@ -111,13 +111,16 @@ describe('RFC-349 / RFC-715 PostgreSQL restore application assets', () => {
     const appHome = temporaryRoot('rfc715-pg-assets-home-')
     const work = join(appHome, 'work')
     mkdirSync(work, { recursive: true })
+    let written = false
     await expect(
-      adapterFor(appHome).stage({
-        operation: operation(),
-        artifactPath: backupPath,
-        workDirectory: work,
-      }),
+      adapterFor(appHome).stage(
+        { operation: operation(), artifactPath: backupPath, workDirectory: work },
+        () => {
+          written = true
+        },
+      ),
     ).rejects.toThrow('RESTORE_TARGET_DATABASE_URL')
+    expect(written).toBeFalse()
 
     const staged = JSON.parse(readFileSync(join(work, 'staged', 'config.json'), 'utf8')) as Record<
       string,

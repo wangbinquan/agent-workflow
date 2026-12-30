@@ -284,10 +284,11 @@ export function createBackupOperations(deps: BackupOperationsDependencies): Back
         return { path: deps.store.pathOf(receipt.fileName), receipt }
       }
       // The database copy first (as before RFC-716: when it fails, no configuration copy is taken); the configuration /
-      // skills copy names it as its pair. Both receipts carry the restore operation's id.
+      // skills copy names it as its pair. Both receipts carry the restore operation's id. RFC-749: a file of no bytes has
+      // nothing to keep, as one that is missing; its copy could only fail, and with it the restore that is the way out.
       const live = input.livePath
       const database =
-        live !== null && deps.raw.facts(live) !== null
+        live !== null && (deps.raw.facts(live)?.sizeBytes ?? 0) > 0
           ? (reusable('pre-restore') ??
             (await deps.store.publish({
               backupId: deps.newBackupId(),

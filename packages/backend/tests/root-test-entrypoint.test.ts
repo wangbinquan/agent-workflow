@@ -427,7 +427,7 @@ describe('repository test entrypoint', () => {
     ) as { version: number; files: Record<string, number> }
     expect(timings.version).toBe(1)
     for (const path of [
-      'packages/backend/tests/release-upgrade-matrix-51-v0_18_18-postgresql.test.ts',
+      'packages/backend/tests/release-upgrade-matrix-57-v0_20_0-postgresql.test.ts',
       'packages/backend/tests/rfc398-auto-upgrade-resume-postgresql-phase-frozen.test.ts',
       'packages/backend/tests/rfc398-postgresql-bridge-v0_18_18.test.ts',
     ])

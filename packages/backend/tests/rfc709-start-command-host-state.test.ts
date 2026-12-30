@@ -99,6 +99,12 @@ async function runOnce(profile: DeploymentProfile): Promise<any[]> {
     activationReceiptDigest: null,
     targetState: null,
     rollbackIncomplete: false,
+    schemaVersion: null,
+    emptyDatabaseFile: null,
+    unnamedDatabase: null,
+    rollbackBegun: false,
+    openRestore: null,
+    restorePending: false,
   })
   scopedSpies.spy(database, 'prepareDaemonDatabaseProviderForBoot').mockResolvedValue({
     databaseConfig: { provider: 'sqlite' },

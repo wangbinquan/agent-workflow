@@ -1,8 +1,7 @@
 // RFC-223 PR-5 — where a skill's files lie on disk: `platform/content/locations/skill.ts` under the app home.
 //
 // Every live/version path is keyed by the immutable skills.id. `name` is only a
-// display/portable-selector field. The legacy-name helper below exists solely
-// for the recovery of operations that were recorded under it.
+// display/portable-selector field.
 
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { lstatSync } from 'node:fs'
@@ -11,15 +10,10 @@ import {
   skillRootRel,
   skillFilesRel,
   skillVersionRelPath,
-  assertPathSegment,
 } from '@/platform/content/locations/skill'
 
 export function skillRootAbs(appHome: string, skillId: string): string {
   return join(appHome, skillRootRel(skillId))
-}
-
-export function legacySkillRootAbs(appHome: string, name: string): string {
-  return join(appHome, 'skills', assertPathSegment(name, 'legacy skill name'))
 }
 
 export function skillFilesAbs(appHome: string, skillId: string): string {

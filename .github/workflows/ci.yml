@@ -135,6 +135,7 @@ jobs:
           packages/backend/tests/rfc349-functional-evidence.test.ts
           packages/backend/tests/review-dispatch-cci.test.ts
           packages/backend/tests/rfc742-oncall-rule-text.test.ts
+          packages/backend/tests/rfc749-one-supported-version.test.ts
           packages/backend/tests/architecture/rfc294-design-parity.test.ts
           packages/backend/tests/architecture/rfc317-architecture-ledgers.test.ts
           packages/backend/tests/architecture/rfc317-stale-assertion-invariants.test.ts

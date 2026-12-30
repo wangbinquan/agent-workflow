@@ -1,5 +1,3 @@
-import { legacyContentRef } from '@/platform/content/contentRef'
-import { contentRowColumns } from '@/platform/content/infrastructure/contentStore'
 // RFC-359 W4-D23c —— 技能崩溃安全机器的**双引擎**取证。
 //
 // D23c 把 PostgreSQL 的 3342 行原生技能实现退役，两个数据库从此跑同一套崩溃安全机器
@@ -12,23 +10,22 @@ import { contentRowColumns } from '@/platform/content/infrastructure/contentStor
 // 这份套件补上那一层：挑**引擎语义真的可能分叉**的路径，在两个引擎上各跑一遍。
 // 纯文件系统的部分（目录换入 / 树哈希）与引擎无关，留给既有单引擎套件，不在这里重复。
 //
-//   ① 两阶段 op 的锁互斥 —— 同一技能第二个 op 必须撞锁（唯一约束的跨引擎行为）
+//   ① 写入的锁互斥 —— 同一技能的第二次写入必须撞锁（唯一约束的跨引擎行为）
 //   ② 唯一冲突分类 —— `engineOf(tx).classifyError` 在两个引擎上都要把重名判成 409，
 //      而不是 500（SQLite 看 errno、PG 看 SQLSTATE，这是最容易只在一侧成立的一条）
-//   ③ 崩溃恢复 —— 半途的 op 经恢复驱动回滚 / 前滚，锁与 active 行都要清干净
 //   ④ 身份迁移屏障的引用完整性复核 —— D23c 把 SQLite 的 `PRAGMA foreign_key_check`
 //      改写成两个引擎都能跑的孤儿行查询（PG 那份原生实现此前**整条略过**了这道复核），
 //      所以这一条必须在两个引擎上都真的**拦下**孤儿版本行
 //   ⑤ 版本提交 / 回滚 —— 版本行与 live 内容在两个引擎上同形
-//   ⑥ 孤儿锁 GC
+//
+// RFC-749：原来的 ③（崩溃恢复）、⑥（孤儿锁回收）、⑦（逐段推进）测的是旧发布的写入操作，那套机器已经删除。今天的写入怎样在崩溃
+// 之后收尾、锁怎样放掉，见 rfc401-skill-write-stack 与 rfc359-t7d-postgresql-skill-catalog-boot，同样是两个引擎各跑一遍。
 
-import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { afterEach, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -39,21 +36,11 @@ import {
   deleteSkill,
   listSkillVersions,
   restoreSkillVersion,
-  skillContentOf,
 } from './helpers/skillUseCases'
 import {
-  gcOrphanLocks,
-  listOrphanLocks,
+  acquireOpLocks,
+  releaseOpLocks,
 } from '@/modules/resource-catalog/infrastructure/skills/skillLocks'
-import {
-  abandonOperation,
-  advancePhase,
-  finishOperation,
-  listActiveOps,
-} from '@/modules/resource-catalog/infrastructure/skills/skillOperationLog'
-import { plantSkillOperation } from './helpers/skillOperation'
-import { recoverSkillOperations } from '@/modules/resource-catalog/infrastructure/skills/skillOperationRecovery'
-import { SKILL_OP_RECOVERY_REGISTRY } from '@/modules/resource-catalog/infrastructure/skills/skillOperationHandlers'
 import { removeTempDirSync } from './fixtures/tempDir'
 import { describeEachProvider } from './helpers/eachProvider'
 
@@ -90,46 +77,26 @@ const liveMd = (appHome: string, id: string): string =>
   readFileSync(join(appHome, 'skills', id, 'files', 'SKILL.md'), 'utf8')
 
 describeEachProvider('RFC-359 W4-D23c —— 技能崩溃安全机器在两个引擎上同形', (harness) => {
-  test('① 同一技能的第二个 op 撞锁——两阶段提交的互斥不依赖引擎', async () => {
+  test('① 同一技能的第二次写入撞锁——互斥不依赖引擎', async () => {
     const appHome = appHomeDir()
     const { id } = await seed(harness.db, appHome, 'lock-mutex')
     const session = databaseSessionFor(harness.db)
+    const { skillApplyJournal } = tablesOf(harness.db)
+    const records = async () => (await harness.db.select().from(skillApplyJournal)).length
+    const before = await records()
 
-    const opId = await session.transaction(
-      async (tx) =>
-        await plantSkillOperation(tx, {
-          skillId: id,
-          kind: 'version-write',
-          preconditionJson: JSON.stringify({ skillId: id }),
-        }),
-    )
-    expect(opId).toBeTruthy()
+    const holder = ulid()
+    await session.transaction((tx) => acquireOpLocks(tx, holder, [id]))
+    // 第二次写入抢同一把锁：必须拒，且**不能**留下半条写入记录。
+    await expect(deleteSkill(harness.db, { appHome }, id, ACTOR)).rejects.toMatchObject({
+      code: 'skill-operation-busy',
+    })
+    expect(await records()).toBe(before)
 
-    // 第二个 op 抢同一把锁：必须拒，且**不能**留下半个 op 行。
-    await expect(
-      session.transaction(
-        async (tx) =>
-          await plantSkillOperation(tx, {
-            skillId: id,
-            kind: 'delete',
-            preconditionJson: JSON.stringify({ skillId: id }),
-          }),
-      ),
-    ).rejects.toThrow()
-    expect((await listActiveOps(harness.db)).map((op) => op.opId)).toEqual([opId])
-
-    await session.transaction(async (tx) => await abandonOperation(tx, opId))
-    expect(await listActiveOps(harness.db)).toHaveLength(0)
-    // 放弃之后锁真的释放了——同一技能可以再开 op。
-    const second = await session.transaction(
-      async (tx) =>
-        await plantSkillOperation(tx, {
-          skillId: id,
-          kind: 'delete',
-          preconditionJson: JSON.stringify({ skillId: id }),
-        }),
-    )
-    await session.transaction(async (tx) => await abandonOperation(tx, second))
+    // 放掉之后锁真的释放了——同一技能可以再写。
+    await session.transaction((tx) => releaseOpLocks(tx, holder))
+    await deleteSkill(harness.db, { appHome }, id, ACTOR)
+    expect(await records()).toBe(before + 1)
   })
 
   test('② 重名冲突在两个引擎上都判成 409 —— 唯一冲突分类不是单引擎的 errno 判据', async () => {
@@ -142,62 +109,9 @@ describeEachProvider('RFC-359 W4-D23c —— 技能崩溃安全机器在两个�
     })
     const { skillOperationLocks } = tablesOf(harness.db),
       { skills } = tablesOf(harness.db)
-    // 失败的那次不留残渣：没有多出来的行、没有挂着的 op 或锁。
+    // 失败的那次不留残渣：没有多出来的行、没有挂着的锁。
     expect(await harness.db.select().from(skills)).toHaveLength(1)
-    expect(await listActiveOps(harness.db)).toHaveLength(0)
     expect(await harness.db.select().from(skillOperationLocks)).toHaveLength(0)
-  })
-
-  test('③ 崩在 create 途中的 reserving 行 + 锁，被恢复驱动清干净（P0-11 的那个形态）', async () => {
-    const appHome = appHomeDir()
-    const session = databaseSessionFor(harness.db)
-    const orphanId = ulid()
-
-    // 复刻「进程在 reserve intent 之后、任何文件系统副作用之前挂掉」：
-    // 一行 reservation_state='reserving' 的技能（对 list/read 不可见）+ 一个 active 的 reserve op + 锁。
-    // dual-provider-parity-audit P0-11 说的正是这个残留在 PG 上永远没人清——该技能存不下来、同名也永远建不了。
-    const opId = await session.transaction(async (tx) => {
-      const { skills } = tablesOf(tx)
-      await insertOne(tx, skills, {
-        id: orphanId,
-        name: 'crashed-create',
-        description: 'never completed',
-        ...contentRowColumns(
-          legacyContentRef('skill-path', 'local-file', `skills/${orphanId}/files`),
-        ),
-        ownerUserId: OWNER,
-        visibility: 'private',
-        aclRevision: 0,
-        reservationState: 'reserving',
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      })
-      return await plantSkillOperation(tx, {
-        skillId: orphanId,
-        kind: 'reserve',
-        ownerUserId: OWNER,
-        preconditionJson: JSON.stringify({ skillId: orphanId }),
-      })
-    })
-    expect(await listActiveOps(harness.db)).toHaveLength(1)
-
-    const report = await recoverSkillOperations(
-      harness.db,
-      skillContentOf(harness.db, { appHome }),
-      SKILL_OP_RECOVERY_REGISTRY,
-    )
-    expect(report).toMatchObject({ total: 1, rolledBack: 1, noHandler: 0, quarantined: 0 })
-    expect(await listActiveOps(harness.db)).toHaveLength(0)
-    const { skillOperationLocks } = tablesOf(harness.db),
-      { skills } = tablesOf(harness.db)
-    expect(
-      await harness.db.select().from(skillOperationLocks).where(eq(skillOperationLocks.opId, opId)),
-    ).toHaveLength(0)
-    // reserving 行被丢弃——这正是「同名永远建不了」的解药。
-    expect(await harness.db.select().from(skills).where(eq(skills.id, orphanId))).toHaveLength(0)
-    // 清干净之后同名可以正常建。
-    const revived = await seed(harness.db, appHome, 'crashed-create')
-    expect(revived.id).not.toBe(orphanId)
   })
 
   // Canonical identity, orphan reference and filesystem outcomes now enter the
@@ -226,80 +140,5 @@ describeEachProvider('RFC-359 W4-D23c —— 技能崩溃安全机器在两个�
     expect(liveMd(appHome, id)).toBe(baseline)
     const afterRestore = await listSkillVersions(harness.db, { appHome }, id)
     expect(afterRestore.map((v) => v.versionIndex).sort((a, b) => a - b)).toEqual([1, 2, 3])
-  })
-
-  test('⑥ 孤儿锁被 GC 掉，活着的 op 的锁不动', async () => {
-    const appHome = appHomeDir()
-    const { id } = await seed(harness.db, appHome, 'orphan-locks')
-    const session = databaseSessionFor(harness.db)
-
-    const liveOp = await session.transaction(
-      async (tx) =>
-        await plantSkillOperation(tx, {
-          skillId: id,
-          kind: 'version-write',
-          preconditionJson: JSON.stringify({ skillId: id }),
-        }),
-    )
-    // 制造孤儿：op 行没了，锁还在（进程在两条写之间挂掉的残留形态）。
-    const orphan = await seed(harness.db, appHome, 'orphan-locks-2')
-    const orphanOp = await session.transaction(
-      async (tx) =>
-        await plantSkillOperation(tx, {
-          skillId: orphan.id,
-          kind: 'delete',
-          preconditionJson: JSON.stringify({ skillId: orphan.id }),
-        }),
-    )
-    await session.transaction(async (tx) => {
-      const { skillOperations } = tablesOf(tx)
-      await tx.delete(skillOperations).where(eq(skillOperations.opId, orphanOp))
-    })
-    expect((await listOrphanLocks(harness.db)).map((lock) => lock.opId)).toEqual([orphanOp])
-
-    const cleared = await session.transaction(async (tx) => await gcOrphanLocks(tx))
-    expect(cleared).toBe(1)
-    expect(await listOrphanLocks(harness.db)).toHaveLength(0)
-    const { skillOperationLocks } = tablesOf(harness.db)
-    // 活着那个 op 的锁没被顺手清掉。
-    expect(
-      await harness.db
-        .select()
-        .from(skillOperationLocks)
-        .where(eq(skillOperationLocks.opId, liveOp)),
-    ).toHaveLength(1)
-
-    await session.transaction(async (tx) => await abandonOperation(tx, liveOp))
-  })
-
-  test('⑦ op 走完 intent → db-committed → 收尾，锁随之释放', async () => {
-    const appHome = appHomeDir()
-    const { id } = await seed(harness.db, appHome, 'phase-ladder')
-    const session = databaseSessionFor(harness.db)
-
-    const opId = await session.transaction(
-      async (tx) =>
-        await plantSkillOperation(tx, {
-          skillId: id,
-          kind: 'version-write',
-          targetVersion: 2,
-          preconditionJson: JSON.stringify({ skillId: id }),
-        }),
-    )
-    for (const phase of ['fs-staged', 'fs-captured', 'fs-versioned', 'fs-published'] as const) {
-      await session.transaction(async (tx) => await advancePhase(tx, opId, phase))
-    }
-    await session.transaction(async (tx) => await advancePhase(tx, opId, 'db-committed'))
-    await session.transaction(async (tx) => await finishOperation(tx, opId))
-
-    expect(await listActiveOps(harness.db)).toHaveLength(0)
-    const { skillOperationLocks } = tablesOf(harness.db),
-      { skills } = tablesOf(harness.db)
-    expect(
-      await harness.db.select().from(skillOperationLocks).where(eq(skillOperationLocks.opId, opId)),
-    ).toHaveLength(0)
-    // 删除仍然可用——锁真的释放了，不是只把 active 置零。
-    await deleteSkill(harness.db, { appHome }, id, ACTOR)
-    expect(await harness.db.select().from(skills).where(eq(skills.id, id))).toHaveLength(0)
   })
 })

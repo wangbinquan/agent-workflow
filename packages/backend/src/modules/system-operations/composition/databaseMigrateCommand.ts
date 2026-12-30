@@ -14,6 +14,7 @@ import {
   type HostedMigrateEffects,
 } from '../application/hostedDatabaseCommands'
 import type { RestoreNormalizationParticipant } from '../application/ports/restoreNormalization'
+import { upgradeFloorOf } from '../domain/epochSwitch/upgradeFloor'
 import { verifyCrewStationDatabaseRestore } from '../infrastructure/crewstation/crewstationDatabaseRestore'
 import {
   createCrewStationDatabaseConfiguration,
@@ -38,6 +39,7 @@ export function composeLocalMigrateCommand(
 ) {
   return () =>
     migrateLocalInstallation({
+      upgradeFloor: upgradeFloorOf(input.liveSchema.history),
       runAutomaticUpgrade: input.runAutomaticUpgrade,
       readConfiguration: () => loadConfig(Paths.config),
       readFacts: (database) => readEpochBootFactsForConfig({ appHome: Paths.root, database }),

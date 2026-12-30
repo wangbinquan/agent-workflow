@@ -95,7 +95,13 @@ export function autoUpgradeTrigger(input: {
     }
   if (pending)
     return { kind: 'resume', reason: 'unfinished-session', operationId: pending.operationId }
-  if (latest?.verificationFailed && latest.outcome === 'failed' && !input.retry)
+  // Once the installation was converted by hand, the check that failed before is history: a retry finds nothing to do.
+  if (
+    input.installation.kind !== 'epoch2' &&
+    latest?.verificationFailed &&
+    latest.outcome === 'failed' &&
+    !input.retry
+  )
     return {
       kind: 'refuse',
       reason: 'verification-failed',

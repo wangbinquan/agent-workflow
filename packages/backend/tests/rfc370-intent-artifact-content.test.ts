@@ -49,7 +49,6 @@ import {
   composeStandaloneIntentArtifacts,
 } from './helpers/intentApply'
 import {
-  composeLegacyIntentSkillArtifactCompat,
   createSkillContentLocationQuery,
   createPluginCachedPathReads,
 } from '@/modules/resource-catalog/composition/intentApply'
@@ -295,6 +294,7 @@ describeEachProvider('RFC-370 selected Intent artifact content', (harness) => {
       discardPlugin: async () => {},
       publishSkill: async () => {},
       discardSkill: async () => {},
+      discardSkillStage: async () => {},
       ...overrides,
     }
   }
@@ -655,14 +655,12 @@ describeEachProvider('RFC-370 selected Intent artifact content', (harness) => {
     const publications: unknown[] = []
     const lifecycle = composeIntentApplyArtifactLifecycle({
       pluginCachedPaths: createPluginCachedPathReads(harness.db),
-      db: harness.db,
       appHome: f.appHome,
       content: content({
         async publishSkill(value) {
           publications.push(value)
         },
       }),
-      legacySkillArtifacts: composeLegacyIntentSkillArtifactCompat(harness.db),
       // RFC-595: Resource Catalog's query, handed over by the caller as bootstrap does.
       skillContentLocations: createSkillContentLocationQuery(harness.db),
     })
@@ -699,94 +697,51 @@ describeEachProvider('RFC-370 selected Intent artifact content', (harness) => {
     expect(existsSync(f.appHome)).toBe(false)
   })
 
-  test('converted deleted skill discards its staged version without publication', async () => {
-    const f = await fixture('skill')
-    const artifact: IntentJournalArtifactV1 = {
-      kind: 'skill-version-stage',
-      staged: {
-        skillId: 'deleted',
-        skillName: 'deleted',
-        opId: null,
-        publishId: 'publish',
-        newVersion: 2,
-        newHash: hash,
-        filesDir: 'object-ref:live',
-        versionDir: 'object-ref:version',
-        stagingDir: 'object-ref:stage',
-        noop: null,
-      },
-    }
-    const discarded: unknown[] = []
-    const lifecycle = composeIntentApplyArtifactLifecycle({
-      pluginCachedPaths: createPluginCachedPathReads(harness.db),
-      db: harness.db,
-      appHome: f.appHome,
-      content: content({
-        discardSkill: (value) => {
-          discarded.push(value)
-        },
-        publishSkill: () => {
-          throw new Error('deleted skill cannot publish')
-        },
-      }),
-      legacySkillArtifacts: composeLegacyIntentSkillArtifactCompat(harness.db),
-      // RFC-595: Resource Catalog's query, handed over by the caller as bootstrap does.
-      skillContentLocations: createSkillContentLocationQuery(harness.db),
-    })
-    // RFC-395 II-a A6：已删除技能完成处置，暂存内容仍交给 storage owner 丢弃。
-    const converted = intentApplyArtifactCodecs.decode(
-      reencodeIntentApplyArtifacts(legacyIntentJournal([artifact])),
-    )
-    expect(await lifecycle.rollForward(converted, log)).toEqual([])
-    expect(discarded).toEqual([{ artifact: converted[0], version: 2 }])
-    expect(existsSync(f.appHome)).toBe(false)
+  /** Version 2 of a skill, as a release before RFC-395 recorded its write. */
+  const oldVersion = (skillId: string): IntentJournalArtifactV1 => ({
+    kind: 'skill-version-stage',
+    staged: {
+      skillId,
+      skillName: skillId,
+      opId: null,
+      publishId: `${skillId}-publish`,
+      newVersion: 2,
+      newHash: hash,
+      filesDir: `object-ref:${skillId}-live`,
+      versionDir: `object-ref:${skillId}-v2`,
+      stagingDir: `object-ref:${skillId}-stage`,
+      noop: null,
+    },
   })
 
-  test('selected legacy publication preserves whole-batch unmarking and waits before advancing each journal', async () => {
-    const f = await fixture('skill'),
-      entered = barrier(),
-      release = barrier()
-    // RFC-395 II-a A6：已删除技能现在丢弃暂存；此例显式种行以继续锁定 legacy 整批发布。
+  // RFC-749: publishing what such a record names could put an old version over the files that are there now, so the selected
+  // content is not asked for anything: not for the skill that is still there, not for the one that was deleted since.
+  test('a committed record of an older release is settled without a call to the selected content', async () => {
+    const f = await fixture('skill')
     const { skills, skillVersions } = tablesOf(harness.db)
-    for (const id of ['first', 'second'])
-      await insertOne(harness.db, skills, {
-        id,
-        name: id,
-        description: '',
-        ...contentRowColumns(legacyContentRef('skill-path', 'local-file', `object-ref:${id}-live`)),
-        contentVersion: 2,
-        ownerUserId: ownerId,
-        visibility: 'private',
-        reservationState: 'ready',
-        versionState: 'snapshot-authoritative',
-        createdAt: 1,
-        updatedAt: 1,
-      })
-    for (const id of ['first', 'second'])
-      await insertOne(harness.db, skillVersions, {
-        id: `${id}-version-2`,
-        skillId: id,
-        versionIndex: 2,
-        source: 'initial',
-        contentHash: hash,
-        ...contentRowColumns(legacyContentRef('skill-path', 'local-file', `object-ref:${id}-v2`)),
-        createdAt: 1,
-      })
-    const artifacts: IntentJournalArtifactV1[] = ['first', 'second'].map((skillId) => ({
-      kind: 'skill-version-stage',
-      staged: {
-        skillId,
-        skillName: skillId,
-        opId: null,
-        publishId: `${skillId}-publish`,
-        newVersion: 2,
-        newHash: hash,
-        filesDir: `object-ref:${skillId}-live`,
-        versionDir: `object-ref:${skillId}-v2`,
-        stagingDir: `object-ref:${skillId}-stage`,
-        noop: null,
-      },
-    }))
+    await insertOne(harness.db, skills, {
+      id: 'kept',
+      name: 'kept',
+      description: '',
+      ...contentRowColumns(legacyContentRef('skill-path', 'local-file', 'object-ref:kept-live')),
+      contentVersion: 2,
+      ownerUserId: ownerId,
+      visibility: 'private',
+      reservationState: 'ready',
+      versionState: 'snapshot-authoritative',
+      createdAt: 1,
+      updatedAt: 1,
+    })
+    await insertOne(harness.db, skillVersions, {
+      id: 'kept-version-2',
+      skillId: 'kept',
+      versionIndex: 2,
+      source: 'initial',
+      contentHash: hash,
+      ...contentRowColumns(legacyContentRef('skill-path', 'local-file', 'object-ref:kept-v2')),
+      createdAt: 1,
+    })
+    const artifacts = ['kept', 'deleted'].map(oldVersion)
     const { intentApplyJournal } = tablesOf(harness.db)
     await insertOne(harness.db, intentApplyJournal, {
       id: 'legacy-committed',
@@ -801,6 +756,9 @@ describeEachProvider('RFC-370 selected Intent artifact content', (harness) => {
       error: 'retryable',
     })
     const calls: string[] = []
+    const called = (name: string) => async () => {
+      calls.push(name)
+    }
     const recovery = createAtomicApplyRecovery([
       composeIntentApplyRecoveryScene({
         artifacts: composeStandaloneIntentArtifacts({
@@ -808,69 +766,72 @@ describeEachProvider('RFC-370 selected Intent artifact content', (harness) => {
           appHome: f.appHome,
           pluginsDir: join(f.appHome, 'plugins'),
           content: content({
-            async publishSkill() {
-              throw new Error('legacy publication must use the selected compatibility owner')
-            },
+            publishSkill: called('publishSkill'),
+            discardSkill: called('discardSkill'),
+            discardSkillStage: called('discardSkillStage'),
           }),
-          legacySkillArtifacts: {
-            unmarkSkillBootVerified(skillId) {
-              calls.push(`unmark:${skillId}`)
-            },
-            async publishStagedSkillVersion(db, options, value) {
-              expect(db).toBe(harness.db)
-              expect(options).toEqual({ appHome: f.appHome })
-              const artifact =
-                artifacts.find(
-                  (entry) => entry.kind === 'skill-version-stage' && entry.staged === value,
-                ) ??
-                artifacts.find(
-                  (entry) =>
-                    entry.kind === 'skill-version-stage' &&
-                    JSON.stringify(entry.staged) === JSON.stringify(value),
-                )
-              if (artifact?.kind !== 'skill-version-stage')
-                throw new Error('unknown staged artifact')
-              calls.push(`publish:${artifact.staged.skillId}`)
-              if (artifact.staged.skillId === 'first') {
-                entered.release()
-                await release.pending
-              }
-            },
-            async loadSkillOperationState() {
-              throw new Error('null operation id must not query operation state')
-            },
-            async finishOperation() {
-              throw new Error('version-only replay must not finish create operations')
-            },
-          },
         }),
         db: harness.db,
       }),
     ])
-    let settled = false
-    const pending = recovery.converge({ intent: [] }).then((result) => {
-      settled = true
-      return result
+    expect(await recovery.converge({ intent: [] })).toEqual({ failed: 0, rolledForward: 1 })
+    expect(calls).toEqual([])
+    expect((await first(harness.db.select().from(intentApplyJournal)))?.error).toBeNull()
+    expect(existsSync(f.appHome)).toBe(false)
+  })
+
+  test('an uncommitted record of an older release waits while its staged files cannot be given up, and is named', async () => {
+    const f = await fixture('skill')
+    const { intentApplyJournal } = tablesOf(harness.db)
+    await insertOne(harness.db, intentApplyJournal, {
+      id: 'legacy-uncommitted',
+      sessionId: f.sessionId,
+      clientMutationId: 'legacy-uncommitted',
+      draftId: 'draft',
+      draftHash: 'hash',
+      state: 'applying',
+      preparedArtifactsJson: reencodeIntentApplyArtifacts(
+        legacyIntentJournal([oldVersion('kept')]),
+      ),
+      createdAt: 1,
+      updatedAt: 1,
     })
-    try {
-      await Promise.race([
-        entered.pending,
-        pending.then(() => {
-          throw new Error('legacy publication not reached')
+    const asked: unknown[] = []
+    let away = true
+    const recovery = createAtomicApplyRecovery([
+      composeIntentApplyRecoveryScene({
+        artifacts: composeStandaloneIntentArtifacts({
+          db: harness.db,
+          appHome: f.appHome,
+          content: content({
+            async discardSkillStage(stage) {
+              asked.push(stage)
+              if (away) throw new Error('the storage is away')
+            },
+          }),
         }),
-      ])
-      expect(settled).toBe(false)
-      expect(calls).toEqual(['unmark:first', 'unmark:second', 'publish:first'])
-      expect((await first(harness.db.select().from(intentApplyJournal)))?.error).toBe('retryable')
-      release.release()
-      expect(await pending).toEqual({ failed: 0, rolledForward: 1 })
-      expect(calls).toEqual(['unmark:first', 'unmark:second', 'publish:first', 'publish:second'])
-      expect((await first(harness.db.select().from(intentApplyJournal)))?.error).toBeNull()
-      expect(existsSync(f.appHome)).toBe(false)
-    } finally {
-      release.release()
-      await pending.catch(() => {})
-    }
+        db: harness.db,
+      }),
+    ])
+    const record = () => first(harness.db.select().from(intentApplyJournal))
+    expect(await recovery.converge({ intent: [] })).toEqual({
+      failed: 0,
+      rolledForward: 0,
+      failure: {
+        piece: 'intent legacy-uncommitted',
+        code: 'job-failed',
+        message: 'the storage is away',
+      },
+    })
+    expect(await record()).toMatchObject({
+      state: 'applying',
+      error: 'retryable: compensation incomplete',
+    })
+    away = false
+    expect(await recovery.converge({ intent: [] })).toEqual({ failed: 1, rolledForward: 0 })
+    expect(await record()).toMatchObject({ state: 'failed', error: 'daemon-restart before commit' })
+    const stage = { skillId: 'kept', operationId: 'kept-publish', version: 2 }
+    expect(asked).toEqual([stage, stage])
   })
 
   test('boot maintenance awaits native cleanup, retains converted published roots, and leaves active journals untouched', async () => {

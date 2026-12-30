@@ -19,7 +19,10 @@ import type {
 } from '@/platform/persistence/migration/run/types'
 import { VALIDATION_CHECKS } from '@/platform/persistence/migration/run/types'
 import { createEpochSwitchApplication } from '@/modules/system-operations/application/epochSwitch/application'
-import { type EpochSwitchDependencies } from '@/modules/system-operations/application/epochSwitch/session'
+import {
+  pointerEvidence,
+  type EpochSwitchDependencies,
+} from '@/modules/system-operations/application/epochSwitch/session'
 import type {
   TargetGenerationHandle,
   MigrationMetaReadPort,
@@ -31,8 +34,10 @@ import { createEpochRestoreFiles } from '@/modules/system-operations/infrastruct
 import { createEpochInstallationProbe } from '@/modules/system-operations/infrastructure/epochSwitch/installationProbe'
 import {
   canonicalOperatorDecisions,
+  createEpochSwitchJournal,
   EpochSwitchError,
   type EpochSwitchFaultPoint,
+  type EpochSwitchJournal,
 } from '@/modules/system-operations/domain/epochSwitch/model'
 import {
   appendMigrationApproval,
@@ -549,3 +554,28 @@ export async function plannedFixture() {
   const plan = await fixture.app.plan({})
   return { ...fixture, plan }
 }
+
+/** `db migration restore-backup` beside the installation this pointer names, as far as it goes without a `run`. */
+export const plannedRestore = (
+  planned: EpochSwitchJournal,
+  pointerBytes: Uint8Array,
+): EpochSwitchJournal =>
+  createEpochSwitchJournal({
+    ...planned.payload,
+    operationId: 'dbm_e2_restore_planned',
+    kind: 'old-epoch-restore',
+    role: 'restored',
+    source: {
+      ...planned.payload.source,
+      location: {
+        kind: 'backup',
+        sourceKind: 'sqlite-backup',
+        artifact: '/backups/older.tar.gz',
+        root: 'inputs/backup',
+      },
+      pointer: pointerEvidence(pointerBytes),
+    },
+    revision: 0,
+    previousDigest: null,
+    approvals: [],
+  })

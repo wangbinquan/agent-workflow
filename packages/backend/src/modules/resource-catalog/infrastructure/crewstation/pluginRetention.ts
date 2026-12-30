@@ -4,7 +4,7 @@
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { inArray } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { decodeResourcePackageArtifacts } from '../resourcePackageApplyArtifactRecovery'
+import { decodeResourcePackageArtifacts } from '../resourcePackageArtifactCodec'
 
 export function createHostedResourcePackagePluginRetention(db: PersistenceDb) {
   return async (reader: PersistenceDb = db): Promise<readonly string[]> => {

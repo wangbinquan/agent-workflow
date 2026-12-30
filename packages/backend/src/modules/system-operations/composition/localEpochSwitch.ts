@@ -1,5 +1,5 @@
-// RFC-739: everything a database switch works with on this machine. A file of its own: the upgrade matrix supplies its fixed
-// inputs to what this returns (`tests/helpers/releaseUpgrade/startPreload.ts`), and leaves the start entry and the commands be.
+// RFC-739: everything a database switch works with on this machine. A file of its own: the tests of the converter supply their
+// fixed inputs to what this returns (`tests/helpers/releaseUpgrade/upgrade.ts`), and leave the start entry and the commands be.
 import { join } from 'node:path'
 import type { Config } from '@agent-workflow/shared'
 import type { Stated } from '@/platform/contracts/stated'

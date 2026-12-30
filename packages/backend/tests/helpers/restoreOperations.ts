@@ -7,6 +7,7 @@ import { composeBackupArchiveMembers } from '@/bootstrap/backupArchiveMembers'
 import type { DatabaseConfig } from '@agent-workflow/shared'
 import { type LocalRestoreOperationsInput } from '@/modules/system-operations/composition/restoreOperations'
 import { createLocalRestoreOperations as composeLocalRestoreOperations } from '@/modules/system-operations/infrastructure/local/localRestoreOperations'
+import { admitUnpackedBackup } from '@/modules/system-operations/infrastructure/local/olderBackup'
 import type {
   BackupArchiveMembers,
   RestoreNormalizationParticipant,
@@ -121,4 +122,12 @@ export function doorPayloadCheck(
         refusal: options.refusal ?? 'stage refused',
       },
     )
+}
+
+/** RFC-749: the restore door's first check as the doors bind it (`admitArchive`): no backup from before the floor. */
+export function doorArchiveAdmission(
+  schemaHistory: SchemaHistoryRuntime = persistenceSchemaBinding.history,
+) {
+  return (extracted: string) =>
+    admitUnpackedBackup(extracted, { contract: getLogicalSchemaContract(), schemaHistory })
 }

@@ -67,6 +67,8 @@ export function programUpTo(version: number): TestProgram {
         history: source.history,
         catalogCache: source.catalogCache,
         metaTables: EPOCH2_META_TABLES,
+        // No released program that opens these databases has a floor (RFC-749).
+        floor: () => null,
       }),
     }),
     contract: projectLogicalSchemaContract(registryFromContract(head.contract.contract)),

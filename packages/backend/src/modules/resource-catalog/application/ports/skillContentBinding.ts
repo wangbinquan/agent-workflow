@@ -2,7 +2,6 @@ import type { SkillVersionPresenceQueries } from '../skills/contentAvailability'
 import type { SkillContentReader } from '../skills/contentReader'
 import type { SkillCreationContentStore } from '../skills/creationContentStore'
 import type { SkillDeletionContentStore } from '../skills/deletionContentStore'
-import type { SkillIdentityInspector } from '../skills/identityInspector'
 import type {
   SkillLifecycleContentStore,
   SkillSnapshotInspector,
@@ -32,7 +31,6 @@ export interface SkillContentBinding {
   readonly creationContent: SkillCreationContentStore
   readonly deletionContent: SkillDeletionContentStore
   readonly versionRecovery: SkillVersionRecoveryContentStore
-  readonly identityInspector: SkillIdentityInspector
   readonly packageContent: SkillPackageContentReader
   /** RFC-370 §10 V20: strict version trees and fusion candidates (RFC-525: required — both bindings give it). */
   readonly treeContent: SkillTreeContentStore

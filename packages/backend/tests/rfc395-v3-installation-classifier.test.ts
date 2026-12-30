@@ -1,6 +1,11 @@
+// RFC-749: whether an unnamed target is a database somebody has used is one question now (`unnamedSqliteDatabases`), asked with
+// the records of the switches beside it; the classification no longer asks `unpublishedSqliteInstallation` to look away.
 import { createSqliteBaseline } from './helpers/persistenceBaseline'
 import { readEpochBootFacts } from '@/modules/system-operations/infrastructure/epochSwitch/bootAdmission'
-import { unpublishedSqliteInstallation } from '@/platform/persistence/unpublishedInstallation'
+import {
+  unnamedSqliteDatabases,
+  unpublishedSqliteInstallation,
+} from '@/platform/persistence/unpublishedInstallation'
 import { expect, test } from 'bun:test'
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import {
@@ -214,7 +219,8 @@ for (const state of ['prepared', 'retired'] as const)
       expect(() => unpublishedSqliteInstallation(f.root)).toThrow(
         'epoch2-unpublished-installation-not-adoptable',
       )
-      expect(unpublishedSqliteInstallation(f.root, { classificationOnly: true })).toBeNull()
+      expect(unnamedSqliteDatabases(f.root)).toEqual([{ path, state: 'leftover' }])
+      expect(facts.unnamedDatabase).toBeNull()
     } finally {
       f.close()
     }

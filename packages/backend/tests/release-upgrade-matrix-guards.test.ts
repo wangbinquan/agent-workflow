@@ -1,9 +1,14 @@
-// RFC-398 T9 / §7.5: every registry tag/build/provider and history seed is actually registered; approvals are exact and machine-readable.
+// RFC-398 T9 / §7.5: every release that has something to prove is actually registered with every provider, and so is every
+// history seed; approvals are exact and machine-readable.
+// RFC-749: these are the releases from the floor on, which come up, and the newest one of each format before it, which is
+// refused. The registry still lists the older ones, and the seeds still build them.
 import { expect, test, setDefaultTimeout } from 'bun:test'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { persistenceHistory } from '@/bootstrap/persistenceHead'
+import { UPGRADE_FLOOR } from '@/modules/system-operations/domain/epochSwitch/upgradeFloor'
 import { FIXTURES, readRegistry, readL2Approvals } from '../../../scripts/release-upgrade/lib/io'
+import { belowFloor, buildsToRun } from '../../../scripts/release-upgrade/lib/model'
 import {
   readApprovedExemptions,
   readSeed,
@@ -27,13 +32,14 @@ function assertMatrixInvocations(invocations: readonly string[], expected: reado
 }
 
 setDefaultTimeout(60_000)
-test('registry -> real shard -> exact build/provider mapping, with no dropped tags', () => {
+test('registry -> real shard -> exact build/provider mapping, for every build that runs', () => {
   const registry = readRegistry()
+  const builds = buildsToRun(registry)
   const shardFiles = readdirSync(import.meta.dir).filter((f) =>
     /^release-upgrade-matrix-.*\.test\.ts$/.test(f),
   )
-  // RFC-398 design §7.3 / §7.5: 41 epoch-1 SQLite builds plus native/provider shards.
-  expect(shardFiles.length).toBeGreaterThanOrEqual(41)
+  // Two builds that are refused and one that comes up, with two providers each; every later release adds its own.
+  expect(shardFiles.length).toBeGreaterThanOrEqual(6)
   const invocations = shardFiles.flatMap((file) =>
     matrixInvocationsInSource(readFileSync(join(import.meta.dir, file), 'utf8')),
   )
@@ -41,7 +47,12 @@ test('registry -> real shard -> exact build/provider mapping, with no dropped ta
     invocations,
     matrixCases.map((c) => c.id),
   )
-  for (const build of registry.l1Builds) {
+  equal(
+    [...new Set(matrixCases.map((c) => c.buildKey))].sort(),
+    builds.map((build) => build.buildKey).sort(),
+    'every build that runs, and no other',
+  )
+  for (const build of builds) {
     const release = registry.releases.find((r) => r.tag === build.representative)!
     const cases = matrixCases.filter((c) => c.buildKey === build.buildKey)
     equal(
@@ -54,13 +65,11 @@ test('registry -> real shard -> exact build/provider mapping, with no dropped ta
       equal(item.representative, build.representative, 'representative')
     }
   }
+  // A refusal alone proves nothing about upgrading, and a matrix without one nothing about refusing.
   equal(
-    registry.releases.map((r) => r.tag).sort(),
-    matrixCases
-      .filter((c) => c.provider === 'sqlite')
-      .flatMap((c) => [...c.tags])
-      .sort(),
-    'every registry entry executed',
+    [...new Set(builds.map((build) => belowFloor({ tag: build.representative })))].sort(),
+    [false, true],
+    'both a home that is refused and one that comes up',
   )
   const coverage = JSON.parse(
     readFileSync(join(FIXTURES, 'coverage.json'), 'utf8'),
@@ -88,25 +97,21 @@ test('registry -> real shard -> exact build/provider mapping, with no dropped ta
     }
   }
 })
-test('every native history version has a seed and lies on an executed installation or upgrade interval', () => {
+test('every native history version has a seed, and every one above the floor is applied to an older home', () => {
   const registry = readRegistry(),
     history = persistenceHistory()
-  const installed = matrixCases
+  const from = matrixCases
     .filter((c) => c.provider === 'sqlite')
     .flatMap((c) => {
       const release = registry.releases.find((r) => r.tag === c.representative)!
-      return release.epoch2 ? [release.epoch2.version] : []
+      return release.epoch2 && !belowFloor(release) ? [release.epoch2.version] : []
     })
-  invariant(installed.length > 0, 'no native history execution')
+  equal(Math.min(...from), UPGRADE_FLOOR.schemaVersion, 'the oldest home that comes up')
   for (const version of history) {
     readSeed(
       join(SEEDS, 'epoch2', `${String(version.contract.version).padStart(4, '0')}.json`),
       2,
       `${String(version.contract.version).padStart(4, '0')}_${version.contract.slug}`,
-    )
-    invariant(
-      installed.some((start) => start <= version.contract.version),
-      'native version is neither installed nor applied by any matrix case',
     )
   }
 })

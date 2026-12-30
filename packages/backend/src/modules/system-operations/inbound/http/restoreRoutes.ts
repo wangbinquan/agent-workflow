@@ -20,6 +20,7 @@ import type {
   DirectQueryContextFactory,
 } from '@/modules/identity-access/public/participants'
 import type { SystemOperationDescriptors } from '../../application/operationDescriptors'
+import { SOURCE_VERSION_UNSUPPORTED } from '../../domain/epochSwitch/upgradeFloor'
 import type { RestoreArtifactRef } from '@/modules/system-operations/public/types'
 import { registerOperationRoute } from '@/platform/http/operationRoute'
 import { DomainError } from '@/platform/errors/domainErrors'
@@ -38,6 +39,12 @@ interface SystemOperationContextFactory {
   readonly contexts: DirectCommandContextFactory & DirectQueryContextFactory
   readonly directAuthority: DirectAuthorityBinding
 }
+
+/** What is wrong with the archive itself: the answer names it, so that the page can say it in the reader's language. */
+const ABOUT_THE_ARCHIVE: readonly string[] = [
+  'restore-artifact-damaged',
+  SOURCE_VERSION_UNSUPPORTED,
+]
 
 export function mountRestoreRoutes(
   app: Hono,
@@ -102,7 +109,7 @@ export function mountRestoreRoutes(
             : 'restart the daemon to apply the restore (agent-workflow stop && start)',
       }),
     // The legacy 400 body for every staging failure; RFC-715: a conflicting physical operation is a 409 that names it.
-    // RFC-716: a damaged archive keeps the 400 and also names its code (the body gains one field).
+    // RFC-716, RFC-749: a damaged or too old archive keeps the 400 and also names its code (the body gains one field).
     mapError: (error, c) =>
       error instanceof DomainError && error.code === 'recovery-operation-open'
         ? c.json(
@@ -114,7 +121,7 @@ export function mountRestoreRoutes(
             },
             409,
           )
-        : error instanceof DomainError && error.code === 'restore-artifact-damaged'
+        : error instanceof DomainError && ABOUT_THE_ARCHIVE.includes(error.code)
           ? c.json({ error: error.message, code: error.code }, 400)
           : c.json({ error: error instanceof Error ? error.message : String(error) }, 400),
   })

@@ -1,6 +1,6 @@
 import { createSkillCatalogBootAdapter } from '@/modules/resource-catalog/infrastructure/skills/skillCatalogBootAdapter'
 // RFC-395 U-4: epoch-1 identity/backfill proofs run at B's frozen converter boundary.
-import { expect, test, describe, beforeEach, afterEach } from 'bun:test'
+import { expect, test, beforeEach, afterEach } from 'bun:test'
 import {
   mkdirSync,
   mkdtempSync,
@@ -15,7 +15,7 @@ import {
   renameSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, relative } from 'node:path'
+import { join } from 'node:path'
 import {
   createSkillBootConversion,
   type SkillBootContentConverter,
@@ -406,318 +406,157 @@ test('B owns skills/versions exclusively; X retains the entry conversion claim',
   ])
 })
 
-import { and, eq } from 'drizzle-orm'
-import { ulid } from 'ulid'
-import { insertOne } from '@/platform/persistence/singleInsert'
-import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
-import { contentRowColumns } from '@/platform/content/infrastructure/contentStore'
-import { legacyContentRef } from '@/platform/content/contentRef'
-import { skillFilesRel, skillVersionRelPath } from '@/platform/content/locations/skill'
+import { tablesOf } from '@/platform/persistence/sessionTables'
 import {
   skillFilesAbs,
   skillRootAbs,
   skillVersionAbs,
 } from '@/modules/resource-catalog/infrastructure/local/skillPaths'
-
-import { createFileSkillContentBinding } from '@/modules/resource-catalog/infrastructure/local/fileSkillContentBinding'
-import { advancePhase } from '@/modules/resource-catalog/infrastructure/skills/skillOperationLog'
-import { activeSkillOperation, plantSkillOperation } from './helpers/skillOperation'
+import { opBackupDir } from '@/modules/resource-catalog/infrastructure/local/skillTreePublish'
 import {
-  opBackupDir,
-  opStagedDir,
-} from '@/modules/resource-catalog/infrastructure/local/skillTreePublish'
-
+  beforeStep,
+  commitSkillVersion,
+  createManagedSkill,
+  skillContentOf,
+} from './helpers/skillUseCases'
 import { describeEachProvider } from './helpers/eachProvider'
-async function recoverNormalOperations(db: PersistenceDb, { appHome }: { appHome: string }) {
-  const report = await createSkillCatalogBootAdapter({
-    db,
-    appHome,
-    content: createFileSkillContentBinding(db, appHome),
-  }).recoverOperations()
-  return { recoveredOperations: report.total }
-}
 
-describeEachProvider(
-  'RFC-395 retained normal version operation recovery',
-  (harness) => {
-    describe('RFC-223 PR-5 committed version-write recovery', () => {
-      let db: PersistenceDb
-      let appHome: string
+// The start's own step over a version write that a crash cut between its commit and its publication. The committed
+// snapshot is what gets published, and only when it is still what the write recorded.
+describeEachProvider('RFC-223 PR-5 committed version-write recovery', (harness) => {
+  let db: PersistenceDb
+  let appHome: string
 
-      beforeEach(() => {
-        appHome = mkdtempSync(join(tmpdir(), 'aw-version-recovery-'))
-        db = harness.db
-      })
+  beforeEach(() => {
+    appHome = mkdtempSync(join(tmpdir(), 'aw-version-recovery-'))
+    db = harness.db
+  })
 
-      afterEach(() => rmSync(appHome, { recursive: true, force: true }))
+  afterEach(() => rmSync(appHome, { recursive: true, force: true }))
 
-      test.each(['intent', 'fs-staged'] as const)(
-        'reserve %s binds the complete v1 publish window',
-        async (phase) => {
-          const id = 'reserve-fs-staged-v1'
-          const files = skillFilesAbs(appHome, id)
-          const version = skillVersionAbs(appHome, id, 1)
-          writeTree(files, 'reserve-v1')
-          cpSync(files, version, { recursive: true })
-          const { skills, skillVersions } = tablesOf(db)
-          await insertOne(db, skills, {
-            id,
-            name: 'reserve-v1',
-            ...contentRowColumns(legacyContentRef('skill-path', 'local-file', skillFilesRel(id))),
-            contentVersion: 1,
-            reservationState: 'reserving',
-            versionState: 'snapshot-authoritative',
-          })
-          await insertOne(db, skillVersions, {
-            id: ulid(),
-            skillId: id,
-            versionIndex: 1,
-            ...contentRowColumns(
-              legacyContentRef('skill-path', 'local-file', skillVersionRelPath(id, 1)),
-            ),
-            source: 'initial',
-            authorUserId: '__system__',
-            contentHash: hashDir(version),
-          })
-          const opId = await databaseSessionFor(db).transaction(
-            async (tx) =>
-              await plantSkillOperation(tx, {
-                skillId: id,
-                kind: 'reserve',
-                preconditionJson: JSON.stringify({ skillId: id }),
-              }),
-          )
-          if (phase === 'fs-staged')
-            await databaseSessionFor(db).transaction(
-              async (tx) => await advancePhase(tx, opId, 'fs-staged'),
-            )
-          else {
-            await expect(recoverNormalOperations(db, { appHome })).rejects.toThrow(
-              'disagrees with v1 publication authority',
-            )
-            expect(await db.select().from(skills).where(eq(skills.id, id))).toHaveLength(1)
-            expect(await lockCount(db)).toBe(1)
-            expect(existsSync(skillRootAbs(appHome, id))).toBe(true)
-            return
-          }
-          expect((await recoverNormalOperations(db, { appHome })).recoveredOperations).toBe(1)
-          expect(await db.select().from(skills).where(eq(skills.id, id))).toEqual([])
-          expect(existsSync(skillRootAbs(appHome, id))).toBe(false)
-          expect(await lockCount(db)).toBe(0)
+  const recover = () =>
+    createSkillCatalogBootAdapter({
+      db,
+      appHome,
+      content: skillContentOf(db, { appHome }),
+    }).recoverOperations()
+
+  /** What such a write leaves: its record and lock, the staged tree, the version's files; live is still the old version. */
+  async function commitWithoutPublishing(name: string) {
+    const { id } = await createManagedSkill(
+      db,
+      { appHome },
+      { name, description: '', bodyMd: 'old-v1', frontmatterExtra: {} },
+    )
+    await expect(
+      commitSkillVersion(
+        db,
+        beforeStep(skillContentOf(db, { appHome }), 'versionContent', 'publish', () => {
+          throw new Error('crash before publish')
+        }),
+        id,
+        (staging) => {
+          writeFileSync(join(staging, 'SKILL.md'), '# new-v2\n')
+          writeFileSync(join(staging, 'payload.txt'), 'new-v2')
         },
-      )
-
-      for (const crashWindow of ['before-publish', 'between-renames'] as const) {
-        test(`${crashWindow} converges live from the committed target and clears exact residue`, async () => {
-          const row = await seedCanonicalSkill(db, appHome, `version-${crashWindow}`)
-          const planted = await plantCommittedVersionWrite(db, appHome, row.id)
-          if (crashWindow === 'between-renames') {
-            renameSync(planted.filesDir, opBackupDir(planted.filesDir, planted.publishId))
-          }
-
-          const report = await recoverNormalOperations(db, { appHome })
-          expect(report.recoveredOperations).toBe(1)
-          expect(readFileSync(join(planted.filesDir, 'SKILL.md'), 'utf-8')).toContain('new-v2')
-          expect(hashDir(planted.filesDir)).toBe(hashDir(planted.versionDir))
-          expect(await activeSkillOperation(db, row.id)).toBeNull()
-          expect(await lockCount(db)).toBe(0)
-          expect(
-            readdirSync(skillRootAbs(appHome, row.id)).filter((name) =>
-              name.startsWith('files.op-'),
-            ),
-          ).toEqual([])
-        })
-      }
-
-      test('committed snapshot mismatch refuses and preserves recovery evidence', async () => {
-        const row = await seedCanonicalSkill(db, appHome, 'version-mismatch')
-        const planted = await plantCommittedVersionWrite(db, appHome, row.id)
-        writeFileSync(join(planted.versionDir, 'tampered.txt'), 'tampered')
-
-        await expect(recoverNormalOperations(db, { appHome })).rejects.toThrow(
-          /does not match committed content hash/,
-        )
-        expect((await activeSkillOperation(db, row.id))?.phase).toBe('db-committed')
-        expect(await lockCount(db)).toBe(1)
-        expect(existsSync(planted.staging)).toBe(true)
-      })
-
-      test('non-current target or mismatched files_path cannot become canonical live', async () => {
-        for (const [index, defect] of (['non-current', 'wrong-path'] as const).entries()) {
-          const isolatedHome = mkdtempSync(join(tmpdir(), `aw-version-authority-${defect}-`))
-          // 每个缺陷场景一台独立真库：场景之间会各留一笔活动 op + 锁，共用一个库就会互相恢复。
-          const isolatedDb = harness.database(index).db
-          try {
-            const row = await seedCanonicalSkill(isolatedDb, isolatedHome, defect)
-            await plantCommittedVersionWrite(isolatedDb, isolatedHome, row.id)
-            if (defect === 'non-current') {
-              const { skills } = tablesOf(isolatedDb)
-              await isolatedDb
-                .update(skills)
-                .set({ contentVersion: 1 })
-                .where(eq(skills.id, row.id))
-            } else {
-              const { skillVersions } = tablesOf(isolatedDb)
-              await isolatedDb
-                .update(skillVersions)
-                .set({
-                  ...contentRowColumns(
-                    legacyContentRef('skill-path', 'local-file', skillVersionRelPath(row.id, 999)),
-                  ),
-                })
-                .where(and(eq(skillVersions.skillId, row.id), eq(skillVersions.versionIndex, 2)))
-            }
-
-            await expect(
-              recoverNormalOperations(isolatedDb, { appHome: isolatedHome }),
-            ).rejects.toThrow(
-              defect === 'non-current'
-                ? /disagrees with version authority/
-                : /target row files_path does not match its candidate/,
-            )
-            expect((await activeSkillOperation(isolatedDb, row.id))?.phase).toBe('db-committed')
-            expect(await lockCount(isolatedDb)).toBe(1)
-          } finally {
-            rmSync(isolatedHome, { recursive: true, force: true })
-          }
-        }
-      })
-
-      test('a fingerprint-matching candidate-root symlink is never published or retired', async () => {
-        const row = await seedCanonicalSkill(db, appHome, 'candidate-symlink')
-        const planted = await plantCommittedVersionWrite(db, appHome, row.id)
-        const externalCandidate = join(appHome, 'external-version-candidate')
-        cpSync(planted.versionDir, externalCandidate, { recursive: true })
-        rmSync(planted.versionDir, { recursive: true, force: true })
-        symlinkSync(externalCandidate, planted.versionDir, 'dir')
-
-        await expect(recoverNormalOperations(db, { appHome })).rejects.toThrow(
-          /not a real directory/,
-        )
-        expect(readFileSync(join(planted.filesDir, 'SKILL.md'), 'utf-8')).toContain('old-v1')
-        expect((await activeSkillOperation(db, row.id))?.phase).toBe('db-committed')
-        expect(await lockCount(db)).toBe(1)
-        expect(lstatSync(planted.versionDir).isSymbolicLink()).toBe(true)
-      })
-
-      test('an intermediate versions symlink fails before hash/copy/remove', async () => {
-        const row = await seedCanonicalSkill(db, appHome, 'intermediate-symlink')
-        const planted = await plantCommittedVersionWrite(db, appHome, row.id)
-        const versions = join(skillRootAbs(appHome, row.id), 'versions')
-        const externalVersions = join(appHome, 'external-versions-tree')
-        renameSync(versions, externalVersions)
-        symlinkSync(externalVersions, versions, 'dir')
-        const externalHash = hashDir(externalVersions)
-
-        await expect(recoverNormalOperations(db, { appHome })).rejects.toThrow(
-          /version candidate is not a real directory/,
-        )
-        expect(hashDir(externalVersions)).toBe(externalHash)
-        expect(readFileSync(join(planted.filesDir, 'SKILL.md'), 'utf-8')).toContain('old-v1')
-        expect((await activeSkillOperation(db, row.id))?.phase).toBe('db-committed')
-        expect(await lockCount(db)).toBe(1)
-      })
-    })
-  },
-  { databaseCount: 2 },
-)
-async function seedCanonicalSkill(
-  db: PersistenceDb,
-  appHome: string,
-  label: string,
-  identity: { id?: string; name?: string } = {},
-): Promise<{ id: string; name: string }> {
-  const id = identity.id ?? `canonical-${label}`
-  const name = identity.name ?? `display-${label}`
-  const filesDir = skillFilesAbs(appHome, id)
-  const versionDir = skillVersionAbs(appHome, id, 1)
-  writeTree(filesDir, 'old-v1')
-  cpSync(filesDir, versionDir, { recursive: true })
-  const { skills, skillVersions } = tablesOf(db)
-  await insertOne(db, skills, {
-    id,
-    name,
-    description: '',
-    ...contentRowColumns(legacyContentRef('skill-path', 'local-file', skillFilesRel(id))),
-    contentVersion: 1,
-    reservationState: 'ready',
-    versionState: 'snapshot-authoritative',
-  })
-  await insertOne(db, skillVersions, {
-    id: ulid(),
-    skillId: id,
-    versionIndex: 1,
-    ...contentRowColumns(legacyContentRef('skill-path', 'local-file', skillVersionRelPath(id, 1))),
-    source: 'initial',
-    authorUserId: '__system__',
-    contentHash: hashDir(versionDir),
-  })
-  return { id, name }
-}
-
-async function plantCommittedVersionWrite(
-  db: PersistenceDb,
-  appHome: string,
-  skillId: string,
-): Promise<{
-  publishId: string
-  filesDir: string
-  staging: string
-  versionDir: string
-}> {
-  const publishId = ulid()
-  const filesDir = skillFilesAbs(appHome, skillId)
-  const staging = opStagedDir(filesDir, publishId)
-  const versionDir = skillVersionAbs(appHome, skillId, 2)
-  writeTree(staging, 'new-v2')
-  cpSync(staging, versionDir, { recursive: true })
-  const hash = hashDir(versionDir)
-  const opId = await databaseSessionFor(db).transaction(
-    async (tx) =>
-      await plantSkillOperation(tx, {
-        skillId,
-        kind: 'version-write',
-        targetVersion: 2,
-        stagingPath: relative(appHome, staging),
-        candidatePath: relative(appHome, versionDir),
-        preconditionJson: JSON.stringify({ skillId }),
-      }),
-  )
-  await databaseSessionFor(db).transaction(async (tx) => await advancePhase(tx, opId, 'fs-staged'))
-  await databaseSessionFor(db).transaction(
-    async (tx) => await advancePhase(tx, opId, 'fs-versioned'),
-  )
-  await databaseSessionFor(db).transaction(async (tx) => {
-    const { skills, skillVersions } = tablesOf(tx)
-    await tx.update(skills).set({ contentVersion: 2 }).where(eq(skills.id, skillId))
-    await insertOne(tx, skillVersions, {
-      id: ulid(),
-      skillId,
-      versionIndex: 2,
-      ...contentRowColumns(
-        legacyContentRef('skill-path', 'local-file', skillVersionRelPath(skillId, 2)),
+        { source: 'editor', authorUserId: null },
       ),
-      source: 'editor',
-      authorUserId: '__system__',
-      contentHash: hash,
-    })
-    await advancePhase(tx, opId, 'db-committed')
+    ).rejects.toThrow('crash before publish')
+    const root = skillRootAbs(appHome, id)
+    const staged = readdirSync(root).find((entry) => /^files\.op-.+\.staged$/.test(entry))
+    if (staged === undefined) throw new Error('staged fixture missing')
+    return {
+      root,
+      filesDir: skillFilesAbs(appHome, id),
+      versionDir: skillVersionAbs(appHome, id, 2),
+      staging: join(root, staged),
+      publishId: staged.slice('files.op-'.length, -'.staged'.length),
+    }
+  }
+
+  const locks = async () => {
+    const { skillOperationLocks } = tablesOf(db)
+    return (await db.select().from(skillOperationLocks)).length
+  }
+  const versionRecord = async () => {
+    const { skillApplyJournal } = tablesOf(db)
+    return (await db.select().from(skillApplyJournal)).find((row) => row.operation === 'version')
+  }
+  const live = (filesDir: string) => readFileSync(join(filesDir, 'SKILL.md'), 'utf-8')
+  /** What a round says that settled nothing: it names the write it could not settle, and why (RFC-747). */
+  const refused = async (code: string, message: string) => ({
+    failed: 0,
+    rolledForward: 0,
+    failure: {
+      piece: `skill ${(await versionRecord())!.id}`,
+      code,
+      message: expect.stringContaining(message),
+    },
   })
-  return { publishId, filesDir, staging, versionDir }
-}
 
-function writeTree(root: string, marker: string): void {
-  mkdirSync(root, { recursive: true })
-  writeFileSync(join(root, 'SKILL.md'), `# ${marker}\n`)
-  writeFileSync(join(root, 'payload.txt'), marker)
-}
+  for (const crashWindow of ['before-publish', 'between-renames'] as const) {
+    test(`${crashWindow} converges live from the committed target and clears exact residue`, async () => {
+      const planted = await commitWithoutPublishing(`version-${crashWindow}`)
+      if (crashWindow === 'between-renames')
+        renameSync(planted.filesDir, opBackupDir(planted.filesDir, planted.publishId))
 
-async function lockCount(db: PersistenceDb): Promise<number> {
-  const { skillOperationLocks } = tablesOf(db)
-  return (await db.select().from(skillOperationLocks)).length
-}
+      expect(await recover()).toEqual({ failed: 0, rolledForward: 1 })
+      expect(live(planted.filesDir)).toContain('new-v2')
+      expect(hashDir(planted.filesDir)).toBe(hashDir(planted.versionDir))
+      expect(await locks()).toBe(0)
+      expect(readdirSync(planted.root).filter((name) => name.startsWith('files.op-'))).toEqual([])
+      expect(await recover()).toEqual({ failed: 0, rolledForward: 0 })
+    })
+  }
+
+  test('committed snapshot mismatch refuses and preserves recovery evidence', async () => {
+    const planted = await commitWithoutPublishing('version-mismatch')
+    writeFileSync(join(planted.versionDir, 'tampered.txt'), 'tampered')
+
+    const mismatch = 'does not match committed content hash'
+    expect(await recover()).toEqual(await refused('job-failed', mismatch))
+    expect(await versionRecord()).toMatchObject({
+      state: 'committed',
+      error: expect.stringContaining(mismatch),
+    })
+    expect(live(planted.filesDir)).toContain('old-v1')
+    expect(await locks()).toBe(1)
+    expect(existsSync(planted.staging)).toBe(true)
+  })
+
+  test('a fingerprint-matching candidate-root symlink is never published or retired', async () => {
+    const planted = await commitWithoutPublishing('candidate-symlink')
+    const externalCandidate = join(appHome, 'external-version-candidate')
+    cpSync(planted.versionDir, externalCandidate, { recursive: true })
+    rmSync(planted.versionDir, { recursive: true, force: true })
+    symlinkSync(externalCandidate, planted.versionDir, 'dir')
+
+    expect(await recover()).toEqual(
+      await refused('skill-identity-path-invalid', 'not a real directory'),
+    )
+    expect((await versionRecord())?.error).toContain('not a real directory')
+    expect(live(planted.filesDir)).toContain('old-v1')
+    expect(await locks()).toBe(1)
+    expect(lstatSync(planted.versionDir).isSymbolicLink()).toBe(true)
+  })
+
+  test('an intermediate versions symlink fails before hash/copy/remove', async () => {
+    const planted = await commitWithoutPublishing('intermediate-symlink')
+    const versions = join(planted.root, 'versions')
+    const externalVersions = join(appHome, 'external-versions-tree')
+    renameSync(versions, externalVersions)
+    symlinkSync(externalVersions, versions, 'dir')
+    const externalHash = hashDir(externalVersions)
+
+    const candidate = 'version candidate is not a real directory'
+    expect(await recover()).toEqual(await refused('skill-identity-path-invalid', candidate))
+    expect((await versionRecord())?.error).toContain(candidate)
+    expect(hashDir(externalVersions)).toBe(externalHash)
+    expect(live(planted.filesDir)).toContain('old-v1')
+    expect(await locks()).toBe(1)
+  })
+})
 
 // Canonical display names are not physical ownership. These cases retain the
 // original all-row ownership and residue oracles at the frozen B boundary.

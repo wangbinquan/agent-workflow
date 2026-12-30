@@ -174,7 +174,7 @@ test('target content adapters never reintroduce text-encoded skill bytes or the 
     ),
     'utf8',
   )
-  expect(boot).toContain('recoverSkillOperations(db, content, SKILL_OP_RECOVERY_REGISTRY)')
+  expect(boot).toContain('createSkillApplyRecoveryScene({')
   expect(boot).not.toContain('runSkillIdentityMigrationBarrier')
 })
 

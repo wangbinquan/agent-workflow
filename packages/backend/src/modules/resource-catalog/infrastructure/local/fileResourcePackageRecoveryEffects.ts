@@ -12,16 +12,13 @@ import {
   swapInStaged,
 } from './skillTreePublish'
 import { hashRegularFileTree } from './skillTreeHash'
-import { realDirectoryChainState, skillFilesAbs, skillRootAbs, skillVersionAbs } from './skillPaths'
+import { skillFilesAbs, skillVersionAbs } from './skillPaths'
 
 /** Original native mechanisms, selected as a complete factory only at composition. */
 export function createFileResourcePackageRecoveryEffectsFactory(
   appHome: string,
 ): ResourcePackageRecoveryEffectsFactory {
   return Object.freeze({
-    root(skillId: string) {
-      return skillRootAbs(appHome, skillId)
-    },
     live(skillId: string) {
       return skillFilesAbs(appHome, skillId)
     },
@@ -68,9 +65,6 @@ export function createFileResourcePackageRecoveryEffectsFactory(
         },
         restoreBackup(liveReference: string, publicationId: string) {
           return restoreFromBackup(liveReference, publicationId)
-        },
-        directoryChainState(rootReference: string, reference: string) {
-          return realDirectoryChainState(rootReference, reference)
         },
         hashRegularTree(reference: string) {
           return hashRegularFileTree(reference)

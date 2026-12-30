@@ -1,7 +1,7 @@
 // RFC-398-T1 / §5 and §7.6: every disk reader handles missing WAL sidecars without changing source bytes.
 import { createFileSnapshotTracker } from '@/platform/persistence/fileSnapshots'
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
-import { doorPayloadCheck } from './helpers/restoreOperations'
+import { doorArchiveAdmission, doorPayloadCheck } from './helpers/restoreOperations'
 import { useScopedEnv } from './helpers/scopedEnv'
 import { Database } from 'bun:sqlite'
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -54,7 +54,7 @@ import { prepareEpoch2DatabaseProviderRuntime } from '@/platform/persistence/dat
 import { writeGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
 import { preMigrationCopy } from './helpers/backups'
 import { databasesClosedBy } from './helpers/closedDatabases'
-import { epochOfBackup, operatedSwitch } from './helpers/epochSwitchProgram'
+import { converterMaterial, epochOfBackup, operatedSwitch } from './helpers/epochSwitchProgram'
 import {
   planRestore,
   validateBackupForStage,
@@ -305,7 +305,15 @@ const simpleReaders: readonly [
   ['migration/target/connection', (f) => expect(sqliteTargetIsEmpty(f.path)).toBe(false)],
   [
     'local/restoreArtifactClassification',
-    async (f) => expect(await epochOfBackup(f.home)).toBe('epoch1'),
+    async (f) =>
+      expect(await epochOfBackup(f.home, { material: converterMaterial() })).toBe('epoch1'),
+  ],
+  [
+    'local/olderBackup',
+    async (f) =>
+      await expect(epochOfBackup(f.home)).rejects.toMatchObject({
+        code: 'source-version-unsupported',
+      }),
   ],
   [
     'sqliteMigrationSafetyBackup',
@@ -489,6 +497,7 @@ test('systemProviderRestore history and skill-row probes accept a missing-sideca
       await planRestore(archive, {
         schemaHistory: persistenceSchemaBinding.history,
         appHome: directory(),
+        admitArchive: doorArchiveAdmission(),
       })
     ).direction,
   ).toBe('same')
@@ -501,6 +510,7 @@ test('systemProviderRestore history and skill-row probes accept a missing-sideca
         contract: getLogicalSchemaContract(),
         // RFC-717: the skills archive member's check (it reads the incoming database's skills table here).
         checkPayload: doorPayloadCheck(),
+        admitArchive: doorArchiveAdmission(),
       })
     ).direction,
   ).toBe('same')

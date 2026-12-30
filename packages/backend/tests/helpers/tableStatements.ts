@@ -514,10 +514,6 @@ export const RESOURCE_WRITES: Readonly<Record<string, WritesPerFile>> = {
     [`${RC}skills/databaseSkillTrees.ts`]: { update: 1 },
     // the check at a start: the stored version is right, or the skill is set aside
     [`${RC}skills/skillBootReverify.ts`]: { update: 2 },
-    // an operation that a stop interrupted is finished or taken back; where neither can be done, the skill is set aside
-    [`${RC}skills/skillOperationHandlers.ts`]: { update: 1, delete: 1 },
-    [`${RC}skills/skillOperationRecovery.ts`]: { update: 1 },
-    [`${RC}resourcePackageOperationRecovery.ts`]: { delete: 1 },
   },
   skill_versions: { [`${RC}skills/skillMutationParticipant.ts`]: { insert: 2 } },
   // the files of a skill's live tree, where the database keeps them

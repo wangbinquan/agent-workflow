@@ -1,7 +1,7 @@
 // RFC-739 §12.1: the contract between the platform and the hosted conversion job. The platform starts the job with an action
 // in its environment and reads one line of its output; each of the nine actions is one row here — which variables it cannot
 // do without, what it asks of the switch, and which line it ends with. (`rfc395-v3-hosted-job` runs the job on real
-// databases.)
+// databases.) RFC-749: a release with a floor refuses the five that convert; the rows are those of a job without one.
 import { describe, expect, test } from 'bun:test'
 import {
   parseHostedEpochJob,
@@ -11,6 +11,7 @@ import {
   type HostedEpochJobContract,
   type HostedEpochJobEntryDependencies,
 } from '@/modules/system-operations/application/epochSwitch/hostedJob'
+import { UPGRADE_FLOOR } from '@/modules/system-operations/domain/epochSwitch/upgradeFloor'
 import type { EpochSwitchApplication } from '@/modules/system-operations/public/commands'
 import type {
   EpochSwitchPlanView,
@@ -97,6 +98,7 @@ function job(
     },
   }
   const deps: HostedEpochJobEntryDependencies = {
+    floor: null,
     async compose(contract) {
       contracts.push(contract)
       return { application, close: async () => void closed++ }
@@ -225,6 +227,38 @@ describe('RFC-739 — the actions of the hosted conversion job', () => {
         runHostedEpochSwitchJob({ ...env, CS_DATABASE_MIGRATION_TARGET_URL: undefined }, f.deps),
       ).rejects.toThrow('v3-hosted-env-required:CS_DATABASE_MIGRATION_TARGET_URL')
       expect(f.contracts).toEqual([])
+    })
+
+  // What opens the source, the target and the backup is behind `compose`, so an action that never gets there changed nothing.
+  const DATABASE =
+    'This database has the format of a release before v0.20.0. It was not changed. Deploy the release built from v0.20.1, complete its database job and let it serve once, then deploy this release.'
+  const BACKUP =
+    'This backup has the database format of a version before v0.20.0, and this version restores backups made by v0.20.0 or later. Nothing was restored. Restore it with the release built from v0.20.1, complete its database job and let it serve once, then deploy this release.'
+  const REFUSED: Readonly<Partial<Record<Action, string>>> = {
+    plan: DATABASE,
+    acknowledge: DATABASE,
+    run: DATABASE,
+    'new-run': DATABASE,
+    restore: BACKUP,
+  }
+  for (const action of ACTIONS)
+    test(`${action}: with a floor ${REFUSED[action] ? 'it says what to deploy instead, and opens nothing' : 'it does what it always did'}`, async () => {
+      const f = job()
+      const run = (env: Environment) =>
+        runHostedEpochSwitchJob(env, { ...f.deps, floor: UPGRADE_FLOOR })
+      const refused = REFUSED[action]
+      if (refused === undefined) {
+        expect(await run(environmentOf(action))).toBe(CONTRACT[action].line)
+        expect(f.calls).toEqual(CONTRACT[action].calls)
+        return
+      }
+      await expect(run(environmentOf(action))).rejects.toMatchObject({
+        code: 'source-version-unsupported',
+        message: refused,
+      })
+      // An operation that converts a backup is told about the backup, whichever of its steps the platform asks for.
+      await expect(run({ ...environmentOf(action), ...NEEDS.restore })).rejects.toThrow(BACKUP)
+      expect([f.contracts.length, f.closings()]).toEqual([0, 0])
     })
 
   test('without an action the job plans; an unknown one is refused', () => {

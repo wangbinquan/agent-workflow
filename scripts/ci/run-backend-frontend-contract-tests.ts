@@ -73,6 +73,7 @@ export const BACKEND_FRONTEND_CONTRACT_TESTS = Object.freeze([
   'packages/backend/tests/rfc700-ci-wave3-consolidation.test.ts',
   'packages/backend/tests/rfc704-ci-wave4-consolidation.test.ts',
   'packages/backend/tests/rfc705-ci-wave5-consolidation.test.ts',
+  'packages/backend/tests/rfc749-one-supported-version.test.ts',
   'packages/backend/tests/root-test-entrypoint.test.ts',
   'packages/backend/tests/route-error-code-coverage.test.ts',
   'packages/backend/tests/test-suite-policy.test.ts',
@@ -102,6 +103,7 @@ export const BACKEND_DOC_CONTRACT_TESTS = Object.freeze([
   'packages/backend/tests/rfc321-repository-publication-ratchet.test.ts',
   'packages/backend/tests/rfc349-functional-evidence.test.ts',
   'packages/backend/tests/rfc742-oncall-rule-text.test.ts',
+  'packages/backend/tests/rfc749-one-supported-version.test.ts',
 ] as const)
 
 /**

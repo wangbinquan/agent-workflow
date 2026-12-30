@@ -128,7 +128,8 @@ test('AF-D10 report and doctor follow the SQLite pointer even when configuration
     expect(existsSync(join(root, 'db.sqlite'))).toBeFalse()
   }))
 // RFC-734: one function of bootstrap opens, analyses and closes. An installation older than this program is the usual case for
-// the report (it is read before the upgrade), so it neither upgrades nor refuses it, and it closes what it opened.
+// the report (it is read before the upgrade), so it neither upgrades nor refuses it, and it closes what it opened: once to see
+// whether this release takes the installation at all (RFC-749), once to read it.
 test('migration-report reads an installation one schema version behind, changes nothing and closes it', () =>
   withHome(async (root) => {
     const pointerPath = join(root, 'database-generation.json')
@@ -164,7 +165,7 @@ test('migration-report reads an installation one schema version behind, changes 
         const { output } = await migrationReportCommand(['--json'], readLegacyAssetMigrationReport)
         expect(JSON.parse(output)).toBeObject()
       })
-      expect(closed).toEqual([file])
+      expect(closed).toEqual([file, file])
     } finally {
       restore()
     }
@@ -180,7 +181,8 @@ test('AF-D7 pending restore never attempts v2 parsing for a v1 pointer', () =>
     )
     // Nothing restore-related on disk: the step does not read the pointer at all.
     expect(await applyDueRestoreForTest({ appHome: root })).toBe('none')
-    // An older binary's staged marker on an epoch-1 installation is refused with the epoch-1 guidance.
+    // An older binary's staged marker: the step stops at the pointer and applies nothing. `start` does not get here with one
+    // (RFC-749: it refuses such an installation first).
     const artifact = join(root, 'old.tar.gz')
     writeFileSync(artifact, 'staging fixture')
     mkdirSync(join(root, '.restore-pending'))
@@ -189,20 +191,7 @@ test('AF-D7 pending restore never attempts v2 parsing for a v1 pointer', () =>
       JSON.stringify({ stagedTarball: artifact, requestedAt: 1 }),
     )
     await expect(applyDueRestoreForTest({ appHome: root })).rejects.toThrow('epoch-1 installation')
-    // RFC-532 / RFC-715: the local installation path is the system-operations application
-    // (`admitLocalEpochInstallation`, which the standalone database installation calls). A due restore operation is
-    // driven BEFORE the installation facts are read: a half-restored PostgreSQL target without a pointer would
-    // otherwise classify as an epoch-1 source and start the automatic upgrade (research M12).
-    const source = readFileSync(
-      join(import.meta.dir, '../src/modules/system-operations/application/epochBootAdmission.ts'),
-      'utf8',
-    )
-    const facts = source.indexOf('await effects.readFacts(')
-    const restore = source.indexOf('await effects.applyDueRestore()')
-    expect(facts).toBeGreaterThan(-1)
-    expect(restore).toBeGreaterThan(-1)
-    expect(restore).toBeLessThan(facts)
-    expect(source).not.toContain('applyPendingRestore')
+    expect(existsSync(join(root, '.restore-pending', 'restore-pending.json'))).toBeTrue()
   }))
 test('AF-D11 migration eligibility is the source/target/epoch matrix', () => {
   for (const sourceProvider of ['sqlite', 'postgresql'] as const)
@@ -329,6 +318,7 @@ for (const action of ['preflight', 'migrate'] as const)
       [action, '--to', 'postgresql', '--auto', '--json'],
       {
         codeHistoryRebuild: unused,
+        admit: async () => {},
         context: {} as LocalSystemOperationContext,
         application,
       },

@@ -130,14 +130,11 @@ const STACKS: readonly WriteStack[] = [
     programExports: [],
     rowWrite:
       /\.(?:insert|update|delete)\(\s*(?:skills|skillVersions)\s*\)|insertOne\([^,]+,\s*(?:skills|skillVersions)\s*,/,
-    // Not content writes: recovery and boot bookkeeping of the skill row state (old-format operation recovery that drops a
-    // never-ready row or flips it ready, quarantine, boot snapshot verdicts, the database live-tree reference).
+    // Not content writes: boot bookkeeping of the skill row state (quarantine, boot snapshot verdicts, the database
+    // live-tree reference). RFC-749 deleted the recovery of an older release's operations, which wrote here too.
     legacyImporters: [
       INFRA + 'skills/databaseSkillTrees.ts',
-      INFRA + 'resourcePackageOperationRecovery.ts',
       INFRA + 'skills/skillBootReverify.ts',
-      INFRA + 'skills/skillOperationHandlers.ts',
-      INFRA + 'skills/skillOperationRecovery.ts',
     ],
     scenes: [
       { path: INTENT_PORTS, fn: 'createSkillPort' },

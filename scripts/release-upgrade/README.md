@@ -34,22 +34,33 @@ test reads the committed fixture and frozen chain and requires neither Git nor `
   new v0.19.3 installation.
 - `buildKey` hashes schema/receipt identities and released SQL digests, excluding
   provenance fields such as tag, download source or runtime protocol. `l1Builds`
-  is the explicit deduplicated execution plan; `nightlyShards` includes every
-  Linux x86_64 binary, including entries currently blocked as unsupported.
+  lists every distinct build, including those that no longer run.
 
-The initial gate selection covers v0.1.0, v0.10.0, v0.16.3, v0.18.10, v0.18.18,
-v0.18.19, v0.19.2 and v0.19.3. The latest registered version is always selected.
-These are planned mappings, not evidence that T9/T11 has executed them.
+Every published release stays registered. Which of them run follows from the upgrade
+floor (`UPGRADE_FLOOR` in `upgradeFloor.ts`, RFC-749) and is worked out in `lib/model.ts`;
+`--write` stores the result, so nobody edits the lists by hand:
+
+- `releasesToRun`: every release from the floor on, and of the older ones the newest with
+  the previous database format and the newest with the present one. `buildsToRun` gives
+  their builds, and the L1 test files (`release-upgrade-matrix-*`) cover exactly those.
+- `nightlyShards` and `l2.nightly`: those of them that have a Linux x86_64 binary.
+- `l2.gate`: the oldest and the newest release from the floor on, and the newest one with
+  the previous database format.
+
+A home from the floor on has to come up in the candidate. An older one has to be refused and
+to stay as it was, and has to come up after `UPGRADE_FLOOR.through`, the release that the
+refusal names. `plannedVariants` in `verify.ts` says with which variants each is tried.
 
 ## Acquisition and daemon API
 
 `lib/binaries.ts` exports `resolveBinary(release, options)`. Published assets have
-evidence level 1, retained v0.19.3 assets level 2, and a tag build level 4. Every
-asset and every cache hit is verified against the registry SHA-256. A checksum
-mismatch is terminal. Missing/unavailable assets can fall back to `git archive
-<tag>` plus `bun install --frozen-lockfile` and `bun run build:binary`, using the
-tag's exact `packageManager` Bun version. No repository clone, Git worktree, or
-branch is created. Set `allowTagBuild: false` for a strict release-evidence run.
+evidence level 1 and a tag build level 4. Every asset and every cache hit is verified
+against the registry SHA-256. A checksum mismatch is terminal. Missing/unavailable
+assets can fall back to `git archive <tag>` plus `bun install --frozen-lockfile` and
+`bun run build:binary`, using the tag's exact `packageManager` Bun version. No
+repository clone, Git worktree, or branch is created. The release gate and the nightly
+set `allowTagBuild: false` (`--no-tag-build`): every release they run has assets.
+v0.19.3 has none, because its release was withdrawn, so it runs only in the L1 tests.
 
 The fallback measures and records its own binary digest; it does not claim that
 the rebuilt bytes match the published executable. Supply `bunExecutable` to use
@@ -90,11 +101,18 @@ capabilities are saved per release, so consumers need no Git access at runtime.
 
 ```sh
 ~/.bun/bin/bun scripts/release-upgrade/scenario.ts --tag v0.19.2 --variant sqlite
-~/.bun/bin/bun scripts/release-upgrade/scenario.ts --tag v0.19.2 --variant sqlite-no-sidecar
+~/.bun/bin/bun scripts/release-upgrade/scenario.ts --tag v0.20.0 --variant sqlite-no-sidecar
 ~/.bun/bin/bun scripts/release-upgrade/scenario.ts --tag v0.19.2 --variant postgresql --postgresql-url-env AW_UPGRADE_SOURCE_URL
-~/.bun/bin/bun scripts/release-upgrade/scenario.ts --tag v0.18.19 --variant postgresql-restricted-role --postgresql-url-env AW_UPGRADE_RESTRICTED_URL
-~/.bun/bin/bun scripts/release-upgrade/scenario.ts --tag v0.10.0 --variant chain --chain v0.19.2
+~/.bun/bin/bun scripts/release-upgrade/scenario.ts --tag v0.20.0 --variant postgresql-restricted-role --postgresql-url-env AW_UPGRADE_RESTRICTED_URL
+~/.bun/bin/bun scripts/release-upgrade/scenario.ts --tag v0.19.2 --variant chain --chain v0.20.1
+~/.bun/bin/bun scripts/release-upgrade/scenario.ts --tag v0.19.2 --variant postgresql-chain --chain v0.20.1 --postgresql-url-env AW_UPGRADE_SOURCE_URL
+~/.bun/bin/bun scripts/release-upgrade/scenario.ts --tag v0.19.2 --variant old-backup --chain v0.20.1
 ```
+
+`chain` and `postgresql-chain` let the releases named by `--chain` serve the home before
+the candidate does. `old-backup` unpacks the first release's own backup into an empty folder,
+adds the key and the files of the runs, and goes on there. A home that the candidate refuses
+also gets a backup made by its own release, whose restore has to be refused too.
 
 The PostgreSQL URL must point to an empty dedicated database. The restricted
 variant requires a role with neither `CREATEDB` nor superuser privileges. The
@@ -103,8 +121,8 @@ fresh database/role and returns explicit cleanup; no database is dropped on a
 scenario failure. The old binary runs its own one-click migration and then makes
 another round of live HTTP writes on PostgreSQL. The RFC-349 operation remains
 `accepting-writes`; the tooling does not call status/finalize and accidentally
-refresh its first-write marker. Candidate permission refusal, DBA SQL execution,
-and restart assertions belong to `verify.ts`.
+refresh its first-write marker. The refusal, the comparison of a refused home and
+the restart assertions belong to `verify.ts`.
 
 The client handles daemon-token auth, session auth, first-admin bootstrap, password
 login, and the newer mandatory email/Git-name profile. It creates users, agents,
@@ -120,14 +138,15 @@ the existing `packages/system-mocks/src/git/http.ts` implementation. Very early
 releases only accept a local repository path; their capability entry selects that
 path. No development checkout is used as a task repository.
 
-Programmatic use by the later candidate verifier:
+`verify.ts` uses the same function:
 
 ```ts
-const scenario = await prepareScenario({ release, variant: 'sqlite-no-sidecar' })
+const scenario = await prepareScenario({ release, variant: 'chain', chain: [intermediate] })
 try {
   // Old daemon has stopped. Git server stays alive for resumed/new candidate work.
   // Start candidate with scenario.manifest.home and scenario.env.
-  // Compare against scenario.projections and resume scenario.manifest.seeds tasks.
+  // Compare against scenario.shown, what each release showed, and go on with the waiting
+  // tasks of scenario.resumable (a backup has no worktrees, so not all of them can go on).
 } finally {
   await scenario.dispose() // stops the Git server; retains the home and evidence
 }
@@ -137,20 +156,33 @@ try {
 Git location, PostgreSQL variable name and candidate work still required.
 `release-upgrade-api-before.json` captures identities and business state for all
 seeded resources, task bodies, node runs/output values, and pending review/question
-details. `captureProjections` and `projectRows` are exported for T10's verifier.
+details. `captureProjections` and `projectRows` are exported for `verify.ts`.
 The standalone CLI stops its Git server on exit; use the programmatic API for
 candidate execution in the same orchestration lifetime.
 
+## Verify a candidate
+
+```sh
+~/.bun/bin/bun scripts/release-upgrade/verify.ts --candidate dist/agent-workflow-macos-arm64 --stub dist/stub-opencode-macos-arm64 --selection gate
+~/.bun/bin/bun scripts/release-upgrade/verify.ts --candidate dist/agent-workflow-macos-arm64 --stub dist/stub-opencode-macos-arm64 --tags v0.19.2 --variants sqlite --negative-control
+```
+
+The second command is the negative control: it expects the refused release to come up, and
+counts as passed only if the case fails with the refusal. The nightly runs it when it is
+started with `negative_control`.
+
 ## Steps of a `sqlite` case
 
-What `verify.ts` does with one registered release and the candidate, in this order:
+What `verify.ts` does with one registered release from the floor (v0.20.0) on and the
+candidate, in this order. An older release ends in step 2: the candidate has to refuse its home and
+leave it unchanged (RFC-749).
 
 1. The old binary seeds a home, its API projections are captured, and it stops.
 2. The candidate starts on that home, which upgrades it. It must be healthy and show
    the same projections, apart from the documented conversions.
 3. The candidate finishes the seeded reviews and questions and runs a new task to
    `done`. It is started again, still has that task, and `doctor` passes.
-4. **Direct open (RFC-745)**, only when the source release is v0.20.0 or newer:
+4. **Direct open (RFC-745)**:
    1. The candidate creates one more agent; its projections are captured and it stops.
    2. The older binary starts on the same home, with **no copy restored**. It must be the
       published one: the registered file, calling itself by its tag, with the schema
@@ -170,8 +202,8 @@ with `direct open:` and end the case, so step 5 then has no result. Its extra st
 log to `release-upgrade-direct-open-*.log`, and a failure names the program it happened
 with as described for PostgreSQL below. Backups by the older binary are not tried:
 they are known to fail once the upgrade has added a table. `sqlite-no-sidecar` and
-`chain` run the same binaries over the same structure and skip step 4; a negative
-control ends in step 2.
+`chain` run the same binaries over the same structure and skip step 4, and so do the older
+releases, the negative control among them.
 
 `buildVerificationCases` writes into each case whether it takes step 4
 (`directOpenApplies`). Every check of the step records its name (`direct-open*`) once it
@@ -182,7 +214,7 @@ has held, and before the case passes `verifyCase` compares them with
 
 For a `postgresql` case whose source release is v0.20.0 or newer, `verify.ts` also
 runs the source release's own binary against the candidate's database. The other
-variants, the older sources and the negative control skip these steps.
+variants skip these steps, and so do the older sources, the negative control among them.
 
 1. Before the candidate first starts, a trigger on the schema history refuses every
    version above the middle one of those still to apply. The candidate must exit
@@ -252,25 +284,17 @@ files and SHA-256s in each README, and enforces 1,000,000 bytes per version. The
 fixtures test finalize equivalence, not a full logical-copy restore. Raw capture
 files must not be rewritten or normalized; T4 rebinds a working copy explicitly.
 
-## Deviations and remaining integration
+## Limits
 
 - v0.17.0–v0.17.11 and v0.18.0–v0.18.1 cannot execute this stub through their
   published production runtime: RFC-224 admits only official OpenCode bytes and
   uses a direct-API launcher. This is recorded as `l2.unsupported` with source
-  evidence. **User approval is still required for those 14 exclusions.** They
-  remain in the nightly mapping and `prepareScenario` fails clearly if selected;
-  no approved waiver or successful L2 execution is implied.
+  evidence and the user's approval, and `prepareScenario` fails clearly if one of
+  them is selected. They are older than the floor and no longer run anyway.
 - Releases predating users, MCPs, schedules, workgroups, memory, or clarify record
-  the feature's absence. They still have L1 and L2 mappings. Early workflow graphs
-  use the business repair node plus the then-supported review/clarify protocol.
-- Only the supplied before/after finalize states are imported. The separate
-  pre-first-live-write state described in design §4 is left for later recording.
-- CI artifacts are not needed for this inventory: all v0.19.3 artifacts already
-  exist as retained assets. The resolver supports the available release and
-  retained sources plus tag-build; no expiring artifact path is introduced.
-- T8 owns seed derivation, all-table seed coverage, and the independent mapping
-  oracle. T9 owns execution of `l1Builds`. The rest of T10 owns candidate checks,
-  pending-gate continuation and the withdrawn-version negative control. T11 owns
-  CI wiring and actual shard/gate execution. This slice adds no workflow files.
-- No behavioral suite or old-daemon scenario is executed during this development
-  handoff. Fixture generation and scoped static checks are separate evidence.
+  the feature's absence. Early workflow graphs use the business repair node plus the
+  then-supported review/clarify protocol.
+- v0.18.18–v0.19.2 reject the `users:presence` grant they write for a regular user when
+  they back up or move their own database. Where such a release does either, the regular
+  user is created afterwards.
+- Only the supplied before/after finalize states are imported.

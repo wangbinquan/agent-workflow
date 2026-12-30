@@ -578,6 +578,9 @@ export function directSwitchFixture(options: { readonly direct?: boolean } = {})
               throw new Error('no legacy operation')
             },
           },
+          // RFC-749: what this release does not take is refused before; these cases are about the conversion.
+          installationRefusal: async () => null,
+          converts: true,
           enabled: true,
           standalone: true,
           log: (line, warning) => logs.push({ line, warning: warning === true }),

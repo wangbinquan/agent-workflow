@@ -1,6 +1,8 @@
 // RFC-739 (design §2.7): the commands that read what is installed. `migration-report` opens the installed database as it
 // is and refuses without one (both refusals used to be written in the assembly root); the code history index is rebuilt
 // from what is installed, which is read before anything is rebuilt. The commands that open it for themselves let it go.
+// RFC-749: whether this release takes the installation at all is asked first, so the configuration is read before the folder is
+// known to hold an installation; reading it still writes nothing.
 import { expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -34,7 +36,7 @@ async function installation(
   const root = mkdtempSync(join(tmpdir(), 'rfc739-installed-'))
   try {
     await body({
-      config: () => ({ provider: 'sqlite' }),
+      config: { provider: 'sqlite' },
       sqlitePath: join(root, 'db.sqlite'),
       generationPointerPath: join(root, 'database-generation.json'),
       operationsRoot: join(root, 'database-migrations'),
@@ -91,11 +93,7 @@ test('the user and the package commands let go of the database they opened, also
 
 test('a generation whose file is gone is no installed database either, and none is made', () =>
   installation(async (options) => {
-    const prepared = await prepareEpoch2DatabaseProviderRuntime({
-      ...options,
-      config: options.config(),
-      sqliteOptions: {},
-    })
+    const prepared = await prepareEpoch2DatabaseProviderRuntime({ ...options, sqliteOptions: {} })
     await prepared.runtime.close()
     const file = currentSqlitePath(options.generationPointerPath, options.sqlitePath)
     for (const ending of ['', '-wal', '-shm']) rmSync(`${file}${ending}`, { force: true })

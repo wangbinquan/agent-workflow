@@ -12,6 +12,7 @@ import {
   ResourcePackageArtifactSchema,
   ResourcePackageReceiptSchema,
   type ResourcePackageCurrentArtifact,
+  type ResourcePackageCurrentReceipt,
 } from './resourcePackageCurrentCodec'
 import { assertCommittedApplyReceipt } from '../domain/resourcePackageApplyReceipt'
 
@@ -62,22 +63,61 @@ export function decodeResourcePackageReceipt(journal: {
 }) {
   return decodeResourcePackageReceiptJson(assertCommittedApplyReceipt(journal))
 }
+/**
+ * `recovery` is written by nothing but the conversion of a v0.19 database, for the skills of the records it found there.
+ * An artifact without it is one that this format's own writes made.
+ */
 export function isCurrentResourcePackageArtifact(
   artifact: ResourcePackageRecoveryArtifact,
 ): artifact is ResourcePackageCurrentArtifact {
   return artifact.recovery === undefined
 }
 
-/** Validate the complete row before any storage effect. */
-export function decodeResourcePackageRecoveryRow(
-  journal: {
-    readonly id: string
-    readonly preparedArtifactsJson: string
-    readonly receiptJson: string | null
-  },
-  operation: 'rollForward' | 'compensate',
-) {
-  const artifacts = resourcePackageArtifactCodecs.decode(journal.preparedArtifactsJson)
-  if (operation === 'rollForward') decodeResourcePackageReceipt(journal)
-  return { format: 'current' as const, artifacts }
+/**
+ * What is left to do for a committed record. A converted skill artifact is not among it: the conversion took the skill
+ * over with the files it had, and publishing the recorded version now could put an old one over what is there. Every
+ * artifact is checked against the receipt before the first of them is touched.
+ */
+export function committedResourcePackageArtifacts(journal: {
+  readonly id: string
+  readonly preparedArtifactsJson: string
+  readonly receiptJson: string | null
+}): readonly ResourcePackageCurrentArtifact[] {
+  const recorded = decodeResourcePackageArtifacts(journal.preparedArtifactsJson)
+  const artifacts = recorded.filter(isCurrentResourcePackageArtifact)
+  if (artifacts.length === 0 && recorded.length > 0) return artifacts
+  const receipt = decodeResourcePackageReceipt(journal)
+  for (const artifact of artifacts) assertArtifactInReceipt(receipt, artifact)
+  return artifacts
+}
+
+function assertArtifactInReceipt(
+  receipt: ResourcePackageCurrentReceipt,
+  artifact: ResourcePackageCurrentArtifact,
+): void {
+  const resourceId = artifact.kind === 'plugin-install' ? artifact.pluginId : artifact.skillId
+  if (
+    receipt.applied.some(
+      (entry) => entry.operationId === artifact.operationId && entry.resourceId === resourceId,
+    )
+  )
+    return
+  throw new Error(`resource-package-artifact-receipt-missing:${artifact.operationId}`)
+}
+
+/**
+ * The staged files of a converted version write that was never committed, named by its publication and not by the recorded
+ * path: that path is of the folder the installation had when it was written. Null for a creation, whose files stay.
+ */
+export function convertedSkillStage(artifact: ResourcePackageRecoveryArtifact): {
+  readonly skillId: string
+  readonly operationId: string
+  readonly version: number
+} | null {
+  if (artifact.kind !== 'skill-version-stage' || artifact.recovery?.kind !== 'version') return null
+  return {
+    skillId: artifact.skillId,
+    operationId: artifact.recovery.publishId,
+    version: artifact.version,
+  }
 }

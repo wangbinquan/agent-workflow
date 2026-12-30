@@ -24,7 +24,6 @@ import {
 import { composeIntentMaintenanceSnapshotQueriesFor } from '@/modules/intent/composition/maintenance'
 import {
   composeIntentApplyResourceBinding,
-  composeLegacyIntentSkillArtifactCompat,
   createPluginCachedPathReads,
   createSkillContentLocationQuery,
 } from '@/modules/resource-catalog/composition/intentApply'
@@ -123,15 +122,13 @@ export function composeDaemonIntentModules(input: DaemonIntentInput) {
     workflowQueries: resources.workflowCatalog.queries,
     authorityFor,
   })
-  // RFC-523: the daemon composes what intent apply used to build when given none — the legacy skill artifact binding, and
-  // the resource session binding over the selected artifact owners (a fresh MCP transaction lifecycle, as before).
+  // RFC-523: the daemon composes what intent apply used to build when given none — the resource session binding over the
+  // selected artifact owners (a fresh MCP transaction lifecycle, as before).
   // RFC-595: the lifecycle takes Resource Catalog's skill content-location query from here, not from inside Intent's
   // composition. RFC-666: and Resource Catalog's plugin cached-path read (the journal roll-forward's publication check).
   const artifacts = composeIntentApplyArtifactLifecycle({
-    db,
     appHome,
     content: input.adapters.intentArtifacts.artifactContent,
-    legacySkillArtifacts: composeLegacyIntentSkillArtifactCompat(db),
     skillContentLocations: createSkillContentLocationQuery(db),
     pluginCachedPaths: createPluginCachedPathReads(db),
   })

@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
 /** RFC-398 §7.7. Run only after development: real old and candidate binaries. */
 import { Database } from 'bun:sqlite'
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import {
@@ -18,42 +19,38 @@ import {
   ReleaseClient,
   runNewTask,
 } from './lib/client'
-import { DaemonStartError, oldCli, startOldDaemon } from './lib/daemon'
+import { daemonEnvironment, DaemonStartError, oldCli, startOldDaemon } from './lib/daemon'
 import type { DaemonOptions, OldDaemon } from './lib/daemon'
+import { changedFiles, homeState } from './lib/home-state'
+import type { HomeState } from './lib/home-state'
 import { canonical, command, readRegistry, REPO_ROOT, sha256, writeJson } from './lib/io'
-import { compareTags, nativePlatform } from './lib/model'
+import { belowFloor, compareTags, nativePlatform } from './lib/model'
 import type { Json, ReleaseEntry, ReleaseRegistry, Row } from './lib/model'
 import {
-  executeDatabaseStatements,
   inspectPostgresqlRole,
-  printedDatabaseStatements,
   provisionPostgresqlFixture,
   readPostgresqlSchemaVersion,
   withSchemaHistoryStop,
 } from './lib/postgresql'
 import type { PostgresqlFixture } from './lib/postgresql'
-import { recordingSqlitePath } from './record'
-import { prepareScenario, VARIANTS } from './scenario'
+import { recordDataset, recordingSqlitePath } from './record'
+import { goesThroughOthers, prepareScenario, VARIANTS } from './scenario'
+import {
+  backupBelowFloor,
+  installationBelowFloor,
+  UPGRADE_FLOOR,
+} from '../../packages/backend/src/modules/system-operations/domain/epochSwitch/upgradeFloor'
 import { migrateWorkflowDefinitionToLatest } from '../../packages/shared/src/workflowMigration'
 import { WORKFLOW_SCHEMA_VERSION } from '../../packages/shared/src/schemas/workflow'
 import type { PreparedScenario, ScenarioVariant } from './scenario'
 
-export const NEGATIVE_SIGNATURES = {
-  sqlite: 'This is an epoch-1 installation',
-  // Bun on macOS links the system SQLite, which refuses a read-only WAL database without sidecars
-  // (S4). Bun's bundled SQLite on Linux and Windows opens it (creating -wal/-shm), so v0.19.3
-  // reaches the same epoch-1 refusal as the plain SQLite variant there.
-  'sqlite-no-sidecar':
-    process.platform === 'darwin'
-      ? 'unable to open database file'
-      : 'This is an epoch-1 installation',
-  postgresql: 'Finish or roll back RFC-349 operation',
-} as const
+/** The candidate's answer to a home from before the floor. */
+export const REFUSAL = installationBelowFloor(UPGRADE_FLOOR, { restorePending: false })
 
 export function assertExpectedStartupFailure(
   error: unknown,
   oldHomeSeeded: boolean,
-  signature: string | undefined,
+  sentence: string,
 ): asserts error is DaemonStartError {
   if (
     !oldHomeSeeded ||
@@ -62,12 +59,31 @@ export function assertExpectedStartupFailure(
     error.timedOut ||
     error.exitCode === null ||
     error.exitCode === 0 ||
-    !signature ||
-    !error.output.includes(signature)
+    !error.output.includes(sentence)
   )
     throw new Error(
       `Not a valid seeded candidate startup failure: ${error instanceof Error ? error.message : String(error)}`,
     )
+}
+
+/**
+ * RFC-749: proves that a case can fail. An older home is run as if the candidate still upgraded it,
+ * so the ordinary case has to end with the refusal, and with nothing else.
+ */
+export function judgeNegativeControl(result: VerificationResult): VerificationResult {
+  if (result.status === 'skipped') return result
+  if (
+    result.status === 'failed' &&
+    result.oldHomeSeeded &&
+    result.candidateStarted &&
+    result.reason?.includes(REFUSAL)
+  )
+    return { ...result, status: 'expected-failure', signature: REFUSAL }
+  return {
+    ...result,
+    status: 'failed',
+    reason: `The negative control did not end with the refusal (${result.status}): ${result.reason ?? 'no reason'}`,
+  }
 }
 
 export interface VerificationResult {
@@ -79,6 +95,8 @@ export interface VerificationResult {
   candidateStarted: boolean
   assertions: string[]
   home?: string
+  /** `old-backup`: the other home of the case, which its release backed up. */
+  madeIn?: string
   oldBinaries?: BinaryEvidence[]
   sourceShutdowns?: PreparedScenario['manifest']['shutdowns']
   candidateLog?: string
@@ -133,46 +151,14 @@ export function assertProjectionEqual(expected: Json, actual: Json, path = '$'):
  * - Workflows: an older `$schema_version` is compared after the published, pure format
  *   migration (`migrateWorkflowDefinitionToLatest`, packages/shared/src/workflowMigration.ts);
  *   the candidate must return exactly the migrated definition.
- * - Users: released migration 0188 (RFC-312) grants `users:presence` to existing user/manager
- *   accounts. Only for a source that predates 0188, the candidate may add exactly that key.
- * - Task repositories: released migration 0173 (RFC-308) drops `gitignore_commit` (no runtime
- *   reader). Only for a source that predates 0173, `repos[].gitignoreCommit` may be absent.
  */
 export function applyDocumentedConversions(
   expected: Record<string, Json>,
   actual: Record<string, Json>,
   cachedRepos: readonly Row[],
-  source: { readonly presenceBackfill?: boolean; readonly gitignoreCommitRetired?: boolean } = {},
 ): { collections: Record<string, Json>; proofs: string[] } {
   const proofs: string[] = []
   const collections = structuredClone(expected)
-  if (source.gitignoreCommitRetired && Array.isArray(collections.tasks))
-    for (const task of collections.tasks as Row[]) {
-      const after = (Array.isArray(actual.tasks) ? (actual.tasks as Row[]) : []).find(
-        (row) => row.id === task.id,
-      )
-      if (!Array.isArray(task.repos) || !after || !Array.isArray(after.repos)) continue
-      for (const [index, repo] of (task.repos as Row[]).entries()) {
-        const candidate = (after.repos as Row[])[index]
-        if (!candidate || !('gitignoreCommit' in repo) || 'gitignoreCommit' in candidate) continue
-        delete repo.gitignoreCommit
-        proofs.push(`task-repo-gitignore-commit-retired-0173:${String(task.id)}:${index}`)
-      }
-    }
-  if (source.presenceBackfill && Array.isArray(collections.users))
-    for (const user of collections.users as Row[]) {
-      const before = user.additionalPermissions
-      if (!['user', 'manager'].includes(String(user.role)) || !Array.isArray(before)) continue
-      if (before.includes('users:presence')) continue
-      const after = (Array.isArray(actual.users) ? (actual.users as Row[]) : []).find(
-        (row) => row.id === user.id,
-      )?.additionalPermissions
-      if (!Array.isArray(after) || after.length !== before.length + 1) continue
-      const added = after.filter((key) => !before.includes(key))
-      if (added.length !== 1 || added[0] !== 'users:presence') continue
-      user.additionalPermissions = after
-      proofs.push(`users-presence-grant-0188:${String(user.id)}`)
-    }
   if (Array.isArray(collections.workflows))
     for (const workflow of collections.workflows as Row[]) {
       const definition = workflow.definition as Row | null | undefined
@@ -234,6 +220,45 @@ export function selectReleases(
   })
 }
 
+/**
+ * What a release is tried with. From the floor on: that its homes come up. Below it: that they are
+ * refused as they are, and that the way the refusal names works. The nightly also takes that way on
+ * PostgreSQL and from a backup. Only Linux has a PostgreSQL server.
+ */
+export function plannedVariants(
+  release: Pick<ReleaseEntry, 'tag'>,
+  where: { readonly nightly: boolean; readonly linux: boolean },
+): ScenarioVariant[] {
+  if (belowFloor(release))
+    return where.nightly
+      ? ['sqlite', 'postgresql', 'chain', 'postgresql-chain', 'old-backup']
+      : ['sqlite', 'chain']
+  return where.linux
+    ? ['sqlite', 'sqlite-no-sidecar', 'postgresql', 'postgresql-restricted-role', 'chain']
+    : ['sqlite', 'sqlite-no-sidecar']
+}
+
+/**
+ * Who serves a home before the candidate does. An older one goes through the release the refusal
+ * names, whatever is released later; any other through the latest there is.
+ */
+export function intermediatesFor(
+  registry: ReleaseRegistry,
+  release: ReleaseEntry,
+  variant: ScenarioVariant,
+  chainTag?: string,
+): ReleaseEntry[] {
+  if (!goesThroughOthers(variant)) return []
+  const latest = registry.releases
+    .filter((entry) => Object.keys(entry.binaries).length > 0 && !entry.l2.unsupported)
+    .sort((a, b) => compareTags(a.tag, b.tag))
+    .at(-1)?.tag
+  const tag = chainTag ?? (belowFloor(release) ? UPGRADE_FLOOR.through : latest)
+  const intermediate = registry.releases.find((entry) => entry.tag === tag)
+  if (!intermediate) throw new Error(`Unregistered intermediate release: ${tag}`)
+  return compareTags(intermediate.tag, release.tag) > 0 ? [intermediate] : []
+}
+
 /** The candidate speaks today's API; source capability flags never drive it. */
 function candidateProtocol(registry: ReleaseRegistry, binary: BinaryEvidence): ReleaseEntry {
   const latest = [...registry.releases].sort((a, b) => compareTags(a.tag, b.tag)).at(-1)
@@ -249,8 +274,8 @@ function candidateProtocol(registry: ReleaseRegistry, binary: BinaryEvidence): R
 /**
  * RFC-716 (design gate S5) — the newest pre-migration copy the CANDIDATE published while it upgraded this home: its
  * receipt (`<name>.tar.gz.receipt.json`) is RFC-716's and dates from this case's candidate run (a chain's older
- * binaries leave copies without receipts, or older ones). Null when the case had no pending schema upgrade (the same
- * head, or an epoch-1 source upgraded by the epoch switch) or the copy is a forensic one.
+ * binaries leave copies without receipts, or older ones). Null when the case had no pending schema upgrade or the copy
+ * is a forensic one.
  */
 export function candidatePreMigrationCopy(home: string, since: number): string | null {
   const backups = join(home, 'backups')
@@ -282,19 +307,6 @@ export function candidatePreMigrationCopy(home: string, since: number): string |
   return copies[0]?.path ?? null
 }
 
-function derivedDatabases(home: string): string[] {
-  const root = join(home, 'database-migrations/auto-upgrade/allocations')
-  if (!existsSync(root)) return []
-  return readdirSync(root)
-    .filter((name) => name.endsWith('.json'))
-    .map((name) => {
-      const value = JSON.parse(readFileSync(join(root, name), 'utf8')) as { database: string }
-      if (typeof value.database !== 'string')
-        throw new Error('Invalid auto-upgrade database allocation')
-      return value.database
-    })
-}
-
 async function assertHealth(client: ReleaseClient, scenario: PreparedScenario): Promise<void> {
   const health = (await client.request('/health')) as Row
   if (health.ok !== true) throw new Error('Health is not ok')
@@ -320,12 +332,11 @@ async function assertHealth(client: ReleaseClient, scenario: PreparedScenario): 
 }
 
 /**
- * The first release an upgraded database must still open in. Older sources are epoch 1 (their database is converted, so
- * they never could) and v0.19.3 was withdrawn. The only place this rule is written; the variant is the caller's.
+ * An upgraded database must still open in the release it was upgraded from. Older ones are not upgraded any more (RFC-749).
+ * The only place this rule is written; the variant is the caller's.
  */
-const FIRST_REOPENING_RELEASE = 'v0.20.0'
 export function reopensUpgradedDatabase(release: ReleaseEntry): boolean {
-  return release.epoch2 !== null && compareTags(release.tag, FIRST_REOPENING_RELEASE) >= 0
+  return !belowFloor(release)
 }
 
 /** RFC-744: the restricted role runs the same binaries over the same structure, so it is not repeated there. */
@@ -366,7 +377,7 @@ export function directOpenLabel(source: number, upgraded: number): string {
 
 /** The last schema version an epoch-2 SQLite home records. */
 export function readSqliteSchemaVersion(home: string): number {
-  // Read-write: macOS's SQLite refuses a read-only WAL database whose sidecars are gone (see NEGATIVE_SIGNATURES).
+  // Read-write: macOS's SQLite refuses a read-only WAL database whose sidecars are gone.
   const db = new Database(recordingSqlitePath(home), { readwrite: true, create: false })
   try {
     const row = db.query('SELECT max(version) AS version FROM aw_meta_schema_history').get() as {
@@ -486,13 +497,10 @@ export function checkoutSchemaVersion(
  * release (`candidateProtocol`) is not the answer either; it is the last published schema, not the candidate's.
  */
 export function candidateSchemaVersion(input: {
-  /** The registered release given with --candidate-release. */
-  release?: ReleaseEntry
   /** The commit --candidate-ref names (`resolveCandidateRef`); undefined when none was given. */
   ref?: string
   checkout: { commit: string; version: number }
 }): number | null {
-  if (input.release) return input.release.epoch2?.version ?? null
   return input.ref === undefined || input.ref === input.checkout.commit
     ? input.checkout.version
     : null
@@ -522,15 +530,73 @@ export interface CaseOptions {
   protocol: ReleaseEntry
   /** `candidateSchemaVersion`: null when this checkout does not describe the candidate. */
   candidateHead: number | null
-  /** `directOpenApplies`: this case has the SQLite step with the older binary. A negative control ends before it. */
+  /** `directOpenApplies`: this case has the SQLite step with the older binary. */
   directOpen: boolean
   chain: ReleaseEntry[]
   binaryOptions: ResolveBinaryOptions
   adminUrl?: string
   stubPath?: string
-  expectFailure: boolean
-  signature?: string
+  /** The candidate must refuse this home and leave it as it is; every other home must come up. */
+  refuses: boolean
 }
+
+/**
+ * The files of a home and, on PostgreSQL, the rows of its database and the databases an upgrade
+ * would have made beside it.
+ */
+async function sourceState(
+  home: string,
+  tag: string,
+  fixture: PostgresqlFixture | undefined,
+): Promise<HomeState> {
+  const files = homeState(home)
+  if (!fixture) return files
+  const output = mkdtempSync(join(tmpdir(), 'aw-release-upgrade-tables-'))
+  try {
+    const { tables } = await recordDataset({
+      home,
+      output,
+      tag,
+      provider: 'postgresql',
+      postgresqlUrl: fixture.url,
+      contentRoots: [],
+    })
+    return Object.fromEntries([
+      ...Object.entries(files),
+      ...tables.map((table) => [`table ${table.schema}.${table.name}`, canonical(table)]),
+      ...(await fixture.derivedDatabases()).map((name) => [`database ${name}`, 'made']),
+    ])
+  } finally {
+    rmSync(output, { recursive: true, force: true })
+  }
+}
+
+function assertUnchanged(before: HomeState, after: HomeState): void {
+  const changed = changedFiles(before, after)
+  if (changed.length)
+    throw new Error(`The refused home changed: ${changed.slice(0, 20).join(', ')}`)
+}
+
+/** The answer to the backup the home's own release made of it, while the home was still on SQLite. */
+const ownBackupRefusal = (release: ReleaseEntry): string =>
+  backupBelowFloor(UPGRADE_FLOOR, release.epoch1 ? 'old-sqlite' : 'numbered')
+
+/** A command that has to end with this sentence and an exit code of its own. */
+async function assertCommandRefuses(
+  driver: DaemonOptions,
+  args: string[],
+  sentence: string,
+): Promise<void> {
+  const answer = await oldCli(driver, args).then(
+    () => null,
+    (error: unknown) => String(error),
+  )
+  if (answer === null || !answer.includes(sentence))
+    throw new Error(`\`${args.join(' ')}\` did not refuse: ${answer ?? 'it succeeded'}`)
+}
+
+/** What a person tries next when `start` refuses; every one of them has to say the same. */
+const ALSO_REFUSED = [['migrate'], ['doctor'], ['user', 'list'], ['db', 'migration', 'auto']]
 
 export function parseConcurrency(raw: string | undefined): number {
   if (raw === undefined || raw === '') return 1
@@ -551,7 +617,7 @@ export function isCaseSkipped(
     release.l2.unsupported ??
     (variant.startsWith('postgresql') && !release.epoch1?.postgresql && !release.epoch2
       ? 'This release predates PostgreSQL support'
-      : variant === 'chain' && !chain.length
+      : goesThroughOthers(variant) && !chain.length
         ? 'No later published intermediate below the candidate; direct variants cover this release'
         : undefined)
   )
@@ -851,6 +917,7 @@ async function verifyPostgresqlHalfway(
         throw new Error(`the upgrade stopped at schema version ${reached}, expected ${version}`)
     })
     const { release } = reopen.older
+    const before = scenario.shown.at(-1)!.projections
     const taskId = await withProgram(
       { ...reopen.older, logName: 'release-upgrade-halfway-older.log' },
       async (client) => {
@@ -861,8 +928,8 @@ async function verifyPostgresqlHalfway(
           const seen = await captureProjections(client, scenario.manifest.seeds)
           writeJson(join(reopen.older.home, 'release-upgrade-api-halfway.json'), seen)
           // The same binary over data nobody has touched since: equal, not merely containing.
-          assertProjectionEqual(scenario.projections.collections, seen.collections)
-          assertProjectionEqual(seen.collections, scenario.projections.collections)
+          assertProjectionEqual(before.collections, seen.collections)
+          assertProjectionEqual(seen.collections, before.collections)
         })
         return checked('postgresql-halfway-task-done', () =>
           runNewTask(client, scenario.manifest.seeds, scenario.git, 'older-program-halfway-task'),
@@ -1015,6 +1082,48 @@ async function verifyDirectOpen(
   })
 }
 
+/**
+ * RFC-749: a home from before the floor. The candidate has to refuse it, whichever command meets it first, refuse the
+ * backup its own release made of it, and leave the home and its database as they are.
+ */
+export async function verifyRefusal(
+  result: VerificationResult,
+  home: {
+    release: ReleaseEntry
+    driver: DaemonOptions
+    fixture: PostgresqlFixture | undefined
+    ownBackup: string
+    start: (logName: string) => Promise<OldDaemon>
+  },
+): Promise<void> {
+  const { release, driver, fixture } = home
+  // The driver writes the settings a daemon is started with; they belong to the state before.
+  await daemonEnvironment(driver)
+  const before = await sourceState(driver.home, release.tag, fixture)
+  let refusal: unknown
+  try {
+    const daemon = await home.start('release-upgrade-refusal.log')
+    await daemon.stop()
+  } catch (error) {
+    refusal = error
+  }
+  assertExpectedStartupFailure(refusal, result.oldHomeSeeded, REFUSAL)
+  for (const args of ALSO_REFUSED) await assertCommandRefuses(driver, args, REFUSAL)
+  await assertCommandRefuses(
+    driver,
+    ['restore', home.ownBackup, '--yes'],
+    ownBackupRefusal(release),
+  )
+  assertUnchanged(before, await sourceState(driver.home, release.tag, fixture))
+  result.assertions.push(
+    'start-refused',
+    ...ALSO_REFUSED.map((args) => `${args.join('-')}-refused`),
+    'own-backup-refused',
+    'home-and-database-unchanged',
+  )
+  result.status = 'passed'
+}
+
 export async function verifyCase(options: CaseOptions): Promise<VerificationResult> {
   const startedAt = Date.now()
   const result: VerificationResult = {
@@ -1057,7 +1166,12 @@ export async function verifyCase(options: CaseOptions): Promise<VerificationResu
     result.home = scenario.manifest.home
     result.oldBinaries = scenario.manifest.binaries
     result.sourceShutdowns = scenario.manifest.shutdowns
-    result.unavailable = scenario.projections.unavailable
+    const { shown } = scenario
+    const last = shown.at(-1)!
+    const { backup } = scenario.manifest
+    if (backup) result.madeIn = backup.madeIn
+    const rebuilt = backup && { otherHomes: [backup.madeIn] }
+    result.unavailable = last.projections.unavailable
     // Reaching this point requires every old seed task to reach its specified
     // state, API snapshots to succeed, and a validated stop (including PG live writes).
     result.oldHomeSeeded = true
@@ -1088,21 +1202,15 @@ export async function verifyCase(options: CaseOptions): Promise<VerificationResu
         throw error
       }
     }
-    if (options.expectFailure) {
-      try {
-        daemon = await start('release-upgrade-negative-control.log')
-      } catch (error) {
-        assertExpectedStartupFailure(error, result.oldHomeSeeded, options.signature)
-        result.status = 'expected-failure'
-        result.signature = options.signature
-        result.assertions.push(
-          'candidate-process-started',
-          'candidate-exited-nonzero',
-          'variant-failure-signature-matched',
-        )
-        return result
-      }
-      throw new Error('Negative control unexpectedly reached healthy startup')
+    if (options.refuses) {
+      await verifyRefusal(result, {
+        release: options.release,
+        driver,
+        fixture,
+        ownBackup: backup!.archive,
+        start,
+      })
+      return result
     }
     // RFC-744: the older binary on the PostgreSQL database, stopped half-way here and fully upgraded after `doctor`.
     const reopen = postgresqlReopenCase({
@@ -1122,59 +1230,33 @@ export async function verifyCase(options: CaseOptions): Promise<VerificationResu
       candidate: driver,
       assertions: result.assertions,
     })
-    if (options.variant === 'postgresql-restricted-role' && options.release.epoch1) {
-      try {
-        daemon = await start('release-upgrade-permission-refusal.log')
-      } catch (error) {
-        if (
-          !(error instanceof DaemonStartError) ||
-          !error.started ||
-          error.timedOut ||
-          error.exitCode === null ||
-          error.exitCode === 0
-        )
-          throw error
-        const statements = printedDatabaseStatements(error.output)
-        writeJson(join(result.home, 'release-upgrade-dba-statements.json'), { statements })
-        await executeDatabaseStatements(options.adminUrl!, statements, fixture!)
-        result.assertions.push(
-          'restricted-role-exited-nonzero',
-          'both-printed-dba-statements-executed',
-        )
-      }
-      if (daemon) throw new Error('Restricted role unexpectedly completed epoch provisioning')
-      daemon = await start('release-upgrade-candidate-after-dba.log')
-    } else daemon = await start('release-upgrade-candidate.log')
+    daemon = await start('release-upgrade-candidate.log')
     result.assertions.push('plain-start-healthy')
     const client = new ReleaseClient(daemon)
     // Authenticate without rewriting the profile whose migration is under test.
     await client.bootstrap({ updateProfile: false })
     await assertHealth(client, scenario)
-    const source = options.chain.at(-1) ?? options.release
-    const after = await captureProjections(client, scenario.manifest.seeds, source)
-    writeJson(join(result.home, 'release-upgrade-api-after.json'), after)
-    const documented = applyDocumentedConversions(
-      scenario.projections.collections,
-      after.collections,
-      await client.list('/api/cached-repos'),
-      {
-        presenceBackfill:
-          source.epoch1 !== null &&
-          !source.epoch1.sqlite.some((receipt) => receipt.tag.startsWith('0188_')),
-        gitignoreCommitRetired:
-          source.epoch1 !== null &&
-          !source.epoch1.sqlite.some((receipt) => receipt.tag.startsWith('0173_')),
-      },
-    )
-    assertProjectionEqual(documented.collections, after.collections)
-    result.assertions.push(...documented.proofs, 'source-api-projections-equal')
+    const cachedRepos = await client.list('/api/cached-repos')
+    for (const { release, seeds, projections } of shown) {
+      const after = await captureProjections(client, seeds, release, rebuilt)
+      writeJson(join(result.home, `release-upgrade-api-after-${release.tag}.json`), after)
+      const documented = applyDocumentedConversions(
+        projections.collections,
+        after.collections,
+        cachedRepos,
+      )
+      assertProjectionEqual(documented.collections, after.collections)
+      result.assertions.push(...documented.proofs, `source-api-projections-equal:${release.tag}`)
+    }
     if (halfway?.taskId) {
       const { taskId } = halfway
       await recordCheck(result.assertions, 'postgresql-halfway-task-retained', () =>
         inStep('half-way', () => client.waitForTask(taskId, 'done')),
       )
     }
-    const continued = await continueMigratedTasks(client, scenario.manifest.seeds)
+    if (scenario.resumable.length < scenario.manifest.seeds.length)
+      result.assertions.push('waiting-tasks-without-worktrees-compared-only')
+    const continued = await continueMigratedTasks(client, scenario.resumable)
     result.assertions.push(`migrated-reviews-done:${continued.reviews.length}`)
     if (continued.questions.length)
       result.assertions.push(`migrated-questions-done:${continued.questions.length}`)
@@ -1199,6 +1281,20 @@ export async function verifyCase(options: CaseOptions): Promise<VerificationResu
     // The restore below replaces the whole database, so both the step and the version it is judged by come before it.
     if (directOpen) await verifyDirectOpen(directOpen, restarted, newTaskId)
     const directOpenReached = directOpen && readSqliteSchemaVersion(result.home)
+    if (backup) {
+      // Given the archive itself, the candidate names the way this case took, and leaves its own
+      // home alone.
+      await daemon.stop()
+      daemon = undefined
+      const before = homeState(result.home)
+      await assertCommandRefuses(
+        driver,
+        ['restore', backup.archive, '--yes'],
+        ownBackupRefusal(options.release),
+      )
+      assertUnchanged(before, homeState(result.home))
+      result.assertions.push('own-backup-refused')
+    }
     // RFC-716 (design gate S5): the documented downgrade path with the real older binary — the release that last wrote
     // this home restores the pre-migration copy the candidate took before upgrading it (`restore <copy> --yes
     // --no-migrate`, research P9), starts healthy and serves exactly the state captured before the upgrade.
@@ -1206,13 +1302,13 @@ export async function verifyCase(options: CaseOptions): Promise<VerificationResu
       const copy = candidatePreMigrationCopy(result.home, candidateStartedAt)
       if (copy === null) result.assertions.push('downgrade-restore-not-applicable')
       else {
-        const sourceRelease = options.chain.at(-1) ?? options.release
+        const sourceRelease = last.release
         const sourceBinary = scenario.manifest.binaries.at(-1)
         if (sourceBinary === undefined || scenario.manifest.releases.at(-1) !== sourceRelease.tag)
           throw new Error(
             'downgrade restore: the scenario does not name the release that wrote this home',
           )
-        await daemon.stop()
+        await daemon?.stop()
         daemon = undefined
         const sourceDriver: DaemonOptions = {
           ...driver,
@@ -1224,9 +1320,9 @@ export async function verifyCase(options: CaseOptions): Promise<VerificationResu
         daemon = await startOldDaemon(sourceDriver)
         const downgraded = new ReleaseClient(daemon)
         await downgraded.bootstrap({ updateProfile: false })
-        const restored = await captureProjections(downgraded, scenario.manifest.seeds)
+        const restored = await captureProjections(downgraded, last.seeds, last.release, rebuilt)
         writeJson(join(result.home, 'release-upgrade-api-downgraded.json'), restored)
-        assertProjectionEqual(scenario.projections.collections, restored.collections)
+        assertProjectionEqual(last.projections.collections, restored.collections)
         result.assertions.push(
           `downgrade-restored:${basename(copy)}`,
           'downgrade-projections-equal',
@@ -1237,8 +1333,6 @@ export async function verifyCase(options: CaseOptions): Promise<VerificationResu
       if ((await inspectPostgresqlRole(fixture.url)).canCreateDatabase)
         throw new Error('Fixture role privileges changed')
       result.assertions.push('role-remains-restricted')
-      if (options.release.epoch2)
-        result.assertions.push('epoch2-native-history-no-epoch-provisioning-needed')
     }
     assertRecorded(result.assertions, [
       ...requiredReopenAssertions(options.variant, options.release, {
@@ -1264,9 +1358,8 @@ export async function verifyCase(options: CaseOptions): Promise<VerificationResu
         await scenario?.dispose()
       }
       // Failed cases keep databases and home evidence for diagnosis. Successful
-      // cases drop only this randomly named fixture and its recorded allocations.
-      if (fixture && result.status === 'passed')
-        await fixture.dispose(derivedDatabases(result.home!))
+      // cases drop only this randomly named fixture and what an upgrade made from it.
+      if (fixture && result.status === 'passed') await fixture.dispose()
     } catch (error) {
       result.status = 'failed'
       result.reason = `${result.reason ?? ''}\nCleanup: ${String(error)}`
@@ -1284,31 +1377,32 @@ export async function verifyCase(options: CaseOptions): Promise<VerificationResu
 export async function buildVerificationCases(
   input: Omit<
     CaseOptions,
-    'release' | 'variant' | 'candidateHead' | 'directOpen' | 'chain' | 'signature'
+    'release' | 'variant' | 'candidateHead' | 'directOpen' | 'chain' | 'refuses'
   > & {
+    registry: ReleaseRegistry
     releases: readonly ReleaseEntry[]
-    variants: readonly ScenarioVariant[]
+    /** What a release is tried with: its plan, or what --variants says. */
+    variants: (release: ReleaseEntry) => readonly ScenarioVariant[]
     candidateSource: {
-      /** The registered release given with --candidate-release. */
-      release?: ReleaseEntry
       /** --candidate-ref as given; undefined when it was not. */
       ref?: string
       /** The checkout this verifier runs from; only the tests name another one. */
       checkout?: string
     }
-    /** The published release a `chain` case passes through, unless the source is as new. */
-    intermediate: ReleaseEntry | undefined
-    failureSignature?: string
+    /** --chain-tag: the release that serves a home before the candidate, in place of `intermediatesFor`'s own. */
+    chainTag?: string
+    /** Older homes run as if the candidate still upgraded them (`judgeNegativeControl`). */
+    negativeControl: boolean
   },
 ): Promise<{ candidateHead: number | null; cases: CaseOptions[] }> {
-  const { releases, variants, candidateSource, intermediate, failureSignature, ...shared } = input
-  const { release: candidateRelease, ref, checkout = REPO_ROOT } = candidateSource
+  const { registry, releases, variants, candidateSource, chainTag, negativeControl, ...shared } =
+    input
+  const { ref, checkout = REPO_ROOT } = candidateSource
   const commit = await command(['git', 'rev-parse', 'HEAD'], {
     cwd: checkout,
     label: 'Verifier checkout commit',
   })
   const candidateHead = candidateSchemaVersion({
-    release: candidateRelease,
     ref: ref === undefined ? undefined : await resolveCandidateRef(ref, checkout),
     checkout: {
       commit: commit.toString().trim(),
@@ -1316,19 +1410,18 @@ export async function buildVerificationCases(
     },
   })
   const cases = releases.flatMap((release) =>
-    variants.map((variant) => ({
-      ...shared,
-      release,
-      variant,
-      candidateHead,
-      directOpen: directOpenApplies(variant, release),
-      chain:
-        variant === 'chain' && intermediate && compareTags(intermediate.tag, release.tag) > 0
-          ? [intermediate]
-          : [],
-      signature:
-        failureSignature ?? NEGATIVE_SIGNATURES[variant as keyof typeof NEGATIVE_SIGNATURES],
-    })),
+    variants(release).map((variant) => {
+      const chain = intermediatesFor(registry, release, variant, chainTag)
+      return {
+        ...shared,
+        release,
+        variant,
+        candidateHead,
+        directOpen: directOpenApplies(variant, release),
+        chain,
+        refuses: !negativeControl && belowFloor(release) && !chain.length,
+      }
+    }),
   )
   return { candidateHead, cases }
 }
@@ -1345,11 +1438,16 @@ export function assertCandidateHeadUsed(
     )
 }
 
+/** Such a run ends with 1. The release workflow goes by that alone: it publishes after a run that ends with 0. */
+export const hasFailed = (run: {
+  fatal?: string
+  results: readonly Pick<VerificationResult, 'status'>[]
+}): boolean => run.fatal !== undefined || run.results.some((result) => result.status === 'failed')
+
 if (import.meta.main) {
   const { values } = parseArgs({
     options: {
       candidate: { type: 'string' },
-      'candidate-release': { type: 'string' },
       // No default here: whether it was given decides if this checkout describes the candidate.
       'candidate-ref': { type: 'string' },
       'candidate-sha256': { type: 'string' },
@@ -1362,12 +1460,12 @@ if (import.meta.main) {
       stub: { type: 'string' },
       'cache-dir': { type: 'string' },
       'no-tag-build': { type: 'boolean', default: false },
-      'expect-failure': { type: 'boolean', default: false },
-      'failure-signature': { type: 'string' },
+      'negative-control': { type: 'boolean', default: false },
       concurrency: { type: 'string', default: '1' },
       summary: { type: 'string', default: 'release-upgrade-summary.json' },
     },
   })
+  const negativeControl = values['negative-control']!
   const summary: {
     formatVersion: 1
     platform: string
@@ -1378,13 +1476,12 @@ if (import.meta.main) {
   } = {
     formatVersion: 1,
     platform: nativePlatform(),
-    mode: values['expect-failure'] ? 'negative-control' : 'upgrade',
+    mode: negativeControl ? 'negative-control' : 'upgrade',
     results: [],
   }
   try {
     const registry = readRegistry()
-    if (Boolean(values.candidate) === Boolean(values['candidate-release']))
-      throw new Error('Supply exactly one of --candidate or --candidate-release')
+    if (!values.candidate) throw new Error('Supply --candidate')
     const binaryOptions = {
       allowTagBuild: !values['no-tag-build'],
       repository: registry.repository,
@@ -1392,65 +1489,36 @@ if (import.meta.main) {
         ? resolve(values['cache-dir'])
         : resolveDefaultReleaseUpgradeCacheDir(),
     }
-    let protocol: ReleaseEntry
-    let candidateRelease: ReleaseEntry | undefined
-    if (values['candidate-release']) {
-      const release = registry.releases.find((r) => r.tag === values['candidate-release'])
-      if (!release) throw new Error('Candidate release is not registered')
-      // An unavailable retained asset cannot become a successful negative control.
-      summary.candidate = await resolveBinary(release, {
-        ...binaryOptions,
-        allowTagBuild: values['expect-failure'] ? false : binaryOptions.allowTagBuild,
-      })
-      protocol = release
-      candidateRelease = release
-    } else {
-      summary.candidate = candidateBinary(
-        values.candidate!,
-        values['candidate-ref'] ?? process.env.GITHUB_SHA ?? 'local',
-        values['candidate-sha256'],
-      )
-      protocol = candidateProtocol(registry, summary.candidate)
-    }
-    const variants = (values.variants?.split(',') ??
-      (values['expect-failure']
-        ? Object.keys(NEGATIVE_SIGNATURES)
-        : nativePlatform().startsWith('linux')
-          ? [...VARIANTS]
-          : ['sqlite', 'sqlite-no-sidecar'])) as ScenarioVariant[]
-    for (const variant of variants)
+    const candidate = candidateBinary(
+      values.candidate,
+      values['candidate-ref'] ?? process.env.GITHUB_SHA ?? 'local',
+      values['candidate-sha256'],
+    )
+    summary.candidate = candidate
+    const requested = values.variants?.split(',') as ScenarioVariant[] | undefined
+    for (const variant of requested ?? [])
       if (!(VARIANTS as readonly string[]).includes(variant))
         throw new Error(`Unknown variant: ${variant}`)
-    if (!variants.length || (values['failure-signature'] && variants.length !== 1))
-      throw new Error('A custom signature requires one variant')
-    if (values['expect-failure'] && variants.some((v) => !(v in NEGATIVE_SIGNATURES)))
-      throw new Error('Negative controls support only sqlite, sqlite-no-sidecar, postgresql')
-    const intermediate = values['chain-tag']
-      ? registry.releases.find((r) => r.tag === values['chain-tag'])
-      : [...registry.releases]
-          .filter(
-            (r) =>
-              Object.values(r.binaries).some((b) => b.kind === 'release-asset') &&
-              !r.l2.unsupported,
-          )
-          .sort((a, b) => compareTags(a.tag, b.tag))
-          .at(-1)
-    if (values['chain-tag'] && !intermediate) throw new Error('Unknown --chain-tag')
     const concurrency = parseConcurrency(values.concurrency)
     const { candidateHead, cases: tasks } = await buildVerificationCases({
+      registry,
       releases: selectReleases(registry, values.selection!, values.tags, values.shard),
-      variants,
-      candidate: summary.candidate,
-      protocol,
-      candidateSource: { release: candidateRelease, ref: values['candidate-ref'] },
+      variants: (release) =>
+        requested ??
+        plannedVariants(release, {
+          nightly: values.selection === 'nightly',
+          linux: nativePlatform().startsWith('linux'),
+        }),
+      candidate,
+      protocol: candidateProtocol(registry, candidate),
+      candidateSource: { ref: values['candidate-ref'] },
       binaryOptions,
-      intermediate,
+      chainTag: values['chain-tag'],
       adminUrl: values['postgresql-admin-url-env']
         ? process.env[values['postgresql-admin-url-env']]
         : undefined,
       stubPath: values.stub ? resolve(values.stub) : undefined,
-      expectFailure: values['expect-failure']!,
-      failureSignature: values['failure-signature'],
+      negativeControl,
     })
     const prewarmReleases = selectPrewarmReleases(tasks)
     if (prewarmReleases.length > 0) {
@@ -1463,7 +1531,10 @@ if (import.meta.main) {
     summary.results = await runVerificationTasks(
       tasks,
       concurrency,
-      (task) => verifyCase(task),
+      async (task) => {
+        const result = await verifyCase(task)
+        return negativeControl ? judgeNegativeControl(result) : result
+      },
       (result, _index, orderedSoFar) => {
         summary.results = orderedSoFar
         writeJson(resolve(values.summary!), summary)
@@ -1472,7 +1543,7 @@ if (import.meta.main) {
         )
       },
     )
-    if (values['expect-failure'] && !summary.results.some((r) => r.status === 'expected-failure'))
+    if (negativeControl && !summary.results.some((r) => r.status === 'expected-failure'))
       throw new Error('No negative control actually executed')
     assertCandidateHeadUsed(candidateHead, summary.results)
   } catch (error) {
@@ -1487,5 +1558,5 @@ if (import.meta.main) {
       fatal: summary.fatal ?? null,
     }),
   )
-  if (summary.fatal || summary.results.some((r) => r.status === 'failed')) process.exitCode = 1
+  if (hasFailed(summary)) process.exitCode = 1
 }

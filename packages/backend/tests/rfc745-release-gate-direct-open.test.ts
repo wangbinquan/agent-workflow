@@ -83,14 +83,14 @@ function only(text: string, body: string): number {
 describe('RFC-745 — the release gate opens the upgraded SQLite home with the older program', () => {
   test('the case list gives the step to the plain SQLite case of releases from v0.20.0 on, and to no other', async () => {
     const { cases } = await buildVerificationCases({
+      registry,
       releases: registry.releases,
-      variants: VARIANTS,
+      variants: () => VARIANTS,
       candidate: binary('candidate'),
       protocol: release('v0.20.1'),
       candidateSource: { checkout: fixtureCheckout() },
       binaryOptions: {},
-      intermediate: undefined,
-      expectFailure: false,
+      negativeControl: false,
     })
     expect(cases).toHaveLength(registry.releases.length * VARIANTS.length)
     const taking = cases.filter((entry) => entry.directOpen)
@@ -109,9 +109,12 @@ describe('RFC-745 — the release gate opens the upgraded SQLite home with the o
         entry.directOpen,
       ])
     }
-    // The gate holds one such source on every system: the newest registered release.
+    // The gate holds two such sources on every system: the floor (RFC-749) and the newest registered release.
     const gate = selectReleases(registry, 'gate').map((entry) => entry.tag)
-    expect(taking.filter((entry) => gate.includes(entry.release.tag))).toHaveLength(1)
+    expect(taking.map((entry) => entry.release.tag).filter((tag) => gate.includes(tag))).toEqual([
+      'v0.20.0',
+      registry.releases.at(-1)!.tag,
+    ])
   })
 
   test('a passed case must have recorded every check of the step', () => {

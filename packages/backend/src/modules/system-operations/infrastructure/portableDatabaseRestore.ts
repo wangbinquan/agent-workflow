@@ -48,6 +48,8 @@ export interface InspectPortableDatabaseBackupOptions {
   readonly appHome: string
   readonly restoreOperationId: string
   readonly contract: LogicalSchemaContract
+  /** RFC-749: refuses an unpacked backup this release does not take, before anything else is read from it. */
+  readonly admitArchive: (extracted: string) => Promise<void>
   /**
    * RFC-717: further checks over the extracted archive once the database payload verified (the restore door's member
    * checks), run before the extraction is removed.
@@ -133,6 +135,7 @@ export async function inspectPortableDatabaseBackup(
   mkdirSync(stagingDirectory, { recursive: true })
   try {
     await extractTarGz(options.tarballPath, stagingDirectory)
+    await options.admitArchive(stagingDirectory)
     const manifest = readManifest(stagingDirectory)
     if (manifest?.manifestVersion !== 2) {
       throw new PortableDatabaseRestoreError(

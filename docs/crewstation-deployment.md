@@ -77,7 +77,14 @@ CS_TOKEN=<平台会话> CS_GITLAB_TOKEN=<项目仓库令牌> \
 
 ## epoch-2 发布的数据库切换
 
-已有 epoch-1 托管安装通过独立 epoch-switch 操作升级；普通 release 的只增 migration 与切槽
+**本版本支持从 v0.20.0 起的数据库升级（RFC-749）**：照常发布，迁移 Job 会把库版本补齐。更早的数据库与备份先经过由 v0.20.1 构建的版本：
+部署它（`scripts/crewstation-publish.ts` 加 `--source <v0.20.1 那个提交的完整 SHA>`），按本节完成它的数据库作业，让它服务一次，再部署本版本。
+这些作业与服务的先后，2026-12-29 用真的 v0.19.2、v0.20.1 与本版本走过一遍，平台由一个照 CrewStation 源码答话的小程序代替。由平台从 v0.20.1 的提交构建并部署，从源码看可以，还没有走过。
+
+本版本遇到更早的数据库时，迁移 Job 与服务都以 1 退出，说 `This database has the format of a release before v0.20.0 …`，数据库没有改动。
+数据库作业的 `plan`、`acknowledge`、`run`、`new-run`、`restore` 同样拒绝，不连源、也不读备份；`verify`、`rollback`、`discard`、`complete` 不变。
+
+以下说的是由 v0.20.1 构建的版本怎样切换。已有 epoch-1 托管安装通过独立 epoch-switch 操作升级；普通 release 的只增 migration 与切槽
 不能替代它。AW 交付应用侧 Job 与 versioned control adapter，平台必须实际提供以下输入和
 接口后才能切换；应用 typecheck 或 Job 成功输出不代表平台已经切流。
 
@@ -170,9 +177,11 @@ API、全部 writer 同代切换、freeze 和 admission 的真实联调是 T18-h
 - **备份**：AW 设置页的「备份」（托管）或 `POST /api/backup`（`includeWorktrees: false`）。归档是单机 PostgreSQL 逻辑备份格式，存为 CS 对象；上传后下载读回一次才成为可用（RFC-718）。同页可校验（下载并读回整个归档，区分不可用与已损坏）与删除已完成、非恢复来源的备份（`DELETE /api/backup/:backupId`）。托管备份不包含工作树（能力影响 C10）。细节见 [灾难恢复 §1.5](./disaster-recovery.md)。
 - **epoch-2 恢复**：在 CS 发布页发起数据库恢复（CS RFC-042）：选择备份引用 → 平台建空的新数据库世代 → 恢复 Job 以 `CS_DATABASE_RESTORE_REFERENCE` 运行 `agent-workflow migrate`（校验 native contract、导入业务行和 `epoch2-metadata.json`、恢复后归一）→ 独立校验 Job 运行 `agent-workflow verify-database-restore`（回执由恢复记下的 owner 归一推出，缺失时校验 Job 失败，RFC-718）→ 显式进入维护并切换；原库保留。恢复后非终态任务标为 `auto_recovery_suspended`，未结算的执行绑定按 `restored` 取消结算，进行中的平台恢复请求以失败结束。
 
-- **epoch-1 备份**：同时提供 migration operation ID 与 restore reference，使 migrate 进入
+- **v0.20.0 之前做的备份**（旧格式）：本版本的 restore Job 以 1 退出，说 `This backup has the database format of a version before v0.20.0 …`，
+  没有恢复任何东西。由 v0.20.1 构建的版本来恢复：同时提供 migration operation ID 与 restore reference，使 migrate 进入
   `restore-backup` converter 并输出 PLAN；批准后 action=run，再用独立
-  `verify-database-migration` 校验。这一路与 epoch-2 的 `verify-database-restore` 不可混用。
+  `verify-database-migration` 校验；让它服务一次，再部署本版本。这一路与 epoch-2 的 `verify-database-restore` 不可混用。
+  **先看平台支不支持**：CrewStation 到 `bb5387ad`（2026-10-29）为止还不交出旧格式的备份，v0.20.1 的作业会停在 `database_migration_restore_unsupported`，以 1 退出。
 - **保留**：epoch switch 的源、目标、备份、内容清单和回执不自动删除；完整保存 source key、
   build、generation 与对象引用。metadata sidecar 保留 archive bytes、history restrictions 和 lineage。
 

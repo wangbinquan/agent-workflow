@@ -88,7 +88,6 @@ export function composeStandaloneResourcePackageApplyMaintenance(input: {
         appHome: input.appHome,
         pluginsDir: input.pluginsDir,
         recoveryEffectsFactory: input.recoveryEffectsFactory,
-        log,
       }),
     now: input.now,
     log,

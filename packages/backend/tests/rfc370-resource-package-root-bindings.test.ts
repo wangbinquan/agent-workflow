@@ -40,7 +40,6 @@ function fileSkillContentWithPackage(
     'creationContent',
     'deletionContent',
     'versionRecovery',
-    'identityInspector',
     'treeContent',
   ] as const)
     Object.defineProperty(binding, key, { enumerable: true, get: () => local()[key] })

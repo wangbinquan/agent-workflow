@@ -3,11 +3,11 @@
 本文面向运维 / 自部署用户，覆盖 agent-workflow 的备份、恢复、启动完整性检查与恢复后处置（RFC-213）。
 
 本篇默认当前 epoch-2。单机数据根是 `~/.agent-workflow/`（可用 `AGENT_WORKFLOW_HOME` 改位置）；
-PostgreSQL / CrewStation 使用独立数据库及选定的内容后端。恢复先辨别备份 epoch，再选路径：
+PostgreSQL / CrewStation 使用独立数据库及选定的内容后端。**本版本只恢复 v0.20.0 起做的备份**，更早的见 §2.3：
 
 - **SQLite 库**由 `database-generation.json` 的 v2 pointer 选择，通常是
   `databases/<generationId>/db.sqlite`（WAL 模式）；结构化状态及 native history/meta 都在该库中。
-  根目录旧 `db.sqlite` 可能是尚未收尾的 epoch-1 源，不能拿它覆盖当前库；
+  根目录旧 `db.sqlite` 可能是 v0.20.x 转换之前的旧库，不能拿它覆盖当前库；
 - **磁盘工作区** `worktrees/`（每任务一个 git worktree）、`repos/`（源仓镜像）、`runs/`、`logs/`。
 
 本地系统备份位于 `~/.agent-workflow/backups/`；SQLite tar 包含 `manifest.json` 和原生
@@ -41,8 +41,8 @@ agent-workflow backup [--include-worktrees]
 
 不包含：`secret.key`、`token`、`repos/`、`runs/`、`logs/`，默认也不含 `worktrees/`。
 
-该命令选择当前 pointer 指向的数据库，daemon 在不在跑都能执行。它不提供 epoch-1 升级入口；
-旧实例先用旧 build 备份，转换步骤见 §2.3。PostgreSQL 使用逻辑导出与 metadata sidecar。
+该命令选择当前 pointer 指向的数据库，daemon 在不在跑都能执行。v0.20.0 之前的安装它不备份、只说下一步，
+那种安装怎么留备份、怎么升级见[发布 / 升级 / 回滚 §2a](./release-upgrade-rollback.md)。PostgreSQL 使用逻辑导出与 metadata sidecar。
 Settings 页的「导出备份」按钮（`POST /api/backup`）等价，但**不带** worktrees。
 
 **原子发布、回读验证与回执**（RFC-716）。每一种备份（手动、定时、pre-migration、pre-restore；两个 provider）
@@ -228,6 +228,10 @@ WAL 还没写回，下一个进程打开它、先整理 WAL 时。量到的都�
   `SQLite database is unavailable or unreadable`。看到这两句先别恢复，再跑一次。当时写下的
   `backups/pre-migration-unknown-*.tar.gz` 不是备份，别拿它恢复。
 
+**库文件是空的**（0 字节，或里面一张表都没有，例如家目录没有拷全）不算损坏，`quick_check` 照样通过。`start`、
+`doctor`、`backup` 等命令会直接说是哪个文件：`The database file of this installation, …, is empty.` 安装是从别处拷来的，
+就重新拷一份；不是的话照 §2.1 恢复一份备份，空文件不用先删。
+
 `agent-workflow doctor` 里的 `database provider` 项跑的是同一检查（只读，不动库文件）。
 
 ### 2.1 冷恢复：`agent-workflow restore`
@@ -296,7 +300,8 @@ epoch-1 `_journal.json` 的行数或时间戳判版。
 - 备份**更旧**（`forward`）→ 接受，恢复后自动前滚迁移到当前二进制。
 - 相同（`same`）→ 接受，无需前滚。
 - 缺外层 manifest 时仍须从数据库内的 recorded history 识别；未知、损坏或不支持的合同
-  不因“缺 manifest”而自动获准。epoch-1 备份进入 §2.3 converter。
+  不因“缺 manifest”而自动获准。
+- v0.20.0 **之前**做的备份（旧格式，或新格式里版本低于 20 的）→ **拒绝**，没有恢复任何东西，见 §2.3。
 
 `pre-migration` 种类的包额外**绑定产生它的二进制版本**：拿着它在**不同版本**的二进制上
 做「恢复 + 前滚」会被拒绝——前滚只会把当初炸库的那次迁移重放一遍。正确姿势是先换回旧
@@ -322,7 +327,7 @@ daemon 在跑时不能冷换库，改为「**暂存，下次启动时应用**」
 - **UI**：Settings 页「从备份恢复…」按钮（走同一 API），成功后显示
   「已暂存，重启 daemon 生效」；有恢复操作开着、失败或刚完成时，Settings 页显示它的操作 id、阶段与下一步命令。
 
-本节用于同 epoch-2 的备份；epoch-1 备份不通过 staging 直接换入。PostgreSQL 安装只能暂存到**空的**配置库
+v0.20.0 之前做的备份同样在门口被拒绝（§2.3）。PostgreSQL 安装只能暂存到**空的**配置库
 （例如 daemon 停着时用 CLI 把配置指向一个空库再 `--stage`）；在运行中的 PostgreSQL daemon 上经 HTTP 暂存会被拒绝
 （活动库非空）。三条入口都会先做**完整的入口校验**（与启动时真正应用的校验同深度）：包里必须有可用的库、WAL 可合并、
 `quick_check` 通过（CLI 可用 `--skip-integrity-check` 越过，该选择会随暂存一起生效）、且不是 downgrade。**坏包在门口就被拒绝**。
@@ -349,6 +354,7 @@ curl -X DELETE -H "Authorization: Bearer <admin token>" http://127.0.0.1:8720/ap
 ```
 
 PostgreSQL 的暂存一旦开始往目标库写，就不能再取消（取消会留下一个下次启动用不了的非空目标），只能续完。
+在那之前被拒绝的（例如备份比 v0.20.0 早、目标库不是空的）可以取消。
 
 `restore status` 的 `request:` 行（RFC-723）说明这次恢复是经 HTTP（带请求 id）还是 CLI 接受的；对已开着的同一备份再次暂存不改写它，
 显示的仍是第一次接受的请求。请求 id 只记在恢复操作日志里，不出现在 `POST /api/restore` 的回答与 daemon 日志中——它回答“经哪条路、
@@ -362,23 +368,28 @@ PostgreSQL 的暂存一旦开始往目标库写，就不能再取消（取消会
 stderr 给出操作 id、失败原因与 `restore resume|rollback` 命令。
 
 RFC-715 之前的二进制留下的暂存（`.restore-pending/`、`.restore-pending-postgresql/`）在升级后的第一次启动被接管：
-暂存之后代次没变的照常应用；之后做过迁移或恢复的、或暂存在纪元 1 安装上的，改名隔离为 `.restore-pending.failed-<时间戳>/`
+暂存之后代次没变的照常应用；之后做过迁移或恢复的，改名隔离为 `.restore-pending.failed-<时间戳>/`
 （内含 `error.txt`）并在启动日志里说明，不应用。隔离目录不会自动清理，取证后手工删除。
+暂存在 v0.20.0 之前的安装上的，本版本一点都不碰，只说用原来的版本再启动一次，由它做完
+（[发布 / 升级 / 回滚 §2a](./release-upgrade-rollback.md)）。
 
 **降级**：恢复操作开着时换回 RFC-715 之前的二进制，它看不见 `restore-operations/`，会按指针服务——可能是一个还没验证的新代次，
 且它写入之后新二进制的验证会失败、只能退回。降级前先把恢复续完或退回。RFC-723 起操作日志记下发起它的请求（`request`），
 介于 RFC-715 与 RFC-723 之间的构建读不了这样的日志，见[发布 / 升级 / 回滚 §3e](./release-upgrade-rollback.md)。
 
-### 2.3 epoch-1 备份通过 converter 恢复
+### 2.3 v0.20.0 之前做的备份
 
-epoch-1 SQLite 快照、逻辑 artifact / backup 和 hosted backup 都必须经过源识别、离线升级
-（若需要）、转换与批准。`restore <artifact>` 识别为旧 epoch 时只输出转换计划与下一步；
-`--yes`、`--stage`、`--no-migrate` 不能省掉 switch 的批准。显式入口为：
+本版本不恢复它们（RFC-749）。`restore`（包括 `--stage`、`--dry-run`）、`db migration restore-backup`、设置页上传与托管的
+restore Job 都拒绝，说清走哪条路，没有恢复任何东西；上传得到 400，代码 `source-version-unsupported`。
+
+恢复它们的是 v0.20.1：在**一个空目录**（以后一直用的家目录，之后不要搬）里恢复、启动一次，再换成本版本。每一种备份的步骤（SQLite、PostgreSQL、v0.19.3、
+带工作树的）见[发布 / 升级 / 回滚 §2b](./release-upgrade-rollback.md)，托管部署见
+[CrewStation 备份与恢复](./crewstation-deployment.md#备份与恢复)。下面是 v0.20.1 的转换入口，说明它的每个选项：
 
 ```bash
 agent-workflow db migration restore-backup <artifact> --json
-# 外部 runs 内容单独提供；skills 仍来自备份，不由 content-root 替换。
-agent-workflow db migration restore-backup <artifact> --content-root <runs-root> --restore-config --json
+# 备份里没有 runs/。--content-root 指向原来的家目录（里面有 runs/、logs/），skills 仍来自备份。
+agent-workflow db migration restore-backup <artifact> --content-root <原来的家目录> --restore-config --json
 # 从返回值复制本次 op、approvalDigest，并审阅全部 blocks / restrictions / restoreFiles。
 agent-workflow db migration run <op> --approve <approvalDigest> --json
 agent-workflow db migration verify <op> --json
@@ -392,13 +403,12 @@ pointer 是 rollback 的 predecessor，源备份保持不变。空 home 可以�
 
 需要 PostgreSQL 目标时加 `--target postgresql --target-url-env <变量名>`；旧 PG 源需要离线
 升级时加 `--scratch-url-env <变量名>`。支持 SQLite → SQLite、SQLite → PostgreSQL 和
-PostgreSQL → PostgreSQL；反向路径不支持。恢复后的验证、首写前 rollback 演练、上线、
-`complete` 和 receipt 留存沿用 [发布手册](./release-upgrade-rollback.md#2-升级部署方)。
+PostgreSQL → PostgreSQL；反向路径不支持。
 
 ### 2.4 epoch-2 PostgreSQL / 托管恢复与切换中的恢复
 
 epoch-2 PostgreSQL 备份走同 epoch logical restore：目标先安装 native head，再导入业务行与
-摘要绑定的 metadata，保留 archive bytes、历史限制及祖先 lineage。较旧 epoch-2 版本做的备份
+摘要绑定的 metadata，保留 archive bytes、历史限制及祖先 lineage。v0.20.0 起的较旧版本做的备份
 （例如升级前的备份）同样直接恢复进当前 head：其后的 history 版本只有加表、加列（可空，或默认值是字面量）、加索引、改表的归属时，旧行原样导入、
 新增表为空、新增列取默认值（没有默认值的为空）；含其他变更的版本需用备份对应的 binary 恢复后再升级（RFC-401 §10.4）。generation / first-write
 由目标恢复协议建立，不能把源的活动 writer 状态当成新安装继续使用。托管动作及两个 Job
@@ -412,7 +422,9 @@ epoch-2 PostgreSQL 备份走同 epoch logical restore：目标先安装 native h
 
 若当前安装还有 open epoch switch，首写前的 restore / provider move 会被拒绝，并提示先
 `complete` 或 `rollback`。已首写时，替换 pointer 前先持久化该 switch 的完成与保留记录；
-这不会授权回到旧快照。恢复后核对非空 Task / 人工门 / 内容、restrictions 和 generation lineage，
+这不会授权回到旧快照。v0.20.x 切换了却没有校验过的（RFC-749）：数据库还是它那一版时，恢复被拒绝，先用
+v0.20.1 做完；数据库已经升到更新的版本时，恢复照常进行，并把那次切换记成结束，它已经不能 `complete` 或
+`rollback` 了。恢复后核对非空 Task / 人工门 / 内容、restrictions 和 generation lineage，
 再决定是否恢复执行。旧源、转换目标、备份与操作回执不会因完成自动删除。
 
 ---
@@ -466,7 +478,7 @@ epoch-2 PostgreSQL 备份走同 epoch logical restore：目标先安装 native h
   2. 在新机上对相关仓库重新发起接入，并由管理员重录代码平台公共 token、各用户在
      “我的账号 → 代码提交与推送”重录个人 token。个人密文损坏不会静默回退公共身份。
 
-旧备份转换时，key 选择是：备份输入根自带的原 key 优先；没有时才尝试恢复安装的现有
+v0.20.1 转换旧备份时（§2.3），key 选择是：备份输入根自带的原 key 优先；没有时才尝试恢复安装的现有
 `secret.key`（托管对应源 key），并验证它能解开源中的 sealed URL。错误 key 会使计划失败，
 不会生成或轮换新 key 来掩盖缺失。普通备份不含 key，异机时先恢复原 key，再做 converter
 计划；`--content-root` 只补 runs 内容，不是 key 参数。托管 Job 的

@@ -61,10 +61,10 @@ const REGISTERED: Readonly<Record<string, readonly Entry[]>> = {
   ],
   // Standalone has no platform that asks for tasks to be recovered.
   'bootstrap/daemonSession.ts': [['[]', 'empty']],
-  // An installation without a settings file runs with the shipped ones.
-  'bootstrap/databaseCompaction.ts': [['DEFAULT_CONFIG', 'value']],
   // Standalone has no platform that sends events.
   'bootstrap/httpRoutes.ts': [['() => undefined', 'empty']],
+  // An installation without a settings file runs with the shipped ones.
+  'bootstrap/installedDatabase.ts': [['DEFAULT_CONFIG', 'value']],
   // Without an effects descriptor (standalone) the worker builds these families itself; a hosted one must give every one
   // (`HostedMaintenanceWorkerEffects`).
   'bootstrap/maintenanceWorkerGraph.ts': [
@@ -134,7 +134,6 @@ const REGISTERED: Readonly<Record<string, readonly Entry[]>> = {
   ],
   'modules/resource-catalog/composition/resourcePackageMaintenance.ts': [
     ['createLogger', 'logger'],
-    ['createLogger', 'logger'],
   ],
   'modules/resource-catalog/composition/resourcePackageOperations.ts': [['ulid', 'id']],
   'modules/resource-catalog/composition/workgroupOperations.ts': [
@@ -162,7 +161,6 @@ const REGISTERED: Readonly<Record<string, readonly Entry[]>> = {
     ['buildPostgresqlSchemaPlan', 'pure'],
     ['join', 'path'],
     ['join', 'path'],
-    ['repositoryBackupPreparationFactory', 'injected'],
     ['sqliteRuntime.openClient', 'memo'],
   ],
   'modules/system-operations/composition/databaseMigration.ts': [
@@ -170,6 +168,8 @@ const REGISTERED: Readonly<Record<string, readonly Entry[]>> = {
     ['Paths.databaseMigrationsDir', 'path'],
     ['Paths.db', 'path'],
   ],
+  // Only a schema history without a floor has none: the tests of the converter take it away (RFC-749).
+  'modules/system-operations/composition/epochMigration.ts': [['application', 'option']],
   'modules/system-operations/composition/maintenanceDisk.ts': [
     ['Paths.root', 'path'],
     ['Paths.root', 'path'],

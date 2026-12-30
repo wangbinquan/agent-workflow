@@ -1,6 +1,8 @@
 // RFC-700: comprehensive positive + negative contract guards for all 3 waves (10 items:
 // T1a–T1d scheduling & nightly, T2a–T2c migration/release-matrix/E2E consolidation,
 // T3a–T3c Core tail pooling, hotspot optimization, and frontend shared source corpus).
+// RFC-749: the release-upgrade nightly runs three releases instead of all, so two Linux jobs replace
+// sixteen, and the L1 proofs that only applied to releases up to v0.18.19 are gone with their runs.
 import { describe, expect, test } from 'bun:test'
 import {
   existsSync,
@@ -70,6 +72,7 @@ import {
 import {
   assignNightlyShards,
   DEFAULT_NIGHTLY_SHARD_COUNT,
+  releasesToRun,
   type ReleaseRegistry,
 } from '../../../scripts/release-upgrade/lib/model'
 import {
@@ -538,23 +541,25 @@ describe('RFC-700 Wave 1 — Scheduling & Nightly (T1a–T1d)', () => {
     ).toBeGreaterThanOrEqual(2)
   })
 
-  test('T1d: 16-shard release-upgrade nightly packing, needsPg gating, L1 ordering, cache & isolation contracts', () => {
+  test('T1d: 2-shard release-upgrade nightly packing, needsPg gating, L1 ordering, cache & isolation contracts', () => {
     const registry = JSON.parse(
       readFileSync(
         resolve(REPO_ROOT, 'packages/backend/tests/fixtures/release-upgrade/releases.json'),
         'utf8',
       ),
     ) as ReleaseRegistry
-    expect(DEFAULT_NIGHTLY_SHARD_COUNT).toBe(16)
-    expect(registry.nightlyShards).toHaveLength(16)
+    expect(DEFAULT_NIGHTLY_SHARD_COUNT).toBe(2)
+    expect(registry.nightlyShards).toHaveLength(2)
 
-    const linuxTags = registry.releases
+    const linuxTags = releasesToRun(registry.releases)
       .filter((r) => r.binaries['linux-x86_64'] !== undefined)
       .map((r) => r.tag)
       .sort()
-    const packed = assignNightlyShards(registry.releases, 16)
-    expect(packed.nightlyShards).toHaveLength(16)
+    const packed = assignNightlyShards(registry.releases)
+    expect(packed.nightlyShards).toEqual(registry.nightlyShards)
     expect(packed.nightlyShards.flatMap((s) => s.tags).sort()).toEqual(linuxTags)
+    // More jobs than releases would start a job with nothing to do.
+    expect(assignNightlyShards(registry.releases, 16).nightlyShards).toHaveLength(linuxTags.length)
 
     const matrix = nightlyMatrix(registry, false)
     const releaseByTag = new Map(registry.releases.map((r) => [r.tag, r]))
@@ -765,7 +770,7 @@ describe('RFC-700 Wave 2 — Migration, Release-Matrix & E2E Consolidation (T2a�
     }
   })
 
-  test('T2b: readOracle deep-freeze caching, build.ts PRAGMA + exact 7 new Database( calls, negative.ts frozen clone, stop.ts 25ms poll', () => {
+  test('T2b: readOracle deep-freeze caching, build.ts PRAGMA + exact 7 new Database( calls, stop.ts 25ms poll', () => {
     const first = readOracle()
     const second = readOracle()
     expect(first.length).toBeGreaterThan(0)
@@ -802,12 +807,6 @@ describe('RFC-700 Wave 2 — Migration, Release-Matrix & E2E Consolidation (T2a�
     }
     countDb(buildAst)
     expect(newDatabaseCount).toBe(7)
-
-    const negativeSrc = readFileSync(
-      resolve(REPO_ROOT, 'packages/backend/tests/helpers/releaseUpgrade/negative.ts'),
-      'utf8',
-    )
-    expect(negativeSrc).toContain('...manifest')
 
     const stopSrc = readFileSync(resolve(REPO_ROOT, 'packages/backend/src/cli/stop.ts'), 'utf8')
     expect(stopSrc).toContain('25')

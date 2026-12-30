@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import {
   cpSync,
   mkdirSync,
@@ -9,10 +9,12 @@ import {
   existsSync,
 } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { plannedFixture } from './helpers/rfc395V3SwitchFixture'
+import { databaseFileAtVersion } from './helpers/earlierInstallations'
+import { converterMaterial } from './helpers/epochSwitchProgram'
+import { plannedFixture, plannedRestore } from './helpers/rfc395V3SwitchFixture'
 import { createSqliteBaseline } from './helpers/persistenceBaseline'
 import { openDb } from './helpers/sqliteDatabase'
-import { composeEpochSwitchMaterial } from '@/bootstrap/conversionRules'
+import { withoutFloor } from './helpers/upgradeFloor'
 import { persistenceHead } from '@/bootstrap/persistenceHead'
 import { persistenceSchema, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { composeEpochMigrationCommand } from '@/modules/system-operations/composition/epochMigration'
@@ -26,6 +28,11 @@ import {
 } from '@/platform/persistence/generationPointerV2'
 import { settleEpochSwitchBeforePointerReplacement } from '@/modules/system-operations/infrastructure/epochSwitch/pointerReplacement'
 import { classifyEpochInstallation } from '@/modules/system-operations/domain/epochSwitch/classification'
+import {
+  rollbackLeftUnfinished,
+  UPGRADE_FLOOR,
+  upgradeLeftUnfinished,
+} from '@/modules/system-operations/domain/epochSwitch/upgradeFloor'
 import { readEpochBootFacts } from '@/modules/system-operations/infrastructure/epochSwitch/bootAdmission'
 
 /** Runs the switch; the new database gets its first write when `write` is called. */
@@ -55,6 +62,8 @@ async function switched(f: Awaited<ReturnType<typeof plannedFixture>>) {
   return { pointer, run, targetPath, write }
 }
 
+// RFC-749: nobody has checked this switch. That keeps its window open where a release converts; where one does not, nobody can
+// close it, and the test below says what becomes of it.
 test('AF-D7 refuses an open rollback window, then completes and records a used switch before pointer replacement', async () => {
   const f = await plannedFixture()
   try {
@@ -62,7 +71,7 @@ test('AF-D7 refuses an open rollback window, then completes and records a used s
     const before = readFileSync(f.pointerPath)
     await expect(
       settleEpochSwitchBeforePointerReplacement({
-        schemaHistory: persistenceSchemaBinding.history,
+        schemaHistory: withoutFloor(persistenceSchemaBinding.history),
         appHome: f.root,
       }),
     ).rejects.toThrow('complete or roll back')
@@ -121,6 +130,121 @@ test('AF-D7 refuses an open rollback window, then completes and records a used s
   }
 })
 
+test('RFC-749: the window of a switch that was checked stays open until somebody closes it', async () => {
+  const f = await plannedFixture()
+  try {
+    await switched(f)
+    await f.app.verify({ operationId: f.operationId })
+    const journal = await f.deps.journal.read(f.operationId)
+    await expect(
+      settleEpochSwitchBeforePointerReplacement({
+        schemaHistory: persistenceSchemaBinding.history,
+        appHome: f.root,
+      }),
+    ).rejects.toThrow(`complete or roll back db migration ${f.operationId}`)
+    expect(await f.deps.journal.read(f.operationId)).toEqual(journal)
+  } finally {
+    f.close()
+  }
+})
+
+// "Complete or roll back" was said to somebody whose switch can no longer be completed, and there was no way to restore a backup
+// into such an installation.
+describe('RFC-749: a switch that another release never checked', () => {
+  /** What is recorded of it once a restore or a move has asked. */
+  type Made = Awaited<ReturnType<typeof switched>> & { record(name: string): Promise<unknown> }
+  async function settled(prepare: (at: Made) => unknown) {
+    const f = await plannedFixture()
+    try {
+      const made = await switched(f)
+      const read = async (name: string) => {
+        const bytes = await f.deps.journal.readArtifact(f.operationId, name)
+        return bytes === null ? null : (JSON.parse(Buffer.from(bytes).toString('utf8')) as unknown)
+      }
+      const before = await f.deps.journal.read(f.operationId)
+      const record = (name: string) =>
+        f.deps.journal.writeOnce(f.operationId, name, Buffer.from('{}'))
+      await prepare({ ...made, record })
+      const refusal = await settleEpochSwitchBeforePointerReplacement({
+        schemaHistory: persistenceSchemaBinding.history,
+        appHome: f.root,
+      }).then(
+        () => null,
+        (error: Error) => error.message,
+      )
+      const after = await f.deps.journal.read(f.operationId)
+      return {
+        ...made,
+        operationId: f.operationId,
+        refusal,
+        untouched: digestSchemaContract(before) === digestSchemaContract(after),
+        payload: after!.payload,
+        replacement: await read('pointer-replacement.json'),
+        completion: await read('completion-receipt.json'),
+      }
+    } finally {
+      f.close()
+    }
+  }
+  /** The database as that release left it. */
+  const asItWas = async ({ targetPath, pointer }: Made) => {
+    rmSync(targetPath)
+    await databaseFileAtVersion(
+      targetPath,
+      UPGRADE_FLOOR.schemaVersion,
+      pointer.payload.generationId,
+    )
+  }
+
+  test('belongs to that release as long as it can open the database', async () => {
+    const { refusal, untouched, operationId } = await settled(asItWas)
+    expect(refusal).toBe(upgradeLeftUnfinished(UPGRADE_FLOOR, operationId))
+    expect(untouched).toBe(true)
+  })
+
+  // Undoing it takes the database out of use first. A restore said "epoch-switch-active-generation-missing" from then on.
+  for (const checked of [false, true])
+    test(`is undone to the end first when somebody began that, ${checked ? 'also when it was checked' : 'by the release that can open the database'}`, async () => {
+      const begun = async ({ record }: Made) => {
+        if (checked) await record('switch-receipt.json')
+        await record('rollback-retired.json')
+      }
+      const here = await settled(begun)
+      expect(here.refusal).toBe(rollbackLeftUnfinished(here.operationId))
+      expect(here.untouched).toBe(true)
+
+      const there = await settled(async (made) => {
+        await begun(made)
+        await asItWas(made)
+      })
+      expect(there.refusal).toBe(upgradeLeftUnfinished(UPGRADE_FLOOR, there.operationId))
+      expect(there.untouched).toBe(true)
+    })
+
+  test('ends with the database it made, whether or not anything was written there', async () => {
+    const { refusal, payload, replacement, completion } = await settled(() => {})
+    expect(refusal).toBeNull()
+    expect(payload).toMatchObject({ phase: 'completed', firstLiveWriteAt: null })
+    expect(replacement).toMatchObject({ reason: 'never-checked', verification: 'admission-only' })
+    expect(completion).toMatchObject({
+      payload: { firstLiveWriteAt: null, health: { catalogAdmitted: true, passed: false } },
+    })
+  })
+
+  // On a server the name in the pointer has to lead to an empty database before a restore; the one it made is gone then.
+  test('ends without it when that database is gone already', async () => {
+    const { refusal, payload, replacement, completion } = await settled(({ targetPath }) =>
+      writeFileSync(targetPath, ''),
+    )
+    expect(refusal).toBeNull()
+    expect(payload).toMatchObject({ phase: 'completed', firstLiveWriteAt: null })
+    expect(replacement).toMatchObject({ reason: 'never-checked', verification: 'none' })
+    expect(completion).toMatchObject({
+      payload: { health: { catalogAdmitted: false, passed: false } },
+    })
+  })
+})
+
 // The operation recorded where the old file was. In a copy, that place is still there, and it is the original's: settling the
 // copy took the old file away from the installation it was copied from. In one that was moved, nothing was found.
 for (const stays of [true, false])
@@ -150,8 +274,10 @@ for (const stays of [true, false])
     }
   })
 
-// BF-D11: replacement must preserve the planner's actionable operation conflict.
-test('BF-D11 a never-activated restore plan names its discard and continuation commands', async () => {
+// BF-D11: replacement must preserve the planner's actionable operation conflict. RFC-749: a release goes on with no conversion,
+// so discarding the operation is the only thing it names; the continuation is the converter's own answer. An operation that was
+// planned for another database than the one in use is in nobody's way.
+test('BF-D11 a never-activated restore plan names what can still be done with it, and `db migration plan` only where it converts', async () => {
   const f = await plannedFixture()
   try {
     const head = persistenceHead()
@@ -173,27 +299,37 @@ test('BF-D11 a never-activated restore plan names its discard and continuation c
       },
     })
     const before = readFileSync(f.pointerPath)
-    const journal = await f.deps.journal.read(f.operationId)
+    const elsewhere = await f.deps.journal.read(f.operationId)
+    await settleEpochSwitchBeforePointerReplacement({
+      schemaHistory: persistenceSchemaBinding.history,
+      appHome: f.root,
+    })
+    const journal = await f.deps.journal.create(plannedRestore(elsewhere!, before))
+    const { operationId, status, phase } = journal.payload
+    const discard = `discard with db migration discard ${operationId} --confirm`
+    const refusal = (next: string) =>
+      new Error(`v3-another-operation-active: ${operationId} (${status}, ${phase}); ${next}`)
     await expect(
       settleEpochSwitchBeforePointerReplacement({
         schemaHistory: persistenceSchemaBinding.history,
         appHome: f.root,
       }),
-    ).rejects.toThrow(`discard with db migration discard ${f.operationId} --confirm`)
+    ).rejects.toThrow(refusal(discard))
     await expect(
       settleEpochSwitchBeforePointerReplacement({
-        schemaHistory: persistenceSchemaBinding.history,
+        schemaHistory: withoutFloor(persistenceSchemaBinding.history),
         appHome: f.root,
       }),
-    ).rejects.toThrow(`continue with db migration plan ${f.operationId}`)
-    // RFC-739: the command settles the open operation before it looks at the backup, which need not even exist.
+    ).rejects.toThrow(refusal(`continue with db migration plan ${operationId} or ${discard}`))
+    // RFC-739: the converter settles the open operation before it looks at the backup, which need not even exist.
     await expect(
-      composeEpochMigrationCommand(composeEpochSwitchMaterial(), {
+      composeEpochMigrationCommand(converterMaterial(), {
         appHome: f.root,
         env: {},
       }).restoreBackup({ artifact: join(f.root, 'no-such-backup.tar.gz') }),
-    ).rejects.toThrow(`continue with db migration plan ${f.operationId}`)
-    expect(await f.deps.journal.read(f.operationId)).toEqual(journal)
+    ).rejects.toThrow(`continue with db migration plan ${operationId}`)
+    expect(await f.deps.journal.read(operationId)).toEqual(journal)
+    expect(await f.deps.journal.read(f.operationId)).toEqual(elsewhere)
     expect(readFileSync(f.pointerPath)).toEqual(before)
   } finally {
     f.close()

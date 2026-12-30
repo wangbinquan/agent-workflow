@@ -13,7 +13,6 @@ function requireCompleteFactory(
     factory === null ||
     factory === undefined ||
     [
-      'root',
       'live',
       'version',
       'staged',
@@ -62,7 +61,6 @@ export async function withResourcePackageRecoveryEffects<T>(
         'cleanupOperation',
         'swapStaged',
         'restoreBackup',
-        'directoryChainState',
         'hashRegularTree',
         'close',
       ].some((name) => typeof effects[name as keyof ResourcePackageRecoveryEffects] !== 'function')

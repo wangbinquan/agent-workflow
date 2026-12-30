@@ -4,13 +4,13 @@ import { existsSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { LEGACY_MIGRATION_HASHES } from '../../packages/backend/src/platform/persistence/migration/epoch1/journalAliases'
 import {
-  assignNightlyShards,
   buildIdentity,
   executableName,
   httpSurfaceRegisters,
   l1Builds,
   opencodeDriverPath,
   opencodeProbePath,
+  planRuns,
   PLATFORMS,
   selectRegistryTags,
 } from './lib/model'
@@ -56,11 +56,6 @@ const SQLITE = 'packages/backend/db/migrations'
 const PG = 'packages/backend/db/postgresql-migrations'
 const HISTORY = 'packages/backend/db/schema-history/epoch2'
 const REPOSITORY = 'wangbinquan/agent-workflow'
-const RETAINED: Readonly<Record<string, string>> = {
-  'linux-x86_64': '364fafdbfdd4f54d360c4186ececbfed1aef96da9f25c32861544afb5768f4ca',
-  'macos-arm64': '32fc13bd6a17c6fa6b95d269a6d87d8e2be6d337a9574115bd7346b8d2944d9a',
-  'windows-x86_64': '45f31105795a3531f184200dddc189292325538f24f38f8e530496bb35cecbb2',
-}
 
 function runtimeFor(source: TagSource): ReleaseEntry['runtime'] {
   const path = opencodeProbePath([...source.files.keys()])
@@ -282,23 +277,11 @@ export async function generateRegistry(options: { readonly candidate?: string } 
     }
     const binaries: ReleaseEntry['binaries'] = {}
     const release = github.get(tag)
+    if (release?.draft) throw new Error(`${tag}: draft release is not published evidence`)
     for (const platform of PLATFORMS) {
-      const retained = tag === 'v0.19.3' && RETAINED[platform] !== undefined
-      const releaseTag = retained ? 'upgrade-fixture-binaries' : tag
-      const releaseSource = retained ? github.get(releaseTag) : release
-      if (releaseSource?.draft && !retained)
-        throw new Error(`${tag}: draft release is not published evidence`)
-      const name = retained
-        ? `agent-workflow-${tag}-${platform}${platform.startsWith('windows') ? '.exe' : ''}`
-        : executableName(platform)
-      const asset = releaseSource?.assets.find((item) => item.name === name)
-      if (!asset) {
-        if (retained)
-          throw new Error(
-            `${releaseTag}/${name} missing; do not silently downgrade retained evidence`,
-          )
-        continue
-      }
+      const name = executableName(platform)
+      const asset = release?.assets.find((item) => item.name === name)
+      if (!asset) continue
       let hash = asset.digest?.replace(/^sha256:/, '')
       let digestSource: BinarySource['digestSource'] = 'github-metadata'
       if (!hash || !/^[a-f0-9]{64}$/.test(hash)) {
@@ -308,7 +291,7 @@ export async function generateRegistry(options: { readonly candidate?: string } 
             'gh',
             'release',
             'download',
-            releaseTag,
+            tag,
             '--repo',
             REPOSITORY,
             '--pattern',
@@ -319,18 +302,13 @@ export async function generateRegistry(options: { readonly candidate?: string } 
         )
         digestSource = 'download'
       }
-      if (retained && hash !== RETAINED[platform])
-        throw new Error(`Retained ${name} digest differs from approved provenance`)
       binaries[platform] = {
-        kind: retained ? 'retained-asset' : 'release-asset',
-        release: releaseTag,
+        kind: 'release-asset',
+        release: tag,
         asset: name,
         sha256: hash,
         digestSource,
-        evidenceLevel: retained ? 2 : 1,
-        ...(retained
-          ? { provenance: { runId: 41157876045, commit, reportedVersion: 'd7b5d9d' } }
-          : {}),
+        evidenceLevel: 1,
       }
     }
     const driverPath = opencodeDriverPath((path) => source.has(path))
@@ -360,8 +338,8 @@ export async function generateRegistry(options: { readonly candidate?: string } 
       runtime: runtimeFor(source),
       l2: {
         gate: false,
-        nightly: binaries['linux-x86_64'] !== undefined,
-        shard: binaries['linux-x86_64'] ? `linux-${tag}` : null,
+        nightly: false,
+        shard: null,
         ...(unsupported ? { unsupported } : {}),
         ...(approval
           ? { approval: { approvedBy: approval.approvedBy, approvedAt: approval.approvedAt } }
@@ -370,23 +348,10 @@ export async function generateRegistry(options: { readonly candidate?: string } 
     }
     releases.push(entry)
   }
-  // Cover earliest format, pre/post nonce protocol, released 0111, both PG bridges,
   if (approvals.size)
     throw new Error(`L2 approvals reference absent releases: ${[...approvals.keys()].join(', ')}`)
-  // latest epoch-1 and epoch-2. New releases automatically join the gate as latest.
-  const gate = new Set([
-    releases[0]!.tag,
-    'v0.10.0',
-    'v0.16.3',
-    'v0.18.10',
-    'v0.18.18',
-    'v0.18.19',
-    'v0.19.2',
-    releases.at(-1)!.tag,
-  ])
-  for (const release of releases) release.l2.gate = gate.has(release.tag)
-  const { shardByTag, nightlyShards } = assignNightlyShards(releases)
-  for (const release of releases) release.l2.shard = shardByTag.get(release.tag) ?? null
+  // Which of them run follows from the floor; nothing here names one.
+  const nightlyShards = planRuns(releases)
   return {
     registry: {
       formatVersion: 1,

@@ -411,7 +411,8 @@ describe('RFC-349 provider cutover', () => {
     }
     expect(bootstraps).toContain('prepareDatabaseProviderForBoot')
     expect(bootstraps).toContain('await openInstalledDatabase(')
-    expect(installed).toContain('resolveDatabaseProviderRuntime({ ...options,')
+    // RFC-749: the configuration is read before the installation is judged, so it arrives as a value.
+    expect(installed).toContain('resolveDatabaseProviderRuntime(options)')
     expect(source).toContain('migrationReportCommand')
   })
 

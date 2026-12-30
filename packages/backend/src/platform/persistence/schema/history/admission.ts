@@ -130,10 +130,7 @@ export function admitSqliteHistorySync(
 ): HistoryVersion {
   verifyHistoryVersion(options.binary)
   if (!database.query("SELECT 1 FROM sqlite_schema WHERE name = 'aw_meta_schema_history'").get())
-    throw new SchemaHistoryError(
-      'not-epoch-2-database',
-      'Run db migration plan and approve the epoch-1 conversion before starting.',
-    )
+    throw new SchemaHistoryError('not-epoch-2-database', 'schema-history metadata is absent')
   const rows: SchemaHistoryRow[] = (
     database
       .query('SELECT * FROM aw_meta_schema_history WHERE version >= ? ORDER BY version')

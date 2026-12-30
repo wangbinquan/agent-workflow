@@ -82,6 +82,9 @@ export async function automaticUpgrade(built: BuiltRelease, expected: { rows: Sn
       lock,
       legacy: createLegacyMigrationFinalize({ appHome, env }),
       provisioning,
+      // The converter is what is tested here; the program refuses this home (RFC-749).
+      installationRefusal: async () => null,
+      converts: true,
       enabled: config.autoEpochMigration !== false,
       standalone: true,
     })

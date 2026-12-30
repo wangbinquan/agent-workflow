@@ -1,5 +1,8 @@
 import { persistenceHead, persistenceHistory, persistenceCatalogCache } from './persistenceHead'
-import { EPOCH2_META_TABLES } from '@/modules/system-operations/composition/schema'
+import {
+  EPOCH2_META_TABLES,
+  upgradeFloorInForce,
+} from '@/modules/system-operations/composition/schema'
 import type { SchemaHistoryRuntime } from '@/platform/persistence/schema/history/runtime'
 // RFC-395 activation: the single live epoch-2 registry.
 import { schemaContribution as contribution2 } from '@/modules/collaboration/composition/schema'
@@ -234,12 +237,13 @@ declare module '@/platform/persistence/schema/tables' {
   }
 }
 export const rowRuleCodes = compileSchemaRowRuleCodes(persistenceSchema)
-/** RFC-549: the binary's own schema history — head, lineage, PostgreSQL catalogs and the epoch-2 meta tables. */
+/** RFC-549: the binary's own schema history — head, lineage, PostgreSQL catalogs, the epoch-2 meta tables and the floor. */
 const embeddedSchemaHistory: SchemaHistoryRuntime = Object.freeze({
   head: () => persistenceHead(),
   history: (postgresqlMajor?: number) => persistenceHistory(postgresqlMajor),
   catalogCache: persistenceCatalogCache,
   metaTables: EPOCH2_META_TABLES,
+  floor: upgradeFloorInForce,
 })
 let schemaHistorySource: SchemaHistoryRuntime = embeddedSchemaHistory
 /** RFC-549: the binding's history reads through to the current source, so a successor boot reaches every reader. */
@@ -249,6 +253,9 @@ const persistenceSchemaHistory: SchemaHistoryRuntime = Object.freeze({
   },
   get metaTables() {
     return schemaHistorySource.metaTables
+  },
+  get floor() {
+    return schemaHistorySource.floor
   },
   get history() {
     return schemaHistorySource.history

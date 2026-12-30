@@ -273,10 +273,11 @@ describe('RFC-691 Track 1 — P0 caches, pool isolation recovery & top-3 hotspot
 
   test('T1a: pure SQLite release-upgrade matrix batches pack up to 2 files per worker unit', () => {
     expect(SHARED_SQLITE_RELEASE_MATRIX_BATCH_TARGET_FILES).toBe(2)
+    // An odd number, so that one unit is not full.
     const realMatrixFiles = PURE_SQLITE_MIGRATION_TEST_FILES.filter(
       isPureSqliteReleaseMatrixFile,
-    ).slice(0, 7)
-    expect(realMatrixFiles).toHaveLength(7)
+    ).slice(0, 3)
+    expect(realMatrixFiles).toHaveLength(3)
     const weights: Record<string, number> = Object.fromEntries(
       realMatrixFiles.map((f) => [f, 5_000]),
     )
@@ -287,7 +288,7 @@ describe('RFC-691 Track 1 — P0 caches, pool isolation recovery & top-3 hotspot
       workers: 2,
       weights,
     })
-    expect(units.length).toBe(4)
+    expect(units.length).toBe(2)
     expect(units.every((u) => !u.isolate && !u.usesPg && u.files.length <= 2)).toBe(true)
     expect(units.flatMap((u) => u.files).sort()).toEqual([...realMatrixFiles].sort())
   })
@@ -356,11 +357,12 @@ describe('RFC-691 Track 1 — P0 caches, pool isolation recovery & top-3 hotspot
   test('T1b & T1c: backend shared pools recovered, architectureReport split, turnEngine finally cleanup, and top-3 hotspot optimizations intact', () => {
     // Pool recovery floors (RFC-691: massive recovery across unit + inmemory + app + pure-sqlite pools)
     // RFC-735: the pool lost the guards of finished moves, which were most of its read-only files.
+    // RFC-749: the pure SQLite migration files lost the 55 releases from before the upgrade floor.
     expect(SHARED_BATCH_POOL_FILES.length).toBeGreaterThanOrEqual(700)
     expect(SQLITE_INMEMORY_BATCH_POOL_FILES.length).toBeGreaterThanOrEqual(380)
     expect(SQLITE_APP_BATCH_POOL_FILES.length).toBeGreaterThanOrEqual(1_300)
     expect(PURE_SQLITE_UNIT_BATCH_FILES.length).toBeGreaterThanOrEqual(580)
-    expect(PURE_SQLITE_MIGRATION_TEST_FILES.length).toBeGreaterThanOrEqual(150)
+    expect(PURE_SQLITE_MIGRATION_TEST_FILES.length).toBeGreaterThanOrEqual(120)
 
     // Specific newly-recovered suites verified in-pool
     expect(SQLITE_APP_BATCH_POOL_FILES).toContain(

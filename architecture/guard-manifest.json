@@ -1318,16 +1318,16 @@
     },
     {
       "assertsAbsence": true,
-      "corpusScanner": false,
+      "corpusScanner": true,
       "file": "packages/backend/tests/architecture/rfc395-r2-history.test.ts",
       "id": "rfc395-r2-history",
       "keep": {
         "invariant": "a-released-database-upgrades",
         "kind": "lasting"
       },
-      "mechanism": "behaviour",
-      "minCorpusFiles": null,
-      "negativeFixture": false,
+      "mechanism": "ast",
+      "minCorpusFiles": 2000,
+      "negativeFixture": true,
       "runner": "bun"
     },
     {
@@ -2349,7 +2349,7 @@
         "kind": "lasting"
       },
       "mechanism": "source-text",
-      "minCorpusFiles": 41,
+      "minCorpusFiles": 6,
       "negativeFixture": true,
       "runner": "bun"
     },

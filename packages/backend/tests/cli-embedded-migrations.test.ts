@@ -58,7 +58,8 @@ describe('单二进制上的迁移目录解析', () => {
     const installed = FILES.find(
       (f) => rel(f.path) === 'modules/system-operations/infrastructure/local/installedDatabase.ts',
     )!
-    expect(installed.text).toContain('resolveDatabaseProviderRuntime({ ...options,')
+    // RFC-749: the configuration is read before the installation is judged, so it arrives as a value.
+    expect(installed.text).toContain('resolveDatabaseProviderRuntime(options)')
     // RFC-739: `bootstrap/migrate.ts` and `bootstrap/deployment.ts` hand the schema over; both commands are made here.
     const command = FILES.find(
       (f) => rel(f.path) === 'modules/system-operations/composition/databaseMigrateCommand.ts',

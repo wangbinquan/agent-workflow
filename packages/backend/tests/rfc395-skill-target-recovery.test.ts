@@ -28,8 +28,6 @@ import {
   commitSkillVersion,
   createManagedSkillWithFiles,
 } from './helpers/skillUseCases'
-import { advancePhase } from '@/modules/resource-catalog/infrastructure/skills/skillOperationLog'
-import { activeSkillOperation, plantSkillOperation } from './helpers/skillOperation'
 import { createSkillCatalogBootAdapter } from '@/modules/resource-catalog/infrastructure/skills/skillCatalogBootAdapter'
 import { attachSkillBootAvailability } from '@/modules/resource-catalog/infrastructure/skills/skillBootAvailability'
 import { createSkillBootAvailability } from '@/modules/resource-catalog/domain/skills/skillBootAvailability'
@@ -168,9 +166,8 @@ describeEachProvider('RFC-395 skill target recovery', (harness) => {
         appHome: '/unused',
         content: options,
       })
-      expect(await boot.recoverOperations()).toMatchObject({ total: 0 })
+      expect(await boot.recoverOperations()).toEqual({ failed: 0, rolledForward: 1 })
       expect(await harness.db.select().from(skillOperationLocks)).toEqual([])
-      expect(await activeSkillOperation(harness.db, skill.id)).toBeNull()
       expect(await boot.reverifySnapshots()).toMatchObject({ verified: 1, quarantined: 0 })
       if (profile === 'database') {
         expect(await database.versionReader.readTree({ skillId: skill.id, version: 1 })).toEqual(
@@ -247,7 +244,7 @@ describeEachProvider('RFC-395 skill target recovery', (harness) => {
         appHome: '/unused',
         content: options,
       }).recoverOperations(),
-    ).toMatchObject({ total: 0 })
+    ).toEqual({ failed: 1, rolledForward: 0 })
     expect((await journalOf())?.state).toBe('failed')
     const query = createSkillContentLocationQuery(harness.db)
     expect((await query.publication(skill.id, 2))?.snapshot).toBeNull()
@@ -539,69 +536,3 @@ describeV2Providers(
   },
   { initialSourceVersion: 'head' },
 )
-
-describeEachProvider('RFC-395 native reserve proof before retirement', (harness) => {
-  test('awaits the selected storage proof and preserves the operation until it completes', async () => {
-    const content = createDatabaseSkillContent({ db: harness.db })
-    const options = content
-    const skill = await createManagedSkillWithFiles(
-      harness.db,
-      options,
-      { name: 'reserve-proof', description: '' },
-      {
-        kind: 'files',
-        mainContent: Buffer.from('---\nname: reserve-proof\ndescription: d\n---\nbody'),
-        files: [],
-      },
-    )
-    const opId = await harness.session.transaction(async (tx) => {
-      const id = await plantSkillOperation(tx, {
-        kind: 'reserve',
-        skillId: skill.id,
-        preconditionJson: JSON.stringify({ skillId: skill.id }),
-      })
-      for (const phase of ['fs-staged', 'fs-published', 'db-committed'] as const)
-        await advancePhase(tx, id, phase)
-      return id
-    })
-    let reached!: () => void, release!: () => void
-    const entered = new Promise<void>((resolve) => {
-      reached = resolve
-    })
-    const ready = new Promise<void>((resolve) => {
-      release = resolve
-    })
-    const boot = createSkillCatalogBootAdapter({
-      db: harness.db,
-      appHome: '/unused',
-      content: {
-        ...content,
-        identityInspector: {
-          ...content.identityInspector,
-          async assertPublishedReserve(input) {
-            expect(input).toMatchObject({ skillId: skill.id, operationId: opId })
-            reached()
-            await ready
-            await content.identityInspector.assertPublishedReserve(input)
-          },
-        },
-      },
-    })
-    const pending = boot.recoverOperations()
-    try {
-      await Promise.race([
-        entered,
-        pending.then(() => {
-          throw new Error('retired before storage proof')
-        }),
-      ])
-      expect((await activeSkillOperation(harness.db, skill.id))?.opId).toBe(opId)
-      release()
-      expect(await pending).toMatchObject({ total: 1, rolledForward: 1 })
-      expect(await activeSkillOperation(harness.db, skill.id)).toBeNull()
-    } finally {
-      release()
-      await pending.catch(() => {})
-    }
-  })
-})

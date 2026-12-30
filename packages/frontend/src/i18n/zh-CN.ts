@@ -14565,6 +14565,11 @@ export const zhCN: Resources = {
     // --- RFC-715：同一时刻只有一个物理恢复类操作 ---
     'recovery-operation-open':
       '另一个恢复类操作尚未结束：{{kind}} {{operationId}}（{{phase}}）。请先继续或结束它：{{next}}',
+    // --- RFC-749：上传来恢复的备份太旧；版本号与程序、手册、发版门是同一个，有守卫比对 ---
+    'source-version-unsupported':
+      '这份备份是 v0.20.0 之前的格式，本版本只恢复 v0.20.0 起做的备份。没有恢复任何东西。',
+    'source-version-unsupported__hint':
+      '要恢复它，得先经过 v0.20.1。怎么做见下面的原始错误信息，或 docs/release-upgrade-rollback.md。',
     'http-500': '服务内部错误。',
     'http-502': '上游网关错误。',
     'http-503': '服务暂不可用。',
@@ -14854,7 +14859,6 @@ export const zhCN: Resources = {
     'skill-version-not-found': '该技能没有这个版本。',
     'skill-restore-invalid': '恢复参数不合法。',
     'skill-operation-busy': '该技能正被另一个操作占用，请稍后重试。',
-    'skill-operation-inactive': '该操作已失效或不存在。',
     'skill-endpoint-gone': '该保存接口已下线，请刷新页面使用新版保存。',
     'skill-quarantined': '该技能本次启动未通过校验，暂不可用。',
     'skill-quarantined__hint': '在技能页检查其状态并修复后重启 daemon。',

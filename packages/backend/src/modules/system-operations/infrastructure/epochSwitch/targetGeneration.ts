@@ -693,13 +693,10 @@ export function createTargetGenerationPort(options: TargetGenerationOptions): Ta
       const location = resuming
         ? { kind: 'sqlite-file' as const, relativePath: relative(options.appHome, moved) }
         : input.location
-      const handle = await port.open({ ...input, location, provider })
-      try {
-        if ((await handle.retireIfUnwritten()) === 'written')
-          throw new Error('v3-discard-after-write')
-      } finally {
-        await handle.close()
-      }
+      // By its identity: another release may have built it, whose generations this one does not open.
+      const retired = await port.retire({ generationId: input.generationId, location, provider })
+      if (retired === 'written') throw new Error('v3-discard-after-write')
+      if (retired === 'absent') throw new Error('v3-target-generation-mismatch')
       if (source) {
         mkdirSync(input.destination, { recursive: true })
         if (!resuming) {

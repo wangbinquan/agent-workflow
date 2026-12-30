@@ -2,20 +2,36 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Config } from '@agent-workflow/shared'
 import { epochSourceDiagnostics } from '@/platform/persistence/epochUpgradeDiagnostics'
+import type { SchemaHistoryRuntime } from '@/platform/persistence/schema/history/runtime'
 import {
   readEpochBootFactsForConfig,
   classifyEpochInstallation,
   epochInstallationGuidance,
 } from '../epochSwitch/bootAdmission'
 import { autoUpgradeTrigger } from '../../domain/epochSwitch/autoUpgrade'
+import { installationRefusal, upgradeFloorOf } from '../../domain/epochSwitch/upgradeFloor'
 import { autoUpgradeRoot } from './autoUpgradeState'
 
 /** Inspect old metadata without resolving it as an epoch-2 generation (which requires a pointer). */
-export async function doctorEpochUpgrade(appHome: string, config: Config) {
+export async function doctorEpochUpgrade(
+  appHome: string,
+  config: Config,
+  schemaHistory: Pick<SchemaHistoryRuntime, 'floor'>,
+) {
   const facts = await readEpochBootFactsForConfig({
     appHome,
     database: config.database,
   })
+  const floor = upgradeFloorOf(schemaHistory)
+  if (floor !== null) {
+    // As `start` would judge it: what is green here must start.
+    const refusal = installationRefusal(floor, {
+      home: appHome,
+      facts,
+      endsUpgrades: config.autoEpochMigration !== false,
+    })
+    return refusal === null ? null : { name: 'database provider', ok: false, message: refusal }
+  }
   const installation = classifyEpochInstallation(facts)
   const latest = facts.autoUpgradeSessions?.at(-1)
   if (installation.kind === 'fresh' || (installation.kind === 'epoch2' && !latest?.unfinished))
