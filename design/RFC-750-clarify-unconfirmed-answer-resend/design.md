@@ -94,7 +94,7 @@ RFC-743 会把 `FE/lib/clarify/useClarifyFollowup.ts` 搬到 `FE/hooks/`，并�
 
 对 RFC-294 与 RFC-743 都没有偏离。
 
-对已批准的产品规则有一处改动，proposal §8 第 2 问请用户确认：RFC-099 D14“逐题 last-write-wins”（`design/RFC-099-ownership-acl/proposal.md:82`）在网页上不再成立，网页的每次保存都带条件，后到的被拒绝、问人。它仍是这个接口的缺省，MCP 工具与脚本照旧。
+对已批准的产品规则有一处改动，proposal §8 第 2 问请用户确认（2026-12-30 已确认）：RFC-099 D14“逐题 last-write-wins”（`design/RFC-099-ownership-acl/proposal.md:82`）在网页上不再成立，网页的每次保存都带条件，后到的被拒绝、问人。它仍是这个接口的缺省，MCP 工具与脚本照旧。
 
 ### 0.5 裁定
 

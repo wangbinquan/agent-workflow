@@ -90,7 +90,7 @@
 | # | 收缩了什么 | 影响谁 | 用什么代替 | 判据（可复查的源码位置） |
 | --- | --- | --- | --- | --- |
 | 1 | 没有目录的 PostgreSQL 大版本上，升级由“写完再失败”变成“先失败”（§4 第 8 条） | 把数据库换到 15～18 之外的人。今天这样的部署也起不来 | 用 15～18；要支持新的大版本，先为每个历史版本补目录 | 支持的大版本：`packages/backend/src/platform/persistence/postgresqlPreflight.ts:51`；取不到目录就拒绝：`packages/backend/src/platform/persistence/schema/history/artifacts.ts:164-167` |
-| 2 | 含有不是“只增加”的版本的候选不能直接发布（§4 第 13 条） | 发版的人；要加唯一索引、改已有列、改检查约束（2026-12-27 实现门补：原清单漏列，判据未变）、加外键、退役表、改安装数据、做数据变换的 RFC | 那份 RFC 在自己的能力影响清单里写明“从哪个版本起不能直接换回”，经用户确认后改门 | 哪些算只增加：`packages/backend/src/platform/persistence/schema/history/edgeDiff.ts:229-238`；旧程序遇到别的就拒绝：`packages/backend/src/platform/persistence/schema/history/admission.ts:36-43`、`:79-84` |
+| 2 | 含有不是“只增加”的版本的候选不能直接发布（§4 第 13 条） | 发版的人；要加唯一索引、改已有列、改检查约束（2026-12-27 实现门补：原清单漏列，判据未变；用户 2026-12-30 认可）、加外键、退役表、改安装数据、做数据变换的 RFC | 那份 RFC 在自己的能力影响清单里写明“从哪个版本起不能直接换回”，经用户确认后改门 | 哪些算只增加：`packages/backend/src/platform/persistence/schema/history/edgeDiff.ts:229-238`；旧程序遇到别的就拒绝：`packages/backend/src/platform/persistence/schema/history/admission.ts:36-43`、`:79-84` |
 | 3 | 同样的版本在推送后的 CI 里就变红（§4 第 16 条） | 写那种改动的人 | 同上：先确认，再把用例、发布门和手册一起改 | 同上 |
 
 逐个部署形态：

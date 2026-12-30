@@ -1,7 +1,7 @@
 # RFC-742 macOS 端到端移出主 CI 的判定：单独的工作流，自带基线；CI 红格的值守规则
 
 - **状态**：Done（2026-12-27）。实现、用例与值守规则随 `c8b5683e0` 进了主干（`54d843da3` 补索引与 `STATE.md`）；最后一个改了非文档文件的提交是 `bb9f5e31e`（`e2e/README.md` 与 `playwright.config.ts` 的片数），`bun scripts/ci/macos-e2e.ts evidence` 对它退出 0，通过的是 run 52169811317。
-  真实运行的证据在 [design](./design.md) §9，验收清单逐条的依据在 [plan](./plan.md) §6。还开着、不挡收口的（[plan](./plan.md) §7）：design §9 的第 6 步；第一次真的经过 `macos-e2e-evidence` 那道检查的发版；规则原文等用户定的五处（`STATE.md` 本 RFC 那一条）。
+  真实运行的证据在 [design](./design.md) §9，验收清单逐条的依据在 [plan](./plan.md) §6。还开着、不挡收口的（[plan](./plan.md) §7）：design §9 的第 6 步；第一次真的经过 `macos-e2e-evidence` 那道检查的发版；规则原文等用户定的五处（`STATE.md` 本 RFC 那一条；2026-12-30 用户「都按建议」，五处都已改）。
   2026-12-25 起草，同日过了设计门，意见已折入（[design](./design.md) §11）。§4.4 的 13 件，用户 2026-12-25 答复「按建议落地」，照草案确认；偶发失败归谁按同日对 RFC-294 收口说明第 11 件的答复写，经过记在 §4.3 末尾；规则原文（[design](./design.md) §5）与 [plan](./plan.md) §4.3、§7 的相应几行都已照此改好。
 - **来由**：用户 2026-12-25 答复「按你建议全部修掉和实现」，记在 `STATE.md` 首节的 C 项（提交 `5eef7b022`）。同一节写明：能力影响清单若比会话里说过的多出任何一项，多出的部分再请用户确认。所以 §4 的表有一列“已告知用户”，写“否”的合成 §4.4 的一张清单，请用户确认。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) 的 R25 与 R31（环境性红格由谁负责）。
