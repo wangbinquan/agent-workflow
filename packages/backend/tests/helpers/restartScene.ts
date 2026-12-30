@@ -32,8 +32,10 @@ import { createEachProviderTaskExecution } from './eachProviderTaskExecution'
 import { eventually } from './eventually'
 import {
   agentFixture,
+  patchWorkflowFixture,
   readNodeRunFixtures,
   readTaskFixtures,
+  readWorkflowFixtures,
   taskFixture,
   workflowFixture,
 } from './model'
@@ -70,6 +72,8 @@ export interface RestartService {
   cancel(): Promise<void>
   /** A person repeats one of the task's nodes, by its run. */
   repeat(nodeRunId: string): Promise<void>
+  /** A person brings the task up to date with its workflow, which has this version now; the task goes on. */
+  sync(expectedVersion: number): Promise<void>
 }
 
 export interface RestartDeploymentScene {
@@ -236,6 +240,13 @@ export async function openRestartScene<Deployed extends RestartDeploymentScene>(
   await spec.seed?.({ db, taskId })
 
   const task = async () => (await readTaskFixtures(db, { id: taskId }))[0]!
+  /** Somebody changes the task's workflow; the task keeps its own copy until it is synced. */
+  const changeWorkflow = async (change: (from: WorkflowDefinition) => WorkflowDefinition) => {
+    const { version, definition: from } = (await readWorkflowFixtures(db, { id: workflowId }))[0]!
+    const next = { version: version + 1, definition: JSON.stringify(change(JSON.parse(from))) }
+    await patchWorkflowFixture(db, { id: workflowId }, next)
+    return next.version
+  }
   return {
     db,
     root,
@@ -246,6 +257,7 @@ export async function openRestartScene<Deployed extends RestartDeploymentScene>(
     work: deployed.work,
     service: () => deployed.service() as ReturnType<Deployed['service']>,
     task,
+    changeWorkflow,
     /** The runs of the task, or of one of its nodes, in the order they were minted. */
     runs: async (nodeId?: string) =>
       (await readNodeRunFixtures(db, { taskId, ...(nodeId === undefined ? {} : { nodeId }) })).sort(
@@ -331,6 +343,14 @@ export function taskActions(execution: Execution, taskId: string, userId: string
     },
     async cancel(): Promise<void> {
       await routes.tasks.cancel(taskId, null)
+    },
+    async sync(expectedVersion: number): Promise<void> {
+      await routes.tasks.syncWorkflow({
+        actor: person(),
+        taskId,
+        expectedVersion,
+        context: testTaskCommandContext(),
+      })
     },
     pause: () => stopDrives(execution, PROVIDER_SESSION_PAUSE_ABORT_REASON),
   }

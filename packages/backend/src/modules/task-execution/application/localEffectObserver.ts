@@ -2,7 +2,7 @@
 
 import { describeEffectError } from '../domain/effectErrorDescription'
 import { sha256Hex } from '@/platform/contracts/hash'
-import { operationFamilyKey, requestHash } from '../domain/executionEffect'
+import { operationFamilyKey, operationSlotKey, requestHash } from '../domain/executionEffect'
 import {
   decodeLineageSlotPath,
   encodeLineageSlotPath,
@@ -131,11 +131,15 @@ export function createLocalEffectAttemptObserver(input: {
         executionLineageId: lineage.executionLineageId,
         operationFamilyKey: familyKey,
       })
+      const slotKey =
+        lineage.nodeId === null
+          ? lineage.continuationSlotKey
+          : operationSlotKey(lineage.continuationSlotKey, slotPath)
       const next = await waitForEffectResourceTurn(() =>
         input.persistence.prepareAndAcquire({
           token: context.token,
           intentId: context.intentId,
-          operationKey: `${lineage.continuationSlotKey}:${input.kind}:${input.stableActionOrdinal}`,
+          operationKey: `${slotKey}:${input.kind}:${input.stableActionOrdinal}`,
           executionLineageId: lineage.executionLineageId,
           operationFamilyKey: familyKey,
           operationGeneration,

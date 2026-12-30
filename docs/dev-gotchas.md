@@ -11021,3 +11021,11 @@ macOS 上 `bun:sqlite` 用系统的 SQLite，这两个文件一直留着；Linux
 - **Bun 的连接默认一刻也不等**（`busy_timeout` 是 0）。产品里只读开库走 `openSqliteForRead`，它与主连接一样等 5 秒；自己写 `new Database(…)` 去开别人可能在用的库，要自己设 `PRAGMA busy_timeout`。在 daemon 主线程上等锁，整个 daemon 都停着：读 opencode 自己的库（`openReadonlySqliteDatabase`）因此只等 1 秒。
 - **读不到不等于坏了。** 先认错误码：`SQLITE_BUSY` 开头的是被人占着，只能说“没有看成”（`sqlite/databaseHeld.ts` 的 `databaseHeldError`）。启动前的检查曾把它当成损坏：健康的库，写了取证拷贝，还叫人去恢复备份（主 CI run 52720100487，经过在 `docs/audit-backlog.md`）。
 - 用例里要造出“正被别的进程占着”，用 `tests/helpers/heldDatabase.ts`。
+
+## 用例替命令改库，要照真命令把每一列都写到（2026-12-30，同步工作流之后任务整个失败）
+
+“同步工作流”换掉任务里的工作流内容，也抬高它的版本。引擎的用例只换内容，同步自己的用例又不真的跑第二遍，于是两边都绿；而在真程序上，同步过的任务一有包装器重新开始就整个失败，从 RFC-328 起一直如此。
+
+- 用例要造“做过某件事之后”的样子，先看真命令写了哪几列；能直接调真命令就调（`restartScene` 有 `changeWorkflow` 与 `sync`）。
+- 两把钥匙指同一件东西（这里是一次操作的键，和按它数代数的操作族），要由同一份资料得出。加一条用例，把它们要分开的各项排列一遍，看两边的个数一样不一样（`sync-then-runs-of-their-own.test.ts`）。运行的操作键只经 `operationSlotKey`。
+- 修“旧数据会卡住”的缺陷，拿旧程序留下的那一份试一次：先想的改法只改新写的行，已经失败的任务点“继续任务”仍会撞上；改在用到键的地方，新旧都好。

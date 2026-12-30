@@ -11,6 +11,7 @@ import {
 import {
   requestHash as executionEffectRequestHash,
   operationFamilyKey,
+  operationSlotKey,
 } from '../../../domain/executionEffect'
 
 /** HTTP retries and send/probe recovery only; code-host has no node-level retry or assembly. */
@@ -158,7 +159,8 @@ export async function runCodeHostCallNode(
     }
     const slotPathJson = encodeLineageSlotPath(slotPath)
     const slotPathDigest = sha256Hex(slotPathJson)
-    const operationKey = `${run?.continuationSlotKey ?? node.id}:code-host:${action}`
+    const slotKey = operationSlotKey(run?.continuationSlotKey ?? node.id, slotPath)
+    const operationKey = `${slotKey}:code-host:${action}`
     const familyKey = operationFamilyKey({
       executionLineageId,
       slotPath,

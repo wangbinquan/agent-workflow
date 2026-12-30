@@ -79,6 +79,22 @@ export function operationFamilyKey(input: {
   )
 }
 
+/**
+ * The slot in the key of a run's operation. An operation is stored once per key and generation, while its generations are
+ * counted per family, by the path of the run. The slot key names node, round and shard; the path names the revision of the
+ * workflow as well. A run that takes over from no other starts a family of its own after a sync, so its operations name the
+ * revision too. Those at the revision the task was started with, which the task's own part of the path has, never did.
+ */
+export function operationSlotKey(
+  continuationSlotKey: string,
+  runSlotPath: readonly LineageSlot[],
+): string {
+  const [task, run] = runSlotPath.slice(-2)
+  return run === undefined || run.workflowRevision === task?.workflowRevision
+    ? continuationSlotKey
+    : `${continuationSlotKey}@${run.workflowRevision}`
+}
+
 export function requestHash(value: unknown): string {
   return sha256Hex(canonicalJson(value))
 }

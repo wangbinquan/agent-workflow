@@ -1,7 +1,11 @@
 // RFC-349 — provider-neutral managed-process effect coordinator.
 
 import { sha256Hex } from '@/platform/contracts/hash'
-import { operationFamilyKey, type TaskExecutionAttemptState } from '../domain/executionEffect'
+import {
+  operationFamilyKey,
+  operationSlotKey,
+  type TaskExecutionAttemptState,
+} from '../domain/executionEffect'
 import {
   decodeLineageSlotPath,
   encodeLineageSlotPath,
@@ -89,7 +93,7 @@ export function createProcessEffectAttemptObserver<
         return input.persistence.prepareAndAcquire({
           token: context.token,
           intentId: context.intentId,
-          operationKey: `${lineage.continuationSlotKey}:process:${input.processKind}`,
+          operationKey: `${operationSlotKey(lineage.continuationSlotKey, slotPath)}:process:${input.processKind}`,
           executionLineageId: lineage.executionLineageId,
           operationFamilyKey: familyKey,
           operationGeneration,
