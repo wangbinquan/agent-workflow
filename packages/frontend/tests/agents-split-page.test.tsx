@@ -244,10 +244,18 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+/** The heading stands there a moment before the form has what the server has sent, and until then nothing is checked. */
+async function agentIsShown(name: string): Promise<void> {
+  await waitFor(() => {
+    screen.getByRole('heading', { level: 2, name })
+    expect((screen.getByRole('textbox', { name: /Name/ }) as HTMLInputElement).value).toBe(name)
+  })
+}
+
 describe('/agents split page', () => {
   test('RFC-198 page-header-primary-ratchet counts detail chrome and rail separately', async () => {
     renderAgents('/agents/alpha')
-    await waitFor(() => screen.getByRole('heading', { level: 2, name: 'alpha' }))
+    await agentIsShown('alpha')
 
     const detail = screen.getByTestId('split-detail')
     const save = screen.getByTestId('agent-save-button')
@@ -293,7 +301,7 @@ describe('/agents split page', () => {
     ).toBe('list')
     fireEvent.click(screen.getByTestId('split-card-alpha'))
     await waitFor(() => expect(router.state.location.pathname).toBe('/agents/alpha'))
-    await waitFor(() => screen.getByRole('heading', { level: 2, name: 'alpha' }))
+    await agentIsShown('alpha')
     const basicsTab = screen.getByRole('tab', { name: 'Basics' })
     const basicsPanel = screen.getByTestId('agent-panel-basics')
     expect(basicsTab.id).toBe('agents-detail-tab-basics')
@@ -311,7 +319,7 @@ describe('/agents split page', () => {
 
   test('existing-agent detail opens dependency technical information by default', async () => {
     renderAgents('/agents/alpha')
-    await waitFor(() => screen.getByRole('heading', { level: 2, name: 'alpha' }))
+    await agentIsShown('alpha')
 
     fireEvent.click(screen.getByRole('tab', { name: 'Capabilities & collaboration' }))
     const details = screen.getByText('Technical information').closest('details')
@@ -354,7 +362,7 @@ describe('/agents split page', () => {
 
   test('edit → dirty dot; Save stays in place, clears dot, refreshes subtitle', async () => {
     const router = renderAgents('/agents/alpha')
-    await waitFor(() => screen.getByRole('heading', { level: 2, name: 'alpha' }))
+    await agentIsShown('alpha')
     const desc = screen.getByRole('textbox', { name: /Description/ }) as HTMLInputElement
     fireEvent.change(desc, { target: { value: 'edited-desc' } })
     await waitFor(() => expect(screen.queryByTestId('split-card-dot-alpha')).not.toBeNull())
@@ -381,7 +389,7 @@ describe('/agents split page', () => {
     })
     installFetch({ saveGate })
     const router = renderAgents('/agents/alpha')
-    await waitFor(() => screen.getByRole('heading', { level: 2, name: 'alpha' }))
+    await agentIsShown('alpha')
     fireEvent.change(screen.getByRole('textbox', { name: /Description/ }), {
       target: { value: 'pending save' },
     })
@@ -412,7 +420,7 @@ describe('/agents split page', () => {
     })
     installFetch({ deleteGate })
     const router = renderAgents('/agents/alpha')
-    await waitFor(() => screen.getByRole('heading', { level: 2, name: 'alpha' }))
+    await agentIsShown('alpha')
 
     // RFC-222 (D5): delete opens a type-to-confirm dialog — type the name.
     fireEvent.click(screen.getByTestId('detail-more-actions'))
@@ -449,7 +457,7 @@ describe('/agents split page', () => {
       makeAgent('beta', 'second'),
     ]
     const router = renderAgents('/agents/alpha')
-    await waitFor(() => screen.getByRole('heading', { level: 2, name: 'alpha' }))
+    await agentIsShown('alpha')
 
     fireEvent.click(screen.getByTestId('agent-tab-advanced'))
     const permission = screen.getByTestId('agent-json-permission') as HTMLTextAreaElement
@@ -489,7 +497,7 @@ describe('/agents split page', () => {
   test('repairing invalid JSON submits the repaired object, never the last valid one', async () => {
     agents = [{ ...makeAgent('alpha'), permission: { edit: 'allow' } }]
     renderAgents('/agents/alpha')
-    await waitFor(() => screen.getByRole('heading', { level: 2, name: 'alpha' }))
+    await agentIsShown('alpha')
     fireEvent.click(screen.getByTestId('agent-tab-advanced'))
 
     const permission = screen.getByTestId('agent-json-permission') as HTMLTextAreaElement
@@ -509,7 +517,7 @@ describe('/agents split page', () => {
   test('valid JSON whitespace/key-order edits are semantically clean', async () => {
     agents = [{ ...makeAgent('alpha'), permission: { a: 1, b: 2 } }]
     renderAgents('/agents/alpha')
-    await waitFor(() => screen.getByRole('heading', { level: 2, name: 'alpha' }))
+    await agentIsShown('alpha')
     fireEvent.click(screen.getByTestId('agent-tab-advanced'))
 
     fireEvent.change(screen.getByTestId('agent-json-permission'), {
@@ -526,7 +534,7 @@ describe('/agents split page', () => {
     agents = [{ ...makeAgent('alpha', 'local-baseline'), permission: { edit: 'allow' } }]
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     renderAgents('/agents/alpha', qc)
-    await waitFor(() => screen.getByRole('heading', { level: 2, name: 'alpha' }))
+    await agentIsShown('alpha')
     fireEvent.click(screen.getByTestId('agent-tab-advanced'))
     const permission = screen.getByTestId('agent-json-permission') as HTMLTextAreaElement
     fireEvent.change(permission, { target: { value: '{"edit":' } })
@@ -602,7 +610,7 @@ describe('/agents split page', () => {
   test('duplicate output blocks Save with one live explanation and repairs in Ports', async () => {
     agents = [{ ...makeAgent('broken'), outputs: ['result', 'result'] }]
     renderAgents('/agents/broken')
-    await waitFor(() => screen.getByRole('heading', { level: 2, name: 'broken' }))
+    await agentIsShown('broken')
 
     const save = screen.getByTestId('agent-save-button') as HTMLButtonElement
     expect(save.disabled).toBe(true)
@@ -639,7 +647,7 @@ describe('/agents split page', () => {
       },
     ]
     renderAgents('/agents/invalid-kind')
-    await waitFor(() => screen.getByRole('heading', { level: 2, name: 'invalid-kind' }))
+    await agentIsShown('invalid-kind')
 
     expect(screen.getAllByRole('alert')).toHaveLength(1)
     fireEvent.click(screen.getByRole('button', { name: /^Fix in Ports:/ }))
@@ -667,7 +675,7 @@ describe('/agents split page', () => {
       },
     ]
     renderAgents('/agents/reserved-extra')
-    await waitFor(() => screen.getByRole('heading', { level: 2, name: 'reserved-extra' }))
+    await agentIsShown('reserved-extra')
 
     expect((screen.getByTestId('agent-save-button') as HTMLButtonElement).disabled).toBe(true)
     const alert = screen.getByRole('alert', { name: /Port configuration needs attention/ })
@@ -688,7 +696,7 @@ describe('/agents split page', () => {
       },
     ]
     renderAgents('/agents/role-collision')
-    await waitFor(() => screen.getByRole('heading', { level: 2, name: 'role-collision' }))
+    await agentIsShown('role-collision')
 
     const save = screen.getByTestId('agent-save-button') as HTMLButtonElement
     expect(save.disabled).toBe(false)
@@ -719,7 +727,7 @@ describe('/agents split page', () => {
       },
     ]
     renderAgents('/agents/legacy-ports')
-    await waitFor(() => screen.getByRole('heading', { level: 2, name: 'legacy-ports' }))
+    await agentIsShown('legacy-ports')
 
     expect((screen.getByTestId('agent-save-button') as HTMLButtonElement).disabled).toBe(false)
     expect(screen.queryByRole('alert', { name: /Port configuration needs attention/ })).toBeNull()
@@ -729,11 +737,11 @@ describe('/agents split page', () => {
 
   test('switching agents via a card click remounts the detail (T-D11)', async () => {
     const router = renderAgents('/agents/alpha')
-    await waitFor(() => screen.getByRole('heading', { level: 2, name: 'alpha' }))
+    await agentIsShown('alpha')
     // clean draft → no guard; clicking beta shows beta, not alpha's stale draft
     fireEvent.click(screen.getByTestId('split-card-beta'))
     await waitFor(() => expect(router.state.location.pathname).toBe('/agents/beta'))
-    await waitFor(() => screen.getByRole('heading', { level: 2, name: 'beta' }))
+    await agentIsShown('beta')
     expect((screen.getByRole('textbox', { name: /Name/ }) as HTMLInputElement).value).toBe('beta')
   })
 
@@ -948,7 +956,7 @@ describe('/agents split page', () => {
 
   test('deleting an agent navigates to the empty pane and removes its card', async () => {
     const router = renderAgents('/agents/alpha')
-    await waitFor(() => screen.getByRole('heading', { level: 2, name: 'alpha' }))
+    await agentIsShown('alpha')
     // RFC-222 (D5): delete opens a type-to-confirm dialog — type the name.
     fireEvent.click(screen.getByTestId('detail-more-actions'))
     fireEvent.click(await screen.findByTestId('detail-delete-button'))
@@ -964,7 +972,7 @@ describe('/agents split page', () => {
     vi.restoreAllMocks()
     installFetch({ failList: true })
     const router = renderAgents('/agents/alpha')
-    await waitFor(() => screen.getByRole('heading', { level: 2, name: 'alpha' }))
+    await agentIsShown('alpha')
     const desc = screen.getByRole('textbox', { name: /Description/ }) as HTMLInputElement
     fireEvent.change(desc, { target: { value: 'edited-with-no-list' } })
     await waitFor(() => expect(screen.queryByTestId('split-card-dot-alpha')).toBeNull()) // no card exists
