@@ -170,7 +170,7 @@ const AS_IF_NEVER_KILLED = {
 }
 
 describeEachProvider('RFC-751 the service is killed', (provider) => {
-  const scene = wrapperScenes(provider, { leased: true })
+  const scene = wrapperScenes(provider)
   /** A task whose question has been given to the coder, answered and sent; nobody has gone on with it yet. */
   const sent = async (plan: Plan, script: Parameters<typeof scene>[1]) => {
     const f = await scene(plan, script)

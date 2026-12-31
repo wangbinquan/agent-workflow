@@ -46,8 +46,7 @@ const IN_A_WRAPPER: Plan = {
 }
 
 describeEachProvider('RFC-751 retry around a finished wrapper', (provider) => {
-  // One case syncs the workflow. The service goes on with the task by itself then, with a lease.
-  const scene = wrapperScenes(provider, { leased: true })
+  const scene = wrapperScenes(provider)
 
   describe('a node in it', () => {
     test(

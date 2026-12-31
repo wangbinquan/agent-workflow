@@ -37,8 +37,7 @@ const CRASH: Step = { crash: true }
 
 describeEachProvider('a merge that broke off', (provider) => {
   describe('in a task', () => {
-    // As the service drives a task: only then does it ask who has allowed what.
-    const scene = wrapperScenes(provider, { leased: true })
+    const scene = wrapperScenes(provider)
     /** The merge of the coder, whose turn is the `turn`th, breaks off; afterwards the folder is free again. */
     const breaksOff = async (f: Scene, turn: number) => {
       const release = await f.duringTurn(turn, () => f.jam(f.worktree))

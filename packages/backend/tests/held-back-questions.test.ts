@@ -43,8 +43,7 @@ const OWN_AGAIN = 'Name the owner.'
 const NOBODY_ELSE = 'Name the reader.'
 
 describeEachProvider('questions that were held back', (provider) => {
-  // As the service drives a task: only then does a merge that was refused leave the task's folder blocked.
-  const scene = wrapperScenes(provider, { leased: true })
+  const scene = wrapperScenes(provider)
 
   describe('the agent runs behind another one that hears its question first', () => {
     /** coder → asker. Both may ask. */

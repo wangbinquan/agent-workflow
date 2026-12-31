@@ -331,7 +331,7 @@ describeEachProvider('RFC-751 an open wrapper stands aside', (provider) => {
 describeEachProvider(
   'RFC-751 a node in the open wrapper is at work when something is sent to a node in front',
   (provider) => {
-    const scene = wrapperScenes(provider, { leased: true })
+    const scene = wrapperScenes(provider)
     /** git{coder} → git{asker and slow → judge}: the asker has asked while the slow one is still at work. */
     const whileSlowIsAtWork = async (
       act: (f: Scene) => Promise<void>,

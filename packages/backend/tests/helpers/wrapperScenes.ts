@@ -460,11 +460,8 @@ export const tellsTheCaller = (provider: ProviderHarness): (() => void) =>
 
 export type Scene = Awaited<ReturnType<ReturnType<typeof wrapperScenes>>>
 /** Call inside a `describe`. A scene starts a task and drives it until it first stops. */
-export function wrapperScenes(
-  provider: ProviderHarness,
-  options: Parameters<typeof taskTurns>[1] = {},
-) {
-  const start = taskTurns(provider, options)
+export function wrapperScenes(provider: ProviderHarness) {
+  const start = taskTurns(provider)
   return async function scene(
     plan: Plan,
     script: Script,

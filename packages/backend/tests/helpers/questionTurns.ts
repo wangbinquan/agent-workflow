@@ -351,17 +351,15 @@ export const WRITER_THEN_ASKER = (
 export type TaskWithTurns = Awaited<ReturnType<ReturnType<typeof taskTurns>>>
 
 /**
- * Call inside a `describe`: it holds the folder and the runtime of one case. `leased`: SQLite drives the task with an
- * execution lease as well, as the daemon does. A drive then stops when a person's act asks for a new one.
+ * Call inside a `describe`: it holds the folder and the runtime of one case. The task is driven with an execution lease, as
+ * the daemon drives it: two agents may ask at the same moment, and a drive stops when a person's act asks for a new one.
  */
-export function taskTurns(provider: ProviderHarness, options: { readonly leased?: boolean } = {}) {
-  const leased = () =>
-    options.leased === true || provider.applicationBinding.provider === 'postgresql'
+export function taskTurns(provider: ProviderHarness) {
   let root = ''
   let topology: ProviderTaskExecutionTestTopology | undefined
   beforeEach(async () => {
     root = mkdtempSync(join(tmpdir(), 'aw-question-turns-'))
-    topology = await createProviderTaskExecutionTestTopology(provider, root, options)
+    topology = await createProviderTaskExecutionTestTopology(provider, root, { leased: true })
   }, SETUP_LIMIT)
   afterEach(async () => {
     try {
@@ -436,7 +434,7 @@ export function taskTurns(provider: ProviderHarness, options: { readonly leased?
       status: 'pending',
       inputs: JSON.stringify({ req: 'x' }),
       startedAt: Date.now(),
-      ...(leased() ? lineage(taskId) : {}),
+      ...lineage(taskId),
       ...(mounts === undefined
         ? {}
         : {
@@ -474,19 +472,9 @@ export function taskTurns(provider: ProviderHarness, options: { readonly leased?
     const goOn = async (isResumed = false) => {
       const ended =
         isResumed || ['failed', 'canceled', 'interrupted'].includes((await taskNow()).status)
-      if (!leased()) {
-        // The stand-in drives a SQLite task itself, so nobody takes the request that a person's act left.
-        const { taskExecutionIntents } = tablesOf(db)
-        await db
-          .update(taskExecutionIntents)
-          .set({ state: 'completed', completedAt: Date.now() })
-          .where(
-            and(eq(taskExecutionIntents.taskId, taskId), eq(taskExecutionIntents.state, 'pending')),
-          )
-      }
       await reenterScheduler(db, taskId)
       // Only a person may have repeated what nobody knows the outcome of, like a merge that broke off.
-      if (leased() && ended && (await pendingRequest(db, taskId)) === undefined)
+      if (ended && (await pendingRequest(db, taskId)) === undefined)
         await submitContinuation(db, {
           taskId,
           intentId: newId(),

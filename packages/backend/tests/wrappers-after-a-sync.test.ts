@@ -60,8 +60,7 @@ const judged = (is: string): Plan => ({
 })
 
 describeEachProvider('RFC-751 wrappers after their workflow was synced', (provider) => {
-  // The service goes on with the task by itself after a sync, with a lease.
-  const scene = wrapperScenes(provider, { leased: true })
+  const scene = wrapperScenes(provider)
 
   describe('one that had finished goes on, when only the title of a node was changed', () => {
     test.each([
