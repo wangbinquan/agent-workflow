@@ -114,16 +114,14 @@
           [42, "id"],
           [43, "factory.createHumanGateNodeRunStateParticipantInTx"],
           [43, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
-          [47, "factory.createHumanGateTaskTransitionParticipantInTx"],
-          [47, "participant.createHumanGateTaskTransitionParticipantInTx.transition"],
-          [56, "participant.createHumanGatePersistenceParticipantInTx.appendTextEvent"],
-          [58, "sink.collaboration"],
-          [58, "lock.exit"]
+          [47, "participant.createHumanGatePersistenceParticipantInTx.appendTextEvent"],
+          [49, "sink.collaboration"],
+          [49, "lock.exit"]
         ],
-        "stepDetails": "ae2d0b4223d95cc3370cc6f8",
-        "statementCount": 58,
-        "statements": "71ab3665fb2870e7abb10252",
-        "rows": "8f987815ed345cc06ccce897",
+        "stepDetails": "084e666c959f1dd296bec68b",
+        "statementCount": 49,
+        "statements": "8791b8137641527ddeb79c7f",
+        "rows": "db65cc267bdd68fda4c78f22",
         "logs": []
       }
     ],
@@ -1273,16 +1271,14 @@
           [54, "id"],
           [55, "factory.createHumanGateNodeRunStateParticipantInTx"],
           [55, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
-          [59, "factory.createHumanGateTaskTransitionParticipantInTx"],
-          [59, "participant.createHumanGateTaskTransitionParticipantInTx.transition"],
-          [68, "participant.createHumanGatePersistenceParticipantInTx.appendTextEvent"],
-          [70, "sink.collaboration"],
-          [70, "lock.exit"]
+          [59, "participant.createHumanGatePersistenceParticipantInTx.appendTextEvent"],
+          [61, "sink.collaboration"],
+          [61, "lock.exit"]
         ],
-        "stepDetails": "848563eda08f61a5988882e1",
-        "statementCount": 70,
-        "statements": "72677198e423baac6df6cfd3",
-        "rows": "8f987815ed345cc06ccce897",
+        "stepDetails": "4cfee715cab286412c79eb47",
+        "statementCount": 61,
+        "statements": "7f3e446783ebc9519c3915f5",
+        "rows": "db65cc267bdd68fda4c78f22",
         "logs": [
           "32 WARN  [db-tx] sqlite transaction retried after writer contention sqliteCode=SQLITE_BUSY failedAttempt=1 nextAttempt=2 maxAttempts=3 delayMs=100"
         ]
@@ -2603,16 +2599,14 @@
           [53, "id"],
           [55, "factory.createHumanGateNodeRunStateParticipantInTx"],
           [55, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
-          [61, "factory.createHumanGateTaskTransitionParticipantInTx"],
-          [61, "participant.createHumanGateTaskTransitionParticipantInTx.transition"],
-          [75, "participant.createHumanGatePersistenceParticipantInTx.appendTextEvent"],
-          [78, "sink.collaboration"],
-          [78, "lock.exit"]
+          [61, "participant.createHumanGatePersistenceParticipantInTx.appendTextEvent"],
+          [64, "sink.collaboration"],
+          [64, "lock.exit"]
         ],
-        "stepDetails": "a0053a9791dbd993c19af423",
-        "statementCount": 78,
-        "statements": "4e3bed040efac1863c0dc396",
-        "rows": "04387d33ffdc03d398f50f6d",
+        "stepDetails": "1a22e172a95c15825ed9bf3f",
+        "statementCount": 64,
+        "statements": "ec6300c861a441d17d26e7fe",
+        "rows": "e6e99d372d932ad4b1df79bb",
         "logs": []
       }
     ],
@@ -3343,16 +3337,14 @@
           [53, "id"],
           [55, "factory.createHumanGateNodeRunStateParticipantInTx"],
           [55, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
-          [61, "factory.createHumanGateTaskTransitionParticipantInTx"],
-          [61, "participant.createHumanGateTaskTransitionParticipantInTx.transition"],
-          [75, "participant.createHumanGatePersistenceParticipantInTx.appendTextEvent"],
-          [78, "sink.collaboration"],
-          [78, "lock.exit"]
+          [61, "participant.createHumanGatePersistenceParticipantInTx.appendTextEvent"],
+          [64, "sink.collaboration"],
+          [64, "lock.exit"]
         ],
-        "stepDetails": "a0053a9791dbd993c19af423",
-        "statementCount": 78,
-        "statements": "4e3bed040efac1863c0dc396",
-        "rows": "04387d33ffdc03d398f50f6d",
+        "stepDetails": "1a22e172a95c15825ed9bf3f",
+        "statementCount": 64,
+        "statements": "ec6300c861a441d17d26e7fe",
+        "rows": "e6e99d372d932ad4b1df79bb",
         "logs": []
       }
     ],

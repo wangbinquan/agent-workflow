@@ -18,7 +18,6 @@ import type {
   HumanGateNodeRunStateParticipantInTx,
   TaskDecisionParticipantInTx,
   HumanGateNodeRunMintParticipantInTx,
-  HumanGateTaskTransitionParticipantInTx,
   HumanGateNodeRunMintOperations,
   WorkgroupAssignmentRequeueParticipantInTx,
 } from '@/modules/task-execution/public/participants'
@@ -70,9 +69,6 @@ export interface TaskExecutionParticipantBindings {
   readonly createHumanGateNodeRunMintParticipantInTx: (
     tx: PersistenceTx,
   ) => HumanGateNodeRunMintParticipantInTx
-  readonly createHumanGateTaskTransitionParticipantInTx: (
-    tx: PersistenceTx,
-  ) => HumanGateTaskTransitionParticipantInTx
   readonly createHumanGateNodeRunMintOperations: (
     db: PersistenceDb,
   ) => HumanGateNodeRunMintOperations

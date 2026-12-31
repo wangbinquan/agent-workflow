@@ -24,7 +24,6 @@ const taskExecutionParticipants: TaskExecutionParticipantBindings = {
   createHumanGateNodeRunStateParticipantInTx: unusedParticipant,
   createTaskDecisionParticipantInTx: unusedParticipant,
   createHumanGateNodeRunMintParticipantInTx: unusedParticipant,
-  createHumanGateTaskTransitionParticipantInTx: unusedParticipant,
   createHumanGateNodeRunMintOperations: unusedParticipant,
   createWorkgroupAssignmentRequeueParticipantInTx: unusedParticipant,
   createNodeRunWorkspaceRollback: unusedParticipant,

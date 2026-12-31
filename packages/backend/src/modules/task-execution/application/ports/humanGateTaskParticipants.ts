@@ -2,7 +2,6 @@ import type {
   NodeRunStatus,
   NodeRunTransitionEvent,
   RerunCause,
-  TaskStatus,
   WorkgroupAssignmentStatus,
 } from '@agent-workflow/shared'
 import type { NodeRunMintGeneration } from '../nodeRunMintIdentity'
@@ -16,7 +15,6 @@ import type {
   TaskNodeChangeV1,
   TaskNodeStatusesTransitionedPayloadV1,
 } from '../../domain/taskLifecycleCommittedEvent'
-import type { TaskExecutionPostCommitEventRef } from '../../domain/postCommitEventRef'
 
 /** Closed request for the review and clarify mint sites; no persistence or broad write DTO. */
 export interface HumanGateNodeRunMintRequest {
@@ -84,22 +82,6 @@ export interface HumanGateTaskNodeStatusesRequest {
   readonly nodeChanges: readonly TaskNodeChangeV1[]
   readonly occurredAt: number
   readonly identity: HumanGateTaskEventIdentity & { readonly operationRef: string }
-}
-
-export interface HumanGateTaskTransitionRequest {
-  readonly taskId: string
-  readonly expectedTaskRevision: number
-  readonly transition: 'park-review' | 'park-human' | 'release-review' | 'release-human'
-  readonly now: number
-  readonly nodeChanges?: readonly TaskNodeChangeV1[]
-  readonly committedEventIdentity?: HumanGateTaskEventIdentity
-}
-
-export interface HumanGateTaskTransitionResult {
-  readonly from: TaskStatus
-  readonly to: TaskStatus
-  readonly taskRevision: number
-  readonly eventRefs: readonly TaskExecutionPostCommitEventRef[]
 }
 
 /**

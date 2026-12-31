@@ -5,7 +5,6 @@ import type {
   HumanGateNodeRunMintOperations,
   HumanGateNodeRunMintParticipantInTx,
   HumanGateNodeRunStateParticipantInTx,
-  HumanGateTaskTransitionParticipantInTx,
   TaskDecisionParticipantInTx,
   TaskNodeStatusEventsParticipantInTx,
   WorkgroupAssignmentRequeueParticipantInTx,
@@ -15,7 +14,6 @@ import type {
   HumanGateNodeRunSetRequest,
   HumanGateNodeRunTransitionRequest,
   HumanGateTaskNodeStatusesRequest,
-  HumanGateTaskTransitionRequest,
   WorkgroupAssignmentRequeueRequest,
 } from '../application/ports/humanGateTaskParticipants'
 import type { AcceptHumanGateDecisionInput } from '../application/acceptHumanGateDecision'
@@ -26,7 +24,6 @@ import {
   createNodeRunMintParticipantInTx,
   type NodeRunMintParticipantInTx,
 } from './nodeRunMintParticipant'
-import { transitionHumanGateTask } from './humanGateTaskTransition'
 import { DrizzleNodeRunLifecyclePersistence } from './nodeRunLifecyclePersistence'
 
 // Private capability bindings, never a shared transaction or a cached participant instance.
@@ -74,17 +71,6 @@ export function createHumanGateNodeRunMintParticipantInTx(
     mint: (input: HumanGateNodeRunMintRequest) => mintParticipants.get(participant)!.mint(input),
   }) as HumanGateNodeRunMintParticipantInTx
   mintParticipants.set(participant, mint)
-  return participant
-}
-
-export function createHumanGateTaskTransitionParticipantInTx(
-  tx: PersistenceTx,
-): HumanGateTaskTransitionParticipantInTx {
-  const participant = Object.freeze({
-    transition: (input: HumanGateTaskTransitionRequest) =>
-      transitionHumanGateTask(transactions.get(participant)!, input),
-  }) as HumanGateTaskTransitionParticipantInTx
-  transactions.set(participant, tx)
   return participant
 }
 

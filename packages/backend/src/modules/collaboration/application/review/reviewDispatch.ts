@@ -592,14 +592,6 @@ async function dispatchReviewNodeUnlocked(
             },
           },
         })
-        if (refreshAwaitingReview && taskRow.status === 'awaiting_review') {
-          await session.taskTransition().transition({
-            taskId,
-            expectedTaskRevision: taskRow.lifecycleEventRevision,
-            transition: 'release-review',
-            now: decidedAt,
-          })
-        }
         await taskHumanGate.appendTextEvent({
           nodeRunId: reviewNodeRunId,
           ts: decidedAt,

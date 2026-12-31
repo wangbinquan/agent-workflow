@@ -591,13 +591,6 @@
     },
     {
       "file": "packages/backend/src/modules/task-execution/infrastructure/humanGateTaskParticipants.ts",
-      "symbol": "createHumanGateTaskTransitionParticipantInTx",
-      "kind": "exported-state-mutator",
-      "category": "identity-keyed",
-      "reason": "Writes transactions above (identity-keyed)."
-    },
-    {
-      "file": "packages/backend/src/modules/task-execution/infrastructure/humanGateTaskParticipants.ts",
       "symbol": "createTaskDecisionParticipantInTx",
       "kind": "exported-state-mutator",
       "category": "identity-keyed",

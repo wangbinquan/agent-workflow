@@ -182,7 +182,7 @@ gate intent，且每个 task 最多一个 claimed current + 一个 pending succe
   `doc_versions`、旧轮次 supersede/comment cleanup、source provenance、operation revision、task park 与 committed event；
 - gate identity 固定到 review node run，source digest 变化创建同 gate 的下一 operation revision；每轮 body path 含 operation
   identity，v1 不会被 v2 覆盖。commit→rename 窗口继续由 digest-checked staged reader/recovery 收敛；WS 只在 commit 后发布；
-- RFC-202 空列表仍不创建 visible gate；已停驻轮次刷新为空时，旧轮次退役、review auto-approve 与 task release 同事务；
+- RFC-202 空列表仍不创建 visible gate；已停驻轮次刷新为空时，旧轮次退役、review auto-approve 与 task release 同事务；（2026-12-30 更正：不再同时把任务放回 pending。任务在这一刻处于等评审，说明同一趟执行里别的门刚打开；放回 pending 之后没有人再叫它，开着的那份文档也决定不了。任务等什么，由这一趟执行结束时算出来，见`an-open-review-turns-out-empty.test.ts`）
   已泄漏的历史 pending/missing-doc 修复路径保留为 legacy compatibility，不再承载新开门或 source refresh；
 - 真实 SQLite trigger 覆盖第 2 个文档失败、task park 失败与 refresh projection 失败，均证明零 partial visible state、旧轮次
   不受损且相同 prepared operation 可重试。28 个 `dispatchReviewNode` 相关文件合跑 `190 pass / 0 fail / 955 expect`；

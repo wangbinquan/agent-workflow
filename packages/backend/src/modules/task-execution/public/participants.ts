@@ -4,8 +4,6 @@ import type {
   HumanGateNodeRunSetRequest,
   HumanGateNodeRunTransitionRequest,
   HumanGateTaskNodeStatusesRequest,
-  HumanGateTaskTransitionRequest,
-  HumanGateTaskTransitionResult,
   WorkgroupAssignmentRequeueRequest,
 } from '../application/ports/humanGateTaskParticipants'
 import type { TaskExecutionPostCommitEventRef } from '../domain/postCommitEventRef'
@@ -71,7 +69,6 @@ declare const taskNodeStatusEventsParticipantBrand: unique symbol
 declare const humanGateNodeRunStateParticipantBrand: unique symbol
 declare const taskDecisionParticipantBrand: unique symbol
 declare const humanGateNodeRunMintParticipantBrand: unique symbol
-declare const humanGateTaskTransitionParticipantBrand: unique symbol
 declare const workgroupAssignmentRequeueParticipantBrand: unique symbol
 
 export interface TaskNodeStatusEventsParticipantInTx {
@@ -100,11 +97,6 @@ export interface TaskDecisionParticipantInTx {
 export interface HumanGateNodeRunMintParticipantInTx {
   readonly [humanGateNodeRunMintParticipantBrand]: true
   mint(input: HumanGateNodeRunMintRequest): Promise<string>
-}
-
-export interface HumanGateTaskTransitionParticipantInTx {
-  readonly [humanGateTaskTransitionParticipantBrand]: true
-  transition(input: HumanGateTaskTransitionRequest): Promise<HumanGateTaskTransitionResult>
 }
 
 /**

@@ -16,7 +16,6 @@ import type {
   HumanGateNodeRunMintParticipantInTx,
   HumanGateNodeRunStateParticipantInTx,
   HumanGatePersistenceParticipantInTx,
-  HumanGateTaskTransitionParticipantInTx,
 } from '@/modules/task-execution/public/participants'
 import type { TaskExecutionContextRef } from '@/modules/task-execution/public/commands'
 import type { PortArtifactReader } from '@/modules/task-execution/public/queries'
@@ -151,8 +150,6 @@ export interface ReviewDispatchSession {
   nodeRunState(): Pick<HumanGateNodeRunStateParticipantInTx, 'transitionNodeRunStatus'>
   /** task-execution's human-gate node-run mint participant on this transaction. */
   nodeRunMint(): Pick<HumanGateNodeRunMintParticipantInTx, 'mint'>
-  /** task-execution's human-gate task transition participant on this transaction. */
-  taskTransition(): Pick<HumanGateTaskTransitionParticipantInTx, 'transition'>
   /** One node run (task-execution's node-run read on this transaction). */
   run(nodeRunId: string): ReturnType<TaskNodeRunReads['read']>
   /** The run's pending document ids on the source port (no `ORDER BY`). */

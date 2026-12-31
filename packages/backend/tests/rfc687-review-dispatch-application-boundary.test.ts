@@ -114,7 +114,6 @@ const SESSION_MEMBERS = [
   'humanGate',
   'nodeRunState',
   'nodeRunMint',
-  'taskTransition',
   'run',
   'pendingDocumentIds',
   'documentComments',
@@ -529,7 +528,6 @@ function sessionFindings(text: string): string[] {
     ['humanGate', 'createHumanGatePersistenceParticipantInTx'],
     ['nodeRunState', 'createHumanGateNodeRunStateParticipantInTx'],
     ['nodeRunMint', 'createHumanGateNodeRunMintParticipantInTx'],
-    ['taskTransition', 'createHumanGateTaskTransitionParticipantInTx'],
   ] as const)
     if (handsBack(members, getter) !== `participants.${factory}(tx)`)
       findings.push(`${getter}: not the participant built on the transaction`)

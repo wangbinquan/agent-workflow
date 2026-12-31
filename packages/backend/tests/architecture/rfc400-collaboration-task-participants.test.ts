@@ -24,7 +24,6 @@ const OWNER_FACTORIES = new Map<string, ReadonlySet<string>>([
       'createHumanGateNodeRunStateParticipantInTx',
       'createTaskDecisionParticipantInTx',
       'createHumanGateNodeRunMintParticipantInTx',
-      'createHumanGateTaskTransitionParticipantInTx',
       'createHumanGateNodeRunMintOperations',
       // RFC-677: the workgroup assignment requeue collaboration's autonomous clarify dismissal binds.
       'createWorkgroupAssignmentRequeueParticipantInTx',

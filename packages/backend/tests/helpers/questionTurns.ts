@@ -526,9 +526,16 @@ export function taskTurns(provider: ProviderHarness) {
       restart: async () => {
         await reapOrphanRuns(taskRecoveryOperations(db))
       },
-      /** The task goes on, and a person acts while its n-th turn is at work: the step of that turn waits for `ACTED`. */
-      duringTurn: async <T>(n: number, act: () => Promise<T>): Promise<T> => {
-        const driven = goOn()
+      /**
+       * The task goes on, or `begin` has it do so, and a person acts while its n-th turn is at work: the step of that turn
+       * waits for `ACTED`.
+       */
+      duringTurn: async <T>(
+        n: number,
+        act: () => Promise<T>,
+        begin: () => Promise<unknown> = goOn,
+      ): Promise<T> => {
+        const driven = begin()
         while (turns().length < n) await Bun.sleep(20)
         const result = await act()
         writeFileSync(join(paths.state, ACTED), '')

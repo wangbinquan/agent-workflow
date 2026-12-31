@@ -26,6 +26,9 @@
 //
 // 2026-12-30 re-recorded (D11, D12, D17, D31): who asks for what a run has read, among a few other facts of it, gets it without the whole
 // row. Checked the same way: the run of the review is read with one statement instead of two or three, nothing else moved.
+//
+// 2026-12-30 re-recorded (D09, D27): an open round that turns out empty no longer moves the task to `pending`
+// (`an-open-review-turns-out-empty.test.ts`). Checked the same way: that transition and its event are all that is gone.
 import { afterAll, describe, expect, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

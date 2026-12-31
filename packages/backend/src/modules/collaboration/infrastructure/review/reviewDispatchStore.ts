@@ -224,9 +224,6 @@ export function createReviewDispatchSession(
     nodeRunMint() {
       return participants.createHumanGateNodeRunMintParticipantInTx(tx)
     },
-    taskTransition() {
-      return participants.createHumanGateTaskTransitionParticipantInTx(tx)
-    },
     run(nodeRunId) {
       return participants.createNodeRunQueries(tx).read(nodeRunId)
     },

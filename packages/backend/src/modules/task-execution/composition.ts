@@ -174,7 +174,6 @@ export {
   createHumanGateNodeRunStateParticipantInTx,
   createTaskDecisionParticipantInTx,
   createHumanGateNodeRunMintParticipantInTx,
-  createHumanGateTaskTransitionParticipantInTx,
   createHumanGateNodeRunMintOperations,
   // RFC-677: collaboration's autonomous clarify dismissal requeues the parked assignments through it (bootstrap binds it).
   createWorkgroupAssignmentRequeueParticipantInTx,

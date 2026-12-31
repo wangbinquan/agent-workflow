@@ -249,7 +249,7 @@ describeEachProvider('RFC-202 T1 — empty-list review auto-approve', (harness) 
     expect(outs.get('accepted')).toEqual({ content: '', kind: 'list<markdown>' })
   })
 
-  test('a stale visible review refreshed to an empty list retires the old round and releases the task atomically', async () => {
+  test('a stale visible review refreshed to an empty list retires the old round, and leaves the state of the task to the end of the drive', async () => {
     const { taskId, task, definition, reviewNode } = await seed('list<path<md>>')
     const { docVersions } = tablesOf(db)
     await nodeRunFixture(db, {
@@ -321,7 +321,8 @@ describeEachProvider('RFC-202 T1 — empty-list review auto-approve', (harness) 
     expect(await db.select().from(docVersions).where(eq(docVersions.decision, 'pending'))).toEqual(
       [],
     )
-    expect((await readTaskFixtures(db, { id: taskId }))[0]!.status).toBe('pending')
+    // It is the drive that has found this out: `pending` is for a person's decision, which has the task driven again.
+    expect((await readTaskFixtures(db, { id: taskId }))[0]!.status).toBe('awaiting_review')
   })
 
   test('wedged legacy row heals: existing awaiting_review round with zero doc_versions auto-approves on re-dispatch', async () => {

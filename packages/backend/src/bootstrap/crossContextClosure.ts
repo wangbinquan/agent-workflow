@@ -8,7 +8,6 @@ import {
   createHumanGateNodeRunStateParticipantInTx,
   createTaskDecisionParticipantInTx,
   createHumanGateNodeRunMintParticipantInTx,
-  createHumanGateTaskTransitionParticipantInTx,
   createHumanGateNodeRunMintOperations,
   createWorkgroupAssignmentRequeueParticipantInTx,
   createNodeRunWorkspaceRollback,
@@ -110,7 +109,6 @@ export function composeTaskExecutionParticipantBindings(
     createHumanGateNodeRunStateParticipantInTx,
     createTaskDecisionParticipantInTx,
     createHumanGateNodeRunMintParticipantInTx,
-    createHumanGateTaskTransitionParticipantInTx,
     createHumanGateNodeRunMintOperations,
     // RFC-677: collaboration's autonomous clarify dismissal requeues the parked workgroup assignments through it.
     createWorkgroupAssignmentRequeueParticipantInTx,
