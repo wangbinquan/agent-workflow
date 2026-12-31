@@ -498,6 +498,49 @@ describeEachProvider('RFC-359 rfc133-dispatch-queued-deadlock database behavior'
         expect(runs.filter((run) => run.nodeId === DOWN)).toHaveLength(rerun === null ? 1 : 2)
       },
     )
+
+    test('the node behind is at work on one class, and waits for another one too: only its part is held back', async () => {
+      const db = harness.db
+      const taskId = `t_${ulid()}`
+      await seedTask(db, taskId)
+      const producerRunId = await seedRun(db, taskId, ASKER, { hasOutput: true })
+      const reads = [{ producerNodeId: ASKER, producerRunId }]
+      await seedRun(db, taskId, DOWN, { hasOutput: true, reads })
+      const rerunCause = 'cross-clarify-questioner-rerun'
+      const atWork = await seedRun(db, taskId, DOWN, { status: 'running', reads, rerunCause })
+      const origin = await seedRun(db, taskId, CC, { status: 'done' })
+      const forDown = { originNodeRunId: origin, defaultTargetNodeId: DOWN }
+      const dispatchedAt = Date.now() - 1000
+      await insertEntry(db, taskId, {
+        ...forDown,
+        questionId: 'is-being-answered',
+        roleKind: 'questioner',
+        dispatchedAt,
+        triggerRunId: atWork,
+      })
+      await insertEntry(db, taskId, {
+        ...forDown,
+        questionId: 'of-another-class',
+        roleKind: 'designer',
+        dispatchedAt,
+      })
+      const behind = await insertEntry(db, taskId, {
+        ...forDown,
+        questionId: 'for-the-node-behind',
+        roleKind: 'questioner',
+        stagedAt: Date.now(),
+      })
+      const before = await insertEntry(db, taskId, {
+        originNodeRunId: await seedRun(db, taskId, CL, { status: 'done' }),
+        questionId: 'for-the-first-node',
+        roleKind: 'self',
+        defaultTargetNodeId: ASKER,
+        stagedAt: Date.now(),
+      })
+      expect(
+        await dispatchTaskQuestions(db, taskExecutionParticipants, taskId, [before, behind], actor),
+      ).toMatchObject({ reruns: [{ targetNodeId: ASKER }], deferred: [{ entryId: behind }] })
+    })
   })
 
   describe('RFC-133 quick-channel mint guards — same-cause queued entry no longer wedges the submit', () => {

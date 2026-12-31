@@ -6,15 +6,16 @@ import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBin
 // `DatabaseSession` 上（`taskQuestionDispatch.ts`），`createTaskDagCollaborationOperations`
 // 两个 provider 共用。场景移植自 `rfc140-one-click-dispatch-all.test.ts`（SQLite 黄金锁，仍保留）。
 
-import { patchNodeRunFixture, patchTaskFixture } from './helpers/model'
+import { patchClarifyRoundFixture, patchNodeRunFixture, patchTaskFixture } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { eq, inArray } from 'drizzle-orm'
 
 import { createTaskDagCollaborationOperations } from '@/modules/collaboration/infrastructure/taskDagCollaborationOperations'
 import { dispatchTaskQuestions } from './helpers/questionUseCases'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
+  ASKER,
   DESIGNER,
   DISPATCH_ACTOR as actor,
   entryById,
@@ -111,6 +112,128 @@ describeEachProvider('RFC-359 T1 —— 延迟提问自动派发（P0-7）', (ha
     })
     await ops.autoDispatchDeferredQuestions(taskId, new Set([OTHER]))
     expect((await entryById(db, id))!.dispatchedBy).toBe('__system__')
+  })
+
+  // designer → asker，other 在旁边。没有人在干活，可某个节点的上一次运行还没有了结（2026-12-30，RFC-751 的门）：
+  // - 它的改动还没进任务目录：服务停在合并之前，或者合并正等人处理。再起一次运行会顶掉那一次，它的改动就没了。
+  // - 它自己又提了一个问题。那次驱动里新起的运行要等到有了回答才开始，而它占着位置，回答就发不出去。
+  describe('上一次运行还没有了结', () => {
+    /** 三个节点各有一条扣下的问题；返回按节点取“发出去没有”的函数。 */
+    const seedHeldBack = async (db: typeof harness.db, taskId: string) => {
+      const { taskQuestions } = tablesOf(db)
+      const ids: string[] = []
+      for (const nodeId of [DESIGNER, ASKER, OTHER]) {
+        const id = await insertEntry(db, taskId, {
+          originNodeRunId: `manual-${taskId}-${nodeId}`,
+          questionId: 'own',
+          roleKind: 'designer',
+          defaultTargetNodeId: null,
+          stagedAt: Date.now(),
+        })
+        await db
+          .update(taskQuestions)
+          .set({
+            sourceKind: 'manual',
+            overrideTargetNodeId: nodeId,
+            autoDispatchDeferredAt: Date.now(),
+          })
+          .where(eq(taskQuestions.id, id))
+        ids.push(id)
+      }
+      return async () => {
+        const sent: string[] = []
+        for (const id of ids) {
+          const row = (await entryById(db, id))!
+          if (row.dispatchedAt !== null) sent.push(row.overrideTargetNodeId!)
+          else expect(row.autoDispatchDeferredAt).not.toBeNull()
+        }
+        return sent
+      }
+    }
+    const seedThree = async (db: typeof harness.db, taskId: string) => {
+      await seedTask(db, taskId)
+      const run = new Map<string, string>()
+      for (const nodeId of [DESIGNER, ASKER, OTHER])
+        run.set(nodeId, await seedRun(db, taskId, nodeId, { status: 'done', hasOutput: true }))
+      return run
+    }
+
+    test.each([
+      ['它的问题先等着，排在它后面的一起等，旁边的照发', DESIGNER, 'pending-merge', [OTHER]],
+      [
+        '它前面的照发：有包装器时，要等前面的做完才轮得到合并',
+        ASKER,
+        'conflict-human',
+        [DESIGNER, OTHER],
+      ],
+    ] as const)('%s', async (_, nodeId, mergeState, sentAtOnce) => {
+      const db = harness.db
+      const taskId = freshTaskId()
+      const run = await seedThree(db, taskId)
+      const sent = await seedHeldBack(db, taskId)
+      await patchNodeRunFixture(db, { id: run.get(nodeId)! }, { mergeState })
+      const ops = createTaskDagCollaborationOperations(db, taskExecutionParticipants)
+
+      await ops.autoDispatchDeferredQuestions(taskId, new Set())
+      expect(await sent()).toEqual([...sentAtOnce])
+      await patchNodeRunFixture(db, { id: run.get(nodeId)! }, { mergeState: 'merged' })
+      const { nodeRuns } = tablesOf(db)
+      for (const { id } of await db
+        .select({ id: nodeRuns.id })
+        .from(nodeRuns)
+        .where(eq(nodeRuns.taskId, taskId)))
+        await patchNodeRunFixture(db, { id }, { status: 'done' })
+      await ops.autoDispatchDeferredQuestions(taskId, new Set())
+      expect(await sent()).toEqual([DESIGNER, ASKER, OTHER])
+    })
+
+    test('只有其中一个节点还在干活：谁的也不发，一批不拆开', async () => {
+      const db = harness.db
+      const taskId = freshTaskId()
+      await seedThree(db, taskId)
+      const sent = await seedHeldBack(db, taskId)
+      const ops = createTaskDagCollaborationOperations(db, taskExecutionParticipants)
+      await ops.autoDispatchDeferredQuestions(taskId, new Set([OTHER]))
+      expect(await sent()).toEqual([])
+      await ops.autoDispatchDeferredQuestions(taskId, new Set())
+      expect(await sent()).toEqual([DESIGNER, ASKER, OTHER])
+    })
+
+    // 没有隔离目录的任务，提过问的那一次看不出合并状态，只能从轮次知道。
+    test('它自己又提了一个问题：等它带着回答跑完，再发原来扣下的', async () => {
+      const db = harness.db
+      const taskId = freshTaskId()
+      await seedThree(db, taskId)
+      const sent = await seedHeldBack(db, taskId)
+      const { roundId } = await seedRound(db, taskId, 'self', [mkQ('sq1')], {
+        status: 'awaiting_human',
+      })
+      const ops = createTaskDagCollaborationOperations(db, taskExecutionParticipants)
+      await ops.autoDispatchDeferredQuestions(taskId, new Set())
+      expect(await sent()).toEqual([OTHER])
+
+      await patchClarifyRoundFixture(db, { id: roundId }, { status: 'answered' })
+      await ops.autoDispatchDeferredQuestions(taskId, new Set())
+      expect(await sent()).toEqual([OTHER])
+
+      await seedRun(db, taskId, DESIGNER, { status: 'done', hasOutput: true })
+      await ops.autoDispatchDeferredQuestions(taskId, new Set())
+      expect(await sent()).toEqual([DESIGNER, ASKER, OTHER])
+    })
+
+    test('那个问题已经撤回：不等', async () => {
+      const db = harness.db
+      const taskId = freshTaskId()
+      await seedThree(db, taskId)
+      const sent = await seedHeldBack(db, taskId)
+      const { roundId } = await seedRound(db, taskId, 'self', [mkQ('sq1')])
+      await patchClarifyRoundFixture(db, { id: roundId }, { status: 'canceled' })
+      await createTaskDagCollaborationOperations(
+        db,
+        taskExecutionParticipants,
+      ).autoDispatchDeferredQuestions(taskId, new Set())
+      expect(await sent()).toEqual([DESIGNER, ASKER, OTHER])
+    })
   })
 
   test('越权防护：staged 未点发（无登记）不被自动下发', async () => {

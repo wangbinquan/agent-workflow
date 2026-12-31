@@ -236,29 +236,31 @@
         "steps": [
           [0, "lockB.enter"],
           [0, "lockB.held"],
-          [1, "participant.createTaskGateQueries"],
-          [4, "participant.createNodeRunQueries"],
-          [5, "participant.createNodeRunQueries"],
+          [2, "participant.createTaskGateQueries"],
+          [3, "participant.createNodeRunQueries"],
+          [5, "participant.createTaskGateQueries"],
           [8, "participant.createNodeRunQueries"],
-          [11, "participant.createNodeRunQueries"],
-          [16, "participant.createRunSelectionReader"],
-          [17, "id"],
-          [17, "clock"],
-          [18, "participant.createHumanGatePersistenceParticipantInTx"],
-          [18, "participant.createTaskGateQueries"],
-          [20, "participant.createNodeRunQueries"],
-          [21, "participant.createNodeOutputQueries"],
-          [24, "clock"],
-          [26, "clock"],
-          [29, "clock"],
-          [40, "clock"],
-          [42, "id"],
-          [50, "publish"],
-          [50, "lockB.exit"]
+          [9, "participant.createNodeRunQueries"],
+          [12, "participant.createNodeRunQueries"],
+          [15, "participant.createNodeRunQueries"],
+          [20, "participant.createRunSelectionReader"],
+          [21, "id"],
+          [21, "clock"],
+          [22, "participant.createHumanGatePersistenceParticipantInTx"],
+          [22, "participant.createTaskGateQueries"],
+          [24, "participant.createNodeRunQueries"],
+          [25, "participant.createNodeOutputQueries"],
+          [28, "clock"],
+          [30, "clock"],
+          [33, "clock"],
+          [44, "clock"],
+          [46, "id"],
+          [54, "publish"],
+          [54, "lockB.exit"]
         ],
-        "stepDetails": "2f85fabd38741dcc208791cd",
-        "statementCount": 50,
-        "statements": "615a1abe4b6e8dd79bef80d3",
+        "stepDetails": "c0c5d6b59ac02fb70573e71f",
+        "statementCount": 54,
+        "statements": "f22a3284ad1f40bf8335ba57",
         "rows": "2cb57062e16e9fb8e98aede4",
         "committed": [
           [
@@ -272,8 +274,8 @@
           ]
         ],
         "logs": [
-          "50 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=__system__ dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
-          "50 INFO  [clarify-auto-dispatch] auto-redispatched deferred task questions taskId=t_<ulid0> dispatchedEntryCount=1 stillDeferredCount=0 rerunCount=1"
+          "54 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=__system__ dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
+          "54 INFO  [clarify-auto-dispatch] auto-redispatched deferred task questions taskId=t_<ulid0> dispatchedEntryCount=1 stillDeferredCount=0 rerunCount=1"
         ]
       },
       {
@@ -284,17 +286,19 @@
         "steps": [
           [0, "lockB.enter"],
           [0, "lockB.held"],
-          [1, "participant.createTaskGateQueries"],
-          [4, "participant.createNodeRunQueries"],
-          [5, "participant.createNodeRunQueries"],
+          [2, "participant.createTaskGateQueries"],
+          [3, "participant.createNodeRunQueries"],
+          [5, "participant.createTaskGateQueries"],
           [8, "participant.createNodeRunQueries"],
-          [11, "participant.createNodeRunQueries"],
-          [12, "participant.createNodeOutputQueries"],
-          [14, "lockB.exit"]
+          [9, "participant.createNodeRunQueries"],
+          [12, "participant.createNodeRunQueries"],
+          [15, "participant.createNodeRunQueries"],
+          [16, "participant.createNodeOutputQueries"],
+          [18, "lockB.exit"]
         ],
-        "stepDetails": "c3e4f6a2179767b726a60e0d",
-        "statementCount": 14,
-        "statements": "0a9f3e7cc27c010d176f55a7",
+        "stepDetails": "7b2b925d3598a5c469249c6b",
+        "statementCount": 18,
+        "statements": "1cb0421fdd13a3a61018deaa",
         "rows": "44136fa355b3678a1146ad16",
         "committed": [],
         "logs": []
@@ -307,17 +311,19 @@
         "steps": [
           [0, "lockB.enter"],
           [0, "lockB.held"],
-          [1, "participant.createTaskGateQueries"],
-          [2, "clock"],
-          [3, "lockB.exit"]
+          [2, "participant.createTaskGateQueries"],
+          [3, "participant.createNodeRunQueries"],
+          [5, "participant.createTaskGateQueries"],
+          [6, "clock"],
+          [7, "lockB.exit"]
         ],
-        "stepDetails": "44a496c49ef354be949d6aa6",
-        "statementCount": 3,
-        "statements": "30800c4150d71e1a2e850dbb",
+        "stepDetails": "9fa98597aab0c484935289e6",
+        "statementCount": 7,
+        "statements": "62c9eb0ea905a552af16b473",
         "rows": "e9aa9e231df4512647e56c10",
         "committed": [],
         "logs": [
-          "3 WARN  [clarify-auto-dispatch] deferred auto-redispatch hit a NON-recoverable conflict — markers cleared, back to the manual board track taskId=t_<ulid0> reason=task-terminal"
+          "7 WARN  [clarify-auto-dispatch] deferred auto-redispatch hit a NON-recoverable conflict — markers cleared, back to the manual board track taskId=t_<ulid0> reason=task-terminal"
         ]
       }
     ],
@@ -2723,31 +2729,33 @@
         "steps": [
           [0, "lockB.enter"],
           [0, "lockB.held"],
-          [1, "participant.createTaskGateQueries"],
-          [4, "participant.createNodeRunQueries"],
-          [5, "participant.createNodeRunQueries"],
+          [2, "participant.createTaskGateQueries"],
+          [3, "participant.createNodeRunQueries"],
+          [5, "participant.createTaskGateQueries"],
           [8, "participant.createNodeRunQueries"],
-          [11, "participant.createNodeRunQueries"],
-          [11, "clock"],
-          [17, "participant.createRunSelectionReader"],
-          [18, "id"],
-          [18, "clock"],
-          [18, "clock"],
-          [19, "participant.createHumanGatePersistenceParticipantInTx"],
-          [20, "participant.createTaskGateQueries"],
-          [22, "participant.createNodeRunQueries"],
-          [23, "participant.createNodeOutputQueries"],
-          [27, "clock"],
-          [29, "clock"],
+          [9, "participant.createNodeRunQueries"],
+          [12, "participant.createNodeRunQueries"],
+          [15, "participant.createNodeRunQueries"],
+          [15, "clock"],
+          [21, "participant.createRunSelectionReader"],
+          [22, "id"],
+          [22, "clock"],
+          [22, "clock"],
+          [23, "participant.createHumanGatePersistenceParticipantInTx"],
+          [24, "participant.createTaskGateQueries"],
+          [26, "participant.createNodeRunQueries"],
+          [27, "participant.createNodeOutputQueries"],
+          [31, "clock"],
           [33, "clock"],
-          [50, "clock"],
-          [54, "id"],
-          [66, "publish"],
-          [66, "lockB.exit"]
+          [37, "clock"],
+          [54, "clock"],
+          [58, "id"],
+          [70, "publish"],
+          [70, "lockB.exit"]
         ],
-        "stepDetails": "df4dc204183229d972b8f350",
-        "statementCount": 66,
-        "statements": "b99a3bac00918408626c1a47",
+        "stepDetails": "e84127b994be9856d26959a0",
+        "statementCount": 70,
+        "statements": "fad9b5456e1bf6f5417d76b4",
         "rows": "bd09be973204c2a76f4bcf3b",
         "committed": [
           [
@@ -2761,8 +2769,8 @@
           ]
         ],
         "logs": [
-          "66 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=__system__ dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
-          "66 INFO  [clarify-auto-dispatch] auto-redispatched deferred task questions taskId=t_<ulid0> dispatchedEntryCount=1 stillDeferredCount=0 rerunCount=1"
+          "70 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=__system__ dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
+          "70 INFO  [clarify-auto-dispatch] auto-redispatched deferred task questions taskId=t_<ulid0> dispatchedEntryCount=1 stillDeferredCount=0 rerunCount=1"
         ]
       },
       {
@@ -2773,17 +2781,19 @@
         "steps": [
           [0, "lockB.enter"],
           [0, "lockB.held"],
-          [1, "participant.createTaskGateQueries"],
-          [4, "participant.createNodeRunQueries"],
-          [5, "participant.createNodeRunQueries"],
+          [2, "participant.createTaskGateQueries"],
+          [3, "participant.createNodeRunQueries"],
+          [5, "participant.createTaskGateQueries"],
           [8, "participant.createNodeRunQueries"],
-          [11, "participant.createNodeRunQueries"],
-          [12, "participant.createNodeOutputQueries"],
-          [14, "lockB.exit"]
+          [9, "participant.createNodeRunQueries"],
+          [12, "participant.createNodeRunQueries"],
+          [15, "participant.createNodeRunQueries"],
+          [16, "participant.createNodeOutputQueries"],
+          [18, "lockB.exit"]
         ],
-        "stepDetails": "c3e4f6a2179767b726a60e0d",
-        "statementCount": 14,
-        "statements": "43b39e811ceea16becd2e36f",
+        "stepDetails": "7b2b925d3598a5c469249c6b",
+        "statementCount": 18,
+        "statements": "36871efc6e3704d4e38f80a3",
         "rows": "44136fa355b3678a1146ad16",
         "committed": [],
         "logs": []
@@ -2796,18 +2806,20 @@
         "steps": [
           [0, "lockB.enter"],
           [0, "lockB.held"],
-          [1, "participant.createTaskGateQueries"],
-          [2, "clock"],
-          [2, "clock"],
-          [6, "lockB.exit"]
+          [2, "participant.createTaskGateQueries"],
+          [3, "participant.createNodeRunQueries"],
+          [5, "participant.createTaskGateQueries"],
+          [6, "clock"],
+          [6, "clock"],
+          [10, "lockB.exit"]
         ],
-        "stepDetails": "c7fa4837d414a1bb49b555f4",
-        "statementCount": 6,
-        "statements": "f1d7890694607cf41cadf0e7",
+        "stepDetails": "95264f1cdbdd2fc173fad302",
+        "statementCount": 10,
+        "statements": "d1b3916c93b92f105cd039b8",
         "rows": "9d738e8cfc7a425be3d76ccb",
         "committed": [],
         "logs": [
-          "6 WARN  [clarify-auto-dispatch] deferred auto-redispatch hit a NON-recoverable conflict — markers cleared, back to the manual board track taskId=t_<ulid0> reason=task-terminal"
+          "10 WARN  [clarify-auto-dispatch] deferred auto-redispatch hit a NON-recoverable conflict — markers cleared, back to the manual board track taskId=t_<ulid0> reason=task-terminal"
         ]
       }
     ],

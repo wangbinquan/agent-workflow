@@ -315,8 +315,8 @@ export interface QuestionDispatchDependencies {
   readonly permits: TaskExecutionPermits
   /** RFC-684's round reads (the designer readiness), on the same handle. */
   readonly readinessReads: ClarifyRoundReads
-  /** RFC-688's board reads (`taskNodeHasRun`, `rerunReachOf`), on the same handle. */
-  readonly boardReads: Pick<TaskQuestionBoardReads, 'nodeRunIds' | 'runPlaces'>
+  /** RFC-688's board reads (`taskNodeHasRun`, `rerunReachOf`, `nodesNotThroughYet`), on the same handle. */
+  readonly boardReads: Pick<TaskQuestionBoardReads, 'nodeRunIds' | 'runPlaces' | 'rounds'>
   /** RFC-333 T11 compiled-E2E barrier (inert in production builds). */
   waitAtHumanGateDecisionCommitBarrier(input: {
     readonly kind: 'questions'

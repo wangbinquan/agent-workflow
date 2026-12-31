@@ -440,7 +440,8 @@ export async function dispatchDeferredTaskQuestions(
      *  dispatch that stamps FRESH markers — a task-wide post-hoc clear would wipe those too. */
     clearMarkersOn?: (conflictCode: string) => boolean
     /** The nodes that are at work in the drive which asks. While one of the questions is for one of them, the whole set
-     *  waits: it must not be split (see `autoDispatchDeferredQuestions`). */
+     *  waits: it must not be split (see `autoDispatchDeferredQuestions`). For what this drive has only found, see
+     *  `nodesNotThroughYet`. */
     atWork?: ReadonlySet<string>
   },
 ): Promise<DispatchTaskQuestionsResult> {
@@ -448,15 +449,17 @@ export async function dispatchDeferredTaskQuestions(
   return await permits.getTaskQuestionWriteSem(taskId).run(async () => {
     const deferred = await dependencies.reads.deferredEntryIds(taskId)
     if (deferred.length === 0) return EMPTY_RESULT
-    const ids = deferred.map((d) => d.id)
+    const all = deferred.map((d) => d.id)
     // A node's row says `done` as soon as its agent has ended; its change is merged into the task's folder after that. A
     // new run would take the place of that one: the merge would be refused, and whoever needs the folder would wait for
     // good. Nothing else sends questions while the task runs.
-    const atWork = opts?.atWork
-    if (atWork !== undefined && atWork.size > 0) {
-      const heldBack = await dependencies.reads.requestedEntries(taskId, ids)
-      if (heldBack.some((entry) => atWork.has(effectiveTarget(entry) ?? ''))) return EMPTY_RESULT
-    }
+    const heldBack = await dependencies.reads.requestedEntries(taskId, all)
+    const targets = new Set(heldBack.flatMap((entry) => effectiveTarget(entry) ?? []))
+    if ([...targets].some((nodeId) => opts?.atWork?.has(nodeId))) return EMPTY_RESULT
+    const notThrough = await nodesNotThroughYet(dependencies, taskId, targets)
+    const later = heldBack.filter((entry) => notThrough.has(effectiveTarget(entry) ?? ''))
+    const ids = all.filter((id) => !later.some((entry) => entry.id === id))
+    if (ids.length === 0) return EMPTY_RESULT
     try {
       return await dispatchTaskQuestionsLocked(dependencies, taskId, ids, actor)
     } catch (err) {
@@ -470,6 +473,37 @@ export async function dispatchDeferredTaskQuestions(
       throw err
     }
   })
+}
+
+/** The nodes whose question waits although nobody is at work on them, since their last run is not through yet:
+ *  - It has asked something itself. The agent goes on with that answer first. Until then a run for another question could not
+ *    start in the drive that had made it, and while it stood there the answer could not be sent.
+ *  - Its change is not in the folder. The service stopped before the merge, or that waits for a person, or it broke off, and
+ *    the task fails for it. A new run would take the place of that one, and the change would be lost without a word.
+ *  Who is behind such a node waits with it, and hears its question when it runs behind that one. The others are sent on: the
+ *  wrapper around the node may wait for one of them, and brings the change in only when it goes on itself. */
+async function nodesNotThroughYet(
+  { reads, boardReads }: Pick<QuestionDispatchDependencies, 'reads' | 'boardReads'>,
+  taskId: string,
+  targets: ReadonlySet<string>,
+): Promise<ReadonlySet<string>> {
+  const definition = parseDefinition((await reads.dispatchContexts(taskId))[0]?.snapshot ?? '')
+  if (definition === null) return new Set()
+  const reach = await rerunReachOf(boardReads, taskId, definition)
+  const asking = new Set(
+    (await boardReads.rounds(taskId)).flatMap(({ status, askingNodeRunId }) =>
+      status === 'awaiting_human' || status === 'answered' ? [askingNodeRunId] : [],
+    ),
+  )
+  const held = [...targets].filter((nodeId) => {
+    const last = reach.lastRun(nodeId)
+    return last !== null && (last.isNotMerged || asking.has(last.id))
+  })
+  return new Set(
+    [...targets].filter((nodeId) =>
+      held.some((other) => other === nodeId || reach.waitsFor(nodeId).has(other)),
+    ),
+  )
 }
 
 /** RFC-217 T9 (§8.3 拆函数) — steps 3–4b: group the requested entries by

@@ -467,9 +467,13 @@ export function taskTurns(provider: ProviderHarness, options: { readonly leased?
       (await readNodeRunFixtures(db, { $and: [{ taskId }, { nodeId }] }))
         .filter((row) => row.parentNodeRunId === null)
         .sort((a, b) => (a.id < b.id ? -1 : 1))
-    /** The task goes on, as it does after a person acted: on what the act has asked for, or else because they resume it. */
-    const goOn = async () => {
-      const ended = ['failed', 'canceled', 'interrupted'].includes((await taskNow()).status)
+    /**
+     * The task goes on, as it does after a person acted: on what the act has asked for, or else because they resume it. A
+     * retry does that itself, and the stand-in for it leaves only the state of the task.
+     */
+    const goOn = async (isResumed = false) => {
+      const ended =
+        isResumed || ['failed', 'canceled', 'interrupted'].includes((await taskNow()).status)
       if (!leased()) {
         // The stand-in drives a SQLite task itself, so nobody takes the request that a person's act left.
         const { taskExecutionIntents } = tablesOf(db)

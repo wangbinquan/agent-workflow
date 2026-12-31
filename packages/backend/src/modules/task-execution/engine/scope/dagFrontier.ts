@@ -333,12 +333,16 @@ export async function deriveFrontier(
     // batch-dispatch mints its rerun (mirrors the askingRunIds park below). Its
     // done draft is not (re-)dispatchable here — dispatchTaskQuestions stamps
     // trigger_run_id + mints the pending rerun, which the next tick picks up once
-    // this node leaves the deferred set.
-    if (deferredHandlerNodeIds.has(n.id) || holdsUnsent.has(n.id)) {
+    // this node leaves the deferred set. Not when the merge of its run broke off:
+    // that has failed the node, and no answer of a person makes up for it.
+    const latest = latestPerNode.get(n.id)
+    if (
+      holdsUnsent.has(n.id) ||
+      (deferredHandlerNodeIds.has(n.id) && latest?.mergeState !== 'merge-failed')
+    ) {
       awaitingHuman.push(n.id)
       continue
     }
-    const latest = latestPerNode.get(n.id)
     // Asking agent parked on an open clarify: its `done` row is mid-conversation,
     // not a completion and not (re-)dispatchable — submitClarifyAnswers mints the
     // rerun. Park it in awaitingHuman so the scope bubbles awaiting_human (and so

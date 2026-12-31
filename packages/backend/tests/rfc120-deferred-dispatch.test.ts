@@ -465,6 +465,30 @@ describe('RFC-120 T9 — frontier park gate', () => {
     expect(f.ready).not.toContain(DESIGNER)
   })
 
+  // Found on 2026-12-30: with a question to send, the task said that it waits for a person, and nothing about the merge.
+  test('deferred designer whose merge broke off → failed, not awaiting_human', async () => {
+    const { definition, scopeNodes, scopeIds } = defOf([{ id: DESIGNER, kind: 'agent-single' }])
+    const f = await deriveFrontier(
+      [{ ...row(DESIGNER, 'done'), mergeState: 'merge-failed' }],
+      definition,
+      scopeNodes,
+      scopeIds,
+      { containerRunId: null, iteration: 0 },
+      ups({ [DESIGNER]: [] }),
+      NONE,
+      NONE,
+      NONE,
+      NONE,
+      NONE,
+      new Set([DESIGNER]), // deferredHandlerNodeIds
+    )
+    expect({ failed: f.failed, awaitingHuman: f.awaitingHuman, ready: f.ready }).toEqual({
+      failed: [DESIGNER],
+      awaitingHuman: [],
+      ready: [],
+    })
+  })
+
   test('golden-lock: empty deferred set → designer completed, downstream ready', async () => {
     const { definition, scopeNodes, scopeIds } = defOf([
       { id: DESIGNER, kind: 'agent-single' },

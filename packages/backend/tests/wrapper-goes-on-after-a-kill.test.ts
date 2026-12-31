@@ -337,6 +337,44 @@ describeEachProvider('RFC-751 the service is killed', (provider) => {
     LIVES_LIMIT,
   )
 
+  // Two kinds of question wait for the asker, and its run for the first is over. The next service sent the other one on in its
+  // first step, before the wrapper brought in what that run had changed. The new run took its place, and the change was gone,
+  // or the loop had failed for it (seen on 2026-12-30, older than RFC-751). Without a wrapper the merge comes first anyway.
+  test.each([
+    ['a git wrapper', { git: { box: ['asker'] } }],
+    ['a loop', { loop: { box: { nodes: ['asker'], max: 3, until: 'asker', is: '*' } } }],
+  ] as const)(
+    'before the change of a node in %s is merged, for which a question was held back: that waits for the change',
+    async (_, around) => {
+      const own = 'Name it c.'
+      const f = await scene(
+        { agents: { first: { req: 'in' }, asker: { doc: 'first' } }, asks: ['asker'], ...around },
+        { first: [say('doc')], asker: [ASK, adds('c', 'found 1'), LOOKS] },
+      )
+      await f.answerOnTheBoard('Which database?')
+      const heldBack = await f.addQuestion('asker', own)
+      await f.dispatch(...(await f.unsent()))
+      await withServices(provider, f, async (task) => {
+        const asker = (await task.newest('asker')).id
+        for (const [death, merge] of [
+          [{ before: [mergeBecomes('pending-merge', asker)] }, 'isolating'],
+          [{ at: 'merge', run: asker }, 'pending-merge'],
+        ] as const satisfies readonly [Death, string][]) {
+          await task.dies(death, { asker: `done ${merge}`, files: '' })
+          expect(await f.unsent()).toEqual([heldBack])
+        }
+        await task.lives()
+        await task.shows({
+          turns: 'first asker asker asker',
+          asker: ['doc=doc', 'doc=doc | Which database?', `doc=doc | ${own}`],
+          files: 'c',
+        })
+        expect(await task.said('asker')).toEqual(['found 1', 'c'])
+      })
+    },
+    LIVES_LIMIT,
+  )
+
   test(
     'while a wrapper that starts anew takes back a question, and before it has its new run: a person is asked once more, and only that counts',
     async () => {

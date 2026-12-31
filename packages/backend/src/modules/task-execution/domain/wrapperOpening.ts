@@ -123,7 +123,7 @@ const NOT_ENDED: ReadonlySet<NodeRunStatus> = new Set([
 ])
 
 /** A run whose change has not reached the folder around it, although nothing is left to do but that. */
-function isStillToBeMerged({ status, mergeState }: WrapperRun): boolean {
+export function isStillToBeMerged({ status, mergeState }: WrapperRun): boolean {
   return (
     mergeState === 'conflict-human' ||
     mergeState === 'pending-merge' ||

@@ -530,7 +530,7 @@ export function wrapperScenes(
           nodeRunId: id,
           cascade: how === 'with what follows',
         })
-        await f.goOn()
+        await f.goOn(true)
       },
       /** Presses 取消. */
       cancel: () => cancelViaEngine(db, taskId),

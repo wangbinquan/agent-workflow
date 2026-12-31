@@ -372,6 +372,42 @@ describe('a node that a sync has put into a wrapper which has finished', () => {
   })
 })
 
+// What was held back for a node waits for that one (`held-back-questions.test.ts` plays it with real turns).
+describe('the last run of a node, where that one runs now', () => {
+  const nested = graph({ loop: ['git', 'asker'], git: ['writer'] })
+  const last = (nodeId: string, ...texts: string[]) =>
+    createRerunReach(nested, runs(...texts)).lastRun(nodeId)
+
+  // Another run would take its place, and what this one has changed would be lost.
+  test('its agent has ended, and the merge was not made, or waits for a person, or broke off', () => {
+    for (const mergeState of ['isolating', 'pending-merge', 'conflict-human', 'merge-failed']) {
+      const alone = ['loop:interrupted', `asker:done@loop ${mergeState}`]
+      expect(last('asker', ...alone)).toEqual({ id: 'r1', isNotMerged: true })
+      const deeper = ['loop:interrupted', 'git:interrupted@loop', `writer:done@git ${mergeState}`]
+      expect(last('writer', ...deeper)).toEqual({ id: 'r2', isNotMerged: true })
+      expect(last('loop', `loop:done ${mergeState}`)).toEqual({ id: 'r0', isNotMerged: true })
+    }
+  })
+
+  test.each([
+    ...['done', 'done merged', 'done abandoned'],
+    ...['running isolating', 'interrupted isolating', 'failed isolating', 'pending'],
+  ])('nothing is left to merge of one that is %s', (about) => {
+    const [status, ...mergeState] = about.split(' ')
+    const texts = ['loop:interrupted', [`asker:${status}@loop`, ...mergeState].join(' ')]
+    expect(last('asker', ...texts)).toEqual({ id: 'r1', isNotMerged: false })
+  })
+
+  test('only the newest one there counts, and none from an earlier round or an earlier body', () => {
+    const left = 'asker:done@loop pending-merge'
+    expect(last('asker', 'loop:running', left, 'asker:pending@loop')?.id).toBe('r2')
+    expect(last('asker', 'loop:running', left, 'git:running@loop#1')).toBeNull()
+    // This one starts anew, and has done so.
+    expect(last('asker', 'loop:failed', left)).toBeNull()
+    expect(last('asker', 'loop:failed', left, 'loop:running')).toBeNull()
+  })
+})
+
 // The wrapper stands aside for those, or starts anew behind them. A rerun that one answer has got its node meanwhile takes
 // what is sent together with them as well: refused because of that rerun, they would wait for each other for good.
 describe('a rerun waits for the nodes before it, and for those before a wrapper around it', () => {

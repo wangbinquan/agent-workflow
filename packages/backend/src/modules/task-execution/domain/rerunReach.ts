@@ -49,7 +49,7 @@ import {
   unfinishedBodyRun,
 } from './wrapperBody'
 import { nodesBefore } from './wrapperGraph'
-import type { OpenableWrapperRun } from './wrapperOpening'
+import { isStillToBeMerged, type OpenableWrapperRun } from './wrapperOpening'
 
 export type RerunOutOfReach =
   | {
@@ -76,6 +76,16 @@ export interface OtherQuestions {
   readonly canBeSent: ReadonlySet<string>
 }
 
+/** The newest run of a node in the place where that one runs now. */
+export interface LastRun {
+  readonly id: string
+  /**
+   * Its agent has ended, and its change is not in the folder around it: the service stopped before the merge, or that waits
+   * for a person, or it broke off. Another run would take its place, and the change would be lost.
+   */
+  readonly isNotMerged: boolean
+}
+
 export interface RerunReach {
   /**
    * The first rerun of a batch that nothing would come of, or null. `nodes`: every node that is to run again. `given`:
@@ -96,6 +106,8 @@ export interface RerunReach {
    * starts anew for what waits there, and comes to the node in its new body.
    */
   openFrameAround(nodeId: string): Frame | null
+  /** Null when the node has not run where it runs now, or runs nowhere now (`openFrameAround`). */
+  lastRun(nodeId: string): LastRun | null
   /**
    * Does the node's rerun wait for a wrapper around it to start anew? That one is over in the round that is open around
    * it now. So nobody has to wait for this rerun: it may start in the next round of a loop, or never.
@@ -212,10 +224,13 @@ export function createRerunReach<R extends OpenableWrapperRun>(
         (newest.status !== 'done' ||
           !isMergeStateSettled(newest.mergeState) ||
           unfinishedBodyRun(newest, runs, definition) !== null)))
+  const newestInOpenFrame = (nodeId: string): R | undefined => {
+    const frame = openFrameAround(nodeId)
+    return frame === null ? undefined : runs.newestAt({ nodeId, ...frame })
+  }
   /** The same where the node runs now. A loop that has used up its rounds does nothing more unless somebody asks for it. */
   const runsByItself = (nodeId: string): boolean => {
-    const frame = openFrameAround(nodeId)
-    const newest = frame === null ? undefined : runs.newestAt({ nodeId, ...frame })
+    const newest = newestInOpenFrame(nodeId)
     return newest?.status !== 'exhausted' && isStillToRun(newest)
   }
 
@@ -329,6 +344,15 @@ export function createRerunReach<R extends OpenableWrapperRun>(
     },
 
     openFrameAround,
+
+    lastRun(nodeId) {
+      const newest = newestInOpenFrame(nodeId)
+      if (newest === undefined) return null
+      return {
+        id: newest.id,
+        isNotMerged: isStillToBeMerged(newest) || newest.mergeState === 'merge-failed',
+      }
+    },
 
     waitsForItsWrapper(nodeId) {
       const last = runsAround(nodeId).at(-1)
