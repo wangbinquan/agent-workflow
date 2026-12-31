@@ -9,9 +9,10 @@
 //     - word 档表格校验:含 ins 回退、纯删减 del+context 残缝回退(聚焦
 //       复核 P1)、纯 DEL 整表保留、line 档不校验(分档生效)
 //     - word 档 katex 整树出流:锚在公式回退、其后锚不受计数污染
-//   路由级集成(INT-1/2,v1 实现门 P1):真实 ReviewDetailPage 挂载——
+//   路由级集成(INT-1/2,v1 实现门 P1;INT-3):真实 ReviewDetailPage 挂载——
 //     - diff on → 侧栏出现,行号按 **priorBody**(上一版)计算
 //     - historical 视图 + diffMode 残留 true → 侧栏不渲染
+//     - 三处写决策的地方都写它的名字(从前中文页面上写着 iterated、superseded)
 //   #4 保留源码序锁作纵深(historical 早退先行于侧栏渲染点);#11 部分
 //   由既有套件承担(rehypeWrapAnchors 无 opts 行为 / ReviewDocPane 零回
 //   归),此处补一条「diff 路径禁用 legacy wrapAnchorsInDom」源码锁。
@@ -664,4 +665,29 @@ describe('RFC-241 路由级集成(真实 ReviewDetailPage)', () => {
     })
     expect(await screen.findByText(/pad line one/, undefined, { timeout: 5000 })).toBeTruthy()
   })
+
+  test(
+    'INT-3 当前版、对比用的上一版、历史版的横幅都写决策的名字,不写代码(iterated 等)',
+    { timeout: 20000 },
+    async () => {
+      await i18n.changeLanguage('zh-CN')
+      installApiRoutes()
+      const router = renderRoute()
+      expect(await screen.findByText(/决策：待定$/, undefined, { timeout: 5000 })).toBeTruthy()
+      fireEvent.click(screen.getByRole('radio', { name: '词' }))
+      expect(
+        await screen.findByText('上一版 v1（迭代）', undefined, { timeout: 5000 }),
+      ).toBeTruthy()
+      await act(async () => {
+        await router.navigate({
+          to: '/reviews/$nodeRunId',
+          params: { nodeRunId: 'run' },
+          search: { version: 'doc-1' },
+        })
+      })
+      expect(
+        await screen.findByText(/正在查看版本 v1（迭代）/, undefined, { timeout: 5000 }),
+      ).toBeTruthy()
+    },
+  )
 })

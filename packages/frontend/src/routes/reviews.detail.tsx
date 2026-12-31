@@ -541,7 +541,7 @@ function ReviewDetailPage() {
             granularity={diffGranularity}
             leftLabel={t('reviews.diffLeftLabel', {
               version: priorVersion.versionIndex,
-              decision: priorVersion.decision ?? t('reviews.decision.pending'),
+              decision: t(`reviews.decision.${priorVersion.decision ?? 'pending'}` as const),
             })}
             rightLabel={t('reviews.diffRightLabel', {
               version: data.currentVersion.versionIndex,
@@ -683,7 +683,7 @@ function ReviewDetailPage() {
           <p className="page__hint">
             {t('reviews.detailHint', {
               iteration: data.summary.reviewIteration,
-              decision: data.currentVersion.decision,
+              decision: t(`reviews.decision.${data.currentVersion.decision}` as const),
             })}
           </p>
         )}
@@ -739,7 +739,7 @@ function ReviewDetailPage() {
           <span>
             {t('reviews.historicalBanner', {
               version: viewed.versionIndex ?? '?',
-              decision: viewed.decision ?? t('reviews.decision.pending'),
+              decision: t(`reviews.decision.${viewed.decision ?? 'pending'}` as const),
             })}
           </span>
           <Link
