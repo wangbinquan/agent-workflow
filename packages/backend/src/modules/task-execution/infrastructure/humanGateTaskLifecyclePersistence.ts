@@ -22,6 +22,7 @@ import { createHumanGatePersistenceParticipantInTx } from './humanGatePersistenc
 // collaboration 侧的投影由 `DatabaseHumanGateOpenParticipantInTx` 在同一笔事务里完成；本文件只
 // 负责任务生命周期 CAS、围栏与提交后的事件发布。
 
+import { DRIVEN_TASK_STATUSES } from '@agent-workflow/shared'
 import { and, eq } from 'drizzle-orm'
 
 import { publishCommittedEventsAfterCommit } from '@/platform/events/committed/runtime'
@@ -233,7 +234,7 @@ export class DatabaseHumanGateTaskLifecyclePersistence implements HumanGateTaskL
       }
       if (
         task === undefined ||
-        (task.status !== 'pending' && task.status !== 'running' && task.status !== 'awaiting_human')
+        (task.status !== 'pending' && !DRIVEN_TASK_STATUSES.includes(task.status))
       ) {
         return empty
       }

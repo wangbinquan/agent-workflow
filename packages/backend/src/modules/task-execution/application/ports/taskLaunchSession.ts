@@ -35,7 +35,7 @@ export interface TaskLaunchAncestorLink {
 /** The parent task row the child launch reads after locking the chain. */
 export interface TaskLaunchParentRow {
   readonly id: string
-  readonly status: string
+  readonly status: TaskStatus
   readonly ownerUserId: string | null
   readonly launchOrigin: TaskLaunchOrigin
   readonly catalogVisibility: TaskCatalogVisibility

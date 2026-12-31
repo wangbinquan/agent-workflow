@@ -65,6 +65,17 @@ describe('RFC-108 nextTaskStatus — 转移表 oracle 与 allowedFrom 自洽', (
       'failed',
       'interrupted',
     ])
+    // a question outranks a document (RFC-023 §7.3): a task that waits for a review goes on to wait for the answer, not
+    // the other way round
+    expect([...allowedFromForTaskEvent({ kind: 'park-human' })].sort()).toEqual([
+      'awaiting_review',
+      'pending',
+      'running',
+    ])
+    expect([...allowedFromForTaskEvent({ kind: 'park-review' })].sort()).toEqual([
+      'pending',
+      'running',
+    ])
     // reaper / shutdown: pending|running → interrupted (awaiting_* NOT reaped)
     expect([...allowedFromForTaskEvent({ kind: 'interrupt' })].sort()).toEqual([
       'pending',

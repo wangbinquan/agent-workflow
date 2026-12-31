@@ -22,6 +22,7 @@ import {
   splitMarkdownDocs,
   REVIEW_APPROVAL_META_PORT,
   REVIEW_APPROVED_PORT_MULTI,
+  DRIVEN_TASK_STATUSES,
   type PriorRoundMember,
 } from '@agent-workflow/shared'
 import type { TaskExecutionContextRef } from '@/modules/task-execution/public/commands'
@@ -205,7 +206,7 @@ async function dispatchReviewNodeUnlocked(
       message: 'task-canceled',
     }
   }
-  if (taskRow.status !== 'running' && taskRow.status !== 'awaiting_review') {
+  if (!DRIVEN_TASK_STATUSES.includes(taskRow.status)) {
     return {
       kind: 'failed',
       summary: `review node ${node.id}: task '${taskId}' is not dispatchable (${taskRow.status})`,

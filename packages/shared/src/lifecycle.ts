@@ -289,7 +289,7 @@ export type TaskTransitionEvent =
   | { kind: 'claim' } // pending → running (scheduler picks up)
   | { kind: 'complete' } // running → done
   | { kind: 'park-review' } // pending|running → awaiting_review
-  | { kind: 'park-human' } // pending|running → awaiting_human
+  | { kind: 'park-human' } // pending|running|awaiting_review → awaiting_human (a question outranks a document)
   | { kind: 'unpark' } // awaiting_* → running (gate answered, work continues)
   | { kind: 'fail'; reason?: string } // pending|running|awaiting_* → failed
   | { kind: 'cancel'; reason?: string } // pending|running|awaiting_* → canceled
@@ -363,8 +363,9 @@ export function nextTaskStatus(cur: TaskStatus, ev: TaskTransitionEvent): TaskSt
     case 'complete':
       return ok(['running'])
     case 'park-review':
-    case 'park-human':
       return ok(['pending', 'running'])
+    case 'park-human':
+      return ok(['pending', 'running', 'awaiting_review'])
     case 'unpark':
       return ok(['awaiting_review', 'awaiting_human'])
     case 'fail':
@@ -489,6 +490,17 @@ export const CANCELABLE_TASK_STATUSES: readonly TaskStatus[] = allowedFromForTas
 export const RESUMABLE_TASK_STATUSES: readonly TaskStatus[] = allowedFromForTaskEvent({
   kind: 'resume',
 })
+
+/**
+ * 任务的执行可能还在进行、还会打开新东西的状态 = `running` ∪ `unpark` 事件的 allowed-from。
+ *
+ * 为什么等着人的两种也在里面：评审或反问一打开，任务当场停下等人（RFC-333），旁边的分支却接着做，它们也会打开评审、
+ * 提问题、调用别的工作流。只认 `running`，等着人的时候打开的那一个就失败了，或者没有人看得到。
+ */
+export const DRIVEN_TASK_STATUSES: readonly TaskStatus[] = [
+  'running',
+  ...allowedFromForTaskEvent({ kind: 'unpark' }),
+]
 
 /**
  * 可能仍占着一份**活工作区**的任务状态 = 可取消集 ∪ `{'interrupted'}`。

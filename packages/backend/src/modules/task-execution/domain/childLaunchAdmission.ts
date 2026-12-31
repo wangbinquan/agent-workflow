@@ -12,12 +12,14 @@
 // ConflictError —— 判定只有一份，谁也不能单方面加一道或少一道。
 // （`domain/taskLaunchOrigin.ts` 的 `taskLaunchAdmissionIssue` 是同一形状的先例。）
 
+import { DRIVEN_TASK_STATUSES, type TaskStatus } from '@agent-workflow/shared'
+
 import { sourceTerminationRevivalError, type SourceTerminationFence } from './sourceTermination'
 
 /** 铸子任务时读到的父任务行快照（只取准入判定要用的列）。 */
 export interface ChildLaunchParentSnapshot {
   readonly id: string
-  readonly status: string
+  readonly status: TaskStatus
   readonly ownerUserId: string | null
   readonly invocationDepth: number
   readonly sourceTerminationFence: SourceTerminationFence | null
@@ -66,7 +68,7 @@ export function childLaunchAdmissionIssue(
   parentRun: ChildLaunchParentRunSnapshot,
   request: ChildLaunchAdmissionRequest,
 ): ChildLaunchAdmissionIssue | null {
-  if (parent.status !== 'running') {
+  if (!DRIVEN_TASK_STATUSES.includes(parent.status)) {
     return {
       code: 'parent-task-not-running',
       message: `parent task '${parent.id}' is '${parent.status}'; refusing to mint child '${request.childTaskId}'`,

@@ -163,8 +163,8 @@ describeEachProvider('RFC-751 the merges of a wrapper that goes on', (provider) 
         besideIt(f)
         await f.decide('iterated', 'outer')
         const ran = `${MERGE_AGENT_NAME} coder sketch sketch writer`
-        // The other document is there for its next review: that is the state the task shows, and a decision is possible.
-        await f.shows({ task: 'awaiting_review', ran, desk: ['awaiting_human wrapper-init'] })
+        // The other document is there for its next review. It can be decided, although the task shows that a merge waits.
+        await f.shows({ task: 'awaiting_human', ran, desk: ['awaiting_human wrapper-init'] })
         f.settle({ 'half.txt': '1\n' })
         await f.decide('approved', 'inner')
         await f.shows({ task: 'awaiting_human', ran, desk: ['awaiting_human wrapper-init'] })

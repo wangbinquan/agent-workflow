@@ -209,7 +209,7 @@ describeEachProvider('questions that were held back', (provider) => {
         await f.decide('approved')
         await f.dispatch(await f.addQuestion('first', OWN))
         await f.goOn()
-        await f.shows({ task: 'awaiting_review', ran: 'asker first first last neighbour' })
+        await f.shows({ task: 'awaiting_human', ran: 'asker first first last neighbour' })
         const sentAlone = await f.addQuestion('asker', OWN_TOO)
         await f.goOn()
         await f.dispatch(sentAlone)

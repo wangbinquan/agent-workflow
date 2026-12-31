@@ -84,11 +84,15 @@ export async function transitionHumanGateTask(
   // Several review branches may park in the same scheduler wave. The first gate performs
   // running→awaiting_review; later gates join the already-parked task at the exact same
   // lifecycle revision while committing their own manifests — an idempotent target, not a
-  // second status writer.
-  if (
-    (input.transition === 'park-review' && row.status === 'awaiting_review') ||
-    (input.transition === 'park-human' && row.status === 'awaiting_human')
-  ) {
+  // second status writer. A document joins a task that waits for an answer, too: a question
+  // outranks it (RFC-023 §7.3), and either of the two can be settled first.
+  const waitsAlready: readonly TaskStatus[] =
+    input.transition === 'park-review'
+      ? ['awaiting_review', 'awaiting_human']
+      : input.transition === 'park-human'
+        ? ['awaiting_human']
+        : []
+  if (waitsAlready.includes(row.status as TaskStatus)) {
     return {
       from: row.status,
       to: row.status,
@@ -105,7 +109,7 @@ export async function transitionHumanGateTask(
         : { kind: 'resume' }
   const expectedFrom: readonly TaskStatus[] =
     input.transition === 'release-review'
-      ? ['awaiting_review']
+      ? ['awaiting_review', 'awaiting_human']
       : input.transition === 'release-human'
         ? ['awaiting_human']
         : allowedFromForTaskEvent(event)

@@ -1016,8 +1016,8 @@ describeEachProvider('RFC-359 W7 —— 协作运行期机制（CollaborationRun
       message: 'task-canceled',
     })
 
-    const parked = await seedTask(db, { status: 'awaiting_human' })
-    expect(await mechanics.dispatchReviewNode({ ...base, taskId: parked })).toMatchObject({
+    const ended = await seedTask(db, { status: 'done' })
+    expect(await mechanics.dispatchReviewNode({ ...base, taskId: ended })).toMatchObject({
       kind: 'failed',
       message: 'review-task-not-dispatchable',
     })

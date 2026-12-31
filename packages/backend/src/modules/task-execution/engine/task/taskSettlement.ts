@@ -254,7 +254,7 @@ export async function settleTaskScopeOutcome(
       await ports.persistence.runtimeLifecycle.trySet({
         taskId,
         to: 'awaiting_human',
-        allowedFrom: ['running'],
+        allowedFrom: ['running', 'awaiting_review'],
         ...(ports.execution !== undefined ? { executionContext: ports.execution } : {}),
         now: Date.now(),
         reason: 'scope-awaiting-human',

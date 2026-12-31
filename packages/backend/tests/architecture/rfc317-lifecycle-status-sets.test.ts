@@ -31,6 +31,7 @@ import { resolve } from 'node:path'
 import ts from 'typescript'
 import {
   CANCELABLE_TASK_STATUSES,
+  DRIVEN_TASK_STATUSES,
   LIVE_WORKTREE_TASK_STATUSES,
   RESUMABLE_TASK_STATUSES,
   TASK_STATUS,
@@ -65,6 +66,13 @@ describe('RFC-317 T51 —— 派生值等于改造前的手抄值（纯收敛，
 })
 
 describe('RFC-317 T51 —— 结构关系与全集封闭', () => {
+  test('执行可能还在进行的状态 === 可取消集去掉还没开始的 pending', () => {
+    // 加一个「停下等人」的状态时，它会经 unpark 事件进这个集合；只进 cancel 而不进 unpark 的，这条变红。
+    expect([...DRIVEN_TASK_STATUSES].sort()).toEqual(
+      CANCELABLE_TASK_STATUSES.filter((status) => status !== 'pending').sort(),
+    )
+  })
+
   test('可取消集与终态集是 TASK_STATUS 的一个**划分**（加状态必须表态）', () => {
     // 这条才是真正防「加了状态没人管」的那道闸：并集等于全集、交集为空。
     // 新增一个 TaskStatus 时，它要么进 `cancel` 事件的 allowed-from，要么进

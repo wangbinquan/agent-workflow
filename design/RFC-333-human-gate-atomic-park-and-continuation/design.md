@@ -328,6 +328,14 @@ lifecycle 适配实现下沉到 infrastructure，application 不再反向 import
 > 同时收尾会让后一个门以「修订号已变」失败、整轮问题丢失（`rfc333-sibling-gate-park.test.ts`）。无主停靠仍以准备时的修订号为
 > 唯一围栏。
 
+> 2026-12-30 勘误（评审与提问同时开着）：同一趟执行里，一个分支的评审与另一个分支的提问哪个先打开都可以。评审先打开的，
+> 提问照样打开，任务从 awaiting_review 转到 awaiting_human；提问先打开的，评审照样打开，任务仍是 awaiting_human
+> （RFC-023 §7.3：等回答排在等评审前面）。哪一个都可以先处理：任务在等回答时，开着的评审照样可以决定；旁边还有节点在做时，
+> 处理了一处，另一处要等它做完才收。此前前一种次序里，
+> 提问以 `illegal-task-transition` 被拒，没有人看得到，提问的节点算做完，读它的节点拿到空的输入；后一种里，评审节点以
+> `review-task-not-dispatchable` 失败，调用别的工作流的节点以 `parent-task-not-running` 失败，都要等回答之后才接得上
+> （`a-question-beside-a-document.test.ts`）。看板上的问题仍只在任务等回答时才能下发，工作组收尾时等人确认靠这一条。
+
 ## 5. 打开人工门
 
 ### 5.1 review open
