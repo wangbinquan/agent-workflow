@@ -443,14 +443,38 @@ export interface ScopeOutcomeInput {
   awaitingReview: readonly string[]
   exhausted: readonly string[]
   failed: readonly string[]
+  /** Those of `failed` that have done their work, but whose merge failed, with the run that it was. */
+  unmerged: readonly { readonly nodeId: string; readonly runId: string }[]
   blocked: readonly BlockedNode[]
   allSettled: boolean
+}
+
+/** Why a scope fails; `nodeId`: which node it was. */
+export interface ScopeFailure {
+  summary: string
+  message: string
+  nodeId?: string
 }
 
 export type ScopeOutcome =
   | { kind: 'ok' }
   | { kind: 'awaiting_human' | 'awaiting_review'; nodeId: string }
-  | { kind: 'failed'; detail: { summary: string; message: string; nodeId?: string } }
+  | { kind: 'failed'; detail: ScopeFailure }
+
+/**
+ * The first merge that the recovery right before this drive has tried in vain (`tried`: by run, with the reason). It counts
+ * like that of a run that ends in the drive, unless the node has done its work once more since.
+ */
+export function failedInRecovery(
+  unmerged: ScopeOutcomeInput['unmerged'],
+  tried: ReadonlyMap<string, { readonly reason: string }> = new Map(),
+): ScopeFailure | undefined {
+  for (const [runId, { reason }] of tried) {
+    const nodeId = unmerged.find((run) => run.runId === runId)?.nodeId
+    if (nodeId !== undefined) return { summary: reason, message: reason, nodeId }
+  }
+  return undefined
+}
 
 /**
  * The quiescent-scope decision runScope makes once nothing is in flight and
@@ -464,10 +488,15 @@ export type ScopeOutcome =
  * The only increment: the stalled summary now carries the Frontier.blocked
  * diagnostics (audit S-12 — "scheduler stalled" used to name no node at all);
  * the message stays 'no ready nodes in scope' for machine-facing stability.
+ *
+ * A merge that has failed is told from the rest since 2026-12-31. Having the task go on does not try it again, whether it failed
+ * in this drive or before: the node has to do its work once more. It was called stalled when it had failed before. A wrapper
+ * (`within`) starts over by itself, so what happens in it is said like any other failure.
  */
 export function decideScopeOutcome(
   f: ScopeOutcomeInput,
-  firstFailureDetail?: { summary: string; message: string; nodeId?: string },
+  firstFailureDetail?: ScopeFailure,
+  within: 'task' | 'wrapper' = 'task',
 ): ScopeOutcome {
   if (f.awaitingHuman.length > 0) {
     return { kind: 'awaiting_human', nodeId: f.awaitingHuman[0]! }
@@ -476,7 +505,14 @@ export function decideScopeOutcome(
     return { kind: 'awaiting_review', nodeId: f.awaitingReview[0]! }
   }
   if (firstFailureDetail !== undefined) {
-    return { kind: 'failed', detail: firstFailureDetail }
+    const { nodeId, summary } = firstFailureDetail
+    const isUnmerged = within === 'task' && f.unmerged.some((run) => run.nodeId === nodeId)
+    return {
+      kind: 'failed',
+      detail: isUnmerged
+        ? { ...firstFailureDetail, summary: `merge failed: ${nodeId} — ${summary}` }
+        : firstFailureDetail,
+    }
   }
   // A terminal 'exhausted' loop in this scope is a failure even on a resume
   // invocation where it wasn't (re-)dispatched this call (so firstFailureDetail
@@ -494,6 +530,22 @@ export function decideScopeOutcome(
   }
   if (f.allSettled) {
     return { kind: 'ok' }
+  }
+  const [unmerged] = f.unmerged
+  if (unmerged !== undefined && f.blocked.length === 0) {
+    const nodes = f.unmerged.map(({ nodeId }) => nodeId).join(', ')
+    const [summary, todo] =
+      within === 'task'
+        ? [`merge failed: ${nodes} — before the task went on`, 'retry the node']
+        : [`a merge in the wrapper failed before: ${nodes}`, 'the wrapper has to start over']
+    return {
+      kind: 'failed',
+      detail: {
+        summary,
+        message: `what '${unmerged.nodeId}' has done was not merged, and that is not tried again: ${todo}`,
+        nodeId: unmerged.nodeId,
+      },
+    }
   }
   // Stalled — surface WHICH nodes are stuck and why (the diagnostic payload is
   // free text for humans/logs, not an API contract; tests prefix-match only).

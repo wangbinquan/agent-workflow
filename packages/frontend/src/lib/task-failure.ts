@@ -58,6 +58,7 @@ const PREFIX_TOKENS: ReadonlyArray<readonly [string, string]> = [
   ['node-timeout', 'nodeTimeout'],
   ['child-unkillable', 'childUnkillable'],
   ['scheduler stalled', 'schedulerStalled'],
+  ['merge failed', 'mergeFailed'],
   ['worktree creation failed', 'worktreeCreationFailed'],
   ['workgroup hit max_rounds', 'workgroupMaxRounds'],
 ]
@@ -75,13 +76,14 @@ function summaryTokenKey(summary: string): string | null {
   return null
 }
 
+/** Their next step is to have the task go on or to retry a node of it, which is not offered for every task. */
+const GOES_ON = ['outcomeUnknown', 'mergeFailed']
+
 /** The next step that goes with a summary token; null: there is none for this task. */
-function summaryHintKey(tokenKey: string, input: TaskFailureInput): string | null {
-  const key = `tasks.failure.summary.${tokenKey}`
-  if (tokenKey === 'outcomeUnknown' && input.goesOn === 'not') return null
-  return tokenKey === 'outcomeUnknown' && input.goesOn === 'through-its-caller'
-    ? `${key}__calledHint`
-    : `${key}__hint`
+function summaryHintKey(tokenKey: string, { goesOn = 'here' }: TaskFailureInput): string | null {
+  if (GOES_ON.includes(tokenKey) && goesOn !== 'here')
+    return goesOn === 'not' ? null : 'tasks.failure.summary.calledTask__hint'
+  return `tasks.failure.summary.${tokenKey}__hint`
 }
 
 export function describeTaskFailure(input: TaskFailureInput): TaskFailureCopy {

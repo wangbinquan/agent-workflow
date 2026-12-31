@@ -13,6 +13,15 @@ import { adds, jam, type Scene } from './wrapperScenes'
 /** How the task is told what has happened: git names the file that is in its way. */
 export const LOCKED = expect.stringContaining('index.lock') as unknown as string
 
+/** What is said of a task that has failed because the merge of this node did: that it is the merge, and why. */
+export const unmergedAt = (node: string) => ({
+  status: 'failed',
+  failedNodeId: node,
+  errorSummary: expect.stringMatching(
+    new RegExp(`^merge failed: ${node} — .*index\\.lock`, 's'),
+  ) as unknown as string,
+})
+
 /** Waits until something that a task was doing has broken off. The drive may have ended by then, which closes it. */
 export const untilItBrokeOff = (db: PersistenceDb) =>
   eventually(

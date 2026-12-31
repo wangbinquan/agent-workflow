@@ -183,6 +183,13 @@ scheduler stalled — blocked nodes: nodeA(running: orphaned-running-row …), n
 取 outcome，`awaiting_*` 用 `detailFor(nodeId, parkedDetail)` 包装（detailFor 留在
 scheduler.ts，因 parkedDetail 是 runScope 局部状态）。
 
+> **勘误（2026-12-31）**：节点做完了、改动没有合并成的（`done` 且 `merge-failed`），不再说成 stalled。
+> 继续任务不会再合并一次，要让那个节点重做；从前写的是“调度停滞”，叫人去看诊断或重启，两样都没有用。
+> 现在顶层的 `summary` 以 `merge failed: <节点>` 开头，后面是原因；是继续之前就断了的，写
+> `before the task went on`。`nodeId` 指向那个节点，页面照这个开头写明怎么做。包装器里的不这样写：
+> 任务继续之后，包装器自己会从头再来。这一趟开始时补做的合并断了的，算这一趟的失败，连同原因一起
+> 写上，原先只进了日志。还有别的节点卡住时，照旧写 stalled 并列出它们。
+
 ## 4. 失败模式
 
 | 风险                                                                    | 缓解                                                                                                                                                                                  |

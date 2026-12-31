@@ -41,6 +41,7 @@ import {
 
 import {
   decideScopeOutcome,
+  failedInRecovery,
   isDispatchable,
   isReviewSupersededRow,
   type ScopeOutcome,
@@ -101,6 +102,7 @@ function scope(over: Partial<ScopeOutcomeInput> = {}): ScopeOutcomeInput {
     awaitingReview: [],
     exhausted: [],
     failed: [],
+    unmerged: [],
     blocked: [],
     allSettled: false,
     ...over,
@@ -256,6 +258,80 @@ describe('RFC-095 — stalled diagnostics', () => {
     expect(out.detail.message).toBe('no ready nodes in scope')
     expect(out.detail.nodeId).toBeUndefined()
     expect('nodeId' in out.detail).toBe(false)
+  })
+
+  // A node has done its work, and its merge failed. Having the task go on does not try that merge again, only the node does its
+  // work once more. Until 2026-12-31 a task that had stopped there once stopped there again as “stalled”. The page advised to
+  // look at the diagnosis or to restart the daemon, and neither helps.
+  describe('a merge that has failed', () => {
+    const UNMERGED = {
+      failed: ['nB', 'nC', 'nD'],
+      unmerged: [
+        { nodeId: 'nC', runId: 'c1' },
+        { nodeId: 'nD', runId: 'd1' },
+      ],
+    }
+
+    test('before the task went on: that is said, and whose it was', () => {
+      expect(decideScopeOutcome(scope(UNMERGED))).toEqual({
+        kind: 'failed',
+        detail: {
+          summary: 'merge failed: nC, nD — before the task went on',
+          message: "what 'nC' has done was not merged, and that is not tried again: retry the node",
+          nodeId: 'nC',
+        },
+      })
+    })
+
+    test('in this drive: the reason is said as well', () => {
+      expect(
+        decideScopeOutcome(scope(UNMERGED), { summary: 'why', message: 'raw', nodeId: 'nD' }),
+      ).toEqual({
+        kind: 'failed',
+        detail: { summary: 'merge failed: nD — why', message: 'raw', nodeId: 'nD' },
+      })
+    })
+
+    test('in a wrapper: it starts over by itself, so nobody has to retry the node', () => {
+      const failure = { summary: 'why', message: 'raw', nodeId: 'nD' }
+      expect(decideScopeOutcome(scope(UNMERGED), failure, 'wrapper')).toEqual({
+        kind: 'failed',
+        detail: failure,
+      })
+      expect(decideScopeOutcome(scope(UNMERGED), undefined, 'wrapper')).toEqual({
+        kind: 'failed',
+        detail: {
+          summary: 'a merge in the wrapper failed before: nC, nD',
+          message:
+            "what 'nC' has done was not merged, and that is not tried again: the wrapper has to start over",
+          nodeId: 'nC',
+        },
+      })
+    })
+
+    test('comes after another failure of this drive, and after a node that is stuck', () => {
+      expect(decideScopeOutcome(scope(UNMERGED), FFD)).toEqual({ kind: 'failed', detail: FFD })
+      expect(
+        decideScopeOutcome(
+          scope({ ...UNMERGED, blocked: [{ nodeId: 'nA', status: 'running', reason: 'r' }] }),
+        ),
+      ).toMatchObject({ detail: { message: 'no ready nodes in scope', nodeId: 'nA' } })
+    })
+
+    test('right before this drive, when it was tried once more: it counts, unless the node has worked again since', () => {
+      const tried = new Map([
+        ['old', { reason: 'of a run that is not the newest any more' }],
+        ['d1', { reason: 'why' }],
+        ['c1', { reason: 'held up by it' }],
+      ])
+      expect(failedInRecovery(UNMERGED.unmerged, tried)).toEqual({
+        summary: 'why',
+        message: 'why',
+        nodeId: 'nD',
+      })
+      expect(failedInRecovery([], tried)).toBeUndefined()
+      expect(failedInRecovery(UNMERGED.unmerged)).toBeUndefined()
+    })
   })
 
   test('failed-parked only (no blocked) → tail without blocked list, still no nodeId', () => {

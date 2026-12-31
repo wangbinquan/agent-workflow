@@ -296,11 +296,8 @@ export async function runScriptNode(
               produce: async () => {
                 const msg = describeEffectError(err)
                 await ports.workspace.markMergeFailed(nodeRunId, msg)
-                return {
-                  kind: 'failed' as const,
-                  summary: `script node ${node.id} merge failed`,
-                  message: `merge-back-failed: ${msg}`,
-                }
+                const reason = `merge-back-failed: ${msg}`
+                return { kind: 'failed' as const, summary: reason, message: reason }
               },
             },
           }),

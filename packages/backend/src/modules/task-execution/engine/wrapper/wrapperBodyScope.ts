@@ -8,6 +8,7 @@ import type { TaskScopeOutcome } from '../../domain/taskEngine'
 import type { WrapperNodeKind } from '../../domain/wrapperExecution'
 import type { DagScopeArgs } from '../../application/ports/dagScope'
 import type { Logger } from '../../application/ports/executionKernel'
+import type { MergeRecoveryReport } from '../../application/ports/isolationMechanics'
 import type { WrapperScopeDriverPort } from '../../application/ports/wrapperScopeDriver'
 import type { WrapperWorkspaceScene } from '../../application/ports/wrapperWorkspace'
 import type { TaskEngineMount } from '../../application/ports/taskEngineMount'
@@ -59,7 +60,7 @@ export interface WrapperBodyScopePorts<S> {
   }
   /** The body's state: the outer state over the body's mounts. */
   enter(mounts: WrapperBodyMounts): S
-  completeMerges(state: S, frame: FrameCoordinate, log: Logger): Promise<void>
+  completeMerges(state: S, frame: FrameCoordinate, log: Logger): Promise<MergeRecoveryReport>
   drive(state: S, args: DagScopeArgs): Promise<TaskScopeOutcome>
 }
 
@@ -82,12 +83,13 @@ export function createWrapperScopeDriver<S>(
           { containerRunId: input.containerRunId, iteration: input.iteration },
           scopeLog,
         )
-        .then(() =>
+        .then((recovered) =>
           ports.drive(innerState, {
             scopeId: input.scope.wrapperId,
             scopeIds: new Set(input.scope.directNodeIds),
             containerRunId: input.containerRunId,
             iteration: input.iteration,
+            recovered,
             ...(input.handOver === true ? { handOver: true as const } : {}),
             log: scopeLog,
           }),

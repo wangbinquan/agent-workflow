@@ -16,6 +16,7 @@ import {
   breaksOffByHand,
   LOCKED,
   one,
+  unmergedAt,
   untilItBrokeOff,
 } from './helpers/brokenMerge'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -24,6 +25,7 @@ import { ACTED, edge, say, SOONER, TURNS_LIMIT, type Step } from './helpers/ques
 import { standaloneDeployment, withRestartScene, type RestartScene } from './helpers/restartScene'
 import {
   allDone,
+  definition,
   fanOut,
   handsOut,
   reports,
@@ -78,10 +80,15 @@ describeEachProvider('beside a merge that broke off', (provider) => {
         const f = await scene(plan, { one, two: [atWork('y')] }, { unstarted: true })
         await breaksOff(f, turns)
         await f.shows({ task: 'failed', files: '' })
-        expect(await f.task()).toMatchObject({ failedNodeId: 'one', errorSummary: LOCKED })
+        expect(await f.task()).toMatchObject(unmergedAt('one'))
         expect(await f.newest('two')).toMatchObject(KEPT)
         await f.goOn()
         await f.shows({ task: 'failed', files: 'y' })
+        // That merge is not tried again. The task says so, and which node is to be retried.
+        expect(await f.task()).toMatchObject({
+          failedNodeId: 'one',
+          errorSummary: 'merge failed: one — before the task went on',
+        })
         await f.retry('one', 'alone')
         await f.shows({ files: 'x y' })
         // Nobody works twice but the one that broke off.
@@ -336,6 +343,147 @@ describeEachProvider('beside a merge that broke off', (provider) => {
           expect(f.inTask('sum.txt')).toBe('1\n')
           expect(f.work.count()).toBe(4)
         }),
+      TURNS_LIMIT,
+    )
+
+    test(
+      'a script says why its change was not merged, as an agent does',
+      () =>
+        withRestartScene(
+          provider,
+          standaloneDeployment,
+          {
+            agents: {},
+            definition: (_agent, held) =>
+              definition({
+                nodes: [
+                  { id: 'one', kind: 'script', language: 'bash', script: held, readonly: false },
+                ],
+                edges: [],
+              }),
+          },
+          async (f) => {
+            await (await f.service()).start()
+            await write(f, 0, { 'one.txt': '1\n' })
+            await breaksOffByHand(f, 0, {})
+            expect(await f.settled()).toBe('failed')
+            expect(await f.task()).toMatchObject(unmergedAt('one'))
+          },
+        ),
+      TURNS_LIMIT,
+    )
+
+    // Until 2026-12-31 this was called a stalled scheduler: which node, and why, was to be found in the log only.
+    test(
+      'a node has ended, and it is the next service whose merge of its change breaks off: the task says so, and why',
+      () =>
+        withRestartScene(
+          provider,
+          hostedDeployment,
+          {
+            agents: { writer: {} },
+            definition: (agent) =>
+              definition({
+                nodes: [{ id: 'one', kind: 'agent-single', ...agent('writer') }],
+                edges: [],
+              }),
+          },
+          async (f) => {
+            const first = await f.service()
+            await first.start()
+            await write(f, 0, { 'one.txt': '1\n' })
+            const held = f.deployed.holdCommand(/^snapshot/)
+            f.work.finish(0, { summary: 'one' })
+            await held.reached
+            first.loseLease()
+
+            const release = await jam(join(f.root, 'worktrees', f.taskId))
+            const next = await f.service()
+            await goesOnByHand(next)
+            await untilItBrokeOff(f.db)
+            release()
+            held.release()
+            expect(await f.settled()).toBe('failed')
+            expect(await f.task()).toMatchObject(unmergedAt('one'))
+            await next.repeat((await f.runs('one')).at(-1)!.id)
+            await f.work.started(1)
+            await write(f, 1, { 'one.txt': '1\n' })
+            f.work.finish(1, { summary: 'one' })
+            expect(await f.settled()).toBe('done')
+            expect(f.inTask('one.txt')).toBe('1\n')
+          },
+        ),
+      TURNS_LIMIT,
+    )
+
+    // The second waits for the folder, and the third gets none for its merge either: they are told that something broke off
+    // before them. The one that did comes first, for only it says why.
+    test(
+      'so does a wrapper, before what the others in it had to wait for, and it starts over once',
+      () =>
+        withRestartScene(
+          provider,
+          hostedDeployment,
+          {
+            agents: { writer: {} },
+            definition: (agent) =>
+              definition({
+                nodes: [
+                  ...['one', 'two', 'three'].map((id) => ({
+                    id,
+                    kind: 'agent-single',
+                    ...agent('writer'),
+                  })),
+                  { id: 'box', kind: 'wrapper-git', nodeIds: ['one', 'two', 'three'] },
+                ],
+                edges: [],
+              }),
+          },
+          async (f) => {
+            const first = await f.service()
+            await first.start()
+            await f.work.started(2)
+            const held: ReturnType<typeof f.deployed.holdCommand>[] = []
+            const ends = async (node: string) => {
+              const work = await workOf(f, node)
+              await write(f, work, { [`${node}.txt`]: '1\n' })
+              f.work.finish(work, { summary: node })
+            }
+            for (const node of ['one', 'two']) {
+              const command = f.deployed.holdCommand(/^snapshot/)
+              held.push(command)
+              await ends(node)
+              await command.reached
+            }
+            first.loseLease()
+
+            const release = await jam(join(f.root, 'iso', f.taskId, (await f.runs('box'))[0]!.id))
+            const next = await f.service()
+            // The third is still at work, so the service goes on by itself.
+            expect(await next.recover()).toEqual([f.taskId])
+            const goesOn = next.resume()
+            await untilItBrokeOff(f.db)
+            release()
+            for (const command of held) command.release()
+            await ends('three')
+            await goesOn
+            expect(await f.settled()).toBe('failed')
+            expect(await f.task()).toMatchObject({
+              failedNodeId: 'box',
+              errorSummary: expect.stringMatching(/^merge-back-failed: .*index\.lock/s),
+            })
+
+            await next.resumeByHand()
+            await f.work.started(5)
+            for (const work of [3, 4, 5]) {
+              await write(f, work, { [`${work}.txt`]: '1\n' })
+              f.work.finish(work, { summary: 'again' })
+            }
+            expect(await f.settled()).toBe('done')
+            expect([3, 4, 5].map((work) => f.inTask(`${work}.txt`))).toEqual(Array(3).fill('1\n'))
+            expect(f.work.count()).toBe(6)
+          },
+        ),
       TURNS_LIMIT,
     )
 

@@ -5,7 +5,13 @@ import { hasLeftUnendedWork } from '../../domain/steppingAside'
 import { TaskScopeHandoffSignal, type TaskScopeOutcome } from '../../domain/taskEngine'
 import { deriveFrontier, type Frontier } from './dagFrontier'
 import { buildScopeUpstreams, findScopeCycle } from './dagGraph'
-import { decideScopeOutcome, leavesHalfAChange, WRAPPER_KINDS } from './frontierRules'
+import {
+  decideScopeOutcome,
+  failedInRecovery,
+  leavesHalfAChange,
+  WRAPPER_KINDS,
+  type ScopeFailure,
+} from './frontierRules'
 import { handOverScope } from './handOver'
 
 // RFC-409 — the DAG scope interpreter (design §5.2): the completion-driven scope loop that every root
@@ -99,9 +105,9 @@ export async function runScope(
   const stayedInTheWay = new Set<string>()
   const parkedDetail = new Map<string, { summary: string; message: string }>()
   let handoffObserved = false
-  let firstFailureDetail: { summary: string; message: string; nodeId?: string } | undefined
+  let firstFailureDetail: ScopeFailure | undefined
   // The first node that has not failed itself (`NodeStepOutcome.brokeOff`). The scope is still open, unless one has.
-  let brokeOffDetail: { summary: string; message: string; nodeId?: string } | undefined
+  let brokeOffDetail: ScopeFailure | undefined
 
   // RFC-098 B1: in-flight auto commit&push promises are keyed
   // 'commitpush:<nodeId>:<iter>:<sequence>' — a unique NON-node key, so
@@ -256,7 +262,7 @@ export async function runScope(
       .sort((left, right) => (left.finishedAt ?? 0) - (right.finishedAt ?? 0))
     const triggers = new Set([
       interrupted === undefined ? undefined : lastRun,
-      merged.filter((row) => args.landed?.has(row.id) === true).at(-1),
+      merged.filter((row) => args.recovered?.landed.has(row.id) === true).at(-1),
       lastRun,
       merged
         .filter((row) => commitsOf(row.id).length === 0 && (row.finishedAt ?? 0) >= since)
@@ -408,7 +414,13 @@ export async function runScope(
       // > done > stalled) lives in the pure decideScopeOutcome (RFC-095,
       // dispatchFrontier.ts) so it is table-testable; the stalled branch now
       // names the blocked nodes (audit S-12) instead of a bare message.
-      const outcome = decideScopeOutcome(f, firstFailureDetail ?? brokeOffDetail)
+      const outcome = decideScopeOutcome(
+        f,
+        failedInRecovery(f.unmerged, args.recovered?.unmerged) ??
+          firstFailureDetail ??
+          brokeOffDetail,
+        containerRunId === null ? 'task' : 'wrapper',
+      )
       if (outcome.kind === 'awaiting_human' || outcome.kind === 'awaiting_review') {
         return { kind: outcome.kind, detail: detailFor(outcome.nodeId, parkedDetail) }
       }

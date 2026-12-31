@@ -256,6 +256,8 @@ test('a wrapper body runs in place when passthrough; a loop keeps outer mounts, 
   } as never)
 })
 
+const RECOVERED = { landed: new Set(['one']), unmerged: new Map() }
+
 function scopeDriverFixture(passthrough: boolean, kind: 'wrapper-loop' | 'wrapper-git') {
   const calls: unknown[] = []
   const outer = { name: 'outer' }
@@ -277,6 +279,7 @@ function scopeDriverFixture(passthrough: boolean, kind: 'wrapper-loop' | 'wrappe
       enter: (mounts) => ({ name: 'inner', mounts }),
       completeMerges: async (state, frame, scopeLog) => {
         calls.push(['completeMerges', state.name, frame, scopeLog])
+        return RECOVERED
       },
       drive: async (state, args) => {
         calls.push(['drive', state.name, { ...args, scopeIds: [...args.scopeIds] }])
@@ -295,7 +298,7 @@ const DRIVE_INPUT = {
   workspace: { key: Symbol('scene'), kind: 'wrapper-loop', passthrough: false },
 } as never
 
-test('a wrapper body first completes its interrupted merges, then drives its scope under the body log', async () => {
+test('a wrapper body first completes its interrupted merges, then drives its scope under the body log, and tells it of them', async () => {
   const { driver, calls, logs } = scopeDriverFixture(false, 'wrapper-loop')
   expect(await driver.drive(DRIVE_INPUT)).toEqual({ kind: 'ok' } as never)
   expect(logs).toEqual(['loop:loop'])
@@ -310,6 +313,7 @@ test('a wrapper body first completes its interrupted merges, then drives its sco
         scopeIds: ['a', 'b'],
         containerRunId: 'gen-1',
         iteration: 2,
+        recovered: RECOVERED,
         log: { name: 'loop:loop' },
       },
     ],

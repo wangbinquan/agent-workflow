@@ -5556,7 +5556,10 @@ export const enUS: Resources = {
         outcomeUnknown: 'An operation broke off halfway; whether it took effect is not known.',
         outcomeUnknown__hint:
           'Resume the task; that operation may run twice. If it stops at this node again, use retry_node (API or MCP).',
-        outcomeUnknown__calledHint:
+        mergeFailed: 'A node is done, but its work was not merged.',
+        mergeFailed__hint:
+          'Resume does not merge it again. Run the node once more with retry_node (API or MCP); the task then goes on.',
+        calledTask__hint:
           'Another task has called this one: retry the node that calls it there. It cannot go on by itself.',
         schedulerStalled: 'Scheduling stalled: a node could not make progress.',
         schedulerStalled__hint:

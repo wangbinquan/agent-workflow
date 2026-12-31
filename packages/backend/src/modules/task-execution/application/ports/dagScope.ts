@@ -1,5 +1,6 @@
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 import type { Logger } from './executionKernel'
+import type { MergeRecoveryReport } from './isolationMechanics'
 import type { NodeExecutionPersistence } from './nodeExecutionPersistence'
 import type { NodeRunLifecyclePersistence } from './nodeRunLifecyclePersistence'
 import type { RunSelectionReader } from './runSelection'
@@ -13,8 +14,8 @@ export interface DagScopeArgs {
   /** RFC-354 — the wrapper generation row whose body is being driven; null at the workflow root. */
   readonly containerRunId: string | null
   readonly iteration: number
-  /** Runs whose change the recovery right before this drive has merged into the task (the root scope only). */
-  readonly landed?: ReadonlySet<string>
+  /** What the recovery right before this drive of the scope has done with the merges that were open in it. */
+  readonly recovered?: MergeRecoveryReport
   /** Nothing is started here: the open wrappers of the scope bring back what they have, because the one around them does. */
   readonly handOver?: true
   readonly log: Logger

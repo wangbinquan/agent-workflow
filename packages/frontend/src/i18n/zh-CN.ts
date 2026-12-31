@@ -12090,7 +12090,10 @@ export const zhCN: Resources = {
         outcomeUnknown: '有一步操作做到一半断了，做没做成不知道。',
         outcomeUnknown__hint:
           '点「继续任务」接着做，那一步可能重复一次；又停在这个节点，就用接口或 MCP 的 retry_node 重做它。',
-        outcomeUnknown__calledHint:
+        mergeFailed: '有节点做完了，但改动没有合并进来。',
+        mergeFailed__hint:
+          '「继续任务」不会再合并一次：用接口或 MCP 的 retry_node 重做这个节点，任务会接着往下做。',
+        calledTask__hint:
           '这个任务由上层任务调用，不能单独继续。到上层任务里重试调用它的节点，会重新调用一次。',
         schedulerStalled: '调度停滞：有节点长时间无法推进。',
         schedulerStalled__hint: '用「诊断」查看阻塞原因，或重启 daemon 后恢复任务。',

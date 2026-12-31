@@ -44,6 +44,7 @@ import {
 } from './helpers/restartWorkflows'
 import {
   isOpen,
+  LOOKS,
   tellsTheCaller,
   theOtherWorkflow,
   wrapperScenes,
@@ -202,6 +203,38 @@ describeEachProvider('a merge that breaks off beside a person', (provider) => {
         await f.shows({ task: 'failed', files: 'same=both' })
         await f.retry('one', 'alone')
         await f.shows({ ran: `${MERGE_AGENT_NAME} left one one right`, files: 'same=both x' })
+      },
+      TURNS_LIMIT,
+    )
+
+    // The wrapper starts over when the task goes on after that, so nobody has to retry a node by hand.
+    test(
+      'both in a git wrapper: it fails once the question is answered, says for whom, and starts over by itself',
+      async () => {
+        const f = await scene(
+          {
+            agents: { asker: { req: 'in' }, one: { req: 'in' }, last: { diff: 'box' } },
+            asks: ['asker'],
+            git: { box: ['asker', 'one'] },
+          },
+          { one, asker: [ASK, say('told'), say('again')], last: [LOOKS] },
+          { unstarted: true },
+        )
+        await breaksOff(f, 2, {
+          first: () => isOpen(f, 'gate-asker'),
+          folder: async () => (await f.newest('box')).isoWorktreePath!,
+        })
+        expect(await f.task()).toMatchObject(failedAt('one'))
+        await f.goOn()
+        await f.answer('continue')
+        await f.goOn()
+        await f.shows({ task: 'failed', ran: 'asker asker one', files: '' })
+        expect(await f.task()).toMatchObject({
+          failedNodeId: 'box',
+          errorSummary: 'a merge in the wrapper failed before: one',
+        })
+        await f.goOn()
+        await f.shows({ ran: 'asker asker asker last one one', files: 'x', last: ['diff=x'] })
       },
       TURNS_LIMIT,
     )

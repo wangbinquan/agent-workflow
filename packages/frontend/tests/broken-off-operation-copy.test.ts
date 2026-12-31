@@ -8,7 +8,9 @@
 // whose members take turns does not go on at all, and the page says so in a notice of its own. Every other task has a button.
 // If it was the merge of a node that broke off, the task then fails at that node again: only the node itself, run once more,
 // makes up for it, and the page has no button for that. The hint says so whatever broke off, for the page must not read the
-// message (RFC-145).
+// message (RFC-145). A merge that fails while nobody is waited for, and that second failure, have a token of their own,
+// `merge failed`. The first was a task that failed without a word of why, the second a stalled scheduler, with the advice to
+// look at the diagnosis or to restart the daemon.
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 
 import { ApiError } from '../src/api/client'
@@ -53,6 +55,8 @@ describe('an operation of a task that has broken off', () => {
       errorMessage: 'isolation-merge broke off: index.lock: File exists.',
       goesOn,
     })
+  const notMerged = (goesOn?: TaskFailureInput['goesOn']) =>
+    describeTaskFailure({ errorSummary: 'merge failed: one — before the task went on', goesOn })
 
   test.each(LANGUAGES)(
     '%s: why the task has failed, how it goes on, and what to do if it stops there again',
@@ -79,6 +83,28 @@ describe('an operation of a task that has broken off', () => {
       const ended = failedBecause('not')
       expect(ended.title).toContain(title)
       expect(ended.hint).toBeUndefined()
+    },
+  )
+
+  test.each([
+    ['zh-CN', '没有合并进来', '重做这个节点', '继续任务'],
+    ['en-US', 'was not merged', 'Run the node once more', 'Resume'],
+  ] as const)(
+    '%s: a merge that has failed: only the node itself makes up for it',
+    (language, title, hint, button) => {
+      setLanguage(language)
+      const copy = notMerged('here')
+      expect(copy.matched).toBe('summary-token')
+      expect(copy.title).toContain(title)
+      expect(copy.hint).toContain(hint)
+      expect(copy.hint).toContain('retry_node')
+      // The title stands alone in the drawer of the node that has called the task, and there the button does help.
+      expect(copy.hint).toContain(button)
+      expect(copy.title).not.toContain(button)
+      // A node of a called task cannot be retried in it either.
+      const called = notMerged('through-its-caller')
+      expect(called.title).toBe(copy.title)
+      expect(called.hint).toBe(failedBecause('through-its-caller').hint)
     },
   )
 

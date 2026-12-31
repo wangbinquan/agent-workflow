@@ -60,6 +60,8 @@ export interface Frontier {
   awaitingHuman: string[]
   /** latest failed, NOT going to ready (a dispatchable failed row = pending resume, not terminal). */
   failed: string[]
+  /** Those of `failed` that have done their work, but whose merge failed: nothing tries that again. With the run it was. */
+  unmerged: Array<{ nodeId: string; runId: string }>
   /** latest 'exhausted' (loop-max) — a terminal FAILURE, surfaced when the scope is quiescent. */
   exhausted: string[]
   /**
@@ -321,6 +323,7 @@ export async function deriveFrontier(
   const awaitingReview: string[] = []
   const awaitingHuman: string[] = []
   const failed: string[] = []
+  const unmerged: Frontier['unmerged'] = []
   const blocked: Array<{ nodeId: string; status: string; reason: string }> = []
   const ready: string[] = []
   const pendingAnchors = new Map<string, string>()
@@ -561,6 +564,7 @@ export async function deriveFrontier(
                 break
               case 'merge-failed':
                 failed.push(n.id)
+                if (latest !== undefined) unmerged.push({ nodeId: n.id, runId: latest.id })
                 break
               case null:
               case 'isolating':
@@ -646,6 +650,7 @@ export async function deriveFrontier(
     awaitingReview,
     awaitingHuman,
     failed,
+    unmerged,
     exhausted,
     blocked,
     allSettled: remainingCount === 0,

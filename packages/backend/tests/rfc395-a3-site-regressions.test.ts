@@ -347,7 +347,7 @@ describeEachProvider('RFC-395 A3 migrated synthetic sites', (harness) => {
         'modules/task-execution/engine/scope/runScope.ts',
         'resumeInterruptedCommitPush',
         {
-          args: { landed: landed === undefined ? undefined : new Set(landed) },
+          args: { recovered: landed === undefined ? undefined : { landed: new Set(landed) } },
           commitPushResumePending: true,
           leavesHalfAChange,
           holdsUnendedWork: () => false,

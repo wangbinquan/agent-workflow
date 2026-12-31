@@ -220,7 +220,7 @@ function prepareTaskDrive(
             scopeIds: topLevelIds,
             containerRunId: null,
             iteration: 0,
-            landed: recovered.landed,
+            recovered,
             log,
           },
           runtimeComponents.wrapperRuntimeFactory,

@@ -153,9 +153,8 @@ export function createWrapperMechanicsPorts(
       },
       resolve: (scene) => workspaceScenes.resolve(scene),
       enter: (mounts) => ({ ...state, ...mounts }),
-      completeMerges: async (inner, frame, log) => {
-        await completeFrameMerges(createIsolationMechanicsPorts(inner), frame, log)
-      },
+      completeMerges: (inner, frame, log) =>
+        completeFrameMerges(createIsolationMechanicsPorts(inner), frame, log),
       drive: (inner, args) => state.driveScope(inner, args),
     },
     executionLog,
